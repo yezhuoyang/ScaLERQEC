@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-latest, macos-14, macos-latest, macos-15-intel, windows-latest]
+        os: [ubuntu-22.04, ubuntu-latest, macos-15, macos-latest, macos-15-intel, windows-latest]
         python: ['3.10', '3.12', '3.14']
     defaults:
       run:
