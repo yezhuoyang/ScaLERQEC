@@ -233,13 +233,13 @@ class _Model:
             noisy = stim.Circuit()
             for op in part:
                 if isinstance(op, stim.CircuitRepeatBlock):
-                    before, body = set(now.busy), op.body_copy()
+                    before, body = set(now.timed), op.body_copy()
                     inner = stim.CircuitRepeatBlock(
                         op.repeat_count, walk(body), tag=op.tag
                     )
                     noisy.append(inner)
                     if op.repeat_count > 1 and not body.num_ticks:
-                        reused.update(now.busy - before)
+                        reused.update(now.timed - before)
                     continue
                 if op.name == "TICK":
                     if rest and (now.names or not now.busy):
@@ -261,7 +261,9 @@ class _Model:
                         # qubits. Charge the gates that Stim replaces it by.
                         noisy += walk(_circuit([gate]).decomposed())
                         continue
-                    reused.update(now.busy.intersection(used))
+                    if op.tag != "ideal":  # an ideal operation takes no time
+                        reused.update(now.timed.intersection(used))
+                        now.timed.update(used)
                     now.busy.update(used)
                     if op.tag == "ideal" or kind == FEEDBACK:
                         _append(noisy, gate)
@@ -291,10 +293,10 @@ class _Step:
     """What happened since the last TICK."""
 
     def __init__(self):
-        self.busy, self.measured, self.names = set(), set(), set()
+        self.busy, self.timed, self.measured, self.names = set(), set(), set(), set()
 
     def clear(self):
-        for found in self.busy, self.measured, self.names:
+        for found in self.busy, self.timed, self.measured, self.names:
             found.clear()
 
 

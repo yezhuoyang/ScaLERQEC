@@ -24,6 +24,7 @@ from scalerqec.QEC import (
     SIDNoiseModel,
     noisemodel,
 )
+from scalerqec.codes import surface_code
 from scalerqec.Stratified import LinearNoiseModel
 
 P = 0.001
@@ -892,3 +893,14 @@ def test_sid_does_not_depend_on_how_a_gate_is_written():
     )
     assert a.detector_error_model().approx_equals(b.detector_error_model(), atol=1e-12)
     assert a.detector_error_model().num_errors > 0
+
+
+@pytest.mark.parametrize("ideal", ["start", "end", "start end"])
+def test_ideal_operations_take_no_time(ideal, recwarn):
+    """A perfect preparation can stand between the same TICKs as a real operation on the qubit. Two real ones cannot."""
+    noise = NoiseModel(0.001, p_idle=0.001)
+    noise.apply(surface_code(3).memory(3, ideal=ideal))
+    noise.apply(stim.Circuit("R[ideal] 0 1\nH 0 1\nTICK\nCX 0 1\nM[ideal] 0 1"))
+    assert not [w for w in recwarn if "between two TICKs" in str(w.message)]
+    with pytest.warns(UserWarning, match="between two TICKs"):
+        noise.apply(stim.Circuit("R[ideal] 0 1\nH 0 1\nCX 0 1\nTICK\nM 0 1"))
