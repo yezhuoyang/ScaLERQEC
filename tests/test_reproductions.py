@@ -3,6 +3,7 @@
 import math
 import sys
 from pathlib import Path
+from urllib.error import URLError
 
 import numpy as np
 import pytest
@@ -79,10 +80,20 @@ def test_wrong_items():
         Item("a", build=str, tolerance=0.1)
 
 
-CASES = [(paper, number, item) for paper in studies() for number, item in enumerate(load(paper).items)]
+def cases():
+    for paper in studies():
+        try:
+            items = load(paper).items
+        except ModuleNotFoundError as error:
+            if error.name != "ldpc":
+                raise
+            yield pytest.param(paper, 0, None, id=f"{paper}-all", marks=pytest.mark.skip(reason="needs the package ldpc"))
+        else:
+            for number, item in enumerate(items):
+                yield pytest.param(paper, number, item, id=f"{paper}-{number}")
 
 
-@pytest.mark.parametrize("paper, number, item", CASES, ids=[f"{paper}-{number}" for paper, number, _ in CASES])
+@pytest.mark.parametrize("paper, number, item", list(cases()))
 def test_published(paper, number, item):
     """The results in the repository belong to the published points, and one of them comes out again."""
     study = load(paper)
@@ -91,7 +102,10 @@ def test_published(paper, number, item):
     assert len(pairs) == len(points) and result.good or item.why, result
     quick = [x for x in points if item.quick is None or labels(x) == {**labels(x), **item.quick}]
     point = max(quick, key=lambda x: x["value"])
-    found = measure(item, point, rel_err=0.08, seconds=8, workers=1, seed=1)
+    try:
+        found = measure(item, point, rel_err=0.08, seconds=8, workers=1, seed=1)
+    except URLError as error:  # a script may use the circuits that the authors have published
+        pytest.skip(f"needs the network: {error}")
     if result.good:
         difference = abs(math.log(found.value / point["value"]))
         assert abs(deviation(point, found)) < stats.norm.isf(1e-5) or difference < math.log(1 + item.tolerance) + 4 * 0.08, (point, found)
