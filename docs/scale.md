@@ -41,7 +41,7 @@ says whether there was one, or how much time it needs.
 
 These are the answers for the largest codes. All circuits are memory experiments in the basis X with d rounds (color codes: `memory_xyz` of
 Stim). "Uniform" is the noise of Stim's generator with its four rates equal to p. It is not what `p=0.001` means in `logical_error_rate`, see
-[noise_models.md](noise_models.md#sid-the-model-of-the-scaler-paper). The bicycle and product codes have the detectors of one basis only, and
+[noise_models.md](noise_models.md#sid-uniform-depolarizing-noise). The bicycle and product codes have the detectors of one basis only, and
 for all noise but SD6 a common readout. So the row "bicycle code [[144,12,12]], 0.001, SI1000" is
 
 ```python
@@ -299,38 +299,49 @@ computer; it was not measured on ARM.
 ## Compared with published numbers
 
 The circuits of the bicycle codes are those of Bravyi et al. ([arXiv:2308.07915](https://arxiv.org/abs/2308.07915)). We repeated the
-simulation of their Figure 2A: d rounds with the noise SD6, a perfect round before and after, all 2k logical operators at once, X and Z
-detectors decoded separately. Their decoder has 10,000 iterations of min-sum and the search `osd_cs` of order 7. We used it, too, from the
-package `ldpc`. The numbers are failures per round, and in brackets the ratio to the published ones, which are read from the figure:
+simulation of their Figure 3a: d rounds with the noise SD6 between two perfect ones, all logical X and Z operators at once, X and Z
+detectors decoded separately. Their decoder is BP+OSD with up to 10,000 iterations of min-sum, the parallel schedule and a search of
+order 7. This is one point of the figure:
+
+```python
+from functools import partial
+from scalerqec import BpOsd, SD6NoiseModel, codes, decoding, logical_error_rate
+
+theirs = partial(BpOsd, schedule="parallel", scale=0, iterations=10_000, order=7)
+circuit = codes.bicycle_code("[[72,12,6]]").memory(6, "XZ")
+result = logical_error_rate(circuit, noise=SD6NoiseModel(0.004), decoder=partial(decoding.SeparateXZ, decoder=theirs), seconds=30)
+print(1 - (1 - result.ler) ** (1 / 6))          # per round
+```
+
+The table has failures per round. In brackets are the ratios to the published numbers, which were read from the figure and have standard
+errors of about 10 %:
 
 | Code, decoder | p = 0.001 | p = 0.002 | p = 0.003 | p = 0.004 | p = 0.005 | p = 0.006 |
 |---|---|---|---|---|---|---|
 | [[72,12,6]], published | 7.1e-5 | 9.2e-4 | 5.7e-3 | 1.5e-2 | 3.4e-2 | 6.8e-2 |
-| `ldpc` with the same settings | | 1.0e-3 | 5.4e-3 | 1.8e-2 | 4.3e-2 | 9.0e-2 |
-| BP+OSD of this package | 5.9e-5 (0.83) | 7.4e-4 (0.80) | 3.7e-3 (0.66) | 1.2e-2 (0.81) | 3.0e-2 (0.90) | 6.2e-2 (0.92) |
+| the same settings | 6.7e-5 (0.94) | 8.5e-4 (0.92) | 4.6e-3 (0.81) | 1.5e-2 (1.02) | 4.0e-2 (1.18) | 7.7e-2 (1.13) |
+| our default settings | 5.9e-5 (0.83) | 7.4e-4 (0.80) | 3.7e-3 (0.66) | 1.2e-2 (0.81) | 3.0e-2 (0.90) | 6.2e-2 (0.92) |
 | [[90,8,10]], published | 5.1e-6 | 1.3e-4 | 1.3e-3 | 6.7e-3 | 2.3e-2 | 6.4e-2 |
-| `ldpc` with the same settings | | | | 8.8e-3 | | |
-| BP+OSD of this package | 4.6e-7 (0.09) | 3.0e-5 (0.24) | 4.0e-4 (0.30) | 2.4e-3 (0.36) | 1.0e-2 (0.45) | 3.0e-2 (0.47) |
+| the same settings | 6.0e-6 (1.17) | 1.2e-4 (0.94) | 1.2e-3 (0.92) | 7.5e-3 (1.11) | 2.6e-2 (1.13) | 6.7e-2 (1.05) |
+| our default settings | 4.6e-7 (0.09) | 3.0e-5 (0.24) | 4.0e-4 (0.30) | 2.4e-3 (0.36) | 1.0e-2 (0.45) | 3.0e-2 (0.47) |
 | [[108,8,10]], published | 3.2e-6 | 6.7e-5 | 9.4e-4 | 5.4e-3 | 1.8e-2 | 5.8e-2 |
-| `ldpc` with the same settings | | | | 6.4e-3 | | |
-| BP+OSD of this package | 2.0e-7 (0.06) | 1.0e-5 (0.15) | 1.9e-4 (0.21) | 1.5e-3 (0.28) | 7.5e-3 (0.41) | 2.6e-2 (0.45) |
+| the same settings | 2.2e-6 (0.69) | 8.5e-5 (1.27) | 8.5e-4 (0.90) | 5.7e-3 (1.07) | 2.1e-2 (1.18) | 5.4e-2 (0.93) |
+| our default settings | 2.0e-7 (0.06) | 1.0e-5 (0.15) | 1.9e-4 (0.21) | 1.5e-3 (0.28) | 7.5e-3 (0.41) | 2.6e-2 (0.45) |
 | [[144,12,12]], published | 2.4e-7 | 2.0e-5 | 4.0e-4 | 3.5e-3 | 1.4e-2 | 5.3e-2 |
-| `ldpc` with the same settings | | | | 2.2e-3 | 1.5e-2 | |
-| BP+OSD of this package | 1.2e-8 (0.05) | 2.7e-6 (0.13) | 7.6e-5 (0.19) | 9.5e-4 (0.27) | 6.5e-3 (0.46) | 2.6e-2 (0.50) |
+| the same settings | | 1.8e-5 (0.91) | 4.2e-4 (1.04) | 3.1e-3 (0.89) | 1.6e-2 (1.17) | 5.2e-2 (0.99) |
+| our default settings | 8.2e-9 (0.03) | 1.4e-6 (0.07) | 5.3e-5 (0.13) | 5.8e-4 (0.17) | 4.9e-3 (0.35) | 2.4e-2 (0.45) |
 | [[288,12,18]], published | | | | 2.7e-4 | 4.4e-3 | 3.2e-2 |
-| BP+OSD of this package | | | | 3.4e-5 (0.13) | 1.0e-3 (0.23) | 1.3e-2 (0.43) |
+| our default settings | | | | 5.7e-6 (0.02) | 4.6e-4 (0.10) | 9.7e-3 (0.30) |
 
-(Standard errors: `ldpc` 5 to 7 % for [[72,12,6]] and 14 to 25 % for the others; this package up to 9 %, but 11 % for [[144,12,12]] at
-p = 0.001 and 0.002, and 13 % for [[108,8,10]] and [[288,12,18]] at their lowest p.)
+(Standard errors, with the same settings: up to 9 %, but 14 to 19 % for [[90,8,10]] at p = 0.001, [[108,8,10]] at 0.002 and [[144,12,12]]
+at 0.003, and about 40 % for [[108,8,10]] at 0.001 and [[144,12,12]] at 0.002. With the default settings: up to 13 %, but 20 % for
+[[144,12,12]] at p = 0.001, and 37 % for [[288,12,18]] at 0.004, where seven failures were seen.)
 
-* With their decoder we get their numbers for [[72,12,6]] at p = 0.002 and 0.003, but 1.2 to 1.3 times as many failures from p = 0.004 on.
-  This is 3 to 5 standard errors, and we cannot explain it. A second program, which shares neither circuit nor noise with this package,
-  found 1.18 ± 0.07 times the published rate at p = 0.005, so the reason is not in this package alone. The circuits were checked in another
-  way: matrices, schedules and logical operators against the paper, and by a search for logical errors of up to four faults.
-* The BP+OSD of this package fails less often. For the codes of distance 10 and 12 the published rates are twice as high at p = 0.006, 4 to 8
-  times as high at 0.002, and 11 to 21 times at 0.001. For [[288,12,18]] it is 2.4 times at 0.006 and 8 times at 0.004. The decoder repeats
-  belief propagation with other factors and orders until three starts end in equally likely solutions with the same prediction, with at most
-  six starts.
+* With the same settings the numbers agree: the deviations at all 24 points together (p = 0.0005 included) are as large as the errors of
+  both sides let one expect (chi-square 23).
+* The default settings of this package fail less often: for the codes of distance 10 and 12 half as often at p = 0.006, and 11 to 30 times less
+  often at 0.001. The decoder repeats belief propagation with other factors and orders until three starts end in equally likely
+  solutions with the same prediction, with at most six starts.
 * So the decoder belongs to a published number like the noise does. Do not mix decoders in one plot.
 
 ## What limits the size
@@ -422,8 +433,8 @@ of two. The methods of this package have the decoder and the table of faults in 
 All circuits are memory experiments with d rounds in the basis X (color codes: `memory_xyz` of Stim), and code capacity has two rounds. The
 decoder of the bicycle and product codes sees the checks of this basis only; with "XZ" it sees all. These codes have a common readout for all
 noise but SD6. The functions in `NOISE` of `benchmark/scale.py` say what the noise is, and `cell_experiment("[[72,12,6]], SI1000, 0.001")` in
-the same file gives the experiment of a row. "Circuits of this repository" are files of the folder `stimprograms` with the noise of the ScaLER
-paper (`SIDNoiseModel`). They have three rounds or more for every unit of the distance, and one observable.
+the same file gives the experiment of a row. "Circuits of this repository" are files of the folder `stimprograms` with uniform depolarizing
+noise (`SIDNoiseModel`). They have three rounds or more for every unit of the distance, and one observable.
 
 Of the 209 comparisons without brackets 95 % are within 1.96 standard errors, and their mean is +0.05. The largest is +2.8.
 

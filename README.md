@@ -5,7 +5,7 @@
   <img src="Figures/logo.png" alt="Our logo" width="350"/>
 </p>
 <p align="center">
-  <em>Figure 1: Our logo.</em>
+  <em>Logical error rates of quantum error-correcting circuits, however small they are</em>
 </p>
 
 ScaLERQEC estimates the logical error rate (LER) of quantum error-correcting (QEC) circuits, also where it
@@ -26,50 +26,6 @@ is far too small for plain simulation.
 * **A fast and exact sampler.** On one core it draws shots 5 to 43 times faster than Stim built with AVX2 (median 16, 35 circuits), and with eight threads 8 to 43 times faster than eight such Stim processes. [Measurements](#speed)
 * **A verified core.** The inner loops of the sampler are C code printed from Lean, with proofs that they have the
   law of the noise model. [What is proved and what is tested](verified/README.md)
-
-## Citation
----
-
-If you use ScaLERQEC in your research, please cite our paper:
-
-```bibtex
-@article{Ye2026scalabletestingof,
-      title={Scalable testing of quantum error correction},
-      author={Ye, John Zhuoyang and Palsberg, Jens},
-      journal={{Quantum}},
-      volume={10},
-      pages={2292},
-      month=dec,
-      year={2026},
-      issn={2521-327X},
-      doi={10.22331/q-2026-12-09-2292},
-      url={https://doi.org/10.22331/q-2026-12-09-2292},
-      eprint={2602.04921},
-      archivePrefix={arXiv},
-      primaryClass={quant-ph},
-}
-```
-
-## Documentation
----
-
-| Topic | Where |
-|-------|-------|
-| How ScaLER chooses a method, and how the choice was tested | [docs/automatic.md](docs/automatic.md) |
-| Large codes and qLDPC codes: sizes, times, decoders, your own code | [docs/scale.md](docs/scale.md) |
-| Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |
-| The S-curve: its bias, and the better curve | [docs/scurve.md](docs/scurve.md) |
-| Code families, noise models of your own, thresholds, and how to check an experiment | [docs/codes.md](docs/codes.md) |
-| Published results that this package reproduces | [docs/reproductions.md](docs/reproductions.md) |
-| StabIR: codes, syndrome extraction and circuits | [docs/qstabir_noise_and_schemes.md](docs/qstabir_noise_and_schemes.md) |
-| Noise models: exact rules and examples | [docs/noise_models.md](docs/noise_models.md) |
-| Polynomials P_L(p) with a certified error | [docs/general_noise_usage.md](docs/general_noise_usage.md) |
-| Leakage and Clifford + T | [docs/leakage.md](docs/leakage.md) |
-| How the sampler works | [QEPG/engine/README.md](QEPG/engine/README.md) |
-| What is proved, and how to check it | [verified/README.md](verified/README.md) |
-| API reference | https://yezhuoyang.github.io/ScaLERQEC/ |
-
-The API reference is built with Sphinx: `python -m sphinx.cmd.build -b html docs/source docs`.
 
 ## Installation
 ---
@@ -133,7 +89,7 @@ the limits of a 95 % interval, `result.reason` says why the method was chosen, a
 | Argument | What you can give |
 |----------|-------------------|
 | `source` | a `.stim` or `.dem` file, the text of a circuit, a `stim.Circuit`, a `stim.DetectorErrorModel`, a `StabCode` |
-| `p=0.001` or `noise=...` | the noise of the ScaLER paper with this strength (`SIDNoiseModel(0.001)`), or a noise model, in place of the noise in the circuit. By default the circuit's own noise counts |
+| `p=0.001` or `noise=...` | uniform depolarizing noise of this strength (`SIDNoiseModel(0.001)`), or a noise model, in place of the noise in the circuit. By default the circuit's own noise counts |
 | `rel_err=0.05, seconds=60` | stop at a standard error of 5 %, or after a minute |
 | `decoder` | `"pymatching"`, `"bposd"`, a sinter decoder, a function that builds a decoder from a detector error model, or an object with a `decode_batch` method. By default PyMatching if it suits the circuit, otherwise the BP+OSD decoder of this package. A decoder of your own should always give the same answer for the same detectors. If it does not, ScaLER notices this and uses plain Monte Carlo |
 | `postselect=[...]` | detectors that discard a shot when they fire |
@@ -203,8 +159,6 @@ print(threshold(toric, sizes=(5, 7, 9), ps=(0.05, 0.2), shots=5000))
 ```
 
 [docs/codes.md](docs/codes.md) is the guide, also on how to make sure that a circuit is the experiment you mean.
-[docs/reproductions.md](docs/reproductions.md) compares this package with the numbers in published papers; the scripts are in
-[reproductions/](reproductions).
 
 ### Do the methods agree?
 
@@ -245,7 +199,7 @@ Every method can also be used alone, for example `rare.ladder(experiment, second
 | Method | Idea | Good for | Watch out for |
 |--------|------|----------|---------------|
 | `monte_carlo` | count failures | LER above about 1e-6 | time grows as 1 / LER |
-| `stratified` | sample each number of faults separately, as ScaLER does | small circuits, moderate noise, magic-state factories | strata in which no failure was seen: they widen the interval |
+| `stratified` | sample each number of faults separately | small circuits, moderate noise, magic-state factories | strata in which no failure was seen: they widen the interval |
 | `ladder` | delete faults one by one from failing shots, reweighted without bias | LERs of any size, whole curves | needs many decodes per failure path |
 | `splitting` | follow failing shots from strong to weak noise in small steps (sequential Monte Carlo) | a second opinion, with any decoder | kinds of failure that are rare at strong noise |
 | `importance` | raise the rates of the faults that failures use | few dominant failure paths | paths that the proposal never saw |
@@ -269,7 +223,7 @@ custom = NoiseModel(0.001, p_1q=0.0002, p_2q=0.001, p_meas=0.005, p_reset=0, p_i
 ```
 
 `SD6`, `SI1000` and `EM3` follow the tables of [arXiv:2108.10457](https://arxiv.org/abs/2108.10457), idle qubits included;
-`SID` is the model of the ScaLER paper. [docs/noise_models.md](docs/noise_models.md) has the exact rules. Channels of your
+`SID` is uniform: a depolarizing error in front of every qubit of a gate or measurement. [docs/noise_models.md](docs/noise_models.md) has the exact rules. Channels of your
 own can be written into the circuit: Pauli channels, correlated errors, heralded erasure, noisy measurements.
 
 ### Only the samples
@@ -308,6 +262,26 @@ LER = 7.033e-04, 95 % interval [6.38e-04, 7.76e-04]
 
 The methods for rare events work here, too. One thread needed 15 s for the error 3.5e-8 of a T state from the 15-to-1 factory at p = 1e-3,
 and the result agrees with the closed form. [docs/leakage.md](docs/leakage.md) lists the instructions, and says how many T gates are possible.
+
+## Documentation
+---
+
+| Topic | Where |
+|-------|-------|
+| How ScaLER chooses a method, and how the choice was tested | [docs/automatic.md](docs/automatic.md) |
+| Large codes and qLDPC codes: sizes, times, decoders, your own code | [docs/scale.md](docs/scale.md) |
+| Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |
+| The S-curve: what it is, and how far to trust an extrapolation | [docs/scurve.md](docs/scurve.md) |
+| Code families, noise models of your own, thresholds, and how to check an experiment | [docs/codes.md](docs/codes.md) |
+| StabIR: codes, syndrome extraction and circuits | [docs/qstabir_noise_and_schemes.md](docs/qstabir_noise_and_schemes.md) |
+| Noise models: exact rules and examples | [docs/noise_models.md](docs/noise_models.md) |
+| Polynomials P_L(p) with a certified error | [docs/general_noise_usage.md](docs/general_noise_usage.md) |
+| Leakage and Clifford + T | [docs/leakage.md](docs/leakage.md) |
+| How the sampler works | [QEPG/engine/README.md](QEPG/engine/README.md) |
+| What is proved, and how to check it | [verified/README.md](verified/README.md) |
+| API reference | https://yezhuoyang.github.io/ScaLERQEC/ |
+
+The API reference is built with Sphinx: `python -m sphinx.cmd.build -b html docs/source docs`.
 
 ## More features
 ---
@@ -376,7 +350,7 @@ logical error rate = sum over n of P(n faults) · f(n)
   <img src="Figures/diagra.png" alt="diag" width="550"/>
 </p>
 <p align="center">
-  <em>Figure 2: How f(n) is sampled: put n random faults into the circuit, see which detectors they flip, decode, and count the failures.</em>
+  <em>Figure 1: How f(n) is sampled: put n random faults into the circuit, see which detectors they flip, decode, and count the failures.</em>
 </p>
 
 ```python
@@ -400,7 +374,7 @@ LER = 9.229e-05, 95 % interval [9.212e-05, 9.247e-05]
   check: at 2.55 times the noise, Monte Carlo gives 0.00379 [0.0033, 0.0044] and the ladder 0.00382 (z = 0.1)
   noise: SIDNoiseModel, p = 0.001; decoder: PyMatching; 53 s
   note: 3 faults can cause a failure, in 3e-08 of the cases: fewer than one would expect for distance 7
-  S-curve: OnsetModel with onset n0 = 4, sweet spot n = 17, R^2 = 0.9997
+  S-curve: onset n0 = 4, sweet spot n = 17, R^2 = 0.9997
   for comparison only, extrapolated from the strata with n >= 17: 8.82e-05 [7.3e-05, 1.1e-04]
   time: 53 s for the logical error rate, 6 s for the curve
   saved Figures/Surface7_ScaLERfinal.pdf, Figures/Surface7_ScaLERfinal_Scurve.pdf and Figures/Surface7_ScaLERiteration_log.json
@@ -409,22 +383,18 @@ LER = 9.229e-05, 95 % interval [9.212e-05, 9.247e-05]
 
 | <img src="Figures/Surface7_ScaLERfinal.png" alt="log(0.5/f - 1) over the number of faults" width="400"/> | <img src="Figures/Surface7_ScaLERfinal_Scurve.png" alt="S-curve" width="400"/> |
 |:---:|:---:|
-| *Figure 3: log(0.5/f(n) − 1), which shows rare failures* | *Figure 4: The S-curve f(n)* |
+| *Figure 2: log(0.5/f(n) − 1), which shows rare failures* | *Figure 3: The S-curve f(n)* |
 
 * **The method.** `Scaler` asks `logical_error_rate`, which tries plain Monte Carlo and the methods for rare failures on your circuit,
   lets the best one run, and checks its result with others. The output says what it chose, and why. A tenth of the time goes into
   strata (shots with the same n) that only the pictures need.
 * **The input.** A file, a `stim.Circuit`, its text, or a detector error model. `pvalue` replaces the noise that is written in the
-  circuit by the uniform depolarizing noise of the ScaLER paper (`SIDNoiseModel`); without it, the noise in the circuit is simulated. For codes and noise models there is
+  circuit by uniform depolarizing noise (`SIDNoiseModel`); without it, the noise in the circuit is simulated. For codes and noise models there is
   `scaler.calculate_LER_from_StabCode(SurfaceCode(7), SI1000NoiseModel(0.001))`.
-* **n** counts the fault events that the decoder or an observable can notice. The ScaLER paper counts all faulty places, w: a surface
-  code notices about half of them.
-
-**The S-curve is only a picture now.** Version 1.1 sampled f(n) from the *sweet spot* upwards, where about one shot in a hundred
-fails, and extrapolated the rest with a fitted curve. That gave 0.26 to 0.34 of the logical error rate of `surface5` at p = 1e-4, and
-0.09 to 0.11 for `surface7`. Now all strata that matter are measured. The extrapolated value is still printed for comparison, with a
-warning if it disagrees. `Scaler(model_type=ModelType.OUR_MODEL)` draws the curve of the paper. [docs/scurve.md](docs/scurve.md) has
-the details.
+* **n** counts the fault events that the decoder or an observable can notice. In a surface code these are about half of all faults.
+* **The S-curve** is fitted to the measured f(n), for the picture. The logical error rate does not depend on it. The line "for comparison
+  only" says what the curve would give if only the strata from the *sweet spot* upwards were known, where at least one shot in a hundred
+  fails. [docs/scurve.md](docs/scurve.md) says how far such an extrapolation can be trusted.
 
 #### Measure once, plot the logical error rate over p
 
@@ -541,7 +511,7 @@ LER = 1.858e-04, 95 % interval [1.76e-04, 1.97e-04]
   check: the ladder gives 0.000215 [0.00014, 0.0004] and stratified sampling 0.000186 (z = -0.7)
   check: at 2.93 times the noise, Monte Carlo gives 0.0133 [0.012, 0.015] and the ladder 0.0133 (z = -0.0)
   noise: SIDNoiseModel, p = 0.001; decoder: BP+OSD (PyMatching would ignore errors that flip more than two detectors); 52 s
-  S-curve: OnsetModel with onset n0 = 4, sweet spot n = 12, R^2 = 0.9952
+  S-curve: onset n0 = 4, sweet spot n = 12, R^2 = 0.9952
   for comparison only, extrapolated from the strata with n >= 12: 1.28e-04 [9.1e-05, 1.9e-04]
   time: 52 s for the logical error rate, 6 s for the curve
   saved BBCodefinal.pdf, BBCodefinal_Scurve.pdf and BBCodeiteration_log.json
@@ -551,8 +521,7 @@ LER = 1.858e-04, 95 % interval [1.76e-04, 1.97e-04]
 * Nobody knows beforehand how many faults it takes to make BP+OSD fail. So the curve is fitted for every number that is possible, and
   its interval covers all that agree with the data.
 * `ScalerLDPC` (in `scalerqec.Stratified`) takes BP+OSD also where matching would do. With one of the options `max_bp_iters`,
-  `bp_method`, `osd_method` and `osd_order` it uses the decoder of the package `stimbposd` instead (`pip install ".[ldpc]"`), to compare or
-  to repeat older results. For `stimprograms/ldpc/bbcode_72_12_6_rounds18` at p = 0.001 and in one minute, that one decoded 1,850
+  `bp_method`, `osd_method` and `osd_order` it uses the decoder of the package `stimbposd` instead (`pip install ".[ldpc]"`), to compare. For `stimprograms/ldpc/bbcode_72_12_6_rounds18` at p = 0.001 and in one minute, that one decoded 1,850
   shots (`max_bp_iters=20, osd_order=0`: 3.2e-3, interval [1.2e-3, 7.0e-3]), and the one of this package 710,000 (2.11e-3, [2.00e-3, 2.21e-3]).
 * Larger codes, and codes of your own: [docs/scale.md](docs/scale.md).
 
@@ -565,7 +534,7 @@ from scalerqec.Monte import MonteLERcalc
 
 mc = MonteLERcalc(time_budget=30, samplebudget=500_000)
 
-# A circuit file without noise, with the noise of the ScaLER paper (SIDNoiseModel)
+# A circuit file without noise, with uniform depolarizing noise (SIDNoiseModel)
 mc.calculate_LER_from_file(None, "stimprograms/surface/surface5", pvalue=0.001)
 
 # A circuit with the noise that is written in it, any noise that Stim knows
@@ -659,7 +628,7 @@ The QEPG (Quantum Error Propagation Graph) is a binary model of how errors propa
   <img src="Figures/prop.png" alt="QEPG" width="350"/>
 </p>
 <p align="center">
-  <em>Figure 5: Illustration of how we compile a QEPG graph in ScaLERQEC.</em>
+  <em>Figure 4: How ScaLERQEC compiles a circuit into a QEPG.</em>
 </p>
 
 The first C++ core, `scalerqec.qepg`, shows it directly. It shares no code with the sampling engine, and the tests compare the two.
@@ -694,7 +663,7 @@ size of the circuit. Long shots are filled through a small window, so that they 
 
     P_L = Σ_n  e^(−Λ) Λ^n / n!  ·  f_n ,      f_n = probability that n random events lead to a logical error.
 
-This is the decomposition of the ScaLER paper, which stratifies by the number of faults, but it holds for every noise model.
+This holds for every noise model.
 Scaling all rates changes Λ and leaves f_n alone, so one set of samples gives the whole curve P_L(p). The methods in
 `scalerqec.rare` differ in how they find the small f_n that matter at low noise.
 
@@ -783,8 +752,7 @@ src/scalerqec/
 ├── bp_osd.py        the BP+OSD decoder of the engine, for LDPC and color codes
 ├── rare/            rare-event methods and cross_check
 ├── leakage.py       circuits with leakage, and Clifford + T circuits
-├── Stratified/      Scaler, S-curves, general-noise profiles and polynomials
-│   └── models/      S-curve models
+├── Stratified/      Scaler, the S-curve, general-noise profiles and polynomials
 ├── Monte/           Monte Carlo calculators, also for LDPC codes
 ├── QEC/             codes, syndrome extraction, noise models, circuits for any CSS code, circuit distances
 ├── Symbolic/        exact polynomials for small circuits
@@ -793,23 +761,19 @@ src/scalerqec/
 └── util/            binomials, Pauli helpers, output
 ```
 
-`reproductions/` has a script for each published paper whose numbers are reproduced.
+**Bundled Stim circuits** (under `stimprograms/`), without noise, for examples and tests:
 
-**Bundled Stim circuits** (under `stimprograms/`):
+| Code family | Subdirectory | Distances |
+|-------------|--------------|-----------|
+| Surface code | `surface/` | d = 3, 5, 7, 9 |
+| Repetition code | `repetition/` | d = 3, 5, 7, 9 |
+| Color code | `color/` | d = 3, 5, 7 |
+| Toric code | `toric/` | d = 3, 5, 7 |
+| Hexagonal code | `hexagon/` | d = 3, 5, 7 |
+| Square code | `square/` | d = 3, 5, 7 |
+| Bicycle code | `ldpc/` | [[72,12,6]] with 18 rounds |
 
-| Code family | Subdirectory | Distances available |
-|-------------|--------------|-------------------|
-| Surface code | `surface/` | d = 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 30 |
-| Repetition code | `repetition/` | d = 3, 5, 7, ..., 29 |
-| Color code | `color/` | d = 3, 5, 7, 9, 11, 13, 15 |
-| Toric code | `toric/` | d = 3, 5, 7, 9, 11, 13, 15 |
-| Hexagonal code | `hexagon/` | d = 3, 5, 7, ..., 25 |
-| Square code | `square/` | d = 3, 5, 7, ..., 25 |
-| BB LDPC codes | `ldpc/` | [[72,12,6]], [[90,8,10]], [[108,8,10]], [[144,12,12]], and a [[288,16]] code |
-
-`stimprograms/small/` contains tiny circuits for symbolic analysis and tests. Two of the names in `ldpc/` are misleading:
-`bbcode_108_8_8` holds the [[108,8,10]] code, and `bbcode_288_16_18` a [[288,16]] code whose distance is 11 or 12. The published
-[[288,12,18]] code is `scalerqec.QEC.bicycle_code("[[288,12,18]]")`.
+`stimprograms/small/` contains tiny circuits. [Code families](docs/codes.md) make circuits of any size.
 
 ## Roadmap
 ---
@@ -827,11 +791,12 @@ src/scalerqec/
 - [x] **Large codes**: surface codes up to d = 31; bicycle, color and product codes with a decoder that suits them
 - [x] **Hotspot analysis** -- C++-accelerated noise attribution with pluggable decoders
 - [x] **Pluggable decoders** -- all LER calculators accept user-provided decoders (pymatching, BPOSD, custom)
+- [x] **Code families** in one line each, noise models from a few rules, and thresholds
 - [x] **Verified sampling engine**, faster than Stim on one core and on many
 - [x] **Any Pauli noise** -- SD6, SI1000, EM3, correlated and heralded errors, in all LER methods
 - [x] **Rare events** -- several independent methods, and a cross-check between them
 - [x] **Automatic choice** between Monte Carlo and the methods for rare events, for any input
-- [x] **An S-curve without the bias** of the published fit at low noise
+- [x] **An S-curve with an interval**, fitted down to the smallest number of faults that can fail
 - [x] **Leakage** and **Clifford + T** circuits
 - [x] **Post-selection** in LER estimation; 15-to-1 magic state distillation as an example
 - [x] Mid-circuit measurements, classical feedback and Pauli measurements (MPP, MXX, MZZ) in all LER methods
@@ -1013,3 +978,26 @@ ctest --test-dir build/native --output-on-failure
 `QEPG/engine/scaler_kernel.h` and `QEPG/engine/scaler_gates.h` are printed by Lean. To change them, change the Lean terms in
 `verified/core`, prove them again and print them. [verified/README.md](verified/README.md) says how; Lean itself comes with
 [elan](https://github.com/leanprover/elan).
+
+## Citation
+---
+
+If you use ScaLERQEC in your research, please cite:
+
+```bibtex
+@article{Ye2026scalabletestingof,
+      title={Scalable testing of quantum error correction},
+      author={Ye, John Zhuoyang and Palsberg, Jens},
+      journal={{Quantum}},
+      volume={10},
+      pages={2292},
+      month=dec,
+      year={2026},
+      issn={2521-327X},
+      doi={10.22331/q-2026-12-09-2292},
+      url={https://doi.org/10.22331/q-2026-12-09-2292},
+      eprint={2602.04921},
+      archivePrefix={arXiv},
+      primaryClass={quant-ph},
+}
+```

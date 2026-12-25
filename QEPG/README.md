@@ -35,7 +35,7 @@ det, obs = qepg.return_samples_many_weights_separate_obs_with_QEPG(graph, weight
   noisy measurement such as `M(0.01)` is a site, too: the flip of its result.
 * **The text has no noise.** Then there is one site in front of every qubit of every gate and of every measurement, as the
   circuit is written: `CX 0 1` has two sites, `MPP X0*X1*X2` has three, `R 0` has none. Depolarizing noise with one rate
-  at these sites is the noise model of the ScaLER paper (`SIDNoiseModel`).
+  at these sites is the noise model `SIDNoiseModel`.
 
 Noise in the text is never dropped. The functions that give all sites the same noise refuse a text with any other noise
 than `DEPOLARIZE1` with one rate. `return_samples_nonuniform_to_numpy` takes the probabilities from the caller, who then

@@ -457,20 +457,6 @@ LER(fit) / LER(measured by the other methods), the smallest and the largest valu
 | [[72,12,6]] | p = 1e-3 | 1.07e-4 | 0.61 to 1.07 | 2.1 to 4.6 | 0.8 to 0.89 | 0.57 to 1.5 |
 |  | a tenth | 6.9e-8 | 0.085 to 1.23 | 0.8 to 13 | 0.2 to 0.84 | 0.083 to 5.1 |
 
-**The S-curve of ScaLER up to version 1.1.0 was biased.** It fitted a logistic curve to the strata where failures are
-frequent. Close to the smallest number of faults that can fail, this curve falls much faster than f(n) does. Three runs
-of the old `Scaler` on bundled circuits with uniform noise, divided by the measured LER:
-
-| Circuit | p | old S-curve / measured | too low by a factor of |
-|---|---|---|---|
-| `surface5` | 1e-4 | 0.26, 0.27, 0.34 | 3 to 4 |
-| `surface5` | 1e-5 | 0.14, 0.15, 0.19 | 5 to 7 |
-| `surface7` | 1e-4 | 0.09, 0.09, 0.11 | 9 to 12 |
-| `surface7` | 1e-5 | 0.005, 0.006, 0.006 | 150 to 200 |
-
-R² of these fits was 0.98 to 0.999, so the fit itself gives no hint. [scurve.md](scurve.md) has this comparison for more
-circuits, and says what ScaLER does now.
-
 ## Time and memory
 
 * `seconds` is the time of the whole call. The methods keep to it within about 10 %, also with several processes. If it is

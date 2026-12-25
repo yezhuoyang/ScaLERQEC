@@ -1,20 +1,17 @@
 # Codes, noise models and thresholds
 
-Most results in papers on quantum error correction have the same four parts: a family of codes, a circuit that measures its checks,
-a noise model, and a decoder. This page shows how to write each of them, how to put them together, and how to know that the
-result is the experiment you had in mind.
+A logical error rate belongs to four things together: a code, a circuit that measures its checks, a noise model, and a decoder.
+This page shows how to write each of them, how to put them together, and how to know that the result is the experiment you had
+in mind.
 
-A logical error rate from a paper, here a point of arXiv:2308.07915, is one expression:
+All four fit into a few lines:
 
 ```python
-from scalerqec import SD6NoiseModel, codes, decoding, logical_error_rate
+from scalerqec import SD6NoiseModel, codes, logical_error_rate
 
 circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6)
 print(logical_error_rate(circuit, noise=SD6NoiseModel(0.005), seconds=20))
 ```
-
-[docs/reproductions.md](reproductions.md) lists the papers whose numbers are reproduced in this way. Each has a short script in
-[reproductions/](../reproductions), which is a good start for work of your own.
 
 ## Codes
 
@@ -70,6 +67,8 @@ codes give the rate at which a block of all k logical qubits fails in either way
 with a perfect reference qubit, the first and the last round are perfect, and there are 2k observables, first those of X:
 
 ```python
+from scalerqec import decoding
+
 circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6, basis="XZ")
 answer = logical_error_rate(circuit, noise=SD6NoiseModel(0.004), decoder=decoding.SeparateXZ, seconds=10)
 print(answer.ler, answer.ler / 6)             # per shot, and about per round
@@ -204,6 +203,3 @@ from scalerqec.QEC import circuit_distance
 
 print(circuit_distance(mine))
 ```
-
-**Known numbers.** The scripts in [reproductions/](../reproductions) can be run again at any time: `python reproductions/run.py`
-lists them.

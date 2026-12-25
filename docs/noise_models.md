@@ -57,7 +57,7 @@ circuit without noise (`circuit.without_noise()` removes it).
 | `SD6NoiseModel(p)` | "standard circuit-level depolarizing noise" | arXiv:2108.10457 |
 | `SI1000NoiseModel(p)` | superconducting qubits: slow and noisy readout | arXiv:2108.10457 |
 | `EM3NoiseModel(p)` | hardware that measures pairs of qubits | arXiv:2108.10457 |
-| `SIDNoiseModel(p)` | the numbers of the ScaLER paper | |
+| `SIDNoiseModel(p)` | uniform: the same depolarizing noise for every qubit of every operation | |
 | `NoiseModel(p, ...)` | your own rates | |
 | `CustomNoiseModel(...)` | your own channels, for every kind of operation | |
 
@@ -112,7 +112,7 @@ Stim cannot correlate a Pauli error with a wrong result. The noisy circuit there
 the first unused index, which carries the wrong results. Apply the model to the complete circuit, not to
 pieces of it. The version of arXiv:2202.11845 is `EM3NoiseModel(p, p_reset=p/2, p_meas=p/2)`.
 
-### SID, the model of the ScaLER paper
+### SID, uniform depolarizing noise
 
 | Operation | Error | Probability |
 |---|---|---|

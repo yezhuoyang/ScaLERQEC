@@ -44,8 +44,8 @@ A large code needs more time for a profile than for one logical error rate, beca
 frequent, at much stronger noise. For a surface code with d = 17 and 51 rounds at p = 0.001, three minutes were not enough:
 the program asked for ten. If the time is too short, there is no profile, and an error says how much more is needed at least.
 
-n counts the fault *events* that the decoder or an observable can notice. That is not the weight w of the ScaLER paper,
-which counts all faulty places: with matching, a surface code notices about half of all faults.
+n counts the fault *events* that the decoder or an observable can notice. With matching, a surface code notices about half of all
+faults.
 
 The decoder is made for ``decoder_reference_p`` and is not changed. A curve over p therefore belongs to one fixed decoder.
 If your decoder knows p, it can do better far away from the reference: at p = 1e-4, a decoder that is made for p = 0.01

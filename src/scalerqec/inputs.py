@@ -33,7 +33,7 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
     Args:
         source: A file (.stim, .dem or any other name), the text of a circuit or of an error model, a stim.Circuit, a
             stim.DetectorErrorModel, a StabCode, or an Experiment, which is returned as it is.
-        p: Short for noise=SIDNoiseModel(p), the noise of the ScaLER paper: DEPOLARIZE1(p) on every qubit of a gate or
+        p: Short for noise=SIDNoiseModel(p), uniform depolarizing noise: DEPOLARIZE1(p) on every qubit of a gate or
             measurement, before it, and none for resets and idle qubits. The usual circuit-level noise of strength p is
             more than that: with SD6NoiseModel(0.001), a surface code with d = 3 fails 3.5 times as often as with p=0.001.
         noise: A noise model such as SI1000NoiseModel(0.001), *instead of* the noise in the circuit. Without `p` and

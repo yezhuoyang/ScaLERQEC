@@ -14,7 +14,7 @@
 
 ## What the audit of the old code found
 
-158 bugs, each confirmed by a second, independent check. 150 are fixed, and 8 were in code that is gone; [the list](2026-12-23_audit.md) says for each what became
+158 bugs, each confirmed by a second, independent check. 146 are fixed, and 12 were in code that is gone; [the list](2026-12-23_audit.md) says for each what became
 of it. The ones that changed published kinds of numbers:
 
 * **The S-curve extrapolation is biased low.** On `surface5` at p = 1e-4 it gave 1.3 to 1.9e-7; the LER is 5.6e-7. On `surface7`
@@ -177,7 +177,7 @@ after the other as long as they still fail. The size of the allowance rests on o
 the engine tries several starts and corrects all single faults of the eight circuits of distance 3 and more that we tried. It works on 16 shots at once with 16-bit integers.
 
 **The S-curve.** The logistic form of 1.1.0 falls much faster than f(n) close to the smallest number of faults that can fail, and the quality of its fit does not show that. The new one begins at this number,
-and what it assumes beyond the data was learned from 61 circuits. [docs/scurve.md](../docs/scurve.md) compares both.
+and what it assumes beyond the data was learned from 61 circuits ([docs/scurve.md](../docs/scurve.md)).
 
 ## Results
 
@@ -203,24 +203,13 @@ shot at p = 0.001 on one thread, where `ldpc` needs milliseconds, and fewer fail
 **Rare events.** 100 runs of every method on each of ten circuits with exact answers, at two noise strengths: 117 of 120 rows meet the criterion that was set beforehand, and the other three do so with 600 new runs. `importance` refuses 94 of 100 runs on a circuit
 with rare bursts, as it should ([docs/rare_events.md](../docs/rare_events.md)). On larger codes the methods agree with each other, down to 1e-23 (d = 21 at p = 1e-4: `ladder` 8.7e-24, between 6.6e-24 and 1.4e-23; `min_weight` 1.11e-23). Below that, only `min_weight` gives a value.
 
-**The S-curve.** On sixteen circuits at three noise strengths the intervals of the new curve contained the reference value in 237 of 240 fits, and those of `logical_error_rate` after the same four seconds in 239. For `surface7` the published form gives 0.71 of the logical error rate at p = 1e-3, 0.05 at 1e-4
-and 0.004 at 1e-5; the new form 0.99, 0.97 and 0.64, from the same shots ([docs/scurve.md](../docs/scurve.md)).
+**The S-curve.** On sixteen circuits at three noise strengths the intervals of the new curve contained the reference value in 237 of 240 fits, and those of `logical_error_rate` after the same four seconds in 239. For `surface7` the logistic form gives 0.71 of the logical error rate at p = 1e-3, 0.05 at 1e-4
+and 0.004 at 1e-5; the new form 0.99, 0.97 and 0.64, from the same shots. The logistic form was removed before the release.
 
 **Leakage.** The surface code of QCCDWeb with d = 5 and leaking qubits: 7.4 million shots per second on one thread; Clifft draws about 1,000. Replacing the leaks by depolarizing noise gives an LER that is 2 to 4 % too low if the ions are cooled, and 3.7 (d = 3) to 11
 times (d = 5) too low if they are not ([docs/leakage.md](../docs/leakage.md)).
 
-## Decisions that are the owner's
+## Open points
 
-* **S-curve.** The old fit is wrong wherever the strata that matter were not sampled: too low at low p (above), and at large distance it can be too high ([docs/scurve.md](../docs/scurve.md)). The old form is still there (`ModelType`), so
-  results that were made with it can be reproduced and checked against the new default.
-* **Results of 1.1.0** that used `SurfaceCode`, `SD6NoiseModel` or `SI1000NoiseModel` have to be computed again.
-* **Branch `StabSchedule`.** Its ideas are in this version, written anew: reading all targets of an instruction (066dffc), qubit count and normal form when a file is read (0e1f309), `REPEAT` blocks (19100bd), export to Qiskit (076f33e), and
-  `Scaler.calculate_LER_from_StabCode` (1491005). One part was left out: the schedule of CNOT gates of 19100bd and 73c237b uses one order of directions for X and Z checks, which halves the circuit distance in one of the two bases.
-  `StabCode.add_stab(..., order=...)` and `_build_cx_schedule` replace it. Merging the branch as it is would bring the old files back.
-* **QCCDWeb.** `scalerqec.leakage` samples its circuits some thousand times faster than Clifft and agrees with it. But the server accepts results of circuits with leakage only from a sampler with the name "clifft", its determinism check compares only 4 shots,
-  and weighted results (rare events) have no place in its format. These three need changes in QCCDWeb.
 * **Leakage of three-qubit gates.** Clifft splits CCX, CCZ and CH into smaller gates, so a leaked qubit removes only a part of the gate. The package does the same. Whether that is good physics is a question for the experiment.
 * **The first C++ core** stays as an independent second implementation for the tests. It has one thread; everything that samples uses the engine.
-* **Generated HTML** in `docs/` was not rebuilt. `python -m sphinx.cmd.build -b html docs/source docs` does it.
-* **LogiQ sketch in README.md:** `[n=40, k=1, d=5]` with the checks shown has k = 0. The README says now that LogiQ and MagicQ are planned.
-* **Version number.** 1.2.0, decided on 2026-12-25.

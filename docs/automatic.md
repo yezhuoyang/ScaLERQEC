@@ -23,7 +23,7 @@ LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
 | Input | Remarks |
 |---|---|
 | a file, a text, a `stim.Circuit`, a code of `scalerqec.QEC` | with the noise that is in it, or with `noise=SI1000NoiseModel(0.001)` or another noise model, or with `p=0.001`. `p` and `noise` *replace* the noise in the circuit, and the answer says so |
-| `p=0.001` | short for `noise=SIDNoiseModel(0.001)`, the noise of the ScaLER paper: `DEPOLARIZE1(p)` on every qubit of a gate or measurement, before it, and none for resets and idle qubits. This is less than what is usually called circuit-level noise: with `SD6NoiseModel(0.001)`, a surface code with d = 3 fails 3.5 times as often |
+| `p=0.001` | short for `noise=SIDNoiseModel(0.001)`, uniform depolarizing noise: `DEPOLARIZE1(p)` on every qubit of a gate or measurement, before it, and none for resets and idle qubits. This is less than what is usually called circuit-level noise: with `SD6NoiseModel(0.001)`, a surface code with d = 3 fails 3.5 times as often |
 | a `stim.DetectorErrorModel`, or a file with one | its errors are the noise |
 | a circuit with leakage, T gates or other rotations | the options of `scalerqec.leakage.experiment` can be given, too ([leakage.md](leakage.md)) |
 | `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"bposd"`, a decoder made for `sinter`, or any object with `decode_batch` |

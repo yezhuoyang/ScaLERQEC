@@ -227,7 +227,7 @@ def logical_error_rate(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to simulate, see `experiment`. p=0.001 is short for
-            noise=SIDNoiseModel(0.001), the noise of the ScaLER paper. SD6NoiseModel is the usual, stronger one.
+            noise=SIDNoiseModel(0.001), uniform depolarizing noise. SD6NoiseModel is the usual, stronger one.
         rel_err: Stop when the relative standard error is this small. The 95 % interval is then about four times
             as wide. None: use the whole time.
         seconds: Stop after this time; compiling the circuit comes on top. None: go on until `rel_err` is reached.

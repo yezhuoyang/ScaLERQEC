@@ -320,23 +320,3 @@ detectors, observables = draw(20_000)  # boolean arrays, relative to the noisele
 It keeps the rules of QCCD's own sampler: every draw takes its seed from `numpy.random.default_rng(seed)`, the shots do not depend
 on the number of threads, `threads` must be a positive integer, and circuits with random detectors are refused. With the same seed
 the shots are others than Clifft's; only their law is the same.
-
-QCCD's own checks accept it. We ran them on a copy: all 19 tests in its `tests/test_qec_leakage.py` pass with this sampler in the
-place of Clifft's, and its script for one share of the shots (`reproduce_run.py`) counts 1,100 failures in 2,000,000 shots for the
-surface code of distance 3, 223 in 2,000,000 for distance 5, and 350 in 12,000 for the colour code (with the decoders that QCCD
-names). This agrees with the numbers above.
-
-What would have to change in QCCD (commit 7bd74ebd) to use it. We changed nothing there.
-
-1. **The server accepts only Clifft.** `submit_result` in `qccd/official/campaigns.py` rejects a result for a leaking circuit
-   unless `result["sampler"]["name"]` is `"clifft"`. It needs a second name there, with its version. The digest `clifft_sha256` of
-   the circuit can stay.
-2. **The records name Clifft.** `sampler_record` in `qccd/qec/reproduce_run.py`, `kit_record` in `qccd/qec/leakage.py` and the
-   field `clifft_version` in `qccd/qec/decode.py` would have to say which sampler drew the shots, and `reproduce.py` would have to
-   put this package into the requirements of a kit.
-3. **Results are counts.** The server adds up the integers `errors` and `shots` of all results (`pool`). `monte_carlo` fits into
-   this. The other methods return an LER with an interval, and there is no field for that. `stratified` would be the easiest to
-   add: its raw data are again integers, failures and shots for every number n of events. They can be added up over all results,
-   and LER = Σ P(n) failures(n)/shots(n).
-4. **The noiseless reference.** QCCD takes it from four noiseless shots that must agree. A detector that is random without noise
-   passes this check in one of eight cases. `qccd_sampler` compares 1,000 noiseless shots.

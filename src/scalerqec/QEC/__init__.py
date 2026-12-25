@@ -11,8 +11,8 @@
   :mod:`scalerqec.codes` has all families of codes. :func:`css_phenomenological` is an
   experiment without gates.
 * :class:`NoiseModel` and the published models :class:`SD6NoiseModel`,
-  :class:`SI1000NoiseModel` and :class:`EM3NoiseModel`; :class:`SIDNoiseModel` is the model
-  of the ScaLER paper, and :class:`CustomNoiseModel` takes any channels. They work on every
+  :class:`SI1000NoiseModel` and :class:`EM3NoiseModel`; :class:`SIDNoiseModel` is uniform
+  depolarizing noise, and :class:`CustomNoiseModel` takes any channels. They work on every
   Stim circuit, also on your own.
 * :func:`circuit_distance`: the smallest number of faults of a noisy circuit that flips a
   logical result without a detector noticing it. :func:`distance_bounds` gives what is proven

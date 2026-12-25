@@ -21,8 +21,8 @@ waiting qubit       not measured or reset in a  DEPOLARIZE1(p_resonator_idle), o
 bases. A *time step* is what lies between two TICKs of the executed circuit.
 
 Published models: :class:`SD6NoiseModel`, :class:`SI1000NoiseModel` and
-:class:`EM3NoiseModel` (arXiv:2108.10457, tables 1 and 2). :class:`SIDNoiseModel` is the
-model of the ScaLER paper. :class:`CustomNoiseModel` takes any channels, for example biased
+:class:`EM3NoiseModel` (arXiv:2108.10457, tables 1 and 2). :class:`SIDNoiseModel` is
+uniform depolarizing noise. :class:`CustomNoiseModel` takes any channels, for example biased
 ones. ``docs/noise_models.md`` has the exact rules and examples.
 
 An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model.
@@ -692,12 +692,12 @@ class EM3NoiseModel(NoiseModel):
 
 
 class SIDNoiseModel(NoiseModel):
-    """Single-qubit independent depolarizing noise, the model of the ScaLER paper.
+    """Single-qubit independent depolarizing noise, the same everywhere.
 
     ``DEPOLARIZE1(p)`` on every qubit of a gate or measurement, before the operation. Resets
-    get none: an error in front of them would change nothing, and the paper does not count
-    them as places of faults. Neither do qubits without an operation. This is not one of the
-    published circuit-level models; use it to reproduce the paper's numbers.
+    get none: an error in front of them would change nothing. Neither do qubits without an
+    operation. This is less noise than in the usual circuit-level models, so do not compare
+    its numbers with theirs.
 
     Args:
         p: Error rate.

@@ -23,10 +23,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - qLDPC codes: a BP+OSD decoder in the C++ engine, 16 shots at a time, which is the default where matching cannot work;
   `bicycle_code`, `hypergraph_product`, and `css_memory` for the check matrices of any CSS code. `BpOsd(..., schedule="parallel")` repeats
   numbers that were published for the parallel schedule.
-- A better S-curve: the strata below the "sweet spot" are measured instead of extrapolated. The curve that is fitted to them begins
-  where failures begin, its shape was learned from 61 circuits, and it has an interval. For surface, toric and repetition codes up to
-  distance 17 it finds logical error rates down to 1e-19 within a factor of 2 to 3, from shots in which at least one in a hundred fails.
-  [docs/scurve.md](docs/scurve.md) compares it with the published one, which is `ModelType.OUR_MODEL`.
+- `Scaler` measures the strata below the "sweet spot" instead of extrapolating them. The S-curve that it draws begins where failures
+  begin, its shape was learned from 61 circuits, and it has an interval. [docs/scurve.md](docs/scurve.md) says how far to trust it.
 - `scalerqec.codes`: families of codes in one line each, with circuits: surface, planar, toric and color codes, bicycle codes, lifted products
   over any finite group (quasi-cyclic and mitten codes among them), hypergraph products, stability experiments, Floquet and
   subsystem codes from their layers of measurements. `memory(rounds, "XZ")` counts the X and Z failures of all logical qubits in one shot,
@@ -36,7 +34,6 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical
   operators, and `protects` whether a circuit of yours protects the code that it is
   meant for.
-- `reproductions/`: scripts that repeat numbers from published papers, with a verdict for each. [docs/reproductions.md](docs/reproductions.md)
 - Packages for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, for Python 3.10 to 3.14. They are installed and tested on
   each of these systems before a release.
 - `Scaler` takes the same inputs, noise models and decoders as `logical_error_rate`, and `workers`. `scaler.estimate` has the interval,
@@ -65,9 +62,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 
 ### Changed results
 
-- `Scaler` reports the sum over measured strata. In 1.1.0 it filled the strata with few faults from the fitted S-curve, and gave
-  rates that were 3 to 200 times too low at p <= 1e-4 (surface codes of distance 5 and 7), and 1.7 to 3.6 times too high at p = 5e-4
-  for distance 13 to 17.
+- `Scaler` reports the sum over measured strata. In 1.1.0 it filled the strata with few faults from a fitted curve. That gave rates
+  that were 3 to 200 times too low at p <= 1e-4 (surface codes of distance 5 and 7), and at large distance they can also be too high.
 - The default decoder is PyMatching if it suits the circuit, otherwise BP+OSD; 1.1.0 always took PyMatching. It cannot use all
   errors of color codes and of codes with flag qubits, and fails up to 30 times as often there: 0.065 instead of 0.0022 for the
   color code of distance 5 at p = 0.001. `decoder="pymatching"` still selects it, with a warning that says what it misses.
@@ -77,14 +73,14 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `SD6NoiseModel` has idle noise. `SI1000NoiseModel` resets with 2p instead of p, and has idle and resonator noise. On the same
   circuit, logical error rates were 1.7 to 8 times too low. With `SurfaceCode(d)` the two errors partly cancelled: SI1000 at
   p = 0.001 went from 6.9e-3 to 2.5e-3 for d = 3, and from 1.3e-3 to 5.2e-4 for d = 5.
-- `SIDNoiseModel` puts no error in front of a reset, as in the ScaLER paper. No logical error rate changes, but the number N of fault
+- `SIDNoiseModel` puts no error in front of a reset. No logical error rate changes, but the number N of fault
   places does, and with it the failure rate for a given number of faults.
 - The noise model given to `calculate_LER_from_StabCode` is the one that is simulated, once, in every class.
 - Memory experiments of `StabCode` have detectors in the first round and from the final data measurement.
 - Monte Carlo runs that stop at logical error K, in shot N, give (K - 1) / (N - 1) instead of K / N, which is too large on average.
   `MIN_NUM_LE_EVENT` must be at least 3. `time_budget` and `samplebudget` are honoured by every method; the default is no time limit.
 - f(n), the S-curve of `Scaler`, belongs to n fault events that the decoder or an observable can notice, not to w faulty places. A surface
-  code notices about half of its faults, so n = 10 is about w = 20 in the paper. `Scaler` always returns a logical error rate. In 1.1.0
+  code notices about half of its faults, so n = 10 is about w = 20 of version 1.1.0. `Scaler` always returns a logical error rate. In 1.1.0
   it returned None if it had not found enough failures in time.
 - `SymbolicLERcalc` is exact for every noise model; numbers for `NoiseModel`, SD6, SI1000, `REPEAT` and more than 32 faults were
   wrong. Its limit is now 22 observables plus detectors in use, not a number of faults.
@@ -108,8 +104,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   `extrapolate=True`. The standard error of a certified estimate is nan if failures that were not seen could add more than a tenth.
   Without `max_weight`, weights above 100 are included when they are probable.
 - `Scaler(error_rate=0)`, the default, now means the noise in the circuit. With `repeat=5`, the interval is that of the mean.
-- `num_subspace`, `k_range` and `beta` have no effect any more, and say so with a `DeprecationWarning`. `compare_models` and
-  `profile_from_file` raise a `ValueError` with the reason if there is no S-curve, or if the time is too short.
+- `num_subspace`, `k_range` and `beta` have no effect any more, and say so with a `DeprecationWarning`. `profile_from_file`
+  raises a `ValueError` with the reason if the time is too short.
 - `ScalerLDPC` decodes with the BP+OSD of the package. With `max_bp_iters`, `bp_method`, `osd_method` or `osd_order` it takes stimbposd,
   as in 1.1.0. `from scalerqec.Stratified import ScalerLDPC` gives the class, and no longer the module.
 - Circuit files may be UTF-8 or UTF-16.
@@ -125,10 +121,13 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `CliffordCircuit.save_circuit_to_file` and the examples in that class, `QEPGpython.sample_nonuniform_batch`, and the steps of
   `SymbolicLERcalc` as separate methods.
 - `qepg`: `DynamicBitset`, `Sampler`, and the C++ classes behind `HotspotAnalyzer`.
-- `Stratified/ScurveModel.py` and `Stratified/OptimalSampling.py`, which nothing used any more: the curves are in `Stratified/models/`.
-  The single steps of `Scaler` and its relatives, such as `fit_log_S_model` and `subspace_sampling`.
-- Scripts in `benchmark/`: those that compared 20 threads of one program with one of the other, and those that measured the
-  general-noise samplers of 1.1.0. The reports in `docs/` that they made say so, and git has the scripts.
+- The choice between several S-curves: the package `Stratified/models` with `ModelType`, `ModelFactory` and `ScurveModelBase`, and in
+  `Scaler` the argument `model_type` and the methods `set_model_type`, `compare_models` and `select_best_model`. There is one curve now,
+  `scalerqec.Stratified.ScurveModel`, and no logical error rate depends on it. `Scaler.get_model()` still returns it.
+- `Stratified/OptimalSampling.py`, which nothing used any more. The single steps of `Scaler` and its relatives, such as `fit_log_S_model` and `subspace_sampling`.
+- Files that only served single studies: `benchmarksuits/`, `experiment_results/`, `example_results/`, old scripts in `benchmark/` and
+  their reports in `docs/`, and the circuits of large distance in `stimprograms/`, which `scalerqec.codes` and Stim make in a moment.
+  They are in the history of the repository.
 
 ## 1.1.0
 
