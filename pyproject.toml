@@ -69,3 +69,20 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 scalerqec = ["py.typed", "qepg.pyi"]
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-win32 *_i686 *-musllinux*"
+archs = ["native"]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+environment = { MPLBACKEND = "Agg" }
+test-command = "python {project}/tests/smoke.py"
+test-skip = "*-manylinux_aarch64"  # Stim has no wheels for it: the job "from-source" compiles Stim and tests there
+
+[tool.cibuildwheel.macos]
+environment = { MPLBACKEND = "Agg", MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+before-build = "pip install delvewheel==1.13.4"
+repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
