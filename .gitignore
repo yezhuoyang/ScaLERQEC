@@ -111,6 +111,4 @@ compileRun.ps1
 compileRunAgress.ps1
 justcompile.ps1
 
-## Untracked stim programs (toric17 is generated)
-stimprograms/toric/toric17
 **/__pycache__/

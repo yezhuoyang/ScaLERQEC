@@ -1,10 +1,6 @@
 """Every single fault must flip the same detectors and observables according to three independent programs:
-scalerqec.qepg (this package's first core), scalerqec._engine (its present engine) and Stim.
+scalerqec.qepg (this package's first core), scalerqec._engine (its present engine) and Stim."""
 
-Only the 50 circuits in stimprograms/ with at most 200,000 bytes are tested by default. SCALERQEC_PROGRAM_BYTES=100000000
-in the environment adds the other 42: this took 23 minutes on a busy machine, with less than 3 GB of memory."""
-
-import os
 from collections import Counter
 from pathlib import Path
 
@@ -19,8 +15,7 @@ from .fault_oracle import random_circuit, single_faults
 
 ANNOTATIONS = {"DETECTOR", "OBSERVABLE_INCLUDE", "TICK", "QUBIT_COORDS", "SHIFT_COORDS"}
 PROGRAMS = Path(__file__).parents[2] / "stimprograms"
-LARGEST = int(os.environ.get("SCALERQEC_PROGRAM_BYTES", 200_000))
-FILES = sorted(f.relative_to(PROGRAMS).as_posix() for f in PROGRAMS.rglob("*") if f.is_file() and f.stat().st_size <= LARGEST)
+FILES = sorted(f.relative_to(PROGRAMS).as_posix() for f in PROGRAMS.rglob("*") if f.is_file())
 
 
 def rows(start, bits):
@@ -126,7 +121,7 @@ def with_sites(circuit, p):
 
 def fingerprints(start, bits):
     """One 64-bit number for every set bits[start[i] : start[i + 1]]: 0 for the empty set. Two different sets have the same
-    number with probability 2^-64. (The largest file has 3.8 million faults, too many for Python sets.)"""
+    number with probability 2^-64. (Python sets would be too slow for the large files.)"""
     keys = np.random.default_rng(0).integers(1, 2**64, int(bits.max()) + 1, dtype=np.uint64)
     total = np.bitwise_xor.accumulate(np.concatenate([np.zeros(1, np.uint64), keys[bits]]))
     return total[start[1:]] ^ total[start[:-1]]

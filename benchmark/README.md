@@ -55,8 +55,3 @@ often its intervals hold, and measures what it costs. The results are in the [do
 Studies of version 1.1.0: [profiles](../docs/general_noise_broad_validation.md), [accuracy control](../docs/accuracy_control_validation.md), [large codes](../docs/large_code_validation.md),
 [sampler fixes](../docs/conditional_sampler_fixes.md), [polynomials](../docs/polynomial_efficiency.md), [polynomials in Bernstein form](../experiment_results/uniformized_final_validation/results.md),
 [extraction schemes](../example_results/qstabir_noise/verification.md). Their scripts are in the history of this repository (commit 0babdb7).
-
-## Figures of the first version
-
-`benchmark_fixd.py`, `fix_p_time.py` and `benchmark_samplerate.py` draw figures from running times that were measured in 2025 and are
-written in the files. They describe the first version of the package. Do not quote them for the present one.

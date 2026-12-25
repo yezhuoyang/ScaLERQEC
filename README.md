@@ -709,7 +709,7 @@ notice of the random number generator. Its steps:
 
 | Step | What the theorems say |
 |------|-----------------------|
-| Circuit → faults | A checker accepts what the compiler has found in a circuit only if it is right: what an X and a Z error flip at every noise location, and what every wrong result flips. Here "right" means quantum mechanics: matrices, projections and Born's rule. It accepts all 92 circuits in this repository, with SI1000 noise added. |
+| Circuit → faults | A checker accepts what the compiler has found in a circuit only if it is right: what an X and a Z error flip at every noise location, and what every wrong result flips. Here "right" means quantum mechanics: matrices, projections and Born's rule. It accepts all circuits in this repository, with SI1000 noise added. |
 | Noise → rates | A noise channel equals independent faults with the rates that the compiler uses, or an exclusive group of faults, or a coin. All channels together give the outputs the law that quantum mechanics predicts, averaged over the faults. |
 | Rates → shots | The shots of the algorithm have the law of the noise model, for short shots and with the window for long ones. |
 | Random numbers → events | Rounding in the tables changes the law of 1024 shots by at most 1.2e-10 in total variation (surface code, d = 5, p = 0.001). If the random numbers were truly random, no test, whatever it computes, could tell the sampler from the noise model with an advantage of 1 % in a run of up to 3.8e13 shots. |

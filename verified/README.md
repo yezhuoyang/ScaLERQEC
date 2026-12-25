@@ -165,10 +165,10 @@ For the rotated surface code with distance 11 and 11 rounds it prints after abou
     fault table: ok: 24483 columns with the rates of the noise
     samplers: ok: two chunks of 1024 shots are, bit for bit, those that the theorems are about
 
-The circuit needs its noise: without noise there is nothing to check but the wrong results. The 92 circuits in `stimprograms` have
-none, and pass if SI1000 noise is added to them (`scalerqec.SI1000NoiseModel(0.001).apply(circuit)`). The largest of them, with 2.7
-million noise locations, takes 3 minutes and 5 GB of memory. The third step, which is written in plain Python, is left out for the
-19 largest. The script needs Lean (see below), and builds the checker the first time. It cannot judge exclusive errors that are as
+The circuit needs its noise: without noise there is nothing to check but the wrong results. The circuits in `stimprograms` have
+none, and pass if SI1000 noise is added to them (`scalerqec.SI1000NoiseModel(0.001).apply(circuit)`). The largest circuit that was
+checked, with 2.7 million noise locations, took 3 minutes and 5 GB of memory. The third step, which is written in plain Python, is left
+out for circuits of this size. The script needs Lean (see below), and builds the checker the first time. It cannot judge exclusive errors that are as
 likely as those of `DEPOLARIZE1(0.9)`, and says so.
 
 ## Check the proofs

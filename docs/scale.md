@@ -97,11 +97,7 @@ would give. For d = 17 it is 2.1e-11 for a round (6.9e-10, 1.39e-9 and 2.2e-9 wi
 circuits, too: beyond about 120 rounds of d = 17 the tables of `min_weight` need more than 1.5 GB, so it refuses, and the `ladder` wants 1.3
 hours for 200 rounds. [[72,12,6]] with 100 rounds has 2.9e-3 ± 8 % after a minute (SD6, p = 0.001).
 
-**The largest circuits that we tried.** The file `stimprograms/surface/surface17` has 51 rounds. With the noise of the ScaLER paper
-(`SIDNoiseModel(0.001)`) two minutes with four processes give 2.95e-9 ± 4 %, and the independent check in the same run 3.6e-9, between 2.2e-9
-and 7.8e-9.
-`stimprograms/hexagon/hexagon25` has 183,336 detectors and 490 faults per shot: 95 s of preparation, 1 GB, and after a minute on one thread
-an upper limit of 1.0e-4. The answer says that the `ladder` needs 1.5 hours there. The largest product code is [[625,25]] with 8 rounds
+**The largest circuits that we tried.** The largest product code is [[625,25]] with 8 rounds
 (SD6, p = 0.001): between 1.9e-5 and 1.8e-4 after a minute, by Monte Carlo. The largest one that BP+OSD has decoded is [[756,16,34]] with 90
 rounds and the detectors of both kinds: 68,040 detectors, 2.8 million kinds of faults, 80 s of preparation, 2.9 GB. A shot at p = 0.001 has
 670 faults there and takes 1.6 s, so this shows that it runs, and no more.
@@ -594,17 +590,3 @@ Of the 209 comparisons without brackets 95 % are within 1.96 standard errors, an
 | [[72,12,6]], SD6, 0.002, belief find | 0.0473 | 0.043 to 0.052 | monte carlo | 17 s | 109 MB | ladder +1.5, Stim +0.3 |
 | [[72,12,6]], SD6, 0.002, greedy | 0.0651 | 0.059 to 0.072 | monte carlo | 2 s | 133 MB | ladder -0.9, splitting -0.8 |
 | [[144,12,12]], SD6, 0.002, BP+LSD | 0.00191 | 0.00087 to 0.0036 | monte carlo | 60 s | 121 MB |  |
-
-### Circuits of this repository
-
-| circuit, noise, p | LER | 95 % interval | method | time | memory | other methods |
-|---|---|---|---|---|---|---|
-| surface/surface17, SID, 0.001 | 2.95e-09 | 2.7e-09 to 3.2e-09 | min weight | 123 s x 4 | 1171 MB | ladder +0.1 |
-| square/square17, SID, 0.001 | 0 | 0 to 1.3e-05 | monte carlo | 60 s | 321 MB |  |
-| hexagon/hexagon17, SID, 0.001 | 0 | 0 to 2.4e-05 | monte carlo | 60 s | 439 MB |  |
-| toric/toric15, SID, 0.001 | 3.58e-08 | 3.3e-08 to 4e-08 | min weight | 18 s | 481 MB | ladder -0.9 |
-| ldpc/bbcode_72_12_6_rounds18, SID, 0.001 | 0.00221 | 0.002 to 0.0024 | monte carlo | 16 s | 115 MB | ladder -0.4, splitting (+1.0), Stim +0.9 |
-| ldpc/bbcode_90_8_10_rounds30, SID, 0.001 | 3.37e-05 | 1.1e-05 to 7.9e-05 | monte carlo | 60 s | 134 MB |  |
-| ldpc/bbcode_108_8_8_rounds24, SID, 0.001 | 6.28e-06 | 1.6e-07 to 3.5e-05 | monte carlo | 60 s | 133 MB |  |
-| ldpc/bbcode_144_12_12_rounds36, SID, 0.001 | 2.09e-06 | 5.3e-08 to 1.2e-05 | monte carlo | 212 s x 4 | 680 MB |  |
-| ldpc/bbcode_288_16_18_rounds54, SID, 0.001 | 0 | 0 to 0.00093 | monte carlo | 60 s | 276 MB |  |

@@ -70,7 +70,7 @@ E on each qubit would flip from there on, and the set that a flip of each measur
 | a fault site | the sets of X and Z on its qubit are written down |
 
 If P itself would flip an output at its measurement or at the start of the circuit, this output is random without noise.
-The sets are sorted lists, because a fault flips few outputs: `surface25` in `stimprograms/`, with 454,225 fault sites and
+The sets are sorted lists, because a fault flips few outputs: a surface code with d = 25, with 454,225 fault sites and
 46,800 detectors, takes 0.6 s and 46 MB.
 
 `sampler.cpp` draws faults and `LERcalculator.hpp` XORs what they flip into the shot. A shot has its own random stream,
@@ -80,9 +80,7 @@ measurement errors for `scalerqec.Analysis.hotspot`.
 ### Tests
 
 * `tests/test_qepg/test_three_implementations.py` compares the flips of every single fault with the engine and with Stim:
-  for 200 random circuits with all gates, noise channels and annotations, and for the 50 smaller circuits in
-  `stimprograms/`. With `SCALERQEC_PROGRAM_BYTES=100000000` in the environment it takes all 92 of them, up to `hexagon25`
-  with 1,282,897 fault sites, in about 23 minutes and 3 GB of memory.
+  for 200 random circuits with all gates, noise channels and annotations, and for all circuits in `stimprograms/`.
 * `tests/test_qepg` also has the tests of the parser, of the fault sites, of the labels, and of the samplers: these are
   compared with exact probabilities of all output patterns.
 * `QEPG/tests/core_tests.cpp` runs without Python:

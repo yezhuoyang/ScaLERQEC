@@ -307,9 +307,6 @@ GROUPS = {
         *(f"surface 7, SD6, 0.002, {d}" for d in ("correlated matching", "BP+OSD", "greedy")), *(f"color 7, uniform, 0.002, {d}" for d in ("BP+LSD", "greedy")),
         *(f"[[72,12,6]], SD6, 0.002, {d}" for d in ("stimbposd", "BP+OSD of ldpc", "BP+LSD", "belief find", "greedy")), "[[144,12,12]], SD6, 0.002, BP+LSD",
     ],
-    "Circuits of this repository": [
-        f"{file}, SID, 0.001" for file in ("surface/surface17", "square/square17", "hexagon/hexagon17", "hexagon/hexagon25", "toric/toric15", "ldpc/bbcode_72_12_6_rounds18", "ldpc/bbcode_90_8_10_rounds30", "ldpc/bbcode_108_8_8_rounds24", "ldpc/bbcode_144_12_12_rounds36", "ldpc/bbcode_288_16_18_rounds54")
-    ],
 }  # fmt: skip
 CELLS = [cell for group in GROUPS.values() for cell in group]
 

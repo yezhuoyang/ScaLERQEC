@@ -41,7 +41,7 @@ There is a limit of 4000 faults per shot. If 20 times ``decoder_reference_p`` me
 ``profile.max_p`` tells where. If there are more at ``decoder_reference_p`` itself, the circuit is refused.
 
 A large code needs more time for a profile than for one logical error rate, because the ladder has to begin where failures are
-frequent, at much stronger noise. For ``stimprograms/surface/surface17`` (51 rounds) at p = 0.001, three minutes were not enough:
+frequent, at much stronger noise. For a surface code with d = 17 and 51 rounds at p = 0.001, three minutes were not enough:
 the program asked for ten. If the time is too short, there is no profile, and an error says how much more is needed at least.
 
 n counts the fault *events* that the decoder or an observable can notice. That is not the weight w of the ScaLER paper,
