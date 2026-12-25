@@ -9,24 +9,36 @@ are far too rare for plain simulation.
 Getting Started
 ===============
 
-Any Stim circuit with noise will do. This one gets the SI1000 noise model, and its LER is
-measured in two ways:
+.. code-block:: bash
+
+   pip install scalerqec
+
+Give it a circuit, and noise if the circuit has none:
 
 .. code-block:: python
 
    import stim
-   from scalerqec import SI1000NoiseModel, rare
+   from scalerqec import SI1000NoiseModel, logical_error_rate
 
    ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=5)
-   circuit = SI1000NoiseModel(0.001).apply(ideal)
+   result = logical_error_rate(ideal, noise=SI1000NoiseModel(1e-4))
+   print(result)                      # LER = 5.266e-07, 95 % interval [5.17e-07, 5.41e-07], and how it was found
 
+:func:`~scalerqec.auto.logical_error_rate` chooses the decoder and the method, and checks itself with a second method. The
+methods can also be used alone. The guide to `rare events
+<https://github.com/yezhuoyang/ScaLERQEC/blob/main/docs/rare_events.md>`_ says what each of them assumes:
+
+.. code-block:: python
+
+   from scalerqec import rare
+
+   circuit = SI1000NoiseModel(0.001).apply(ideal)
    experiment = rare.Experiment(circuit)   # decoder: PyMatching if it suits the circuit, otherwise BP+OSD
    print(rare.monte_carlo(experiment, seconds=10))
    print(rare.ladder(experiment, seconds=10))
 
-``ladder`` still works where ``monte_carlo`` would have to wait for years. The guide to
-`rare events <https://github.com/yezhuoyang/ScaLERQEC/blob/main/docs/rare_events.md>`_ says
-what each method assumes and how to let them check each other.
+A memory experiment of another code takes one line, for example ``codes.surface_code(7).memory(7)``. The guide to
+`code families, noise models and thresholds <https://github.com/yezhuoyang/ScaLERQEC/blob/main/docs/codes.md>`_ has the list.
 
 If you only need samples, use the same calls as with Stim:
 
@@ -39,6 +51,9 @@ If you only need samples, use the same calls as with Stim:
 
 Modules
 =======
+
+:mod:`scalerqec.auto`
+   The front door, ``logical_error_rate``.
 
 :mod:`scalerqec.rare`
    LER of any noise model by Monte Carlo, stratified sampling, importance sampling, splitting
@@ -54,7 +69,7 @@ Modules
    Stabilizer codes, circuits for them, and noise models (SID, SD6, SI1000, EM3).
 
 :mod:`scalerqec.Stratified`
-   The ScaLER algorithm: failure rates by the number of faults, S-curves, profiles that can be
+   ``Scaler``: failure rates by the number of faults, the S-curve, profiles that can be
    evaluated at any physical error rate, and certified polynomials for general noise.
 
 :mod:`scalerqec.Monte`, :mod:`scalerqec.Symbolic`
