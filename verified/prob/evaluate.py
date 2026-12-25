@@ -1,9 +1,10 @@
-"""Do the compiled samplers return what the functions in the theorems return if Lean evaluates them?
+"""Do the compiled samplers return what the functions in the theorems return if Lean evaluates them? And do the code families?
 
 pattern.py is a copy of these functions in Python. Here Lean runs the functions themselves (Evaluate.lean): `Sampler.chunks`,
 `LongSampler.chunk` and `EventSampler.exec`, with all calls of the programs that are printed as C code. This script gives them the
 tables of the engine, arranged as the constructors in sampler.cpp do it, and compares the results with those of the engine, bit for
-bit. Lean needs a while for a shot, so the fault tables are small.
+bit. Lean needs a while for a shot, so the fault tables are small. In the same way, it compares check matrices and schedules of
+`scalerqec.codes` with the definitions in Families.lean.
 
 usage: python evaluate.py     (after `lake build`; tests/test_engine/test_pattern.py does the same)
 """
@@ -13,7 +14,7 @@ import tempfile
 
 import numpy as np
 from pattern import M, Columns, random_table, seed_state, total
-from scalerqec import _engine
+from scalerqec import _engine, codes
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -105,6 +106,62 @@ def events(table, shots=40, seed=5):
     return lines, [drawn.tolist(), numbers(rows), numbers(sampler.render(count, drawn, seed, threads=1))]
 
 
+def product(group, a, b):
+    """The check matrices of a lifted product (Families.lean): in every row the places of the ones."""
+    code = codes.lifted_product(a, b)
+    lines = [[3, group.order, 0], group.table.flatten().tolist(), [len(a), len(a[0]), len(b), len(b[0])]]
+    for m in a, b:
+        terms = [[i, j, g] for i, row in enumerate(m) for j, s in enumerate(row) for g in s.terms]
+        lines += [[len(terms)], *terms]
+    return lines, [np.flatnonzero(row).tolist() for h in (code.hx, code.hz) for row in h]
+
+
+def schedule(code, swap=None):
+    """What the ancillas measure if the gates have the order of the schedule: their checks, and nothing on other ancillas. With
+    `swap`, a qubit of a Z check gets its gate at another time, and the check of the schedule in Python has to agree with Lean."""
+    hx, hz = (np.array(m) for m in code.schedule)
+    if swap:
+        j, q, step = swap
+        hz[j, q] = step
+    checks = max(len(hx), len(hz))
+    gates = sorted((step, kind, i, q) for kind, h in enumerate((hx, hz)) for (i, q), step in np.ndenumerate(h) if step)
+    lines = [[4, checks, hx.shape[1]], [len(gates)], *([kind, i, q] for _, kind, i, q in gates)]
+    want = []
+    for i in range(checks):
+        for one, other, h, g in ((hx, hz, hx, hz), (hz, hx, hz, hx)):
+            row = np.flatnonzero(one[i]).tolist() if i < len(one) else []
+            disturbed = [j for j in range(len(other)) if i < len(h) and np.sum((g[j] > 0) & (h[i] > g[j])) % 2]
+            want += [row, disturbed]
+    refused = False
+    try:
+        codes.css_memory(hx > 0, hz > 0, 1, schedule=(hx, hz))
+    except ValueError:
+        refused = True
+    assert refused == any(want[1::2])
+    return lines, want
+
+
+def families():
+    """Codes over groups that are not abelian, with matrices that are not square, and schedules, one of them wrong."""
+    s3 = codes.symmetric(3)
+    s, t = s3.generators
+    a, b = [[s + t, 1 + s, s * t]], [[1 + s, t]]
+    frobenius = codes.semidirect(codes.cyclic(7, "c"), codes.cyclic(3, "y"), 2)
+    c, y = frobenius.generators
+    surface = codes.surface_code(3)
+    hx, hz = map(np.array, surface.schedule)
+    j, q = next((j, q) for j, q in np.argwhere(hz) if (hx[:, q] > hz[j, q]).any())
+    wrong = schedule(surface, (j, q, hz.max() + 1))  # the Z check was first on this qubit, and is now last
+    assert any(wrong[1][1::2])
+    return {
+        "lifted product over S3": product(s3, a, b),
+        "lifted product over a group of order 21": product(frobenius, [[1 + c, c + y]], [[y + c**3, 1 + y]]),
+        "schedule of the surface code": schedule(surface),
+        "schedule of a lifted product": schedule(codes.lifted_product(a, b)),
+        "wrong schedule": wrong,
+    }
+
+
 def evaluate(problems):
     """What Lean computes for these inputs: lists of numbers."""
     with tempfile.TemporaryDirectory() as folder:
@@ -119,6 +176,7 @@ def evaluate(problems):
 def main():
     problems = {name: chunks(random_table(**shape)) for name, shape in TABLES.items()}
     problems["events"] = events(random_table(**TABLES["everything"]))
+    problems |= families()
     results = evaluate([lines for lines, _ in problems.values()])
     for (name, (_, want)), got in zip(problems.items(), results, strict=True):
         assert got == want, name

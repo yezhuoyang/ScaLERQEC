@@ -44,6 +44,30 @@ scalerqec.QEC.extraction module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.QEC.families module
+-----------------------------
+
+.. automodule:: scalerqec.QEC.families
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.floquet module
+----------------------------
+
+.. automodule:: scalerqec.QEC.floquet
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.groups module
+---------------------------
+
+.. automodule:: scalerqec.QEC.groups
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.QEC.ldpc module
 -------------------------
 
@@ -72,6 +96,14 @@ scalerqec.QEC.magic module
 --------------------------
 
 .. automodule:: scalerqec.QEC.magic
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.native module
+---------------------------
+
+.. automodule:: scalerqec.QEC.native
    :members:
    :show-inheritance:
    :undoc-members:

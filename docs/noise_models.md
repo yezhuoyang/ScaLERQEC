@@ -59,6 +59,7 @@ circuit without noise (`circuit.without_noise()` removes it).
 | `EM3NoiseModel(p)` | hardware that measures pairs of qubits | arXiv:2108.10457 |
 | `SIDNoiseModel(p)` | the numbers of the ScaLER paper | |
 | `NoiseModel(p, ...)` | your own rates | |
+| `CustomNoiseModel(...)` | your own channels, for every kind of operation | |
 
 ## The tables
 
@@ -152,6 +153,26 @@ and the measured qubits are depolarized with `p_after_meas` afterwards. This giv
 | UniformDepolarizing | `NoiseModel(p, p_idle=p, p_after_meas=p)` |
 | SI1000 with `MZZ` | `SI1000NoiseModel(p, p_after_meas=p)` |
 
+### CustomNoiseModel, your own channels
+
+Here every kind of operation gets the channels that you write, in the words of Stim. The keys are the names of gates, or the classes
+"one-qubit gate", "two-qubit gate", "reset", "measurement" and "parity measurement". A name goes before its class.
+
+```python
+from scalerqec import CustomNoiseModel
+
+noise = CustomNoiseModel(
+    after={"two-qubit gate": "DEPOLARIZE2(0.003)", "one-qubit gate": "DEPOLARIZE1(0.0003)", "reset": "FLIP(0.002)"},
+    before={"M": "X_ERROR(0.005)"},
+    wrong={"M": 0.01},                                             # the result is reported wrongly
+    idle={"measurement": "Z_ERROR(0.02)", "any": "Z_ERROR(0.001)"},   # longer while others are measured
+)
+print(noise.apply(ideal))
+```
+
+`FLIP(p)` is the Pauli error that a reset or a measurement notices. A channel for one qubit hits every qubit of an operation. An
+operation without a rule is an error, so that none is forgotten: write `""` if it has no noise.
+
 ## What TICKs mean
 
 Idle noise depends on which operations happen at the same time. Only the TICKs say that, so put one after
@@ -210,6 +231,8 @@ everything else with `p_resonator_idle`; otherwise a readout disturbs the qubits
 then, because this matters: with SI1000 at p = 0.001 and 6 rounds, [[72,12,6]] fails in 2.4e-3 of the shots with the default readout, and in
 4.7e-4 with the common one (memory in the basis X, checks of this basis only). [scale.md](scale.md) has more about these circuits and about
 the decoders for them.
+
+[codes.md](codes.md) is about more families of codes, and about `code.code_capacity` and `code.phenomenological`, which have no gates.
 
 ## Noise that is no table of rates
 

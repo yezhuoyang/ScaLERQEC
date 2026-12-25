@@ -59,7 +59,9 @@ If you use ScaLERQEC in your research, please cite our paper:
 | Large codes and qLDPC codes: sizes, times, decoders, your own code | [docs/scale.md](docs/scale.md) |
 | Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |
 | The S-curve: its bias, and the better curve | [docs/scurve.md](docs/scurve.md) |
-| Codes, syndrome extraction and circuits | [docs/qstabir_noise_and_schemes.md](docs/qstabir_noise_and_schemes.md) |
+| Code families, noise models of your own, thresholds, and how to check an experiment | [docs/codes.md](docs/codes.md) |
+| Published results that this package reproduces | [docs/reproductions.md](docs/reproductions.md) |
+| StabIR: codes, syndrome extraction and circuits | [docs/qstabir_noise_and_schemes.md](docs/qstabir_noise_and_schemes.md) |
 | Noise models: exact rules and examples | [docs/noise_models.md](docs/noise_models.md) |
 | Polynomials P_L(p) with a certified error | [docs/general_noise_usage.md](docs/general_noise_usage.md) |
 | Leakage and Clifford + T | [docs/leakage.md](docs/leakage.md) |
@@ -72,7 +74,19 @@ The API reference is built with Sphinx: `python -m sphinx.cmd.build -b html docs
 ## Installation
 ---
 
-The newest features are in this repository; the package on PyPI may lag behind.
+```bash
+pip install scalerqec
+```
+
+installs the last release. From version 1.2.0 on there are ready-made packages, so that no compiler is needed, for Python 3.10 to 3.14 on
+
+| System | Processors |
+|--------|------------|
+| Linux with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later) | x86-64; ARM, where pip compiles Stim, because Stim has no package for it |
+| macOS 11 or newer | Apple silicon and Intel |
+| Windows 10 or newer | x86-64 |
+
+The newest features are in this repository, and the package on PyPI may lag behind:
 
 ```bash
 git clone https://github.com/yezhuoyang/ScaLERQEC.git
@@ -80,15 +94,13 @@ cd ScaLERQEC
 pip install .
 ```
 
-This needs Python 3.10 or newer and a compiler for C++20 (Visual Studio 2022 Build Tools, the Xcode command-line tools, or a
+This needs a compiler for C++20 (Visual Studio 2022 Build Tools, the Xcode command-line tools, or a
 recent GCC or Clang). There are no other C++ libraries to install. The proofs are not needed to use the package.
 
 | Extra | For |
 |-------|-----|
 | `pip install ".[ldpc]"` | the decoders of the packages `ldpc` and `stimbposd`, to compare with the BP+OSD that is built in |
 | `pip install ".[qiskit]"` | export to Qiskit |
-
-`pip install scalerqec` installs the last release.
 
 ## Quick start
 ---
@@ -167,6 +179,32 @@ not that of `p=0.001`. The bicycle and product codes have the detectors of this 
 With `scales=(1, 0.1)` the same run also gives the rate at a tenth of the noise: 8.0e-28 for the surface code with d = 25 and uniform noise.
 
 [docs/scale.md](docs/scale.md) has more codes, other noise models and decoders, the comparison with other methods, and what sets the limits.
+
+### Code families and thresholds
+
+Many families of codes from the literature are one call: surface, toric, color and bicycle codes, lifted products over any finite group,
+Floquet codes. A noise model can be a short list of rules, and `threshold` measures and fits a threshold:
+
+```python
+from scalerqec import CustomNoiseModel, codes, threshold
+
+code = codes.mitten_code("[[150,30,10]]")                    # over a group that is not abelian
+honeycomb = codes.planar_honeycomb_code(6, 9)                # a Floquet code: detectors and logical operators are found
+print(code, honeycomb)
+
+noise = CustomNoiseModel(after={"two-qubit gate": "DEPOLARIZE2(0.002)", "one-qubit gate": "", "reset": "FLIP(0.001)"},
+                         before={"measurement": "FLIP(0.005)"}, idle="DEPOLARIZE1(0.0001)")
+noisy = noise.apply(code.memory(rounds=3))
+
+def toric(d, p):
+    return codes.toric_code(d).code_capacity(f"X_ERROR({p})", basis="Z")
+
+print(threshold(toric, sizes=(5, 7, 9), ps=(0.05, 0.2), shots=5000))
+```
+
+[docs/codes.md](docs/codes.md) is the guide, also on how to make sure that a circuit is the experiment you mean.
+[docs/reproductions.md](docs/reproductions.md) compares this package with the numbers in published papers; the scripts are in
+[reproductions/](reproductions).
 
 ### Do the methods agree?
 
@@ -736,6 +774,9 @@ QEPG/src/            the first C++ core (scalerqec.qepg), kept as an independent
 verified/            Lean proofs, the checker for compiled circuits
 src/scalerqec/
 ├── auto.py          logical_error_rate: chooses the method and checks the result
+├── codes.py         code families, groups and circuits
+├── thresholds.py    threshold: measures and fits it
+├── equivalence.py   same_experiment: compares two noisy circuits
 ├── inputs.py        what it accepts: circuits, files, codes, error models
 ├── sampling.py      FaultModel, CompiledDetectorSampler
 ├── decoding.py      one interface to PyMatching, BP+OSD, sinter decoders and your own
@@ -751,6 +792,8 @@ src/scalerqec/
 ├── Clifford/        Python version of the error propagation graph
 └── util/            binomials, Pauli helpers, output
 ```
+
+`reproductions/` has a script for each published paper whose numbers are reproduced.
 
 **Bundled Stim circuits** (under `stimprograms/`):
 

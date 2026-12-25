@@ -42,7 +42,7 @@ def test_circuits(rounds, noise):
 def test_lean_computes_the_same_shots(capsys):
     """Not a copy, but the functions in the theorems."""
     evaluate.main()
-    assert capsys.readouterr().out.count("equal") == len(evaluate.TABLES) + 1
+    assert capsys.readouterr().out.count("equal") == len(evaluate.TABLES) + 6
 
 
 def test_the_error_bound_in_the_readme(capsys):

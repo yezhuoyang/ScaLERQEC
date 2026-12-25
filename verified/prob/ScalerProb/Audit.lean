@@ -1,5 +1,6 @@
 import ScalerCore.Audit
 import ScalerProb.Example
+import ScalerProb.Families
 
 /-!
 # What the main theorems rest on
@@ -45,5 +46,7 @@ namespace ScalerProb
 -- The main theorems: from quantum mechanics to the printed code
 #audit FaultTable.shot_at Describes.exists_law EventSampler.noise_eq
 #audit Sampler.quantum_to_code LongSampler.quantum_to_code EventSampler.quantum_to_strata
+-- Code families: the checks of lifted products commute, and what the ancillas of a schedule measure
+#audit Families.hx_mul_hz Families.x_check Families.z_check Families.first_or_first
 
 end ScalerProb

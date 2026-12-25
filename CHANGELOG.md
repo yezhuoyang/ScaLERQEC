@@ -26,6 +26,14 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   where failures begin, its shape was learned from 61 circuits, and it has an interval. For surface, toric and repetition codes up to
   distance 17 it finds logical error rates down to 1e-19 within a factor of 2 to 3, from shots in which at least one in a hundred fails.
   [docs/scurve.md](docs/scurve.md) compares it with the published one, which is `ModelType.OUR_MODEL`.
+- `scalerqec.codes`: families of codes in one line each, with circuits: surface, planar, toric and color codes, bicycle codes, lifted products
+  over any finite group (quasi-cyclic and mitten codes among them), hypergraph products, stability experiments, Floquet and
+  subsystem codes from their layers of measurements. [docs/codes.md](docs/codes.md)
+- `CustomNoiseModel`: any channel of Stim for each kind of operation. `threshold` finds, measures and fits a threshold. `same_experiment`
+  decides whether two noisy circuits are the same for a decoder.
+- `reproductions/`: scripts that repeat numbers from published papers, with a verdict for each. [docs/reproductions.md](docs/reproductions.md)
+- Packages for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, for Python 3.10 to 3.14. They are installed and tested on
+  each of these systems before a release.
 - `Scaler` takes the same inputs, noise models and decoders as `logical_error_rate`, and `workers`. `scaler.estimate` has the interval,
   the method and the checks. `calculate_LER_from_StabCode(code, noise_model)` takes a code.
 - `LERProfile` has 95 % intervals (`curve(p).low` and `.high`) and works for any noise: `scale=` multiplies all its rates.

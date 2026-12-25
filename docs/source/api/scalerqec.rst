@@ -35,10 +35,26 @@ scalerqec.bp\_osd module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.codes module
+----------------------
+
+.. automodule:: scalerqec.codes
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoding module
 -------------------------
 
 .. automodule:: scalerqec.decoding
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.equivalence module
+----------------------------
+
+.. automodule:: scalerqec.equivalence
    :members:
    :show-inheritance:
    :undoc-members:
@@ -79,6 +95,14 @@ scalerqec.sampling module
 -------------------------
 
 .. automodule:: scalerqec.sampling
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.thresholds module
+---------------------------
+
+.. automodule:: scalerqec.thresholds
    :members:
    :show-inheritance:
    :undoc-members:

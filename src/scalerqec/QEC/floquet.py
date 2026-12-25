@@ -49,7 +49,7 @@ class MeasurementCode:
 
     Attributes:
         n, k: The numbers of data qubits and of logical qubits.
-        stabilizers: The Pauli products inside the cells that all layers respect.
+        stabilizers: The Pauli products inside the cells that all layers respect, written like "X0*X1*X3*X4".
 
     Raises:
         ValueError: If some stabilizer is not a product of stabilizers inside the cells.
@@ -228,8 +228,8 @@ class MeasurementCode:
         for cell in self.cells:
             state = [x.operator for x in history.follow(cell, history.end - 1)[1]]
             found.update(dict.fromkeys(self._from_bits(g) for g in self._respected(state, measurements)))
-        self.stabilizers = list(found)
-        span = _Span(self._bits(s) for s in self.stabilizers)
+        self.stabilizers = list(map(_text, found))
+        span = _Span(map(self._bits, found))
         for g in self._respected(known, measurements):
             if span.add(g):
                 raise ValueError(f"the cells do not contain all stabilizers. This one is not a product of theirs: {_text(self._from_bits(g))}")

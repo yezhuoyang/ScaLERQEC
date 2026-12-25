@@ -1,0 +1,180 @@
+# Codes, noise models and thresholds
+
+Most results in papers on quantum error correction have the same four parts: a family of codes, a circuit that measures its checks,
+a noise model, and a decoder. This page shows how to write each of them, how to put them together, and how to know that the
+result is the experiment you had in mind.
+
+A logical error rate from a paper, here a point of arXiv:2308.07915, is one expression:
+
+```python
+from scalerqec import SD6NoiseModel, codes, logical_error_rate
+
+circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6)
+print(logical_error_rate(circuit, noise=SD6NoiseModel(0.005), seconds=20))
+```
+
+[docs/reproductions.md](reproductions.md) lists the papers whose numbers are reproduced in this way. Each has a short script in
+[reproductions/](../reproductions), which is a good start for work of your own.
+
+## Codes
+
+Everything is in `scalerqec.codes`.
+
+| Family | Function |
+|---|---|
+| rotated surface code, also rectangular | `surface_code(d)`, `surface_code(d, width)` |
+| unrotated surface code, toric code | `planar_code(d)`, `toric_code(d)` |
+| triangular color code 6.6.6 | `color_code(d)` |
+| bivariate bicycle codes | `bicycle_code("[[144,12,12]]")`, `bicycle_code(l, m, "x^3 + y + y^2", "y^3 + x + x^2")` |
+| lifted products over cyclic groups | `quasi_cyclic_code("[[544,80,12]]")` |
+| mitten codes, over groups that are not abelian | `mitten_code("[[150,30,10]]")` |
+| hypergraph products | `hypergraph_product(h1, h2)`, with `regular_checks(n, column, row, seed)` for random matrices |
+| lifted products over any finite group | `lifted_product(a, b)` |
+| two-block group algebra codes | `two_block_code(a, b)` |
+| any CSS code | `CheckMatrices(hx, hz)` |
+| Floquet codes | `honeycomb_code(width, height)`, `planar_honeycomb_code(width, height)`, `floquet_code(faces, colours)` |
+| any sequence of parity measurements, such as subsystem codes | `MeasurementCode(layers)` |
+
+`print(code)` shows n and k, and `code.distance_bounds()` looks for the distance: a lower bound that is proved, and the weight of the
+lightest logical operator that was found.
+
+### A code of your own
+
+A code over a group is written with the elements of the group. This is a lifted product over the cyclic group of order 16, with
+the matrix of arXiv:2308.08648:
+
+```python
+x, = codes.cyclic(16).generators
+base = [[1, 1, 1, 1, 1], [1, x**2, x**4, x**7, x**11], [1, x**3, x**10, x**14, x**15]]
+print(codes.lifted_product(base, base))       # n = 544, k = 80
+```
+
+The group need not be abelian. `semidirect`, `direct_product`, `dihedral`, `symmetric`, `alternating`, `permutation_group` and `Group`, which
+takes a multiplication table, make groups. This is a [[42,4,6]] code over the group of order 21 in which y c y^-1 = c^2:
+
+```python
+c, y = codes.semidirect(codes.cyclic(7, "c"), codes.cyclic(3, "y"), 2).generators
+code = codes.two_block_code(1 + c**2 * y + c**5 * y**2, 1 + c**3 * y + c**6 * y**2)
+print(code, code.distance_bounds())           # (6, 6): the distance is 6
+```
+
+### Circuits
+
+`code.memory(rounds, basis)` is a memory experiment without noise. Its options follow the variants that papers use: `ideal="end"` for a
+perfect last round, `common_readout` if all ancillas are measured together, `detectors="Z"` to decode one type of errors alone, and
+`schedule` for the order of the gates. `codes.with_cz(circuit)` writes the same circuit with CZ and H gates.
+`code.stability(rounds)` is a stability experiment (arXiv:2204.13834).
+
+Two simpler models have no gates:
+
+```python
+code = codes.toric_code(5)
+capacity = code.code_capacity("X_ERROR(0.08)", basis="Z")                       # perfect measurements
+phenomenological = code.phenomenological(rounds=5, data="DEPOLARIZE1(0.02)", readout=0.02)
+for circuit in (capacity, phenomenological):
+    print(logical_error_rate(circuit, seconds=5))
+```
+
+### Codes made of parity measurements
+
+A Floquet code has no fixed checks. It is a sequence of layers of measurements, usually of pairs of qubits, that need not commute. For
+these you write the layers, and `MeasurementCode` finds the detectors, the stabilizers and the logical operators:
+
+```python
+from scalerqec import EM3NoiseModel
+
+patch = codes.planar_honeycomb_code(6, 9)                    # arXiv:2202.11845
+print(patch)
+print(logical_error_rate(patch.memory(steps=30), noise=EM3NoiseModel(0.002), seconds=10))
+
+# The Bacon-Shor code on 3 x 3 qubits. The two layers of XX, and then of ZZ, are its gauge operators.
+layers = [["X0*X3", "X1*X4", "X2*X5"], ["X3*X6", "X4*X7", "X5*X8"], ["Z0*Z1", "Z3*Z4", "Z6*Z7"], ["Z1*Z2", "Z4*Z5", "Z7*Z8"]]
+stabilizers = [range(0, 6), range(3, 9), [0, 1, 3, 4, 6, 7], [1, 2, 4, 5, 7, 8]]
+shor = codes.MeasurementCode(layers, cells=stabilizers)
+print(shor.k, shor.stabilizers)
+```
+
+`cells` are sets of qubits in which it looks for detectors. They are needed only if a stabilizer is a product of measurements that do
+not touch each other, as here. If they do not suffice, it says which stabilizer is missing.
+
+## Noise models
+
+`SD6NoiseModel`, `SI1000NoiseModel` and `EM3NoiseModel` are the usual ones. `CustomNoiseModel` is a list of rules: what happens after, before
+and during each kind of operation, and to qubits that wait. This is noise in which Z errors are 100 times as likely as others, in
+gates that keep this bias:
+
+```python
+from scalerqec import CustomNoiseModel
+
+def biased(p, eta=100):
+    z, other = p / 3, p / (3 * eta)
+    return CustomNoiseModel(
+        after={"two-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",     # on each of the two qubits
+               "one-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",
+               "reset": f"FLIP({p})"},
+        before={"measurement": f"FLIP({p})"},
+        idle=f"PAULI_CHANNEL_1({other}, {other}, {z})",
+    )
+
+print(biased(0.001).apply(codes.surface_code(3).memory(rounds=1, basis="X"))[:12])
+```
+
+An operation without a rule is an error, not silently perfect. [docs/noise_models.md](noise_models.md) has the tables of all models.
+
+## Thresholds
+
+A family is a function of a size and of the strength of the noise. `threshold` finds the crossing, measures seven points around it for
+every size, and fits the usual scaling law, with an error and a measure of how well the law fits:
+
+```python
+from scalerqec import threshold
+
+def toric(d, p):
+    return codes.toric_code(d).code_capacity(f"X_ERROR({p})", basis="Z")
+
+result = threshold(toric, sizes=(5, 7, 9), ps=(0.05, 0.2), shots=20_000)
+print(result)                  # near 0.103, the value of matching for this noise
+result.save("toric.json")      # Threshold.load reads it; result.plot() draws it
+```
+
+The function may return anything that `logical_error_rate` accepts, and `decoder=` takes the same decoders. So one can compare
+decoders or noise models by their thresholds. With `file="points.json"` a long run continues where it was interrupted.
+
+## Is it the right experiment?
+
+Mistakes in a circuit seldom look like mistakes: the logical error rate is only somewhat too high. These are the safeguards.
+
+**What is always checked.** Checks that do not commute are refused, with the numbers of two of them. A schedule is used only if it
+measures the checks: for every X and Z check, the X check must come first on an even number of the qubits that they share.
+A group is checked for associativity, inverses and generators. That all detectors have a certain value without noise is checked by
+Stim for every circuit.
+
+**What is proved.** The checks of a lifted product commute for all matrices over every finite group. An ancilla measures its check and
+nothing else exactly if the condition on the schedule holds. Both are theorems in Lean, in
+[Families.lean](../verified/prob/ScalerProb/Families.lean), and Lean's own evaluation of these definitions is compared with the
+matrices of this package. How the noise of a circuit is sampled is proved as well: [verified/README.md](../verified/README.md).
+
+**Your circuit and a published one.** `same_experiment` compares two noisy circuits as a decoder sees them. If it says yes, it has found a
+numbering of the detectors for which all faults have the same probability and the same effect:
+
+```python
+import stim
+from scalerqec import same_experiment
+
+mine = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3))
+other = SD6NoiseModel(0.001).apply(codes.with_cz(codes.surface_code(3).memory(rounds=3)))
+print(same_experiment(mine, mine.copy()))
+print(same_experiment(mine, other))          # other gates, other noise
+```
+
+**The distance of a circuit.** `circuit_distance` and `distance_bounds` in `scalerqec.QEC` count the faults that a noisy circuit survives. A bad order of the
+gates can halve the distance of a good code:
+
+```python
+from scalerqec.QEC import circuit_distance
+
+print(circuit_distance(mine))
+```
+
+**Known numbers.** The scripts in [reproductions/](../reproductions) can be run again at any time: `python reproductions/run.py`
+lists them.

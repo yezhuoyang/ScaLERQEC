@@ -47,6 +47,9 @@ Modules
 :mod:`scalerqec.sampling`, :mod:`scalerqec.decoding`
    The fast exact sampler, and one interface for all decoders.
 
+:mod:`scalerqec.codes`, :mod:`scalerqec.thresholds`, :mod:`scalerqec.equivalence`
+   Families of codes with their circuits, thresholds, and the comparison of two noisy circuits.
+
 :mod:`scalerqec.QEC`
    Stabilizer codes, circuits for them, and noise models (SID, SD6, SI1000, EM3).
 

@@ -119,7 +119,7 @@ def test_size_of_the_published_circuits():
 def test_stabilizers_commute_with_everything():
     for code in TORUS, PATCH, bacon_shor(3, 3):
         n = max(code.qubits) + 1
-        text = [stim.PauliString("*".join(f"{x}{q}" for q, x in s)) for s in code.stabilizers]
+        text = [stim.PauliString(s) for s in code.stabilizers]
         full = [stim.PauliString(n) * s for s in text]
         measured = [stim.PauliString(n) * stim.PauliString("*".join(f"{x}{q}" for q, x in m)) for layer in code.layers for m in layer]
         assert all(s.commutes(m) for s in full for m in measured)
@@ -253,7 +253,7 @@ def test_products_of_logical_operators():
 def test_measurements_outside_the_given_cells():
     code = codes.MeasurementCode([["Z0*Z1"], ["Z1*Z2"]], [[0, 1]])
     assert code.cells == [{0, 1}, {1, 2}] and code.k == 1
-    assert len(code.stabilizers) == 2
+    assert code.stabilizers == ["Z0*Z1", "Z1*Z2"]
 
 
 def test_cube():

@@ -56,13 +56,14 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
     first, second = _model(a, noise), _model(b, noise)
     sizes = [(len(m), len({d for f, _ in m for d in f})) for m in (first, second)]
     if sizes[0] != sizes[1]:
-        return Match(None, "different: {} mechanisms on {} detectors, and {} on {}".format(*sizes[0], *sizes[1]))
+        return Match(None, "different: the first has {} mechanisms on {} detectors, the second {} on {}".format(*sizes[0], *sizes[1]))
     classes = _classes([*first.values(), *second.values()], tolerance)
     one, two = ([(f, (classes[p], o)) for (f, o), p in m.items()] for m in (first, second))
     counts = [Counter((len(f), len(o), p) for f, (p, o) in m) for m in (one, two)]
     for x in counts[0] - counts[1]:
         p = min(p for p, c in classes.items() if c == x[2])
-        return Match(None, f"different: {counts[0][x]} mechanisms with probability {p:.4g}, {x[0]} detectors and {x[1]} observables, and {counts[1][x]}")
+        what = f"with probability {p:.4g} that change {x[0]} detector(s) and {x[1]} observable(s)"
+        return Match(None, f"different: the first has {counts[0][x]} mechanism(s) {what}, the second {counts[1][x]}")
     found = _search(one, two, {}, {})
     if found is None:
         return Match(None, "different: the mechanisms have the same sizes and probabilities, but they are connected in another way")

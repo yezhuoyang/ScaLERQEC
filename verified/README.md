@@ -77,6 +77,9 @@ estimates. The files of the parts 1 and 5 are in `core/ScalerCore`, which needs 
 | Stratified sampling | The estimator is unbiased, and its variance is Σ w(n)² f(n) (1 − f(n)) / m(n). | `stratified_mean`, `stratified_variance` | `Estimators` |
 | Importance sampling | With the weight e^(Λ′ − Λ) ∏ λ/λ′ for every failing shot, the estimate is unbiased, whatever the other rates λ′ > 0 are. So it is if every shot comes from a law Qⱼ of its own, with the weight P(s) / Σ Qⱼ(s). | `importance_mean`, `importance_estimator`, `importance_general`, `importance_mixture`, `importance_laws` | `Estimators` |
 | The ladder | Insert or delete random events in failing shots: f(n) a = f(n+1) b, where a and b are the probabilities that the shot still fails. A whole sweep of `rare/ladder.py`, from length top down to 0, gives unbiased estimates of all f(n)/f(top), although its shots depend on each other. | `ladder`, `ladder_weight_mean`, `ladder_weights`, `sweep_pass`, `Fair.mean_ratio`, `Fair.between` | `Estimators`, `Sweep` |
+| **8. Codes** | | | |
+| Lifted products | The X and Z checks that `codes.lifted_product(a, b)` builds commute, for all matrices a and b over the group algebra of every finite group. | `hx_mul_hz` | `Families` |
+| Schedules | If the gates of all checks are mixed in any order, an ancilla measures its own check, times X (or Z) on the ancilla of every check of the other kind that comes first on an odd number of the qubits they share. So the condition that `css_memory` tests for a schedule is necessary and sufficient. | `x_check`, `z_check`, `first_or_first` | `Families` |
 
 `prob/ScalerProb/Example.lean` applies the theorems to small examples, among them the main theorem to a qubit with `DEPOLARIZE1(p)`.
 So their conditions can be met, and they are not about nothing.
@@ -106,6 +109,7 @@ So their conditions can be met, and they are not about nothing.
 | `compile.cpp` is right for circuits without a certificate | `test_certificate.py` lets the verified checker compare it with Stim and with Lean on random circuits that contain all instructions, `test_compile.py` with an independent program |
 | The fault table that `compile.cpp` makes of the certified sets: its columns, rates, exclusive groups and coins (`Compiled` in the theorem `circuit_law`) | `test_compile.py`: the exact law of whole circuits and of single channels. `certify.py` calculates the table of your circuit a second time; `test_fault_table.py` tries it on tables with an error |
 | The tables of `sampler.cpp`, its calls and its window | `test_pattern.py`: bit for bit the functions that the theorems are about. For small tables, Lean evaluates these functions itself (`evaluate.py`). For tables of all kinds, and for your circuit, a copy of them in Python does it (`pattern.py`). `test_sampler.py`: the exact law |
+| `scalerqec.codes` builds the matrices and tests the schedules of `Families.lean` | `test_pattern.py`: Lean evaluates its own definitions for some codes, among them codes over groups that are not abelian and a wrong schedule. For every circuit, Stim checks that the detectors have certain values. |
 | Printer and compilers | `test_kernels.py`: 240 inputs with the results that Lean calculates; the headers are what Lean prints |
 | Random streams, threads, bits and bytes | `test_sampler.py`, `QEPG/tests/engine_tests.cpp` |
 | The definitions of quantum mechanics | `test_certificate.py`: against a simulation with state vectors |

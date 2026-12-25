@@ -1,10 +1,11 @@
 import ScalerProb.Engine
+import ScalerProb.Families
 
 /-!
 # The functions in the theorems, evaluated
 
 `lake env lean --run Evaluate.lean FILE` reads tables of the engine and states of its random number generator. It prints what
-`Sampler.chunks`, `LongSampler.chunk` and `EventSampler.exec` make of them. So Lean runs the programs that are printed as C code, with
+`Sampler.chunks`, `LongSampler.chunk` and `EventSampler.exec` make of them, and the check matrices and schedules of `Families.lean`. So Lean runs the programs that are printed as C code, with
 the arguments that Code.lean, Window.lean and EventSampler.lean say. `evaluate.py` writes the file, and compares the results with
 those of the compiled engine.
 
@@ -78,9 +79,55 @@ def events (words : ℕ) : Input (Option (List (Array UInt64))) := do
     let (_, memory') ← sampler.exec count.size count (some drawn) state' memory
     return [drawn, memory.out, memory'.out]
 
+/-- An element of the group with this multiplication table. -/
+structure Element (n : ℕ) (table : Array UInt64) where
+  number : Fin n
+
+instance (n : ℕ) [NeZero n] (table : Array UInt64) : Group (Element n table) where
+  mul a b := ⟨Fin.ofNat n (table[n * a.number + b.number]!).toNat⟩
+  one := ⟨0⟩
+  inv a := ⟨((List.finRange n).find? fun b => table[n * a.number + b.val]! = 0).getD 0⟩
+  mul_assoc := sorry
+  one_mul := sorry
+  mul_one := sorry
+  inv_mul_cancel := sorry
+
+/-- The matrices of `Families.hx_mul_hz`, from the terms (row, column, element) of two sums: in every row the places of the ones. -/
+def product (n : ℕ) : Input (Option (List (Array UInt64))) := do
+  let table ← array
+  let #[r₁, c₁, r₂, c₂] := (← array).map UInt64.toNat | failure
+  let terms : Input (ℕ → ℕ → ℕ → ZMod 2) := do
+    let list ← many array
+    return fun i j g => if list.contains #[i.toUInt64, j.toUInt64, g.toUInt64] then 1 else 0
+  let a ← terms
+  let b ← terms
+  if h : n = 0 then failure else
+    haveI : NeZero n := ⟨h⟩
+    let elements : List (Element n table) := (List.finRange n).map (⟨·⟩)
+    let a := fun (i : Fin r₁) (j : Fin c₁) (g : Element n table) => a i j g.number
+    let b := fun (l : Fin r₂) (k : Fin c₂) (g : Element n table) => b l k g.number
+    let columns := ((List.finRange c₁).product ((List.finRange c₂).product elements)).map Sum.inl ++
+      ((List.finRange r₁).product ((List.finRange r₂).product elements)).map Sum.inr
+    let ones (row : _ → ZMod 2) := ((columns.zipIdx.filter fun (q, _) => row q = 1).map fun (_, i) => i.toUInt64).toArray
+    return some <| (((List.finRange r₁).product ((List.finRange c₂).product elements)).map fun r => ones (Families.hx a b r)) ++
+      ((List.finRange c₁).product ((List.finRange r₂).product elements)).map fun r => ones (Families.hz a b r)
+
+/-- What the ancillas measure after these gates (0 or 1 for an X or Z check, check, qubit), by `Families.x_check` and `Families.z_check`:
+for every check its row, and the checks of the other kind that disturb it. -/
+def schedule (checks qubits : ℕ) : Input (Option (List (Array UInt64))) := do
+  let gates ← many do
+    let #[kind, i, q] := (← array).map UInt64.toNat | failure
+    return (if kind = 0 then .x i q else .z i q : Families.Gate ℕ ℕ ℕ)
+  let ones (n : ℕ) (v : ℕ → ZMod 2) := (((List.range n).filter fun i => v i = 1).map Nat.toUInt64).toArray
+  return some <| (List.range checks).flatMap fun i =>
+    let x := Families.before Families.Operator.throughX gates ⟨Pi.single i 1, 0, 0⟩
+    let z := Families.before Families.Operator.throughZ gates ⟨0, Pi.single i 1, 0⟩
+    [ones qubits x.data, ones checks x.onZ, ones qubits z.data, ones checks z.onX]
+
 def problem : Input (Option (List (Array UInt64))) := do
   let #[kind, m, words] := (← array).map UInt64.toNat | failure
-  if kind = 0 then short m words else if kind = 1 then long m else events words
+  if kind = 0 then short m words else if kind = 1 then long m else if kind = 2 then events words
+    else if kind = 3 then product m else schedule m words
 
 partial def main (files : List String) : IO Unit := do
   let mut lines := (← IO.FS.lines files.head!).toList.map fun line =>
