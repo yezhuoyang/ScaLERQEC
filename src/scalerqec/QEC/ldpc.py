@@ -51,7 +51,8 @@ _BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 class CheckMatrices(NamedTuple):
     """A CSS code: its check matrices and, if one is known, a schedule for their gates.
 
-    ``code.memory(rounds)`` is a circuit without noise for a memory experiment, and
+    ``code.memory(rounds)`` is a circuit without noise for a memory experiment,
+    ``code.stability(rounds)`` one for a stability experiment, and
     ``code.phenomenological(rounds, "X_ERROR(0.01)", 0.01)`` and
     ``code.code_capacity("DEPOLARIZE1(0.1)")`` are noisy ones without gates.
     """
@@ -105,6 +106,11 @@ class CheckMatrices(NamedTuple):
         options = {"schedule": self.schedule, **options}
         return css_memory(self.hx, self.hz, rounds, basis, **options)
 
+    def stability(self, rounds: int, basis: str = "Z", **options: Any) -> stim.Circuit:
+        """:func:`css_stability` for this code, with its schedule."""
+        options = {"schedule": self.schedule, **options}
+        return css_stability(self.hx, self.hz, rounds, basis, **options)
+
     def phenomenological(
         self, rounds: int, data: str, readout: float, basis: str = "XZ"
     ) -> stim.Circuit:
@@ -127,7 +133,7 @@ def css_memory(
     *,
     schedule: Schedule | None = None,
     detectors: str = "XZ",
-    common_readout: bool = False,
+    common_readout: bool | str = False,
     ideal: str = "",
 ) -> stim.Circuit:
     """A memory experiment for any CSS code, without noise.
@@ -163,7 +169,8 @@ def css_memory(
             and measured in the step after its last one, while others have their gates.
             With True all ancillas are measured and reset together, in one more step, as
             in the circuits that Stim generates. This suits models such as SI1000, in
-            which all other qubits wait during a measurement or a reset.
+            which all other qubits wait during a measurement or a reset. With "two steps"
+            the reset is a step of its own after the measurement.
         ideal: Which ends of the experiment stay perfect when a noise model is applied, as
             in many papers. With "start" the preparation of the data qubits has no noise.
             With "end" the last round is followed by perfect measurements of all checks
@@ -174,6 +181,51 @@ def css_memory(
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
             the schedule does not measure its checks.
     """
+    return _experiment(hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal)
+
+
+def css_stability(
+    hx: Any,
+    hz: Any,
+    rounds: int,
+    basis: str = "Z",
+    *,
+    schedule: Schedule | None = None,
+    detectors: str = "XZ",
+    common_readout: bool | str = False,
+    ideal: str = "",
+) -> stim.Circuit:
+    """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without noise.
+
+    It asks how well the product of many checks is known, as in lattice surgery. If a set of Z checks touches every data
+    qubit an even number of times, then the product of their outcomes is +1, although each of them is random when the data
+    qubits begin in the state +. A chain of wrong outcomes from the first to the last round flips the product without a
+    trace. So the time ``rounds`` is the distance, and more rounds make the logical error rate smaller.
+
+    Every such set gives an observable, up to sums of them: the product of the outcomes of its checks in the first round.
+
+    Args:
+        hx, hz, rounds, schedule, common_readout, ideal: As for :func:`css_memory`.
+        basis: The type of the checks whose product is measured. The data qubits begin and end in the other basis.
+        detectors: "XZ", or only the type of the ``basis``.
+
+    Raises:
+        ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.
+    """
+    return _experiment(hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal)
+
+
+def _experiment(
+    hx: Any,
+    hz: Any,
+    rounds: int,
+    basis: str,
+    stability: bool,
+    schedule: Schedule | None,
+    detectors: str,
+    common_readout: bool | str,
+    ideal: str,
+) -> stim.Circuit:
     hx, hz = _checked(hx, hz)
     if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 1:
         raise ValueError(f"rounds must be a positive integer, not {rounds!r}")
@@ -184,10 +236,23 @@ def css_memory(
     perfect = set(ideal.split())
     if not perfect <= {"start", "end"}:
         raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
+    if common_readout not in (False, True, "two steps"):
+        raise ValueError(f'common_readout must be False, True or "two steps", not {common_readout!r}')
     start, end = ("[ideal]" if part in perfect else "" for part in ("start", "end"))
-    logicals = logical_operators(hx, hz)["XZ".index(basis)]
-    if not len(logicals):
-        raise ValueError("this code has no logical qubit")
+    if stability:
+        checked = (hx, hz)["XZ".index(basis)]
+        relations = _binary(_kernel(checked.T), len(checked))  # sets of checks whose product is the identity
+        if not len(relations):
+            raise ValueError(f"no product of {basis} checks is known: they are independent")
+        logicals = np.zeros((0, hx.shape[1]), np.uint8)
+        products = np.zeros((len(relations), len(hx) + len(hz)), np.uint8)
+        products[:, slice(len(hx)) if basis == "X" else slice(len(hx), None)] = relations
+        basis = "ZX"["XZ".index(basis)]  # of the data qubits, from here on
+    else:
+        logicals = logical_operators(hx, hz)["XZ".index(basis)]
+        products = np.zeros((0, len(hx) + len(hz)), np.uint8)
+        if not len(logicals):
+            raise ValueError("this code has no logical qubit")
     steps = _x_then_z(hx, hz) if schedule is None else _proven(hx, hz, schedule)
     checks, n = steps.shape
     is_x = np.arange(checks) < len(hx)
@@ -196,7 +261,7 @@ def css_memory(
     first = np.where(steps, steps, depth).min(axis=1)
     cycle = max(depth, int((last - first).max()) + 3)  # with time to measure and reset
     if common_readout:
-        first[:], last[:], cycle = 1, depth, depth + 1
+        first[:], last[:], cycle = 1, depth, depth + (2 if common_readout == "two steps" else 1)
     others = np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
     final = n + len(others)  # measurements after the last round
     check, qubit = np.nonzero(steps)
@@ -253,6 +318,9 @@ def css_memory(
                 detector(check, [now, now - checks])
             elif begins_fixed[check]:
                 detector(check, [now])
+        for k, product in enumerate(products if begins else ()):
+            records = back[np.flatnonzero(product)] - (final if ends else 0)
+            add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records.tolist()))
         lines.append("SHIFT_COORDS(0, 1, 0)")
 
     add(("RX" if basis == "X" else "R") + start, range(n))

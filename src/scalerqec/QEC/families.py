@@ -100,15 +100,31 @@ def surface_code(d: int, width: int | None = None) -> CheckMatrices:
     across the logical operator of the same type, so the circuit has the distance of the code. The checks are those of
     :class:`~scalerqec.QEC.SurfaceCode`.
     """
+    return _patch(_size(d, 2, "d"), _size(d if width is None else width, 2, "width"), "X")
+
+
+def stability_patch(d: int, width: int | None = None) -> CheckMatrices:
+    """A patch of the rotated surface code whose four sides are all of Z type, for ``stability_patch(4).stability(rounds)``.
+
+    It has d x d data qubits, or d rows and ``width`` columns, both even, and no logical qubit. Every data qubit is in two
+    Z checks, so the product of all Z checks is +1 (arXiv:2204.13834).
+    """
     height, width = _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
+    if height % 2 or width % 2:
+        raise ValueError(f"the numbers of rows and columns must be even, not {height} and {width}")
+    return _patch(height, width, "Z")
+
+
+def _patch(height: int, width: int, sides: str) -> CheckMatrices:
+    """A rectangle of the rotated surface code. Above and below it are Z checks, on its left and right those of type `sides`."""
     rows: dict[str, list[list[int]]] = {"X": [], "Z": []}
     # The gates to the corners of a face, at steps 1 to 4: lower right, and so on.
     order = {"X": ((1, 1), (0, 1), (1, 0), (0, 0)), "Z": ((1, 1), (1, 0), (0, 1), (0, 0))}
     for r in range(-1, height):
         for c in range(-1, width):
-            kind = "ZX"[(r + c) % 2]
+            kind = ("ZX" if sides == "X" else "XZ")[(r + c) % 2]
             at_top_or_bottom, at_side = r in (-1, height - 1), c in (-1, width - 1)
-            if (at_top_or_bottom and (kind == "X" or at_side)) or (at_side and kind == "Z"):
+            if (at_top_or_bottom and (kind == "X" or at_side)) or (at_side and kind != sides):
                 continue
             row = [0] * (height * width)
             for step, (down, right) in enumerate(order[kind], 1):

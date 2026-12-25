@@ -20,6 +20,8 @@ A new code is an expression. Over any finite group:
   :func:`quasi_cyclic_code`, :func:`mitten_code`
 * Products of your own matrices: :func:`hypergraph_product`, :func:`lifted_product`, :func:`two_block_code`
 * Two check matrices are a code, too: ``CheckMatrices(hx, hz)``
+* Every code has a memory experiment, ``code.memory(rounds)``, and if some of its checks are redundant, a stability experiment,
+  ``code.stability(rounds)``, for example :func:`stability_patch`. :func:`with_cz` writes them with CZ and H gates.
 * Groups for lifted products: :func:`cyclic`, :func:`direct_product`, :func:`semidirect`, :func:`dihedral`,
   :func:`symmetric`, :func:`alternating`, :func:`permutation_group`, :class:`Group`
 
@@ -28,18 +30,20 @@ products commute for every finite group is a theorem in verified/prob/ScalerProb
 """
 
 from .QEC.families import (
-    color_code, mitten_code, planar_code, quasi_cyclic_code, regular_checks, surface_code, toric_code, two_block_code,
+    color_code, mitten_code, planar_code, quasi_cyclic_code, regular_checks, stability_patch, surface_code, toric_code,
+    two_block_code,
 )  # fmt: skip
 from .QEC.groups import (
     Group, Sum, all_words, alternating, cyclic, dihedral, direct_product, permutation_group, semidirect, symmetric,
 )  # fmt: skip
 from .QEC.ldpc import (
-    CheckMatrices, bicycle_code, css_memory, css_phenomenological, hypergraph_product, lifted_product, logical_operators,
+    CheckMatrices, bicycle_code, css_memory, css_phenomenological, css_stability, hypergraph_product, lifted_product, logical_operators,
 )  # fmt: skip
+from .QEC.native import with_cz
 
 __all__ = [
     "CheckMatrices", "Group", "Sum", "all_words", "alternating", "bicycle_code", "color_code", "css_memory", "css_phenomenological",
-    "cyclic", "dihedral", "direct_product", "hypergraph_product", "lifted_product", "logical_operators", "mitten_code",
-    "permutation_group", "planar_code", "quasi_cyclic_code", "regular_checks", "semidirect", "surface_code", "symmetric",
-    "toric_code", "two_block_code",
+    "css_stability", "cyclic", "dihedral", "direct_product", "hypergraph_product", "lifted_product", "logical_operators", "mitten_code",
+    "permutation_group", "planar_code", "quasi_cyclic_code", "regular_checks", "semidirect", "stability_patch", "surface_code", "symmetric",
+    "toric_code", "two_block_code", "with_cz",
 ]  # fmt: skip

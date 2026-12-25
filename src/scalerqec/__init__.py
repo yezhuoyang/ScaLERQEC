@@ -15,6 +15,7 @@
 * :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
 * :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
+* :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and a published one
 * :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
 * :class:`BpOsd`: a fast decoder for quantum LDPC codes and color codes
 * :class:`Scaler`: the ScaLER algorithm, which measures failure rates by the number of faults
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     from .bp_osd import BpOsd
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .decoding import Decoder
+    from .equivalence import Match, same_experiment
     from .Monte import MonteLDPC, MonteLERcalc
     from .QEC import (
         CustomNoiseModel, EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
@@ -63,6 +65,7 @@ _HOME = {
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
         "decoding": "Decoder",
+        "equivalence": "Match same_experiment",
         "sampling": "CompiledDetectorSampler FaultModel",
         "thresholds": "Threshold threshold",
     }.items()
@@ -101,6 +104,7 @@ __all__ = [
     "HotspotResult",
     "LERProfile",
     "LinearNoiseModel",
+    "Match",
     "ModelType",
     "Monte",
     "MonteLDPC",
@@ -132,6 +136,7 @@ __all__ = [
     "logical_error_rate",
     "qepg",
     "rare",
+    "same_experiment",
     "sampling",
     "threshold",
     "util",

@@ -343,3 +343,48 @@ def test_perfect_ends(basis, common, rounds):
     assert alone.num_detectors == 4 * (rounds + 1)
     with pytest.raises(ValueError, match="ideal must be"):
         code.memory(2, ideal="all")
+
+
+@pytest.mark.parametrize("d, width", [(2, None), (4, None), (4, 6), (6, 2)])
+def test_stability_patches(d, width):
+    code = codes.stability_patch(d, width)
+    width = width or d
+    assert code.n == d * width and code.k == 0
+    assert (code.hz.sum(0) == 2).all() and len(code.hz) == (d * width + d + width) // 2 and len(code.hx) == ((d - 1) * (width - 1) + 1) // 2
+    with pytest.raises(ValueError, match="must be even"):
+        codes.stability_patch(3)
+    with pytest.raises(ValueError, match="must be even"):
+        codes.stability_patch(4, 5)
+
+
+@pytest.mark.parametrize("options", [{}, {"common_readout": True}, {"common_readout": "two steps"}, {"detectors": "Z"}])
+def test_the_distance_of_a_stability_experiment_is_its_time(options):
+    """A wrong outcome of one check in every round: as many faults as rounds."""
+    for rounds in 1, 2, 3, 5:
+        noisy = SD6NoiseModel(0.001).apply(codes.stability_patch(4).stability(rounds, **options))
+        assert noisy.num_observables == 1 and len(noisy.shortest_graphlike_error()) == rounds
+        noisy.detector_error_model(decompose_errors=True)
+
+
+def test_stability_of_other_codes():
+    """In the toric code, the product of all checks of one type is the identity. A code can have many such products."""
+    for basis in "XZ":
+        circuit = SD6NoiseModel(0.001).apply(codes.toric_code(3).stability(4, basis))
+        assert circuit.num_observables == 1 and len(circuit.shortest_graphlike_error()) == 4
+    code = codes.bicycle_code("[[72,12,6]]")
+    circuit = code.stability(3, "X", ideal="end")
+    assert circuit.num_observables == 36 - (72 - 12) // 2
+    SD6NoiseModel(0.001).apply(circuit).detector_error_model()
+    with pytest.raises(ValueError, match="no product of Z checks is known"):
+        codes.surface_code(3).stability(3)
+    with pytest.raises(ValueError, match='detectors must be "XZ" or "Z"'):
+        codes.stability_patch(2).stability(3, detectors="X")
+    with pytest.raises(ValueError, match='"two steps"'):
+        codes.surface_code(3).memory(3, common_readout="three steps")
+
+
+def test_measurement_and_reset_in_two_steps():
+    circuit = codes.surface_code(3).memory(5, common_readout="two steps")
+    loop = next(op for op in circuit if isinstance(op, stim.CircuitRepeatBlock))
+    assert [op.name for op in loop.body_copy() if op.name != "DETECTOR"].count("TICK") == 6
+    assert "MR" not in str(circuit)
