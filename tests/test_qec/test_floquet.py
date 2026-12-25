@@ -208,7 +208,7 @@ def test_logical_error_rate_falls_with_the_size():
 
 @pytest.mark.parametrize("rows, columns", [(2, 2), (3, 3), (3, 4), (4, 4)])
 def test_bacon_shor(rows, columns):
-    """A subsystem code with cells that are given. Its stabilizers are products of measurements that do not touch."""
+    """A subsystem code with cells that are given."""
     code = bacon_shor(rows, columns)
     assert (code.n, code.k, len(code.stabilizers)) == (rows * columns, 1, rows + columns - 2)
     for basis, d in ("Z", columns), ("X", rows):  # Z on a column is broken by an X in every column
@@ -218,10 +218,18 @@ def test_bacon_shor(rows, columns):
         assert code_distance(circuit) == d and distance(circuit) == (d + 1) // 2
 
 
-def test_bacon_shor_needs_its_cells():
-    code = bacon_shor(3, 3)
-    with pytest.raises(ValueError, match="the cells do not contain all stabilizers"):
-        codes.MeasurementCode(code.layers)
+@pytest.mark.parametrize("rows, columns", [(3, 3), (3, 4), (5, 5)])
+def test_bacon_shor_without_cells(rows, columns):
+    """The measurements of two layers do not connect its stabilizers. So one cell of all qubits is added. It finds the same detectors."""
+    code = bacon_shor(rows, columns)
+    alone = codes.MeasurementCode(code.layers)
+    assert alone.k == 1 and alone.cells[-1] == {*range(rows * columns)}
+    assert len(alone.stabilizers) == rows + columns - 2
+    for basis in "XZ":
+        ours, theirs = (sorted(sorted(t.value + 100 for t in x.targets_copy()) for x in c.memory(12, basis, final=basis).flattened() if x.name == "DETECTOR") for c in (alone, code))
+        assert len(ours) == len(theirs) and sorted(map(len, ours)) == sorted(map(len, theirs))
+    with pytest.raises(ValueError, match="the cells do not contain all stabilizers. This one is not a product of theirs: X0"):
+        codes.MeasurementCode(code.layers, code.cells[1:])
 
 
 def test_stabilizer_code_with_one_layer():

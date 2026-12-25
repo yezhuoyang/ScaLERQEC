@@ -130,7 +130,8 @@ Monte Carlo is not checked, because it assumes nothing, and an exact answer has 
 
 The LER belongs to the circuit *and* its decoder. PyMatching is used if it suits the circuit, otherwise BP+OSD, and the answer says why:
 
-* Every error must split into parts that flip at most two detectors. PyMatching would ignore the others without a word.
+* Every error must split into parts that flip one or two detectors. PyMatching would ignore the others without a word. (If only parts
+  without detectors are left over, `decoder="pymatching"` uses it all the same.)
 * PyMatching must correct single errors as well as BP+OSD does. It may miss up to 0.7 % of the noise; a warning says so then. An LER
   proportional to p is the sign of such errors.
 * If there are heralds of erasures, it is PyMatching with correlations, which uses them.

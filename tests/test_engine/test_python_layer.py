@@ -19,7 +19,7 @@ import sinter
 import stim
 from scipy import stats
 
-from scalerqec import SD6NoiseModel, decoding
+from scalerqec import SD6NoiseModel, decoding, logical_error_rate
 from scalerqec.bp_osd import BpOsd
 from scalerqec.decoding import Decoder, Guesses
 from scalerqec.QEC.small import steaneCode
@@ -660,12 +660,17 @@ def test_matching_never_ignores_large_errors_silently(monkeypatch):
     # Stim splits this error into D0 ^ D1 ^ D2 ^ L0, and matching would ignore the last part.
     observable_alone = stim.DetectorErrorModel("error(0.01) D0 D1 D2 L0\nerror(0.02) D0\nerror(0.02) D1\nerror(0.03) D2")
     assert "^ L0" in str(stim.Circuit(decoding.error_model_circuit(observable_alone)).detector_error_model(decompose_errors=True))
-    for source in (HYPER, undecomposed, observable_alone, decoding.error_model_circuit(observable_alone)):
-        for chosen in ("pymatching", "correlated", pymatching.Matching.from_detector_error_model, sinter.BUILT_IN_DECODERS["pymatching"]):
-            with pytest.raises(ValueError, match='more than two detectors.* use decoder="bposd"'):
+    objects = pymatching.Matching.from_detector_error_model, sinter.BUILT_IN_DECODERS["pymatching"]
+    larger, alone = "PyMatching would ignore errors that flip more than two detectors", "PyMatching would ignore parts of errors that flip an observable but no detector"
+    for source, why in ((HYPER, larger), (undecomposed, larger), (observable_alone, alone), (decoding.error_model_circuit(observable_alone), alone)):
+        for chosen in ("correlated", *objects, *["pymatching"] * (why is larger)):
+            with pytest.raises(ValueError, match=f'{why}.* use decoder="bposd"'):
                 Decoder(source, chosen)
         usual = Decoder(source)  # nobody asked for matching, so the decoder is one that can do it
-        assert usual.name == "BP+OSD" and usual.reason == "PyMatching would ignore errors that flip more than two detectors"
+        assert usual.name == "BP+OSD" and usual.reason == why
+        if why is alone:  # those who ask for PyMatching by name get what it does with Stim's parts, and hear what this costs
+            assert Decoder(source, "pymatching")(np.array([[7]], np.uint8)) == 0 and usual(np.array([[7]], np.uint8)) == 1
+            assert "PyMatching decodes single errors wrongly that BP+OSD corrects" in logical_error_rate(source, decoder="pymatching").warnings[0]
     assert abs(Exact(Experiment(HYPER)).ler()) < 1e-15  # the only error has a syndrome of its own
     monkeypatch.setitem(sys.modules, "stimbposd", None)  # as if it were not installed
     assert Decoder(HYPER).name == Decoder(HYPER, "bposd").name == "BP+OSD"

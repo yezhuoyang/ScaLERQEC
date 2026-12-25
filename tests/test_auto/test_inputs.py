@@ -281,8 +281,8 @@ def test_large_errors_take_another_decoder():
     answer = logical_error_rate(model)
     assert answer.decoder == "BP+OSD" and answer.ler == pytest.approx(Exact(Experiment(error_model_circuit(model), Decoder(model, stimbposd.BPOSD))).ler())
     assert wrong / 3 < answer.ler < 3 * wrong
-    with pytest.raises(ValueError, match="would ignore"):
-        logical_error_rate(model, decoder="pymatching")
+    matching = logical_error_rate(model, decoder="pymatching")  # Stim's parts are D0, D1, D2 and L0, and it ignores the last one
+    assert matching.ler == pytest.approx(0.01) and "(12 % of the noise)" in matching.warnings[0]
 
 
 @pytest.mark.parametrize("task", ["surface_code:rotated_memory_z", "surface_code:rotated_memory_x"])

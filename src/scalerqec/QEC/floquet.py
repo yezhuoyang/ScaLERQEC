@@ -43,8 +43,9 @@ class MeasurementCode:
         layers: The layers of one period, in their order. A layer is a list of Pauli products, each written like "X0*X1" or
             {0: "X", 1: "X"}. In one layer every qubit is measured at most once.
         cells: Sets of qubits. Detectors compare measurements inside one cell. By default, the cells are what the
-            measurements of any two layers connect: in the honeycomb code, these are the hexagons. If a stabilizer is a
-            product of measurements that do not touch each other, as in many subsystem codes, give its qubits as a cell.
+            measurements of any two layers connect: in the honeycomb code, these are the hexagons. If they do not contain
+            all stabilizers, as in many subsystem codes, all qubits together are one more cell. Smaller cells are faster:
+            for a large code of this kind, give the qubits of every stabilizer.
         coordinates: The positions of the qubits. They only mark the qubits and detectors.
 
     Attributes:
@@ -52,7 +53,7 @@ class MeasurementCode:
         stabilizers: The Pauli products inside the cells that all layers respect, written like "X0*X1*X3*X4".
 
     Raises:
-        ValueError: If some stabilizer is not a product of stabilizers inside the cells.
+        ValueError: If some stabilizer is not a product of stabilizers inside the cells that are given.
     """
 
     def __init__(
@@ -77,7 +78,7 @@ class MeasurementCode:
                 mine = frozenset(q for q, _ in m)
                 if not any(mine <= cell for cell in self.cells):
                     self.cells.append(mine)
-        self._settle()
+        self._settle(more=cells is None)
 
     @property
     def n(self) -> int:
@@ -204,9 +205,9 @@ class MeasurementCode:
             raise ValueError(f"two layers connect {largest} qubits: give the cells, such as the qubits of every stabilizer")
         return list(cells)
 
-    def _settle(self) -> None:
+    def _settle(self, more: bool) -> None:
         """Follow the measurements from a state of which nothing is known, until a period adds nothing. This gives k, and
-        shows whether the cells have all stabilizers."""
+        shows whether the cells have all stabilizers. If not, there may be one more cell."""
         known: list[int] = []
         rank, self.settled = -1, 1
         measurements = [[self._bits(m) for m in layer] for layer in self.layers]
@@ -224,15 +225,15 @@ class MeasurementCode:
         self.k = self.n - len(known)
         self._tells: dict[int, _Span] = {}
         history = _History(self, self.settled * len(self.layers), [], [])
-        found: dict[Pauli, None] = {}
+        found: dict[int, None] = {}
         for cell in self.cells:
-            state = [x.operator for x in history.follow(cell, history.end - 1)[1]]
-            found.update(dict.fromkeys(self._from_bits(g) for g in self._respected(state, measurements)))
-        self.stabilizers = list(map(_text, found))
-        span = _Span(map(self._bits, found))
-        for g in self._respected(known, measurements):
-            if span.add(g):
-                raise ValueError(f"the cells do not contain all stabilizers. This one is not a product of theirs: {_text(self._from_bits(g))}")
+            found.update(dict.fromkeys(self._respected([x.operator for x in history.follow(cell, history.end - 1)[1]], measurements)))
+        span = _Span(found)
+        if missing := [g for g in self._respected(known, measurements) if span.add(g)]:
+            if not more:
+                raise ValueError(f"the cells do not contain all stabilizers. This one is not a product of theirs: {_text(self._from_bits(missing[0]))}")
+            self.cells.append(frozenset(self.qubits))
+        self.stabilizers = [_text(self._from_bits(g)) for g in [*found, *missing]]
 
     def _told(self, steps: int) -> _Span:
         """The operators that the measurements inside the cells tell after many periods and some more layers, whatever the state

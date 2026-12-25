@@ -39,8 +39,13 @@ UNSEEN = re.compile(r"(?m)^ *error(?:\[[^]]*\])?\([^)]*\)[^D\n]*$")  # errors th
 # Parts of an error that PyMatching ignores: more than two detectors, or observables alone in an error that is seen by detectors.
 IGNORED = re.compile(r"(?m)^ *error[^\n]*?(?:(?:D\d+(?: L\d+)*(?: |$)){3}|\^(?: L\d+)+(?= \^|$)|\)(?: L\d+)+ \^)")
 
-LARGER = ("PyMatching would ignore the errors that flip more than two detectors, and they are not split into smaller ones "
-          '(stim.Circuit.detector_error_model(decompose_errors=True)); use decoder="bposd" or your own decoder')  # fmt: skip
+# Why PyMatching does not understand an error model, and what to do about it.
+LARGER = "PyMatching would ignore errors that flip more than two detectors"
+ALONE = "PyMatching would ignore parts of errors that flip an observable but no detector"
+ADVICE = {
+    LARGER: 'Stim does not split them into smaller ones (stim.Circuit.detector_error_model(decompose_errors=True)); use decoder="bposd" or your own decoder',
+    ALONE: 'use decoder="bposd", or the name "pymatching" if this is what you want',
+}
 ITS_JOB = "a function that is given as decoder must build one from a stim.DetectorErrorModel"
 
 
@@ -242,23 +247,23 @@ class Decoder:
         names = {"pymatching": Matching.from_detector_error_model, "correlated": Correlated, "bposd": BpOsd}
         if isinstance(decoder, str) and decoder not in names:
             raise ValueError(f'unknown decoder "{decoder}": the names are "pymatching", "correlated" and "bposd"')
-        automatic = decoder is None
+        automatic, wanted = decoder is None, isinstance(decoder, str) and decoder == "pymatching"
         if automatic or isinstance(decoder, str):
             decoder = names[decoder or "pymatching"]
         elif isinstance(decoder, type) and hasattr(decoder, "compile_decoder_for_dem"):  # the class of a sinter decoder, which wants no error model
             decoder = decoder()
-        model, small = None, True  # small: PyMatching understands the model
+        model, problem = None, ""  # problem: why PyMatching does not understand the model
         if isinstance(decoder, type) or not (hasattr(decoder, "decode_batch") or hasattr(decoder, "compile_decoder_for_dem")):
             if not callable(decoder):
                 raise TypeError(
                     f"{type(decoder).__name__} is not a decoder: it has no decode_batch method. Pass a function that builds a decoder from the "
                     "circuit's stim.DetectorErrorModel, or a decoder for sinter, such as those in ldpc.sinter_decoders"
                 )
-            model, small = self._error_model()
-            if automatic and not small:
-                decoder, self.reason = BpOsd, "PyMatching would ignore errors that flip more than two detectors"
-            if decoder is Correlated and not small:
-                raise ValueError(LARGER)
+            model, problem = self._error_model(wanted)
+            if automatic and problem:
+                decoder, self.reason = BpOsd, problem
+            if decoder is Correlated and problem:
+                raise ValueError(f"{problem}: {ADVICE[problem]}")
             try:
                 decoder = decoder(model)
             except (TypeError, AttributeError) as error:
@@ -269,7 +274,7 @@ class Decoder:
         self.name = ours.get(type(decoder), type(decoder).__name__)
         if hasattr(decoder, "compile_decoder_for_dem"):
             if model is None:
-                model, small = self._error_model()
+                model, problem = self._error_model()
             try:
                 decoder = decoder.compile_decoder_for_dem(dem=model)
             except NotImplementedError:  # sinter works with files then
@@ -282,27 +287,28 @@ class Decoder:
         if all(isinstance(n, int) for n in size) and size != [self.num_detectors, self.num_observables]:
             raise ValueError(f"the {what} has {size[0]} detectors and {size[1]} observables, the circuit has {self.num_detectors} and {self.num_observables}")
         if isinstance(matching, Matching):
-            if not small:
-                raise ValueError(LARGER)
+            if problem:
+                raise ValueError(f"{problem}: {ADVICE[problem]}")
             if min(matching.boundary, default=self.num_detectors) < self.num_detectors:
                 raise ValueError("node i of the matching must be detector i, so its boundary nodes must come after all detectors")
         return decoder
 
-    def _error_model(self) -> tuple[stim.DetectorErrorModel, bool]:
-        """The detector error model for the decoder, and whether PyMatching understands all parts of its errors."""
-        model, small = self._source, True
+    def _error_model(self, matching: bool = False) -> tuple[stim.DetectorErrorModel, str]:
+        """The detector error model for the decoder, and why PyMatching does not understand all parts of its errors, if so. If `matching` is
+        wanted, it may ignore parts without detectors: those who ask for PyMatching expect what it does with Stim's model."""
+        model, problem = self._source, ""
         if isinstance(model, stim.Circuit):
-            model, small = _split(model)
+            model, problem = _split(model, matching)
         elif IGNORED.search(str(model)):
             split = _by_basis(model)
             if split is None:
-                split, small = _split(stim.Circuit(error_model_circuit(model)))
-            model = split if small else model
+                split, problem = _split(stim.Circuit(error_model_circuit(model)), matching)
+            model = model if problem else split
         text = str(model)
         if LIKELY.search(text) or UNSEEN.search(text):
             model = self._usual(model)
         self._model = model
-        return model, small
+        return model, problem
 
     def _usual(self, model: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
         """The model without errors that no detector sees, which some decoders refuse, and with every probability p > 1/2 replaced by 1 - p.
@@ -527,8 +533,10 @@ def _knows_correlations(matching: Matching) -> bool:
     return True
 
 
-def _split(circuit: stim.Circuit) -> tuple[stim.DetectorErrorModel, bool]:
-    """The error model of a circuit, and whether Stim could split all errors into parts that PyMatching understands."""
+def _split(circuit: stim.Circuit, matching: bool = False) -> tuple[stim.DetectorErrorModel, str]:
+    """The error model of a circuit, and "" or why Stim could not split all errors into parts that PyMatching understands. For `matching`,
+    parts without detectors, which it ignores, are no reason."""
+    problem = LARGER
     # Channels such as PAULI_CHANNEL_1 become independent errors here. This changes only what the decoder
     # believes about the noise, by a relative amount of order p; the sampled shots stay exact.
     for split in (True, False):
@@ -538,11 +546,13 @@ def _split(circuit: stim.Circuit) -> tuple[stim.DetectorErrorModel, bool]:
             reason = error
             continue
         text = str(model) if split else ""  # Stim's parts have at most two detectors, but one of them may be an observable alone
-        if not (split and ("^ L" in text or ") L" in text) and IGNORED.search(text)):
-            return model, split
+        if split and not matching and ("^ L" in text or ") L" in text) and IGNORED.search(text):
+            problem = ALONE
+            continue
+        return model, "" if split else problem
     if "over-mixing" in str(reason):  # DEPOLARIZE1(p > 3/4) has no error model, but the same channel in other words has one
         text = re.sub(r"DEPOLARIZE([12])(?:\[[^]]*\])?\(([^)]*)\)", _in_other_words, circuit_text(circuit))
-        return _split(stim.Circuit(text))
+        return _split(stim.Circuit(text), matching)
     raise ValueError(_random_bit(circuit) or str(reason).splitlines()[0]) from reason
 
 

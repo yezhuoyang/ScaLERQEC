@@ -78,7 +78,7 @@ for circuit in (capacity, phenomenological):
 ### Codes made of parity measurements
 
 A Floquet code has no fixed checks. It is a sequence of layers of measurements, usually of pairs of qubits, that need not commute. For
-these you write the layers, and `MeasurementCode` finds the detectors, the stabilizers and the logical operators:
+these you write the layers, and `MeasurementCode` finds the stabilizers, the logical operators and the detectors:
 
 ```python
 from scalerqec import EM3NoiseModel
@@ -89,13 +89,12 @@ print(logical_error_rate(patch.memory(steps=30), noise=EM3NoiseModel(0.002), sec
 
 # The Bacon-Shor code on 3 x 3 qubits. The two layers of XX, and then of ZZ, are its gauge operators.
 layers = [["X0*X3", "X1*X4", "X2*X5"], ["X3*X6", "X4*X7", "X5*X8"], ["Z0*Z1", "Z3*Z4", "Z6*Z7"], ["Z1*Z2", "Z4*Z5", "Z7*Z8"]]
-stabilizers = [range(0, 6), range(3, 9), [0, 1, 3, 4, 6, 7], [1, 2, 4, 5, 7, 8]]
-shor = codes.MeasurementCode(layers, cells=stabilizers)
+shor = codes.MeasurementCode(layers)
 print(shor.k, shor.stabilizers)
 ```
 
-`cells` are sets of qubits in which it looks for detectors. They are needed only if a stabilizer is a product of measurements that do
-not touch each other, as here. If they do not suffice, it says which stabilizer is missing.
+Detectors compare measurements in small cells, which are found from the layers. If they do not contain all stabilizers, as here, the whole
+code is one more cell. For a large code of this kind, `cells=` with the qubits of every stabilizer is faster.
 
 ## Noise models
 
