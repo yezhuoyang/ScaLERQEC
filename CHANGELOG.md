@@ -31,7 +31,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   over any finite group (quasi-cyclic and mitten codes among them), hypergraph products, stability experiments, Floquet and
   subsystem codes from their layers of measurements. [docs/codes.md](docs/codes.md)
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `threshold` finds, measures and fits a threshold. `same_experiment`
-  decides whether two noisy circuits are the same for a decoder, and `protects` whether a circuit of yours protects the code that it is
+  decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical
+  operators, and `protects` whether a circuit of yours protects the code that it is
   meant for.
 - `reproductions/`: scripts that repeat numbers from published papers, with a verdict for each. [docs/reproductions.md](docs/reproductions.md)
 - Packages for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, for Python 3.10 to 3.14. They are installed and tested on

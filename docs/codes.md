@@ -179,6 +179,10 @@ print(same_experiment(mine, mine.copy()))
 print(same_experiment(mine, other))          # other gates, other noise
 ```
 
+The observables may be chosen in another way: a logical operator may differ by checks, and the observables of a code with several logical qubits
+may have another order or be products of each other. All this does not change how often a decoder fails, so the answer is still yes, and it says
+that it holds "up to products" of the observables.
+
 **The distance of a circuit.** `circuit_distance` and `distance_bounds` in `scalerqec.QEC` count the faults that a noisy circuit survives. A bad order of the
 gates can halve the distance of a good code:
 

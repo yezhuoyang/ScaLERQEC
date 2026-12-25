@@ -23,14 +23,19 @@ whatever their gates are. The detectors may have other numbers in the second cir
 answer is a proof in both directions: a renumbering is checked fault by fault, and if there is none, a property that does not
 depend on the numbering differs, or all possibilities were tried.
 
+There is also a choice of logical operators. An operator times a check is as good as the operator itself, and the observables may
+come in another order, or be products of each other. Then the predictions of a decoder that looks for likely faults change in the same
+way as the observables, and so it fails for the same shots. Such circuits are the same experiment, too, and the answer says so.
+
 This is the way to check a circuit of your own against one that a paper has published.
 """
 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from itertools import permutations
 from typing import Any
 
 import numpy as np
@@ -58,7 +63,8 @@ class Match:
 
 
 def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = None) -> Match:
-    """Look for a renumbering of the detectors that turns one error model into the other.
+    """Look for a renumbering of the detectors that turns one error model into the other. The observables may differ by products
+    with each other and with detectors.
 
     Args:
         a, b: Noisy circuits, detector error models, or anything else that `logical_error_rate` accepts.
@@ -70,16 +76,22 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
     if sizes[0] != sizes[1]:
         return Match(None, "different: the first has {} mechanisms on {} detectors, the second {} on {}".format(*sizes[0], *sizes[1]))
     classes = _classes([*first.values(), *second.values()], tolerance)
-    one, two = ([(f, (classes[p], o)) for (f, o), p in m.items()] for m in (first, second))
-    counts = [Counter((len(f), len(o), p) for f, (p, o) in m) for m in (one, two)]
-    for x in counts[0] - counts[1]:
-        p = min(p for p, c in classes.items() if c == x[2])
-        what = f"with probability {p:.4g} that change {x[0]} detector(s) and {x[1]} observable(s)"
-        return Match(None, f"different: the first has {counts[0][x]} mechanism(s) {what}, the second {counts[1][x]}")
-    found = _search(one, two, {}, {})
-    if found is None:
-        return Match(None, "different: the mechanisms have the same sizes and probabilities, but they are connected in another way")
-    return Match(found, f"the same experiment: {len(one)} mechanisms and {len(found)} detectors agree")
+    exact = [[(f, (classes[p], o)) for (f, o), p in m.items()] for m in (first, second)]
+    loose = [[(f, (classes[p], frozenset())) for (f, _), p in m.items()] for m in (first, second)]
+    agree = f"the same experiment: {len(first)} mechanisms and {sizes[0][1]} detectors agree"
+    if not (reason := _counted(*exact, classes)):
+        if (found := _search(*exact, {}, {}, lambda _: True)) is not None:
+            return Match(found, agree)
+        reason = "different: the mechanisms have the same sizes and probabilities, but they are connected in another way"
+    if not _counted(*loose, classes):
+        ours, theirs = _flips(first, classes), _flips(second, classes)
+        try:
+            found = _search(*loose, {}, {}, lambda renumber: _equivalent(ours, theirs, renumber))
+        except _UndecidedError:
+            return Match(None, "not decided: too many faults have the same detectors and different observables")
+        if found is not None:
+            return Match(found, f"{agree}, and the observables up to products with each other and with detectors")
+    return Match(None, reason)
 
 
 @dataclass(frozen=True)
@@ -290,6 +302,78 @@ def _classes(values: list[float], tolerance: float) -> dict[float, int]:
 Faults = list[tuple[frozenset[int], tuple[int, frozenset[int]]]]
 
 
+def _counted(a: Faults, b: Faults, classes: dict[float, int]) -> str:
+    """A difference that is seen without looking for partners, if there is one."""
+    ours, theirs = (Counter((len(f), len(o), p) for f, (p, o) in m) for m in (a, b))
+    for x in ours - theirs:
+        p = min(p for p, c in classes.items() if c == x[2])
+        what = f"with probability {p:.4g} that change {x[0]} detector(s) and {x[1]} observable(s)"
+        return f"different: the first has {ours[x]} mechanism(s) {what}, the second {theirs[x]}"
+    return ""
+
+
+MOST_CHOICES = 1000  # of partners for faults with equal detectors
+
+
+class _UndecidedError(Exception):
+    pass
+
+
+Flips = dict[tuple[frozenset[int], int], list[frozenset[int]]]
+
+
+def _flips(model: Model, classes: dict[float, int]) -> Flips:
+    """The observables that faults with these detectors and this class of probability flip."""
+    found: Flips = defaultdict(list)
+    for (f, o), p in model.items():
+        found[f, classes[p]].append(o)
+    return found
+
+
+def _equivalent(ours: Flips, theirs: Flips, renumber: dict[int, int]) -> bool:
+    """Whether every observable of either model is a sum of observables and detectors of the other, with these partners."""
+    size = 1 + max((o for m in (ours, theirs) for flips in m.values() for x in flips for o in x), default=0)
+
+    def bits(numbers: Iterable[int], shift: int) -> int:
+        return sum(1 << (shift + n) for n in numbers)
+
+    def right(span: _Span) -> bool:
+        """No sum of faults that no detector sees changes the observables of one model only."""
+        rest = [v for length, v in span.pivots.items() if length <= 2 * size]
+        return all(_Span(part).rank == len(rest) for part in ([v >> size for v in rest], [v & ((1 << size) - 1) for v in rest]))
+
+    # A fault is a vector: its observables in the second model, those in the first one, and its detectors.
+    single, several = _Span(), []
+    for (f, p), mine in ours.items():
+        partners = theirs[frozenset(renumber[d] for d in f), p]
+        first, second = [bits(o, size) | bits(f, 2 * size) for o in mine], [bits(o, 0) for o in partners]
+        if len(mine) == 1:
+            single.add(first[0] | second[0])
+        else:  # faults with equal detectors and probabilities, of which any can be the partner of any
+            several.append((first, second))
+    tried = 0
+
+    def extends(span: _Span, number: int) -> bool:
+        nonlocal tried
+        if not right(span):
+            return False
+        if number == len(several):
+            return True
+        first, second = several[number]
+        for order in permutations(second):
+            if (tried := tried + 1) > MOST_CHOICES:
+                raise _UndecidedError
+            more = _Span()
+            more.pivots = dict(span.pivots)
+            for a, b in zip(first, order):
+                more.add(a | b)
+            if extends(more, number + 1):
+                return True
+        return False
+
+    return extends(single, 0)
+
+
 def _colours(faults: Faults, fixed: dict[int, int], names: dict[Any, int]) -> dict[int, int]:
     """Refine the colours of the detectors until the faults around them tell no more (Weisfeiler and Leman).
 
@@ -307,7 +391,8 @@ def _colours(faults: Faults, fixed: dict[int, int], names: dict[Any, int]) -> di
         colour = new
 
 
-def _search(a: Faults, b: Faults, fixed_a: dict[int, int], fixed_b: dict[int, int]) -> dict[int, int] | None:
+def _search(a: Faults, b: Faults, fixed_a: dict[int, int], fixed_b: dict[int, int], accept: Callable[[dict[int, int]], bool]) -> dict[int, int] | None:
+    """A renumbering that turns a into b and is accepted."""
     names: dict[Any, int] = {}
     ca, cb = _colours(a, fixed_a, names), _colours(b, fixed_b, names)
     if Counter(ca.values()) != Counter(cb.values()):
@@ -320,11 +405,11 @@ def _search(a: Faults, b: Faults, fixed_a: dict[int, int], fixed_b: dict[int, in
     if not several:
         renumber = {x[0]: y[0] for x, y in groups.values()}
         moved = Counter((frozenset(renumber[d] for d in f), kind) for f, kind in a)
-        return renumber if moved == Counter(b) else None
+        return renumber if moved == Counter(b) and accept(renumber) else None
     ones, others = min(several, key=lambda pair: len(pair[0]))
     mark = -1 - len(fixed_a)  # one detector gets a colour of its own, and so must its partner
     for other in others:
-        found = _search(a, b, {**fixed_a, ones[0]: mark}, {**fixed_b, other: mark})
+        found = _search(a, b, {**fixed_a, ones[0]: mark}, {**fixed_b, other: mark}, accept)
         if found is not None:
             return found
     return None

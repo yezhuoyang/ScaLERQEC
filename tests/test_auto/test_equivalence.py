@@ -67,11 +67,63 @@ def test_the_same_sizes_but_other_connections():
     assert "connected in another way" in str(same_experiment(stim.DetectorErrorModel(path), stim.DetectorErrorModel(star)))
 
 
+def with_observables(circuit, change):
+    """The circuit with other observables: change gets the outcomes of each of them, as a list of sets."""
+    lines, old = [], []
+    for op in circuit.flattened():
+        if op.name == "OBSERVABLE_INCLUDE":
+            old.append({t.value for t in op.targets_copy()})
+        else:
+            lines.append(str(op))
+    lines += [f"OBSERVABLE_INCLUDE({i}) {' '.join(f'rec[{r}]' for r in sorted(x))}" for i, x in enumerate(change(old))]
+    return stim.Circuit("\n".join(lines))
+
+
+@pytest.mark.parametrize("name", ["surface", "toric", "[[18,4,4]]"])
+def test_other_logical_operators(name):
+    """An observable times a check, another order and products of observables are the same experiment. Fewer observables are not."""
+    code = {"surface": codes.surface_code(3), "toric": codes.toric_code(3), "[[18,4,4]]": codes.bicycle_code(3, 3, "1 + x + y", "1 + x^2 + y^2")}[name]
+    circuit, noise = code.memory(2, "Z"), SD6NoiseModel(0.001)
+    check = {int(q) - code.n for q in code.hz[1].nonzero()[0]}
+    a = noise.apply(circuit)
+    moved = noise.apply(with_observables(circuit, lambda x: [x[0] ^ check, *x[1:]]))
+    match = same_experiment(a, moved)
+    assert match and "up to products with each other and with detectors" in str(match)
+    if code.k > 1:
+        products = noise.apply(with_observables(circuit, lambda x: [x[1], x[0] ^ x[1] ^ check, *x[:1:-1]]))
+        assert same_experiment(a, products) and same_experiment(products, a)
+        assert same_experiment(products, products).reason.endswith("agree")
+        for wrong in (lambda x: [x[0], x[0], *x[2:]], lambda x: [x[0] ^ check, check, *x[2:]]):
+            assert not same_experiment(a, noise.apply(with_observables(circuit, wrong)))
+            assert not same_experiment(noise.apply(with_observables(circuit, wrong)), a)
+
+
+def test_other_logical_operators_of_small_models():
+    def same(a, b):
+        a, b = (stim.DetectorErrorModel("\n".join(f"error(0.1) {x}" for x in m.split(", "))) for m in (a, b))
+        assert bool(same_experiment(a, b)) == bool(same_experiment(b, a))
+        return bool(same_experiment(a, b))
+
+    assert same("D0 L0, D0 D1, D1", "D0, D0 D1 L0, D1")  # L0 becomes L0 + D0
+    assert not same("D0 L0, D0 D1, D1", "D0 L0, D0 D1 L0, D1")  # here, no sum of faults changes the observable alone
+    assert same("D0 L0, D0, D0 D1", "D0, D0 L0, D0 D1 L0")  # two faults have the same detectors
+    assert not same("D0 L0, D0, D1 L0, D1", "D0 L0, D0, D1 L1, D1")
+    assert same("D0 L0, D0, D1 L0, D1, D0 D1", "D0 L0, D0, D1 L0, D1, D0 D1 L0")
+    assert not same("D0 L0, D0, D1 L1, D1, D0 D1 L0 L1, D0 D1", "D0 L0, D0, D1 L1, D1, D0 D1 L0, D0 D1")
+    assert same("L0, D0", "L1, D0 L1") and not same("L0, D0", "D0 L0, D1")
+    many = [", ".join(f"L{i}" for i in range(k, 7 + k)) for k in (0, 1)]
+    assert same(*many)
+    assert "not decided" in str(same_experiment(*(stim.DetectorErrorModel(m) for m in (
+        "\n".join(f"error(0.1) L{i}" for i in range(8)), "\n".join(f"error(0.1) L{i}" for i in range(7)) + "\nerror(0.1) L0 L1"
+    ))))  # fmt: skip
+
+
 def test_equal_effects_are_one_mechanism():
     a = stim.DetectorErrorModel("error(0.1) D0 L0\nerror(0.2) D0 L0\nerror(0) D5\nerror(0.3) D1 D1")
     b = stim.DetectorErrorModel("error(0.26) D3 L0")
     assert same_experiment(a, b).detectors == {0: 3}
-    assert not same_experiment(a, stim.DetectorErrorModel("error(0.26) D3"))
+    assert not same_experiment(a, stim.DetectorErrorModel("error(0.25) D3 L0"))
+    assert "products" in str(same_experiment(a, stim.DetectorErrorModel("error(0.26) D3")))  # the observable is always equal to the detector
 
 
 # ------------------------------------------------------------------ protects
