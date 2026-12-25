@@ -19,7 +19,7 @@ import sinter
 import stim
 from scipy import stats
 
-from scalerqec import SD6NoiseModel, decoding, logical_error_rate
+from scalerqec import SD6NoiseModel, codes, decoding, logical_error_rate
 from scalerqec.bp_osd import BpOsd
 from scalerqec.decoding import Decoder, Guesses
 from scalerqec.QEC.small import steaneCode
@@ -936,6 +936,97 @@ def test_the_number_of_processes_does_not_matter():
             runs.append([monte_carlo(experiment, failures=k, seed=5).ler for k in (50, 5000)])
     exact = Exact(Experiment(c)).ler()
     assert runs[0] == runs[1] and abs(runs[0][1] / exact - 1) < 4 / 5000**0.5
+
+
+def by_type(circuit):
+    """What each type of checks sees alone: two circuits' worth of error models, and where their detectors are among all."""
+    dem = circuit.detector_error_model()
+    places = dem.get_detector_coordinates()
+    k = dem.num_observables // 2
+    for kind in 0, 1:  # first the X checks with the logical X operators
+        number = {d: i for i, d in enumerate(d for d in range(dem.num_detectors) if places[d][2] == kind)}
+        lines = []
+        for error in dem.flattened():
+            if error.type == "error":
+                kept = [f"D{number[t.val]}" if t.is_relative_detector_id() else f"L{t.val - k * kind}" for t in error.targets_copy() if (t.val in number if t.is_relative_detector_id() else t.val // k == kind)]
+                if kept:
+                    lines.append(f"error({error.args_copy()[0]!r}) {' '.join(kept)}")
+        yield stim.DetectorErrorModel("\n".join(lines)), list(number)
+
+
+SETTINGS = [
+    ("bposd", BpOsd),
+    (functools.partial(BpOsd, schedule="parallel", iterations=20, scale=0), functools.partial(BpOsd, schedule="parallel", iterations=20, scale=0)),
+    ("pymatching", pymatching.Matching.from_detector_error_model),
+]
+
+
+@pytest.mark.parametrize("chosen,alone", SETTINGS, ids=["bposd", "parallel", "matching"])
+@pytest.mark.parametrize("name", ["surface", "bicycle"])
+def test_x_and_z_apart_are_two_decoders(name, chosen, alone):
+    if name == "bicycle" and chosen == "pymatching":
+        pytest.skip("errors flip three checks of a type")
+    code = codes.surface_code(3) if name == "surface" else codes.bicycle_code("[[72,12,6]]")
+    c = SD6NoiseModel(0.005).apply(code.memory(2, "XZ"))
+    det, _ = syndromes(c, 1000)
+    bits = unpack(det, c.num_detectors)
+    expected = np.hstack([alone(dem).decode_batch(bits[:, own]) for dem, own in by_type(c)]).astype(bool)
+    assert expected.any()
+    decoder = Decoder(c, functools.partial(decoding.SeparateXZ, decoder=chosen))
+    others = np.mean((unpack(decoder(det), c.num_observables) != expected).any(axis=1))
+    # Matching breaks ties, and the usual BP+OSD mixes the checks, by the numbers of the detectors, which are not the same here.
+    assert others == 0 if isinstance(chosen, functools.partial) else others < 0.01
+    again = pickle.loads(pickle.dumps(decoder))
+    np.testing.assert_array_equal(again(det), decoder(det))
+    kind = "PyMatching" if chosen == "pymatching" else "BP+OSD"
+    assert decoder.name == again.name == f"{kind}, X and Z apart" and not decoder.warnings
+    assert decoder.sees.all() and decoder.batch == min(Decoder(dem, alone).batch for dem, _ in by_type(c))
+
+
+def test_x_and_z_apart_in_logical_error_rate():
+    """In the d = 3 code of three qubits per side all is small enough for the exact answer: a decoder that looks at X and Z apart fails if
+    one of them does, and it is not better than one that sees Y errors."""
+    c = SD6NoiseModel(0.004).apply(codes.surface_code(3).memory(1, "XZ"))
+    apart = logical_error_rate(c, decoder=decoding.SeparateXZ, rel_err=0.03, workers=2, seconds=60, seed=1)
+    matching = logical_error_rate(c, decoder="pymatching", rel_err=0.03, workers=2, seconds=60, seed=2)
+    assert abs(np.log(apart.ler / matching.ler)) < 4 * 0.03 * 2**0.5 + 0.02
+    with_y = logical_error_rate(c, decoder="bposd", rel_err=0.03, workers=2, seconds=60, seed=3)
+    assert with_y.ler < apart.ler
+
+
+def test_x_and_z_apart_know_the_kinds():
+    c = SD6NoiseModel(0.005).apply(codes.surface_code(3).memory(2, "XZ"))
+    dem = c.detector_error_model()
+    kinds = np.array([dem.get_detector_coordinates()[i][2] for i in range(dem.num_detectors)])
+    det = unpack(syndromes(c, 1000)[0], c.num_detectors)
+    usual = decoding.SeparateXZ(dem).decode_batch(det)
+    bare = stim.DetectorErrorModel("\n".join(line for line in str(dem.flattened()).splitlines() if line[:5] == "error"))
+    np.testing.assert_array_equal(decoding.SeparateXZ(bare, kinds=kinds).decode_batch(det), usual)
+    np.testing.assert_array_equal(decoding.SeparateXZ(bare, kinds=1 - kinds).decode_batch(det), usual)  # the order of the two does not matter
+    for wrong in (None, kinds[1:], kinds + 1):
+        with pytest.raises(ValueError, match="must know for every detector whether it is of an X or of a Z check"):
+            decoding.SeparateXZ(bare, kinds=wrong)
+    mixed = np.arange(dem.num_detectors) % 2
+    with pytest.raises(ValueError, match="cannot be decoded apart: L0 belongs to none of them alone"):
+        decoding.SeparateXZ(bare, kinds=mixed)
+    with pytest.raises(ValueError, match="L0 belongs to none of them alone"):  # only seen by both together
+        decoding.SeparateXZ(stim.DetectorErrorModel("error(0.1) D0 D1 L0"), kinds=[0, 1])
+
+
+def test_x_and_z_apart_with_little_to_see():
+    """An error that no check sees, an observable that nothing flips, checks that nothing flips, and only one kind of checks."""
+    dem = stim.DetectorErrorModel("error(0.6) L0\nerror(0.1) D0 L1\nerror(0.1) D1\ndetector D3\nlogical_observable L2")
+    decoder = decoding.SeparateXZ(dem, "pymatching", kinds=[0, 1, 0, 1])
+    np.testing.assert_array_equal(decoder.sees, [True, False, False, False])  # nothing that D1 sees matters for a logical operator
+    shots = np.array([[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0], [1, 1, 0, 0]], bool)
+    np.testing.assert_array_equal(decoder.decode_batch(shots)[:, 1:], [[0, 0], [1, 0], [0, 0], [1, 0]])
+    packed = np.packbits(shots, axis=1, bitorder="little")
+    apart = Decoder(dem, functools.partial(decoding.SeparateXZ, kinds=[0, 1, 0, 1]))
+    np.testing.assert_array_equal(apart(packed), Decoder(dem, "bposd")(packed))
+    one = codes.surface_code(3)
+    c = SD6NoiseModel(0.005).apply(one.memory(2, "Z", detectors="Z"))
+    det, _ = syndromes(c, 1000)
+    np.testing.assert_array_equal(Decoder(c, decoding.SeparateXZ)(det), Decoder(c, "bposd")(det))
 
 
 def test_errors_of_the_decoder_layer():

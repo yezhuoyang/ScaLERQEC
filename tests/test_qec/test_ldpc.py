@@ -10,6 +10,7 @@ from scipy.sparse import csr_matrix
 from scalerqec.QEC import (
     NoiseModel,
     SD6NoiseModel,
+    SI1000NoiseModel,
     bicycle_code,
     circuit_distance,
     css_memory,
@@ -17,6 +18,8 @@ from scalerqec.QEC import (
     ldpc,
     logical_operators,
 )
+from scalerqec.codes import color_code, surface_code, toric_code
+from scalerqec.equivalence import protects
 
 # arXiv:2308.07915, table 3: l, m, the terms of A and of B. "x3" is x to the power 3.
 PAPER = {
@@ -494,6 +497,69 @@ def test_detectors_of_one_type_are_the_same_as_among_both():
         assert summed[symptoms] == pytest.approx(probability, rel=1e-6)
 
 
+def seen_by(circuit, kind, first, k):
+    """The probability of every combination of symptoms among the detectors of one type
+    of checks (named by their coordinates) and the k observables from the given one on."""
+    dem = circuit.detector_error_model()
+    places = dem.get_detector_coordinates()
+    summed = {}
+    for error in dem.flattened():
+        if error.type == "error":
+            symptoms = set()
+            for t in error.targets_copy():
+                if not t.is_relative_detector_id():
+                    if first <= t.val < first + k:
+                        symptoms.add(t.val - first)
+                elif places[t.val][2] == kind:
+                    symptoms.add(tuple(places[t.val]))
+            p, q = error.args_copy()[0], summed.get(frozenset(symptoms), 0)
+            summed[frozenset(symptoms)] = p + q - 2 * p * q
+    summed.pop(frozenset(), None)
+    return summed
+
+
+@pytest.mark.parametrize("option", [{}, {"common_readout": True}, {"common_readout": "two steps"}])
+@pytest.mark.parametrize("rounds", [1, 2, 5])
+@pytest.mark.parametrize("name", ["surface", "toric", "colour", "bicycle"])
+@pytest.mark.filterwarnings("ignore:Qubits have gates")
+def test_both_bases_at_once_are_the_two_experiments(name, rounds, option):
+    """With perfect ends, the Z checks and the logical Z operators of the basis "XZ" have
+    the error model of the memory of the basis "Z", and those of X that of the basis "X"."""
+    code = {
+        "surface": lambda: surface_code(3),
+        "toric": lambda: toric_code(3),
+        "colour": lambda: color_code(5),
+        "bicycle": lambda: bicycle_code("[[72,12,6]]"),
+    }[name]()
+    both = code.memory(rounds, "XZ", **option)
+    checks = len(code.hx) + len(code.hz)
+    assert both.num_detectors == (rounds + 1) * checks
+    assert both.num_observables == 2 * code.k
+    assert protects(both, code)
+    for noise in SD6NoiseModel(0.003), SI1000NoiseModel(0.003):
+        noisy = noise.apply(both)
+        for i, basis in enumerate("XZ"):
+            one = noise.apply(code.memory(rounds, basis, ideal="start end", **option))
+            ours, expected = seen_by(noisy, i, i * code.k, code.k), seen_by(one, i, 0, code.k)
+            assert ours.keys() == expected.keys() and len(ours) > checks
+            assert all(ours[s] == pytest.approx(expected[s], rel=1e-9) for s in ours)
+
+
+@pytest.mark.filterwarnings("ignore:Qubits have gates")
+def test_reference_qubits_are_perfect():
+    """They have nothing but ideal operations, so no noise model touches them."""
+    code = bicycle_code("[[72,12,6]]")
+    references = set(range(144, 144 + 2 * 12))
+    circuit = code.memory(2, "XZ")
+    assert circuit.num_qubits == 144 + 12
+    for noise in SD6NoiseModel(0.01), SI1000NoiseModel(0.01), NoiseModel(0.01, p_idle=0.01):
+        for op in noise.apply(circuit).flattened():
+            if not op.tag and op.name not in ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS", "TICK"):
+                assert not references & {t.value for t in op.targets_copy() if t.is_qubit_target}
+    first, last = (op for op in circuit if op.name == "MPP" and len(op.targets_copy()) > 500)
+    assert first.tag == last.tag == "ideal"
+
+
 def test_input():
     ours = css_memory(STEANE, STEANE, 3)
     assert css_memory(csr_matrix(STEANE), STEANE.tolist(), np.int64(3)) == ours
@@ -516,7 +582,8 @@ def test_input():
         ((np.eye(4), np.zeros((0, 4)), 3), {}, "this code has no logical qubit"),
         ((STEANE, STEANE, 0), {}, "rounds must be a positive integer, not 0"),
         ((STEANE, STEANE, 2.0), {}, "rounds must be a positive integer, not 2.0"),
-        ((STEANE, STEANE, 3, "Y"), {}, 'basis must be "X" or "Z", not \'Y\''),
+        ((STEANE, STEANE, 3, "Y"), {}, 'basis must be "X", "Z" or "XZ", not \'Y\''),
+        ((STEANE, STEANE, 3, "XZ"), {"detectors": "X"}, 'detectors must be "XZ" for both bases, not'),
         ((STEANE, STEANE, 3, "X"), {"detectors": "Z"}, 'detectors must be "XZ" or "X"'),
     ]:
         with pytest.raises(ValueError, match=message):

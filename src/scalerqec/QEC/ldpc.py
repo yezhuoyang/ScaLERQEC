@@ -154,7 +154,10 @@ def css_memory(
         hz: The same for the Z checks.
         rounds: How often all checks are measured.
         basis: "Z" is for the errors that flip logical Z, "X" for those that flip logical
-            X.
+            X. "XZ" shows both kinds of failures of the same shot: the 2 k observables are
+            first the logical X and then the logical Z operators. Every logical qubit is
+            entangled with a perfect reference qubit then, and perfect measurements of all
+            checks come before the first and after the last round.
         schedule: Two matrices of the shapes of ``hx`` and ``hz`` with the time step 1, 2,
             ... of the gate at every 1 of the check matrix, and 0 elsewhere. By default
             all X checks go first and all Z checks second, each type in as few steps as
@@ -174,8 +177,9 @@ def css_memory(
         ideal: Which ends of the experiment stay perfect when a noise model is applied, as
             in many papers. With "start" the preparation of the data qubits has no noise.
             With "end" the last round is followed by perfect measurements of all checks
-            and data qubits. "start end" is both. These instructions have the tag "ideal",
-            and noise models leave them alone.
+            and data qubits. "start end" is both, and with the basis "XZ" it is always
+            both. These instructions have the tag "ideal", and noise models leave them
+            alone.
 
     Raises:
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
@@ -229,11 +233,14 @@ def _experiment(
     hx, hz = _checked(hx, hz)
     if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 1:
         raise ValueError(f"rounds must be a positive integer, not {rounds!r}")
-    if basis not in ("X", "Z"):
-        raise ValueError(f'basis must be "X" or "Z", not {basis!r}')
+    if basis not in ("X", "Z", "XZ") or (stability and basis == "XZ"):
+        names = '"X" or "Z"' if stability else '"X", "Z" or "XZ"'
+        raise ValueError(f"basis must be {names}, not {basis!r}")
     if detectors not in ("XZ", basis):
-        raise ValueError(f'detectors must be "XZ" or "{basis}", not {detectors!r}')
-    perfect = set(ideal.split())
+        names = '"XZ" for both bases' if basis == "XZ" else f'"XZ" or "{basis}"'
+        raise ValueError(f"detectors must be {names}, not {detectors!r}")
+    both = basis == "XZ"
+    perfect = {"start", "end"} if both else set(ideal.split())
     if not perfect <= {"start", "end"}:
         raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
     if common_readout not in (False, True, "two steps"):
@@ -249,7 +256,8 @@ def _experiment(
         products[:, slice(len(hx)) if basis == "X" else slice(len(hx), None)] = relations
         basis = "ZX"["XZ".index(basis)]  # of the data qubits, from here on
     else:
-        logicals = logical_operators(hx, hz)["XZ".index(basis)]
+        operators = dict(zip("XZ", logical_operators(hx, hz)))
+        logicals = np.vstack([operators[kind] for kind in basis])
         products = np.zeros((0, len(hx) + len(hz)), np.uint8)
         if not len(logicals):
             raise ValueError("this code has no logical qubit")
@@ -262,8 +270,12 @@ def _experiment(
     cycle = max(depth, int((last - first).max()) + 3)  # with time to measure and reset
     if common_readout:
         first[:], last[:], cycle = 1, depth, depth + (2 if common_readout == "two steps" else 1)
-    others = np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
-    final = n + len(others)  # measurements after the last round
+    # Measured alone after the last round, if this is perfect: the checks that the readout of the data qubits does not tell.
+    others = np.arange(checks) if both else np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
+    # Every logical operator times the same operator of its reference qubit.
+    pairs = [f"{_pauli(kind, row)}*{kind}{n + checks + i}" for kind in basis for i, row in enumerate(operators[kind])] if both else []
+    readout = len(pairs) if both else n
+    final = readout + len(others)  # measurements after the last round
     check, qubit = np.nonzero(steps)
     ancilla = n + check
     gates = np.where(is_x[check], (ancilla, qubit), (qubit, ancilla)).T
@@ -312,10 +324,13 @@ def _experiment(
             if end:
                 lines.append("TICK")
                 add(f"MPP{end}", (_pauli("ZX"[int(is_x[i])], steps[i]) for i in others))
-            add(("MX" if basis == "X" else "M") + end, range(n))
+            if both:
+                add(f"MPP{end}", pairs)
+            else:
+                add(("MX" if basis == "X" else "M") + end, range(n))
         for check, now in enumerate((back - final if ends else back).tolist()):
-            if not begins:
-                detector(check, [now, now - checks])
+            if not begins or both:  # what is before the first round has the same order, but not that of `back`
+                detector(check, [now, now - checks if not begins else check - 2 * checks - (final if ends else 0)])
             elif begins_fixed[check]:
                 detector(check, [now])
         for k, product in enumerate(products if begins else ()):
@@ -323,7 +338,10 @@ def _experiment(
             add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records.tolist()))
         lines.append("SHIFT_COORDS(0, 1, 0)")
 
-    add(("RX" if basis == "X" else "R") + start, range(n))
+    if both:
+        add(f"MPP{start}", [*pairs, *(_pauli("ZX"[int(x)], row) for x, row in zip(is_x, steps))])
+    else:
+        add(("RX" if basis == "X" else "R") + start, range(n))
     for t in 0, 1:
         step(t, False)
         lines.append("TICK")
@@ -334,14 +352,14 @@ def _experiment(
         lines.append("}")
     if rounds > 1:
         one_round(False, True)
-    for check in np.flatnonzero(begins_fixed).tolist():
+    for check in np.flatnonzero(begins_fixed & (not both)).tolist():
         data = np.flatnonzero(steps[check]) - n
         detector(check, [*data.tolist(), int(back[check]) - final])
     for now, check in enumerate(others, -final):
         detector(check, [now, int(back[check]) - final])
     for k, logical in enumerate(logicals):
-        records = np.flatnonzero(logical) - n
-        add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records.tolist()))
+        records = (np.flatnonzero(logical) - n).tolist() if not both else [k - len(pairs), k - 2 * len(pairs) - checks * (rounds + 2)]
+        add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
     return stim.Circuit("\n".join(lines))
 
 

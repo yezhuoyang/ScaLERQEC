@@ -220,10 +220,11 @@ class Decoder:
             self._decoder, self._missed = self._build("bposd"), 0.0
         if self._always:
             self._always = tuple(np.packbits(bits, bitorder="little") for bits in (*self._always, self.sees))
-        fast = isinstance(self._decoder, (Matching, Correlated, BpOsd))
+        ends = self._decoder.ends if isinstance(self._decoder, SeparateXZ) else [self._decoder]
+        fast = all(isinstance(end, (Matching, Correlated, BpOsd)) for end in ends)
         # Syndromes that make a reasonable amount of work: methods with a time limit look at the clock after so many.
-        self.batch = self._decoder.batch if isinstance(self._decoder, BpOsd) else 20_000 if fast else 1_000
-        self._steady = type(self._decoder) in (Matching, Correlated, BpOsd)  # it always gives the same answer
+        self.batch = min(end.batch if isinstance(end, BpOsd) else 20_000 if fast else 1_000 for end in ends)
+        self._steady = all(type(end) in (Matching, Correlated, BpOsd) for end in ends)  # it always gives the same answer
         self._due, self._looked = 0, 0.0  # when some shots are judged a second time, and what `seconds` was the last time
         self.decoded, self.seconds, self.quickest = 0, 0.0, np.inf  # syndromes handed to the decoder so far, the time that it took for them, and for the quickest call
         self._memory: dict[bytes, bytes] | None = {} if (not fast if remember is None else remember) else None
@@ -271,7 +272,7 @@ class Decoder:
         if isinstance(decoder, Matching) and _knows_correlations(decoder):  # it would use them only if it is told to
             decoder = Correlated(decoder)
         ours = {Matching: "PyMatching", Correlated: "PyMatching with correlations", BpOsd: "BP+OSD"}
-        self.name = ours.get(type(decoder), type(decoder).__name__)
+        self.name = decoder.name if isinstance(decoder, SeparateXZ) else ours.get(type(decoder), type(decoder).__name__)
         if hasattr(decoder, "compile_decoder_for_dem"):
             if model is None:
                 model, problem = self._error_model()
@@ -353,7 +354,7 @@ class Decoder:
         correlations, only the detectors that no error flips do not matter, such as the heralds of leakage. For all
         other decoders the answer is that every detector may matter.
         """
-        if isinstance(self._decoder, BpOsd):
+        if isinstance(self._decoder, (BpOsd, SeparateXZ)):
             return self._decoder.sees
         matching = getattr(self._decoder, "matcher", self._decoder)
         if not isinstance(matching, Matching):
@@ -522,6 +523,68 @@ class Decoder:
             f"{self.name} gives different predictions for the same detectors, but equal shots are judged only once. It must not guess. "
             "Only `monte_carlo` can use a decoder that does, with Decoder(circuit, decoder, remember=False)"
         )
+
+
+class SeparateXZ:
+    """Decodes X and Z errors apart, as many papers on CSS codes do: one decoder sees only the X checks, another one only the Z checks, and
+    a Y error counts for both of them.
+
+        circuit = codes.bicycle_code("[[72,12,6]]").memory(6, "XZ")
+        logical_error_rate(circuit, noise=SD6NoiseModel(0.004), decoder=decoding.SeparateXZ)
+
+    For other settings, give a function that builds it: partial(SeparateXZ, decoder=partial(BpOsd, schedule="parallel", scale=0)).
+
+    Args:
+        dem: The error model of the circuit.
+        decoder: For each kind of checks, everything that `Decoder` takes.
+        kinds: 0 for every detector of an X check and 1 for every one of a Z check. By default the third coordinate of the detectors, as in
+            the circuits of `scalerqec.codes`.
+    """
+
+    def __init__(self, dem: stim.DetectorErrorModel, decoder: Any = "bposd", kinds: Any = None):
+        self.num_detectors, self.num_observables = dem.num_detectors, dem.num_observables
+        if kinds is None:
+            places = dem.get_detector_coordinates()
+            kinds = [places[i][2] if len(places[i]) == 3 else -1 for i in range(dem.num_detectors)]
+        kinds = np.asarray(kinds)
+        if kinds.shape != (dem.num_detectors,) or not np.isin(kinds, (0, 1)).all():
+            raise ValueError("SeparateXZ must know for every detector whether it is of an X or of a Z check: pass kinds=, with 0 for X and 1 for Z")
+        self._sides = [np.packbits(kinds == kind, bitorder="little") for kind in (0, 1)]
+        errors = [
+            (args, [([d for d in part if d[0] == "D"], [o for o in part if o[0] == "L"]) for part in map(str.split, parts.split("^"))])
+            for args, parts in ERROR.findall(str(dem.flattened()))
+        ]
+        # An observable belongs to the checks that see alone what flips it.
+        owners: dict[str, set[int]] = {f"L{i}": set() for i in range(dem.num_observables)}
+        by_both = set()
+        for _, parts in errors:
+            seen = {int(kinds[int(d[1:])]) for detectors, _ in parts for d in detectors}
+            for o in (o for _, observables in parts for o in observables):
+                if len(seen) == 1:
+                    owners[o] |= seen
+                elif seen:
+                    by_both.add(o)
+        unclear = [o for o, owner in owners.items() if len(owner) > 1 or (not owner and o in by_both)]
+        if unclear:
+            raise ValueError(f"X and Z checks cannot be decoded apart: {unclear[0]} belongs to none of them alone")
+        self._decoders = []
+        for kind in (0, 1):
+            lines = []
+            for args, parts in errors:
+                kept = [([d for d in detectors if kinds[int(d[1:])] == kind], [o for o in observables if owners[o] == {kind}]) for detectors, observables in parts]
+                texts = [" ".join(d + o) for d, o in kept if d or o]
+                if texts:
+                    lines.append(f"error({args}) {' ^ '.join(texts)}")
+            lines += [f"detector D{self.num_detectors - 1}"] * (self.num_detectors > 0) + [f"logical_observable L{self.num_observables - 1}"] * (self.num_observables > 0)
+            self._decoders.append(Decoder(stim.DetectorErrorModel("\n".join(lines)), decoder))
+        self.ends = [d._decoder for d in self._decoders]  # what does the work
+        self.sees = np.logical_or(*(d.sees & (kinds == kind) for kind, d in enumerate(self._decoders)))
+        self.name = f"{self._decoders[0].name}, X and Z apart"
+
+    def decode_batch(self, shots: np.ndarray) -> np.ndarray:
+        det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
+        x, z = (decoder(det & side) for decoder, side in zip(self._decoders, self._sides))
+        return unpack(x ^ z, self.num_observables)
 
 
 def _knows_correlations(matching: Matching) -> bool:

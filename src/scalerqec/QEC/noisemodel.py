@@ -26,7 +26,8 @@ model of the ScaLER paper. :class:`CustomNoiseModel` takes any channels, for exa
 ones. ``docs/noise_models.md`` has the exact rules and examples.
 
 An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model.
-Its qubits are not idle, and a time step with nothing else has no idle noise.
+Its qubits are not idle, and a time step with nothing else has no idle noise. A qubit with
+nothing but such instructions is a perfect reference: it never has idle noise.
 """
 
 from __future__ import annotations
@@ -116,12 +117,13 @@ def _pieces(text):
 
 
 def _operands(circuit):
-    """All qubits with at least one operation. These are the qubits that can idle."""
+    """All qubits with at least one operation that is not ideal. These are the qubits that can idle: one that has nothing but
+    ideal operations is a perfect reference."""
     found = set()
     for op in circuit:
         if isinstance(op, stim.CircuitRepeatBlock):
             found |= _operands(op.body_copy())
-        elif _is_operation(op):
+        elif _is_operation(op) and op.tag != "ideal":
             found.update(q for *_, qubits in _pieces(str(op)) for q in qubits)
     return found
 

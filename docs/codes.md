@@ -7,7 +7,7 @@ result is the experiment you had in mind.
 A logical error rate from a paper, here a point of arXiv:2308.07915, is one expression:
 
 ```python
-from scalerqec import SD6NoiseModel, codes, logical_error_rate
+from scalerqec import SD6NoiseModel, codes, decoding, logical_error_rate
 
 circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6)
 print(logical_error_rate(circuit, noise=SD6NoiseModel(0.005), seconds=20))
@@ -64,6 +64,19 @@ print(code, code.distance_bounds())           # (6, 6): the distance is 6
 perfect last round, `common_readout` if all ancillas are measured together, `detectors="Z"` to decode one type of errors alone, and
 `schedule` for the order of the gates. `codes.with_cz(circuit)` writes the same circuit with CZ and H gates.
 `code.stability(rounds)` is a stability experiment (arXiv:2204.13834).
+
+A memory in the basis `"Z"` shows the errors that flip logical Z, one in the basis `"X"` those that flip logical X. Many papers on qLDPC
+codes give the rate at which a block of all k logical qubits fails in either way. That is the basis `"XZ"`: every logical qubit is entangled
+with a perfect reference qubit, the first and the last round are perfect, and there are 2k observables, first those of X:
+
+```python
+circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6, basis="XZ")
+answer = logical_error_rate(circuit, noise=SD6NoiseModel(0.004), decoder=decoding.SeparateXZ, seconds=10)
+print(answer.ler, answer.ler / 6)             # per shot, and about per round
+```
+
+`decoding.SeparateXZ` is the usual decoder of these papers: it decodes the X checks and the Z checks apart. Without `decoder=`, all
+checks are decoded together, which finds more Y errors.
 
 Two simpler models have no gates:
 

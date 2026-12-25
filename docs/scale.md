@@ -239,6 +239,7 @@ All three return `(hx, hz, schedule)`, and `code.memory(rounds, basis)` is the c
 | `"pymatching"` | minimum-weight matching | surface, toric and repetition codes |
 | `"correlated"` | PyMatching in two passes. Fewer failures, three times slower | the same |
 | `"bposd"` | the BP+OSD of this package: belief propagation, then ordered statistics | all |
+| `decoding.SeparateXZ` | X and Z checks decoded apart, each by the BP+OSD of this package. `partial(decoding.SeparateXZ, decoder=...)` takes any other decoder of this table | CSS codes in a memory of the basis `"X"`, `"Z"` or `"XZ"` |
 | an object of the package `ldpc`, such as `SinterLsdDecoder(max_iter=30, bp_method="ms")` from `ldpc.sinter_decoders`, or another decoder for sinter | | what the decoder can do |
 | a function or class of your own | it gets the `stim.DetectorErrorModel` of the circuit and returns an object with the method `decode_batch(shots)` | what the decoder can do |
 
