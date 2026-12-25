@@ -1,5 +1,7 @@
 # Distance-13 and QLDPC validation
 
+Measured with version 1.1.0. Its samplers have been replaced since ([how it works now](accuracy_control.md)), and the circuits of `StabCode` and the presets SD6 and SI1000 have changed ([noise models](noise_models.md)). The scripts are in the history of this repository (commit 0babdb7).
+
 This is the preserved baseline at commit `b60106b`. For the subsequent sampler
 and allocation fixes and their reruns, see [Conditional sampler fixes](conditional_sampler_fixes.md).
 
@@ -118,7 +120,7 @@ The legacy C++ sampler is checked separately on distance-13 X/Z surface
 memories and the defined logical observable in BB72/144. All 64 actual native
 histories at weights 0,1,2,13 matched independent Stim replay. The returned
 fault vectors and hashes of the output bits are saved, since that native API
-does not expose a seed. These SID tests do not establish a native implementation
+did not expose a seed when this audit ran. These SID tests do not establish a native implementation
 of the general-noise estimator or a full-block BB result.
 
 ### Conditional sampling probabilities

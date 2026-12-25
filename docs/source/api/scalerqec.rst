@@ -7,15 +7,49 @@ Subpackages
 .. toctree::
    :maxdepth: 4
 
+   scalerqec.Analysis
    scalerqec.Clifford
    scalerqec.Monte
    scalerqec.QEC
    scalerqec.Stratified
    scalerqec.Symbolic
+   scalerqec.rare
    scalerqec.util
 
 Submodules
 ----------
+
+scalerqec.auto module
+---------------------
+
+.. automodule:: scalerqec.auto
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.bp\_osd module
+------------------------
+
+.. automodule:: scalerqec.bp_osd
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoding module
+-------------------------
+
+.. automodule:: scalerqec.decoding
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.inputs module
+-----------------------
+
+.. automodule:: scalerqec.inputs
+   :members:
+   :show-inheritance:
+   :undoc-members:
 
 scalerqec.interface module
 --------------------------
@@ -25,10 +59,26 @@ scalerqec.interface module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.leakage module
+------------------------
+
+.. automodule:: scalerqec.leakage
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.qepg module
 ---------------------
 
 .. automodule:: scalerqec.qepg
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.sampling module
+-------------------------
+
+.. automodule:: scalerqec.sampling
    :members:
    :show-inheritance:
    :undoc-members:

@@ -5,7 +5,7 @@ Author: A.W
 
 from typing import Callable
 import os
-from scalerqec.stimparser import rewrite_stim_code
+from scalerqec.Clifford.stimparser import rewrite_stim_code
 from pathlib import Path
 import stim
 

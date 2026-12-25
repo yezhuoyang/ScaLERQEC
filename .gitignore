@@ -29,6 +29,7 @@ __pycache__/
 ## Exceptions: tracked documentation figures and tutorial
 !Figures/*.pdf
 !Figures/*.png
+!docs/scurve.png
 !Tutorial.ipynb
 
 ## Figures iteration logs (not documentation)

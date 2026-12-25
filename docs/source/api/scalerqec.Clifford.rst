@@ -20,6 +20,14 @@ scalerqec.Clifford.clifford module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.Clifford.noiselabel module
+------------------------------------
+
+.. automodule:: scalerqec.Clifford.noiselabel
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.Clifford.stimparser module
 ------------------------------------
 

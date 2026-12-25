@@ -4,6 +4,70 @@ scalerqec.QEC package
 Submodules
 ----------
 
+scalerqec.QEC.analyzer module
+-----------------------------
+
+.. automodule:: scalerqec.QEC.analyzer
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.autolabel module
+------------------------------
+
+.. automodule:: scalerqec.QEC.autolabel
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.csscode module
+----------------------------
+
+.. automodule:: scalerqec.QEC.csscode
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.distance module
+-----------------------------
+
+.. automodule:: scalerqec.QEC.distance
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.extraction module
+-------------------------------
+
+.. automodule:: scalerqec.QEC.extraction
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.ldpc module
+-------------------------
+
+.. automodule:: scalerqec.QEC.ldpc
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.logic module
+--------------------------
+
+.. automodule:: scalerqec.QEC.logic
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.logicQcompiler module
+-----------------------------------
+
+.. automodule:: scalerqec.QEC.logicQcompiler
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.QEC.magic module
 --------------------------
 
@@ -24,6 +88,22 @@ scalerqec.QEC.qeccircuit module
 -------------------------------
 
 .. automodule:: scalerqec.QEC.qeccircuit
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.qiskitIRcompiler module
+-------------------------------------
+
+.. automodule:: scalerqec.QEC.qiskitIRcompiler
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.schedule module
+-----------------------------
+
+.. automodule:: scalerqec.QEC.schedule
    :members:
    :show-inheritance:
    :undoc-members:

@@ -1,5 +1,7 @@
 # Validation of automatic accuracy control
 
+Measured with version 1.1.0. Its samplers have been replaced since ([how it works now](accuracy_control.md)), and the circuits of `StabCode` and the presets SD6 and SI1000 have changed ([noise models](noise_models.md)). The scripts are in the history of this repository (commit 0babdb7).
+
 Local results, September 16, 2026. The new controller meets its requested
 accuracy in all 42 small exact-oracle configurations and in 100 sampling-only
 replicates. It also explicitly refuses to certify larger cases whose bounds
@@ -159,5 +161,5 @@ The benchmark also accepts `--suite oracles`, `--suite repeated`, or
 `--suite circuits`. Raw results are in
 `experiment_results/accuracy_control/{oracles,repeated,circuits}.json`.
 Time-limited runs can have different sample counts on another machine.
-See [the tests](../tests/test_stratified/test_adaptive.py) and
-[the benchmark](../benchmark/accuracy_control_validation.py).
+See `tests/test_stratified/test_adaptive.py` and
+`benchmark/accuracy_control_validation.py` in that commit.

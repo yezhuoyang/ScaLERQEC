@@ -12,6 +12,14 @@ scalerqec.util.binomial module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.util.pauli module
+---------------------------
+
+.. automodule:: scalerqec.util.pauli
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.util.printer module
 -----------------------------
 

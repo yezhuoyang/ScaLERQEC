@@ -44,7 +44,7 @@ calc.calculate_LER_from_StabCode(qeccirc, noise_model, repeat=3)
 
 ### (2) Stratified
 print("---------Stratified Logical-Z LER---------")
-est = StratifiedLERcalc(error_rate=p, sampleBudget=100_000, num_subspace=6)
+est = StratifiedLERcalc(error_rate=p, sampleBudget=100_000)
 est.calculate_LER_from_StabCode(qeccirc, noise_model, repeat=3)
 
 ### (3) Symbolic

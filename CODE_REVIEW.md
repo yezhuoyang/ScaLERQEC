@@ -4,6 +4,11 @@
 **Reviewer:** Claude Opus 4.6
 **Scope:** Full codebase review — C++ backend (QEPG/), Python frontend (src/scalerqec/), tests
 
+**Status, 2026-12-24:** this review describes the code of March 2026, and its 23 findings are settled. The first C++ core, the parsers, the
+noise layer and the Monte Carlo layer were written anew, and `dynamic_bitset.hpp`, `flat_bit_table.hpp` and `simd_util.hpp` are gone. The first
+four gaps in the tests are closed. The fifth does not exist any more, because the samplers have no separate case for sparse noise. A second audit
+found 158 other problems. They and their outcomes are in [devlog/2026-12-23_audit.md](devlog/2026-12-23_audit.md).
+
 ---
 
 ## Summary

@@ -1,5 +1,7 @@
 # Broader general-noise validation and Monte Carlo comparison
 
+Measured with version 1.1.0. Its samplers have been replaced since ([how it works now](accuracy_control.md)), and the circuits of `StabCode` and the presets SD6 and SI1000 have changed ([noise models](noise_models.md)). The scripts are in the history of this repository (commit 0babdb7).
+
 Newer study: [distance-13 surface and QLDPC validation](large_code_validation.md)
 adds large-code fault replay, bounded references, and explicit numerical failures.
 
@@ -132,9 +134,11 @@ Bernstein bound. It covers both counterexamples but is extremely loose: the
 upper endpoints are approximately 0.0030173 and
 0.0033547, versus true LER near 5e-13. It exposes insufficient
 information; it does not repair the estimate or certify useful rare-event
-precision. See [the derivation](general_noise_math.md#finite-sample-confidence-and-missed-failures).
+precision. See [the derivation](general_noise_math.md#7-equal-shots-for-every-pauli-weight).
 
 ## Reproduction and verification
+
+In commit 0babdb7:
 
 ```
 python benchmark/general_noise_oracles.py

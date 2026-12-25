@@ -1,5 +1,7 @@
 # Conditional sampler and allocation fixes
 
+Measured with version 1.1.0. Its samplers have been replaced since ([how it works now](accuracy_control.md)), and the circuits of `StabCode` and the presets SD6 and SI1000 have changed ([noise models](noise_models.md)). The scripts are in the history of this repository (commit 0babdb7).
+
 The demonstrated conditional-probability underflow and p-grid starvation bugs
 are fixed. This does **not** establish 10% accuracy for every large-code run.
 The implementation remains experimental and has not been published to PyPI.
@@ -31,7 +33,7 @@ The implementation remains experimental and has not been published to PyPI.
   by seeded, fixed-budget MC and a binomial test. The exact check is not waived.
 
 The sampling identity and its computational costs are derived in
-[general_noise_math.md](general_noise_math.md#stable-conditional-sampling-and-automatic-allocation).
+[general_noise_math.md](general_noise_math.md#5-random-histories-with-at-least-k-faults).
 
 ## Distance-13 result
 

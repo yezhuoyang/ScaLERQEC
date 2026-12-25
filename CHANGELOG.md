@@ -1,5 +1,122 @@
 # Changelog
 
+## 1.2.0
+
+ScaLER now chooses its method by itself, on a new sampling engine, for any noise that Stim can express. An audit of 1.1.0
+found 158 bugs, many of which changed numbers; [the list](devlog/2026-12-23_audit.md) says what became of each.
+
+**Please revalidate** results of 1.1.0 and earlier that used `SurfaceCode`, `SD6NoiseModel` or `SI1000NoiseModel`, and logical
+error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
+
+### New
+
+- `logical_error_rate(source, p=None, noise=None, ...)`: one call for every input. It tries plain Monte Carlo first, uses a method
+  for rare events where that needs too many shots, and checks the result with a second method. The answer has a 95 % interval, the
+  reason for the choice, and the checks. It keeps its time limit, also with a slow decoder of your own, says when its precision holds
+  only under a condition, and refuses inputs that cannot work with one sentence. [docs/automatic.md](docs/automatic.md)
+- `scalerqec.rare`: independent methods for logical error rates that are too small for simulation: stratified sampling, an unbiased
+  ladder that deletes faults one by one, splitting, importance sampling, and shots built around the smallest failing sets of
+  faults. `cross_check` runs several of them and compares. Their intervals were calibrated against exact values.
+  [docs/rare_events.md](docs/rare_events.md)
+- Large codes. A surface code of distance 17 takes up to a minute on one thread under uniform noise, SD6 and SI1000. With four
+  processes distance 25 takes one to four minutes, distance 31 two, and the bicycle code [[144,12,12]] three to four. [docs/scale.md](docs/scale.md) says what works at which size.
+- qLDPC codes: a BP+OSD decoder in the C++ engine, 16 shots at a time, which is the default where matching cannot work;
+  `bicycle_code`, `hypergraph_product`, and `css_memory` for the check matrices of any CSS code.
+- A better S-curve: the strata below the "sweet spot" are measured instead of extrapolated. The curve that is fitted to them begins
+  where failures begin, its shape was learned from 61 circuits, and it has an interval. For surface, toric and repetition codes up to
+  distance 17 it finds logical error rates down to 1e-19 within a factor of 2 to 3, from shots in which at least one in a hundred fails.
+  [docs/scurve.md](docs/scurve.md) compares it with the published one, which is `ModelType.OUR_MODEL`.
+- `Scaler` takes the same inputs, noise models and decoders as `logical_error_rate`, and `workers`. `scaler.estimate` has the interval,
+  the method and the checks. `calculate_LER_from_StabCode(code, noise_model)` takes a code.
+- `LERProfile` has 95 % intervals (`curve(p).low` and `.high`) and works for any noise: `scale=` multiplies all its rates.
+- `scalerqec.sampling`: `FaultModel` and `CompiledDetectorSampler` sample every noisy Clifford circuit that Stim accepts. A seed
+  gives the same shots with any number of threads. On one core it draws shots 5 to 43 times faster than Stim built with AVX2 (median 16, 35 circuits), and with eight threads 8 to 43 times faster than eight such Stim processes. [Measurements](README.md#speed)
+- `scalerqec.leakage`: circuits with leakage and Clifford + T gates in the dialect of Clifft, for plain sampling and for the
+  methods for rare events. [docs/leakage.md](docs/leakage.md)
+- Noise models: `SD6NoiseModel`, `SI1000NoiseModel` and the new `EM3NoiseModel` follow the tables of arXiv:2108.10457 and work on
+  every Stim circuit. `NoiseModel` has two more rates, `p_resonator_idle` and `p_after_meas`.
+- Codes: `basis="X"` protects logical X, `separate_reset` gives resets a time step of their own, `add_stab(..., order=...)` sets the
+  order of the gates, `to_qiskit()` exports the circuit. `circuit_distance` and `distance_bounds` measure how many faults a noisy
+  circuit survives, also if matching cannot decode it.
+- `LinearNoiseModel.sample_until_accuracy` gives a logical error rate, or a polynomial, with a certified error for any noise that
+  is linear in p. Histories with few faults are judged one by one, so they cost no statistical error. A model accepts a
+  `stim.Circuit`, its text or a path. Estimates have the new fields `unseen_failure_bound` and `reliable`.
+- Post-selection on detectors, any number of observables, and any decoder (PyMatching, also with correlations, BP+OSD, those of
+  sinter, your own) in all methods. A shot fails if one of its observables is predicted wrongly. Heralded erasures are decoded with
+  the matching that uses the heralds. A decoder that does not always give the same answer for the same detectors is noticed, and then
+  used with plain Monte Carlo only.
+- `seed` in every sampling function of the package.
+- `verified/`: Lean proofs of the inner loops of the sampler, of the law of its shots, and of a checker for compiled circuits. CI
+  checks them. `verified/tools/certify.py` checks a circuit of yours: with the checker, with a second calculation of its fault table,
+  and with a comparison of shots, bit for bit, with the functions in the theorems.
+
+### Changed results
+
+- `Scaler` reports the sum over measured strata. In 1.1.0 it filled the strata with few faults from the fitted S-curve, and gave
+  rates that were 3 to 200 times too low at p <= 1e-4 (surface codes of distance 5 and 7), and 1.7 to 3.6 times too high at p = 5e-4
+  for distance 13 to 17.
+- The default decoder is PyMatching if it suits the circuit, otherwise BP+OSD; 1.1.0 always took PyMatching. It cannot use all
+  errors of color codes and of codes with flag qubits, and fails up to 30 times as often there: 0.065 instead of 0.0022 for the
+  color code of distance 5 at p = 0.001. `decoder="pymatching"` still selects it, with a warning that says what it misses.
+- `SurfaceCode(d)` has circuit distance d. In 1.1.0 the order of its gates reduced it to d/2, rounded up. `ShorCode` with the
+  scheme "Standard" has distance 3 instead of 1. The scheme "Knill" has the distance of "Standard" for every code; it was 1, because
+  nothing checked its encoded Bell pairs, and larger codes failed more often.
+- `SD6NoiseModel` has idle noise. `SI1000NoiseModel` resets with 2p instead of p, and has idle and resonator noise. On the same
+  circuit, logical error rates were 1.7 to 8 times too low. With `SurfaceCode(d)` the two errors partly cancelled: SI1000 at
+  p = 0.001 went from 6.9e-3 to 2.5e-3 for d = 3, and from 1.3e-3 to 5.2e-4 for d = 5.
+- `SIDNoiseModel` puts no error in front of a reset, as in the ScaLER paper. No logical error rate changes, but the number N of fault
+  places does, and with it the failure rate for a given number of faults.
+- The noise model given to `calculate_LER_from_StabCode` is the one that is simulated, once, in every class.
+- Memory experiments of `StabCode` have detectors in the first round and from the final data measurement.
+- Monte Carlo runs that stop at logical error K, in shot N, give (K - 1) / (N - 1) instead of K / N, which is too large on average.
+  `MIN_NUM_LE_EVENT` must be at least 3. `time_budget` and `samplebudget` are honoured by every method; the default is no time limit.
+- f(n), the S-curve of `Scaler`, belongs to n fault events that the decoder or an observable can notice, not to w faulty places. A surface
+  code notices about half of its faults, so n = 10 is about w = 20 in the paper. `Scaler` always returns a logical error rate. In 1.1.0
+  it returned None if it had not found enough failures in time.
+- `SymbolicLERcalc` is exact for every noise model; numbers for `NoiseModel`, SD6, SI1000, `REPEAT` and more than 32 faults were
+  wrong. Its limit is now 22 observables plus detectors in use, not a number of faults.
+- `HotspotAnalyzer` samples without bias, and a measurement error in an early round is no longer called a hook error.
+
+### Compatibility
+
+- The documented names and call signatures of 1.1.0 work as before, with the exceptions under "Removed".
+- NumPy 2 and PyMatching 2.3 or newer are required. `tqdm` and OpenMP are not used any more, and Qiskit is optional
+  (`pip install "scalerqec[qiskit]"`). BP+OSD needs no extra package now; `scalerqec[ldpc]` installs others to compare with.
+- The first C++ core, `scalerqec.qepg`, is still there as a second implementation that the tests compare with the new engine. It
+  runs in one thread. A gate has one fault site per qubit as it is written: `CZ`, `SWAP` and `S_DAG` are not split into other gates.
+- Noise policy in all classes: the noise in a circuit is simulated as it is written; `pvalue` replaces it, and the output says so.
+- What used to be ignored in silence is now an error that names the line or the reason: unknown instructions, noise that a method
+  cannot treat, several observables where one is assumed, detectors that are random without noise, codes whose memory experiment is
+  not protected, probabilities outside [0, 1], and errors that PyMatching would ignore because they flip more than two detectors.
+- `StabCode` raises `ValueError` where it had assertions. `stabilizers` is a tuple, and the parity check matrix is [X|Z].
+- Profiles of general noise store counts per class of histories: `GeneralNoiseProfile(keys, shots, failures)`. Files written by
+  1.1.0 can still be read, pickled objects cannot.
+- A polynomial of general noise knows for which p its data determine it (`covered`) and raises a `ValueError` elsewhere, unless you say
+  `extrapolate=True`. The standard error of a certified estimate is nan if failures that were not seen could add more than a tenth.
+  Without `max_weight`, weights above 100 are included when they are probable.
+- `Scaler(error_rate=0)`, the default, now means the noise in the circuit. With `repeat=5`, the interval is that of the mean.
+- `num_subspace`, `k_range` and `beta` have no effect any more, and say so with a `DeprecationWarning`. `compare_models` and
+  `profile_from_file` raise a `ValueError` with the reason if there is no S-curve, or if the time is too short.
+- `ScalerLDPC` decodes with the BP+OSD of the package. With `max_bp_iters`, `bp_method`, `osd_method` or `osd_order` it takes stimbposd,
+  as in 1.1.0. `from scalerqec.Stratified import ScalerLDPC` gives the class, and no longer the module.
+- Circuit files may be UTF-8 or UTF-16.
+
+### Removed
+
+- `UniformizedSampler` and the modules `adaptive` and `uniformized`: `LinearNoiseModel.sample_until_accuracy` does their work with
+  fewer shots. `sample_bernstein_profile`, `AccuracyControlledProfile` and `BernsteinProfile` are other names for it and its result.
+- `scalerqec.QEC`: `ErrorType`, `IRType`, the unused instructions `IF_THEN`, `WHILE`, `REPEAT` and `REPEAT_UNTIL`, the module
+  `magicQcompiler`, and in `magic` the classes for factories and the Qiskit simulation. `MGDDistillation.output(p)` computes 15-to-1
+  distillation exactly instead.
+- `DistanceAnalyzer` with `method="smt"`, which returned the declared distance.
+- `CliffordCircuit.save_circuit_to_file` and the examples in that class, `QEPGpython.sample_nonuniform_batch`, and the steps of
+  `SymbolicLERcalc` as separate methods.
+- `qepg`: `DynamicBitset`, `Sampler`, and the C++ classes behind `HotspotAnalyzer`.
+- `Stratified/ScurveModel.py` and `Stratified/OptimalSampling.py`, which nothing used any more: the curves are in `Stratified/models/`.
+  The single steps of `Scaler` and its relatives, such as `fit_log_S_model` and `subspace_sampling`.
+- Scripts in `benchmark/`: those that compared 20 threads of one program with one of the other, and those that measured the
+  general-noise samplers of 1.1.0. The reports in `docs/` that they made say so, and git has the scripts.
+
 ## 1.1.0
 
 - Profile a circuit and fixed decoder once, then evaluate or plot LER over an

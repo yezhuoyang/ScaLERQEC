@@ -1,5 +1,7 @@
 # Polynomial profiles: correctness and measured efficiency
 
+Measured with version 1.1.0. Its samplers have been replaced since ([how it works now](accuracy_control.md)), and the circuits of `StabCode` and the presets SD6 and SI1000 have changed ([noise models](noise_models.md)). The scripts are in the history of this repository (commit 0babdb7).
+
 Follow-up: the [broader validation](general_noise_broad_validation.md) tests
 additional codes and sizes and finds both substantial rare-event benefits and
 circuit-level slowdowns. It also identifies overconfident sample standard
@@ -24,7 +26,7 @@ The polynomial degree counts probability factors, not Pauli weight. Its
 coefficients are Monte Carlo estimates of the sampled-weight contribution.
 The original profile retains the sampling SE and omitted-weight bound.
 
-```python
+```py
 from scalerqec.Stratified import GeneralNoiseProfile, LERPolynomial
 
 profile = GeneralNoiseProfile.load("surface_profile.npz")
@@ -162,7 +164,7 @@ engineering and statistical work.
 
 ## Reproduction and checks
 
-Run `python benchmark/general_noise_validation.py`, then
+In commit 0babdb7, run `python benchmark/general_noise_validation.py`, then
 `python benchmark/polynomial_efficiency.py`. Raw numerical results and the
 comparison figure are in `experiment_results/polynomial_efficiency/`.
 The benchmark checks raw and compressed results before reporting timings.

@@ -1,5 +1,9 @@
 # QStabIR example verification
 
+This folder was made with version 1.1.0. Since then the circuits of the schemes and the decoder have become better: with flags, for
+example, the logical error rate at p = 0.002 is 0.0039 now. `python -m examples.qstabir_noise --scheme Flag --output NEWFOLDER --mc-shots 50000`
+makes the numbers of the present version.
+
 All four runs met 25% relative error at 99% per-run simultaneous confidence.
 Each was compared to 50,000 independent Stim shots per p (600,000 total).
 All 12 pairs of confidence intervals overlap. This is not a proof of universal accuracy.
