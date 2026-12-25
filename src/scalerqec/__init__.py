@@ -12,7 +12,10 @@
 * :mod:`scalerqec.rare`: the methods themselves, which can check each other
 * :mod:`scalerqec.leakage`: the same for circuits with leakage, T gates and other rotations
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
-* :class:`StabCode`, :class:`SurfaceCode`, :class:`SD6NoiseModel`, ...: build circuits and put noise on them
+* :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
+* :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
+* :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
+* :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
 * :class:`BpOsd`: a fast decoder for quantum LDPC codes and color codes
 * :class:`Scaler`: the ScaLER algorithm, which measures failure rates by the number of faults
 * :class:`MonteLERcalc`: plain Monte Carlo
@@ -28,7 +31,7 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, decoding, leakage, qepg, rare, sampling, util
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, leakage, qepg, rare, sampling, util
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
@@ -37,14 +40,15 @@ if TYPE_CHECKING:
     from .decoding import Decoder
     from .Monte import MonteLDPC, MonteLERcalc
     from .QEC import (
-        EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
+        CustomNoiseModel, EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
         auto_label_from_circuit, auto_label_from_stabcode,
     )
     from .sampling import CompiledDetectorSampler, FaultModel
     from .Stratified import LERProfile, LinearNoiseModel, ModelType, Scaler, StratifiedLERcalc, StratifiedScurveLERcalc
     from .Symbolic import SymbolicLERcalc
+    from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "decoding", "leakage", "qepg", "rare", "sampling", "util")
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "leakage", "qepg", "rare", "sampling", "util")
 _HOME = {
     name: module
     for module, names in {
@@ -52,7 +56,7 @@ _HOME = {
         "Analysis.visualize": "labeled_circuit_latex",
         "Clifford": "CliffordCircuit NoiseLabel NoiseLabelMap",
         "Monte": "MonteLDPC MonteLERcalc",
-        "QEC": "EM3NoiseModel NoiseModel RepetitionCode SD6NoiseModel SI1000NoiseModel SIDNoiseModel StabCode SurfaceCode "
+        "QEC": "CustomNoiseModel EM3NoiseModel NoiseModel RepetitionCode SD6NoiseModel SI1000NoiseModel SIDNoiseModel StabCode SurfaceCode "
         "auto_label_from_circuit auto_label_from_stabcode",
         "Stratified": "LERProfile LinearNoiseModel ModelType Scaler StratifiedLERcalc StratifiedScurveLERcalc",
         "Symbolic": "SymbolicLERcalc",
@@ -60,6 +64,7 @@ _HOME = {
         "bp_osd": "BpOsd",
         "decoding": "Decoder",
         "sampling": "CompiledDetectorSampler FaultModel",
+        "thresholds": "Threshold threshold",
     }.items()
     for name in names.split()
 }
@@ -88,6 +93,7 @@ __all__ = [
     "Clifford",
     "CliffordCircuit",
     "CompiledDetectorSampler",
+    "CustomNoiseModel",
     "Decoder",
     "EM3NoiseModel",
     "FaultModel",
@@ -115,9 +121,11 @@ __all__ = [
     "SurfaceCode",
     "Symbolic",
     "SymbolicLERcalc",
+    "Threshold",
     "auto",
     "auto_label_from_circuit",
     "auto_label_from_stabcode",
+    "codes",
     "decoding",
     "labeled_circuit_latex",
     "leakage",
@@ -125,5 +133,6 @@ __all__ = [
     "qepg",
     "rare",
     "sampling",
+    "threshold",
     "util",
 ]

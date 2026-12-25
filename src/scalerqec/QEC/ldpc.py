@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from functools import partial
 from itertools import count
 from numbers import Integral
 from typing import Any, NamedTuple
@@ -29,6 +28,8 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 from scipy.sparse import csr_array, issparse
+
+from .groups import Group, Sum, cyclic
 
 Matrix = NDArray[Any]
 Schedule = tuple[Matrix, Matrix]
@@ -48,16 +49,74 @@ _BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 
 
 class CheckMatrices(NamedTuple):
-    """A CSS code: its check matrices and, if one is known, a schedule for their gates."""
+    """A CSS code: its check matrices and, if one is known, a schedule for their gates.
+
+    ``code.memory(rounds)`` is a circuit without noise for a memory experiment, and
+    ``code.phenomenological(rounds, "X_ERROR(0.01)", 0.01)`` and
+    ``code.code_capacity("DEPOLARIZE1(0.1)")`` are noisy ones without gates.
+    """
 
     hx: Matrix
     hz: Matrix
     schedule: Schedule | None = None
 
+    @property
+    def n(self) -> int:
+        """The number of data qubits."""
+        return int(self.hx.shape[1])
+
+    @property
+    def k(self) -> int:
+        """The number of logical qubits: n minus the ranks of the two check matrices."""
+        return self.n - sum(self.n - len(_kernel(h)) for h in (self.hx, self.hz))
+
+    @property
+    def logicals(self) -> tuple[Matrix, Matrix]:
+        """Logical X and logical Z operators, see :func:`logical_operators`."""
+        return logical_operators(self.hx, self.hz)
+
+    def __repr__(self) -> str:
+        shape = f"n = {self.n}, k = {self.k}, {len(self.hx)} X and {len(self.hz)} Z checks"
+        depth = (
+            "no schedule"
+            if self.schedule is None
+            else f"{max(s.max(initial=0) for s in self.schedule)} steps with gates"
+        )
+        return f"<CSS code with {shape}, {depth}>"
+
+    def distance_bounds(self) -> tuple[int, int | None]:
+        """Proven bounds ``(lower, upper)`` of the distance of the code.
+
+        See :func:`scalerqec.QEC.distance_bounds`: ``upper`` is the weight of a logical
+        operator that was found. The circuit can have a smaller distance than the code:
+        ``distance_bounds(SD6NoiseModel(0.001).apply(code.memory(rounds)))``.
+        """
+        from .distance import distance_bounds
+
+        found = [
+            distance_bounds(self.code_capacity(f"{pauli}_ERROR(0.01)", basis))
+            for pauli, basis in (("X", "Z"), ("Z", "X"))
+        ]
+        uppers = [upper for _, upper in found if upper is not None]
+        return min(lower for lower, _ in found), min(uppers, default=None)
+
     def memory(self, rounds: int, basis: str = "Z", **options: Any) -> stim.Circuit:
         """:func:`css_memory` for this code, with its schedule."""
         options = {"schedule": self.schedule, **options}
         return css_memory(self.hx, self.hz, rounds, basis, **options)
+
+    def phenomenological(
+        self, rounds: int, data: str, readout: float, basis: str = "XZ"
+    ) -> stim.Circuit:
+        """:func:`css_phenomenological` for this code."""
+        return css_phenomenological(self.hx, self.hz, rounds, data, readout, basis)
+
+    def code_capacity(self, data: str, basis: str = "XZ") -> stim.Circuit:
+        """One layer of errors on the data qubits, and then perfect checks.
+
+        ``data`` is a channel as in :func:`css_phenomenological`.
+        """
+        return css_phenomenological(self.hx, self.hz, 0, data, 0, basis)
 
 
 def css_memory(
@@ -69,6 +128,7 @@ def css_memory(
     schedule: Schedule | None = None,
     detectors: str = "XZ",
     common_readout: bool = False,
+    ideal: str = "",
 ) -> stim.Circuit:
     """A memory experiment for any CSS code, without noise.
 
@@ -104,6 +164,11 @@ def css_memory(
             With True all ancillas are measured and reset together, in one more step, as
             in the circuits that Stim generates. This suits models such as SI1000, in
             which all other qubits wait during a measurement or a reset.
+        ideal: Which ends of the experiment stay perfect when a noise model is applied, as
+            in many papers. With "start" the preparation of the data qubits has no noise.
+            With "end" the last round is followed by perfect measurements of all checks
+            and data qubits. "start end" is both. These instructions have the tag "ideal",
+            and noise models leave them alone.
 
     Raises:
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
@@ -116,6 +181,10 @@ def css_memory(
         raise ValueError(f'basis must be "X" or "Z", not {basis!r}')
     if detectors not in ("XZ", basis):
         raise ValueError(f'detectors must be "XZ" or "{basis}", not {detectors!r}')
+    perfect = set(ideal.split())
+    if not perfect <= {"start", "end"}:
+        raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
+    start, end = ("[ideal]" if part in perfect else "" for part in ("start", "end"))
     logicals = logical_operators(hx, hz)["XZ".index(basis)]
     if not len(logicals):
         raise ValueError("this code has no logical qubit")
@@ -128,6 +197,8 @@ def css_memory(
     cycle = max(depth, int((last - first).max()) + 3)  # with time to measure and reset
     if common_readout:
         first[:], last[:], cycle = 1, depth, depth + 1
+    others = np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
+    final = n + len(others)  # measurements after the last round
     check, qubit = np.nonzero(steps)
     ancilla = n + check
     gates = np.where(is_x[check], (ancilla, qubit), (qubit, ancilla)).T
@@ -173,15 +244,18 @@ def css_memory(
             lines.append("TICK")
         if ends:
             step(depth + 1, False)
-            add("MX" if basis == "X" else "M", range(n))
-        for check, now in enumerate((back - n if ends else back).tolist()):
+            if end:
+                lines.append("TICK")
+                add(f"MPP{end}", (_pauli("ZX"[int(is_x[i])], steps[i]) for i in others))
+            add(("MX" if basis == "X" else "M") + end, range(n))
+        for check, now in enumerate((back - final if ends else back).tolist()):
             if not begins:
                 detector(check, [now, now - checks])
             elif begins_fixed[check]:
                 detector(check, [now])
         lines.append("SHIFT_COORDS(0, 1, 0)")
 
-    add("RX" if basis == "X" else "R", range(n))
+    add(("RX" if basis == "X" else "R") + start, range(n))
     for t in 0, 1:
         step(t, False)
         lines.append("TICK")
@@ -194,11 +268,112 @@ def css_memory(
         one_round(False, True)
     for check in np.flatnonzero(begins_fixed).tolist():
         data = np.flatnonzero(steps[check]) - n
-        detector(check, [*data.tolist(), int(back[check]) - n])
+        detector(check, [*data.tolist(), int(back[check]) - final])
+    for now, check in enumerate(others, -final):
+        detector(check, [now, int(back[check]) - final])
     for k, logical in enumerate(logicals):
         records = np.flatnonzero(logical) - n
         add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records.tolist()))
     return stim.Circuit("\n".join(lines))
+
+
+def css_phenomenological(
+    hx: Any, hz: Any, rounds: int, data: str, readout: float, basis: str = "XZ"
+) -> stim.Circuit:
+    """A noisy memory experiment without gates: phenomenological noise, or code capacity.
+
+    In each of ``rounds`` rounds, the channel ``data`` hits every data qubit, and then all
+    checks are measured at once, each result being wrong with probability ``readout``. A
+    perfect measurement of all checks comes before the first and after the last round. With
+    ``rounds=0`` there is a single layer of errors between these two: the code capacity
+    model.
+
+    Args:
+        hx, hz: The check matrices, as for :func:`css_memory`.
+        rounds: Number of noisy measurements of the checks.
+        data: A channel of Stim for one qubit, such as ``"DEPOLARIZE1(0.01)"``,
+            ``"X_ERROR(0.1)"`` or ``"PAULI_CHANNEL_1(0.001, 0.001, 0.01)"``.
+        readout: The probability of a wrong result.
+        basis: "Z" is for the errors that flip logical Z: only Z checks are measured. "X" is
+            the same for X. With "XZ" all checks and all logical operators are measured, the
+            2 k observables are first the logical X and then the logical Z operators, and a
+            decoder can use that Y errors flip both. This takes k perfect qubits that are
+            entangled with the logical ones.
+
+    The detectors have the coordinates (row of the check, round, kind) with the kind 0 for X
+    and 1 for Z checks.
+    """
+    hx, hz = _checked(hx, hz)
+    if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 0:
+        raise ValueError(f"rounds must be an integer, at least 0, not {rounds!r}")
+    if basis not in ("X", "Z", "XZ"):
+        raise ValueError(f'basis must be "X", "Z" or "XZ", not {basis!r}')
+    if not 0 <= readout <= 1:
+        raise ValueError(f"readout must be a probability, not {readout!r}")
+    n = hx.shape[1]
+    noise = _channel(data) + " " + " ".join(map(str, range(n)))
+    lx, lz = logical_operators(hx, hz)
+    k = len(lx)
+    if not k:
+        raise ValueError("this code has no logical qubit")
+    both = basis == "XZ"
+    checks = [
+        (kind, row, _pauli(name, h[row]))
+        for kind, (name, h) in enumerate((("X", hx), ("Z", hz)))
+        if name in basis
+        for row in range(len(h))
+    ]
+    logicals = [
+        _pauli(name, l[i]) + (f"*{name}{n + i}" if both else "")
+        for name, l in (("X", lx), ("Z", lz))
+        if name in basis
+        for i in range(k)
+    ]
+    m = len(checks)
+    products = " ".join(p for *_, p in checks)
+    wrong = f"({readout:.17g})" if readout else ""
+
+    def compare(back: int) -> list[str]:
+        return [
+            f"DETECTOR({row}, 0, {kind}) rec[{i - m}] rec[{i - m - back}]"
+            for i, (kind, row, _) in enumerate(checks)
+        ] + ["SHIFT_COORDS(0, 1, 0)"]
+
+    first = "MPP " + " ".join([*logicals, products])
+    lines = [first, "TICK"]
+    if rounds == 0:
+        lines += [noise, "TICK"]
+    body = [noise, f"MPP{wrong} {products}", *compare(m), "TICK"]
+    if rounds > 1:
+        lines += [f"REPEAT {rounds} {{", *body, "}"]
+    elif rounds:
+        lines += body
+    # The last measurement: checks first, so that their records are where `compare` looks.
+    lines += [f"MPP {products}", *compare(m), "MPP " + " ".join(logicals)]
+    total = m * (rounds + 2) + 2 * len(logicals)
+    for i in range(len(logicals)):
+        now = i - len(logicals)
+        lines.append(f"OBSERVABLE_INCLUDE({i}) rec[{now}] rec[{i - total}]")
+    return stim.Circuit("\n".join(lines))
+
+
+def _pauli(name: str, row: Any) -> str:
+    """The product of Paulis at the places that are not 0, such as X0*X3."""
+    return "*".join(f"{name}{q}" for q in np.flatnonzero(row).tolist())
+
+
+def _channel(text: str) -> str:
+    """The text of a channel for one qubit, after a look at what Stim makes of it."""
+    try:
+        (op,) = stim.Circuit(f"{text} 0")
+        fits = len(op.targets_copy()) == 1 and stim.gate_data(op.name).is_noisy_gate
+        if fits and not stim.gate_data(op.name).produces_measurements:
+            return text.strip()
+    except (ValueError, TypeError, IndexError):
+        pass
+    raise ValueError(
+        f'{text!r} is no channel for one qubit: write for example "DEPOLARIZE1(0.01)"'
+    )
 
 
 def logical_operators(hx: Any, hz: Any) -> tuple[Matrix, Matrix]:
@@ -265,27 +440,147 @@ def hypergraph_product(h1: Any, h2: Any) -> CheckMatrices:
         hx = [h1 x 1 | 1 x h2^T]        hz = [1 x h2 | h1^T x 1]
 
     Two repetition codes give the surface code (not the rotated one), and two rings of
-    checks give the toric code.
-
-    The schedule is the cardinal circuit of arXiv:2109.14609, in which X and Z checks have
-    their gates at the same time: 4 steps for the toric code, and 8 instead of 14 if h1
-    and h2 have 4 ones in every row and 3 in every column. The order of the gates does not
-    matter for the distance of the circuit: with these codes it is never smaller than the
-    distance of the code (arXiv:2308.15520).
+    checks give the toric code. This is :func:`lifted_product` with the group of one
+    element, and has the same schedules: 4 steps for the toric code, and 8 instead of 14 if
+    h1 and h2 have 4 ones in every row and 3 in every column. The order of the gates does
+    not matter for the distance of the circuit: with these codes it is never smaller than
+    the distance of the code (arXiv:2308.15520).
     """
+    one = cyclic(1)
     h1, h2 = _matrix("h1", h1), _matrix("h2", h2)
-    c1, c2 = _colours(h1), _colours(h2)
-    middle, half = int(c1.max(initial=0)), int(c2.max(initial=0) + 1) // 2
-    # The gates of h1 come between two halves of those of h2, and a Z check uses an entry
-    # of h2 in the other half than an X check. So of two checks that share the two qubits
-    # of an entry of h1 and an entry of h2, the same one is first on both.
-    steps1 = np.where(h1, half + c1, 0)
-    x2 = np.where(c2 > half, middle + c2, c2)
-    z2 = np.where(c2 > half, c2 - half, np.where(h2, half + middle + c2, 0))
-    (r1, n1), (r2, n2), eye = h1.shape, h2.shape, partial(np.eye, dtype=int)
-    x = np.hstack([np.kron(steps1, eye(n2)), np.kron(eye(r1), x2.T)])
-    z = np.hstack([np.kron(eye(n1), z2), np.kron(steps1.T, eye(r2))])
-    return CheckMatrices((x > 0).astype(np.uint8), (z > 0).astype(np.uint8), (x, z))
+    a, b = ([(i, j, 0) for i, j in np.argwhere(h).tolist()] for h in (h1, h2))
+    return _product(one, a, h1.shape, b, h2.shape, "cardinal")
+
+
+def lifted_product(a: Any, b: Any, schedule: Any = "cardinal") -> CheckMatrices:
+    """The lifted product of two matrices of group algebra elements (arXiv:2012.04068).
+
+    ``a`` and ``b`` are matrices, as nested lists, of sums of elements of one finite
+    group, see :mod:`scalerqec.QEC.groups`. The group need not be abelian::
+
+        x, = cyclic(16).generators
+        base = [[1, 1, 1, 1, 1], [1, x**2, x**4, x**7, x**11], [1, x**3, x**10, x**14, x**15]]
+        code = lifted_product(base, base)                          # [[544, 80, 12]]
+
+    With the shapes (r1, c1) and (r2, c2), a group of m elements, L(g) for the matrix
+    ``g.left()`` and R(g) for ``g.right()``, the code has m (c1 c2 + r1 r2) data qubits and
+
+        hx = [L(a x 1) | R(1 x b*)]        hz = [R(1 x b) | L(a* x 1)]
+
+    where b* is the transposed matrix of the inverse elements, and "x" is the Kronecker
+    product. The checks commute for all a, b and groups, because left and right
+    multiplication do (a theorem in verified/prob/ScalerProb/Families.lean). 1 x 1 matrices
+    give the generalized and bivariate bicycle codes and the two-block group algebra codes;
+    the group of one element gives the hypergraph product.
+
+    Args:
+        a: A matrix of sums of group elements; the numbers 0 and 1 are allowed, too.
+        b: The same, with the same group.
+        schedule: The order of the gates. All gates of one term, such as x^7 in row 2 and
+            column 4 of ``a``, happen in the same time step.
+
+            * "cardinal" (default): X and Z checks have their gates at the same time, as in
+              arXiv:2109.14609. If a and b have at most D and E terms in a row or column,
+              these are about D + E steps.
+            * "coloration": first all X checks, then all Z checks, in 2 (D + E) steps
+              (algorithm 2 of arXiv:2308.08648).
+            * Four lists ``(xa, xb, za, zb)`` with the time steps 1, 2, ... of all terms of
+              a and b, for the X checks and for the Z checks. The terms are counted row by
+              row, and in an entry by the number of the group element. It is used only if it
+              measures the checks.
+    """
+    group, (a, b) = _same_group(a, b)
+    terms = [
+        [(i, j, g) for i, row in enumerate(m) for j, s in enumerate(row) for g in s.terms]
+        for m in (a, b)
+    ]
+    shapes = [(len(m), len(m[0])) for m in (a, b)]
+    return _product(group, terms[0], shapes[0], terms[1], shapes[1], schedule)
+
+
+Terms = list[tuple[int, int, int]]  # row, column, group element
+
+
+def _product(
+    group: Group,
+    a: Terms,
+    shape_a: tuple[int, int],
+    b: Terms,
+    shape_b: tuple[int, int],
+    schedule: Any,
+) -> CheckMatrices:
+    (r1, c1), (r2, c2), m = shape_a, shape_b, group.order
+    xa, xb, za, zb = _term_steps(a, b, schedule)
+    left, h = m * c1 * c2, np.arange(m)
+    hx = np.zeros((m * r1 * c2, left + m * r1 * r2), np.int32)
+    hz = np.zeros((m * c1 * r2, left + m * r1 * r2), np.int32)
+    for (i, j, g), x, z in zip(a, xa, za):
+        gh = group.table[g]
+        for k in range(c2):  # L(g): column h has its 1 in row g h
+            hx[m * (i * c2 + k) + gh, m * (j * c2 + k) + h] = x
+        for k in range(r2):  # L(g^-1)
+            hz[m * (j * r2 + k) + h, left + m * (i * r2 + k) + gh] = z
+    for (i, j, g), x, z in zip(b, xb, zb):
+        hg = group.table[:, g]
+        for k in range(c1):  # R(g): column h g has its 1 in row h
+            hz[m * (k * r2 + i) + h, m * (k * c2 + j) + hg] = z
+        for k in range(r1):  # R(g^-1)
+            hx[m * (k * c2 + j) + hg, left + m * (k * r2 + i) + h] = x
+    schedule = hx, hz
+    return CheckMatrices(*((s > 0).astype(np.uint8) for s in schedule), schedule)
+
+
+def _term_steps(a: Terms, b: Terms, schedule: Any) -> list[NDArray[np.int64]]:
+    """The time steps of the terms of a and b for the X checks, and then for the Z checks."""
+    if not isinstance(schedule, str):
+        steps = [np.asarray(s) for s in schedule]
+        if [s.shape for s in steps] != [(len(t),) for t in (a, b, a, b)] or any(
+            s.dtype.kind not in "iu" or (s < 1).any() for s in steps
+        ):
+            raise ValueError(
+                "a schedule consists of four lists of time steps 1, 2, ... for the "
+                f"{len(a)} terms of a, the {len(b)} terms of b, and again these of a and b"
+            )
+        return steps
+    colours = [_edge_colours([(i, j) for i, j, _ in terms]) for terms in (a, b)]
+    ca, cb = (np.array(c, np.int64) for c in colours)
+    middle, both = int(ca.max(initial=0)), int(cb.max(initial=0))
+    if schedule == "coloration":
+        return [ca, middle + cb, middle + both + ca, 2 * middle + both + cb]
+    if schedule != "cardinal":
+        raise ValueError(
+            f'the schedule must be "cardinal", "coloration" or four lists, not {schedule!r}'
+        )
+    # The gates of a come between two halves of those of b, and a Z check uses a term of b
+    # in the other half than an X check. So of two checks that share the two qubits of a
+    # term of a and a term of b, the same one is first on both.
+    half = (both + 1) // 2
+    late = cb > half
+    xb = np.where(late, middle + cb, cb)
+    zb = np.where(late, cb - half, half + middle + cb)
+    return [half + ca, xb, half + ca, zb]
+
+
+def _same_group(*matrices: Any) -> tuple[Group, list[list[list[Sum]]]]:
+    """The group of the entries, and the matrices with sums in all places."""
+    matrices = tuple(_nested(m) for m in matrices)
+    entries = [s for m in matrices for row in m for s in row]
+    group = next((s.group for s in entries if isinstance(s, Sum)), None)
+    if group is None:
+        raise ValueError(
+            "no entry is a sum of group elements: for matrices of 0 and 1 use "
+            "hypergraph_product"
+        )
+    return group, [[[group(s) for s in row] for row in m] for m in matrices]
+
+
+def _nested(matrix: Any) -> list[list[Any]]:
+    if isinstance(matrix, Sum):
+        return [[matrix]]
+    rows = [list(row) if not isinstance(row, Sum) else [row] for row in matrix]
+    if not rows or not rows[0] or len({len(row) for row in rows}) > 1:
+        raise ValueError("a and b must be matrices: lists of rows of the same length")
+    return rows
 
 
 # Reading and checking the input
@@ -358,34 +653,43 @@ def _x_then_z(hx: NDArray[np.bool_], hz: NDArray[np.bool_]) -> Matrix:
 
 
 def _colours(h: NDArray[np.bool_]) -> Matrix:
-    """Numbers 1, 2, ... for the ones of a matrix, different in every row and column.
-
-    There are as few of them as possible: the largest number of ones in a row or column
-    (König's theorem). A new entry gets the colour a that is free in its row. If its column
-    has a, but b is free there, a and b are exchanged along the chain of entries a, b, a,
-    ... that begins in the column. The chain comes to other rows only with a, so it never
-    comes to the row of the new entry.
-    """
-    rows: list[dict[int, int]] = [{} for _ in h]  # rows[row][colour] is a column
-    columns: list[dict[int, int]] = [{} for _ in h.T]
-    at = rows, columns
-    for row, column in np.argwhere(h).tolist():
-        a = next(c for c in count(1) if c not in rows[row])
-        b = next(c for c in count(1) if c not in columns[column])
-        chain, side, place, colour = [], 1, column, a
-        while colour in at[side][place]:
-            other = at[side][place][colour]
-            chain.append((*((other, place) if side else (place, other)), colour))
-            side, place, colour = 1 - side, other, a + b - colour
-        for r, c, colour in chain:
-            del rows[r][colour], columns[c][colour]
-        chain = [(r, c, a + b - colour) for r, c, colour in chain]
-        for r, c, colour in [*chain, (row, column, a)]:
-            rows[r][colour], columns[c][colour] = c, r
+    """Numbers 1, 2, ... for the ones of a matrix, different in every row and column."""
     result = np.zeros(h.shape, np.int32)
-    for row, used in enumerate(rows):
-        result[row, list(used.values())] = list(used)
+    result[h] = _edge_colours(np.argwhere(h).tolist())
     return result
+
+
+def _edge_colours(edges: list[tuple[int, int]]) -> list[int]:
+    """Numbers 1, 2, ... for pairs (row, column), different in every row and column.
+
+    The same pair may appear more than once. There are as few colours as possible: the
+    largest number of pairs in a row or column (König's theorem). A new pair gets the
+    colour a that is free in its row. If its column has a, but b is free there, a and b are
+    exchanged along the chain of pairs with a, b, a, ... that begins in the column. The
+    chain comes to other rows only with a, so it never comes to the row of the new pair.
+    """
+    at: dict[tuple[int, int], dict[int, int]] = {}  # (0, row) or (1, column): colour -> edge
+    colours: list[int] = []
+    for new, (row, column) in enumerate(edges):
+        ends = at.setdefault((0, row), {}), at.setdefault((1, column), {})
+        a = next(c for c in count(1) if c not in ends[0])
+        b = next(c for c in count(1) if c not in ends[1])
+        chain, side, place, colour = [], 1, column, a
+        while colour in at[side, place]:
+            chain.append(at[side, place][colour])
+            side, place = 1 - side, edges[chain[-1]][1 - side]
+            colour = a + b - colour
+        for edge in chain:
+            for end in enumerate(edges[edge]):
+                del at[end][colours[edge]]
+        for edge in chain:
+            colours[edge] = a + b - colours[edge]
+            for end in enumerate(edges[edge]):
+                at[end][colours[edge]] = edge
+        colours.append(a)
+        for end in ends:
+            end[a] = new
+    return colours
 
 
 def _proven(hx: NDArray[np.bool_], hz: NDArray[np.bool_], schedule: Schedule) -> Matrix:
