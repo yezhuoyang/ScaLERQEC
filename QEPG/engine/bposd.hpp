@@ -16,6 +16,7 @@ class BpOsd {
         std::vector<uint32_t> iterations;  // of belief propagation, at most, for each start
         std::vector<double> scale;         // factor of the messages, for each start; 0 means 1 - 2^-k in iteration k
         uint32_t order = 20;               // the search flips single errors, and pairs among so many
+        bool parallel = false;             // all checks send their messages at once, instead of one after another
         bool avx2 = true;                  // false: do without AVX2 even if the processor has it
     };
 

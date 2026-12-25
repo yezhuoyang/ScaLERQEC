@@ -21,7 +21,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - Large codes. A surface code of distance 17 takes up to a minute on one thread under uniform noise, SD6 and SI1000. With four
   processes distance 25 takes one to four minutes, distance 31 two, and the bicycle code [[144,12,12]] three to four. [docs/scale.md](docs/scale.md) says what works at which size.
 - qLDPC codes: a BP+OSD decoder in the C++ engine, 16 shots at a time, which is the default where matching cannot work;
-  `bicycle_code`, `hypergraph_product`, and `css_memory` for the check matrices of any CSS code.
+  `bicycle_code`, `hypergraph_product`, and `css_memory` for the check matrices of any CSS code. `BpOsd(..., schedule="parallel")` repeats
+  numbers that were published for the parallel schedule.
 - A better S-curve: the strata below the "sweet spot" are measured instead of extrapolated. The curve that is fitted to them begins
   where failures begin, its shape was learned from 61 circuits, and it has an interval. For surface, toric and repetition codes up to
   distance 17 it finds logical error rates down to 1e-19 within a factor of 2 to 3, from shots in which at least one in a hundred fails.
@@ -30,7 +31,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   over any finite group (quasi-cyclic and mitten codes among them), hypergraph products, stability experiments, Floquet and
   subsystem codes from their layers of measurements. [docs/codes.md](docs/codes.md)
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `threshold` finds, measures and fits a threshold. `same_experiment`
-  decides whether two noisy circuits are the same for a decoder.
+  decides whether two noisy circuits are the same for a decoder, and `protects` whether a circuit of yours protects the code that it is
+  meant for.
 - `reproductions/`: scripts that repeat numbers from published papers, with a verdict for each. [docs/reproductions.md](docs/reproductions.md)
 - Packages for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, for Python 3.10 to 3.14. They are installed and tested on
   each of these systems before a release.

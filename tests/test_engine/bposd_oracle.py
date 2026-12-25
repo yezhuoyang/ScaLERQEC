@@ -25,15 +25,16 @@ class Oracle:
     """checks: bool[detectors, errors], flips: bool[observables, errors], p: the probability of every error. `iterations` and
     `scale` have one number for every start."""
 
-    def __init__(self, checks, flips, p, iterations, scale, order):
+    def __init__(self, checks, flips, p, iterations, scale, order, parallel=False):
         self.checks, self.flips, self.iterations, self.scale, self.order = np.asarray(checks, bool), flips, iterations, scale, order
+        self.parallel = parallel
         ratio = np.log1p(-np.asarray(p, float)) - np.log(p)
         self.prior, self.weight = np.minimum(MOST, rounded(64 * ratio)), rounded(2**20 * ratio)
         self.columns = [sum(1 << int(c) for c in np.flatnonzero(column)) for column in self.checks.T]  # as sets of bits
 
     def propagate(self, fired, start):
         """Belief propagation for some syndromes at once, bool[shots, detectors]. For each: the errors that it finds, or None; and the
-        sum of the posteriors in the last iterations."""
+        sum of the posteriors in the last iterations, or only the last ones if all detectors send their messages at once."""
         detectors, errors = self.checks.shape
         sequence = sorted(range(detectors), key=lambda c: mix((start << 32 | c) + 0x9E3779B97F4A7C15)) if start else range(detectors)
         posterior = np.tile(self.prior, (len(fired), 1))
@@ -41,6 +42,7 @@ class Oracle:
         total, found = np.zeros_like(posterior), [None] * len(fired)
         for k in range(1, self.iterations[start] + 1):
             scale = rounded(32768 * (self.scale[start] or 1 - 2.0**-k))
+            new = np.tile(self.prior, (len(fired), 1))
             for c in sequence:
                 mine = np.flatnonzero(self.checks[c])
                 others = saturated(posterior[:, mine] - message[:, c, mine])  # what all other checks say about these errors
@@ -48,9 +50,16 @@ class Oracle:
                 least = np.where(np.eye(len(mine), dtype=bool), MOST, size[:, None, :]).min(axis=2, initial=MOST)  # among the other errors
                 odd = fired[:, c, None] ^ negative.sum(axis=1, keepdims=True) % 2 ^ negative
                 message[:, c, mine] = np.where(odd, -1, 1) * (least * scale // 32768)
-                posterior[:, mine] = saturated(others + message[:, c, mine])
+                if self.parallel:
+                    new[:, mine] = saturated(new[:, mine] + message[:, c, mine])
+                else:
+                    posterior[:, mine] = saturated(others + message[:, c, mine])
+            if self.parallel:
+                posterior = new
             going = np.array([errors is None for errors in found])
-            if k > self.iterations[start] - 16:
+            if self.parallel:
+                total[going] = posterior[going]
+            elif k > self.iterations[start] - 16:
                 total[going] += posterior[going] // 16
             explained = ((posterior < 0) @ self.checks.T.astype(np.int64) % 2 == fired).all(axis=1)
             for shot in np.flatnonzero(going & explained):

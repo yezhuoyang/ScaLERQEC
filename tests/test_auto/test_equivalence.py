@@ -1,10 +1,11 @@
-"""same_experiment: whether two error models are the same up to the numbers of the detectors."""
+"""same_experiment: whether two error models are the same up to the numbers of the detectors. protects: whether a circuit measures the
+checks of a code."""
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes, same_experiment
+from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes, protects, same_experiment
 
 
 def shuffled(circuit, seed):
@@ -71,3 +72,88 @@ def test_equal_effects_are_one_mechanism():
     b = stim.DetectorErrorModel("error(0.26) D3 L0")
     assert same_experiment(a, b).detectors == {0: 3}
     assert not same_experiment(a, stim.DetectorErrorModel("error(0.26) D3"))
+
+
+# ------------------------------------------------------------------ protects
+
+FAMILIES = {
+    "surface": codes.surface_code(3),
+    "planar": codes.planar_code(3),
+    "toric": codes.toric_code(4),
+    "color": codes.color_code(5),
+    "bicycle": codes.bicycle_code("[[72,12,6]]"),
+    "mitten": codes.mitten_code("[[150,30,10]]"),
+    "quasi-cyclic": codes.quasi_cyclic_code("[[544,80,12]]"),
+    "hypergraph product": codes.hypergraph_product([[1, 1, 0], [0, 1, 1]], [[1, 1, 0], [0, 1, 1]]),
+    "without a schedule": codes.CheckMatrices(codes.toric_code(3).hx, codes.toric_code(3).hz),
+}
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_the_circuits_of_all_families_measure_their_code(name):
+    code = FAMILIES[name]
+    x, z = (f"all {len(h)} {kind} checks" for kind, h in (("X", code.hx), ("Z", code.hz)))
+    for options, seen in ((dict(basis="Z"), f"{x} and {z}"), (dict(basis="X", common_readout=True), f"{x} and {z}"), (dict(basis="Z", detectors="Z"), z)):
+        verdict = protects(code.memory(3, **options), code)
+        operators = f"{code.k} logical {options['basis']} operator{'s' * (code.k > 1)}"
+        assert verdict and str(verdict) == f"right: the detectors watch {seen}, and the observables {operators}"
+
+
+def test_other_circuits_for_the_same_code():
+    code = FAMILIES["toric"]
+    assert protects(codes.with_cz(code.memory(3)), code)
+    assert protects(codes.with_cz(code.memory(3, "X", common_readout="two steps")), code)
+    assert protects(SD6NoiseModel(0.001).apply(code.memory(12)), code)  # with noise, and with a REPEAT block
+    assert "as in a stability experiment" in str(protects(code.stability(3), code))
+    assert protects(codes.stability_patch(4).stability(3), codes.stability_patch(4))
+
+
+@pytest.mark.parametrize("basis", "xz")
+@pytest.mark.parametrize("name, make", [("rotated", codes.surface_code), ("unrotated", codes.planar_code)])
+def test_the_circuits_of_stim(name, make, basis):
+    """Written by others, with their own numbers of the qubits, which the coordinates connect with ours."""
+    circuit = stim.Circuit.generated(f"surface_code:{name}_memory_{basis}", distance=3, rounds=4)
+    code = make(3)
+    last = [op for op in circuit.flattened() if op.name in ("M", "MX")][-1]
+    places = circuit.get_final_qubit_coordinates()
+    data = [t.value for t in last.targets_copy()]
+    # Our unrotated code has first the qubits at even places. The lattice of Stim may be ours or its mirror image.
+    half = (lambda q: places[q][0] % 2) if name == "unrotated" else (lambda q: 0)
+    columns = [sorted(data, key=lambda q: (half(q), places[q][::s])) for s in (1, -1)]
+    assert len(data) == code.n
+    assert sum(map(bool, (protects(circuit, code, qubits) for qubits in columns))) == 1
+
+
+def test_every_wrong_gate_is_noticed():
+    """Leave out one gate of a round after the other, or move it to a wrong qubit."""
+    code = codes.surface_code(3)
+    lines = str(code.memory(2)).splitlines()
+    tried = 0
+    for i, line in enumerate(lines):
+        name, *targets = line.split()
+        if name != "CX":
+            continue
+        for k in range(0, len(targets), 2):
+            without = lines[:i] + [" ".join([name, *targets[:k], *targets[k + 2 :]])] + lines[i + 1 :]
+            assert not protects(stim.Circuit("\n".join(without)), code), (line, k)
+            tried += 1
+    assert tried == 48  # 24 gates in each of 2 rounds
+
+
+def test_what_protects_says():
+    code = codes.surface_code(3)
+    circuit = code.memory(3)
+    text = str(circuit.flattened())
+    assert str(protects(stim.Circuit("R 0\nTICK\nM 0"), code)) == "wrong: the circuit has no observable"
+    assert "random without noise" in str(protects(stim.Circuit(text + "\nOBSERVABLE_INCLUDE(1) rec[-1]"), code))
+    assert "is no product of checks" in str(protects(circuit, codes.CheckMatrices(np.roll(code.hx, 1, 1), np.roll(code.hz, 1, 1))))
+    assert "is no product of checks" in str(protects(circuit, codes.CheckMatrices(code.hx[1:], code.hz)))
+    more = codes.CheckMatrices(code.hx, code.hz)
+    fewer = "\n".join(x for x in text.splitlines() if not x.startswith("DETECTOR(0, ") or ", 0)" in x)  # Z check 0 has no detectors
+    assert "at no TICK the detectors watch all Z checks" in str(protects(stim.Circuit(fewer), more))
+    twice = text + "\n" + text.splitlines()[-1].replace("INCLUDE(0)", "INCLUDE(1)")
+    assert "observable 1 watches no logical operator, or a product of others" in str(protects(stim.Circuit(twice), code))
+    empty = "\n".join(x for x in text.splitlines() if not x.startswith("DETECTOR"))
+    assert not protects(stim.Circuit(empty), code)
+    with pytest.raises(ValueError, match="this code has 9 data qubits, not 3"):
+        protects(circuit, code, [0, 1, 2])

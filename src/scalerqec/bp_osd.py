@@ -57,9 +57,12 @@ class BpOsd:
       iteration k. (The same as ms_scaling_factor in the package ldpc.) Twice the six starts of the default gave up to 17 %
       fewer failures, most of all for large codes with much noise, and took up to 1.5 times as long.
     * `order` of the search in step 2, as osd_order in the package ldpc for "osd_cs".
+    * `schedule`: "serial" (the default) or "parallel". In the parallel schedule all detectors send their messages at once. It needs more
+      iterations. Most publications use it, with a single start, and their numbers depend on it: for [[144,12,12]] at p = 0.004,
+      BpOsd(dem, schedule="parallel", scale=0, iterations=10_000, order=7) fails like the decoder of arXiv:2308.07915, several
+      times as often as the default.
 
-    One number as `scale` gives the usual BP+OSD with a single start, but with a serial schedule. Numbers that were published for
-    the parallel schedule need the package ldpc: scalerqec.Decoder accepts its sinter_decoders.SinterBpOsdDecoder.
+    One number as `scale` gives the usual BP+OSD with a single start.
 
     Errors that flip the same detectors count as one error, which flips the observables that are most likely then. The
     arithmetic is in integers, so the prediction depends on nothing but the detectors of the shot: neither on the processor nor
@@ -68,9 +71,12 @@ class BpOsd:
 
     def __init__(
         self, dem: stim.DetectorErrorModel, *, iterations: int | Sequence[int] | None = None, scale: float | Sequence[float] = (0.6, 1.0, 0.8, 0.6, 1.0, 0.8), order: int = 20,
+        schedule: str = "serial",
     ):  # fmt: skip
         found = by_detectors(dem)
-        self._arguments: tuple[stim.DetectorErrorModel, dict[str, Any]] = dem, {"iterations": iterations, "scale": scale, "order": order}
+        self._arguments: tuple[stim.DetectorErrorModel, dict[str, Any]] = dem, {"iterations": iterations, "scale": scale, "order": order, "schedule": schedule}
+        if schedule not in ("serial", "parallel"):
+            raise ValueError(f'schedule must be "serial" or "parallel", not {schedule!r}')
         self.num_detectors: int = dem.num_detectors
         self.num_observables: int = dem.num_observables
         self.sees = np.zeros(self.num_detectors, bool)  # the detectors that some error flips
@@ -97,7 +103,7 @@ class BpOsd:
             iterations = [20 if k > 2 and more else 5 for k in range(len(scales))]
         counts = np.atleast_1d(iterations).tolist()
         counts *= len(scales) if len(counts) == 1 else 1
-        self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, counts, scales, order)
+        self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, counts, scales, order, schedule == "parallel")
 
     def __reduce__(self) -> tuple:
         dem, options = self._arguments

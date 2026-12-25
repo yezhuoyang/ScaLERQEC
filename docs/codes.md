@@ -154,6 +154,18 @@ nothing else exactly if the condition on the schedule holds. Both are theorems i
 [Families.lean](../verified/prob/ScalerProb/Families.lean), and Lean's own evaluation of these definitions is compared with the
 matrices of this package. How the noise of a circuit is sampled is proved as well: [verified/README.md](../verified/README.md).
 
+**Your circuit and your code.** `protects` looks at the operators that the detectors and observables of a circuit watch between two rounds,
+which Stim derives from the gates alone. It compares them with the checks and logical operators of the code. The circuit may come from
+anywhere:
+
+```python
+from scalerqec import protects
+
+code = codes.surface_code(3)
+print(protects(codes.with_cz(code.memory(rounds=3)), code))
+print(protects(code.memory(rounds=3), codes.CheckMatrices(code.hx[:, ::-1], code.hz)))
+```
+
 **Your circuit and a published one.** `same_experiment` compares two noisy circuits as a decoder sees them. If it says yes, it has found a
 numbering of the detectors for which all faults have the same probability and the same effect:
 

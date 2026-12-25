@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from .bp_osd import BpOsd
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .decoding import Decoder
-    from .equivalence import Match, same_experiment
+    from .equivalence import Match, Verdict, protects, same_experiment
     from .Monte import MonteLDPC, MonteLERcalc
     from .QEC import (
         CustomNoiseModel, EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
@@ -65,7 +65,7 @@ _HOME = {
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
         "decoding": "Decoder",
-        "equivalence": "Match same_experiment",
+        "equivalence": "Match Verdict protects same_experiment",
         "sampling": "CompiledDetectorSampler FaultModel",
         "thresholds": "Threshold threshold",
     }.items()
@@ -126,6 +126,7 @@ __all__ = [
     "Symbolic",
     "SymbolicLERcalc",
     "Threshold",
+    "Verdict",
     "auto",
     "auto_label_from_circuit",
     "auto_label_from_stabcode",
@@ -134,6 +135,7 @@ __all__ = [
     "labeled_circuit_latex",
     "leakage",
     "logical_error_rate",
+    "protects",
     "qepg",
     "rare",
     "same_experiment",

@@ -776,7 +776,7 @@ src/scalerqec/
 ├── auto.py          logical_error_rate: chooses the method and checks the result
 ├── codes.py         code families, groups and circuits
 ├── thresholds.py    threshold: measures and fits it
-├── equivalence.py   same_experiment: compares two noisy circuits
+├── equivalence.py   same_experiment and protects: is it the right circuit?
 ├── inputs.py        what it accepts: circuits, files, codes, error models
 ├── sampling.py      FaultModel, CompiledDetectorSampler
 ├── decoding.py      one interface to PyMatching, BP+OSD, sinter decoders and your own

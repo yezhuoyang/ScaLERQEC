@@ -122,9 +122,11 @@ struct BpOsd::Lanes {
     std::vector<Row> syndrome;        // of a check: -1 if it fired
     std::vector<Row> message;         // from a check to each of its columns
     std::vector<Row> others;          // for the check at hand: the posteriors of its columns without its own messages
+    std::vector<Row> next;            // the new posteriors, if all checks send their messages at once
 
     explicit Lanes(const BpOsd& d)
-        : d(d), posterior(d.columns_), sum(d.columns_), syndrome(d.detectors_), message(d.check_columns_.size()), others(d.widest_) {}
+        : d(d), posterior(d.columns_), sum(d.columns_), syndrome(d.detectors_), message(d.check_columns_.size()), others(d.widest_),
+          next(d.options_.parallel ? d.columns_ : 0) {}
 
     // Prepares the lanes in `fresh` for new syndromes, which are zero at first.
     void clear(const Row& fresh) {
@@ -136,8 +138,11 @@ struct BpOsd::Lanes {
 
     // One iteration, check by check: each check takes its old messages out of the posteriors and adds new ones. The message to a
     // column has the smallest reliability among the other columns, times scale / 2^15, and the sign that explains the check if
-    // the other columns are as they look. In fresh lanes there are no old messages.
+    // the other columns are as they look. In fresh lanes there are no old messages. If all checks send at once, they all see the old
+    // posteriors, and the new ones are the prior plus all new messages.
     void sweep(const std::vector<uint32_t>& order, const Row& scale, const Row& fresh) {
+        const bool parallel = d.options_.parallel;
+        for (uint32_t j = 0; j < next.size(); j++) std::ranges::fill(next[j].v, d.prior_[j]);
         for (const uint32_t c : order) {
             const uint32_t begin = d.check_start_[c], n = d.check_start_[c + 1] - begin;
             const uint32_t* column = d.check_columns_.data() + begin;
@@ -155,16 +160,17 @@ struct BpOsd::Lanes {
                 }
             }
             for (uint32_t e = 0; e < n; e++) {
-                int16_t *r = message[begin + e].v, *p = posterior[column[e]].v;
+                int16_t *r = message[begin + e].v, *p = (parallel ? next : posterior)[column[e]].v;
                 const int16_t* x = others[e].v;
                 for (uint32_t l = 0; l < kLanes; l++) {
                     const int m = std::min(std::abs(x[l]), kMost) == least[l] ? second[l] : least[l];
                     const int size = m * static_cast<uint16_t>(scale.v[l]) >> 15;
                     r[l] = static_cast<int16_t>((x[l] ^ sign[l]) < 0 ? -size : size);
-                    p[l] = saturate(x[l] + r[l]);
+                    p[l] = saturate((parallel ? p[l] : x[l]) + r[l]);
                 }
             }
         }
+        if (parallel) posterior.swap(next);
     }
 
     // The lanes among `active` in which the columns with a negative posterior do not explain the syndrome.
@@ -234,7 +240,9 @@ struct BpOsd::LanesAvx2 : Lanes {
 
     void TARGET_AVX2 sweep(const std::vector<uint32_t>& order, const Row& scale, const Row& fresh) {
         const __m256i one = _mm256_set1_epi16(1), a = load(scale), f = load(fresh);
-        Row *q = others.data(), *p = posterior.data();
+        const bool parallel = d.options_.parallel;
+        for (uint32_t j = 0; j < next.size(); j++) store(next[j], _mm256_set1_epi16(d.prior_[j]));
+        Row *q = others.data(), *p = posterior.data(), *to = parallel ? next.data() : p;
         for (const uint32_t c : order) {
             const uint32_t begin = d.check_start_[c], n = d.check_start_[c + 1] - begin;
             const uint32_t* column = d.check_columns_.data() + begin;
@@ -256,9 +264,10 @@ struct BpOsd::LanesAvx2 : Lanes {
                 const __m256i r = _mm256_sign_epi16(_mm256_xor_si256(size, _mm256_and_si256(change, own)),
                                                     _mm256_or_si256(_mm256_xor_si256(x, sign), one));
                 store(m[e], r);
-                store(p[column[e]], _mm256_adds_epi16(x, r));
+                store(to[column[e]], _mm256_adds_epi16(parallel ? load(to[column[e]]) : x, r));
             }
         }
+        if (parallel) posterior.swap(next);
     }
 
     uint32_t TARGET_AVX2 unexplained(uint32_t active) const {
@@ -620,6 +629,9 @@ struct BpOsd::Worker {
 
     // Returns the first shot that no errors explain, or `shots`.
     //
+    // Ordered statistics decoding gets the sums of the last posteriors, which oscillate, or only the last ones if all checks send
+    // their messages at once: this is what others do, and the reason for this schedule is to repeat their numbers.
+    //
     // All shots go through the first start. If belief propagation finds a solution there, it counts. The other shots go through
     // further starts until kAgree of them have found the lightest solution, or one that is as light and flips the same
     // observables. (The weight alone says little if many errors are equally likely.) A lane that is done takes the next shot.
@@ -675,7 +687,7 @@ struct BpOsd::Worker {
                     sum |= step[l] >= summed;
                 }
                 bp.sweep(d.order_[start], scale, fresh);
-                if (sum) bp.add_up(first);
+                if (sum && !d.options_.parallel) bp.add_up(first);
                 const uint32_t bad = bp.unexplained(active), good = active & ~bad;
                 if (good)
                     bp.negative(good, [&](uint32_t j, uint32_t lanes) {
@@ -688,7 +700,7 @@ struct BpOsd::Worker {
                         found[l].clear();
                     } else if ((bad >> l & 1) && step[l] == last) {
                         active ^= 1u << l;
-                        if (!osd.run(det + shot[l] * det_bytes, bp.sum, l)) failed = std::min<uint64_t>(failed, shot[l]);
+                        if (!osd.run(det + shot[l] * det_bytes, d.options_.parallel ? bp.posterior : bp.sum, l)) failed = std::min<uint64_t>(failed, shot[l]);
                         else if (record(shot[l], osd.solution)) next.push_back(shot[l]);
                     }
                 }

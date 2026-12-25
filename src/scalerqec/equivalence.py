@@ -1,6 +1,15 @@
-"""Are two noisy circuits the same experiment?
+"""Is this circuit the experiment that I have in mind?
 
-::
+`protects` compares a circuit with a code, and `same_experiment` two noisy circuits with each other::
+
+    from scalerqec import codes, protects
+
+    code = codes.bicycle_code("[[72,12,6]]")
+    print(protects(my_circuit, code))    # right: the detectors watch all 36 X checks and all 36 Z checks, and the observables ...
+
+What the detectors of a circuit watch at some moment is a set of Pauli operators, one for each detector: its value changes if an
+error anticommutes with the operator. Between two rounds of a memory experiment these must be the checks of the code, and what
+the observables watch must be its logical operators. Stim derives the operators from the gates alone.
 
     from scalerqec import same_experiment
 
@@ -20,12 +29,15 @@ This is the way to check a circuit of your own against one that a paper has publ
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import stim
 
 from .inputs import experiment
+from .QEC.ldpc import CheckMatrices, _integers
 
 Fault = tuple[frozenset[int], frozenset[int]]  # detectors, observables
 Model = dict[Fault, float]
@@ -68,6 +80,172 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
     if found is None:
         return Match(None, "different: the mechanisms have the same sizes and probabilities, but they are connected in another way")
     return Match(found, f"the same experiment: {len(one)} mechanisms and {len(found)} detectors agree")
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """The answer of `protects`. It is true if the circuit is right."""
+
+    right: bool
+    reason: str
+
+    def __bool__(self) -> bool:
+        return self.right
+
+    def __str__(self) -> str:
+        return f"{'right' if self.right else 'wrong'}: {self.reason}"
+
+
+def protects(circuit: stim.Circuit, code: CheckMatrices, qubits: Sequence[int] | None = None) -> Verdict:
+    """Does this circuit measure the checks of this code, and are its observables logical operators?
+
+    A TICK is good if everything that detectors watch there on the data qubits is a product of X checks or of Z checks, and what the
+    observables watch are independent logical operators. The circuit is right if every detector is watched at a good TICK, and
+    if there is one at which the detectors watch all checks. So TICKs are needed after the preparation, between two rounds, and
+    before the last measurement. In the middle of a round no TICK is good.
+
+    If the detectors watch only X checks or only Z checks in the whole circuit, these are enough. Data qubits may be in a rotated
+    basis, with X and Z exchanged, as in circuits with CZ gates. In a stability experiment the observables do not act on the
+    data qubits, and the answer says so.
+
+    Args:
+        circuit: An experiment of any origin, with or without noise.
+        code: The check matrices, from `scalerqec.codes` or ``CheckMatrices(hx, hz)``.
+        qubits: The numbers of the data qubits in the circuit, in the order of the columns. By default 0, 1, ..., n - 1.
+    """
+    qubits = range(code.n) if qubits is None else list(qubits)
+    if len(set(qubits)) != code.n:
+        raise ValueError(f"this code has {code.n} data qubits, not {len(set(qubits))}")
+    if not circuit.num_observables:
+        return Verdict(False, "the circuit has no observable")
+    checks = _integers(code.hx), _integers(code.hz)
+    full = _Span(checks[0]), _Span(checks[1])
+    try:
+        regions = circuit.detecting_regions()
+    except ValueError as error:
+        return Verdict(False, f"a detector or an observable is random without noise. Stim says: {str(error).splitlines()[0]}")
+    size = max(circuit.num_qubits, max(qubits) + 1)
+    found: dict[int, list[tuple[str, bool, stim.PauliString]]] = defaultdict(list)
+    for target, at in sorted(regions.items(), key=lambda x: (x[0].is_logical_observable_id(), x[0].val)):
+        final = target.is_logical_observable_id()
+        for tick, operator in at.items():
+            found[tick].append((f"{'observable' if final else 'detector'} {target.val}", final, operator))
+    watched: dict[int, list[_Watched]] = {}  # at every TICK
+    for tick, rows in found.items():
+        bits = np.zeros((2, len(rows), size), bool)
+        for row, (_, _, operator) in enumerate(rows):
+            bits[0, row, : len(operator)], bits[1, row, : len(operator)] = operator.to_numpy()
+        xs, zs = (_integers(part[:, list(qubits)]) for part in bits)
+        watched[tick] = [(name, final, (x, z)) for (name, final, _), x, z in zip(rows, xs, zs) if x | z]
+
+    good: dict[int, list[list[int]]] = {}  # the ranks of X and Z checks, and of logical X and Z operators
+    seen: set[str] = set()  # the detectors that are watched at a good TICK
+    nearly = -1, ""  # how far the best of the other TICKs is right, and what is wrong there
+    data = {*qubits}
+    rotated = any(
+        (gate := stim.gate_data(op.name)).is_unitary and gate.is_single_qubit_gate and any(t.value in data for t in op.targets_copy())
+        for op in _instructions(circuit)
+    )
+    for tick, rows in watched.items():
+        for turned in _frames(rows, code.n) if rotated else (0,):
+            here = [(name, final, (x ^ ((x ^ z) & turned), z ^ ((x ^ z) & turned))) for name, final, (x, z) in rows]
+            number, wrong, *ranks = _compare(here, checks, full)
+            if not wrong:
+                good[tick] = ranks
+                seen |= {name for name, *_ in rows}
+                break
+            nearly = max(nearly, (number, f"{wrong} (at TICK {tick})"), key=lambda x: x[0])
+    if any(not final and name not in seen for rows in watched.values() for name, final, _ in rows):
+        return Verdict(False, nearly[1])
+    used = [i for i in (0, 1) if any(ranks[i] for ranks, _ in good.values())]
+    most = max(good, key=lambda t: (sum(good[t][0]), -abs(2 * t - circuit.num_ticks)), default=None)
+    if not used:
+        return Verdict(False, "no detector sees an error of a data qubit between two TICKs")
+    ranks, logical = good[most]
+    for i in used:
+        if ranks[i] < full[i].rank:
+            return Verdict(False, f"at no TICK the detectors watch all {'XZ'[i]} checks: at TICK {most} only {ranks[i]} of {full[i].rank} independent ones")
+    what = " and ".join(f"all {len(checks[i])} {'XZ'[i]} checks" for i in used)
+    operators = " and ".join(f"{n} logical {x} operator{'s' * (n > 1)}" for x, n in zip("XZ", logical) if n)
+    return Verdict(True, f"the detectors watch {what}, and the observables {operators or 'do not act on the data qubits, as in a stability experiment'}")
+
+
+def _instructions(circuit: stim.Circuit) -> Iterable[stim.CircuitInstruction]:
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            yield from _instructions(op.body_copy())
+        else:
+            yield op
+
+
+_Watched = tuple[str, bool, tuple[int, int]]  # the name, whether it is an observable, the X part and the Z part
+
+
+def _frames(rows: list[_Watched], n: int) -> Iterable[int]:
+    """Sets of qubits on which X and Z may be exchanged: none, or such that every detector watches only X or only Z."""
+    yield 0
+    supports = [([q for q in range(n) if (x | z) >> q & 1], z) for _, final, (x, z) in rows if not final]
+    at: dict[int, list[int]] = defaultdict(list)
+    for number, (support, _) in enumerate(supports):
+        for q in support:
+            at[q].append(number)
+    for start in (0, 1):
+        turned: dict[int, int] = {}
+        for first in range(n):
+            if first not in turned:
+                turned[first] = start
+                queue = [first]
+                for q in queue:
+                    for number in at[q]:
+                        support, z = supports[number]
+                        kind = (z >> q & 1) ^ turned[q]  # 1 for a Z check
+                        for other in support:
+                            if other not in turned:
+                                turned[other] = (z >> other & 1) ^ kind
+                                queue.append(other)
+        yield sum(1 << q for q, yes in turned.items() if yes)
+
+
+def _compare(rows: list[_Watched], checks: tuple[list[int], list[int]], full: tuple[_Span, _Span]) -> tuple[int, str, list[int], list[int]]:
+    """How many rows are right, what is wrong with the next one, and the ranks of the checks that are watched and of the logical operators."""
+    seen, logical = (_Span(), _Span()), (_Span(), _Span())
+    wrong = ""
+    for number, (name, final, parts) in enumerate(rows):
+        kinds = [i for i in (0, 1) if parts[i]]
+        if final:
+            i = kinds[0]
+            commutes = all((parts[i] & c).bit_count() % 2 == 0 for c in checks[1 - i])
+            if len(kinds) > 1 or not commutes or not logical[i].add(full[i].reduce(parts[i])):
+                wrong = f"{name} watches no logical operator, or a product of others"
+        elif any(seen[i].add(parts[i]) and full[i].reduce(parts[i]) for i in kinds):
+            wrong = f"{name} watches an operator that is no product of checks"
+        if wrong:
+            break
+    return number, wrong, [s.rank for s in seen], [s.rank for s in logical]
+
+
+class _Span:
+    """Vectors over two values as integers."""
+
+    def __init__(self, vectors: Iterable[int] = ()) -> None:
+        self.pivots: dict[int, int] = {}
+        for v in vectors:
+            self.add(v)
+
+    @property
+    def rank(self) -> int:
+        return len(self.pivots)
+
+    def reduce(self, v: int) -> int:
+        while v and v.bit_length() in self.pivots:
+            v ^= self.pivots[v.bit_length()]
+        return v
+
+    def add(self, v: int) -> bool:
+        v = self.reduce(v)
+        if v:
+            self.pivots[v.bit_length()] = v
+        return v > 0
 
 
 def _model(source: Any, noise: Any) -> Model:

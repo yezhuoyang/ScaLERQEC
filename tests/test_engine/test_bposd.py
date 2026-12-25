@@ -32,14 +32,14 @@ def packed(bits):
     return np.packbits(np.asarray(bits, bool), axis=1, bitorder="little")
 
 
-def build(checks, p, flips=None, *, iterations=5, scale=SCALE, order=20, avx2=True):
+def build(checks, p, flips=None, *, iterations=5, scale=SCALE, order=20, parallel=False, avx2=True):
     """The engine's decoder for bool[detectors, errors]; flips: bool[observables, errors], by default one observable for every error."""
     detectors, errors = checks.shape
     flips = np.eye(errors, dtype=bool) if flips is None else flips
     bits = [np.flatnonzero(column) for column in np.vstack([checks, flips]).T]
     start = np.cumsum([0, *map(len, bits)])
     iterations = [iterations] * len(scale) if np.isscalar(iterations) else iterations
-    return _engine.BpOsd(detectors, len(flips), start, np.concatenate([np.zeros(0, int), *bits]), p, iterations, list(scale), order, avx2)
+    return _engine.BpOsd(detectors, len(flips), start, np.concatenate([np.zeros(0, int), *bits]), p, iterations, list(scale), order, parallel, avx2)
 
 
 def corrections(decoder, fired, threads=1):
@@ -84,14 +84,15 @@ def assert_like_the_oracle(checks, flips, p, fired, **options):
         np.testing.assert_array_equal(corrections(build(checks, p, flips, avx2=avx2, **options), fired)[:, : len(flips)], expected, str(options))
 
 
+@pytest.mark.parametrize("parallel", [False, True])
 @pytest.mark.parametrize("seed", range(40))
-def test_the_same_corrections_as_the_oracle(seed):
+def test_the_same_corrections_as_the_oracle(seed, parallel):
     rng = np.random.default_rng(seed)
     for _ in range(4):
         checks, p = random_problem(rng, int(rng.integers(1, 25)), int(rng.integers(1, 50)))
         n = checks.shape[1]
         flips = np.eye(n, dtype=bool) if rng.random() < 0.7 else rng.random((rng.integers(4), n)) < 0.4
-        assert_like_the_oracle(checks, flips, p, random_syndromes(rng, checks, 40), **random_options(rng))
+        assert_like_the_oracle(checks, flips, p, random_syndromes(rng, checks, 40), parallel=parallel, **random_options(rng))
 
 
 def test_a_larger_problem_against_the_oracle():
@@ -109,7 +110,8 @@ def test_a_larger_problem_against_the_oracle():
         assert_like_the_oracle(checks, np.eye(len(p), dtype=bool), p, errors @ checks.T.astype(int) % 2 == 1, iterations=[5] * 6, scale=SCALE, order=20)
 
 
-def test_errors_that_never_happen():
+@pytest.mark.parametrize("parallel", [False, True])
+def test_errors_that_never_happen(parallel):
     """With tiny probabilities the numbers reach the ends of their range, where all versions must do the same. (1 - p) / p is too large
     for a double if p = 1e-310."""
     rng = np.random.default_rng(13)
@@ -117,7 +119,7 @@ def test_errors_that_never_happen():
         checks, _ = random_problem(rng, int(rng.integers(5, 14)), int(rng.integers(8, 40)))
         n = checks.shape[1]
         p = 10.0 ** np.where(rng.random(n) < 0.5, rng.choice([-310, -300], n), rng.uniform(-240, -100, n))
-        assert_like_the_oracle(checks, np.eye(n, dtype=bool), p, random_syndromes(rng, checks, 60), iterations=[20], scale=[1.0], order=0)
+        assert_like_the_oracle(checks, np.eye(n, dtype=bool), p, random_syndromes(rng, checks, 60), parallel=parallel, iterations=[20], scale=[1.0], order=0)
 
 
 def ring(size, terms=(0, 1)):
@@ -376,6 +378,23 @@ def test_fewer_failures_than_ldpc():
     assert ours.sum() < 0.75 * failures
 
 
+@pytest.mark.parametrize("name, p, iterations, order", [("[[72,12,6]]", 6e-3, 200, 7), ("[[58,16,3]]", 6e-3, 30, 10)])
+def test_the_parallel_schedule_is_that_of_ldpc(name, p, iterations, order):
+    """The same shots, the same settings, one start: as many failures as with the package ldpc 2, up to chance. (The engine rounds to 1/64,
+    and its search in the end goes on until nothing is better.) The serial schedule has fewer."""
+    ldpc, shots = pytest.importorskip("ldpc"), 1500
+    circuit = SD6NoiseModel(p).apply(CIRCUITS[name]())
+    det, obs = circuit.compile_detector_sampler(seed=10).sample(shots, separate_observables=True)
+    dem = circuit.detector_error_model(approximate_disjoint_errors=True)
+    options = dict(iterations=iterations, scale=0, order=order)
+    parallel, serial = ((BpOsd(dem, schedule=schedule, **options).decode_batch(det) != obs).any(axis=1) for schedule in ("parallel", "serial"))
+    checks, flips, q = matrices(dem)
+    theirs = ldpc.BpOsdDecoder(checks.astype(np.uint8), error_channel=list(q), max_iter=iterations, bp_method="minimum_sum", ms_scaling_factor=0, osd_method="osd_cs", osd_order=order)
+    failures = np.array([(flips @ theirs.decode(fired) % 2 != expected).any() for fired, expected in zip(det.astype(np.uint8), obs)])
+    assert abs(int(parallel.sum()) - int(failures.sum())) < 4 * (parallel ^ failures).sum() ** 0.5  # 457 and 464, 1027 and 1030
+    assert serial.sum() < parallel.sum()  # 354, 996
+
+
 def test_errors_of_equal_probability():
     """Phase errors of [[288,12,18]] and perfect measurements. Many sets of errors are equally likely, so that two starts often find
     different ones. 1390 of these shots failed when two solutions of the same weight were enough, now 1157 do."""
@@ -442,7 +461,7 @@ def test_the_model_as_the_engine_sees_it(monkeypatch):
     dem = "error(0.2) D2 L1\nerror(0) D0 D2 L0\nerror(0.1) D0 D2\nerror(0.3) D2 L0\nerror(0.3) L0\nerror(0) D1\nerror(0.5) D0 D1 L0 L1"
     BpOsd(stim.DetectorErrorModel(dem), iterations=3, scale=0.7, order=5)
     detectors, observables, start, bits, probability, *options = seen_by_engine[0]
-    assert (detectors, observables, start, bits, options) == (3, 2, [0, 2, 6, 8], [0, 2, 0, 1, 3, 4, 2, 3], [[3], [0.7], 5])  # L0 is more likely than L1
+    assert (detectors, observables, start, bits, options) == (3, 2, [0, 2, 6, 8], [0, 2, 0, 1, 3, 4, 2, 3], [[3], [0.7], 5, False])  # L0 is more likely than L1
     assert probability == [0.1, 0.5, pytest.approx(0.2 * 0.7 + 0.3 * 0.8)]
 
 
@@ -461,6 +480,8 @@ def test_likely_errors_are_refused():
 
 @pytest.mark.parametrize("bad", [dict(iterations=0), dict(iterations=[5, 0], scale=[1, 1]), dict(iterations=[5, 5]), dict(iterations=[]), dict(scale=()), dict(scale=1.5), dict(scale=[0.5, -0.1]), dict(scale=float("nan"))], ids=str)
 def test_bad_options(bad):
+    with pytest.raises(ValueError, match="""schedule must be "serial" or "parallel", not 'flooding'"""):
+        BpOsd(model("color 3"), schedule="flooding")
     with pytest.raises(ValueError, match="at least one iteration and one start|every start needs a number of iterations|the scale of the messages must be between 0 and 1"):
         BpOsd(model("color 3"), **bad)
     for wrong in (dict(iterations=-1), dict(order=-1), dict(iterations=2.5), dict(iterations="all"), dict(order="all")):
