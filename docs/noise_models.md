@@ -184,6 +184,8 @@ every layer of simultaneous operations.
 * Two TICKs in a row enclose a time step in which all qubits wait.
 * The step after the last TICK gets none, because nothing is measured after it. So apply a model to the
   complete circuit, not to a piece that you want to continue.
+* `apply(circuit, idle_qubits=range(code.n))` gives idle noise to these qubits only, for example if a paper lets only the data qubits
+  wait with noise, or if a reference qubit is perfect.
 * If a qubit has two operations in one time step, there is too little idle noise, and you get the same warning.
 * A time step may cross the border of a `REPEAT` block. Loops stay loops, however long they are.
 

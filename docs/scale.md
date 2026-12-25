@@ -287,13 +287,13 @@ BP+OSD is fast; above a certain number of faults it is not. Times in ms, for the
 | Code (SD6; * uniform) | usual number of faults | 5 faults | 10 | 20 | 30 | 50 | 100 | 200 |
 |---|---|---|---|---|---|---|---|---|
 | [[72,12,6]] | 3 | 0.010 | 0.033 | 0.21 | 0.57 | 0.89 | 1.1 | 1.2 |
-| [[144,12,12]] | 12 | 0.020 | 0.038 | 0.081 | 0.19 | 0.52 | 4.0 | 7.2 |
-| [[288,12,18]] | 36 | 0.066 | 0.099 | 0.18 | 0.41 | 0.87 | 3.7 | 13 |
-| [[450,32,8]], product code * | 23 | 0.047 | 0.060 | 0.12 | 0.27 | 0.98 | 2.2 | 15 |
+| [[144,12,12]] | 12 | 0.024 | 0.038 | 0.11 | 0.30 | 0.90 | 6.8 | 13 |
+| [[288,12,18]] | 36 | 0.082 | 0.12 | 0.22 | 0.35 | 1.1 | 4.3 | 18 |
+| [[450,32,8]], product code * | 23 | 0.053 | 0.078 | 0.16 | 0.33 | 0.80 | 3.5 | 22 |
 | color code d = 7 * | 1 | 0.14 | 0.35 | 0.87 | 1.2 | 1.6 | 1.7 | 1.8 |
 | color code d = 11 * | 6 | 0.20 | 0.40 | 1.0 | 2.0 | 4.5 | 10 | 15 |
 | [[72,12,6]], `detectors="XZ"` | 4 | 0.19 | 0.45 | 1.4 | 3.1 | 7.8 | 15 | 24 |
-| [[144,12,12]], `detectors="XZ"` | 17 | 0.99 | 1.5 | 4.7 | 8.6 | 19 | 31 | 119 |
+| [[144,12,12]], `detectors="XZ"` | 17 | 1.6 | 2.1 | 4.4 | 6.1 | 16 | 44 | 206 |
 
 If you call the decoder yourself, give it 500 shots or more at a time: a shot alone takes 6 to 13 times as long as one of many. The code
 is written for processors with AVX2. Others get plain code with the same results, which took 8 to 19 times as long (with GCC 1.7 times) on the same x86

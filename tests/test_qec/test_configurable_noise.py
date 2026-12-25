@@ -17,6 +17,7 @@ import pytest
 import stim
 
 from scalerqec.QEC import (
+    CustomNoiseModel,
     EM3NoiseModel,
     NoiseModel,
     SD6NoiseModel,
@@ -904,3 +905,23 @@ def test_ideal_operations_take_no_time(ideal, recwarn):
     assert not [w for w in recwarn if "between two TICKs" in str(w.message)]
     with pytest.warns(UserWarning, match="between two TICKs"):
         noise.apply(stim.Circuit("R[ideal] 0 1\nH 0 1\nCX 0 1\nTICK\nM 0 1"))
+
+
+@pytest.mark.parametrize("make", [lambda: SI1000NoiseModel(0.001), lambda: CustomNoiseModel({"R": "", "H": "", "CX": "", "M": ""}, idle={"M": "Z_ERROR(0.1)", "any": "X_ERROR(0.01)"})])
+def test_only_some_qubits_have_idle_noise(make):
+    """The noise of the others is as before, in loops, too."""
+    circuit = stim.Circuit("R 0 1 2 3\nTICK\nREPEAT 3 {\nCX 0 1\nTICK\nM 1\nTICK\n}\nH 2\nTICK\nM 0 1 2 3")
+    idle = {"DEPOLARIZE1", "X_ERROR", "Z_ERROR"}
+
+    def noise_of(noisy, qubits):
+        return [
+            (i, op.name, op.gate_args_copy(), t.value)
+            for i, part in enumerate(str(noisy.flattened()).split("TICK"))
+            for op in stim.Circuit(part) if op.name in idle for t in op.targets_copy() if t.value in qubits
+        ]  # fmt: skip
+
+    everywhere, some = make().apply(circuit), make().apply(circuit, idle_qubits=[0, 3, 7])
+    assert noise_of(some, {0, 3}) == noise_of(everywhere, {0, 3}) != []
+    assert make().apply(circuit, idle_qubits=[0, 1, 2, 3]) == everywhere
+    nobody = make().apply(circuit, idle_qubits=[])
+    assert noise_of(some, {1, 2}) == noise_of(nobody, {1, 2}) != noise_of(everywhere, {1, 2})

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Iterable
 from functools import lru_cache
 from itertools import product
 
@@ -210,11 +211,19 @@ class _Model:
         step, or None if idle qubits have no noise."""
         raise NotImplementedError
 
-    def apply(self, circuit: stim.Circuit) -> stim.Circuit:
+    def apply(
+        self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
+    ) -> stim.Circuit:
         """Return a noisy copy of a Stim circuit; the input is not changed.
 
         Noise that is already in the circuit is kept and is not counted as an operation, so
         apply a model once, to a circuit without noise. Loops stay loops.
+
+        Args:
+            circuit: The circuit without noise.
+            idle_qubits: The qubits that have idle noise in the time steps in which they
+                wait. By default all that the circuit uses. Leave out reference qubits, or
+                all but the data qubits if a paper lets only these wait with noise.
 
         Raises:
             ValueError: If the model has no rule for an operation of the circuit.
@@ -224,7 +233,8 @@ class _Model:
         around, rest = self._rules()
         self._spare, qubits = circuit.num_qubits, []
         if rest:
-            qubits = sorted(_operands(circuit))
+            used = _operands(circuit)
+            qubits = sorted(used if idle_qubits is None else used.intersection(idle_qubits))
             circuit, _ = _whole_steps(circuit)
         now = _Step()
         reused = set()  # for the warning
@@ -453,8 +463,10 @@ class NoiseModel(_Model):
         noisy = rate["p_1q"] + rate["p_2q"]
         return kind == ROTATION and kind not in self._channels(rate) and noisy > 0
 
-    def apply(self, circuit: stim.Circuit) -> stim.Circuit:
-        noisy = super().apply(circuit)
+    def apply(
+        self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
+    ) -> stim.Circuit:
+        noisy = super().apply(circuit, idle_qubits=idle_qubits)
         rate = self.rates
         if self._disturbed and rate["p_resonator_idle"] > rate["p_idle"]:
             warnings.warn(
