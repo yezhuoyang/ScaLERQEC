@@ -22,6 +22,8 @@ A new code is an expression. Over any finite group:
 * Two check matrices are a code, too: ``CheckMatrices(hx, hz)``
 * Every code has a memory experiment, ``code.memory(rounds)``, and if some of its checks are redundant, a stability experiment,
   ``code.stability(rounds)``, for example :func:`stability_patch`. :func:`with_cz` writes them with CZ and H gates.
+* Codes made of parity measurements, whose detectors and logical operators are found for you: :class:`MeasurementCode` takes
+  the layers of measurements. :func:`honeycomb_code`, :func:`planar_honeycomb_code` and :func:`floquet_code` use it.
 * Groups for lifted products: :func:`cyclic`, :func:`direct_product`, :func:`semidirect`, :func:`dihedral`,
   :func:`symmetric`, :func:`alternating`, :func:`permutation_group`, :class:`Group`
 
@@ -33,6 +35,7 @@ from .QEC.families import (
     color_code, mitten_code, planar_code, quasi_cyclic_code, regular_checks, stability_patch, surface_code, toric_code,
     two_block_code,
 )  # fmt: skip
+from .QEC.floquet import MeasurementCode, floquet_code, honeycomb_code, planar_honeycomb_code
 from .QEC.groups import (
     Group, Sum, all_words, alternating, cyclic, dihedral, direct_product, permutation_group, semidirect, symmetric,
 )  # fmt: skip
@@ -42,8 +45,8 @@ from .QEC.ldpc import (
 from .QEC.native import with_cz
 
 __all__ = [
-    "CheckMatrices", "Group", "Sum", "all_words", "alternating", "bicycle_code", "color_code", "css_memory", "css_phenomenological",
-    "css_stability", "cyclic", "dihedral", "direct_product", "hypergraph_product", "lifted_product", "logical_operators", "mitten_code",
-    "permutation_group", "planar_code", "quasi_cyclic_code", "regular_checks", "semidirect", "stability_patch", "surface_code", "symmetric",
-    "toric_code", "two_block_code", "with_cz",
+    "CheckMatrices", "Group", "MeasurementCode", "Sum", "all_words", "alternating", "bicycle_code", "color_code", "css_memory",
+    "css_phenomenological", "css_stability", "cyclic", "dihedral", "direct_product", "floquet_code", "honeycomb_code", "hypergraph_product",
+    "lifted_product", "logical_operators", "mitten_code", "permutation_group", "planar_code", "planar_honeycomb_code", "quasi_cyclic_code",
+    "regular_checks", "semidirect", "stability_patch", "surface_code", "symmetric", "toric_code", "two_block_code", "with_cz",
 ]  # fmt: skip
