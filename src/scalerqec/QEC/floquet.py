@@ -209,7 +209,7 @@ class MeasurementCode:
         stabilizers, and the operators that the measurements tell, whatever the state was. Anything else that is known comes
         from the preparation and says something about the logical qubits."""
         known: list[int] = []
-        rank, self.settled, total = -1, 1, 0
+        rank, self.settled, self._once, total = -1, 1, 0, 0
         measurements = [[self._bits(m) for m in layer] for layer in self.layers]
         while rank < len(known):
             rank, self.settled, told, certain = len(known), self.settled + 1, [], [0] * len(self.layers)
@@ -454,9 +454,9 @@ class _History:
 
         There is a choice, because the sum of two such sets is another one, and cells overlap. Matching needs every outcome
         in few sets. So a set is replaced by its sum with another one, as long as it gets smaller. The other one must not be
-        older: the sum of all sets of one cell is small too, but it compares the end with the beginning. A set that is the
-        sum of one or two others is left out. A sum of many is kept: this is how the faces of a closed surface depend. A cell
-        of all qubits is there only for what the others miss. So it comes last, and all sums are left out."""
+        older: the sum of all sets of one cell is small too, but it compares the end with the beginning. A set that is a
+        sum of others is left out. But on a closed surface, a sum of more than two is kept: this is how its faces depend. A
+        cell of all qubits is there only for what the others miss. So it comes last, and all sums are left out."""
         whole = frozenset(self.code.qubits)
         found: dict[int, dict[frozenset[int], tuple[int, frozenset[int]]]] = defaultdict(dict)
         for cell in self.cells:
@@ -506,7 +506,7 @@ class _History:
             if not records:
                 continue
             rest, used = span.reduce(newest(records))
-            if rest or (used.bit_count() > 2 and len(cell) < self.code.n):
+            if rest or (self.code._once and used.bit_count() > 2 and len(cell) < self.code.n):
                 span.add(newest(records))
                 kept.append(_Certain(cell, records, age))
         return kept, len(span.pivots)

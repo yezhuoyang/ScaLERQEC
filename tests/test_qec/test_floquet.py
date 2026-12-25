@@ -284,8 +284,8 @@ def test_random_codes(part):
                 assert "no logical operator" in str(error)
                 continue
             circuit.detector_error_model()
-            certain, rank, _ = parities(circuit)
-            assert rank <= certain <= rank + code._once, seed
+            certain, rank, declared = parities(circuit)
+            assert rank <= certain <= rank + code._once and (rank == declared or code._once), seed
             tried += 1
     assert tried > 40
 

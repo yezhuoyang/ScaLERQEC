@@ -95,7 +95,7 @@ print(shor.k, shor.stabilizers)
 
 Detectors compare measurements in small cells, which are found from the layers. If these miss a detector, as here, the whole code is one
 more cell. Stim counts how many outcomes of the circuit are certain, and there is a warning if some are neither detectors nor observables.
-For a large code of this kind, `cells=` with the qubits of every stabilizer is faster.
+For such a code, `cells=` with the qubits of every stabilizer is faster, and can give detectors that suit matching better.
 
 ## Noise models
 
