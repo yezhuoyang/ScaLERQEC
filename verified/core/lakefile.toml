@@ -1,0 +1,14 @@
+name = "scaler-core"
+version = "0.1.0"
+defaultTargets = ["ScalerCore", "emit", "check"]
+
+[[lean_lib]]
+name = "ScalerCore"
+
+[[lean_exe]]
+name = "emit"
+root = "Emit"
+
+[[lean_exe]]
+name = "check"
+root = "Check"
