@@ -248,7 +248,7 @@ def test_avx2_is_used_where_the_processor_has_it():
         pytest.skip("this processor has no AVX2")
     checks, p, fired, _ = usual_and_hard_shots()
     fast, plain = (seconds(functools.partial(corrections, build(checks, p, avx2=avx2), fired[:200])) for avx2 in (True, False))
-    assert 3 * fast < plain  # 10 to 20 times on the computer where it was written
+    assert 1.3 * fast < plain  # 6 to 20 times with Microsoft's compiler, 1.7 with GCC, which uses SSE2 for the plain code
 
 
 def test_threads_share_the_work():

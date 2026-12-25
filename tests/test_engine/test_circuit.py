@@ -276,8 +276,9 @@ def test_clifft_dialect():
             (_, (line, ours, tag, numbers, words)) = _engine.parse_circuit(text)
         except ValueError as error:
             assert str(error).startswith("line 2: ")
-            # Clifft does not look at the arguments of T.
-            assert theirs is None or name in ("T", "T_DAG") and "takes 0 arguments" in str(error), text
+            # Clifft does not look at the arguments of T, and since version 0.15 a measurement result can control its H.
+            arguments, feedback = name in ("T", "T_DAG") and "takes 0 arguments" in str(error), name == "CH" and "rec" in t
+            assert theirs is None or arguments or feedback, text
             continue
         if theirs is None:  # Here Stim's rules hold for all instructions: tags, no targets, repeated factors, several products.
             assert re.search("Tags|requires (targets|pairs|triples|at least|a Pauli)|Duplicate|exactly one", reason), (text, reason)

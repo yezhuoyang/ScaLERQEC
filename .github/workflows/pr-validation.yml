@@ -34,7 +34,7 @@ jobs:
       - name: Check Python correctness
         run: python -m ruff check src/scalerqec tests --select E9,F811,F821,F822,F823
       - name: Run complete test suite
-        run: python -m pytest tests -n auto --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=30
+        run: python -m pytest tests -n auto --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=98
       - name: Require profile module coverage
         run: python -m pytest tests/test_stratified/test_profile.py --cov=scalerqec --cov-report=
       - run: python -m coverage report --include="*/Stratified/profile.py" --fail-under=95

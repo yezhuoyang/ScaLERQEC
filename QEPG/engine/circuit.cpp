@@ -123,7 +123,8 @@ double to_double(const char* first, const char* last) {
     char* p = nullptr;
     errno = 0;
     v = std::strtod(copy.c_str(), &p);
-    return p == copy.c_str() + copy.size() && errno == 0 ? v : NAN;
+    const bool in_range = errno == 0 || (v != 0 && std::isfinite(v));  // it also complains about numbers below 2.2e-308, which have fewer digits
+    return p == copy.c_str() + copy.size() && in_range ? v : NAN;
 #endif
 }
 

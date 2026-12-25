@@ -224,7 +224,7 @@ def test_all_runs_of_a_cell_and_the_table(no_exact_answers, capsys):
     found = [pair for line in lines for pair in scale.estimates(line, 1.0).items()]
     assert {"ladder", "splitting", "Stim", "stratified"} <= {name for name, _ in found} and len(found) == 5, lines
     assert all(abs(_distance(result, truth)) < 4.5 for _, result in found), (found, truth)
-    assert all(50 < line["memory"] < 1000 and line["seconds"] < 1.2 * line["limit"] + 3 for line in lines)
+    assert all(line["memory"] > 50 and line["seconds"] < 1.2 * line["limit"] + 3 for line in lines), lines  # the peak is that of all tests before this one, too
     scale.table(lines[:3])
     text = capsys.readouterr().out
     assert f"| {cell} | " in text and "3 comparisons" in text and "that would notice a factor of two: none" in text

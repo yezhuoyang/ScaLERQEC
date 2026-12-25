@@ -295,7 +295,7 @@ BP+OSD is fast; above a certain number of faults it is not. Times in ms, for the
 | [[144,12,12]], `detectors="XZ"` | 17 | 0.99 | 1.5 | 4.7 | 8.6 | 19 | 31 | 119 |
 
 If you call the decoder yourself, give it 500 shots or more at a time: a shot alone takes 6 to 13 times as long as one of many. The code
-is written for processors with AVX2. Others get plain code with the same results, which took 8 to 19 times as long on the same x86
+is written for processors with AVX2. Others get plain code with the same results, which took 8 to 19 times as long (with GCC 1.7 times) on the same x86
 computer; it was not measured on ARM.
 
 ## Compared with published numbers

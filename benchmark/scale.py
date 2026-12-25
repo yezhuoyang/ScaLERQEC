@@ -416,6 +416,10 @@ def run(cell: str, kind: str, known: dict[str, dict], seconds: float, workers: i
 
 def peak(_: Experiment) -> tuple[int, float, float]:
     """The number of this process, the most memory in MB that it has had so far, and the most that belonged to it alone."""
+    if sys.platform == "linux":  # not ru_maxrss, which a new program inherits from the one that started it
+        status = pathlib.Path("/proc/self/status").read_text()
+        most = int(status.split("VmHWM:")[1].split()[0]) * 1.024e-3
+        return os.getpid(), most, most
     if sys.platform != "win32":
         import resource
 

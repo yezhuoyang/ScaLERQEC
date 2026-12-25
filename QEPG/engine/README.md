@@ -108,7 +108,7 @@ leaves its lane to the next one.
 **Integers only.** Beliefs are 16-bit integers in units of 1/64 that stop at the ends of their range, weights are sums of
 multiples of 2^−20, and columns with equal numbers are taken in their order. So the prediction depends on nothing but the
 syndrome: not on the number of threads, not on the other shots, and not on the processor. Without AVX2, plain code gives
-the same numbers. It is 8 to 19 times slower on our computer; on ARM it was not measured.
+the same numbers. It is 8 to 19 times slower on our computer, and 1.7 times if GCC compiles it; on ARM it was not measured.
 
 **Failures on the same shots, and CPU time per shot** on one thread. The referees are the decoders of the package ldpc 2.4.1
 with 30 rounds of BP: with the product-sum rule and a serial schedule, their most precise setting in our tests; with the
