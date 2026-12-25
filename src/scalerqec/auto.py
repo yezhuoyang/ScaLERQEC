@@ -95,6 +95,7 @@ CHANCE = 0.01  # how often a right answer may fail its checks
 ROUGH = 0.5  # a result with a larger relative error checks nothing: it rests on fewer than four counts or so, and its interval may be too narrow
 SEEN = 0.12  # Monte Carlo is a check if so many failures are to be expected: then it sees 3.7 if the value is 30 times too small, and none of them with probability 0.025
 LOUD_FAILURES = 200  # of the Monte Carlo check at amplified noise
+AGAIN = 4  # A Monte Carlo check that failed is repeated with so many times as many shots, and only this one counts: one in a hundred right answers fails the first
 # Such a check says something about the answer if so much of the logical error rate comes from the same numbers of faults there and here (`_common`). The f(n) that carry
 # 95 % of the failures were made wrong by a factor of 2 or 3 on purpose (15 problems): with 0.42 to 1 in common this was noticed in 99 % of the runs, with 0.26 to 0.33 in 74 %, below 0.09 never.
 SAME = 0.2
@@ -815,6 +816,13 @@ class _Decision:
         result = monte_carlo(louder(self.experiment, high), failures=LOUD_FAILURES, seconds=0.05 * self.seconds, seed=self.new_seed())
         return replace(result, scale=float(high))
 
+    def again(self, e: Estimate) -> Estimate | None:
+        """The same Monte Carlo run with new and more shots, or None if there is no time for it."""
+        if AGAIN * e.seconds > self.left:
+            return None
+        second = monte_carlo(louder(self.experiment, e.scale), shots=AGAIN * e.shots, seconds=self.left, seed=self.new_seed())
+        return replace(second, scale=e.scale)
+
     def verdict(self, result: Estimate, reason: str, others: tuple[Estimate, ...] = ()) -> Answer:
         """Compares the result with everything that is independent of it. `others`: the results at scales where another method knows more."""
         if not self.check:
@@ -840,8 +848,15 @@ class _Decision:
         elif result.method != "ladder" and 0 < (needs := self.for_a_check()) < np.inf:
             more = f": the ladder needs about {_duration(needs)} for one"
         limit = float(ndtri(1 - CHANCE / 2 / max(1, len(found))))
-        checks = tuple(Check(method, against, e.scale, e.ler, e.low, e.high, there.ler, _distance(there, e), limit) for method, e, against, there in found)
-        failed = [c for c in checks if not c.passed]
+        checks = []
+        for method, e, against, there in found:
+            z = _distance(there, e)
+            if abs(z) > limit and method == "monte_carlo" and (second := self.again(e)) is not None:
+                if abs(_distance(there, second)) <= limit:
+                    reason += f" A first check by Monte Carlo with {e.shots:,} shots gave {e.ler:.3g} (z = {z:.1f}), the one below with {second.shots:,} new shots agrees."
+                e, z = second, _distance(there, second)
+            checks.append(Check(method, against, e.scale, e.ler, e.low, e.high, there.ler, z, limit))
+        checks, failed = tuple(checks), [c for c in checks if not c.passed]
         if not tested:
             self.said = ("no independent check was possible in this time" + more, *self.said)
         if not failed:

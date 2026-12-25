@@ -75,7 +75,8 @@ all the harm, as with leakage or in a factory of T states; `ladder` for rare fai
   are skewed, and with `rel_err` above 0.1 to 0.3, ± 1.96 standard errors contain the right value in only 80 to 90 % of the cases.
 * **`method: ...`** and **`check: ...`**: `answer.method`, `answer.reason`, and a line for every independent result, where z is the
   distance in standard errors.
-* **`warning: NOT consistent`**: two methods disagree by more than chance allows, and the interval contains both results. Find the reason
+* **`warning: NOT consistent`**: two methods disagree by more than chance allows (if Monte Carlo is one of them, then also after a
+  second run with four times as many shots, if there was time for it), and the interval contains both results. Find the reason
   before you use the number: run `rare.cross_check` with more time.
 * **`warning: nothing excludes failures with fewer faults than those that were met`**: only for matching there is a proof of how many
   faults a failure needs. With BP+OSD, T gates or your own decoder, fewer may be enough in a case that no run has met. The warning says

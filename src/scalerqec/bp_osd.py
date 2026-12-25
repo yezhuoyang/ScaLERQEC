@@ -46,6 +46,7 @@ class BpOsd:
        errors that look likely then explain the detectors, they are the solution.
     2. Otherwise ordered statistics decoding. The errors are sorted by the belief in them, and the first ones that explain the
        detectors are the solution. It is improved as long as one more error, or two of the `order` best ones, make it more likely.
+       With several starts this takes the errors that the first ones and 32 further ones span, and with a single start all errors.
     3. Without a solution from step 1, both steps are repeated with the next number of `scale` and with the detectors in another
        order, until three starts have found the most likely solution, or one that is as likely and flips the same observables.
 
@@ -101,9 +102,11 @@ class BpOsd:
         if iterations is None:
             more = self.num_detectors > 1000 or len(probability) < 4 * self.num_detectors
             iterations = [20 if k > 2 and more else 5 for k in range(len(scales))]
+        # With one start, 32 further pivots leave up to 1.3 times as many failures as all of them, with several starts as many.
+        further = 32 if len(scales) > 1 else 2**32 - 1
         counts = np.atleast_1d(iterations).tolist()
         counts *= len(scales) if len(counts) == 1 else 1
-        self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, counts, scales, order, schedule == "parallel")
+        self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, counts, scales, order, further, schedule == "parallel")
 
     def __reduce__(self) -> tuple:
         dem, options = self._arguments

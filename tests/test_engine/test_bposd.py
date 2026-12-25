@@ -25,6 +25,7 @@ from scalerqec.bp_osd import BpOsd, by_detectors
 from scalerqec.QEC import bicycle_code, hypergraph_product, logical_operators
 
 SCALE = (0.6, 1.0, 0.8, 0.6, 1.0, 0.8)
+ALL = 2**32 - 1  # further pivots
 HAMMING = np.array([[1, 0, 1, 0, 1, 0, 1], [0, 1, 1, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1, 1]])
 
 
@@ -32,14 +33,14 @@ def packed(bits):
     return np.packbits(np.asarray(bits, bool), axis=1, bitorder="little")
 
 
-def build(checks, p, flips=None, *, iterations=5, scale=SCALE, order=20, parallel=False, avx2=True):
+def build(checks, p, flips=None, *, iterations=5, scale=SCALE, order=20, further=0, parallel=False, avx2=True):
     """The engine's decoder for bool[detectors, errors]; flips: bool[observables, errors], by default one observable for every error."""
     detectors, errors = checks.shape
     flips = np.eye(errors, dtype=bool) if flips is None else flips
     bits = [np.flatnonzero(column) for column in np.vstack([checks, flips]).T]
     start = np.cumsum([0, *map(len, bits)])
     iterations = [iterations] * len(scale) if np.isscalar(iterations) else iterations
-    return _engine.BpOsd(detectors, len(flips), start, np.concatenate([np.zeros(0, int), *bits]), p, iterations, list(scale), order, parallel, avx2)
+    return _engine.BpOsd(detectors, len(flips), start, np.concatenate([np.zeros(0, int), *bits]), p, iterations, list(scale), order, further, parallel, avx2)
 
 
 def corrections(decoder, fired, threads=1):
@@ -75,7 +76,10 @@ def random_syndromes(rng, checks, shots):
 
 def random_options(rng):
     starts = rng.integers(1, 7)
-    return dict(iterations=rng.choice([1, 2, 5, 8, 20], starts).tolist(), scale=rng.choice([0, 0.5, 0.6, 0.75, 0.9, 1], starts).tolist(), order=int(rng.choice([0, 1, 2, 5, 20])))
+    return dict(
+        iterations=rng.choice([1, 2, 5, 8, 20], starts).tolist(), scale=rng.choice([0, 0.5, 0.6, 0.75, 0.9, 1], starts).tolist(),
+        order=int(rng.choice([0, 1, 2, 5, 20])), further=int(rng.choice([0, 1, 4, ALL])),
+    )  # fmt: skip
 
 
 def assert_like_the_oracle(checks, flips, p, fired, **options):
@@ -97,7 +101,8 @@ def test_the_same_corrections_as_the_oracle(seed, parallel):
 
 def test_a_larger_problem_against_the_oracle():
     """21 rounds of checks of [[18,4,4]] that may be wrong: 189 detectors. With these seeds, one shot of each has a candidate that the
-    search would miss if it took the highest bit of a sum of words for the sign of a check without a row (find_candidates in bposd.cpp)."""
+    search would miss if it took the highest bit of a sum of words for the sign of a check without a row (find_candidates in bposd.cpp).
+    Then the same with further pivots, up to more than 128."""
     rounds, hx = 21, bicycle_code(3, 3, "1 + x + y", "1 + x^2 + y^2").hx
     data = np.kron(np.eye(rounds, dtype=int), hx)
     wrong = np.kron(np.eye(rounds, rounds - 1, dtype=int) + np.eye(rounds, rounds - 1, -1, dtype=int), np.eye(len(hx), dtype=int))
@@ -107,7 +112,8 @@ def test_a_larger_problem_against_the_oracle():
     for seed in (52, 103):
         rng = random.Random(seed)  # random() gives the same numbers everywhere
         errors = np.array([[rng.random() < 0.08 for _ in p] for _ in range(3)])
-        assert_like_the_oracle(checks, np.eye(len(p), dtype=bool), p, errors @ checks.T.astype(int) % 2 == 1, iterations=[5] * 6, scale=SCALE, order=20)
+        for further in (0, 32, ALL):
+            assert_like_the_oracle(checks, np.eye(len(p), dtype=bool), p, errors @ checks.T.astype(int) % 2 == 1, iterations=[5] * 6, scale=SCALE, order=20, further=further)
 
 
 @pytest.mark.parametrize("parallel", [False, True])
@@ -166,12 +172,13 @@ def seen(matrix, errors):
 
 @pytest.mark.parametrize("name", ["color 3", "[[18,4,4]]", "[[58,16,3]]"])
 def test_a_circuit_against_the_oracle(name):
-    """With the default options."""
+    """With the default options, and with one start, which takes all further pivots."""
     checks, flips, p = matrices(model(name))
-    rng, decoder, oracle = np.random.default_rng(1), BpOsd(model(name)), Oracle(checks, flips, p, [5] * 6, SCALE, 20)
-    for faults in (1, 3, 8, 30):
-        fired = seen(checks, rng.choice(len(p), (15, faults), p=p / p.sum()))
-        np.testing.assert_array_equal(decoder.decode_batch(fired), oracle.corrections(fired) @ flips.T.astype(int) % 2)
+    for options, *same in (({}, [5] * 6, SCALE, 20, 32), (dict(iterations=9, scale=0.7, order=3), [9], [0.7], 3, ALL)):
+        rng, decoder, oracle = np.random.default_rng(1), BpOsd(model(name), **options), Oracle(checks, flips, p, *same)
+        for faults in (1, 3, 8, 30):
+            fired = seen(checks, rng.choice(len(p), (15, faults), p=p / p.sum()))
+            np.testing.assert_array_equal(decoder.decode_batch(fired), oracle.corrections(fired) @ flips.T.astype(int) % 2)
 
 
 def test_every_correction_explains_its_detectors():
@@ -461,7 +468,7 @@ def test_the_model_as_the_engine_sees_it(monkeypatch):
     dem = "error(0.2) D2 L1\nerror(0) D0 D2 L0\nerror(0.1) D0 D2\nerror(0.3) D2 L0\nerror(0.3) L0\nerror(0) D1\nerror(0.5) D0 D1 L0 L1"
     BpOsd(stim.DetectorErrorModel(dem), iterations=3, scale=0.7, order=5)
     detectors, observables, start, bits, probability, *options = seen_by_engine[0]
-    assert (detectors, observables, start, bits, options) == (3, 2, [0, 2, 6, 8], [0, 2, 0, 1, 3, 4, 2, 3], [[3], [0.7], 5, False])  # L0 is more likely than L1
+    assert (detectors, observables, start, bits, options) == (3, 2, [0, 2, 6, 8], [0, 2, 0, 1, 3, 4, 2, 3], [[3], [0.7], 5, ALL, False])  # L0 is more likely than L1
     assert probability == [0.1, 0.5, pytest.approx(0.2 * 0.7 + 0.3 * 0.8)]
 
 
@@ -521,7 +528,7 @@ def test_options():
     results = {}
     for name, options in {"default": {}, "one": dict(scale=0.8), "list": dict(scale=[0.8]), "array": dict(scale=np.array([0.8])), "0": dict(scale=0), "iterations": dict(iterations=2), "order": dict(order=0)}.items():
         results[name] = BpOsd(model("[[58,16,3]]"), **options).decode_batch(fired)
-        engine = {"iterations": 5, "scale": SCALE, "order": 20} | {key: [value] if np.isscalar(value) and key == "scale" else value for key, value in options.items()}
+        engine = {"iterations": 5, "scale": SCALE, "order": 20, "further": ALL if "scale" in options else 32} | {key: [value] if np.isscalar(value) and key == "scale" else value for key, value in options.items()}
         np.testing.assert_array_equal(results[name], corrections(build(checks, p, flips, **engine), fired)[:, : len(flips)])
     assert (results["one"] == results["list"]).all() and (results["one"] == results["array"]).all()
     different = [name for name in ("one", "0", "iterations", "order") if (results[name] != results["default"]).any()]

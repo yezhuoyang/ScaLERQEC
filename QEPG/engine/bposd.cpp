@@ -98,6 +98,7 @@ BpOsd::BpOsd(uint32_t detectors, uint32_t observables, const BitSets& errors, st
         weight_.push_back(static_cast<int32_t>(std::lround(w * 0x1p20)));
     }
     if (detectors) widest_ = *std::max_element(check_start_.begin(), check_start_.end());
+    checks_with_columns_ = static_cast<uint32_t>(std::ranges::count_if(check_start_, [](uint32_t n) { return n > 0; }));
     std::partial_sum(check_start_.begin(), check_start_.end(), check_start_.begin());
     std::partial_sum(first_start_.begin(), first_start_.end(), first_start_.begin());
     check_columns_.resize(column_checks_.size());
@@ -379,8 +380,8 @@ class Ascending {
 };
 
 // Ordered statistics decoding of one syndrome. The columns are taken in ascending order of their sums until the syndrome is a
-// combination of them. A column that is no combination of earlier ones is a "pivot", and the syndrome is a combination of the
-// pivots in one way only. This solution is then improved: every other column that is a combination of pivots is a "candidate",
+// combination of them, and options_.further pivots more. A column that is no combination of earlier ones is a "pivot", and the
+// syndrome is a combination of the pivots in one way only. This solution is then improved: every other column that is a combination of pivots is a "candidate",
 // which can be flipped together with the pivots in its combination.
 template <class L>
 struct BpOsd::Search {
@@ -471,17 +472,18 @@ struct BpOsd::Search {
         for (uint32_t b = 0; b < (d.detectors_ + 7) / 8; b++) waiting += std::popcount(det[b]);
         if (d.columns_ == 0) return waiting == 0;
         columns.start(sum, lane, waiting + 16);  // as many columns as fired checks are enough as a rule
-        for (;;) {
-            uint64_t left = waiting;
-            for (uint32_t w = 0; w < used(); w++) left |= fired[w] & open[w];
-            if (left == 0) return true;
+        for (uint32_t further = 0;;) {
+            uint64_t left = waiting, any = check.size() < d.checks_with_columns_;
+            for (uint32_t w = 0; w < used(); w++) left |= fired[w] & open[w], any |= open[w];
+            if (left == 0 && (any == 0 || further == d.options_.further)) return true;
             const int64_t j = columns.next();
-            if (j < 0) return false;
-            add(static_cast<uint32_t>(j), det, waiting);
+            if (j < 0) return left == 0;
+            if (add(static_cast<uint32_t>(j), det, waiting) && left == 0) further++;
         }
     }
 
-    void add(uint32_t j, const uint8_t* det, uint32_t& waiting) {
+    // Returns whether the column is a pivot.
+    bool add(uint32_t j, const uint8_t* det, uint32_t& waiting) {
         for (const uint32_t c : checks(j)) {
             if (row[c] != kNoRow) continue;
             const uint32_t r = row[c] = static_cast<uint32_t>(check.size());
@@ -500,7 +502,7 @@ struct BpOsd::Search {
         const uint32_t n = used();
         uint32_t last = n;
         while (last > 0 && (x[last - 1] & open[last - 1]) == 0) last--;
-        if (last == 0) return;  // a combination of pivots
+        if (last == 0) return false;  // a combination of pivots
         // Column j is the pivot of the last open row p in x, because young rows are the emptiest. Row p is added to all other rows in x.
         const uint32_t p = 64 * last - 1 - static_cast<uint32_t>(std::countl_zero(x[last - 1] & open[last - 1]));
         const uint64_t bit = uint64_t{1} << (p % 64);
@@ -515,6 +517,7 @@ struct BpOsd::Search {
         }
         pivot[p] = j;
         is_pivot[j] = 1;
+        return true;
     }
 
     void find_candidates() {

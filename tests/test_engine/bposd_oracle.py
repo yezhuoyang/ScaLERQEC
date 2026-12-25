@@ -25,9 +25,9 @@ class Oracle:
     """checks: bool[detectors, errors], flips: bool[observables, errors], p: the probability of every error. `iterations` and
     `scale` have one number for every start."""
 
-    def __init__(self, checks, flips, p, iterations, scale, order, parallel=False):
+    def __init__(self, checks, flips, p, iterations, scale, order, further=0, parallel=False):
         self.checks, self.flips, self.iterations, self.scale, self.order = np.asarray(checks, bool), flips, iterations, scale, order
-        self.parallel = parallel
+        self.further, self.parallel = further, parallel
         ratio = np.log1p(-np.asarray(p, float)) - np.log(p)
         self.prior, self.weight = np.minimum(MOST, rounded(64 * ratio)), rounded(2**20 * ratio)
         self.columns = [sum(1 << int(c) for c in np.flatnonzero(column)) for column in self.checks.T]  # as sets of bits
@@ -67,7 +67,8 @@ class Oracle:
         return list(zip(found, total))
 
     def search(self, fired, total):
-        """Ordered statistics decoding: the first errors in the order of `total` that explain the syndrome, then better ones."""
+        """Ordered statistics decoding: the first errors in the order of `total` that explain the syndrome, then better ones.
+        They may use what the first errors span, and `further` independent ones after them."""
         pivots, basis = [], []  # (sum of some pivots, bits that say which ones); no two sums have the same highest bit
 
         def reduced(bits):
@@ -77,15 +78,16 @@ class Oracle:
                     bits, used = bits ^ vector, used ^ combination
             return bits, used
 
-        syndrome, solution = sum(1 << int(c) for c in np.flatnonzero(fired)), None
+        syndrome, solution, enough = sum(1 << int(c) for c in np.flatnonzero(fired)), None, len(total)
         for j in np.lexsort((np.arange(len(total)), total)):
             rest, used = reduced(self.columns[j])
             if rest:
                 basis.append((rest, used ^ 1 << len(pivots)))
                 pivots.append(int(j))
                 rest, used = reduced(syndrome)
-                if not rest:
-                    solution = self._chosen(used, pivots)
+                if not rest and solution is None:
+                    solution, enough = self._chosen(used, pivots), len(pivots) + self.further
+                if len(pivots) >= enough:
                     break
         if solution is None:
             raise ValueError("no errors explain the syndrome")

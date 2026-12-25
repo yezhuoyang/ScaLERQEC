@@ -36,7 +36,7 @@ class Stage:
     faults as those that decide here."""
 
     def __init__(self, monkeypatch, ler=1e-6, speed=1e6, loud=10.0, decode=1e-5):
-        self.ler, self.speed, self.now, self.calls, self.methods, self.tables, self.common = ler, speed, 0.0, [], {}, [], 1.0
+        self.ler, self.speed, self.now, self.calls, self.methods, self.tables, self.common, self.repeated = ler, speed, 0.0, [], {}, [], 1.0, []
         monkeypatch.setattr(auto, "time", SimpleNamespace(perf_counter=lambda: self.now, sleep=lambda seconds: None))
         monkeypatch.setattr(auto, "LONGER", {})  # the errors of these stand-ins are exactly proportional to 1 / sqrt(time)
         monkeypatch.setattr(auto, "_common", lambda e, scale: self.common)
@@ -56,13 +56,17 @@ class Stage:
         return self
 
     def loud(self, decision):
-        return self.found("monte_carlo", self.ler * decision.loudest**3 * getattr(self, "trouble", 1.0), 0.05, scale=decision.loudest)
+        return self.found("monte_carlo", self.ler * decision.loudest**3 * getattr(self, "trouble", 1.0), 0.05, scale=decision.loudest, shots=getattr(self, "shots", 10**6), seconds=getattr(self, "took", 0))
 
     @staticmethod
     def found(method, ler, error, scale=1.0, **more):
         return Estimate(ler, ler * np.exp(-Z95 * error), min(1.0, ler * np.exp(Z95 * error)), method, ler * error, scale=scale, **more)
 
-    def monte_carlo(self, scale, failures=None, seconds=None, seed=0):
+    def monte_carlo(self, scale, failures=None, shots=None, seconds=None, seed=0):
+        if shots is not None:  # a check once more
+            self.now += shots / self.speed
+            self.repeated.append(shots)
+            return self.found("monte_carlo", self.ler * scale**3 * getattr(self, "really", getattr(self, "trouble", 1.0) if scale > 1 else 1.0), 1 / np.sqrt(shots * self.ler * scale**3), scale, shots=shots)
         self.calls.append(("monte_carlo", seconds, failures, scale, seed))
         ler = self.ler * scale**3
         shots = min(np.inf if seconds is None else self.speed * seconds, np.inf if failures is None else failures / ler)
@@ -479,6 +483,21 @@ def test_a_result_that_contradicts_another_one_is_not_sold_as_right(monkeypatch)
     assert answer.warnings == answer.checks == ()
 
 
+def test_a_check_that_fails_by_chance_is_repeated(monkeypatch):
+    """One right answer in a hundred fails its checks. So a check that counts failures gets four times as many new shots, and only these count."""
+    for trouble, really, passed in ((1.5, 1.05, True), (3.0, 3.0, False)):
+        stage = Stage(monkeypatch).add("ladder", 0.05)
+        stage.trouble, stage.really, stage.shots = trouble, really, 100_000
+        answer = solve()
+        (check,) = (c for c in answer.checks if c.scale > 1)
+        assert stage.repeated == [400_000] and check.passed == passed and check.ler == pytest.approx(0.001 * really)
+        assert (answer.warnings == ()) == passed == ("A first check by Monte Carlo with 100,000 shots gave 0.0015 (z = -" in answer.reason)
+    # There is no time for it.
+    stage = Stage(monkeypatch).add("ladder", 0.05)
+    stage.trouble, stage.shots, stage.took = 1.5, 100_000, 50
+    assert solve().warnings[0].startswith("NOT consistent: ") and stage.repeated == []
+
+
 def test_few_failures_that_were_counted_can_contradict_a_precise_result(monkeypatch):
     """A decoder can be wrong about one pattern of faults only as long as no other fault comes along. No longer list of faults shows this to the ladder."""
     Stage(monkeypatch, ler=1e-9, loud=None).add("ladder", 0.05).add("stratified", 2.5, lers=[1e-6])
@@ -527,7 +546,7 @@ def test_plain_monte_carlo_gets_the_time_that_is_left(monkeypatch):
         stage = Stage(monkeypatch, ler=ler, loud=None).add("min_weight", 0.05, lers=[8e-8, 8e-8])
         answer = solve(rel_err=0.05)
         (check,) = answer.checks
-        assert len(stage.of("monte_carlo")) == 2 and stage.now < 10 and answer.warnings[0].startswith(warning)
+        assert len(stage.of("monte_carlo")) == 2 and stage.now < (14 if stage.repeated else 5) and answer.warnings[0].startswith(warning)
         assert (check.method, check.against, check.passed) == ("monte_carlo", "min_weight", warning == nothing) and answer.low <= 8e-8 <= max(ler, 8e-8) < answer.high * 1.2
     assert "Monte Carlo gives no failure, so less than 1.6e-06, and min_weight 8e-08" in str(check)  # what this can exclude, and what not
     stage = Stage(monkeypatch, ler=1e-10, loud=None).add("min_weight", 0.05)  # it cannot see anything in this time
