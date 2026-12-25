@@ -237,8 +237,12 @@ class _Span:
         return len(self.pivots)
 
     def reduce(self, v: int) -> int:
-        while v and v.bit_length() in self.pivots:
-            v ^= self.pivots[v.bit_length()]
+        """What is left of v. Vectors that differ by one of the span leave the same."""
+        todo = v
+        while todo:
+            size = todo.bit_length()
+            other = self.pivots.get(size, 0)
+            v, todo = v ^ other, todo ^ (other or 1 << (size - 1))
         return v
 
     def add(self, v: int) -> bool:

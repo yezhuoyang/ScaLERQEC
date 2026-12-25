@@ -140,6 +140,21 @@ def test_every_wrong_gate_is_noticed():
     assert tried == 48  # 24 gates in each of 2 rounds
 
 
+@pytest.mark.parametrize("basis", ["X", "Z"])
+@pytest.mark.parametrize("code", [codes.surface_code(3), codes.toric_code(3), codes.bicycle_code("[[72,12,6]]")], ids=["surface", "toric", "[[72,12,6]]"])
+def test_an_observable_times_a_check_is_no_new_one(code, basis):
+    """The last measurement reads the data qubits in their order. So the first observable times a check is again a sum of outcomes."""
+    circuit = code.memory(2, basis)
+    first = next(x for x in circuit.flattened() if x.name == "OBSERVABLE_INCLUDE")
+    for check in (code.hx if basis == "X" else code.hz)[::5]:
+        records = {t.value for t in first.targets_copy()} ^ {int(q) - code.n for q in check.nonzero()[0]}
+        twice = circuit.copy()
+        twice.append("OBSERVABLE_INCLUDE", [stim.target_rec(r) for r in sorted(records)], circuit.num_observables)
+        twice.detector_error_model()  # not random
+        verdict = protects(twice, code)
+        assert not verdict and "watches no logical operator, or a product of others" in verdict.reason
+
+
 def test_what_protects_says():
     code = codes.surface_code(3)
     circuit = code.memory(3)
