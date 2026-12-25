@@ -46,7 +46,8 @@ class BpOsd:
        errors that look likely then explain the detectors, they are the solution.
     2. Otherwise ordered statistics decoding. The errors are sorted by the belief in them, and the first ones that explain the
        detectors are the solution. It is improved as long as one more error, or two of the `order` best ones, make it more likely.
-       With several starts this takes the errors that the first ones and 32 further ones span, and with a single start all errors.
+       With a single start all errors can join, as in other decoders of this kind. With several starts, only those that the first ones
+       span, and with more than 800 detectors those that a tenth as many further ones span, too.
     3. Without a solution from step 1, both steps are repeated with the next number of `scale` and with the detectors in another
        order, until three starts have found the most likely solution, or one that is as likely and flips the same observables.
 
@@ -99,11 +100,12 @@ class BpOsd:
         # Methods with a time limit look at the clock after so many shots: they take some 10 ms, or 2 s if all of them have a hundred errors.
         self.batch = int(np.clip(8e6 / max(1, len(bits)), 128, 1000))
         scales = np.atleast_1d(np.asarray(scale, float)).tolist()
+        size = int(self.sees.sum())
         if iterations is None:
-            more = self.num_detectors > 1000 or len(probability) < 4 * self.num_detectors
+            more = size > 1000 or len(probability) < 4 * size
             iterations = [20 if k > 2 and more else 5 for k in range(len(scales))]
-        # With one start, 32 further pivots leave up to 1.3 times as many failures as all of them, with several starts as many.
-        further = 32 if len(scales) > 1 else 2**32 - 1
+        # With several starts, more of them hardly help small codes, but [[144,12,12]] has 144, 105 and 93 failures with 0, a tenth and 400.
+        further = 2**32 - 1 if len(scales) == 1 else size // 10 if size > 800 else 0
         counts = np.atleast_1d(iterations).tolist()
         counts *= len(scales) if len(counts) == 1 else 1
         self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, counts, scales, order, further, schedule == "parallel")

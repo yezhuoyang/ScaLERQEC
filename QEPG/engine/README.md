@@ -73,8 +73,8 @@ lightest one.
    that look flipped are compared with the syndrome. If they explain it, they are the solution.
 2. *Ordered statistics decoding*, if this has not happened after five rounds (or twenty, see below). The columns are
    sorted by their beliefs, summed over the rounds, and taken one after the other until the syndrome is a combination of
-   them. The elimination ends there. With a usual number of faults this takes about as many columns as detectors have
-   fired, with very many faults up to five times as many.
+   them. The elimination ends there, or some columns later (see below). With a usual number of faults this takes about as
+   many columns as detectors have fired, with very many faults up to five times as many.
 3. *Search.* Every other column that is a combination of these can be flipped together with its combination. The best
    such change is made as long as one makes the solution lighter; if none does, the best pair among the 20 best changes.
 
@@ -84,6 +84,22 @@ solution, or one that is as light and flips the same observables. The weight alo
 likely, two starts often find different solutions with the same number of errors. For [[144,12,12]] with 12 rounds and
 p = 5e-3, one to six starts leave 401, 265, 190, 172, 153 and 144 failures of 10,000 shots. Twelve starts leave 124, in 1.2
 times the time.
+
+**How far the elimination goes.** The search can only use columns that are combinations of the pivots. More pivots make more
+columns candidates, and the elimination and the search take longer. A single start takes all pivots, as other
+implementations do. With several starts, small codes gain little from it. Models with more than 800 detectors gain much, and get
+a tenth as many further pivots as they have detectors. Failures on the same shots, and CPU time per shot:
+
+| Circuit | p | Shots | No further pivots | A tenth of the detectors | More |
+|---|---|---|---|---|---|
+| [[288,12,18]], 18 rounds, SD6 | 5.5e-3 | 3,000 | 108, 13 ms | 68, 19 ms | 59, 31 ms (600) |
+| [[144,12,12]], 12 rounds, uniform | 5e-3 | 10,000 | 144, 0.9 ms | 105, 1.3 ms | 93, 4.6 ms (400) |
+| [[72,12,6]], 6 rounds, uniform | 5e-3 | 20,000 | 1,242, 0.09 ms | | 1,171, 0.15 ms (32) |
+| [[225,9]] hypergraph product, 4 rounds, uniform | 4e-3 | 5,000 | 389, 0.44 ms | | 380, 0.61 ms (64) |
+| color code, distance 7, 7 rounds, uniform | 5e-3 | 2,000 | 64, 0.25 ms | | 62, 1.1 ms (64) |
+| [[90,8,10]], 10 rounds, SD6, a single start | 2e-3 | 30,000 | 47, 0.03 ms | | 27, 0.06 ms (all) |
+
+The text and the table on the starts above and the next table were measured without further pivots.
 
 **Five rounds or twenty.** Large bicycle codes gain much by more rounds of BP. Others gain little, or even fail more often if
 all starts have more rounds. So models with more than 1000 detectors have five rounds in the first three starts and twenty
@@ -118,7 +134,7 @@ default of stimbposd; and with min-sum.
 |---|---|---|---|---|---|---|
 | [[72,12,6]], 6 rounds | 5e-3 | 2,000 | 127, 0.10 ms | 135, 45 ms | 171, 29 ms | 234, 14 ms |
 | the same with SI1000 | 3e-3 | 5,000 | 217, 0.07 ms | 250, 41 ms | 291, 25 ms | 372, 12 ms |
-| [[144,12,12]], 12 rounds | 5e-3 | 1,000 | 14, 1.0 ms | 45, 640 ms | 64, 700 ms | 87, 600 ms |
+| [[144,12,12]], 12 rounds | 5e-3 | 1,000 | 8, 1.2 ms | 45, 640 ms | 64, 700 ms | 87, 600 ms |
 | [[225,9]] hypergraph product, 4 rounds | 4e-3 | 1,000 | 81, 0.5 ms | 146, 400 ms | 201, 310 ms | 206, 200 ms |
 | color code, distance 7, 7 rounds | 5e-3 | 2,000 | 64, 0.3 ms | 40 in the first 1,000, 1,100 ms * | 99, 100 ms | 219, 57 ms |
 | surface code, distance 7, 7 rounds | 7e-3 | 2,000 | 35, 0.3 ms | 17 in the first 1,000, 740 ms * | 43, 190 ms | 60, 100 ms |
@@ -145,8 +161,8 @@ On 20,000 shots of the surface code of distance 7 with p = 5e-3, it fails 85 tim
 correlations 102 times. PyMatching is 14 times as fast there.
 
 **What is left.** If the errors that happened are less likely than the solution, no decoder that looks for the most likely
-errors can be right. This is so for 89 % of the failures of [[72,12,6]] at p = 5e-3 (1,252 of 20,000 shots), for 66 % of those
-of [[144,12,12]] (151 of 10,000), and for 92 % of those of the [[225,9]] code at p = 4e-3 (402 of 5,000). Every single fault
+errors can be right. This is so for 89 % of the failures of [[72,12,6]] at p = 5e-3 (1,252 of 20,000 shots), for 75 % of those
+of [[144,12,12]] (185 of 16,000), and for 92 % of those of the [[225,9]] code at p = 4e-3 (402 of 5,000). Every single fault
 is corrected in the circuits of distance 3 or more that we tried: [[18,4,4]], [[58,16,3]], [[72,12,6]], [[98,18,4]], the toric
 code of distance 3, and surface and color codes, with SD6 and SI1000 noise.
 

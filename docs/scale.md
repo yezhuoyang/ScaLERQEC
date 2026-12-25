@@ -258,7 +258,7 @@ its decoders differ in the kind of belief propagation and in what follows it:
 |---|---|---|---|---|---|---|
 | [[72,12,6]], 6 rounds, uniform, 0.005 | 2,000 | 127, 0.10 ms | 135, 45 ms | 171, 29 ms | 234, 14 ms | 270, 12 ms |
 | the same, SI1000, 0.003 | 5,000 | 217, 0.07 ms | 250, 41 ms | 291, 25 ms | 372, 12 ms | 448, 10 ms |
-| [[144,12,12]], 12 rounds, uniform, 0.005 | 1,000 | 14, 1.0 ms | 45, 640 ms | 64, 700 ms | 87, 600 ms | 136, 110 ms |
+| [[144,12,12]], 12 rounds, uniform, 0.005 | 1,000 | 8, 1.2 ms | 45, 640 ms | 64, 700 ms | 87, 600 ms | 136, 110 ms |
 | [[225,9]] hypergraph product, 4 rounds, uniform, 0.004 | 1,000 | 81, 0.5 ms | 146, 400 ms | 201, 310 ms | 206, 200 ms | 325, 97 ms |
 | color code d = 7, 7 rounds, uniform, 0.005 | 2,000 | 64, 0.3 ms | 40 in the first 1,000 (ours 30), 1,100 ms | 99, 100 ms | 219, 57 ms | 196, 42 ms |
 
@@ -270,7 +270,8 @@ sixteenth of their time ([some of these comparisons](../QEPG/engine/README.md#th
 
 It starts belief propagation up to six times, with five iterations each. If a circuit has more than 1000 detectors, or no errors in the
 gates, the last three starts have twenty. This halves the failures of [[288,12,18]] with 18 rounds at p = 0.005 (43 instead of 80 of
-5,000), and shots with many faults take up to 1.8 times as long. `BpOsd(circuit.detector_error_model(), iterations=...)` of
+5,000), and shots with many faults take up to 1.8 times as long. With more than 800 detectors, ordered statistics decoding looks at more
+errors, which saves another third of the failures (68 instead of 108 of 3,000 at p = 0.0055) for 1.5 times the time. `BpOsd(circuit.detector_error_model(), iterations=...)` of
 `scalerqec.bp_osd` is a decoder with other numbers.
 
 Where matching works, it is the fastest. Surface code with d = 7, 7 rounds, SD6, p = 0.005:

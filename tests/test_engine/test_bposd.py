@@ -174,7 +174,7 @@ def seen(matrix, errors):
 def test_a_circuit_against_the_oracle(name):
     """With the default options, and with one start, which takes all further pivots."""
     checks, flips, p = matrices(model(name))
-    for options, *same in (({}, [5] * 6, SCALE, 20, 32), (dict(iterations=9, scale=0.7, order=3), [9], [0.7], 3, ALL)):
+    for options, *same in (({}, [5] * 6, SCALE, 20, 0), (dict(iterations=9, scale=0.7, order=3), [9], [0.7], 3, ALL)):
         rng, decoder, oracle = np.random.default_rng(1), BpOsd(model(name), **options), Oracle(checks, flips, p, *same)
         for faults in (1, 3, 8, 30):
             fired = seen(checks, rng.choice(len(p), (15, faults), p=p / p.sum()))
@@ -427,9 +427,10 @@ def test_large_codes_need_more_iterations():
 
 
 def test_iterations_of_the_starts(monkeypatch):
-    """The fourth start and those after it take more of them if the model is large, or without errors in the gates."""
+    """The fourth start and those after it take more of them if the model is large, or without errors in the gates. Then large models
+    also have further pivots, and a single start has all."""
     seen_by_engine = []
-    monkeypatch.setattr(_engine, "BpOsd", lambda *arguments: seen_by_engine.append(arguments[5:7]))
+    monkeypatch.setattr(_engine, "BpOsd", lambda *arguments: seen_by_engine.append((*arguments[5:7], arguments[8])))
 
     def dem(detectors, errors):  # each of them flips other detectors
         return stim.DetectorErrorModel("\n".join(f"error(0.1) D{k % detectors} D{(k + 1 + k // detectors) % detectors}" for k in range(errors)))
@@ -437,8 +438,12 @@ def test_iterations_of_the_starts(monkeypatch):
     small, sparse, large = dem(1000, 4000), dem(1000, 3999), dem(1001, 4004)
     for model, options in ((small, {}), (sparse, {}), (large, {}), (large, dict(scale=0.8)), (large, dict(scale=[0.8] * 4)), (large, dict(iterations=7)), (large, dict(iterations=[1, 2], scale=[0.6, 1]))):
         BpOsd(model, **options)
-    assert [counts for counts, _ in seen_by_engine] == [[5] * 6, [5, 5, 5, 20, 20, 20], [5, 5, 5, 20, 20, 20], [5], [5, 5, 5, 20], [7] * 6, [1, 2]]
-    assert all(len(counts) == len(scales) for counts, scales in seen_by_engine)
+    assert [counts for counts, *_ in seen_by_engine] == [[5] * 6, [5, 5, 5, 20, 20, 20], [5, 5, 5, 20, 20, 20], [5], [5, 5, 5, 20], [7] * 6, [1, 2]]
+    assert all(len(counts) == len(scales) for counts, scales, _ in seen_by_engine)
+    assert [further for *_, further in seen_by_engine] == [100, 100, 100, ALL, 100, 100, 100]
+    for model in (dem(800, 4000), dem(801, 4000), dem(800, 4000) + stim.DetectorErrorModel("detector D1500")):  # no error flips the last one
+        BpOsd(model)
+    assert [(counts, further) for counts, _, further in seen_by_engine[-3:]] == [([5] * 6, 0), ([5] * 6, 80), ([5] * 6, 0)]
 
 
 def test_errors_are_combined():
@@ -528,7 +533,7 @@ def test_options():
     results = {}
     for name, options in {"default": {}, "one": dict(scale=0.8), "list": dict(scale=[0.8]), "array": dict(scale=np.array([0.8])), "0": dict(scale=0), "iterations": dict(iterations=2), "order": dict(order=0)}.items():
         results[name] = BpOsd(model("[[58,16,3]]"), **options).decode_batch(fired)
-        engine = {"iterations": 5, "scale": SCALE, "order": 20, "further": ALL if "scale" in options else 32} | {key: [value] if np.isscalar(value) and key == "scale" else value for key, value in options.items()}
+        engine = {"iterations": 5, "scale": SCALE, "order": 20, "further": ALL if "scale" in options else 0} | {key: [value] if np.isscalar(value) and key == "scale" else value for key, value in options.items()}
         np.testing.assert_array_equal(results[name], corrections(build(checks, p, flips, **engine), fired)[:, : len(flips)])
     assert (results["one"] == results["list"]).all() and (results["one"] == results["array"]).all()
     different = [name for name in ("one", "0", "iterations", "order") if (results[name] != results["default"]).any()]
