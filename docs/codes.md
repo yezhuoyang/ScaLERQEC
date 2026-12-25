@@ -93,8 +93,9 @@ shor = codes.MeasurementCode(layers)
 print(shor.k, shor.stabilizers)
 ```
 
-Detectors compare measurements in small cells, which are found from the layers. If they do not contain all stabilizers, as here, the whole
-code is one more cell. For a large code of this kind, `cells=` with the qubits of every stabilizer is faster.
+Detectors compare measurements in small cells, which are found from the layers. If these miss a detector, as here, the whole code is one
+more cell. Stim counts how many outcomes of the circuit are certain, and there is a warning if some are neither detectors nor observables.
+For a large code of this kind, `cells=` with the qubits of every stabilizer is faster.
 
 ## Noise models
 

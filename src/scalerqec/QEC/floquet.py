@@ -14,15 +14,17 @@ respects, and comparing such a product with its earlier value detects errors. Th
 A :class:`MeasurementCode` takes the layers and finds the rest: which sets of outcomes have a certain sum, which operators are
 logical, and which outcomes belong to them. The method is the one of Gottesman and Knill, with a list of outcomes for every
 operator that is known. A measurement destroys the operators that anticommute with it. If its operator was known already, its
-outcome is certain, and this is a detector. To get detectors that are local, this is done in small cells, one by one.
+outcome is certain, and this is a detector. To get detectors that are local, this is done in small cells, one by one. Stim
+counts the certain outcomes of every circuit, so nothing is overlooked.
 """
 
 from __future__ import annotations
 
-from bisect import bisect_right
+import warnings
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from itertools import combinations
+from functools import cached_property
+from itertools import combinations, count
 from numbers import Integral
 from typing import Any, NamedTuple, Union
 
@@ -43,17 +45,14 @@ class MeasurementCode:
         layers: The layers of one period, in their order. A layer is a list of Pauli products, each written like "X0*X1" or
             {0: "X", 1: "X"}. In one layer every qubit is measured at most once.
         cells: Sets of qubits. Detectors compare measurements inside one cell. By default, the cells are what the
-            measurements of any two layers connect: in the honeycomb code, these are the hexagons. If they do not contain
-            all stabilizers, as in many subsystem codes, all qubits together are one more cell. Smaller cells are faster:
-            for a large code of this kind, give the qubits of every stabilizer.
+            measurements of any two layers connect: in the honeycomb code, these are the hexagons. If they miss detectors, as
+            in many subsystem codes, all qubits together are one more cell. For a large code of this kind it is faster to
+            give the qubits of every stabilizer.
         coordinates: The positions of the qubits. They only mark the qubits and detectors.
 
     Attributes:
         n, k: The numbers of data qubits and of logical qubits.
         stabilizers: The Pauli products inside the cells that all layers respect, written like "X0*X1*X3*X4".
-
-    Raises:
-        ValueError: If some stabilizer is not a product of stabilizers inside the cells that are given.
     """
 
     def __init__(
@@ -78,7 +77,7 @@ class MeasurementCode:
                 mine = frozenset(q for q, _ in m)
                 if not any(mine <= cell for cell in self.cells):
                     self.cells.append(mine)
-        self._settle(more=cells is None)
+        self._settle()
 
     @property
     def n(self) -> int:
@@ -125,11 +124,11 @@ class MeasurementCode:
         measure = extraction if callable(extraction) else _EXTRACTIONS[extraction](max(self.qubits) + 1)
         start = self._bases(basis, -1)
         history = _History(self, int(steps), start, self._bases(final, steps - 1))
-        observables = history.observables()
+        observables = history.solution[1]
         if len(observables) < self.k and (final is None or not observables):
             for x in "XYZ":
                 other = _History(self, int(steps), start, self._bases(x, 0))
-                found = other.observables()
+                found = other.solution[1]
                 if final is not None and found:
                     raise ValueError(f'no logical operator is known both at the beginning and at the end of these {steps} steps: final="{x}" works')
                 if len(found) > len(observables):
@@ -138,14 +137,14 @@ class MeasurementCode:
             raise ValueError(f"no logical operator is known both at the beginning and at the end of these {steps} steps: choose another basis")
         lines = [f"QUBIT_COORDS({', '.join(f'{x:g}' for x in self.coordinates[q])}) {q}" for q in self.qubits if q in self.coordinates]
         lines += _single("R", history.events[0], "[ideal]" if "start" in ideal.split() else "") + ["TICK"]
-        detectors = history.detectors()
+        detectors, observables = history.solution
         for t in range(1, history.end + 1):
             if t < history.end:
                 lines.append(measure(t - 1, history.events[t]))
             else:
                 lines += _single("M", history.events[t], "[ideal]" if "end" in ideal.split() else "")
             done = history.first[t + 1]
-            for cell, records in detectors.get(t, ()):
+            for cell, records, _ in detectors[t]:
                 lines.append(f"DETECTOR({self._where(cell, t)}) {' '.join(f'rec[{r - done}]' for r in sorted(records))}")
             lines += ["TICK"] * (t < history.end)
         total = history.first[-1]
@@ -205,44 +204,45 @@ class MeasurementCode:
             raise ValueError(f"two layers connect {largest} qubits: give the cells, such as the qubits of every stabilizer")
         return list(cells)
 
-    def _settle(self, more: bool) -> None:
-        """Follow the measurements from a state of which nothing is known, until a period adds nothing. This gives k, and
-        shows whether the cells have all stabilizers. If not, there may be one more cell."""
+    def _settle(self) -> None:
+        """Follow the measurements from a state of which nothing is known, until a period adds nothing. This gives k, the
+        stabilizers, and the operators that the measurements tell, whatever the state was. Anything else that is known comes
+        from the preparation and says something about the logical qubits."""
         known: list[int] = []
-        rank, self.settled = -1, 1
+        rank, self.settled, total = -1, 1, 0
         measurements = [[self._bits(m) for m in layer] for layer in self.layers]
         while rank < len(known):
-            rank, self.settled = len(known), self.settled + 1
-            for m in (m for layer in measurements for m in layer):
-                broken = [i for i, g in enumerate(known) if _clash(g, m)]
-                if broken:
-                    first = known[broken[0]]
-                    for i in broken[1:]:
-                        known[i] ^= first
-                    known[broken[0]] = m
-                elif _Span(known).add(m):
-                    known.append(m)
+            rank, self.settled, told, certain = len(known), self.settled + 1, [], [0] * len(self.layers)
+            for t, layer in enumerate(measurements):
+                for m in layer:
+                    broken = [i for i, g in enumerate(known) if _clash(g, m)]
+                    if broken:
+                        first = known[broken[0]]
+                        for i in broken[1:]:
+                            known[i] ^= first
+                        known[broken[0]] = m
+                    elif _Span(known).add(m):
+                        known.append(m)
+                    else:
+                        certain[t] += 1
+                told.append(_Span(known))
+            total += sum(certain)
         self.k = self.n - len(known)
-        self._tells: dict[int, _Span] = {}
+        self._told = told  # after each layer, many periods later
         history = _History(self, self.settled * len(self.layers), [], [])
         found: dict[int, None] = {}
         for cell in self.cells:
             found.update(dict.fromkeys(self._respected([x.operator for x in history.follow(cell, history.end - 1)[1]], measurements)))
         span = _Span(found)
-        if missing := [g for g in self._respected(known, measurements) if span.add(g)]:
-            if not more:
-                raise ValueError(f"the cells do not contain all stabilizers. This one is not a product of theirs: {_text(self._from_bits(missing[0]))}")
+        found.update(dict.fromkeys(g for g in self._respected(known, measurements) if span.add(g)))
+        self.stabilizers = [_text(self._from_bits(g)) for g in found]
+        ranks = history.detectors()[1]
+        if sum(ranks[t] for t in range(history.end - len(self.layers), history.end)) < sum(certain):  # the cells miss detectors
             self.cells.append(frozenset(self.qubits))
-        self.stabilizers = [_text(self._from_bits(g)) for g in [*found, *missing]]
-
-    def _told(self, steps: int) -> _Span:
-        """The operators that the measurements inside the cells tell after many periods and some more layers, whatever the state
-        was. Anything else that is known comes from the preparation and says something about the logical qubits."""
-        phase = steps % len(self.layers)
-        if phase not in self._tells:
-            history = _History(self, self.settled * len(self.layers) + phase, [], [])
-            self._tells[phase] = _Span(x.operator for cell in self.cells for x in history.follow(cell, history.end - 1)[1])
-        return self._tells[phase]
+            history.cells = self.cells
+            ranks = history.detectors()[1]
+        # How many sums are certain only once: the products of all faces of a closed surface. They are no detectors, see `logicals`.
+        self._once = total + sum(certain) - sum(ranks.values())
 
     @staticmethod
     def _respected(operators: list[int], measurements: list[list[int]]) -> list[int]:
@@ -289,11 +289,16 @@ class _Span:
         return [v for v, _ in self.pivots.values()]
 
     def reduce(self, v: int) -> tuple[int, int]:
-        """What is left of v after adding vectors of the span, and the numbers of those that sum to the difference."""
-        used = 0
-        while v and v.bit_length() in self.pivots:
-            other, others = self.pivots[v.bit_length()]
-            v, used = v ^ other, used ^ others
+        """What is left of v after adding vectors of the span, and the numbers of those that sum to the difference. Vectors
+        that differ by one of the span leave the same, and the rest of a sum is the sum of the rests."""
+        used, todo = 0, v
+        while todo:
+            size = todo.bit_length()
+            if size in self.pivots:
+                other, others = self.pivots[size]
+                v, todo, used = v ^ other, todo ^ other, used ^ others
+            else:
+                todo ^= 1 << (size - 1)
         return v, used
 
 
@@ -335,7 +340,7 @@ class _History:
     """The layers of one experiment, with the preparation (0) and the last measurement (`end`) as layers of single qubits."""
 
     def __init__(self, code: MeasurementCode, steps: int, start: list[Pauli], final: list[Pauli]) -> None:
-        self.code, self.end, self.period = code, steps + 1, len(code.layers)
+        self.code, self.end, self.period, self.cells = code, steps + 1, len(code.layers), list(code.cells)
         self.events = [start, *(code.layers[t % self.period] for t in range(steps)), final]
         self.first = [0, 0]  # the number of the first record of every layer: the preparation has none
         for layer in self.events[1:]:
@@ -369,7 +374,7 @@ class _History:
         t = 0
         while t <= stop:
             if t == self.end:
-                known = self.ordinary(known)
+                known = self.ordinary(known, t - 1)
             for i in self.near(t, cell):
                 m = self.events[t][i]
                 bits = self.code._bits(m)
@@ -409,12 +414,12 @@ class _History:
                     earlier = state, new
         return found, known
 
-    def ordinary(self, known: list[_Known]) -> list[_Known]:
-        """The products of operators that are known before the last measurement and say nothing about the logical qubits.
+    def ordinary(self, known: list[_Known], t: int) -> list[_Known]:
+        """The products of operators that are known after layer t and say nothing about the logical qubits.
 
         Let T be what the measurements alone tell. An operator that commutes with T but is not in it is logical, and is
         left out. One that does not commute with T is known from the preparation, and the next layers would destroy it."""
-        told = self.code._told(self.end - 1)
+        told = self.code._told[(t - 1) % len(self.code.layers)]
         if not any(told.reduce(x.operator)[0] for x in known):
             return known
         basis = told.basis()
@@ -422,21 +427,45 @@ class _History:
         temporary, lasting = _split(fresh, lambda x: sum(1 << i for i, g in enumerate(basis) if _clash(g, x)))
         return temporary + _split(lasting, lambda x: told.reduce(x)[0])[1]
 
-    def detectors(self) -> dict[int, list[tuple[frozenset[int], frozenset[int]]]]:
-        """For every layer: a cell, and outcomes in it that have a certain sum.
+    @cached_property
+    def solution(self) -> tuple[dict[int, list[_Certain]], list[frozenset[int]]]:
+        """The detectors of every layer, and the observables. Stim counts how many outcomes are certain. If the cells miss
+        some at the beginning or at the end, the whole code is one more cell."""
+        for more in [], [frozenset(self.code.qubits)]:
+            self.cells += more
+            detectors, ranks = self.detectors()
+            observables = self.logicals()
+            if self.end <= self.code.settled * self.period:  # in a short experiment they may still be products of local ones
+                span = _Span(sum(1 << r for r in x.records) for layer in detectors.values() for x in layer)
+                observables = [x for x in observables if span.add(sum(1 << r for r in x))]
+            missing = self._certain() - sum(ranks.values()) - len(observables) - self.code._once
+            if missing <= 0:
+                return detectors, observables
+        warnings.warn(f"{missing} certain sums of outcomes are neither detectors nor observables of this circuit", RuntimeWarning, stacklevel=4)
+        return detectors, observables
+
+    def _certain(self) -> int:
+        """The number of independent sums of outcomes that are certain."""
+        layers = [*_single("R", self.events[0], ""), *map(_direct(0), count(), self.events[1:-1]), *_single("M", self.events[-1], "")]
+        return stim.Circuit("\n".join(layers)).count_determined_measurements()
+
+    def detectors(self) -> tuple[dict[int, list[_Certain]], dict[int, int]]:
+        """For every layer: outcomes in a cell that have a certain sum, and how many of these sets are independent.
 
         There is a choice, because the sum of two such sets is another one, and cells overlap. Matching needs every outcome
         in few sets. So a set is replaced by its sum with another one, as long as it gets smaller. The other one must not be
         older: the sum of all sets of one cell is small too, but it compares the end with the beginning. A set that is the
-        sum of one or two others is left out. A sum of many is kept: this is how the faces of a closed surface depend."""
+        sum of one or two others is left out. A sum of many is kept: this is how the faces of a closed surface depend. A cell
+        of all qubits is there only for what the others miss. So it comes last, and all sums are left out."""
+        whole = frozenset(self.code.qubits)
         found: dict[int, dict[frozenset[int], tuple[int, frozenset[int]]]] = defaultdict(dict)
-        for cell in self.code.cells:
+        for cell in self.cells:
             for t, age, records in self.follow(cell, self.end)[0]:
                 if records not in found[t] or age > found[t][records][0]:
                     found[t][records] = age, cell
         out: dict[int, list[_Certain]] = defaultdict(list)
         at: dict[int, list[_Certain]] = defaultdict(list)  # by outcome
-        repeats = 0
+        repeats, ranks = 0, {}
         for t in range(1, self.end + 1):
             base = self.first[t]
             now = {(age - t, cell, frozenset(r - base for r in records)) for records, (age, cell) in found[t].items()}
@@ -446,17 +475,27 @@ class _History:
                 repeats = repeats + 1 if same and t < self.end else 0
             if repeats > 2 * self.period:  # so the choice is the one of a period ago
                 kept = [_Certain(x.cell, frozenset(r + self.whole for r in x.records), x.age + self.period) for x in out[t - self.period]]
+                ranks[t] = ranks[t - self.period]
             else:
-                order = sorted(found[t], key=lambda x: (-found[t][x][0], len(x), sorted(x)))
-                kept = self._choose([_Certain(found[t][x][1], x, found[t][x][0]) for x in order], out, at)
+                order = sorted(found[t], key=lambda x: (found[t][x][1] == whole, -found[t][x][0], len(x), sorted(x)))
+                kept, ranks[t] = self._choose([_Certain(found[t][x][1], x, found[t][x][0]) for x in order], at, base)
+            out[t] = sorted(kept, key=lambda x: (sorted(x.cell), sorted(x.records)))
             for x in kept:
-                out[bisect_right(self.first, max(x.records)) - 1].append(x)
                 for r in x.records:
                     at[r].append(x)
-        return {t: sorted(((x.cell, x.records) for x in layer), key=lambda x: (sorted(x[0]), sorted(x[1]))) for t, layer in out.items()}
+        return out, ranks
 
-    def _choose(self, new: list[_Certain], out: Mapping[int, list[_Certain]], at: Mapping[int, list[_Certain]]) -> list[_Certain]:
+    def _choose(self, new: list[_Certain], at: Mapping[int, list[_Certain]], base: int) -> tuple[list[_Certain], int]:
+        """Those of the new sets that are kept, and their rank. `base` is the first outcome of their layer.
+
+        The sets of earlier layers say everything about older outcomes. So a set is a sum of others if its outcomes of this
+        layer are."""
+
+        def newest(records: Iterable[int]) -> int:
+            return sum(1 << (r - base) for r in records if r >= base)
+
         kept: list[_Certain] = []
+        span = _Span()
         for cell, records, age in new:
             while records:
                 others = [x for r in records for x in at.get(r, ())] + [x for x in kept if x.records & records]
@@ -466,22 +505,20 @@ class _History:
                 records = best
             if not records:
                 continue
-            layer = bisect_right(self.first, min(records)) - 1
-            near = [x for t in range(layer, self.end + 1) for x in out.get(t, ()) if x.cell & cell] + [x for x in kept if x.cell & cell]
-            first = min(min(x.records) for x in [*near, _Certain(cell, records, age)])
-            rest, used = _Span(sum(1 << (r - first) for r in x.records) for x in near).reduce(sum(1 << (r - first) for r in records))
-            if rest or used.bit_count() > 2:
+            rest, used = span.reduce(newest(records))
+            if rest or (used.bit_count() > 2 and len(cell) < self.code.n):
+                span.add(newest(records))
                 kept.append(_Certain(cell, records, age))
-        return kept
+        return kept, len(span.pivots)
 
-    def observables(self) -> list[frozenset[int]]:
+    def logicals(self) -> list[frozenset[int]]:
         """The outcomes whose sum is a logical operator that is known at the beginning and at the end.
 
         For a set of measurements, let P_j be the product of its operators in the layers up to j. If P_j commutes with all
         measurements of layer j + 1, for every j, then the sum of the outcomes tells the last P_j. After `settled` periods,
-        what is known by this rule but is no product of operators that are known in the cells must be logical. The sets of
-        measurements that tell it are found in a long experiment, cut or continued to the length of this one, and completed
-        by the last measurement of the data qubits.
+        what is known by this rule but is not told by the measurements alone must be logical. The sets of measurements that tell
+        it are found in a long experiment, cut or continued to the length of this one, and completed by the last measurement
+        of the data qubits.
 
         On a closed surface, one more thing is certain: the product of all stabilizers, or of all of one kind, is the
         identity. No detector sees whether the outcomes obey this, and few faults can break it. A logical operator times such
@@ -489,11 +526,7 @@ class _History:
         any single qubit. So the cells of one qubit are left out, if the same number of logical operators remains."""
         everywhere = self._logicals(None)
         around = self._logicals(self.code.qubits[0])
-        found = around if len(around) == len(everywhere) else everywhere
-        if self.end > self.code.settled * self.period:
-            return found
-        span = _Span(sum(1 << r for r in records) for layer in self.detectors().values() for _, records in layer)
-        return [x for x in found if span.add(sum(1 << r for r in x))]  # in a short experiment it may still be a local product
+        return around if len(around) == len(everywhere) else everywhere
 
     def _logicals(self, avoid: int | None) -> list[frozenset[int]]:
         self.helpers.clear()
@@ -508,7 +541,7 @@ class _History:
                     later = ((u, c) for u in range(t + 1, begin + 1) for c in long.clashes(u, m))
                     columns.append(sum(1 << (offset[u] + c) for u, c in later))
                     chosen.append((t, i))
-        span, logicals, trivial = _Span(), [], _Span(code._told(begin).basis())
+        span, logicals, trivial = _Span(), [], _Span(code._told[-1].basis())
         for number, column in enumerate(columns):
             rest, used = span.reduce(column)
             span.add(column)
@@ -534,7 +567,8 @@ class _History:
         Those for which this is impossible are lost."""
         place = t % self.period if t < self.end else -1
         if place not in self.helpers:
-            mine = self._undisturbed(t) if t < self.end else [x for cell in self.code.cells if avoid not in cell for x in self.ordinary(self.follow(cell, t - 1)[1])]
+            local = t < self.end and len(self.cells) == len(self.code.cells)
+            mine = self._undisturbed(t) if local else [x for cell in self.cells if avoid not in cell for x in self.ordinary(self.follow(cell, t - 1)[1], t - 1)]
             mine = [x for x in mine if avoid is None or all(q != avoid for q, _ in self.code._from_bits(x.operator))]
             self.helpers[place] = mine, _Span(self._syndrome(x.operator, t) for x in mine), self.first[t]
         helpers, span, then = self.helpers[place]

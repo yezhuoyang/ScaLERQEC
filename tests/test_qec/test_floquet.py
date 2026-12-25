@@ -1,6 +1,7 @@
 """Codes made of parity measurements: the detectors and logical operators that MeasurementCode finds are correct, complete,
 independent and good for matching. The judge is Stim, which knows nothing of the method."""
 
+import random
 import re
 
 import pytest
@@ -228,8 +229,71 @@ def test_bacon_shor_without_cells(rows, columns):
     for basis in "XZ":
         ours, theirs = (sorted(sorted(t.value + 100 for t in x.targets_copy()) for x in c.memory(12, basis, final=basis).flattened() if x.name == "DETECTOR") for c in (alone, code))
         assert len(ours) == len(theirs) and sorted(map(len, ours)) == sorted(map(len, theirs))
-    with pytest.raises(ValueError, match="the cells do not contain all stabilizers. This one is not a product of theirs: X0"):
-        codes.MeasurementCode(code.layers, code.cells[1:])
+    assert codes.MeasurementCode(code.layers, code.cells[1:]).cells[-1] == alone.cells[-1]
+
+
+# The patch of arXiv:2206.12780 with 3 x 3 data qubits, and 12 ancillas. Its stabilizers change within a period.
+PENTAGONS = """
+X1*X9 X0*X11 X3*X12 X4*X17 X7*X18 X6*X20 X10 X13 X14 X15 X16 X19
+Z11*Z12 Z17*Z18
+X2*X9 X1*X11 X4*X12 X5*X17 X8*X18 X7*X20
+Z0*Z10 Z1*Z13 Z2*Z14 Z3*Z15 Z4*Z16 Z5*Z19 Z9 Z11 Z12 Z17 Z18 Z20
+X13*X14 X15*X16
+Z3*Z10 Z4*Z13 Z5*Z14 Z6*Z15 Z7*Z16 Z8*Z19
+"""
+
+
+def test_detectors_across_the_cells():
+    """The cells miss detectors here. The cell of all qubits adds them, but no sums of others, which matching could not use."""
+    code = codes.MeasurementCode([line.split() for line in PENTAGONS.split("\n") if line])
+    assert (code.n, code.k) == (21, 1) and len(code.cells[-1]) == 21
+    for basis in "ZX":
+        circuit = code.memory(30, {q: basis if q < 9 else "Z" for q in range(21)}, final={q: basis if q < 9 else "X" for q in range(21)})
+        certain, rank, declared = parities(circuit)
+        assert certain == rank == declared and distance(circuit) >= 2
+
+
+def random_code(seed):
+    """Layers of random products of one to three Pauli operators, mostly of one kind."""
+    r = random.Random(seed)
+    n = r.randint(3, 10)
+    layers = []
+    for _ in range(r.randint(1, 5)):
+        qubits, layer = r.sample(range(n), n), []
+        while qubits:
+            mine = [qubits.pop() for _ in range(min(len(qubits), r.choice([1, 2, 2, 2, 3])))]
+            kind = r.choice("XYZ")
+            if r.random() < 0.8:
+                layer.append({q: kind if r.random() < 0.8 else r.choice("XYZ") for q in mine})
+        if layer:
+            layers.append(layer)
+    return codes.MeasurementCode(layers or [["Z0"]]), r
+
+
+@pytest.mark.parametrize("part", range(4))
+def test_random_codes(part):
+    """Stim counts the certain sums of outcomes. All of them are detectors or observables, but for those that are certain only once. That no
+    declared sum is random is checked by Stim, too."""
+    tried = 0
+    for seed in range(part, 240, 4):
+        code, r = random_code(seed)
+        for basis in (None, "X"):
+            try:
+                circuit = code.memory(r.randint(2, 4 * len(code.layers) + 3), basis, final=basis)
+            except ValueError as error:
+                assert "no logical operator" in str(error)
+                continue
+            circuit.detector_error_model()
+            certain, rank, _ = parities(circuit)
+            assert rank <= certain <= rank + code._once, seed
+            tried += 1
+    assert tried > 40
+
+
+def test_what_is_missing_is_said(monkeypatch):
+    monkeypatch.setattr(_History, "_certain", lambda self: 1000)
+    with pytest.warns(RuntimeWarning, match=r"\d+ certain sums of outcomes are neither detectors nor observables"):
+        PATCH.memory(3)
 
 
 def test_stabilizer_code_with_one_layer():
