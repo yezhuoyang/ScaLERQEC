@@ -1,14 +1,17 @@
-"""Independent laws for the sparse, log-space conditional sampler."""
+"""The law of the random histories with at least `need` faults and a given Pauli weight, against every history."""
 
-import itertools
 import math
 
 import numpy as np
 import pytest
 import stim
 from scipy.special import gammaln
+from scipy.stats import chi2
 
-from scalerqec.Stratified import LinearNoiseModel
+from scalerqec.Stratified import LinearNoiseModel, conditional
+from scalerqec.Stratified.conditional import ConditionalTable
+
+from .history_referee import problem
 
 
 def parity_model(n, p):
@@ -18,176 +21,159 @@ def parity_model(n, p):
     return LinearNoiseModel(c, p)
 
 
-@pytest.mark.parametrize("n,w", [(1070, 1), (3000, 3), (3000, 0)])
-def test_underflowed_normalizers_match_binomial_and_uniform_subsets(n, w):
+def assert_same_law(observed, probabilities):
+    """Chi-square test; the rarest outcomes are taken together, so that every number is expected to be at least 5."""
+    assert not observed[probabilities == 0].any()
+    order = np.argsort(probabilities)
+    observed, expected = observed[order], probabilities[order] * observed.sum()
+    rare = max(np.count_nonzero(expected < 5), np.searchsorted(np.cumsum(expected), 5) + 1)
+    observed, expected = (np.append(x[rare:], x[:rare].sum()) for x in (observed, expected))
+    if len(expected) > 1:
+        assert chi2.sf(((observed - expected) ** 2 / expected).sum(), len(expected) - 1) > 1e-5
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_histories_have_the_conditional_law(seed):
+    p = problem(seed, most=600)
+    h, model, rng = p.histories, LinearNoiseModel(p.circuit, 0.01), np.random.default_rng(seed)
+    sizes = [len(f.weights) for f in model._factors]
+    number = np.full(math.prod(sizes), -1)
+    number[np.ravel_multi_index(h.outcomes.T, sizes)] = np.arange(len(h.outcomes))
+    limit, tested = int(h.weight.max()), 0
+    ps = np.array([0.01, 0.002, model.max_p / 2, model.max_p])
+    for need in (0, 1, 2):
+        free, by_weight = ConditionalTable(model, ps, need), ConditionalTable(model, ps, need, limit)
+        for w in (None, *range(limit + 1)):
+            table = free if w is None else by_weight
+            laws = [h.probabilities(p) * (h.faults >= need) * (True if w is None else h.weight == w) for p in ps]
+            for i, law in enumerate(laws):
+                if law.sum() >= 1e-13:
+                    assert table.logs[0, i, w or 0, need] == pytest.approx(math.log(law.sum()), abs=1e-11)
+                elif law.sum() == 0:
+                    assert table.logs[0, i, w or 0, need] < -30  # impossible, up to rounding at the largest p
+            which = rng.permutation(np.repeat([i for i, law in enumerate(laws) if law.sum() >= 1e-13], 3000))  # all p at the same time
+            histories = table.sample(which, rng, w or 0)
+            found = number[np.ravel_multi_index(model._outcomes(histories).T, sizes)]
+            np.testing.assert_array_equal((histories > 0).sum(axis=1), h.faults[found])  # nothing is lost in between
+            for i in np.unique(which):
+                assert_same_law(np.bincount(found[which == i], minlength=len(h.faults)), laws[i] / laws[i].sum())
+                tested += 1
+    assert tested > 20
+
+
+@pytest.mark.parametrize("need, weight", [(1, 1), (0, 0), (2, 2)])
+def test_the_first_fault_on_a_grid_of_random_numbers(need, weight):
+    """Without noise in the test: equally spaced numbers must find every location in proportion to its probability."""
+
+    class Grid:
+        def __init__(self):
+            self.rng, self.first = np.random.default_rng(3), True
+
+        def random(self, shape):
+            if self.first:
+                self.first = False
+                return (np.arange(shape) + 0.5) / shape
+            return self.rng.random(shape)
+
+    model = LinearNoiseModel("R 0\nX_ERROR(0.3) 0\nM(0.02) 0\nZ_ERROR(0.1) 0\nX_ERROR(0) 0\nDEPOLARIZE1(0.2) 0\nM(0.05) 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1)
+    n, q = 200_000, 0.07
+    first = ConditionalTable(model, q, need, 3).sample(n, Grid(), weight)[:, :1]
+    found = np.bincount(np.where(first > 0, model._owner[first], 6).ravel(), minlength=7)
+    chances = np.array([0.21, 0.014, 0.07, 0, 0.14, 0.035])
+    heavy = np.array([1, 0, 1, 0, 1, 0])
+    law = np.zeros((7, 4, 7))  # first fault, weight, number of faults
+    for faulty in np.ndindex(*[2] * 6):
+        faulty = np.array(faulty)
+        law[np.argmax(faulty) if faulty.any() else 6, (faulty * heavy).sum(), faulty.sum()] += np.prod(np.where(faulty, chances, 1 - chances))
+    expected = law[:, weight, need:].sum(axis=1)
+    np.testing.assert_allclose(found / n, expected / expected.sum(), atol=1.1 / n)
+
+
+@pytest.mark.parametrize("weight", [None, 1, 2])
+def test_the_outcomes_on_a_grid_of_random_numbers(weight):
+    """All fifteen errors of a pair, in proportion to their probabilities, and with a given weight only those that have it."""
+
+    class Grid:
+        def random(self, shape):
+            return (np.arange(shape[0])[:, None] + 0.5) / shape[0] if isinstance(shape, tuple) else np.full(shape, 0.5)
+
+    shares, n = np.arange(1, 16) / 1000, 100_000
+    model = LinearNoiseModel(f"R 0 1\nPAULI_CHANNEL_2({','.join(map(str, shares))}) 0 1\nM 0 1\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1)
+    expected = np.append(0, shares * [weight in (None, (a > 0) + (b > 0)) for a in range(4) for b in range(4) if a + b])
+    table = ConditionalTable(model, 0.05, 1, weight)
+    assert table.logs[0, 0, weight or 0, 1] == pytest.approx(math.log(expected.sum() / 2), abs=1e-13)
+    found = model._outcomes(table.sample(n, Grid(), weight or 0))[:, 0]
+    np.testing.assert_allclose(np.bincount(found, minlength=16) / n, expected / expected.sum(), atol=1.1 / n)
+
+
+@pytest.mark.parametrize("n, w", [(1070, 1), (3000, 3), (3000, 0)])
+def test_strata_that_floating_point_numbers_cannot_hold(n, w):
+    """n flips of probability 1/2: a stratum has the probability comb(n, w) / 2^n, down to 1e-903."""
     model = parity_model(n, 0.5)
-    table = model._suffix_table(w)
-    truth = gammaln(n + 1) - gammaln(w + 1) - gammaln(n - w + 1) - n * math.log(2)
-    assert table.logs[0, w] == pytest.approx(truth, abs=2e-10)
-    histories = np.empty((4096, n), dtype=np.uint8)
-    bits, active, misses = model._sample_stratum(
-        w,
-        len(histories),
-        np.random.default_rng(19),
-        table,
-        None,
-        outcome_buffer=histories,
-    )
-    assert np.all(histories.sum(axis=1) == w)
-    assert np.all(bits == (w % 2))
-    assert np.all(active == w)
-    assert np.all(misses == n - w)
-    # Exchangeability gives the exact hypergeometric law in the first half.
-    first = histories[:, : n // 2].sum(axis=1)
-    if w:
+    table = ConditionalTable(model, 0.5, 0, w)
+    assert table.logs[0, 0, w, 0] == pytest.approx(gammaln(n + 1) - gammaln(w + 1) - gammaln(n - w + 1) - n * math.log(2), abs=2e-10)
+    histories = table.sample(4096, np.random.default_rng(19), w)
+    outcomes = model._outcomes(histories)
+    assert (outcomes.sum(axis=1) == w).all()
+    np.testing.assert_array_equal(model._flips(histories)[:, 0], w % 2)
+    keys = model._keys(histories)
+    assert (keys[:, :2] == w).all() and (model._misses(keys) == n - w).all()
+    if w:  # all places are alike: so many of the faults are in the first half
         variance = w * 0.25 * (n - w) / (n - 1)
-        assert abs(first.mean() - w / 2) < 7 * math.sqrt(variance / len(first))
+        assert abs(outcomes[:, : n // 2].sum(axis=1).mean() - w / 2) < 5 * math.sqrt(variance / len(outcomes))
 
 
-@pytest.mark.parametrize("p", [0, 0.03, 0.2, 0.5])
-def test_full_joint_conditional_law_including_zero_weight_and_else(p):
-    model = LinearNoiseModel(
-        "R 0 1\nDEPOLARIZE2(.1) 0 1\nE(.1) X0 X1\n"
-        "ELSE_CORRELATED_ERROR(.2) Z0\nHERALDED_PAULI_CHANNEL_1(.03,.02,0,.01) 0\n"
-        "M(.1) 0 1\nOBSERVABLE_INCLUDE(0) rec[-1]",
-        0.1,
-    )
-    options = list(itertools.product(*(range(len(f.weights)) for f in model._factors)))
-    probabilities = np.array(
-        [
-            math.prod(f.probabilities(p)[a] for f, a in zip(model._factors, h))
-            for h in options
-        ]
-    )
-    weights = np.array(
-        [sum(f.weights[a] for f, a in zip(model._factors, h)) for h in options]
-    )
-    table = model._suffix_table(model.max_weight, p)
-    rng = np.random.default_rng(200)
-    for w in np.unique(weights[probabilities > 0]):
-        truth = probabilities[weights == w]
-        truth /= truth.sum()
-        histories = np.empty((12000, len(model._factors)), dtype=np.int64)
-        bits, active, misses = model._sample_stratum(
-            w, len(histories), rng, table, None, outcome_buffer=histories
-        )
-        unique, counts = np.unique(histories, axis=0, return_counts=True)
-        seen = {tuple(h): c for h, c in zip(unique, counts)}
-        observed = np.array(
-            [seen.get(h, 0) for h, ww in zip(options, weights) if ww == w]
-        ) / len(histories)
-        assert np.all(
-            abs(observed - truth)
-            <= 7 * np.sqrt(truth * (1 - truth) / len(histories)) + 7 / len(histories)
-        )
-        # Check every recorded K and miss count, not just output syndrome averages.
-        assert np.array_equal(active, np.count_nonzero(histories, axis=1))
-        expected = np.zeros_like(misses)
-        replay = np.zeros_like(bits)
-        for j, f in enumerate(model._factors):
-            replay ^= model._responses[j][histories[:, j]]
-            for r, rate in enumerate(f.rates):
-                expected[:, np.searchsorted(model.rates, rate)] += (
-                    ((histories[:, j] == 0) | (histories[:, j] > r + 1))
-                    if f.chain
-                    else histories[:, j] == 0
-                )
-        np.testing.assert_array_equal(misses, expected)
-        np.testing.assert_array_equal(bits, replay)
+def test_tiny_probabilities():
+    model = LinearNoiseModel("R 0\nX_ERROR(1e-310) 0 0 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 1e-310)
+    table = ConditionalTable(model, 1e-310, 3)
+    assert table.logs[0, 0, 0, 3] == pytest.approx(3 * math.log(1e-310), rel=1e-13)
+    np.testing.assert_array_equal(table.sample(5, np.random.default_rng(1)), [[1, 2, 3]] * 5)
 
 
-def test_fixed_profile_preserves_underflowed_polynomial_and_reload(tmp_path):
-    model = parity_model(1070, 0.5)
-    profile = model.sample_profile(
-        lambda d: np.zeros((len(d), 1), dtype=bool),
-        shots_per_weight=4,
-        max_weight=1,
-        seed=3,
-    )
-    p = 0.001
-    truth = 1070 * p * (1 - p) ** 1069
-    assert profile.to_polynomial()(p) == pytest.approx(truth, rel=2e-10)
-    assert profile.evaluate(p).ler == pytest.approx(truth, rel=2e-10)
-    path = tmp_path / "tiny.npz"
-    profile.save(path)
-    assert type(profile).load(path).to_polynomial()(p) == pytest.approx(
-        truth, rel=2e-10
-    )
-    interval = profile.confidence_bounds(p)
-    assert interval.lower <= truth <= interval.upper
+@pytest.mark.parametrize("extreme", [0.0, 1 - 2**-53])
+@pytest.mark.parametrize("weight", [0, 1])
+def test_extreme_random_numbers_do_not_lead_to_impossible_histories(weight, extreme):
+    class Rng:
+        def random(self, shape):
+            return np.full(shape, extreme)
+
+    model = LinearNoiseModel("R 0\nX_ERROR(0) 0\nX_ERROR(.2) 0\nX_ERROR(0) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.2)
+    outcomes = model._outcomes(ConditionalTable(model, 0.2, 0, 1).sample(3, Rng(), weight))
+    np.testing.assert_array_equal(outcomes, [[0, weight, 0]] * 3)
+    for seed in range(20):  # the logarithms of many different probabilities, added up in two orders
+        noise = "\n".join(f"X_ERROR({q}) 0" for q in np.random.default_rng(seed).random(40) / 3)
+        model = LinearNoiseModel(f"R 0\n{noise}\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.2)
+        assert (model._outcomes(ConditionalTable(model, 0.2, 0, 1).sample(3, Rng(), weight)).sum(axis=1) == weight).all()
 
 
 def test_impossible_weight_is_rejected():
     model = parity_model(2, 0.5)
     with pytest.raises(ValueError, match="impossible"):
-        model._sample_stratum(
-            1, 2, np.random.default_rng(0), model._suffix_table(1, 0), None
-        )
+        ConditionalTable(model, 0.0, 0, 1).sample(2, np.random.default_rng(0), 1)
+    with pytest.raises(ValueError, match="impossible"):
+        ConditionalTable(model, 0.5, 3).sample(2, np.random.default_rng(0))
 
 
-@pytest.mark.parametrize("weight", [0, 1])
-def test_zero_uniform_endpoint_skips_impossible_fault_locations(weight):
-    class ZeroRng:
-        def random(self, size):
-            return np.zeros(size)
-
-    model = LinearNoiseModel(
-        "R 0\nX_ERROR(0) 0\nX_ERROR(.2) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.2
-    )
-    histories = np.empty((3, 2), dtype=int)
-    bits, active, _ = model._sample_stratum(
-        weight, 3, ZeroRng(), model._suffix_table(1), None, outcome_buffer=histories
-    )
-    assert not histories[:, 0].any()
-    assert np.all(histories[:, 1] == weight)
-    assert np.all(bits == weight)
-    assert np.all(active == weight)
+def test_a_table_that_does_not_fit_into_memory_is_refused(monkeypatch):
+    monkeypatch.setattr(conditional, "MOST_CELLS", 1000)
+    model = parity_model(100, 0.1)
+    ConditionalTable(model, 0.1, 1, 3)
+    with pytest.raises(ValueError, match="smaller max_weight"):
+        ConditionalTable(model, 0.1, 1, 5)
 
 
-def test_independent_replay_audit_does_not_skip_underflowed_weights():
-    from benchmark.fault_replay_oracle import ReplayOracle, audit_sampled_histories
-
-    model = parity_model(1200, 0.5)
-    assert model._suffix_table(2)[0, 2] == 0
-    audit = audit_sampled_histories(model, ReplayOracle(model.circuit, 0.5))
-    assert audit["histories_per_weight"] == {2: 4, 600: 4}
-
-
-def test_separated_p_targets_both_get_sampling_work():
-    model = parity_model(100, 0.5)
-    result = model.sample_until_accuracy(
-        lambda d: np.zeros((len(d), 1), dtype=bool),
-        [0.01, 0.49],
-        max_shots=512,
-        exact_budget=0,
-        max_seconds=None,
-        seed=17,
-    )
-    assert min(result.sample_counts) <= 2
-    assert max(result.sample_counts) >= 40
-    assert all(e.ler > 0 for e in result.estimates)
-    assert not result.converged
-
-
-def test_pilot_covers_small_strata_before_refining_only_the_peak():
-    model = parity_model(100, 0.5)
-    result = model.sample_until_accuracy(
-        lambda d: np.zeros((len(d), 1), dtype=bool),
-        [0.5],
-        max_shots=8192,
-        exact_budget=0,
-        max_seconds=None,
-        relative_error=0.01,
-        seed=19,
-    )
-    mass = model.weight_distribution(0.5)
-    omitted = 1 - sum(mass[w] for w in result.sample_counts)
-    assert omitted < 0.005
-    assert not result.converged
+def test_locations_that_must_fire_do():
+    """At the largest p one channel is certain, and nothing may skip it."""
+    model = LinearNoiseModel("R 0 1\nX_ERROR(0.1) 0\nDEPOLARIZE1(0.2) 1\nX_ERROR(0.1) 0\nM 0 1\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1)
+    assert model.max_p == pytest.approx(0.5)
+    outcomes = model._outcomes(ConditionalTable(model, model.max_p, 1).sample(4000, np.random.default_rng(5)))
+    assert (outcomes[:, 1] > 0).all()
+    assert_same_law(np.bincount(outcomes[:, 0] * 2 + outcomes[:, 2]), np.full(4, 0.25))
 
 
 @pytest.mark.parametrize("method", ["forced", "auto"])
-def test_underflowed_else_outcome_keeps_its_response_and_polynomial(method):
+def test_a_long_chain_keeps_its_last_outcome(method):
+    """69 trials of probability 0.99999, then one that matters: its probability at the reference p is 1e-345."""
     c = stim.Circuit("R 0 1")
     c.append("E", [stim.target_z(0)], 0.99999)
     for _ in range(68):
@@ -198,7 +184,12 @@ def test_underflowed_else_outcome_keeps_its_response_and_polynomial(method):
     assert model._factors[0].probabilities(model.reference_p)[-1] == 0
     model.compile_responses(method=method)
     assert model._responses[0][-1, 0]
-    profile = model.sample_profile(
-        lambda d: np.zeros((len(d), 1), dtype=bool), shots_per_weight=2, seed=23
-    )
-    assert profile.to_polynomial()(0.1) == pytest.approx(0.1 * 0.9**69, rel=2e-11)
+
+    def never(det):
+        return np.zeros((len(det), 1), bool)
+
+    sampled = model.sample_profile(never, shots_per_weight=2, seed=23, exact_budget=0)
+    exact = model.sample_profile(never, shots_per_weight=2)
+    assert exact.few.complete and not sampled.few.complete
+    for profile in (sampled, exact):
+        assert profile.to_polynomial()(0.1, extrapolate=True) == pytest.approx(0.1 * 0.9**69, rel=2e-11)

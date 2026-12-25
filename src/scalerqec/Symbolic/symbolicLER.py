@@ -1,687 +1,308 @@
-"""Exact symbolic LER computation via dynamic programming.
+"""The exact logical error rate of a small circuit: a number, and if possible a polynomial in the error probability p.
 
-This module implements the core algorithm of ScaLERQEC: computing the exact
-logical error rate (LER) as a symbolic polynomial in ``p`` (the physical
-error probability) using dynamic programming over noise sources.
+**The number, for any noise.** The noise of a circuit is a list of N channels. They are independent, and each of them
+does nothing or causes one of its errors. An error flips a fixed set of detectors and observables. The probability P(x)
+of every pattern x of flipped outputs is found by taking the channels one after the other::
 
-Algorithm overview:
+    P(x)  <-  P(channel does nothing) * P(x)  +  sum over its errors e of P(e) * P(x ^ flips of e)
 
-1. Parse a STIM circuit and build the Quantum Error Propagation Graph (QEPG).
-2. Use PyMatching to decode every possible detector outcome, building a
-   lookup table of decoder predictions.
-3. Identify which detector/observable outcomes correspond to logical errors
-   (i.e., where the true observable disagrees with the decoder prediction).
-4. Fill a 3-D DP table ``dp[i][j][v]`` where:
-   - ``i`` indexes noise sources (0 .. num_noise),
-   - ``j`` counts how many of those sources actually fired (weight),
-   - ``v`` encodes the combined detector + observable outcome as a bitmask.
-5. Sum the DP entries at outcomes that cause logical errors to obtain
-   the LER polynomial.
+The decoder is then asked once for every syndrome that can occur, and the logical error rate is the total probability of
+the patterns in which it predicts an observable wrongly. Nothing is sampled, truncated or fitted.
 
-Module-level constants:
-    MAX_degree (int): Maximum polynomial degree retained in series
-        expansions (default 200).
-    MAX_weight (int): Maximum error weight tracked in the DP table
-        (default 32).  Higher weights contribute negligibly for small ``p``.
+**The polynomial, for one error probability.** If every channel causes an error with the *same* probability p, and
+divides it among its errors in fixed proportions, then for every p ::
 
-Module-level symbols (SymPy):
-    p: Symbolic physical error probability.
-    q: ``1 - p``, the no-error probability.
-    Px, Py, Pz: Individual Pauli error probabilities under the
-        depolarizing model, each equal to ``p / 3``.
+    LER(p) = sum over w = 0 ... N of A_w (p / L)^w (1 - p)^(N - w)
+
+This is the case for uniform depolarizing noise, DEPOLARIZE1(p) everywhere (a ``pvalue``, or ``SIDNoiseModel(p)``):
+there L = 3, and A_w is the number of ways to choose w of the N places and an X, Y or Z error for each of them such that
+the decoder fails. It is also the case for ``NoiseModel(p)`` and ``SD6NoiseModel(p)``, which mix DEPOLARIZE1(p),
+DEPOLARIZE2(p) and flips with probability p (L = 15). It is not the case for models with several rates, such as
+``SI1000NoiseModel(p)`` or ``NoiseModel(p, p_meas=...)``. For them only the number is available.
+
+The A_w are whole numbers with up to hundreds of digits, and they are found without any rounding: see
+:attr:`_Case.counts`.
+
+The decoder is built once, for the noise of the calculation. LER(p) is the error rate of *this* decoder at other p.
 """
 
-from sympy import symbols, binomial, simplify, latex
-from ..Clifford.clifford import *
-from ..Clifford.stimparser import *
-from ..Clifford.QEPGpython import *
-import pymatching
-from ..QEC.noisemodel import NoiseModel
-from ..QEC.qeccircuit import StabCode
-from tqdm.auto import tqdm
+from __future__ import annotations
 
-# ----------------------------------------------------------------------
-# Physical-error model
-p = symbols("p")
-q = 1 - p  #   probability of "no error"
-Px = Py = Pz = p / 3  #   probabilities of  X  Y  Z
+import os
+from collections import Counter
+from fractions import Fraction
+from functools import cached_property
+from math import comb, lcm
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
+import numpy as np
+import stim
 
-def vec_to_idx(vec):
-    """Convert a binary vector (MSB first) to its integer index.
+from .. import qepg
+from ..decoding import Decoder
+from ..Monte.monteLER import with_noise
+from ..sampling import CircuitLike, circuit_text
 
-    Interprets the vector as a big-endian binary number.
+if TYPE_CHECKING:
+    import sympy
 
-    Example::
+    from ..QEC.noisemodel import NoiseModel
+    from ..QEC.qeccircuit import StabCode
 
-        >>> vec_to_idx((1, 0, 1))
-        5  # 1*4 + 0*2 + 1*1
-
-    Args:
-        vec (tuple[int, ...] | list[int]): Binary digits (0 or 1),
-            with the most significant bit at position 0.
-
-    Returns:
-        int: Non-negative integer representation.  Returns 0 for an
-        empty vector.
-    """
-    idx = 0
-    for bit in vec:
-        idx = (idx << 1) | bit
-    return idx
-
-
-def idx_to_vec(idx, dimension):
-    """Convert an integer index to a binary vector of fixed length.
-
-    Inverse of :func:`vec_to_idx`.  The first element of the returned
-    tuple is the most significant bit (MSB).
-
-    Example::
-
-        >>> idx_to_vec(5, 3)
-        (1, 0, 1)
-
-    Args:
-        idx (int): Non-negative integer to convert.
-        dimension (int): Length of the output binary vector.  If
-            ``dimension`` exceeds the number of significant bits,
-            the result is zero-padded on the left.
-
-    Returns:
-        tuple[int, ...]: Binary vector of length ``dimension``.
-    """
-    bits = []
-    temp_idx = idx
-    for _ in range(dimension):
-        bits.append(temp_idx & 1)
-        temp_idx >>= 1
-    return tuple(reversed(bits))
-
-
-def idx_to_bool_list(idx, dimension):
-    """Convert an integer index to a boolean list of fixed length.
-
-    Similar to :func:`idx_to_vec` but returns booleans instead of
-    integers.  Used as input to PyMatching's batch decoder.
-
-    Example::
-
-        >>> idx_to_bool_list(5, 3)
-        [True, False, True]
-
-    Args:
-        idx (int): Non-negative integer to convert.
-        dimension (int): Length of the output boolean list.
-
-    Returns:
-        list[bool]: Boolean list of length ``dimension``, MSB first.
-    """
-    bool_list = []
-    temp_idx = idx
-    for _ in range(dimension):
-        bool_list.append(True if (temp_idx & 1) else False)
-        temp_idx >>= 1
-    return list(reversed(bool_list))
-
-
-def xor_vec(vec_a, vec_b):
-    """Perform element-wise XOR (GF(2) addition) on two binary vectors.
-
-    Both vectors must have the same length.
-
-    Args:
-        vec_a (tuple[int, ...] | list[int]): First binary vector.
-        vec_b (tuple[int, ...] | list[int]): Second binary vector.
-
-    Returns:
-        tuple[int, ...]: Element-wise XOR of ``vec_a`` and ``vec_b``.
-    """
-
-    return tuple(a ^ b for a, b in zip(vec_a, vec_b))
-
-
-MAX_degree = 200
-"""int: Maximum polynomial degree retained in series expansions."""
-
-MAX_weight = 32
-"""int: Maximum error weight tracked in the DP table.
-
-Weights above this threshold are ignored; their contribution is
-negligible for realistic physical error rates.
-"""
+MAX_BITS = 22  # the largest number of outputs: all observables, and the detectors that the decoder uses
 
 
 class SymbolicLERcalc:
-    """Compute the exact logical error rate as a polynomial in ``p``.
+    """Exact logical error rates of small circuits.
 
-    This calculator builds a 3-D dynamic-programming table over all noise
-    sources in a STIM circuit to obtain the exact LER polynomial.  The
-    polynomial can then be evaluated at any physical error rate ``p`` to
-    yield an exact (not sampled) logical error rate.
+    Every ``calculate_...`` method prints and returns the logical error rate. After it, if every noise channel acts with
+    the same probability p (see the top of this module), the other methods answer questions about the same circuit and
+    decoder at any p. Nothing is kept from earlier circuits.
 
-    The typical workflow is:
+    The number of outputs, that is, of observables and of detectors that the decoder uses, is limited to 22, because
+    there is a table of all 2^22 patterns. (Matching does not use the detectors of the other basis in a memory
+    experiment.) The number of noise channels is not limited.
 
-    1. Instantiate with an optional default error rate.
-    2. Call :meth:`calculate_LER_from_file` or
-       :meth:`calculate_LER_from_StabCode` for the full pipeline, or
-       invoke the individual steps manually for finer control.
-
-    Attributes:
-        _num_detector (int): Number of detectors in the circuit.
-        _num_noise (int): Number of independent noise sources.
-        _error_rate (float): Physical error rate used during circuit
-            compilation.
-        _dp (list): 3-D DP table of shape
-            ``[num_noise+1][num_noise+1][2^(num_detectors+1)]``.
-            Each entry is a SymPy expression in ``p``.
-        _cliffordcircuit (CliffordCircuit): The compiled Clifford circuit.
-        _graph (QEPGpython): Quantum Error Propagation Graph built from
-            the circuit.
-        _all_predictions (numpy.ndarray): PyMatching decoder predictions
-            for every possible detector outcome.
-        _PROP_X (list[tuple]): Propagation vectors for X errors at each
-            noise source.
-        _PROP_Y (list[tuple]): Propagation vectors for Y errors.
-        _PROP_Z (list[tuple]): Propagation vectors for Z errors.
-        _error_row_indices (list[int]): Bitmask indices of
-            detector/observable outcomes that cause logical errors.
-        _subspace_LER (dict[int, sympy.Expr]): LER contribution from
-            each error weight subspace.
+    Args:
+        error_rate: The ``pvalue`` for calls of :meth:`calculate_LER_from_file` without one. 0 means the noise that is
+            written in the file.
+        decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD; the printed line names it. Or one of
+            the names "pymatching", "correlated" and "bposd", a function that builds a decoder from a
+            stim.DetectorErrorModel, a sinter.Decoder, or an object with ``decode_batch``; see
+            :class:`scalerqec.decoding.Decoder`.
     """
 
-    def __init__(self, error_rate=0, decoder=None):
-        """Initialize the symbolic LER calculator.
-
-        Args:
-            error_rate (float): Default physical error rate for
-                depolarizing noise injection.  Defaults to 0.
-            decoder: Any object with a ``decode_batch`` method. If
-                ``None``, a pymatching decoder is built automatically.
-        """
-        self._num_detector = 0
-        self._num_noise = 0
+    def __init__(self, error_rate: float = 0, decoder: Any = None) -> None:
         self._error_rate = error_rate
         self._decoder = decoder
-        self._dp = None
-        self._cliffordcircuit = CliffordCircuit(4)
-        self._graph = None
-        self._all_predictions = None
+        self._case: _Case | None = None
 
-        self._PROP_X = None
-        self._PROP_Y = None
-        self._PROP_Z = None
+    def calculate_LER_from_file(self, filepath: str | os.PathLike[str], pvalue: float | None = None) -> float:
+        """The logical error rate of a circuit in a Stim file.
 
-        self._error_row_indices = []
-        self._subspace_LER = {}
-
-    def get_totalnoise(self):
-        """Return the total number of independent noise sources in the circuit.
-
-        Returns:
-            int: Number of noise sources (set after parsing a circuit).
+        Args:
+            filepath: The file.
+            pvalue: Strength of uniform depolarizing noise, DEPOLARIZE1(pvalue) in front of every gate and measurement
+                on each of its qubits. It replaces noise that is written in the file. Without it, the noise in the file
+                is used.
         """
+        self._case = None  # if this circuit is refused, no answers about the last one
+        pvalue = pvalue if pvalue is not None else self._error_rate or None
+        return self._calculate(*with_noise(Path(filepath), pvalue))
+
+    def calculate_LER_from_stim_circuit(self, circuit: CircuitLike) -> float:
+        """The logical error rate of a circuit with the noise that is written in it.
+
+        Args:
+            circuit: The text of the circuit, or a stim.Circuit.
+        """
+        self._case = None
+        return self._calculate(*with_noise(circuit, None))
+
+    def calculate_LER_from_StabCode(self, qeccirc: StabCode, noise_model: NoiseModel | None = None) -> float:
+        """The logical error rate of the memory experiment of a stabilizer code.
+
+        Args:
+            qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``, once: a noise model that is
+                attached to the code is not added to it.
+            noise_model: Any noise model with a method ``apply``; None takes the one attached to the code.
+        """
+        self._case = None
+        noise_model = qeccirc.noisemodel if noise_model is None else noise_model
+        if noise_model is None:
+            raise ValueError("give a noise_model, or attach one to the code")
+        qeccirc.construct_circuit()
+        assert qeccirc.stimcirc is not None
+        noisy = noise_model.apply(qeccirc.stimcirc.without_noise())
+        return self._calculate(noisy, f"{type(noise_model).__name__}, p = {noise_model.error_rate:g}")
+
+    def _calculate(self, circuit: CircuitLike, noise: str) -> float:
+        case = _Case(circuit, self._decoder)
+        ler = case.ler()
+        self._case = case
+        print(
+            f"Exact LER = {ler:.10g} for {noise}: {len(case.channels)} noise channels, "
+            f"{len(case.seen)} detectors in use, decoder {case.decoder.name}"
+        )
+        return ler
+
+    @property
+    def _current(self) -> _Case:
+        if self._case is None:
+            raise ValueError("calculate the logical error rate of a circuit first")
+        return self._case
+
+    @property
+    def _num_noise(self) -> int:
+        return len(self._current.channels)
+
+    def get_totalnoise(self) -> int:
+        """The number N of noise channels: for uniform depolarizing noise, the number of places where an error can happen."""
         return self._num_noise
 
-    def parse_from_file(self, filepath):
-        """Load a STIM circuit from a file, compile it, and build the QEPG.
-
-        This method reads the STIM circuit string, compiles it into a
-        :class:`CliffordCircuit` with depolarizing noise injected at
-        rate :attr:`_error_rate`, counts noise sources and detectors,
-        and constructs the backward Quantum Error Propagation Graph.
-
-        Args:
-            filepath (str): Path to a file containing a STIM circuit
-                description.
-        """
-        stim_str = ""
-        with open(filepath, "r", encoding="utf-8") as f:
-            stim_str = f.read()
-
-        self._cliffordcircuit.compile_from_stim_circuit_str(stim_str)
-        self._num_noise = self._cliffordcircuit.totalnoise
-        self._num_detector = len(self._cliffordcircuit.parityMatchGroup)
-
-        self._total_detector_outcome = 1 << (self._num_detector + 1)
-
-        self._graph = QEPGpython(self._cliffordcircuit)
-        self._graph.backword_graph_construction()
-
-    def generate_pymatching_table(self):
-        """Decode every possible detector outcome using PyMatching.
-
-        Iterates over all :math:`2^{\\text{num\\_detectors}}` possible
-        detector bit-strings, runs each through the PyMatching MWPM
-        decoder, and stores the predictions in :attr:`_all_predictions`.
-
-        This table is later used by :meth:`calc_error_row_indices` to
-        determine which outcomes lead to logical errors.
-        """
-        # Configure a decoder using the noisy circuit.
-        if self._decoder is not None:
-            decoder = self._decoder
-        else:
-            from ..QEC.noisemodel import SIDNoiseModel
-
-            noisy_stim = SIDNoiseModel(self._error_rate).inject_noise(
-                self._cliffordcircuit.stimcircuit
-            )
-            detector_error_model = noisy_stim.detector_error_model(decompose_errors=False)
-            decoder = pymatching.Matching.from_detector_error_model(detector_error_model)
-
-        all_inputs = []
-
-        # print("Total detector outcome: ", 1<<self._num_detector)
-        for i in range(0, 1 << self._num_detector):
-            # print("i=",i)
-            # print(1<<self._num_detector)
-            # Convert the integer to a list of booleans
-            bool_list = idx_to_bool_list(i, self._num_detector)
-            # Print the list of booleans
-            all_inputs.append(bool_list)
-        # print(all_inputs)
-        self._all_predictions = decoder.decode_batch(all_inputs)
-
-    def calc_error_row_indices(self):
-        """Identify detector/observable outcomes that cause logical errors.
-
-        For each of the :math:`2^{\\text{num\\_detectors}+1}` possible
-        combined (detector, observable) outcomes, compares the true
-        observable bit with the decoder's predicted observable.  Outcomes
-        where they disagree are logical errors; their bitmask indices
-        are stored in :attr:`_error_row_indices`.
-
-        Must be called after :meth:`generate_pymatching_table`.
-        """
-        self._error_row_indices = []
-        for row in range(0, self._total_detector_outcome):
-            full_bool_list = idx_to_bool_list(row, self._num_detector + 1)
-            """
-            Get the current observable outcome represented by 
-            the row index.
-            """
-            current_obs = full_bool_list[-1]
-            ind_no_obs = vec_to_idx(full_bool_list[:-1])
-            """
-            Return the exact prediction result from the decoder, which
-            is computed by function generate_pymatching_table(self)
-            """
-            real_obs = self._all_predictions[ind_no_obs][0]
-            if current_obs != real_obs:
-                self._error_row_indices.append(row)
-
-        # print(self._error_row_indices)
-
-    def initialize_single_pauli_propagation(self):
-        """Precompute error propagation vectors for every noise source.
-
-        For each noise source index, computes the detector/observable
-        outcome vector that results from a single X, Y, or Z error at
-        that location propagating through the QEPG.  Results are stored
-        in :attr:`_PROP_X`, :attr:`_PROP_Y`, and :attr:`_PROP_Z` as
-        tuples of binary digits.
-        """
-        self._PROP_X = []
-        self._PROP_Y = []
-        self._PROP_Z = []
-        for noiseidx in range(self._num_noise):
-            self._PROP_X.append(tuple(self._graph.sample_x_error(noiseidx)))
-            self._PROP_Y.append(tuple(self._graph.sample_y_error(noiseidx)))
-            self._PROP_Z.append(tuple(self._graph.sample_z_error(noiseidx)))
-
-    def initialize_dp(self):
-        """Allocate and zero-initialize the 3-D DP table.
-
-        Creates a table of shape
-        ``[num_noise+1][num_noise+1][2^(num_detectors+1)]``
-        with all entries set to 0.  Must be called before
-        :meth:`dynamic_calculation_of_dp`.
-        """
-        self._dp = [
-            [[0] * self._total_detector_outcome for _ in range(self._num_noise + 1)]
-            for _ in range(self._num_noise + 1)
-        ]
-
-    def verify_table(self, i):
-        """Verify that DP row ``i`` is a valid probability distribution.
-
-        Asserts that the sum of ``dp[i][j][v]`` over all weights ``j``
-        and all outcome vectors ``v`` equals 1 (after symbolic
-        simplification).  Useful as a sanity check during development.
-
-        Args:
-            i (int): The noise-source index (row) to verify.
+    def evaluate_LER(self, pval: float) -> float:
+        """LER(pval), by the polynomial and without rounding errors.
 
         Raises:
-            AssertionError: If the probabilities do not sum to 1.
+            ValueError: If the noise has no single p, as explained at the top of this module.
         """
-        sum = 0
-        for j in range(0, i + 1):
-            for vec_index in range(self._total_detector_outcome):
-                sum += self._dp[i][j][vec_index]
-            # print(self._dp[i][j][vec_index])
-        sum = simplify(sum)
-        # print(i,sum)
-        assert sum == 1
+        return self._current.polynomial_at(pval, range(self._num_noise + 1))
 
-    def dynamic_calculation_of_dp(self):
-        """Fill the DP table using the recurrence relation.
+    def evaluate_LER_subspace(self, pval: float, weight: int) -> float:
+        """The part of LER(pval) in which exactly ``weight`` channels cause an error: P(weight and failure)."""
+        return self._current.polynomial_at(pval, [self._checked(weight)])
 
-        Implements the core recurrence:
+    def subspace_LER(self, weight: int) -> Fraction:
+        """P(failure | exactly ``weight`` channels cause an error), which does not depend on p: A_w / (C(N, w) L^w)."""
+        share, count = self._current.counts
+        return Fraction(count[self._checked(weight)], comb(self._num_noise, weight) * share**weight)
 
-        .. math::
+    def polynomial(self) -> sympy.Expr:
+        """LER(p) as a SymPy polynomial in the symbol p, with exact rational coefficients."""
+        import sympy
 
-            dp[i][j][v] = q \\cdot dp[i-1][j][v]
-                + P_X \\cdot dp[i-1][j-1][v \\oplus \\text{prop}_X(i)]
-                + P_Y \\cdot dp[i-1][j-1][v \\oplus \\text{prop}_Y(i)]
-                + P_Z \\cdot dp[i-1][j-1][v \\oplus \\text{prop}_Z(i)]
+        share, count = self._current.counts
+        n, p = self._num_noise, sympy.Symbol("p")
+        # (p / L)^w (1 - p)^(N - w) has the coefficient (-1)^(k - w) C(N - w, k - w) / L^w at p^k
+        terms = []
+        for k in range(n + 1):
+            c = sum(Fraction((-1) ** (k - w) * comb(n - w, k - w) * count[w], share**w) for w in range(k + 1))
+            terms.append(sympy.Rational(c.numerator, c.denominator) * p**k)
+        return sympy.Add(*terms)
 
-        where ``dp[i][j][v]`` is the probability that the first ``i``
-        noise sources produce exactly ``j`` errors and the combined
-        detector/observable outcome is ``v``.
+    def _checked(self, weight: int) -> int:
+        if not 0 <= weight <= self._num_noise:
+            raise ValueError(f"weight is {weight}, but there are {self._num_noise} noise channels")
+        return weight
 
-        Uses bitmask XOR for propagation (instead of tuple-based
-        ``xor_vec``) for performance.  Weights above
-        :data:`MAX_weight` are skipped.
 
-        Must be called after :meth:`initialize_single_pauli_propagation`.
-        Calls :meth:`initialize_dp` internally.
+class _Case:
+    """One noisy circuit with a decoder.
+
+    A pattern of flipped outputs is a number: one bit for every detector in use, then one for every observable.
+    """
+
+    def __init__(self, circuit: CircuitLike, decoder: Any):
+        text = circuit_text(circuit)
+        if (written := stim.Circuit(text)) == written.without_noise():
+            raise ValueError("without noise nothing fails, and a decoder has nothing to go by: choose an error rate above 0")
+        self.decoder = Decoder(text, decoder)
+        detectors, observables = self.decoder.num_detectors, self.decoder.num_observables
+        if observables == 0:
+            raise ValueError("the circuit has no observable, so it cannot fail")
+        self.seen = np.flatnonzero(self.decoder.sees)
+        self.bits = len(self.seen) + observables
+        if self.bits > MAX_BITS:
+            raise ValueError(f"{self.bits} detectors and observables are too many for the exact method (limit {MAX_BITS})")
+        place = {output: i for i, output in enumerate([*self.seen.tolist(), *range(detectors, detectors + observables)])}
+        faults = qepg.compile_QEPG(text).faults()
+        channels: dict[int, dict[int, float]] = {}  # of every channel: pattern -> probability
+        for i, (c, p) in enumerate(zip(faults["channel"].tolist(), faults["probability"].tolist())):
+            flipped = faults["bits"][faults["start"][i] : faults["start"][i + 1]].tolist()
+            channel, pattern = channels.setdefault(c, {}), sum(1 << place[x] for x in flipped if x in place)
+            channel[pattern] = channel.get(pattern, 0.0) + p
+        self.channels = list(channels.values())
+
+    def ler(self) -> float:
+        """The logical error rate, by the recursion at the top of this module. All terms are positive: no digits are lost."""
+        index = np.arange(1 << self.bits)
+        table = (index == 0).astype(float)
+        for channel in self.channels:
+            quiet = max(0.0, 1 - sum(channel.values()))
+            table = quiet * table + sum(p * table[index ^ pattern] for pattern, p in channel.items())
+        return float(table[self._wrong(table > 0)].sum())
+
+    @cached_property
+    def counts(self) -> tuple[int, list[int]]:
+        """L and [A_0 ... A_N] of the polynomial.
+
+        One could use the recursion of `ler` with a list of N + 1 whole numbers for every pattern. But these lists soon
+        take gigabytes, and MacWilliams' identity gives the same numbers: for m output bits,
+
+            sum over w of A_w z^w = 2^-m * sum over s of F(s) * product over the channels of (1 + v(s) z).
+
+        Here s runs over all 2^m sets of outputs, F(s) is the sum of (-1)^(s . x) over the patterns x for which the
+        decoder fails, and v(s) is the sum of (-1)^(s . flips) over the errors of a channel, in units of p / L.
         """
-        MAX_I = self._num_noise
+        channels = self._whole_numbers()
+        share, n = sum(channels[0].values()), len(channels)
+        index = np.arange(1 << self.bits)
+        possible = index == 0
+        for channel in channels:
+            possible = np.any([possible, *(possible[index ^ x] for x in channel)], axis=0)
+        transform = self._wrong(possible).astype(float)  # whole numbers up to 2^44: exact
+        for i in range(self.bits):
+            pairs = transform.reshape(-1, 2, 1 << i)
+            transform = np.stack([pairs[:, 0] + pairs[:, 1], pairs[:, 0] - pairs[:, 1]], axis=1)
+        # A product depends only on how many channels have each value of v, and there are few values.
+        channels_with: dict[int, np.ndarray] = {}
+        for errors, times in Counter(frozenset(channel.items()) for channel in channels).items():
+            v = sum(k * (1 - 2 * (np.bitwise_count(index & x) & 1).astype(np.int64)) for x, k in errors)
+            for value in (np.flatnonzero(np.bincount(v + share)) - share).tolist():
+                channels_with[value] = channels_with.get(value, 0) + times * (v == value)
+        powers, place = np.unique(np.stack(list(channels_with.values()), axis=1), axis=0, return_inverse=True)
+        factor = np.bincount(place.ravel(), transform.ravel()).tolist()
+        # Take z = 2^shift, larger than every A_w: then the A_w are the digits of the result.
+        shift = ((share + 1) ** n).bit_length()
+        products = {tuple(row): int(f) for row, f in zip(powers.tolist(), factor) if f}
+        total = _sum_of_products(products, list(channels_with), shift) >> self.bits
+        return share, [total >> shift * w & (1 << shift) - 1 for w in range(n + 1)]
 
-        self.initialize_dp()
-        col_size = self._num_detector + 1
-
-        # Precompute bit masks for X,Y,Z propagation if not already done
-        # (do this once in __init__ ideally)
-        if not hasattr(self, "_PROP_X_mask"):
-            # First time: build from PROP_* vectors
-            self._PROP_X_mask = [int(vec_to_idx(v)) for v in self._PROP_X]
-            self._PROP_Y_mask = [int(vec_to_idx(v)) for v in self._PROP_Y]
-            self._PROP_Z_mask = [int(vec_to_idx(v)) for v in self._PROP_Z]
-        else:
-            # If these were created earlier as numpy scalars, normalize them
-            self._PROP_X_mask = [int(m) for m in self._PROP_X_mask]
-            self._PROP_Y_mask = [int(m) for m in self._PROP_Y_mask]
-            self._PROP_Z_mask = [int(m) for m in self._PROP_Z_mask]
-
-        dp = self._dp
-        total = self._total_detector_outcome
-
-        PROP_X_mask = self._PROP_X_mask
-        PROP_Y_mask = self._PROP_Y_mask
-        PROP_Z_mask = self._PROP_Z_mask
-
-        # (1-p)**i computed incrementally
-        no_error_pow = 1  # (1-p)**0
-        for i in tqdm(range(0, MAX_I + 1), desc="Dynamic DP rows", unit="row"):
-            dp[i][0][0] = no_error_pow
-            no_error_pow *= 1 - p
-
-            j_max = min(i, MAX_weight)
-            prev_i = i - 1
-
-            if i == 0:
-                continue
-
-            mask_X = PROP_X_mask[prev_i]
-            mask_Y = PROP_Y_mask[prev_i]
-            mask_Z = PROP_Z_mask[prev_i]
-
-            for j in range(1, j_max + 1):
-                prev_j = j - 1
-                dp_prev_same = dp[prev_i][j]
-                dp_prev_less = dp[prev_i][prev_j]
-                dp_curr = dp[i][j]
-
-                for vec_idx in range(total):
-                    # 1) no-error branch
-                    acc = q * dp_prev_same[vec_idx]
-
-                    # 2) error branches (only if j>=1, but loop starts at 1)
-                    prev_idx_X = vec_idx ^ mask_X
-                    prev_idx_Y = vec_idx ^ mask_Y
-                    prev_idx_Z = vec_idx ^ mask_Z
-
-                    acc += Px * dp_prev_less[prev_idx_X]
-                    acc += Py * dp_prev_less[prev_idx_Y]
-                    acc += Pz * dp_prev_less[prev_idx_Z]
-
-                    # No simplify here; keep as-is
-                    dp_curr[vec_idx] = acc
-
-    # def dynamic_calculation_of_dp(self):
-    #     # ----------------------------------------------------------------------
-    #     # DP tables
-    #     MAX_I = self._num_noise
-    #     self.initialize_dp()
-
-    #     col_size=self._num_detector+1
-    #     # ----------------------------------------------------------------------
-    #     # Fill   dp[i][j][·]   using the recurrence in Eq. (1)
-    #     for i in tqdm(range(0, MAX_I+1),desc="Dynamic DP rows", unit = "row"):
-    #         self._dp[i][0][0] = (1-p)**i
-
-    #         for j in range(1, i+1):           # j ≤ i
-    #             if j > MAX_weight:
-    #                 continue
-
-    #             #print("MAX_I=",MAX_I,"i=",i,"j=",j)
-    #             for vec_idx in range(self._total_detector_outcome):
-
-    #                 vec = idx_to_vec(vec_idx,col_size)
-
-    #                 # 1) “no error’’ branch
-    #                 acc = q * self._dp[i-1][j][vec_idx]
-
-    #                 if j >= 1:
-    #                     for (prob, prop) in ((Px, self._PROP_X[i-1]),
-    #                                         (Py, self._PROP_Y[i-1]),
-    #                                         (Pz, self._PROP_Z[i-1])):
-
-    #                         prev_vec = xor_vec(prop, vec)
-    #                         acc += prob * self._dp[i-1][j-1][ vec_to_idx(prev_vec) ]
-
-    #                 self._dp[i][j][vec_idx] = simplify(acc)
-    #         # if MAX_weight>=self._num_noise:
-    #         #     self.verify_table(i)
-
-    def calculate_LER_brute_force(self):
-        """Compute the exact LER by brute-force enumeration.
-
-        Enumerates all :math:`4^N` possible Pauli error patterns
-        (I, X, Y, Z at each noise source) and sums the probability
-        of patterns that cause a logical error.
-
-        Note:
-            Not yet implemented.  Use :meth:`dynamic_calculation_of_dp`
-            followed by :meth:`calculate_LER` instead.
-        """
-        pass
-
-    def calculate_LER(self):
-        """Sum DP entries at error rows to obtain the LER polynomial.
-
-        Iterates over all error weights (1 .. num_noise) and sums the
-        DP entries ``dp[num_noise][weight][row]`` for each row in
-        :attr:`_error_row_indices`.  The per-weight contributions are
-        stored in :attr:`_subspace_LER` and the total LER polynomial
-        is stored in :attr:`_ler`.
-
-        Must be called after :meth:`dynamic_calculation_of_dp` and
-        :meth:`calc_error_row_indices`.
-
-        Returns:
-            sympy.Expr: The LER as a symbolic polynomial in ``p``,
-            simplified and expanded.
-        """
-        self._ler = 0
-        for weight in range(1, self._num_noise + 1):
-            subLER = 0
-            for rowindex in self._error_row_indices:
-                subLER += self._dp[self._num_noise][weight][rowindex]
-
-            self._subspace_LER[weight] = simplify(subLER)
-            self._ler += simplify(subLER)
-        self._ler = simplify(self._ler).expand()
-        # LER=LER.series(p, 0, MAX_degree).removeO()    # no .expand()
-
-        print("LER polynomial: ", latex(self._ler))
-        return self._ler
-
-    def evaluate_LER(self, pval):
-        """Evaluate the LER polynomial at a specific physical error rate.
-
-        Args:
-            pval (float): The physical error rate to substitute for ``p``.
-
-        Returns:
-            float: The numerical logical error rate at the given ``p``.
-        """
-        return self._ler.evalf(subs={p: pval})
-
-    def evaluate_LER_subspace(self, pval, weight):
-        """Evaluate the LER contribution from a single weight subspace.
-
-        Args:
-            pval (float): The physical error rate to substitute for ``p``.
-            weight (int): The error weight subspace to evaluate.
-
-        Returns:
-            float: The numerical LER contribution from weight-``weight``
-            error patterns at the given ``p``.
-        """
-        return self._subspace_LER[weight].evalf(subs={p: pval})
-
-    def subspace_LER(self, weight):
-        """Compute the normalized subspace LER for a given error weight.
-
-        Divides the raw subspace LER (probability contributed by
-        weight-``weight`` error patterns) by the corresponding binomial
-        coefficient :math:`\\binom{N}{w} p^w (1-p)^{N-w}`, yielding
-        the conditional logical error probability given that exactly
-        ``weight`` noise sources fired.
-
-        Args:
-            weight (int): The error weight subspace.
-
-        Returns:
-            sympy.Expr: The normalized (conditional) LER polynomial
-            for the given weight, simplified and expanded.
-
-        Raises:
-            ValueError: If :meth:`calculate_LER` has not been called
-                or the given weight was not computed.
-        """
-        if weight in self._subspace_LER:
-            bernolli_coeff = (
-                binomial(self._num_noise, weight)
-                * (p**weight)
-                * ((1 - p) ** (self._num_noise - weight))
-            )
-            subspaceLER = simplify(self._subspace_LER[weight] / bernolli_coeff)
-            return subspaceLER.expand()
-        else:
+    def _whole_numbers(self) -> list[dict[int, int]]:
+        """The channels with probabilities in units of p / L, for the smallest L for which these are whole numbers."""
+        totals = [sum(channel.values()) for channel in self.channels]
+        if not totals or max(totals) > min(totals) * (1 + 1e-9):
+            rates = f"from {min(totals):g} to {max(totals):g}" if totals else "0"
             raise ValueError(
-                "Subspace LER for weight {} is not calculated.".format(weight)
+                f"there is no polynomial in one p: the channels cause errors with probabilities {rates}. "
+                "Calculate the logical error rate for every noise strength instead"
             )
+        shares = []
+        for channel, total in zip(self.channels, totals):
+            shares.append({x: Fraction(p / total).limit_denominator(1000) for x, p in channel.items()})
+            if any(abs(shares[-1][x] - p / total) > 1e-9 for x, p in channel.items()):
+                raise ValueError("there is no exact polynomial: a channel divides its errors in other than simple fractions")
+        share = lcm(*(k.denominator for channel in shares for k in channel.values()))
+        return [{x: int(k * share) for x, k in channel.items()} for channel in shares]
 
-    def calculate_LER_from_file(self, filepath, pvalue) -> float:
-        """Full pipeline: load a STIM circuit file and compute the exact LER.
+    def polynomial_at(self, p: float, weights: Any) -> float:
+        """The terms of the polynomial for the given weights, added up as one fraction of whole numbers."""
+        rate = Fraction(p if isinstance(p, (int, Fraction)) else float(p))
+        if not 0 <= rate <= 1:
+            raise ValueError("p must lie between 0 and 1")
+        (share, count), n = self.counts, len(self.channels)
+        a, d = rate.numerator, rate.denominator
+        total: int = sum(count[w] * a**w * (share * (d - a)) ** (n - w) for w in weights)
+        unit: int = (share * d) ** n
+        return total / unit
 
-        This convenience method runs the entire symbolic LER computation
-        from start to finish:
-
-        1. Parse the circuit and inject depolarizing noise at rate ``pvalue``.
-        2. Build the PyMatching decoder prediction table for all detector
-           outcomes.
-        3. Construct the QEPG and precompute error propagation vectors.
-        4. Identify detector/observable outcomes that cause logical errors.
-        5. Fill the DP table via :meth:`dynamic_calculation_of_dp`.
-        6. Sum probabilities at error rows and evaluate at ``pvalue``.
-
-        Args:
-            filepath (str): Path to the STIM circuit file.
-            pvalue (float): Physical error rate at which to evaluate the
-                LER polynomial.
-
-        Returns:
-            float: The exact logical error rate at the given physical
-            error rate.
-        """
-        self._error_rate = pvalue
-        self.parse_from_file(filepath)
-        print("---Step2: Generate the prediction table---")
-        self.generate_pymatching_table()
-        print("---Step2: construction QEPG--------------")
-        self.initialize_single_pauli_propagation()
-        print("---Step3: calculating error indices--------------")
-        self.calc_error_row_indices()
-        print("---Step4: dynamic algorithm--------------")
-        self.dynamic_calculation_of_dp()
-        self.calculate_LER()
-        return self.evaluate_LER(pvalue)
-
-    def calculate_LER_from_StabCode(
-        self, qeccirc: StabCode, noise_model: NoiseModel
-    ) -> float:
-        """Full pipeline: compute the exact LER from a StabCode object.
-
-        Similar to :meth:`calculate_LER_from_file` but accepts a
-        :class:`~scalerqec.QEC.qeccircuit.StabCode` and
-        :class:`~scalerqec.QEC.noisemodel.NoiseModel` directly,
-        avoiding the need for a circuit file on disk.
-
-        The method constructs the IR standard scheme, compiles the STIM
-        circuit, injects noise via the noise model, then runs the full
-        DP pipeline.
-
-        Args:
-            qeccirc (StabCode): A stabilizer code object describing the
-                quantum error-correcting code.
-            noise_model (NoiseModel): The noise model specifying the
-                physical error rate and noise structure.
-
-        Returns:
-            float: The exact logical error rate evaluated at the noise
-            model's error rate.
-        """
-        self._error_rate = noise_model.error_rate
-        qeccirc.construct_circuit()
-        stim_circuit = noise_model.inject_noise(qeccirc.stimcirc)
-        self._cliffordcircuit = CliffordCircuit(0)
-        self._cliffordcircuit.compile_from_noisy_stim_circuit_str(str(stim_circuit))
-
-        self._num_noise = self._cliffordcircuit.totalnoise
-        self._num_detector = len(self._cliffordcircuit.parityMatchGroup)
-        self._total_detector_outcome = 1 << (self._num_detector + 1)
-        self._graph = QEPGpython(self._cliffordcircuit)
-        self._graph.backword_graph_construction()
-
-        print("---Step1: Generate the prediction table---")
-        self.generate_pymatching_table()
-        print("---Step2: construction QEPG--------------")
-        self.initialize_single_pauli_propagation()
-        print("---Step3: calculating error indices--------------")
-        self.calc_error_row_indices()
-        print("---Step4: dynamic algorithm--------------")
-        self.dynamic_calculation_of_dp()
-        self.calculate_LER()
-        self._ler = self.evaluate_LER(self._error_rate)
-        print("Evaluated LER at p={} is {}".format(self._error_rate, self._ler))
-        return self._ler
+    def _wrong(self, possible: np.ndarray) -> np.ndarray:
+        """For every possible pattern: does the decoder predict its observables wrongly? For others the answer means nothing."""
+        size, observables = 1 << len(self.seen), self.decoder.num_observables
+        predicted = np.zeros(size, np.int64)
+        syndromes = np.flatnonzero(possible.reshape(-1, size).any(axis=0))  # PyMatching refuses some impossible ones
+        for block in np.array_split(syndromes, len(syndromes) // self.decoder.batch + 1):
+            det = np.zeros((len(block), self.decoder.num_detectors), np.uint8)
+            det[:, self.seen] = block[:, None] >> np.arange(len(self.seen)) & 1
+            answer = self.decoder(np.packbits(det, axis=1, bitorder="little"))
+            answer = np.unpackbits(answer, axis=1, count=observables, bitorder="little")
+            predicted[block] = answer @ (1 << np.arange(observables))
+        pattern = np.arange(len(possible))
+        wrong: np.ndarray = predicted[pattern % size] != pattern // size
+        return wrong
 
 
-if __name__ == "__main__":
-    tmp = SymbolicLERcalc(0.001)
-    filepath = "C:/Users/username/Documents/Sampling/stimprograms/small/simple"
-    print(tmp.calculate_LER_from_file(filepath, 0.001))
-
-    num_noise = tmp._num_noise
-
-    # for weight in range(1,11):
-    #     print("LER in the subspace {} is {}".format(weight,tmp.evaluate_LER_subspace(0.001,weight)))
-
-    for weight in range(1, 12):
-        print("SubspaceLER {} is {}".format(weight, tmp.subspace_LER(weight)))
+def _sum_of_products(products: dict[tuple[int, ...], int], values: list[int], shift: int) -> int:
+    """The sum of factor * product over j of (1 + values[j] z)^powers[j] at z = 2^shift, for products {powers: factor}."""
+    if not values:
+        return sum(products.values())
+    rest: dict[int, dict[tuple[int, ...], int]] = {}
+    for (power, *others), factor in products.items():
+        rest.setdefault(power, {})[tuple(others)] = factor
+    total = 0
+    for power in range(max(rest, default=0), -1, -1):  # Horner's rule in the first bracket
+        total += values[0] * (total << shift)
+        if power in rest:
+            total += _sum_of_products(rest[power], values[1:], shift)
+    return total

@@ -19,7 +19,6 @@ jobs:
     name: Verify release source
     runs-on: ubuntu-latest
     env:
-      OMP_NUM_THREADS: "2"
       MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@v4
@@ -34,11 +33,11 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           python -c "import os, pathlib, tomllib; version = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version']; assert os.environ['GITHUB_REF'] == 'refs/heads/main'; assert os.environ['RELEASE_TAG'] == 'v' + version, 'Publish an existing version tag from main'"
-      - run: python -m pip install . pytest pytest-cov
-      - run: python -m pytest tests --cov=scalerqec --cov-fail-under=30
+      - run: python -m pip install ".[ldpc]" pytest pytest-cov pytest-xdist
+      - run: python -m pytest tests -n auto --cov=scalerqec --cov-fail-under=30
       - run: python -m pytest tests/test_stratified/test_profile.py --cov=scalerqec --cov-report=
       - run: python -m coverage report --include="*/Stratified/profile.py" --fail-under=95
-      - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=Debug -DSCALERQEC_SANITIZE=ON
+      - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCALERQEC_SANITIZE=ON
       - run: cmake --build build/native --parallel
       - run: ctest --test-dir build/native --output-on-failure
 
@@ -81,8 +80,8 @@ jobs:
           CIBW_ARCHS_MACOS: "arm64"
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: "delvewheel repair -w {dest_dir} {wheel}"
           CIBW_TEST_REQUIRES: "pytest"
-          CIBW_TEST_COMMAND: "python -m pytest {project}/tests/test_stratified/test_profile.py {project}/tests/test_qepg/test_sampler_contracts.py {project}/tests/test_clifford/test_semantic_regressions.py"
-          CIBW_ENVIRONMENT: "OMP_NUM_THREADS=2 MPLBACKEND=Agg"
+          CIBW_TEST_COMMAND: "python -m pytest {project}/tests/test_engine/test_sampler.py {project}/tests/test_engine/test_python_layer.py {project}/tests/test_engine/test_kernels.py {project}/tests/test_stratified/test_profile.py {project}/tests/test_qepg/test_sampler_contracts.py {project}/tests/test_clifford/test_semantic_regressions.py"
+          CIBW_ENVIRONMENT: "MPLBACKEND=Agg"
 
       - name: Upload wheels
         uses: actions/upload-artifact@v4

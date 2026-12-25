@@ -1,35 +1,31 @@
-"""Stratified sampling module for logical error rate (LER) estimation.
+"""Logical error rates from shots that are sorted by the number of faults (ScaLER, arXiv:2602.04921).
 
-This package implements the ScaLER (Scalable Logical Error Rate) algorithm,
-which uses stratified sampling to efficiently estimate logical error rates
-for quantum error correction codes. Instead of brute-force Monte Carlo
-sampling, ScaLER stratifies by error weight *w*, estimates the conditional
-logical error probability P_L(w) for each weight, fits an S-curve model,
-and integrates to compute the total LER:
+If f(n) is the probability that a shot with n faults fails, then
 
-    LER = sum_w  P_L(w) * Binom(N, w) * p^w * (1-p)^(N-w)
+    logical error rate = sum over n of P(n faults) f(n).
 
-where *N* is the number of noise locations and *p* is the physical error
-rate. Efficiency depends on the code, noise family, proposal, and accuracy
-required. The experimental general-noise profiler retains additional history
-likelihoods; a single conditional failure probability per weight is insufficient
-for general nonuniform noise.
+The strength of the noise only enters through P(n faults), and f(n) can be measured however rare failures are, because
+one can sample as many shots with n faults as one likes. The shots with the same n are called a *stratum*.
 
-Main components:
-
-- :class:`Scaler` -- the primary ScaLER algorithm with time-budgeted,
-  multi-phase sampling and S-curve model fitting.
-- :class:`StratifiedLERcalc` -- legacy stratified sampler without curve
-  fitting (sample-budget-based).
-- :class:`StratifiedScurveLERcalc` -- legacy stratified sampler with
-  S-curve fitting (sample-budget-based).
-- S-curve model classes in the :mod:`models` subpackage
-  (:class:`OurScurveModel`, :class:`IBMScurveModel`, :class:`ModelFactory`).
+- :class:`Scaler`: the logical error rate of any circuit within a given time, and its S-curve, which is f(n) over n
+- :class:`ScalerLDPC`: the same with the decoder BP+OSD, whether matching would do or not. (:class:`ScalerOptimized` is an older
+  name of :class:`Scaler`.)
+- :class:`LERProfile`: f(n) with its errors. It gives the logical error rate at every strength of the noise
+- :class:`StratifiedLERcalc`, :class:`StratifiedScurveLERcalc`: the same with a given number of shots, as in older versions
+- :class:`ModelFactory`, :class:`ModelType`: the forms of S-curves, which are :class:`OnsetScurveModel`,
+  :class:`OurScurveModel` (that of the paper) and :class:`IBMScurveModel`
+- :class:`LinearNoiseModel`: the logical error rate as a function of p, for noise whose probabilities are all
+  proportional to p. It keeps the likelihoods of the sampled histories instead of f(n)
 """
 
 # Re-export high-level components for easy access
 
-from .adaptive import AccuracyControlledProfile, AccuracyEstimate
+from .certified import (
+    AccuracyControlledProfile,
+    AccuracyEstimate,
+    BernsteinProfile,
+    CertifiedProfile,
+)
 from .confidence import GeneralNoiseConfidenceBounds
 from .general_noise import GeneralNoiseEstimate, GeneralNoiseProfile, LinearNoiseModel
 
@@ -38,20 +34,23 @@ from .models import (
     IBMScurveModel,
     ModelFactory,
     ModelType,
+    OnsetScurveModel,
     OurScurveModel,
     ScurveModelBase,
 )
 from .noise_polynomial import LERPolynomial
 from .profile import LERCurve, LERProfile
 from .Scaler import Scaler
+from .ScalerLDPC import ScalerLDPC
+from .ScalerOptimized import ScalerOptimized
 from .stratifiedLER import StratifiedLERcalc
 from .stratifiedScurveLER import StratifiedScurveLERcalc
-from .uniformized import BernsteinProfile, UniformizedSampler
 
 __all__ = [
     "AccuracyControlledProfile",
     "AccuracyEstimate",
     "BernsteinProfile",
+    "CertifiedProfile",
     "GeneralNoiseConfidenceBounds",
     "GeneralNoiseEstimate",
     "GeneralNoiseProfile",
@@ -62,10 +61,12 @@ __all__ = [
     "LinearNoiseModel",
     "ModelFactory",
     "ModelType",
+    "OnsetScurveModel",
     "OurScurveModel",
     "Scaler",
+    "ScalerLDPC",
+    "ScalerOptimized",
     "ScurveModelBase",
     "StratifiedLERcalc",
     "StratifiedScurveLERcalc",
-    "UniformizedSampler",
 ]

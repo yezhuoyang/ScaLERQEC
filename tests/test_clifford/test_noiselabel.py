@@ -1,9 +1,5 @@
 """Tests for the noise labeling system (four QStab IR error types + tags)."""
 
-import json
-import pytest
-import numpy as np
-
 from scalerqec.Clifford.noiselabel import NoiseLabel, NoiseLabelMap
 from scalerqec.Clifford.clifford import CliffordCircuit
 from scalerqec.QEC.autolabel import (
@@ -76,6 +72,18 @@ class TestNoiseLabelMap:
 
         assert lm.get_tags(0) == {"ancilla_qubit", "round_0"}
         assert lm.get_indices_by_tag("ancilla_qubit") == [0]
+
+    def test_sources_do_not_share_their_tags(self):
+        """The same set for two sources: a tag for one of them used to appear on both."""
+        lm, tags, context = NoiseLabelMap(), {"data_qubit"}, {"round": 0}
+        lm.add(0, "ghost_error", tags=tags, context=context)
+        lm.add(1, "ghost_error", tags=tags, context=context)
+        lm.add_tag(0, "first")
+        lm.get_entry(0).context["round"] = 1
+        assert lm.get_tags(1) == tags == {"data_qubit"}
+        assert lm.get_entry(1).context == context == {"round": 0}
+        lm.add(1, "hook_error")  # used to raise ValueError
+        assert lm.category_counts() == {"ghost_error": 1, "hook_error": 1}
 
     def test_replace_existing(self):
         lm = NoiseLabelMap()

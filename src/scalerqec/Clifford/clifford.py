@@ -1,43 +1,27 @@
-"""Clifford circuit representation with gates, noise, measurements, and resets.
+"""Clifford circuit as a list of simple gates, noise sources, measurements and resets.
 
-This module defines the data structures for representing a Clifford quantum
-circuit and provides methods for constructing circuits either programmatically
-or by parsing STIM-format circuit strings. Each circuit tracks its gate list,
-noise sources, measurements, detector parity groups, and an observable, and
-maintains a parallel ``stim.Circuit`` object for simulation.
+A circuit is built gate by gate, or read from Stim's language. All Clifford gates and
+measurements of Stim are accepted; those that are not in the lists below are
+decomposed into these. The circuit keeps a parallel ``stim.Circuit``.
 
-Module-level constants:
-
-- ``oneQGate_`` / ``oneQGateindices``: names and index mapping for single-qubit
-  Clifford gates (H, P, X, Y, Z).
-- ``twoQGate_`` / ``twoQGateindices``: names and index mapping for two-qubit
-  gates (CNOT, CZ).
-- ``pauliNoise_`` / ``pauliNoiseindices``: names and index mapping for the
-  Pauli noise channel outcomes (I, X, Y, Z).
+- ``oneQGate_`` / ``oneQGateindices``: names and numbers of the one-qubit gates H, P (Stim's S), X, Y, Z.
+- ``twoQGate_`` / ``twoQGateindices``: names and numbers of the two-qubit gates CNOT, CZ.
+- ``pauliNoise_`` / ``pauliNoiseindices``: names and numbers of the errors I, X, Y, Z.
 """
 
 from __future__ import annotations
 
+from typing import Any, Callable, Iterable
+
 import stim
 
 
-def _parity_indices(indices):
-    """Canonical GF(2) record support, including repeated include statements."""
-    support = set()
+def _parity_indices(indices: Iterable[int]) -> list[int]:
+    """The indices that occur an odd number of times, sorted: a result that is named twice cancels."""
+    support: set[int] = set()
     for index in indices:
-        if index in support:
-            support.remove(index)
-        else:
-            support.add(index)
+        support ^= {index}
     return sorted(support)
-
-
-def _validate_legacy_observable(stim_str):
-    if stim.Circuit(stim_str).num_observables > 1:
-        raise ValueError(
-            "Legacy CliffordCircuit supports only observable index 0; "
-            "use LinearNoiseModel for multiple logical observables."
-        )
 
 
 oneQGate_ = ["H", "P", "X", "Y", "Z"]
@@ -161,6 +145,23 @@ class pauliNoise:
         )
 
 
+class RecordFlip(pauliNoise):
+    """A flip of one measurement result, such as the noise of ``M(0.01) 0``.
+
+    The qubit itself is not changed. It counts as an X error (noise type 1); Y and Z errors
+    have no meaning here.
+
+    Args:
+        noiseindex: The number of this noise source.
+        qubitindex: The measured qubit.
+        measureindex: The number of the result that is flipped.
+    """
+
+    def __init__(self, noiseindex: int, qubitindex: int, measureindex: int):
+        super().__init__(noiseindex, qubitindex)
+        self._measureindex = measureindex
+
+
 class Measurement:
     """A Z-basis measurement operation on a single qubit.
 
@@ -187,7 +188,7 @@ class Measurement:
 
 
 class Reset:
-    """A qubit reset operation that projects the qubit to the |0> state.
+    """A qubit reset operation that projects the qubit to the ``|0>`` state.
 
     A reset clears any accumulated error propagation on the qubit, since
     the qubit state is discarded and re-initialized.
@@ -238,7 +239,7 @@ class CliffordCircuit:
             list contains measurement indices whose parity should be constant
             in the absence of errors.
         observable (list[int]): Measurement indices whose parity defines the
-            logical observable.
+            logical observable. There is only one.
         stimcircuit (stim.Circuit): The equivalent STIM circuit, built in
             parallel as gates are added.
         stim_str (str | None): The raw STIM string if the circuit was compiled
@@ -249,7 +250,6 @@ class CliffordCircuit:
         self._qubit_num: int = qubit_num
         self._totalnoise: int = 0
         self._totalMeas: int = 0
-        self._totalgates: int = 0
         self._gatelists: list[
             SingleQGate | TwoQGate | pauliNoise | Measurement | Reset
         ] = []
@@ -257,10 +257,7 @@ class CliffordCircuit:
         self._index_to_noise: dict[int, pauliNoise] = {}
         self._index_to_measurement: dict[int, Measurement] = {}
 
-        # self._index_to_measurement={}
-
         self._shownoise: bool = False
-        self._syndromeErrorTable: dict[str, int] = {}
         # Store the repeat match group
         # For example, if we require M0=M1, M2=M3, then the match group is [[0,1],[2,3]]
         self._parityMatchGroup: list[list[int]] = []
@@ -270,8 +267,6 @@ class CliffordCircuit:
 
         self._stim_str: str | None = None
         self._stimcircuit: stim.Circuit = stim.Circuit()
-
-        # self._error_channel
 
     @property
     def gatelists(self) -> list:
@@ -355,13 +350,10 @@ class CliffordCircuit:
         return self._totalMeas
 
     def read_circuit_from_file(self, filename: str) -> None:
-        """Read a circuit from a plain-text gate file.
+        """Read gates from a plain-text file, one per line, and append them to this circuit.
 
-        The file format uses one operation per line. The first line must
-        declare the qubit count with ``NumberOfQubit <n>``. Subsequent
-        lines specify gates: ``cnot``, ``CZ``, ``H``, ``P``, ``X``,
-        ``Y``, ``Z``, ``M`` (measurement), or ``R`` (reset), each
-        followed by qubit indices.
+        The gates are ``cnot`` and ``CZ`` with two qubits; ``H``, ``P``, ``X``, ``Y``, ``Z``, ``M``
+        (measurement) and ``R`` (reset) with one. ``NumberOfQubit`` sets the number of qubits.
 
         Example file::
 
@@ -375,445 +367,146 @@ class CliffordCircuit:
             filename: Path to the circuit description file.
 
         Raises:
-            ValueError: If an unrecognized gate type is encountered.
+            ValueError: If a line is something else; it has the number of the line.
         """
-        with open(filename, "r") as file:
-            for line in file:
-                line = line.strip()
-                if not line:
-                    continue  # Skip empty lines
-
-                if line.startswith("NumberOfQubit"):
-                    # Extract the number of qubits
-                    self._qubit_num = int(line.split()[1])
+        gates: dict[str, Callable[..., None]] = {
+            "cnot": self.add_cnot, "CZ": self.add_cz, "H": self.add_hadamard, "P": self.add_phase, "X": self.add_paulix,
+            "Y": self.add_pauliy, "Z": self.add_pauliz, "M": self.add_measurement, "R": self.add_reset,
+        }  # fmt: skip
+        with open(filename) as file:
+            for number, line in enumerate(file, 1):
+                if not line.strip():
+                    continue
+                name, *qubits = line.split()
+                if name not in gates and name != "NumberOfQubit":
+                    raise ValueError(f"line {number}: unknown gate {name}")
+                if len(qubits) != (2 if name in ("cnot", "CZ") else 1) or not all(q.isdecimal() for q in qubits):
+                    raise ValueError(f"line {number}: wrong operands in '{line.strip()}'")
+                if name == "NumberOfQubit":
+                    self._qubit_num = int(qubits[0])
                 else:
-                    # Parse the gate operation
-                    parts = line.split()
-                    gate_type = parts[0]
-                    qubits = list(map(int, parts[1:]))
-
-                    if gate_type == "cnot":
-                        self.add_cnot(qubits[0], qubits[1])
-                    elif gate_type == "M":
-                        self.add_measurement(qubits[0])
-                    elif gate_type == "R":
-                        self.add_reset(qubits[0])
-                    elif gate_type == "H":
-                        self.add_hadamard(qubits[0])
-                    elif gate_type == "P":
-                        self.add_phase(qubits[0])
-                    elif gate_type == "CZ":
-                        self.add_cz(qubits[0], qubits[1])
-                    elif gate_type == "X":
-                        self.add_paulix(qubits[0])
-                    elif gate_type == "Y":
-                        self.add_pauliy(qubits[0])
-                    elif gate_type == "Z":
-                        self.add_pauliz(qubits[0])
-                    else:
-                        raise ValueError(f"Unknown gate type: {gate_type}")
+                    gates[name](*map(int, qubits))
 
     def compile_from_stim_circuit_str(self, stim_str: str) -> None:
-        """Parse a STIM circuit string and build a **noiseless** internal circuit.
+        """Read a circuit **without noise** in Stim's language, and place noise sources in it.
 
-        This method expects a STIM string that has already been preprocessed by
-        :func:`~scalerqec.Clifford.stimparser.rewrite_stim_code` so that each
-        line contains exactly one gate operation. It performs three passes:
-
-        1. **Index measurements** -- assigns sequential measurement indices and
-           records which line each measurement appears on.
-        2. **Extract detectors and observable** -- resolves ``DETECTOR`` and
-           ``OBSERVABLE_INCLUDE`` record references into measurement indices,
-           building :attr:`parityMatchGroup` and :attr:`observable`.
-        3. **Insert gates** -- adds each gate to the internal gate list,
-           registering noise locations (for QEPG) before every gate and
-           measurement (except resets).  The internal ``stim.Circuit`` is
-           built **noiseless**; noise must be injected afterwards via a
-           :class:`~scalerqec.QEC.noisemodel.NoiseModel`.
-
-        After all gates are inserted, :meth:`compile_detector_and_observable`
-        is called to append detector and observable instructions to the
-        internal ``stim.Circuit``.
+        There is one noise source before every qubit of every gate and of every measurement; resets
+        have none. (The same rule as in :mod:`scalerqec.qepg` and
+        :class:`~scalerqec.QEC.noisemodel.SIDNoiseModel`.) A gate that is decomposed has the noise
+        sources of the gate as written, not of its parts. :attr:`stimcircuit` is the circuit that was
+        read, without noise.
 
         Args:
-            stim_str: A normalized STIM circuit string (one gate per line).
+            stim_str: The text of the circuit. :func:`~scalerqec.Clifford.stimparser.rewrite_stim_code`
+                removes noise from a text.
 
-        Side Effects:
-            Resets and repopulates ``_gatelists``, ``_totalnoise``,
-            ``_totalMeas``, ``_parityMatchGroup``, ``_observable``,
-            ``_qubit_num``, and the internal ``stim.Circuit``.
+        Raises:
+            ValueError: If the circuit has noise, more than one logical observable, or an instruction
+                that this class cannot represent (Paulis controlled by measurement results, ``MPAD``,
+                Pauli operators in an observable).
         """
-        _validate_legacy_observable(stim_str)
-        self._totalnoise = 0
-        self._totalMeas = 0
-        self._totalgates = 0
-
-        lines = stim_str.splitlines()
-        self._gatelists = []
-        self._index_to_noise = {}
-        self._index_to_measurement = {}
-        self._measIdx_to_parityIdx = {}
-        self._stimcircuit = stim.Circuit()
-        self._stim_str = stim_str
-        output_lines = []
-        maxum_q_index = 0
-        """
-        First, read and compute the parity match group and the observable
-        """
-        parityMatchGroup = []
-        observable = []
-
-        measure_index_to_line = {}
-        measure_line_to_measure_index = {}
-        current_line_index = 0
-        current_measure_index = 0
-        _SKIP_KEYWORDS_PASS1 = {
-            "TICK",
-            "DETECTOR",
-            "QUBIT_COORDS",
-            "OBSERVABLE_INCLUDE",
-        }
-        for line in lines:
-            stripped_line = line.strip()
-            if not stripped_line:
-                current_line_index += 1
-                continue
-
-            keyword = stripped_line.split()[0].split("(")[0]
-            if keyword in _SKIP_KEYWORDS_PASS1:
-                current_line_index += 1
-                continue
-
-            tokens = stripped_line.split()
-            gate = tokens[0]
-
-            if gate == "M":
-                measure_index_to_line[current_measure_index] = current_line_index
-                measure_line_to_measure_index[current_line_index] = (
-                    current_measure_index
-                )
-                current_measure_index += 1
-
-            current_line_index += 1
-
-        current_line_index = 0
-        measure_stack: list[int] = []
-        for line in lines:
-            stripped_line = line.strip()
-            keyword = stripped_line.split()[0].split("(")[0] if stripped_line else ""
-            if keyword == "DETECTOR":
-                meas_index_str = [
-                    token.strip()
-                    for token in stripped_line.split()
-                    if token.strip().startswith("rec")
-                ]
-                meas_index = [int(x[4:-1]) for x in meas_index_str]
-                parityMatchGroup.append(
-                    [
-                        measure_line_to_measure_index[measure_stack[idx]]
-                        for idx in meas_index
-                    ]
-                )
-                current_line_index += 1
-                continue
-            elif keyword == "OBSERVABLE_INCLUDE":
-                meas_index_str = [
-                    token.strip()
-                    for token in stripped_line.split()
-                    if token.strip().startswith("rec")
-                ]
-                meas_index = [int(x[4:-1]) for x in meas_index_str]
-                observable.extend([
-                    measure_line_to_measure_index[measure_stack[idx]]
-                    for idx in meas_index
-                ])
-                current_line_index += 1
-                continue
-
-            gate = keyword
-            if gate == "M":
-                measure_stack.append(current_line_index)
-            current_line_index += 1
-
-        """
-        Insert gates (noiseless stim circuit, noise locations tracked for QEPG)
-        """
-        _1Q_GATE_MAP = {
-            "H": self.add_hadamard,
-            "S": self.add_phase,
-            "X": self.add_paulix,
-            "Y": self.add_pauliy,
-            "Z": self.add_pauliz,
-            "M": self.add_measurement,
-        }
-        _SKIP_KEYWORDS_PASS3 = {
-            "TICK",
-            "DETECTOR",
-            "QUBIT_COORDS",
-            "OBSERVABLE_INCLUDE",
-        }
-        for line in lines:
-            stripped_line = line.strip()
-            if not stripped_line:
-                continue
-
-            keyword = stripped_line.split()[0].split("(")[0]
-            if keyword in _SKIP_KEYWORDS_PASS3:
-                output_lines.append(stripped_line)
-                continue
-
-            tokens = stripped_line.split()
-            gate = tokens[0]
-
-            if gate == "CX":
-                control = int(tokens[1])
-                target = int(tokens[2])
-                maxum_q_index = max(maxum_q_index, control, target)
-                # Track noise locations for QEPG (no noise in stim circuit)
-                self._track_noise_location(control)
-                self._track_noise_location(target)
-                self.add_cnot(control, target)
-
-            elif gate in _1Q_GATE_MAP:
-                qubit = int(tokens[1])
-                maxum_q_index = max(maxum_q_index, qubit)
-                self._track_noise_location(qubit)
-                _1Q_GATE_MAP[gate](qubit)
-
-            elif gate == "R":
-                qubit = int(tokens[1])
-                maxum_q_index = max(maxum_q_index, qubit)
-                # No noise location before reset
-                self.add_reset(qubit)
-
-        """
-        Finally, compile detector and observable
-        """
-        self._parityMatchGroup = [_parity_indices(group) for group in parityMatchGroup]
-        self._observable = _parity_indices(observable)
-        self._qubit_num = maxum_q_index + 1
-        self.compile_detector_and_observable()
+        self._read(stim_str, noisy=False)
 
     def compile_from_noisy_stim_circuit_str(self, stim_str: str) -> None:
-        """Parse a **noisy** STIM circuit string, preserving its noise as-is.
+        """Read a circuit with the noise that it contains.
 
-        Unlike :meth:`compile_from_stim_circuit_str` which strips noise and
-        produces a noiseless circuit, this method keeps the noise instructions
-        already present in the STIM string. The internal ``stim.Circuit`` is
-        set to the full noisy circuit parsed directly from *stim_str*.
-
-        The gate list is built for QEPG compatibility: noise instructions in
-        the STIM string are registered as noise locations in the order they
-        appear.
-
-        This is **approach 1**: the user provides a noisy STIM circuit (e.g.
-        from ``stim.Circuit.generated(...)`` or hand-written) and the system
-        uses it directly without further noise injection.
+        The noise sources are the targets of the noise instructions in the order of the circuit: a
+        qubit of a Pauli channel or a factor of a correlated error is a :class:`pauliNoise`, and a
+        target of a noisy measurement ``M(p)`` is a :class:`RecordFlip` after the measurement. Their
+        probabilities are only in :attr:`stimcircuit`, which is the circuit that was read.
 
         Args:
-            stim_str: A STIM circuit string that already contains noise
-                instructions (DEPOLARIZE1, DEPOLARIZE2, X_ERROR, etc.)
-                as well as DETECTOR and OBSERVABLE_INCLUDE definitions.
+            stim_str: The text of the circuit.
 
-        Side Effects:
-            Resets and repopulates ``_gatelists``, ``_totalnoise``,
-            ``_totalMeas``, ``_parityMatchGroup``, ``_observable``,
-            ``_qubit_num``, and the internal ``stim.Circuit``.
+        Raises:
+            ValueError: As for :meth:`compile_from_stim_circuit_str`; heralded noise cannot be
+                represented either.
         """
-        from .stimparser import rewrite_stim_code
+        self._read(stim_str, noisy=True)
 
-        _validate_legacy_observable(stim_str)
-        self._totalnoise = 0
-        self._totalMeas = 0
-        self._totalgates = 0
-        self._gatelists = []
-        self._index_to_noise = {}
-        self._index_to_measurement = {}
-        self._measIdx_to_parityIdx = {}
-        self._stim_str = stim_str
+    def _read(self, text: str, noisy: bool) -> None:
+        circuit = stim.Circuit(text)
+        fresh = CliffordCircuit(circuit.num_qubits)  # so that a refused circuit does not leave half a circuit in self
+        observables: dict[int, list[int]] = {}
+        for instruction in circuit.flattened():
+            name = instruction.name
+            if name == "DETECTOR":
+                fresh._parityMatchGroup.append(fresh._records(instruction))
+            elif name == "OBSERVABLE_INCLUDE":
+                index = int(instruction.gate_args_copy()[0])
+                observables[index] = observables.get(index, []) + fresh._records(instruction)
+            elif name not in ("TICK", "QUBIT_COORDS", "I_ERROR", "II_ERROR"):
+                fresh._read_operation(instruction, noisy)
+        if len(observables) > 1:
+            raise ValueError(
+                f"CliffordCircuit has one logical observable, but the circuit has {len(observables)} "
+                f"({', '.join(map(str, sorted(observables)))}); scalerqec.sampling and scalerqec.rare take any number"
+            )
+        for records in observables.values():
+            fresh._observable = _parity_indices(records)
+        fresh._index_detectors()
+        fresh._stimcircuit, fresh._stim_str = circuit, text
+        fresh._error_rate, fresh._shownoise = self._error_rate, self._shownoise
+        self.__dict__.update(fresh.__dict__)
 
-        # --- Build stim circuit directly from the noisy string ---
-        self._stimcircuit = stim.Circuit(stim_str)
+    def _records(self, instruction: stim.CircuitInstruction) -> list[int]:
+        targets = instruction.targets_copy()
+        if not all(t.is_measurement_record_target for t in targets):
+            raise ValueError(f"CliffordCircuit cannot represent '{instruction}': it needs targets like rec[-1]")
+        if not all(-self._totalMeas <= t.value < 0 for t in targets):
+            raise ValueError(f"'{instruction}' refers to a result that does not exist: there are {self._totalMeas} so far")
+        return _parity_indices(self._totalMeas + t.value for t in targets)
 
-        # --- Normalize with noise preserved for gate-list iteration ---
-        normalized = rewrite_stim_code(stim_str, keep_noise=True)
-        lines = normalized.splitlines()
-
-        # ------------------------------------------------------------------
-        # Pass 1: index measurements (assign sequential measurement indices)
-        # ------------------------------------------------------------------
-        measure_index_to_line: dict[int, int] = {}
-        measure_line_to_measure_index: dict[int, int] = {}
-        _SKIP_KEYWORDS = {
-            "TICK",
-            "DETECTOR",
-            "QUBIT_COORDS",
-            "OBSERVABLE_INCLUDE",
-            "DEPOLARIZE1",
-            "DEPOLARIZE2",
-            "X_ERROR",
-            "Y_ERROR",
-            "Z_ERROR",
-            "PAULI_CHANNEL_1",
-            "PAULI_CHANNEL_2",
-            "SHIFT_COORDS",
-        }
-        current_line_index = 0
-        current_measure_index = 0
-        for line in lines:
-            stripped = line.strip()
-            if not stripped:
-                current_line_index += 1
+    def _read_operation(self, instruction: stim.CircuitInstruction, noisy: bool) -> None:
+        name, args, kind = instruction.name, instruction.gate_args_copy(), stim.gate_data(instruction.name)
+        if name == "MPAD" or name.startswith("HERALDED") or any(
+            t.is_measurement_record_target or t.is_sweep_bit_target for t in instruction.targets_copy()
+        ):
+            raise ValueError(f"CliffordCircuit cannot represent '{instruction}'")
+        if args and not noisy:
+            raise ValueError(
+                f"the circuit has noise ('{instruction}'): compile_from_noisy_stim_circuit_str keeps it, "
+                "rewrite_stim_code removes it"
+            )
+        for group in instruction.target_groups():
+            targets = [t for t in group if not t.is_combiner]
+            qubits = [t.value for t in targets]
+            channel = args and not kind.produces_measurements
+            if channel or not noisy and (kind.is_unitary or kind.produces_measurements):
+                for qubit in qubits:
+                    self._track_noise_location(qubit)
+            if channel:
                 continue
-            keyword = stripped.split()[0].split("(")[0]
-            if keyword in _SKIP_KEYWORDS:
-                current_line_index += 1
-                continue
-            tokens = stripped.split()
-            gate = tokens[0]
-            if gate == "M":
-                measure_index_to_line[current_measure_index] = current_line_index
-                measure_line_to_measure_index[current_line_index] = (
-                    current_measure_index
-                )
-                current_measure_index += 1
-            current_line_index += 1
+            if name in _GATES:
+                _GATES[name](self, *qubits)
+            else:  # signs change no error, so the parts do not need the '!' of the targets
+                part = stim.Circuit()
+                paulis = [stim.target_pauli(t.value, t.pauli_type) for t in targets if t.pauli_type != "I"]
+                part.append(name, stim.target_combined_paulis(paulis) if paulis else qubits)
+                for step in part.decomposed():
+                    if step.name not in _GATES:  # MPP X0*X0 measures nothing
+                        raise ValueError(f"CliffordCircuit cannot represent '{instruction}'")
+                    for pair in step.target_groups():
+                        _GATES[step.name](self, *(t.value for t in pair))
+            if args:
+                self._append_noise(RecordFlip(self._totalnoise, qubits[0], self._totalMeas - 1))
 
-        # ------------------------------------------------------------------
-        # Pass 2: extract detectors and observable
-        # ------------------------------------------------------------------
-        parityMatchGroup: list[list[int]] = []
-        observable: list[int] = []
-        current_line_index = 0
-        measure_stack: list[int] = []
-        for line in lines:
-            stripped = line.strip()
-            keyword = stripped.split()[0].split("(")[0] if stripped else ""
-            if keyword == "DETECTOR":
-                meas_index_str = [
-                    token.strip()
-                    for token in stripped.split()
-                    if token.strip().startswith("rec")
-                ]
-                meas_index = [int(x[4:-1]) for x in meas_index_str]
-                parityMatchGroup.append(
-                    [
-                        measure_line_to_measure_index[measure_stack[idx]]
-                        for idx in meas_index
-                    ]
-                )
-                current_line_index += 1
-                continue
-            elif keyword == "OBSERVABLE_INCLUDE":
-                meas_index_str = [
-                    token.strip()
-                    for token in stripped.split()
-                    if token.strip().startswith("rec")
-                ]
-                meas_index = [int(x[4:-1]) for x in meas_index_str]
-                observable.extend([
-                    measure_line_to_measure_index[measure_stack[idx]]
-                    for idx in meas_index
-                ])
-                current_line_index += 1
-                continue
+    def _append_noise(self, noise: pauliNoise) -> None:
+        self._gatelists.append(noise)
+        self._index_to_noise[self._totalnoise] = noise
+        self._totalnoise += 1
 
-            gate = keyword
-            if gate == "M":
-                measure_stack.append(current_line_index)
-            current_line_index += 1
+    def _append_measurement(self, qubit: int) -> None:
+        measurement = Measurement(self._totalMeas, qubit)
+        self._gatelists.append(measurement)
+        self._index_to_measurement[self._totalMeas] = measurement
+        self._measIdx_to_parityIdx[self._totalMeas] = []
+        self._totalMeas += 1
 
-        # ------------------------------------------------------------------
-        # Pass 3: build gate list (no stim circuit writes)
-        # ------------------------------------------------------------------
-        _1Q_GATE_INDEX = {
-            "H": oneQGateindices["H"],
-            "S": oneQGateindices["P"],
-            "X": oneQGateindices["X"],
-            "Y": oneQGateindices["Y"],
-            "Z": oneQGateindices["Z"],
-        }
-        _1Q_NOISE_KEYWORDS = {
-            "DEPOLARIZE1",
-            "X_ERROR",
-            "Y_ERROR",
-            "Z_ERROR",
-            "PAULI_CHANNEL_1",
-        }
-        _2Q_NOISE_KEYWORDS = {"DEPOLARIZE2", "PAULI_CHANNEL_2"}
-
-        maxum_q_index = 0
-        for line in lines:
-            stripped = line.strip()
-            if not stripped:
-                continue
-            keyword = stripped.split()[0].split("(")[0]
-            if keyword in (
-                "TICK",
-                "DETECTOR",
-                "QUBIT_COORDS",
-                "OBSERVABLE_INCLUDE",
-                "SHIFT_COORDS",
-            ):
-                continue
-
-            tokens = stripped.split()
-            gate = keyword
-
-            if gate == "CX":
-                control = int(tokens[1])
-                target = int(tokens[2])
-                maxum_q_index = max(maxum_q_index, control, target)
-                self._gatelists.append(
-                    TwoQGate(twoQGateindices["CNOT"], control, target)
-                )
-
-            elif gate in _1Q_GATE_INDEX:
-                qubit = int(tokens[1])
-                maxum_q_index = max(maxum_q_index, qubit)
-                self._gatelists.append(SingleQGate(_1Q_GATE_INDEX[gate], qubit))
-
-            elif gate == "M":
-                qubit = int(tokens[1])
-                maxum_q_index = max(maxum_q_index, qubit)
-                meas = Measurement(self._totalMeas, qubit)
-                self._gatelists.append(meas)
-                self._index_to_measurement[self._totalMeas] = meas
-                self._measIdx_to_parityIdx[self._totalMeas] = []
-                self._totalMeas += 1
-
-            elif gate == "R":
-                qubit = int(tokens[1])
-                maxum_q_index = max(maxum_q_index, qubit)
-                self._gatelists.append(Reset(qubit))
-
-            elif gate in _1Q_NOISE_KEYWORDS:
-                qubit = int(tokens[1])
-                maxum_q_index = max(maxum_q_index, qubit)
-                # Track noise location for QEPG (no stim circuit write)
-                self._track_noise_location(qubit)
-
-            elif gate in _2Q_NOISE_KEYWORDS:
-                q1 = int(tokens[1])
-                q2 = int(tokens[2])
-                maxum_q_index = max(maxum_q_index, q1, q2)
-                self._track_noise_location(q1)
-                self._track_noise_location(q2)
-
-        # ------------------------------------------------------------------
-        # Finalize: set parity groups and observable
-        # ------------------------------------------------------------------
-        self._parityMatchGroup = [_parity_indices(group) for group in parityMatchGroup]
-        self._observable = _parity_indices(observable)
-        self._qubit_num = maxum_q_index + 1
-
-        # Build the measIdx → parityIdx reverse mapping
-        for det_idx, paritygroup in enumerate(self._parityMatchGroup):
-            for k in paritygroup:
-                self._measIdx_to_parityIdx[k].append(det_idx)
-
-    def save_circuit_to_file(self, filename):
-        pass
+    def _index_detectors(self) -> None:
+        for detector, group in enumerate(self._parityMatchGroup):
+            for k in _parity_indices(group):
+                self._measIdx_to_parityIdx[k].append(detector)
 
     def set_noise_type(self, noiseindex: int, noisetype: int) -> None:
         """Set the Pauli error type for a specific noise source.
@@ -852,7 +545,7 @@ class CliffordCircuit:
             return {}
 
         # Find position of this noise in gate list
-        result = {"qubit": noise._qubitindex}
+        result: dict[str, Any] = {"qubit": noise._qubitindex}
         for i, gate in enumerate(self._gatelists):
             if isinstance(gate, pauliNoise) and gate._noiseindex == noise_index:
                 # Look at the next non-noise gate
@@ -876,10 +569,7 @@ class CliffordCircuit:
             qubit: The qubit to apply the noise channel to.
         """
         self._stimcircuit.append("X_ERROR", [qubit], self._error_rate)
-        noise = pauliNoise(self._totalnoise, qubit)
-        self._gatelists.append(noise)
-        self._index_to_noise[self._totalnoise] = noise
-        self._totalnoise += 1
+        self._append_noise(pauliNoise(self._totalnoise, qubit))
 
     def _track_noise_location(self, qubit: int) -> None:
         """Register a noise location without emitting to the stim circuit.
@@ -893,10 +583,7 @@ class CliffordCircuit:
         Args:
             qubit: The qubit where a noise channel could act.
         """
-        noise = pauliNoise(self._totalnoise, qubit)
-        self._gatelists.append(noise)
-        self._index_to_noise[self._totalnoise] = noise
-        self._totalnoise += 1
+        self._append_noise(pauliNoise(self._totalnoise, qubit))
 
     def add_depolarize(self, qubit: int) -> None:
         """Add a single-qubit depolarizing noise channel.
@@ -914,10 +601,7 @@ class CliffordCircuit:
             qubit: The qubit to apply the depolarizing channel to.
         """
         self._stimcircuit.append("DEPOLARIZE1", [qubit], self._error_rate)
-        noise = pauliNoise(self._totalnoise, qubit)
-        self._gatelists.append(noise)
-        self._index_to_noise[self._totalnoise] = noise
-        self._totalnoise += 1
+        self._append_noise(pauliNoise(self._totalnoise, qubit))
 
     def add_cnot(self, control: int, target: int) -> None:
         """Add a CNOT (controlled-X) gate.
@@ -955,6 +639,7 @@ class CliffordCircuit:
             qubit2: The second qubit (target).
         """
         self._gatelists.append(TwoQGate(twoQGateindices["CZ"], qubit1, qubit2))
+        self._stimcircuit.append("CZ", [qubit1, qubit2])
 
     def add_paulix(self, qubit: int) -> None:
         """Add a Pauli X gate.
@@ -992,44 +677,24 @@ class CliffordCircuit:
         Args:
             qubit: The qubit to measure.
         """
-        meas = Measurement(self._totalMeas, qubit)
-        self._gatelists.append(meas)
+        self._append_measurement(qubit)
         self._stimcircuit.append("M", [qubit])
-        self._index_to_measurement[self._totalMeas] = meas
-        self._measIdx_to_parityIdx[self._totalMeas] = []
-        self._totalMeas += 1
 
     def compile_detector_and_observable(self) -> None:
-        """Append DETECTOR and OBSERVABLE_INCLUDE instructions to the STIM circuit.
+        """Append the detectors and the observable to the STIM circuit.
 
-        Uses :attr:`parityMatchGroup` and :attr:`observable` to emit the
-        corresponding STIM instructions with relative measurement record
-        references. Also populates the ``_measIdx_to_parityIdx`` reverse
-        mapping so each measurement knows which detectors it belongs to.
-
-        This method is called automatically at the end of
-        :meth:`compile_from_stim_circuit_str`.
+        For circuits that were built gate by gate: call this once, after the last measurement and
+        after setting :attr:`parityMatchGroup` and :attr:`observable`.
         """
-        totalMeas = self._totalMeas
-        # print(totalMeas)
-        detectorIdx = 0
-        for paritygroup in self._parityMatchGroup:
-            # print(paritygroup)
-            # print([k-totalMeas for k in paritygroup])
-            self._stimcircuit.append(
-                "DETECTOR", [stim.target_rec(k - totalMeas) for k in paritygroup]
-            )
-            for k in paritygroup:
-                self._measIdx_to_parityIdx[k].append(detectorIdx)
-            detectorIdx += 1
+        for group in self._parityMatchGroup:
+            self._stimcircuit.append("DETECTOR", [stim.target_rec(k - self._totalMeas) for k in group])
         self._stimcircuit.append(
-            "OBSERVABLE_INCLUDE",
-            [stim.target_rec(k - totalMeas) for k in self._observable],
-            0,
+            "OBSERVABLE_INCLUDE", [stim.target_rec(k - self._totalMeas) for k in self._observable], 0
         )
+        self._index_detectors()
 
     def add_reset(self, qubit: int) -> None:
-        """Add a qubit reset (project to |0>).
+        """Add a qubit reset (project to ``|0>``).
 
         Args:
             qubit: The qubit to reset.
@@ -1054,103 +719,58 @@ class CliffordCircuit:
             str += gate.__str__() + "\n"
         return str
 
-    def get_yquant_latex(self):
-        """
-        Convert the circuit (stored in self._gatelists) into a yquant LaTeX string.
-        This version simply prints each gate (or noise box) in the order they appear,
-        without grouping or any fancy logic.
-        """
-        lines = []
-        # Begin the yquant environment
-        lines.append("\\begin{yquant}")
-        lines.append("")
+    def get_yquant_latex(self, noise_box: Callable[[pauliNoise], list[str]] | None = None) -> str:
+        """The circuit as LaTeX code for the package ``yquant``, gates in their order.
 
-        # Declare qubits and classical bits.
-        # Note: Literal braces in the LaTeX code are escaped by doubling them.
-        lines.append("% -- Qubits and classical bits --")
-        lines.append("qubit {{$\\ket{{q_{{\\idx}}}}$}} q[{}];".format(self._qubit_num))
-        lines.append("cbit {{$c_{{\\idx}} = 0$}} c[{}];".format(self._totalMeas))
-        lines.append("")
-        lines.append("% -- Circuit Operations --")
+        Args:
+            noise_box: Returns the LaTeX lines for a noise source. The default draws a red box with the
+                number of the noise source if :meth:`setShowNoise` was called with ``True``, else nothing.
+        """
 
-        # Process each gate in the order they were added.
+        def numbered(noise: pauliNoise) -> list[str]:
+            if not self._shownoise:
+                return []
+            return ["[fill=red!80]", f"box {{$n_{{{noise._noiseindex}}}$}} {wire_of(noise)};"]
+
+        lines = [
+            "\\begin{yquant}",
+            "",
+            "% -- Qubits and classical bits --",
+            f"qubit {{$\\ket{{q_{{\\idx}}}}$}} q[{self._qubit_num}];",
+            f"cbit {{$c_{{\\idx}} = 0$}} c[{self._totalMeas}];",
+            "",
+            "% -- Circuit Operations --",
+        ]
         for gate in self._gatelists:
             if isinstance(gate, pauliNoise):
-                # Print the noise box only if noise output is enabled.
-                if self._shownoise:
-                    lines.append("[fill=red!80]")
-                    # The following format string produces, e.g.,:
-                    # "box {$n_{8}$} q[2];"
-                    lines.append(
-                        "box {{$n_{{{}}}$}} q[{}];".format(
-                            gate._noiseindex, gate._qubitindex
-                        )
-                    )
+                lines += (noise_box or numbered)(gate)
             elif isinstance(gate, TwoQGate):
-                # Two-qubit gate (e.g., CNOT or CZ).
-                if gate._name == "CNOT":
-                    # Note: yquant syntax for a CNOT is: cnot q[target] | q[control];
-                    line = "cnot q[{}] | q[{}];".format(gate._target, gate._control)
-                elif gate._name == "CZ":
-                    line = "cz q[{}] | q[{}];".format(gate._target, gate._control)
-                lines.append(line)
+                lines.append(f"{'cnot' if gate._name == 'CNOT' else 'cz'} q[{gate._target}] | q[{gate._control}];")
             elif isinstance(gate, SingleQGate):
-                # Single-qubit gate.
-                if gate._name == "H":
-                    line = "h q[{}];".format(gate._qubitindex)
-
-                lines.append(line)
+                symbol = {"H": "h", "P": "box {$S$}", "X": "x", "Y": "y", "Z": "z"}[gate._name]
+                lines.append(f"{symbol} q[{gate._qubitindex}];")
             elif isinstance(gate, Measurement):
-                # Measurement is output as three separate lines.
-                lines.append("measure q[{}];".format(gate._qubitindex))
-                lines.append(
-                    "cnot c[{}] | q[{}];".format(gate._measureindex, gate._qubitindex)
-                )
-                lines.append("discard q[{}];".format(gate._qubitindex))
+                lines.append(f"measure q[{gate._qubitindex}];")
+                lines.append(f"cnot c[{gate._measureindex}] | q[{gate._qubitindex}];")
+                lines.append(f"discard q[{gate._qubitindex}];")
             elif isinstance(gate, Reset):
-                # Reset is output as an initialization command.
-                lines.append("init {{$\\ket0$}} q[{}];".format(gate._qubitindex))
-            else:
-                continue
-
-        lines.append("")
-        lines.append("\\end{yquant}")
-
-        return "\n".join(lines)
+                lines.append(f"init {{$\\ket0$}} q[{gate._qubitindex}];")
+        return "\n".join(lines + ["", "\\end{yquant}"])
 
 
-def example_basic():
-    """Basic example without noise."""
-    circ = CliffordCircuit(3)
-    circ.error_rate = 0.1
-    circ.add_hadamard(0)
-    circ.add_cnot(0, 1)
-    circ.add_cnot(0, 2)
-    circ.add_measurement(1)
-    circ.add_measurement(2)
-    # Convert scaler circuit to stim circuit
-    stimcirc = circ.stimcircuit
-    print(stimcirc)
+def wire_of(noise: pauliNoise) -> str:
+    """The wire of a noise source in :meth:`CliffordCircuit.get_yquant_latex`."""
+    return f"c[{noise._measureindex}]" if isinstance(noise, RecordFlip) else f"q[{noise._qubitindex}]"
 
 
-def example_with_noise():
-    """Example with depolarizing noise."""
-    circ = CliffordCircuit(3)
-    circ.error_rate = 0.1
-    circ.add_depolarize(0)
-    circ.add_hadamard(0)
-    circ.add_depolarize(0)
-    circ.add_depolarize(1)
-    circ.add_cnot(0, 1)
-    circ.add_cnot(0, 2)
-    circ.add_depolarize(1)
-    circ.add_measurement(1)
-    circ.add_measurement(2)
-    # Convert scaler circuit to stim circuit
-    stimcirc = circ.stimcircuit
-    print(stimcirc)
-
-
-if __name__ == "__main__":
-    example_basic()
-    example_with_noise()
+# The gates that the gate list has names for, by their names in Stim.
+_GATES: dict[str, Callable[..., None]] = {
+    "CX": lambda c, a, b: c._gatelists.append(TwoQGate(twoQGateindices["CNOT"], a, b)),
+    "CZ": lambda c, a, b: c._gatelists.append(TwoQGate(twoQGateindices["CZ"], a, b)),
+    "R": lambda c, q: c._gatelists.append(Reset(q)),
+    "M": CliffordCircuit._append_measurement,
+    **{
+        stim_name: lambda c, q, i=oneQGateindices[name]: c._gatelists.append(SingleQGate(i, q))
+        for stim_name, name in [("H", "H"), ("S", "P"), ("X", "X"), ("Y", "Y"), ("Z", "Z")]
+    },
+}

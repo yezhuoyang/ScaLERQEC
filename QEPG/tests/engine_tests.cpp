@@ -1,0 +1,554 @@
+// Runs the C++ engine without Python, so that address, undefined-behaviour and thread sanitizers see
+// all of its code. The laws of the samplers, the decoder and the chains are tested in tests/test_engine; here the point is memory
+// safety, independence of threads, and that broken input is refused and never crashes.
+//     engine_tests [circuit files ...]
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <mutex>
+#include <random>
+#include <set>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+#include "bposd.hpp"
+#include "compile.hpp"
+#include "leakage.hpp"
+#include "nearclifford.hpp"
+#include "parallel.hpp"
+#include "sampler.hpp"
+#include "walks.hpp"
+
+using namespace scaler;
+
+namespace {
+
+std::mt19937_64 rng(20261223);
+uint64_t below(uint64_t n) { return rng() % n; }
+void require(bool ok, const std::string& what) {
+    if (!ok) throw std::runtime_error("failed: " + what);
+}
+
+// Every item is done once, with one state per thread, and an error in any thread reaches the caller.
+void exercise_parallel_for() {
+    for (const unsigned threads : {0u, 1u, 2u, 7u}) {
+        for (const uint64_t items : {0, 1, 2, 5, 1000}) {
+            std::vector<std::atomic<int>> done(items);
+            std::atomic<unsigned> states{0};
+            parallel_for(items, threads, [&] { return states++; }, [&](unsigned& state, uint64_t i) {
+                state++;
+                done[i]++;
+            });
+            for (const auto& times : done) require(times == 1, "every item is done once");
+            require(threads == 0 || states <= threads, "not more threads than asked for");
+        }
+        for (const uint64_t bad : {0, 3, 99}) {
+            bool seen = false;
+            try {
+                parallel_for(100, threads, [] { return 0; }, [&](int, uint64_t i) {
+                    if (i == bad) throw std::domain_error("bad item");
+                });
+            } catch (const std::domain_error&) {
+                seen = true;
+            }
+            require(seen, "errors reach the caller");
+        }
+    }
+    std::set<std::thread::id> threads;
+    std::mutex mutex;
+    parallel_for(60, 0, [] { return 0; }, [&](int, uint64_t) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        std::lock_guard lock(mutex);
+        threads.insert(std::this_thread::get_id());
+    });
+    require(threads.size() > 1 || std::thread::hardware_concurrency() < 2, "slow items are shared by several threads");
+
+    between_items = [] { throw std::domain_error("stop"); };  // as after Ctrl-C
+    for (const unsigned used : {0u, 1u, 3u}) {
+        std::atomic<int> done{0};
+        bool stopped = false;
+        try {
+            parallel_for(1000, used, [] { return 0; }, [&](int, uint64_t) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                done++;
+            });
+        } catch (const std::domain_error&) {
+            stopped = true;
+        }
+        require(stopped && done < 1000, "the caller can stop the work");
+    }
+    between_items = [] {};
+}
+
+BitSets random_sets(size_t sets, uint32_t bits, size_t largest) {
+    BitSets s;
+    for (size_t i = 0; i < sets; i++) {
+        for (size_t k = bits ? below(largest + 1) : 0; k > 0; k--) s.bits.push_back(static_cast<uint32_t>(below(bits)));
+        s.start.push_back(s.bits.size());
+    }
+    return s;
+}
+
+FaultTable random_table() {
+    FaultTable t;
+    t.detectors = static_cast<uint32_t>(below(200));
+    t.observables = static_cast<uint32_t>(below(70));
+    const uint32_t bits = t.detectors + t.observables;
+    const size_t columns = below(3) ? below(300) : below(6000);
+    t.columns = random_sets(columns, bits, 1 + below(9));
+    t.groups = static_cast<uint32_t>(below(5));
+    const double scale = std::pow(10.0, -static_cast<double>(below(7)));
+    for (size_t c = 0; c < columns; c++) {
+        t.rate.push_back(below(10) ? scale * static_cast<double>(1 + below(1000)) / 1000 : 0.0);
+        t.group.push_back(static_cast<uint32_t>(below(t.groups + 1)));
+    }
+    t.coins = random_sets(below(6), bits, 4);
+    t.constant = random_sets(1, bits, 5).bits;
+    return t;
+}
+
+// Shots that Sampler fills step by step, because they are long: the same columns in every period, but for a few rates.
+FaultTable long_table() {
+    FaultTable t;
+    t.detectors = static_cast<uint32_t>(4000 + below(6000));
+    t.observables = static_cast<uint32_t>(below(70));
+    const uint32_t period = static_cast<uint32_t>(64 * (1 + below(10)));
+    const BitSets shape = random_sets(1 + below(60), period + static_cast<uint32_t>(below(600)), 5);
+    for (uint32_t from = 0; from < t.detectors; from += period)
+        for (size_t c = 0; c < shape.size(); c++) {
+            for (uint64_t i = shape.start[c]; i < shape.start[c + 1]; i++)
+                if (from + shape.bits[i] < t.detectors) t.columns.bits.push_back(from + shape.bits[i]);
+            if (t.observables && c % 7 == 0) t.columns.bits.push_back(t.detectors + static_cast<uint32_t>(c) % t.observables);
+            t.columns.start.push_back(t.columns.bits.size());
+            t.rate.push_back((below(500) ? 1e-3 : 2e-3) * static_cast<double>(1 + c % 5));
+            t.group.push_back(0);
+        }
+    const uint32_t bits = t.detectors + t.observables;
+    if (below(6) == 0) t.group.front() = t.group.back() = t.groups = 1;
+    if (below(6) == 0) t.coins = random_sets(3, bits, 4);
+    if (below(6) == 0) t.constant = random_sets(1, bits, 5).bits;
+    return t;
+}
+
+// All ways to get the same shots must agree, with one thread and with several.
+void exercise(const FaultTable& table) {
+    const Sampler sampler(table);
+    const Layout& l = sampler.layout();
+    const uint64_t shots = 1 + below(3000), first = below(3) * sampler.chunk_shots(), seed = rng();
+    std::vector<uint64_t> a(shots * l.words, ~uint64_t{0}), b(shots * l.words);
+    sampler.rows(seed, first, shots, a.data(), 1);
+    sampler.rows(seed, first, shots, b.data(), 4);
+    require(a == b, "rows depend on threads");
+    std::vector<uint8_t> det(shots * l.det_bytes), obs(shots * l.obs_bytes);
+    sampler.bytes(seed, first, shots, det.data(), obs.data(), 3);
+    std::vector<uint64_t> kept;
+    for (uint64_t s = 0; s < shots; s++) {
+        const auto* row = reinterpret_cast<const uint8_t*>(a.data() + s * l.words);
+        require(std::equal(row, row + l.det_bytes, det.data() + s * l.det_bytes), "bytes: detectors");
+        require(std::equal(row + l.det_bytes, row + l.det_bytes + l.obs_bytes, obs.data() + s * l.obs_bytes), "bytes: observables");
+        bool any = false;
+        for (uint32_t w = 0; w < l.words; w++) any |= a[s * l.words + w] != 0;
+        if (any) kept.insert(kept.end(), a.begin() + s * l.words, a.begin() + (s + 1) * l.words);
+    }
+    require(sampler.nonzero_rows(seed, first, shots, 2) == kept, "nonzero_rows");
+
+    if (table.rate.empty()) return;
+    std::vector<double> draw(table.rate);
+    for (double& r : draw)
+        if (r > 0) r *= static_cast<double>(1 + below(20)) / 10;
+    double total = 0;
+    for (double r : table.rate) total += r;
+    if (total == 0) return;
+    for (const std::vector<double>& rates : {std::vector<double>{}, draw}) {
+        const EventSampler events(table, rates);
+        std::vector<uint32_t> counts(1 + below(2000));
+        uint64_t sum = 0;
+        for (uint32_t& c : counts) sum += c = static_cast<uint32_t>(below(4) ? below(6) : below(100));
+        std::vector<uint32_t> drawn(sum);
+        std::vector<double> ratio(counts.size());
+        std::vector<uint64_t> x(counts.size() * l.words), y(x), z(x);
+        events.sample(seed, counts, drawn.data(), ratio.data(), x.data(), 1);
+        events.sample(seed, counts, nullptr, nullptr, y.data(), 4);
+        require(x == y, "event sampler depends on threads or outputs");
+        for (uint32_t c : drawn) require(c < table.rate.size() && table.rate[c] > 0, "impossible event");
+        if (table.coins.size()) continue;  // coins come from another stream in render
+        events.render(seed, counts, drawn, z.data(), 2);
+        require(x == z, "render differs from sample");
+    }
+}
+
+// Every kind of instruction that the compiler accepts.
+const char* kCircuits[] = {
+    "",
+    "TICK",
+    "DETECTOR\nOBSERVABLE_INCLUDE(3)",
+    "M(0.1) 0 !1 2\nDETECTOR rec[-1]\nDETECTOR rec[-2] rec[-3]\nOBSERVABLE_INCLUDE(0) rec[-1]",
+    "R 0 1 2\nX_ERROR(0.1) 0 1\nDEPOLARIZE1(0.2) 0 1 2\nCX 0 1 1 2\nDEPOLARIZE2(0.3) 0 1\nM 0 1 2\nDETECTOR(1, 2) rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(1) rec[-3]",
+    "H 0\nCX 0 1\nMXX(0.01) 0 1\nMZZ 0 !1\nMYY 0 1\nMPP(0.1) X0*X1 !Z0*Z1\nDETECTOR rec[-1] rec[-4]\nDETECTOR rec[-2]",
+    "PAULI_CHANNEL_1(0.1, 0.2, 0.7) 0\nPAULI_CHANNEL_2(0.01,0.02,0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.01,0.02,0.03,0.04,0.05,0.06) 0 1\nM 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]",
+    "E(0.2) X0 Z1\nELSE_CORRELATED_ERROR(0.5) Y0\nELSE_CORRELATED_ERROR(1) Z0 X1\nM 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]",
+    "HERALDED_ERASE(0.3) 0 1\nHERALDED_PAULI_CHANNEL_1(0.1, 0.1, 0.1, 0.1) 1\nMPAD(0.2) 0 1\nM 0\nDETECTOR rec[-1] rec[-6]\nDETECTOR rec[-2]\nDETECTOR rec[-4]",
+    "R 0\nREPEAT 5 {\n  X_ERROR(0.01) 0\n  REPEAT 3 {\n    S 0\n    MR(0.02) 0\n    CX rec[-1] 0\n  }\n  DETECTOR rec[-1] rec[-2]\n  SHIFT_COORDS(0, 1)\n}\nOBSERVABLE_INCLUDE(0) rec[-1]",
+    "RX 0\nRY 1\nZ_ERROR(0.5) 0\nY_ERROR(0.75) 1\nMX 0\nMY !1\nMRX 0\nMRY 1\nDETECTOR rec[-3]\nDETECTOR rec[-4]\nOBSERVABLE_INCLUDE(0) X0 Z1",
+};
+
+// Circuits with leakage. Both of the samplers below accept them.
+const char* kLeaky[] = {
+    "R 0 1 2\nLEAKAGE(0.3) 0 1\nLEVEL_TRANSITION[some] 0\nCX 0 1 1 2\nLEAKAGE_INTERACTION(0.1, 0.1, 0.1, 0.2) 0 1\nHERALD_LEAKAGE_EVENT 0 1\nM 0 1 2\nDETECTOR rec[-1]\nDETECTOR rec[-2] rec[-3]\nOBSERVABLE_INCLUDE(0) rec[-4]",
+    "H 0\nCX 0 1\nLEAKAGE(0.5) 0 1\nLEVEL_TRANSITION[zero] 0 1\nM 0 1\nDETECTOR rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]",
+    "R 0 1\nREPEAT 20 {\n  H 0\n  LEAKAGE(0.05) 0 1\n  DEPOLARIZE1(0.01) 0 1\n  SPP X0*Z1\n  SQRT_XX 0 1\n  MR(0.01) 0\n  CX rec[-1] 1\n  DETECTOR rec[-1]\n}\nMX 1\nOBSERVABLE_INCLUDE(1) rec[-1]",
+    "LEAKAGE(1) 0\nX_ERROR(1) 1\nE(0.2) X1 Z2\nELSE_CORRELATED_ERROR(0.5) Y0\nLEVEL_TRANSITION[some] 0 1 2\nMR 0 1 2\nDETECTOR rec[-1]\nDETECTOR rec[-2]\nDETECTOR rec[-3]",
+};
+const char* kRotations[] = {
+    "RX 0\nT 0\nCX 0 1\nR_Z(0.3) 1\nR_XX(0.1) 0 1\nTPP X0*Y1\nR_PAULI(0.7) Z0*Z1*X2\nT_DAG 2\nDEPOLARIZE1(0.1) 0 1 2\nMX 0\nM(0.01) 1 2\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2] rec[-3]",
+    "H 0 1 2\nMPP X0*X1 Z1*Z2\nCCX 0 1 2\nLEAKAGE(0.2) 0\nCCZ 0 1 2\nCH 0 1\nLEVEL_TRANSITION[some] 0\nM 0 1 2\nDETECTOR rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-4]",
+    "R 0 1\nREPEAT 6 {\n  H 0\n  T 0\n  CX 0 1\n  MR 1\n  CX rec[-1] 0\n  Z_ERROR(0.05) 0\n}\nMX 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]",
+};
+
+// Seeds and threads must not matter, and render must repeat what sample_events drew.
+template <class S>
+void exercise_events(const S& sampler, const std::vector<uint64_t>& seeds, uint64_t seed) {
+    std::vector<uint32_t> counts(seeds.size());
+    uint64_t sum = 0;
+    if (sampler.total_draw_rate() > 0)
+        for (uint32_t& c : counts) sum += c = static_cast<uint32_t>(below(5));
+    std::vector<uint32_t> events(sum), again(sum);
+    std::vector<double> ratio(counts.size());
+    std::vector<uint64_t> x(counts.size() * sampler.layout().words), y(x), z(x);
+    sampler.sample_events(seed, counts, events.data(), ratio.data(), x.data(), 1);
+    sampler.sample_events(seed, counts, again.data(), ratio.data(), y.data(), 4);
+    require(x == y && events == again, "sample_events depends on threads");
+    sampler.render(counts, events, seeds, z.data(), 3);
+    require(x == z, "render differs from sample_events");
+}
+
+void run_leakage(const std::string& text) {
+    const LeakageSampler sampler(text, {{"zero", {1, 0}}, {"some", {0.3, 0.5}}}, below(2) ? 0.5 : 0.8);
+    const Layout& l = sampler.layout();
+    const uint64_t shots = 1 + (below(20) ? below(100) : below(3000)), first = below(3) * sampler.chunk_shots(), seed = rng();
+    std::vector<uint8_t> det(shots * l.det_bytes, 255), obs(shots * l.obs_bytes, 255), det4(det.size()), obs4(obs.size());
+    sampler.bytes(seed, first, shots, det.data(), obs.data(), 1);
+    sampler.bytes(seed, first, shots, det4.data(), obs4.data(), 4);
+    require(det == det4 && obs == obs4, "leakage: bytes depend on threads");
+    exercise_events(sampler, LeakageSampler::shot_seeds(seed, 1 + (below(20) ? below(100) : below(3000))), seed);
+}
+
+void run_near_clifford(const std::string& text) {
+    std::vector<std::vector<double>> some(5, std::vector<double>(5));
+    some[0][2] = some[0][3] = 0.3, some[1][2] = some[1][3] = 0.5, some[3][1] = 0.1, some[4][2] = 0.05;
+    std::vector<std::vector<double>> zero(5, std::vector<double>(5));
+    zero[0][2] = zero[0][3] = 1;
+    NearCliffordSampler::Options options;
+    options.transitions = {{"some", some}, {"zero", zero}};
+    options.leaked_readout = {0.5, 0.9, 0.1};
+    if (below(2)) options.postselect_detectors = {0};
+    const bool leaks = text.find("LEAKAGE") != std::string::npos || text.find("LEVEL_TRANSITION") != std::string::npos;
+    if (!leaks && below(4)) options.defer = true;
+    const NearCliffordSampler sampler(text, options);
+    const Layout& l = sampler.layout();
+    const uint64_t shots = 1 + below(300), first = below(3) * sampler.chunk_shots(), seed = rng();
+    std::vector<uint8_t> rec(shots * ((sampler.records() + 7) / 8), 255), det(shots * l.det_bytes, 255), obs(shots * l.obs_bytes, 255);
+    std::vector<uint8_t> rec4(rec.size()), det4(det.size()), obs4(obs.size());
+    sampler.bytes(seed, first, shots, rec.data(), det.data(), obs.data(), 1);
+    sampler.bytes(seed, first, shots, rec4.data(), det4.data(), obs4.data(), 4);
+    require(rec == rec4 && det == det4 && obs == obs4, "near-Clifford: bytes depend on threads");
+    const std::vector<uint64_t> seeds = NearCliffordSampler::shot_seeds(seed, 0, 1 + below(300));
+    exercise_events(sampler, seeds, seed);
+    std::vector<uint64_t> fast(seeds.size() * l.words), slow(fast);
+    const std::vector<uint32_t> none(seeds.size());
+    sampler.render(none, {}, seeds, fast.data(), 2);
+    sampler.render(none, {}, seeds, slow.data(), 2, true);
+    require(fast == slow, "near-Clifford: the two algorithms differ");
+    for (uint32_t e = 0; e < sampler.events().size(); e++) require(!sampler.describe(e).empty(), "description");
+}
+
+void run_circuit(const std::string& text) {
+    const std::vector<Instruction> circuit = parse_circuit(text);
+    const FaultTable merged = compile(circuit);
+    Sites sites;
+    const FaultTable single = compile(circuit, false, &sites);
+    require(sites.line.size() == single.rate.size() && sites.qubits.size() == single.rate.size(), "sites");
+    exercise(merged);
+    exercise(single);
+}
+
+double executed(const std::vector<Instruction>& block) {
+    double n = 0;
+    for (const Instruction& in : block) n += in.op == Op::kRepeat ? static_cast<double>(in.repeat) * (1 + executed(in.body)) : 1;
+    return n;
+}
+
+// Damaged circuits must be refused with an exception or compile to something that runs.
+size_t fuzz(const std::string& text, size_t rounds, void (*run)(const std::string&)) {
+    static const std::string kPieces[] = {"rec[-1]", "rec[-99]", " ", "\n", "}", "REPEAT 2 {", "(", ")", ",", "!", "*", "X0", "4294967295", "-1", "1e400", "0.3", "nan", "[", "]", "#", "M", "CX 0 0", "sweep[1]"};
+    size_t refused = 0;
+    for (size_t r = 0; r < rounds; r++) {
+        std::string s = text;
+        for (size_t k = 1 + below(3); k > 0; k--) {
+            const size_t at = below(s.size() + 1);
+            if (below(2) && at < s.size()) s.erase(at, 1 + below(4));
+            else s.insert(at, kPieces[below(std::size(kPieces))]);
+        }
+        try {
+            const std::vector<Instruction> circuit = parse_circuit(s);
+            const CircuitCounts size = count(circuit);
+            // Huge qubit numbers and repeat counts are legal but slow: parsing them is enough.
+            if (size.qubits > 1000 || size.observables > 1000 || executed(circuit) > 10000) continue;
+            run(s);
+        } catch (const std::invalid_argument&) {
+            refused++;
+        } catch (const std::exception& e) {
+            throw std::runtime_error(std::string(e.what()) + " in the damaged circuit\n" + s);
+        }
+    }
+    return refused;
+}
+
+template <class F>
+void require_refusal(const F& call, const std::string& what) {
+    try {
+        call();
+    } catch (const std::invalid_argument& e) {
+        require(std::string(e.what()).find(what) != std::string::npos, "the refusal \"" + std::string(e.what()) + "\" is about: " + what);
+        return;
+    }
+    throw std::runtime_error("failed: refuse " + what);
+}
+
+// A decoder whose error j flips observable j, so that a prediction is a whole correction. It must explain its syndrome, and
+// neither the generic code nor the threads nor the other shots of the batch may change it.
+void exercise_bposd() {
+    const uint32_t detectors = std::vector<uint32_t>{0, 1, 20, 63, 64, 65, 300}[below(7)];
+    std::vector<std::set<uint32_t>> columns(detectors ? below(400) : 0);
+    for (auto& column : columns)
+        for (uint64_t k = 0; k <= below(6); k++) column.insert(static_cast<uint32_t>(below(detectors)));
+    std::sort(columns.begin(), columns.end(), [](const auto& a, const auto& b) { return *a.begin() < *b.begin(); });
+    const uint32_t errors = static_cast<uint32_t>(columns.size());
+    BitSets sets;
+    std::vector<double> p;
+    for (uint32_t j = 0; j < errors; j++) {
+        sets.bits.insert(sets.bits.end(), columns[j].begin(), columns[j].end());
+        sets.bits.push_back(detectors + j);
+        sets.start.push_back(sets.bits.size());
+        p.push_back(below(5) ? 0.01 : static_cast<double>(1 + below(500)) / 1000);
+    }
+    BpOsd::Options options{{}, {}, static_cast<uint32_t>(below(30))};
+    for (uint64_t k = 0; k <= below(5); k++) {
+        options.iterations.push_back(static_cast<uint32_t>(1 + below(20)));
+        options.scale.push_back(static_cast<double>(below(11)) / 10);
+    }
+    const BpOsd decoder(detectors, errors, sets, p, options);
+    options.avx2 = false;
+    const BpOsd generic(detectors, errors, sets, p, options);
+
+    const uint64_t shots = std::vector<uint64_t>{0, 1, 15, 17, 200, 1023, 1025}[below(7)];
+    const size_t det_bytes = (detectors + 7) / 8, obs_bytes = (errors + 7) / 8;
+    std::vector<uint8_t> det(shots * det_bytes), obs(shots * obs_bytes), again(shots * obs_bytes);
+    const auto flip = [&](uint8_t* syndrome, uint32_t j) {
+        for (const uint32_t d : columns[j]) syndrome[d / 8] ^= 1 << (d % 8);
+    };
+    for (uint64_t i = 0; i < shots && errors; i++)
+        for (uint64_t k = below(30); k > 0; k--) flip(&det[i * det_bytes], static_cast<uint32_t>(below(errors)));
+    decoder.decode(det.data(), obs.data(), shots, 1);
+    generic.decode(det.data(), again.data(), shots, 3);
+    require(obs == again, "bposd: the generic code or the threads change a prediction");
+    std::fill(again.begin(), again.end(), uint8_t{0xff});
+    for (uint64_t i = 0; i < shots; i += 1 + below(100)) {
+        decoder.decode(det.data() + i * det_bytes, again.data() + i * obs_bytes, 1, 0);
+        require(std::equal(obs.data() + i * obs_bytes, obs.data() + (i + 1) * obs_bytes, again.data() + i * obs_bytes), "bposd: the other shots change a prediction");
+    }
+    for (uint64_t i = 0; i < shots; i++) {
+        std::vector<uint8_t> rest(det.begin() + static_cast<std::ptrdiff_t>(i * det_bytes), det.begin() + static_cast<std::ptrdiff_t>((i + 1) * det_bytes));
+        for (uint32_t j = 0; j < errors; j++)
+            if (obs[i * obs_bytes + j / 8] >> (j % 8) & 1) flip(rest.data(), j);
+        require(std::all_of(rest.begin(), rest.end(), [](uint8_t b) { return b == 0; }), "bposd: a correction does not explain its syndrome");
+    }
+    if (detectors % 8 && shots) {
+        det.back() |= 0x80;
+        require_refusal([&] { decoder.decode(det.data(), obs.data(), shots, 1); }, "shot " + std::to_string(shots - 1) + " has bits after the last detector");
+    }
+}
+
+void refuse_bposd() {
+    const auto build = [](std::vector<uint32_t> bits, std::vector<uint64_t> start, std::vector<double> p, BpOsd::Options options) {
+        return BpOsd(3, 1, BitSets{std::move(start), std::move(bits)}, p, std::move(options));
+    };
+    const BpOsd::Options good{{8}, {0.8}, 20};
+    const BpOsd decoder = build({0, 1, 3, 1}, {0, 3, 4}, {0.1, 0.5}, good);  // no error flips detector 2
+    std::vector<uint8_t> det(3000), obs(3000);
+    decoder.decode(det.data(), obs.data(), det.size(), 2);
+    det[1500] = det[2999] = 4;
+    for (const unsigned threads : {1u, 2u, 5u}) require_refusal([&] { decoder.decode(det.data(), obs.data(), det.size(), threads); }, "shot 1500");
+    require_refusal([&] { build({1, 0}, {0, 2}, {0.1}, good); }, "ascending order");
+    require_refusal([&] { build({1, 1}, {0, 2}, {0.1}, good); }, "ascending order");
+    require_refusal([&] { build({1, 4}, {0, 2}, {0.1}, good); }, "must exist");
+    require_refusal([&] { build({1, 0}, {0, 1, 2}, {0.1, 0.1}, good); }, "sorted by their first detector");
+    require_refusal([&] { build({3}, {0, 1}, {0.1}, good); }, "flip a detector");
+    require_refusal([&] { build({1}, {0, 1}, {}, good); }, "needs a probability");
+    for (const double p : {0.0, -0.1, 0.51, std::nan("")}) require_refusal([&] { build({1}, {0, 1}, {p}, good); }, "probability must be");
+    require_refusal([&] { build({1}, {0, 1}, {0.1}, {{0}, {0.8}, 20}); }, "one iteration");
+    require_refusal([&] { build({1}, {0, 1}, {0.1}, {{8}, {0.8, 1}, 20}); }, "every start needs");
+    require_refusal([&] { build({1}, {0, 1}, {0.1}, {{}, {}, 20}); }, "one start");
+    for (const double a : {-0.1, 1.1, std::nan("")}) require_refusal([&] { build({1}, {0, 1}, {0.1}, {{8}, {a}, 20}); }, "scale");
+}
+
+// Tables of chains for a random graph. The threads must not change them, whoever gets their memory must draw the same chains, and
+// every chain that is drawn must be found again among its own faults.
+void exercise_walks() {
+    const auto nodes = static_cast<uint32_t>(below(12) ? 1 + below(40) : 300 + below(200)), longest = static_cast<uint32_t>(1 + below(nodes < 100 ? 4 : 2));
+    const auto node = [&] { return static_cast<uint32_t>(below(nodes)); };
+    // In half of the graphs all closed odd walks visit one node, the hub: every way between two others has a parity that follows from their sides.
+    const uint32_t hub = below(2) ? node() : nodes;
+    std::vector<uint8_t> side(nodes);
+    for (uint8_t& s : side) s = static_cast<uint8_t>(below(2));
+    const auto apart = [&](uint32_t u, uint32_t v) { return hub < nodes && u != hub && v != hub; };
+    std::vector<uint32_t> first, second, weight;
+    std::vector<uint8_t> parity;
+    for (uint64_t e = 0, size = nodes + below(3 * nodes); e < size; e++) {
+        first.push_back(static_cast<uint32_t>(e % nodes));
+        second.push_back(e % nodes ? static_cast<uint32_t>(below(e % nodes)) : node());  // so the graph is connected
+        weight.push_back(static_cast<uint32_t>(below(20) ? 5'000'000 + below(10'000'000) : below(1 << 24)));
+        parity.push_back(static_cast<uint8_t>(apart(first.back(), second.back()) ? side[first.back()] ^ side[second.back()] : below(2)));
+    }
+    const Graph graph(nodes, first, second, weight, parity);
+    Faults faults;
+    const size_t size = 1 + below(below(12) ? 80 : 1500);
+    for (size_t i = 0; i < size; i++) {
+        const size_t e = below(first.size());
+        faults.column.push_back(static_cast<uint32_t>(below(size)));
+        faults.tail.push_back(below(3) ? first[e] : node());
+        faults.head.push_back(below(3) ? second[e] : node());
+        faults.share.push_back(1.0 / static_cast<double>(size));
+    }
+    faults.gain.resize(size), faults.parity.resize(size);
+    explain(graph, faults.tail, faults.head, faults.gain.data(), faults.parity.data());
+    for (size_t i = 0; i < size; i++)
+        if (apart(faults.tail[i], faults.head[i])) faults.parity[i] = side[faults.tail[i]] ^ side[faults.head[i]];
+
+    const uint32_t start = hub < nodes ? hub : node(), fine = static_cast<uint32_t>(1 + below(60));
+    std::vector<int64_t> slack(2 * size_t{nodes}, kNever);
+    slack[2 * start] = 0;
+    for (uint32_t k = 0; k < longest; k++) next_layer(graph, faults, slack);
+
+    std::vector<std::vector<std::byte>> memory;
+    const Allocate allocate = [&](size_t bytes) { return memory.emplace_back(bytes).data(); };
+    const Ways ways(graph, faults, hub, side, longest, fine, allocate, 1), same(graph, faults, hub, side, longest, fine, allocate, 4), other(memory[0].data());
+    require(memory[0] == memory[1], "walks: the distances depend on threads");
+    Walks walks(ways, start, longest, 1), more(same, start, longest, 4);
+    for (Walks* w : {&walks, &more}) {
+        require(w->work().size() == longest + size_t{1}, "walks: one amount of work for every number of faults");
+        w->allocate(allocate);
+        while (w->ready() < longest) w->grow(w == &walks ? 1 : 4);
+    }
+    require(memory[2] == memory[3], "walks: the tables depend on threads");
+    const Walks again(other, memory[2].data());
+
+    std::vector<uint32_t> chains, tries, chains2, tries2, sets;
+    std::vector<double> times, times2;
+    const std::vector<uint32_t> starts{start, hub < nodes ? start : node(), hub < nodes ? start : 0};
+    for (uint32_t k = 1; k <= longest; k++) {
+        const uint64_t seed = rng(), shots = below(300), patience = below(2) ? 1 + below(300) : 1'000'000'000, judge = below(50);
+        const double power = below(2) ? 0.0 : 0.4;
+        const std::vector<double> branch(k - 1, 1.5);
+        for (auto* x : {&chains, &tries, &chains2, &tries2, &sets}) x->clear();
+        times.clear(), times2.clear();
+        uint64_t arrived = 0, arrived2 = 0;
+        const uint64_t work = walks.draw(seed, k, shots, power, branch, starts, 1'000'000, patience, judge, chains, tries, times, arrived);
+        require(work == again.draw(seed, k, shots, power, branch, starts, 1'000'000, patience, judge, chains2, tries2, times2, arrived2), "walks: the same memory takes other work");
+        require(chains == chains2 && tries == tries2 && times == times2 && arrived == arrived2 && chains.size() == k * tries.size() && times.size() == tries.size(),
+                "walks: the same memory gives other chains");
+        require(arrived <= shots && (tries.empty() || (arrived && tries.back() < shots)), "walks: tries that were not made");
+        require(walks.survive(seed, k, 50, power) == again.survive(seed, k, 50, power), "walks: the same memory gives other factors");
+        std::vector<uint32_t> length(tries.size(), k);
+        std::vector<int64_t> number(tries.size());
+        ways.shortest(starts, chains, tries.size(), 1'000'000, length.data(), number.data());
+        for (size_t i = 0; i < tries.size(); i++) require(length[i] == k && number[i] > 0, "walks: a chain is not found again, or contains a shorter one");
+        walks.sets(k, 2000, sets);
+        require(sets.size() % k == 0, "walks: sets of k faults");
+    }
+    // Lists with many faults, some of which are on no chain, and several starts.
+    const size_t lists = below(40), events = below(30);
+    std::vector<uint32_t> list(lists * events), length(lists, longest), length2(length);
+    std::vector<int64_t> number(lists, below(longest + 2)), number2(number);  // it need not count longer chains than this
+    for (uint32_t& e : list) e = static_cast<uint32_t>(below(size + 3));
+    const uint64_t most = below(2) ? 100'000 : below(200);
+    const uint64_t steps = ways.shortest(starts, list, lists, most, length.data(), number.data());
+    require(steps == other.shortest(starts, list, lists, most, length2.data(), number2.data()) && length == length2 && number == number2, "walks: the same memory finds other chains");
+}
+
+void refuse_walks() {
+    const std::vector<uint32_t> zero{0}, one{1}, five{5};
+    const std::vector<uint8_t> even{0};
+    const Graph graph(2, zero, one, five, even);
+    const Faults faults{zero, zero, one, five, even, {1.0}};
+    std::vector<std::byte> memory;
+    const Allocate allocate = [&](size_t bytes) { return memory = std::vector<std::byte>(bytes), memory.data(); };
+    require_refusal([&] { Graph(1, zero, one, five, even); }, "leads out of the graph");
+    require_refusal([&] { Graph(2, zero, one, five, {}); }, "a weight and a parity");
+    require_refusal([&] { Graph(2, zero, one, std::vector<uint32_t>{1 << 24}, even); }, "below 2^24");
+    require_refusal([&] { Ways(graph, faults, 2, {}, 0, 25, allocate, 1); }, "at least one fault");
+    require_refusal([&] { Ways(graph, faults, 2, {}, 1000, 1000, allocate, 1); }, "too long for the tables");
+    require_refusal([&] { Ways(graph, faults, 1, even, 1, 25, allocate, 1); }, "one side for every node");
+    require_refusal([&] { Ways(Graph(1, {}, {}, {}, {}), faults, 1, {}, 1, 25, allocate, 1); }, "leads out of the graph");
+    require_refusal([&] { Ways(Graph(32769, {}, {}, {}, {}), faults, 32769, {}, 1, 25, allocate, 1); }, "at most 32768 nodes");
+    require_refusal([&] { Ways(graph, Faults{zero, zero, one, five, even, {}}, 2, {}, 1, 25, allocate, 1); }, "differ in length");
+    const std::vector<uint8_t> sides{0, 0};
+    std::vector<std::byte> room;
+    const Ways ways(graph, faults, 2, {}, 2, 25, allocate, 1), hub(graph, faults, 1, sides, 2, 25, [&](size_t bytes) { return room = std::vector<std::byte>(bytes), room.data(); }, 1);
+    require_refusal([&] { Walks(ways, 2, 1, 1); }, "not in the graph");
+    require_refusal([&] { Walks(ways, 0, 3, 1); }, "not made for chains");
+    require_refusal([&] { Walks(hub, 0, 1, 1); }, "must begin at the hub");
+    std::vector<uint32_t> none;
+    std::vector<double> times;
+    uint64_t arrived = 0;
+    const Walks walks(ways, 0, 1, 1);
+    require_refusal([&] { walks.draw(1, 1, 1, 0.0, {}, zero, 100, 0, 1, none, none, times, arrived); }, "without any patience");
+    require_refusal([&] { walks.draw(1, 2, 1, 0.0, {}, zero, 100, 100, 1, none, none, times, arrived); }, "one number for every fault but the last");
+    uint32_t length[2] = {1, 1};
+    int64_t number[2];
+    require_refusal([&] { ways.shortest(five, zero, 1, 100, length, number); }, "not in the graph");
+    require_refusal([&] { ways.shortest(zero, zero, 2, 100, length, number); }, "equal lengths");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) try {
+    exercise_parallel_for();
+    for (int i = 0; i < 30; i++) exercise_bposd();
+    refuse_bposd();
+    for (int i = 0; i < 200; i++) exercise_walks();
+    refuse_walks();
+    for (int i = 0; i < 60; i++) exercise(i % 3 ? random_table() : long_table());
+    size_t refused = 0, circuits = 0;
+    const auto run_all = [&](std::span<const char* const> texts, void (*run)(const std::string&), size_t rounds) {
+        for (const char* text : texts) {
+            try {
+                for (int i = 0; i < 5; i++) run(text);
+            } catch (const std::exception& e) {
+                throw std::runtime_error(std::string(e.what()) + " in\n" + text);
+            }
+            refused += fuzz(text, rounds, run);
+            circuits++;
+        }
+    };
+    run_all(kCircuits, run_circuit, 200);
+    run_all(kLeaky, run_leakage, 200);
+    run_all(kLeaky, run_near_clifford, 100);
+    run_all(kRotations, run_near_clifford, 100);
+    for (int i = 1; i < argc; i++, circuits++) {
+        std::ifstream file(argv[i]);
+        require(static_cast<bool>(file), std::string("cannot open ") + argv[i]);
+        std::stringstream text;
+        text << file.rdbuf();
+        run_circuit(text.str());
+    }
+    std::cout << "engine tests passed: " << circuits << " circuits, " << refused << " damaged circuits refused\n";
+} catch (const std::exception& e) {
+    std::cerr << e.what() << "\n";
+    return 1;
+}

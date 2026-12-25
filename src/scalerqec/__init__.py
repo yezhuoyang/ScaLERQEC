@@ -1,72 +1,129 @@
-"""
-ScaLERQEC -- Scalable Logical Error Rate Estimation for Quantum Error Correction
-================================================================================
+"""ScaLERQEC: logical error rates of quantum error-correcting circuits, also where failures are too rare to simulate.
 
-ScaLERQEC is a Python toolkit for estimating the logical error rate (LER) of
-stabilizer codes under realistic noise models.  It provides multiple estimation
-strategies so users can trade off accuracy, speed, and code distance:
+.. code-block:: python
 
-* **Stratified sampling** with S-curve fitting (the ScaLER algorithm)
-* **Exact symbolic** computation via dynamic programming
-* **Monte Carlo** estimation via stim detector sampling
+    import stim
+    from scalerqec import SI1000NoiseModel, logical_error_rate
 
-Key classes
------------
-:class:`StratifiedLERcalc`
-    Stratified fault-injection LER estimator.
-:class:`StratifiedScurveLERcalc`
-    Stratified estimator with S-curve fitting for improved accuracy.
-:class:`SymbolicLERcalc`
-    Exact symbolic LER computed as a polynomial in the physical error rate.
-:class:`MonteLERcalc`
-    Standard Monte Carlo LER estimator using stim detector sampling.
-:class:`CliffordCircuit`
-    Clifford circuit representation with STIM import and QEPG construction.
-:class:`StabCode`
-    Stabilizer code definition bundling a code with its noise model.
+    ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=5)
+    print(logical_error_rate(ideal, noise=SI1000NoiseModel(0.0003), seconds=10))
 
-Quick example
--------------
-::
+* :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and checks the result
+* :mod:`scalerqec.rare`: the methods themselves, which can check each other
+* :mod:`scalerqec.leakage`: the same for circuits with leakage, T gates and other rotations
+* :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
+* :class:`StabCode`, :class:`SurfaceCode`, :class:`SD6NoiseModel`, ...: build circuits and put noise on them
+* :class:`BpOsd`: a fast decoder for quantum LDPC codes and color codes
+* :class:`Scaler`: the ScaLER algorithm, which measures failure rates by the number of faults
+* :class:`MonteLERcalc`: plain Monte Carlo
+* :class:`SymbolicLERcalc`: the exact error rate of a small circuit as a polynomial in p
+* :class:`HotspotAnalyzer`: which kinds of faults cause the failures
+* :mod:`scalerqec.qepg`: the first C++ core, kept as an independent second implementation
 
-    from scalerqec import StabCode, StratifiedScurveLERcalc
-
-    code = StabCode.from_stim("path/to/surface_code.stim")
-    calc = StratifiedScurveLERcalc(code)
-    result = calc.run()
-    print(f"Estimated LER: {result}")
+The names of this package are imported when they are first used. A program or a worker process that only samples
+therefore starts without matplotlib and sympy.
 """
 
-# Expose C++ backend as scaler.qepg
-from . import qepg
+from importlib import import_module as _import_module
+from typing import TYPE_CHECKING
 
-# Re-export high-level components for easy access
-from .Stratified.stratifiedLER import StratifiedLERcalc
-from .Stratified.stratifiedScurveLER import StratifiedScurveLERcalc
-from .Symbolic.symbolicLER import SymbolicLERcalc
-from .Monte.monteLER import MonteLERcalc
-from .Clifford.clifford import CliffordCircuit
-from .QEC.qeccircuit import StabCode
-from .Clifford.noiselabel import NoiseLabel, NoiseLabelMap
-from .QEC.autolabel import auto_label_from_circuit, auto_label_from_stabcode
-from .Analysis.hotspot import HotspotAnalyzer, HotspotResult, CategoryReport
-from .Analysis.visualize import labeled_circuit_latex
+if TYPE_CHECKING:
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, decoding, leakage, qepg, rare, sampling, util
+    from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
+    from .Analysis.visualize import labeled_circuit_latex
+    from .auto import Answer, logical_error_rate
+    from .bp_osd import BpOsd
+    from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
+    from .decoding import Decoder
+    from .Monte import MonteLDPC, MonteLERcalc
+    from .QEC import (
+        EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
+        auto_label_from_circuit, auto_label_from_stabcode,
+    )
+    from .sampling import CompiledDetectorSampler, FaultModel
+    from .Stratified import LERProfile, LinearNoiseModel, ModelType, Scaler, StratifiedLERcalc, StratifiedScurveLERcalc
+    from .Symbolic import SymbolicLERcalc
+
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "decoding", "leakage", "qepg", "rare", "sampling", "util")
+_HOME = {
+    name: module
+    for module, names in {
+        "Analysis.hotspot": "CategoryReport HotspotAnalyzer HotspotResult",
+        "Analysis.visualize": "labeled_circuit_latex",
+        "Clifford": "CliffordCircuit NoiseLabel NoiseLabelMap",
+        "Monte": "MonteLDPC MonteLERcalc",
+        "QEC": "EM3NoiseModel NoiseModel RepetitionCode SD6NoiseModel SI1000NoiseModel SIDNoiseModel StabCode SurfaceCode "
+        "auto_label_from_circuit auto_label_from_stabcode",
+        "Stratified": "LERProfile LinearNoiseModel ModelType Scaler StratifiedLERcalc StratifiedScurveLERcalc",
+        "Symbolic": "SymbolicLERcalc",
+        "auto": "Answer logical_error_rate",
+        "bp_osd": "BpOsd",
+        "decoding": "Decoder",
+        "sampling": "CompiledDetectorSampler FaultModel",
+    }.items()
+    for name in names.split()
+}
+
+
+def __getattr__(name: str):
+    if name in _HOME:
+        value = getattr(_import_module(f"{__name__}.{_HOME[name]}"), name)
+    elif name in _MODULES:
+        value = _import_module(f"{__name__}.{name}")
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *__all__})
 
 
 __all__ = [
-    "StratifiedLERcalc",
-    "StratifiedScurveLERcalc",
-    "SymbolicLERcalc",
-    "MonteLERcalc",
+    "Analysis",
+    "Answer",
+    "BpOsd",
+    "CategoryReport",
+    "Clifford",
     "CliffordCircuit",
-    "qepg",
-    "StabCode",
-    "NoiseLabel",
-    "NoiseLabelMap",
-    "auto_label_from_circuit",
-    "auto_label_from_stabcode",
+    "CompiledDetectorSampler",
+    "Decoder",
+    "EM3NoiseModel",
+    "FaultModel",
     "HotspotAnalyzer",
     "HotspotResult",
-    "CategoryReport",
+    "LERProfile",
+    "LinearNoiseModel",
+    "ModelType",
+    "Monte",
+    "MonteLDPC",
+    "MonteLERcalc",
+    "NoiseLabel",
+    "NoiseLabelMap",
+    "NoiseModel",
+    "QEC",
+    "RepetitionCode",
+    "SD6NoiseModel",
+    "SI1000NoiseModel",
+    "SIDNoiseModel",
+    "Scaler",
+    "StabCode",
+    "Stratified",
+    "StratifiedLERcalc",
+    "StratifiedScurveLERcalc",
+    "SurfaceCode",
+    "Symbolic",
+    "SymbolicLERcalc",
+    "auto",
+    "auto_label_from_circuit",
+    "auto_label_from_stabcode",
+    "decoding",
     "labeled_circuit_latex",
+    "leakage",
+    "logical_error_rate",
+    "qepg",
+    "rare",
+    "sampling",
+    "util",
 ]

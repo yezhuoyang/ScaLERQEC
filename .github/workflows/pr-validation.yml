@@ -16,43 +16,84 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ['3.10', '3.13']
     env:
-      OMP_NUM_THREADS: '2'
       MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[ldpc]" pytest pytest-cov ruff
+      - run: python -m pip install ".[ldpc,qiskit]" pytest pytest-cov pytest-xdist ruff
+      - name: Install Clifft, an independent simulator, for the tests that compare with it
+        run: python -m pip install clifft || echo "no wheel for this platform, so these tests are skipped"
       - name: Check Python correctness
-        run: python -m ruff check src/scalerqec --select E9,F821,F822,F823
+        run: python -m ruff check src/scalerqec tests --select E9,F811,F821,F822,F823
       - name: Run complete test suite
-        run: python -m pytest tests --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=30
+        run: python -m pytest tests -n auto --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=30
       - name: Require profile module coverage
         run: python -m pytest tests/test_stratified/test_profile.py --cov=scalerqec --cov-report=
       - run: python -m coverage report --include="*/Stratified/profile.py" --fail-under=95
       - name: Require general-noise estimator coverage
-        run: python -m pytest tests/test_stratified/test_general_noise.py tests/test_stratified/test_noise_polynomial.py tests/test_stratified/test_general_noise_oracles.py tests/test_stratified/test_adaptive.py tests/test_stratified/test_response_compilers.py tests/test_stratified/test_large_code_validation.py tests/test_stratified/test_conditional.py tests/test_stratified/test_uniformized.py --cov=scalerqec --cov-report=
+        run: python -m pytest tests/test_stratified/test_general_noise.py tests/test_stratified/test_general_noise_oracles.py tests/test_stratified/test_few_faults.py tests/test_stratified/test_conditional.py tests/test_stratified/test_certified.py tests/test_stratified/test_confidence.py tests/test_stratified/test_noise_polynomial.py tests/test_stratified/test_response_compilers.py tests/test_stratified/test_large_code_validation.py -n auto --cov=scalerqec --cov-report=
       - run: python -m coverage report --include="*/Stratified/general_noise.py" --fail-under=95
-      - run: python -m coverage report --include="*/Stratified/noise_polynomial.py" --fail-under=95
-      - run: python -m coverage report --include="*/Stratified/confidence.py" --fail-under=95
-      - run: python -m coverage report --include="*/Stratified/adaptive.py" --fail-under=95
+      - run: python -m coverage report --include="*/Stratified/few_faults.py" --fail-under=95
       - run: python -m coverage report --include="*/Stratified/conditional.py" --fail-under=95
-      - run: python -m coverage report --include="*/Stratified/uniformized.py" --fail-under=95
+      - run: python -m coverage report --include="*/Stratified/certified.py" --fail-under=95
+      - run: python -m coverage report --include="*/Stratified/confidence.py" --fail-under=95
+      - run: python -m coverage report --include="*/Stratified/noise_polynomial.py" --fail-under=95
       - name: Validate extraction schemes and configurable noise
         # A nested coverage source imports scalerqec before tracing and then
         # unloads its dependencies, leaving NumPy's native state inconsistent.
         # Measure the package root; the per-file 95% gates below are unchanged.
-        run: python -m pytest tests/test_qec/test_configurable_noise.py tests/test_qec/test_extraction_schemes.py tests/test_qec/test_three_approaches_ler.py tests/test_monte/test_noise_mapping_regressions.py --cov=scalerqec --cov-report=
+        run: python -m pytest tests/test_qec -n auto --cov=scalerqec --cov-report=
       - run: python -m coverage report --include="*/QEC/extraction.py" --fail-under=95
       - run: python -m coverage report --include="*/QEC/noisemodel.py" --fail-under=95
       - name: Verify wheel-facing imports
         run: python -c "from scalerqec.Stratified import Scaler, LERProfile; assert LERProfile([0, 0.5]).evaluate(0.2) == 0.1"
   native:
-    name: C++ sanitizers
+    name: C++ sanitizers (${{ matrix.sanitizers }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizers: ['address,undefined', thread]
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=Debug -DSCALERQEC_SANITIZE=ON
+      - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCALERQEC_SANITIZE=${{ matrix.sanitizers }}
       - run: cmake --build build/native --parallel
       - run: ctest --test-dir build/native --output-on-failure
+  proofs:
+    name: Lean proofs
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash  # with pipefail
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Prove what the kernels, the gate tables and the certificate checker do
+        working-directory: verified/core
+        run: lake build 2>&1 | tee build.log
+      - name: Compare the C headers of the engine with those that Lean prints
+        working-directory: verified/core
+        run: |
+          lake exe emit scaler_kernel.h
+          lake exe emit --gates scaler_gates.h
+          cmp scaler_kernel.h ../../QEPG/engine/scaler_kernel.h
+          cmp scaler_gates.h ../../QEPG/engine/scaler_gates.h
+      - name: Prove that the sampler has the law of the noise model
+        working-directory: verified/prob
+        run: |
+          lake exe cache get
+          lake build 2>&1 | tee build.log
+      - name: Refuse gaps and extra axioms
+        run: "! grep -E 'sorry|ofReduceBool|trustCompiler' verified/core/build.log verified/prob/build.log"
+      - name: Check the C++ compiler with the verified checker, and the compiled kernels with the Lean model
+        run: |
+          python -m pip install . pytest
+          python -m pytest tests/test_engine/test_certificate.py tests/test_engine/test_kernels.py tests/test_engine/test_pattern.py

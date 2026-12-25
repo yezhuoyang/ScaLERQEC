@@ -1,23 +1,17 @@
-"""Independent syndrome-distribution oracles for seven Pauli-noise families.
+"""Exact answers for small circuits, to test `LinearNoiseModel` against. Nothing here uses its code.
 
-The exact calculation uses Pauli commutation and probability convolution. It
-does not call the production noise parser, fault responses, or enumerator.
-These are code-capacity experiments: ideal encoding and syndrome measurement,
-except for the explicitly named readout-noise experiment.
+* `exact_joint`: seven kinds of Pauli noise on the data qubits of small codes, with perfect encoding and perfect
+  measurements (except in the family "readout"). The probabilities follow from which Paulis commute; no simulator is used.
+* `output_distribution`: any circuit with up to about 20 detectors and observables, if its noise consists of depolarizing
+  channels and independent flips. The probabilities follow from Stim's detector error model.
 """
 
-import json
 import math
-from dataclasses import asdict, dataclass
-from pathlib import Path
-from time import perf_counter
+from dataclasses import dataclass
 
 import numpy as np
 import stim
 
-from scalerqec.Stratified import LinearNoiseModel
-
-OUT = Path("experiment_results/general_noise_oracles")
 FAMILIES = [
     "uniform_single",
     "nonuniform_single",
@@ -40,6 +34,7 @@ SPECS = {
         "XXXXXXIII",
         "XXXIIIXXX",
     ],
+    "surface": ["XXIXXIIII", "IIIIXXIXX", "IXXIIIIII", "IIIIIIXXI", "IZZIZZIII", "IIIZZIZZI", "ZIIZIIIII", "IIIIIZIIZ"],
 }
 
 
@@ -152,7 +147,8 @@ def channels(n, family):
 
 
 def exact_joint(name, family, p, *, second_moment_reference=None):
-    """Independent probability DP, or sum P_p(h)^2/P_reference(h) by state."""
+    """Probabilities, shape (Pauli weights, patterns), with the stabilizers in the low bits of a pattern and the logical
+    operator in the highest one. With `second_moment_reference`, instead, the sum of P_p(h)^2 / P_reference(h) over the histories h."""
     stabs, logical = code_spec(name)
     checks = stabs + [logical]
     n = len(logical)
@@ -199,6 +195,8 @@ def exact_joint(name, family, p, *, second_moment_reference=None):
 
 
 class LookupDecoder:
+    """The more likely logical outcome for every syndrome, for a distribution as from `exact_joint`."""
+
     def __init__(self, joint):
         distribution = joint.sum(axis=0)
         half = len(distribution) // 2
@@ -209,13 +207,14 @@ class LookupDecoder:
         return self.predictions[det.astype(np.int64) @ self.powers, None]
 
     def failure_mass(self, joint):
+        """The probability that this decoder fails, for every Pauli weight."""
         half = joint.shape[1] // 2
         failure_indices = np.arange(half) + (~self.predictions) * half
         return joint[:, failure_indices].sum(axis=1)
 
 
 def exact_profile_variance(name, family, p, reference_p, shots_per_weight):
-    """True sampling variance, including failure histories absent from a profile."""
+    """The true variance of the estimate from `sample_profile`, including failures that a profile happens not to see."""
     reference = exact_joint(name, family, reference_p)
     decoder = LookupDecoder(reference)
     target_failures = decoder.failure_mass(exact_joint(name, family, p))
@@ -253,228 +252,21 @@ def circuit_at(name, family, p):
     return circuit
 
 
-def run_case(name, family, *, shots_per_weight=5000, mc_shots=300_000):
-    p0 = 0.05
-    ps = [0.001, 0.01, 0.05, 0.15]
-    start = perf_counter()
-    decoder = LookupDecoder(exact_joint(name, family, p0))
-    model = LinearNoiseModel(circuit_at(name, family, p0), p0)
-    setup_seconds = perf_counter() - start
-    start = perf_counter()
-    profile = model.sample_profile(
-        decoder, shots_per_weight=shots_per_weight, seed=130927
-    )
-    sampling_seconds = perf_counter() - start
-    rows = []
-    for j, p in enumerate(ps):
-        exact = exact_joint(name, family, p)
-        weight_mass = exact.sum(axis=1)
-        failure_mass = decoder.failure_mass(exact)
-        np.testing.assert_allclose(
-            model.weight_distribution(p), weight_mass, rtol=3e-13, atol=1e-15
-        )
-        np.testing.assert_allclose(exact.sum(), 1, atol=3e-14)
-        truth = float(failure_mass.sum())
-        estimate = profile.evaluate(p)
-        true_se = math.sqrt(
-            exact_profile_variance(name, family, p, p0, shots_per_weight)
-        )
-        # The MC circuit is generated independently at p; do not call model.circuit_at.
-        sampler = circuit_at(name, family, p).compile_detector_sampler(seed=92812 + j)
-        failures = 0
-        start = perf_counter()
-        for first in range(0, mc_shots, 20_000):
-            det, obs = sampler.sample(
-                min(20_000, mc_shots - first), separate_observables=True
-            )
-            failures += int(np.any(decoder.decode_batch(det) != obs, axis=1).sum())
-        mc_seconds = perf_counter() - start
-        sigma = math.sqrt(truth * (1 - truth) / mc_shots)
-        z = (
-            (estimate.ler - truth) / estimate.standard_error
-            if estimate.standard_error
-            else (0 if abs(estimate.ler - truth) < 1e-15 else None)
-        )
-        rows.append(
-            {
-                "p": p,
-                "exact_ler": truth,
-                "profile_ler": estimate.ler,
-                "profile_se": estimate.standard_error,
-                "profile_z": z,
-                "exact_profile_se": true_se,
-                "exact_profile_z": (estimate.ler - truth) / true_se if true_se else 0.0,
-                "estimated_se_over_exact_se": estimate.standard_error / true_se
-                if true_se
-                else None,
-                "profile_ess": estimate.minimum_ess,
-                "mc_ler": failures / mc_shots,
-                "mc_failures": failures,
-                "mc_shots": mc_shots,
-                "mc_z": (failures / mc_shots - truth) / sigma if sigma else 0,
-                "mc_seconds": mc_seconds,
-                "projected_mc_shots_to_match_true_variance": truth
-                * (1 - truth)
-                / true_se**2
-                if true_se
-                else None,
-                "projected_sampling_time_ratio_true_variance": truth
-                * (1 - truth)
-                / true_se**2
-                / mc_shots
-                * mc_seconds
-                / (setup_seconds + sampling_seconds)
-                if true_se
-                else None,
-            }
-        )
-    return {
-        "name": name,
-        "family": family,
-        "reference_p": p0,
-        "shots_per_weight": shots_per_weight,
-        "total_profile_shots": len(profile.weights),
-        "setup_seconds": setup_seconds,
-        "sampling_seconds": sampling_seconds,
-        "rows": rows,
-    }
+def output_distribution(circuit):
+    """The probability of every pattern of detectors (the low bits) and observables (the high bits).
 
-
-def calibration(repeats=30):
-    rows = []
-    for family in FAMILIES:
-        name, p0, target = "five_qubit", 0.05, 0.01
-        decoder = LookupDecoder(exact_joint(name, family, p0))
-        model = LinearNoiseModel(circuit_at(name, family, p0), p0)
-        truth = float(decoder.failure_mass(exact_joint(name, family, target)).sum())
-        for j in range(repeats):
-            profile = model.sample_profile(
-                decoder, shots_per_weight=1000, seed=8800 + j
-            )
-            estimate = profile.evaluate(target)
-            rows.append(
-                {
-                    "family": family,
-                    "seed": 8800 + j,
-                    "exact_ler": truth,
-                    "estimate": estimate.ler,
-                    "se": estimate.standard_error,
-                    "z": (estimate.ler - truth) / estimate.standard_error
-                    if estimate.standard_error
-                    else None,
-                }
-            )
-    return rows
-
-
-def missed_failure_study():
-    rows = []
-    for family in ["nonuniform_single", "heralded_pauli"]:
-        name, p0, p = "repetition_7", 0.05, 0.001
-        reference = exact_joint(name, family, p0)
-        decoder = LookupDecoder(reference)
-        model = LinearNoiseModel(circuit_at(name, family, p0), p0)
-        profile = model.sample_profile(decoder, shots_per_weight=5000, seed=130927)
-        q3 = float(decoder.failure_mass(reference)[3] / reference[3].sum())
-        rows.append(
-            {
-                "family": family,
-                "p": p,
-                "exact_ler": float(
-                    decoder.failure_mass(exact_joint(name, family, p)).sum()
-                ),
-                "estimate": asdict(profile.evaluate(p)),
-                "bounds": asdict(profile.confidence_bounds(p)),
-                "reference_q3": q3,
-                "expected_weight3_failures": 5000 * q3,
-                "probability_zero_weight3_failures": (1 - q3) ** 5000,
-            }
-        )
-    return rows
-
-
-def matched_precision_study():
-    """Actually run the MC shots needed to match analytically known variance."""
-    results = []
-    for name, family in [
-        ("steane", "nonuniform_single"),
-        ("repetition_5", "mixed_depolarizing"),
-    ]:
-        p0, p, shots = 0.05, 0.001, 5000
-        # Oracle work determines a fixed MC budget before either experiment.
-        reference = exact_joint(name, family, p0)
-        start = perf_counter()
-        decoder = LookupDecoder(reference)
-        decoder_seconds = perf_counter() - start
-        truth = float(decoder.failure_mass(exact_joint(name, family, p)).sum())
-        variance = exact_profile_variance(name, family, p, p0, shots)
-        mc_shots = math.ceil(truth * (1 - truth) / variance)
-        start = perf_counter()
-        model = LinearNoiseModel(circuit_at(name, family, p0), p0)
-        profile = model.sample_profile(decoder, shots_per_weight=shots, seed=130927)
-        estimate = profile.evaluate(p)
-        profile_seconds = perf_counter() - start + decoder_seconds
-        start = perf_counter()
-        sampler = circuit_at(name, family, p).compile_detector_sampler(seed=292123)
-        failures = 0
-        for first in range(0, mc_shots, 20_000):
-            det, obs = sampler.sample(
-                min(20_000, mc_shots - first), separate_observables=True
-            )
-            failures += int(np.any(decoder.decode_batch(det) != obs, axis=1).sum())
-        mc_seconds = perf_counter() - start + decoder_seconds
-        row = {
-            "name": name,
-            "family": family,
-            "p": p,
-            "reference_p": p0,
-            "exact_ler": truth,
-            "profile_shots": len(profile.weights),
-            "profile_ler": estimate.ler,
-            "profile_estimated_se": estimate.standard_error,
-            "profile_true_se": math.sqrt(variance),
-            "profile_seconds": profile_seconds,
-            "mc_shots": mc_shots,
-            "mc_failures": failures,
-            "mc_ler": failures / mc_shots,
-            "mc_true_se": math.sqrt(truth * (1 - truth) / mc_shots),
-            "mc_seconds": mc_seconds,
-            "observed_time_ratio": mc_seconds / profile_seconds,
-        }
-        results.append(row)
-        print("MATCHED PRECISION", json.dumps(row), flush=True)
-    return results
-
-
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    results = []
-    for name in list(SPECS) + ["repetition_3", "repetition_5", "repetition_7"]:
-        for family in FAMILIES:
-            result = run_case(name, family)
-            results.append(result)
-            (OUT / f"{name}_{family}.json").write_text(json.dumps(result, indent=2))
-            print(
-                name,
-                family,
-                "max |z|",
-                max(
-                    abs(r["profile_z"])
-                    for r in result["rows"]
-                    if r["profile_z"] is not None
-                ),
-                flush=True,
-            )
-    report = {"stim": stim.__version__, "cases": results, "calibration": calibration()}
-    (OUT / "results.json").write_text(json.dumps(report, indent=2))
-    (OUT / "missed_failures.json").write_text(
-        json.dumps(missed_failure_study(), indent=2)
-    )
-    (OUT / "matched_precision.json").write_text(
-        json.dumps(matched_precision_study(), indent=2)
-    )
-    print("DONE", len(results), "cases", flush=True)
-
-
-if __name__ == "__main__":
-    main()
+    A depolarizing channel or a flip is equivalent to independent errors, and Stim's error model lists them without
+    an approximation (it refuses other channels). Independent errors add modulo 2. So the Walsh transform of the
+    distribution, the sum of P(x) (-1)^|x & t| over x, is the product of 1 - 2p over the errors that t sees.
+    """
+    n = circuit.num_detectors
+    pattern = np.arange(1 << (n + circuit.num_observables))
+    values = np.ones(len(pattern))
+    for error in circuit.detector_error_model().flattened():
+        if error.type == "error":
+            flips = sum(1 << (t.val + n * t.is_logical_observable_id()) for t in error.targets_copy())
+            values[np.bitwise_count(pattern & flips) % 2 == 1] *= 1 - 2 * error.args_copy()[0]
+    for bit in range(n + circuit.num_observables):  # transform back
+        a, b = values.reshape(-1, 2, 1 << bit).transpose(1, 0, 2)
+        values = np.stack([a + b, a - b], axis=1) / 2
+    return values.ravel()

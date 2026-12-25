@@ -4,8 +4,6 @@ Provides functions for displaying scientific results in a compact,
 human-readable notation suitable for logging and reports.
 """
 
-import numpy as np
-
 
 def format_with_uncertainty(value: float, std: float) -> str:
     r"""Format a value with its uncertainty in scientific notation.
@@ -30,7 +28,7 @@ def format_with_uncertainty(value: float, std: float) -> str:
     """
     if value == 0:
         return f"0(+{std:.2e})"
-    exponent = int(np.floor(np.log10(abs(value))))
+    exponent = int(f"{value:.2e}".partition("e")[2])  # after rounding: 0.9999 is 1.00*10^0, not 10.00*10^-1
     coeff = value / (10**exponent)
     std_coeff = std / (10**exponent)
     return f"{coeff:.2f}(+{std_coeff:.2f})*10^{exponent}"

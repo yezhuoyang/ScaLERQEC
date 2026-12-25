@@ -1,0 +1,188 @@
+"""S-curves through measured strata: the fits must find the parameters, and the result must say what it extrapolates."""
+
+import sys
+
+import numpy as np
+import pytest
+import stim
+
+from scalerqec import SIDNoiseModel
+from scalerqec.leakage import experiment as leaking
+from scalerqec.QEC.ldpc import bicycle_code
+from scalerqec.rare import Exact, Experiment, ansatz
+from scalerqec.rare.ansatz import FORMS, Fit, fit
+from scalerqec.rare.strata import Run
+
+from .small import Quiet, SlowComputer, repetition, surface
+
+ansatz_module = sys.modules["scalerqec.rare.ansatz"]
+TRUE = {"f2": [np.log(1e-4)], "f3": [np.log(1e-4), 2.6], "f5": [np.log(1e-4), 4.5, 1.5]}
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_fits_find_the_true_parameters(form):
+    """100 samples with about 1000 failures per stratum: no bias, and the fit describes the data."""
+    n, truth = np.array([5, 6, 8, 11, 15, 20, 27, 36]), Fit(form, 3, 0.5, np.array(TRUE[form]), np.array(14.0), np.array(0.0), 0)
+    f = truth.f(n)
+    shots = np.ceil(1000 / f).astype(int)
+    failures = np.random.default_rng(1).binomial(shots, f, (100, len(n)))
+    many = fit(n, shots, failures, form, onset=3)
+    assert many.deviance.mean() == pytest.approx(many.freedom, rel=0.35)
+    low = np.array([3, 4])  # where nothing was measured
+    ratio = many.f(low) / truth.f(low)
+    assert np.abs(np.median(ratio, axis=0) - 1).max() < (0.15 if form == "f5" else 0.04)
+    one = fit(n, shots, failures[0], form, onset=3)
+    np.testing.assert_allclose(one.f(n), many.f(n)[0], rtol=1e-6)
+    assert one.quality > 1e-3 and (one.f(np.array([0, 1, 2])) == 0).all() and one.f(5000) <= 0.5
+
+
+def test_forms_as_published():
+    """Equation 10 of arXiv:2511.15177 with a = 1/2: below saturation f is a power law, above it is 1/2."""
+    log_f0, onset = np.log(1e-6), 4
+    simple = Fit("f2", onset, 0.5, np.array([log_f0]), np.array(1.0), np.array(0.0), 0)
+    n = np.array([3, 4, 8, 1000])
+    np.testing.assert_allclose(simple.f(n), [0, 0.5 * (1 - np.exp(-2e-6)), 0.5 * (1 - np.exp(-2e-6 * 2**4)), 0.5], rtol=1e-9)
+
+
+def test_wrong_form_is_noticed():
+    n = np.arange(4, 30, 2)
+    f = 0.5 * (1 - np.exp(-2e-4 * n**1.5 * np.where(n > 14, 5, 1)))
+    shots = np.ceil(3000 / f).astype(int)
+    assert all(fit(n, shots, np.round(shots * f), form, onset=2).quality < 1e-3 for form in FORMS)
+
+
+def test_the_result_and_the_published_forms():
+    experiment = Experiment(surface(5, 5, 1e-3))
+    result = ansatz(experiment, shots=60_000, scales=(1.0, 0.1), seed=1)
+    assert "it was fitted to all numbers of faults that matter" in result.warnings[0] and "not looked for" not in result.warnings[0] and min(x.n for x in result.strata if x.f) == 3
+    assert result.details["onset"] == 3 and set(result.details["forms"]) == {"onset", *FORMS} and result.spectrum is None
+    assert result.low < 1.32e-4 < result.high and result.at(0.1).low < 1.358e-7 < result.at(0.1).high  # from the other methods
+    assert result.details["forms"]["onset"] == [(scale, *[getattr(result.at(scale), x) for x in ("ler", "low", "high")]) for scale in (1.0, 0.1)]
+    f2, onset = (dict((scale, ler) for scale, ler, *_ in result.details["forms"][form]) for form in ("f2", "onset"))
+    assert f2[0.1] > 1.4 * 1.357e-7 and 0.8 < onset[0.1] / 1.357e-7 < 1.25  # the published power law is too high there
+
+
+@pytest.mark.parametrize(
+    ("circuit", "truth", "half"),
+    [
+        (lambda: surface(9, 9, 1e-3), (2.089e-6, 1.906e-11), 5),  # 1 % of the shots fail with 13 faults
+        (lambda: SIDNoiseModel(1e-3).apply(bicycle_code("[[72,12,6]]").memory(6, detectors="Z")), (1.97e-4, 1.25e-7), None),  # nothing tells here how many faults can fail
+    ],
+    ids=["surface code", "bicycle code"],
+)
+def test_the_curve_is_right_about_strata_that_it_does_not_see(circuit, truth, half):
+    """The truth comes from `monte_carlo`, `ladder`, `splitting` and `min_weight`. (An earlier version took the smallest number of faults with
+    which failures were seen for the onset. For a bicycle code it gave 0.05 times the truth, with an interval of 8 %.)"""
+    result = ansatz(Experiment(circuit()), shots=100_000, scales=(1.0, 0.1), seed=2)
+    assert all(result.at(scale).low < x < result.at(scale).high for scale, x in zip((1.0, 0.1), truth))
+    assert 0.5 < result.ler / truth[0] < 2 and result.high < 4 * result.low
+    assert all("this is an extrapolation" in result.at(scale).warnings[0] for scale in (1.0, 0.1))
+    assert result.details["onset"] == (half or result.details["onset"]) and bool(result.details["curve"].rivals) == (half is None)
+    first, *others = [x for x in result.strata if x.shots]  # failures were seen for the last number of faults that was tried, too: it got 30 % of the shots
+    assert first.n == others[0].n - 1 and first.shots == pytest.approx(0.3 / 0.7 * sum(x.shots for x in others), rel=0.01)
+
+
+def test_failures_before_the_curve_begins():
+    """An error that no detector sees fails alone, but it is rare. The curve begins with two faults, and what is known about one fault is added."""
+    hidden = "X_ERROR(2e-4) 99\nM 99\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    experiment = Experiment(f"{surface(3, 2, 1e-3)}\n{hidden}")
+    result, exact = ansatz(experiment, shots=100_000, scales=(1.0, 0.1), seed=1), Exact(experiment)
+    assert result.details["onset"] == 2 and result.strata[0].n == 1 and result.strata[0].f > 0
+    for at, truth in ((result.at(s), exact.ler(s)) for s in (1.0, 0.1)):
+        assert at.low < truth < at.high < 1.2 * at.ler and at.ler == pytest.approx(truth, rel=0.05)
+
+
+def test_a_rare_fault_does_not_tell_where_the_curve_begins():
+    """In this code, a rare error fails alone. The others fail four at a time, and only shots with more of them are frequent enough to be counted."""
+    hidden = "X_ERROR(1e-6) 999\nM 999\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    for seed in (1, 7):  # failures with four faults are seen for one of them, and not for the other
+        result = ansatz(Experiment(f"{surface(7, 7, 1e-3)}\n{hidden}"), shots=300_000, scales=(1.0, 0.1), seed=seed)
+        (first, second, *_), curve = [x.n for x in result.strata if x.f], result.details["curve"]
+        assert curve.t == 3 and curve.misfit < 2 and first == 1 and second == {1: 4, 7: 5}[seed] and "some faults are much rarer" in result.warnings[-1]
+        assert (f"it comes from fewer than {second} faults" if second > 4 else "it was fitted to all numbers of faults that matter") in result.warnings[0]
+        assert result.low < 1.87e-5 < result.high and result.at(0.1).low < 1.017e-7 < result.at(0.1).high  # `ladder`
+
+
+def test_a_code_that_leaks():
+    """There is no table of the faults in a circuit with leakage. So nothing is computed beforehand, and the curve may begin anywhere."""
+    lines = str(surface(3, 3, 1e-3).flattened()).split("\n")
+    for i, (name, *q) in enumerate(line.split(" ") for line in lines):
+        if name == "CX":  # the partner of a leaked qubit becomes completely random
+            pairs = " ".join(f"{a} {b} {b} {a}" for a, b in zip(q[::2], q[1::2]))
+            lines[i] += f"\nLEAKAGE_INTERACTION(0.25, 0.25, 0.25, 0) {pairs}\nLEAKAGE(1e-4) {' '.join(q)}"
+    result = ansatz(leaking("\n".join(lines)), shots=400_000, scales=(1.0, 0.3), seed=1)
+    assert result.details["onset"] == 2 and result.strata[0].n == 1 and result.strata[0].failures > 100  # one leaked qubit is enough
+    for at, truth in ((result.at(1.0), 1.523e-3), (result.at(0.3), 2.699e-4)):  # `stratified`, 0.3 %
+        assert at.low < truth < at.high < 1.2 * at.ler and at.ler == pytest.approx(truth, rel=0.08)
+
+
+def test_most_of_the_time_goes_into_the_final_shots(monkeypatch):
+    result, used = SlowComputer(monkeypatch, surface(5, 5, 2e-3)).seconds(ansatz, seconds=60)
+    sampled = [x for x in result.strata if x.shots]
+    assert 57 < used < 63 and min(x.n for x in sampled) == 3 and 0.8 < sum(x.shots for x in sampled) / result.shots < 0.95
+
+
+def test_a_busy_computer_is_no_property_of_the_code(monkeypatch):
+    """The time is over before the numbers of faults that often fail are found: once this was "failures stay rare, however many faults there are"."""
+    computer, affordable = SlowComputer(monkeypatch, surface(5, 5, 2e-3)), Run.affordable
+
+    def busy(run, seconds):
+        possible = affordable(run, seconds)
+        computer.now += seconds
+        return possible
+
+    monkeypatch.setattr(Run, "affordable", busy)
+    with pytest.raises(ValueError, match="more time"):
+        ansatz(computer.experiment, seconds=60)
+
+
+class ThreeOfFive:
+    """Nine rows of five bits: wrong if three bits of a row are flipped."""
+
+    def decode_batch(self, det):
+        return (det.reshape(len(det), 9, 5).sum(axis=2) >= 3).any(axis=1, keepdims=True).astype(np.uint8)
+
+
+def test_a_decoder_that_fails_without_any_help():
+    """No fault flips the observable, so for matching there is no fault at all."""
+    p, bits = 0.01, "".join(f"DETECTOR rec[{q - 46}]\n" for q in range(45))
+    circuit = stim.Circuit(f"X_ERROR({p}) {' '.join(map(str, range(45)))}\nM {' '.join(map(str, range(46)))}\n{bits}OBSERVABLE_INCLUDE(0) rec[-1]")
+    row = 10 * p**3 * (1 - p) ** 2 + 5 * p**4 * (1 - p) + p**5
+    result = ansatz(Experiment(circuit, ThreeOfFive()), shots=20_000, seed=1)
+    assert result.low <= 1 - (1 - row) ** 9 <= result.high
+
+
+def test_what_the_ansatz_refuses():
+    with pytest.raises(ValueError, match="with post-selection"):
+        ansatz(Experiment(surface(3, 2, 1e-2), postselect=(0,)))
+    with pytest.raises(ValueError, match="f\\(n\\) was measured for 1, 3 faults, and that is no S-curve"):
+        ansatz(Experiment("X_ERROR(0.02) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"), shots=5000)
+    with pytest.raises(ValueError, match="failures stay rare"):  # only one of 100,000 faults flips the observable without a trace
+        ansatz(Experiment("E(0.01) X0 X1\nX_ERROR(1e-7) 1\nM 0 1\nDETECTOR rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]"), shots=5000)
+    with pytest.raises(ValueError, match="the onset must lie between 1 and 3"):
+        ansatz(Experiment(surface(5, 2, 2e-3)), shots=20_000, onset=4)
+    with pytest.raises(ValueError, match="nothing to fit"):
+        ansatz(Experiment(repetition(3, 2, 1e-2).without_noise(), Quiet()))
+    n, shots = np.arange(3, 9), np.full(6, 1000)
+    with pytest.raises(ValueError, match="unknown form"):
+        fit(n, shots, n, "S-curve")
+    with pytest.raises(ValueError, match="the onset must lie between 1 and 3"):
+        fit(n, shots, n, "f3", onset=4)
+    with pytest.raises(ValueError, match="nothing to fit"):
+        fit(n, shots, 0 * n)
+
+
+def test_small_codes_that_do_not_follow_the_form():
+    """Whatever the fit says, it must not claim more than it knows."""
+    experiment = Experiment(repetition(7, 1, 2e-2))
+    result, exact = ansatz(experiment, shots=60_000, scales=(1.0, 0.1), seed=3), Exact(experiment)
+    assert all(any("the curve does not describe the data" in warning for warning in result.at(scale).warnings) for scale in (1.0, 0.1))
+    assert all(result.at(s).low < exact.ler(s) < result.at(s).high and 0.7 < result.at(s).ler / exact.ler(s) < 1.4 for s in (1.0, 0.1))
+
+
+def test_what_is_known_already_is_not_sampled():
+    """f(1), f(2), ... are computed by trying all faults if there are only few of them. These strata have no shots."""
+    result = ansatz(Experiment(repetition(5, 2, 1e-2)), shots=20_000, seed=1)
+    known = [x.n for x in result.strata if x.source == "enumerated"]
+    assert known == list(range(1, known[-1] + 1)) and len(known) >= 2 and all(x.shots == 0 for x in result.strata if x.n in known)
+    assert len({x.n for x in result.strata}) == len(result.strata) and all(x.shots for x in result.strata if x.n not in known)

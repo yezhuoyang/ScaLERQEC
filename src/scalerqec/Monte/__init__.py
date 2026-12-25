@@ -1,29 +1,13 @@
-"""Monte Carlo sampling module for logical error rate estimation.
+"""Plain Monte Carlo sampling of logical error rates.
 
-This module provides Monte Carlo methods for estimating the logical error
-rate (LER) of quantum error-correcting codes. It supports multiple sampling
-backends:
-
-* **MonteLERcalc** -- Adaptive Monte Carlo sampling using stim detector
-  sampling with pymatching decoder, QEPG-accelerated sampling via a compiled
-  C++ backend, or sinter-based distributed sampling.
-* **MonteLDPC** -- Monte Carlo sampling tailored for LDPC codes.
-
-All estimators use adaptive batching to efficiently allocate samples: batch
-sizes grow when few errors have been observed and stop once a minimum number
-of logical error events has been reached or a sample/time budget is exhausted.
+* **MonteLERcalc**: circuits, files and stabilizer codes, with PyMatching or a decoder of your choice.
+* **MonteLDPC**: the same with belief propagation and ordered statistics decoding, for LDPC codes.
+* **extract_noise_model**: the noise of a circuit in the form that the older core ``scalerqec.qepg`` needs.
 """
 
-# Re-export high-level components for easy access
-
-from .monteLER import MonteLERcalc
 from .monteLDPC import MonteLDPC
-from .noise_model_parser import (
-    extract_noise_model,
-    NonuniformNoiseModel,
-    CorrelatedNoisePair,
-)
-
+from .monteLER import MonteLERcalc
+from .noise_model_parser import CorrelatedNoisePair, NonuniformNoiseModel, extract_noise_model
 
 __all__ = [
     "MonteLERcalc",

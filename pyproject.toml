@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 [project]
 
 name = "scalerqec"
-version = "1.1.0"
+version = "1.2.0"
 description = "ScaLER: Scalable testing of logical error rate for quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
@@ -38,17 +38,17 @@ classifiers = [
 
 dependencies = [
     "stim>=1.15",
-    "pymatching",
+    "pymatching>=2.3",
     "sinter",
     "matplotlib",
-    "numpy",
+    "numpy>=2.0",
     "scipy",
     "sympy",
-    "tqdm",
 ]
 
 [project.optional-dependencies]
-ldpc = ["stimbposd"]
+ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
+qiskit = ["qiskit", "qiskit-aer"]
 dev = [
     "pytest",
     "pytest-cov",

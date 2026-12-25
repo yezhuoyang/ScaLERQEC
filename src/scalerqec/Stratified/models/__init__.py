@@ -1,34 +1,17 @@
-"""S-curve model implementations for the ScaLER algorithm.
+"""S-curves: formulas for f(n) = P(failure | n faults).
 
-This subpackage provides pluggable S-curve models that describe how the
-conditional logical error probability P_L(w) varies with fault weight *w*.
-Two concrete models are included:
+* :class:`OnsetScurveModel`: the number of sets of n0 faults, with small corrections. The default, and the only one
+  whose errors were checked where it is extrapolated
+* :class:`OurScurveModel`: the form of the ScaLER paper, a logistic curve with a pole at the onset
+* :class:`IBMScurveModel`: a power law that saturates
 
-- :class:`OurScurveModel` (Definition 1): a logistic S-curve with a
-  pole term at the fault-tolerant threshold,
-  ``P_L(w) = 0.5 / (1 + exp(-(w-mu)/alpha + beta/sqrt(w-t)))``.
-- :class:`IBMScurveModel` (Definition 2): IBM's "min-fail enclosure"
-  model with power-law onset,
-  ``P_L(w) = 0.5 * [1 - exp(-2*f0 * (w/w0)^gamma_ibm)]``.
-
-All models derive from :class:`ScurveModelBase` and can be created via
-:class:`ModelFactory`::
-
-    from scalerqec.Stratified.models import ModelType, ModelFactory
-
-    model = ModelFactory.create(ModelType.OUR_MODEL, t=3, gamma=0.05)
-    models = ModelFactory.create_all(t=3, gamma=0.05)
+The logical error rate never depends on them: :class:`~scalerqec.Stratified.Scaler` measures it.
 """
 
-from scalerqec.Stratified.models.base import ScurveModelBase
-from scalerqec.Stratified.models.our_model import OurScurveModel
-from scalerqec.Stratified.models.ibm_model import IBMScurveModel
-from scalerqec.Stratified.models.factory import ModelType, ModelFactory
+from .base import ScurveModelBase
+from .factory import ModelFactory, ModelType
+from .ibm_model import IBMScurveModel
+from .onset_model import OnsetScurveModel
+from .our_model import OurScurveModel
 
-__all__ = [
-    "ScurveModelBase",
-    "OurScurveModel",
-    "IBMScurveModel",
-    "ModelType",
-    "ModelFactory",
-]
+__all__ = ["IBMScurveModel", "ModelFactory", "ModelType", "OnsetScurveModel", "OurScurveModel", "ScurveModelBase"]

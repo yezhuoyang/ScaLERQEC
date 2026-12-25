@@ -1,5 +1,4 @@
 import matplotlib.pyplot as plt
-import numpy as np
 
 # Define physical error rates p
 p_values = [0.1, 0.05, 0.01, 0.005, 0.001, 0.0005, 0.0001, 5e-05]

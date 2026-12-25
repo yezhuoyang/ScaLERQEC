@@ -1,164 +1,62 @@
-# How to run benchmark circuit and reproduce the table?
+# Benchmarks and validation studies
 
-All our benchmark circuit are stored undered stimprograms/ folder. To reproduce one circuit, for example, for surface code with distance 7, execute the following python script:
+How to compute a logical error rate is explained in the [main README](../README.md); the circuits are in `../stimprograms`. The scripts
+here measure how fast and how accurate the package is. Run them from the root of the repository.
 
+## Sampling speed
 
+`sampling_vs_stim.py` compares the sampler of ScaLERQEC with that of Stim: the same circuits with the same noise, the same output
+(bit-packed detectors and observables), one core against one core, and N cores against N processes of Stim.
 
-```python
-from scaler import StratifiedScurveLERcalc
-d=7
-p = 0.001
-repeat=5
-sample_budget = 100_000_0000
-t = (d - 1) // 2
-stim_path = f"your/path/stimprograms/surface/surface7"
-figname = f"Surface{d}"
-titlename = f"Surface{d}"
-output_filename = f"Surface{d}.txt"
-testinstance = StratifiedScurveLERcalc(p, sampleBudget=sample_budget, k_range=5, num_subspace=6, beta=4)
-testinstance.set_t(t)
-testinstance.set_sample_bound(
-    MIN_NUM_LE_EVENT=100,
-    SAMPLE_GAP=100,
-    MAX_SAMPLE_GAP=5000,
-    MAX_SUBSPACE_SAMPLE=50000
-)
-with open(output_filename, "w") as f:
-    with redirect_stdout(f):
-        testinstance.calculate_LER_from_file(stim_path, p, 0, figname, titlename, repeat)
-```
+    python benchmark/sampling_vs_stim.py --quick                  # only to see that it works, a few seconds
+    python benchmark/sampling_vs_stim.py                          # 35 circuits on one core, about 10 minutes
+    python benchmark/sampling_vs_stim.py --circuits "surface d=(5|11) p=0.001" --cpus 0,2,4,6 --json numbers.json
 
+* The packages of Stim 1.15 on PyPI contain no AVX2 code. For a comparison with the fastest Stim, compile it for your processor
+  (`stim_native.cpp` says how) and add `--native LIBRARY`.
+* The text at the top of the script explains every column. The first lines of the output name the processor and the build of Stim:
+  quote them together with the numbers.
+* The set-up takes longer than Stim's, because the circuit is first translated into a table of faults. For a few thousand shots of a
+  large circuit, Stim is done earlier.
+* Decoding is not included. With PyMatching it takes most of the time of a Monte Carlo run.
 
+## Methods for rare events, and the choice between them
 
-# Symbolic calculator of LER
+The text at the top of every script says how to call it.
 
-In this part, I explain how to get the ground truth of logical error rate by Symbolic calculator. Reader can reproduce Table 2
+| Script | What it measures |
+|---|---|
+| `rare_calibration.py` | how often the 95 % interval of every method of `scalerqec.rare` contains the logical error rate, on circuits for which it is known exactly |
+| `rare_codes.py` | the results of several methods for codes of realistic size: the tables in [docs/rare_events.md](../docs/rare_events.md) |
+| `scurve_bias.py` | how far an extrapolated S-curve is from the truth: [docs/scurve.md](../docs/scurve.md) |
+| `scale.py` | what `logical_error_rate` says about large codes, qLDPC codes and all kinds of noise, compared with other methods and with Stim: [docs/scale.md](../docs/scale.md) |
+| `auto_calibration.py` | how often the interval of `logical_error_rate` is right, for random circuits, noise, decoders and budgets with exact answers |
+| `auto_failure_modes.py` | what it says about circuits that are made to fool one of the methods |
+| `auto_regret.py` | how much larger its error is than that of the best single method in the same time: [docs/automatic.md](../docs/automatic.md) |
 
+Those that import `auto_clock.py` count CPU time, so other programs on the machine do not matter.
 
+## Validation of general noise and of `LERProfile`
 
-```python
-from scaler.stratifiedScurve import StratifiedScurveLERcalc
-from contextlib import redirect_stdout
-from scaler.symbolicLER import SymbolicLERcalc
+`general_noise_validation.py` compares `LinearNoiseModel` with exact answers, with Stim and with the ladder of `scalerqec.rare`, counts how
+often its intervals hold, and measures what it costs. The results are in the [documentation](../docs/general_noise_validation.md).
 
+    python -m benchmark.general_noise_validation --quick     # every part in small, to see that it works
+    python -m benchmark.general_noise_validation circuits    # one part: families, circuits, larger, rare, stored, seeds, profiles or cost
 
-if __name__ == "__main__":
+| Other scripts | What they do |
+|---|---|
+| `general_noise_oracles.py` | exact answers for small circuits, from Pauli algebra and from Stim's error model |
+| `fault_replay_oracle.py` | inserts chosen faults into a circuit and lets Stim say which detectors they flip |
+| `large_code_cases.py` | noisy circuits of surface, color, hypergraph product and bivariate bicycle codes |
+| `native_large_fault_audit.py` | compares the sampler in `scalerqec.qepg` with this replay, on circuits with up to 109,296 fault locations |
+| `reusable_profile.py` | one `LERProfile` against Monte Carlo at five error rates |
 
-    testinstance=SymbolicLERcalc(0.001)
-    filepath="your/file/path/to/circuit"
-    print(testinstance.calculate_LER_from_file(filepath,0.001))
-    p=0.001
+Studies of version 1.1.0: [profiles](../docs/general_noise_broad_validation.md), [accuracy control](../docs/accuracy_control_validation.md), [large codes](../docs/large_code_validation.md),
+[sampler fixes](../docs/conditional_sampler_fixes.md), [polynomials](../docs/polynomial_efficiency.md), [polynomials in Bernstein form](../experiment_results/uniformized_final_validation/results.md),
+[extraction schemes](../example_results/qstabir_noise/verification.md). Their scripts are in the history of this repository (commit 0babdb7).
 
-    num_noise=testinstance._num_noise
+## Figures of the first version
 
-    for weight in range(1,num_noise):
-        print("LER in the subspace {} is {}".format(weight,testinstance.evaluate_LER_subspace(p,weight)))        
-
-
-    for weight in range(1,num_noise):
-        print("SubspaceLER {} is {}".format(weight,testinstance.subspace_LER(weight)))     
-```
-
-
-
-
-# Use Monte random fault injection we implemeted to test any circuit
-
-In this part, I explain how to test any circuit with the widely use random fault injection method.
-
-
-
-```python
-from contextlib import redirect_stdout
-from scaler.stimLER import MonteLERcalc
-
-if __name__ == "__main__":
-
-
-    p=0.001
-    filepath="C:/Users/username/Documents/ScaLER/stimprograms/surface/surface3"
-    d=3
-    repeat=5
-    sampleBudget=500000
-    # 3) build your output filename:
-    out_fname ="resultMonte.txt"     # e.g. "surface3-result.txt"
-    # 4) redirect prints for just this file:
-
-    with open(out_fname, "w") as outf, redirect_stdout(outf):
-
-        calculator=MonteLERcalc(MIN_NUM_LE_EVENT=10)
-        # pass the string path into your function:
-        ler = calculator.calculate_LER_from_my_random_sampler(sampleBudget,filepath, p, repeat)    
-```
-
-
-# Use Stim and Sinter to test any circuit
-
-
-You can also test the circuit with Stim optimized by Sinter. 
-
-
-```python
-from contextlib import redirect_stdout
-from scaler.stimLER import MonteLERcalc
-
-if __name__ == "__main__":
-
-
-    p=0.001
-    filepath=f"your/path/stimprograms/surface/surface7"
-    d=3
-    repeat=5
-    sampleBudget=500000
-    # 3) build your output filename:
-    out_fname ="resultSinter.txt"     # e.g. "surface3-result.txt"
-    # 4) redirect prints for just this file:
-
-    with open(out_fname, "w") as outf, redirect_stdout(outf):
-
-        calculator=MonteLERcalc(MIN_NUM_LE_EVENT=10)
-        # pass the string path into your function:   
-        ler  = calculator.calculate_LER_from_file_sinter(sampleBudget,filepath, p, repeat)
-```
-
-
-# Use ScaLER to test any circuit
-
-In this part, I explain how to use ScaLER to test and input circuit. I will explain how to change hyper parameters. In a python script, run the folloing code:
-
-
-```python
-from scaler.stratifiedScurve import StratifiedScurveLERcalc
-from contextlib import redirect_stdout
-
-if __name__ == "__main__":
-
-    d=7
-    p = 0.001
-    repeat=5
-    sample_budget = 100_000_0000
-    t = (d - 1) // 2
-    stim_path = f"Relative/Path/ScaLER/stimprograms/surface/surface{d}"
-    figname = f"Surface{d}"
-    titlename = f"Surface{d}"
-    output_filename = f"Surface{d}.txt"
-    testinstance = StratifiedScurveLERcalc(p, sampleBudget=sample_budget, k_range=5, num_subspace=6, beta=4)
-    testinstance.set_t(t)
-    testinstance.set_sample_bound(
-        MIN_NUM_LE_EVENT=100,
-        SAMPLE_GAP=100,
-        MAX_SAMPLE_GAP=5000,
-        MAX_SUBSPACE_SAMPLE=50000
-    )
-    with open(output_filename, "w") as f:
-        with redirect_stdout(f):
-            testinstance.calculate_LER_from_file(stim_path, p, 0, figname, titlename, repeat)
-```
-
-Under the same directory, you will see a output figure which shows the fitted curve, and a output.txt file which shows all results. 
-
-
-
-
-
-
+`benchmark_fixd.py`, `fix_p_time.py` and `benchmark_samplerate.py` draw figures from running times that were measured in 2025 and are
+written in the files. They describe the first version of the package. Do not quote them for the present one.

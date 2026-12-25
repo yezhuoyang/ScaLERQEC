@@ -14,7 +14,6 @@ import stim
 
 ROOT = Path(__file__).resolve().parents[1]
 P0 = 0.01
-PS = [0.001, 0.003, 0.01]
 
 
 def cases():
@@ -150,7 +149,6 @@ def circuit_noise(ideal, p, family):
     index = 0
     for op in ideal.flattened():
         ts = op.targets_copy()
-        op.gate_args_copy()
         # Error before measurement, after reset, and after each Clifford gate.
         if op.name in {"M", "MX", "MY", "MR", "MRX", "MRY"}:
             out.append(op.name, ts, 2 * p)

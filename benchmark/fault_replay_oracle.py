@@ -1,8 +1,8 @@
-"""Independent original-instruction replay of explicit Pauli fault histories.
+"""What chosen faults do to a circuit, found out by Stim.
 
-This parser deliberately does not use LinearNoiseModel's factors, replacement
-circuits, or fault responses. It covers the noise grammar used by the large
-validation matrix and rejects other channels explicitly.
+`ReplayOracle` reads the noise of a circuit by itself, writes chosen faults into the circuit in place of the noise, and
+simulates it. It uses nothing of `LinearNoiseModel`, which is tested against it. It knows the Pauli channels,
+E / ELSE_CORRELATED_ERROR and the noise arguments of M, MX, MY, MR, MRX and MRY, and refuses everything else.
 """
 
 import math
@@ -164,72 +164,9 @@ class ReplayOracle:
         )
 
 
-def audit_sampled_histories(model, oracle, *, seed=20260916):
-    """Replay actual low- and typical-weight draws and their likelihood ratios."""
-    if len(oracle.events) != len(model._factors):
-        raise AssertionError("Noise location count differs")
-    for event, factor in zip(oracle.events, model._factors):
-        np.testing.assert_array_equal(event.weights, factor.weights)
-        for p in [0.001, 0.003, 0.01]:
-            np.testing.assert_allclose(
-                event.probabilities(p, oracle.reference_p),
-                factor.probabilities(p),
-                atol=1e-15,
-                rtol=1e-12,
-            )
-    mean = sum(
-        np.dot(e.weights, e.probabilities(oracle.reference_p, oracle.reference_p))
-        for e in oracle.events
-    )
-    weights = sorted(
-        {min(2, model.max_weight), min(model.max_weight, max(1, round(mean)))}
-    )
-    table = model._suffix_table(max(weights))
-    plans = None
-    checked = 0
-    checked_per_weight = {}
-    largest_ratio_error = 0.0
-    for w in weights:
-        if not np.isfinite(table.logs[0, w]):
-            continue
-        histories = np.empty((4, len(oracle.events)), dtype=np.int64)
-        bits, active, misses = model._sample_stratum(
-            w,
-            4,
-            np.random.default_rng(seed + w),
-            table,
-            plans,
-            outcome_buffer=histories,
-        )
-        for i, history in enumerate(histories):
-            np.testing.assert_array_equal(bits[i], oracle.bits(history))
-            actual_w = sum(e.weights[int(a)] for e, a in zip(oracle.events, history))
-            if actual_w != w:
-                raise AssertionError("Draw has wrong Pauli weight")
-            baseline = oracle.log_probability(history, oracle.reference_p)
-            for p in [0.001, 0.003]:
-                exact = oracle.log_probability(history, p) - baseline
-                recorded = active[i] * math.log(p / model.reference_p) + sum(
-                    int(m) * math.log((1 - c * p) / (1 - c * model.reference_p))
-                    for c, m in zip(model.rates, misses[i])
-                )
-                largest_ratio_error = max(largest_ratio_error, abs(exact - recorded))
-                if not math.isclose(exact, recorded, abs_tol=2e-7, rel_tol=1e-9):
-                    raise AssertionError("Incorrect history reweighting ratio")
-            checked += 1
-            checked_per_weight[w] = checked_per_weight.get(w, 0) + 1
-    return {
-        "status": "passed",
-        "factors_checked": len(oracle.events),
-        "histories_replayed": checked,
-        "histories_per_weight": checked_per_weight,
-        "weights": weights,
-        "max_log_ratio_difference": largest_ratio_error,
-    }
-
-
 def hgp_all_columns(model, oracle, hx, hz, lz):
-    """Independent CSS commutation checks every outcome, without Stim replay."""
+    """Compares the response of every fault with the parity checks of the code. Returns how many outcomes were compared,
+    "nothing happened" of every location included."""
     checks_x = np.vstack([hx, np.zeros_like(hz), np.zeros_like(lz)]).astype(bool)
     checks_z = np.vstack([np.zeros_like(hx), hz, lz]).astype(bool)
     count = 0

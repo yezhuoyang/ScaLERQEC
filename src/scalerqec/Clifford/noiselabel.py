@@ -38,7 +38,9 @@ Typical usage::
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
@@ -68,37 +70,24 @@ class NoiseLabel:
 
 
 class NoiseLabelMap:
-    """Bidirectional mapping between noise source indices and labels.
+    """The labels of the noise sources of a circuit: a :class:`NoiseLabel` for every index.
 
-    Maintains an ordered list of :class:`NoiseLabel` entries and
-    provides efficient lookup by index, by primary label, or by tag.
-
-    The map is constructed *after* circuit compilation and references
-    noise sources by their integer index.  It adds zero overhead to
-    the unlabeled simulation path.
+    It is made after the circuit and refers to the noise sources by their number. Lists of
+    labels, tags and indices are in the order in which the sources were added.
     """
 
     def __init__(self) -> None:
-        self._labels: list[NoiseLabel] = []
-        self._index_to_label: dict[int, NoiseLabel] = {}
-        self._category_to_indices: dict[str, list[int]] = {}
-        self._tag_to_indices: dict[str, list[int]] = {}
-
-    # ------------------------------------------------------------------
-    # Construction
-    # ------------------------------------------------------------------
+        self._entries: dict[int, NoiseLabel] = {}
 
     def add(
         self,
         noise_index: int,
         label: str,
         qubit: int = -1,
-        tags: set[str] | None = None,
+        tags: Iterable[str] | None = None,
         context: dict[str, Any] | None = None,
     ) -> None:
-        """Add a label for a noise source.
-
-        If the noise index already has a label, it is replaced.
+        """Add a label for a noise source. If it already has one, that is replaced.
 
         Args:
             noise_index: Index of the noise source in the circuit.
@@ -107,142 +96,83 @@ class NoiseLabelMap:
             tags: Additional descriptive tags.
             context: Optional metadata dict.
         """
-        entry = NoiseLabel(
-            noise_index=noise_index,
-            label=label,
-            qubit=qubit,
-            tags=tags or set(),
-            context=context or {},
+        # Copies: the caller may use the same set for many sources.
+        self._entries[noise_index] = NoiseLabel(
+            noise_index, label, qubit, set(tags or ()), dict(context or {})
         )
-
-        # Remove old entry if exists
-        if noise_index in self._index_to_label:
-            old = self._index_to_label[noise_index]
-            self._labels.remove(old)
-            self._category_to_indices[old.label].remove(noise_index)
-            if not self._category_to_indices[old.label]:
-                del self._category_to_indices[old.label]
-            for tag in old.tags:
-                if tag in self._tag_to_indices:
-                    self._tag_to_indices[tag].remove(noise_index)
-                    if not self._tag_to_indices[tag]:
-                        del self._tag_to_indices[tag]
-
-        self._labels.append(entry)
-        self._index_to_label[noise_index] = entry
-        self._category_to_indices.setdefault(label, []).append(noise_index)
-        for tag in entry.tags:
-            self._tag_to_indices.setdefault(tag, []).append(noise_index)
 
     def add_tag(self, noise_index: int, tag: str) -> None:
         """Add an additional tag to an existing noise source.
 
-        Args:
-            noise_index: The noise source index.
-            tag: The tag to add.
-
         Raises:
             KeyError: If *noise_index* is not in the map.
         """
-        entry = self._index_to_label[noise_index]
-        if tag not in entry.tags:
-            entry.tags.add(tag)
-            self._tag_to_indices.setdefault(tag, []).append(noise_index)
-
-    # ------------------------------------------------------------------
-    # Queries
-    # ------------------------------------------------------------------
+        self._entries[noise_index].tags.add(tag)
 
     def get_label(self, noise_index: int) -> str | None:
         """Return the primary label for a noise source, or ``None``."""
-        entry = self._index_to_label.get(noise_index)
+        entry = self._entries.get(noise_index)
         return entry.label if entry else None
 
     def get_tags(self, noise_index: int) -> set[str]:
         """Return the tags for a noise source (empty set if not found)."""
-        entry = self._index_to_label.get(noise_index)
+        entry = self._entries.get(noise_index)
         return entry.tags if entry else set()
 
     def get_entry(self, noise_index: int) -> NoiseLabel | None:
         """Return the full :class:`NoiseLabel` for a noise source."""
-        return self._index_to_label.get(noise_index)
+        return self._entries.get(noise_index)
 
     def get_indices(self, label: str) -> list[int]:
         """Return all noise indices with the given primary label."""
-        return list(self._category_to_indices.get(label, []))
+        return [entry.noise_index for entry in self if entry.label == label]
 
     def get_indices_by_tag(self, tag: str) -> list[int]:
         """Return all noise indices that have the given tag."""
-        return list(self._tag_to_indices.get(tag, []))
+        return [entry.noise_index for entry in self if tag in entry.tags]
 
     @property
     def categories(self) -> list[str]:
-        """All distinct primary label categories, in insertion order."""
-        seen: dict[str, None] = {}
-        for entry in self._labels:
-            seen[entry.label] = None
-        return list(seen)
+        """All distinct primary labels."""
+        return list(self.category_counts())
 
     @property
     def all_tags(self) -> list[str]:
-        """All distinct tags, in insertion order."""
-        seen: dict[str, None] = {}
-        for entry in self._labels:
-            for tag in entry.tags:
-                seen[tag] = None
-        return list(seen)
+        """All distinct tags."""
+        return list(self.tag_counts())
 
     @property
     def total(self) -> int:
         """Number of labeled noise sources."""
-        return len(self._labels)
+        return len(self._entries)
 
     def category_counts(self) -> dict[str, int]:
-        """Return ``{category: count}`` for all primary categories."""
-        return {cat: len(idxs) for cat, idxs in self._category_to_indices.items()}
+        """Return ``{label: count}`` for all primary labels."""
+        return dict(Counter(entry.label for entry in self))
 
     def tag_counts(self) -> dict[str, int]:
         """Return ``{tag: count}`` for all tags."""
-        return {tag: len(idxs) for tag, idxs in self._tag_to_indices.items()}
+        return dict(Counter(tag for entry in self for tag in sorted(entry.tags)))
 
     def __len__(self) -> int:
-        return len(self._labels)
+        return len(self._entries)
 
-    def __iter__(self):
-        return iter(self._labels)
+    def __iter__(self) -> Iterator[NoiseLabel]:
+        return iter(self._entries.values())
 
     def __contains__(self, noise_index: int) -> bool:
-        return noise_index in self._index_to_label
-
-    # ------------------------------------------------------------------
-    # Serialization
-    # ------------------------------------------------------------------
+        return noise_index in self._entries
 
     def to_dict(self) -> list[dict[str, Any]]:
         """Serialize to a list of dicts."""
-        return [
-            {
-                "noise_index": e.noise_index,
-                "label": e.label,
-                "qubit": e.qubit,
-                "tags": sorted(e.tags),
-                "context": e.context,
-            }
-            for e in self._labels
-        ]
+        return [{**asdict(entry), "tags": sorted(entry.tags)} for entry in self]
 
     @classmethod
     def from_dict(cls, data: list[dict[str, Any]]) -> NoiseLabelMap:
         """Deserialize from a list of dicts."""
         label_map = cls()
         for entry in data:
-            label_map.add(
-                noise_index=entry["noise_index"],
-                label=entry["label"],
-                qubit=entry.get("qubit", -1),
-                tags=set(entry.get("tags", [])),
-                context=entry.get("context", {}),
-            )
+            label_map.add(**entry)
         return label_map
 
     def to_json(self) -> str:
@@ -255,6 +185,5 @@ class NoiseLabelMap:
         return cls.from_dict(json.loads(json_str))
 
     def __repr__(self) -> str:
-        counts = self.category_counts()
-        parts = [f"{cat}={n}" for cat, n in counts.items()]
-        return f"NoiseLabelMap({', '.join(parts)})"
+        counts = ", ".join(f"{label}={n}" for label, n in self.category_counts().items())
+        return f"NoiseLabelMap({counts})"

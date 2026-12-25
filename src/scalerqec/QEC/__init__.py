@@ -1,39 +1,63 @@
-"""QEC module for quantum error correction code construction and simulation.
+"""Codes, noise models and the circuits of memory experiments.
 
-This module provides the core abstractions for defining stabilizer-based quantum
-error-correcting codes, attaching noise models, and compiling them into STIM
-circuits suitable for logical error rate estimation.
+* :class:`StabCode`: a stabilizer code with its checks and logical operators. It compiles a
+  memory experiment with the extraction scheme "Standard", "Flag", "Shor" or "Knill".
+* :class:`RepetitionCode`, :class:`SurfaceCode`, :class:`steaneCode`, :class:`ShorCode`,
+  :class:`fivequbitCode`: ready-made codes.
+* :func:`css_memory`: a memory experiment for any CSS code, from its two check matrices.
+  :func:`bicycle_code` has the published bivariate bicycle codes with their circuit,
+  :func:`hypergraph_product` multiplies two classical codes, and :func:`logical_operators`
+  finds the logical operators.
+* :class:`NoiseModel` and the published models :class:`SD6NoiseModel`,
+  :class:`SI1000NoiseModel` and :class:`EM3NoiseModel`; :class:`SIDNoiseModel` is the model
+  of the ScaLER paper. They work on every Stim circuit, also on your own.
+* :func:`circuit_distance`: the smallest number of faults of a noisy circuit that flips a
+  logical result without a detector noticing it. :func:`distance_bounds` gives what is proven
+  if the search is too large.
+* :class:`IRAnalyzer`, :class:`LogicalOperatorAnalyzer`, :class:`DistanceAnalyzer`: check a
+  code before you use it.
+* :func:`auto_label_from_stabcode`, :func:`auto_label_from_circuit`: name the kind of every
+  noise location (data, hook, measurement, ghost).
 
-Key components:
-    - :class:`StabCode`: High-level stabilizer code representation parameterized
-      by (n, k, d) that compiles stabilizer generators and logical operators into
-      syndrome-extraction circuits.
-    - :class:`RepetitionCode`, :class:`SurfaceCode`: Parametric code families.
-    - :class:`NoiseModel`, :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`,
-      :class:`SIDNoiseModel`: Noise models for circuit-level simulation.
-    - Pre-built code instances (:func:`fivequbitCode`, :func:`steaneCode`,
-      :func:`ShorCode`) for common small codes.
-    - :class:`IRAnalyzer`, :class:`LogicalOperatorAnalyzer`: Static analysis
-      and verification utilities.
+``docs/noise_models.md`` and ``docs/qstabir_noise_and_schemes.md`` have the exact rules.
 """
 
-# Re-export high-level components for easy access
-
-from .qeccircuit import StabCode
-from .noisemodel import NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
-from .surface import RepetitionCode, SurfaceCode
-from .small import fivequbitCode, steaneCode, ShorCode
-from .analyzer import IRAnalyzer, LogicalOperatorAnalyzer, DistanceAnalyzer
+from .analyzer import DistanceAnalyzer, IRAnalyzer, LogicalOperatorAnalyzer
 from .autolabel import auto_label_from_circuit, auto_label_from_stabcode
-
+from .distance import circuit_distance, distance_bounds
+from .ldpc import (
+    CheckMatrices,
+    bicycle_code,
+    css_memory,
+    hypergraph_product,
+    logical_operators,
+)
+from .noisemodel import (
+    EM3NoiseModel,
+    NoiseModel,
+    SD6NoiseModel,
+    SI1000NoiseModel,
+    SIDNoiseModel,
+)
+from .qeccircuit import StabCode
+from .small import ShorCode, fivequbitCode, steaneCode
+from .surface import RepetitionCode, SurfaceCode
 
 __all__ = [
     "StabCode",
+    "circuit_distance",
+    "distance_bounds",
     "RepetitionCode",
     "SurfaceCode",
+    "css_memory",
+    "bicycle_code",
+    "hypergraph_product",
+    "logical_operators",
+    "CheckMatrices",
     "NoiseModel",
     "SD6NoiseModel",
     "SI1000NoiseModel",
+    "EM3NoiseModel",
     "SIDNoiseModel",
     "IRAnalyzer",
     "LogicalOperatorAnalyzer",

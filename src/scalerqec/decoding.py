@@ -1,0 +1,605 @@
+"""One interface for all decoders: bit-packed detectors in, bit-packed predicted observables out."""
+
+from __future__ import annotations
+
+import copy
+import pickle
+import re
+import tempfile
+import time
+from functools import cache, cached_property
+from itertools import islice
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import stim
+from pymatching import Matching
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
+
+from . import _engine
+from .bp_osd import ERROR, BpOsd, by_detectors
+from .sampling import CircuitLike, circuit_text, unpack
+
+MEMORY = 64_000_000  # bytes for remembered predictions
+AGAIN = 64  # one shot is judged a second time for so many syndromes that were decoded, and for 16 times as many shots
+FULL = 1000  # syndromes for one call, at least, if there is time: BP+OSD decodes a few hundred at a time more slowly
+LOOKS = 1 << 16  # so often at most is an unknown decoder asked again before an answer is called exact: one that guesses in 1 of 10,000 cases is noticed then
+SWEEP = 1_000_000_000  # bytes for the table of stimbposd's sweep; one syndrome takes about 5 s then
+HERALD = 0.4  # a herald says that a certain other error has happened with this probability at least. Erasures: 0.5, flags: 0.08 to 0.34, X checks that are alone by chance in short experiments: up to 0.26
+SINGLE = 5000  # so many errors, the first ones, are tried one by one to see whether matching suits a circuit
+# It does not if single errors that it decodes wrongly, and BP+OSD does not, are a larger part of the noise than this. They are 0.15 to 0.28 for
+# the color code with d = 3, 0.015 to 0.02 with d = 5 (larger ones cannot be split at all), 0.04 to 0.07 for the Steane code with flags, 0.03 for the
+# toric code with d = 3 and crosstalk; at most 0.0034 for a surface code with d = 3 and flags, 0.0023 with crosstalk, and 0 for all others.
+MISSED = 0.007
+LIKELY = re.compile(r"error(?:\[[^]]*\])?\((?:1\)|0\.[5-9])")  # errors with p >= 1/2 in the text of an error model
+UNSEEN = re.compile(r"(?m)^ *error(?:\[[^]]*\])?\([^)]*\)[^D\n]*$")  # errors that flip no detector
+
+# Parts of an error that PyMatching ignores: more than two detectors, or observables alone in an error that is seen by detectors.
+IGNORED = re.compile(r"(?m)^ *error[^\n]*?(?:(?:D\d+(?: L\d+)*(?: |$)){3}|\^(?: L\d+)+(?= \^|$)|\)(?: L\d+)+ \^)")
+
+LARGER = ("PyMatching would ignore the errors that flip more than two detectors, and they are not split into smaller ones "
+          '(stim.Circuit.detector_error_model(decompose_errors=True)); use decoder="bposd" or your own decoder')  # fmt: skip
+ITS_JOB = "a function that is given as decoder must build one from a stim.DetectorErrorModel"
+
+
+def bposd(dem: stim.DetectorErrorModel, max_bp_iters: int = 30, osd_method: str | None = None, osd_order: int = 60, **options: Any) -> Any:
+    """BP+OSD of the package stimbposd, for comparison: the name "bposd" means `BpOsd`, which is faster and needs no other package.
+    For other options, use functools.partial(bposd, max_bp_iters=...).
+
+    osd_method "osd_cs" improves the first solution by a sweep over one or two more errors, for which it needs a table of
+    (errors - detectors)^2 bytes. None: "osd_cs" if the table fits into 1 GB, otherwise the first solution ("osd_0").
+
+    If several errors flip the same detectors, it believes in the observables that are most likely then. The package
+    stimbposd alone would believe in those of the last error, however rare it is."""
+    try:
+        from stimbposd import BPOSD
+    except ImportError as error:
+        raise ImportError('decoding.bposd needs the package stimbposd: pip install stimbposd. decoder="bposd" does not need it') from error
+    free = max(dem.num_errors - dem.num_detectors, 0)
+    first = osd_method is None and free**2 > SWEEP
+    method = osd_method or ("osd_0" if first else "osd_cs")
+    table = free * {"osd_cs": free, "osd_e": 2 ** min(osd_order, free)}.get(method, 0)
+    try:
+        np.empty(table, np.uint8)  # the package would end the whole program instead of raising an error
+    except (MemoryError, ValueError):
+        raise ValueError(f'osd_method="{method}" needs a table of {table / 1e9:.0f} GB for this circuit; "osd_0" needs none') from None
+    osd_order = 0 if method == "osd_0" else osd_order
+    decoder = BPOSD(dem + _last_word(dem), max_bp_iters=max_bp_iters, osd_method=method, osd_order=osd_order, **options)
+    if first:
+        decoder.warning = f"BP+OSD takes its first solution: the usual sweep over more errors would need {free**2 / 1e9:.0f} GB for this circuit"
+    return decoder
+
+
+def _last_word(dem: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
+    """For all detectors that several errors flip together, the most likely observables, as errors that never happen."""
+    lines = []
+    for detectors, patterns in by_detectors(dem).items():
+        if len(patterns) > 1:
+            targets = [f"D{d}" for d in detectors] + [f"L{k}" for k in max(patterns, key=patterns.__getitem__)]
+            lines.append(f"error(0) {' '.join(targets)}")
+    return stim.DetectorErrorModel("\n".join(lines))
+
+
+def error_model_circuit(dem: stim.DetectorErrorModel) -> str:
+    """The text of a circuit with this error model: one qubit for every detector and observable, and one instruction for every error."""
+    detectors, size = dem.num_detectors, dem.num_detectors + dem.num_observables
+    lines = []
+    for error in dem.flattened():
+        if error.type == "error":
+            flipped: set[int] = set()
+            for target in error.targets_copy():  # a target may occur in several parts of an error; twice is not at all
+                if not target.is_separator():
+                    flipped ^= {target.val + detectors * target.is_logical_observable_id()}
+            if flipped:
+                lines.append(f"E({error.args_copy()[0]!r}) " + " ".join(f"X{q}" for q in sorted(flipped)))
+    lines.append("M " + " ".join(map(str, range(size))))
+    lines += [f"DETECTOR rec[{d - size}]" for d in range(detectors)]
+    lines += [f"OBSERVABLE_INCLUDE({k}) rec[{detectors + k - size}]" for k in range(size - detectors)]
+    return "\n".join(lines)
+
+
+class Correlated:
+    """PyMatching in two passes. The second one knows what the first one has found: which qubits were erased, for example, or that an X error may be half of a Y error."""
+
+    use_correlated_decoding = True  # the same attributes as in sinter
+
+    def __init__(self, source: stim.DetectorErrorModel | Matching):
+        self.matcher = source if isinstance(source, Matching) else Matching.from_detector_error_model(source, enable_correlations=True)
+
+    def decode_batch(self, shots: np.ndarray, **packed: bool) -> np.ndarray:
+        return self.matcher.decode_batch(shots, enable_correlations=True, **packed)
+
+
+class _Files:
+    """A sinter decoder that only takes shots from a file and writes its predictions into another one.
+
+    Those of the package ldpc are built again for every file, which takes as long as 30 to 100 shots. But after that, their
+    method `decode` works on single shots. It is used if its predictions for some test shots are those of the file.
+    """
+
+    def __init__(self, decoder: Any, dem: stim.DetectorErrorModel):
+        self.decoder, self.dem = copy.copy(decoder), dem  # a copy, because it may keep what belongs to this circuit
+        self.single: bool | None = None  # whether `decode` can be used
+
+    def decode_shots_bit_packed(self, *, bit_packed_detection_event_data: np.ndarray) -> np.ndarray:
+        if self.single is None:
+            self.single = self._agrees()
+        return (self._one_by_one if self.single else self._all)(bit_packed_detection_event_data)
+
+    def _all(self, det: np.ndarray) -> np.ndarray:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as name:
+            folder = Path(name)
+            self.dem.to_file(folder / "model.dem")
+            det.tofile(folder / "shots.b8")
+            self.decoder.decode_via_files(
+                num_shots=len(det), num_dets=self.dem.num_detectors, num_obs=self.dem.num_observables, dem_path=folder / "model.dem",
+                dets_b8_in_path=folder / "shots.b8", obs_predictions_b8_out_path=folder / "predictions.b8", tmp_dir=folder,
+            )  # fmt: skip
+            return np.fromfile(folder / "predictions.b8", np.uint8).reshape(len(det), -1)
+
+    def _one_by_one(self, det: np.ndarray) -> np.ndarray:
+        return np.packbits([self.decoder.decode(shot) for shot in unpack(det, self.dem.num_detectors)], axis=1, bitorder="little")
+
+    def _agrees(self) -> bool:
+        """Whether `decode` and the files say the same about six shots with three errors each: in every second shot, one of them flips observables."""
+        kinds: tuple[list, list] = [], []
+        for error in self.dem.flattened():
+            if error.type == "error":
+                kinds[any(target.is_logical_observable_id() for target in error.targets_copy())].append(error.targets_copy())
+        if not all(kinds) or not hasattr(self.decoder, "decode"):
+            return False
+        rng, shots = np.random.default_rng(0), np.zeros((6, self.dem.num_detectors), bool)
+        for i, shot in enumerate(shots):
+            for errors in (kinds[i % 2], kinds[0], kinds[0]):
+                for target in errors[rng.integers(len(errors))]:
+                    if target.is_relative_detector_id():
+                        shot[target.val] ^= True
+        det = np.packbits(shots, axis=1, bitorder="little")
+        expected = self._all(det)
+        try:
+            return len(np.unique(expected, axis=0)) > 1 and np.array_equal(self._one_by_one(det), expected)
+        except Exception:  # it means something else by `decode`
+            return False
+
+
+class Guesses(RuntimeError):
+    """A decoder does not always predict the same for the same detectors. This is no ValueError, after which another method would be tried."""
+
+
+class Decoder:
+    """Wraps PyMatching, BP+OSD, a sinter decoder, or anything else with a decode_batch method.
+
+    decoder may be
+      * None: PyMatching if it suits the circuit: all errors split into parts that flip at most two detectors, and
+        it does not decode many single errors wrongly that BP+OSD corrects, as in small color codes and in codes with
+        flags. With correlations if some detectors are heralds. Otherwise BP+OSD;
+      * "pymatching": minimum-weight matching. It treats the parts of an error as separate errors. So the herald of
+        an erasure tells it nothing about the error that comes with it;
+      * "correlated": PyMatching in two passes, of which the second one uses what the first one has found;
+      * "bposd": belief propagation, then ordered statistics decoding (see `BpOsd`);
+      * a function that builds a decoder from a stim.DetectorErrorModel;
+      * a sinter.Decoder;
+      * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a single
+        observable the result may also have the shape [shots].
+
+    Equal syndromes must get equal predictions. A decoder that guesses, because it has a time limit or a random
+    schedule, for example, raises the error `Guesses` as soon as that is noticed. Only `monte_carlo` can use such
+    a decoder, with remember=False, and `scalerqec.logical_error_rate` does so by itself.
+    A decoder that is built here gets the circuit's error
+    model with every error split into parts that flip at most two detectors. If Stim cannot split them, it
+    gets the model as it is; PyMatching is refused then, because it would silently ignore the larger errors.
+    An error of probability p > 1/2 enters the model with probability 1 - p, and the flips that it makes when
+    nothing special happens are undone around the decoder: BP+OSD fails with such errors otherwise.
+
+    `remember` keeps the predictions for syndromes that were seen before. This pays off for slow decoders,
+    so it is the default for all but PyMatching and BP+OSD.
+    """
+
+    def __init__(self, circuit: CircuitLike | stim.DetectorErrorModel, decoder: Any = None, *, remember: bool | None = None):
+        source = circuit if isinstance(circuit, stim.DetectorErrorModel) else circuit_text(circuit)
+        self._arguments = (source, decoder, remember)
+        self._source = source if isinstance(source, stim.DetectorErrorModel) else stim.Circuit(source)
+        self.num_detectors: int = self._source.num_detectors
+        self.num_observables: int = self._source.num_observables
+        self._model: stim.DetectorErrorModel | None = None  # from which the decoder was built
+        self._always: tuple[np.ndarray, ...] | None = None  # what errors of probability above 1/2 flip as a rule
+        self.reason = ""  # why it is not plain matching, if nobody asked for another decoder
+        self._decoder = self._build(decoder)
+        self._unused = self._heralds()
+        if decoder is None and self._unused:
+            self._decoder, self._unused, self.reason = self._build("correlated"), [], "there are heralds, which say where an error is likely"
+        if decoder is None and self._missed > MISSED:
+            self.reason = f"PyMatching would decode single errors wrongly that are {100 * self._missed:.2g} % of the noise"
+            self._decoder, self._missed = self._build("bposd"), 0.0
+        if self._always:
+            self._always = tuple(np.packbits(bits, bitorder="little") for bits in (*self._always, self.sees))
+        fast = isinstance(self._decoder, (Matching, Correlated, BpOsd))
+        # Syndromes that make a reasonable amount of work: methods with a time limit look at the clock after so many.
+        self.batch = self._decoder.batch if isinstance(self._decoder, BpOsd) else 20_000 if fast else 1_000
+        self._steady = type(self._decoder) in (Matching, Correlated, BpOsd)  # it always gives the same answer
+        self._due, self._looked = 0, 0.0  # when some shots are judged a second time, and what `seconds` was the last time
+        self.decoded, self.seconds, self.quickest = 0, 0.0, np.inf  # syndromes handed to the decoder so far, the time that it took for them, and for the quickest call
+        self._memory: dict[bytes, bytes] | None = {} if (not fast if remember is None else remember) else None
+        try:
+            self._quiet = self._run(np.zeros((1, (self.num_detectors + 7) // 8), np.uint8))  # when nothing fired
+        except (ValueError, NotImplementedError, RuntimeError) as error:
+            raise ValueError(f"{self.name} cannot decode even an empty syndrome: {error}") from error
+
+    def __reduce__(self):  # decoders themselves can rarely be pickled: build them again in the other process
+        try:
+            pickle.dumps(self._arguments[1])
+        except Exception as error:
+            raise TypeError(
+                f"{self.name} cannot be sent to another process ({error}). Pass a function that builds the decoder "
+                "from a stim.DetectorErrorModel, defined at the top level of a module, or use workers=1"
+            ) from error
+        return _rebuild, self._arguments
+
+    def _build(self, decoder: Any) -> Any:
+        """A Matching, a compiled sinter decoder, or another object with decode_batch."""
+        names = {"pymatching": Matching.from_detector_error_model, "correlated": Correlated, "bposd": BpOsd}
+        if isinstance(decoder, str) and decoder not in names:
+            raise ValueError(f'unknown decoder "{decoder}": the names are "pymatching", "correlated" and "bposd"')
+        automatic = decoder is None
+        if automatic or isinstance(decoder, str):
+            decoder = names[decoder or "pymatching"]
+        elif isinstance(decoder, type) and hasattr(decoder, "compile_decoder_for_dem"):  # the class of a sinter decoder, which wants no error model
+            decoder = decoder()
+        model, small = None, True  # small: PyMatching understands the model
+        if isinstance(decoder, type) or not (hasattr(decoder, "decode_batch") or hasattr(decoder, "compile_decoder_for_dem")):
+            if not callable(decoder):
+                raise TypeError(
+                    f"{type(decoder).__name__} is not a decoder: it has no decode_batch method. Pass a function that builds a decoder from the "
+                    "circuit's stim.DetectorErrorModel, or a decoder for sinter, such as those in ldpc.sinter_decoders"
+                )
+            model, small = self._error_model()
+            if automatic and not small:
+                decoder, self.reason = BpOsd, "PyMatching would ignore errors that flip more than two detectors"
+            if decoder is Correlated and not small:
+                raise ValueError(LARGER)
+            try:
+                decoder = decoder(model)
+            except (TypeError, AttributeError) as error:
+                raise TypeError(f"{ITS_JOB}, but this one ended with {type(error).__name__}: {str(error).splitlines()[0]}") from error
+        if isinstance(decoder, Matching) and _knows_correlations(decoder):  # it would use them only if it is told to
+            decoder = Correlated(decoder)
+        ours = {Matching: "PyMatching", Correlated: "PyMatching with correlations", BpOsd: "BP+OSD"}
+        self.name = ours.get(type(decoder), type(decoder).__name__)
+        if hasattr(decoder, "compile_decoder_for_dem"):
+            if model is None:
+                model, small = self._error_model()
+            try:
+                decoder = decoder.compile_decoder_for_dem(dem=model)
+            except NotImplementedError:  # sinter works with files then
+                decoder = _Files(decoder, model)
+        elif not hasattr(decoder, "decode_batch"):
+            raise TypeError(f"{ITS_JOB}, but this one returned {self.name}, which has no decode_batch method")
+        matching = getattr(decoder, "matcher", decoder)  # sinter wraps a Matching into an object
+        what, observables = ("matching", "num_fault_ids") if isinstance(matching, Matching) else ("decoder", "num_observables")
+        size = [getattr(matching, name, None) for name in ("num_detectors", observables)]
+        if all(isinstance(n, int) for n in size) and size != [self.num_detectors, self.num_observables]:
+            raise ValueError(f"the {what} has {size[0]} detectors and {size[1]} observables, the circuit has {self.num_detectors} and {self.num_observables}")
+        if isinstance(matching, Matching):
+            if not small:
+                raise ValueError(LARGER)
+            if min(matching.boundary, default=self.num_detectors) < self.num_detectors:
+                raise ValueError("node i of the matching must be detector i, so its boundary nodes must come after all detectors")
+        return decoder
+
+    def _error_model(self) -> tuple[stim.DetectorErrorModel, bool]:
+        """The detector error model for the decoder, and whether PyMatching understands all parts of its errors."""
+        model, small = self._source, True
+        if isinstance(model, stim.Circuit):
+            model, small = _split(model)
+        elif IGNORED.search(str(model)):
+            split = _by_basis(model)
+            if split is None:
+                split, small = _split(stim.Circuit(error_model_circuit(model)))
+            model = split if small else model
+        text = str(model)
+        if LIKELY.search(text) or UNSEEN.search(text):
+            model = self._usual(model)
+        self._model = model
+        return model, small
+
+    def _usual(self, model: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
+        """The model without errors that no detector sees, which some decoders refuse, and with every probability p > 1/2 replaced by 1 - p.
+        What the errors with p > 1/2 flip as a rule goes to `_always`."""
+        rest = stim.DetectorErrorModel()
+        detectors, observables = np.zeros(self.num_detectors, bool), np.zeros(self.num_observables, bool)
+        for error in model.flattened():
+            if error.type != "error":
+                rest.append(error)
+                continue
+            p, targets = error.args_copy()[0], error.targets_copy()
+            if not any(target.is_relative_detector_id() for target in targets):
+                continue
+            if p <= 0.5:
+                rest.append(error)
+                continue
+            for target in targets:
+                if not target.is_separator():
+                    (detectors if target.is_relative_detector_id() else observables)[target.val] ^= True
+            if p < 1:
+                rest.append("error", 1 - p, targets)
+        if self.num_detectors:  # their numbers must stay the same
+            rest.append("detector", [], [stim.target_relative_detector_id(self.num_detectors - 1)])
+        if self.num_observables:
+            rest.append("logical_observable", [], [stim.target_logical_observable_id(self.num_observables - 1)])
+        if detectors.any() or observables.any():
+            self._always = detectors, observables
+        return rest
+
+    @property
+    def _matching(self) -> Matching | None:
+        """The graph, if the decoder is matching in one pass."""
+        matching = getattr(self._decoder, "matcher", self._decoder)  # sinter wraps it into an object
+        return matching if isinstance(matching, Matching) and not getattr(self._decoder, "use_correlated_decoding", False) else None
+
+    @cached_property
+    def sees(self) -> np.ndarray:
+        """Which detectors can change a prediction, as one bool per detector.
+
+        Matching works on every connected part of its graph separately, so the detectors in parts without
+        observables do not matter: in a memory experiment, those of the other basis. For BP+OSD and for matching with
+        correlations, only the detectors that no error flips do not matter, such as the heralds of leakage. For all
+        other decoders the answer is that every detector may matter.
+        """
+        if isinstance(self._decoder, BpOsd):
+            return self._decoder.sees
+        matching = getattr(self._decoder, "matcher", self._decoder)
+        if not isinstance(matching, Matching):
+            return np.ones(self.num_detectors, bool)
+        if self._matching is None:  # in two passes. If a detector without a neighbour fires, it finds no solution
+            return np.isin(np.arange(self.num_detectors), [node for a, b, _ in matching.edges() for node in (a, b) if node is not None])
+        first, second, seen = [], [], []
+        outside = min(matching.boundary, default=None)  # all boundary nodes count as one, which can only join parts
+        for a, b, edge in matching.edges():  # b is None for an edge to the boundary that has no node
+            a, b = (outside if node in matching.boundary else node for node in (a, b))
+            if a is not None and b is not None:
+                first.append(a)
+                second.append(b)
+            if edge["fault_ids"]:
+                seen.append(b if a is None else a)
+        size = matching.num_nodes
+        part = connected_components(coo_array((np.ones(len(first)), (first, second)), (size, size)), directed=False)[1]
+        return np.isin(part, part[seen])[: self.num_detectors]
+
+    def _heralds(self) -> list[int]:
+        """Detectors that matching cannot use, although they say that some other error is likely, as in an erasure. They have
+        no neighbour in its graph."""
+        if self._model is None or self._matching is None:
+            return []
+        alone, boundary = set(range(self.num_detectors)), self._matching.boundary
+        for a, b, edge in self._matching.edges():
+            nodes = {a, b} - {None} - boundary
+            if len(nodes) == 2 or edge["fault_ids"]:
+                alone -= nodes
+        if not alone:
+            return []
+        fires, together = dict.fromkeys((f"D{d}" for d in alone), 0.0), {}
+        for probability, targets in ERROR.findall(str(self._model.flattened())):
+            parts = [part.strip() for part in targets.split("^")]
+            for herald in fires.keys() & parts:
+                fires[herald] += float(probability)
+                for part in parts:
+                    together[herald, part] = together.get((herald, part), 0.0) + float(probability)
+        return sorted({int(herald[1:]) for (herald, part), p in together.items() if part != herald and p >= HERALD * fires[herald]})
+
+    @cached_property
+    def _missed(self) -> float:
+        """The part of the noise that are single errors which BP+OSD corrects and matching does not. With many of them, a color code or a
+        code with flags does not seem to correct errors at all. This is measured with weak noise, where one error is always more likely
+        than two. So the strength of the noise makes no difference."""
+        if self._model is None or not isinstance(getattr(self._decoder, "matcher", self._decoder), Matching):
+            return 0.0
+        errors = ERROR.findall("\n".join(map(str, islice(self._model.flattened(), SINGLE))))  # not a slice: that of Stim 1.15 loses the tags
+        rates = np.array([float(p) for p, _ in errors])
+        if not rates.any():
+            return 0.0
+        rates *= 1e-4 / rates.max()
+        model = stim.DetectorErrorModel("\n".join(f"error({p}){targets}" for p, (_, targets) in zip(rates, errors)))
+        det, obs = np.zeros((len(errors), model.num_detectors), bool), np.zeros((len(errors), model.num_observables), bool)
+        for i, (_, targets) in enumerate(errors):
+            for target in targets.replace("^", "").split():  # it may occur in several parts of the error; twice is not at all
+                (det if target[0] == "D" else obs)[i, int(target[1:])] ^= True
+        wrong = lambda decoder: rates[(decoder.decode_batch(det) != obs).any(axis=1)].sum() / rates.sum()
+        matching = Matching.from_detector_error_model if self._matching else Correlated
+        missed = wrong(matching(model))
+        return float(missed - wrong(BpOsd(model))) if missed else 0.0
+
+    @cached_property
+    def warnings(self) -> tuple[str, ...]:
+        """What the user of this decoder should know about this circuit."""
+        said = [getattr(self._decoder, "warning", None)]
+        if self._missed > 1e-9:
+            said.append(f'{self.name} decodes single errors wrongly that BP+OSD corrects ({100 * self._missed:.2g} % of the noise): decoder="bposd"')
+        if self._unused:
+            said.append(f"PyMatching makes no use of heralds (D{self._unused[0]}{f' and {len(self._unused) - 1} other detectors' * (len(self._unused) > 1)}), which say where an error is likely: decoder=\"correlated\" does")
+        return tuple(filter(None, said))
+
+    def _run(self, det: np.ndarray) -> np.ndarray:
+        decoder = self._decoder
+        if isinstance(decoder, (Matching, Correlated, BpOsd)):
+            return decoder.decode_batch(det, bit_packed_shots=True, bit_packed_predictions=True)
+        if hasattr(decoder, "decode_shots_bit_packed"):  # sinter
+            packed = np.asarray(decoder.decode_shots_bit_packed(bit_packed_detection_event_data=det))
+            expected = (len(det), (self.num_observables + 7) // 8)
+            if packed.dtype != np.uint8 or packed.shape != expected:  # one more byte means "discard this shot"
+                raise ValueError(f"{self.name} returned {packed.dtype} {packed.shape} instead of uint8 {expected}")
+            return packed
+        predicted = np.asarray(decoder.decode_batch(unpack(det, self.num_detectors)))
+        if predicted.ndim == 1 and self.num_observables == 1:
+            predicted = predicted[:, None]
+        if predicted.shape != (len(det), self.num_observables):
+            raise ValueError(f"{self.name} returned shape {predicted.shape} for {len(det)} shots and {self.num_observables} observables")
+        flips = predicted.astype(bool)
+        if (flips != predicted).any():
+            raise ValueError(f"{self.name} returned predictions other than 0 and 1")
+        return np.packbits(flips, axis=1, bitorder="little")
+
+    def __call__(self, det: np.ndarray, *, again: bool = False) -> np.ndarray:
+        """Predicted observables of bit-packed syndromes, bit-packed. Only shots with detection events are decoded. With `again`, no remembered prediction is used."""
+        det = np.ascontiguousarray(det)
+        if det.dtype != np.uint8 or det.ndim != 2 or det.shape[1] != (self.num_detectors + 7) // 8:
+            raise ValueError(f"expected bit-packed syndromes of {self.num_detectors} detectors, not {det.dtype} {det.shape}")
+        if self._always:  # matching may refuse detectors that it does not need, whether they are flipped as a rule or were cleared
+            det = (det ^ self._always[0]) & self._always[2]
+        busy = det.any(axis=1)
+        predicted = np.repeat(self._quiet, len(det), axis=0)
+        if busy.any():
+            predicted[busy] = self._decode(det[busy], again)
+        return predicted ^ self._always[1] if self._always else predicted
+
+    def _timed(self, det: np.ndarray) -> np.ndarray:
+        start = time.perf_counter()
+        predicted = self._run(det)
+        took = max(time.perf_counter() - start, 1e-9)
+        self.decoded, self.seconds, self.quickest = self.decoded + len(det), self.seconds + took, min(self.quickest, took)
+        return predicted
+
+    def _decode(self, det: np.ndarray, again: bool) -> np.ndarray:
+        if again or self._memory is None:
+            return self._timed(det)
+        rows, back = np.unique(det.view(f"V{det.shape[1]}").reshape(-1), return_inverse=True)
+        keys = [row.tobytes() for row in rows]
+        new = [key for key in keys if key not in self._memory]
+        if new:
+            size = det.shape[1] + self._quiet.shape[1] + 200  # bytes per entry, with Python's overhead
+            if (len(self._memory) + len(new)) * size > MEMORY:
+                self._memory.clear()
+                new = keys
+            step = 4 if self.decoded < 1000 else AGAIN  # small codes have few syndromes
+            twice = [] if self._steady else new[(step - 1 - self.decoded) % step :: step]  # not every single one, if they come one by one
+            predicted = self._timed(np.frombuffer(b"".join(new + twice), np.uint8).reshape(len(new) + len(twice), -1))
+            self._memory.update(zip(new, (row.tobytes() for row in predicted)))
+            if any(self._memory[key] != row.tobytes() for key, row in zip(twice, predicted[len(new) :])):
+                raise self._guesses()
+        return np.frombuffer(b"".join(self._memory[key] for key in keys), np.uint8).reshape(len(keys), self._quiet.shape[1])[back]
+
+    def failures(self, det: np.ndarray, obs: np.ndarray, *, may_guess: bool = False) -> np.ndarray:
+        """For every shot, whether any observable is predicted wrongly. The decoder `may_guess` if every shot stands for itself, and if nothing is remembered."""
+        before, predicted = self.decoded, self(det)
+        if obs.dtype != np.uint8 or obs.shape != predicted.shape:
+            raise ValueError(f"expected bit-packed observables of shape {predicted.shape}, not {obs.dtype} {obs.shape}")
+        failed = (predicted != obs).any(axis=1)
+        if not (self._steady or may_guess and self._memory is None):
+            self._due += self.decoded - before + len(det) // 16
+            # If a call takes long whatever it is for, there is not one more after every call.
+            if (looks := self._due // AGAIN) and (not self._looked or self.seconds - self._looked >= 16 * self.quickest):
+                some, self._due = np.argsort(~failed, kind="stable")[:looks], 0  # failures first: one that comes from a wrong guess is right the next time
+                self.confirm(det[some], predicted[some])
+                self._looked = self.seconds
+        return failed
+
+    def forget(self) -> None:
+        """Remember nothing, from now on. Plain Monte Carlo can then use this decoder even if it guesses."""
+        self._arguments, self._memory = (*self._arguments[:2], False), None
+
+    def confirm(self, det: np.ndarray, predicted: np.ndarray, seconds: float = 0.0) -> None:
+        """Ask an unknown decoder for these predictions a second time, and raise an error if they are different.
+        With `seconds` it is asked for some of them, then for twice as many, and so on, until the time is over or `LOOKS` times."""
+        start, n, rows = time.perf_counter(), min(64, len(det)), slice(None)
+        while not self._steady:
+            if seconds:
+                rows = np.arange(n, 2 * n, dtype=np.int64) * 40503 % len(det)  # any odd number: neighbours are alike, and the time may be too short for all
+            if (self(det[rows], again=True) != predicted[rows]).any():
+                raise self._guesses()
+            n *= 2
+            if n >= LOOKS or time.perf_counter() - start >= seconds:
+                break
+
+    def _guesses(self) -> Guesses:
+        return Guesses(
+            f"{self.name} gives different predictions for the same detectors, but equal shots are judged only once. It must not guess. "
+            "Only `monte_carlo` can use a decoder that does, with Decoder(circuit, decoder, remember=False)"
+        )
+
+
+def _knows_correlations(matching: Matching) -> bool:
+    """Whether it was built with enable_correlations=True."""
+    try:
+        matching.decode_batch(np.zeros((1, matching.num_detectors), bool), enable_correlations=True)
+    except ValueError:
+        return False
+    return True
+
+
+def _split(circuit: stim.Circuit) -> tuple[stim.DetectorErrorModel, bool]:
+    """The error model of a circuit, and whether Stim could split all errors into parts that PyMatching understands."""
+    # Channels such as PAULI_CHANNEL_1 become independent errors here. This changes only what the decoder
+    # believes about the noise, by a relative amount of order p; the sampled shots stay exact.
+    for split in (True, False):
+        try:
+            model = circuit.detector_error_model(decompose_errors=split, approximate_disjoint_errors=True)
+        except ValueError as error:
+            reason = error
+            continue
+        text = str(model) if split else ""  # Stim's parts have at most two detectors, but one of them may be an observable alone
+        if not (split and ("^ L" in text or ") L" in text) and IGNORED.search(text)):
+            return model, split
+    if "over-mixing" in str(reason):  # DEPOLARIZE1(p > 3/4) has no error model, but the same channel in other words has one
+        text = re.sub(r"DEPOLARIZE([12])(?:\[[^]]*\])?\(([^)]*)\)", _in_other_words, circuit_text(circuit))
+        return _split(stim.Circuit(text))
+    raise ValueError(_random_bit(circuit) or str(reason).splitlines()[0]) from reason
+
+
+def _by_basis(model: stim.DetectorErrorModel) -> stim.DetectorErrorModel | None:
+    """The error model with all errors split into parts that flip at most two detectors and also happen alone, or None if some errors have no such parts.
+
+    In a circuit, Stim sees which part of a Y error is X and which one is Z. In a model it does not, and many of its parts join detectors of both bases: matching
+    then failed 1.4 times as often (surface codes d = 3 and 5, p = 0.001). Here a basis is what is connected by errors with two detectors. Those that do the same as two
+    smaller errors do not count: a Y error in a corner flips one detector of each basis. The most likely parts are taken: 0 to 6 % fewer failures than with
+    Stim's parts of the circuit."""
+    errors = by_detectors(model)
+    small = {detectors: {frozenset(o): -np.log(p or 1e-300) for o, p in known.items()} for detectors, known in errors.items() if 0 < len(detectors) <= 2}
+    pairs = [(a, b) for a, b in (d for d in small if len(d) == 2) if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())} >= small[a, b].keys()]
+    a, b = np.array(pairs, int).reshape(-1, 2).T
+    basis = connected_components(coo_array((np.ones(len(a)), (a, b)), [model.num_detectors] * 2), directed=False)[1]
+    small = {d: known for d, known in small.items() if basis[d[0]] == basis[d[-1]]}
+
+    @cache
+    def parts(detectors: tuple[int, ...], observables: frozenset[int]) -> tuple[float, tuple[str, ...]] | None:
+        """The most likely parts, and minus the logarithm of their probability."""
+        if not detectors:
+            return None if observables else (0.0, ())
+        first, *rest = detectors
+        ways = []
+        for part in ((first,), *((first, other) for other in rest)):
+            for flips, cost in small.get(part, {}).items():
+                if more := parts(tuple(d for d in rest if d not in part), observables ^ flips):
+                    ways.append((cost + more[0], (" ".join([f"D{d}" for d in part] + [f"L{k}" for k in sorted(flips)]), *more[1])))
+        return min(ways, default=None)
+
+    lines = [str(line) for line in model.flattened() if line.type != "error"]
+    for detectors, known in errors.items():
+        for observables, p in known.items():
+            found = parts(detectors, frozenset(observables)) if len(detectors) <= 12 else None
+            if found is None and detectors:
+                return None
+            lines.append(f"error({p!r}) " + (" ^ ".join(found[1]) if found else " ".join(f"L{k}" for k in observables)))
+    # The sizes must stay the same.
+    lines += [f"detector D{model.num_detectors - 1}"] * (model.num_detectors > 0) + [f"logical_observable L{model.num_observables - 1}"] * (model.num_observables > 0)
+    return stim.DetectorErrorModel("\n".join(lines))
+
+
+def _in_other_words(depolarize: re.Match) -> str:
+    qubits, p = int(depolarize[1]), float(depolarize[2])
+    paulis = 4**qubits - 1
+    return f"PAULI_CHANNEL_{qubits}({', '.join([repr(p / paulis)] * paulis)})"
+
+
+def _random_bit(circuit: stim.Circuit) -> str:
+    """A sentence about a detector or observable that is random without noise, if there is one."""
+    table = _engine.compile_circuit(str(circuit.without_noise()))
+    if not len(table.coin_bits):
+        return ""
+    bit = int(table.coin_bits.min())
+    name = f"detector D{bit}" if bit < table.detectors else f"observable L{bit - table.detectors}"
+    return f"{name} is random even without noise, so nothing can be learned from it: it must be a parity of measurements that has a fixed value"
+
+
+def _rebuild(source: str | stim.DetectorErrorModel, decoder: Any, remember: bool | None) -> Decoder:
+    return Decoder(source, decoder, remember=remember)

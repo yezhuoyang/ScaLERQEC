@@ -1,38 +1,22 @@
-"""Conservative finite-sample bounds for fixed-budget importance profiles.
+"""Intervals for importance samples that hold for every number of shots, also if no shot failed.
 
-Theorem 4 of Maurer and Pontil (2009), applied to both tails and union-bounded
-over sampled strata. These are pointwise bounds, not a confidence band for an
-entire p continuum. As elsewhere, probability arithmetic uses floating point.
+An observation is a likelihood ratio, or 0 if the decoder was right. The largest ratio that any history can have is
+computed exactly (`LinearNoiseModel._largest_ratio`), so an observation divided by it lies between 0 and 1. For such
+numbers two bounds hold without any assumption on their distribution: Chernoff's, which is the better one if hardly
+any shot fails, and the empirical Bernstein bound of Maurer and Pontil (2009, theorem 4), which is the better one if
+all observations are alike.
 """
+
+from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 
 import numpy as np
 
+from .noise_polynomial import integer
 
-def bounded_empirical_interval(mean, variance, n, delta):
-    """Two-sided fixed-n empirical Bernstein interval for IID [0,1] values.
-
-    Theorem 4 of Maurer--Pontil, applied to X and 1-X with delta/2 each.
-    ``variance`` is the unbiased sample variance (ddof=1). A caller comparing
-    this with another confidence bound must split its error budget first.
-    """
-    if (
-        isinstance(n, (bool, np.bool_))
-        or not isinstance(n, (int, np.integer))
-        or n < 2
-        or not 0 <= mean <= 1
-        or not math.isfinite(variance)
-        or variance < 0
-        or not 0 < delta < 1
-    ):
-        raise ValueError(
-            "Expected bounded mean, nonnegative variance, n>=2, and delta in (0,1)."
-        )
-    log_delta = math.log(4 / delta)
-    radius = math.sqrt(2 * variance * log_delta / n) + 7 * log_delta / (3 * (n - 1))
-    return max(0.0, mean - radius), min(1.0, mean + radius)
+ROUNDING = 1e-11  # relative error of the calculated probabilities, generously
 
 
 @dataclass(frozen=True)
@@ -44,93 +28,89 @@ class GeneralNoiseConfidenceBounds:
     zero_failure_weights: tuple[int, ...]
 
 
-def _factor_logs(factor, p):
-    """Log probabilities without multiplying tiny activation probabilities."""
-    if factor.chain:
-        survival = 0.0
-        probabilities = []
-        for rate in factor.rates:
-            activation = (
-                math.log(rate) + math.log(p) if rate > 0 and p > 0 else -math.inf
-            )
-            probabilities.append(survival + activation)
-            survival += math.log1p(-rate * p) if rate * p < 1 else -math.inf
-        return np.array([survival] + probabilities)
-    rate = factor.rates[0]
-    activation = math.log(rate) + math.log(p) if rate > 0 and p > 0 else -math.inf
-    return np.array(
-        [math.log1p(-rate * p) if rate * p < 1 else -math.inf]
-        + [activation + math.log(f) if f > 0 else -math.inf for f in factor.fractions]
-    )
+def _checked(mean, n, delta, smallest):
+    integer(n, "n", smallest)
+    mean = np.asarray(mean, float)
+    if not ((mean >= 0) & (mean <= 1)).all() or not 0 < delta < 1:
+        raise ValueError("mean must be in [0,1] and delta in (0,1).")
+    return mean
 
 
-def _maximum_log_likelihood(model, p, limit, reference_p=None):
-    """Exact max-product DP over all supported histories of each Pauli weight."""
-    reference_p = model.reference_p if reference_p is None else reference_p
-    best = np.full(limit + 1, -np.inf)
-    best[0] = 0.0
-    for factor in model._factors:
-        reference = _factor_logs(factor, reference_p)
-        target = _factor_logs(factor, p)
-        ratio = np.full(len(reference), -np.inf)
-        np.subtract(target, reference, out=ratio, where=np.isfinite(reference))
-        updated = np.full_like(best, -np.inf)
-        for weight in np.unique(factor.weights):
-            if weight > limit:
-                continue
-            score = ratio[factor.weights == weight].max()
-            np.maximum(
-                updated[weight:],
-                best[: limit + 1 - weight] + score,
-                out=updated[weight:],
-            )
-        best = updated
-    return best
+def _pair(lower, upper):
+    return (float(lower), float(upper)) if np.ndim(lower) == 0 else (lower, upper)
 
 
-def confidence_bounds(profile, p, *, confidence=0.95):
-    """Bound full LER, including omitted weights and unobserved failures.
+def bounded_empirical_interval(mean, variance, n, delta):
+    """Two-sided empirical Bernstein interval for the mean of n independent numbers in [0, 1].
 
-    Requires independent samples and fixed, preselected sample counts within
-    strata. Not valid after optional stopping or decoder selection using these
-    same samples. For M preselected p values, use 1-(1-confidence)/M at each
-    point to obtain simultaneous coverage by a further union bound.
+    `variance` is the unbiased sample variance. n must be chosen before looking at the numbers; whoever looks several
+    times, or at several bounds, has to divide delta among them.
     """
-    p = profile.model._validate_p(p)
-    confidence = float(confidence)
-    if not math.isfinite(confidence) or not 0 < confidence < 1:
+    mean, variance = _checked(mean, n, delta, 2), np.asarray(variance, float)
+    if not (np.isfinite(variance) & (variance >= 0)).all():
+        raise ValueError("variance must be finite and nonnegative.")
+    log_delta = math.log(4 / delta)
+    radius = np.sqrt(2 * variance * log_delta / n) + 7 * log_delta / (3 * (n - 1))
+    return _pair(np.maximum(0.0, mean - radius), np.minimum(1.0, mean + radius))
+
+
+def bounded_kl_interval(mean, n, delta):
+    """Two-sided Chernoff interval for the mean of n independent numbers in [0, 1].
+
+    The numbers need not be 0 or 1: the moment generating function of a number in [0, 1] is at most that of a
+    Bernoulli variable with the same mean. n and delta as in `bounded_empirical_interval`.
+    """
+    mean = _checked(mean, n, delta, 1)
+    threshold = math.log(2 / delta) / n
+    entropy = np.where(mean > 0, mean * np.log(np.where(mean > 0, mean, 1)), 0) + (1 - mean) * np.log1p(-np.where(mean < 1, mean, 0))
+
+    def inside(q):  # is the relative entropy of `mean` and q at most the threshold?
+        return entropy - mean * np.log(q) - (1 - mean) * np.log1p(-q) <= threshold
+
+    # Bisection from the mean towards 0 and 1; the outer ends of the last brackets are taken.
+    near, far = np.stack([mean, mean]), np.stack([np.zeros_like(mean), np.ones_like(mean)])
+    for _ in range(60):
+        middle = (near + far) / 2
+        good = inside(np.clip(middle, 1e-300, 1 - 1e-16))
+        near, far = np.where(good, middle, near), np.where(good, far, middle)
+    return _pair(np.where(mean == 1, math.exp(-threshold), far[0]), np.where(mean == 0, -math.expm1(-threshold), far[1]))
+
+
+def bounded_interval(mean, variance, n, delta):
+    """Where both intervals overlap, each of them with half of delta."""
+    lower, upper = bounded_kl_interval(mean, n, delta / 2)
+    if n > 1:
+        low, high = bounded_empirical_interval(mean, variance, n, delta / 2)
+        lower, upper = np.maximum(lower, low), np.minimum(upper, high)
+    return _pair(lower, upper)
+
+
+def confidence_bounds(profile, p, *, confidence: float = 0.95) -> GeneralNoiseConfidenceBounds:
+    """An interval for the full logical error rate at p, from a `GeneralNoiseProfile`.
+
+    It includes failures that no sample has hit, and the weights that were not sampled. The numbers of shots, p and
+    the decoder must have been chosen before looking at these samples. For M values of p that shall all be right at
+    the same time, use the confidence 1 - (1 - confidence) / M for each of them.
+    """
+    model, few, strata = profile.model, profile.few, profile._strata
+    p, confidence = model._validate_p(p), float(confidence)
+    if not 0 < confidence < 1:
         raise ValueError("confidence must be strictly between zero and one.")
-    limit = int(profile.weights.max())
-    maxima = _maximum_log_likelihood(profile.model, p, limit)
-    logs = profile._log_likelihood(p)
-    mass, tail = profile.model._weight_distribution_with_tail(p, limit)
-    unsampled = np.ones(limit + 1, dtype=bool)
-    unsampled[profile.sampled_weights] = False
-    lower, upper = 0.0, float(tail + mass[unsampled].sum())
-    log_delta = math.log(4 * len(profile.sampled_weights) / (1 - confidence))
-    no_failures = []
-    for w, n in zip(profile.sampled_weights, profile.counts):
-        chosen = profile.weights == w
-        if not profile.failures[chosen].any():
-            no_failures.append(int(w))
-        if mass[w] == 0:
+    limit = int(profile.sampled_weights.max(initial=0))
+    mass = profile._masses([p], limit)[0]  # of the weights 0, ..., limit, and of all larger ones
+    largest = model._largest_ratio([p], model.reference_p, limit, few.most + 1)[0, :, -1]
+    lower = float(few.total(model, [p])[0])
+    upper = lower + float(np.delete(mass, profile.sampled_weights).sum())
+    for s in strata:
+        if mass[s.weight] == 0:
             continue
-        # Normalize before exponentiation: 0 <= F R / max(R) <= 1.
-        values = (
-            np.exp(np.minimum(0.0, logs[chosen] - maxima[w])) * profile.failures[chosen]
-        )
-        mean = float(values.mean())
-        variance = float(values.var(ddof=1))
-        radius = math.sqrt(2 * variance * log_delta / n) + 7 * log_delta / (3 * (n - 1))
-        log_bound = profile._reference_log_mass[w] + maxima[w]
-
-        def contribution(value, cap=mass[w], log_scale=log_bound):
-            if value <= 0:
-                return 0.0
-            return math.exp(min(math.log(cap), log_scale + math.log(value)))
-
-        lower += contribution(mean - radius)
-        upper += contribution(mean + radius)
-    return GeneralNoiseConfidenceBounds(
-        p, confidence, min(1.0, lower), min(1.0, upper), tuple(no_failures)
-    )
+        keys, _, failures = s.records
+        values = np.exp(np.minimum(0.0, model._log_ratio(keys, [p])[:, 0] - largest[s.weight]))
+        mean = float(failures @ values) / s.shots
+        squares = float(failures @ (values - mean) ** 2) + (s.shots - int(failures.sum())) * mean**2
+        low, high = bounded_interval(min(1.0, mean), squares / (s.shots - 1), s.shots, (1 - confidence) / len(strata))
+        scale = profile._log_mass[s.weight] + largest[s.weight]
+        lower += math.exp(scale + math.log(low)) if low > 0 else 0.0
+        upper += min(math.exp(min(0.0, scale + math.log(high))), float(mass[s.weight]))
+    silent = tuple(s.weight for s in strata if not s.records[2].any())
+    return GeneralNoiseConfidenceBounds(p, confidence, min(1.0, lower * (1 - ROUNDING)), min(1.0, upper * (1 + ROUNDING)), silent)

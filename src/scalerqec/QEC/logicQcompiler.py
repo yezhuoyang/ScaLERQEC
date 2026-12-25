@@ -1,13 +1,43 @@
+"""From LogicQIR, logical gates on code blocks with explicit checks, to QStabIR.
+
+A LogicQIR program defines blocks and lists operations on their logical qubits::
+
+    [[7,1,3,'Standard']] q1 {
+        IIIXXXX; IXXIIXX; XIXIXIX;
+        IIIZZZZ; IZZIIZZ; ZIZIZIZ;
+    }
+    [[7,1,3,'Standard']] q2 { ... }
+
+    Logical X q1[0]
+    QECCycle q1
+    Transversal CNOT q1[0], q2[0]
+    c1 = Measure Logic Z q2[0]
+
+QStabIR has the same operations on physical qubits. Every block gets the next ``n`` indices,
+in the order of the definitions::
+
+    X 0 , 1 , 2 , 3 , 4 , 5 , 6
+    q1_s0_0 = Prop X[3]X[4]X[5]X[6]        one line for every check
+    E_q1_0 = Decode q1_s0_0,q1_s0_1,...
+    Correct E_q1_0
+    CNOT 0->7 , 1->8 , 2->9 , 3->10 , 4->11 , 5->12 , 6->13
+    c1 = Prop Z[7]Z[8]Z[9]Z[10]Z[11]Z[12]Z[13]
+
+``Prop P`` measures the Pauli operator P. A gate is only compiled if it is a logical gate of
+the codes: it must map checks to products of checks and act as named on the logical
+operators, with the right signs, and leave all other logical qubits alone.
+"""
+
 from __future__ import annotations
 
-from enum import Enum
 import ast
+import re
+from enum import Enum
 
+import stim
+
+from .analyzer import IRAnalyzer, LogicalOperatorAnalyzer, gate_problem
 from .qeccircuit import StabCode
-from .analyzer import LogicalOperatorAnalyzer
-
-
-"----------------------------------------------------------------------------------------------------------------"
 
 
 class LogicQIRType(Enum):
@@ -18,24 +48,14 @@ class LogicQIRType(Enum):
 
 
 class LogicQIRInstruction:
-    """
-    Base class for logical QEC IR instructions.
-    """
+    """An operation of LogicQIR. ``repr`` gives its line in a program."""
 
     def __init__(self, ir_type: LogicQIRType):
         self.ir_type = ir_type
 
-    def __repr__(self) -> str:
-        return f"{self.__class__.__name__}(ir_type={self.ir_type})"
-
 
 class QECCycleInstruction(LogicQIRInstruction):
-    """
-    The IR representing a QECCycle operation on a code block.
-    Inside a QECCycle, stabilizers are measured and errors are corrected.
-    This is a high-level instruction that abstracts away the details of
-    stabilizer measurements and corrections.
-    """
+    """``QECCycle q1``: measure all checks of a block, decode and correct."""
 
     def __init__(self, block_name: str):
         super().__init__(LogicQIRType.QECCYCLE)
@@ -46,10 +66,10 @@ class QECCycleInstruction(LogicQIRInstruction):
 
 
 class TransversalInstruction(LogicQIRInstruction):
-    """
-    The IR representing a transversal logical gate operation on one or more
-    logical qubits. For transversal CNOT, add a transversal CNOT instruction
-    with control and target logical qubits.
+    """``Transversal H q1[0]`` or ``Transversal CNOT q1[0], q2[0]``.
+
+    The same physical gate on every qubit of a block, or on every pair of qubits with the
+    same position in two blocks.
     """
 
     def __init__(self, gate: str, logical_qubits: list[str]):
@@ -61,16 +81,20 @@ class TransversalInstruction(LogicQIRInstruction):
         return f"Transversal {self.gate} {', '.join(self.logical_qubits)}"
 
 
+class LogicInstruction(LogicQIRInstruction):
+    """``Logical X q1[0]``, and the same for Z and H."""
+
+    def __init__(self, gate: str, logical_qubits: list[str]):
+        super().__init__(LogicQIRType.LOGIC)
+        self.gate = gate
+        self.logical_qubits = logical_qubits
+
+    def __repr__(self) -> str:
+        return f"Logical {self.gate} {', '.join(self.logical_qubits)}"
+
+
 class MeasureInstruction(LogicQIRInstruction):
-    """
-    Measuring a logical operator and propagating the result to a classical bit.
-
-    Example textual forms supported by the parser:
-
-        c1 = Measure Logic Z  q1[0]
-        c2 = Measure Logic X  q2[1]
-        c3 = Measure Logic XZ q1[0],q2[1]
-    """
+    """``c1 = Measure Logic Z q1[0]``."""
 
     def __init__(self, operator: str, logical_qubits: list[str], classical_bit: str):
         super().__init__(LogicQIRType.MEASURE)
@@ -85,356 +109,116 @@ class MeasureInstruction(LogicQIRInstruction):
         )
 
 
-class LogicInstruction(LogicQIRInstruction):
-    """
-    The IR representing a logical gate operation on a code block.
-    This will be further compiled within the code block compiler to determine
-    how to implement the logical gate.
-
-    Examples:
-
-        Logical X q1[0]
-        Logical H q2[1]
-    """
-
-    def __init__(self, gate: str, logical_qubits: list[str]):
-        super().__init__(LogicQIRType.LOGIC)
-        self.gate = gate
-        self.logical_qubits = logical_qubits
-
-    def __repr__(self) -> str:
-        return f"Logical {self.gate} {', '.join(self.logical_qubits)}"
-
-
 class QECCodeBlock:
-    """
-    Representation of a QEC code block definition in LogicalQ IR:
+    """A block of physical qubits with its code, a :class:`StabCode`.
 
-        [[n,k,d,'scheme']] q1 {
-            STAB1;
-            STAB2;
-            ...
-        }
+    The text form has no logical operators. For k = 1, logical Z is Z on all qubits if that
+    is a logical operator of the code. In other cases set it before compiling::
 
-    This holds:
-        - block name (e.g., "q1"),
-        - code parameters (n, k, d, scheme),
-        - the list of stabilizer strings,
-        - a constructed StabCode instance (qeccircuit).
+        program.code_blocks["q1"].code.set_logical_Z(0, "ZIIZIIZII")
     """
 
-    def __init__(
-        self,
-        name: str,
-        n: int,
-        k: int,
-        d: int,
-        scheme: str,
-        stabilizers: list[str],
-        code: StabCode,
-    ):
+    def __init__(self, name: str, code: StabCode, scheme: str):
         self.name = name
-        self.n = n
-        self.k = k
-        self.d = d
-        self.scheme = scheme
-        self.stabilizers = stabilizers
         self.code = code
+        self.scheme = scheme
 
     def __repr__(self) -> str:
-        header = f"[[{self.n},{self.k},{self.d!r},{self.scheme!r}]] {self.name}"
-        body = ";\n    ".join(self.stabilizers) + ";"
-        return f"{header} {{\n    {body}\n}}"
+        code = self.code
+        checks = "".join(f"    {stab};\n" for stab in code.stabilizers)
+        header = f"[[{code.n},{code.k},{code.d},{self.scheme!r}]] {self.name}"
+        return f"{header} {{\n{checks}}}"
+
+
+_HEADER = re.compile(r"\[\[(.*)\]\]\s*(\w+)\s*\{(.*)")
+_MEASURE = re.compile(r"(\w+)\s*=\s*Measure\s+Logic\s+(\w+)\s+(.+)")
+_GATE = re.compile(r"(Transversal|Logical)\s+(\w+)\s+(.+)")
+_CYCLE = re.compile(r"QECCycle\s+(\w+)")
+_QUBIT = re.compile(r"(\w+)(?:\s*\[\s*(\d+)\s*\])?")
 
 
 class LogicQIRProgram:
-    """
-    A LogicalQ IR program consisting of:
-        - a mapping of QEC code blocks (name → QECCodeBlock),
-        - a sequence of logical QEC IR instructions.
+    """Code blocks by name (``code_blocks``) and a list of ``instructions``."""
 
-    Example LogicalQ IR:
-
-        [[5,1,3,'standard']] q1 {
-            XXZII;
-            ZIXZX;
-            IZZXI;
-            IXXZZ;
-        }
-
-        [[7,1,3,'standard']] q2 {
-            IIIIIII;
-            XXIIIIX;
-            YYIIIIY;
-            ZZIIIIZ;
-            IXXIYYI;
-        }
-
-        TRANSVERSAL H q1[0]
-        QECCycle q1
-
-        Transversal CNOT q1[0], q2[1]
-
-        Logical X q1[0]
-        Logical H q2[1]
-
-        QECCycle q1
-        QECCycle q2
-
-        c1 = Measure Logic Z  q1[0]
-        c2 = Measure Logic X  q2[1]
-        c3 = Measure Logic XZ q1[0],q2[1]
-    """
-
-    def __init__(self):
+    def __init__(self) -> None:
         self.instructions: list[LogicQIRInstruction] = []
-        # Map from block name (e.g., "q1") to QECCodeBlock
         self.code_blocks: dict[str, QECCodeBlock] = {}
 
-    # ------------------------------------------------------------------
-    # Parsing helpers
-    # ------------------------------------------------------------------
-
-    def _parse_code_block_header(self, line: str) -> tuple[int, int, int, str, str]:
-        """
-        Parse a header line of the form:
-
-            [[5,1,3,'standard']] q1 {
-
-        Returns:
-            (n, k, d, scheme, block_name)
-        """
-        if not line.startswith("[["):
-            raise ValueError(f"Invalid QEC code block header: {line}")
-
-        close_idx = line.find("]]")
-        if close_idx == -1:
-            raise ValueError(f"Missing ']]' in QEC code block header: {line}")
-
-        meta_str = line[2:close_idx].strip()
-        # meta_str is like: "5,1,3,'standard'"
-        try:
-            n, k, d, scheme = ast.literal_eval(f"[{meta_str}]")
-        except Exception as e:
-            raise ValueError(f"Failed to parse code parameters in: {line}") from e
-
-        rest = line[close_idx + 2 :].strip()
-        # Expected something like "q1 {" or "q1{"
-        if rest.endswith("{"):
-            rest = rest[:-1].strip()
-        block_name = rest
-        if not block_name:
-            raise ValueError(f"Missing block name in QEC code block header: {line}")
-
-        return int(n), int(k), int(d), str(scheme), block_name
-
-    # ------------------------------------------------------------------
-    # Public parsing API
-    # ------------------------------------------------------------------
-
     def parse_from_string(self, ir_string: str) -> None:
+        """Add the blocks and instructions of a program in text form.
+
+        There is one instruction per line, checks end with ``;`` or with the line, and ``#``
+        starts a comment. The syntax is shown at the top of this module.
+
+        Raises:
+            ValueError: With the line, if it cannot be read.
         """
-        Parse a LogicalQ IR program from a string representation.
-
-        Supported forms (whitespace-insensitive, comments allowed after '#'):
-
-            [[5,1,3,'standard']] q1 {
-                XXZII;
-                ZIXZX;
-                ...
-            }
-
-            QECCycle q1
-
-            Transversal H q1[0]
-            Transversal CNOT q1[0], q2[1]
-
-            Logical X q1[0]
-            Logical H q2[1]
-
-            c1 = Measure Logic Z  q1[0]
-            c2 = Measure Logic X  q2[1]
-            c3 = Measure Logic XZ q1[0],q2[1]
-        """
-        lines = ir_string.strip().split("\n")
-        i = 0
-        while i < len(lines):
-            raw_line = lines[i]
-            line = raw_line.strip()
-            i += 1
-
-            if not line:
+        header, checks = None, []  # of the block that is being read
+        for number, line in enumerate(ir_string.splitlines(), 1):
+            text = line.split("#")[0].strip()
+            if not text:
                 continue
-
-            # Strip end-of-line comments.
-            if "#" in line:
-                line = line.split("#", 1)[0].strip()
-                if not line:
+            try:
+                if header is None and not text.startswith("[["):
+                    self.add_instruction(self._read_instruction(text))
                     continue
+                if header is None:
+                    match = _HEADER.fullmatch(text)
+                    if match is None:
+                        raise ValueError(
+                            "a block starts with [[n,k,d,'scheme']] name {"
+                        )
+                    *header, text = match.groups()
+                body, closed, rest = text.partition("}")
+                if rest.strip():
+                    raise ValueError("there is something after the end of the block")
+                checks += [s for s in map(str.strip, body.split(";")) if s]
+                if closed:
+                    self._add_block(*header, checks)
+                    header, checks = None, []
+            except ValueError as error:
+                raise ValueError(f"Line {number}, '{line.strip()}': {error}") from None
+        if header is not None:
+            raise ValueError(f"The block {header[1]} has no closing bracket.")
 
-            # 1) QEC code block header
-            if line.startswith("[["):
-                n, k, d, scheme, block_name = self._parse_code_block_header(line)
+    @staticmethod
+    def _read_instruction(line: str) -> LogicQIRInstruction:
+        if match := _MEASURE.fullmatch(line):
+            bit, operator, qubits = match.groups()
+            return MeasureInstruction(operator, _split(qubits), bit)
+        if match := _GATE.fullmatch(line):
+            kind, gate, qubits = match.groups()
+            if kind == "Logical":
+                return LogicInstruction(gate, _split(qubits))
+            return TransversalInstruction(gate, _split(qubits))
+        if match := _CYCLE.fullmatch(line):
+            return QECCycleInstruction(match.group(1))
+        raise ValueError("this is not an instruction of LogicQIR")
 
-                # Collect stabilizers until we hit a line with "}"
-                stabilizers: list[str] = []
-                while i < len(lines):
-                    stab_raw = lines[i]
-                    stab_line = stab_raw.strip()
-                    i += 1
-
-                    if not stab_line:
-                        continue
-
-                    # Strip comments
-                    if "#" in stab_line:
-                        stab_line = stab_line.split("#", 1)[0].strip()
-                        if not stab_line:
-                            continue
-
-                    if stab_line.startswith("}"):
-                        # End of this code block
-                        break
-
-                    # Each stabilizer line is like "XXZII;" or "XXZII"
-                    stab = stab_line.rstrip(";").strip()
-                    if stab:
-                        stabilizers.append(stab)
-
-                # Construct a StabCode instance for this block
-                code = StabCode(n, k, d)
-                # Attach scheme as a dynamic attribute (or you can extend StabCode)
-                code.scheme = scheme
-                for s in stabilizers:
-                    code.add_stab(s)
-
-                block = QECCodeBlock(
-                    name=block_name,
-                    n=n,
-                    k=k,
-                    d=d,
-                    scheme=scheme,
-                    stabilizers=stabilizers,
-                    code=code,
-                )
-                self.code_blocks[block_name] = block
-                continue
-
-            # 2) Measurement with assignment: "c1 = Measure Logic Z q1[0]"
-            if "Measure" in line and "=" in line:
-                lhs, rhs = [part.strip() for part in line.split("=", 1)]
-                classical_bit = lhs
-                if not rhs.startswith("Measure"):
-                    raise ValueError(f"Unrecognized Measure form: {raw_line}")
-                parts = rhs.split()
-                # Expect: Measure Logic <operator> <qubits>
-                if len(parts) < 4 or parts[1] != "Logic":
-                    raise ValueError(f"Invalid Measure syntax: {raw_line}")
-                operator = parts[2]
-                logical_qubits_str = " ".join(parts[3:])
-                logical_qubits = [
-                    q.strip() for q in logical_qubits_str.split(",") if q.strip()
-                ]
-                self.add_instruction(
-                    MeasureInstruction(operator, logical_qubits, classical_bit)
-                )
-                continue
-
-            # 3) Standalone Measure (optional variant)
-            if line.startswith("Measure"):
-                parts = line.split()
-                if len(parts) < 5 or parts[1] != "Logic":
-                    raise ValueError(f"Invalid Measure syntax: {raw_line}")
-                operator = parts[2]
-                logical_qubits = [q.strip() for q in parts[3].split(",") if q.strip()]
-                if len(parts) >= 5:
-                    classical_bit = parts[4]
-                else:
-                    raise ValueError(f"Missing classical bit in Measure: {raw_line}")
-                self.add_instruction(
-                    MeasureInstruction(operator, logical_qubits, classical_bit)
-                )
-                continue
-
-            # 4) QECCycle
-            if line.startswith("QECCycle"):
-                parts = line.split()
-                if len(parts) != 2:
-                    raise ValueError(f"Invalid QECCycle syntax: {raw_line}")
-                block_name = parts[1]
-                self.add_instruction(QECCycleInstruction(block_name))
-                continue
-
-            # 5) Transversal gates
-            if line.startswith("Transversal"):
-                parts = line.split()
-                if len(parts) < 3:
-                    raise ValueError(f"Invalid Transversal syntax: {raw_line}")
-                gate = parts[1]
-                # Remaining tokens contain comma-separated logical qubits
-                logical_qubits_str = " ".join(parts[2:])
-                logical_qubits = [
-                    q.strip() for q in logical_qubits_str.split(",") if q.strip()
-                ]
-                self.add_instruction(TransversalInstruction(gate, logical_qubits))
-                continue
-
-            # 6) Logical gates
-            if line.startswith("Logical"):
-                parts = line.split()
-                if len(parts) < 3:
-                    raise ValueError(f"Invalid Logical syntax: {raw_line}")
-                gate = parts[1]
-                logical_qubits_str = " ".join(parts[2:])
-                logical_qubits = [
-                    q.strip() for q in logical_qubits_str.split(",") if q.strip()
-                ]
-                self.add_instruction(LogicInstruction(gate, logical_qubits))
-                continue
-
-            # If we reach here, the line is not recognized.
-            raise ValueError(f"Unrecognized LogicalQ IR line: {raw_line}")
+    def _add_block(self, parameters: str, name: str, checks: list[str]) -> None:
+        try:
+            n, k, d, scheme = ast.literal_eval(f"[{parameters}]")
+        except (SyntaxError, TypeError, ValueError):
+            raise ValueError(f"[[{parameters}]] is not [[n,k,d,'scheme']]") from None
+        if name in self.code_blocks:
+            raise ValueError(f"there are two blocks {name}")
+        code = StabCode(n, k, d)
+        code.scheme = scheme
+        for stab in checks:
+            code.add_stab(stab)
+        if k == 1 and LogicalOperatorAnalyzer(code).is_logical_operator("Z" * n):
+            code.set_logical_Z(0, "Z" * n)
+        self.code_blocks[name] = QECCodeBlock(name, code, scheme)
 
     def add_instruction(self, instruction: LogicQIRInstruction) -> None:
-        """
-        Add a logical QEC IR instruction to the program.
-        """
         self.instructions.append(instruction)
 
     def __repr__(self) -> str:
-        blocks_repr = "\n".join([repr(block) for block in self.code_blocks.values()])
-        instr_repr = "\n".join([repr(instr) for instr in self.instructions])
-        if blocks_repr and instr_repr:
-            return blocks_repr + "\n\n" + instr_repr
-        elif blocks_repr:
-            return blocks_repr
-        else:
-            return instr_repr
+        return "\n".join(map(repr, [*self.code_blocks.values(), *self.instructions]))
 
 
-"""
-The final compiled QStab IR types:
-
-    # Start QECCycle on q0
-    c0 = Prop X[1]Z[4]
-    c1 = Prop X[3]Y[2]Z[5]
-    c2 = Prop Z[0]
-
-    E = Decode c0,c1,c2
-    Correct E
-
-    # Transversal H:
-    H 1 , 2 , 3 , 4 , 5 , 6 , 7 , 8 , 9 , 10 , 11 , 12 , 13 , 14
-
-    # Logical X:
-    X 1 , 2 , 3 , 4 , 5 , 6 , 7
-
-    # compound Pauli:
-    X[1]Z[4]Y[6]
-
-    # Transversal CNOT:
-    CNOT 1->8, 2->9 , 3->10 , 4->11 , 5->12 , 6->13 , 7->14
-"""
+def _split(qubits: str) -> list[str]:
+    return [label.strip() for label in qubits.split(",")]
 
 
 class QStabIRType(Enum):
@@ -446,19 +230,19 @@ class QStabIRType(Enum):
     Y = 5
     Z = 6
     H = 7
-    S = 8
-    CNOT = 9
+    CNOT = 8
 
 
 class QStabIRInstruction:
+    """An operation of QStabIR. ``repr`` gives its line in a program."""
+
     def __init__(self, ir_type: QStabIRType):
         self.ir_type = ir_type
 
-    def __repr__(self) -> str:
-        return f"{self.__class__.__name__}(ir_type={self.ir_type})"
-
 
 class PropInstruction(QStabIRInstruction):
+    """``c = Prop X[1]Z[4]``: measure a Pauli operator, given by physical qubits."""
+
     def __init__(self, pauli_string: str, classical_bit: str):
         super().__init__(QStabIRType.PROP)
         self.pauli_string = pauli_string
@@ -469,17 +253,20 @@ class PropInstruction(QStabIRInstruction):
 
 
 class DecodeInstruction(QStabIRInstruction):
+    """``E = Decode c0,c1``: find the error that explains the outcomes."""
+
     def __init__(self, classical_bits: list[str], error_variable: str):
         super().__init__(QStabIRType.DECODE)
         self.classical_bits = classical_bits
         self.error_variable = error_variable
 
     def __repr__(self) -> str:
-        bits_str = ",".join(self.classical_bits)
-        return f"{self.error_variable} = Decode {bits_str}"
+        return f"{self.error_variable} = Decode {','.join(self.classical_bits)}"
 
 
 class CorrectInstruction(QStabIRInstruction):
+    """``Correct E``: undo the error that a Decode has found."""
+
     def __init__(self, error_variable: str):
         super().__init__(QStabIRType.CORRECT)
         self.error_variable = error_variable
@@ -489,789 +276,215 @@ class CorrectInstruction(QStabIRInstruction):
 
 
 class CompoundPaulisInstruction(QStabIRInstruction):
+    """``X[1]Z[4]``: apply a Pauli operator with different letters."""
+
     def __init__(self, pauli_string: str):
         super().__init__(QStabIRType.COMPOUNDPAULIS)
         self.pauli_string = pauli_string
 
     def __repr__(self) -> str:
-        return f"{self.pauli_string}"
+        return self.pauli_string
 
 
-class XInstruction(QStabIRInstruction):
+class _OneGate(QStabIRInstruction):
+    """The same one-qubit gate on several physical qubits, for example ``X 0 , 1 , 2``."""
+
+    gate: QStabIRType
+
     def __init__(self, qubit_indices: list[int]):
-        super().__init__(QStabIRType.X)
+        super().__init__(self.gate)
         self.qubit_indices = qubit_indices
 
     def __repr__(self) -> str:
-        indices_str = " , ".join(map(str, self.qubit_indices))
-        return f"X {indices_str}"
+        return f"{self.gate.name} {' , '.join(map(str, self.qubit_indices))}"
 
 
-class YInstruction(QStabIRInstruction):
-    def __init__(self, qubit_indices: list[int]):
-        super().__init__(QStabIRType.Y)
-        self.qubit_indices = qubit_indices
-
-    def __repr__(self) -> str:
-        indices_str = " , ".join(map(str, self.qubit_indices))
-        return f"Y {indices_str}"
+class XInstruction(_OneGate):
+    gate = QStabIRType.X
 
 
-class ZInstruction(QStabIRInstruction):
-    def __init__(self, qubit_indices: list[int]):
-        super().__init__(QStabIRType.Z)
-        self.qubit_indices = qubit_indices
-
-    def __repr__(self) -> str:
-        indices_str = " , ".join(map(str, self.qubit_indices))
-        return f"Z {indices_str}"
+class YInstruction(_OneGate):
+    gate = QStabIRType.Y
 
 
-class HInstruction(QStabIRInstruction):
-    def __init__(self, qubit_indices: list[int]):
-        super().__init__(QStabIRType.H)
-        self.qubit_indices = qubit_indices
-
-    def __repr__(self) -> str:
-        indices_str = " , ".join(map(str, self.qubit_indices))
-        return f"H {indices_str}"
+class ZInstruction(_OneGate):
+    gate = QStabIRType.Z
 
 
-class SInstruction(QStabIRInstruction):
-    def __init__(self, qubit_indices: list[int]):
-        super().__init__(QStabIRType.S)
-        self.qubit_indices = qubit_indices
-
-    def __repr__(self) -> str:
-        indices_str = " , ".join(map(str, self.qubit_indices))
-        return f"S {indices_str}"
+class HInstruction(_OneGate):
+    gate = QStabIRType.H
 
 
 class CNOTInstruction(QStabIRInstruction):
+    """``CNOT 0->7 , 1->8``."""
+
     def __init__(self, control_target_pairs: list[tuple[int, int]]):
         super().__init__(QStabIRType.CNOT)
         self.control_target_pairs = control_target_pairs
 
     def __repr__(self) -> str:
-        pairs_str = " , ".join([f"{c}->{t}" for c, t in self.control_target_pairs])
-        return f"CNOT {pairs_str}"
+        return "CNOT " + " , ".join(f"{c}->{t}" for c, t in self.control_target_pairs)
 
 
 class QStabIRProgram:
-    """
-    A QStab IR program consisting of a sequence of QStab IR instructions.
-    """
+    """A list of QStabIR ``instructions``."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.instructions: list[QStabIRInstruction] = []
 
     def add_instruction(self, instruction: QStabIRInstruction) -> None:
-        """
-        Add a QStab IR instruction to the program.
-        """
         self.instructions.append(instruction)
 
     def __repr__(self) -> str:
-        return "\n".join([repr(instr) for instr in self.instructions])
+        return "\n".join(map(repr, self.instructions))
 
 
 class LogicQCompiler:
+    """Compiles a :class:`LogicQIRProgram` to a :class:`QStabIRProgram`.
+
+    It knows ``QECCycle``, ``Logical X/Z/H``, ``Transversal H``, ``Transversal CNOT``
+    between two blocks and ``Measure Logic Z`` of one qubit.
     """
-    Compile LogicalQ program to general stabilizer IR (QStab IR).
-
-    Compilation is rule-based: each LogicQIRInstruction subclass has its own
-    compilation rule implemented in a dedicated method:
-
-        - QECCycleInstruction    → _compile_qeccycle(...)
-        - TransversalInstruction → _compile_transversal(...)
-        - MeasureInstruction     → _compile_measure(...)
-        - LogicInstruction       → _compile_logic(...)
-
-    Logical X / H are implemented using LogicalOperatorAnalyzer on the
-    per-block StabCode. Logical Z currently uses a simple placeholder
-    (Z on all physical qubits) which is correct for the example small codes
-    but not necessarily minimal weight.
-
-    Logical CNOT and logical measurements remain unimplemented stubs.
-    """
-
-    def __init__(self):
-        # Map from block name to base (virtual) physical qubit index.
-        # These are "virtual" physical qubits; register allocation will later
-        # map them to real hardware qubits.
-        self._block_offsets: dict[str, int] = {}
-        self._total_virtual_qubits: int = 0
-
-        # Per-block QECCycle counter, used to generate distinct syndrome and
-        # error variable names.
-        self._qec_cycle_counter: dict[str, int] = {}
-
-        # Per-block logical operator analyzers
-        self._logical_analyzers: dict[str, LogicalOperatorAnalyzer] = {}
-
-    # ------------------------------------------------------------------
-    # Public entry point
-    # ------------------------------------------------------------------
 
     def compile(self, logicalQIRprogram: LogicQIRProgram) -> QStabIRProgram:
+        """Compile a program.
+
+        Raises:
+            ValueError: If a block is not a valid code, or if a logical qubit does not exist.
+            NotImplementedError: If an operation is not one of those above, or if it is not
+                a logical gate of the codes.
         """
-        Compile a LogicalQ program into a general stabilizer IR.
+        self._blocks, self._first, self._cycles = logicalQIRprogram.code_blocks, {}, {}
+        qubits = 0
+        for name, block in self._blocks.items():
+            ok, problem = IRAnalyzer(block.code).verify_commutation()
+            if not ok:
+                raise ValueError(f"Block {name}: {problem}")
+            self._first[name], self._cycles[name] = qubits, 0
+            qubits += block.code.n
+        self._result = QStabIRProgram()
+        rules = {
+            QECCycleInstruction: self._compile_qeccycle,
+            TransversalInstruction: self._compile_gate,
+            LogicInstruction: self._compile_gate,
+            MeasureInstruction: self._compile_measure,
+        }
+        for instruction in logicalQIRprogram.instructions:
+            try:
+                rules[type(instruction)](instruction)
+            except (ValueError, NotImplementedError) as error:
+                raise type(error)(f"'{instruction!r}': {error}") from None
+        return self._result
 
-        Args:
-            logicalQIRprogram: The LogicalQ IR program to compile.
+    def _code(self, name: str) -> StabCode:
+        if name not in self._blocks:
+            raise ValueError(f"There is no block {name}.")
+        return self._blocks[name].code
 
-        Returns:
-            The compiled QStabIR program.
-        """
-        # Assign virtual physical qubit ranges to each QEC code block.
-        self._assign_block_offsets(logicalQIRprogram)
-
-        qstab = QStabIRProgram()
-
-        # Dispatch each instruction to its compilation rule.
-        for instr in logicalQIRprogram.instructions:
-            if isinstance(instr, QECCycleInstruction):
-                self._compile_qeccycle(instr, logicalQIRprogram, qstab)
-            elif isinstance(instr, TransversalInstruction):
-                self._compile_transversal(instr, logicalQIRprogram, qstab)
-            elif isinstance(instr, MeasureInstruction):
-                self._compile_measure(instr, logicalQIRprogram, qstab)
-            elif isinstance(instr, LogicInstruction):
-                self._compile_logic(instr, logicalQIRprogram, qstab)
-            else:
-                raise TypeError(f"Unknown LogicQIRInstruction: {instr!r}")
-
-        return qstab
-
-    # ------------------------------------------------------------------
-    # Block / qubit bookkeeping
-    # ------------------------------------------------------------------
-
-    def _assign_block_offsets(self, program: LogicQIRProgram) -> None:
-        """
-        Assign contiguous virtual physical-qubit ranges to each QEC code block.
-
-        For now, blocks are laid out back-to-back in the order they appear in
-        program.code_blocks (dict insertion order).
-        """
-        offset = 0
-        self._block_offsets.clear()
-
-        for block_name, block in program.code_blocks.items():
-            self._block_offsets[block_name] = offset
-            offset += block.n  # number of physical qubits in that code block
-
-        self._total_virtual_qubits = offset
-
-    @staticmethod
-    def _parse_logical_qubit(label: str) -> tuple[str, int]:
-        """
-        Parse a logical qubit label of the form 'q1[0]' → ('q1', 0).
-
-        If no '[idx]' is present, interpret the entire string as the block name
-        and use logical index 0 by default.
-        """
-        label = label.strip()
-        if "[" in label and label.endswith("]"):
-            block_name, idx_str = label.split("[", 1)
-            idx_str = idx_str[:-1]  # strip trailing ']'
-            return block_name.strip(), int(idx_str)
-        else:
-            return label, 0
-
-    def _block_physical_range(
-        self, block_name: str, program: LogicQIRProgram
-    ) -> list[int]:
-        """
-        Return the list of virtual physical qubit indices for a given block.
-
-        Currently, we assume each code block occupies a contiguous range and
-        that all physical qubits in that block are used for a single logical
-        qubit (k=1). This can be refined later.
-        """
-        if block_name not in self._block_offsets:
-            raise KeyError(f"Block {block_name!r} has no assigned offset.")
-        if block_name not in program.code_blocks:
-            raise KeyError(f"Block {block_name!r} not found in program.code_blocks.")
-
-        base = self._block_offsets[block_name]
-        n = program.code_blocks[block_name].n
-        return list(range(base, base + n))
-
-    def _get_analyzer(
-        self, block_name: str, program: LogicQIRProgram
-    ) -> LogicalOperatorAnalyzer:
-        """
-        Lazily construct and cache a LogicalOperatorAnalyzer for a given block.
-        """
-        if block_name in self._logical_analyzers:
-            return self._logical_analyzers[block_name]
-
-        block = program.code_blocks.get(block_name)
-        if block is None:
-            raise KeyError(f"Block {block_name!r} not found in program.code_blocks.")
-        analyzer = LogicalOperatorAnalyzer(block.code)
-        self._logical_analyzers[block_name] = analyzer
-        return analyzer
-
-    # ------------------------------------------------------------------
-    # Compilation rules for each instruction kind
-    # ------------------------------------------------------------------
-
-    def _compile_qeccycle(
-        self,
-        instr: QECCycleInstruction,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Compilation rule for QECCycle:
-
-            QECCycle q1
-
-        Lowered into:
-
-            c0 = Prop <stab_0>
-            c1 = Prop <stab_1>
-            ...
-            E = Decode c0,c1,...
-            Correct E
-        """
-        block_name = instr.block_name
-        if block_name not in program.code_blocks:
-            raise KeyError(f"QECCycle refers to unknown block {block_name!r}")
-
-        block = program.code_blocks[block_name]
-        stabilizers = block.stabilizers
-
-        # Cycle index for this block.
-        cycle_idx = self._qec_cycle_counter.get(block_name, 0)
-        self._qec_cycle_counter[block_name] = cycle_idx + 1
-
-        classical_bits: list[str] = []
-
-        # 1) Propagate each stabilizer to a classical bit.
-        for s_idx, stab in enumerate(stabilizers):
-            c_name = f"{block_name}_s{cycle_idx}_{s_idx}"
-            classical_bits.append(c_name)
-            qstab.add_instruction(
-                PropInstruction(pauli_string=stab, classical_bit=c_name)
-            )
-
-        # 2) Decode the full syndrome into an error "handle" E_block_cycle.
-        error_var = f"E_{block_name}_{cycle_idx}"
-        qstab.add_instruction(
-            DecodeInstruction(classical_bits=classical_bits, error_variable=error_var)
-        )
-
-        # 3) Apply the correction represented by that error variable.
-        qstab.add_instruction(CorrectInstruction(error_variable=error_var))
-
-    def _compile_transversal_cnot(
-        self,
-        instr: TransversalInstruction,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Compilation rule for transversal CNOT:
-
-            Transversal CNOT qControl[0], qTarget[0]
-
-        Assumptions:
-            - We only support exactly two logical qubit labels.
-            - Each label refers to a block with k >= 1; for now we only support
-              logical index 0 in each block.
-            - The two blocks have the same number of physical qubits n.
-            - The mapping is purely index-wise: for i in [0..n-1]:
-                    CNOT (control_block_base + i) -> (target_block_base + i)
-
-        This is a simplification that treats all CNOT as transversal between
-        code blocks; more sophisticated mappings can be plugged in later.
-        """
-        if len(instr.logical_qubits) != 2:
+    def _logical_qubit(self, label: str) -> tuple[str, int]:
+        """``"q1[0]"`` as ``("q1", 0)``; without an index it is qubit 0."""
+        match = _QUBIT.fullmatch(label)
+        if match is None:
+            raise ValueError(f"{label!r} is not a logical qubit like q1[0].")
+        name, index = match.group(1), int(match.group(2) or 0)
+        if index not in range(self._code(name).k):
             raise ValueError(
-                f"Transversal CNOT expects two logical qubits, got: {instr.logical_qubits}"
+                f"Block {name} has k = {self._code(name).k} logical qubits."
             )
+        return name, index
 
-        control_label, target_label = instr.logical_qubits
-        control_block_name, control_lidx = self._parse_logical_qubit(control_label)
-        target_block_name, target_lidx = self._parse_logical_qubit(target_label)
+    def _physical(self, name: str, pauli: str) -> str:
+        """A Pauli string of a block by its physical qubits, for example ``X[8]Z[9]``."""
+        first = self._first[name]
+        return "".join(f"{p}[{first + q}]" for q, p in enumerate(pauli) if p != "I")
 
-        control_block = program.code_blocks.get(control_block_name)
-        if control_block is None:
-            raise KeyError(
-                f"Transversal CNOT refers to unknown control block {control_block_name!r}"
+    def _logical_operators(self, name: str) -> tuple[list[str], list[str]]:
+        """The logical X and the logical Z operators of a block, checked."""
+        code, analyzer = self._code(name), LogicalOperatorAnalyzer(self._code(name))
+        xs = [analyzer.determine_logical_X(j) for j in range(code.k)]
+        return xs, [code._logicalZ[j] for j in range(code.k)]
+
+    def _compile_qeccycle(self, instruction: QECCycleInstruction) -> None:
+        name = instruction.block_name
+        code, cycle = self._code(name), self._cycles[name]
+        self._cycles[name] += 1
+        bits = [f"{name}_s{cycle}_{s}" for s in range(len(code.stabilizers))]
+        for bit, stab in zip(bits, code.stabilizers):
+            self._result.add_instruction(
+                PropInstruction(self._physical(name, stab), bit)
             )
-        target_block = program.code_blocks.get(target_block_name)
-        if target_block is None:
-            raise KeyError(
-                f"Transversal CNOT refers to unknown target block {target_block_name!r}"
-            )
+        error = f"E_{name}_{cycle}"
+        self._result.add_instruction(DecodeInstruction(bits, error))
+        self._result.add_instruction(CorrectInstruction(error))
 
-        # For now, only support logical index 0 in each block.
-        if control_lidx != 0 or target_lidx != 0:
-            raise NotImplementedError(
-                "Transversal CNOT currently only supports logical index 0 in each block."
-            )
-
-        # Get physical ranges.
-        control_range = self._block_physical_range(control_block_name, program)
-        target_range = self._block_physical_range(target_block_name, program)
-
-        if len(control_range) != len(target_range):
-            raise NotImplementedError(
-                f"Transversal CNOT between blocks of different size is not supported "
-                f"(control n={len(control_range)}, target n={len(target_range)})."
-            )
-
-        control_target_pairs: list[tuple[int, int]] = list(
-            zip(control_range, target_range)
-        )
-        qstab.add_instruction(
-            CNOTInstruction(control_target_pairs=control_target_pairs)
+    def _compile_measure(self, instruction: MeasureInstruction) -> None:
+        if instruction.operator.upper() != "Z" or len(instruction.logical_qubits) != 1:
+            raise NotImplementedError("Only logical Z of one qubit can be measured.")
+        name, index = self._logical_qubit(instruction.logical_qubits[0])
+        pauli = self._logical_operators(name)[1][index]
+        self._result.add_instruction(
+            PropInstruction(self._physical(name, pauli), instruction.classical_bit)
         )
 
-    def _compile_transversal(
-        self,
-        instr: TransversalInstruction,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
+    def _compile_gate(
+        self, instruction: TransversalInstruction | LogicInstruction
     ) -> None:
-        """
-        Compilation rule for transversal logical gates.
-
-        Currently supports:
-
-            Transversal H    q1[0]
-            Transversal CNOT q1[0], q2[0]   (assumed transversal between blocks)
-
-        For H, we apply H to every physical qubit in the code block containing
-        the specified logical qubit.
-
-        For CNOT, we assume a simple transversal layout: the i-th physical
-        qubit of the control block is CNOT control for the i-th physical qubit
-        of the target block. This requires both blocks to have the same
-        number of physical qubits.
-        """
-        gate = instr.gate.upper()
-
-        if gate == "H":
-            # Expect exactly one logical qubit label, e.g. "q1[0]".
-            if len(instr.logical_qubits) != 1:
-                raise ValueError(
-                    f"Transversal H expects one logical qubit, got: {instr.logical_qubits}"
-                )
-            block_name, logical_idx = self._parse_logical_qubit(instr.logical_qubits[0])
-
-            # Basic sanity: we only support k=1 for now.
-            block = program.code_blocks.get(block_name)
-            if block is None:
-                raise KeyError(f"Transversal H refers to unknown block {block_name!r}")
-            if block.k != 1:
-                raise NotImplementedError(
-                    "Transversal H for codes with k != 1 is not implemented."
-                )
-
-            # Apply H to all physical qubits in this block.
-            qubit_indices = self._block_physical_range(block_name, program)
-            qstab.add_instruction(HInstruction(qubit_indices=qubit_indices))
-
-        elif gate == "CNOT":
-            self._compile_transversal_cnot(instr, program, qstab)
-
-        else:
+        gate = instruction.gate.upper()
+        transversal = isinstance(instruction, TransversalInstruction)
+        if gate not in (("H", "CNOT") if transversal else ("X", "Z", "H")):
             raise NotImplementedError(
-                f"Transversal gate {instr.gate!r} is not implemented."
+                "Known are Transversal H and CNOT and Logical X, Z and H."
             )
-
-    def _compile_transversal_cnot_stub(
-        self,
-        instr: TransversalInstruction,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Stub for transversal CNOT compilation.
-
-        A concrete implementation would:
-            - parse control and target logical qubits,
-            - map each to the corresponding physical-qubit range,
-            - construct a list of (control, target) pairs,
-            - emit a CNOTInstruction with these pairs.
-
-        This mapping is code-dependent and therefore left unimplemented here.
-        """
-        raise NotImplementedError(
-            "Transversal CNOT compilation is not implemented yet. "
-            "Mapping logical CNOT to physical CNOT pairs is code- and layout-dependent."
-        )
-
-    def _compile_measure(
-        self,
-        instr: MeasureInstruction,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Compilation rule for logical measurements.
-
-        Currently supports only single-qubit logical Z measurements:
-
-            c1 = Measure Logic Z  q1[0]
-
-        We map the logical Z operator of that logical qubit to a physical
-        Pauli string on the code block:
-
-            - If code.set_logical_Z(k, ...) has been called, we use that
-              operator string.
-            - Otherwise, we fall back to Z^n on the block as a naive choice.
-
-        Then we emit:
-
-            <c_bit> = Prop <pauli_string>
-
-        at the QStab IR level.
-        """
-        # For now, only support single logical qubit measurement.
-        if len(instr.logical_qubits) != 1:
-            raise NotImplementedError(
-                f"Logical measurement with multiple logical qubits "
-                f"({instr.logical_qubits}) is not implemented yet."
-            )
-
-        op = instr.operator.upper()
-        if op != "Z":
-            raise NotImplementedError(
-                f"Only logical Z measurement is supported for now, got operator {instr.operator!r}"
-            )
-
-        block_name, logical_idx = self._parse_logical_qubit(instr.logical_qubits[0])
-        block = program.code_blocks.get(block_name)
-        if block is None:
-            raise KeyError(
-                f"Logical measurement refers to unknown block {block_name!r}"
-            )
-
-        if logical_idx < 0 or logical_idx >= block.k:
+        count = 2 if gate == "CNOT" else 1
+        if len(instruction.logical_qubits) != count:
             raise ValueError(
-                f"Logical qubit index {logical_idx} out of range for block {block_name!r} (k={block.k})"
+                f"{gate} acts on {count} logical qubit{'s' * (count > 1)}."
             )
-
-        code = block.code
-
-        # Try to use the logical Z set on the code (if any).
-        logicalZ_dict = getattr(code, "_logicalZ", {})
-        opstring = logicalZ_dict.get(logical_idx, None)
-
-        # Naive fallback: use Z^n as a logical Z.
-        if opstring is None:
-            opstring = "Z" * block.n
-
-        # For now, keep Prop at the block-local level (no explicit global
-        # indices in the pauli_string). Register allocation / layout can
-        # later refine this.
-        qstab.add_instruction(
-            PropInstruction(pauli_string=opstring, classical_bit=instr.classical_bit)
-        )
-
-    def _compile_logic(
-        self,
-        instr: LogicInstruction,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Compilation rule for generic logical gates inside a code block:
-
-            Logical X q1[0]
-            Logical Z q1[0]
-            Logical H q2[1]
-
-        We use LogicalOperatorAnalyzer on the block's StabCode to obtain a
-        physical operator pattern, then lower it to QStabIR:
-
-            - For X / Z only on some qubits: XInstruction / ZInstruction.
-            - For mixed Paulis: CompoundPaulisInstruction.
-            - For H: HInstruction on the 'H' sites.
-        """
-        if len(instr.logical_qubits) != 1:
-            raise NotImplementedError(
-                f"Logical gate {instr.gate!r} with multiple logical qubits "
-                f"({instr.logical_qubits}) is not implemented yet."
-            )
-
-        block_name, logical_idx = self._parse_logical_qubit(instr.logical_qubits[0])
-        block = program.code_blocks.get(block_name)
-        if block is None:
-            raise KeyError(f"Logical gate refers to unknown block {block_name!r}")
-
-        if logical_idx < 0 or logical_idx >= block.k:
-            raise ValueError(
-                f"Logical qubit index {logical_idx} out of range for block {block_name!r} (k={block.k})"
-            )
-
-        gate = instr.gate.upper()
-        analyzer = self._get_analyzer(block_name, program)
-
-        if gate == "X":
-            opstring = analyzer.determine_logical_X(logical_idx)
-            self._emit_pauli_like_operator(opstring, block_name, program, qstab)
-
-        elif gate == "Z":
-            # Placeholder: use Z on all physical qubits in the block.
-            # For your example small codes (5-qubit, Steane, Shor), Z^n is a valid
-            # logical Z (though not necessarily minimal weight). You can later
-            # replace this with a proper determine_logical_Z implementation.
-            opstring = "Z" * block.n
-            self._emit_pauli_like_operator(opstring, block_name, program, qstab)
-
-        elif gate == "H":
-            opstring = analyzer.determine_logical_H(logical_idx)
-            self._emit_H_operator(opstring, block_name, program, qstab)
-
-        else:
-            raise NotImplementedError(
-                f"Logical gate {instr.gate!r} (other than X/Z/H) is not implemented yet."
-            )
-
-    # ------------------------------------------------------------------
-    # Helpers to turn operator strings into QStabIR instructions
-    # ------------------------------------------------------------------
-
-    def _emit_pauli_like_operator(
-        self,
-        opstring: str,
-        block_name: str,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Emit one or more QStabIR instructions for a Pauli-type operator
-        described by `opstring` (e.g., 'XIXZXI...') over the physical qubits
-        of the given block.
-
-        Strategy:
-            - If only X/I → XInstruction
-            - If only Z/I → ZInstruction
-            - If only Y/I → YInstruction
-            - Otherwise → CompoundPaulisInstruction "X[i]Z[j]Y[k]..."
-        """
-        if (
-            block_name not in self._block_offsets
-            or block_name not in program.code_blocks
-        ):
-            raise KeyError(
-                f"Unknown block {block_name!r} in _emit_pauli_like_operator."
-            )
-
-        base = self._block_offsets[block_name]
-        n = program.code_blocks[block_name].n
-        if len(opstring) != n:
-            raise ValueError(
-                f"Operator string length {len(opstring)} does not match code length {n} for block {block_name!r}."
-            )
-
-        # Collect where each non-identity Pauli acts.
-        non_id_terms: list[tuple[str, int]] = []
-        x_indices: list[int] = []
-        y_indices: list[int] = []
-        z_indices: list[int] = []
-
-        for local_idx, ch in enumerate(opstring):
-            ch = ch.upper()
-            if ch == "I":
-                continue
-            global_idx = base + local_idx
-            non_id_terms.append((ch, global_idx))
-            if ch == "X":
-                x_indices.append(global_idx)
-            elif ch == "Y":
-                y_indices.append(global_idx)
-            elif ch == "Z":
-                z_indices.append(global_idx)
-            else:
-                # Unexpected symbol; treat as part of compound operator
-                pass
-
-        if not non_id_terms:
-            # Identity operator – nothing to emit.
+        qubits = [self._logical_qubit(label) for label in instruction.logical_qubits]
+        if gate == "CNOT":
+            self._compile_cnot(*qubits)
             return
+        ((name, index),) = qubits
+        first = self._first[name]
+        if gate == "H":
+            analyzer = LogicalOperatorAnalyzer(self._code(name))
+            circuit = analyzer.determine_logical_H(index)
+            targets = [first + t.value for op in circuit for t in op.targets_copy()]
+            self._result.add_instruction(HInstruction(targets))
+            return
+        pauli = self._logical_operators(name)["XZ".index(gate)][index]
+        letters = set(pauli) - {"I"}
+        if len(letters) > 1:
+            compound = CompoundPaulisInstruction(self._physical(name, pauli))
+            self._result.add_instruction(compound)
+            return
+        kinds = {"X": XInstruction, "Y": YInstruction, "Z": ZInstruction}
+        targets = [first + q for q, p in enumerate(pauli) if p != "I"]
+        self._result.add_instruction(kinds[letters.pop()](targets))
 
-        chars = {ch for ch, _ in non_id_terms}
-
-        if chars == {"X"}:
-            qstab.add_instruction(XInstruction(qubit_indices=x_indices))
-        elif chars == {"Y"}:
-            qstab.add_instruction(YInstruction(qubit_indices=y_indices))
-        elif chars == {"Z"}:
-            qstab.add_instruction(ZInstruction(qubit_indices=z_indices))
-        else:
-            # Mixed Pauli operator, use the string "X[i]Z[j]Y[k]..."
-            pauli_str = "".join(f"{ch}[{idx}]" for ch, idx in non_id_terms)
-            qstab.add_instruction(CompoundPaulisInstruction(pauli_string=pauli_str))
-
-    def _emit_H_operator(
-        self,
-        opstring: str,
-        block_name: str,
-        program: LogicQIRProgram,
-        qstab: QStabIRProgram,
-    ) -> None:
-        """
-        Emit HInstruction(s) for an operator string consisting of 'H' and 'I'
-        over the physical qubits of the given block.
-
-        In the placeholder LogicalOperatorAnalyzer, determine_logical_H returns
-        "H" * n, but this helper supports sparse patterns as well.
-        """
-        if (
-            block_name not in self._block_offsets
-            or block_name not in program.code_blocks
-        ):
-            raise KeyError(f"Unknown block {block_name!r} in _emit_H_operator.")
-
-        base = self._block_offsets[block_name]
-        n = program.code_blocks[block_name].n
-        if len(opstring) != n:
-            raise ValueError(
-                f"Operator string length {len(opstring)} does not match code length {n} for block {block_name!r}."
+    def _compile_cnot(self, control: tuple[str, int], target: tuple[str, int]) -> None:
+        """CNOT from every qubit of one block to the qubit in the same place of the other."""
+        (a, i), (b, j) = control, target
+        n, k = self._code(a).n, self._code(a).k
+        if a == b or self._code(b).n != n:
+            raise NotImplementedError(
+                "A transversal CNOT needs two blocks of the same size."
             )
-
-        h_indices: list[int] = []
-        for local_idx, ch in enumerate(opstring):
-            ch = ch.upper()
-            if ch == "H":
-                global_idx = base + local_idx
-                h_indices.append(global_idx)
-            elif ch == "I":
-                continue
-            else:
-                # For now we only support H/I patterns here.
-                raise ValueError(
-                    f"Unexpected character {ch!r} in logical H pattern for block {block_name!r}."
-                )
-
-        if h_indices:
-            qstab.add_instruction(HInstruction(qubit_indices=h_indices))
-
-
-# ----------------------------------------------------------------------
-# Example program and main entry point
-# ----------------------------------------------------------------------
-
-
-def _build_example_program() -> LogicQIRProgram:
-    """
-    Build a small example LogicalQ IR program using two code blocks:
-
-      - q1: 5-qubit code [[5,1,3,'Standard']]
-      - q2: Steane code [[7,1,3,'Standard']]
-
-    For each block we do:
-
-        Logical X q[0]
-        QECCycle q
-
-
-        Transversal CNOT q1[0], q2[0]
-        QECCycle q1
-        QECCycle q2
-
-
-        Logical Z q[0]
-        QECCycle q
-
-        Logical H q[0]
-        QECCycle q
-
-    Then we measure logical Z on both blocks (each followed by a QECCycle):
-
-        c1 = Measure Logic Z  q1[0]
-        QECCycle q1
-
-        c2 = Measure Logic Z  q2[0]
-        QECCycle q2
-    """
-    ir_text = """
-    [[5,1,3,'Standard']] q1 {
-        XZZXI;
-        IXZZX;
-        XIXZZ;
-        ZXIXZ;
-    }
-
-    [[5,1,3,'Standard']] q2 {
-        XZZXI;
-        IXZZX;
-        XIXZZ;
-        ZXIXZ;
-    }
-
-    # Logical operations on q1
-    Logical X q1[0]
-    QECCycle q1
-
-    Transversal CNOT q1[0], q2[0]
-    QECCycle q1
-    QECCycle q2
-
-    Logical Z q1[0]
-    QECCycle q1
-
-    Logical H q1[0]
-    QECCycle q1
-
-    # Logical operations on q2
-    Logical X q2[0]
-    QECCycle q2
-
-    Logical Z q2[0]
-    QECCycle q2
-
-    Logical H q2[0]
-    QECCycle q2
-
-    # Logical Z measurements
-    c1 = Measure Logic Z  q1[0]
-    QECCycle q1
-
-    c2 = Measure Logic Z  q2[0]
-    QECCycle q2
-    """
-
-    program = LogicQIRProgram()
-    program.parse_from_string(ir_text)
-
-    # Attach logical Z for both example blocks so the analyzer has references.
-    # 5-qubit code: logical Z = ZZZZZ
-    block_q1 = program.code_blocks.get("q1")
-    if block_q1 is not None:
-        block_q1.code.set_logical_Z(0, "ZZZZZ")
-
-    # Steane code (in this representation): logical Z = ZZZZZZZ
-    block_q2 = program.code_blocks.get("q2")
-    if block_q2 is not None:
-        block_q2.code.set_logical_Z(0, "ZZZZZ")
-
-    return program
-
-
-if __name__ == "__main__":
-    """
-    Simple driver: build an example LogicalQ IR program, compile it, and
-    print both the LogicalQ IR and the resulting QStab IR.
-    """
-    # 1) Build example LogicalQ program
-    program = _build_example_program()
-
-    print("=== Parsed LogicalQ IR ===")
-    print(program)
-    print()
-
-    # 2) Compile to QStab IR
-    compiler = LogicQCompiler()
-    qstab_program = compiler.compile(program)
-
-    print("=== Compiled QStab IR ===")
-    print(qstab_program)
+        # Both blocks as one code of 2n qubits.
+        none = "I" * n
+        xs_a, zs_a = self._logical_operators(a)
+        xs_b, zs_b = self._logical_operators(b)
+        problem = gate_problem(
+            stim.Circuit(f"CX {' '.join(f'{q} {n + q}' for q in range(n))}"),
+            [s + none for s in self._code(a).stabilizers]
+            + [none + s for s in self._code(b).stabilizers],
+            [x + none for x in xs_a] + [none + x for x in xs_b],
+            [z + none for z in zs_a] + [none + z for z in zs_b],
+            stim.Circuit(f"CX {i} {k + j}"),
+        )
+        if problem:
+            raise NotImplementedError(
+                f"CNOT on every pair of qubits is no logical CNOT: {problem}."
+            )
+        pairs = [(self._first[a] + q, self._first[b] + q) for q in range(n)]
+        self._result.add_instruction(CNOTInstruction(pairs))
