@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import cached_property
-from itertools import permutations, product
+from itertools import product
 from numbers import Integral
 from typing import Any
 
