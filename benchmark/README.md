@@ -48,10 +48,4 @@ often its intervals hold, and measures what it costs. The results are in the [do
 |---|---|
 | `general_noise_oracles.py` | exact answers for small circuits, from Pauli algebra and from Stim's error model |
 | `fault_replay_oracle.py` | inserts chosen faults into a circuit and lets Stim say which detectors they flip |
-| `large_code_cases.py` | noisy circuits of surface, color, hypergraph product and bivariate bicycle codes |
-| `native_large_fault_audit.py` | compares the sampler in `scalerqec.qepg` with this replay, on circuits with up to 109,296 fault locations |
-| `reusable_profile.py` | one `LERProfile` against Monte Carlo at five error rates |
-
-Studies of version 1.1.0: [profiles](../docs/general_noise_broad_validation.md), [accuracy control](../docs/accuracy_control_validation.md), [large codes](../docs/large_code_validation.md),
-[sampler fixes](../docs/conditional_sampler_fixes.md), [polynomials](../docs/polynomial_efficiency.md), [polynomials in Bernstein form](../experiment_results/uniformized_final_validation/results.md),
-[extraction schemes](../example_results/qstabir_noise/verification.md). Their scripts are in the history of this repository (commit 0babdb7).
+| `large_code_cases.py` | noisy circuits of surface and hypergraph product codes |

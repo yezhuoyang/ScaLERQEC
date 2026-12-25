@@ -1,42 +1,13 @@
-"""Larger codes: the parity checks of the code and a replay with Stim against the model, and the inputs of benchmark/."""
-
-import re
+"""Larger codes: the parity checks of the code and a replay with Stim against the model."""
 
 import numpy as np
 import pytest
 import stim
 
 from benchmark.fault_replay_oracle import ReplayOracle, hgp_all_columns
-from benchmark.large_code_cases import P0, ROOT, cases, gf2_rref, hgp_matrices, make_circuit
-from benchmark.native_large_fault_audit import single_observable
+from benchmark.large_code_cases import P0, gf2_rref, hgp_matrices, make_circuit
 from scalerqec.Stratified import LinearNoiseModel
 from scalerqec.Stratified.conditional import ConditionalTable
-
-
-def test_the_declared_cases():
-    matrix = cases()
-    assert len(matrix) == len({s["name"] for s in matrix}) == 56
-    assert {s["distance"] for s in matrix if s["family"] == "surface"} == {3, 5, 7, 9, 11, 13}
-    assert all(s["rounds"] == 13 for s in matrix if s.get("distance") == 13)
-    assert {s["n"] for s in matrix if s["family"] == "bicycle"} == {72, 90, 108, 144, 288}
-    assert {s["n"] for s in matrix if s["family"] == "hgp"} == {58, 180, 245}
-    assert all(s["data_only"] == (s["n"] == 288) for s in matrix if s["family"] == "bicycle")
-
-
-@pytest.mark.parametrize("n", [72, 90, 108, 144, 288])
-def test_the_bicycle_circuits_define_one_logical_observable(n):
-    spec = next(s for s in cases() if s["family"] == "bicycle" and s["n"] == n)
-    circuit = stim.Circuit.from_file(ROOT / "stimprograms" / "ldpc" / "bbcode_{n}_{k}_{distance}_rounds{rounds}".format(**spec))
-    defined = {int(number) for number in re.findall(r"OBSERVABLE_INCLUDE\((\d+)\)", str(circuit))}
-    assert defined == set(spec["defined_logical_ids"]) == {spec["k"] - 1}
-    assert circuit.num_observables == spec["k"] and spec["memory_basis"] == "x"
-
-
-def test_one_observable_of_a_circuit():
-    circuit = stim.Circuit("X_ERROR(.1) 0\nREPEAT 2 {\n M 0 1\n}\nOBSERVABLE_INCLUDE(1) rec[-1]\nOBSERVABLE_INCLUDE(3) rec[-2]")
-    assert single_observable(circuit, 3) == stim.Circuit("M 0 1 0 1\nOBSERVABLE_INCLUDE(0) rec[-2]")
-    with pytest.raises(ValueError, match="does not define"):
-        single_observable(circuit, 0)
 
 
 @pytest.mark.parametrize("n, k", [(58, 16), (180, 36), (245, 49)])

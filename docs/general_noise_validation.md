@@ -9,7 +9,7 @@ The references come from Pauli algebra, from Stim's error model and from Stim's 
 | | SD6, SI1000 and EM3 on twelve complete circuits, against exact rates | all 36 rates lie inside their intervals; the largest difference is 2.9 %, and 10 % were allowed |
 | | ten larger circuits, against Stim | nine rates agree within 1.1 standard errors; the tenth differs by 3.0, [by chance](#larger-circuits-against-stim): with twelve times as many shots by 0.7 |
 | | five small rates of surface codes, down to 5e-7, against the ladder | all five agree within 1.4 standard errors |
-| | 43 stored circuits with up to 100,000 noise locations, against exact rates | all 86 rates lie inside their intervals; the largest difference is 4.7 %, and 10 % were allowed |
+| | 43 memory experiments with up to 100,000 noise locations, against exact rates | all 86 rates lie inside their intervals; the largest difference is 4.7 %, and 10 % were allowed |
 | Do the intervals hold? | 1,500 runs with other seeds | all intervals hold in all 1,500 runs, also with 50 % confidence |
 | Are the standard errors of `sample_profile` right? | 600 runs with other seeds | yes, where the program calls the estimate reliable |
 | What does it cost? | surface codes with SI1000 noise, to 10 % | [see below](#cost) |
@@ -123,8 +123,8 @@ errors fail. It has the compiled circuit and the decoder in common with `LinearN
 ## Large circuits, with a decoder that corrects nothing
 
 Without corrections a memory experiment fails if an odd number of the errors that flip the logical operator happen. Stim's error model lists them with their probabilities, so the rate is known exactly for every circuit, however large. This
-tests all but the decoder: how the circuit is read, the effects of the faults, the likelihoods, the sampler and the intervals. The circuits are the memory experiments in the folder `stimprograms`, as far as they have at most
-100,000 noise locations. All get SI1000 noise. One run gives the rates at p = 1e-4 and 1e-3, to 10 % with 99 % confidence.
+tests all but the decoder: how the circuit is read, the effects of the faults, the likelihoods, the sampler and the intervals. The circuits are memory experiments of seven kinds of codes with at most
+100,000 noise locations; the folder `stimprograms` has the smaller ones of them. All get SI1000 noise. One run gives the rates at p = 1e-4 and 1e-3, to 10 % with 99 % confidence.
 
 | circuits | number | noise locations | exact rate inside the interval | mean of z | deviation of z | largest relative error |
 |---|---|---|---|---|---|---|
@@ -219,8 +219,3 @@ For plain Monte Carlo the table counts the shots that a normal 99 % interval of 
 * The noise model itself: whether SD6, SI1000 or EM3 describe a device is another question.
 
 Tests can find errors, but they cannot prove that there are none.
-
-## Studies of version 1.1.0
-
-The first version had other samplers. Its studies are kept: [profiles](general_noise_broad_validation.md), [accuracy control](accuracy_control_validation.md),
-[large codes](large_code_validation.md), [sampler fixes](conditional_sampler_fixes.md), [polynomials](polynomial_efficiency.md).

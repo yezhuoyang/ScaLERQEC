@@ -1,115 +1,11 @@
-"""Predeclared large-code validation cases and independently generated noise.
-
-HGP examples use the standard CSS hypergraph product. BB files are repository
-fixtures; their n,k,d labels are not new distance proofs. Those fixtures define
-only logical observable k-1, in X memory. Their other output slots are empty,
-so their LER is a single-logical error rate. HGP includes all k logical Z bits.
-"""
+"""Surface and hypergraph product codes with many kinds of noise, for the tests and for general_noise_validation.py."""
 
 from functools import cache
-from pathlib import Path
 
 import numpy as np
 import stim
 
-ROOT = Path(__file__).resolve().parents[1]
 P0 = 0.01
-
-
-def cases():
-    rows = []
-    for d in [3, 5, 7, 9, 11, 13]:
-        for noise in ["uniform_single", "nonuniform_depolarizing", "biased_pauli"]:
-            rows.append(
-                {
-                    "family": "surface",
-                    "distance": d,
-                    "basis": "z",
-                    "noise": noise,
-                    "rounds": d,
-                }
-            )
-    for d in [3, 7, 13]:
-        for noise in ["nonuniform_depolarizing", "biased_pauli"]:
-            rows.append(
-                {
-                    "family": "surface",
-                    "distance": d,
-                    "basis": "x",
-                    "noise": noise,
-                    "rounds": d,
-                }
-            )
-    for noise in ["correlated_else", "phenomenological"]:
-        rows.append(
-            {
-                "family": "surface",
-                "distance": 13,
-                "basis": "z",
-                "noise": noise,
-                "rounds": 13,
-            }
-        )
-    for d in [3, 7, 13]:
-        for noise in ["SD6", "SI1000"]:
-            rows.append(
-                {
-                    "family": "stabir",
-                    "distance": d,
-                    "basis": "z",
-                    "noise": noise,
-                    "rounds": d,
-                }
-            )
-    for d in [3, 5, 7]:
-        rows.append(
-            {
-                "family": "color",
-                "distance": d,
-                "basis": "xyz",
-                "noise": "nonuniform_depolarizing",
-                "rounds": d,
-            }
-        )
-    for n in [58, 180, 245]:
-        for noise in [
-            "uniform_single",
-            "nonuniform_depolarizing",
-            "biased_pauli",
-            "correlated_else",
-        ]:
-            rows.append({"family": "hgp", "n": n, "noise": noise, "rounds": 1})
-    for n, k, d, r in [
-        (72, 12, 6, 18),
-        (90, 8, 10, 30),
-        (108, 8, 8, 24),
-        (144, 12, 12, 36),
-        (288, 16, 18, 54),
-    ]:
-        for noise in (
-            ["biased_pauli"] if n == 90 else ["nonuniform_depolarizing", "biased_pauli"]
-        ):
-            rows.append(
-                {
-                    "family": "bicycle",
-                    "n": n,
-                    "k": k,
-                    "distance": d,
-                    "rounds": r,
-                    "noise": noise,
-                    "data_only": n == 288,
-                    "memory_basis": "x",
-                    "defined_logical_ids": [k - 1],
-                }
-            )
-    for row in rows:
-        identity = str(row.get("n", row.get("distance")))
-        row["name"] = (
-            f"{row['family']}_{identity}_{row.get('basis', 'z')}_{row['noise']}"
-        )
-        if row.get("data_only"):
-            row["name"] += "_data_only"
-    return rows
 
 
 def channel(circuit, targets, p, family, index, *, pair=False):
@@ -300,46 +196,7 @@ def make_circuit(spec, p):
             for q in range(0, spec["n"] - 1, 2):
                 channel(c, [q, q + 1], p, spec["noise"], q, pair=True)
         return c + after
-    if family == "bicycle":
-        filename = "bbcode_{n}_{k}_{distance}_rounds{rounds}".format(**spec)
-        ideal = stim.Circuit.from_file(ROOT / "stimprograms" / "ldpc" / filename)
-        if not spec["data_only"]:
-            return circuit_noise(ideal, p, spec["noise"])
-        # Full stored schedule is retained. Noise is restricted to data qubits
-        # immediately before M in their final H+M X readout; explicitly labelled.
-        flat = list(ideal.flattened())
-        last_measure = {}
-        for j, op in enumerate(flat):
-            if op.name == "M":
-                for t in op.targets_copy():
-                    last_measure[t.value] = j
-        c = stim.Circuit()
-        data_readouts = {}
-        for q in range(spec["n"]):
-            if q in last_measure:
-                data_readouts.setdefault(last_measure[q], []).append(q)
-        for j, op in enumerate(flat):
-            for q in data_readouts.get(j, []):
-                channel(c, [q], p, spec["noise"], q)
-            c.append(op)
-        return c
-    if family == "stabir":
-        from scalerqec.QEC.noisemodel import SD6NoiseModel, SI1000NoiseModel
-        from scalerqec.QEC.surface import SurfaceCode
-
-        code = SurfaceCode(distance=spec["distance"], rounds=spec["rounds"])
-        code.scheme = "Standard"
-        code.noisemodel = (
-            SD6NoiseModel if spec["noise"] == "SD6" else SI1000NoiseModel
-        )(p)
-        code.construct_circuit()
-        return code.stimcirc
-    task = (
-        "color_code:memory_xyz"
-        if family == "color"
-        else f"surface_code:rotated_memory_{spec['basis']}"
-    )
     ideal = stim.Circuit.generated(
-        task, distance=spec["distance"], rounds=spec["rounds"]
+        f"surface_code:rotated_memory_{spec['basis']}", distance=spec["distance"], rounds=spec["rounds"]
     )
     return circuit_noise(ideal, p, spec["noise"])
