@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
     from ..rare.estimate import Stratum
-    from .models import ScurveModelBase
+    from .scurve import ScurveModel
 
 INK, GRAY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 SAMPLED, OTHER, CURVE = "#257de0", "#00b894", "#f47230"  # apart for all kinds of colour vision
@@ -21,11 +21,10 @@ CELLS = 50  # points of one kind side by side. With more, they would hide each o
 def draw_scurve(
     ax: Axes,
     strata: Iterable[Stratum],
-    curve: ScurveModelBase,
+    curve: ScurveModel,
     *,
     logarithmic: bool,
     saturation: float = 0.5,
-    start: int = 0,
     critical: tuple[int, int] | None = None,
     title: str = "",
     text: str = "",
@@ -37,10 +36,9 @@ def draw_scurve(
         strata: What was measured, sorted by n. Without a failure, the interval begins at f = 0, which is at the upper
             end of the logarithmic picture. Strata of a few shots, which say nearly nothing, are left out if there are
             better ones. A large code has hundreds of strata: then, only some of them are drawn.
-        curve: The curve. It is dashed where it was not fitted to anything.
+        curve: The curve. It is dashed below the first stratum that was measured.
         logarithmic: Whether to show log(a / f - 1), which makes rare failures visible, or f itself.
         saturation: a, the value of f for very many faults.
-        start: The smallest n that was used for the fit.
         critical: The first and the last n of a range to shade, which most of the logical errors come from. If the picture
             ends before it, nothing is shaded.
         title, text: Written above the picture.
@@ -60,7 +58,7 @@ def draw_scurve(
     if curve.is_fitted and end > curve.t:
         n = np.arange(curve.t + 1, end + 1)
         low, high = curve.interval(n)
-        first = min((s.n for s in shown if s.n >= max(start, curve.t + 1)), default=end)
+        first = min((s.n for s in shown if s.n > curve.t), default=end)
         ax.fill_between(n, y(low), y(high), color=CURVE, alpha=0.15, linewidth=0)
         ax.plot(n[n >= first], y(curve.predict(n[n >= first])), color=CURVE, linewidth=2, label="fitted curve")
         if first > n[0]:

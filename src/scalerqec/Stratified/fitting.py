@@ -17,7 +17,7 @@ from ..rare.cross_check import _distance
 from ..rare.estimate import UNMEASURED, Z95, Estimate, Spectrum, Stratum, binomial_interval, poisson_weights
 from ..rare.experiment import Experiment
 from ..rare.strata import Run, allow_for_possible, longest, sampled_strata
-from .models import ModelFactory, ModelType, ScurveModelBase
+from .scurve import ScurveModel
 
 COUNTED = "sampled"  # the source of strata with f(n) = failures / shots. Other methods sample only a part of a stratum
 DIRECT = COUNTED, "exact"  # f(n) is known for itself, not from f(n + 1)
@@ -113,18 +113,18 @@ class Strata:
         return np.unique(np.geomspace(first, last, STARTS).round().astype(int)).tolist()
 
     def direct_from(self, n: int) -> Strata:
-        """Only the strata from n upwards that were sampled directly, as in the paper, or computed exactly."""
+        """Only the strata from n upwards that were sampled directly or computed exactly."""
         return Strata(tuple(s for s in self.strata if s.source in DIRECT and s.n >= n))
 
     def first_with(self, often: float) -> int | None:
         """The smallest n among them for which failures are at least so frequent."""
         return min((s.n for s in self.strata if s.source in DIRECT and s.f >= often), default=None)
 
-    def fit(self, kind: ModelType, onsets: Sequence[int], gamma: float, saturation: float, graphlike: bool = True) -> ScurveModelBase:
-        """The curve of this form through the strata. It is ``is_fitted`` if they determine it. If it may begin with several
+    def fit(self, onsets: Sequence[int], gamma: float, saturation: float, graphlike: bool = True) -> ScurveModel:
+        """The curve through the strata. It is ``is_fitted`` if they determine it. If it may begin with several
         numbers of faults, this is the most likely one, and the others are its rivals."""
         if not onsets:
-            return ModelFactory.create(kind, gamma=gamma, saturation=saturation, graphlike=graphlike)
+            return ScurveModel(gamma=gamma, saturation=saturation, graphlike=graphlike)
         strata = [s for s in self.strata if s.n >= max(onsets) or not s.f]
         if len(strata) > MOST:
             strata = [strata[i - 1] for i in np.unique(np.geomspace(1, len(strata), MOST).round().astype(int))]
@@ -132,22 +132,15 @@ class Strata:
         errors, other = np.zeros((len(n), len(n))), np.flatnonzero(shots == 0)
         if self.spectrum is not None and len(other):
             errors[np.ix_(other, other)] = self.spectrum.cov[np.ix_(n[other], n[other])] + np.diag(self.spectrum.more[n[other]] ** 2)
-        curves = [ModelFactory.create(kind, t=n0 - 1, gamma=gamma, saturation=saturation, graphlike=graphlike) for n0 in onsets]
+        curves = [ScurveModel(n0 - 1, gamma, saturation, graphlike) for n0 in onsets]
         for curve in curves:
             curve.fit(n, [s.f for s in strata], shots, failures, covariance=errors)
         best, *others = sorted(curves, key=lambda curve: (not curve.is_fitted, -curve.evidence))
         best.rivals = tuple(curve for curve in others if curve.is_fitted and curve.evidence > best.evidence - RARE)
         return best
 
-    def miss(self, curve: ScurveModelBase, below: int) -> float:
-        """How far the curve misses the strata below n = `below`: the mean of ``|log(f_curve / f)|``. nan if none was measured well there."""
-        known = [s for s in self.strata if curve.t < s.n < below and s.f > 0 and s.high < 3 * s.low]
-        if not known or not curve.is_fitted:
-            return np.nan
-        return float(np.mean(np.abs(np.log(curve.predict(np.array([s.n for s in known])) / [s.f for s in known]))))
 
-
-def extrapolate(curve: ScurveModelBase, total_rate: float, zeros: int, start: int, measured: Estimate | None = None, early: Sequence[Stratum] = ()) -> Estimate:
+def extrapolate(curve: ScurveModel, total_rate: float, zeros: int, start: int, measured: Estimate | None = None, early: Sequence[Stratum] = ()) -> Estimate:
     """The logical error rate if f(n) were the curve everywhere, also where nothing was measured.
 
     Args:

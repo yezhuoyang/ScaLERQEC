@@ -12,8 +12,8 @@ from .fault_oracle import random_circuit
 from .test_three_implementations import PROGRAMS
 
 
-def test_noise_model_of_the_paper_has_the_same_sites():
-    """SIDNoiseModel(p) writes down the noise that qepg assumes for a circuit without noise. The paper counts 9,121 places in surface7."""
+def test_uniform_noise_model_has_the_same_sites():
+    """SIDNoiseModel(p) writes down the noise that qepg assumes for a circuit without noise."""
     circuits = [stim.Circuit(random_circuit(np.random.default_rng(seed))).without_noise() for seed in range(60)]
     circuits.append(stim.Circuit.from_file(PROGRAMS / "surface" / "surface7"))
     for circuit in circuits:

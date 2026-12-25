@@ -11,7 +11,6 @@ from ..rare.estimate import Estimate
 from ..rare.ladder import ladder
 from ..rare.stratified import stratified
 from .fitting import not_too_many, without_effect
-from .models import ModelType
 from .Scaler import Scaler
 
 
@@ -31,7 +30,6 @@ class StratifiedScurveLERcalc(Scaler):
         k_range, beta: Without effect.
         num_subspace: Number of strata between the sweet spot and saturation that are sampled for the curve.
         decoder: See :class:`scalerqec.decoding.Decoder`.
-        model_type: The form of the curve.
         seed: Makes the logical error rates reproducible. The strata for the curve depend on the time, too.
     """
 
@@ -44,13 +42,12 @@ class StratifiedScurveLERcalc(Scaler):
         beta: float | None = None,
         decoder: Any = None,
         *,
-        model_type: ModelType = ModelType.ONSET,
         seed: int | None = None,
     ) -> None:
         without_effect(k_range=k_range, beta=beta)
         if not (isinstance(sampleBudget, Integral) and sampleBudget >= 1):
             raise ValueError(f"sampleBudget must be a positive number of shots, not {sampleBudget!r}")
-        super().__init__(error_rate, model_type=model_type, num_subspaces_phase2=num_subspace, decoder=decoder, seed=seed)
+        super().__init__(error_rate, num_subspaces_phase2=num_subspace, decoder=decoder, seed=seed)
         self._budget = int(sampleBudget)
 
     def calculate_LER_from_StabCode(

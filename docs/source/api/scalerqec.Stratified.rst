@@ -1,14 +1,6 @@
 scalerqec.Stratified package
 ============================
 
-Subpackages
------------
-
-.. toctree::
-   :maxdepth: 4
-
-   scalerqec.Stratified.models
-
 Submodules
 ----------
 
@@ -104,6 +96,14 @@ scalerqec.Stratified.profile module
 -----------------------------------
 
 .. automodule:: scalerqec.Stratified.profile
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.Stratified.scurve module
+----------------------------------
+
+.. automodule:: scalerqec.Stratified.scurve
    :members:
    :show-inheritance:
    :undoc-members:

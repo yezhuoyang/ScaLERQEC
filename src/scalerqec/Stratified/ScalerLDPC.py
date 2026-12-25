@@ -7,7 +7,6 @@ from typing import Any
 
 from ..decoding import bposd
 from ..Monte.monteLDPC import STIMBPOSD
-from .models import ModelType
 from .Scaler import Scaler
 
 
@@ -19,7 +18,7 @@ class ScalerLDPC(Scaler):
     settings or to repeat older results. This one needs about 100 times as long for a shot.
 
     Args:
-        error_rate, time_budget, model_type, gamma, num_subspaces_phase2, seed, workers: As for :class:`Scaler`.
+        error_rate, time_budget, gamma, num_subspaces_phase2, seed, workers: As for :class:`Scaler`.
         max_bp_iters: Largest number of iterations of belief propagation in stimbposd. 20 if only other options are given.
         bp_method: "product_sum" (usual) or "minimum_sum".
         osd_method: "osd0" (usual), "osd_e" or "osd_cs".
@@ -32,7 +31,6 @@ class ScalerLDPC(Scaler):
         self,
         error_rate: float = 0.0,
         time_budget: float = 30,
-        model_type: ModelType = ModelType.ONSET,
         gamma: float = 1,
         num_subspaces_phase2: int = 12,
         max_bp_iters: int | None = None,
@@ -44,7 +42,7 @@ class ScalerLDPC(Scaler):
         seed: int | None = None,
         workers: int = 1,
     ) -> None:
-        super().__init__(error_rate, time_budget, model_type, gamma, num_subspaces_phase2, "bposd" if decoder is None else decoder, seed=seed, workers=workers)
+        super().__init__(error_rate, time_budget, gamma, num_subspaces_phase2, "bposd" if decoder is None else decoder, seed=seed, workers=workers)
         self._other_decoder = decoder is not None
         self._bposd: dict[str, Any] = {}
         self.set_decoder_params(max_bp_iters, bp_method, osd_method, osd_order)

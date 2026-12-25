@@ -14,7 +14,7 @@ from scalerqec.QEC import SI1000NoiseModel, SIDNoiseModel
 from scalerqec.rare import Estimate, Exact, Experiment, ladder, min_weight, monte_carlo, stratified
 from scalerqec.rare.estimate import Z95, Spectrum, Stratum, poisson_weights
 from scalerqec.Stratified import LERProfile, Scaler
-from scalerqec.Stratified.models import OnsetScurveModel
+from scalerqec.Stratified.scurve import ScurveModel
 from scalerqec.Stratified.profile import noise_factor, strength
 
 from ..test_rare.small import repetition, surface
@@ -269,7 +269,7 @@ def test_intervals_cover_the_truth():
 
 def curve_through(profile_f, shots=10**6):
     n = np.arange(3, len(profile_f), 4)
-    curve = OnsetScurveModel(t=2)
+    curve = ScurveModel(t=2)
     curve.fit(n, profile_f[n], np.full(len(n), shots), np.round(profile_f[n] * shots).astype(int))
     return curve
 

@@ -28,7 +28,7 @@ The text at the top of every script says how to call it.
 |---|---|
 | `rare_calibration.py` | how often the 95 % interval of every method of `scalerqec.rare` contains the logical error rate, on circuits for which it is known exactly |
 | `rare_codes.py` | the results of several methods for codes of realistic size: the tables in [docs/rare_events.md](../docs/rare_events.md) |
-| `scurve_bias.py` | how far an extrapolated S-curve is from the truth: [docs/scurve.md](../docs/scurve.md) |
+| `scurve_extrapolation.py` | how far an extrapolated S-curve is from the truth: [docs/scurve.md](../docs/scurve.md) |
 | `scale.py` | what `logical_error_rate` says about large codes, qLDPC codes and all kinds of noise, compared with other methods and with Stim: [docs/scale.md](../docs/scale.md) |
 | `auto_calibration.py` | how often the interval of `logical_error_rate` is right, for random circuits, noise, decoders and budgets with exact answers |
 | `auto_failure_modes.py` | what it says about circuits that are made to fool one of the methods |

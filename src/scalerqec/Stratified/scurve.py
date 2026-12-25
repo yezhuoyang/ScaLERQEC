@@ -1,7 +1,9 @@
-"""What all S-curves have in common.
+"""The S-curve: a formula for f(n) = P(failure | n faults), and how it is fitted.
 
-An S-curve is a formula for f(n) = P(failure | n faults). Every form in this package becomes linear in its
-parameters if f is transformed in the right way:
+The logical error rate does not depend on it: :class:`~scalerqec.Stratified.Scaler` measures it. The curve is for the picture, and for
+strata that nothing has measured.
+
+It becomes linear in its parameters if f is transformed in the right way:
 
     f(n) = F(eta(n)),    eta(n) = design(n) @ beta + offset(n),
 
@@ -11,14 +13,26 @@ scoring, without a starting guess and without bounds, and their errors come with
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
-from typing import Sequence
+from typing import NamedTuple, Sequence
 
 import numpy as np
+from scipy.special import expit, gammaln
 
 FORM_ERROR = 0.02  # of f, relative; no formula is better than that
 ERROR = 0.6  # of log f. If a fit cannot tell the height of the curve better than that, there is no fit
 STEPS = 200  # of a fit. In 15,480 fits to strata of 29 circuits, 121 were enough. Data that are no S-curve at all can need any number
+KNOT = 0.15  # distance of the places where the drift may change, in log n
+KNOTS = 40  # they reach up to 400 times the onset
+
+
+class Usual(NamedTuple):
+    """What the curves of many circuits have in common, and how much they differ."""
+
+    soft: float  # the exponent r of the saturation is soft / sqrt(n0)
+    drift: float  # standard deviation of the drift at the onset, between circuits
+    bend: float  # that of its change per unit of log n
+    step: float  # mean change of the drift soon after the onset
+    rise: float  # its mean change per unit of log n
 
 
 def r_squared(y_true: Sequence[float], y_pred: Sequence[float], clip: bool = False) -> float:
@@ -33,32 +47,43 @@ def r_squared(y_true: Sequence[float], y_pred: Sequence[float], clip: bool = Fal
     return float(max(0.0, 1 - rest / spread) if clip else 1 - rest / spread)
 
 
-class ScurveModelBase(ABC):
-    """An S-curve: a formula for the failure probability of shots with n faults, and how to fit it.
+class ScurveModel:
+    """Failures follow the number of sets of n0 = t + 1 faults among n, until they saturate::
+
+        f(n) = a (1 + (a / g(n))^r)^(-1/r),    g(n) = A C(n, n0) (n / n0)^drift
+
+    A is the probability that n0 random faults cause a failure. The drift would be zero if only sets of n0 faults
+    mattered. But most of the failing sets in a large code have more faults than that, so f rises faster. The drift differs between
+    circuits, and it changes slowly with n. So a fit may change it a little at each of a series of points, as in a smoothing
+    spline: where precise data ask for it, and hardly where there are none. There, it is what we found in circuits whose f(n) we
+    measured down to the onset:
+
+    * ``graphlike``, in 29 circuits with surface codes, repetition codes and the like, d = 5 to 17: the drift begins with
+      0 +- 0.15 and is soon 0.1 (n0 - 3), and r = 2.2 / sqrt(n0).
+    * Otherwise, in 32 circuits with bicycle codes, color codes and hypergraph products that were decoded with BP+OSD: the drift
+      begins with 0 +- 0.7 and grows by 0.55 +- 0.7 per unit of log n, and r = 3.2 / sqrt(n0).
+
+    g(n) is the mean number of failing sets in a shot. If it were the same for all shots with n faults, f would be
+    a (1 - exp(-g / a)). But faults lie closer together in some shots than in others, and the more so counts for large sets. So
+    f begins to saturate earlier, and saturates more slowly, the larger the code is. A smaller exponent r describes that.
 
     Args:
         t: The number of faults that never cause a failure: f(n) = 0 for n <= t.
         gamma: Moves the sweet spot, see ``calculate_sweet_spot``. The larger, the lower it lies.
-        saturation: The value that f(n) approaches for many faults: 1/2 for one observable, 1 - 2^-K for K.
+        saturation: The value a that f(n) approaches for many faults: 1/2 for one observable, 1 - 2^-K for K.
         graphlike: Whether every error flips at most two detectors or splits into such parts, so that matching can correct it. That is
-            true for surface codes, and false for color codes and bicycle codes. Only :class:`OnsetScurveModel` makes use of it.
+            true for surface codes, and false for color codes and bicycle codes.
     """
-
-    name: str
-    param_names: tuple[str, ...]
-    _FREE: int  # number of parameters that only the data determine
-    _DEFAULTS: tuple[float, ...]
-    fits_rare = False  # whether the form describes the strata below the sweet spot, too. Else it is fitted only to those above
 
     def __init__(self, t: int = 0, gamma: float = 0.05, saturation: float = 0.5, graphlike: bool = True):
         self.t, self.gamma, self.saturation, self.graphlike = int(t), gamma, saturation, graphlike
-        self.set_params(**dict(zip(self.param_names, self._DEFAULTS)))
+        self.set_params(A=1e-3, drift=0.0)
 
     def _forget(self) -> None:
         self._cov: np.ndarray | None = None  # of beta, if it was fitted
         self._r_squared, self.misfit = 0.0, 1.0
         self.evidence = 0.0  # log of the probability of the data for this onset, whatever the parameters are. Only differences mean something
-        self.rivals: tuple[ScurveModelBase, ...] = ()  # curves with other onsets for the same data
+        self.rivals: tuple[ScurveModel, ...] = ()  # curves with other onsets for the same data
 
     @property
     def is_fitted(self) -> bool:
@@ -77,14 +102,15 @@ class ScurveModelBase(ABC):
 
     def set_params(self, **params: float) -> None:
         """Choose parameters by hand."""
-        if unknown := set(params) - set(self.param_names):
-            raise ValueError(f"{self.name} has the parameters {', '.join(self.param_names)}, not {', '.join(sorted(unknown))}")
+        if unknown := set(params) - {"A", "drift"}:
+            raise ValueError(f"the S-curve has the parameters A and drift, not {', '.join(sorted(unknown))}")
         values = getattr(self, "_params", {}) | {key: float(value) for key, value in params.items()}
         if not np.isfinite(list(values.values())).all():
             raise ValueError("the parameters must be finite numbers")
-        self._check(values)
+        if values["A"] <= 0:
+            raise ValueError("A must be positive")
         self._forget()
-        self._params, self._beta = values, self._linear(values)
+        self._params, self._beta = values, np.append([np.log(values["A"]), values["drift"]], np.zeros(KNOTS))
 
     def predict(self, w: float | np.ndarray) -> float | np.ndarray:
         """f(w). It is zero for w <= t."""
@@ -115,9 +141,9 @@ class ScurveModelBase(ABC):
         such sets with one fault less, and f was then smaller by a factor of 15 to 1800. The upper end allows for a
         factor of n0 = t + 1 per missing fault, as if failures began there.
 
-        For w > t, the interval of :class:`OnsetScurveModel` was tested with 64 memory circuits in which 185 to 18,625 different
+        For w > t, the interval was tested with 64 memory circuits in which 185 to 18,625 different
         faults are possible: fitted where at least 1 % of the shots fail, it contained 99 % of the f(w) below. With fewer than 50
-        faults, a shot often has the same one twice: there, that form is wrong by up to a factor of 2.4 at the onset, and the
+        faults, a shot often has the same one twice: there, the curve is wrong by up to a factor of 2.4 at the onset, and the
         interval does not know it. But then f can be computed exactly.
         """
         w, n0 = np.asarray(w), self.t + 1
@@ -125,23 +151,6 @@ class ScurveModelBase(ABC):
         early = high[-1] * float(n0) ** np.minimum(w - n0, 0)
         low, high = low[:-1].reshape(w.shape), high[:-1].reshape(w.shape)
         return low, np.where(w < n0, np.maximum(high, early), high)
-
-    def transform(self, p_w: float | np.ndarray) -> float | np.ndarray:
-        """log(a / f - 1): large for rare failures, falling, and negative near saturation."""
-        f = np.clip(np.asarray(p_w, float), 1e-300, self.saturation * (1 - 1e-12))
-        y = np.log(self.saturation / f - 1)
-        return y if y.ndim else float(y)
-
-    def inverse_transform(self, y: float | np.ndarray) -> float | np.ndarray:
-        """The f that belongs to y = log(a / f - 1)."""
-        f = self.saturation / (1 + np.exp(np.minimum(np.asarray(y, float), 700)))
-        return f if f.ndim else float(f)
-
-    def linear_prediction(self, w: float | np.ndarray) -> float | np.ndarray:
-        """log(a / f(w) - 1), and infinity for w <= t."""
-        w = np.asarray(w, float)
-        y = np.where(w > self.t, self.transform(self.predict(np.maximum(w, self.t + 1))), np.inf)
-        return y if w.ndim else float(y)
 
     def fit(
         self,
@@ -170,7 +179,7 @@ class ScurveModelBase(ABC):
         use = (n > self.t) & (counted | (np.diag(error) < f**2) & (0 < f) & (f < 0.9 * a))  # the others say little about the parameters
         n, f, shots, failures, error, counted = n[use], f[use], np.maximum(shots[use], 1), failures[use], error[np.ix_(use, use)], counted[use]
         rising = ~counted | (failures + 2 * np.sqrt(failures * (1 - failures / shots)) < a * shots)  # not saturated
-        if rising.sum() < 2 or (rising & (~counted | (failures > 0))).sum() < self._FREE:
+        if rising.sum() < 2 or (rising & (~counted | (failures > 0))).sum() < 1:
             return
         design, offset = self._design(n)
         stiff = self._stiffness(design.shape[1])
@@ -191,54 +200,61 @@ class ScurveModelBase(ABC):
                 return
         except np.linalg.LinAlgError:
             return
-        if np.linalg.solve(noise, np.ones(len(n))).sum() < ERROR**-2 or now.min() > 2 / 3 * a or not self._rises(beta):
+        if np.linalg.solve(noise, np.ones(len(n))).sum() < ERROR**-2 or now.min() > 2 / 3 * a:
             return  # the height of the curve is not known, or it is flat
         rest = np.where(counted, (failures / shots - now) / slope, seen - eta)
         chi2 = float(rest @ np.linalg.solve(noise, rest) + stiff @ beta**2)
         self.evidence = float(np.log(stiff[stiff > 0]).sum() - np.linalg.slogdet(matrix)[1] - chi2) / 2
-        self.misfit = max(1.0, chi2 / max(1, len(n) - self._FREE)) ** 0.5  # larger errors for a form that misses the data
-        self._beta, self._cov, self._params = beta, self.misfit**2 * np.linalg.inv(matrix), self._named(beta)
+        self.misfit = max(1.0, chi2 / max(1, len(n) - 1)) ** 0.5  # larger errors for a form that misses the data
+        self._beta, self._cov, self._params = beta, self.misfit**2 * np.linalg.inv(matrix), {"A": float(np.exp(beta[0])), "drift": float(beta[1])}
         measured = np.where(counted, failures / shots, f)
         self._r_squared = r_squared(np.log(measured[measured > 0]), np.log(self.predict(n[measured > 0])), clip=True)
 
-    @abstractmethod
     def calculate_sweet_spot(self) -> int:
-        """The number of faults around which direct sampling tells most about the curve."""
+        """The smallest n at which 1 % / gamma of the shots fail: from there on, failures can be counted directly."""
+        n = np.arange(self.t + 1, 10_000)
+        often = self.predict(n) >= min(0.01 / self.gamma, 0.5 * self.saturation)
+        return int(n[np.argmax(often)]) if often.any() else int(n[-1])
 
-    # What a form has to define
-
-    @abstractmethod
     def _design(self, w: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """eta(w) = design @ beta + offset, for w > t."""
-
-    @abstractmethod
-    def _failing(self, eta: np.ndarray) -> np.ndarray:
-        """F(eta)."""
-
-    @abstractmethod
-    def _inverse(self, f: np.ndarray) -> np.ndarray:
-        """The eta with F(eta) = f, for 0 < f < a."""
-
-    @abstractmethod
-    def _slope(self, eta: np.ndarray) -> np.ndarray:
-        """dF / deta. Never exactly zero."""
-
-    @abstractmethod
-    def _linear(self, values: dict[str, float]) -> np.ndarray:
-        """beta for the parameters by name."""
-
-    @abstractmethod
-    def _named(self, beta: np.ndarray) -> dict[str, float]:
-        """The parameters by name for beta."""
-
-    @abstractmethod
-    def _check(self, values: dict[str, float]) -> None:
-        """Raise a ValueError if the parameters make no sense."""
-
-    def _rises(self, beta: np.ndarray) -> bool:
-        """Whether more faults fail more often. If the best fit says the opposite, there is no S-curve."""
-        return True
+        n0 = self.t + 1
+        x = np.log(w / n0)[..., None]
+        bends = np.maximum(x - KNOT * np.arange(1, KNOTS + 1), 0)
+        mean = self._usual.step * bends[..., 0] + self._usual.rise * KNOT * bends.sum(axis=-1)
+        return np.concatenate([np.ones_like(x), x, bends], axis=-1), gammaln(w + 1) - gammaln(n0 + 1) - gammaln(w - n0 + 1) + mean
 
     def _stiffness(self, size: int) -> np.ndarray:
         """What is known about beta before the fit: 1 / variance between circuits, around 0. It is 0 if nothing is known."""
-        return np.zeros(size)
+        return np.append([0, self._usual.drift**-2], np.full(size - 2, 1 / (self._usual.bend**2 * KNOT)))
+
+    # eta = log g
+
+    @property
+    def _usual(self) -> Usual:
+        n0 = self.t + 1
+        if self.graphlike:
+            # The most likely values for the strata of all 29 circuits together, from n0 up to f = 0.45, rounded. (With those
+            # for d <= 13 alone, 2.08, 0.14, 0.03 and 0.10, the intervals contain 98 % of the strata for d = 15 and 17.)
+            return Usual(soft=2.2, drift=0.15, bend=0.04 * (n0 + 1), step=0.1 * max(n0 - 3, 0), rise=0.0)
+        # Likewise for the 32 other circuits. (With constants from the other kinds of codes alone, the intervals still contain 82 of the 83
+        # logical error rates that are known for the bicycle codes, the color codes, the products and Steane's code.)
+        return Usual(soft=3.2, drift=0.7, bend=0.7, step=0.0, rise=0.55)
+
+    @property
+    def _softness(self) -> float:
+        return self._usual.soft / (self.t + 1) ** 0.5
+
+    def _failing(self, eta: np.ndarray) -> np.ndarray:
+        """F(eta)."""
+        r = self._softness
+        return self.saturation * np.exp(-np.logaddexp(0, r * (np.log(self.saturation) - eta)) / r)
+
+    def _inverse(self, f: np.ndarray) -> np.ndarray:
+        """The eta with F(eta) = f, for 0 < f < a."""
+        r = self._softness
+        return np.log(self.saturation) - np.log(np.expm1(-r * np.log(f / self.saturation))) / r
+
+    def _slope(self, eta: np.ndarray) -> np.ndarray:
+        """dF / deta. Never exactly zero."""
+        return self._failing(eta) * expit(self._softness * (np.log(self.saturation) - eta)) + 1e-100

@@ -23,11 +23,11 @@ from scalerqec.QEC import EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseMod
 from scalerqec.rare import Exact, Experiment, monte_carlo
 from scalerqec.rare.estimate import Z95, Estimate, Spectrum, Stratum, binomial_interval, poisson_weights
 from scalerqec.rare.strata import TooLittleTime
-from scalerqec.Stratified import ModelType, Scaler, ScalerLDPC, ScalerOptimized, StratifiedLERcalc, StratifiedScurveLERcalc
+from scalerqec.Stratified import Scaler, ScalerLDPC, ScalerOptimized, StratifiedLERcalc, StratifiedScurveLERcalc
 from scalerqec.Stratified.figures import draw_scurve
 from scalerqec.rare.strata import allow_for_possible
 from scalerqec.Stratified.fitting import Strata, mean_of, sample_strata
-from scalerqec.Stratified.models import OnsetScurveModel
+from scalerqec.Stratified.scurve import ScurveModel
 
 from ..test_rare.small import Quiet, burst, coin_toss, exclusive, repetition, surface
 from .scurves import CASES
@@ -251,8 +251,6 @@ def test_circuits_that_never_fail_or_only_guess(clock, capsys):
     scaler = Scaler(0.01, time_budget=2, seed=1)
     assert scaler.calculate_LER_from_file(CODES / "small/cnoth01") == 0 == scaler.estimate.high
     assert not scaler.get_model().is_fitted and scaler.extrapolation is None and "no S-curve: no failure was seen" in capsys.readouterr().out
-    with pytest.raises(ValueError, match="there is no S-curve: no failure was seen"):
-        scaler.compare_models()
     assert scaler.calculate_LER_from_file(CODES / "surface/surface3", 0.3) == pytest.approx(0.5, abs=0.05)
     assert scaler.estimate.low < 0.5 < scaler.estimate.high
 
@@ -327,9 +325,7 @@ def test_unusual_inputs(name, clock, capsys):
         if name == "three observables":
             assert scaler.get_model().saturation == 7 / 8  # of all guesses are wrong
         if reason:
-            assert re.search(f"no S-curve: {reason}", capsys.readouterr().out)
-            with pytest.raises(ValueError, match=f"there is no S-curve: {reason}"):
-                scaler.compare_models()
+            assert re.search(f"no S-curve: {reason}", capsys.readouterr().out) and not scaler.get_model().is_fitted
         if many:
             with pytest.raises(ValueError, match="does not measure f"):
                 scaler.get_profile()
@@ -386,8 +382,7 @@ def test_an_experiment_with_post_selection(clock, no_exact_answers, tmp_path, ca
         scaler.get_profile()
 
 
-@pytest.mark.parametrize("wrong", [{"error_rate": -0.1}, {"error_rate": 2}, {"error_rate": None}, {"time_budget": 0}, {"time_budget": np.inf}, {"gamma": 0}, {"num_subspaces_phase2": 0},
-                                   {"model_type": "a parabola"}])  # fmt: skip
+@pytest.mark.parametrize("wrong", [{"error_rate": -0.1}, {"error_rate": 2}, {"error_rate": None}, {"time_budget": 0}, {"time_budget": np.inf}, {"gamma": 0}, {"num_subspaces_phase2": 0}])
 def test_wrong_settings(wrong):
     with pytest.raises(ValueError):
         Scaler(**wrong)
@@ -574,7 +569,7 @@ def surface5(one_run):
 def test_the_curve_describes_all_strata_down_to_the_onset(surface5):
     """SC-01, SC-10: it is fitted to them, and its interval is that of a fit without bounds."""
     curve, reference = surface5.get_model(), CASES["surface5"]
-    assert curve.is_fitted and curve.name == "OnsetModel" and curve.t == 2 and curve.r_squared > 0.9  # strata of 30 shots count in it as much as the others
+    assert curve.is_fitted and curve.t == 2 and curve.r_squared > 0.9  # strata of 30 shots count in it as much as the others
     n, f, low, high = np.array(reference["strata"])[:7].T
     assert n.tolist() == list(range(3, 10)) and surface5._sweet_spot == curve.calculate_sweet_spot() > 5
     np.testing.assert_allclose(curve.predict(n), f, rtol=0.2)
@@ -585,32 +580,20 @@ def test_the_curve_describes_all_strata_down_to_the_onset(surface5):
 
 
 def test_the_curve_is_only_a_picture(surface5, monkeypatch):
-    """SC-12: comparing or changing curves changed the result."""
-    before = surface5.estimate
+    """SC-12: changing the curve changed the result."""
+    before, spot = surface5.estimate, surface5._sweet_spot
     text = str(before)
     monkeypatch.setattr(Decoder, "failures", None)  # no more shots
-    found = surface5.compare_models()
-    assert list(found) == list(ModelType) and all(set(x) >= {"ler", "low", "high", "miss", "r_squared", "sweet_spot"} for x in found.values())
-    for kind in ModelType:
-        surface5.set_model_type(kind)
-        assert surface5.get_model().is_fitted and surface5.extrapolation.ler == found[kind]["ler"]
     surface5.set_gamma(0.2)
+    assert surface5.get_model().gamma == 0.2 and surface5._sweet_spot > spot and surface5._start() > 5
     assert surface5.estimate is before and str(before) == text
 
 
-def test_the_best_form_is_the_one_that_extrapolates_best(surface5):
-    """SC-11: R^2 chose, which says nothing about the strata below the sweet spot."""
-    found = surface5.compare_models()
-    assert found[ModelType.ONSET]["miss"] < found[ModelType.OUR_MODEL]["miss"] and found[ModelType.ONSET]["miss"] < 0.5
-    assert surface5.select_best_model() is min(found, key=lambda kind: found[kind]["miss"])
-    assert surface5.get_model().name == {ModelType.ONSET: "OnsetModel", ModelType.IBM_MODEL: "IBMModel"}[surface5._model_type]
-
-
-def test_forms_can_be_compared_if_all_failing_strata_are_frequent():
-    """Nothing was measured below the sweet spot, because f(2) is 0.09 and f(1) is 0. Then the larger half of the f(n) must predict the smaller one."""
+def test_a_curve_if_all_failing_strata_are_frequent():
+    """Nothing was measured below the sweet spot, because f(2) is 0.09 and f(1) is 0."""
     scaler = Scaler(time_budget=1, seed=1)
     scaler.calculate_LER_from_file(NOISES["uniform"])
-    assert scaler._start() == 2 and all(0 < x["miss"] < 1 for x in scaler.compare_models().values())
+    assert scaler._start() == 2 and scaler.get_model().is_fitted and scaler.extrapolation.low < scaler.estimate.ler < scaler.extrapolation.high
 
 
 def test_where_failures_begin_is_not_guessed(clock, no_exact_answers, monkeypatch, capsys):
@@ -635,31 +618,19 @@ def test_where_failures_begin_is_not_guessed(clock, no_exact_answers, monkeypatc
         assert scaler.extrapolation.low < truth.ler(1) < scaler.extrapolation.high
         profile, right = scaler.get_profile().curve(scale=[1, 0.5]), [truth.ler(1), truth.ler(0.5)]
         assert (profile.low < right).all() and (profile.high > right).all()
-        scaler.set_model_type(ModelType.OUR_MODEL)  # it begins where the distance says, as in the paper
-        assert scaler.get_model().t == (0 if distance is None else last - 1) and scaler.get_model().rivals == () and (distance or scaler.extrapolation is None)
-        assert distance or "no S-curve: how many faults it takes for a failure" in scaler._report([scaler.estimate])
     assert max(found) > 3
 
 
-def test_the_published_form_only_sees_what_it_saw_then(surface5):
-    start = surface5._start()
-    surface5.set_model_type(ModelType.OUR_MODEL)
-    other = surface5._strata.direct_from(start).fit(ModelType.OUR_MODEL, [3], 1, 0.5)
-    assert surface5.get_model().get_params() == other.get_params() and start > 5
-    assert surface5._strata.miss(other, start) > 0.05
-
-
 def test_an_extrapolation_that_is_wrong_is_called_so(clock, capsys):
-    """All f(n) are exact here, so only the form of the curve can be wrong. Fitted where 5 % of the shots fail or more, the older forms miss f(3)."""
-    clock.cost, scaler = 1e-6, Scaler(time_budget=5, model_type=ModelType.OUR_MODEL, gamma=0.2)
+    """All f(n) are exact here, so only the formula of the curve can be wrong. No formula is right for a circuit with only 41 different faults: from
+    f(4) on, it misses f(3) by more than its errors."""
+    clock.cost, scaler = 1e-6, Scaler(time_budget=5, gamma=0.2)
     ler = scaler.calculate_LER_from_file(repetition(5, 3, 1e-3))
-    assert scaler.estimate.method == "exact" and scaler.extrapolation.high < 0.9 * ler
+    assert scaler.estimate.method == "exact" and ler < scaler.extrapolation.low and scaler.extrapolation.ler == pytest.approx(ler, rel=0.25)
     assert re.search(r"for comparison only, extrapolated from the strata with n >= 4: .*; it is NOT consistent with the measured value 9.01e-07", capsys.readouterr().out)
-    scaler.set_model_type(ModelType.IBM_MODEL)
-    assert scaler.extrapolation.low > 1.5 * ler and "NOT consistent" in scaler.extrapolation.warnings[-1]
-    scaler.set_model_type(ModelType.ONSET)
-    assert scaler.extrapolation.ler == pytest.approx(ler, rel=0.25)  # no form is right for a circuit with only 41 different faults
     assert scaler.get_model().predict(3) == pytest.approx(scaler._strata.strata[3].f, rel=0.1)
+    scaler.set_gamma(1)
+    assert scaler.extrapolation.low < ler < scaler.extrapolation.high and "NOT" not in scaler._report([scaler.estimate])
 
 
 def test_strata_for_the_curve(clock):
@@ -689,7 +660,7 @@ def test_strata_for_the_curve_with_a_slow_decoder(p, ler, cost, clock):
         assert clock.now - start < 1.1 * 6 + 4 * cost
         sampled = found.direct_from(1)
         counts.append([sum(s.shots for s in sampled.strata), sum(s.failures for s in sampled.strata)])
-        fitted += sampled.fit(ModelType.ONSET, [3], 1, 0.5).is_fitted
+        fitted += sampled.fit([3], 1, 0.5).is_fitted
     shots, failures = np.median(counts, axis=0)
     assert shots > 60 and failures >= 10 and fitted >= 3 if cost < 0.1 else fitted == 0
 
@@ -730,12 +701,6 @@ def test_leading_zeros_and_two_measurements_of_one_stratum():
     assert Strata((zero, Stratum(1, 0.0, 0.0, 0.01, 370, 0, "sampled"), *other[1:])).onset == 2  # hardly
     assert Strata((zero, Stratum(1, 0.0, 0.0, 0.0), other[1])).zeros == 2 and Strata(()).zeros == 0
     assert strata.direct_from(1).strata == tuple(other[:2])
-    curve = OnsetScurveModel(t=1)
-    assert np.isnan(strata.miss(curve, 5))  # not fitted
-    n, f = np.array([2, 4, 8, 16]), np.array([0.1, 0.3, 0.45, 0.5])
-    curve.fit(n, f, [10**6] * 4, (f * 10**6).astype(int))
-    assert strata.miss(curve, 3) == pytest.approx(abs(np.log(curve.predict(2) / 0.12)))  # against the one that is known well
-    assert np.isnan(strata.miss(curve, 2))
 
 
 # Figures and the log
@@ -746,40 +711,37 @@ def texts(ax):
 
 
 def test_figures(surface5):
-    for kind, dashed in ((ModelType.ONSET, False), (ModelType.OUR_MODEL, True)):
-        surface5.set_model_type(kind)
-        logarithmic, plain = (figure.axes[0] for figure in surface5._draw(Figure, "A title"))
-        for ax in (logarithmic, plain):
-            assert ax.figure.get_suptitle() == "A title" and f"{surface5.estimate.ler:.3g} [" in ax.get_title(loc="left") and ax.get_xlabel() == "number of faults n"
-            assert len(ax.containers) == 2  # points with error bars: sampled ones, and those of the method for rare failures
-            assert ("extrapolated" in texts(ax)) == dashed == any(line.get_linestyle() == "--" and line.get_label() == "extrapolated" for line in ax.lines)
-            assert {"95 % of the logical errors", "fitted curve", "sampled"} < set(texts(ax))
-        assert logarithmic.get_ylabel() == "log(0.5 / f - 1)" and plain.get_ylim()[0] == 0
+    logarithmic, plain = (figure.axes[0] for figure in surface5._draw(Figure, "A title"))
+    for ax in (logarithmic, plain):
+        assert ax.figure.get_suptitle() == "A title" and f"{surface5.estimate.ler:.3g} [" in ax.get_title(loc="left") and ax.get_xlabel() == "number of faults n"
+        assert len(ax.containers) == 2  # points with error bars: sampled ones, and those of the method for rare failures
+        assert {"95 % of the logical errors", "fitted curve", "sampled"} < set(texts(ax)) and "extrapolated" not in texts(ax)
+    assert logarithmic.get_ylabel() == "log(0.5 / f - 1)" and plain.get_ylim()[0] == 0
     assert surface5._draw(Figure, None)[0].get_suptitle() == "d = 5"
 
 
 def test_a_figure_without_a_curve():
     ax = Figure().subplots()
-    draw_scurve(ax, [], OnsetScurveModel(), logarithmic=False)
+    draw_scurve(ax, [], ScurveModel(), logarithmic=False)
     stratum = Stratum(4, 0.2, 0.1, 0.3, 100, 20, "sampled")
-    draw_scurve(ax, [stratum], OnsetScurveModel(), logarithmic=True, critical=(9, 12))  # the picture ends before these n
+    draw_scurve(ax, [stratum], ScurveModel(), logarithmic=True, critical=(9, 12))  # the picture ends before these n
     assert len(ax.containers) == 1 and texts(ax) == ["sampled"]
     never, exact = Stratum(3, 0.0, 0.0, 0.1, 35, 0, "sampled"), Stratum(1, 0.0, 0.0, 0.0, source="enumerated")
     for logarithmic, limit in ((False, 0.1), (True, np.log(0.5 / 0.1 - 1))):  # no failure in 35 shots says something, too
         ax = Figure().subplots()
-        draw_scurve(ax, [exact, never, stratum], OnsetScurveModel(), logarithmic=logarithmic)
+        draw_scurve(ax, [exact, never, stratum], ScurveModel(), logarithmic=logarithmic)
         (bars,) = ax.containers[0].lines[2]
         three, four = (np.array(bar) for bar in bars.get_segments())
         low, high = sorted(ax.get_ylim())
         assert three[0, 0] == 3 and four[0, 0] == 4 and three[:, 1].max() >= (high if logarithmic else 0.1) and three[:, 1].min() == pytest.approx(limit if logarithmic else 0) and low <= limit <= high
     ax = Figure().subplots()
     single, often = Stratum(5, 1.0, 0.025, 1.0, 1, 1, "sampled"), Stratum(9, 0.4, 0.35, 0.45, 400, 160, "sampled")
-    draw_scurve(ax, [stratum, single, often], OnsetScurveModel(), logarithmic=False)  # one shot says nearly nothing: it is not shown, and the picture does not end there
+    draw_scurve(ax, [stratum, single, often], ScurveModel(), logarithmic=False)  # one shot says nearly nothing: it is not shown, and the picture does not end there
     assert ax.containers[0].lines[0].get_xdata().tolist() == [4, 9] and texts(ax) == ["sampled"] and ax.get_xlim()[1] > 9
     ax = Figure().subplots()
-    draw_scurve(ax, [Stratum(5, 0.5, 0.01, 0.99, 2, 1, "sampled")], OnsetScurveModel(), logarithmic=False)  # there is nothing better
+    draw_scurve(ax, [Stratum(5, 0.5, 0.01, 0.99, 2, 1, "sampled")], ScurveModel(), logarithmic=False)  # there is nothing better
     assert ax.containers[0].lines[0].get_xdata().tolist() == [5] and texts(ax) == ["sampled"]
-    curve, n = OnsetScurveModel(t=5), np.array([8, 12, 20])
+    curve, n = ScurveModel(t=5), np.array([8, 12, 20])
     curve.fit(n, [0.01, 0.1, 0.3], [1000] * 3, [10, 100, 300])
     assert curve.is_fitted
     draw_scurve(ax, [stratum], curve, logarithmic=False)  # it begins where the data end
@@ -788,10 +750,12 @@ def test_a_figure_without_a_curve():
 
 def test_the_figure_reaches_down_to_the_faults_that_matter():
     """Most of the logical errors come from n = 4 to 9, and nothing was measured below 12."""
-    curve, n, f = OnsetScurveModel(t=2), np.array([12, 15, 20]), np.array([0.01, 0.03, 0.12])
+    curve, n, f = ScurveModel(t=2), np.array([12, 15, 20]), np.array([0.01, 0.03, 0.12])
     curve.fit(n, f, [1000] * 3, (1000 * f).astype(int))
     ax = Figure().subplots()
-    draw_scurve(ax, [Stratum(int(i), x, 0.8 * x, 1.2 * x, 1000, int(1000 * x), "sampled") for i, x in zip(n, f)], curve, logarithmic=True, start=12, critical=(4, 9))
+    draw_scurve(ax, [Stratum(int(i), x, 0.8 * x, 1.2 * x, 1000, int(1000 * x), "sampled") for i, x in zip(n, f)], curve, logarithmic=True, critical=(4, 9))
+    dashed, solid = (next(line.get_xdata() for line in ax.lines if line.get_label() == name) for name in ("extrapolated", "fitted curve"))
+    assert dashed.tolist() == list(range(3, 13)) and solid[0] == 12
     assert ax.get_ylim()[1] == pytest.approx(np.log(0.5 / curve.predict(4) - 1) + 2) and ax.get_ylim()[1] > np.log(0.5 / 0.01 - 1) + 3
 
 
@@ -800,7 +764,7 @@ def test_a_figure_of_hundreds_of_strata():
     f = 0.5 / (1 + np.exp(-(np.arange(401) - 200) / 20))
     strata = [Stratum(n, x, 0.9 * x, 1.1 * x, *((1000, round(1000 * x), "sampled") if n > 150 and n % 25 == 0 else (0, 0, "ladder"))) for n, x in enumerate(f) if n >= 9]
     ax = Figure().subplots()
-    draw_scurve(ax, strata, OnsetScurveModel(), logarithmic=True)
+    draw_scurve(ax, strata, ScurveModel(), logarithmic=True)
     sampled, ladder = (bars.lines[0].get_xdata().tolist() for bars in ax.containers)
     assert sampled == [175, 200, 225, 250, 275] and ladder[0] == 9 and 270 < ladder[-1] <= 278 and ax.get_xlim()[1] == 279
     assert 40 < len(ladder) <= 50 and max(np.diff(ladder)) < 10
@@ -821,7 +785,7 @@ def test_the_files(clock, tmp_path, capsys):
     assert (final["ler"], final["low"], final["high"]) == (scaler.estimate.ler, scaler.estimate.low, scaler.estimate.high) and final["extrapolated_ler"] == scaler.extrapolation.ler
     strata = log["final_weight_distribution"]
     assert strata["0"]["p_w"] == 0 and strata["2"]["low"] <= strata["2"]["p_w"] <= strata["2"]["high"]
-    assert log["iterations"] == json.loads(json.dumps(scaler.get_iteration_log())) and log["model_info"]["model_type"] == "onset"
+    assert log["iterations"] == json.loads(json.dumps(scaler.get_iteration_log())) and log["model_info"]["parameters"] == scaler.get_model().get_params()
 
 
 def test_the_files_have_the_best_value_of_a_stratum_that_was_measured_twice(surface5, tmp_path):
@@ -859,9 +823,8 @@ def test_a_circuit_that_is_refused_leaves_nothing_of_the_last_one(tmp_path):
     with pytest.raises(FileNotFoundError):
         scaler.parse_from_file(tmp_path / "missing.stim")
     assert scaler.estimate is None and scaler.get_iteration_log() == [] and not scaler.get_model().is_fitted
-    for call in (scaler.get_profile, scaler.compare_models):
-        with pytest.raises(RuntimeError):
-            call()
+    with pytest.raises(RuntimeError):
+        scaler.get_profile()
 
 
 def test_a_decoder_that_was_made_for_other_noise():

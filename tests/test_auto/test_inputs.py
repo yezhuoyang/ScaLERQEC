@@ -71,7 +71,7 @@ def test_the_noise_that_was_asked_for_is_applied_once():
     assert answer.ler == pytest.approx(0.1) and answer.noise == "Mine"
 
 
-def test_p_means_the_noise_of_the_scaler_paper():
+def test_p_means_uniform_depolarizing_noise():
     """One qubit with a reset, a TICK in which it is idle, two gates and a measurement. A Pauli error changes its value in two cases of three."""
     ideal = "R 0 1\nTICK\nH 1\nTICK\nX 0\nH 1\nTICK\nX 0\nM 0 1\nOBSERVABLE_INCLUDE(0) rec[-2]"
     answers = [logical_error_rate(ideal, 0.03), logical_error_rate(ideal, noise=SIDNoiseModel(0.03))]

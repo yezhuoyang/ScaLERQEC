@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from matplotlib.axes import Axes
 
-    from .models import ScurveModelBase
+    from .scurve import ScurveModel
     from .noise_polynomial import LERPolynomial
 
 UNSURE = UNMEASURED  # the part of a logical error rate that may be guessed or missing before we say so
@@ -151,7 +151,7 @@ class LERProfile:
         self._metadata = json.dumps(metadata or {}, allow_nan=False)
 
     @classmethod
-    def from_estimate(cls, estimate: Estimate, *, curve: ScurveModelBase | None = None, reference_p: float | None = None, metadata: dict | None = None) -> LERProfile:
+    def from_estimate(cls, estimate: Estimate, *, curve: ScurveModel | None = None, reference_p: float | None = None, metadata: dict | None = None) -> LERProfile:
         """The profile that a method of :mod:`scalerqec.rare` has measured on its way to a logical error rate.
 
         Args:

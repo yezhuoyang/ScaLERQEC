@@ -46,7 +46,7 @@ if TYPE_CHECKING:
         auto_label_from_circuit, auto_label_from_stabcode,
     )
     from .sampling import CompiledDetectorSampler, FaultModel
-    from .Stratified import LERProfile, LinearNoiseModel, ModelType, Scaler, StratifiedLERcalc, StratifiedScurveLERcalc
+    from .Stratified import LERProfile, LinearNoiseModel, Scaler, StratifiedLERcalc, StratifiedScurveLERcalc
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
@@ -60,7 +60,7 @@ _HOME = {
         "Monte": "MonteLDPC MonteLERcalc",
         "QEC": "CustomNoiseModel EM3NoiseModel NoiseModel RepetitionCode SD6NoiseModel SI1000NoiseModel SIDNoiseModel StabCode SurfaceCode "
         "auto_label_from_circuit auto_label_from_stabcode",
-        "Stratified": "LERProfile LinearNoiseModel ModelType Scaler StratifiedLERcalc StratifiedScurveLERcalc",
+        "Stratified": "LERProfile LinearNoiseModel Scaler StratifiedLERcalc StratifiedScurveLERcalc",
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
@@ -105,7 +105,6 @@ __all__ = [
     "LERProfile",
     "LinearNoiseModel",
     "Match",
-    "ModelType",
     "Monte",
     "MonteLDPC",
     "MonteLERcalc",

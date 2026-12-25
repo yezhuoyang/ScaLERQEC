@@ -4,7 +4,7 @@ This is an extrapolation: where nothing was measured, the result is what the ass
 this package measure what decides the logical error rate; this one is here to be compared with them, and for circuits
 that are too expensive for them.
 
-The result is that of the curve that `Scaler` draws, :class:`scalerqec.Stratified.models.OnsetScurveModel`. What it assumes about
+The result is that of the curve that `Scaler` draws, :class:`scalerqec.Stratified.ScurveModel`. What it assumes about
 the strata without data was learned from circuits whose f(n) is known. For comparison, three forms of arXiv:2511.15177, section 3,
 are fitted to the same strata. They are zero below the onset n0, saturate at a = 1 - 2^-K, the failure rate of random guessing
 for K observables, and in between
@@ -157,7 +157,6 @@ def ansatz(
     sensible(scales, shots=shots, seconds=seconds)
     start = time.perf_counter()
     from ..Stratified.fitting import Strata, extrapolate, half_distance, is_graphlike  # here, because that package needs this one
-    from ..Stratified.models import ModelType
 
     if experiment.postselect:
         raise ValueError("with post-selection the failure spectrum does not have the forms that are fitted here")
@@ -221,7 +220,7 @@ def ansatz(
     if not (failing := [i for i in data.failing if i]):
         raise ValueError("no failure was seen: there is nothing to fit")
     onsets = data.onsets(half, graphlike) if onset is None else [onset]
-    curve = data.fit(ModelType.ONSET, onsets, 0.05, saturation, graphlike)
+    curve = data.fit(onsets, 0.05, saturation, graphlike)
     if not curve.is_fitted:
         raise ValueError(f"f(n) was measured for {', '.join(map(str, failing))} faults, and that is no S-curve, or not enough of one: use more shots, or `stratified` for a small code")
     results = [extrapolate(curve, scale * experiment.total_rate, data.zeros, min(i for i in failing if i > curve.t), early=strata) for scale in scales]
