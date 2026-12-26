@@ -40,6 +40,17 @@ def test_a_product_state_is_measured_before_its_checks(letters):
     assert lost(p.circuit()) == 0
 
 
+@pytest.mark.parametrize("code, known", [(codes.color_code(3), 3), (codes.planar_code(2), 1), (FOUR, 1)])
+def test_only_products_of_new_checks_are_known(code, known):
+    """If all data qubits begin in the state +i, no check has a value, but the product of an X and a Z check on the same qubits has one."""
+    p = Program()
+    p.block(code, "Y" * code.n)
+    p.idle(2)
+    circuit = p.circuit()
+    checks = len(code.hx) + len(code.hz)
+    assert lost(circuit) == 0 and circuit.num_detectors == known + 2 * checks  # and those of the second round and of the perfect end
+
+
 def reach(circuit):
     """The largest number of outcomes in a detector, and the largest number of detectors that one error changes."""
     model = SIDNoiseModel(0.001).apply(circuit).detector_error_model().flattened()
