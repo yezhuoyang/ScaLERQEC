@@ -71,6 +71,7 @@ FORMAT = "scalerqec diagnosis 1"
 QUBIT, PAIR, MOMENT = 2.0, 3.0, 2.0
 SURE = 4.0  # if its power is so many standard errors above theirs
 SEEN = 10  # and if so many independent failing shots contain a fault of it
+WORTH = 0.01  # and if it has so much of the error budget
 
 __all__ = ["Change", "Diagnosis", "Example", "Part", "Pattern", "diagnose"]
 
@@ -1119,7 +1120,8 @@ def _clear(
     d: Diagnosis, parts: Sequence[Part], times: float, average: float = 0.0
 ) -> list[tuple[float, Part]]:
     """The parts that matter so many times as much as the median of these ones and as this average,
-    beyond any chance, and how many times the median it is.
+    beyond any chance, and how many times the median it is. A part of a large circuit that matters more
+    than others, but hardly at all, is left out.
 
     The standard error of a power comes from the differences between families of shots. For a part
     that is in few failing shots it can be too small by chance. So it is taken to be at least that of
@@ -1135,6 +1137,7 @@ def _clear(
         error = max(part.error, (there / shots) ** 0.5)
         if (
             there * shots >= SEEN
+            and part.share >= WORTH
             and usual > 0
             and part.power > times * max(usual, average)
             and part.power - SURE * error > usual

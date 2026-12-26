@@ -119,7 +119,7 @@ def lines():
         12.4,
         "XZZX code",
         lambda i, j: GREY,
-        lambda i, j: [(i - 1, j), (i, j - 1)],
+        lambda i, j: [(i - 1, j - 1), (i, j)],
         "every Z error joins two faces on the same\ndiagonal: the net falls apart into lines",
     )
     ax.text(
@@ -163,13 +163,13 @@ def torus():
                     weight="bold",
                     zorder=3,
                 )
-                place, place_in_line = ((i + 1) % rows, (j - 1) % columns), place_in_line + 1
+                place, place_in_line = ((i + 1) % rows, (j + 1) % columns), place_in_line + 1
             number += 1
         ax.text(x0 + columns / 2, 0.45, title, ha="center", fontsize=11.5, weight="bold", color=INK)
     ax.text(
         6.6,
         -3.95,
-        "A Z error joins face 1 to face 2, or 2 to 3, and so on. Down and to the left is the next "
+        "A Z error joins face 1 to face 2, or 2 to 3, and so on. Down and to the right is the next "
         "number,\nand opposite sides are glued together.",
         ha="center",
         va="center",

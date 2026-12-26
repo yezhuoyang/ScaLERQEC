@@ -153,36 +153,57 @@ def code():
     save(fig, "papers_06_code")
 
 
+def side_by_side(gates, row):
+    """A lane for every CNOT of one time step, so that no line covers another one."""
+    lanes = []
+    for a, b in gates:
+        low, high = sorted((row[a], row[b]))
+        free = (k for k, lane in enumerate(lanes) if all(high < u or v < low for u, v in lane))
+        k = next(free, len(lanes))
+        if k == len(lanes):
+            lanes.append([])
+        lanes[k].append((low, high))
+        yield k, a, b
+
+
 def circuit():
     """All gates of the circuit in the notebook."""
-    parts = stages()
     qubits = DATA + [1, 2, 4, 5, 6, 8, 11, 14]
-    row = {q: 14.6 - k - (0.8 if k > 6 else 0) for k, q in enumerate(qubits)}
-    steps = sum(map(len, parts))
-    fig, ax = canvas(10, 4.9, (-3.7, steps + 0.6), (-3.4, 17.2))
+    row = {q: 1.45 * (14 - k) + (0 if k > 6 else 1.2) for k, q in enumerate(qubits)}
+    parts, x = [], 0
+    for lines in stages():
+        start, steps = x, []
+        for line in lines:
+            gates, others = [], []
+            for operation in line.split("; "):
+                name, *targets = operation.split()
+                targets = [int(q) for q in targets]
+                if name == "CX":
+                    gates += zip(targets[::2], targets[1::2])
+                else:
+                    others += [(name, q) for q in targets]
+            placed = list(side_by_side(gates, row))
+            steps.append((x, placed, others))
+            x += 1.25 + 0.62 * max((k for k, _, _ in placed), default=0)
+        parts.append((start, x, steps))
+    top = row[0] + 0.8
+    fig, ax = canvas(10, 10 * (top + 6.3) / (x + 4.0), (-3.6, x + 0.4), (-4.1, top + 2.2))
     for q, y in row.items():
-        ax.plot([-0.4, steps - 0.3], [y, y], color=LINE, lw=0.8, zorder=0)
+        ax.plot([-0.4, x - 0.3], [y, y], color=LINE, lw=0.8, zorder=0)
         ax.text(-0.8, y, q, ha="right", va="center", fontsize=8.5, color=NUMBER)
-    ax.text(-2.5, 11.6, "data", rotation=90, ha="center", va="center", fontsize=10.5, color=GREY)
-    ax.text(-2.5, 3.3, "ancillas", rotation=90, ha="center", va="center", fontsize=10.5, color=GREY)
-    t = 0
-    for lines, name, color in zip(
+    for y, name in ((row[9], "data"), (row[6], "ancillas")):
+        ax.text(-2.8, y, name, rotation=90, ha="center", va="center", fontsize=10.5, color=GREY)
+    for (start, end, steps), name, color in zip(
         parts, ("inject", "measure the checks", "double check"), (ORANGE, Z, GREEN)
     ):
         ax.add_patch(
             Rectangle(
-                (t - 0.45, -0.95),
-                len(lines) - 0.1,
-                16.3,
-                fc=color,
-                alpha=0.07,
-                ec="none",
-                zorder=-1,
+                (start - 0.55, -0.9), end - start - 0.1, top + 0.9, fc=color, alpha=0.07, zorder=-1
             )
         )
         ax.text(
-            t + len(lines) / 2 - 0.5,
-            16.1,
+            (start + end) / 2 - 0.6,
+            top + 1.0,
             name,
             ha="center",
             va="center",
@@ -190,44 +211,36 @@ def circuit():
             weight="bold",
             color=color,
         )
-        for line in lines:
-            for operation in line.split("; "):
-                gate, *targets = operation.split()
-                targets = [int(q) for q in targets]
-                if gate == "CX":
-                    for a, b in zip(targets[::2], targets[1::2]):
-                        ax.plot([t, t], [row[a], row[b]], color=INK, lw=1, zorder=2, alpha=0.75)
-                        ax.add_patch(Circle((t, row[a]), 0.17, fc=INK, ec="none", zorder=4))
-                        ax.add_patch(Circle((t, row[b]), 0.27, fc="white", ec=INK, lw=1, zorder=4))
-                        ax.plot([t - 0.27, t + 0.27], [row[b]] * 2, color=INK, lw=0.8, zorder=5)
-                        ax.plot([t, t], [row[b] - 0.27, row[b] + 0.27], color=INK, lw=0.8, zorder=5)
-                else:
-                    face = GREEN if gate[0] == "S" else GREY if gate[0] == "R" else X
-                    for q in targets:
-                        ax.add_patch(
-                            Rectangle(
-                                (t - 0.36, row[q] - 0.36),
-                                0.72,
-                                0.72,
-                                fc=face if gate[0] != "R" else "white",
-                                ec=face,
-                                lw=1.1,
-                                zorder=4,
-                            )
-                        )
-            t += 1
-    for x, color, text in (
+        for at, gates, others in steps:
+            for lane, a, b in gates:
+                u = at + 0.62 * lane
+                ax.plot([u, u], [row[a], row[b]], color=INK, lw=1, zorder=2)
+                ax.add_patch(Circle((u, row[a]), 0.19, fc=INK, ec="none", zorder=4))
+                ax.add_patch(Circle((u, row[b]), 0.3, fc="white", ec=INK, lw=1, zorder=4))
+                ax.plot([u - 0.3, u + 0.3], [row[b]] * 2, color=INK, lw=0.8, zorder=5)
+                ax.plot([u, u], [row[b] - 0.3, row[b] + 0.3], color=INK, lw=0.8, zorder=5)
+            for gate, q in others:
+                color_ = GREEN if gate[0] == "S" else GREY if gate[0] == "R" else X
+                ax.add_patch(
+                    Rectangle(
+                        (at - 0.42, row[q] - 0.42),
+                        0.84,
+                        0.84,
+                        fc="white" if gate[0] == "R" else color_,
+                        ec=color_,
+                        lw=1.1,
+                        zorder=4,
+                    )
+                )
+    for u, color, text in (
         (0, GREY, "reset"),
-        (6.0, X, "measurement"),
-        (14.5, GREEN, "S gate, in the real circuit a T gate"),
+        (8.0, X, "measurement"),
+        (20.0, GREEN, "S gate, in the real circuit a T gate"),
     ):
-        ax.add_patch(
-            Rectangle(
-                (x, -2.5), 0.72, 0.72, fc="white" if color == GREY else color, ec=color, lw=1.1
-            )
-        )
-        ax.text(x + 1.1, -2.16, text, va="center", fontsize=10, color=INK)
-    ax.text(30.2, -2.16, "time →", va="center", fontsize=10, color=GREY)
+        fill = "white" if color == GREY else color
+        ax.add_patch(Rectangle((u, -3.0), 0.84, 0.84, fc=fill, ec=color, lw=1.1))
+        ax.text(u + 1.3, -2.58, text, va="center", fontsize=10, color=INK)
+    ax.text(x - 5, -2.58, "time →", va="center", fontsize=10, color=GREY)
     save(fig, "papers_06_circuit")
 
 
