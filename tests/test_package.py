@@ -38,6 +38,15 @@ def test_import_is_light_and_silent():
     assert (result.returncode, result.stdout.strip(), result.stderr) == (0, "[]", "")
 
 
+def test_every_module_is_in_the_reference():
+    if not (ROOT / "docs/source/api").exists():
+        pytest.skip("the documentation is not part of this copy")
+    there = {name for page in (ROOT / "docs/source/api").glob("*.rst") for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))}
+    folder = ROOT / "src/scalerqec"
+    modules = {".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts]) for path in folder.rglob("*.py") if not path.stem.startswith("_") and "skills" not in path.parts}
+    assert not modules - there and not {name for name in there - modules if not (ROOT / "src" / name.replace(".", "/")).is_dir()} - {"scalerqec.qepg"}
+
+
 def examples(text: str, kind: str) -> list[str]:
     if kind == ".md":
         return re.findall(r"^```python\n(.*?)^```", text, re.M | re.S)

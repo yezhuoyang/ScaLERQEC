@@ -39,6 +39,7 @@ fire, in any shot and in shots that fail. The bars beside it show the rounds, th
 **How it fails** shows the patterns. Most faults in a failing shot are bystanders. They are taken away one after the other as long as the shot still
 fails. What is left is a *core*: without any one of its faults, the decoder would have been right. The page lists the kinds of cores, and shows examples with their faults,
 the detectors that fire, and when it happens. Cores with fewer faults than half the distance of the code point to a circuit or a decoder that wastes distance.
+The smallest logical error is there too: the fewest faults that change the logical outcome without any detector that fires. It shows where a better schedule or layout could gain distance.
 
 **The findings** at the top say the most important of all this in sentences.
 
@@ -130,6 +131,7 @@ where it ended. The size for a target comes from a line through ln(LER) against 
 | `observables` | for each observable, the part of the failures in which the decoder is wrong about it |
 | `sizes` | the part of the cores with so many faults |
 | `patterns` | the kinds of cores, the most frequent first: `share` of the failures, `size`, `kinds` of noise, `observables` that are wrong, `distinct` sets that were seen, and `examples` with their `faults` (each with `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit, and a `text`), `detectors` and `share` |
+| `smallest` | the smallest logical error that was found that no detector notices: its `faults` and the `observables` that it flips. Null if there was no search (more than 200,000 places for faults, or a decoder that sees other errors than matching) |
 | `links`, `reweight` | which qubits have gates with each other, and the sample for the sliders. Only the page needs them |
 
 ### `"format": "scalerqec comparison 1"`

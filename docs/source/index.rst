@@ -74,6 +74,13 @@ Modules
 :mod:`scalerqec.logical`, :mod:`scalerqec.factories`
    Programs of logical operations: gates, lattice surgery, distillation and magic state cultivation.
 
+:mod:`scalerqec.diagnosis`, :mod:`scalerqec.comparison`, :mod:`scalerqec.curves`
+   Why a circuit fails and what would help, tests of designs against each other, and curves for families of codes, all with
+   interactive pages.
+
+:mod:`scalerqec.cli`, :mod:`scalerqec.mcp`, :mod:`scalerqec.tasks`, :mod:`scalerqec.expressions`
+   The command line, the MCP server for AI agents, the functions behind both, and the short texts that they read.
+
 :mod:`scalerqec.QEC`
    Stabilizer codes, circuits for them, and noise models (SID, SD6, SI1000, EM3).
 
@@ -85,7 +92,7 @@ Modules
    Plain Monte Carlo, and exact polynomials for small circuits.
 
 :mod:`scalerqec.Analysis`
-   Which kinds of faults cause the failures (hotspots).
+   Which kinds of faults cause the failures of a memory experiment (hotspots). :mod:`scalerqec.diagnosis` does this and more for any circuit.
 
 :mod:`scalerqec.Clifford`, :mod:`scalerqec.qepg`
    The original implementation of the error propagation graph (QEPG) in Python and in C++.

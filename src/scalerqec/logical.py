@@ -614,8 +614,8 @@ class Program:
         so this is for machines that can move them, or for free choice of the next partners.
 
         Args:
-            order: None: a surface code with d x d data qubits is turned by 90 degrees, so that `h` and then `turn` is a Hadamard gate that
-                leaves the code as it was.
+            order: None: a surface code with d x d data qubits is turned by 90 degrees, and `planar_code` is mirrored, so that `h` and then `turn`
+                is a Hadamard gate that leaves the code as it was.
         """
         self._mine(block)
         old = block._patch
@@ -1095,7 +1095,8 @@ def _pauli(pattern: int, k: int) -> stim.PauliString:
 def _clifford(patterns: list[int], k: int) -> stim.Circuit:
     """Gates that do this."""
     paulis = [_pauli(p, k) for p in patterns]
-    return stim.Tableau.from_conjugated_generators(xs=paulis[:k], zs=paulis[k:]).to_circuit()
+    tableau = stim.Tableau.from_conjugated_generators(xs=paulis[:k], zs=paulis[k:])
+    return stim.Circuit() if tableau == stim.Tableau(k) else tableau.to_circuit()  # Stim writes H H for doing nothing
 
 
 def _conjugation(layers: list[Layer]) -> Callable[[int], int]:

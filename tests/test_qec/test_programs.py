@@ -99,6 +99,27 @@ def test_hadamard_and_turn():
     assert p.flows() == ["X_a -> Z_a", "Z_a -> X_a"] and distance(p) == 3
 
 
+@pytest.mark.parametrize("code", [codes.surface_code(3, 4), codes.surface_code(4, 3), codes.surface_code(2, 5), codes.planar_code(3)])
+def test_surface_codes_that_can_be_turned(code):
+    p = Program()
+    a = p.block(code, name="a")
+    p.idle(1)
+    p.h(a)
+    p.turn(a)
+    p.idle(1)
+    assert p.flows() == ["X_a -> Z_a", "Z_a -> X_a"] and p.logical == stim.Circuit("I 0\nH 0")
+    assert code.n == 13 or a.code.n == code.n and {*map(int, a.code.hx.sum(axis=1))} == {2, 4}
+    if code.n == 13:
+        assert np.array_equal(a.code.hx, code.hx) and np.array_equal(a.code.hz, code.hz)
+
+
+def test_even_surface_codes_cannot_be_turned():
+    p = Program()
+    a = p.block(codes.surface_code(4, 2))
+    with pytest.raises(ValueError, match="4 x 2 data qubits looks different after a turn"):
+        p.turn(a)
+
+
 def test_phase_gates():
     for code in codes.color_code(3), codes.planar_code(3):
         p = Program()

@@ -55,6 +55,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `detectors` | `id`, `coordinates`, `qubits`, `round`, `rate` (how often it fires), `in_failures` (how often in failing shots) |
 | `observables` | `observable`, `wrong` |
 | `sizes`, `selection` | `name`, `value` |
+| `smallest` | the faults of the smallest logical error that no detector notices: `text`, `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit |
 
 "scalerqec what if 1": `what_if` (the factors), `ler`, `factor` (against now), `rel_err` (of the factor), `kept`, `reliable`, `report`. For a comparison, `designs` has these fields
 for every variant with its `name`.

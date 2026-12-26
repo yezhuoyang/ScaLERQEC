@@ -134,6 +134,7 @@ class Diagnosis(Shown):
         blocks: The same for groups of qubits: those of a `Program`, or those that were given to `diagnose`.
         sizes: Which part of the cores has so many faults.
         patterns: The kinds of failures, the most frequent first.
+        smallest: The smallest logical error that was found that no detector notices: its faults, and the observables that it flips. None if there was no search.
         observables: For every observable, the part of the failures in which the decoder is wrong about it.
         findings: The most important of all this in sentences.
         selection: How the acceptance of the post-selection follows every kind of noise, d ln(kept) / d ln(rate).
@@ -159,6 +160,7 @@ class Diagnosis(Shown):
     detectors: np.ndarray = field(repr=False)  # [detectors, 2]: how often each of them fires, and how often in a failing shot
     cells: np.ndarray = field(repr=False)  # [qubits, rounds]: the parts of the faults in the cores
     groups: Mapping[str, list[int]] = field(repr=False, default_factory=dict)
+    smallest: tuple[tuple[Fault, ...], tuple[int, ...]] | None = None
     cores: int = 0
     seconds: float = 0.0
 
@@ -255,6 +257,7 @@ class Diagnosis(Shown):
             "observables": [_short(x) for x in self.observables],
             "sizes": {str(n): _short(x) for n, x in self.sizes.items()},
             "patterns": patterns,
+            "smallest": None if self.smallest is None else {"faults": [asdict(f) for f in self.smallest[0]], "observables": [*self.smallest[1]]},
             "reweight": self._reweight(),
         }  # fmt: skip
 
@@ -355,7 +358,7 @@ def examine(e: Experiment, answer: Answer, seconds: float, seed: int = 0, groups
         blocks=tuple(sorted(parts([*groups], places.by_qubit @ member), key=lambda part: -part.power)) if groups else (), groups=groups,
         sizes={int(n): float(x) for n, x in enumerate(np.bincount(cores.counts) / len(cores)) if x}, patterns=_patterns(e, places, cores, rng), observables=tuple(_wrong(e, sample).tolist()), findings=(),
         selection=selection, sample=sample, kept=kept, places=places, detectors=_firing(places, sample, rng),
-        cells=inside.reshape(places.number, count) / inside.sum(), cores=len(cores),
+        cells=inside.reshape(places.number, count) / inside.sum(), smallest=_smallest(places, answer), cores=len(cores),
     )  # fmt: skip
     d.findings = tuple(_findings(d))
     d.seconds = time.perf_counter() - start
@@ -531,14 +534,17 @@ def _findings(d: Diagnosis) -> list[str]:
     return said
 
 
+def _smallest(places: Places, answer: Answer) -> tuple[tuple[Fault, ...], tuple[int, ...]] | None:
+    """The smallest logical error that no detector notices, if the search is quick and the post-selection keeps this shot."""
+    found = None if places.model or len(places.rate) > 200_000 else places.undetected()
+    return None if found is None or any(f"L{k}" in answer.postselect for k in found[1]) else found
+
+
 def _possible(d: Diagnosis, smallest: int) -> str:
     """Whether another decoder could correct so few faults. If D faults are a logical error that no detector notices, D / 2 of them can mislead every decoder."""
-    if d.answer.postselect or d.places.model or len(d.places.rate) > 200_000:
+    if d.answer.postselect or d.smallest is None:
         return ""
-    try:
-        found = len(d.places.circuit.shortest_graphlike_error(ignore_ungraphlike_errors=True))
-    except ValueError:  # there is none, or the circuit has more observables than Stim can treat here
-        return ""
+    found = len(d.smallest[0])
     enough = (found + 1) // 2
     if smallest < enough:
         return f" The smallest logical error that was found has {found} faults, so another decoder might correct {smallest} fault{'s' * (smallest > 1)}."

@@ -122,6 +122,17 @@ def test_no_fault_of_a_core_can_be_spared(make):
             assert not e.fails(np.delete(events, j), np.array([len(events) - 1], np.uint32), seeds)[0]
 
 
+def happens(circuit, faults):
+    """The detectors and the observables that Stim finds flipped if exactly these faults are put into the circuit."""
+    shot, last = stim.Circuit(), 0
+    for fault in faults:  # in the order of time
+        shot += circuit[last : fault.line]
+        for q, letter in zip(fault.qubits, fault.pauli):
+            shot.append(letter, [q])
+        last = fault.line
+    return (shot + circuit[last:]).without_noise().reference_detector_and_observable_signs()
+
+
 def test_patterns_say_what_really_fails():
     """The examples are put into the circuit fault by fault, and Stim and PyMatching judge."""
     e = experiment(codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.003))
@@ -132,15 +143,8 @@ def test_patterns_say_what_really_fails():
         assert sum(pattern.kinds.values()) == pattern.size
         faults, detectors, share = pattern.examples[0]
         assert len(faults) == pattern.size and 0 < share <= pattern.share
-        shot, last = stim.Circuit(), 0
-        for fault in faults:  # in the order of time
-            shot += circuit[last : fault.line]
-            for q, letter in zip(fault.qubits, fault.pauli):
-                shot.append(letter, [q])
-            last = fault.line
-        shot = (shot + circuit[last:]).without_noise()
-        fired = shot.reference_detector_and_observable_signs()[0]
-        wrong = e.decoder.mistakes(np.packbits(fired, bitorder="little")[None], np.packbits(shot.reference_detector_and_observable_signs()[1], bitorder="little")[None])
+        fired, flipped = happens(circuit, faults)
+        wrong = e.decoder.mistakes(np.packbits(fired, bitorder="little")[None], np.packbits(flipped, bitorder="little")[None])
         assert tuple(np.flatnonzero(fired).tolist()) == detectors
         assert wrong[0, 0] == 1 and pattern.observables == (0,)
 
@@ -299,6 +303,30 @@ def test_a_large_change_is_not_trusted():
         errors.append(change.error)
     assert errors[1] < 0.1 and found.what_if(2.0).reliable and errors == sorted(errors[:1]) + sorted(errors[1:])
     assert not found.what_if(8.0).reliable and "too large for the sample" in str(found.what_if(8.0))
+
+
+@pytest.mark.parametrize("d, basis", [(3, "Z"), (5, "X")])
+def test_the_smallest_logical_error(d, basis):
+    """Its faults are put into the circuit: no detector fires, and the logical outcome flips."""
+    places = Places(experiment(codes.surface_code(d).memory(3, basis), noise=SD6NoiseModel(0.003)))
+    faults, observables = places.undetected()
+    fired, flipped = happens(places.circuit, faults)
+    assert len(faults) == d and observables == (0,) and not fired.any() and flipped.tolist() == [True]
+    assert [f.line for f in faults] == sorted(f.line for f in faults)
+
+
+def test_the_smallest_logical_error_and_post_selection():
+    assert Places(experiment(stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]"))).undetected() is None  # there is none
+    two = stim.Circuit("X_ERROR(0.1) 0 1\nM 0 1\nOBSERVABLE_INCLUDE(0) rec[-1]\nOBSERVABLE_INCLUDE(1) rec[-2]")
+    kept = diagnose(two, postselect=["L1"], seconds=1)
+    assert kept.smallest is None or kept.smallest[1] == (0,)  # an error that flips L1 is discarded
+    p, code = Program(), codes.surface_code(2)
+    a = p.block(code, "0")
+    p.idle(1)
+    p.measure(a, "Z")
+    p.postselect("detectors")
+    report = diagnose(p, noise=SD6NoiseModel(0.01), seconds=1)
+    assert len(report.smallest[0]) == 2 and report.to_dict()["smallest"]["observables"] == [0] and "no decoder can" not in report.findings[0]
 
 
 def test_findings_say_what_a_decoder_could_do():

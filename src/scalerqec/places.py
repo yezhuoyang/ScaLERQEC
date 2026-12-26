@@ -177,6 +177,25 @@ class Places:
         found = self._order[np.minimum(np.searchsorted(self._sums, at, side="right"), len(self._order) - 1)]
         return np.where(self.column[found] == events, found, self._order[np.searchsorted(self.column[self._order], events)])  # rounding at the ends
 
+    def undetected(self) -> tuple[tuple[Fault, ...], tuple[int, ...]] | None:
+        """The smallest logical error that no detector notices: its faults, and the observables that it flips. Stim's search looks at all faults that flip at
+        most two detectors. So for some codes a smaller one exists, and None means that this search finds nothing."""
+        try:
+            found = self.circuit.shortest_graphlike_error(ignore_ungraphlike_errors=True)
+        except ValueError:  # there is none, or the circuit has more observables than Stim can treat here
+            return None
+        faults, observables, size, detectors = [], set[int](), np.diff(self.flips.indptr), len(self.unseen)
+        for error in found:
+            flipped = [t.dem_target for t in error.dem_error_terms]
+            observables ^= {t.val for t in flipped if t.is_logical_observable_id()}
+            bits = [t.val + detectors * t.is_logical_observable_id() for t in flipped]
+            same = np.flatnonzero((size == len(bits)) & (self.flips[:, bits].sum(axis=1) == len(bits)))
+            if not len(same):  # the post-selection or the decoder does not see this one
+                return None
+            likely = [self.fault(i) for i in same[np.argsort(-self.rate[same], kind="stable")][:50].tolist()]
+            faults.append(min(likely, key=lambda f: len(f.pauli.replace("I", ""))))  # one error on one qubit is the clearest explanation
+        return tuple(sorted(faults, key=lambda f: (f.tick, f.qubits))), tuple(sorted(observables))
+
     def fault(self, origin: int) -> Fault:
         """An origin in words."""
         qubits, outcome = tuple(self.qubits.indices[self.qubits.indptr[origin] : self.qubits.indptr[origin + 1]].tolist()), int(self.outcome[origin])

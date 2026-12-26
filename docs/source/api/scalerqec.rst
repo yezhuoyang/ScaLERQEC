@@ -35,10 +35,26 @@ scalerqec.bp\_osd module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.cli module
+--------------------
+
+.. automodule:: scalerqec.cli
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.codes module
 ----------------------
 
 .. automodule:: scalerqec.codes
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.comparison module
+---------------------------
+
+.. automodule:: scalerqec.comparison
    :members:
    :show-inheritance:
    :undoc-members:
@@ -51,6 +67,14 @@ scalerqec.confidence module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.curves module
+-----------------------
+
+.. automodule:: scalerqec.curves
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoding module
 -------------------------
 
@@ -59,10 +83,34 @@ scalerqec.decoding module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.diagnosis module
+--------------------------
+
+.. automodule:: scalerqec.diagnosis
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.equivalence module
 ----------------------------
 
 .. automodule:: scalerqec.equivalence
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.expressions module
+----------------------------
+
+.. automodule:: scalerqec.expressions
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.factories module
+--------------------------
+
+.. automodule:: scalerqec.factories
    :members:
    :show-inheritance:
    :undoc-members:
@@ -99,6 +147,30 @@ scalerqec.logical module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.mcp module
+--------------------
+
+.. automodule:: scalerqec.mcp
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.pages module
+----------------------
+
+.. automodule:: scalerqec.pages
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.places module
+-----------------------
+
+.. automodule:: scalerqec.places
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.postselection module
 ------------------------------
 
@@ -127,6 +199,14 @@ scalerqec.schemes module
 ------------------------
 
 .. automodule:: scalerqec.schemes
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.tasks module
+----------------------
+
+.. automodule:: scalerqec.tasks
    :members:
    :show-inheritance:
    :undoc-members:

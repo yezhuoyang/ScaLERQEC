@@ -282,7 +282,7 @@ async def diagnose(
 def report(
     report: Annotated[str, Field(description='The path in the field "report" of a diagnosis or a comparison.')],
     section: Annotated[
-        Literal["budget", "steps", "rounds", "qubits", "blocks", "checks", "patterns", "cells", "detectors", "observables", "sizes", "selection"] | None,
+        Literal["budget", "steps", "rounds", "qubits", "blocks", "checks", "patterns", "cells", "detectors", "observables", "sizes", "smallest", "selection"] | None,
         Field(description="Which table. Without it: the summary again."),
     ] = None,
     design: Annotated[str | None, Field(description="For a comparison: the name of one variant. Without it, what_if is about all of them.")] = None,

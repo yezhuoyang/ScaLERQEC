@@ -15,6 +15,8 @@ A site that is noisy also fires in many shots without a logical error. The *lift
 says how much more often it fires in the failing ones. A logical error usually takes several faults, so the
 probabilities of all sites add up to more than 1.
 
+`scalerqec.diagnose` answers the same question for any circuit, also where failures are too rare to sample, and draws the result.
+
 Typical usage::
 
     from scalerqec.Analysis.hotspot import HotspotAnalyzer

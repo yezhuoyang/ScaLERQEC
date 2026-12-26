@@ -122,7 +122,9 @@ VIEWS.diagnosis = (DATA, root) => {
   }
 
   function how() {
-    const p = DATA.patterns[state.pattern], x = p.examples[state.example], again = (change) => { Object.assign(state, change); draw("how"); }, many = DATA.experiment.observables > 1;
+    const count = (faults) => faults.reduce((all, f) => ({ ...all, [f.kind]: (all[f.kind] || 0) + 1 }), {});
+    const least = DATA.smallest && { kinds: count(DATA.smallest.faults), observables: DATA.smallest.observables, examples: [{ faults: DATA.smallest.faults, detectors: [] }] };
+    const unseen = state.pattern === "smallest", p = unseen ? least : DATA.patterns[state.pattern], x = p.examples[state.example], again = (change) => { Object.assign(state, change); draw("how"); }, many = DATA.experiment.observables > 1;
     const fired = x.detectors.map((i) => DATA.detectors[i]), hit = new Set(x.faults.flatMap((f) => f.qubits.filter((_, k) => f.pauli[k] !== "I")));
     const wide = SHOWN.length > 400 && DATA.blocks.length ? DATA.blocks.filter((b) => b.qubits.some((q) => hit.has(q))) : [];
     const block = wide.length === 1 ? wide[0] : null;
@@ -140,12 +142,13 @@ VIEWS.diagnosis = (DATA, root) => {
       h("span", { class: "soft", style: "font-size:12.5px", text: `${plural(q.size, "fault")}, ${plural(q.distinct, "different set")}` + (many ? `; wrong about ${q.observables.slice(0, 6).map((k) => `L${k}`).join(" ")}${q.observables.length > 6 ? " …" : ""}` : "") })));
     return [h("h2", { text: "How it fails" }), h("p", { class: "lead", text: "From every failing shot, faults were taken away as long as it still failed. What is left is a core: without any one of its faults, the decoder would have been right. Select a kind of core to see examples." }),
       h("div", { class: "row how" }, h("div", { class: "stack" }, h("div", { class: "card" }, h("h3", { text: "Kinds of cores, by their share of the failures" }), h("div", { class: "list" }, list)),
-        h("div", { class: "card" }, h("h3", { text: "Faults in a core" }), columns(Object.entries(DATA.sizes).map(([name, value]) => ({ name, value })), { height: 110, label: "Number of faults in a core", tipOf: (r) => [percent(r.value), `of the failures need ${plural(Number(r.name), "fault")}`] }))),
+        h("div", { class: "card" }, h("h3", { text: "Faults in a core" }), columns(Object.entries(DATA.sizes).map(([name, value]) => ({ name, value })), { height: 110, label: "Number of faults in a core", tipOf: (r) => [percent(r.value), `of the failures need ${plural(Number(r.name), "fault")}`] })),
+        least ? h("div", { class: "card" }, h("h3", { text: "The smallest logical error" }), h("button", { class: "pattern", "aria-pressed": String(unseen), onclick: () => again({ pattern: "smallest", example: 0 }) }, h("span", { class: "share", text: least.examples[0].faults.length }), h("span", { text: mix(least.kinds) }), h("span", { class: "soft", style: "font-size:12.5px", text: "no detector notices these faults" }))) : null),
         h("div", { class: "card" }, h("div", { class: "bar" }, h("h3", { style: "margin:0;flex:1", text: mix(p.kinds) }), p.examples.length > 1 ? h("div", { class: "switch", role: "group", "aria-label": "Example" }, p.examples.map((_, i) => h("button", { "aria-pressed": String(i === state.example), text: `Example ${i + 1}`, onclick: () => again({ example: i }) }))) : null),
           svg, h("div", { class: "key" }, h("span", {}, s("svg", { viewBox: "0 0 14 14" }, s("circle", { cx: 7, cy: 7, r: 6, fill: "var(--two)" })), "fault (! is a wrong outcome)"), h("span", {}, s("svg", { viewBox: "0 0 14 14" }, s("rect", { x: 1, y: 1, width: 12, height: 12, rx: 2, fill: "var(--three)" })), "check whose detector fires"), block ? h("span", { text: `only ${block.name}` }) : null),
           DATA.rounds.length > 1 ? timeline(x, fired) : null,
           h("ol", { class: "faults" }, x.faults.map((f, i) => h("li", {}, h("span", { class: "badge", text: i + 1 }), h("span", { text: f.text })))),
-          h("p", { class: "soft", style: "margin-top:8px;font-size:13px", text: (fired.length ? `${plural(fired.length, "detector")} fire${fired.length === 1 ? "s" : ""}: ${fired.slice(0, 16).map((d) => d.id).join(", ")}${fired.length > 16 ? ", …" : ""}.` : "No detector fires.") + (many ? ` The decoder is then wrong about ${p.observables.map((k) => `L${k}`).join(", ")}.` : " The decoder is then wrong about the logical outcome.") })))];
+          h("p", { class: "soft", style: "margin-top:8px;font-size:13px", text: (fired.length ? `${plural(fired.length, "detector")} fire${fired.length === 1 ? "s" : ""}: ${fired.slice(0, 16).map((d) => d.id).join(", ")}${fired.length > 16 ? ", …" : ""}.` : "No detector fires.") + (many ? ` ${unseen ? "They flip" : "The decoder is then wrong about"} ${p.observables.map((k) => `L${k}`).join(", ")}.` : unseen ? " The logical outcome flips, so no decoder can correct this." : " The decoder is then wrong about the logical outcome.") })))];
   }
   function timeline(x, fired) {
     const W = 640, H = 64, L = 72, n = DATA.rounds.length, step = (W - L) / n, svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "When the faults happen and the detectors fire", style: "margin-top:12px" });

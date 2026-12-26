@@ -27,7 +27,7 @@ The first command samples failing shots and takes them apart. `report` only read
 
 | You see | It means | Try |
 |---|---|---|
-| `sizes` begins below (d + 1) / 2 for a code of distance d, and `check` says that the circuit has a smaller distance than the code | faults on ancillas spread along a logical operator ("hook errors") | another order of the gates, see design. The CX faults in `patterns` name the ancillas |
+| `sizes` begins below (d + 1) / 2 for a code of distance d, and `check` says that the circuit has a smaller distance than the code | faults on ancillas spread along a logical operator ("hook errors") | look at `report --section smallest`: which gates make the chain? Then another order of these gates, see design. The CX faults in `patterns` name the ancillas |
 | `sizes` begins below D / 2 although the circuit has the distance D | the decoder is wrong about sets of faults that could be corrected | `--decoder bposd` or `correlated`; look at the warnings of `check` |
 | size 1 in `sizes` | one fault is enough: a missing detector, a wrong observable, or the wrong decoder | `check --code ...` |
 | "idle" or "idle during readout" leads | qubits wait too long | a schedule with fewer steps; readout of all ancillas at once if waiting costs most then (`common_readout=True`), or the opposite |

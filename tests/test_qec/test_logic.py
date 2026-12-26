@@ -10,6 +10,8 @@ import re
 import pytest
 import stim
 
+from scalerqec import codes, same_experiment
+from scalerqec.logical import Program
 from scalerqec.QEC.logic import (
     CodeBlock,
     InjectT,
@@ -109,6 +111,69 @@ def test_the_same_checks_without_the_parser():
     assert repr(circuit) == "InjectT q[0], t0\n" and isinstance(
         circuit.gates[0], LogicalGate
     )
+
+
+BELL = """
+Type {family}
+{family} q1 {size}
+{family} q2 {size}
+LogicalReset q2[0]
+LogicalH q1[0]
+LogicalCNOT q1[0], q2[0]
+c[0] = LogicalMeasure q1[0]
+c[1] = LogicalMeasure q2[0]
+"""
+
+
+@pytest.mark.parametrize("family, size", [("surface", "[9,1,3]"), ("surface", "[13,1,3]"), ("color", "[7,1,3]")])
+def test_a_circuit_becomes_a_program(family, size):
+    """The two outcomes of a Bell pair agree, and this is the only thing that is certain."""
+    program = LogicalParser().parse(BELL.format(family=family, size=size)).program(rounds=2)
+    assert program.logical == stim.Circuit("R 0 1\nH 0\nCX 0 1\nM 0 1")
+    circuit = program.circuit()
+    assert circuit.num_observables == 1 and not circuit.compile_detector_sampler(seed=1).sample(50, append_observables=True).any()
+    assert circuit.num_qubits == 2 * {"[9,1,3]": 17, "[13,1,3]": 25, "[7,1,3]": 13}[size]
+
+
+def test_the_program_is_the_one_that_a_person_would_write():
+    program = LogicalParser().parse(BELL.format(family="mine", size="[9,1,3]")).program(2, families={"mine": codes.surface_code}, scheme="flag")
+    same = Program(scheme="flag")
+    a, b = same.block(codes.surface_code(3), "0"), same.block(codes.surface_code(3), "0")
+    same.idle(2)
+    same.h(a)
+    same.turn(a)
+    same.idle(2)
+    same.cx(a, b)
+    same.idle(2)
+    same.measure(a, "Z")
+    same.measure(b, "Z")
+    assert program.circuit() == same.circuit() or same_experiment(program.circuit(), same.circuit())
+
+
+def test_a_block_can_be_used_again():
+    text = "Type color\ncolor a [7,1,3]\nLogicalH a[0]\nLogicalH a[0]\nc[0] = LogicalMeasure a[0]\nLogicalReset a[0]\nc[1] = LogicalMeasure a[0]"
+    program = LogicalParser().parse(text).program(1)
+    assert program.circuit().num_observables == 2 and program.blocks == []
+    assert LogicalCircuit().program().circuit().num_qubits == 0  # nothing at all
+
+
+@pytest.mark.parametrize(
+    "lines, problem",
+    [
+        (["surface a [9,1,3]", "LogicalT a[0]"], r"^LogicalT a\[0\]: a T gate has no program yet"),
+        (["t = Distill15to1_T[d=3]"], "Distill15to1.*no program yet"),
+        (["surface a [9,1,3]", "LogicalH a[0]", "LogicalReset a[0]"], "a is still in use"),
+        (["surface a [9,1,3]", "c[0] = LogicalMeasure a[0]", "LogicalH a[0]"], "a was measured"),
+        (["surface a [9,1,3]", "surface b [13,1,3]", "LogicalCNOT a[0], b[0]"], "same number"),
+        (["surface a [10,1,3]"], r"there is no code a\[10,1,3\].*\[9,1,3\] or \[13,1,3\]"),
+        (["Type toric", "toric a [18,2,3]", "LogicalH a[1]"], "a has several logical qubits"),
+        (["Type golden", "golden a [9,1,3]"], "the code family golden is unknown"),
+    ],
+)
+def test_what_has_no_program(lines, problem):
+    circuit = LogicalParser().parse("\n".join(["Type surface", *lines]))
+    with pytest.raises(ValueError, match=problem):
+        circuit.program(1)
 
 
 # ---------------------------------------------------------------- LogicQIR to QStabIR

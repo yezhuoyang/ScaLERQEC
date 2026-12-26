@@ -13,13 +13,24 @@ gates to the logical qubits of the blocks::
     c[0] = LogicalMeasure q1[0]
     c[1] = LogicalMeasure q2[0]
 
-This is a data structure only: it is not compiled to physical gates. ``logicQcompiler.py``
-starts one level lower, from blocks with explicit stabilizers.
+``program()`` puts the circuit on real blocks of codes, and `logical_error_rate` measures how often it fails::
+
+    circuit = LogicalParser().parse(text)
+    logical_error_rate(circuit.program(rounds=3), noise=SD6NoiseModel(0.001))
+
+T gates can be written down, but have no program yet. ``logicQcompiler.py`` starts one level lower,
+from blocks with explicit stabilizers.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..logical import Program
+    from .ldpc import CheckMatrices
 
 
 class CodeBlock:
@@ -200,8 +211,89 @@ class LogicalCircuit:
             self._MGT_handles.remove(gate._magic_T_handle)
         self.gates.append(gate)
 
+    def program(
+        self,
+        rounds: int | None = None,
+        families: Mapping[str, Callable[[int], CheckMatrices]] | None = None,
+        **settings: Any,
+    ) -> Program:
+        """The circuit on real blocks of codes, for `logical_error_rate`, `diagnose` and `compare`.
+
+        Every block begins in logical 0. The gates are transversal, and after each of them the checks of
+        all blocks are measured. As in every `Program`, the detectors and the products of outcomes that
+        are certain are found, the gates are proved, and a block that is not measured is tested at the end.
+
+        Args:
+            rounds: So often are the checks measured after every gate. By default the largest distance.
+            families: What the code families are, as functions of the distance:
+                ``{"mine": codes.color_code}``. Known are "surface" (with d^2 data qubits, or with
+                d^2 + (d - 1)^2), "color" and "toric".
+            settings: For `Program`, such as ``scheme="flag"``.
+
+        Raises:
+            ValueError: If a gate has no transversal form on these blocks, or if it is a T gate.
+        """
+        from ..logical import Program
+
+        program = Program(**settings)
+        codes = {name: _code(block, families or {}) for name, block in self._blocks.items()}
+        rounds = max((b._d for b in self._blocks.values()), default=1) if rounds is None else rounds
+        now = {name: program.block(code, "0", name) for name, code in codes.items()}
+        fresh = set(now)
+        if now:
+            program.idle(rounds)
+        for gate in self.gates:
+            try:
+                if isinstance(gate, (LogicalT, DistillT, InjectT)):
+                    raise ValueError("a T gate has no program yet. docs/logical.md and docs/cultivation.md say how T states are made and tested")
+                names = [block._name for block, _ in gate.qubits]
+                if many := [name for name in names if codes[name].k > 1]:
+                    raise ValueError(f"{many[0]} has several logical qubits, and a transversal gate acts on all of them: write a Program for this")
+                if isinstance(gate, LogicalReset):
+                    if names[0] in fresh:
+                        continue
+                    if names[0] in now:
+                        raise ValueError(f"{names[0]} is still in use: measure it before the reset")
+                    now[names[0]] = program.block(codes[names[0]], "0", names[0])
+                    fresh.add(names[0])
+                elif gone := [name for name in names if name not in now]:
+                    raise ValueError(f"{gone[0]} was measured: reset it before it is used again")
+                elif isinstance(gate, LogicalMeasure):
+                    program.measure(now.pop(names[0]), "Z")
+                    continue
+                elif isinstance(gate, LogicalH):
+                    program.h(now[names[0]])
+                    if not _same(now[names[0]].code, codes[names[0]]):
+                        program.turn(now[names[0]])
+                else:
+                    program.cx(*(now[name] for name in names))
+                fresh -= set(names) if not isinstance(gate, LogicalReset) else set()
+                program.idle(rounds)
+            except ValueError as error:
+                raise ValueError(f"{gate!r}: {error}") from None
+        return program
+
     def __repr__(self) -> str:
         return "".join(f"{gate!r}\n" for gate in self.gates)
+
+
+def _code(block: CodeBlock, families: Mapping[str, Callable[[int], CheckMatrices]]) -> CheckMatrices:
+    """The code of a block: the one of its family with this distance and these numbers of qubits."""
+    from .. import codes
+
+    known = {"surface": (codes.surface_code, codes.planar_code), "color": (codes.color_code,), "toric": (codes.toric_code,)}
+    makers = (families[block._type],) if block._type in families else known.get(block._type, ())
+    if not makers:
+        raise ValueError(f"the code family {block._type} is unknown: give it as families={{{block._type!r}: a function of the distance}}")
+    found = [make(block._d) for make in makers]
+    if same := [code for code in found if (code.n, code.k) == (block._n, block._k)]:
+        return same[0]
+    sizes = " or ".join(f"[{code.n},{code.k},{block._d}]" for code in found)
+    raise ValueError(f"there is no code {block!r} in the family {block._type}: at this distance it has {sizes}")
+
+
+def _same(a: CheckMatrices, b: CheckMatrices) -> bool:
+    return bool(a.hx.shape == b.hx.shape and (a.hx == b.hx).all() and (a.hz == b.hz).all())
 
 
 _QUBIT = r"(\w+)\s*\[\s*(\d+)\s*\]"

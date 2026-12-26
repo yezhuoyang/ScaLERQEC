@@ -92,6 +92,7 @@ SECTIONS = {
     "detectors": "how often every detector fires in all shots and in failing shots, those with the largest difference first",
     "observables": "in which part of the failures the decoder is wrong about every observable",
     "sizes": "how many faults the failures need",
+    "smallest": "the faults of the smallest logical error that no detector notices",
     "selection": "how the post-selection follows every kind of noise",
 }
 
@@ -336,7 +337,7 @@ def _summary(full: Mapping[str, Any], file: str | None) -> dict[str, Any]:
     """The most important parts of a diagnosis, in a few kB."""
     patterns = [{**row, "examples": row["examples"][:1]} for row in _rows(full, "patterns")[:SHOWN]]
     tables = {name: _rows(full, name)[:SHOWN] for name in ("steps", "qubits", "blocks") if full[name]}
-    more = {name: len(full[name]) for name in SECTIONS if full.get(name)}
+    more = {name: len(_rows(full, name)) for name in SECTIONS if full.get(name)}
     return {
         "format": "scalerqec diagnosis summary 1",
         **{"ler" if name == "value" else name: _short(x) if isinstance(x, float) else x for name, x in full["ler"].items()},
@@ -372,6 +373,8 @@ def _rows(full: Mapping[str, Any], section: str) -> list[dict[str, Any]]:
             }
             for row in rows
         ]
+    if section == "smallest":
+        return rows["faults"] if rows else []
     if section == "cells":
         return [{"qubit": q, "round": t, "in_cores": x} for q, t, x in sorted(rows, key=lambda row: -(row[2] or 0))]
     if section == "detectors":

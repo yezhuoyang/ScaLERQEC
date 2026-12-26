@@ -60,10 +60,34 @@ scalerqec.QEC.floquet module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.QEC.gadgets module
+----------------------------
+
+.. automodule:: scalerqec.QEC.gadgets
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.QEC.groups module
 ---------------------------
 
 .. automodule:: scalerqec.QEC.groups
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.growth module
+---------------------------
+
+.. automodule:: scalerqec.QEC.growth
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.layout module
+---------------------------
+
+.. automodule:: scalerqec.QEC.layout
    :members:
    :show-inheritance:
    :undoc-members:
@@ -152,6 +176,22 @@ scalerqec.QEC.surface module
 ----------------------------
 
 .. automodule:: scalerqec.QEC.surface
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.surgery module
+----------------------------
+
+.. automodule:: scalerqec.QEC.surgery
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.QEC.tracking module
+-----------------------------
+
+.. automodule:: scalerqec.QEC.tracking
    :members:
    :show-inheritance:
    :undoc-members:

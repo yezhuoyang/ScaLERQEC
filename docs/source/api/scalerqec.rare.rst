@@ -36,6 +36,14 @@ scalerqec.rare.cross\_check module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.rare.elimination module
+---------------------------------
+
+.. automodule:: scalerqec.rare.elimination
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.rare.estimate module
 ------------------------------
 
@@ -56,6 +64,14 @@ scalerqec.rare.experiment module
 --------------------------------
 
 .. automodule:: scalerqec.rare.experiment
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.rare.failures module
+------------------------------
+
+.. automodule:: scalerqec.rare.failures
    :members:
    :show-inheritance:
    :undoc-members:
@@ -88,6 +104,22 @@ scalerqec.rare.monte\_carlo module
 ----------------------------------
 
 .. automodule:: scalerqec.rare.monte_carlo
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.rare.orders module
+----------------------------
+
+.. automodule:: scalerqec.rare.orders
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.rare.sectors module
+-----------------------------
+
+.. automodule:: scalerqec.rare.sectors
    :members:
    :show-inheritance:
    :undoc-members:

@@ -35,7 +35,7 @@ This is the plan. To simulate a logical program today, write it with [`scalerqec
 
 | Language | Describes | Implemented |
 |---|---|---|
-| LogicQ | logical gates on blocks of a code family | parser and data structure (`logic.py`). It is not compiled to LogicQIR. |
+| LogicQ | logical gates on blocks of a code family | parser (`logic.py`), and `program()`, which makes a [`Program`](../../../docs/logical.md) with a circuit and a logical error rate. T gates can be written down only. |
 | LogicQIR | logical gates and QEC cycles on blocks with explicit checks | parser, and compiler to QStabIR (`logicQcompiler.py`) |
 | QStabIR | Pauli measurements, decoding and gates on physical qubits | The memory experiments of `StabCode` are compiled to Stim. Programs with `Decode` and `Correct` are text and Python objects only: nothing here simulates them. |
 
@@ -44,21 +44,24 @@ What a parser or compiler does not know, it refuses with the number of the line.
 ### LogicQ
 
 ```python
+from scalerqec import SD6NoiseModel, logical_error_rate
 from scalerqec.QEC.logic import LogicalParser
 
-circuit = LogicalParser().parse("""
+bell = LogicalParser().parse("""
 Type surface
 surface q1 [13,1,3]           # a block with n, k, d
 surface q2 [13,1,3]
 LogicalH q1[0]
 LogicalCNOT q1[0], q2[0]
-t0 = Distill15to1_T[d=25]     # a T state, for one InjectT
-InjectT q1[0], t0
 c[0] = LogicalMeasure q1[0]
+c[1] = LogicalMeasure q2[0]
 """)
-for gate in circuit.gates:
-    print(gate.type, gate.qubits)
+program = bell.program(rounds=3)     # real blocks, transversal gates, and 3 rounds of checks after every gate
+print(logical_error_rate(program, noise=SD6NoiseModel(0.001), seconds=10))      # the two outcomes must agree
 ```
+
+Every block begins in logical 0. The package proves that the circuit does what the logical gates say, and finds all detectors and the products of outcomes that are certain
+([docs/logical.md](../../../docs/logical.md)). `program(families={"mine": function})` takes codes of your own: a function from the distance to the code. A gate that is not transversal on its blocks is refused.
 
 | Statement | Meaning |
 |---|---|

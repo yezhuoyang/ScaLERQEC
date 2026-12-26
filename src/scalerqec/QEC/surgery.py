@@ -225,13 +225,19 @@ def _shape(code: CheckMatrices) -> tuple[int, int, bool] | None:
 
 
 def quarter_turn(code: CheckMatrices) -> tuple[CheckMatrices, Matrix]:
-    """The surface code with the checks of this one after a turn by 90 degrees, and the order of its data qubits."""
+    """The surface code with the checks of this one after a turn by 90 degrees, and the order of its data qubits. One that is not rotated is mirrored."""
     shape = _shape(code)
     if shape is None:
-        raise ValueError("only a surface code can be turned by itself: give the order of the data qubits")
+        try:
+            return CheckMatrices(code.hz, code.hx, None if code.schedule is None else code.schedule[::-1]), reflection(code)
+        except ValueError:
+            raise ValueError("only a surface code can be turned by itself: give the order of the data qubits") from None
     height, width, swapped = shape
+    if height % 2 == width % 2 == 0:
+        raise ValueError(f"a surface code with {height} x {width} data qubits looks different after a turn, because both numbers are even")
+    turns = 1 if width % 2 else -1  # to the left or to the right, so that X checks come to the places of Z checks
     code = _rectangle(code.n, width)
-    return CheckMatrices(code.hx, code.hz, code.schedule) if swapped else CheckMatrices(code.hz, code.hx, code.schedule[::-1]), np.rot90(np.arange(code.n).reshape(height, width)).ravel()
+    return CheckMatrices(code.hx, code.hz, code.schedule) if swapped else CheckMatrices(code.hz, code.hx, code.schedule[::-1]), np.rot90(np.arange(code.n).reshape(height, width), turns).ravel()
 
 
 def reflection(code: CheckMatrices) -> Matrix:
