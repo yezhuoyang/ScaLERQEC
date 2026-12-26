@@ -32,9 +32,7 @@ observables.
 from __future__ import annotations
 
 import copy
-from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from functools import cache
 from itertools import count, groupby
 from numbers import Integral
 from typing import Any, NamedTuple
@@ -42,8 +40,8 @@ from typing import Any, NamedTuple
 import numpy as np
 import stim
 
-from .QEC.families import surface_code
 from .QEC.ldpc import CheckMatrices, Cycle, Matrix, _checked, _proven, _x_then_z, logical_operators
+from .QEC.surgery import injection, joined, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, qubits
 
 __all__ = ["Block", "LogicalQubit", "Program"]
@@ -121,6 +119,7 @@ class Program:
     Attributes:
         blocks: The blocks that exist now.
         logical: The same program on perfect logical qubits, as a circuit of Stim.
+        postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors, and observables such as "L0".
     """
 
     def __init__(self, *, common_readout: bool | str = False) -> None:
@@ -131,7 +130,8 @@ class Program:
         self.logical = stim.Circuit()
         self._known = Tracker()
         self._lines: list[str] = []
-        self._records = self._qubits = self._k = 0  # outcomes, qubits and logical qubits so far
+        self._records = self._qubits = self._k = self._detectors = 0  # outcomes, qubits, logical qubits and detectors so far
+        self.postselected: list[int | str] = []
         self._busy: set[int] | None = set()  # the qubits that have something to do in the time step that is being written. None: it is full
         self._waiting: list[tuple[str, Matrix]] = []  # data qubits that must be reset before the next round
         self._ready: dict[str, tuple[int, str]] = {}  # with a common readout: the ancillas that were measured last, the line, and the basis
@@ -147,12 +147,14 @@ class Program:
 
         Args:
             code: Any CSS code, for example ``codes.surface_code(5)``.
-            state: "0" or "+": all its logical qubits begin in this state, which is prepared by a reset of all data qubits. None: the block is
-                an input of the program, in an unknown state.
+            state: "0" or "+": all its logical qubits begin in this state, which is prepared by a reset of all data qubits. "S": the state S|+>, which one
+                physical qubit brings with all its errors (injection). A text with one letter X, Y or Z for every data qubit: each begins in the
+                state +1 of this operator, and the logical state is what the checks make of it. None: the block is an input of the
+                program, in an unknown state.
             name: By default q0, q1, ...
         """
-        if state not in (None, "0", "+"):
-            raise ValueError(f'the state of a block must be "0", "+" or None for an unknown one, not {state!r}')
+        if not (state in (None, "0", "+", "S") or isinstance(state, str) and len(state) == code.n and {*state} <= {*"XYZ"}):
+            raise ValueError(f'the state of a block must be "0", "+", "S", None for an unknown one, or a letter X, Y or Z for each of the {code.n} data qubits, not {state!r}')
         name = f"q{next(i for i in count(len(self.blocks)) if all(b.name != f'q{i}' for b in self.blocks))}" if name is None else str(name)
         if any(b.name == name for b in self.blocks):
             raise ValueError(f"there is a block with the name {name} already")
@@ -173,6 +175,8 @@ class Program:
             known.logic += [Known(x, frozenset([first + i])) for i, x in enumerate(pairs)]
             known.checks |= {x: Certain(frozenset([first + 2 * k + i]), label) for i, (x, label) in enumerate(zip(patch.operators, patch.labels))}
             self.logical.append("I", range(block.first, block.first + k))
+        elif state not in ("0", "+"):
+            self._prepare(block, injection(code) if state == "S" else state)
         else:
             kind = "XZ".index("Z" if state == "0" else "X")
             self._waiting.append(("RX" if state == "+" else "R", patch.data))
@@ -181,6 +185,23 @@ class Program:
             self.logical.append("RX" if state == "+" else "R", range(block.first, block.first + k))
         self.blocks.append(block)
         return block
+
+    def _prepare(self, block: Block, letters: str) -> None:
+        """Every data qubit in a state of its own. The checks leave a logical state, which is found as in the circuit."""
+        patch, bases = block._patch, np.array(list(letters))
+        self._waiting += [("R" + letter * (letter != "Z"), patch.data[bases == letter]) for letter in "XYZ" if letter in letters]
+        single = {BITS[letter] << 2 * q: Certain(frozenset(), (q, "XZY".index(letter))) for q, letter in zip(patch.data.tolist(), letters)}
+        alone = Tracker()
+        alone.checks = dict(single)
+        alone.measure(patch.operators, range(len(patch.operators)), patch.labels, patch.logicals)
+        meaning, k = clashes(patch.logicals), block.k
+        swapped = [meaning(x.operator) for x in alone.logic]  # clashing with X_i is Z_i
+        paulis = [_pauli(bits >> k | (bits & (1 << k) - 1) << k, k) for bits in swapped]
+        letter = "_XYZ"[paulis[0][0]]
+        self.logical.append("R" + letter.strip("Z") if k == 1 else "R", range(block.first, block.first + k))
+        for op in stim.Tableau.from_stabilizers(paulis).to_circuit() if k > 1 else ():
+            self.logical.append(op.name, [block.first + t.value for t in op.targets_copy()])
+        self._known.checks |= single
 
     def _new(self, number: int) -> Matrix:
         self._qubits += number
@@ -220,6 +241,7 @@ class Program:
         for records, label in found:
             place = f"({label[0]}, 0, {label[1]})" if label else ""
             self._lines.append(f"DETECTOR{place} " + " ".join(f"rec[{r - self._records}]" for r in sorted(records)))
+            self._detectors += 1
 
     def _reset(self) -> None:
         for name, targets in self._waiting:
@@ -259,6 +281,7 @@ class Program:
             again = [f"DETECTOR({a}, 0, {kind}) rec[{r}] rec[{r - checks}]" for (a, kind), r in zip(labels, now)]
             lines += [f"REPEAT {rounds - 2} {{", *cycle.again(), *again, "SHIFT_COORDS(0, 1, 0)", "}"]
             self._records += (rounds - 2) * checks
+            self._detectors += (rounds - 2) * checks
             self._known.checks = {x: Certain(frozenset([self._records + r]), label) for x, r, label in zip(operators, now, labels)}
         before = len(lines)
         one(cycle.end())
@@ -331,7 +354,7 @@ class Program:
         self._mine(block)
         code, data = block.code, block.qubits
         if fold is None:
-            fold = np.arange(code.n) if np.array_equal(code.hx, code.hz) else _reflection(code)
+            fold = np.arange(code.n) if np.array_equal(code.hx, code.hz) else reflection(code)
         fold = np.asarray(fold)
         if fold.shape != (code.n,) or not np.array_equal(fold[fold], np.arange(code.n)):
             raise ValueError("fold must exchange pairs of data qubits: a list with fold[fold[q]] = q")
@@ -371,7 +394,7 @@ class Program:
         self._mine(block)
         old = block._patch
         if order is None:
-            code, order = _quarter_turn(old.code)
+            code, order = quarter_turn(old.code)
         else:
             code, order = old.code, np.asarray(order)
         if order.shape != (code.n,) or not np.array_equal(np.sort(order), np.arange(code.n)):
@@ -439,7 +462,7 @@ class Program:
                 links. So a strip of width d is smaller, but the distance of the circuit is only about d / 2 then.
         """
         products = [(product, *factors)] if isinstance(product, str) else [product, *factors]
-        joined, blocks = [], []
+        regions, blocks = [], []
         for kind, *some in products:
             some = [x if isinstance(x, LogicalQubit) else x[0] if isinstance(x, Block) and x.k == 1 else x for x in some]
             for x in some:
@@ -447,12 +470,14 @@ class Program:
                     raise TypeError(f"{x!r} is no logical qubit: a block with several needs a number, as in a[0]")
             if not isinstance(kind, str) or len(kind) != len(some) or kind not in ("X" * len(some), "Z" * len(some)) or not some:
                 raise ValueError(f'a product has one letter for each factor, all X or all Z, such as "ZZ" for two of them, not {kind!r} for {len(some)}')
-            blocks += [x.block for x in some]
-            joined.append((kind[0], some))
+            blocks += dict.fromkeys(x.block for x in some)
+            if len(set(some)) < len(some):
+                raise ValueError("a logical qubit is there twice")
+            regions.append((kind[0], some))
         self._mine(*blocks)
         patches = [b._patch for b in self.blocks if not any(b is x for x in blocks)]
         region: dict[int, str] = {}
-        for kind, some in joined:
+        for kind, some in regions:
             patch, extra = self._join(kind, some, width)
             patches.append(patch)
             region |= dict.fromkeys(extra.tolist(), "X" if kind == "Z" else "Z")
@@ -462,18 +487,16 @@ class Program:
         self._known.checks |= {BITS[x] << 2 * q: Certain(frozenset(), (q, "XZ".index(x))) for q, x in region.items()}
         self._rounds(patches, rounds)
         self._readout(region, [x for b in self.blocks for x in b._patch.logicals])
-        for kind, some in joined:
+        for kind, some in regions:
             self.logical.append("MPP", stim.target_combined_paulis([stim.target_pauli(x.block.first + x.index, kind) for x in some]))
 
     def _join(self, kind: str, some: list[LogicalQubit], width: int | None) -> tuple[_Patch, Matrix]:
         """One patch for all these blocks, and its new data qubits."""
-        blocks = [x.block for x in some]
-        key = kind, width, tuple(b._patch for b in blocks)
+        blocks = list(dict.fromkeys(x.block for x in some))
+        operators = [sum(b._patch.pairs["XZ".index(kind)][x.index] for x in some if x.block is b) % 2 for b in blocks]
+        key = kind, width, tuple((b._patch, row.tobytes()) for b, row in zip(blocks, operators))
         if key not in self._regions:
-            pieces = [_grid(b.code, kind) for b in blocks]
-            if None in pieces:
-                raise ValueError("a surgery needs surface codes, for now")
-            code, extra, old = _merged(kind, [b.code for b in blocks], pieces, width)
+            code, extra, old = joined(kind, [b.code for b in blocks], operators, width)
             new = self._new(extra)
             data = np.concatenate([*(b.qubits for b in blocks), new])
             ancillas = np.array([blocks[i]._patch.ancillas[j] if i >= 0 else -1 for i, j in old])
@@ -500,6 +523,15 @@ class Program:
             outcomes |= {q: (BITS[basis], self._records + i) for i, q in enumerate(mine)}
             self._records += len(mine)
         self._detect(self._known.read(outcomes, logicals))
+
+    def postselect(self, *what: str) -> None:
+        """Discard a shot if something in the program so far goes wrong: "detectors", if any of them fires, and "outcomes", if one of the logical
+        outcomes that are certain is wrong after the correction, as in a distillation. Without a word: both. The logical error rate is that of
+        the other shots, and `kept` in the answer says how many these are."""
+        if {*what} - {"detectors", "outcomes"}:
+            raise ValueError(f'post-selection is on "detectors", "outcomes" or both, not {what!r}')
+        new = [*range(self._detectors)] * ("outcomes" != "".join(what)) + [f"L{i}" for i in range(len(self._known.observables))] * ("detectors" != "".join(what))
+        self.postselected = list(dict.fromkeys([*self.postselected, *new]))
 
     # The result
 
@@ -592,9 +624,13 @@ def _patterns(circuit: stim.Circuit, k: int) -> list[int]:
     return [_pattern(output(i), k) for output in (tableau.x_output, tableau.z_output) for i in range(k)]
 
 
+def _pauli(pattern: int, k: int) -> stim.PauliString:
+    return stim.PauliString("".join("_XZY"[(pattern >> i & 1) + 2 * (pattern >> (k + i) & 1)] for i in range(k)))
+
+
 def _clifford(patterns: list[int], k: int) -> stim.Circuit:
     """Gates that do this."""
-    paulis = [stim.PauliString("".join("_XZY"[(p >> i & 1) + 2 * (p >> (k + i) & 1)] for i in range(k))) for p in patterns]
+    paulis = [_pauli(p, k) for p in patterns]
     return stim.Tableau.from_conjugated_generators(xs=paulis[:k], zs=paulis[k:]).to_circuit()
 
 
@@ -622,130 +658,3 @@ def _conjugation(layers: list[Layer]) -> Callable[[int], int]:
         return operator
 
     return image
-
-
-# Surface codes
-
-
-@cache
-def _rectangle(n: int, height: int) -> CheckMatrices:
-    return surface_code(height, n // height)
-
-
-def _shape(code: CheckMatrices) -> tuple[int, int, bool] | None:
-    """Height and width of a surface code, and whether its X and Z checks are exchanged."""
-    for height in range(2, code.n // 2 + 1):
-        if code.n % height == 0:
-            other = _rectangle(code.n, height)
-            for swapped in False, True:
-                if all(np.array_equal(ours, theirs) for ours, theirs in zip((code.hx, code.hz), other[:2][:: -1 if swapped else 1])):
-                    return height, code.n // height, swapped
-    return None
-
-
-def _quarter_turn(code: CheckMatrices) -> tuple[CheckMatrices, Matrix]:
-    """The surface code with the checks of this one after a turn by 90 degrees, and the order of its data qubits."""
-    shape = _shape(code)
-    if shape is None:
-        raise ValueError("only a surface code can be turned by itself: give the order of the data qubits")
-    height, width, swapped = shape
-    code = _rectangle(code.n, width)
-    return CheckMatrices(code.hx, code.hz, code.schedule) if swapped else CheckMatrices(code.hz, code.hx, code.schedule[::-1]), np.rot90(np.arange(code.n).reshape(height, width)).ravel()
-
-
-def _reflection(code: CheckMatrices) -> Matrix:
-    """The exchange of rows and columns in a product of one classical code with itself, such as the surface code that is not rotated."""
-    for m in range(2, code.n):
-        r = round((code.n - m * m) ** 0.5) if code.n >= m * m else -1
-        if r >= 0 and m * m + r * r == code.n:
-            fold = np.concatenate([np.arange(m * m).reshape(m, m).T.ravel(), m * m + np.arange(r * r).reshape(r, r).T.ravel()])
-            if {tuple(row) for row in code.hx[:, fold].tolist()} == {tuple(row) for row in code.hz.tolist()}:
-                return fold
-    raise ValueError("no way to fold this code is known: give the permutation of its data qubits that exchanges X and Z checks")
-
-
-# The corners of a face at the steps 1 to 4, as in `surface_code`, if the measured operator is a column
-MEASURED, OTHER = ((1, 1), (1, 0), (0, 1), (0, 0)), ((1, 1), (0, 1), (1, 0), (0, 0))
-
-
-def _grid(code: CheckMatrices, kind: str) -> tuple[Matrix, int] | None:
-    """The data qubits of a surface code in rows and columns, so that the logical operator of this kind is a column, and whether the checks of this
-    kind are the faces (r, c) with r + c even (0) or odd (1)."""
-    shape = _shape(code)
-    if shape is None:
-        return None
-    height, width, swapped = shape
-    grid = np.arange(code.n).reshape(height, width)
-    return (grid, 0) if (kind == "Z") != swapped else (grid.T, 1)
-
-
-def _merged(kind: str, codes: list[CheckMatrices], pieces: list[tuple[Matrix, int]], width: int | None) -> tuple[CheckMatrices, int, list[tuple[int, int]]]:
-    """Surface codes that are joined by a strip of new qubits, for the product of their logical operators of this kind.
-
-    The blocks lie on the left and on the right of the strip, in turns. The new checks of this kind are all faces with qubits of the strip. A qubit of the
-    strip is in two of them, and one at the edge of a block in one. So their product is that of the operators at these edges.
-
-    Returns the code, whose qubits are those of the blocks, one after the other, and the new ones, their number, and for each check the block and the number of
-    the check that it continues, or (-1, 0).
-    """
-    if width is None:
-        least = 2 * max(len(grid) for grid, _ in pieces) - 1 if len(pieces) > 2 else 1
-        for some in least, least + 1:  # one of them fits to the pattern of the faces
-            try:
-                return _merged(kind, codes, pieces, some)
-            except ValueError:
-                pass
-    at: dict[tuple[int, int], int] = {}  # place -> data qubit
-    ends, offset, first, edges = [0, 0], 0, [], set()
-    for i, (grid, parity) in enumerate(pieces):
-        side = i % 2
-        column = width if side else -grid.shape[1]
-        row = ends[side] + (ends[side] + column + parity) % 2
-        ends[side] = row + len(grid) + 1
-        first.append(row)
-        edges |= {offset + int(q) for q in grid[:, 0 if side else -1]}
-        at |= {(row + r, column + c): offset + int(q) for (r, c), q in np.ndenumerate(grid)}
-        offset += grid.size
-    rows = [r for r, _ in at]
-    strip = [(r, c) for r in range(min(rows), max(rows) + 1) for c in range(width)]
-    new = {place: offset + i for i, place in enumerate(strip)}
-
-    def face(r: int, c: int, corners: tuple[tuple[int, int], ...]) -> dict[int, int]:
-        """The qubits of a face, and when it has its gates with them."""
-        return {place[q]: step for step, (down, right) in enumerate(corners, 1) if (q := (r + down, c + right)) in place}
-
-    place = at | new
-    lonely = [q for q in strip if any(len(face(q[0] - a, q[1] - b, MEASURED)) == 1 for a, b in MEASURED if (q[0] - a + q[1] - b) % 2 == 0)]
-    for q in lonely:  # corners of the strip that would be measured alone
-        del new[q]
-    new = {q: offset + i for i, q in enumerate(new)}
-    place = at | new
-    faces = sorted({(r - a, c - b) for r, c in new for a, b in MEASURED})
-    measured = [face(r, c, MEASURED) for r, c in faces if (r + c) % 2 == 0]
-    times = Counter(q for check in measured for q in check)
-    if len(pieces) == 2 and first[0] != first[1] or times != Counter([*edges, *new.values(), *new.values()]):
-        raise ValueError(f"a strip of {width} columns does not fit between these blocks")
-    starts = np.cumsum([0, *(code.n for code in codes)])
-    which = "XZ".index(kind)
-    old: list[list[tuple[dict[int, int], tuple[int, int]]]] = [[], []]  # checks of the kind, and the others
-    for i, code in enumerate(codes):
-        for z, steps in enumerate(code.schedule):
-            for j, row in enumerate(steps):
-                old[z != which].append(({int(starts[i]) + int(q): int(row[q]) for q in np.flatnonzero(row)}, (i, j + z * len(code.hx))))
-    others = {frozenset(check): (check, origin) for check, origin in old[1]}
-    for r, c in faces:
-        if (r + c) % 2:
-            check = face(r, c, OTHER)
-            before = frozenset(q for q in check if q < offset)
-            if len(check) > 1 and all(len(check.keys() & m.keys()) % 2 == 0 for m in measured):
-                others[before or frozenset(check)] = check, others[before][1] if before in others else (-1, 0)
-    kinds = [[*old[0], *((m, (-1, 0)) for m in measured)], [*others.values()]]
-    matrices = []
-    for checks in kinds:
-        matrix = np.zeros((len(checks), offset + len(new)), np.int32)
-        for row, (check, _) in zip(matrix, checks):
-            row[list(check)] = list(check.values())
-        matrices.append(matrix)
-    order = (0, 1) if kind == "X" else (1, 0)
-    hx, hz = (matrices[i] for i in order)
-    return CheckMatrices((hx > 0).astype(np.uint8), (hz > 0).astype(np.uint8), (hx, hz)), len(new), [origin for i in order for _, origin in kinds[i]]

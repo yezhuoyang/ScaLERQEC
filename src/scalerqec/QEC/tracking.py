@@ -169,6 +169,12 @@ class Tracker:
             else:
                 found.append(Certain(before ^ {r}, label))
         left = [Known(operator, x.records) for operator, x in self.checks.items() if operator not in new and x.records is not None]
+        if fresh:
+            told = clashes(fresh)
+            products = self._commute([x for x in left if told(x.operator)], told)
+            left = [x for x in left if not told(x.operator)] + products
+        meaning = clashes(logicals)
+        lasting, left = split(left, meaning)  # what says something about the logical qubits, and products of the rest that say nothing about them
         if news and left:  # what was known may be a product of several checks that are new, each of which is random
             nearby, span, numbers = _Nearby(new), Span(), {r: i for i, r in enumerate(news)}
             for operator, before, _ in left:
@@ -176,13 +182,7 @@ class Tracker:
                 mine = [r for r in now or () if r in news]
                 if mine and span.add(sum(1 << numbers[r] for r in mine)):
                     found.append(Certain(before ^ now, news[mine[0]]))
-        if fresh:
-            told = clashes(fresh)
-            products = self._commute([x for x in left if told(x.operator)], told)
-            left = [x for x in left if not told(x.operator)] + products
         self.checks = new
-        meaning = clashes(logicals)
-        lasting = [x for x in left if meaning(x.operator)]
         self.logic += lasting
         if fresh or lasting:
             self._settle(meaning)
@@ -219,10 +219,10 @@ class Tracker:
         products = self._commute(hurt, told)
         self.logic = [rest(x) for x in self.logic]
         meaning = clashes(logicals)
-        for x in map(rest, products):
-            if meaning(x.operator):
-                self.logic.append(x)
-            elif x.operator:
+        lasting, products = split([rest(x) for x in products], meaning)
+        self.logic += lasting
+        for x in products:
+            if x.operator:
                 self.checks.setdefault(x.operator, Certain(x.records, None))
         self._settle(meaning)
         return found

@@ -68,6 +68,8 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         if (p, noise, decoder, postselect, workers, options) != (None, None, None, (), 1, {}):
             raise ValueError("an Experiment brings its noise, decoder, post-selection and workers with it: give them when you build it")
         return source
+    if isinstance(source, Program):
+        postselect = tuple(dict.fromkeys([*source.postselected, *postselect]))
     source, hint = _read(source), ""
     model = isinstance(source, stim.DetectorErrorModel)
     if p is not None or noise is not None:
