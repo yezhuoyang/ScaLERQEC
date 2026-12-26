@@ -32,8 +32,9 @@ observables.
 from __future__ import annotations
 
 import copy
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from itertools import chain, count, groupby
+from itertools import accumulate, chain, count, groupby
 from numbers import Integral
 from typing import Any, NamedTuple
 
@@ -45,7 +46,7 @@ from .QEC.ldpc import CheckMatrices, Cycle, Matrix, _checked, _proven, _x_then_z
 from .QEC.surgery import injection, joined, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, qubits
 
-__all__ = ["Block", "LogicalQubit", "Program"]
+__all__ = ["Block", "Cost", "LogicalQubit", "Program", "cost"]
 
 Layer = tuple[str, Matrix]  # the name of a gate, and a row of qubits for each time that it is used
 LETTER = {bits: letter for letter, bits in BITS.items()}
@@ -56,6 +57,53 @@ class LogicalQubit(NamedTuple):
 
     block: Block
     index: int
+
+
+class Cost(NamedTuple):
+    """What a circuit needs. A qubit counts from its reset to its last measurement before the next reset, so qubits that are reset can be used again by others.
+
+    Attributes:
+        qubits: So many are in use at the same time, at most.
+        ticks: The time steps of the circuit.
+        volume: Qubits times time steps, summed over all qubits that are in use.
+    """
+
+    qubits: int
+    ticks: int
+    volume: int
+
+    def __str__(self) -> str:
+        return f"{self.qubits} qubits at the same time, {self.ticks} time steps, volume {self.volume}"
+
+
+def cost(circuit: stim.Circuit) -> Cost:
+    """What a circuit needs, see `Cost`. Perfect measurements with the tag "ideal", which end a test, cost nothing."""
+    ends: dict[int, int] = {}
+    begin: dict[int, int] = {}
+    change: Counter[int] = Counter()
+
+    def close(q: int) -> None:
+        if q in begin:
+            change[begin.pop(q)] += 1
+            change[ends[q] + 1] -= 1
+
+    tick = 0
+    for op in circuit.flattened():
+        tick += op.name == "TICK"
+        data = stim.gate_data(op.name)
+        if op.tag == "ideal" or data.is_noisy_gate and not data.produces_measurements or op.name in ("TICK", "QUBIT_COORDS", "DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS"):
+            continue
+        for q in {t.value for t in op.targets_copy() if not (t.is_combiner or t.is_measurement_record_target or t.is_sweep_bit_target)}:
+            if data.is_reset and not data.produces_measurements:
+                close(q)
+            begin.setdefault(q, tick)
+            ends[q] = tick
+    for q in [*begin]:
+        close(q)
+    if not change:
+        return Cost(0, 0, 0)
+    used = list(accumulate(change[t] for t in range(max(change) + 1)))
+    return Cost(max(used), sum(u > 0 for u in used), sum(used))
 
 
 class Block:
@@ -550,6 +598,10 @@ class Program:
         self.postselected = list(dict.fromkeys([*self.postselected, *new]))
 
     # The result
+
+    def cost(self) -> Cost:
+        """How many qubits the program needs at the same time, and for how long."""
+        return cost(self.circuit())
 
     def circuit(self) -> stim.Circuit:
         """The circuit, with detectors and observables. The outputs are measured perfectly; the program can go on after this."""

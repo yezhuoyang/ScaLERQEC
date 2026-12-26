@@ -16,6 +16,7 @@
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
 * :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
 * :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice surgery
+* :func:`distill`: magic state factories, as a part of such a program
 * :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
 * :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as interactive curves, and the size for a target
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
@@ -36,7 +37,7 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, comparison, curves, decoding, diagnosis, leakage, logical, qepg, rare, sampling, util
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, comparison, curves, decoding, diagnosis, factories, leakage, logical, qepg, rare, sampling, util
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from .decoding import Decoder
     from .diagnosis import Diagnosis, diagnose
     from .equivalence import Match, Verdict, protects, same_experiment
+    from .factories import distill
     from .logical import Program
     from .Monte import MonteLDPC, MonteLERcalc
     from .QEC import (
@@ -58,7 +60,7 @@ if TYPE_CHECKING:
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "comparison", "curves", "decoding", "diagnosis", "leakage", "logical", "qepg", "rare", "sampling", "util")
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "comparison", "curves", "decoding", "diagnosis", "factories", "leakage", "logical", "qepg", "rare", "sampling", "util")
 _HOME = {
     name: module
     for module, names in {
@@ -77,6 +79,7 @@ _HOME = {
         "decoding": "Decoder",
         "diagnosis": "Diagnosis diagnose",
         "equivalence": "Match Verdict protects same_experiment",
+        "factories": "distill",
         "logical": "Program",
         "sampling": "CompiledDetectorSampler FaultModel",
         "thresholds": "Threshold threshold",
@@ -152,6 +155,8 @@ __all__ = [
     "decoding",
     "diagnose",
     "diagnosis",
+    "distill",
+    "factories",
     "labeled_circuit_latex",
     "leakage",
     "logical",
