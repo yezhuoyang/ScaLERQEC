@@ -14,6 +14,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   for rare events where that needs too many shots, and checks the result with a second method. The answer has a 95 % interval, the
   reason for the choice, and the checks. It keeps its time limit, also with a slow decoder of your own, says when its precision holds
   only under a condition, and refuses inputs that cannot work with one sentence. [docs/automatic.md](docs/automatic.md)
+- A comparison with Stim and sinter on the same circuits, with the same decoder and the same cores: counting failures is 1.9 to 3.1 times faster on one core, and both find the same rates.
+  [docs/speed.md](docs/speed.md#against-stim-and-sinter-together)
 - `scalerqec.rare`: independent methods for logical error rates that are too small for simulation: stratified sampling, an unbiased
   ladder that deletes faults one by one, splitting, importance sampling, and shots built around the smallest failing sets of
   faults. `cross_check` runs several of them and compares. Their intervals were calibrated against exact values.
@@ -35,7 +37,7 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - Post-selection on more than numbers of detectors: on tags (`postselect="flag"`, and `"detectors"` for all of them), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
   complementary gap, with matching and with BP+OSD). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
 - `Program`: logical operations on blocks of any CSS code, as a sequence of short commands: transversal gates, lattice surgery, measurements of logical products, injection, growth. Detectors and observables are
-  found, and the finished circuit is proved to have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels: `distill` works inside `distill`),
+  found, and the finished circuit is checked: it must have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels: `distill` works inside `distill`),
   and `Program.cost` counts qubits and time steps. [docs/logical.md](docs/logical.md)
 - `Program.surgery(..., region=code)` takes a joined code of your own, and refuses it unless it measures the product and nothing else.
 - LogicQ runs: `LogicalParser().parse(text).program()` turns a text with logical gates on named blocks into such a program.

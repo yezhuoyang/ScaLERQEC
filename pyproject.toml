@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "scalerqec"
 version = "1.2.0"
-description = "Logical error rates of quantum error-correcting circuits, however small they are"
+description = "Scalable, faster, and reliable testing of quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
 ]

@@ -48,7 +48,9 @@ html_static_path = ["_static"]
 html_css_files = ["site.css"]
 html_extra_path = ["_extra"]
 html_favicon = "_static/favicon.svg"
+html_logo = "../Figures/logo.svg"
 html_theme_options = {
+    "sidebar_hide_name": True,  # the logo has it
     "source_repository": "https://github.com/yezhuoyang/ScaLERQEC/",
     "source_branch": "main",
     "source_directory": "docs/",
@@ -71,7 +73,7 @@ PAGES |= {
     path.relative_to(ROOT).as_posix(): path.relative_to(ROOT).as_posix()
     for path in (ROOT / "tutorials").glob("*/*.ipynb")
 }
-IMAGES = {".png", ".svg"}
+IMAGES = {".gif", ".png", ".svg"}
 LINK = re.compile(r'(\]\(|(?:src|href|srcset)=\\?")([^)"\\\s#]+)')
 
 
