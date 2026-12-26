@@ -904,6 +904,15 @@ def test_check_without_noise_uses_a_usual_one():
     )
 
 
+def test_a_random_detector_is_one_problem():
+    """The comparison with the code has nothing to add, and said so in half a sentence of Stim."""
+    circuit = codes.surface_code(3).memory(3)
+    circuit.append("DETECTOR", [stim.target_rec(-1)])
+    result = tasks.check(str(circuit), code="surface_code(3)")
+    assert len(result["problems"]) == 1 and "random (D24;" in result["problems"][0]
+    assert not result["code"]["right"] and "Stim" not in result["text"]
+
+
 @pytest.mark.parametrize(
     ("circuit", "said"),
     [

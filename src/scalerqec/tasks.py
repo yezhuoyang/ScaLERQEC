@@ -62,7 +62,7 @@ from .curves import Curves, per_round
 from .curves import sweep as _sweep
 from .decoding import SeparateXZ
 from .diagnosis import Change, Diagnosis, _reweighted, _short
-from .equivalence import protects, same_experiment
+from .equivalence import Verdict, protects, same_experiment
 from .expressions import (
     MODELS,
     NOISE,
@@ -1538,7 +1538,7 @@ def check(
         "decoder": None,
         "distance": None,
     }
-    circuit = case.circuit
+    circuit, random = case.circuit, ""
     if not case.facts["observables"]:
         problems.append(
             "There is no logical observable, so nothing can fail: say with OBSERVABLE_INCLUDE "
@@ -1557,8 +1557,8 @@ def check(
             "time_steps": ideal.num_ticks,
             "operations": {name: n for name, n in gates.items() if name not in silent},
         }
-        if problem := _random(ideal):
-            problems.append(problem)
+        if random := _random(ideal):
+            problems.append(random)
         elif case.options["noise"] is None and circuit == ideal:
             notes.append(
                 "The circuit has no noise. What is said about noise and distance is for SD6 noise "
@@ -1572,9 +1572,13 @@ def check(
         wanted = read(code)
         if not isinstance(wanted, CheckMatrices):
             raise ValueError(f"{code!r} is no code with X checks and Z checks")
-        verdict = protects(circuit, wanted)
+        verdict = (
+            Verdict(False, "some of its detectors or observables are random")
+            if random
+            else protects(circuit, wanted)
+        )
         result["code"] = {"right": bool(verdict), "reason": verdict.reason}
-        if not verdict:
+        if not verdict and not random:
             problems.append(f"The circuit is no memory of {code}: {verdict.reason}.")
         case.code = (case.code or wanted) if verdict else None
     if works:
