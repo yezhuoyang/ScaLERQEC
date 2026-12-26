@@ -89,20 +89,14 @@ circuit = """
     M 0
     OBSERVABLE_INCLUDE(0) rec[-1]
 """
-model = LinearNoiseModel(circuit, reference_p=0.2)  # the rates are 1, 2 and 3
-decoder = lambda detectors: np.zeros(
-    (len(detectors), 1)
-)  # there are no detectors: it always says "not flipped"
+model = LinearNoiseModel(circuit, reference_p=0.2)     # the rates are 1, 2 and 3
+decoder = lambda detectors: np.zeros((len(detectors), 1))  # there are no detectors: it always says "not flipped"
 
 p = 0.001
 exact = model.enumerate_histories(decoder, p)["ler"]
-at_reference = model.enumerate_histories(decoder, 0.2)[
-    "conditional_ler"
-]  # the failing share of every weight at p = 0.2
+at_reference = model.enumerate_histories(decoder, 0.2)["conditional_ler"]   # the failing share of every weight at p = 0.2
 by_weight = at_reference @ model.weight_distribution(p)
-print(
-    f"exact {exact:.7f}, (38 p - 32 p^2) / 15 = {(38 * p - 32 * p**2) / 15:.7f}, by weight {by_weight:.7f}"
-)
+print(f"exact {exact:.7f}, (38 p - 32 p^2) / 15 = {(38 * p - 32 * p**2) / 15:.7f}, by weight {by_weight:.7f}")
 ```
 
 ```text

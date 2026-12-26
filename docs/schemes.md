@@ -66,12 +66,12 @@ from scalerqec import Program
 p = Program(scheme="superdense")
 a, b = p.block(codes.color_code(3), "0"), p.block(codes.color_code(3), "+")
 p.idle(2)
-p.cx(b, a)  # a transversal gate
-p.idle(1, a, scheme="steane")  # one block, in another way
+p.cx(b, a)                       # a transversal gate
+p.idle(1, a, scheme="steane")    # one block, in another way
 p.idle(1)
 p.measure(a, "Z")
 p.measure(b, "Z")
-p.postselect("verify")  # the blocks that were prepared for "steane"
+p.postselect("verify")           # the blocks that were prepared for "steane"
 print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=10))
 ```
 
@@ -81,16 +81,14 @@ Steane's method without any verification:
 ```python
 from scalerqec import schemes
 
-
 def steane_round(p, blocks):
     for block in blocks:
         plus, zero = p.block(block.code, "+"), p.block(block.code, "0")
-        p.idle(1, plus, zero)  # one round of checks projects them into the code
-        p.cx(block, plus)  # copies the X errors of the data to `plus`
-        p.cx(zero, block)  # and the Z errors to `zero`
+        p.idle(1, plus, zero)    # one round of checks projects them into the code
+        p.cx(block, plus)        # copies the X errors of the data to `plus`
+        p.cx(zero, block)        # and the Z errors to `zero`
         p.measure(plus, "Z")
         p.measure(zero, "X")
-
 
 mine = schemes.OnBlocks(steane_round, name="my Steane")
 circuit = codes.color_code(3).memory(rounds=3, scheme=mine)
@@ -111,7 +109,6 @@ def with_flag(w):  # w is the ancilla, and w + 1 its flag
     data = " ".join(f"{w} {q}" for q in range(w))
     return f"RX {w}\nR {w + 1}\nCX {w} {w + 1} {data} {w} {w + 1}\nMX {w}\nM {w + 1}"
 
-
 circuit = codes.surface_code(3).memory(rounds=3, scheme=with_flag)
 ```
 
@@ -122,7 +119,6 @@ alone. The proof also finds the outcomes that are certain, such as that of the f
 def forgets_the_last(w):
     data = " ".join(f"{w} {q}" for q in range(w - 1))
     return f"RX {w}\nCX {data}\nMX {w}"
-
 
 try:
     codes.surface_code(3).memory(rounds=3, scheme=forgets_the_last)
@@ -155,21 +151,11 @@ from scalerqec.postselection import Discard, gap_below, more_than
 circuit = codes.surface_code(3).memory(rounds=3, basis="Z", scheme="flag")
 noise = SD6NoiseModel(0.001)
 
-
 def two_at_once(events):
     return events.sum(axis=1) >= 2
 
-
-for condition in (
-    "flag",
-    more_than(1, "flag"),
-    Discard(two_at_once, "flag"),
-    gap_below(15),
-    [more_than(1, "flag"), gap_below(15)],
-):
-    answer = logical_error_rate(
-        circuit, noise=noise, decoder="pymatching", postselect=condition, scales=(1, 0.1), seconds=5
-    )
+for condition in ("flag", more_than(1, "flag"), Discard(two_at_once, "flag"), gap_below(15), [more_than(1, "flag"), gap_below(15)]):
+    answer = logical_error_rate(circuit, noise=noise, decoder="pymatching", postselect=condition, scales=(1, 0.1), seconds=5)
     print(answer.ler, answer.kept, answer.at(0.1).ler, answer.at(0.1).kept)
 ```
 

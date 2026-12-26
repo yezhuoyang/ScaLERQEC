@@ -23,14 +23,10 @@ from scalerqec import Scaler
 scaler = Scaler(time_budget=10)
 scaler.calculate_LER_from_file("stimprograms/surface/surface5", pvalue=0.001, codedistance=5)
 
-curve = scaler.get_model()  # a ScurveModel
-print(
-    curve.is_fitted, curve.t + 1
-)  # whether there is a curve, and the number of faults with which it begins
+curve = scaler.get_model()                  # a ScurveModel
+print(curve.is_fitted, curve.t + 1)         # whether there is a curve, and the number of faults with which it begins
 print(curve.predict(6), curve.interval(6))  # f(6), and its 95 % interval
-print(
-    scaler.extrapolation
-)  # the logical error rate if only the strata with frequent failures were known
+print(scaler.extrapolation)                 # the logical error rate if only the strata with frequent failures were known
 ```
 
 The sweet spot is the smallest n with which at least one shot in a hundred fails, so failures can be counted directly from there on. `Scaler(gamma=0.2)` moves it to 5 %, `gamma=2` to 0.5 %. The value in `scaler.extrapolation` comes from a curve that saw the strata from the sweet spot upwards only. It is printed for comparison, with a warning if it contradicts the measurement.

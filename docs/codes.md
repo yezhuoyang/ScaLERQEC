@@ -41,11 +41,11 @@ A code over a group is written with the elements of the group. This is a lifted 
 the matrix of arXiv:2308.08648:
 
 ```python
-(x,) = codes.cyclic(16).generators
+x, = codes.cyclic(16).generators
 powers = [[0, 0, 0, 0, 0], [0, 2, 4, 7, 11], [0, 3, 10, 14, 15]]
 a = [[x**i for i in row] for row in powers]
 b = [[x**-i for i in row] for row in powers]  # the inverse elements
-print(codes.lifted_product(a, b))  # n = 544, k = 80
+print(codes.lifted_product(a, b))             # n = 544, k = 80
 ```
 
 The group need not be abelian. `semidirect`, `direct_product`, `dihedral`, `symmetric`, `alternating`, `permutation_group` and `Group`, which
@@ -54,7 +54,7 @@ takes a multiplication table, make groups. This is a [[42,4,6]] code over the gr
 ```python
 c, y = codes.semidirect(codes.cyclic(7, "c"), codes.cyclic(3, "y"), 2).generators
 code = codes.two_block_code(1 + c**2 * y + c**5 * y**2, 1 + c**3 * y + c**6 * y**2)
-print(code, code.distance_bounds())  # (6, 6): the distance is 6
+print(code, code.distance_bounds())           # (6, 6): the distance is 6
 ```
 
 ### Circuits
@@ -74,10 +74,8 @@ with a perfect reference qubit, the first and the last round are perfect, and th
 from scalerqec import decoding
 
 circuit = codes.bicycle_code("[[72,12,6]]").memory(rounds=6, basis="XZ")
-answer = logical_error_rate(
-    circuit, noise=SD6NoiseModel(0.004), decoder=decoding.SeparateXZ, seconds=10
-)
-print(answer.ler, answer.ler / 6)  # per shot, and about per round
+answer = logical_error_rate(circuit, noise=SD6NoiseModel(0.004), decoder=decoding.SeparateXZ, seconds=10)
+print(answer.ler, answer.ler / 6)             # per shot, and about per round
 ```
 
 `decoding.SeparateXZ` is the usual decoder of these papers: it decodes the X checks and the Z checks apart. Without `decoder=`, all
@@ -87,7 +85,7 @@ Two simpler models have no gates:
 
 ```python
 code = codes.toric_code(5)
-capacity = code.code_capacity("X_ERROR(0.08)", basis="Z")  # perfect measurements
+capacity = code.code_capacity("X_ERROR(0.08)", basis="Z")                       # perfect measurements
 phenomenological = code.phenomenological(rounds=5, data="DEPOLARIZE1(0.02)", readout=0.02)
 for circuit in (capacity, phenomenological):
     print(logical_error_rate(circuit, seconds=5))
@@ -101,17 +99,12 @@ these you write the layers, and `MeasurementCode` finds the stabilizers, the log
 ```python
 from scalerqec import EM3NoiseModel
 
-patch = codes.planar_honeycomb_code(6, 9)  # arXiv:2202.11845
+patch = codes.planar_honeycomb_code(6, 9)                    # arXiv:2202.11845
 print(patch)
 print(logical_error_rate(patch.memory(steps=30), noise=EM3NoiseModel(0.002), seconds=10))
 
 # The Bacon-Shor code on 3 x 3 qubits. The two layers of XX, and then of ZZ, are its gauge operators.
-layers = [
-    ["X0*X3", "X1*X4", "X2*X5"],
-    ["X3*X6", "X4*X7", "X5*X8"],
-    ["Z0*Z1", "Z3*Z4", "Z6*Z7"],
-    ["Z1*Z2", "Z4*Z5", "Z7*Z8"],
-]
+layers = [["X0*X3", "X1*X4", "X2*X5"], ["X3*X6", "X4*X7", "X5*X8"], ["Z0*Z1", "Z3*Z4", "Z6*Z7"], ["Z1*Z2", "Z4*Z5", "Z7*Z8"]]
 shor = codes.MeasurementCode(layers)
 print(shor.k, shor.stabilizers)
 ```
@@ -129,19 +122,15 @@ gates that keep this bias:
 ```python
 from scalerqec import CustomNoiseModel
 
-
 def biased(p, eta=100):
     z, other = p / 3, p / (3 * eta)
     return CustomNoiseModel(
-        after={
-            "two-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",  # on each of the two qubits
-            "one-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",
-            "reset": f"FLIP({p})",
-        },
+        after={"two-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",     # on each of the two qubits
+               "one-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",
+               "reset": f"FLIP({p})"},
         before={"measurement": f"FLIP({p})"},
         idle=f"PAULI_CHANNEL_1({other}, {other}, {z})",
     )
-
 
 print(biased(0.001).apply(codes.surface_code(3).memory(rounds=1, basis="X"))[:12])
 ```
@@ -156,14 +145,12 @@ every size, and fits the usual scaling law, with an error and a measure of how w
 ```python
 from scalerqec import threshold
 
-
 def toric(d, p):
     return codes.toric_code(d).code_capacity(f"X_ERROR({p})", basis="Z")
 
-
 result = threshold(toric, sizes=(5, 7, 9), ps=(0.05, 0.2), shots=20_000)
-print(result)  # near 0.103, the value of matching for this noise
-result.save("toric.json")  # Threshold.load reads it; result.plot() draws it
+print(result)                  # near 0.103, the value of matching for this noise
+result.save("toric.json")      # Threshold.load reads it; result.plot() draws it
 ```
 
 The function may return anything that `logical_error_rate` accepts, and `decoder=` takes the same decoders. So one can compare
@@ -192,23 +179,8 @@ from scalerqec import protects
 
 code = codes.surface_code(3)
 print(protects(codes.with_cz(code.memory(rounds=3)), code))
-from_the_right = [
-    2,
-    1,
-    0,
-    5,
-    4,
-    3,
-    8,
-    7,
-    6,
-]  # the same code, but the qubits of each row have other numbers
-print(
-    protects(
-        code.memory(rounds=3),
-        codes.CheckMatrices(code.hx[:, from_the_right], code.hz[:, from_the_right]),
-    )
-)
+from_the_right = [2, 1, 0, 5, 4, 3, 8, 7, 6]          # the same code, but the qubits of each row have other numbers
+print(protects(code.memory(rounds=3), codes.CheckMatrices(code.hx[:, from_the_right], code.hz[:, from_the_right])))
 ```
 
 ```text
@@ -226,7 +198,7 @@ from scalerqec import same_experiment
 mine = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(rounds=3))
 other = SD6NoiseModel(0.001).apply(codes.with_cz(codes.surface_code(3).memory(rounds=3)))
 print(same_experiment(mine, mine.copy()))
-print(same_experiment(mine, other))  # other gates, other noise
+print(same_experiment(mine, other))          # other gates, other noise
 ```
 
 The observables may be chosen in another way: a logical operator may differ by checks, and the observables of a code with several logical qubits

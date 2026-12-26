@@ -19,7 +19,7 @@ code.rounds = 3
 code.noisemodel = SD6NoiseModel(0.001)
 code.construct_circuit()
 
-print(code.stimcirc)  # a stim.Circuit, for any tool that reads one
+print(code.stimcirc)                    # a stim.Circuit, for any tool that reads one
 print(circuit_distance(code.stimcirc))  # 3
 ```
 
@@ -146,7 +146,7 @@ from scalerqec.QEC import distance_bounds
 code.scheme = "Standard"
 code.construct_circuit()
 print(circuit_distance(code.stimcirc))  # 2: hook errors of the bare ancillas
-print(distance_bounds(code.stimcirc))  # (2, 2): proven from both sides
+print(distance_bounds(code.stimcirc))   # (2, 2): proven from both sides
 ```
 
 `circuit_distance` works on every noisy Stim circuit. The result is exact for circuits that matching can
@@ -159,10 +159,8 @@ If it is only an upper bound, you get a warning, and `distance_bounds` gives the
 from scalerqec.QEC import IRAnalyzer
 
 ok, lines = IRAnalyzer(code).validate()
-print(ok)  # True
-print(
-    lines
-)  # ['[PASS] Commutation', '[PASS] Logical operators', '[PASS] Rounds', '[PASS] Distance']
+print(ok)     # True
+print(lines)  # ['[PASS] Commutation', '[PASS] Logical operators', '[PASS] Rounds', '[PASS] Distance']
 ```
 
 The distance is found by trying all Pauli operators. That is done up to n = 15; for larger codes the line
@@ -183,12 +181,8 @@ code.noisemodel = SD6NoiseModel(0.01)
 model = LinearNoiseModel.from_stabcode(code)
 decoder = Decoder(model.circuit_at(0.002), "bposd")
 result = model.sample_until_accuracy(
-    decoder,
-    [0.002, 0.005, 0.01],
-    relative_error=0.25,
-    confidence=0.99,
-    max_seconds=60,
-    seed=260927,
+    decoder, [0.002, 0.005, 0.01],
+    relative_error=0.25, confidence=0.99, max_seconds=60, seed=260927,
 )
 print(result.status, "after", result.shots, "random shots")
 for e in result.estimates:

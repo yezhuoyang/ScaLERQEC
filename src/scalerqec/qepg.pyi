@@ -37,7 +37,9 @@ class CliffordCircuit:
 class QEPGGraph:
     """Which detectors and observables every single fault flips. compile_QEPG() makes one from text."""
 
-    def __init__(self, circuit: CliffordCircuit, num_detector: SupportsIndex, num_noise: SupportsIndex) -> None:
+    def __init__(
+        self, circuit: CliffordCircuit, num_detector: SupportsIndex, num_noise: SupportsIndex
+    ) -> None:
         """The two numbers must be those of the circuit."""
     def backward_graph_construction(self) -> None:
         """Does nothing: the constructor has done the work. Kept for old programs."""
@@ -142,7 +144,9 @@ def return_detector_matrix(prog_str: str) -> list[list[bool]]:
     The columns are the detectors and, last, the observable.
     """
 
-def return_samples(prog_str: str, weight: SupportsIndex, shots: SupportsIndex, seed: SupportsIndex | None = None) -> list[list[bool]]:
+def return_samples(
+    prog_str: str, weight: SupportsIndex, shots: SupportsIndex, seed: SupportsIndex | None = None
+) -> list[list[bool]]:
     """Samples with errors at exactly `weight` sites; all sets of sites and all errors X, Y, Z are equally likely.
     Returns a list of `shots` lists of bool: the detectors and, last, the observable.
     """

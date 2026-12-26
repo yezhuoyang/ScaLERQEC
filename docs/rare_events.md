@@ -16,17 +16,10 @@ from scalerqec import rare
 
 p = 1e-3
 circuit = stim.Circuit.generated(
-    "surface_code:rotated_memory_z",
-    distance=5,
-    rounds=5,
-    after_clifford_depolarization=p,
-    before_round_data_depolarization=p,
-    before_measure_flip_probability=p,
-    after_reset_flip_probability=p,
+    "surface_code:rotated_memory_z", distance=5, rounds=5, after_clifford_depolarization=p,
+    before_round_data_depolarization=p, before_measure_flip_probability=p, after_reset_flip_probability=p,
 )
-experiment = rare.Experiment(
-    circuit
-)  # decoder: PyMatching if it suits the circuit, otherwise BP+OSD
+experiment = rare.Experiment(circuit)  # decoder: PyMatching if it suits the circuit, otherwise BP+OSD
 result = rare.ladder(experiment, seconds=10)
 print(result)
 print(result.at(0.1))  # a tenth of the noise, from the same samples
