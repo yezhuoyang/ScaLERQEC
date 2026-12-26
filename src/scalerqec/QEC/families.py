@@ -203,8 +203,8 @@ def quasi_cyclic_code(name: str, schedule: Any = "coloration") -> CheckMatrices:
     """A lifted product code of Xu et al., arXiv:2308.08648, over a cyclic group.
 
     The names are [[544,80,12]], [[714,100,16]], [[1020,136,20]] and [[1428,184,24]], as in the
-    paper. For the matrix that it prints for [[1020,136,20]] we find logical operators of weight 16.
-    The schedule of the paper, "coloration", has 20 steps with gates. "cardinal" has 11.
+    paper, and so are the distances in them: nothing here checks these. The schedule of the paper,
+    "coloration", has 20 steps with gates. "cardinal" has 11.
     """
     size, powers = _find(_QUASI_CYCLIC, name)
     (x,) = cyclic(size).generators
