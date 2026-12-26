@@ -10,18 +10,18 @@ import stim
 
 from scalerqec import NoiseModel, Program, SD6NoiseModel, codes, distill, logical_error_rate
 from scalerqec.rare import Elimination, Exact, Experiment, exact, monte_carlo
-from scalerqec.rare import elimination
-from scalerqec.rare.elimination import good_order
+from scalerqec.rare import orders
+from scalerqec.rare.orders import good_order
 
 from .small import Quiet, RandomCase, coin_toss, repetition, surface
 
 CULTIVATION = Path(__file__).parents[2] / "stimprograms" / "cultivation"
 
 
-@pytest.mark.parametrize("quick", [elimination.QUICK, 0], ids=["the detectors as they are", "another basis"])
+@pytest.mark.parametrize("quick", [orders.QUICK, 0], ids=["the detectors as they are", "another basis"])
 def test_it_agrees_with_the_law_of_the_outcomes(quick, monkeypatch):
     """Exclusive faults, coins, constant flips, several observables, any decoder, and detectors that discard next to others that are decoded."""
-    monkeypatch.setattr(elimination, "QUICK", quick)
+    monkeypatch.setattr(orders, "QUICK", quick)
     grouped = decoded = checked = never = 0
     for seed in range(300):
         case = RandomCase(seed, coins=seed % 3 == 0, postselect=True)
