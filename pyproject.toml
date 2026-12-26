@@ -49,6 +49,7 @@ dependencies = [
 [project.optional-dependencies]
 ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
 qiskit = ["qiskit", "qiskit-aer"]
+mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
 dev = [
     "pytest",
     "pytest-cov",
@@ -57,6 +58,9 @@ dev = [
     "twine",
     "stimbposd",
 ]
+
+[project.scripts]
+scalerqec = "scalerqec.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/yezhuoyang/ScaLERQEC"
@@ -68,7 +72,7 @@ Issues = "https://github.com/yezhuoyang/ScaLERQEC/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js"]
+scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
 
 [tool.cibuildwheel]
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
