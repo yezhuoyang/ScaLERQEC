@@ -10,7 +10,15 @@ import pytest
 import stim
 from scipy.stats import beta
 
-from scalerqec import Diagnosis, SD6NoiseModel, codes, diagnose, logical_error_rate, tasks
+from scalerqec import (
+    Diagnosis,
+    SD6NoiseModel,
+    SI1000NoiseModel,
+    codes,
+    diagnose,
+    logical_error_rate,
+    tasks,
+)
 from scalerqec.equivalence import Match
 from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
 
@@ -107,6 +115,7 @@ def test_the_facts_about_a_source(folder):
     assert _load(coins(0.1, 0.1)).facts == {
         "source": "a circuit as text",
         "rounds": None,
+        "common_readout": None,
         "qubits": 1,
         "detectors": 0,
         "observables": 1,
@@ -152,7 +161,7 @@ def test_magic_states(folder):
         ("surface_code(3)", {**SMALL, "decoder": "magic"}, "unknown decoder 'magic'"),
         ("nowhere.stim", {}, "there is no file"),
         ("nowhere.py", {}, "there is no file"),
-        (coins(0.1, 0.1), {"rounds": 3}, "a circuit has its own"),
+        (coins(0.1, 0.1), {"rounds": 3}, "a circuit is complete already"),
         ("H 0\nNOT_A_GATE 1", {}, "NOT_A_GATE"),
         (LEAKY, {"noise": "SD6", "p": 0.1}, "a noise model needs a circuit that Stim can read"),
         ("surface_code(3", SMALL, "cannot read"),
@@ -370,6 +379,52 @@ def test_warnings_reach_the_answer(folder):
         and result["report"] is None
         and "page" not in result
     )
+
+
+def test_all_ancillas_can_be_measured_together(folder):
+    """What SI1000 needs is an option of every task that builds a circuit from a code."""
+    noise = dict(noise="SI1000", p=0.002)
+    wanted = SI1000NoiseModel(0.002).apply(codes.surface_code(3).memory(3, common_readout=True))
+    text = tasks.circuit("surface_code(3)", rounds=3, common_readout=True, **noise)["circuit"]
+    assert stim.Circuit(text) == wanted
+    both = [
+        tasks.ler("surface_code(3)", rounds=3, common_readout=x, seconds=5, **noise)
+        for x in (True, False)
+    ]
+    assert both[0]["ler"] < 0.6 * both[1]["ler"]
+    assert both[0]["experiment"]["common_readout"] is True and not both[0]["warnings"]
+    assert "--common-readout" in " ".join(both[1]["warnings"])
+    told = tasks.check("surface_code(3)", rounds=3, common_readout=True, **noise)
+    assert told["ok"] and not any("common_readout" in x for x in told["notes"])
+    told = tasks.diagnose("surface_code(3)", rounds=3, common_readout=True, seconds=4, **noise)
+    assert not told["warnings"]
+    ask = dict(sizes=[3, 5], common_readout=True, noise="SI1000")
+    found = tasks.sweep("surface_code(d)", ps=[0.002], seconds=5, **ask)
+    assert found["points"][0]["ler"] < 0.6 * both[1]["per_round"]
+    found = tasks.threshold("surface_code(d)", ps=[0.002, 0.003, 0.004], shots=2000, **ask)
+    assert found["points"][0]["ler"] < 0.6 * both[1]["ler"]
+
+
+def test_only_codes_can_be_measured_together(folder):
+    for source, inside in (
+        ("surface_code(3).memory(3)", r"memory\(5, common_readout=True\)"),
+        ("p = Program()\na = p.block(surface_code(3))\np.idle(2)", r"Program\(common_readout=True"),
+        (coins(0.1, 0.1), "is complete already"),
+    ):
+        with pytest.raises(ValueError, match=inside):
+            tasks.circuit(source, common_readout=True)
+    variants = [
+        {"source": "surface_code(3)", "name": "together"},
+        {"source": "surface_code(3)", "common_readout": False, "name": "apart"},
+        {"source": "surface_code(3).memory(3)", "name": "text"},
+    ]
+    result = tasks.compare(
+        variants, rounds=3, common_readout=True, noise="SI1000", p=0.004, seconds=6
+    )
+    assert result["best"] == "together"
+    assert "common_readout is for codes: text stays as written." in result["notes"]
+    with pytest.raises(ValueError, match="^text: .* write common_readout into the expression"):
+        tasks.compare([variants[0], {**variants[2], "common_readout": True}], **SMALL)
 
 
 def test_a_warning_is_told_with_the_variants_that_it_is_about():
@@ -762,10 +817,14 @@ def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
         and len(result["smallest_error"]) == 2
     )
     assert (
-        any("Another order of the gates can help" in x for x in result["notes"])
+        any("another order of the gates" in x for x in result["notes"])
         and "the smallest logical error: " in result["text"]
     )
+    for hook in result["hooks"]:  # the last two of an ancilla are neighbours along the operator
+        assert sorted(hook["order"][-2:]) == hook["spreads_to"]
+        assert f"on the ancilla {hook['ancilla']} spreads to the data qubits" in result["text"]
     good = tasks.check(schedules[0], code="surface_code(3)", same_as=schedules[1])
+    assert "hooks" not in good
     assert (
         good["distance"]["circuit"] == [3, 3]
         and good["same_as"]["same"] is False
@@ -777,34 +836,47 @@ def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
     ]["same"]
 
 
-def test_check_says_that_a_detector_is_missing(folder, schedules):
-    """Then another order of the gates is no sure advice."""
+def without(circuit, gone):
+    """The circuit without some of its detectors."""
+    found, number = stim.Circuit(), 0
+    for op in circuit.flattened():
+        if op.name != "DETECTOR" or number not in gone:
+            found.append(op)
+        number += op.name == "DETECTOR"
+    return found
 
-    def without(path, *lost):
-        lines = str(stim.Circuit.from_file(path).flattened()).splitlines()
-        detectors = [i for i, line in enumerate(lines) if line.startswith("DETECTOR")]
-        lost = {detectors[k] for k in lost}
-        path = folder / "lost.stim"
-        path.write_text("\n".join(line for i, line in enumerate(lines) if i not in lost))
-        return str(path)
 
-    good, bad = schedules
-    assert not any("DETECTOR" in note for note in tasks.check(good)["notes"])
-    for lost, said, found in (
-        ([8], "1 sum of outcomes is certain without noise, but no detector compares it", 2),
-        ([20, 21, 22, 23], "4 sums of outcomes are certain without noise, but no detector", 1),
+def test_check_finds_missing_detectors():
+    """It does not blame the order of the gates for them, and its lines repair the circuit."""
+    whole = SD6NoiseModel(0.001).apply(codes.surface_code(3).memory(3))
+    for gone, distance in ({10}, 2), ({20, 21, 22, 23}, 1):
+        circuit = without(whole, gone)
+        result = tasks.check(str(circuit), code="surface_code(3)")
+        assert not result["ok"] and len(result["missing_detectors"]) == len(gone)
+        assert f"3 faults instead of {distance}" in " ".join(result["problems"])
+        said = " ".join(result["notes"])
+        assert "order of the gates" not in said
+        lost = f"but {distance} fault{'s' * (distance > 1)} in the circuit can make" in said
+        assert lost or not result["code"]["right"]  # then the code is no measure for it
+        assert "\n    DETECTOR rec[" in result["text"]
+        fixed = circuit + stim.Circuit("\n".join(result["missing_detectors"]))
+        again = tasks.check(str(fixed), code="surface_code(3)")
+        assert again["ok"] and again["distance"]["circuit"] == [3, 3]
+        assert "missing_detectors" not in again
+
+
+def test_check_does_not_invent_missing_detectors():
+    """Those that are left out on purpose are only a note, and products of many checks are none."""
+    one = tasks.check("surface_code(3).memory(3, detectors='Z')", noise="SD6", p=0.001)
+    assert one["ok"] and len(one["missing_detectors"]) == 8
+    assert "8 sums of outcomes are certain" in one["notes"][0] and "on purpose" in one["notes"][0]
+    for source in (
+        "surface_code(3).memory(3, basis='XZ')",
+        "toric_code(3).memory(3)",
+        "color_code(3).memory(2, scheme='steane')",
     ):
-        result = tasks.check(without(good, *lost))
-        assert result["distance"]["circuit"][1] == found
-        assert any(said in note and "a DETECTOR missing" in note for note in result["notes"])
-        # with the code, it is an error
-        problems = tasks.check(without(good, *lost), code="surface_code(3)")["problems"]
-        assert len(problems) == 1 and problems[0].endswith("is a DETECTOR missing?")
-    # one of an X check, in a memory of Z: the circuit is right, but the order need not be the cause
-    result = tasks.check(without(bad, 4), code="surface_code(3)")
-    assert result["code"]["right"] and result["distance"]["circuit"] == [2, 2]
-    (note,) = (note for note in result["notes"] if "has the distance 3, but 2 faults" in note)
-    assert "This can be the missing detector" in note and "order of the gates" not in note
+        found = tasks.check(source, noise="SD6", p=0.001)
+        assert found["ok"] and "missing_detectors" not in found, source
 
 
 def test_check_says_that_a_comparison_was_not_decided(monkeypatch):
@@ -816,18 +888,19 @@ def test_check_says_that_a_comparison_was_not_decided(monkeypatch):
     ]
 
 
-@pytest.mark.parametrize(
-    ("source", "code"),
-    [
-        ("toric_code(3).memory(2, 'XZ')", "toric_code(3)"),
-        ("toric_code(3).memory(2, 'X')", "toric_code(3)"),
-        ("bicycle_code('[[72,12,6]]').memory(2)", "bicycle_code('[[72,12,6]]')"),
-        ("surface_code(3).memory(2, 'XZ', scheme='flag')", "surface_code(3)"),
-    ],
-)
-def test_checks_that_depend_on_each_other_are_no_missing_detectors(source, code):
-    result = tasks.check(source, code=code, noise="SD6", p=0.001, distance=False)
-    assert result["ok"] and not any("DETECTOR" in note for note in result["notes"])
+def test_qubits_that_nothing_uses_do_not_count(folder):
+    facts = tasks.circuit("color_code(3).memory(3, scheme='steane')")
+    assert facts["qubits"] == 47
+    result = tasks.compare(
+        [
+            {"source": "color_code(3)", "rounds": 3},
+            {"source": "color_code(3).memory(3, scheme='knill')", "name": "knill"},
+        ],
+        noise="SD6",
+        p=0.002,
+        seconds=4,
+    )
+    assert any("knill: 53 (47 at the same time)" in x for x in result["notes"])
 
 
 def test_check_without_noise_uses_a_usual_one():
@@ -844,6 +917,15 @@ def test_check_without_noise_uses_a_usual_one():
             "same_as"
         ]["same"]
     )
+
+
+def test_a_random_detector_is_one_problem():
+    """The comparison with the code has nothing to add, and said so in half a sentence of Stim."""
+    circuit = codes.surface_code(3).memory(3)
+    circuit.append("DETECTOR", [stim.target_rec(-1)])
+    result = tasks.check(str(circuit), code="surface_code(3)")
+    assert len(result["problems"]) == 1 and "random (D24;" in result["problems"][0]
+    assert not result["code"]["right"] and "Stim" not in result["text"]
 
 
 @pytest.mark.parametrize(
@@ -922,6 +1004,7 @@ def test_check_compares_with_a_code():
         not result["ok"]
         and "is no memory of" in result["problems"][0]
         and result["code"]["right"] is False
+        and result["distance"] == {"circuit": [3, 3]}
     )
     with pytest.raises(ValueError, match="is no code with X checks"):
         tasks.check("surface_code(3)", rounds=3, code="cyclic(3)")

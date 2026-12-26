@@ -26,7 +26,7 @@ VIEWS.curves = (DATA, root) => {
     });
     return [h("h2", { text: "Logical error rates" }), h("p", { class: "lead", text: `Each point with its 95 % interval${T ? ", and the fitted curves. Below the crossing, larger codes are better" : ""}. An open triangle is an upper limit: no failure was seen.` }),
       h("div", { class: "card" }, h("div", { class: "bar" }, choice("Axes", { log: "Logarithmic", linear: "Linear in p" }, state.axes, (x) => { state.axes = x; draw("rates"); })),
-        lines(series, { width: 1040, height: 460, xlog: !linear, ylog: !linear || !T, xname: "strength of the noise p", marks: T ? [{ x: T.p, wide: T.error, text: "threshold" }] : [], label: per }))];
+        lines(series, { height: 460, xlog: !linear, ylog: !linear || !T, xname: "strength of the noise p", yname: per, marks: T ? [{ x: T.p, wide: T.error, text: "threshold" }] : [], label: per }))];
   }
 
   /* All sizes on one curve, if the variable is the distance to the threshold in units that depend on the size */
@@ -35,14 +35,14 @@ VIEWS.curves = (DATA, root) => {
     const series = sizes.map((d) => ({ name: name(d), colour: colour(d), points: DATA.points.filter((p) => p.size === d).map((p) => ({ ...shown(p), x: (p.p - T.p) * d ** (1 / T.nu) })) })), xs = series.flatMap((one) => one.points.map((p) => p.x)), a = Math.min(...xs), b = Math.max(...xs);
     const law = Array.from({ length: 60 }, (_, i) => a + ((b - a) * i) / 59).map((x) => ({ x, y: T.curve[0] + T.curve[1] * x + T.curve[2] * x * x }));
     return [h("h2", { text: "One curve for all sizes" }), h("p", { class: "lead", text: "Near a threshold, all sizes follow one curve if p is replaced by (p − threshold) × size^(1/ν). Points of small sizes that leave it say that larger codes are needed." }),
-      h("div", { class: "card" }, lines([...series, { name: "fit", colour: "var(--soft)", curve: law, dash: true }], { width: 1040, height: 330, ends: false, ylog: false, xname: "(p − threshold) × size^(1/ν)", label: "Scaling plot", xtext: (x) => number(x, 2) }))];
+      h("div", { class: "card" }, lines([...series, { name: "fit", colour: "var(--soft)", curve: law, dash: true }], { height: 330, ends: false, ylog: false, yname: per, xname: "(p − threshold) × size^(1/ν)", label: "Scaling plot", xtext: (x) => number(x, 2) }))];
   }
 
   function suppression() {
     if (DATA.trends.length < 2) return null;
     return [h("h2", { text: "What a larger code brings" }), h("p", { class: "lead", text: `By which factor the ${per} falls if the size grows by 2 (often called Λ), from a line through its logarithm. Below 1, a larger code is worse.` }),
       h("div", { class: "card" }, lines([{ name: "Λ", colour: SERIES[0], points: DATA.trends.map((t) => ({ x: t.p, y: t.factor, low: t.factor * Math.exp((-1.96 * t.error) / t.factor), high: t.factor * Math.exp((1.96 * t.error) / t.factor) })), curve: DATA.trends.map((t) => ({ x: t.p, y: t.factor })) }],
-        { width: 1040, height: 280, xlog: !T, xname: "strength of the noise p", marks: [{ y: 1, text: "no gain" }], label: "Suppression by a larger size" }))];
+        { height: 280, xlog: !T, xname: "strength of the noise p", yname: "factor for size + 2", marks: [{ y: 1, text: "no gain" }], label: "Suppression by a larger size" }))];
   }
 
   /* Which size reaches a target? */
@@ -54,8 +54,9 @@ VIEWS.curves = (DATA, root) => {
       text.textContent = plain(state.target);
       const far = Math.max(sizes.at(-1), ...few.map((t) => need(t).size).filter((d) => d < 200)), tint = (t) => ordered(few.indexOf(t), few.length);
       const series = few.map((t) => ({ name: `p = ${plain(t.p)}`, colour: tint(t), dash: true, curve: Array.from({ length: 50 }, (_, i) => sizes[0] + ((far - sizes[0]) * i) / 49).map((x) => ({ x, y: Math.exp(t.start + t.slope * x) })), points: DATA.points.filter((p) => p.p === t.p).map((p) => ({ x: p.size, y: p.ler, low: p.low, high: p.high })) }));
-      body.replaceChildren(h("div", { class: "card" }, lines(series, { width: 660, height: 360, xname: "size", ys: [state.target / 3, ...DATA.points.filter((p) => p.ler > 0 && few.some((t) => t.p === p.p)).map((p) => p.ler)], marks: [{ y: state.target, text: "target" }], label: `${per} against the size` })),
+      body.replaceChildren(h("div", { class: "card" }, lines(series, { height: 360, ends: false, xname: "size", yname: per, ys: [state.target / 3, ...DATA.points.filter((p) => p.ler > 0 && few.some((t) => t.p === p.p)).map((p) => p.ler)], marks: [{ y: state.target, text: "target" }], label: `${per} against the size` })),
         h("div", { class: "card" }, h("h3", { text: `Sizes for ${plain(state.target)} per ${DATA.unit}` }), h("table", {}, h("thead", {}, h("tr", {}, ["p", "Size", "Exactly", ""].map((x) => h("th", { text: x })))), h("tbody", {}, better.map((t) => { const n = need(t); return h("tr", {}, [plain(t.p), plain(n.size), `${n.exact.toFixed(1)} ± ${number(n.error, 1)}`, n.size > sizes.at(-1) ? "extrapolated" : "measured"].map((x) => h("td", { text: x }))); })))));
+      settle(body);
     };
     const input = h("input", { type: "range", min: 2, max: 20, step: 0.25, value: -Math.log10(state.target), style: "max-width:420px", "aria-label": "Target for the logical error rate", oninput: () => { state.target = 10 ** -Number(input.value); show(); } });
     show();

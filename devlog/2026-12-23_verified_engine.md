@@ -4,6 +4,8 @@
 **Branch:** `verified-engine` (from `main` at 0babdb7)
 **Author:** Claude (AI pair-programming assistant)
 
+The numbers in this entry are those of the day. [docs/scale.md](../docs/scale.md) and [docs/leakage.md](../docs/leakage.md) have the current ones.
+
 ## Objective
 
 1. An infrastructure that is verifiably correct and faster than Stim, also when both use many cores.

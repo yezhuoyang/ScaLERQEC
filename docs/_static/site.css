@@ -1,0 +1,4 @@
+/* Wide tables and the stored pages in the notebooks may scroll; the page itself never does. */
+.table-wrapper, .cell_output { overflow-x: auto; }
+.cell_output iframe { max-width: 100%; }
+article img { height: auto; }

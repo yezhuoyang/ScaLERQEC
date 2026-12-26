@@ -65,10 +65,20 @@ class Sample:
         """The faults of shot i in `events`."""
         return slice(self.ends[i], self.ends[i + 1])
 
-    @property
+    @cached_property
     def effective(self) -> float:
-        """The number of shots with equal weights that would say as much."""
-        return float(1 / (self.weights**2).sum())
+        """The number of independent shots with equal weights that would say as much.
+
+        With splitting, shots of a family have common ancestors. Then it is the number that fits to
+        the error of the mean number of faults.
+        """
+        most = float(1 / (self.weights**2).sum())
+        if self.method != "splitting":
+            return most
+        faults = self.counts.astype(float)
+        mean, error = (float(x[0]) for x in self.mean(faults))
+        spread = float(self.weights @ (faults - mean) ** 2)
+        return min(most, max(1.0, spread / error**2)) if error > 0 else most
 
     def total(self, values: np.ndarray) -> np.ndarray:
         """What every shot has if a fault of the column c counts as values[c]."""

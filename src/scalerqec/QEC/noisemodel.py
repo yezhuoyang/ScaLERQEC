@@ -489,7 +489,8 @@ class NoiseModel(_Model):
                 f"are measured or reset, and p_resonator_idle = "
                 f"{rate['p_resonator_idle']:g} hits them each time. "
                 "A circuit that measures and resets in time steps of their own has less of "
-                "this noise: css_memory(..., common_readout=True) writes such a one.",
+                "this noise: memory(..., common_readout=True), Program(common_readout=True) or, "
+                "on the command line, --common-readout writes such a one.",
                 stacklevel=2,
             )
         return noisy

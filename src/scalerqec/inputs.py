@@ -6,6 +6,8 @@ with a sentence that says what to do.
 
 from __future__ import annotations
 
+import difflib
+import inspect
 import os
 import re
 import warnings
@@ -148,10 +150,7 @@ def experiment(
         )
     extended = isinstance(source, str) and (info["leakage"] or not info["clifford"])
     if options and not extended:
-        raise TypeError(
-            f"unknown option {next(iter(options))!r}: options are for circuits with leakage or "
-            "non-Clifford gates"
-        )
+        raise TypeError(_unknown(next(iter(options))))
     try:
         if extended:
             e = _extended(source, decoder, postselect, workers, options)
@@ -195,6 +194,16 @@ def _length(model: stim.DetectorErrorModel) -> int:
         else 1
         for line in model
     )
+
+
+def _unknown(option: str) -> str:
+    """What to say about an option that nothing knows: perhaps it is misspelt."""
+    from .auto import logical_error_rate
+
+    names = [*inspect.signature(logical_error_rate).parameters][1:-1]
+    if close := difflib.get_close_matches(option, names, 1):
+        return f"unknown option {option!r}: did you mean {close[0]}?"
+    return f"unknown option {option!r}: options are for circuits with leakage or non-Clifford gates"
 
 
 def _extended(

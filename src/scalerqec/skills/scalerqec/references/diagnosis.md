@@ -1,7 +1,7 @@
 # How to read a diagnosis
 
 ```bash
-scalerqec diagnose "surface_code(5)" --rounds 5 --noise SI1000 --p 0.002 --seconds 30 --save d5.json --html d5.html
+scalerqec diagnose "surface_code(5)" --rounds 5 --noise SI1000 --common-readout --p 0.002 --seconds 30 --save d5.json --html d5.html
 scalerqec report d5.json --section patterns --limit 3
 scalerqec report d5.json --what-if "readout=0.5"
 ```
@@ -15,11 +15,13 @@ The first command samples failing shots and takes them apart. `report` only read
 * **power**: d ln(LER) / d ln(rate). All shares add up to the whole power. At low noise this is about (D + 1) / 2 for a circuit of distance D.
 * **factor_if_halved**: the LER is multiplied by this if only this kind of noise is halved. It is exact up to sampling, not a linear guess.
 * **share against rate**: `power / rate` is the harm per fault. A kind with a small rate and a large share sits at a bad place.
-* **core**: most faults in a failing shot are bystanders. What is left when all that can be spared are taken away is the core. `sizes`, `patterns` and `in_cores` count cores.
+* **core**: most faults in a failing shot are bystanders. They are taken away one by one as long as the shot fails, and what is left is the core. None of its faults can be spared, but the same shot can contain
+  a smaller set that fails. `sizes`, `patterns` and `in_cores` count cores.
 * **patterns**: kinds of cores, with examples: `CX (round 2, step 14): YY on qubits 10, 2` is the error YY after the CX on these two qubits in time step 14. `lines` are the
   numbers of the instructions in the circuit without loops, from 0. `detectors` are those that fire.
 * **steps**: the time steps of a round. A step that matters much more than others with the same gates is a hint at the order of the gates.
-* **qubits**, **blocks**: where the harm is. `blocks` are the parts of a logical program: memory blocks and surgeries.
+* **qubits**, **couplers**, **blocks**: where the harm is. `couplers` are pairs of qubits, for the noise of the gates between them, and `blocks` the parts of a logical program: memory blocks and surgeries.
+  The findings name a qubit, a pair, a round or a step only if it matters more than others like it beyond any chance.
 * **detectors**: `rate` in all shots, `in_failures` in failing ones.
 * **selection**: with post-selection, how much of the losses each kind of noise causes.
 
@@ -29,13 +31,14 @@ The first command samples failing shots and takes them apart. `report` only read
 |---|---|---|
 | `sizes` begins below (d + 1) / 2 for a code of distance d, and `check` says that the circuit has a smaller distance than the code | faults on ancillas spread along a logical operator ("hook errors") | look at `report --section smallest`: which gates make the chain? Then another order of these gates, see design. The CX faults in `patterns` name the ancillas |
 | `sizes` begins below D / 2 although the circuit has the distance D | the decoder is wrong about sets of faults that could be corrected | `--decoder bposd` or `correlated`; look at the warnings of `check` |
-| size 1 in `sizes` | one fault is enough: a missing detector, a wrong observable, or the wrong decoder | `check --code ...` |
-| "idle" or "idle during readout" leads | qubits wait too long | a schedule with fewer steps; readout of all ancillas at once if waiting costs most then (`common_readout=True`), or the opposite |
+| size 1 in `sizes` | one fault is enough: a missing detector, a wrong observable, or the wrong decoder | `check --code ...`, which writes the missing `DETECTOR` lines |
+| "idle" or "idle during readout" leads | qubits wait too long | a schedule with fewer steps; readout of all ancillas at once if waiting costs most then (`--common-readout`), or the opposite |
 | "readout" leads | outcomes are unreliable, not the data | more rounds, better readout. Compare for the same number of rounds |
 | the first or last of `rounds` has much more than the middle | you see the ends of the experiment, not the memory | more rounds, or perfect ends: `memory(5, ideal="start end")` |
 | power is near 1, or far below (D + 1) / 2 | the noise is near the threshold, where a larger code hardly helps | `threshold`; first reduce the noise |
 | one observable fails much more often than others | the code or the schedule treats X and Z, or the logical qubits, differently | a rectangular patch `surface_code(3, 5)`, another basis, other logical operators |
 | a few qubits have far more influence | they have more gates, or sit where patterns meet | better qubits there, or another layout |
+| one pair in `couplers` has several times the influence of the others | its gate has more noise, or it sits in a bad place of the schedule | a better gate there, or an order of the gates in which its errors do not spread |
 | no single kind has much more than its part of the rate | the design is balanced | a larger code or a better decoder rather than one better gate |
 
 A budget belongs to one strength of the noise. What dominates at p = 0.003 need not dominate at p = 0.0003, so diagnose near the noise that you care about.

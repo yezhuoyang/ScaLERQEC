@@ -25,6 +25,7 @@ If the command is missing: `pip install "scalerqec[mcp]"`, or use `python -m sca
 ## The loop
 
 1. **Check** every circuit that you wrote or changed. It takes seconds, and saves you from optimizing the wrong thing.
+   With `--code` it also says if the circuit has a smaller distance than the code, and which ancillas have their gates in a bad order.
 2. **Diagnose** the design you have. Keep the details with `--save`.
 3. **Change one thing** that the diagnosis points to: the order of the gates, the code, the decoder, the noise budget, the post-selection.
 4. **Compare** old and new. Believe the verdict, not two numbers that look different.
@@ -47,13 +48,14 @@ scalerqec sweep "surface_code(d)" --sizes 3,5 --p 0.001,0.002 --noise SD6 --targ
 * **ler** always comes with a 95 % interval, **low** to **high**.
 * **findings** in a diagnosis are the summary in sentences. Read them first.
 * **power**: the LER follows the noise like p^power. A part of the noise with 40 % **share** has 40 % of this power: 10 % less of it makes the LER smaller by about 10 % x power x 0.4.
-* **sizes**: how many faults a failure needs. A circuit with distance D and a matching decoder needs at least D / 2.
+* **sizes**: how many faults a failure needs. They are left when all others are taken away, one by one. A circuit with distance D and a matching decoder needs at least D / 2.
 * **verdict** in a comparison is the answer. If **best** is null, nothing is proved, and **candidates** are the variants that can still be the best.
 * **warnings** and **notes** are written for this case, and say what to do.
 
 ## Rules
 
 * Name the noise model: `--noise SD6 --p 0.001` is the usual circuit-level noise. In Python, `p=0.001` alone is a weaker one (SID). Never compare across the two.
+* With SI1000, add `--common-readout`: all ancillas are measured together. Otherwise the data qubits wait again and again, and the rate is several times too high.
 * Use at least as many rounds as the distance.
 * Do not rank designs by two separate runs of `ler`. Use `compare`.
 * A rate per shot of different codes, or with different rounds, is not a comparison. `compare` then uses rates per round and observable.

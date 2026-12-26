@@ -104,7 +104,8 @@ The text and the table on the starts above and the next table were measured with
 **Five rounds or twenty.** Large bicycle codes gain much by more rounds of BP. Others gain little, or even fail more often if
 all starts have more rounds. So models with more than 1000 detectors have five rounds in the first three starts and twenty
 in the last three. So do those with fewer than four errors per detector (without errors in gates), where rounds cost next to
-nothing. All others have five in every start. Failures on the same shots, and CPU time per shot:
+nothing. All others have five in every start. Failures on the same shots, and CPU time per shot ("perfect measurements" here and
+below: `DEPOLARIZE1(p)` once on every data qubit, and only the Z checks):
 
 | Circuit | p | Shots | 5 rounds | 10 rounds | 5, 5, 5, 20, 20, 20 |
 |---|---|---|---|---|---|
