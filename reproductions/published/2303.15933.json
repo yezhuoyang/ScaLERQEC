@@ -1,0 +1,5 @@
+{"paper": "2303.15933", "items": [
+  {"name": "Threshold", "source": "Caption of the timing figure: \"The threshold for this noise model is around 0.71%\". The interval is the rounding of this number", "points": [
+   {"decoder": "pymatching", "value": 0.0071, "low": 0.00705, "high": 0.00715}
+  ]}
+]}

@@ -1,0 +1,28 @@
+{"paper": "2302.12292", "items": [
+  {"name": "Error rate of an injected state", "source": "stats.csv at doi.org/10.5281/zenodo.7575030, errors / (shots - discards)", "points": [
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0002, "grown": false, "value": 4.44571e-05, "shots": 22853491, "failures": 1016},
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0005, "grown": false, "value": 0.0001422439, "shots": 7128601, "failures": 1014},
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.001, "grown": false, "value": 0.0004510867, "shots": 2225736, "failures": 1004},
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.002, "grown": false, "value": 0.002579374, "shots": 392731, "failures": 1013},
+   {"state": "+", "end": "measured", "small": 7, "checked": 2, "p": 0.001, "grown": false, "value": 0.0003335744, "shots": 3102756, "failures": 1035},
+   {"state": "i", "end": "perfect", "small": 3, "checked": 2, "p": 0.001, "grown": false, "value": 0.003876454, "shots": 271898, "failures": 1054},
+   {"state": "i", "end": "perfect", "small": 5, "checked": 2, "p": 0.001, "grown": false, "value": 0.0008962857, "shots": 1122410, "failures": 1006},
+   {"state": "i", "end": "perfect", "small": 7, "checked": 2, "p": 0.001, "grown": false, "value": 0.0005625535, "shots": 2090468, "failures": 1176},
+   {"state": "i", "end": "perfect", "small": 5, "checked": 3, "p": 0.001, "grown": false, "value": 0.0006906059, "shots": 1539228, "failures": 1063},
+   {"state": "i", "end": "perfect", "small": 3, "checked": 2, "p": 0.001, "grown": true, "value": 0.00086118, "shots": 1170487, "failures": 1008},
+   {"state": "i", "end": "perfect", "small": 5, "checked": 3, "p": 0.001, "grown": true, "value": 0.0003066834, "shots": 3332427, "failures": 1022}
+  ]},
+  {"name": "Share of the shots that are kept", "source": "stats.csv at doi.org/10.5281/zenodo.7575030, 1 - discards / shots", "points": [
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0002, "grown": false, "value": 0.8777908, "shots": 26035235, "failures": 22853491},
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.0005, "grown": false, "value": 0.7222344, "shots": 9870204, "failures": 7128601},
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.001, "grown": false, "value": 0.5220093, "shots": 4263786, "failures": 2225736},
+   {"state": "+", "end": "measured", "small": 5, "checked": 2, "p": 0.002, "grown": false, "value": 0.2737664, "shots": 1434548, "failures": 392731},
+   {"state": "+", "end": "measured", "small": 7, "checked": 2, "p": 0.001, "grown": false, "value": 0.2708064, "shots": 11457471, "failures": 3102756},
+   {"state": "i", "end": "perfect", "small": 3, "checked": 2, "p": 0.001, "grown": false, "value": 0.8032081, "shots": 338515, "failures": 271898},
+   {"state": "i", "end": "perfect", "small": 5, "checked": 2, "p": 0.001, "grown": false, "value": 0.5196343, "shots": 2160000, "failures": 1122410},
+   {"state": "i", "end": "perfect", "small": 7, "checked": 2, "p": 0.001, "grown": false, "value": 0.2681893, "shots": 7794747, "failures": 2090468},
+   {"state": "i", "end": "perfect", "small": 5, "checked": 3, "p": 0.001, "grown": false, "value": 0.3580785, "shots": 4298577, "failures": 1539228},
+   {"state": "i", "end": "perfect", "small": 3, "checked": 2, "p": 0.001, "grown": true, "value": 0.6987219, "shots": 1675183, "failures": 1170487},
+   {"state": "i", "end": "perfect", "small": 5, "checked": 3, "p": 0.001, "grown": true, "value": 0.248832, "shots": 13392277, "failures": 3332427}
+  ]}
+]}

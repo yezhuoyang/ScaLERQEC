@@ -1,0 +1,20 @@
+{"paper": "2505.13587", "items": [
+  {"name": "Ten logical qubits, 14 layers of random gates", "source": "fast_decoding_3.pdf (b), depth 14, coordinates of the drawn points (1 %). The number of shots is not given, so 3 % is taken as the error", "points": [
+   {"d": 5, "p": 0.001, "value": 0.00063, "reading": 0.03},
+   {"d": 5, "p": 0.001585, "value": 0.00224, "reading": 0.03},
+   {"d": 5, "p": 0.001995, "value": 0.00463, "reading": 0.03},
+   {"d": 5, "p": 0.002512, "value": 0.00927, "reading": 0.03},
+   {"d": 5, "p": 0.003162, "value": 0.0189, "reading": 0.03},
+   {"d": 5, "p": 0.003981, "value": 0.0375, "reading": 0.03},
+   {"d": 5, "p": 0.005012, "value": 0.0732, "reading": 0.03},
+   {"d": 9, "p": 0.001585, "value": 3.81e-05, "reading": 0.03},
+   {"d": 9, "p": 0.001995, "value": 0.000134, "reading": 0.03},
+   {"d": 9, "p": 0.002512, "value": 0.000541, "reading": 0.03},
+   {"d": 9, "p": 0.003162, "value": 0.00203, "reading": 0.03},
+   {"d": 9, "p": 0.003981, "value": 0.008, "reading": 0.03},
+   {"d": 9, "p": 0.005012, "value": 0.0291, "reading": 0.03},
+   {"d": 13, "p": 0.003162, "value": 0.00022, "reading": 0.03},
+   {"d": 13, "p": 0.003981, "value": 0.00176, "reading": 0.03},
+   {"d": 13, "p": 0.005012, "value": 0.0126, "reading": 0.03}
+  ]}
+]}

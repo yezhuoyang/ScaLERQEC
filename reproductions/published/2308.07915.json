@@ -1,0 +1,34 @@
+{"paper": "2308.07915", "items": [
+  {"name": "[[72,12,6]]", "source": "Figure 3a, read from the vector graphics within 1 %; the errors are the 10 % that the paper states for at least 100 failures", "points": [
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.0005, "value": 7.83e-06, "low": 6.436e-06, "high": 9.525e-06, "reading": 0.01},
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.001, "value": 7.13e-05, "low": 5.861e-05, "high": 8.674e-05, "reading": 0.01},
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.002, "value": 0.00092, "low": 0.0007563, "high": 0.001119, "reading": 0.01},
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.003, "value": 0.00569, "low": 0.004677, "high": 0.006922, "reading": 0.01},
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.004, "value": 0.015, "low": 0.01233, "high": 0.01825, "reading": 0.01},
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.005, "value": 0.0336, "low": 0.02762, "high": 0.04088, "reading": 0.01},
+   {"code": "[[72,12,6]]", "cycles": 6, "p": 0.006, "value": 0.0678, "low": 0.05573, "high": 0.08248, "reading": 0.01}
+  ]},
+  {"name": "[[90,8,10]]", "source": "Figure 3a, read from the vector graphics within 1 %; the errors are the 10 % that the paper states for at least 100 failures", "points": [
+   {"code": "[[90,8,10]]", "cycles": 10, "p": 0.001, "value": 5.12e-06, "low": 4.209e-06, "high": 6.229e-06, "reading": 0.01},
+   {"code": "[[90,8,10]]", "cycles": 10, "p": 0.002, "value": 0.000129, "low": 0.000106, "high": 0.0001569, "reading": 0.01},
+   {"code": "[[90,8,10]]", "cycles": 10, "p": 0.003, "value": 0.00132, "low": 0.001085, "high": 0.001606, "reading": 0.01},
+   {"code": "[[90,8,10]]", "cycles": 10, "p": 0.004, "value": 0.00673, "low": 0.005532, "high": 0.008187, "reading": 0.01},
+   {"code": "[[90,8,10]]", "cycles": 10, "p": 0.005, "value": 0.0226, "low": 0.01858, "high": 0.02749, "reading": 0.01},
+   {"code": "[[90,8,10]]", "cycles": 10, "p": 0.006, "value": 0.0639, "low": 0.05253, "high": 0.07774, "reading": 0.01}
+  ]},
+  {"name": "[[108,8,10]]", "source": "Figure 3a, read from the vector graphics within 1 %; the errors are the 10 % that the paper states for at least 100 failures", "points": [
+   {"code": "[[108,8,10]]", "cycles": 10, "p": 0.001, "value": 3.15e-06, "low": 2.589e-06, "high": 3.832e-06, "reading": 0.01},
+   {"code": "[[108,8,10]]", "cycles": 10, "p": 0.002, "value": 6.7e-05, "low": 5.507e-05, "high": 8.151e-05, "reading": 0.01},
+   {"code": "[[108,8,10]]", "cycles": 10, "p": 0.003, "value": 0.000941, "low": 0.0007735, "high": 0.001145, "reading": 0.01},
+   {"code": "[[108,8,10]]", "cycles": 10, "p": 0.004, "value": 0.00536, "low": 0.004406, "high": 0.006521, "reading": 0.01},
+   {"code": "[[108,8,10]]", "cycles": 10, "p": 0.005, "value": 0.018, "low": 0.0148, "high": 0.0219, "reading": 0.01},
+   {"code": "[[108,8,10]]", "cycles": 10, "p": 0.006, "value": 0.0581, "low": 0.04776, "high": 0.07068, "reading": 0.01}
+  ]},
+  {"name": "[[144,12,12]]", "source": "Figure 3a, read from the vector graphics within 1 %; the errors are the 10 % that the paper states for at least 100 failures", "points": [
+   {"code": "[[144,12,12]]", "cycles": 12, "p": 0.002, "value": 2e-05, "low": 1.644e-05, "high": 2.433e-05, "reading": 0.01},
+   {"code": "[[144,12,12]]", "cycles": 12, "p": 0.003, "value": 0.000401, "low": 0.0003296, "high": 0.0004878, "reading": 0.01},
+   {"code": "[[144,12,12]]", "cycles": 12, "p": 0.004, "value": 0.00346, "low": 0.002844, "high": 0.004209, "reading": 0.01},
+   {"code": "[[144,12,12]]", "cycles": 12, "p": 0.005, "value": 0.0139, "low": 0.01143, "high": 0.01691, "reading": 0.01},
+   {"code": "[[144,12,12]]", "cycles": 12, "p": 0.006, "value": 0.053, "low": 0.04357, "high": 0.06448, "reading": 0.01}
+  ]}
+]}

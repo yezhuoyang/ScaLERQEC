@@ -1,0 +1,18 @@
+{"paper": "2109.14609", "items": [
+  {"name": "Hypergraph product codes", "source": "Figure 3, read from the vector graphics within 0.5 %. The numbers of shots and failures follow from the values and their error bars", "points": [
+   {"code": "[[625,25]]", "p": 0.00025, "value": 0.001568, "shots": 251000, "failures": 3907},
+   {"code": "[[625,25]]", "p": 0.0005, "value": 0.009386, "shots": 267000, "failures": 24027},
+   {"code": "[[625,25]]", "p": 0.00075, "value": 0.02572, "shots": 295000, "failures": 67660},
+   {"code": "[[625,25]]", "p": 0.001, "value": 0.05342, "shots": 106000, "failures": 44783},
+   {"code": "[[625,25]]", "p": 0.0015, "value": 0.1468, "shots": 207000, "failures": 164690},
+   {"code": "[[2500,100]]", "p": 0.0005, "value": 0.001786, "shots": 51900, "failures": 919},
+   {"code": "[[2500,100]]", "p": 0.00075, "value": 0.007272, "shots": 43900, "failures": 3090},
+   {"code": "[[2500,100]]", "p": 0.001, "value": 0.02102, "shots": 46000, "failures": 8804},
+   {"code": "[[2500,100]]", "p": 0.00125, "value": 0.05138, "shots": 19800, "failures": 8116},
+   {"code": "[[2500,100]]", "p": 0.0015, "value": 0.1056, "shots": 11100, "failures": 7464},
+   {"code": "[[5625,225]]", "p": 0.00075, "value": 0.002894, "shots": 81500, "failures": 2328},
+   {"code": "[[5625,225]]", "p": 0.001, "value": 0.01065, "shots": 39600, "failures": 4021},
+   {"code": "[[5625,225]]", "p": 0.00125, "value": 0.03037, "shots": 7160, "failures": 1900},
+   {"code": "[[5625,225]]", "p": 0.0015, "value": 0.07322, "shots": 1680, "failures": 895}
+  ]}
+]}

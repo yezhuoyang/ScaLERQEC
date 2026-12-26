@@ -1,0 +1,47 @@
+{"paper": "2010.09626", "items": [
+  {"name": "Small toric codes, many copies", "source": "the figures with [[384,66,4]] (33 copies, 40 steps) and [[8064,338,10]] (169 copies, 80 steps) of the source of arXiv:2010.09626, read from their vector graphics (1 %)", "points": [
+   {"L": 3, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.0003948, "value": 0.03133, "reading": 0.01},
+   {"L": 3, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.0009795, "value": 0.1836, "reading": 0.01},
+   {"L": 3, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.001953, "value": 0.573, "reading": 0.01},
+   {"L": 3, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.003025, "value": 0.8729, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.0003948, "value": 0.007497, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.0009795, "value": 0.05697, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.001953, "value": 0.2769, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 10, "copies": 33, "p": 0.003025, "value": 0.6282, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.0002689, "value": 0.03382, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.0007757, "value": 0.3006, "reading": 0.01},
+   {"L": 4, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.001451, "value": 0.7994, "reading": 0.01},
+   {"L": 6, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.0009447, "value": 0.01518, "reading": 0.01},
+   {"L": 6, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.001789, "value": 0.1919, "reading": 0.01},
+   {"L": 6, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.002634, "value": 0.675, "reading": 0.01},
+   {"L": 8, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.001621, "value": 0.01183, "reading": 0.01},
+   {"L": 8, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.002465, "value": 0.1277, "reading": 0.01},
+   {"L": 8, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.00331, "value": 0.5549, "reading": 0.01},
+   {"L": 10, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.002296, "value": 0.01358, "reading": 0.01},
+   {"L": 10, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.002972, "value": 0.0926, "reading": 0.01},
+   {"L": 10, "schedule": "ZX", "times": 20, "copies": 169, "p": 0.003648, "value": 0.382, "reading": 0.01}
+  ]},
+  {"name": "Large toric codes near the threshold", "source": "the figure of the thresholds of the source of arXiv:2010.09626, read from its vector graphics (0.2 %); the reading error here contains the scatter of the points, that of 10000 shots", "points": [
+   {"L": 26, "schedule": "ZX", "times": 92, "p": 0.006, "value": 0.1318, "reading": 0.0257},
+   {"L": 26, "schedule": "ZX", "times": 92, "p": 0.006248, "value": 0.2455, "reading": 0.0176},
+   {"L": 26, "schedule": "ZX", "times": 92, "p": 0.006497, "value": 0.3953, "reading": 0.0125},
+   {"L": 26, "schedule": "ZX", "times": 92, "p": 0.00691, "value": 0.6313, "reading": 0.0079},
+   {"L": 26, "schedule": "ZZXX", "times": 46, "p": 0.0065, "value": 0.05645, "reading": 0.0409},
+   {"L": 26, "schedule": "ZZXX", "times": 46, "p": 0.006966, "value": 0.1914, "reading": 0.0207},
+   {"L": 26, "schedule": "ZZXX", "times": 46, "p": 0.007431, "value": 0.4368, "reading": 0.0115},
+   {"L": 26, "schedule": "ZZXX", "times": 46, "p": 0.007845, "value": 0.6402, "reading": 0.0078},
+   {"L": 26, "schedule": "ZZZXXX", "times": 31, "p": 0.0074, "value": 0.2467, "reading": 0.0176},
+   {"L": 26, "schedule": "ZZZXXX", "times": 31, "p": 0.007731, "value": 0.4041, "reading": 0.0123},
+   {"L": 26, "schedule": "ZZZXXX", "times": 31, "p": 0.008062, "value": 0.5716, "reading": 0.0089},
+   {"L": 26, "schedule": "ZZZXXX", "times": 31, "p": 0.008503, "value": 0.7034, "reading": 0.0068},
+   {"L": 34, "schedule": "ZX", "times": 92, "p": 0.006, "value": 0.08124, "reading": 0.0337},
+   {"L": 34, "schedule": "ZX", "times": 92, "p": 0.006497, "value": 0.3735, "reading": 0.0131},
+   {"L": 34, "schedule": "ZZXX", "times": 46, "p": 0.006707, "value": 0.05499, "reading": 0.0415},
+   {"L": 34, "schedule": "ZZXX", "times": 46, "p": 0.007431, "value": 0.4132, "reading": 0.0121},
+   {"L": 34, "schedule": "ZZZXXX", "times": 31, "p": 0.0074, "value": 0.1759, "reading": 0.0217},
+   {"L": 34, "schedule": "ZZZXXX", "times": 31, "p": 0.008062, "value": 0.5566, "reading": 0.0091}
+  ]},
+  {"name": "Threshold of ZX", "source": "table of the thresholds for depolarizing noise in the appendix; the paper gives one standard error, here is the 95 % interval", "points": [
+   {"schedule": "ZX", "times": 92, "value": 0.00666, "low": 0.0066404, "high": 0.0066796}
+  ]}
+]}

@@ -1,0 +1,34 @@
+{"paper": "2307.10147", "items": [
+  {"name": "Rotated surface code", "source": "Read from the vector graphics of the figure of the quantum memories (narrow, wide and square patches) in the arXiv source. The paper took at least P^-1.5 shots for a rate P; this number is used here.", "points": [
+   {"basis": "X", "h": 3, "w": 3, "p": 0.001, "value": 0.0003509, "shots": 152134, "failures": 53},
+   {"basis": "X", "h": 5, "w": 3, "p": 0.001, "value": 9.51e-06, "shots": 34098025, "failures": 324},
+   {"basis": "X", "h": 7, "w": 3, "p": 0.001, "value": 2.555e-07, "shots": 7743078163, "failures": 1978},
+   {"basis": "Z", "h": 3, "w": 3, "p": 0.001, "value": 0.0003635, "shots": 144292, "failures": 52},
+   {"basis": "Z", "h": 5, "w": 3, "p": 0.001, "value": 0.0007699, "shots": 46811, "failures": 36},
+   {"basis": "Z", "h": 7, "w": 3, "p": 0.001, "value": 0.001168, "shots": 25052, "failures": 29},
+   {"basis": "X", "h": 3, "w": 5, "p": 0.001, "value": 0.0007574, "shots": 47975, "failures": 36},
+   {"basis": "X", "h": 3, "w": 7, "p": 0.001, "value": 0.001156, "shots": 25443, "failures": 29},
+   {"basis": "Z", "h": 3, "w": 5, "p": 0.001, "value": 9.36e-06, "shots": 34920964, "failures": 327},
+   {"basis": "Z", "h": 3, "w": 7, "p": 0.001, "value": 2.659e-07, "shots": 7293273399, "failures": 1939},
+   {"basis": "X", "h": 5, "w": 5, "p": 0.001, "value": 2.542e-05, "shots": 7802552, "failures": 198},
+   {"basis": "X", "h": 7, "w": 7, "p": 0.001, "value": 1.66e-06, "shots": 467560558, "failures": 776},
+   {"basis": "Z", "h": 5, "w": 5, "p": 0.001, "value": 2.587e-05, "shots": 7599856, "failures": 197},
+   {"basis": "Z", "h": 7, "w": 7, "p": 0.001, "value": 1.54e-06, "shots": 523261665, "failures": 806}
+  ]},
+  {"name": "Tangled surface code", "source": "Read from the vector graphics of the figure of the quantum memories (narrow, wide and square patches) in the arXiv source. The paper took at least P^-1.5 shots for a rate P; this number is used here. Where two panels show different runs of the same patch, their mean.", "points": [
+   {"basis": "X", "h": 3, "w": 4, "p": 0.001, "value": 0.0006593, "shots": 118258, "failures": 78},
+   {"basis": "X", "h": 5, "w": 4, "p": 0.001, "value": 3.035e-05, "shots": 5980837, "failures": 182},
+   {"basis": "X", "h": 7, "w": 4, "p": 0.001, "value": 1.62e-06, "shots": 484984075, "failures": 786},
+   {"basis": "Z", "h": 3, "w": 4, "p": 0.001, "value": 0.0003262, "shots": 341228, "failures": 111},
+   {"basis": "Z", "h": 5, "w": 4, "p": 0.001, "value": 0.0005165, "shots": 85191, "failures": 44},
+   {"basis": "Z", "h": 7, "w": 4, "p": 0.001, "value": 0.0006796, "shots": 56444, "failures": 38},
+   {"basis": "X", "h": 3, "w": 8, "p": 0.001, "value": 0.001623, "shots": 15294, "failures": 25},
+   {"basis": "X", "h": 3, "w": 12, "p": 0.001, "value": 0.00257, "shots": 7675, "failures": 20},
+   {"basis": "Z", "h": 3, "w": 8, "p": 0.001, "value": 9.84e-06, "shots": 32397191, "failures": 319},
+   {"basis": "Z", "h": 3, "w": 12, "p": 0.001, "value": 3.65e-07, "shots": 4534826787, "failures": 1655},
+   {"basis": "X", "h": 5, "w": 8, "p": 0.001, "value": 8.569e-05, "shots": 1260680, "failures": 108},
+   {"basis": "X", "h": 7, "w": 12, "p": 0.001, "value": 1.129e-05, "shots": 26360830, "failures": 298},
+   {"basis": "Z", "h": 5, "w": 8, "p": 0.001, "value": 1.032e-05, "shots": 30163411, "failures": 311},
+   {"basis": "Z", "h": 7, "w": 12, "p": 0.001, "value": 3.73e-07, "shots": 4389719321, "failures": 1637}
+  ]}
+]}

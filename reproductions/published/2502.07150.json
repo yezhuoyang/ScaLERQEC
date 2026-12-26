@@ -1,0 +1,67 @@
+{"paper": "2502.07150", "items": [
+  {"name": "[[49,9,4]], windows of two rounds", "source": "Figure 2; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, main_figure_2_shyps_r3_memory.csv", "points": [
+   {"p": 0.0005, "value": 0.00022975692363225164, "shots": 538819, "failures": 495, "r": 3, "width": 2},
+   {"p": 0.00075, "value": 0.0006646814068274054, "shots": 188645, "failures": 501, "r": 3, "width": 2},
+   {"p": 0.001, "value": 0.0014039897519793065, "shots": 51938, "failures": 291, "r": 3, "width": 2},
+   {"p": 0.002, "value": 0.008287188048716088, "shots": 15752, "failures": 515, "r": 3, "width": 2},
+   {"p": 0.003, "value": 0.02526297873412331, "shots": 5501, "failures": 533, "r": 3, "width": 2},
+   {"p": 0.005, "value": 0.08679240586803794, "shots": 1969, "failures": 592, "r": 3, "width": 2},
+   {"p": 0.0075, "value": 0.21977732235050518, "shots": 1053, "failures": 646, "r": 3, "width": 2},
+   {"p": 0.01, "value": 0.38126268185676193, "shots": 825, "failures": 683, "r": 3, "width": 2}
+  ]},
+  {"name": "[[49,9,4]], windows of two, three and four rounds", "source": "Supplementary Figure 3; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, supmat_figure_3_swd_*.csv", "points": [
+   {"p": 0.00025, "value": 5.62167944410108e-05, "shots": 2277113, "failures": 512, "r": 3, "width": 2},
+   {"p": 0.0005, "value": 0.0002794184084479179, "shots": 473525, "failures": 529, "r": 3, "width": 2},
+   {"p": 0.001, "value": 0.001500262956466436, "shots": 97894, "failures": 586, "r": 3, "width": 2},
+   {"p": 0.0025, "value": 0.015319720505132084, "shots": 14966, "failures": 894, "r": 3, "width": 2},
+   {"p": 0.005, "value": 0.08725121411687575, "shots": 4205, "failures": 1270, "r": 3, "width": 2},
+   {"p": 0.01, "value": 0.3622309485563928, "shots": 2011, "failures": 1628, "r": 3, "width": 2},
+   {"p": 0.00025, "value": 3.2923400462903096e-05, "shots": 531566, "failures": 70, "r": 3, "width": 3},
+   {"p": 0.0005, "value": 0.00018116198278550488, "shots": 691579, "failures": 501, "r": 3, "width": 3},
+   {"p": 0.001, "value": 0.0012225936075087596, "shots": 106958, "failures": 522, "r": 3, "width": 3},
+   {"p": 0.0025, "value": 0.014762774650188382, "shots": 10483, "failures": 604, "r": 3, "width": 3},
+   {"p": 0.005, "value": 0.08503368280301693, "shots": 2796, "failures": 826, "r": 3, "width": 3},
+   {"p": 0.01, "value": 0.38797736255520643, "shots": 1024, "failures": 854, "r": 3, "width": 3},
+   {"p": 0.00025, "value": 3.811665955633092e-05, "shots": 229573, "failures": 35, "r": 3, "width": 4},
+   {"p": 0.0005, "value": 0.00020215097680587046, "shots": 543094, "failures": 439, "r": 3, "width": 4},
+   {"p": 0.001, "value": 0.0012298070314409326, "shots": 102869, "failures": 505, "r": 3, "width": 4},
+   {"p": 0.0025, "value": 0.014237987767870441, "shots": 9871, "failures": 549, "r": 3, "width": 4},
+   {"p": 0.005, "value": 0.08697228783829236, "shots": 2261, "failures": 681, "r": 3, "width": 4},
+   {"p": 0.01, "value": 0.35845235968304345, "shots": 839, "failures": 676, "r": 3, "width": 4}
+  ]},
+  {"name": "[[225,16,8]], windows of two, three and four rounds", "source": "Supplementary Figure 4; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, supmat_figure_4_swd_*.csv", "points": [
+   {"p": 0.0005, "value": 9.66950086045415e-06, "shots": 6489710, "failures": 502, "r": 4, "width": 2},
+   {"p": 0.001, "value": 0.00024754069448329474, "shots": 258276, "failures": 511, "r": 4, "width": 2},
+   {"p": 0.0025, "value": 0.023621582549259723, "shots": 3931, "failures": 681, "r": 4, "width": 2},
+   {"p": 0.005, "value": 0.3704724889139763, "shots": 664, "failures": 640, "r": 4, "width": 2},
+   {"p": 0.001, "value": 7.446898808760594e-05, "shots": 841187, "failures": 501, "r": 4, "width": 3},
+   {"p": 0.0025, "value": 0.013464773370535865, "shots": 5347, "failures": 548, "r": 4, "width": 3},
+   {"p": 0.005, "value": 0.2955959090928659, "shots": 610, "failures": 564, "r": 4, "width": 3},
+   {"p": 0.001, "value": 5.982661433978631e-05, "shots": 1044918, "failures": 500, "r": 4, "width": 4},
+   {"p": 0.0025, "value": 0.010436370738243661, "shots": 6486, "failures": 521, "r": 4, "width": 4},
+   {"p": 0.005, "value": 0.2822844563628232, "shots": 584, "failures": 534, "r": 4, "width": 4}
+  ]},
+  {"name": "Nine surface codes of distance 3", "source": "Figure 2; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, main_figure_2_rotated_surface_d3_memory.csv", "points": [
+   {"p": 0.0001, "value": 2.2424589968705888e-05, "shots": 113312544, "failures": 847, "d": 3, "copies": 9},
+   {"p": 0.0002, "value": 8.83880521015401e-05, "shots": 33092058, "failures": 975, "d": 3, "copies": 9},
+   {"p": 0.0003, "value": 0.00022063185870435653, "shots": 10741349, "failures": 790, "d": 3, "copies": 9},
+   {"p": 0.0005, "value": 0.000561735194284485, "shots": 4891374, "failures": 916, "d": 3, "copies": 9},
+   {"p": 0.00075, "value": 0.0012773606828637707, "shots": 2786988, "failures": 1187, "d": 3, "copies": 9},
+   {"p": 0.001, "value": 0.002281611559138086, "shots": 1864840, "failures": 1419, "d": 3, "copies": 9},
+   {"p": 0.002, "value": 0.009265073816029812, "shots": 479846, "failures": 1485, "d": 3, "copies": 9},
+   {"p": 0.003, "value": 0.020364987534107537, "shots": 537736, "failures": 3667, "d": 3, "copies": 9},
+   {"p": 0.005, "value": 0.05051051574475307, "shots": 55842, "failures": 951, "d": 3, "copies": 9},
+   {"p": 0.0075, "value": 0.10954004560663488, "shots": 33860, "failures": 1268, "d": 3, "copies": 9},
+   {"p": 0.01, "value": 0.17380943491579193, "shots": 16930, "failures": 1022, "d": 3, "copies": 9}
+  ]},
+  {"name": "[[49,9,4]], windows of two rounds, BP+LSD", "source": "Figure 2; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, main_figure_2_shyps_r3_memory.csv", "points": [
+   {"p": 0.0005, "value": 0.00022975692363225164, "shots": 538819, "failures": 495, "r": 3, "width": 2},
+   {"p": 0.00075, "value": 0.0006646814068274054, "shots": 188645, "failures": 501, "r": 3, "width": 2},
+   {"p": 0.001, "value": 0.0014039897519793065, "shots": 51938, "failures": 291, "r": 3, "width": 2},
+   {"p": 0.002, "value": 0.008287188048716088, "shots": 15752, "failures": 515, "r": 3, "width": 2},
+   {"p": 0.003, "value": 0.02526297873412331, "shots": 5501, "failures": 533, "r": 3, "width": 2},
+   {"p": 0.005, "value": 0.08679240586803794, "shots": 1969, "failures": 592, "r": 3, "width": 2},
+   {"p": 0.0075, "value": 0.21977732235050518, "shots": 1053, "failures": 646, "r": 3, "width": 2},
+   {"p": 0.01, "value": 0.38126268185676193, "shots": 825, "failures": 683, "r": 3, "width": 2}
+  ]}
+]}

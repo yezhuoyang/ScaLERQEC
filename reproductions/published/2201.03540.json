@@ -1,0 +1,35 @@
+{"paper": "2201.03540", "items": [
+  {"name": "Only erasures, d = 5", "source": "Fig. 4a, Re = 1, read from the drawing. It has no error bars. Those of Fig. 3a belong to about 1000 failures, or to at most 1e8 shots; the 95 % intervals here assume the same", "points": [
+   {"d": 5, "p": 0.005511, "Re": 1.0, "value": 1.09e-06, "low": 9.03e-07, "high": 1.32e-06, "reading": 0.01},
+   {"d": 5, "p": 0.006888, "Re": 1.0, "value": 4.19e-06, "low": 3.81e-06, "high": 4.61e-06, "reading": 0.01},
+   {"d": 5, "p": 0.008611, "Re": 1.0, "value": 1.24e-05, "low": 1.17e-05, "high": 1.32e-05, "reading": 0.01},
+   {"d": 5, "p": 0.01076, "Re": 1.0, "value": 4.07e-05, "low": 3.83e-05, "high": 4.33e-05, "reading": 0.01},
+   {"d": 5, "p": 0.01345, "Re": 1.0, "value": 0.000134, "low": 0.000126, "high": 0.000143, "reading": 0.01},
+   {"d": 5, "p": 0.01682, "Re": 1.0, "value": 0.000434, "low": 0.000408, "high": 0.000462, "reading": 0.01},
+   {"d": 5, "p": 0.02102, "Re": 1.0, "value": 0.00142, "low": 0.00133, "high": 0.00151, "reading": 0.01},
+   {"d": 5, "p": 0.02628, "Re": 1.0, "value": 0.0047, "low": 0.00442, "high": 0.005, "reading": 0.01},
+   {"d": 5, "p": 0.03285, "Re": 1.0, "value": 0.0152, "low": 0.0143, "high": 0.0162, "reading": 0.01},
+   {"d": 5, "p": 0.04106, "Re": 1.0, "value": 0.0467, "low": 0.044, "high": 0.0496, "reading": 0.01},
+   {"d": 5, "p": 0.05132, "Re": 1.0, "value": 0.13, "low": 0.123, "high": 0.138, "reading": 0.01},
+   {"d": 5, "p": 0.06415, "Re": 1.0, "value": 0.299, "low": 0.284, "high": 0.315, "reading": 0.01}
+  ]},
+  {"name": "98 % erasures", "source": "Fig. 3a, filled circles, read from the drawing", "points": [
+   {"d": 3, "p": 0.0005, "Re": 0.98, "value": 2.51e-06, "low": 2.21e-06, "high": 2.82e-06, "reading": 0.005},
+   {"d": 3, "p": 0.001256, "Re": 0.98, "value": 1.66e-05, "low": 1.56e-05, "high": 1.76e-05, "reading": 0.005},
+   {"d": 3, "p": 0.003155, "Re": 0.98, "value": 0.000119, "low": 0.000112, "high": 0.000127, "reading": 0.005},
+   {"d": 3, "p": 0.007925, "Re": 0.98, "value": 0.001, "low": 0.000941, "high": 0.00106, "reading": 0.005},
+   {"d": 3, "p": 0.01991, "Re": 0.98, "value": 0.0103, "low": 0.00969, "high": 0.0108, "reading": 0.005},
+   {"d": 3, "p": 0.05, "Re": 0.98, "value": 0.11, "low": 0.107, "high": 0.114, "reading": 0.005},
+   {"d": 5, "p": 0.003155, "Re": 0.98, "value": 1.46e-06, "low": 1.12e-06, "high": 1.79e-06, "reading": 0.005},
+   {"d": 5, "p": 0.007925, "Re": 0.98, "value": 5.43e-05, "low": 5.1e-05, "high": 5.77e-05, "reading": 0.005},
+   {"d": 5, "p": 0.01991, "Re": 0.98, "value": 0.00291, "low": 0.00273, "high": 0.00309, "reading": 0.005},
+   {"d": 5, "p": 0.05, "Re": 0.98, "value": 0.154, "low": 0.147, "high": 0.161, "reading": 0.005},
+   {"d": 7, "p": 0.007925, "Re": 0.98, "value": 3.02e-06, "low": 2.12e-06, "high": 3.93e-06, "reading": 0.005},
+   {"d": 7, "p": 0.01991, "Re": 0.98, "value": 0.000731, "low": 0.000685, "high": 0.000776, "reading": 0.005},
+   {"d": 7, "p": 0.05, "Re": 0.98, "value": 0.185, "low": 0.176, "high": 0.195, "reading": 0.005},
+   {"d": 9, "p": 0.01256, "Re": 0.98, "value": 2.79e-06, "low": 1.4e-06, "high": 4.19e-06, "reading": 0.005},
+   {"d": 9, "p": 0.03155, "Re": 0.98, "value": 0.00797, "low": 0.00748, "high": 0.00847, "reading": 0.005},
+   {"d": 11, "p": 0.01991, "Re": 0.98, "value": 2.9e-05, "low": 2.24e-05, "high": 3.57e-05, "reading": 0.005},
+   {"d": 11, "p": 0.05, "Re": 0.98, "value": 0.273, "low": 0.26, "high": 0.287, "reading": 0.005}
+  ]}
+]}
