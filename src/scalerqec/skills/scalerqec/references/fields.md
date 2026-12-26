@@ -20,7 +20,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `method`, `reason` | how it was found, and why in this way |
 | `checks` | comparisons with other methods: `passed`, and `text` |
 | `warnings` | sentences about this circuit |
-| `experiment` | `source`, `rounds`, `qubits`, `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
+| `experiment` | `source`, `rounds`, `qubits` (`diagnose` also tells how many `qubits_at_once` are in use), `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
 | `scales` | with `--scales`: `scale`, `ler`, `low`, `high` for each of them |
 | `below` | with `--below`: `limit`, and `holds`: true, false, or null if it is not decided |
 | `seconds`, `seed` | the time that it took, and the start of the random numbers |
@@ -89,9 +89,11 @@ The files themselves are described in docs/diagnosis.md of the repository. They 
 | `unit` | "round" or "shot": what the rates are for |
 | `findings` | the summary in sentences |
 | `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept` |
-| `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it |
+| `target` | `sweep --target`: the logical error rate that was asked for |
+| `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it; `scatter`, the factor in `spread` for points that are no line; `without_smallest`, the same line without the smallest size |
 | `needed` | `sweep --target`: for every `p` the `size` that reaches the target; `exact` and `error`, where the line meets the target; `extrapolated`; or the `reason` why no size can be named |
 | `threshold` | null for `sweep`. Else `p` with its standard `error`; `nu`, the exponent of the scaling law, and its `curve`; `chi2` and `freedom`, how well the law fits; `without_smallest`, the threshold without the smallest size; or the `reason` why there is none |
+| `version` | that of ScaLERQEC |
 | `finished` | `threshold`: false if the time was over |
 | `file`, `page`, `seed` | the file with the points, with which the same command goes on, and the page |
 

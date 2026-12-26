@@ -241,6 +241,7 @@ def test_the_python_functions_eval_and_exec_are_never_called(monkeypatch):
     def forbidden(*_, **__):
         raise AssertionError("a text was run as Python")
 
+    read(CNOT).circuit()  # what is imported for the first time is run by `exec`
     monkeypatch.setattr(builtins, "eval", forbidden)
     monkeypatch.setattr(builtins, "exec", forbidden)
     monkeypatch.setattr(builtins, "__import__", builtins.__import__)
