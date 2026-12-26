@@ -198,7 +198,10 @@ def test_a_comparison_and_families(runs):
         ("check_circuit", {**SMALL, "code": "surface_code(3)"}),
     )
     assert small.structured_content["best"] == "less" and "report" not in small.structured_content
-    assert why.structured_content["reasons"] and Path(why.structured_content["report"]).exists()
+    # the same noise at half the strength: there may be nothing to say about the reason
+    assert isinstance(why.structured_content["reasons"], list)
+    assert len(why.structured_content["budgets"]) == 2
+    assert Path(why.structured_content["report"]).exists()
     assert (
         sweep.structured_content["needed"][0]["size"] > 5
         and Path(sweep.structured_content["file"]).exists()

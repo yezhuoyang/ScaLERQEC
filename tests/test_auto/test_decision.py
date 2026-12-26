@@ -720,8 +720,9 @@ def test_a_very_slow_decoder_leaves_all_the_time_to_monte_carlo(monkeypatch):
         and solve(seconds=60).method == "monte_carlo"
     )
     stage.calls.clear()
-    with pytest.raises(ValueError, match="the ladder needs about 110 s here"):
+    with pytest.raises(TooLittleTime, match="the ladder needs about 110 s here") as refusal:
         solve(method="ladder")
+    assert refusal.value.seconds > 100
     # it has all the time that it needs
     assert (
         stage.of("ladder") == []

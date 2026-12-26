@@ -586,6 +586,7 @@ class _Decision:
         self.guesses = False  # the decoder does not always predict the same for the same detectors
         self.pilots: dict[str, Estimate] = {}
         self.plan: dict[str, Candidate] = {}
+        self.late: dict[str, TooLittleTime] = {}  # methods that need more time than there is
         # an exact method that takes too long to be the first choice, and the seconds that it needs
         self.last_resort: tuple[Elimination, float] | None = None
 
@@ -951,6 +952,9 @@ class _Decision:
                 f"{method} ended with an error, please report it: {type(error).__name__}: {error}"
             )
             self.said = (*self.said, text)
+        self.late.pop(method, None)
+        if isinstance(error, TooLittleTime):
+            self.late[method] = TooLittleTime(*error.args)  # without the frames, for the memory
         self.plan[method] = Candidate(
             method,
             seconds=error.seconds if isinstance(error, TooLittleTime) else None,
@@ -1300,7 +1304,7 @@ class _Decision:
         if asked.refusal and not (asked.seconds or np.inf) < (
             np.inf if self.limit == np.inf else self.left
         ):
-            raise ValueError(asked.refusal)
+            raise self.late.get(method) or ValueError(asked.refusal)
         limits = [counted] if counted.ler == 0 else []  # results that are only upper limits
         while True:
             name = self.best() if method == "auto" else method
@@ -1404,7 +1408,7 @@ class _Decision:
             and not self.tables(START * self.left, np.inf if endless else 0.6 * self.left)
         ):
             if asked:
-                raise ValueError(self.plan[name].refusal)
+                raise self.late.get(name) or ValueError(self.plan[name].refusal)
             return None
         # another run would be shorter, or end much too late
         if pilot is not None and pilot.seconds > self.left:
