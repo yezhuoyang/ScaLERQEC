@@ -125,7 +125,8 @@ class Group:
         found = [0]
         for g in found:
             for name, h in self.names.items():
-                power, gh = (name,), int(self.table[g, h])
+                power: tuple[str, ...] = (name,)
+                gh = int(self.table[g, h])
                 while gh != g:
                     if gh not in words:
                         words[gh] = words[g] + power
@@ -325,7 +326,8 @@ def direct_product(*groups: Group) -> Group:
         raise ValueError("a product needs at least one group")
     _groups(*groups)
     _small(prod(group.order for group in groups))
-    table, names = np.zeros((1, 1), np.int64), []
+    table = np.zeros((1, 1), np.int64)
+    names: list[tuple[str, int]] = []
     for group in groups:
         m = group.order
         table = np.kron(table, np.full((m, m), m)) + np.tile(group.table, table.shape)
@@ -337,7 +339,8 @@ def _distinct(names: list[tuple[str, int]]) -> dict[str, int]:
     letters = [name for name, _ in names]
     if len(set(letters)) == len(letters):
         return dict(names)
-    return {f"{re.match('[A-Za-z]', name)[0]}{i}": g for i, (name, g) in enumerate(names, 1)}
+    # a name is a letter, or a letter and a number
+    return {f"{name[0]}{i}": g for i, (name, g) in enumerate(names, 1)}
 
 
 def semidirect(normal: Group, other: Group, action: int | Callable[[Sum], Sum]) -> Group:
@@ -387,7 +390,7 @@ def semidirect(normal: Group, other: Group, action: int | Callable[[Sum], Sum]) 
 
 
 def _image(group: Group, action: int | Callable[[Sum], Sum], a: int) -> int:
-    image = group.element(a) ** action if isinstance(action, Integral) else action(group.element(a))
+    image = action(group.element(a)) if callable(action) else group.element(a) ** action
     if not isinstance(image, Sum) or image.group is not group or len(image) != 1:
         raise ValueError("an action must return a single group element, one of the first group")
     return image.terms[0]
@@ -452,7 +455,9 @@ def alternating(n: int) -> Group:
     """
     if _positive(n, "n") < 3:
         raise ValueError("n must be at least 3")
-    rotations = {f"a{i - 1}": [1, i, *range(2, i), 0, *range(i + 1, n)] for i in range(2, n)}
+    rotations: dict[str, Sequence[int]] = {
+        f"a{i - 1}": [1, i, *range(2, i), 0, *range(i + 1, n)] for i in range(2, n)
+    }
     return permutation_group(rotations)
 
 

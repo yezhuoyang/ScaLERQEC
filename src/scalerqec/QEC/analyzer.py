@@ -5,6 +5,7 @@ Every answer is computed. A check that was not done says so and never counts as 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import reduce
 from itertools import combinations, product
 from operator import xor
@@ -233,7 +234,7 @@ class IRAnalyzer:
             Whether no check failed, and one line per check: ``[PASS]``, ``[FAIL]``,
             ``[WARN]`` (too few rounds) or ``[SKIP]`` (not checked).
         """
-        checks = [
+        checks: list[tuple[str, str, Callable[[], tuple[bool | None, str]]]] = [
             ("FAIL", "Commutation", self.verify_commutation),
             ("FAIL", "Logical operators", self.verify_logical_operators),
             ("WARN", "Rounds", self.verify_sufficient_rounds),
