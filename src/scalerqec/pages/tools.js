@@ -1,0 +1,172 @@
+/* Small tools */
+const SVG = "http://www.w3.org/2000/svg";
+function fill(node, attributes, children) {
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name === "text") node.textContent = value;
+    else node.setAttribute(name, value === true ? "" : value);
+  }
+  node.append(...children.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  return node;
+}
+const h = (tag, attributes, ...children) => fill(document.createElement(tag), attributes, children);
+const s = (tag, attributes, ...children) => fill(document.createElementNS(SVG, tag), attributes, children);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const HIGH = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+const raised = (x) => [...String(x)].map((c) => HIGH[c]).join("");
+function number(x, digits = 3) {
+  if (x === null || x === undefined || !isFinite(x)) return "?";
+  if (x === 0) return "0";
+  const e = Math.floor(Math.log10(Math.abs(x)) + 1e-9);
+  if (e < -3 || e > 5) return `${(x / 10 ** e).toFixed(digits - 1)} × 10${raised(e)}`;
+  return String(Number(x.toPrecision(digits)));
+}
+const percent = (x) => { const y = 100 * x; return `${Math.abs(y) >= 9.95 ? y.toFixed(0) : Math.abs(y) >= 0.95 ? y.toFixed(1) : Number(y.toPrecision(1))} %`; };
+const plural = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+const capital = (text) => text[0].toUpperCase() + text.slice(1).replaceAll("+-", "±").replace(/([^.?])$/, "$1.");
+const mix = (kinds) => Object.entries(kinds).map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(" + ");
+
+/* Colours: one hue from the surface to the strongest step */
+const RAMP = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"];
+const dark = () => { const set = document.documentElement.dataset.theme; return set ? set === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+function shade(x) {
+  if (!(x > 0)) return css("--empty");
+  const at = Math.min(1, x) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(at)), t = at - i;
+  const steps = dark() ? [...RAMP].reverse() : RAMP, part = (c, k) => parseInt(c.slice(1 + 2 * k, 3 + 2 * k), 16);
+  return "#" + [0, 1, 2].map((k) => Math.round(part(steps[i], k) * (1 - t) + part(steps[i + 1], k) * t).toString(16).padStart(2, "0")).join("");
+}
+const onShade = (x) => ((Math.min(1, x) > 0.42) !== dark() ? "#ffffff" : dark() && !(x > 0.5) ? "#efefef" : "#0b0b0b");
+
+/* The colours of designs, in a fixed order, and of sizes: from pale to strong */
+const SERIES = ["--one", "--two", "--three", "--four", "--five", "--six", "--seven", "--eight"].map((name) => `var(${name})`);
+const ordered = (i, n) => { if (n < 2) return SERIES[0]; const at = dark() ? 10 - (10 * i) / (n - 1) : 3 + (9 * i) / (n - 1); return RAMP[Math.round(at)]; };
+
+/* The tooltip: the value first, then what it is */
+const tip = document.getElementById("tip");
+function showTip(event, lines) {
+  tip.replaceChildren(h("b", { text: lines[0] }), ...lines.slice(1).filter(Boolean).map((text) => h("span", { text })));
+  const box = event.type === "focus" ? event.target.getBoundingClientRect() : null;
+  const x = box ? box.right : event.clientX, y = box ? box.top : event.clientY, w = tip.offsetWidth, t = tip.offsetHeight;
+  tip.style.left = `${Math.max(8, x + 14 + w > innerWidth ? x - w - 14 : x + 14)}px`;
+  tip.style.top = `${Math.max(8, Math.min(innerHeight - t - 8, y + 14))}px`;
+  tip.style.opacity = 1;
+}
+const hideTip = () => { tip.style.opacity = 0; };
+const hover = (lines) => ({ onpointermove: (e) => showTip(e, lines()), onpointerleave: hideTip, onfocus: (e) => showTip(e, lines()), onblur: hideTip });
+
+/* Charts */
+const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
+const tile = (label, value, note) => h("div", { class: "card tile" }, h("div", { class: "label", text: label }), h("div", { class: "value" }, value), h("div", { class: "note", text: note }));
+const choice = (label, options, now, pick) => h("div", { class: "switch", role: "group", "aria-label": label }, Object.entries(options).map(([name, text]) => h("button", { "aria-pressed": String(now === name), text, onclick: () => pick(name) })));
+const table = (title, head, rows, open) => h("details", { open }, h("summary", { text: title }), h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, head.map((text) => h("th", { text })))), h("tbody", {}, rows.map((row) => h("tr", {}, row.map((text) => h("td", { text }))))))));
+function ticks(low, high, log, most = 6) {
+  const out = [];
+  if (log && high / low > 6) {
+    const a = Math.floor(Math.log10(low)), b = Math.ceil(Math.log10(high)), digits = high / low < 200 ? [1, 2, 5] : [1], every = Math.max(1, Math.ceil((b - a) / most));
+    for (let e = a; e <= b; e++) for (const k of digits) { const x = k * 10 ** e; if (e % every === 0 && x >= low * 0.999 && x <= high * 1.001) out.push(x); }
+    return out;
+  }
+  const rough = (high - low) / most, unit = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 5, 10].map((k) => k * unit).find((x) => x >= rough * 0.999);
+  for (let i = Math.ceil(low / step - 1e-6); i * step <= high + 1e-6 * step; i++) out.push(Number((i * step).toPrecision(12)));
+  return out;
+}
+/* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer.
+   series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }] }], marks: [{ x or y, text, wide }] */
+function lines(series, { label, xname = "", xlog = false, ylog = true, xtext = number, ytext = number, width = 620, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
+  const all = series.flatMap((one) => [...(one.curve || []), ...(one.points || [])]);
+  if (!all.length) return h("p", { class: "soft", text: "There is nothing to draw yet." });
+  const X0 = [...(xs || all.map((p) => p.x)), ...marks.filter((m) => m.x !== undefined).map((m) => m.x)], good = (y) => isFinite(y) && (!ylog || y > 0);
+  const values = [...(ys || [...all.map((p) => p.y), ...all.filter((p) => good(p.low) && (!ylog || p.low > p.y / 30)).map((p) => p.low), ...all.map((p) => p.high)]), ...marks.map((m) => m.y)].filter((y) => y !== undefined && good(y));
+  let xa = Math.min(...X0), xb = Math.max(...X0), ya = Math.min(...values), yb = Math.max(...values);
+  const f = xlog ? Math.log : (x) => x, g = ylog ? Math.log : (y) => y, widen = (a, b, by, log) => (log ? [a / (b / a || 1) ** by / 1.02, b * (b / a || 1) ** by * 1.02] : [a - (b - a || Math.abs(a) || 1) * by, b + (b - a || Math.abs(b) || 1) * by]);
+  [xa, xb] = widen(xa, xb, 0.03, xlog); [ya, yb] = widen(ya, yb, 0.05, ylog);
+  const names = ends && series.length > 1, L = 56, right = width - (names ? 12 + 6.6 * Math.max(...series.map((one) => one.name.length)) : 10), B = height - (xname ? 40 : 24), T = 10;
+  const X = (x) => L + ((f(x) - f(xa)) / (f(xb) - f(xa))) * (right - L), Y = (y) => B - ((g(y) - g(ya)) / (g(yb) - g(ya))) * (B - T), inside = (p) => good(p.y) && p.y >= ya && p.y <= yb && p.x >= xa && p.x <= xb;
+  const svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label });
+  for (const y of ticks(ya, yb, ylog)) svg.append(s("line", { x1: L, x2: right, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text: ytext(y, ylog && Math.abs(Math.log10(y) % 1) < 1e-9 ? 1 : 3).replace(/^1 × /, "") }));
+  svg.append(s("line", { x1: L, x2: right, y1: B, y2: B, stroke: "var(--axis)" }));
+  for (const x of ticks(xa, xb, xlog, 7)) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: xtext(x, 3).replace(/^1\.?0* × /, "") }));
+  if (xname) svg.append(s("text", { x: (L + right) / 2, y: height - 3, "text-anchor": "middle", text: xname }));
+  for (const m of marks) {
+    if (m.wide) svg.append(s("rect", { x: X(Math.max(xa, m.x - m.wide)), width: Math.max(1, X(Math.min(xb, m.x + m.wide)) - X(Math.max(xa, m.x - m.wide))), y: T, height: B - T, fill: "var(--wash)" }));
+    if (m.x !== undefined) svg.append(s("line", { x1: X(m.x), x2: X(m.x), y1: T, y2: B, stroke: "var(--soft)", "stroke-dasharray": "3 4" }), s("text", { x: X(m.x) + 6, y: T + 10, text: m.text }));
+    else svg.append(s("line", { x1: L, x2: right, y1: Y(m.y), y2: Y(m.y), stroke: "var(--soft)", "stroke-dasharray": "3 4" }), s("text", { x: L + 6, y: Y(m.y) - 6, text: m.text }));
+  }
+  const tails = [];
+  for (const one of series) {
+    const curve = (one.curve || []).filter(inside), points = one.points || [];
+    if (curve.length > 1) svg.append(s("path", { d: curve.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(""), fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": one.dash ? "5 5" : null }));
+    for (const p of points) {
+      if (good(p.y)) { if (p.high > p.low) svg.append(s("line", { x1: X(p.x), x2: X(p.x), y1: Y(Math.min(yb, p.high)), y2: good(p.low) ? Y(Math.max(ya, p.low)) : B, stroke: one.colour, "stroke-width": 1.5 })); if (inside(p)) svg.append(s("circle", { cx: X(p.x), cy: Y(p.y), r: 4, fill: one.colour, stroke: "var(--surface)", "stroke-width": 1.5 })); }
+      else if (good(p.high) && p.high <= yb) { const x = X(p.x), y = Y(p.high); svg.append(s("path", { d: `M${x - 5} ${y}h10l-5 8z`, fill: "none", stroke: one.colour, "stroke-width": 1.5 })); } // only an upper limit
+    }
+    const last = [...curve, ...points.filter(inside)].sort((a, b) => b.x - a.x)[0];
+    if (names && last) tails.push({ one, y: Y(last.y) });
+  }
+  tails.sort((a, b) => a.y - b.y).forEach((t, i) => { if (i) t.y = Math.max(t.y, tails[i - 1].y + 13); });
+  const over = tails.length ? Math.max(0, tails[tails.length - 1].y - B) : 0;
+  for (const t of tails) svg.append(s("text", { x: right + 6, y: t.y - over + 4, text: t.one.name }));
+  const stops = [...new Set(series.flatMap((one) => (one.points && one.points.length ? one.points : one.curve || []).map((p) => p.x)))].filter((x) => x >= xa && x <= xb), cross = s("line", { y1: T, y2: B, stroke: "var(--soft)", opacity: 0 });
+  const at = (one, x) => [...(one.points || []), ...(one.curve || [])].reduce((a, b) => (a && Math.abs(f(a.x) - f(x)) <= Math.abs(f(b.x) - f(x)) ? a : b), null);
+  const reads = tipOf || ((x) => [`${xname || "x"} = ${xtext(x)}`, ...series.map((one) => { const p = at(one, x); return p && Math.abs(X(p.x) - X(x)) < 6 ? `${one.name}: ${p.y > 0 || !ylog ? ytext(p.y) : "no failure"}${p.high > p.low ? ` (${ytext(p.low, 2)} to ${ytext(p.high, 2)})` : ""}` : null; })]);
+  svg.append(cross, s("rect", { class: "mark", x: L, y: T, width: right - L, height: B - T, fill: "transparent", style: "cursor:crosshair", onpointerleave: () => { hideTip(); cross.setAttribute("opacity", 0); }, onpointermove: (e) => {
+    const box = svg.getBoundingClientRect(), u = ((e.clientX - box.left) / box.width) * width, x = stops.reduce((a, b) => (Math.abs(X(b) - u) < Math.abs(X(a) - u) ? b : a));
+    cross.setAttribute("x1", X(x)); cross.setAttribute("x2", X(x)); cross.setAttribute("opacity", 1);
+    showTip(e, reads(x));
+  } }));
+  return series.length > 1 ? h("div", {}, svg, key(series.map((one) => [one.colour, one.name]))) : svg;
+}
+function columns(rows, { height = 120, label, tipOf, pick, picked, every = 1 }) {
+  const width = 340, base = height - 20, left = 34, top = Math.max(1e-12, ...rows.map((r) => r.value)), step = (width - left) / rows.length, thick = Math.min(24, Math.max(1.5, step - 2));
+  const g = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label });
+  for (const part of [0.5, 1]) g.append(s("line", { x1: left, x2: width, y1: base - part * (base - 10), y2: base - part * (base - 10), stroke: "var(--grid)" }), s("text", { x: left - 6, y: base - part * (base - 10) + 4, "text-anchor": "end", text: percent(part * top) }));
+  g.append(s("line", { x1: left, x2: width, y1: base, y2: base, stroke: "var(--axis)" }));
+  rows.forEach((row, i) => {
+    const x = left + i * step + (step - thick) / 2, tall = Math.max(0, row.value / top) * (base - 10), r = Math.min(4, thick / 2, tall);
+    const on = picked === undefined || picked === null || picked === i;
+    g.append(s("path", { d: `M${x} ${base}v${-(tall - r)}q0 ${-r} ${r} ${-r}h${thick - 2 * r}q${r} 0 ${r} ${r}v${tall - r}z`, fill: "var(--one)", opacity: on ? 1 : 0.35 }));
+    g.append(s("rect", { x: left + i * step, y: 0, width: step, height: base, fill: "transparent", class: pick ? "mark" : null, tabindex: pick && rows.length < 60 ? 0 : null, role: pick ? "button" : null, "aria-label": `${row.name}: ${percent(row.value)}`,
+      onclick: pick && (() => pick(i)), onkeydown: pick && ((e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(i); } }), ...hover(() => tipOf(row)) }));
+    if (i % every === 0) g.append(s("text", { x: left + (i + 0.5) * step, y: height - 5, "text-anchor": "middle", text: row.name }));
+  });
+  return g;
+}
+function bars(rows, { tipOf, pick, picked }) {
+  const top = Math.max(1e-12, ...rows.map((r) => r.value));
+  return h("div", { style: "display:grid;grid-template-columns:minmax(60px,max-content) 1fr 3.6em;gap:7px 10px;align-items:center;font-size:13px" }, rows.map((row, i) => [
+    pick ? h("button", { class: "left", style: "text-align:left;overflow-wrap:anywhere;max-width:190px" + (picked === i ? ";font-weight:650" : ""), onclick: () => pick(i), text: row.name }) : h("span", { style: "overflow-wrap:anywhere;max-width:190px", text: row.name }),
+    h("span", { class: "track", tabindex: 0, ...hover(() => tipOf(row)) }, h("i", { style: `width:${Math.max(0, 100 * row.value / top)}%` })), h("span", { class: "num soft", text: percent(row.value) })]));
+}
+
+/* What if some noise were weaker or stronger? Every failing shot gets the weight of the product of the factors of its faults. */
+function reweigh({ reweight: R, ler }, factors) {
+  const each = R.mixtures.map((row) => sum(row.map((part, k) => part * factors[k])));
+  const mean = (shots) => {
+    const total = new Map(); let all = 0;
+    shots.faults.forEach((faults, i) => {
+      let w = 1; for (const m of faults) w *= each[m];
+      const f = shots.family[i], had = total.get(f) || [0, 0]; had[0] += w; had[1] += 1; total.set(f, had); all += w;
+    });
+    const n = shots.faults.length, families = [...total.values()], g = families.length, value = all / n;
+    const without = families.map(([w, k]) => (all - w) / (n - k)), middle = sum(without) / g;
+    return [value, value > 0 && g > 1 ? Math.sqrt(((g - 1) / g) * sum(without.map((x) => (x - middle) ** 2))) / value : 0];
+  };
+  const less = sum(R.rates.map((r, m) => r * (each[m] - 1))), [fails, a] = mean(R.failing);
+  if (!R.kept) return { factor: fails * Math.exp(-less), error: a, kept: null };
+  const [stays, b] = mean(R.kept);
+  return { factor: fails / stays, error: Math.hypot(a, b), kept: Math.min(1, ler.kept * stays * Math.exp(-less)) };
+}
+
+/* What every page has */
+const VIEWS = {};
+const heading = (title, file, redraw) => h("div", { class: "top" }, h("h1", { text: title }), h("div", { class: "bar", style: "margin:0" },
+  h("button", { class: "plain", text: "Save the numbers", onclick: () => h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(DATA)], { type: "application/json" })), download: file }).click() }),
+  h("button", { class: "plain", text: "Light or dark", onclick: () => { document.documentElement.dataset.theme = dark() ? "light" : "dark"; redraw(); } })));
+/* Every part of a page is a function that makes its nodes. draw(name) makes one of them again, draw() all. */
+function parts(root, makers) {
+  const place = Object.fromEntries(Object.keys(makers).map((name) => [name, h("section", { id: name })]));
+  root.replaceChildren(...Object.values(place));
+  return (only) => { for (const [name, make] of Object.entries(makers)) if (!only || only === name) place[name].replaceChildren(...[make()].flat(Infinity).filter(Boolean)); hideTip(); };
+}

@@ -68,7 +68,7 @@ Issues = "https://github.com/yezhuoyang/ScaLERQEC/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi", "report.html"]
+scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js"]
 
 [tool.cibuildwheel]
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"

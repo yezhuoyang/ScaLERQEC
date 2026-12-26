@@ -27,14 +27,11 @@ is a core: without any of its faults, the decoder would have been right. The cor
 
 from __future__ import annotations
 
-import html
-import json
 import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from numbers import Real
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -43,6 +40,7 @@ from scipy import sparse
 from .auto import Answer, logical_error_rate
 from .inputs import experiment
 from .logical import Program
+from .pages import Shown
 from .places import Fault, Places
 from .rare.experiment import Experiment
 from .rare.failures import Sample, failing_shots, kept_shots
@@ -123,7 +121,7 @@ class Change:
 
 
 @dataclass
-class Diagnosis:
+class Diagnosis(Shown):
     """What `diagnose` has found. Print it, `save` it as a page, or ask `what_if`.
 
     Attributes:
@@ -194,6 +192,8 @@ class Diagnosis:
         else:
             ratio *= np.exp(-less)
         return Change(*map(float, (self.answer.ler * ratio, ratio, error)), None if kept is None else float(kept))
+
+    _view, _title = "diagnosis", "Why it fails: a ScaLERQEC diagnosis"
 
     def __str__(self) -> str:
         a, width = self.answer, max(5, *(len(part.name) for part in self.budget))
@@ -268,22 +268,6 @@ class Diagnosis:
             return {"family": sample.family[chosen].tolist(), "faults": [np.sort(which[sample.events[sample.shot(i)]]).tolist() for i in chosen]}
 
         return {"kinds": self.places.kinds, "mixtures": mixtures.round(3).tolist(), "rates": [_short(r) for r in rates], "failing": shots(self.sample), "kept": None if self.kept is None else shots(self.kept)}
-
-    def _repr_html_(self) -> str:
-        """The page inside a notebook."""
-        return f'<iframe srcdoc="{html.escape(page(self))}" style="width:100%;height:900px;border:0" title="Diagnosis"></iframe>'
-
-    def to_json(self) -> str:
-        return json.dumps(self.to_dict(), separators=(",", ":"), allow_nan=False)
-
-    def save(self, path: str | Path) -> Path:
-        """Writes an interactive page (.html), the same as numbers (.json) or the summary (.txt), and returns the path."""
-        path = Path(path)
-        text = {".html": lambda: page(self), ".json": self.to_json, ".txt": lambda: str(self) + "\n"}.get(path.suffix.lower())
-        if text is None:
-            raise ValueError(f"a diagnosis can be saved as .html, .json or .txt, not as {path.suffix or path.name!r}")
-        path.write_text(text(), encoding="utf-8")
-        return path
 
 
 def diagnose(
@@ -564,9 +548,3 @@ def _numbers(part: Part) -> dict[str, float]:
 def _short(x: float | None) -> float | None:
     """Four digits are enough for a picture."""
     return None if x is None or not np.isfinite(x) else float(f"{x:.4g}")
-
-
-def page(d: Diagnosis) -> str:
-    """The interactive page: one file without anything from elsewhere."""
-    template = (Path(__file__).parent / "report.html").read_text(encoding="utf-8")
-    return template.replace("/*DATA*/null", d.to_json().replace("</", "<\\/"))

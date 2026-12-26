@@ -60,7 +60,7 @@ def test_the_page_needs_nothing_else(reports, name, tmp_path):
     path = reports[name].save(tmp_path / "report.html")
     text = path.read_text(encoding="utf-8")
     assert re.findall(r"https?://[^\s\"']+", text) == ["http://www.w3.org/2000/svg"]
-    assert "/*DATA*/" not in text and text.count("</script>") == 1
+    assert "{{" not in text.split("const DATA")[0] and text.count("</script>") == 1
     assert not re.search(r"<(link|img|script)[^>]*(src|href)=", text)
 
 
@@ -71,9 +71,7 @@ def test_names_cannot_break_out_of_the_page():
     circuit = stim.Circuit(f"R 0 1\nX_ERROR[{evil}](0.1) 0\nX_ERROR(0.1) 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]")
     report = diagnose(circuit, seconds=1)
     assert report.budget[0].name == evil
-    from scalerqec.diagnosis import page
-
-    assert page(report).count("</script>") == 1
+    assert report.to_html().count("</script>") == 1
     assert report._repr_html_().startswith("<iframe srcdoc=") and "</script>" not in report._repr_html_()
 
 
@@ -90,7 +88,7 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
     assert re.findall(r'data-result="([^"]*)"', page) == ["fine"]
 
 
-def test_the_page_is_part_of_the_package():
+def test_the_pages_are_part_of_the_package():
     import scalerqec
 
-    assert (Path(scalerqec.__file__).parent / "report.html").is_file()
+    assert {"page.html", "page.css", "tools.js", "diagnosis.js"} <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}
