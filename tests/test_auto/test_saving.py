@@ -175,7 +175,8 @@ def test_a_loaded_diagnosis_answers_questions(results, tmp_path):
         assert abs(math.log(b.factor / a.factor)) < 4 * b.error and a.error <= b.error < 0.2
         assert b.kept == pytest.approx(a.kept, rel=0.02)
     assert second.places is None and second.footprint == first.footprint
-    assert second != first  # they have arrays, so only the object itself is equal
+    # they have arrays, so only the object itself is equal
+    assert second == second != Diagnosis.load(tmp_path / "a.json")
     assert second.can_fail == first.can_fail == 1
 
 
