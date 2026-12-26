@@ -1,10 +1,8 @@
 <p align="center">
-  <img src="Figures/logo.png" alt="ScaLERQEC" width="340"/>
+  <img src="Figures/logo.png" alt="ScaLERQEC" width="480"/>
 </p>
-<p align="center">
-  <b>How often does your quantum error-correcting circuit fail, and why?</b><br>
-  Logical error rates of any Stim circuit, also when it fails once in 10<sup>17</sup> shots.
-</p>
+<h2 align="center">Scalable, faster, and reliable testing of quantum error correction circuits</h2>
+<h3 align="center"><a href="#what-is-verified"><img src="Figures/verified.svg" alt="✅" width="44" align="middle"/></a>&nbsp; Verifiably correct: from Born's rule to the C code, the sampler is proved in Lean 4</h3>
 <p align="center">
   <a href="https://pypi.org/project/scalerqec/"><img src="https://img.shields.io/pypi/v/scalerqec" alt="PyPI"></a>
   <a href="https://pypi.org/project/scalerqec/"><img src="https://img.shields.io/pypi/pyversions/scalerqec" alt="Python versions"></a>
@@ -16,6 +14,8 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#start-in-30-seconds">Start</a> ·
+  <a href="#what-is-verified">What is verified</a> ·
+  <a href="#ai-native-ask-your-own-agent">For AI agents</a> ·
   <a href="tutorials/README.md">Tutorials</a> ·
   <a href="https://yezhuoyang.github.io/ScaLERQEC/">Documentation</a> ·
   <a href="docs/reproductions.md">Published results, measured again</a> ·
@@ -24,26 +24,55 @@
 
 ---
 
-A good code fails so rarely that nobody can wait for a failure. ScaLERQEC finds the logical error rate anyway: it looks for the failures instead of waiting for them, and
-a second method checks the result.
+How often does your circuit fail, and why? A good code fails so rarely that nobody can wait for a failure. ScaLERQEC finds the logical error rate anyway, also when it is
+10<sup>-17</sup>: it looks for the failures instead of waiting for them, and a second method checks the result.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/against_counting-dark.svg">
-    <img src="docs/images/against_counting-light.svg" alt="Time to a 5 % error against the logical error rate, for surface codes from d = 3 to d = 31. Counting failures would take 600 million years for the largest code; ScaLERQEC takes a few minutes at most." width="860">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/against_sinter-dark.svg">
+    <img src="docs/images/against_sinter-light.svg" alt="Time to a 5 % error against the logical error rate, for surface codes from d = 3 to d = 31. Stim and sinter would count failures for 59 million years for the largest code; ScaLERQEC takes less than five minutes for each." width="860">
   </picture>
 </p>
-<p align="center"><sub>Surface codes with d rounds, p = 0.001, four processes on a desktop computer. The time for counting is calculated from the measured speed of sampling and decoding. <a href="benchmark/against_counting.py">Script</a></sub></p>
+<p align="center"><sub>Surface codes with d rounds, p = 0.001, four processes on a desktop computer. The time of Stim + sinter is calculated from their measured speed. <a href="benchmark/against_sinter.py">Script</a></sub></p>
 
 ## Why ScaLERQEC
 
+* **Verifiably correct.** Every result rests on random faults and shots. The way from quantum mechanics to the C code that draws them is proved in Lean. [What is verified, and what is not](#what-is-verified)
 * **One call.** `logical_error_rate(circuit)` takes any [Stim](https://github.com/quantumlib/Stim) circuit with any noise, chooses the decoder and the method, gives an error bar, and checks itself.
 * **Very small rates.** Six methods that work differently, from plain counting to following failures from strong to weak noise, and exact sums for small circuits. `cross_check` tests them against each other.
 * **Not only surface codes.** Bicycle, product, color and Floquet codes, codes of your own, a fast BP+OSD decoder, or the decoder that you bring. SD6, SI1000, EM3 or noise from your own rules, leakage and T gates.
-* **Logical operations, too.** Lattice surgery, transversal gates, magic state factories and cultivation are a few lines of Python, and the circuit is proved to do what the program says.
+* **Logical operations, too.** Lattice surgery, transversal gates, magic state factories and cultivation are a few lines of Python, and every circuit is checked: it must do what the program says.
 * **It tells you why.** Which noise matters, where on the chip, which patterns of faults, and what better hardware would give: as text, as JSON, and as an interactive page.
-* **Fast, and verified.** On one core the sampler is 5 to 43 times faster than Stim built with AVX2 (median 16 over 35 circuits). Its inner loops are printed from Lean, [with proofs](verified/README.md) that they sample the noise model.
-* **Ready for AI agents.** A command line with JSON, an MCP server, and a skill that teaches an agent to measure, read the diagnosis, and improve the design.
+* **Fast.** On one core the sampler is 5 to 43 times faster than Stim built with AVX2 (median 16 over 35 circuits). With the same decoder, counting failures is 1.9 to 3.1 times faster than with Stim and sinter.
+* **AI native.** Connect your own Claude Code or Codex, ask in plain words, and it programs, measures and explains. [How to connect it](#ai-native-ask-your-own-agent)
+
+## What is verified
+
+A logical error rate of 10<sup>-12</sup> cannot be checked by looking at it. So the part on which every result rests is proved in [Lean 4](https://lean-lang.org), a program that accepts a
+proof only if every step follows from the axioms of mathematics.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/verified-dark.svg">
+    <img src="docs/images/verified-light.svg" alt="Proved in Lean 4: the way from the noisy circuit to the faults, their rates, the shots and the C code of the inner loops. Tested, not proved: decoders, logical error rates, the C++ and Python around the loops, and the random numbers." width="860">
+  </picture>
+</p>
+
+**The main theorem.** Whatever you calculate from the shots of a run, every result has the probability that quantum mechanics predicts for the noisy circuit, up to the rounding error of the
+tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) and what your calculation can notice of the random number generator.
+
+| Verified | What it means for you |
+|---|---|
+| ✅ What every error flips | A proved checker compares the compiled circuit with quantum mechanics: matrices, projections and Born's rule. Run it on your own circuit: `python verified/tools/certify.py my.stim` |
+| ✅ The rates of the noise | Every noise channel is the same as the random faults that the sampler draws for it. |
+| ✅ The shots | They have the law of the noise model, for short and for long circuits. The error is known and tiny. |
+| ✅ The C code of the inner loops | Lean prints it. It stays inside its arrays, comes to an end, and computes what the theorems need. |
+| ✅ The formulas for rare events | Stratified sampling, importance sampling and the ladder are unbiased, for every noise model and every decoder. |
+| ✅ The sums for post-selection | They give the share of the kept shots and their logical error rate as quantum mechanics predicts them. |
+| ✅ Codes and logical programs | The checks of every lifted product commute, the test for a schedule of gates is exact, and the effects of single operations on logical operators add up as the program calculates them. |
+
+**Tested, not proved:** the decoders, and with them the logical error rates themselves; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
+T gates. For these there are more than 5,000 tests and 1,601 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
 
@@ -72,6 +101,11 @@ LER = 5.266e-07, 95 % interval [5.17e-07, 5.41e-07]
   noise: SI1000NoiseModel, p = 0.0001; decoder: PyMatching; 3 s
 ```
 
+<p align="center">
+  <img src="docs/images/one_call.gif" alt="A notebook: a few lines of Python are typed and run, and print the logical error rate of a surface code with distance 5, then with distance 17, with intervals and checks" width="860"/>
+</p>
+<p align="center"><sub>Recorded in JupyterLab. Only the waiting is cut short: the two cells took 5 s and 20 s.</sub></p>
+
 If plain counting is good enough in the time that you give, it is used, because it assumes nothing. Otherwise a short pilot run decides which method is best for your circuit.
 [How the choice works, and how it was tested](docs/automatic.md)
 
@@ -87,8 +121,9 @@ report.save("report.html")      # or print(report), or just `report` in a notebo
 ```
 
 <p align="center">
-  <a href="docs/diagnosis.md"><img src="tutorials/figures/diagnosis_page.png" alt="The page of a report: an error budget with sliders, and a map of the qubits that shows where failures begin" width="860"/></a>
+  <img src="docs/images/diagnosis.gif" alt="A notebook: diagnose is typed and run, and the page of the report appears. A slider makes the CX gates better, the logical error rate falls at once, and a map shows where failures begin" width="860"/>
 </p>
+<p align="center"><sub>The report is the last line of the cell, so the page shows itself. The run took 6 s; only the waiting is cut short.</sub></p>
 
 Move a slider to make one kind of noise weaker, and see at once what it would change. `compare({"A": ..., "B": ...})` does the same for two designs, and tests whether the difference can be chance.
 [Read the page](docs/diagnosis.md)
@@ -109,6 +144,11 @@ def toric(d, p):
 print(threshold(toric, sizes=(5, 7, 9), ps=(0.05, 0.2), shots=5000))
 ```
 
+<p align="center">
+  <img src="docs/images/threshold.gif" alt="A notebook: the family of toric codes is defined in two lines, threshold is run, and the page with the crossing curves appears" width="860"/>
+</p>
+<p align="center"><sub>The threshold of the toric code for bit flips, with its curves. The run took 13 s; only the waiting is cut short.</sub></p>
+
 [Families, noise models and thresholds](docs/codes.md)
 
 ### Test logical operations
@@ -128,16 +168,50 @@ print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 Detectors and observables are found for you. [Logical operations and factories](docs/logical.md) · [Magic state cultivation, with true T gates](docs/cultivation.md) ·
 [Flags, Knill, Steane and gadgets of your own, with post-selection](docs/schemes.md)
 
-### Work from the shell, or let an agent do it
+### AI native: ask your own agent
+
+Your own Claude Code or Codex can program and test codes and logical operations. You ask in plain words. It writes the program, checks that it is the experiment you mean, measures, reads why it
+fails, and tells you in the chat. ScaLERQEC gives it the tools (an MCP server) and the knowledge (a skill with the workflow, the meaning of every number, and the common mistakes):
+
+```bash
+pip install "scalerqec[mcp]"
+claude mcp add scalerqec -- scalerqec serve        # Claude Code
+codex mcp add scalerqec -- scalerqec serve         # Codex
+scalerqec skill --install .claude/skills           # the knowledge as a skill; without it, the server hands it out
+```
+
+> *Compare a lattice surgery between two surface codes with d = 3 and with d = 5, for SI1000 noise at p = 0.001. Which noise should we improve first?*
+
+It works with every client that speaks MCP. ScaLERQEC itself sends nothing anywhere; your agent talks to its own provider, as always. [For AI agents and pipelines](docs/agents.md)
+
+### Work from the shell
 
 ```bash
 scalerqec diagnose my.stim --html my.html                                     # why does it fail?
 scalerqec compare my.stim "decoder=correlated"                                # is this better, or is it chance?
 scalerqec sweep "surface_code(d)" --sizes 3,5,7 --p 0.001 --noise SD6 --target 1e-12   # how large must the code be?
-scalerqec skill --install .claude/skills                                      # teaches an AI agent the workflow
 ```
 
-Every command has `--json`. `scalerqec serve` is an MCP server. [For AI agents and pipelines](docs/agents.md)
+Every command has `--json`, for scripts and pipelines. [The command line](docs/agents.md#the-command-line)
+
+### Draw the curves of a paper, and see how large the code must be
+
+```python
+from scalerqec import SD6NoiseModel, codes, sweep
+
+def memory(d, p):
+    return codes.surface_code(d).memory(rounds=d)
+
+curves = sweep(memory, sizes=(3, 5, 7, 9), ps=(5e-4, 1e-3, 2e-3, 4e-3), noise=SD6NoiseModel, target=1e-12, workers=4)
+curves.save("curves.html")      # an interactive page; .plot() draws with matplotlib, and .json keeps the numbers
+```
+
+<p align="center">
+  <img src="docs/images/curves.gif" alt="A notebook: sweep is typed and run for four distances and four strengths of the noise, and the page shows the curves, how fast larger codes get better, and the distance for a rate of 1e-12" width="860"/>
+</p>
+<p align="center"><sub>Every point gets the method that suits it: exact, counting, or a method for rare events. The run took 58 s; only the waiting is cut short.</sub></p>
+
+[Diagnoses, comparisons and curves](docs/diagnosis.md)
 
 ## How far it goes
 
@@ -159,11 +233,19 @@ It is hardest where many patterns of faults fail and the decoder is slow: large 
 
 ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](https://github.com/oscarhiggott/PyMatching): their circuits, error models and decoders go straight in.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
+    <img src="docs/images/speed-light.svg" alt="Shots per second on one core for surface codes from d = 3 to d = 25. Drawing shots: ScaLERQEC is 27 to 65 times faster than Stim from PyPI. Drawing and decoding with the same decoder: 1.9 to 3.1 times faster than Stim and sinter." width="860">
+  </picture>
+</p>
+<p align="center"><sub>The same circuits, the same decoder (PyMatching), one core, p = 0.001, and the same logical error rates within their errors. <a href="docs/speed.md">How it was measured</a> · <a href="benchmark/against_sinter.py">Script</a></sub></p>
+
 | | Stim | sinter | ScaLERQEC |
 |---|---|---|---|
 | Writes, reads and draws circuits | ● | | reads Stim's |
 | Samples detectors | ● | ● | ● 5 to 43 times faster on one core |
-| Counts failures with a decoder, on many cores | | ● | ● |
+| Counts failures with a decoder, on many cores | | ● | ● 1.7 to 3.1 times faster with the same decoder |
 | Rates far below what counting can reach | | | ● |
 | Checks a number with a second method | | | ● |
 | Leakage and T gates | | | ● |
@@ -179,7 +261,7 @@ Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
 * **Published results come out again.** [1,601 logical error rates from 48 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. Not every curve of these papers agrees yet, and the page says how many do not.
-* **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is proved, and what is only tested](docs/how_it_works.md#what-is-proved-and-what-is-only-tested)
+* **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** More than 5,000 of them compare with exact sums, closed forms, Stim and Clifft, and cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
 

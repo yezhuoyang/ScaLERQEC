@@ -12,7 +12,7 @@ report.save("report.html")             # an interactive page: one file that need
 report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good
 ```
 
-![The page of a report: error budget with sliders, and a map of the qubits](../tutorials/figures/diagnosis_page.png)
+![A notebook: a diagnosis is typed and run, its page appears, a slider makes the CX gates better, and the map of the qubits follows](images/diagnosis.gif)
 
 In a notebook, `report` as the last line of a cell shows the page. After `answer = logical_error_rate(...)`, `answer.diagnose()` does the same without
 measuring the logical error rate again. Four functions make such pages, all in the same way:

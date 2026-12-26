@@ -14,6 +14,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   for rare events where that needs too many shots, and checks the result with a second method. The answer has a 95 % interval, the
   reason for the choice, and the checks. It keeps its time limit, also with a slow decoder of your own, says when its precision holds
   only under a condition, and refuses inputs that cannot work with one sentence. [docs/automatic.md](docs/automatic.md)
+- A comparison with Stim and sinter on the same circuits, with the same decoder and the same cores: counting failures is 1.9 to 3.1 times faster on one core, and both find the same rates.
+  [docs/speed.md](docs/speed.md#against-stim-and-sinter-together)
 - `scalerqec.rare`: independent methods for logical error rates that are too small for simulation: stratified sampling, an unbiased
   ladder that deletes faults one by one, splitting, importance sampling, and shots built around the smallest failing sets of
   faults. `cross_check` runs several of them and compares. Their intervals were calibrated against exact values.
