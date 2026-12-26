@@ -15,6 +15,8 @@ from typing import TypeVar
 import numpy as np
 
 from ..auto import MANY
+from ..rare.chains import chains_of
+from ..rare.classes import part_of
 from ..rare.cross_check import _distance
 from ..rare.estimate import (
     UNMEASURED,
@@ -26,6 +28,7 @@ from ..rare.estimate import (
     poisson_weights,
 )
 from ..rare.experiment import Experiment
+from ..rare.min_weight import _tables as chain_tables
 from ..rare.strata import Run, allow_for_possible, longest, sampled_strata
 from .scurve import ScurveModel
 
@@ -50,6 +53,18 @@ ENOUGH = 10
 # the "distance" of a circuit without a logical error that consists of graph-like faults
 NO_GRAPH = 1 << 30
 BLOCK = 512  # places where a search begins at the same time
+# f(n0) divided by its upper limit from `count_chains`. In 109 circuits with surface and repetition
+# codes that matching decodes, n0 = 2 to 13, it was MISSED (5 / n0)^(1/2), within a factor of 0.8 to
+# 2.2. Other decoders use that Y errors are seen by both kinds of checks. The more faults, the more
+# this helps: by a factor of up to exp(2 HELP (n0 - 1)) in surface codes, and not at all in
+# repetition codes.
+MISSED, HELP = 0.5, 0.55
+ABOUT = 0.4  # the standard deviation of its logarithm
+UNCOUNTED = (  # a warning
+    "the smallest sets of faults that can fail were not counted, and the curve cannot tell how f(n) "
+    "falls towards them. For repetition codes this is much steeper than for surface codes, and the "
+    "interval may not contain the logical error rate"
+)
 SINGLES = 20_000  # single faults that matching is tried with
 Result = TypeVar("Result", bound=Estimate)
 
@@ -174,12 +189,18 @@ class Strata:
         return min((s.n for s in self.strata if s.source in DIRECT and s.f >= often), default=None)
 
     def fit(
-        self, onsets: Sequence[int], gamma: float, saturation: float, graphlike: bool = True
+        self,
+        onsets: Sequence[int],
+        gamma: float,
+        saturation: float,
+        graphlike: bool = True,
+        expected: tuple[float, float] | None = None,
     ) -> ScurveModel:
         """The curve through the strata.
 
         It is ``is_fitted`` if they determine it. If it may begin with several numbers of faults,
-        this is the most likely one, and the others are its rivals.
+        this is the most likely one, and the others are its rivals. If there is only one, `expected`
+        tells what is known about f there, see `count_chains`.
         """
         if not onsets:
             return ScurveModel(gamma=gamma, saturation=saturation, graphlike=graphlike)
@@ -207,7 +228,14 @@ class Strata:
             )
         curves = [ScurveModel(n0 - 1, gamma, saturation, graphlike) for n0 in onsets]
         for curve in curves:
-            curve.fit(n, [s.f for s in strata], shots, failures, covariance=errors)
+            curve.fit(
+                n,
+                [s.f for s in strata],
+                shots,
+                failures,
+                covariance=errors,
+                expected=expected if len(curves) == 1 else None,
+            )
         best, *others = sorted(curves, key=lambda curve: (not curve.is_fitted, -curve.evidence))
         best.rivals = tuple(
             curve for curve in others if curve.is_fitted and curve.evidence > best.evidence - RARE
@@ -247,8 +275,8 @@ def extrapolate(
     # Special sets that were first seen among m faults may need fewer. If they need k, f(i) = f(m)
     # C(i, k) / C(m, k), which is largest for the smallest k.
     m = min((s.n for s in early if s.f > 0), default=n0)
-    unseen = [i for i in range(zeros, min(m, n0)) if i not in before] if m < n0 else []
-    for i in unseen:
+    unseen = [i for i in range(zeros, n0) if i not in before]
+    for i in unseen if m < n0 else ():
         limits[i - zeros] = (
             0.0,
             0.0,
@@ -261,15 +289,20 @@ def extrapolate(
             f"this is an extrapolation: {100 * beyond:.0f} % of it comes from fewer than {start} "
             "faults, where the curve was not fitted to anything"
         )
+    elif unseen:
+        warning = f"this comes from a curve that was fitted to {start} faults and more"
     else:
         warning = (
             "this comes from a fitted curve, though it was fitted to all numbers of faults that "
             "matter"
         )
     if unseen:
+        some = " to ".join(str(i) for i in dict.fromkeys((unseen[0], unseen[-1])))
+        plural = "s" if unseen[-1] > 1 else ""
+        missing = "were not looked for" if early else "are not in it"
         warning += (
-            f". Failures of {unseen[0]} to {unseen[-1]} faults were not looked for: they count as "
-            "0, and only the upper limit allows for them"
+            f". Failures of {some} fault{plural} {missing}: they count as 0, and only the upper "
+            "limit allows for them"
         )
     result = Estimate(
         float(value),
@@ -542,6 +575,44 @@ def half_distance(e: Experiment) -> int:
                     best = steps
                     break
     return best
+
+
+def count_chains(
+    e: Experiment, onsets: Sequence[int], seconds: float = np.inf
+) -> tuple[float, float] | None:
+    """What to expect for f(n0) if the curve begins with n0 faults, the only one of the `onsets`,
+    and the standard deviation of its logarithm.
+
+    If matching fails, the shot contains the faults of a chain (rare/chains.py). So n0! times the
+    sum over all chains of n0 faults of the products of their shares is an upper limit of f(n0). It
+    counts a set of faults twice if two chains lead through it, and also those for which the decoder
+    decides right between two corrections of the same weight.
+
+    None if this takes more time or memory than there is, or if there are no such chains: because
+    a fault flips more than two detectors of the same kind, or the circuit has leakage.
+    """
+    if len(onsets) != 1:
+        return None
+    n0, start, other = onsets[0], time.perf_counter(), False
+    chains = chains_of(part_of(e), seconds)
+    if chains is None:
+        try:
+            twin = Experiment(e.text, "pymatching")
+        except ValueError:
+            return None
+        other, chains = True, chains_of(part_of(twin), seconds)
+    if chains is None:
+        return None
+    tables, end = chains.tables, start + seconds
+    if not tables or tables[0].longest < n0:
+        try:
+            tables = chain_tables(chains, n0, n0, start, end, end, 1)
+        except ValueError:
+            return None
+    most = math.factorial(n0) * float(sum(t.total[n0] for t in tables))
+    helped = HELP * (n0 - 1) if other else 0.0
+    f = min(most, 1.0) * MISSED * (5 / n0) ** 0.5 * math.exp(-helped)
+    return (f, math.hypot(ABOUT, 0.6 * helped)) if f > 0 else None
 
 
 def is_graphlike(e: Experiment) -> bool:

@@ -12,13 +12,22 @@ import stim
 from scipy.special import comb
 
 from scalerqec.auto import experiment
+from scalerqec.leakage import experiment as leaking
 from scalerqec.QEC import SIDNoiseModel, bicycle_code
+from scalerqec.rare import min_weight
 from scalerqec.rare.estimate import Estimate, Spectrum, Stratum, binomial_interval
 from scalerqec.Stratified import fitting
-from scalerqec.Stratified.fitting import NO_GRAPH, Strata, extrapolate, half_distance, is_graphlike
+from scalerqec.Stratified.fitting import (
+    NO_GRAPH,
+    Strata,
+    count_chains,
+    extrapolate,
+    half_distance,
+    is_graphlike,
+)
 from scalerqec.Stratified.scurve import ScurveModel, r_squared
 
-from .scurves import BY_COUNTING, CASES
+from .scurves import BY_COUNTING, CASES, STEEP
 
 # of numpy: division by zero, overflow
 pytestmark = pytest.mark.filterwarnings("error::RuntimeWarning")
@@ -57,14 +66,13 @@ def test_the_formula(a):
     )
 
 
-@pytest.mark.parametrize("n0,more", [(1, 0), (2, 0), (4, 0.1), (9, 0.6)])
-def test_the_formula_for_other_codes(n0, more):
-    """If n0 > 3, it rises faster than the number of sets of n0 faults: by the power 0.1 (n0 - 3),
-    from exp(0.15) n0 on. For codes without a graph, this power grows by 0.55 per unit of log n, in
-    small steps.
+@pytest.mark.parametrize("n0", [1, 2, 4, 9])
+def test_the_formula_for_other_codes(n0):
+    """The drift is a power by which it rises faster than the number of sets of n0 faults. For codes
+    without a graph, this power grows by 0.55 per unit of log n, in small steps.
     """
     curve, n, r = example(t=n0 - 1), np.arange(n0, 300), 2.2 / n0**0.5
-    g = 2e-3 * comb(n, n0) * (n / n0) ** 0.3 * np.maximum(1, n / n0 / np.exp(0.15)) ** more
+    g = 2e-3 * comb(n, n0) * (n / n0) ** 0.3
     np.testing.assert_allclose(curve.predict(n), 0.5 * (1 + (0.5 / g) ** r) ** (-1 / r), rtol=1e-12)
     curve, r, x = (
         ScurveModel(t=n0 - 1, saturation=0.75, graphlike=False),
@@ -80,21 +88,22 @@ def test_the_formula_for_other_codes(n0, more):
     assert np.abs(rise - 0.55 * x * (x - 0.15) / 2).max() < 0.003
 
 
-@pytest.mark.parametrize("graphlike,drift,bend", [(True, 0.15, 0.04 * 5), (False, 0.7, 0.7)])
-def test_the_spread_of_the_drift_between_circuits(graphlike, drift, bend):
+@pytest.mark.parametrize("graphlike,drift,bend,early", [(True, 1, 1.2, 4), (False, 0.7, 0.7, 0)])
+def test_the_spread_of_the_drift_between_circuits(graphlike, drift, bend, early):
     """Only f(4) is known.
 
     Then the interval of the others comes from the drift, which is usually 0 +- `drift` in the
-    beginning, and changes by 0 +- `bend` per unit of log n.
+    beginning, and changes by 0 +- `bend` per unit of log n, soon after the onset by `early` more.
     """
     curve, n = ScurveModel(t=3, graphlike=graphlike), np.array([8, 20, 60])
     curve.fit([4, 4], [1e-12, 1e-12], [0, 0], [0, 0], covariance=np.zeros((2, 2)))
     assert curve.is_fitted and curve.predict(4) == pytest.approx(1e-12, rel=1e-3)
     x, spread = np.log(n / 4), np.log(np.divide(*curve.interval(n)[::-1])) / 2 / 1.96
-    changes = sum(0.15 * np.maximum(x - 0.15 * j, 0) ** 2 for j in range(1, 41))
-    np.testing.assert_allclose(
-        spread, np.sqrt(0.02**2 / 2 + (drift * x) ** 2 + bend**2 * changes), rtol=0.1
+    changes = sum(
+        0.15 * ((bend + early * np.exp(-j / 2)) * np.maximum(x - 0.15 * j, 0)) ** 2
+        for j in range(1, 41)
     )
+    np.testing.assert_allclose(spread, np.sqrt(0.02**2 / 2 + (drift * x) ** 2 + changes), rtol=0.1)
 
 
 def test_the_curve_and_its_transformation():
@@ -267,7 +276,8 @@ def test_the_onsets_are_weighed_by_their_probability(graphlike):
     # the curves that begin with so many faults, or fewer
     found = np.mean(curve.curves(np.arange(1, 6)) > 0, axis=0)
     np.testing.assert_allclose(found, np.cumsum(likelihood) / sum(likelihood), atol=0.03)
-    assert curve.t == T and len(curve.rivals) == (0 if graphlike else 3)
+    # for a code that is like a graph, only the graph tells the onset
+    assert curve.t == T and len(curve.rivals) == (4 if graphlike else 3)
 
 
 def test_which_onsets_are_tried():
@@ -300,7 +310,7 @@ def test_which_onsets_are_tried():
     assert more.onsets(4, True) == [2, 3, 4] and more.onsets(NO_GRAPH, False) == list(range(2, 10))
     curve, same = (s.fit([2, 3, 4, 5, 6], 1, 0.5, False) for s in (strata, more))
     # the most likely ones come first
-    assert curve.t == 3 and [c.t for c in curve.rivals] == [2, 1, 4]
+    assert curve.t == 3 and [c.t for c in curve.rivals] == [2, 4, 1]
     # all onsets are judged by the same strata, without f(2)
     assert [(c.t, c.evidence) for c in same.rivals] == [(c.t, c.evidence) for c in curve.rivals]
 
@@ -488,7 +498,7 @@ def leave_out(often, names):
     """
     below, total = {}, {}
     for name in names:
-        case = CASES[name]
+        case = {**CASES, **STEEP}[name]
         known = np.array(case["strata"]).reshape(-1, 4)  # n, f, and its 95 % interval
         for n, shots, failures in case["runs"][:3] or simulated(name, known, often):
             strata = Strata(
@@ -498,7 +508,9 @@ def leave_out(often, names):
                 )
             )
             start = strata.first_with(often)
-            curve = strata.direct_from(start).fit([case["onset"]], 1, 0.5)
+            curve = strata.direct_from(start).fit(
+                [case["onset"]], 1, 0.5, expected=case.get("expected")
+            )
             if not curve.is_fitted:
                 continue
             n, f, low, high = known[
@@ -573,6 +585,17 @@ def test_where_the_curves_begin():
 def test_the_curve_covers_the_strata_that_it_did_not_see(often, names):
     strata, lers = leave_out(often, names)
     assert strata >= 0.9 and min(lers.values()) >= 0.9, (strata, lers)
+
+
+@pytest.mark.parametrize("often", [0.003, 0.01, 0.03])
+def test_the_curve_falls_steeply_if_there_are_few_shortest_chains(often):
+    """Repetition codes and unrotated surface codes.
+
+    (An earlier version took them for rotated surface codes. Its intervals contained 28 % of the
+    strata and 17 % of the logical error rates, and most of the others were far too high.)
+    """
+    strata, lers = leave_out(often, STEEP)
+    assert strata >= 0.95 and min(lers.values()) >= 0.95, (strata, lers)
 
 
 def test_extrapolations_for_a_surface_code_stay_within_a_factor_of_two():
@@ -658,7 +681,7 @@ def test_codes_without_a_graph(often, distance):
 def test_the_curve_depends_on_the_code_and_not_on_the_decoder():
     """Surface codes that are decoded with BP+OSD have the curves of matching.
 
-    What is usual for the other codes would be wrong for them, and the other way round.
+    What is usual for the other codes would be wrong for them, and a little the other way round.
     """
     for often in (0.003, 0.01, 0.03):
         strata, lers, ratio = leave_out_counts(often, SURFACE, True)
@@ -666,7 +689,7 @@ def test_the_curve_depends_on_the_code_and_not_on_the_decoder():
     # too high, too low
     assert (
         leave_out_counts(0.03, SURFACE, False)[2] > 1.5
-        and leave_out_counts(0.03, OTHERS, True)[2] < 0.75
+        and leave_out_counts(0.03, OTHERS, True)[2] < 0.9
     )
 
 
@@ -690,15 +713,21 @@ def test_an_extrapolation_says_what_it_is():
         e.low + rate * 5e-4
     )
     assert with_it.high == pytest.approx(e.high + rate * (2e-3 - curve.interval(1)[1]))
-    assert extrapolate(curve, 2.0, 1, T + 1).warnings == (
+    assert extrapolate(curve, 2.0, T + 1, T + 1).warnings == (
         "this comes from a fitted curve, though it was fitted to all numbers of faults that matter",
     )
+    # it is not known that fewer faults never fail
+    for zeros, some in ((1, "1 to 2"), (2, "2")):
+        assert T == 2 and extrapolate(curve, 2.0, zeros, T + 1).warnings == (
+            f"this comes from a curve that was fitted to 3 faults and more. Failures of {some} faults "
+            "are not in it: they count as 0, and only the upper limit allows for them",
+        )
     # Special sets that were seen among T faults may need fewer, and nobody looked: then f(1) may be
     # as large as a single fault that always fails makes it.
     unseen = extrapolate(
         curve, 2.0, 1, 10, early=(Stratum(T, 0.3, 0.2, 0.4), Stratum(T + 1, 1.0, 1.0, 1.0))
     )
-    assert f"Failures of 1 to {T - 1} faults were not looked for" in unseen.warnings[0]
+    assert "Failures of 1 fault were not looked for" in unseen.warnings[0]
     weights = np.exp(-2.0) * 2.0 ** np.arange(T + 1) / [factorial(i) for i in range(T + 1)]
     assert unseen.ler == pytest.approx(e.ler + weights[T] * 0.3) and unseen.high > e.ler + weights[
         1:T
@@ -733,6 +762,64 @@ def test_half_the_distance_of_a_graph(monkeypatch):
             assert half_distance(e) == smallest(model)
             found.append(smallest(model))
     assert len(found) > 25 and set(found) == {1, 2, 3, NO_GRAPH}
+
+
+def generated(task, d, rounds):
+    return stim.Circuit.generated(
+        task, distance=d, rounds=rounds, after_clifford_depolarization=1e-3
+    )
+
+
+@pytest.mark.parametrize(
+    "task,d,rounds",
+    [
+        ("repetition_code:memory", 5, 3),
+        ("repetition_code:memory", 13, 13),
+        ("surface_code:rotated_memory_z", 6, 4),
+        ("surface_code:unrotated_memory_z", 5, 5),
+    ],
+)
+def test_the_number_of_chains_tells_where_the_curve_begins(task, d, rounds):
+    e, n0 = experiment(generated(task, d, rounds)), (d + 1) // 2
+    f, error = count_chains(e, [n0])
+    truth = min_weight(e, shots=20_000, scales=(0.1,)).strata
+    assert next(s.f for s in truth if s.n == n0) == pytest.approx(f, rel=np.expm1(1.96 * error))
+
+
+def test_when_chains_cannot_be_counted():
+    circuit = generated("surface_code:rotated_memory_z", 5, 5)
+    f, error = count_chains(experiment(circuit), [3])
+    # nobody knows where the curve begins, or there is no time
+    assert count_chains(experiment(circuit), [2, 3]) is None
+    assert count_chains(experiment(circuit), [3], 0.0) is None
+    # another decoder knows more than matching, and nobody knows how much that helps
+    better, wider = count_chains(experiment(circuit, decoder="correlated"), [3])
+    assert better < f / 2 and wider > 1.5 * error
+    # a fault flips more than two detectors, or a qubit leaks
+    assert count_chains(experiment(CODES / "square/square3", 1e-3), [2]) is None
+    leaks = (
+        "R 0 1\nI_ERROR[leak:0.1] 0\nCX 0 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    )
+    assert count_chains(leaking(leaks), [1]) is None
+
+
+def test_what_is_known_about_the_onset_is_used():
+    """f(3) was measured within 2 %, and 4 % more were expected, within 2 %. A curve describes f only
+    within 2 %, so the measurement counts half as much as the expected value.
+    """
+    curve, n = ScurveModel(t=2), [3, 4]
+    curve.fit(n, [1e-4, 4e-4], [0, 0], [0, 0], covariance=np.diag([2e-6, 8e-6]) ** 2)
+    alone = curve.predict(3)
+    curve.fit(
+        n,
+        [1e-4, 4e-4],
+        [0, 0],
+        [0, 0],
+        covariance=np.diag([2e-6, 8e-6]) ** 2,
+        expected=(1.04e-4, 0.02),
+    )
+    assert alone == pytest.approx(1e-4, rel=0.004)
+    assert curve.predict(3) == pytest.approx(1.04 ** (2 / 3) * 1e-4, rel=0.004)
 
 
 def test_which_codes_are_like_a_graph():

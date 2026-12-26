@@ -192,7 +192,14 @@ def ansatz(
     sensible(scales, shots=shots, seconds=seconds, seed=seed)
     start = time.perf_counter()
     # here, because that package needs this one
-    from ..Stratified.fitting import Strata, extrapolate, half_distance, is_graphlike
+    from ..Stratified.fitting import (
+        UNCOUNTED,
+        Strata,
+        count_chains,
+        extrapolate,
+        half_distance,
+        is_graphlike,
+    )
 
     if experiment.postselect:
         raise ValueError(
@@ -290,7 +297,8 @@ def ansatz(
     if not (failing := [i for i in data.failing if i]):
         raise ValueError("no failure was seen: there is nothing to fit")
     onsets = data.onsets(half, graphlike) if onset is None else [onset]
-    curve = data.fit(onsets, 0.05, saturation, graphlike)
+    expected = count_chains(experiment, onsets, 0.1 * (seconds or np.inf)) if graphlike else None
+    curve = data.fit(onsets, 0.05, saturation, graphlike, expected)
     if not curve.is_fitted:
         raise ValueError(
             f"f(n) was measured for {', '.join(map(str, failing))} faults, and that is no S-curve, "
@@ -337,6 +345,8 @@ def ansatz(
         ]
 
     warnings: tuple[str, ...] = ()
+    if graphlike and expected is None:
+        warnings += (UNCOUNTED,)
     if curve.misfit > 2:
         warnings += ("the curve does not describe the data, so its interval means little",)
     if part_of(experiment) is not experiment:

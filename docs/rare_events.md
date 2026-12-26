@@ -141,14 +141,24 @@ still be, and the estimate itself is too low. `ladder` does not have this proble
 the lists that still fail, gives each of them a weight, and draws the next generation with these weights. The weight is the
 number of random events that have to be tried until one can be added to the list without repairing the failure. With this
 choice the average weight is f(n−1)/f(n) *exactly*, for any number of lists and however similar they are. (Long lists lose
-up to a seventh of their events at once. The weight is then the number of tries to put as many back.) The lists live on
+several events at once: at most a seventh of them, and only so many that a fifth of the lists still fail afterwards. A
+short pilot run finds out how many that is. The weight is then the number of tries to put as many back.) The lists live on
 islands that know nothing of each other, 16 or more, and the differences between the islands give the error. Even longer
 lists are simply sampled. This method is not in [1].
 
 An island needs enough lists. A few paths often carry nearly the whole LER, and islands that are too small miss them: then
-the result is too low, and the islands agree with each other, so the error looks small, too. The longer the way down, the
-more lists it takes. A run that cannot afford them is refused, and the message says how much time it needs. On one thread
-of our laptop that is about 2 s for a surface code of distance 9, 15 s for 13, 1 minute for 17 and 4 minutes for 21.
+the result is too low, and the islands agree with each other, so the error looks small, too. The more steps the way down
+has, the more lists it takes. A run that cannot afford them is refused, and the message says how much time it needs. On one
+thread of our laptop that is about 2 s for a surface code of distance 9, 15 s for 13, 1 minute for 17 and 4 minutes for 21.
+Repetition codes need more time than surface codes with a similar number of detectors, because few of their failing lists
+survive a deletion: with 5 rounds and p = 0.01, about 1.5 minutes for distance 39 and 4 minutes for 51.
+
+If the islands differ so much that only one of them, or none, should carry half of the result, a warning says that the value
+is more likely too low than too high. That happens mostly at a tenth of the noise or less. We compared `ladder` with exact
+values and with `min_weight`, for repetition codes up to distance 51 and surface codes up to 17. The shortest runs that are
+accepted for a repetition code of distance 31 contained the exact value in their 95 % intervals 58 times out of 60, and at a
+tenth of the noise 27 times out of 30. At distance 51 even 7 minutes tell only the order of magnitude: the interval spans a factor of
+about 100.
 
 **`min_weight`** contains a proof. If matching fails, faults and correction together form a closed walk through the
 decoding graph that crosses the observable an odd number of times, and on this walk the correction weighs no more than
@@ -454,26 +464,27 @@ so only the ratios mean something.
 `ansatz` samples f(n) where failures are frequent, fits the S-curve that `Scaler` draws, and continues it to fewer faults.
 [scurve.md](scurve.md) explains the curve. The fit cannot see whether f(n) has this form where nothing was measured. What
 the curve assumes there was learned from circuits whose f(n) is known, and its interval is as wide as those circuits
-differ. So every result has a warning that says which part of it is extrapolated, and `cross_check` runs `ansatz` only if
+differ. If matching decodes the circuit, the number of the smallest sets of faults that can fail is counted, too. So every result has a warning that says which part of it is extrapolated, and `cross_check` runs `ansatz` only if
 you ask for it and does not count it as evidence.
 
 For comparison, `details["forms"]` has what the forms `f2`, `f3` and `f5` of [1] give for the same samples. The table shows
-LER(fit) / LER(measured by the other methods), the smallest and the largest value of eight runs with 15 seconds each:
+LER(fit) / LER(measured by the other methods), the smallest and the largest value of eight runs with 15 seconds each. For the surface
+codes, all intervals of `ansatz` contained the measured value, with 3 % allowed for its own error:
 
 | Code | noise | LER | `ansatz` | `f2` | `f3` | `f5` |
 |---|---|---|---|---|---|---|
-| surface 5 | p = 1e-3 | 1.32e-4 | 0.99 to 1.01 | 1.4 to 1.5 | 1.1 to 1.2 | 0.99 to 1 |
-|  | a tenth | 1.36e-7 | 0.99 to 1.01 | 1.7 to 1.8 | 1.2 to 1.3 | 0.99 to 1 |
-| surface 7 | p = 1e-3 | 1.77e-5 | 0.97 to 1.04 | 2.1 to 2.3 | 1.4 to 1.7 | 0.95 to 1.1 |
-|  | a tenth | 1.75e-9 | 0.97 to 1.07 | 3.7 to 4.2 | 2.1 to 2.8 | 0.97 to 1.3 |
-| surface 9 | p = 1e-3 | 2.09e-6 | 0.94 to 1.14 | 3.4 to 3.7 | 2.5 to 3.9 | 0.94 to 1.8 |
-|  | a tenth | 2.04e-11 | 0.92 to 1.16 | 12 to 13 | 8 to 14 | 1.3 to 4.8 |
-| surface 11 | p = 1e-3 | 2.27e-7 | 1.08 to 1.37 | 4 to 4.4 | 4.8 to 8.4 | 0.033 to 2.7 |
-|  | a tenth | 2.14e-13 | 1.04 to 1.38 | 34 to 36 | 43 to 88 | 5e-6 to 16 |
-| surface 13 | p = 1e-3 | 2.35e-8 | 1.22 to 1.87 | 4.7 to 5.2 | 14 to 25 | 3e-4 to 2.3 |
-|  | a tenth | 2.10e-15 | 1.09 to 1.82 | 91 to 98 | 420 to 980 | 1e-13 to 21 |
-| surface 17 | p = 1e-3 | 2.30e-10 | 0.53 to 1.85 | 6.3 to 7.3 | 51 to 500 | 1e-14 to 15 |
-|  | a tenth | 1.65e-19 | 0.36 to 1.59 | 530 to 620 | 1e4 to 5e5 | 4e-46 to 1300 |
+| surface 5 | p = 1e-3 | 1.32e-4 | 0.99 to 1.02 | 1.4 to 1.5 | 1.1 to 1.2 | 0.99 to 1 |
+|  | a tenth | 1.36e-7 | 0.98 to 1.02 | 1.7 to 1.8 | 1.2 to 1.3 | 0.99 to 1 |
+| surface 7 | p = 1e-3 | 1.77e-5 | 0.98 to 1.08 | 2.1 to 2.3 | 1.4 to 1.7 | 0.95 to 1.1 |
+|  | a tenth | 1.75e-9 | 0.94 to 1.17 | 3.7 to 4.2 | 2.1 to 2.8 | 0.97 to 1.3 |
+| surface 9 | p = 1e-3 | 2.09e-6 | 0.80 to 1.15 | 3.4 to 3.7 | 2.5 to 3.9 | 0.94 to 1.8 |
+|  | a tenth | 2.04e-11 | 0.85 to 1.08 | 12 to 13 | 8 to 14 | 1.3 to 4.8 |
+| surface 11 | p = 1e-3 | 2.27e-7 | 0.99 to 1.29 | 4 to 4.4 | 4.8 to 8.4 | 0.033 to 2.7 |
+|  | a tenth | 2.14e-13 | 0.96 to 1.07 | 34 to 36 | 43 to 88 | 5e-6 to 16 |
+| surface 13 | p = 1e-3 | 2.35e-8 | 1.22 to 1.67 | 4.7 to 5.2 | 14 to 25 | 3e-4 to 2.3 |
+|  | a tenth | 2.10e-15 | 1.40 to 1.54 | 91 to 98 | 420 to 980 | 1e-13 to 21 |
+| surface 17 | p = 1e-3 | 2.30e-10 | 1.32 to 2.39 | 6.3 to 7.3 | 51 to 500 | 1e-14 to 15 |
+|  | a tenth | 1.65e-19 | 1.71 to 2.02 | 530 to 620 | 1e4 to 5e5 | 4e-46 to 1300 |
 | [[72,12,6]] | p = 1e-3 | 1.07e-4 | 0.61 to 1.07 | 2.1 to 4.6 | 0.8 to 0.89 | 0.57 to 1.5 |
 |  | a tenth | 6.9e-8 | 0.085 to 1.23 | 0.8 to 13 | 0.2 to 0.84 | 0.083 to 5.1 |
 

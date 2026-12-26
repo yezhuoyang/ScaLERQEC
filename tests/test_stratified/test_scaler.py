@@ -938,29 +938,38 @@ def test_where_failures_begin_is_not_guessed(clock, no_exact_answers, monkeypatc
     assert max(found) > 3
 
 
-def test_an_extrapolation_that_is_wrong_is_called_so(clock, capsys):
-    """All f(n) are exact here, so only the formula of the curve can be wrong.
+def test_an_extrapolation_that_is_wrong_is_called_so(clock, capsys, monkeypatch):
+    """All f(n) are exact here, so only the curve can be wrong.
 
-    No formula is right for a circuit with only 41 different faults: from f(4) on, it misses f(3) by
-    more than its errors.
+    It is right within 7 %, unless somebody claims that f(3) is 10 times larger.
     """
     clock.cost, scaler = 1e-6, Scaler(time_budget=5, gamma=0.2)
     ler = scaler.calculate_LER_from_file(repetition(5, 3, 1e-3))
     assert (
         scaler.estimate.method == "exact"
-        and ler < scaler.extrapolation.low
-        and scaler.extrapolation.ler == pytest.approx(ler, rel=0.25)
+        and scaler.extrapolation.low < ler < scaler.extrapolation.high
+        and scaler.extrapolation.ler == pytest.approx(ler, rel=0.1)
+        and "NOT" not in capsys.readouterr().out
     )
+    module = sys.modules[Scaler.__module__]
+    monkeypatch.setattr(module, "count_chains", lambda *_: (0.2, 0.01))
+    assert scaler.calculate_LER_from_file(repetition(5, 3, 1e-3)) == ler < scaler.extrapolation.low
     assert re.search(
         r"for comparison only, extrapolated from the strata with n >= 4: .*; it is NOT consistent with the measured value 9.01e-07",
         capsys.readouterr().out,
     )
-    assert scaler.get_model().predict(3) == pytest.approx(scaler._strata.strata[3].f, rel=0.1)
-    scaler.set_gamma(1)
-    assert (
-        scaler.extrapolation.low < ler < scaler.extrapolation.high
-        and "NOT" not in scaler._report([scaler.estimate])
-    )
+
+
+def test_an_extrapolation_says_if_the_smallest_sets_were_not_counted(clock, capsys):
+    """In the square code, a fault can flip more than two detectors."""
+    clock.cost, circuit = 1e-5, CODES / "square" / "square5"
+    for source, expected in ((circuit, True), (surface(5, 5, 1e-3), False)):
+        scaler = Scaler(time_budget=1, seed=1)
+        scaler.calculate_LER_from_file(source, pvalue=1e-3 if expected else None)
+        assert scaler.extrapolation is not None
+        assert (
+            "sets of faults that can fail were not counted" in capsys.readouterr().out
+        ) == expected
 
 
 def test_strata_for_the_curve(clock):

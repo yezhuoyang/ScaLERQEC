@@ -39,22 +39,23 @@ from examples.leakage_factory import factory
 ALONE = ("monte_carlo", "stratified", "ladder", "min_weight", "splitting", "importance")
 
 
-def memory(task: str, distance: int, noise, p: float) -> stim.Circuit:
-    """As many rounds as the distance.
+def memory(task: str, distance: int, noise, p: float, rounds: int = 0) -> stim.Circuit:
+    """As many rounds as the distance, if `rounds` does not say otherwise.
 
     Without a noise model: the same p for gates, idle data, resets and measurements.
     """
+    rounds = rounds or distance
     task = {
         "surface": "surface_code:rotated_memory_z",
         "repetition": "repetition_code:memory",
         "color": "color_code:memory_xyz",
     }[task]
     if noise is not None:
-        return noise(p).apply(stim.Circuit.generated(task, distance=distance, rounds=distance))
+        return noise(p).apply(stim.Circuit.generated(task, distance=distance, rounds=rounds))
     return stim.Circuit.generated(
         task,
         distance=distance,
-        rounds=distance,
+        rounds=rounds,
         after_clifford_depolarization=p,
         before_round_data_depolarization=p,
         before_measure_flip_probability=p,
@@ -111,6 +112,13 @@ PROBLEMS = {
         ("surface", 17, SI1000, "SI1000", (1e-3,)),
     ]
     for p in rates
+}
+# long chains: a failure needs 20 or 26 faults, all of them in the right places
+PROBLEMS |= {
+    f"repetition {d} for 5 rounds, uniform, 0.01": lambda d=d: auto.experiment(
+        memory("repetition", d, UNIFORM, 1e-2, rounds=5)
+    )
+    for d in (39, 51)
 }
 CELLS = ["toric 6, uniform, 0.003", "toric 8, SD6, 0.001"]
 CELLS += [

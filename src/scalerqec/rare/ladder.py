@@ -71,6 +71,10 @@ ROUGH = 0.07
 # a small set of faults that fails alone does so in at least every second longer list that contains
 # it (52 to 73 % for surface and repetition codes, d = 5 to 17)
 ALONE = 2.0
+# At least this share of the lists should survive a step, or it is made shorter. With steps of a
+# seventh of the length, 25 to 50 % survive in surface codes, but only 0.1 % in a repetition code
+# with d = 51: its islands died out before they came to the lengths that matter.
+SURVIVE = 0.2
 # share of the logical error rate that longer lists may have if most of their lengths are measured
 # with few lists
 BETWEEN = 1e-4
@@ -132,16 +136,18 @@ def ladder(
     budget = min(np.inf if shots is None else shots, possible)
     exact = run.known(min(0.1 * budget, max(50_000, 2 * run.speed)), 0.1 * (seconds or np.inf))
 
-    # The pilot measures what a list costs, which lengths matter, and how much the islands differ.
-    fewest = _fewest(top)
+    # The pilot measures what a list costs, which lengths matter, how long the steps can be, and how
+    # much the islands differ.
+    usual = len(list(_lengths(top)))
+    fewest = _fewest(usual)
     size = max(1, fewest // ISLANDS)
     lists = np.clip(
         0.1 * budget * _share(top, easy),
         ISLANDS,
-        max(16 * ISLANDS, 0.05 * _spread(top) / rel_err**2 if rel_err else 0),
+        max(16 * ISLANDS, 0.05 * _spread(usual) / rel_err**2 if rel_err else 0),
     )
     first = int(np.clip(lists / size, ISLANDS // 2, 2 * ISLANDS))
-    pilot, size = _Sweeps(run, top, easy, scales, rough), int(lists / first)
+    pilot, size = _Sweeps(run, top, easy, scales, rough, learn=True), int(lists / first)
     # Results depend on the number of jobs. So this depends on the number of processes only if they
     # are up to the clock anyway.
     jobs = 8 if seconds is None else 2 * experiment.workers
@@ -156,7 +162,8 @@ def ladder(
             before + error.seconds * (1 + 1.2 * fewest / part / size / experiment.workers),
             "`monte_carlo` or `stratified`",
         ) from None
-    main = _Sweeps(run, top, easy, scales, rough, pilot.matter(exact))
+    main = _Sweeps(run, top, easy, scales, rough, pilot.matter(exact), pilot.survival())
+    spread, fewest = _spread(len(main.steps)), _fewest(len(main.steps))
     cost, each = pilot.per_list(main.between)
     # Longer lists than `top` are simply sampled. This deserves so many times the work of the
     # sweeps, and adds so many times their variance.
@@ -185,11 +192,11 @@ def ladder(
                 "`monte_carlo` or `stratified`",
             )
     if rel_err is not None:
-        lists = min(lists, pilot.lists_for(rel_err / np.sqrt(1 + beyond), exact, cost))
+        lists = min(lists, pilot.lists_for(rel_err / np.sqrt(1 + beyond), exact, cost, spread))
     # The relative error will be about sqrt(spread / lists). One island more must not add as much as
     # that, so there are six times as many as its inverse.
     lists = max(lists, fewest)
-    islands = int(np.clip(6 * np.sqrt(lists / _spread(top)), ISLANDS, lists))
+    islands = int(np.clip(6 * np.sqrt(lists / spread), ISLANDS, lists))
     size = max(1, int(lists / islands))
     most = min(max(ISLANDS // 4, islands // 16), -(-islands // jobs))  # islands per job
     together = int(
@@ -242,7 +249,7 @@ def _find_top(run: Run, seconds: float, most: int = 1 << 13, few: int = 800) -> 
         it: the search is allowed 0.4 of the time, and most of the lists are as long as the first
         ones. If failures are still rare, the ladder begins with lists four times as long, say.
         """
-        lists = (ISLANDS + _fewest(n)) / _share(n, EASY)
+        lists = (ISLANDS + _fewest(len(list(_lengths(n))))) / _share(n, EASY)
         return (
             each
             * (1 if max(seen.values(), default=0) >= EASY else 4)
@@ -288,11 +295,19 @@ def _find_top(run: Run, seconds: float, most: int = 1 << 13, few: int = 800) -> 
     return best, seen[best]
 
 
-def _lengths(top: int) -> Iterator[tuple[int, int]]:
-    """(n, k): from lists of n events the sweep goes to n - k. Long lists allow longer steps."""
+def _lengths(top: int, survival: np.ndarray | None = None) -> Iterator[tuple[int, int]]:
+    """(n, k): from lists of n events the sweep goes to n - k.
+
+    Long lists allow longer steps, but SURVIVE of them should still fail afterwards. `survival` [n]
+    is the logarithm of the share of the lists of n events that still fail without one of them. It
+    is read as late as possible, so it can be filled in on the way.
+    """
     n = top
     while n > 0:
         k = max(1, n // 7)
+        if survival is not None:
+            enough = np.cumsum(survival[n : n - k : -1]) >= np.log(SURVIVE)
+            k = max(1, int(np.count_nonzero(enough)))
         yield n, k
         n -= k
 
@@ -304,21 +319,22 @@ def _share(top: int, easy: float) -> float:
     return 1 / (1 / easy + 5 * len(list(_lengths(top))))
 
 
-def _spread(top: int) -> float:
+def _spread(steps: int) -> float:
     """The lists of an island drift apart on their way: with m lists, the relative variance of an
     island is about exp(spread / m) - 1, and small islands miss the few paths that carry everything.
-    This rough formula was fitted to repetition and surface codes with distances from 5 to 17. The
-    spread was 0.2 to 0.9 times as large at the usual noise, and 0.3 to 3.5 times at a tenth or a
-    hundredth of it.
+    This rough formula was compared with repetition codes (distances from 9 to 51), surface codes
+    (5 to 13) and a bicycle code: the spread was 0.2 to 0.6 times as large at the usual noise, 0.5
+    to 3 times at a tenth of it, and 1 to 8 times at a hundredth. In a small color code it was 1, 8
+    and 23 times as large.
     """
-    return len(list(_lengths(top))) ** 2 / 10
+    return steps**2 / 10
 
 
-def _fewest(top: int) -> int:
+def _fewest(steps: int) -> int:
     """So many lists are needed for a result with an error bar: ISLANDS islands that are large
     enough.
     """
-    return ISLANDS * max(1, round(_spread(top) / 2.5))
+    return ISLANDS * max(1, round(_spread(steps) / 2.5))
 
 
 class _Sweeps:
@@ -332,9 +348,13 @@ class _Sweeps:
         scales: Sequence[float],
         rough: Sequence[float] = (),
         dense: int | None = None,
+        survival: np.ndarray | None = None,
+        learn: bool = False,
     ):
         """Above the length `dense` (default: the top), those lengths at which the sweeps do not
-        stop are measured with a few lists only.
+        stop are measured with a few lists only. `survival` tells how long the steps can be, see
+        `_lengths`. To `learn` it, every job changes its steps while it goes down. The estimates are
+        unbiased only if the steps are known beforehand.
         """
         self.books, self.top, self.easy, self.scales, self.rough = run, top, easy, scales, rough
         # the share of these faults
@@ -345,11 +365,12 @@ class _Sweeps:
             [poisson_weights(s * run.experiment.total_rate, top) for s in scales]
         )
         self.dense = top if dense is None else dense
+        self.given, self.learn, self.steps = survival, learn, list(_lengths(top, survival))
         # these lengths
-        self.between = [n - j for n, k in _lengths(top) if n - k >= self.dense for j in range(1, k)]
+        self.between = [n - j for n, k in self.steps if n - k >= self.dense for j in range(1, k)]
         self.found = self.tried = self.judged = 0
         self.fewest_faults = 1 << 30  # of all failures that were met
-        self.seconds, self.counts = 0.0, np.zeros((7, top + 1))
+        self.seconds, self.counts = 0.0, np.zeros((9, top + 1))
         self.ratios = self.wrong = np.zeros((0, top + 1))
 
     def run(self, jobs, limit: float = np.inf) -> None:
@@ -361,7 +382,17 @@ class _Sweeps:
         books, wrong, kept = self.books, [self.wrong], [self.ratios]
         stage, books.stage = books.stage, books.stage + 1
         work = (
-            ((books.seed, stage, j), self.top, self.easy, self.dense, *job, limit, not books.proved)
+            (
+                (books.seed, stage, j),
+                self.top,
+                self.easy,
+                self.dense,
+                *job,
+                limit,
+                not books.proved,
+                self.given,
+                self.learn,
+            )
             for j, job in enumerate(jobs)
         )
         for (
@@ -388,6 +419,13 @@ class _Sweeps:
         self.ratios, self.wrong = np.concatenate(kept), np.concatenate(wrong)
         # The number of lists tried until `found` of them had failed: this estimate is unbiased.
         self.f_top = (self.found - 1) / (self.tried - 1) if self.tried > 1 else 1.0
+
+    def survival(self) -> np.ndarray:
+        """The logarithms of the shares of the lists of n events that still fail without one of
+        them, for `_lengths`. Where no list came, only the shortest step is safe.
+        """
+        lists, logs = self.counts[[5, 8]]
+        return np.divide(logs, lists, out=np.full(self.top + 1, -np.inf), where=lists > 0)
 
     def matter(self, exact: np.ndarray) -> int:
         """Longer lists than this have hardly any share (BETWEEN) of the logical error rates."""
@@ -519,11 +557,11 @@ class _Sweeps:
         )
         return float(cost), float(each)
 
-    def lists_for(self, rel_err: float, exact: np.ndarray, cost: float) -> float:
+    def lists_for(self, rel_err: float, exact: np.ndarray, cost: float, spread: float) -> float:
         """How many lists give this relative standard error at all scales, as far as lists up to
         `top` matter. To exclude rare kinds of failure can take very long. No more than ten times
         what the statistical error needs, or the usual length of a run, is spent on it. For one list
-        on its way down, `cost` lists are judged.
+        on its way down, `cost` lists are judged. `spread` belongs to the steps of the main run.
         """
         f, cov, *_ = self.spectrum(exact)
         (more, first, _), known = (
@@ -550,7 +588,7 @@ class _Sweeps:
             for x in ((weights * more).max(axis=1) * len(self.ratios), weights @ first * self.found)
         )
         x = np.geomspace(1, 1e12, 1000)[:, None]
-        one = np.maximum(b * (np.sqrt(_spread(self.top) / x) / 6 + a / x), c / x)
+        one = np.maximum(b * (np.sqrt(spread / x) / 6 + a / x), c / x)
         # a little more than is needed, because this is a forecast
         enough = x[np.argmax(a / x + one**2 < 0.8 * rel_err**2, axis=0), 0]
         return float(np.minimum(enough, np.maximum(10 * a / rel_err**2, USUAL / cost)).max())
@@ -759,8 +797,8 @@ class _Sweeps:
         """
         answer = np.zeros(self.top + 1, bool)
         if self.rare:
-            lists, without = self.counts[5:]
-            met = np.array([n for n, _ in _lengths(self.top) if lists[n]])[::-1]
+            without, lists = self.counts[6:8]
+            met = np.flatnonzero(lists)
             answer[met] = [needed(lists[n], without[n], (1 - self.rare) ** n) for n in met]
             answer = answer[met[np.searchsorted(met, np.arange(self.top + 1))]]
         return answer
@@ -810,23 +848,26 @@ def _sweep(
     size: int,
     limit: float = np.inf,
     shrink: bool = False,
+    survival: np.ndarray | None = None,
+    learn: bool = False,
 ) -> tuple:
     """f(n) / f(top) for n = 0 ... top from every island, and the part of it that belongs to kept
     lists; how many failing lists of length `top` were found among how many; for every n the numbers
     of lists tested after a deletion, of those that failed, and of insertions into them, then how
     many lists were judged and seconds spent on the step from n to the next length (or on n itself
-    if it lies in between), with how many lists it began, and how many of them had no fault that is
-    far rarer than the others; judged lists, decodes and seconds; and, if it is asked to `shrink`
-    the shortest failing lists, how few faults are enough for one of them. `easy` is a guess of
-    f(top). After `limit` seconds it gives up, and the TooLittleTime says how long all of it would
-    take.
+    if it lies in between), with how many lists it began, how many of them had no fault that is far
+    rarer than the others, how many lists stopped there, and the logarithm of the share of them that
+    survive one deletion, summed over the lists; judged lists, decodes and seconds; and, if it is
+    asked to `shrink` the shortest failing lists, how few faults are enough for one of them. `easy`
+    is a guess of f(top). For `survival` see `_lengths`; to `learn` it means to take what every step
+    shows for the next one. After `limit` seconds the sweep gives up, and the TooLittleTime says how
+    long all of it would take.
     """
-    rng, began, lengths = (
-        np.random.default_rng([*seed, 0x1ADD]),
-        time.perf_counter(),
-        list(_lengths(top)),
-    )
-    before, judged, done = experiment.decoder.decoded, 0, 0
+    rng, began = np.random.default_rng([*seed, 0x1ADD]), time.perf_counter()
+    survival = np.zeros(top + 1) if survival is None else survival.copy()
+    # `behind`: the sum of the lengths at which it has been, a step takes about as long as its lists
+    # are
+    before, judged, behind, at = experiment.decoder.decoded, 0, 0, top
 
     def judge(lists: np.ndarray, seeds: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
         """Which lists fail, and which are kept."""
@@ -852,15 +893,11 @@ def _sweep(
         counts[0, n] += len(lists)
         counts[1, n] += len(todo)
         while len(todo):
-            # a step takes about as long as its lists are
             if (now := time.perf_counter()) - began > limit:
+                ahead = sum(length for length, _ in _lengths(at, survival))
                 raise TooLittleTime(
                     "this sweep",
-                    ready
-                    - began
-                    + (now - ready)
-                    * sum(n for n, _ in lengths)
-                    / (sum(n for n, _ in lengths[:done]) + lengths[done][0] / 2),
+                    ready - began + (now - ready) * (behind + ahead) / (behind + at / 2),
                 )
             longer = lists[todo]
             for _ in range(k):
@@ -873,14 +910,14 @@ def _sweep(
     def per_island(weight: np.ndarray, member: np.ndarray) -> np.ndarray:
         return np.bincount(member, weight, islands) / np.bincount(member, minlength=islands).clip(1)
 
-    counts, rare = np.zeros((7, top + 1)), far_rarer(experiment)
+    counts, rare = np.zeros((9, top + 1)), far_rarer(experiment)
     x, s, kept, tried = _start(experiment, rng, top, easy, islands * size, judge)
     island = np.repeat(np.arange(islands), size)
     ratios, good = np.zeros((islands, top + 1)), np.zeros((islands, top + 1))
     ratios[:, top], good[:, top] = 1, per_island(kept, island)
     children, ready = 2, time.perf_counter()
-    for done, (n, k) in enumerate(lengths):  # noqa: B007 (used below)
-        begin = judged, time.perf_counter()
+    for n, k in _lengths(top, survival):
+        begin, at = (judged, time.perf_counter()), n
         y = _replace(experiment, rng, x)
         x = np.where(fails(y, s)[:, None], y, x)
         if s is not None:  # the outcome depends on a seed, too: try a new one
@@ -910,7 +947,12 @@ def _sweep(
         ) - np.append(counts[3:5, n - k + 1 : n].sum(axis=1), 0)
         if rare.any():
             counts[6, n] = np.count_nonzero(~rare[x].any(axis=1))
-        survivors = np.count_nonzero(weight)
+        survivors, behind = np.count_nonzero(weight), behind + n
+        share = np.log(max(float(survivors), 0.5) / len(weight)) / k
+        counts[7, n] = len(x)
+        counts[8, n - k + 1 : n + 1] = len(x) * share
+        if learn:
+            survival[: n - k + 1] = share
         if not survivors:
             break
         # about one survivor per list at the next length

@@ -49,7 +49,9 @@ from ..rare.strata import Run
 from ..sampling import circuit_text
 from .fitting import (
     NO_GRAPH,
+    UNCOUNTED,
     Strata,
+    count_chains,
     extrapolate,
     half_distance,
     is_graphlike,
@@ -126,6 +128,7 @@ class Scaler:
             raise ValueError(
                 f"num_subspaces_phase2 must be a positive integer, not {num_subspaces_phase2!r}"
             )
+        self._time_budget: float
         self._error_rate, self._time_budget, self._num_subspaces, self._decoder = (
             float(error_rate),
             float(time_budget),
@@ -323,6 +326,7 @@ class Scaler:
         self._run: Answer | None = None  # the one with a spectrum, if there were several
         self._strata, self._saturation, self._graphlike = Strata(()), 0.5, True
         self._onsets: list[int] = []  # where the curve may begin
+        self._expected: tuple[float, float] | None = None  # what is known about f there
         self._more: Estimate | None = None  # strata for the curve
         self._log: list[dict] = []
         self._fit()
@@ -453,6 +457,7 @@ class Scaler:
     def _learn(self, run: Answer) -> None:
         """Fit the curve to everything that was measured."""
         e, self._run, distance = self._experiment, run, self._distance
+        assert e is not None  # it has just been measured
         strata = self._strata = Strata.collect(run, self._more.strata if self._more else ())
         self._saturation = 1 - 0.5 ** _observables(e)
         if min(strata.failing, default=0) and not e.postselect:
@@ -460,6 +465,8 @@ class Scaler:
             half = min(half_distance(part_of(e)), (distance + 1) // 2 if distance else NO_GRAPH)
             self._graphlike = is_graphlike(e)
             self._onsets = strata.onsets(half, self._graphlike)
+            if self._graphlike:  # mostly the tables for that are there already
+                self._expected = count_chains(e, self._onsets, 0.05 * self._time_budget)
         counted = [s for s in strata.direct_from(0).strata if s.shots]
         self._subspace_sample_used, self._subspace_LE_count = (
             {s.n: s.shots for s in counted},
@@ -496,13 +503,15 @@ class Scaler:
         if self._onsets:
             start, how = (
                 self._start(),
-                (self._onsets, self._gamma, self._saturation, self._graphlike),
+                (self._onsets, self._gamma, self._saturation, self._graphlike, self._expected),
             )
             upper, self._model = self._strata.direct_from(start).fit(*how), self._strata.fit(*how)
             if upper.is_fitted:  # with a warning if that contradicts the measurement
                 self.extrapolation = extrapolate(
                     upper, self._experiment.total_rate, self._strata.zeros, start, self._run
                 )
+                if self._graphlike and self._expected is None:
+                    self.extrapolation.warnings += (UNCOUNTED,)
         self._sweet_spot = self._model.calculate_sweet_spot() if self._model.is_fitted else 0
         if self._run is not None:
             self._log = [step for step in self._log if step["step"] != "fit"]
