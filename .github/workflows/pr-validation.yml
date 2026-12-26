@@ -47,7 +47,8 @@ jobs:
         shell: bash  # there are no wheels for some platforms; then these tests are skipped
         run: python -m pip install clifft || echo "::notice::no Clifft for this platform"
       - name: Run complete test suite
-        run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=98
+        # With Python 3.10 the agent in the notebook is not tested, because it needs the package mcp.
+        run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=${{ matrix.python == '3.10' && 92 || 98 }}
       - name: Require 95 % for each of these files
         shell: bash
         run: |
