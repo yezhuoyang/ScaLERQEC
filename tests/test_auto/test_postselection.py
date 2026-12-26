@@ -304,6 +304,8 @@ def test_a_share_is_a_number_with_an_interval():
     result = monte_carlo(Experiment(SURFACE, postselect=(0,)), shots=10_000)
     assert (result.kept.low, result.kept.high) == binomial_interval(result.details["kept"], 10_000) and result.kept == result.details["kept"] / 10_000
     assert monte_carlo(Experiment(SURFACE), shots=1000).kept == 1 and stratified(Experiment(SURFACE), shots=5000).kept is None
+    everything = logical_error_rate(SURFACE, rel_err=0.3, seconds=1).kept
+    assert (everything, everything.low, everything.high) == (1, 1, 1)
 
 
 def test_the_share_of_kept_shots_is_known_at_any_scale():

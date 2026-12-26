@@ -31,7 +31,7 @@ from .inputs import _duration, experiment
 from .postselection import Discard
 from .rare.chains import chains_of
 from .rare.cross_check import METHODS, _distance
-from .rare.estimate import Z95, AtScale, Estimate, Spectrum, Stratum, gamma_interval, poisson_weights
+from .rare.estimate import Z95, AtScale, Estimate, Share, Spectrum, Stratum, gamma_interval, poisson_weights
 from .rare.exact import Exact
 from .rare.experiment import Experiment
 from .rare.min_weight import _kinds
@@ -170,6 +170,11 @@ class Answer(Estimate):
     postselect: tuple[int | str | Discard, ...] = ()  # the detectors, observables and conditions that discard a shot
     others: tuple[Estimate, ...] = ()  # what other methods found, at scales at which this one says little
     doubt: tuple[float, float] = (1.0, 1.0)  # factors on the two ends of the interval because a check failed
+
+    @property
+    def kept(self) -> Share | None:
+        """The share of the shots that the post-selection keeps at this scale, with its 95 % interval `kept.low` to `kept.high`. Without post-selection it is 1."""
+        return super().kept if self.postselect else Share(1, 1, 1)
 
     def at(self, scale: float) -> Answer:
         """The answer for all fault rates times `scale`, from the same run and with the same decoder."""
