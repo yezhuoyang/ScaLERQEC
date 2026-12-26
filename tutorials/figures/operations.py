@@ -3,7 +3,7 @@ and the diagnosis.
 """
 
 import numpy as np
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Circle, Rectangle
 from style import (
     GREEN,
     GREY,
@@ -315,9 +315,15 @@ def core():
         for r in range(5):
             for c in range(5):
                 qubit(ax, x0 + 0.95 * c, 1.6 + 0.95 * r, r=0.11)
-        shown = faults | (bystanders if panel == 0 else {(4, 4)} if panel == 1 else set())
+        shown = faults | (
+            bystanders if panel == 0 else bystanders - {(0, 4)} if panel == 1 else set()
+        )
         for c, r in shown:
             error(ax, x0 + 0.95 * c, 1.6 + 0.95 * r, color=X if (c, r) in faults else ORANGE)
+        if panel == 1:  # the one that was taken away
+            ax.add_patch(
+                Circle((x0, 1.6 + 0.95 * 4), 0.34, fc="none", ec=ORANGE, lw=1.6, ls="--", zorder=6)
+            )
         if panel == 2:
             ax.plot([x0, x0 + 3.8], [1.6 + 1.9] * 2, color=X, lw=7, alpha=0.25, zorder=2)
     ax.text(3.2, 6.4, "a shot that fails", ha="center", fontsize=12, weight="bold")

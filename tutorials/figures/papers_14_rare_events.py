@@ -36,7 +36,7 @@ def hole():
     """A hole with r = 2: an error of four qubits on one side, and two corrections of the same
     length.
     """
-    fig, ax = canvas(10, 4.0, (-0.5, 20.0), (-1.75, 6.45))
+    fig, ax = canvas(10, 3.77, (-1.1, 20.6), (-1.75, 6.45))
     for x0, title, correction, text in (
         (
             0,
