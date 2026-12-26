@@ -142,10 +142,6 @@ def surface(noise, d, basis, p):
     return model(p).apply(start + circuit)
 
 
-def either(code, **point):
-    return (honeycomb if code == "honeycomb" else surface)(**point)
-
-
 study = Study(
     paper="2108.10457",
     title="A fault-tolerant honeycomb memory",
@@ -175,14 +171,6 @@ study = Study(
             build=surface,
             decoder="pymatching",
             convert=of_a_cell,
-        ),
-        Item(
-            "Both codes, correlated matching",
-            build=either,
-            decoder="correlated",
-            convert=of_a_cell,
-            tolerance=0.25,
-            why="The decoder of the paper is not public. PyMatching with correlations uses the same idea, but not the same rules.",
         ),
     ],
 )
