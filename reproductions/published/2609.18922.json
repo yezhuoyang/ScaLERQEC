@@ -1,0 +1,16 @@
+{"paper": "2609.18922", "items": [
+  {"name": "Cultivation with T gates, distance 3", "source": "exact values at fixed p, from data/exact_points in github.com/kh428/exact_ler_for_msc", "points": [
+   {"d": 3, "p": 0.0005, "value": 1.6406593862e-07},
+   {"d": 3, "p": 0.001, "value": 8.982790954e-07},
+   {"d": 3, "p": 0.002, "value": 5.691897172e-06},
+   {"d": 3, "p": 0.003, "value": 1.8073741934e-05},
+   {"d": 3, "p": 0.005, "value": 8.4892571567e-05},
+   {"d": 3, "p": 0.007, "value": 0.00025215804139},
+   {"d": 3, "p": 0.01, "value": 0.000871108481}]},
+  {"name": "Cultivation with T gates, distance 5", "source": "exact values at fixed p, from data/exact_points in github.com/kh428/exact_ler_for_msc", "points": [
+   {"d": 5, "p": 0.0005, "value": 2.846165501072e-10},
+   {"d": 5, "p": 0.00075, "value": 1.165527889094e-09},
+   {"d": 5, "p": 0.001, "value": 3.328425371418e-09},
+   {"d": 5, "p": 0.0015, "value": 1.59126680653e-08},
+   {"d": 5, "p": 0.002, "value": 5.175102366142e-08}]}
+]}

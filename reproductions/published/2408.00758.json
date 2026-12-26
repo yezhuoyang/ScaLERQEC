@@ -1,0 +1,36 @@
+{"paper": "2408.00758", "items": [
+  {"name": "Quantum memory", "source": "Figure of the memory experiment with standard circuits. The curves are read from the vector graphics. The errors follow from the rule that the authors give for the number of shots: 10^4 failures or 10^8 shots for each basis", "points": [
+   {"d": 5, "p": 0.001, "reset": true, "value": 0.001371, "low": 0.001352, "high": 0.00139, "reading": 0.002},
+   {"d": 5, "p": 0.002512, "reset": true, "value": 0.02043, "low": 0.02015, "high": 0.02072, "reading": 0.002},
+   {"d": 5, "p": 0.00631, "reset": true, "value": 0.2119, "low": 0.209, "high": 0.2149, "reading": 0.002},
+   {"d": 7, "p": 0.001259, "reset": true, "value": 0.0007152, "low": 0.0007053, "high": 0.0007252, "reading": 0.002},
+   {"d": 7, "p": 0.003162, "reset": true, "value": 0.02677, "low": 0.0264, "high": 0.02714, "reading": 0.002},
+   {"d": 7, "p": 0.007943, "reset": true, "value": 0.4201, "low": 0.4143, "high": 0.426, "reading": 0.002},
+   {"d": 9, "p": 0.001585, "reset": true, "value": 0.000559, "low": 0.0005513, "high": 0.0005668, "reading": 0.002},
+   {"d": 9, "p": 0.003981, "reset": true, "value": 0.05238, "low": 0.05166, "high": 0.05311, "reading": 0.002},
+   {"d": 5, "p": 0.001259, "reset": false, "value": 0.002025, "low": 0.001997, "high": 0.002053, "reading": 0.002},
+   {"d": 5, "p": 0.003162, "reset": false, "value": 0.02856, "low": 0.02817, "high": 0.02896, "reading": 0.002},
+   {"d": 5, "p": 0.007943, "reset": false, "value": 0.2626, "low": 0.259, "high": 0.2663, "reading": 0.002},
+   {"d": 7, "p": 0.001585, "reset": false, "value": 0.001144, "low": 0.001128, "high": 0.00116, "reading": 0.002},
+   {"d": 7, "p": 0.003981, "reset": false, "value": 0.04137, "low": 0.0408, "high": 0.04195, "reading": 0.002},
+   {"d": 7, "p": 0.01, "reset": false, "value": 0.4957, "low": 0.4889, "high": 0.5026, "reading": 0.002},
+   {"d": 9, "p": 0.001995, "reset": false, "value": 0.001021, "low": 0.001007, "high": 0.001035, "reading": 0.002}
+  ]},
+  {"name": "Stability experiment", "source": "Figure of the stability experiment on a 4 x 4 patch, standard circuits. The curves are read from the vector graphics. The errors follow from the rule that the authors give for the number of shots: 10^6 failures or 10^9 shots", "points": [
+   {"rounds": 5, "p": 0.01, "reset": true, "value": 0.2217, "low": 0.2213, "high": 0.2221, "reading": 0.002},
+   {"rounds": 9, "p": 0.01, "reset": true, "value": 0.1061, "low": 0.1059, "high": 0.1063, "reading": 0.002},
+   {"rounds": 13, "p": 0.01, "reset": true, "value": 0.0559, "low": 0.05579, "high": 0.05601, "reading": 0.002},
+   {"rounds": 7, "p": 0.003162, "reset": true, "value": 0.003533, "low": 0.003526, "high": 0.00354, "reading": 0.002},
+   {"rounds": 11, "p": 0.003162, "reset": true, "value": 0.0002144, "low": 0.0002135, "high": 0.0002153, "reading": 0.002},
+   {"rounds": 5, "p": 0.001, "reset": true, "value": 0.0005632, "low": 0.0005617, "high": 0.0005647, "reading": 0.002},
+   {"rounds": 9, "p": 0.001, "reset": true, "value": 2.774e-06, "low": 2.672e-06, "high": 2.879e-06, "reading": 0.002},
+   {"rounds": 13, "p": 0.001, "reset": true, "value": 7e-09, "low": 2.814e-09, "high": 1.442e-08, "reading": 0.002},
+   {"rounds": 7, "p": 0.01, "reset": false, "value": 0.1536, "low": 0.1533, "high": 0.1539, "reading": 0.002},
+   {"rounds": 11, "p": 0.01, "reset": false, "value": 0.07585, "low": 0.0757, "high": 0.076, "reading": 0.002},
+   {"rounds": 5, "p": 0.003162, "reset": false, "value": 0.02906, "low": 0.029, "high": 0.02912, "reading": 0.002},
+   {"rounds": 9, "p": 0.003162, "reset": false, "value": 0.002632, "low": 0.002627, "high": 0.002637, "reading": 0.002},
+   {"rounds": 13, "p": 0.003162, "reset": false, "value": 0.0002571, "low": 0.0002561, "high": 0.0002581, "reading": 0.002},
+   {"rounds": 7, "p": 0.001, "reset": false, "value": 0.0003864, "low": 0.0003852, "high": 0.0003876, "reading": 0.002},
+   {"rounds": 11, "p": 0.001, "reset": false, "value": 6.261e-06, "low": 6.107e-06, "high": 6.418e-06, "reading": 0.002}
+  ]}
+]}

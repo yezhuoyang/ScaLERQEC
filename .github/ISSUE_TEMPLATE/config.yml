@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question, or help with your circuit
+    url: https://github.com/yezhuoyang/ScaLERQEC/discussions
+    about: Ask here if you are not sure that it is a bug.
+  - name: Tutorials
+    url: https://github.com/yezhuoyang/ScaLERQEC/tree/main/tutorials
+    about: Thirteen chapters from the first circuit to exact error rates.

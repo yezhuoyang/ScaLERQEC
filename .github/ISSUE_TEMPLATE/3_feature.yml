@@ -1,0 +1,22 @@
+name: Feature
+description: Something that ScaLERQEC should be able to do
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to find out or build?
+      description: The question behind it. A paper, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: interface
+    attributes:
+      label: How would you like to write it?
+      description: The code that you would like to type
+      render: python
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today?

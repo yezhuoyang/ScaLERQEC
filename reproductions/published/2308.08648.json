@@ -1,0 +1,12 @@
+{"paper": "2308.08648", "items": [
+  {"name": "Hypergraph product codes", "source": "Supplement, figure of the memories without idle errors, left. The numbers are read from the vector graphics of figure 3a within 1 %, and the shots and failures follow from the values and their error bars", "points": [
+   {"code": "[[625,25,6]]", "p": 0.00201, "cycles": 42, "value": 0.004254, "shots": 1020, "failures": 168},
+   {"code": "[[625,25,6]]", "p": 0.004, "cycles": 42, "value": 0.02942, "shots": 300, "failures": 215},
+   {"code": "[[625,25,6]]", "p": 0.0047, "cycles": 12, "value": 0.06524, "shots": 313, "failures": 174},
+   {"code": "[[625,25,6]]", "p": 0.00553, "cycles": 12, "value": 0.1286, "shots": 986, "failures": 797},
+   {"code": "[[1225,49,8]]", "p": 0.003, "cycles": 42, "value": 0.009133, "shots": 1020, "failures": 326},
+   {"code": "[[1225,49,8]]", "p": 0.004, "cycles": 42, "value": 0.02105, "shots": 1010, "failures": 598},
+   {"code": "[[1225,49,8]]", "p": 0.0047, "cycles": 12, "value": 0.04104, "shots": 318, "failures": 126},
+   {"code": "[[1225,49,8]]", "p": 0.00553, "cycles": 12, "value": 0.1147, "shots": 999, "failures": 768}
+  ]}
+]}

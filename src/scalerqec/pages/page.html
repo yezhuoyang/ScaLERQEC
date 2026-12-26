@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+{{page.css}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="tip" role="status"></div>
+<script>
+"use strict";
+const DATA = {{data}};
+{{tools.js}}
+{{views}}
+const again = VIEWS[{{view}}](DATA, document.getElementById("app"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => again());
+</script>
+</body>
+</html>

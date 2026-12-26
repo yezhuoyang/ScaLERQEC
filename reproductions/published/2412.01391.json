@@ -1,0 +1,38 @@
+{"paper": "2412.01391", "items": [
+  {"name": "Two S gates with rounds of checks before, between and after them", "source": "data_files/S_2_mid_full, S_2_mid_2.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "points": [
+   {"circuit": "far apart", "d": 3, "p": 0.001, "value": 0.01031, "shots": 100000, "failures": 1031},
+   {"circuit": "far apart", "d": 5, "p": 0.001, "value": 0.001485455, "shots": 550000, "failures": 817},
+   {"circuit": "far apart", "d": 7, "p": 0.001, "value": 0.0001850575, "shots": 4350000, "failures": 805},
+   {"circuit": "far apart", "d": 9, "p": 0.001, "value": 2.296e-05, "shots": 25000000, "failures": 574},
+   {"circuit": "far apart", "d": 11, "p": 0.001, "value": 2.64e-06, "shots": 200000000, "failures": 528},
+   {"circuit": "far apart", "d": 13, "p": 0.001, "value": 2.733333e-07, "shots": 750000000, "failures": 205},
+   {"circuit": "far apart", "d": 5, "p": 0.003, "value": 0.03186, "shots": 50000, "failures": 1593},
+   {"circuit": "far apart", "d": 9, "p": 0.003, "value": 0.005506667, "shots": 150000, "failures": 826},
+   {"circuit": "far apart", "d": 13, "p": 0.003, "value": 0.0008578947, "shots": 950000, "failures": 815},
+   {"circuit": "close", "d": 3, "p": 0.001, "value": 0.00861, "shots": 100000, "failures": 861},
+   {"circuit": "close", "d": 5, "p": 0.001, "value": 0.001145714, "shots": 700000, "failures": 802},
+   {"circuit": "close", "d": 7, "p": 0.001, "value": 0.0001412, "shots": 5000000, "failures": 706},
+   {"circuit": "close", "d": 9, "p": 0.001, "value": 1.536667e-05, "shots": 30000000, "failures": 461},
+   {"circuit": "close", "d": 11, "p": 0.001, "value": 1.73e-06, "shots": 200000000, "failures": 346},
+   {"circuit": "close", "d": 13, "p": 0.001, "value": 1.746667e-07, "shots": 750000000, "failures": 131}
+  ]},
+  {"name": "Two S gates near the start and the end", "source": "data_files/S_2_timebd_plain.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "points": [
+   {"circuit": "near the ends", "d": 3, "p": 0.001, "value": 0.0095, "shots": 100000, "failures": 950},
+   {"circuit": "near the ends", "d": 5, "p": 0.001, "value": 0.001330769, "shots": 650000, "failures": 865},
+   {"circuit": "near the ends", "d": 7, "p": 0.001, "value": 0.000189, "shots": 3000000, "failures": 567},
+   {"circuit": "near the ends", "d": 9, "p": 0.001, "value": 3.15e-05, "shots": 20000000, "failures": 630},
+   {"circuit": "near the ends", "d": 11, "p": 0.001, "value": 6.091255e-06, "shots": 131500000, "failures": 801},
+   {"circuit": "near the ends", "d": 13, "p": 0.001, "value": 1.575e-06, "shots": 200000000, "failures": 315}
+  ]},
+  {"name": "The memory with as many rounds", "source": "data_files/X_memory.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "points": [
+   {"circuit": "memory", "d": 3, "p": 0.001, "value": 0.005533333, "shots": 150000, "failures": 830},
+   {"circuit": "memory", "d": 5, "p": 0.001, "value": 0.0007752381, "shots": 1050000, "failures": 814},
+   {"circuit": "memory", "d": 7, "p": 0.001, "value": 9.260116e-05, "shots": 8650000, "failures": 801},
+   {"circuit": "memory", "d": 9, "p": 0.001, "value": 1.02e-05, "shots": 75000000, "failures": 765},
+   {"circuit": "memory", "d": 11, "p": 0.001, "value": 1.076996e-06, "shots": 317550000, "failures": 342},
+   {"circuit": "memory", "d": 13, "p": 0.001, "value": 1.099146e-07, "shots": 1346500000, "failures": 148},
+   {"circuit": "memory", "d": 5, "p": 0.003, "value": 0.01946, "shots": 50000, "failures": 973},
+   {"circuit": "memory", "d": 9, "p": 0.003, "value": 0.002833333, "shots": 300000, "failures": 850},
+   {"circuit": "memory", "d": 13, "p": 0.003, "value": 0.0004133333, "shots": 1950000, "failures": 806}
+  ]}
+]}

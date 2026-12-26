@@ -1,0 +1,16 @@
+{"paper": "2203.04948", "items": [
+  {"name": "Surface code, matching", "source": "Read from the vector graphics of the figure of the thresholds for noise without bias in the arXiv source. The number of shots follows from the drawn bars.", "points": [
+   {"d": 5, "p": 0.007, "value": 0.03567, "shots": 550400, "failures": 19633},
+   {"d": 5, "p": 0.008, "value": 0.04952, "shots": 407200, "failures": 20165},
+   {"d": 5, "p": 0.009, "value": 0.06519, "shots": 300900, "failures": 19616},
+   {"d": 9, "p": 0.007, "value": 0.02894, "shots": 702600, "failures": 20333},
+   {"d": 9, "p": 0.008, "value": 0.05032, "shots": 390100, "failures": 19630},
+   {"d": 9, "p": 0.009, "value": 0.07851, "shots": 252800, "failures": 19847},
+   {"d": 13, "p": 0.007, "value": 0.02173, "shots": 944800, "failures": 20531},
+   {"d": 13, "p": 0.008, "value": 0.04734, "shots": 427000, "failures": 20214},
+   {"d": 13, "p": 0.009, "value": 0.08759, "shots": 229600, "failures": 20111},
+   {"d": 17, "p": 0.0072, "value": 0.02065, "shots": 742800, "failures": 15339},
+   {"d": 17, "p": 0.008, "value": 0.04455, "shots": 442900, "failures": 19731},
+   {"d": 17, "p": 0.009, "value": 0.09751, "shots": 205100, "failures": 19999}
+  ]}
+]}

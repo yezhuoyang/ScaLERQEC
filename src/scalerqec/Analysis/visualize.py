@@ -13,25 +13,15 @@ Typical usage::
 
 from __future__ import annotations
 
-from typing import Any
-
-from ..Clifford.clifford import (
-    CliffordCircuit,
-    Measurement,
-    Reset,
-    SingleQGate,
-    TwoQGate,
-    pauliNoise,
-)
+from ..Clifford.clifford import CliffordCircuit, pauliNoise, wire_of
 from ..Clifford.noiselabel import NoiseLabelMap
-
 
 # Default color palette for the four QStab IR error types (LaTeX xcolor names)
 DEFAULT_CATEGORY_COLORS: dict[str, str] = {
-    "data_qubit_error": "orange!70",    # Type 0 (λ₀)
-    "ghost_error": "green!60",          # Type I (λ₁)
-    "hook_error": "red!80",             # Type II (λ₂)
-    "measurement_error": "blue!60",     # Type III (λ₃)
+    "data_qubit_error": "orange!70",  # Type 0 (λ₀)
+    "ghost_error": "green!60",  # Type I (λ₁)
+    "hook_error": "red!80",  # Type II (λ₂)
+    "measurement_error": "blue!60",  # Type III (λ₃)
 }
 
 
@@ -64,8 +54,13 @@ def labeled_circuit_latex(
 
     # Assign colors to any categories in the label_map not yet in the palette
     _extra_colors = [
-        "teal!60", "magenta!50", "cyan!60", "lime!50",
-        "pink!60", "olive!50", "violet!60",
+        "teal!60",
+        "magenta!50",
+        "cyan!60",
+        "lime!50",
+        "pink!60",
+        "olive!50",
+        "violet!60",
     ]
     extra_idx = 0
     for cat in label_map.categories:
@@ -76,80 +71,14 @@ def labeled_circuit_latex(
     # Build abbreviation map for category labels in boxes
     abbrevs = _build_abbreviations(label_map.categories)
 
-    lines = []
-    lines.append("\\begin{yquant}")
-    lines.append("")
+    def box(noise: pauliNoise) -> list[str]:
+        entry = label_map.get_entry(noise._noiseindex)
+        if entry is None:  # no label: the default red
+            return ["[fill=red!80]", f"box {{$n_{{{noise._noiseindex}}}$}} {wire_of(noise)};"]
+        text = str(noise._noiseindex) if show_noise_index else abbrevs[entry.label]
+        return [f"[fill={colors[entry.label]}]", f"box {{${text}$}} {wire_of(noise)};"]
 
-    lines.append("% -- Qubits and classical bits --")
-    lines.append(
-        "qubit {{$\\ket{{q_{{\\idx}}}}$}} q[{}];".format(circuit._qubit_num)
-    )
-    lines.append(
-        "cbit {{$c_{{\\idx}} = 0$}} c[{}];".format(circuit._totalMeas)
-    )
-    lines.append("")
-    lines.append("% -- Circuit Operations --")
-
-    for gate in circuit._gatelists:
-        if isinstance(gate, pauliNoise):
-            entry = label_map.get_entry(gate._noiseindex)
-            if entry is not None:
-                color = colors.get(entry.label, "red!80")
-                if show_noise_index:
-                    box_label = str(gate._noiseindex)
-                else:
-                    box_label = abbrevs.get(entry.label, "?")
-                lines.append(f"[fill={color}]")
-                lines.append(
-                    "box {{${}$}} q[{}];".format(box_label, gate._qubitindex)
-                )
-            else:
-                # Unlabeled noise — use default red
-                lines.append("[fill=red!80]")
-                lines.append(
-                    "box {{$n_{{{}}}$}} q[{}];".format(
-                        gate._noiseindex, gate._qubitindex
-                    )
-                )
-
-        elif isinstance(gate, TwoQGate):
-            if gate._name == "CNOT":
-                lines.append(
-                    "cnot q[{}] | q[{}];".format(gate._target, gate._control)
-                )
-            elif gate._name == "CZ":
-                lines.append(
-                    "cz q[{}] | q[{}];".format(gate._target, gate._control)
-                )
-
-        elif isinstance(gate, SingleQGate):
-            if gate._name == "H":
-                lines.append("h q[{}];".format(gate._qubitindex))
-            elif gate._name == "P":
-                lines.append(
-                    "box {{$S$}} q[{}];".format(gate._qubitindex)
-                )
-            elif gate._name in ("X", "Y", "Z"):
-                lines.append(
-                    "box {{${}$}} q[{}];".format(gate._name, gate._qubitindex)
-                )
-
-        elif isinstance(gate, Measurement):
-            lines.append("measure q[{}];".format(gate._qubitindex))
-            lines.append(
-                "cnot c[{}] | q[{}];".format(
-                    gate._measureindex, gate._qubitindex
-                )
-            )
-            lines.append("discard q[{}];".format(gate._qubitindex))
-
-        elif isinstance(gate, Reset):
-            lines.append(
-                "init {{$\\ket0$}} q[{}];".format(gate._qubitindex)
-            )
-
-    lines.append("")
-    lines.append("\\end{yquant}")
+    lines = [circuit.get_yquant_latex(box)]
 
     if show_legend:
         lines.append("")
@@ -158,8 +87,7 @@ def labeled_circuit_latex(
         lines.append("\\noindent\\textbf{Noise categories:}\\\\")
         used_cats = label_map.categories
         for cat in used_cats:
-            color = colors.get(cat, "red!80")
-            abbrev = abbrevs.get(cat, "?")
+            color, abbrev = colors[cat], abbrevs[cat]
             count = len(label_map.get_indices(cat))
             lines.append(
                 f"\\colorbox{{{color}}}{{\\small ${abbrev}$}} "
@@ -183,11 +111,11 @@ def noise_summary_table(label_map: NoiseLabelMap) -> str:
 
     lines = []
     lines.append(f"{'Category':<25s} {'Count':>5s}  {'Fraction':>8s}")
-    lines.append(f"{'-'*25} {'-'*5}  {'-'*8}")
+    lines.append(f"{'-' * 25} {'-' * 5}  {'-' * 8}")
     for cat, count in sorted(counts.items(), key=lambda x: -x[1]):
         frac = count / total if total > 0 else 0.0
         lines.append(f"{cat:<25s} {count:>5d}  {frac:>8.1%}")
-    lines.append(f"{'-'*25} {'-'*5}  {'-'*8}")
+    lines.append(f"{'-' * 25} {'-' * 5}  {'-' * 8}")
     lines.append(f"{'TOTAL':<25s} {total:>5d}  {'100.0%':>8s}")
 
     return "\n".join(lines)
@@ -200,9 +128,9 @@ def _build_abbreviations(categories: list[str]) -> dict[str, str]:
     ``data_qubit_error`` → ``D``.
     """
     _known = {
-        "data_qubit_error": "0",     # Type 0
-        "ghost_error": "I",          # Type I
-        "hook_error": "II",          # Type II
+        "data_qubit_error": "0",  # Type 0
+        "ghost_error": "I",  # Type I
+        "hook_error": "II",  # Type II
         "measurement_error": "III",  # Type III
     }
 

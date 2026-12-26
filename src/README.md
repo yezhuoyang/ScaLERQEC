@@ -1,105 +1,59 @@
+# How ScaLER works inside
 
-# Python interface to construct a clifford circuit with noise
+The [main README](../README.md) shows the usual way to a logical error rate (LER). This page shows the pieces, on a circuit
+that is small enough to check the result: a circuit built gate by gate, shots with a fixed number of faults, and the sum that turns
+them into the LER.
 
-In current version, scaler will automatically add single qubit uniform depolarization noise before all gates. An example of constructing a Clifford circuit
-is given as following:
+`CliffordCircuit` takes one gate after the other. Three qubits hold one bit, and two ancillas compare neighbours:
 
 ```python
-circ= CliffordCircuit(3)
-circ.set_error_rate(0.1)
-circ.add_depolarize(0)
-circ.add_hadamard(0)
-circ.add_depolarize(0)
-circ.add_depolarize(1)
-circ.add_cnot(0,1)
-circ.add_cnot(0,2)
-circ.add_depolarize(1)
-circ.add_measurement(1)
-circ.add_measurement(2)
-#Convert scaler circuit to stim circuit
-stimcirc=circ.get_stim_circuit()
-print(stimcirc)
+from scalerqec import CliffordCircuit
+
+circuit = CliffordCircuit(5)
+circuit.error_rate = 0.01
+for qubit in range(3):
+    circuit.add_depolarize(qubit)                  # noise goes where you put it
+for ancilla, (a, b) in ((3, (0, 1)), (4, (1, 2))):
+    circuit.add_cnot(a, ancilla)
+    circuit.add_cnot(b, ancilla)
+    circuit.add_depolarize(ancilla)
+for qubit in (3, 4, 0, 1, 2):                      # measurements 0 to 4
+    circuit.add_measurement(qubit)
+
+circuit.parityMatchGroup = [[0], [1], [0, 2, 3], [1, 3, 4]]     # detectors: measurements whose sum is even without noise
+circuit.observable = [2]                                        # the bit that must survive
+circuit.compile_detector_and_observable()
+noisy = circuit.stimcircuit                        # the same circuit as a stim.Circuit
 ```
 
-To compile the QEPG graph for any customized circuit and get samples, scaler provides you with the following interfaces:
-
+Next, the probability f_w that w faults make the decoder fail, for each number of faults w. Such failures are easy to see, no matter
+how small the physical error rate is:
 
 ```python
-from scalerqec.qepg import compile_QEPG, return_samples_many_weights_separate_obs_with_QEPG
 import pymatching
-import numpy as np
+from scalerqec import qepg
 
-#Compile the QEPG graph from the circuit we just created
-QEPG_graph=compile_QEPG(str(circ.get_stim_circuit()))
+graph = qepg.compile_QEPG(str(noisy))              # which fault flips which detectors
+weights, shots = [1, 2, 3, 4, 5], 100_000
+detectors, observable = qepg.return_samples_many_weights_separate_obs_with_QEPG(graph, weights, [shots] * 5)
 
-wlist=[2,3,4,5]
-slist=[1000,2000,3000,5000]
-#Return a list of detector result samples and obserble result with fixed list of error weight and shots
-detector_result,obsresult=return_samples_many_weights_separate_obs_with_QEPG(QEPG_graph,wlist=wlist,slist=slist)
-
-#Construct the pymatching instance, use the detector error model constructed by STIM
-DEM = circ.get_stim_circuit().detector_error_model(decompose_errors=False)
-matcher=pymatching.Matching.from_detector_error_model(detector_error_model)
-
-#Calculat the predicted result by Pymatching
-predictions_result = matcher.decode_batch(detector_result)
-
-
-subspace_LE_count={}
-estimated_subspaceLER{}
-for w in wlist:
-    subspace_LE_count[w]=0
-    estimated_subspaceLER[w]=0
-
-begin_index=0
-for w_idx, (w, quota) in enumerate(zip(wlist, slist)):
-    observables =  np.asarray(obsresult[begin_index:begin_index+quota])                    # (shots,)
-    # 2. batch-decode (decode_batch should accept ndarray) -------------------
-        # shape (shots,) or (shots,1)
-    predictions = np.asarray(predictions_result[begin_index:begin_index+quota]).ravel()
-
-    # 3. count mismatches in vectorised form ---------------------------------
-    num_errors = np.count_nonzero(observables != predictions)
-
-    subspace_LE_count[w]+=num_errors
-    estimated_subspaceLER[w] = subspace_LE_count[w] / slist[w_idx]
-    begin_index+=quota
+matcher = pymatching.Matching.from_detector_error_model(noisy.detector_error_model(decompose_errors=True))
+failed = matcher.decode_batch(detectors)[:, 0] != observable
+f = failed.reshape(len(weights), shots).mean(axis=1)
 ```
 
-
-# Python interface to construct a QEC circuit with noise
-
-Scaler support direct construction of Surface code/ Repetition code/ Five qubit code/ Steane code with different stabilizer measurment schemes(Shor's scheme, Knill scheme, Standard scheme).
-User can construct any stabilizer code circuit by the following provided interface:
-
-
+The LER is the average of f_w over the number of faults, which has a binomial distribution. This circuit has 5 places for a
+fault, so the five weights are all there are:
 
 ```python
-from scalerqec.QEC.qeccircuit import StabCode
-from scalerqec.QEC.noisemodel import NoiseModel
-qeccirc= StabCode(n=5,k=1,d=3)
-noise_model = NoiseModel(0.001) #Set the noise model
-#Specify your stabilizers
-# Stabilizer generators
-qeccirc.add_stab("XZZXI")
-qeccirc.add_stab("IXZZX")
-qeccirc.add_stab("XIXZZ")
-qeccirc.add_stab("ZXIXZ")
-qeccirc.set_logical_Z(0, "ZZZZZ")
-#Set stabilizer parity measurement scheme, round of repetition
-qeccirc.scheme="Standard" 
-qeccirc.rounds=2
-qeccirc.construct_circuit()
-new_circuit=noise_model.reconstruct_clifford_circuit(qeccirc.circuit) 
-stim_circuit = new_circuit.stimcircuit
-print(stim_circuit)
+from scipy.stats import binom
+from scalerqec import rare
+
+ler = sum(binom.pmf(weights, graph.get_total_noise(), 0.01) * f)
+print(ler, rare.exact(rare.Experiment(noisy)).ler)              # both 1.3e-4
 ```
 
+A large circuit has far too many weights to sample all of them, and f_w is tiny for the smallest ones. How the package deals with
+that, and with noise that is not the same everywhere, is described in [docs/rare_events.md](../docs/rare_events.md).
 
-
-# How to run tests?
-
-
-All test script are kept under ../test/ folder. You can test the correct ness of our QEPG implementation, test with ground truth for small scale circuit. 
-
-
+The tests are in `../tests`; run them with `pytest tests` in the root of the repository.

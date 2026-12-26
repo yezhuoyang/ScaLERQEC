@@ -1,0 +1,26 @@
+{"paper": "2206.12780", "items": [
+  {"name": "Pair measurements on pentagons, correlated matching", "source": "stats.csv of https://doi.org/10.5281/zenodo.6626417, rows c=pentagonal_sharp, converted from a shot of 3 d rounds to d rounds as in the paper", "points": [
+   {"d": 5, "basis": "X", "p": 0.001, "value": 0.0016918, "low": 0.0016591, "high": 0.001725, "shots": 2017893, "failures": 10207},
+   {"d": 5, "basis": "Z", "p": 0.001, "value": 0.0017085, "low": 0.0016753, "high": 0.0017423, "shots": 1974295, "failures": 10085},
+   {"d": 5, "basis": "X", "p": 0.002, "value": 0.0099648, "low": 0.0097699, "high": 0.010163, "shots": 343007, "failures": 10051},
+   {"d": 5, "basis": "Z", "p": 0.002, "value": 0.010163, "low": 0.0099639, "high": 0.010365, "shots": 335345, "failures": 10018},
+   {"d": 5, "basis": "X", "p": 0.004, "value": 0.057214, "low": 0.056058, "high": 0.05839, "shots": 66402, "failures": 10143},
+   {"d": 5, "basis": "Z", "p": 0.004, "value": 0.057521, "low": 0.056351, "high": 0.05871, "shots": 65341, "failures": 10028},
+   {"d": 7, "basis": "X", "p": 0.001, "value": 0.00043327, "low": 0.00042487, "high": 0.00044179, "shots": 7803324, "failures": 10134},
+   {"d": 7, "basis": "Z", "p": 0.001, "value": 0.00044325, "low": 0.00043461, "high": 0.00045203, "shots": 7530584, "failures": 10005},
+   {"d": 7, "basis": "X", "p": 0.002, "value": 0.0052618, "low": 0.0051589, "high": 0.0053663, "shots": 640462, "failures": 10004},
+   {"d": 7, "basis": "Z", "p": 0.002, "value": 0.005252, "low": 0.0051498, "high": 0.0053558, "shots": 647485, "failures": 10095},
+   {"d": 7, "basis": "X", "p": 0.004, "value": 0.058838, "low": 0.057639, "high": 0.060056, "shots": 64028, "failures": 10024},
+   {"d": 7, "basis": "Z", "p": 0.004, "value": 0.05864, "low": 0.05745, "high": 0.059849, "shots": 64743, "failures": 10106},
+   {"d": 9, "basis": "X", "p": 0.001, "value": 0.00010235, "low": 0.00010036, "high": 0.00010437, "shots": 32848986, "failures": 10084},
+   {"d": 9, "basis": "Z", "p": 0.001, "value": 0.00010044, "low": 9.8497e-05, "high": 0.00010242, "shots": 33584170, "failures": 10118},
+   {"d": 9, "basis": "X", "p": 0.002, "value": 0.0025531, "low": 0.0025038, "high": 0.0026031, "shots": 1343278, "failures": 10236},
+   {"d": 9, "basis": "Z", "p": 0.002, "value": 0.0025167, "low": 0.0024684, "high": 0.0025656, "shots": 1380316, "failures": 10369},
+   {"d": 9, "basis": "X", "p": 0.004, "value": 0.057629, "low": 0.056455, "high": 0.058822, "shots": 65103, "failures": 10008},
+   {"d": 9, "basis": "Z", "p": 0.004, "value": 0.056489, "low": 0.055342, "high": 0.057654, "shots": 66578, "failures": 10056},
+   {"d": 11, "basis": "X", "p": 0.002, "value": 0.0011614, "low": 0.001139, "high": 0.0011842, "shots": 2933084, "failures": 10196},
+   {"d": 11, "basis": "Z", "p": 0.002, "value": 0.0011845, "low": 0.0011614, "high": 0.001208, "shots": 2823319, "failures": 10009},
+   {"d": 11, "basis": "X", "p": 0.004, "value": 0.05333, "low": 0.052253, "high": 0.054425, "shots": 70256, "failures": 10084},
+   {"d": 11, "basis": "Z", "p": 0.004, "value": 0.054216, "low": 0.053118, "high": 0.055333, "shots": 68953, "failures": 10043}
+  ]}
+]}

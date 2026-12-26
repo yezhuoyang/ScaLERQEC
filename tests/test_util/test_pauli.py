@@ -3,8 +3,11 @@ Tests for scalerqec.util.pauli module.
 
 Tests the commute(), anticommute(), and multiply_pauli_strings() functions.
 """
+
 import pytest
-from scalerqec.util import commute, anticommute, multiply_pauli_strings
+import stim
+
+from scalerqec.util import anticommute, commute, multiply_pauli_strings
 
 
 class TestCommute:
@@ -195,5 +198,29 @@ class TestPauliAlgebraConsistency:
         product = multiply_pauli_strings(s1, s2)
 
         for stab in five_qubit_stabilizers:
-            assert commute(product, stab) is True, \
-                f"Product {product} should commute with {stab}"
+            assert commute(product, stab) is True, f"Product {product} should commute with {stab}"
+
+    def test_all_pairs_against_stim(self):
+        """Strings with all 16 pairs of operators, in both cases."""
+        p, q = "".join(a * 4 for a in "IXYZ"), "IXYZ" * 4
+        a, b = stim.PauliString(p), stim.PauliString(q)
+        assert (
+            multiply_pauli_strings(p, q)
+            == multiply_pauli_strings(p.lower(), q)
+            == str(a * b).lstrip("+-i").replace("_", "I")
+        )
+        for x in range(4):
+            for y in range(4):
+                expected = stim.PauliString("IXYZ"[x]).commutes(stim.PauliString("IXYZ"[y]))
+                assert commute("IXYZ"[x], "ixyz"[y]) is expected
+
+    @pytest.mark.parametrize("function", [commute, anticommute, multiply_pauli_strings])
+    def test_other_characters_are_refused(self, function):
+        """ "_" stands for the identity in Stim.
+
+        Here it once counted as an operator that anticommutes with all.
+        """
+        with pytest.raises(ValueError, match="not of _"):
+            function("X_", "ZZ")
+        with pytest.raises(ValueError, match="not of -, 1"):
+            function("ZZ", "-1")

@@ -1,0 +1,31 @@
+{"paper": "2312.11605", "items": [
+  {"name": "Quantum memory", "source": "Data of the figure of the simulation results, collected_data.xlsx at zenodo.org/records/10391116", "points": [
+   {"experiment": "X-memory", "d": 5, "rounds": 20, "p": 0.01, "value": 0.2258763, "shots": 10000000, "failures": 2258763},
+   {"experiment": "Z-memory", "d": 5, "rounds": 20, "p": 0.003981071705534972, "value": 0.023476, "shots": 10000000, "failures": 234760},
+   {"experiment": "X-memory", "d": 5, "rounds": 20, "p": 0.001, "value": 0.00042005, "shots": 1000000000, "failures": 420050},
+   {"experiment": "Z-memory", "d": 7, "rounds": 26, "p": 0.01, "value": 0.248787, "shots": 10000000, "failures": 2487870},
+   {"experiment": "X-memory", "d": 7, "rounds": 26, "p": 0.003981071705534972, "value": 0.0120125, "shots": 10000000, "failures": 120125},
+   {"experiment": "Z-memory", "d": 7, "rounds": 26, "p": 0.0015848931924611134, "value": 0.000315644, "shots": 1000000000, "failures": 315644},
+   {"experiment": "X-memory", "d": 7, "rounds": 26, "p": 0.001, "value": 4.9731e-05, "shots": 1000000000, "failures": 49731},
+   {"experiment": "X-memory", "d": 9, "rounds": 32, "p": 0.01, "value": 0.2684385, "shots": 10000000, "failures": 2684385},
+   {"experiment": "Z-memory", "d": 9, "rounds": 32, "p": 0.003981071705534972, "value": 0.0056531, "shots": 10000000, "failures": 56531},
+   {"experiment": "X-memory", "d": 9, "rounds": 32, "p": 0.0015848931924611134, "value": 5.4285e-05, "shots": 1000000000, "failures": 54285},
+   {"experiment": "Z-memory", "d": 9, "rounds": 32, "p": 0.001, "value": 5.2345e-06, "shots": 10000000000, "failures": 52345}
+  ]},
+  {"name": "Logical Hadamard gate", "source": "Data of the figure of the simulation results, collected_data.xlsx at zenodo.org/records/10391116", "points": [
+   {"experiment": "X-to-Z Hadamard", "d": 5, "rounds": 20, "p": 0.01, "value": 0.3126238, "shots": 10000000, "failures": 3126238},
+   {"experiment": "Z-to-X Hadamard", "d": 5, "rounds": 20, "p": 0.003981071705534972, "value": 0.0271371, "shots": 10000000, "failures": 271371},
+   {"experiment": "X-to-Z Hadamard", "d": 5, "rounds": 20, "p": 0.001, "value": 0.000665869, "shots": 1000000000, "failures": 665869},
+   {"experiment": "Z-to-X Hadamard", "d": 5, "rounds": 20, "p": 0.001, "value": 0.000448588, "shots": 1000000000, "failures": 448588},
+   {"experiment": "X-to-Z Hadamard", "d": 7, "rounds": 26, "p": 0.006309573444801925, "value": 0.1006785, "shots": 10000000, "failures": 1006785},
+   {"experiment": "Z-to-X Hadamard", "d": 7, "rounds": 26, "p": 0.0025118864315095777, "value": 0.001954473, "shots": 1000000000, "failures": 1954473},
+   {"experiment": "X-to-Z Hadamard", "d": 7, "rounds": 26, "p": 0.001, "value": 7.5082e-05, "shots": 1000000000, "failures": 75082},
+   {"experiment": "Z-to-X Hadamard", "d": 7, "rounds": 26, "p": 0.001, "value": 4.5355e-05, "shots": 1000000000, "failures": 45355},
+   {"experiment": "Z-to-X Hadamard", "d": 9, "rounds": 32, "p": 0.01, "value": 0.3115242, "shots": 10000000, "failures": 3115242},
+   {"experiment": "X-to-Z Hadamard", "d": 9, "rounds": 32, "p": 0.003981071705534972, "value": 0.0087252, "shots": 10000000, "failures": 87252},
+   {"experiment": "Z-to-X Hadamard", "d": 9, "rounds": 32, "p": 0.003981071705534972, "value": 0.0055528, "shots": 10000000, "failures": 55528},
+   {"experiment": "X-to-Z Hadamard", "d": 9, "rounds": 32, "p": 0.0015848931924611134, "value": 7.9827e-05, "shots": 1000000000, "failures": 79827},
+   {"experiment": "X-to-Z Hadamard", "d": 9, "rounds": 32, "p": 0.001, "value": 7.511e-06, "shots": 10000000000, "failures": 75110},
+   {"experiment": "Z-to-X Hadamard", "d": 9, "rounds": 32, "p": 0.001, "value": 4.2779e-06, "shots": 10000000000, "failures": 42779}
+  ]}
+]}

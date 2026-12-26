@@ -1,0 +1,42 @@
+{"paper": "2603.01628", "items": [
+  {"name": "Logical XX measurement, normal order of the gates", "source": "simulation/csv/no_more_hooks.csv at github.com/yugahirai/num_exp_no_more_hooks_in_the_surface_code, noise uniform_depolarizing, base z, name normal", "points": [
+   {"schedule": "normal", "d": 5, "p": 0.002, "value": 0.06689317, "shots": 17954, "failures": 1201},
+   {"schedule": "normal", "d": 5, "p": 0.001, "value": 0.01124507, "shots": 93730, "failures": 1054},
+   {"schedule": "normal", "d": 7, "p": 0.001, "value": 0.002734912, "shots": 498005, "failures": 1362},
+   {"schedule": "normal", "d": 9, "p": 0.001, "value": 0.00061018, "shots": 1942050, "failures": 1185},
+   {"schedule": "normal", "d": 13, "p": 0.001, "value": 2.619927e-05, "shots": 38741539, "failures": 1015},
+   {"schedule": "normal", "d": 9, "p": 0.0005, "value": 3.129237e-05, "shots": 34896691, "failures": 1092},
+   {"schedule": "normal", "d": 11, "p": 0.0005, "value": 3.898353e-06, "shots": 257288124, "failures": 1003},
+   {"schedule": "normal", "d": 7, "p": 0.0001, "value": 2.554447e-06, "shots": 472900806, "failures": 1208},
+   {"schedule": "normal", "d": 9, "p": 0.0001, "value": 9.45485e-08, "shots": 10756384558, "failures": 1017}
+  ]},
+  {"name": "Logical XX measurement, alternating order of the gates", "source": "simulation/csv/no_more_hooks.csv at github.com/yugahirai/num_exp_no_more_hooks_in_the_surface_code, noise uniform_depolarizing, base z, name alternating", "points": [
+   {"schedule": "alternating", "d": 5, "p": 0.002, "value": 0.06145829, "shots": 25139, "failures": 1545},
+   {"schedule": "alternating", "d": 5, "p": 0.001, "value": 0.009941911, "shots": 202275, "failures": 2011},
+   {"schedule": "alternating", "d": 7, "p": 0.001, "value": 0.002208795, "shots": 650581, "failures": 1437},
+   {"schedule": "alternating", "d": 9, "p": 0.001, "value": 0.0004013372, "shots": 2705954, "failures": 1086},
+   {"schedule": "alternating", "d": 13, "p": 0.001, "value": 1.254724e-05, "shots": 80734892, "failures": 1013},
+   {"schedule": "alternating", "d": 9, "p": 0.0005, "value": 1.424583e-05, "shots": 73003827, "failures": 1040},
+   {"schedule": "alternating", "d": 11, "p": 0.0005, "value": 1.291521e-06, "shots": 778152004, "failures": 1005},
+   {"schedule": "alternating", "d": 7, "p": 0.0001, "value": 5.379973e-07, "shots": 1873615428, "failures": 1008},
+   {"schedule": "alternating", "d": 9, "p": 0.0001, "value": 9.18e-09, "shots": 100000000000, "failures": 918}
+  ]},
+  {"name": "The same with SI1000 noise, normal order", "source": "simulation/csv/no_more_hooks.csv at github.com/yugahirai/num_exp_no_more_hooks_in_the_surface_code, noise SI1000, base z, name normal", "points": [
+   {"schedule": "normal", "d": 5, "p": 0.0001, "noise": "SI1000", "value": 6.180776e-05, "shots": 19059097, "failures": 1178},
+   {"schedule": "normal", "d": 7, "p": 0.001, "noise": "SI1000", "value": 0.003827412, "shots": 372053, "failures": 1424},
+   {"schedule": "normal", "d": 7, "p": 0.0001, "noise": "SI1000", "value": 2.941642e-06, "shots": 387878565, "failures": 1141},
+   {"schedule": "normal", "d": 9, "p": 0.001, "noise": "SI1000", "value": 0.0009750753, "shots": 1210163, "failures": 1180},
+   {"schedule": "normal", "d": 9, "p": 0.0005, "noise": "SI1000", "value": 4.447422e-05, "shots": 23631667, "failures": 1051},
+   {"schedule": "normal", "d": 9, "p": 0.0002, "noise": "SI1000", "value": 1.250275e-06, "shots": 814220629, "failures": 1018},
+   {"schedule": "normal", "d": 11, "p": 0.0005, "noise": "SI1000", "value": 5.871855e-06, "shots": 173369412, "failures": 1018}
+  ]},
+  {"name": "The same with SI1000 noise, alternating order", "source": "simulation/csv/no_more_hooks.csv at github.com/yugahirai/num_exp_no_more_hooks_in_the_surface_code, noise SI1000, base z, name alternating", "points": [
+   {"schedule": "alternating", "d": 5, "p": 0.0001, "noise": "SI1000", "value": 3.877092e-05, "shots": 28113851, "failures": 1090},
+   {"schedule": "alternating", "d": 7, "p": 0.001, "noise": "SI1000", "value": 0.003087375, "shots": 436293, "failures": 1347},
+   {"schedule": "alternating", "d": 7, "p": 0.0001, "noise": "SI1000", "value": 7.646292e-07, "shots": 1316978244, "failures": 1007},
+   {"schedule": "alternating", "d": 9, "p": 0.001, "noise": "SI1000", "value": 0.0006913189, "shots": 1675059, "failures": 1158},
+   {"schedule": "alternating", "d": 9, "p": 0.0005, "noise": "SI1000", "value": 2.373953e-05, "shots": 47136563, "failures": 1119},
+   {"schedule": "alternating", "d": 9, "p": 0.0002, "noise": "SI1000", "value": 3.201139e-07, "shots": 3130135893, "failures": 1002},
+   {"schedule": "alternating", "d": 11, "p": 0.0005, "noise": "SI1000", "value": 2.299496e-06, "shots": 437922133, "failures": 1007}
+  ]}
+]}

@@ -1,31 +1,27 @@
 [build-system]
-
-requires = [
-    "setuptools>=77",
-    "wheel",
-    "pybind11>=2.11"
-]
-
+requires = ["setuptools>=77", "wheel", "pybind11>=2.11"]
 build-backend = "setuptools.build_meta"
 
-
-
 [project]
-
 name = "scalerqec"
-version = "1.1.0"
-description = "ScaLER: Scalable testing of logical error rate for quantum error correction circuits"
+version = "1.2.0"
+description = "Logical error rates of quantum error-correcting circuits, however small they are"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
 ]
 requires-python = ">=3.10"
-readme = "README.md"
+dynamic = ["readme"]  # setup.py gives the links of README.md their full addresses
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = [
+    "quantum error correction", "logical error rate", "rare events", "stim", "surface code", "qLDPC", "decoder", "threshold",
+    "lattice surgery", "magic state cultivation",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Physics",
+    "Typing :: Typed",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -38,34 +34,153 @@ classifiers = [
 
 dependencies = [
     "stim>=1.15",
-    "pymatching",
+    "pymatching>=2.3",
     "sinter",
     "matplotlib",
-    "numpy",
+    "numpy>=2.0",
     "scipy",
     "sympy",
-    "tqdm",
 ]
 
 [project.optional-dependencies]
-ldpc = ["stimbposd"]
+ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
+qiskit = ["qiskit", "qiskit-aer"]
+mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
+docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
 dev = [
     "pytest",
     "pytest-cov",
-    "ruff",
+    "pytest-xdist",
+    "ruff==0.17.8",  # the same version as in .pre-commit-config.yaml
+    "mypy==2.5.0",
+    "pre-commit",
     "build",
     "twine",
     "stimbposd",
 ]
 
+[project.scripts]
+scalerqec = "scalerqec.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/yezhuoyang/ScaLERQEC"
 Repository = "https://github.com/yezhuoyang/ScaLERQEC"
 Documentation = "https://yezhuoyang.github.io/ScaLERQEC/"
+Tutorials = "https://github.com/yezhuoyang/ScaLERQEC/tree/main/tutorials"
+Changelog = "https://github.com/yezhuoyang/ScaLERQEC/blob/main/CHANGELOG.md"
 Issues = "https://github.com/yezhuoyang/ScaLERQEC/issues"
+Discussions = "https://github.com/yezhuoyang/ScaLERQEC/discussions"
+Paper = "https://doi.org/10.22331/q-2026-12-09-2292"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi"]
+scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["*.ipynb", "*.md"]  # these examples are set by hand
+
+[tool.ruff.lint]
+select = [
+    "B", "C4", "D", "E", "F", "FURB", "G", "I", "ISC", "LOG", "NPY", "PIE", "PLC", "PLE", "PLW", "RUF", "SIM", "T10", "T20", "UP", "W",
+]
+ignore = [
+    "B905",     # zip(strict=...): the lengths are clear from the lines above
+    "C408",     # dict(a=1) reads better for options
+    "D105", "D107",  # special methods, and __init__: the class says it
+    "D205", "D415", "D417",  # a first sentence may need two lines; clear arguments need no text
+    "E501",     # the formatter decides
+    "E731", "E741",  # short functions and names, as in the formulas
+    "ISC004",
+    "PLC0415",  # imports inside functions keep `import scalerqec` fast
+    "PLW0603", "PLW1510", "PLW2901",
+    "RUF001", "RUF002", "RUF003",  # Greek letters and mathematical signs
+    "RUF005", "RUF017", "RUF021",
+    "SIM105", "SIM300",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,benchmark,examples,reproductions,tutorials,verified}/**" = ["B018", "B023", "D", "RUF043", "SIM117", "T20"]
+"QEPG/**" = ["D", "T20"]
+"setup.py" = ["D"]
+"docs/conf.py" = ["A001", "D103", "E402"]
+# these print on purpose: their methods show a result
+"src/scalerqec/{cli,interface,tasks}.py" = ["T20"]
+"src/scalerqec/{Analysis,Clifford,Monte,QEC,Stratified,Symbolic}/**" = ["T20"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-win32 *_i686 *-musllinux*"
+archs = ["native"]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+environment = { MPLBACKEND = "Agg" }
+test-command = "python {project}/tests/smoke.py"
+test-skip = "*-manylinux_aarch64"  # Stim has no wheels for it: the job "from-source" compiles Stim and tests there
+
+[tool.cibuildwheel.macos]
+environment = { MPLBACKEND = "Agg", MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+before-build = "pip install delvewheel==1.13.4"
+repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
+
+[tool.mypy]
+files = ["src/scalerqec"]
+python_version = "3.10"
+ignore_missing_imports = true
+check_untyped_defs = true
+strict_equality = true
+warn_redundant_casts = true
+warn_unused_configs = true
+warn_unused_ignores = true
+
+# Not finished yet: their types are not checked. Take a module out of this list and repair what mypy says about it.
+[[tool.mypy.overrides]]
+module = [
+    "scalerqec.auto",
+    "scalerqec.comparison",
+    "scalerqec.decoding",
+    "scalerqec.inputs",
+    "scalerqec.leakage",
+    "scalerqec.Monte.monteLER",
+    "scalerqec.rare.ansatz",
+    "scalerqec.rare.chains",
+    "scalerqec.rare.classes",
+    "scalerqec.rare.elimination",
+    "scalerqec.rare.estimate",
+    "scalerqec.rare.exact",
+    "scalerqec.rare.experiment",
+    "scalerqec.rare.failures",
+    "scalerqec.rare.importance",
+    "scalerqec.rare.ladder",
+    "scalerqec.rare.min_weight",
+    "scalerqec.rare.monte_carlo",
+    "scalerqec.rare.orders",
+    "scalerqec.rare.sectors",
+    "scalerqec.rare.splitting",
+    "scalerqec.rare.strata",
+    "scalerqec.rare.stratified",
+    "scalerqec.rare.workers",
+    "scalerqec.Stratified.certified",
+    "scalerqec.Stratified.conditional",
+    "scalerqec.Stratified.few_faults",
+    "scalerqec.Stratified.figures",
+    "scalerqec.Stratified.fitting",
+    "scalerqec.Stratified.general_noise",
+    "scalerqec.Stratified.profile",
+    "scalerqec.Stratified.Scaler",
+    "scalerqec.Stratified.ScalerLDPC",
+    "scalerqec.Stratified.scurve",
+    "scalerqec.Stratified.stratifiedLER",
+    "scalerqec.Stratified.stratifiedScurveLER",
+    "scalerqec.tasks",
+    "scalerqec.thresholds",
+]
+ignore_errors = true

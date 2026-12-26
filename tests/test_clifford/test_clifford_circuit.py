@@ -3,13 +3,15 @@ Tests for scalerqec.Clifford.clifford module.
 
 Tests the CliffordCircuit class and related gate operations.
 """
+
 import pytest
+
 from scalerqec.Clifford.clifford import (
     CliffordCircuit,
-    SingleQGate,
-    TwoQGate,
     Measurement,
     Reset,
+    SingleQGate,
+    TwoQGate,
     pauliNoise,
 )
 
@@ -651,9 +653,7 @@ OBSERVABLE_INCLUDE(0) rec[-1]
         assert circ.totalnoise > 0
 
         # The stim circuit should produce the same DEM as the reference
-        our_dem = circ.stimcircuit.detector_error_model(
-            decompose_errors=True
-        )
+        our_dem = circ.stimcircuit.detector_error_model(decompose_errors=True)
         ref_dem = ref_circuit.detector_error_model(decompose_errors=True)
         assert len(our_dem) == len(ref_dem)
 
@@ -675,9 +675,7 @@ OBSERVABLE_INCLUDE(0) rec[-1]
         circ_noiseless.compile_from_stim_circuit_str(noiseless_str)
 
         # Approach 1: noisy compile
-        noisy_stim = SIDNoiseModel(0.01).inject_noise(
-            circ_noiseless.stimcircuit
-        )
+        noisy_stim = SIDNoiseModel(0.01).inject_noise(circ_noiseless.stimcircuit)
         circ_noisy = CliffordCircuit(2)
         circ_noisy.compile_from_noisy_stim_circuit_str(str(noisy_stim))
 
@@ -686,6 +684,58 @@ OBSERVABLE_INCLUDE(0) rec[-1]
         # Both should have noise locations
         assert circ_noisy.totalnoise > 0
         # Both should have same detector structure
-        assert len(circ_noisy.parityMatchGroup) == len(
-            circ_noiseless.parityMatchGroup
-        )
+        assert len(circ_noisy.parityMatchGroup) == len(circ_noiseless.parityMatchGroup)
+
+
+class TestTextFile:
+    """Tests for read_circuit_from_file."""
+
+    def test_all_gates(self, tmp_path):
+        path = tmp_path / "circuit.txt"
+        path.write_text("NumberOfQubit 3\n\ncnot 1 2\nCZ 0 2\nH 0\nP 1\nX 2\nY 0\nZ 1\nM 0\nR 0\n")
+        circ = CliffordCircuit(0)
+        circ.read_circuit_from_file(path)
+        assert circ.qubitnum == 3
+        assert [str(g) for g in circ.gatelists] == [
+            "CNOT[1,2]",
+            "CZ[0,2]",
+            "H[0]",
+            "P[1]",
+            "X[2]",
+            "Y[0]",
+            "Z[1]",
+            "M0[0]",
+            "R[0]",
+        ]
+        assert str(circ.stimcircuit).split() == [
+            "CX",
+            "1",
+            "2",
+            "CZ",
+            "0",
+            "2",
+            "H",
+            "0",
+            "S",
+            "1",
+            "X",
+            "2",
+            "Y",
+            "0",
+            "Z",
+            "1",
+            "M",
+            "0",
+            "R",
+            "0",
+        ]
+
+    @pytest.mark.parametrize(
+        "line",
+        ["H 0 1", "H", "cnot 1", "cnot 1 2 3", "H -1", "h 0", "T 0", "CX 0 1", "NumberOfQubit"],
+    )
+    def test_nothing_is_skipped(self, tmp_path, line):
+        path = tmp_path / "circuit.txt"
+        path.write_text(f"NumberOfQubit 4\n{line}\n")
+        with pytest.raises(ValueError, match="line 2: "):
+            CliffordCircuit(0).read_circuit_from_file(path)

@@ -1,189 +1,213 @@
-# QStabIR, configurable noise, and reusable LER curves
+# Codes and circuits: StabCode, QStabIR and the four extraction schemes
 
-`NoiseModel` is the generic operation-dependent interface. `SI1000NoiseModel`
-remains a compatible preset, but is not required for custom rates. This API is
-in the development checkout; it has not yet been published to PyPI.
+`StabCode` turns the checks and logical operators of a stabilizer code into a Stim circuit: a memory
+experiment with detectors and observables. This guide says which circuit you get and how well it protects
+the code. The noise has [its own guide](noise_models.md).
 
-## Define a code, choose an extraction circuit, and attach noise
-
-This example defines a Steane [[7,1,3]] code through the public `StabCode` API.
-The compiler constructs its stabilizer memory IR, then lowers it to Stim.
-Install the optional general decoder with `pip install 'scalerqec[ldpc]'`.
-When working from this checkout, install with `pip install -e '.[ldpc]'`.
+## Define a code
 
 ```python
-from scalerqec.QEC import StabCode, NoiseModel
-from scalerqec.Stratified import LinearNoiseModel
-from stimbposd import BPOSD
+from scalerqec import SD6NoiseModel, StabCode
+from scalerqec.QEC import circuit_distance
 
-p_ref = 0.01
-noise = NoiseModel(
-    p_ref,
-    p_1q=p_ref / 5,
-    p_2q=p_ref,
-    p_meas=5 * p_ref,
-    p_reset=0,
-    p_idle=0,
-)
-
-code = StabCode(n=7, k=1, d=3)
-for stabilizer in [
-    "IIIXXXX", "IXXIIXX", "XIXIXIX",
-    "IIIZZZZ", "IZZIIZZ", "ZIZIZIZ",
-]:
-    code.add_stab(stabilizer)
+code = StabCode(n=7, k=1, d=3)  # Steane's code
+for check in ["IIIXXXX", "IXXIIXX", "XIXIXIX", "IIIZZZZ", "IZZIIZZ", "ZIZIZIZ"]:
+    code.add_stab(check)
 code.set_logical_Z(0, "ZZZZZZZ")
-code.rounds = 2
-code.scheme = "Flag"   # "Standard", "Flag", "Shor", or "Knill"
-code.noisemodel = noise
+code.scheme = "Flag"
+code.rounds = 3
+code.noisemodel = SD6NoiseModel(0.001)
+code.construct_circuit()
 
-model = LinearNoiseModel.from_stabcode(code, reference_p=p_ref)
-code.show_IR()
-print(code.stimcirc)
-
-# Fixed across the entire p curve. Accepts detector hyperedges and flag bits.
-decoder = BPOSD(
-    model.circuit.detector_error_model(),
-    max_bp_iters=30, bp_method="min_sum", osd_order=0,
-)
-profile = model.sample_bernstein_profile(
-    decoder, [0.002, 0.005, 0.01],
-    relative_error=0.25, confidence=0.99,
-    max_shots=500_000, max_seconds=60, seed=260927,
-)
-for result in profile.estimates:
-    print(result.p, result.ler, result.lower, result.upper)
-print(profile.status, profile.reason)
-if profile.converged:
-    polynomial = profile.to_polynomial()
-    polynomial.save("ler_polynomial.npz")
-    print(polynomial(0.007))  # Reuses the same samples; no new decoding.
+print(code.stimcirc)                    # a stim.Circuit, for any tool that reads one
+print(circuit_distance(code.stimcirc))  # 3
 ```
 
-For Standard, Flag and Shor, the IR contains entries such as:
+Ready-made are `RepetitionCode(d)`, `SurfaceCode(d)`, `steaneCode()`, `ShorCode()` and, for a CSS code from
+two binary matrices, `cssCode(n, k, d)`.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `scheme` | `"Standard"`, `"Flag"`, `"Shor"` or `"Knill"`, see below | `"Standard"` |
+| `rounds` | rounds of syndrome extraction | 3d, for the two families d |
+| `basis` | `"Z"` or `"X"`: preparation and readout of the data qubits | `"Z"` |
+| `noisemodel` | noise that `construct_circuit()` adds | none |
+| `separate_reset` | reset the ancillas in a time step of their own instead of `MR` | `False` |
+
+Every change of a setting or of the code discards the circuit. Call `construct_circuit()` again. Call it also
+after a change inside the noise model (`code.noisemodel.error_rate = 0.002`): the code does not notice that one.
+The distance `d` that you declare is not checked there; `IRAnalyzer` below does that.
+
+## The experiment
+
+1. All data qubits are prepared in the state 0 of the basis.
+2. All checks are measured, `rounds` times.
+3. All data qubits are measured in the same basis. The outcomes give the logical operators of this basis.
+
+`code.show_IR()` prints it in QStabIR. For the three-qubit repetition code with two rounds:
 
 ```text
-c0 = Prop[r=0, s=0] IIIXXXX
-c1 = Prop[r=0, s=1] IXXIIXX
-...
-DataMeasure Z
-...
-o0 = Parity m0 m1 m2 m3 m4 m5 m6
+c0 = Prop[r=0, s=0] ZZI        check 0 in round 0
+d0 = Parity c0                 a detector: 0 without faults
+c1 = Prop[r=0, s=1] IZZ
+d1 = Parity c1
+c2 = Prop[r=1, s=0] ZZI
+d2 = Parity c0 c2              the same check in two rounds
+c3 = Prop[r=1, s=1] IZZ
+d3 = Parity c1 c3
+DataMeasure Z                  outcomes m0, m1, m2
+d4 = Parity c2 m0 m1           the check from the data qubits
+d5 = Parity c3 m1 m2
+o0 = Parity m0 m1 m2           observable 0: logical Z of logical qubit 0
 ```
 
-The selected scheme determines how each `Prop` is implemented. Extra flag or
-decoded-cat records become Stim detectors. Knill instead uses block-level
-`Teleport[r=...]` instructions: it does not independently measure each `Prop`.
-Its compiler includes Bell preparation, physical Bell measurements, syndrome
-parities, and the logical Pauli frame in the observable.
+What the logical error rate of this circuit means:
 
-This example uses the **StabCode memory IR**. It does not claim that arbitrary
-`LogicQCompiler` programs containing adaptive `Decode`/`Correct` instructions
-have a complete physical backend. The four memory schemes are fixed circuits.
+* It is the probability that at least one logical outcome is wrong **at the end of all rounds**, not per round.
+* `basis = "Z"` only sees errors that flip logical Z. A code that must keep every state needs the runs with
+  `basis = "Z"` and `basis = "X"`. For a CSS code, logical X follows from logical Z; for others, use
+  `set_logical_X`.
 
-## Apply the same object directly to Stim
+**Some codes are refused.** The preparation and the readout protect logical Z only through checks of pure Z
+type. If logical Z acts on a qubit without such a check, one wrong readout flips the outcome unnoticed, and
+the experiment says nothing about the code. This is so for the five-qubit code and for the repetition code
+with `basis = "X"`. `construct_circuit()` raises `ValueError` then. If you want the circuit anyway, declare
+`d = 1`.
+
+## The four schemes
+
+(These are the schemes of `StabCode`, for any stabilizer code. Every CSS code of `scalerqec.codes` and every `Program` have more of them, also schemes that you write yourself: [schemes.md](schemes.md).)
+
+In Standard, Flag and Shor all checks run in parallel. A round prepares the ancillas, couples them to the
+data in layers, undoes the preparation and measures them. Every layer is one time step with a TICK behind it,
+and no qubit is used twice in a time step.
+
+| Scheme | For a check of weight w |
+|---|---|
+| Standard | one bare ancilla |
+| Flag | an ancilla and a flag qubit; the flag sees X faults on the ancilla |
+| Shor | w ancillas in a cat state, one per data qubit |
+| Knill | no check of the data: they are teleported into a fresh block in every round, through n Bell pairs that were encoded by measuring all checks on one half of them. 3n qubits, and an ancilla per check |
+
+Time steps per round (one more with `separate_reset`) and number of qubits:
+
+| Code | Standard | Flag | Shor | Knill |
+|---|---|---|---|---|
+| `RepetitionCode(5)` | 3 steps, 9 qubits | 7, 13 | 7, 13 | 8, 19 |
+| `SurfaceCode(3)` | 7 steps, 17 qubits | 9, 25 | 11, 33 | 12, 35 |
+| `SurfaceCode(5)` | 7 steps, 49 qubits | 9, 73 | 11, 105 | 12, 99 |
+| `steaneCode()` | 10 steps, 13 qubits | 12, 19 | 14, 31 | 15, 27 |
+| `ShorCode()` | 12 steps, 17 qubits | 14, 25 | 18, 33 | 17, 35 |
+
+Nothing is post-selected. The outcomes of flags and cat states are detectors, so the decoder has to use them.
+Many of these errors flip more than two detectors. Matching cannot use all of that; belief propagation with
+ordered statistics decoding (`decoder="bposd"`) can.
+
+**Circuit distance** is the smallest number of faults that flips a logical outcome without any detector
+noticing it. If it is D, the logical error rate falls at best like p^⌈D/2⌉ for small p. So D counts, not the
+distance of the code, and D = 2 is no better than D = 1. All values below are exact, with idle noise, and the
+same in both bases:
+
+| Code | Standard | Flag | Shor | Knill |
+|---|---|---|---|---|
+| `RepetitionCode(d)`, d = 2 … 7 (Z basis) | d | d | d | d |
+| `SurfaceCode(d)`, d = 2 … 7 | d | d | d | d |
+| `steaneCode()` | **2** | 3 | 3 | **2** |
+| `ShorCode()` | 3 | 3 | 3 | 3 |
+
+**How Knill gets its distance.** For every Pauli operator P, P* on one half of the Bell pairs times P on the
+other half is 1. So it is enough to measure the checks on one half, with the circuit of Standard. The outcomes
+are random. Each of them is compared with the Bell measurements of its own round and of the next one, so a wrong
+one is noticed like any wrong check. Nothing is post-selected here either. The data wait while the pairs are made,
+which costs: with SD6 noise at p = 0.001, `SurfaceCode(5)` with 5 rounds fails with probability 0.026, and with
+Standard 5.0e-4. (Up to version 1.1.0 the pairs came from an encoding circuit that nothing checked. The circuit
+distance was 1 for every code, and larger codes were worse.)
+
+## The order of the gates
+
+A fault on an ancilla in the middle of its gates spreads to the data qubits that come later (a hook error).
+If these lie along a logical operator, the circuit distance is smaller than the code distance.
+
+* `SurfaceCode` has an order for X checks and another one for Z checks, so that it keeps the full distance in
+  both bases. With the same order for all checks, d = 3, 5, 7 fall to 2, 3, 4.
+* For your own code, give the order in which the ancilla meets the data qubits:
+  `code.add_stab("XXXXXXIII", order=[0, 3, 1, 4, 2, 5])`.
+* Without an order, a scheduler packs the gates into few layers. The outcomes are right, but nobody looked at
+  the hook errors. For example, the checks of `SurfaceCode(5)` without orders give circuit distance 4 in the
+  Z basis and 3 in the X basis.
+* To plan the layers yourself, override `_build_cx_schedule` in a subclass and fill `self._cx_schedule`, a
+  list of layers of `(control, target)`. A schedule that mixes up two checks is refused.
+
+So measure the circuit distance of your own codes:
 
 ```python
-import stim
+from scalerqec.QEC import distance_bounds
 
-ideal = stim.Circuit.generated(
-    "surface_code:rotated_memory_z", distance=3, rounds=3,
+code.scheme = "Standard"
+code.construct_circuit()
+print(circuit_distance(code.stimcirc))  # 2: hook errors of the bare ancillas
+print(distance_bounds(code.stimcirc))   # (2, 2): proven from both sides
+```
+
+`circuit_distance` works on every noisy Stim circuit. The result is exact for circuits that matching can
+decode, and for distances up to 4 if there are at most 4000 different faults (for typical qLDPC codes up to 6).
+If it is only an upper bound, you get a warning, and `distance_bounds` gives the range.
+
+## Check a code
+
+```python
+from scalerqec.QEC import IRAnalyzer
+
+ok, lines = IRAnalyzer(code).validate()
+print(ok)     # True
+print(lines)  # ['[PASS] Commutation', '[PASS] Logical operators', '[PASS] Rounds', '[PASS] Distance']
+```
+
+The distance is found by trying all Pauli operators. That is done up to n = 15; for larger codes the line
+says `[SKIP]`. `LogicalOperatorAnalyzer` finds logical X operators and tells you whether H or S on every
+qubit is a logical gate, with signs.
+
+## One simulation, a whole curve
+
+`LinearNoiseModel` scales all noise rates together and gives the logical error rate for many p at once, with intervals that are guaranteed
+([guide](general_noise_usage.md)). One decoder is used for all p, so make it for the smallest one.
+
+```python
+from scalerqec import LinearNoiseModel
+from scalerqec.decoding import Decoder
+
+code.scheme = "Flag"
+code.noisemodel = SD6NoiseModel(0.01)
+model = LinearNoiseModel.from_stabcode(code)
+decoder = Decoder(model.circuit_at(0.002), "bposd")
+result = model.sample_until_accuracy(
+    decoder, [0.002, 0.005, 0.01],
+    relative_error=0.25, confidence=0.99, max_seconds=60, seed=260927,
 )
-noisy = noise.apply(ideal)
-model = LinearNoiseModel(noisy, reference_p=p_ref)
-# Use the same decoder/profile steps as above.
+print(result.status, "after", result.shots, "random shots")
+for e in result.estimates:
+    print(f"p = {e.p:g}: {e.ler:.3e}, between {e.lower:.3e} and {e.upper:.3e}")
 ```
 
-`apply` returns a new circuit. `inject_noise` remains an equivalent legacy
-method name. Do not call both: existing noise is preserved and additional
-noise would be added twice. The QStabIR path calls this same operation. Changing
-`rounds`, `scheme`, a stabilizer, a logical operator, or the attached noise model
-invalidates compiled state; repeated compilation does not duplicate noise.
+`python -m examples.qstabir_noise --scheme Flag --output myresults_flag` runs it for each scheme and can
+compare with direct simulation.
 
-The input must be a `stim.Circuit`, including circuits loaded using
-`stim.Circuit.from_file`. Numeric probabilities are evaluated in Python;
-`p_ref` is not symbolic Stim syntax. The family is formed by scaling every
-noise argument by `p/p_ref`, with circuit structure and decoder fixed.
+## More that a compiled code can do
 
-## Exact meanings of the four choices
+* `code.label_noise()` says for every noise location whether it is a data, ghost, hook or measurement error,
+  and to which round and check it belongs. (Standard, Flag and Shor.)
+* `code.to_qiskit()` gives the noiseless circuit for Qiskit, with the registers `data`, `anc` and `c`. A TICK
+  becomes a barrier. Needs `pip install scalerqec[qiskit]`.
+* `code.circuit` is the circuit in the form of the first C++ core, which knows one observable only. It is None
+  if there is no such form, and `code.legacy_backend_error` says why. `code.stimcirc` always works.
 
-| Scheme | Circuit implemented | Limits of the claim |
-|---|---|---|
-| Standard | Bare-ancilla stabilizer extraction; basis rotations for mixed Pauli checks | Hook errors can reduce circuit distance. |
-| Flag | One syndrome ancilla plus one flag, with flag CNOTs bracketing data interactions | Flag outcomes go to the decoder; no universal distance-d fault-tolerance guarantee. |
-| Shor | Cat state on the check's support, transversal controlled-Pauli coupling, inverse cat preparation, and readout | Specifically the **decoded-cat variant**; no verified-cat rejection/retry protocol. |
-| Knill | Synthesized encoded Bell pair, transversal physical Bell measurement, output-block rotation and deferred logical frame | Bell preparation is noisy and unverified; no ancilla distillation or rejection/retry. |
+## How the circuits are tested
 
-These variants have different qubit counts, operation counts and schedules, and
-therefore different LERs. They are real circuit implementations, not aliases
-for Standard. Functionally correct extraction is a weaker property than a
-complete fault-tolerant protocol with a decoder proved to correct all relevant
-fault patterns. Published flag protocols can require additional checks,
-conditions or flags; see [Chamberland–Beverland](https://arxiv.org/abs/1708.02246)
-and [Chao–Reichardt](https://arxiv.org/abs/1912.09549). Ancilla decoding is
-discussed by [DiVincenzo–Aliferis](https://arxiv.org/abs/quant-ph/0607047).
-
-The memory compiler initializes data in Z and reads it out in Z. It therefore
-requires commuting stabilizers of rank n-k and independent **Z-type logical Z
-operators**. Mixed X/Y/Z stabilizers are supported. For other preparation and
-readout bases, supply an explicit Stim circuit to the same estimator. The
-declared distance `d` is metadata, not a verified circuit-distance certificate.
-Multiple logical observables work in the general estimator. Their LER is the
-probability that **any** logical prediction is wrong. The older QEPG object
-supports only one observable; for multiple logicals `code.circuit` is `None`
-and `code.legacy_backend_error` explains why. `code.stimcirc` remains available.
-
-## Noise and time conventions
-
-* Unspecified 1Q, 2Q, reset and measurement rates default to the first argument.
-  Idle defaults to zero. Explicit zero disables the corresponding channel.
-* All current Stim one- and two-qubit Clifford gate types are recognized through
-  Stim metadata. A coalesced instruction containing overlapping gate pairs is
-  split so that noise occurs immediately after each individual gate.
-* `DEPOLARIZE2(p_2q)` samples one of 15 nonidentity two-qubit Paulis uniformly.
-  Nine are weight two, so their combined probability is `3*p_2q/5`.
-* Single-qubit reset errors are anticommuting Paulis after reset; single-qubit
-  readout errors are anticommuting Paulis before measurement. For X basis the
-  Pauli is Z; for Z or Y basis it is X. Measure-reset receives both channels.
-* `MPP`, `MXX`, `MYY`, `MZZ` use native record-flip probabilities. Existing
-  nonzero readout probabilities on those instructions must not be combined
-  implicitly, since their effective probability would be nonlinear in p.
-* Record/sweep-controlled Paulis are treated as ideal frame updates. A physical
-  implementation requiring noisy feedback must include that noise explicitly.
-* `SPP`/`SPP_DAG` are decomposed using Stim and their elementary gates receive
-  noise. This is a specified implementation policy, not a native many-body
-  noise model. Metadata, existing channels, and measurement record references
-  are retained. When idle tracking is enabled, repeats are flattened.
-* Idle noise applies to circuit qubits unused during each completed TICK layer.
-  A layer may contain sequential operations: `TICK` boundaries, rather than an
-  inferred hardware duration, define this model. No idle interval is added
-  after a final layer without a closing TICK.
-
-The inserted Pauli-factor weight convention is unchanged: XI has weight 1, XX
-has weight 2, faults at different locations count separately, and native record
-flips have weight 0. Moving a fault across a gate would change this model.
-
-## Accuracy and validation
-
-The polynomial estimates the failure function of the **fixed decoder**. The
-99% bounds are simultaneous over the declared p grid and sequential stopping
-checks. A newly evaluated p has no fresh confidence certificate. If a budget
-is exhausted before accuracy is reached, the status is explicit and normal
-polynomial export refuses to imply convergence. The time budget is cooperative
-between batches; a slow decode call can overrun it. No universal speedup over
-direct Monte Carlo is asserted.
-
-`examples/qstabir_noise.py` runs every choice with the same API and can save an
-independent Stim Monte Carlo comparison:
-
-```console
-python -m examples.qstabir_noise --scheme Flag --output myresults_flag --mc-shots 50000
-```
-
-The tests include signed stabilizer flows for both logical axes of Knill
-teleportation, parity measurement and preservation of the Pauli commutant for
-Flag/Shor, odd-Y stabilizers, multiple logicals, complete single-fault replay on
-small circuits, nonuniform-noise comparisons with direct Stim sampling, and
-distance-13 surface detector checks for every scheme. Signed flow checks use
-Stim's algorithm with at most 2^-256 false-positive probability. These tests
-provide reproducible evidence, not a proof that all software is bug-free.
+* On random stabilizer codes, Stim's flow checker shows that a round measures exactly the given checks and
+  changes nothing else. For Knill this means: everything that commutes with the checks arrives in the new block
+  (false positive probability at most 2⁻²⁵⁶).
+* All detectors and observables are deterministic, on 25 random codes per scheme.
+* The circuits of `RepetitionCode` and `SurfaceCode` are those of Stim's generator, step by step. (The surface
+  code is mirrored at the diagonal.)
+* The circuit distances are compared with trying all subsets, on 600 random sets of faults.
+* What every single fault flips is compared with an independent replay, for each scheme (repetition code).

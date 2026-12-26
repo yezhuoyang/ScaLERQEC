@@ -1,0 +1,14 @@
+{"paper": "2510.06159", "items": [
+  {"name": "Self-dual codes [[42,6,6]] and [[66,6,8]]", "source": "Figure 3c, read from the vector graphics within 0.5 %. The numbers of shots and failures follow from the values and their error bars", "points": [
+   {"code": "[[42,6,6]]", "p": 0.001, "value": 8.075e-05, "shots": 84000, "failures": 122, "cycles": 3, "m": 7},
+   {"code": "[[42,6,6]]", "p": 0.001682, "value": 0.0003093, "shots": 19990, "failures": 111, "cycles": 3, "m": 7},
+   {"code": "[[42,6,6]]", "p": 0.002828, "value": 0.001212, "shots": 7321, "failures": 158, "cycles": 3, "m": 7},
+   {"code": "[[42,6,6]]", "p": 0.004757, "value": 0.004563, "shots": 2315, "failures": 183, "cycles": 3, "m": 7},
+   {"code": "[[42,6,6]]", "p": 0.008, "value": 0.02041, "shots": 2315, "failures": 718, "cycles": 3, "m": 7},
+   {"code": "[[66,6,8]]", "p": 0.001, "value": 3.602e-06, "shots": 108000, "failures": 7, "cycles": 3, "m": 11},
+   {"code": "[[66,6,8]]", "p": 0.001682, "value": 3.242e-05, "shots": 24000, "failures": 14, "cycles": 3, "m": 11},
+   {"code": "[[66,6,8]]", "p": 0.002828, "value": 0.0002718, "shots": 7993, "failures": 39, "cycles": 3, "m": 11},
+   {"code": "[[66,6,8]]", "p": 0.004757, "value": 0.002294, "shots": 2987, "failures": 121, "cycles": 3, "m": 11},
+   {"code": "[[66,6,8]]", "p": 0.008, "value": 0.01635, "shots": 2989, "failures": 767, "cycles": 3, "m": 11}
+  ]}
+]}

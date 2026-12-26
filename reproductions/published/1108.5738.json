@@ -1,0 +1,47 @@
+{"paper": "1108.5738", "items": [
+  {"name": "Perfect syndromes, exact polynomials", "source": "The three polynomials in section IV A, computed for these p. 'reading' stands for the rounding here", "points": [
+   {"d": 3, "p": 0.001, "value": 2.090221e-05, "reading": 1e-06},
+   {"d": 3, "p": 0.01, "value": 0.002004075, "reading": 1e-06},
+   {"d": 3, "p": 0.02, "value": 0.0076488043, "reading": 1e-06},
+   {"d": 3, "p": 0.05, "value": 0.041486337, "reading": 1e-06},
+   {"d": 3, "p": 0.08, "value": 0.09204288, "reading": 1e-06},
+   {"d": 3, "p": 0.1, "value": 0.1306432, "reading": 1e-06},
+   {"d": 3, "p": 0.1056, "value": 0.14180622, "reading": 1e-06},
+   {"d": 3, "p": 0.12, "value": 0.17081548, "reading": 1e-06},
+   {"d": 5, "p": 0.001, "value": 3.2901801e-07, "reading": 1e-06},
+   {"d": 5, "p": 0.01, "value": 0.00030315973, "reading": 1e-06},
+   {"d": 5, "p": 0.02, "value": 0.0022115515, "reading": 1e-06},
+   {"d": 5, "p": 0.05, "value": 0.026012781, "reading": 1e-06},
+   {"d": 5, "p": 0.08, "value": 0.079507416, "reading": 1e-06},
+   {"d": 5, "p": 0.1, "value": 0.12729587, "reading": 1e-06},
+   {"d": 5, "p": 0.1056, "value": 0.14173134, "reading": 1e-06},
+   {"d": 5, "p": 0.12, "value": 0.17995652, "reading": 1e-06},
+   {"d": 7, "p": 0.001, "value": 5.7238589e-09, "reading": 1e-06},
+   {"d": 7, "p": 0.01, "value": 5.0215204e-05, "reading": 1e-06},
+   {"d": 7, "p": 0.02, "value": 0.00069311113, "reading": 1e-06},
+   {"d": 7, "p": 0.05, "value": 0.017166571, "reading": 1e-06},
+   {"d": 7, "p": 0.08, "value": 0.070293362, "reading": 1e-06},
+   {"d": 7, "p": 0.1, "value": 0.12474642, "reading": 1e-06},
+   {"d": 7, "p": 0.1056, "value": 0.14180154, "reading": 1e-06},
+   {"d": 7, "p": 0.12, "value": 0.18758969, "reading": 1e-06}
+  ]},
+  {"name": "Perfect syndromes, d = 9", "source": "Fig. 10, read from the drawing with an error of 1 %; the text gives 100,000 shots", "points": [
+   {"d": 9, "p": 0.101, "value": 0.1278, "low": 0.12573, "high": 0.12987, "reading": 0.01},
+   {"d": 9, "p": 0.108, "value": 0.1524, "low": 0.15017, "high": 0.15463, "reading": 0.01},
+   {"d": 9, "p": 0.111, "value": 0.1628, "low": 0.16051, "high": 0.16509, "reading": 0.01}
+  ]},
+  {"name": "Noisy syndromes, d rounds", "source": "Fig. 12, from the coordinates in the drawing. The number of shots follows from the length of the error bars (one standard deviation), and the failures from both; they may be wrong by 0.3 %", "points": [
+   {"d": 5, "p": 0.024, "value": 0.06993, "shots": 100000, "failures": 6993},
+   {"d": 5, "p": 0.028, "value": 0.09685, "shots": 100000, "failures": 9685},
+   {"d": 5, "p": 0.032, "value": 0.1274, "shots": 100000, "failures": 12740},
+   {"d": 5, "p": 0.036, "value": 0.159, "shots": 100000, "failures": 15900},
+   {"d": 7, "p": 0.024, "value": 0.05709, "shots": 10000, "failures": 571},
+   {"d": 7, "p": 0.028, "value": 0.09301, "shots": 10000, "failures": 930},
+   {"d": 7, "p": 0.032, "value": 0.1311, "shots": 10000, "failures": 1311},
+   {"d": 7, "p": 0.036, "value": 0.1791, "shots": 10000, "failures": 1791},
+   {"d": 9, "p": 0.025, "value": 0.0564, "shots": 10000, "failures": 564},
+   {"d": 9, "p": 0.028, "value": 0.08939, "shots": 10000, "failures": 894},
+   {"d": 9, "p": 0.032, "value": 0.136, "shots": 10000, "failures": 1360},
+   {"d": 9, "p": 0.036, "value": 0.187, "shots": 10000, "failures": 1870}
+  ]}
+]}

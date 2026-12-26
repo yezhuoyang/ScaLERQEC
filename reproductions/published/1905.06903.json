@@ -1,0 +1,31 @@
+{"paper": "1905.06903", "items": [
+  {"name": "Perfect logical gates", "source": "Text: the error of the output for p = 1e-4 without other errors, per state", "points": [
+   {"p": 0.0001, "protocol": "15-to-1", "error": "Z", "value": 3.501e-11, "reading": 8.25e-05},
+   {"p": 0.0001, "protocol": "15-to-1", "error": "X, Y, Z", "value": 1.03724e-11, "reading": 2.78e-06},
+   {"p": 0.0001, "protocol": "20-to-4", "error": "Z", "value": 5.505e-08, "reading": 5.24e-05}
+  ]},
+  {"name": "15-to-1 with small patches", "source": "Tables 1 and 2, p_out", "points": [
+   {"p": 0.0001, "distances": [7, 3, 3], "value": 4.4e-08, "reading": 0.00656},
+   {"p": 0.0001, "distances": [9, 3, 3], "value": 9.3e-10, "reading": 0.0031},
+   {"p": 0.0001, "distances": [11, 5, 5], "value": 1.9e-11, "reading": 0.0152},
+   {"p": 0.001, "distances": [17, 7, 7], "value": 4.5e-08, "reading": 0.00642},
+   {"p": 0.0001, "distances": [9, 3, 3], "injected": 0.001, "value": 2.1e-08, "reading": 0.0137}
+  ]},
+  {"name": "Two levels", "source": "Tables 1 and 2, p_out", "points": [
+   {"p": 0.0001, "protocol": "20-to-4", "small": [9, 3, 3], "factories": 4, "distances": [15, 7, 9], "value": 2.4e-15, "reading": 0.012},
+   {"p": 0.0001, "protocol": "15-to-1", "small": [9, 3, 3], "factories": 4, "distances": [25, 9, 9], "value": 6.3e-25, "reading": 0.00458},
+   {"p": 0.001, "protocol": "20-to-4", "small": [13, 5, 5], "factories": 6, "distances": [23, 11, 13], "value": 1.4e-10, "reading": 0.0206},
+   {"p": 0.001, "protocol": "20-to-4", "small": [13, 5, 5], "factories": 4, "distances": [27, 13, 15], "value": 2.6e-11, "reading": 0.0111},
+   {"p": 0.001, "protocol": "15-to-1", "small": [11, 5, 5], "factories": 6, "distances": [25, 11, 11], "value": 2.7e-12, "reading": 0.0107},
+   {"p": 0.001, "protocol": "15-to-1", "small": [13, 5, 5], "factories": 6, "distances": [29, 11, 13], "value": 3.3e-14, "reading": 0.00875},
+   {"p": 0.001, "protocol": "15-to-1", "small": [17, 7, 7], "factories": 6, "distances": [41, 17, 17], "value": 4.5e-20, "reading": 0.00642},
+   {"p": 0.0001, "protocol": "20-to-4", "small": [7, 3, 3], "factories": 6, "distances": [13, 5, 7], "injected": 0.001, "value": 1.4e-12, "reading": 0.0206},
+   {"p": 0.0001, "protocol": "20-to-4", "small": [9, 3, 3], "factories": 4, "distances": [15, 7, 9], "injected": 0.001, "value": 6.6e-15, "reading": 0.00437},
+   {"p": 0.0001, "protocol": "15-to-1", "small": [9, 3, 3], "factories": 4, "distances": [25, 9, 9], "injected": 0.001, "value": 4.2e-22, "reading": 0.00687},
+   {"p": 0.001, "protocol": "20-to-4", "small": [13, 5, 5], "factories": 6, "distances": [21, 11, 13], "injected": 0.01, "value": 5.7e-09, "reading": 0.00506},
+   {"p": 0.001, "protocol": "15-to-1", "small": [11, 5, 5], "factories": 6, "distances": [21, 9, 11], "injected": 0.01, "value": 2.1e-10, "reading": 0.0137},
+   {"p": 0.001, "protocol": "15-to-1", "small": [11, 5, 5], "factories": 6, "distances": [23, 11, 11], "injected": 0.01, "value": 2.5e-11, "reading": 0.0115},
+   {"p": 0.001, "protocol": "15-to-1", "small": [11, 5, 5], "factories": 6, "distances": [25, 11, 11], "injected": 0.01, "value": 6.4e-12, "reading": 0.00451},
+   {"p": 0.001, "protocol": "15-to-1", "small": [13, 7, 7], "factories": 8, "distances": [29, 13, 13], "injected": 0.01, "value": 1.5e-13, "reading": 0.0192}
+  ]}
+]}

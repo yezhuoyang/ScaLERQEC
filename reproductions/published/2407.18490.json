@@ -1,0 +1,20 @@
+{"paper": "2407.18490", "items": [
+  {"name": "Number of logical qubits", "source": "The table of finite-size codes in the appendix", "points": [
+   {"code": "[[117,9,4]]", "value": 9, "reading": 0.001},
+   {"code": "[[225,9,6]]", "value": 9, "reading": 0.001},
+   {"code": "[[400,16,8]]", "value": 16, "reading": 0.001},
+   {"code": "[[625,25,9]]", "value": 25, "reading": 0.001}
+  ]},
+  {"name": "Distance", "source": "The table of finite-size codes in the appendix", "points": [
+   {"code": "[[117,9,4]]", "value": 4, "reading": 0.001},
+   {"code": "[[225,9,6]]", "value": 6, "reading": 0.001},
+   {"code": "[[400,16,8]]", "value": 8, "reading": 0.001},
+   {"code": "[[625,25,9]]", "value": 9, "reading": 0.001}
+  ]},
+  {"name": "Logical translations", "source": "Appendix, equation for the translation gadget: all l x l shifts", "points": [
+   {"code": "[[117,9,4]]", "value": 9, "reading": 0.001},
+   {"code": "[[225,9,6]]", "value": 9, "reading": 0.001},
+   {"code": "[[400,16,8]]", "value": 16, "reading": 0.001},
+   {"code": "[[625,25,9]]", "value": 25, "reading": 0.001}
+  ]}
+]}

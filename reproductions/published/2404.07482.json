@@ -1,0 +1,56 @@
+{"paper": "2404.07482", "items": [
+  {"name": "Bit flips", "source": "Figure 3a and b, read from the vector graphics within 0.1 %. The 99 % intervals are 0.001 above p = 0.07, and 5 % of the value below, by the caption", "points": [
+   {"d": 3, "p": 0.08, "value": 0.167, "low": 0.1662, "high": 0.1678},
+   {"d": 9, "p": 0.08, "value": 0.1339, "low": 0.1331, "high": 0.1347},
+   {"d": 17, "p": 0.076, "value": 0.1005, "low": 0.09974, "high": 0.1013},
+   {"d": 17, "p": 0.084, "value": 0.1616, "low": 0.1608, "high": 0.1624},
+   {"d": 31, "p": 0.08, "value": 0.1228, "low": 0.122, "high": 0.1236},
+   {"d": 31, "p": 0.084, "value": 0.1699, "low": 0.1691, "high": 0.1707},
+   {"d": 5, "p": 0.02, "value": 0.003949, "low": 0.003799, "high": 0.004099},
+   {"d": 5, "p": 0.05, "value": 0.04768, "low": 0.04587, "high": 0.04949},
+   {"d": 9, "p": 0.02, "value": 0.0003594, "low": 0.0003457, "high": 0.0003731},
+   {"d": 13, "p": 0.03, "value": 0.0005126, "low": 0.0004931, "high": 0.0005321},
+   {"d": 17, "p": 0.02, "value": 2.74e-06, "low": 2.636e-06, "high": 2.844e-06},
+   {"d": 21, "p": 0.04, "value": 0.0004016, "low": 0.0003863, "high": 0.0004169},
+   {"d": 27, "p": 0.03, "value": 1.575e-06, "low": 1.515e-06, "high": 1.635e-06},
+   {"d": 31, "p": 0.032, "value": 8.311e-07, "low": 7.995e-07, "high": 8.627e-07},
+   {"d": 31, "p": 0.05, "value": 0.0007459, "low": 0.0007175, "high": 0.0007743}
+  ]},
+  {"name": "Circuit noise near the threshold", "source": "Figure 7a, read from the vector graphics within 0.1 %. The 99 % intervals are 0.001 by the caption", "points": [
+   {"d": 3, "T": 1, "p": 0.0158, "value": 0.2872, "low": 0.2864, "high": 0.288},
+   {"d": 9, "T": 1, "p": 0.0158, "value": 0.2429, "low": 0.2421, "high": 0.2437},
+   {"d": 17, "T": 1, "p": 0.0158, "value": 0.2401, "low": 0.2393, "high": 0.2409},
+   {"d": 29, "T": 1, "p": 0.0158, "value": 0.2583, "low": 0.2575, "high": 0.2591},
+   {"d": 3, "T": 4, "p": 0.0077, "value": 0.3892, "low": 0.3884, "high": 0.39},
+   {"d": 9, "T": 4, "p": 0.0077, "value": 0.301, "low": 0.3002, "high": 0.3018},
+   {"d": 17, "T": 4, "p": 0.0077, "value": 0.3001, "low": 0.2993, "high": 0.3009},
+   {"d": 9, "T": 8, "p": 0.0062, "value": 0.4021, "low": 0.4013, "high": 0.4029},
+   {"d": 5, "T": 16, "p": 0.0055, "value": 0.6164, "low": 0.6156, "high": 0.6172},
+   {"d": 13, "T": 16, "p": 0.0055, "value": 0.5759, "low": 0.5751, "high": 0.5767},
+   {"d": 3, "T": 32, "p": 0.0053, "value": 0.9059, "low": 0.9051, "high": 0.9067},
+   {"d": 9, "T": 32, "p": 0.0053, "value": 0.8342, "low": 0.8334, "high": 0.835}
+  ]},
+  {"name": "Circuit noise, seven rounds", "source": "Section on the best schedule: (7.19 +- 0.04) 1e-4 for both kinds, with 99 % confidence", "points": [
+   {"d": 7, "T": 7, "p": 0.001, "kind": "Z", "value": 0.000719, "low": 0.000716, "high": 0.000722},
+   {"d": 7, "T": 7, "p": 0.001, "kind": "X", "value": 0.000719, "low": 0.000716, "high": 0.000722}
+  ]},
+  {"name": "Circuit noise, 4 d rounds", "source": "Figure 16, read from the vector graphics within 0.2 %. The 99 % intervals are drawn if they are larger than 10 % of the value; 10 % is taken for the others", "points": [
+   {"d": 3, "T": 12, "p": 0.0001, "kind": "Z", "value": 0.0002365, "low": 0.0002185, "high": 0.0002545},
+   {"d": 3, "T": 12, "p": 0.001, "kind": "X", "value": 0.00326, "low": 0.003012, "high": 0.003508},
+   {"d": 3, "T": 12, "p": 0.002, "kind": "Z", "value": 0.007894, "low": 0.007293, "high": 0.008495},
+   {"d": 5, "T": 20, "p": 0.0001, "kind": "X", "value": 4.633e-06, "low": 4.152e-06, "high": 5.114e-06},
+   {"d": 5, "T": 20, "p": 0.001, "kind": "Z", "value": 0.000598, "low": 0.0005525, "high": 0.0006435},
+   {"d": 5, "T": 20, "p": 0.002, "kind": "X", "value": 0.002835, "low": 0.002619, "high": 0.003051},
+   {"d": 7, "T": 28, "p": 0.0002, "kind": "Z", "value": 1.132e-06, "low": 1.012e-06, "high": 1.252e-06},
+   {"d": 7, "T": 28, "p": 0.001, "kind": "X", "value": 0.0001329, "low": 0.0001228, "high": 0.000143},
+   {"d": 9, "T": 36, "p": 0.0001, "kind": "Z", "value": 6.905e-09, "low": 5.426e-09, "high": 8.384e-09},
+   {"d": 9, "T": 36, "p": 0.0005, "kind": "X", "value": 2.033e-06, "low": 1.818e-06, "high": 2.248e-06},
+   {"d": 9, "T": 36, "p": 0.001, "kind": "Z", "value": 3.374e-05, "low": 3.039e-05, "high": 3.709e-05},
+   {"d": 11, "T": 44, "p": 0.0001, "kind": "X", "value": 3.26e-10, "low": 2.046e-10, "high": 4.474e-10},
+   {"d": 11, "T": 44, "p": 0.001, "kind": "X", "value": 1.08e-05, "low": 9.678e-06, "high": 1.192e-05},
+   {"d": 13, "T": 52, "p": 0.0002, "kind": "Z", "value": 3.564e-10, "low": 2.048e-10, "high": 5.08e-10},
+   {"d": 13, "T": 52, "p": 0.001, "kind": "Z", "value": 2.882e-06, "low": 2.573e-06, "high": 3.191e-06},
+   {"d": 15, "T": 60, "p": 0.0015, "kind": "X", "value": 2.259e-05, "low": 2.046e-05, "high": 2.472e-05},
+   {"d": 21, "T": 84, "p": 0.002, "kind": "Z", "value": 4.293e-05, "low": 3.838e-05, "high": 4.748e-05}
+  ]}
+]}

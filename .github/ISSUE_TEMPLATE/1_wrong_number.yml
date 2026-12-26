@@ -1,0 +1,35 @@
+name: Wrong number
+description: A logical error rate, an interval or a check that you do not believe
+title: "[Number] "
+labels: [bug]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: What did you run?
+      description: The shortest script that shows it. Attach the .stim or .dem file if there is one.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What did it print?
+      description: All of it, with the lines "method", "check" and "warning".
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What do you expect, and from where?
+      description: Another program, a published number, an exact value? With its error, if you know it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The output of `scalerqec --version`, your Python version and your system
+    validations:
+      required: true

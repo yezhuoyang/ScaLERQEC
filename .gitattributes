@@ -1,0 +1,7 @@
+# The same line endings on every system
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.pdf binary
+*.ipynb linguist-documentation
+docs/** linguist-documentation

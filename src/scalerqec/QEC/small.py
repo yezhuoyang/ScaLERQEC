@@ -1,129 +1,67 @@
+"""Small codes from the textbooks."""
+
+from __future__ import annotations
+
 from .qeccircuit import StabCode
 
 
 class fivequbitCode(StabCode):
-    """
-    The most famous five-qubit code
-    5 physical qubits, 1 logical qubit, distance 3
+    """The five-qubit code [[5, 1, 3]] with logical Z = ZZZZZ and logical X = XXXXX.
 
-    The stabilizers are:
-    XZZXI
-    IXZZX
-    XIXZZ
-    ZXIXZ
-    The logical operators can be chosen as:
-    Logical X: XXXXX
-    Logical Z: ZZZZZ
+    It has no memory experiment here: all its checks mix X and Z, so neither the
+    preparation nor the final readout of the data qubits is protected, and
+    ``construct_circuit()`` refuses it.
 
-    This code can correct any single-qubit error.
-
-    The minimum weight of non-trivial logical operators is 3, which can be:
-    - XXXII
-    - IXXXI
-    - IIXXX
-    - XIIXX
+    Args:
+        scheme: ``"Standard"``, ``"Flag"``, ``"Shor"`` or ``"Knill"``.
     """
 
-    def __init__(self, scheme: str):
+    def __init__(self, scheme: str = "Standard"):
         super().__init__(5, 1, 3)
         self.scheme = scheme
-        self.construct_stabilizers()
+        for stab in "XZZXI", "IXZZX", "XIXZZ", "ZXIXZ":
+            self.add_stab(stab)
         self.set_logical_Z(0, "ZZZZZ")
-
-    def construct_stabilizers(self):
-        """
-        Construct the stabilizers for the five-qubit code.
-        """
-        self.add_stab("XZZXI")
-        self.add_stab("IXZZX")
-        self.add_stab("XIXZZ")
-        self.add_stab("ZXIXZ")
+        self.set_logical_X(0, "XXXXX")
 
 
 class steaneCode(StabCode):
-    """
-    The Steane code, which is also the minimal CSS code based on the classical [7,4,3] Hamming code.
-    7 physical qubits, 1 logical qubit, distance 3
+    """Steane's code [[7, 1, 3]], with logical Z = ZZZZZZZ and logical X = XXXXXXX.
 
-    The stabilizers are:
-    IIIXXXX
-    IXXIIXX
-    XIXIXIX
-    IIIZZZZ
-    IZZIIZZ
-    ZIZIZIZ
-    The logical operators can be chosen as:
-    Logical X: XXXXXXX
-    Logical Z: ZZZZZZZ
-    This code can correct any single-qubit error.
-    The minimum weight of non-trivial logical operators is 3, which can be:
-    - XXXIIII
-    - IXXXIII
-    - IIXXXII
-    - IIIXXXI
-    - IIIIIXX
+    With bare ancillas (``"Standard"``) the circuit distance is 2, whatever the order of
+    the gates. With ``"Flag"`` and ``"Shor"`` it is 3.
+
+    Args:
+        scheme: ``"Standard"``, ``"Flag"``, ``"Shor"`` or ``"Knill"``.
     """
 
-    def __init__(self, scheme: str):
+    def __init__(self, scheme: str = "Standard"):
         super().__init__(7, 1, 3)
         self.scheme = scheme
-        self.construct_stabilizers()
-        self.set_logical_Z(0, "ZZZZZZZ")
-
-    def construct_stabilizers(self):
-        """
-        Construct the stabilizers for the Steane code.
-        """
-        self.add_stab("IIIXXXX")
-        self.add_stab("IXXIIXX")
-        self.add_stab("XIXIXIX")
-        self.add_stab("IIIZZZZ")
-        self.add_stab("IZZIIZZ")
-        self.add_stab("ZIZIZIZ")
+        for kind in "XZ":
+            for row in "0001111", "0110011", "1010101":
+                self.add_stab(row.replace("0", "I").replace("1", kind))
+        self.set_logical_Z(0, "Z" * 7)
+        self.set_logical_X(0, "X" * 7)
 
 
 class ShorCode(StabCode):
-    """
-    The Shor code in standard text book representation.
-    9 physical qubits, 1 logical qubit, distance 3
-    The stabilizers are:
-    ZZIIIIIII
-    IZZIIIIII
-    IIIZZIIII
-    IIIIZZIII
-    IIIIIIZZI
-    IIIIIIIZZ
-    XXXXXXIII
-    XXXIIIXXX
-    The logical operators can be chosen as:
-    Logical X: XXXXXXXXX
-    Logical Z: ZZZZZZZZZ
-    This code can correct any single-qubit error.
-    The minimum weight of non-trivial logical operators is 3, which can be:
-    - XXXIIIIII
-    - IXXIIIIII
-    - IIXXIIIII
-    - IIIXXIIII
-    - IIIIXXIII
-    - IIIIIXXII
-    - IIIIIIXXI
+    """Shor's code [[9, 1, 3]] with logical Z = ZZZZZZZZZ and logical X = XXXXXXXXX.
+
+    ZZ checks inside the blocks 012, 345 and 678, and XXXXXX on two blocks. An X check
+    takes its qubits from the two blocks in turn: three gates in a row on one block would
+    let a single fault put XXX on it, which is a logical operator.
+
+    Args:
+        scheme: ``"Standard"``, ``"Flag"``, ``"Shor"`` or ``"Knill"``.
     """
 
-    def __init__(self, scheme: str):
+    def __init__(self, scheme: str = "Standard"):
         super().__init__(9, 1, 3)
         self.scheme = scheme
-        self.construct_stabilizers()
-        self.set_logical_Z(0, "ZZZZZZZZZ")
-
-    def construct_stabilizers(self):
-        """
-        Construct the stabilizers for the Shor code.
-        """
-        self.add_stab("ZZIIIIIII")
-        self.add_stab("IZZIIIIII")
-        self.add_stab("IIIZZIIII")
-        self.add_stab("IIIIZZIII")
-        self.add_stab("IIIIIIZZI")
-        self.add_stab("IIIIIIIZZ")
-        self.add_stab("XXXXXXIII")
-        self.add_stab("XXXIIIXXX")
+        for i in 0, 1, 3, 4, 6, 7:
+            self.add_stab("I" * i + "ZZ" + "I" * (7 - i))
+        self.add_stab("XXXXXXIII", order=[0, 3, 1, 4, 2, 5])
+        self.add_stab("XXXIIIXXX", order=[0, 6, 1, 7, 2, 8])
+        self.set_logical_Z(0, "Z" * 9)
+        self.set_logical_X(0, "X" * 9)

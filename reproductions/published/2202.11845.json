@@ -1,0 +1,26 @@
+{"paper": "2202.11845", "items": [
+  {"name": "EM3, matching", "source": "stats.csv of the data at zenodo.org/records/7072889, decoder 'internal': failures of one observable, as the rate of a code cell. The figures show both observables together.", "points": [
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "H", "p": 0.0003, "value": 2.7124e-05, "low": 2.5469e-05, "high": 2.8858e-05, "shots": 12302300, "failures": 1001},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "V", "p": 0.0003, "value": 1.8944e-05, "low": 1.7791e-05, "high": 2.0151e-05, "shots": 17702300, "failures": 1006},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "H", "p": 0.001, "value": 0.00031863, "low": 0.00029967, "high": 0.00033847, "shots": 1102300, "failures": 1053},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "V", "p": 0.001, "value": 0.00020667, "low": 0.00019438, "high": 0.00021953, "shots": 1702300, "failures": 1055},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "H", "p": 0.003, "value": 0.0029553, "low": 0.0028195, "high": 0.003096, "shots": 202300, "failures": 1783},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "V", "p": 0.003, "value": 0.0021147, "low": 0.0020002, "high": 0.0022341, "shots": 202300, "failures": 1278},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "H", "p": 0.01, "value": 0.034354, "low": 0.032412, "high": 0.036384, "shots": 12700, "failures": 1221},
+   {"noise": "EM3", "d": 3, "rounds": 10, "basis": "V", "p": 0.01, "value": 0.029146, "low": 0.027376, "high": 0.031003, "shots": 12700, "failures": 1047},
+   {"noise": "EM3", "d": 5, "rounds": 16, "basis": "H", "p": 0.001, "value": 7.6879e-06, "low": 7.2189e-06, "high": 8.1793e-06, "shots": 43402300, "failures": 1001},
+   {"noise": "EM3", "d": 5, "rounds": 16, "basis": "V", "p": 0.001, "value": 2.6533e-06, "low": 2.4722e-06, "high": 2.8443e-06, "shots": 100000000, "failures": 796},
+   {"noise": "EM3", "d": 5, "rounds": 16, "basis": "H", "p": 0.003, "value": 0.00032892, "low": 0.00030965, "high": 0.00034908, "shots": 1102300, "failures": 1087},
+   {"noise": "EM3", "d": 5, "rounds": 16, "basis": "V", "p": 0.003, "value": 0.00014729, "low": 0.00013837, "high": 0.00015663, "shots": 2302300, "failures": 1017},
+   {"noise": "EM3", "d": 5, "rounds": 16, "basis": "H", "p": 0.01, "value": 0.023075, "low": 0.021971, "high": 0.02422, "shots": 25500, "failures": 1685},
+   {"noise": "EM3", "d": 5, "rounds": 16, "basis": "V", "p": 0.01, "value": 0.014953, "low": 0.014079, "high": 0.015867, "shots": 25500, "failures": 1110},
+   {"noise": "EM3", "d": 7, "rounds": 22, "basis": "H", "p": 0.002, "value": 4.257e-06, "low": 3.9972e-06, "high": 4.5293e-06, "shots": 78302300, "failures": 1000},
+   {"noise": "EM3", "d": 7, "rounds": 22, "basis": "V", "p": 0.002, "value": 9.6e-07, "low": 8.5232e-07, "high": 1.0775e-06, "shots": 100000000, "failures": 288},
+   {"noise": "EM3", "d": 7, "rounds": 22, "basis": "H", "p": 0.005, "value": 0.00043122, "low": 0.00040536, "high": 0.00045829, "shots": 802300, "failures": 1037},
+   {"noise": "EM3", "d": 7, "rounds": 22, "basis": "V", "p": 0.005, "value": 0.00016289, "low": 0.00015308, "high": 0.00017317, "shots": 2102300, "failures": 1027},
+   {"noise": "EM3", "d": 7, "rounds": 22, "basis": "H", "p": 0.01, "value": 0.015885, "low": 0.014982, "high": 0.016828, "shots": 25500, "failures": 1177},
+   {"noise": "EM3", "d": 7, "rounds": 22, "basis": "V", "p": 0.01, "value": 0.0082704, "low": 0.0078157, "high": 0.0087447, "shots": 51100, "failures": 1247},
+   {"noise": "EM3", "d": 9, "rounds": 28, "basis": "H", "p": 0.007, "value": 0.00093222, "low": 0.00087846, "high": 0.00098841, "shots": 402300, "failures": 1123},
+   {"noise": "EM3", "d": 9, "rounds": 28, "basis": "V", "p": 0.007, "value": 0.0003621, "low": 0.00034089, "high": 0.00038427, "shots": 1002300, "failures": 1088}
+  ]}
+]}

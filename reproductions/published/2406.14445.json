@@ -1,0 +1,20 @@
+{"paper": "2406.14445", "items": [
+  {"name": "Logical error rate against p, basis Z", "source": "Authors' data (GitHub, repository of the paper): radial_codes_90_8_10.csv, radial_codes_352_18_20.csv", "points": [
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 16, "iterations": 10000, "order": 4, "p": 0.0015, "value": 0.000560241, "shots": 455161, "failures": 255},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 16, "iterations": 10000, "order": 4, "p": 0.002, "value": 0.00232742, "shots": 111282, "failures": 259},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 16, "iterations": 10000, "order": 4, "p": 0.003, "value": 0.0214362, "shots": 12129, "failures": 260},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 16, "iterations": 10000, "order": 4, "p": 0.004, "value": 0.0924745, "shots": 3136, "failures": 290},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 16, "iterations": 1000, "order": 4, "p": 0.005, "value": 0.323567, "shots": 785, "failures": 254},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 16, "iterations": 1000, "order": 4, "p": 0.006, "value": 0.572082, "shots": 437, "failures": 250},
+   {"code": "[[352,18,20]]", "basis": "Z", "rounds": 16, "iterations": 1000, "order": 4, "p": 0.003, "value": 0.0150077, "shots": 16858, "failures": 253},
+   {"code": "[[352,18,20]]", "basis": "Z", "rounds": 16, "iterations": 1000, "order": 4, "p": 0.004, "value": 0.280607, "shots": 923, "failures": 259}
+  ]},
+  {"name": "Failures against the number of rounds", "source": "Authors' data (GitHub, repository of the paper): radial_codes_error_per_round.csv", "points": [
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 3, "iterations": 1000, "order": 0, "p": 0.002, "value": 0.001019, "shots": 291461, "failures": 297},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 6, "iterations": 1000, "order": 0, "p": 0.002, "value": 0.00229041, "shots": 118756, "failures": 272},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 12, "iterations": 1000, "order": 0, "p": 0.002, "value": 0.00476146, "shots": 53345, "failures": 254},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 18, "iterations": 1000, "order": 0, "p": 0.002, "value": 0.00684042, "shots": 46196, "failures": 316},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 24, "iterations": 1000, "order": 0, "p": 0.002, "value": 0.0108765, "shots": 23445, "failures": 255},
+   {"code": "[[90,8,10]]", "basis": "Z", "rounds": 36, "iterations": 1000, "order": 0, "p": 0.002, "value": 0.0143117, "shots": 19774, "failures": 283}
+  ]}
+]}
