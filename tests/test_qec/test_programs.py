@@ -446,6 +446,24 @@ def test_surgery_of_surface_codes(kind, flows):
     assert "MPP" in str(p.logical)
 
 
+@pytest.mark.parametrize("kind", "XZ")
+def test_surgery_of_surface_codes_without_a_schedule(kind):
+    """While they are joined, they have the schedule of `surface_code`."""
+    code = codes.surface_code(3)
+    turned = CheckMatrices(code.hz, code.hx, code.schedule[::-1])
+    for one in code, turned:
+        plain, operator = CheckMatrices(one.hx, one.hz), one.logicals["XZ".index(kind)][0]
+        wanted = joined(kind, [one, one], [operator] * 2).code
+        found = joined(kind, [plain, plain], [operator] * 2).code
+        assert all(np.array_equal(a, b) for a, b in zip(found.schedule, wanted.schedule))
+        p = Program()
+        a, b = blocks(p, (plain, None), (one, None))
+        p.idle(1)
+        p.surgery(2 * kind, a, b, rounds=3)
+        p.idle(1)
+        assert len(p.flows()) == 4  # the circuit is proved for this
+
+
 def test_a_surgery_of_x_and_z_between_two_hadamards():
     p = Program()
     a, b = blocks(p, (codes.surface_code(3), None), (codes.surface_code(3), None))
@@ -713,6 +731,28 @@ def certain_sums(circuit):
             observables[int(op.gate_args_copy()[0])] ^= records
         n += op.num_measurements
     return [*detectors, *observables.values()]
+
+
+@pytest.mark.parametrize("letter", "ZX")
+@pytest.mark.parametrize("detect", [True, False])
+def test_a_check_of_an_input_that_a_surgery_has_measured(letter, detect):
+    """After a ZZ surgery with a block in the state 0, the outcomes tell Z of the input. A check of
+    Z has a certain outcome then, although no logical operator of the program alone says so.
+    """
+    p, code = Program(), codes.surface_code(3)
+    a, b = p.block(code), p.block(code, "0")
+    p.surgery("ZZ", a, b, rounds=3)
+    p.check(letter, a, detect=detect)
+    p.idle(1)
+    circuit = p.circuit()
+    assert circuit.detector_error_model().num_detectors == circuit.num_detectors
+
+
+def test_a_block_that_never_was_in_the_code_is_no_bug_of_the_package():
+    p = Program()
+    p.measure(p.block(codes.surface_code(3), "S"), "Z")
+    with pytest.raises(ValueError, match="q0 begin in states of their own, and only a round"):
+        p.circuit()
 
 
 def independent(numbers):

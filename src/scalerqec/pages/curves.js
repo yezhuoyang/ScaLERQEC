@@ -2,7 +2,7 @@
 VIEWS.curves = (DATA, root) => {
   const T = DATA.threshold && DATA.threshold.p !== null ? DATA.threshold : null, per = `logical error rate per ${DATA.unit}`;
   const sizes = [...new Set(DATA.points.map((p) => p.size))].sort((a, b) => a - b), ps = [...new Set(DATA.points.map((p) => p.p))].sort((a, b) => a - b);
-  const state = { axes: T ? "linear" : "log", target: 1e-12 }, better = DATA.trends.filter((t) => t.factor - 1 > 2 * t.error), name = (d) => `size ${plain(d)}`;
+  const state = { axes: T ? "linear" : "log", target: DATA.target ?? 1e-12 }, better = DATA.trends.filter((t) => t.factor - 1 > 2 * t.error), name = (d) => `size ${plain(d)}`;
   const colour = (d) => ordered(sizes.indexOf(d), sizes.length), shown = (p) => ({ x: p.p, y: p.ler, low: p.low, high: p.high });
   const fitted = (d, p) => { const x = (p - T.p) * d ** (1 / T.nu); return T.curve[0] + T.curve[1] * x + T.curve[2] * x * x; };
 
@@ -48,7 +48,9 @@ VIEWS.curves = (DATA, root) => {
   /* Which size reaches a target? */
   function planner() {
     if (!better.length || T) return null;
-    const odd = sizes.every((d) => d % 2 === 1), step = odd ? 2 : 1, need = (t) => { const exact = (Math.log(state.target) - t.start) / t.slope, [a, b, c] = t.spread; return { exact, error: Math.sqrt(Math.max(0, a + 2 * exact * b + exact * exact * c)) / -t.slope, size: sizes[0] + step * Math.max(0, Math.ceil((exact - sizes[0]) / step - 1e-9)) }; };
+    const odd = sizes.every((d) => d % 2 === 1), step = odd ? 2 : 1, meets = (t) => { const exact = (Math.log(state.target) - t.start) / t.slope, [a, b, c] = t.spread; return [exact, Math.max(0, a + 2 * exact * b + exact * exact * c) / t.slope ** 2]; };
+    /* as Trend.needed: the error contains how much the result changes without the smallest size */
+    const need = (t) => { const [exact, variance] = meets(t), rest = t.without_smallest; let more = 0; if (rest && rest.slope + 2 * Math.sqrt(rest.spread[2]) < 0) { const [other, wide] = meets(rest); more = Math.max(0, (other - exact) ** 2 - Math.max(0, wide / rest.scatter - variance / t.scatter)); } return { exact, error: Math.sqrt(variance + more), size: sizes[0] + step * Math.max(0, Math.ceil((exact - sizes[0]) / step - 1e-9)) }; };
     const body = h("div", { class: "row where" }), text = h("b"), few = better.length > 6 ? better.filter((_, i) => i % Math.ceil(better.length / 6) === 0) : better;
     const show = () => {
       text.textContent = plain(state.target);

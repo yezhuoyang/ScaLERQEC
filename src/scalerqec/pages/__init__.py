@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
 HERE = Path(__file__).parent
 
-__all__ = ["Shown", "page"]
+__all__ = ["Shown", "opened", "page", "version", "written"]
 
 
 def page(view: str, data: str, title: str, needs: tuple[str, ...] = ()) -> str:
@@ -41,6 +43,59 @@ def page(view: str, data: str, title: str, needs: tuple[str, ...] = ()) -> str:
         lambda found: parts[found[1]],
         (HERE / "page.html").read_text(encoding="utf-8"),
     )
+
+
+def version() -> str:
+    """The version of ScaLERQEC, which every saved file names."""
+    import scalerqec
+
+    return scalerqec.__version__
+
+
+def opened(path: str | os.PathLike[str], what: str, *formats: str | None) -> dict[str, Any]:
+    """The data of a result that was saved as .json.
+
+    Args:
+        path: The file.
+        what: The kind of file, for the error.
+        formats: The formats that can be read. None: also a file that does not name its format.
+
+    Raises:
+        ValueError: If the file is something else.
+    """
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError:  # no text, or no JSON
+        data = None
+    found = data.get("format") if isinstance(data, dict) else ""
+    if found in formats:
+        return data
+    raise ValueError(
+        f"{os.fspath(path)} is no {what}"
+        + (
+            f": its format is {found!r}, and this version of ScaLERQEC reads "
+            f"{' and '.join(repr(x) for x in formats if x)}"
+            if found
+            else ""
+        )
+    )
+
+
+def written(path: str | os.PathLike[str], kinds: Mapping[str, Callable[[], str]]) -> Path:
+    """Writes the text that belongs to the ending of the name, and returns the path.
+
+    Raises:
+        ValueError: If `kinds` has no such ending.
+    """
+    path = Path(path)
+    if path.suffix.lower() not in kinds:
+        *some, last = kinds
+        raise ValueError(
+            f"a result can be saved as {', '.join(some)} or {last}, not as "
+            f"{path.suffix or path.name!r}"
+        )
+    path.write_text(kinds[path.suffix.lower()](), encoding="utf-8")
+    return path
 
 
 class Shown:
@@ -71,18 +126,14 @@ class Shown:
             f'style="width:100%;height:900px;border:0" title="{html.escape(self._title)}"></iframe>'
         )
 
-    def save(self, path: str | Path) -> Path:
+    def save(self, path: str | os.PathLike[str]) -> Path:
         """Writes an interactive page (.html), the same as numbers (.json) or the summary (.txt),
-        and returns the path.
+        and returns the path. `load` reads the .json file.
+
+        Raises:
+            ValueError: If the name of the file has another ending.
         """
-        path = Path(path)
-        text = {".html": self.to_html, ".json": self.to_json, ".txt": lambda: str(self) + "\n"}.get(
-            path.suffix.lower()
+        return written(
+            path,
+            {".html": self.to_html, ".json": self.to_json, ".txt": lambda: str(self) + "\n"},
         )
-        if text is None:
-            raise ValueError(
-                "a result can be saved as .html, .json or .txt, not as "
-                f"{path.suffix or path.name!r}"
-            )
-        path.write_text(text(), encoding="utf-8")
-        return path

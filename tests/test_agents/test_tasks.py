@@ -11,6 +11,7 @@ import stim
 from scipy.stats import beta
 
 from scalerqec import (
+    Curves,
     Diagnosis,
     SD6NoiseModel,
     SI1000NoiseModel,
@@ -243,6 +244,37 @@ def test_rates_per_round_and_observable():
         and _scaled(shot, case, "observable") == pytest.approx(one)
         and _scaled(shot, case, "round") == pytest.approx(1 - (1 - one) ** 12)
     )
+    # an observable that discards the shot cannot make it fail
+    case.options["postselect"] = ("L0", "L11", 3)
+    shot = 1 - (1 - (1 - (1 - 2 * one) ** 6) / 2) ** 10
+    assert _scaled(shot, case, "observable") == pytest.approx(one)
+    assert _scaled(shot, case, "round") == pytest.approx(1 - (1 - one) ** 10)
+
+
+def test_all_ways_to_a_rate_per_round_agree(folder):
+    """A toric code has two logical qubits, and at this noise most shots fail."""
+    ask = dict(noise="SD6", rounds=8, seconds=2)
+    one = tasks.ler("toric_code(3)", p=0.012, **ask)
+    assert 0.3 < one["ler"] < 0.7
+    ask["rounds"] = "8"
+    many = tasks.sweep("toric_code(d)", sizes=[3], ps=[0.012], rel_err=0.02, **ask)
+    assert many["points"][0]["ler"] == pytest.approx(one["per_round"], rel=0.1)
+    save = str(folder / "toric.json")
+    both = tasks.compare(
+        [{"name": "a"}, {"name": "b", "rounds": 7}],
+        source="toric_code(3)",
+        noise="SD6",
+        p=0.012,
+        rounds=8,
+        per="round",
+        seconds=4,
+        save=save,
+    )
+    assert both["variants"][0]["compared"] == pytest.approx(one["per_round"], rel=0.1)
+    same = tasks.report(save, what_if={"noise": 1})
+    for row, now in zip(tasks.report(save)["designs"], same["designs"]):
+        assert now["ler"] == pytest.approx(row["ler"], rel=1e-3)
+        assert row["ler"] == pytest.approx(one["per_round"], rel=0.15)
 
 
 # Diagnoses
@@ -542,6 +574,22 @@ def test_the_words_of_a_verdict():
     assert any("do not build on this" in x for x in _judged([failed, b], "shot", 0)["notes"])
 
 
+def test_a_difference_is_not_denied_because_the_best_one_is_uncertain():
+    a, b, c, d = answers(np.random.default_rng(5), [0.01] * 4, 10_000)
+    found = [
+        replaced(c, 900, 10_000),
+        replaced(a, 0, 20),
+        replaced(b, 300, 10_000),
+        replaced(d, 1200, 10_000),
+    ]
+    result = _judged(found, "shot", 0)
+    assert result["candidates"] == ["v0", "v1"] and result["best"] is None
+    assert result["verdict"].startswith("No difference is proved between v0 and v1.")
+    assert "v2, v3 are worse than v1." in result["verdict"]
+    result = _judged(found[:3], "shot", 0)
+    assert result["candidates"] == ["v0", "v1"] and "v2 is worse than v1." in result["verdict"]
+
+
 def replaced(v, k, shots):
     low, high = (
         float(beta.ppf(0.025, k, shots - k + 1)) if k else 0.0,
@@ -713,6 +761,52 @@ def test_sweep_and_the_size_for_a_target(folder):
     )
     # nothing is measured again
     assert again["points"] == result["points"] and again["needed"] == []
+    # the target is that of the question
+    assert any("of 1e-06 per shot" in x for x in result["findings"])
+    assert not any("For a logical error rate of" in x for x in again["findings"])
+    assert result["target"] == 1e-6 and "origin" not in result["points"][0]
+
+
+def test_the_time_is_for_the_points_that_are_not_there_yet(folder, monkeypatch):
+    ask = dict(ps=[0.05, 0.1], save=str(folder / "part.json"))
+    family = "toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')"
+    tasks.sweep(family, sizes=[2, 3], seconds=4, **ask)
+    given = []
+
+    def recorded(*_, seconds, **more):
+        given.append(seconds)
+        return Curves(())
+
+    monkeypatch.setattr(tasks, "_sweep", recorded)
+    for sizes, points in ([4, 6], 4), ([2, 3, 4], 2), ([3], 1):
+        tasks.sweep(family, sizes=sizes, seconds=6, **ask)
+        assert given.pop() == 6 / points
+
+
+def test_a_family_of_programs_keeps_what_discards_a_shot():
+    program = (
+        "p = Program()\na = p.block(surface_code({d}), '0')\np.idle(2)\np.measure(a, 'Z')\n"
+        "p.postselect('detectors')"
+    )
+    right = tasks.ler(program.format(d=3), noise="SD6", p=0.01, seconds=3)
+    family = program.format(d="d")
+    found = tasks.sweep(family, sizes=[2, 3], ps=[0.01], noise="SD6", seconds=4)
+    assert found["points"][1]["kept"] == pytest.approx(right["kept"], abs=0.02)
+    assert found["points"][1]["low"] <= right["high"] and right["low"] <= found["points"][1]["high"]
+    found = tasks.threshold(family, sizes=[2, 3], ps=[0.01, 0.02, 0.03], noise="SD6", shots=5000)
+    assert found["points"][3]["kept"] == pytest.approx(right["kept"], abs=0.02)
+
+
+def test_a_file_of_another_family_is_refused(folder):
+    ask = dict(sizes=[3], ps=[0.02], seconds=1, save=str(folder / "one.json"))
+    tasks.sweep("surface_code(d)", noise="SD6", **ask)
+    for more, said in (
+        (dict(noise="SI1000"), "of another circuit"),
+        (dict(noise="SD6", decoder="correlated"), "of another decoder"),
+        (dict(noise="SD6", rounds="d + 1"), "of another circuit and another number of rounds"),
+    ):
+        with pytest.raises(ValueError, match=said):
+            tasks.sweep("surface_code(d)", **more, **ask)
 
 
 def test_sweep_knows_the_rounds():

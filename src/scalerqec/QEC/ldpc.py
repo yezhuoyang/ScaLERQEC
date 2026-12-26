@@ -19,7 +19,7 @@ used only if this holds for all pairs of checks, and if no qubit has two gates i
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from itertools import count
 from numbers import Integral, Real
 from typing import Any, NamedTuple
@@ -108,6 +108,19 @@ class CheckMatrices(_Fields):
     def logicals(self) -> tuple[Matrix, Matrix]:
         """Logical X and logical Z operators, see :func:`logical_operators`."""
         return logical_operators(self.hx, self.hz)
+
+    # A tuple would compare the arrays, and an array has no truth value. The positions do not count.
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CheckMatrices):
+            return NotImplemented
+        mine, others = ((x.hx, x.hz, *(x.schedule or ())) for x in (self, other))
+        return len(mine) == len(others) and all(map(np.array_equal, mine, others))
+
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+    def __hash__(self) -> int:
+        return hash(tuple((np.shape(h), np.asarray(h, bool).tobytes()) for h in (self.hx, self.hz)))
 
     def __repr__(self) -> str:
         shape = f"n = {self.n}, k = {self.k}, {len(self.hx)} X and {len(self.hz)} Z checks"
@@ -824,7 +837,7 @@ def _term_steps(a: Terms, b: Terms, schedule: Any) -> list[NDArray[np.int64]]:
         return steps
     colours = [_edge_colours([(i, j) for i, j, _ in terms]) for terms in (a, b)]
     ca, cb = (np.array(c, np.int64) for c in colours)
-    middle, both = int(ca.max(initial=0)), int(cb.max(initial=0))
+    middle, both = (int(np.max(c, initial=0)) for c in (ca, cb))
     if schedule == "coloration":
         return [ca, middle + cb, middle + both + ca, 2 * middle + both + cb]
     if schedule != "cardinal":
@@ -984,7 +997,7 @@ def _colours(h: NDArray[np.bool_]) -> Matrix:
     return result
 
 
-def _edge_colours(edges: list[tuple[int, int]]) -> list[int]:
+def _edge_colours(edges: Sequence[Sequence[int]]) -> list[int]:
     """Numbers 1, 2, ... for pairs (row, column), different in every row and column.
 
     The same pair may appear more than once. There are as few colours as possible: the
@@ -1012,8 +1025,8 @@ def _edge_colours(edges: list[tuple[int, int]]) -> list[int]:
             for end in enumerate(edges[edge]):
                 at[end][colours[edge]] = edge
         colours.append(a)
-        for end in ends:
-            end[a] = new
+        for mine in ends:
+            mine[a] = new
     return colours
 
 
