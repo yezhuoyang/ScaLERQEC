@@ -27,13 +27,17 @@ FEW = 20  # with fewer nothing can be said
 class Sample:
     """Shots of one sort, such as the failing ones, with all their faults.
 
-    Attributes: events: The faults of all shots, one after the other: columns of the fault table of
-        the experiment. counts: How many faults each shot has. seeds: What else decides the outcome
-        of a shot, or None (see `Experiment.fails`). weights: The part of every shot in all shots of
-        this sort. They add up to 1. family: Shots with the same number may depend on each other.
-        The differences between the families give the errors. method: "monte_carlo" or "splitting".
+    Attributes:
+        events: The faults of all shots, one after the other: columns of the fault table of the
+            experiment.
+        counts: How many faults each shot has.
+        seeds: What else decides the outcome of a shot, or None (see `Experiment.fails`).
+        weights: The part of every shot in all shots of this sort. They add up to 1.
+        family: Shots with the same number may depend on each other. The differences between the
+            families give the errors.
+        method: "monte_carlo" or "splitting".
         shots: How many ordinary shots were looked at, and how many of them are of this sort. (0, 0)
-        with splitting.
+            with splitting.
     """
 
     events: np.ndarray

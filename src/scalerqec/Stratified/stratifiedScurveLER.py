@@ -23,15 +23,17 @@ class StratifiedScurveLERcalc(Scaler):
     :class:`Scaler` does more: it also considers the other methods and checks the result, within a
     given time.
 
-    Args: error_rate: Strength of uniform depolarizing noise (``SIDNoiseModel``), for calls without
-        a ``pvalue``. 0 means
-            the noise that is written in the circuit.
+    Args:
+        error_rate: Strength of uniform depolarizing noise (``SIDNoiseModel``), for calls without a
+            ``pvalue``. 0 means the noise that is written in the circuit.
         sampleBudget: Number of shots in one run. The ladder needs some thousands, so it exceeds a
             smaller budget. What it took is printed.
-        k_range, beta: Without effect. num_subspace: Number of strata between the sweet spot and
-        saturation that are sampled for the curve. decoder: See :class:`scalerqec.decoding.Decoder`.
+        k_range, beta: Without effect.
+        num_subspace: Number of strata between the sweet spot and saturation that are sampled for
+            the curve.
+        decoder: See :class:`scalerqec.decoding.Decoder`.
         seed: Makes the logical error rates reproducible. The strata for the curve depend on the
-        time, too.
+            time, too.
     """
 
     def __init__(
@@ -64,10 +66,14 @@ class StratifiedScurveLERcalc(Scaler):
     ) -> float:
         """The logical error rate of the memory experiment of a code with exactly this noise.
 
-        Args: qeccirc: The code. noise_model: Any noise model. One that is attached to the code is
-            not added to it. figname: Beginning of the names of the files, if ``savefigure`` is
-            true. titlename: Title of the figures. savefigure: Whether to save the figures. Else
-            they are shown on the screen, or in the notebook. repeat: Number of independent runs.
+        Args:
+            qeccirc: The code.
+            noise_model: Any noise model. One that is attached to the code is not added to it.
+            figname: Beginning of the names of the files, if ``savefigure`` is true.
+            titlename: Title of the figures.
+            savefigure: Whether to save the figures. Else they are shown on the screen, or in the
+                notebook.
+            repeat: Number of independent runs.
         """
         if savefigure and figname is None:
             raise ValueError("give a figname, the beginning of the names of the files")

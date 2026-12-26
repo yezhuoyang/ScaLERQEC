@@ -91,7 +91,7 @@ ignore = [
     "B905",     # zip(strict=...): the lengths are clear from the lines above
     "C408",     # dict(a=1) reads better for options
     "D105", "D107",  # special methods, and __init__: the class says it
-    "D205", "D415",  # a first sentence may need two lines, or end with a formula
+    "D205", "D415", "D417",  # a first sentence may need two lines; clear arguments need no text
     "E501",     # the formatter decides
     "E731", "E741",  # short functions and names, as in the formulas
     "ISC004",

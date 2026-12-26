@@ -42,9 +42,11 @@ Matrix = NDArray[Any]
 class Group:
     """A finite group, given by its multiplication table.
 
-    Args: table: The element ``table[g][h]`` is the number of the product g h. Element 0 is the
-        identity. generators: Names for some of the elements, for example ``{"x": 1}``. They must
-        generate the group.
+    Args:
+        table: The element ``table[g][h]`` is the number of the product g h. Element 0 is the
+            identity.
+        generators: Names for some of the elements, for example ``{"x": 1}``. They must generate the
+            group.
 
     Raises:
         ValueError: If the table is not that of a group, or if the generators do not generate it.

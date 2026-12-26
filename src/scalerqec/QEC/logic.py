@@ -223,8 +223,10 @@ class LogicalCircuit:
         outcomes that are certain are found, the gates are proved, and a block that is not measured
         is tested at the end.
 
-        Args: rounds: So often are the checks measured after every gate. By default the largest
-            distance. families: What the code families are, as functions of the distance:
+        Args:
+            rounds: So often are the checks measured after every gate. By default the largest
+                distance.
+            families: What the code families are, as functions of the distance:
                 ``{"mine": codes.color_code}``. Known are "surface" (with d^2 data qubits, or with
                 d^2 + (d - 1)^2), "color" and "toric".
             settings: For `Program`, such as ``scheme="flag"``.

@@ -75,12 +75,14 @@ class ScurveModel:
     others, and the more so counts for large sets. So f begins to saturate earlier, and saturates
     more slowly, the larger the code is. A smaller exponent r describes that.
 
-    Args: t: The number of faults that never cause a failure: f(n) = 0 for n <= t. gamma: Moves the
-        sweet spot, see ``calculate_sweet_spot``. The larger, the lower it lies. saturation: The
-        value a that f(n) approaches for many faults: 1/2 for one observable, 1 - 2^-K for K.
+    Args:
+        t: The number of faults that never cause a failure: f(n) = 0 for n <= t.
+        gamma: Moves the sweet spot, see ``calculate_sweet_spot``. The larger, the lower it lies.
+        saturation: The value a that f(n) approaches for many faults: 1/2 for one observable, 1 -
+            2^-K for K.
         graphlike: Whether every error flips at most two detectors or splits into such parts, so
-        that matching can correct it. That is
-            true for surface codes, and false for color codes and bicycle codes.
+            that matching can correct it. That is true for surface codes, and false for color codes
+            and bicycle codes.
     """
 
     def __init__(
@@ -199,10 +201,13 @@ class ScurveModel:
         Afterwards ``is_fitted`` says whether the data determine them. If not, the parameters stay
         as they were.
 
-        Args: weights: Numbers of faults. p_values: Measured f(n). Only used where there are no
-            counts. sample_counts: Shots with so many faults, 0 if f(n) was measured in another way
-            than by counting. le_counts: Failures among these shots. covariance: Of the errors of
-            ``p_values``, for the strata without counts.
+        Args:
+            weights: Numbers of faults.
+            p_values: Measured f(n). Only used where there are no counts.
+            sample_counts: Shots with so many faults, 0 if f(n) was measured in another way than by
+                counting.
+            le_counts: Failures among these shots.
+            covariance: Of the errors of ``p_values``, for the strata without counts.
         """
         self._forget()
         if not len(weights) == len(p_values) == len(sample_counts) == len(le_counts):

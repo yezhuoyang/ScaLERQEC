@@ -28,9 +28,9 @@ class StratifiedLERcalc:
     are very rare it finds none, and only the upper limit means something: use
     :class:`~scalerqec.Stratified.Scaler` then.
 
-    Args: error_rate: Strength of uniform depolarizing noise (``SIDNoiseModel``), for calls without
-        a ``pvalue``. 0 means
-            the noise that is written in the circuit.
+    Args:
+        error_rate: Strength of uniform depolarizing noise (``SIDNoiseModel``), for calls without a
+            ``pvalue``. 0 means the noise that is written in the circuit.
         sampleBudget: Number of shots in one run.
         num_subspace: Without effect; the program finds the strata that matter by itself.
         decoder: See :class:`scalerqec.decoding.Decoder`.
@@ -65,11 +65,11 @@ class StratifiedLERcalc:
     ) -> float:
         """The logical error rate of a circuit.
 
-        Args: filepath: A file, or anything else that :func:`scalerqec.auto.experiment` accepts.
+        Args:
+            filepath: A file, or anything else that :func:`scalerqec.auto.experiment` accepts.
             pvalue: Strength of uniform depolarizing noise. It replaces noise that is written in the
-            circuit. None
-                takes the ``error_rate`` of the constructor or, if that is 0, the noise in the
-                circuit.
+                circuit. None takes the ``error_rate`` of the constructor or, if that is 0, the
+                noise in the circuit.
             repeat: Number of independent runs. The result is their mean.
         """
         return self._calculate(

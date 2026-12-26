@@ -69,9 +69,12 @@ def count_logical_errors(
 ) -> int:
     """The number of shots, out of ``num_shots``, in which any observable is predicted wrongly.
 
-    Args: circuit: A circuit with noise, detectors and observables. num_shots: Number of shots to
-        sample. decoder: What :class:`scalerqec.decoding.Decoder` accepts. None: PyMatching if it
-        suits the circuit, otherwise BP+OSD. seed: Makes the result reproducible.
+    Args:
+        circuit: A circuit with noise, detectors and observables.
+        num_shots: Number of shots to sample.
+        decoder: What :class:`scalerqec.decoding.Decoder` accepts. None: PyMatching if it suits the
+            circuit, otherwise BP+OSD.
+        seed: Makes the result reproducible.
     """
     if not (shots := _whole("num_shots", num_shots, 0)):
         return 0
@@ -93,11 +96,13 @@ class MonteLERcalc:
     all their shots together, and ``estimate.details["spread"]`` is the standard deviation of the
     single runs.
 
-    Args: time_budget: Seconds of sampling for one call, shared equally by its repeated runs. No
-        limit by default. samplebudget: Largest number of shots in one run. MIN_NUM_LE_EVENT: A run
-        stops at this logical error; at least 3. decoder: By default PyMatching if it suits the
-        circuit, otherwise BP+OSD. Or one of the names "pymatching",
-            "correlated" and "bposd", a function that builds a decoder from a
+    Args:
+        time_budget: Seconds of sampling for one call, shared equally by its repeated runs. No limit
+            by default.
+        samplebudget: Largest number of shots in one run.
+        MIN_NUM_LE_EVENT: A run stops at this logical error; at least 3.
+        decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD. Or one of the
+            names "pymatching", "correlated" and "bposd", a function that builds a decoder from a
             stim.DetectorErrorModel, a sinter.Decoder, or an object with ``decode_batch``; see
             :class:`scalerqec.decoding.Decoder`.
         seed: Makes every call reproducible. Calls with the same seed use the same random numbers,
@@ -139,10 +144,12 @@ class MonteLERcalc:
     ) -> float:
         """The logical error rate of a circuit in a Stim file.
 
-        Args: samplebudget: Largest number of shots in one run; None takes the value given to the
-            constructor. filepath: The file. pvalue: Strength of the noise (``SIDNoiseModel``). It
-            replaces noise that is written in the
-                file. None simulates the file as it is.
+        Args:
+            samplebudget: Largest number of shots in one run; None takes the value given to the
+                constructor.
+            filepath: The file.
+            pvalue: Strength of the noise (``SIDNoiseModel``). It replaces noise that is written in
+                the file. None simulates the file as it is.
             repeat: Number of independent runs.
         """
         return self._sample(
@@ -161,9 +168,11 @@ class MonteLERcalc:
         """The logical error rate of a circuit with the noise that is written in it: any noise that
         Stim knows.
 
-        Args: stim_circuit_str: The text of the circuit, or a stim.Circuit. samplebudget: Largest
-            number of shots in one run; None takes the value given to the constructor. repeat:
-            Number of independent runs.
+        Args:
+            stim_circuit_str: The text of the circuit, or a stim.Circuit.
+            samplebudget: Largest number of shots in one run; None takes the value given to the
+                constructor.
+            repeat: Number of independent runs.
         """
         return self._sample(
             *with_noise(stim_circuit_str, None),
@@ -177,9 +186,9 @@ class MonteLERcalc:
     ) -> float:
         """The logical error rate of the memory experiment of a stabilizer code.
 
-        Args: qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``,
-            once: a noise
-                model that is attached to the code is not added to it.
+        Args:
+            qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``, once:
+                a noise model that is attached to the code is not added to it.
             noise_model: Any noise model with a method ``apply``; None takes the one attached to the
                 code.
             repeat: Number of independent runs.
@@ -200,15 +209,16 @@ class MonteLERcalc:
 
         ``samplebudget`` does not apply.
 
-        Args: time_budget: Seconds of sampling. The set-up comes on top, and the batch of shots that
-            is running
-                when the time is over is completed.
+        Args:
+            time_budget: Seconds of sampling. The set-up comes on top, and the batch of shots that
+                is running when the time is over is completed.
             filepath: The file.
             pvalue: As in :meth:`calculate_LER_from_file`.
 
-        Returns: A dictionary with ``ler``, its 95 % interval ``low`` and ``high``, ``le_count``
-            (logical errors), ``samples_used`` (shots), ``time_elapsed``, and ``budget_exhausted``:
-            True if the time ran out before ``MIN_NUM_LE_EVENT`` logical errors were seen.
+        Returns:
+            A dictionary with ``ler``, its 95 % interval ``low`` and ``high``, ``le_count`` (logical
+            errors), ``samples_used`` (shots), ``time_elapsed``, and ``budget_exhausted``: True if
+            the time ran out before ``MIN_NUM_LE_EVENT`` logical errors were seen.
         """
         if not time_budget > 0:
             raise ValueError("time_budget must be positive")

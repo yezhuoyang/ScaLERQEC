@@ -225,11 +225,14 @@ def extrapolate(
 ) -> Estimate:
     """The logical error rate if f(n) were the curve everywhere, also where nothing was measured.
 
-    Args: curve: A fitted curve. total_rate: Mean number of faults in a shot. zeros: How many of
-        f(0), f(1), ... are known to be zero. start: The smallest number of faults that the curve
-        was fitted to. measured: The logical error rate, to warn if the curve contradicts it. early:
-        Measured strata. Those with fewer faults than the curve begins with are added: there, a few
-        special sets of faults fail.
+    Args:
+        curve: A fitted curve.
+        total_rate: Mean number of faults in a shot.
+        zeros: How many of f(0), f(1), ... are known to be zero.
+        start: The smallest number of faults that the curve was fitted to.
+        measured: The logical error rate, to warn if the curve contradicts it.
+        early: Measured strata. Those with fewer faults than the curve begins with are added: there,
+            a few special sets of faults fail.
     """
     n0 = curve.t + 1
     n = np.arange(longest(total_rate, (1.0,), np.zeros(n0)) + 1)
