@@ -26,7 +26,7 @@ import stim
 
 from .. import _engine
 from ..decoding import Decoder
-from ..sampling import CircuitLike, circuit_text
+from ..sampling import CircuitLike, circuit_text, clifford_circuit
 from .conditional import ConditionalTable
 from .few_faults import FewFaults, group, judge_few_faults
 from .noise_polynomial import (
@@ -159,9 +159,7 @@ class LinearNoiseModel:
         self.reference_p = float(reference_p)
         if not math.isfinite(self.reference_p) or self.reference_p <= 0:
             raise ValueError("reference_p must be finite and positive.")
-        whole = (
-            circuit if isinstance(circuit, stim.Circuit) else stim.Circuit(circuit_text(circuit))
-        )
+        whole = clifford_circuit(circuit, "LinearNoiseModel")
         if (size := _targets(whole)) > MOST_TARGETS:
             raise ValueError(
                 f"The circuit is too large: {size:,} targets with all REPEAT blocks written out. "

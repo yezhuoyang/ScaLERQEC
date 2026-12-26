@@ -127,8 +127,8 @@ def test_a_check_of_y_only_does_not_make_a_css_code():
 def test_codes_whose_readout_is_not_protected_are_refused():
     """QB-16: a single readout error would flip the logical outcome unnoticed."""
     for scheme in "Standard", "Flag", "Shor", "Knill":
-        code = fivequbitCode(scheme)
-        with pytest.raises(ValueError, match="says nothing about this code"):
+        code = fivequbitCode(scheme)  # no basis helps, because no check is pure
+        with pytest.raises(ValueError, match="says nothing .* mix X, Y and Z, .* in Stim"):
             code.construct_circuit()
         assert code.stimcirc is None
     code = RepetitionCode(3)
@@ -145,7 +145,7 @@ def test_codes_whose_readout_is_not_protected_are_refused():
     code.add_stab("ZZX")
     code.add_stab("IIX")
     code.set_logical_Z(0, "ZII")
-    with pytest.raises(ValueError, match="Data qubit 0 .* logical Z 0"):
+    with pytest.raises(ValueError, match="Data qubit 0 .* logical Z 0.* Use another basis"):
         code.construct_circuit()
     # The user says that there is no distance to protect.
     code._d = 1

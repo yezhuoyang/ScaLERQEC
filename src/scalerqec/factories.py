@@ -45,11 +45,12 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Callable, Sequence
+from numbers import Integral
 from typing import Any
 
 from .logical import Block, Program
 from .QEC.families import color_code
-from .QEC.ldpc import CheckMatrices
+from .QEC.ldpc import CheckMatrices, css_code
 
 __all__ = ["PROTOCOLS", "cultivate", "distill"]
 
@@ -95,22 +96,31 @@ def distill(
         magic: A function that makes a block with a magic state in `p` and returns it. By default a
             physical qubit brings the state (``p.block(code, "S")``). For a second level, it is a
             distillation: ``lambda: distill(p, "15-to-1", small, rounds=3)[0]``.
-        name: Goes in front of the names of the blocks.
+        name: Goes in front of the names of the blocks. If one of them exists already, as in a
+            factory of factories, a number follows.
         postselect: Whether a shot is discarded if a check is wrong (`Program.postselect` with
             "outcomes"). The logical error rate is then that of the others.
+
+    Raises:
+        ValueError: If the protocol or the number of rounds is wrong.
+        TypeError: If `p` is no program, a code no CSS code, or `magic` no function.
     """
-    outputs, products = (
-        PROTOCOLS[protocol]
-        if isinstance(protocol, str) and protocol in PROTOCOLS
-        else protocol
-        if isinstance(protocol, tuple)
-        else (0, "")
-    )
-    products = products.split() if isinstance(products, str) else list(products)
-    width = len(products[0]) if products else 0
+    _program(p)
+    for one in (code,) if output is None else (code, output):
+        css_code(one, "distill")
+    if magic is not None and not callable(magic):
+        raise TypeError(
+            f"magic must be a function that makes a block and returns it, not {magic!r}"
+        )
+    given = PROTOCOLS.get(protocol) if isinstance(protocol, str) else protocol
+    outputs, products = given if isinstance(given, tuple) and len(given) == 2 else (0, "")
+    products = products.split() if isinstance(products, str) else products
+    products = products if isinstance(products, (list, tuple)) else ()
+    width = len(products[0]) if products and isinstance(products[0], str) else 0
     if (
-        not products
+        not isinstance(outputs, Integral)
         or not 0 < outputs <= width
+        or not all(isinstance(x, str) for x in products)
         or any(len(x) != width or {*x} - {*"1Z"} or "Z" not in x for x in products)
     ):
         raise ValueError(
@@ -118,10 +128,18 @@ def distill(
             f"such as (1, 'ZZ1 1ZZ'), not {protocol!r}"
         )
     blocks: dict[int, Block] = {}
-    names = [
-        name + (f"out{i}" if outputs > 1 else "out") if i < outputs else f"{name}check{i - outputs}"
+    roles = [
+        (f"out{i}" if outputs > 1 else "out") if i < outputs else f"check{i - outputs}"
         for i in range(width)
     ]
+    # a factory in a factory gets the same names with a number
+    taken = {block.name for block in p.blocks}
+    name = next(
+        some
+        for some in itertools.chain([str(name)], (f"{name}{i} " for i in itertools.count(2)))
+        if taken.isdisjoint(some + role for role in [*roles, "magic"])
+    )
+    names = [name + role for role in roles]
 
     def factors(product: str) -> list[int]:
         return [i for i, letter in enumerate(product) if letter == "Z"]
@@ -150,6 +168,11 @@ def distill(
     if postselect:
         p.postselect("outcomes")
     return [blocks[i] for i in range(outputs) if i in blocks]
+
+
+def _program(p: Any) -> None:
+    if not isinstance(p, Program):
+        raise TypeError(f"the first argument is the Program that gets the operations, not {p!r}")
 
 
 def cultivate(
@@ -191,10 +214,15 @@ def cultivate(
         name: The name of the block.
         postselect: Whether any detection event discards the shot, up to the perfect measurement at
             the end of the test.
+
+    Raises:
+        ValueError: If the distances, the state, the numbers or the schemes are wrong.
+        TypeError: If `p` is no program.
     """
+    _program(p)
     if state not in ("S", "T"):
         raise ValueError(f'the state must be "S" or "T", not {state!r}')
-    codes = [color_code(d) for d in distances]
+    codes = [color_code(d) for d in distances] if isinstance(distances, (list, tuple)) else []
     if not codes or any(a.n >= b.n for a, b in itertools.pairwise(codes)):
         raise ValueError(
             f"distances must be odd numbers that become larger, such as (3, 5), not {distances!r}"

@@ -53,7 +53,13 @@ class Span:
         self.count += 1
         return rest > 0
 
+    @property
+    def rank(self) -> int:
+        """The number of independent vectors."""
+        return len(self.pivots)
+
     def basis(self) -> list[int]:
+        """Independent vectors with the same sums as those that were added."""
         return [v for v, _ in self.pivots.values()]
 
     def reduce(self, v: int) -> tuple[int, int]:
@@ -70,6 +76,15 @@ class Span:
             else:
                 todo ^= 1 << (size - 1)
         return v, used
+
+
+def relations(vectors: Iterable[int]) -> list[int]:
+    """A basis of the sets of vectors whose sum is zero, one bit for every vector."""
+    span, found = Span(), []
+    for i, v in enumerate(vectors):
+        if not span.add(v):
+            found.append(span.reduce(v)[1] | 1 << i)
+    return found
 
 
 class Known(NamedTuple):
@@ -192,6 +207,7 @@ class Tracker:
         self.references = self.step = 0
 
     def copy(self) -> Tracker:
+        """A tracker with the same knowledge that can go on in another way."""
         other = Tracker()
         other.checks, other.references, other.step = dict(self.checks), self.references, self.step
         other.logic, other.told, other.observables = (

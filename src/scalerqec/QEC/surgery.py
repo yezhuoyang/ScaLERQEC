@@ -40,7 +40,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 
 from ..bp_osd import BpOsd
 from .families import surface_code
-from .ldpc import CheckMatrices, Matrix, _binary, _integers
+from .ldpc import CheckMatrices, Matrix, _array, _binary, _integers
 from .tracking import Span
 
 
@@ -94,7 +94,7 @@ def by_region(
     that is wanted.
     """
     size, same = sum(code.n for code in codes), "XZ".index(kind)
-    places = np.arange(size) if places is None else np.asarray(places)
+    places = np.arange(size) if places is None else _array(places)
     if (
         places.shape != (size,)
         or not np.issubdtype(places.dtype, np.integer)

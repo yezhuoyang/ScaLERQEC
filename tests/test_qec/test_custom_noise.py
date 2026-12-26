@@ -2,6 +2,8 @@
 perfect.
 """
 
+import inspect
+import textwrap
 import warnings
 
 import pytest
@@ -82,6 +84,83 @@ def test_a_measure_reset_is_both():
     assert CustomNoiseModel(before={"MR": "Z_ERROR(0.1)"}).apply(
         stim.Circuit("MR 1")
     ) == stim.Circuit("Z_ERROR(0.1) 1\nMR 1")
+
+
+def test_a_measure_reset_needs_a_rule_for_both_halves():
+    """Else it would be half perfect without a word, while M and then R are refused."""
+    circuit = stim.Circuit("MR 0\nMRX 1")
+    for one, other, where in (
+        (dict(before={"measurement": "FLIP(0.01)"}), "reset", "after"),
+        (dict(wrong={"measurement": 0.01}), "reset", "after"),
+        (dict(after={"reset": "FLIP(0.01)"}), "measurement", "before"),
+    ):
+        with pytest.raises(ValueError, match=f"MR is a measurement .* no rule for the {other}"):
+            CustomNoiseModel(**one).apply(circuit)
+        # what the message proposes
+        assert CustomNoiseModel(**one, **{where: {other: ""}}).apply(circuit) != circuit
+    # a rule for the name says enough
+    named = CustomNoiseModel(before={"MR": "FLIP(0.01)", "MRX": ""})
+    assert named.apply(circuit) == stim.Circuit("X_ERROR(0.01) 0\nMR 0\nMRX 1")
+
+
+@pytest.mark.parametrize(
+    "rules, operation",
+    [
+        (dict(before={"parity measurement": "FLIP(0.01)"}), "MPP X0*X1"),
+        (dict(after={"CX": "FLIP(0.01)"}), "CX 0 1"),
+        (dict(after={"one-qubit gate": "FLIP(0.01)"}), "H 0"),
+    ],
+)
+def test_flip_is_for_measurements_in_one_basis_and_resets(rules, operation):
+    with pytest.raises(ValueError, match=r"FLIP\(0.01\) is the Pauli that a reset or"):
+        CustomNoiseModel(**rules).apply(stim.Circuit(operation))
+    pairs = CustomNoiseModel(before={"parity measurement": "FLIP(0.01)"})
+    assert str(pairs.apply(stim.Circuit("MXX 0 1"))).startswith("Z_ERROR(0.01) 0 1")
+
+
+@pytest.mark.parametrize("channel", ["HERALDED_ERASE(0.1)", "HERALDED_PAULI_CHANNEL_1(0,0,0,0.1)"])
+def test_channels_with_results_are_refused(channel):
+    """They would move all rec[-k] of the detectors."""
+    with pytest.raises(ValueError, match="HERALDED_.* adds results of its own"):
+        CustomNoiseModel(after={"R": channel})
+
+
+def test_a_rule_for_a_large_rotation():
+    """A rule for its name counts. Without one, it has the noise of the gates that replace it."""
+    circuit = stim.Circuit("SPP X0*X1*X2")
+    own = CustomNoiseModel(after={"SPP": "DEPOLARIZE1(0.01)"})
+    assert own.apply(circuit) == stim.Circuit("SPP X0*X1*X2\nDEPOLARIZE1(0.01) 0 1 2")
+    classes = {"two-qubit gate": "DEPOLARIZE2(0.01)", "one-qubit gate": ""}
+    assert str(CustomNoiseModel(after=classes).apply(circuit)).count("DEPOLARIZE2") > 1
+
+
+def test_the_bias_of_the_example():
+    """The model in the docstring: any error with p, and p_Z = eta (p_X + p_Y)."""
+    text = inspect.getdoc(CustomNoiseModel)
+    names = {"CustomNoiseModel": CustomNoiseModel}
+    exec(
+        textwrap.dedent(text[text.index("    def biased") : text.index("    noisy = biased")]),
+        names,
+    )
+    noisy = names["biased"](0.01, eta=100).apply(
+        stim.Circuit("R 0 1\nRX 2\nTICK\nCX 0 1\nTICK\nM 0 1\nMX 2")
+    )
+    rates = {op.name: op.gate_args_copy() for op in noisy if op.name.startswith("PAULI")}
+    x, y, z = rates["PAULI_CHANNEL_1"]
+    assert x + y + z == pytest.approx(0.01) and z / (x + y) == pytest.approx(100)
+    two = rates["PAULI_CHANNEL_2"]
+    phase = two[2] + two[11] + two[14]  # IZ, ZI and ZZ
+    assert sum(two) == pytest.approx(0.01) and phase / (sum(two) - phase) == pytest.approx(100)
+
+
+def test_rules_of_the_wrong_kind():
+    for wrong in "DEPOLARIZE1(0.01)", 0.01, ["X_ERROR(0.01)"]:
+        with pytest.raises(TypeError, match="after must be a dictionary such as"):
+            CustomNoiseModel(after=wrong)
+    with pytest.raises(ValueError, match="a channel is a text"):
+        CustomNoiseModel(after={"R": 0.01})
+    with pytest.raises(ValueError, match="must be a probability"):
+        CustomNoiseModel(wrong={"M": "0.01"})
 
 
 def test_idle_noise_depends_on_the_step():

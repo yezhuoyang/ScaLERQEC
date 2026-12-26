@@ -37,7 +37,7 @@ from ..QEC.qeccircuit import StabCode
 from ..rare.estimate import Z95, Estimate, binomial_interval
 from ..rare.experiment import Experiment
 from ..rare.monte_carlo import monte_carlo
-from ..sampling import CircuitLike, circuit_text
+from ..sampling import CircuitLike, circuit_text, clifford_circuit
 
 
 def with_noise(circuit: CircuitLike, pvalue: float | None) -> tuple[CircuitLike, str]:
@@ -45,7 +45,7 @@ def with_noise(circuit: CircuitLike, pvalue: float | None) -> tuple[CircuitLike,
     module.
     """
     text = circuit_text(circuit)
-    written = stim.Circuit(text)
+    written = clifford_circuit(text, "MonteLERcalc")
     noiseless = written.without_noise()
     if pvalue is None:
         if noiseless == written:

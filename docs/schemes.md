@@ -31,17 +31,17 @@ The number can also be in the name: `scheme="shor(3)"` is `schemes.shor(verify=3
 `flags=2` adds a second flag for checks with six or more qubits. `verify=0` leaves out the verification of cat states and blocks, and `verify=2` does it twice. For
 Steane and Knill, `prepare=` is the scheme that makes the ancilla blocks.
 
-What they cost and how many faults they survive, for a memory experiment: qubits with ancillas, time steps per round, and the circuit
-distance, the smallest number of faults that cause a logical error that no detector sees.
+What they cost and how many faults they survive, for a memory experiment: qubits in use at the same time (`scalerqec.logical.cost(circuit).qubits`), time steps per round, and the
+circuit distance, the smallest number of faults that cause a logical error that no detector sees.
 
 | Scheme | Steane code: qubits, steps, distance | color code d = 5 | surface code d = 3 |
 |---|---|---|---|
-| standard | 13, 8, **2** | 37, 12, **3** | 17, 6, 3 |
-| flag | 19, 10, 3 | 55, 14, 5 | 21, 8, 3 |
-| shor | 37, 8, 3 | 121, 10, 5 | 37, 8, 3 |
+| standard | 13, 8, **2** | 31, 12, **3** | 17, 6, 3 |
+| flag | 19, 10, 3 | 49, 14, 5 | 21, 8, 3 |
+| shor | 36, 8, 3 | 111, 10, 5 | 37, 8, 3 |
 | superdense | 13, 10, 3 | 37, 11, 5 | not possible |
 | steane | 47, 11, 3 | 131, 13, 5 | 61, 11, 3 |
-| knill | 53, 11, 3 | 149, 13, 5 | 69, 11, 3 |
+| knill | 47, 11, 3 | 131, 13, 5 | 61, 11, 3 |
 
 One ancilla for each check is enough for the surface code, whose gates are ordered such that no error of an ancilla hurts. For the color code it is not: one fault of an
 ancilla becomes two errors along a logical operator. The steps of Steane and Knill contain the preparation of the ancilla blocks, during which the data wait. A machine that prepares

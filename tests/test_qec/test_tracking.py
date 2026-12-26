@@ -3,11 +3,28 @@
 Stim, which shares no code with it, counts the certain sums of outcomes.
 """
 
+import numpy as np
 import pytest
 
 from scalerqec import Program, SIDNoiseModel, codes
+from scalerqec.QEC.tracking import Span, relations
 
 from .outcomes import BLOCKS, FOUR, lost, sums
+
+
+def test_elimination_against_all_sums():
+    """The rank, and the relations between vectors, of small random sets of them."""
+    rng = np.random.default_rng(3)
+    for _ in range(50):
+        vectors = rng.integers(0, 32, size=rng.integers(0, 8)).tolist()
+        sums = [0]  # of every set, by its number
+        for v in vectors:
+            sums += [s ^ v for s in sums]
+        span, found = Span(vectors), relations(vectors)
+        assert 2**span.rank == len({*sums})
+        assert all(span.reduce(s)[0] == 0 for s in sums)
+        assert 2 ** len(found) == sums.count(0) and all(sums[which] == 0 for which in found)
+        assert Span(found).rank == len(found)  # a basis: independent, and as many as needed
 
 
 def half(p, block, state):
