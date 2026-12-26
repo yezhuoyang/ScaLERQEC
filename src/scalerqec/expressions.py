@@ -27,7 +27,7 @@ import operator
 import re
 from collections.abc import Callable, Mapping
 from numbers import Real
-from typing import Any
+from typing import Any, TypeGuard
 
 import numpy as np
 import stim
@@ -290,7 +290,11 @@ class _Reader:
                 raise ValueError(f"a list can have {ITEMS} numbers here, and this one has more")
             return whole
         if isinstance(node, ast.Dict) and None not in node.keys:
-            return {self.value(key): self.value(x) for key, x in zip(node.keys, node.values)}
+            return {
+                self.value(key): self.value(x)
+                for key, x in zip(node.keys, node.values)
+                if key is not None
+            }
         if isinstance(node, ast.JoinedStr):
             return self.text(node)
         if isinstance(node, ast.Name):
@@ -338,13 +342,13 @@ class _Reader:
             raise ValueError(f"a text can have {LETTERS} characters here, and this one has more")
         return "".join(parts)
 
-    def arithmetic(self, kind: type, a: Any, b: Any) -> Any:
+    def arithmetic(self, kind: type[ast.operator], a: Any, b: Any) -> Any:
         if not all(isinstance(x, (Real, Sum)) for x in (a, b)):
             raise ValueError("arithmetic is for numbers and for elements of a group")
         if kind is ast.Pow and (
-            any(isinstance(x, Real) and abs(x) > POWER for x in (a, b))
-            or isinstance(a, Real)
-            and isinstance(b, Real)
+            any(_is_number(x) and abs(x) > POWER for x in (a, b))
+            or _is_number(a)
+            and _is_number(b)
             and b > 64
         ):
             raise ValueError("this power is too large")
@@ -405,14 +409,14 @@ class _Reader:
             )
         arguments, options = (
             [self.value(x) for x in node.args],
-            {k.arg: self.value(k.value) for k in node.keywords},
+            {k.arg: self.value(k.value) for k in node.keywords if k.arg is not None},
         )
         if options.get("schedule") is not None:
             options["schedule"] = _matrices(options["schedule"], SCHEDULE)
         if self.known is not MODELS:
             given = [*arguments, *(x for key, x in options.items() if key != "seed")]
             most = LARGEST.get(name, SIZE) if owner is None else ROUNDS
-            if any(isinstance(x, Real) and abs(x) > most for x in given):
+            if any(_is_number(x) and abs(x) > most for x in given):
                 raise ValueError(
                     f"numbers for {name} go up to {most} here: make larger circuits in Python, and "
                     "save them with circuit.to_file"
@@ -433,6 +437,11 @@ class _Reader:
                 inspect.signature(function).bind(*arguments, **options).arguments["rounds"]
             )
         return result
+
+
+def _is_number(x: Any) -> TypeGuard[float]:
+    """Whether this is a real number of Python or of numpy."""
+    return isinstance(x, Real)
 
 
 def _items(x: Any) -> int:

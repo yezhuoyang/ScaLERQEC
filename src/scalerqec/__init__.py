@@ -105,10 +105,10 @@ if TYPE_CHECKING:
     from .Stratified import (
         LERProfile,
         LinearNoiseModel,
-        Scaler,
         StratifiedLERcalc,
         StratifiedScurveLERcalc,
     )
+    from .Stratified.Scaler import Scaler
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 

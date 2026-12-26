@@ -397,7 +397,8 @@ def _model(source: Any, noise: Any) -> Model:
     model: dict[Fault, float] = defaultdict(float)
     for op in dem.flattened():
         if op.type == "error" and (p := op.args_copy()[0]) > 0:
-            detectors, observables = set(), set()
+            detectors: set[int] = set()
+            observables: set[int] = set()
             for t in op.targets_copy():
                 if t.is_relative_detector_id():
                     detectors ^= {t.val}
@@ -571,7 +572,7 @@ def _search(
     ca, cb = _colours(a, fixed_a, names), _colours(b, fixed_b, names)
     if Counter(ca.values()) != Counter(cb.values()):
         return None
-    groups = defaultdict(lambda: ([], []))
+    groups: dict[int, tuple[list[int], list[int]]] = defaultdict(lambda: ([], []))
     for side, colours in enumerate((ca, cb)):
         for d, c in colours.items():
             groups[c][side].append(d)

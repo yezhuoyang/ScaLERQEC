@@ -227,13 +227,15 @@ class MeasurementCode:
         if basis is None:
             measured = {q: x for m in self.layers[layer % len(self.layers)] for q, x in m}
             basis = {q: measured.get(q, "Z") for q in self.qubits}
-        chosen = {q: basis.get(q) if isinstance(basis, Mapping) else basis for q in self.qubits}
-        for q, x in chosen.items():
-            if x not in BITS:
+        chosen: list[Pauli] = []
+        for q in self.qubits:
+            x = basis.get(q) if isinstance(basis, Mapping) else basis
+            if x is None or x not in BITS:
                 raise ValueError(
                     f'the basis of a qubit must be "X", "Y" or "Z", not {x!r} (qubit {q})'
                 )
-        return [((q, x),) for q, x in chosen.items()]
+            chosen.append(((q, x),))
+        return chosen
 
     def _where(self, cell: Iterable[int], t: int) -> str:
         """The coordinates of a detector: the middle of its cell, and the time."""
@@ -397,7 +399,7 @@ class _History:
             self.first.append(self.first[-1] + len(layer))
         self.whole = sum(map(len, code.layers))  # outcomes in a period
         # which measurements a qubit has in a layer
-        self.touch = [defaultdict(list) for _ in range(self.period)]
+        self.touch: list[dict[int, list[int]]] = [defaultdict(list) for _ in range(self.period)]
         for found, layer in zip(self.touch, code.layers):
             for i, m in enumerate(layer):
                 for q, _ in m:
@@ -434,7 +436,11 @@ class _History:
         """
         found: list[tuple[int, int, frozenset[int]]] = []
         known: list[Known] = []
-        earlier: tuple[Any, int] | None = None
+        # a period ago: what was known, and what the last layers had told
+        earlier: (
+            tuple[list[tuple[int, frozenset[int], int]], list[tuple[int, int, frozenset[int]]]]
+            | None
+        ) = None
         t = 0
         while t <= stop:
             if t == self.end:
@@ -578,7 +584,8 @@ class _History:
                     found[t][records] = age, cell
         out: dict[int, list[_Certain]] = defaultdict(list)
         at: dict[int, list[_Certain]] = defaultdict(list)  # by outcome
-        repeats, ranks = 0, {}
+        ranks: dict[int, int] = {}
+        repeats = 0
         for t in range(1, self.end + 1):
             base = self.first[t]
             now = {

@@ -178,6 +178,7 @@ def auto_label_from_stabcode(code: StabCode) -> NoiseLabelMap:
             measured += 1
         elif isinstance(gate, pauliNoise):
             entry = label_map.get_entry(gate._noiseindex)
+            assert entry is not None  # every noise source has a label
             record = gate._measureindex if isinstance(gate, RecordFlip) else measured
             entry.context["round"] = min(record // len(check), code.rounds)
             nearby = (

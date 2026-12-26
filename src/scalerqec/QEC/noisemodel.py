@@ -38,6 +38,7 @@ from collections.abc import Iterable
 from functools import lru_cache
 from itertools import product
 from numbers import Real
+from typing import NamedTuple
 
 import stim
 
@@ -86,16 +87,25 @@ def _is_operation(op):
     return _CLASS[op.name] not in (NOTE, NOISE)
 
 
-@lru_cache(maxsize=1000)
-def _pieces(text):
-    """Cut an instruction into pieces ``[class, qubits per group, targets, qubits]``.
+class _Piece(NamedTuple):
+    """A part of an instruction whose target groups act on different qubits."""
 
-    The target groups of a piece act on different qubits, so its noise can be written
-    behind it. ``CX 0 1 1 2`` is two gates in a row and gives two pieces. The argument is
-    text, for the cache: circuits have the same instructions in every round.
+    kind: str  # its class
+    size: int  # qubits per group
+    targets: list[stim.GateTarget]
+    qubits: list[int]
+
+
+@lru_cache(maxsize=1000)
+def _pieces(text: str) -> list[_Piece]:
+    """Cut an instruction into pieces, so that the noise of each can be written behind it.
+
+    ``CX 0 1 1 2`` is two gates in a row and gives two pieces. The argument is text, for the
+    cache: circuits have the same instructions in every round.
     """
     (op,) = stim.Circuit(text)
-    pieces, busy = [], set()
+    pieces: list[_Piece] = []
+    busy: set[int] = set()
     for group in op.target_groups():
         kind, qubits = _CLASS[op.name], list(dict.fromkeys(t.value for t in group))
         if any(t.is_measurement_record_target or t.is_sweep_bit_target for t in group):
@@ -106,12 +116,12 @@ def _pieces(text):
             kind = GATE1 if len(qubits) == 1 else GATE2
         if op.name in ("MPP", "SPP", "SPP_DAG"):
             group = [x for t in group for x in (stim.target_combiner(), t)][1:]
-        last = pieces[-1] if pieces else [None, 0, [], []]
-        if last[:2] == [kind, len(qubits)] and busy.isdisjoint(qubits):
-            last[2] += group
-            last[3] += qubits
+        last = pieces[-1] if pieces else None
+        if last and last[:2] == (kind, len(qubits)) and busy.isdisjoint(qubits):
+            last.targets.extend(group)
+            last.qubits.extend(qubits)
         else:
-            pieces.append([kind, len(qubits), list(group), qubits])
+            pieces.append(_Piece(kind, len(qubits), list(group), qubits))
             busy = set()
         busy.update(qubits)
     return pieces
@@ -208,7 +218,7 @@ def _whole_steps(circuit):
 class _Model:
     """Walks over a circuit and writes noise; the subclasses say which."""
 
-    __slots__ = ("__weakref__",)
+    __slots__ = ("__weakref__", "_spare")
 
     def _rules(self):
         """The functions ``around(noisy, gate, kind, size, qubits)``, which writes an
@@ -243,7 +253,7 @@ class _Model:
             qubits = sorted(used if idle_qubits is None else used.intersection(idle_qubits))
             circuit, _ = _whole_steps(circuit)
         now = _Step()
-        reused = set()  # for the warning
+        reused: set[int] = set()  # for the warning
 
         def walk(part):
             noisy = stim.Circuit()
@@ -341,7 +351,7 @@ class NoiseModel(_Model):
     """
 
     # so that `noise.p_meas = 0.1` is refused: only `error_rate` can be changed
-    __slots__ = ("_disabled", "_disturbed", "_error_rate", "_overrides", "_spare")
+    __slots__ = ("_disabled", "_disturbed", "_error_rate", "_overrides")
 
     def __init__(
         self,
@@ -781,7 +791,7 @@ class CustomNoiseModel(_Model):
         TypeError: If the rules are no dictionaries.
     """
 
-    __slots__ = ("_after", "_before", "_idle", "_spare", "_wrong")
+    __slots__ = ("_after", "_before", "_idle", "_wrong")
 
     def __init__(
         self,

@@ -337,10 +337,12 @@ class StabCode:
 
     @scheme.setter
     def scheme(self, scheme: str | SCHEME) -> None:
-        schemes = {member.name.title(): member for member in SCHEME}
-        if not isinstance(scheme, SCHEME) and scheme not in schemes:
-            raise ValueError(f"Unknown scheme: {scheme}")
-        self._scheme = schemes.get(scheme, scheme)
+        if not isinstance(scheme, SCHEME):
+            schemes = {member.name.title(): member for member in SCHEME}
+            if scheme not in schemes:
+                raise ValueError(f"Unknown scheme: {scheme}")
+            scheme = schemes[scheme]
+        self._scheme = scheme
         self._invalidate()
 
     @property
@@ -526,6 +528,7 @@ class StabCode:
         if not self._circuit_compiled:
             if self._cx_schedule is None:
                 self._build_cx_schedule()
+            assert self._cx_schedule is not None  # it is set now
             verify_schedule(self._stabs, self._cx_schedule)
             knill = self._scheme is SCHEME.KNILL
             self._ideal_stimcirc = (compile_knill if knill else compile_memory)(self)
@@ -575,7 +578,7 @@ class StabCode:
     def _legacy_circuit(self) -> tuple[CliffordCircuit | None, str | None]:
         """The circuit for the old C++ core and, if there is none, the reason."""
         if self._legacy is None and self._stimcirc is not None:
-            circuit, error = CliffordCircuit(self._stimcirc.num_qubits), None
+            circuit = CliffordCircuit(self._stimcirc.num_qubits)
             if self._stimcirc is self._ideal_stimcirc:
                 # Without noise there is a noise source wherever the SID model has one.
                 read = circuit.compile_from_stim_circuit_str
@@ -583,9 +586,9 @@ class StabCode:
                 read = circuit.compile_from_noisy_stim_circuit_str
             try:
                 read(str(self._stimcirc))
-            except ValueError as exc:
-                circuit, error = None, str(exc)
-            self._legacy = circuit, error
+                self._legacy = circuit, None
+            except ValueError as error:
+                self._legacy = None, str(error)
         return self._legacy or (None, None)
 
     @property

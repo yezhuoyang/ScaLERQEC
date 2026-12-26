@@ -95,7 +95,7 @@ def _translate(circuit: stim.Circuit, frames: _Frames) -> stim.Circuit:
 
     def need(qubits: Iterable[int], turned: bool, ideal: bool) -> None:
         """Bring the qubits into the Z frame, or into the X frame if `turned`."""
-        late = {}
+        late: dict[int, bool] = {}
         for q in qubits:
             if turned:
                 frames.turn(q, ideal)
