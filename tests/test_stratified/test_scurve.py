@@ -758,6 +758,25 @@ def test_which_codes_are_like_a_graph():
     )
 
 
+def test_special_sets_that_were_seen_may_need_fewer_faults():
+    """A few sets were seen to fail among 4 faults. If two of these are enough, f(2) and f(3) are
+    smaller by the number of pairs, and only the upper limit can allow for that.
+    """
+    f, shots, rate = ScurveModel(4), 100_000, 0.1
+    f.set_params(A=1e-6, drift=0.1)
+    n = np.arange(8, 80, 5)
+    failures = counts(f.predict(n), shots, 1)
+    curve = ScurveModel(4)
+    curve.fit(n, failures / shots, np.full(len(n), shots), failures)
+    most = 2e-6
+    result = extrapolate(curve, rate, zeros=2, start=8, early=[Stratum(4, 1e-6, 5e-7, most)])
+    needed = sum(
+        np.exp(-rate) * rate**k / factorial(k) * most * comb(k, 2) / comb(4, 2) for k in (2, 3, 4)
+    )
+    assert needed <= result.high < 1.5 * needed and result.ler < 0.1 * needed
+    assert "Failures of 2 to 3 faults were not looked for" in result.warnings[0]
+
+
 def test_half_the_distance_of_unusual_circuits():
     unseen = "R 0 1\nX_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
     assert half_distance(experiment(unseen)) == 1

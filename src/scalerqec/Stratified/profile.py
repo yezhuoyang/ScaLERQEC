@@ -31,6 +31,7 @@ from ..rare.estimate import (
     gamma_interval,
     next_one,
     poisson_tail,
+    two_digits,
 )
 
 if TYPE_CHECKING:
@@ -460,7 +461,8 @@ class LERProfile:
             (
                 result.possible > UNSURE * result.ler,
                 "nothing excludes failures with fewer faults than those that were met. They "
-                f"could add up to {most:.2g} times the value, which is not in the interval: see "
+                f"could add up to {two_digits(most)} times the value, which is not in the "
+                "interval: see "
                 "`possible`",
             ),
             (

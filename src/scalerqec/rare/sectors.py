@@ -11,15 +11,16 @@ treats the two sectors differently:
    leaves all of them quiet. This happens with few sets of faults, and they are drawn with their
    true probabilities. The likeliest sets, which carry most of the logical error rate, are not left
    to chance: they are found once and added up. Faults count as the same if they flip the same
-   detectors here and meet the same T gates, up to products of faults that do nothing at all to the
-   state.
+   detectors here and meet the same T gates, the final ones included, up to products of faults that
+   do nothing at all to the state.
 2. For each of these sets, everything else is exact. The state after the T gates is simulated, not a
    Clifford circuit in its place. All faults of the second sector and all courses of the shot are
    added up as in `Elimination`.
 
 Nothing here is proved to hold for every circuit. So before the first result, random sets of faults
-of both sectors are simulated directly, and the method refuses the circuit if one of these
-probabilities differs from what it has predicted.
+of both sectors are simulated directly, each together with a random half of the products that should
+do nothing. If one of these probabilities differs from what was predicted, no such products are
+used, and if one still differs then, the method refuses the circuit.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ import numpy as np
 
 from .. import _engine
 from ..QEC.tracking import relations as _relations
-from .estimate import Estimate, Share, divide, gamma_interval, sensible
+from .estimate import NOTHING_SEEN, Estimate, Share, divide, gamma_interval, sensible
 from .experiment import Experiment
 from .orders import MOST, Plan, plan
 from .strata import TooLittleTime, imprecise
@@ -73,6 +74,10 @@ CHUNKS = 8  # the draws of the main run are evaluated in so many parts, so that 
 
 FAULTS = 50_000  # more of them take too long to sort
 LATE = 0.25  # after so much more than its time, a round is given up
+# If the time is too short, what it has taken so far tells how much is needed. It asks for so many
+# times more, because the later steps take longer
+MARGIN = 10
+SLICE = 0.25  # seconds between two looks at the clock while many shots are simulated
 
 Fired = tuple[int, ...]  # classes
 Numbers = tuple[float, float, float]  # of the cases that are added up, and of plain and flat draws
@@ -91,14 +96,33 @@ class Sectors:
     """
 
     def __init__(self, experiment: Experiment, tests: int = TESTS, end: float = np.inf):
-        self.experiment = experiment
+        self.experiment, self.end, self._began = experiment, end, time.perf_counter()
+        self._pace = 0.0  # seconds for one simulation, the last time
         self._read(experiment)
         self._split()
         self._find_harmless()
+        self._look_at_the_clock()
+        try:
+            self._prepare(tests)
+        except _Unfit:
+            if not self._harmless:
+                raise
+            # A product of faults that does nothing alone can do harm together with other faults.
+            # Without these products there are more classes, but each has equal faults for sure.
+            self._forget_products()
+            self._prepare(tests)
+
+    def _prepare(self, tests: int) -> None:
         self._classify()
+        self._look_at_the_clock()
         self._order()
+        self._look_at_the_clock()
         self._results: dict[float, _Scaled] = {}
-        self._test(tests, end)
+        self._test(tests)
+
+    def _look_at_the_clock(self) -> None:
+        if (now := time.perf_counter()) > self.end:
+            raise _Late(MARGIN * (now - self._began))
 
     # What every fault flips
 
@@ -202,36 +226,39 @@ class Sectors:
             ],
             bool,
         )
-        # T gates whose errors no detector sees: only the reading of the state is after them. What
-        # they do to the observables does not depend on the second sector.
+        # The final T gates are those whose errors no detector sees: only the reading of the state
+        # is after them. What they do to the observables does not depend on the second sector.
         events, last = len(self.rates), ~self._detectors[:, self._after].any(axis=0)
         gates, final = np.flatnonzero(~last), np.flatnonzero(last)
-        read = np.array(
-            [
-                np.bitwise_xor.reduce(
-                    self._meets[final[row[self._after][final]]], axis=0, initial=False
-                )
-                for row in self._observables
-            ]
-        ).reshape(len(self._observables), events)
         self._a = _numbers(self._detectors[first][:, :events])
-        self._x = _numbers(np.concatenate([self._meets[gates], read]))
+        self._x = _numbers(self._meets[np.concatenate([gates, final])])
+        # of each observable: which of the final T gates flip it
+        self._readout = _numbers(self._observables[:, self._after][:, final].T)
         b = _numbers(np.concatenate([self._detectors[~first], self._observables]))
-        self._b, self._z, self._coins = (
+        self._b, self._z, self._coins, self._final = (
             b[:events],
             [b[events + t] for t in gates.tolist()],
             len(gates),
+            len(final),
         )
         self._low = (1 << len(self.second)) - 1
 
     # Products of faults that do nothing
 
+    def _forget_products(self) -> None:
+        self._harmless: list[list[int]] = []  # the products that were chosen, as lists of faults
+        self._group: list[tuple[int, int]] = [(0, 0)]
+        self._last: list[tuple[int, int]] = []
+
     def _find_harmless(self) -> None:
         """Between two layers of T gates, X-like faults whose product flips no detector of the first
         sector can be a stabilizer of the state: then the product does nothing at all, although the
         T gates split it up. The simulation tells whether this is so. `_group` has all products of
-        these products: the T gates that they meet, and what they flip.
+        these products: the T gates that they meet, and what they flip. `_last` has those that meet
+        only final T gates: they are too many for a list of their products, and need none.
         """
+        self._splits = (1 << self._coins) - 1  # all T gates but the final ones
+        self._forget_products()
         part, tests = np.searchsorted(np.unique(self._gates), self.places), {}
         for number in np.unique(part).tolist():
             kinds: dict[tuple[int, int], int] = {}
@@ -249,35 +276,35 @@ class Sectors:
             [product for product, _ in tests.values() for _ in range(2)],
             np.repeat(quiet, 2 * len(tests), axis=0),
         ).reshape(-1, 2)
-        words = (self._coins + len(self._observables) + 63) // 64
-        group, flips = np.zeros((1, words), np.uint64), [0]
-        inside = {0: 0}
-        for (x, (_, b)), chance in zip(tests.items(), likely.min(axis=1)):
-            if chance < 1 - SAME or len(flips) >= GROUP or x in inside:
+        # An echelon form: each product begins with a T gate that no other one of the list meets, and
+        # those that meet only final gates come last.
+        chosen: dict[int, tuple[int, int]] = {}
+        for (x, (product, b)), chance in zip(tests.items(), likely.min(axis=1)):
+            if chance < 1 - SAME:
                 continue
-            group, flips = (
-                np.concatenate([group, group ^ _words(x, words)]),
-                flips + [b ^ other for other in flips],
-            )
-            inside |= {x ^ other: b ^ flip for other, flip in inside.items()}
-        self._group, self._group_flips = group, flips
-        self._gate_words = _words((1 << self._coins) - 1, words)
-        self._reduced: dict[int, tuple[int, int]] = {}
+            while x and (first := x & -x) in chosen:
+                x, b = x ^ chosen[first][0], b ^ chosen[first][1]
+            if x and (first >> self._coins or len(self._group) < GROUP):
+                chosen[first] = x, b
+                self._harmless.append(product)
+                if not first >> self._coins:
+                    self._group += [(x ^ other, b ^ flips) for other, flips in self._group]
+        self._last = [chosen[first] for first in sorted(chosen) if first >> self._coins]
 
     def _reduce(self, x: int, b: int) -> tuple[int, int]:
         """The same error times one of the products that do nothing: the one that meets the fewest T
-        gates.
+        gates, not counting the final ones. Equal errors always become the same one.
         """
         if x not in self._reduced:
-            others = self._group ^ _words(x, self._group.shape[1])
-            weight = 256 * np.bitwise_count(others & self._gate_words).sum(
-                axis=1, dtype=np.int64
-            ) + np.bitwise_count(others & ~self._gate_words).sum(axis=1, dtype=np.int64)
-            best = int(np.argmin(weight))
-            self._reduced[x] = (
-                int.from_bytes(others[best].tobytes(), "little"),
-                self._group_flips[best],
-            )
+            others = self._group_words ^ _words(x & self._splits, self._group_words.shape[1])
+            weight = np.bitwise_count(others).sum(axis=1, dtype=np.int64)
+            fewest = np.flatnonzero(weight == weight.min()).tolist()
+            other, flips = self._group[min(fewest, key=lambda i: others[i].tolist())]
+            other ^= x
+            for final, more in self._last:
+                if other & final & -final:
+                    other, flips = other ^ final, flips ^ more
+            self._reduced[x] = other, flips
         x, flips = self._reduced[x]
         return x, b ^ flips
 
@@ -294,6 +321,10 @@ class Sectors:
         self._pure_events: dict[int, int] = {}
         # of every fault: its class or -1, and what it flips in the second sector
         self._own: list[tuple[int, int]] = []
+        words = max(1, (self._coins + 63) // 64)
+        gates = b"".join((x & self._splits).to_bytes(8 * words, "little") for x, _ in self._group)
+        self._group_words = np.frombuffer(gates, np.uint64).reshape(-1, words)
+        self._reduced: dict[int, tuple[int, int]] = {}
         for i, rate in enumerate(self.rates.tolist()):
             x, b = self._reduce(self._x[i], self._b[i])
             if not self._a[i] and not x:
@@ -313,40 +344,55 @@ class Sectors:
         self._classes = list(number)
 
     def _order(self) -> None:
-        observables, own = len(self._observables), len(self.first)
-        self._ends = [x >> self._coins for _, x in self._classes]
-        self._plan = plan(
-            [[a | end << own] for (a, _), end in zip(self._classes, self._ends)],
-            range(own),
-            range(own, own + observables),
-            MOST,
-            quick=0,
+        own = len(self.first)
+        # what the final T gates that an error meets do to each observable: only their parity counts
+        # for the strata
+        self._ends = [
+            sum(
+                ((x >> self._coins & gates).bit_count() & 1) << k
+                for k, gates in enumerate(self._readout)
+            )
+            for _, x in self._classes
+        ]
+        self._plan = self._search(
+            [a | end << own for (a, _), end in zip(self._classes, self._ends)], own, MOST
         )
         self._faults: list[tuple[int, int]] = [(b, ALWAYS) for b in self.pure]
         self._faults += [(b, c) for c, flips in enumerate(self.members) for b in flips if b]
         self._faults += [(b, -1 - t) for t, b in enumerate(self._z)]
-        self._sum_plan = plan(
-            [[b] for b, _ in self._faults],
-            range(len(self.second)),
-            range(len(self.second), len(self.second) + observables),
-            WIDEST,
-            quick=0,
-        )
+        self._sum_plan = self._search([b for b, _ in self._faults], len(self.second), WIDEST)
         self.widths = self._plan.width, self._sum_plan.width
         if self.widths[1] > WIDEST:
+            if not self._sum_plan.searched:
+                raise _Late(MARGIN * (time.perf_counter() - self._began))
             raise ValueError(
                 f"{self.widths[1]} detectors of the second sector are open at the same time: these "
                 f"are too many (limit {WIDEST})"
             )
         self._sum_plan = _together(self._sum_plan, self._faults)
 
+    def _search(self, faults: list[int], detectors: int, most: int) -> Plan:
+        """The order in which the detectors of a sector are closed. The observables stay."""
+        rows = range(detectors, detectors + len(self._observables))
+        try:
+            return plan([[b] for b in faults], range(detectors), rows, most, quick=0, end=self.end)
+        except TooLittleTime as error:
+            raise _Late(error.seconds) from None
+
     # Exact simulation
 
     def _chances(
-        self, sets: Sequence[Sequence[int]], flips: np.ndarray, times: Sequence[int] | int = 1
+        self,
+        sets: Sequence[Sequence[int]],
+        flips: np.ndarray,
+        times: Sequence[int] | int = 1,
+        seed: int = 0,
     ) -> np.ndarray:
         """For every set of faults, the probability that a shot with exactly these faults has these
         flips of all detectors and observables: a row for each set, or `times` rows.
+
+        This is right only if random results that no detector and no observable reads do not matter.
+        Every row has other ones, and so has every `seed`. Raises `_Late` after `self.end`.
         """
         if not len(sets):
             return np.zeros(0)
@@ -357,12 +403,28 @@ class Sectors:
                 [np.tile(np.array(sorted(s), np.uint32), n) for s, n in zip(sets, times.tolist())]
             ),
         )
-        seeds = np.arange(len(counts), dtype=np.uint64)
-        return np.asarray(
-            self.sampler.chance(
-                counts, events, seeds, self._row_bits, flips ^ self._usual, self.experiment.workers
+        seeds = np.arange(len(counts), dtype=np.uint64) + np.uint64(seed << 32)
+        places = np.concatenate([[0], np.cumsum(counts, dtype=np.int64)])
+        # In slices, for the clock: a simulation takes a few microseconds, or some milliseconds if
+        # many T gates act at the same time
+        found, done, start = np.zeros(len(counts)), 0, time.perf_counter()
+        while done < len(counts):
+            now, few = time.perf_counter(), 16 if not done else 16 * done
+            if done and now > self.end:
+                raise _Late(MARGIN * (now - start) * len(counts) / done)
+            size = few if not self._pace else int(min(few, max(16, SLICE / self._pace)))
+            rows = slice(done, min(done + size, len(counts)))
+            found[rows] = self.sampler.chance(
+                counts[rows],
+                events[places[rows.start] : places[rows.stop]],
+                seeds[rows],
+                self._row_bits,
+                flips[rows] ^ self._usual,
+                self.experiment.workers,
             )
-        )
+            self._pace = (time.perf_counter() - now) / (rows.stop - rows.start)
+            done = rows.stop
+        return found
 
     def case(self, fired: Sequence[int]) -> _Case:
         """What does not depend on the rates if exactly these classes fire (an odd number of their
@@ -427,11 +489,16 @@ class Sectors:
             np.concatenate(rows),
             [len(row) for row in rows],
         ).reshape(-1, 2**observables)
-        return np.split(found, np.cumsum([1 << len(case.relations) for case in cases])[:-1])
+        laws = np.split(found, np.cumsum([1 << len(case.relations) for case in cases])[:-1])
+        for case, law in zip(cases, laws):
+            # as many sets of coins for every parity, and 2^relations of them flip the same detectors
+            if abs(law.sum() * 2.0 ** (len(case.coins) - 2 * len(case.relations)) - 1) > SAME:
+                raise _Unfit
+        return laws
 
     # The test
 
-    def _test(self, number: int, end: float) -> None:
+    def _test(self, number: int) -> None:
         """Random sets of faults: those that the sectors predict must be those that the simulation
         gives.
         """
@@ -450,16 +517,14 @@ class Sectors:
         cases, laws, start = [self.case(fired) for fired in sets], [], time.perf_counter()
         for part in _portions(cases):
             laws += self.laws(part)
-            if time.perf_counter() > end:
-                raise TooLittleTime(
-                    "the sum over sectors",
-                    10 * (time.perf_counter() - start) * len(cases) / len(laws),
-                    "`monte_carlo`",
-                )
+            if time.perf_counter() > self.end:
+                raise _Late(MARGIN * (time.perf_counter() - start) * len(cases) / len(laws))
         pure = [(b, i) for b, i in self._pure_events.items() if b & self._low]
         events, rows, predicted = [], [], []
         for case, law in zip(cases, laws):
             faults = [int(rng.choice(self._events[c])) for c in case.fired]
+            # If two products do nothing, but both together do, then half of them at random show it
+            quiet = [i for product in self._harmless if rng.random() < 0.5 for i in product]
             chosen = int(rng.integers(1 << len(case.coins)))
             turned = _sum(self._z[case.coins[k]] for k in _members(chosen))
             # Other faults that lead to a kept shot with exactly these coins, if there are any
@@ -479,17 +544,16 @@ class Sectors:
                 row = np.zeros(size, np.uint8)
                 row[size - observables :] = pattern >> np.arange(observables) & 1
                 rows.append(row)
-                events.append(faults + more)
+                events.append([i for i, n in Counter(faults + more + quiet).items() if n % 2])
                 predicted.append(law[parity, pattern ^ flipped])
-        found = self._chances(events, np.array(rows, np.uint8).reshape(-1, size))
+        # with other random results than `laws` had
+        found = self._chances(events, np.array(rows, np.uint8).reshape(-1, size), seed=1)
         self.tested = len(found)
         if len(found) and np.abs(found - predicted).max() > SAME:
-            raise ValueError(
-                "the test of this method failed for this circuit: its faults do not fall into two "
-                "sectors as they should"
-            )
+            raise _Unfit
 
     def at(self, scale: float) -> _Scaled:
+        """The probabilities of the classes and strata with all rates times `scale`."""
         if scale not in self._results:
             self._results = {scale: _Scaled(self, scale)}  # only the last one, for the memory
         return self._results[scale]
@@ -525,7 +589,7 @@ def sectors(
     curve of the result has all noise `scales`.
     """
     start = time.perf_counter()
-    sensible(scales, seconds=seconds, rel_err=rel_err)
+    sensible(scales, seconds=seconds, rel_err=rel_err, seed=seed)
     rel_err = 0.05 if seconds is None and rel_err is None else rel_err
     curve: list[Estimate] = []
     try:
@@ -537,12 +601,13 @@ def sectors(
         for i, scale in enumerate(scales):
             now = time.perf_counter()
             end = np.inf if seconds is None else now + (start + seconds - now) / (len(scales) - i)
+            experiment._sectors.end = end + LATE * max(end - now, 1.0)
             curve.append(_Sum(experiment._sectors.at(scale), seed + i, end).run(end, rel_err))
-    # it tells what its own part needs, and the parts before have taken time, too
+    # It tells what its own part needs, and the parts before have taken time, too. As what was given
+    # was not enough, less than twice as much is no good advice
     except TooLittleTime as error:
-        raise TooLittleTime(
-            error.what, time.perf_counter() - start + error.seconds, error.instead
-        ) from None
+        needed = time.perf_counter() - start + error.seconds
+        raise TooLittleTime(error.what, max(needed, 2 * (seconds or 0)), error.instead) from None
     result = replace(
         curve[0], curve=tuple(curve), max_scale=max(scales), seconds=time.perf_counter() - start
     )
@@ -579,11 +644,7 @@ class _Sum:
         for s, p, case in likeliest:
             first.append(s.share * p * at.evaluate([case])[0, 1])
             if time.perf_counter() > end:
-                raise TooLittleTime(
-                    "the sum over sectors",
-                    10 * (time.perf_counter() - start) * len(likeliest) / len(first),
-                    "`monte_carlo`",
-                )
+                raise _Late(MARGIN * (time.perf_counter() - start) * len(likeliest) / len(first))
         rarest = sorted(at.strata, key=lambda s: s.share)
         dropped = rarest[
             : int(np.searchsorted(np.cumsum([s.share for s in rarest]), IGNORED * sum(first)))
@@ -643,9 +704,7 @@ class _Sum:
                 0.0,
             )
         except _Late:
-            raise TooLittleTime(
-                "the sum over sectors", 10 * (time.perf_counter() - start), "`monte_carlo`"
-            ) from None
+            raise _Late(MARGIN * (time.perf_counter() - start)) from None
         budget = (
             max(1.0, 2 * (time.perf_counter() - start))
             if rel_err is not None
@@ -715,12 +774,10 @@ class _Sum:
         """The largest probability to fail among all cases that were met with so many faults, one
         more, or fewer. An even number are at least two. (One more, because a few rare cases can
         fail much more often than all others of their stratum, and with more faults such cases are
-        frequent.)
+        frequent.) If none of them can fail, nothing is known about the others: 1.
         """
-        return max(
-            (x for (n, even), x in self._worst.items() if n + 2 * even <= s.n + 2 * s.even + 1),
-            default=1.0,
-        )
+        near = (x for (n, even), x in self._worst.items() if n + 2 * even <= s.n + 2 * s.even + 1)
+        return max(near, default=0.0) or 1.0
 
     def plan(self, seconds: float) -> list[Numbers]:
         """How many of the likely cases are added up in every stratum, and how many plain and flat
@@ -808,11 +865,8 @@ class _Sum:
                     try:
                         self.at.evaluate((case for case, _ in met[i]), end)
                     except _Late:
-                        raise TooLittleTime(
-                            "the sum over sectors",
-                            3 * (time.perf_counter() - start) * len(plans) / (i + 1),
-                            "`monte_carlo`",
-                        ) from None
+                        spent = time.perf_counter() - start
+                        raise _Late(3 * spent * len(plans) / (i + 1)) from None
                     self.cost[i] = (time.perf_counter() - now) / max(1, len(self.at.done) - new)
             self.at.evaluate(
                 (case for cases in met for case, _ in cases), np.inf if first else self.late
@@ -908,6 +962,7 @@ class _Sum:
             int(self.drawn.sum()),
             len(self.at.done),
             details=details,
+            warnings=(NOTHING_SEEN,) if ler == 0 < high else (),
             scale=self.at.scale,
         )
 
@@ -959,8 +1014,21 @@ def _portions(cases: Iterable[_Case]) -> Iterable[list[_Case]]:
         yield part
 
 
-class _Late(Exception):
+class _Unfit(ValueError):
+    """The simulation does not agree with the two sectors."""
+
+    def __str__(self) -> str:
+        return (
+            "the test of this method failed for this circuit: its faults do not fall into two "
+            "sectors as they should, or a random result that no detector reads decides what they do"
+        )
+
+
+class _Late(TooLittleTime):
     """There is no time left for the cases at hand."""
+
+    def __init__(self, seconds: float = 0.0):
+        super().__init__("the sum over sectors", seconds, "`monte_carlo`")
 
 
 class _Scaled:
@@ -1038,7 +1106,7 @@ class _Scaled:
                 self.pairs[b] += one * p
         self.pairs = dict(sorted(self.pairs.items(), key=lambda pair: -pair[1]))
         shares = self._tables[0][2].probability.reshape(CLASSES + 1, -1)
-        self.strata = [
+        self.strata: list[_Stratum] = [
             _Stratum(n, end, even, share)
             for n in range(CLASSES + 1)
             for end in range(shares.shape[1])

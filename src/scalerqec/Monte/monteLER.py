@@ -353,7 +353,10 @@ class MonteLERcalc:
                 )
                 # count up to the last logical error, not to the end of its batch
                 if "stopped_at" in run.details:
-                    run.details = {"failures": wanted, "kept": run.details["stopped_at"]}
+                    run.details = {
+                        "failures": run.details["stopped_after"],
+                        "kept": run.details["stopped_at"],
+                    }
                 runs.append(run)
             return self._finish(runs, noise, experiment, time.perf_counter() - start)
 

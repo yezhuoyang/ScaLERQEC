@@ -23,6 +23,7 @@ from .estimate import (
     never_met,
     poisson_top,
     poisson_weights,
+    two_digits,
     unmeasured,
 )
 from .experiment import Experiment
@@ -66,7 +67,7 @@ class TooFewShots(ValueError):
 
     def __str__(self) -> str:
         return (
-            f"{self.what} needs about {self.shots:.2g} shots here: give it more or use "
+            f"{self.what} needs about {two_digits(self.shots)} shots here: give it more or use "
             f"{self.instead}"
         )
 
@@ -208,6 +209,7 @@ class Run:
         method: str,
         details: dict | None = None,
     ) -> Estimate:
+        """The result at the first of the `scales`, from f(n) and all that is known about it."""
         accepted = (
             acceptance(self.experiment, scales, self.seed, self.seconds)
             if self.experiment.postselect

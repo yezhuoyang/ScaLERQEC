@@ -22,11 +22,13 @@ ROUNDING = 1e-11  # relative error of the calculated probabilities, generously
 
 @dataclass(frozen=True)
 class GeneralNoiseConfidenceBounds:
+    """An interval that contains the logical error rate at p with probability `confidence`."""
+
     p: float
     confidence: float
     lower: float
     upper: float
-    zero_failure_weights: tuple[int, ...]
+    zero_failure_weights: tuple[int, ...]  # the Pauli weights of which no sample failed
 
 
 def _checked(mean, n, delta, smallest):

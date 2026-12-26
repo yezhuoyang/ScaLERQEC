@@ -176,9 +176,9 @@ Two chapters of the [course](../tutorials/README.md) reproduce the published cur
 
 ## How it is calculated
 
-- **S gates, `method="exact"`**: all faults that no detector sees are added up with a sum over the patterns of the open detectors, at most 25 at a time. The order of the detectors, and products of them in place of single ones, keep this number small.
+- **S gates, `method="exact"`**: all faults that no detector sees are added up with a sum over the patterns of the open detectors, at most 30 at a time (28 if the method is chosen for you). The order of the detectors, and products of them in place of single ones, keep this number small.
 - **T gates, `method="sectors"`**: a T gate splits an X error up into two, and nobody can add up all courses of a shot. But only faults that act like X errors do this. They are drawn or enumerated, while
-  everything else is an exact sum again, and a simulation of the true circuit gives the probabilities for every set of them. Before the first result, the method compares random sets of faults with a direct simulation. It refuses
-  circuits that do not fit, such as those with too many T gates at the same time. See [rare_events.md](rare_events.md#the-methods).
+  everything else is an exact sum again, and a simulation of the true circuit gives the probabilities for every set of them. Before the first result, the method compares random sets of faults with a direct simulation. If one
+  differs, it goes on without products of faults that seem to do nothing, and if one still differs, it refuses the circuit. See [rare_events.md](rare_events.md#the-methods).
 
-`logical_error_rate` chooses them by itself, and checks the result with ordinary shots at stronger noise.
+`logical_error_rate` chooses them by itself. For d = 3 it checks the result with ordinary shots. For the distances (3, 5) this would take 15 minutes or more, so the answer says that no check was possible.

@@ -894,6 +894,7 @@ class Records:
         self._loose = 0
 
     def add(self, keys: np.ndarray, failed: np.ndarray) -> None:
+        """Add one shot for every row of `keys`."""
         self.join(group([keys], self._empty, np.ones(len(keys), np.int64), failed.astype(np.int64)))
 
     def join(self, part: tuple[np.ndarray, ...]) -> None:
@@ -1166,6 +1167,7 @@ class GeneralNoiseProfile:
         return len(self.keys)
 
     def evaluate(self, p: float) -> GeneralNoiseEstimate:
+        """The estimate at one p."""
         return self.curve([self.model._validate_p(p)])[0]
 
     def curve(self, probabilities: Iterable[float]) -> list[GeneralNoiseEstimate]:
@@ -1249,6 +1251,7 @@ class GeneralNoiseProfile:
         return self.model._polynomial(keys, logs, ranges, metadata)
 
     def save(self, path) -> None:
+        """Write the profile, with the circuit, to a file that `load` reads."""
         few = self.few
         manifest = {
             "format": "scalerqec.general-noise-profile",
@@ -1277,6 +1280,10 @@ class GeneralNoiseProfile:
 
     @classmethod
     def load(cls, path) -> GeneralNoiseProfile:
+        """A profile from a file that `save` wrote, also one of version 1.1.0.
+
+        Raises ValueError if the file holds something else.
+        """
         with arrays_in(path) as data:
             manifest = json.loads(str(data["manifest"]))
             if manifest.get("format") != "scalerqec.general-noise-profile" or manifest.get(

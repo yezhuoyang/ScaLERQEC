@@ -148,10 +148,12 @@ def min_weight(
 
     This needs minimum-weight matching. For other decoders all sets of faults are tried, smallest
     first, and ordinary shots do the rest; a ValueError is raised if there are too many sets before
-    the first one fails. Large codes need large tables: a ValueError says so if these take more than
-    60 % of `seconds`, or too much memory.
+    the first one fails. For these decoders no theory limits what the shots may have missed. So a
+    number of faults without a failure counts with its upper limit, as in `stratified`, and the
+    interval can be very wide. Large codes need large tables: a ValueError says so if these take
+    more than 60 % of `seconds`, or too much memory.
     """
-    sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err)
+    sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err, seed=seed)
     start = time.perf_counter()
     if shots is None and seconds is None and rel_err is None:
         shots = 200_000
@@ -986,8 +988,11 @@ class _Pilots:
 
     def most(self) -> np.ndarray:
         """What one more failure can add to f(n) at most, for every n: three of them would add as
-        many failures as there are chains.
+        many failures as there are chains. If the decoder is not matching, nobody knows of any
+        chains, and nothing limits a kind of failure that was not met.
         """
+        if chains_of(self.run.experiment) is None:
+            return np.full(len(self.f), np.inf)
         return self.walks @ self.valid / 3 + self.longer
 
     def ordinary(self) -> np.ndarray:

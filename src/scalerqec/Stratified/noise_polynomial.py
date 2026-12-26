@@ -32,6 +32,7 @@ def _nonnegative_integers(values, name):
 
 
 def integer(value: Any, name: str, minimum: int = 0) -> int:
+    """`value` as an int. ValueError if it is no whole number, or less than `minimum`."""
     if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < minimum:
         raise ValueError(f"{name} must be an integer >= {minimum}.")
     return int(value)
@@ -191,10 +192,12 @@ class LERPolynomial:
 
     @property
     def metadata(self):
+        """What was written down about the origin of the polynomial, as a new dictionary."""
         return json.loads(self._metadata)
 
     @property
     def num_terms(self):
+        """The number of different products of rates."""
         return len(self.active)
 
     @property
@@ -349,6 +352,7 @@ class LERPolynomial:
         return sp.Add(*terms)
 
     def save(self, path):
+        """Write the polynomial to a file that `load` reads."""
         manifest = {
             "format": "scalerqec.ler-polynomial",
             "version": 1,
@@ -369,6 +373,7 @@ class LERPolynomial:
 
     @classmethod
     def load(cls, path):
+        """A polynomial from a file that `save` wrote. ValueError if the file holds another thing."""
         with arrays_in(path) as data:
             manifest = json.loads(str(data["manifest"]))
             if manifest.get("format") != "scalerqec.ler-polynomial" or manifest.get("version") != 1:
