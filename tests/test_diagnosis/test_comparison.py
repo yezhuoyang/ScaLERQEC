@@ -81,3 +81,9 @@ def test_unknown_noise(pair):
     with pytest.raises(ValueError, match="no design has noise with the name 'readout'"):
         pair.what_if({"readout": 2})
     assert math.isinf(Comparison(pair.designs).ratio("left", "right")[1]) is False
+
+
+def test_the_best_one_can_cost_more():
+    found = compare({f"d = {d}": codes.surface_code(d).memory(3) for d in (3, 5)}, noise=SD6NoiseModel(0.001), seconds=2)
+    assert found.ranking[0] == "d = 5" and "d = 5 needs 49 qubits, d = 3 only 17." in found.findings
+    assert found.what_if(0)["d = 3"].ler == 0
