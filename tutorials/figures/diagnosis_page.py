@@ -23,7 +23,7 @@ BROWSERS = (
 )
 
 
-def photograph(report, target, width=1280, height=1640):
+def photograph(report, target, width=1280, height=1710):
     browser = next(filter(None, map(shutil.which, BROWSERS)))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         page = report.save(Path(folder) / "report.html")

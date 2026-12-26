@@ -5,6 +5,7 @@ A script in this folder draws the figures of one chapter or more, for example `p
 tutorials/figures/basics.py`, and writes SVG files next to it.
 """
 
+import io
 from pathlib import Path
 
 import matplotlib
@@ -40,7 +41,9 @@ def canvas(width, height, xlim, ylim):
 
 
 def save(fig, name):
-    fig.savefig(HERE / f"{name}.svg", facecolor="white", metadata={"Date": None})
+    text = io.StringIO()
+    fig.savefig(text, format="svg", facecolor="white", metadata={"Date": None})
+    (HERE / f"{name}.svg").write_text(text.getvalue(), encoding="utf-8", newline="\n")
     plt.close(fig)
 
 

@@ -192,7 +192,7 @@ def triangles():
 
 def fixing():
     """Which results are compared, for the words ZX and ZZXX. One face, only its X triangles."""
-    fig, ax = canvas(10, 5.0, (-3.4, 20.6), (-8.3, 3.7))
+    fig, ax = canvas(10, 5.0, (-3.4, 20.6), (-8.9, 3.1))
     for y0, word, times in (0.0, "ZX", 4), (-6.2, "ZZXX", 2):
         ax.text(
             -1.7,

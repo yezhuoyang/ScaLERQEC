@@ -1,6 +1,9 @@
 """The figures of the chapters in tutorials/basics."""
 
+from collections import Counter
+
 import numpy as np
+import stim
 from style import (
     GREEN,
     GREY,
@@ -23,6 +26,8 @@ from style import (
     qubit,
     save,
 )
+
+from scalerqec import SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
 
 
 def course():
@@ -160,9 +165,61 @@ def rotated(ax, d, x0=0.0, y0=0.0, numbers=True, squares=True):
             )
 
 
+def syndrome():
+    """How an ancilla measures an X check and a Z check of the unrotated surface code."""
+    fig, ax = canvas(10, 4.0, (-0.7, 19.3), (-5.6, 2.4))
+    data = [(x, -y) for y in range(5) for x in range(5) if (x + y) % 2 == 0]
+    for i in range(5):
+        ax.plot([0, 4], [-i, -i], color=INK, lw=1.8, zorder=0)
+        ax.plot([i, i], [0, -4], color=INK, lw=1.8, zorder=0)
+    for y in range(5):
+        for x in range(5):
+            if (x + y) % 2:
+                check(ax, x, -y, "Z" if x % 2 else "X", s=0.42, size=10)
+    for number, (x, y) in enumerate(data):
+        qubit(ax, x, y, number, r=0.16, side=(-0.3, 0.32), size=11)
+    ax.text(2, 1.5, "the code", ha="center", fontsize=12, weight="bold")
+    for x, y, color in ((2, -1, X), (1, -2, Z)):
+        ax.add_patch(Rectangle((x - 0.36, y - 0.36), 0.72, 0.72, fc="none", ec=color, lw=2))
+    for x0, kind, members, color, title in (
+        (6.6, "X", (1, 3, 4, 6), X, "measure an X check"),
+        (13.6, "Z", (3, 5, 6, 8), Z, "measure a Z check"),
+    ):
+        ancilla = -4.2
+        ax.text(x0 + 2.7, 1.5, title, ha="center", fontsize=12, weight="bold", color=color)
+        for row, number in enumerate(members):
+            y = -0.9 * row
+            ax.plot([x0, x0 + 5.4], [y, y], color=INK, lw=1.3, zorder=1)
+            ax.text(x0 - 0.3, y, str(number), color=NUMBER, ha="right", va="center")
+            at = x0 + 1.75 + 0.62 * row
+            top, bottom = (y, ancilla) if kind == "X" else (ancilla, y)  # target, control
+            ax.plot([at, at], [y, ancilla], color=color, lw=1.6, zorder=2)
+            ax.plot(at, bottom, "o", color=color, ms=6, zorder=4)
+            ax.plot(at, top, "o", color="white", mec=color, ms=12, mew=1.5, zorder=3)
+            ax.plot(at, top, "+", color=color, ms=10.5, mew=1.5, zorder=4)
+        ax.plot([x0, x0 + 5.4], [ancilla, ancilla], color=INK, lw=1.3, zorder=1)
+        gates = [(0.25, "R"), (5.1, "M")] + [(1.0, "H"), (4.35, "H")] * (kind == "X")
+        for x, letter in gates:
+            ax.text(
+                x0 + x,
+                ancilla,
+                letter,
+                ha="center",
+                va="center",
+                fontsize=11,
+                zorder=5,
+                bbox={
+                    "fc": SOFT[color] if letter == "H" else "white",
+                    "ec": color if letter == "H" else INK,
+                    "boxstyle": "square,pad=0.3",
+                },
+            )
+    save(fig, "syndrome")
+
+
 def layouts():
     """Three ways to write the same thing down: surface, toric and color code."""
-    fig, ax = canvas(10, 3.9, (-0.9, 13.0), (-3.55, 1.87))
+    fig, ax = canvas(10, 3.74, (-1.4, 13.0), (-3.55, 1.84))
     rotated(ax, 3)
     # toric code, 3 x 3 cells
     x0, step = 4.6, 0.95
@@ -292,33 +349,30 @@ def hooks():
 
 
 def noise():
-    """Where three noise models put their errors."""
+    """Where three noise models put their errors.
+
+    The stars are read from the noisy circuits, so the picture shows what the package does.
+    """
     fig, axes = plt.subplots(1, 3, figsize=(10, 3.1))
     fig.subplots_adjust(0.01, 0.02, 0.99, 0.84, wspace=0.06)
+    ideal = stim.Circuit("R 0\nTICK\nCX 0 1\nTICK\nCX 0 2\nTICK\nM 0")
     models = {
-        "SIDNoiseModel(p)": (
-            "depolarizing, before every gate\nand every measurement",
-            {"gate": "before", "idle": 0, "reset": 0, "measure": 1},
-        ),
-        "SD6NoiseModel(p)": (
-            "after every gate and on\nevery qubit that waits",
-            {"gate": "after", "idle": 1, "reset": 1, "measure": 1},
-        ),
-        "SI1000NoiseModel(p)": (
-            "a measurement is wrong with 5p,\nand waiting for it costs 2p",
-            {"gate": "after", "idle": 0.45, "reset": 1.4, "measure": 1.9},
-        ),
+        SIDNoiseModel: "depolarizing, before every gate\nand every measurement",
+        SD6NoiseModel: "after every gate and on\nevery qubit that waits",
+        SI1000NoiseModel: "readout and reset are worse than gates.\nA short wait costs little, a wait\n"
+        "for a reset or a readout 2p more",
     }
-    for ax, (name, (text, what)) in zip(axes, models.items()):
+    at, wires = (0.7, 2.2, 3.8, 5.4), (2.4, 1.4, 0.4)
+    for ax, (model, text) in zip(axes, models.items()):
         ax.set(xlim=(0, 6.4), ylim=(-1.35, 3.5))
         ax.axis("off")
-        ax.set_title(name, family="monospace", fontsize=11)
-        for y in (0.4, 1.4, 2.4):
+        ax.set_title(f"{model.__name__}(p)", family="monospace", fontsize=11)
+        for y in wires:
             ax.plot([0.2, 6.2], [y, y], color=INK, lw=1.2, zorder=1)
-        for x, y, letter in ((0.7, 2.4, "R"), (5.4, 2.4, "M")):
+        for x, letter in ((at[0], "R"), (at[3], "M")):
             ax.text(
                 x,
-                y,
+                wires[0],
                 letter,
                 ha="center",
                 va="center",
@@ -326,36 +380,31 @@ def noise():
                 zorder=5,
                 bbox={"fc": "white", "ec": INK, "boxstyle": "square,pad=0.3"},
             )
-        for x, target in ((2.2, 1.4), (3.8, 0.4)):
-            ax.plot([x, x], [2.4, target], color=INK, lw=1.4)
-            ax.plot(x, 2.4, "o", color=INK, ms=7)
+        for x, target in ((at[1], wires[1]), (at[2], wires[2])):
+            ax.plot([x, x], [wires[0], target], color=INK, lw=1.4)
+            ax.plot(x, wires[0], "o", color=INK, ms=7)
             ax.plot(x, target, "o", color="white", mec=INK, ms=13, mew=1.4, zorder=3)
             ax.plot(x, target, "+", color=INK, ms=11, mew=1.4, zorder=4)
-            dx = -0.45 if what["gate"] == "before" else 0.45
-            for y in (2.4, target):
-                ax.plot(
-                    x + dx, y, marker=(8, 1, 0), ms=12, color=ORANGE, zorder=6, mec="white", mew=0.6
-                )
-
-        def mark(x, y, size):
-            if size:
-                ax.plot(
-                    x,
-                    y,
-                    marker=(8, 1, 0),
-                    ms=12 * size**0.6,
-                    color=ORANGE,
-                    zorder=6,
-                    mec="white",
-                    mew=0.6,
-                )
-
-        mark(1.3, 2.4, what["reset"])
-        mark(4.75, 2.4, what["measure"])
-        for x, y in ((0.7, 1.4), (0.7, 0.4), (2.2, 0.4), (3.8, 1.4)):
-            mark(x, y, what["idle"])
-        for y in (1.4, 0.4):
-            mark(5.4, y, 1.3 if name.startswith("SI1000") else what["idle"])
+        stars, step, busy = Counter(), 0, set()
+        circuit = list(model(0.001).apply(ideal))
+        for i, op in enumerate(circuit):
+            qubits = {q.value for q in op.targets_copy()}
+            if op.name == "TICK":
+                step, busy = step + 1, set()
+            elif op.name in ("R", "CX", "M"):
+                busy = qubits
+            else:
+                soon = {q.value for q in circuit[i + 1].targets_copy()} if not busy else set()
+                for q in qubits:  # after its gate, before its gate, or while it waits
+                    shift = (
+                        0.6 * (q in busy) - 0.6 * (q in soon)
+                        if step in (0, 3)
+                        else (0.45 * (q in busy) - 0.45 * (q in soon))
+                    )
+                    stars[at[step] + shift, wires[q]] += op.gate_args_copy()[0]
+        for (x, y), rate in stars.items():
+            size = max(7, 12 * (rate / 0.001) ** 0.35)  # the smallest are still visible
+            ax.plot(x, y, marker=(8, 1, 0), ms=size, color=ORANGE, zorder=6, mec="white", mew=0.6)
         ax.text(3.2, -0.75, text, ha="center", va="center", fontsize=9.5, color=GREY)
     save(fig, "noise")
 
@@ -567,6 +616,106 @@ def rare():
     save(fig, "rare")
 
 
+def curves():
+    """What one run, several sizes and a line through them can tell."""
+    fig, axes = plt.subplots(1, 3, figsize=(10, 3.3))
+    fig.subplots_adjust(0.05, 0.17, 0.985, 0.86, wspace=0.2)
+    p, threshold, colors = np.geomspace(1e-4, 3e-2, 60), 7e-3, (Z, ORANGE, GREEN)
+
+    def rate(d, p):  # rises with p to the power (d + 1) / 2, and ends at one half
+        x = 0.13 * (p / threshold) ** ((d + 1) / 2)
+        return x / (1 + 2 * x)
+
+    for ax in axes:
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_yscale("log")
+        ax.minorticks_off()
+        ax.set(xticks=[], yticks=[])
+    left, middle, right = axes
+    left.plot(p, rate(5, p), color=Z, lw=1.8)
+    left.plot(6e-3, rate(5, 6e-3), "o", ms=9, color=ORANGE, zorder=3)
+    left.annotate(
+        "one run here",
+        (6e-3, rate(5, 6e-3)),
+        (2.4e-3, 0.25),
+        ha="right",
+        va="center",
+        fontsize=10,
+        color=ORANGE,
+        arrowprops={"arrowstyle": "-", "color": ORANGE, "shrinkB": 6},
+    )
+    left.text(1.1e-3, 3e-6, "gives the\nwhole curve", fontsize=10, color=Z)
+    for d, color in zip((3, 5, 7), colors):
+        middle.plot(p, rate(d, p), color=color, lw=1.8, label=f"d = {d}")
+    middle.axvline(threshold, color=GREY, lw=1, ls="--")
+    middle.text(6.2e-3, 2.5e-7, "threshold", rotation=90, ha="right", fontsize=10, color=GREY)
+    middle.legend(frameon=False, fontsize=9.5, loc="upper left", handlelength=1.3)
+    for ax in (left, middle):
+        ax.set(xscale="log", xlabel="strength of the noise p", ylabel="logical error rate")
+        ax.minorticks_off()
+        ax.set(xticks=[], yticks=[], ylim=(1e-7, 1))
+    sizes, target = np.arange(3, 21), 1e-12
+    line = 10.0 ** (-2 - 0.625 * (sizes - 3))
+    right.plot(sizes[sizes <= 9], line[sizes <= 9], color=Z, lw=1.8)
+    right.plot(sizes[sizes >= 9], line[sizes >= 9], color=Z, lw=1.5, ls="--")
+    right.plot([3, 5, 7, 9], line[[0, 2, 4, 6]], "o", color=Z, ms=7)
+    right.axhline(target, color=X, lw=1.2)
+    right.text(3, 2e-13, "the target", fontsize=10, color=X, va="top")
+    right.plot([19, 19], [target, 1e-14], color=GREEN, lw=1.5)
+    right.plot(19, target, "o", color=GREEN, ms=9)
+    right.text(18.6, 1e-13, "19", fontsize=11, color=GREEN, ha="right", va="top", weight="bold")
+    right.text(9.6, line[5], "measured", fontsize=10, color=Z)
+    right.text(14.6, line[10], "extrapolated", fontsize=10, color=Z)
+    right.set(xlabel="size of the code d", ylim=(1e-14, 0.1), xlim=(2, 21))
+    for ax, title in zip(
+        axes, ("One run, all strengths", "Where larger codes help", "How large must the code be?")
+    ):
+        ax.set_title(title, fontsize=11.5, weight="bold")
+    save(fig, "curves")
+
+
+def patterns():
+    """The exact logical error rate: every pattern of the detectors, with what the decoder says."""
+    fig, ax = canvas(10, 3.9, (0, 20), (0, 7.8))
+    rows = (  # does each detector fire, probability without and with a flipped observable
+        ((0, 0), 6.2, 0.35),
+        ((0, 1), 2.6, 0.7),
+        ((1, 0), 0.5, 2.2),
+        ((1, 1), 1.3, 0.8),
+    )
+    for x, title in (
+        (1.5, "detectors"),
+        (6.6, "exact probability"),
+        (12.0, "decoder says"),
+    ):
+        ax.text(x, 7.1, title, ha="center", fontsize=11.5, weight="bold")
+    for i, (fired, same, flipped) in enumerate(rows):
+        y = 5.9 - 1.15 * i
+        for k, on in enumerate(fired):
+            ax.plot(1.1 + 0.8 * k, y, "o", ms=13, color=X if on else "white", mec=X if on else INK)
+        wrong = min(same, flipped)
+        for start, length, color in ((3.4, same, Z), (3.4 + same, flipped, ORANGE)):
+            ax.add_patch(Rectangle((start, y - 0.3), length, 0.6, fc=color, ec="white", zorder=2))
+            if length == wrong:
+                ax.add_patch(
+                    Rectangle((start, y - 0.42), length, 0.84, fc="none", ec=X, lw=2.2, zorder=4)
+                )
+        says, color = ("flipped", ORANGE) if flipped > same else ("not flipped", Z)
+        ax.text(12.0, y, says, ha="center", va="center", fontsize=11, color=color)
+    ax.add_patch(Rectangle((3.4, 0.95), 0.45, 0.45, fc=Z, ec="none"))
+    ax.text(4.0, 1.17, "observable not flipped", va="center", fontsize=10, color=GREY)
+    ax.add_patch(Rectangle((8.4, 0.95), 0.45, 0.45, fc=ORANGE, ec="none"))
+    ax.text(9.0, 1.17, "observable flipped", va="center", fontsize=10, color=GREY)
+    ax.text(6.9, 0.3, "in a red frame: the decoder is wrong", ha="center", fontsize=10, color=X)
+    arrow(ax, (13.7, 4.2), (14.7, 4.2), color=X)
+    box(ax, 17.2, 4.2, 4.6, 1.3, "LER = sum of the\nparts in red frames", X, size=10.5)
+    arrow(ax, (17.2, 4.95), (17.2, 5.75))
+    box(ax, 17.2, 6.4, 4.6, 1.2, "p = 0.001:\na number", GREY, size=10.5)
+    arrow(ax, (17.2, 3.45), (17.2, 2.65))
+    box(ax, 17.2, 2.0, 4.6, 1.2, "p stays a letter:\na polynomial", GREY, size=10.5)
+    save(fig, "patterns")
+
+
 def leakage():
     """The third level, and what a leaked qubit does to its partner."""
     fig, ax = canvas(9.2, 3.0, (0, 18.4), (0, 6))
@@ -675,6 +824,7 @@ if __name__ == "__main__":
         course,
         pipeline,
         choice,
+        syndrome,
         layouts,
         memory,
         hooks,
@@ -682,8 +832,10 @@ if __name__ == "__main__":
         matching,
         strata,
         rare,
+        curves,
         leakage,
         postselection,
         factory,
+        patterns,
     ):
         draw()

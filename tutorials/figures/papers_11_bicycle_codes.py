@@ -47,7 +47,7 @@ def neighbours(kind, i, j):
 
 def code():
     """The rule with its six terms, and the same code laid out on a torus."""
-    fig, ax = canvas(10, 5.35, (-0.6, 29.4), (-3.0, 13.05))
+    fig, ax = canvas(10, 5.28, (-1.3, 29.9), (-3.0, 13.47))
     # Left: cells, one X check and its six data qubits.
     s, x0, y0 = 1.95, 0.0, 0.0
     for i in range(L):
@@ -314,7 +314,7 @@ def experiment():
 
 def decoders():
     """Belief propagation, and what OSD and LSD do with what it leaves."""
-    fig, ax = canvas(10, 3.75, (0, 21), (-1.3, 6.55))
+    fig, ax = canvas(10, 3.6, (-0.4, 21.4), (-1.3, 6.55))
     rng = np.random.default_rng(4)
     belief = 0.6 * rng.random((9, 9)) ** 4
     fired = [(1.5, 6.5), (2.5, 5.5), (6.5, 2.5), (7.5, 1.5)]

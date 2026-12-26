@@ -244,7 +244,7 @@ def lift():
 
 def translation():
     """The grid of logical qubits of [[117,9,4]], and what a shift of the qubits does."""
-    fig, ax = canvas(10, 5.0, (-1.6, 24.4), (-11.7, 1.3))
+    fig, ax = canvas(10, 4.9, (-1.6, 24.4), (-11.0, 1.74))
     # of the classical code
     words = np.array(
         [[1, 0, 0, 0, 0, 1, 1, 0, 1], [0, 1, 0, 1, 0, 0, 1, 1, 0], [0, 0, 1, 0, 1, 0, 0, 1, 1]]
