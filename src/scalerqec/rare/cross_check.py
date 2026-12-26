@@ -71,7 +71,7 @@ class Report:
 
     @property
     def disagreements(self) -> list[Comparison]:
-        """The comparisons in which |z| is above `limit`."""
+        """The comparisons in which ``|z|`` is above `limit`."""
         return [c for c in self.comparisons if abs(c.z) > self.limit]
 
     @property
