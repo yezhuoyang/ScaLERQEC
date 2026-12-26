@@ -1,12 +1,14 @@
 """Circuits for CSS codes given by two matrices: against the paper, Stim and brute force."""
 
+import pickle
 from itertools import product
 
 import numpy as np
 import pytest
 import stim
-from scipy.sparse import csr_matrix
+from scipy.sparse import csr_array, csr_matrix
 
+from scalerqec import codes
 from scalerqec.codes import color_code, surface_code, toric_code
 from scalerqec.equivalence import protects
 from scalerqec.QEC import (
@@ -550,6 +552,18 @@ def test_reference_qubits_are_perfect():
                 assert not references & {t.value for t in op.targets_copy() if t.is_qubit_target}
     first, last = (op for op in circuit if op.name == "MPP" and len(op.targets_copy()) > 500)
     assert first.tag == last.tag == "ideal"
+
+
+def test_a_code_from_lists():
+    """Numbers and text in nested lists, and matrices of scipy: the attributes are arrays."""
+    lists = [[1, 1, 1, 1]]
+    code = codes.CheckMatrices(lists, csr_array(np.ones((1, 4), int)))
+    assert (code.n, code.k, code.hx.dtype) == (4, 2, np.uint8)
+    assert repr(code) == "<CSS code with n = 4, k = 2, 1 X and 1 Z checks, no schedule>"
+    same = codes.CheckMatrices(lists, lists, ([[1, 2, 3, 4]], [[5, 6, 7, 8]]), [[0, 0]] * 6)
+    assert "8 steps" in repr(same) and same.memory(2).num_observables == 2
+    assert pickle.loads(pickle.dumps(same)).memory(2) == same.memory(2)
+    assert same._replace(schedule=None).schedule is None
 
 
 def test_input():

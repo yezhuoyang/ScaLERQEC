@@ -280,8 +280,23 @@ def test_not_too_many_runs_at_once(runs, monkeypatch):
         "seconds": 100,
         "rel_err": 0.0001,
     }
-    _, refused = ask(("logical_error_rate", hard), ("list_codes", {}))
+    _, refused = ask(("logical_error_rate", hard), ("logical_error_rate", hard))
     assert refused.is_error and "1 runs are going on already (1)" in text(refused)
+    runs.wait = 60  # what takes a second is still possible
+    codes, circuit = ask(("list_codes", {}), ("make_circuit", {**SMALL}))
+    assert codes.structured_content["codes"] and circuit.structured_content["file"]
+
+
+def test_a_run_ends_with_its_server(runs):
+    """If the server is killed, the system closes its end of the pipe."""
+    hard = {**SMALL, "source": "surface_code(7)", "rounds": 7, "seconds": 600, "rel_err": 1e-4}
+    job = own._Job(1, "ler", {**hard, "workers": 2})
+    time.sleep(5)
+    assert not job.done
+    os.close(job.pipe.fileno())
+    assert job.process.wait(20) == 1
+    job.thread.join(20)
+    assert job.done and "ended without a result" in job.result["error"]
 
 
 def test_progress_is_reported(runs, monkeypatch):
@@ -367,13 +382,32 @@ def test_a_run_that_dies_or_hangs_is_only_an_error(runs, monkeypatch, tmp_path):
 
 
 def test_the_files_have_new_names(runs, monkeypatch):
+    """Also before the first one is written, and with two servers for one folder."""
     monkeypatch.setattr(time, "strftime", lambda _: "now")
-    first = runs.file("diagnosis", ".json")
-    Path(first).touch()
-    assert (
-        Path(first).name == "diagnosis-now-1.json"
-        and Path(runs.file("diagnosis", ".json")).name == "diagnosis-now-2.json"
-    )
+    first, second = (Path(runs.file("diagnosis", ".json")) for _ in range(2))
+    assert first.name == f"diagnosis-now-{os.getpid()}-1.json" and second != first
+    monkeypatch.setattr(os, "getpid", lambda: 1)
+    assert Path(own._Runs(runs.folder).file("diagnosis", ".json")) != first
+
+
+def test_diagnoses_at_the_same_time_have_files_of_their_own(runs):
+    async def talk():
+        found = {}
+
+        async def one(p):
+            answer = await client.call_tool("diagnose", {**SMALL, "p": p, "seconds": 3})
+            found[p] = answer.structured_content
+
+        async with Client(own.server()) as client, anyio.create_task_group() as group:
+            for p in (0.002, 0.004):
+                group.start_soon(one, p)
+        return found
+
+    found = anyio.run(talk)
+    for p, summary in found.items():
+        full = json.loads(Path(summary["report"]).read_text(encoding="utf-8"))
+        assert full["ler"]["value"] == pytest.approx(summary["ler"], rel=1e-3), p
+    assert found[0.002]["report"] != found[0.004]["report"]
 
 
 def test_serve_checks_its_options(runs, tmp_path, monkeypatch):

@@ -25,7 +25,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .ldpc import CheckMatrices, Matrix, _binary, _integers
+from .ldpc import CheckMatrices, Matrix, _array, _binary, _integers
 from .surgery import _shape, fill, lightest
 from .tracking import Span
 
@@ -94,7 +94,7 @@ def growth(
         logicals: Logical operators of the old code, if others are wanted than
             `CheckMatrices.logicals`.
     """
-    places = _corner(old, new) if places is None else np.asarray(places)
+    places = _corner(old, new) if places is None else _array(places)
     if (
         places.shape != (old.n,)
         or len({*places.tolist()}) < old.n

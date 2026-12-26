@@ -29,12 +29,12 @@ notice of the random number generator. Its steps:
 
 | Step | What the theorems say |
 |------|-----------------------|
-| Circuit → faults | A checker accepts what the compiler has found in a circuit only if it is right: what an X and a Z error flip at every noise location, and what every wrong result flips. Here "right" means quantum mechanics: matrices, projections and Born's rule. It accepts all circuits in this repository, with SI1000 noise added. |
+| Circuit → faults | A checker accepts what the compiler has found in a circuit only if it is right: what an X and a Z error flip at every noise location, and what every wrong result flips. Here "right" means quantum mechanics: matrices, projections and Born's rule. It accepts all Clifford circuits in this repository: those without noise with SI1000 noise added, and those of cultivation with their own. |
 | Noise → rates | A noise channel equals independent faults with the rates that the compiler uses, or an exclusive group of faults, or a coin. All channels together give the outputs the law that quantum mechanics predicts, averaged over the faults. |
 | Rates → shots | The shots of the algorithm have the law of the noise model, for short shots and with the window for long ones. |
 | Random numbers → events | Rounding in the tables changes the law of 1024 shots by at most 1.2e-10 in total variation (surface code, d = 5, p = 0.001). If the random numbers were truly random, no test, whatever it computes, could tell the sampler from the noise model with an advantage of 1 % in a run of up to 3.8e13 shots. |
 | C code | The inner loops, which Lean prints into `scaler_kernel.h`, stay inside their arrays, come to an end, and compute what the theorems above need. |
-| Rare events | The methods for rare events get their faults and their shots from functions with the same proofs. The formulas of stratified sampling, of importance sampling (also from several laws at once) and of a whole sweep of the ladder are unbiased. |
+| Rare events | The methods for rare events get their faults and their shots from functions with the same proofs, except `sectors` (circuits with T gates) and the chains of `min_weight`. These two are tested, not proved. The formulas of stratified sampling, of importance sampling (also from several laws at once) and of a whole sweep of the ladder are unbiased. |
 | Post-selection | The exact sums over all faults, with which circuits are calculated in which detectors discard shots, give the share of the kept shots and their logical error rate as quantum mechanics predicts them, for every decoder. |
 | Logical programs | What a circuit does to logical operators (its stabilizer flows) follows from its operations one after the other, and the flows of X and Z give that of Y. The program compares them for every circuit that it builds. |
 

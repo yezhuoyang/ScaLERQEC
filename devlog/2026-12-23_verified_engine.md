@@ -4,6 +4,8 @@
 **Branch:** `verified-engine` (from `main` at 0babdb7)
 **Author:** Claude (AI pair-programming assistant)
 
+The numbers in this entry are those of the day. [docs/scale.md](../docs/scale.md) and [docs/leakage.md](../docs/leakage.md) have the current ones.
+
 ## Objective
 
 1. An infrastructure that is verifiably correct and faster than Stim, also when both use many cores.
@@ -79,7 +81,7 @@ Three kinds of evidence, from strong to weak: theorems, exact comparisons with a
   behaviour and computes a given pure function. Lean prints the C header. 1,200 calls with random arguments gave the same results in the Lean semantics and in the compiled C (MSVC and four builds with GCC).
 * One theorem leads from Born's rule to the bits that the sampler writes: circuit → faults → rates → Poisson events → random words → alias tables → chunks → the calls in `sampler.cpp`, for short shots and for the sliding window.
   One link that Lean cannot see is the order of calls and tables in the C++ file. `verified/prob/pattern.py` recomputes whole chunks in Python and compares every bit. `verified/prob/evaluate.py` does the same for small tables with the functions in the theorems themselves, which Lean evaluates.
-* The methods for rare events get their faults and their shots from the same proved functions (`EventSampler`). Until the final review they had drawn the faults with NumPy. Of these methods themselves, only the formulas are proved.
+* The methods for rare events get their faults and their shots from the same proved functions (`EventSampler`), except `sectors` and the chains of `min_weight`, which draw their own. Until the final review all had drawn the faults with NumPy. Of these methods themselves, only the formulas are proved.
 * Its first step is a checker for compiled circuits, proved against quantum mechanics (states, projections, Born's rule). It accepted all 92 bundled circuits with SI1000 noise.
   The checker sees what faults flip, but not what the compiler makes of it. In the final review, a compiler with a planted error that loses every Y error passed `certify.py`. So the script now goes the whole way from a user's circuit to the shots: the checker, a second calculation of the fault table,
   and two chunks of shots compared bit for bit with the functions in the theorems.

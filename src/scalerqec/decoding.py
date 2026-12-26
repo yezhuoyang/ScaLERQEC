@@ -21,7 +21,7 @@ from scipy.sparse.csgraph import connected_components
 from . import _engine
 from .bp_osd import ERROR, BpOsd, by_detectors
 from .confidence import Gap
-from .sampling import CircuitLike, circuit_text, unpack
+from .sampling import CircuitLike, circuit_text, clifford_circuit, unpack
 
 MEMORY = 64_000_000  # bytes for remembered predictions
 # one shot is judged a second time for so many syndromes that were decoded, and for 16 times as many
@@ -305,7 +305,9 @@ class Decoder:
         source = circuit if isinstance(circuit, stim.DetectorErrorModel) else circuit_text(circuit)
         self._arguments = (source, decoder, remember)
         self._source = (
-            source if isinstance(source, stim.DetectorErrorModel) else stim.Circuit(source)
+            source
+            if isinstance(source, stim.DetectorErrorModel)
+            else clifford_circuit(source, "a decoder")
         )
         self.num_detectors: int = self._source.num_detectors
         self.num_observables: int = self._source.num_observables
@@ -324,7 +326,7 @@ class Decoder:
             )
         if decoder is None and self._missed > MISSED:
             self.reason = (
-                f"PyMatching would decode single errors wrongly that are {100 * self._missed:.2g} "
+                f"PyMatching would decode single errors wrongly that are {_in_percent(self._missed)} "
                 "% of the noise"
             )
             self._decoder, self._missed = self._build("bposd"), 0.0
@@ -634,7 +636,7 @@ class Decoder:
         if self._missed > 1e-9:
             said.append(
                 f"{self.name} decodes single errors wrongly that BP+OSD corrects "
-                f'({100 * self._missed:.2g} % of the noise): decoder="bposd"'
+                f'({_in_percent(self._missed)} % of the noise): decoder="bposd"'
             )
         if self._unused:
             said.append(
@@ -935,6 +937,11 @@ class SeparateXZ:
         return np.minimum(
             *(decoder.gap(det & side) for decoder, side in zip(self._decoders, self._sides))
         )
+
+
+def _in_percent(x: float) -> str:
+    """With two digits, and 100 instead of 1e+02."""
+    return f"{float(f'{100 * x:.2g}'):g}"
 
 
 def _knows_correlations(matching: Matching) -> bool:

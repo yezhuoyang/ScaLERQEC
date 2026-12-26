@@ -30,6 +30,7 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 
+from ..sampling import clifford_circuit
 from .tracking import BITS, Span, clash, operator_on
 
 Matrix = NDArray[Any]
@@ -95,7 +96,7 @@ def proven(circuit: str, weight: int, kinds: str) -> Gadget:
     checks = [_product(kind, range(weight)) for kind in kinds]
     name = "this is no gadget for " + " and ".join(checks)
     steps = []
-    for op in stim.Circuit(circuit).flattened():
+    for op in clifford_circuit(circuit, "a scheme").flattened():
         gate = stim.gate_data(op.name)
         if op.name == "TICK":
             continue
@@ -233,6 +234,14 @@ class Gadgets:
     both: Callable[[int], Any] | None = None
     name: str = "a scheme"
 
+    def __post_init__(self) -> None:
+        for function in self.x, self.z, self.both:
+            if function is not None and not callable(function):
+                raise TypeError(
+                    "Gadgets takes functions that return the circuit for a check of weight w, not "
+                    f"{function!r}"
+                )
+
     def gadget(self, kinds: str, weight: int) -> Gadget:
         """The proven gadget for a check of this kind, "X" or "Z", or for two of them ("XZ")."""
         function = {"X": self.x, "Z": self.z or self.x, "XZ": self.both}[kinds]
@@ -242,6 +251,11 @@ class Gadgets:
                 "every check of this code has such a partner"
             )
         circuit = function(weight)
+        if not isinstance(circuit, (str, stim.Circuit)):
+            raise TypeError(
+                f"{self.name} must return the circuit for a check of weight {weight}, as a "
+                f"stim.Circuit or its text, not {circuit!r}"
+            )
         return proven(
             mirrored(circuit) if kinds == "Z" and self.z is None else str(circuit), weight, kinds
         )

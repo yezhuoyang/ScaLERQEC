@@ -41,6 +41,8 @@ from .qeccircuit import StabCode
 
 
 class LogicQIRType(Enum):
+    """The kinds of operations of LogicQIR."""
+
     QECCYCLE = 1
     TRANSVERSAL = 2
     LOGIC = 3
@@ -208,6 +210,7 @@ class LogicQIRProgram:
         self.code_blocks[name] = QECCodeBlock(name, code, scheme)
 
     def add_instruction(self, instruction: LogicQIRInstruction) -> None:
+        """Append an operation to the program."""
         self.instructions.append(instruction)
 
     def __repr__(self) -> str:
@@ -219,6 +222,8 @@ def _split(qubits: str) -> list[str]:
 
 
 class QStabIRType(Enum):
+    """The kinds of operations of QStabIR."""
+
     PROP = 0
     DECODE = 1
     CORRECT = 2
@@ -297,18 +302,26 @@ class _OneGate(QStabIRInstruction):
 
 
 class XInstruction(_OneGate):
+    """``X 0 , 1``: the gate X on physical qubits."""
+
     gate = QStabIRType.X
 
 
 class YInstruction(_OneGate):
+    """``Y 0 , 1``: the gate Y on physical qubits."""
+
     gate = QStabIRType.Y
 
 
 class ZInstruction(_OneGate):
+    """``Z 0 , 1``: the gate Z on physical qubits."""
+
     gate = QStabIRType.Z
 
 
 class HInstruction(_OneGate):
+    """``H 0 , 1``: the gate H on physical qubits."""
+
     gate = QStabIRType.H
 
 
@@ -330,6 +343,7 @@ class QStabIRProgram:
         self.instructions: list[QStabIRInstruction] = []
 
     def add_instruction(self, instruction: QStabIRInstruction) -> None:
+        """Append an operation to the program."""
         self.instructions.append(instruction)
 
     def __repr__(self) -> str:

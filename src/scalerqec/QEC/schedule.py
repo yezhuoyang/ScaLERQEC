@@ -16,10 +16,12 @@ from collections import Counter
 
 
 def is_z_check(stab: str) -> bool:
+    """Whether a Pauli string has no letters but I and Z."""
     return set(stab) <= set("IZ")
 
 
 def support(pauli: str) -> list[int]:
+    """The qubits on which a Pauli string is not I."""
     return [q for q, p in enumerate(pauli) if p != "I"]
 
 
