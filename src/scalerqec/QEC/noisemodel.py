@@ -453,7 +453,7 @@ class NoiseModel(_Model):
             resting = [q for q in qubits if q not in step.measured]
             if waiting and step.measured and resting:
                 _write(noisy, "DEPOLARIZE1", waiting, resting)
-                disturbed.update(step.busy - step.measured)
+                disturbed.update(step.timed - step.measured)  # an ideal operation takes no time
 
         disturbed = self._disturbed = set()
         return around, rest if idle or waiting else None
