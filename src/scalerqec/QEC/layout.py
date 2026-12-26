@@ -26,6 +26,25 @@ def tiles(where: np.ndarray, a: tuple[int, int], b: tuple[int, int]) -> np.ndarr
     return np.concatenate([part(bits[0], bits[1]), part(checks[0], checks[1]), part(checks[0], bits[1]), part(bits[0], checks[1])])
 
 
+def beside(where: np.ndarray, pairs: np.ndarray, size: int) -> np.ndarray:
+    """Positions for all `size` qubits if only the first ones have some: each of the others is near those that it has gates with. pairs: these gates; -1 is no qubit."""
+    found, pairs = np.full((size, 2), np.nan), np.asarray(pairs, np.int64).reshape(-1, 2)
+    a, b = pairs[(pairs >= 0).all(axis=1)].T
+    found[: len(where)] = where
+    a, b = np.append(a, b), np.append(b, a)
+    while (lost := np.isnan(found[:, 0])).any():
+        use = lost[a] & ~lost[b]
+        if not use.any():  # they have no gates
+            found[lost] = 0
+            break
+        count = np.bincount(a[use], minlength=size)
+        new = np.flatnonzero(count)
+        found[new] = np.stack([np.bincount(a[use], found[b[use], k], size)[new] / count[new] for k in (0, 1)], axis=1)
+    turns = 2.4 * np.arange(size - len(where))  # no two at the same place
+    found[len(where) :] += 0.3 * np.stack([np.cos(turns), np.sin(turns)], axis=1)
+    return found
+
+
 def shelves(sizes: Sequence[tuple[float, float]], gap: float = 2.0) -> list[tuple[float, float]]:
     """Corners for boxes of these widths and heights, in rows that make about a square."""
     width = max([w for w, _ in sizes] + [1.6 * sum((w + gap) * (h + gap) for w, h in sizes) ** 0.5]) if sizes else 0.0

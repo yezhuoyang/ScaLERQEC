@@ -83,11 +83,12 @@ class Exact:
             bits = np.zeros((len(block), table.detectors), np.uint8)
             bits[:, seen] = block[:, None] >> np.arange(detectors) & 1
             det = np.packbits(bits, axis=1, bitorder="little")
-            answer = experiment.decoder(det)
-            experiment.decoder.confirm(det, answer, doubt / len(blocks))
+            shown = experiment._for_decoder(det)
+            answer = experiment.decoder(shown)
+            experiment.decoder.confirm(shown, answer, doubt / len(blocks))
             answer = np.unpackbits(answer, axis=1, count=table.observables, bitorder="little")
             predicted[block] = answer @ (np.uint64(1) << np.arange(table.observables, dtype=np.uint64))
-            kept[block] = ~(det & experiment._discard).any(axis=1)
+            kept[block] = experiment._passes(det)
         syndrome = self._x & np.uint64((1 << detectors) - 1)
         wrong, checks = predicted[syndrome] ^ self._x >> np.uint64(detectors), np.uint64(sum(1 << int(x[1:]) for x in experiment.postselect if isinstance(x, str)))
         accepted, wrong = kept[syndrome] & (wrong & checks == 0), wrong & ~checks != 0

@@ -105,7 +105,7 @@ def importance(
         drawn += size
     judged += drawn
 
-    accepted = acceptance(experiment, scales, seed) if experiment.postselect else None
+    accepted = acceptance(experiment, scales, seed, seconds) if experiment.postselect else None
     # What one more failure adds that needs as few faults as are not known to be harmless, and that no shot showed. A shot at noise u with such
     # a failure counts for the scale s only if it does not have many more other faults than usual there: exp(-R (u - s)^2 / u) of the shots do.
     # Its other faults let it survive the post-selection as often as any shot. All shots with the rates of the circuit, at any noise, count together.
@@ -114,7 +114,7 @@ def importance(
     noise, shown = noise[plain], share[plain] * max(drawn, 1)
     fewest, kept = int(np.argmax(known > 0)) if known.any() else len(known), np.ones((len(scales), len(noise)))
     if (whole := getattr(experiment, "whole", experiment)).postselect:
-        everywhere = acceptance(whole, (*scales, *noise), seed)
+        everywhere = acceptance(whole, (*scales, *noise), seed, seconds)
         kept = np.array([[everywhere.total(s)[0] / everywhere.total(u)[0] for u in noise] for s in scales])
     with np.errstate(divide="ignore"):  # if the chosen rare faults alone are fatal, the learned rates can be 0: such shots count for nothing here
         missed = [1 / np.sum(shown / k * (noise / s) ** fewest * np.exp(-experiment.total_rate * (noise - s) ** 2 / noise)) for s, k in zip(scales, kept)]
@@ -137,7 +137,7 @@ def importance(
             kept, doubt = accepted.total(scale)[:2]
             error = np.hypot(error, value * np.sqrt(doubt) / kept) / kept
             value, low, high = value / kept, low / (kept + 2 * np.sqrt(doubt)), min(1.0, high / max(kept - 2 * np.sqrt(doubt), 1e-300))
-        curve.append(Estimate(float(value), low, high, "importance", float(error), judged, decodes, warnings=tuple(warnings), scale=scale))
+        curve.append(Estimate(float(value), low, high, "importance", float(error), judged, decodes, warnings=tuple(warnings), scale=scale, acceptance=accepted))
         curve[-1].warnings += imprecise(experiment, curve[-1], (scale,), rel_err)
     curve[0].warnings += tuple(lost)
     seconds_ = time.perf_counter() - start

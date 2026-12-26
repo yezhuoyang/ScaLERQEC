@@ -95,6 +95,8 @@ Two things to know about this:
 A shot fails if any observable is predicted wrongly. With `rare.Experiment(circuit, postselect=[...])`, shots in which one
 of these detectors fires are discarded, and the LER is that of the other shots. The list can also name observables, such as
 `"L2"`: a shot is discarded if this logical outcome is wrong after the correction, and only the other observables can fail.
+It can also contain tags such as `"flag"` and conditions, that is, functions of all detection events or of how sure the decoder is ([schemes.md](schemes.md#post-selection)).
+`result.kept` is the share of the shots that are kept, with a 95 % interval, and `result.at(s).kept` the same at another noise scale. Every method but `ansatz` allows for all of this.
 Faults that neither the decoder nor an
 observable can see are left out from the beginning. (Matching does not use the X checks of a Z memory, for example.)
 

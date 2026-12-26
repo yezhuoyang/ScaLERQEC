@@ -134,7 +134,7 @@ class Elimination:
     def _predict(self, bits: np.ndarray) -> np.ndarray:
         """What the decoder predicts for all observables, for every row of detectors."""
         experiment = self._experiment
-        det = np.packbits(bits, axis=1, bitorder="little")
+        det = experiment._for_decoder(np.packbits(bits, axis=1, bitorder="little"))
         answer = experiment.decoder(det)
         experiment.decoder.confirm(det, answer, self._doubt * len(bits) / max(self.patterns, 1000))  # for a few patterns, a few questions are enough
         return np.unpackbits(answer, axis=1, count=experiment.table.observables, bitorder="little").astype(bool)
@@ -146,16 +146,17 @@ class Elimination:
         detectors, observables = experiment.table.detectors, experiment.table.observables
         checks = [int(x[1:]) for x in experiment.postselect if isinstance(x, str)]
         possible = np.flatnonzero(self._patterns(1.0).reshape(-1, 2**d).any(axis=0))  # a matching decoder refuses some of the others
-        predicted = np.zeros((2**d, observables), bool)
+        predicted, passes = np.zeros((2**d, observables), bool), np.zeros(2**d, bool)
         for block in np.array_split(possible, len(possible) // 2**14 + 1):
             bits = np.zeros((len(block), detectors), np.uint8)
             bits[:, self._decoded] = block[:, None] >> np.arange(d) & 1 ^ self._constant[self._decoded]
-            predicted[block] = self._predict(bits)
+            passes[block] = passing = experiment._passes(np.packbits(bits, axis=1, bitorder="little"))
+            predicted[block[passing]] = self._predict(bits[passing])
         stay = np.flatnonzero(~self._closing[detectors:])
         patterns = np.arange(2 ** len(stay))[:, None, None] >> np.arange(len(stay)) & 1  # of the flips by faults
         wrong = patterns.astype(bool) ^ self._constant[detectors + stay] ^ predicted[None][:, :, stay]
         checked = np.isin(stay, checks)
-        kept = ~wrong[:, :, checked].any(axis=2)
+        kept = passes & ~wrong[:, :, checked].any(axis=2)
         return (kept & wrong[:, :, ~checked].any(axis=2)).reshape(-1), kept.reshape(-1)
 
     def _both(self, scale: float) -> tuple[float, float]:

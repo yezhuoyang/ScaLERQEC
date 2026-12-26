@@ -86,6 +86,30 @@ def student(df: float) -> float:
     return float(stdtrit(df, 0.975)) if np.isfinite(df) else Z95
 
 
+class Share(float):
+    """A probability with its 95 % interval [low, high]. It is a number like any other, but shows its interval."""
+
+    low: float
+    high: float
+
+    def __new__(cls, value: float, low: float, high: float) -> Share:
+        self = super().__new__(cls, value)
+        self.low, self.high = float(low), float(high)
+        return self
+
+    def __getnewargs__(self) -> tuple[float, float, float]:
+        return float(self), self.low, self.high
+
+    def text(self, unit: float = 1.0, name: str = "") -> str:
+        """With enough digits to see how wide the interval is, or how far an exact value is from 0 and 1."""
+        small = 10 * (self.high - self.low) or min(self, 1 - self) or 1.0
+        digits = int(np.clip(2 - np.floor(np.log10(small * unit)), 0, 15))
+        value, *ends = (f"{x * unit:.{digits}f}{name}" for x in (float(self), self.low, self.high))
+        return f"{value} [{', '.join(ends)}]" if self.high > self.low else value
+
+    __repr__ = __str__ = text
+
+
 @dataclass(frozen=True)
 class Stratum:
     """What is known about shots with n fault events."""
@@ -193,6 +217,16 @@ class Estimate:
         for name in ("ler", "low", "high", "std_err", "scale", "possible"):  # not NumPy's numbers, which Python shows as np.float64(0.1)
             setattr(self, name, float(getattr(self, name)))
         self.low, self.high = min(self.low, 1.0), min(self.high, 1.0)
+
+    @property
+    def kept(self) -> Share | None:
+        """The share of the shots that the post-selection keeps at this scale, with its 95 % interval, if the method knows it."""
+        if self.acceptance is not None:
+            return Share(*self.acceptance.interval(self.scale))
+        if "kept" not in self.details:
+            return None
+        kept = self.details["kept"]
+        return Share(kept / self.shots, *binomial_interval(kept, self.shots)) if self.shots else Share(kept, kept, kept)  # `exact` has no shots, but knows the share itself
 
     def at_most_one(self) -> Estimate:
         """The same, but not more than 1. The methods are unbiased, so they can find a little more if nearly every shot fails. (The parts of a result stay

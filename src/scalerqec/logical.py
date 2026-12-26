@@ -32,8 +32,10 @@ observables.
 from __future__ import annotations
 
 import copy
+import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from itertools import accumulate, chain, count, groupby
 from numbers import Integral
 from typing import Any, NamedTuple
@@ -41,10 +43,13 @@ from typing import Any, NamedTuple
 import numpy as np
 import stim
 
-from .QEC.layout import draw, shelves
-from .QEC.ldpc import CheckMatrices, Cycle, Matrix, _checked, _proven, _x_then_z, coordinates, logical_operators
+from .QEC.gadgets import Cycle, Gadgets, Round
+from .QEC.layout import beside, draw, shelves
+from .QEC.ldpc import CheckMatrices, Matrix, _checked, _proven, _x_then_z, coordinates, logical_operators, proven_round
 from .QEC.surgery import injection, joined, quarter_turn, reflection
-from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, qubits
+from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
+from .postselection import detectors_with, listed
+from .schemes import OnBlocks, named
 
 __all__ = ["Block", "Cost", "LogicalQubit", "Program", "cost"]
 
@@ -143,20 +148,42 @@ class Block:
 class _Patch:
     """Checks that are measured together, on their qubits in the circuit: those of a block, or of several blocks during a surgery."""
 
-    def __init__(self, code: CheckMatrices, data: Matrix, ancillas: Matrix, pairs: tuple[Matrix, Matrix] | None = None) -> None:
+    def __init__(self, code: CheckMatrices, data: Matrix, ancillas: Matrix, more: _More, pairs: tuple[Matrix, Matrix] | None = None) -> None:
         hx, hz = _checked(code.hx, code.hz)
-        steps = _x_then_z(hx, hz) if code.schedule is None else _proven(hx, hz, code.schedule)
-        self.code, self.data, self.ancillas = code, np.asarray(data), np.asarray(ancillas)
+        self.steps = _x_then_z(hx, hz) if code.schedule is None else _proven(hx, hz, code.schedule)
+        self.code, self.data, self.ancillas, self.more = code, np.asarray(data), np.asarray(ancillas), more
         self.pairs = logical_operators(hx, hz) if pairs is None else pairs  # logical X and logical Z operators, as rows
-        self.is_x = np.arange(len(steps)) < len(hx)
-        check, qubit = np.nonzero(steps)
-        self.gates = check, self.data[qubit], steps[check, qubit]
-        self.operators = [self.operator("ZX"[int(x)], row) for x, row in zip(self.is_x, steps)]
+        self.is_x = np.arange(len(self.steps)) < len(hx)
+        self.operators = [self.operator("ZX"[int(x)], row) for x, row in zip(self.is_x, self.steps)]
         self.labels = [(int(a), int(not x)) for a, x in zip(self.ancillas, self.is_x)]
         self.logicals = [self.operator(kind, row) for kind, rows in zip("XZ", self.pairs) for row in rows]
+        self._rounds: dict[Any, Round] = {}
 
     def operator(self, kind: str, row: Matrix) -> int:
-        return sum(BITS[kind] << 2 * q for q in self.data[np.flatnonzero(row)].tolist())
+        return operator_on(kind, self.data[np.flatnonzero(row)])
+
+    def round(self, scheme: Gadgets, rows: tuple[int, ...]) -> Round:
+        """A round of the checks with these numbers."""
+        if (scheme, rows) not in self._rounds:
+            steps = self.steps[list(rows)]
+            steps = np.maximum(steps - steps[steps > 0].min() + 1, 0)
+            self._rounds[scheme, rows] = proven_round(steps, self.is_x[list(rows)], scheme, self.data, self.ancillas[list(rows)], self.more)
+        return self._rounds[scheme, rows]
+
+    def rounds(self) -> Iterable[Round]:
+        """All that were used."""
+        return self._rounds.values()
+
+
+class _More:
+    """More ancillas for a block, which all its rounds use again."""
+
+    def __init__(self, new: Callable[[int], Matrix], qubits: Sequence[int] = ()) -> None:
+        self.new, self.qubits = new, list(qubits)
+
+    def __call__(self, number: int) -> Matrix:
+        self.qubits += self.new(max(0, number - len(self.qubits))).tolist()
+        return np.array(self.qubits[:number], int)
 
 
 class Program:
@@ -164,31 +191,37 @@ class Program:
 
     Args:
         common_readout: When the ancillas are measured and reset, as for `codes.css_memory`.
+        scheme: How checks are measured: "standard" with one ancilla for each, "flag", "shor", "superdense", "steane", "knill", or a scheme of your own,
+            see `scalerqec.schemes`.
 
     Attributes:
         blocks: The blocks that exist now.
         logical: The same program on perfect logical qubits, as a circuit of Stim.
-        postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors, and observables such as "L0".
+        postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors, observables such as "L0", and conditions.
     """
 
-    def __init__(self, *, common_readout: bool | str = False) -> None:
+    def __init__(self, *, common_readout: bool | str = False, scheme: Any = "standard") -> None:
         if common_readout not in (False, True, "two steps"):
             raise ValueError(f'common_readout must be False, True or "two steps", not {common_readout!r}')
-        self.common_readout = common_readout
+        self.common_readout, self.scheme = common_readout, named(scheme)
         self.blocks: list[Block] = []
         self.logical = stim.Circuit()
         self._known = Tracker()
         self._lines: list[str] = []
         self._records = self._qubits = self._k = self._detectors = 0  # outcomes, qubits, logical qubits and detectors so far
-        self.postselected: list[int | str] = []
+        self.postselected: list[Any] = []
         self._busy: set[int] | None = set()  # the qubits that have something to do in the time step that is being written. None: it is full
         self._waiting: list[tuple[str, Matrix]] = []  # data qubits that must be reset before the next round
         self._ready: dict[str, tuple[int, str]] = {}  # with a common readout: the ancillas that were measured last, the line, and the basis
         self._names: list[str] = []  # of all logical qubits, by their number in `logical`
         self._inputs: dict[int, int] = {}  # reference qubits, and the logical qubits that they belong to
-        self._cycles: dict[tuple[_Patch, ...], Cycle] = {}
+        self._cycles: dict[Any, tuple[Cycle, set[int]]] = {}
         self._regions: dict[Any, tuple[_Patch, Matrix]] = {}
-        self._parts: dict[str, tuple[Matrix, Matrix]] = {}  # the qubits of every block and every surgery, and where they are in a picture of this part alone
+        self._parts: dict[str, tuple[Matrix, Matrix, _Patch]] = {}  # the qubits of every block and every surgery, where they are in a picture of this part alone, and its checks
+        self._tag = ""  # of the detectors that are written now
+        self._detected = 0  # certain logical outcomes that are detectors
+        self._stock: list[tuple[_Patch, int]] | None = None  # in a round of a scheme on blocks: what was measured in earlier ones, and is free
+        self._stocks: dict[OnBlocks, list[tuple[_Patch, int]]] = {}
 
     # Blocks
 
@@ -208,15 +241,14 @@ class Program:
         name = f"q{next(i for i in count(len(self.blocks)) if all(b.name != f'q{i}' for b in self.blocks))}" if name is None else str(name)
         if any(b.name == name for b in self.blocks):
             raise ValueError(f"there is a block with the name {name} already")
-        checks = len(code.hx) + len(code.hz)
-        patch = _Patch(code, self._new(code.n), self._new(checks))
+        patch, first = self._place(code)
         k = len(patch.pairs[0])
         if not k:
             raise ValueError("this code has no logical qubit")
         self._draw(name, np.concatenate([patch.data, patch.ancillas]), patch, code.positions)
-        block, known = Block(name, self._k, patch), self._known
-        self._k += k
-        self._names += [name + (f"[{i}]" if k > 1 else "") for i in range(k)]
+        block, known = Block(name, first, patch), self._known
+        self._k = max(self._k, first + k)
+        self._names[first : first + k] = [name + (f"[{i}]" if k > 1 else "") for i in range(k)]
         if state is None:
             refs = self._new(k)
             self._inputs |= {int(r): block.first + i for i, r in enumerate(refs)}
@@ -224,7 +256,7 @@ class Program:
             pairs = [x | BITS[kind] << 2 * int(refs[i % k]) for i, (x, kind) in enumerate(zip(patch.logicals, "X" * k + "Z" * k))]
             first = self._perfect([*pairs, *patch.operators])
             known.logic += [Known(x, frozenset([first + i])) for i, x in enumerate(pairs)]
-            known.checks |= {x: Certain(frozenset([first + 2 * k + i]), label) for i, (x, label) in enumerate(zip(patch.operators, patch.labels))}
+            known.learn((x, frozenset([first + 2 * k + i]), label) for i, (x, label) in enumerate(zip(patch.operators, patch.labels)))
             self.logical.append("I", range(block.first, block.first + k))
         elif state not in ("0", "+"):
             self._prepare(block, injection(code) if state == "S" else state)
@@ -232,7 +264,7 @@ class Program:
             kind = "XZ".index("Z" if state == "0" else "X")
             self._waiting.append(("RX" if state == "+" else "R", patch.data))
             known.logic += [Known(x, frozenset()) for x in patch.logicals[kind * k : kind * k + k]]
-            known.checks |= {x: Certain(frozenset() if label[1] == kind else None, label) for x, label in zip(patch.operators, patch.labels)}
+            known.learn((x, frozenset() if label[1] == kind else None, label) for x, label in zip(patch.operators, patch.labels))
             self.logical.append("RX" if state == "+" else "R", range(block.first, block.first + k))
         self.blocks.append(block)
         return block
@@ -251,17 +283,40 @@ class Program:
             self.logical.append(op.name, [block.first + t.value for t in op.targets_copy()])
 
     def _draw(self, name: str, mine: Matrix, patch: _Patch, positions: Matrix | None = None) -> None:
-        """Remember these qubits as a part of the program with this name, and find places for them."""
+        """Remember these qubits as a part of the program with this name, and find places for them. A block of a scheme can use those of an earlier one."""
+        if any(patch is other for *_, other in self._parts.values()):
+            return
         if positions is None:
-            number = {q: i for i, q in enumerate(mine.tolist())}
-            links = [(number[a], number[q]) for a, q in zip(patch.ancillas[patch.gates[0]].tolist(), patch.gates[1].tolist()) if a in number and q in number]
+            number, (check, qubit) = {q: i for i, q in enumerate(mine.tolist())}, np.nonzero(patch.steps)
+            links = [(number[a], number[q]) for a, q in zip(patch.ancillas[check].tolist(), patch.data[qubit].tolist()) if a in number and q in number]
             positions = draw(len(mine), np.array(links, np.int64).reshape(-1, 2), [*range(len(mine))])
-        self._parts[_free(name, self._parts)] = mine, np.asarray(positions, float) - np.min(positions, axis=0, initial=np.inf)
+        self._parts[_free(name, self._parts)] = mine, np.asarray(positions, float), patch
 
     @property
     def parts(self) -> dict[str, list[int]]:
         """The qubits in the circuit of every block and of every surgery, with those that measure the checks."""
-        return {name: mine.tolist() for name, (mine, _) in self._parts.items()}
+        return {name: mine.tolist() for name, (mine, _) in self._drawn().items()}
+
+    def _drawn(self) -> dict[str, tuple[Matrix, Matrix]]:
+        """The same with the positions, and now with all other ancillas of the scheme, each near the qubits that it has gates with."""
+        found, placed = {}, {int(q) for mine, *_ in self._parts.values() for q in mine}
+        for name, (mine, where, patch) in self._parts.items():
+            more = [q for q in patch.more.qubits if q not in placed]
+            placed.update(more)
+            if more:
+                mine = np.append(mine, more)
+                number = {q: i for i, q in enumerate(mine.tolist())}
+                pairs = [[number.get(q, -1) for q in pair] for round_ in patch.rounds() for pair in round_.targets.tolist()]
+                where = beside(where, np.array(pairs), len(mine))
+            found[name] = mine, where - np.min(where, axis=0, initial=np.inf)
+        return found
+
+    def _place(self, code: CheckMatrices) -> tuple[_Patch, int]:
+        """Data qubits and ancillas for a code, and the number of its first logical qubit: new ones, or those of a block that was measured in an
+        earlier round of the same scheme."""
+        if free := [i for i, (patch, _) in enumerate(self._stock or ()) if patch.code is code]:
+            return self._stock.pop(min(free, key=lambda i: self._stock[i][0].data.min()))
+        return _Patch(code, self._new(code.n), self._new(len(code.hx) + len(code.hz)), _More(self._new)), self._k
 
     def _new(self, number: int) -> Matrix:
         self._qubits += number
@@ -297,67 +352,124 @@ class Program:
         self._records += len(operators)
         return self._records - len(operators)
 
-    def _detect(self, found: Iterable[Certain]) -> None:
-        for records, label in found:
-            place = f"({label[0]}, 0, {label[1]})" if label else ""
-            self._lines.append(f"DETECTOR{place} " + " ".join(f"rec[{r - self._records}]" for r in sorted(records)))
+    def _detect(self, found: Iterable[Certain], tag: str = "") -> None:
+        tag = " ".join(filter(None, [tag, self._tag]))
+        for records, label, _ in found:
+            place = f"({', '.join(map(str, (label[0], 0, *label[1:])))})" if label else ""
+            self._lines.append(f"DETECTOR{f'[{tag}]' * bool(tag)}{place} " + " ".join(f"rec[{r - self._records}]" for r in sorted(records)))
             self._detectors += 1
+
+    @contextmanager
+    def tagged(self, tag: str) -> Iterator[None]:
+        """All detectors that are made in this block of code get a tag: ``with p.tagged("verify"): ...``. Then ``p.postselect("verify")`` finds them."""
+        if not isinstance(tag, str) or not re.fullmatch(r"[\w-]+", tag):
+            raise ValueError(f"a tag is one word, not {tag!r}")
+        before, self._tag = self._tag, " ".join(filter(None, [self._tag, tag]))
+        try:
+            yield
+        finally:
+            self._tag = before
 
     def _reset(self) -> None:
         for name, targets in self._waiting:
             self._add(name, targets)
         self._waiting.clear()
 
-    def idle(self, rounds: int = 1, *blocks: Block) -> None:
-        """Measure all checks ``rounds`` times: those of all blocks, or only of these, while nothing happens to the others."""
-        self._mine(*blocks)
-        self._rounds([block._patch for block in blocks or self.blocks], rounds, bool(blocks) and len(blocks) < len(self.blocks))
+    def idle(self, rounds: int = 1, *blocks: Block, checks: str = "XZ", scheme: Any = None) -> None:
+        """Measure checks ``rounds`` times: those of all blocks, or only of these, while nothing happens to the others.
 
-    def _rounds(self, patches: list[_Patch], rounds: int, partly: bool = False) -> None:
+        Args:
+            checks: "XZ" for all checks, or "X" or "Z" for one type. "unknown": those whose value nobody knows before the first round,
+                such as the X checks of a block that has just begun in the state 0. A block in which there are none waits.
+            scheme: How they are measured, if not as in the rest of the program, see `scalerqec.schemes`.
+        """
+        self._mine(*blocks)
+        scheme = self.scheme if scheme is None else named(scheme)
+        if checks not in ("XZ", "X", "Z", "unknown"):
+            raise ValueError(f'checks must be "XZ", "X", "Z" or "unknown", not {checks!r}')
+        if not isinstance(scheme, OnBlocks):
+            patches = [block._patch for block in blocks or self.blocks]
+            return self._rounds(patches, rounds, bool(blocks) and len(blocks) < len(self.blocks), checks, scheme)
+        if checks != "XZ":
+            raise ValueError(f"{scheme.name} works on whole blocks, and measures all checks")
+        before = list(self.blocks)
+        self._possible(rounds, before)
+        for _ in range(rounds):
+            outside, self.scheme, self._stock = (self.scheme, self._stock), scheme.gadgets, self._stocks.setdefault(scheme, [])
+            try:
+                scheme.round(self, blocks or tuple(before))
+            finally:
+                self.scheme, self._stock = outside
+            if gone := [b for b in before if not b.open]:
+                raise ValueError(f"{scheme.name} has measured the block {gone[0].name}, but the blocks stay: `Program.swap` gives a block the qubits of another one")
+            if new := [b for b in self.blocks if b not in before]:
+                raise ValueError(f"{scheme.name} has left the block {new[0].name} behind: a round has to measure all blocks that it makes")
+
+    @staticmethod
+    def _possible(rounds: int, blocks: Sequence[Any]) -> None:
         if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 1:
             raise ValueError(f"rounds must be a positive integer, not {rounds!r}")
-        if not patches:
+        if not blocks:
             raise ValueError("there is no block")
-        cycle, lines = self._cycle(patches), self._lines
-        ancillas = {int(q) for p in patches for q in p.ancillas}
-        start = self._start(cycle.step(0))
+
+    def _rounds(self, patches: list[_Patch], rounds: int, partly: bool = False, checks: str = "XZ", scheme: Any = None) -> None:
+        self._possible(rounds, patches)
+        scheme = scheme or (self.scheme.gadgets if isinstance(self.scheme, OnBlocks) else self.scheme)
+        known, lines = self._known, self._lines
+        if checks == "unknown":
+            unknown = {*known.unknown([x for p in patches for x in p.operators])}
+            rows = [[i for i, x in enumerate(p.operators) if x in unknown] for p in patches]
+        else:
+            rows = [[i for i, (_, z) in enumerate(p.labels) if "XZ"[z] in checks] for p in patches]
+        logicals = [x for p in ([b._patch for b in self.blocks] if partly else patches) for x in p.logicals]
+        partly = partly or any(len(some) < len(p.operators) for p, some in zip(patches, rows))
+        if not any(rows):
+            return
+        measured = [(p, tuple(some)) for p, some in zip(patches, rows) if some]
+        operators, labels = [p.operators[i] for p, some in measured for i in some], [p.labels[i] for p, some in measured for i in some]
+        key = scheme, *measured
+        if key not in self._cycles:
+            parts = [p.round(scheme, some) for p, some in measured]
+            self._cycles[key] = Cycle(parts, self.common_readout), {int(q) for part in parts for q in part.ancillas}
+        cycle, ancillas = self._cycles[key]
+        resets = cycle.step(0)
+        start = self._start(resets)
         if start and (self._busy is None or not self._busy.isdisjoint(ancillas)):
             self._tick()
         self._reset()
-        lines += [*start, "TICK", *cycle.step(1), "TICK"]
-        operators = [x for p in patches for x in p.operators]
-        labels = [label for p in patches for label in p.labels]
-        logicals = [x for p in ([b._patch for b in self.blocks] if partly else patches) for x in p.logicals]
-        now, checks = cycle.back.tolist(), len(operators)
+        lines += [*start, *cycle.begin()[len(resets) :]]
 
-        def one(steps: list[str]) -> None:
+        def outcomes(places: Iterable[int]) -> frozenset[int]:
+            return frozenset(self._records + i for i in places)
+
+        def write(steps: list[str], times: int = 1) -> None:
+            """Rounds with the same steps and the same detectors."""
+            before = self._detectors
             lines.extend(steps)
-            self._records += checks
-            self._detect(self._known.measure(operators, [self._records + r for r in now], labels, logicals, partly))
+            for i in range(times):
+                self._records += cycle.size
+                if i in (0, times - 1):
+                    found = known.measure(operators, map(outcomes, cycle.reads), labels, logicals, partly)
+                if i == 0:
+                    self._detect(found)
+                    self._detect((Certain(outcomes(places), (*labels[check], number)) for check, number, places in cycle.flags), "flag")
+                for place, operator in cycle.frames:
+                    known.hit(operator, outcomes([place]))
             lines.append("SHIFT_COORDS(0, 1, 0)")
+            self._detectors += (times - 1) * (self._detectors - before)
 
         if rounds > 1:
-            one(cycle.again())
+            write(cycle.again())
         if rounds > 2:  # each check is compared with the round before
-            again = [f"DETECTOR({a}, 0, {kind}) rec[{r}] rec[{r - checks}]" for (a, kind), r in zip(labels, now)]
-            lines += [f"REPEAT {rounds - 2} {{", *cycle.again(), *again, "SHIFT_COORDS(0, 1, 0)", "}"]
-            self._records += (rounds - 2) * checks
-            self._detectors += (rounds - 2) * checks
-            newest = {x: Certain(frozenset([self._records + r]), label) for x, r, label in zip(operators, now, labels)}
-            self._known.checks = self._known.checks | newest if partly else newest
+            lines.append(f"REPEAT {rounds - 2} {{")
+            write(cycle.again(), rounds - 2)
+            lines.append("}")
         before = len(lines)
-        one(cycle.end())
+        write(cycle.end())
         self._busy = set(ancillas)
         if self.common_readout is True:
+            before += max((i for i, line in enumerate(lines[before:]) if line == "TICK"), default=0)
             self._ready = {q: (i, lines[i].split()[0][1:]) for i in range(before, len(lines)) if lines[i][0] == "M" for q in lines[i].split()[1:]}
-
-    def _cycle(self, patches: list[_Patch]) -> Cycle:
-        key = tuple(patches)
-        if key not in self._cycles:
-            offsets = np.cumsum([0, *(len(p.ancillas) for p in patches)])
-            gates = tuple(np.concatenate([p.gates[i] + (offset if i == 0 else 0) for p, offset in zip(patches, offsets)]) for i in range(3))
-            self._cycles[key] = Cycle(gates, np.concatenate([p.is_x for p in patches]), np.arange(self._qubits), np.concatenate([p.ancillas for p in patches]), self.common_readout)
-        return self._cycles[key]
 
     def _start(self, resets: list[str]) -> list[str]:
         """The resets before the first round. With a common readout, ancillas that were measured last are reset by the same instruction if they are needed
@@ -377,19 +489,35 @@ class Program:
 
     # Transversal gates
 
-    def cx(self, control: Block, target: Block) -> None:
-        """A CNOT between all pairs of logical qubits with the same number, by one between all pairs of data qubits with the same number."""
-        self._pairs("CX", control, target)
+    def cx(self, control: Block, target: Block, *more: Block) -> None:
+        """A CNOT between all pairs of logical qubits with the same number, by one between all pairs of data qubits with the same number.
+        Other pairs of blocks can follow, whose gates happen in the same time step: ``p.cx(a, b, c, d)``."""
+        self._pairs("CX", control, target, *more)
 
-    def cz(self, a: Block, b: Block) -> None:
+    def cz(self, a: Block, b: Block, *more: Block) -> None:
         """The same with CZ gates. It needs a code whose X checks are its Z checks, too."""
-        self._pairs("CZ", a, b)
+        self._pairs("CZ", a, b, *more)
 
-    def _pairs(self, name: str, a: Block, b: Block) -> None:
+    def _pairs(self, name: str, *blocks: Block) -> None:
+        self._mine(*blocks)
+        if len(blocks) % 2:
+            raise ValueError(f"{name} is between pairs of blocks, but there are {len(blocks)}")
+        pairs, rows, claim, k = list(zip(blocks[::2], blocks[1::2])), [], [], 0
+        for a, b in pairs:
+            if len(a.qubits) != len(b.qubits) or a.k != b.k:
+                raise ValueError(f"{a.name} and {b.name} have {len(a.qubits)} and {len(b.qubits)} data qubits: a transversal gate needs the same number")
+            rows.append(np.array([a.qubits, b.qubits]).T)
+            claim += [(name, k + i, k + a.k + i) for i in range(a.k)]
+            k += 2 * a.k
+        self._gate([(name, np.concatenate(rows))], list(blocks), claim)
+
+    def swap(self, a: Block, b: Block) -> None:
+        """Exchange the states of two blocks without a gate: `a` is the name of the qubits of `b` from here on, and `b` that of the qubits of `a`."""
         self._mine(a, b)
-        if len(a.qubits) != len(b.qubits) or a.k != b.k:
-            raise ValueError(f"{a.name} and {b.name} have {len(a.qubits)} and {len(b.qubits)} data qubits: a transversal gate needs the same number")
-        self._gate([(name, np.array([a.qubits, b.qubits]).T)], [a, b], [(name, i, a.k + i) for i in range(a.k)])
+        if a.k != b.k:
+            raise ValueError(f"{a.name} and {b.name} have {a.k} and {b.k} logical qubits")
+        a._patch, b._patch = b._patch, a._patch
+        self.logical.append("SWAP", [x for i in range(a.k) for x in (a.first + i, b.first + i)])
 
     def h(self, block: Block) -> None:
         """Hadamard gates on all data qubits: the logical gate on all logical qubits of the block.
@@ -402,7 +530,7 @@ class Program:
         code, new = old.code, None
         if not np.array_equal(code.hx, code.hz):
             code = CheckMatrices(code.hz, code.hx, None if code.schedule is None else code.schedule[::-1])
-            new = {block: _Patch(code, old.data, np.concatenate([old.ancillas[~old.is_x], old.ancillas[old.is_x]]), old.pairs[::-1])}
+            new = {block: _Patch(code, old.data, np.concatenate([old.ancillas[~old.is_x], old.ancillas[old.is_x]]), old.more, old.pairs[::-1])}
         self._gate([("H", old.data[:, None])], [block], [("H", i) for i in range(block.k)], new)
 
     def s(self, block: Block, fold: Sequence[int] | None = None) -> None:
@@ -461,7 +589,7 @@ class Program:
             code, order = old.code, np.asarray(order)
         if order.shape != (code.n,) or not np.array_equal(np.sort(order), np.arange(code.n)):
             raise ValueError("order must have the number of every data qubit once")
-        self._gate([], [block], None, {block: _Patch(code, old.data[order], old.ancillas)})
+        self._gate([], [block], None, {block: _Patch(code, old.data[order], old.ancillas, old.more)})
 
     def _gate(self, layers: list[Layer], blocks: list[Block], claim: list[tuple[Any, ...]] | None, new: dict[Block, _Patch] | None = None) -> None:
         """Gates on data qubits. The blocks have new codes after them if `new` says so. The claim is what they do to the logical qubits of the
@@ -546,9 +674,9 @@ class Program:
         for letter in "XZ":
             if mine := [q for q, x in region.items() if x == letter]:
                 self._waiting.append(("RX" if letter == "X" else "R", np.array(mine)))
-        self._known.checks |= {BITS[x] << 2 * q: Certain(frozenset(), (q, "XZ".index(x))) for q, x in region.items()}
+        self._known.learn((BITS[x] << 2 * q, frozenset(), (q, "XZ".index(x))) for q, x in region.items())
         self._rounds(patches, rounds)
-        self._readout(region, [x for b in self.blocks for x in b._patch.logicals])
+        self._readout(region)
         for kind, some in regions:
             self.logical.append("MPP", stim.target_combined_paulis([stim.target_pauli(x.block.first + x.index, kind) for x in some]))
 
@@ -564,38 +692,61 @@ class Program:
             ancillas = np.array([blocks[i]._patch.ancillas[j] if i >= 0 else -1 for i, j in old])
             missing = ancillas < 0
             ancillas[missing] = more = self._new(int(missing.sum()))
-            self._regions[key] = patch, _ = _Patch(code, data, ancillas), new
+            self._regions[key] = patch, _ = _Patch(code, data, ancillas, _More(self._new, [q for b in blocks for q in b._patch.more.qubits])), new
             self._draw(f"surgery {kind * len(blocks)} of {', '.join(b.name for b in blocks)}", np.concatenate([new, more]), patch)
         return self._regions[key]
 
-    def measure(self, block: Block, basis: str) -> None:
-        """Measure all data qubits of a block in the basis "X" or "Z", and with them its logical qubits. After that the block is gone."""
+    def measure(self, block: Block, basis: str, detect: bool = False) -> None:
+        """Measure all data qubits of a block in the basis "X" or "Z", and with them its logical qubits. After that the block is gone.
+
+        Args:
+            detect: Logical outcomes that are certain become detectors, and not observables. This is for blocks that help, such as one
+                that verifies another one: a wrong outcome is no failure of the program then, but tells about the errors.
+        """
         self._mine(block)
         if basis not in ("X", "Z"):
             raise ValueError(f'basis must be "X" or "Z", not {basis!r}')
         self._reset()
         self.blocks = [b for b in self.blocks if b is not block]
         block.open = False
-        self._readout(dict.fromkeys(block.qubits.tolist(), basis), [x for b in self.blocks for x in b._patch.logicals])
+        observables = self._known.observables
+        before = len(observables)
+        self._readout(dict.fromkeys(block.qubits.tolist(), basis))
+        if detect:
+            self._detected += len(observables) - before
+            self._detect(Certain(records, None) for records in observables[before:])
+            del observables[before:]
         self.logical.append("MX" if basis == "X" else "M", range(block.first, block.first + block.k))
+        if self._stock is not None:
+            self._stock.append((block._patch, block.first))
 
-    def _readout(self, bases: dict[int, str], logicals: list[int]) -> None:
+    def _readout(self, bases: dict[int, str]) -> None:
         outcomes = {}
         for basis in "XZ":
             mine = [q for q, x in bases.items() if x == basis]
             self._add("MX" if basis == "X" else "M", mine)
             outcomes |= {q: (BITS[basis], self._records + i) for i, q in enumerate(mine)}
             self._records += len(mine)
-        self._detect(self._known.read(outcomes, logicals))
+        patches = [b._patch for b in self.blocks]
+        self._detect(self._known.read(outcomes, [x for p in patches for x in p.operators], [x for p in patches for x in p.logicals]))
 
-    def postselect(self, *what: str) -> None:
+    def postselect(self, *what: Any) -> None:
         """Discard a shot if something in the program so far goes wrong: "detectors", if any of them fires, and "outcomes", if one of the logical
-        outcomes that are certain is wrong after the correction, as in a distillation. Without a word: both. The logical error rate is that of
-        the other shots, and `kept` in the answer says how many these are."""
-        if {*what} - {"detectors", "outcomes"}:
-            raise ValueError(f'post-selection is on "detectors", "outcomes" or both, not {what!r}')
-        new = [*range(self._detectors)] * ("outcomes" != "".join(what)) + [f"L{i}" for i in range(len(self._known.observables))] * ("detectors" != "".join(what))
-        self.postselected = list(dict.fromkeys([*self.postselected, *new]))
+        outcomes that are certain is wrong after the correction, as in a distillation. Without a word: both. Other words are tags of detectors:
+        "flag" for those of flags, "verify" for those that verify the ancilla blocks of a scheme, or your own of `tagged`. A condition, such as
+        `scalerqec.postselection.gap_below` or a function of your own, sees the whole program, whenever it is given. The logical error rate
+        is that of the other shots, and `kept` in the answer says how many these are."""
+        text = "\n".join(self._lines)
+        for word in what or ("detectors", "outcomes"):
+            if not isinstance(word, str):
+                new = listed([word])
+            elif word == "detectors":
+                new = [*range(self._detectors)]
+            elif word == "outcomes":
+                new = [f"L{i}" for i in range(len(self._known.observables))]
+            elif not (new := detectors_with(text, word)):
+                raise ValueError(f'post-selection is on "detectors", "outcomes" or on detectors with a tag, but none has the tag {word!r} so far')
+            self.postselected = list(dict.fromkeys([*self.postselected, *new]))
 
     # The result
 
@@ -629,8 +780,8 @@ class Program:
             operators, labels = [x for q in patches for x in q.operators], [x for q in patches for x in q.labels]
             logicals = [x for q in patches for x in q.logicals]
             first = p._perfect(operators)
-            p._detect(known.measure(operators, range(first, p._records), labels, logicals))
-        if ends := [*known.told, *known.logic]:
+            p._detect(known.measure(operators, [[r] for r in range(first, p._records)], labels, logicals))
+        if ends := sorted([*known.told, *known.logic], key=lambda x: self._before(x.operator)):  # first the X operators of the inputs
             meaning = clashes([x for b in p.blocks for x in b._patch.logicals])
             first = p._perfect([x.operator for x in ends])
             for i, x in enumerate(ends):
@@ -638,10 +789,11 @@ class Program:
         for i, (records, before, after) in enumerate(observables):
             p._lines.append(f"OBSERVABLE_INCLUDE({i}) " + " ".join(f"rec[{r - p._records}]" for r in sorted(records)))
             found.append((before, after))
-        parts = list(self._parts.values())
+        parts = list(self._drawn().values())
         corners = shelves([tuple(np.ptp(where, axis=0)) if len(where) else (0.0, 0.0) for _, where in parts])
-        where = [line for corner, (mine, at) in zip(corners, parts) for line in coordinates(mine.tolist(), at + corner)]
-        circuit = stim.Circuit("\n".join(where + p._lines))
+        body = stim.Circuit("\n".join(p._lines))
+        used = [(corner, mine < body.num_qubits, mine, at) for corner, (mine, at) in zip(corners, parts)]  # a circuit must not name others: they would seem to wait
+        circuit = stim.Circuit("\n".join(line for corner, some, mine, at in used for line in coordinates(mine[some].tolist(), at[some] + corner))) + body
         self._prove(circuit, found)
         return circuit, found
 
@@ -678,7 +830,7 @@ class Program:
         bell = stim.Circuit("\n".join(f"H {self._k + i}\nCX {self._k + i} {i}" for i in self._inputs.values()))
         certain = (bell + self.logical).count_determined_measurements()  # sums of the outcomes of the logical measurements
         same = len(links) == len(ours.pivots) == len(ideal.pivots) and not any(ideal.reduce(x)[0] for x in ours.basis())
-        if not same or len(found) - len(links) != certain:
+        if not same or len(found) - len(links) + self._detected != certain:
             raise RuntimeError("the circuit does not do what the program says. This is a bug, please report it")
 
 

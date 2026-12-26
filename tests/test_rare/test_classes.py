@@ -56,7 +56,7 @@ def test_parts_add_up_to_the_whole():
     """f(n) is the sum of all parts, for exclusive faults, coins and any decoder, also with many rare faults in one shot."""
     rng, n, shots, z, tested = np.random.default_rng(5), 4, 30_000, [], 0
     for seed in range(700, 740):
-        case = RandomCase(seed, coins=seed % 3 == 0, postselect=seed % 2 == 0)
+        case = RandomCase(seed, coins=seed % 3 == 0, postselect=seed % 2 == 0, conditions=seed % 5 < 2)
         whole = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         classes = rng.integers(0, 3, len(whole.rates))
         if len(set(classes.tolist())) < 3:
@@ -91,7 +91,7 @@ def test_exact_strata_of_the_parts():
     chosen fault excludes others, the order matters, and nothing is known."""
     rng, shots, z, unknown = np.random.default_rng(6), 20_000, [], 0
     for seed in range(800, 980):
-        case = RandomCase(seed, coins=seed % 3 == 0, postselect=seed % 2 == 0)
+        case = RandomCase(seed, coins=seed % 3 == 0, postselect=seed % 2 == 0, conditions=seed % 5 > 2)
         whole = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         classes = rng.integers(0, 3, len(whole.rates))
         if len(set(classes.tolist())) < 3:

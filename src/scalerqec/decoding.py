@@ -20,6 +20,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _engine
 from .bp_osd import ERROR, BpOsd, by_detectors
+from .confidence import Gap
 from .sampling import CircuitLike, circuit_text, unpack
 
 MEMORY = 64_000_000  # bytes for remembered predictions
@@ -90,9 +91,11 @@ def _last_word(dem: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
 def error_model_circuit(dem: stim.DetectorErrorModel) -> str:
     """The text of a circuit with this error model: one qubit for every detector and observable, and one instruction for every error."""
     detectors, size = dem.num_detectors, dem.num_detectors + dem.num_observables
-    where = dem.get_detector_coordinates()
+    where, tags = dem.get_detector_coordinates(), [""] * detectors
     lines = [f"QUBIT_COORDS({', '.join(map(repr, xyz))}) {d}" for d, xyz in where.items() if xyz]
     for error in dem.flattened():
+        if error.type == "detector" and error.tag:
+            tags[error.targets_copy()[0].val] = f"[{error.tag}]"
         if error.type == "error":
             flipped: set[int] = set()
             for target in error.targets_copy():  # a target may occur in several parts of an error; twice is not at all
@@ -102,7 +105,7 @@ def error_model_circuit(dem: stim.DetectorErrorModel) -> str:
                 tag = f"[{error.tag}]" if error.tag else ""
                 lines.append(f"E{tag}({error.args_copy()[0]!r}) " + " ".join(f"X{q}" for q in sorted(flipped)))
     lines.append("M " + " ".join(map(str, range(size))))
-    lines += [f"DETECTOR({', '.join(map(repr, where[d]))}) rec[{d - size}]" for d in range(detectors)]
+    lines += [f"DETECTOR{tag}({', '.join(map(repr, where[d]))}) rec[{d - size}]" for d, tag in enumerate(tags)]
     lines += [f"OBSERVABLE_INCLUDE({k}) rec[{detectors + k - size}]" for k in range(size - detectors)]
     return "\n".join(lines)
 
@@ -189,7 +192,8 @@ class Decoder:
       * a function that builds a decoder from a stim.DetectorErrorModel;
       * a sinter.Decoder;
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a single
-        observable the result may also have the shape [shots].
+        observable the result may also have the shape [shots]. If it has a method gap(bool[shots, detectors]) ->
+        float[shots], too, this tells for `gap` how sure it is.
 
     Equal syndromes must get equal predictions. A decoder that guesses, because it has a time limit or a random
     schedule, for example, raises the error `Guesses` as soon as that is noticed. Only `monte_carlo` can use such
@@ -212,6 +216,7 @@ class Decoder:
         self.num_observables: int = self._source.num_observables
         self._model: stim.DetectorErrorModel | None = None  # from which the decoder was built
         self._always: tuple[np.ndarray, ...] | None = None  # what errors of probability above 1/2 flip as a rule
+        self._gap: Gap | None = None  # made when it is needed
         self.reason = ""  # why it is not plain matching, if nobody asked for another decoder
         self._decoder = self._build(decoder)
         self._unused = self._heralds()
@@ -507,6 +512,32 @@ class Decoder:
                 self._looked = self.seconds
         return wrong
 
+    def gap(self, det: np.ndarray) -> np.ndarray:
+        """How sure the decoder is about bit-packed syndromes: by how many dB the best explanation with another logical outcome is less likely than the
+        best one of all (see `scalerqec.confidence.Gap`), and 0 if it predicts something else than this one. A gap of 10 dB means 10 times less likely.
+        Plain matching knows this, and every decoder with a method gap(bool[shots, detectors]) -> float[shots]."""
+        if not len(det):
+            return np.zeros(0)
+        own, blocks = getattr(self._decoder, "gap", None), np.array_split(det, len(det) * self.num_detectors // 50_000_000 + 1)
+        if own is not None:
+            gaps = [np.asarray(own(unpack(block, self.num_detectors)), float) for block in blocks]
+            if [gap.shape for gap in gaps] != [(len(block),) for block in blocks]:
+                raise ValueError(f"the method gap of {self.name} must return one number for every shot")
+            return np.concatenate(gaps)
+        if self._matching is None:
+            raise ValueError(f'only plain matching knows the gap to the next logical outcome, and here {self.name} decodes: use decoder="pymatching", or a decoder of your own with a method gap(shots)')
+        if self._gap is None:
+            ours = self._arguments[1] is None or isinstance(self._arguments[1], str)  # else the graph can differ from that of the model
+            self._gap = Gap.of_model(self._model) if ours else Gap.of_matching(self._matching)
+        gaps = []
+        for block in blocks:
+            gap, outcome = self._gap((block ^ self._always[0]) & self._always[2] if self._always else block)
+            if self._gap.crossed:
+                predicted = self(block) ^ (self._always[1] if self._always else 0)
+                gap[(np.packbits(outcome, axis=1, bitorder="little") != predicted).any(axis=1)] = 0.0
+            gaps.append(gap)
+        return np.concatenate(gaps)
+
     def forget(self) -> None:
         """Remember nothing, from now on. Plain Monte Carlo can then use this decoder even if it guesses."""
         self._arguments, self._memory = (*self._arguments[:2], False), None
@@ -544,14 +575,14 @@ class SeparateXZ:
         dem: The error model of the circuit.
         decoder: For each kind of checks, everything that `Decoder` takes.
         kinds: 0 for every detector of an X check and 1 for every one of a Z check. By default the third coordinate of the detectors, as in
-            the circuits of `scalerqec.codes`.
+            the circuits of `scalerqec.codes`. A flag there, with four coordinates, belongs to the other side: that of an X check tells of X errors, which the Z checks see.
     """
 
     def __init__(self, dem: stim.DetectorErrorModel, decoder: Any = "bposd", kinds: Any = None):
         self.num_detectors, self.num_observables = dem.num_detectors, dem.num_observables
         if kinds is None:
             places = dem.get_detector_coordinates()
-            kinds = [places[i][2] if len(places[i]) == 3 else -1 for i in range(dem.num_detectors)]
+            kinds = [c[2] if len(c) == 3 else 1 - c[2] if len(c) == 4 else -1 for _, c in sorted(places.items())]
         kinds = np.asarray(kinds)
         if kinds.shape != (dem.num_detectors,) or not np.isin(kinds, (0, 1)).all():
             raise ValueError("SeparateXZ must know for every detector whether it is of an X or of a Z check: pass kinds=, with 0 for X and 1 for Z")
@@ -591,6 +622,11 @@ class SeparateXZ:
         det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
         x, z = (decoder(det & side) for decoder, side in zip(self._decoders, self._sides))
         return unpack(x ^ z, self.num_observables)
+
+    def gap(self, shots: np.ndarray) -> np.ndarray:
+        """The smaller gap of the two decoders, if both know theirs: see `Decoder.gap`."""
+        det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
+        return np.minimum(*(decoder.gap(det & side) for decoder, side in zip(self._decoders, self._sides)))
 
 
 def _knows_correlations(matching: Matching) -> bool:

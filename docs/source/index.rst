@@ -65,6 +65,9 @@ Modules
 :mod:`scalerqec.codes`, :mod:`scalerqec.thresholds`, :mod:`scalerqec.equivalence`
    Families of codes with their circuits, thresholds, and the comparison of two noisy circuits.
 
+:mod:`scalerqec.schemes`, :mod:`scalerqec.postselection`
+   Ways to measure the checks of a code, and what discards a shot.
+
 :mod:`scalerqec.QEC`
    Stabilizer codes, circuits for them, and noise models (SID, SD6, SI1000, EM3).
 

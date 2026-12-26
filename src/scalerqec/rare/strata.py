@@ -47,8 +47,8 @@ class TooFewShots(ValueError):
 class Run:
     """Counts failures in strata and keeps the books, also for the other methods that need strata."""
 
-    def __init__(self, experiment: Experiment, seed: int):
-        self.experiment, self.seed = experiment, seed
+    def __init__(self, experiment: Experiment, seed: int, seconds: float | None = None):
+        self.experiment, self.seed, self.seconds = experiment, seed, seconds  # `seconds`: the time that the method has
         self.stage = self.shots = self.decodes = 0
         self.speed = 1e4  # shots per second and process, measured as we go
         self.proved = False  # whether theory tells how few faults can fail, see `known`
@@ -125,7 +125,7 @@ class Run:
         return k
 
     def finish(self, spectrum: Spectrum, strata: list[Stratum], warnings: list[str], scales: Sequence[float], method: str, details: dict | None = None) -> Estimate:
-        accepted = acceptance(self.experiment, scales, self.seed) if self.experiment.postselect else None
+        accepted = acceptance(self.experiment, scales, self.seed, self.seconds) if self.experiment.postselect else None
         everything = Estimate(np.nan, 0, 1, method, np.nan, self.shots, self.decodes, 0.0, tuple(strata), tuple(warnings), details or {}, spectrum, accepted, max_scale=max(scales))
         part = hasattr(self.experiment, "whole")  # then the sum over all classes of faults decides what matters
         return replace(everything.at(scales[0]), warnings=everything.warnings + (() if part else unmeasured(spectrum, scales, accepted=accepted)))
@@ -344,20 +344,27 @@ def _split(array: np.ndarray, size: int) -> list[np.ndarray]:
     return np.array_split(array, max(1, -(-len(array) // size)))
 
 
-def acceptance(experiment: Experiment, scales: Sequence[float], seed: int, shots: int = 400_000) -> Spectrum:
-    """P(a shot survives post-selection | n events), by sampling: without decoding, or with fewer shots. Raises a ValueError if none survives."""
-    if experiment._checks is not None:
+def acceptance(experiment: Experiment, scales: Sequence[float], seed: int, seconds: float | None = None, shots: int = 400_000) -> Spectrum:
+    """P(a shot survives post-selection | n events), by sampling: without decoding, or with fewer shots. A quarter more of them, with few events, are for weaker
+    noise than that of all `scales`, for `Estimate.at`. It ends early if it would take more than a twentieth of the `seconds` that the method has. Raises a ValueError if none survives."""
+    if experiment.slow_to_keep:
         shots //= 10
     top = poisson_top(max(scales) * experiment.total_rate, 1e-30)
-    weight = np.mean([poisson_weights(s * experiment.total_rate, top) for s in scales], axis=0)
-    plan = np.maximum(np.ceil(shots * weight), 1).astype(np.int64)
+    weight, weaker = (np.mean([poisson_weights(s * experiment.total_rate, top) for s in some], axis=0) for some in (scales, min(scales) * 0.5 ** np.arange(1, 8)))
+    plan = np.maximum(np.ceil(shots * (weight + weaker / 4)), 1).astype(np.int64)
     rng = np.random.default_rng([seed, 0xACC])
-    kept = np.zeros(top + 1, np.int64)
-    for part in range(8):
-        counts = np.repeat(np.arange(top + 1), (part + 1) * plan // 8 - part * plan // 8)
+    kept, done, share, start = np.zeros(top + 1, np.int64), np.zeros(top + 1, np.int64), 0, time.perf_counter()
+    for more in (1, 2, 4, 8, 16, 32, *range(64, 513, 64)):  # of 512
+        if share and seconds is not None and (time.perf_counter() - start) * more / share > 0.05 * seconds:
+            break
+        wanted = -(-more * plan // 512)
+        counts, done, share = np.repeat(np.arange(top + 1), wanted - done), wanted, more
         seeds = rng.integers(0, 2**64, len(counts), np.uint64) if experiment.seeded else None
         kept += np.bincount(counts[experiment.accepts(experiment.draw(rng, int(counts.sum())), counts, seeds)], minlength=top + 1)
-    spectrum = sampled_strata(experiment.total_rate, kept, plan)[0]
+    spectrum = sampled_strata(experiment.total_rate, kept, done)[0]
+    if worlds := experiment.worlds(1024):  # without events, nothing is left to chance but the coins
+        seeds, chances = worlds
+        spectrum.f[0], spectrum.more[0], spectrum.cov[0], spectrum.cov[:, 0] = chances @ experiment.accepts(np.zeros(0, np.uint32), np.zeros(len(seeds), np.int64), seeds), 0, 0, 0
     for s in scales:
         if not spectrum.total(s)[0]:
             raise ValueError(f"the post-selection discards (nearly) every shot at noise scale {s:g}, so there is no logical error rate")

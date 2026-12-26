@@ -5,20 +5,19 @@
 
 from __future__ import annotations
 
-import operator
 import os
 import re
 import warnings
 from collections import Counter
 from numbers import Integral, Real
-from typing import Any, Iterable
+from typing import Any
 
-import numpy as np
 import stim
 
 from . import _engine
 from .decoding import Decoder, error_model_circuit
 from .logical import Program
+from .postselection import listed
 from .rare.experiment import Experiment
 from .sampling import circuit_text
 
@@ -28,7 +27,7 @@ FEWER = "Use fewer rounds: the logical error rate per round does not change afte
 TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|(?:S|S_DAG|SQRT_Z|SQRT_Z_DAG)\[T\]|I\[(?:R_|U)[^]]*\])")
 
 
-def experiment(source: Any, p: float | None = None, *, noise: Any = None, decoder: Any = None, postselect: Iterable[int | str] = (), workers: int = 1, **options: Any) -> Experiment:
+def experiment(source: Any, p: float | None = None, *, noise: Any = None, decoder: Any = None, postselect: Any = (), workers: int = 1, **options: Any) -> Experiment:
     """A noisy circuit with a decoder, ready for every method of `scalerqec.rare`.
 
     Args:
@@ -41,25 +40,18 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
             `noise` the circuit must bring its noise.
         decoder: See `scalerqec.decoding.Decoder`. None: PyMatching if it suits the circuit (with correlations if there are
             heralds of erasures), else BP+OSD, as for color codes and qLDPC codes.
-        postselect: What discards a shot: the number of a detector, if it fires, and the name of an observable, such as "L2", if the decoder
-            predicts it wrongly. The logical error rate is that of the other shots, for the other observables.
+        postselect: What discards a shot, one of these or a list: the number of a detector (in a list), if it fires; the tag of some detectors, such
+            as "flag", if any of them fires; the name of an observable, such as "L2", if the decoder predicts it wrongly; a function of the detection events
+            (bool array shots x detectors) that returns one bool for every shot, if it is True; or a condition of `scalerqec.postselection`, such as
+            more_than(1, "flag") or gap_below(10), if the decoder is not sure enough. The logical error rate is that of the other shots, for the other
+            observables, and `kept` in the answer is their share.
         workers: Number of processes.
         options: For circuits with leakage or gates such as T: `transitions`, `leaked_one` and `max_active`, see
             `scalerqec.leakage.experiment`.
 
     The attribute `noise` of the result says which noise is simulated.
     """
-    try:
-        given = tuple(postselect) if not isinstance(postselect, str) else operator.index(postselect)
-        numbers = np.asarray([d for d in given if not isinstance(d, str)])
-        postselect = (*(operator.index(d) for d in numbers.tolist()), *(str(d) for d in given if isinstance(d, str)))
-    except TypeError:
-        raise TypeError(f'postselect must be a list of detector numbers, and of observables such as "L0", not {postselect!r}') from None
-    if len(numbers) and numbers.dtype in (bool, np.uint8) or len({*postselect}) < len(postselect):
-        raise ValueError(
-            "postselect wants the numbers of detectors, each of them once, and no mask: np.flatnonzero(mask), "
-            "or np.flatnonzero(np.unpackbits(mask, bitorder='little')) if its bits are packed"
-        )
+    postselect = listed(postselect)
     if p is not None and not (isinstance(p, Real) and 0 <= p <= 1):
         raise ValueError(f"p must be a probability between 0 and 1, not {p!r}")
     if not (isinstance(workers, Integral) and workers >= 1):
@@ -115,6 +107,8 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         raise ValueError(f"{error}. By the way, {hint}") if hint else error
     if hint:
         warnings.warn(hint, stacklevel=2)
+    if not e.keeps_quiet:
+        warnings.warn("the post-selection discards a shot in which no fault happens. A condition says which shots are discarded, not which ones are kept", stacklevel=2)
     if not model and 0 < e.rates.max(initial=0) < 1e-13:  # Stim takes channels below 1e-16 for nothing, and there may be hundreds of them in one fault
         raise ValueError("all faults are less likely than 1e-13, which is too little for the error model that Stim makes for the decoder: ask for stronger noise, and use answer.at(scale)")
     e.noise = said
@@ -126,7 +120,7 @@ def _length(model: stim.DetectorErrorModel) -> int:
     return sum(line.repeat_count * _length(line.body_copy()) + 1 if isinstance(line, stim.DemRepeatBlock) else 1 for line in model)
 
 
-def _extended(circuit: str, decoder: Any, postselect: tuple[int, ...], workers: int, options: dict[str, Any]) -> Experiment:
+def _extended(circuit: str, decoder: Any, postselect: tuple, workers: int, options: dict[str, Any]) -> Experiment:
     """An experiment for a circuit with leakage or rotations."""
     from . import leakage
 

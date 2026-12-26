@@ -76,6 +76,8 @@ with `basis = "X"`. `construct_circuit()` raises `ValueError` then. If you want 
 
 ## The four schemes
 
+(These are the schemes of `StabCode`, for any stabilizer code. Every CSS code of `scalerqec.codes` and every `Program` have more of them, also schemes that you write yourself: [schemes.md](schemes.md).)
+
 In Standard, Flag and Shor all checks run in parallel. A round prepares the ancillas, couples them to the
 data in layers, undoes the preparation and measures them. Every layer is one time step with a TICK behind it,
 and no qubit is used twice in a time step.

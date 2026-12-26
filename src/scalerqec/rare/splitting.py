@@ -155,7 +155,7 @@ def splitting(
             done += together
 
     here, kept = [path.index(s) for s in scales], np.ones(len(path))
-    accepted = acceptance(whole, scales, seed) if whole.postselect else None
+    accepted = acceptance(whole, scales, seed, seconds) if whole.postselect else None
     if accepted is not None:
         kept[here] = [accepted.total(s)[0] for s in scales]
     met, rare = 1 << 30, far_rarer(experiment)  # the number of faults of the smallest failure
@@ -191,7 +191,7 @@ def splitting(
             relative = np.hypot(relative, np.sqrt(variance) / share)
             interval = divide(interval, accepted.interval(s))
         unmet = gamma_interval(0.0, 0.0, interval[0] * doubt[j] * typical[j] ** (smallest - expected[j]))[1] if smallest < expected[j] else 0.0
-        e = Estimate(*map(float, interval), "splitting", float(interval[0] * relative), run.shots, run.decodes, scale=s, possible=min(1.0, float(unmet)))
+        e = Estimate(*map(float, interval), "splitting", float(interval[0] * relative), run.shots, run.decodes, scale=s, possible=min(1.0, float(unmet)), acceptance=accepted if experiment.postselect else None)
         if whole is experiment:  # else the sum over all classes of faults decides
             e = allow_for_possible(replace(e, warnings=imprecise(experiment, e, (s,), rel_err) + hardly_met(e)), met)
         curve.append(e)

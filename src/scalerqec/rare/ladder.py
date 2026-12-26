@@ -91,7 +91,7 @@ def ladder(
     if shots is None and seconds is None and rel_err is None:
         shots = USUAL
     deadline = np.inf if seconds is None else start + seconds
-    run = Run(experiment, seed)
+    run = Run(experiment, seed, seconds)
     top, easy = _find_top(run, 0.4 * (seconds or np.inf))
     possible = np.inf if seconds is None else run.speed * experiment.workers * seconds  # lists that the time allows, roughly
     budget = min(np.inf if shots is None else shots, possible)

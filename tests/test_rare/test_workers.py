@@ -30,6 +30,9 @@ class Mine:
     def decode_batch(self, detectors):
         return self.matching.decode_batch(detectors)
 
+def many(detectors):
+    return detectors.sum(axis=1) > 8
+
 """
 
 
@@ -46,8 +49,9 @@ def test_a_script_needs_no_guard(tmp_path):
 
 
 @pytest.mark.parametrize("guard", [True, False])
-def test_a_decoder_from_the_script_needs_one(tmp_path, guard):
-    work = "print(rare.monte_carlo(rare.Experiment(circuit, Mine, workers=2), failures=1000).ler > 0)"
+@pytest.mark.parametrize("mine", ["Mine", "postselect=many"])
+def test_a_decoder_or_a_condition_from_the_script_needs_one(tmp_path, mine, guard):
+    work = f"print(rare.monte_carlo(rare.Experiment(circuit, {mine}, workers=2), failures=1000).ler > 0)"
     done = run(tmp_path, f'if __name__ == "__main__":\n    {work}' if guard else work)
     if guard:
         assert done.returncode == 0 and "True" in done.stdout, done.stderr

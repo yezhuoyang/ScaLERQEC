@@ -29,6 +29,11 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   over any finite group (quasi-cyclic and mitten codes among them), hypergraph products, stability experiments, Floquet and
   subsystem codes from their layers of measurements. `memory(rounds, "XZ")` counts the X and Z failures of all logical qubits in one shot,
   and `decoding.SeparateXZ` decodes the two kinds of checks apart, as many papers do. [docs/codes.md](docs/codes.md)
+- `scalerqec.schemes`: the checks of every CSS code can be measured with flags, verified cat states, superdense pairs of ancillas, or whole blocks
+  (Steane and Knill error correction): `code.memory(rounds, scheme="flag")`, `code.stability(...)` and `Program(scheme="flag")`. A gadget of your own is a function that writes its
+  circuit. The package proves with stabilizer flows that it measures the check and does nothing else, and finds all detectors. [docs/schemes.md](docs/schemes.md)
+- Post-selection on more than detectors: on tags (`postselect="flag"`), on functions of the detection events, and on the confidence of matching (`gap_below(10)`, the
+  complementary gap). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
   noise to some qubits. `threshold` finds, measures and fits a threshold. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical
@@ -51,7 +56,7 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `LinearNoiseModel.sample_until_accuracy` gives a logical error rate, or a polynomial, with a certified error for any noise that
   is linear in p. Histories with few faults are judged one by one, so they cost no statistical error. A model accepts a
   `stim.Circuit`, its text or a path. Estimates have the new fields `unseen_failure_bound` and `reliable`.
-- Post-selection on detectors, any number of observables, and any decoder (PyMatching, also with correlations, BP+OSD, those of
+- Post-selection, any number of observables, and any decoder (PyMatching, also with correlations, BP+OSD, those of
   sinter, your own) in all methods. A shot fails if one of its observables is predicted wrongly. Heralded erasures are decoded with
   the matching that uses the heralds. A decoder that does not always give the same answer for the same detectors is noticed, and then
   used with plain Monte Carlo only.

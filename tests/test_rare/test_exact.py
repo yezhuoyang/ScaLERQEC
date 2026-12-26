@@ -18,7 +18,7 @@ def test_exact_agrees_with_the_law_of_the_outcomes():
     """Exclusive faults, coins, constant flips, post-selection, several observables, any decoder."""
     grouped = 0
     for seed in range(120):
-        case = RandomCase(seed, coins=seed % 3 == 0, postselect=seed % 2 == 0)
+        case = RandomCase(seed, coins=seed % 3 == 0, postselect=seed % 2 == 0, conditions=seed % 5 < 2)
         experiment = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         grouped += experiment.table.group.any()
         referee = Exact(experiment)
@@ -30,7 +30,7 @@ def test_exact_agrees_with_the_law_of_the_outcomes():
 def test_failure_spectrum_agrees_with_all_lists():
     tested = 0
     for seed in range(200, 240):
-        case = RandomCase(seed, coins=seed % 2 == 0, postselect=True)
+        case = RandomCase(seed, coins=seed % 2 == 0, postselect=True, conditions=seed % 3 == 0)
         experiment = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         if len(experiment.rates) <= 7:
             np.testing.assert_allclose(Exact(experiment).f(3), spectrum(case, experiment.table, 3), atol=1e-14)

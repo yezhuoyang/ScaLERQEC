@@ -22,17 +22,18 @@ from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
 from numbers import Integral, Real
-from typing import TYPE_CHECKING, Any, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
 import numpy as np
 from scipy.special import ndtri
 
 from .decoding import Guesses
 from .inputs import _duration, experiment
+from .postselection import Discard
 from .rare.chains import chains_of
 from .rare.cross_check import METHODS, _distance
-from .rare.estimate import Z95, AtScale, Estimate, Spectrum, Stratum, gamma_interval, poisson_weights
 from .rare.elimination import Elimination
+from .rare.estimate import Z95, AtScale, Estimate, Share, Spectrum, Stratum, gamma_interval, poisson_weights
 from .rare.exact import Exact
 from .rare.experiment import Experiment
 from .rare.min_weight import _kinds
@@ -171,16 +172,14 @@ class Answer(Estimate):
     decoder: str = ""
     decoder_reason: str = ""  # why it is not PyMatching, if nobody asked for another decoder
     unscaled: str = ""  # noise that is the same at all scales
-    postselect: tuple[int | str, ...] = ()  # the detectors and observables that discard a shot
+    postselect: tuple[int | str | Discard, ...] = ()  # the detectors, observables and conditions that discard a shot
     others: tuple[Estimate, ...] = ()  # what other methods found, at scales at which this one says little
     doubt: tuple[float, float] = (1.0, 1.0)  # factors on the two ends of the interval because a check failed
 
     @property
-    def kept(self) -> float | None:
-        """The share of the shots that the post-selection keeps at this scale, if the method knows it."""
-        if self.acceptance is not None:
-            return float(self.acceptance.total(self.scale)[0])
-        return self.details["kept"] / (self.shots or 1) if "kept" in self.details else None  # `exact` has no shots, but knows the share itself
+    def kept(self) -> Share | None:
+        """The share of the shots that the post-selection keeps at this scale, with its 95 % interval `kept.low` to `kept.high`. Without post-selection it is 1."""
+        return super().kept if self.postselect else Share(1, 1, 1)
 
     def at(self, scale: float) -> Answer:
         """The answer for all fault rates times `scale`, from the same run and with the same decoder."""
@@ -222,10 +221,15 @@ class Answer(Estimate):
         head = head if self.scale == 1 else f"at {self.scale:g} times the noise: {head}"
         lines = [head, *warnings, f"method: {self.method}. {self.reason}", *(f"check: {check}" for check in self.checks)]
         because = self.decoder_reason and f" ({self.decoder_reason})"
-        names = sum(isinstance(x, str) for x in self.postselect)
-        what = " and ".join(f"{n} {one}{'s' * (n > 1)}" for n, one in ((len(self.postselect) - names, "detector"), (names, "observable")) if n)
-        selected = f"post-selection on {what}{'' if self.kept is None else f', which keeps {_percent(self.kept)} of the shots'}; "
-        return "\n  ".join([*lines, f"noise: {self.noise}; decoder: {self.decoder}{because}; {selected if self.postselect else ''}{_duration(self.seconds)}"])
+        selected = f"{self._selected()}; " if self.postselect else ""
+        return "\n  ".join([*lines, f"noise: {self.noise}; decoder: {self.decoder}{because}; {selected}{_duration(self.seconds)}"])
+
+    def _selected(self) -> str:
+        """What the post-selection was, and which share of the shots it keeps."""
+        numbers = [(sum(isinstance(x, kind) for x in self.postselect), one) for kind, one in ((int, "detector"), (str, "observable"))]
+        what = [f"{n} {one}{'s' * (n > 1)}" for n, one in numbers if n] + [str(x) for x in self.postselect if isinstance(x, Discard)]
+        text, kept = "post-selection on " + " and ".join(filter(None, [", ".join(what[:-1]), what[-1]])), self.kept
+        return text if kept is None else f"{text}, which keeps {kept.text(100, ' %')} of the shots"
 
     __repr__ = __str__
 
@@ -238,7 +242,7 @@ def logical_error_rate(
     decoder: Any = None,
     rel_err: float | None = 0.05,
     seconds: float | None = 60.0,
-    postselect: Iterable[int | str] = (),
+    postselect: Any = (),
     scales: Sequence[float] = (1.0,),
     workers: int = 1,
     seed: int = 0,
@@ -960,7 +964,8 @@ def _first_shot(e: Experiment, seconds: float) -> None:
         n = int(e.total_rate) + 1
         rows = e._render(e.draw(np.random.default_rng(0), 8 * n), np.full(8, n, np.uint32), np.arange(8, dtype=np.uint64) if e.seeded else None)
         det = e._split(rows)[0]
-        e.decoder(det[det.any(axis=1) & ~(det & e._discard).any(axis=1)][:1], again=True)
+        det = e._for_decoder(det[e._passes(det)])
+        e.decoder(det[det.any(axis=1)][:1], again=True)
     time.sleep(seconds)
 
 

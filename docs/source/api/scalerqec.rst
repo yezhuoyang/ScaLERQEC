@@ -43,6 +43,14 @@ scalerqec.codes module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.confidence module
+---------------------------
+
+.. automodule:: scalerqec.confidence
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoding module
 -------------------------
 
@@ -83,6 +91,22 @@ scalerqec.leakage module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.logical module
+------------------------
+
+.. automodule:: scalerqec.logical
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.postselection module
+------------------------------
+
+.. automodule:: scalerqec.postselection
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.qepg module
 ---------------------
 
@@ -95,6 +119,14 @@ scalerqec.sampling module
 -------------------------
 
 .. automodule:: scalerqec.sampling
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.schemes module
+------------------------
+
+.. automodule:: scalerqec.schemes
    :members:
    :show-inheritance:
    :undoc-members:

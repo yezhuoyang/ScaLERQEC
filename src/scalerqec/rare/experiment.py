@@ -11,7 +11,6 @@ for every noise model, and f(n) does not change when all rates are scaled togeth
 
 from __future__ import annotations
 
-import re
 import time
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
@@ -23,6 +22,7 @@ import numpy as np
 
 from .. import _engine
 from ..decoding import Decoder
+from ..postselection import resolved
 from ..sampling import CircuitLike, FaultModel, circuit_text
 from . import workers as processes
 
@@ -48,8 +48,10 @@ class Experiment:
     """Shots of a circuit, judged by a decoder.
 
     A shot fails when the decoder predicts any observable wrongly. What is listed in `postselect` discards shots, and a discarded shot
-    does not count as a failure: the number of a detector if it fires, and the name of an observable, such as "L2", if the decoder predicts
-    it wrongly. This is for logical outcomes that are known beforehand, such as those of a distillation. They are compared after correction.
+    does not count as a failure: the number of a detector if it fires, the tag of some detectors, such as "flag", if any of them fires, and the
+    name of an observable, such as "L2", if the decoder predicts it wrongly. The last is for logical outcomes that are known beforehand, such as those
+    of a distillation: they are compared after correction. A condition is a function of all detection events, or of what the decoder makes of
+    them: see `scalerqec.postselection`.
 
     Faults that neither the decoder nor the observables nor the post-selection can see are left out:
     `table`, `rates` and `total_rate` describe the others. (Matching does not use the detectors of the
@@ -61,10 +63,10 @@ class Experiment:
 
     cancels = True  # two equal faults without a group cancel each other, so a shot depends only on the set that remains
 
-    def __init__(self, circuit: CircuitLike, decoder: Any = None, *, postselect: Iterable[int | str] = (), workers: int = 1):
+    def __init__(self, circuit: CircuitLike, decoder: Any = None, *, postselect: Any = (), workers: int = 1):
         self.text = circuit_text(circuit)
         self.decoder = decoder if isinstance(decoder, Decoder) else Decoder(self.text, decoder)
-        self.postselect = tuple(postselect)
+        self.postselect = resolved(postselect, self.text)
         self.workers = workers
         self._pool: ProcessPoolExecutor | None = None
         self._compile()
@@ -77,8 +79,7 @@ class Experiment:
         detectors = self.model.num_detectors
         if self.decoder.num_detectors != detectors or self.decoder.num_observables != self.model.num_observables:
             raise ValueError("the decoder was built for a circuit with other detectors or observables")
-        discard = self._select(detectors, self.model.num_observables)
-        self.sees = self.decoder.sees | discard  # detectors that can change the outcome of a shot
+        self.sees = self.decoder.sees | self._select(detectors, self.model.num_observables)  # detectors that can change the outcome of a shot
         self.table = table = _restrict(self.model.table, self.sees)
         self.rates, self.total_rate = table.rate, float(table.rate.sum())
         self._sampler: _engine.Sampler | None = None
@@ -96,8 +97,8 @@ class Experiment:
                 row[bit // 64] ^= np.uint64(1 << bit % 64)
 
     def _select(self, detectors: int, observables: int) -> np.ndarray:
-        """Reads `postselect`. Returns which detectors discard a shot."""
-        numbers = [[x for x in self.postselect if not isinstance(x, str)], [int(x[1:]) if re.fullmatch(r"L\d+", x) else -1 for x in self.postselect if isinstance(x, str)]]
+        """Reads `postselect`. Returns which detectors it looks at."""
+        numbers = [[x for x in self.postselect if isinstance(x, int)], [int(x[1:]) for x in self.postselect if isinstance(x, str)]]
         masks = np.zeros(detectors, bool), np.zeros(observables, bool)
         for mine, mask, what in zip(numbers, masks, ("a detector", 'an observable, such as "L0",')):
             if any(not 0 <= i < len(mask) for i in mine):
@@ -107,7 +108,10 @@ class Experiment:
             raise ValueError("postselect names all observables, so none is left that can fail")
         self._discard, checks = (np.packbits(mask, bitorder="little") for mask in masks)
         self._checks = checks if checks.any() else None  # observables that discard a shot
-        return masks[0]
+        conditions = [x for x in self.postselect if not isinstance(x, (int, str))]
+        self._conditions, seen = zip(*(x.on(self.text, self.decoder) for x in conditions)) if conditions else ((), ())
+        self.slow_to_keep = self._checks is not None or any(x.decodes for x in conditions)  # whether it takes the decoder to tell which shots are kept
+        return np.logical_or.reduce([masks[0], *seen])
 
     @property
     def seeded(self) -> bool:
@@ -147,7 +151,7 @@ class Experiment:
         return self._judge(self._render(events, np.asarray(counts, np.uint32), seeds))
 
     def accepts(self, events: np.ndarray, counts: np.ndarray, seeds: np.ndarray | None = None) -> np.ndarray:
-        """Whether each shot (given as in `fails`) survives post-selection. It is decoded only if observables discard shots."""
+        """Whether each shot (given as in `fails`) survives post-selection. It is decoded only if it must be (`slow_to_keep`)."""
         return self._kept(self._render(events, np.asarray(counts, np.uint32), seeds))
 
     def judge(self, events: np.ndarray, counts: np.ndarray, seeds: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
@@ -174,6 +178,12 @@ class Experiment:
         fails, stays = self._quiet if quiet else (False, False)
         failed, kept = self._verdicts(rows, may_guess=True)
         return int(failed.sum()) + quiet * fails, int(kept.sum()) + quiet * stays
+
+    @property
+    def keeps_quiet(self) -> bool:
+        """Whether the conditions of the post-selection let a shot pass in which no fault happens."""
+        row = self._render(np.zeros(0, np.uint32), np.zeros(1, np.uint32), np.zeros(1, np.uint64))
+        return not any(discards(self._split(row)[0])[0] for discards in self._conditions)
 
     @cached_property
     def _quiet(self) -> tuple[bool, bool]:
@@ -203,27 +213,38 @@ class Experiment:
     def _verdicts(self, rows: np.ndarray, may_guess: bool = False) -> tuple[np.ndarray, np.ndarray]:
         """Whether each shot is kept and fails, and whether it is kept. Those that a detector discards are not decoded."""
         det, obs = self._split(rows)
-        kept = ~(det & self._discard).any(axis=1)
+        kept = self._passes(det)
         some = slice(None) if kept.all() else kept.copy()
-        wrong, failed = self.decoder.mistakes(det[some], obs[some], may_guess=may_guess), np.zeros(len(rows), bool)
+        wrong, failed = self.decoder.mistakes(self._for_decoder(det[some]), obs[some], may_guess=may_guess), np.zeros(len(rows), bool)
         if self._checks is not None:
             stays = ~(wrong & self._checks).any(axis=1)
             kept[some], wrong = stays, wrong * stays[:, None]
         failed[some] = wrong.any(axis=1)
         return failed, kept
 
+    def _passes(self, det: np.ndarray) -> np.ndarray:
+        """Whether neither a detector nor a condition discards each shot."""
+        kept = ~(det & self._discard).any(axis=1)
+        for discards in self._conditions:
+            kept[kept] = ~discards(det[kept])
+        return kept
+
+    def _for_decoder(self, det: np.ndarray) -> np.ndarray:
+        """Without the detectors that only conditions look at: a decoder may refuse what it cannot explain. (Other detectors that it does not know have discarded the shot.)"""
+        return det & np.packbits(self.decoder.sees, bitorder="little") if self._conditions else det
+
     def _kept(self, rows: np.ndarray) -> np.ndarray:
-        return ~(self._split(rows)[0] & self._discard).any(axis=1) if self._checks is None else self._verdicts(rows)[1]
+        return self._passes(self._split(rows)[0]) if self._checks is None else self._verdicts(rows)[1]
 
     def _judge(self, rows: np.ndarray, may_guess: bool = False) -> np.ndarray:
         return self._verdicts(rows, may_guess)[0]
 
     def _judge_all(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         det, obs = self._split(rows)
-        alarms = np.bitwise_count(det & self._discard).sum(axis=1, dtype=np.int64)
+        alarms = sum((discards(det) for discards in self._conditions), np.bitwise_count(det & self._discard).sum(axis=1, dtype=np.int64))
         out = alarms > 0
         wrong = np.zeros_like(obs)
-        wrong[~out] = self.decoder.mistakes(det[~out], obs[~out])
+        wrong[~out] = self.decoder.mistakes(self._for_decoder(det[~out]), obs[~out])
         if out.any():
             wrong[out] = _mistakes(self.decoder, det[out] & np.packbits(self.decoder.sees, bitorder="little"), obs[out])
         if self._checks is not None:
@@ -343,7 +364,7 @@ def _restrict(table: _engine.FaultTable, keep: np.ndarray) -> _engine.FaultTable
     )  # fmt: skip
 
 
-def _rebuild(kind: type, text: str, decoder: Decoder, postselect: tuple[int | str, ...]) -> Experiment:
+def _rebuild(kind: type, text: str, decoder: Decoder, postselect: tuple) -> Experiment:
     return kind(text, decoder, postselect=postselect)
 
 

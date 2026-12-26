@@ -33,18 +33,18 @@ class Plan:
         return sum(1 << i for i, row in enumerate(self.rows) if (bits & row).bit_count() & 1)
 
 
-def plan(faults: Sequence[Sequence[int]], closing: Sequence[int], others: Sequence[int] = (), max_bits: int = 25, rounds: int = 4) -> Plan:
+def plan(faults: Sequence[Sequence[int]], closing: Sequence[int], others: Sequence[int] = (), max_bits: int = 25, rounds: int = 4, quick: float | None = None) -> Plan:
     """A good order and a good basis.
 
     faults: the bits that each fault flips, as binary numbers; more than one if it does one of several things. closing: the numbers of the bits that are closed.
-    others: those of the bits that stay. If the bits as they are do not need more than `max_bits` open ones and little time, no better basis is looked for.
+    others: those of the bits that stay. If the bits as they are do not need more than `max_bits` open ones and less work than `quick`, no better basis is looked for.
     """
     given = [1 << bit for bit in (*closing, *others)]
     best = _with_rows(faults, given, len(closing))
     for start in ("this order", "the order of the circuit"):
         last, now = np.inf, best
         for _ in range(rounds):
-            if best.work < QUICK and best.width <= max_bits:
+            if best.work < (QUICK if quick is None else quick) and best.width <= max_bits:
                 return best
             order = [i for _, new in now.steps for i in new] if start == "this order" and now.steps else range(len(faults))
             start = "this order"
