@@ -11,7 +11,7 @@ import numpy as np
 from scipy.special import ndtri
 
 from .ansatz import ansatz
-from .estimate import Z95, Estimate, Stratum, sensible
+from .estimate import UNMEASURED, Z95, Estimate, Stratum, sensible
 from .exact import Exact
 from .experiment import Experiment
 from .importance import importance
@@ -71,6 +71,7 @@ class Report:
 
     @property
     def disagreements(self) -> list[Comparison]:
+        """The comparisons in which |z| is above `limit`."""
         return [c for c in self.comparisons if abs(c.z) > self.limit]
 
     @property
@@ -80,6 +81,7 @@ class Report:
 
     @property
     def verdict(self) -> str:
+        """In words: do the methods agree, how sharp is this test, and what can all have missed?"""
         if not self.comparisons:
             return "nothing could be compared: fewer than two methods gave a result"
         if self.disagreements:
@@ -113,6 +115,7 @@ class Report:
         text = (
             f"consistent: the largest |z| of {len(self.comparisons)} is {abs(worst.z):.1f} "
             f"({worst.first} and {worst.second}, {worst.where}); {self.limit:.1f} would be too much"
+            + self._missing()
         )
         # How sharp the test is: the most precise pair at each scale, if possible one that shares no
         # strata.
@@ -135,6 +138,31 @@ class Report:
         return (
             text
             + f". At scale {s:g} the sharpest test, {a} against {b}, would not have shown a difference below {size}"
+        )
+
+    def _missing(self) -> str:
+        """What no method excludes, if it is more than a small part of the logical error rate.
+
+        Methods that start from the failures at stronger noise can all miss the same ones.
+        """
+        found: list[tuple[float, float, float]] = []
+        for s in self.scales:
+            results = list(self._evidence(s).values())
+            if any(e.possible > UNMEASURED * e.ler for e in results):
+                best = min(results, key=lambda e: e.rel_err)
+                # a small `possible` is already in the interval
+                most = min(
+                    e.high + (e.possible if e.possible > UNMEASURED * e.ler else 0.0)
+                    for e in results
+                )
+                if (more := most - best.ler) > UNMEASURED * best.ler:
+                    found.append((more / best.ler if best.ler else np.inf, more, s))
+        if not found:
+            return ""
+        _, more, s = max(found)
+        return (
+            ". But none of them excludes failures with fewer faults than those that were met: at "
+            f"scale {s:g} they could add up to {min(more, 1.0):.1e}"
         )
 
     def _evidence(self, scale: float | None = None) -> dict[str, Estimate]:
@@ -223,10 +251,10 @@ def cross_check(
 
     `methods` are names from "exact", "monte_carlo", "ladder", "min_weight", "splitting",
     "importance", "stratified", "sectors" and "ansatz". By default all are used that can say
-    something about this circuit: exact if there are at most 20 detectors and observables,
-    min_weight if the decoder is matching, sectors if there are T gates and every detector discards
-    the shot, Monte Carlo if it can expect ten failures. The ansatz is an extrapolation, so it must
-    be asked for, and it does not count in the verdict.
+    something about this circuit: exact if there are at most 22 detectors and observables, sectors
+    if there are T gates and every detector discards the shot, Monte Carlo if it can expect ten
+    failures. The ansatz is an extrapolation, so it must be asked for, and it does not count in the
+    verdict.
     """
     scales = tuple(scales)
     sensible(scales, seconds=seconds)
@@ -261,7 +289,7 @@ def cross_check(
     for name in names:
         try:
             if name == "exact":
-                report.estimates[name] = _exact(experiment, scales)
+                report.estimates[name] = _exact(experiment, scales, share)
             elif name == "monte_carlo":
                 if methods is None:
                     _check_monte_carlo(
@@ -297,9 +325,9 @@ def cross_check(
     return report
 
 
-def _exact(experiment: Experiment, scales: tuple[float, ...]) -> Estimate:
+def _exact(experiment: Experiment, scales: tuple[float, ...], seconds: float) -> Estimate:
     start, before = time.perf_counter(), experiment.decoder.decoded
-    referee = Exact(experiment, max_bits=20)
+    referee = Exact(experiment, seconds=seconds)
     curve = [
         Estimate(ler, ler, ler, "exact", 0.0, scale=s) for s in scales for ler in [referee.ler(s)]
     ]
@@ -346,17 +374,27 @@ def _distance(a: Estimate | Stratum, b: Estimate | Stratum) -> float:
     x, y = (e.ler if isinstance(e, Estimate) else e.f for e in (a, b))
     if abs(x - y) <= 1e-9 * max(x, y):  # also two exact values that differ by rounding
         return 0.0
-    # nothing was found, only an upper limit: how surprising is that if the other result is right?
     if min(x, y) <= 0:
-        limit, other = (a.high, y) if x <= 0 else (b.high, x)
-        # 3.69 expected failures are the 95 % limit
-        surprise = (
-            float(-ndtri(max(np.exp(-3.69 * other / limit), 1e-300) / 2)) if limit > 0 else np.inf
-        )
-        return -surprise if x <= 0 else surprise
+        return -_surprise(a, b) if x <= 0 else _surprise(b, a)
     sign = 1 if x > y else -1
     error = np.hypot(_side(a, -sign), _side(b, sign))
     return float(np.log(x / y) / error) if error > 0 else sign * np.inf
+
+
+def _surprise(nothing: Estimate | Stratum, other: Estimate | Stratum) -> float:
+    """How far `other` is from a result that has found nothing and has only an upper limit.
+
+    The truth can be smaller than `other`, too: the value counts that fits best to both.
+    """
+    value = other.ler if isinstance(other, Estimate) else other.f
+    if nothing.high <= 0:
+        return np.inf
+    if np.isinf(error := _side(other, -1)):
+        return 0.0
+    away = np.linspace(0, 10, 1001)  # standard errors
+    # 3.69 expected failures are the 95 % limit
+    unseen = np.exp(-3.69 * value * np.exp(-error * away) / nothing.high)
+    return float(np.hypot(ndtri(np.maximum(unseen, 1e-300) / 2), away).min())
 
 
 def _width(a: Estimate, b: Estimate) -> float:

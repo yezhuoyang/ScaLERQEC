@@ -65,7 +65,7 @@ noise scale 0.1
   importance             -1.1        -1.0        +0.5
   stratified             -1.0        -1.0        +1.1        +0.6
 16 comparisons of f(n) = P(failure | n fault events): largest |z| 2.0 (ladder and stratified, f(7))
-no result from exact: 73 detectors and observables are too many for the exact method (limit 20)
+no result from exact: 73 detectors and observables are too many for the exact method (limit 22)
 All methods use the same fault table and the same decoder: an error there would go unnoticed.
 verdict: consistent: the largest |z| of 41 is 2.0 (ladder and stratified, f(7)); 3.7 would be too much. At scale 0.1 the sharpest test, ladder against min_weight, would not have shown a difference below 1.8 %
 ```
@@ -282,7 +282,8 @@ else matters at weak noise. What the methods do about this:
   it can be very wide.
 
 What to do about such a warning: more shots make the number smaller, and `cross_check` lets methods that start in different
-ways look for the same failures.
+ways look for the same failures. But `ladder`, `splitting` and `importance` all begin with failures at stronger noise. They can
+all miss a kind that is hidden there by a more frequent one.
 
 ## Reading a report
 
@@ -294,6 +295,8 @@ error, which is taken from those sides of the two intervals that face each other
   grows with the number of pairs, from 3.3 for 10 to 3.9 for 100.
 * "Consistent" can also mean that the errors are too large to see anything. The verdict therefore says which difference the
   best pair would have shown.
+* "Consistent" does not mean that nothing is missing. If no method can exclude failures with fewer faults than those that
+  were met, the verdict says how much they could add.
 * If methods disagree, do not take the average. If one method disagrees and all others agree, the verdict names it. The
   usual reason is a kind of failure that `importance` or `splitting` missed. The warnings and the wider intervals tell more.
 * `ladder`, `min_weight` and `stratified` take the lowest f(n) from the same enumeration. For small codes at low noise

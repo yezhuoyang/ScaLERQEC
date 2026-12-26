@@ -8,7 +8,7 @@ import pytest
 
 from scalerqec.rare import Estimate, Exact, Experiment, Report, ansatz, cross_check, ladder
 from scalerqec.rare.cross_check import Comparison
-from scalerqec.rare.estimate import Stratum
+from scalerqec.rare.estimate import Stratum, binomial_interval
 
 from .small import SlowComputer, coin_toss, repetition, surface
 
@@ -180,6 +180,34 @@ def test_scores_are_differences_of_logarithms():
     )
 
 
+def test_nothing_against_a_single_failure_is_no_disagreement():
+    """The single one says little about the rate: with 95 % it is 0.025 to 5.6 times as large."""
+    nothing = Estimate(0.0, 0.0, 3e-3, "none")
+    single = Estimate(9.7e-3, 2.5e-4, 5.3e-2, "one", 9.7e-3)
+    assert -2.5 < module._distance(nothing, single) < -1
+    assert module._distance(single, nothing) == -module._distance(nothing, single)
+    # A result with a small error differs as much as an exact value, and one without any lower
+    # limit not at all
+    assert module._distance(nothing, estimate(9.7e-3, 0.01)) == pytest.approx(
+        module._distance(nothing, estimate(9.7e-3, 1e-9)), rel=0.02
+    )
+    assert module._distance(nothing, dataclasses.replace(single, low=0.0)) == 0
+
+
+def test_single_failures_give_no_false_alarms():
+    """Two runs with the same true rate. Sometimes the short one has met a failure and the long one
+    has not.
+    """
+    rng, alarms, runs = np.random.default_rng(3), 0, 4000
+    for met in rng.poisson([0.05, 1.0], (runs, 2)).tolist():
+        a, b = (
+            Estimate(k / n, *binomial_interval(k, n), "a")
+            for k, n in zip(met, (1_000_000, 20_000_000))
+        )
+        alarms += abs(module._distance(a, b)) > 2.58
+    assert alarms / runs < 0.01
+
+
 def test_errors_beyond_all_bounds_are_readable():
     text = str(
         Report(
@@ -213,6 +241,27 @@ def test_verdict_says_how_sharp_the_test_is():
     assert "would not have shown a difference below a factor of 1.7" in verdict(0.2)
     assert "the errors are so large that this means little" in verdict(1.0)
     assert "fewer than two methods" in Report({"a": estimate(1, 1)}, (1.0,)).verdict
+
+
+def test_verdict_repeats_what_all_methods_may_have_missed():
+    """Methods that start from the failures at stronger noise can miss the same ones."""
+
+    def verdict(*possible, exact=False, scales=(1.0,)):
+        results = {
+            name: dataclasses.replace(estimate(1e-10, 0.02, name), possible=x)
+            for name, x in zip("abc", possible)
+        }
+        if exact:
+            results["exact"] = Estimate(1e-10, 1e-10, 1e-10, "exact", 0.0)
+        return Report(results, scales, [Comparison("a", "b", 0.5, "scale 1")]).verdict
+
+    text = verdict(2e-7, 1e-8, 3e-7)
+    assert text.startswith("consistent")
+    assert "none of them excludes failures with fewer faults than those that were met" in text
+    assert "at scale 1 they could add up to 1.0e-08" in text
+    # One method that has excluded them is enough, and a small part is in the intervals
+    for excluded in (verdict(2e-7, 0.0), verdict(1e-12, 1e-12), verdict(2e-7, 1e-8, exact=True)):
+        assert excluded.startswith("consistent") and "excludes" not in excluded
 
 
 def test_strata_are_compared_too(by_shots):
