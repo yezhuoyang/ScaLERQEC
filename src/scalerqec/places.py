@@ -204,6 +204,12 @@ class Places:
         return found
 
     @cached_property
+    def links(self) -> list[tuple[int, int]]:
+        """The pairs of qubits between which there are gates."""
+        gates = (op for op in self.circuit if (data := stim.gate_data(op.name)).is_two_qubit_gate and not data.is_noisy_gate)
+        return sorted({(min(a, b), max(a, b)) for op in gates for a, b in ([t.value for t in g] for g in op.target_groups() if all(t.is_qubit_target for t in g))})
+
+    @cached_property
     def positions(self) -> np.ndarray:
         """Where to draw the qubits, [qubits, 2]: the coordinates in the circuit, or a drawing in which qubits that interact are close to each other. If only
         a few have no coordinates, they are in a row below the others."""
@@ -214,8 +220,7 @@ class Places:
             left, below = min(x for x, _ in given.values()), max(y for _, y in given.values()) + 1
             given |= {q: [left + i, below] for i, q in enumerate(lost)}
             return np.array([given.get(q, (0.0, 0.0)) for q in range(self.number)], float)
-        links = {tuple(sorted(t.value for t in g)) for op in self.circuit if stim.gate_data(op.name).is_two_qubit_gate and not stim.gate_data(op.name).is_noisy_gate for g in op.target_groups() if all(t.is_qubit_target for t in g)}
-        return draw(self.number, np.array(sorted(links), np.int64).reshape(-1, 2), used)
+        return draw(self.number, np.array(self.links, np.int64).reshape(-1, 2), used)
 
 
 def _match(whole: _engine.FaultTable, e: Experiment) -> np.ndarray:

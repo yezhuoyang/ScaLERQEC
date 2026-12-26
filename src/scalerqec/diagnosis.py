@@ -27,13 +27,12 @@ is a core: without any of its faults, the decoder would have been right. The cor
 
 from __future__ import annotations
 
-import json
 import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
+from functools import cached_property
 from numbers import Real
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -42,7 +41,9 @@ from scipy import sparse
 from .auto import Answer, logical_error_rate
 from .inputs import experiment
 from .logical import Program
+from .pages import Shown
 from .places import Fault, Places
+from .rare.estimate import next_one
 from .rare.experiment import Experiment
 from .rare.failures import Sample, failing_shots, kept_shots
 from .rare.strata import TooLittleTime
@@ -104,7 +105,7 @@ class Change:
 
     ler: float
     factor: float
-    error: float  # the relative standard error of `factor`
+    error: float  # the relative standard error of `factor`, with an allowance for shots that have more faults than all in the sample
     kept: float | None = None  # the share of the shots that the post-selection keeps
 
     @property
@@ -122,7 +123,7 @@ class Change:
 
 
 @dataclass
-class Diagnosis:
+class Diagnosis(Shown):
     """What `diagnose` has found. Print it, `save` it as a page, or ask `what_if`.
 
     Attributes:
@@ -166,6 +167,11 @@ class Diagnosis:
         """The share of the shots that the post-selection keeps, if there is one."""
         return None if self.kept is None else self.answer.kept
 
+    @cached_property
+    def _mixture(self) -> tuple[Any, np.ndarray]:
+        """What every column of the table of faults consists of, by kinds, and how often it happens."""
+        return self.places.share(self.places.kind, len(self.places.kinds)), np.bincount(self.places.column, self.places.rate, self.places.columns)
+
     def what_if(self, noise: Mapping[str, float] | float) -> Change:
         """The logical error rate if some kinds of noise had other strengths, from the shots that were already sampled and with the same decoder.
 
@@ -178,9 +184,8 @@ class Diagnosis:
             raise ValueError(f"there is no noise with the name {unknown[0]!r}: the kinds are {', '.join(names)}")
         if not all(isinstance(a, Real) and 0 <= a < np.inf for a in noise.values()):
             raise ValueError("the factors for the noise must be numbers that are not negative")
-        kinds = self.places.kinds
-        factor = self.places.share(self.places.kind, len(kinds)) @ np.array([float(noise.get(name, 1.0)) for name in kinds])
-        rates = np.bincount(self.places.column, self.places.rate, self.places.columns)
+        share, rates = self._mixture
+        factor = share @ np.array([float(noise.get(name, 1.0)) for name in self.places.kinds])
         with np.errstate(divide="ignore"):
             logs = np.log(factor)
         less = float(rates @ (factor - 1))
@@ -193,6 +198,8 @@ class Diagnosis:
         else:
             ratio *= np.exp(-less)
         return Change(*map(float, (self.answer.ler * ratio, ratio, error)), None if kept is None else float(kept))
+
+    _view, _title = "diagnosis", "Why it fails: a ScaLERQEC diagnosis"
 
     def __str__(self) -> str:
         a, width = self.answer, max(5, *(len(part.name) for part in self.budget))
@@ -239,6 +246,7 @@ class Diagnosis:
             "budget": [self._row(part) for part in self.budget],
             "selection": {name: _short(x) for name, x in self.selection.items()},
             "qubits": qubits,
+            "links": [[*pair] for pair in places.links],
             "rounds": [{"name": part.name, **_numbers(part)} for part in self.rounds],
             "steps": [{"name": part.name, **_numbers(part)} for part in self.steps],
             "blocks": [{"name": part.name, "qubits": self.groups[part.name], **_numbers(part)} for part in self.blocks],
@@ -266,18 +274,6 @@ class Diagnosis:
             return {"family": sample.family[chosen].tolist(), "faults": [np.sort(which[sample.events[sample.shot(i)]]).tolist() for i in chosen]}
 
         return {"kinds": self.places.kinds, "mixtures": mixtures.round(3).tolist(), "rates": [_short(r) for r in rates], "failing": shots(self.sample), "kept": None if self.kept is None else shots(self.kept)}
-
-    def to_json(self) -> str:
-        return json.dumps(self.to_dict(), separators=(",", ":"), allow_nan=False)
-
-    def save(self, path: str | Path) -> Path:
-        """Writes an interactive page (.html), the same as numbers (.json) or the summary (.txt), and returns the path."""
-        path = Path(path)
-        text = {".html": lambda: page(self), ".json": self.to_json, ".txt": lambda: str(self) + "\n"}.get(path.suffix.lower())
-        if text is None:
-            raise ValueError(f"a diagnosis can be saved as .html, .json or .txt, not as {path.suffix or path.name!r}")
-        path.write_text(text(), encoding="utf-8")
-        return path
 
 
 def diagnose(
@@ -315,7 +311,8 @@ def diagnose(
             answer = logical_error_rate(e, seconds=seconds / 3, rel_err=0.03, seed=seed)
         if not answer.ler > 0:
             raise ValueError("no failure is known, so there is nothing to explain: give more seconds, or look at stronger noise")
-        return examine(e, answer, seconds - (time.perf_counter() - start), seed, groups)
+        left = max(0.6 * seconds, seconds - (time.perf_counter() - start))  # worker processes may have needed much of it to start
+        return examine(e, answer, left, seed, groups)
     finally:
         if e is not source:
             e.close()
@@ -366,14 +363,21 @@ def examine(e: Experiment, answer: Answer, seconds: float, seed: int = 0, groups
 
 
 def _reweighted(sample: Sample, logs: np.ndarray) -> tuple[float, float]:
-    """The mean over the shots of the product of the factors of their faults, and its relative standard error."""
+    """The mean over the shots of the product of the factors of their faults, and its relative standard error.
+
+    For much stronger noise, the shots that would matter most have more faults than any in the sample. Their scatter does not show this, but the largest products
+    do: `next_one` tells from their tail how large the next one could be, and the error allows for it."""
     total = np.zeros(len(sample))
     np.add.at(total, sample.rows, logs[sample.events])
     values = np.exp(total)
-    if (values == values[0]).all():
+    if np.ptp(values) <= 1e-9 * values[0]:
         return float(values[0]), 0.0
     mean, error = sample.mean(values)
-    return float(mean[0]), float(error[0] / mean[0]) if mean[0] > 0 else np.inf
+    if not mean[0] > 0:
+        return float(mean[0]), np.inf
+    each = sample.weights * values
+    more = next_one(np.partition(each, -min(len(each), 1000))[-1000:], len(each))[0]
+    return float(mean[0]), float(np.hypot(error[0], more) / mean[0])
 
 
 def _spread(weights: np.ndarray, size: int, start: float) -> np.ndarray:
@@ -558,9 +562,3 @@ def _numbers(part: Part) -> dict[str, float]:
 def _short(x: float | None) -> float | None:
     """Four digits are enough for a picture."""
     return None if x is None or not np.isfinite(x) else float(f"{x:.4g}")
-
-
-def page(d: Diagnosis) -> str:
-    """The interactive page: one file without anything from elsewhere."""
-    template = (Path(__file__).parent / "report.html").read_text(encoding="utf-8")
-    return template.replace("/*DATA*/null", d.to_json().replace("</", "<\\/"))

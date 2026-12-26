@@ -127,7 +127,7 @@ def _ordinary(e: Experiment, what: str, size: int, seconds: float, seed: int, fo
     """Adds ordinary shots of this sort to `found`, up to a number of `size`, and says whether there are enough. After `patience` seconds it gives up if there
     will not be enough of them in time."""
     start, shots, good, made = time.perf_counter(), sum(part[3] for part in found), sum(len(part[1]) for part in found), len(found)
-    pace, before = 0.0, 0
+    pace, first = 0.0, None  # the clock for the pace starts with the first result: worker processes may need seconds until then
 
     def jobs() -> Iterator[tuple]:
         step, number = 500, made
@@ -139,10 +139,13 @@ def _ordinary(e: Experiment, what: str, size: int, seconds: float, seed: int, fo
 
     for part in e.map(_some, jobs(), start + seconds):
         found.append(part)
-        shots, good, before = shots + part[3], good + len(part[1]), before + part[3]
-        spent = time.perf_counter() - start
-        pace = spent * e.workers / before
-        if spent > patience and good + 2 * good**0.5 + 2 < ENOUGH * spent / seconds:
+        shots, good, now = shots + part[3], good + len(part[1]), time.perf_counter()
+        if first is None:
+            first = now, shots, good
+            continue
+        spent, more = now - first[0], good - first[2]
+        pace = spent * e.workers / (shots - first[1])
+        if spent > patience and good + (more + 2 * more**0.5 + 2) * max(0.0, start + seconds - now) / spent < ENOUGH:
             return False
     return good >= ENOUGH
 

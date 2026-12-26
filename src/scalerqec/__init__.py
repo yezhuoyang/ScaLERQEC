@@ -10,12 +10,14 @@
 
 * :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and checks the result
 * :func:`diagnose`: why a circuit fails, as an interactive report: an error budget, heatmaps, the patterns behind the failures, and what would help
+* :func:`compare`: which of several designs is best, by how much and why, with the noise for which the order would change
 * :mod:`scalerqec.rare`: the methods themselves, which can check each other
 * :mod:`scalerqec.leakage`: the same for circuits with leakage, T gates and other rotations
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
 * :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
 * :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice surgery
 * :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
+* :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as interactive curves, and the size for a target
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
 * :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and a published one
 * :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
@@ -34,12 +36,14 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, diagnosis, leakage, logical, qepg, rare, sampling, util
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, comparison, curves, decoding, diagnosis, leakage, logical, qepg, rare, sampling, util
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
+    from .comparison import Comparison, compare
+    from .curves import Curves, sweep
     from .decoding import Decoder
     from .diagnosis import Diagnosis, diagnose
     from .equivalence import Match, Verdict, protects, same_experiment
@@ -54,7 +58,7 @@ if TYPE_CHECKING:
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "diagnosis", "leakage", "logical", "qepg", "rare", "sampling", "util")
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "comparison", "curves", "decoding", "diagnosis", "leakage", "logical", "qepg", "rare", "sampling", "util")
 _HOME = {
     name: module
     for module, names in {
@@ -68,6 +72,8 @@ _HOME = {
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
+        "comparison": "Comparison compare",
+        "curves": "Curves sweep",
         "decoding": "Decoder",
         "diagnosis": "Diagnosis diagnose",
         "equivalence": "Match Verdict protects same_experiment",
@@ -101,7 +107,9 @@ __all__ = [
     "CategoryReport",
     "Clifford",
     "CliffordCircuit",
+    "Comparison",
     "CompiledDetectorSampler",
+    "Curves",
     "CustomNoiseModel",
     "Decoder",
     "Diagnosis",
@@ -138,6 +146,9 @@ __all__ = [
     "auto_label_from_circuit",
     "auto_label_from_stabcode",
     "codes",
+    "compare",
+    "comparison",
+    "curves",
     "decoding",
     "diagnose",
     "diagnosis",
@@ -150,6 +161,7 @@ __all__ = [
     "rare",
     "same_experiment",
     "sampling",
+    "sweep",
     "threshold",
     "util",
 ]

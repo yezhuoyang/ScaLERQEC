@@ -7,7 +7,7 @@
 
     result = threshold(memory, sizes=(5, 7, 9), ps=(0.001, 0.02))
     print(result)            # the threshold with its error, the quality of the fit, and all points
-    result.plot()
+    result.save("threshold.html")    # interactive curves. In a notebook, `result` alone shows them
 
 The family is any function of a size and a noise strength that returns a noisy circuit, or anything else that
 `logical_error_rate` accepts. So the threshold of a code, of a decoder and of a noise model are all found in the same way.
@@ -21,21 +21,18 @@ the result without the smallest size: a difference beyond the errors says that l
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import warnings
-import zlib
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass, field
-from numbers import Integral, Real
-from pathlib import Path
-from typing import Any
+from dataclasses import dataclass, field
+from numbers import Integral
+from typing import Any, ClassVar
 
 import numpy as np
 
+from .curves import Curves, Point, _read, checked, kept_points, own_seed, per_round, write_points
 from .inputs import experiment
-from .rare.estimate import Z95
 from .rare.monte_carlo import monte_carlo
 
 SPREAD = 0.15  # the points of the fit lie so far around the crossing, relative to it
@@ -45,28 +42,9 @@ QUICK = 10  # the search for the crossing compares two sizes with 1/QUICK of the
 
 
 @dataclass(frozen=True)
-class Point:
-    """The logical error rate of one size at one strength of the noise."""
+class Threshold(Curves):
+    """The result of `threshold`: the points, and the threshold if they show one. `Curves` has more about the points."""
 
-    size: float
-    p: float
-    shots: int
-    failures: int
-    ler: float  # per shot, or per round if there is a number of rounds
-    low: float  # 95 % interval
-    high: float
-
-    @property
-    def error(self) -> float:
-        """The standard error of `ler`."""
-        return (self.high - self.low) / (2 * Z95)
-
-
-@dataclass(frozen=True)
-class Threshold:
-    """The result of `threshold`: the points, and the threshold if they show one."""
-
-    points: tuple[Point, ...]
     p: float = field(default=math.nan, compare=False)  # the threshold
     error: float = field(default=math.nan, compare=False)  # its standard error
     nu: float = field(default=math.nan, compare=False)  # the critical exponent
@@ -76,40 +54,43 @@ class Threshold:
     without_smallest: float = field(default=math.nan, compare=False)  # the threshold without the smallest size
     reason: str = field(default="", compare=False)  # why there is none
 
+    _title: ClassVar[str] = "Threshold: logical error rates by ScaLERQEC"
+
     @classmethod
-    def fit(cls, points: Iterable[Point]) -> Threshold:
+    def fit(cls, points: Iterable[Point], unit: str = "shot") -> Threshold:
         """Fit the curve to points that were measured before."""
         points = tuple(sorted(points, key=lambda x: (x.size, x.p)))
         try:
             p, error, nu, curve, chi2 = _fit(points)
         except ValueError as no:
-            return cls(points, reason=str(no))
+            return cls(points, reason=str(no), unit=unit)
         sizes = sorted({x.size for x in points})
         try:
             other = _fit([x for x in points if x.size > sizes[0]])[0]
         except ValueError:
             other = math.nan
-        return cls(points, p, error, nu, curve, chi2, len(points) - 5, other)
+        return cls(points, p, error, nu, curve, chi2, len(points) - 5, other, unit=unit)
 
     def at(self, size: float, p: float) -> float:
         """The logical error rate on the fitted curve."""
         x = (p - self.p) * size ** (1 / self.nu)
         return self.curve[0] + self.curve[1] * x + self.curve[2] * x * x
 
-    def save(self, file: str | os.PathLike[str]) -> None:
-        """Write the points into a JSON file. `Threshold.load` reads it and fits them again."""
-        _write(file, self.points)
-
     @classmethod
     def load(cls, file: str | os.PathLike[str]) -> Threshold:
-        return cls.fit(_read(file))
+        """Reads what `save` wrote into a .json file, or the `file` of `threshold`, and fits it again."""
+        return cls.fit(*_read(file))
+
+    def _threshold(self) -> dict[str, Any]:
+        names = "p", "error", "nu", "curve", "chi2", "freedom", "without_smallest", "reason"
+        return {name: None if isinstance(x := getattr(self, name), float) and not math.isfinite(x) else x for name in names if not (name == "curve" and self.reason)}
 
     def plot(self, axes: Any = None) -> Any:
         """Draw the points and the curves with matplotlib. Returns the axes."""
         import matplotlib.pyplot as plt
 
         axes = plt.subplots()[1] if axes is None else axes
-        for size in sorted({x.size for x in self.points}):
+        for size in self.sizes:
             mine = [x for x in self.points if x.size == size and x.failures]
             ps = [x.p for x in mine]
             below, above = [x.ler - x.low for x in mine], [x.high - x.ler for x in mine]
@@ -119,22 +100,25 @@ class Threshold:
                 axes.plot(fine, [self.at(size, p) for p in fine], color=line[0].get_color(), lw=1)
         if not self.reason:
             axes.axvline(self.p, color="gray", lw=1, ls="--")
-        axes.set(xlabel="noise strength p", ylabel="logical error rate", yscale="log")
+        axes.set(xlabel="noise strength p", ylabel=f"logical error rate per {self.unit}", yscale="log")
         axes.legend()
         return axes
 
-    def __str__(self) -> str:
+    def _head(self) -> str:
         if self.reason:
-            head = f"no threshold: {self.reason}"
-        else:
-            quality = f"chi^2 = {self.chi2:.1f} for {self.freedom} degrees of freedom"
-            head = f"threshold p = {_short(self.p, self.error)}, nu = {self.nu:.2f}, {quality}"
-            if math.isfinite(self.without_smallest):
-                head += f"\nwithout the smallest size: p = {self.without_smallest:.4g}"
-        rows = [f"{'size':>6} {'p':>10} {'LER':>10} {'95 % interval':>23} {'failures / shots':>21}"]
-        for x in self.points:
-            rows.append(f"{x.size:>6g} {x.p:>10.4g} {x.ler:>10.3g} {f'{x.low:.3g} to {x.high:.3g}':>23} {f'{x.failures} / {x.shots}':>21}")
-        return "\n".join([head, *rows])
+            return f"no threshold: {self.reason}"
+        head = f"threshold p = {_short(self.p, self.error)}, nu = {self.nu:.2f}, chi^2 = {self.chi2:.1f} for {self.freedom} degrees of freedom"
+        return head + (f"\nwithout the smallest size: p = {self.without_smallest:.4g}" if math.isfinite(self.without_smallest) else "")
+
+    @property
+    def findings(self) -> tuple[str, ...]:
+        """What the points say, in sentences."""
+        said = [f"There is no threshold here: {self.reason}." if self.reason else f"The threshold is p = {_short(self.p, self.error)}: below it, larger codes are better."]
+        if not self.reason and self.freedom > 0 and self.chi2 > self.freedom + 3 * math.sqrt(2 * self.freedom):
+            said.append(f"The points scatter around the fitted curve more than their errors explain (chi^2 = {self.chi2:.0f} for {self.freedom} degrees of freedom), so the error was enlarged. Larger codes or points closer to the threshold would help.")
+        if math.isfinite(self.without_smallest) and abs(self.without_smallest - self.p) > 3 * self.error:
+            said.append(f"Without the smallest size, the threshold is {self.without_smallest:.4g}. This differs by more than the error, so the codes are too small for the last digits.")
+        return tuple(said)
 
 
 def threshold(
@@ -167,28 +151,23 @@ def threshold(
         workers: Number of processes.
         seed: Starts the random numbers.
     """
-    sizes, ps = list(sizes), sorted(float(p) for p in ps)
-    if len(set(sizes)) < 2 or not all(isinstance(d, Real) and d > 0 for d in sizes):
-        raise ValueError(f"sizes must be two or more different positive numbers, not {sizes!r}")
-    if len(set(ps)) < 2 or not all(0 < p < 1 for p in ps):
-        raise ValueError(f"ps must be two limits or a list of probabilities, not {ps!r}")
+    sizes, ps = checked(sizes, ps, least=2)
     for name, value in ("shots", shots), ("failures", failures):
         if value is not None and not (isinstance(value, Integral) and value >= 3):
             raise ValueError(f"{name} must be an integer, at least 3, not {value!r}")
-    points: list[Point] = _read(file) if file is not None and Path(file).exists() else []
+    unit = "shot" if rounds is None else "round"
+    points = kept_points(file, unit)
     known = {(x.size, x.p) for x in points}
 
     def measure(size: Any, p: float, n: int) -> Point:
-        # The random numbers depend on the point only: a run that was interrupted ends with the same result as one that was not.
-        own = zlib.crc32(f"{seed} {float(size)!r} {p!r} {n}".encode())
         e = experiment(family(size, p), decoder=decoder, workers=workers)
         try:
-            found = monte_carlo(e, shots=n, failures=failures, seed=own)
+            found = monte_carlo(e, shots=n, failures=failures, seed=own_seed(seed, size, p, n))
         finally:
             e.close()
         stopped = found.details.get("stopped_at")  # by the last of `failures`: this shot ends the experiment
         n, bad = (stopped, failures) if stopped else (found.details["kept"], found.details["failures"])
-        values = (x if rounds is None else _per_round(x, rounds(size)) for x in (found.ler, found.low, found.high))
+        values = (x if rounds is None else per_round(x, rounds(size)) for x in (found.ler, found.low, found.high))
         return Point(float(size), p, int(n), int(bad), *values)
 
     def fill(ps: Iterable[float]) -> Threshold:
@@ -198,15 +177,15 @@ def threshold(
                     points.append(measure(size, p, shots))
                     known.add((float(size), p))
                     if file is not None:
-                        _write(file, points)
-        return Threshold.fit(points)
+                        write_points(file, points, unit)
+        return Threshold.fit(points, unit)
 
     if len(ps) > 2:
         return fill(ps)
     small, large = min(sizes), max(sizes)
     center = _crossing(lambda size, p: measure(size, p, max(shots // QUICK, 1000)), small, large, *ps)
     if isinstance(center, str):
-        return Threshold(tuple(points), reason=center)
+        return Threshold(tuple(points), reason=center, unit=unit)
     half = POINTS // 2
     first, last = -half, half
     for _ in range(1 + MOVES):  # until the threshold is well inside the points
@@ -296,11 +275,6 @@ def _fit(points: Sequence[Point]) -> tuple[float, float, float, tuple[float, flo
     return float(pc), wide, float(found[1]), curve_of_p, chi2
 
 
-def _per_round(ler: float, rounds: float) -> float:
-    flip = 1 - 2 * ler
-    return (1 - math.copysign(abs(flip) ** (1 / rounds), flip)) / 2
-
-
 def _short(value: float, error: float) -> str:
     """Such as 0.00734(5): the error of the last digit is in brackets."""
     if not (error > 0 and math.isfinite(error)):
@@ -310,17 +284,3 @@ def _short(value: float, error: float) -> str:
     if last >= 30:
         digits, last = max(0, digits - 1), round(error * 10 ** max(0, digits - 1))
     return f"{value:.{digits}f}({last})" if digits else f"{value:.4g} +- {error:.2g}"
-
-
-def _write(file: str | os.PathLike[str], points: Iterable[Point]) -> None:
-    text = json.dumps({"points": [asdict(x) for x in points]}, indent=1)
-    new = Path(f"{os.fspath(file)}.new")  # so that an interruption leaves the old file
-    new.write_text(text, encoding="utf-8")
-    new.replace(file)
-
-
-def _read(file: str | os.PathLike[str]) -> list[Point]:
-    try:
-        return [Point(**x) for x in json.loads(Path(file).read_text(encoding="utf-8"))["points"]]
-    except (ValueError, KeyError, TypeError) as error:
-        raise ValueError(f"{os.fspath(file)} is no file with the points of a threshold") from error
