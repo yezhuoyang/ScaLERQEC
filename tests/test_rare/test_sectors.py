@@ -396,7 +396,7 @@ def test_the_time_that_it_needs_is_that_of_all_parts(monkeypatch):
     monkeypatch.setattr(module, "Sectors", slow)
     with experiment(text, postselect=every(text)) as e, pytest.raises(TooLittleTime) as error:
         sectors(e, seconds=0.1)
-    assert 0.5 <= error.value.seconds < 5
+    assert 0.49 <= error.value.seconds < 5  # a sleep may end a moment early on Windows
 
 
 def test_it_keeps_the_time(d3, monkeypatch):
