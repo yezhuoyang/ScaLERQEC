@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import reduce
-from operator import or_
+from operator import or_, xor
 from typing import Any, NamedTuple
 
 BITS = {"X": 1, "Z": 2, "Y": 3}
@@ -215,9 +215,9 @@ class Tracker:
             self._settle(meaning)
         return found
 
-    def read(self, outcomes: dict[int, tuple[int, int]], logicals: Sequence[int]) -> list[Certain]:
-        """Single qubits are measured, and leave the circuit: for each of them the letter (1, 2 or 3) and the number of its outcome. Returns the
-        detectors."""
+    def read(self, outcomes: dict[int, tuple[int, int]], operators: Sequence[int], logicals: Sequence[int]) -> list[Certain]:
+        """Single qubits are measured, and leave the circuit: for each of them the letter (1, 2 or 3) and the number of its outcome. The checks and
+        the logical operators are those of the code after that. Returns the detectors."""
 
         def told(operator: int) -> int:
             return sum(1 << q for q in qubits(operator) if q in outcomes and operator >> 2 * q & 3 != outcomes[q][0])
@@ -226,7 +226,7 @@ class Tracker:
             mine = [q for q in qubits(x.operator) if q in outcomes]
             return Known(x.operator ^ sum(outcomes[q][0] << 2 * q for q in mine), x.records ^ {outcomes[q][1] for q in mine})
 
-        found, hurt = [], []
+        found, hurt, fresh = [], [], set()
         before, self.checks = self.checks, {}
 
         def keep(operator: int, records: frozenset[int] | None, label: Any) -> None:
@@ -235,8 +235,12 @@ class Tracker:
             others = self.checks.get(left) if left else Certain(frozenset(), None)
             if others is None or others.records is None and records is not None:
                 self.checks[left] = Certain(None if records is None else now, label)
+                if left != operator:
+                    fresh.add(left)
             elif records is not None:
                 found.append(Certain(now ^ others.records, label))
+                if left and max(now, default=-1) > max(others.records, default=-1):  # later detectors compare with the newest outcomes
+                    self.checks[left] = Certain(now, others.label or label)
 
         for operator, x in before.items():
             if not told(operator):
@@ -250,8 +254,26 @@ class Tracker:
         self.logic += map(rest, lasting)
         for x in products:
             keep(x.operator, x.records, None)
+        if fresh:
+            found += self._compare(fresh, {*operators})
         self._settle(meaning)
         return found
+
+    def _compare(self, fresh: set[int], code: set[int]) -> list[Certain]:
+        """Operators whose value has just become known can be products of others with a known value, and complete detectors. Of the factors, one that is
+        no check of the code goes. If the checks of a code depend on each other, they all stay."""
+        known = sorted((x for x, c in self.checks.items() if c.records is not None), key=lambda x: (x not in code, x in fresh))
+        span, found = Span(), []
+        for x in known:
+            rest, used = span.reduce(x)
+            span.add(x)
+            if rest or (x in code and x not in fresh):
+                continue
+            parts = [self.checks[x], *(self.checks[y] for i, y in enumerate(known) if used >> i & 1)]
+            found.append(Certain(reduce(xor, (c.records for c in parts if c.records)), next((c.label for c in parts if c.label), None)))
+            if x not in code:
+                del self.checks[x]
+        return [x for x in found if x.records]
 
     def _commute(self, hurt: list[Known], told: Callable[[int], int]) -> list[Known]:
         """After new measurements, only operators that commute with them are known. Logical operators are multiplied by checks, and by each other if
@@ -270,8 +292,11 @@ class Tracker:
         for operator, records, _ in trivial:
             if data := operator & ~self.references:
                 known, before = nearby.explain(data)
-                if not known:
+                if not known and data != operator:
                     raise RuntimeError("a product of logical operators commutes with all of them, but it is no product of checks: this is a bug, please report it")
+                if not known:  # such as the state of a qubit from the preparation, before the checks were measured
+                    self.checks[data] = Certain(records, None)
+                    nearby = _Nearby(self.checks)
                 if before is None:
                     continue
                 records ^= before

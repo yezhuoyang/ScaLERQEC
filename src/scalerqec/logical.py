@@ -484,7 +484,7 @@ class Program:
                 self._waiting.append(("RX" if letter == "X" else "R", np.array(mine)))
         self._known.checks |= {BITS[x] << 2 * q: Certain(frozenset(), (q, "XZ".index(x))) for q, x in region.items()}
         self._rounds(patches, rounds)
-        self._readout(region, [x for b in self.blocks for x in b._patch.logicals])
+        self._readout(region)
         for kind, some in regions:
             self.logical.append("MPP", stim.target_combined_paulis([stim.target_pauli(x.block.first + x.index, kind) for x in some]))
 
@@ -510,17 +510,18 @@ class Program:
         self._reset()
         self.blocks = [b for b in self.blocks if b is not block]
         block.open = False
-        self._readout(dict.fromkeys(block.qubits.tolist(), basis), [x for b in self.blocks for x in b._patch.logicals])
+        self._readout(dict.fromkeys(block.qubits.tolist(), basis))
         self.logical.append("MX" if basis == "X" else "M", range(block.first, block.first + block.k))
 
-    def _readout(self, bases: dict[int, str], logicals: list[int]) -> None:
+    def _readout(self, bases: dict[int, str]) -> None:
         outcomes = {}
         for basis in "XZ":
             mine = [q for q, x in bases.items() if x == basis]
             self._add("MX" if basis == "X" else "M", mine)
             outcomes |= {q: (BITS[basis], self._records + i) for i, q in enumerate(mine)}
             self._records += len(mine)
-        self._detect(self._known.read(outcomes, logicals))
+        patches = [b._patch for b in self.blocks]
+        self._detect(self._known.read(outcomes, [x for p in patches for x in p.operators], [x for p in patches for x in p.logicals]))
 
     def postselect(self, *what: str) -> None:
         """Discard a shot if something in the program so far goes wrong: "detectors", if any of them fires, and "outcomes", if one of the logical
