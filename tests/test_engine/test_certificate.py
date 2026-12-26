@@ -854,6 +854,21 @@ def test_quantum_mechanics_of_strange_products(exe, engine, tmp_path):
     compare_quantum_mechanics(exe, engine, tmp_path, circuit)
 
 
+@pytest.mark.parametrize(
+    "gate", ["T 0", "S[T] 0", "S_DAG[T ideal] 0", "R_X(0.1) 0", "LEAKAGE(0.1) 0"]
+)
+def test_the_script_refuses_what_the_theorems_do_not_cover(tmp_path, monkeypatch, gate):
+    """This needs no Lean: the script ends before it runs the checker."""
+    path = tmp_path / "circuit.stim"
+    path.write_text(f"R 0\nX_ERROR(0.1) 0\n{gate}\nM 0\nDETECTOR rec[-1]")
+    monkeypatch.setattr(sys, "argv", ["certify.py", str(path)])
+    with pytest.raises(SystemExit, match="not checked: certify.py needs a Clifford circuit"):
+        certify.main()
+    if gate.startswith("S"):  # also for somebody who uses it as a module
+        with pytest.raises(ValueError, match="The theorems are about Clifford circuits only"):
+            [*certify.translate(stim.Circuit(path.read_text()))]
+
+
 def test_the_script_says_that_noise_is_missing(exe, engine, tmp_path, monkeypatch, capsys):
     (tmp_path / "c.stim").write_text("R 0\nM 0\nDETECTOR rec[-1]")
     monkeypatch.setattr(sys, "argv", ["certify.py", str(tmp_path / "c.stim")])

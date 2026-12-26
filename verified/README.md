@@ -6,8 +6,9 @@ accepts a proof only if every step follows from the axioms of mathematics. This 
 assume, and what is only tested. It is written for readers who know quantum error correction, but not Lean.
 
 The theorems cover every shot of `Sampler`, which plain Monte Carlo uses, and the two functions of `EventSampler` from which the
-methods for rare events (`scalerqec.rare`) get their faults and their shots. Of these methods, the formulas are proved. The programs
-around them are tested.
+methods for rare events (`scalerqec.rare`) get their faults and their shots. Two exceptions draw faults in their own way, which is
+only tested: `sectors`, the method for T gates with post-selection, and the chains of faults of `min_weight`. Of all these methods,
+the formulas are proved. The programs around them are tested.
 
 ## The main theorem
 
@@ -69,7 +70,7 @@ estimates. The files of the parts 1 and 5, and `Flows`, are in `core/ScalerCore`
 | **6. All together** | | | |
 | One call of `scaler_scatter` | The C function does nothing undefined, and what it flips in a chunk of shots has the law of independent shots of the noise model, up to the error of its two tables and of the generator. | `scatter_code_law` | `Code` |
 | A run of `Sampler` | The same for all calls in all chunks of a run, for whole rows and for the window that moves along long shots. | `run_code_law`, `LongSampler.run_code_law` | `Code`, `Window` |
-| Shots with given numbers of events | `EventSampler` returns independent shots, whose events are independent draws from its table. The methods in `scalerqec.rare` draw their events with `sample`, and make shots of them with `render`. | `sample_code`, `law_sample`, `render_code`, `law_render` | `EventSampler` |
+| Shots with given numbers of events | `EventSampler` returns independent shots, whose events are independent draws from its table. The methods in `scalerqec.rare` draw their events with `sample`, and make shots of them with `render`; `sectors` and the chains of `min_weight` do not. | `sample_code`, `law_sample`, `render_code`, `law_render` | `EventSampler` |
 | **From quantum mechanics to the C code** | The main theorem above. | `Sampler.quantum_to_code`, `LongSampler.quantum_to_code` | `Engine` |
 | **7. Estimates** | | | |
 | Strata | The logical error rate is Σ Pois(n; Λ) f(n), with f(n) the probability that a shot with n events fails, for every noise model and every decoder. Strata that are left out are missing by exactly their terms. | `EventSampler.quantum_to_strata`, `failureRate_eq_strata` | `Engine`, `Estimators` |
@@ -122,6 +123,7 @@ So their conditions can be met, and they are not about nothing.
 | The definitions of quantum mechanics | `test_certificate.py`: against a simulation with state vectors |
 | Leakage, and circuits with T gates or rotations | `test_leakage.py`, `test_nearclifford.py`. These samplers call the same C functions, but their own rules are not modelled in Lean. |
 | The methods for rare events: the Python code that puts events together and weighs shots, fair coins (a function of a random number per shot), f(n) at the top of the ladder, `splitting`, and the chains of faults that `walks.cpp` draws for `min_weight` | `tests/test_rare`, `test_walks.py`; the methods are also compared with exact results, with Monte Carlo and with each other |
+| `sectors`, the method for T gates with post-selection: `sectors.cpp` and `rare/sectors.py`, with their own draws | `tests/test_rare/test_sectors.py`: against sums over all faults, direct simulation of the T gates, and published results |
 | Decoders, confidence intervals, the choice of strata, and all other Python code | the tests of these modules |
 
 Many of these tests were tried on programs that had been broken on purpose, to see whether they notice it.
@@ -172,8 +174,9 @@ For the rotated surface code with distance 11 and 11 rounds it prints after abou
     fault table: ok: 24483 columns with the rates of the noise
     samplers: ok: two chunks of 1024 shots are, bit for bit, those that the theorems are about
 
-The circuit needs its noise: without noise there is nothing to check but the wrong results. The circuits in `stimprograms` have
-none, and pass if SI1000 noise is added to them (`scalerqec.SI1000NoiseModel(0.001).apply(circuit)`). The largest circuit that was
+The circuit needs its noise: without noise there is nothing to check but the wrong results. Most circuits in `stimprograms` have
+none, and pass if SI1000 noise is added to them (`scalerqec.SI1000NoiseModel(0.001).apply(circuit)`). Those of cultivation bring
+their own noise, and pass with it. A circuit with T gates is refused, because the theorems do not cover it. The largest circuit that was
 checked, with 2.7 million noise locations, took 3 minutes and 5 GB of memory. The third step, which is written in plain Python, is left
 out for circuits of this size. The script needs Lean (see below), and builds the checker the first time. It cannot judge exclusive errors that are as
 likely as those of `DEPOLARIZE1(0.9)`, and says so.
