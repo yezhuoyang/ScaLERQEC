@@ -177,7 +177,7 @@ def test_no_two_faults_make_three_errors_without_a_flag(weight):
         ),
         ("RX 2\nCX 2 0 2 1\nMX(0.1) 2", "without noise and without detectors"),
         ("MPP X0*X1", "only gates, resets and measurements of one or two qubits"),
-        ("nonsense", "Gate not found"),
+        ("nonsense", "line 1: unknown instruction NONSENSE"),
     ],
 )
 def test_what_is_no_gadget_is_refused(circuit, said):

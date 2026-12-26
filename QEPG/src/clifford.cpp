@@ -231,9 +231,13 @@ class Reader {
         if (name.empty()) fail(line_, "expected an instruction" + found());
         Instruction in{find_rule(name), line_};
         if (!in.rule) fail(line_, "unknown instruction " + name);
-        if (take('[')) {  // a tag means nothing to us; Stim writes ']' and line ends in it as escape sequences
-            word([](char c) { return c != ']' && c != '\n'; });
+        if (take('[')) {  // Stim writes ']' and line ends in a tag as escape sequences
+            const std::string tag = word([](char c) { return c != ']' && c != '\n'; });
             if (!take(']')) fail(line_, "the tag of " + name + " has no ']'");
+            // all other tags mean nothing to us
+            const bool turns = name == "S" || name == "S_DAG" || name == "SQRT_Z" || name == "SQRT_Z_DAG";
+            if (turns && !tag.empty() && upper(tag[0]) == 'T' && (tag.size() == 1 || tag[1] == ' '))
+                fail(line_, name + "[" + tag + "] is a T gate, which is no Clifford gate: logical_error_rate can simulate it");
         }
         if (take('(')) {
             skip_spaces();

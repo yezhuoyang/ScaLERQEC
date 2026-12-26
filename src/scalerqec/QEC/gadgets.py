@@ -30,6 +30,7 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 
+from ..sampling import clifford_circuit
 from .tracking import BITS, Span, clash, operator_on
 
 Matrix = NDArray[Any]
@@ -93,7 +94,7 @@ def proven(circuit: str, weight: int, kinds: str) -> Gadget:
     checks = [_product(kind, range(weight)) for kind in kinds]
     name = "this is no gadget for " + " and ".join(checks)
     steps = []
-    for op in stim.Circuit(circuit).flattened():
+    for op in clifford_circuit(circuit, "a scheme").flattened():
         gate = stim.gate_data(op.name)
         if op.name == "TICK":
             continue

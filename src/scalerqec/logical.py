@@ -71,6 +71,7 @@ from .QEC.ldpc import (
 )
 from .QEC.surgery import by_region, injection, joined, lightest, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
+from .sampling import CircuitLike, circuit_text, clifford_circuit, for_stim
 from .schemes import OnBlocks, named
 
 __all__ = ["Block", "Cost", "LogicalQubit", "Program", "cost"]
@@ -109,11 +110,13 @@ class Cost(NamedTuple):
         )
 
 
-def cost(circuit: stim.Circuit) -> Cost:
-    """What a circuit needs, see `Cost`.
+def cost(circuit: CircuitLike) -> Cost:
+    """What a circuit needs, see `Cost`. It is a stim.Circuit, a text or a path.
 
     Perfect measurements with the tag "ideal", which end a test, cost nothing.
     """
+    if not isinstance(circuit, stim.Circuit):
+        circuit = stim.Circuit(for_stim(circuit_text(circuit)))
     ends: dict[int, int] = {}
     begin: dict[int, int] = {}
     change: Counter[int] = Counter()
@@ -852,7 +855,7 @@ class Program:
             raise ValueError("say on which blocks the gates act")
         data = np.concatenate([b.qubits for b in blocks])
         layers = []
-        for op in stim.Circuit(gates):
+        for op in clifford_circuit(gates, "Program.apply"):
             if isinstance(op, stim.CircuitRepeatBlock) or not stim.gate_data(op.name).is_unitary:
                 raise ValueError(f"only gates can act on blocks, not {op.name}")
             size = 2 if stim.gate_data(op.name).is_two_qubit_gate else 1

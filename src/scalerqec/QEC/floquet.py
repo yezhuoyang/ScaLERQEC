@@ -32,6 +32,7 @@ from typing import Any, NamedTuple
 
 import stim
 
+from ..sampling import clifford_circuit
 from .tracking import BITS, Known, Span, clash, split
 
 __all__ = ["MeasurementCode", "floquet_code", "honeycomb_code", "planar_honeycomb_code"]
@@ -189,7 +190,7 @@ class MeasurementCode:
             lines.append(
                 f"OBSERVABLE_INCLUDE({i}) {' '.join(f'rec[{r - total}]' for r in sorted(records))}"
             )
-        return stim.Circuit("\n".join(lines))
+        return clifford_circuit("\n".join(lines), "MeasurementCode.memory")
 
     def _bases(self, basis: str | Mapping[int, str] | None, layer: int) -> list[Pauli]:
         if basis is None:

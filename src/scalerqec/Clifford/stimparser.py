@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import stim
 
-from ..sampling import circuit_text
+from ..sampling import circuit_text, clifford_circuit
 
 # The targets of these belong together. All other instructions act on one target (or pair, or Pauli
 # product) after the other.
@@ -31,9 +31,7 @@ def rewrite_stim_code(code: str | stim.Circuit, *, keep_noise: bool = False) -> 
     Returns:
         The text of the circuit.
     """
-    circuit = (
-        (code if isinstance(code, stim.Circuit) else stim.Circuit(code)).flattened().without_tags()
-    )
+    circuit = clifford_circuit(code, "rewrite_stim_code").flattened().without_tags()
     lines: list[str] = []
     for line in circuit_text(circuit if keep_noise else circuit.without_noise()).splitlines():
         end = line.index(")") + 1 if "(" in line else len(line.split()[0])

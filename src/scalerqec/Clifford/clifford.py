@@ -17,6 +17,8 @@ from typing import Any
 
 import stim
 
+from ..sampling import clifford_circuit
+
 
 def _parity_indices(indices: Iterable[int]) -> list[int]:
     """The indices that occur an odd number of times, sorted: a result that is named twice cancels."""
@@ -316,7 +318,7 @@ class CliffordCircuit:
     def stimcircuit(self, stim_circuit):
         if isinstance(stim_circuit, str):
             self._stim_str = stim_circuit
-            self._stimcircuit = stim.Circuit(stim_circuit)
+            self._stimcircuit = clifford_circuit(stim_circuit, "CliffordCircuit")
         elif isinstance(stim_circuit, stim.Circuit):
             self._stimcircuit = stim_circuit
             self._stim_str = str(stim_circuit)
@@ -434,7 +436,7 @@ class CliffordCircuit:
         self._read(stim_str, noisy=True)
 
     def _read(self, text: str, noisy: bool) -> None:
-        circuit = stim.Circuit(text)
+        circuit = clifford_circuit(text, "CliffordCircuit")
         # so that a refused circuit does not leave half a circuit in self
         fresh = CliffordCircuit(circuit.num_qubits)
         observables: dict[int, list[int]] = {}

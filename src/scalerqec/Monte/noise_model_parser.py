@@ -10,9 +10,9 @@ import itertools
 from dataclasses import dataclass, field
 
 import numpy as np
-import stim
 
 from .. import qepg
+from ..sampling import clifford_circuit
 
 
 @dataclass
@@ -48,9 +48,9 @@ def extract_noise_model(stim_text: str) -> NonuniformNoiseModel:
     Y_ERROR, Z_ERROR, DEPOLARIZE1, PAULI_CHANNEL_1, DEPOLARIZE2 and wrong measurement results as in
     M(0.01) can be written as such arrays. All other noise raises NotImplementedError.
     """
+    circuit = clifford_circuit(stim_text, "extract_noise_model")
     graph = qepg.compile_QEPG(stim_text)
     model = NonuniformNoiseModel(np.zeros((graph.get_total_noise(), 3)))
-    circuit = stim.Circuit(stim_text)
     if circuit.without_noise() == circuit:
         return model
     faults = graph.faults()  # one entry per error; at most one error of each channel happens
