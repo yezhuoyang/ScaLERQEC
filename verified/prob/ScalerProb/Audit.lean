@@ -1,3 +1,4 @@
+import ScalerProb.Elimination
 import ScalerCore.Audit
 import ScalerProb.Example
 import ScalerProb.Families
@@ -48,5 +49,7 @@ namespace ScalerProb
 #audit Sampler.quantum_to_code LongSampler.quantum_to_code EventSampler.quantum_to_strata
 -- Code families: the checks of lifted products commute, and what the ancillas of a schedule measure
 #audit Families.hx_mul_hz Families.x_check Families.z_check Families.first_or_first
+-- Exact logical error rates after post-selection
+#audit Elimination.table_law Elimination.law_faults Elimination.Plan.postselected Elimination.quantum_to_postselected
 
 end ScalerProb

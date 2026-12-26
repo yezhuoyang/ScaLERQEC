@@ -65,18 +65,20 @@ class Elimination:
         faults = self._collect()
         closing = np.flatnonzero(self._closing).tolist()
         self._staying = [*self._decoded.tolist(), *(bit for bit in range(detectors, detectors + observables) if not self._closing[bit])]
-        order = plan([[bits for bits, _ in members] for members in faults], closing, self._staying, max_bits)
+        order = plan([[bits for bits, _ in members] for _, members in faults], closing, self._staying, max_bits)
         self.width, self.work, self._steps = order.width, order.work, order.steps
         if self.width > max_bits:
             raise ValueError(f"{self.width} detectors and observables are open at the same time: these are too many for the exact method (limit {max_bits})")
         # From here on, a fault flips the rows of the plan: sums of bits.
-        self._faults = [[(order.flips(bits), rate) for bits, rate in members] for members in faults]
+        self._faults = [(exclusive, [(order.flips(bits), rate) for bits, rate in members]) for exclusive, members in faults]
         ones = sum(1 << bit for bit in closing if self._wanted[bit])
         self._value = [bool((row & ones).bit_count() & 1) for row in order.rows]  # of a row that is closed; or what the detectors in a row that stays add to it
         self._results: dict[float, tuple[float, float]] = {}
 
-    def _collect(self) -> list[list[tuple[int, float]]]:
-        """[(bits, rate), ...] for every fault: one member, or several that exclude each other. A coin is a fault with an infinite rate."""
+    def _collect(self) -> list[tuple[bool, list[tuple[int, float]]]]:
+        """(exclusive, [(bits, rate), ...]) for every fault: an independent one, or a group whose members exclude each other. A coin is a fault with an infinite rate.
+
+        A group can have a single member, if the others flip the same. It still is a group: two events do not cancel, because only the first one counts."""
 
         def sets(bits: np.ndarray, start: np.ndarray) -> list[int]:  # as binary numbers
             return [sum(1 << bit for bit in bits[a:b].tolist()) for a, b in zip(start.tolist(), start[1:].tolist())]
@@ -87,8 +89,8 @@ class Elimination:
             if group:
                 groups[group].append((bits, rate))
             else:
-                found.append([(bits, rate)])
-        return [*found, *groups.values(), *([(bits, np.inf)] for bits in sets(table.coin_bits, table.coin_start))]
+                found.append((False, [(bits, rate)]))
+        return [*found, *((True, members) for members in groups.values()), *((False, [(bits, np.inf)]) for bits in sets(table.coin_bits, table.coin_start))]
 
     @property
     def seconds(self) -> float:
@@ -109,13 +111,13 @@ class Elimination:
         for closed, faults in self._steps:
             opened = 0 if closed is None else 1 << closed
             for i in faults:
-                for rows, _ in self._faults[i]:
+                for rows, _ in self._faults[i][1]:
                     opened |= rows
             open_all(opened)
             masks, odds = [], []
-            for members in (self._faults[i] for i in faults):
+            for exclusive, members in (self._faults[i] for i in faults):
                 flips = [sum(1 << bit for row, bit in place.items() if rows >> row & 1) for rows, _ in members]
-                if len(members) == 1:
+                if not exclusive:
                     masks += flips
                     odds.append(-np.expm1(-2 * scale * members[0][1]) / 2 if scale else 0.5 * (members[0][1] == np.inf))
                 elif total := sum(rate for _, rate in members):

@@ -76,6 +76,48 @@ def test_cnot(code):
     assert p.logical.num_qubits == 2 * a.k and "CX" in str(p.logical)
 
 
+def test_a_circuit_that_does_something_else_is_refused():
+    """The comparison with the program on perfect qubits, if somebody changes one of the two."""
+
+    def program(change=None, logical=None):
+        p = Program()
+        a, b = blocks(p, (codes.surface_code(3), None), (codes.surface_code(3), None))
+        p.idle(1)
+        p.cx(a, b)
+        gates = next(i for i in reversed(range(len(p._lines))) if p._lines[i].startswith("CX"))
+        assert len(p._lines[gates].split()) == 1 + 2 * 9  # one gate for every pair of data qubits
+        if change is not None:
+            p._lines[gates : gates + 1] = new = change(p._lines[gates], a, b)
+            p._records += stim.Circuit("\n".join(new)).num_measurements  # so that all later detectors still mean the same outcomes
+        p.idle(1)
+        if logical is not None:
+            p.logical = stim.Circuit(logical)
+        return p
+
+    def operator(block, pauli):
+        return [f"{pauli}{q}" for q in block.qubits[np.flatnonzero(logical_operators(block.code.hx, block.code.hz)["XZ".index(pauli)][0])].tolist()]
+
+    assert len(program().flows()) == 4
+    for wrong in "I 0 1", "CX 1 0", "CX 0 1\nH 0", "CX 0 1\nS 1", "CX 0 1\nMPP Z0*Z1", "CX 0 1\nM 0":
+        with pytest.raises(RuntimeError, match="does not do what the program says"):
+            program(logical=wrong).circuit()
+    backwards = lambda line: " ".join(["CX", *reversed(line.split()[1:])])
+    for change in (
+        lambda line, a, b: [],
+        lambda line, a, b: [line.rsplit(" ", 2)[0]],  # without the last gate
+        lambda line, a, b: [backwards(line)],
+        lambda line, a, b: [line, backwards(line)],
+        lambda line, a, b: [line, f"H {a.qubits[4]}"],
+        lambda line, a, b: [line, f"MR {b.qubits[0]}"],
+    ):
+        with pytest.raises(RuntimeError, match="not certain"):
+            program(change).circuit()
+    # An operator that commutes with all checks: a measurement of it is noticed, a Pauli operator is not, because the signs are not compared
+    with pytest.raises(RuntimeError, match="not certain"):
+        program(lambda line, a, b: [line, "MPP " + "*".join(operator(a, "Z"))]).circuit()
+    assert len(program(lambda line, a, b: [line, *(f"{x[0]} {x[1:]}" for x in operator(a, "Z"))]).flows()) == 4
+
+
 def test_a_cnot_keeps_the_distance_and_needs_rounds_against_readout_errors():
     p = Program()
     a, b = blocks(p, (codes.surface_code(3), None), (codes.surface_code(3), None))

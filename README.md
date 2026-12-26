@@ -95,7 +95,7 @@ the limits of a 95 % interval, `result.reason` says why the method was chosen, a
 | `p=0.001` or `noise=...` | uniform depolarizing noise of this strength (`SIDNoiseModel(0.001)`), or a noise model, in place of the noise in the circuit. By default the circuit's own noise counts |
 | `rel_err=0.05, seconds=60` | stop at a standard error of 5 %, or after a minute |
 | `decoder` | `"pymatching"`, `"bposd"`, a sinter decoder, a function that builds a decoder from a detector error model, or an object with a `decode_batch` method. By default PyMatching if it suits the circuit, otherwise the BP+OSD decoder of this package. A decoder of your own should always give the same answer for the same detectors. If it does not, ScaLER notices this and uses plain Monte Carlo |
-| `postselect=...` | what discards a shot: detectors that fire (`[3, 4]`, or a tag such as `"flag"`), observables (`"L2"`) that are wrong after correction, a function of the detection events, or `gap_below(10)`, if the decoder is not sure. `result.kept` is the share of the other shots, with its interval |
+| `postselect=...` | what discards a shot: detectors that fire (`[3, 4]`, a tag such as `"flag"`, or `"detectors"` for all), observables (`"L2"`) that are wrong after correction, a function of the detection events, or `gap_below(10)`, if the decoder is not sure. `result.kept` is the share of the other shots, with its interval |
 | `scales=(1, 0.5, 0.1)` | the same circuit with weaker noise, from the same samples: `result.at(0.1)` |
 | `method="ladder"` | your choice instead of the automatic one |
 
@@ -287,7 +287,7 @@ report.save("report.html")
 
 ### Logical operations
 
-A program puts logical operations together: transversal gates, lattice surgery, preparations, measurements. The detectors and observables are found for you, and before the circuit is used, it is proved that it does what the program says:
+A program puts logical operations together: transversal gates, lattice surgery, preparations, measurements. The detectors and observables are found for you, and before the circuit is used, it is proved that it does what the program says, up to known Pauli operators:
 
 ```python
 from scalerqec import Program, SD6NoiseModel, codes, logical_error_rate
@@ -342,6 +342,7 @@ AI agents get the same as tools of an MCP server (`scalerqec serve`), and a skil
 | Topic | Where |
 |-------|-------|
 | **Tutorials: thirteen chapters with pictures, and notebooks that reproduce published results** | [tutorials/README.md](tutorials/README.md) |
+| Published logical error rates of some fifty papers, measured again | [docs/reproductions.md](docs/reproductions.md) |
 | How ScaLER chooses a method, and how the choice was tested | [docs/automatic.md](docs/automatic.md) |
 | Large codes and qLDPC codes: sizes, times, decoders, your own code | [docs/scale.md](docs/scale.md) |
 | Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |
@@ -763,10 +764,12 @@ notice of the random number generator. Its steps:
 | Random numbers → events | Rounding in the tables changes the law of 1024 shots by at most 1.2e-10 in total variation (surface code, d = 5, p = 0.001). If the random numbers were truly random, no test, whatever it computes, could tell the sampler from the noise model with an advantage of 1 % in a run of up to 3.8e13 shots. |
 | C code | The inner loops, which Lean prints into `scaler_kernel.h`, stay inside their arrays, come to an end, and compute what the theorems above need. |
 | Rare events | The methods for rare events get their faults and their shots from functions with the same proofs. The formulas of stratified sampling, of importance sampling (also from several laws at once) and of a whole sweep of the ladder are unbiased. |
+| Post-selection | The exact sums over all faults, with which circuits are calculated in which detectors discard shots, give the share of the kept shots and their logical error rate as quantum mechanics predicts them, for every decoder. |
+| Logical programs | What a circuit does to logical operators (its stabilizer flows) follows from its operations one after the other, and the flows of X and Z give that of Y. The program compares them for every circuit that it builds. |
 
 Tested, but not proved: the printer and the C compiler; the C++ and Python around the inner loops, for example that the columns of
 the fault table are the right combinations of these errors and have the rates of your noise model, and the programs of the methods
-for rare events; the random number generator, whose numbers the theorems take to be random; the rounding of the rates to double
+for rare events and exact sums; that Stim finds the right flows; the random number generator, whose numbers the theorems take to be random; the rounding of the rates to double
 precision; the rules for leakage and for Clifford + T. The tests compare with exact enumeration, with Stim's forward
 simulator fault by fault, with Clifft, and with the first C++ core, which shares no code with the engine. Hundreds of bugs were
 planted to see whether the tests notice them.
@@ -926,8 +929,8 @@ src/scalerqec/
 ---
 
 The two programs below show the design of languages of their own; neither runs today. What they describe can be written in Python with [`Program`](docs/logical.md), which does run: blocks of codes,
-logical gates, surgeries, factories and post-selection. Of the languages, there is a parser for LogicQ, and a compiler that turns logical
-gates on code blocks into QStab IR: [src/scalerqec/QEC/README.md](src/scalerqec/QEC/README.md) has examples.
+logical gates, surgeries, factories and post-selection. A smaller language, LogicQ, runs too: a text with logical gates on named blocks becomes such a program. And there is a compiler that turns
+logical gates on code blocks into QStab IR. [src/scalerqec/QEC/README.md](src/scalerqec/QEC/README.md) has examples of both.
 
 ### LogiQ -- A high-level, fault-tolerant quantum programming language
 
@@ -1040,7 +1043,7 @@ protocol Distill15to1_T(surface f, int d):
 
 ```bash
 pip install -e ".[ldpc]" pytest ruff       # again after every change in QEPG/
-pytest tests
+pytest tests -m "not examples"              # all tests. `-m examples` runs the notebooks and the published results, which takes an hour
 ruff check src/scalerqec tests --select E9,F811,F821,F822,F823
 ```
 

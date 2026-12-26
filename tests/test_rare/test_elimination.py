@@ -49,6 +49,27 @@ def test_it_agrees_with_the_other_exact_method(circuit, which):
         assert ours.ler(scale) == pytest.approx(other.ler(scale), rel=1e-10, abs=1e-14)
 
 
+@pytest.mark.parametrize("which", ["all", "every second", "none"])
+def test_exclusive_faults_that_look_the_same(which):
+    """An X and a Y error on a qubit exclude each other. The decoder does not look at the checks that tell them apart, so one fault is left. It is not independent: two events do not cancel."""
+    noise = "PAULI_CHANNEL_1(0.05, 0.05, 0)"
+    circuit = stim.Circuit(str(stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=2, before_round_data_depolarization=0.1)).replace("DEPOLARIZE1(0.1)", noise))
+    seen = np.flatnonzero(Experiment(circuit).decoder.sees)
+    assert len(seen) < circuit.num_detectors
+    postselect = {"all": seen, "every second": seen[::2], "none": ()}[which]
+    experiment = Experiment(circuit, postselect=postselect)
+    groups = experiment.table.group[experiment.table.group > 0]
+    assert len(groups) and len(np.unique(groups)) == len(groups)
+    ours, other = Elimination(experiment), Exact(experiment)
+    for scale in (1.0, 0.1):
+        assert (ours.acceptance(scale), ours.ler(scale)) == pytest.approx((other.acceptance(scale), other.ler(scale)), rel=1e-10)
+    detectors, flips = circuit.compile_detector_sampler(seed=1).sample(200_000, separate_observables=True)
+    kept = ~detectors[:, postselect].any(axis=1) if len(postselect) else np.ones(len(detectors), bool)
+    wrong = (np.unpackbits(experiment.decoder(np.packbits(detectors[kept], axis=1, bitorder="little")), axis=1, count=1, bitorder="little") != flips[kept]).mean()
+    assert ours.acceptance() == pytest.approx(kept.mean(), abs=4.5 * (0.25 / len(kept)) ** 0.5)
+    assert ours.ler() == pytest.approx(wrong, rel=4.5 / (wrong * kept.sum()) ** 0.5)
+
+
 def monte_carlo_kept(experiment, shots=200_064):
     return experiment.failures(shots, 1)[1] / shots
 

@@ -37,7 +37,7 @@ it into `QEPG/engine/scaler_kernel.h`. They hold under conditions, and not every
 ## What is proved
 
 The parts follow the way from a circuit to a result: circuit → what faults flip → rates → events → random words → C code → shots →
-estimates. The files of the parts 1 and 5 are in `core/ScalerCore`, which needs nothing but Lean; all others are in
+estimates. The files of the parts 1 and 5, and `Flows`, are in `core/ScalerCore`, which needs nothing but Lean; all others are in
 `prob/ScalerProb`, which uses the library Mathlib. "Outputs" are the detectors and the observables.
 
 | Claim | What it says in plain words | Theorem | File |
@@ -80,6 +80,11 @@ estimates. The files of the parts 1 and 5 are in `core/ScalerCore`, which needs 
 | **8. Codes** | | | |
 | Lifted products | The X and Z checks that `codes.lifted_product(a, b)` builds commute, for all matrices a and b over the group algebra of every finite group. | `hx_mul_hz` | `Families` |
 | Schedules | If the gates of all checks are mixed in any order, an ancilla measures its own check, times X (or Z) on the ancilla of every check of the other kind that comes first on an odd number of the qubits they share. So the condition that `css_memory` tests for a schedule is necessary and sufficient. | `x_check`, `z_check`, `first_or_first` | `Families` |
+| **9. Post-selection and logical programs** | | | |
+| Exact elimination | Add the faults one by one to a table over the open detectors, and drop a detector after its last fault. Then each number is exactly the probability that all dropped detectors are right and the open ones have this pattern. | `table_law`, `law_faults` | `Elimination` |
+| Error rates after post-selection | Sums over the final table give the share of the shots that are kept, and the logical error rate among them, as quantum mechanics predicts them. This holds for every decoder and for every invertible choice of the rows. | `Plan.postselected`, `quantum_to_postselected` | `Elimination` |
+| Flows compose | If A takes the operator P to Q, and B takes Q to R, up to signs that results give, then A followed by B takes P to R, up to all these results. The flows of X and Z give the flow of Y. | `Flow.comp`, `Flow.mul` | `Flows` |
+| Flows of single operations | Gates, measurements, resets and feedback have the flows of the stabilizer formalism, with their signs. An operator that flows to results only has their XOR as its value, with probability 1. | `flow_gate1`, `flow_gate2`, `flow_measure`, `flow_result`, `flow_reset`, `flow_feedback`, `flow_elsewhere`, `Flow.probability` | `Flows` |
 
 `prob/ScalerProb/Example.lean` applies the theorems to small examples, among them the main theorem to a qubit with `DEPOLARIZE1(p)`.
 So their conditions can be met, and they are not about nothing.
@@ -110,6 +115,8 @@ So their conditions can be met, and they are not about nothing.
 | The fault table that `compile.cpp` makes of the certified sets: its columns, rates, exclusive groups and coins (`Compiled` in the theorem `circuit_law`) | `test_compile.py`: the exact law of whole circuits and of single channels. `certify.py` calculates the table of your circuit a second time; `test_fault_table.py` tries it on tables with an error |
 | The tables of `sampler.cpp`, its calls and its window | `test_pattern.py`: bit for bit the functions that the theorems are about. For small tables, Lean evaluates these functions itself (`evaluate.py`). For tables of all kinds, and for your circuit, a copy of them in Python does it (`pattern.py`). `test_sampler.py`: the exact law |
 | `scalerqec.codes` builds the matrices and tests the schedules of `Families.lean` | `test_pattern.py`: Lean evaluates its own definitions for some codes, among them codes over groups that are not abelian and a wrong schedule. For every circuit, Stim checks that the detectors have certain values. |
+| `rare/orders.py` and `rare/elimination.py` build a `Plan` of `Elimination.lean`, and `mixer.cpp` adds the numbers, in double precision | `tests/test_rare/test_elimination.py`: the law of all outcomes for random circuits with exclusive groups and coins, the other exact method, Stim, and published results |
+| Logical programs: Stim finds the flows of the finished circuit, and `logical.py` compares them, without their signs, with those of the program on perfect qubits. So the two do the same up to Pauli operators | `tests/test_qec/test_programs.py`: programs against circuits written by hand, and wrong circuits, which must be refused |
 | Printer and compilers | `test_kernels.py`: 240 inputs with the results that Lean calculates; the headers are what Lean prints |
 | Random streams, threads, bits and bytes | `test_sampler.py`, `QEPG/tests/engine_tests.cpp` |
 | The definitions of quantum mechanics | `test_certificate.py`: against a simulation with state vectors |

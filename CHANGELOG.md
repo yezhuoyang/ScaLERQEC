@@ -32,12 +32,14 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `scalerqec.schemes`: the checks of every CSS code can be measured with flags, verified cat states, superdense pairs of ancillas, or whole blocks
   (Steane and Knill error correction): `code.memory(rounds, scheme="flag")`, `code.stability(...)` and `Program(scheme="flag")`. A gadget of your own is a function that writes its
   circuit. The package proves with stabilizer flows that it measures the check and does nothing else, and finds all detectors. [docs/schemes.md](docs/schemes.md)
-- Post-selection on more than detectors: on tags (`postselect="flag"`), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
+- Post-selection on more than numbers of detectors: on tags (`postselect="flag"`, and `"detectors"` for all of them), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
   complementary gap, with matching and with BP+OSD). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
 - `Program`: logical operations on blocks of any CSS code, as a sequence of short commands: transversal gates, lattice surgery, measurements of logical products, injection, growth. Detectors and observables are
-  found, and the finished circuit is proved to have the same stabilizer flows as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels),
+  found, and the finished circuit is proved to have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels),
   and `Program.cost` counts qubits and time steps. [docs/logical.md](docs/logical.md)
-- `diagnose` says why a circuit fails: the share of every kind of noise, place and time step, the patterns of faults behind the failures, and what better hardware would give. `compare` tests two designs against each other. Both write
+- `Program.surgery(..., region=code)` takes a joined code of your own, and refuses it unless it measures the product and nothing else.
+- LogicQ runs: `LogicalParser().parse(text).program()` turns a text with logical gates on named blocks into such a program.
+- `diagnose` says why a circuit fails: the share of every kind of noise, place and time step, the patterns of faults behind the failures, the smallest logical error, and what better hardware would give. `compare` tests two designs against each other. Both write
   interactive pages. [docs/diagnosis.md](docs/diagnosis.md)
 - Magic state cultivation: `cultivate(program, (3, 5))`, or your own protocol from `Program.check` (measures the logical operator of a T state), `Program.grow` (goes on with a larger code) and
   `Program.postselect`. The error rate is that of the circuit with its true T gates, not with S gates in their place. [docs/cultivation.md](docs/cultivation.md)
@@ -47,13 +49,15 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   a logical program as a short text such as `"surface_code(5)"`. `--json` prints objects with fixed fields, `--html` writes the interactive pages, and the exit codes are made for pipelines:
   `scalerqec ler my.stim --below 1e-6`.
 - **For AI agents**: an MCP server (`scalerqec serve`, extra `mcp`) with the same functions as tools, and a skill (`scalerqec skill --install DIR`) that teaches the workflow, how to read the answers, and which
-  mistakes to avoid. See docs/agents.md.
+  mistakes to avoid. [docs/agents.md](docs/agents.md)
 - `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error.
 - `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
 - `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
   values in, dictionaries out.
 - `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
   first chapter. [tutorials/README.md](tutorials/README.md)
+- `reproductions/`: one script for each of some fifty papers, which measures their published logical error rates again with the public interface, and a rule that decides
+  whether the numbers agree. [docs/reproductions.md](docs/reproductions.md) has the table.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
   noise to some qubits. `threshold` finds, measures and fits a threshold. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical

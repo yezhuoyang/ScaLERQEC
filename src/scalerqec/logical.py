@@ -23,7 +23,7 @@ input states. A block that is not measured is an output, which is compared by pe
 **What is checked.** A gate is accepted only if it maps the checks of the code to products of its checks, and acts on the logical
 qubits as its name says. `Program.circuit` compares the finished circuit with `Program.logical`, the same program on perfect
 logical qubits: both must have the same stabilizer flows, which decide what a circuit of Clifford gates and measurements
-does. Stim, which shares no code with this file, has to agree that all detectors and observables are certain.
+does. The signs are left out, so this holds up to Pauli operators. Stim, which shares no code with this file, has to agree that all detectors and observables are certain.
 
 Pauli corrections, such as those after a surgery or a teleportation, need no gates. The outcomes on which they depend are in the
 observables.

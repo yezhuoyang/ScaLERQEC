@@ -340,13 +340,16 @@ def sectors(
     start = time.perf_counter()
     sensible(scales, seconds=seconds, rel_err=rel_err)
     rel_err = 0.05 if seconds is None and rel_err is None else rel_err
-    if "_sectors" not in experiment.__dict__:
-        experiment._sectors = Sectors(experiment, end=np.inf if seconds is None else start + seconds)
     curve: list[Estimate] = []
-    for i, scale in enumerate(scales):  # one after the other, each with an equal share of the time that is left
-        now = time.perf_counter()
-        end = np.inf if seconds is None else now + (start + seconds - now) / (len(scales) - i)
-        curve.append(_Sum(experiment._sectors.at(scale), seed + i, end).run(end, rel_err))
+    try:
+        if "_sectors" not in experiment.__dict__:
+            experiment._sectors = Sectors(experiment, end=np.inf if seconds is None else start + seconds)
+        for i, scale in enumerate(scales):  # one after the other, each with an equal share of the time that is left
+            now = time.perf_counter()
+            end = np.inf if seconds is None else now + (start + seconds - now) / (len(scales) - i)
+            curve.append(_Sum(experiment._sectors.at(scale), seed + i, end).run(end, rel_err))
+    except TooLittleTime as error:  # it tells what its own part needs, and the parts before have taken time, too
+        raise TooLittleTime(error.what, time.perf_counter() - start + error.seconds, error.instead) from None
     result = replace(curve[0], curve=tuple(curve), max_scale=max(scales), seconds=time.perf_counter() - start)
     result.warnings += imprecise(experiment, result, scales, rel_err)
     return result

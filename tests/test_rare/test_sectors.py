@@ -3,6 +3,7 @@
 import importlib
 import itertools
 import re
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -382,6 +383,19 @@ def test_the_memory_of_the_second_sector(d3, monkeypatch):
     monkeypatch.setattr(module, "MEMORY", 64)
     with pytest.raises(ValueError, match="while many detectors are open: a set of faults needs more than 64 bytes for the second sector"):
         again.evaluate(cases)
+
+
+def test_the_time_that_it_needs_is_that_of_all_parts(monkeypatch):
+    text = cultivation(3)
+
+    def slow(experiment, end):
+        time.sleep(0.2)
+        raise TooLittleTime("the sum over sectors", 0.3)
+
+    monkeypatch.setattr(module, "Sectors", slow)
+    with experiment(text, postselect=every(text)) as e, pytest.raises(TooLittleTime) as error:
+        sectors(e, seconds=0.1)
+    assert 0.5 <= error.value.seconds < 5
 
 
 def test_it_keeps_the_time(d3, monkeypatch):

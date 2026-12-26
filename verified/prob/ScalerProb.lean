@@ -26,6 +26,7 @@ import ScalerProb.Audit
 | `Engine` | **the main theorems**: from quantum mechanics to the printed code |
 | `Example` | the structures in these files can be filled in, and the main theorem applies to a small circuit |
 | `Families` | the codes of `scalerqec.codes`: checks of lifted products commute for every finite group; the condition for a schedule |
+| `Elimination` | exact logical error rates after post-selection |
 | `Audit` | the axioms of every main theorem |
 
 `pattern.py` compares the output of the compiled samplers, bit for bit, with the functions that the theorems about the code are about.

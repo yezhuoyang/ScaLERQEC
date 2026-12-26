@@ -207,8 +207,9 @@ def _light_logical_error(faults, size):
 
     The decoder is told the detectors of one fault, and that a random combination of the
     observables flips differently from this fault. So its answer and this fault together are a
-    logical error. It is asked about up to 256 faults, but not after an answer with `size`
-    faults.
+    logical error. It is asked about up to 1024 faults, but not after an answer with `size`
+    faults. With one order of its messages it can miss the same rare solutions again and again,
+    so every question goes to two decoders with different orders.
     """
     random = np.random.default_rng(1)
     last = max(max(detectors) for detectors, _ in faults) + 1
@@ -222,16 +223,17 @@ def _light_logical_error(faults, size):
         for j, (detectors, _) in enumerate(faults):
             seen = [f"D{d}" for d in detectors] + [f"D{last}"] * odd[j]
             lines.append(f"error(0.003) {' '.join(seen)} L{j}")
-        start = random.integers(0, len(faults), min(64, max(8, 500_000 // len(faults))))
+        start = random.integers(0, len(faults), min(256, max(8, 500_000 // len(faults))))
         shots = np.zeros((len(start), last + 1), bool)
         for shot, j in zip(shots, start):
             shot[list(faults[j][0])] = True
             shot[last] = not odd[j]
+        dem = stim.DetectorErrorModel("\n".join(lines))
         try:
-            found = BpOsd(stim.DetectorErrorModel("\n".join(lines))).decode_batch(shots)
+            found = np.vstack([BpOsd(dem, schedule=order).decode_batch(shots) for order in ("serial", "parallel")])
         except ValueError:  # no logical error flips this combination
             continue
-        found[np.arange(len(start)), start] ^= 1
+        found[np.arange(len(found)), np.tile(start, 2)] ^= 1
         light = found[found.sum(axis=1).argmin()]
         if best is None or light.sum() < len(best):
             best = [faults[j] for j in np.flatnonzero(light)]

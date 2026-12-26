@@ -185,7 +185,7 @@ def min_weight(
 
     # Where failures begin.
     begins = np.flatnonzero(np.nan_to_num(f) > 0)
-    details: dict = {"onset": None, "proven": len(exact) - bool(exact.any())}
+    details: dict = {"onset": None, "proven": int(np.argmax(exact > 0)) if exact.any() else len(exact)}
     if len(begins):
         i = int(begins[0])
         number, error = (counted, 0.0) if known[i] else (float(np.exp(min(sets[0, i] - np.log(m[i]), 700))), np.sqrt(max(0.0, np.exp(sets[1, i] - 2 * sets[0, i]) - 1 / m[i])))

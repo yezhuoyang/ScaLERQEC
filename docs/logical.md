@@ -117,10 +117,10 @@ A wrong detector or a gate in a wrong place gives a number, too, and nobody sees
 |---|---|---|
 | a code | the checks commute, and the logical operators commute with them and anticommute in pairs | linear algebra over GF(2), when it is made |
 | a round of checks | the gates measure exactly these checks, change no other operator, and leave the ancillas alone | proved for every code and scheme with stabilizer flows, when it is first used |
-| a gate | maps every check to a product of checks, and the logical operators as its name says | proved for this block, when it is called. Otherwise it is refused |
+| a gate | maps every check to a product of checks, and the logical operators as its name says, up to signs | proved for this block, when it is called. Otherwise it is refused |
 | surgery, growth | every logical operator that is not measured goes on in the new code | linear algebra, when it is called. Otherwise it is refused |
 | detectors, observables | each is certain without noise | they come from following known operators through the circuit; then Stim, which shares no code with this, must agree |
-| the whole program | has the same stabilizer flows as the same program on perfect logical qubits. So it does the same for every input state, with the same outcomes | proved for this circuit each time that it is built |
+| the whole program | has the same stabilizer flows, up to signs, as the same program on perfect logical qubits. So for every input state it does the same up to Pauli operators on the logical qubits. Such an operator, or the flip of an outcome, is known: it follows from the outcomes of surgeries, or a gate brings it (`p.s` can be S or its inverse, which differ by Z) | proved for this circuit each time that it is built, by comparing the flows. [In Lean](../verified/README.md): what flows say, and that they compose |
 | T gates | no detector and no observable changes without noise | tested, with 256 runs of a simulator for T gates with random outcomes. This is no proof |
 | the noise | the fault table has the same probabilities as the circuit | proved in Lean for the kernel of the sampler, compared with Stim and with density matrices for the rest, see [verified/README.md](../verified/README.md) |
 | the logical error rate | the interval contains the true value in 95 % of all cases | statistics. A second method checks the result, and `answer.checks` says what it found |

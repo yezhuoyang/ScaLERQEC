@@ -1,4 +1,5 @@
 import ScalerCore.Audit
+import ScalerCore.Flows
 import ScalerCore.FrameSampler
 
 /-!
@@ -34,6 +35,10 @@ namespace ScalerCore.Clifford
 
 -- Together: for a certificate that the checker accepts, the samplers draw from the distribution of quantum mechanics.
 #audit sampler_law
+
+-- What a circuit does to a logical operator: flows of single operations, and how they are put together.
+#audit Flow.comp Flow.mul Flow.certain Flow.probability
+#audit flow_gate1 flow_gate2 flow_measure flow_result flow_reset flow_feedback flow_elsewhere
 
 /-! ### An example
 

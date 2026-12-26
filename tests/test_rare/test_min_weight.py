@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import _engine
+from scalerqec import _engine, codes
 from scalerqec.rare import Exact, Experiment, min_weight, stratified
 from scalerqec.rare.chains import PATIENCE, chains_of
 from scalerqec.rare.strata import TooLittleTime
@@ -963,6 +963,12 @@ def test_a_refusal_names_its_reason():
     circuit = stim.Circuit(str(surface(5, 5, 1e-3).flattened()).replace("DEPOLARIZE1", "Y_ERROR"))
     with pytest.raises(ValueError, match=r"which sets of faults to try \(a fault flips more than two detectors in one part of the decoding graph\), and all \d+ sets of 2 are too many"):
         min_weight(Experiment(circuit, "pymatching"), shots=100_000)
+
+
+def test_what_is_proven_ends_where_failures_begin():
+    """Here the exact values go on after the first number of faults that can fail."""
+    details = min_weight(Experiment(codes.toric_code(4).code_capacity("Z_ERROR(0.01)", basis="X")), shots=20_000).details
+    assert details["onset"] == details["proven"] == 2
 
 
 def test_circuits_and_decoders_for_which_nothing_is_proven():
