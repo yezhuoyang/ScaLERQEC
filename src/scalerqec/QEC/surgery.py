@@ -49,9 +49,11 @@ class Joined(NamedTuple):
 
     The qubits are those of the codes, one after the other, and the new ones.
 
-    Attributes: code: The checks as long as they are joined. new: How many qubits are new. old: For
-        every check, X checks first, the code and the number of the check that it continues, or (-1,
-        0) for a new one.
+    Attributes:
+        code: The checks as long as they are joined.
+        new: How many qubits are new.
+        old: For every check, X checks first, the code and the number of the check that it
+            continues, or (-1, 0) for a new one.
     """
 
     code: CheckMatrices

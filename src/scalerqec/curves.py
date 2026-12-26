@@ -71,8 +71,10 @@ class Trend:
     """How the logical error rate follows the size at one strength of the noise: ln(LER) = start +
     slope * size.
 
-    Attributes: sizes: The measured sizes. spread: The covariance matrix of start and slope, as
-        three numbers: of start, of both, of slope.
+    Attributes:
+        sizes: The measured sizes.
+        spread: The covariance matrix of start and slope, as three numbers: of start, of both, of
+            slope.
     """
 
     p: float
@@ -125,10 +127,12 @@ class Trend:
 class Needed:
     """The smallest size with a logical error rate below a target.
 
-    Attributes: size: At least the smallest measured size, and odd if all measured sizes are. exact,
-        error: Where the line through the logical error rates meets the target, and the standard
-        error of this. measured: The largest measured size. ler: The logical error rate on the line
-        at `size`.
+    Attributes:
+        size: At least the smallest measured size, and odd if all measured sizes are.
+        exact, error: Where the line through the logical error rates meets the target, and the
+            standard error of this.
+        measured: The largest measured size.
+        ler: The logical error rate on the line at `size`.
     """
 
     size: float
@@ -337,12 +341,16 @@ def sweep(
     """Measure the logical error rates of a family of circuits for all sizes and strengths of the
     noise.
 
-    Args: family: A function of a size and of the noise strength p that returns a noisy circuit, or
-        anything else that `logical_error_rate` accepts. sizes: Usually the distances of the codes.
-        ps: The strengths of the noise. decoder, rel_err, seconds, workers, options: As for
-        `logical_error_rate`, for every single point. rounds: A function of the size, such as
-        ``lambda d: d``: then the logical error rates are those per round,
-            (1 - (1 - 2 P)^(1 / rounds)) / 2 for P per shot. By default they are per shot.
+    Args:
+        family: A function of a size and of the noise strength p that returns a noisy circuit, or
+            anything else that `logical_error_rate` accepts.
+        sizes: Usually the distances of the codes.
+        ps: The strengths of the noise.
+        decoder, rel_err, seconds, workers, options: As for `logical_error_rate`, for every single
+            point.
+        rounds: A function of the size, such as ``lambda d: d``: then the logical error rates are
+            those per round, (1 - (1 - 2 P)^(1 / rounds)) / 2 for P per shot. By default they are
+            per shot.
         file: A JSON file that keeps all points. A run that was interrupted goes on where it ended,
             and a point that is already there is not measured again. Use one file for one family,
             one decoder and one unit.

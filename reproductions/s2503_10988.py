@@ -30,8 +30,10 @@ def memory(code, rounds, turns, seen, together):
     same steps as the ancillas and after the steps `turns`, not wherever a CNOT gate would need one.
     (That is the rule of `codes.with_cz`, and it takes more steps.)
 
-    Args: seen: The kinds of checks that have detectors, "Z" or "XZ". together: The data qubits are
-        reset and measured together with the ancillas, or in steps of their own.
+    Args:
+        seen: The kinds of checks that have detectors, "Z" or "XZ".
+        together: The data qubits are reset and measured together with the ancillas, or in steps of
+            their own.
     """
     n, half = code.n, len(code.hx)
     data, ancillas = np.arange(n), np.arange(n, n + half + len(code.hz))

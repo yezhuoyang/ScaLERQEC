@@ -68,12 +68,15 @@ __all__ = ["Change", "Diagnosis", "Part", "Pattern", "diagnose"]
 class Part:
     """A part of the noise: one kind of it, one qubit, one round, or one step of the rounds.
 
-    Attributes: name: Such as "CX", "readout", "reset" or "idle", or the tag of the noise
-        instructions in the circuit. rate: How many of these faults a shot has on average, of those
-        that somebody can see. power: d ln(LER) / d ln(rate): with 10 % less of this noise, the
-        logical error rate falls by about 10 % times this number. error: The standard error of
-        `power`. share: The part of `power` in the sum of all. in_cores: Its part of the faults in
-        the cores.
+    Attributes:
+        name: Such as "CX", "readout", "reset" or "idle", or the tag of the noise instructions in
+            the circuit.
+        rate: How many of these faults a shot has on average, of those that somebody can see.
+        power: d ln(LER) / d ln(rate): with 10 % less of this noise, the logical error rate falls by
+            about 10 % times this number.
+        error: The standard error of `power`.
+        share: The part of `power` in the sum of all.
+        in_cores: Its part of the faults in the cores.
     """
 
     name: str
@@ -89,11 +92,14 @@ class Pattern:
     """A kind of failure: the noise in its cores, and the logical operators about which the decoder
     is wrong.
 
-    Attributes: share: Its part of all failures. size: How many faults its cores have. kinds: How
-        many faults of every kind of noise. observables: The observables that the decoder predicts
-        wrongly. distinct: How many different cores of this kind were seen. examples: The most
-        frequent ones, each with its faults, the detectors that fire if exactly these faults happen,
-        and its part of all failures.
+    Attributes:
+        share: Its part of all failures.
+        size: How many faults its cores have.
+        kinds: How many faults of every kind of noise.
+        observables: The observables that the decoder predicts wrongly.
+        distinct: How many different cores of this kind were seen.
+        examples: The most frequent ones, each with its faults, the detectors that fire if exactly
+            these faults happen, and its part of all failures.
     """
 
     share: float
@@ -139,18 +145,24 @@ class Change:
 class Diagnosis(Shown):
     """What `diagnose` has found. Print it, `save` it as a page, or ask `what_if`.
 
-    Attributes: answer: The logical error rate, as from `logical_error_rate`. power, error: By which
-        power the logical error rate follows the strength of all noise together, and the standard
-        error. budget: The kinds of noise, the one that matters most first. qubits, rounds, steps:
-        The same for every qubit, every round, and every step of the rounds. blocks: The same for
-        groups of qubits: those of a `Program`, or those that were given to `diagnose`. sizes: Which
-        part of the cores has so many faults. patterns: The kinds of failures, the most frequent
-        first. smallest: The smallest logical error that was found that no detector notices: its
-        faults, and the observables that it flips. None if there was no search. observables: For
-        every observable, the part of the failures in which the decoder is wrong about it. findings:
-        The most important of all this in sentences. selection: How the acceptance of the
-        post-selection follows every kind of noise, d ln(kept) / d ln(rate). sample, kept: The
-        failing shots, and with post-selection also shots that are kept.
+    Attributes:
+        answer: The logical error rate, as from `logical_error_rate`.
+        power, error: By which power the logical error rate follows the strength of all noise
+            together, and the standard error.
+        budget: The kinds of noise, the one that matters most first.
+        qubits, rounds, steps: The same for every qubit, every round, and every step of the rounds.
+        blocks: The same for groups of qubits: those of a `Program`, or those that were given to
+            `diagnose`.
+        sizes: Which part of the cores has so many faults.
+        patterns: The kinds of failures, the most frequent first.
+        smallest: The smallest logical error that was found that no detector notices: its faults,
+            and the observables that it flips. None if there was no search.
+        observables: For every observable, the part of the failures in which the decoder is wrong
+            about it.
+        findings: The most important of all this in sentences.
+        selection: How the acceptance of the post-selection follows every kind of noise, d ln(kept)
+            / d ln(rate).
+        sample, kept: The failing shots, and with post-selection also shots that are kept.
     """
 
     answer: Answer
@@ -427,12 +439,15 @@ def diagnose(
 ) -> Diagnosis:
     """Finds out why a circuit with a decoder fails.
 
-    Args: source, p, noise, decoder, postselect, workers, options: What to look at, as for
-        `logical_error_rate`. blocks: Names for groups of qubits, such as {"left": range(17)}: the
-        report then says how much each of them matters. A `Program` brings its own. seconds: The
-        time for all of it, about: a third for the logical error rate, a third for failing shots, a
-        third for their cores. seed: Starts the random numbers. answer: The logical error rate, if
-        it is known already. `Answer.diagnose` does the same.
+    Args:
+        source, p, noise, decoder, postselect, workers, options: What to look at, as for
+            `logical_error_rate`.
+        blocks: Names for groups of qubits, such as {"left": range(17)}: the report then says how
+            much each of them matters. A `Program` brings its own.
+        seconds: The time for all of it, about: a third for the logical error rate, a third for
+            failing shots, a third for their cores.
+        seed: Starts the random numbers.
+        answer: The logical error rate, if it is known already. `Answer.diagnose` does the same.
     """
     if not (isinstance(seconds, Real) and 0 < seconds < np.inf):
         raise ValueError(f"seconds must be a positive number, not {seconds!r}")

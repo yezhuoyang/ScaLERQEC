@@ -405,14 +405,14 @@ class CliffordCircuit:
         sources of the gate as written, not of its parts. :attr:`stimcircuit` is the circuit that
         was read, without noise.
 
-        Args: stim_str: The text of the circuit.
-            :func:`~scalerqec.Clifford.stimparser.rewrite_stim_code`
-                removes noise from a text.
+        Args:
+            stim_str: The text of the circuit.
+                :func:`~scalerqec.Clifford.stimparser.rewrite_stim_code` removes noise from a text.
 
-        Raises: ValueError: If the circuit has noise, more than one logical observable, or an
-            instruction
-                that this class cannot represent (Paulis controlled by measurement results,
-                ``MPAD``, Pauli operators in an observable).
+        Raises:
+            ValueError: If the circuit has noise, more than one logical observable, or an
+                instruction that this class cannot represent (Paulis controlled by measurement
+                results, ``MPAD``, Pauli operators in an observable).
         """
         self._read(stim_str, noisy=False)
 
@@ -755,10 +755,10 @@ class CliffordCircuit:
     def get_yquant_latex(self, noise_box: Callable[[pauliNoise], list[str]] | None = None) -> str:
         """The circuit as LaTeX code for the package ``yquant``, gates in their order.
 
-        Args: noise_box: Returns the LaTeX lines for a noise source. The default draws a red box
-            with the
-                number of the noise source if :meth:`setShowNoise` was called with ``True``, else
-                nothing.
+        Args:
+            noise_box: Returns the LaTeX lines for a noise source. The default draws a red box with
+                the number of the noise source if :meth:`setShowNoise` was called with ``True``,
+                else nothing.
         """
 
         def numbered(noise: pauliNoise) -> list[str]:

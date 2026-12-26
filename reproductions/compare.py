@@ -61,15 +61,19 @@ class Ours:
 class Item:
     """One curve or table of a paper.
 
-    Args: name: As in published/<paper>.json, where its points are. build: From the labels of a
-        point to its noisy circuit, or to anything else that `logical_error_rate` takes. decoder:
-        For `logical_error_rate`, or a function of the labels that returns one. convert: From the
-        logical error rate per shot and the labels to the quantity of the paper. measure: Instead of
-        `build`: a function of the labels that returns `Ours`, such as for a threshold. tolerance:
-        The difference that is expected, relative to the value. It needs a reason. why: The reason
-        for the tolerance, or for a difference that remains. options: More arguments for
-        `logical_error_rate`. quick: The labels of the point for the test suite. By default the one
-        with the largest value.
+    Args:
+        name: As in published/<paper>.json, where its points are.
+        build: From the labels of a point to its noisy circuit, or to anything else that
+            `logical_error_rate` takes.
+        decoder: For `logical_error_rate`, or a function of the labels that returns one.
+        convert: From the logical error rate per shot and the labels to the quantity of the paper.
+        measure: Instead of `build`: a function of the labels that returns `Ours`, such as for a
+            threshold.
+        tolerance: The difference that is expected, relative to the value. It needs a reason.
+        why: The reason for the tolerance, or for a difference that remains.
+        options: More arguments for `logical_error_rate`.
+        quick: The labels of the point for the test suite. By default the one with the largest
+            value.
     """
 
     name: str

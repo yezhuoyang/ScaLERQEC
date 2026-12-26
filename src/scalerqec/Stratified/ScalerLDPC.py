@@ -19,12 +19,14 @@ class ScalerLDPC(Scaler):
     stimbposd (``pip install stimbposd``), to compare settings or to repeat older results. This one
     needs about 100 times as long for a shot.
 
-    Args: error_rate, time_budget, gamma, num_subspaces_phase2, seed, workers: As for
-        :class:`Scaler`. max_bp_iters: Largest number of iterations of belief propagation in
-        stimbposd. 20 if only other options are given. bp_method: "product_sum" (usual) or
-        "minimum_sum". osd_method: "osd0" (usual), "osd_e" or "osd_cs". osd_order: Search depth of
-        the ordered statistics decoder, usually 0. More iterations and a higher order correct
-            more errors, and take more time.
+    Args:
+        error_rate, time_budget, gamma, num_subspaces_phase2, seed, workers: As for :class:`Scaler`.
+        max_bp_iters: Largest number of iterations of belief propagation in stimbposd. 20 if only
+            other options are given.
+        bp_method: "product_sum" (usual) or "minimum_sum".
+        osd_method: "osd0" (usual), "osd_e" or "osd_cs".
+        osd_order: Search depth of the ordered statistics decoder, usually 0. More iterations and a
+            higher order correct more errors, and take more time.
         decoder: Another decoder, instead of BP+OSD. It cannot have the four options.
     """
 

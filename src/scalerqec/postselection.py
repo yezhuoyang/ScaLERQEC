@@ -51,11 +51,12 @@ class Discard:
     equal shots only once. With more than one worker it must be defined at the top level of a
     module.
 
-    Args: function: Says which shots are discarded. detectors: Which detectors it gets, and in which
-        order: their numbers or a tag. None: all. If it needs only some of them, say so: detectors
-        that
-            neither the decoder nor the post-selection looks at are left out of the simulation, and
-            the exact method can treat larger circuits.
+    Args:
+        function: Says which shots are discarded.
+        detectors: Which detectors it gets, and in which order: their numbers or a tag. None: all.
+            If it needs only some of them, say so: detectors that neither the decoder nor the
+            post-selection looks at are left out of the simulation, and the exact method can treat
+            larger circuits.
         name: For the answer, which says what the post-selection was.
     """
 

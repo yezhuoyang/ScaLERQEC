@@ -71,9 +71,12 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
 
     The observables may differ by products with each other and with detectors.
 
-    Args: a, b: Noisy circuits, detector error models, or anything else that `logical_error_rate`
-        accepts. tolerance: Probabilities that differ by less than this factor are equal. Published
-        circuits often have few digits. noise: A noise model for both, if the circuits have none.
+    Args:
+        a, b: Noisy circuits, detector error models, or anything else that `logical_error_rate`
+            accepts.
+        tolerance: Probabilities that differ by less than this factor are equal. Published circuits
+            often have few digits.
+        noise: A noise model for both, if the circuits have none.
     """
     first, second = _model(a, noise), _model(b, noise)
     sizes = [(len(m), len({d for f, _ in m for d in f})) for m in (first, second)]
@@ -141,9 +144,11 @@ def protects(
     Data qubits may be in a rotated basis, with X and Z exchanged, as in circuits with CZ gates. In
     a stability experiment the observables do not act on the data qubits, and the answer says so.
 
-    Args: circuit: An experiment of any origin, with or without noise. code: The check matrices,
-        from `scalerqec.codes` or ``CheckMatrices(hx, hz)``. qubits: The numbers of the data qubits
-        in the circuit, in the order of the columns. By default 0, 1, ..., n - 1.
+    Args:
+        circuit: An experiment of any origin, with or without noise.
+        code: The check matrices, from `scalerqec.codes` or ``CheckMatrices(hx, hz)``.
+        qubits: The numbers of the data qubits in the circuit, in the order of the columns. By
+            default 0, 1, ..., n - 1.
     """
     qubits = range(code.n) if qubits is None else list(qubits)
     if len(set(qubits)) != code.n:

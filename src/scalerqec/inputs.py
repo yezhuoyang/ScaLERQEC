@@ -43,9 +43,10 @@ def experiment(
 ) -> Experiment:
     """A noisy circuit with a decoder, ready for every method of `scalerqec.rare`.
 
-    Args: source: A file (.stim, .dem or any other name), the text of a circuit or of an error
-        model, a stim.Circuit, a
-            stim.DetectorErrorModel, a StabCode, or an Experiment, which is returned as it is.
+    Args:
+        source: A file (.stim, .dem or any other name), the text of a circuit or of an error model,
+            a stim.Circuit, a stim.DetectorErrorModel, a StabCode, or an Experiment, which is
+            returned as it is.
         p: Short for noise=SIDNoiseModel(p), uniform depolarizing noise: DEPOLARIZE1(p) on every
             qubit of a gate or measurement, before it, and none for resets and idle qubits. The
             usual circuit-level noise of strength p is more than that: with SD6NoiseModel(0.001), a

@@ -33,11 +33,12 @@ def draw_scurve(
     """Draw the strata with their 95 % intervals, and the curve if it was fitted, over the number of
     faults.
 
-    Args: ax: Where to draw. strata: What was measured, sorted by n. Without a failure, the interval
-        begins at f = 0, which is at the upper
-            end of the logarithmic picture. Strata of a few shots, which say nearly nothing, are
-            left out if there are better ones. A large code has hundreds of strata: then, only some
-            of them are drawn.
+    Args:
+        ax: Where to draw.
+        strata: What was measured, sorted by n. Without a failure, the interval begins at f = 0,
+            which is at the upper end of the logarithmic picture. Strata of a few shots, which say
+            nearly nothing, are left out if there are better ones. A large code has hundreds of
+            strata: then, only some of them are drawn.
         curve: The curve. It is dashed below the first stratum that was measured.
         logarithmic: Whether to show log(a / f - 1), which makes rare failures visible, or f itself.
         saturation: a, the value of f for very many faults.
