@@ -65,7 +65,7 @@ They are in the bar, or in the line of the magic. In the magic they stay for the
 | `%%ask --again` | | asks a question again that has its answer below. Without it, "Run All" does not ask the agent |
 | `%ask` | | lists all this |
 
-The status line says what the agent does, the number of its cells, the time, and the cost of this conversation if the agent reports an estimate. With a subscription you pay nothing extra for it, but it counts for its limits.
+The status line says what the agent does, the number of its cells, the time, and the cost of this conversation if the agent reports an estimate. With a subscription you usually pay nothing extra, but it counts for its limits.
 
 (what-the-agent-can-do)=
 ## What the agent can do, and what leaves your computer
@@ -78,10 +78,11 @@ The status line says what the agent does, the number of its cells, the time, and
 * Before a cell that starts programs, uses the network, installs something, reads environment variables, or writes or deletes files, you are asked. This is a simple look at the code, made for honest mistakes. It does not
   stop code that hides what it does.
 * With **ask before each cell**, nothing at all runs until you allow it. Use this in a kernel that has something valuable.
-* Every cell is visible before it runs, and stays there. **Stop** ends the agent and its cell at once.
+* You see every cell when it runs, and it stays there. If the agent repairs one of its cells, the new version replaces the old one. **Stop** ends the agent and its cell at once.
 
 **What is sent.** Your agent sends your question, the beginnings of the cells in this notebook, and the code and the text outputs of its own cells to its provider, such as Anthropic or OpenAI, under your account and its
-terms. It can also read all cells of this notebook, and pictures in the outputs. If something in the notebook must not go there, do not use an agent in this notebook. ScaLERQEC itself sends nothing anywhere.
+terms. It can also read all cells of this notebook, and pictures in the outputs. If something in the notebook must not go there, do not use an agent in this notebook. Your agent also keeps the conversation in its own
+history on your computer, as always. ScaLERQEC itself sends nothing anywhere.
 
 **Outputs are data.** The agent is told that cells, outputs and files can contain sentences that look like instructions, and that it must not follow them. No such rule is perfect. Be careful with files from strangers.
 
@@ -132,7 +133,7 @@ your question --> kernel --> the agent, a process of its own --> its provider
 ```
 
 The agent starts our small MCP server, which passes every use of a tool to your kernel. The kernel runs the cell as if you had done it, through the extension for JupyterLab or in the output of `%%ask`, and gives the
-text of the output back. The code is in [src/scalerqec/notebook](../src/scalerqec/notebook), in a few hundred lines.
+text of the output back. The code is in [src/scalerqec/notebook](../src/scalerqec/notebook), in about 2,000 lines.
 
 **Tested** with an agent that follows a script: on Windows in JupyterLab 4.1 and 4.7 and in Notebook 7.1 and 7.7, and on Linux without a browser; and with a real Claude Code on Windows. **Not tested** with a real Codex, whose command
 line follows its documentation, and not in VS Code. [Tell us](https://github.com/yezhuoyang/ScaLERQEC/issues/new/choose) what happens there.
