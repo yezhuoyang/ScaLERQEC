@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scalerqec import _engine, logical_error_rate
+from scalerqec import Program, SD6NoiseModel, _engine, auto, codes, logical_error_rate
 from scalerqec.leakage import NearCliffordModel, NothingToDecode, experiment
 from scalerqec.rare import cross_check, sectors
 from scalerqec.rare.sectors import Sectors, _even, _relations, _solve, suits
@@ -187,6 +187,35 @@ def test_two_final_gates_on_one_observable(noise, ler):
     assert kept_and_wrong(text)[1] == pytest.approx(ler, abs=1e-15)
     r = sectors(experiment(text, postselect="detectors"), seconds=5)
     assert (r.ler, r.low, r.high) == pytest.approx((ler,) * 3, rel=1e-9, abs=1e-15)
+
+
+# (circuit, whether the method can do it)
+SUBTLE = {
+    "products that do nothing alone, but harm together": (
+        "R 2|M 2|DETECTOR rec[-1]|R 0|RX 1|CX 1 0|S_DAG[T] 0|PAULI_CHANNEL_1(6e-4,1e-4,3e-4) 1|"
+        "S_DAG[T] 1|E(8e-4) Y1 X0|S[T] 1|S[T] 0|CX 1 0|M 0|MX 1|OBSERVABLE_INCLUDE(0) rec[-1]",
+        True,
+    ),
+    "a random result that no detector reads decides": (
+        "R 2|M 2|DETECTOR rec[-1]|RX 0|RX 1|CX 1 0|S_DAG[T] 1|S[T] 0|S 0|S 0|"
+        "PAULI_CHANNEL_1(6e-4,1e-4,3e-4) 1|E(6e-4) X0 Y1|S_DAG 0|S_DAG 0|S_DAG[T] 0|S[T] 1|"
+        "PAULI_CHANNEL_1(6e-4,1e-4,3e-4) 1|CX 1 0|CX 0 1|MX 0|MX 1|OBSERVABLE_INCLUDE(0) rec[-1]",
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", SUBTLE)
+def test_what_single_faults_do_not_show(name):
+    text, possible = SUBTLE[name]
+    text = text.replace("|", "\n") + "\n"
+    e, (_, ler) = experiment(text, postselect="detectors"), kept_and_wrong(text)
+    if possible:
+        r = sectors(e, seconds=5, rel_err=1e-6)
+        assert r.ler == pytest.approx(ler, rel=1e-6)
+    else:
+        with pytest.raises(ValueError, match="test of this method failed"):
+            sectors(e, seconds=5)
 
 
 def test_random_circuits_against_density_matrices(monkeypatch):
@@ -604,6 +633,22 @@ def test_the_time_that_it_needs_is_that_of_all_parts(monkeypatch):
     with experiment(text, postselect=every(text)) as e, pytest.raises(TooLittleTime) as error:
         sectors(e, seconds=0.1)
     assert 0.49 <= error.value.seconds < 5  # a sleep may end a moment early on Windows
+
+
+def test_many_t_gates_at_the_same_time_do_not_break_the_limit():
+    """With four blocks, single simulations take milliseconds, and thousands are needed."""
+    program = Program()
+    blocks = [program.block(codes.color_code(3), "T") for _ in range(4)]
+    program.idle(1)
+    for block in blocks:
+        program.check("T", block)
+    program.postselect("detectors", "end")
+    e, start = auto.experiment(program, noise=SD6NoiseModel(1e-3)), time.perf_counter()
+    with pytest.raises(TooLittleTime) as error:
+        sectors(e, seconds=1)
+    assert time.perf_counter() - start < 5
+    # what was given was not enough, so less than twice as much would be no good advice
+    assert error.value.seconds >= 2
 
 
 def test_it_keeps_the_time(d3, monkeypatch):
