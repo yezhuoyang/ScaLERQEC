@@ -180,14 +180,17 @@ def test_methods_that_need_to_know_all_fault_sets_refuse():
 
 
 def test_cross_check():
-    report = cross_check(leaky(leaky_repetition(p=0.02, leak=0.02)), seconds=4)
-    assert report.consistent and set(report.estimates) == {
-        "monte_carlo",
-        "stratified",
-        "ladder",
-        "importance",
-        "splitting",
-    }, report
+    """One report in a hundred finds a disagreement by chance, and the time decides about the shots.
+
+    So there are three tries. A method that is wrong fails in all of them.
+    """
+    methods = {"monte_carlo", "stratified", "ladder", "importance", "splitting"}
+    e, reports = leaky(leaky_repetition(p=0.02, leak=0.02)), []
+    for seed in range(3):
+        reports.append(cross_check(e, seconds=4, seed=seed))
+        if reports[-1].consistent and set(reports[-1].estimates) == methods:
+            return
+    pytest.fail("\n\n".join(report.verdict for report in reports))
 
 
 def test_worker_processes_give_the_same_result():

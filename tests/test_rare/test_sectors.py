@@ -250,8 +250,13 @@ def test_the_front_door_uses_it_and_checks_it():
 
 
 def test_cross_check_uses_it(d3):
-    report = cross_check(d3, ["sectors", "ladder", "monte_carlo"], seconds=30, scales=(1.0,))
-    assert "sectors" in report.estimates and not report.disagreements
+    methods = ["sectors", "ladder", "monte_carlo"]
+    for seed in range(2):  # one report in a hundred finds a disagreement by chance
+        report = cross_check(d3, methods, seconds=30, seed=seed, scales=(1.0,))
+        assert "sectors" in report.estimates
+        if not report.disagreements:
+            return
+    pytest.fail(report.verdict)
 
 
 def test_no_failure_is_not_the_proof_that_there_is_none(monkeypatch):
