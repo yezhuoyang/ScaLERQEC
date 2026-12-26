@@ -40,22 +40,28 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `Program.surgery(..., region=code)` takes a joined code of your own, and refuses it unless it measures the product and nothing else.
 - LogicQ runs: `LogicalParser().parse(text).program()` turns a text with logical gates on named blocks into such a program.
 - `diagnose` says why a circuit fails: the share of every kind of noise, place and time step, the patterns of faults behind the failures, the smallest logical error, and what better hardware would give. `compare` tests two designs against each other. Both write
-  interactive pages. [docs/diagnosis.md](docs/diagnosis.md)
+  interactive pages, which also work on a phone and with the keyboard; their map shows single qubits and pairs. A qubit, pair, round or step is named only if it clearly
+  matters more than others like it. [docs/diagnosis.md](docs/diagnosis.md)
 - Magic state cultivation: `cultivate(program, (3, 5))`, or your own protocol from `Program.check` (measures the logical operator of a T state), `Program.grow` (goes on with a larger code) and
   `Program.postselect`. The error rate is that of the circuit with its true T gates, not with S gates in their place. [docs/cultivation.md](docs/cultivation.md)
 - `rare.exact` adds up all faults of a circuit in which detectors discard shots, and `rare.sectors` does it for circuits with T gates. Both are chosen by themselves. `S[T]` and `S_DAG[T]` in a Stim circuit are
   T gates, so noise models and Stim's diagrams work for circuits with T gates.
 - **A command line.** `scalerqec ler`, `diagnose`, `report`, `compare`, `sweep`, `threshold`, `check`, `circuit` and `codes`, also as `python -m scalerqec`. A source is a `.stim` or `.dem` file, or a code or
   a logical program as a short text such as `"surface_code(5)"`. `--json` prints objects with fixed fields, `--html` writes the interactive pages, and the exit codes are made for pipelines:
-  `scalerqec ler my.stim --below 1e-6`.
+  `scalerqec ler my.stim --below 1e-6`. `--common-readout` reads all ancillas of a round at the same time, as SI1000 noise needs it.
 - **For AI agents**: an MCP server (`scalerqec serve`, extra `mcp`) with the same functions as tools, and a skill (`scalerqec skill --install DIR`) that teaches the workflow, how to read the answers, and which
   mistakes to avoid. [docs/agents.md](docs/agents.md)
-- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error.
+- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error,
+  prints the `DETECTOR` lines that are missing, and names the ancillas whose gates have a bad order.
 - `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
 - `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
   values in, dictionaries out.
 - `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
   first chapter. [tutorials/README.md](tutorials/README.md)
+- A documentation site with a guide, the tutorials, the reproductions and the reference of the interface. Every change is checked against it:
+  a broken link or example fails the build.
+- For contributors: [CONTRIBUTING.md](CONTRIBUTING.md) with the way from a clone to a pull request, a code of conduct, forms for
+  issues, and `pre-commit` hooks. Format, lint rules and tests are the same on your computer and in the continuous integration.
 - `reproductions/`: one script for each of some fifty papers, which measures their published logical error rates again with the public interface, and a rule that decides
   whether the numbers agree. [docs/reproductions.md](docs/reproductions.md) has the table.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
@@ -69,7 +75,7 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   the method and the checks. `calculate_LER_from_StabCode(code, noise_model)` takes a code.
 - `LERProfile` has 95 % intervals (`curve(p).low` and `.high`) and works for any noise: `scale=` multiplies all its rates.
 - `scalerqec.sampling`: `FaultModel` and `CompiledDetectorSampler` sample every noisy Clifford circuit that Stim accepts. A seed
-  gives the same shots with any number of threads. On one core it draws shots 5 to 43 times faster than Stim built with AVX2 (median 16, 35 circuits), and with eight threads 8 to 43 times faster than eight such Stim processes. [Measurements](README.md#speed)
+  gives the same shots with any number of threads. On one core it draws shots 5 to 43 times faster than Stim built with AVX2 (median 16, 35 circuits), and with eight threads 8 to 43 times faster than eight such Stim processes. [Measurements](docs/speed.md)
 - `scalerqec.leakage`: circuits with leakage and Clifford + T gates in the dialect of Clifft, for plain sampling and for the
   methods for rare events. [docs/leakage.md](docs/leakage.md)
 - Noise models: `SD6NoiseModel`, `SI1000NoiseModel` and the new `EM3NoiseModel` follow the tables of arXiv:2108.10457 and work on
@@ -117,7 +123,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 
 ### Compatibility
 
-- The documented names and call signatures of 1.1.0 work as before, with the exceptions under "Removed".
+- The names and call signatures in the README of 1.1.0 work as before, with the exceptions under "Removed". Give the arguments of `Scaler` after
+  `time_budget` by name: `model_type`, which stood in between, is gone.
 - NumPy 2 and PyMatching 2.3 or newer are required. `tqdm` and OpenMP are not used any more, and Qiskit is optional
   (`pip install "scalerqec[qiskit]"`). BP+OSD needs no extra package now; `scalerqec[ldpc]` installs others to compare with.
 - The first C++ core, `scalerqec.qepg`, is still there as a second implementation that the tests compare with the new engine. It
@@ -154,6 +161,10 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   `Scaler` the argument `model_type` and the methods `set_model_type`, `compare_models` and `select_best_model`. There is one curve now,
   `scalerqec.Stratified.ScurveModel`, and no logical error rate depends on it. `Scaler.get_model()` still returns it.
 - `Stratified/OptimalSampling.py`, which nothing used any more. The single steps of `Scaler` and its relatives, such as `fit_log_S_model` and `subspace_sampling`.
+- The functions of the module `Stratified.ScurveModel` (the name is now the class of the curve) and `Stratified.fitting.r_squared`;
+  `construct_stabilizers` of the small codes, which their constructors do; `test_commute`; the argument `binary_search_shots` of `ScalerLDPC`. The
+  constructors of the instructions of the intermediate representation have changed, for example `ParityInstruction(dest, args)`.
+  `qiskitIRCompiler.compile_IR_to_qiskit` takes the code instead of its text; `code.to_qiskit()` is shorter.
 - Files that only served single studies: `benchmarksuits/`, `experiment_results/`, `example_results/`, old scripts in `benchmark/` and
   their reports in `docs/`, and the circuits of large distance in `stimprograms/`, which `scalerqec.codes` and Stim make in a moment.
   They are in the history of the repository.

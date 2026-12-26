@@ -17,7 +17,7 @@ Go through this list before you report a result.
 8. **An upper limit is not a rate.** If no failure was seen, `ler` is 0 and only `high` means something. Give more seconds.
 9. **The names of the kinds of noise.** They come from what a qubit does in a time step. With SI1000 and gates during the readout, "CX" also contains the noise that
    the readout of others causes on the qubits of the gate, so `p_2q=p/2` does not halve it. `check` shows how often each kind happens: run it before and after a change of the noise model.
-   Your own tags avoid this.
+   `--common-readout` and your own tags avoid this.
 10. **Halving is not free.** `what-if` tells what better hardware would give, not what it costs. Ask what can be improved, and by how much. Then confirm the
     choice by a real run with the changed noise.
 11. **One basis.** The default tests logical Z. A schedule or a biased noise can be good for Z and bad for X: also run `--basis X`.
@@ -27,5 +27,6 @@ Go through this list before you report a result.
 ```bash
 scalerqec check "bicycle_code('[[72,12,6]]')" --rounds 3 --noise SI1000 --p 0.002 --no-distance
 scalerqec check "bicycle_code('[[72,12,6]]')" --rounds 3 --noise "SI1000(p, p_2q=p/2)" --p 0.002 --no-distance
+scalerqec check "bicycle_code('[[72,12,6]]')" --rounds 3 --noise SI1000 --common-readout --p 0.002 --no-distance
 scalerqec compare "surface_code(3)" "basis=X; name=logical X" --rounds 3 --noise SD6 --p 0.002 --seconds 10
 ```

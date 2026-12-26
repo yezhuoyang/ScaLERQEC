@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import Program, SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec import EM3NoiseModel, Program, SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.inputs import experiment
-from scalerqec.places import Places
+from scalerqec.places import Places, helper, used_qubits
 from scalerqec.QEC.layout import draw, shelves, tiles
 from tests.test_rare.small import repetition
 
@@ -183,13 +183,79 @@ def test_an_error_model_has_detectors_instead_of_qubits():
         r"error\(", "error[mine](", str(circuit.detector_error_model().flattened()), count=1
     )
     places = Places(experiment(stim.DetectorErrorModel(text)))
-    assert places.model and "mine" in places.kinds and "2 detectors" in places.kinds
+    assert places.model and "mine" in places.kinds and "noise on 2 detectors" in places.kinds
     assert places.roles == ["detector"] * circuit.num_detectors + ["observable"]
     assert {str(places.fault(i))[:9] for i in range(len(places.rate))} == {"error on "}
     assert any("L0" in str(places.fault(i)) for i in range(len(places.rate)))
     assert places.positions[1].tolist() == circuit.get_detector_coordinates()[1][:2]
     # the observable is below all detectors
     assert places.positions[-1, 1] > places.positions[:-1, 1].max()
+
+
+def test_detectors_of_different_times_do_not_hide_each_other():
+    """Those with the same x and y are in different parts of the drawing."""
+    circuit = stim.Circuit.generated(
+        "surface_code:rotated_memory_z", distance=3, rounds=4, before_measure_flip_probability=0.01
+    )
+    places = Places(experiment(circuit.detector_error_model()))
+    where = [tuple(x) for x in places.positions.tolist()]
+    assert len(set(where)) == len(where) == circuit.num_detectors + 1
+    assert [name for name, _ in places.layers] == [f"(x, y, {t})" for t in range(5)]
+    assert sorted(q for _, some in places.layers for q in some) == [*range(circuit.num_detectors)]
+    given = circuit.get_detector_coordinates()
+    for _, some in places.layers:  # a part is the plane as it is, only moved
+        moved = np.array([where[q] for q in some]) - [given[q][:2] for q in some]
+        assert np.ptp(moved, axis=0).max() < 1e-9
+    assert Places(experiment(repetition(3, 2, 0.01))).layers == []
+
+
+def test_the_helper_of_a_noise_model_is_no_qubit():
+    """EM3 writes wrong outcomes of pairs as errors on one more qubit.
+
+    They belong to the two qubits of the pair.
+    """
+    ideal = codes.planar_honeycomb_code(4, 6).memory(steps=12)
+    places = Places(experiment(ideal, noise=EM3NoiseModel(0.001)))
+    assert helper(places.circuit) == 24 and helper(ideal) is None
+    assert used_qubits(places.circuit) == used_qubits(ideal) == 24
+    assert places.roles == ["data"] * 24 + ["unused"] and places.kinds == ["readout", "reset"]
+    assert places.by_qubit.toarray()[:, 24].max() == 0
+    assert np.allclose(places.by_qubit.sum(axis=1), 1)
+    assert set(places.steps[1:]) == {"readout"} and len(places.links) == 28
+    assert places.links == places.pairs[0] and len(places.pairs[1]) == len(places.rate)
+    for origin in range(0, len(places.rate), 7):
+        fault, op = places.fault(origin), places.circuit[int(places.line[origin])]
+        if op.name != "E":
+            continue
+        letters = {q: x for q, x in zip(fault.qubits, fault.pauli) if x != "I"}
+        if "wrong outcome" in fault.text:
+            letters[24] = "X"
+        assert letters == {t.value: t.pauli_type for t in op.targets_copy()}
+        assert fault.kind == "readout" and (len(fault.qubits) == 1 or fault.qubits in places.links)
+
+
+def test_a_qubit_that_only_looks_like_a_helper():
+    """The last qubit can be a data qubit that is prepared and then measured with others."""
+    for noise in "X_ERROR(0.01) 2", "E(0.01) Z2", "E(0.01) X2\nM 2", "E(0.01) X2\nH 2":
+        circuit = stim.Circuit(f"R 0 1\nR 2\n{noise}\nMPP Z2*Z0*Z1\nOBSERVABLE_INCLUDE(0) rec[-1]")
+        assert helper(circuit) is None and used_qubits(circuit) == 3
+    joined = stim.Circuit(
+        "R 0 1\nR 2\nE(0.01) X2\nMPP Z2*Z0*Z1\nTICK\nM 0\nDETECTOR rec[-2]\n"
+        "OBSERVABLE_INCLUDE(0) rec[-1] rec[-2]"
+    )
+    places = Places(experiment(joined))
+    assert helper(joined) == 2 and places.roles == ["data", "data", "unused"]
+    assert str(places.fault(0)) == "readout (round 0, step 0): wrong outcome on qubits 0, 1"
+    assert places.steps == ["reset and readout", "readout"]
+
+
+def test_only_qubits_that_are_used_count():
+    for name, number in ("steane", 47), ("knill", 53), ("standard", 13):
+        assert used_qubits(codes.color_code(3).memory(3, scheme=name)) == number
+    generated = stim.Circuit.generated("surface_code:rotated_memory_x", distance=3, rounds=4)
+    assert generated.num_qubits == 26 and used_qubits(generated) == 17
+    noise = "M 1\nX_ERROR(0.1) 5\nCX rec[-1] 3 sweep[7] 3\nDETECTOR rec[-1]\nMPP X6*Z8"
+    assert used_qubits(stim.Circuit(noise)) == 4
 
 
 def closest(positions, checks):

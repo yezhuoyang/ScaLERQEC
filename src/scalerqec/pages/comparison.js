@@ -4,7 +4,7 @@ VIEWS.comparison = (DATA, root) => {
   const state = { shown: null, factors: Object.fromEntries(KINDS.map((k) => [k, 1])), all: 1, along: "all noise" };
   const part = (ler, n) => { const flip = 1 - 2 * Math.min(1, ler); return (1 - Math.sign(flip) * Math.abs(flip) ** (1 / n)) / 2; };
   const after = (d, factors) => { const now = reweigh(d.diagnosis, d.diagnosis.reweight.kinds.map((k) => factors[k] ?? 1)), y = part(now.factor * d.diagnosis.ler.value, d.per); return { y, error: now.error, kept: now.kept }; };
-  const per = D.every((d) => d.per === 1) ? "shot" : "part of a shot", power = (d, k) => (d.diagnosis.budget.find((b) => b.name === k) || { power: 0, error: 0, rate: 0 });
+  const per = D.every((d) => d.per === 1) ? "shot" : D.every((d) => d.per === d.diagnosis.experiment.rounds) ? "round" : "part of a shot", power = (d, k) => (d.diagnosis.budget.find((b) => b.name === k) || { power: 0, error: 0, rate: 0 });
 
   const tabs = h("div", { class: "bar", style: "margin-bottom:18px" }), body = h("div");
   let again = null;
@@ -39,8 +39,9 @@ VIEWS.comparison = (DATA, root) => {
       const series = D.map((d) => ({ name: d.name, colour: d.colour, curve: xs.map((x) => ({ x, ...after(d, along(x)) })).filter((p) => p.error < 0.3 && p.y > 0) })).filter((one) => one.curve.length > 1);
       live.replaceChildren(...[h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: order[0].d.name }),
         h("div", { class: "soft", text: `is the best, with ${number(order[0].y)}; ${order.slice(1).map((x) => `${x.d.name}: ${number(x.y)}`).join(", ")}` }), rough ? h("div", { class: "warn", text: "▲ Too large a change for these samples. Run the changed noise itself." }) : null,
-        h("div", { style: "height:14px" }), h("label", { class: "soft", style: "font-size:13px" }, "Along ", h("select", { style: "font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:3px 6px", onchange: (e) => { state.along = e.target.value; apply(); } }, ["all noise", ...KINDS].map((k) => h("option", { value: k, selected: k === state.along, text: k })))),
-        series.length ? lines(series, { width: 560, height: 330, ends: false, xlog: true, xs: [0.125, 8], xname: `strength of ${state.along}`, xtext: (x) => `× ${plain(x)}`, marks: [{ x: 1, text: "" }], label: `Logical error rates against the strength of ${state.along}` }) : null].filter(Boolean));
+        h("div", { style: "height:14px" }), h("label", { class: "soft", style: "display:block;font-size:13px;margin-bottom:12px" }, "Along ", h("select", { style: "font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:3px 6px", onchange: (e) => { state.along = e.target.value; apply(); } }, ["all noise", ...KINDS].map((k) => h("option", { value: k, selected: k === state.along, text: k })))),
+        series.length ? lines(series, { height: 330, ends: false, xlog: true, xs: [0.125, 8], yname: `logical error rate per ${per}`, xname: `strength of ${state.along}`, xtext: (x) => `× ${plain(x)}`, marks: [{ x: 1, text: "" }], label: `Logical error rates against the strength of ${state.along}` }) : null].filter(Boolean));
+      settle(live);
       readouts.forEach((show) => show());
     };
     const slider = (name, get, set) => { const text = h("span", { class: "num" }), input = h("input", { type: "range", min: 0, max: 3, step: 0.05, "aria-label": `Strength of ${name}`, oninput: () => { set(Number(input.value)); apply(); } }); readouts.push(() => { input.value = get(); text.textContent = `× ${get().toFixed(2)}`; }); return [h("span", { text: name }), input, text]; };

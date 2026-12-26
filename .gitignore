@@ -113,3 +113,10 @@ compileRunAgress.ps1
 justcompile.ps1
 
 **/__pycache__/
+
+## Documentation: what docs/conf.py copies, and the site
+docs/_extra/
+docs/project/
+docs/tutorials/
+docs/Figures/
+/site/

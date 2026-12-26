@@ -83,7 +83,7 @@ print(profile.evaluate(0.0005))
 ```
 
 The decoder stays the one for `decoder_reference_p`. A profile of other noise, `profile_from_file(circuit, noise=SI1000NoiseModel(0.001))`,
-takes `scale=0.1` instead of p: a factor for all rates of the noise. [The guide to profiles](source/profiles.rst) has more.
+takes `scale=0.1` instead of p: a factor for all rates of the noise. [The guide to profiles](profiles.rst) has more.
 
 ## LDPC codes
 
