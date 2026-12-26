@@ -190,18 +190,14 @@ class Program:
         """Every data qubit in a state of its own. The checks leave a logical state, which is found as in the circuit."""
         patch, bases = block._patch, np.array(list(letters))
         self._waiting += [("R" + letter * (letter != "Z"), patch.data[bases == letter]) for letter in "XYZ" if letter in letters]
-        single = {BITS[letter] << 2 * q: Certain(frozenset(), (q, "XZY".index(letter))) for q, letter in zip(patch.data.tolist(), letters)}
-        alone = Tracker()
-        alone.checks = dict(single)
-        alone.measure(patch.operators, range(len(patch.operators)), patch.labels, patch.logicals)
+        single = {BITS[letter] << 2 * q: (q, "XZY".index(letter)) for q, letter in zip(patch.data.tolist(), letters)}
         meaning, k = clashes(patch.logicals), block.k
-        swapped = [meaning(x.operator) for x in alone.logic]  # clashing with X_i is Z_i
+        swapped = [meaning(x) for x in self._known.prepare(single, patch.operators, patch.labels, patch.logicals)]  # clashing with X_i is Z_i
         paulis = [_pauli(bits >> k | (bits & (1 << k) - 1) << k, k) for bits in swapped]
         letter = "_XYZ"[paulis[0][0]]
         self.logical.append("R" + letter.strip("Z") if k == 1 else "R", range(block.first, block.first + k))
         for op in stim.Tableau.from_stabilizers(paulis).to_circuit() if k > 1 else ():
             self.logical.append(op.name, [block.first + t.value for t in op.targets_copy()])
-        self._known.checks |= single
 
     def _new(self, number: int) -> Matrix:
         self._qubits += number
@@ -248,11 +244,12 @@ class Program:
             self._add(name, targets)
         self._waiting.clear()
 
-    def idle(self, rounds: int = 1) -> None:
-        """Measure all checks of all blocks ``rounds`` times."""
-        self._rounds([block._patch for block in self.blocks], rounds)
+    def idle(self, rounds: int = 1, *blocks: Block) -> None:
+        """Measure all checks ``rounds`` times: those of all blocks, or only of these, while nothing happens to the others."""
+        self._mine(*blocks)
+        self._rounds([block._patch for block in blocks or self.blocks], rounds, bool(blocks) and len(blocks) < len(self.blocks))
 
-    def _rounds(self, patches: list[_Patch], rounds: int) -> None:
+    def _rounds(self, patches: list[_Patch], rounds: int, partly: bool = False) -> None:
         if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 1:
             raise ValueError(f"rounds must be a positive integer, not {rounds!r}")
         if not patches:
@@ -266,13 +263,13 @@ class Program:
         lines += [*start, "TICK", *cycle.step(1), "TICK"]
         operators = [x for p in patches for x in p.operators]
         labels = [label for p in patches for label in p.labels]
-        logicals = [x for p in patches for x in p.logicals]
+        logicals = [x for p in ([b._patch for b in self.blocks] if partly else patches) for x in p.logicals]
         now, checks = cycle.back.tolist(), len(operators)
 
         def one(steps: list[str]) -> None:
             lines.extend(steps)
             self._records += checks
-            self._detect(self._known.measure(operators, [self._records + r for r in now], labels, logicals))
+            self._detect(self._known.measure(operators, [self._records + r for r in now], labels, logicals, partly))
             lines.append("SHIFT_COORDS(0, 1, 0)")
 
         if rounds > 1:
@@ -282,7 +279,8 @@ class Program:
             lines += [f"REPEAT {rounds - 2} {{", *cycle.again(), *again, "SHIFT_COORDS(0, 1, 0)", "}"]
             self._records += (rounds - 2) * checks
             self._detectors += (rounds - 2) * checks
-            self._known.checks = {x: Certain(frozenset([self._records + r]), label) for x, r, label in zip(operators, now, labels)}
+            newest = {x: Certain(frozenset([self._records + r]), label) for x, r, label in zip(operators, now, labels)}
+            self._known.checks = self._known.checks | newest if partly else newest
         before = len(lines)
         one(cycle.end())
         self._busy = set(ancillas)
