@@ -9,7 +9,8 @@ each with a circuit, a decoder and tables in memory.
 
 Python writes all that a new process needs into a pipe, and waits until it has been read. If the process has died before, as it does
 if the memory is full or if it cannot import the script, this is for ever, unless it fits into the pipe (4 kB on Windows). So a worker
-gets only the way to its state, and a thread hands over the state itself.
+gets only the way to its state, and a thread hands over the state itself. These threads take turns: on Windows, a pipe refuses a second
+one while the first one still writes.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ class _Context(context.SpawnContext):
         self._state = pickle.dumps(state)
         self._process = context.SpawnProcess if _needs_script(self._state) else _Process
         self.states = self.SimpleQueue()
+        self._turn = Lock()
 
     def Process(self, *arguments: Any, **named: Any) -> context.SpawnProcess:  # noqa: N802  (a pool calls it by this name)
         Thread(target=self._hand_over, daemon=True).start()
@@ -52,7 +54,8 @@ class _Context(context.SpawnContext):
 
     def _hand_over(self) -> None:
         try:
-            self.states.put(self._state)
+            with self._turn:
+                self.states.put(self._state)
         except OSError:  # nobody is left to read it
             pass
 

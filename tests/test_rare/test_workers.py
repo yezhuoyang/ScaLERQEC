@@ -96,6 +96,21 @@ rare.monte_carlo(experiment, failures=1000)
     assert said in error(done) and "True" in done.stdout
 
 
+def test_every_worker_gets_a_state_that_is_larger_than_the_pipe(tmp_path):
+    """All of them start at the same time. One that waits for its state for ever would not end with the pool."""
+    script = """
+import time
+from scalerqec.rare import workers
+
+if __name__ == "__main__":
+    with workers.start(5, len, b"x" * 1_000_000) as pool:
+        jobs = [pool.submit(workers.run, time.sleep, 0.1) for _ in range(10)]
+        print([job.result() for job in jobs] == [None] * 10)
+"""
+    done = run(tmp_path, script)
+    assert done.returncode == 0 and "True" in done.stdout and "_hand_over" not in done.stderr, done.stderr
+
+
 def test_workers_end_when_the_script_is_killed(tmp_path):
     """Nobody tells them. Each worker opens a connection when it begins to work, and the system closes it when the process ends."""
     with socket.create_server(("127.0.0.1", 0)) as server:
