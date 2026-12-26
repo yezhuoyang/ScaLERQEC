@@ -1362,10 +1362,11 @@ def test_a_decoder_is_rebuilt_in_another_process():
         again = pickle.loads(pickle.dumps(decoder))
         assert again.name == decoder.name and again.batch == decoder.batch
         np.testing.assert_array_equal(again(det), decoder(det))
-    for hopeless in (
-        matching_from,
-        matching_from(c.detector_error_model(decompose_errors=True)),
-    ):
+
+    def local(dem):
+        return matching_from(dem)
+
+    for hopeless in (local, matching_from(c.detector_error_model(decompose_errors=True))):
         with pytest.raises(TypeError, match="Pass a function that builds the decoder"):
             pickle.dumps(Decoder(c, hopeless))
 
