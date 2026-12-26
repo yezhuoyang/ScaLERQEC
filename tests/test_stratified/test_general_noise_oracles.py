@@ -1,12 +1,12 @@
-"""Independent Pauli algebra and regressions for misleading rare-event SEs."""
+"""Fault by fault against the Pauli algebra of `benchmark/general_noise_oracles.py`, for small codes and seven kinds of noise."""
 
-import itertools
 import math
+import re
 
 import numpy as np
 import pytest
 
-from benchmark.general_noise_matrix import cases, make_circuit
+from benchmark import general_noise_validation
 from benchmark.general_noise_oracles import (
     FAMILIES,
     SPECS,
@@ -16,157 +16,99 @@ from benchmark.general_noise_oracles import (
     code_spec,
     exact_joint,
     exact_profile_variance,
+    output_distribution,
     signature,
 )
+from scalerqec.decoding import Decoder
+from scalerqec.QEC.noisemodel import SD6NoiseModel, SI1000NoiseModel
 from scalerqec.Stratified import LinearNoiseModel
-from scalerqec.Stratified.confidence import _maximum_log_likelihood
 
 
-@pytest.mark.parametrize(
-    "name", list(SPECS) + ["repetition_3", "repetition_5", "repetition_7"]
-)
+@pytest.mark.parametrize("name", [*SPECS, "repetition_3", "repetition_5", "repetition_7"])
 @pytest.mark.parametrize("family", FAMILIES)
-def test_all_fault_columns_and_weight_masses_against_independent_pauli_algebra(
-    name, family
-):
+def test_what_every_fault_flips_and_the_distribution_of_the_weights(name, family):
     model = LinearNoiseModel(circuit_at(name, family, 0.05), 0.05)
-    stabs, logical = code_spec(name)
-    checks = stabs + [logical]
-    if family == "readout":
-        expected = [[0, 1 << j] for j in range(len(checks))]
-        weights = [[0, 0] for _ in checks]
-    else:
-        expected, weights = [], []
-        for channel in channels(len(logical), family):
-            effects, ws = [0], [0]
-            for pauli in channel.paulis:
-                full = ["I"] * len(logical)
-                for q, a in zip(channel.qubits, pauli):
-                    full[q] = a
-                effects.append(signature(full, checks))
-                ws.append(sum(a != "I" for a in full))
-            expected.append(effects)
-            weights.append(ws)
-    assert len(model._responses) == len(expected)
-    powers = 1 << np.arange(len(checks))
-    for response, factor, effects, ws in zip(
-        model._responses, model._factors, expected, weights
-    ):
-        np.testing.assert_array_equal(response.astype(int) @ powers, effects)
-        np.testing.assert_array_equal(factor.weights, ws)
-    for p in [0, 0.001, 0.05, 0.15]:
+    stabilizers, logical = code_spec(name)
+    checks = stabilizers + [logical]
+    effects = [[0, 1 << j] for j in range(len(checks))] if family == "readout" else []
+    weights = [[0, 0]] * len(effects)
+    for channel in channels(len(logical), family):
+        effects.append([0])
+        weights.append([0] + [sum(a != "I" for a in pauli) for pauli in channel.paulis])
+        for pauli in channel.paulis:
+            full = ["I"] * len(logical)
+            for q, a in zip(channel.qubits, pauli):
+                full[q] = a
+            effects[-1].append(signature(full, checks))
+    assert len(model._factors) == len(effects)
+    for response, factor, effect, weight in zip(model._responses, model._factors, effects, weights):
+        assert (response @ (1 << np.arange(len(checks)))).tolist() == effect and factor.weights.tolist() == weight
+    for p in (0, 0.001, 0.05, 0.15):
         joint = exact_joint(name, family, p)
         assert joint.sum() == pytest.approx(1, abs=2e-14)
-        np.testing.assert_allclose(
-            model.weight_distribution(p), joint.sum(axis=1), atol=1e-15, rtol=3e-13
-        )
+        np.testing.assert_allclose(model.weight_distribution(p), joint.sum(axis=1), atol=1e-15, rtol=3e-13)
 
 
 @pytest.mark.parametrize("family", FAMILIES)
-@pytest.mark.parametrize("p", [0.0, 0.01, 0.5])
-def test_maximum_likelihood_bound_against_exhaustive_histories(family, p):
-    model = LinearNoiseModel(circuit_at("repetition_3", family, 0.05), 0.05)
-    brute = np.full(model.max_weight + 1, -np.inf)
-    second_joint = np.zeros((model.max_weight + 1, 8))
-    reference = [f.probabilities(0.05) for f in model._factors]
-    target = [f.probabilities(p) for f in model._factors]
-    for outcomes in itertools.product(*(range(len(f.weights)) for f in model._factors)):
-        q = math.prod(probs[a] for probs, a in zip(reference, outcomes))
-        prob = math.prod(probs[a] for probs, a in zip(target, outcomes))
-        if q > 0 and prob > 0:
-            w = sum(f.weights[a] for f, a in zip(model._factors, outcomes))
-            brute[w] = max(brute[w], math.log(prob) - math.log(q))
-            bits = np.logical_xor.reduce(
-                [r[a] for r, a in zip(model._responses, outcomes)]
-            )
-            state = int(bits.astype(int) @ (1 << np.arange(3)))
-            second_joint[w, state] += prob * prob / q
-    np.testing.assert_allclose(
-        _maximum_log_likelihood(model, p, model.max_weight), brute, atol=1e-13
-    )
-    np.testing.assert_allclose(
-        _maximum_log_likelihood(model, p, 0), brute[:1], atol=1e-13
-    )
-    np.testing.assert_allclose(
-        exact_joint("repetition_3", family, p, second_moment_reference=0.05),
-        second_joint,
-        atol=1e-13,
-        rtol=2e-13,
-    )
+def test_intervals_of_profiles_and_of_runs(family):
+    """The five-qubit code; the oracle decodes and knows the logical error rate exactly."""
+    decoder = LookupDecoder(exact_joint("five_qubit", family, 0.05))
+    model = LinearNoiseModel(circuit_at("five_qubit", family, 0.05), 0.05)
+    truth = {p: float(decoder.failure_mass(exact_joint("five_qubit", family, p)).sum()) for p in (0.0, 0.01, 0.05, 0.5)}
+    for budget in (0, 100):
+        profile = model.sample_profile(decoder, shots_per_weight=100, max_weight=2, seed=12, exact_budget=budget)
+        run = model.sample_until_accuracy(decoder, truth, seed=12, exact_budget=budget, max_shots=20_000)
+        for (p, ler), e in zip(truth.items(), run.estimates):
+            bounds, wide = profile.confidence_bounds(p), profile.confidence_bounds(p, confidence=0.999)
+            assert 0 <= wide.lower <= bounds.lower <= ler * (1 + 1e-10) and ler <= bounds.upper * (1 + 1e-10) and bounds.upper <= wide.upper <= 1
+            assert e.lower <= ler <= e.upper
+    exact = model.sample_until_accuracy(decoder, truth, relative_error=1e-9)
+    assert exact.converged and [e.ler for e in exact.estimates] == pytest.approx(list(truth.values()), rel=1e-10, abs=1e-15)
 
 
-def test_exact_variance_reduces_to_bernoulli_at_reference():
-    # Readout has only W=0; at p=p0 the profile is ordinary Bernoulli MC.
-    p, n = 0.05, 1000
+@pytest.mark.parametrize("noise", [SD6NoiseModel, SI1000NoiseModel])
+def test_circuit_noise_against_the_exact_distribution_of_the_detectors(noise):
+    """A repetition code with 8 detectors: the referee transforms Stim's error model instead of looking at histories."""
+    from scalerqec.QEC.surface import RepetitionCode
+
+    def circuit(p):
+        code = RepetitionCode(distance=3, rounds=3)
+        code.noisemodel = noise(p)
+        code.construct_circuit()
+        return code.stimcirc
+
+    model = LinearNoiseModel(circuit(0.004), 0.004)
+    decoder, n = Decoder(circuit(0.004)), model.num_detectors
+    assert n <= 12
+    patterns = (np.arange(1 << n)[:, None] >> np.arange(n) & 1).astype(np.uint8)
+    predicted = decoder(np.packbits(patterns, axis=1, bitorder="little"))[:, 0]
+    ps = [0.001, 0.004, 0.02]
+    truth = [output_distribution(circuit(p)).reshape(2, -1)[1 - predicted, np.arange(1 << n)].sum() for p in ps]
+    run = model.sample_until_accuracy(decoder, ps, relative_error=0.02, seed=1, max_seconds=None)
+    assert run.converged
+    for e, ler in zip(run.estimates, truth):
+        assert e.lower <= ler <= e.upper and abs(e.ler - ler) <= 0.02 * ler
+    profile = model.sample_profile(decoder, shots_per_weight=20_000, max_weight=12, seed=3, exact_budget=300)
+    for e, ler in zip(profile.curve(ps), truth):
+        assert e.reliable and abs(e.ler - ler) < 4 * e.standard_error + e.unseen_failure_bound + e.missing_probability_mass
+
+
+def test_the_oracle_of_the_variance_is_binomial_at_the_reference():
+    p, n = 0.05, 1000  # only flipped records, so there is only the weight 0
     decoder = LookupDecoder(exact_joint("five_qubit", "readout", p))
     truth = float(decoder.failure_mass(exact_joint("five_qubit", "readout", p)).sum())
-    assert exact_profile_variance("five_qubit", "readout", p, p, n) == pytest.approx(
-        truth * (1 - truth) / n
-    )
+    assert exact_profile_variance("five_qubit", "readout", p, p, n) == pytest.approx(truth * (1 - truth) / n)
+    assert math.isclose(exact_joint("five_qubit", "readout", p, second_moment_reference=p).sum(), 1)
 
 
-@pytest.mark.parametrize("family", ["nonuniform_single", "heralded_pauli"])
-def test_high_ess_does_not_certify_unobserved_failures(family):
-    name, p0, target = "repetition_7", 0.05, 0.001
-    decoder = LookupDecoder(exact_joint(name, family, p0))
-    model = LinearNoiseModel(circuit_at(name, family, p0), p0)
-    profile = model.sample_profile(decoder, shots_per_weight=5000, seed=130927)
-    exact = float(decoder.failure_mass(exact_joint(name, family, target)).sum())
-    estimate = profile.evaluate(target)
-    assert estimate.minimum_ess > 4000
-    assert abs(estimate.ler - exact) > 10 * estimate.standard_error
-    assert not profile.failures[profile.weights == 3].any()
-    bounds = profile.confidence_bounds(target)
-    assert 3 in bounds.zero_failure_weights
-    assert bounds.lower <= exact <= bounds.upper
-
-
-@pytest.mark.parametrize("family", FAMILIES)
-def test_confidence_bounds_include_exact_oracle_and_omitted_weights(family):
-    name, p0 = "five_qubit", 0.05
-    decoder = LookupDecoder(exact_joint(name, family, p0))
-    model = LinearNoiseModel(circuit_at(name, family, p0), p0)
-    profile = model.sample_profile(decoder, shots_per_weight=100, max_weight=2, seed=12)
-    for p in [0.0, 0.01, 0.5]:
-        truth = float(decoder.failure_mass(exact_joint(name, family, p)).sum())
-        bounds = profile.confidence_bounds(p)
-        assert 0 <= bounds.lower <= truth <= bounds.upper <= 1
-        tighter_confidence = profile.confidence_bounds(p, confidence=0.999)
-        assert tighter_confidence.lower <= bounds.lower
-        assert tighter_confidence.upper >= bounds.upper
-
-
-@pytest.mark.parametrize("confidence", [0, 1, -1, np.nan, np.inf])
-def test_invalid_confidence(confidence):
-    model = LinearNoiseModel("R 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1)
-    profile = model.sample_profile(
-        lambda d: np.zeros((len(d), 1), dtype=bool), shots_per_weight=2
-    )
-    with pytest.raises(ValueError, match="confidence"):
-        profile.confidence_bounds(0.01, confidence=confidence)
-
-
-def test_bounds_handle_tiny_reference_and_zero_rate_channels(tmp_path):
-    model = LinearNoiseModel(
-        "R 0\nX_ERROR(1e-310) 0\nZ_ERROR(0) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]",
-        1e-310,
-    )
-    profile = model.sample_profile(
-        lambda d: np.zeros((len(d), 1), dtype=bool), shots_per_weight=100
-    )
-    for p in [0.0, 0.5, 1.0]:
-        bounds = profile.confidence_bounds(p)
-        assert bounds.lower <= p <= bounds.upper
-    path = tmp_path / "profile.npz"
-    profile.save(path)
-    assert type(profile).load(path).confidence_bounds(0.5) == profile.confidence_bounds(
-        0.5
-    )
-
-
-def test_matrix_uniform_transform_preserves_measurements_and_detectors():
-    spec = next(s for s in cases() if s["name"] == "stim_rotated_z_d3_uniform_single")
-    circuit = make_circuit(spec)
-    assert circuit.num_measurements > 0
-    assert circuit.num_detectors == 24
-    circuit.detector_error_model(decompose_errors=True)
+def test_the_validation_script(capsys):
+    """All of its parts in small; three of them compare with exact rates, which must all lie inside the intervals."""
+    general_noise_validation.main(["--quick"])
+    parts = dict(part.split("\n", 1) for part in capsys.readouterr().out.split("\n## ")[1:])
+    assert list(parts) == list(general_noise_validation.PARTS)
+    for part, rows in ("families", len(FAMILIES)), ("circuits", 2), ("stored", 4):
+        inside = re.findall(r"\| (\d+) of (\d+) \|", parts[part])
+        assert len(inside) == rows and all(found == wanted for found, wanted in inside), part
+    for part in "larger", "rare":  # against estimates: z is not large
+        z = re.findall(r"\| ([+-]\d+\.\d\d) \|", parts[part])
+        assert z and all(abs(float(x)) < 4 for x in z), part

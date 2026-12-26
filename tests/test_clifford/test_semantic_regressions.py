@@ -1,90 +1,83 @@
-"""Compare circuit transformations and propagation against Stim semantics."""
+"""A circuit must keep its meaning, however it is read or rewritten."""
+
+import re
 
 import numpy as np
 import pytest
 import stim
 
 from scalerqec import qepg
-from scalerqec.Clifford.stimparser import rewrite_stim_code
-from scalerqec.Monte.noise_model_parser import _accumulate_noise
-from scalerqec.QEC.noisemodel import SIDNoiseModel
+from scalerqec.Clifford.clifford import CliffordCircuit
+from scalerqec.Clifford.QEPGpython import QEPGpython
+from scalerqec.Clifford.stimparser import rewrite_stim_code, stimparser
+from scalerqec.sampling import circuit_text
+
+from ..test_qepg.fault_oracle import random_circuit
 
 
-@pytest.mark.parametrize(
-    "gate", ["SQRT_X", "SQRT_X_DAG", "SQRT_Y", "SQRT_Y_DAG", "S_DAG"]
-)
-def test_unitary_decompositions_match_stim(gate):
-    rewritten = stim.Circuit(rewrite_stim_code(f"{gate} 0"))
-    assert stim.Tableau.from_circuit(rewritten) == stim.Tableau.from_named_gate(gate)
+def has_noise(text):
+    circuit = stim.Circuit(text)
+    return circuit != circuit.without_noise()
 
 
-@pytest.mark.parametrize(
-    "gate,basis", [("MX", "X"), ("MY", "Y"), ("MRX", "X"), ("MRY", "Y")]
-)
-@pytest.mark.parametrize("sign", [1, -1])
-def test_basis_measurements_preserve_postmeasurement_state(gate, basis, sign):
-    # For non-reset measurements the matching eigenstate must survive;
-    # measure-reset must prepare the + eigenstate of the requested basis.
-    sim = stim.TableauSimulator()
-    sim.set_state_from_stabilizers(
-        [stim.PauliString(("+" if sign > 0 else "-") + basis)]
-    )
-    sim.do(stim.Circuit(rewrite_stim_code(f"{gate} 0")))
-    assert sim.current_measurement_record() == [sign < 0]
-    expected = 1 if gate.startswith("MR") else sign
-    assert sim.peek_observable_expectation(stim.PauliString(basis)) == expected
+def same_faults(a, b):
+    """Check that two texts have the same faults with the same probabilities and flips. Returns the number of flips."""
+    a, b = (qepg.compile_QEPG(text).faults(error_rate=None if has_noise(text) else 0.1) for text in (a, b))
+    for key in a.keys() - {"line"}:
+        np.testing.assert_array_equal(a[key], b[key], err_msg=key)
+    return len(a["bits"])
 
 
-def test_y_reset_prepares_y_eigenstate():
-    sim = stim.TableauSimulator()
-    sim.do(stim.Circuit(rewrite_stim_code("RY 0")))
-    assert sim.peek_y(0) == 1
+def test_rewriting_keeps_all_faults():
+    flips = 0
+    for seed in range(60):
+        text = random_circuit(np.random.default_rng(seed))
+        flips += same_faults(text, rewrite_stim_code(text, keep_noise=True))
+        quiet = rewrite_stim_code(text)
+        assert not has_noise(quiet)
+        flips += same_faults(circuit_text(stim.Circuit(text).without_noise()), quiet)
+    assert flips > 10_000
 
 
-def test_sid_noise_interleaves_coalesced_gates():
-    circuit = stim.Circuit("CX 0 1 0 2")
-    expected = stim.Circuit(
-        "DEPOLARIZE1(0.1) 0 1\nCX 0 1\nDEPOLARIZE1(0.1) 0 2\nCX 0 2"
-    )
-    assert SIDNoiseModel(0.1).inject_noise(circuit) == expected
-
-
-def test_pauli_channel_composition_cross_terms():
-    pending = {}
-    _accumulate_noise(pending, 0, 1, 0, 0)
-    _accumulate_noise(pending, 0, 0, 1, 0)
-    assert pending[0] == (0, 0, 1)  # X followed by Y gives Z.
-    pending = {0: (0.2, 0.3, 0.1)}
-    _accumulate_noise(pending, 0, 0.1, 0.05, 0.2)
-    np.testing.assert_allclose(pending[0], [0.235, 0.265, 0.185])
+def test_rewritten_text_has_one_operation_per_line():
+    text = """# comment
+R[tag] 0 1 2
+REPEAT 2 {
+    ZCX 0 1 1 2
+    SQRT_Z 0
+    DEPOLARIZE2(0.1234567891) 0 1 1 2
+    MPP(0.25) X0*X1 !Z2
+    DETECTOR(1, 2) rec[-1]
+    SHIFT_COORDS(0, 1)
+}
+E(0.1) X0 Y1
+TICK
+MR 0 !1
+OBSERVABLE_INCLUDE(3) rec[-1] rec[-2]"""
+    noisy = rewrite_stim_code(text, keep_noise=True).splitlines()
+    body = ["CX 0 1", "CX 1 2", "S 0", "DEPOLARIZE2(0.1234567891) 0 1", "DEPOLARIZE2(0.1234567891) 1 2", "MPP(0.25) X0*X1", "MPP(0.25) !Z2"]
+    assert noisy == [
+        "R 0", "R 1", "R 2", *body, "DETECTOR(1.0, 2.0) rec[-1]", *body, "DETECTOR(1.0, 3.0) rec[-1]",
+        "E(0.1) X0 Y1", "TICK", "MR 0", "MR !1", "OBSERVABLE_INCLUDE(3.0) rec[-1] rec[-2]",
+    ]  # fmt: skip
+    quiet = rewrite_stim_code(stim.Circuit(text)).splitlines()
+    assert quiet == [re.sub(r"^MPP\(.*?\)", "MPP", line) for line in noisy if not line.startswith(("DEPOLARIZE2", "E("))]
+    assert stimparser().rewrite_stim_code(text, keep_noise=True).splitlines() == noisy
 
 
 def test_repeated_measurement_detector_cancels_earlier_fault():
     # X before both M instructions flips both records and cancels in D0.
     circuit = "R 0\nM 0\nM 0\nDETECTOR rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]"
-    matrix = np.asarray(qepg.return_detector_matrix(circuit))
-    np.testing.assert_array_equal(
-        matrix, [[0, 1], [1, 1], [0, 1], [1, 1], [0, 0], [0, 0]]
-    )
-
-
-def test_python_repeated_measurement_propagation():
-    from scalerqec.Clifford.clifford import CliffordCircuit
-    from scalerqec.Clifford.QEPGpython import QEPGpython
-
-    circuit = "R 0\nM 0\nM 0\nDETECTOR rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    expected = [[0, 1], [1, 1], [0, 1], [1, 1], [0, 0], [0, 0]]
+    np.testing.assert_array_equal(np.asarray(qepg.return_detector_matrix(circuit)), expected)
     clifford = CliffordCircuit(1)
     clifford.compile_from_stim_circuit_str(circuit)
     graph = QEPGpython(clifford)
     graph.backword_graph_construction()
-    np.testing.assert_array_equal(
-        graph._propMatrix, [[0, 1], [1, 1], [0, 1], [1, 1], [0, 0], [0, 0]]
-    )
+    np.testing.assert_array_equal(graph._propMatrix, expected)
 
 
 def test_recompilation_replaces_python_and_native_circuit():
-    from scalerqec.Clifford.clifford import CliffordCircuit
-
     circuit = "R 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
     python_circuit = CliffordCircuit(1)
     for _ in range(2):
@@ -95,3 +88,12 @@ def test_recompilation_replaces_python_and_native_circuit():
     for _ in range(2):
         native_circuit.compile_from_rewrited_stim_string(circuit)
         assert native_circuit.get_num_noise() == 1
+
+
+@pytest.mark.parametrize("read", ["compile_from_stim_circuit_str", "compile_from_noisy_stim_circuit_str"])
+def test_the_stim_circuit_is_the_one_that_was_read(read):
+    text = "R 0\nREPEAT 3 {\n    SQRT_X 0\n    TICK\n}\nM 0\nDETECTOR(1) rec[-1] rec[-1]\nOBSERVABLE_INCLUDE(2) rec[-1] rec[-1]"
+    circuit = CliffordCircuit(1)
+    getattr(circuit, read)(text)
+    assert circuit.stimcircuit == stim.Circuit(text) and circuit.stim_str == text
+    assert circuit.parityMatchGroup == [[]] and circuit.observable == []

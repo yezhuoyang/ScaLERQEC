@@ -1,0 +1,15 @@
+{"paper": "2405.05337", "items": [
+  {"name": "ZZ measurement by lattice surgery", "source": "Figure with the logical error rate against the number of merged rounds, at zenodo.org/records/11079788, Logical_error_rates_*.npy times Simulation_rounds_*.npy, column h2 - 2", "points": [
+   {"d": 5, "h2": 5, "w": 1, "p": 0.006, "q": 0.006, "value": 0.001905851, "shots": 26235, "failures": 50},
+   {"d": 7, "h2": 3, "w": 1, "p": 0.006, "q": 0.006, "value": 0.003341129, "shots": 14965, "failures": 50},
+   {"d": 7, "h2": 5, "w": 1, "p": 0.006, "q": 0.006, "value": 0.0002718825, "shots": 183903, "failures": 50},
+   {"d": 7, "h2": 7, "w": 1, "p": 0.006, "q": 0.006, "value": 0.0001925128, "shots": 259723, "failures": 50},
+   {"d": 11, "h2": 11, "w": 1, "p": 0.006, "q": 0.006, "value": 2e-06, "shots": 5000000, "failures": 10}
+  ]},
+  {"name": "ZZ measurement, patches at a distance", "source": "The same for bridges with 7 and 71 columns, at zenodo.org/records/11079788, Logical_error_rates_*.npy times Simulation_rounds_*.npy, column h2 - 2", "points": [
+   {"d": 7, "h2": 5, "w": 7, "p": 0.006, "q": 0.006, "value": 0.0008183038, "shots": 61102, "failures": 50},
+   {"d": 7, "h2": 7, "w": 7, "p": 0.006, "q": 0.006, "value": 0.00020989, "shots": 238220, "failures": 50},
+   {"d": 7, "h2": 5, "w": 71, "p": 0.006, "q": 0.006, "value": 0.006948305, "shots": 7196, "failures": 50},
+   {"d": 7, "h2": 7, "w": 71, "p": 0.006, "q": 0.006, "value": 0.0006006655, "shots": 83241, "failures": 50}
+  ]}
+]}

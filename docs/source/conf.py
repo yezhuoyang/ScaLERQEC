@@ -3,13 +3,16 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import pathlib
+import re
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
 project = 'scalerqec'
 copyright = '2025-2026, John Ye'
 author = 'John Ye'
-release = '0.0.1'
+release = re.search(r'^version = "(.*)"', (pathlib.Path(__file__).parents[2] / 'pyproject.toml').read_text(), re.M)[1]
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -26,6 +29,7 @@ extensions = [
     "sphinx.ext.viewcode",
 ]
 autosummary_generate = True
+napoleon_use_ivar = True  # else every attribute that is a property is documented twice
 
 
 autodoc_default_options = {

@@ -1,0 +1,120 @@
+# The fields of the JSON answers
+
+Every command prints JSON with `--json`, and the MCP tools return the same objects. `format` names the kind of answer and ends with a number, which changes when a field gets
+another meaning. New fields can come at any time, so ignore what you do not know. Paths are absolute. Rates are per shot if nothing else is said, and `null` means "not known"
+or "does not apply".
+
+Exit codes: **0** done. **1** the answer is no: `check` found a problem, or `ler --below` is not shown to hold. **2** the input is wrong. **3** too little time for a result.
+In the cases 2 and 3 there is no answer on the standard output (except for a `threshold` that was stopped, which prints the points so far), but one sentence on the error output that says what to do, or with `--json`
+`{"error": "...", "too_little_time": false}`. The MCP tools give the sentence as an error of the tool.
+
+## `scalerqec ler`: "scalerqec ler 1"
+
+| Field | Meaning |
+|---|---|
+| `ler`, `low`, `high` | the logical error rate and its 95 % interval |
+| `rel_err` | the relative standard error |
+| `trust` | "good", "rough" (`rel_err` above 0.3), "upper limit only" (no failure was seen, only `high` counts), or "check failed" |
+| `per_round`, `per_round_per_observable` | the same for one round, and for one round and one observable. Only if the source is a code |
+| `kept` | with post-selection: the part of the shots that is kept |
+| `method`, `reason` | how it was found, and why in this way |
+| `checks` | comparisons with other methods: `passed`, and `text` |
+| `warnings` | sentences about this circuit |
+| `experiment` | `source`, `rounds`, `qubits`, `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
+| `scales` | with `--scales`: `scale`, `ler`, `low`, `high` for each of them |
+| `below` | with `--below`: `limit`, and `holds`: true, false, or null if it is not decided |
+| `seconds`, `seed` | the time that it took, and the start of the random numbers |
+
+## `scalerqec diagnose`: "scalerqec diagnosis summary 1"
+
+`ler`, `low`, `high`, `method`, `kept`, `checks`, `warnings`, `trust`, `experiment` and `seed` are as above, but `checks` are only texts; `experiment` also has `faults_per_shot`, how many faults a shot has on average.
+
+| Field | Meaning |
+|---|---|
+| `findings` | the summary in sentences |
+| `power` | `value`, `error`: how fast the logical error rate grows with all noise |
+| `budget` | for every kind of noise: `name`, `rate` (faults per shot), `power`, `error` (of the power), `share` (of the whole power), `in_cores` (part of the faults that are needed for the failures), `factor_if_halved` and `factor_if_doubled` (of the logical error rate) |
+| `sizes` | how many faults a failure needs: size and part of the failures |
+| `patterns` | kinds of failures: `share`, `size`, `kinds` (how many faults of each kind), `observables` (which are wrong), `distinct` (how many different ones were seen), `examples` with `share`, `faults` in words, their `lines` in the circuit, and the `detectors` that fire |
+| `steps`, `qubits`, `blocks` | the first rows of these sections: `name` or `id`, and the numbers as in `budget`. Qubits also have a place `x`, `y` and a `role` |
+| `observables` | with several of them: in which part of the failures each is wrong |
+| `selection` | with post-selection: d ln(kept) / d ln(rate) for every kind of noise |
+| `sample` | `failures` (failing shots), `effective` (so many independent ones they are worth), `method`, `cores` (how many were taken apart), `seconds` |
+| `sections` | all sections of the file with their numbers of rows |
+| `report`, `page` | the files that were written |
+
+## `scalerqec report`
+
+"scalerqec report 1": `section`, `about`, `total` (rows in this section), `first`, `rows`, `report`. Without `--section` it is the summary again. The rows of the sections
+`budget`, `steps`, `qubits`, `blocks`, `patterns` are as above, `rounds` like `steps`, and
+
+| Section | Fields of a row |
+|---|---|
+| `checks` | `id`, `role`, `x`, `y` of an ancilla; `order`: its data qubits in the order of the gates; `at`: their places; `power`, `error`, `share` |
+| `cells` | `qubit`, `round`, `in_cores` |
+| `detectors` | `id`, `coordinates`, `qubits`, `round`, `rate` (how often it fires), `in_failures` (how often in failing shots) |
+| `observables` | `observable`, `wrong` |
+| `sizes`, `selection` | `name`, `value` |
+| `smallest` | the faults of the smallest logical error that no detector notices: `text`, `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit |
+
+"scalerqec what if 1": `what_if` (the factors), `ler`, `factor` (against now), `rel_err` (of the factor), `kept`, `reliable`, `report`. For a comparison, `designs` has these fields
+for every variant with its `name`.
+
+"scalerqec comparison summary 1", for the file of a comparison: `findings`, `changes`, `kinds` (of noise), `designs` with `name`, `ler`, `low`, `high`, `power` and `shares` (of the kinds
+of noise), and `report`. With `--design NAME` everything above holds for this variant.
+
+The files themselves are described in docs/diagnosis.md of the repository. They are large, because they contain the sample: read them with `report`.
+
+## `scalerqec compare`: "scalerqec compare 1"
+
+| Field | Meaning |
+|---|---|
+| `verdict` | the answer in a sentence |
+| `best`, `significant` | the name of the best variant and true, or null and false if this is not proved |
+| `candidates` | the variants that can still be the best, the one with the lowest estimate first |
+| `per` | which rates were compared: "shot", "round" or "observable" (per round and observable) |
+| `variants` | `name`, `compared` (the rate that was compared), and the fields of `ler`; `checks_passed` instead of `checks` |
+| `pairs` | `better`, `worse` (by the estimate), `factor` between them with the interval `low`, `high` for all pairs together, `p_value`, `significant` |
+| `notes` | what makes the comparison unfair or doubtful |
+| `seed` | the start of the random numbers |
+| `reasons` | with `--why`: what the diagnoses say about the difference, in sentences |
+| `changes` | with `--why`: with `factor` times as much of this `noise` ("noise" is all of it), `best` becomes the best variant |
+| `budgets` | with `--why`: `name`, `power`, and the `shares` of the kinds of noise |
+| `report`, `page` | the files that were written |
+
+## `scalerqec sweep` and `scalerqec threshold`: "scalerqec curves 1"
+
+| Field | Meaning |
+|---|---|
+| `unit` | "round" or "shot": what the rates are for |
+| `findings` | the summary in sentences |
+| `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept` |
+| `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it |
+| `needed` | `sweep --target`: for every `p` the `size` that reaches the target; `exact` and `error`, where the line meets the target; `extrapolated`; or the `reason` why no size can be named |
+| `threshold` | null for `sweep`. Else `p` with its standard `error`; `nu`, the exponent of the scaling law, and its `curve`; `chi2` and `freedom`, how well the law fits; `without_smallest`, the threshold without the smallest size; or the `reason` why there is none |
+| `finished` | `threshold`: false if the time was over |
+| `file`, `page`, `seed` | the file with the points, with which the same command goes on, and the page |
+
+## `scalerqec check`: "scalerqec check 1"
+
+| Field | Meaning |
+|---|---|
+| `ok`, `problems` | false if there are problems, which are sentences |
+| `notes` | what you should know, but may be intended |
+| `circuit` | as `experiment` above, with `measurements`, `time_steps` and `operations` (how many of each) |
+| `noise` | `faults_per_shot`, and `kinds`: the same for each kind. Without the faults that this decoder never looks at, such as Z errors if a matching decoder predicts logical Z |
+| `decoder` | `name`, `reason`, `warnings` |
+| `distance` | `circuit`: the smallest number of faults that make a logical error, as [lower limit, upper limit]; `code`: the same for the errors of data qubits alone |
+| `smallest_error` | such a set of faults, in words. Only if it can be found by matching |
+| `code`, `same_as` | with `--code`: `right` and `reason`. With `--same-as`: `same` and `reason` |
+
+## `scalerqec circuit` and `scalerqec codes`
+
+"scalerqec circuit 1": `source`, `rounds`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.
+
+"scalerqec codes 1": `codes`, `circuits`, `program`, `noise` with `call` and `about` each, and `decoders`. "scalerqec code 1": `code`, `n`, `k`, `distance` as [lower limit, upper
+limit], `x_checks`, `z_checks`, `largest_check` (qubits in it), `steps_with_gates`, and with `--matrices` `hx`, `hz` and `schedule`.
+
+## Only from the MCP tools
+
+`{"status": "running", "run": "3", "elapsed": 45, "next": "..."}` is the answer if a run takes longer than a call may take. `wait_for` with this number gives the result.

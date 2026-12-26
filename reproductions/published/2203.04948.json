@@ -1,0 +1,33 @@
+{"paper": "2203.04948", "items": [
+  {"name": "Surface code, matching", "source": "Read from the vector graphics of the figure of the thresholds for noise without bias in the arXiv source. The number of shots follows from the drawn bars.", "points": [
+   {"d": 5, "p": 0.007, "value": 0.03567, "shots": 550400, "failures": 19633},
+   {"d": 5, "p": 0.008, "value": 0.04952, "shots": 407200, "failures": 20165},
+   {"d": 5, "p": 0.009, "value": 0.06519, "shots": 300900, "failures": 19616},
+   {"d": 9, "p": 0.007, "value": 0.02894, "shots": 702600, "failures": 20333},
+   {"d": 9, "p": 0.008, "value": 0.05032, "shots": 390100, "failures": 19630},
+   {"d": 9, "p": 0.009, "value": 0.07851, "shots": 252800, "failures": 19847},
+   {"d": 13, "p": 0.007, "value": 0.02173, "shots": 944800, "failures": 20531},
+   {"d": 13, "p": 0.008, "value": 0.04734, "shots": 427000, "failures": 20214},
+   {"d": 13, "p": 0.009, "value": 0.08759, "shots": 229600, "failures": 20111},
+   {"d": 17, "p": 0.0072, "value": 0.02065, "shots": 742800, "failures": 15339},
+   {"d": 17, "p": 0.008, "value": 0.04455, "shots": 442900, "failures": 19731},
+   {"d": 17, "p": 0.009, "value": 0.09751, "shots": 205100, "failures": 19999}
+  ]},
+  {"name": "Surface code, belief-matching", "source": "Read from the vector graphics of the figure of the thresholds for noise without bias in the arXiv source. The number of shots follows from the drawn bars.", "points": [
+   {"d": 5, "p": 0.0085, "value": 0.03667, "shots": 565200, "failures": 20726},
+   {"d": 5, "p": 0.0095, "value": 0.04993, "shots": 398500, "failures": 19897},
+   {"d": 5, "p": 0.0105, "value": 0.06422, "shots": 310400, "failures": 19934},
+   {"d": 9, "p": 0.0085, "value": 0.03106, "shots": 120400, "failures": 3740},
+   {"d": 9, "p": 0.0095, "value": 0.05073, "shots": 121300, "failures": 6154},
+   {"d": 9, "p": 0.0105, "value": 0.07623, "shots": 120300, "failures": 9170}
+  ]},
+  {"name": "XY code, belief-matching", "source": "Read from the vector graphics of the figure of the thresholds for bias 100 in the arXiv source. The number of shots follows from the drawn bars. For d = 5, from the comparison with maximum likelihood decoding.", "points": [
+   {"d": 5, "p": 0.012915, "value": 0.001491, "shots": 674000, "failures": 1005},
+   {"d": 5, "p": 0.021544, "value": 0.006946, "shots": 143800, "failures": 999},
+   {"d": 5, "p": 0.035938, "value": 0.0344, "shots": 29000, "failures": 998},
+   {"d": 5, "p": 0.059947, "value": 0.1525, "shots": 6500, "failures": 991},
+   {"d": 9, "p": 0.035, "value": 0.02253, "shots": 131000, "failures": 2951},
+   {"d": 9, "p": 0.0425, "value": 0.05937, "shots": 124400, "failures": 7386},
+   {"d": 9, "p": 0.05, "value": 0.1286, "shots": 77800, "failures": 10005}
+  ]}
+]}

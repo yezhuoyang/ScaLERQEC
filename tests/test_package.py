@@ -1,0 +1,83 @@
+"""The package as its users meet it: public names, and the Python examples in the documentation.
+
+An example marked ```python in Markdown, or .. code-block:: python in reStructuredText, must run after the ones above it
+in the same file. Mark a fragment that cannot run on its own with ```py or ::,
+which look the same to the reader.
+"""
+
+import re
+import shutil
+import subprocess
+import sys
+import textwrap
+import warnings
+from pathlib import Path
+
+import pytest
+
+import scalerqec
+
+ROOT = Path(__file__).parent.parent
+DOCUMENTS = ["README.md", "docs/automatic.md", "docs/rare_events.md", "docs/scurve.md",
+             "docs/noise_models.md", "docs/qstabir_noise_and_schemes.md", "src/README.md", "src/scalerqec/QEC/README.md", "docs/leakage.md",
+             "docs/general_noise_usage.md", "docs/gate_scaled_noise_example.md", "docs/general_noise_math.md", "docs/accuracy_control.md",
+             "docs/scale.md", "docs/codes.md", "docs/schemes.md", "docs/cultivation.md", "docs/logical.md", "docs/diagnosis.md", "docs/agents.md", "docs/source/index.rst", "docs/source/profiles.rst"]
+BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
+
+
+def test_every_public_name_exists():
+    assert set(scalerqec.__all__) == {*scalerqec._HOME, *scalerqec._MODULES}
+    assert not [name for name in scalerqec.__all__ if getattr(scalerqec, name, None) is None]
+    with pytest.raises(AttributeError, match="no attribute 'nonsense'"):
+        scalerqec.nonsense
+
+
+def test_import_is_light_and_silent():
+    code = "import sys, scalerqec; print([m for m in ('matplotlib', 'numpy', 'sympy', 'stim') if m in sys.modules])"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert (result.returncode, result.stdout.strip(), result.stderr) == (0, "[]", "")
+
+
+def test_every_module_is_in_the_reference():
+    if not (ROOT / "docs/source/api").exists():
+        pytest.skip("the documentation is not part of this copy")
+    there = {name for page in (ROOT / "docs/source/api").glob("*.rst") for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))}
+    folder = ROOT / "src/scalerqec"
+    modules = {".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts]) for path in folder.rglob("*.py") if not path.stem.startswith("_") and "skills" not in path.parts}
+    assert not modules - there and not {name for name in there - modules if not (ROOT / "src" / name.replace(".", "/")).is_dir()} - {"scalerqec.qepg"}
+
+
+def examples(text: str, kind: str) -> list[str]:
+    if kind == ".md":
+        return re.findall(r"^```python\n(.*?)^```", text, re.M | re.S)
+    return [textwrap.dedent(block) for block in re.findall(r"^\.\. code-block:: python\n\n((?: .*\n|\n)+)", text, re.M)]
+
+
+def run(blocks: list[str], folder: Path) -> None:
+    """Run the blocks one after the other, as a reader would, with small time budgets and the files they name."""
+    for name in set(re.findall(r"stimprograms/[\w/.-]+", "\n".join(blocks))):
+        if (ROOT / name).is_file():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, folder / name)
+    (folder / "Figures").mkdir(exist_ok=True)
+    names: dict = {"__name__": "example"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the budgets are too small for good answers, and some methods say so
+        for block in blocks:
+            exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
+
+
+def test_the_example_of_the_package_runs(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    blocks = examples(scalerqec.__doc__ + "\n", ".rst")
+    assert len(blocks) == 1
+    run(blocks, tmp_path)
+
+
+@pytest.mark.parametrize("document", DOCUMENTS)
+def test_the_examples_of_the_documentation_run(document, tmp_path, monkeypatch):
+    path = ROOT / document
+    if not path.exists():
+        pytest.skip(f"{document} is not part of this copy")
+    monkeypatch.chdir(tmp_path)
+    run(examples(path.read_text(encoding="utf-8"), path.suffix), tmp_path)

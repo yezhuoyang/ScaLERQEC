@@ -1,0 +1,27 @@
+# Published results, measured again
+
+One script per paper: `s<arXiv number>.py`. It builds the circuits of the paper with the public interface of ScaLERQEC, and
+`run.py` compares the logical error rates with the published ones. [docs/reproductions.md](../docs/reproductions.md) has the
+results and says how to read the verdicts.
+
+    python reproductions/run.py                                   # all papers
+    python reproductions/run.py 2204.13834 --seconds 30           # one paper
+
+## How to add a paper
+
+1. `published/<arXiv number>.json` holds the numbers. Say for every item where they are from (`source`), and give the number of
+   shots and failures if they are known. If they were read from a figure, `reading` is the relative error of that.
+
+       {"paper": "2204.13834", "items": [{"name": "...", "source": "...", "points": [
+           {"d": 4, "rounds": 5, "p": 0.01, "value": 0.418, "shots": 2400, "failures": 1003}]}]}
+
+2. `s<arXiv number>.py` defines `study = Study(...)`. The names of the items are those of the JSON file. All other entries of a
+   point (here d, rounds and p) are the arguments of the function that builds its circuit.
+
+3. Use the noise, the decoder and the definition of the logical error rate of the paper. Where the paper leaves something open,
+   say in the docstring what you chose and why. Never choose it so that the numbers fit better, unless you say so there.
+
+4. A `tolerance` must have a reason that was known before, such as another decoder. If a number cannot be reproduced, leave the
+   verdict as it is and explain in `why` what was checked.
+
+Authors' files stay out of the repository. The numbers in `published/` are cited facts.

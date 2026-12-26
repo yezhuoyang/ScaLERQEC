@@ -1,198 +1,165 @@
-See [QStabIR, configurable noise, and all four schemes](qstabir_noise_and_schemes.md)
-for the `NoiseModel` interface and tested code-definition examples.
+# General noise: one simulation for many p
 
-# Experimental nonuniform-noise profiles
+In a real device, gates, measurements and waiting qubits fail with different probabilities. `LinearNoiseModel` is for
+circuits in which all these probabilities are proportional to one number p: 5p for a measurement, p for a two-qubit gate, p/10 for a
+waiting qubit, or whatever you choose. You give it the noisy Stim circuit at one p. Every shot is decoded once and gives information about all p. The
+result is the logical error rate as a function of p, with error bars.
 
-For a complete gate-dependent example using two-qubit depolarization p,
-single-qubit noise p/5, and measurement noise 5p, see
-[gate-scaled noise with confidence bars](gate_scaled_noise_example.md).
+| | `sample_until_accuracy` | `sample_profile` |
+|---|---|---|
+| You choose | the values of p, the accuracy, the confidence | the number of shots for each number of errors |
+| You get | intervals that are guaranteed, at these p | estimates with standard errors at every p, and a warning where they are not reliable |
+| It ends | when the accuracy is reached, or at a limit | after the shots that you ordered |
 
-For automatic sample allocation and a stopping rule that remains valid as
-sampling continues, use `model.sample_until_accuracy(decoder, probabilities,
-relative_error=0.1, confidence=0.99)`. Check `result.converged` before exporting
-its polynomial. This covers unseen failures, unsampled weights, and the entire
-requested finite p grid. A resource-limited run reports unresolved accuracy.
-See [the API, assumptions, and proof](accuracy_control.md).
-
-For a conservative pointwise uncertainty interval, use
-`profile.confidence_bounds(p, confidence=0.95)`. It accounts for unobserved
-failures and omitted weights under fixed-budget sampling. The interval may be
-wide even when the estimated standard error is small. High ESS alone cannot
-detect missed rare failures. These are fixed-p bounds, not an automatically
-simultaneous confidence band or an optional-stopping guarantee. See the
-[broader validation](general_noise_broad_validation.md) for an observed example.
-
-The implementation is in `scalerqec.Stratified.general_noise`. It is separate
-from the released uniform-SID `Scaler` interface. See [the derivation](general_noise_math.md)
-and [numerical validation](general_noise_validation.md).
-
-## Export the polynomial itself
-
-The exported object represents a fixed polynomial with sampled coefficients:
-
-```python
-from scalerqec.Stratified import GeneralNoiseProfile, LERPolynomial
-
-profile = GeneralNoiseProfile.load("surface_profile.npz")
-polynomial = profile.to_polynomial()
-print(polynomial.degree, polynomial.num_terms)
-print(polynomial.to_sympy())  # Symbolic factored polynomial in p.
-
-polynomial.save("surface_polynomial.npz")
-restored = LERPolynomial.load("surface_polynomial.npz")
-values = restored([0.001, 0.002, 0.005])  # No circuit, decoder, or sampling.
-
-# For small examples: coefficients of 1, p, p**2, ... as Decimal values.
-# Default max_degree=100 guards expensive and numerically delicate expansion.
-if polynomial.degree <= 100:
-    coefficients = polynomial.power_coefficients(precision=50)
-    expression = polynomial.to_sympy(expanded=True)
-
-# Sampling SE, omitted-weight bounds, and ESS remain available on the profile.
-estimates = profile.curve([0.001, 0.002, 0.005])
-```
-
-The existing uniform-SID weighted profiling workflow also supports
-`polynomial = scaler.get_profile().to_polynomial()`. Its measured and
-extrapolated spectrum entries are preserved. Exporting does not remove S-curve
-model bias or turn that spectrum into a nonuniform-noise profile.
-
-No p grid is used to infer or fit the coefficients. The export groups histories
-with identical likelihood factors, preserving their contributions exactly up
-to floating-point arithmetic. Curve evaluation also groups these records and
-retains failure/nonfailure counts to preserve the sampling uncertainty.
-
-The positive factored form is recommended for numerical evaluation. Expanding
-high-degree polynomials into ordinary powers can introduce severe cancellation.
-More decimal digits in exported coefficients do not imply more statistical
-accuracy. A profile that omits weights exports their sampled contribution;
-the polynomial object does not independently carry SE or certify a small tail.
-
-For the previous nonuniform DEPOLARIZE2 counterexample, the rejected weight-only
-formula's 0.00219230 is not the corrected estimator's output. Both
-`profile.evaluate(0.001).ler` and `profile.to_polynomial()(0.001)` give about
-0.00253659 from the same saved sampling experiment, versus exact 0.00253120.
-The remaining difference is sampling error. Scalar weight-only profiles from
-the old uniform interface cannot be losslessly converted into general-noise
-polynomials: they lack the required likelihood records.
-
-## Sample once, evaluate several noise strengths
-
-Give the circuit at an interior reference p. Every Stim noise argument becomes
-its value divided by that reference, multiplied by the requested p. For example,
-`DEPOLARIZE2(0.02)` at reference 0.01 represents `DEPOLARIZE2(2*p)`.
-The original noise locations and mutually exclusive outcomes are preserved.
+## An example
 
 ```python
 import numpy as np
-import pymatching
-import stim
-from scalerqec.Stratified.general_noise import LinearNoiseModel, GeneralNoiseProfile
+from scalerqec import SI1000NoiseModel, SurfaceCode
+from scalerqec.decoding import Decoder
+from scalerqec.Stratified import LinearNoiseModel
 
-p0 = 0.02
-circuit = stim.Circuit.generated(
-    "surface_code:rotated_memory_z", distance=3, rounds=3,
-    after_clifford_depolarization=p0,
-    before_round_data_depolarization=0.2*p0,
-    before_measure_flip_probability=2*p0,
-    after_reset_flip_probability=0.5*p0,
-)
-model = LinearNoiseModel(circuit, reference_p=p0)
+code = SurfaceCode(distance=3, rounds=3)
+code.noisemodel = SI1000NoiseModel(0.001)
+model = LinearNoiseModel.from_stabcode(code)
+decoder = Decoder(model.circuit_at(1e-4))   # for the smallest p; PyMatching if it suits the circuit, otherwise BP+OSD
 
-# Fix the decoder for the entire experiment. The DEM is only used to build
-# this decoder; the sampler uses the original circuit noise distribution.
-decoder = pymatching.Matching.from_detector_error_model(
-    model.circuit_at(0.005).detector_error_model(decompose_errors=True)
-)
-profile = model.sample_profile(
-    decoder, shots_per_weight=8000, max_weight=24, seed=260204921,
-    metadata={"decoder": "PyMatching", "decoder_reference_p": 0.005},
-)
-profile.save("surface_profile.npz")
-
-# This can run in a separate process. No sampling or decoding is performed.
-loaded = GeneralNoiseProfile.load("surface_profile.npz")
-for estimate in loaded.curve(np.geomspace(0.001, 0.02, 30)):
-    print(estimate.p, estimate.ler, estimate.standard_error,
-          estimate.missing_probability_mass, estimate.minimum_ess)
+result = model.sample_until_accuracy(decoder, [1e-4, 1e-3, 1e-2], relative_error=0.1, confidence=0.99, max_seconds=60, seed=1)
+print(result.status, result.shots, "random shots")
+for e in result.estimates:
+    print(f"p = {e.p:<7g} {e.ler:.3e}  [{e.lower:.3e}, {e.upper:.3e}]")
 ```
-
-`ler` estimates the contribution from sampled weights. The omitted contribution
-is nonnegative and at most `missing_probability_mass`; that bound is separate
-from the reported sampling standard error. The implementation accumulates small
-tail probabilities directly instead of subtracting them from one.
-
-`minimum_ess` reports the smallest importance-weight effective sample size
-across sampled strata that have positive target probability. It can be dominated
-by a stratum with negligible contribution. It does not detect every missed rare
-failure. A zero measured failure count is not a proof that a stratum is safe.
-
-The proposal must have support over the target family: the reference must be
-strictly inside the valid probability interval. Evaluation at interval endpoints
-is supported. Very distant target p values may need more samples or a different
-proposal. No S-curve approximation is applied.
-
-## Use StabIR
-
-```python
-from scalerqec.QEC.surface import SurfaceCode
-from scalerqec.QEC.noisemodel import SI1000NoiseModel
-
-code = SurfaceCode(distance=3, rounds=2)
-code.scheme = "Standard"
-code.noisemodel = SI1000NoiseModel(p0)
-model = LinearNoiseModel.from_stabcode(code, reference_p=p0)
-```
-
-This runs the existing StabIR compiler if needed, then consumes its noisy Stim
-circuit. It does not add noise a second time. If you change a previously compiled
-code or its noise model, rebuild its circuit before constructing the profile.
-
-## Noise and syntax coverage
-
-For the measured limits at larger sizes, see
-[distance-13 and QLDPC validation](large_code_validation.md). In particular,
-budget exhaustion and underflow are unresolved results, not valid accuracy
-certificates. The legacy native/Python QEPG backends accept only observable
-index 0; use `LinearNoiseModel` for multiple logical outputs.
-
-The experimental parser handles DEPOLARIZE1/2, PAULI_CHANNEL_1/2, X/Y/Z_ERROR,
-E/ELSE_CORRELATED_ERROR chains, HERALDED_ERASE, HERALDED_PAULI_CHANNEL_1,
-measurement error arguments (including MPP, pair measurements, and MPAD), and
-identity-noise annotations. It delegates Clifford gates, aliases, annotations,
-record-controlled Paulis, and expanded REPEAT blocks to Stim. Tests cover the
-complete installed unitary gate catalog under Stim 1.15 and 1.16.
-
-The full state space of possible Stim programs has not been exhaustively
-verified. Ideal detectors and observables must be deterministic. Sweep bits
-currently have their default zero assignment. Repeats are expanded, so the
-prototype is not appropriate for enormous repeated circuits. Unknown noise
-instructions raise instead of being discarded. This is a classical Pauli-noise
-family, not a simulator for arbitrary coherent or non-Markovian noise.
-
-Weight counts inserted Pauli factors. XI has weight one and XX has weight two;
-faults at distinct times count separately. A classical measurement-record flip
-and a heralded identity outcome have weight zero. An explicit X_ERROR before a
-Z measurement instead has weight one. The representation is part of the profile.
-
-Run the reproducible comparison with:
 
 ```text
-python benchmark/general_noise_validation.py
+accuracy_met 10837 random shots
+p = 0.0001  2.561e-05  [2.541e-05, 2.586e-05]
+p = 0.001   2.463e-03  [2.304e-03, 2.650e-03]
+p = 0.01    1.549e-01  [1.419e-01, 1.684e-01]
 ```
 
-It produces saved profiles, numerical results, and a comparison figure in
-`experiment_results/general_noise_validation/`.
+Any noisy Stim circuit will do: `LinearNoiseModel(circuit, reference_p)`. The number `reference_p` only says how to read the numbers in the circuit: an argument q
+stands for (q / `reference_p`) * p. So pass the p for which you wrote the circuit. ([Noise models](noise_models.md) add the noise to a circuit of yours.)
 
-## Alternative without conditional-weight tables
+**Read the status first.** `accuracy_met` means that all intervals hold together with 99 % probability, and that every estimate is within 10 % of
+the logical error rate. `budget_exhausted` means that a limit was reached before: the intervals still hold, but they are wider. Then allow more time (`max_seconds`, `max_shots`), ask for fewer p
+or a larger `relative_error`, or name an `absolute_error` that is small enough for you. What exactly is guaranteed is written in [accuracy control](accuracy_control.md).
 
-`model.sample_bernstein_profile(decoder, probabilities, ...)` uses an auxiliary
-count of uniformized trials together with the original Pauli weight. It produces
-a fixed Bernstein-form polynomial for the supported linear noise family, and
-uses global sequential confidence bounds instead of adding a separate bound
-for every physical weight. This avoids the suffix-table memory limit; dense
-response compilation and slow decoders remain possible bottlenecks.
+Quote the intervals. `e.standard_error` exists as well, but it does not know of failures that no shot has hit. Where those could add more than a tenth, it is `nan`: a rate without a single failure would have the standard error 0. It is also `nan` if no random shots were needed, unless the rate is exact.
+The same `seed` gives the same numbers again if the time was long enough. `max_seconds=None` means no limit; then it is always so.
 
-See [the derivation, interface, and limits](uniformized_profiling.md). The new
-method is experimental. Use its `converged`/`accuracy_met` results; successful
-completion alone is not evidence that rare-event accuracy was established.
+The same shots give estimates for all other p. They have standard errors, but no guarantee:
+
+```python
+for e in result.curve(np.geomspace(1e-5, 0.03, 6)):
+    print(f"p = {e.p:<9.3g} {e.ler:.3e} +- {e.standard_error:.1e}", "" if e.reliable else "  not reliable")
+```
+
+```text
+p = 1e-05     2.571e-07 +- 4.7e-11 
+p = 4.96e-05  6.312e-06 +- 5.6e-09 
+p = 0.000246  1.540e-04 +- 6.4e-07 
+p = 0.00122   3.627e-03 +- 5.5e-05 
+p = 0.00605   6.995e-02 +- 1.4e-03 
+p = 0.03      7.299e-01 +- 3.2e-01   not reliable
+```
+
+## The result as a polynomial
+
+The logical error rate is a polynomial in p, and the estimate is one too:
+
+```python
+if result.converged:
+    polynomial = result.to_polynomial()
+    low, high = polynomial.covered[-1]
+    print(f"{polynomial.num_terms} terms up to degree {polynomial.degree}; the shots determine it for p from {low:.1g} to {high:.2g}")
+    print(polynomial([5e-4, 2e-3]))
+    polynomial.save("polynomial.npz")   # LERPolynomial.load reads it: no circuit and no decoder is needed
+```
+
+```text
+304 terms up to degree 344; the shots determine it for p from 1e-12 to 0.024
+[0.00062966 0.00939176]
+```
+
+Its terms are positive numbers times p^K (1 - c₁p)^m₁ (1 - c₂p)^m₂ ..., so no digits are lost. `polynomial.to_sympy()` gives a formula, and `power_coefficients()` the coefficients
+of 1, p, p², ... for polynomials of moderate degree. Where the shots do not determine the polynomial, calling it raises a ValueError; `polynomial.covered` lists the good ranges. The polynomial has no error bars: keep
+`result`, or its estimates, for those.
+
+## Without a target: the same number of shots for every number of errors
+
+```python
+profile = model.sample_profile(decoder, shots_per_weight=2000, max_weight=25, seed=2)
+for e in profile.curve([1e-4, 1e-3, 1e-2, 5e-2]):
+    note = "" if e.reliable else f"  not reliable: {e.unseen_failure_bound:.0e} may be unseen, {e.missing_probability_mass:.0e} was not sampled"
+    print(f"p = {e.p:<7g} {e.ler:.3e} +- {e.standard_error:.1e}{note}")
+bounds = profile.confidence_bounds(1e-3, confidence=0.95)
+print(f"with 95 % confidence between {bounds.lower:.3e} and {bounds.upper:.3e}")
+profile.save("profile.npz")             # GeneralNoiseProfile.load reads it
+```
+
+```text
+p = 0.0001  2.570e-05 +- 4.2e-08
+p = 0.001   2.537e-03 +- 3.1e-05
+p = 0.01    1.440e-01 +- 6.3e-03
+p = 0.05    1.218e-01 +- 7.0e-02  not reliable: 8e-01 may be unseen, 2e-01 was not sampled
+with 95 % confidence between 2.371e-03 and 2.727e-03
+```
+
+Histories with few faults are all judged first, with at most as many calls of the decoder as the random shots take (`exact_budget`). Then the same number of shots is taken for each Pauli weight 0, 1, 2, ..., `max_weight`: at least 30, better 1,000 or more, because the standard errors from fewer shots are only guesses.
+The Pauli weight is the number of Pauli errors in a shot: XX after a two-qubit gate counts 2, and a wrongly recorded result 0. `model.weight_distribution(p)` gives the probabilities of the weights; look at it for your largest p to choose `max_weight`.
+Without `max_weight` all weights up to 100 are sampled, and larger ones if they have a probability above 1e-12 at `reference_p`. For a p that is much larger than `reference_p` this can be too few; then the estimate says so.
+Every estimate comes with two warnings. `missing_probability_mass` is the probability of the weights above `max_weight`, which are not extrapolated. `unseen_failure_bound` says how large the failures that no shot has hit
+may be. The estimate is called `reliable` if both together are at most a tenth of it (and if it is not above 1.1, because no rate is). How accurate it is, only the standard error says. An estimate that is not reliable is often right all the same: the shots cannot tell. More shots
+for each weight help, and above all a larger `exact_budget`, because then the failures with few faults are not left to chance. `confidence_bounds(p)` is an interval that includes both, for one p that you chose before looking.
+For a p far from `reference_p` it is better to sample there: `LinearNoiseModel(model.circuit_at(p), p).sample_profile(...)`. Do not change `reference_p` alone. It says for which p the circuit was written, so another number gives p another meaning.
+
+## Numbers for a table or a plot
+
+```python
+import csv
+import matplotlib.pyplot as plt
+
+with open("ler.csv", "w", newline="") as file:
+    out = csv.writer(file)
+    out.writerow(["p", "ler", "lower", "upper"])
+    out.writerows([e.p, e.ler, e.lower, e.upper] for e in result.estimates)
+with open("counts.csv", "w", newline="") as file:
+    out = csv.writer(file)
+    out.writerow(["K", "W", "shots", "failures"])   # random shots by number of faults and Pauli weight
+    out.writerows(result.joint_counts)
+
+fig, ax = plt.subplots()
+p, ler, lower, upper = np.array([[e.p, e.ler, e.lower, e.upper] for e in result.estimates]).T
+ax.vlines(p, lower, upper)
+ax.loglog(p, ler, "o")
+ps = np.geomspace(p[0], p[-1], 100)
+ax.loglog(ps, [e.ler for e in result.curve(ps)])
+ax.set(xlabel="p", ylabel="logical error rate")
+fig.savefig("ler.png")
+```
+
+The counts are those of the random shots, which were drawn from a mixture of the requested p, given that there are more than `result.exact_faults` faults. So failures / shots in this table is not a logical error rate.
+
+## What to watch out for
+
+* **All noise is scaled together**, also the conditional probabilities of `ELSE_CORRELATED_ERROR`. A part of the noise that stays constant while p changes cannot be described. Then make one circuit for every p, and one model for each.
+* **EM3 is not exactly proportional to p.** `EM3NoiseModel` writes the error of a pair measurement as 31 independent errors of probability (1 - (1-p)^(1/16)) / 2. With
+  `reference_p=0.01`, the model's probabilities at 1e-3 are 0.4 % larger than those of EM3 at 1e-3. For exact numbers use `reference_p` = p. SD6, SI1000, SID and `NoiseModel` are proportional to p.
+* **One decoder for all p: make it for the smallest one.** L(p) is the rate of the decoder that you pass, at every p. A matching decoder knows the error probabilities of the circuit from which it was made. At high p, three likely errors can be more
+  probable than two unlikely ones, at low p they are not. So a decoder made for a high p fails too often at low p, while the other way round hardly anything is lost. Surface code of distance 5 with 5 rounds, SI1000 noise, PyMatching:
+
+  | decoder made for | p = 1e-4 | p = 1e-3 | p = 0.01 |
+  |---|---|---|---|
+  | p = 1e-4 | 5.3e-07 | 5.3e-04 | 0.243 |
+  | p = 0.01 | 3.0e-06 | 7.7e-04 | 0.236 |
+
+  With SD6 noise it is the same (3.9e-06 instead of 5.4e-07 at p = 1e-4). If you want the best decoder for every p, make one run for every p.
+* **The decoder must not guess.** It must give the same answer to the same syndrome every time. If a second look at a few failures shows that it does not, you get an error (with `exact_budget=0` a decoder that guesses is allowed). Besides
+  `Decoder` you can pass any object with `decode_batch(detectors)`, or a function: they get a bool array [shots, detectors] and return 0 or 1 for [shots, observables].
+* **A failure** is a shot in which any observable is predicted wrongly.
+* **Supported noise:** all Pauli channels of Stim, noisy measurements of every kind, heralded errors, feedback, and `REPEAT` blocks, which are written out (up to 4 million targets in all). Refused, with an error: detectors and observables that are random without noise.
+  Coherent errors and leakage are not Pauli noise ([leakage](leakage.md)).
+* **Large codes at low p** need too many shots. The [validation](general_noise_validation.md#cost) has numbers. Use the methods for [rare events](rare_events.md) there.
+* **High rates** are better done by plain Monte Carlo with Stim. If all logical error rates are above about 1e-4, it is several times faster, for several p, too.
+
+More: [a complete example with 5p for the measurements](gate_scaled_noise_example.md), [the math](general_noise_math.md), [the guarantee and its proof](accuracy_control.md), [comparison with exact answers](general_noise_validation.md).

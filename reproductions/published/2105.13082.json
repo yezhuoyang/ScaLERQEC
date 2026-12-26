@@ -1,0 +1,14 @@
+{"paper": "2105.13082", "items": [
+  {"name": "Failures, perfect syndromes", "source": "Figure 4a, read from the vector graphics within 1e-4: the mean of the 11 points with 20 to 60 neighbours. The errors follow from their scatter (0.00026 for one point)", "points": [
+   {"L": 60, "p": 0.1, "value": 0.18843, "low": 0.18827, "high": 0.18859, "reading": 0.0005}
+  ]},
+  {"name": "Failures, noisy syndromes", "source": "Figure 4b, read from the vector graphics within 2e-4: the mean of the 12 points with 16 to 60 neighbours. The errors follow from their scatter (0.00033 for one point)", "points": [
+   {"L": 20, "p": 0.029, "value": 0.06934, "low": 0.06914, "high": 0.06954, "reading": 0.0029}
+  ]},
+  {"name": "Threshold, perfect syndromes", "source": "Figure 3a: the band of one standard deviation for exact matching is 0.103166 to 0.103284. The text gives 0.10321(1) for 12 and more neighbours", "points": [
+   {"lattice": "square", "value": 0.103225, "low": 0.103109, "high": 0.103341}
+  ]},
+  {"name": "Threshold, noisy syndromes", "source": "Section 4: \"around 0.0292 for m >= 16\". Figure 3b has 0.02919 to 0.02922 for 16 to 60 neighbours; the interval is the rounding of the number in the text", "points": [
+   {"lattice": "cubic", "value": 0.0292, "low": 0.02915, "high": 0.02925}
+  ]}
+]}

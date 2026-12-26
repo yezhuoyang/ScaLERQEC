@@ -1,24 +1,18 @@
-"""Quantum error correction circuit construction and compilation.
+"""Stabilizer codes and their memory experiments.
 
-This module provides the core :class:`StabCode` class for representing
-stabilizer-based quantum error-correcting codes and compiling them into
-STIM circuits via a two-stage pipeline:
+:class:`StabCode` turns stabilizers and logical operators into a Stim circuit in two steps:
 
-1. **IR construction** -- stabilizer generators and logical operators are
-   translated into an intermediate representation (IR) consisting of
-   :class:`StabPropInstruction`, :class:`DetectorInstruction`, and
-   :class:`ObservableInstruction` objects.
-2. **Circuit compilation** -- the IR is lowered into a
-   :class:`~scalerqec.Clifford.clifford.CliffordCircuit` and then into a
-   ``stim.Circuit``.
-
-The module also defines the :class:`SCHEME` and :class:`IRType` enumerations
-and the full IR instruction hierarchy used internally by the compiler.
+1. The *memory IR*: which checks are measured in which round, and which parities of the
+   outcomes are detectors and observables. ``show_IR()`` prints it.
+2. The circuit: ``extraction.py`` lowers the IR with one of four schemes (:class:`SCHEME`),
+   in time steps that are separated by TICKs. ``schedule.py`` plans the two-qubit gates.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import Enum
+from typing import TYPE_CHECKING
 
 import numpy as np
 import stim
@@ -27,21 +21,21 @@ from numpy.typing import NDArray
 from scalerqec.Clifford.clifford import CliffordCircuit
 from scalerqec.Clifford.noiselabel import NoiseLabelMap
 from scalerqec.QEC.noisemodel import NoiseModel
+from scalerqec.QEC.schedule import build_schedule, support, verify_schedule
 from scalerqec.util import commute
+
+if TYPE_CHECKING:
+    from qiskit import QuantumCircuit
 
 
 class SCHEME(Enum):
-    """Syndrome-extraction schemes for stabilizer codes.
-
-    Each member selects a different strategy for measuring stabilizer
-    generators and propagating parity information.
+    """How the checks of a round are measured.
 
     Attributes:
-        STANDARD: Bare ancilla syndrome extraction (one ancilla per
-            stabilizer generator, no verification).
-        SHOR: Cat-state extraction with ancilla decoding (no postselection).
-        KNILL: Knill-style extraction via teleportation.
-        FLAG: Extraction using one flag per measured stabilizer.
+        STANDARD: One bare ancilla per check.
+        SHOR: One cat state per check, decoded instead of verified (no post-selection).
+        KNILL: Teleportation through Bell pairs, encoded by checks on one half of them.
+        FLAG: One ancilla and one flag qubit per check.
     """
 
     STANDARD = 0
@@ -50,359 +44,102 @@ class SCHEME(Enum):
     FLAG = 3
 
 
-class IRType(Enum):
-    """Types of intermediate-representation (IR) instructions.
-
-    The IR captures the logical structure of a syndrome-extraction circuit
-    before it is lowered to physical gates.
-
-    Attributes:
-        PROP: Stabilizer propagation (ancilla preparation, entanglement,
-            and measurement).
-        DETECTOR: Detector declaration comparing measurement outcomes
-            across rounds.
-        OBSERVABLE: Logical observable declaration.
-        IF_THEN: Conditional branch (not yet implemented).
-        WHILE: While-loop control flow (not yet implemented).
-        REPEAT_UNTIL: Repeat-until control flow (not yet implemented).
-        REPEAT: Fixed-count repetition (not yet implemented).
-        DATA_MEASURE: Measure all data qubits in a given basis.
-    """
-
-    PROP = 0
-    DETECTOR = 1
-    OBSERVABLE = 2
-    IF_THEN = 3
-    WHILE = 4
-    REPEAT_UNTIL = 5
-    REPEAT = 6
-    DATA_MEASURE = 7
-    TELEPORT = 8
-
-
 class IRInstruction:
-    """Base class for all intermediate-representation (IR) instructions.
-
-    Every IR instruction carries a type tag (:class:`IRType`) that
-    identifies the kind of operation it represents.  Concrete subclasses
-    add the operand-specific fields.
-
-    Args:
-        instr_type: The IR instruction type tag.
-    """
-
-    def __init__(self, instr_type: IRType) -> None:
-        self._instr_type = instr_type
+    """Base class of the instructions of the memory IR."""
 
 
 class StabPropInstruction(IRInstruction):
-    """IR instruction for stabilizer propagation (syndrome measurement).
-
-    Represents the preparation of an ancilla qubit, entanglement with data
-    qubits according to a Pauli stabilizer string, and subsequent
-    measurement.  The result is stored in a symbolic destination register.
+    """Measurement of one stabilizer.
 
     Args:
-        round: The syndrome-extraction round index (0-based).
-        stabindex: Index of the stabilizer generator within the code's
-            stabilizer list.
-        dest: Symbolic name for the measurement result (e.g., ``"c0"``).
-        stab: Pauli string describing the stabilizer generator, composed
-            of characters ``I``, ``X``, ``Y``, ``Z``.
-        is_observable: If ``True``, this instruction propagates a logical
-            observable rather than a stabilizer generator.
-        observable_index: Index of the logical observable when
-            *is_observable* is ``True``; ``-1`` otherwise.
+        round: Round of the syndrome extraction, from 0.
+        stabindex: Index of the stabilizer in the code.
+        dest: Name of the outcome, for example ``"c0"``.
+        stab: The stabilizer as a Pauli string.
     """
 
-    def __init__(
-        self,
-        round: int,
-        stabindex: int,
-        dest: str,
-        stab: str,
-        is_observable: bool = False,
-        observable_index: int = -1,
-    ) -> None:
-        super().__init__(IRType.PROP)
-        self._round = round
-        self._stabindex = stabindex
-        self._dest = dest
-        self._stab = stab
-        self._is_observable = is_observable
-        self._observable_index = observable_index
-
-    @property
-    def round(self) -> int:
-        """
-        Get the round number of the stabilizer propagation.
-
-        Returns:
-            int: The round number.
-        """
-        return self._round
-
-    def is_observable(self) -> bool:
-        """
-        Check if the stabilizer propagation is for an observable.
-
-        Returns:
-            bool: True if it is an observable, False otherwise.
-        """
-        return self._is_observable
-
-    def get_observable_index(self) -> int:
-        """
-        Get the index of the observable if applicable.
-
-        Returns:
-            int: The observable index.
-        """
-        return self._observable_index
+    def __init__(self, round: int, stabindex: int, dest: str, stab: str) -> None:
+        self.round = round
+        self.stabindex = stabindex
+        self.dest = dest
+        self.stab = stab
 
     def get_stabindex(self) -> int:
-        """
-        Get the stabilizer index of the stabilizer propagation.
-
-        Returns:
-            int: The stabilizer index.
-        """
-        return self._stabindex
+        return self.stabindex
 
     def __str__(self) -> str:
-        if self._is_observable:
-            return f"{self._dest} = Prop {self._stab}"
-        else:
-            return f"{self._dest} = Prop[r={self._round}, s={self._stabindex}] {self._stab}"
-
-    @property
-    def dest(self) -> str:
-        """
-        Get the destination qubit/observable/detector from the instruction.
-
-        Returns:
-            str: The destination string.
-        """
-        return self._dest
-
-    @property
-    def stab(self) -> str:
-        """
-        Get the stabilizer from the instruction.
-
-        Returns:
-            str: The stabilizer string.
-        """
-        return self._stab
+        return f"{self.dest} = Prop[r={self.round}, s={self.stabindex}] {self.stab}"
 
 
 class ParityInstruction(IRInstruction):
-    """Base class for parity-check IR instructions.
+    """The parity of named measurement outcomes."""
 
-    A parity instruction computes the XOR (parity) of a set of
-    measurement results identified by their symbolic names.  It is the
-    common base for :class:`DetectorInstruction` and
-    :class:`ObservableInstruction`.
-
-    Args:
-        ir_type: The IR instruction type (``DETECTOR`` or ``OBSERVABLE``).
-        dest: Symbolic name for the parity result (e.g., ``"d0"`` or
-            ``"o0"``).
-        args: List of symbolic measurement-result names whose parity is
-            computed.
-    """
-
-    def __init__(self, ir_type: IRType, dest: str, args: list[str]) -> None:
-        super().__init__(ir_type)
-        self._dest = dest
-        self._args = args
+    def __init__(self, dest: str, args: list[str]) -> None:
+        self.dest = dest
+        self.args = args
 
     def __str__(self) -> str:
-        return f"{self._dest} = Parity {' '.join(self._args)}"
-
-    @property
-    def dest(self) -> str:
-        return self._dest
-
-    @property
-    def args(self) -> list[str]:
-        return self._args
+        return f"{self.dest} = Parity {' '.join(self.args)}"
 
 
 class DetectorInstruction(ParityInstruction):
-    """IR instruction declaring a detector.
-
-    A detector compares stabilizer measurement results across consecutive
-    syndrome-extraction rounds.  In the absence of errors the parity of
-    the referenced measurements is deterministic (always 0).
-
-    Args:
-        dest: Symbolic detector name (e.g., ``"d0"``).
-        args: Symbolic names of the measurement results whose parity
-            defines this detector.
-    """
-
-    def __init__(self, dest: str, args: list[str]) -> None:
-        super().__init__(IRType.DETECTOR, dest, args)
+    """A parity that is 0 without faults (``d0``, ``d1``, ...)."""
 
 
 class ObservableInstruction(ParityInstruction):
-    """IR instruction declaring a logical observable.
-
-    A logical observable ties measurement results to the logical-level
-    outcome that the decoder must predict.  Typically it references the
-    measurement of a logical Z (or X) operator.
-
-    Args:
-        dest: Symbolic observable name (e.g., ``"o0"``).
-        args: Symbolic names of the measurement results whose parity
-            defines this observable.
-    """
-
-    def __init__(self, dest: str, args: list[str]) -> None:
-        super().__init__(IRType.OBSERVABLE, dest, args)
-
-
-class IF_THENInstruction(IRInstruction):
-    """IR instruction for conditional (if-then) control flow.
-
-    .. note:: Not yet implemented; reserved for future use.
-
-    Args:
-        condition: Boolean expression string evaluated at runtime.
-        then_branch: List of IR instructions to execute when
-            *condition* is true.
-    """
-
-    def __init__(self, condition: str, then_branch: list[IRInstruction]) -> None:
-        super().__init__(IRType.IF_THEN)
-        self._condition = condition
-        self._then_branch = then_branch
-
-
-class WHILEInstruction(IRInstruction):
-    """IR instruction for while-loop control flow.
-
-    .. note:: Not yet implemented; reserved for future use.
-
-    Args:
-        condition: Boolean expression string re-evaluated each iteration.
-        body: List of IR instructions forming the loop body.
-    """
-
-    def __init__(self, condition: str, body: list[IRInstruction]) -> None:
-        super().__init__(IRType.WHILE)
-        self._condition = condition
-        self._body = body
-
-
-class REPEAT_UNTILInstruction(IRInstruction):
-    """IR instruction for repeat-until control flow.
-
-    .. note:: Not yet implemented; reserved for future use.
-
-    Args:
-        body: List of IR instructions executed at least once per
-            iteration.
-        until_condition: Boolean expression string; the loop exits when
-            this evaluates to true.
-    """
-
-    def __init__(self, body: list[IRInstruction], until_condition: str) -> None:
-        super().__init__(IRType.REPEAT_UNTIL)
-        self._body = body
-        self._until_condition = until_condition
-
-
-class REPEATInstruction(IRInstruction):
-    """IR instruction for fixed-count repetition.
-
-    .. note:: Not yet implemented; reserved for future use.
-
-    Args:
-        body: List of IR instructions forming the loop body.
-        times: Number of times the body is repeated.
-    """
-
-    def __init__(self, body: list[IRInstruction], times: int) -> None:
-        super().__init__(IRType.REPEAT)
-        self._body = body
-        self._times = times
+    """The parity that gives a logical operator (``o0``, ``o1``, ...)."""
 
 
 class DataMeasureInstruction(IRInstruction):
-    """IR instruction for measuring all data qubits.
-
-    After the final syndrome extraction round, all data qubits are measured
-    in the specified basis. The measurement results are used to construct
-    final-round detectors and the logical observable.
+    """Measurement of all data qubits, with outcomes ``m0``, ``m1``, ...
 
     Args:
-        basis: Measurement basis (``"Z"``, ``"X"``, or ``"Y"``).
-            Defaults to ``"Z"`` for memory-Z experiments.
+        basis: ``"Z"`` or ``"X"``.
     """
 
     def __init__(self, basis: str = "Z") -> None:
-        super().__init__(IRType.DATA_MEASURE)
-        self._basis = basis
-
-    @property
-    def basis(self) -> str:
-        return self._basis
+        self.basis = basis
 
     def __str__(self) -> str:
-        return f"DataMeasure {self._basis}"
+        return f"DataMeasure {self.basis}"
 
 
 class KnillTeleportInstruction(IRInstruction):
-    """A block teleportation round, including encoded Bell preparation."""
+    """One round of Knill's scheme: teleport the block through an encoded Bell pair."""
 
-    def __init__(self, round: int):
-        super().__init__(IRType.TELEPORT)
+    def __init__(self, round: int) -> None:
         self.round = round
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"Teleport[r={self.round}] encoded Bell; track logical Pauli frame"
 
 
 class StabCode:
-    """Stabilizer quantum error-correcting code.
+    """A stabilizer code and its memory experiment.
 
-    ``StabCode`` is the primary entry point for defining a stabilizer code,
-    attaching a noise model, and compiling the resulting syndrome-extraction
-    circuit into a ``stim.Circuit``.
+    The experiment prepares all data qubits in the ``basis`` state 0, measures all checks
+    ``rounds`` times, measures the data qubits in the same basis and asks for the logical
+    operators of that basis::
 
-    The compilation is a two-stage pipeline:
-
-    1. **IR construction** -- call :meth:`construct_IR_standard_scheme` (or
-       the scheme-specific variant) to build an intermediate representation
-       from the stabilizer generators and logical operators.
-    2. **Circuit compilation** -- call
-       :meth:`compile_stim_circuit_from_IR_standard` to lower the IR into a
-       :class:`~scalerqec.Clifford.clifford.CliffordCircuit` and a
-       ``stim.Circuit``.
-
-    Both stages are executed automatically by :meth:`construct_circuit`.
-
-    Example::
-
-        code = StabCode(n=5, k=1, d=3)
-        code.add_stab("XZZXI")
-        code.add_stab("IXZZX")
-        code.add_stab("XIXZZ")
-        code.add_stab("ZXIXZ")
-        code.set_logical_Z(0, "ZZZZZ")
-        code.noisemodel = NoiseModel(error_rate=0.001)
-        code.scheme = "Standard"
+        code = StabCode(n=3, k=1, d=3)
+        code.add_stab("ZZI")
+        code.add_stab("IZZ")
+        code.set_logical_Z(0, "ZII")
         code.rounds = 3
+        code.scheme = "Standard"
+        code.noisemodel = SD6NoiseModel(0.001)
         code.construct_circuit()
         print(code.stimcirc)
 
+    The data qubits have the indices ``0 ... n-1`` and the ancilla of check ``s`` has
+    ``n + s``; the extra ancillas of the Flag and Shor schemes follow. Every change of the
+    code, the schedule or the noise model discards the compiled circuit.
+
     Args:
-        n: Number of physical (data) qubits.
-        k: Number of logical qubits encoded by the code.
-        d: Code distance (minimum weight of a non-trivial logical
-            operator).
+        n: Number of data qubits.
+        k: Number of logical qubits.
+        d: Declared code distance. It is not computed. ``circuit_distance`` in
+            ``scalerqec.QEC`` finds the distance of the compiled circuit.
     """
 
     def __init__(self, n: int, k: int, d: int) -> None:
@@ -410,742 +147,485 @@ class StabCode:
         self._k: int = k
         self._d: int = d
         self._stabs: list[str] = []
-        self._scheme: SCHEME = SCHEME.STANDARD
-        self._circuit: CliffordCircuit | None = None
-        self._stimcirc: stim.Circuit | None = None
-        self._IRList: list[IRInstruction] = []
-        self._rounds: int = 3 * d
-        # Define the k different logical Z operators
+        self._orders: list[list[int] | None] = []
         self._logicalZ: dict[int, str] = {}
-        self._paritymatrix: NDArray[np.int_] | None = None
+        self._logicalX: dict[int, str] = {}
+        self._qubit_coords: dict[int, tuple[float, float]] = {}
+        self._cx_schedule: list[list[tuple[int, int]]] | None = None
+        self._scheme: SCHEME = SCHEME.STANDARD
+        self._basis: str = "Z"
+        self._separate_reset: bool = False
+        self._rounds: int = 3 * d
         self._noisemodel: NoiseModel | None = None
+        self._invalidate()
+
+    def _invalidate(self) -> None:
+        """Discard what was compiled, after a change of the code or its settings."""
+        self._IRList: list[IRInstruction] = []
         self._IR_compiled = False
         self._circuit_compiled = False
         self._ideal_stimcirc: stim.Circuit | None = None
+        self._stimcirc: stim.Circuit | None = None
+        self._legacy: tuple[CliffordCircuit | None, str | None] | None = None
 
-    def _invalidate(self) -> None:
-        """Discard derived state after a code, schedule or noise change."""
-        self._IRList = []
-        self._IR_compiled = False
-        self._circuit_compiled = False
-        self._ideal_stimcirc = None
-        self._stimcirc = None
-        self._circuit = None
-
-    def is_IR_compiled(self) -> bool:
-        """
-        Check if the intermediate representation (IR) has been compiled.
-
-        Returns:
-            bool: True if the IR is compiled, False otherwise.
-        """
-        return self._IR_compiled
-
-    def is_circuit_compiled(self) -> bool:
-        """
-        Check if the quantum error-correcting circuit has been compiled.
-
-        Returns:
-            bool: True if the circuit is compiled, False otherwise.
-        """
-        return self._circuit_compiled
+    # ------------------------------------------------------------------ the code
 
     @property
     def n(self) -> int:
-        """
-        Get the number of physical qubits in the QECC.
-
-        Returns:
-            int: The number of physical qubits.
-        """
+        """Number of data qubits."""
         return self._n
 
     @property
     def k(self) -> int:
-        """
-        Get the number of logical qubits in the QECC.
-
-        Returns:
-            int: The number of logical qubits.
-        """
+        """Number of logical qubits."""
         return self._k
 
     @property
     def d(self) -> int:
-        """
-        Get the distance of the QECC.
-
-        Returns:
-            int: The distance.
-        """
+        """Declared code distance."""
         return self._d
 
     @property
-    def noisemodel(self) -> NoiseModel | None:
-        """
-        Get the noise model associated with the QECC.
+    def stabilizers(self) -> tuple[str, ...]:
+        """The checks as Pauli strings. Use :meth:`add_stab` to add one."""
+        return tuple(self._stabs)
 
-        Returns:
-            NoiseModel: The noise model.
-        """
-        return self._noisemodel
+    def _check_pauli(self, name: str, pauli: str) -> list[int]:
+        """Refuse strings that are not a Pauli operator on n qubits; return its support."""
+        if len(pauli) != self._n or set(pauli) - set("IXYZ"):
+            raise ValueError(
+                f"{name} must be a string of {self._n} letters I, X, Y, Z, not {pauli!r}."
+            )
+        if set(pauli) <= {"I"}:
+            raise ValueError(f"{name} must act on at least one qubit.")
+        return support(pauli)
 
-    @noisemodel.setter
-    def noisemodel(self, noisemodel: NoiseModel) -> None:
-        """
-        Set the noise model associated with the QECC.
-
-        Args:
-            noisemodel (NoiseModel): The noise model to set.
-        """
-        self._noisemodel = noisemodel
-        self._invalidate()
-
-    def init_by_parity_check_matrix(self, paritymatrix: NDArray[np.int_]) -> None:
-        """Initialize the code from a binary parity-check matrix.
-
-        Sets the number of physical qubits ``n`` and logical qubits ``k``
-        from the matrix dimensions and replaces the current stabilizer
-        list.  The stabilizer generators themselves are not yet extracted
-        from the matrix (to be implemented).
+    def add_stab(self, stab: str, order: Iterable[int] | None = None) -> None:
+        """Add a check.
 
         Args:
-            paritymatrix: Binary parity-check matrix of shape
-                ``(n - k, n)`` where rows correspond to stabilizer
-                generators and columns to physical qubits.
-        """
-        self._paritymatrix = paritymatrix
-        self._n = paritymatrix.shape[1]
-        self._k = self._n - paritymatrix.shape[0]
-        self._stabs = []
-
-    def construct_parity_check_matrix(self) -> None:
-        """Construct the binary symplectic parity-check matrix from stabilizers.
-
-        Converts the stored Pauli-string stabilizer generators into a
-        binary matrix in the standard ``[X | Z]`` symplectic format and
-        stores it internally.
-
-        .. note:: Not yet implemented.
-        """
-
-    def get_parity_check_matrix(self) -> NDArray[np.int_] | None:
-        """Return the binary symplectic parity-check matrix, if available.
-
-        Returns:
-            The parity-check matrix as a NumPy integer array of shape
-            ``(n - k, n)``, or ``None`` if it has not been set or
-            constructed.
-        """
-        return self._paritymatrix
-
-    @property
-    def circuit(self) -> CliffordCircuit | None:
-        """
-        Get the Clifford circuit for the quantum error-correcting code.
-
-        Returns:
-            The Clifford circuit, or None if not yet compiled.
-        """
-        return self._circuit
-
-    @property
-    def stimcirc(self):
-        """
-        Get the STIM circuit for the quantum error-correcting code.
-
-        Returns:
-            The STIM circuit, or None if not yet compiled.
-        """
-        return self._stimcirc
-
-    def set_logical_Z(self, index: int, logicalZ: str) -> None:
-        """Set the logical Z operator for a logical qubit.
-
-        The logical Z operator must be specified for every logical qubit
-        (indices ``0`` through ``k - 1``) before calling
-        :meth:`construct_circuit`.
-
-        Args:
-            index: Zero-based index of the logical qubit.
-            logicalZ: Pauli string of length ``n`` (characters from
-                ``I``, ``X``, ``Y``, ``Z``) representing the logical Z
-                operator.
+            stab: Pauli string of length ``n``.
+            order: The data qubits of the check in the order in which its ancilla meets
+                them. The order decides which errors a single fault on the ancilla can
+                spread to, and so the distance of the circuit. Without it the scheduler
+                takes the first qubit that is free.
 
         Raises:
-            AssertionError: If *logicalZ* has incorrect length or contains
-                invalid characters.
+            ValueError: If the string is not a Pauli operator on ``n`` qubits, or if
+                ``order`` does not list its qubits.
         """
-        assert len(logicalZ) == self._n, "Logical Z length must match number of qubits."
-        assert all(c in "IXYZ" for c in logicalZ), (
-            "Logical Z must only contain I, X, Y, and Z."
+        qubits = self._check_pauli("A stabilizer", stab)
+        if order is not None:
+            order = list(order)
+            if sorted(order) != qubits:
+                raise ValueError(
+                    f"The order {order} does not list the qubits {qubits} of {stab}."
+                )
+        self._stabs.append(stab)
+        self._orders.append(order)
+        self._cx_schedule = None
+        self._invalidate()
+
+    def _set_logical(self, table: dict[int, str], index: int, pauli: str) -> None:
+        if index not in range(self._k):
+            raise ValueError(f"There is no logical qubit {index}: k is {self._k}.")
+        self._check_pauli("A logical operator", pauli)
+        table[index] = pauli
+        self._invalidate()
+
+    def set_logical_Z(self, index: int, logicalZ: str) -> None:
+        """Set the logical Z operator of logical qubit ``index`` (from 0).
+
+        Raises:
+            ValueError: If the index or the Pauli string is not valid.
+        """
+        self._set_logical(self._logicalZ, index, logicalZ)
+
+    def set_logical_X(self, index: int, logicalX: str) -> None:
+        """Set the logical X operator of logical qubit ``index`` (from 0).
+
+        It is only used with ``basis = "X"``. For a CSS code it can be left out: it then
+        follows from the logical Z operators.
+
+        Raises:
+            ValueError: If the index or the Pauli string is not valid.
+        """
+        self._set_logical(self._logicalX, index, logicalX)
+
+    def logical_X(self, index: int) -> str:
+        """The logical X operator of logical qubit ``index``.
+
+        If :meth:`set_logical_X` did not set it, it is derived. It anticommutes with logical Z
+        of this qubit and commutes with all checks and all other logical Z operators. That
+        leaves a choice; for a CSS code the result consists of X only.
+
+        Raises:
+            ValueError: If the checks and the logical Z operators do not define a code.
+        """
+        from .extraction import code_tableau
+
+        if index in self._logicalX:
+            return self._logicalX[index]
+        missing = [j for j in range(self._k) if j not in self._logicalZ]
+        if index not in range(self._k) or missing:
+            raise ValueError(
+                f"Logical X {index} needs all k = {self._k} logical Z operators."
+            )
+        logical_z = [self._logicalZ[j] for j in range(self._k)]
+        tableau, rank = code_tableau(self._stabs, logical_z, self._n)
+        partner = str(tableau.x_output(rank + index))[1:].replace("_", "I")
+        if self._is_css():
+            # The Z part commutes with all logical Z and does nothing here.
+            partner = partner.replace("Z", "I").replace("Y", "X")
+        return partner
+
+    def init_by_parity_check_matrix(self, paritymatrix: NDArray[np.int_]) -> None:
+        """Take the checks from a binary matrix ``[X | Z]`` with ``2 n`` columns.
+
+        Row ``s`` has a 1 in column ``q`` if check ``s`` acts on qubit ``q`` with X or Y,
+        and a 1 in column ``n + q`` if it acts with Z or Y. This replaces the checks, sets
+        ``n`` and ``k`` and discards the logical operators.
+
+        Raises:
+            ValueError: If this is not a binary matrix with an even number of columns, or
+                if two rows do not commute.
+        """
+        from .extraction import independent
+
+        matrix = np.asarray(paritymatrix)
+        if matrix.ndim != 2 or matrix.shape[1] % 2 or not np.isin(matrix, (0, 1)).all():
+            raise ValueError(
+                "The parity check matrix must be a binary matrix [X | Z] with 2n columns. "
+                "For the two classical matrices of a CSS code use cssCode."
+            )
+        n = matrix.shape[1] // 2
+        xs, zs = matrix[:, :n].astype(int), matrix[:, n:].astype(int)
+        clash = np.argwhere((xs @ zs.T + zs @ xs.T) % 2)
+        if len(clash):
+            raise ValueError("Rows %d and %d do not commute." % tuple(clash[0]))
+        stabs = ["".join("IXZY"[p] for p in row) for row in xs + 2 * zs]
+        self._n, self._k = n, n - len(independent(stabs))
+        self._stabs, self._orders = [], []
+        self._logicalZ, self._logicalX, self._qubit_coords = {}, {}, {}
+        self._invalidate()  # `add_stab` does it, too, but there may be no check
+        for stab in stabs:
+            self.add_stab(stab)
+
+    def get_parity_check_matrix(self) -> NDArray[np.int_]:
+        """The checks as a binary matrix ``[X | Z]`` with ``2 n`` columns."""
+        letters = np.array([list(s) for s in self._stabs]).reshape(-1, self._n)
+        return (
+            np.hstack([np.isin(letters, list("XY")), np.isin(letters, list("ZY"))]) * 1
         )
 
-        self._logicalZ[index] = logicalZ
-        self._invalidate()
+    construct_parity_check_matrix = get_parity_check_matrix
+
+    # ------------------------------------------------------------------ the experiment
 
     @property
     def rounds(self) -> int:
-        """
-        Get the number of error correction rounds.
-
-        Returns:
-            int: The number of rounds.
-        """
+        """Number of rounds of syndrome extraction."""
         return self._rounds
 
     @rounds.setter
     def rounds(self, rounds: int) -> None:
-        """
-        Set the number of error correction rounds.
-
-        Args:
-            rounds (int): The number of rounds to set.
-        """
-        if isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 1:
+        whole = isinstance(rounds, (int, np.integer)) and not isinstance(rounds, bool)
+        if not whole or rounds < 1:
             raise ValueError("rounds must be a positive integer.")
-        self._rounds = rounds
-        self._invalidate()
-
-    def add_stab(self, stab: str) -> None:
-        """Add a stabilizer generator to the code.
-
-        Args:
-            stab: Pauli string of length ``n`` (characters from ``I``,
-                ``X``, ``Y``, ``Z``) representing the stabilizer
-                generator.
-
-        Raises:
-            AssertionError: If *stab* has incorrect length or contains
-                invalid characters.
-        """
-        assert len(stab) == self._n, "Stabilizer length must match number of qubits."
-        assert all(c in "IXYZ" for c in stab), (
-            "Stabilizer must only contain I, X, Y, Z."
-        )
-
-        self._stabs.append(stab)
+        self._rounds = int(rounds)
         self._invalidate()
 
     @property
     def scheme(self) -> SCHEME:
-        """
-        Get the error correction scheme for the code.
-
-        Returns:
-            SCHEME: The error correction scheme.
-        """
+        """The scheme. Set it to "Standard", "Flag", "Shor" or "Knill"."""
         return self._scheme
 
-    @property
-    def stabilizers(self) -> list[str]:
-        """
-        Get the list of stabilizer generators for this code.
-
-        Returns:
-            list[str]: The stabilizer generators as Pauli strings.
-        """
-        return self._stabs
-
-    @scheme.setter  # type: ignore[no-redef, attr-defined]
-    def scheme(self, scheme: str) -> None:
-        """
-        Set the error correction scheme for the code.
-
-        Args:
-            scheme (SCHEME): The error correction scheme to use.
-        """
-        if scheme == "Standard":
-            self._scheme = SCHEME.STANDARD
-        elif scheme == "Shor":
-            self._scheme = SCHEME.SHOR
-        elif scheme == "Knill":
-            self._scheme = SCHEME.KNILL
-        elif scheme == "Flag":
-            self._scheme = SCHEME.FLAG
-        else:
+    @scheme.setter
+    def scheme(self, scheme: str | SCHEME) -> None:
+        schemes = {member.name.title(): member for member in SCHEME}
+        if not isinstance(scheme, SCHEME) and scheme not in schemes:
             raise ValueError(f"Unknown scheme: {scheme}")
+        self._scheme = schemes.get(scheme, scheme)
         self._invalidate()
 
-    def construct_circuit(self) -> None:
-        """Run the full compilation pipeline for the selected scheme.
+    @property
+    def basis(self) -> str:
+        """Basis of preparation and readout of the data qubits, "Z" (default) or "X"."""
+        return self._basis
 
-        Performs two stages:
+    @basis.setter
+    def basis(self, basis: str) -> None:
+        if basis not in ("Z", "X"):
+            raise ValueError(f"The basis must be 'Z' or 'X', not {basis!r}.")
+        self._basis = basis
+        self._invalidate()
 
-        1. **IR construction** -- translates stabilizer generators and
-           logical operators into an intermediate representation.
-        2. **Circuit compilation** -- lowers the IR into a
-           :class:`~scalerqec.Clifford.clifford.CliffordCircuit` and a
-           ``stim.Circuit``.
+    @property
+    def separate_reset(self) -> bool:
+        """Whether the ancillas are reset in a time step of their own.
 
-        If a :attr:`noisemodel` has been attached, noise is injected into
-        the compiled circuit after stage 2, and the CliffordCircuit is
-        rebuilt from the noisy circuit so that the QEPG gate list reflects
-        the actual noise locations.
-
-        The IR uses a simple text-like notation internally::
-
-            c0 = Prop XYZIX
-            c1 = Prop IXYZI
-            d0 = Parity c0 c1
-            o0 = Parity c0
-
-        All four schemes compile fixed circuits. Flag and decoded-cat records
-        are detectors. Knill prepares an encoded Bell resource and tracks its
-        logical Pauli frame in observable parities. These circuits do not
-        include adaptive ancilla rejection or a fault-tolerance certificate.
-
-        Raises:
-            ValueError: If the stabilizer/logical definitions are invalid or
-                the logical operators are incompatible with Z-memory readout.
+        By default they are measured and reset in one step (MR), as in Stim's generated
+        circuits. With True every round begins with the reset and ends with the measurement.
+        For the surface code these are the 8 steps of arXiv:2108.10457. The data qubits then
+        wait twice in each round, which counts under SI1000.
         """
-        self._validate_memory_code()
-        if self._scheme == SCHEME.STANDARD:
-            self.construct_IR_standard_scheme()
-            self.compile_stim_circuit_from_IR_standard()
-        elif self._scheme in {SCHEME.FLAG, SCHEME.SHOR}:
-            self.construct_IR_standard_scheme()
-            if not self._circuit_compiled:
-                from .extraction import compile_memory_gadgets
+        return self._separate_reset
 
-                self._store_compiled_circuit(compile_memory_gadgets(self))
-        else:
-            self.construct_IR_knill_scheme()
-            self.compile_stim_circuit_from_knill()
-        if self._noisemodel is not None:
-            self._stimcirc = self._noisemodel.apply(self._ideal_stimcirc)
-            self._build_legacy_circuit(noisy=True)
+    @separate_reset.setter
+    def separate_reset(self, separate_reset: bool) -> None:
+        self._separate_reset = bool(separate_reset)
+        self._invalidate()
 
-    def _validate_memory_code(self):
+    @property
+    def noisemodel(self) -> NoiseModel | None:
+        """The noise model that :meth:`construct_circuit` applies, or None."""
+        return self._noisemodel
+
+    @noisemodel.setter
+    def noisemodel(self, noisemodel: NoiseModel | None) -> None:
+        self._noisemodel = noisemodel
+        self._invalidate()
+
+    def _logicals(self) -> list[str]:
+        """The logical operators that the final readout measures, checked."""
+        found = dict(self._logicalZ if self._basis == "Z" else self._logicalX)
+        if self._basis == "X" and self._is_css() and len(self._logicalZ) == self._k:
+            found = {j: self.logical_X(j) for j in range(self._k)}
+        for j in range(self._k):
+            if j not in found:
+                raise ValueError(
+                    f"Logical {self._basis} operator for logical qubit {j} not defined. "
+                    f"Use set_logical_{self._basis}({j}, '<Pauli string>')."
+                )
+            if set(found[j]) - {"I", self._basis}:
+                raise ValueError(
+                    f"The memory experiment reads the data qubits in the {self._basis} "
+                    f"basis and needs {self._basis}-type logical {self._basis} operators, "
+                    f"not {found[j]}."
+                )
+        return [found[j] for j in range(self._k)]
+
+    def _is_css(self) -> bool:
+        """Whether all checks are of pure X or pure Z type and all logical Z of Z type."""
+        checks = all(set(s) - {"I"} in ({"X"}, {"Z"}) for s in self._stabs)
+        return checks and all(set(z) <= {"I", "Z"} for z in self._logicalZ.values())
+
+    def _visible(self) -> list[int]:
+        """The checks whose value the preparation and the final readout give, too."""
+        return [s for s, p in enumerate(self._stabs) if set(p) <= {"I", self._basis}]
+
+    def _validate_memory_code(self) -> None:
+        """Refuse codes whose memory experiment is undefined or says nothing."""
         from .extraction import code_tableau
 
-        logicals = []
-        for j in range(self.k):
-            if j not in self._logicalZ:
+        if self._rounds < 1:
+            raise ValueError("Set code.rounds to a positive integer.")
+        if not self._stabs:
+            raise ValueError("The code has no checks. Use add_stab().")
+        for i, x in self._logicalX.items():
+            for j, z in self._logicalZ.items():
+                if commute(x, z) == (i == j):
+                    verb = "commutes" if i == j else "does not commute"
+                    raise ValueError(
+                        f"Logical X {i} ({x}) {verb} with logical Z {j} ({z})."
+                    )
+        logicals = self._logicals()
+        code_tableau(self._stabs, logicals, self._n)
+        covered = {q for s in self._visible() for q in support(self._stabs[s])}
+        for j, logical in enumerate(logicals):
+            bare = [q for q in support(logical) if q not in covered]
+            if bare and self._d >= 2:
+                b = self._basis
                 raise ValueError(
-                    f"Logical Z operator for logical qubit {j} not defined."
+                    f"The {b} memory experiment says nothing about this code. Data qubit "
+                    f"{bare[0]} belongs to logical {b} {j}, but to no check of pure {b} "
+                    f"type. One error in its readout flips the logical outcome unnoticed, "
+                    f"for a declared distance of {self._d}. Use another basis or a CSS "
+                    "code, or declare d = 1 if you want this experiment."
                 )
-            z = self._logicalZ[j]
-            if any(p not in "IZ" for p in z):
-                raise ValueError(
-                    "The memory compiler uses Z preparation/readout and requires "
-                    "Z-type logical Z operators. Use an explicit Stim circuit "
-                    "for other preparation/readout bases."
-                )
-            logicals.append(z)
-        code_tableau(self._stabs, logicals, self.n)
 
-    def _store_compiled_circuit(self, circuit):
-        self._ideal_stimcirc = circuit.copy()
-        self._stimcirc = circuit
-        self._circuit_compiled = True
-        self._build_legacy_circuit(noisy=False)
+    # ------------------------------------------------------------------ compilation
 
-    def _build_legacy_circuit(self, *, noisy):
-        self.legacy_backend_error = None
-        if self._stimcirc.num_observables > 1:
-            self._circuit = None
-            self.legacy_backend_error = (
-                "Multiple observables require LinearNoiseModel, not legacy QEPG."
-            )
-            return
-        self._circuit = CliffordCircuit(self._stimcirc.num_qubits)
-        try:
-            if noisy:
-                self._circuit.compile_from_noisy_stim_circuit_str(str(self._stimcirc))
-            else:
-                from scalerqec.Clifford.stimparser import rewrite_stim_code
+    def construct_circuit(self) -> None:
+        """Compile the experiment and add the noise of :attr:`noisemodel`, if there is one.
 
-                self._circuit.compile_from_stim_circuit_str(
-                    rewrite_stim_code(str(self._stimcirc))
-                )
-        except NotImplementedError as exc:
-            # The general Stim estimator supports more syntax/observables than
-            # the legacy QEPG backend. Never expose a partially parsed graph.
-            self._circuit = None
-            self.legacy_backend_error = str(exc)
-
-    def label_noise(self) -> NoiseLabelMap:
-        """Auto-label all noise sources in the compiled circuit.
-
-        Must be called after :meth:`construct_circuit`.  Returns a
-        :class:`~scalerqec.Clifford.noiselabel.NoiseLabelMap` with each
-        noise source labeled by category (hook_error, measurement_error,
-        etc.) and enriched with round/stabilizer context.
-
-        Returns:
-            A populated NoiseLabelMap.
+        The circuit is then in :attr:`stimcirc`. The schemes are fixed circuits: flag and
+        cat-state outcomes are detectors for the decoder, and nothing is post-selected.
 
         Raises:
-            AssertionError: If the circuit has not been compiled.
+            ValueError: If the checks or logical operators do not define a code, or if the
+                memory experiment says nothing about it.
+        """
+        if self._scheme is SCHEME.KNILL:
+            self.construct_IR_knill_scheme()
+        else:
+            self.construct_IR_standard_scheme()
+        self._compile()
+        if self._noisemodel is not None:
+            self._stimcirc = self._noisemodel.apply(self._ideal_stimcirc)
+            self._legacy = None
+
+    def construct_IR_standard_scheme(self) -> None:
+        """Build the memory IR of the Standard, Flag and Shor schemes.
+
+        A check of pure ``basis`` type has a known value after the preparation, and again
+        from the data qubits at the end, so it gives a detector in the first round and one
+        after the last round. All checks give a detector for every pair of rounds.
+        """
+        self._validate_memory_code()
+        if self._IR_compiled:
+            return
+        visible, ir = set(self._visible()), self._IRList
+        num_checks, detectors = len(self._stabs), 0
+
+        def detector(*args):
+            nonlocal detectors
+            ir.append(DetectorInstruction(f"d{detectors}", list(args)))
+            detectors += 1
+
+        for r in range(self._rounds):
+            for s, stab in enumerate(self._stabs):
+                now = r * num_checks + s
+                ir.append(StabPropInstruction(r, s, f"c{now}", stab))
+                if r:
+                    detector(f"c{now - num_checks}", f"c{now}")
+                elif s in visible:
+                    detector(f"c{now}")
+        ir.append(DataMeasureInstruction(self._basis))
+        for s in sorted(visible):
+            last = (self._rounds - 1) * num_checks + s
+            detector(f"c{last}", *(f"m{q}" for q in support(self._stabs[s])))
+        for j, logical in enumerate(self._logicals()):
+            ir.append(
+                ObservableInstruction(f"o{j}", [f"m{q}" for q in support(logical)])
+            )
+        self._IR_compiled = True
+
+    def construct_IR_flag_scheme(self) -> None:
+        """Select the Flag scheme and build the memory IR."""
+        self.scheme = "Flag"
+        self.construct_IR_standard_scheme()
+
+    def construct_IR_shor_scheme(self) -> None:
+        """Select the Shor scheme and build the memory IR."""
+        self.scheme = "Shor"
+        self.construct_IR_standard_scheme()
+
+    def construct_IR_knill_scheme(self) -> None:
+        """Select the Knill scheme and build its IR: one teleportation per round."""
+        if self._scheme is not SCHEME.KNILL:
+            self.scheme = "Knill"
+        self._validate_memory_code()
+        if not self._IR_compiled:
+            self._IRList = [KnillTeleportInstruction(r) for r in range(self._rounds)]
+            self._IR_compiled = True
+
+    def _compile(self) -> str:
+        """Lower the IR with the selected scheme and return the text of the circuit."""
+        from .extraction import compile_knill, compile_memory
+
+        if not self._IR_compiled:
+            raise RuntimeError("IR not compiled yet.")
+        if not self._circuit_compiled:
+            if self._cx_schedule is None:
+                self._build_cx_schedule()
+            verify_schedule(self._stabs, self._cx_schedule)
+            knill = self._scheme is SCHEME.KNILL
+            self._ideal_stimcirc = (compile_knill if knill else compile_memory)(self)
+            self._stimcirc = self._ideal_stimcirc
+            self._circuit_compiled = True
+        return str(self._stimcirc)
+
+    # One lowering for all schemes. The names say which IR they expect.
+    compile_stim_circuit_from_IR_standard = _compile
+    compile_stim_circuit_from_flag = _compile
+    compile_stim_circuit_from_shor = _compile
+    compile_stim_circuit_from_shor_standard = _compile
+    compile_stim_circuit_from_knill = _compile
+
+    def _build_cx_schedule(self) -> None:
+        """Plan the time steps of the two-qubit gates of a round.
+
+        Sets ``self._cx_schedule``: a list of layers, each a list of ``(control, target)``.
+        Subclasses that know a better schedule override this method.
+        """
+        self._cx_schedule = build_schedule(self._stabs, self._orders)
+
+    def is_IR_compiled(self) -> bool:
+        """Whether the memory IR is up to date."""
+        return self._IR_compiled
+
+    def is_circuit_compiled(self) -> bool:
+        """Whether the circuit is up to date."""
+        return self._circuit_compiled
+
+    def show_IR(self) -> None:
+        """Print the memory IR, one instruction per line."""
+        for instruction in self._IRList:
+            print(instruction)
+
+    # ------------------------------------------------------------------ results
+
+    @property
+    def stimcirc(self) -> stim.Circuit | None:
+        """The compiled Stim circuit, or None.
+
+        It has the noise that :attr:`noisemodel` had when :meth:`construct_circuit` was
+        called. After ``code.noisemodel.error_rate = ...`` call that method again.
+        """
+        return self._stimcirc
+
+    def _legacy_circuit(self) -> tuple[CliffordCircuit | None, str | None]:
+        """The circuit for the old C++ core and, if there is none, the reason."""
+        if self._legacy is None and self._stimcirc is not None:
+            circuit, error = CliffordCircuit(self._stimcirc.num_qubits), None
+            if self._stimcirc is self._ideal_stimcirc:
+                # Without noise there is a noise source wherever the SID model has one.
+                read = circuit.compile_from_stim_circuit_str
+            else:
+                read = circuit.compile_from_noisy_stim_circuit_str
+            try:
+                read(str(self._stimcirc))
+            except ValueError as exc:
+                circuit, error = None, str(exc)
+            self._legacy = circuit, error
+        return self._legacy or (None, None)
+
+    @property
+    def circuit(self) -> CliffordCircuit | None:
+        """The circuit in the form of the old C++ core, or None.
+
+        ``legacy_backend_error`` says why there is none. :attr:`stimcirc` always works.
+        """
+        return self._legacy_circuit()[0]
+
+    @property
+    def legacy_backend_error(self) -> str | None:
+        """Why :attr:`circuit` is None for a compiled code."""
+        return self._legacy_circuit()[1]
+
+    def label_noise(self) -> NoiseLabelMap:
+        """Say for every noise source of :attr:`circuit` what kind of error it is.
+
+        Returns:
+            A map from noise sources to labels (data, hook, measurement error, ...) with
+            round and stabilizer.
+
+        Raises:
+            ValueError: If the circuit is not compiled, or not supported by the old core.
         """
         from .autolabel import auto_label_from_stabcode
 
         return auto_label_from_stabcode(self)
 
-    def construct_IR_shor_scheme(self) -> None:
-        """Build memory IR to be lowered with decoded-cat extraction."""
-        self.scheme = "Shor"
-        self.construct_IR_standard_scheme()
+    def to_qiskit(self) -> QuantumCircuit:
+        """The compiled circuit, without noise, as a Qiskit circuit.
 
-    def compile_stim_circuit_from_shor_standard(self) -> str | None:
-        """Compile decoded-cat memory IR (historical method name)."""
-        from .extraction import compile_memory_gadgets
-
-        if not self._IR_compiled:
-            raise RuntimeError("IR not compiled yet.")
-        self._store_compiled_circuit(compile_memory_gadgets(self))
-        return str(self._stimcirc)
-
-    compile_stim_circuit_from_shor = compile_stim_circuit_from_shor_standard
-
-    def construct_IR_flag_scheme(self) -> None:
-        """Build memory IR to be lowered with flagged parity gadgets."""
-        self.scheme = "Flag"
-        self.construct_IR_standard_scheme()
-
-    def compile_stim_circuit_from_flag(self) -> str:
-        """Lower flagged memory IR to Stim."""
-        return self.compile_stim_circuit_from_shor_standard()
-
-    def construct_IR_knill_scheme(self) -> None:
-        """Build block teleportation IR, including logical frame tracking."""
-        if self.scheme != SCHEME.KNILL:
-            self.scheme = "Knill"
-        # A Knill round is block teleportation, not a list of individual Prop
-        # gadgets. Keep this distinction visible in the exported IR.
-        if not self._IR_compiled:
-            self._IRList = [KnillTeleportInstruction(r) for r in range(self.rounds)]
-            self._IR_compiled = True
-
-    def compile_stim_circuit_from_knill(self) -> str | None:
-        """Compile an encoded-Bell teleportation memory circuit."""
-        from .extraction import compile_knill_memory
-
-        if not self._IR_compiled:
-            raise RuntimeError("IR not compiled yet.")
-        if not self._circuit_compiled:
-            self._validate_memory_code()
-            self._store_compiled_circuit(compile_knill_memory(self))
-        return str(self._stimcirc)
-
-    def _is_z_type_stabilizer(self, stab: str) -> bool:
-        """Check if a stabilizer is pure Z-type (only I and Z entries)."""
-        return all(c in "IZ" for c in stab)
-
-    def _is_x_type_stabilizer(self, stab: str) -> bool:
-        """Check if a stabilizer is pure X-type (only I and X entries)."""
-        return all(c in "IX" for c in stab)
-
-    def construct_IR_standard_scheme(self) -> None:
-        """Build the IR for standard (bare-ancilla) syndrome extraction.
-
-        Produces a complete IR with:
-
-        1. **Round-0 detectors**: Z-type stabilizers are deterministic with
-           all-zero initialization, so their outcomes become detectors.
-        2. **Inter-round detectors**: From round 1 onward, detectors compare
-           the same stabilizer across consecutive rounds.
-        3. **Final data qubit measurements**: All data qubits are measured
-           in the Z basis (memory-Z experiment).
-        4. **Final-round detectors**: For each Z-type stabilizer, a detector
-           XORs the last syndrome measurement with the data qubit
-           measurements at the stabilizer's Z support.
-        5. **Observable**: References data qubit measurements at positions
-           where the Z-type logical operator has Z support.
-
-        This method is idempotent until a code or schedule property changes.
+        It has the registers ``data``, ``anc`` and ``c``; see ``qiskitIRcompiler.py``.
 
         Raises:
-            ValueError: If a logical Z operator has not been set for
-                every logical qubit index ``0 .. k-1``.
+            ImportError: If the package ``qiskit`` is not installed.
         """
-        self._validate_memory_code()
-        if self._IR_compiled:
-            return
+        from .qiskitIRcompiler import qiskitIRCompiler
 
-        for logical_idx in range(self._k):
-            if logical_idx not in self._logicalZ:
-                raise ValueError(
-                    f"Logical Z operator for logical qubit {logical_idx} not defined. "
-                    f"Use set_logical_Z({logical_idx}, '<pauli_string>') before constructing the circuit."
-                )
-
-        current_measurement_idx = 0
-        current_detector_idx = 0
-        prev_stab_meas_addr: dict[int, str] = {}  # stabindex -> dest
-
-        for r in range(self._rounds):
-            for stabidx, stab in enumerate(self._stabs):
-                dest = f"c{current_measurement_idx}"
-                instr = StabPropInstruction(r, stabidx, dest, stab)
-                self._IRList.append(instr)
-                current_measurement_idx += 1
-
-                if r == 0:
-                    # Round-0 detector: single measurement, deterministic
-                    # Only Z-type stabilizers are deterministic with |0⟩ init
-                    # (X-type stabilizers have random outcomes in Z-basis init)
-                    if self._is_z_type_stabilizer(stab):
-                        detector_dest = f"d{current_detector_idx}"
-                        detector_instr = DetectorInstruction(detector_dest, [dest])
-                        self._IRList.append(detector_instr)
-                        current_detector_idx += 1
-                else:
-                    # Inter-round detector: compare with previous round
-                    prev_dest = prev_stab_meas_addr[stabidx]
-                    detector_dest = f"d{current_detector_idx}"
-                    detector_instr = DetectorInstruction(
-                        detector_dest, [prev_dest, dest]
-                    )
-                    self._IRList.append(detector_instr)
-                    current_detector_idx += 1
-
-                prev_stab_meas_addr[stabidx] = dest
-
-        # Final: measure all data qubits in Z basis
-        data_meas_instr = DataMeasureInstruction(basis="Z")
-        self._IRList.append(data_meas_instr)
-
-        # Data qubit measurement destinations
-        data_meas_dests = []
-        for q in range(self._n):
-            dest = f"m{q}"  # data qubit measurement
-            data_meas_dests.append(dest)
-
-        # Final-round detectors: for Z-type stabilizers, XOR last syndrome
-        # measurement with data qubit measurements at the stabilizer's support
-        for stabidx, stab in enumerate(self._stabs):
-            if self._is_z_type_stabilizer(stab):
-                last_syndrome_dest = prev_stab_meas_addr[stabidx]
-                # Data qubit indices where this stabilizer has Z
-                data_dests = [
-                    data_meas_dests[q] for q, pauli in enumerate(stab) if pauli == "Z"
-                ]
-                detector_dest = f"d{current_detector_idx}"
-                detector_instr = DetectorInstruction(
-                    detector_dest, [last_syndrome_dest] + data_dests
-                )
-                self._IRList.append(detector_instr)
-                current_detector_idx += 1
-
-        # Logical observables from data qubit measurements
-        for logical_idx in range(self._k):
-            logicalZ = self._logicalZ[logical_idx]
-            # Observable references data qubit measurements where logicalZ has Z or Y
-            obs_dests = [
-                data_meas_dests[q] for q, pauli in enumerate(logicalZ) if pauli in "ZY"
-            ]
-            observable_dest = f"o{logical_idx}"
-            observable_instr = ObservableInstruction(observable_dest, obs_dests)
-            self._IRList.append(observable_instr)
-
-        self._IR_compiled = True
-
-    def show_IR(self) -> None:
-        """Print the intermediate representation to stdout.
-
-        Each IR instruction is printed on its own line using its
-        ``__str__`` representation.  Useful for debugging the compilation
-        pipeline.
-        """
-        for irinst in self._IRList:
-            print(irinst)
-
-    def compile_stim_circuit_from_IR_standard(self) -> str | None:
-        """Lower the standard-scheme IR into a STIM circuit.
-
-        Builds a ``stim.Circuit`` directly from the IR, batching
-        operations by round with proper TICK instructions:
-
-        1. Reset all ancillas for the round → TICK
-        2. Entangling gates for all stabilizers → TICK
-        3. Measure all ancillas → emit detectors → TICK
-
-        This round structure enables noise models to inject per-time-step
-        noise (idle depolarization, etc.) between TICK boundaries.
-
-        Qubit layout convention:
-
-        * Data qubits: indices ``0 .. n-1``.
-        * Syndrome ancillas: indices ``n .. n + num_stabilizers - 1``.
-
-        Returns:
-            The compiled STIM circuit as a string if the circuit was
-            already compiled, or ``None`` on first compilation (the
-            result is stored in :attr:`stimcirc`).
-
-        Raises:
-            RuntimeError: If the IR has not been compiled yet.
-        """
-        if not self._IR_compiled:
-            raise RuntimeError("IR not compiled yet.")
-        if self._circuit_compiled:
-            return str(self._stimcirc)
-
-        # ------------------------------------------------------------------
-        # Phase 1: Group IR instructions by round
-        # ------------------------------------------------------------------
-        rounds_data: list[
-            tuple[list[StabPropInstruction], list[DetectorInstruction]]
-        ] = []
-        current_round_stabs: list[StabPropInstruction] = []
-        current_round_detectors: list[DetectorInstruction] = []
-        data_measure: DataMeasureInstruction | None = None
-        final_detectors: list[DetectorInstruction] = []
-        observables: list[ObservableInstruction] = []
-
-        for irinst in self._IRList:
-            if isinstance(irinst, StabPropInstruction):
-                # New round? flush the previous one
-                if current_round_stabs and irinst.round != current_round_stabs[0].round:
-                    rounds_data.append((current_round_stabs, current_round_detectors))
-                    current_round_stabs = []
-                    current_round_detectors = []
-                current_round_stabs.append(irinst)
-            elif isinstance(irinst, DetectorInstruction):
-                if data_measure is None:
-                    current_round_detectors.append(irinst)
-                else:
-                    final_detectors.append(irinst)
-            elif isinstance(irinst, DataMeasureInstruction):
-                # Flush the last syndrome round
-                if current_round_stabs:
-                    rounds_data.append((current_round_stabs, current_round_detectors))
-                    current_round_stabs = []
-                    current_round_detectors = []
-                data_measure = irinst
-            elif isinstance(irinst, ObservableInstruction):
-                observables.append(irinst)
-
-        # Flush any remaining round
-        if current_round_stabs:
-            rounds_data.append((current_round_stabs, current_round_detectors))
-
-        # ------------------------------------------------------------------
-        # Phase 2: Build stim.Circuit with batched operations and TICKs
-        # ------------------------------------------------------------------
-        circuit = stim.Circuit()
-        circuit.append("R", range(self.n))
-        circuit.append("TICK")
-
-        # Emit qubit coordinates if available
-        if hasattr(self, "_qubit_coords"):
-            for q, (x, y) in self._qubit_coords.items():
-                circuit.append("QUBIT_COORDS", [q], [x, y])
-
-        total_meas = 0
-        dest_to_meas_idx: dict[str, int] = {}
-
-        for round_stabs, round_detectors in rounds_data:
-            # --- Reset all ancillas for this round ---
-            ancillas = [self._n + sp.get_stabindex() for sp in round_stabs]
-            circuit.append("R", ancillas)
-            circuit.append("TICK")
-
-            # --- Entangling gates for all stabilizers ---
-            for sp in round_stabs:
-                stab = sp.stab
-                ancilla = self._n + sp.get_stabindex()
-
-                is_pure_x = self._is_x_type_stabilizer(stab)
-                is_pure_z = self._is_z_type_stabilizer(stab)
-
-                if is_pure_x:
-                    circuit.append("H", [ancilla])
-                    for qubit_index, pauli in enumerate(stab):
-                        if pauli == "X":
-                            circuit.append("CX", [ancilla, qubit_index])
-                    circuit.append("H", [ancilla])
-                elif is_pure_z:
-                    for qubit_index, pauli in enumerate(stab):
-                        if pauli == "Z":
-                            circuit.append("CX", [qubit_index, ancilla])
-                else:
-                    for qubit_index, pauli in enumerate(stab):
-                        if pauli == "X":
-                            circuit.append("H", [qubit_index])
-                            circuit.append("CX", [qubit_index, ancilla])
-                            circuit.append("H", [qubit_index])
-                        elif pauli == "Z":
-                            circuit.append("CX", [qubit_index, ancilla])
-                        elif pauli == "Y":
-                            circuit.append("S_DAG", [qubit_index])
-                            circuit.append("H", [qubit_index])
-                            circuit.append("CX", [qubit_index, ancilla])
-                            circuit.append("H", [qubit_index])
-                            circuit.append("S", [qubit_index])
-
-            circuit.append("TICK")
-
-            # --- Measure all ancillas ---
-            for sp in round_stabs:
-                ancilla = self._n + sp.get_stabindex()
-                circuit.append("M", [ancilla])
-                dest_to_meas_idx[sp.dest] = total_meas
-                total_meas += 1
-
-            # --- Emit detectors for this round ---
-            for det in round_detectors:
-                rec_targets = []
-                for arg in det.args:
-                    abs_idx = dest_to_meas_idx[arg]
-                    rec_targets.append(stim.target_rec(abs_idx - total_meas))
-                circuit.append("DETECTOR", rec_targets)
-
-            circuit.append("TICK")
-
-        # ------------------------------------------------------------------
-        # Final: data qubit measurements
-        # ------------------------------------------------------------------
-        if data_measure is not None:
-            data_qubits = list(range(self._n))
-            circuit.append("M", data_qubits)
-            for q in range(self._n):
-                dest_to_meas_idx[f"m{q}"] = total_meas
-                total_meas += 1
-
-        # Final-round detectors
-        for det in final_detectors:
-            rec_targets = []
-            for arg in det.args:
-                abs_idx = dest_to_meas_idx[arg]
-                rec_targets.append(stim.target_rec(abs_idx - total_meas))
-            circuit.append("DETECTOR", rec_targets)
-
-        # Observables
-        for obs in observables:
-            rec_targets = []
-            for arg in obs.args:
-                abs_idx = dest_to_meas_idx[arg]
-                rec_targets.append(stim.target_rec(abs_idx - total_meas))
-            obs_idx = int(obs.dest[1:])
-            circuit.append("OBSERVABLE_INCLUDE", rec_targets, obs_idx)
-
-        self._store_compiled_circuit(circuit)
-
-
-def test_commute():
-    assert commute("IXYZ", "IYZX") == False
-    assert commute("XZZI", "ZXXI") == False
-    assert commute("IIII", "ZZZZ") == True
-    assert commute("XIZY", "YZXI") == True
-
-
-if __name__ == "__main__":
-    noise_model = NoiseModel(error_rate=0.001)
-    qeccirc = StabCode(n=5, k=1, d=3)
-    qeccirc.noisemodel = noise_model
-    # Specify your stabilizers
-    # Stabilizer generators
-    qeccirc.add_stab("XZZXI")
-    qeccirc.add_stab("IXZZX")
-    qeccirc.add_stab("XIXZZ")
-    qeccirc.add_stab("ZXIXZ")
-    qeccirc.set_logical_Z(0, "ZZZZZ")
-    # Set stabilizer parity measurement scheme, round of repetition
-    qeccirc.scheme = "Standard"  # type: ignore[misc, assignment]
-    qeccirc.rounds = 3
-    qeccirc.construct_circuit()
-    stim_circuit = qeccirc.stimcirc
-    print(stim_circuit)
+        return qiskitIRCompiler().compile_IR_to_qiskit(self)

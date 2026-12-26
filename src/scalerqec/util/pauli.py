@@ -9,6 +9,14 @@ measurement outcomes or error correction.
 """
 
 
+def _checked(p: str, q: str) -> tuple[str, str]:
+    assert len(p) == len(q), "Pauli strings must have the same length."
+    p, q = p.upper(), q.upper()
+    if unknown := set(p + q) - set("IXYZ"):
+        raise ValueError(f"a Pauli string consists of I, X, Y and Z, not of {', '.join(sorted(unknown))}")
+    return p, q
+
+
 def commute(stab1: str, stab2: str) -> bool:
     """
     Check if two Pauli operators (stabilizer generators) commute.
@@ -25,6 +33,7 @@ def commute(stab1: str, stab2: str) -> bool:
 
     Raises:
         AssertionError: If the two strings have different lengths.
+        ValueError: If a character is not one of ``I``, ``X``, ``Y``, ``Z``.
 
     Examples:
         >>> commute("XZZXI", "IXZZX")
@@ -32,9 +41,8 @@ def commute(stab1: str, stab2: str) -> bool:
         >>> commute("IXYZ", "IYZX")
         False
     """
-    assert len(stab1) == len(stab2), "Pauli strings must be of the same length."
     anti_commute_count = sum(
-        1 for a, b in zip(stab1, stab2) if a != "I" and b != "I" and a != b
+        1 for a, b in zip(*_checked(stab1, stab2)) if a != "I" and b != "I" and a != b
     )
     return anti_commute_count % 2 == 0
 
@@ -73,40 +81,7 @@ def multiply_pauli_strings(p: str, q: str) -> str:
 
     Raises:
         AssertionError: If the two strings have different lengths.
+        ValueError: If a character is not one of ``I``, ``X``, ``Y``, ``Z``.
     """
-    assert len(p) == len(q), "Pauli strings must have same length."
-
-    def mul_single(a: str, b: str) -> str:
-        """Multiply two single-qubit Pauli operators, ignoring phase.
-
-        Args:
-            a (str): First Pauli operator (``I``, ``X``, ``Y``, or ``Z``).
-            b (str): Second Pauli operator.
-
-        Returns:
-            str: Product Pauli operator (phase ignored).
-
-        Raises:
-            ValueError: If an unexpected Pauli pair is encountered.
-        """
-        a = a.upper()
-        b = b.upper()
-        if a == "I":
-            return b
-        if b == "I":
-            return a
-        if a == b:
-            return "I"
-        # Remaining combinations (up to phase):
-        # XZ, ZX -> Y
-        # XY, YX -> Z
-        # YZ, ZY -> X
-        if (a, b) in (("X", "Z"), ("Z", "X")):
-            return "Y"
-        if (a, b) in (("X", "Y"), ("Y", "X")):
-            return "Z"
-        if (a, b) in (("Y", "Z"), ("Z", "Y")):
-            return "X"
-        raise ValueError(f"Unexpected Pauli pair ({a}, {b})")
-
-    return "".join(mul_single(ca, cb) for ca, cb in zip(p, q))
+    order = "IXZY"  # the position has bit 0 for an X part and bit 1 for a Z part, and Y has both
+    return "".join(order[order.index(a) ^ order.index(b)] for a, b in zip(*_checked(p, q)))

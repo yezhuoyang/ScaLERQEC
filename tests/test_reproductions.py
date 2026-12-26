@@ -1,0 +1,125 @@
+"""The rules that compare ScaLERQEC with published papers, and one quick point of every curve in reproductions/."""
+
+import math
+import sys
+from pathlib import Path
+from urllib.error import URLError
+
+import numpy as np
+import pytest
+from scipy import stats
+
+FOLDER = Path(__file__).parents[1] / "reproductions"
+if not FOLDER.exists():
+    pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
+sys.path.insert(0, str(FOLDER))
+
+from compare import Item, Ours, compare, deviation, labels  # noqa: E402
+from run import load, measure, studies, verdict  # noqa: E402
+
+from scalerqec.rare.estimate import binomial_interval  # noqa: E402
+from scalerqec.rare.strata import TooLittleTime  # noqa: E402
+
+
+def ours(rng, rate, shots):
+    k = int(rng.binomial(shots, rate))
+    return Ours(k / shots, *binomial_interval(k, shots))
+
+
+def published(rng, rate, shots, counts=True):
+    k = int(rng.binomial(shots, rate))
+    low, high = binomial_interval(k, shots)
+    point = {"p": rate, "value": k / shots, "low": low, "high": high}
+    return {**point, "shots": shots, "failures": k} if counts else point
+
+
+@pytest.mark.parametrize("failures, counts", [(4, True), (30, True), (1000, True), (300, False)])
+def test_equal_rates_deviate_by_chance(failures, counts):
+    """The deviations of equal rates are normal: mean 0, standard deviation 1, also for a handful of failures."""
+    rng = np.random.default_rng(1)
+    rates = 10 ** rng.uniform(-5, -0.5, 1500)
+    z = np.array([deviation(published(rng, r, math.ceil(failures / r), counts), ours(rng, r, math.ceil(400 / r))) for r in rates])
+    assert abs(z.mean()) < 0.12 and 0.88 < z.std() < 1.1
+    assert (abs(z) > 3.3).sum() <= 6  # 1.5 are expected
+
+
+def test_verdicts():
+    rng = np.random.default_rng(2)
+    rates = [3e-4, 1e-3, 3e-3, 1e-2, 3e-2]
+
+    def verdicts(factor, tolerance=0.0, shots=500):
+        return [
+            compare([(published(rng, r, int(shots / r)), ours(rng, r * factor, int(500 / r))) for r in rates], tolerance).text for _ in range(100)
+        ]  # fmt: skip
+
+    assert verdicts(1).count("reproduced") >= 97  # 99.8 are expected
+    assert verdicts(1.3).count("not reproduced") >= 97
+    assert verdicts(1.3, 0.1).count("not reproduced") >= 90
+    assert set(verdicts(1.08, 0.1)) <= {"reproduced", "reproduced within 10 %"}
+    assert set(verdicts(1, shots=5)) == {"too weak"}
+    assert compare([]).text == "not measured" and not compare([]).good
+    zero = {"p": 1, "value": 0.0, "low": 0.0, "high": 3e-6, "shots": 10**6, "failures": 0}
+    assert compare([(zero, Ours(1e-7, 0.9e-7, 1.1e-7))]).text == "too weak"
+    many = Ours(1e-4, 0.9e-4, 1.1e-4)  # 100 failures were to be expected
+    assert deviation(zero, many) > 10 and compare([(zero, many)]).text == "not reproduced"
+    some = {"p": 1, "value": 1e-4, "low": 0.8e-4, "high": 1.2e-4}
+    assert deviation(some, Ours(0.0, 0.0, 1e-3)) == 0 and deviation(some, Ours(0.0, 0.0, 1e-5)) < -10  # no failure was found
+    near = [({"value": 1.0, "low": 0.8, "high": 1.25}, Ours(1.2, 1.19, 1.21))] * 12  # every one is right, but not all together
+    assert compare(near).text == "not reproduced" and compare(near[:3]).text == "reproduced"
+    few = [({"value": 1.0, "low": 0.5, "high": 2.0}, Ours(30.0, 15.0, 60.0))]  # no precise ratio, but clearly another number
+    assert compare(few).text == "not reproduced"
+
+
+def test_large_deviations_are_not_exaggerated():
+    """Both sides of the same difference: too few and too many failures by 8 standard deviations and more."""
+    for shift in (8, 12, 30):
+        low, high = (deviation({"value": k / 1e8, "shots": 10**8, "failures": k}, Ours(1e-4, 1e-4, 1e-4)) for k in (10_000 + 100 * shift, 10_000 - 100 * shift))
+        assert low == pytest.approx(-shift, rel=0.06) and high == pytest.approx(shift, rel=0.06)
+
+
+def test_a_converted_rate():
+    """The paper gives the rate per round, and counts of shots."""
+    point = {"value": 0.01, "low": 0.009, "high": 0.011, "shots": 4000, "failures": 400}
+    assert abs(deviation(point, Ours(0.01, 0.0099, 0.0101))) < 0.1
+    assert deviation(point, Ours(0.0125, 0.0124, 0.0126)) == pytest.approx(5, abs=0.5)
+
+
+def test_wrong_items():
+    with pytest.raises(ValueError, match="either build or measure"):
+        Item("a")
+    with pytest.raises(ValueError, match="needs a reason"):
+        Item("a", build=str, tolerance=0.1)
+
+
+def cases():
+    for paper in studies():
+        try:
+            items = load(paper).items
+        except ModuleNotFoundError as error:
+            if error.name != "ldpc":
+                raise
+            yield pytest.param(paper, 0, None, id=f"{paper}-all", marks=pytest.mark.skip(reason="needs the package ldpc"))
+        else:
+            for number, item in enumerate(items):
+                yield pytest.param(paper, number, item, id=f"{paper}-{number}")
+
+
+@pytest.mark.examples
+@pytest.mark.parametrize("paper, number, item", list(cases()))
+def test_published(paper, number, item):
+    """The results in the repository belong to the published points, and one of them comes out again."""
+    study = load(paper)
+    points = study.published()[item.name]["points"]
+    result, pairs = verdict(study, item)
+    assert len(pairs) == len(points) and result.good, result
+    quick = [x for x in points if item.quick is None or labels(x) == {**labels(x), **item.quick}]
+    point = max(quick, key=lambda x: x["value"])
+    try:
+        found = measure(item, point, rel_err=0.08, seconds=40 if item.options.get("method") == "sectors" else 8, workers=1, seed=1)
+    except TooLittleTime as error:
+        pytest.skip(str(error))
+    except URLError as error:  # a script may use the circuits that the authors have published
+        pytest.skip(f"needs the network: {error}")
+    known = next(ours for x, ours in pairs if x == point)  # how far this is from the published value is the matter of `verdict`
+    difference = abs(math.log(found.value / known.value)) if found.value and known.value else math.inf
+    assert abs(deviation({"value": known.value, "low": known.low, "high": known.high}, found)) < stats.norm.isf(1e-5) or difference < 4 * 0.08, (point, known, found)

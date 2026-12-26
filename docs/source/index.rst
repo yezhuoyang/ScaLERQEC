@@ -3,70 +3,100 @@ ScaLERQEC Documentation
 ==================================
 
 **ScaLERQEC** (Scalable Logical Error Rate Estimation for Quantum Error Correction)
-is a Python toolkit for estimating the logical error rate (LER) of stabilizer codes
-under realistic noise models. It provides multiple estimation strategies -- from exact
-symbolic computation to scalable stratified sampling -- so users can trade off
-accuracy, speed, and code distance.
-
-Architecture Overview
-=====================
-
-ScaLERQEC is organized into six Python modules and one compiled C++ backend:
-
-**Clifford** -- Circuit representation, STIM parsing, QEPG construction
-   Provides :class:`~scalerqec.Clifford.clifford.CliffordCircuit`, the core
-   circuit representation.  Handles import from STIM circuit files and
-   construction of the Quantum Error Propagation Graph (QEPG) used by
-   downstream estimators.
-
-**QEC** -- Stabilizer code definitions, noise models, IR compilation
-   Defines :class:`~scalerqec.QEC.qeccircuit.StabCode` for specifying
-   stabilizer codes together with their noise parameters.  Compiles a
-   high-level code description into the internal representation consumed by
-   the estimation engines.
-
-**Monte** -- Monte Carlo LER estimation via stim detector sampling
-   Implements :class:`~scalerqec.Monte.monteLER.MonteLERcalc`, a
-   straightforward Monte Carlo estimator that draws detector samples from
-   ``stim`` and decodes them to estimate the logical error rate.
-
-**Stratified** -- ScaLER algorithm: stratified fault injection with S-curve fitting
-   The flagship module.  Contains
-   :class:`~scalerqec.Stratified.stratifiedLER.StratifiedLERcalc` and
-   :class:`~scalerqec.Stratified.stratifiedScurveLER.StratifiedScurveLERcalc`,
-   which partition faults by weight and fit an S-curve to estimate LER
-   efficiently even at very low physical error rates.
-
-**Symbolic** -- Exact symbolic LER as a polynomial via dynamic programming
-   Provides :class:`~scalerqec.Symbolic.symbolicLER.SymbolicLERcalc`, which
-   computes the logical error rate symbolically as a polynomial in the
-   physical error rate using dynamic programming over the QEPG.
-
-**util** -- Helper functions (Pauli algebra, binomial weights, formatting)
-   Shared utilities used across modules, including Pauli-group algebra,
-   binomial weight calculations, and output formatting helpers.
-
-**qepg** (C++ backend) -- Compiled error propagation graph, fast sampling
-   A compiled C++ extension that provides the high-performance error
-   propagation graph data structure and sampling routines underlying the
-   Python estimators.
+estimates the logical error rate (LER) of noisy Clifford circuits, also where failures
+are far too rare for plain simulation.
 
 Getting Started
 ===============
 
-A minimal example that estimates the logical error rate of a surface code
-using the stratified S-curve method::
+.. code-block:: bash
 
-   from scalerqec import StabCode, StratifiedScurveLERcalc
+   pip install scalerqec
 
-   # Define a stabilizer code with a noise model
-   code = StabCode.from_stim("path/to/surface_code.stim")
+Give it a circuit, and noise if the circuit has none:
 
-   # Run the ScaLER stratified estimator
-   calc = StratifiedScurveLERcalc(code)
-   result = calc.run()
+.. code-block:: python
 
-   print(f"Estimated LER: {result}")
+   import stim
+   from scalerqec import SI1000NoiseModel, logical_error_rate
+
+   ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=5)
+   result = logical_error_rate(ideal, noise=SI1000NoiseModel(1e-4))
+   print(result)                      # LER = 5.266e-07, 95 % interval [5.17e-07, 5.41e-07], and how it was found
+
+:func:`~scalerqec.auto.logical_error_rate` chooses the decoder and the method, and checks itself with a second method. The
+methods can also be used alone. The guide to `rare events
+<https://github.com/yezhuoyang/ScaLERQEC/blob/main/docs/rare_events.md>`_ says what each of them assumes:
+
+.. code-block:: python
+
+   from scalerqec import rare
+
+   circuit = SI1000NoiseModel(0.001).apply(ideal)
+   experiment = rare.Experiment(circuit)   # decoder: PyMatching if it suits the circuit, otherwise BP+OSD
+   print(rare.monte_carlo(experiment, seconds=10))
+   print(rare.ladder(experiment, seconds=10))
+
+A memory experiment of another code takes one line, for example ``codes.surface_code(7).memory(7)``. The guide to
+`code families, noise models and thresholds <https://github.com/yezhuoyang/ScaLERQEC/blob/main/docs/codes.md>`_ has the list.
+
+The `tutorials <https://github.com/yezhuoyang/ScaLERQEC/tree/main/tutorials>`_ explain the package step by step, and show how to reproduce the
+results of published papers.
+
+If you only need samples, use the same calls as with Stim:
+
+.. code-block:: python
+
+   from scalerqec import CompiledDetectorSampler
+
+   sampler = CompiledDetectorSampler(circuit)
+   detectors, observables = sampler.sample(1_000_000, separate_observables=True, bit_packed=True)
+
+Modules
+=======
+
+:mod:`scalerqec.auto`
+   The front door, ``logical_error_rate``.
+
+:mod:`scalerqec.rare`
+   LER of any noise model by Monte Carlo, stratified sampling, importance sampling, splitting
+   and the ladder; exact values for small circuits; ``cross_check``.
+
+:mod:`scalerqec.sampling`, :mod:`scalerqec.decoding`
+   The fast exact sampler, and one interface for all decoders.
+
+:mod:`scalerqec.codes`, :mod:`scalerqec.thresholds`, :mod:`scalerqec.equivalence`
+   Families of codes with their circuits, thresholds, and the comparison of two noisy circuits.
+
+:mod:`scalerqec.schemes`, :mod:`scalerqec.postselection`
+   Ways to measure the checks of a code, and what discards a shot.
+
+:mod:`scalerqec.logical`, :mod:`scalerqec.factories`
+   Programs of logical operations: gates, lattice surgery, distillation and magic state cultivation.
+
+:mod:`scalerqec.diagnosis`, :mod:`scalerqec.comparison`, :mod:`scalerqec.curves`
+   Why a circuit fails and what would help, tests of designs against each other, and curves for families of codes, all with
+   interactive pages.
+
+:mod:`scalerqec.cli`, :mod:`scalerqec.mcp`, :mod:`scalerqec.tasks`, :mod:`scalerqec.expressions`
+   The command line, the MCP server for AI agents, the functions behind both, and the short texts that they read.
+
+:mod:`scalerqec.QEC`
+   Stabilizer codes, circuits for them, and noise models (SID, SD6, SI1000, EM3).
+
+:mod:`scalerqec.Stratified`
+   ``Scaler``: failure rates by the number of faults, the S-curve, profiles that can be
+   evaluated at any physical error rate, and certified polynomials for general noise.
+
+:mod:`scalerqec.Monte`, :mod:`scalerqec.Symbolic`
+   Plain Monte Carlo, and exact polynomials for small circuits.
+
+:mod:`scalerqec.Analysis`
+   Which kinds of faults cause the failures of a memory experiment (hotspots). :mod:`scalerqec.diagnosis` does this and more for any circuit.
+
+:mod:`scalerqec.Clifford`, :mod:`scalerqec.qepg`
+   The original implementation of the error propagation graph (QEPG) in Python and in C++.
+   It is independent of the new sampler, and the tests compare the two.
 
 .. toctree::
    :maxdepth: 2

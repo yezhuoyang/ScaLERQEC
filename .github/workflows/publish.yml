@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing release tag to rebuild (blank tests the selected ref)"
+        description: "Existing release tag to rebuild, 1.2.0 or later (blank tests the selected ref)"
         type: string
         default: ""
       publish:
@@ -14,12 +14,15 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 jobs:
   verify:
     name: Verify release source
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
-      OMP_NUM_THREADS: "2"
       MPLBACKEND: Agg
     steps:
       - uses: actions/checkout@v4
@@ -34,92 +37,26 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           python -c "import os, pathlib, tomllib; version = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version']; assert os.environ['GITHUB_REF'] == 'refs/heads/main'; assert os.environ['RELEASE_TAG'] == 'v' + version, 'Publish an existing version tag from main'"
-      - run: python -m pip install . pytest pytest-cov
-      - run: python -m pytest tests --cov=scalerqec --cov-fail-under=30
+      - run: python -m pip install ".[ldpc]" pytest pytest-cov pytest-xdist
+      - run: python -m pytest tests -n auto --cov=scalerqec --cov-fail-under=98
       - run: python -m pytest tests/test_stratified/test_profile.py --cov=scalerqec --cov-report=
       - run: python -m coverage report --include="*/Stratified/profile.py" --fail-under=95
-      - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=Debug -DSCALERQEC_SANITIZE=ON
+      - run: cmake -S QEPG -B build/native -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSCALERQEC_SANITIZE=ON
       - run: cmake --build build/native --parallel
       - run: ctest --test-dir build/native --output-on-failure
 
-  build-wheels:
-    name: Build wheels on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+  packages:
+    name: Packages
     needs: verify
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install cibuildwheel
-        run: pip install cibuildwheel==2.22.0
-
-      - name: Install Windows wheel repair tool
-        if: runner.os == 'Windows'
-        run: python -m pip install delvewheel==1.13.1
-
-      - name: Build wheels
-        run: python -m cibuildwheel --output-dir wheelhouse
-        env:
-          # Build for CPython 3.10-3.13
-          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-*"
-          # Skip 32-bit and musl builds
-          CIBW_SKIP: "*-win32 *-manylinux_i686 *-musllinux*"
-          # Current scientific/plotting dependencies provide glibc >=2.27 wheels.
-          CIBW_MANYLINUX_X86_64_IMAGE: "manylinux_2_28"
-          # Build arm64 on macOS (Intel users can install from sdist)
-          CIBW_ARCHS_MACOS: "arm64"
-          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: "delvewheel repair -w {dest_dir} {wheel}"
-          CIBW_TEST_REQUIRES: "pytest"
-          CIBW_TEST_COMMAND: "python -m pytest {project}/tests/test_stratified/test_profile.py {project}/tests/test_qepg/test_sampler_contracts.py {project}/tests/test_clifford/test_semantic_regressions.py"
-          CIBW_ENVIRONMENT: "OMP_NUM_THREADS=2 MPLBACKEND=Agg"
-
-      - name: Upload wheels
-        uses: actions/upload-artifact@v4
-        with:
-          name: wheels-${{ matrix.os }}
-          path: ./wheelhouse/*.whl
-
-  build-sdist:
-    name: Build source distribution
-    runs-on: ubuntu-latest
-    needs: verify
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Build sdist
-        run: |
-          pip install build
-          python -m build --sdist
-
-      - name: Upload sdist
-        uses: actions/upload-artifact@v4
-        with:
-          name: sdist
-          path: dist/*.tar.gz
+    uses: ./.github/workflows/wheels.yml
+    with:
+      ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
 
   publish:
     name: Publish to PyPI
-    needs: [build-wheels, build-sdist]
+    needs: packages
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     environment: pypi
     permissions:
@@ -129,6 +66,7 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: package-*
           path: dist
           merge-multiple: true
 

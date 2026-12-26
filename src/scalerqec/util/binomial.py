@@ -6,7 +6,6 @@ error-weight subspaces.
 """
 
 import math
-from scipy.stats import binom
 
 
 def subspace_size(num_noise: int, weight: int) -> int:
@@ -48,4 +47,6 @@ def binomial_weight(N: int, W: int, p: float) -> float:
     Returns:
         float: The binomial PMF value :math:`P(X = W)`.
     """
+    from scipy.stats import binom  # here, because it takes more than a second to load
+
     return float(binom.pmf(W, N, p))

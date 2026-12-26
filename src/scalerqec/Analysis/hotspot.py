@@ -1,20 +1,21 @@
-"""Hotspot analysis: conditional error attribution by noise category.
+"""Hotspots: which faults are behind the logical errors?
 
-Given a noise label map and a **user-chosen decoder**, this module computes
-conditional probabilities like::
+The analysis samples shots of a noisy circuit, lets a decoder judge them, and looks at the faults in the shots with a
+logical error. For every fault site, and for every category of sites (see ``qepg.auto_label``), it estimates
 
-    P(category fired | logical error)
+    P(fired | logical error),
 
-which reveals which noise categories contribute most to logical failures.
+the probability that an error happened there, given that the shot ended in a logical error. The estimate is a ratio of
+two counts, without bias, and has an exact 95 % interval (Clopper-Pearson). Around a probability q its half width is
+about 2 sqrt(q (1 - q) / K) for K logical errors, so a few hundred of them are needed. Every interval holds with 95 %
+for itself: among 100 sites, expect up to 5 that lie outside of theirs. P(fired) without the condition is calculated from
+the noise, not sampled.
 
-The decoder is **pluggable** — any object with a ``decode_batch(detector_outcomes)``
-method works (pymatching, BPOSD, custom decoders).
+A site that is noisy also fires in many shots without a logical error. The *lift*, P(fired | logical error) / P(fired),
+says how much more often it fires in the failing ones. A logical error usually takes several faults, so the
+probabilities of all sites add up to more than 1.
 
-The analysis pipeline has three phases:
-
-1. **Sample** (C++): generate detector/observable outcomes + per-shot category bitmask
-2. **Decode** (user's decoder): ``predictions = decoder.decode_batch(detectors)``
-3. **Aggregate** (C++): compute conditional probabilities from bitmask + logical errors
+`scalerqec.diagnose` answers the same question for any circuit, also where failures are too rare to sample, and draws the result.
 
 Typical usage::
 
@@ -27,36 +28,42 @@ Typical usage::
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import numpy as np
+import stim
+
+from .. import qepg
+from ..Clifford.noiselabel import NoiseLabelMap
+from ..decoding import Decoder as _Decoder
+from ..rare.estimate import binomial_interval
+
+CELLS = 10_000_000  # shots * (outputs + fault sites) that are treated at a time; they take up to 100 MB
 
 
 class Decoder(Protocol):
-    """Protocol for decoders usable with hotspot analysis.
-
-    Any object with a ``decode_batch`` method accepting a 2D uint8/bool
-    array of detector outcomes and returning predicted observable outcomes.
-    Both pymatching.Matching and ldpc.bposd_decoder satisfy this.
-    """
+    """Any object with this method can judge the shots, for example a pymatching.Matching or a scalerqec.bp_osd.BpOsd."""
 
     def decode_batch(self, detector_outcomes: np.ndarray) -> np.ndarray:
+        """bool[shots, detectors] -> 0 or 1 for [shots, observables], or [shots] if there is one observable."""
         ...
 
 
 @dataclass
 class CategoryReport:
-    """Conditional probability report for a single noise category.
+    """What the sites of one category have to do with logical errors. A category *fires* if any of its sites does.
 
     Attributes:
-        category: The noise label category name.
-        count: Number of noise sources with this label.
-        p_fired: P(any source in category fired) -- marginal.
-        p_fired_given_error: P(any source in category fired | logical error).
-        p_error_given_fired: P(logical error | any source in category fired).
-        lift: ``p_fired_given_error / p_fired``.
-        num_logical_errors: Number of shots with logical errors.
+        category: The label.
+        count: Number of fault sites with this label.
+        p_fired: P(fired), calculated from the noise.
+        p_fired_given_error: P(fired | logical error).
+        p_error_given_fired: P(logical error | fired); nan if the category never fires.
+        lift: ``p_fired_given_error / p_fired``; nan if the category never fires.
+        num_logical_errors: Number of shots with a logical error.
+        low, high: 95 % interval for ``p_fired_given_error``.
     """
 
     category: str
@@ -66,18 +73,46 @@ class CategoryReport:
     p_error_given_fired: float
     lift: float
     num_logical_errors: int
+    low: float = 0.0
+    high: float = 1.0
+
+
+@dataclass
+class SiteReport:
+    """What one fault site has to do with logical errors.
+
+    Attributes:
+        site: Its number: the order of the noise targets in the circuit.
+        line: The line of the circuit that it belongs to.
+        qubit: Its qubit.
+        category: Its label.
+        p_fired, p_fired_given_error, lift, low, high: As in :class:`CategoryReport`.
+    """
+
+    site: int
+    line: int
+    qubit: int
+    category: str
+    p_fired: float
+    p_fired_given_error: float
+    lift: float
+    low: float
+    high: float
 
 
 @dataclass
 class HotspotResult:
-    """Complete hotspot analysis result.
+    """The result of :meth:`HotspotAnalyzer.analyze`.
 
     Attributes:
-        num_shots: Total Monte Carlo shots.
-        num_logical_errors: Decoded logical errors (using the user's decoder).
-        ler: Logical error rate = num_logical_errors / num_shots.
-        category_reports: Per-category conditional probability reports.
-        config_reports: Multi-error configuration breakdown.
+        num_shots: Number of shots.
+        num_logical_errors: Number of shots with a logical error.
+        ler: The logical error rate, ``num_logical_errors / num_shots``.
+        category_reports: One report per category, highest lift first. Empty if there was no logical error.
+        config_reports: The combinations of categories that fired together in shots with a logical error, the most
+            frequent one first: dicts with ``configuration``, ``count``, ``fraction`` and ``categories``.
+        site_reports: One report per fault site, highest ``p_fired_given_error`` first.
+        low, high: 95 % interval for ``ler``.
     """
 
     num_shots: int
@@ -85,201 +120,184 @@ class HotspotResult:
     ler: float
     category_reports: list[CategoryReport]
     config_reports: list[dict[str, Any]]
+    site_reports: list[SiteReport] = field(default_factory=list)
+    low: float = 0.0
+    high: float = 1.0
 
 
 class HotspotAnalyzer:
-    """Decoder-agnostic hotspot analysis with C++ acceleration.
-
-    Three-phase pipeline:
-
-    1. **C++ labeled_sample**: non-uniform noise sampling via QEPG with
-       per-shot category bitmask tracking (near-zero overhead).
-    2. **User's decoder**: ``decoder.decode_batch(detector_outcomes)``
-       to get predicted observables.
-    3. **C++ hotspot_aggregate**: compute P(category fired | logical error),
-       lift, and multi-error configuration breakdown.
-
-    The decoder is pluggable — pass any object with ``decode_batch()``.
-    This guarantees the LER reported by hotspot analysis matches the LER
-    you would get from standard sampling + decoding.
+    """Attributes logical errors to fault sites and their categories.
 
     Args:
-        qepg_graph: Pre-compiled QEPG graph (from ``qepg.compile_QEPG()``).
-        label_map: C++ NoiseLabelMap (from ``qepg.auto_label()``).
-        decoder: Any decoder with ``decode_batch(det_outcomes) -> predictions``.
-            Examples: ``pymatching.Matching``, ``ldpc.bposd_decoder``.
+        qepg_graph: The circuit, from ``qepg.compile_QEPG()``. It may have several observables; a shot has a logical
+            error if the decoder predicts any of them wrongly.
+        label_map: A label for every fault site of this circuit: from ``qepg.auto_label()``, or a
+            :class:`~scalerqec.Clifford.noiselabel.NoiseLabelMap`.
+        decoder: Any object with ``decode_batch``.
     """
 
-    def __init__(
-        self,
-        qepg_graph: Any,
-        label_map: Any,
-        decoder: Decoder,
-    ) -> None:
-        self._graph = qepg_graph
-        self._label_map = label_map
-        self._decoder = decoder
+    def __init__(self, qepg_graph: qepg.QEPGGraph, label_map: qepg.NoiseLabelMap | NoiseLabelMap, decoder: Decoder) -> None:
+        if isinstance(label_map, qepg.NoiseLabelMap):
+            labels = [label_map.get_type(i).name.lower() for i in range(len(label_map))]
+        else:
+            labels = [label_map.get_label(i) or "" for i in range(label_map.total)]
+        if len(labels) != qepg_graph.get_total_noise() or "" in labels:
+            raise ValueError(f"the circuit has {qepg_graph.get_total_noise()} fault sites, but there are labels for {len(labels) - labels.count('')}")
+        if not hasattr(decoder, "decode_batch"):
+            raise TypeError(f"{type(decoder).__name__} is not a decoder: it has no decode_batch method")
+        self._graph, self._labels = qepg_graph, labels
+        self._detectors, observables = qepg_graph.get_total_detector(), qepg_graph.get_total_observable()
+        if observables == 0:
+            raise ValueError("the circuit has no observable, so it has no logical errors")
+        outputs = f"logical_observable L{observables - 1}\n" + (f"detector D{self._detectors - 1}" if self._detectors else "")
+        self._decoder = _Decoder(stim.DetectorErrorModel(outputs), decoder)
 
     def analyze(
         self,
-        noise_probs: np.ndarray,
-        num_shots: int,
+        noise_probs: np.ndarray | None = None,
+        num_shots: int = 1_000_000,
         corr_sources_a: np.ndarray | None = None,
         corr_sources_b: np.ndarray | None = None,
         corr_probs: np.ndarray | None = None,
         min_config_count: int = 5,
+        seed: int | None = None,
     ) -> HotspotResult:
-        """Run the full three-phase hotspot analysis pipeline.
-
-        Phase 1 (C++): Sample noise, compute detector/observable outcomes
-        and per-shot category bitmasks.
-
-        Phase 2 (decoder): Decode detector outcomes to get predicted
-        observables, then compute logical errors.
-
-        Phase 3 (C++): Aggregate hotspot statistics from bitmasks +
-        decoded logical error mask.
+        """Sample shots and attribute the logical errors.
 
         Args:
-            noise_probs: Shape ``(num_noise, 3)`` with ``[px, py, pz]``.
-            num_shots: Number of Monte Carlo shots.
-            corr_sources_a: Source A indices for DEPOLARIZE2 pairs.
-            corr_sources_b: Source B indices for DEPOLARIZE2 pairs.
-            corr_probs: Probabilities for DEPOLARIZE2 pairs.
-            min_config_count: Minimum count for config report entries.
-
-        Returns:
-            A :class:`HotspotResult` with LER, category reports, and
-            configuration reports. The LER is computed using the decoder
-            you provided — it will match standard sampling + decoding.
+            noise_probs: The probabilities of X, Y and Z at every fault site, shape ``(sites, 3)``. Without them, the
+                noise in the text of the circuit is used, whatever it is.
+            num_shots: Number of shots.
+            corr_sources_a, corr_sources_b, corr_probs: In addition to ``noise_probs``, DEPOLARIZE2 with probability
+                ``corr_probs[i]`` on the sites ``corr_sources_a[i]`` and ``corr_sources_b[i]``.
+            min_config_count: Combinations of categories that occur less often are not reported.
+            seed: Makes the result reproducible.
         """
-        from scalerqec import qepg as qepg_cpp
+        faults = self._graph.faults(noise_probs=noise_probs, corr_sources_a=corr_sources_a, corr_sources_b=corr_sources_b, corr_probs=corr_probs)
+        if num_shots < 1:
+            raise ValueError("num_shots must be at least 1")
+        sites, categories = len(self._labels), sorted(set(self._labels))
+        category = np.array([categories.index(label) for label in self._labels], np.int64)
+        rng = np.random.default_rng(seed)
+        in_site, in_category = np.zeros(sites, np.int64), np.zeros(len(categories), np.int64)
+        together: Counter[tuple[bool, ...]] = Counter()
+        alike = _alike(faults)
+        chunk = max(1, min(100_000, CELLS // (self._detectors + self._decoder.num_observables + sites)))
+        for first in range(0, num_shots, chunk):
+            shots = min(chunk, num_shots - first)
+            fired = self._failing_shots(*_draw(rng, alike, shots), faults, shots)
+            by_category = np.zeros((len(fired), len(categories)), bool)
+            for c in range(len(categories)):
+                by_category[:, c] = fired[:, category == c].any(axis=1)
+            in_site += fired.sum(axis=0)
+            in_category += by_category.sum(axis=0)
+            together.update(map(tuple, by_category.tolist()))
 
-        # Default empty correlated pair arrays
-        if corr_sources_a is None:
-            corr_sources_a = np.array([], dtype=np.uint64)
-        if corr_sources_b is None:
-            corr_sources_b = np.array([], dtype=np.uint64)
-        if corr_probs is None:
-            corr_probs = np.array([], dtype=np.float64)
+        failures = together.total()
+        result = HotspotResult(num_shots, failures, failures / num_shots, [], [])
+        result.low, result.high = binomial_interval(failures, num_shots)
+        if failures == 0:
+            return result
+        for name, k, p in zip(categories, in_category.tolist(), _p_fired(faults, category, len(categories)).tolist()):
+            given, lift = k / failures, k / failures / p if p else np.nan
+            report = CategoryReport(name, self._labels.count(name), p, given, float(np.minimum(1, lift * result.ler)), lift, failures, *binomial_interval(k, failures))
+            result.category_reports.append(report)
+        result.category_reports.sort(key=lambda r: -np.nan_to_num(r.lift, nan=-1))
+        place = self._graph.sites()
+        for s, (k, p) in enumerate(zip(in_site.tolist(), _p_fired(faults, np.arange(sites), sites).tolist())):
+            given, lift = k / failures, k / failures / p if p else np.nan
+            line, qubit = int(place["line"][s]), int(place["qubit"][s])
+            result.site_reports.append(SiteReport(s, line, qubit, self._labels[s], p, given, lift, *binomial_interval(k, failures)))
+        result.site_reports.sort(key=lambda r: -r.p_fired_given_error)
+        for which, count in together.most_common():
+            if count >= min_config_count:
+                names = [c for c, yes in zip(categories, which) if yes]
+                entry = {"configuration": " + ".join(names) or "(no noise)", "count": count, "fraction": count / failures, "categories": names}
+                result.config_reports.append(entry)
+        return result
 
-        noise_probs = np.ascontiguousarray(noise_probs, dtype=np.float64)
-
-        # Phase 1: C++ labeled sampling
-        det_outcomes, obs_outcomes, bitmasks = qepg_cpp.labeled_sample(
-            self._graph,
-            self._label_map,
-            noise_probs,
-            corr_sources_a,
-            corr_sources_b,
-            corr_probs,
-            num_shots,
-        )
-
-        # Phase 2: Decode with user's decoder
-        predictions = self._decoder.decode_batch(det_outcomes)
-        predictions = np.asarray(predictions).ravel().astype(np.uint8)
-        obs_flat = np.asarray(obs_outcomes).ravel().astype(np.uint8)
-        logical_errors = (obs_flat != predictions).astype(np.uint8)
-
-        num_logical_errors = int(np.count_nonzero(logical_errors))
-        ler = num_logical_errors / num_shots if num_shots > 0 else 0.0
-
-        # Phase 3: C++ aggregation
-        cpp_result = qepg_cpp.hotspot_aggregate(
-            bitmasks,
-            logical_errors,
-            self._label_map,
-            min_config_count,
-        )
-
-        # Convert C++ result to Python dataclasses
-        category_reports = []
-        for cr in cpp_result.category_reports:
-            category_reports.append(
-                CategoryReport(
-                    category=cr.name,
-                    count=cr.count,
-                    p_fired=cr.p_fired,
-                    p_fired_given_error=cr.p_fired_given_error,
-                    p_error_given_fired=cr.p_error_given_fired,
-                    lift=cr.lift,
-                    num_logical_errors=num_logical_errors,
-                )
-            )
-
-        config_reports = []
-        for ce in cpp_result.config_reports:
-            cats = (
-                ce.configuration.split(" + ")
-                if ce.configuration != "(no noise)"
-                else []
-            )
-            config_reports.append({
-                "configuration": ce.configuration,
-                "count": ce.count,
-                "fraction": ce.fraction,
-                "categories": cats,
-            })
-
-        return HotspotResult(
-            num_shots=num_shots,
-            num_logical_errors=num_logical_errors,
-            ler=ler,
-            category_reports=category_reports,
-            config_reports=config_reports,
-        )
+    def _failing_shots(self, shot: np.ndarray, fault: np.ndarray, faults: dict[str, np.ndarray], shots: int) -> np.ndarray:
+        """For fault[i] in shot[i]: bool[shots with a logical error, sites], where an error happened."""
+        width = self._detectors + self._decoder.num_observables
+        cells = np.zeros(shots * width, np.uint8)
+        row, place = _entries(shot, fault, faults["start"])
+        np.bitwise_xor.at(cells, row * width + faults["bits"][place], 1)
+        outputs = cells.reshape(shots, width)
+        det, obs = outputs[:, : self._detectors], outputs[:, self._detectors :]
+        failed = np.flatnonzero(self._decoder.failures(np.packbits(det, axis=1, bitorder="little"), np.packbits(obs, axis=1, bitorder="little")))
+        number = np.full(shots, -1)
+        number[failed] = np.arange(len(failed))
+        row, place = _entries(shot, fault, faults["site_start"])
+        keep = number[row] >= 0
+        fired = np.zeros((len(failed), len(self._labels)), bool)
+        fired[number[row[keep]], faults["sites"][place[keep]]] = True
+        return fired
 
     @staticmethod
-    def print_report(result: HotspotResult) -> None:
-        """Print a formatted hotspot report to stdout.
-
-        Args:
-            result: A :class:`HotspotResult` from :meth:`analyze`.
-        """
-        reports = result.category_reports
-        configs = result.config_reports
-
-        if not reports:
-            print("No logical errors observed -- nothing to report.")
+    def print_report(result: HotspotResult, sites: int = 10) -> None:
+        """Print the categories, the combinations of them, and the ``sites`` fault sites with the highest P(fired | error)."""
+        if not result.category_reports:
+            print(f"No logical errors observed in {result.num_shots} shots: nothing to report, LER < {result.high:.2g} (95 %)")
             return
-
-        num_errors = result.num_logical_errors
-        print(f"\n{'='*70}")
-        print(
-            f"  Hotspot Analysis  "
-            f"({num_errors} logical errors, "
-            f"LER = {result.ler:.6f}, "
-            f"{result.num_shots} shots)"
-        )
-        print(f"{'='*70}")
-        print(
-            f"  {'Category':<25s} {'Count':>5s}  "
-            f"{'P(fire)':>8s}  {'P(fire|err)':>11s}  "
-            f"{'P(err|fire)':>11s}  {'Lift':>6s}"
-        )
-        print(f"  {'-'*25} {'-'*5}  {'-'*8}  {'-'*11}  {'-'*11}  {'-'*6}")
-        for r in reports:
+        line = "=" * 98
+        print(f"\n{line}\n  Hotspot Analysis  ({result.num_logical_errors} logical errors, LER = {result.ler:.6f}, {result.num_shots} shots)\n{line}")
+        print(f"  {'Category':<25s} {'Count':>5s}  {'P(fire)':>8s}  {'P(fire|err)':>11s}  {'P(err|fire)':>11s}  {'Lift':>7s}  95 % for P(fire|err)")
+        print(f"  {'-' * 25} {'-' * 5}  {'-' * 8}  {'-' * 11}  {'-' * 11}  {'-' * 7}  {'-' * 20}")
+        for r in result.category_reports:
             print(
-                f"  {r.category:<25s} {r.count:>5d}  "
-                f"{r.p_fired:>8.4f}  {r.p_fired_given_error:>11.4f}  "
-                f"{r.p_error_given_fired:>11.4f}  {r.lift:>6.2f}"
+                f"  {r.category:<25s} {r.count:>5d}  {r.p_fired:>8.4f}  {r.p_fired_given_error:>11.4f}  {r.p_error_given_fired:>11.4f}  "
+                f"{r.lift:>7.2f}  {r.low:.4f} ... {r.high:.4f}"
             )
-        print(f"{'='*70}")
-
-        if configs:
-            print(
-                f"\n  Multi-error configurations "
-                f"(among {num_errors} logical errors):"
-            )
-            print(f"  {'-'*55}")
-            print(
-                f"  {'Configuration':<40s} {'Count':>6s}  {'Fraction':>8s}"
-            )
-            print(f"  {'-'*40} {'-'*6}  {'-'*8}")
-            for c in configs:
+        if result.config_reports:
+            print(f"\n  {'Categories that fired together':<70s} {'Count':>8s}  {'Fraction':>8s}")
+            print(f"  {'-' * 70} {'-' * 8}  {'-' * 8}")
+            for c in result.config_reports:
+                print(f"  {c['configuration']:<70s} {c['count']:>8d}  {c['fraction']:>8.1%}")
+        if sites:
+            print(f"\n  {'Site':>5s} {'Line':>5s} {'Qubit':>5s}  {'Category':<18s} {'P(fire)':>8s}  {'P(fire|err)':>11s}  {'Lift':>9s}  95 % for P(fire|err)")
+            print(f"  {'-' * 5} {'-' * 5} {'-' * 5}  {'-' * 18} {'-' * 8}  {'-' * 11}  {'-' * 9}  {'-' * 20}")
+            for s in result.site_reports[:sites]:
                 print(
-                    f"  {c['configuration']:<40s} {c['count']:>6d}  "
-                    f"{c['fraction']:>8.1%}"
+                    f"  {s.site:>5d} {s.line:>5d} {s.qubit:>5d}  {s.category:<18s} {s.p_fired:>8.4f}  {s.p_fired_given_error:>11.4f}  "
+                    f"{s.lift:>9.2f}  {s.low:.4f} ... {s.high:.4f}"
                 )
-            print(f"  {'-'*55}\n")
+        print(line)
+
+
+def _alike(faults: dict[str, np.ndarray]) -> list[tuple[tuple[float, ...], np.ndarray]]:
+    """Groups the noise channels by the probabilities of their faults: these, and the first fault of every such channel."""
+    border = [0, *(np.flatnonzero(np.diff(faults["channel"])) + 1).tolist(), len(faults["channel"])]
+    probability, alike = faults["probability"].tolist(), defaultdict(list)
+    for a, b in zip(border, border[1:]):
+        alike[tuple(probability[a:b])].append(a)
+    return [(p, np.array(first)) for p, first in alike.items()]
+
+
+def _draw(rng: np.random.Generator, alike: list[tuple[tuple[float, ...], np.ndarray]], shots: int) -> tuple[np.ndarray, np.ndarray]:
+    """Which faults happen in which shots: arrays of shots and of faults. Of every channel, at most one per shot."""
+    shot, fault = [], []
+    for p, first in alike:
+        cells = shots * len(first)  # one for every channel and shot
+        count = rng.multinomial(cells, [*p, max(0.0, 1 - sum(p))])[:-1]
+        cell = rng.choice(cells, count.sum(), replace=False)
+        shot.append(cell % shots)
+        fault.append(first[cell // shots] + np.repeat(np.arange(len(p)), count))
+    return np.concatenate(shot), np.concatenate(fault)
+
+
+def _entries(shot: np.ndarray, fault: np.ndarray, start: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """All places start[f] ... start[f + 1] - 1 of all given faults f, and the shot for each of them."""
+    size = start[fault + 1] - start[fault]
+    before = np.cumsum(size) - size
+    return np.repeat(shot, size), np.arange(size.sum()) + np.repeat(start[fault] - before, size)
+
+
+def _p_fired(faults: dict[str, np.ndarray], group: np.ndarray, groups: int) -> np.ndarray:
+    """The probability that at least one error happens among the sites s with group[s] == g, for every group g."""
+    fault = np.repeat(np.arange(len(faults["probability"])), np.diff(faults["site_start"]))
+    pairs = np.unique(fault * groups + group[faults["sites"]])  # a fault with two errors in the same group counts once
+    fault, g = pairs // groups, pairs % groups
+    pairs, place = np.unique(faults["channel"][fault].astype(np.int64) * groups + g, return_inverse=True)
+    p = np.bincount(place, faults["probability"][fault], len(pairs))  # of a channel and a group
+    with np.errstate(divide="ignore"):  # p = 1
+        return 0 - np.expm1(np.bincount(pairs % groups, np.log1p(-np.minimum(p, 1)), groups))

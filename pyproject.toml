@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 [project]
 
 name = "scalerqec"
-version = "1.1.0"
+version = "1.2.0"
 description = "ScaLER: Scalable testing of logical error rate for quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
@@ -38,17 +38,18 @@ classifiers = [
 
 dependencies = [
     "stim>=1.15",
-    "pymatching",
+    "pymatching>=2.3",
     "sinter",
     "matplotlib",
-    "numpy",
+    "numpy>=2.0",
     "scipy",
     "sympy",
-    "tqdm",
 ]
 
 [project.optional-dependencies]
-ldpc = ["stimbposd"]
+ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
+qiskit = ["qiskit", "qiskit-aer"]
+mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
 dev = [
     "pytest",
     "pytest-cov",
@@ -57,6 +58,9 @@ dev = [
     "twine",
     "stimbposd",
 ]
+
+[project.scripts]
+scalerqec = "scalerqec.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/yezhuoyang/ScaLERQEC"
@@ -68,4 +72,21 @@ Issues = "https://github.com/yezhuoyang/ScaLERQEC/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi"]
+scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-win32 *_i686 *-musllinux*"
+archs = ["native"]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+environment = { MPLBACKEND = "Agg" }
+test-command = "python {project}/tests/smoke.py"
+test-skip = "*-manylinux_aarch64"  # Stim has no wheels for it: the job "from-source" compiles Stim and tests there
+
+[tool.cibuildwheel.macos]
+environment = { MPLBACKEND = "Agg", MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+before-build = "pip install delvewheel==1.13.4"
+repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"

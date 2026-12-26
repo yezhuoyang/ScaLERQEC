@@ -1,0 +1,228 @@
+"""Any input: a file, a circuit, an error model, a code, with noise of its own or of a noise model.
+
+`experiment` turns it into something that all methods of `scalerqec.rare` can work on, or refuses it with a sentence that says what to do.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import warnings
+from collections import Counter
+from numbers import Integral, Real
+from typing import Any
+
+import stim
+
+from . import _engine
+from .decoding import Decoder, error_model_circuit
+from .logical import Program
+from .postselection import listed
+from .rare.experiment import Experiment
+from .sampling import circuit_text, for_stim
+
+LARGEST = 2e7  # operations: 200 bytes each, so 4 GB, and 5 microseconds, so 100 s
+FEWER = "Use fewer rounds: the logical error rate per round does not change after a few times d of them"
+# What other simulators take for leakage or rotations, and Stim for nothing. (S[T] is a T gate here, too.)
+TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
+
+
+def experiment(source: Any, p: float | None = None, *, noise: Any = None, decoder: Any = None, postselect: Any = (), workers: int = 1, **options: Any) -> Experiment:
+    """A noisy circuit with a decoder, ready for every method of `scalerqec.rare`.
+
+    Args:
+        source: A file (.stim, .dem or any other name), the text of a circuit or of an error model, a stim.Circuit, a
+            stim.DetectorErrorModel, a StabCode, or an Experiment, which is returned as it is.
+        p: Short for noise=SIDNoiseModel(p), uniform depolarizing noise: DEPOLARIZE1(p) on every qubit of a gate or
+            measurement, before it, and none for resets and idle qubits. The usual circuit-level noise of strength p is
+            more than that: with SD6NoiseModel(0.001), a surface code with d = 3 fails 3.5 times as often as with p=0.001.
+        noise: A noise model such as SI1000NoiseModel(0.001), *instead of* the noise in the circuit. Without `p` and
+            `noise` the circuit must bring its noise.
+        decoder: See `scalerqec.decoding.Decoder`. None: PyMatching if it suits the circuit (with correlations if there are
+            heralds of erasures), else BP+OSD, as for color codes and qLDPC codes.
+        postselect: What discards a shot, one of these or a list: the number of a detector (in a list), if it fires; the tag of some detectors, such
+            as "flag", if any of them fires; "detectors" for all of them; the name of an observable, such as "L2", if the decoder predicts it wrongly; a function of the detection events
+            (bool array shots x detectors) that returns one bool for every shot, if it is True; or a condition of `scalerqec.postselection`, such as
+            more_than(1, "flag") or gap_below(10), if the decoder is not sure enough. The logical error rate is that of the other shots, for the other
+            observables, and `kept` in the answer is their share.
+        workers: Number of processes.
+        options: For circuits with leakage or gates such as T: `transitions`, `leaked_one` and `max_active`, see
+            `scalerqec.leakage.experiment`.
+
+    The attribute `noise` of the result says which noise is simulated.
+    """
+    postselect = listed(postselect)
+    if p is not None and not (isinstance(p, Real) and 0 <= p <= 1):
+        raise ValueError(f"p must be a probability between 0 and 1, not {p!r}")
+    if not (isinstance(workers, Integral) and workers >= 1):
+        raise ValueError(f"workers must be a number of processes, at least 1, not {workers!r}")
+    if isinstance(source, Experiment):
+        if (p, noise, decoder, postselect, workers, options) != (None, None, None, (), 1, {}):
+            raise ValueError("an Experiment brings its noise, decoder, post-selection and workers with it: give them when you build it")
+        return source
+    if isinstance(source, Program):
+        program, source = source, source.circuit()
+        postselect = program.selected(source, postselect)
+    source, hint = _read(source), ""
+    model = isinstance(source, stim.DetectorErrorModel)
+    if p is not None or noise is not None:
+        if model:
+            raise ValueError("an error model contains its noise: p and noise can only be given with a circuit")
+        if isinstance(source, str):
+            try:
+                source = stim.Circuit(for_stim(source))
+            except ValueError:
+                raise ValueError("noise models know only T gates and the instructions of Stim: write the noise into this circuit") from None
+    if model:
+        said, observables = "the errors of the model", source.num_observables
+        size = max(_length(source), 4 * source.num_detectors, observables)  # a detector needs 600 to 800 bytes
+        if not source.num_errors:
+            raise ValueError("the error model contains no errors: add lines such as error(0.001) D0 D1 L0")
+    else:
+        said = "the noise in the circuit"
+        if isinstance(source, stim.Circuit):
+            source, said = _with_noise(source, p, noise)
+        text = circuit_text(source)
+        try:
+            info = _engine.circuit_info(text)
+        except ValueError as error:
+            raise ValueError(f"{error}. {FEWER}" if "too large" in str(error) else str(error)) from None
+        size, observables = info["operations"], info["observables"]
+        if not info["clifford"]:
+            source = text
+        if tagged := TAGGED.search(text):
+            hint = f"{tagged[1]} does only what Stim does with it, because this tag means nothing here: write LEAKAGE(p) or R_X(a) for leakage and rotations"
+    if not observables:
+        raise ValueError("there is no logical observable, so nothing can fail: " + ("add L0 to the errors that flip it" if model else "say with OBSERVABLE_INCLUDE which measurements give the logical outcome"))
+    if size > LARGEST:
+        raise ValueError(f"without loops, this has the size of {size:.1e} operations: preparing it would take about {_duration(5e-6 * size)} and {2e-7 * size:.0f} GB of memory. {FEWER}")
+    extended = isinstance(source, str) and (info["leakage"] or not info["clifford"])
+    if options and not extended:
+        raise TypeError(f"unknown option {next(iter(options))!r}: options are for circuits with leakage or non-Clifford gates")
+    try:
+        if extended:
+            e = _extended(source, decoder, postselect, workers, options)
+        else:
+            if model:
+                decoder = decoder if isinstance(decoder, Decoder) else Decoder(source, decoder)  # only the model says into which parts its errors split
+                source = error_model_circuit(source)
+            e = Experiment(source, decoder, postselect=postselect, workers=workers)
+    except MemoryError as error:
+        raise ValueError(f"there is not enough memory to prepare this circuit and its decoder. {FEWER}") from error
+    except ValueError as error:
+        raise ValueError(f"{error}. By the way, {hint}") if hint else error
+    if hint:
+        warnings.warn(hint, stacklevel=2)
+    if not e.keeps_quiet:
+        warnings.warn("the post-selection discards a shot in which no fault happens. A condition says which shots are discarded, not which ones are kept", stacklevel=2)
+    if not model and 0 < e.rates.max(initial=0) < 1e-13:  # Stim takes channels below 1e-16 for nothing, and there may be hundreds of them in one fault
+        raise ValueError("all faults are less likely than 1e-13, which is too little for the error model that Stim makes for the decoder: ask for stronger noise, and use answer.at(scale)")
+    e.noise = said
+    return e
+
+
+def _length(model: stim.DetectorErrorModel) -> int:
+    """The number of instructions without loops."""
+    return sum(line.repeat_count * _length(line.body_copy()) + 1 if isinstance(line, stim.DemRepeatBlock) else 1 for line in model)
+
+
+def _extended(circuit: str, decoder: Any, postselect: tuple, workers: int, options: dict[str, Any]) -> Experiment:
+    """An experiment for a circuit with leakage or rotations."""
+    from . import leakage
+
+    if unknown := options.keys() - {"transitions", "leaked_one", "max_active"}:
+        raise TypeError(f"unknown option {min(unknown)!r}: there are transitions, leaked_one and max_active")
+    if (memory := _lists(circuit)) > 200 * LARGEST:
+        raise ValueError(f"the rotations of this circuit would need about {1e-9 * memory:.0f} GB of memory. {FEWER}")
+    e = leakage.experiment(circuit, decoder, postselect=postselect, workers=workers, **options)
+    if e.total_rate == 0:  # LEAKAGE(0) and the like are noise, and so is a small rotation, but not T
+        ideal = leakage._without_small_rotations(leakage.noiseless(circuit))
+        if [line[1:] for line in leakage._instructions(circuit)] == [line[1:] for line in leakage._instructions(ideal)]:
+            raise ValueError("the circuit contains no noise: write it into the circuit, such as X_ERROR(0.001) or LEAKAGE(0.001), because noise models know only T gates and the instructions of Stim")
+    return e
+
+
+def _lists(circuit: str) -> float:
+    """Bytes for the lists that tell every fault which later rotations it turns around: about 30 for each pair of a fault and a rotation at the same qubit
+    (20 with a single qubit, 35 in a surface code)."""
+    from .leakage import ROTATIONS, _instructions
+
+    times, rotations, faults = [1], Counter(), Counter()
+    for _, name, _, arguments, targets in _instructions(circuit):
+        if name[-1] == "{":
+            times.append(times[-1] * int(name.split()[1]))
+        elif name == "}":
+            times.pop()
+        elif name in ROTATIONS or arguments:
+            kind, each = (rotations, 1) if name in ROTATIONS else (faults, {"DEPOLARIZE1": 3, "DEPOLARIZE2": 15}.get(name, len(arguments)))
+            for q in targets:
+                kind[q.strip("!XYZ*")] += each * times[-1]
+    return 30 * sum(count * faults[q] / 2 for q, count in rotations.items())
+
+
+def _read(source: Any) -> stim.Circuit | stim.DetectorErrorModel | str:
+    """The circuit or error model; as text if only our engine can read the circuit."""
+    if isinstance(source, (stim.Circuit, stim.DetectorErrorModel)):
+        return source
+    if hasattr(source, "construct_circuit") and not isinstance(source, type):
+        source.construct_circuit()
+        return source.stimcirc
+    if callable(getattr(source, "memory", None)):  # scalerqec.QEC.CheckMatrices
+        raise TypeError("a code that is given by its check matrices needs a number of rounds: pass code.memory(rounds=...)")
+    try:
+        text = circuit_text(source)
+    except TypeError:
+        raise TypeError(f"expected a circuit, an error model, a code or a file, not {type(source).__name__}") from None
+    except UnicodeDecodeError:
+        raise ValueError(f"{source} is not a text file, or not saved as UTF-8") from None
+    except OSError as error:
+        if error.errno is None:  # it has a sentence of its own
+            raise
+        raise type(error)(f"cannot read {source}: " + ("this is a folder" if os.path.isdir(source) else error.strerror)) from None
+    if not re.search(r"(?m)^\s*[^#\s]", text):
+        raise ValueError("the circuit is empty")
+    try:
+        info = _engine.circuit_info(text)
+    except ValueError as error:
+        try:
+            return stim.DetectorErrorModel(text)
+        except (ValueError, IndexError) as other:
+            reason = str(other if re.search(r"(?m)^\s*error\s*[\[(]", text) else error)
+        if text == source and "\n" not in text.strip():  # it may be meant as a file
+            reason += f", and there is no file with this name in {os.getcwd()}"
+        raise ValueError(reason) from None
+    try:
+        return stim.Circuit(text)
+    except ValueError as error:
+        if info["leakage"] or not info["clifford"]:
+            return text
+        raise ValueError(str(error).splitlines()[0]) from None
+
+
+def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:
+    """The circuit with the noise that was asked for, exactly once, and a description of it."""
+    from .QEC.noisemodel import SIDNoiseModel
+
+    ideal = circuit.without_noise()
+    if noise is None and p is None:
+        if circuit == ideal:
+            raise ValueError("the circuit contains no noise: give p=0.001 for DEPOLARIZE1(0.001) before every gate and measurement, or a noise model, such as noise=SI1000NoiseModel(0.001)")
+        return circuit, "the noise in the circuit"
+    noise = SIDNoiseModel if noise is None else noise
+    if isinstance(noise, type) and p is not None:
+        noise, p = noise(p), None
+    if p is not None:
+        raise ValueError("the noise model has its own strength: give either p or noise")
+    if isinstance(noise, type) or not hasattr(noise, "apply"):
+        raise TypeError(f"noise must be a noise model, such as SI1000NoiseModel(0.001), not {getattr(noise, '__name__', type(noise).__name__)}")
+    strength = f", p = {noise.error_rate:g}" if hasattr(noise, "error_rate") else ""  # an object of the user may have none
+    instead = "" if ideal == circuit else ", INSTEAD of the noise in the circuit"
+    return noise.apply(ideal), f"{type(noise).__name__}{strength}{instead}"
+
+
+def _duration(seconds: float) -> str:
+    for size, name in ((365.25 * 86400, "years"), (86400, "days"), (3600, "hours"), (60, "minutes")):
+        if seconds >= 2 * size:
+            number = seconds / size
+            return f"{number:.0f} {name}" if number < 1000 else f"{number:.0e} {name}"
+    return f"{seconds:.0f} s" if seconds >= 9.5 else f"{seconds:.1g} s"

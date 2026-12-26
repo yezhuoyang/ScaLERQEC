@@ -1,0 +1,25 @@
+{"paper": "2308.03750", "items": [
+  {"name": "Bolza surface, EM3 and SD6, 16 rounds", "source": "the figure bolza_l1_vs_planar_honeycomb_em3, bolza_l2_vs_planar_honeycomb_em3 and small_hyperbolic_40_qubits of the source of arXiv:2308.03750, read from its vector graphics (0.2 %)", "points": [
+   {"noise": "EM3", "size": 1, "rounds": 16, "p": 0.001, "value": 0.1339, "low": 0.1285, "high": 0.1393},
+   {"noise": "EM3", "size": 1, "rounds": 16, "p": 0.0031623, "value": 0.3625, "low": 0.3498, "high": 0.3752},
+   {"noise": "EM3", "size": 1, "rounds": 16, "p": 0.01, "value": 0.7344, "low": 0.7177, "high": 0.7511},
+   {"noise": "EM3", "size": 2, "rounds": 16, "p": 0.001, "value": 0.002203, "low": 0.002106, "high": 0.0023},
+   {"noise": "EM3", "size": 2, "rounds": 16, "p": 0.0031623, "value": 0.02539, "low": 0.02431, "high": 0.02648},
+   {"noise": "EM3", "size": 2, "rounds": 16, "p": 0.01, "value": 0.2686, "low": 0.2586, "high": 0.2786},
+   {"noise": "SD6", "size": 1, "rounds": 16, "p": 0.0001, "value": 0.08429, "low": 0.08074, "high": 0.08784},
+   {"noise": "SD6", "size": 1, "rounds": 16, "p": 0.00039811, "value": 0.2888, "low": 0.278, "high": 0.2995},
+   {"noise": "SD6", "size": 1, "rounds": 16, "p": 0.0015849, "value": 0.7239, "low": 0.707, "high": 0.7407},
+   {"noise": "SD6", "size": 1, "rounds": 16, "p": 0.0050119, "value": 0.9326, "low": 0.9217, "high": 0.9434}
+  ]},
+  {"name": "32 patches of the planar honeycomb code, EM3", "source": "the figure planar_honeycomb_vs_semi_hyperbolic_floquet_32_logs_em3_64_rounds of the source of arXiv:2308.03750, read from its vector graphics (0.2 %)", "points": [
+   {"d": 4, "p": 0.001, "value": 0.01788, "low": 0.01654, "high": 0.01922},
+   {"d": 4, "p": 0.0019953, "value": 0.115, "low": 0.1081, "high": 0.1219},
+   {"d": 4, "p": 0.0039811, "value": 0.576, "low": 0.5538, "high": 0.5982},
+   {"d": 6, "p": 0.0019953, "value": 0.003801, "low": 0.0035, "high": 0.004103},
+   {"d": 6, "p": 0.0039811, "value": 0.08061, "low": 0.07622, "high": 0.085},
+   {"d": 6, "p": 0.0063096, "value": 0.4778, "low": 0.4607, "high": 0.495},
+   {"d": 8, "p": 0.0031623, "value": 0.002251, "low": 0.002062, "high": 0.00244},
+   {"d": 8, "p": 0.0050119, "value": 0.03696, "low": 0.03449, "high": 0.03943},
+   {"d": 8, "p": 0.0079433, "value": 0.4506, "low": 0.4336, "high": 0.4675}
+  ]}
+]}

@@ -1,0 +1,40 @@
+{"paper": "2204.13834", "items": [
+  {"name": "Memory experiment", "source": "Data of the figure of the thresholds, left side, collected-stats.csv at zenodo.org/records/6859486", "points": [
+   {"d": 3, "rounds": 2, "p": 0.001, "value": 0.003297661, "shots": 304155, "failures": 1003},
+   {"d": 3, "rounds": 2, "p": 0.01, "value": 0.1865782, "shots": 5424, "failures": 1012},
+   {"d": 3, "rounds": 5, "p": 0.001, "value": 0.009231505, "shots": 108758, "failures": 1004},
+   {"d": 3, "rounds": 5, "p": 0.005, "value": 0.1651017, "shots": 6390, "failures": 1055},
+   {"d": 3, "rounds": 10, "p": 0.001, "value": 0.01966073, "shots": 52643, "failures": 1035},
+   {"d": 3, "rounds": 10, "p": 0.005, "value": 0.2651077, "shots": 3806, "failures": 1009},
+   {"d": 5, "rounds": 2, "p": 0.001, "value": 0.0005145054, "shots": 2031077, "failures": 1045},
+   {"d": 5, "rounds": 2, "p": 0.01, "value": 0.1847534, "shots": 5575, "failures": 1030},
+   {"d": 5, "rounds": 5, "p": 0.001, "value": 0.001633966, "shots": 613232, "failures": 1002},
+   {"d": 5, "rounds": 5, "p": 0.005, "value": 0.1327973, "shots": 8208, "failures": 1090},
+   {"d": 5, "rounds": 10, "p": 0.001, "value": 0.003244632, "shots": 309126, "failures": 1003},
+   {"d": 5, "rounds": 10, "p": 0.005, "value": 0.2522804, "shots": 4166, "failures": 1051},
+   {"d": 7, "rounds": 2, "p": 0.001, "value": 7.3467e-05, "shots": 13911008, "failures": 1022},
+   {"d": 7, "rounds": 2, "p": 0.01, "value": 0.2072107, "shots": 5159, "failures": 1069},
+   {"d": 7, "rounds": 5, "p": 0.001, "value": 0.0002304353, "shots": 4348293, "failures": 1002},
+   {"d": 7, "rounds": 5, "p": 0.005, "value": 0.1206024, "shots": 8499, "failures": 1025},
+   {"d": 7, "rounds": 10, "p": 0.001, "value": 0.0005504023, "shots": 1889527, "failures": 1040},
+   {"d": 7, "rounds": 10, "p": 0.005, "value": 0.2349603, "shots": 4405, "failures": 1035}
+  ]},
+  {"name": "Different noise for measurements and gates", "source": "Data of the figure with separate strengths for measurements and gates, collected-stats.csv at zenodo.org/records/6859486", "points": [
+   {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.01, "pd": 0.001, "value": 0.008698596, "shots": 115191, "failures": 1002},
+   {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.001, "pd": 0.01, "value": 0.2476352, "shots": 4123, "failures": 1021},
+   {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.02, "pd": 0.005, "value": 0.1685166, "shots": 5946, "failures": 1002},
+   {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.005, "pd": 0.02, "value": 0.4669643, "shots": 2240, "failures": 1046},
+   {"experiment": "stability", "d": 4, "rounds": 15, "pm": 0.01, "pd": 0.001, "value": 1.9e-06, "shots": 100000000, "failures": 190},
+   {"experiment": "stability", "d": 4, "rounds": 15, "pm": 0.001, "pd": 0.01, "value": 0.06607495, "shots": 15210, "failures": 1005},
+   {"experiment": "stability", "d": 4, "rounds": 15, "pm": 0.02, "pd": 0.005, "value": 0.01752367, "shots": 57351, "failures": 1005},
+   {"experiment": "stability", "d": 4, "rounds": 15, "pm": 0.005, "pd": 0.02, "value": 0.4245439, "shots": 2412, "failures": 1024},
+   {"experiment": "memory", "d": 5, "rounds": 5, "pm": 0.01, "pd": 0.001, "value": 0.006099213, "shots": 173465, "failures": 1058},
+   {"experiment": "memory", "d": 5, "rounds": 5, "pm": 0.001, "pd": 0.01, "value": 0.3673993, "shots": 2730, "failures": 1003},
+   {"experiment": "memory", "d": 5, "rounds": 5, "pm": 0.02, "pd": 0.005, "value": 0.1989954, "shots": 5176, "failures": 1030},
+   {"experiment": "memory", "d": 5, "rounds": 5, "pm": 0.005, "pd": 0.02, "value": 0.4990167, "shots": 2034, "failures": 1015},
+   {"experiment": "memory", "d": 7, "rounds": 5, "pm": 0.01, "pd": 0.001, "value": 0.001774221, "shots": 564755, "failures": 1002},
+   {"experiment": "memory", "d": 7, "rounds": 5, "pm": 0.001, "pd": 0.01, "value": 0.3885692, "shots": 2607, "failures": 1013},
+   {"experiment": "memory", "d": 7, "rounds": 5, "pm": 0.02, "pd": 0.005, "value": 0.2108358, "shots": 4762, "failures": 1004},
+   {"experiment": "memory", "d": 7, "rounds": 5, "pm": 0.005, "pd": 0.02, "value": 0.4882494, "shots": 2085, "failures": 1018}
+  ]}
+]}

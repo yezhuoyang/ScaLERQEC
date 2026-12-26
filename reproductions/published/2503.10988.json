@@ -1,0 +1,21 @@
+{"paper": "2503.10988", "items": [
+  {"name": "Bicycle codes, BP+OSD", "source": "Figure 1, and for p > 0.002 the figure about noisy couplers, read from the vector graphics. Error bars of 90 % were widened to 95 %; the second figure has none, and differs from the first by up to 6 %. The figures show rates per round, here converted back to failures per shot: those of figure 1 with the formula of the text. The second figure has another one, for k observables of which each is wrong with the same chance: only with this do its points for all p lie on a smooth curve from 0 to 1", "points": [
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.0005, "value": 0.0001479, "low": 0.0001383, "high": 0.0001569},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.001, "value": 0.001514, "low": 0.001417, "high": 0.001602},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.002, "value": 0.02327, "low": 0.02118, "high": 0.02385},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.003, "value": 0.1094, "reading": 0.05},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.004, "value": 0.2841, "reading": 0.05},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.006, "value": 0.7581, "reading": 0.05},
+   {"code": "[[90,8,10]]", "rounds": 10, "p": 0.001, "value": 0.000189, "low": 0.0001771, "high": 0.000201},
+   {"code": "[[90,8,10]]", "rounds": 10, "p": 0.002, "value": 0.008028, "low": 0.007286, "high": 0.008255},
+   {"code": "[[90,8,10]]", "rounds": 10, "p": 0.003, "value": 0.07046, "reading": 0.05},
+   {"code": "[[90,8,10]]", "rounds": 10, "p": 0.004, "value": 0.2862, "reading": 0.05},
+   {"code": "[[108,8,10]]", "rounds": 10, "p": 0.001, "value": 0.0001111, "low": 0.0001039, "high": 0.0001182},
+   {"code": "[[108,8,10]]", "rounds": 10, "p": 0.002, "value": 0.004577, "low": 0.004159, "high": 0.0047},
+   {"code": "[[108,8,10]]", "rounds": 10, "p": 0.003, "value": 0.05897, "reading": 0.05},
+   {"code": "[[108,8,10]]", "rounds": 10, "p": 0.004, "value": 0.258, "reading": 0.05},
+   {"code": "[[144,12,12]]", "rounds": 12, "p": 0.002, "value": 0.002897, "low": 0.002613, "high": 0.002995},
+   {"code": "[[144,12,12]]", "rounds": 12, "p": 0.003, "value": 0.05949, "reading": 0.05},
+   {"code": "[[144,12,12]]", "rounds": 12, "p": 0.004, "value": 0.3441, "reading": 0.05}
+  ]}
+]}

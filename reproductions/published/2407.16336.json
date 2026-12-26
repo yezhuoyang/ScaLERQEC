@@ -1,0 +1,29 @@
+{"paper": "2407.16336", "items": [
+  {"name": "End-cycle code [[72,12,6]]", "source": "Figure 2 and the figures of the supplement, read from the vector graphics. The numbers of failures k and shots n follow from the rates and the error bars, because both are whole at every point, and n is a round number, if the rate per round is 1 - (1 - P)^(1/T) with P = k/n, and the bars are one standard deviation, sqrt(P (1 - P)/n)/T. That also gives the number of rounds T. `value` is computed from k, n and T", "points": [
+   {"code": "[[72,12,6]] f_xy", "rounds": 6, "p": 0.001, "value": 1.1014e-05, "low": 6.1642e-06, "high": 1.8165e-05, "shots": 227000, "failures": 15},
+   {"code": "[[72,12,6]] f_xy", "rounds": 6, "p": 0.001778, "value": 0.00015391, "low": 9.8611e-05, "high": 0.00022899, "shots": 26000, "failures": 24},
+   {"code": "[[72,12,6]] f_xy", "rounds": 6, "p": 0.003162, "value": 0.0033615, "low": 0.0022684, "high": 0.0047953, "shots": 1500, "failures": 30},
+   {"code": "[[72,12,6]] f_xy", "rounds": 6, "p": 0.005623, "value": 0.077827, "low": 0.061618, "high": 0.096556, "shots": 200, "failures": 77},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.001, "value": 2.0643e-05, "low": 1.3604e-05, "high": 3.0035e-05, "shots": 218000, "failures": 27},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.001778, "value": 0.00029784, "low": 0.00019275, "high": 0.00043964, "shots": 14000, "failures": 25},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.003162, "value": 0.0040406, "low": 0.0028307, "high": 0.0055896, "shots": 1500, "failures": 36},
+   {"code": "[[72,12,6]]", "rounds": 6, "p": 0.005623, "value": 0.065735, "low": 0.051095, "high": 0.082893, "shots": 200, "failures": 67}
+  ]},
+  {"name": "End-cycle code [[54,8,8]]", "source": "Figure 2 and the figures of the supplement, read from the vector graphics. The numbers of failures k and shots n follow from the rates and the error bars, because both are whole at every point, and n is a round number, if the rate per round is 1 - (1 - P)^(1/T) with P = k/n, and the bars are one standard deviation, sqrt(P (1 - P)/n)/T. That also gives the number of rounds T. `value` is computed from k, n and T", "points": [
+   {"code": "[[54,8,8]] f_y", "rounds": 8, "p": 0.001, "value": 5.8606e-05, "low": 3.9541e-05, "high": 8.3662e-05, "shots": 64000, "failures": 30},
+   {"code": "[[54,8,8]] f_y", "rounds": 8, "p": 0.001778, "value": 0.00050088, "low": 0.00037628, "high": 0.00065349, "shots": 13500, "failures": 54},
+   {"code": "[[54,8,8]] f_y", "rounds": 8, "p": 0.003162, "value": 0.0077046, "low": 0.0059609, "high": 0.0097923, "shots": 1100, "failures": 66},
+   {"code": "[[54,8,8]] f_y", "rounds": 8, "p": 0.005623, "value": 0.081571, "low": 0.064605, "high": 0.10113, "shots": 160, "failures": 79}
+  ]},
+  {"name": "Reversed circuits", "source": "Figure 2 and the figures of the supplement, read from the vector graphics. The numbers of failures k and shots n follow from the rates and the error bars, because both are whole at every point, and n is a round number, if the rate per round is 1 - (1 - P)^(1/T) with P = k/n, and the bars are one standard deviation, sqrt(P (1 - P)/n)/T. That also gives the number of rounds T: 3 and 6 for these circuits. `value` is computed from k, n and T", "points": [
+   {"code": "[[36,12,4]] f_xy, reversed", "rounds": 3, "p": 0.0003162, "value": 8.8341e-05, "low": 6.6174e-05, "high": 0.00011555, "shots": 200000, "failures": 53},
+   {"code": "[[36,12,4]] f_xy, reversed", "rounds": 3, "p": 0.0005623, "value": 0.00026197, "low": 0.00019736, "high": 0.00034098, "shots": 70000, "failures": 55},
+   {"code": "[[36,12,4]] f_xy, reversed", "rounds": 3, "p": 0.001, "value": 0.001001, "low": 0.00074538, "high": 0.0013159, "shots": 17000, "failures": 51},
+   {"code": "[[36,12,4]] f_xy, reversed", "rounds": 3, "p": 0.001778, "value": 0.0049771, "low": 0.0037189, "high": 0.0065218, "shots": 3500, "failures": 52},
+   {"code": "[[36,12,4]] f_xy, reversed", "rounds": 3, "p": 0.003162, "value": 0.030238, "low": 0.022038, "high": 0.040388, "shots": 500, "failures": 44},
+   {"code": "[[36,12,4]] f_xy, reversed", "rounds": 3, "p": 0.005623, "value": 0.094591, "low": 0.072432, "high": 0.12069, "shots": 225, "failures": 58},
+   {"code": "[[72,12,7]] f_y, reversed", "rounds": 6, "p": 0.001778, "value": 0.00029784, "low": 0.00018193, "high": 0.00045995, "shots": 11200, "failures": 20},
+   {"code": "[[72,12,7]] f_y, reversed", "rounds": 6, "p": 0.003162, "value": 0.0071641, "low": 0.0050721, "high": 0.0098205, "shots": 900, "failures": 38},
+   {"code": "[[72,12,7]] f_y, reversed", "rounds": 6, "p": 0.005623, "value": 0.092114, "low": 0.067106, "high": 0.12229, "shots": 100, "failures": 44}
+  ]}
+]}

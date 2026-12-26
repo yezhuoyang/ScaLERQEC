@@ -1,206 +1,112 @@
-"""Logical-level circuit abstraction and parser.
+"""LogicQ: circuits of logical gates, and a parser for their text form.
 
-This module provides a high-level representation of logical quantum
-circuits operating on QEC code blocks.  It is designed for expressing
-protocols such as magic state distillation that are naturally described
-at the logical level rather than the physical level.
+A program declares code families, allocates code blocks ``[n, k, d]`` and applies logical
+gates to the logical qubits of the blocks::
 
-Key components:
+    Type surface
+    surface q1 [13,1,3]
+    surface q2 [13,1,3]
+    LogicalH q1[0]
+    LogicalCNOT q1[0], q2[0]
+    t0 = Distill15to1_T[d=25]
+    InjectT q1[0], t0
+    c[0] = LogicalMeasure q1[0]
+    c[1] = LogicalMeasure q2[0]
 
-* :class:`CodeBlock` -- a named QEC code block parameterized by
-  ``(n, k, d)`` that holds logical qubits.
-* Logical gate classes (:class:`LogicalH`, :class:`LogicalCNOT`,
-  :class:`LogicalT`, :class:`InjectT`, :class:`LogicalMeasure`,
-  :class:`LogicalReset`) -- operations on logical qubits within code
-  blocks.
-* :class:`LogicalCircuit` -- ordered container of code blocks and
-  logical gates.
-* :class:`LogicalParser` -- text parser that converts a human-readable
-  circuit description string into a :class:`LogicalCircuit`.
+``program()`` puts the circuit on real blocks of codes, and `logical_error_rate` measures how often it fails::
+
+    circuit = LogicalParser().parse(text)
+    logical_error_rate(circuit.program(rounds=3), noise=SD6NoiseModel(0.001))
+
+T gates can be written down, but have no program yet. ``logicQcompiler.py`` starts one level lower,
+from blocks with explicit stabilizers.
 """
 
 from __future__ import annotations
 
 import re
-from .qeccircuit import StabCode
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any
 
-
-"""
-
-Synatatic design:
-
-First, user has to allocate QEC code blocks to hold logical qubits.
-All operations are defined on the allocated blocks
-
-
-Type surface:
-    The stabilizers should be a function of d
-    This type describe the stabilizer structure.
-
-
-surface q1 [n1,k1,d1]
-surface q2 [n2,k2,d2]
-
-surface t0 [n3,k3,d3]   # magic T state block
-
-q1[0] = LogicH q1[0]
-
-t0 = Distill15to1_T[d=25]     # returns a magic_T handle
-InjectT q1[0], t0
-
-q2[1] = LogicCNOT q1[0], q2[1]
-
-c1 = LogicMeasure q1[0]
-c2 = LogicMeasure q2[1]
-"""
-
-
-"""
-A compiler translate LogicQ to a slightly lower-level IR which is more specific how to implement logical operations on specific QEC codes.
-
-
-TRANSVERSAL H q1[0]            # Transversal H on logical qubit 0 of block q1
-QECCycle q1                    # Perform one QEC cycle on block q1, including stabilizer measurements and corrections
-Transversal CNOT q1[0], q2[1]  # Transversal CNOT between logical qubit 0 of block q1 and logical qubit 1 of block q2
-Transversal H q2[1]
-XXZZXIXII   q1[0]                # Also support direct Pauli operations, if needed
-
-QECCycle q1                    # Perform one QEC cycle on block q1, including stabilizer measurements and corrections
-QECCycle q2                    # Perform one QEC cycle on block q2, including stabilizer measurements and corrections
-
-c1 = Prop LogicZ q1[0]          # Propagate logical Z operator to classical bit c1
-c2 = Prop LogicZ q2[1]          # Propagate logical Z operator to classical bit c2
-
-
-"""
-
-
-"""
-Magic state distillation protocol:
-
-Now we have a language which works on the logical level. We can define the MGD protocol as follows:
-15-to-1 Reed-Muller magic state distillation (logical-level).
-
-Precondition:
-  - surface f has k >= 15 logical qubits.
-  - On each attempt, f[0..14] are initialized to 15 noisy |T> states
-    (supplied externally; this IR does not prepare |T> states).
-
-Postcondition:
-  - returns a distilled magic_T handle backed by the encoded logical qubit.
-
-
-  protocol Distill15to1_T(surface f, int d) -> magic_T:
-    Repeat:
-
-        # ---- X-type stabilizer checks ----
-        c_x1 = LogicProp IIIIIIIXXXXXXXX
-        c_x2 = LogicProp IIIXXXXIIIIXXXX
-        c_x3 = LogicProp IXXIIXXIIXXIIXX
-        c_x4 = LogicProp XIXIXIXIXIXIXIX
-
-        # ---- Z-type stabilizer checks ----
-        c_z1  = LogicProp IIIIIIIIZZZZZZZZ
-        c_z2  = LogicProp IIIZZZZIIIIZZZZ
-        c_z3  = LogicProp IZZIIZZIIZZIIZZ
-        c_z4  = LogicProp ZIZIZIZIZIZIZIZ
-        c_z12 = LogicProp IIIIIIIIIIZZZZ
-        c_z13 = LogicProp IIIIIIIIZZIIIZZ
-        c_z14 = LogicProp IIIIIIIIZIZIZIZ
-        c_z23 = LogicProp IIIIIZZIIIIIIZZ
-        c_z24 = LogicProp IIIIZIZIIIIIZIZ
-        c_z34 = LogicProp IIZIIIZIIIZIIIZ
-
-        Success = c_x1 == 0 && c_x2 == 0 && c_x3 == 0 && c_x4 == 0 &&
-                  c_z1 == 0 && c_z2 == 0 && c_z3 == 0 && c_z4 == 0 &&
-                  c_z12 == 0 && c_z13 == 0 && c_z14 == 0 &&
-                  c_z23 == 0 && c_z24 == 0 && c_z34 == 0
-        Until Success
-
-        return 
-
-
-"""
+if TYPE_CHECKING:
+    from ..logical import Program
+    from .ldpc import CheckMatrices
 
 
 class CodeBlock:
-    """A named QEC code block that holds logical qubits.
-
-    Represents a single instance of a quantum error-correcting code
-    (e.g., a surface code patch) identified by a user-chosen name and
-    parameterized by ``(n, k, d)``.
+    """A block of physical qubits that holds logical qubits.
 
     Args:
-        type: Code family name (e.g., ``"surface"``, ``"color"``,
-            ``"LDPC"``).
-        name: Unique identifier for this block within a
-            :class:`LogicalCircuit`.
+        type: Code family, for example ``"surface"``.
+        name: Name of the block in its circuit.
         n: Number of physical qubits.
-        k: Number of logical qubits encoded in this block.
+        k: Number of logical qubits.
         d: Code distance.
     """
 
     def __init__(self, type: str, name: str, n: int, k: int, d: int):
-        self._name = name  # Name of the code block
-        self._n = n  # Number of physical qubits
-        self._k = k  # Number of logical qubits
-        self._d = d  # Code distance
-        self._type = type  # Type of the code, e.g., 'surface', 'color', 'LDPC'
+        self._type = type
+        self._name = name
+        self._n = n
+        self._k = k
+        self._d = d
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"{self._name}[{self._n},{self._k},{self._d}]"
 
 
 class LogicalGate:
-    """Abstract base class for logical-level gate operations.
-
-    Subclasses must implement :meth:`__repr__` to provide a human-readable
-    representation of the gate.
+    """An operation on logical qubits. ``repr`` gives its line in a program.
 
     Args:
-        type: Gate type identifier (e.g., ``"H"``, ``"CNOT"``, ``"T"``).
+        type: Kind of the operation, for example ``"H"``.
+        qubits: Its logical qubits as pairs ``(block, index)``.
     """
 
-    def __init__(self, type: str):
-        self._type = type  # Type of the logical gate, e.g., 'CNOT', 'H', 'T'
+    def __init__(self, type: str, *qubits: tuple[CodeBlock, int]):
+        self._type = type
+        self._qubits = qubits
 
     @property
     def type(self) -> str:
-        """str: The gate type identifier."""
+        """Kind of the operation."""
         return self._type
 
-    def __repr__(self):
-        raise NotImplementedError("Subclasses must implement __repr__ method.")
+    @property
+    def qubits(self) -> tuple[tuple[CodeBlock, int], ...]:
+        """The logical qubits as pairs ``(block, index)``."""
+        return self._qubits
+
+    def __repr__(self) -> str:
+        return f"Logical{self._type} {self._names()}"
+
+    def _names(self) -> str:
+        return ", ".join(f"{block._name}[{index}]" for block, index in self._qubits)
 
 
 class LogicalH(LogicalGate):
-    """Logical Hadamard gate applied to a single logical qubit.
-
-    Args:
-        block: The code block containing the target logical qubit.
-        index: Zero-based index of the logical qubit within *block*.
-    """
+    """Logical Hadamard gate."""
 
     def __init__(self, block: CodeBlock, index: int):
-        super().__init__("H")
-        self._block = block
-        self._index = index
+        super().__init__("H", (block, index))
 
-    def __repr__(self):
-        return f"LogicalH {self._block._name}[{self._index}]"
+
+class LogicalT(LogicalGate):
+    """Logical T gate."""
+
+    def __init__(self, block: CodeBlock, index: int):
+        super().__init__("T", (block, index))
+
+
+class LogicalReset(LogicalGate):
+    """Reset of a logical qubit to logical 0."""
+
+    def __init__(self, block: CodeBlock, index: int):
+        super().__init__("Reset", (block, index))
 
 
 class LogicalCNOT(LogicalGate):
-    """Logical CNOT gate between two logical qubits.
-
-    The control and target qubits may reside in different code blocks.
-
-    Args:
-        control_block: Code block containing the control logical qubit.
-        control_index: Zero-based index of the control logical qubit.
-        target_block: Code block containing the target logical qubit.
-        target_index: Zero-based index of the target logical qubit.
-    """
+    """Logical CNOT gate between two logical qubits, in one block or in two."""
 
     def __init__(
         self,
@@ -209,389 +115,256 @@ class LogicalCNOT(LogicalGate):
         target_block: CodeBlock,
         target_index: int,
     ):
-        super().__init__("CNOT")
-        self._control_block = control_block
-        self._target_block = target_block
-        self._control_index = control_index
-        self._target_index = target_index
-
-    def __repr__(self):
-        return f"LogicalCNOT {self._control_block._name}[{self._control_index}], {self._target_block._name}[{self._target_index}]"
-
-
-class LogicalT(LogicalGate):
-    """Logical T gate applied to a single logical qubit.
-
-    The T gate is a non-Clifford gate typically realized via magic state
-    injection at the logical level.
-
-    Args:
-        block: The code block containing the target logical qubit.
-        index: Zero-based index of the logical qubit within *block*.
-    """
-
-    def __init__(self, block: CodeBlock, index: int):
-        super().__init__("T")
-        self._block = block
-        self._index = index
-
-    def __repr__(self):
-        return f"LogicalT {self._block._name}[{self._index}]"
-
-
-class InjectT(LogicalGate):
-    """Inject a distilled magic T state into a logical qubit.
-
-    Consumes a previously prepared magic-T handle and teleports the
-    encoded T state into the destination logical qubit.
-
-    Args:
-        dest_block: Code block containing the destination logical qubit.
-        dest_index: Zero-based index of the destination logical qubit.
-        magic_T_handle: Identifier of the magic-T resource produced by
-            a distillation protocol.
-    """
-
-    def __init__(self, dest_block: CodeBlock, dest_index: int, magic_T_handle: str):
-        super().__init__("InjectT")
-        self._dest_block = dest_block
-        self._dest_index = dest_index
-        self._magic_T_handle = magic_T_handle
-
-    def __repr__(self):
-        return f"InjectT {self._dest_block._name}[{self._dest_index}], {self._magic_T_handle}"
+        super().__init__(
+            "CNOT", (control_block, control_index), (target_block, target_index)
+        )
 
 
 class LogicalMeasure(LogicalGate):
-    """Destructive measurement of a logical qubit in the Z basis.
-
-    The measurement outcome is stored in a classical register addressed
-    by *cindex*.
-
-    .. note::
-        Currently only logical-Z measurement is supported.  More general
-        logical measurements (e.g., MXX, MZX) are planned.
-
-    Args:
-        block: Code block containing the logical qubit to measure.
-        cindex: Index of the classical bit that receives the outcome.
-        index: Zero-based index of the logical qubit within *block*.
-    """
+    """Destructive measurement of logical Z. The outcome goes to classical bit *cindex*."""
 
     def __init__(self, block: CodeBlock, cindex: int, index: int):
-        super().__init__("Measure")
-        self._block = block
+        super().__init__("Measure", (block, index))
         self._cindex = cindex
-        self._index = index
-
-    @property
-    def index(self) -> int:
-        """int: Zero-based logical qubit index within the code block."""
-        return self._index
-
-    @property
-    def block(self) -> CodeBlock:
-        """CodeBlock: The code block containing the measured qubit."""
-        return self._block
 
     @property
     def cindex(self) -> int:
-        """int: Classical register index for the measurement outcome."""
+        """Index of the classical bit."""
         return self._cindex
 
-    def __repr__(self):
-        return f"c[{self._cindex}] = LogicalMeasure {self._block._name}[{self._index}]"
+    def __repr__(self) -> str:
+        return f"c[{self._cindex}] = {super().__repr__()}"
 
 
-class LogicalReset(LogicalGate):
-    """Reset a logical qubit to the logical |0> state.
+class DistillT(LogicalGate):
+    """15-to-1 distillation of a T state at distance *d*, known afterwards by its handle."""
 
-    Args:
-        block: Code block containing the logical qubit to reset.
-        index: Zero-based index of the logical qubit within *block*.
-    """
+    def __init__(self, magic_T_handle: str, d: int):
+        super().__init__("Distill")
+        self._magic_T_handle = magic_T_handle
+        self._d = d
 
-    def __init__(self, block: CodeBlock, index: int):
-        super().__init__("Reset")
-        self._block = block
-        self._index = index
+    def __repr__(self) -> str:
+        return f"{self._magic_T_handle} = Distill15to1_T[d={self._d}]"
 
-    @property
-    def index(self) -> int:
-        """int: Zero-based logical qubit index within the code block."""
-        return self._index
 
-    @property
-    def block(self) -> CodeBlock:
-        """CodeBlock: The code block containing the qubit to reset."""
-        return self._block
+class InjectT(LogicalGate):
+    """T gate on a logical qubit by teleportation. It uses up the T state of the handle."""
 
-    def __repr__(self):
-        return f"LogicalReset {self._block._name}[{self._index}]"
+    def __init__(self, dest_block: CodeBlock, dest_index: int, magic_T_handle: str):
+        super().__init__("InjectT", (dest_block, dest_index))
+        self._magic_T_handle = magic_T_handle
+
+    def __repr__(self) -> str:
+        return f"InjectT {self._names()}, {self._magic_T_handle}"
 
 
 class LogicalCircuit:
-    """Ordered container of code blocks and logical gates.
+    """Code blocks and a list of logical gates, checked when they are added."""
 
-    A ``LogicalCircuit`` collects :class:`CodeBlock` declarations and
-    a sequence of :class:`LogicalGate` operations that act on logical
-    qubits within those blocks.  Gate compatibility (qubit index within
-    range) is validated on insertion.
-    """
-
-    def __init__(self):
+    def __init__(self) -> None:
         self.gates: list[LogicalGate] = []
-        self._blocks: list[CodeBlock] = []
-        self._qec_types: list[str] = []
         self._qec_type_names: list[str] = []
+        self._blocks: dict[str, CodeBlock] = {}
         self._MGT_handles: list[str] = []
 
     def add_qec_type(self, qec_type: str) -> None:
-        """Register a QEC code family name (e.g., ``"surface"``).
-
-        Args:
-            qec_type: Code family identifier used during parsing.
-        """
-        self._qec_types.append(qec_type)
+        """Declare a code family, for example ``"surface"``."""
         self._qec_type_names.append(qec_type)
 
-    def add_MGT_handle(self, handle: str) -> None:
-        """Register a magic-T state handle for use with :class:`InjectT`.
-
-        Args:
-            handle: Unique identifier for the magic-T resource.
-        """
-        self._MGT_handles.append(handle)
-
     def add_block(self, block: CodeBlock) -> None:
-        """Add a code block to the circuit.
-
-        Args:
-            block: The :class:`CodeBlock` instance to register.
-        """
-        self._blocks.append(block)
-
-    def add_gate(self, gate: LogicalGate) -> None:
-        """Validate and append a logical gate to the circuit.
-
-        Checks that all qubit indices referenced by *gate* are within the
-        valid range of their respective code blocks before appending.
-
-        Args:
-            gate: The :class:`LogicalGate` to add.
+        """Add a code block.
 
         Raises:
-            ValueError: If a qubit index exceeds the number of logical
-                qubits in its code block, or if the gate type is
-                unsupported, or if an ``InjectT`` references an
-                unregistered magic-T handle.
+            ValueError: If there is a block of this name.
         """
-        if gate.type in ("H", "T", "Measure", "Reset"):
-            # Single-qubit gates
-            if gate._index >= gate._block._k:  # type: ignore[attr-defined]
-                raise ValueError(
-                    f"Index {gate._index} out of range for block {gate._block._name} with {gate._block._k} logical qubits."
-                )  # type: ignore[attr-defined]
-            self.gates.append(gate)
-        elif gate.type == "CNOT":
-            # Two-qubit gates
-            if gate._control_index >= gate._control_block._k:  # type: ignore[attr-defined]
-                raise ValueError(
-                    f"Control index {gate._control_index} out of range for block {gate._control_block._name} with {gate._control_block._k} logical qubits."
-                )  # type: ignore[attr-defined]
-            if gate._target_index >= gate._target_block._k:  # type: ignore[attr-defined]
-                raise ValueError(
-                    f"Target index {gate._target_index} out of range for block {gate._target_block._name} with {gate._target_block._k} logical qubits."
-                )  # type: ignore[attr-defined]
-            self.gates.append(gate)
-        elif gate.type == "InjectT":
-            if gate._dest_index >= gate._dest_block._k:  # type: ignore[attr-defined]
-                raise ValueError(
-                    f"Index {gate._dest_index} out of range for block {gate._dest_block._name} with {gate._dest_block._k} logical qubits."
-                )  # type: ignore[attr-defined]
-            if gate._MGT_handle not in self._MGT_handles:  # type: ignore[attr-defined]
-                raise ValueError(f"Magic T handle {gate._MGT_handle} not recognized.")  # type: ignore[attr-defined]
-            self.gates.append(gate)
-        else:
-            raise ValueError(f"Unsupported gate type: {gate.type}")
+        if block._name in self._blocks:
+            raise ValueError(f"There are two blocks {block._name}.")
+        self._blocks[block._name] = block
 
-    def __repr__(self):
-        output = ""
+    def add_MGT_handle(self, handle: str) -> None:
+        """Declare a T state from elsewhere, for one :class:`InjectT`."""
+        self._MGT_handles.append(handle)
+
+    def add_gate(self, gate: LogicalGate) -> None:
+        """Append a gate.
+
+        Raises:
+            ValueError: If a logical qubit does not exist, if a CNOT has twice the same one,
+                or if the T state of an ``InjectT`` does not exist or is used up.
+        """
+        for block, index in gate.qubits:
+            if index not in range(block._k):
+                raise ValueError(
+                    f"Index {index} out of range for block {block._name} "
+                    f"with {block._k} logical qubits."
+                )
+        if len(set(gate.qubits)) < len(gate.qubits):
+            raise ValueError(f"{gate!r} uses the same logical qubit twice.")
+        if isinstance(gate, DistillT):
+            self.add_MGT_handle(gate._magic_T_handle)
+        if isinstance(gate, InjectT):
+            if gate._magic_T_handle not in self._MGT_handles:
+                raise ValueError(
+                    f"There is no T state {gate._magic_T_handle}, or it is already used."
+                )
+            self._MGT_handles.remove(gate._magic_T_handle)
+        self.gates.append(gate)
+
+    def program(
+        self,
+        rounds: int | None = None,
+        families: Mapping[str, Callable[[int], CheckMatrices]] | None = None,
+        **settings: Any,
+    ) -> Program:
+        """The circuit on real blocks of codes, for `logical_error_rate`, `diagnose` and `compare`.
+
+        Every block begins in logical 0. The gates are transversal, and after each of them the checks of
+        all blocks are measured. As in every `Program`, the detectors and the products of outcomes that
+        are certain are found, the gates are proved, and a block that is not measured is tested at the end.
+
+        Args:
+            rounds: So often are the checks measured after every gate. By default the largest distance.
+            families: What the code families are, as functions of the distance:
+                ``{"mine": codes.color_code}``. Known are "surface" (with d^2 data qubits, or with
+                d^2 + (d - 1)^2), "color" and "toric".
+            settings: For `Program`, such as ``scheme="flag"``.
+
+        Raises:
+            ValueError: If a gate has no transversal form on these blocks, or if it is a T gate.
+        """
+        from ..logical import Program
+
+        program = Program(**settings)
+        codes = {name: _code(block, families or {}) for name, block in self._blocks.items()}
+        rounds = max((b._d for b in self._blocks.values()), default=1) if rounds is None else rounds
+        now = {name: program.block(code, "0", name) for name, code in codes.items()}
+        fresh = set(now)
+        if now:
+            program.idle(rounds)
         for gate in self.gates:
-            output += repr(gate) + "\n"
-        return output
+            try:
+                if isinstance(gate, (LogicalT, DistillT, InjectT)):
+                    raise ValueError("a T gate has no program yet. docs/logical.md and docs/cultivation.md say how T states are made and tested")
+                names = [block._name for block, _ in gate.qubits]
+                if many := [name for name in names if codes[name].k > 1]:
+                    raise ValueError(f"{many[0]} has several logical qubits, and a transversal gate acts on all of them: write a Program for this")
+                if isinstance(gate, LogicalReset):
+                    if names[0] in fresh:
+                        continue
+                    if names[0] in now:
+                        raise ValueError(f"{names[0]} is still in use: measure it before the reset")
+                    now[names[0]] = program.block(codes[names[0]], "0", names[0])
+                    fresh.add(names[0])
+                elif gone := [name for name in names if name not in now]:
+                    raise ValueError(f"{gone[0]} was measured: reset it before it is used again")
+                elif isinstance(gate, LogicalMeasure):
+                    program.measure(now.pop(names[0]), "Z")
+                    continue
+                elif isinstance(gate, LogicalH):
+                    program.h(now[names[0]])
+                    if not _same(now[names[0]].code, codes[names[0]]):
+                        program.turn(now[names[0]])
+                else:
+                    program.cx(*(now[name] for name in names))
+                fresh -= set(names) if not isinstance(gate, LogicalReset) else set()
+                program.idle(rounds)
+            except ValueError as error:
+                raise ValueError(f"{gate!r}: {error}") from None
+        return program
+
+    def __repr__(self) -> str:
+        return "".join(f"{gate!r}\n" for gate in self.gates)
+
+
+def _code(block: CodeBlock, families: Mapping[str, Callable[[int], CheckMatrices]]) -> CheckMatrices:
+    """The code of a block: the one of its family with this distance and these numbers of qubits."""
+    from .. import codes
+
+    known = {"surface": (codes.surface_code, codes.planar_code), "color": (codes.color_code,), "toric": (codes.toric_code,)}
+    makers = (families[block._type],) if block._type in families else known.get(block._type, ())
+    if not makers:
+        raise ValueError(f"the code family {block._type} is unknown: give it as families={{{block._type!r}: a function of the distance}}")
+    found = [make(block._d) for make in makers]
+    if same := [code for code in found if (code.n, code.k) == (block._n, block._k)]:
+        return same[0]
+    sizes = " or ".join(f"[{code.n},{code.k},{block._d}]" for code in found)
+    raise ValueError(f"there is no code {block!r} in the family {block._type}: at this distance it has {sizes}")
+
+
+def _same(a: CheckMatrices, b: CheckMatrices) -> bool:
+    return bool(a.hx.shape == b.hx.shape and (a.hx == b.hx).all() and (a.hz == b.hz).all())
+
+
+_QUBIT = r"(\w+)\s*\[\s*(\d+)\s*\]"
+_BLOCK = re.compile(r"(\w+)\s+(\w+)\s*\[\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\]")
+_STATEMENTS = {
+    "Type": re.compile(r"Type\s+(\w+)"),
+    "Gate": re.compile(rf"Logical(H|T|Reset)\s+{_QUBIT}"),
+    "CNOT": re.compile(rf"LogicalCNOT\s+{_QUBIT}\s*,\s*{_QUBIT}"),
+    "Measure": re.compile(rf"c\s*\[\s*(\d+)\s*\]\s*=\s*LogicalMeasure\s+{_QUBIT}"),
+    "Distill": re.compile(r"(\w+)\s*=\s*Distill15to1_T\s*\[\s*d\s*=\s*(\d+)\s*\]"),
+    "InjectT": re.compile(rf"InjectT\s+{_QUBIT}\s*,\s*(\w+)"),
+}
 
 
 class LogicalParser:
-    """Parser that converts a text description into a :class:`LogicalCircuit`.
+    """Reads the text form of a :class:`LogicalCircuit`. See the top of this module.
 
-    The input language supports three kinds of statements:
-
-    * **Type declarations** -- ``Type surface``
-    * **Block definitions** -- ``surface q1 [13,1,3]``
-    * **Gate instructions** -- ``LogicalH q1[0]``,
-      ``LogicalCNOT q1[0], q2[0]``, ``InjectT q1[0], t0``,
-      ``c[0] = LogicalMeasure q1[0]``
-
-    Lines may contain ``#``-style comments.  Blank lines are ignored.
-
-    Example::
-
-        Type surface
-        surface q1 [13,1,3]
-        surface q2 [13,1,3]
-        LogicalH q1[0]
-        LogicalCNOT q1[0], q2[0]
-        c[1] = LogicalMeasure q1[0]
-        c[2] = LogicalMeasure q2[0]
+    There is one statement per line; ``#`` starts a comment. Further gates are ``LogicalT``
+    and ``LogicalReset``.
     """
-
-    # Patterns defined at class level to avoid AttributeError
-    _index_re = re.compile(r"(\w+)\[(\d+)\]")
-    _triplet_re = re.compile(r"\[(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\]")
-    _param_re = re.compile(r"\[(\w+)\s*=\s*(\d+)\]")  # For [d=25]
-
-    def __init__(self):
-        self._qec_types: list[str] = []
-        self._qec_type_names: list[str] = []
-        self._blocksmap: dict[str, CodeBlock] = {}
-
-    def _parse_indexed(self, text: str) -> tuple[str, int]:
-        """Extract a name and integer index from an indexed reference.
-
-        Args:
-            text: String of the form ``"name[index]"`` (e.g., ``"q1[0]"``).
-
-        Returns:
-            A ``(name, index)`` tuple.
-
-        Raises:
-            ValueError: If *text* does not match the expected pattern.
-        """
-        match = self._index_re.search(text)
-        if not match:
-            raise ValueError(f"Could not parse indexed reference: {text}")
-        return match.group(1), int(match.group(2))
 
     def parse(self, logical_circ_string: str) -> LogicalCircuit:
-        """Parse a circuit description string into a :class:`LogicalCircuit`.
-
-        Performs three sequential passes over the input:
-
-        1. **Type declarations** -- registers QEC code family names.
-        2. **Block definitions** -- creates :class:`CodeBlock` instances.
-        3. **Gate instructions** -- creates and validates logical gates.
-
-        Args:
-            logical_circ_string: Multi-line circuit description in the
-                logical circuit language.
-
-        Returns:
-            A fully populated :class:`LogicalCircuit` instance.
+        """Read a program.
 
         Raises:
-            ValueError: If an indexed reference cannot be parsed, or if
-                an unsupported gate operation is encountered.
+            ValueError: With the line, if a statement is not known or not valid.
         """
         circuit = LogicalCircuit()
-        # Remove comments and empty lines
-        lines = []
-        for raw_line in logical_circ_string.strip().split("\n"):
-            clean_line = raw_line.split("#")[0].strip()
-            if clean_line:
-                lines.append(clean_line)
-
-        # Pass 1: Types
-        for line in lines:
-            parts = line.split()
-            if parts[0] == "Type":
-                circuit.add_qec_type(parts[1])
-
-        # Pass 2: Block Definitions
-        for line in lines:
-            parts = line.split()
-            if parts[0] in circuit._qec_type_names:
-                qec_type = parts[0]
-                block_name = parts[1]
-                # Use regex to find [n,k,d]
-                triplet_match = self._triplet_re.search(line)
-                if triplet_match:
-                    n, k, d = map(int, triplet_match.groups())
-                    block = CodeBlock(qec_type, block_name, n, k, d)
-                    self._blocksmap[block_name] = block
-                    circuit.add_block(block)
-
-        # Pass 3: Gates and Assignments
-        for line in lines:
-            parts = line.replace(
-                ",", " "
-            ).split()  # Replace comma with space for easy splitting
-            if parts[0] in circuit._qec_type_names or parts[0] == "Type":
-                continue
-
-            # Case 1: Assignment (e.g., c[0] = LogicalMeasure q1[0])
-            if "=" in line:
-                lhs, rhs_full = line.split("=", 1)
-                lhs_parts = lhs.strip().split()
-                rhs_parts = rhs_full.strip().split()
-
-                # Check for classical assignment
-                if lhs_parts[0].startswith("c["):
-                    c_name, c_idx = self._parse_indexed(lhs_parts[0])
-                    gate_op = rhs_parts[0]
-
-                    if gate_op == "LogicalMeasure":
-                        b_name, b_idx = self._parse_indexed(rhs_parts[1])
-                        circuit.add_gate(
-                            LogicalMeasure(self._blocksmap[b_name], c_idx, b_idx)
-                        )
-
-                    else:
-                        raise ValueError(
-                            f"Unsupported gate operation in assignment: {gate_op}"
-                        )
-
-            # Case 2: In-place Gates (e.g., InjectT q1[0], t0)
-            else:
-                gate_type = parts[0]
-                if gate_type == "LogicalH":
-                    name, idx = self._parse_indexed(parts[1])
-                    circuit.add_gate(LogicalH(self._blocksmap[name], idx))
-
-                elif gate_type == "LogicalCNOT":
-                    ctrl_name, ctrl_idx = self._parse_indexed(parts[1])
-                    tgt_name, tgt_idx = self._parse_indexed(parts[2])
-                    circuit.add_gate(
-                        LogicalCNOT(
-                            self._blocksmap[ctrl_name],
-                            ctrl_idx,
-                            self._blocksmap[tgt_name],
-                            tgt_idx,
-                        )
-                    )
-
-                elif gate_type == "InjectT":
-                    dest_name, dest_idx = self._parse_indexed(parts[1])
-                    handle = parts[2]
-                    circuit.add_gate(
-                        InjectT(self._blocksmap[dest_name], dest_idx, handle)
-                    )
-
+        for number, line in enumerate(logical_circ_string.splitlines(), 1):
+            line = line.split("#")[0].strip()
+            if line:
+                try:
+                    self._read(line, circuit)
+                except ValueError as error:
+                    raise ValueError(f"Line {number}, '{line}': {error}") from None
         return circuit
 
+    def _read(self, line: str, circuit: LogicalCircuit) -> None:
+        found = {
+            kind: match
+            for kind, r in _STATEMENTS.items()
+            if (match := r.fullmatch(line))
+        }
+        if not found:
+            block = _BLOCK.fullmatch(line)
+            if block is None:
+                raise ValueError("this is not a statement of LogicQ.")
+            family, name, *numbers = block.groups()
+            if family not in circuit._qec_type_names:
+                raise ValueError(f"the code family {family} is not declared.")
+            circuit.add_block(CodeBlock(family, name, *map(int, numbers)))
+            return
 
-if __name__ == "__main__":
-    parser = LogicalParser()
+        def qubit(name, index):
+            if name not in circuit._blocks:
+                raise ValueError(f"there is no block {name}.")
+            return circuit._blocks[name], int(index)
 
-    logical_circ_str = """
-    Type surface
-    surface q1 [13,1,3]
-    surface q2 [13,1,3]
-    LogicalH q1[0]
-    LogicalCNOT q1[0], q2[0]
-    c[1] = LogicalMeasure q1[0]
-    c[2] = LogicalMeasure q2[0]
-    """
-
-    logical_circuit = parser.parse(logical_circ_str)
-    print(logical_circuit)
+        ((kind, match),) = found.items()
+        words = match.groups()
+        if kind == "Type":
+            circuit.add_qec_type(words[0])
+        elif kind == "Gate":
+            gates = {"H": LogicalH, "T": LogicalT, "Reset": LogicalReset}
+            circuit.add_gate(gates[words[0]](*qubit(*words[1:])))
+        elif kind == "CNOT":
+            circuit.add_gate(LogicalCNOT(*qubit(*words[:2]), *qubit(*words[2:])))
+        elif kind == "Measure":
+            block, index = qubit(*words[1:])
+            circuit.add_gate(LogicalMeasure(block, int(words[0]), index))
+        elif kind == "Distill":
+            circuit.add_gate(DistillT(words[0], int(words[1])))
+        else:
+            circuit.add_gate(InjectT(*qubit(*words[:2]), words[2]))

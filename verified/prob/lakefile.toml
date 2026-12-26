@@ -1,0 +1,18 @@
+name = "scaler-prob"
+version = "0.1.0"
+defaultTargets = ["ScalerProb"]
+
+[leanOptions]
+autoImplicit = false
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.29.1"
+
+[[require]]
+name = "scaler-core"
+path = "../core"
+
+[[lean_lib]]
+name = "ScalerProb"

@@ -1,0 +1,34 @@
+{"paper": "2409.17595", "items": [
+  {"name": "Cultivation at distance 3, states S and Z", "source": "assets/stats.csv at zenodo.org/records/13777072: inject[unitary]+cultivate, decoder perfectionist for p <= 0.002 and S, else twirl_intercept. Shots are those without an alarm", "points": [
+   {"state": "S", "p": 0.0005, "value": 4.000479e-08, "shots": 25646926717, "failures": 1026},
+   {"state": "S", "p": 0.001, "value": 3.422892e-07, "shots": 3006229654, "failures": 1029},
+   {"state": "S", "p": 0.002, "value": 2.845631e-06, "shots": 351415893, "failures": 1000},
+   {"state": "S", "p": 0.003, "value": 1.06347e-05, "shots": 94784081, "failures": 1008},
+   {"state": "S", "p": 0.005, "value": 5.347358e-05, "shots": 21094529, "failures": 1128},
+   {"state": "S", "p": 0.01, "value": 0.0006706676, "shots": 1908546, "failures": 1280},
+   {"state": "Z", "p": 0.001, "value": 2.868816e-07, "shots": 3503187158, "failures": 1005},
+   {"state": "Z", "p": 0.002, "value": 2.396517e-06, "shots": 438553168, "failures": 1051},
+   {"state": "Z", "p": 0.003, "value": 8.862101e-06, "shots": 113065737, "failures": 1002},
+   {"state": "Z", "p": 0.005, "value": 5.05712e-05, "shots": 20940772, "failures": 1059},
+   {"state": "Z", "p": 0.01, "value": 0.0005991247, "shots": 2198207, "failures": 1317}]},
+  {"name": "Cultivation at distance 3, state T", "source": "assets/stats.csv at zenodo.org/records/13777072: inject[unitary]+cultivate, decoder vec_intercept_t. Shots are those without an alarm", "points": [
+   {"state": "T", "p": 0.001, "value": 9.731124e-07, "shots": 347339102, "failures": 338},
+   {"state": "T", "p": 0.002, "value": 5.859292e-06, "shots": 265390443, "failures": 1555},
+   {"state": "T", "p": 0.003, "value": 1.813174e-05, "shots": 55151891, "failures": 1000},
+   {"state": "T", "p": 0.005, "value": 8.752118e-05, "shots": 11425806, "failures": 1000},
+   {"state": "T", "p": 0.007, "value": 0.0002599475, "shots": 3846930, "failures": 1000},
+   {"state": "T", "p": 0.01, "value": 0.0009100307, "shots": 1098864, "failures": 1000}]},
+  {"name": "The circuits of the authors, distance 3 and 5, state S", "source": "assets/stats.csv at zenodo.org/records/13777072, as in stimprograms/cultivation/counts.csv. Shots are those without an alarm", "points": [
+   {"injection": "bell", "d": 3, "p": 0.0005, "value": 4.913031e-08, "shots": 20516865759, "failures": 1008},
+   {"injection": "bell", "d": 3, "p": 0.001, "value": 3.920206e-07, "shots": 2946273442, "failures": 1155},
+   {"injection": "bell", "d": 3, "p": 0.002, "value": 3.253949e-06, "shots": 307318877, "failures": 1000},
+   {"injection": "teleport", "d": 3, "p": 0.0005, "value": 7.27606e-08, "shots": 13977345247, "failures": 1017},
+   {"injection": "teleport", "d": 3, "p": 0.001, "value": 5.791884e-07, "shots": 1800795754, "failures": 1043},
+   {"injection": "teleport", "d": 3, "p": 0.002, "value": 4.810154e-06, "shots": 207893565, "failures": 1000},
+   {"injection": "unitary", "d": 5, "p": 0.0005, "value": 0.0, "shots": 379188308301, "failures": 0},
+   {"injection": "unitary", "d": 5, "p": 0.001, "value": 3.473117e-10, "shots": 143962902536, "failures": 50},
+   {"injection": "unitary", "d": 5, "p": 0.002, "value": 1.262556e-08, "shots": 20830759097, "failures": 263}]},
+  {"name": "Idling surface code", "source": "assets/stats.csv at zenodo.org/records/13777072: surface-code-memory, decoder pymatching-gap, no cutoff", "points": [
+   {"d": 11, "p": 0.001, "value": 6.179494e-06, "shots": 221053684, "failures": 1366},
+   {"d": 15, "p": 0.001, "value": 1.470226e-07, "shots": 47611718, "failures": 7}]}
+]}

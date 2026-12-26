@@ -1,0 +1,16 @@
+{"paper": "2505.23567", "items": [
+  {"name": "32 layers of random Clifford gates on four blocks", "source": "deep-clifford_experiments_lom_decoder/output_MoMatching at github.com/MarcSerraPeralta/data-lom-decoders (arXiv:2505.13599), any of the four observables wrong", "points": [
+   {"rounds": 1, "d": 3, "p": 0.001, "value": 0.05964353, "shots": 1700000, "failures": 101394},
+   {"rounds": 1, "d": 5, "p": 0.001, "value": 0.009538286, "shots": 10500000, "failures": 100152},
+   {"rounds": 1, "d": 7, "p": 0.001, "value": 0.001358767, "shots": 50300000, "failures": 68346},
+   {"rounds": 1, "d": 9, "p": 0.001, "value": 0.0002520575, "shots": 50060000, "failures": 12618},
+   {"rounds": 2, "d": 3, "p": 0.001, "value": 0.08573065, "shots": 1240000, "failures": 106306},
+   {"rounds": 2, "d": 5, "p": 0.001, "value": 0.01132989, "shots": 8900000, "failures": 100836},
+   {"rounds": 2, "d": 7, "p": 0.001, "value": 0.001234898, "shots": 50060000, "failures": 61819},
+   {"rounds": 2, "d": 9, "p": 0.001, "value": 0.0001268839, "shots": 50030000, "failures": 6348},
+   {"rounds": 3, "d": 3, "p": 0.001, "value": 0.1124222, "shots": 900000, "failures": 101180},
+   {"rounds": 3, "d": 5, "p": 0.001, "value": 0.01408817, "shots": 7100000, "failures": 100026},
+   {"rounds": 3, "d": 7, "p": 0.001, "value": 0.001415575, "shots": 50080000, "failures": 70892},
+   {"rounds": 3, "d": 9, "p": 0.001, "value": 0.0001344797, "shots": 50015000, "failures": 6726}
+  ]}
+]}

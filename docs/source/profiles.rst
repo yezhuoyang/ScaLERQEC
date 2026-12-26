@@ -1,82 +1,101 @@
-Profile once, evaluate many physical error rates
-===============================================
+Measure once, know the logical error rate at every noise strength
+=================================================================
 
-For uniform independent single-qubit depolarizing noise and a fixed decoder,
-the conditional logical failure probabilities at each fault weight do not
-depend on the physical error probability p. ScaLER 1.1 separates this expensive
-profiling step from inexpensive binomial reweighting::
+The logical error rate is a sum over the number n of faults in a shot::
+
+   LER = sum over n of P(n faults) f(n),      f(n) = P(failure | n faults)
+
+The strength of the noise only changes how often n faults occur. How many of these shots fail does not depend on it, as
+long as the decoder stays the same. So it is enough to measure f(n) once. A profile keeps the result, with its errors:
+
+.. code-block:: python
 
    import numpy as np
-   from scalerqec.Stratified import Scaler, LERProfile
+   from scalerqec import LERProfile, Scaler
 
    scaler = Scaler(time_budget=60)
-   profile = scaler.profile_from_file(
-       "surface3.stim", codedistance=3, decoder_reference_p=0.001,
-   )
+   profile = scaler.profile_from_file("stimprograms/surface/surface3", codedistance=3, decoder_reference_p=0.001)
    profile.save("surface3-profile.json")
 
    p = np.geomspace(1e-5, 0.02, 100)
-   ler = profile.evaluate(p)         # no compilation, decoding, sampling, or fitting
+   curve = profile.curve(p)           # curve.ler, with the 95 % interval from curve.low to curve.high
    ax = profile.plot(p)
-   ax.figure.savefig("ler-vs-p.pdf", bbox_inches="tight")
+   ax.figure.savefig("ler-vs-p.pdf")
 
-   restored = LERProfile.load("surface3-profile.json")
-   print(restored.evaluate(0.0005))   # scalar result; arrays retain their shape
+   profile = LERProfile.load("surface3-profile.json")
+   print(profile.evaluate(0.0005))    # one number; an array of p gives an array of the same shape
 
-A profile can also be extracted after an existing single-p calculation using
-``scaler.get_profile()``. The convenience method
-``calculate_LER_curve_from_file(filepath, p_values, codedistance)`` profiles
-once and returns a ``LERCurve``. Keep the profile object or save it to reuse
-the calculation across processes.
+To evaluate takes no samples. ``Scaler.calculate_LER_curve_from_file(circuit, p_values)`` does both steps, and
+``Scaler.get_profile()`` returns the profile behind the last logical error rate.
 
-Scientific scope
+What is measured
 ----------------
 
-The input circuit must be noiseless and have exactly one logical observable,
-index 0. ScaLER inserts SID faults before each normalized primitive gate or
-measurement, excluding resets. ``REPEAT`` blocks and multi-target instructions
-are normalized. Unsupported instructions, explicit noise, classical controls,
-inverted measurements, and multiple observables fail with an explanatory error.
-General nonuniform or correlated noise requires a different weighting scheme.
+``profile_from_file`` measures f(n) with the ladder of :mod:`scalerqec.rare`, from the smallest number of faults that can
+fail up to the numbers that matter at 20 times ``decoder_reference_p``, so that the results are good from a hundredth to
+20 times this p. For circuits with up to 10 detectors and observables that matter, f(n) is computed exactly. No f(n) is
+taken to be zero because of the distance of the code: ``codedistance`` is for the remarks in the output, and it tells
+where the fitted curve begins if nothing else does.
 
-``decoder_reference_p`` specifies the physical probability used to construct
-the fixed PyMatching decoder; it is not a restriction on the p values that can
-be evaluated. A custom ``decode_batch`` decoder can be supplied to ``Scaler``.
-The profile does not serialize decoder code and does not retune the decoder
-when evaluating another p. A threshold plot made this way describes a family
-of fixed decoders. It must not be labeled as a p-retuned decoder experiment.
+There is a limit of 4000 faults per shot. If 20 times ``decoder_reference_p`` means more than that, the range ends earlier:
+``profile.max_p`` tells where. If there are more at ``decoder_reference_p`` itself, the circuit is refused.
 
-``codedistance`` is the circuit-level distance for the circuit and decoder,
-not necessarily the nominal code distance. It supplies the assumption that
-weights up to floor((d-1)/2) have zero failure probability.
+A large code needs more time for a profile than for one logical error rate, because the ladder has to begin where failures are
+frequent, at much stronger noise. For a surface code with d = 17 and 51 rounds at p = 0.001, three minutes were not enough:
+the program asked for ten. If the time is too short, there is no profile, and an error says how much more is needed at least.
 
-All N+1 binomial weights are integrated, without a normal approximation or
-five-sigma cutoff. Temporary arrays are chunked. The stored conditional rates
-are the coefficients in the binomial/Bernstein representation; conversion to
-dense monomial coefficients is unnecessary and often numerically ill-conditioned.
+n counts the fault *events* that the decoder or an observable can notice. With matching, a surface code notices about half of all
+faults.
 
-Model diagnostics and uncertainty
----------------------------------
+The decoder is made for ``decoder_reference_p`` and is not changed. A curve over p therefore belongs to one fixed decoder.
+If your decoder knows p, it can do better far away from the reference: at p = 1e-4, a decoder that is made for p = 0.01
+gives the surface code with d = 5 three times the logical error rate of the right one.
 
-``profile.curve(p)`` returns the total LER, ``modeled_ler`` (the contribution
-from weights supplied by the model), and ``modeled_probability_mass`` (their
-binomial mass). ``profile.sample_counts``, ``failure_counts`` and
-``modeled_weights`` preserve the underlying evidence. Metadata records the
-circuit hash, package version, distance assumption, model parameters, decoder
-class, and decoder reference probability.
+Other noise
+-----------
 
-These diagnostics are not confidence intervals. Measured rates have sampling
-uncertainty; zero observed failures do not establish zero probability.
-Extrapolation has unquantified systematic error that is not bounded by a high
-R-squared or by repeatability. A 0.5 S-curve asymptote is not universal at high
-fault weights. Evaluation is numerically supported throughout [0,1], but
-scientific accuracy must be checked at representative p values with direct
-sampling or exact enumeration, especially where model contributions dominate.
+For uniform depolarizing noise, a change of p multiplies the rates of all faults by the same factor. This is only roughly
+true for other noise models. Their profiles do not accept p, but ``scale``, a factor for all rates of the noise that was
+measured:
 
-See `the paper <https://arxiv.org/pdf/2602.04921>`_, equations 2-4 and section 9.
+.. code-block:: python
 
-API
----
+   from scalerqec import SI1000NoiseModel
+
+   profile = scaler.profile_from_file("stimprograms/surface/surface3", noise=SI1000NoiseModel(0.001))
+   print(profile.evaluate(scale=[1, 0.5, 0.1]))
+
+With ``decoder_reference_p=None`` and without ``noise``, the noise that is written in the circuit is measured.
+
+Errors
+------
+
+``curve`` returns the interval of every value. It contains the errors of the samples and of everything that was not
+measured:
+
+* ``modeled_ler`` is the part of the value for which f(n) was not measured but taken from the fitted S-curve, or
+  interpolated if there is no curve. ``modeled_probability_mass`` is the probability of these n. ``evaluate`` warns if
+  this part is larger than a tenth, and ``plot`` draws the line dashed.
+* ``evaluate`` and ``plot`` refuse noise that is so strong that numbers of faults matter for which there is no entry.
+  ``profile.max_p`` and ``profile.max_scale`` say where this begins; ``curve`` adds their weight to ``high``.
+* ``evaluate`` warns if the ends of the interval differ by more than a factor of 10.
+
+One thing is in the interval only if it is less than a tenth of the value: failures with fewer faults than all that were met.
+If nothing excludes them (for matching, the circuit tells how many faults it takes), ``possible`` is what they could add, a
+95 % limit. The weaker the noise, the more they matter. If it is more than a tenth, ``evaluate`` warns, and ``plot`` shows it as
+a second, lighter band.
+
+``profile.conditional_ler`` is f(n), ``profile.interval`` its 95 % intervals, ``profile.modeled_weights`` says which values
+were not measured, and ``profile.metadata`` names the circuit (by its SHA-256), noise, decoder and method. Its entry
+"sources" says how every f(n) was found.
+
+Files of version 1.1 can still be loaded. Their f(w) belong to numbers w of faulty places. If they contain values from the
+S-curve of that version, the intervals are wide, because these values can be wrong by large factors.
+
+``profile.to_polynomial()`` writes the logical error rate for uniform noise as a polynomial in p.
+
+Classes
+-------
 
 .. automodule:: scalerqec.Stratified.profile
-   :members:
+   :members: LERProfile, LERCurve

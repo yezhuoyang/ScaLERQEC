@@ -1,0 +1,40 @@
+{"paper": "2312.08813", "items": [
+  {"name": "Surface code with circuit noise, plain matching", "source": "stats.csv in stats.zip at zenodo.org/records/10375289, surface_code_X and surface_code_Z, decoder pymatching. Probabilities per shot", "points": [
+   {"d": 3, "basis": "X", "value": 0.007071004, "shots": 146231, "failures": 1034},
+   {"d": 3, "basis": "Z", "value": 0.007187221, "shots": 280637, "failures": 2017},
+   {"d": 5, "basis": "X", "value": 0.001280318, "shots": 784961, "failures": 1005},
+   {"d": 5, "basis": "Z", "value": 0.001483975, "shots": 1377382, "failures": 2044},
+   {"d": 7, "basis": "X", "value": 0.0002287529, "shots": 8218476, "failures": 1880},
+   {"d": 7, "basis": "Z", "value": 0.0002307915, "shots": 9272439, "failures": 2140},
+   {"d": 9, "basis": "X", "value": 3.200023e-05, "shots": 59718318, "failures": 1911},
+   {"d": 9, "basis": "Z", "value": 3.281123e-05, "shots": 63697703, "failures": 2090},
+   {"d": 11, "basis": "X", "value": 4.326316e-06, "shots": 190000000, "failures": 822},
+   {"d": 11, "basis": "Z", "value": 4.41e-06, "shots": 200000000, "failures": 882}
+  ]},
+  {"name": "Surface code with circuit noise, matching with correlations", "source": "stats.csv in stats.zip at zenodo.org/records/10375289, surface_code_X and surface_code_Z, decoder sparse_blossom_correlated. Probabilities per shot", "points": [
+   {"d": 3, "basis": "X", "value": 0.007187126, "shots": 153608, "failures": 1104},
+   {"d": 3, "basis": "Z", "value": 0.005856461, "shots": 352602, "failures": 2065},
+   {"d": 5, "basis": "X", "value": 0.0008519185, "shots": 1253641, "failures": 1068},
+   {"d": 5, "basis": "Z", "value": 0.0008220054, "shots": 2512149, "failures": 2065},
+   {"d": 7, "basis": "X", "value": 7.580699e-05, "shots": 25221948, "failures": 1912},
+   {"d": 7, "basis": "Z", "value": 7.812078e-05, "shots": 27367877, "failures": 2138},
+   {"d": 9, "basis": "X", "value": 6.352632e-06, "shots": 190000000, "failures": 1207},
+   {"d": 9, "basis": "Z", "value": 6.885e-06, "shots": 200000000, "failures": 1377}
+  ]},
+  {"name": "Surface code and repetition code with noisy checks", "source": "stats.csv in stats.zip at zenodo.org/records/10375289, phenom_surface_code and phenom_rep_code. Probabilities per shot", "points": [
+   {"code": "surface", "d": 3, "value": 0.05141663, "shots": 20577, "failures": 1058},
+   {"code": "surface", "d": 5, "value": 0.01634142, "shots": 63336, "failures": 1035},
+   {"code": "surface", "d": 7, "value": 0.003842614, "shots": 260760, "failures": 1002},
+   {"code": "surface", "d": 9, "value": 0.0008997399, "shots": 1133661, "failures": 1020},
+   {"code": "surface", "d": 11, "value": 0.0001668649, "shots": 6034821, "failures": 1007},
+   {"code": "repetition", "d": 3, "value": 0.004432717, "shots": 256953, "failures": 1139},
+   {"code": "repetition", "d": 5, "value": 0.0003281349, "shots": 3074955, "failures": 1009},
+   {"code": "repetition", "d": 7, "value": 1.764621e-05, "shots": 59276185, "failures": 1046},
+   {"code": "repetition", "d": 9, "value": 1.01e-06, "shots": 100000000, "failures": 101}
+  ]},
+  {"name": "Toric color code with fewer checks, plain matching", "source": "stats.csv in stats.zip at zenodo.org/records/10375289, phenom_ablated_toric_color_code, decoder pymatching. Probabilities per shot", "points": [
+   {"d": 6, "value": 0.151297, "shots": 6669, "failures": 1009},
+   {"d": 12, "value": 0.00538947, "shots": 195381, "failures": 1053},
+   {"d": 18, "value": 0.0001677901, "shots": 6204179, "failures": 1041}
+  ]}
+]}

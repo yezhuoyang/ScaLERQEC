@@ -689,3 +689,23 @@ OBSERVABLE_INCLUDE(0) rec[-1]
         assert len(circ_noisy.parityMatchGroup) == len(
             circ_noiseless.parityMatchGroup
         )
+
+
+class TestTextFile:
+    """Tests for read_circuit_from_file."""
+
+    def test_all_gates(self, tmp_path):
+        path = tmp_path / "circuit.txt"
+        path.write_text("NumberOfQubit 3\n\ncnot 1 2\nCZ 0 2\nH 0\nP 1\nX 2\nY 0\nZ 1\nM 0\nR 0\n")
+        circ = CliffordCircuit(0)
+        circ.read_circuit_from_file(path)
+        assert circ.qubitnum == 3
+        assert [str(g) for g in circ.gatelists] == ["CNOT[1,2]", "CZ[0,2]", "H[0]", "P[1]", "X[2]", "Y[0]", "Z[1]", "M0[0]", "R[0]"]
+        assert str(circ.stimcircuit).split() == "CX 1 2 CZ 0 2 H 0 S 1 X 2 Y 0 Z 1 M 0 R 0".split()
+
+    @pytest.mark.parametrize("line", ["H 0 1", "H", "cnot 1", "cnot 1 2 3", "H -1", "h 0", "T 0", "CX 0 1", "NumberOfQubit"])
+    def test_nothing_is_skipped(self, tmp_path, line):
+        path = tmp_path / "circuit.txt"
+        path.write_text(f"NumberOfQubit 4\n{line}\n")
+        with pytest.raises(ValueError, match="line 2: "):
+            CliffordCircuit(0).read_circuit_from_file(path)

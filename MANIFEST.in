@@ -6,11 +6,22 @@ include LICENSE
 
 # C++ backend sources (needed to compile the extension)
 recursive-include QEPG/src *.cpp *.hpp *.h
+recursive-include QEPG/engine *.cpp *.hpp *.h
 include QEPG/bindings.cpp
 include QEPG/CMakeLists.txt
+include QEPG/engine/README.md
 recursive-include QEPG/tests *.cpp
-recursive-include tests *.py
+
+# Tests, with the scripts that they import
+recursive-include tests *.py *.gz
+recursive-include benchmark *.py *.md *.cpp
+recursive-include examples *.py
 include pytest.ini
+
+# Sources of the generated C headers, and the proofs about them
+recursive-include verified *.lean *.toml *.json *.py *.md lean-toolchain
+prune verified/core/.lake
+prune verified/prob/.lake
 
 # Bundled Stim circuit programs
 recursive-include stimprograms *

@@ -25,17 +25,19 @@ __pycache__/
 *.log
 *.npz
 *.stim
+!stimprograms/**/*.stim
 
-## Exceptions: tracked documentation figures and tutorial
+## Exceptions: tracked documentation figures
 !Figures/*.pdf
 !Figures/*.png
-!Tutorial.ipynb
+!docs/scurve.png
 
 ## Figures iteration logs (not documentation)
 Figures/*iteration_log.json
 
-## Jupyter notebooks (except Tutorial)
+## Jupyter notebooks (except the tutorials)
 *.ipynb
+!tutorials/**/*.ipynb
 .ipynb_checkpoints/
 
 ## Pytest cache
@@ -110,6 +112,4 @@ compileRun.ps1
 compileRunAgress.ps1
 justcompile.ps1
 
-## Untracked stim programs (toric17 is generated)
-stimprograms/toric/toric17
 **/__pycache__/

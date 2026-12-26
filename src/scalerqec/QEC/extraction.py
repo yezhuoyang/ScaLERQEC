@@ -1,171 +1,140 @@
-"""Explicit extraction gadgets and encoded Bell teleportation.
+"""From the memory IR of a :class:`StabCode` to a Stim circuit.
 
-These are fixed circuits, not adaptive fault-tolerant protocols. Flag records
-and decoded-cat records are supplied to the decoder, without postselection.
-Knill resources are synthesized using noisy Clifford gates, without ancilla
-verification. Code distance alone does not certify their circuit distance.
+One round of the Standard, Flag and Shor schemes has the same shape. All checks run in
+parallel, every line is one time step and ends with a TICK, and no qubit is used twice in a
+time step::
+
+    prepare the ancillas     H and CX gates among the ancillas of a check
+    couple                   the layers of ``code._cx_schedule``
+    undo the preparation     the first part, backwards
+    measure and reset        MR on all ancillas, then the detectors. With
+                             ``code.separate_reset``: M, and R at the start of the next round
+
+=========  =============================  =====================================
+scheme     ancillas of a check            couple
+=========  =============================  =====================================
+Standard   root                           all qubits of the check with the root
+Flag       root, flag                     the same; the flag sees root faults
+Shor       root and weight - 1 others,    every qubit with its own ancilla
+           in a cat state
+=========  =============================  =====================================
+
+After the preparation is undone, the root holds the outcome of the check. The other
+ancillas must be 0 and are detectors of their own. Nothing is post-selected.
+
+Knill's scheme measures no check of the data. In every round it makes n Bell pairs, encodes
+them by measuring all checks on one half, as the Standard scheme does, and teleports the
+block through them.
 """
 
 from __future__ import annotations
 
 import stim
 
-
-def controlled_pauli(circuit, control, target, pauli):
-    """Append a controlled Pauli using H, S and CX only, with correct Y phase."""
-    if pauli == "Z":
-        circuit.append("H", [target])
-    elif pauli == "Y":
-        circuit.append("S_DAG", [target])
-    circuit.append("CX", [control, target])
-    if pauli == "Z":
-        circuit.append("H", [target])
-    elif pauli == "Y":
-        circuit.append("S", [target])
+from .schedule import is_z_check, support
 
 
-def append_parity_gadget(circuit, pauli, data, ancilla_start, scheme):
-    """Measure a Pauli product; return absolute syndrome and flag record indices.
+def layers(ops):
+    """Put gates into layers, as early as possible, with one use per qubit and layer.
 
-    Flag: one syndrome ancilla, bracketed by two CNOTs to one flag.
-    Shor: one cat qubit per support qubit, transversal coupling, inverse cat
-    preparation, then readout. Non-root cat outcomes are additional detectors.
+    Args:
+        ops: Gates ``(name, qubit, ...)`` in the order of a serial circuit.
     """
-    support = [(q, p) for q, p in zip(data, pauli) if p != "I"]
-    if not support:
-        raise ValueError("A parity gadget requires nonidentity support.")
-    root = ancilla_start
-    if scheme == "Flag":
-        flag = root + 1
-        circuit.append("R", [root, flag])
-        circuit.append("H", [root])
-        circuit.append("TICK")
-        circuit.append("CX", [root, flag])
-        for q, p in support:
-            controlled_pauli(circuit, root, q, p)
-            circuit.append("TICK")
-        circuit.append("CX", [root, flag])
-        circuit.append("H", [root])
-        first = circuit.num_measurements
-        circuit.append("M", [root, flag])
-        return [first], [first + 1]
-    if scheme != "Shor":
-        raise ValueError(f"Unknown parity gadget: {scheme}")
-    cat = list(range(root, root + len(support)))
-    circuit.append("R", cat)
-    circuit.append("H", [root])
-    for q in cat[1:]:
-        circuit.append("CX", [root, q])
-    circuit.append("TICK")
-    for a, (q, p) in zip(cat, support):
-        controlled_pauli(circuit, a, q, p)
-    circuit.append("TICK")
-    for q in reversed(cat[1:]):
-        circuit.append("CX", [root, q])
-    circuit.append("H", [root])
-    first = circuit.num_measurements
-    circuit.append("M", cat)
-    return [first], list(range(first + 1, first + len(cat)))
-
-
-def code_tableau(stabilizers, logical_z, n):
-    """Validate a complete stabilizer code and obtain canonical logical Xs."""
-    stabs = [stim.PauliString(s) for s in stabilizers]
-    # The first independent z outputs are the code stabilizers. Count rank
-    # directly; redundant checks are allowed, dependent logicals are not.
-    pivots = {}
-    for s in stabs:
-        xs, zs = s.to_numpy()
-        row = sum(int(b) << i for i, b in enumerate(list(xs) + list(zs)))
-        while row:
-            pivot = row.bit_length() - 1
-            if pivot not in pivots:
-                pivots[pivot] = row
-                break
-            row ^= pivots[pivot]
-    rank = len(pivots)
-    if rank != n - len(logical_z):
-        raise ValueError(
-            "Stabilizer rank must equal n-k; redundant checks are allowed."
-        )
-    tableau = stim.Tableau.from_stabilizers(
-        stabs + [stim.PauliString(z) for z in logical_z], allow_redundant=True
-    )
-    # A dependent logical could otherwise be silently skipped by Stim.
-    if any(
-        tableau.z_output(rank + j) != stim.PauliString(z)
-        for j, z in enumerate(logical_z)
-    ):
-        raise ValueError(
-            "Logical Z operators must be independent modulo the stabilizers."
-        )
-    return tableau, rank
-
-
-def encoded_bell_circuit(tableau, rank):
-    """Prepare conjugate(code) on A entangled with code on B.
-
-    Conjugation on A is essential for codes whose generators contain an odd
-    number of Ys. It makes physical Bell measurement implement teleportation.
-    """
-    n = len(tableau)
-    constraints = []
-    for j in range(rank):
-        s = tableau.z_output(j)
-        constraints += [
-            conjugate_pauli(s) + stim.PauliString(n),
-            stim.PauliString(n) + s,
-        ]
-    for j in range(rank, n):
-        for s in (tableau.x_output(j), tableau.z_output(j)):
-            constraints.append(conjugate_pauli(s) + s)
-    return stim.Tableau.from_stabilizers(constraints).to_circuit()
-
-
-def conjugate_pauli(pauli):
-    result = pauli.copy()
-    result.sign = complex(pauli.sign).conjugate() * (-1) ** sum(p == 2 for p in pauli)
+    result, free = [], {}  # free[q]: the first layer in which q has nothing to do
+    for op in ops:
+        t = max(free.get(q, 0) for q in op[1:])
+        if t == len(result):
+            result.append([])
+        result[t].append(op)
+        free.update(dict.fromkeys(op[1:], t + 1))
     return result
 
 
-def bell_record_parity(pauli, x_records, z_records):
-    """Record parity representing P(data) P*(resource) in Bell readout."""
-    return [x_records[i] for i, p in enumerate(pauli) if p in "XY"] + [
-        z_records[i] for i, p in enumerate(pauli) if p in "ZY"
-    ]
+def append_layers(circuit, layered):
+    for layer in layered:
+        targets = {}
+        for name, *qubits in layer:
+            targets.setdefault(name, []).extend(qubits)
+        for name, qubits in targets.items():
+            circuit.append(name, qubits)
+        circuit.append("TICK")
 
 
-def append_knill_round(circuit, data, resource_a, resource_b, bell_prep):
-    """Teleport a block into B; return physical Bell X/Z record indices.
-
-    Logical byproducts are tracked in observable parities by the caller.
-    No physical, noisy correction gates are inserted for a Pauli frame update.
-    """
-    targets = resource_a + resource_b
-    circuit.append("R", targets)
-    for op in bell_prep:
-        circuit.append(
-            op.name, [targets[t.value] for t in op.targets_copy()], op.gate_args_copy()
-        )
-    circuit.append("TICK")
-    for d, a in zip(data, resource_a):
-        circuit.append("CX", [d, a])
-    circuit.append("H", data)
-    circuit.append("TICK")
-    first = circuit.num_measurements
-    circuit.append("M", data + resource_a)
-    circuit.append("TICK")
-    n = len(data)
-    return list(range(first, first + n)), list(range(first + n, first + 2 * n))
-
-
-def append_detector(circuit, records):
+def append_records(circuit, name, records, *args):
+    """Append a DETECTOR or OBSERVABLE_INCLUDE on absolute measurement indices."""
     count = circuit.num_measurements
-    circuit.append("DETECTOR", [stim.target_rec(i - count) for i in records])
+    circuit.append(name, [stim.target_rec(i - count) for i in records], *args)
 
 
-def compile_memory_gadgets(code):
-    """Lower StabCode's memory IR with Flag or decoded-cat Shor gadgets."""
+def _spread(first, last):
+    """CX gates that copy ancilla ``first`` to all others, by halves, in log depth.
+
+    An X fault in between reaches a run of neighbours, as a fault on a bare ancilla does.
+    """
+    if last - first < 2:
+        return []
+    middle = (first + last + 1) // 2
+    return [(first, middle), *_spread(first, middle), *_spread(middle, last)]
+
+
+def ancilla_blocks(code):
+    """The ancillas of every check, root first."""
+    scheme, blocks, fresh = code.scheme.name, [], code.n + len(code.stabilizers)
+    for s, stab in enumerate(code.stabilizers):
+        weight = len(stab) - stab.count("I")
+        extra = {"FLAG": 1, "SHOR": weight - 1}.get(scheme, 0)
+        blocks.append([code.n + s, *range(fresh, fresh + extra)])
+        fresh += extra
+    return blocks
+
+
+def _readout(code):
+    return "M" if code.separate_reset else "MR"
+
+
+def _next_round(circuit, code, ancillas):
+    """After a round without reset, the next one starts with it."""
+    if code.separate_reset:
+        circuit.append("TICK")
+        circuit.append("R", ancillas)
+
+
+def syndrome_round(code):
+    """One round of all checks, from the TICK in front of it to its flag detectors."""
+    stabs, blocks = code.stabilizers, ancilla_blocks(code)
+    undo, couple, met = [], [], [0] * len(stabs)
+    for stab, block in zip(stabs, blocks):
+        pairs = [(block[i], block[j]) for i, j in _spread(0, len(block))]
+        if is_z_check(stab):
+            # The mirror image under H: the data qubits control, the root starts in |0>.
+            prepare = [("H", a) for a in block[1:]] + [("CX", b, a) for a, b in pairs]
+        else:
+            prepare = [("H", block[0])] + [("CX", *pair) for pair in pairs]
+        undo += reversed(prepare)
+    undo = layers(undo)
+    for layer in code._cx_schedule:
+        gates = []
+        for pair in layer:
+            q, s = min(pair), max(pair) - code.n
+            # Shor: neighbours in the cat state are neighbours in the order of the gates.
+            ancilla = blocks[s][met[s] if code.scheme.name == "SHOR" else 0]
+            met[s] += 1
+            if pair[0] == q:
+                gates.append(("CX", q, ancilla))
+            else:
+                gates.append(("C" + stabs[s][q], ancilla, q))
+        couple.append(gates)
+    circuit = stim.Circuit("TICK")
+    append_layers(circuit, undo[::-1] + couple + undo)
+    roots, extra = [b[0] for b in blocks], [a for b in blocks for a in b[1:]]
+    circuit.append(_readout(code), roots + extra)
+    for i in range(len(extra)):
+        circuit.append("DETECTOR", [stim.target_rec(i - len(extra))])
+    return circuit
+
+
+def compile_memory(code):
+    """Lower the memory IR with the Standard, Flag or Shor scheme."""
     from .qeccircuit import (
         DataMeasureInstruction,
         DetectorInstruction,
@@ -173,73 +142,148 @@ def compile_memory_gadgets(code):
         StabPropInstruction,
     )
 
+    data, one_round = range(code.n), syndrome_round(code)
+    ancillas = sorted(a for block in ancilla_blocks(code) for a in block)
     circuit = stim.Circuit()
+    for q, xy in code._qubit_coords.items():
+        circuit.append("QUBIT_COORDS", [q], xy)
+    if code.basis == "X":
+        circuit.append("RX", data)
+        circuit.append("R", ancillas)
+    else:
+        circuit.append("R", [*data, *ancillas])
     records = {}
-    data = list(range(code.n))
-    circuit.append("R", data)
-    circuit.append("TICK")
     for instruction in code._IRList:
         if isinstance(instruction, StabPropInstruction):
-            result, flags = append_parity_gadget(
-                circuit, instruction.stab, data, code.n, code.scheme.name.title()
-            )
-            records[instruction.dest] = result
-            for flag in flags:
-                append_detector(circuit, [flag])
-            circuit.append("TICK")
+            if instruction.get_stabindex() == 0:
+                if instruction.round:
+                    _next_round(circuit, code, ancillas)
+                first = circuit.num_measurements
+                circuit += one_round
+            records[instruction.dest] = first + instruction.get_stabindex()
         elif isinstance(instruction, DataMeasureInstruction):
+            # In the same time step as the last measurement of the ancillas.
             first = circuit.num_measurements
-            circuit.append("M", data)
-            records.update({f"m{q}": [first + q] for q in data})
-        elif isinstance(instruction, (DetectorInstruction, ObservableInstruction)):
-            refs = [i for arg in instruction.args for i in records[arg]]
-            if isinstance(instruction, DetectorInstruction):
-                append_detector(circuit, refs)
-            else:
-                circuit.append(
-                    "OBSERVABLE_INCLUDE",
-                    [stim.target_rec(i - circuit.num_measurements) for i in refs],
-                    int(instruction.dest[1:]),
-                )
-        else:
-            raise NotImplementedError(
-                f"Unsupported memory IR instruction: {instruction}"
+            circuit.append("MX" if instruction.basis == "X" else "M", data)
+            records.update({f"m{q}": first + q for q in data})
+        elif isinstance(instruction, DetectorInstruction):
+            append_records(circuit, "DETECTOR", [records[a] for a in instruction.args])
+        elif isinstance(instruction, ObservableInstruction):
+            append_records(
+                circuit,
+                "OBSERVABLE_INCLUDE",
+                [records[a] for a in instruction.args],
+                int(instruction.dest[1:]),
             )
+        else:
+            raise TypeError(f"Not an instruction of the memory IR: {instruction}")
     return circuit
 
 
-def compile_knill_memory(code):
-    """Encoded Bell extraction with deferred logical Pauli frame tracking."""
-    logical_z = [code._logicalZ[j] for j in range(code.k)]
-    tableau, rank = code_tableau(code._stabs, logical_z, code.n)
-    prep = encoded_bell_circuit(tableau, rank)
+def independent(paulis):
+    """The Pauli strings that are not, up to a sign, a product of those before them."""
+    pivots, result = {}, []
+    for s in paulis:
+        xs, zs = stim.PauliString(s).to_numpy()
+        row = sum(int(b) << i for i, b in enumerate([*xs, *zs]))
+        while row:
+            pivot = row.bit_length() - 1
+            if pivot not in pivots:
+                pivots[pivot] = row
+                result.append(s)
+                break
+            row ^= pivots[pivot]
+    return result
+
+
+def code_tableau(stabilizers, logicals, n):
+    """Check that stabilizers and k commuting logicals define a code of n qubits.
+
+    Returns a tableau and the rank r of the stabilizers. ``z_output(i)``, i < r, are
+    independent checks, and ``z_output(r + j)`` is logical operator j. Its partner
+    ``x_output(r + j)`` commutes with everything else.
+    """
+    # The strings have no signs, and a redundant check can be minus the product of others:
+    # XX ZZ = -YY. All checks of pure X or Z type are +1 together, as the memory experiment
+    # needs it. The signs of the others follow if they are redundant.
+    pure = [s for s in stabilizers if set(s) <= {"I", "X"} or set(s) <= {"I", "Z"}]
+    checks = independent([*pure, *stabilizers])
+    rank = len(checks)
+    if rank != n - len(logicals):
+        raise ValueError(
+            f"The stabilizers have rank {rank}, but n - k is {n - len(logicals)}. "
+            "Redundant checks are allowed, missing ones are not."
+        )
+    generators = [*checks, *logicals]
+    if len(independent(generators)) < n:
+        raise ValueError(
+            "Logical operators must be independent modulo the stabilizers."
+        )
+    return stim.Tableau.from_stabilizers(map(stim.PauliString, generators)), rank
+
+
+def on_qubits(circuit, qubits):
+    """A copy of a circuit of gates and measurements with ``qubits[i]`` in place of qubit i."""
+    copy = stim.Circuit()
+    for op in circuit:
+        copy.append(op.name, [qubits[t.value] for t in op.targets_copy()])
+    return copy
+
+
+def bell_record_parity(pauli, x_records, z_records):
+    """The records whose parity is P(data) P*(resource) in a Bell measurement."""
+    return [x_records[i] for i, p in enumerate(pauli) if p in "XY"] + [
+        z_records[i] for i, p in enumerate(pauli) if p in "ZY"
+    ]
+
+
+def compile_knill(code):
+    """Teleport the block into a fresh one in every round.
+
+    There are three blocks of n qubits, the data and the two halves of n Bell pairs, and an
+    ancilla per check. For every Pauli operator P, P* on one half times P on the other is 1. So
+    the checks need to be measured on one half only, to encode the pairs. The outcomes are
+    random. Each of them is compared with the Bell measurements of its own round and of the
+    next one, and so a wrong one is noticed like any wrong check. The logical Pauli frame is
+    tracked in the observables; no correction is applied.
+    """
+    logicals, checks = code._logicals(), code.stabilizers
+    n, suffix = code.n, "X" if code.basis == "X" else ""
+    data, a, b = (list(range(j * n, (j + 1) * n)) for j in range(3))
+    ancillas = list(range(3 * n, 3 * n + len(checks)))
+    measure_checks = syndrome_round(code)[1:]  # without the TICK in front of it
+    visible, frames, known = code._visible(), [[] for _ in logicals], None
     circuit = stim.Circuit()
-    blocks = [list(range(j * code.n, (j + 1) * code.n)) for j in range(3)]
-    current = 0
-    circuit.append("R", blocks[current])
-    circuit.append("TICK")
-    frames = [[] for _ in logical_z]
+    circuit.append("R" + suffix, data)
+    circuit.append("R", a + b + ancillas)
     for r in range(code.rounds):
-        a, b = [j for j in range(3) if j != current]
-        xs, zs = append_knill_round(
-            circuit, blocks[current], blocks[a], blocks[b], prep
-        )
-        for s in code._stabs:
-            if r or all(p in "IZ" for p in s):
-                append_detector(circuit, bell_record_parity(s, xs, zs))
-        for j, z in enumerate(logical_z):
-            frames[j] += bell_record_parity(z, xs, zs)
-        current = b
+        if r:
+            _next_round(circuit, code, a + b + ancillas)
+        circuit.append("TICK")
+        append_layers(circuit, [[("H", q) for q in a]])
+        append_layers(circuit, [[("CX", *pair) for pair in zip(a, b)]])
+        outcomes = range(circuit.num_measurements, circuit.num_measurements + len(checks))
+        circuit += on_qubits(measure_checks, b + ancillas)
+        circuit.append("TICK")
+        append_layers(circuit, [[("CX", *pair) for pair in zip(data, a)]])
+        append_layers(circuit, [[("H", q) for q in data]])
+        first = circuit.num_measurements
+        circuit.append(_readout(code), data + a)
+        records = range(first, first + n), range(first + n, first + 2 * n)
+        for s, check in enumerate(checks):
+            # The check of the data, which is known since the last round, or from the start.
+            if r or s in visible:
+                parity = [*bell_record_parity(check, *records), outcomes[s]]
+                append_records(circuit, "DETECTOR", parity + ([known[s]] if r else []))
+        for frame, logical in zip(frames, logicals):
+            frame += bell_record_parity(logical, *records)
+        data, a, b, known = b, data, a, outcomes
     first = circuit.num_measurements
-    circuit.append("M", blocks[current])
-    for s in code._stabs:
-        if all(p in "IZ" for p in s):
-            append_detector(circuit, [first + i for i, p in enumerate(s) if p == "Z"])
-    for j, z in enumerate(logical_z):
-        refs = frames[j] + [first + i for i, p in enumerate(z) if p == "Z"]
-        circuit.append(
-            "OBSERVABLE_INCLUDE",
-            [stim.target_rec(i - circuit.num_measurements) for i in refs],
-            j,
-        )
+    circuit.append("M" + suffix, data)
+    for s in visible:
+        parity = [first + q for q in support(checks[s])]
+        append_records(circuit, "DETECTOR", [*parity, known[s]])
+    for j, (frame, logical) in enumerate(zip(frames, logicals)):
+        records = frame + [first + q for q in support(logical)]
+        append_records(circuit, "OBSERVABLE_INCLUDE", records, j)
     return circuit

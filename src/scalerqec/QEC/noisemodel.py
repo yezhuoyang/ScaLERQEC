@@ -1,99 +1,350 @@
-"""Noise models for quantum error correction circuits.
+"""Circuit-level noise models for Stim circuits.
 
-This module provides noise model classes that inject noise into
-``stim.Circuit`` objects. :class:`NoiseModel` accepts independent rates for
-single-qubit gates, two-qubit gates, readout, reset and idle intervals.
-Subclasses :class:`SD6NoiseModel`,
-:class:`SI1000NoiseModel`, and :class:`SIDNoiseModel` implement
-standard circuit-level noise models.
+A model is a table "class of operation -> channel". :meth:`NoiseModel.apply` walks once
+over a circuit and writes the channels next to the operations:
 
-Individual error channels can be selectively disabled via
-:meth:`NoiseModel.disable_error`.
+==================  ==========================  =======================================
+class               operations                  channel
+==================  ==========================  =======================================
+one-qubit gate      H, S, C_XYZ, ...            DEPOLARIZE1(p_1q) after it
+two-qubit gate      CX, CZ, ISWAP, ...          DEPOLARIZE2(p_2q) after it
+reset               R, RX, RY                   flip(p_reset) after it
+measurement         M, MX, MY                   flip(p_meas) before it
+measure-reset       MR, MRX, MRY                flip(p_meas) before, flip(p_reset) after
+parity measurement  MPP, MXX, MYY, MZZ          result reported wrongly with p_meas
+idle qubit          none in this time step      DEPOLARIZE1(p_idle)
+waiting qubit       not measured or reset in a  DEPOLARIZE1(p_resonator_idle), on top
+                    step in which others are    of the idle noise
+==================  ==========================  =======================================
+
+``flip`` is the Pauli that the operation notices: Z in the X basis, X in the Z and Y
+bases. A *time step* is what lies between two TICKs of the executed circuit.
+
+Published models: :class:`SD6NoiseModel`, :class:`SI1000NoiseModel` and
+:class:`EM3NoiseModel` (arXiv:2108.10457, tables 1 and 2). :class:`SIDNoiseModel` is
+uniform depolarizing noise. :class:`CustomNoiseModel` takes any channels, for example biased
+ones. ``docs/noise_models.md`` has the exact rules and examples.
+
+An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model. A tag can have several words.
+Its qubits are not idle, and a time step with nothing else has no idle noise. A qubit with
+nothing but such instructions is a perfect reference: it never has idle noise.
 """
 
 from __future__ import annotations
 
 import math
-from enum import Enum
+import warnings
+from collections.abc import Iterable
+from functools import lru_cache
+from itertools import product
 
 import stim
 
 from ..Clifford.clifford import CliffordCircuit
 
+GATE1, GATE2, ROTATION = "one-qubit gate", "two-qubit gate", "many-qubit rotation"
+RESET, MEASURE, MEASURE_RESET = "reset", "measurement", "measure-reset"
+PARITY, FEEDBACK = "parity measurement", "feedback"
+NOTE, NOISE = "note", "noise"
 
-class ErrorType(Enum):
-    """Enumeration of gate/operation types that can carry noise.
-
-    Each member corresponds to a physical operation in the circuit.
-    Used with :meth:`NoiseModel.disable_error` to selectively silence
-    individual noise channels.
-
-    Attributes:
-        MEASUREMENT: Measurement operation.
-        RESET: Qubit reset operation.
-        CNOT: Two-qubit CNOT gate.
-        HADAMARD: Hadamard gate.
-        PHASE: Phase (S) gate.
-        PAULIX: Pauli-X gate.
-        PAULIY: Pauli-Y gate.
-        PAULIZ: Pauli-Z gate.
-        CZ: Two-qubit controlled-Z gate.
-    """
-
-    MEASUREMENT = 0
-    RESET = 1
-    CNOT = 2
-    HADAMARD = 3
-    PHASE = 4
-    PAULIX = 5
-    PAULIY = 6
-    PAULIZ = 7
-    CZ = 8
-
-
-# Gate names that are single-qubit Clifford gates
-_1Q_GATES = {
-    "H",
-    "S",
-    "S_DAG",
-    "X",
-    "Y",
-    "Z",
-    "SQRT_X",
-    "SQRT_X_DAG",
-    "SQRT_Y",
-    "SQRT_Y_DAG",
+# The class of every Stim instruction. Gates come from Stim's own list, so that none is
+# forgotten; an instruction that a later Stim adds has no class here and is refused.
+_CLASS = {
+    name: GATE2 if gate.is_two_qubit_gate else GATE1
+    for name, gate in stim.gate_data().items()
+    if gate.is_unitary
 }
-# Gate names that are two-qubit gates
-_2Q_GATES = {"CX", "CZ"}
+for _kind, _names in {
+    ROTATION: "SPP SPP_DAG",
+    RESET: "R RX RY",
+    MEASURE: "M MX MY",
+    MEASURE_RESET: "MR MRX MRY",
+    PARITY: "MPP MXX MYY MZZ",
+    # Notes and noise are copied: they take no time and use no qubit.
+    NOTE: "TICK DETECTOR OBSERVABLE_INCLUDE QUBIT_COORDS SHIFT_COORDS MPAD",
+    NOISE: "X_ERROR Y_ERROR Z_ERROR I_ERROR II_ERROR DEPOLARIZE1 DEPOLARIZE2 "
+    "PAULI_CHANNEL_1 PAULI_CHANNEL_2 E ELSE_CORRELATED_ERROR HERALDED_ERASE "
+    "HERALDED_PAULI_CHANNEL_1",
+}.items():
+    _CLASS.update(dict.fromkeys(_names.split(), _kind))
+
+# The kinds that a rule for a class of operations applies to. A measure-reset is both.
+_CLASSES = {
+    **{kind: (kind,) for kind in (GATE1, GATE2, ROTATION, RESET, MEASURE, PARITY)},
+    MEASURE_RESET: (MEASURE, RESET),
+    FEEDBACK: (),
+}
+# What disable_error accepts besides MEASUREMENT and RESET, and the gates it stands for.
+_GATES = {"CNOT": ["CX"], "CZ": ["CZ"], "H": ["H"], "P": ["S", "S_DAG"]}
+_GATES.update({pauli: [pauli] for pauli in "XYZ"})
 
 
-class NoiseModel:
-    """Configurable depolarizing noise model.
+def _is_operation(op):
+    if op.name not in _CLASS:
+        raise ValueError(f"No noise rule for the Stim instruction {op.name}.")
+    return _CLASS[op.name] not in (NOTE, NOISE)
 
-    Injects operation-dependent noise into a ``stim.Circuit``:
 
-    * ``DEPOLARIZE1(p_1q)`` after each single-qubit Clifford gate
-    * ``DEPOLARIZE2(p_2q)`` after each two-qubit Clifford gate
-    * An anticommuting Pauli error after each reset
-    * An anticommuting Pauli error before each measurement
+@lru_cache(maxsize=1000)
+def _pieces(text):
+    """Cut an instruction into pieces ``[class, qubits per group, targets, qubits]``.
+
+    The target groups of a piece act on different qubits, so its noise can be written
+    behind it. ``CX 0 1 1 2`` is two gates in a row and gives two pieces. The argument is
+    text, for the cache: circuits have the same instructions in every round.
+    """
+    (op,) = stim.Circuit(text)
+    pieces, busy = [], set()
+    for group in op.target_groups():
+        kind, qubits = _CLASS[op.name], list(dict.fromkeys(t.value for t in group))
+        if any(t.is_measurement_record_target or t.is_sweep_bit_target for t in group):
+            # A Pauli controlled by a classical bit only changes the Pauli frame, in
+            # software. It has no noise and takes no time, and its qubit still idles.
+            kind, qubits = FEEDBACK, []
+        elif kind == ROTATION and len(qubits) <= 2:
+            kind = GATE1 if len(qubits) == 1 else GATE2
+        if op.name in ("MPP", "SPP", "SPP_DAG"):
+            group = [x for t in group for x in (stim.target_combiner(), t)][1:]
+        last = pieces[-1] if pieces else [None, 0, [], []]
+        if last[:2] == [kind, len(qubits)] and busy.isdisjoint(qubits):
+            last[2] += group
+            last[3] += qubits
+        else:
+            pieces.append([kind, len(qubits), list(group), qubits])
+            busy = set()
+        busy.update(qubits)
+    return pieces
+
+
+def _is_ideal(op):
+    return "ideal" in op.tag.split()
+
+
+def _operands(circuit):
+    """All qubits with at least one operation that is not ideal. These are the qubits that can idle: one that has nothing but
+    ideal operations is a perfect reference."""
+    found = set()
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            found |= _operands(op.body_copy())
+        elif _is_operation(op) and not _is_ideal(op):
+            found.update(q for *_, qubits in _pieces(str(op)) for q in qubits)
+    return found
+
+
+def _write(circuit, channel, p, qubits):
+    """The same as ``circuit.append(channel, qubits, p)``, but 100 times faster for 100 qubits."""
+    qubits = " ".join(map(str, qubits))
+    circuit.append_from_stim_program_text(f"{channel}({p}) {qubits}")
+
+
+def _append(circuit, op):
+    """The same as ``circuit.append(op)``, but 30 times faster for most instructions."""
+    if not isinstance(op, stim.CircuitRepeatBlock):
+        # As text, arguments have six digits.
+        if all(float(f"{arg:.6g}") == arg for arg in op.gate_args_copy()):
+            circuit.append_from_stim_program_text(str(op))
+            return
+    circuit.append(op)
+
+
+def _circuit(items):
+    circuit = stim.Circuit()
+    for item in items:
+        _append(circuit, item)
+    return circuit
+
+
+def _first_step(items):
+    """Cut a list of instructions behind its first TICK; unroll a loop once if needed."""
+    for i, op in enumerate(items):
+        if op.name == "TICK":
+            return items[: i + 1], items[i + 1 :]
+        if isinstance(op, stim.CircuitRepeatBlock) and op.body_copy().num_ticks:
+            head, tail = _first_step(list(op.body_copy()))
+            if op.repeat_count > 1:
+                tail.append(
+                    stim.CircuitRepeatBlock(
+                        op.repeat_count - 1, op.body_copy(), tag=op.tag
+                    )
+                )
+            return items[:i] + head, tail + items[i + 1 :]
+
+
+def _whole_steps(circuit):
+    """Regroup the loops so that no time step crosses the border of a loop body.
+
+    ``P  REPEAT n {A TICK B}`` becomes ``P A TICK  REPEAT n-1 {B A TICK}  B``. The executed
+    instructions and their order stay the same, so rec[-k] and SHIFT_COORDS keep their
+    meaning. A loop without TICK is part of one time step and stays as it is, and so does a
+    loop that already consists of whole steps.
+
+    Returns the circuit and whether operations follow its last TICK.
+    """
+    out, is_open = [], False
+    for op in circuit:
+        if not isinstance(op, stim.CircuitRepeatBlock):
+            out.append(op)
+            is_open = op.name != "TICK" and (is_open or _is_operation(op))
+            continue
+        body, ends_open = _whole_steps(op.body_copy())
+        if not body.num_ticks:
+            out.append(op)
+            is_open |= ends_open
+        elif not (is_open or ends_open):
+            out.append(stim.CircuitRepeatBlock(op.repeat_count, body, tag=op.tag))
+        else:
+            head, tail = _first_step(list(body))
+            out += head
+            if op.repeat_count > 1:
+                body = _circuit(tail + head)
+                out.append(
+                    stim.CircuitRepeatBlock(op.repeat_count - 1, body, tag=op.tag)
+                )
+            out += tail
+            is_open = ends_open
+    return _circuit(out), is_open
+
+
+class _Model:
+    """Walks over a circuit and writes noise; the subclasses say which."""
+
+    __slots__ = ("__weakref__",)
+
+    def _rules(self):
+        """The functions ``around(noisy, gate, kind, size, qubits)``, which writes an
+        operation with its noise, and ``rest(noisy, qubits, step)`` for the end of a time
+        step, or None if idle qubits have no noise."""
+        raise NotImplementedError
+
+    def apply(
+        self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
+    ) -> stim.Circuit:
+        """Return a noisy copy of a Stim circuit; the input is not changed.
+
+        Noise that is already in the circuit is kept and is not counted as an operation, so
+        apply a model once, to a circuit without noise. Loops stay loops.
+
+        Args:
+            circuit: The circuit without noise.
+            idle_qubits: The qubits that have idle noise in the time steps in which they
+                wait. By default all that the circuit uses. Leave out reference qubits, or
+                all but the data qubits if a paper lets only these wait with noise.
+
+        Raises:
+            ValueError: If the model has no rule for an operation of the circuit.
+        """
+        if not isinstance(circuit, stim.Circuit):
+            raise TypeError("NoiseModel.apply expects a stim.Circuit.")
+        around, rest = self._rules()
+        self._spare, qubits = circuit.num_qubits, []
+        if rest:
+            used = _operands(circuit)
+            qubits = sorted(used if idle_qubits is None else used.intersection(idle_qubits))
+            circuit, _ = _whole_steps(circuit)
+        now = _Step()
+        reused = set()  # for the warning
+
+        def walk(part):
+            noisy = stim.Circuit()
+            for op in part:
+                if isinstance(op, stim.CircuitRepeatBlock):
+                    before, body = set(now.timed), op.body_copy()
+                    inner = stim.CircuitRepeatBlock(
+                        op.repeat_count, walk(body), tag=op.tag
+                    )
+                    noisy.append(inner)
+                    if op.repeat_count > 1 and not body.num_ticks:
+                        reused.update(now.timed - before)
+                    continue
+                if op.name == "TICK":
+                    if rest and (now.names or not now.busy):
+                        rest(noisy, qubits, now)
+                    now.clear()
+                if not _is_operation(op):
+                    _append(noisy, op)
+                    continue
+                pieces, ideal = _pieces(str(op)), _is_ideal(op)
+                for kind, size, targets, used in pieces:
+                    gate = op
+                    if len(pieces) > 1:
+                        args = op.gate_args_copy()
+                        gate = stim.CircuitInstruction(
+                            op.name, targets, args, tag=op.tag
+                        )
+                    if not ideal and self._splits(kind):
+                        # There is no published channel for a rotation of three or more
+                        # qubits. Charge the gates that Stim replaces it by.
+                        noisy += walk(_circuit([gate]).decomposed())
+                        continue
+                    if not ideal:  # an ideal operation takes no time
+                        reused.update(now.timed.intersection(used))
+                        now.timed.update(used)
+                    now.busy.update(used)
+                    if ideal or kind == FEEDBACK:
+                        _append(noisy, gate)
+                        continue
+                    now.names.update((op.name, *_CLASSES[kind]))
+                    if kind in (RESET, MEASURE, MEASURE_RESET, PARITY):
+                        now.measured.update(used)
+                    around(noisy, gate, kind, size, used)
+            return noisy
+
+        noisy = walk(circuit)
+        if reused and qubits:
+            warnings.warn(
+                f"{len(reused)} qubits (for example {min(reused)}) have several operations "
+                "between two TICKs. Idle noise treats this as one time step, so there is too "
+                "little of it. Put a TICK after every layer of simultaneous operations.",
+                stacklevel=2,
+            )
+        return noisy
+
+    def _splits(self, kind):
+        """Whether rotations of three or more qubits are replaced by gates."""
+        return kind == ROTATION
+
+
+class _Step:
+    """What happened since the last TICK."""
+
+    def __init__(self):
+        self.busy, self.timed, self.measured, self.names = set(), set(), set(), set()
+
+    def clear(self):
+        for found in self.busy, self.timed, self.measured, self.names:
+            found.clear()
+
+
+class NoiseModel(_Model):
+    """Noise model with one rate for every class of operation.
 
     Args:
-        error_rate: Default physical probability for unspecified operations.
-        p_1q: Single-qubit gate probability. Defaults to ``error_rate``.
-        p_2q: Two-qubit gate probability. Defaults to ``error_rate``.
-        p_meas: Readout probability. Defaults to ``error_rate``.
-        p_reset: Preparation probability. Defaults to ``error_rate``.
-        p_idle: Depolarization on unused circuit qubits in each completed
-            TICK-delimited layer. Defaults to zero. No final open-layer noise.
+        error_rate: Error rate *p*. A rate that is not given comes from the table of the
+            model. In this class ``p_1q = p_2q = p_meas = p_reset = p`` and there is no
+            idle noise.
+        p_1q: Depolarization after a one-qubit gate.
+        p_2q: Depolarization after a two-qubit gate.
+        p_meas: Flip before a measurement. For a parity measurement: probability that its
+            result is reported wrongly.
+        p_reset: Flip after a reset.
+        p_idle: Depolarization of a qubit without an operation in a time step.
+        p_resonator_idle: Depolarization of a qubit that is not measured or reset in a time
+            step in which another qubit is. It comes on top of ``p_idle``.
+        p_after_meas: Switches to the measurement of arXiv:2302.02192: the result is
+            reported wrongly with ``p_meas``, and the measured qubits are depolarized with
+            ``p_after_meas`` afterwards. Without it (arXiv:2108.10457) the qubit is flipped
+            just before it is measured. The difference matters only if a measured qubit is
+            used again without a reset.
 
-    Zero explicitly disables a channel. For a family parameterized by p, build
-    at p_ref and pass the result to ``LinearNoiseModel(..., reference_p=p_ref)``.
-    Native parity measurements use record flips; single-qubit measurements
-    retain the historical anticommuting-Pauli-before-readout convention.
-    Record/sweep-controlled Paulis are noiseless frame updates. SPP rotations
-    are decomposed into elementary Clifford gates before gate noise is added.
+    Idle noise needs TICKs. It is written in front of the TICK that ends the time step. The
+    last step of a circuit gets none, because nothing is measured after it. If a qubit has
+    two operations in one time step, its idle time is not defined, and you get a warning.
+    You also get one if ``p_resonator_idle`` is larger than ``p_idle`` and some qubits have
+    gates while others are measured or reset.
     """
+
+    __slots__ = ("_error_rate", "_overrides", "_disabled", "_spare", "_disturbed")  # so that `noise.p_meas = 0.1` is refused: only `error_rate` can be changed
 
     def __init__(
         self,
@@ -103,255 +354,173 @@ class NoiseModel:
         p_2q: float | None = None,
         p_meas: float | None = None,
         p_reset: float | None = None,
-        p_idle: float = 0,
+        p_idle: float | None = None,
+        p_resonator_idle: float | None = None,
+        p_after_meas: float | None = None,
     ) -> None:
-        self._error_rate = self._probability(error_rate, "error_rate")
-        self._overrides = {
+        given = {
             "p_1q": p_1q,
             "p_2q": p_2q,
             "p_meas": p_meas,
             "p_reset": p_reset,
             "p_idle": p_idle,
+            "p_resonator_idle": p_resonator_idle,
+            "p_after_meas": p_after_meas,
         }
-        for name, value in self._overrides.items():
-            if value is not None:
-                self._probability(value, name)
+        self._overrides = {k: float(v) for k, v in given.items() if v is not None}
+        self._disabled: set[str] = set()
+        self.error_rate = error_rate
 
-        self._has_MEASUREMENT_error = True
-        self._has_RESET_error = True
-        self._has_CNOT_error = True
-        self._has_CZ_error = True
-        self._has_HADAMARD_error = True
-        self._has_PHASE_error = True
-        self._has_PAULIX_error = True
-        self._has_PAULIY_error = True
-        self._has_PAULIZ_error = True
+    @staticmethod
+    def _table(p: float) -> dict[str, float]:
+        """The rates of the model at error rate *p*."""
+        return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=p, p_idle=0, p_resonator_idle=0)
 
     @property
     def error_rate(self) -> float:
+        """The error rate *p*. Setting it changes every rate that was not given by hand."""
         return self._error_rate
 
     @error_rate.setter
     def error_rate(self, value: float) -> None:
-        self._error_rate = self._probability(value, "error_rate")
+        p = float(value)
+        for name, rate in {
+            "error_rate": p,
+            **self._table(p),
+            **self._overrides,
+        }.items():
+            if not (math.isfinite(rate) and 0 <= rate <= 1):
+                raise ValueError(
+                    f"{name} must be a finite probability in [0, 1], not {rate}."
+                )
+        self._error_rate = p
 
-    @staticmethod
-    def _probability(value, name):
-        value = float(value)
-        if not math.isfinite(value) or not 0 <= value <= 1:
-            raise ValueError(f"{name} must be a finite probability in [0, 1].")
-        return value
-
-    def _rate(self, name):
-        value = self._overrides[name]
-        return self._error_rate if value is None else float(value)
-
-    def apply(self, circuit: stim.Circuit) -> stim.Circuit:
-        """Return a noisy copy of a Stim circuit; leave the input unchanged.
-
-        This is the same operation used by ``StabCode.noisemodel``.
-        Existing noise is retained. Supply a noiseless circuit to avoid
-        adding noise twice. Classical feedback is an ideal Pauli frame update.
-        """
-        if not isinstance(circuit, stim.Circuit):
-            raise TypeError("NoiseModel.apply expects a stim.Circuit.")
-        return self.inject_noise(circuit)
+    @property
+    def rates(self) -> dict[str, float]:
+        """The rates in use, by parameter name."""
+        rates = {**self._table(self._error_rate), **self._overrides}
+        off = []
+        if "MEASUREMENT" in self._disabled:
+            off += ["p_meas", "p_after_meas", "p_parity"]
+        if "RESET" in self._disabled:
+            off += ["p_reset"]
+        return {name: 0 if name in off else rate for name, rate in rates.items()}
 
     def disable_error(self, error_type: str) -> None:
-        """Disable noise injection for a specific gate type.
+        """Switch off the noise of one kind of operation.
 
         Args:
-            error_type: String identifier of the gate type to silence.
-                Accepted values: ``"MEASUREMENT"``, ``"RESET"``,
-                ``"CNOT"``, ``"CZ"``, ``"H"``, ``"P"``, ``"X"``,
-                ``"Y"``, ``"Z"``.
+            error_type: ``"MEASUREMENT"``, ``"RESET"``, ``"CNOT"``, ``"CZ"``, ``"H"``,
+                ``"P"`` (S and S_DAG), ``"X"``, ``"Y"`` or ``"Z"``.
         """
-        if error_type == "MEASUREMENT":
-            self._has_MEASUREMENT_error = False
-        elif error_type == "RESET":
-            self._has_RESET_error = False
-        elif error_type == "CNOT":
-            self._has_CNOT_error = False
-        elif error_type == "CZ":
-            self._has_CZ_error = False
-        elif error_type == "H":
-            self._has_HADAMARD_error = False
-        elif error_type == "P":
-            self._has_PHASE_error = False
-        elif error_type == "X":
-            self._has_PAULIX_error = False
-        elif error_type == "Y":
-            self._has_PAULIY_error = False
-        elif error_type == "Z":
-            self._has_PAULIZ_error = False
-        else:
+        if error_type not in ("MEASUREMENT", "RESET", *_GATES):
             raise ValueError(f"Unknown error type: {error_type}")
+        self._disabled.add(error_type)
+
+    def _channels(self, rate):
+        """Class -> (channel before, probability of a wrong result, channel after)."""
+        none = ("", 0)
+        table = {
+            GATE1: (none, 0, ("DEPOLARIZE1", rate["p_1q"])),
+            GATE2: (none, 0, ("DEPOLARIZE2", rate["p_2q"])),
+            RESET: (none, 0, ("FLIP", rate["p_reset"])),
+            MEASURE: (("FLIP", rate["p_meas"]), 0, none),
+            MEASURE_RESET: (("FLIP", rate["p_meas"]), 0, ("FLIP", rate["p_reset"])),
+            PARITY: (none, rate["p_meas"], none),
+        }
+        if "p_after_meas" in rate:
+            after = ("DEPOLARIZE", rate["p_after_meas"])
+            table[MEASURE] = table[PARITY] = (none, rate["p_meas"], after)
+        return table
+
+    def _rules(self):
+        rate = self.rates
+        table = self._channels(rate)
+        silent = {gate for name in self._disabled for gate in _GATES.get(name, ())}
+        idle, waiting = rate["p_idle"], rate["p_resonator_idle"]
+
+        def around(noisy, gate, kind, size, used):
+            if gate.name in silent:
+                _append(noisy, gate)
+            elif kind in table:
+                self._emit(noisy, gate, size, used, table[kind], self._spare)
+            elif kind == ROTATION:
+                _append(noisy, gate)
+            else:
+                raise ValueError(
+                    f"{type(self).__name__} has no {kind} ({gate.name}): the published "
+                    "gate set does not contain it. Use NoiseModel to choose a rate."
+                )
+
+        def rest(noisy, qubits, step):
+            resting = [q for q in qubits if q not in step.busy]
+            if idle and resting:
+                _write(noisy, "DEPOLARIZE1", idle, resting)
+            resting = [q for q in qubits if q not in step.measured]
+            if waiting and step.measured and resting:
+                _write(noisy, "DEPOLARIZE1", waiting, resting)
+                disturbed.update(step.busy - step.measured)
+
+        disturbed = self._disturbed = set()
+        return around, rest if idle or waiting else None
+
+    def _splits(self, kind):
+        rate = self.rates
+        noisy = rate["p_1q"] + rate["p_2q"]
+        return kind == ROTATION and kind not in self._channels(rate) and noisy > 0
+
+    def apply(
+        self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
+    ) -> stim.Circuit:
+        noisy = super().apply(circuit, idle_qubits=idle_qubits)
+        rate = self.rates
+        if self._disturbed and rate["p_resonator_idle"] > rate["p_idle"]:
+            warnings.warn(
+                f"Qubits have gates (for example qubit {min(self._disturbed)}) while others "
+                f"are measured or reset, and p_resonator_idle = "
+                f"{rate['p_resonator_idle']:g} hits them each time. "
+                "A circuit that measures and resets in time steps of their own has less of "
+                "this noise: css_memory(..., common_readout=True) writes such a one.",
+                stacklevel=2,
+            )
+        return noisy
+
+    apply.__doc__ = _Model.apply.__doc__
 
     def inject_noise(self, circuit: stim.Circuit) -> stim.Circuit:
-        """Inject the configured operation-dependent noise into a Stim circuit.
+        """Older name of :meth:`apply`."""
+        return self.apply(circuit)
 
-        Walks through the circuit instruction by instruction and inserts
-        noise channels after each gate:
-
-        * Single-qubit gates: ``DEPOLARIZE1(p)``
-        * Two-qubit gates: ``DEPOLARIZE2(p)``
-        * Reset: an anticommuting Pauli after reset (Z for X basis; X otherwise)
-        * Measurement: the same basis-aware Pauli before measurement
-        * Measure-reset: both the measurement fault and the reset fault
-
-        Args:
-            circuit: A noiseless ``stim.Circuit``.
-
-        Returns:
-            A new ``stim.Circuit`` with noise injected.
-        """
-        return self._inject_operation_noise(
-            circuit,
-            self._rate("p_reset"),
-            self._rate("p_meas"),
-            self._rate("p_1q"),
-            self._rate("p_2q"),
-            self._rate("p_idle"),
-        )
-
-    def _inject_operation_noise(self, circuit, p_reset, p_meas, p_1q, p_2q, p_idle=0):
-        # Split coalesced operations: overlapping pairs are sequential gates.
-        # Noise must occur between them, not after the whole instruction.
-        noisy = stim.Circuit()
-        single_flags = {
-            "H": self._has_HADAMARD_error,
-            "S": self._has_PHASE_error,
-            "S_DAG": self._has_PHASE_error,
-            "X": self._has_PAULIX_error,
-            "Y": self._has_PAULIY_error,
-            "Z": self._has_PAULIZ_error,
+    def _emit(self, noisy, gate, size, qubits, channels, spare):
+        """Write one piece of an instruction with its channels."""
+        (before, p_before), p_wrong, (after, p_after) = channels
+        names = {
+            "FLIP": "Z_ERROR" if gate.name.endswith("X") else "X_ERROR",
+            "DEPOLARIZE": f"DEPOLARIZE{size}",
         }
-        if p_idle:
-            circuit = circuit.flattened()
-        all_qubits = (
-            {
-                t.value
-                for op in circuit.flattened()
-                if op.name
-                not in {
-                    "DETECTOR",
-                    "OBSERVABLE_INCLUDE",
-                    "QUBIT_COORDS",
-                    "SHIFT_COORDS",
-                }
-                for t in op.targets_copy()
-                if t.is_qubit_target or t.is_x_target or t.is_y_target or t.is_z_target
-            }
-            if p_idle
-            else set()
-        )
-        active = set()
-        for op in circuit:
-            if isinstance(op, stim.CircuitRepeatBlock):
-                body = self._inject_operation_noise(
-                    op.body_copy(), p_reset, p_meas, p_1q, p_2q
+        if p_before:
+            _write(noisy, names.get(before, before), p_before, qubits)
+        if p_wrong:
+            if any(gate.gate_args_copy()):
+                raise ValueError(
+                    f"'{gate}' already has a readout error. Combining two of them is not "
+                    "linear in p. Apply the noise model to a noiseless measurement."
                 )
-                noisy.append(stim.CircuitRepeatBlock(op.repeat_count, body, tag=op.tag))
-                continue
-            name, targets, args = op.name, op.targets_copy(), op.gate_args_copy()
-            if name == "TICK" and p_idle:
-                idle = sorted(all_qubits - active)
-                if idle:
-                    noisy.append("DEPOLARIZE1", idle, p_idle)
-                active.clear()
-            elif name not in {
-                "DETECTOR",
-                "OBSERVABLE_INCLUDE",
-                "QUBIT_COORDS",
-                "SHIFT_COORDS",
-            }:
-                active.update(
-                    t.value
-                    for t in targets
-                    if t.is_qubit_target
-                    or t.is_x_target
-                    or t.is_y_target
-                    or t.is_z_target
+            targets = gate.targets_copy()
+            gate = stim.CircuitInstruction(gate.name, targets, [p_wrong], tag=gate.tag)
+        _append(noisy, gate)
+        if p_after:
+            if size > 2:
+                raise ValueError(
+                    f"p_after_meas has no meaning for '{gate}': only one- and "
+                    "two-qubit measurements are defined."
                 )
-            data = stim.gate_data(name)
-            if name in {"MPP", "MXX", "MYY", "MZZ"}:
-                # Native parity readout noise flips only the record. Inserting
-                # a data Pauli here would also disturb later measurements.
-                if self._has_MEASUREMENT_error and p_meas:
-                    if args and args[0]:
-                        raise ValueError(
-                            "Apply NoiseModel to noiseless parity measurements; "
-                            "combining readout probabilities is not linear in p."
-                        )
-                    noisy.append(name, targets, p_meas, tag=op.tag)
-                else:
-                    noisy.append(op)
-                continue
-            if name in {"SPP", "SPP_DAG"}:
-                # Physical implementation policy: noise each elementary gate
-                # of Stim's decomposition, not an invented many-body channel.
-                if p_1q or p_2q:
-                    fragment = stim.Circuit()
-                    fragment.append(op)
-                    noisy += self._inject_operation_noise(
-                        fragment.decomposed(), p_reset, p_meas, p_1q, p_2q
-                    )
-                else:
-                    noisy.append(op)
-                continue
-            if not data.is_unitary and name not in {
-                "R",
-                "RX",
-                "RY",
-                "M",
-                "MX",
-                "MY",
-                "MR",
-                "MRX",
-                "MRY",
-            }:
-                noisy.append(op)
-                continue
-            for group in op.target_groups():
-                qubits = [t.value for t in group if t.is_qubit_target]
-                is_measurement = name in {"M", "MX", "MY", "MR", "MRX", "MRY"}
-                is_reset = name in {"R", "RX", "RY", "MR", "MRX", "MRY"}
-                # Z anticommutes with X-basis preparation/readout. X handles
-                # both Z and Y bases. X_ERROR on |+> would have no effect.
-                flip = "Z_ERROR" if name.endswith("X") else "X_ERROR"
-                if is_measurement and self._has_MEASUREMENT_error and p_meas:
-                    noisy.append(flip, qubits, p_meas)
-                noisy.append(stim.CircuitInstruction(name, group, args, tag=op.tag))
-                if is_reset and self._has_RESET_error and p_reset:
-                    noisy.append(flip, qubits, p_reset)
-                elif data.is_unitary and data.is_two_qubit_gate:
-                    enabled = (
-                        self._has_CNOT_error
-                        if name == "CX"
-                        else self._has_CZ_error
-                        if name == "CZ"
-                        else True
-                    )
-                    # Record-controlled Paulis have one physical operand.
-                    if enabled and p_2q and len(qubits) == 2:
-                        noisy.append("DEPOLARIZE2", qubits, p_2q)
-                elif (
-                    data.is_unitary
-                    and data.is_single_qubit_gate
-                    and single_flags.get(name, True)
-                    and p_1q
-                ):
-                    noisy.append("DEPOLARIZE1", qubits, p_1q)
-        return noisy
+            _write(noisy, names.get(after, after), p_after, qubits)
 
     def reconstruct_clifford_circuit(
         self, clifford_circuit: CliffordCircuit
     ) -> CliffordCircuit:
-        """Apply this same model through the deprecated Clifford interface.
-
-        Existing channels are preserved. New code should use ``apply`` with
-        a Stim circuit and ``LinearNoiseModel`` for the general estimator.
-        """
+        """Apply the model to a CliffordCircuit (deprecated; use :meth:`apply`)."""
         noisy = self.apply(clifford_circuit.stimcircuit)
         result = CliffordCircuit(noisy.num_qubits)
         result.compile_from_noisy_stim_circuit_str(str(noisy))
@@ -359,60 +528,52 @@ class NoiseModel:
 
 
 class SD6NoiseModel(NoiseModel):
-    """Standard depolarizing noise model with 6 noise locations (SD6).
+    """Standard depolarizing noise, SD6 (arXiv:2108.10457, table 2).
 
-    This is the standard circuit-level noise model used in many QEC
-    papers. All noise channels use the same physical error rate *p*:
-
-    1. ``X_ERROR(p)`` after each reset
-    2. ``DEPOLARIZE1(p)`` after each single-qubit gate
-    3. ``DEPOLARIZE2(p)`` after each two-qubit gate
-    4. ``X_ERROR(p)`` before each measurement
-    5. ``DEPOLARIZE1(p)`` on idle data qubits each tick (not yet implemented)
-    6. ``X_ERROR(p)`` after final data measurements (handled by rule 4)
-
-    This is functionally identical to the base :class:`NoiseModel` for
-    circuits without idle qubit tracking. The main distinction is
-    semantic: SD6 is the standard reference model for benchmarking.
+    Everything fails with the same rate: CX(p), AnyClifford1(p), InitZ(p), MZ(p), Idle(p).
+    The 6 is the length of the honeycomb code's cycle in time steps, not a number of noise
+    locations. The paper has no parity measurement in this gate set, so one is refused.
 
     Args:
-        p: Physical error rate.
+        p: Error rate.
     """
 
+    __slots__ = ()
+
     def __init__(self, p: float) -> None:
-        super().__init__(error_rate=p)
+        super().__init__(p)
+
+    @staticmethod
+    def _table(p):
+        return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=p, p_idle=p, p_resonator_idle=0)
+
+    def _channels(self, rate):
+        table = super()._channels(rate)
+        del table[PARITY]
+        return table
 
 
 class SI1000NoiseModel(NoiseModel):
-    """Superconducting-inspired noise model (SI1000).
+    """Superconducting-inspired noise with a cycle of about 1000 ns, SI1000.
 
-    Models a superconducting quantum processor with separate error
-    rates for different operation types, reflecting the asymmetry
-    between single-qubit, two-qubit, measurement, and idle errors
-    in real hardware.
-
-    Default rates follow the SI1000 convention at a given base
-    physical error rate *p*:
-
-    * Reset error: ``p``
-    * Measurement error: ``5p``
-    * Single-qubit gate: ``p / 10``
-    * Two-qubit gate: ``p``
-    * Idle (per completed TICK-delimited layer): ``p / 10``
-
-    Idle noise affects circuit qubits unused in that layer. A final layer
-    without a closing TICK has no additional idle interval.
-
-    Users can override any rate individually.
+    Table 2 of arXiv:2108.10457: CZ(p), AnyClifford1(p/10), InitZ(2p), MZ(5p), Idle(p/10),
+    ResonatorIdle(2p). Every two-qubit gate gets the noise of a CZ; the circuit is not
+    recompiled to CZ gates. With ``p_after_meas=p`` this is the version of arXiv:2302.02192
+    (table D.2), which also has parity measurements: MZ(p, 5p), MZZ(p, 5p).
 
     Args:
-        p: Base physical error rate.
-        p_reset: Reset error rate. Defaults to ``p``.
-        p_meas: Measurement error rate. Defaults to ``5p``.
-        p_1q: Single-qubit gate error rate. Defaults to ``p / 10``.
-        p_2q: Two-qubit gate error rate. Defaults to ``p``.
-        p_idle: Idle error rate per tick. Defaults to ``p / 10``.
+        p: Error rate of a two-qubit gate.
+        p_reset: Flip after a reset. Default ``2p``.
+        p_meas: Flip before a measurement. Default ``5p``.
+        p_1q: Depolarization after a one-qubit gate. Default ``p/10``.
+        p_2q: Depolarization after a two-qubit gate. Default ``p``.
+        p_idle: Depolarization of a qubit without an operation. Default ``p/10``.
+        p_resonator_idle: Depolarization of a qubit that waits while others are measured or
+            reset. Default ``2p``.
+        p_after_meas: See :class:`NoiseModel`.
     """
+
+    __slots__ = ()
 
     def __init__(
         self,
@@ -422,81 +583,298 @@ class SI1000NoiseModel(NoiseModel):
         p_1q: float | None = None,
         p_2q: float | None = None,
         p_idle: float | None = None,
+        p_resonator_idle: float | None = None,
+        p_after_meas: float | None = None,
     ) -> None:
         super().__init__(
-            error_rate=p,
-            p_reset=p if p_reset is None else p_reset,
-            p_meas=5 * p if p_meas is None else p_meas,
-            p_1q=p / 10 if p_1q is None else p_1q,
-            p_2q=p if p_2q is None else p_2q,
-            p_idle=p / 10 if p_idle is None else p_idle,
+            p,
+            p_1q=p_1q,
+            p_2q=p_2q,
+            p_meas=p_meas,
+            p_reset=p_reset,
+            p_idle=p_idle,
+            p_resonator_idle=p_resonator_idle,
+            p_after_meas=p_after_meas,
         )
+
+    @staticmethod
+    def _table(p):
+        return dict(
+            p_1q=p / 10,
+            p_2q=p,
+            p_meas=5 * p,
+            p_reset=2 * p,
+            p_idle=p / 10,
+            p_resonator_idle=2 * p,
+        )
+
+    def _channels(self, rate):
+        table = super()._channels(rate)
+        if "p_after_meas" not in rate:
+            del table[PARITY]
+        return table
+
+
+class EM3NoiseModel(NoiseModel):
+    """Entangling measurements, EM3 (arXiv:2108.10457, table 2).
+
+    MPP(p), AnyClifford1(p), InitZ(p), MZ(p), Idle(p). A parity measurement of a pair fails
+    with probability p; then one of the 32 errors {I,X,Y,Z}^2 x {right, wrong result},
+    all equally likely, happens. A one-qubit MPP target has the 8 errors {I,X,Y,Z} x
+    {right, wrong} (arXiv:2202.11845). Two-qubit gates are not in this gate set.
+
+    Stim has no channel that correlates a Pauli error with a wrong result. The noisy circuit
+    therefore measures ``P1*P2*Z_a`` with one extra noiseless qubit ``a``, freshly reset to
+    0: an X on ``a`` makes the result wrong. The 31 nontrivial errors are written as
+    independent ones with the probability (1 - (1-p)^(1/16)) / 2 each, which gives exactly
+    the distribution above (appendix B of the paper). The extra qubit has the first index
+    that the circuit does not use, so apply the model to the complete circuit.
+
+    Args:
+        p: Error rate.
+        p_reset: Flip after a reset. Default ``p``; arXiv:2202.11845 uses ``p/2``.
+        p_meas: Flip before a one-qubit measurement. Default ``p``; arXiv:2202.11845
+            uses ``p/2``.
+    """
+
+    __slots__ = ()
+
+    def __init__(
+        self, p: float, *, p_reset: float | None = None, p_meas: float | None = None
+    ) -> None:
+        super().__init__(p, p_reset=p_reset, p_meas=p_meas)
+
+    @staticmethod
+    def _table(p):
+        return dict(
+            p_1q=p,
+            p_2q=0,
+            p_parity=p,
+            p_meas=p,
+            p_reset=p,
+            p_idle=p,
+            p_resonator_idle=0,
+        )
+
+    def _channels(self, rate):
+        table = super()._channels(rate)
+        del table[GATE2]
+        table[PARITY] = (("", 0), 0, ("PAIR", rate["p_parity"]))
+        return table
+
+    def _emit(self, noisy, gate, size, qubits, channels, spare):
+        channel, p = channels[2]
+        if channel != "PAIR" or not p:
+            super()._emit(noisy, gate, size, qubits, channels, spare)
+            return
+        if size > 2:
+            raise ValueError(
+                f"EM3 has no rule for '{gate}': it measures one or two qubits."
+            )
+        p_each = (1 - (1 - p) ** (1 / 4**size)) / 2
+        for group in gate.target_groups():
+            pair = list(dict.fromkeys(t.value for t in group))
+            lines = [f"R {spare}"]
+            for paulis in product("IXYZ", repeat=size):
+                error = "".join(f" {x}{q}" for q, x in zip(pair, paulis) if x != "I")
+                for wrong_result in "", f" X{spare}":
+                    if error + wrong_result:
+                        lines.append(f"E({p_each}){error}{wrong_result}")
+            noisy.append_from_stim_program_text("\n".join(lines))
+            if gate.name != "MPP":
+                group = [
+                    stim.target_pauli(
+                        t.value, gate.name[1], t.is_inverted_result_target
+                    )
+                    for t in group
+                ]
+            targets = [stim.target_z(spare)]
+            for t in group:
+                targets += [stim.target_combiner(), t]
+            args = gate.gate_args_copy()
+            noisy.append(stim.CircuitInstruction("MPP", targets, args, tag=gate.tag))
 
 
 class SIDNoiseModel(NoiseModel):
-    """Single-qubit Independent Depolarizing noise model (SID).
+    """Single-qubit independent depolarizing noise, the same everywhere.
 
-    Injects uniform single-qubit depolarizing noise (``DEPOLARIZE1(p)``)
-    before every operation on each involved qubit. This is a simple,
-    gate-independent noise model where every qubit experiences the same
-    depolarizing channel at every time step regardless of the operation
-    being performed.
-
-    * Before each single-qubit gate: ``DEPOLARIZE1(p)`` on the qubit
-    * Before each two-qubit gate: ``DEPOLARIZE1(p)`` on both qubits
-    * Before each measurement: ``DEPOLARIZE1(p)`` on the qubit
-    * Before each reset: ``DEPOLARIZE1(p)`` on the qubit
+    ``DEPOLARIZE1(p)`` on every qubit of a gate or measurement, before the operation. Resets
+    get none: an error in front of them would change nothing. Neither do qubits without an
+    operation. This is less noise than in the usual circuit-level models, so do not compare
+    its numbers with theirs.
 
     Args:
-        p: Single-qubit depolarizing error rate.
+        p: Error rate.
     """
 
-    # All gate types that carry qubit operands
-    _NOISY_OPS = (
-        _1Q_GATES
-        | _2Q_GATES
-        | {
-            "R",
-            "RX",
-            "RY",
-            "M",
-            "MX",
-            "MY",
-            "MR",
-            "MRX",
-            "MRY",
-        }
-    )
+    __slots__ = ()
 
     def __init__(self, p: float) -> None:
-        super().__init__(error_rate=p)
+        super().__init__(p)
 
-    def inject_noise(self, circuit: stim.Circuit) -> stim.Circuit:
-        """Inject uniform DEPOLARIZE1 before all operations."""
-        p = self._error_rate
-        noisy = stim.Circuit()
+    @staticmethod
+    def _table(p):
+        return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=0, p_idle=0, p_resonator_idle=0)
 
-        for instruction in circuit:
-            if isinstance(instruction, stim.CircuitRepeatBlock):
-                inner_noisy = self.inject_noise(instruction.body_copy())
-                noisy.append(
-                    stim.CircuitRepeatBlock(instruction.repeat_count, inner_noisy)
+    def _channels(self, rate):
+        rates = {
+            GATE1: rate["p_1q"],
+            GATE2: rate["p_2q"],
+            ROTATION: rate["p_1q"],
+            RESET: rate["p_reset"],
+            MEASURE: rate["p_meas"],
+            MEASURE_RESET: rate["p_meas"],
+            PARITY: rate["p_meas"],
+        }
+        return {kind: (("DEPOLARIZE1", p), 0, ("", 0)) for kind, p in rates.items()}
+
+
+class CustomNoiseModel(_Model):
+    """Any noise that Stim can write, chosen for every kind of operation.
+
+    ::
+
+        def biased(p, eta=100):                 # Z errors are eta times as likely
+            z, other = p / 3, p / (3 * eta)
+            pairs = "IX IY IZ XI XX XY XZ YI YX YY YZ ZI ZX ZY ZZ".split()
+            two = [p / 15 if pair in ("IZ", "ZI", "ZZ") else p / (15 * eta) for pair in pairs]
+            return CustomNoiseModel(
+                after={
+                    "two-qubit gate": f"PAULI_CHANNEL_2{tuple(two)}",
+                    "one-qubit gate": "",       # no noise, on purpose
+                    "R": f"X_ERROR({2 * other})",
+                    "RX": f"Z_ERROR({2 * z})",
+                },
+                before={"M": f"X_ERROR({2 * other})", "MX": f"Z_ERROR({2 * z})"},
+                idle=f"PAULI_CHANNEL_1({other}, {other}, {z})",
+            )
+
+        noisy = biased(0.001).apply(circuit)
+
+    The keys are names of Stim's gates, such as "CX" or "MR", or the classes "one-qubit
+    gate", "two-qubit gate", "reset", "measurement" and "parity measurement" (MPP, MXX, MYY,
+    MZZ). A name goes before its class. A measure-reset such as MR is a measurement and a
+    reset: it has the rules ``before`` and ``wrong`` of the first and ``after`` of the
+    second. An operation of the circuit without any rule is an error, so that none is
+    forgotten: write "" if it has no noise.
+
+    A channel is the text of a Stim instruction without targets, or a list of several. One
+    for a single qubit hits every qubit of the operation. One for two qubits, such as
+    DEPOLARIZE2, needs an operation on two. "FLIP(p)" is the Pauli that a reset or
+    measurement notices: Z_ERROR(p) in the X basis, else X_ERROR(p).
+
+    Args:
+        after: Channels after the operations.
+        before: Channels before them.
+        wrong: The probability that a measurement reports the wrong result.
+        idle: The channel for qubits without an operation in a time step, as for
+            :class:`NoiseModel`. It may depend on what others do in this step, because
+            operations take different times: with ``{"measurement": "DEPOLARIZE1(0.02)",
+            "any": "DEPOLARIZE1(0.001)"}`` the first key counts that fits.
+    """
+
+    __slots__ = ("_after", "_before", "_wrong", "_idle", "_spare")
+
+    def __init__(
+        self,
+        after: dict[str, str | list[str]] | None = None,
+        *,
+        before: dict[str, str | list[str]] | None = None,
+        wrong: dict[str, float] | None = None,
+        idle: str | list[str] | dict[str, str | list[str]] = "",
+    ) -> None:
+        known = {*_CLASS, GATE1, GATE2, RESET, MEASURE, PARITY}
+        self._after, self._before = (
+            {key: self._read(channels) for key, channels in (rules or {}).items()}
+            for rules in (after, before)
+        )
+        self._wrong = {key: float(p) for key, p in (wrong or {}).items()}
+        idle = idle if isinstance(idle, dict) else {"any": idle}
+        self._idle = {key: self._read(channels) for key, channels in idle.items()}
+        for key in [*self._after, *self._before, *self._wrong, *({*self._idle} - {"any"})]:
+            if key not in known:
+                raise ValueError(
+                    f"{key!r} is no gate of Stim, and none of the classes "
+                    f'"{GATE1}", "{GATE2}", "{RESET}", "{MEASURE}" and "{PARITY}"'
                 )
+        for key, p in self._wrong.items():
+            if not 0 <= p <= 1:
+                raise ValueError(f"wrong[{key!r}] must be a probability, not {p!r}")
+        for channels in self._idle.values():
+            for channel, size in channels:
+                if size != 1 or channel.startswith("FLIP"):
+                    raise ValueError(f"{channel} is no channel for an idle qubit")
+
+    @staticmethod
+    def _read(channels):
+        """Pairs of a text and the number of qubits that the channel takes, 1 or 2."""
+        result = []
+        for text in [channels] if isinstance(channels, str) else channels:
+            text = text.strip()
+            if not text:
                 continue
-
-            name = instruction.name
-            targets = instruction.targets_copy()
-            gate_args = instruction.gate_args_copy()
-
-            if name in self._NOISY_OPS and p > 0:
-                # Coalesced CX pairs can share qubits. Insert noise before
-                # each operation, not before the whole coalesced instruction.
-                stride = 2 if name in {"CX", "CZ"} else 1
-                for offset in range(0, len(targets), stride):
-                    group = targets[offset : offset + stride]
-                    noisy.append("DEPOLARIZE1", group, [p])
-                    noisy.append(name, group, gate_args)
+            for size in 1, 2:
+                try:
+                    (op,) = stim.Circuit(
+                        text.replace("FLIP", "X_ERROR", 1) + " 0 1"[: 2 * size]
+                    )
+                except (ValueError, TypeError):
+                    continue
+                if _CLASS.get(op.name) == NOISE and len(op.targets_copy()) == size:
+                    result.append((text, size))
+                    break
             else:
-                noisy.append(name, targets, gate_args)
+                raise ValueError(
+                    f"{text!r} is no channel: write a noise instruction of Stim without "
+                    'its targets, such as "DEPOLARIZE1(0.001)"'
+                )
+        return result
 
-        return noisy
+    @staticmethod
+    def _rule(rules, names):
+        return next((rules[name] for name in names if name in rules), None)
+
+    def _rules(self):
+        def around(noisy, gate, kind, size, used):
+            names = {
+                MEASURE_RESET: ((MEASURE,), (RESET,)),
+                ROTATION: ((GATE2,), (GATE2,)),
+            }.get(kind, ((kind,), (kind,)))
+            before = self._rule(self._before, (gate.name, *names[0]))
+            wrong = self._rule(self._wrong, (gate.name, *names[0]))
+            after = self._rule(self._after, (gate.name, *names[1]))
+            if before is None and wrong is None and after is None:
+                raise ValueError(
+                    f"there is no rule for {gate.name}, which is a {kind}. If it has no "
+                    f'noise, say so: after={{"{gate.name}": ""}}'
+                )
+            self._channels(noisy, gate, size, used, before)
+            if wrong:
+                if any(gate.gate_args_copy()):
+                    raise ValueError(f"'{gate}' already has a readout error")
+                gate = stim.CircuitInstruction(
+                    gate.name, gate.targets_copy(), [wrong], tag=gate.tag
+                )
+            _append(noisy, gate)
+            self._channels(noisy, gate, size, used, after)
+
+        def rest(noisy, qubits, step):
+            resting = [q for q in qubits if q not in step.busy]
+            channels = self._rule(self._idle, [*(k for k in self._idle if k in step.names), "any"])
+            if resting and channels:
+                targets = " ".join(map(str, resting))
+                for channel, _ in channels:
+                    noisy.append_from_stim_program_text(f"{channel} {targets}")
+
+        return around, rest if any(self._idle.values()) else None
+
+    @staticmethod
+    def _channels(noisy, gate, size, used, channels):
+        targets = " ".join(map(str, used))
+        flip = "Z_ERROR" if gate.name.endswith("X") else "X_ERROR"
+        for channel, needs in channels or ():
+            if needs == 2 and size != 2:
+                raise ValueError(f"{channel} needs an operation on two qubits, not '{gate}'")
+            noisy.append_from_stim_program_text(
+                f"{channel.replace('FLIP', flip, 1)} {targets}"
+            )

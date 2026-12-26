@@ -1,0 +1,7 @@
+{"paper": "2607.28795", "items": [
+  {"name": "Mitten code [[150,30,10]]", "source": "Figure 2a, read from the vector graphics within 1 %. The numbers of shots and failures follow from the values and their error bars", "points": [
+   {"code": "[[150,30,10]]", "rounds": 10, "p": 0.005, "value": 0.005906, "shots": 400, "failures": 23},
+   {"code": "[[150,30,10]]", "rounds": 10, "p": 0.006, "value": 0.02772, "shots": 1000, "failures": 245},
+   {"code": "[[150,30,10]]", "rounds": 10, "p": 0.007, "value": 0.08268, "shots": 500, "failures": 289}
+  ]}
+]}
