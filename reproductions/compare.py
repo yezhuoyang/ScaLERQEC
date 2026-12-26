@@ -102,7 +102,7 @@ class Study:
     authors: str
     journal: str
     items: Sequence[Item]
-    notes: str = ""  # for the table in the documentation
+    notes: str = ""  # for the page in the documentation, also choices after a look at the numbers
 
     def published(self) -> dict[str, dict[str, Any]]:
         """The items of published/<paper>.json by name: {"source": ..., "points": [...]}."""

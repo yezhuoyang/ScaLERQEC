@@ -13,8 +13,8 @@ the same noise.
 
 A memory fails with probability P = 1 - (1 - P_X) (1 - P_Z). Here the memories of logical X and
 logical Z follow each other in one circuit, and a shot fails if either of them does. The authors'
-circuits for logical X with resets have pairs of gates at the end that cancel each other. These are
-left out here. Everything else is the same as in the published circuits.
+circuits for logical X have pairs of gates at the end that cancel each other. These are left out
+here. Everything else is the same as in the published circuits.
 """
 
 import math

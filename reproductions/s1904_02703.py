@@ -255,6 +255,10 @@ study = Study(
     title="Degenerate quantum LDPC codes with good finite length performance",
     authors="P. Panteleev, G. Kalachev",
     journal="Quantum 5, 585 (2021)",
+    notes="Chosen after a look at the numbers: the messages of belief propagation are limited to 50. "
+    "The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code "
+    "with 1024 qubits at p = 0.1. The order in which the checks are updated is open, too: other "
+    "orders than ours change the rates of BP alone by up to 50 %.",
     items=[
         Item("BP alone", build=depolarized, decoder=decoder),
         Item("BP-OSD-0", build=depolarized, decoder=decoder),

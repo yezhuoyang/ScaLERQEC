@@ -47,6 +47,10 @@ study = Study(
     title="Batched high-rate logical operations for quantum LDPC codes",
     authors="Q. Xu, H. Zhou, D. Bluvstein, M. Cain, M. Kalinowski, J. Preskill, M. D. Lukin, N. Maskara",
     journal="arXiv:2510.06159",
+    notes="Chosen after a look at the numbers: preparations and measurements are noisy, and only the X "
+    "checks are decoded. The paper leaves both open. Without this noise, the toric codes of the "
+    "same paper would fail half as often. With the Z checks, too, the rates would be half of the "
+    "published ones at low noise. The decoder is another one than in the paper, BP+OSD.",
     items=[
         Item(
             "Self-dual codes [[42,6,6]] and [[66,6,8]]",

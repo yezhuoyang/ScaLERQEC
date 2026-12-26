@@ -10,9 +10,9 @@ with the detectors of one basis for the bicycle codes, and of both for the surfa
 settings are those in the data files or, where these have none (surface codes), in the text: 30
 iterations and the factor 0.625.
 
-For the main figure they do not agree: the text says 30 iterations, the file 4 with the factor
-0.625. A second file of the authors, with 30 iterations and the factor 1, has the same rates as the
-main figure at all 21 points that are in both. So these settings are taken for it.
+For the main figure, the paper and its files name several settings. Here they are 30 iterations and
+the factor 1, those of a second file of the authors, which has the same rates as the main figure at
+all 21 points that are in both.
 
 Left out: LSD of higher orders for the bicycle codes, because BpLsdDecoder of ldpc 2.4.1 crashes
 there for the orders 16 and 128.
@@ -170,6 +170,11 @@ study = Study(
     title="Localized statistics decoding for quantum low-density parity-check codes",
     authors="T. Hillmann, L. Berent, A. O. Quintavalle, J. Eisert, R. Wille, J. Roffe",
     journal="Nature Communications 16 (2025)",
+    notes="Chosen after a look at the numbers: 30 iterations and the factor 1 for the main figure. The "
+    "paper and its files name several settings. These are the ones of a second file of the authors, "
+    "which has the same rates as the figure. With 4 iterations and the factor 0.625, our rates are "
+    "2.1 times the published ones. For [[882,48,16]], p is the strength of depolarizing noise, as "
+    "in the data file.",
     items=[
         Item(
             "Bicycle codes, BP+LSD, main figure",
