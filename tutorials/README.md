@@ -4,33 +4,35 @@
 
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
-* **[The basics](#the-basics):** thirteen short chapters, each about one part of the package. Every one starts with a drawing and a small example, and ends with things to try.
+* **[The basics](#the-basics):** thirteen short chapters, each about one part of the package, with drawings and small examples.
 * **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
-To run them yourself:
+Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
+
+To run a notebook without installing anything, click on "Open in Colab" at its top. (Colab does not show the drawings. Keep the page on GitHub open for them.) To run all of them on your own computer:
 
 ```bash
-pip install scalerqec jupyter
+pip install "scalerqec[ldpc]" jupyter
 git clone https://github.com/yezhuoyang/ScaLERQEC.git
 jupyter lab ScaLERQEC/tutorials
 ```
 
-Most notebooks begin with a line `SECONDS = 10`. It is the time for every result: make it larger for smaller errors.
+Most notebooks begin with a line like `SECONDS = 10`. It is the time for every result: make it larger for smaller errors.
 
 ## The basics
 
 | Chapter | What it is about | Main names | Time |
 |---|---|---|---|
-| 1. [A surface code from its stabilizers](basics/01_surface_code.ipynb) | from stabilizers to a circuit, and four ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 2 min |
+| 1. [A surface code from its stabilizers](basics/01_surface_code.ipynb) | from stabilizers to a circuit, to its error model, and three ways to its logical error rate | `StabCode`, `NoiseModel`, `MonteLERcalc`, `SymbolicLERcalc` | 2 min |
 | 2. [One call for the logical error rate](basics/02_one_call.ipynb) | any circuit in, one number with its error out | `logical_error_rate`, `CompiledDetectorSampler` | 1 min |
 | 3. [Codes and their circuits](basics/03_codes_and_circuits.ipynb) | families of codes, codes of your own, memory and stability experiments, Floquet codes | `codes`, `CheckMatrices`, `MeasurementCode` | 1 min |
 | 4. [Noise models](basics/04_noise.ipynb) | SD6, SI1000, EM3, your own rates and channels | `SD6NoiseModel`, `CustomNoiseModel` | 1 min |
 | 5. [Decoders](basics/05_decoders.ipynb) | matching, BP+OSD, your own decoder, fair comparisons | `BpOsd`, `decoding` | 1 min |
 | 6. [Rare failures](basics/06_rare_failures.ipynb) | rates far below 10⁻⁶, and methods that check each other | `rare`, `Scaler` | 2 min |
-| 7. [Curves and thresholds](basics/07_curves_and_thresholds.ipynb) | a whole curve from one run, thresholds with errors | `LERProfile`, `threshold` | 2 min |
+| 7. [Curves and thresholds](basics/07_curves_and_thresholds.ipynb) | a whole curve from one run, thresholds with errors, and the size that a target needs | `LERProfile`, `threshold`, `sweep`, `needed` | 3 min |
 | 8. [Is it the right experiment?](basics/08_right_experiment.ipynb) | test a circuit, compare it with a published one, find what makes it fail | `protects`, `same_experiment`, `HotspotAnalyzer` | 1 min |
 | 9. [Leakage, T gates and post-selection](basics/09_leakage_and_t_gates.ipynb) | what Stim cannot simulate, and shots that are thrown away | `leakage`, `postselect=` | 1 min |
-| 10. [Exact and certified results](basics/10_exact_and_certified.ipynb) | no statistical error, or an interval with a guarantee | `SymbolicLERcalc`, `LinearNoiseModel` | 1 min |
+| 10. [Exact and certified results](basics/10_exact_and_certified.ipynb) | no statistical error, or an interval with a guarantee, and polynomials to keep in a file | `SymbolicLERcalc`, `LERPolynomial`, `LinearNoiseModel` | 1 min |
 | 11. [Logical operations](basics/11_logical_operations.ipynb) | gates, lattice surgery and a factory in a few lines, and what is proved about them | `Program`, `distill` | 1 min |
 | 12. [Measuring checks, and discarding shots](basics/12_measuring_checks.ipynb) | flags, cat states, gadgets of your own, post-selection, a cultivated T state | `scheme=`, `postselect=`, `cultivate` | 1 min |
 | 13. [Why does it fail?](basics/13_why_does_it_fail.ipynb) | the noise, the qubits and the patterns behind the failures, and honest comparisons | `diagnose`, `compare` | 1 min |
@@ -40,7 +42,7 @@ Most notebooks begin with a line `SECONDS = 10`. It is the time for every result
 ## Reproduce published results
 
 Begin with the first one: it shows which five things you have to find in a paper, and how to decide whether two numbers agree. The others can be read in any order.
-Published points that we could not repeat are not in these notebooks. Every plot has the published numbers next to ours.
+Plots that compare with a paper show the published numbers as open circles. Where a published point does not agree, the notebook says so and gives the reason, if we know it.
 
 | Notebook | You learn | Papers | Time |
 |---|---|---|---|
@@ -70,7 +72,18 @@ Published points that we could not repeat are not in these notebooks. Every plot
 | **Methods** | | | |
 | 14. [Rare events](papers/14_rare_events.ipynb) | splitting, failure spectra, and how to check a number that nobody can count | [1308.6270](https://arxiv.org/abs/1308.6270), [2511.15177](https://arxiv.org/abs/2511.15177) | 4 min |
 
-Notebooks 10, 11 and 13 also need `pip install ldpc`, and notebook 8 a connection to the internet.
+Notebooks 10, 11 and 13 need the extra `ldpc` of the package (it is in the `pip install` line above), and notebook 8 a connection to the internet.
 
 More papers are in [reproductions/](../reproductions): one short script for each of them, without explanations. The page
 [Published results, measured again](../docs/reproductions.md) has all their numbers.
+
+## Change a notebook
+
+The results in a notebook must belong to its code, and the tests check this. So run a notebook again after a change:
+
+```bash
+python tutorials/store.py 07_curves     # every notebook whose path contains the word
+python tutorials/store.py -j 4          # all of them, four at a time
+python tutorials/figures/basics.py      # the drawings of the basic chapters
+pytest tests/test_tutorials.py -m "not examples"   # quick checks. Without -m, all cells and answers run, too
+```
