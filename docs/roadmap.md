@@ -12,7 +12,7 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 ## More to simulate
 
 * Units that reduce leakage, and noise models for relaxation (T1 and T2) and for crosstalk between neighbours. Correlated errors that are written into a circuit work already.
-* Surgery through a region of any form, and code switching between qLDPC codes.
+* Finding a good region for a surgery between qLDPC codes (a region of your own works already: `region=`), and code switching between them.
 * Gates and surgeries on T states, with corrections that depend on outcomes.
 * A `StabCode` scheme that measures the checks with Pauli measurements instead of CNOT gates.
 

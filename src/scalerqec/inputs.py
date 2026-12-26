@@ -86,6 +86,11 @@ def experiment(
         return source
     if isinstance(source, Program):
         program, source = source, source.circuit()
+        if not source.num_observables:
+            raise ValueError(
+                "this program has nothing to test: it has no block, or all its outcomes are random, "
+                "such as those of a block in the state 0 that is measured in the basis X"
+            )
         postselect = program.selected(source, postselect)
     source, hint = _read(source), ""
     model = isinstance(source, stim.DetectorErrorModel)

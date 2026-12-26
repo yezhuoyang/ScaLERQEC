@@ -237,6 +237,28 @@ def test_ideal_ends():
     assert noisy.rstrip().count("X_ERROR") <= 2
 
 
+def test_detectors_at_the_edge_of_a_torus_are_near_their_face():
+    """Every face has a place of its own, also one that goes around the edge."""
+    for size in (4, 6), (6, 12):
+        code = codes.honeycomb_code(*size)
+        circuit = code.memory(12)
+        places = {}
+        for detector, (x, y, _) in circuit.get_detector_coordinates().items():
+            places.setdefault((x, y), []).append(detector)
+        assert len(places) == size[0] * size[1] // 2  # the number of faces
+        # the middle of the hexagon with the lower left corner (x, y), where x + y is even
+        assert {*places} == {
+            ((x + 0.5) % size[0], (y + 1) % size[1])
+            for x in range(size[0])
+            for y in range(size[1])
+            if (x + y) % 2 == 0
+        }
+    # without the lengths of the torus, the middle is the mean
+    plain = codes.MeasurementCode(code.layers, code.cells, code.coordinates)
+    circuit = plain.memory(12)
+    assert len({(x, y) for x, y, _ in circuit.get_detector_coordinates().values()}) < 36
+
+
 def test_coordinates():
     circuit = TORUS.memory(3)
     assert circuit.get_final_qubit_coordinates()[7] == [1, 1]

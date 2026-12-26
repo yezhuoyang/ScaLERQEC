@@ -25,6 +25,10 @@ import tempfile
 import fault_table
 import stim
 
+from scalerqec.inputs import TAGGED
+from scalerqec.sampling import clifford_circuit
+
+NO_THEOREM = "The theorems are about Clifford circuits only"
 CORE = pathlib.Path(__file__).resolve().parents[1] / "core"
 
 NOTHING_HAPPENS = {"TICK", "QUBIT_COORDS", "SHIFT_COORDS", "I_ERROR", "II_ERROR"}
@@ -79,10 +83,10 @@ def translate(circuit):
     """The circuit as certificate lines.
 
     Yields (line, instruction); a claim that is still to be filled in is ("site", atom, qubit) or
-    ("result",) instead of a line.
+    ("result",) instead of a line. A circuit with T gates is refused with a ValueError.
     """
     atom = 0
-    for inst in circuit.flattened():
+    for inst in clifford_circuit(circuit, "certify.py", NO_THEOREM).flattened():
         name, groups = inst.name, inst.target_groups()
         if name in NOTHING_HAPPENS:
             continue
@@ -236,7 +240,13 @@ def main():
     from scalerqec import _engine
 
     text = pathlib.Path(args.circuit).read_text(encoding="utf-8")
-    circuit, claims = stim.Circuit(text), _engine.sensitivities(text)
+    try:
+        circuit = clifford_circuit(text, "certify.py", NO_THEOREM)
+    except ValueError as reason:
+        sys.exit(f"not checked: {reason}")
+    if tagged := TAGGED.search(text):
+        print(f"{tagged[1]} has no effect here, as in Stim: its tag means nothing to this package")
+    claims = _engine.sensitivities(text)
     ok, message = run_checker(checker(), certificate(circuit, claims)[0], args.o)
     if ok:
         found = len(claims["atom"]), len(claims["rec_start"]) - 1, len(claims["coin_start"]) - 1

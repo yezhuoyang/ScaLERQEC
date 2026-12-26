@@ -189,6 +189,11 @@ class OnBlocks:
     name: str = "a scheme on blocks"
 
     def __post_init__(self) -> None:
+        if not callable(self.round):
+            raise TypeError(
+                "OnBlocks takes a function of the program and the blocks that it corrects, not "
+                f"{self.round!r}"
+            )
         object.__setattr__(self, "gadgets", named(self.gadgets))
         if isinstance(self.gadgets, OnBlocks):
             raise ValueError(
@@ -202,6 +207,8 @@ class OnBlocks:
         """A memory experiment as `codes.css_memory` writes it for other schemes."""
         from .logical import Program
 
+        if basis not in ("X", "Z", "XZ"):
+            raise ValueError(f'basis must be "X", "Z" or "XZ", not {basis!r}')
         p = Program(common_readout=common_readout, scheme=self)
         block = p.block(code, {"X": "+", "Z": "0"}.get(basis))
         p.idle(rounds)

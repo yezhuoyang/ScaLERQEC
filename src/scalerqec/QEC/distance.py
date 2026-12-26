@@ -15,6 +15,7 @@ import numpy as np
 import stim
 
 from ..bp_osd import BpOsd
+from ..sampling import CircuitLike, clifford_circuit
 
 # The search through all sets of faults has a table of all pairs: 4000 faults give 8 million.
 _MOST_FAULTS_FOR_PAIRS = 4000
@@ -22,7 +23,7 @@ _MOST_FAULTS_FOR_PAIRS = 4000
 _MOST_SETS = 20_000_000
 
 
-def circuit_distance(circuit: stim.Circuit) -> int:
+def circuit_distance(circuit: CircuitLike) -> int:
     """The smallest number of faults that flips an observable and no detector.
 
     The result is exact if the circuit can be decoded by matching (for example repetition
@@ -32,11 +33,12 @@ def circuit_distance(circuit: stim.Circuit) -> int:
     gives both bounds.
 
     Args:
-        circuit: A circuit with noise. Only the places and kinds of the noise matter, not
-            its strength.
+        circuit: A circuit with noise, as a stim.Circuit, a text or a path. Only the places
+            and kinds of the noise matter, not its strength.
 
     Raises:
-        ValueError: If the circuit has no noise, no observable or no logical error.
+        ValueError: If the circuit has no noise, no observable, no logical error, or gates
+            that are not Clifford gates, such as T.
     """
     lower, upper = distance_bounds(circuit)
     if upper is None:
@@ -52,7 +54,7 @@ def circuit_distance(circuit: stim.Circuit) -> int:
     return upper
 
 
-def distance_bounds(circuit: stim.Circuit) -> tuple[int, int | None]:
+def distance_bounds(circuit: CircuitLike) -> tuple[int, int | None]:
     """Proven bounds ``(lower, upper)`` of :func:`circuit_distance`.
 
     ``upper`` is the size of a logical error that was found, or None if none was found. The
@@ -67,6 +69,7 @@ def distance_bounds(circuit: stim.Circuit) -> tuple[int, int | None]:
       the other, as long as this does not take more than about 10 seconds. It always includes 4
       faults if the circuit has at most 4000 different ones.
     """
+    circuit = clifford_circuit(circuit, "the distance")
     if circuit.num_observables == 0:
         raise ValueError("The circuit has no observable (OBSERVABLE_INCLUDE).")
     faults = _faults(circuit)

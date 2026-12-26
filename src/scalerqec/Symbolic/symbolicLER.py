@@ -42,12 +42,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import stim
 
 from .. import qepg
 from ..decoding import Decoder
 from ..Monte.monteLER import with_noise
-from ..sampling import CircuitLike, circuit_text
+from ..sampling import CircuitLike, circuit_text, clifford_circuit
 
 if TYPE_CHECKING:
     import sympy
@@ -210,7 +209,7 @@ class _Case:
 
     def __init__(self, circuit: CircuitLike, decoder: Any):
         text = circuit_text(circuit)
-        if (written := stim.Circuit(text)) == written.without_noise():
+        if (written := clifford_circuit(text, "SymbolicLERcalc")) == written.without_noise():
             raise ValueError(
                 "without noise nothing fails, and a decoder has nothing to go by: choose an error "
                 "rate above 0"

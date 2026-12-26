@@ -65,6 +65,7 @@ class StabPropInstruction(IRInstruction):
         self.stab = stab
 
     def get_stabindex(self) -> int:
+        """The number of the check that is measured."""
         return self.stabindex
 
     def __str__(self) -> str:
@@ -428,12 +429,18 @@ class StabCode:
             bare = [q for q in support(logical) if q not in covered]
             if bare and self._d >= 2:
                 b = self._basis
+                pure = any(set(s) - {"I"} in ({"X"}, {"Z"}) for s in self._stabs)
+                other = (
+                    "Use another basis or a CSS code"
+                    if pure
+                    else "All its checks mix X, Y and Z, so no basis helps: write the circuit in Stim"
+                )
                 raise ValueError(
                     f"The {b} memory experiment says nothing about this code. Data qubit "
                     f"{bare[0]} belongs to logical {b} {j}, but to no check of pure {b} "
                     f"type. One error in its readout flips the logical outcome unnoticed, "
-                    f"for a declared distance of {self._d}. Use another basis or a CSS "
-                    "code, or declare d = 1 if you want this experiment."
+                    f"for a declared distance of {self._d}. {other}, or declare d = 1 if you "
+                    "want this experiment."
                 )
 
     # ------------------------------------------------------------------ compilation

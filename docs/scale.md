@@ -210,7 +210,7 @@ longer proofs, `distance._MOST_SETS` of `scalerqec.QEC` was raised to 10^9.)
 | `bicycle_code(l, m, a, b)` | others of this kind, such as `bicycle_code(12, 6, "x^3 + y + y^2", "y^3 + x + x^2")`. With three terms in each polynomial they get the same circuit |
 | `hypergraph_product(h1, h2)` | the product of two classical codes, with the cardinal circuit of [arXiv:2109.14609](https://arxiv.org/abs/2109.14609): X and Z checks at the same time. The distance of this circuit is that of the code ([arXiv:2308.15520](https://arxiv.org/abs/2308.15520)). Two repetition codes give the surface code, two rings the toric code |
 
-All three return `(hx, hz, schedule)`, and `code.memory(rounds, basis)` is the circuit.
+All three return a `CheckMatrices`: `code.hx`, `code.hz`, `code.schedule`, and `code.memory(rounds, basis)` is the circuit.
 
 **Two options** change the size of the problem and the noise:
 

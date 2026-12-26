@@ -210,6 +210,15 @@ def test_too_few_checks_are_found():
     assert "rank 1" in LogicalOperatorAnalyzer(make_code(["ZZI"], ["ZII"])).find_problem()
 
 
+def test_a_single_qubit_is_a_code_without_checks():
+    code = StabCode(1, 1, 1)
+    code.set_logical_Z(0, "Z")
+    looked_at = LogicalOperatorAnalyzer(code)
+    assert looked_at.find_problem() is None and looked_at.determine_logical_X(0) == "X"
+    assert looked_at.determine_logical_H(0) == stim.Circuit("H 0")
+    assert looked_at.determine_logical_S(0) == stim.Circuit("S 0")
+
+
 def test_is_logical_operator_against_the_definition():
     for seed in range(12):
         code = random_code(4, 1, seed)
