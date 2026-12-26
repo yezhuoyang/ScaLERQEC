@@ -261,7 +261,7 @@ def test_a_schedule_is_accepted_exactly_if_all_outcomes_are_right(monkeypatch):
 
 
 def test_wrong_schedules():
-    hx, hz, (x, z) = bicycle_code("[[72,12,6]]")
+    hx, hz, (x, z), _ = bicycle_code("[[72,12,6]]")
     # At qubit 0, Z check 3 is second, after X check 5. Move it behind X check 18.
     assert (x[5, 0], z[3, 0], x[18, 0], x[4, 0]) == (2, 3, 6, 7)
     late = 10 * z

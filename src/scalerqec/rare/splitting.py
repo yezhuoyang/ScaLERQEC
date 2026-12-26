@@ -81,13 +81,14 @@ def splitting(
     rel_err: float | None = None,
     scales: Sequence[float] = (1.0,),
     seed: int = 0,
+    keep: list[tuple] | None = None,
 ) -> Estimate:
     """Logical error rates at all noise `scales`, from families of failing shots that are taken down from stronger noise.
 
     It ends after about `shots` judged lists of faults, after `seconds`, or when the relative standard error is
     `rel_err` at all `scales`, whichever is first (default: 1,000,000 lists). It needs some 50,000 lists for small
     codes and more for larger ones, even if `shots` is smaller. The result is reported for the first of the
-    `scales`; `Estimate.curve` holds all of them.
+    `scales`; `Estimate.curve` holds all of them. `keep` gets the failing lists at the lowest scale: see `failing_shots`.
     """
     if experiment.total_rate == 0:
         raise ValueError("the circuit has no faults that matter: there are no lists of them to follow")
@@ -150,7 +151,7 @@ def splitting(
     def jobs(number: float) -> Iterator[tuple]:
         done = 0
         while done < number:
-            yield (seed, len(log) + done), top, noise.strict, path, moves, easy, together, size, len(known), not (known.any() or run.proved)
+            yield (seed, len(log) + done), top, noise.strict, path, moves, easy, together, size, len(known), not (known.any() or run.proved), keep is not None
             done += together
 
     here, kept = [path.index(s) for s in scales], np.ones(len(path))
@@ -168,6 +169,8 @@ def splitting(
         run.shots += sum(r[4] for r in results)
         run.decodes += sum(r[5] for r in results)
         met = min(met, *(r[6] for r in results))
+        if keep is not None:
+            keep += (r[7] for r in results)
         expected, smallest = run.fewest(known, met)
         if rare.any():  # the lists hardly find the smallest failures if these need several rare faults
             expected = np.array([smallest if needed(len(log) * size, seen[2, j], np.exp(-noise.rates(s)[rare].sum())) else expected for j, s in enumerate(path)])
@@ -387,12 +390,12 @@ def _plan(lists: _Lists, targets: list[float]) -> tuple[list[float], list[tuple[
     return path, moves, np.exp(typical), cost
 
 
-def _follow(experiment: Experiment, seed: tuple, top: float, strict: float, path: list[float], moves: list[tuple[np.ndarray, int]], easy: float, families: int, size: int, short: int, shrink: bool = False) -> tuple:
+def _follow(experiment: Experiment, seed: tuple, top: float, strict: float, path: list[float], moves: list[tuple[np.ndarray, int]], easy: float, families: int, size: int, short: int, shrink: bool = False, keep: bool = False) -> tuple:
     """Takes families of failing lists down the path. Returns log(LER(scale) / LER(path[0])) as every family sees it;
     the fractions of its lists that have 0, 1, ... short - 1 events at the end; the numbers of events and of accepted
     moves of all lists at every scale, and how many of them have no fault that is far rarer than the others; how many shots it
     took to find the first lists; the numbers of lists judged and decoded; and, if it is asked to `shrink` the shortest ones,
-    how few faults are enough for a failure."""
+    how few faults are enough for a failure; and, if they are to be kept, the lists at the end with the weight of every family."""
     rng = np.random.default_rng([*seed, 0x5B117])
     before = experiment.decoder.decoded
     lists, tried, drawn = _start(_Noise(experiment, top, path[0], strict), rng, easy, families * size)
@@ -406,7 +409,8 @@ def _follow(experiment: Experiment, seed: tuple, top: float, strict: float, path
     few = lists.counts < short
     place = (np.repeat(np.arange(families), size) * short + lists.counts)[few]
     met = lists.fewest_faults(families) if shrink else 1 << 30
-    return log, np.bincount(place, minlength=families * short).reshape(families, short) / size, seen, tried, drawn + lists.judged, experiment.decoder.decoded - before, met
+    kept = (lists.events, lists.counts, lists.seeds, log[:, -1]) if keep else ()
+    return log, np.bincount(place, minlength=families * short).reshape(families, short) / size, seen, tried, drawn + lists.judged, experiment.decoder.decoded - before, met, kept
 
 
 def _one_more(typical: np.ndarray, m: np.ndarray, kept: np.ndarray) -> np.ndarray:

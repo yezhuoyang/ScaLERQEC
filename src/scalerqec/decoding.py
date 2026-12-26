@@ -90,7 +90,8 @@ def _last_word(dem: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
 def error_model_circuit(dem: stim.DetectorErrorModel) -> str:
     """The text of a circuit with this error model: one qubit for every detector and observable, and one instruction for every error."""
     detectors, size = dem.num_detectors, dem.num_detectors + dem.num_observables
-    lines = []
+    where = dem.get_detector_coordinates()
+    lines = [f"QUBIT_COORDS({', '.join(map(repr, xyz))}) {d}" for d, xyz in where.items() if xyz]
     for error in dem.flattened():
         if error.type == "error":
             flipped: set[int] = set()
@@ -98,9 +99,10 @@ def error_model_circuit(dem: stim.DetectorErrorModel) -> str:
                 if not target.is_separator():
                     flipped ^= {target.val + detectors * target.is_logical_observable_id()}
             if flipped:
-                lines.append(f"E({error.args_copy()[0]!r}) " + " ".join(f"X{q}" for q in sorted(flipped)))
+                tag = f"[{error.tag}]" if error.tag else ""
+                lines.append(f"E{tag}({error.args_copy()[0]!r}) " + " ".join(f"X{q}" for q in sorted(flipped)))
     lines.append("M " + " ".join(map(str, range(size))))
-    lines += [f"DETECTOR rec[{d - size}]" for d in range(detectors)]
+    lines += [f"DETECTOR({', '.join(map(repr, where[d]))}) rec[{d - size}]" for d in range(detectors)]
     lines += [f"OBSERVABLE_INCLUDE({k}) rec[{detectors + k - size}]" for k in range(size - detectors)]
     return "\n".join(lines)
 

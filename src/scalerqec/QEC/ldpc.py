@@ -30,6 +30,7 @@ from numpy.typing import NDArray
 from scipy.sparse import csr_array, issparse
 
 from .groups import Group, Sum, cyclic
+from .layout import tiles
 
 Matrix = NDArray[Any]
 Schedule = tuple[Matrix, Matrix]
@@ -49,7 +50,8 @@ _BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 
 
 class CheckMatrices(NamedTuple):
-    """A CSS code: its check matrices and, if one is known, a schedule for their gates.
+    """A CSS code: its check matrices and, if they are known, a schedule for their gates, and the `positions` of its qubits: a row (x, y) for every data qubit, every
+    X check and every Z check. They are only for pictures.
 
     ``code.memory(rounds)`` is a circuit without noise for a memory experiment,
     ``code.stability(rounds)`` one for a stability experiment, and
@@ -60,6 +62,7 @@ class CheckMatrices(NamedTuple):
     hx: Matrix
     hz: Matrix
     schedule: Schedule | None = None
+    positions: Matrix | None = None
 
     @property
     def n(self) -> int:
@@ -103,12 +106,12 @@ class CheckMatrices(NamedTuple):
 
     def memory(self, rounds: int, basis: str = "Z", **options: Any) -> stim.Circuit:
         """:func:`css_memory` for this code, with its schedule."""
-        options = {"schedule": self.schedule, **options}
+        options = {"schedule": self.schedule, "positions": self.positions, **options}
         return css_memory(self.hx, self.hz, rounds, basis, **options)
 
     def stability(self, rounds: int, basis: str = "Z", **options: Any) -> stim.Circuit:
         """:func:`css_stability` for this code, with its schedule."""
-        options = {"schedule": self.schedule, **options}
+        options = {"schedule": self.schedule, "positions": self.positions, **options}
         return css_stability(self.hx, self.hz, rounds, basis, **options)
 
     def phenomenological(
@@ -135,6 +138,7 @@ def css_memory(
     detectors: str = "XZ",
     common_readout: bool | str = False,
     ideal: str = "",
+    positions: Any = None,
 ) -> stim.Circuit:
     """A memory experiment for any CSS code, without noise.
 
@@ -180,12 +184,14 @@ def css_memory(
             and data qubits. "start end" is both, and with the basis "XZ" it is always
             both. These instructions have the tag "ideal", and noise models leave them
             alone.
+        positions: Where the qubits are in pictures: a row (x, y) for every data qubit,
+            every X check and every Z check.
 
     Raises:
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
             the schedule does not measure its checks.
     """
-    return _experiment(hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal)
+    return _experiment(hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal, positions)
 
 
 def css_stability(
@@ -198,6 +204,7 @@ def css_stability(
     detectors: str = "XZ",
     common_readout: bool | str = False,
     ideal: str = "",
+    positions: Any = None,
 ) -> stim.Circuit:
     """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without noise.
 
@@ -209,14 +216,14 @@ def css_stability(
     Every such set gives an observable, up to sums of them: the product of the outcomes of its checks in the first round.
 
     Args:
-        hx, hz, rounds, schedule, common_readout, ideal: As for :func:`css_memory`.
+        hx, hz, rounds, schedule, common_readout, ideal, positions: As for :func:`css_memory`.
         basis: The type of the checks whose product is measured. The data qubits begin and end in the other basis.
         detectors: "XZ", or only the type of the ``basis``.
 
     Raises:
         ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.
     """
-    return _experiment(hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal)
+    return _experiment(hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal, positions)
 
 
 def _experiment(
@@ -229,6 +236,7 @@ def _experiment(
     detectors: str,
     common_readout: bool | str,
     ideal: str,
+    positions: Any,
 ) -> stim.Circuit:
     hx, hz = _checked(hx, hz)
     if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 1:
@@ -274,7 +282,7 @@ def _experiment(
     pairs = [f"{_pauli(kind, row)}*{kind}{n + checks + i}" for kind in basis for i, row in enumerate(operators[kind])] if both else []
     readout = len(pairs) if both else n
     final = readout + len(others)  # measurements after the last round
-    lines: list[str] = []
+    lines = [] if positions is None else coordinates(range(n + checks), positions)
 
     def add(name: str, targets: Iterable[object]) -> None:
         """Add an instruction if it has targets. As text, because Stim is slow with lists."""
@@ -329,6 +337,14 @@ def _experiment(
         records = (np.flatnonzero(logical) - n).tolist() if not both else [k - len(pairs), k - 2 * len(pairs) - checks * (rounds + 2)]
         add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
     return stim.Circuit("\n".join(lines))
+
+
+def coordinates(qubits: Iterable[int], positions: Any) -> list[str]:
+    """The instructions that say where these qubits are."""
+    qubits, where = [*qubits], np.asarray(positions, float).round(3) + 0.0
+    if where.ndim != 2 or where.shape[1] != 2 or len(where) != len(qubits):
+        raise ValueError(f"positions must have a row (x, y) for each of the {len(qubits)} qubits, not the shape {where.shape}")
+    return [f"QUBIT_COORDS({x:.10g}, {y:.10g}) {q}" for q, (x, y) in zip(qubits, where.tolist())]
 
 
 class Cycle:
@@ -541,7 +557,7 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
             if published:
                 steps[x], steps[z] = times[i]
     schedule = (steps[0], steps[1]) if published else None
-    return CheckMatrices(codes[0], codes[1], schedule)
+    return CheckMatrices(codes[0], codes[1], schedule, tiles(np.stack([row // m, row % m], axis=1), (1, 1), (1, 1)))
 
 
 def hypergraph_product(h1: Any, h2: Any) -> CheckMatrices:
@@ -645,7 +661,17 @@ def _product(
         for k in range(r1):  # R(g^-1)
             hx[m * (k * c2 + j) + hg, left + m * (k * r2 + i) + h] = x
     schedule = hx, hz
-    return CheckMatrices(*((s > 0).astype(np.uint8) for s in schedule), schedule)
+    return CheckMatrices((hx > 0).astype(np.uint8), (hz > 0).astype(np.uint8), schedule, tiles(_table(group), shape_a, shape_b))
+
+
+def _table(group: Group) -> Matrix:
+    """The elements of a group in columns and rows, (x, y) for each. The powers of the last generator, if there are several, are a row."""
+    last, across = list(group.names.values())[-1], int(np.ceil(group.order**0.5))
+    if len(group.names) > 1:
+        power, across = last, 1
+        while power:
+            power, across = int(group.table[power, last]), across + 1
+    return np.stack([np.arange(group.order) % across, np.arange(group.order) // across], axis=1)
 
 
 def _term_steps(a: Terms, b: Terms, schedule: Any) -> list[NDArray[np.int64]]:

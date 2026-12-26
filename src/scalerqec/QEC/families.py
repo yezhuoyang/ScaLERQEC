@@ -118,6 +118,7 @@ def stability_patch(d: int, width: int | None = None) -> CheckMatrices:
 def _patch(height: int, width: int, sides: str) -> CheckMatrices:
     """A rectangle of the rotated surface code. Above and below it are Z checks, on its left and right those of type `sides`."""
     rows: dict[str, list[list[int]]] = {"X": [], "Z": []}
+    faces: dict[str, list[tuple[float, float]]] = {"X": [], "Z": []}
     # The gates to the corners of a face, at steps 1 to 4: lower right, and so on.
     order = {"X": ((1, 1), (0, 1), (1, 0), (0, 0)), "Z": ((1, 1), (1, 0), (0, 1), (0, 0))}
     for r in range(-1, height):
@@ -131,7 +132,8 @@ def _patch(height: int, width: int, sides: str) -> CheckMatrices:
                 if 0 <= r + down < height and 0 <= c + right < width:
                     row[(r + down) * width + c + right] = step
             rows[kind].append(row)
-    return _scheduled(np.array(rows["X"]), np.array(rows["Z"]))
+            faces[kind].append((c + 0.5, r + 0.5))
+    return _scheduled(np.array(rows["X"]), np.array(rows["Z"]), np.array([*((c, r) for r in range(height) for c in range(width)), *faces["X"], *faces["Z"]]))
 
 
 def planar_code(d: int, width: int | None = None) -> CheckMatrices:
@@ -164,7 +166,8 @@ def color_code(d: int) -> CheckMatrices:
         for dx, dy in (1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1):
             if (x + dx, y + dy) in qubit:
                 h[row, qubit[x + dx, y + dy]] = 1
-    return CheckMatrices(h, h.copy())
+    at = [*qubit, *((x - 0.25, y) for x, y in faces), *((x + 0.25, y) for x, y in faces)]
+    return CheckMatrices(h, h.copy(), None, np.array(at, float) @ [[1, 0], [0.5, 0.75**0.5]])
 
 
 def two_block_code(a: Sum, b: Sum, schedule: Any = "cardinal") -> CheckMatrices:
@@ -242,8 +245,8 @@ def _find(table: dict[str, Any], name: str) -> Any:
     return table[name]
 
 
-def _scheduled(x: Matrix, z: Matrix) -> CheckMatrices:
-    return CheckMatrices((x > 0).astype(np.uint8), (z > 0).astype(np.uint8), (x, z))
+def _scheduled(x: Matrix, z: Matrix, positions: Matrix) -> CheckMatrices:
+    return CheckMatrices((x > 0).astype(np.uint8), (z > 0).astype(np.uint8), (x, z), positions)
 
 
 def _chain(n: int) -> Matrix:

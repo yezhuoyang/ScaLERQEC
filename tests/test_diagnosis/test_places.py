@@ -1,0 +1,198 @@
+"""Where faults happen: every fault that is named must do to the circuit what its column of the fault table says."""
+
+import re
+
+import numpy as np
+import pytest
+import stim
+
+from scalerqec import Program, SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec.inputs import experiment
+from scalerqec.places import Places
+from scalerqec.QEC.layout import draw, shelves, tiles
+from tests.test_rare.small import repetition
+
+HAND = """R 0 1 2
+X_ERROR(0.01) 0 1 2
+TICK
+CX 0 1
+DEPOLARIZE2(0.01) 0 1
+TICK
+CX 2 1
+PAULI_CHANNEL_2(0.01,0,0,0.02,0,0,0,0.01,0,0,0,0,0,0,0) 2 1
+E(0.01) X0 Z1 Y2
+TICK
+H 0
+DEPOLARIZE1(0.01) 0
+MR(0.03) 1
+X_ERROR(0.01) 1
+Y_ERROR[mine](0.01) 0
+DEPOLARIZE1(0.01) 2
+DETECTOR rec[-1]
+TICK
+H 0
+MPP(0.01) Z0*Z2
+DETECTOR rec[-1]
+TICK
+M(0.02) 0 1
+DETECTOR rec[-1]
+OBSERVABLE_INCLUDE(0) rec[-2]"""
+
+
+def flipped(places, fault):
+    """The detectors and observables that this fault flips, by Stim: the noise is taken away, and the fault itself is put at its place."""
+    parts = [stim.Circuit(), stim.Circuit()]
+    circuit = places.circuit
+    for number, op in enumerate(circuit):
+        parts[number > fault.line].append(op)
+    op, here = circuit[fault.line], stim.Circuit()
+    if not fault.pauli:
+        text = str(op).split(" ", 1)[1].split()
+        target = "*".join(f"Z{q}" for q in fault.qubits) if op.name == "MPP" else str(fault.qubits[0])
+        text[text.index(target)] = "!" + target
+        parts[0] = circuit[: fault.line].without_noise() + stim.Circuit(f"{op.name} {' '.join(text)}")
+    else:
+        for q, letter in zip(fault.qubits, fault.pauli):
+            here.append("I" if letter == "I" else letter, [q])
+    whole = parts[0].without_noise() + here + parts[1].without_noise()
+    fired = whole.compile_detector_sampler().sample(1, append_observables=True)[0]
+    reference = circuit.without_noise().reference_detector_and_observable_signs(bit_packed=False)
+    changed = whole.reference_detector_and_observable_signs(bit_packed=False)
+    return np.flatnonzero(fired ^ np.concatenate(reference) ^ np.concatenate(changed)).tolist()
+
+
+@pytest.mark.parametrize("circuit", [stim.Circuit(HAND), repetition(3, 2, 0.01), SI1000NoiseModel(0.01).apply(codes.surface_code(2).memory(2, common_readout=True))], ids=["by hand", "repetition", "surface"])
+def test_every_fault_does_what_its_column_says(circuit):
+    e = experiment(circuit, decoder="bposd")
+    places = Places(e)
+    start = e.table.start.astype(int)
+    for origin in range(len(places.rate)):
+        column = places.column[origin]
+        assert flipped(places, places.fault(origin)) == sorted(e.table.bits[start[column] : start[column + 1]].tolist()), str(places.fault(origin))
+    assert np.allclose(np.bincount(places.column, places.rate), e.rates)
+
+
+def test_what_happens_by_hand():
+    places = Places(experiment(stim.Circuit(HAND), decoder="bposd"))
+    assert places.kinds == ["CX", "H", "idle", "idle during readout", "mine", "readout", "reset"]
+    assert places.roles == ["data", "Z check", "data"]
+    texts = {str(places.fault(i)) for i in range(len(places.rate))}
+    assert "CX (round 0, step 1): XY on qubits 0, 1" in texts
+    assert "readout (round 0, step 4): wrong outcome on qubits 0, 2" in texts
+    assert "idle (round 0, step 2): XZY on qubits 0, 1, 2" in texts
+    assert "mine (round 0, step 3): Y on qubit 0" in texts
+
+
+def test_rounds_and_roles():
+    for options in {}, {"common_readout": True}, {"common_readout": "two steps"}:
+        places = Places(experiment(codes.surface_code(3).memory(4, **options), noise=SD6NoiseModel(0.001)))
+        assert set(places.round.tolist()) == {0, 1, 2, 3}
+        assert places.roles == ["data"] * 9 + ["X check"] * 4 + ["Z check"] * 4
+        assert "idle during readout" in places.kinds
+    generated = stim.Circuit.generated("surface_code:rotated_memory_x", distance=3, rounds=4)
+    places = Places(experiment(generated, noise=SD6NoiseModel(0.001)))
+    assert set(places.round.tolist()) == {0, 1, 2, 3}
+    assert [places.roles.count(x) for x in ("data", "X check", "Z check", "check")] == [9, 4, 4, 0]
+    assert places.positions[1].tolist() == generated.get_final_qubit_coordinates()[1]
+    assert [d[0] for d in places.detectors] == [tuple(x) for x in generated.get_detector_coordinates().values()]
+
+
+def test_origins_are_drawn_by_their_rates():
+    places = Places(experiment(repetition(3, 3, 0.01)))
+    column = int(np.argmax(np.bincount(places.column)))
+    mine = np.flatnonzero(places.column == column)
+    drawn = places.origin(np.full(200_000, column), np.random.default_rng(5))
+    assert set(drawn.tolist()) == set(mine.tolist())
+    share = np.array([(drawn == i).mean() for i in mine])
+    assert np.abs(share - places.rate[mine] / places.rate[mine].sum()).max() < 0.006
+    every = places.origin(np.arange(places.columns), np.random.default_rng(1))
+    assert (places.column[every] == np.arange(places.columns)).all()
+
+
+def test_shares_add_up():
+    places = Places(experiment(codes.surface_code(3).memory(2), noise=SD6NoiseModel(0.001)))
+    for share in places.share(places.kind, len(places.kinds)), places.by_qubit, places.by_cell(places.round, 2):
+        assert np.allclose(share.sum(axis=1), 1)
+    assert np.allclose(places.by_cell(places.round, 2).toarray().reshape(-1, places.number, 2).sum(axis=2), places.by_qubit.toarray())
+
+
+def test_an_error_model_has_detectors_instead_of_qubits():
+    circuit = repetition(3, 2, 0.01)
+    text = re.sub(r"error\(", "error[mine](", str(circuit.detector_error_model().flattened()), count=1)
+    places = Places(experiment(stim.DetectorErrorModel(text)))
+    assert places.model and "mine" in places.kinds and "2 detectors" in places.kinds
+    assert places.roles == ["detector"] * circuit.num_detectors + ["observable"]
+    assert {str(places.fault(i))[:9] for i in range(len(places.rate))} == {"error on "}
+    assert any("L0" in str(places.fault(i)) for i in range(len(places.rate)))
+    assert places.positions[1].tolist() == circuit.get_detector_coordinates()[1][:2]
+    assert places.positions[-1, 1] > places.positions[:-1, 1].max()  # the observable is below all detectors
+
+
+def closest(positions, checks):
+    """The distances of every check to its qubits."""
+    n = checks.shape[1]
+    return [np.linalg.norm(positions[: n][row > 0] - at, axis=1) for row, at in zip(checks, positions[n:])]
+
+
+@pytest.mark.parametrize("code, far", [(codes.surface_code(4, 3), 0.5**0.5), (codes.stability_patch(4), 0.5**0.5), (codes.planar_code(4, 3), 1.0), (codes.color_code(5), 1.25)])
+def test_codes_know_where_their_qubits_are(code, far):
+    assert code.positions.shape == (code.n + len(code.hx) + len(code.hz), 2)
+    assert max(x.max() for x in closest(code.positions, np.vstack([code.hx, code.hz]))) < far + 1e-9
+    assert len({tuple(x) for x in code.positions.round(6).tolist()}) == len(code.positions)
+    circuit = code.memory(2) if code.k else code.stability(2)
+    assert np.allclose([circuit.get_final_qubit_coordinates()[q] for q in range(len(code.positions))], code.positions, atol=1e-3)
+
+
+def test_product_codes_are_drawn_without_overlap():
+    for code in codes.bicycle_code("[[72,12,6]]"), codes.toric_code(4), codes.quasi_cyclic_code("[[544,80,12]]"), codes.hypergraph_product(np.ones((3, 4), int), np.ones((2, 5), int)):
+        assert len(code.positions) == code.n + len(code.hx) + len(code.hz)
+        assert len({tuple(x) for x in code.positions.tolist()}) == len(code.positions)
+    assert tiles(np.zeros((1, 2)), (1, 2), (1, 2)).tolist() == [[0, 0], [2, 0], [0, 2], [2, 2], [1, 1], [0, 1], [2, 1], [1, 0], [1, 2]]
+
+
+def test_positions_must_fit():
+    code = codes.surface_code(3)
+    for wrong in np.zeros((3, 2)), np.zeros(17), np.zeros((17, 3)):
+        with pytest.raises(ValueError, match="positions must have a row"):
+            code.memory(2, positions=wrong)
+    assert "QUBIT_COORDS" not in str(code.memory(2, positions=None))
+
+
+def test_drawing_a_grid():
+    """A grid that is only known by its links is drawn as a grid: neighbours are the closest pairs."""
+    size = 6
+    number = np.arange(size * size).reshape(size, size)
+    links = np.concatenate([np.stack([number[1:].ravel(), number[:-1].ravel()], 1), np.stack([number[:, 1:].ravel(), number[:, :-1].ravel()], 1)])
+    where = draw(size * size + 3, links, [*range(size * size), size * size + 1])
+    length = np.linalg.norm(where[links[:, 0]] - where[links[:, 1]], axis=1)
+    apart = np.linalg.norm(where[:36, None] - where[None, :36], axis=2)
+    assert 0.6 < length.min() and length.max() < 1.6 and apart[~np.eye(36, dtype=bool)].min() > 0.6
+    assert where[37, 0] > where[:36, 0].max() + 1  # another part is beside it
+
+
+def test_drawing_large_graphs_is_fast():
+    n = 4000
+    where = draw(n, np.stack([np.arange(n - 1), np.arange(1, n)], 1), [*range(n)])
+    assert np.ptp(where[:, 0]) > 0.9 * n
+
+
+def test_shelves_do_not_overlap():
+    sizes = [(3.0, 2.0), (1.0, 5.0), (4.0, 4.0), (2.0, 2.0), (6.0, 1.0)]
+    boxes = [(x, y, x + w, y + h) for (x, y), (w, h) in zip(shelves(sizes), sizes)]
+    assert all(a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1] for i, a in enumerate(boxes) for b in boxes[:i])
+    assert shelves([]) == []
+
+
+def test_a_program_names_its_parts():
+    p, code = Program(), codes.surface_code(3)
+    a, b = p.block(code, "0", "a"), p.block(code, "+", "b")
+    p.surgery("ZZ", a, b, rounds=2)
+    p.measure(b, "X")
+    p.block(code, "0", "b")
+    assert list(p.parts) == ["a", "b", "surgery ZZ of a, b", "b (2)"]
+    p.idle(1)
+    circuit = p.circuit()
+    assert sorted(q for some in p.parts.values() for q in some) == list(range(circuit.num_qubits))
+    where = circuit.get_final_qubit_coordinates()
+    assert len({tuple(x) for x in where.values()}) == circuit.num_qubits
+    assert np.allclose(np.subtract(where[a.qubits[4]], where[a.qubits[0]]), code.positions[4] - code.positions[0])

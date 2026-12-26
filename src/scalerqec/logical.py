@@ -33,14 +33,15 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Iterable, Sequence
-from itertools import count, groupby
+from itertools import chain, count, groupby
 from numbers import Integral
 from typing import Any, NamedTuple
 
 import numpy as np
 import stim
 
-from .QEC.ldpc import CheckMatrices, Cycle, Matrix, _checked, _proven, _x_then_z, logical_operators
+from .QEC.layout import draw, shelves
+from .QEC.ldpc import CheckMatrices, Cycle, Matrix, _checked, _proven, _x_then_z, coordinates, logical_operators
 from .QEC.surgery import injection, joined, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, qubits
 
@@ -139,6 +140,7 @@ class Program:
         self._inputs: dict[int, int] = {}  # reference qubits, and the logical qubits that they belong to
         self._cycles: dict[tuple[_Patch, ...], Cycle] = {}
         self._regions: dict[Any, tuple[_Patch, Matrix]] = {}
+        self._parts: dict[str, tuple[Matrix, Matrix]] = {}  # the qubits of every block and every surgery, and where they are in a picture of this part alone
 
     # Blocks
 
@@ -163,6 +165,7 @@ class Program:
         k = len(patch.pairs[0])
         if not k:
             raise ValueError("this code has no logical qubit")
+        self._draw(name, np.concatenate([patch.data, patch.ancillas]), patch, code.positions)
         block, known = Block(name, self._k, patch), self._known
         self._k += k
         self._names += [name + (f"[{i}]" if k > 1 else "") for i in range(k)]
@@ -198,6 +201,19 @@ class Program:
         self.logical.append("R" + letter.strip("Z") if k == 1 else "R", range(block.first, block.first + k))
         for op in stim.Tableau.from_stabilizers(paulis).to_circuit() if k > 1 else ():
             self.logical.append(op.name, [block.first + t.value for t in op.targets_copy()])
+
+    def _draw(self, name: str, mine: Matrix, patch: _Patch, positions: Matrix | None = None) -> None:
+        """Remember these qubits as a part of the program with this name, and find places for them."""
+        if positions is None:
+            number = {q: i for i, q in enumerate(mine.tolist())}
+            links = [(number[a], number[q]) for a, q in zip(patch.ancillas[patch.gates[0]].tolist(), patch.gates[1].tolist()) if a in number and q in number]
+            positions = draw(len(mine), np.array(links, np.int64).reshape(-1, 2), [*range(len(mine))])
+        self._parts[_free(name, self._parts)] = mine, np.asarray(positions, float) - np.min(positions, axis=0, initial=np.inf)
+
+    @property
+    def parts(self) -> dict[str, list[int]]:
+        """The qubits in the circuit of every block and of every surgery, with those that measure the checks."""
+        return {name: mine.tolist() for name, (mine, _) in self._parts.items()}
 
     def _new(self, number: int) -> Matrix:
         self._qubits += number
@@ -498,8 +514,10 @@ class Program:
             new = self._new(extra)
             data = np.concatenate([*(b.qubits for b in blocks), new])
             ancillas = np.array([blocks[i]._patch.ancillas[j] if i >= 0 else -1 for i, j in old])
-            ancillas[ancillas < 0] = self._new(int((ancillas < 0).sum()))
-            self._regions[key] = _Patch(code, data, ancillas), new
+            missing = ancillas < 0
+            ancillas[missing] = more = self._new(int(missing.sum()))
+            self._regions[key] = patch, _ = _Patch(code, data, ancillas), new
+            self._draw(f"surgery {kind * len(blocks)} of {', '.join(b.name for b in blocks)}", np.concatenate([new, more]), patch)
         return self._regions[key]
 
     def measure(self, block: Block, basis: str) -> None:
@@ -568,7 +586,10 @@ class Program:
         for i, (records, before, after) in enumerate(observables):
             p._lines.append(f"OBSERVABLE_INCLUDE({i}) " + " ".join(f"rec[{r - p._records}]" for r in sorted(records)))
             found.append((before, after))
-        circuit = stim.Circuit("\n".join(p._lines))
+        parts = list(self._parts.values())
+        corners = shelves([tuple(np.ptp(where, axis=0)) if len(where) else (0.0, 0.0) for _, where in parts])
+        where = [line for corner, (mine, at) in zip(corners, parts) for line in coordinates(mine.tolist(), at + corner)]
+        circuit = stim.Circuit("\n".join(where + p._lines))
         self._prove(circuit, found)
         return circuit, found
 
@@ -607,6 +628,11 @@ class Program:
         same = len(links) == len(ours.pivots) == len(ideal.pivots) and not any(ideal.reduce(x)[0] for x in ours.basis())
         if not same or len(found) - len(links) != certain:
             raise RuntimeError("the circuit does not do what the program says. This is a bug, please report it")
+
+
+def _free(name: str, taken: Iterable[str]) -> str:
+    """This name, or with a number if there is one like it already."""
+    return next(some for some in chain([name], (f"{name} ({i})" for i in count(2))) if some not in taken)
 
 
 # Logical operators as patterns: bit i for X_i and bit k + i for Z_i

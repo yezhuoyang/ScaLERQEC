@@ -1,0 +1,283 @@
+"""The diagnosis against exact numbers: its budget is a derivative, its what-ifs are other experiments, and its cores cannot be smaller."""
+
+import json
+import pickle
+import re
+
+import numpy as np
+import pytest
+import stim
+
+from scalerqec import Program, SD6NoiseModel, codes, diagnose, logical_error_rate
+from scalerqec.auto import Answer
+from scalerqec.diagnosis import CORES, Diagnosis
+from scalerqec.inputs import experiment
+from scalerqec.places import Places
+from scalerqec.rare.exact import Exact
+from scalerqec.rare.failures import failing_shots, kept_shots
+from scalerqec.rare.strata import TooLittleTime
+from tests.test_rare.small import Lookup, coin_toss, exclusive, repetition, surface
+
+
+def tagged(circuit):
+    """The circuit with a name for the noise after gates and for that before measurements. The rest is called other."""
+    names = {"DEPOLARIZE2": "gate", "X_ERROR": "flip", "DEPOLARIZE1": "other"}
+    return stim.Circuit(re.sub(r"(DEPOLARIZE2|X_ERROR|DEPOLARIZE1)\(", lambda m: f"{m[1]}[{names[m[1]]}](", str(circuit.flattened())))
+
+
+def changed(circuit, factors):
+    """The circuit after a change of the rates: a channel that would happen `a` times as long."""
+    size = {"DEPOLARIZE2": 16 / 15, "DEPOLARIZE1": 4 / 3, "X_ERROR": 2.0}
+    noisy = stim.Circuit()
+    for op in circuit:
+        if op.name in size:
+            p = op.gate_args_copy()[0]
+            noisy.append(op.name, op.targets_copy(), -np.expm1(factors.get(op.tag, 1.0) * np.log1p(-size[op.name] * p)) / size[op.name])
+        else:
+            noisy.append(op)
+    return noisy
+
+
+def ler(circuit, factors, decoder, postselect):
+    """Exactly, for the decoder of the circuit without the change."""
+    referee = Exact(experiment(changed(circuit, factors), decoder=decoder, postselect=postselect))
+    return referee.ler(1.0), referee.acceptance(1.0)
+
+
+@pytest.fixture(scope="module", params=["plain", "post-selected"])
+def small(request):
+    circuit = tagged(repetition(3, 3, 0.02))
+    postselect = [2, 5] if request.param == "post-selected" else []
+    e = experiment(circuit, postselect=postselect)
+    return circuit, e.decoder, postselect, diagnose(e, seconds=8, seed=11)
+
+
+def test_the_budget_is_the_derivative(small):
+    circuit, decoder, postselect, report = small
+    assert {part.name for part in report.budget} == {"gate", "flip", "other"}
+    step, total = 1e-3, 0.0
+    for part in report.budget:
+        up, down = (ler(circuit, {part.name: 1 + s}, decoder, postselect)[0] for s in (step, -step))
+        slope = np.log(up / down) / (2 * step)
+        total += slope
+        assert part.error < 0.04 and abs(part.power - slope) < 5 * part.error
+    assert abs(report.power - total) < 5 * report.error
+    assert np.isclose(sum(part.power for part in report.budget), report.power) and np.isclose(sum(part.share for part in report.budget), 1)
+
+
+def test_all_other_sums_agree(small):
+    report = small[-1]
+    for parts in report.qubits, report.rounds, report.steps:
+        assert np.isclose(sum(part.power for part in parts), report.power)
+        assert np.isclose(sum(part.in_cores for part in parts), 1)
+    assert np.isclose(report.cells.sum(), 1) and np.isclose(sum(report.sizes.values()), 1)
+    assert np.allclose(report.cells.sum(axis=0), [part.in_cores for part in report.rounds])
+
+
+@pytest.mark.parametrize("factors", [{"gate": 0.5}, {"flip": 0.0}, {"other": 1.7}, {"gate": 0.3, "flip": 1.4, "other": 0.8}])
+def test_what_if_is_another_experiment(small, factors):
+    circuit, decoder, postselect, report = small
+    now, kept = ler(circuit, {}, decoder, postselect)
+    there, then_kept = ler(circuit, factors, decoder, postselect)
+    change = report.what_if(factors)
+    assert change.reliable and change.error < 0.1
+    assert abs(change.factor / (there / now) - 1) < 5 * change.error
+    assert np.isclose(change.ler, change.factor * report.answer.ler) and float(change) == change.ler
+    if postselect:
+        assert abs(change.kept - then_kept) < 0.01 and kept < 1
+    else:
+        assert change.kept is None
+
+
+def test_what_if_nothing_changes(small):
+    report = small[-1]
+    same = report.what_if(1.0)
+    assert abs(same.factor - 1) < 1e-12 and same.error == 0
+    assert report.what_if(0.0).factor == 0
+
+
+def test_what_if_refuses(small):
+    report = small[-1]
+    with pytest.raises(ValueError, match="no noise with the name 'gates': the kinds are"):
+        report.what_if({"gates": 0.5})
+    for wrong in -1.0, np.nan, np.inf:
+        with pytest.raises(ValueError, match="must be numbers that are not negative"):
+            report.what_if({"gate": wrong})
+    assert "run the changed noise itself" in str(report.what_if(30.0))
+
+
+@pytest.mark.parametrize("make", [lambda: surface(3, 2, 0.01), lambda: exclusive(3, 3, 0.03), lambda: coin_toss(3, 3, 0.03)], ids=["surface", "exclusive", "coins"])
+def test_no_fault_of_a_core_can_be_spared(make):
+    from scalerqec.diagnosis import _cores
+
+    e = experiment(make())
+    sample = failing_shots(e, size=400, seconds=5, seed=3)
+    cores = _cores(e, sample, 5.0, np.random.default_rng(3))
+    assert len(cores) >= 100
+    assert e.fails(cores.events, cores.counts, cores.seeds).all()
+    for i in range(100):
+        events = cores.events[cores.shot(i)]
+        for j in range(len(events)):
+            seeds = None if cores.seeds is None else cores.seeds[i : i + 1]
+            assert not e.fails(np.delete(events, j), np.array([len(events) - 1], np.uint32), seeds)[0]
+
+
+def test_patterns_say_what_really_fails():
+    """The examples are put into the circuit fault by fault, and Stim and PyMatching judge."""
+    e = experiment(codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.003))
+    report = diagnose(e, seconds=5)
+    assert abs(sum(p.share for p in report.patterns) - 1) < 0.2 and [p.share for p in report.patterns] == sorted((p.share for p in report.patterns), reverse=True)
+    circuit = report.places.circuit
+    for pattern in report.patterns[:10]:
+        assert sum(pattern.kinds.values()) == pattern.size
+        faults, detectors, share = pattern.examples[0]
+        assert len(faults) == pattern.size and 0 < share <= pattern.share
+        shot, last = stim.Circuit(), 0
+        for fault in faults:  # in the order of time
+            shot += circuit[last : fault.line]
+            for q, letter in zip(fault.qubits, fault.pauli):
+                shot.append(letter, [q])
+            last = fault.line
+        shot = (shot + circuit[last:]).without_noise()
+        fired = shot.reference_detector_and_observable_signs()[0]
+        wrong = e.decoder.mistakes(np.packbits(fired, bitorder="little")[None], np.packbits(shot.reference_detector_and_observable_signs()[1], bitorder="little")[None])
+        assert tuple(np.flatnonzero(fired).tolist()) == detectors
+        assert wrong[0, 0] == 1 and pattern.observables == (0,)
+
+
+def test_rare_failures_have_the_same_law():
+    """The sample of `splitting` against that of ordinary shots, where both work."""
+    from scalerqec.rare import failures
+
+    e = experiment(codes.surface_code(3).memory(2), noise=SD6NoiseModel(0.004))
+    places = Places(e)
+    plain = failing_shots(e, size=8000, seconds=10)
+    before, failures.ENOUGH = failures.ENOUGH, 10**9
+    try:
+        rare = failing_shots(e, size=8000, seconds=8, seed=2)
+    finally:
+        failures.ENOUGH = before
+    assert plain.method == "monte_carlo" and rare.method == "splitting"
+    share = places.share(places.kind, len(places.kinds))
+    (a, da), (b, db) = plain.faults(share), rare.faults(share)
+    assert (np.abs(a - b) < 5 * np.hypot(da, db)).all() and db.max() < 0.1
+    assert np.allclose(plain.mean(plain.total(share.toarray()[:, 0])), [[a[0]], [da[0]]])
+    assert np.isclose(rare.weights.sum(), 1) and rare.effective <= len(rare)
+
+
+def test_a_fault_that_is_enough_alone():
+    circuit = stim.Circuit("R 0 1\nX_ERROR(0.01) 0 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]")
+    report = diagnose(circuit, seconds=2)
+    assert report.sizes == {1: 1.0} and "not fault-tolerant" in str(report)
+    assert abs(report.power - 1) < 0.05
+
+
+def test_programs_bring_their_blocks():
+    p, code = Program(), codes.surface_code(3)
+    a, b = p.block(code, "0", "busy"), p.block(code, "0", "short")
+    p.idle(1)
+    p.measure(b, "Z")
+    p.idle(5)
+    p.measure(a, "Z")
+    report = diagnose(p, noise=SD6NoiseModel(0.004), seconds=4)
+    assert [part.name for part in report.blocks] == ["busy", "short"] and report.blocks[0].share > 0.7
+    assert np.isclose(sum(part.power for part in report.blocks), report.power)
+    assert "Among the blocks, most of the error budget belongs to busy" in str(report)
+    other = diagnose(p, noise=SD6NoiseModel(0.004), seconds=2, blocks={"left": range(9)})
+    assert [part.name for part in other.blocks] == ["left"] and other.blocks[0].share < 1
+    with pytest.raises(ValueError, match="a qubit that does not exist: the circuit has 34"):
+        diagnose(p, noise=SD6NoiseModel(0.004), seconds=2, blocks={"left": [99]})
+
+
+def test_an_answer_explains_itself():
+    answer = logical_error_rate(codes.surface_code(3).memory(2), noise=SD6NoiseModel(0.004), seconds=2)
+    report = answer.diagnose(seconds=2)
+    assert isinstance(report, Diagnosis) and report.answer is answer and len(report.sample) >= 200
+    for lost in answer.at(0.5), pickle.loads(pickle.dumps(answer)):
+        with pytest.raises(ValueError, match="does not know its circuit any more"):
+            lost.diagnose()
+    e = experiment(repetition(3, 2, 0.02))
+    assert logical_error_rate(e, seconds=1).diagnose(seconds=1).places.circuit == stim.Circuit(e.text).flattened()
+
+
+def test_everything_can_be_written_down(small, tmp_path):
+    report = small[-1]
+    data = json.loads(report.to_json())
+    assert data == json.loads(json.dumps(report.to_dict()))
+    assert data["format"] == "scalerqec diagnosis 1" and data["ler"]["value"] == report.answer.ler
+    assert (data["ler"]["kept"] is None) == (report.kept is None)
+    assert len(data["detectors"]) == report.places.circuit.num_detectors and len(data["qubits"]) == 5
+    assert {row["name"] for row in data["budget"]} == {"gate", "flip", "other"} == set(data["reweight"]["kinds"])
+    assert abs(sum(x for *_, x in data["cells"]) - 1) < 1e-3
+    path = report.save(tmp_path / "report.json")
+    assert json.loads(path.read_text(encoding="utf-8")) == data
+    assert report.save(tmp_path / "report.txt").read_text(encoding="utf-8").strip() == str(report)
+    with pytest.raises(ValueError, match="as .html, .json or .txt, not as '.pdf'"):
+        report.save(tmp_path / "report.pdf")
+
+
+def test_the_page_can_compute_what_ifs(small):
+    """The sliders use the numbers in `reweight`: they must give what `what_if` says."""
+    report = small[-1]
+    data = json.loads(report.to_json())["reweight"]
+    factors = {"gate": 0.5, "flip": 1.2, "other": 1.0}
+    each = np.array(data["mixtures"]) @ [factors[name] for name in data["kinds"]]
+
+    def mean(shots):
+        return np.mean([np.prod(each[faults]) for faults in shots["faults"]])
+
+    less = float(np.array(data["rates"]) @ (each - 1))
+    factor = mean(data["failing"]) / (np.exp(less) if report.kept is None else mean(data["kept"]))
+    assert abs(factor / report.what_if(factors).factor - 1) < 0.05
+
+
+def test_detectors(small):
+    circuit, _, postselect, report = small
+    fired = circuit.compile_detector_sampler(seed=3).sample(200_000).mean(axis=0)
+    assert np.abs(report.detectors[:, 0] - fired).max() < 0.004
+    assert (report.detectors[postselect, 1] == 0).all()
+    others = np.delete(report.detectors, postselect, axis=0)
+    assert (others[:, 1] > others[:, 0]).all()
+
+
+def test_detectors_that_the_decoder_does_not_look_at():
+    """Matching for logical Z ignores the X checks. They fire in the failing shots as Stim says, and coins are coins."""
+    e = experiment(codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.01))
+    report, decoder = diagnose(e, seconds=5), e.decoder
+    assert 0 < e.sees.sum() < len(e.sees)
+    det, obs = stim.Circuit(e.text).compile_detector_sampler(seed=5).sample(200_000, bit_packed=True, separate_observables=True)
+    failed = decoder.mistakes(det, obs)[:, 0] > 0
+    det = np.unpackbits(det, axis=1, count=len(e.sees), bitorder="little")
+    assert np.abs(report.detectors - np.stack([det.mean(axis=0), det[failed].mean(axis=0)], 1)).max() < 0.05
+    coins = diagnose(coin_toss(3, 3, 0.02), seconds=2)
+    assert (coins.detectors[coins.places.coins] == 0.5).all() and len(coins.places.coins) > 0
+
+
+def test_what_cannot_be_explained():
+    never = "R 0 1\nX_ERROR(0.01) 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    with pytest.raises(ValueError, match="nothing to explain"):
+        diagnose(never, seconds=1)
+    with pytest.raises(ValueError, match="leakage and rotations such as T are not supported yet"):
+        diagnose("R 0\nLEAKAGE(0.01) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", seconds=1)
+    for wrong in 0, -1, np.inf, "a":
+        with pytest.raises(ValueError, match="seconds must be a positive number"):
+            diagnose(repetition(3, 2, 0.01), seconds=wrong)
+    slow = experiment(codes.surface_code(9).memory(9), noise=SD6NoiseModel(1e-4))
+    with pytest.raises(TooLittleTime, match="a diagnosis needs about .* give it more time or use stronger noise, because there were 0 among"):
+        from scalerqec.diagnosis import examine
+
+        examine(slow, Answer(1e-12, 1e-13, 1e-11, method="ladder"), 0.5)
+
+
+def test_post_selection_that_keeps_nothing():
+    e = experiment("R 0 1\nX_ERROR(1) 1\nX_ERROR(0.1) 0\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]", decoder=Lookup(1, 1, 0), postselect=[0])
+    with pytest.raises(ValueError, match="kept only 0 of"):
+        kept_shots(e, seconds=0.3)
+
+
+def test_worker_processes_find_the_same():
+    circuit = codes.surface_code(3).memory(3)
+    one, two = (diagnose(circuit, noise=SD6NoiseModel(0.003), seconds=5, workers=w, seed=4) for w in (1, 2))
+    for a, b in zip(sorted(one.budget, key=lambda x: x.name), sorted(two.budget, key=lambda x: x.name)):
+        assert abs(a.power - b.power) < 5 * np.hypot(a.error, b.error)
+    assert one.cores == two.cores == CORES

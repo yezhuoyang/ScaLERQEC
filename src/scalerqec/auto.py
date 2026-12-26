@@ -16,12 +16,13 @@ from __future__ import annotations
 import time
 import traceback
 import warnings
+import weakref
 from collections import deque
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
 from numbers import Integral, Real
-from typing import Any, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Sequence
 
 import numpy as np
 from scipy.special import ndtri
@@ -36,6 +37,9 @@ from .rare.experiment import Experiment
 from .rare.min_weight import _kinds
 from .rare.monte_carlo import failures_at, louder, monte_carlo
 from .rare.strata import MANY, Run, TooLittleTime, allocate, longest
+
+if TYPE_CHECKING:
+    from .diagnosis import Diagnosis
 
 ORDER = ("monte_carlo", "stratified", "ladder", "min_weight", "importance", "splitting")  # the fewest assumptions first
 NAMES = {"monte_carlo": "Monte Carlo", "stratified": "stratified sampling", "ladder": "the ladder", "importance": "importance sampling"}
@@ -195,6 +199,22 @@ class Answer(Estimate):
         there.warnings += (AtScale(self.unscaled),) if self.unscaled else ()
         return there
 
+    def diagnose(self, seconds: float = 30.0, **options: Any) -> Diagnosis:
+        """Why does it fail? See `scalerqec.diagnose`: a budget of the errors, the patterns behind the failures, and what would help. `answer.diagnose()` alone
+        shows them in a notebook, and `answer.diagnose().save("report.html")` makes a page of them."""
+        from .diagnosis import diagnose
+
+        asked = {**self.__dict__.get("_asked", {"source": None})}
+        if isinstance(asked["source"], weakref.ref):
+            asked["source"] = asked["source"]()
+        if asked["source"] is None:
+            raise ValueError("this answer does not know its circuit any more: it is for another scale of the noise, comes from a file, or its Experiment is gone. Use scalerqec.diagnose(...)")
+        return diagnose(**asked, seconds=seconds, answer=self, **options)
+
+    def __getstate__(self) -> dict[str, Any]:
+        """The circuit and the decoder stay here."""
+        return {name: value for name, value in self.__dict__.items() if name != "_asked"}
+
     def __str__(self) -> str:
         head, *warnings = super().__str__().split("\n  ")
         head = head.removeprefix(self.method + ": ").split(" decodes")[0].rsplit(", ", 1)[0]
@@ -258,7 +278,10 @@ def logical_error_rate(
         e = experiment(source, p, noise=noise, decoder=decoder, postselect=postselect, workers=workers, **options)
     try:
         said = tuple(str(w.message) for w in heard if issubclass(w.category, UserWarning))
-        return _Decision(e, rel_err, seconds, factors, seed, check, said).answer(method)
+        answer = _Decision(e, rel_err, seconds, factors, seed, check, said).answer(method)
+        # An experiment needs much memory, and this must be free when nobody else has it any more.
+        answer._asked = dict(source=weakref.ref(source)) if e is source else dict(source=source, p=p, noise=noise, decoder=decoder, postselect=postselect, workers=workers, **options)
+        return answer
     finally:
         if e is not source:
             e.close()

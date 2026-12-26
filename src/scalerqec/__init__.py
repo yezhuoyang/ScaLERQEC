@@ -9,6 +9,7 @@
     print(logical_error_rate(ideal, noise=SI1000NoiseModel(0.0003), seconds=10))
 
 * :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and checks the result
+* :func:`diagnose`: why a circuit fails, as an interactive report: an error budget, heatmaps, the patterns behind the failures, and what would help
 * :mod:`scalerqec.rare`: the methods themselves, which can check each other
 * :mod:`scalerqec.leakage`: the same for circuits with leakage, T gates and other rotations
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
@@ -33,13 +34,14 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, leakage, logical, qepg, rare, sampling, util
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, diagnosis, leakage, logical, qepg, rare, sampling, util
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .decoding import Decoder
+    from .diagnosis import Diagnosis, diagnose
     from .equivalence import Match, Verdict, protects, same_experiment
     from .logical import Program
     from .Monte import MonteLDPC, MonteLERcalc
@@ -52,7 +54,7 @@ if TYPE_CHECKING:
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "leakage", "logical", "qepg", "rare", "sampling", "util")
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "diagnosis", "leakage", "logical", "qepg", "rare", "sampling", "util")
 _HOME = {
     name: module
     for module, names in {
@@ -67,6 +69,7 @@ _HOME = {
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
         "decoding": "Decoder",
+        "diagnosis": "Diagnosis diagnose",
         "equivalence": "Match Verdict protects same_experiment",
         "logical": "Program",
         "sampling": "CompiledDetectorSampler FaultModel",
@@ -101,6 +104,7 @@ __all__ = [
     "CompiledDetectorSampler",
     "CustomNoiseModel",
     "Decoder",
+    "Diagnosis",
     "EM3NoiseModel",
     "FaultModel",
     "HotspotAnalyzer",
@@ -135,6 +139,8 @@ __all__ = [
     "auto_label_from_stabcode",
     "codes",
     "decoding",
+    "diagnose",
+    "diagnosis",
     "labeled_circuit_latex",
     "leakage",
     "logical",
