@@ -41,6 +41,7 @@ from .clifford import (
     Repeat,
     Splice,
     Stop,
+    Syndrome,
     Variable,
     While,
     Whole,
@@ -104,6 +105,10 @@ def _line(line: Line, now: _Now) -> tuple[_Now, int | None]:
             _read(line.condition, now)
             return now, 0
         case Count():
+            return now, 0
+        case Syndrome():
+            for result in line.checks:
+                _read(result, now)
             return now, 0
         case Repeat():
             return _repeat(line, now)

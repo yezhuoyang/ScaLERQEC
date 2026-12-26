@@ -70,6 +70,7 @@ ELSE {
 WHILE $go MAX $(2 * n) { MPP !X0*Z1 X2
 }
 OBSERVABLE_INCLUDE(1) s t rec[-3] X4
+SYNDROME s	rec[-02] t # not their sum
 CZ sweep[5] 1 s 2 rec[-1] 3
 """
 RARE = """qubit_coords(1.5,-2e-3) 0
@@ -316,6 +317,14 @@ def test_random_changes_are_read_as_by_stim():
         ("WHILE a {", "line 1, column 9: expected 'MAX' and the largest number of turns"),
         ("while a MAX 3 {\n}", "line 1, column 1: 'while' is no operation: write WHILE in capital"),
         ("LET a = 2", "line 1, column 9: expected a bit"),
+        ("SYNDROME # a", "line 1, column 10: expected a result, such as rec[-1] or a name"),
+        ("SYNDROME a 3", "line 1, column 12: expected a result, such as rec[-1] or a name"),
+        ("SYNDROME a !b", "line 1, column 12: expected a result, such as rec[-1] or a name"),
+        ("SYNDROME(1) a", "line 1, column 9: expected a result, such as rec[-1] or a name"),
+        ("SYNDROME a*b", "line 1, column 11: expected a space, but there is '*'"),
+        ("SYNDROME rec[-1]rec[-2]", "line 1, column 17: expected a space, but there is 'rec'"),
+        ("SYNDROME a x1", "line 1, column 12: x1 cannot be a name"),
+        ("syndrome a", "line 1, column 1: 'syndrome' is no operation: write SYNDROME in capital"),
         ("H 0\rH 1", "line 1, column 4: expected a space, but there is '\\r'"),
         ("LET a = (0", "line 1, column 11: expected ')' that closes the parenthesis"),
         ("CX 0 $(a", "line 1, column 6: after $ stands a name or something in parentheses"),
