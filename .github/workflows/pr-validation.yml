@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[ldpc,qiskit]" pytest pytest-cov pytest-xdist ruff
+      - run: python -m pip install ".[ldpc,qiskit,mcp]" pytest pytest-cov pytest-xdist ruff
       - name: Install Clifft, an independent simulator, for the tests that compare with it
         shell: bash  # there are no wheels for some platforms; then these tests are skipped
         run: python -m pip install clifft || echo "::notice::no Clifft for this platform"

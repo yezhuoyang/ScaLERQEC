@@ -39,6 +39,8 @@ def test_every_module_can_be_imported_and_prints_nothing():
     assert run.returncode == 0, run.stderr
     printed, _, report = run.stdout.partition("REPORT")
     report = json.loads(report)
+    if any(name in report["scalerqec.mcp"] for name in ("No module named 'mcp", "No module named 'anyio'")):
+        del report["scalerqec.mcp"]  # the server for AI agents: `scalerqec serve` asks for the extra before it imports this
     assert {name: text for name, text in report.items() if text} == {}
     # Native code writes past sys.stdout.
     assert printed == ""

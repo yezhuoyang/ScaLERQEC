@@ -402,6 +402,27 @@ def test_the_parallel_schedule_is_that_of_ldpc(name, p, iterations, order):
     assert serial.sum() < parallel.sum()  # 354, 996
 
 
+# Checks of a random code with 3 ones in each column and 4 in each row: the product with itself is [[400,16,6]] (arXiv:2005.07016).
+REGULAR = "0 1 4 5|2 6 7 12|3 4 6 13|5 8 9 15|1 7 8 11|8 12 13 14|0 7 13 15|3 5 10 12|2 3 11 15|4 9 10 11|1 6 10 14|0 2 9 14"
+
+
+@pytest.mark.parametrize("schedule, scale, most", [("serial", 1.0, 1.0), ("serial", 0.8, 0.9), ("parallel", 0.8, 1.1)])
+def test_beliefs_that_grow_with_every_iteration(schedule, scale, most):
+    """In this code, the checks confirm each other more and more, so that beliefs reach any limit soon. More iterations must not be worse. When a sum
+    of messages could be cut off, 41, 68 and 73 % of these shots failed after 20, 50 and 100 serial iterations with the scale 1, and now 21 % do."""
+    ldpc, h = pytest.importorskip("ldpc"), np.zeros((12, 16), int)
+    for row, bits in zip(h, REGULAR.split("|")):
+        row[list(map(int, bits.split()))] = 1
+    circuit = hypergraph_product(h, h).code_capacity("X_ERROR(0.06)", basis="Z")
+    det, obs = circuit.compile_detector_sampler(seed=3).sample(2000, separate_observables=True)
+    dem = circuit.detector_error_model()
+    failures = [(BpOsd(dem, schedule=schedule, scale=scale, iterations=n, order=10).decode_batch(det) != obs).any(axis=1).sum() for n in (20, 50, 100)]
+    checks, flips, p = matrices(dem)
+    theirs = ldpc.BpOsdDecoder(checks.astype(np.uint8), error_channel=list(p), max_iter=100, bp_method="minimum_sum", ms_scaling_factor=scale, schedule=schedule, osd_method="osd_cs", osd_order=10)
+    reference = sum((flips @ theirs.decode(fired) % 2 != expected).any() for fired, expected in zip(det.astype(np.uint8), obs))
+    assert max(failures) < 1.25 * min(failures) and max(failures) < most * reference
+
+
 def test_errors_of_equal_probability():
     """Phase errors of [[288,12,18]] and perfect measurements. Many sets of errors are equally likely, so that two starts often find
     different ones. 1390 of these shots failed when two solutions of the same weight were enough, now 1157 do."""

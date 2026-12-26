@@ -3,15 +3,12 @@ computed anew. The engine must give the same corrections, bit for bit."""
 
 import numpy as np
 
-MOST = 32767  # the reliability of something certain, in units of 1/64
+MOST = 32767  # the largest reliability, in units of 1/64
+RAREST = 16383  # the largest one of an error before any message
 
 
 def rounded(x):
     return np.floor(np.asarray(x) + 0.5).astype(np.int64)
-
-
-def saturated(x):
-    return np.clip(x, -32768, 32767)
 
 
 def mix(z):
@@ -29,7 +26,8 @@ class Oracle:
         self.checks, self.flips, self.iterations, self.scale, self.order = np.asarray(checks, bool), flips, iterations, scale, order
         self.further, self.parallel = further, parallel
         ratio = np.log1p(-np.asarray(p, float)) - np.log(p)
-        self.prior, self.weight = np.minimum(MOST, rounded(64 * ratio)), rounded(2**20 * ratio)
+        self.prior, self.weight = np.minimum(RAREST, rounded(64 * ratio)), rounded(2**20 * ratio)
+        self.limit = (MOST - self.prior) // np.maximum(1, self.checks.sum(axis=0))  # of a message to each error
         self.columns = [sum(1 << int(c) for c in np.flatnonzero(column)) for column in self.checks.T]  # as sets of bits
 
     def propagate(self, fired, start):
@@ -37,25 +35,20 @@ class Oracle:
         sum of the posteriors in the last iterations, or only the last ones if all detectors send their messages at once."""
         detectors, errors = self.checks.shape
         sequence = sorted(range(detectors), key=lambda c: mix((start << 32 | c) + 0x9E3779B97F4A7C15)) if start else range(detectors)
-        posterior = np.tile(self.prior, (len(fired), 1))
         message = np.zeros((len(fired), detectors, errors), np.int64)
-        total, found = np.zeros_like(posterior), [None] * len(fired)
+        total, found = np.zeros((len(fired), errors), np.int64), [None] * len(fired)
         for k in range(1, self.iterations[start] + 1):
             scale = rounded(32768 * (self.scale[start] or 1 - 2.0**-k))
-            new = np.tile(self.prior, (len(fired), 1))
+            before = message.copy()
             for c in sequence:
-                mine = np.flatnonzero(self.checks[c])
-                others = saturated(posterior[:, mine] - message[:, c, mine])  # what all other checks say about these errors
-                size, negative = np.minimum(np.abs(others), MOST), others < 0
+                mine, seen = np.flatnonzero(self.checks[c]), before if self.parallel else message
+                others = self.prior[mine] + np.delete(seen, c, axis=1)[:, :, mine].sum(axis=1)  # what all other checks say about these errors
+                size, negative = np.abs(others), others < 0
                 least = np.where(np.eye(len(mine), dtype=bool), MOST, size[:, None, :]).min(axis=2, initial=MOST)  # among the other errors
                 odd = fired[:, c, None] ^ negative.sum(axis=1, keepdims=True) % 2 ^ negative
-                message[:, c, mine] = np.where(odd, -1, 1) * (least * scale // 32768)
-                if self.parallel:
-                    new[:, mine] = saturated(new[:, mine] + message[:, c, mine])
-                else:
-                    posterior[:, mine] = saturated(others + message[:, c, mine])
-            if self.parallel:
-                posterior = new
+                message[:, c, mine] = np.where(odd, -1, 1) * np.minimum(least * scale // 32768, self.limit[mine])
+            posterior = self.prior + message.sum(axis=1)
+            assert abs(posterior).max(initial=0) <= MOST
             going = np.array([errors is None for errors in found])
             if self.parallel:
                 total[going] = posterior[going]

@@ -53,6 +53,7 @@ class BpOsd {
     uint32_t widest_ = 0;                       // the most columns of a check
     uint32_t checks_with_columns_ = 0;
     std::vector<int16_t> prior_;                // log((1 - p) / p) of each column in units of 1/64
+    std::vector<int16_t> limit_;                // of each column: the largest message to it
     std::vector<int32_t> weight_;               // the same in units of 2^-20
     std::vector<std::vector<uint32_t>> order_;  // of the checks, for each start
 };

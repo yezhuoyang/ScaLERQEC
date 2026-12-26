@@ -31,7 +31,8 @@ namespace {
 constexpr uint32_t kLanes = 16;    // shots that are decoded together
 constexpr uint64_t kChunk = 1024;  // shots that a thread takes at a time
 constexpr uint32_t kSummed = 16;   // the order of the columns comes from the last iterations, at most so many
-constexpr int kMost = 32767;       // the reliability of something certain; in units of 1/64 this is a factor of e^512
+constexpr int kMost = 32767;       // the largest reliability; in units of 1/64 this is a factor of e^512
+constexpr int kPrior = 16383;      // the largest one of an error before any message: p = 1e-111
 constexpr int64_t kNone = std::numeric_limits<int64_t>::max();
 constexpr int kAgree = 3;  // so many starts must find the lightest solution
 
@@ -39,8 +40,6 @@ constexpr int kAgree = 3;  // so many starts must find the lightest solution
 struct alignas(32) Row {
     int16_t v[kLanes];
 };
-
-int16_t saturate(int x) { return static_cast<int16_t>(std::clamp(x, -32768, 32767)); }
 
 bool has_avx2() {
 #if !defined(SCALER_AVX2)
@@ -94,7 +93,9 @@ BpOsd::BpOsd(uint32_t detectors, uint32_t observables, const BitSets& errors, st
         const double p = probability[j];
         if (!(p > 0 && p <= 0.5)) throw std::invalid_argument("every probability must be positive and at most 1/2");
         const double w = std::log1p(-p) - std::log(p);  // the quotient (1 - p) / p may be too large for a double
-        prior_.push_back(static_cast<int16_t>(std::min<long>(kMost, std::lround(w * 64))));
+        const int prior = static_cast<int>(std::min<long>(kPrior, std::lround(w * 64)));
+        prior_.push_back(static_cast<int16_t>(prior));
+        limit_.push_back(static_cast<int16_t>((kMost - prior) / static_cast<int>(column_start_[j + 1] - column_start_[j])));
         weight_.push_back(static_cast<int32_t>(std::lround(w * 0x1p20)));
     }
     if (detectors) widest_ = *std::max_element(check_start_.begin(), check_start_.end());
@@ -141,6 +142,10 @@ struct BpOsd::Lanes {
     // column has the smallest reliability among the other columns, times scale / 2^15, and the sign that explains the check if
     // the other columns are as they look. In fresh lanes there are no old messages. If all checks send at once, they all see the old
     // posteriors, and the new ones are the prior plus all new messages.
+    //
+    // No message to a column is larger than its limit, so that the prior and all its messages together never exceed kMost. Without this
+    // rule the posterior would be cut off, and to take an old message out of it would leave something wrong: beliefs that grow from one
+    // iteration to the next then turn into nonsense.
     void sweep(const std::vector<uint32_t>& order, const Row& scale, const Row& fresh) {
         const bool parallel = d.options_.parallel;
         for (uint32_t j = 0; j < next.size(); j++) std::ranges::fill(next[j].v, d.prior_[j]);
@@ -153,8 +158,8 @@ struct BpOsd::Lanes {
                 const int16_t *old = message[begin + e].v, *p = posterior[column[e]].v;
                 int16_t* x = others[e].v;
                 for (uint32_t l = 0; l < kLanes; l++) {
-                    x[l] = saturate(p[l] - (old[l] & ~fresh.v[l]));
-                    const int16_t u = static_cast<int16_t>(std::min(std::abs(x[l]), kMost));
+                    x[l] = static_cast<int16_t>(p[l] - (old[l] & ~fresh.v[l]));
+                    const int16_t u = static_cast<int16_t>(std::abs(x[l]));
                     sign[l] ^= x[l];
                     second[l] = std::min(second[l], std::max(least[l], u));
                     least[l] = std::min(least[l], u);
@@ -163,11 +168,12 @@ struct BpOsd::Lanes {
             for (uint32_t e = 0; e < n; e++) {
                 int16_t *r = message[begin + e].v, *p = (parallel ? next : posterior)[column[e]].v;
                 const int16_t* x = others[e].v;
+                const int limit = d.limit_[column[e]];
                 for (uint32_t l = 0; l < kLanes; l++) {
-                    const int m = std::min(std::abs(x[l]), kMost) == least[l] ? second[l] : least[l];
-                    const int size = m * static_cast<uint16_t>(scale.v[l]) >> 15;
+                    const int m = std::abs(x[l]) == least[l] ? second[l] : least[l];
+                    const int size = std::min(m * static_cast<uint16_t>(scale.v[l]) >> 15, limit);
                     r[l] = static_cast<int16_t>((x[l] ^ sign[l]) < 0 ? -size : size);
-                    p[l] = saturate((parallel ? p[l] : x[l]) + r[l]);
+                    p[l] = static_cast<int16_t>((parallel ? p[l] : x[l]) + r[l]);
                 }
             }
         }
@@ -250,22 +256,22 @@ struct BpOsd::LanesAvx2 : Lanes {
             Row* m = message.data() + begin;
             __m256i least = _mm256_set1_epi16(kMost), second = least, sign = load(syndrome[c]);
             for (uint32_t e = 0; e < n; e++) {
-                const __m256i x = _mm256_subs_epi16(load(p[column[e]]), _mm256_andnot_si256(f, load(m[e])));
-                const __m256i u = _mm256_abs_epi16(x);  // without sign: -32768 gives 32768, which is no minimum
+                const __m256i x = _mm256_sub_epi16(load(p[column[e]]), _mm256_andnot_si256(f, load(m[e])));
+                const __m256i u = _mm256_abs_epi16(x);
                 store(q[e], x);
                 sign = _mm256_xor_si256(sign, x);
-                second = _mm256_min_epu16(second, _mm256_max_epu16(least, u));
-                least = _mm256_min_epu16(least, u);
+                second = _mm256_min_epi16(second, _mm256_max_epi16(least, u));
+                least = _mm256_min_epi16(least, u);
             }
             // The two possible sizes of a message, 2 m * scale / 2^16, the second one as a difference to the first.
             const __m256i size = _mm256_mulhi_epu16(_mm256_add_epi16(least, least), a);
             const __m256i change = _mm256_xor_si256(size, _mm256_mulhi_epu16(_mm256_add_epi16(second, second), a));
             for (uint32_t e = 0; e < n; e++) {
                 const __m256i x = load(q[e]), own = _mm256_cmpeq_epi16(_mm256_abs_epi16(x), least);
-                const __m256i r = _mm256_sign_epi16(_mm256_xor_si256(size, _mm256_and_si256(change, own)),
-                                                    _mm256_or_si256(_mm256_xor_si256(x, sign), one));
+                const __m256i most = _mm256_min_epi16(_mm256_xor_si256(size, _mm256_and_si256(change, own)), _mm256_set1_epi16(d.limit_[column[e]]));
+                const __m256i r = _mm256_sign_epi16(most, _mm256_or_si256(_mm256_xor_si256(x, sign), one));
                 store(m[e], r);
-                store(to[column[e]], _mm256_adds_epi16(parallel ? load(to[column[e]]) : x, r));
+                store(to[column[e]], _mm256_add_epi16(parallel ? load(to[column[e]]) : x, r));
             }
         }
         if (parallel) posterior.swap(next);
