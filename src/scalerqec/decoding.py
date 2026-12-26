@@ -182,6 +182,7 @@ class Correlated:
         )
 
     def decode_batch(self, shots: np.ndarray, **packed: bool) -> np.ndarray:
+        """The predictions of the matcher, with correlations."""
         return self.matcher.decode_batch(shots, enable_correlations=True, **packed)
 
 
@@ -275,6 +276,8 @@ class Decoder:
       * "correlated": PyMatching in two passes, of which the second one uses what the first one has
         found;
       * "bposd": belief propagation, then ordered statistics decoding (see `BpOsd`);
+      * "separate_xz": the same for X checks and Z checks apart, as in many papers (see
+        `SeparateXZ`);
       * a function that builds a decoder from a stim.DetectorErrorModel;
       * a sinter.Decoder;
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
@@ -378,10 +381,12 @@ class Decoder:
             "pymatching": Matching.from_detector_error_model,
             "correlated": Correlated,
             "bposd": BpOsd,
+            "separate_xz": SeparateXZ,
         }
         if isinstance(decoder, str) and decoder not in names:
             raise ValueError(
-                f'unknown decoder "{decoder}": the names are "pymatching", "correlated" and "bposd"'
+                f'unknown decoder "{decoder}": the names are "pymatching", "correlated", "bposd" '
+                'and "separate_xz"'
             )
         automatic, wanted = decoder is None, isinstance(decoder, str) and decoder == "pymatching"
         if automatic or isinstance(decoder, str):
@@ -927,6 +932,7 @@ class SeparateXZ:
         self.name = f"{self._decoders[0].name}, X and Z apart"
 
     def decode_batch(self, shots: np.ndarray) -> np.ndarray:
+        """The predictions of both decoders, added modulo 2: bool[shots, observables]."""
         det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
         x, z = (decoder(det & side) for decoder, side in zip(self._decoders, self._sides))
         return unpack(x ^ z, self.num_observables)

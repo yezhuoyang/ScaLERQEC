@@ -65,7 +65,7 @@ noise scale 0.1
   importance             -1.1        -1.0        +0.5
   stratified             -1.0        -1.0        +1.1        +0.6
 16 comparisons of f(n) = P(failure | n fault events): largest |z| 2.0 (ladder and stratified, f(7))
-no result from exact: 73 detectors and observables are too many for the exact method (limit 20)
+no result from exact: 73 detectors and observables are too many for the exact method (limit 22)
 All methods use the same fault table and the same decoder: an error there would go unnoticed.
 verdict: consistent: the largest |z| of 41 is 2.0 (ladder and stratified, f(7)); 3.7 would be too much. At scale 0.1 the sharpest test, ladder against min_weight, would not have shown a difference below 1.8 %
 ```
@@ -103,19 +103,20 @@ observable can see are left out from the beginning. (Matching does not use the X
 ## The methods
 
 All take `(experiment, *, shots, seconds, rel_err, scales, seed)`, stop at the first limit that is reached, and return an
-`Estimate`. `rel_err=0.05` means: until the standard error is 5 %. Exceptions: `exact(experiment)` needs no limits,
+`Estimate`. `rel_err=0.05` means: until the standard error is 5 %. Exceptions: `exact(experiment)` needs no limits, and with
+`seconds` it raises an error as soon as it knows that it takes longer,
 `monte_carlo` has `failures` in place of `rel_err` and `scales`, and `ansatz` has no `rel_err`. `ladder` also takes
 `rough=(5,)`: noise scales for which a rough value is enough. They cost hardly any time and are meant for a comparison
 with `monte_carlo` at a noise where failures are frequent.
 
 | Method | How it works | What it assumes | Good for |
 |---|---|---|---|
-| `exact` | adds up all outcomes | at most 22 detectors and observables. If every detector discards the shot, only those count that are open at the same time, up to 25 | small codes, factories, cultivation with S gates, and as a referee |
+| `exact` | adds up all outcomes | at most 22 detectors and observables. If every detector discards the shot, only those count that are open at the same time, up to 30 (8 GB of memory). `logical_error_rate` goes up to 28 by itself (2 GB) | small codes, factories, cultivation with S gates, and as a referee |
 | `sectors` | adds up all faults of one kind, and the likely sets of the other kind, with exact simulations of the T gates | T gates, and every detector discards the shot. Tested for the circuit at hand | [cultivation](cultivation.md) and small factories with real T gates |
 | `monte_carlo` | ordinary shots | nothing | LER above about 1e-6 |
 | `stratified` | measures f(n) directly, with most shots where they matter most | nothing. Strata without a failure go into the upper limit | codes of small distance, any decoder |
 | `ladder` | takes failing lists of many faults and deletes one fault after the other | from each failing list, some further fault leads to another failing list. Tested | rare failures with any decoder |
-| `min_weight` | finds the smallest failing sets, and builds shots around chains of faults that can fool matching | minimum-weight matching | codes that PyMatching decodes, also large ones. The most precise method there |
+| `min_weight` | finds the smallest failing sets, and builds shots around chains of faults that can fool matching | minimum-weight matching. With another decoder it only tries sets of faults one by one, and strata without a failure go into the upper limit | codes that PyMatching decodes, also large ones. The most precise method there |
 | `splitting` | follows failing lists of faults from strong noise, where they are frequent, down to weak noise [1, section 5; 2] | nothing. Kinds of failure that are rare at strong noise go into the upper limit | an independent check, with any decoder |
 | `importance` | learns which faults cause failures, and draws them more often | no kind of failure escaped the learning | few faults that cause most failures |
 | `ansatz` | fits the S-curve of `Scaler` where failures are frequent, and extrapolates | that f(n) has this form | a first idea |
@@ -127,7 +128,9 @@ in all. The method looks for the best order, and for products of detectors that 
 **`sectors`** does this with T gates. A T gate turns an X error into a superposition of X and Y, so a shot with a few faults can take very many courses. But in the usual codes only X-like faults do this, and few sets
 of them leave the detectors of their own kind quiet. The likely sets are found and added up, and the others are drawn with their true probabilities. For each set, all other faults and all courses of the
 shot are an exact sum, whose parts come from a simulation of the true circuit. That the faults fall into two such kinds is not proved for every circuit. So the method first compares 200 random sets of
-faults with a direct simulation, and refuses the circuit if one of them differs.
+faults with a direct simulation. The products of faults that seem to do nothing at all are part of this test. If one of the sets differs, the method
+goes on without such products, which takes longer, and if one still differs, it refuses the circuit. In a comparison with density matrices, 4300 random
+circuits of up to 5 qubits were right and 110 were refused.
 
 **`stratified`** is the original idea of ScaLER without its extrapolation. f(1), f(2), ... are computed exactly by
 trying all faults as long as there are few enough sets, and strata that matching provably corrects are zero. The rest is
@@ -231,7 +234,7 @@ What can still go wrong, and how you notice:
 
 | Method | A result can be wrong if | How you notice |
 |---|---|---|
-| `stratified` | failures begin with so few faults that no shot showed one | the interval reaches far up; a warning if there was no failure at all |
+| `stratified`, and `min_weight` with a decoder other than matching | failures begin with so few faults that no shot showed one | the interval reaches far up, and a warning says that kinds of failure that were not met may decide |
 | `ladder` | some failing lists cannot be reached from longer ones | refused if this is so for a tenth of the first lists, see below |
 | `ladder`, `splitting`, `importance` | a small set of faults fails that no list met | see [below](#failures-that-nobody-met): the interval allows for it, or a warning says how much it could add |
 | `min_weight` | the decoder is not the minimum-weight matching that it is taken for | a warning if a failing shot contains no chain |
@@ -281,7 +284,8 @@ else matters at weak noise. What the methods do about this:
   it can be very wide.
 
 What to do about such a warning: more shots make the number smaller, and `cross_check` lets methods that start in different
-ways look for the same failures.
+ways look for the same failures. But `ladder`, `splitting` and `importance` all begin with failures at stronger noise. They can
+all miss a kind that is hidden there by a more frequent one.
 
 ## Reading a report
 
@@ -293,6 +297,8 @@ error, which is taken from those sides of the two intervals that face each other
   grows with the number of pairs, from 3.3 for 10 to 3.9 for 100.
 * "Consistent" can also mean that the errors are too large to see anything. The verdict therefore says which difference the
   best pair would have shown.
+* "Consistent" does not mean that nothing is missing. If no method can exclude failures with fewer faults than those that
+  were met, the verdict says how much they could add.
 * If methods disagree, do not take the average. If one method disagrees and all others agree, the verdict names it. The
   usual reason is a kind of failure that `importance` or `splitting` missed. The warnings and the wider intervals tell more.
 * `ladder`, `min_weight` and `stratified` take the lowest f(n) from the same enumeration. For small codes at low noise
@@ -478,7 +484,9 @@ LER(fit) / LER(measured by the other methods), the smallest and the largest valu
   `splitting` needed 9 s to say that it cannot treat a single fault of probability 1e-12.
 * `rare.Experiment(circuit, workers=4)` distributes the work over four processes. The results are the same for the same
   seed and any number of processes, unless `seconds` ends the run. A script needs the line `if __name__ == "__main__":`
-  for that only if the decoder is defined in the script itself.
+  for that only if the decoder is defined in the script itself. If you use threads of your own, give each its own `Experiment`:
+  the methods count the calls of its decoder, so with a shared one the results are right, but a seed does not give the same
+  numbers again.
 * One process needs 110 MB for a surface code of distance 7, 310 MB for 17 and 1 GB for 25 with `min_weight`. Its tables take at
   most 1.5 GB, and several processes share them. With `seconds` they are made in a third of the time, or in 60 % if nothing
   works without them. With `ladder` a process has 170 MB for distance 21.

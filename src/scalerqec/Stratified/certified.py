@@ -50,6 +50,8 @@ SMALLEST = 1e-290  # smaller probabilities are not told from zero
 
 @dataclass(frozen=True)
 class AccuracyEstimate:
+    """The logical error rate at one p, and an interval that holds with the wanted confidence."""
+
     p: float
     ler: float  # not outside of the interval
     lower: float
@@ -127,6 +129,7 @@ class CertifiedProfile:
 
     @property
     def converged(self) -> bool:
+        """Whether all requested p have the wanted accuracy."""
         return self.status == "accuracy_met"
 
     @property

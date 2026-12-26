@@ -12,11 +12,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scalerqec import _engine, logical_error_rate
+from scalerqec import Program, SD6NoiseModel, _engine, auto, codes, logical_error_rate
 from scalerqec.leakage import NearCliffordModel, NothingToDecode, experiment
 from scalerqec.rare import cross_check, sectors
 from scalerqec.rare.sectors import Sectors, _even, _relations, _solve, suits
 from scalerqec.rare.strata import TooLittleTime
+
+from .density import kept_and_wrong, random_circuit
 
 module = importlib.import_module("scalerqec.rare.sectors")
 CULTIVATION = Path(__file__).parents[2] / "stimprograms" / "cultivation"
@@ -157,6 +159,86 @@ def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window):
     )
 
 
+TWO_FINAL_GATES = """
+RX 0
+R 1
+X_ERROR(1e-7) 1
+M 1
+DETECTOR rec[-1]
+S[T] 0
+S[T] 0
+{noise} 0
+S_DAG[T] 0
+S_DAG[T] 0
+MX 0
+OBSERVABLE_INCLUDE(0) rec[-1]
+"""
+
+
+@pytest.mark.parametrize(
+    "noise, ler",
+    [("X_ERROR(1e-3)", 1e-3), ("Y_ERROR(1e-3)", 0.0), ("Z_ERROR(1e-3)", 1e-3)],
+)
+def test_two_final_gates_on_one_observable(noise, ler):
+    """T T X T^-1 T^-1 = S X S^-1 = Y, which flips the result, and Y becomes X, which does not. The
+    parity of the T gates says that both errors do what they do without T gates.
+    """
+    text = TWO_FINAL_GATES.format(noise=noise)
+    assert kept_and_wrong(text)[1] == pytest.approx(ler, abs=1e-15)
+    r = sectors(experiment(text, postselect="detectors"), seconds=5)
+    assert (r.ler, r.low, r.high) == pytest.approx((ler,) * 3, rel=1e-9, abs=1e-15)
+
+
+# (circuit, whether the method can do it)
+SUBTLE = {
+    "products that do nothing alone, but harm together": (
+        "R 2|M 2|DETECTOR rec[-1]|R 0|RX 1|CX 1 0|S_DAG[T] 0|PAULI_CHANNEL_1(6e-4,1e-4,3e-4) 1|"
+        "S_DAG[T] 1|E(8e-4) Y1 X0|S[T] 1|S[T] 0|CX 1 0|M 0|MX 1|OBSERVABLE_INCLUDE(0) rec[-1]",
+        True,
+    ),
+    "a random result that no detector reads decides": (
+        "R 2|M 2|DETECTOR rec[-1]|RX 0|RX 1|CX 1 0|S_DAG[T] 1|S[T] 0|S 0|S 0|"
+        "PAULI_CHANNEL_1(6e-4,1e-4,3e-4) 1|E(6e-4) X0 Y1|S_DAG 0|S_DAG 0|S_DAG[T] 0|S[T] 1|"
+        "PAULI_CHANNEL_1(6e-4,1e-4,3e-4) 1|CX 1 0|CX 0 1|MX 0|MX 1|OBSERVABLE_INCLUDE(0) rec[-1]",
+        False,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", SUBTLE)
+def test_what_single_faults_do_not_show(name):
+    text, possible = SUBTLE[name]
+    text = text.replace("|", "\n") + "\n"
+    e, (_, ler) = experiment(text, postselect="detectors"), kept_and_wrong(text)
+    if possible:
+        r = sectors(e, seconds=5, rel_err=1e-6)
+        assert r.ler == pytest.approx(ler, rel=1e-6)
+    else:
+        with pytest.raises(ValueError, match="test of this method failed"):
+            sectors(e, seconds=5)
+
+
+def test_random_circuits_against_density_matrices(monkeypatch):
+    """Each of them is right to 1e-6, or it is refused."""
+    monkeypatch.setattr(module, "IGNORED", 1e-10)
+    right = refused = 0
+    for seed in range(60):
+        text = random_circuit(seed, 1e-3)
+        if "[T]" not in text:
+            continue
+        kept, ler = kept_and_wrong(text)
+        try:
+            r = sectors(experiment(text, postselect="detectors"), seconds=10, rel_err=1e-7)
+        except ValueError as error:
+            assert "test of this method failed" in str(error)
+            refused += 1
+            continue
+        assert r.ler == pytest.approx(ler, rel=1e-6, abs=1e-15), text
+        assert float(r.kept) == pytest.approx(kept, rel=1e-6)
+        right += ler > 0
+    assert right > 40 and refused < 5
+
+
 def test_the_front_door_uses_it_and_checks_it():
     text = cultivation(3)
     answer = logical_error_rate(text, postselect=every(text), workers=2, seconds=40, rel_err=0.02)
@@ -170,6 +252,17 @@ def test_the_front_door_uses_it_and_checks_it():
 def test_cross_check_uses_it(d3):
     report = cross_check(d3, ["sectors", "ladder", "monte_carlo"], seconds=30, scales=(1.0,))
     assert "sectors" in report.estimates and not report.disagreements
+
+
+def test_no_failure_is_not_the_proof_that_there_is_none(monkeypatch):
+    """The observable is the last detector here, so no shot that is kept can fail. But the method
+    has not met all sets of faults, so it can only give an upper limit.
+    """
+    text = cultivation(3).replace("OBSERVABLE_INCLUDE(0) rec[-1]", "OBSERVABLE_INCLUDE(0) rec[-2]")
+    monkeypatch.setattr(module, "FIRST", 1 << 8)
+    r = sectors(experiment(text, postselect="detectors"), seconds=2)
+    assert r.ler == r.low == 0 and 0 < r.high < 1e-4 and r.rel_err == np.inf
+    assert "no failure was seen: only the upper limit means something" in r.warnings
 
 
 # The parts of it
@@ -433,6 +526,27 @@ def test_classes_with_an_even_number_of_faults(d3):
         assert abs(ever[c] - shots * expected) < 5 * (shots * expected) ** 0.5 + 1
 
 
+def test_the_errors_of_the_draws(d3):
+    """The variance that is estimated from the draws, against that of 300 results of a stratum."""
+    at, drawn = Sectors(d3, 0).at(1.0), 100
+    total, tried = module._Sum(at, 0), 0
+    for i, s in enumerate(total.strata):
+        if s.even or s.n not in (2, 3):
+            continue
+        total.drawn[i], total.known[i], found = drawn, {}, []
+        for seed in range(300):
+            met = Counter()
+            for flat in (0, 1):
+                cases = at.draw(s, drawn, 1000 * seed + flat, bool(flat))
+                met.update({(case, flat): n for case, n in cases.items()})
+            found.append(total._estimate(i, met))
+        _, values, variances = np.moveaxis(np.array(found), 1, 0)
+        ratio = values.var(axis=0, ddof=1) / variances.mean(axis=0)  # to be kept, and to fail
+        assert (0.7 < ratio).all() and (ratio < 1.4).all()
+        tried += 1
+    assert tried == 4
+
+
 def test_linear_algebra():
     assert _relations([1, 2, 3, 0, 4]) == [0b111, 0b1000]
     assert (
@@ -551,6 +665,22 @@ def test_the_time_that_it_needs_is_that_of_all_parts(monkeypatch):
     with experiment(text, postselect=every(text)) as e, pytest.raises(TooLittleTime) as error:
         sectors(e, seconds=0.1)
     assert 0.49 <= error.value.seconds < 5  # a sleep may end a moment early on Windows
+
+
+def test_many_t_gates_at_the_same_time_do_not_break_the_limit():
+    """With four blocks, single simulations take milliseconds, and thousands are needed."""
+    program = Program()
+    blocks = [program.block(codes.color_code(3), "T") for _ in range(4)]
+    program.idle(1)
+    for block in blocks:
+        program.check("T", block)
+    program.postselect("detectors", "end")
+    e, start = auto.experiment(program, noise=SD6NoiseModel(1e-3)), time.perf_counter()
+    with pytest.raises(TooLittleTime) as error:
+        sectors(e, seconds=1)
+    assert time.perf_counter() - start < 5
+    # what was given was not enough, so less than twice as much would be no good advice
+    assert error.value.seconds >= 2
 
 
 def test_it_keeps_the_time(d3, monkeypatch):

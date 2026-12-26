@@ -324,6 +324,7 @@ class Tables:
 
     @property
     def longest(self) -> int:
+        """The most faults that a chain in these tables has."""
         return len(self.total) - 1
 
     def draw(

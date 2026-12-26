@@ -189,7 +189,7 @@ def ansatz(
     `onset` is the smallest number of faults that can fail. If you do not give it, it follows from
     the distance if matching can decode the circuit, and otherwise all possible ones are tried.
     """
-    sensible(scales, shots=shots, seconds=seconds)
+    sensible(scales, shots=shots, seconds=seconds, seed=seed)
     start = time.perf_counter()
     # here, because that package needs this one
     from ..Stratified.fitting import Strata, extrapolate, half_distance, is_graphlike

@@ -12,7 +12,7 @@ from scipy.special import betaincinv
 
 from .. import _engine
 from ..decoding import FULL
-from .estimate import Estimate, binomial_interval, sensible
+from .estimate import NOTHING_SEEN, Estimate, binomial_interval, sensible
 from .experiment import KEPT, Experiment
 
 
@@ -68,14 +68,17 @@ def monte_carlo(
 
     Stopping at the K-th failure makes failures / shots too large on average. Here the shot N at
     which the K-th failure happened gives the unbiased estimate (K - 1) / (N - 1) and an exact
-    interval; N is then in details["stopped_at"]. With post-selection, the LER refers to the shots
-    that were kept.
+    interval. Then N is in details["stopped_at"] and K in details["stopped_after"]: the result rests
+    on these, and `shots` and details["failures"] count the rest of the last batch, too. With
+    post-selection, the LER refers to the shots that were kept, and so does N.
     """
-    sensible(shots=shots, seconds=seconds)
+    sensible(shots=shots, seconds=seconds, seed=seed)
     if failures is None and shots is None and seconds is None:
         failures = 100
     if failures is not None and failures < 3:
         raise ValueError("stop at 3 or more failures")
+    if seconds == np.inf:
+        seconds = None
     start = time.perf_counter()
     chunk, decoder = experiment.chunk_shots, experiment.decoder
     planned = position = 0  # shots so far, and where the next batch begins in the random stream
@@ -157,7 +160,7 @@ def monte_carlo(
             _batch, jobs(size), np.inf if seconds is None else start + seconds
         )
 
-    details = {}
+    details: dict[str, int] = {}
     for number, (n, bad, kept, decoded) in enumerate(batches()):
         drawn, decodes = drawn + n, decodes + decoded
         if failures is not None and failed + bad >= failures:
@@ -172,7 +175,7 @@ def monte_carlo(
             low = betaincinv(failures, total - failures + 1, 0.025)
             high = betaincinv(failures, total - failures, 0.975) if total > failures else 1.0
             failed, kept_total = failed + bad, kept_total + kept
-            details["stopped_at"] = total
+            details |= {"stopped_at": total, "stopped_after": failures}
             break
         failed, kept_total = failed + bad, kept_total + kept
     else:
@@ -182,9 +185,7 @@ def monte_carlo(
         ()
         if failed
         else (
-            "no failure was seen: only the upper limit means something"
-            if kept_total
-            else "the post-selection kept no shot, so nothing is known",
+            NOTHING_SEEN if kept_total else "the post-selection kept no shot, so nothing is known",
         )
     )
     # The variance of (K - 1) / (N - 1) is close to ler^2 (1 - ler) / (K - 2), that of K / N to ler

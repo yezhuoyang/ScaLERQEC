@@ -94,9 +94,9 @@ def folded(circuit: CircuitLike, transitions: Transitions | None = None) -> str:
     Pauli noise.
 
     LEAKAGE(p) becomes DEPOLARIZE1(3 p / 4), which makes the qubit completely random with
-    probability p, and the other instructions for leakage are dropped (heralds are 0 then). This is
-    QCCD's `fold`, byte for byte. A LEVEL_TRANSITION that makes qubits leak or decay counts like
-    LEAKAGE with the average probability of doing so, if `transitions` has its matrix.
+    probability p, and the other instructions for leakage are dropped (heralds are 0 then). A
+    LEVEL_TRANSITION that makes qubits leak or decay counts like LEAKAGE with the average
+    probability of doing so, if `transitions` has its matrix.
 
     A rotation becomes the nearest Clifford gate and the Pauli error that the rest of the rotation
     amounts to without coherence. T gates lie halfway between two Clifford gates; they become S
@@ -332,6 +332,7 @@ class NearCliffordModel(LeakageModel):
 
     @cached_property
     def quiet(self) -> np.ndarray | None:
+        """As in `LeakageModel`."""
         try:  # the limit stands for a few seconds
             rows, _ = self.sampler.law(
                 NO_EVENTS, limit=1 << max(4, 22 - max(6, self.sampler.active_qubits))
@@ -391,6 +392,7 @@ class NothingToDecode:
         self.observables = observables
 
     def decode_batch(self, shots: np.ndarray) -> np.ndarray:
+        """No observable is flipped, whatever the shots are."""
         return np.zeros((len(shots), self.observables), bool)
 
 
@@ -472,6 +474,7 @@ class LeakageExperiment(Experiment):
 
     @property
     def seeded(self) -> bool:
+        """Always: what a leaked qubit does depends on the seed of the shot."""
         return True
 
     def worlds(self, limit: int) -> tuple[np.ndarray, np.ndarray] | None:
@@ -507,6 +510,7 @@ class LeakageExperiment(Experiment):
     def judge(
         self, events: np.ndarray, counts: np.ndarray, seeds: np.ndarray | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
+        """As in `Experiment`, also for shots that the sampler would give up after an alarm."""
         if not isinstance(self.model, NearCliffordModel) or not self.postselect:
             return super().judge(events, counts, seeds)
         return self._judge_all(
@@ -525,6 +529,7 @@ class LeakageExperiment(Experiment):
 
     @property
     def chunk_shots(self) -> int:
+        """As in `Experiment`."""
         return self._events.chunk_shots
 
     def _nonzero_rows(self, shots: int, seed: int, first: int, threads: int) -> np.ndarray:
@@ -564,7 +569,8 @@ def _decoder(
                 raise
             raise ValueError(
                 "no decoder can be built from the circuit with Clifford gates in place of the "
-                f"rotations: {error}"
+                f"rotations: {error}. If every detection event should discard the shot, as in "
+                'magic state cultivation, say postselect="detectors": then nothing is decoded'
             ) from error
     # all that is needed of the error model if the decoder exists already
     sizes = stim.DetectorErrorModel()
@@ -578,13 +584,24 @@ def _decoder(
 
 
 def qccd_sampler(circuit: CircuitLike, transitions: Transitions) -> Callable:
-    """The counterpart of QCCD's `LeakageCircuit(circuit, transitions).sampler`: a function
-    sampler(seed=None, threads=1).
+    """A sampler with the interface that the program QCCD expects.
 
-    It returns draw(shots) -> (detectors, observables), boolean arrays relative to the noiseless
-    circuit. Every draw takes its own seed from numpy.random.default_rng(seed), as in QCCD, and the
-    shots do not depend on the number of threads. They are other shots than those of Clifft with the
-    same seed.
+    QCCD is a compiler and simulator for trapped-ion machines. In any other program use
+    `model(circuit, transitions).sample`, or `experiment` for a logical error rate.
+
+    Args:
+        circuit: A circuit with leakage, as in `LeakageModel`.
+        transitions: The matrices of its LEVEL_TRANSITION instructions.
+
+    Returns:
+        A function sampler(seed=None, threads=1), which takes the place of QCCD's
+        `LeakageCircuit(circuit, transitions).sampler`. It returns draw(shots) -> (detectors,
+        observables), boolean arrays relative to the noiseless circuit. Every draw takes its own
+        seed from numpy.random.default_rng(seed), and the shots do not depend on the number of
+        threads. They are other shots than those of Clifft with the same seed.
+
+    Raises:
+        ValueError: A detector or an observable is random even without noise.
     """
     source, quiet = (
         model(circuit, transitions),

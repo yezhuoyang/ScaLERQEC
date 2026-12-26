@@ -123,7 +123,8 @@ are correlated in time:
 
 Each number is the mean of a `ladder` and a `monte_carlo` run, which agree. In brackets: standard errors of the last digits.
 
-If leaked qubits return after a few gates, the difference can be small: see [the circuits of QCCD](#the-circuits-of-qccd).
+If leaked qubits return after a few gates, the difference can be small: see
+[compiled circuits for trapped ions](#compiled-circuits-for-trapped-ions).
 
 **Heralds** are ignored by the decoder of the folded circuit. To discard shots with a detected leak, turn the heralds into
 detectors and name these: `experiment(text, postselect=[5, 6, 7])`. The LER is that of the shots that are kept.
@@ -246,81 +247,37 @@ If every detector discards the shot, there is a better method for circuits with 
   noise and 0.2 to 1.8 % at a tenth, and 92 to 100 % of the 95 % intervals contain them. With post-selection on heralds and with
   coherent errors it is similar.
 * For larger circuits, the frequencies of all detectors and observables, and those of all pairs of them, agree with the shots of
-  Clifft: the surface codes of QCCD (below) with 40 times the leaks at distance 3 and 10 times at distance 5, its colour code of
-  distance 5, its hypergraph product code, and a memory of 45 rounds whose data qubits never return. Clifft drew 38,000 to 172,000
-  shots for each of them.
+  Clifft: compiled circuits for trapped ions ([below](#compiled-circuits-for-trapped-ions)), namely surface codes with 40 times the
+  leaks at distance 3 and 10 times at distance 5, a colour code of distance 5 and a hypergraph product code, and a memory of 45
+  rounds whose data qubits never return. Clifft drew 38,000 to 172,000 shots for each of them.
+* With the same decoder, the LERs of these circuits agree with those of Clifft's shots: 5.713(13)e-4 and 5.9(3)e-4 for the surface
+  code of distance 3, 2.01(4)e-3 and 1.9(1)e-3 for the colour code of distance 5, and 8.04(14)e-2 and 8.0(1)e-2 for the
+  hypergraph product code. Our sampler draws 4,000 to 9,000 times as many shots per second as Clifft on the surface codes and the
+  bicycle code.
 * With 40 times the leaks, nearly all failures of the surface code of distance 3 come from leaks. Then `monte_carlo` gives
   0.03602(4) and `ladder` 0.0359(1). With the decoder for the usual leaks, 3.82(8) % of Clifft's shots fail, and 3.74(4) % of
   ours.
 
-## The circuits of QCCD
+## Compiled circuits for trapped ions
 
-QCCD compiles memory experiments for machines with trapped ions. Its noise model leaks: ions leak in gates and while they wait, a
-gate with a leaked ion disturbs its partner, and a cooling step returns leaked ions with probability 0.88. The shots come from
-Clifft, and the decoder believes in the folded circuit. How wrong would the LER of the folded circuit be? Here are both, for
-circuits with the noise model `qccd-noise@9`. The decoders are those that this package chooses: PyMatching for the surface codes,
-else BP+OSD. The LER is that of the whole experiment, and a shot fails if any observable is wrong. In brackets: standard errors of
-the last digits.
+What do leaks change in a circuit that a compiler wrote for a given machine? We took memory experiments that were compiled for
+machines with trapped ions: surface codes of distance 3, 5 and 7, colour codes, a hypergraph product code and the bicycle code
+[[72,12,6]]. In their noise model, ions leak in gates and while they wait, a gate with a leaked ion disturbs its partner, and a
+cooling step returns a leaked ion with probability 0.88 within a few gates.
 
-| Circuit | Events per shot | LER, leaks sampled | LER, folded | Ratio |
-|---|---|---|---|---|
-| surface code, distance 3 | 0.20 | 5.713(13)e-4 | 5.567(7)e-4 | 1.026 ± 0.003 |
-| the same with RZZ gates | 0.19 | 5.175(9)e-4 | 5.067(7)e-4 | 1.021 ± 0.002 |
-| surface code, distance 5 | 1.25 | 1.119(11)e-4, `ladder` 1.113(6)e-4 | 1.091(9)e-4, `ladder` 1.081(3)e-4 | 1.029 ± 0.006 |
-| surface code, distance 7 | 4.00 | 1.72(5)e-5, `ladder` 1.737(19)e-5 | 1.69(6)e-5, `ladder` 1.684(13)e-5 | 1.03 ± 0.01 |
-| colour code, distance 3 | 0.24 | 9.811(6)e-3 | 9.601(6)e-3 | 1.0219 ± 0.0009 |
-| colour code, distance 5 | 1.20 | 1.182(4)e-3 | 1.183(4)e-3 | 0.999 ± 0.005 |
-| colour code, distance 7 | 4.39 | 2.48(4)e-4 | 2.42(4)e-4 | 1.02 ± 0.02 |
-| hypergraph product code [[58,16,3]] | 3.76 | 3.038(5)e-2 | 3.042(5)e-2 | 0.999 ± 0.002 |
-| BB72 code [[72,12,6]] | 10.1 | 3.28(3)e-4 | 3.18(3)e-4 | 1.03 ± 0.01 |
+**What counts is how fast leaked ions return.** With this cooling, the LER of the folded circuit is only 2 to 4 % too low, or the
+error bars cannot tell a difference. If the cooling is worse, the LER rises a lot, and the folded circuit does not notice:
 
-The numbers without a name are from `monte_carlo`. At half the noise, the same `ladder` runs give 1.431(9)e-5 for distance 5 and
-1.11(1)e-6 for distance 7 (folded: 1.371(5)e-5 and 1.057(9)e-6), and `monte_carlo` 1.45(2)e-5 and 1.20(8)e-6.
-
-For these circuits, folding is a good approximation: where the error bars can tell a difference, the LER of the folded circuit is
-2 to 4 % too low. This is so because the cooling steps return leaked ions within a few gates. Other values for the matrix of these
-steps change the LER a lot, and the folded circuit does not notice:
-
-| Returned by a cooling step | LER / LER of the folded circuit, distance 3 | distance 5 |
+| Returned by a cooling step | LER / LER of the folded circuit, surface code of distance 3 | distance 5 |
 |---|---|---|
-| 88 % (QCCD) | 1.026 ± 0.003 | 1.029 ± 0.006 |
+| 88 % | 1.026 ± 0.003 | 1.029 ± 0.006 |
 | 44 % | 1.518 ± 0.004 | 1.57 ± 0.02 |
 | never | 3.77 ± 0.01 | 10.98 ± 0.06 |
 
-**The decoder matters more.** For the colour, hypergraph product and BB72 codes, QCCD names another decoder: the BP+OSD of the
-package `ldpc` with product-sum, 30 iterations and `osd_cs` of order 7. With it, the LERs are about 1.6 to 2.8 times higher:
-2.702(2)e-2 and 2.01(4)e-3 for the colour codes of distance 3 and 5, 8.04(14)e-2 for the hypergraph product code, and 5.3(5)e-4
-for BB72. The shots are not the reason: QCCD's decoder fails 3,027 times and ours 1,181 times on the same 38,000 shots of Clifft
-for the hypergraph product code, and 332 and 216 times on 172,000 shots for the colour code of distance 5. So name the decoder
-next to an LER.
+So measure or look up this probability for your machine. If it is high, folding is a good approximation. If it is low, or not
+known, sample the leaks.
 
-**Clifft**, with the decoders of QCCD, found 411 failures in 700,000 shots for distance 3 (5.9(3)e-4), 29 in 290,000 for distance
-5 (1.0(2)e-4), 418 in 15,000 and 332 in 172,000 for the colour codes of distance 3 and 5 (2.8(1)e-2 and 1.9(1)e-3), and 3,437 in
-43,000 for the hypergraph product code (8.0(1)e-2).
-
-**Time.** CPU time on our machine. The last two columns compare runs of the table (leaks sampled, with decoding) with the time
-that Clifft would need for so many shots, without decoding:
-
-| Circuit | Shots per second and thread, sampling alone | Clifft | Shots drawn | Failures | Our time | Clifft |
-|---|---|---|---|---|---|---|
-| surface code, distance 3 | 19,000,000 | 4,600 | 320,000,000 | 183,000 | 2 min | 19 hours |
-| surface code, distance 5 | 6,100,000 | 710 | 98,000,000 | 10,900 | 2 min | 38 hours |
-| surface code, distance 7 | 1,700,000 | 210 | 72,000,000 | 1,240 | 5 min | 95 hours |
-| BB72 | 620,000 | 91 | 32,000,000 | 10,500 | 9 min | 98 hours |
-
-`ladder` needed 2 minutes for 0.5 % at distance 5, and 4 minutes for 1.1 % at distance 7. For BB72 the decoder takes most of the
-time.
-
-## Using it in QCCD
-
-```py
-from scalerqec.leakage import qccd_sampler
-
-sampler = qccd_sampler(text, transitions)  # in place of LeakageCircuit(text, transitions).sampler
-draw = sampler(seed=7, threads=1)
-detectors, observables = draw(20_000)  # boolean arrays, relative to the noiseless circuit
-```
-
-It keeps the rules of QCCD's own sampler: every draw takes its seed from `numpy.random.default_rng(seed)`, the shots do not depend
-on the number of threads, `threads` must be a positive integer, and circuits with random detectors are refused. With the same seed
-the shots are others than Clifft's; only their law is the same.
+**The decoder can matter more than the leaks.** For the colour, hypergraph product and bicycle codes we used two decoders: the
+BP+OSD of this package, and that of the package `ldpc` with product-sum, 30 iterations and `osd_cs` of order 7. With the second one
+the LERs are 1.6 to 2.8 times as high. The shots are not the reason: on the same 38,000 shots of the hypergraph product code it
+fails 3,027 times, and the first one 1,181 times. So name the decoder and its settings next to an LER.
