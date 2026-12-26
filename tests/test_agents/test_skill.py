@@ -35,7 +35,7 @@ def test_all_examples_run(file, tmp_path, monkeypatch, capsys):
                 code = cli.main(words[1:])
                 assert code == 0, (line, capsys.readouterr())
             else:
-                assert not words or words[0] in ("pip", "claude"), line
+                assert not words or words[0] in ("pip", "claude", "codex"), line
     assert commands or file.stem == "fields"
 
 
