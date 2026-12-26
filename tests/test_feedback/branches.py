@@ -161,9 +161,6 @@ class Branch(Machine):
         if bit.flip:
             self.rho = self.turn(PAULI[pauli], [qubit])
 
-    def _detect(self, bit, coordinates, tag):
-        pass
-
     def _observe(self, number, bit):
         self.values[number] = self.values.get(number, 0) ^ bit.flip
 

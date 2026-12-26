@@ -187,6 +187,7 @@ struct PathSampler::Run::Part {
     std::vector<uint64_t> visits;
     Row row, coins, key;
     std::vector<Hit> hits;
+    std::map<std::pair<size_t, Row>, Path> paths;
 };
 
 // Makes the row at the end of a piece out of the bits at its start.
@@ -224,6 +225,10 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
         shot.observables |= p.observables;
         shot.values ^= row[p.observables_at()];
     }
+    if (p.recorded) {
+        append(shot.record, shot.recorded, row.data() + p.record_at(), p.recorded);
+        shot.recorded += p.recorded;
+    }
     shot.bits.swap(row);
 }
 
@@ -231,12 +236,16 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
 bool PathSampler::leave(const Definition& p, Run::Shot& shot, Run::Part& part) const {
     const auto key = shot.bits.begin() + p.key_at();
     switch (p.end) {
-        case Piece::kAsk: shot.piece = p.next[*key & 1]; break;
+        case Piece::kAsk:
+            shot.piece = p.next[*key & 1];
+            if (keep_) append(shot.answers, shot.answered++, &*key, 1);
+            break;
         case Piece::kCompute: {
             part.key.assign(key, key + words_for(p.key));
             const auto found = p.table.find(part.key);
             if (found == p.table.end()) return false;
             append(shot.bits, p.carried, found->second.data(), p.outputs);
+            if (keep_) append(shot.record, shot.recorded, found->second.data(), p.outputs), shot.recorded += p.outputs;
             shot.piece = p.next[0];
             return true;
         }
@@ -274,6 +283,13 @@ void PathSampler::follow(Run::Shot& shot, Run::Part& part) const {
         }
         if (p.end > Piece::kReturn || (p.end == Piece::kReturn && shot.stack.empty())) {
             part.outcomes[{p.end, shot.clean, shot.observables, shot.values}]++;
+            if (!keep_ || p.end != Piece::kReturn) return;
+            Path& path = part.paths[{shot.answered, shot.answers}];
+            path.observables = shot.observables;
+            path.numbers.push_back(shot.number);
+            path.values.push_back(shot.values);
+            path.clean.push_back(shot.clean);
+            path.records.insert(path.records.end(), shot.record.begin(), shot.record.end());
             return;
         }
         if (!leave(p, shot, part)) break;
@@ -300,7 +316,8 @@ void PathSampler::Run::go_on(const PathSampler& sampler, unsigned threads) {
         const uint64_t from = (item - olds) * kChunk;
         for (uint64_t i = from; i < std::min(fresh, from + kChunk); i++) {
             Shot shot;
-            seed_state(seed_, Stream::kPaths, first + i, shot.random.data());
+            shot.number = first + i;
+            seed_state(seed_, Stream::kPaths, shot.number, shot.random.data());
             shot.quiet = distance(shot.random);
             sampler.follow(shot, *mine);
         }
@@ -310,6 +327,12 @@ void PathSampler::Run::go_on(const PathSampler& sampler, unsigned threads) {
         std::move(p.waiting.begin(), p.waiting.end(), std::back_inserter(waiting_));
         for (const auto& [outcome, shots] : p.outcomes) outcomes_[outcome] += shots;
         for (size_t i = 0; i < visits_.size(); i++) visits_[i] += p.visits[i];
+        for (auto& [answers, path] : p.paths) {
+            Path& all = paths_[answers];
+            all.observables = path.observables;
+            const auto add = [](auto& to, const auto& from) { to.insert(to.end(), from.begin(), from.end()); };
+            add(all.numbers, path.numbers), add(all.values, path.values), add(all.clean, path.clean), add(all.records, path.records);
+        }
     }
 }
 

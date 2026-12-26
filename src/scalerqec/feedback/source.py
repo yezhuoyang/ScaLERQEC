@@ -234,6 +234,10 @@ class Source:
         if loop:
             body += self.join(old[0], before[0], hidden)
         for s, then in zip(old, before[1:]):
+            if isinstance(s, ast.FunctionDef):  # only its loops are counted
+                live, self.live = self.live, None
+                self.block(s.body)
+                self.live = live
             if not isinstance(s, BLOCKS):
                 body.append(s)
                 continue

@@ -24,17 +24,17 @@ def misfit(f, shots=100_000, seed=1, ideal=False):
     for v, p in walk.values:
         law[tuple(sorted(v.items()))] += p
     sampler = Sampler(Reading(f), ideal=ideal)
-    tally = sampler.tally(seed, 0, shots)
     found, limit = Counter(), 0
-    for (how, _, there, ones), number in tally.outcomes.items():
+    runs = list(sampler.batches(seed, 0, shots))
+    for how, _, there, ones, number in (end for run in runs for end in run.outcomes):
         end = tuple(sorted(values(there, ones).items())) if how == "return" else how.split()[0]
         found[end] += number
         limit += number * ("limit" in how)
     assert all(law[end] > 1e-15 for end in found)
     assert abs(limit - shots * walk.limit) < 5 * (shots * walk.limit) ** 0.5 + 1e-6
-    counts = sampler.counts(tally.visits)
     for name, mean in walk.counts.items():
-        assert counts.get(name, 0) / shots == pytest.approx(mean, rel=0.05, abs=0.01)
+        total = sum(sampler.counts(run.visits).get(name, 0) for run in runs)
+        assert total / shots == pytest.approx(mean, rel=0.05, abs=0.01)
     often = [(found[end], shots * p) for end, p in law.items() if shots * p > 5]
     rest = shots - np.sum(often, axis=0)
     often += [tuple(rest)] if rest[1] > 5 else []
@@ -92,13 +92,18 @@ def test_five_qubit_code():
 
 def test_shots_depend_on_their_numbers_only():
     """Not on threads, on what else is played, or on what was known before."""
-    f = memory(2)
-    noise = NoiseModel(0.01)
-    whole = Sampler(Reading(f, noise)).tally(5, 0, 6000, 1)
-    other = Sampler(Reading(f, noise))
-    other.tally(6, 0, 3000)
-    parts = [other.tally(5, first, 2000, 2) for first in (4000, 0, 2000)]
-    assert whole.outcomes == sum((part.outcomes for part in parts), Counter())
+
+    def ends(sampler, *shots):
+        found = Counter()
+        for run in sampler.batches(5, *shots):
+            for *end, number in run.outcomes:
+                found[tuple(end)] += number
+        return found
+
+    one, other = (Sampler(Reading(memory(2), NoiseModel(0.01))) for _ in range(2))
+    list(other.batches(6, 0, 3000))
+    parts = [ends(other, first, 2000, 2) for first in (4000, 0, 2000)]
+    assert ends(one, 0, 6000, 1) == sum(parts, Counter())
 
 
 def test_long_rows():

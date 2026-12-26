@@ -191,6 +191,7 @@ flips, so a piece can be prepared without a shot, and used by all shots that com
   which there is none takes no random number for that. A piece takes about 50 ns for a small code.
 * A shot that comes to an unknown piece waits there. Then Python says what this piece does, and the shot goes on. So only
   pieces are prepared to which shots come.
+* For a decoder, shots can keep their path and all their results. They are handed over in groups with the same path.
 
 Every shot has a random stream of its own, so it depends on the seed and its number, and not on what was known before.
 

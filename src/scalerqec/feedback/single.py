@@ -14,7 +14,8 @@ from typing import Any, NamedTuple
 
 import stim
 
-from .program import Bit, Dynamic, Machine, Stop, Text
+from .inside import Judges, decoded
+from .program import Bit, Decodes, Dynamic, Machine, Stop, Text
 
 CHECKS = 20  # shots without noise that say which value of an observable is right,
 MOST = 1000  # out of so many, if some do not come to the end
@@ -41,14 +42,17 @@ class Single(Machine):
         if bit.flip:
             getattr(self.simulator, pauli.lower())(qubit)
 
-    def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str) -> None:
-        pass
-
     def _observe(self, number: int, bit: Bit) -> None:
         self.values[number] += bit.flip
 
     def _count(self, name: str, amount: int) -> None:
         self.counts[name] += amount
+
+    def _detect(self, *what: Any) -> None:
+        raise Decodes  # the program has to be `decoded`
+
+    def _syndrome(self, bit: Bit) -> None:
+        raise Decodes
 
 
 class Shots(NamedTuple):
@@ -67,21 +71,41 @@ class Shots(NamedTuple):
         return (self.failed + self.wrong) / max(self.shots - self.discarded, 1)
 
 
-def run(program: Dynamic, shots: int, noise: Any = None, *, seed: int | None = None) -> Shots:
-    """Runs a program shot by shot, without decoding."""
+def run(
+    program: Dynamic,
+    shots: int,
+    noise: Any = None,
+    decoder: Any = None,
+    *,
+    seed: int | None = None,
+) -> Shots:
+    """Runs a program shot by shot."""
+    try:
+        return _run(program, program, shots, noise, seed)
+    except Decodes:
+        clean = decoded(program, Judges(noise, decoder, clean=True))
+        return _run(decoded(program, Judges(noise, decoder)), clean, shots, None, seed)
+
+
+def _run(program: Dynamic, clean: Dynamic, shots: int, noise: Any, seed: int | None) -> Shots:
+    """Some shots of a program. `clean` is the same for shots without noise. If this is another one,
+    the observables are those that are wrong.
+    """
     texts: dict[Any, Text] = {}
 
     def shot(number: int, ideal: bool) -> tuple[str, bool, dict[int, int], Counter[str]]:
         m = Single(noise, texts, None if seed is None else seed + number, ideal)
         end = "end", False
         try:
-            program(m)
+            (clean if ideal else program)(m)
         except Stop as stop:
             end = stop.how, stop.limit
         return *end, {k: v % 2 for k, v in m.values.items()}, m.counts
 
     ideal = (shot(i, True) for i in range(MOST))
     right = right_values(islice((values for how, _, values, _ in ideal if how == "end"), CHECKS))
+    if clean is not program and right:
+        right = dict.fromkeys(right, 0)
     ends: Counter[str] = Counter()
     counts: Counter[str] = Counter()
     for i in range(shots):

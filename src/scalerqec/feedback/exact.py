@@ -27,15 +27,15 @@ import numpy as np
 import stim
 
 from ..QEC.tracking import Span
-from .program import Dynamic, looked_up
-from .reading import Activation, Node, Piece, Reading
+from .inside import Judges, inside
+from .program import FEEDBACK, Decodes, Dynamic, looked_up, numbers
+from .reading import FOR_DECODERS, Activation, Node, Piece, Reading
 from .single import check, right_values
 
 LARGEST = 1 << 22  # different values: 64 MB
 ONE = ("X", "Y", "Z")
 TWO = [a + b for a in "IXYZ" for b in "IXYZ"][1:]
 OPPOSITE = {"X": "Z", "Y": "X", "Z": "X"}  # a Pauli that anticommutes
-FEEDBACK = {"CX": "X", "CY": "Y", "CZ": "Z", "XCZ": "X", "YCZ": "Y"}
 
 Name = tuple[Any, ...]
 Form = tuple[frozenset[Name], bool]  # the parity of some values, and whether it is inverted
@@ -286,11 +286,6 @@ def pauli(kinds: Iterable[str], qubits: Iterable[int], size: int) -> stim.PauliS
         one[q] = kind
         out *= one
     return out
-
-
-def numbers(form: int) -> list[int]:
-    """The variables in a sum."""
-    return [i for i in range(form.bit_length()) if form >> i & 1]
 
 
 def bits(form: int, flip: bool = False) -> Form:
@@ -573,14 +568,40 @@ class PathSum:
         right: The values of the observables without faults.
     """
 
-    def __init__(self, reading: Reading | Dynamic, noise: Any = None, *, least: float = 1e-40):
+    def __init__(
+        self,
+        reading: Reading | Dynamic,
+        noise: Any = None,
+        decoder: Any = None,
+        *,
+        least: float = 1e-40,
+    ):
         """`reading` is a program, or what is known about it from before."""
         self.reading = reading if isinstance(reading, Reading) else Reading(reading, noise)
-        ideal = Walk(self.reading, ideal=True, least=least)
-        self.right = right_values(values for values, _ in ideal.values)
-        real = Walk(self.reading, least=least)
+        try:
+            self.right = self._ideal(self.reading, least)
+            real = Walk(self.reading, least=least)
+            decodes = any(
+                step.kind in FOR_DECODERS
+                for node in real.visited
+                if node.piece
+                for step in node.piece.steps
+            )
+        except Decodes:
+            decodes = True
+        if decodes:
+            noise = self.reading.noise
+            clean = inside(self.reading, Judges(noise, decoder, clean=True))
+            self.right = self._ideal(clean, least)
+            self.right = self.right and dict.fromkeys(self.right, 0)  # the others are wrong
+            self.reading = inside(self.reading, Judges(noise, decoder))
+            real = Walk(self.reading, least=least)
         self.failed, self.discarded, self.limit = real.failed, real.discarded, real.limit
         self.counts, self.lost, self.nodes = dict(real.counts), real.lost, len(real.visited)
         self.wrong = sum(p for values, p in real.values if check(values, self.right))
         kept = sum(p for _, p in real.values) + self.failed
         self.ler = (self.failed + self.wrong) / kept if kept else float("nan")
+
+    def _ideal(self, reading: Reading, least: float) -> dict[int, int] | None:
+        """The values of the observables without faults."""
+        return right_values(values for values, _ in Walk(reading, ideal=True, least=least).values)

@@ -46,9 +46,9 @@ struct Piece {
         kReturn,   // ends a called program, or the shot
         kFail, kDiscard, kFailAtLimit, kDiscardAtLimit  // end the shot
     };
-    // A row of output bits has three parts, and each begins at a new word: the bits that are carried on, first the signs; the
-    // key; the 64 observables, if the piece changes any.
-    uint32_t signs = 0, carried = 0, key = 0;
+    // A row of output bits has four parts, and each begins at a new word: the bits that are carried on, first the signs; the
+    // key; the 64 observables, if the piece changes any; bits for the record of the shot.
+    uint32_t signs = 0, carried = 0, key = 0, recorded = 0;
     uint64_t observables = 0;  // that it writes, even if it does not change them
     End end = kNext;
     std::array<uint32_t, 2> next{};
@@ -58,11 +58,14 @@ struct Piece {
 
     size_t key_at() const { return (carried + 63) / 64; }
     size_t observables_at() const { return key_at() + (key + 63) / 64; }
-    size_t words() const { return observables_at() + (observables != 0); }
+    size_t record_at() const { return observables_at() + (observables != 0); }
+    size_t words() const { return record_at() + (recorded + 63) / 64; }
 };
 
 class PathSampler {
   public:
+    // With `keep`, shots keep what a decoder needs to know: their path, and their record.
+    explicit PathSampler(bool keep = false) : keep_(keep) {}
     // The number of a new piece, of which nothing else is known.
     uint32_t add();
     size_t size() const { return pieces_.size(); }
@@ -82,6 +85,13 @@ class PathSampler {
         uint64_t observables, values;
         auto operator<=>(const Outcome&) const = default;
     };
+    // All shots that have come to the end of the program on one path. The path is what questions got as answers, one bit for each.
+    struct Path {
+        uint64_t observables = 0;                // which there are
+        std::vector<uint64_t> numbers, values;   // of the shots, and their observables
+        std::vector<uint8_t> clean;              // whether they had no fault
+        std::vector<uint64_t> records;           // one row after the other: what the pieces have recorded, and all outputs of tables
+    };
     // What shots wait for: a definition (the row is empty), an entry of a table (the row is the key), or the link of a
     // call (the row is the value).
     using Question = std::pair<uint32_t, Row>;
@@ -95,22 +105,26 @@ class PathSampler {
         std::vector<Question> questions(const PathSampler& sampler) const;
         const std::map<Outcome, uint64_t>& outcomes() const { return outcomes_; }
         const std::vector<uint64_t>& visits() const { return visits_; }  // of each piece
+        const std::map<std::pair<size_t, Row>, Path>& paths() const { return paths_; }  // by the number of answers and their bits
 
       private:
         friend class PathSampler;
         struct Shot {
+            uint64_t number;
             std::array<uint64_t, 4> random;
             double quiet = 0;  // rate of faults until the next one
             uint32_t piece = 0;
             bool clean = true, played = false;  // played: it waits at the end of the piece, and `bits` is the row
             uint64_t observables = 0, values = 0;
-            Row bits, stack;
+            Row bits, stack, record, answers;
+            size_t recorded = 0, answered = 0;  // bits
         };
         struct Part;
         uint64_t seed_, next_, last_;
         std::vector<Shot> waiting_;
         std::map<Outcome, uint64_t> outcomes_;
         std::vector<uint64_t> visits_;
+        std::map<std::pair<size_t, Row>, Path> paths_;
     };
 
   private:
@@ -133,6 +147,7 @@ class PathSampler {
     bool leave(const Definition& piece, Run::Shot& shot, Run::Part& part) const;
     void follow(Run::Shot& shot, Run::Part& part) const;
 
+    bool keep_;
     std::vector<Definition> pieces_;
 };
 

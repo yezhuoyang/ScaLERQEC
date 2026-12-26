@@ -14,6 +14,7 @@ import types
 from typing import Any
 
 from .program import FOREIGN, Bit, Dynamic, Machine
+from .source import Places
 
 
 class Hidden(TypeError):
@@ -31,12 +32,14 @@ class Keys:
     * "outside": it is the same object, whatever is in it. From now on this is so for "state" and
       "call" too
     * "inside": by what is in them, always
+    * "join": the same as "state". Functions can have results in them. There is no value from this key
     """
 
     def __init__(self) -> None:
         self.known: dict[int, Any] = {}  # objects that count as the same as long as they are one
         self.copies: dict[bytes, Any] = {}
         self.functions: list[Any] = []
+        self.codes: dict[types.CodeType, int] = {}
         self.numbers: dict[Any, int] = {}  # of the functions
         self.open: list[Any] = []  # functions whose key is not finished
 
@@ -133,6 +136,18 @@ def _itself() -> Any: ...
 def _nothing(value: Any, state: Any) -> None: ...
 
 
+class Absent(Machine):
+    """Stands for the machine in a function that a key was made of."""
+
+    def _bit(self, value: Any) -> Bit:
+        raise ValueError(
+            "a function that runs pieces of a circuit is an argument here. It must get the machine as "
+            "an argument of its own, and not from the function around it"
+        )
+
+    _run = _count = _bit  # type: ignore[assignment]
+
+
 MEANINGS = (_bit, _machine, _module, _known, _function, _itself, _nothing)
 
 
@@ -152,12 +167,20 @@ class _Writer(pickle.Pickler):
             return _bit, (len(self.bits) - 1,)
         if isinstance(value, Machine):
             return _machine, ()
+        if isinstance(value, Places):  # it only counts the turns of loops
+            return keys.fix(value)
         if isinstance(value, types.ModuleType):
             return _module, (value.__name__,)
         if self.how != "inside" and id(value) in keys.known:
             return _known, (id(value),)
         if isinstance(value, (Dynamic, types.FunctionType)):
             inner = value.function if isinstance(value, Dynamic) else value
+            if self.how == "join" and hasattr(inner, "__code__"):
+                inside = [contents(c) for c in inner.__closure__ or ()]
+                kind = value.settings(-1, "", -1) if isinstance(value, Dynamic) else None
+                number = keys.codes.setdefault(inner.__code__, len(keys.codes))
+                state = inside, inner.__defaults__, inner.__kwdefaults__, kind
+                return _function, (number,), state, None, None, _nothing
             if inner in keys.open:
                 if inner is not keys.open[-1]:
                     raise ValueError(
@@ -184,6 +207,7 @@ class _Reader(pickle.Unpickler):
         super().__init__(file)
         self.meaning = {
             "_bit": bits.__getitem__,
+            "_machine": Absent,
             "_known": keys.known.__getitem__,
             "_function": keys.functions.__getitem__,
             "_module": __import__("sys").modules.__getitem__,

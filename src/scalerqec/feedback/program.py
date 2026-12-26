@@ -8,7 +8,9 @@ density matrices.
 from __future__ import annotations
 
 import functools
+import sys
 from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -21,6 +23,7 @@ LONGEST = 10_000_000  # operations in one text without its loops
 MOST_ASKED = 10_000  # decisions on one path
 ENDS = ("fail", "discard")
 DEFAULTS = (100, "fail", 0)  # most, then and wait
+FEEDBACK = {"CX": "X", "CY": "Y", "CZ": "Z", "XCZ": "X", "YCZ": "Y"}  # Paulis with rec[-1]
 FOREIGN = (
     "a result of another @dynamic function, or of an earlier run, is used here. Give results to such a "
     "function as arguments, and return what is needed later"
@@ -33,6 +36,10 @@ class Stop(BaseException):
     def __init__(self, how: str, limit: bool = False):
         super().__init__(how)
         self.how, self.limit = how, limit
+
+
+class Decodes(BaseException):
+    """The program asks a decoder for something, which only the machine `paths.Log` can do."""
 
 
 class Bit:
@@ -109,6 +116,15 @@ class Bit:
         return "Bit(differs from shot to shot)" if self.form else f"Bit({int(self.flip)})"
 
 
+def numbers(form: int) -> list[int]:
+    """The variables in a parity: the places of the ones, from the lowest on."""
+    found = []
+    while form:
+        found.append((form & -form).bit_length() - 1)
+        form &= form - 1
+    return found
+
+
 def _both(values: np.ndarray) -> np.ndarray:
     return values.all(axis=1)
 
@@ -123,6 +139,7 @@ class Detector(NamedTuple):
     results: tuple[int, ...]
     coordinates: tuple[float, ...]
     tag: str
+    line: str
 
 
 class Used(NamedTuple):
@@ -139,6 +156,7 @@ class Text(NamedTuple):
     results: int
     detectors: tuple[Detector, ...]
     observables: tuple[tuple[int, tuple[int, ...]], ...]
+    controls: tuple[int, ...]  # results that it uses itself, as in CX rec[-1] 0
     used: Used  # after it
 
 
@@ -154,7 +172,7 @@ def read(circuit: CircuitLike, noise: Any, used: Used) -> Text:
     if (size := _operations(source)) > LONGEST:
         raise ValueError(f"the text has {size} operations, which is too much for one path")
     plain, results = stim.Circuit(), 0
-    detectors, observables = [], []
+    detectors, observables, controls = [], [], set[int]()
     for op in source.flattened():
         targets = op.targets_copy()
         back = [-t.value for t in targets if t.is_measurement_record_target]
@@ -169,15 +187,16 @@ def read(circuit: CircuitLike, noise: Any, used: Used) -> Text:
                 raise ValueError(f"{str(op)!r}: here an observable can only consist of results")
             numbers = tuple(results - k for k in back)
             if op.name == "DETECTOR":
-                detectors.append(Detector(numbers, tuple(op.gate_args_copy()), op.tag))
+                detectors.append(Detector(numbers, tuple(op.gate_args_copy()), op.tag, str(op)))
             else:
                 observables.append((int(op.gate_args_copy()[0]), numbers))
         elif op.name not in ("SHIFT_COORDS", "QUBIT_COORDS"):
             plain.append(op)
+            controls.update(results - k for k in back)
             results += op.num_measurements
     if noise is not None:
         plain, used = _with_noise(plain, noise, used)
-    return Text(plain, results, tuple(detectors), tuple(observables), used)
+    return Text(plain, results, tuple(detectors), tuple(observables), tuple(sorted(controls)), used)
 
 
 def _operations(circuit: stim.Circuit) -> int:
@@ -239,14 +258,20 @@ class Machine:
     def _calculate(self, function: Any, bits: list[Bit], size: int) -> list[Bit]:
         raise NotImplementedError
 
-    def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str) -> None:
-        raise NotImplementedError
-
     def _observe(self, number: int, bit: Bit) -> None:
         raise NotImplementedError
 
     def _count(self, name: str, amount: int) -> None:
         raise NotImplementedError
+
+    def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str, where: str) -> None:
+        pass  # only a decoder needs it
+
+    def _syndrome(self, bit: Bit) -> None:
+        pass
+
+    def _decode(self, bit: Bit, decoder: Any) -> Bit:
+        raise Decodes
 
     def _call(self, function: Dynamic, args: tuple, options: dict[str, Any]) -> Any:
         return function.inside(self, args, options)
@@ -279,7 +304,8 @@ class Machine:
         bits = self._run(got)
         self.used = got.used
         for d in got.detectors:
-            self._detect(self._sum(bits[i] for i in d.results), d.coordinates, d.tag)
+            total, where = self._sum(bits[i] for i in d.results), f"{d.line!r}, {_line()}"
+            self._detect(total, d.coordinates, d.tag, where)
         for number, results in got.observables:
             self.observable(number, *(bits[i] for i in results))
         return bits[0] if len(bits) == 1 else tuple(bits)
@@ -339,7 +365,7 @@ class Machine:
         if any(b.form for b in got):
             if hasattr(function, "items"):  # an entry for 0 0 0... may be missing
                 size = len(np.atleast_1d(next(iter(function.values()))))
-            else:
+            elif not (size := getattr(function, "outputs", 0)):
                 size = looked_up(function, values & False).shape[1]
             out = self._calculate(function, got, size)
         else:
@@ -347,8 +373,33 @@ class Machine:
         return out[0] if len(out) == 1 else tuple(out)
 
     def detector(self, *bits: Any, coordinates: Sequence[float] = (), tag: str = "") -> None:
-        """A sum of results that is always the same on this path if there are no faults."""
-        self._detect(self._sum(bits), tuple(map(float, coordinates)), tag)
+        """A sum of results that is always the same on this path if there are no faults.
+
+        The decoder sees it. Usually `syndrome` is enough, which finds the detectors itself.
+        """
+        self._detect(self._sum(bits), tuple(map(float, coordinates)), tag, _line())
+
+    def syndrome(self, *bits: Any) -> None:
+        """The results of checks of a code, which the decoder may see.
+
+        Each one can be random. What the decoder gets are the sums of them that are always the same
+        without faults, such as the sum of the same check in two rounds. A program that names no
+        syndrome and no detector corrects its errors itself.
+        """
+        for bit in map(self._bit, bits):
+            self._syndrome(bit)
+
+    def decode(self, *bits: Any, decoder: Any = None) -> Bit:
+        """The value that the sum of these results would have without faults, as far as a decoder can
+        tell now: it sees the syndrome that was measured until now on this path.
+
+        This is a decoder in the loop. Usually the results are a logical measurement, which may be
+        random, and the program goes on with ``if c.decode(a, b, d):`` or
+        ``c.x(5, when=c.decode(a, b, d))``.
+
+        `decoder` is as in `logical_error_rate`. Default: the one that decodes at the end.
+        """
+        return self._decode(self._sum(bits), decoder)
 
     def observable(self, number: int, *bits: Any) -> None:
         """Adds results to the logical observable with this number.
@@ -384,6 +435,14 @@ class Machine:
         bit = self._bit(when)
         if self._ask(bit) if bit is when else bit.flip:
             raise Stop(how)
+
+
+def _line() -> str:
+    """Where the program calls the machine."""
+    frame = sys._getframe(1)
+    while frame.f_back and frame.f_globals.get("__name__") == __name__:
+        frame = frame.f_back
+    return f"line {frame.f_lineno} of {Path(frame.f_code.co_filename).name}"
 
 
 def looked_up(function: Any, values: np.ndarray) -> np.ndarray:

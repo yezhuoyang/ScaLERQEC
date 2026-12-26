@@ -48,6 +48,9 @@ ONCE = (
 )
 
 
+FOR_DECODERS = {"detect", "syndrome"}  # kinds of steps
+
+
 class Pause(BaseException):
     """The answers are used up."""
 
@@ -57,7 +60,7 @@ class Step(NamedTuple):
 
     kind: str
     what: Any  # "text": the Text. "flip": (Pauli, qubit). "observe": the number of the observable.
-    # "detect": (coordinates, tag). "count": (name, amount)
+    # "detect": (coordinates, tag, line of the program). "count": (name, amount)
     form: int = 0
     flip: bool = False
 
@@ -221,9 +224,13 @@ class Recorder(Machine):
         self._begin()
         self.steps.append(Step("observe", number, bit.form, bit.flip))
 
-    def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str) -> None:
+    def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str, where: str) -> None:
         self._begin()
-        self.steps.append(Step("detect", (coordinates, tag), bit.form, bit.flip))
+        self.steps.append(Step("detect", (coordinates, tag, where), bit.form, bit.flip))
+
+    def _syndrome(self, bit: Bit) -> None:
+        self._begin()
+        self.steps.append(Step("syndrome", None, bit.form, bit.flip))
 
     def _count(self, name: str, amount: int) -> None:
         self._begin()
@@ -241,7 +248,7 @@ class Recorder(Machine):
         return answer
 
     def _calculate(self, function: Any, bits: list[Bit], size: int) -> list[Bit]:
-        self._end_node("compute", bits, self.reading.keys.key(function, how="call"), size)
+        self._end_node("compute", bits, self.reading.keys.key(function, how="taken"), size)
         self.asked = None
         self._go(self.node.after(None))
         return self._outputs(size)
@@ -276,7 +283,7 @@ class Recorder(Machine):
         self.split = False
         bits: list[Bit] = []
         try:
-            key = when, self.reading.keys.key((variables, items), bits), self.used
+            key = when, self.reading.keys.key((variables, items), bits, "join"), self.used
         except Hidden:
             return  # each path goes on alone
         for b in bits:
@@ -309,7 +316,7 @@ class Reading:
         """
         if not isinstance(program, Dynamic):
             raise TypeError(f"expected a @dynamic program, not {program!r}")
-        self.noise, self.join, self.keys = noise, join, Keys()
+        self.program, self.noise, self.join, self.keys = program, noise, join, Keys()
         self.texts: dict[Any, Text] = {}
         self.activations: dict[Any, Activation] = {}
         self.runs = 0

@@ -21,21 +21,21 @@ Piece::End end_from(const std::string& name) {
 void bind_paths(py::module_& m) {
     using namespace py::literals;
     py::class_<PathSampler>(m, "PathSampler", "Samples a graph of circuits in which results decide how a shot goes on. See paths.hpp.")
-        .def(py::init<>())
+        .def(py::init<bool>(), "keep"_a = false, "With `keep`, shots keep their paths and what is recorded.")
         .def("__len__", &PathSampler::size)
         .def("add", &PathSampler::add, "The number of a new piece.")
         .def(
             "define",
             [](PathSampler& s, uint32_t number, const FaultTable& table, const Array<uint32_t>& inputs, const Array<uint32_t>& constant,
                const std::string& end, uint32_t signs, uint32_t carried, uint32_t key, uint64_t observables, std::array<uint32_t, 2> next,
-               uint32_t value, uint32_t outputs, bool loud) {
+               uint32_t value, uint32_t outputs, uint32_t recorded, bool loud) {
                 Piece p;
                 p.signs = signs, p.carried = carried, p.key = key, p.observables = observables, p.end = end_from(end), p.next = next;
-                p.value = value, p.outputs = outputs, p.loud = loud;
+                p.value = value, p.outputs = outputs, p.recorded = recorded, p.loud = loud;
                 s.define(number, p, table, to_span(inputs), to_span(constant));
             },
             "number"_a, "table"_a, "inputs"_a, "constant"_a, "end"_a, "signs"_a, "carried"_a, "key"_a = 0, "observables"_a = 0,
-            "next"_a = std::array<uint32_t, 2>{}, "value"_a = 0, "outputs"_a = 0, "loud"_a = false)
+            "next"_a = std::array<uint32_t, 2>{}, "value"_a = 0, "outputs"_a = 0, "recorded"_a = 0, "loud"_a = false)
         .def(
             "learn",
             [](PathSampler& s, uint32_t number, const Array<uint64_t>& key, const Array<uint64_t>& outputs) {
@@ -67,7 +67,22 @@ void bind_paths(py::module_& m) {
                                },
                                "How shots have ended: (end, whether there was no fault, which observables there are, their values, shots).")
         .def_property_readonly("visits", [](const PathSampler::Run& run) { return to_numpy(run.visits()); },
-                               "How often shots have come to each piece.");
+                               "How often shots have come to each piece.")
+        .def_property_readonly(
+            "paths",
+            [](const PathSampler::Run& run) {
+                py::list out;
+                for (const auto& [answers, p] : run.paths()) {
+                    std::vector<bool> bits(answers.first);
+                    for (size_t i = 0; i < bits.size(); i++) bits[i] = answers.second[i / 64] >> i % 64 & 1;
+                    const auto shots = static_cast<py::ssize_t>(p.numbers.size()), words = static_cast<py::ssize_t>(p.records.size()) / shots;
+                    out.append(py::make_tuple(py::tuple(py::cast(bits)), p.observables, to_numpy(p.numbers), to_numpy(p.values),
+                                              to_numpy(p.clean), to_numpy(p.records, {shots, words})));
+                }
+                return out;
+            },
+            "The shots that have come to the end of the program, for every path: the answers on it, which observables there are, and then for "
+            "every shot its number, its observables, whether it had no fault, and its record.");
 }
 
 }  // namespace scaler

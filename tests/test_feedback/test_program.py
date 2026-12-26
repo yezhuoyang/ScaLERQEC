@@ -1,6 +1,7 @@
 """What programs may do, what is refused, and what the messages say."""
 
 import random
+import threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -398,10 +399,13 @@ def test_detectors_and_observables_in_the_text():
         c.detector(a, b, coordinates=[1, 2], tag="a")
 
     reading = Reading(f)
-    assert PathSum(reading).ler == pytest.approx(0.1)
+    assert PathSum(reading).ler == pytest.approx(0)  # the detector says it
     first, second = (s for s in reading.start.piece.steps if s.kind == "detect")
-    assert first == second == ("detect", ((1.0, 2.0), "a"), 3, False)
-    assert abs(run(f, 400, seed=1).ler - 0.1) < 0.06
+    assert first.what[2].startswith("'DETECTOR[a](1, 2) rec[-1] rec[-2]', line ")
+    assert second.what[2].startswith("line ") and second.what[2].endswith("of test_program.py")
+    assert first.what[:2] == second.what[:2] == ((1.0, 2.0), "a")
+    assert first[2:] == second[2:] == (3, False)
+    assert run(f, 400, seed=1).ler == 0
 
 
 def test_what_cannot_be_compared():
@@ -502,3 +506,60 @@ def test_results_of_an_earlier_shot():
 
     with pytest.raises(ValueError, match="of an earlier run, is used here"):
         run(f, 2)
+
+
+def test_functions_inside_of_a_program():
+    """They can hold results where paths join, and their loops have a maximum."""
+
+    @dynamic(most=3)
+    def f(c):
+        found = [c("H 0\nM 0")]
+
+        def again():
+            found.append(c("H 0\nM 0") ^ found[-1])
+
+        def forever():
+            while c("H 1\nM 1"):
+                again()
+
+        for _ in range(3):
+            if found[-1]:
+                again()
+        forever()
+        c.count("results", len(found))
+
+    joined, apart = PathSum(Reading(f)), PathSum(Reading(f, join=False))
+    assert joined.failed == pytest.approx(apart.failed, abs=1e-12)
+    assert joined.counts == pytest.approx(apart.counts)
+    assert joined.failed == pytest.approx(1 / 16)
+
+
+def test_a_function_that_runs_a_circuit_as_an_argument():
+    @dynamic
+    def inner(c, more):
+        return more()
+
+    @dynamic
+    def f(c):
+        inner(c, lambda: c("M 0"))
+
+    with pytest.raises(ValueError, match="It must get the machine as an argument of its own"):
+        PathSum(f)
+
+
+def test_compute_with_an_object_that_cannot_be_pickled():
+    class Table:
+        def __init__(self):
+            self.lock = threading.Lock()
+
+        def __call__(self, rows):
+            return rows.any(axis=1)
+
+    table = Table()
+
+    @dynamic
+    def f(c):
+        a, b = c("H 0 1\nM 0 1")
+        c.fail(c.compute(table, a, b))
+
+    assert PathSum(f).failed == pytest.approx(0.75)

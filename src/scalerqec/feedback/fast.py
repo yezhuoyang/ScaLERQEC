@@ -15,7 +15,7 @@ with these generators, and the sampler gets to know a piece when the first shot 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from functools import reduce
 from operator import xor
 from typing import Any, NamedTuple
@@ -24,12 +24,16 @@ import numpy as np
 import stim
 
 from .. import _engine
-from .exact import numbers
-from .program import Dynamic, looked_up
-from .reading import Node, Reading
+from ..sampling import unpack
+from .inside import Judges, inside
+from .paths import Judge, replayed
+from .program import Decodes, Dynamic, looked_up, numbers
+from .reading import FOR_DECODERS, Node, Reading
 from .single import Shots, check, right_values
 
 FIRST, MOST = 256, 1 << 20  # shots at a time: few until the usual ways are known
+MOST_KEPT = 1 << 17  # with their results, for a decoder
+KEPT = 1000  # decoders
 IDEAL = 2048  # shots without noise that tell the right values of the observables
 
 
@@ -72,22 +76,15 @@ def brought(node: Node) -> tuple[int, list[int]]:
     return len(variables), [sum(where[v] for v in numbers(form)) for form in node.kept]
 
 
-class Tally(NamedTuple):
-    """How some shots have ended."""
-
-    shots: int
-    outcomes: Counter[tuple[str, bool, int, int]]  # the end, whether there was no fault, which
-    # observables there are, and their values
-    visits: np.ndarray  # of each piece of the engine
-
-
 class Sampler:
     """Runs a program for many shots."""
 
-    def __init__(self, reading: Reading, *, ideal: bool = False):
-        """Without all noise if it is `ideal`."""
-        self.reading, self.ideal = reading, ideal
-        self.engine = _engine.PathSampler()
+    def __init__(self, reading: Reading, *, ideal: bool = False, keep: bool = False):
+        """Without all noise if it is `ideal`. With `keep`, the shots know their paths and all their
+        results in the end.
+        """
+        self.reading, self.ideal, self.keep = reading, ideal, keep
+        self.engine = _engine.PathSampler(keep)
         self.pieces: list[tuple[Node, State]] = []
         self.numbers: dict[tuple[Node, int], int] = {}
         self.states: dict[tuple[str, ...], State] = {}
@@ -96,6 +93,7 @@ class Sampler:
         self.texts: dict[int, str] = {}
         self.number(reading.start, self.state([]))
         self.played = 0  # shots until now
+        self.marked = False  # whether the program has named something for a decoder
 
     def state(self, generators: Iterable[stim.PauliString]) -> State:
         """The state with these generators, which are independent and commute."""
@@ -134,20 +132,16 @@ class Sampler:
             for number, rows in keys.items():
                 self._learn(number, np.array(rows))
 
-    def tally(self, seed: int, first: int, shots: int, threads: int = 0) -> Tally:
-        """How these shots end."""
-        outcomes: Counter[tuple[str, bool, int, int]] = Counter()
-        visits = np.zeros(0, np.uint64)
+    def batches(
+        self, seed: int, first: int, shots: int, threads: int = 0
+    ) -> Iterator[_engine.PathRun]:
+        """The same for many shots, in parts."""
         end = first + shots
         while first < end:
             # while the usual ways are not known, nearly all shots have to wait
-            size = min(end - first, max(FIRST, 8 * self.played), MOST)
-            run = self.run(seed, first, size, threads)
-            for *outcome, number in run.outcomes:
-                outcomes[tuple(outcome)] += number
-            visits = run.visits + np.pad(visits, (0, len(run.visits) - len(visits)))
+            size = min(end - first, max(FIRST, 8 * self.played), MOST_KEPT if self.keep else MOST)
+            yield self.run(seed, first, size, threads)
             first, self.played = first + size, self.played + size
-        return Tally(shots, outcomes, visits)
 
     def counts(self, visits: np.ndarray) -> dict[str, float]:
         """The sums of what `c.count` counts."""
@@ -197,6 +191,7 @@ class Sampler:
             lines.insert(0, "MPAD(0.25)" + " 0" * given)
         observables: dict[int, tuple[int, bool]] = {}
         for step in piece.steps:
+            self.marked |= step.kind in FOR_DECODERS
             what, form = step.what, results(step.form)
             if step.kind == "text":
                 lines.append(self._text(what.circuit))
@@ -228,6 +223,8 @@ class Sampler:
         outputs = [(after.qubits + i, results(f), flip) for i, (f, flip) in enumerate(bits)]
         outputs += [(key_at + i, results(f), flip) for i, (f, flip) in enumerate(key)]
         outputs += [(table_at + k, f, flip) for k, (f, flip) in observables.items()]
+        record_at, kept = table_at + 64 * bool(observables), (done - given) * self.keep
+        outputs += [(record_at + r, 1 << given + r, False) for r in range(kept)]
         constant = [bit for bit, f, flip in outputs if (f & record).bit_count() & 1 != flip]
         for i, g in enumerate(generators):
             paulis = " ".join("IXYZ"[g[q]] + str(q) for q in g.pauli_indices())
@@ -251,6 +248,7 @@ class Sampler:
             key=len(key),
             observables=sum(1 << k for k in observables),
             outputs=piece.outputs,
+            recorded=kept,
             loud=len(table.constant) > 0,
             **self._end(node, after),
         )
@@ -277,33 +275,134 @@ class Sampler:
 
 
 class Counting:
-    """A program whose shots fail or not, by plain Monte Carlo."""
+    """A program whose shots fail or not, by plain Monte Carlo.
 
-    def __init__(self, reading: Reading | Dynamic, noise: Any = None):
+    If the program names no syndrome and no detectors, it corrects itself: its observables count as
+    they are. Otherwise every path gets a decoder of its own, see `paths`. If the program asks a
+    decoder itself, this is a part of it, see `inside`.
+    """
+
+    def __init__(self, reading: Reading | Dynamic, noise: Any = None, decoder: Any = None):
         """`reading` is a program, or what is known about it from before."""
         self.reading = reading if isinstance(reading, Reading) else Reading(reading, noise)
-        self.sampler = Sampler(self.reading)
-        ideal = Sampler(self.reading, ideal=True).tally(0, 0, IDEAL)
-        self.right = right_values(
-            values(there, ones) for how, _, there, ones in ideal.outcomes if how == "return"
+        if hasattr(decoder, "decode_batch") and not isinstance(decoder, type):
+            raise ValueError(
+                f"{type(decoder).__name__} is made for one circuit, but every path has its own. Pass "
+                "a function that builds the decoder from a stim.DetectorErrorModel, or a name"
+            )
+        self.decoder = decoder
+        self.judges: dict[bytes, Judge] = {}  # those used last
+        self.paths: dict[bytes, tuple[int, int]] = {}  # the shots and detectors of each path
+        self.inside: Judges | None = None  # the decoders, if the program asks them itself
+        try:
+            self.right, self.decodes = self._ideal(self.reading)
+        except Decodes:
+            self._put_inside()
+        else:
+            self.sampler = Sampler(self.reading, keep=self.decodes)
+            if self.decodes and self.right == {}:
+                raise ValueError("there is nothing to decode: the program has no observable")
+        if decoder is not None and not (self.decodes or self.inside):
+            raise ValueError(
+                "what may the decoder see? Name the results of checks with c.syndrome(...). A program "
+                "without them corrects its errors itself, and needs no decoder"
+            )
+
+    def _ideal(self, reading: Reading) -> tuple[dict[int, int] | None, bool]:
+        """The values of the observables in shots without faults, and whether anything is named for a
+        decoder.
+        """
+        sampler = Sampler(reading, ideal=True)
+        ends = (end for run in sampler.batches(0, 0, IDEAL) for end in run.outcomes)
+        right = right_values(
+            values(there, ones) for how, _, there, ones, _ in ends if how == "return"
         )
+        return right, sampler.marked
+
+    def _put_inside(self) -> None:
+        """Makes the decoder a part of the program."""
+        noise = self.reading.noise
+        right, _ = self._ideal(inside(self.reading, Judges(noise, self.decoder, clean=True)))
+        self.right = right and dict.fromkeys(right, 0)  # the others are wrong
+        self.inside, self.decodes = Judges(noise, self.decoder), False
+        self.sampler = Sampler(inside(self.reading, self.inside))
 
     def run(self, shots: int, seed: int = 0, first: int = 0, threads: int = 0) -> Shots:
         """Shots number `first` and the following ones of the stream `seed`."""
-        tally = self.sampler.tally(seed, first, shots, threads)
-        ends: Counter[str] = Counter()
-        for (how, clean, there, ones), number in tally.outcomes.items():
-            if how == "return":
-                found = values(there, ones)
-                wrong = check(found, self.right)
-                if wrong and clean:
-                    right_values([self.right or {}, found])
-                how = "wrong" if wrong else "good"
-            how, _, limit = how.partition(" at ")
-            ends[how] += number
-            ends["limit"] += number * bool(limit)
-        means = {k: v / max(shots, 1) for k, v in self.sampler.counts(tally.visits).items()}
+        try:
+            return self._run(shots, seed, first, threads)
+        except Decodes:  # on a rare path
+            self._put_inside()
+            return self._run(shots, seed, first, threads)
+
+    def _run(self, shots: int, seed: int, first: int, threads: int) -> Shots:
+        visits, ends = np.zeros(0, np.uint64), Counter[str]()
+        for run in self.sampler.batches(seed, first, shots, threads):
+            visits = run.visits + np.pad(visits, (0, len(run.visits) - len(visits)))
+            for how, clean, there, ones, number in run.outcomes:
+                if how == "return":
+                    found = values(there, ones)
+                    wrong = check(found, self.right)
+                    if wrong and clean:
+                        right_values([self.right or {}, found])
+                    how = "wrong" if wrong else "good"
+                how, _, limit = how.partition(" at ")
+                ends[how] += number
+                ends["limit"] += number * bool(limit)
+            if self.decodes:
+                ends["wrong"] = ends["missed"] = ends["missed"] + sum(
+                    self._decoded(bytes(answers), records, clean.astype(bool))
+                    for answers, _, _, _, clean, records in run.paths
+                )
+            elif self.sampler.marked:
+                raise ValueError(
+                    "the program names a syndrome or a detector on a rare path, and nothing on the "
+                    "usual ones, so shall a decoder correct the shots or not?"
+                )
+        means = {k: v / max(shots, 1) for k, v in self.sampler.counts(visits).items()}
         return Shots(shots, ends["fail"], ends["wrong"], ends["discard"], ends["limit"], means)
+
+    def judge(self, answers: bytes | Iterable[bool]) -> Judge:
+        """The decoder for the path with these answers."""
+        path = answers if isinstance(answers, bytes) else bytes(answers)
+        judge = self.judges.pop(path, None)
+        if judge is None:
+            judge = Judge(replayed(self.reading, map(bool, path)), self.decoder)
+            if len(self.judges) == KEPT:
+                del self.judges[next(iter(self.judges))]
+        self.judges[path] = judge
+        return judge
+
+    def _decoded(self, path: bytes, records: np.ndarray, clean: np.ndarray) -> int:
+        """The number of these shots on a path in which an observable is wrong after decoding."""
+        judge = self.judge(path)
+        before, _ = self.paths.get(path, (0, 0))
+        self.paths[path] = before + len(records), len(judge.detectors)
+        bits = unpack(np.ascontiguousarray(records).view(np.uint8), judge.circuit.num_measurements)
+        return int(judge.wrong(bits, clean).any(axis=1).sum())
+
+    @property
+    def decoding(self) -> str:
+        """What was done with the shots until now, for the report."""
+        text = shots = ""
+        if self.inside:
+            ends = [v for v in self.inside.found.values() if not v.middle]
+            detectors = [len(v.judge.detectors) for v in ends]
+            text = f"the program asks a decoder ({len(self.inside.found) - len(ends)} places); "
+        elif self.decodes:
+            detectors = [n for _, n in self.paths.values()]
+            shots = f" ({sum(shots for shots, n in self.paths.values() if not n)} shots)"
+        else:
+            return "no decoder: the program corrects itself"
+        found = sorted(n for n in detectors if n)
+        text += f"a decoder of its own for each of {len(found)} paths"
+        if found:
+            text += f", with {found[0]} to {found[-1]} detectors"
+        if alone := len(detectors) - len(found):
+            text += (
+                f"; {alone} paths{shots} have no detectors, so there an observable counts as it is"
+            )
+        return text
 
 
 def values(there: int, ones: int) -> dict[int, int]:
