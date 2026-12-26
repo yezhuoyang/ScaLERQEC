@@ -56,7 +56,7 @@ What works at which size, how long it takes, and what sets the limits.
 :::{grid-item-card} Logical operations
 :link: logical
 :link-type: doc
-Lattice surgery, transversal gates and factories, with the proof that the circuit does what the program says.
+Lattice surgery, transversal gates and factories, and a check that the circuit does what the program says.
 :::
 
 :::{grid-item-card} For AI agents
