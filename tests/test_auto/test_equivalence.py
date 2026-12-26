@@ -305,9 +305,11 @@ def test_what_protects_says():
         str(protects(stim.Circuit("R 0\nTICK\nM 0"), code))
         == "wrong: the circuit has no observable"
     )
-    assert "random without noise" in str(
-        protects(stim.Circuit(text + "\nOBSERVABLE_INCLUDE(1) rec[-1]"), code)
-    )
+    for line, name in ("OBSERVABLE_INCLUDE(1)", "observable L1"), ("DETECTOR", "detector D24"):
+        assert str(protects(stim.Circuit(f"{text}\n{line} rec[-1]"), code)) == (
+            f"wrong: {name} is random even without noise, so nothing can be learned from it: it "
+            "must be a parity of measurements that has a fixed value"
+        )
     assert "is no product of checks" in str(
         protects(circuit, codes.CheckMatrices(np.roll(code.hx, 1, 1), np.roll(code.hz, 1, 1)))
     )

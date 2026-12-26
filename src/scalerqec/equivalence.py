@@ -46,6 +46,7 @@ from typing import Any
 import numpy as np
 import stim
 
+from .decoding import _random_bit
 from .inputs import experiment
 from .QEC.ldpc import CheckMatrices, _checked, _integers
 from .QEC.tracking import Span
@@ -225,11 +226,9 @@ def protects(
     full = Span(checks[0]), Span(checks[1])
     try:
         regions = circuit.detecting_regions()
-    except ValueError as error:
+    except ValueError:
         return Verdict(
-            False,
-            "a detector or an observable is random without noise. Stim says: "
-            f"{str(error).splitlines()[0]}",
+            False, _random_bit(circuit) or "a detector or an observable is random without noise"
         )
     size = max(circuit.num_qubits, max(qubits) + 1)
     found: dict[int, list[tuple[str, bool, stim.PauliString]]] = defaultdict(list)
