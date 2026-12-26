@@ -36,7 +36,7 @@ __all__ = ["Session", "ask", "load_ipython_extension", "unload_ipython_extension
 NOTICE = (
     "The agent runs its cells in your kernel, with your rights. --confirm asks before each one."
 )
-# Each takes less than a minute. A test runs the code that answers them.
+# Each takes less than a minute: a test runs code that answers them.
 EXAMPLES = (
     "How often does a distance-3 surface code fail under SI1000 noise with p = 0.002, and why?",
     "Compare the surface code with d = 3 and d = 5 under SD6 noise with p = 0.002. Which noise should I improve first?",

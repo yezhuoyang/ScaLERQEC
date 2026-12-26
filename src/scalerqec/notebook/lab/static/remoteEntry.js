@@ -59,7 +59,7 @@
   // The bar of one notebook, and what the agent does on this page.
   class Bar {
     constructor(panel, { NotebookActions, Widget }) {
-      Object.assign(this, { panel, NotebookActions, comm: null, working: false, running: false, stopped: false, question: "", last: "", cell: null, confirmed: null });
+      Object.assign(this, { panel, NotebookActions, comm: null, working: false, running: false, stopped: false, question: "", last: "", home: "", place: 0, cell: null, confirmed: null });
       this.widget = new Widget({ node: this.build() });
       this.widget.addClass("sq-bar");
       this.widget.hide();
@@ -241,16 +241,37 @@
       const model = this.book.model.sharedModel;
       const before = this.book.widgets.findIndex(cell => cell.model.id === this.last);
       const place = before < 0 ? model.cells.length : before + 1;
+      const follow = this.follows(this.book.widgets[before]);
       model.insertCell(place, { cell_type: kind, source, metadata: { scalerqec: { question: this.question } } });
       const cell = this.book.widgets[place];
       if (kind === "markdown") cell.rendered = true;
       this.last = cell.model.id;
-      this.show(place);
+      if (follow) void this.show(cell);
       return cell;
     }
 
-    show(place) {
-      void this.book.scrollToItem(place, "auto").catch(() => {});
+    // The part of the page in which the cells move.
+    get view() { return this.book.node.querySelector(".jp-WindowedPanel-outer") ?? this.book.node; }
+
+    sees(cell) {
+      const view = this.view.getBoundingClientRect(), box = cell?.node.getBoundingClientRect();
+      return box?.height > 0 && box.bottom > view.top && box.top < view.bottom;
+    }
+
+    // Whether the user follows the agent: he sees this cell, or has not moved since the agent did. Otherwise he is
+    // elsewhere in the notebook, and stays there.
+    follows(cell) { return this.sees(cell) || Math.abs(this.view.scrollTop - this.place) < 5; }
+
+    // Moves all of a cell or of its output into view, or its beginning if it is too long.
+    async show(cell, part = cell.node) {
+      if (!this.sees(cell)) await this.book.scrollToItem(this.book.widgets.indexOf(cell), "auto").catch(() => {});
+      this.place = this.view.scrollTop;
+      for (const time of [50, 400]) { // it is drawn in the meantime
+        await sleep(time);
+        if (!this.follows(cell)) return;
+        part.scrollIntoView({ block: part.offsetHeight > this.view.offsetHeight ? "start" : "nearest" });
+        this.place = this.view.scrollTop;
+      }
     }
 
     do_welcome({ agents, examples, confirm }) {
@@ -274,7 +295,9 @@
     do_begin({ text, cell }) {
       this.busy(true);
       this.stopped = false; // it may have been asked with %%ask
-      this.last = cell || this.book.activeCell?.model.id;
+      const here = this.book.activeCell;
+      // below the last answer, unless the user has chosen another cell since then
+      if (cell || !this.last || here?.model.id !== this.home) this.last = cell || here?.model.id;
       if (cell) {
         this.question = cell;
         const next = this.book.widgets[this.find(cell) + 1];
@@ -282,13 +305,15 @@
         return { answered };
       }
       // an empty cell in which the user stands is not left behind
-      const here = this.book.activeCell, empty = here && !here.model.sharedModel.getSource().trim();
+      const empty = here && !here.model.sharedModel.getSource().trim();
       const place = this.book.activeCellIndex;
       this.question = "";
       const made = this.insert("markdown", text);
+      void this.show(made);
       this.question = made.model.id;
       made.model.setMetadata("scalerqec", { question: this.question });
       if (empty && here.model.type === "code") this.book.model.sharedModel.deleteCell(place);
+      this.home = this.book.activeCell?.model.id;
       return { answered: false };
     }
 
@@ -309,15 +334,15 @@
     }
 
     do_change({ cell, source }) {
-      const place = this.find(cell);
-      this.book.widgets[place].model.sharedModel.setSource(source);
-      this.show(place);
+      const widget = this.book.widgets[this.find(cell)];
+      widget.model.sharedModel.setSource(source);
+      if (this.follows(widget)) void this.show(widget);
     }
 
     async do_confirm({ cell, text }) {
-      const place = this.find(cell);
-      this.mark(this.book.widgets[place]);
-      this.show(place);
+      const widget = this.book.widgets[this.find(cell)];
+      this.mark(widget);
+      void this.show(widget);
       this.question_open = true;
       this.say(`${text} Run it?`);
       this.says.classList.add("sq-asks");
@@ -340,9 +365,12 @@
       while (this.kernel.status !== "idle" && !this.stopped) await sleep(50);
       if (this.stopped) throw new Error("stopped by you");
       this.running = true;
-      const ok = await this.NotebookActions.runCells(this.book, [widget], this.panel.sessionContext)
-        .finally(() => { this.running = false; });
-      this.show(this.find(cell));
+      // runCells also moves to the active cell, which is another one and perhaps far away
+      this.book.scrollToItem = async () => {};
+      const done = this.NotebookActions.runCells(this.book, [widget], this.panel.sessionContext);
+      delete this.book.scrollToItem;
+      const ok = await done.finally(() => { this.running = false; });
+      if (this.follows(widget)) void this.show(widget, widget.outputArea.node);
       return { ok, outputs: widget.model.outputs.toJSON().map(slim) };
     }
 
@@ -359,7 +387,10 @@
       this.confirmed?.(false);
       if (answer) this.insert("markdown", answer);
       const place = this.book.widgets.findIndex(cell => cell.model.id === this.last);
-      if (place >= 0) this.book.activeCellIndex = place; // the next question comes below
+      if (this.follows(this.book.widgets[place])) {
+        this.book.activeCellIndex = place;
+        this.home = this.last;
+      }
       this.busy(false);
       this.say([error, status].filter(Boolean).join(" · "), !!error);
     }

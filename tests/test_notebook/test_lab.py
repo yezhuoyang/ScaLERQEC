@@ -234,6 +234,47 @@ def test_the_person_decides(browser, lab):
     assert "103" in here.cells()[-2] and not here.wrong
 
 
+def test_what_one_sees(browser, lab):
+    """The beginning of a long page, and all of the answer. Whoever reads elsewhere stays there."""
+    here = Page(browser, lab, "fourth", *["mine = 1\n\n\n\n\n\n\n"] * 9)
+    cells = here.page.locator(".jp-Notebook .jp-Cell")
+    where = """(cell, name) => {
+        const box = cell.querySelector(name).getBoundingClientRect();
+        const view = document.querySelector('.jp-WindowedPanel-outer').getBoundingClientRect();
+        return [box.top - view.top, view.bottom - box.bottom];
+    }"""
+    long = "class Long:\n    def _repr_html_(self): return '<p style=\"height: 1500px\">long</p>'\nLong()"
+    here.page.locator(".jp-Notebook .jp-Cell").last.click()
+    here.button("Ask", ".jp-Toolbar").click()
+    here.says("with your rights")
+    here.ask(
+        ["add_cell", {"code": long}],
+        ["sleep", 4],
+        ["add_cell", {"code": long}],
+        ["change_cell", {"cell": "c11", "code": long}],  # moves up again
+        ["answer", "One.\n\nTwo.\n\nThree."],
+    )
+    here.says("thinking · 1 cell")
+    here.page.wait_for_timeout(1000)
+    top, bottom = cells.last.evaluate(where, ".jp-OutputArea")
+    assert abs(top) < 30 and bottom < 0
+    here.ended()
+    here.page.wait_for_timeout(1000)
+    top, bottom = cells.last.evaluate(where, ".jp-RenderedMarkdown")
+    assert top >= 0 and bottom >= -1
+
+    here.ask(
+        ["add_cell", {"code": "1"}], ["sleep", 3], ["add_cell", {"code": long}], ["answer", "."]
+    )
+    here.says("thinking · 1 cell")
+    move = "(e, to) => { if (to !== null) e.scrollTop = to; return e.scrollTop }"
+    view = here.page.locator(".jp-WindowedPanel-outer").first
+    view.evaluate(move, 0)
+    here.ended()
+    here.page.wait_for_timeout(1000)
+    assert view.evaluate(move, None) == 0 and not here.wrong
+
+
 def test_a_question_in_a_cell(browser, lab):
     steps = [["add_cell", {"code": "x = 5\nx"}], ["answer", "It is five."]]
     question = "%%ask\n" + json.dumps(steps)

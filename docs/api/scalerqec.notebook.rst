@@ -6,14 +6,6 @@ scalerqec.notebook
    :show-inheritance:
    :undoc-members:
 
-scalerqec.notebook.__main__
----------------------------
-
-.. automodule:: scalerqec.notebook.__main__
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
 scalerqec.notebook.agents
 -------------------------
 

@@ -7,6 +7,8 @@ import json
 import os
 import socket
 import sys
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import anyio
@@ -20,6 +22,48 @@ from scalerqec.notebook.cells import Cell, overview, plain, risks, shorten, text
 from scalerqec.notebook.inline import Inline, _Copy, _Job
 
 WINDOWS = os.name == "nt"
+
+
+# What one can ask
+
+
+@pytest.mark.examples
+def test_the_examples_take_less_than_a_minute():
+    from scalerqec import Program, SD6NoiseModel, SI1000NoiseModel, codes, compare, diagnose
+
+    def pair(surgery):
+        program = Program()
+        a, b = program.block(codes.surface_code(3)), program.block(codes.surface_code(3))
+        if surgery:
+            program.surgery("ZZ", a, b, rounds=3)
+        else:
+            program.idle(3)
+        program.idle(1)
+        return program
+
+    def rate():
+        circuit = codes.surface_code(3).memory(3, common_readout=True)
+        return diagnose(circuit, noise=SI1000NoiseModel(0.002), seconds=15)
+
+    def sizes():
+        both = {f"d = {d}": codes.surface_code(d).memory(d) for d in (3, 5)}
+        return compare(both, noise=SD6NoiseModel(0.002), per={"d = 3": 3, "d = 5": 5}, seconds=20)
+
+    def surgery():
+        both = {"surgery": pair(True), "waiting": pair(False)}
+        return compare(both, noise=SD6NoiseModel(0.001), seconds=20)
+
+    assert len(notebook.EXAMPLES) == 3
+    for answer in (rate, sizes, surgery):
+        begin = time.monotonic()
+        assert str(answer())
+        assert time.monotonic() - begin < 50, answer
+
+
+def test_the_extension_has_the_version_of_the_package():
+    package = json.loads((Path(notebook.__file__).parent / "lab/package.json").read_text("utf-8"))
+    project = Path(__file__).parents[2] / "pyproject.toml"
+    assert f'version = "{package["version"]}"' in project.read_text("utf-8")
 
 
 # What a cell does

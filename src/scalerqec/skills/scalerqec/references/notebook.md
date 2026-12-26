@@ -65,6 +65,7 @@ better
 
 `per` divides the rates, here by the number of rounds, because the circuits have different lengths. Leave it out if they do the same job. The first sentence is the verdict. If it says that no difference is proved,
 then say so, whatever the numbers look like. A value can also be `{"source": circuit, "decoder": "bposd"}`, to compare decoders, noise (`"noise"`) or post-selection (`"postselect"`).
+Two different programs can get different decoders by themselves: PyMatching for waiting, BP+OSD for a transversal CNOT. Then the comparison is one of decoders, too. Give `decoder="bposd"` to both, or say so.
 `better.ranking`, `better.ler("d = 3")` (rate, low, high) and `better.what_if({"CX": 0.5})` give numbers.
 
 ## How large must the code be, and where is the threshold?
