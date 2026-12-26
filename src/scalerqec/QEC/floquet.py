@@ -24,10 +24,10 @@ from __future__ import annotations
 
 import warnings
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from functools import cached_property
 from itertools import combinations, count
-from numbers import Integral
+from numbers import Integral, Real
 from typing import Any, NamedTuple
 
 import stim
@@ -54,12 +54,19 @@ class MeasurementCode:
             the hexagons. If they miss detectors, as in many subsystem codes, all qubits together
             are one more cell. For a large code of this kind it is faster to give the qubits of
             every stabilizer.
-        coordinates: The positions of the qubits. They only mark the qubits and detectors.
+        coordinates: The positions of the qubits, with as many numbers for each. They only mark
+            the qubits and detectors: a detector is in the middle of its cell.
+        around: For a torus: the lengths after which the coordinates begin again. Then a cell that
+            goes around the edge has its middle near the edge, too.
 
     Attributes:
         n, k: The numbers of data qubits and of logical qubits.
         stabilizers: The Pauli products inside the cells that all layers respect, written like
             "X0*X1*X3*X4".
+
+    Raises:
+        ValueError: If a layer is empty or measures a qubit twice, if a cell has a qubit that is
+            never measured, or if an argument cannot be read.
     """
 
     def __init__(
@@ -67,7 +74,14 @@ class MeasurementCode:
         layers: Sequence[Iterable[Any]],
         cells: Iterable[Iterable[int]] | None = None,
         coordinates: Mapping[int, Sequence[float]] | None = None,
+        *,
+        around: Sequence[float] | None = None,
     ) -> None:
+        if not _lists(layers):
+            raise ValueError(
+                'the layers are lists of Pauli products, such as [["X0*X1"], ["Z0*Z1"]], not '
+                f"{layers!r}"
+            )
         self.layers = [[_pauli(m) for m in layer] for layer in layers]
         if not self.layers or not all(self.layers):
             raise ValueError("a code needs at least one layer, and every layer a measurement")
@@ -76,10 +90,18 @@ class MeasurementCode:
             if len(set(qubits)) < len(qubits):
                 raise ValueError(f"layer {number} measures a qubit twice")
         self.qubits = sorted({q for layer in self.layers for m in layer for q, _ in m})
-        self.coordinates = dict(coordinates or {})
+        self.coordinates = _positions(coordinates)
+        size = len(next(iter(self.coordinates.values()), ()))
+        self.around = None if around is None else next(iter(_positions({0: around}, size).values()))
+        if cells is not None and not (
+            _lists(cells) and all(isinstance(q, Integral) for cell in cells for q in cell)
+        ):
+            raise ValueError(
+                f"the cells are lists of qubits, such as [[0, 1, 2, 3]], not {cells!r}"
+            )
         self._place = {q: i for i, q in enumerate(self.qubits)}
         self.cells = (
-            self._connected() if cells is None else [frozenset(map(int, cell)) for cell in cells]
+            self._connected() if cells is None else [frozenset(int(q) for q in c) for c in cells]
         )
         extra = {q for cell in self.cells for q in cell} - {*self.qubits}
         if extra:
@@ -137,7 +159,7 @@ class MeasurementCode:
         """
         if not isinstance(steps, Integral) or isinstance(steps, bool) or steps < 1:
             raise ValueError(f"steps must be a positive integer, not {steps!r}")
-        if not {*ideal.split()} <= {"start", "end"}:
+        if not isinstance(ideal, str) or not {*ideal.split()} <= {"start", "end"}:
             raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
         if not callable(extraction) and extraction not in _EXTRACTIONS:
             raise ValueError(
@@ -176,7 +198,13 @@ class MeasurementCode:
         detectors, observables = history.solution
         for t in range(1, history.end + 1):
             if t < history.end:
-                lines.append(measure(t - 1, history.events[t]))
+                text, outcomes = measure(t - 1, history.events[t]), len(history.events[t])
+                if callable(extraction) and _outcomes(text) != outcomes:
+                    raise ValueError(
+                        "extraction must return the text of a circuit with one outcome for each of "
+                        f"the {outcomes} measurements of the layer, not {text!r}"
+                    )
+                lines.append(text)
             else:
                 lines += _single(
                     "M", history.events[t], "[ideal]" if "end" in ideal.split() else ""
@@ -208,8 +236,20 @@ class MeasurementCode:
         return [((q, x),) for q, x in chosen.items()]
 
     def _where(self, cell: Iterable[int], t: int) -> str:
-        places = [self.coordinates[q] for q in cell if q in self.coordinates] or [(min(cell), 0)]
-        return ", ".join(f"{sum(x) / len(places):g}" for x in zip(*places)) + f", {t}"
+        """The coordinates of a detector: the middle of its cell, and the time."""
+        places = [self.coordinates[q] for q in sorted(cell) if q in self.coordinates]
+        middle = [sum(x) / len(places) for x in zip(*places)] or [min(cell), 0]
+        if self.around and places:
+            # relative to the first qubit, on the shortest way around the torus
+            steps = [
+                [x - first - size * round((x - first) / size) for x in column]
+                for column, first, size in zip(zip(*places), places[0], self.around)
+            ]
+            middle = [
+                (first + sum(step) / len(step)) % size
+                for step, first, size in zip(steps, places[0], self.around)
+            ]
+        return ", ".join(f"{x:g}" for x in middle) + f", {t}"
 
     def _bits(self, pauli: Pauli) -> int:
         """Two bits for every qubit."""
@@ -731,19 +771,41 @@ def _pauli(text: Any) -> Pauli:
     """Read "X0*Y5" or {0: "X", 5: "Y"}."""
     if isinstance(text, str):
         pairs = [(part[1:], part[:1]) for part in text.replace(" ", "").split("*")]
-        if not all(q.isdecimal() for q, _ in pairs):
-            raise ValueError(f'a Pauli product looks like "X0*Z5", not {text!r}')
     else:
-        pairs = list(text.items()) if isinstance(text, Mapping) else [tuple(x) for x in text]
-    found = {int(q): x for q, x in pairs}
-    if (
-        len(found) < len(pairs)
-        or not found
-        or not all(x in BITS for x in found.values())
-        or min(found) < 0
+        pairs = [*text.items()] if isinstance(text, Mapping) else [*text] if _lists([text]) else []
+    if _lists(pairs) and all(
+        len(pair) == 2 and str(pair[0]).isdecimal() and str(pair[1]) in BITS for pair in pairs
     ):
-        raise ValueError(f'a Pauli product looks like "X0*Z5", with every qubit once, not {text!r}')
-    return tuple(sorted(found.items()))
+        found = {int(q): str(x) for q, x in pairs}
+        if len(found) == len(pairs) > 0:
+            return tuple(sorted(found.items()))
+    raise ValueError(f'a Pauli product looks like "X0*Z5", with every qubit once, not {text!r}')
+
+
+def _lists(given: Any) -> bool:
+    """Whether this is a list of lists, or of other collections."""
+    return isinstance(given, Collection) and all(
+        isinstance(some, Collection) and not isinstance(some, str) for some in given
+    )
+
+
+def _positions(given: Any, size: int | None = None) -> dict[int, tuple[float, ...]]:
+    """The coordinates of the qubits as numbers, if each has as many."""
+    if given is None:
+        return {}
+    if isinstance(given, Mapping) and _lists(given.values()):
+        found = {q: tuple(place) for q, place in given.items()}
+        sizes = {len(place) for place in found.values()} | ({size} if size is not None else set())
+        if len(sizes) < 2 and all(isinstance(x, Real) for place in found.values() for x in place):
+            return found
+    raise ValueError(
+        "coordinates are a dictionary with as many numbers for each qubit, such as {0: (0, 1)}, "
+        f"and `around` has a length for each of these numbers, not {given!r}"
+    )
+
+
+def _outcomes(text: Any) -> int:
+    return clifford_circuit(text, "extraction").num_measurements if isinstance(text, str) else -1
 
 
 def _text(pauli: Pauli) -> str:
@@ -796,6 +858,8 @@ def floquet_code(
     faces: Sequence[Sequence[int]],
     colours: Sequence[int],
     coordinates: Mapping[int, Sequence[float]] | None = None,
+    *,
+    around: Sequence[float] | None = None,
 ) -> MeasurementCode:
     """The Floquet code of Hastings and Haah on any surface that is tiled by faces of three colours.
 
@@ -808,8 +872,18 @@ def floquet_code(
         faces: The corners of every face, in their order around it.
         colours: The colour 0, 1 or 2 of every face. Faces that share an edge have different ones.
         coordinates: As for :class:`MeasurementCode`.
+        around: As for :class:`MeasurementCode`.
+
+    Raises:
+        ValueError: If the faces and their colours are no such tiling.
     """
-    if len(faces) != len(colours) or not {*colours} <= {0, 1, 2}:
+    if not _lists(faces) or not all(isinstance(q, Integral) for face in faces for q in face):
+        raise ValueError(f"the faces are lists of qubits, such as [[0, 1, 2, 3]], not {faces!r}")
+    if (
+        not isinstance(colours, Collection)
+        or len(faces) != len(colours)
+        or not all(isinstance(colour, Integral) and 0 <= colour <= 2 for colour in colours)
+    ):
         raise ValueError("every face needs one of the colours 0, 1 and 2")
     beside: dict[tuple[int, int], list[int]] = defaultdict(list)
     at: dict[int, list[int]] = defaultdict(list)
@@ -829,7 +903,7 @@ def floquet_code(
             raise ValueError(f"the edge {edge} must be between two faces of different colours")
         kind[edge] = 3 - sum(found)
         layers[kind[edge]].append(tuple((q, "XYZ"[kind[edge]]) for q in edge))
-    return MeasurementCode(layers, faces, coordinates)
+    return MeasurementCode(layers, faces, coordinates, around=around)
 
 
 def honeycomb_code(width: int, height: int) -> MeasurementCode:
@@ -853,6 +927,7 @@ def honeycomb_code(width: int, height: int) -> MeasurementCode:
         faces,
         [(2 - y) % 3 for _, y in places],
         {qubit(x, y): (x, y) for x in range(width) for y in range(height)},
+        around=(width, height),
     )
 
 

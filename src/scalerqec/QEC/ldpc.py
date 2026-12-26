@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from itertools import count
-from numbers import Integral
+from numbers import Integral, Real
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -32,7 +32,7 @@ from scipy.sparse import csr_array, issparse
 from .gadgets import BARE, Cycle, Gadgets, Round, placed
 from .groups import Group, Sum, cyclic
 from .layout import beside, tiles
-from .tracking import operator_on, qubits
+from .tracking import Span, operator_on, qubits, relations
 
 Matrix = NDArray[Any]
 Schedule = tuple[Matrix, Matrix]
@@ -51,21 +51,48 @@ _BICYCLES = {
 _BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 
 
-class CheckMatrices(NamedTuple):
-    """A CSS code: its check matrices and, if they are known, a schedule for their gates, and the
-    `positions` of its qubits: a row (x, y) for every data qubit, every X check and every Z check.
-    They are only for pictures.
+class _Fields(NamedTuple):
+    hx: Matrix
+    hz: Matrix
+    schedule: Schedule | None = None
+    positions: Matrix | None = None
+
+
+class CheckMatrices(_Fields):
+    """A CSS code: its check matrices and, if it is known, a schedule for their gates.
 
     ``code.memory(rounds)`` is a circuit without noise for a memory experiment,
     ``code.stability(rounds)`` one for a stability experiment, and
     ``code.phenomenological(rounds, "X_ERROR(0.01)", 0.01)`` and
     ``code.code_capacity("DEPOLARIZE1(0.1)")`` are noisy ones without gates.
+
+    Args:
+        hx: The X checks as rows of 0 and 1: nested lists, an array, or a matrix from
+            scipy.sparse. As an attribute it is an array.
+        hz: The Z checks.
+        schedule: Two matrices with the time steps of the gates, see :func:`css_memory`.
+        positions: Where the qubits are in pictures: a row (x, y) for every data qubit, every
+            X check and every Z check.
+
+    Raises:
+        ValueError: If the matrices have other entries than 0 and 1 or different numbers of
+            columns, if two checks do not commute, or if the schedule or the positions have
+            another shape. Whether the schedule measures the checks is tested when a circuit is
+            made.
     """
 
-    hx: Matrix
-    hz: Matrix
-    schedule: Schedule | None = None
-    positions: Matrix | None = None
+    __slots__ = ()
+
+    def __new__(
+        cls, hx: Any, hz: Any, schedule: Schedule | None = None, positions: Any = None
+    ) -> CheckMatrices:
+        """The code, after a look at its checks."""
+        hx, hz = _commuting(hx, hz)
+        if schedule is not None:
+            schedule = _time_steps(hx, hz, schedule)
+        if positions is not None:
+            positions = _places(positions, hx.shape[1] + len(hx) + len(hz))
+        return super().__new__(cls, hx.astype(np.uint8), hz.astype(np.uint8), schedule, positions)
 
     @property
     def n(self) -> int:
@@ -270,9 +297,9 @@ def _experiment(
         names = '"XZ" for both bases' if basis == "XZ" else f'"XZ" or "{basis}"'
         raise ValueError(f"detectors must be {names}, not {detectors!r}")
     both = basis == "XZ"
-    perfect = {"start", "end"} if both else set(ideal.split())
-    if not perfect <= {"start", "end"}:
+    if not isinstance(ideal, str) or not {*ideal.split()} <= {"start", "end"}:
         raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
+    perfect = {"start", "end"} if both else {*ideal.split()}
     if common_readout not in (False, True, "two steps"):
         raise ValueError(
             f'common_readout must be False, True or "two steps", not {common_readout!r}'
@@ -447,13 +474,12 @@ def coordinates(qubits: Iterable[int], positions: Any) -> list[str]:
 
 
 def _places(positions: Any, number: int) -> Matrix:
-    where = np.asarray(positions, float)
-    if where.shape != (number, 2):
+    where = _array(positions)
+    if where.shape != (number, 2) or where.dtype.kind not in "biuf" or not np.isfinite(where).all():
         raise ValueError(
-            f"positions must have a row (x, y) for each of the {number} qubits, not the shape "
-            f"{where.shape}"
+            f"positions must have a row of two numbers (x, y) for each of the {number} qubits"
         )
-    return where
+    return where.astype(float)
 
 
 def proven_round(
@@ -539,7 +565,7 @@ def css_phenomenological(
         raise ValueError(f"rounds must be an integer, at least 0, not {rounds!r}")
     if basis not in ("X", "Z", "XZ"):
         raise ValueError(f'basis must be "X", "Z" or "XZ", not {basis!r}')
-    if not 0 <= readout <= 1:
+    if not isinstance(readout, Real) or not 0 <= readout <= 1:
         raise ValueError(f"readout must be a probability, not {readout!r}")
     n = hx.shape[1]
     noise = _channel(data) + " " + " ".join(map(str, range(n)))
@@ -638,11 +664,11 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
     which the terms are written.
     """
     if isinstance(l, str):
-        if l not in _BICYCLES:
+        if (name := l.replace(" ", "")) not in _BICYCLES:
             raise ValueError(f"{l!r} is unknown: the names are {', '.join(_BICYCLES)}")
-        return bicycle_code(*_BICYCLES[l])
+        return bicycle_code(*_BICYCLES[name])
     for size in l, m:
-        if not isinstance(size, Integral) or size < 1:
+        if not isinstance(size, Integral) or isinstance(size, bool) or size < 1:
             raise ValueError(f"l and m must be positive integers, not {size!r}")
     terms = _terms(a, l, m), _terms(b, l, m)
     published = len(terms[0]) == len(terms[1]) == 3
@@ -786,8 +812,8 @@ def _table(group: Group) -> Matrix:
 
 def _term_steps(a: Terms, b: Terms, schedule: Any) -> list[NDArray[np.int64]]:
     """The time steps of the terms of a and b for the X checks, and then for the Z checks."""
-    if not isinstance(schedule, str):
-        steps = [np.asarray(s) for s in schedule]
+    if isinstance(schedule, (tuple, list)):
+        steps = [_array(s) for s in schedule]
         if [s.shape for s in steps] != [(len(t),) for t in (a, b, a, b)] or any(
             s.dtype.kind not in "iu" or (s < 1).any() for s in steps
         ):
@@ -830,24 +856,72 @@ def _same_group(*matrices: Any) -> tuple[Group, list[list[list[Sum]]]]:
 def _nested(matrix: Any) -> list[list[Any]]:
     if isinstance(matrix, Sum):
         return [[matrix]]
-    rows = [list(row) if not isinstance(row, Sum) else [row] for row in matrix]
-    if not rows or not rows[0] or len({len(row) for row in rows}) > 1:
-        raise ValueError("a and b must be matrices: lists of rows of the same length")
+    lists = (list, tuple, np.ndarray)
+    rows = list(matrix) if isinstance(matrix, lists) else []
+    rows = [[row] if isinstance(row, Sum) else row for row in rows]
+    if (
+        not rows
+        or not all(isinstance(row, lists) and len(row) for row in rows)
+        or len({len(row) for row in rows}) > 1
+    ):
+        raise ValueError(
+            "a and b must be sums of group elements, or matrices of them: lists of rows of the "
+            "same length"
+        )
     return rows
 
 
 # Reading and checking the input
 
 
+def css_code(code: Any, user: str) -> CheckMatrices:
+    """The code, if it is one: a TypeError says who needs it."""
+    if not isinstance(code, CheckMatrices):
+        raise TypeError(
+            f"{user} needs a CSS code, such as codes.surface_code(3), not {type(code).__name__}"
+        )
+    return code
+
+
+def is_permutation(numbers: Matrix, n: int) -> bool:
+    """Whether an array has each of the numbers 0 to n - 1 once."""
+    return (
+        numbers.shape == (n,)
+        and numbers.dtype.kind in "iu"
+        and np.array_equal(np.sort(numbers), np.arange(n))
+    )
+
+
+def _array(given: Any) -> Matrix:
+    """An array of what was given, without entries if this is no table of numbers."""
+    try:
+        return given.toarray() if issparse(given) else np.asarray(given)
+    except ValueError:  # lists of different lengths
+        return np.zeros(0)
+
+
 def _matrix(name: str, h: Any) -> NDArray[np.bool_]:
-    h = h.toarray() if issparse(h) else np.asarray(h)
-    if h.ndim != 2 or not np.isin(h, (0, 1)).all():
-        raise ValueError(f"{name} must be a matrix of 0 and 1, with a row for every check")
+    h = _array(h)
+    if h.ndim != 2 or h.dtype.kind not in "biuf" or not np.isin(h, (0, 1)).all():
+        raise ValueError(
+            f"{name} must be a matrix of 0 and 1, with a row for every check and a column for "
+            "every data qubit"
+        )
     return h.astype(bool)
 
 
 def _checked(hx: Any, hz: Any) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
-    """The two matrices as arrays of bools, if they define a CSS code."""
+    """The two matrices as arrays of bools, if they define a CSS code that a circuit can measure."""
+    hx, hz = _commuting(hx, hz)
+    for kind, h in ("X", hx), ("Z", hz):
+        empty = np.flatnonzero(~h.any(axis=1))
+        if len(empty):
+            raise ValueError(f"{kind} check {empty[0]} acts on no qubit")
+    return hx, hz
+
+
+def _commuting(hx: Any, hz: Any) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
+    """The same for any CSS code: products of classical codes can have checks without a qubit."""
     hx, hz = _matrix("hx", hx), _matrix("hz", hz)
     if hx.shape[1] != hz.shape[1]:
         raise ValueError(
@@ -856,11 +930,7 @@ def _checked(hx: Any, hz: Any) -> tuple[NDArray[np.bool_], NDArray[np.bool_]]:
         )
     if not len(hx) + len(hz):
         raise ValueError("this code has no checks")
-    for kind, h in ("X", hx), ("Z", hz):
-        empty = np.flatnonzero(~h.any(axis=1))
-        if len(empty):
-            raise ValueError(f"{kind} check {empty[0]} acts on no qubit")
-    odd = _first_odd(csr_array(hx.astype(int)) @ csr_array(hz.astype(int)).T)
+    odd = _first_odd(csr_array(hx).astype(int) @ csr_array(hz).astype(int).T)
     if odd:
         raise ValueError(
             "X check {} and Z check {} do not commute: ".format(*odd)
@@ -878,6 +948,10 @@ def _first_odd(numbers: csr_array) -> tuple[int, int] | None:
 
 def _terms(polynomial: str, l: int, m: int) -> list[tuple[int, int]]:
     """The powers of x modulo l and of y modulo m in every term, such as x^3, y or 1."""
+    if not isinstance(polynomial, str):
+        raise ValueError(
+            f"write a and b as polynomials such as 'x^3 + y + y^2', not {polynomial!r}"
+        )
     terms = []
     for term in polynomial.replace(" ", "").split("+"):
         if not re.fullmatch(r"1|([xy](\^?-?\d+)?)+", term):
@@ -943,20 +1017,34 @@ def _edge_colours(edges: list[tuple[int, int]]) -> list[int]:
     return colours
 
 
+def _time_steps(hx: NDArray[np.bool_], hz: NDArray[np.bool_], schedule: Any) -> Schedule:
+    """The two matrices of a schedule, if they have a time step at every gate."""
+    if not isinstance(schedule, (tuple, list)) or len(schedule) != 2:
+        raise ValueError(
+            f"a schedule consists of two matrices, for hx and for hz, not {schedule!r}"
+        )
+    x, z = (_steps(name, h, steps) for name, h, steps in zip(("hx", "hz"), (hx, hz), schedule))
+    return x, z
+
+
+def _steps(name: str, h: NDArray[np.bool_], given: Any) -> Matrix:
+    steps = _array(given)
+    if (
+        steps.shape != h.shape
+        or steps.dtype.kind not in "iu"
+        or (steps < 0).any()
+        or ((steps > 0) != h).any()
+    ):
+        raise ValueError(
+            f"the schedule needs a time step 1, 2, ... at every 1 of {name}, and 0 elsewhere"
+        )
+    return steps.astype(np.int32)
+
+
 def _proven(hx: NDArray[np.bool_], hz: NDArray[np.bool_], schedule: Schedule) -> Matrix:
     """The time steps of a schedule, X checks first, after the proof that it is right."""
-    if not isinstance(schedule, (tuple, list)) or len(schedule) != 2:
-        raise ValueError("a schedule consists of two matrices, for hx and for hz")
-    both = []
-    for name, h, steps in ("hx", hx, schedule[0]), ("hz", hz, schedule[1]):
-        steps = steps.toarray() if issparse(steps) else np.asarray(steps)
-        right = steps.shape == h.shape and steps.dtype.kind in "iu"
-        if not right or (steps < 0).any() or ((steps > 0) != h).any():
-            raise ValueError(
-                f"the schedule needs a time step 1, 2, ... at every 1 of {name}, and 0 elsewhere"
-            )
-        both.append(steps.astype(np.int32))
-    (x, z), steps = both, np.vstack(both)
+    x, z = _time_steps(hx, hz, schedule)
+    steps = np.vstack([x, z])
     depth = int(steps.max())
     for what, table in ("X check", x), ("Z check", z), ("qubit", steps.T):
         used = np.nonzero(table)[0] * (depth + 1) + table[table > 0]  # (row, step)
@@ -995,31 +1083,10 @@ def _binary(vectors: list[int], n: int) -> Matrix:
 
 def _kernel(h: Matrix) -> list[int]:
     """A basis of the vectors v with h v = 0: the sets of columns whose sum is zero."""
-    pivots: dict[int, tuple[int, int]] = {}
-    kernel = []
-    for j, column in enumerate(_integers(h.T)):
-        columns = 1 << j
-        while column and column.bit_length() in pivots:
-            other, others = pivots[column.bit_length()]
-            column, columns = column ^ other, columns ^ others
-        if column:
-            pivots[column.bit_length()] = column, columns
-        else:
-            kernel.append(columns)
-    return kernel
+    return relations(_integers(h.T))
 
 
 def _beyond(span: list[int], vectors: list[int]) -> list[int]:
     """The vectors that are no sum of vectors of the span and of those before them."""
-    pivots: dict[int, int] = {}
-
-    def is_new(v: int) -> bool:
-        while v and v.bit_length() in pivots:
-            v ^= pivots[v.bit_length()]
-        if v:
-            pivots[v.bit_length()] = v
-        return v > 0
-
-    for v in span:
-        is_new(v)
-    return [v for v in vectors if is_new(v)]
+    known = Span(span)
+    return [v for v in vectors if known.add(v)]
