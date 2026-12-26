@@ -15,6 +15,8 @@ which the main run found less.
 
 from __future__ import annotations
 
+import json
+import os
 import time
 import traceback
 import warnings
@@ -25,6 +27,7 @@ from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
 from numbers import Integral, Real
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -32,7 +35,8 @@ from scipy.special import ndtri
 
 from .decoding import Guesses
 from .inputs import _duration, experiment
-from .postselection import Discard
+from .pages import opened, version, written
+from .postselection import OBSERVABLE, Discard
 from .rare.chains import chains_of
 from .rare.cross_check import METHODS, _distance
 from .rare.elimination import Elimination
@@ -44,7 +48,9 @@ from .rare.estimate import (
     Spectrum,
     Stratum,
     gamma_interval,
+    plain,
     poisson_weights,
+    restored,
 )
 from .rare.exact import Exact
 from .rare.experiment import Experiment
@@ -56,6 +62,7 @@ from .rare.strata import MANY, Run, TooLittleTime, allocate, longest
 if TYPE_CHECKING:
     from .diagnosis import Diagnosis
 
+FORMAT = "scalerqec answer 1"  # of saved answers
 # the fewest assumptions first
 ORDER = ("monte_carlo", "sectors", "stratified", "ladder", "min_weight", "importance", "splitting")
 NAMES = {
@@ -242,7 +249,7 @@ class Check:
         )
 
 
-@dataclass
+@dataclass(eq=False)
 class Answer(Estimate):
     """A logical error rate, how it was found, and what speaks for it.
 
@@ -326,6 +333,56 @@ class Answer(Estimate):
         """The circuit and the decoder stay here."""
         return {name: value for name, value in self.__dict__.items() if name != "_asked"}
 
+    # Files
+
+    def to_dict(self) -> dict[str, Any]:
+        """Everything as numbers and text, ready for `json.dumps`."""
+        about = {"format": FORMAT, "version": version()}
+        return {**about, **plain(self), "kept": plain(self.kept)}
+
+    def save(self, path: str | os.PathLike[str]) -> Path:
+        """Writes all of it as numbers (.json), which `load` reads, or the text (.txt), and returns
+        the path.
+
+        Raises:
+            ValueError: If the name of the file has another ending.
+        """
+        return written(
+            path,
+            {
+                ".json": lambda: json.dumps(self.to_dict(), indent=1, allow_nan=False),
+                ".txt": lambda: str(self) + "\n",
+            },
+        )
+
+    @classmethod
+    def load(cls, path: str | os.PathLike[str]) -> Answer:
+        """Reads what `save` wrote into a .json file.
+
+        The answer is equal to the one that was saved, and `at(scale)` works. The circuit is not
+        there, so `diagnose` does not. A condition that discards shots has only its name.
+
+        Raises:
+            ValueError: If it is another kind of file.
+        """
+        data = restored(opened(path, "saved answer of logical_error_rate", FORMAT))
+        try:
+            values: dict[str, Any] = {f.name: data[f.name] for f in fields(cls)}
+            values |= _pieces(data)
+            values["checks"] = tuple(Check(**x) for x in data["checks"])
+            values["plan"] = tuple(Candidate(**x) for x in data["plan"])
+            values["others"] = tuple(Estimate(**x | _pieces(x)) for x in data["others"])
+            values["doubt"] = tuple(data["doubt"])
+            values["postselect"] = tuple(
+                Discard(_only_a_name, name=x)
+                if isinstance(x, str) and not OBSERVABLE.fullmatch(x)
+                else x
+                for x in data["postselect"]
+            )
+            return cls(**values)
+        except (KeyError, TypeError) as error:
+            raise ValueError(f"{os.fspath(path)} is damaged: {error}") from error
+
     def __str__(self) -> str:
         head, *warnings = super().__str__().split("\n  ")
         head = head.removeprefix(self.method + ": ").split(" decodes")[0].rsplit(", ", 1)[0]
@@ -362,6 +419,28 @@ class Answer(Estimate):
         return text if kept is None else f"{text}, which keeps {kept.text(100, ' %')} of the shots"
 
     __repr__ = __str__
+
+
+def _pieces(data: dict[str, Any]) -> dict[str, Any]:
+    """The fields of an `Estimate` that are more than numbers, from a saved one."""
+
+    def spectrum(x: dict[str, Any] | None) -> Spectrum | None:
+        parts: dict[str, Any] = {
+            k: np.array(y) if isinstance(y, list) else y for k, y in (x or {}).items()
+        }
+        return Spectrum(**parts) if parts else None
+
+    return {
+        "strata": tuple(Stratum(**x) for x in data["strata"]),
+        "warnings": tuple(data["warnings"]),
+        "spectrum": spectrum(data["spectrum"]),
+        "acceptance": spectrum(data["acceptance"]),
+        "curve": tuple(Estimate(**x | _pieces(x)) for x in data["curve"]),
+    }
+
+
+def _only_a_name(events: np.ndarray) -> np.ndarray:
+    raise ValueError("a file has only the name of this condition: give the condition itself")
 
 
 def logical_error_rate(

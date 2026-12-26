@@ -30,9 +30,12 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 
+from ..sampling import clifford_circuit
 from .tracking import BITS, Span, clash, operator_on
 
 Matrix = NDArray[Any]
+# its turn, the number of its gadget, its name, its qubits, and whether some of them are data qubits
+Operation = tuple[int, int, str, list[int], bool]
 # as in a time step: gates, measurements in this order, resets
 PAIRS, MEASURED = ("MXX", "MYY", "MZZ"), ("MRX", "MRY", "MR", "MX", "MY", "M")
 # What a gate becomes if X and Z change places everywhere, up to signs. CX stays CX, with its qubits
@@ -95,7 +98,7 @@ def proven(circuit: str, weight: int, kinds: str) -> Gadget:
     checks = [_product(kind, range(weight)) for kind in kinds]
     name = "this is no gadget for " + " and ".join(checks)
     steps = []
-    for op in stim.Circuit(circuit).flattened():
+    for op in clifford_circuit(circuit, "a scheme").flattened():
         gate = stim.gate_data(op.name)
         if op.name == "TICK":
             continue
@@ -168,9 +171,9 @@ def proven(circuit: str, weight: int, kinds: str) -> Gadget:
     certain: list[int] = []  # independent sums, each with an outcome that no other one has
     for length in sorted(length for length in known.pivots if length <= outcomes):
         vector = known.pivots[length][0]
-        for other in certain:
+        for earlier in certain:
             # their highest outcomes are different, so this takes that of the other one away
-            vector = min(vector, vector ^ other)
+            vector = min(vector, vector ^ earlier)
         certain.append(vector)
     return Gadget(
         tuple(steps),
@@ -233,6 +236,14 @@ class Gadgets:
     both: Callable[[int], Any] | None = None
     name: str = "a scheme"
 
+    def __post_init__(self) -> None:
+        for function in self.x, self.z, self.both:
+            if function is not None and not callable(function):
+                raise TypeError(
+                    "Gadgets takes functions that return the circuit for a check of weight w, not "
+                    f"{function!r}"
+                )
+
     def gadget(self, kinds: str, weight: int) -> Gadget:
         """The proven gadget for a check of this kind, "X" or "Z", or for two of them ("XZ")."""
         function = {"X": self.x, "Z": self.z or self.x, "XZ": self.both}[kinds]
@@ -242,6 +253,11 @@ class Gadgets:
                 "every check of this code has such a partner"
             )
         circuit = function(weight)
+        if not isinstance(circuit, (str, stim.Circuit)):
+            raise TypeError(
+                f"{self.name} must return the circuit for a check of weight {weight}, as a "
+                f"stim.Circuit or its text, not {circuit!r}"
+            )
         return proven(
             mirrored(circuit) if kinds == "Z" and self.z is None else str(circuit), weight, kinds
         )
@@ -304,7 +320,10 @@ def placed(
             every check.
         more: Gives so many other qubits, for the other ancillas.
     """
-    parts, reads, flags, frames = [], [[]] * len(steps), [], []
+    parts: list[tuple[tuple[int, ...], str, Gadget, Matrix, list[int]]] = []
+    reads: list[list[int]] = [[]] * len(steps)
+    flags: list[tuple[int, int, list[int]]] = []
+    frames: list[tuple[int, int, list[tuple[int, int]]]] = []
     groups = _groups(steps, is_x) if scheme.both else [(c,) for c in range(len(steps))]
     for checks in groups:
         row = steps[checks[0]]
@@ -316,7 +335,9 @@ def placed(
     fresh = iter(
         more(sum(max(0, gadget.ancillas - len(checks)) for checks, _, gadget, *_ in parts)).tolist()
     )
-    late, operations, together = int(steps[is_x].max(initial=0)), [], []
+    late = int(steps[is_x].max(initial=0))
+    operations: list[Operation] = []
+    together: list[bool] = []
     # for every check: its first and last turn at a data qubit
     begins, ends = steps.copy(), steps.copy()
     for number, (checks, kinds, gadget, order, turns) in enumerate(parts):
@@ -371,7 +392,7 @@ def placed(
                 begins[check] + late * (row > 0),
                 ends[check] + late * (row > 0),
             )
-    names, targets, touches = (
+    names, targets, on_data = (
         np.array(column)
         for column in zip(
             *((name, [*qubits, -1][:2], touches) for _, _, name, qubits, touches in operations)
@@ -379,8 +400,8 @@ def placed(
     )
     when = np.array(_times(operations, together))
     # step 0 is for what comes before the round
-    when += max(0, 1 - when[touches | np.isin(names, [*PAIRS, *MEASURED])].min())
-    first, last = 1 if all(together) else when[touches].min(), when[touches].max()
+    when += max(0, 1 - when[on_data | np.isin(names, [*PAIRS, *MEASURED])].min())
+    first, last = 1 if all(together) else when[on_data].min(), when[on_data].max()
     return Round(
         names,
         when,
@@ -427,7 +448,7 @@ def _groups(steps: Matrix, is_x: Matrix) -> list[tuple[int, ...]]:
     waiting: dict[bytes, list[int]] = {}
     for c in np.flatnonzero(~is_x).tolist():
         waiting.setdefault((steps[c] > 0).tobytes(), []).append(c)
-    pairs = [
+    pairs: list[tuple[int, ...]] = [
         (c, waiting[key].pop(0)) if waiting.get(key := (steps[c] > 0).tobytes()) else (c,)
         for c in np.flatnonzero(is_x).tolist()
     ]
@@ -453,13 +474,14 @@ def _letter(name: str, place: int) -> str:
     )
 
 
-def _times(operations: list[tuple], together: list[bool]) -> list[int]:
+def _times(operations: list[Operation], together: list[bool]) -> list[int]:
     """A time step for every operation.
 
     They happen in the order of their turns: at every qubit, and in every gadget.
     """
     order = sorted(range(len(operations)), key=lambda i: (operations[i][:2], i))
-    when, free = [0] * len(operations), {}
+    when = [0] * len(operations)
+    free: dict[int, int] = {}
     for i in order:
         turn, number, _, qubits, touches = operations[i]
         # The gates of an ancilla that meets all data qubits are not earlier than in the schedule of
@@ -554,7 +576,10 @@ class Cycle:
         place[numbers[np.lexsort((numbers, self.names[numbers], self.when[numbers]))]] = np.arange(
             -len(numbers), 0
         )
-        self.size, self.reads, self.flags, self.frames = len(numbers), [], [], []
+        self.size = len(numbers)
+        self.reads: list[list[int]] = []
+        self.flags: list[tuple[int, int, list[int]]] = []
+        self.frames: list[tuple[int, int]] = []
         shift = 0
         for r in rounds:
             self.flags += [

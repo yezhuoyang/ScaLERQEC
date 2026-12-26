@@ -20,7 +20,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `method`, `reason` | how it was found, and why in this way |
 | `checks` | comparisons with other methods: `passed`, and `text` |
 | `warnings` | sentences about this circuit |
-| `experiment` | `source`, `rounds`, `qubits`, `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
+| `experiment` | `source`, `rounds`, `common_readout`, `qubits` (all that have a gate, a reset or a measurement; some may be free while others are in use: `diagnose` also gives `qubits_at_once`), `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
 | `scales` | with `--scales`: `scale`, `ler`, `low`, `high` for each of them |
 | `below` | with `--below`: `limit`, and `holds`: true, false, or null if it is not decided |
 | `seconds`, `seed` | the time that it took, and the start of the random numbers |
@@ -34,19 +34,19 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `findings` | the summary in sentences |
 | `power` | `value`, `error`: how fast the logical error rate grows with all noise |
 | `budget` | for every kind of noise: `name`, `rate` (faults per shot), `power`, `error` (of the power), `share` (of the whole power), `in_cores` (part of the faults that are needed for the failures), `factor_if_halved` and `factor_if_doubled` (of the logical error rate) |
-| `sizes` | how many faults a failure needs: size and part of the failures |
-| `patterns` | kinds of failures: `share`, `size`, `kinds` (how many faults of each kind), `observables` (which are wrong), `distinct` (how many different ones were seen), `examples` with `share`, `faults` in words, their `lines` in the circuit, and the `detectors` that fire |
+| `sizes` | how many faults a failure needs: size and part of the failures. None of these faults can be spared, but another set in the same shot can be smaller |
+| `patterns` | kinds of failures: `share`, `size`, `kinds` (how many faults of each kind), `observables` (which are wrong in some of them), `distinct` (how many different ones were seen), `examples` with `share`, `faults` in words, their `lines` in the circuit, the `detectors` that fire, and the `observables` that are wrong |
 | `steps`, `qubits`, `blocks` | the first rows of these sections: `name` or `id`, and the numbers as in `budget`. Qubits also have a place `x`, `y` and a `role` |
 | `observables` | with several of them: in which part of the failures each is wrong |
 | `selection` | with post-selection: d ln(kept) / d ln(rate) for every kind of noise |
-| `sample` | `failures` (failing shots), `effective` (so many independent ones they are worth), `method`, `cores` (how many were taken apart), `seconds` |
+| `sample` | `failures` (failing shots), `effective` (so many independent ones they are worth; below 100 all numbers here are rough), `method`, `cores` (how many were taken apart), `seconds` |
 | `sections` | all sections of the file with their numbers of rows |
 | `report`, `page` | the files that were written |
 
 ## `scalerqec report`
 
 "scalerqec report 1": `section`, `about`, `total` (rows in this section), `first`, `rows`, `report`. Without `--section` it is the summary again. The rows of the sections
-`budget`, `steps`, `qubits`, `blocks`, `patterns` are as above, `rounds` like `steps`, and
+`budget`, `steps`, `qubits`, `blocks`, `patterns` are as above, `rounds` like `steps`, `couplers` like `blocks` (pairs of `qubits` with noise that hits both together, such as "3-7"), and
 
 | Section | Fields of a row |
 |---|---|
@@ -89,9 +89,11 @@ The files themselves are described in docs/diagnosis.md of the repository. They 
 | `unit` | "round" or "shot": what the rates are for |
 | `findings` | the summary in sentences |
 | `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept` |
-| `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it |
+| `target` | `sweep --target`: the logical error rate that was asked for |
+| `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it; `scatter`, the factor in `spread` for points that are no line; `without_smallest`, the same line without the smallest size |
 | `needed` | `sweep --target`: for every `p` the `size` that reaches the target; `exact` and `error`, where the line meets the target; `extrapolated`; or the `reason` why no size can be named |
 | `threshold` | null for `sweep`. Else `p` with its standard `error`; `nu`, the exponent of the scaling law, and its `curve`; `chi2` and `freedom`, how well the law fits; `without_smallest`, the threshold without the smallest size; or the `reason` why there is none |
+| `version` | that of ScaLERQEC |
 | `finished` | `threshold`: false if the time was over |
 | `file`, `page`, `seed` | the file with the points, with which the same command goes on, and the page |
 
@@ -106,11 +108,13 @@ The files themselves are described in docs/diagnosis.md of the repository. They 
 | `decoder` | `name`, `reason`, `warnings` |
 | `distance` | `circuit`: the smallest number of faults that make a logical error, as [lower limit, upper limit]; `code`: the same for the errors of data qubits alone |
 | `smallest_error` | such a set of faults, in words. Only if it can be found by matching |
+| `hooks` | only if there are any: the faults of `smallest_error` on an `ancilla` that the gates after them take to several data qubits (`spreads_to`), and the `order` in which this ancilla meets its data qubits |
+| `missing_detectors` | only if there are any: `DETECTOR` lines for the end of the circuit. These sums of outcomes are certain without noise, faults can flip them, and no detector compares them. They are a problem if fewer faults make a logical error without them, else a note |
 | `code`, `same_as` | with `--code`: `right` and `reason`. With `--same-as`: `same` and `reason` |
 
 ## `scalerqec circuit` and `scalerqec codes`
 
-"scalerqec circuit 1": `source`, `rounds`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.
+"scalerqec circuit 1": `source`, `rounds`, `common_readout`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.
 
 "scalerqec codes 1": `codes`, `circuits`, `program`, `noise` with `call` and `about` each, and `decoders`. "scalerqec code 1": `code`, `n`, `k`, `distance` as [lower limit, upper
 limit], `x_checks`, `z_checks`, `largest_check` (qubits in it), `steps_with_gates`, and with `--matrices` `hx`, `hz` and `schedule`.

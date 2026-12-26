@@ -62,15 +62,19 @@ from .QEC.layout import beside, draw, shelves
 from .QEC.ldpc import (
     CheckMatrices,
     Matrix,
+    _array,
     _checked,
     _proven,
     _x_then_z,
     coordinates,
+    css_code,
+    is_permutation,
     logical_operators,
     proven_round,
 )
 from .QEC.surgery import by_region, injection, joined, lightest, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
+from .sampling import CircuitLike, circuit_text, clifford_circuit, for_stim
 from .schemes import OnBlocks, named
 
 __all__ = ["Block", "Cost", "LogicalQubit", "Program", "cost"]
@@ -84,7 +88,7 @@ class LogicalQubit(NamedTuple):
     """The logical qubit number ``index`` of a block."""
 
     block: Block
-    index: int
+    index: int  # type: ignore[assignment]  # it hides the method `index` of tuples
 
 
 class Cost(NamedTuple):
@@ -109,11 +113,13 @@ class Cost(NamedTuple):
         )
 
 
-def cost(circuit: stim.Circuit) -> Cost:
-    """What a circuit needs, see `Cost`.
+def cost(circuit: CircuitLike) -> Cost:
+    """What a circuit needs, see `Cost`. It is a stim.Circuit, a text or a path.
 
     Perfect measurements with the tag "ideal", which end a test, cost nothing.
     """
+    if not isinstance(circuit, stim.Circuit):
+        circuit = stim.Circuit(for_stim(circuit_text(circuit)))
     ends: dict[int, int] = {}
     begin: dict[int, int] = {}
     change: Counter[int] = Counter()
@@ -168,14 +174,17 @@ class Block:
 
     @property
     def code(self) -> CheckMatrices:
+        """The code that it has now."""
         return self._patch.code
 
     @property
     def qubits(self) -> Matrix:
+        """The number in the circuit of every data qubit."""
         return self._patch.data
 
     @property
     def k(self) -> int:
+        """How many logical qubits it has."""
         return len(self._patch.pairs[0])
 
     @property
@@ -308,6 +317,7 @@ class Program:
         self._busy: set[int] | None = set()
         # data qubits that must be reset before the next round
         self._waiting: list[tuple[str, Matrix]] = []
+        self._raw: list[str] = []  # blocks whose data qubits begin in states of their own
         # with a common readout: the ancillas that were measured last, the line, and the basis
         self._ready: dict[str, tuple[int, str]] = {}
         self._names: list[str] = []  # of all logical qubits, by their number in `logical`
@@ -340,7 +350,13 @@ class Program:
                 and the logical state is what the checks make of it. None: the block is an input of
                 the program, in an unknown state.
             name: By default q0, q1, ...
+
+        Raises:
+            ValueError: If the state is unknown or does not fit to the code, if the code has no
+                logical qubit, or if there is a block with this name.
+            TypeError: If the code is no CSS code.
         """
+        css_code(code, "a block")
         if not (
             state in (None, "0", "+", "S", "T")
             or isinstance(state, str)
@@ -367,7 +383,7 @@ class Program:
         block, known = Block(name, first, patch), self._known
         self._k = max(self._k, first + k)
         self._names[first : first + k] = [name + (f"[{i}]" if k > 1 else "") for i in range(k)]
-        if state is None:
+        if letters is None:
             refs = self._new(k)
             self._inputs |= {int(r): block.first + i for i, r in enumerate(refs)}
             known.references |= sum(3 << 2 * int(r) for r in refs)
@@ -401,6 +417,7 @@ class Program:
 
         The checks leave a logical state, which is found as in the circuit.
         """
+        self._raw.append(block.name)
         patch, bases = block._patch, np.array(list(letters))
         if magic:
             block._sure = [
@@ -464,7 +481,12 @@ class Program:
         """The qubits in the circuit of every block and of every surgery, with those that measure
         the checks.
         """
-        return {name: mine.tolist() for name, (mine, _) in self._drawn().items()}
+        there = _named(stim.Circuit("\n".join(self._lines)))
+        there |= {q for *_, patch in self._parts.values() for q in patch.data.tolist()}
+        return {
+            name: [q for q in mine.tolist() if q in there]
+            for name, (mine, _) in self._drawn().items()
+        }
 
     def _drawn(self) -> dict[str, tuple[Matrix, Matrix]]:
         """The same with the positions, and now with all other ancillas of the scheme, each near the
@@ -500,12 +522,15 @@ class Program:
                     "logical qubit, such as color_code(3)"
                 )
             single, bases = np.eye(code.n, dtype=np.uint8), np.array(list(letters))
-            pairs = tuple(
+            x, z = (
                 carried(single[bases == "Y"], single[bases == kind], h)
                 for kind, h in (("X", code.hz), ("Z", code.hx))
             )
-        if free := [i for i, (patch, _) in enumerate(self._stock or ()) if patch.code is code]:
-            return self._stock.pop(min(free, key=lambda i: self._stock[i][0].data.min()))
+            assert x is not None and z is not None  # `injection` has chosen the letters for this
+            pairs = x, z
+        stock = self._stock or []
+        if free := [i for i, (patch, _) in enumerate(stock) if patch.code is code]:
+            return stock.pop(min(free, key=lambda i: stock[i][0].data.min()))
         return _Patch(
             code, self._new(code.n), self._new(len(code.hx) + len(code.hz)), _More(self._new), pairs
         ), self._k
@@ -535,14 +560,17 @@ class Program:
         """An instruction, in the current time step if its qubits are free."""
         targets = [int(q) for q in targets]
         if targets:
-            if self._busy is None or not self._busy.isdisjoint(targets):
-                self._tick()
-            self._busy.update(targets)
+            busy = self._busy
+            if busy is None or not busy.isdisjoint(targets):
+                busy = self._tick()
+            busy.update(targets)
             self._lines.append(f"{name} {' '.join(map(str, targets))}")
 
-    def _tick(self) -> None:
+    def _tick(self) -> set[int]:
+        """Begin a time step. Returns the qubits that have something to do in it, none so far."""
         self._lines.append("TICK")
-        self._busy = set()
+        self._busy = busy = set[int]()
+        return busy
 
     def _perfect(self, operators: Sequence[int]) -> int:
         """Measure operators without noise. Returns the number of the first outcome."""
@@ -557,7 +585,7 @@ class Program:
 
     def _detect(self, found: Iterable[Certain], tag: str = "") -> None:
         tag = " ".join(filter(None, [tag, self._tag]))
-        for records, label, _ in found:
+        for records, label in found:
             place = f"({', '.join(map(str, (label[0], 0, *label[1:])))})" if label else ""
             self._lines.append(
                 f"DETECTOR{f'[{tag}]' * bool(tag)}{place} "
@@ -825,17 +853,18 @@ class Program:
         """
         self._mine(block)
         code, data = block.code, block.qubits
-        if fold is None:
-            fold = np.arange(code.n) if np.array_equal(code.hx, code.hz) else reflection(code)
-        fold = np.asarray(fold)
-        if fold.shape != (code.n,) or not np.array_equal(fold[fold], np.arange(code.n)):
+        if fold is not None:
+            pairs = _array(fold)
+        else:
+            pairs = np.arange(code.n) if np.array_equal(code.hx, code.hz) else reflection(code)
+        if not is_permutation(pairs, code.n) or (pairs[pairs] != np.arange(code.n)).any():
             raise ValueError(
                 "fold must exchange pairs of data qubits: a list with fold[fold[q]] = q"
             )
         q = np.arange(code.n)
         layers = [
-            ("S", data[q[fold == q], None]),
-            ("CZ", np.array([data[q[fold > q]], data[fold[fold > q]]]).T),
+            ("S", data[q[pairs == q], None]),
+            ("CZ", np.array([data[q[pairs > q]], data[pairs[pairs > q]]]).T),
         ]
         self._gate(
             [layer for layer in layers if len(layer[1])],
@@ -855,16 +884,29 @@ class Program:
             raise ValueError("say on which blocks the gates act")
         data = np.concatenate([b.qubits for b in blocks])
         layers = []
-        for op in stim.Circuit(gates):
-            if isinstance(op, stim.CircuitRepeatBlock) or not stim.gate_data(op.name).is_unitary:
-                raise ValueError(f"only gates can act on blocks, not {op.name}")
-            size = 2 if stim.gate_data(op.name).is_two_qubit_gate else 1
-            targets = np.array([t.value for t in op.targets_copy()]).reshape(-1, size)
-            if targets.max(initial=0) >= len(data):
-                raise ValueError(
-                    f"there is no qubit {targets.max()}: the blocks have {len(data)} data qubits"
-                )
-            layers.append((op.name, data[targets]))
+        advice = 'T states come with p.block(code, "T"), and p.check("T", a) has T gates'
+        for op in clifford_circuit(gates, "Program.apply", advice):
+            gate = None if op.name == "REPEAT" else stim.gate_data(op.name)
+            if not (
+                gate
+                and gate.is_unitary
+                and (gate.is_single_qubit_gate or gate.is_two_qubit_gate)
+                and all(t.is_qubit_target for t in op.targets_copy())
+            ):
+                raise ValueError(f"only gates on one or two qubits can act on blocks, not {op}")
+            rows: list[list[int]] = []
+            for group in op.target_groups():
+                row = [t.value for t in group]
+                if max(row) >= len(data):
+                    raise ValueError(
+                        f"there is no qubit {max(row)}: the blocks have {len(data)} data qubits"
+                    )
+                if any(q in earlier for q in row for earlier in rows):  # the next time step
+                    layers.append((op.name, data[rows]))
+                    rows = []
+                rows.append(row)
+            if rows:
+                layers.append((op.name, data[rows]))
         self._gate(layers, list(blocks), None)
 
     def turn(self, block: Block, order: Sequence[int] | None = None) -> None:
@@ -879,14 +921,11 @@ class Program:
         """
         self._mine(block)
         old = block._patch
-        if order is None:
-            code, order = quarter_turn(old.code)
-        else:
-            code, order = old.code, np.asarray(order)
-        if order.shape != (code.n,) or not np.array_equal(np.sort(order), np.arange(code.n)):
+        code, places = quarter_turn(old.code) if order is None else (old.code, _array(order))
+        if not is_permutation(places, code.n):
             raise ValueError("order must have the number of every data qubit once")
         self._gate(
-            [], [block], None, {block: _Patch(code, old.data[order], old.ancillas, old.more)}
+            [], [block], None, {block: _Patch(code, old.data[places], old.ancillas, old.more)}
         )
 
     def _gate(
@@ -976,15 +1015,16 @@ class Program:
                 two color codes and for two surface codes: they have a corner in common.
         """
         self._mine(block)
+        css_code(code, "Program.grow")
+        if block.magic:  # the signs of the old checks cannot be repaired in the larger code
+            self._correct(block)
         old, found = block._patch, growth(block.code, code, places, block._patch.pairs)
         data = np.full(code.n, -1)
         data[found.places] = old.data
         data[data < 0] = self._new(code.n - old.code.n)
-        ancillas, free, inside = (
-            [],
-            list(range(len(old.labels))),
-            {q: i for i, q in enumerate(found.places.tolist())},
-        )
+        inside = {q: i for i, q in enumerate(found.places.tolist())}
+        free = list(range(len(old.labels)))
+        kept: list[int] = []
         # an old check that grows keeps its ancilla
         for kind, rows in enumerate((code.hx, code.hz)):
             for row in rows:
@@ -994,9 +1034,9 @@ class Program:
                     for i in free
                     if old.labels[i][1] == kind and {*np.flatnonzero(old.steps[i]).tolist()} <= mine
                 ]
-                ancillas.append(int(old.ancillas[same[0]]) if same else -1)
+                kept.append(int(old.ancillas[same[0]]) if same else -1)
                 free = [i for i in free if i not in same[:1]]
-        ancillas = np.array(ancillas)
+        ancillas = np.array(kept)
         ancillas[ancillas < 0] = self._new(int((ancillas < 0).sum()))
         block._patch = patch = _Patch(
             code, data, ancillas, _More(self._new, old.more.qubits), found.logicals, old
@@ -1054,22 +1094,21 @@ class Program:
                 its first qubits, block after block, and the others are new.
         """
         products = [(product, *factors)] if isinstance(product, str) else [product, *factors]
-        regions, blocks = [], []
-        for kind, *some in products:
-            some = [
-                x
-                if isinstance(x, LogicalQubit)
-                else x[0]
-                if isinstance(x, Block) and x.k == 1
-                else x
-                for x in some
-            ]
-            for x in some:
-                if not isinstance(x, LogicalQubit):
-                    raise TypeError(
-                        f"{x!r} is no logical qubit: a block with several needs a number, as in "
-                        "a[0]"
-                    )
+        if not all(isinstance(one, (tuple, list)) and len(one) for one in products):
+            raise TypeError(
+                'write p.surgery("ZZ", a, b, rounds=5) for one product, and tuples such as '
+                '("ZZ", a, b) for several'
+            )
+        if width is not None and (
+            not isinstance(width, Integral) or isinstance(width, bool) or width < 1
+        ):
+            raise ValueError(f"width must be a positive number of columns, or None, not {width!r}")
+        if region is not None:
+            css_code(region, "region=")
+        regions: list[tuple[str, list[LogicalQubit]]] = []
+        blocks: list[Block] = []
+        for kind, *given in products:
+            some = _logical_qubits(given)
             if (
                 not isinstance(kind, str)
                 or len(kind) != len(some)
@@ -1144,15 +1183,7 @@ class Program:
             detect: An outcome that is certain becomes a detector with the tag "check". Otherwise it
                 is an observable.
         """
-        some = [
-            x if isinstance(x, LogicalQubit) else x[0] if isinstance(x, Block) and x.k == 1 else x
-            for x in factors
-        ]
-        for x in some:
-            if not isinstance(x, LogicalQubit):
-                raise TypeError(
-                    f"{x!r} is no logical qubit: a block with several needs a number, as in a[0]"
-                )
+        some = _logical_qubits(factors)
         if (
             not isinstance(product, str)
             or len(product) != len(some)
@@ -1279,10 +1310,15 @@ class Program:
         """Pauli gates that set all checks of a block in the state T to +1, where the preparation
         has not done this.
         """
-        patch, sure, checks, lines = block._patch, Span(block._sure or ()), self._known.checks, []
+        patch, sure = block._patch, Span(block._sure or ())
+        told = {x: c.records for x, c in self._known.checks.items() if c.records is not None}
+        lines: list[str] = []
         corrected: list[tuple[int, frozenset[int]]] = []
-        if any(x not in checks or checks[x].records is None for x in patch.operators):
-            raise ValueError(f"measure the checks of {block.name} first: p.idle(1)")
+        if any(x not in told for x in patch.operators):
+            raise ValueError(
+                f"measure the checks of {block.name} first, with p.idle(1): with T gates their "
+                "signs matter"
+            )
         random = [i for i, x in enumerate(patch.operators) if sure.add(x)]
         numbers = {
             i: n
@@ -1295,7 +1331,7 @@ class Program:
                 mine, undo(patch.code, patch.pairs, kind, [numbers[i] for i in mine])
             ):
                 outcomes, places = (
-                    checks[patch.operators[i]].records,
+                    told[patch.operators[i]],
                     patch.data[np.flatnonzero(row)].tolist(),
                 )
                 lines += [
@@ -1349,7 +1385,10 @@ class Program:
         """One patch for all these blocks, and its new data qubits."""
         blocks = list(dict.fromkeys(x.block for x in some))
         operators = [
-            sum(b._patch.pairs["XZ".index(kind)][x.index] for x in some if x.block is b) % 2
+            b._patch.pairs["XZ".index(kind)][[x.index for x in some if x.block is b]].sum(
+                axis=0, dtype=np.uint8
+            )
+            % 2
             for b in blocks
         ]
         given = (
@@ -1432,7 +1471,7 @@ class Program:
             self._stock.append((block._patch, block.first))
 
     def _readout(self, bases: dict[int, str]) -> None:
-        outcomes = {}
+        outcomes: dict[int, tuple[int, int]] = {}
         for basis in "XZ":
             mine = [q for q, x in bases.items() if x == basis]
             self._add("MX" if basis == "X" else "M", mine)
@@ -1459,6 +1498,7 @@ class Program:
         `kept` in the answer says how many these are.
         """
         text = "\n".join(self._lines)
+        new: Sequence[int | str | Discard]
         for word in what or ("detectors", "outcomes"):
             if not isinstance(word, str):
                 new = listed([word])
@@ -1503,22 +1543,31 @@ class Program:
     def circuit(self) -> stim.Circuit:
         """The circuit, with detectors and observables.
 
-        The outputs are measured perfectly; the program can go on after this.
+        The outputs are measured perfectly; the program can go on after this. What discards a shot
+        is not in the circuit: `logical_error_rate` takes the program itself, and so do `sweep` and
+        `threshold` with ``noise=``.
         """
         return self._finished()[0]
 
     def flows(self) -> list[str]:
         """What every observable tests, such as "X_a -> X_a*X_b": the operator X_a of the input has
         become X_a*X_b, up to a sign that the outcomes tell. "Z_a*Z_b -> 1" is an operator whose
-        value was measured, and "1 -> 1" are outcomes that depend on each other.
+        value was measured, and "1 -> 1" are outcomes that depend on each other. "1 -> (X+Y)_a" is
+        a T state: the operator is (X + Y) / sqrt(2).
         """
         return [
             f"{self._text(before)} -> {self._text(after)}" for before, after in self._finished()[1]
         ]
 
     def _text(self, pattern: int) -> str:
-        letters = ((pattern >> i & 1) + 2 * (pattern >> (self._k + i) & 1) for i in range(self._k))
-        return "*".join(f"{LETTER[x]}_{name}" for x, name in zip(letters, self._names) if x) or "1"
+        letters = [
+            LETTER.get((pattern >> i & 1) + 2 * (pattern >> (self._k + i) & 1), "")
+            for i in range(self._k)
+        ]
+        for block in self.blocks:
+            if block.magic and letters[block.first] == "Y":
+                letters[block.first] = "(X+Y)"
+        return "*".join(f"{x}_{name}" for x, name in zip(letters, self._names) if x) or "1"
 
     def _finished(self) -> tuple[stim.Circuit, list[tuple[int, int]]]:
         """The circuit, and for every observable the operators of the logical qubits at the
@@ -1584,9 +1633,9 @@ class Program:
             [tuple(np.ptp(where, axis=0)) if len(where) else (0.0, 0.0) for _, where in parts]
         )
         body = stim.Circuit("\n".join(p._lines))
-        # a circuit must not name others: they would seem to wait
+        there = [*_named(body)]  # an ancilla that no round has used has no place
         used = [
-            (corner, mine < body.num_qubits, mine, at) for corner, (mine, at) in zip(corners, parts)
+            (corner, np.isin(mine, there), mine, at) for corner, (mine, at) in zip(corners, parts)
         ]
         circuit = (
             stim.Circuit(
@@ -1657,6 +1706,13 @@ class Program:
             ideal.reduce(x)[0] for x in ours.basis()
         )
         if not same or len(found) - len(links) + self._detected != certain:
+            if self._raw:
+                raise ValueError(
+                    "the circuit does not do what the program says. The data qubits of "
+                    f"{' and '.join(self._raw)} begin in states of their own, and only a round of "
+                    "checks makes a state of the code of them: is there one, such as p.idle(1), "
+                    "before the block is used or measured? If so, this is a bug, please report it"
+                )
             raise RuntimeError(
                 "the circuit does not do what the program says. This is a bug, please report it"
             )
@@ -1677,6 +1733,28 @@ class Program:
                     "and surgeries need corrections by S gates that depend on outcomes. Use the "
                     "state S in place of T for them"
                 )
+
+
+def _named(circuit: stim.Circuit) -> set[int]:
+    """The qubits with an instruction."""
+    found: set[int] = set()
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            found |= _named(op.body_copy())
+        elif op.name not in ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS", "TICK"):
+            found |= {t.value for t in op.targets_copy() if t.qubit_value is not None}
+    return found
+
+
+def _logical_qubits(factors: Iterable[Any]) -> list[LogicalQubit]:
+    """The factors of a product. A block with one logical qubit stands for this qubit."""
+    found = [x[0] if isinstance(x, Block) and x.k == 1 else x for x in factors]
+    for x in found:
+        if not isinstance(x, LogicalQubit):
+            raise TypeError(
+                f"{x!r} is no logical qubit: a block with several needs a number, as in a[0]"
+            )
+    return found
 
 
 def _free(name: str, taken: Iterable[str]) -> str:

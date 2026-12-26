@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from numbers import Real
+from typing import Any
 
 import numpy as np
 
@@ -166,7 +167,7 @@ class Stratum:
     source: str = ""  # "sampled", "enumerated", "ladder", ...
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Spectrum:
     """Estimates of f(n) = P(failure | n fault events) for n = 0 ... len(f) - 1, with joint errors.
 
@@ -308,9 +309,69 @@ class AtScale(str):
     """A warning that holds at certain noise scales only."""
 
 
-@dataclass
+def plain(x: Any) -> Any:
+    """The same in numbers, texts, lists and dictionaries that are ready for `json.dumps`.
+
+    What JSON does not know becomes a dictionary with one entry, which `restored` understands:
+    infinity, a `Share` and a warning `AtScale`. Objects of other kinds become their fields or their
+    text.
+    """
+    if isinstance(x, Share):
+        return {"__share__": [plain(y) for y in (float(x), x.low, x.high)]}
+    if isinstance(x, AtScale):
+        return {"__at_scale__": str(x)}
+    if isinstance(x, np.generic):
+        x = x.item()
+    if isinstance(x, float):
+        return x if np.isfinite(x) else {"__float__": str(x)}
+    if x is None or isinstance(x, (int, str)):
+        return x
+    if isinstance(x, np.ndarray):
+        easy = x.dtype.kind in "biu" or x.dtype.kind == "f" and np.isfinite(x).all()
+        return x.tolist() if easy else [plain(y) for y in x.tolist()]
+    if isinstance(x, dict):
+        return {str(key): plain(y) for key, y in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [plain(y) for y in x]
+    if isinstance(x, Estimate) and x.curve:
+        # without the curves of its estimates: the first of them can be x itself
+        curve = [plain(replace(y, curve=())) for y in x.curve]
+        return {**plain(replace(x, curve=())), "curve": curve}
+    if is_dataclass(x):
+        return {f.name: plain(getattr(x, f.name)) for f in fields(x)}
+    return str(x)
+
+
+def restored(x: Any) -> Any:
+    """What `plain` had made of a number, a text, a list or a dictionary."""
+    if isinstance(x, list):
+        return [restored(y) for y in x]
+    if not isinstance(x, dict):
+        return x
+    if x.keys() == {"__float__"}:
+        return float(x["__float__"])
+    if x.keys() == {"__at_scale__"}:
+        return AtScale(x["__at_scale__"])
+    if x.keys() == {"__share__"}:
+        return Share(*restored(x["__share__"]))
+    return {key: restored(y) for key, y in x.items()}
+
+
+def _timeless(x: Any) -> Any:
+    """What `plain` returned, without all running times."""
+    if isinstance(x, list):
+        return [_timeless(y) for y in x]
+    if isinstance(x, dict):
+        return {key: _timeless(y) for key, y in x.items() if key != "seconds"}
+    return x
+
+
+@dataclass(eq=False)
 class Estimate:
-    """A logical error rate with a 95 % interval [low, high]."""
+    """A logical error rate with a 95 % interval [low, high].
+
+    Two of them are equal if all of their numbers and texts are, but for the time that they took.
+    """
 
     ler: float
     low: float
@@ -340,6 +401,13 @@ class Estimate:
         for name in ("ler", "low", "high", "std_err", "scale", "possible"):
             setattr(self, name, float(getattr(self, name)))
         self.low, self.high = min(self.low, 1.0), min(self.high, 1.0)
+
+    def __eq__(self, other: object) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+        return self is other or _timeless(plain(self)) == _timeless(plain(other))
+
+    __hash__ = None  # type: ignore[assignment]  # it can be changed
 
     @property
     def kept(self) -> Share | None:

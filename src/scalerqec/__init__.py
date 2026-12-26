@@ -51,6 +51,7 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    __version__: str
     from . import (
         QEC,
         Analysis,
@@ -105,10 +106,10 @@ if TYPE_CHECKING:
     from .Stratified import (
         LERProfile,
         LinearNoiseModel,
-        Scaler,
         StratifiedLERcalc,
         StratifiedScurveLERcalc,
     )
+    from .Stratified.Scaler import Scaler
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
@@ -165,8 +166,30 @@ _HOME = {
 }
 
 
+def _version() -> str:
+    """The version of the source tree, if this is one, else that of the installed package."""
+    import re
+    from importlib.metadata import PackageNotFoundError, version
+    from pathlib import Path
+
+    project = Path(__file__).parents[2] / "pyproject.toml"
+    if project.is_file():  # an installation from this tree can remember an older version
+        found = re.search(
+            r'(?s)^name = "scalerqec"\nversion = "([^"]+)"',
+            project.read_text(encoding="utf-8").partition("[project]\n")[2],
+        )
+        if found:
+            return found[1]
+    try:
+        return version("scalerqec")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 def __getattr__(name: str):
-    if name in _HOME:
+    if name == "__version__":
+        value: object = _version()
+    elif name in _HOME:
         value = getattr(_import_module(f"{__name__}.{_HOME[name]}"), name)
     elif name in _MODULES:
         value = _import_module(f"{__name__}.{name}")
@@ -177,7 +200,7 @@ def __getattr__(name: str):
 
 
 def __dir__() -> list[str]:
-    return sorted({*globals(), *__all__})
+    return sorted({*globals(), *__all__, "__version__"})
 
 
 __all__ = [

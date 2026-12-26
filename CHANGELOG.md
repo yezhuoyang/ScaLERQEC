@@ -35,27 +35,29 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - Post-selection on more than numbers of detectors: on tags (`postselect="flag"`, and `"detectors"` for all of them), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
   complementary gap, with matching and with BP+OSD). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
 - `Program`: logical operations on blocks of any CSS code, as a sequence of short commands: transversal gates, lattice surgery, measurements of logical products, injection, growth. Detectors and observables are
-  found, and the finished circuit is proved to have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels),
+  found, and the finished circuit is proved to have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels: `distill` works inside `distill`),
   and `Program.cost` counts qubits and time steps. [docs/logical.md](docs/logical.md)
 - `Program.surgery(..., region=code)` takes a joined code of your own, and refuses it unless it measures the product and nothing else.
 - LogicQ runs: `LogicalParser().parse(text).program()` turns a text with logical gates on named blocks into such a program.
 - `diagnose` says why a circuit fails: the share of every kind of noise, place and time step, the patterns of faults behind the failures, the smallest logical error, and what better hardware would give. `compare` tests two designs against each other. Both write
-  interactive pages. [docs/diagnosis.md](docs/diagnosis.md)
+  interactive pages, which also work on a phone and with the keyboard; their map shows single qubits and pairs. A qubit, pair, round or step is named only if it clearly
+  matters more than others like it. [docs/diagnosis.md](docs/diagnosis.md)
 - Magic state cultivation: `cultivate(program, (3, 5))`, or your own protocol from `Program.check` (measures the logical operator of a T state), `Program.grow` (goes on with a larger code) and
   `Program.postselect`. The error rate is that of the circuit with its true T gates, not with S gates in their place. [docs/cultivation.md](docs/cultivation.md)
 - `rare.exact` adds up all faults of a circuit in which detectors discard shots, and `rare.sectors` does it for circuits with T gates. Both are chosen by themselves. `S[T]` and `S_DAG[T]` in a Stim circuit are
-  T gates, so noise models and Stim's diagrams work for circuits with T gates.
+  T gates, so noise models and Stim's diagrams work for circuits with T gates. What can only treat Clifford circuits refuses them.
 - **A command line.** `scalerqec ler`, `diagnose`, `report`, `compare`, `sweep`, `threshold`, `check`, `circuit` and `codes`, also as `python -m scalerqec`. A source is a `.stim` or `.dem` file, or a code or
   a logical program as a short text such as `"surface_code(5)"`. `--json` prints objects with fixed fields, `--html` writes the interactive pages, and the exit codes are made for pipelines:
-  `scalerqec ler my.stim --below 1e-6`.
+  `scalerqec ler my.stim --below 1e-6`. `--common-readout` reads all ancillas of a round at the same time, as SI1000 noise needs it.
 - **For AI agents**: an MCP server (`scalerqec serve`, extra `mcp`) with the same functions as tools, and a skill (`scalerqec skill --install DIR`) that teaches the workflow, how to read the answers, and which
   mistakes to avoid. [docs/agents.md](docs/agents.md)
-- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error.
+- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error,
+  prints the `DETECTOR` lines that are missing, and names the ancillas whose gates have a bad order.
 - `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
 - `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
   values in, dictionaries out.
-- `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
-  first chapter. [tutorials/README.md](tutorials/README.md)
+- `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. They open in Colab, and have
+  exercises with answers. `python tutorials/store.py` runs them all. The old `Tutorial.ipynb` is the first chapter. [tutorials/README.md](tutorials/README.md)
 - A documentation site with a guide, the tutorials, the reproductions and the reference of the interface. Every change is checked against it:
   a broken link or example fails the build.
 - For contributors: [CONTRIBUTING.md](CONTRIBUTING.md) with the way from a clone to a pull request, a code of conduct, forms for
@@ -152,7 +154,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   `magicQcompiler`, and in `magic` the classes for factories and the Qiskit simulation. `MGDDistillation.output(p)` computes 15-to-1
   distillation exactly instead.
 - `DistanceAnalyzer` with `method="smt"`, which returned the declared distance.
-- `CliffordCircuit.save_circuit_to_file` and the examples in that class, `QEPGpython.sample_nonuniform_batch`, and the steps of
+- `CliffordCircuit.save_circuit_to_file`, `get_measIdx_to_parityIdx`, `set_noise_type`, `reset_noise_type`, `show_all_noise` and
+  `get_noise_context`, and the examples in that class, `QEPGpython.sample_nonuniform_batch`, and the steps of
   `SymbolicLERcalc` as separate methods.
 - `qepg`: `DynamicBitset`, `Sampler`, and the C++ classes behind `HotspotAnalyzer`.
 - The choice between several S-curves: the package `Stratified/models` with `ModelType`, `ModelFactory` and `ScurveModelBase`, and in

@@ -35,6 +35,9 @@ Everything is in `scalerqec.codes`.
 `print(code)` shows n and k, and `code.distance_bounds()` looks for the distance: a lower bound that is proved, and the weight of the
 lightest logical operator that was found.
 
+Codes that are not CSS, such as the five-qubit code or the XZZX surface code, have no memory experiment here. Write their circuit in Stim and give it to `logical_error_rate`:
+[reproductions/s2009_07851.py](../reproductions/s2009_07851.py) does this for the XZZX code.
+
 ### A code of your own
 
 A code over a group is written with the elements of the group. This is a lifted product over the cyclic group of order 16, with
@@ -49,7 +52,7 @@ print(codes.lifted_product(a, b))             # n = 544, k = 80
 ```
 
 The group need not be abelian. `semidirect`, `direct_product`, `dihedral`, `symmetric`, `alternating`, `permutation_group` and `Group`, which
-takes a multiplication table, make groups. This is a [[42,4,6]] code over the group of order 21 in which y c y^-1 = c^2:
+takes a multiplication table, make groups, of at most 6000 elements. This is a [[42,4,6]] code over the group of order 21 in which y c y^-1 = c^2:
 
 ```python
 c, y = codes.semidirect(codes.cyclic(7, "c"), codes.cyclic(3, "y"), 2).generators
@@ -61,10 +64,14 @@ print(code, code.distance_bounds())           # (6, 6): the distance is 6
 
 `code.memory(rounds, basis)` is a memory experiment without noise. Its options follow the variants that papers use: `ideal="end"` for a
 perfect last round, `common_readout` if all ancillas are measured together, `detectors="Z"` to decode one type of errors alone, and
-`schedule` for the order of the gates. `codes.with_cz(circuit)` writes the same circuit with CZ and H gates.
+`schedule` for the order of the gates: two matrices of the shapes of `hx` and `hz`, with the time step 1, 2, ... of every gate ([scale.md](scale.md#the-circuits)). `codes.with_cz(circuit)` writes the same circuit with CZ and H gates.
 `code.stability(rounds)` is a stability experiment (arXiv:2204.13834).
 `scheme="flag"`, `"shor"`, `"superdense"`, `"steane"` or `"knill"` measures the checks with flags, cat states, pairs of ancillas or encoded blocks instead of
 one ancilla for each: [schemes.md](schemes.md) compares them, and shows how to write your own and how to discard shots.
+
+**Which circuit do papers use?** These circuits prepare the ancillas of X checks in + and need no H gates, and every ancilla waits as little as possible. Most papers on
+the surface code have H gates, and so one more time step in every round: take `SurfaceCode(d, rounds=r)` from `scalerqec`, or `stim.Circuit.generated`. With SD6 at p = 0.001 and d rounds they fail 1.5 (d = 3)
+to 2.1 (d = 7) times as often as `codes.surface_code(d)`. Without errors of waiting qubits, the two differ by a few percent.
 
 A memory in the basis `"Z"` shows the errors that flip logical Z, one in the basis `"X"` those that flip logical X. Many papers on qLDPC
 codes give the rate at which a block of all k logical qubits fails in either way. That is the basis `"XZ"`: every logical qubit is entangled
@@ -117,22 +124,34 @@ For such a code, `cells=` with the qubits of every stabilizer is faster, and can
 
 `SD6NoiseModel`, `SI1000NoiseModel` and `EM3NoiseModel` are the usual ones. `CustomNoiseModel` is a list of rules: what happens after, before
 and during each kind of operation, and to qubits that wait. This is noise in which Z errors are 100 times as likely as others, in
-gates that keep this bias:
+gates that keep this bias. As in most papers, p is the probability of any error, and eta = p_Z / (p_X + p_Y):
 
 ```python
 from scalerqec import CustomNoiseModel
 
 def biased(p, eta=100):
-    z, other = p / 3, p / (3 * eta)
+    z, other = p * eta / (1 + eta), p / (2 * (1 + eta))
+    channel = f"PAULI_CHANNEL_1({other}, {other}, {z})"
     return CustomNoiseModel(
-        after={"two-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",     # on each of the two qubits
-               "one-qubit gate": f"PAULI_CHANNEL_1({other}, {other}, {z})",
+        after={"two-qubit gate": channel,     # on each of the two qubits
+               "one-qubit gate": channel,
                "reset": f"FLIP({p})"},
         before={"measurement": f"FLIP({p})"},
-        idle=f"PAULI_CHANNEL_1({other}, {other}, {z})",
+        idle=channel,
     )
 
-print(biased(0.001).apply(codes.surface_code(3).memory(rounds=1, basis="X"))[:12])
+print(biased(0.001).apply(codes.surface_code(3).memory(rounds=1, basis="X"))[17:25])  # after the coordinates
+```
+
+```text
+RX 0 1 2 3 4 5 6 7 8 9 10 11
+Z_ERROR(0.001) 0 1 2 3 4 5 6 7 8 9 10 11
+R 13 14 15
+X_ERROR(0.001) 13 14 15
+PAULI_CHANNEL_1(4.9505e-06, 4.9505e-06, 0.000990099) 12 16
+TICK
+CX 9 3 10 5 11 7 2 13 4 14 8 15
+PAULI_CHANNEL_1(4.9505e-06, 4.9505e-06, 0.000990099) 9 3 10 5 11 7 2 13 4 14 8 15 0 1 6 12 16
 ```
 
 An operation without a rule is an error, not silently perfect. [docs/noise_models.md](noise_models.md) has the tables of all models.
@@ -154,7 +173,24 @@ result.save("toric.json")      # Threshold.load reads it; result.plot() draws it
 ```
 
 The function may return anything that `logical_error_rate` accepts, and `decoder=` takes the same decoders. So one can compare
-decoders or noise models by their thresholds. With `file="points.json"` a long run continues where it was interrupted.
+decoders or noise models by their thresholds. It may also return a circuit without noise, or a [`Program`](logical.md): then give the
+noise model as a function of its strength, as in `threshold(family, sizes, ps, noise=SD6NoiseModel)`. A program needs this,
+because its circuit does not contain what discards a shot.
+
+**How to read the result.** chi^2 should be about as large as the number of degrees of freedom. If it is much larger, the points do not
+follow the law, and the error of the threshold is enlarged; the summary warns about this. Small codes can follow the law well and still cross
+at another place. So the summary also has the threshold without the smallest size: the difference of the two tells how far to trust
+the last digits. Take sizes of one kind. For the toric code, for example, even and odd sizes have curves of their own.
+
+**When there is none.** Instead of a threshold, the result can have a reason: the curves do not cross between the limits; they do not
+differ by more than chance explains, because the size makes no difference or there are too few shots; or they are too far from the law. Then `result.p`
+is not a number.
+
+**Files.** With `file="points.json"` a long run goes on where it was interrupted. Use a new file for every family, noise and decoder. Each point
+has a checksum of its circuit, the decoder, the post-selection and the number of rounds, and a file with points of something else is refused.
+
+**Per round.** With `rounds=lambda d: d`, all logical error rates are per round: the rate e at which an observable flips in one of r rounds, if it is wrong at the
+end with probability (1 − (1 − 2e)^r) / 2. For K observables that can fail, P per shot is 1 − (1 − q)^K, and the rate per round 1 − (1 − e)^K.
 
 ## Is it the right experiment?
 

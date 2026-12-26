@@ -29,18 +29,28 @@ block through them.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, Any
+
 import stim
 
 from .schedule import is_z_check, support
+from .tracking import Span
+
+if TYPE_CHECKING:
+    from .qeccircuit import StabCode
+
+Gate = tuple[Any, ...]  # a name and qubits
 
 
-def layers(ops):
+def layers(ops: Iterable[Gate]) -> list[list[Gate]]:
     """Put gates into layers, as early as possible, with one use per qubit and layer.
 
     Args:
         ops: Gates ``(name, qubit, ...)`` in the order of a serial circuit.
     """
-    result, free = [], {}  # free[q]: the first layer in which q has nothing to do
+    result: list[list[Gate]] = []
+    free: dict[int, int] = {}  # the first layer in which a qubit has nothing to do
     for op in ops:
         t = max(free.get(q, 0) for q in op[1:])
         if t == len(result):
@@ -50,9 +60,10 @@ def layers(ops):
     return result
 
 
-def append_layers(circuit, layered):
+def append_layers(circuit: stim.Circuit, layered: Iterable[Iterable[Gate]]) -> None:
+    """Append layers of gates ``(name, qubit, ...)`` to a circuit, with a TICK after each."""
     for layer in layered:
-        targets = {}
+        targets: dict[str, list[int]] = {}
         for name, *qubits in layer:
             targets.setdefault(name, []).extend(qubits)
         for name, qubits in targets.items():
@@ -60,13 +71,13 @@ def append_layers(circuit, layered):
         circuit.append("TICK")
 
 
-def append_records(circuit, name, records, *args):
+def append_records(circuit: stim.Circuit, name: str, records: Iterable[int], *args: int) -> None:
     """Append a DETECTOR or OBSERVABLE_INCLUDE on absolute measurement indices."""
     count = circuit.num_measurements
     circuit.append(name, [stim.target_rec(i - count) for i in records], *args)
 
 
-def _spread(first, last):
+def _spread(first: int, last: int) -> list[tuple[int, int]]:
     """CX gates that copy ancilla ``first`` to all others, by halves, in log depth.
 
     An X fault in between reaches a run of neighbours, as a fault on a bare ancilla does.
@@ -77,9 +88,10 @@ def _spread(first, last):
     return [(first, middle), *_spread(first, middle), *_spread(middle, last)]
 
 
-def ancilla_blocks(code):
+def ancilla_blocks(code: StabCode) -> list[list[int]]:
     """The ancillas of every check, root first."""
-    scheme, blocks, fresh = code.scheme.name, [], code.n + len(code.stabilizers)
+    scheme, fresh = code.scheme.name, code.n + len(code.stabilizers)
+    blocks: list[list[int]] = []
     for s, stab in enumerate(code.stabilizers):
         weight = len(stab) - stab.count("I")
         extra = {"FLAG": 1, "SHOR": weight - 1}.get(scheme, 0)
@@ -88,21 +100,23 @@ def ancilla_blocks(code):
     return blocks
 
 
-def _readout(code):
+def _readout(code: StabCode) -> str:
     return "M" if code.separate_reset else "MR"
 
 
-def _next_round(circuit, code, ancillas):
+def _next_round(circuit: stim.Circuit, code: StabCode, ancillas: list[int]) -> None:
     """After a round without reset, the next one starts with it."""
     if code.separate_reset:
         circuit.append("TICK")
         circuit.append("R", ancillas)
 
 
-def syndrome_round(code):
+def syndrome_round(code: StabCode) -> stim.Circuit:
     """One round of all checks, from the TICK in front of it to its flag detectors."""
     stabs, blocks = code.stabilizers, ancilla_blocks(code)
-    undo, couple, met = [], [], [0] * len(stabs)
+    prepared: list[Gate] = []
+    couple: list[list[Gate]] = []
+    met = [0] * len(stabs)
     for stab, block in zip(stabs, blocks):
         pairs = [(block[i], block[j]) for i, j in _spread(0, len(block))]
         if is_z_check(stab):
@@ -110,10 +124,11 @@ def syndrome_round(code):
             prepare = [("H", a) for a in block[1:]] + [("CX", b, a) for a, b in pairs]
         else:
             prepare = [("H", block[0])] + [("CX", *pair) for pair in pairs]
-        undo += reversed(prepare)
-    undo = layers(undo)
+        prepared += reversed(prepare)
+    undo = layers(prepared)
+    assert code._cx_schedule is not None  # StabCode plans it before this
     for layer in code._cx_schedule:
-        gates = []
+        gates: list[Gate] = []
         for pair in layer:
             q, s = min(pair), max(pair) - code.n
             # Shor: neighbours in the cat state are neighbours in the order of the gates.
@@ -133,7 +148,7 @@ def syndrome_round(code):
     return circuit
 
 
-def compile_memory(code):
+def compile_memory(code: StabCode) -> stim.Circuit:
     """Lower the memory IR with the Standard, Flag or Shor scheme."""
     from .qeccircuit import (
         DataMeasureInstruction,
@@ -180,23 +195,20 @@ def compile_memory(code):
     return circuit
 
 
-def independent(paulis):
+def independent(paulis: Iterable[str]) -> list[str]:
     """The Pauli strings that are not, up to a sign, a product of those before them."""
-    pivots, result = {}, []
-    for s in paulis:
-        xs, zs = stim.PauliString(s).to_numpy()
-        row = sum(int(b) << i for i, b in enumerate([*xs, *zs]))
-        while row:
-            pivot = row.bit_length() - 1
-            if pivot not in pivots:
-                pivots[pivot] = row
-                result.append(s)
-                break
-            row ^= pivots[pivot]
-    return result
+    span = Span()
+
+    def bits(pauli: str) -> int:
+        xs, zs = stim.PauliString(pauli).to_numpy()
+        return sum(int(b) << i for i, b in enumerate([*xs, *zs]))
+
+    return [s for s in paulis if span.add(bits(s))]
 
 
-def code_tableau(stabilizers, logicals, n):
+def code_tableau(
+    stabilizers: Sequence[str], logicals: Sequence[str], n: int
+) -> tuple[stim.Tableau, int]:
     """Check that stabilizers and k commuting logicals define a code of n qubits.
 
     Returns a tableau and the rank r of the stabilizers. ``z_output(i)``, i < r, are
@@ -220,7 +232,7 @@ def code_tableau(stabilizers, logicals, n):
     return stim.Tableau.from_stabilizers(map(stim.PauliString, generators)), rank
 
 
-def on_qubits(circuit, qubits):
+def on_qubits(circuit: stim.Circuit, qubits: Sequence[int]) -> stim.Circuit:
     """A copy of a circuit of gates and measurements with ``qubits[i]`` in place of qubit i."""
     copy = stim.Circuit()
     for op in circuit:
@@ -228,14 +240,14 @@ def on_qubits(circuit, qubits):
     return copy
 
 
-def bell_record_parity(pauli, x_records, z_records):
+def bell_record_parity(pauli: str, x_records: Sequence[int], z_records: Sequence[int]) -> list[int]:
     """The records whose parity is P(data) P*(resource) in a Bell measurement."""
     return [x_records[i] for i, p in enumerate(pauli) if p in "XY"] + [
         z_records[i] for i, p in enumerate(pauli) if p in "ZY"
     ]
 
 
-def compile_knill(code):
+def compile_knill(code: StabCode) -> stim.Circuit:
     """Teleport the block into a fresh one in every round.
 
     There are three blocks of n qubits, the data and the two halves of n Bell pairs, and an
@@ -250,7 +262,9 @@ def compile_knill(code):
     data, a, b = (list(range(j * n, (j + 1) * n)) for j in range(3))
     ancillas = list(range(3 * n, 3 * n + len(checks)))
     measure_checks = syndrome_round(code)[1:]  # without the TICK in front of it
-    visible, frames, known = code._visible(), [[] for _ in logicals], None
+    visible = code._visible()
+    frames: list[list[int]] = [[] for _ in logicals]
+    known = range(0)  # the outcomes of the checks in the last round
     circuit = stim.Circuit()
     circuit.append("R" + suffix, data)
     circuit.append("R", a + b + ancillas)
@@ -282,6 +296,6 @@ def compile_knill(code):
         parity = [first + q for q in support(checks[s])]
         append_records(circuit, "DETECTOR", [*parity, known[s]])
     for j, (frame, logical) in enumerate(zip(frames, logicals)):
-        records = frame + [first + q for q in support(logical)]
-        append_records(circuit, "OBSERVABLE_INCLUDE", records, j)
+        outcome = frame + [first + q for q in support(logical)]
+        append_records(circuit, "OBSERVABLE_INCLUDE", outcome, j)
     return circuit

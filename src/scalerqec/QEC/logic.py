@@ -267,6 +267,7 @@ class LogicalCircuit:
                     raise ValueError(f"{gone[0]} was measured: reset it before it is used again")
                 elif isinstance(gate, LogicalMeasure):
                     program.measure(now.pop(names[0]), "Z")
+                    fresh.discard(names[0])
                     continue
                 elif isinstance(gate, LogicalH):
                     program.h(now[names[0]])
@@ -352,16 +353,16 @@ class LogicalParser:
     def _read(self, line: str, circuit: LogicalCircuit) -> None:
         found = {kind: match for kind, r in _STATEMENTS.items() if (match := r.fullmatch(line))}
         if not found:
-            block = _BLOCK.fullmatch(line)
-            if block is None:
+            declared = _BLOCK.fullmatch(line)
+            if declared is None:
                 raise ValueError("this is not a statement of LogicQ.")
-            family, name, *numbers = block.groups()
+            family, name, *numbers = declared.groups()
             if family not in circuit._qec_type_names:
                 raise ValueError(f"the code family {family} is not declared.")
             circuit.add_block(CodeBlock(family, name, *map(int, numbers)))
             return
 
-        def qubit(name, index):
+        def qubit(name: str, index: str) -> tuple[CodeBlock, int]:
             if name not in circuit._blocks:
                 raise ValueError(f"there is no block {name}.")
             return circuit._blocks[name], int(index)

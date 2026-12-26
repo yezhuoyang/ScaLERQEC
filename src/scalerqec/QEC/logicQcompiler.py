@@ -41,6 +41,8 @@ from .qeccircuit import StabCode
 
 
 class LogicQIRType(Enum):
+    """The kinds of operations of LogicQIR."""
+
     QECCYCLE = 1
     TRANSVERSAL = 2
     LOGIC = 3
@@ -152,7 +154,9 @@ class LogicQIRProgram:
         Raises:
             ValueError: With the line, if it cannot be read.
         """
-        header, checks = None, []  # of the block that is being read
+        # of the block that is being read: its parameters and its name, and its checks
+        header: tuple[str, str] | None = None
+        checks: list[str] = []
         for number, line in enumerate(ir_string.splitlines(), 1):
             text = line.split("#")[0].strip()
             if not text:
@@ -165,7 +169,8 @@ class LogicQIRProgram:
                     match = _HEADER.fullmatch(text)
                     if match is None:
                         raise ValueError("a block starts with [[n,k,d,'scheme']] name {")
-                    *header, text = match.groups()
+                    parameters, name, text = match.groups()
+                    header = parameters, name
                 body, closed, rest = text.partition("}")
                 if rest.strip():
                     raise ValueError("there is something after the end of the block")
@@ -208,6 +213,7 @@ class LogicQIRProgram:
         self.code_blocks[name] = QECCodeBlock(name, code, scheme)
 
     def add_instruction(self, instruction: LogicQIRInstruction) -> None:
+        """Append an operation to the program."""
         self.instructions.append(instruction)
 
     def __repr__(self) -> str:
@@ -219,6 +225,8 @@ def _split(qubits: str) -> list[str]:
 
 
 class QStabIRType(Enum):
+    """The kinds of operations of QStabIR."""
+
     PROP = 0
     DECODE = 1
     CORRECT = 2
@@ -297,18 +305,26 @@ class _OneGate(QStabIRInstruction):
 
 
 class XInstruction(_OneGate):
+    """``X 0 , 1``: the gate X on physical qubits."""
+
     gate = QStabIRType.X
 
 
 class YInstruction(_OneGate):
+    """``Y 0 , 1``: the gate Y on physical qubits."""
+
     gate = QStabIRType.Y
 
 
 class ZInstruction(_OneGate):
+    """``Z 0 , 1``: the gate Z on physical qubits."""
+
     gate = QStabIRType.Z
 
 
 class HInstruction(_OneGate):
+    """``H 0 , 1``: the gate H on physical qubits."""
+
     gate = QStabIRType.H
 
 
@@ -330,6 +346,7 @@ class QStabIRProgram:
         self.instructions: list[QStabIRInstruction] = []
 
     def add_instruction(self, instruction: QStabIRInstruction) -> None:
+        """Append an operation to the program."""
         self.instructions.append(instruction)
 
     def __repr__(self) -> str:
@@ -360,15 +377,16 @@ class LogicQCompiler:
             self._first[name], self._cycles[name] = qubits, 0
             qubits += block.code.n
         self._result = QStabIRProgram()
-        rules = {
-            QECCycleInstruction: self._compile_qeccycle,
-            TransversalInstruction: self._compile_gate,
-            LogicInstruction: self._compile_gate,
-            MeasureInstruction: self._compile_measure,
-        }
         for instruction in logicalQIRprogram.instructions:
             try:
-                rules[type(instruction)](instruction)
+                if isinstance(instruction, QECCycleInstruction):
+                    self._compile_qeccycle(instruction)
+                elif isinstance(instruction, (TransversalInstruction, LogicInstruction)):
+                    self._compile_gate(instruction)
+                elif isinstance(instruction, MeasureInstruction):
+                    self._compile_measure(instruction)
+                else:
+                    raise NotImplementedError("This is no operation of LogicQIR.")
             except (ValueError, NotImplementedError) as error:
                 raise type(error)(f"'{instruction!r}': {error}") from None
         return self._result

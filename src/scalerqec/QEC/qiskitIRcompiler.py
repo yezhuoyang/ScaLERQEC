@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from qiskit import QuantumCircuit
@@ -31,7 +31,8 @@ class qiskitIRCompiler:
             ImportError: If Qiskit is not installed.
             RuntimeError: If the code is not compiled.
         """
-        if not code.is_circuit_compiled():
+        compiled = code.stimcirc
+        if compiled is None:
             raise RuntimeError("Compile the code first: code.construct_circuit().")
         try:
             from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
@@ -40,13 +41,14 @@ class qiskitIRCompiler:
                 "This needs the package qiskit: pip install scalerqec[qiskit]"
             ) from error
 
-        circuit = code.stimcirc.without_noise().flattened()
+        circuit = compiled.without_noise().flattened()
         data = QuantumRegister(code.n, name="data")
         anc = QuantumRegister(circuit.num_qubits - code.n, name="anc")
         c = ClassicalRegister(circuit.num_measurements, name="c")
         result, measured = QuantumCircuit(data, anc, c), 0
         qubits = [*data, *anc]
-        detectors, observables = [], []
+        detectors: list[dict[str, Any]] = []
+        observables: list[dict[str, Any]] = []
         for op in circuit:
             name, targets = op.name, [t.value for t in op.targets_copy()]
             if name == "TICK":

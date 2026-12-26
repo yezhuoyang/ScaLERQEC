@@ -11,7 +11,8 @@ from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
-sys.path.insert(0, str(ROOT / "src"))
+if list((ROOT / "src/scalerqec").glob("_engine.*")):  # otherwise the installed package is documented
+    sys.path.insert(0, str(ROOT / "src"))
 
 project = "ScaLERQEC"
 author = "John Zhuoyang Ye and the ScaLERQEC contributors"

@@ -316,6 +316,45 @@ def test_other_gates():
     assert p.flows() == flows
 
 
+def test_a_qubit_can_be_there_twice_in_one_instruction():
+    """Stim makes one instruction of equal lines, and the second gate acts after the first one."""
+    p, qubits = Program(), " ".join(map(str, range(7)))
+    a = p.block(codes.color_code(3))
+    p.idle(1)
+    same = ["X_q0 -> X_q0", "Z_q0 -> Z_q0"]
+    p.apply(f"H {qubits}\nH {qubits}", a)  # the identity
+    p.idle(1)
+    assert p.flows() == same
+    p.apply(f"S {qubits}\nS {qubits}", a)  # Z, which changes only signs
+    p.idle(1)
+    assert p.flows() == same
+    p.apply("CZ 0 1 1 2 2 0 0 1 1 2 2 0", a)
+    p.idle(1)
+    assert p.flows() == same
+    assert str(p.circuit()).count("CZ") == 6  # every pair has a qubit of the one before it
+
+
+def test_a_program_without_rounds():
+    """An ancilla that no round uses is not in the circuit, so it is in no part."""
+    p = Program()
+    a, b = blocks(p, (codes.surface_code(3), "0"), (codes.surface_code(3), "0"))
+    p.cx(a, b)
+    p.measure(a, "Z")
+    p.measure(b, "Z")
+    assert p.parts == {"q0": a.qubits.tolist(), "q1": b.qubits.tolist()}
+    assert len(p.circuit().get_final_qubit_coordinates()) == 18
+
+
+def test_a_program_with_nothing_to_test():
+    p = Program()
+    a = p.block(codes.surface_code(3), "0")
+    p.idle(1)
+    p.measure(a, "X")
+    for some in p, Program():
+        with pytest.raises(ValueError, match="this program has nothing to test"):
+            logical_error_rate(some, noise=SD6)
+
+
 def test_what_is_no_logical_operation_is_refused():
     p = Program()
     a, b, c = blocks(
@@ -405,6 +444,47 @@ def test_surgery_of_surface_codes(kind, flows):
     )
     assert distance(p) == 3
     assert "MPP" in str(p.logical)
+
+
+@pytest.mark.parametrize("kind", "XZ")
+def test_surgery_of_surface_codes_without_a_schedule(kind):
+    """While they are joined, they have the schedule of `surface_code`."""
+    code = codes.surface_code(3)
+    turned = CheckMatrices(code.hz, code.hx, code.schedule[::-1])
+    for one in code, turned:
+        plain, operator = CheckMatrices(one.hx, one.hz), one.logicals["XZ".index(kind)][0]
+        wanted = joined(kind, [one, one], [operator] * 2).code
+        found = joined(kind, [plain, plain], [operator] * 2).code
+        assert all(np.array_equal(a, b) for a, b in zip(found.schedule, wanted.schedule))
+        p = Program()
+        a, b = blocks(p, (plain, None), (one, None))
+        p.idle(1)
+        p.surgery(2 * kind, a, b, rounds=3)
+        p.idle(1)
+        assert len(p.flows()) == 4  # the circuit is proved for this
+
+
+def test_a_surgery_of_x_and_z_between_two_hadamards():
+    p = Program()
+    a, b = blocks(p, (codes.surface_code(3), None), (codes.surface_code(3), None))
+    p.idle(3)
+    p.h(a)
+    p.surgery("ZZ", a, b, rounds=3)
+    p.h(a)
+    p.idle(3)
+    assert "X_q0*Z_q1 -> 1" in p.flows() and distance(p) == 3
+
+
+def test_a_strip_between_three_blocks_needs_two_columns_for_each_fault():
+    def with_strip(width):
+        p = Program()
+        some = blocks(p, *[(codes.surface_code(3), None)] * 3)
+        p.idle(1)
+        p.surgery("ZZZ", *some, rounds=3, width=width)
+        p.idle(1)
+        return distance(p)
+
+    assert [with_strip(width) for width in (1, 3, None)] == [1, 2, 3]
 
 
 def test_a_cnot_by_two_surgeries():
@@ -651,6 +731,28 @@ def certain_sums(circuit):
             observables[int(op.gate_args_copy()[0])] ^= records
         n += op.num_measurements
     return [*detectors, *observables.values()]
+
+
+@pytest.mark.parametrize("letter", "ZX")
+@pytest.mark.parametrize("detect", [True, False])
+def test_a_check_of_an_input_that_a_surgery_has_measured(letter, detect):
+    """After a ZZ surgery with a block in the state 0, the outcomes tell Z of the input. A check of
+    Z has a certain outcome then, although no logical operator of the program alone says so.
+    """
+    p, code = Program(), codes.surface_code(3)
+    a, b = p.block(code), p.block(code, "0")
+    p.surgery("ZZ", a, b, rounds=3)
+    p.check(letter, a, detect=detect)
+    p.idle(1)
+    circuit = p.circuit()
+    assert circuit.detector_error_model().num_detectors == circuit.num_detectors
+
+
+def test_a_block_that_never_was_in_the_code_is_no_bug_of_the_package():
+    p = Program()
+    p.measure(p.block(codes.surface_code(3), "S"), "Z")
+    with pytest.raises(ValueError, match="q0 begin in states of their own, and only a round"):
+        p.circuit()
 
 
 def independent(numbers):

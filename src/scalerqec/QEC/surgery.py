@@ -40,7 +40,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 
 from ..bp_osd import BpOsd
 from .families import surface_code
-from .ldpc import CheckMatrices, Matrix, _binary, _integers
+from .ldpc import CheckMatrices, Matrix, Schedule, _array, _binary, _integers
 from .tracking import Span
 
 
@@ -67,8 +67,8 @@ def joined(
     """The codes, joined so that the product of these logical operators of the kind "X" or "Z", one
     for each code, is a product of checks.
     """
-    pieces = [_grid(code, kind) for code in codes]
-    if None in pieces:
+    pieces = [grid for code in codes if (grid := _grid(code, kind)) is not None]
+    if len(pieces) < len(codes):
         if width is not None:
             raise ValueError("only between surface codes there is a strip with a width")
         return _by_graph(kind, codes, operators)
@@ -94,17 +94,17 @@ def by_region(
     that is wanted.
     """
     size, same = sum(code.n for code in codes), "XZ".index(kind)
-    places = np.arange(size) if places is None else np.asarray(places)
+    first = np.arange(size) if places is None else _array(places)
     if (
-        places.shape != (size,)
-        or not np.issubdtype(places.dtype, np.integer)
-        or len({*places.tolist()} & {*range(region.n)}) < size
+        first.shape != (size,)
+        or not np.issubdtype(first.dtype, np.integer)
+        or len({*first.tolist()} & {*range(region.n)}) < size
     ):
         raise ValueError(
             f"places must have a different number below {region.n} for each of the {size} data "
             "qubits of the blocks: which qubit of the region it is"
         )
-    order = np.append(places, np.setdiff1d(np.arange(region.n), places))
+    order = np.append(first, np.setdiff1d(np.arange(region.n), first))
     checks = [np.asarray(h)[:, order].astype(np.uint8) for h in region[:2]]
     before = [block_diag(*(code[z] for code in codes)).astype(np.uint8) for z in (0, 1)]
     (product,) = _integers(np.concatenate(operators)[None])
@@ -125,19 +125,15 @@ def by_region(
             f"this region measures more than the product: also {'ZX'[same]} on the qubits "
             f"{_ones(more[0])} of the blocks"
         )
-    old, owner = (
-        [],
-        [
-            [(i, j + z * len(code.hx)) for i, code in enumerate(codes) for j in range(len(code[z]))]
-            for z in (0, 1)
-        ],
-    )
-    for z in (0, 1):  # a check that is the same on the old qubits keeps its ancilla
-        known = {row.tobytes(): who for row, who in zip(before[z], owner[z])}
+    old: list[tuple[int, int]] = []
+    for z, owner in enumerate(_owners(codes)):
+        # a check that is the same on the old qubits keeps its ancilla
+        known = {row.tobytes(): who for row, who in zip(before[z], owner)}
         old += [known.pop(row[:size].tobytes(), (-1, 0)) for row in checks[z]]
-    schedule = (
-        None if region.schedule is None else tuple(np.asarray(s)[:, order] for s in region.schedule)
-    )
+    schedule = None
+    if region.schedule is not None:
+        steps_x, steps_z = region.schedule
+        schedule = steps_x[:, order], steps_z[:, order]
     positions = (
         None
         if region.positions is None
@@ -145,7 +141,17 @@ def by_region(
             [np.asarray(region.positions)[: region.n][order], region.positions[region.n :]]
         )
     )
-    return Joined(CheckMatrices(*checks, schedule, positions), region.n - size, old)
+    return Joined(CheckMatrices(checks[0], checks[1], schedule, positions), region.n - size, old)
+
+
+def _owners(codes: Sequence[CheckMatrices]) -> tuple[list[tuple[int, int]], ...]:
+    """For all X checks and for all Z checks of these codes: which code it belongs to, and its number
+    among the checks of this code, X checks first.
+    """
+    return (
+        [(i, j) for i, code in enumerate(codes) for j in range(len(code.hx))],
+        [(i, len(code.hx) + j) for i, code in enumerate(codes) for j in range(len(code.hz))],
+    )
 
 
 def _ones(v: int) -> list[int]:
@@ -192,10 +198,7 @@ def lightest(
 def _by_graph(kind: str, codes: Sequence[CheckMatrices], operators: Sequence[Matrix]) -> Joined:
     same = "XZ".index(kind)
     checks = [block_diag(*(code[z] for code in codes)).astype(np.uint8) for z in (0, 1)]
-    old = [
-        [(i, j + z * len(code.hx)) for i, code in enumerate(codes) for j in range(len(code[z]))]
-        for z in (0, 1)
-    ]
+    old = _owners(codes)
     light = [lightest(code, kind, operator) for code, operator in zip(codes, operators)]
     vertices = np.flatnonzero(np.concatenate(light))
     shared = checks[1 - same][:, vertices]
@@ -234,8 +237,8 @@ def _by_graph(kind: str, codes: Sequence[CheckMatrices], operators: Sequence[Mat
             np.pad(_binary(cycles, len(edges)), ((0, 0), (stars.shape[1] - len(edges), 0))),
         ]
     )
-    old[same] += [(-1, 0)] * len(stars)
-    old[1 - same] += [(-1, 0)] * len(cycles)
+    old[same].extend([(-1, 0)] * len(stars))
+    old[1 - same].extend([(-1, 0)] * len(cycles))
     return Joined(CheckMatrices(*checks), len(edges), old[0] + old[1])
 
 
@@ -393,6 +396,17 @@ def _shape(code: CheckMatrices) -> tuple[int, int, bool] | None:
     return None
 
 
+def _schedule(code: CheckMatrices) -> Schedule:
+    """The schedule of a surface code. One without a schedule gets that of `surface_code`."""
+    if code.schedule is not None:
+        return code.schedule
+    shape = _shape(code)
+    assert shape is not None
+    height, _, swapped = shape
+    x, z = _schedule(_rectangle(code.n, height))
+    return (z, x) if swapped else (x, z)
+
+
 def quarter_turn(code: CheckMatrices) -> tuple[CheckMatrices, Matrix]:
     """The surface code with the checks of this one after a turn by 90 degrees, and the order of its
     data qubits. One that is not rotated is mirrored.
@@ -417,7 +431,7 @@ def quarter_turn(code: CheckMatrices) -> tuple[CheckMatrices, Matrix]:
     turns = 1 if width % 2 else -1
     code = _rectangle(code.n, width)
     return CheckMatrices(code.hx, code.hz, code.schedule) if swapped else CheckMatrices(
-        code.hz, code.hx, code.schedule[::-1]
+        code.hz, code.hx, _schedule(code)[::-1]
     ), np.rot90(np.arange(code.n).reshape(height, width), turns).ravel()
 
 
@@ -479,8 +493,11 @@ def _by_strip(
                 return _by_strip(kind, codes, pieces, some)
             except ValueError:
                 pass
+        raise ValueError("no strip of new qubits fits between these blocks")
     at: dict[tuple[int, int], int] = {}  # place -> data qubit
-    ends, offset, first, edges = [0, 0], 0, [], set()
+    ends, offset = [0, 0], 0
+    first: list[int] = []
+    edges: set[int] = set()
     for i, (grid, parity) in enumerate(pieces):
         side = i % 2
         column = width if side else -grid.shape[1]
@@ -530,7 +547,7 @@ def _by_strip(
     # checks of the kind, and the others
     old: list[list[tuple[dict[int, int], tuple[int, int]]]] = [[], []]
     for i, code in enumerate(codes):
-        for z, steps in enumerate(code.schedule):
+        for z, steps in enumerate(_schedule(code)):
             for j, row in enumerate(steps):
                 old[z != which].append(
                     (
@@ -552,8 +569,8 @@ def _by_strip(
     matrices = []
     for checks in kinds:
         matrix = np.zeros((len(checks), offset + len(new)), np.int32)
-        for row, (check, _) in zip(matrix, checks):
-            row[list(check)] = list(check.values())
+        for line, (check, _) in zip(matrix, checks):
+            line[list(check)] = list(check.values())
         matrices.append(matrix)
     order = (0, 1) if kind == "X" else (1, 0)
     hx, hz = (matrices[i] for i in order)

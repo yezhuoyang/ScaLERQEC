@@ -52,8 +52,8 @@ M 0 1 2
 `apply` returns a new circuit and keeps all noise that is already there. So apply a model once, to a
 circuit without noise (`circuit.without_noise()` removes it).
 
-Circuits with T gates are fine, too. A `stim.Circuit` cannot have the instruction `T`, but it can have the tags `S[T]` and `S_DAG[T]`, which all functions of this package read as T gates. In a text or a file for
-`logical_error_rate(text, noise=...)`, write `T 0 1` and `T_DAG 2` if you like. An operation with the tag `ideal`, such as `MPP[ideal] X0*X1` or `S[T ideal] 0`, gets no noise, and nothing is idle while it happens. This is for the perfect measurement at the end of a test.
+Circuits with T gates are fine, too. A `stim.Circuit` cannot have the instruction `T`, but it can have the tags `S[T]` and `S_DAG[T]`. `logical_error_rate`, `Scaler`, [`scalerqec.leakage`](leakage.md), `cost`, `with_cz` and the noise models read them as T gates.
+All other functions need a Clifford circuit and refuse these tags. In a text or a file for `logical_error_rate(text, noise=...)`, write `T 0 1` and `T_DAG 2` if you like. An operation with the tag `ideal`, such as `MPP[ideal] X0*X1` or `S[T ideal] 0`, gets no noise, and nothing is idle while it happens. This is for the perfect measurement at the end of a test.
 
 | Class | Purpose | Source |
 |---|---|---|
@@ -173,8 +173,9 @@ noise = CustomNoiseModel(
 print(noise.apply(ideal))
 ```
 
-`FLIP(p)` is the Pauli error that a reset or a measurement notices. A channel for one qubit hits every qubit of an operation. An
-operation without a rule is an error, so that none is forgotten: write `""` if it has no noise.
+`FLIP(p)` is the Pauli error that a reset or a measurement in one basis notices. Gates and `MPP` have no such error, so name the Pauli there. A channel for one qubit hits
+every qubit of an operation. An operation without a rule is an error, so that none is forgotten: write `""` if it has no noise. `MR` is a measurement and a reset, and needs a
+rule for both, or one for its name. Heralded errors cannot be here, because they add results to the circuit: see "All other kinds" below.
 
 ## What TICKs mean
 

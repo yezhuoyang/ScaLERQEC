@@ -25,7 +25,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .ldpc import CheckMatrices, Matrix, _binary, _integers
+from .ldpc import CheckMatrices, Matrix, _array, _binary, _integers
 from .surgery import _shape, fill, lightest
 from .tracking import Span
 
@@ -94,19 +94,19 @@ def growth(
         logicals: Logical operators of the old code, if others are wanted than
             `CheckMatrices.logicals`.
     """
-    places = _corner(old, new) if places is None else np.asarray(places)
+    at = _corner(old, new) if places is None else _array(places)
     if (
-        places.shape != (old.n,)
-        or len({*places.tolist()}) < old.n
-        or not np.isin(places, np.arange(new.n)).all()
+        at.shape != (old.n,)
+        or len({*at.tolist()}) < old.n
+        or not np.isin(at, np.arange(new.n)).all()
     ):
         raise ValueError(
             f"places must have a different number of the {new.n} qubits of the new code for each "
             f"of the {old.n} qubits of the old one"
         )
-    inside = np.isin(np.arange(new.n), places)
-    start = tuple(_put(rows, places, new.n) for rows in logicals or old.logicals)
-    checks = _put(old.hx, places, new.n), _put(old.hz, places, new.n)
+    inside = np.isin(np.arange(new.n), at)
+    start = tuple(_put(rows, at, new.n) for rows in logicals or old.logicals)
+    checks = _put(old.hx, at, new.n), _put(old.hz, at, new.n)
     fresh = np.flatnonzero(~inside)
     if (
         np.array_equal(new.hx, new.hz)
@@ -116,7 +116,7 @@ def growth(
         ways = [(fresh[:0], fresh[:0], pairs)]
     else:
         ways = []
-    ways.append((*_letters(old, new, places, checks, inside), np.zeros((0, 2), int)))
+    ways.append((*_letters(old, new, at, checks, inside), np.zeros((0, 2), int)))
     for x, z, pairs in ways:
         together = _units(pairs, new.n)
         known = [
@@ -134,7 +134,7 @@ def growth(
                 for span in [Span(_integers(group))]
                 for row in _integers(rows)
             )
-            return Growth(places, x, z, pairs, (carry[0], carry[1]), certain)
+            return Growth(at, x, z, pairs, (carry[0], carry[1]), certain)
     raise ValueError(
         "the logical qubits do not survive this growth: no logical operator of the new code "
         "continues one of the old code"
