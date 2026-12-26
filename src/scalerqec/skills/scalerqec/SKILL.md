@@ -25,6 +25,7 @@ If the command is missing: `pip install "scalerqec[mcp]"`, or use `python -m sca
 ## The loop
 
 1. **Check** every circuit that you wrote or changed. It takes seconds, and saves you from optimizing the wrong thing.
+   With `--code` it also says if the circuit has a smaller distance than the code, and which ancillas have their gates in a bad order.
 2. **Diagnose** the design you have. Keep the details with `--save`.
 3. **Change one thing** that the diagnosis points to: the order of the gates, the code, the decoder, the noise budget, the post-selection.
 4. **Compare** old and new. Believe the verdict, not two numbers that look different.

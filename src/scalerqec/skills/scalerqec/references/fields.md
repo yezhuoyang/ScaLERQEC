@@ -106,6 +106,7 @@ The files themselves are described in docs/diagnosis.md of the repository. They 
 | `decoder` | `name`, `reason`, `warnings` |
 | `distance` | `circuit`: the smallest number of faults that make a logical error, as [lower limit, upper limit]; `code`: the same for the errors of data qubits alone |
 | `smallest_error` | such a set of faults, in words. Only if it can be found by matching |
+| `hooks` | only if there are any: the faults of `smallest_error` on an `ancilla` that the gates after them take to several data qubits (`spreads_to`), and the `order` in which this ancilla meets its data qubits |
 | `missing_detectors` | only if there are any: `DETECTOR` lines for the end of the circuit. These sums of outcomes are certain without noise, faults can flip them, and no detector compares them. They are a problem if fewer faults make a logical error without them, else a note |
 | `code`, `same_as` | with `--code`: `right` and `reason`. With `--same-as`: `same` and `reason` |
 

@@ -462,8 +462,8 @@ def _files(
     }
 
 
-def _checks(places: Places, qubits: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """The order in which every ancilla meets its data qubits, in the second round if there is one."""
+def _orders(places: Places) -> dict[int, dict[int, list[int]]]:
+    """The order in which every ancilla meets its data qubits, for every round."""
     met: dict[int, dict[int, list[int]]] = defaultdict(lambda: defaultdict(list))
     tick = 0
     for op in places.circuit:
@@ -474,9 +474,14 @@ def _checks(places: Places, qubits: Sequence[Mapping[str, Any]]) -> list[dict[st
                 for a, b in (pair, pair[::-1]):
                     if a.is_qubit_target and b.is_qubit_target and "check" in places.roles[a.value]:
                         met[a.value][int(places.rounds[tick])].append(b.value)
+    return met
+
+
+def _checks(places: Places, qubits: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The order in which every ancilla meets its data qubits, in the second round if there is one."""
     known = {row["id"]: row for row in qubits}
     rows = []
-    for q, rounds in met.items():
+    for q, rounds in _orders(places).items():
         order = rounds[sorted(rounds)[min(1, len(rounds) - 1)]]
         own = known[q]
         rows.append(
@@ -1714,10 +1719,13 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
     if found is None:
         return
     result["distance"] = {"circuit": [*found]}
+    smallest: list[stim.ExplainedError] = []
     with suppress(ValueError):  # matching cannot see all errors of this circuit
         smallest = model.shortest_graphlike_error(canonicalize_circuit_errors=True)
-        if len(smallest) == found[1]:
-            result["smallest_error"] = [_where(error) for error in smallest]
+    if smallest and len(smallest) == found[1]:
+        result["smallest_error"] = [_where(error) for error in smallest]
+        if spreading := _hooks(smallest, places):
+            result["hooks"] = spreading
     if found[1] == 1:
         problems.append(
             "One fault alone makes a logical error that no detector sees. The distance is 1."
@@ -1733,7 +1741,15 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
             f"The code has the distance {own[0]}{more}, but {few} in the circuit can make a "
             "logical error."
         )
-        if "missing_detectors" not in result:
+        if hooks := result.get("hooks"):
+            names = [str(hook["ancilla"]) for hook in hooks]
+            text += (
+                f" There, {_faults_on(names)} to two data qubits or more, see hooks. Give "
+                f"{'these ancillas' if len(names) > 1 else 'this ancilla'}, and those like "
+                f"{'them' if len(names) > 1 else 'it'}, another order of the gates: the last data "
+                "qubits must not lie along the logical operator. The guide `design` shows how."
+            )
+        elif "missing_detectors" not in result:
             text += (
                 " Often the reason is a fault on an ancilla that spreads to several data qubits. "
                 "Then another order of the gates helps: the section checks of a diagnosis shows it "
@@ -1809,6 +1825,49 @@ def _forgot(
     ), True
 
 
+def _faults_on(names: Sequence[str]) -> str:
+    if len(names) == 1:
+        return f"the fault on the ancilla {names[0]} spreads"
+    return f"the faults on the ancillas {', '.join(names[:-1])} and {names[-1]} spread"
+
+
+def _hooks(errors: Sequence[stim.ExplainedError], places: Places) -> list[dict[str, Any]]:
+    """The faults on ancillas that hit several data qubits in the end, because of the gates that
+    come after them.
+    """
+    orders, found = _orders(places), {}
+    for error in errors:
+        place = error.circuit_error_locations[0]
+        fault = {t.gate_target.value: t.gate_target.pauli_type for t in place.flipped_pauli_product}
+        for q in fault:
+            if q not in orders or q in found:
+                continue
+            reached = _carried(places, q, fault, place.tick_offset)
+            if len(reached) > 1:
+                order = orders[q][int(places.rounds[place.tick_offset])]
+                found[q] = {"ancilla": q, "order": order, "spreads_to": reached}
+    return [*found.values()]
+
+
+def _carried(places: Places, ancilla: int, fault: Mapping[int, str], start: int) -> list[int]:
+    """The data qubits that a fault in this time step has hit when the ancilla is measured."""
+    pauli, tick = stim.PauliString(places.number), 0
+    for q, letter in fault.items():
+        pauli[q] = letter
+    for op in places.circuit:
+        tick += op.name == "TICK"
+        gate = stim.gate_data(op.name)
+        if tick <= start:
+            continue
+        if gate.is_unitary:
+            pauli = pauli.after(op)
+        elif (gate.produces_measurements or gate.is_reset) and any(
+            t.value == ancilla for t in op.targets_copy() if not t.is_combiner
+        ):
+            break
+    return [q for q in pauli.pauli_indices() if places.roles[q] == "data"]
+
+
 def _where(error: stim.ExplainedError) -> str:
     """One of the faults of a logical error in words."""
     place = error.circuit_error_locations[0]
@@ -1864,6 +1923,12 @@ def _checked(result: Mapping[str, Any]) -> str:
         lines += [f"    and {len(missing) - 12} more (see --json)"] * (len(missing) > 12)
     if "smallest_error" in result:
         lines.append("  the smallest logical error: " + "; ".join(result["smallest_error"]))
+    for hook in result.get("hooks", []):
+        lines.append(
+            f"    there, the fault on the ancilla {hook['ancilla']} spreads to the data qubits "
+            f"{', '.join(map(str, hook['spreads_to']))}: the order of its gates is "
+            f"{', '.join(map(str, hook['order']))}"
+        )
     lines += [f"  {result[name]['reason']}" for name in ("code", "same_as") if name in result]
     return "\n".join([*lines, *(f"  note: {note}" for note in result["notes"])])
 

@@ -816,10 +816,14 @@ def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
         and len(result["smallest_error"]) == 2
     )
     assert (
-        any("another order of the gates helps" in x for x in result["notes"])
+        any("another order of the gates" in x for x in result["notes"])
         and "the smallest logical error: " in result["text"]
     )
+    for hook in result["hooks"]:  # the last two of an ancilla are neighbours along the operator
+        assert sorted(hook["order"][-2:]) == hook["spreads_to"]
+        assert f"on the ancilla {hook['ancilla']} spreads to the data qubits" in result["text"]
     good = tasks.check(schedules[0], code="surface_code(3)", same_as=schedules[1])
+    assert "hooks" not in good
     assert (
         good["distance"]["circuit"] == [3, 3]
         and good["same_as"]["same"] is False
