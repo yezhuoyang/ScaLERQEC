@@ -58,7 +58,7 @@ Plots that compare with a paper show the published numbers as open circles. Wher
 | 5. [Yoked surface codes](papers/05_yoked_codes.ipynb) | a code on top of codes | [2312.04522](https://arxiv.org/abs/2312.04522) | 3 min |
 | 11. [Bicycle codes](papers/11_bicycle_codes.ipynb) | codes from two polynomials, and what the decoder does to a logical error rate | [2308.07915](https://arxiv.org/abs/2308.07915), [2406.18655](https://arxiv.org/abs/2406.18655), [2406.19151](https://arxiv.org/abs/2406.19151) | 4 min |
 | 13. [Product codes](papers/13_product_codes.ipynb) | hypergraph products and lifted products, and how to be sure that it is the right code | [2308.08648](https://arxiv.org/abs/2308.08648), [2407.18490](https://arxiv.org/abs/2407.18490) | 3 min |
-| 13b. [Mitten codes](papers/13b_mitten_codes.ipynb) | products over a group that does not commute | [2607.28795](https://arxiv.org/abs/2607.28795) | 4 min |
+| 13b. [Mitten codes](papers/13b_mitten_codes.ipynb) | products over a group that does not commute | [2607.28795](https://arxiv.org/abs/2607.28795) | 5 min |
 | **Decoders** | | | |
 | 7. [Color codes](papers/07_color_codes.ipynb) | a decoder of your own in 50 lines | [2404.07482](https://arxiv.org/abs/2404.07482), [2312.08813](https://arxiv.org/abs/2312.08813) | 3 min |
 | 12. [Sliding windows](papers/12_sliding_windows.ipynb) | decoding while the experiment is still running | [2403.18901](https://arxiv.org/abs/2403.18901) | 3 min |
