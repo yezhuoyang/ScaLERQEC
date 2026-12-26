@@ -12,11 +12,11 @@ import stim
 
 from scalerqec import Program, SD6NoiseModel, codes, diagnose, logical_error_rate
 from scalerqec.auto import Answer
-from scalerqec.diagnosis import CORES, Diagnosis, _ends, _percent
+from scalerqec.diagnosis import CORES, Diagnosis, Part, _clear, _ends, _part, _percent, _possible
 from scalerqec.inputs import experiment
 from scalerqec.places import Places
 from scalerqec.rare.exact import Exact
-from scalerqec.rare.failures import failing_shots, kept_shots
+from scalerqec.rare.failures import Sample, failing_shots, kept_shots
 from scalerqec.rare.strata import TooLittleTime
 from tests.test_rare.small import Lookup, coin_toss, exclusive, repetition, surface
 
@@ -171,15 +171,26 @@ def test_patterns_say_what_really_fails():
     circuit = report.places.circuit
     for pattern in report.patterns[:10]:
         assert sum(pattern.kinds.values()) == pattern.size
-        faults, detectors, share = pattern.examples[0]
-        assert len(faults) == pattern.size and 0 < share <= pattern.share
-        fired, flipped = happens(circuit, faults)
+        example = pattern.examples[0]
+        assert len(example.faults) == pattern.size and 0 < example.share <= pattern.share
+        fired, flipped = happens(circuit, example.faults)
         wrong = e.decoder.mistakes(
             np.packbits(fired, bitorder="little")[None],
             np.packbits(flipped, bitorder="little")[None],
         )
-        assert tuple(np.flatnonzero(fired).tolist()) == detectors
-        assert wrong[0, 0] == 1 and pattern.observables == (0,)
+        assert tuple(np.flatnonzero(fired).tolist()) == example.detectors
+        assert wrong[0, 0] == 1 and pattern.observables == (0,) == example.observables
+
+
+def test_patterns_of_many_observables_do_not_split():
+    """A code with 2 observables: a kind of failure stays one, whichever of them is wrong."""
+    e = experiment(codes.toric_code(3).memory(2), noise=SD6NoiseModel(0.005))
+    report = diagnose(e, seconds=5)
+    kinds = [tuple(sorted(p.kinds.items())) for p in report.patterns]
+    assert len(kinds) == len(set(kinds))
+    assert any(len(p.observables) > 1 for p in report.patterns)
+    for pattern in report.patterns:
+        assert {k for x in pattern.examples for k in x.observables} <= {*pattern.observables}
 
 
 def test_rare_failures_have_the_same_law():
@@ -482,3 +493,112 @@ def test_the_ends_of_an_experiment_are_pointed_out():
 
 def test_errors_are_easy_to_read():
     assert [_percent(x) for x in (0.004, 0.02, 0.0949, 0.12, 0.5)] == ["0.4", "2", "9", "12", "50"]
+
+
+def test_parts_are_easy_to_read():
+    assert [_part(x) for x in (1.0, 0.9999, 0.996, 0.47, 0.012, 0.0021, 0.00004)] == [
+        "100",
+        "more than 99",
+        "more than 99",
+        "47",
+        "1",
+        "0.2",
+        "0.004",
+    ]
+
+
+class Known:
+    """As much of a diagnosis as `_clear` and `_possible` look at."""
+
+    def __init__(self, effective, smallest=0):
+        self.sample = type("Sample", (), {"effective": effective})
+        self.smallest = ((None,) * smallest, (0,))
+        self.answer = type("Answer", (), {"postselect": ()})
+
+
+def test_sentences_have_the_right_number():
+    assert "another decoder might correct 1 fault." in _possible(Known(100, 3), 1)
+    assert "another decoder might correct 2 faults." in _possible(Known(100, 5), 2)
+    assert " 1 fault can be a logical error" in _possible(Known(100, 1), 1)
+    assert " 3 faults can be a logical error" in _possible(Known(100, 3), 2)
+
+
+def test_a_small_sample_names_no_qubit():
+    """The same powers mean something with 5000 shots and nothing with 40."""
+
+    def part(name, power, error=0.01):
+        return Part(name, 0.01, power, error, power, power)
+
+    parts = [part(str(q), 0.1) for q in range(8)] + [part("8", 0.4)]
+    assert [x.name for _, x in _clear(Known(5000), parts, 2)] == ["8"]
+    assert _clear(Known(40), parts, 2) == []
+    assert _clear(Known(5000), [*parts[:8], part("8", 0.4, 0.1)], 2) == []
+    assert _clear(Known(5000), [*parts[:8], part("8", 0.14)], 2) == []
+
+
+def test_splitting_does_not_claim_more_shots_than_it_has():
+    """Shots with common ancestors: a hundred copies of each of 16 shots are 16 shots."""
+    rng = np.random.default_rng(0)
+    copies = np.repeat(rng.integers(1, 9, 16), 100)
+    fresh = rng.integers(1, 9, 1600)
+
+    def sample(counts, method):
+        family = np.repeat(np.arange(16), 100)
+        events = np.zeros(counts.sum(), np.uint32)
+        return Sample(events, counts, None, np.full(1600, 1 / 1600), family, method)
+
+    assert 8 < sample(copies, "splitting").effective < 32
+    assert sample(fresh, "splitting").effective > 400
+    assert np.isclose(sample(fresh, "monte_carlo").effective, 1600)
+
+
+@pytest.fixture(scope="module")
+def five():
+    """A circuit with the same noise everywhere, instruction by instruction."""
+    return SD6NoiseModel(0.003).apply(codes.surface_code(5).memory(5)).flattened()
+
+
+def text(circuit):
+    return " ".join(diagnose(circuit, seconds=8).findings)
+
+
+def test_equal_noise_names_nothing(five):
+    assert not re.search("Some (qubits|pairs)|Round|Step", text(five))
+
+
+def test_a_block_that_matters_more_has_no_bad_qubits():
+    """All failures come from one of two blocks. That is no difference between its qubits."""
+    p = Program()
+    a, b = p.block(codes.surface_code(3), "0"), p.block(codes.surface_code(3), "+")
+    p.surgery("ZZ", a, b, rounds=3)
+    p.measure(a, "Z")
+    p.measure(b, "X")
+    report = diagnose(p, noise=SD6NoiseModel(0.003), seconds=4)
+    assert report.blocks[0].share > 0.8
+    assert not re.search("Some (qubits|pairs)", " ".join(report.findings))
+
+
+def test_a_bad_coupler_is_named(five):
+    circuit = stim.Circuit()
+    for op in five:
+        circuit.append(op)
+        if op.name == "CX" and any({a.value, b.value} == {23, 48} for a, b in op.target_groups()):
+            circuit.append("DEPOLARIZE2", [23, 48], 0.05)
+    said = text(circuit)
+    assert "Some pairs of qubits matter more than others: 23-48" in said
+
+
+def test_a_bad_step_and_a_bad_round_are_named(five):
+    """More noise in the same step of all rounds, and more noise in one round."""
+    step, once, tick = stim.Circuit(), stim.Circuit(), 0
+    for op in five:
+        for circuit in (step, once):
+            circuit.append(op)
+        if op.name == "TICK":
+            tick += 1
+            if tick % 6 == 4:  # after the third layer of gates
+                step.append("DEPOLARIZE1", range(25), 0.02)
+            if tick == 16:
+                once.append("DEPOLARIZE1", range(25), 0.03)
+    assert re.search(r"Step \d of the rounds has \d+ % of the error budget", text(step))
+    assert re.search(r"Round 2 has \d+ % of the error budget", text(once))

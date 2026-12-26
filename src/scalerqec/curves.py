@@ -5,7 +5,7 @@
     from scalerqec import SI1000NoiseModel, codes, sweep
 
     def memory(d, p):
-        return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(rounds=d))
+        return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(d, common_readout=True))
 
     result = sweep(memory, sizes=(3, 5, 7, 9), ps=(0.0005, 0.001, 0.002), rounds=lambda d: d, workers=8)
     print(result)                          # a table, and what it says
