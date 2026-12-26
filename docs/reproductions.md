@@ -253,4 +253,6 @@ This table is written by `python reproductions/run.py --report`.
 
 **2511.15177.** Surface codes, circuit noise, P(p): The paper counts slightly more faults in the circuit, 16556 instead of 16464 for d = 6. And without weights, many corrections are equally good: another order of the faults alone changes f(3) by up to 9 %. Surface codes, circuit noise, f(w): The paper counts slightly more faults in the circuit, 16556 instead of 16464 for d = 6. And without weights, many corrections are equally good: another order of the faults alone changes f(3) by up to 9 %. Sets of d/2 faults that cannot be corrected: The paper counts slightly more faults in the circuit of the surface code, 16556 instead of 16464 for d = 6.
 
+**2607.28795.** Mitten code [[150,30,10]]: The settings of our decoder were chosen at p = 0.006, as those with the fewest failures, when the published rate was already known. So this point is no independent test; the other two are.
+
 **2609.18922.** The published values are exact, so the whole error is ours.

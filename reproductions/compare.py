@@ -181,15 +181,16 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
             logs.append(math.log(ours.value / point["value"]))
             theirs = 1 / math.sqrt(point["failures"]) if point.get("failures") else _log_error(point.get("low"), point.get("high"), point["value"])
             errors.append(max(math.hypot(_log_error(ours.low, ours.high, ours.value), theirs, point.get("reading") or 0.0), 1e-9))
-    if not logs:
-        return Verdict("too weak", len(pairs), *(math.nan,) * 3, float(np.nanmax(abs(z))), math.nan)
-    logs, errors = np.array(logs), np.array(errors)
-    weights = errors**-2 / (errors**-2).sum()
-    mean, wide = float(weights @ logs), Z95 * float((errors**-2).sum() ** -0.5)
     z = z[np.isfinite(z)]
     worst = float(z[abs(z).argmax()]) if len(z) else math.nan
     chance = float(stats.chi2.sf((z**2).sum(), len(z))) if len(z) else 0.0
     single = 1 - (1 - 2 * stats.norm.sf(abs(worst))) ** len(z) if len(z) else 0.0
+    if not logs:  # no point has a failure on both sides, so there is no ratio
+        text = "not reproduced" if len(z) and min(chance, single) < SURE else "too weak"
+        return Verdict(text, len(pairs), *(math.nan,) * 3, worst, chance if len(z) else math.nan)
+    logs, errors = np.array(logs), np.array(errors)
+    weights = errors**-2 / (errors**-2).sum()
+    mean, wide = float(weights @ logs), Z95 * float((errors**-2).sum() ** -0.5)
     average = 2 * stats.norm.sf(abs(mean) * Z95 / wide)
     if min(chance, single, average) >= SURE:
         text = "too weak" if wide > math.log(1.2) else "reproduced"

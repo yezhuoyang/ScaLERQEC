@@ -1,8 +1,8 @@
 """High-rate qLDPC processors: the memories of the mitten codes (Bhardwaj et al. 2026).
 
-Reproduced: the block error rates of mitten codes with 30 to 108 logical qubits near the threshold, for d rounds with the schedules of
-the authors. "Block" means that a shot fails if any logical qubit is wrong. The error model of [[150,30,10]] is exactly the published
-one. The paper takes the average of the bases X and Z. Here it is the basis X; Z gives the same within the errors.
+Reproduced: the block error rate of the mitten code [[150,30,10]] near the threshold, for d rounds with the schedule of the authors.
+"Block" means that a shot fails if any logical qubit is wrong. The error model is exactly the published one. The paper takes the
+average of the bases X and Z. Here it is the basis X; at p = 0.007, Z gives the same within the errors.
 
 The decoder of the authors has four stages. The last one searches for the most likely errors by integer programming, for up to an
 hour per shot. Here it is BP+OSD with many starts. Two things make it nearly as good: more iterations and starts than by default, and
@@ -82,6 +82,13 @@ study = Study(
     authors="A. Bhardwaj, M. Ma, N. Meister, R. King, D. Bluvstein, J. Preskill, M. Cain, Q. Xu, H.-Y. Huang",
     journal="arXiv:2607.28795",
     items=[
-        Item("Mitten code [[150,30,10]]", build=memory, decoder=many_starts, convert=per_round),
+        Item(
+            "Mitten code [[150,30,10]]",
+            build=memory,
+            decoder=many_starts,
+            convert=per_round,
+            why="The settings of our decoder were chosen at p = 0.006, as those with the fewest failures, when the published rate was "
+            "already known. So this point is no independent test; the other two are.",
+        ),
     ],
 )

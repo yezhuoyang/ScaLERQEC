@@ -60,7 +60,8 @@ def test_verdicts():
     assert compare([]).text == "not measured" and not compare([]).good
     zero = {"p": 1, "value": 0.0, "low": 0.0, "high": 3e-6, "shots": 10**6, "failures": 0}
     assert compare([(zero, Ours(1e-7, 0.9e-7, 1.1e-7))]).text == "too weak"
-    assert deviation(zero, Ours(1e-4, 0.9e-4, 1.1e-4)) > 10  # 100 failures were to be expected
+    many = Ours(1e-4, 0.9e-4, 1.1e-4)  # 100 failures were to be expected
+    assert deviation(zero, many) > 10 and compare([(zero, many)]).text == "not reproduced"
     some = {"p": 1, "value": 1e-4, "low": 0.8e-4, "high": 1.2e-4}
     assert deviation(some, Ours(0.0, 0.0, 1e-3)) == 0 and deviation(some, Ours(0.0, 0.0, 1e-5)) < -10  # no failure was found
     near = [({"value": 1.0, "low": 0.8, "high": 1.25}, Ours(1.2, 1.19, 1.21))] * 12  # every one is right, but not all together

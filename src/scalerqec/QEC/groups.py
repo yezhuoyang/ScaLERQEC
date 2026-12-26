@@ -250,7 +250,7 @@ def cyclic(n: int, name: str = "x") -> Group:
 
 
 def direct_product(*groups: Group) -> Group:
-    """The direct product. Element (g, h) of G x H has the number g |H| + h.
+    """The direct product. Element (g, h) of G x H has the number g * m + h, where m is the order of H.
 
     Generators keep their names; if two factors use the same name, they get numbers: x1, x2.
     """
@@ -275,7 +275,7 @@ def semidirect(normal: Group, other: Group, action: int | Callable[[Sum], Sum]) 
     """The semidirect product N x| H of two groups, where ``other`` is cyclic with the generator y.
 
     ``action`` says what y does to the elements of ``normal``: y a y^-1 = action(a). A number k is short for a -> a^k.
-    Element (a, y^j) = a y^j has the number a |H| + j.
+    Element (a, y^j) = a y^j has the number a * m + j, where m is the order of H.
     """
     if len(other.names) != 1:
         raise ValueError("the second group must be cyclic, with one generator")

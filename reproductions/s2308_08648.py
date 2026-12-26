@@ -1,16 +1,16 @@
 """Constant-overhead fault-tolerant quantum computation with reconfigurable atom arrays (Xu et al. 2023).
 
-Reproduced: the memories of the lifted product codes [[544,80,12]], [[714,100,16]], [[1020,136,20]] and [[1428,184,24]] and of
-hypergraph product codes, with errors in two-qubit gates only.
+Reproduced: the memories of the hypergraph product codes [[625,25,6]] and [[1225,49,8]], with errors in two-qubit gates only. The
+lifted product codes of the paper are not here, for the reason in the last paragraph.
 
 The decoder sees three cycles at a time. Belief propagation guesses the errors in the gates of these cycles, and its guess is
 corrected even if it does not explain all detectors. The errors that are left are data errors for the next three cycles. After the
 last cycle, all checks are measured without errors, and BP+OSD with data errors only brings the state back into the code.
 
-Most of the time, belief propagation does not converge, so its number of iterations matters. The paper has n/R iterations, with R = 20
-or 5, where "n is the size of the code that the decoder decodes on". That can be the number of data qubits, or of all qubits of the
-code with the ancillas. Both are measured for the lifted product codes. It is not the number of errors in the model of three cycles:
-then 3 of 100 shots of [[544,80,12]] fail at p = 0.0035, and 79 of 100 in the paper.
+Most of the time, belief propagation does not converge, so its number of iterations matters. The paper has n/R iterations, with R = 5
+for these codes, where "n is the size of the code that the decoder decodes on". That can be the number of data qubits, or of all qubits
+of the code with the ancillas. Here it is the number of data qubits, which was fixed before the first measurement. For the lifted
+product codes, the published rates lie between those of the two readings, so they do not say which one is meant.
 """
 
 from functools import partial

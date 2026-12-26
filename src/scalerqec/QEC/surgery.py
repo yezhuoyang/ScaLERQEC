@@ -10,10 +10,11 @@ commutes with all A_v. Every cycle of the graph is a Z check, too: a product of 
 surface codes and a graph like a ladder, this is the usual surgery, with the rungs as the qubits between the patches.
 
 **Distance.** An X logical operator of the joined code is one of the old code times X_e for the edges between a set S of vertices and
-the others, on the qubits L' + S. If at least min(|S|, |V - S|, d) edges leave every set S, it has a weight of d or more. This is so
-if every block's own graph has min(|S|, |V - S|) such edges, which `_spread` proves, and if neighbouring blocks are joined by at least d
-edges that share no vertex: of two neighbours, one with less than half and one with more than half of its qubits in S, together
-with their joint always have as many edges on the border of S as the smaller of them has vertices.
+the others, on the qubits L' + S. Let m(S) be the number of vertices in S, or outside of S if these are fewer. If at least m(S) or d
+edges leave every set S, it has a weight of d or more. This is so if m(S) edges leave every S in every block's own graph, which
+`_spread` proves, and if neighbouring blocks are joined by at least d edges that share no vertex: of two neighbours, one with less than
+half and one with more than half of its qubits in S, together with their joint always have as many edges on the border of S as the
+smaller of them has vertices.
 
 A Z logical operator of the joined code is one of the old code on the old qubits, so its weight cannot fall below d. The measured operator
 itself is a product of checks as long as the codes are joined. (Williamson and Yoder, arXiv:2410.02213; Swaroop et al., arXiv:2410.03628.)
