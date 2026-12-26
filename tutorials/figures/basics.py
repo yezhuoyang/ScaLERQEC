@@ -403,7 +403,7 @@ def noise():
                     )
                     stars[at[step] + shift, wires[q]] += op.gate_args_copy()[0]
         for (x, y), rate in stars.items():
-            size = 12 * (rate / 0.001) ** 0.35
+            size = max(7, 12 * (rate / 0.001) ** 0.35)  # the smallest are still visible
             ax.plot(x, y, marker=(8, 1, 0), ms=size, color=ORANGE, zorder=6, mec="white", mew=0.6)
         ax.text(3.2, -0.75, text, ha="center", va="center", fontsize=9.5, color=GREY)
     save(fig, "noise")
