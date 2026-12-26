@@ -1,0 +1,4 @@
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# One format for all Python files
+8ffd3b6e27641a327a18c9413b6c85186d5ca04b

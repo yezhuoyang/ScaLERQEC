@@ -1,0 +1,27 @@
+name: Bug
+description: A crash, a hang, a misleading message or a mistake in the docs
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: What did you run?
+      description: The shortest script or command that shows it.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What happened, and what did you expect?
+      description: With the whole error message. If it hangs, say after how long you stopped it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The output of `scalerqec --version`, your Python version and your system
+    validations:
+      required: true

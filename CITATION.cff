@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: If you use ScaLERQEC in your research, please cite this paper.
+title: ScaLERQEC
+type: software
+license: MIT
+repository-code: https://github.com/yezhuoyang/ScaLERQEC
+url: https://yezhuoyang.github.io/ScaLERQEC/
+authors:
+  - family-names: Ye
+    given-names: John Zhuoyang
+  - name: The ScaLERQEC contributors
+preferred-citation:
+  type: article
+  title: Scalable testing of quantum error correction
+  authors:
+    - family-names: Ye
+      given-names: John Zhuoyang
+    - family-names: Palsberg
+      given-names: Jens
+  journal: Quantum
+  volume: 10
+  start: 2292
+  month: 12
+  year: 2026
+  issn: 2521-327X
+  doi: 10.22331/q-2026-12-09-2292
+  url: https://doi.org/10.22331/q-2026-12-09-2292
