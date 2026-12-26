@@ -119,5 +119,6 @@ def test_published(paper, number, item):
         pytest.skip(str(error))
     except URLError as error:  # a script may use the circuits that the authors have published
         pytest.skip(f"needs the network: {error}")
-    difference = abs(math.log(found.value / point["value"])) if found.value else math.inf
-    assert abs(deviation(point, found)) < stats.norm.isf(1e-5) or difference < math.log(1 + item.tolerance) + 4 * 0.08, (point, found)
+    known = next(ours for x, ours in pairs if x == point)  # how far this is from the published value is the matter of `verdict`
+    difference = abs(math.log(found.value / known.value)) if found.value and known.value else math.inf
+    assert abs(deviation({"value": known.value, "low": known.low, "high": known.high}, found)) < stats.norm.isf(1e-5) or difference < 4 * 0.08, (point, known, found)
