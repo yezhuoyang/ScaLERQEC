@@ -52,6 +52,30 @@ def test_every_public_name_exists():
         scalerqec.nonsense
 
 
+def test_the_version():
+    """That of the source tree, also if the installation has an older one, or else the installed."""
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'\nversion = "{scalerqec.__version__}"\n' in project
+    assert "__version__" in dir(scalerqec)
+
+
+def test_the_version_of_an_installed_package(monkeypatch, tmp_path):
+    import importlib.metadata
+
+    monkeypatch.setattr(scalerqec, "__file__", str(tmp_path / "lib/scalerqec/__init__.py"))
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: f"{name} 9.9")
+    assert scalerqec._version() == "scalerqec 9.9"
+
+    def missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    assert scalerqec._version() == "unknown"
+    # the project of somebody else around it
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "other"\nversion = "3"\n')
+    assert scalerqec._version() == "unknown"
+
+
 def test_import_is_light_and_silent():
     code = (
         "import sys, scalerqec; print([m for m in ('matplotlib', 'numpy', 'sympy', 'stim') if m in "
