@@ -232,9 +232,12 @@ def css_stability(
     Every such set gives an observable, up to sums of them: the product of the outcomes of its
     checks in the first round.
 
-    Args: hx, hz, rounds, schedule, common_readout, ideal, positions, scheme: As for
-        :func:`css_memory`. basis: The type of the checks whose product is measured. The data qubits
-        begin and end in the other basis. detectors: "XZ", or only the type of the ``basis``.
+    Args:
+        hx, hz, rounds, schedule, common_readout, ideal, positions, scheme: As for
+            :func:`css_memory`.
+        basis: The type of the checks whose product is measured. The data qubits begin and end in
+            the other basis.
+        detectors: "XZ", or only the type of the ``basis``.
 
     Raises:
         ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.

@@ -293,10 +293,13 @@ def ler(
     """The logical error rate, by the method that suits the circuit, with a check by a second
     method.
 
-    Args: seconds, rel_err: It stops at this relative standard error, or after this time. scales:
-        Factors for all noise. The first one is for the main result, the others are in "scales".
-        method: "auto", or the name of a method of `scalerqec.rare`. below: A limit to test: "below"
-        in the result says whether the whole 95 % interval is below it.
+    Args:
+        seconds, rel_err: It stops at this relative standard error, or after this time.
+        scales: Factors for all noise. The first one is for the main result, the others are in
+            "scales".
+        method: "auto", or the name of a method of `scalerqec.rare`.
+        below: A limit to test: "below" in the result says whether the whole 95 % interval is below
+            it.
     """
     if below is not None and not 0 < below < 1:
         raise ValueError(f"below must be a logical error rate between 0 and 1, not {below!r}")
@@ -362,10 +365,12 @@ def diagnose(
     """Why a circuit fails, as a summary of a few kB: findings in words, the error budget, and the
     most frequent kinds of failures.
 
-    Args: seconds: For everything together: the logical error rate, a sample of failing shots, and
-        their cores. save: A .json file for all details. `report` reads it, also for questions of
-        the kind "what if there were half as much of this noise". page: An .html file for an
-        interactive page for people.
+    Args:
+        seconds: For everything together: the logical error rate, a sample of failing shots, and
+            their cores.
+        save: A .json file for all details. `report` reads it, also for questions of the kind "what
+            if there were half as much of this noise".
+        page: An .html file for an interactive page for people.
     """
     for name, kind in ((save, ".json"), (page, ".html")):
         if name is not None:
@@ -556,11 +561,13 @@ def report(
 ) -> dict[str, Any]:
     """Details of a diagnosis or a comparison that was saved, without any new sampling.
 
-    Args: section: A name from SECTIONS. None: the summary again. design: One of the designs of a
-        comparison, by its name. limit, first: So many rows, from this one on. what_if: Factors for
-        kinds of noise, such as {"CX": 0.5, "idle": 0}, or {"noise": 0.5} for all of it: the logical
-        error rate if they had other strengths, with
-            the same decoder. For a comparison: that of every design.
+    Args:
+        section: A name from SECTIONS. None: the summary again.
+        design: One of the designs of a comparison, by its name.
+        limit, first: So many rows, from this one on.
+        what_if: Factors for kinds of noise, such as {"CX": 0.5, "idle": 0}, or {"noise": 0.5} for
+            all of it: the logical error rate if they had other strengths, with the same decoder.
+            For a comparison: that of every design.
     """
     full, path = _opened(file), os.path.abspath(file)
     if full["format"].startswith("scalerqec comparison"):
@@ -804,16 +811,18 @@ def compare(
     """Which of several circuits, noise models or decoders is better, and whether the difference is
     more than chance.
 
-    Args: variants: What each of them has of its own: source, rounds, basis, noise, p, decoder,
-        postselect, and a "name". The rest comes from `common`, and
-            the source, if it is nowhere, from the first variant.
+    Args:
+        variants: What each of them has of its own: source, rounds, basis, noise, p, decoder,
+            postselect, and a "name". The rest comes from `common`, and the source, if it is
+            nowhere, from the first variant.
         seconds: For all together. Each variant gets the same part.
         per: "shot", "round", or "observable" for a rate per round and observable. "auto": per shot
             if all variants have equal rounds and observables, else per round and observable if the
             rounds are known.
         why: Diagnose all of them, too: which noise makes the difference, and at which strength of
-        the noise the order changes. save, page: A .json file for all details, which `report` reads,
-        and an .html file for people. Both need `why`, and switch it on.
+            the noise the order changes.
+        save, page: A .json file for all details, which `report` reads, and an .html file for
+            people. Both need `why`, and switch it on.
 
     Every variant has random numbers of its own. The differences are judged on the logarithmic
     scale, and the limit is lower the more pairs there are, so that a claim is wrong in at most 5 %
@@ -1253,13 +1262,17 @@ def threshold(
 ) -> dict[str, Any]:
     """The noise below which larger codes are better.
 
-    Args: family: An expression with the size d, and with p if the noise is in it, such as
-        "surface_code(d)" or "toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')". sizes, ps:
-        Two limits for p start a search, three or more values are measured as they are. noise: A
-        noise model for the strength p, if the family does not contain the noise. rounds: An
-        expression with d, for a family of codes. per: "shot" or "round". seconds: After this time
-        it stops with what it has. save: A .json file that keeps the points. The same call again
-        goes on where the first one ended. page: An .html file with the curves for people.
+    Args:
+        family: An expression with the size d, and with p if the noise is in it, such as
+            "surface_code(d)" or "toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')".
+        sizes, ps: Two limits for p start a search, three or more values are measured as they are.
+        noise: A noise model for the strength p, if the family does not contain the noise.
+        rounds: An expression with d, for a family of codes.
+        per: "shot" or "round".
+        seconds: After this time it stops with what it has.
+        save: A .json file that keeps the points. The same call again goes on where the first one
+            ended.
+        page: An .html file with the curves for people.
     """
     family_, sizes = (
         _planned(family, noise, rounds, basis, decoder, per, ("shot", "round"), save, page),
@@ -1324,10 +1337,13 @@ def sweep(
     """The logical error rates of a family of codes for all sizes and strengths of the noise, far
     below the threshold, too, and which size a target needs.
 
-    Args: family, noise, rounds, basis, save, page: As for `threshold`. ps: The strengths of the
-        noise. per: "round", "shot", or "auto": per round if the rounds are known. target: A logical
-        error rate: "needed" says which size reaches it at every strength of the noise. seconds: For
-        all points together, which get equal parts.
+    Args:
+        family, noise, rounds, basis, save, page: As for `threshold`.
+        ps: The strengths of the noise.
+        per: "round", "shot", or "auto": per round if the rounds are known.
+        target: A logical error rate: "needed" says which size reaches it at every strength of the
+            noise.
+        seconds: For all points together, which get equal parts.
     """
     if target is not None and not 0 < target < 1:
         raise ValueError(f"the target must be a logical error rate between 0 and 1, not {target!r}")
@@ -1424,10 +1440,12 @@ def check(
     """Whether a circuit is the experiment that was meant, before time goes into its logical error
     rate.
 
-    Args: code: A code as an expression: does the circuit measure its checks? The data qubits must
-        have the numbers 0, 1, ... same_as: Another circuit: do both have the same faults with the
-        same effects? distance: Whether to look for the smallest number of faults that make a
-        logical error. For quantum LDPC codes this can take half a minute.
+    Args:
+        code: A code as an expression: does the circuit measure its checks? The data qubits must
+            have the numbers 0, 1, ...
+        same_as: Another circuit: do both have the same faults with the same effects?
+        distance: Whether to look for the smallest number of faults that make a logical error. For
+            quantum LDPC codes this can take half a minute.
     """
     case = _load(source, rounds, basis, noise, p, decoder, postselect, needs_noise=False)
     problems: list[str] = []
@@ -1722,8 +1740,10 @@ def circuit(
 def codes(code: str | None = None, *, matrices: bool = False) -> dict[str, Any]:
     """What a source can be: all functions with their arguments, the noise models and the decoders.
 
-    Args: code: Only this code: its numbers and its distance. matrices: Also its check matrices and
-        its schedule, as lists for ``CheckMatrices(hx, hz, schedule)``.
+    Args:
+        code: Only this code: its numbers and its distance.
+        matrices: Also its check matrices and its schedule, as lists for ``CheckMatrices(hx, hz,
+            schedule)``.
     """
     if code is not None:
         found = read(code)

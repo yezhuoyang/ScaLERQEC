@@ -47,9 +47,9 @@ class QEPGpython:
         - Measurement: an X error before it also flips the result. A Z error does nothing.
         - Reset: errors before it are gone.
 
-        Raises: ValueError: If a detector or the observable is random even without noise. "Flipped"
-            has no
-                meaning for it.
+        Raises:
+            ValueError: If a detector or the observable is random even without noise. "Flipped" has
+                no meaning for it.
         """
         circuit = self._circuit
         nothing: frozenset[int] = frozenset()
@@ -140,10 +140,10 @@ class QEPGpython:
     def sample_noise_vector(self, noise_vector: np.ndarray) -> np.ndarray:
         """What a set of errors flips.
 
-        Args: noise_vector: How often each of the ``3 * num_noise`` errors happens, in the order of
-            the rows of the
-                matrix: X errors at every noise source, then Y errors, then Z errors. Two equal
-                    errors cancel.
+        Args:
+            noise_vector: How often each of the ``3 * num_noise`` errors happens, in the order of
+                the rows of the matrix: X errors at every noise source, then Y errors, then Z
+                errors. Two equal errors cancel.
 
         Returns:
             One 0 or 1 for every detector and, last, for the observable.

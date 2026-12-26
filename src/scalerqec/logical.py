@@ -278,14 +278,16 @@ class Program:
 
     Give it to `logical_error_rate` with a noise model.
 
-    Args: common_readout: When the ancillas are measured and reset, as for `codes.css_memory`.
+    Args:
+        common_readout: When the ancillas are measured and reset, as for `codes.css_memory`.
         scheme: How checks are measured: "standard" with one ancilla for each, "flag", "shor",
-        "superdense", "steane", "knill", or a scheme of your own,
-            see `scalerqec.schemes`.
+            "superdense", "steane", "knill", or a scheme of your own, see `scalerqec.schemes`.
 
-    Attributes: blocks: The blocks that exist now. logical: The same program on perfect logical
-        qubits, as a circuit of Stim. postselected: What discards a shot, as `logical_error_rate`
-        wants it: numbers of detectors, observables such as "L0", and conditions.
+    Attributes:
+        blocks: The blocks that exist now.
+        logical: The same program on perfect logical qubits, as a circuit of Stim.
+        postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors,
+            observables such as "L0", and conditions.
     """
 
     def __init__(self, *, common_readout: bool | str = False, scheme: Any = "standard") -> None:
@@ -329,13 +331,14 @@ class Program:
     ) -> Block:
         """New logical qubits.
 
-        Args: code: Any CSS code, for example ``codes.surface_code(5)``. state: "0" or "+": all its
-            logical qubits begin in this state, which is prepared by a reset of all data qubits.
-            "S": the state S|+>, which one
-                physical qubit brings with all its errors (injection). "T": the same with T|+>, see
-                `check`. A text with one letter X, Y or Z for every data qubit: each begins in the
-                state +1 of this operator, and the logical state is what the checks make of it.
-                None: the block is an input of the program, in an unknown state.
+        Args:
+            code: Any CSS code, for example ``codes.surface_code(5)``.
+            state: "0" or "+": all its logical qubits begin in this state, which is prepared by a
+                reset of all data qubits. "S": the state S|+>, which one physical qubit brings with
+                all its errors (injection). "T": the same with T|+>, see `check`. A text with one
+                letter X, Y or Z for every data qubit: each begins in the state +1 of this operator,
+                and the logical state is what the checks make of it. None: the block is an input of
+                the program, in an unknown state.
             name: By default q0, q1, ...
         """
         if not (
@@ -584,10 +587,10 @@ class Program:
         """Measure checks ``rounds`` times: those of all blocks, or only of these, while nothing
         happens to the others.
 
-        Args: checks: "XZ" for all checks, or "X" or "Z" for one type. "unknown": those whose value
-            nobody knows before the first round,
-                such as the X checks of a block that has just begun in the state 0. A block in which
-                there are none waits.
+        Args:
+            checks: "XZ" for all checks, or "X" or "Z" for one type. "unknown": those whose value
+                nobody knows before the first round, such as the X checks of a block that has just
+                begun in the state 0. A block in which there are none waits.
             scheme: How they are measured, if not as in the rest of the program, see
                 `scalerqec.schemes`.
         """
@@ -814,11 +817,11 @@ class Program:
     def s(self, block: Block, fold: Sequence[int] | None = None) -> None:
         """The logical gate S (or its inverse) on all logical qubits of a block.
 
-        Args: fold: None: S gates on all data qubits, for codes whose X checks are their Z checks,
-            too, such as `color_code`. For other codes a
-                permutation of the data qubits that exchanges X and Z checks, as a list: the gates
-                are CZ between q and fold[q], and S where fold[q] = q. For `planar_code(d)` it is
-                found.
+        Args:
+            fold: None: S gates on all data qubits, for codes whose X checks are their Z checks,
+                too, such as `color_code`. For other codes a permutation of the data qubits that
+                exchanges X and Z checks, as a list: the gates are CZ between q and fold[q], and S
+                where fold[q] = q. For `planar_code(d)` it is found.
         """
         self._mine(block)
         code, data = block.code, block.qubits
@@ -869,9 +872,10 @@ class Program:
         was number order[i]. Nothing happens to the qubits, so this is for machines that can move
         them, or for free choice of the next partners.
 
-        Args: order: None: a surface code with d x d data qubits is turned by 90 degrees, and
-            `planar_code` is mirrored, so that `h` and then `turn`
-                is a Hadamard gate that leaves the code as it was.
+        Args:
+            order: None: a surface code with d x d data qubits is turned by 90 degrees, and
+                `planar_code` is mirrored, so that `h` and then `turn` is a Hadamard gate that
+                leaves the code as it was.
         """
         self._mine(block)
         old = block._patch
@@ -966,10 +970,10 @@ class Program:
         the logical qubits survive, which is proved, and that many of the new checks have a certain
         outcome in the first round.
 
-        Args: code: The larger code, with as many logical qubits. places: The number in the new code
-            of every data qubit of the old one. It is known for two color codes and for two surface
-            codes: they
-                have a corner in common.
+        Args:
+            code: The larger code, with as many logical qubits.
+            places: The number in the new code of every data qubit of the old one. It is known for
+                two color codes and for two surface codes: they have a corner in common.
         """
         self._mine(block)
         old, found = block._patch, growth(block.code, code, places, block._patch.pairs)
@@ -1034,13 +1038,15 @@ class Program:
         surgeries at the same time are a list of tuples: ``p.surgery(("ZZ", a, b), ("XX", c, d),
         rounds=5)``.
 
-        Args: product: A letter for each factor: only X, or only Z. factors: Blocks with one logical
-            qubit, or logical qubits such as ``a[3]``. rounds: The more rounds, the less likely is a
-            wrong outcome. width: For surface codes: how many columns of new qubits are between the
-            blocks. By default 1 or 2 for two of them, and 2 d - 1 for more
-                blocks of distance d. A chain of errors across this strip is a logical error, and a
-                fault on an ancilla can be two of its links. So a strip of width d is smaller, but
-                the distance of the circuit is only about d / 2 then.
+        Args:
+            product: A letter for each factor: only X, or only Z.
+            factors: Blocks with one logical qubit, or logical qubits such as ``a[3]``.
+            rounds: The more rounds, the less likely is a wrong outcome.
+            width: For surface codes: how many columns of new qubits are between the blocks. By
+                default 1 or 2 for two of them, and 2 d - 1 for more blocks of distance d. A chain
+                of errors across this strip is a logical error, and a fault on an ancilla can be two
+                of its links. So a strip of width d is smaller, but the distance of the circuit is
+                only about d / 2 then.
             region: The joined code, if you want another one than the package finds, for example a
                 bridge around other patches. It is refused unless it measures the product and
                 nothing else.
@@ -1128,12 +1134,13 @@ class Program:
         gates that depend on the outcomes set them all to +1, as in a laboratory. These gates need
         no time and have no noise.
 
-        Args: product: A letter X, Y or Z for each factor, or "T" alone. factors: Blocks with one
-            logical qubit, or logical qubits such as ``a[3]``. times: So often the product is
-            measured, before the gates are undone. scheme: How, see `scalerqec.schemes`: "shor" with
-            a cat state that is verified, "flag", ``shor(2)``, or your own. "standard" with a single
-            ancilla is
-                cheap, but one fault on it can change many data qubits.
+        Args:
+            product: A letter X, Y or Z for each factor, or "T" alone.
+            factors: Blocks with one logical qubit, or logical qubits such as ``a[3]``.
+            times: So often the product is measured, before the gates are undone.
+            scheme: How, see `scalerqec.schemes`: "shor" with a cat state that is verified, "flag",
+                ``shor(2)``, or your own. "standard" with a single ancilla is cheap, but one fault
+                on it can change many data qubits.
             detect: An outcome that is certain becomes a detector with the tag "check". Otherwise it
                 is an observable.
         """
@@ -1400,10 +1407,10 @@ class Program:
         """Measure all data qubits of a block in the basis "X" or "Z", and with them its logical
         qubits. After that the block is gone.
 
-        Args: detect: Logical outcomes that are certain become detectors, and not observables. This
-            is for blocks that help, such as one
-                that verifies another one: a wrong outcome is no failure of the program then, but
-                tells about the errors.
+        Args:
+            detect: Logical outcomes that are certain become detectors, and not observables. This is
+                for blocks that help, such as one that verifies another one: a wrong outcome is no
+                failure of the program then, but tells about the errors.
         """
         self._mine(block)
         if basis not in ("X", "Z"):

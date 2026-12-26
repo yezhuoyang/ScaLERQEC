@@ -115,13 +115,15 @@ class SiteReport:
 class HotspotResult:
     """The result of :meth:`HotspotAnalyzer.analyze`.
 
-    Attributes: num_shots: Number of shots. num_logical_errors: Number of shots with a logical
-        error. ler: The logical error rate, ``num_logical_errors / num_shots``. category_reports:
-        One report per category, highest lift first. Empty if there was no logical error.
+    Attributes:
+        num_shots: Number of shots.
+        num_logical_errors: Number of shots with a logical error.
+        ler: The logical error rate, ``num_logical_errors / num_shots``.
+        category_reports: One report per category, highest lift first. Empty if there was no logical
+            error.
         config_reports: The combinations of categories that fired together in shots with a logical
-        error, the most
-            frequent one first: dicts with ``configuration``, ``count``, ``fraction`` and
-            ``categories``.
+            error, the most frequent one first: dicts with ``configuration``, ``count``,
+            ``fraction`` and ``categories``.
         site_reports: One report per fault site, highest ``p_fired_given_error`` first.
         low, high: 95 % interval for ``ler``.
     """
@@ -139,9 +141,9 @@ class HotspotResult:
 class HotspotAnalyzer:
     """Attributes logical errors to fault sites and their categories.
 
-    Args: qepg_graph: The circuit, from ``qepg.compile_QEPG()``. It may have several observables; a
-        shot has a logical
-            error if the decoder predicts any of them wrongly.
+    Args:
+        qepg_graph: The circuit, from ``qepg.compile_QEPG()``. It may have several observables; a
+            shot has a logical error if the decoder predicts any of them wrongly.
         label_map: A label for every fault site of this circuit: from ``qepg.auto_label()``, or a
             :class:`~scalerqec.Clifford.noiselabel.NoiseLabelMap`.
         decoder: Any object with ``decode_batch``.
@@ -190,12 +192,13 @@ class HotspotAnalyzer:
     ) -> HotspotResult:
         """Sample shots and attribute the logical errors.
 
-        Args: noise_probs: The probabilities of X, Y and Z at every fault site, shape ``(sites,
-            3)``. Without them, the
-                noise in the text of the circuit is used, whatever it is.
-            num_shots: Number of shots. corr_sources_a, corr_sources_b, corr_probs: In addition to
-            ``noise_probs``, DEPOLARIZE2 with probability
-                ``corr_probs[i]`` on the sites ``corr_sources_a[i]`` and ``corr_sources_b[i]``.
+        Args:
+            noise_probs: The probabilities of X, Y and Z at every fault site, shape ``(sites, 3)``.
+                Without them, the noise in the text of the circuit is used, whatever it is.
+            num_shots: Number of shots.
+            corr_sources_a, corr_sources_b, corr_probs: In addition to ``noise_probs``, DEPOLARIZE2
+                with probability ``corr_probs[i]`` on the sites ``corr_sources_a[i]`` and
+                ``corr_sources_b[i]``.
             min_config_count: Combinations of categories that occur less often are not reported.
             seed: Makes the result reproducible.
         """

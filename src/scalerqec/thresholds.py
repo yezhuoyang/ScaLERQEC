@@ -187,11 +187,11 @@ def threshold(
 ) -> Threshold:
     """Measure the logical error rates of a family of circuits around its threshold, and fit it.
 
-    Args: family: A function of a size and of the noise strength p that returns a noisy circuit.
+    Args:
+        family: A function of a size and of the noise strength p that returns a noisy circuit.
         sizes: Two or more sizes, usually the distances of the codes. They enter the fit as numbers.
         ps: The strengths of the noise. Only two of them are the limits of a search: the crossing
-        between is found by
-            bisection, and then the points of the fit are placed around it.
+            between is found by bisection, and then the points of the fit are placed around it.
         decoder: As for `logical_error_rate`.
         shots: For every point.
         failures: Stop a point after so many failures.

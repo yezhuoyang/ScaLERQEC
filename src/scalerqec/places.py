@@ -43,18 +43,21 @@ class Places:
     A fault that can happen there is an *origin*; faults with the same effect share a column of the
     fault table.
 
-    Attributes: column, rate: The column of every origin, and how often it happens in a shot on
-        average. kinds, kind: The names of all kinds of noise, and which of them every origin has.
-        tick, round: When it happens. qubits: Where, as a matrix [origins, qubits] of ones. flips:
-        What it flips, as a matrix [origins, detectors and then observables] of ones, also detectors
-        that the decoder does not look at. unseen: How often every detector is flipped by faults
-        that change nothing for the decoder, and have no column. coins: The detectors that are
-        random in any case. roles: What every qubit does: "data", "X check", "Z check", "check", or
-        "unused". steps: What happens in every time step, such as "CX". model: Whether this is no
-        circuit but an error model. Then its detectors and observables take the place of qubits, and
-        have the roles "detector"
-            and "observable", and the kinds of noise are the tags of the errors, or how many
-            detectors they flip.
+    Attributes:
+        column, rate: The column of every origin, and how often it happens in a shot on average.
+        kinds, kind: The names of all kinds of noise, and which of them every origin has.
+        tick, round: When it happens.
+        qubits: Where, as a matrix [origins, qubits] of ones.
+        flips: What it flips, as a matrix [origins, detectors and then observables] of ones, also
+            detectors that the decoder does not look at.
+        unseen: How often every detector is flipped by faults that change nothing for the decoder,
+            and have no column.
+        coins: The detectors that are random in any case.
+        roles: What every qubit does: "data", "X check", "Z check", "check", or "unused".
+        steps: What happens in every time step, such as "CX".
+        model: Whether this is no circuit but an error model. Then its detectors and observables
+            take the place of qubits, and have the roles "detector" and "observable", and the kinds
+            of noise are the tags of the errors, or how many detectors they flip.
     """
 
     def __init__(self, e: Experiment):

@@ -83,14 +83,18 @@ def distill(
 ) -> list[Block]:
     """Adds a distillation to a program, and returns the blocks with the distilled states.
 
-    Args: protocol: "7-to-1", "15-to-1", "20-to-4", or the number of outputs and the products, as in
-        `PROTOCOLS`. code: The code of the checked blocks and of the magic states: any code with one
-        logical qubit. rounds: So many rounds has every surgery. A wrong outcome of one is a fault
-        in as many rounds. output: The code of the outputs, if it is another one. It should be
-        larger: nothing checks the errors of the outputs themselves. magic: A function that makes a
-        block with a magic state in `p` and returns it. By default a physical qubit brings the state
-            (``p.block(code, "S")``). For a second level, it is a distillation: ``lambda: distill(p,
-            "15-to-1", small, rounds=3)[0]``.
+    Args:
+        protocol: "7-to-1", "15-to-1", "20-to-4", or the number of outputs and the products, as in
+            `PROTOCOLS`.
+        code: The code of the checked blocks and of the magic states: any code with one logical
+            qubit.
+        rounds: So many rounds has every surgery. A wrong outcome of one is a fault in as many
+            rounds.
+        output: The code of the outputs, if it is another one. It should be larger: nothing checks
+            the errors of the outputs themselves.
+        magic: A function that makes a block with a magic state in `p` and returns it. By default a
+            physical qubit brings the state (``p.block(code, "S")``). For a second level, it is a
+            distillation: ``lambda: distill(p, "15-to-1", small, rounds=3)[0]``.
         name: Goes in front of the names of the blocks.
         postselect: Whether a shot is discarded if a check is wrong (`Program.postselect` with
             "outcomes"). The logical error rate is then that of the others.
@@ -167,11 +171,12 @@ def cultivate(
     ``p.check("T", block, times=2)`` measures the logical operator (X + Y) / sqrt(2), and
     ``p.grow(block, color_code(5))`` goes on with a larger code.
 
-    Args: distances: Of the color codes, one after the other. state: "T", or "S" for the same
-        circuit with S gates in the place of all T gates. It has Clifford gates only, so everything
-        can simulate it, but it is no good
-            substitute: faults do less harm in it. For a published circuit with d = 5, the error
-                rate with T gates is ten times higher (arXiv:2609.18922).
+    Args:
+        distances: Of the color codes, one after the other.
+        state: "T", or "S" for the same circuit with S gates in the place of all T gates. It has
+            Clifford gates only, so everything can simulate it, but it is no good substitute: faults
+            do less harm in it. For a published circuit with d = 5, the error rate with T gates is
+            ten times higher (arXiv:2609.18922).
         rounds: Of all checks before the logical operator is measured. The first one after an
             injection or a growth has random outcomes, so one round alone does not notice its own
             readout errors.

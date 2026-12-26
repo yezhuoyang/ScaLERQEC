@@ -264,13 +264,16 @@ def compare(
 ) -> Comparison:
     """Diagnoses several designs and compares them.
 
-    Args: designs: Names and what they stand for: anything that `diagnose` accepts, a finished
-        `Diagnosis`, or a dictionary with the arguments of `diagnose`, such
-            as {"source": circuit, "decoder": "bposd"}, for what differs between the designs.
+    Args:
+        designs: Names and what they stand for: anything that `diagnose` accepts, a finished
+            `Diagnosis`, or a dictionary with the arguments of `diagnose`, such as {"source":
+            circuit, "decoder": "bposd"}, for what differs between the designs.
         p, noise, decoder, postselect, workers, options: As for `diagnose`, for all designs that do
-        not say it themselves. per: Into how many parts a shot is divided, by name: rounds or
-        logical qubits, for example. Then the logical error rates are per part. seconds: For each
-        design, about. seed: Starts the random numbers.
+            not say it themselves.
+        per: Into how many parts a shot is divided, by name: rounds or logical qubits, for example.
+            Then the logical error rates are per part.
+        seconds: For each design, about.
+        seed: Starts the random numbers.
     """
     if len(designs) < 2:
         raise ValueError("a comparison needs two or more designs, as a dictionary with their names")

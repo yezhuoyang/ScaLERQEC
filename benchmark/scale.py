@@ -8,7 +8,8 @@ the folder stimprograms. A cell has three runs:
     check   `cross_check` of two methods that the front door did not use, with the same time for each of them, or a third of it if
             the front door did not need its time
     mc      Monte Carlo with the sampler of Stim, if it can expect ten failures; it stops after 2,500. All other methods draw their
-            faults from a table that this package makes of the circuit. This one shares only the decoder with them
+            faults from a table that this package makes of the circuit. This one shares only the
+            decoder with them
 Every run goes to FILE, one line of JSON for each, and is not repeated if it is there already. With
 one worker all times are CPU times, so other programs on the machine do not matter. The memory is
 the peak of all processes together. What they share is counted once (only Windows can tell it

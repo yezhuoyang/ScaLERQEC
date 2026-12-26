@@ -40,9 +40,11 @@ PACE = 4e-10  # seconds for one fault and one pattern, about
 class Elimination:
     """`ler(scale)` and `acceptance(scale)`, the share of the shots that post-selection keeps.
 
-    Args: max_bits: At most so many detectors and observables may be open at the same time. The
-        memory is 8 bytes times 2 to this power. doubt: So many seconds an unknown decoder is asked
-        again whether it always predicts the same.
+    Args:
+        max_bits: At most so many detectors and observables may be open at the same time. The memory
+            is 8 bytes times 2 to this power.
+        doubt: So many seconds an unknown decoder is asked again whether it always predicts the
+            same.
 
     Attributes:
         width: How many bits are open at the same time, at most.
