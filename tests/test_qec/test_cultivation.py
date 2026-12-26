@@ -1,6 +1,7 @@
 """Codes that grow, logical operators that are measured with cat states, and T states."""
 
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -480,3 +481,19 @@ def test_a_t_state_needs_post_selection():
     assert experiment(p, noise=SD6).model.num_detectors == p.circuit().num_detectors
     p.measure(a, "Z")
     assert not a.magic
+
+
+def test_the_end_that_the_guide_proposes():
+    """docs/cultivation.md: with it, the published circuit has the published error rate."""
+    root = Path(__file__).parents[2]
+    page = (root / "docs" / "cultivation.md").read_text(encoding="utf-8")
+    end = page[page.index("S_DAG[T ideal] 0 3") :].split("```")[0]
+    path = root / "stimprograms" / "cultivation" / "unitary_t_d3_p0.001.stim"
+    circuit = path.read_text(encoding="utf-8")
+    begin, _, own_end = circuit.partition("MPP X0*X3*X7*X10")
+    assert "OBSERVABLE" in own_end
+    answer = logical_error_rate(
+        begin + end, postselect="detectors", method="sectors", seconds=30, seed=1
+    )
+    # the interval is as wide as the time that a slow computer leaves
+    assert answer.low <= 8.98279e-7 <= answer.high and 0.7e-6 < answer.low < answer.ler < 1.2e-6

@@ -28,8 +28,8 @@ You write no detector and no observable. The package finds them, and proves that
 | `p.cx(a, b)`, `p.cz(a, b)` | transversal gates between two blocks with the same code |
 | `p.h(a)`, `p.s(a)` | Hadamard on all data qubits; S on all of them for color codes, or folded along the diagonal for `planar_code` |
 | `p.apply("CZ 0 7", a, b)` | gates of your own on data qubits. The package finds out which logical gate they are |
-| `p.surgery("ZZ", a, b, rounds=5)` | lattice surgery: measures a product of logical operators, such as `"XZZ"` on three blocks. `a[1]` is the second logical qubit of a block |
-| `p.check("ZZ", a, b)` | measures a product with one gadget, without joining the blocks |
+| `p.surgery("ZZ", a, b, rounds=5)` | lattice surgery: measures a product of logical operators, all X or all Z, such as `"ZZZ"` on three blocks. `a[1]` is the second logical qubit of a block |
+| `p.check("ZZ", a, b)` | measures a product with one gadget, without joining the blocks. It may also be mixed, such as `"XZ"` |
 | `p.grow(a, code)` | goes on with a larger code |
 | `p.measure(a, "X")` | measures all data qubits. The block is gone |
 | `p.turn(a)`, `p.swap(a, b)` | new names for qubits, for machines that can move them |
@@ -52,11 +52,16 @@ print(p.flows())                          # Z_q0*Z_q1 -> 1 is the outcome of the
 print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 ```
 
+A surgery measures X operators or Z operators. For a mixed product such as XZ, turn a block before and after: `p.h(a)`, `p.surgery("ZZ", a, b, rounds=3)`, `p.h(a)`. This keeps the distance. Or measure it with `p.check("XZ", a, b)`.
+
 There is one number for the whole operation: a shot fails if any of its observables is wrong. The outcome of the surgery is one of them. This also works between different codes, and inside of one block:
 `p.surgery("ZZ", a[0], a[1], rounds=5)`.
 
 The package finds a small region between the blocks. If yours has another form, for example a bridge around other patches, give the joined code: `p.surgery("XX", a, b, rounds=5, region=code)`. Its first data qubits are those of
 the blocks, or `places` says which ones are. The region is refused unless its checks measure the product and nothing else about the blocks. How far apart it keeps errors is your responsibility: `scalerqec check` finds the distance.
+
+For three or more surface codes, `width=` is the number of columns of new qubits between them. The default, 2d - 1, keeps the distance d. A smaller strip needs fewer qubits, but the distance is only about half of its width, because
+one fault on an ancilla can be two links of a chain of errors across it.
 
 ## A factory
 
@@ -89,7 +94,7 @@ Every operation has d rounds before and after it, the surgery has d rounds itsel
 | CNOT | 0.0001 | 8.2e-5 | 8.7e-7 [7.5e-7, 1.1e-6] | | |
 | S, on `planar_code(d)` | 0.0001 | 3.3e-5 | 1.2e-7 [1.1e-7, 1.4e-7] | | |
 
-Where no interval is given, the standard error is at most 5 %. **Compare only rows with the same decoder.** After a CNOT or an S gate one fault can be seen by checks of both blocks, or of both kinds. Matching cannot use this, so the package takes BP+OSD for these rows. It also knows
+Where no interval is given, the standard error is at most 5 %. The intervals of the CNOT and S rows at p = 0.0001 hold if BP+OSD corrects all pairs of faults. This is not proved, and the answers warn how much such pairs could add. **Compare only rows with the same decoder.** After a CNOT or an S gate one fault can be seen by checks of both blocks, or of both kinds. Matching cannot use this, so the package takes BP+OSD for these rows. It also knows
 which X and Z errors come together as a Y error, and this alone makes its numbers smaller: with BP+OSD, waiting for 10 rounds with d = 5 at p = 0.001 has 4.5e-4 in place of 1.3e-3, and the surgery 5.8e-4 in place of 1.7e-3. The rows with matching took 3 to 20 s each, with three processes. BP+OSD is slower: the CNOT with d = 7 took 2.5 minutes with six.
 
 ## Where does it fail?
@@ -107,7 +112,7 @@ p.idle(1)
 print(diagnose(p, noise=SD6NoiseModel(0.002), seconds=20))
 ```
 
-See [diagnosis.md](diagnosis.md).
+The observables L0, L1, ... of a diagnosis are the entries of `p.flows()`, in this order. The entry `1 -> 1` of a factory is a check that discards shots. See [diagnosis.md](diagnosis.md).
 
 ## Why you can trust the circuit
 
@@ -116,13 +121,13 @@ A wrong detector or a gate in a wrong place gives a number, too, and nobody sees
 | Layer | What is guaranteed | How |
 |---|---|---|
 | a code | the checks commute, and the logical operators commute with them and anticommute in pairs | linear algebra over GF(2), when it is made |
-| a round of checks | the gates measure exactly these checks, change no other operator, and leave the ancillas alone | proved for every code and scheme with stabilizer flows, when it is first used |
+| a round of checks | the gates measure exactly these checks, change no other operator, and leave the ancillas alone | With one ancilla for each check: a condition on the order of the gates is tested for every code, and Lean proves that it is enough. With any other scheme: the stabilizer flows of the round are compared, when it is first used |
 | a gate | maps every check to a product of checks, and the logical operators as its name says, up to signs | proved for this block, when it is called. Otherwise it is refused |
 | surgery, growth | every logical operator that is not measured goes on in the new code | linear algebra, when it is called. Otherwise it is refused |
 | detectors, observables | each is certain without noise | they come from following known operators through the circuit; then Stim, which shares no code with this, must agree |
-| the whole program | has the same stabilizer flows, up to signs, as the same program on perfect logical qubits. So for every input state it does the same up to Pauli operators on the logical qubits. Such an operator, or the flip of an outcome, is known: it follows from the outcomes of surgeries, or a gate brings it (`p.s` can be S or its inverse, which differ by Z) | proved for this circuit each time that it is built, by comparing the flows. [In Lean](../verified/README.md): what flows say, and that they compose |
+| the whole program | has the same stabilizer flows, up to signs, as the same program on perfect logical qubits. So for every input state it does the same up to Pauli operators on the logical qubits. Such an operator, or the flip of an outcome, is known: it follows from the outcomes of surgeries, or a gate brings it (`p.s` can be S or its inverse, which differ by Z) | proved for this circuit each time that it is built, by comparing the flows. With T states, this is proved for the same circuit with S in the place of T. [In Lean](../verified/README.md): what flows say, and that they compose |
 | T gates | no detector and no observable changes without noise | tested, with 256 runs of a simulator for T gates with random outcomes. This is no proof |
-| the noise | the fault table has the same probabilities as the circuit | proved in Lean for the kernel of the sampler, compared with Stim and with density matrices for the rest, see [verified/README.md](../verified/README.md) |
+| the noise | the fault table has the same probabilities as the circuit | The formula for the rates and the sampler are proved in Lean. That the compiler makes the right table is tested against Stim and density matrices, and `certify.py` checks it for your circuit: [verified/README.md](../verified/README.md) |
 | the logical error rate | the interval contains the true value in 95 % of all cases | statistics. A second method checks the result, and `answer.checks` says what it found |
 
 What the package does **not** know: whether your device can do these gates at the same time, and whether the decoder is fast enough. It also does not say that a protocol is fault tolerant. `scalerqec check` and `diagnose` tell you how many faults a failure needs.
@@ -130,5 +135,5 @@ What the package does **not** know: whether your device can do these gates at th
 ## Limits
 
 - The codes are CSS codes.
-- Gates and surgeries on a T state need corrections by S gates that depend on outcomes. They are refused. A T state can be kept, checked, grown and measured.
+- Gates and surgeries on a T state need corrections by S gates that depend on outcomes. They are refused. A T state can be kept, checked and grown. The signs of its checks must be known for this, so begin with a round of all checks, `p.idle(1)`. A measurement of a T state is random, so it tests nothing.
 - A block that nothing measures is an output, and is compared with perfect measurements. These have no noise, so put rounds of `idle` before the end if you want to include them.

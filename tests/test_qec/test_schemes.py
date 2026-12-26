@@ -4,12 +4,14 @@ experiments and in programs.
 
 import functools
 from itertools import combinations
+from pathlib import Path
 
 import numpy as np
 import pytest
 import stim
 
 from scalerqec import Program, SD6NoiseModel, SIDNoiseModel, codes, same_experiment
+from scalerqec.logical import cost
 from scalerqec.QEC import circuit_distance, gadgets, ldpc
 from scalerqec.QEC.ldpc import CheckMatrices
 from scalerqec.QEC.noisemodel import CustomNoiseModel
@@ -400,6 +402,23 @@ def test_superdense_needs_fewer_steps_than_one_ancilla_for_each_check():
         codes.color_code(5).memory(3, scheme="superdense").num_qubits
         == codes.color_code(5).memory(3).num_qubits
     )
+
+
+def test_the_table_of_costs_in_the_guide():
+    """docs/schemes.md: qubits in use at the same time, and time steps per round."""
+    page = (Path(__file__).parents[2] / "docs" / "schemes.md").read_text(encoding="utf-8")
+    rows = page[page.index("| Scheme | Steane code: qubits") :].split("\n\n")[0].splitlines()[2:]
+    assert len(rows) == 6
+    for row in rows:
+        name, *cells = (cell.strip() for cell in row.strip("|").split("|"))
+        for code, cell in zip((COLOR, codes.color_code(5), SURFACE), cells):
+            if cell == "not possible":
+                with pytest.raises(ValueError, match=name):
+                    code.memory(3, scheme=name)
+                continue
+            three, four = code.memory(3, scheme=name), code.memory(4, scheme=name)
+            found = cost(three).qubits, four.num_ticks - three.num_ticks
+            assert [*found] == [int(number) for number in cell.split(",")[:2]], (name, cell)
 
 
 def old_standard(w):
