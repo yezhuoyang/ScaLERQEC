@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, SurfaceCode, logical_error_rate
 from scalerqec.auto import experiment
@@ -50,13 +51,17 @@ BUNDLED = [
 
 def cases() -> dict[str, Callable[[], Experiment]]:
     """Bundled circuits with uniform depolarizing noise, and surface codes with the noise models SD6
-    and SI1000. Codes of distance 3 are left out: every number of faults that matters can be
-    measured directly there.
+    and SI1000. The repetition codes of distance 11 and 15 come from Stim. Codes of distance 3 are
+    left out: every number of faults that matters can be measured directly there.
     """
     found = {
         name.split("/")[1]: lambda name=name: experiment(ROOT / "stimprograms" / name, p=1e-3)
         for name in BUNDLED
     }
+    for distance in (11, 15):
+        found[f"repetition{distance}"] = lambda d=distance: experiment(
+            stim.Circuit.generated("repetition_code:memory", distance=d, rounds=d), p=1e-3
+        )
     for distance in (5, 7):
         found[f"SD6-{distance}"] = lambda d=distance: experiment(
             SurfaceCode(d), noise=SD6NoiseModel(1e-3)

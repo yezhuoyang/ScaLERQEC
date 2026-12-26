@@ -458,7 +458,7 @@ so only the ratios mean something.
 `ansatz` samples f(n) where failures are frequent, fits the S-curve that `Scaler` draws, and continues it to fewer faults.
 [scurve.md](scurve.md) explains the curve. The fit cannot see whether f(n) has this form where nothing was measured. What
 the curve assumes there was learned from circuits whose f(n) is known, and its interval is as wide as those circuits
-differ. So every result has a warning that says which part of it is extrapolated, and `cross_check` runs `ansatz` only if
+differ. If matching decodes the circuit, the number of the smallest sets of faults that can fail is counted, too. So every result has a warning that says which part of it is extrapolated, and `cross_check` runs `ansatz` only if
 you ask for it and does not count it as evidence.
 
 For comparison, `details["forms"]` has what the forms `f2`, `f3` and `f5` of [1] give for the same samples. The table shows
