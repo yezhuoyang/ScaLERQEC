@@ -109,5 +109,5 @@ def test_gates_and_schemes_of_your_own():
         pairs = " ".join("*".join(f"{x}{q}" for q, x in m) for m in products)
         return f"MPP {pairs}\nS[T] 0\nS_DAG[T] 0"
 
-    with pytest.raises(ValueError, match=r"MeasurementCode\.memory needs a Clifford circuit"):
+    with pytest.raises(ValueError, match="extraction needs a Clifford circuit"):
         codes.MeasurementCode([["Z0*Z1", "Z2*Z3"], ["Z1*Z2"]]).memory(4, extraction=layer)

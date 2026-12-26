@@ -847,15 +847,15 @@ class Program:
         code, data = block.code, block.qubits
         if fold is None:
             fold = np.arange(code.n) if np.array_equal(code.hx, code.hz) else reflection(code)
-        fold = _array(fold)
-        if not is_permutation(fold, code.n) or (fold[fold] != np.arange(code.n)).any():
+        pairs = _array(fold)
+        if not is_permutation(pairs, code.n) or (pairs[pairs] != np.arange(code.n)).any():
             raise ValueError(
                 "fold must exchange pairs of data qubits: a list with fold[fold[q]] = q"
             )
         q = np.arange(code.n)
         layers = [
-            ("S", data[q[fold == q], None]),
-            ("CZ", np.array([data[q[fold > q]], data[fold[fold > q]]]).T),
+            ("S", data[q[pairs == q], None]),
+            ("CZ", np.array([data[q[pairs > q]], data[pairs[pairs > q]]]).T),
         ]
         self._gate(
             [layer for layer in layers if len(layer[1])],
@@ -912,14 +912,11 @@ class Program:
         """
         self._mine(block)
         old = block._patch
-        if order is None:
-            code, order = quarter_turn(old.code)
-        else:
-            code, order = old.code, _array(order)
-        if not is_permutation(order, code.n):
+        code, places = quarter_turn(old.code) if order is None else (old.code, _array(order))
+        if not is_permutation(places, code.n):
             raise ValueError("order must have the number of every data qubit once")
         self._gate(
-            [], [block], None, {block: _Patch(code, old.data[order], old.ancillas, old.more)}
+            [], [block], None, {block: _Patch(code, old.data[places], old.ancillas, old.more)}
         )
 
     def _gate(

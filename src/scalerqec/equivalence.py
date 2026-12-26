@@ -213,7 +213,7 @@ def protects(
     hx, hz = _checked(code.hx, code.hz)
     n = hx.shape[1]
     qubits = [*range(n)] if qubits is None else [*qubits]
-    if not all(isinstance(q, Integral) and q >= 0 for q in qubits):
+    if not all(isinstance(q, Integral) and int(q) >= 0 for q in qubits):
         raise ValueError(
             f"qubits are the numbers of the data qubits in the circuit, not {qubits!r}"
         )
@@ -278,7 +278,7 @@ def protects(
         return Verdict(False, nearly[1])
     used = [i for i in (0, 1) if any(ranks[i] for ranks, _ in good.values())]
     most = max(good, key=lambda t: (sum(good[t][0]), -abs(2 * t - circuit.num_ticks)), default=None)
-    if not used:
+    if most is None or not used:
         return Verdict(False, "no detector sees an error of a data qubit between two TICKs")
     ranks, logical = good[most]
     for i in used:

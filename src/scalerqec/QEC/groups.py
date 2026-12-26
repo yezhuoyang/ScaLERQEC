@@ -432,8 +432,8 @@ def permutation_group(generators: dict[str, Sequence[int]]) -> Group:
         name: np.array([elements[tuple(b[i] for i in h)] for h in found])
         for name, b in given.items()
     }
-    for number, (a, name) in enumerate(made[1:], 1):  # (a b) h = a (b h)
-        table[number] = table[a][rows[name]]
+    for number, (earlier, name) in enumerate(made[1:], 1):  # (a b) h = a (b h)
+        table[number] = table[earlier][rows[name]]
     return Group(table, {name: elements[g] for name, g in given.items()})
 
 
