@@ -211,4 +211,5 @@ PYBIND11_MODULE(_engine, m) {
     bind_walks(m);
     bind_mixer(m);
     bind_sectors(m);
+    bind_paths(m);
 }

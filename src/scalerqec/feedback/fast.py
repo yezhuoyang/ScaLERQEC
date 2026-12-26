@@ -1,0 +1,311 @@
+"""Many shots: some millions in a second for a small program.
+
+`_engine.PathSampler` plays the shots, and this file tells it what the nodes of a program do. A shot
+there is a row of bits: the signs of the generators that the state of the qubits has, and the bits
+that the program still holds. In a node these change by a linear map, by coins (results that are
+random) and by faults. The engine finds all three in one pass from the end of a circuit to its start,
+as it does for ordinary circuits: `Sampler._define` writes this circuit. It begins with a fault for
+every bit that a shot brings with it, makes the state out of these, runs the node, and "measures" the
+generators at the end.
+
+The generators without their signs depend on the path. So a *piece* of the engine is a node together
+with these generators, and the sampler gets to know a piece when the first shot comes to it.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+from functools import reduce
+from operator import xor
+from typing import Any, NamedTuple
+
+import numpy as np
+import stim
+
+from .. import _engine
+from .exact import numbers
+from .program import Dynamic, looked_up
+from .reading import Node, Reading
+from .single import Shots, check, right_values
+
+FIRST, MOST = 256, 1 << 20  # shots at a time: few until the usual ways are known
+IDEAL = 2048  # shots without noise that tell the right values of the observables
+
+
+class State(NamedTuple):
+    """What the generators of a state are, without their signs."""
+
+    number: int
+    qubits: int
+    circuit: str  # makes the state out of |00...0>: Z on qubit i becomes generator i
+
+
+def words(bits: int) -> int:
+    """How many of 64 bits are needed."""
+    return (bits + 63) // 64
+
+
+def packed(rows: np.ndarray) -> np.ndarray:
+    """Rows of bools as rows of words."""
+    wide = np.zeros((len(rows), 64 * words(rows.shape[1])), bool)
+    wide[:, : rows.shape[1]] = rows
+    return np.packbits(wide, axis=1, bitorder="little").view(np.uint64)
+
+
+def carried(node: Node) -> list[int]:
+    """The variables that a shot takes to the next node, without what is new there."""
+    piece = node.piece
+    assert piece is not None
+    asked = reduce(xor, (f for f, _ in piece.forms)) if piece.kind == "ask" else 0
+    return numbers(node.alive | asked)
+
+
+def brought(node: Node) -> tuple[int, list[int]]:
+    """How many bits come from the node before, and which of them each slot is the sum of."""
+    before = node.before
+    if before is None or before.piece is None or before.piece.kind == "join":
+        return node.slots, [1 << i for i in range(node.slots)]
+    outputs = node.key[1] if before.piece.kind == "call" else before.piece.outputs
+    variables = [*carried(before), *range(before.size, before.size + outputs)]
+    where = {v: 1 << i for i, v in enumerate(variables)}
+    return len(variables), [sum(where[v] for v in numbers(form)) for form in node.kept]
+
+
+class Tally(NamedTuple):
+    """How some shots have ended."""
+
+    shots: int
+    outcomes: Counter[tuple[str, bool, int, int]]  # the end, whether there was no fault, which
+    # observables there are, and their values
+    visits: np.ndarray  # of each piece of the engine
+
+
+class Sampler:
+    """Runs a program for many shots."""
+
+    def __init__(self, reading: Reading, *, ideal: bool = False):
+        """Without all noise if it is `ideal`."""
+        self.reading, self.ideal = reading, ideal
+        self.engine = _engine.PathSampler()
+        self.pieces: list[tuple[Node, State]] = []
+        self.numbers: dict[tuple[Node, int], int] = {}
+        self.states: dict[tuple[str, ...], State] = {}
+        self.returned: dict[tuple[Any, int], int] = {}  # numbers of what called programs return
+        self.returns: list[tuple[Any, State]] = []
+        self.texts: dict[int, str] = {}
+        self.number(reading.start, self.state([]))
+        self.played = 0  # shots until now
+
+    def state(self, generators: Iterable[stim.PauliString]) -> State:
+        """The state with these generators, which are independent and commute."""
+        names = tuple(str(g)[1:] for g in generators)
+        if names not in self.states:
+            signless = [stim.PauliString(g) for g in names]
+            circuit = stim.Tableau.from_stabilizers(signless).to_circuit()
+            self.states[names] = State(len(self.states), len(names), str(circuit))
+        return self.states[names]
+
+    def number(self, node: Node, state: State) -> int:
+        """The number of a piece in the engine."""
+        key = node, state.number
+        if key not in self.numbers:
+            self.numbers[key] = self.engine.add()
+            self.pieces.append((node, state))
+        return self.numbers[key]
+
+    def run(self, seed: int, first: int, shots: int, threads: int = 0) -> _engine.PathRun:
+        """Plays these shots of the stream `seed`. Each depends on nothing but this and its number."""
+        run = _engine.PathRun(seed, first, shots)
+        while True:
+            run.go_on(self.engine, threads)
+            if not (questions := run.questions(self.engine)):
+                return run
+            keys: dict[int, list[np.ndarray]] = {}
+            for number, row in questions:
+                node, _ = self.pieces[number]
+                if not len(row):
+                    self._define(number)
+                elif node.piece and node.piece.kind == "compute":
+                    keys.setdefault(number, []).append(row)
+                else:
+                    end, state = self.returns[int(row[0])]
+                    self.engine.link(number, int(row[0]), self.number(node.after(end), state))
+            for number, rows in keys.items():
+                self._learn(number, np.array(rows))
+
+    def tally(self, seed: int, first: int, shots: int, threads: int = 0) -> Tally:
+        """How these shots end."""
+        outcomes: Counter[tuple[str, bool, int, int]] = Counter()
+        visits = np.zeros(0, np.uint64)
+        end = first + shots
+        while first < end:
+            # while the usual ways are not known, nearly all shots have to wait
+            size = min(end - first, max(FIRST, 8 * self.played), MOST)
+            run = self.run(seed, first, size, threads)
+            for *outcome, number in run.outcomes:
+                outcomes[tuple(outcome)] += number
+            visits = run.visits + np.pad(visits, (0, len(run.visits) - len(visits)))
+            first, self.played = first + size, self.played + size
+        return Tally(shots, outcomes, visits)
+
+    def counts(self, visits: np.ndarray) -> dict[str, float]:
+        """The sums of what `c.count` counts."""
+        total: dict[str, float] = {}
+        for (node, _), often in zip(self.pieces, visits.tolist()):
+            for step in node.piece.steps if node.piece else ():
+                if step.kind == "count" and often:
+                    name, amount = step.what
+                    total[name] = total.get(name, 0) + amount * often
+        return total
+
+    def _learn(self, number: int, rows: np.ndarray) -> None:
+        """Asks a function of the program for the values that shots need."""
+        piece = self.pieces[number][0].piece
+        assert piece is not None
+        bits = np.unpackbits(rows.view(np.uint8), axis=1, bitorder="little")
+        values = bits[:, : len(piece.forms)].astype(bool)
+        out = packed(looked_up(self.reading.keys.value(piece.what), values))
+        for key, row in zip(rows, out):
+            self.engine.learn(number, key, row)
+
+    def _text(self, circuit: stim.Circuit) -> str:
+        if id(circuit) not in self.texts:
+            self.texts[id(circuit)] = str(circuit.without_noise() if self.ideal else circuit)
+        return self.texts[id(circuit)]
+
+    def _define(self, number: int) -> None:
+        """Tells the engine what a node does with a state."""
+        node, state = self.pieces[number]
+        piece = self.reading.expand(node)
+        given, slots = brought(node)
+
+        def results(form: int) -> int:
+            """The sum of variables as one of the measurement results in the circuit below."""
+            low = (slots[v] for v in numbers(form & (1 << node.slots) - 1))
+            return reduce(xor, low, form >> node.slots << given)
+
+        def included(bit: int, form: int) -> str:
+            targets = " ".join(f"rec[{r - done}]" for r in numbers(form))
+            return f"OBSERVABLE_INCLUDE({bit}) {targets}"
+
+        # every bit that a shot brings with it is a fault here
+        lines, done = [state.circuit], given
+        if state.qubits:
+            lines.insert(0, "X_ERROR(0.25) " + " ".join(map(str, range(state.qubits))))
+        if given:
+            lines.insert(0, "MPAD(0.25)" + " 0" * given)
+        observables: dict[int, tuple[int, bool]] = {}
+        for step in piece.steps:
+            what, form = step.what, results(step.form)
+            if step.kind == "text":
+                lines.append(self._text(what.circuit))
+                done += what.results
+            elif step.kind == "flip":
+                lines += [f"C{what[0]} rec[{r - done}] {what[1]}" for r in numbers(form)]
+                lines += [f"{what[0]} {what[1]}"] * step.flip
+            elif step.kind == "observe":
+                old, flip = observables.get(what, (0, False))
+                observables[what] = old ^ form, flip ^ step.flip
+
+        simulator = stim.TableauSimulator(seed=0)
+        simulator.do(stim.Circuit("\n".join(lines)).without_noise())
+        simulator.set_num_qubits(max(simulator.num_qubits, state.qubits))
+        generators = simulator.canonical_stabilizers()
+        record = sum(1 << i for i, r in enumerate(simulator.current_measurement_record()) if r)
+        after = self.state(generators)
+
+        # the row of bits at the end
+        held = [(1 << v, False) for v in carried(node)]
+        forms = [(f, flip) for f, flip in piece.forms]
+        rows = {"join": (forms, []), "return": (forms, []), "call": (forms, held)}
+        bits, key = rows.get(piece.kind, (held, forms))
+        if piece.kind == "stop":
+            bits = key = []
+        size = after.qubits + len(bits)
+        key_at = 64 * words(size)
+        table_at = key_at + 64 * words(len(key))
+        outputs = [(after.qubits + i, results(f), flip) for i, (f, flip) in enumerate(bits)]
+        outputs += [(key_at + i, results(f), flip) for i, (f, flip) in enumerate(key)]
+        outputs += [(table_at + k, f, flip) for k, (f, flip) in observables.items()]
+        constant = [bit for bit, f, flip in outputs if (f & record).bit_count() & 1 != flip]
+        for i, g in enumerate(generators):
+            paulis = " ".join("IXYZ"[g[q]] + str(q) for q in g.pauli_indices())
+            lines.append(f"OBSERVABLE_INCLUDE({i}) {paulis}")
+            constant += [i] * (g.sign == -1)
+        lines += [included(bit, f) for bit, f, _ in outputs if f]
+        table, sites = _engine.compile_sites("\n".join(lines))
+        inputs = np.full(state.qubits + given, 0xFFFFFFFF, np.uint32)
+        atom, measured = sites["atom"], sites["record"]
+        for column in np.flatnonzero((0 <= atom) & (atom < state.qubits)).tolist():
+            inputs[atom[column]] = column
+        for column in np.flatnonzero((atom < 0) & (measured < given)).tolist():
+            inputs[state.qubits + measured[column]] = column
+        self.engine.define(
+            number,
+            table,
+            inputs,
+            np.array(constant, np.uint32),
+            signs=after.qubits,
+            carried=size,
+            key=len(key),
+            observables=sum(1 << k for k in observables),
+            outputs=piece.outputs,
+            loud=len(table.constant) > 0,
+            **self._end(node, after),
+        )
+
+    def _end(self, node: Node, state: State) -> dict[str, Any]:
+        """How the engine goes on after a node."""
+        piece = node.piece
+        assert piece is not None
+        if piece.kind == "stop":
+            how, limit = piece.what
+            return {"end": how + " at limit" * limit}
+        if piece.kind == "return":
+            key = piece.what, state.number
+            if key not in self.returned:
+                self.returned[key] = len(self.returns)
+                self.returns.append((piece.what, state))
+            return {"end": "return", "value": self.returned[key]}
+        if piece.kind == "ask":
+            ways = [self.number(node.after(answer), state) for answer in (False, True)]
+            return {"end": "ask", "next": ways}
+        after = piece.what.start if piece.kind == "call" else node.after(None)
+        kind = "next" if piece.kind == "join" else piece.kind
+        return {"end": kind, "next": [self.number(after, state)] * 2}
+
+
+class Counting:
+    """A program whose shots fail or not, by plain Monte Carlo."""
+
+    def __init__(self, reading: Reading | Dynamic, noise: Any = None):
+        """`reading` is a program, or what is known about it from before."""
+        self.reading = reading if isinstance(reading, Reading) else Reading(reading, noise)
+        self.sampler = Sampler(self.reading)
+        ideal = Sampler(self.reading, ideal=True).tally(0, 0, IDEAL)
+        self.right = right_values(
+            values(there, ones) for how, _, there, ones in ideal.outcomes if how == "return"
+        )
+
+    def run(self, shots: int, seed: int = 0, first: int = 0, threads: int = 0) -> Shots:
+        """Shots number `first` and the following ones of the stream `seed`."""
+        tally = self.sampler.tally(seed, first, shots, threads)
+        ends: Counter[str] = Counter()
+        for (how, clean, there, ones), number in tally.outcomes.items():
+            if how == "return":
+                found = values(there, ones)
+                wrong = check(found, self.right)
+                if wrong and clean:
+                    right_values([self.right or {}, found])
+                how = "wrong" if wrong else "good"
+            how, _, limit = how.partition(" at ")
+            ends[how] += number
+            ends["limit"] += number * bool(limit)
+        means = {k: v / max(shots, 1) for k, v in self.sampler.counts(tally.visits).items()}
+        return Shots(shots, ends["fail"], ends["wrong"], ends["discard"], ends["limit"], means)
+
+
+def values(there: int, ones: int) -> dict[int, int]:
+    """The observables in these bits."""
+    return {k: ones >> k & 1 for k in numbers(there)}

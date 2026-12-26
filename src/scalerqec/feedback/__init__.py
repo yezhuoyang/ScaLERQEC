@@ -24,6 +24,7 @@ The modules:
 * `program`: what users write, `dynamic` and the methods of its first argument
 * `reading`: runs such a function once for each path, and keeps the pieces of the circuit between two
   decisions
+* `fast`: many shots, played by the C++ engine
 * `single`: one shot after the other, with real results. Slow, and simple enough to be the referee
 * `exact`: the exact logical error rate of small programs, as a sum over all paths, results and faults
 """
