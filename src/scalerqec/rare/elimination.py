@@ -8,6 +8,10 @@ memory experiment has 90 detectors and 2,117 different faults in five rounds, ne
 
 Nothing is sampled and nothing is left out. All terms are positive, so the result is right to about 1e-12 of its value, however small it is.
 
+In the shots that are kept all these detectors are 0, and so are all their sums (XOR). So any other basis of the same sums does the same job, and the one in
+which every sum is touched by as few faults as possible, one after the other, has fewer of them open: 17 instead of 37 for a circuit that repeats
+one check three times. The basis and the order are improved in turns.
+
 Detectors that do not discard a shot are for the decoder. They stay to the end, and then every pattern of them is decoded once. So the method is for
 circuits in which (nearly) all detectors discard shots: magic state cultivation, distillation, codes that only detect errors, and flags.
 """
@@ -25,6 +29,7 @@ from .experiment import Experiment
 
 STAY = 21  # at most so many detectors for the decoder and observables: all their patterns are stored at the end, and decoded
 PACE = 4e-10  # seconds for one fault and one pattern, about
+QUICK = 1e8  # faults times patterns: below this no better basis is looked for
 
 
 class Elimination:
@@ -60,8 +65,12 @@ class Elimination:
             self._wanted[checks] ^= self._predict(np.zeros((1, detectors), np.uint8))[0][checks - detectors]
         if (staying := int((~self._closing[detectors:]).sum()) + len(self._decoded)) > STAY:
             raise ValueError(f"{staying} detectors and observables do not discard a shot: these are too many for the exact method (limit {STAY})")
+        self._turn = np.zeros(detectors + observables, bool)  # of the bits that stay: replaced by sums with detectors that are 1 in every kept shot
         self._faults = self._collect()
-        self._steps, self.width, self.work = self._plan(max_bits)
+        self._steps, self.width, self.work = self._plan()
+        self._shorten(max_bits)
+        if self.width > max_bits:
+            raise ValueError(f"{self.width} detectors and observables are open at the same time: these are too many for the exact method (limit {max_bits})")
         self._results: dict[float, tuple[float, float]] = {}
 
     def _collect(self) -> list[tuple[frozenset[int], list[tuple[tuple[int, ...], float]]]]:
@@ -79,7 +88,7 @@ class Elimination:
 
     # The order
 
-    def _plan(self, max_bits: int) -> tuple[list[tuple[int | None, list[int]]], int, float]:
+    def _plan(self) -> tuple[list[tuple[int | None, list[int]]], int, float]:
         """The detectors in the order in which they are closed, each with the faults that are added before. After the last one (None) come the other faults."""
         closing = np.flatnonzero(self._closing).tolist()
         place = {bit: i for i, bit in enumerate(closing)}
@@ -88,8 +97,9 @@ class Elimination:
             mask = sum(1 << place[bit] for bit in bits)
             for bit in bits:
                 near[place[bit]] |= mask
-        if (order := good_order(near, max_bits)) is None:
-            raise ValueError(f"more than {max_bits} detectors are open at the same time: these are too many for the exact method")
+        order = good_order(near)
+        if order is None:
+            return [], 99, np.inf
         touching = [[] for _ in closing]
         for i, (bits, _) in enumerate(self._faults):
             for bit in bits & place.keys():
@@ -104,9 +114,43 @@ class Elimination:
             steps.append((None if step is None else closing[step], new))
             if step is not None:
                 opened.discard(closing[step])
-        if width > max_bits:
-            raise ValueError(f"{width} detectors and observables are open at the same time: these are too many for the exact method (limit {max_bits})")
         return steps, width, total
+
+    def _shorten(self, max_bits: int, rounds: int = 4) -> None:
+        """Look for a better basis of the sums of the detectors that discard shots, and take it."""
+        given = [(bits, members) for bits, members in self._faults]
+        size = len(self._closing)
+        closing = np.flatnonzero(self._closing).tolist()
+        others = np.flatnonzero(~self._closing).tolist()
+        columns = [sum(1 << bit for bit in bits) for _, members in given for bits, _ in members]  # one for every member of a fault
+        first = np.cumsum([0, *(len(members) for _, members in given)]).tolist()
+        best, wanted = (self.work, self._faults, self._steps, self.width, self._wanted, self._turn), self._wanted.copy()
+        for start in ("the plan", "the circuit"):
+            if self.work < QUICK and self.width <= max_bits:
+                return
+            self._faults, self._steps, last = given, best[2], np.inf
+            for _ in range(rounds):
+                added = [i for _, new in self._steps for i in new] if start == "the plan" and self._steps else range(len(given))
+                order = [k for i in added for k in range(first[i], first[i + 1])]
+                start = "the plan"
+                rows = short_lived([columns[k] for k in order], [1 << bit for bit in closing], [1 << bit for bit in others])
+                assert len(rows) == size
+                names = dict(zip([*closing, *others], rows))
+                self._faults = []
+                for i, (_, members) in enumerate(given):
+                    changed = [(tuple(bit for bit, row in names.items() if (columns[first[i] + j] & row).bit_count() & 1), rate) for j, (_, rate) in enumerate(members)]
+                    self._faults.append((frozenset().union(*(bits for bits, _ in changed)), changed))
+                self._wanted, self._turn = wanted.copy(), np.zeros(size, bool)
+                ones = sum(1 << bit for bit in closing if wanted[bit])
+                for bit, row in names.items():
+                    (self._wanted if self._closing[bit] else self._turn)[bit] = (row & ones).bit_count() & 1
+                self._steps, self.width, self.work = self._plan()
+                if self.work < best[0]:
+                    best = self.work, self._faults, self._steps, self.width, self._wanted, self._turn
+                if self.work >= last:
+                    break
+                last = self.work
+            self.work, self._faults, self._steps, self.width, self._wanted, self._turn = best
 
     @property
     def seconds(self) -> float:
@@ -143,7 +187,9 @@ class Elimination:
         open_all(frozenset(stay))
         values = mixer.values()
         axes = [len(places) - 1 - places.index(x) for x in reversed(stay)]  # axis 0 is the highest bit
-        return values.reshape((2,) * len(places)).transpose(axes).reshape(-1)
+        values = values.reshape((2,) * len(places)).transpose(axes).reshape(-1)
+        turn = sum(1 << i for i, bit in enumerate(stay) if self._turn[bit])
+        return values[np.arange(len(values)) ^ turn] if turn else values
 
     def _predict(self, bits: np.ndarray) -> np.ndarray:
         """What the decoder predicts for all observables, for every row of detectors."""
@@ -221,6 +267,37 @@ def good_order(near: list[int], most: int = 64, beam: int = 16) -> list[int] | N
                 order.append(q)
             found += [order, order[::-1]]
     return min(found, key=lambda order: _work(near, order), default=None) if near else []
+
+
+def short_lived(faults: list[int], closing: list[int], others: list[int]) -> list[int]:
+    """Another basis of the sums of `closing`: every sum has its own first and its own last fault. Then `others`, each plus the sum that makes it begin latest.
+
+    All sets are binary numbers. faults: the bits that each fault flips, in the order in which the faults are added.
+    """
+
+    def life(row: int) -> int:  # the faults that flip it
+        return sum(1 << i for i, fault in enumerate(faults) if (fault & row).bit_count() & 1)
+
+    def reduced(life: int, row: int, by: dict[int, tuple[int, int]]) -> tuple[int, int]:
+        while life and (begin := life & -life) in by:
+            life, row = life ^ by[begin][0], row ^ by[begin][1]
+        return life, row
+
+    begins: dict[int, tuple[int, int]] = {}
+    never = []  # no fault flips these sums
+    for row in closing:
+        lived, row = reduced(life(row), row, begins)
+        if lived:
+            begins[lived & -lived] = lived, row
+        else:
+            never.append(row)
+    later = [reduced(life(row), row, begins)[1] for row in others]
+    ends: dict[int, tuple[int, int]] = {}
+    for lived, row in sorted(begins.values(), key=lambda x: -(x[0] & -x[0])):  # the latest beginning first, so that adding one of those before it leaves the beginning as it is
+        while (end := lived.bit_length()) in ends:
+            lived, row = lived ^ ends[end][0], row ^ ends[end][1]
+        ends[end] = lived, row
+    return [*(row for _, row in ends.values()), *never, *later]
 
 
 def _work(near: list[int], order: list[int]) -> float:

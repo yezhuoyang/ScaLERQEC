@@ -10,6 +10,7 @@ import stim
 
 from scalerqec import NoiseModel, Program, SD6NoiseModel, codes, distill, logical_error_rate
 from scalerqec.rare import Elimination, Exact, Experiment, exact, monte_carlo
+from scalerqec.rare import elimination
 from scalerqec.rare.elimination import good_order
 
 from .small import Quiet, RandomCase, coin_toss, repetition, surface
@@ -17,8 +18,10 @@ from .small import Quiet, RandomCase, coin_toss, repetition, surface
 CULTIVATION = Path(__file__).parents[2] / "stimprograms" / "cultivation"
 
 
-def test_it_agrees_with_the_law_of_the_outcomes():
+@pytest.mark.parametrize("quick", [elimination.QUICK, 0], ids=["the detectors as they are", "another basis"])
+def test_it_agrees_with_the_law_of_the_outcomes(quick, monkeypatch):
     """Exclusive faults, coins, constant flips, several observables, any decoder, and detectors that discard next to others that are decoded."""
+    monkeypatch.setattr(elimination, "QUICK", quick)
     grouped = decoded = checked = never = 0
     for seed in range(300):
         case = RandomCase(seed, coins=seed % 3 == 0, postselect=True)
@@ -64,6 +67,30 @@ def test_many_rounds_do_not_need_more_memory():
     sampled = monte_carlo(experiment, shots=200_000, seed=1)
     assert sampled.low < referee.ler() < sampled.high
     assert referee.acceptance() == pytest.approx(monte_carlo_kept(experiment), abs=0.005)
+
+
+def test_detectors_that_live_long_are_replaced():
+    """Every round is compared with the first one, not with the one before. The answer is that of the usual detectors, and needs hardly more memory."""
+    small = repetition(4, 9, 0.002)
+    usual = Elimination(Experiment(small, postselect=range(small.num_detectors)))
+    lines, records, count = [], {}, 0  # the results of every detector: its own ones and those of the detector before it with the same place
+    for line in small.flattened():
+        if line.name == "DETECTOR":
+            place, own = line.gate_args_copy()[0], frozenset(count + t.value for t in line.targets_copy())
+            records[place] = records.get(place, frozenset()) ^ own
+            lines.append((count, records[place]))
+        else:
+            lines.append(line)
+            count += line.num_measurements
+    circuit = stim.Circuit()
+    for line in lines:
+        if isinstance(line, tuple):
+            circuit.append("DETECTOR", [stim.target_rec(r - line[0]) for r in sorted(line[1])])
+        else:
+            circuit.append(line)
+    assert circuit.num_detectors == small.num_detectors == 30
+    ours = Elimination(Experiment(circuit, postselect=range(circuit.num_detectors)), max_bits=usual.width + 2)
+    assert ours.ler() == pytest.approx(usual.ler(), rel=1e-10) and ours.acceptance() == pytest.approx(usual.acceptance(), rel=1e-12)
 
 
 def test_the_threads_change_nothing():
@@ -119,7 +146,7 @@ def test_what_it_refuses():
     with pytest.raises(ValueError, match="detectors and observables do not discard a shot: these are too many for the exact method .limit 21"):
         Elimination(Experiment(circuit))
     everything = Experiment(circuit, postselect=range(circuit.num_detectors))
-    with pytest.raises(ValueError, match="more than 12 detectors are open at the same time"):
+    with pytest.raises(ValueError, match=r"open at the same time: these are too many for the exact method \(limit 12\)"):
         Elimination(everything, max_bits=12)
     small = Experiment(coin_toss(3, 1, 0.01), Quiet())
     bits = Elimination(small).width
