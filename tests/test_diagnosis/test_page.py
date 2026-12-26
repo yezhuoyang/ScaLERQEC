@@ -2,6 +2,7 @@
 itself, and everything on it can be clicked in a real browser without an error.
 """
 
+import math
 import re
 import shutil
 import subprocess
@@ -154,12 +155,15 @@ def test_names_cannot_break_out_of_the_page():
     )
 
 
-@pytest.mark.skipif(not any(map(shutil.which, BROWSERS)), reason="needs Chrome or Edge")
-@pytest.mark.parametrize("width", [1280, 600])
-@pytest.mark.parametrize("name", NAMES)
-def test_everything_on_the_page_works(reports, name, width, tmp_path):
-    path = reports[name].save(tmp_path / "report.html")
-    path.write_text(path.read_text(encoding="utf-8").replace("</body>", VISIT), encoding="utf-8")
+needs_a_browser = pytest.mark.skipif(
+    not any(map(shutil.which, BROWSERS)), reason="needs Chrome or Edge"
+)
+
+
+def visited(report, script, folder, width=1280):
+    """What a browser has made of the page when this script is done."""
+    path = report.save(folder / "report.html")
+    path.write_text(path.read_text(encoding="utf-8").replace("</body>", script), encoding="utf-8")
     browser = next(filter(None, map(shutil.which, BROWSERS)))
     command = [
         browser,
@@ -167,17 +171,78 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
         "--disable-gpu",
         "--no-first-run",
         "--no-sandbox",
-        f"--user-data-dir={tmp_path / 'profile'}",
+        f"--user-data-dir={folder / 'profile'}",
         f"--window-size={width},1200",
         "--virtual-time-budget=20000",
         "--dump-dom",
         path.as_uri(),
     ]
-    page = subprocess.run(
+    return subprocess.run(
         command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL
     ).stdout.decode("utf-8", "replace")
+
+
+@needs_a_browser
+@pytest.mark.parametrize("width", [1280, 600])
+@pytest.mark.parametrize("name", NAMES)
+def test_everything_on_the_page_works(reports, name, width, tmp_path):
+    page = visited(reports[name], VISIT, tmp_path, width)
     assert "data-crash" not in page.split("<main")[0], re.findall(r'data-crash="[^"]*"', page)
     assert re.findall(r'data-result="([^"]*)"', page) == ["fine"]
+
+
+@needs_a_browser
+def test_the_page_names_the_size_that_python_names(tmp_path):
+    """For lines that are bent, so that the error contains the change without the smallest size."""
+    points = [
+        Point(d, p, 1000, None, y, y / 1.01, y * 1.01, "ladder")
+        for p, slope in ((0.001, 0.8), (0.002, 0.5))
+        for d in (3, 5, 7)
+        for y in [0.05 * d**0.5 * math.exp(-slope * d)]
+    ]
+    found = Curves(tuple(points), target=1e-9)
+    page = visited(found, "</body>", tmp_path)
+    assert re.search("Sizes for (1 × )?10⁻⁹ per shot", page)
+    rows = re.findall(r"<td>(\d+)</td><td>([\d.]+) ± ([\d.]+)</td><td>extrapolated</td>", page)
+    assert len(rows) == 2
+    for p, row in zip(found.ps, rows):
+        need = found.needed(1e-9, p)
+        statistical = math.sqrt(found.trend(p)._meets(1e-9)[1])
+        assert f"{statistical:.1g}" != f"{need.error:.1g}"
+        assert int(row[0]) == need.size and float(row[1]) == pytest.approx(need.exact, abs=0.06)
+        assert float(row[2]) == float(f"{need.error:.1g}")
+
+
+@needs_a_browser
+def test_the_page_divides_a_shot_as_python_does(tmp_path):
+    """Into rounds, for several observables, one of which discards the shot."""
+    import stim
+
+    qubits = "0 1 2 3 4 5"
+    many = stim.Circuit(
+        f"R {qubits}\nX_ERROR(0.06) {qubits}\nM {qubits}\n"
+        + "\n".join(f"OBSERVABLE_INCLUDE({k}) rec[{k - 6}]" for k in range(6))
+    )
+    found = compare(
+        {
+            "many": {"source": many, "postselect": ["L2"]},
+            "one": stim.Circuit("X_ERROR(0.3) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"),
+        },
+        per={"many": 4},
+        seconds=1,
+    )
+    script = """<script>
+addEventListener("load", () => {
+  const all = document.querySelector("input[aria-label='Strength of All noise']");
+  all.value = 1.5;
+  all.dispatchEvent(new Event("input"));
+});
+</script></body>"""
+    page = visited(found, script, tmp_path)
+    best, other = re.search(r"is the best, with ([\d.]+); one: ([\d.]+)<", page).groups()
+    now = found.what_if(1.5)
+    assert float(best) == pytest.approx(now["many"].ler, rel=0.01)
+    assert float(other) == pytest.approx(now["one"].ler, rel=0.01)
 
 
 def test_the_pages_are_part_of_the_package():
