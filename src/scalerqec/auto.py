@@ -46,6 +46,7 @@ from .rare.estimate import (
     gamma_interval,
     poisson_weights,
     sensible,
+    two_digits,
 )
 from .rare.exact import Exact
 from .rare.experiment import Experiment
@@ -1282,7 +1283,7 @@ class _Decision:
                 "exact",
                 refusal=(
                     f"it needs about {_duration(needs)}"
-                    + f" and {gigabytes:.2g} GB" * (gigabytes > 0.1)
+                    + f" and {two_digits(gigabytes)} GB" * (gigabytes > 0.1)
                     + ', and must be asked for with method="exact"' * (not fits)
                 ),
             )
@@ -1837,7 +1838,7 @@ def _vague(e: Estimate) -> tuple[AtScale, ...]:
     return (
         AtScale(
             f"{where}hardly more than the order of magnitude is known{_given(e)}: the interval "
-            f"spans a factor of {e.high / e.low:.2g}"
+            f"spans a factor of {two_digits(e.high / e.low)}"
         ),
     )
 

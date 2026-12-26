@@ -58,6 +58,7 @@ class Draws:
         self._sampler = _engine.EventSampler(table)
 
     def __call__(self, rng: np.random.Generator, size: int | tuple[int, ...]) -> np.ndarray:
+        """Independent random faults, an array of this size."""
         total = int(np.prod(size))
         # it draws for shots: here with 64 events each
         counts = np.full(-(-total // 64), 64, np.uint32)
@@ -277,6 +278,7 @@ class Experiment:
 
     @property
     def chunk_shots(self) -> int:
+        """How many shots the sampler draws from one random stream: jobs are multiples of it."""
         return self._ordinary.chunk_shots
 
     @property

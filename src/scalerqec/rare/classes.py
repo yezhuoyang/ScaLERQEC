@@ -89,6 +89,7 @@ class Part(Experiment):
 
     @property
     def seeded(self) -> bool:
+        """As in `Experiment`; the seed also says which rare faults a shot has."""
         return len(self.chosen) > 0 or self.whole.seeded
 
     def worlds(self, limit: int) -> tuple[np.ndarray, np.ndarray] | None:
@@ -129,12 +130,14 @@ class Part(Experiment):
     def fails(
         self, events: np.ndarray, counts: np.ndarray, seeds: np.ndarray | None = None
     ) -> np.ndarray:
+        """As in `Experiment`, with the rare faults added to the events."""
         events, counts, counted = self._complete(events, counts, seeds)
         return self.whole.fails(events, counts, seeds) & counted
 
     def judge(
         self, events: np.ndarray, counts: np.ndarray, seeds: np.ndarray | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
+        """As in `Experiment`, with the rare faults added to the events."""
         events, counts, counted = self._complete(events, counts, seeds)
         wrong, alarms = self.whole.judge(events, counts, seeds)
         return wrong, alarms + ~counted
@@ -187,6 +190,7 @@ class Part(Experiment):
         )
 
     def map(self, function: Callable, jobs: Iterable[tuple], *limits: float) -> Iterator:
+        """As in `Experiment`, with this part as the first argument of the function."""
         return self.whole.map(_on_part, ((self.chosen, function, *job) for job in jobs), *limits)
 
 

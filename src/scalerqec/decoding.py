@@ -182,6 +182,7 @@ class Correlated:
         )
 
     def decode_batch(self, shots: np.ndarray, **packed: bool) -> np.ndarray:
+        """The predictions of the matcher, with correlations."""
         return self.matcher.decode_batch(shots, enable_correlations=True, **packed)
 
 
@@ -929,6 +930,7 @@ class SeparateXZ:
         self.name = f"{self._decoders[0].name}, X and Z apart"
 
     def decode_batch(self, shots: np.ndarray) -> np.ndarray:
+        """The predictions of both decoders, added modulo 2: bool[shots, observables]."""
         det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
         x, z = (decoder(det & side) for decoder, side in zip(self._decoders, self._sides))
         return unpack(x ^ z, self.num_observables)

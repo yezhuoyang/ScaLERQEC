@@ -125,6 +125,13 @@ def student(df: float) -> float:
     return float(stdtrit(df, 0.975)) if np.isfinite(df) else Z95
 
 
+def two_digits(x: float) -> str:
+    """The number with two digits, for a text: 120 and 0.034, and an exponent only from a million on
+    or below 0.0001.
+    """
+    return f"{float(f'{x:.2g}'):g}"
+
+
 class Share(float):
     """A probability with its 95 % interval [low, high].
 
@@ -135,6 +142,7 @@ class Share(float):
     high: float
 
     def __new__(cls, value: float, low: float, high: float) -> Share:
+        """A float with the ends of its interval."""
         self = super().__new__(cls, value)
         self.low, self.high = float(low), float(high)
         return self

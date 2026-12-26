@@ -173,7 +173,7 @@ def kept_shots(
     if (number := sum(len(part[1]) for part in found)) < FEW:
         raise ValueError(
             f"the post-selection kept only {number} of {sum(part[3] for part in found)} shots in "
-            f"{seconds:.3g} s: give more time"
+            f"{seconds:g} s: give more time"
         )
     return _joined(found)
 
