@@ -18,6 +18,7 @@ Subpackages
    scalerqec.Symbolic
    scalerqec.rare
    scalerqec.util
+   scalerqec.language
 
 scalerqec.auto
 --------------
