@@ -18,6 +18,8 @@ from scalerqec.rare import cross_check, sectors
 from scalerqec.rare.sectors import Sectors, _even, _relations, _solve, suits
 from scalerqec.rare.strata import TooLittleTime
 
+from .density import kept_and_wrong, random_circuit
+
 module = importlib.import_module("scalerqec.rare.sectors")
 CULTIVATION = Path(__file__).parents[2] / "stimprograms" / "cultivation"
 NOISE = re.compile(r"^\s*(X_ERROR|Y_ERROR|Z_ERROR|DEPOLARIZE1|DEPOLARIZE2)\(")
@@ -155,6 +157,57 @@ def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window):
         and r.low <= failed / kept * (1 + 1e-6)
         and failed / kept <= r.high * (1 + 1e-6)
     )
+
+
+TWO_FINAL_GATES = """
+RX 0
+R 1
+X_ERROR(1e-7) 1
+M 1
+DETECTOR rec[-1]
+S[T] 0
+S[T] 0
+{noise} 0
+S_DAG[T] 0
+S_DAG[T] 0
+MX 0
+OBSERVABLE_INCLUDE(0) rec[-1]
+"""
+
+
+@pytest.mark.parametrize(
+    "noise, ler",
+    [("X_ERROR(1e-3)", 1e-3), ("Y_ERROR(1e-3)", 0.0), ("Z_ERROR(1e-3)", 1e-3)],
+)
+def test_two_final_gates_on_one_observable(noise, ler):
+    """T T X T^-1 T^-1 = S X S^-1 = Y, which flips the result, and Y becomes X, which does not. The
+    parity of the T gates says that both errors do what they do without T gates.
+    """
+    text = TWO_FINAL_GATES.format(noise=noise)
+    assert kept_and_wrong(text)[1] == pytest.approx(ler, abs=1e-15)
+    r = sectors(experiment(text, postselect="detectors"), seconds=5)
+    assert (r.ler, r.low, r.high) == pytest.approx((ler,) * 3, rel=1e-9, abs=1e-15)
+
+
+def test_random_circuits_against_density_matrices(monkeypatch):
+    """Each of them is right to 1e-6, or it is refused."""
+    monkeypatch.setattr(module, "IGNORED", 1e-10)
+    right = refused = 0
+    for seed in range(60):
+        text = random_circuit(seed, 1e-3)
+        if "[T]" not in text:
+            continue
+        kept, ler = kept_and_wrong(text)
+        try:
+            r = sectors(experiment(text, postselect="detectors"), seconds=10, rel_err=1e-7)
+        except ValueError as error:
+            assert "test of this method failed" in str(error)
+            refused += 1
+            continue
+        assert r.ler == pytest.approx(ler, rel=1e-6, abs=1e-15), text
+        assert float(r.kept) == pytest.approx(kept, rel=1e-6)
+        right += ler > 0
+    assert right > 40 and refused < 5
 
 
 def test_the_front_door_uses_it_and_checks_it():
