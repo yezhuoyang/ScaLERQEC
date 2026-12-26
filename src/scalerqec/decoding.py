@@ -515,9 +515,10 @@ class Decoder:
     def gap(self, det: np.ndarray) -> np.ndarray:
         """How sure the decoder is about bit-packed syndromes: by how many dB the best explanation with another logical outcome is less likely than the
         best one of all (see `scalerqec.confidence.Gap`), and 0 if it predicts something else than this one. A gap of 10 dB means 10 times less likely.
-        Plain matching knows this, and every decoder with a method gap(bool[shots, detectors]) -> float[shots]."""
+        Plain matching knows this, BP+OSD can estimate it well (see `scalerqec.BpOsd.gap`), and so can every decoder with a method gap(bool[shots, detectors]) -> float[shots]."""
         if not len(det):
             return np.zeros(0)
+        det = (det ^ self._always[0]) & self._always[2] if self._always else det
         own, blocks = getattr(self._decoder, "gap", None), np.array_split(det, len(det) * self.num_detectors // 50_000_000 + 1)
         if own is not None:
             gaps = [np.asarray(own(unpack(block, self.num_detectors)), float) for block in blocks]
@@ -525,15 +526,15 @@ class Decoder:
                 raise ValueError(f"the method gap of {self.name} must return one number for every shot")
             return np.concatenate(gaps)
         if self._matching is None:
-            raise ValueError(f'only plain matching knows the gap to the next logical outcome, and here {self.name} decodes: use decoder="pymatching", or a decoder of your own with a method gap(shots)')
+            raise ValueError(f'only plain matching and BP+OSD know the gap to the next logical outcome, and here {self.name} decodes: use decoder="pymatching" or "bposd", or one of your own with a method gap(shots)')
         if self._gap is None:
             ours = self._arguments[1] is None or isinstance(self._arguments[1], str)  # else the graph can differ from that of the model
             self._gap = Gap.of_model(self._model) if ours else Gap.of_matching(self._matching)
         gaps = []
         for block in blocks:
-            gap, outcome = self._gap((block ^ self._always[0]) & self._always[2] if self._always else block)
+            gap, outcome = self._gap(block)
             if self._gap.crossed:
-                predicted = self(block) ^ (self._always[1] if self._always else 0)
+                predicted = self._run(block)
                 gap[(np.packbits(outcome, axis=1, bitorder="little") != predicted).any(axis=1)] = 0.0
             gaps.append(gap)
         return np.concatenate(gaps)

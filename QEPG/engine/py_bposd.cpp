@@ -24,19 +24,23 @@ void bind_bposd(py::module_& m) {
              py::arg("iterations"), py::arg("scale"), py::arg("order"), py::arg("further") = 0, py::arg("parallel") = false, py::arg("avx2") = true)
         .def(
             "decode",
-            [](const BpOsd& self, const Array<uint8_t>& det, unsigned threads) {
+            [](const BpOsd& self, const Array<uint8_t>& det, unsigned threads, bool weigh) -> py::object {
                 if (det.ndim() != 2 || det.shape(1) != static_cast<py::ssize_t>((self.detectors() + 7) / 8))
                     throw std::invalid_argument("expected one row of " + std::to_string((self.detectors() + 7) / 8) + " bytes for each shot");
                 py::array_t<uint8_t> obs({det.shape(0), static_cast<py::ssize_t>((self.observables() + 7) / 8)});
+                py::array_t<int64_t> weight(weigh ? det.shape(0) : 0);
                 const uint8_t* in = det.data();
                 uint8_t* out = obs.mutable_data();
+                int64_t* to = weigh ? weight.mutable_data() : nullptr;
                 {
                     py::gil_scoped_release release;
-                    self.decode(in, out, static_cast<uint64_t>(det.shape(0)), threads);
+                    self.decode(in, out, static_cast<uint64_t>(det.shape(0)), threads, to);
                 }
+                if (weigh) return py::make_tuple(obs, weight);
                 return obs;
             },
-            py::arg("det"), py::arg("threads") = 1);
+            "The predicted observables. With weigh=True also the weight of the errors found for each shot, in units of 2^-20, or -1 if no errors explain it",
+            py::arg("det"), py::arg("threads") = 1, py::arg("weigh") = false);
 }
 
 }  // namespace scaler

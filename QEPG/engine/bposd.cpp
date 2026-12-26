@@ -647,6 +647,7 @@ struct BpOsd::Worker {
         todo.clear();
         for (uint32_t i = 0; i < shots; i++)
             if (std::any_of(det + i * det_bytes, det + (i + 1) * det_bytes, [](uint8_t b) { return b != 0; })) todo.push_back(i);
+            else weight[i] = 0;
 
         // Keeps the solution of shot i if it is the lightest one so far. Returns whether the shot needs another start.
         const auto record = [&](uint32_t i, const std::vector<uint32_t>& columns) {
@@ -715,30 +716,31 @@ struct BpOsd::Worker {
 };
 
 template <class L>
-void BpOsd::run(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads) const {
+void BpOsd::run(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads, int64_t* weight) const {
     const size_t det_bytes = (detectors_ + 7) / 8, obs_bytes = (observables_ + 7) / 8;
     std::atomic<uint64_t> failed{shots};  // the first one, so that the message does not depend on the threads
     const auto chunk = [&](Worker<L>& worker, uint64_t i) {
         const uint64_t begin = i * kChunk, n = std::min(kChunk, shots - begin);
         const uint64_t bad = worker.run(det + begin * det_bytes, obs + begin * obs_bytes, n);
+        if (weight) std::ranges::transform(worker.weight, weight + begin, [](int64_t w) { return w == kNone ? -1 : w; });
         if (bad == n) return;
         for (uint64_t old = failed; begin + bad < old && !failed.compare_exchange_weak(old, begin + bad);) {
         }
     };
     parallel_for((shots + kChunk - 1) / kChunk, threads, [&] { return Worker<L>(*this); }, chunk);
-    if (failed < shots) throw std::invalid_argument("no errors of the model explain the detectors of shot " + std::to_string(failed));
+    if (failed < shots && !weight) throw std::invalid_argument("no errors of the model explain the detectors of shot " + std::to_string(failed));
 }
 
-void BpOsd::decode(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads) const {
+void BpOsd::decode(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads, int64_t* weight) const {
     const size_t det_bytes = (detectors_ + 7) / 8;
     if (detectors_ % 8)
         for (uint64_t i = 0; i < shots; i++)
             if (det[(i + 1) * det_bytes - 1] >> (detectors_ % 8))
                 throw std::invalid_argument("shot " + std::to_string(i) + " has bits after the last detector");
 #ifdef SCALER_AVX2
-    if (options_.avx2) return run<LanesAvx2>(det, obs, shots, threads);
+    if (options_.avx2) return run<LanesAvx2>(det, obs, shots, threads, weight);
 #endif
-    run<Lanes>(det, obs, shots, threads);
+    run<Lanes>(det, obs, shots, threads, weight);
 }
 
 }  // namespace scaler

@@ -26,7 +26,9 @@ class BpOsd {
     BpOsd(uint32_t detectors, uint32_t observables, const BitSets& errors, std::span<const double> probability, Options options);
 
     // Predicts the observables for bit-packed syndromes. Throws std::invalid_argument if no errors explain one of them.
-    void decode(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads) const;
+    // With `weight`, it writes there the weight of the errors that it found for each shot, the sum of log((1 - p) / p) in units of 2^-20,
+    // or -1 if no errors explain the syndrome, and does not throw.
+    void decode(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads, int64_t* weight = nullptr) const;
 
     uint32_t detectors() const { return detectors_; }
     uint32_t observables() const { return observables_; }
@@ -39,7 +41,7 @@ class BpOsd {
     template <class L>
     struct Worker;
     template <class L>
-    void run(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads) const;
+    void run(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads, int64_t* weight) const;
 
     uint32_t detectors_, observables_, columns_;
     Options options_;

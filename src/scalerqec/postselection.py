@@ -140,8 +140,8 @@ def _more_than(events: NDArray[np.bool_], number: int) -> NDArray[np.bool_]:
 
 def gap_below(gap: float) -> Discard:
     """Discards a shot if the decoder is not sure enough: if the best explanation of the detection events with another logical outcome is less than `gap` dB
-    less likely than the best one of all. 10 dB are a factor of 10, 20 dB a factor of 100. This is the complementary gap, which plain matching knows, and decoders of
-    your own with a method ``gap``: see `scalerqec.decoding.Decoder.gap`."""
+    less likely than the best one of all. 10 dB are a factor of 10, 20 dB a factor of 100. This is the complementary gap, which plain matching and BP+OSD know, and
+    decoders of your own with a method ``gap``: see `scalerqec.decoding.Decoder.gap`."""
     return _GapBelow(gap)
 
 

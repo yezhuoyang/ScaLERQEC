@@ -17,8 +17,10 @@ import numpy as np
 import stim
 
 from . import _engine
+from .confidence import DECIBEL
 
 ERROR = re.compile(r"(?m)^error(?:\[[^]]*\])?\(([^)]*)\)(.*)$")  # probability and targets
+MOST = 6  # observables whose outcomes `BpOsd.gap` tells apart: 64 decodings
 
 
 def by_detectors(dem: stim.DetectorErrorModel) -> dict[tuple[int, ...], dict[tuple[int, ...], float]]:
@@ -108,11 +110,22 @@ class BpOsd:
         further = 2**32 - 1 if len(scales) == 1 else size // 10 if size > 800 else 0
         counts = np.atleast_1d(iterations).tolist()
         counts *= len(scales) if len(counts) == 1 else 1
-        self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, counts, scales, order, further, schedule == "parallel")
+        self._settings = counts, scales, order, further, schedule == "parallel"
+        self._engine = _engine.BpOsd(self.num_detectors, self.num_observables, start, bits, probability, *self._settings)
+        self._outcomes: _engine.BpOsd | None = None
 
     def __reduce__(self) -> tuple:
         dem, options = self._arguments
         return partial(BpOsd, **options), (dem,)
+
+    def _with_outcomes(self) -> _engine.BpOsd:
+        """The same decoder with the observables as detectors after the others, so that it can be told the logical outcome."""
+        errors = []
+        for detectors, patterns in by_detectors(self._arguments[0]).items():
+            errors += [((*detectors, *(self.num_detectors + k for k in flips)), p) for flips, p in patterns.items() if p > 0 and (detectors or flips)]
+        errors.sort()
+        start = np.cumsum([0, *(len(flipped) for flipped, _ in errors)], dtype=np.uint64)
+        return _engine.BpOsd(self.num_detectors + self.num_observables, 0, start, [b for flipped, _ in errors for b in flipped], [p for _, p in errors], *self._settings)
 
     def decode_batch(self, shots: np.ndarray, *, bit_packed_shots: bool = False, bit_packed_predictions: bool = False, threads: int = 1) -> np.ndarray:
         """The predicted observables of each shot, for an array of detectors with one row for each shot; as in
@@ -124,3 +137,26 @@ class BpOsd:
             shots = np.packbits(shots, axis=1, bitorder="little")
         predicted: np.ndarray = self._engine.decode(shots, threads)
         return predicted if bit_packed_predictions else np.unpackbits(predicted, axis=1, count=self.num_observables, bitorder="little")
+
+    def gap(self, shots: np.ndarray) -> np.ndarray:
+        """How sure the decoder is of each shot of a bool array with one column for each detector: by how many dB the most likely errors with another
+        logical outcome are less likely than the most likely ones of all, and 0 if `decode_batch` predicts something else than these. For
+        `scalerqec.gap_below`, and the same as the complementary gap of matching (`scalerqec.confidence.Gap`), which needs a matching graph.
+
+        For each logical outcome it looks for the most likely errors with this outcome: the observables are detectors then. So it takes as long as
+        two predictions more with one observable, and 2^k with k of them. What it finds need not be the most likely errors: the gap is an estimate, mostly from above."""
+        shots = np.asarray(shots, bool)
+        if self.num_observables > MOST:
+            raise ValueError(f"the gap needs a decoding for each logical outcome, and {self.num_observables} observables have 2^{self.num_observables} of them: at most {MOST} observables")
+        if self._outcomes is None:
+            self._outcomes = self._with_outcomes()
+        weights = np.empty((2**self.num_observables, len(shots)))
+        for outcome, weight in enumerate(weights):
+            wanted = np.broadcast_to(np.array([outcome >> k & 1 for k in range(self.num_observables)], bool), (len(shots), self.num_observables))
+            weight[:] = self._outcomes.decode(np.packbits(np.hstack([shots, wanted]), axis=1, bitorder="little"), 1, weigh=True)[1]
+        weights[weights < 0] = np.inf  # no errors have this outcome
+        predicted = self.decode_batch(shots) @ (1 << np.arange(self.num_observables))
+        order = np.sort(weights, axis=0) if len(weights) > 1 else np.vstack([weights, np.full(len(shots), np.inf)])
+        gap: np.ndarray = (order[1] - order[0]) * DECIBEL / 2**20
+        gap[weights[predicted, np.arange(len(shots))] > order[0]] = 0.0
+        return gap

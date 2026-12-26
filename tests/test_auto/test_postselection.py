@@ -13,7 +13,7 @@ import stim
 from pymatching import Matching
 
 from examples.leakage_factory import factory
-from scalerqec import Program, SD6NoiseModel, codes, leakage, logical_error_rate
+from scalerqec import BpOsd, Program, SD6NoiseModel, codes, leakage, logical_error_rate
 from scalerqec.auto import experiment
 from scalerqec.confidence import DECIBEL, Gap
 from scalerqec.decoding import Decoder, SeparateXZ
@@ -105,11 +105,68 @@ def test_the_gap_tells_how_often_a_surface_code_fails():
     assert (decoder.gap(det[:0]) == np.zeros(0)).all()
 
 
+def hypergraph(rng):
+    """Errors that flip any of a few detectors and observables."""
+    detectors, observables = int(rng.integers(1, 6)), int(rng.integers(0, 4))
+    lines = []
+    for _ in range(rng.integers(2, 13)):
+        flips = [f"D{d}" for d in range(detectors) if rng.random() < 0.4] + [f"L{k}" for k in range(observables) if rng.random() < 0.4]
+        lines.append(f"error({rng.choice([0.01, 0.1, rng.uniform(0.001, 0.4)])}) " + " ".join(flips or ["D0"]))
+    return stim.DetectorErrorModel("\n".join([*lines, f"detector D{detectors - 1}", *([f"logical_observable L{observables - 1}"] if observables else [])]))
+
+
+def test_the_gap_of_bp_osd():
+    """Against all sets of errors that flip any number of detectors. BP+OSD need not find the best set: nearly always it does here."""
+    compared = equal = alone = wrong = 0
+    for seed in range(400):
+        model = hypergraph(np.random.default_rng(seed))
+        weights = best_weights(model)
+        seen = np.isfinite(best_weights(seen_by_detectors(model))).any(axis=0)  # what `BpOsd` can explain: it ignores errors that no detector sees
+        possible = np.flatnonzero(seen)
+        events, some = patterns(model.num_detectors)[possible], weights[:, possible]
+        order = np.sort(np.vstack([some, np.full(len(possible), np.inf)]), axis=0)
+        wanted, decoder = DECIBEL * (order[1] - order[0]), BpOsd(model)
+        gap = decoder.gap(events)
+        right = some[decoder.decode_batch(events) @ (1 << np.arange(model.num_observables)), np.arange(len(possible))] <= order[0] + 1e-5
+        same = np.isclose(gap, np.where(right, wanted, 0), atol=1e-3)
+        compared, equal, wrong, alone = compared + len(gap), equal + same.sum(), wrong + (~right).sum(), alone + np.isinf(wanted).sum()
+        assert (gap >= 0).all() and (gap[~right] == 0).all()
+    assert compared > 3000 and equal > 0.98 * compared and alone > 200 and wrong > 0
+
+
+def seen_by_detectors(model):
+    lines = [str(error) for error in model.flattened() if error.type != "error" or any(t.is_relative_detector_id() for t in error.targets_copy())]
+    return stim.DetectorErrorModel("\n".join(lines))
+
+
+def test_bp_osd_is_as_sure_as_matching():
+    """With a matching graph, both must want to discard the same shots, and nearly the same with the whole model. Color codes have no such graph, and there the gap tells how
+    often the decoder is wrong, too."""
+    circuit = SD6NoiseModel(0.006).apply(codes.surface_code(5).memory(3, "Z"))
+    det = circuit.compile_detector_sampler(seed=1).sample(2000, bit_packed=True)
+    decoder = Decoder(circuit, "pymatching")
+    graph = "\n".join(f"error({e.args_copy()[0]}) " + " ".join(map(str, part)) for e in decoder._model.flattened() if e.type == "error" for part in e.target_groups())
+    exact, ours = decoder.gap(det), Decoder(stim.DetectorErrorModel(graph), "bposd").gap(det)
+    for least in (5, 10, 20):
+        assert 0.01 < (exact < least).mean() < 0.9 and ((exact < least) == (ours < least)).mean() > 0.995
+    color = SD6NoiseModel(0.005).apply(codes.color_code(3).memory(2, "Z", scheme="superdense"))
+    e = Experiment(color, "bposd", postselect=gap_below(20))
+    det, obs = color.compile_detector_sampler(seed=2).sample(60_000, separate_observables=True, bit_packed=True)
+    gap, wrong = e.decoder.gap(det), e.decoder.failures(det, obs)
+    sure = gap >= 20
+    assert 0.5 < sure.mean() < 0.65 and wrong[sure].mean() < 0.1 * wrong.mean()
+    kept = monte_carlo(e, shots=60_000)
+    assert kept.kept == pytest.approx(sure.mean(), abs=0.01)
+    with pytest.raises(ValueError, match="7 observables have 2\\^7 of them: at most 6 observables"):
+        BpOsd(stim.DetectorErrorModel("error(0.1) D0 L6")).gap(np.zeros((1, 1), bool))
+
+
 def test_errors_that_are_likely():
     """An error with p > 1/2 changes what the detectors show as a rule. The gap is that of the usual errors behind it."""
     text = "R 0 1 2\nX_ERROR(0.9) 0\nX_ERROR(0.1) 1 2\nM 0 1 2\nDETECTOR rec[-3] rec[-2]\nDETECTOR rec[-2] rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]"
     gap = Decoder(text).gap(packed(patterns(2)))
     np.testing.assert_allclose(gap, 10 * np.log10(9) * np.array([1, 3, 1, 1]), atol=1e-2)
+    np.testing.assert_allclose(Decoder(text, "bposd").gap(packed(patterns(2))), gap, atol=1e-2)
 
 
 def test_who_knows_the_gap():
@@ -130,9 +187,8 @@ def test_who_knows_the_gap():
     assert (Decoder(circuit, Mine).gap(det) == expected).all()
     with pytest.raises(ValueError, match="the method gap of Mine must return one number for every shot"):
         Decoder(circuit, partial(Mine, shape=lambda gap: gap[:, None])).gap(det)
-    for name, called in (("bposd", r"BP\+OSD"), ("correlated", "PyMatching with correlations")):
-        with pytest.raises(ValueError, match=f"only plain matching knows the gap to the next logical outcome, and here {called} decodes"):
-            Experiment(circuit, name, postselect=gap_below(10))
+    with pytest.raises(ValueError, match=r"only plain matching and BP\+OSD know the gap to the next logical outcome, and here PyMatching with correlations decodes"):
+        Experiment(circuit, "correlated", postselect=gap_below(10))
     with pytest.raises(ValueError, match="errors that no detector sees change them without the boundary, as on a torus"):
         Experiment(SD6NoiseModel(0.001).apply(codes.toric_code(3).memory(2, "Z")), "pymatching", postselect=gap_below(10))
     sides = "\n".join(f"error(0.1) D0 D1\nerror(0.1) D{k % 2} L{k}" for k in range(8))
