@@ -25,6 +25,7 @@ __pycache__/
 *.log
 *.npz
 *.stim
+!stimprograms/**/*.stim
 
 ## Exceptions: tracked documentation figures
 !Figures/*.pdf

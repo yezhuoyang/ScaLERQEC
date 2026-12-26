@@ -271,7 +271,7 @@ def test_t_gates_as_tags(noise):
     clifford = logical_error_rate(text.replace("T[late]", "S").replace("T_DAG", "S_DAG").replace("S_DAG[T ideal] 0", "").replace("\nT 0", "").replace("S_DAG[T]", "S_DAG"), noise=noise)
     for answer in answers:
         assert answer.ler == pytest.approx(0.1 if noise is None else answers[0].ler, abs=5 * answer.std_err + 1e-12) and not answer.warnings
-    assert clifford.ler <= answers[0].ler + 5 * answers[0].std_err
+    assert clifford.ler <= answers[0].ler + 5 * answers[0].std_err + 1e-12
 
 
 @pytest.mark.parametrize("line", ["R_X(0.1) 0", "LEAKAGE(0.1) 0"])

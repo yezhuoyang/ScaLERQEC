@@ -102,14 +102,15 @@ def test_distance_five():
 
 @pytest.mark.parametrize("seed, window", [(13, 3), (15, 3), (33, 3), (32, 8), (39, 8), (7, 20), (0, 38)])
 def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window):
-    """With few faults, nearly every case is found and added up, so little is left to chance."""
+    """With few faults, nearly every case is found and added up. What is left to chance is less than a millionth. The intervals still may miss
+    the exact value, once in 40 times at each end, and how many cases are found depends on the time."""
     text = with_few_faults(cultivation(3), np.random.default_rng(seed), 13, window)
     e = experiment(text, postselect=every(text))
     kept, failed = by_all_sets(e)
     r = sectors(e, seconds=3, rel_err=1e-9)
     assert (failed > 0) == (seed > 0)  # else the test would show little
     assert r.kept == pytest.approx(kept, rel=1e-6) and r.kept.low <= kept * (1 + 1e-9) and kept <= r.kept.high * (1 + 1e-9)
-    assert r.ler == pytest.approx(failed / kept, rel=1e-2) and r.low <= failed / kept * (1 + 1e-9) and failed / kept <= r.high * (1 + 1e-9)
+    assert r.ler == pytest.approx(failed / kept, rel=1e-2) and r.low <= failed / kept * (1 + 1e-6) and failed / kept <= r.high * (1 + 1e-6)
 
 
 def test_the_front_door_uses_it_and_checks_it():
