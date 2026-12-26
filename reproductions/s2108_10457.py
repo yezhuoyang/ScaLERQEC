@@ -147,6 +147,7 @@ study = Study(
     title="A fault-tolerant honeycomb memory",
     authors="C. Gidney, M. Newman, A. Fowler, M. Broughton",
     journal="Quantum 5, 605 (2021)",
+    others=1,
     items=[
         Item(
             "Honeycomb code, EM3, matching",

@@ -239,6 +239,7 @@ study = Study(
     title="Fail fast: techniques to probe rare events in quantum error correction",
     authors="M. E. Beverland, M. Carroll, A. W. Cross, T. J. Yoder",
     journal="arXiv:2511.15177 (2025)",
+    others=5,
     notes="Chosen after a look at the numbers: the matching of the surface codes has no weights. The "
     "paper does not say it. With weights, less than half as many sets of few faults fail.",
     items=[

@@ -208,6 +208,7 @@ study = Study(
     title="Erasure conversion for fault-tolerant quantum computing in alkaline earth Rydberg atom arrays",
     authors="Y. Wu, S. Kolkowitz, S. Puri, J. D. Thompson",
     journal="Nat. Commun. 13, 4657 (2022)",
+    others=1,
     items=[
         Item("Only erasures, d = 5", build=erasure_circuit, decoder=union_find),
         Item("98 % erasures", build=erasure_circuit, decoder=union_find),

@@ -33,6 +33,7 @@ study = Study(
     title="Computing Efficiently in QLDPC Codes",
     authors="A. J. Malcolm, A. N. Glaudell, P. Fuentes, D. Chandra, A. Schotte, C. DeLisle, R. Haenel, A. Ebrahimi, J. Roffe, and others",
     journal="Nat. Commun. 17, 7286 (2026)",
+    others=3,
     items=[
         Item(
             "Nine surface codes of distance 3",

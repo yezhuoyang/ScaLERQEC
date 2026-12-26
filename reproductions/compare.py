@@ -103,6 +103,7 @@ class Study:
     journal: str
     items: Sequence[Item]
     notes: str = ""  # for the page in the documentation, also choices after a look at the numbers
+    others: int = 0  # so many other comparisons with this paper do not agree so far
 
     def published(self) -> dict[str, dict[str, Any]]:
         """The items of published/<paper>.json by name: {"source": ..., "points": [...]}."""

@@ -73,6 +73,7 @@ study = Study(
     title="Benchmarking the planar honeycomb code",
     authors="C. Gidney, M. Newman, M. McEwen",
     journal="Quantum 6, 813 (2022)",
+    others=4,
     items=[
         Item("EM3, matching", build=pairs, decoder="pymatching", convert=of_a_cell),
     ],

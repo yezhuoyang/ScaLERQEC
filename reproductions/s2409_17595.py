@@ -164,6 +164,7 @@ study = Study(
     title="Magic state cultivation: growing T states as cheap as CNOT gates",
     authors="C. Gidney, N. Shutty, C. Jones",
     journal="arXiv:2409.17595 (2024)",
+    others=1,
     items=[
         Item(
             "Cultivation at distance 3, states S and Z",

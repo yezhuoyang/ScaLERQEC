@@ -28,7 +28,7 @@ results and says how to read the verdicts.
    "too weak", and the points need more shots.
 
 5. If a number cannot be reproduced, do not change the settings until it fits. The page only has results that agree, so leave the
-   item out, and tell the maintainers what you found.
+   item out, and count it in `others` of the study. Then the page says that something of this paper is missing.
 
 6. Write the page with `python reproductions/run.py --report`.
 

@@ -34,6 +34,7 @@ study = Study(
     title="Tangling schedules eases hardware connectivity requirements for quantum error correction",
     authors="G. P. Geher, O. Crawford, E. T. Campbell",
     journal="PRX Quantum 5, 010348 (2024)",
+    others=1,
     items=[
         Item("Rotated surface code", build=default, decoder="pymatching"),
     ],

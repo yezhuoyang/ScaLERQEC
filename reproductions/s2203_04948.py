@@ -167,6 +167,7 @@ study = Study(
     title="Improved decoding of circuit noise and fragile boundaries of tailored surface codes",
     authors="O. Higgott, T. C. Bohdanowicz, A. Kubica, S. T. Flammia, E. T. Campbell",
     journal="Phys. Rev. X 13, 031007 (2023)",
+    others=1,
     notes="Chosen after a look at the numbers: which qubits wait with noise. Here they are the data "
     "qubits without a gate, and all data qubits between two rounds. The article does not say it "
     "exactly. If ancillas without a gate have this noise, too, 2.5 % more shots fail for d = 5.",

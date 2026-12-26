@@ -115,6 +115,7 @@ study = Study(
     title="Designing fault-tolerant circuits using detector error models",
     authors="P.-J. H. S. Derks, A. Townsend-Teague, A. G. Burchards, J. Eisert",
     journal="Quantum 9, 1905 (2025)",
+    others=1,
     items=[
         Item("Stability, noisy measurements", build=biased, decoder="pymatching"),
         Item("SI1000 noise", build=superconducting, decoder="pymatching"),

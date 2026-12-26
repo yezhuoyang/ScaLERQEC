@@ -11,9 +11,9 @@ from compare import BEYOND, HERE, SHARP, SURE, Study, script_of
 
 DOCUMENT = HERE.parent / "docs" / "reproductions.md"
 # What is not in the table. These results are not in the repository, so they are counted by hand: how
-# many comparisons, from how many papers, how many of these papers are in the table, and in how many
-# comparisons the average ratio is less than 10 % off, 10 to 35 % off, and more.
-OPEN, OPEN_PAPERS, PARTLY, SPREAD = 54, 32, 21, (23, 20, 11)
+# many comparisons, from how many papers, and in how many of them the average ratio is less than 10 %
+# off, 10 to 35 % off, and more.
+OPEN, OPEN_PAPERS, SPREAD = 54, 32, (23, 20, 11)
 
 HEAD = f"""# Published results, measured again
 
@@ -41,11 +41,11 @@ The table has only results of the first two kinds. {{outside}}
 **Not everything agrees.** In {OPEN} other comparisons (single curves or tables), from {OPEN_PAPERS} papers, ScaLERQEC and the paper do not
 agree so far. The average ratio is less than 10 % off in {SPREAD[0]} of them, where single points are further away, 10 to 35 % in {SPREAD[1]}, and
 more in {SPREAD[2]}, up to a factor of 6 or more. Such a difference has many possible reasons: a decoder that is not public, a setting
-that the paper does not mention, our reading of the text, or a mistake on either side. These comparisons are not in the table
+that the paper does not mention, our reading of the text, or a detail of our circuits. These comparisons are not in the table
 until the reason is known.
 
-**A verdict is about the curve or table that its row names, not about the paper as a whole.** For {PARTLY} of the papers in the table,
-other curves do not agree so far.
+**A verdict is about the curve or table that its row names, not about the paper as a whole.** {{others}} of the comparisons that do not
+agree so far belong to {{partly}} papers in the table. The line with the title of such a paper says how many.
 
 **Choices.** Some papers leave something open, such as a setting of the decoder. If we made such a choice after a look at the
 published numbers, the note about the paper below the table says so, and what the alternative gives. Then "reproduced" means that
@@ -61,16 +61,25 @@ def page(studies: dict[str, Study]) -> str:
     from run import verdict
 
     rows, notes = [], []
-    points = papers = plain = outside = 0
+    points = papers = plain = outside = others = partly = 0
     for paper, study in studies.items():
         measured = [(item, *verdict(study, item)) for item in study.items]
         measured = [(item, result, pairs) for item, result, pairs in measured if pairs]
         if not measured:
             continue
         papers += 1
+        others += study.others
+        partly += study.others > 0
         script = f"[{paper}](../reproductions/{script_of(paper).name})"
+        rest = (
+            ". *Not here: 1 other curve or table of this paper, which so far does not agree.*"
+            if study.others == 1
+            else f". *Not here: {study.others} other curves or tables of this paper, which so far do "
+            "not agree.*"
+        )
         rows.append(
-            f"| **{script}** | **{study.title}**, {study.authors}, {study.journal} | | | | |"
+            f"| **{script}** | **{study.title}**, {study.authors}, {study.journal}"
+            f"{rest if study.others else ''} | | | | |"
         )
         reasons: dict[str, list[str]] = {}
         for item, result, pairs in measured:
@@ -104,7 +113,7 @@ def page(studies: dict[str, Study]) -> str:
         f"{plain / 20:.0f}. So some of our circuits or settings\n"
         "probably differ a little from those of the papers, although no single row proves it."
     )
-    head = HEAD.format(points=points, papers=papers, outside=text)
+    head = HEAD.format(points=points, papers=papers, outside=text, others=others, partly=partly)
     return head + "\n".join([*table, "## Notes", "", *notes])
 
 

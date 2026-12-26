@@ -151,6 +151,7 @@ study = Study(
     title="Constant-Overhead Fault-Tolerant Quantum Computation with Reconfigurable Atom Arrays",
     authors="Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou",
     journal="Nat. Phys. 20, 1084 (2024)",
+    others=1,
     items=[
         Item(
             "Hypergraph product codes",
