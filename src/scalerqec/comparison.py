@@ -6,8 +6,8 @@
 
     noise = SI1000NoiseModel(0.001)
     result = compare({
-        "distance 5": codes.surface_code(5).memory(5),
-        "distance 7": codes.surface_code(7).memory(7),
+        "distance 5": codes.surface_code(5).memory(5, common_readout=True),
+        "distance 7": codes.surface_code(7).memory(7, common_readout=True),
     }, noise=noise)
     print(result)                              # a ranking with reasons
     result.save("designs.html")                # an interactive page, with the diagnosis of every design
@@ -202,7 +202,9 @@ class Comparison(Shown):
         qubits = {name: d.footprint or 0 for name, d in self.designs.items()}
         if sure and min(qubits.values()) and qubits[first] > 1.05 * min(qubits.values()):
             small = min(qubits, key=lambda name: qubits[name])
-            said.append(f"{first} needs {qubits[first]} qubits, {small} only {qubits[small]}.")
+            said.append(
+                f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
+            )
         return tuple(said)
 
     def _cause(self, first: str, second: str) -> list[str]:
@@ -254,9 +256,9 @@ class Comparison(Shown):
         )
         if there - here < max(0.2, 3 * error):
             return []
-        few = "one fault" if n == 1 else f"at most {n} faults"
+        few = "only one fault" if n == 1 else f"at most {n} faults"
         return [
-            f"{100 * there:.3g} % of the failures of {second} need only {few}, and "
+            f"{100 * there:.3g} % of the failures of {second} need {few}, and "
             f"{100 * here:.3g} % of those of {first}."
         ]
 

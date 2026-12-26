@@ -2,6 +2,7 @@
 itself, and everything on it can be clicked in a real browser without an error.
 """
 
+import html
 import math
 import re
 import shutil
@@ -25,11 +26,13 @@ BROWSERS = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ]
 # Moves every slider, presses every button twice, shows every tooltip, and writes down what went
-# wrong and what the page says.
+# wrong and what the page says. Then it looks for text that nobody can read, and at the keyboard.
 VISIT = """<script>
 addEventListener("load", () => {
   const wrong = [], files = new Set();
   URL.createObjectURL = (blob) => { if (blob.size < 300) wrong.push("an empty file"); return "about:blank"; };
+  const serialize = XMLSerializer.prototype.serializeToString;
+  XMLSerializer.prototype.serializeToString = function (x) { if (!(Number(x.getAttribute("width")) > 200)) wrong.push("a chart of " + x.getAttribute("width") + " pixels"); return serialize.call(this, x); };
   HTMLAnchorElement.prototype.click = function () { files.add(this.download); }; // a download would stop a browser without a window
   try {
     const live = () => document.querySelector(".live") ? document.querySelector(".live").parentElement.textContent : [...document.querySelectorAll("input[type=range]")].map((x) => x.value).join();
@@ -47,12 +50,22 @@ addEventListener("load", () => {
     if (!shown) wrong.push("no marks");
     for (const word of ["undefined", "null", "NaN", "Infinity", "[object"]) if (document.getElementById("app").textContent.includes(word)) wrong.push("the page says " + word);
     for (const x of document.querySelectorAll("path, rect, circle, line, svg")) for (const a of x.attributes) if (/NaN|undefined|Infinity/.test(a.value)) { wrong.push(x.tagName + " " + a.name + " " + a.value.slice(0, 50)); break; }
+    for (const x of document.querySelectorAll("svg[role=img] text")) { const box = x.getBoundingClientRect(), card = x.closest(".card").getBoundingClientRect(); if (x.textContent && (box.height < 8 || box.left < card.left || box.right > card.right)) { wrong.push("nobody can read " + x.textContent + " of " + x.closest("svg").getAttribute("aria-label")); break; } }
+    for (const part of document.querySelectorAll("section")) { const x = part.querySelector(".switch button, rect[tabindex]"); if (!x) continue; x.focus(); if (x.localName === "button") x.click(); else x.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); if (document.activeElement === document.body) wrong.push("the focus is lost in " + part.id); }
     if (document.documentElement.scrollWidth > innerWidth + 1) wrong.push("wider than the window: " + document.documentElement.scrollWidth + " > " + innerWidth);
   } catch (error) { wrong.push(String(error.stack || error)); }
-  document.body.setAttribute("data-result", wrong.length ? wrong.join(" | ") : "fine");
+  document.body.setAttribute("data-result", wrong.length ? wrong.join(" | ") : "fine at " + innerWidth);
+  parent.postMessage(document.documentElement.outerHTML, "*");
 });
 addEventListener("error", (e) => document.body.setAttribute("data-crash", e.message));
 </script></body>"""
+SEND = """<script>addEventListener("load", () => {%s
+  parent.postMessage(document.documentElement.outerHTML, "*");
+});</script></body>"""
+# No browser has a window of 390 pixels, but a frame can have any width.
+FRAME = """<!doctype html><iframe src="report.html" style="width:%dpx;height:1200px"></iframe><pre></pre>
+<script>addEventListener("message", (e) => { document.querySelector("pre").textContent = e.data; });
+</script>"""
 
 
 @pytest.fixture(scope="module")
@@ -83,11 +96,11 @@ def reports():
                     None if d == 3 else 10,
                     *(
                         x * (p / 0.01) ** (d / 2) * 0.1
-                        for x in ((1, 0.8, 1.3) if d < 7 or p > 0.001 else (0, 0, 1))
+                        for x in ((1, 0.8, 1.3) if d < 20 or p > 0.001 else (0, 0, 1))
                     ),
                     method="ladder",
                 )
-                for d in (3, 5, 7)
+                for d in (3, 10, 20)
                 for p in (0.001, 0.003, 0.009)
             ),
             unit="round",
@@ -160,10 +173,31 @@ needs_a_browser = pytest.mark.skipif(
 )
 
 
-def visited(report, script, folder, width=1280):
-    """What a browser has made of the page when this script is done."""
-    path = report.save(folder / "report.html")
-    path.write_text(path.read_text(encoding="utf-8").replace("</body>", script), encoding="utf-8")
+@needs_a_browser
+@pytest.mark.parametrize("width", [1280, 600, 390])
+@pytest.mark.parametrize("name", NAMES)
+def test_everything_on_the_page_works(reports, name, width, tmp_path):
+    page = seen(reports[name], width, tmp_path)
+    assert "data-crash" not in page.split("<main")[0], re.findall(r'data-crash="[^"]*"', page)
+    assert re.findall(r'data-result="([^"]*)"', page) == [f"fine at {width}"]
+
+
+@needs_a_browser
+def test_numbers_that_were_chosen_are_there_as_they_are(reports, tmp_path):
+    """The zeros of 10 and 20 are no zeros behind a decimal point."""
+    page = seen(reports["a sweep"], 1280, tmp_path)
+    assert {">size 3<", ">size 10<", ">size 20<", ">0.003<", ">3, 10, 20<"} <= set(
+        re.findall(r">[^<>]+<", page)
+    )
+
+
+def seen(report, width, tmp_path, script=VISIT):
+    """What a browser with this width makes of the page. The script sends it at its end."""
+    path = report.save(tmp_path / "report.html")
+    text = path.read_text(encoding="utf-8").replace("</body>", script)
+    path.write_text(text, encoding="utf-8")
+    frame = tmp_path / "frame.html"
+    frame.write_text(FRAME % width, encoding="utf-8")
     browser = next(filter(None, map(shutil.which, BROWSERS)))
     command = [
         browser,
@@ -171,24 +205,14 @@ def visited(report, script, folder, width=1280):
         "--disable-gpu",
         "--no-first-run",
         "--no-sandbox",
-        f"--user-data-dir={folder / 'profile'}",
-        f"--window-size={width},1200",
+        f"--user-data-dir={tmp_path / 'profile'}",
+        "--window-size=1400,1300",
         "--virtual-time-budget=20000",
         "--dump-dom",
-        path.as_uri(),
+        frame.as_uri(),
     ]
-    return subprocess.run(
-        command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL
-    ).stdout.decode("utf-8", "replace")
-
-
-@needs_a_browser
-@pytest.mark.parametrize("width", [1280, 600])
-@pytest.mark.parametrize("name", NAMES)
-def test_everything_on_the_page_works(reports, name, width, tmp_path):
-    page = visited(reports[name], VISIT, tmp_path, width)
-    assert "data-crash" not in page.split("<main")[0], re.findall(r'data-crash="[^"]*"', page)
-    assert re.findall(r'data-result="([^"]*)"', page) == ["fine"]
+    out = subprocess.run(command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL)
+    return html.unescape(out.stdout.decode("utf-8", "replace"))
 
 
 @needs_a_browser
@@ -201,8 +225,8 @@ def test_the_page_names_the_size_that_python_names(tmp_path):
         for y in [0.05 * d**0.5 * math.exp(-slope * d)]
     ]
     found = Curves(tuple(points), target=1e-9)
-    page = visited(found, "</body>", tmp_path)
-    assert re.search("Sizes for (1 × )?10⁻⁹ per shot", page)
+    page = seen(found, 1280, tmp_path, SEND % "")
+    assert re.search("Sizes for [^<]*10⁻⁹ per shot<", page)
     rows = re.findall(r"<td>(\d+)</td><td>([\d.]+) ± ([\d.]+)</td><td>extrapolated</td>", page)
     assert len(rows) == 2
     for p, row in zip(found.ps, rows):
@@ -231,14 +255,11 @@ def test_the_page_divides_a_shot_as_python_does(tmp_path):
         per={"many": 4},
         seconds=1,
     )
-    script = """<script>
-addEventListener("load", () => {
+    stronger = """
   const all = document.querySelector("input[aria-label='Strength of All noise']");
   all.value = 1.5;
-  all.dispatchEvent(new Event("input"));
-});
-</script></body>"""
-    page = visited(found, script, tmp_path)
+  all.dispatchEvent(new Event("input"));"""
+    page = seen(found, 1280, tmp_path, SEND % stronger)
     best, other = re.search(r"is the best, with ([\d.]+); one: ([\d.]+)<", page).groups()
     now = found.what_if(1.5)
     assert float(best) == pytest.approx(now["many"].ler, rel=0.01)

@@ -1,7 +1,9 @@
 import glob
 import os
 import platform
+import re
 import sys
+from pathlib import Path
 
 import setuptools
 from pybind11.setup_helpers import Pybind11Extension, build_ext
@@ -34,9 +36,21 @@ def extension(name, sources, folder):
     )
 
 
+def readme():
+    """README.md with full addresses for its links and images, because PyPI shows it elsewhere."""
+    text = Path("README.md").read_text(encoding="utf-8")
+    settings = Path("pyproject.toml").read_text(encoding="utf-8")
+    tag = "v" + re.search(r'^version = "(.*)"', settings, re.MULTILINE)[1]
+    page = f"https://github.com/yezhuoyang/ScaLERQEC/blob/{tag}/"
+    raw = f"https://raw.githubusercontent.com/yezhuoyang/ScaLERQEC/{tag}/"
+    text = re.sub(r"\]\((?!https?:|#)", f"]({page}", text)
+    text = re.sub(r'href="(?!https?:|#)', f'href="{page}', text)
+    return re.sub(r'(src|srcset)="(?!https?:)', rf'\1="{raw}', text)
+
+
 setuptools.setup(
-    packages=setuptools.find_packages(where="src"),
-    package_dir={"": "src"},
+    long_description=readme(),
+    long_description_content_type="text/markdown",
     ext_modules=[
         # The sampler, see QEPG/engine/README.md.
         extension("scalerqec._engine", glob.glob("QEPG/engine/*.cpp"), "QEPG/engine"),
@@ -46,5 +60,4 @@ setuptools.setup(
         ),
     ],
     cmdclass={"build_ext": build_ext},
-    zip_safe=False,
 )

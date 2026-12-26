@@ -109,15 +109,15 @@ class Shown:
     _needs: ClassVar[tuple[str, ...]] = ()
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text."""
+        """Everything as numbers, text, lists and dictionaries, ready for `json.dumps`."""
         raise NotImplementedError
 
     def to_json(self) -> str:
-        """`to_dict` as text."""
+        """The same as JSON."""
         return json.dumps(self.to_dict(), separators=(",", ":"), allow_nan=False)
 
     def to_html(self) -> str:
-        """The interactive page."""
+        """The page, complete in itself."""
         return page(self._view, self.to_json(), self._title, self._needs)
 
     def _repr_html_(self) -> str:

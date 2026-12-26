@@ -39,8 +39,10 @@ DOCUMENTS = [
     "docs/logical.md",
     "docs/diagnosis.md",
     "docs/agents.md",
-    "docs/source/index.rst",
-    "docs/source/profiles.rst",
+    "docs/index.md",
+    "docs/profiles.rst",
+    "docs/scaler.md",
+    "docs/toolbox.md",
 ]
 BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
 
@@ -86,11 +88,11 @@ def test_import_is_light_and_silent():
 
 
 def test_every_module_is_in_the_reference():
-    if not (ROOT / "docs/source/api").exists():
+    if not (ROOT / "docs/api").exists():
         pytest.skip("the documentation is not part of this copy")
     there = {
         name
-        for page in (ROOT / "docs/source/api").glob("*.rst")
+        for page in (ROOT / "docs/api").glob("*.rst")
         for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))
     }
     folder = ROOT / "src/scalerqec"

@@ -150,6 +150,15 @@ def test_exit_codes_for_pipelines(run, monkeypatch):
         (["ler", "surface_code(3)", "--rounds", "3"], "the circuit has no noise"),
         (["ler", "open('x')", *MEMORY], "unknown function 'open'"),
         (["ler", "surface_code(3)", "--postselect", "3-"], "'3-' is neither a detector"),
+        (["ler", "surface_code(3)", "--postselect", "3-0"], "empty range: write 0-3"),
+        (
+            ["compare", "surface_code(3)", "common_readout=yes", *MEMORY],
+            "'yes' is neither true nor false",
+        ),
+        (
+            ["ler", "surface_code(3).memory(3)", "--common-readout", *MEMORY[2:]],
+            "write common_readout into the expression, as in surface_code(5).memory(5, common_readout=True)",
+        ),
         (
             ["ler", "surface_code(3)", *MEMORY, "--postselect", "a"],
             "no detector of the circuit has this tag",
@@ -198,7 +207,10 @@ def test_variants():
         "noise": "SD6",
         "p": 0.1,
     }
-    assert cli._selection("flag, 7") == ["flag", 7]
+    assert cli._selection("flag, 7") == ["flag", 7] and cli._selection("3-3") == [3]
+    assert cli._variant("common_readout=true; name=A") == {"common_readout": True, "name": "A"}
+    assert cli._variant("common_readout=False") == {"common_readout": False}
+    assert {*cli.SETTINGS} == {*tasks.SETTINGS, "name"}
     assert cli._variant("rounds=5;postselect=0-2,L1; noise=NoiseModel(p, p_idle=0)") == {
         "rounds": 5,
         "postselect": [0, 1, 2, "L1"],
@@ -222,6 +234,54 @@ def test_help_and_the_skill(run, capsys, tmp_path):
         == {"SKILL.md", *(f"{name}.md" for name in cli.topics() if name != "start")}
     )
     assert run("skill", "--install", "skills")[0] == 0  # again, for a new version
+
+
+def test_the_help_names_everything(capsys):
+    """The names stand in `cli` once more, because `tasks` takes seconds to import."""
+    from scalerqec.rare.cross_check import METHODS
+
+    assert cli.SECTIONS == (*tasks.SECTIONS,)
+    assert {*cli.METHODS} == {"exact", "monte_carlo", *METHODS}
+    for command, names in ("report", cli.SECTIONS), ("ler", cli.METHODS):
+        with pytest.raises(SystemExit):
+            cli.main([command, "--help"])
+        said = " ".join(capsys.readouterr().out.split())
+        assert ", ".join(names) in said
+
+
+@pytest.mark.parametrize("command", ["ler", "diagnose", "compare", "sweep", "threshold", "check"])
+def test_every_command_can_measure_all_ancillas_together(run, command):
+    """SI1000 needs it: otherwise data qubits wait for the readout of the ancillas."""
+    noise = ["--noise", "SI1000", "--common-readout", "--json"]
+    family = ["surface_code(d)", "--sizes", "3,5", "--p", "0.002,0.004", "--shots", "1000"]
+    options = {
+        "compare": ["surface_code(3)", "p=0.001", "--rounds", "3", "--p", "0.002"],
+        "sweep": [*family[:-2], "--seconds", "4"],
+        "threshold": family,
+        "check": ["surface_code(3)", "--rounds", "3", "--p", "0.002"],
+    }.get(command, ["surface_code(3)", "--rounds", "3", "--p", "0.004", "--seconds", "3"])
+    code, out, err = run(command, *options, *noise)
+    assert code == 0 and not err and "Qubits have gates" not in out
+
+
+def test_the_version(capsys, monkeypatch):
+    import importlib.metadata
+
+    import scalerqec
+
+    monkeypatch.setattr(scalerqec, "__version__", "1.2.3", raising=False)
+    with pytest.raises(SystemExit) as done:
+        cli.main(["--version"])
+    assert done.value.code == 0 and capsys.readouterr().out == "scalerqec 1.2.3\n"
+
+    def missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(scalerqec, "__version__", None)
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "1.2.4")
+    assert cli.version() == "1.2.4"
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    assert cli.version() == "unknown"
 
 
 def test_the_server_says_what_it_needs(run, monkeypatch):

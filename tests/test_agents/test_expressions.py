@@ -208,7 +208,7 @@ FORBIDDEN = [
     "surface_code(501)",
     "surface_code(-501)",
     "surface_code(d=501)",
-    "cyclic(2001)",
+    "cyclic(1001)",
     "symmetric(9)",
     "regular_checks(1000, 3, 4)",
     "(1, 2)[5]",
@@ -222,12 +222,30 @@ FORBIDDEN = [
     "x = ",
     "\0",
     "p = Program()\np.block(surface_code(3))[5]",
+    # small texts that would need much time or memory
+    "a = 'xxxxxxxxxx'\n" + "a = f'{a}{a}'\n" * 40,
+    "a = [1, 1]\n" + "a = [a, a]\n" * 60,
+    "x = 9999 * 9999\n" + "x = x * x\n" * 13,
+    "x = -1.5e300",
+    "direct_product(cyclic(100, 'x'), cyclic(100, 'y'))",
+    "permutation_group({'a': [1, 2, 3, 4, 5, 6, 7, 0], 'b': [1, 0, 2, 3, 4, 5, 6, 7]})",
+    "p = Program()\na = p.block(surface_code(3))\np.idle(10**9)",
+    "surface_code(3).memory(10**9)",
+    "surface_code(3).memory(rounds=10**9)",
+    "-" * 5000 + "1",
+    "-" * 50_000 + "1",
+    "(" * 50_000 + "1",
+    # what Python would do with a value in braces
+    "f'{0.123:.1f}'",
+    "f'{1!r}'",
+    "f'{[1, 2]}'",
 ]
 
 
 @pytest.mark.parametrize("text", FORBIDDEN)
 def test_everything_else_is_refused_with_a_sentence(text, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
+    assert is_expression(text) in (True, False)  # nor does this raise anything
     with pytest.raises(ValueError) as refused:
         read(text)
     said = str(refused.value)
@@ -241,7 +259,7 @@ def test_the_python_functions_eval_and_exec_are_never_called(monkeypatch):
     def forbidden(*_, **__):
         raise AssertionError("a text was run as Python")
 
-    read(CNOT).circuit()  # what is imported for the first time is run by `exec`
+    read(CNOT).circuit()  # imports what it needs, for which Python itself calls exec
     monkeypatch.setattr(builtins, "eval", forbidden)
     monkeypatch.setattr(builtins, "exec", forbidden)
     monkeypatch.setattr(builtins, "__import__", builtins.__import__)

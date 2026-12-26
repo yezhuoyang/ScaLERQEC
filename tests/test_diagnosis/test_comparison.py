@@ -186,5 +186,8 @@ def test_the_best_one_can_cost_more():
         noise=SD6NoiseModel(0.001),
         seconds=2,
     )
-    assert found.ranking[0] == "d = 5" and "d = 5 needs 49 qubits, d = 3 only 17." in found.findings
+    assert (
+        found.ranking[0] == "d = 5"
+        and "d = 5 needs 49 qubits at the same time, d = 3 only 17." in found.findings
+    )
     assert found.what_if(0)["d = 3"].ler == 0

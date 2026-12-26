@@ -280,14 +280,16 @@ class NearCliffordModel(LeakageModel):
     coherent errors. A detector without a usual value is reported as it is, and an observable
     without one is refused.
 
-    transitions: they may also act on qubits that have not leaked, treat the leaked levels
-    differently, or lose qubits. A jump out of 0 and 1 is a fault event if it is equally likely from
-    both. If not, its probability is the same at every noise scale, too.
-    leaked_one: one probability, or three for the levels leaked from 0, leaked from 1, and lost.
-    postselect: a shot ends as soon as one of these detectors fires, and nothing else is known of
-        it.
-    max_active: circuits that need more active qubits are refused; time and memory grow like 2 **
-        max_active.
+    Args:
+        circuit: The circuit.
+        transitions: They may also act on qubits that have not leaked, treat the leaked levels
+            differently, or lose qubits. A jump out of 0 and 1 is a fault event if it is equally
+            likely from both. If not, its probability is the same at every noise scale, too.
+        leaked_one: One probability, or three for the levels leaked from 0, leaked from 1, and lost.
+        postselect: A shot ends as soon as one of these detectors fires, and nothing else is known
+            of it.
+        max_active: Circuits that need more active qubits are refused; time and memory grow like
+            2 ** max_active.
     """
 
     def __init__(

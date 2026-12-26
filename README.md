@@ -30,7 +30,7 @@ a second method checks the result.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/against_counting-dark.svg">
-    <img src="docs/images/against_counting-light.svg" alt="Time to a 5 % error against the logical error rate, for surface codes from d = 3 to d = 31. Counting failures takes longer than the age of the universe for the largest codes; ScaLERQEC takes about two minutes." width="860">
+    <img src="docs/images/against_counting-light.svg" alt="Time to a 5 % error against the logical error rate, for surface codes from d = 3 to d = 31. Counting failures would take 600 million years for the largest code; ScaLERQEC takes a few minutes at most." width="860">
   </picture>
 </p>
 <p align="center"><sub>Surface codes with d rounds, p = 0.001, four processes on a desktop computer. The time for counting is calculated from the measured speed of sampling and decoding. <a href="benchmark/against_counting.py">Script</a></sub></p>
@@ -121,7 +121,7 @@ a, b = p.block(codes.surface_code(3)), p.block(codes.surface_code(3))
 p.surgery("ZZ", a, b, rounds=3)           # lattice surgery measures the product of two logical operators
 p.cx(a, b)                                # a transversal CNOT
 p.idle(3)
-print(p.flows())                          # what is tested, such as 'X_q0 -> X_q0*X_q1'
+print(p.flows())                          # what is tested: 'Z_q0*Z_q1 -> 1', the outcome of the surgery, and three more
 print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 ```
 
