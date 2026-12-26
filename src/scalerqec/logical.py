@@ -201,7 +201,7 @@ class Program:
             pairs = [x | BITS[kind] << 2 * int(refs[i % k]) for i, (x, kind) in enumerate(zip(patch.logicals, "X" * k + "Z" * k))]
             first = self._perfect([*pairs, *patch.operators])
             known.logic += [Known(x, frozenset([first + i])) for i, x in enumerate(pairs)]
-            known.checks |= {x: Certain(frozenset([first + 2 * k + i]), label) for i, (x, label) in enumerate(zip(patch.operators, patch.labels))}
+            known.learn((x, frozenset([first + 2 * k + i]), label) for i, (x, label) in enumerate(zip(patch.operators, patch.labels)))
             self.logical.append("I", range(block.first, block.first + k))
         elif state not in ("0", "+"):
             self._prepare(block, injection(code) if state == "S" else state)
@@ -209,7 +209,7 @@ class Program:
             kind = "XZ".index("Z" if state == "0" else "X")
             self._waiting.append(("RX" if state == "+" else "R", patch.data))
             known.logic += [Known(x, frozenset()) for x in patch.logicals[kind * k : kind * k + k]]
-            known.checks |= {x: Certain(frozenset() if label[1] == kind else None, label) for x, label in zip(patch.operators, patch.labels)}
+            known.learn((x, frozenset() if label[1] == kind else None, label) for x, label in zip(patch.operators, patch.labels))
             self.logical.append("RX" if state == "+" else "R", range(block.first, block.first + k))
         self.blocks.append(block)
         return block
@@ -270,7 +270,7 @@ class Program:
 
     def _detect(self, found: Iterable[Certain], tag: str = "") -> None:
         tag = " ".join(filter(None, [tag, self._tag]))
-        for records, label in found:
+        for records, label, _ in found:
             place = f"({', '.join(map(str, (label[0], 0, *label[1:])))})" if label else ""
             self._lines.append(f"DETECTOR{f'[{tag}]' * bool(tag)}{place} " + " ".join(f"rec[{r - self._records}]" for r in sorted(records)))
             self._detectors += 1
@@ -590,7 +590,7 @@ class Program:
         for letter in "XZ":
             if mine := [q for q, x in region.items() if x == letter]:
                 self._waiting.append(("RX" if letter == "X" else "R", np.array(mine)))
-        self._known.checks |= {BITS[x] << 2 * q: Certain(frozenset(), (q, "XZ".index(x))) for q, x in region.items()}
+        self._known.learn((BITS[x] << 2 * q, frozenset(), (q, "XZ".index(x))) for q, x in region.items())
         self._rounds(patches, rounds)
         self._readout(region)
         for kind, some in regions:

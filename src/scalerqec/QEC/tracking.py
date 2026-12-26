@@ -62,7 +62,7 @@ class Span:
 
 
 class Known(NamedTuple):
-    """An operator whose value is the sum of some outcomes, the oldest of them from the layer `age` (0: the preparation)."""
+    """An operator whose value is the sum of some outcomes. It rests on nothing that is older than the step `age`: no outcome and no preparation."""
 
     operator: int
     records: frozenset[int]
@@ -79,12 +79,17 @@ def split(known: list[Known], value: Callable[[int], int]) -> tuple[list[Known],
             span.add(v)
             independent.append(x)
             continue
-        operator, records = x.operator, x.records
+        operator, records, age = x
         for n, other in enumerate(independent):
             if used >> n & 1:
-                operator, records = operator ^ other.operator, records ^ other.records
-        zero.append(Known(operator, records, x.age))
+                operator, records, age = operator ^ other.operator, records ^ other.records, min(age, other.age)
+        zero.append(Known(operator, records, age))
     return independent, zero
+
+
+def newest_first(known: Iterable[Known]) -> list[Known]:
+    """In this order `split` multiplies each operator only by newer ones."""
+    return sorted(known, key=lambda x: -x.age)
 
 
 def qubits(operator: int) -> Iterator[int]:
@@ -115,10 +120,11 @@ def _by_qubit(operators: Iterable[int]) -> dict[int, list[int]]:
 
 
 class Certain(NamedTuple):
-    """Outcomes with a certain sum, and the label of the check that completes it."""
+    """Outcomes with a certain sum, and the label of the check that completes it. For the value of a check: its age, as for `Known`."""
 
     records: frozenset[int]
     label: Any
+    age: int = 0
 
 
 class Tracker:
@@ -133,12 +139,16 @@ class Tracker:
     more becomes a part of `logic` if it clashes with one of them: after a lattice surgery, this is the product of logical
     operators that was measured.
 
+    Often there are several ways to tell a value. The one that rests on the newest outcomes and preparations is kept. Otherwise the detectors of a
+    long circuit would reach back further and further, and one error would change more and more of them.
+
     Attributes:
         checks: For every check the outcomes that tell its value (None: nothing tells it yet), and a label.
         logic: Operators of logical and reference qubits with a known value.
         told: The same for reference qubits alone: what the outcomes have told about the state at the beginning.
         observables: Sums of outcomes that are certain because of `logic`.
         references: Two bits for every reference qubit.
+        step: How often something new was learned.
     """
 
     def __init__(self) -> None:
@@ -146,11 +156,11 @@ class Tracker:
         self.logic: list[Known] = []
         self.told: list[Known] = []
         self.observables: list[frozenset[int]] = []
-        self.references = 0
+        self.references = self.step = 0
 
     def copy(self) -> Tracker:
         other = Tracker()
-        other.checks, other.references = dict(self.checks), self.references
+        other.checks, other.references, other.step = dict(self.checks), self.references, self.step
         other.logic, other.told, other.observables = list(self.logic), list(self.told), list(self.observables)
         return other
 
@@ -158,6 +168,11 @@ class Tracker:
         """Every operator P becomes U P U^-1."""
         self.checks = {image(operator): check for operator, check in self.checks.items()}
         self.logic = [Known(image(x.operator), x.records) for x in self.logic]
+
+    def learn(self, checks: Iterable[tuple[int, frozenset[int] | None, Any]]) -> None:
+        """New checks, such as those of new qubits: the operator of each, the outcomes that tell its value, and its label."""
+        self.step += 1
+        self.checks |= {operator: Certain(records, label, self.step) for operator, records, label in checks}
 
     def prepare(self, singles: dict[int, Any], operators: Sequence[int], labels: Sequence[Any], logicals: Sequence[int]) -> list[int]:
         """New qubits, each with an operator (and a label for it) whose value is known. Of the products of these, some are products of the checks
@@ -171,7 +186,7 @@ class Tracker:
         whole = {x: label for x, label in zip(operators, labels) if not group.reduce(x)[0]}  # checks with a known value, as they are
         span = Span(whole)
         whole |= {x.operator: singles.get(x.operator) for x in sure if span.add(x.operator)}
-        self.checks |= {x: Certain(frozenset(), label) for x, label in (whole | {x.operator: singles[x.operator] for x in random}).items()}
+        self.learn((x, frozenset(), label) for x, label in (whole | {x.operator: singles[x.operator] for x in random}).items())
         return [x.operator for x in lasting]
 
     def unknown(self, operators: Sequence[int]) -> list[int]:
@@ -182,14 +197,15 @@ class Tracker:
     def hit(self, operator: int, records: Iterable[int]) -> None:
         """This operator has hit the qubits if the sum of these outcomes is 1. So they tell the signs of all operators that anticommute with it."""
         records = frozenset(records)
-        self.checks = {x: Certain(c.records ^ records, c.label) if c.records is not None and clash(x, operator) else c for x, c in self.checks.items()}
+        self.checks = {x: c._replace(records=c.records ^ records) if c.records is not None and clash(x, operator) else c for x, c in self.checks.items()}
         self.logic = [Known(x.operator, x.records ^ records) if clash(x.operator, operator) else x for x in self.logic]
 
     def measure(self, operators: Sequence[int], values: Sequence[Iterable[int]], labels: Sequence[Any], logicals: Sequence[int], partly: bool = False) -> list[Certain]:
         """All checks of a code are measured: for each of them the outcomes whose sum is its value. They replace the checks that were known before.
         If they are only a part of the checks (`partly`), what is known about the others stays. Returns the detectors."""
         values = [frozenset(records) for records in values]
-        new = {operator: Certain(records, label) for operator, records, label in zip(operators, values, labels)}
+        self.step += 1
+        new = {operator: Certain(records, label, self.step) for operator, records, label in zip(operators, values, labels)}
         nearby, found, fresh, news = None, [], [], {}
         for i, (operator, records, label) in enumerate(zip(operators, values, labels)):
             if operator in self.checks:
@@ -203,7 +219,7 @@ class Tracker:
                 news[i] = label
             else:
                 found.append(Certain(before ^ records, label))
-        left = [Known(operator, x.records) for operator, x in self.checks.items() if operator not in new and x.records is not None]
+        left = newest_first(Known(operator, x.records, x.age) for operator, x in self.checks.items() if operator not in new and x.records is not None)
         if fresh:
             told = clashes(fresh)
             products = self._commute([x for x in left if told(x.operator)], told)
@@ -215,8 +231,8 @@ class Tracker:
             others, mine = ([x for x in left if (not x.operator & ours) == apart] for apart in (True, False))
             lasting, (kept, left) = [], split(others + mine, lambda x: span.reduce(x)[0]) if mine else (others, [])
             told = clashes(fresh)
-            rest = {x: self.checks[x] for x, (records, _) in self.checks.items() if records is None and x not in new and not told(x)}
-            rest |= {x.operator: Certain(x.records, self.checks[x.operator].label if x.operator in self.checks else None) for x in kept}
+            rest = {x: c for x, c in self.checks.items() if c.records is None and x not in new and not told(x)}
+            rest |= {x.operator: Certain(x.records, self.checks[x.operator].label if x.operator in self.checks else None, x.age) for x in kept}
         else:
             lasting, left = split(left, meaning)  # what says something about the logical qubits, and products of the rest that say nothing about them
         if news and left:  # what was known may be a product of several checks that are new, each of which is random
@@ -241,36 +257,37 @@ class Tracker:
 
         def rest(x: Known) -> Known:
             mine = [q for q in qubits(x.operator) if q in outcomes]
-            return Known(x.operator ^ sum(outcomes[q][0] << 2 * q for q in mine), x.records ^ {outcomes[q][1] for q in mine})
+            return Known(x.operator ^ sum(outcomes[q][0] << 2 * q for q in mine), x.records ^ {outcomes[q][1] for q in mine}, x.age)
 
+        self.step += 1
         found, hurt, fresh = [], [], set()
         before, self.checks = self.checks, {}
 
-        def keep(operator: int, records: frozenset[int] | None, label: Any) -> None:
+        def keep(operator: int, records: frozenset[int] | None, label: Any, age: int) -> None:
             """What is left of a check on the other qubits. If nothing is, or if it is known already, the outcomes complete a detector."""
             left, now, _ = rest(Known(operator, records or frozenset()))
             others = self.checks.get(left) if left else Certain(frozenset(), None)
             if others is None or others.records is None and records is not None:
-                self.checks[left] = Certain(None if records is None else now, label)
+                self.checks[left] = Certain(None if records is None else now, label, age)
                 if left != operator:
                     fresh.add(left)
             elif records is not None:
                 found.append(Certain(now ^ others.records, label))
-                if left and max(now, default=-1) > max(others.records, default=-1):  # later detectors compare with the newest outcomes
-                    self.checks[left] = Certain(now, others.label or label)
+                if left and (age, -len(now)) > (others.age, -len(others.records)):
+                    self.checks[left] = Certain(now, others.label or label, age)
 
         for operator, x in before.items():
             if not told(operator):
                 keep(operator, *x)
             elif x.records is not None:
-                hurt.append(Known(operator, x.records))
+                hurt.append(Known(operator, x.records, x.age))
         products = self._commute(hurt, told)
         self.logic = [rest(x) for x in self.logic]
         meaning = clashes(logicals)
-        lasting, products = split(products, lambda x: meaning(rest(Known(x, frozenset())).operator))
+        lasting, products = split(newest_first(products), lambda x: meaning(rest(Known(x, frozenset())).operator))
         self.logic += map(rest, lasting)
         for x in products:
-            keep(x.operator, x.records, None)
+            keep(x.operator, x.records, None, x.age)
         if fresh:
             found += self._compare(fresh, {*operators})
         self._settle(meaning)
@@ -279,23 +296,27 @@ class Tracker:
     def _compare(self, fresh: set[int], code: set[int]) -> list[Certain]:
         """Operators whose value has just become known can be products of others with a known value, and complete detectors. Of the factors, one that is
         no check of the code goes. If the checks of a code depend on each other, they all stay."""
-        known = sorted((x for x, c in self.checks.items() if c.records is not None), key=lambda x: (x not in code, x in fresh))
+        known = sorted((x for x, c in self.checks.items() if c.records is not None), key=lambda x: (0, x in fresh) if x in code else (1, -self.checks[x].age))
         span, found = Span(), []
         for x in known:
             rest, used = span.reduce(x)
             span.add(x)
             if rest or (x in code and x not in fresh):
                 continue
-            parts = [self.checks[x], *(self.checks[y] for i, y in enumerate(known) if used >> i & 1)]
-            found.append(Certain(reduce(xor, (c.records for c in parts if c.records)), next((c.label for c in parts if c.label), None)))
+            factors = {y: self.checks[y] for y in (x, *(y for i, y in enumerate(known) if used >> i & 1))}
+            total = reduce(xor, (c.records for c in factors.values()))
+            found.append(Certain(total, next((c.label for c in factors.values() if c.label), None)))
             if x not in code:
+                oldest = min(reversed(factors), key=lambda y: factors[y].age)
+                if oldest != x:  # the others tell its value, too
+                    self.checks[oldest] = Certain(total ^ factors[oldest].records, factors[oldest].label, min(c.age for y, c in factors.items() if y != oldest))
                 del self.checks[x]
         return [x for x in found if x.records]
 
     def _commute(self, hurt: list[Known], told: Callable[[int], int]) -> list[Known]:
         """After new measurements, only operators that commute with them are known. Logical operators are multiplied by checks, and by each other if
         this is not enough. `told` says with which of the measurements an operator clashes; all checks in `hurt` do. Returns their products that do not."""
-        helpers, products = split(hurt, told)
+        helpers, products = split(newest_first(hurt), told)
         clear, others = [], []
         for x in self.logic:
             (others if told(x.operator) else clear).append(x)

@@ -2,9 +2,9 @@
 
 import pytest
 
-from scalerqec import Program, codes
+from scalerqec import Program, SIDNoiseModel, codes
 
-from .outcomes import FOUR, lost, sums
+from .outcomes import BLOCKS, FOUR, lost, sums
 
 
 def half(p, block, state):
@@ -38,6 +38,19 @@ def test_a_product_state_is_measured_before_its_checks(letters):
     half(p, a, "+")
     p.idle(2)
     assert lost(p.circuit()) == 0
+
+
+def reach(circuit):
+    """The largest number of outcomes in a detector, and the largest number of detectors that one error changes."""
+    model = SIDNoiseModel(0.001).apply(circuit).detector_error_model().flattened()
+    return max(d.bit_count() for d in sums(circuit)[0]), max(sum(t.is_relative_detector_id() for t in e.targets_copy()) for e in model if e.type == "error")
+
+
+@pytest.mark.parametrize("name", BLOCKS)
+@pytest.mark.parametrize("code", [codes.surface_code(3), codes.color_code(3), FOUR])
+def test_detectors_stay_small_in_long_circuits(code, name):
+    """The outcomes of a teleportation tell a check of the new block in several ways. If the wrong one is kept, it contains all rounds before."""
+    assert reach(code.memory(3, scheme=BLOCKS[name])) == reach(code.memory(6, scheme=BLOCKS[name]))
 
 
 def test_detectors_compare_with_the_newest_outcomes():

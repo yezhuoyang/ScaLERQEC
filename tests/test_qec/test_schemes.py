@@ -10,6 +10,7 @@ import stim
 from scalerqec import Program, SD6NoiseModel, SIDNoiseModel, codes, same_experiment
 from scalerqec.QEC import circuit_distance, gadgets, ldpc
 from scalerqec.QEC.ldpc import CheckMatrices
+from scalerqec.QEC.noisemodel import CustomNoiseModel
 from scalerqec.QEC.small import steaneCode
 from scalerqec.QEC.surface import SurfaceCode
 from scalerqec.schemes import Gadgets, OnBlocks, flag, knill, named, shor, steane, superdense
@@ -264,11 +265,34 @@ def old_shor(w, z=False):
     return f"R {' '.join(map(str, range(w, 2 * w)))}\n{turned}\n{gates}\n{turned}\nM {' '.join(map(str, range(w, 2 * w)))}"
 
 
+def old_knill(p, blocks):
+    """The Bell pair is encoded by a measurement of all checks on one half, and not verified."""
+    for data in blocks:
+        plus, zero = p.block(data.code, "+"), p.block(data.code, "0")
+        p.cx(plus, zero)
+        p.idle(1, zero)
+        p.cx(data, plus)
+        p.swap(data, zero)
+        p.measure(zero, "X")
+        p.measure(plus, "Z")
+
+
+# The old circuits begin at other times with their ancillas, and turn qubits with H where the new ones have other resets and measurements.
+GATES_ONLY = CustomNoiseModel(after={"two-qubit gate": "DEPOLARIZE2(0.001)", "one-qubit gate": "", "reset": "FLIP(0.002)"}, before={"measurement": "FLIP(0.003)"}, idle="")
+OLD = {
+    "Standard": (Gadgets(old_standard, lambda w: gadgets.mirrored(gadgets.bare(w))), SIDNoiseModel(0.001)),
+    "Flag": (Gadgets(old_flag, old_flag_z), SIDNoiseModel(0.001)),
+    "Shor": (Gadgets(old_shor, lambda w: old_shor(w, True)), SIDNoiseModel(0.001)),
+    "Knill": (OnBlocks(old_knill), GATES_ONLY),
+}
+
+
 @pytest.mark.parametrize("make", [steaneCode, lambda: SurfaceCode(3)])
 @pytest.mark.parametrize("basis", "XZ")
-@pytest.mark.parametrize("name, scheme", [("Standard", Gadgets(old_standard, lambda w: gadgets.mirrored(gadgets.bare(w)))), ("Flag", Gadgets(old_flag, old_flag_z)), ("Shor", Gadgets(old_shor, lambda w: old_shor(w, True)))])
-def test_the_schemes_of_stabcode_are_the_same_experiments(make, basis, name, scheme):
-    """Two programs that share no code write circuits with the same error model. (Idle qubits have no noise here, for the ancillas begin at other times.)"""
+@pytest.mark.parametrize("name", OLD)
+def test_the_schemes_of_stabcode_are_the_same_experiments(make, basis, name):
+    """Two programs that share no code write circuits with the same error model."""
+    scheme, noise = OLD[name]
     old = make()
     old.scheme, old.rounds, old.basis = name, 3, basis
     old.construct_circuit()
@@ -280,7 +304,7 @@ def test_the_schemes_of_stabcode_are_the_same_experiments(make, basis, name, sch
     is_x = np.array([{*check} <= {*"IX"} for check in checks])
     code = CheckMatrices(steps[is_x] > 0, steps[~is_x] > 0, (steps[is_x], steps[~is_x]))
     new = code.memory(3, basis, scheme=scheme, common_readout=True)
-    assert same_experiment(old.stimcirc, new, noise=SIDNoiseModel(0.001))
+    assert same_experiment(old.stimcirc, new, noise=noise)
 
 
 # ------------------------------------------------------------------------------------------------ whole blocks
