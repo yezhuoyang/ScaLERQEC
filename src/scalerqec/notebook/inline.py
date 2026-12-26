@@ -145,9 +145,10 @@ class Inline:
     def loop(self, work: Work) -> None:
         """Works until the question has ended, and shows its end."""
         self.line = display({"text/plain": "..."}, raw=True, display_id=True)
-        while not self.closed.is_set():
+        while True:
             try:
                 self._work_until_closed()
+                break
             except KeyboardInterrupt:
                 if not work.forgiven():  # in a thread: a second interrupt does no harm
                     Thread(target=work.stop, name="scalerqec-stop", daemon=True).start()

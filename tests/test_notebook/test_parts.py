@@ -18,7 +18,7 @@ from mcp import Client
 import scalerqec
 from scalerqec import notebook
 from scalerqec.notebook import agents, bridge, link, work
-from scalerqec.notebook.cells import Cell, overview, plain, risks, shorten, text_of
+from scalerqec.notebook.cells import RUNNING, Cell, overview, plain, risks, shorten, text_of
 from scalerqec.notebook.inline import Inline, _Copy, _Job
 
 WINDOWS = os.name == "nt"
@@ -265,6 +265,15 @@ def test_what_the_work_makes_of_messages():
     here._hear(agents.News("error", "Reconnecting"))
     here._hear(agents.News("answer", "Done."))
     assert (here.answer, here.error) == ("Done.", "")
+    here.current = Cell("a", "code", "1", state=RUNNING)
+    book.interrupt = lambda cell: shown.append("interrupt")
+    here._interrupt()
+    assert shown.pop() == "interrupt" and here.current.excused
+    here.ended.set()
+    here._interrupt()  # too late: it would hit something else
+    assert shown[-1] != "interrupt"
+    here.ended.clear()
+    here.current = None
     here.begin -= 125
     assert (
         "2 min 5 s" in here.status() and here.tool("fly", {})["error"] == "there is no tool 'fly'"

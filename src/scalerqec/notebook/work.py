@@ -419,9 +419,12 @@ class Work:
 
     def _interrupt(self) -> None:
         cell = self.current
-        if cell and cell.state in (RUNNING, ASKING) and not cell.ended.is_set():
-            cell.excused, self.excused = True, time.monotonic()
-            self.book.interrupt(cell)
+        with self.closing:  # after the end an interrupt would hit what the person runs next
+            if self.ended.is_set() or not cell or cell.ended.is_set():
+                return
+            if cell.state in (RUNNING, ASKING):
+                cell.excused, self.excused = True, time.monotonic()
+                self.book.interrupt(cell)
 
 
 def interrupt_kernel() -> None:
