@@ -39,13 +39,19 @@ def many(detectors):
 def run(tmp_path, work):
     script = tmp_path / "script.py"
     script.write_text(SCRIPT + work, encoding="utf-8")
-    return subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=600)
+    return subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=300)
 
 
 def test_a_script_needs_no_guard(tmp_path):
     done = run(tmp_path, "print(rare.monte_carlo(rare.Experiment(circuit, workers=2), failures=1000).ler > 0)")
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ["the", "script", "runs", "True"]  # once, not once more in every worker
+
+
+def error(done):
+    """The last message of the script. Python may warn of semaphores after it, if a worker has died."""
+    assert done.returncode, done.stdout
+    return [line for line in done.stderr.split("\n") if line.startswith("RuntimeError: ")][-1]
 
 
 @pytest.mark.parametrize("guard", [True, False])
@@ -56,7 +62,7 @@ def test_a_decoder_or_a_condition_from_the_script_needs_one(tmp_path, mine, guar
     if guard:
         assert done.returncode == 0 and "True" in done.stdout, done.stderr
     else:
-        assert done.returncode and 'put its work under `if __name__ == "__main__":`' in done.stderr.strip().split("\n")[-1]
+        assert 'put its work under `if __name__ == "__main__":`' in error(done)
 
 
 def test_a_worker_that_dies_is_not_blamed_on_the_guard_alone(tmp_path):
@@ -72,7 +78,22 @@ if __name__ == "__main__":
     rare.monte_carlo(rare.Experiment(circuit, Dies, workers=2), failures=1000)
 """
     done = run(tmp_path, "import os, sys\n" + script)
-    assert done.returncode and "a worker process could not start, or ended while it worked, as if the memory was full" in done.stderr.strip().split("\n")[-1]
+    assert "a worker process could not start, or ended while it worked, as if the memory was full" in error(done)
+
+
+@pytest.mark.parametrize("mine, said", [("", "a worker process ended before its work was done"), ("Mine, ", 'put its work under `if __name__ == "__main__":`')])
+def test_nobody_waits_for_a_worker_that_dies_before_it_reads(tmp_path, mine, said):
+    """The circuit is larger than a pipe. Without a home, Python ends at once. With the decoder of the script, the worker ends when it imports the script."""
+    script = f"""
+large = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=60, after_clifford_depolarization=0.004).flattened()
+experiment = rare.Experiment(large, {mine}workers=2)
+if not {bool(mine)}:
+    os.environ["PYTHONHOME"] = "nowhere"
+print(len(str(large)) > 1 << 16)
+rare.monte_carlo(experiment, failures=1000)
+"""
+    done = run(tmp_path, "import os\n" + script)
+    assert said in error(done) and "True" in done.stdout
 
 
 def test_workers_end_when_the_script_is_killed(tmp_path):

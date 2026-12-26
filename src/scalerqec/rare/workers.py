@@ -6,6 +6,10 @@ functions of the package, so the workers need the script only if the decoder, or
 
 Python ends the workers when the script is over, but not when it is killed: they would wait for the next job for ever,
 each with a circuit, a decoder and tables in memory.
+
+Python writes all that a new process needs into a pipe, and waits until it has been read. If the process has died before, as it does
+if the memory is full or if it cannot import the script, this is for ever, unless it fits into the pipe (4 kB on Windows). So a worker
+gets only the way to its state, and a thread hands over the state itself.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import signal
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import context, parent_process
+from multiprocessing.queues import SimpleQueue
 from threading import Lock, Thread
 from types import ModuleType
 from typing import Any, Callable
@@ -34,22 +39,38 @@ class _Process(context.SpawnProcess):
 
 
 class _Context(context.SpawnContext):
-    Process = _Process
+    """Hands over the state to every process that it makes."""
+
+    def __init__(self, state: Any):
+        self._state = pickle.dumps(state)
+        self._process = context.SpawnProcess if _needs_script(self._state) else _Process
+        self.states = self.SimpleQueue()
+
+    def Process(self, *arguments: Any, **named: Any) -> context.SpawnProcess:  # noqa: N802  (a pool calls it by this name)
+        Thread(target=self._hand_over, daemon=True).start()
+        return self._process(*arguments, **named)
+
+    def _hand_over(self) -> None:
+        try:
+            self.states.put(self._state)
+        except OSError:  # nobody is left to read it
+            pass
 
 
-def _needs_script(state: Any) -> bool:
-    return b"__main__" in pickle.dumps(state)
+def _needs_script(state: bytes) -> bool:
+    return b"__main__" in state
 
 
 def start(count: int, set_up: Callable[[Any], None], state: Any) -> ProcessPoolExecutor:
     """`count` processes, each of which calls set_up(state) before its first job. A job is submitted as run(function, …)."""
-    return ProcessPoolExecutor(count, context.SpawnContext() if _needs_script(state) else _Context(), _begin, (set_up, state))
+    processes = _Context(state)
+    return ProcessPoolExecutor(count, processes, _begin, (set_up, processes.states))
 
 
-def _begin(set_up: Callable[[Any], None], state: Any) -> None:
+def _begin(set_up: Callable[[Any], None], states: SimpleQueue) -> None:
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     Thread(target=_end_with_parent, daemon=True).start()
-    set_up(state)
+    set_up(pickle.loads(states.get()))
 
 
 def _end_with_parent() -> None:
@@ -68,7 +89,7 @@ def run(function: Callable, *arguments: Any) -> Any:
 
 def broken(state: Any) -> RuntimeError:
     """What to tell the user when a process has ended before its job was done."""
-    if _needs_script(state):
+    if _needs_script(pickle.dumps(state)):
         return RuntimeError(
             "a worker process could not start, or ended while it worked, as if the memory was full. The decoder or a condition of `postselect` is defined in the main script, so every worker "
             'imports this script: put its work under `if __name__ == "__main__":`, or move the definition into a file of its own. In a notebook only the second way works'
