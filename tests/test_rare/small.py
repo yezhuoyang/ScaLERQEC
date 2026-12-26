@@ -8,6 +8,7 @@ import numpy as np
 import stim
 from pymatching import Matching
 
+from scalerqec.postselection import Discard
 from scalerqec.rare import Experiment
 from scalerqec.rare.strata import TooLittleTime
 
@@ -109,12 +110,22 @@ class ExactlyOne:
         return (det.sum(axis=1) == 1).astype(np.uint8)[:, None]
 
 
+class Table:
+    """A condition with an arbitrary, but fixed, answer to every pattern of detection events."""
+
+    def __init__(self, detectors, seed, share=0.3):
+        self.answer = np.random.default_rng([seed, 7]).random(1 << detectors) < share
+
+    def __call__(self, events):
+        return self.answer[events.astype(int) @ (1 << np.arange(events.shape[1]))]
+
+
 class RandomCase:
     """Bits that are flipped by random faults, exclusive faults, coins and constants, and a random decoder.
 
     Bit i of an outcome is detector i; the observables follow the detectors."""
 
-    def __init__(self, seed, coins=False, postselect=False):
+    def __init__(self, seed, coins=False, postselect=False, conditions=False):
         rng = np.random.default_rng(seed)
         self.detectors, self.observables = int(rng.integers(1, 5)), int(rng.integers(1, 3))
         self.bits = self.detectors + self.observables
@@ -143,6 +154,9 @@ class RandomCase:
         self.postselect = tuple(np.flatnonzero(rng.random(self.detectors) < 0.3).tolist()) if postselect else ()
         if postselect and self.observables == 2 and rng.random() < 0.6:
             self.postselect += (f"L{rng.integers(2)}",)
+        for i in range(rng.integers(1, 3) if conditions else 0):  # of all detectors, or of some in any order
+            some = rng.permutation(self.detectors)[: rng.integers(1, self.detectors + 1)].tolist() if rng.random() < 0.6 else None
+            self.postselect += (Discard(Table(len(some or range(self.detectors)), seed + i), some),)
 
     def law(self):
         """The probability of every outcome, from the text of the circuit: one independent part after the other."""
@@ -168,7 +182,9 @@ class RandomCase:
         syndrome = x & (1 << self.detectors) - 1
         wrong = self.decoder.answer[syndrome] @ (1 << np.arange(self.observables)) ^ x >> self.detectors
         checks = [int(name[1:]) for name in self.postselect if isinstance(name, str)]
-        kept = ~np.any([syndrome >> d & 1 for d in self.postselect if not isinstance(d, str)] + [wrong >> i & 1 for i in checks] or [0 * x], axis=0).astype(bool)
+        events = syndrome[:, None] >> np.arange(self.detectors) & 1 == 1
+        found = [c.function(events[:, list(range(self.detectors) if c.detectors is None else c.detectors)]) for c in self.postselect if isinstance(c, Discard)]
+        kept = ~np.any([syndrome >> d & 1 for d in self.postselect if isinstance(d, int)] + [wrong >> i & 1 for i in checks] + found or [0 * x], axis=0).astype(bool)
         return kept, kept & np.any([wrong >> i & 1 for i in range(self.observables) if i not in checks], axis=0).astype(bool)
 
     def rates(self, law):

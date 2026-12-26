@@ -2,7 +2,7 @@
 
 On Windows and macOS, Python starts a process by importing the main script again. A script without
 `if __name__ == "__main__":` would then start all its work once more in every worker. The jobs of this package are
-functions of the package, so the workers need the script only if the decoder is defined in it.
+functions of the package, so the workers need the script only if the decoder, or a condition for discarding shots, is defined in it.
 
 Python ends the workers when the script is over, but not when it is killed: they would wait for the next job for ever,
 each with a circuit, a decoder and tables in memory.
@@ -70,7 +70,7 @@ def broken(state: Any) -> RuntimeError:
     """What to tell the user when a process has ended before its job was done."""
     if _needs_script(state):
         return RuntimeError(
-            "a worker process could not start, or ended while it worked, as if the memory was full. The decoder is defined in the main script, so every worker "
-            'imports this script: put its work under `if __name__ == "__main__":`, or move the decoder into a file of its own. In a notebook only the second way works'
+            "a worker process could not start, or ended while it worked, as if the memory was full. The decoder or a condition of `postselect` is defined in the main script, so every worker "
+            'imports this script: put its work under `if __name__ == "__main__":`, or move the definition into a file of its own. In a notebook only the second way works'
         )
     return RuntimeError("a worker process ended before its work was done, perhaps because the memory is full: try fewer workers")

@@ -33,7 +33,7 @@ def test_draws_follow_the_rates():
 def test_shots_with_given_faults_and_ordinary_shots_follow_the_exact_law():
     rng, shots, z = np.random.default_rng(3), 20_000, []
     for seed in range(300, 400):
-        case = RandomCase(seed, coins=seed % 2 == 0, postselect=seed % 3 == 0)
+        case = RandomCase(seed, coins=seed % 2 == 0, postselect=seed % 3 == 0, conditions=seed % 5 < 2)
         experiment = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         if len(experiment.rates) > 7:
             continue
@@ -51,7 +51,7 @@ def test_shots_with_given_faults_and_ordinary_shots_follow_the_exact_law():
 def test_a_shot_fails_if_the_decoder_is_wrong_and_the_shot_is_kept():
     rng, shots, discarded, counts = np.random.default_rng(4), 2000, 0, np.full(2000, 3)
     for seed in range(300, 340):
-        case = RandomCase(seed, coins=seed % 2 == 0, postselect=True)
+        case = RandomCase(seed, coins=seed % 2 == 0, postselect=True, conditions=seed % 3 == 0)
         experiment = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         shot = experiment.draw(rng, 3 * shots), counts, rng.integers(0, 2**64, shots, np.uint64)
         wrong, alarms = experiment.judge(*shot)

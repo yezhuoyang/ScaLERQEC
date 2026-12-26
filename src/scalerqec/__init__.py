@@ -15,6 +15,7 @@
 * :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
 * :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice surgery
 * :mod:`scalerqec.schemes`: ways to measure the checks of a code, with flags, cat states, whole blocks as ancillas, or of your own
+* :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a decoder that is not sure
 * :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
 * :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and a published one
@@ -34,7 +35,7 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, leakage, logical, qepg, rare, sampling, schemes, util
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, leakage, logical, postselection, qepg, rare, sampling, schemes, util
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
@@ -53,7 +54,7 @@ if TYPE_CHECKING:
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "leakage", "logical", "qepg", "rare", "sampling", "schemes", "util")
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "leakage", "logical", "postselection", "qepg", "rare", "sampling", "schemes", "util")
 _HOME = {
     name: module
     for module, names in {
@@ -140,6 +141,7 @@ __all__ = [
     "leakage",
     "logical",
     "logical_error_rate",
+    "postselection",
     "protects",
     "qepg",
     "rare",

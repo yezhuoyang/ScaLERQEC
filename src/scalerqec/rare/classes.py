@@ -225,7 +225,7 @@ def by_classes(method: Callable[..., Estimate]) -> Callable[..., Estimate]:
             share = 1 / (1 + len(todo))
             results[part] = estimate(part, share, left)
             left = None if left is None else max(left - results[part].shots, (1 - share) * left)
-        result = _join(experiment, results, [part for part in others if part not in results], scales, options.get("rough", ()), seed)
+        result = _join(experiment, results, [part for part in others if part not in results], scales, options.get("rough", ()), seed, seconds)
         result.seconds = time.perf_counter() - start
         for e in result.curve or (result,):
             e.warnings = imprecise(experiment, e, (e.scale,) if result.curve else scales, rel_err) + e.warnings
@@ -238,12 +238,12 @@ def _has(result: Estimate, scale: float) -> bool:
     return result.spectrum is not None or any(abs(e.scale - scale) <= 1e-9 * scale for e in (result, *result.curve))
 
 
-def _join(experiment: Experiment, results: dict[Experiment, Estimate], skipped: list[Experiment], scales: Sequence[float], rough: Sequence[float], seed: int) -> Estimate:
+def _join(experiment: Experiment, results: dict[Experiment, Estimate], skipped: list[Experiment], scales: Sequence[float], rough: Sequence[float], seed: int, seconds: float | None = None) -> Estimate:
     """The logical error rate from its parts, also at the scales `rough`. Nothing is known of the skipped ones, so they go into the upper limit."""
     first = next(iter(results.values()))
     shots, decodes = sum(r.shots for r in results.values()), sum(r.decodes for r in results.values())
     warnings = tuple(dict.fromkeys(w for r in results.values() for w in r.warnings))
-    accepted = acceptance(experiment, (*scales, *rough), seed) if experiment.postselect else None
+    accepted = acceptance(experiment, (*scales, *rough), seed, seconds) if experiment.postselect else None
     rare = experiment.total_rate - part_of(experiment).total_rate
     details = first.details | {"rare faults": int((experiment._classes > 0).sum()), "rate of rare faults": rare, "parts": {part.chosen: r for part, r in results.items()}}
 
@@ -279,7 +279,7 @@ def _join(experiment: Experiment, results: dict[Experiment, Estimate], skipped: 
         if accepted is not None:
             share, spread = accepted.total(s)[:2]
             interval, error, possible = divide(interval, accepted.interval(s)), np.hypot(error, value * np.sqrt(spread) / share) / share, possible / share
-        result = Estimate(*map(float, interval), first.method, float(error), shots, decodes, details=details, scale=s, max_scale=max(scales), possible=min(1.0, possible))
+        result = Estimate(*map(float, interval), first.method, float(error), shots, decodes, details=details, scale=s, max_scale=max(scales), possible=min(1.0, possible), acceptance=accepted)
         curve.append(_warn(allow_for_possible(replace(result, warnings=said + hardly_met(result))), rare, (s,), accepted))
     curve[0].curve = tuple(curve)
     return curve[0]

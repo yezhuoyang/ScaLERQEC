@@ -12,6 +12,7 @@ from examples.leakage_factory import closed_form, factory
 from scalerqec import RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, auto, leakage
 from scalerqec.auto import experiment, logical_error_rate
 from scalerqec.decoding import Decoder, error_model_circuit
+from scalerqec.postselection import gap_below, more_than
 from scalerqec.QEC import hypergraph_product
 from scalerqec.rare import Exact, Experiment, monte_carlo
 
@@ -171,8 +172,15 @@ BAD = {  # arguments, exception, what the sentence must contain
     "all shots discarded": ([bit("X_ERROR(1) 1\nM 1\nDETECTOR rec[-1]\nX_ERROR(0.1) 0")], ValueError, "discards", {"postselect": [0]}),
     "wrong detector": ([NOISY], ValueError, "does not exist", {"postselect": [99]}),
     "no list": ([NOISY], TypeError, "list of detector numbers", {"postselect": 1}),
-    "one name": ([NOISY], TypeError, "list of detector numbers", {"postselect": "L0"}),
-    "nothing left that can fail": ([NOISY], ValueError, "none is left that can fail", {"postselect": ["L0"]}),
+    "nothing left that can fail": ([NOISY], ValueError, "none is left that can fail", {"postselect": "L0"}),
+    "a tag that no detector has": ([NOISY], ValueError, "postselect names 'flag', but no detector of the circuit has this tag", {"postselect": "flag"}),
+    "a condition about a missing detector": ([NOISY], ValueError, "more than 1 of 2 detectors looks at a detector that does not exist", {"postselect": more_than(1, [0, 99])}),
+    "a condition about a missing tag": ([NOISY], ValueError, "postselect names 'flag'", {"postselect": [more_than(1, "flag")]}),
+    "a condition that keeps nothing": ([NOISY], ValueError, "discards", {"postselect": more_than(-1)}),
+    "a condition that counts": ([NOISY], TypeError, r"the condition <lambda> must return one bool for every shot, so an array of shape \(\d+,\) here, not int64", {"postselect": lambda events: events.sum(axis=1)}),
+    "a condition for one shot": ([NOISY], TypeError, "must return one bool for every shot", {"postselect": lambda events: bool(events.any())}),
+    "a condition that compares shots": ([NOISY], TypeError, "must judge every shot by itself", {"postselect": lambda events: np.arange(len(events)) > 3}),
+    "a gap for BP+OSD": ([NOISY], ValueError, 'only plain matching knows the gap .* and here BP\\+OSD decodes: use decoder="pymatching"', {"decoder": "bposd", "postselect": gap_below(10)}),
     "wrong observable": ([NOISY], ValueError, "does not exist", {"postselect": ["L7"]}),
     "the same observable twice": ([NOISY], ValueError, "each of them once", {"postselect": ["L0", "L0"]}),
     "a mask of bools": ([NOISY], ValueError, r"no mask: np\.flatnonzero\(mask\)", {"postselect": [True, False, True, False, False, False]}),
@@ -233,8 +241,10 @@ def test_the_answer_says_what_the_post_selection_keeps():
     for method in ("exact", "monte_carlo", "stratified"):
         answer = logical_error_rate(code, postselect=chosen, method=method, seconds=1, rel_err=None, scales=(1, 0.1))
         assert answer.method == method and answer.kept == pytest.approx(kept, abs=0.01) and answer.at(0.1).kept == pytest.approx(kept**0.1, abs=0.01)
-        assert f"; post-selection on 3 detectors, which keeps {100 * answer.kept:.0f} % of the shots; " in str(answer)
-    two = stim.Circuit(str(code) + f"\nOBSERVABLE_INCLUDE(1) rec[-1] rec[-2] rec[-3] rec[-4] rec[-5]")
+        low, high = answer.kept.low, answer.kept.high
+        assert re.search(r"; post-selection on 3 detectors, which keeps 8\d\.\d+ %" + r" \[8\d\.\d+ %, 8\d\.\d+ %\]" * (method != "exact") + " of the shots; ", str(answer))
+        assert low == answer.kept == high if method == "exact" else high - 0.02 < low < answer.kept < high < low + 0.02
+    two = stim.Circuit(str(code) + "\nOBSERVABLE_INCLUDE(1) rec[-1] rec[-2] rec[-3] rec[-4] rec[-5]")
     assert "; post-selection on 1 detector and 1 observable, " in str(logical_error_rate(two, postselect=[2, "L0"], seconds=0.3))
     assert "; post-selection on 1 detector, " in str(logical_error_rate(code, postselect=[2])) and "post-selection" not in str(logical_error_rate(code, seconds=0.3))
 

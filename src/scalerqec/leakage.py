@@ -29,6 +29,7 @@ import stim
 
 from . import _engine
 from .decoding import Decoder
+from .postselection import resolved
 from .rare.experiment import Experiment
 from .sampling import CircuitLike, circuit_text, unpack
 
@@ -293,8 +294,9 @@ class LeakageExperiment(Experiment):
     cancels = False  # a qubit that leaks twice does not come back
 
     def __init__(self, circuit: CircuitLike, decoder: Any = None, *, transitions: Transitions | None = None,
-                 leaked_one: float | Sequence[float] = 0.5, max_active: int = 20, postselect: Iterable[int | str] = (), workers: int = 1):  # fmt: skip
-        text, postselect = circuit_text(circuit), tuple(postselect)
+                 leaked_one: float | Sequence[float] = 0.5, max_active: int = 20, postselect: Any = (), workers: int = 1):  # fmt: skip
+        text = circuit_text(circuit)
+        postselect = resolved(postselect, text)
         self.options: dict[str, Any] = {"transitions": transitions, "leaked_one": leaked_one, "max_active": max_active}
         super().__init__(text, _decoder(text, decoder, transitions, postselect), postselect=postselect, workers=workers)
 
@@ -302,8 +304,8 @@ class LeakageExperiment(Experiment):
         detectors, observables = (_engine.circuit_info(self.text)[what] for what in ("detectors", "observables"))
         if (self.decoder.num_detectors, self.decoder.num_observables) != (detectors, observables):
             raise ValueError("the decoder was built for a circuit with other detectors or observables")
-        discard = self._select(detectors, observables)
-        self.model = model(self.text, postselect=np.flatnonzero(discard).tolist(), **self.options)
+        self.sees = self.decoder.sees | self._select(detectors, observables)
+        self.model = model(self.text, postselect=[d for d in self.postselect if isinstance(d, int)], **self.options)
         self._to_the_end: NearCliffordModel | None = None  # one that does not give up the discarded shots
         self.rates, self.total_rate = self.model.rates, self.model.total_rate
         self.table = SimpleNamespace(group=self.model.sampler.group)
@@ -312,7 +314,6 @@ class LeakageExperiment(Experiment):
         self.unscaled = "jumps of LEVEL_TRANSITION that depend on the level, 0 or 1, are as likely as at scale 1 (see docs/leakage.md)" if uneven else ""
         layout = self._events.layout
         self.words = layout.words
-        self.sees = self.decoder.sees | discard
         seen = np.zeros(8 * self.words, np.uint8)  # matching refuses events at detectors that no error of its model flips
         seen[: layout.det_bytes] = np.packbits(self.sees, bitorder="little")
         seen[layout.det_bytes : layout.det_bytes + layout.obs_bytes] = 255
@@ -371,7 +372,7 @@ class LeakageExperiment(Experiment):
 experiment = LeakageExperiment  # what you call; the class is what you get
 
 
-def _decoder(text: str, decoder: Any, transitions: Transitions | None, postselect: tuple[int, ...]) -> Decoder:
+def _decoder(text: str, decoder: Any, transitions: Transitions | None, postselect: tuple) -> Decoder:
     if isinstance(decoder, Decoder):
         return decoder
     info = _engine.circuit_info(text)

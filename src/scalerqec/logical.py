@@ -46,7 +46,7 @@ from .QEC.gadgets import Cycle, Gadgets, Round
 from .QEC.ldpc import CheckMatrices, Matrix, _checked, _proven, _x_then_z, logical_operators, proven_round
 from .QEC.surgery import injection, joined, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
-from .postselection import detectors_with
+from .postselection import detectors_with, listed
 from .schemes import OnBlocks, named
 
 __all__ = ["Block", "LogicalQubit", "Program"]
@@ -144,7 +144,7 @@ class Program:
     Attributes:
         blocks: The blocks that exist now.
         logical: The same program on perfect logical qubits, as a circuit of Stim.
-        postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors, and observables such as "L0".
+        postselected: What discards a shot, as `logical_error_rate` wants it: numbers of detectors, observables such as "L0", and conditions.
     """
 
     def __init__(self, *, common_readout: bool | str = False, scheme: Any = "standard") -> None:
@@ -156,7 +156,7 @@ class Program:
         self._known = Tracker()
         self._lines: list[str] = []
         self._records = self._qubits = self._k = self._detectors = 0  # outcomes, qubits, logical qubits and detectors so far
-        self.postselected: list[int | str] = []
+        self.postselected: list[Any] = []
         self._busy: set[int] | None = set()  # the qubits that have something to do in the time step that is being written. None: it is full
         self._waiting: list[tuple[str, Matrix]] = []  # data qubits that must be reset before the next round
         self._ready: dict[str, tuple[int, str]] = {}  # with a common readout: the ancillas that were measured last, the line, and the basis
@@ -644,14 +644,17 @@ class Program:
         patches = [b._patch for b in self.blocks]
         self._detect(self._known.read(outcomes, [x for p in patches for x in p.operators], [x for p in patches for x in p.logicals]))
 
-    def postselect(self, *what: str) -> None:
+    def postselect(self, *what: Any) -> None:
         """Discard a shot if something in the program so far goes wrong: "detectors", if any of them fires, and "outcomes", if one of the logical
         outcomes that are certain is wrong after the correction, as in a distillation. Without a word: both. Other words are tags of detectors:
-        "flag" for those of flags, "verify" for those that verify the ancilla blocks of a scheme, or your own of `tagged`. The logical error rate
+        "flag" for those of flags, "verify" for those that verify the ancilla blocks of a scheme, or your own of `tagged`. A condition, such as
+        `scalerqec.postselection.gap_below` or a function of your own, sees the whole program, whenever it is given. The logical error rate
         is that of the other shots, and `kept` in the answer says how many these are."""
         text = "\n".join(self._lines)
         for word in what or ("detectors", "outcomes"):
-            if word == "detectors":
+            if not isinstance(word, str):
+                new = listed([word])
+            elif word == "detectors":
                 new = [*range(self._detectors)]
             elif word == "outcomes":
                 new = [f"L{i}" for i in range(len(self._known.observables))]

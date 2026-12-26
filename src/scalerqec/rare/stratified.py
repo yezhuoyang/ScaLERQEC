@@ -43,7 +43,7 @@ def stratified(
         shots = 1_000_000
     not_too_many(experiment.total_rate, scales)
     deadline = np.inf if seconds is None else start + seconds
-    run = Run(experiment, seed)
+    run = Run(experiment, seed, seconds)
     if seconds is not None:
         run.affordable(seconds, poisson_top(max(scales) * experiment.total_rate, 1e-30) // 2)  # with as many events as the first shots below have on average
 

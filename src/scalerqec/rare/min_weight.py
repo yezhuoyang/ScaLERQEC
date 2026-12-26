@@ -114,7 +114,7 @@ def min_weight(
         shots = 200_000
     not_too_many(experiment.total_rate, scales)
     deadline = np.inf if seconds is None else start + seconds
-    run, total_rate = Run(experiment, seed), experiment.total_rate
+    run, total_rate = Run(experiment, seed, seconds), experiment.total_rate
     run.patience = LONG[0] if seconds is None else int(min(LONG[0], LONG[1] * seconds))
     budget = min(1e8 if shots is None else shots, np.inf if seconds is None else run.affordable(seconds))
     exact, counted, kinds = _smallest(run, scales, budget, start, seconds)

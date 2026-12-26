@@ -324,7 +324,7 @@ def test_no_silent_errors_on_random_circuits_with_random_decoders(method):
     may refuse, but its intervals must be right."""
     missed, refused, tested = 0, 0, 30
     for seed in range(tested):
-        case = RandomCase(seed, coins=seed % 2 == 0, postselect=seed % 3 == 0)
+        case = RandomCase(seed, coins=seed % 2 == 0, postselect=seed % 3 == 0, conditions=seed % 5 < 2)
         experiment = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         try:
             result = method(experiment, shots=5000, seed=seed)
@@ -332,7 +332,7 @@ def test_no_silent_errors_on_random_circuits_with_random_decoders(method):
             refused += 1
         else:
             missed += not result.low - 1e-12 <= Exact(experiment).ler() <= result.high + 1e-12
-    assert missed <= 0.12 * (tested - refused) and refused <= {ladder: 12}.get(method, 2)
+    assert missed <= 0.12 * (tested - refused) and refused <= {ladder: 12}.get(method, 3)
 
 
 def test_failures_without_any_fault_get_a_weight():
