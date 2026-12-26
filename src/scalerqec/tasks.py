@@ -144,6 +144,11 @@ class _Case:
     def rounds(self) -> int | None:
         return self.facts["rounds"]
 
+    @property
+    def can_fail(self) -> int:
+        """The number of observables that do not discard the shot when they are wrong."""
+        return _can_fail(self.facts["observables"], self.options["postselect"])
+
     def noisy(self) -> stim.Circuit | stim.DetectorErrorModel | str:
         """The circuit with its noise model on it."""
         return (
@@ -287,9 +292,15 @@ def _scaled(ler: float, case: _Case, per: str) -> float:
     """A logical error rate per shot as one per round, or per round and observable."""
     if per == "shot":
         return ler
-    many = case.facts["observables"]  # each of them is wrong with a rate of its own
-    one = per_round(float(-np.expm1(np.log1p(-min(ler, 1 - 1e-16)) / many)), case.rounds)
-    return one if per == "observable" else float(-np.expm1(many * np.log1p(-one)))
+    rounds = case.rounds or 1
+    if per == "round":
+        return per_round(ler, rounds, case.can_fail)
+    # each of them is wrong with a rate of its own
+    return per_round(float(-np.expm1(np.log1p(-min(ler, 1 - 1e-16)) / case.can_fail)), rounds)
+
+
+def _can_fail(observables: int, postselect: Iterable[Any]) -> int:
+    return max(1, observables - sum(f"L{k}" in postselect for k in range(observables)))
 
 
 def ler(
@@ -338,7 +349,7 @@ def ler(
     if case.rounds:
         text += f"\n  per round: {result['per_round']:.3g}" + (
             f", and per observable {result['per_round_per_observable']:.3g}"
-            if case.facts["observables"] > 1
+            if case.can_fail > 1
             else ""
         )
     result["scales"] = (
@@ -699,7 +710,9 @@ def _of_all(
             _changed(row["diagnosis"], {name: x for name, x in what_if.items() if name in own}),
             row["ler"][0],
         )
-        ler = per_round(min(change.ler, 1.0), row["per"])
+        about = row["diagnosis"]["experiment"]
+        many = _can_fail(about["observables"], about["postselect"])
+        ler = per_round(min(change.ler, 1.0), row["per"], many)
         found[row["name"]] = replace(change, ler=ler, factor=ler / now)
     return {
         "format": "scalerqec what if 1",
@@ -932,8 +945,8 @@ def compare(
     parts = {
         c: {
             "shot": 1,
-            "round": v.case.rounds,
-            "observable": (v.case.rounds or 1) * v.case.facts["observables"],
+            "round": v.case.rounds or 1,
+            "observable": (v.case.rounds or 1) * v.case.can_fail,
         }[per]
         for c, v in zip(names, found)
     }
@@ -1016,7 +1029,8 @@ def _judged(
     found: Sequence[_Variant], per: str, seed: int, more: Sequence[str] = ()
 ) -> dict[str, Any]:
     """The verdict on variants whose rates are known."""
-    pairs, limit = [], float(ndtri(1 - LEVEL / 2 / (len(found) * (len(found) - 1) / 2)))
+    pairs: list[dict[str, Any]] = []
+    limit = float(ndtri(1 - LEVEL / 2 / (len(found) * (len(found) - 1) / 2)))
     # of two without a failure, the one with the lower limit is first
     order = sorted(found, key=lambda v: (v.seen.ler, v.seen.high))
     for a, b in combinations(order, 2):
@@ -1037,11 +1051,12 @@ def _judged(
                 "significant": bool(abs(z) > limit),
             }
         )
-    best, worse = (
-        order[0],
-        {p["worse"] for p in pairs if p["better"] == order[0].name and p["significant"]},
-    )
-    left = [v.name for v in order if v.name not in worse]
+    # Not only those that are worse than the first one: about this one, little may be known.
+    worse: dict[str, str] = {}
+    for pair in pairs:
+        if pair["significant"]:
+            worse.setdefault(pair["worse"], pair["better"])
+    best, left = order[0], [v.name for v in order if v.name not in worse]
     # the pairs with the best one come first
     closest = next(p for p in pairs if p["worse"] in left[1:] or len(left) == 1)
     what = {"shot": "", "round": " per round", "observable": " per round and observable"}[per]
@@ -1072,6 +1087,11 @@ def _judged(
             if closest["factor"]
             else " No failure was seen in some of them."
         )
+        for better in dict.fromkeys(worse.values()):
+            names = [name for name, other in worse.items() if other == better]
+            verdict += (
+                f" {', '.join(names)} {'is' if len(names) == 1 else 'are'} worse than {better}."
+            )
         verdict += _longer(closest, order, limit)
     notes = [*_notes(found, per), *more]
     rows = []
@@ -1226,7 +1246,7 @@ class _Family:
             )
         return found
 
-    def __call__(self, d: int, p: float) -> stim.Circuit:
+    def __call__(self, d: int, p: float) -> stim.Circuit | Program:
         if time.perf_counter() > self.end:
             raise _TimeIsUpError
         what = read(self.text, d=d, p=p)
@@ -1236,14 +1256,18 @@ class _Family:
                 self._number(d),
             )
         else:
-            circuit, self.counted[d], _ = read_circuit(
+            circuit, self.counted[d], what = read_circuit(
                 self.text, None, self.basis, self.common, d=d, p=p
             )
-        if self.noise is None:
-            if circuit == circuit.without_noise():
-                raise ValueError("the family has no noise: give a noise model, such as noise SD6")
-            return circuit
-        return read_noise(self.noise, p).apply(circuit.without_noise())
+        if self.noise is None and circuit == circuit.without_noise():
+            raise ValueError("the family has no noise: give a noise model, such as noise SD6")
+        # what discards a shot is not in the circuit of a program
+        return what if isinstance(what, Program) else circuit
+
+    @property
+    def model(self) -> Callable[[float], Any] | None:
+        """The noise as a function of p, or None if the circuits contain it."""
+        return None if self.noise is None else lambda p: read_noise(str(self.noise), p)
 
     def tried(self, sizes: Sequence[int], ps: Sequence[float], per: str) -> str:
         """Refuses a family that cannot work, before the long part begins, and returns the unit:
@@ -1253,7 +1277,7 @@ class _Family:
             raise ValueError(
                 "all sizes give the same code: write the size as d, as in surface_code(d)"
             )
-        for d in sizes[:1]:
+        for d in sizes:
             self(d, max(ps, default=0.01))
         known = None not in self.counted.values()
         if per == "round" and not known:
@@ -1270,8 +1294,11 @@ def _curves(
     """Curves as a dictionary, with their page."""
     if page is not None:
         found.save(page)
+    data = found.to_dict()
+    for point in data["points"]:
+        del point["origin"]  # it is for the check of the file only
     return {
-        **_rounded(found.to_dict()),
+        **_rounded(data),
         **more,
         "file": save and os.path.abspath(save),
         "page": page and os.path.abspath(page),
@@ -1355,6 +1382,7 @@ def threshold(
                 family_,
                 sizes,
                 ps,
+                noise=family_.model,
                 decoder=_decoder(decoder),
                 shots=shots,
                 rounds=family_.rounds if unit == "round" else None,
@@ -1431,12 +1459,16 @@ def sweep(
         _whole(sizes),
     )
     unit = family_.tried(sizes, ps, per)
-    done = len(Curves.load(save).points) if save is not None and Path(save).exists() else 0
-    each = seconds / max(1, len(sizes) * len(ps) - done)
+    old = Curves.load(save).points if save is not None and Path(save).exists() else ()
+    done = {(x.size, x.p) for x in old}
+    left = sum((float(d), float(p)) not in done for d in sizes for p in ps)
+    each = seconds / max(1, left)
     found = _sweep(
         family_,
         sizes,
         ps,
+        noise=family_.model,
+        target=target,
         decoder=_decoder(decoder),
         rel_err=rel_err,
         seconds=each,

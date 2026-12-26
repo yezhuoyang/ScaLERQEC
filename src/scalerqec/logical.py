@@ -1543,7 +1543,9 @@ class Program:
     def circuit(self) -> stim.Circuit:
         """The circuit, with detectors and observables.
 
-        The outputs are measured perfectly; the program can go on after this.
+        The outputs are measured perfectly; the program can go on after this. What discards a shot
+        is not in the circuit: `logical_error_rate` takes the program itself, and so do `sweep` and
+        `threshold` with ``noise=``.
         """
         return self._finished()[0]
 

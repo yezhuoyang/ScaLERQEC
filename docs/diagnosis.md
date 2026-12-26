@@ -27,6 +27,7 @@ measuring the logical error rate again. Four functions make such pages, all in t
 Every result has `print(result)`, `result.save("x.html")`, `result.save("x.json")`, `result.save("x.txt")` and `result.to_dict()`. The page shows nothing that is not in the
 JSON file, so a program or an AI agent can read everything that a person can see. The charts can be saved as SVG files for papers and talks: point at a chart,
 and select SVG in its corner. The file has the size, the colours and the key that the chart has on the screen. The pages work on a phone and with the keyboard alone.
+`Diagnosis.load("x.json")` reads the JSON file again, and so do `Comparison.load`, `Curves.load` and `Threshold.load`. What-ifs still work then.
 
 ## How to read a diagnosis
 
@@ -94,7 +95,8 @@ result.changes                  # the strengths of the noise at which another de
 ```
 
 What is given to `compare` holds for all designs; a dictionary holds for one. `per={"A": 5, "B": 7}` divides the shots into rounds, logical qubits or whatever is the fair unit. If two designs
-cannot be told apart, the first finding says so.
+cannot be told apart, the first finding says so. If they can, the next one names the noise that comes with most of the additional failures: the kind whose part of the logical error rate, share ×
+LER, differs most. The powers would not tell this, because a better code often follows every noise more steeply.
 
 ## Curves and the size for a target
 
@@ -104,26 +106,31 @@ from scalerqec import SI1000NoiseModel, codes, sweep
 def memory(d, p):
     return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(rounds=d, common_readout=True))
 
-result = sweep(memory, sizes=(3, 5, 7, 9), ps=(0.0005, 0.001, 0.002), rounds=lambda d: d, seconds=30, workers=8, file="points.json")
+result = sweep(memory, sizes=(3, 5, 7, 9), ps=(0.0005, 0.001, 0.002), rounds=lambda d: d, seconds=30, workers=8, file="sweep.json")
 result.suppression(0.001)       # by which factor the logical error rate falls if the distance grows by 2, and the error
 result.needed(1e-12, 0.001)     # the distance for this logical error rate per round
 ```
 
 Each point is a call of `logical_error_rate`, which chooses the method. So the curves also go where failures are far too rare for ordinary shots. With `file`, a run that was interrupted goes on
-where it ended. The size for a target comes from a line through ln(LER) against the size. That is a law of experience: beyond the measured sizes, the result is called extrapolated.
+where it ended. Use a new file for every family, noise and decoder: a file with points of another circuit is refused.
+
+The size for a target comes from a line through ln(LER) against the size. That is a law of experience: beyond the measured sizes, the result is called extrapolated. Its error also contains how much
+the result changes without the smallest size. For example, "size 23 (21.8 +- 0.6, 21.2 without the smallest size, extrapolated from sizes up to 7)" says that the line is bent. If it goes on
+bending, the true value is on the side of the second number, and two to five times as far away. Two sizes cannot test the line at all, and the result says so.
 
 ## The JSON files
 
-`to_dict()` gives the same as `save("x.json")`. All rates and shares are plain numbers, not percentages. The names below stay; new ones may be added.
+`to_dict()` gives the same as `save("x.json")`. All rates and shares are plain numbers, not percentages. The names below stay; new ones may be added. Every file has its `format` and the `version` of
+ScaLERQEC that wrote it.
 
 ### `"format": "scalerqec diagnosis 1"`
 
 | Key | Content |
 |---|---|
 | `ler` | `value`, `low`, `high` (95 % interval), `method`, `kept` (share of the shots after post-selection, or null), `checks` and `warnings` in words |
-| `experiment` | `noise`, `decoder`, `postselect`, and the numbers of `qubits` (0 for an error model), `rounds`, `detectors`, `observables`, `faults_per_shot` |
+| `experiment` | `noise`, `decoder`, `postselect`, and the numbers of `qubits` (0 for an error model), `qubits_at_once` (in use at the same time, or null), `rounds`, `detectors`, `observables`, `faults_per_shot` |
 | `sample` | `failures` in the sample, how many independent ones they are worth (`effective`), `method`, `cores` that were found, `seconds` |
-| `findings` | the most important results in sentences |
+| `text`, `findings` | the summary as `print` shows it, and the most important results in sentences |
 | `power` | `value` and `error`: the logical error rate follows the strength of all noise with this power |
 | `budget` | a list of the kinds of noise, the most important first. Each has `name`, `rate` (faults per shot), `power`, `error` (standard error of the power), `share`, `in_cores`, and `if`: `removed`, `halved` and `doubled`, each with `ler`, `factor` and `error` (relative) |
 | `selection` | with post-selection: d ln(kept) / d ln(rate) for each kind of noise |
@@ -140,13 +147,15 @@ where it ended. The size for a target comes from a line through ln(LER) against 
 
 ### `"format": "scalerqec comparison 1"`
 
-`findings`; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
+`text`, the summary; `findings`; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
 unit of the comparison) and its whole `diagnosis`.
 
 ### `"format": "scalerqec curves 1"`
 
-`unit` ("shot" or "round"); `findings`; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` and `kept`; `trends` for each p with the `factor` by which the logical error
-rate falls if the size grows by 2 and its `error`; and `threshold`, null for a sweep, else with `p`, `error`, `nu`, `chi2`, `freedom`, `without_smallest` and, if there is none, the `reason`.
+`unit` ("shot" or "round"); `target`, if there was one; `findings`; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures`, `kept` and `origin` (what was simulated: a checksum of the
+circuit, the decoder and more); `trends` for each p with the `factor` by which the logical error rate falls if the size grows by 2 and its `error`, the line `start` + `slope` × size with its covariance
+`spread`, the factor `scatter` in it for points that are no line, and the same `without_smallest` size; and `threshold`, null for a sweep, else with `p`, `error`, `nu`, `curve`, `chi2`, `freedom`,
+`without_smallest` and, if there is none, the `reason`.
 
 ## Limits
 

@@ -173,7 +173,24 @@ result.save("toric.json")      # Threshold.load reads it; result.plot() draws it
 ```
 
 The function may return anything that `logical_error_rate` accepts, and `decoder=` takes the same decoders. So one can compare
-decoders or noise models by their thresholds. With `file="points.json"` a long run continues where it was interrupted.
+decoders or noise models by their thresholds. It may also return a circuit without noise, or a [`Program`](logical.md): then give the
+noise model as a function of its strength, as in `threshold(family, sizes, ps, noise=SD6NoiseModel)`. A program needs this,
+because its circuit does not contain what discards a shot.
+
+**How to read the result.** chi^2 should be about as large as the number of degrees of freedom. If it is much larger, the points do not
+follow the law, and the error of the threshold is enlarged; the summary warns about this. Small codes can follow the law well and still cross
+at another place. So the summary also has the threshold without the smallest size: the difference of the two tells how far to trust
+the last digits. Take sizes of one kind. For the toric code, for example, even and odd sizes have curves of their own.
+
+**When there is none.** Instead of a threshold, the result can have a reason: the curves do not cross between the limits; they do not
+differ by more than chance explains, because the size makes no difference or there are too few shots; or they are too far from the law. Then `result.p`
+is not a number.
+
+**Files.** With `file="points.json"` a long run goes on where it was interrupted. Use a new file for every family, noise and decoder. Each point
+has a checksum of its circuit, the decoder, the post-selection and the number of rounds, and a file with points of something else is refused.
+
+**Per round.** With `rounds=lambda d: d`, all logical error rates are per round: the rate e at which an observable flips in one of r rounds, if it is wrong at the
+end with probability (1 − (1 − 2e)^r) / 2. For K observables that can fail, P per shot is 1 − (1 − q)^K, and the rate per round 1 − (1 − e)^K.
 
 ## Is it the right experiment?
 

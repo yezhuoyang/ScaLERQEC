@@ -35,6 +35,8 @@ together.
 
 from __future__ import annotations
 
+import copy
+import os
 import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -48,10 +50,10 @@ from scipy import sparse
 
 from .auto import Answer, logical_error_rate
 from .inputs import experiment
-from .logical import Program
-from .pages import Shown
+from .logical import Program, cost
+from .pages import Shown, opened, version
 from .places import Fault, Places
-from .rare.estimate import next_one
+from .rare.estimate import Z95, Share, next_one
 from .rare.experiment import Experiment
 from .rare.failures import Sample, failing_shots, kept_shots
 from .rare.strata import TooLittleTime
@@ -61,6 +63,7 @@ CORES = 2000  # of them are searched for cores, at most
 PATTERNS = 30  # kinds of cores in the report
 EXAMPLES = 3  # of every kind
 SHOTS = 2000  # failing shots in the data of the page, for the sliders
+FORMAT = "scalerqec diagnosis 1"
 
 # a qubit is named in the findings if it matters so many times as much as others like it, and so are
 # a pair of qubits, and a round or a step. In a surface code with the same noise everywhere, a qubit in
@@ -165,7 +168,7 @@ class Change:
         return f"{self.ler:.3g} (times {self.factor:.3g}, +- {_percent(self.error)} %){kept}{doubt}"
 
 
-@dataclass
+@dataclass(eq=False)
 class Diagnosis(Shown):
     """What `diagnose` has found. Print it, `save` it as a page, or ask `what_if`.
 
@@ -207,7 +210,7 @@ class Diagnosis(Shown):
     selection: dict[str, float]
     sample: Sample = field(repr=False)
     kept: Sample | None = field(repr=False)
-    places: Places = field(repr=False)
+    places: Places = field(repr=False)  # None after `load`: a file does not contain the circuit
     # [detectors, 2]: how often each of them fires, and how often in a failing shot
     detectors: np.ndarray = field(repr=False)
     cells: np.ndarray = field(repr=False)  # [qubits, rounds]: the parts of the faults in the cores
@@ -215,6 +218,13 @@ class Diagnosis(Shown):
     smallest: tuple[tuple[Fault, ...], tuple[int, ...]] | None = None
     cores: int = 0
     seconds: float = 0.0
+    # What `load` has read. Then `places` is None, because the file does not contain the circuit.
+    _saved: dict[str, Any] | None = field(default=None, repr=False, kw_only=True)
+
+    @property
+    def can_fail(self) -> int:
+        """The number of observables that make a shot fail: all but those that discard it."""
+        return sum(f"L{k}" not in self.answer.postselect for k in range(len(self.observables)))
 
     @property
     def acceptance(self) -> float | None:
@@ -222,10 +232,22 @@ class Diagnosis(Shown):
         return None if self.kept is None else self.answer.kept
 
     @cached_property
-    def _mixture(self) -> tuple[Any, np.ndarray]:
-        """What every column of the table of faults consists of, by kinds, and how often it happens."""
-        return self.places.share(self.places.kind, len(self.places.kinds)), np.bincount(
-            self.places.column, self.places.rate, self.places.columns
+    def footprint(self) -> int | None:
+        """How many qubits are in use at the same time, at most. None for an error model, which has
+        no qubits.
+        """
+        return None if self.places.model else cost(self.places.circuit).qubits
+
+    @cached_property
+    def _mixture(self) -> tuple[Any, np.ndarray, list[str]]:
+        """What every column of the table of faults consists of, by kinds, how often it happens, and
+        the names of the kinds.
+        """
+        places = self.places
+        return (
+            places.share(places.kind, len(places.kinds)),
+            np.bincount(places.column, places.rate, places.columns),
+            places.kinds,
         )
 
     def what_if(self, noise: Mapping[str, float] | float) -> Change:
@@ -250,8 +272,8 @@ class Diagnosis(Shown):
             )
         if not all(isinstance(a, Real) and 0 <= a < np.inf for a in factors.values()):
             raise ValueError("the factors for the noise must be numbers that are not negative")
-        share, rates = self._mixture
-        factor = share @ np.array([float(factors.get(name, 1.0)) for name in self.places.kinds])
+        share, rates, kinds = self._mixture
+        factor = share @ np.array([float(factors.get(name, 1.0)) for name in kinds])
         with np.errstate(divide="ignore"):
             logs = np.log(factor)
         less = float(rates @ (factor - 1))
@@ -273,6 +295,10 @@ class Diagnosis(Shown):
     _view, _title = "diagnosis", "Why it fails: a ScaLERQEC diagnosis"
 
     def __str__(self) -> str:
+        return self._text
+
+    @cached_property
+    def _text(self) -> str:
         a, width = self.answer, max(5, *(len(part.name) for part in self.budget))
         kept = (
             ""
@@ -315,6 +341,8 @@ class Diagnosis(Shown):
         """Everything as numbers, text, lists and dictionaries, ready for `json.dumps`.
         docs/diagnosis.md says what is where.
         """
+        if self._saved is not None:
+            return copy.deepcopy(self._saved)
         where, a, places = self.places.positions, self.answer, self.places
         size = [
             0 if places.model else sum(role != "unused" for role in places.roles),
@@ -367,7 +395,8 @@ class Diagnosis(Shown):
                 }
             )
         return {
-            "format": "scalerqec diagnosis 1",
+            "format": FORMAT,
+            "version": version(),
             "ler": {
                 "value": a.ler,
                 "low": a.low,
@@ -382,6 +411,7 @@ class Diagnosis(Shown):
                 "decoder": a.decoder,
                 "postselect": [x if isinstance(x, (int, str)) else str(x) for x in a.postselect],
                 "qubits": size[0],
+                "qubits_at_once": self.footprint,
                 "detectors": size[1],
                 "observables": size[2],
                 "rounds": len(self.rounds),
@@ -394,6 +424,7 @@ class Diagnosis(Shown):
                 "cores": self.cores,
                 "seconds": _short(self.seconds),
             },
+            "text": self._text,
             "findings": [*self.findings],
             "power": {"value": _short(self.power), "error": _short(self.error)},
             "budget": [self._row(part) for part in self.budget],
@@ -424,6 +455,119 @@ class Diagnosis(Shown):
             },
             "reweight": self._reweight(),
         }
+
+    @classmethod
+    def load(cls, file: str | os.PathLike[str]) -> Diagnosis:
+        """Reads what `save` wrote into a .json file.
+
+        The summary, the page and `to_dict` are as before. `what_if` works with the shots that are
+        in the file, 2000 at most. The circuit is not there, so `places` is None, and the answer
+        cannot be asked `at` another scale.
+
+        Raises:
+            ValueError: If it is another kind of file.
+        """
+        return cls.from_dict(opened(file, "saved diagnosis", FORMAT))
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Diagnosis:
+        """The diagnosis from what `to_dict` returned."""
+        ler, about, again = data["ler"], data["experiment"], data["reweight"]
+
+        def parts(rows: Iterable[Mapping[str, Any]], name: str = "name") -> tuple[Part, ...]:
+            numbers = "rate", "power", "error", "share", "in_cores"
+            return tuple(
+                Part(str(x[name]), *(np.nan if x[k] is None else x[k] for k in numbers))
+                for x in rows
+            )
+
+        def fault(x: Mapping[str, Any]) -> Fault:
+            return Fault(**{**x, "qubits": tuple(x["qubits"])})
+
+        def shots(x: Mapping[str, Any]) -> Sample:
+            counts = np.array([*map(len, x["faults"])])
+            return Sample(
+                np.concatenate(x["faults"]).astype(np.int64),
+                counts,
+                None,
+                np.full(len(counts), 1 / len(counts)),
+                np.array(x["family"]),
+                data["sample"]["method"],
+            )
+
+        kept = ler["kept"]
+        answer = Answer(
+            ler["value"],
+            ler["low"],
+            ler["high"],
+            ler["method"],
+            std_err=(ler["high"] - ler["low"]) / (2 * Z95),
+            warnings=tuple(ler["warnings"]),
+            details={} if kept is None else {"kept": Share(kept, kept, kept)},
+            noise=about["noise"],
+            decoder=about["decoder"],
+            postselect=tuple(about["postselect"]),
+        )
+        cells = np.zeros((max((x["id"] for x in data["qubits"]), default=0) + 1, about["rounds"]))
+        for q, t, x in data["cells"]:
+            cells[q, t] = x
+        patterns = tuple(
+            Pattern(
+                x["share"],
+                x["size"],
+                x["kinds"],
+                tuple(x["observables"]),
+                x["distinct"],
+                tuple(
+                    Example(
+                        tuple(map(fault, one["faults"])),
+                        tuple(one["detectors"]),
+                        tuple(one["observables"]),
+                        one["share"],
+                    )
+                    for one in x["examples"]
+                ),
+            )
+            for x in data["patterns"]
+        )
+        smallest = data["smallest"]
+        found = cls(
+            answer=answer,
+            power=data["power"]["value"],
+            error=data["power"]["error"],
+            budget=parts(data["budget"]),
+            qubits=parts(data["qubits"], "id"),
+            rounds=parts(data["rounds"]),
+            steps=parts(data["steps"]),
+            blocks=parts(data["blocks"]),
+            couplers=parts(data["couplers"]),
+            groups={x["name"]: x["qubits"] for x in data["blocks"]},
+            sizes={int(n): x for n, x in data["sizes"].items()},
+            patterns=patterns,
+            observables=tuple(data["observables"]),
+            findings=tuple(data["findings"]),
+            selection=data["selection"],
+            sample=shots(again["failing"]),
+            kept=None if again["kept"] is None else shots(again["kept"]),
+            places=None,  # type: ignore[arg-type]
+            detectors=np.array([(x["rate"], x["in_failures"]) for x in data["detectors"]], float),
+            cells=cells,
+            smallest=None
+            if smallest is None
+            else (tuple(map(fault, smallest["faults"])), tuple(smallest["observables"])),
+            cores=data["sample"]["cores"],
+            seconds=data["sample"]["seconds"],
+            _saved=data,
+        )
+        # what these properties would compute from all shots, and read from `places`
+        vars(found)["_text"] = data["text"]
+        vars(found)["footprint"] = about["qubits_at_once"]
+        vars(found)["_mixture"] = (
+            np.array(again["mixtures"], float),
+            np.array(again["rates"], float),
+            again["kinds"],
+        )
+        return found
 
     def _row(self, part: Part) -> dict[str, Any]:
         changes = {
