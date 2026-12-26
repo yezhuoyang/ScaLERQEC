@@ -1,7 +1,8 @@
 # ScaLERQEC for AI agents
 
 An AI agent can use ScaLERQEC as a test bench for quantum error correction: it proposes a design, measures it, reads why it fails, changes it, and tests whether
-the change helps. There are three ways in, with the same functions and the same answers behind them:
+the change helps. To let your own agent work inside your Jupyter notebook, read [Ask your own AI agent](notebook_agent.md).
+For an agent in its own window, there are three ways in, with the same functions and the same answers behind them:
 
 | Way | For |
 |---|---|

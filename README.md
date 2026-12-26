@@ -44,7 +44,7 @@ How often does your circuit fail, and why? A good code fails so rarely that nobo
 * **Logical operations, too.** Lattice surgery, transversal gates, magic state factories and cultivation are a few lines of Python, and every circuit is checked: it must do what the program says.
 * **It tells you why.** Which noise matters, where on the chip, which patterns of faults, and what better hardware would give: as text, as JSON, and as an interactive page.
 * **Fast.** On one core the sampler is 5 to 43 times faster than Stim built with AVX2 (median 16 over 35 circuits). With the same decoder, counting failures is 1.9 to 3.1 times faster than with Stim and sinter.
-* **AI native.** Connect your own Claude Code or Codex, ask in plain words, and it programs, measures and explains. [How to connect it](#ai-native-ask-your-own-agent)
+* **AI native.** Ask in plain words, right in your Jupyter notebook: your own Claude Code or Codex programs the cells, runs them, and explains what came out. [See how](#ai-native-ask-your-own-agent)
 
 ## What is verified
 
@@ -170,8 +170,18 @@ Detectors and observables are found for you. [Logical operations and factories](
 
 ### AI native: ask your own agent
 
-Your own Claude Code or Codex can program and test codes and logical operations. You ask in plain words. It writes the program, checks that it is the experiment you mean, measures, reads why it
-fails, and tells you in the chat. ScaLERQEC gives it the tools (an MCP server) and the knowledge (a skill with the workflow, the meaning of every number, and the common mistakes):
+**In your notebook.** `pip install "scalerqec[notebook]"`, open JupyterLab, and click on **Ask**. Type a wish. Your own Claude Code or Codex writes real cells, runs them in your kernel, reads the results, and
+answers in words. Your variables stay, every cell is yours to change, and the next question goes on from there.
+
+<p align="center">
+  <img src="docs/images/notebook_agent.gif" alt="A notebook in JupyterLab: Ask opens a bar, and somebody types: does lattice surgery between two distance-3 surface codes fail more often than waiting? Two cells appear and run, a page compares both, and Claude answers: 1.57 times as often, with intervals. The next question, what if the readout were twice as good, is answered in the same way" width="860"/>
+</p>
+<p align="center"><sub>Recorded in JupyterLab with Claude Code. Only the waiting is cut short: the two answers took 17 s and 20 s.</sub></p>
+
+In other notebooks, `%load_ext scalerqec` and a cell that begins with `%%ask` do the same. There is no key and no account of ours: it is your agent, with your login. It runs its cells with your rights, so it asks before a cell
+that uses the network, starts programs or changes files, or before every cell if you like. [How it works, and what it may do](docs/notebook_agent.md)
+
+**In the window of your agent.** ScaLERQEC gives it the tools (an MCP server) and the knowledge (a skill with the workflow, the meaning of every number, and the common mistakes):
 
 ```bash
 pip install "scalerqec[mcp]"
@@ -271,7 +281,7 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 
 | You want to | Read |
 |---|---|
-| start from zero | [the course](tutorials/README.md): thirteen short notebooks with pictures |
+| start from zero | [the course](tutorials/README.md): fourteen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
