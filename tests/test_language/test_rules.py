@@ -15,6 +15,7 @@ from scalerqec.language.clifford import (
     Record,
     Repeat,
     Stop,
+    Syndrome,
     Variable,
     While,
     parse,
@@ -22,6 +23,8 @@ from scalerqec.language.clifford import (
 
 RIGHT = [
     "a = M 0\nDETECTOR a",
+    "a = M 0\nM 1\nSYNDROME a rec[-1] rec[-2]",
+    "LET a = 1\nWHILE a MAX 3 {\n    a, b = M 0 1\n    SYNDROME b rec[-2]\n}\nM 0\nSYNDROME a rec[-1]",
     "a, b = MXX 0 1 2 3\nIF a & b {\n    X 0\n}",
     "f = MPP X0*X1*Z2",
     "IF 1 {\n    a = M 0\n} ELSE {\n    a = M 1\n}\nDETECTOR a",
@@ -38,6 +41,11 @@ RIGHT = [
 ]
 WRONG = [
     ("DETECTOR a", "a has no value on every way"),
+    ("M 0\nSYNDROME rec[-1] a", "line 2, column 18: a has no value on every way"),
+    ("SYNDROME rec[-1]", "not so many results"),
+    ("M 0\nIF 1 {\n    M 0\n}\nSYNDROME rec[-1]", "the ways of the IF before it have different"),
+    ("M 0\nLET b = 1\nWHILE b MAX 3 {\n    SYNDROME rec[-1]\n}", "into or out of a WHILE"),
+    ("LET b = 1\nWHILE b MAX 3 {\n    M 0\n}\nSYNDROME rec[-1]", "into or out of a WHILE"),
     ("a = M 0 1", "M gives 2 results here, but there is 1 name"),
     ("a, b = MPP X0*X1", "MPP gives 1 result here, but there are 2 names"),
     ("a = H 0", "H gives 0 results here"),
@@ -118,7 +126,8 @@ def body(chance, depth=0):
             lines.append(f"LET {name} = {bit}")
         elif kind == "d":
             lines.append(
-                "DETECTOR " + chance.choice(["a", "b c", "rec[-1]", "rec[-3] rec[-2]", "d"])
+                chance.choice(["DETECTOR ", "SYNDROME "])
+                + chance.choice(["a", "b c", "rec[-1]", "rec[-3] rec[-2]", "d"])
             )
         elif kind == "s":
             lines.append(f"DISCARD IF {bit}")
@@ -166,6 +175,9 @@ def run(lines, names, results, chance):
                 names.add(line.name)
             case Stop():
                 read(line.condition)
+            case Syndrome():
+                for check in line.checks:
+                    read(check)
             case Call():
                 pass
             case Repeat():

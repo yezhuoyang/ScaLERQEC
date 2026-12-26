@@ -116,6 +116,9 @@ class Build(lark.Transformer):
     def count(self, parts):
         return c.Count(str(parts[0]))
 
+    def syndrome(self, parts):
+        return c.Syndrome(tuple(target(str(t)) for t in parts))
+
     def any(self, parts):
         return c.Combined("|", tuple(parts))
 

@@ -28,6 +28,7 @@ place in the text. A `Program` is a tuple of lines:
 `Decode`       what a decoder says now about an observable
 `Call`         a function from bits to bits
 `Count`        how often a shot comes here
+`Syndrome`     results that a decoder may add up
 =============  ===================================================================
 
 A condition is a `Bit`, `Variable`, `Record`, `Not`, or a `Combined`. The targets of an operation are
@@ -280,7 +281,24 @@ class Count(Node):
         return f"COUNT {self.name}"
 
 
-Line: TypeAlias = Operation | Repeat | For | If | While | Stop | Let | Decode | Call | Count
+@dataclass(frozen=True)
+class Syndrome(Node):
+    """``SYNDROME rec[-1] a b``: each of these is the result of a check of its own.
+
+    It may be random. The decoder may use every sum of such results that is certain on the way that
+    the shot took. ``DETECTOR rec[-1] a b`` is another thing: it is one sum, which must be certain.
+    A syndrome has no number among the detectors.
+    """
+
+    checks: tuple[Record | Variable, ...]
+
+    def __str__(self) -> str:
+        return " ".join(["SYNDROME", *map(str, self.checks)])
+
+
+Line: TypeAlias = (
+    Operation | Repeat | For | If | While | Stop | Let | Decode | Call | Count | Syndrome
+)
 
 
 @dataclass(frozen=True)
@@ -357,7 +375,7 @@ _TAKEN = re.compile(r"[xyz]\d+|rec|sweep")
 _SIGNS = "|&^"  # from the one that binds least
 KEYWORDS = (
     *("IF", "ELIF", "ELSE", "WHILE", "FOR", "LET"),
-    *("FAIL", "DISCARD", "COUNT", "DECODE", "CALL", "REPEAT"),
+    *("FAIL", "DISCARD", "COUNT", "DECODE", "CALL", "REPEAT", "SYNDROME"),
 )
 T = TypeVar("T")
 
@@ -509,6 +527,8 @@ class _Parser:
                 line = Stop(word, self.condition(), place=place)
             case "COUNT":
                 line = Count(self.name("a name for what is counted"), place=place)
+            case "SYNDROME":
+                line = Syndrome(self.checks(), place=place)
             case "ELIF" | "ELSE":
                 raise self.error(f"there is no IF for this {word}", place)
             case "DECODE" | "CALL":
@@ -646,6 +666,21 @@ class _Parser:
         if _SMALL.match(self.text, self.at):
             return Variable(self.name("a target"), place=place)
         raise self.expected("a qubit such as 3, a Pauli such as X3, a result, or a name")
+
+    def checks(self) -> tuple[Record | Variable, ...]:
+        found: list[Record | Variable] = []
+        while not (found and self.ended()):
+            self.space()
+            place = self.here()
+            if found and self.text[self.at - 1] not in " \t":
+                raise self.expected("a space")
+            if record := self.match(_RECORD):
+                found.append(Record(self.integer(record[1], place), place=place))
+            elif _SMALL.match(self.text, self.at):
+                found.append(Variable(self.name("the name of a result"), place=place))
+            else:
+                raise self.expected("a result, such as rec[-1] or a name")
+        return tuple(found)
 
     def splice(self) -> Splice:
         """A text in parentheses can have others inside."""
