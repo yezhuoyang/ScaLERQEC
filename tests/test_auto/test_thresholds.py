@@ -137,7 +137,7 @@ def test_per_round_and_stopping():
     for a, b in zip(points["shot"], points["round"]):
         assert 1 - (1 - 2 * b.ler) ** b.size == pytest.approx(2 * a.ler) and b.low < b.ler < b.high
     assert all(x.failures == 500 and x.shots < 10_000 and x.ler == pytest.approx(499 / (x.shots - 1)) for x in points["stopped"])
-    assert thresholds._per_round(0.75, 1) == 0.75 and thresholds._per_round(0.5, 7) == 0.5
+    assert thresholds.per_round(0.75, 1) == 0.75 and thresholds.per_round(0.5, 7) == 0.5
 
 
 def test_a_picture():

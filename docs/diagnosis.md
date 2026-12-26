@@ -1,0 +1,147 @@
+# Why does it fail? Diagnoses, comparisons and curves
+
+A logical error rate says how good a design is. It does not say why, or what to change. ScaLERQEC keeps the faults of every failing shot, so it can.
+
+```python
+from scalerqec import SI1000NoiseModel, codes, diagnose
+
+report = diagnose(codes.surface_code(7).memory(7), noise=SI1000NoiseModel(0.001), seconds=30)
+print(report)                          # a summary in words and numbers
+report.save("report.html")             # an interactive page: one file that needs nothing else, for any browser
+report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good
+```
+
+In a notebook, `report` as the last line of a cell shows the page. After `answer = logical_error_rate(...)`, `answer.diagnose()` does the same without
+measuring the logical error rate again. Four functions make such pages, all in the same way:
+
+| Function | Question | Page |
+|---|---|---|
+| `diagnose(circuit, ...)` | Why does this design fail, and what would help? | error budget, heatmaps, patterns of failures, what-if |
+| `compare({"A": ..., "B": ...})` | Which design is best, by how much and why? | designs side by side, with the diagnosis of each |
+| `sweep(family, sizes, ps)` | How does a family of codes scale? | curves, gain per size, the size for a target |
+| `threshold(family, sizes, ps)` | Where do larger codes stop to help? | curves, crossing, scaling plot |
+
+Every result has `print(result)`, `result.save("x.html")`, `result.save("x.json")`, `result.save("x.txt")` and `result.to_dict()`. The page shows nothing that is not in the
+JSON file, so a program or an AI agent can read everything that a person can see. The charts can be saved as SVG files for papers and talks.
+
+## How to read a diagnosis
+
+**The error budget** says which kind of noise the logical error rate depends on. Its rows are the kinds of noise: CX, readout, reset, idling and so on, or
+the tags of the noise instructions in your own circuit (`DEPOLARIZE2[CZ](0.001) 0 1`). The number behind a row is a power: at 1.4, one percent less of this noise gives 1.4 percent fewer
+logical errors. The share is its part of the sum. The sliders change the noise, and the logical error rate follows at once.
+
+**Where it happens** is a map of the qubits. It shows four things. *Influence* is the share of the error budget that belongs to the noise of a qubit; pale means less than
+twice its statistical error. *In cores* counts the faults without which there would have been no failure. *Detectors* shows how often the detectors of a check
+fire, in any shot and in shots that fail. The bars beside it show the rounds, the steps of a round, and the blocks of a program. Select one of them to see it on the map.
+
+**How it fails** shows the patterns. Most faults in a failing shot are bystanders. They are taken away one after the other as long as the shot still
+fails. What is left is a *core*: without any one of its faults, the decoder would have been right. The page lists the kinds of cores, and shows examples with their faults,
+the detectors that fire, and when it happens. Cores with fewer faults than half the distance of the code point to a circuit or a decoder that wastes distance.
+
+**The findings** at the top say the most important of all this in sentences.
+
+## What the numbers mean
+
+Faults of a kind k happen independently of each other, r_k times in a shot on average. Then the following holds exactly:
+
+    d ln(LER) / d ln(r_k)  =  E[faults of kind k in a failing shot] - E[faults of kind k in a kept shot]
+
+Without post-selection, the second term is r_k. This is the power in the error budget. The same holds for the noise of one qubit, one round, one step or one block. A fault on two qubits
+counts half for each. So the parts add up to the whole, and nothing in the budget is a model or a fit. The tests compare it with exact derivatives of circuits
+whose logical error rate is known as a polynomial.
+
+**What if** some noise becomes f_k times as strong: every failing shot gets the weight of the product of f_k over its faults, and
+
+    new LER / old LER  =  E[product of the f_k over the faults of a failing shot] * exp(-sum of r_k (f_k - 1)).
+
+This is exact, too. But a sample tells nothing about shots with many more faults than its own. The stated error allows for this, from the tail of the largest products, and a
+change with an error above 30 % is marked as unreliable. An example, a distance-5 surface code at p = 0.002 (SD6), compared with new simulations:
+
+| Strength of all noise | What-if | Its error | Simulated |
+|---|---|---|---|
+| × 0.5 | 2.8 × 10⁻⁴ | 1 % | 2.8 × 10⁻⁴ |
+| × 2 | 0.0140 | 2 % | 0.0153 |
+| × 3 | 0.036 | 12 % | 0.043 |
+| × 4 | 0.059 | 36 %, marked as unreliable | 0.087 |
+
+The error of the logical error rate itself, here 3 %, comes on top. To be sure about a large step, simulate the changed noise. The decoder is not adapted in a what-if: one that knows the new
+noise could do better.
+
+**Rare failures.** Where ordinary shots do not fail often enough, the failing shots come from the splitting method (see [rare_events.md](rare_events.md)). They are correlated, so the report
+says how many independent ones they are worth. With fewer than 100, it says that its numbers are rough.
+
+## Comparing designs
+
+```python
+from scalerqec import SD6NoiseModel, codes, compare
+
+result = compare(
+    {
+        "surface code": codes.surface_code(5).memory(5),
+        "color code": {"source": codes.color_code(5).memory(5), "decoder": "bposd"},
+    },
+    noise=SD6NoiseModel(0.002),
+)
+print(result)
+result.what_if({"CX": 0.5})     # both designs with better gates
+result.changes                  # the strengths of the noise at which another design becomes the best
+```
+
+What is given to `compare` holds for all designs; a dictionary holds for one. `per={"A": 5, "B": 7}` divides the shots into rounds, logical qubits or whatever is the fair unit. If two designs
+cannot be told apart, the first finding says so.
+
+## Curves and the size for a target
+
+```python
+from scalerqec import SI1000NoiseModel, codes, sweep
+
+def memory(d, p):
+    return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(rounds=d))
+
+result = sweep(memory, sizes=(3, 5, 7, 9), ps=(0.0005, 0.001, 0.002), rounds=lambda d: d, seconds=30, workers=8, file="points.json")
+result.suppression(0.001)       # by which factor the logical error rate falls if the distance grows by 2, and the error
+result.needed(1e-12, 0.001)     # the distance for this logical error rate per round
+```
+
+Each point is a call of `logical_error_rate`, which chooses the method. So the curves also go where failures are far too rare for ordinary shots. With `file`, a run that was interrupted goes on
+where it ended. The size for a target comes from a line through ln(LER) against the size. That is a law of experience: beyond the measured sizes, the result is called extrapolated.
+
+## The JSON files
+
+`to_dict()` gives the same as `save("x.json")`. All rates and shares are plain numbers, not percentages. The names below stay; new ones may be added.
+
+### `"format": "scalerqec diagnosis 1"`
+
+| Key | Content |
+|---|---|
+| `ler` | `value`, `low`, `high` (95 % interval), `method`, `kept` (share of the shots after post-selection, or null), `checks` and `warnings` in words |
+| `experiment` | `noise`, `decoder`, `postselect`, and the numbers of `qubits`, `rounds`, `detectors`, `observables`, `faults_per_shot` |
+| `sample` | `failures` in the sample, how many independent ones they are worth (`effective`), `method`, `cores` that were found, `seconds` |
+| `findings` | the most important results in sentences |
+| `power` | `value` and `error`: the logical error rate follows the strength of all noise with this power |
+| `budget` | a list of the kinds of noise, the most important first. Each has `name`, `rate` (faults per shot), `power`, `error` (standard error of the power), `share`, `in_cores`, and `if`: `removed`, `halved` and `doubled`, each with `ler`, `factor` and `error` (relative) |
+| `selection` | with post-selection: d ln(kept) / d ln(rate) for each kind of noise |
+| `qubits` | for each qubit `id`, `x`, `y`, `role` ("data", "X check", "Z check", ...), and the numbers of a part as in `budget` |
+| `rounds`, `steps`, `blocks` | the same for rounds, for the steps in a round, and for blocks of qubits (with their `qubits`) |
+| `cells` | `[qubit, round, share]`: the parts of the faults in cores |
+| `detectors` | for each detector `id`, `coordinates`, `qubits`, `round`, `rate` (how often it fires) and `in_failures` (how often in failing shots) |
+| `observables` | for each observable, the part of the failures in which the decoder is wrong about it |
+| `sizes` | the part of the cores with so many faults |
+| `patterns` | the kinds of cores, the most frequent first: `share` of the failures, `size`, `kinds` of noise, `observables` that are wrong, `distinct` sets that were seen, and `examples` with their `faults` (each with `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit, and a `text`), `detectors` and `share` |
+| `links`, `reweight` | which qubits have gates with each other, and the sample for the sliders. Only the page needs them |
+
+### `"format": "scalerqec comparison 1"`
+
+`findings`; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
+unit of the comparison) and its whole `diagnosis`.
+
+### `"format": "scalerqec curves 1"`
+
+`unit` ("shot" or "round"); `findings`; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` and `kept`; `trends` for each p with the `factor` by which the logical error
+rate falls if the size grows by 2 and its `error`; and `threshold`, null for a sweep, else with `p`, `error`, `nu`, `chi2`, `freedom`, `without_smallest` and, if there is none, the `reason`.
+
+## Limits
+
+- Circuits with leakage or T gates have logical error rates (see [leakage.md](leakage.md)), but no diagnosis yet.
+- Decoders for quantum LDPC codes are slow, and the search for cores decodes each shot many times. Give such a diagnosis minutes, or several `workers`.
+- Error models without a circuit (`.dem` files) have detectors on the map in place of qubits, because they do not say where a fault happens.

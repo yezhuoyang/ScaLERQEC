@@ -1,4 +1,4 @@
-"""The interactive page: it is complete in itself, and everything on it can be clicked in a real browser without an error."""
+"""The interactive pages of a diagnosis, a comparison, a sweep and a threshold: each is complete in itself, and everything on it can be clicked in a real browser without an error."""
 
 import re
 import shutil
@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from scalerqec import Program, SD6NoiseModel, codes, diagnose
+from scalerqec import Program, SD6NoiseModel, Threshold, codes, compare, diagnose
+from scalerqec.curves import Curves, Point
 from tests.test_rare.small import repetition
 
 BROWSERS = ["google-chrome", "chrome", "chromium", "chromium-browser", "msedge", "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
@@ -15,17 +16,23 @@ BROWSERS = ["google-chrome", "chrome", "chromium", "chromium-browser", "msedge",
 # Moves every slider, presses every button twice, shows every tooltip, and writes down what went wrong and what the page says.
 VISIT = """<script>
 addEventListener("load", () => {
-  const wrong = [];
+  const wrong = [], files = new Set();
+  URL.createObjectURL = (blob) => { if (blob.size < 300) wrong.push("an empty file"); return "about:blank"; };
+  HTMLAnchorElement.prototype.click = function () { files.add(this.download); }; // a download would stop a browser without a window
   try {
-    const before = document.querySelector(".live").textContent;
+    const live = () => document.querySelector(".live") ? document.querySelector(".live").parentElement.textContent : [...document.querySelectorAll("input[type=range]")].map((x) => x.value).join();
+    const before = live();
     for (const x of document.querySelectorAll("input[type=range]")) { x.value = 0.5; x.dispatchEvent(new Event("input")); }
-    const after = document.querySelector(".live").textContent;
-    if (before === after) wrong.push("the sliders change nothing");
-    const skip = new Set(["Save the numbers"]);
-    for (let i = 0; i < 400; i++) { const all = [...document.querySelectorAll("button, [role=button]")]; if (i >= all.length) break; if (!skip.has(all[i].textContent)) for (const _ of [1, 2]) (document.contains(all[i]) ? all[i] : [...document.querySelectorAll("button, [role=button]")][i])?.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+    const after = live();
+    if (before === after && document.querySelector("input[type=range]")) wrong.push("the sliders change nothing");
+    for (const x of document.querySelectorAll("select")) for (const y of [...x.options].map((o) => o.value)) { const now = document.querySelector("select"); now.value = y; now.dispatchEvent(new Event("change")); }
+    for (let i = 0; i < 400; i++) { const all = [...document.querySelectorAll("button, [role=button]")]; if (i >= all.length) break; for (const _ of [1, 2]) (document.contains(all[i]) ? all[i] : [...document.querySelectorAll("button, [role=button]")][i])?.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+    const first = document.querySelector("[aria-label='What to show'] button");
+    if (first) { [...document.querySelectorAll("[aria-label='What to show'] button")].find((x) => x.textContent === "Comparison").click(); }
     let shown = 0;
     for (const x of document.querySelectorAll(".mark, .track")) { x.dispatchEvent(new PointerEvent("pointermove", { clientX: 50, clientY: 50 })); if (!document.getElementById("tip").textContent) wrong.push("an empty tooltip"); shown++; }
-    if (shown < 20) wrong.push("only " + shown + " marks");
+    if (![...files].some((x) => x.endsWith(".json")) || (document.querySelector("svg[role=img]") && !files.has("chart.svg"))) wrong.push("nothing was saved but " + [...files]);
+    if (!shown) wrong.push("no marks");
     for (const word of ["undefined", "null", "NaN", "Infinity", "[object"]) if (document.getElementById("app").textContent.includes(word)) wrong.push("the page says " + word);
     for (const x of document.querySelectorAll("path, rect, circle, line, svg")) for (const a of x.attributes) if (/NaN|undefined|Infinity/.test(a.value)) { wrong.push(x.tagName + " " + a.name + " " + a.value.slice(0, 50)); break; }
     if (document.documentElement.scrollWidth > innerWidth + 1) wrong.push("wider than the window: " + document.documentElement.scrollWidth + " > " + innerWidth);
@@ -45,6 +52,10 @@ def reports():
     p.measure(b, "X")
     p.postselect("detectors")
     return {
+        "a comparison": compare({"three <b>": codes.surface_code(3).memory(3), "two": codes.surface_code(2).memory(2), "a model": diagnose(repetition(3, 2, 0.02).detector_error_model(), seconds=1)}, noise=SD6NoiseModel(0.004), per={"two": 2}, seconds=2),
+        "a sweep": Curves(tuple(Point(d, p, 1000, None if d == 3 else 10, *(x * (p / 0.01) ** (d / 2) * 0.1 for x in ((1, 0.8, 1.3) if d < 7 or p > 0.001 else (0, 0, 1))), method="ladder") for d in (3, 5, 7) for p in (0.001, 0.003, 0.009)), unit="round"),
+        "a threshold": Threshold.fit(Point(d, p, 1000, 10, 0.1 + (p - 0.01) * d, 0.09 + (p - 0.01) * d, 0.11 + (p - 0.01) * d) for d in (3, 5) for p in (0.008, 0.009, 0.01, 0.011, 0.012)),
+        "no threshold": Threshold((Point(3, 0.01, 1000, 0, 0.0, 0.0, 0.003),), reason="there is <b>none</b>"),
         "a memory": diagnose(codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.004), seconds=2),
         "a program with post-selection": diagnose(p, noise=SD6NoiseModel(0.01), postselect=[], seconds=3),
         "an error model": diagnose(repetition(3, 2, 0.02).detector_error_model(), seconds=1),
@@ -52,7 +63,7 @@ def reports():
     }
 
 
-NAMES = ["a memory", "a program with post-selection", "an error model", "a qLDPC code"]
+NAMES = ["a comparison", "a sweep", "a threshold", "no threshold", "a memory", "a program with post-selection", "an error model", "a qLDPC code"]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -91,4 +102,4 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
 def test_the_pages_are_part_of_the_package():
     import scalerqec
 
-    assert {"page.html", "page.css", "tools.js", "diagnosis.js"} <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}
+    assert {"page.html", "page.css", "tools.js", "diagnosis.js", "comparison.js", "curves.js"} <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}

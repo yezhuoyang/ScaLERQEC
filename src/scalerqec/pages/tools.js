@@ -22,6 +22,7 @@ function number(x, digits = 3) {
   if (e < -3 || e > 5) return `${(x / 10 ** e).toFixed(digits - 1)} × 10${raised(e)}`;
   return String(Number(x.toPrecision(digits)));
 }
+const plain = (x) => number(x, 4).replace(/\.?0+( ×|$)/, "$1"); // a number that somebody has chosen
 const percent = (x) => { const y = 100 * x; return `${Math.abs(y) >= 9.95 ? y.toFixed(0) : Math.abs(y) >= 0.95 ? y.toFixed(1) : Number(y.toPrecision(1))} %`; };
 const plural = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -72,9 +73,20 @@ function ticks(low, high, log, most = 6) {
   for (let i = Math.ceil(low / step - 1e-6); i * step <= high + 1e-6 * step; i++) out.push(Number((i * step).toPrecision(12)));
   return out;
 }
+/* Values with intervals, one row for each, on a common logarithmic axis */
+function dots(rows, { width = 620 } = {}) {
+  const L = 10 + 6.8 * Math.min(26, Math.max(...rows.map((r) => r.name.length))), right = width - 70, height = 26 * rows.length + 30, good = rows.filter((r) => r.y > 0);
+  let a = Math.min(...good.map((r) => (r.low > r.y / 100 ? r.low : r.y))), b = Math.max(...rows.map((r) => r.high)); if (b / a < 3) { const m = Math.sqrt(a * b); a = m / 1.8; b = m * 1.8; }
+  const X = (x) => L + 12 + (Math.log(x / a) / Math.log(b / a)) * (right - L - 24), svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Logical error rates with their intervals" });
+  for (const x of ticks(a, b, true, 5)) svg.append(s("line", { x1: X(x), x2: X(x), y1: 4, y2: height - 22, stroke: "var(--grid)" }), s("text", { x: X(x), y: height - 6, "text-anchor": "middle", text: plain(x).replace(/^1 × /, "") }));
+  rows.forEach((r, i) => { const y = 17 + 26 * i;
+    svg.append(s("text", { x: L, y: y + 4, "text-anchor": "end", class: "strong", text: r.name.length > 26 ? r.name.slice(0, 25) + "…" : r.name }), s("line", { x1: X(Math.max(a, r.low)), x2: X(r.high), y1: y, y2: y, stroke: r.colour, "stroke-width": 2 }), r.y > 0 ? s("circle", { cx: X(r.y), cy: y, r: 5, fill: r.colour, stroke: "var(--surface)", "stroke-width": 1.5 }) : "",
+      s("text", { x: width, y: y + 4, "text-anchor": "end", text: number(r.y) }), s("rect", { class: "mark", x: L, y: y - 13, width: right - L, height: 26, fill: "transparent", ...hover(() => [number(r.y), r.name, `95 % interval ${number(r.low)} to ${number(r.high)}`]) })); });
+  return svg;
+}
 /* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer.
    series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }] }], marks: [{ x or y, text, wide }] */
-function lines(series, { label, xname = "", xlog = false, ylog = true, xtext = number, ytext = number, width = 620, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
+function lines(series, { label, xname = "", xlog = false, ylog = true, xtext = plain, ytext = number, width = 620, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
   const all = series.flatMap((one) => [...(one.curve || []), ...(one.points || [])]);
   if (!all.length) return h("p", { class: "soft", text: "There is nothing to draw yet." });
   const X0 = [...(xs || all.map((p) => p.x)), ...marks.filter((m) => m.x !== undefined).map((m) => m.x)], good = (y) => isFinite(y) && (!ylog || y > 0);
@@ -87,7 +99,7 @@ function lines(series, { label, xname = "", xlog = false, ylog = true, xtext = n
   const svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label });
   for (const y of ticks(ya, yb, ylog)) svg.append(s("line", { x1: L, x2: right, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text: ytext(y, ylog && Math.abs(Math.log10(y) % 1) < 1e-9 ? 1 : 3).replace(/^1 × /, "") }));
   svg.append(s("line", { x1: L, x2: right, y1: B, y2: B, stroke: "var(--axis)" }));
-  for (const x of ticks(xa, xb, xlog, 7)) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: xtext(x, 3).replace(/^1\.?0* × /, "") }));
+  for (const x of ticks(xa, xb, xlog, 7)) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: xtext(x) }));
   if (xname) svg.append(s("text", { x: (L + right) / 2, y: height - 3, "text-anchor": "middle", text: xname }));
   for (const m of marks) {
     if (m.wide) svg.append(s("rect", { x: X(Math.max(xa, m.x - m.wide)), width: Math.max(1, X(Math.min(xb, m.x + m.wide)) - X(Math.max(xa, m.x - m.wide))), y: T, height: B - T, fill: "var(--wash)" }));
@@ -144,19 +156,31 @@ function bars(rows, { tipOf, pick, picked }) {
 function reweigh({ reweight: R, ler }, factors) {
   const each = R.mixtures.map((row) => sum(row.map((part, k) => part * factors[k])));
   const mean = (shots) => {
-    const total = new Map(); let all = 0;
+    const total = new Map(), products = []; let all = 0;
     shots.faults.forEach((faults, i) => {
       let w = 1; for (const m of faults) w *= each[m];
-      const f = shots.family[i], had = total.get(f) || [0, 0]; had[0] += w; had[1] += 1; total.set(f, had); all += w;
+      const f = shots.family[i], had = total.get(f) || [0, 0]; had[0] += w; had[1] += 1; total.set(f, had); all += w; products.push(w);
     });
     const n = shots.faults.length, families = [...total.values()], g = families.length, value = all / n;
     const without = families.map(([w, k]) => (all - w) / (n - k)), middle = sum(without) / g;
-    return [value, value > 0 && g > 1 ? Math.sqrt(((g - 1) / g) * sum(without.map((x) => (x - middle) ** 2))) / value : 0];
+    if (!(value > 0) || factors.every((x) => x === factors[0]) && factors[0] === 1) return [value, 0];
+    // As next_one in rare/estimate.py: for much stronger noise, shots with more faults than any in the sample would matter most. The tail of the largest products tells how much.
+    products.sort((a, b) => b - a);
+    const k = Math.floor(Math.min(n - 1, 0.2 * n, 3 * Math.sqrt(n))), tail = products[k] > 0 ? (sum(products.slice(0, k).map((x) => Math.log(x / products[k]))) + 5) / (k + 10) : 0.5, next = products[0] / (1 - Math.min(tail, 0.9)) / n;
+    return [value, Math.hypot(g > 1 ? Math.sqrt(((g - 1) / g) * sum(without.map((x) => (x - middle) ** 2))) : 0, next) / value];
   };
   const less = sum(R.rates.map((r, m) => r * (each[m] - 1))), [fails, a] = mean(R.failing);
   if (!R.kept) return { factor: fails * Math.exp(-less), error: a, kept: null };
   const [stays, b] = mean(R.kept);
   return { factor: fails / stays, error: Math.hypot(a, b), kept: Math.min(1, ler.kept * stays * Math.exp(-less)) };
+}
+
+/* A chart as an SVG file for a paper or a talk: with its colours, and without anything that only the page knows */
+function saveChart(svg) {
+  const copy = svg.cloneNode(true), from = [svg, ...svg.querySelectorAll("*")], to = [copy, ...copy.querySelectorAll("*")], [, , w, t] = svg.getAttribute("viewBox").split(" ");
+  from.forEach((node, i) => { const now = getComputedStyle(node); for (const name of ["fill", "stroke", "stroke-width", "stroke-dasharray", "fill-opacity", "opacity", "font-size", "font-weight", "font-family", "text-anchor"]) if (now.getPropertyValue(name)) to[i].setAttribute(name, now.getPropertyValue(name)); to[i].removeAttribute("class"); to[i].removeAttribute("style"); });
+  copy.setAttribute("xmlns", SVG); copy.setAttribute("width", w); copy.setAttribute("height", t);
+  h("a", { href: URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" })), download: "chart.svg" }).click();
 }
 
 /* What every page has */
@@ -168,5 +192,8 @@ const heading = (title, file, redraw) => h("div", { class: "top" }, h("h1", { te
 function parts(root, makers) {
   const place = Object.fromEntries(Object.keys(makers).map((name) => [name, h("section", { id: name })]));
   root.replaceChildren(...Object.values(place));
-  return (only) => { for (const [name, make] of Object.entries(makers)) if (!only || only === name) place[name].replaceChildren(...[make()].flat(Infinity).filter(Boolean)); hideTip(); };
+  return (only) => { for (const [name, make] of Object.entries(makers)) if (!only || only === name) {
+    place[name].replaceChildren(...[make()].flat(Infinity).filter(Boolean));
+    for (const svg of place[name].querySelectorAll(".card svg[role=img]")) { const card = svg.closest(".card"); if (!card.querySelector(":scope > .file")) card.append(h("button", { class: "file", title: "Save this chart as an SVG file", "aria-label": "Save this chart as an SVG file", text: "SVG", onclick: () => saveChart(card.querySelector("svg[role=img]")) })); }
+  } hideTip(); };
 }

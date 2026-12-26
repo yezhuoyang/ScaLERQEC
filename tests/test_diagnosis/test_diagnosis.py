@@ -281,3 +281,21 @@ def test_worker_processes_find_the_same():
     for a, b in zip(sorted(one.budget, key=lambda x: x.name), sorted(two.budget, key=lambda x: x.name)):
         assert abs(a.power - b.power) < 5 * np.hypot(a.error, b.error)
     assert one.cores == two.cores == CORES
+
+
+def test_a_large_change_is_not_trusted():
+    """The sample has no shots with many more faults than its own. The error of a what-if must allow for them: against simulations with the same decoder."""
+    from scalerqec import logical_error_rate
+    from scalerqec.inputs import experiment
+
+    ideal = codes.surface_code(5).memory(5)
+    decoder = experiment(ideal, noise=SD6NoiseModel(0.002)).decoder
+    found = diagnose(ideal, noise=SD6NoiseModel(0.002), seconds=6, seed=5)
+    base, errors = found.answer.rel_err, []
+    for times in 0.5, 2.0, 3.0, 4.0, 8.0:
+        change = found.what_if(times)
+        true = logical_error_rate(ideal, noise=SD6NoiseModel(0.002 * times), decoder=decoder, seconds=5, rel_err=0.03, method="monte_carlo", check=False)
+        assert abs(np.log(change.ler / true.ler)) < 3 * np.hypot(np.hypot(change.error, base), true.rel_err) + 0.05, times
+        errors.append(change.error)
+    assert errors[1] < 0.05 and found.what_if(2.0).reliable and errors == sorted(errors[:1]) + sorted(errors[1:])
+    assert not found.what_if(8.0).reliable and "too large for the sample" in str(found.what_if(8.0))
