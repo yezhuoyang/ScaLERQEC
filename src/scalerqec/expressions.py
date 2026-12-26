@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import math
 import operator
 import re
 from collections.abc import Callable, Mapping
@@ -66,9 +67,14 @@ MODELS = {
     },
 }
 
-# numbers for these functions: the group must have a table
-LARGEST = {"cyclic": 2000, "dihedral": 1000, "symmetric": 6, "alternating": 7}
+ORDER = 1000  # of a group: its table is checked, which takes seconds then
+# numbers for these functions, so that the order is not larger
+LARGEST = {"cyclic": ORDER, "dihedral": ORDER // 2, "symmetric": 6, "alternating": 6}
 SIZE = 100  # the same for all others: a surface code of this distance has 20,000 qubits
+ROUNDS = 1_000_000  # numbers for the methods of codes and programs
+LETTERS = 10_000  # of a text inside of an expression
+ITEMS = 1_000_000  # of a list, with all lists in it
+WHOLE = 10**18  # the largest number
 POWER = 10_000  # the largest number that may be a part of a power
 SCHEDULE = (
     "a schedule is a pair of matrices like hx and hz, with the time step of every gate instead of "
@@ -128,7 +134,8 @@ def is_expression(text: str) -> bool:
     """
     try:
         return any(isinstance(node, ast.Call) for node in ast.walk(ast.parse(text.strip())))
-    except (SyntaxError, ValueError):  # a circuit, or an expression with a mistake
+    # a circuit, or an expression with a mistake
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return re.search(rf"\b({'|'.join(functions())})\s*\(", text) is not None
 
 
@@ -195,13 +202,14 @@ def _read(
     text: str, known: Mapping[str, Callable[..., Any]], names: Mapping[str, Any]
 ) -> tuple[Any, int | None]:
     """The value of the text, and the number of rounds if it calls `memory` once."""
-    try:
-        tree = ast.parse(text.strip())
-    except (SyntaxError, ValueError) as error:
-        raise ValueError(f"cannot read {_shown(text)}: {getattr(error, 'msg', error)}") from None
     reader, value = _Reader(known, names), None
-    for line in tree.body:
-        value = reader.line(line)
+    try:
+        for line in ast.parse(text.strip()).body:
+            value = reader.line(line)
+    except SyntaxError as error:
+        raise ValueError(f"cannot read {_shown(text)}: {error.msg}") from None
+    except (RecursionError, MemoryError):
+        raise ValueError(f"cannot read {_shown(text)}: it is too large or too deep") from None
     if not isinstance(value, (Program, CheckMatrices, stim.Circuit)):
         value = next((x for x in reader.names.values() if isinstance(x, Program)), value)
     if value is None:
@@ -262,14 +270,14 @@ class _Reader:
         if isinstance(node, (ast.List, ast.Tuple)) and not any(
             isinstance(x, ast.Starred) for x in node.elts
         ):
-            return (list if isinstance(node, ast.List) else tuple)(map(self.value, node.elts))
+            whole = (list if isinstance(node, ast.List) else tuple)(map(self.value, node.elts))
+            if _items(whole) > ITEMS:
+                raise ValueError(f"a list can have {ITEMS} numbers here, and this one has more")
+            return whole
         if isinstance(node, ast.Dict) and None not in node.keys:
             return {self.value(key): self.value(x) for key, x in zip(node.keys, node.values)}
         if isinstance(node, ast.JoinedStr):
-            return "".join(
-                str(self.value(x.value if isinstance(x, ast.FormattedValue) else x))
-                for x in node.values
-            )
+            return self.text(node)
         if isinstance(node, ast.Name):
             if node.id not in self.names:
                 raise ValueError(
@@ -295,6 +303,26 @@ class _Reader:
             "arithmetic, and calls of known functions"
         )
 
+    def text(self, node: ast.JoinedStr) -> str:
+        """A text with values in it, such as f'X_ERROR({p})'."""
+        parts = []
+        for x in node.values:
+            if isinstance(x, ast.FormattedValue) and (x.format_spec or x.conversion != -1):
+                raise ValueError(
+                    f"cannot use {_shown(ast.unparse(node))}: write only a value in the braces, "
+                    "without a format"
+                )
+            value = self.value(x.value if isinstance(x, ast.FormattedValue) else x)
+            if not isinstance(value, (Real, str)):
+                raise ValueError(
+                    f"cannot use {_shown(ast.unparse(node))}: only numbers and texts can be in "
+                    "the braces"
+                )
+            parts.append(str(value))
+        if sum(map(len, parts)) > LETTERS:
+            raise ValueError(f"a text can have {LETTERS} characters here, and this one has more")
+        return "".join(parts)
+
     def arithmetic(self, kind: type, a: Any, b: Any) -> Any:
         if not all(isinstance(x, (Real, Sum)) for x in (a, b)):
             raise ValueError("arithmetic is for numbers and for elements of a group")
@@ -306,9 +334,12 @@ class _Reader:
         ):
             raise ValueError("this power is too large")
         try:
-            return OPERATORS[kind](a, b)
+            result = OPERATORS[kind](a, b)
         except (TypeError, ArithmeticError) as error:
             raise ValueError(f"cannot calculate {a} {kind.__name__} {b}: {error}") from None
+        if isinstance(result, (int, float)) and not abs(result) <= WHOLE:
+            raise ValueError(f"numbers go up to {WHOLE:.0e} here")
+        return result
 
     def part(self, whole: Any, index: Any) -> Any:
         if type(whole) not in (Block, list, tuple) or not isinstance(index, int):
@@ -363,16 +394,19 @@ class _Reader:
         )
         if options.get("schedule") is not None:
             options["schedule"] = _matrices(options["schedule"], SCHEDULE)
-        if name in self.known and self.known is not MODELS:
-            most = LARGEST.get(name, SIZE)
-            if any(
-                isinstance(x, Real) and abs(x) > most
-                for x in [*arguments, *(x for key, x in options.items() if key != "seed")]
-            ):
+        if self.known is not MODELS:
+            given = [*arguments, *(x for key, x in options.items() if key != "seed")]
+            most = LARGEST.get(name, SIZE) if owner is None else ROUNDS
+            if any(isinstance(x, Real) and abs(x) > most for x in given):
                 raise ValueError(
-                    f"numbers for {name} go up to {most} here: make larger codes in Python, and "
-                    "save the circuit with circuit.to_file"
+                    f"numbers for {name} go up to {most} here: make larger circuits in Python, and "
+                    "save them with circuit.to_file"
                 )
+            order = math.prod(x.order for x in given if isinstance(x, Group))
+            if name == "permutation_group":
+                order = _generated(given[0]) if given else 0
+            if order > ORDER:
+                raise ValueError(f"a group can have {ORDER} elements here, and this one has more")
         try:
             result = function(*arguments, **options)
         except (TypeError, AttributeError, IndexError) as error:
@@ -384,6 +418,21 @@ class _Reader:
                 inspect.signature(function).bind(*arguments, **options).arguments["rounds"]
             )
         return result
+
+
+def _items(x: Any) -> int:
+    """How many values a list has, with those in all lists in it."""
+    return sum(map(_items, x)) if isinstance(x, (list, tuple)) else 1
+
+
+def _generated(permutations: Any) -> int:
+    """The order of the group that these permutations generate, or 0 if they are none."""
+    from sympy.combinatorics import Permutation, PermutationGroup
+
+    try:
+        return int(PermutationGroup([Permutation(p) for p in permutations.values()]).order())
+    except (AttributeError, TypeError, ValueError):  # the function itself will say what is wrong
+        return 0
 
 
 def _with_matrices(function: Callable[..., Any]) -> Callable[..., Any]:
