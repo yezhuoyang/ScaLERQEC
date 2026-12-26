@@ -11,7 +11,8 @@ from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
-if list((ROOT / "src/scalerqec").glob("_engine.*")):  # otherwise the installed package is documented
+# without a compiled engine in the source folder, the installed package is documented
+if list((ROOT / "src/scalerqec").glob("_engine.*")):
     sys.path.insert(0, str(ROOT / "src"))
 
 project = "ScaLERQEC"
