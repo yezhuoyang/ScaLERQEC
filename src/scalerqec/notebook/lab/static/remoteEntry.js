@@ -258,8 +258,8 @@
       return box?.height > 0 && box.bottom > view.top && box.top < view.bottom;
     }
 
-    // Whether the user follows the agent: he sees this cell, or has not moved since the agent did. Otherwise he is
-    // elsewhere in the notebook, and stays there.
+    // Whether the user follows the agent: this cell can be seen, or nobody has scrolled since the agent did.
+    // Otherwise the user is elsewhere in the notebook, and stays there.
     follows(cell) { return this.sees(cell) || Math.abs(this.view.scrollTop - this.place) < 5; }
 
     // Moves all of a cell or of its output into view, or its beginning if it is too long.
@@ -304,7 +304,7 @@
         const answered = next?.model.getMetadata("scalerqec")?.question === cell;
         return { answered };
       }
-      // an empty cell in which the user stands is not left behind
+      // an empty cell with the cursor is not left behind
       const empty = here && !here.model.sharedModel.getSource().trim();
       const place = this.book.activeCellIndex;
       this.question = "";
