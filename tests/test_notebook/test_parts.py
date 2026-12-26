@@ -134,7 +134,9 @@ def test_which_agent(tmp_path, monkeypatch):
     assert agents.find("claude").program == installed
     codex = install(path / f"codex{end}")
     assert agents.find("Codex").program.lower() == codex.lower()
+    assert agents.installed() == {"claude": "Claude", "codex": "Codex"}
     monkeypatch.setenv("SCALERQEC_AGENT", "codex")
+    assert list(agents.installed()) == ["codex", "claude"]
     assert isinstance(agents.find(), agents.Codex) and isinstance(
         agents.find(installed), agents.Claude
     )
@@ -226,7 +228,7 @@ def test_what_the_work_makes_of_messages():
     assert "unexpected keyword" in here.tool("add_text", {"color": "red"})["error"]
     here._hear(agents.News("broken", "the tools did not start"))
     here._hear(agents.News("answer", "I have no tools"))
-    assert shown[-1][:2] == ("", "stopped: the tools did not start")
+    assert shown[-1][:2] == ("", "the tools did not start")
     assert here.tool("add_text", {"text": "a"}) == {"error": "this question has ended"}
 
 
@@ -245,7 +247,7 @@ def test_a_book_that_fails():
     )
     here = work.Work(agents.Claude("claude"), book, work.Limits(), notebook.cells.Names())
     assert "c1: stopped" in here.add_cell("1 + 1")
-    assert closed[0][1] == "stopped: the page is closed"
+    assert closed[0][1] == "the page is closed"
 
 
 def test_the_loop_of_the_main_thread(person):

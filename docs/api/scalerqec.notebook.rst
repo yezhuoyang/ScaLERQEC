@@ -6,6 +6,14 @@ scalerqec.notebook
    :show-inheritance:
    :undoc-members:
 
+scalerqec.notebook.__main__
+---------------------------
+
+.. automodule:: scalerqec.notebook.__main__
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.notebook.agents
 -------------------------
 
@@ -26,6 +34,14 @@ scalerqec.notebook.cells
 ------------------------
 
 .. automodule:: scalerqec.notebook.cells
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.notebook.front
+------------------------
+
+.. automodule:: scalerqec.notebook.front
    :members:
    :show-inheritance:
    :undoc-members:

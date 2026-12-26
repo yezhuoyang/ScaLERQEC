@@ -13,11 +13,10 @@ pytest.importorskip("ipykernel", reason="needs the extra notebook")
 
 from IPython.core.interactiveshell import InteractiveShell
 
-import scalerqec
 from scalerqec import notebook
+from scalerqec.notebook import work
 
 FAKE = Path(__file__).with_name("fake_agent.py")
-HOME = str(Path(scalerqec.__file__).parent.parent)
 
 
 def program(folder: Path, name: str) -> str:
@@ -38,9 +37,11 @@ def agent(tmp_path, monkeypatch):
     """The path of a program named "claude", and what it got: `got()`."""
     log = tmp_path / "log.json"
     monkeypatch.setenv("FAKE_AGENT_LOG", str(log))
-    monkeypatch.setenv("PYTHONPATH", HOME)
+    monkeypatch.setenv("PYTHONPATH", work._path())
+    path = program(tmp_path / "bin", "claude")
+    monkeypatch.setenv("SCALERQEC_AGENT", path)
     return SimpleNamespace(
-        path=program(tmp_path / "bin", "claude"),
+        path=path,
         folder=tmp_path / "bin",
         got=lambda: json.loads(log.read_text("utf-8")),
     )

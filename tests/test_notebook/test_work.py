@@ -154,7 +154,7 @@ def test_the_person_is_asked_before_a_cell_with_consequences(person, agent, monk
 
     monkeypatch.setattr("builtins.input", stop)
     shown = person.ask(["add_cell", {"code": "n = 7"}], ["answer", "never"], line="--confirm")
-    assert "you have stopped it" in shown and person.shell.user_ns["n"] == 6
+    assert "stopped by you" in shown and person.shell.user_ns["n"] == 6
 
 
 def test_the_limits(person, agent, started):
@@ -203,17 +203,23 @@ def test_long_cells(person, agent, monkeypatch, started):
 
 
 def test_the_person_stops_it(person, agent, started):
-    at(started, work.interrupt_kernel)
-    begin = time.monotonic()
+    pressed = []
+
+    def press():
+        pressed.append(time.monotonic())
+        work.interrupt_kernel()
+
+    at(started, press)
     shown = person.ask(["add_cell", STOP], ["answer", "never"])
-    assert "stopped: you have stopped it" in shown and "never" not in shown
+    assert time.monotonic() - pressed[0] < 10
+    assert "stopped by you" in shown and "never" not in shown
     process = person.session.work.process
-    assert time.monotonic() - begin < 20 and process.wait(10) != 0
+    assert process.wait(10) != 0
     # and while the agent thinks
     asks = threading.Timer(4, work.interrupt_kernel)
     asks.start()
     shown = person.ask(["sleep", 60], ["answer", "never"])
-    assert "you have stopped it" in shown and "never" not in shown
+    assert "stopped by you" in shown and "never" not in shown
     # the next question works
     assert person.ask(["answer", "again"]).endswith("again")
 
@@ -238,7 +244,7 @@ def test_only_one_question_at_a_time(person, agent, started):
         person.session.stop()
 
     at(started, meanwhile)
-    assert "you have stopped it" in person.ask(["add_cell", STOP], ["answer", "never"]) and seen
+    assert "stopped by you" in person.ask(["add_cell", STOP], ["answer", "never"]) and seen
     started.clear()
     closes = at(started, person.session.close)
     assert "the kernel ends" in person.ask(["add_cell", STOP], ["answer", "never"])

@@ -19,12 +19,15 @@ from __future__ import annotations
 import atexit
 import re
 import tempfile
+from contextlib import suppress
 from importlib.util import find_spec
 from pathlib import Path
+from threading import Thread
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .agents import Agent
+    from .front import Pages
     from .link import Link
     from .work import Work
 
@@ -47,6 +50,7 @@ HELP = """**Ask your own AI agent.** It writes cells, runs them in this kernel, 
 |---|---|
 | `%%ask` and the wish below it, or `%ask WISH` | the next question continues the conversation |
 | `%ask --new WISH` | begins a new one |
+| `%%ask --again` | asks a question once more that has its answer below |
 | `%ask --stop` | stops the agent, like an interrupt of the kernel |
 | `--agent claude`, `codex`, a path or a command | which agent; without it, the first one that is installed |
 | `--model NAME` | its model; without it, the usual one of the agent |
@@ -62,6 +66,7 @@ OPTIONS: dict[str, Any] = {
     "confirm": None,
     "no-confirm": None,
     "new": None,
+    "again": None,
     "stop": None,
 }
 
@@ -80,6 +85,8 @@ class Session:
         self.work: Work | None = None
         self.link: Link | None = None
         self.folder: tempfile.TemporaryDirectory[str] | None = None
+        self.pages: Pages | None = None
+        self.running = ""  # the cell in the kernel, if it is known
         atexit.register(self.close)
 
     def magic(self, line: str, cell: str | None = None) -> None:
@@ -88,13 +95,14 @@ class Session:
 
         try:
             options, wish = parsed(line)
+            again = options.pop("again", False)
             wish = f"{wish}\n{cell or ''}".strip()
             if options.pop("stop", False):
                 self.stop()
             elif self.set(**options) and not wish:
                 print_(f"Set: {', '.join(options)}.")
             elif wish:
-                self.ask(wish)
+                self.ask(wish, again)
             else:
                 examples = "\n".join(f"* *{example}*" for example in EXAMPLES)
                 print_(HELP.format(examples=examples))
@@ -125,11 +133,23 @@ class Session:
         self.limits.confirm = self.limits.confirm if confirm is None else confirm
         return new or any(x is not None for x in (agent, model, cells, minutes, confirm))
 
-    def ask(self, wish: str) -> None:
-        """Gives the wish to the agent, and shows its cells and its answer here."""
+    def ask(self, wish: str, again: bool = False) -> None:
+        """Gives the wish to the agent, and shows its cells and its answer.
+
+        On a page with the extension for JupyterLab they are cells below this one, and this returns
+        at once. Then a question that has its answer there is not asked `again` without need.
+        """
+        from .front import origin
         from .inline import Inline
 
         self._ready()
+        if not self.told:
+            print_(NOTICE)
+            self.told = True
+        page, cell = origin(self.shell)
+        if self.pages and page in self.pages.known:
+            self._live(page, wish, cell, again)
+            return
         book = Inline(self.shell)
         work = self._work(book)
         try:
@@ -149,12 +169,72 @@ class Session:
     def close(self) -> None:
         """Ends everything that belongs to this kernel."""
         if self.work and not self.work.ended.is_set():
-            self.work.stop("the kernel ends")
+            self.work.stop("stopped: the kernel ends")
+        if self.pages:
+            with suppress(Exception):  # the channel may have gone before
+                self.pages.close()
+            self.shell.events.unregister("pre_run_cell", self._begins)
         if self.link:
             self.link.close()
         if self.folder:
             self.folder.cleanup()
-        self.work = self.link = self.folder = None
+        self.work = self.link = self.folder = self.pages = None
+
+    def connect(self) -> None:
+        """Looks for pages with the extension for JupyterLab. They answer when the kernel is free."""
+        from .front import Pages
+
+        elsewhere = "__vsc_ipynb_file__" in self.shell.user_ns  # VS Code has no such extensions
+        if hasattr(self.shell, "kernel") and not self.pages and not elsewhere:
+            self.pages = Pages(self._heard)
+            self.shell.events.register("pre_run_cell", self._begins)
+
+    def _begins(self, info: Any) -> None:
+        self.running = getattr(info, "cell_id", None) or ""
+
+    def _heard(self, data: dict[str, Any]) -> None:
+        """What a page says: that it is there, or what the user has done in its bar."""
+        from .agents import installed
+
+        assert self.pages
+        page = data["page"]
+        try:
+            if "hello" in data:
+                self.pages.send(
+                    page,
+                    "welcome",
+                    agents=installed(),
+                    examples=EXAMPLES,
+                    confirm=self.limits.confirm,
+                )
+            elif "stop" not in data:
+                self.set(**data["options"])
+                self._ready()
+                self._live(page, data["ask"])
+            elif self.work and not self.work.ended.is_set():
+                self.work.stop()
+        except ValueError as error:
+            self.pages.send(page, "close", answer="", error=str(error), status="")
+
+    def _live(self, page: str, wish: str, cell: str = "", again: bool = True) -> None:
+        """Works with real cells on this page, in threads."""
+        from .front import Live
+
+        assert self.pages and self.agent
+        book = Live(self.pages, page, self.agent.title, lambda: self.running)
+        work = self._work(book)
+
+        def begin() -> None:
+            try:
+                if book.begin(wish, cell) or again:
+                    self._start(work, wish, book.cells())
+                else:
+                    work.error = "this question has its answer below. %%ask --again asks once more"
+                    work.finish()
+            except (ValueError, ConnectionError, RuntimeError) as error:
+                work.stop(str(error))
+
+        Thread(target=begin, name="scalerqec-begin", daemon=True).start()
 
     def _ready(self) -> None:
         """Whether there can be a question now.
@@ -172,9 +252,6 @@ class Session:
                 "or newer"
             )
         self.agent = self.agent or find(self.which)
-        if not self.told:
-            print_(NOTICE)
-            self.told = True
 
     def _work(self, book: Any) -> Work:
         from .link import Link
@@ -208,6 +285,7 @@ class Session:
         try:
             work.start(question, self.link)
         except OSError as error:
+            work.stopped = True
             work.ended.set()
             raise NoAgent(f"{self.agent.program} does not start: {error}") from None
 
@@ -281,6 +359,7 @@ def ask(wish: str, **options: Any) -> None:
 def load_ipython_extension(shell: Any) -> None:
     """``%load_ext scalerqec``: adds ``%ask`` and ``%%ask``."""
     shell.register_magic_function(session(shell).magic, "line_cell", "ask")
+    session(shell).connect()
 
 
 def unload_ipython_extension(shell: Any) -> None:

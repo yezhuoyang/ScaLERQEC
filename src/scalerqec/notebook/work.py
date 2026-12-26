@@ -33,7 +33,6 @@ from .cells import (
     Cell,
     Names,
     overview,
-    pictures_of,
     report,
     risks,
     shorten,
@@ -139,6 +138,8 @@ class Work:
 
     def start(self, question: Question, link: Link) -> None:
         """Starts the agent. What it reports is read in threads."""
+        if self.stopped:
+            return
         link.renew()
         command, text = self.agent.start(question)
         # a kernel that was started by an agent would look like a part of it
@@ -167,6 +168,8 @@ class Work:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
+        if self.stopped:  # in the meantime
+            _kill(self.process)
         self.doing = "thinking"
         for what in (self._listen, self._watch):
             threading.Thread(
@@ -226,7 +229,7 @@ class Work:
         while not self.ended.wait(1):
             over = time.monotonic() - self.begin - 60 * self.limits.minutes
             if over > GRACE:
-                self.stop(f"the limit of {self.limits.minutes:g} minutes is reached")
+                self.stop(f"stopped: the limit of {self.limits.minutes:g} minutes is reached")
             elif over > 0 and not self.late:
                 self.late = True
                 self._interrupt()
@@ -234,9 +237,10 @@ class Work:
 
     def status(self) -> str:
         """One line for the person."""
-        cell = self.current
-        running = cell and cell.state in (RUNNING, ASKING) and not cell.ended.is_set()
-        doing = f"{cell.name} {cell.state}" if cell and running else self.doing
+        doing = self.doing
+        if self.current and not self.current.ended.is_set():
+            now = {RUNNING: "running its cell", ASKING: "waiting for you"}
+            doing = now.get(self.current.state, doing)
         seconds = int(time.monotonic() - self.begin)
         parts = [
             "" if self.ended.is_set() else f"{self.agent.title} is at work: {doing}",
@@ -246,10 +250,10 @@ class Work:
         ]
         return " · ".join(part for part in parts if part)
 
-    def stop(self, why: str = "you have stopped it") -> None:
+    def stop(self, why: str = "stopped by you") -> None:
         """Ends the agent at once, and the cell that is running."""
         self.stopped = True
-        self.error, self.answer = self.error or f"stopped: {why}", ""
+        self.error, self.answer = self.error or why, ""
         self._interrupt()
         if self.process:
             _kill(self.process)
@@ -285,6 +289,11 @@ class Work:
             found = tools[name](**arguments)
         except (Refused, ValueError, TypeError) as error:
             return {"error": str(error)}
+        except ConnectionError as error:
+            self.stop(str(error))
+            return {"error": str(error)}
+        finally:
+            self.doing = "thinking"
         return found if isinstance(found, dict) else {"text": found}
 
     def read_cells(self, cells: list[str] | None = None, pictures: bool = False) -> dict[str, Any]:
@@ -404,7 +413,7 @@ class Work:
                 "way. Go on without it, or say in your answer what is missing."
             )
         text = report(cell)
-        if pictures_of(cell.outputs):
+        if any("image/png" in output.get("data", {}) for output in cell.outputs):
             text += "\nThe person sees the pictures."
         return text
 

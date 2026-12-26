@@ -131,13 +131,13 @@ def test_a_stop_from_the_front_end(kernels):
     # Short waits: on Windows ipykernel cannot interrupt a long time.sleep
     code = "import time\nprint('now', flush=True)\nwhile True: time.sleep(0.01)"
     asked = kernel.ask(["add_cell", {"code": code}], ["answer", "never"])
-    begin = time.monotonic()
     while "now" not in str(kernel.client.get_iopub_msg(timeout=30)["content"].get("text")):
         pass
+    begin = time.monotonic()
     kernel.manager.interrupt_kernel()
     reply, outputs = kernel.end(asked)
-    assert reply["status"] == "ok" and time.monotonic() - begin < 40
-    assert "you have stopped it" in words(outputs) and "never" not in words(outputs)
+    assert reply["status"] == "ok" and time.monotonic() - begin < 10
+    assert "stopped by you" in words(outputs) and "never" not in words(outputs)
     process = "get_ipython().find_line_magic('ask').__self__.work.process"
     assert kernel.run(f"print({process}.wait(10) is not None)") == "True\n"
 

@@ -135,7 +135,7 @@ class Inline:
             if self.closed.is_set():
                 raise ConnectionError("this question has ended")
         if isinstance(job.error, KeyboardInterrupt):
-            raise RuntimeError("you have stopped it")
+            raise RuntimeError("stopped by you")
         if job.error:
             raise RuntimeError(f"{type(job.error).__name__}: {job.error}")
         return job.result

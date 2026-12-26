@@ -48,6 +48,10 @@ def readme():
     return re.sub(r'(src|srcset)="(?!https?:)', rf'\1="{raw}', text)
 
 
+# The bar in JupyterLab and Notebook 7. They look for extensions in this folder of the environment.
+LAB = "src/scalerqec/notebook/lab"
+JUPYTER = "share/jupyter/labextensions/@scalerqec/notebook"
+
 setuptools.setup(
     long_description=readme(),
     long_description_content_type="text/markdown",
@@ -60,4 +64,8 @@ setuptools.setup(
         ),
     ],
     cmdclass={"build_ext": build_ext},
+    data_files=[
+        (JUPYTER, [f"{LAB}/package.json", f"{LAB}/install.json"]),
+        (f"{JUPYTER}/static", [f"{LAB}/static/remoteEntry.js"]),
+    ],
 )

@@ -13,6 +13,7 @@ import shlex
 import shutil
 import sys
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
@@ -283,6 +284,19 @@ def find(which: str = "") -> Agent:
         "in: https://code.claude.com/docs/en/setup or https://learn.chatgpt.com/docs/codex/cli. "
         "If it is installed, give its path: %ask --agent PATH"
     )
+
+
+def installed() -> dict[str, str]:
+    """What to give to `find` for the agents on this computer, and their titles. The usual one is
+    the first.
+    """
+    found: dict[str, str] = {}
+    for which in (os.environ.get("SCALERQEC_AGENT", ""), *KNOWN):
+        with suppress(NoAgent):
+            title = find(which).title if which else ""
+            if title and title not in found.values():
+                found[which] = title
+    return found
 
 
 def _program(name: str) -> str | None:
