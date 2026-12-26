@@ -1,6 +1,7 @@
 """All methods of scalerqec.rare on circuits with leakage, compared with exact logical error rates."""
 
 import gzip
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -216,6 +217,16 @@ def test_detectors_that_no_error_of_the_model_explains():
             monte_carlo(leaky(text, decoder), shots=10_000)
     advice = Decoder(folded(text).replace("M 1 3 5", "X_ERROR(0.003) 1 3 5\nM 1 3 5"))
     assert 0.005 < monte_carlo(leaky(text, advice), shots=10_000).ler < 0.03
+
+
+def test_a_matrix_that_nobody_uses_is_reported():
+    """Somebody who forgets the instruction would think that the pulse does nothing."""
+    text = "R 0\nLEAKAGE(0.1) 0\n{}M 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    with pytest.warns(UserWarning, match=r"matrix 'back', but there is no LEVEL_TRANSITION\[back\]"):
+        experiment(text.format(""), transitions={"back": repump(1, 0)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert monte_carlo(experiment(text.format("LEVEL_TRANSITION[back] 0\n"), transitions={"back": repump(1, 0)}), shots=1000).ler == 0
 
 
 def test_a_circuit_of_qccd():

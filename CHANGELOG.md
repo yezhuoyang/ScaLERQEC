@@ -29,6 +29,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   over any finite group (quasi-cyclic and mitten codes among them), hypergraph products, stability experiments, Floquet and
   subsystem codes from their layers of measurements. `memory(rounds, "XZ")` counts the X and Z failures of all logical qubits in one shot,
   and `decoding.SeparateXZ` decodes the two kinds of checks apart, as many papers do. [docs/codes.md](docs/codes.md)
+- `tutorials/`: ten chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
+  first chapter. [tutorials/README.md](tutorials/README.md)
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
   noise to some qubits. `threshold` finds, measures and fits a threshold. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical

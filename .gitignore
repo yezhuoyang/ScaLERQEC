@@ -26,17 +26,17 @@ __pycache__/
 *.npz
 *.stim
 
-## Exceptions: tracked documentation figures and tutorial
+## Exceptions: tracked documentation figures
 !Figures/*.pdf
 !Figures/*.png
 !docs/scurve.png
-!Tutorial.ipynb
 
 ## Figures iteration logs (not documentation)
 Figures/*iteration_log.json
 
-## Jupyter notebooks (except Tutorial)
+## Jupyter notebooks (except the tutorials)
 *.ipynb
+!tutorials/**/*.ipynb
 .ipynb_checkpoints/
 
 ## Pytest cache

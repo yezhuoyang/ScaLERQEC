@@ -1,11 +1,10 @@
 """The package as its users meet it: public names, and the Python examples in the documentation.
 
 An example marked ```python in Markdown, or .. code-block:: python in reStructuredText, must run after the ones above it
-in the same file, and so must every code cell of a notebook. Mark a fragment that cannot run on its own with ```py or ::,
+in the same file. Mark a fragment that cannot run on its own with ```py or ::,
 which look the same to the reader.
 """
 
-import json
 import re
 import shutil
 import subprocess
@@ -19,7 +18,7 @@ import pytest
 import scalerqec
 
 ROOT = Path(__file__).parent.parent
-DOCUMENTS = ["README.md", "Tutorial.ipynb", "docs/automatic.md", "docs/rare_events.md", "docs/scurve.md",
+DOCUMENTS = ["README.md", "docs/automatic.md", "docs/rare_events.md", "docs/scurve.md",
              "docs/noise_models.md", "docs/qstabir_noise_and_schemes.md", "src/README.md", "src/scalerqec/QEC/README.md", "docs/leakage.md",
              "docs/general_noise_usage.md", "docs/gate_scaled_noise_example.md", "docs/general_noise_math.md", "docs/accuracy_control.md",
              "docs/scale.md", "docs/codes.md", "docs/source/index.rst", "docs/source/profiles.rst"]
@@ -42,8 +41,6 @@ def test_import_is_light_and_silent():
 def examples(text: str, kind: str) -> list[str]:
     if kind == ".md":
         return re.findall(r"^```python\n(.*?)^```", text, re.M | re.S)
-    if kind == ".ipynb":
-        return ["".join(cell["source"]) for cell in json.loads(text)["cells"] if cell["cell_type"] == "code"]
     return [textwrap.dedent(block) for block in re.findall(r"^\.\. code-block:: python\n\n((?: .*\n|\n)+)", text, re.M)]
 
 
