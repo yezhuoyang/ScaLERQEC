@@ -5,7 +5,7 @@ another meaning. New fields can come at any time, so ignore what you do not know
 or "does not apply".
 
 Exit codes: **0** done. **1** the answer is no: `check` found a problem, or `ler --below` is not shown to hold. **2** the input is wrong. **3** too little time for a result.
-In the cases 2 and 3 there is no answer on the standard output, but one sentence on the error output that says what to do, or with `--json`
+In the cases 2 and 3 there is no answer on the standard output (except for a `threshold` that was stopped, which prints the points so far), but one sentence on the error output that says what to do, or with `--json`
 `{"error": "...", "too_little_time": false}`. The MCP tools give the sentence as an error of the tool.
 
 ## `scalerqec ler`: "scalerqec ler 1"
@@ -56,7 +56,13 @@ In the cases 2 and 3 there is no answer on the standard output, but one sentence
 | `observables` | `observable`, `wrong` |
 | `sizes`, `selection` | `name`, `value` |
 
-"scalerqec what if 1": `what_if` (the factors), `ler`, `factor` (against now), `rel_err` (of the factor), `kept`, `reliable`, `report`.
+"scalerqec what if 1": `what_if` (the factors), `ler`, `factor` (against now), `rel_err` (of the factor), `kept`, `reliable`, `report`. For a comparison, `designs` has these fields
+for every variant with its `name`.
+
+"scalerqec comparison summary 1", for the file of a comparison: `findings`, `changes`, `kinds` (of noise), `designs` with `name`, `ler`, `low`, `high`, `power` and `shares` (of the kinds
+of noise), and `report`. With `--design NAME` everything above holds for this variant.
+
+The files themselves are described in docs/diagnosis.md of the repository. They are large, because they contain the sample: read them with `report`.
 
 ## `scalerqec compare`: "scalerqec compare 1"
 
@@ -69,16 +75,24 @@ In the cases 2 and 3 there is no answer on the standard output, but one sentence
 | `variants` | `name`, `compared` (the rate that was compared), and the fields of `ler`; `checks_passed` instead of `checks` |
 | `pairs` | `better`, `worse` (by the estimate), `factor` between them with the interval `low`, `high` for all pairs together, `p_value`, `significant` |
 | `notes` | what makes the comparison unfair or doubtful |
+| `seed` | the start of the random numbers |
+| `reasons` | with `--why`: what the diagnoses say about the difference, in sentences |
+| `changes` | with `--why`: with `factor` times as much of this `noise` ("noise" is all of it), `best` becomes the best variant |
+| `budgets` | with `--why`: `name`, `power`, and the `shares` of the kinds of noise |
+| `report`, `page` | the files that were written |
 
-## `scalerqec threshold`: "scalerqec threshold 1"
+## `scalerqec sweep` and `scalerqec threshold`: "scalerqec curves 1"
 
 | Field | Meaning |
 |---|---|
-| `threshold` | `p` with its standard `error`; `nu`, the exponent of the scaling law; `chi2` and `freedom`, how well the law fits; `without_smallest`, the threshold without the smallest size. Or null |
-| `reason` | why there is no threshold |
-| `finished` | false if the time was over |
-| `points` | `size`, `p`, `shots`, `failures`, `ler`, `low`, `high` |
-| `per`, `file`, `seed` | which rates; the file of the points, with which the same command goes on |
+| `unit` | "round" or "shot": what the rates are for |
+| `findings` | the summary in sentences |
+| `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept` |
+| `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it |
+| `needed` | `sweep --target`: for every `p` the `size` that reaches the target; `exact` and `error`, where the line meets the target; `extrapolated`; or the `reason` why no size can be named |
+| `threshold` | null for `sweep`. Else `p` with its standard `error`; `nu`, the exponent of the scaling law, and its `curve`; `chi2` and `freedom`, how well the law fits; `without_smallest`, the threshold without the smallest size; or the `reason` why there is none |
+| `finished` | `threshold`: false if the time was over |
+| `file`, `page`, `seed` | the file with the points, with which the same command goes on, and the page |
 
 ## `scalerqec check`: "scalerqec check 1"
 

@@ -43,6 +43,7 @@ the post-selection -> compare old and new -> repeat. Use logical_error_rate if o
 
 - A source is the path of a .stim or .dem file, the text of a circuit, or an expression such as surface_code(5) with rounds=5. list_codes shows what there is.
 - Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts.
+- sweep says how large a code must be for a target, threshold below which noise larger codes help.
 - Two numbers whose intervals overlap are not a ranking. compare does the test and says whether a difference is proved.
 - Read warnings, notes and trust in every answer.
 - An answer with "status": "running" is not an error: call wait_for with its number.
@@ -149,6 +150,7 @@ Strength = Annotated[float | None, Field(gt=0, lt=1, description="The strength p
 DecoderName = Annotated[Literal["pymatching", "correlated", "bposd", "separate_xz"] | None, Field(description="Default: matching if it suits the circuit, else BP+OSD.")]
 Selection = Annotated[list[int | str] | None, Field(description="Post-selection: numbers of detectors that discard a shot when they fire, and names of observables, such as \"L2\", that discard it when they are wrong.")]
 Seconds = Annotated[float, Field(gt=0, le=36_000, description="Time limit. Start with the default; a surface code up to d = 11 needs no more, qLDPC codes may need 300.")]
+Page = Annotated[bool, Field(description="Also write an interactive HTML page for people; its path is in the answer.")]
 Workers = Annotated[int, Field(ge=1, le=64, description="Number of processes.")]
 Seed = Annotated[int, Field(ge=0, description="Starts the random numbers.")]
 
@@ -184,7 +186,7 @@ async def logical_error_rate(
 
 async def diagnose(
     context: Context, source: Source, rounds: Rounds = None, basis: Basis = None, noise: Noise = None, p: Strength = None, decoder: DecoderName = None, postselect: Selection = None,
-    seconds: Seconds = 60, page: Annotated[bool, Field(description="Also write an interactive HTML page for people; its path is in the answer.")] = False,
+    seconds: Seconds = 60, page: Page = False,
     workers: Workers = 1, seed: Seed = 0,
 ) -> dict[str, Any]:  # fmt: skip
     """Why does this circuit fail, and what should be improved first? Use it before you change a design.
@@ -196,18 +198,19 @@ async def diagnose(
 
 
 def report(
-    report: Annotated[str, Field(description="The path in the field \"report\" of a diagnosis.")],
+    report: Annotated[str, Field(description="The path in the field \"report\" of a diagnosis or a comparison.")],
     section: Annotated[Literal["budget", "steps", "rounds", "qubits", "blocks", "checks", "patterns", "cells", "detectors", "observables", "sizes", "selection"] | None, Field(description="Which table. Without it: the summary again.")] = None,
+    design: Annotated[str | None, Field(description="For a comparison: the name of one variant. Without it, what_if is about all of them.")] = None,
     limit: Annotated[int, Field(ge=1, le=100, description="So many rows.")] = 10,
     first: Annotated[int, Field(ge=0, description="Begin with this row.")] = 0,
-    what_if: Annotated[dict[str, float] | None, Field(description="Factors for kinds of noise in the budget, such as {\"CX\": 0.5, \"idle\": 0}: the logical error rate if they had other strengths.")] = None,
+    what_if: Annotated[dict[str, float] | None, Field(description="Factors for kinds of noise in the budget, such as {\"CX\": 0.5, \"idle\": 0}, or {\"noise\": 0.5} for all: the logical error rate if they had other strengths.")] = None,
 ) -> dict[str, Any]:
-    """Details of a diagnosis that is finished, at once and without new sampling: one of its tables, or what_if for other strengths of the noise.
+    """Details of a diagnosis or a comparison that is finished, at once and without new sampling: one of its tables, or what_if for other strengths of the noise.
 
     Use what_if to plan a noise budget. If its answer has "reliable": false, the change is too large for the sample: run the changed noise itself."""
     from . import tasks
 
-    found = tasks.attempt("report", {"file": report, "section": section, "limit": limit, "first": first, "what_if": what_if})
+    found = tasks.attempt("report", {"file": report, "section": section, "design": design, "limit": limit, "first": first, "what_if": what_if})
     if "error" in found:
         raise ToolError(found["error"])
     found.pop("text")
@@ -220,32 +223,51 @@ async def compare(
     decoder: DecoderName = None, postselect: Selection = None, seconds: Annotated[float, Field(gt=0, le=36_000, description="Time limit for all variants together.")] = 60,
     rel_err: Annotated[float, Field(gt=0, lt=1, description="Stop a variant at this relative standard error. Differences below about four times this value cannot be seen.")] = 0.03,
     per: Annotated[Literal["auto", "shot", "round", "observable"], Field(description="Which rates are compared. auto: per shot, or per round and observable if these numbers differ.")] = "auto",
+    why: Annotated[bool, Field(description="Also diagnose every variant: reasons for the difference, and the noise at which the order changes. Takes several times as long.")] = False, page: Page = False,
     workers: Workers = 1, seed: Seed = 0,
 ) -> dict[str, Any]:  # fmt: skip
     """Which design is better, and is the difference more than chance? Use it after every change instead of comparing two separate numbers yourself.
 
     Variants can differ in anything: circuit, code, decoder, noise. "verdict" is the answer in a sentence. "best" is null if no variant is proved to be the best; "candidates" are those
-    that can still be it. "notes" say what makes a comparison unfair."""
-    chosen = [v.model_dump(exclude_none=True) for v in variants]
+    that can still be it. "notes" say what makes a comparison unfair. With why: "reasons", "changes", and the path "report" for the tool report."""
+    chosen, why = [v.model_dump(exclude_none=True) for v in variants], why or page
     return await RUNS.run(context, "compare", variants=chosen, source=source, rounds=rounds, basis=basis, noise=noise, p=p, decoder=decoder, postselect=postselect, seconds=seconds, rel_err=rel_err,
-                          per=per, workers=workers, seed=seed)  # fmt: skip
+                          per=per, save=RUNS.file("comparison", ".json") if why else None, page=RUNS.file("comparison", ".html") if page else None, workers=workers, seed=seed)  # fmt: skip
+
+
+Family = Annotated[str, Field(description="An expression with the size d, such as \"surface_code(d)\", or with noise of its own: \"toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')\".")]
+Sizes = Annotated[list[int], Field(min_length=2, max_length=10, description="Such as [3, 5, 7].")]
+RoundsOfD = Annotated[str, Field(description="An expression with d.")]
+Kept = Annotated[str | None, Field(description="The path in the field \"file\" of an earlier answer for the same family, noise and decoder, to go on with its points.")]
+
+
+async def sweep(
+    context: Context, family: Family, sizes: Sizes, ps: Annotated[list[float], Field(min_length=1, max_length=20, description="Strengths of the noise, such as [0.0005, 0.001].")],
+    noise: Noise = None, rounds: RoundsOfD = "d", basis: Basis = None, decoder: DecoderName = None,
+    target: Annotated[float | None, Field(gt=0, lt=1, description="A logical error rate, such as 1e-12: \"needed\" says which size reaches it.")] = None,
+    per: Annotated[Literal["auto", "round", "shot"], Field(description="Which rates. auto: per round if the rounds are known.")] = "auto",
+    seconds: Annotated[float, Field(gt=0, le=36_000, description="Time limit for all points together.")] = 120, save: Kept = None, page: Page = False,
+    workers: Workers = 1, seed: Seed = 0,
+) -> dict[str, Any]:  # fmt: skip
+    """How does a family of codes scale, and how large must the code be for a target? Use it below the threshold: it also measures very small rates.
+
+    "findings" is the summary. "trends" has the factor by which the logical error rate falls if the size grows by 2, for every strength of the noise."""
+    return await RUNS.run(context, "sweep", family=family, sizes=sizes, ps=ps, noise=noise, rounds=rounds, basis=basis, decoder=decoder, target=target, per=per, seconds=seconds,
+                          save=save or RUNS.file("sweep", ".json"), page=RUNS.file("sweep", ".html") if page else None, workers=workers, seed=seed)  # fmt: skip
 
 
 async def threshold(
-    context: Context,
-    family: Annotated[str, Field(description="An expression with the size d, such as \"surface_code(d)\", or with noise of its own: \"toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')\".")],
-    sizes: Annotated[list[int], Field(min_length=2, max_length=10, description="Such as [3, 5, 7].")],
+    context: Context, family: Family, sizes: Sizes,
     ps: Annotated[list[float], Field(min_length=2, max_length=30, description="Two limits for a search, such as [0.001, 0.02], or all values to measure.")],
-    noise: Noise = None, rounds: Annotated[str, Field(description="An expression with d.")] = "d", basis: Basis = None, decoder: DecoderName = None,
+    noise: Noise = None, rounds: RoundsOfD = "d", basis: Basis = None, decoder: DecoderName = None,
     per: Annotated[Literal["shot", "round"], Field(description="Which rates are compared.")] = "shot",
     shots: Annotated[int, Field(ge=1000, le=100_000_000, description="For every point.")] = 20_000,
     seconds: Annotated[float, Field(gt=0, le=36_000, description="Time limit. If it is reached, the points so far are the answer, and the same call with save goes on.")] = 300,
-    save: Annotated[str | None, Field(description="The path in the field \"file\" of an unfinished answer, to go on with it.")] = None,
-    workers: Workers = 1, seed: Seed = 0,
+    save: Kept = None, page: Page = False, workers: Workers = 1, seed: Seed = 0,
 ) -> dict[str, Any]:  # fmt: skip
-    """Below which noise do larger codes help? Use it to judge a family of codes, a decoder or a kind of noise. For one circuit use logical_error_rate."""
+    """Below which noise do larger codes help? Use it to judge a family of codes, a decoder or a kind of noise. For one circuit use logical_error_rate, below the threshold use sweep."""
     return await RUNS.run(context, "threshold", family=family, sizes=sizes, ps=ps, noise=noise, rounds=rounds, basis=basis, decoder=decoder, per=per, shots=shots, seconds=seconds,
-                          save=save or RUNS.file("threshold", ".json"), workers=workers, seed=seed)  # fmt: skip
+                          save=save or RUNS.file("threshold", ".json"), page=RUNS.file("threshold", ".html") if page else None, workers=workers, seed=seed)  # fmt: skip
 
 
 async def check_circuit(
@@ -308,8 +330,8 @@ def server() -> MCPServer:
     except PackageNotFoundError:  # a copy that is not installed
         number = ""
     return MCPServer("scalerqec", title="ScaLERQEC", version=number, instructions=INSTRUCTIONS, log_level="WARNING", tools=[
-        _tool(logical_error_rate, "Logical error rate"), _tool(diagnose, "Why a circuit fails", writes=True), _tool(report, "Details of a diagnosis"), _tool(compare, "Compare designs"),
-        _tool(threshold, "Threshold", writes=True), _tool(check_circuit, "Check a circuit"), _tool(make_circuit, "Write a circuit", writes=True), _tool(list_codes, "Codes and noise models"),
+        _tool(logical_error_rate, "Logical error rate"), _tool(diagnose, "Why a circuit fails", writes=True), _tool(report, "Details of a diagnosis"), _tool(compare, "Compare designs", writes=True),
+        _tool(sweep, "How a family scales", writes=True), _tool(threshold, "Threshold", writes=True), _tool(check_circuit, "Check a circuit"), _tool(make_circuit, "Write a circuit", writes=True), _tool(list_codes, "Codes and noise models"),
         _tool(wait_for, "Result of a long run"), _tool(guide, "Manual"),
     ])  # fmt: skip
 

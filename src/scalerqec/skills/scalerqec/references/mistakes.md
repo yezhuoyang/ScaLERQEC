@@ -4,8 +4,8 @@ Go through this list before you report a result.
 
 1. **Ranking by eye.** Two runs of `ler` gave 1.1e-3 and 1.3e-3, and the first is "18 % better". If the intervals overlap this may be chance. Use `compare` and quote the
    verdict.
-2. **The wrong noise.** In Python `logical_error_rate(circuit, p=0.001)` is SID: noise before every gate, none on idle qubits. Most papers use SD6 or SI1000, for which the rates are several
-   times as high. Write `noise=SD6NoiseModel(0.001)`, and say which model you used. The commands refuse `--p` without `--noise` for this reason.
+2. **The wrong noise.** In Python `logical_error_rate(circuit, p=0.001)` is SID: noise before every gate, none on idle qubits. Most papers use SD6 or SI1000, for which the rates are
+   higher, two or three times and more. Write `noise=SD6NoiseModel(0.001)`, and say which model you used. The commands refuse `--p` without `--noise` for this reason.
 3. **Noise on noise.** `--noise` replaces all noise in the circuit. `SD6NoiseModel(p).apply(circuit)` in Python adds to what is there: apply it once, to a circuit without noise.
 4. **Too few rounds.** One round of a distance 5 code says little: errors of the measurements never matter. Use at least d rounds. If the diagnosis says that the last
    round has most of the budget, you look at the end of the experiment.

@@ -1,6 +1,6 @@
 ---
 name: scalerqec
-description: Finds logical error rates (LER) of quantum error-correcting circuits, also far below 1e-9, explains why a circuit fails, and compares designs with an honest test. Use it for Stim circuits (.stim, .dem) and QEC codes when the user wants a logical error rate or threshold, asks why a circuit, code, CNOT schedule or decoder performs badly, wants to choose between codes, syndrome-extraction schedules, decoders, noise budgets or post-selection, or wants a test that a QEC circuit is right. Works through the command `scalerqec`, its MCP server, or Python.
+description: Finds logical error rates (LER) of quantum error-correcting circuits, also far below 1e-9, explains why a circuit fails, and compares designs with an honest test. Use it for Stim circuits (.stim, .dem) and QEC codes when the user wants a logical error rate, a threshold or the code distance for a target, asks why a circuit, code, CNOT schedule or decoder performs badly, wants to choose between codes, syndrome-extraction schedules, decoders, noise budgets or post-selection, or wants a test that a QEC circuit is right. Works through the command `scalerqec`, its MCP server, or Python.
 ---
 
 # ScaLERQEC
@@ -13,11 +13,13 @@ It answers three questions about a quantum error-correcting circuit: how often d
 | How often does it fail? | `scalerqec ler` | `logical_error_rate` | `logical_error_rate` |
 | Why does it fail? | `scalerqec diagnose` | `diagnose` | `diagnose` |
 | More of this, and "what if"? | `scalerqec report` | `report` | `Diagnosis.what_if`, `.to_dict` |
-| Which one is better? | `scalerqec compare` | `compare` | |
+| Which one is better, and why? | `scalerqec compare`, `--why` | `compare` | `compare` |
+| How large must the code be? | `scalerqec sweep --target` | `sweep` | `sweep` |
 | Below which noise do larger codes help? | `scalerqec threshold` | `threshold` | `threshold` |
 | What codes are there? | `scalerqec codes`, `scalerqec circuit` | `list_codes`, `make_circuit` | `scalerqec.codes` |
 
-All take the same source: a `.stim` or `.dem` file, or an expression such as `"surface_code(5)"` with `--rounds 5`. Add `--json` for output that a program reads.
+All take the same source: a `.stim` or `.dem` file, or an expression such as `"surface_code(5)"` with `--rounds 5`. Add `--json` for output that a program reads. For the
+people you work with, `--html FILE.html` writes an interactive page (`page=true` in the MCP tools), with nothing in it that is not in the JSON.
 If the command is missing: `pip install "scalerqec[mcp]"`, or use `python -m scalerqec`.
 
 ## The loop
@@ -26,6 +28,7 @@ If the command is missing: `pip install "scalerqec[mcp]"`, or use `python -m sca
 2. **Diagnose** the design you have. Keep the details with `--save`.
 3. **Change one thing** that the diagnosis points to: the order of the gates, the code, the decoder, the noise budget, the post-selection.
 4. **Compare** old and new. Believe the verdict, not two numbers that look different.
+   With `--why` it also says which noise makes the difference, and at which noise the order would change.
 5. Repeat until the verdict says that nothing is better any more, or the target is reached. Confirm the winner with another `--seed`.
 
 ```bash
@@ -34,7 +37,8 @@ scalerqec check old.stim --code "surface_code(3)"
 scalerqec diagnose old.stim --seconds 20 --save old.json
 scalerqec report old.json --section steps
 scalerqec report old.json --what-if "CX=0.5,idle=0"
-scalerqec compare old.stim "decoder=correlated; name=correlated" --seconds 20
+scalerqec compare old.stim "decoder=bposd; name=OSD" --seconds 20
+scalerqec sweep "surface_code(d)" --sizes 3,5 --p 0.001,0.002 --noise SD6 --target 1e-9 --seconds 20
 ```
 
 ## Reading the answers
