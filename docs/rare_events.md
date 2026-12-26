@@ -115,7 +115,7 @@ with `monte_carlo` at a noise where failures are frequent.
 | `monte_carlo` | ordinary shots | nothing | LER above about 1e-6 |
 | `stratified` | measures f(n) directly, with most shots where they matter most | nothing. Strata without a failure go into the upper limit | codes of small distance, any decoder |
 | `ladder` | takes failing lists of many faults and deletes one fault after the other | from each failing list, some further fault leads to another failing list. Tested | rare failures with any decoder |
-| `min_weight` | finds the smallest failing sets, and builds shots around chains of faults that can fool matching | minimum-weight matching | codes that PyMatching decodes, also large ones. The most precise method there |
+| `min_weight` | finds the smallest failing sets, and builds shots around chains of faults that can fool matching | minimum-weight matching. With another decoder it only tries sets of faults one by one, and strata without a failure go into the upper limit | codes that PyMatching decodes, also large ones. The most precise method there |
 | `splitting` | follows failing lists of faults from strong noise, where they are frequent, down to weak noise [1, section 5; 2] | nothing. Kinds of failure that are rare at strong noise go into the upper limit | an independent check, with any decoder |
 | `importance` | learns which faults cause failures, and draws them more often | no kind of failure escaped the learning | few faults that cause most failures |
 | `ansatz` | fits the S-curve of `Scaler` where failures are frequent, and extrapolates | that f(n) has this form | a first idea |
@@ -231,7 +231,7 @@ What can still go wrong, and how you notice:
 
 | Method | A result can be wrong if | How you notice |
 |---|---|---|
-| `stratified` | failures begin with so few faults that no shot showed one | the interval reaches far up; a warning if there was no failure at all |
+| `stratified`, and `min_weight` with a decoder other than matching | failures begin with so few faults that no shot showed one | the interval reaches far up, and a warning says that kinds of failure that were not met may decide |
 | `ladder` | some failing lists cannot be reached from longer ones | refused if this is so for a tenth of the first lists, see below |
 | `ladder`, `splitting`, `importance` | a small set of faults fails that no list met | see [below](#failures-that-nobody-met): the interval allows for it, or a warning says how much it could add |
 | `min_weight` | the decoder is not the minimum-weight matching that it is taken for | a warning if a failing shot contains no chain |

@@ -16,6 +16,7 @@ import stim
 from scalerqec import _engine, codes
 from scalerqec.rare import Exact, Experiment, min_weight, stratified
 from scalerqec.rare.chains import PATIENCE, chains_of
+from scalerqec.rare.estimate import poisson_weights
 from scalerqec.rare.strata import TooLittleTime
 
 from .small import (
@@ -1505,6 +1506,60 @@ def test_other_decoders_need_an_enumeration():
     circuit = surface(5, 3, 1e-3)
     with pytest.raises(ValueError, match="the decoder is not plain minimum-weight matching"):
         min_weight(Experiment(circuit, Hidden(circuit)))
+
+
+class Majority:
+    """Decodes two repetition codes side by side, each by majority: the best possible decoder."""
+
+    def __init__(self, bits):
+        self.bits = bits  # of the first code
+
+    def decode_batch(self, det):
+        flipped = np.zeros(len(det), bool)
+        for part in (det[:, : self.bits - 1], det[:, self.bits - 1 :]):
+            errors = np.concatenate([np.zeros((len(det), 1), int), np.cumsum(part, axis=1) % 2], 1)
+            flipped ^= 2 * errors.sum(axis=1) > errors.shape[1]
+        return flipped[:, None]
+
+
+def quiet_and_loud(quiet, p, loud, q):
+    """A repetition code of `quiet` bits with little noise and one of `loud` bits with much, and one
+    observable for both. Also returns the logical error rate with `Majority`.
+    """
+    size, bits = quiet + loud, [range(quiet), range(quiet, quiet + loud)]
+    lines = [f"X_ERROR({x}) {' '.join(map(str, some))}" for x, some in zip((p, q), bits)]
+    lines.append("M " + " ".join(map(str, range(size))))
+    lines += [f"DETECTOR rec[{i - size}] rec[{i + 1 - size}]" for some in bits for i in some[:-1]]
+    lines.append(f"OBSERVABLE_INCLUDE(0) rec[{-size}] rec[{-loud}]")
+    a, b = (
+        sum(comb(n, k) * x**k * (1 - x) ** (n - k) for k in range(n // 2 + 1, n + 1))
+        for n, x in ((quiet, p), (loud, q))
+    )
+    return stim.Circuit("\n".join(lines)), a * (1 - b) + b * (1 - a)
+
+
+@pytest.mark.parametrize(
+    "sizes, shots", [((5, 1e-4, 31, 0.06), 100_000), ((7, 0.004, 25, 0.05), 500_000)]
+)
+def test_strata_without_a_failure_count_if_the_decoder_is_not_matching(sizes, shots):
+    """The smallest sets of faults that fail are those of the quiet code, and all of them are tried.
+    Failures of both codes with a few faults more decide, but no shot meets them. They counted as
+    impossible: the first circuit has the logical error rate 1.355e-11, and the answer was 1.38e-12
+    [1.38e-12, 1.43e-12] without a warning.
+    """
+    circuit, exact = quiet_and_loud(*sizes)
+    experiment = Experiment(circuit, Majority(sizes[0]))
+    for seed in range(3):
+        result = min_weight(experiment, shots=shots, seed=seed)
+        assert result.low <= exact <= result.high
+        unseen = [s for s in result.strata if s.shots and not s.failures]
+        # what is in the interval is the limit of these strata, with their probabilities
+        most = max(s.high * poisson_weights(experiment.total_rate, s.n)[-1] for s in unseen)
+        assert 0.5 * most < result.high < 2 * most and result.rel_err > 1
+        assert "kinds of failure that were not met may decide" in "".join(result.warnings)
+    # with matching, the chains limit what can be missing
+    result = min_weight(Experiment(circuit), shots=20_000)
+    assert result.low <= exact <= result.high < 1.5 * exact and not result.warnings
 
 
 def test_a_refusal_names_its_reason():
