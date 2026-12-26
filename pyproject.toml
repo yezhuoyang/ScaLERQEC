@@ -46,6 +46,7 @@ dependencies = [
 ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
 qiskit = ["qiskit", "qiskit-aer"]
 mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
+notebook = ["ipykernel", "mcp>=2,<3; python_version >= '3.11'"]  # your own AI agent in your notebook: %%ask
 docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
 dev = [
     "pytest",
@@ -57,6 +58,7 @@ dev = [
     "build",
     "twine",
     "stimbposd",
+    "nbclient",  # runs notebooks for the tests of scalerqec.notebook
 ]
 
 [project.scripts]
