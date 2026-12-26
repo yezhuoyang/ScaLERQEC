@@ -34,7 +34,7 @@ from scalerqec.rare import (
     stratified,
 )
 from scalerqec.rare.estimate import Share, binomial_interval
-from scalerqec.rare.strata import acceptance
+from scalerqec.rare.strata import TooLittleTime, acceptance
 
 from ..test_rare.small import Quiet, burst, repetition, surface
 
@@ -792,3 +792,23 @@ def test_conditions_of_programs():
 
 def test_none_discards_nothing():
     assert listed(None) == () == listed([])
+
+
+def test_a_slow_decoder_does_not_break_the_time_limit():
+    """Most shots are discarded before the decoder sees them, so a shot takes much less time than a
+    syndrome. The exact answer was chosen for that, and it took 5 s instead of 1 s.
+    """
+
+    class Slow(Quiet):
+        def decode_batch(self, det):
+            end = time.process_time() + 1e-3 * len(det)
+            while time.process_time() < end:
+                pass
+            return super().decode_batch(det)
+
+    start, circuit = time.process_time(), repetition(5, 4, 0.15)
+    answer = logical_error_rate(circuit, decoder=Slow(), postselect=range(8), seconds=1)
+    assert answer.method != "exact" and time.process_time() - start < 3
+    with pytest.raises(TooLittleTime, match="the exact method needs about"):
+        logical_error_rate(circuit, decoder=Slow(), postselect=range(8), seconds=1, method="exact")
+    assert time.process_time() - start < 4

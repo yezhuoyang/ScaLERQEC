@@ -22,7 +22,9 @@ discard shots: magic state cultivation, distillation, codes that only detect err
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict
+from collections.abc import Iterator
 from functools import cached_property
 
 import numpy as np
@@ -30,11 +32,48 @@ import numpy as np
 from .. import _engine
 from .experiment import Experiment
 from .orders import plan
+from .strata import TooLittleTime
 
 # at most so many detectors for the decoder and observables: all their patterns are stored at the
 # end, and decoded
 STAY = 21
 PACE = 4e-10  # seconds for one fault and one pattern, about
+# After this part of its time an exact method knows how long it takes. It may be late by this part,
+# which is better than to give up shortly before the end
+EARLY, LATE = 0.1, 0.1
+
+
+class Clock:
+    """Ends an exact method early if it cannot be ready after so many `seconds`."""
+
+    def __init__(self, seconds: float = np.inf):
+        self.seconds, self.start = seconds, time.perf_counter()
+
+    def check(self, began: float, part: float) -> None:
+        """Raises a TooLittleTime if a step is not ready in time, of which this `part` was done
+        since the time at which it `began`.
+        """
+        now = time.perf_counter()
+        spent, worked = now - began, now - self.start
+        needed = worked + spent / part - spent
+        if spent > EARLY * self.seconds and needed > (1 + LATE) * max(self.seconds, worked):
+            raise TooLittleTime("the exact method", needed, "`monte_carlo`")
+
+    def blocks(self, numbers: np.ndarray, most: int) -> Iterator[np.ndarray]:
+        """The numbers of the patterns that must be decoded, in blocks of at most `most`.
+
+        The first blocks are small, and the order is random: so they tell how long the others will
+        take. In the usual order the patterns with few detectors come first, and most decoders are
+        faster with these.
+        """
+        numbers = np.random.default_rng(0).permutation(numbers)
+        began, done, size = time.perf_counter(), 0, 1
+        while done < len(numbers):
+            yield numbers[done : done + size]
+            done = min(done + size, len(numbers))
+            self.check(began, done / len(numbers))
+            speed = done / max(time.perf_counter() - began, 1e-9)
+            size = int(min(4 * size, most, max(1, EARLY * self.seconds * speed)))
 
 
 class Elimination:
@@ -45,6 +84,8 @@ class Elimination:
             is 8 bytes times 2 to this power.
         doubt: So many seconds an unknown decoder is asked again whether it always predicts the
             same.
+        seconds: If it cannot be ready so many seconds after its start, it raises a `TooLittleTime`
+            as soon as it knows.
 
     Attributes:
         width: How many bits are open at the same time, at most.
@@ -52,7 +93,15 @@ class Elimination:
         patterns: So many patterns are decoded.
     """
 
-    def __init__(self, experiment: Experiment, max_bits: int = 25, doubt: float = 0.02):
+    def __init__(
+        self,
+        experiment: Experiment,
+        max_bits: int = 25,
+        doubt: float = 0.02,
+        *,
+        seconds: float = np.inf,
+    ):
+        self._clock = Clock(seconds)
         if not experiment.cancels:
             raise ValueError(
                 "the exact method needs outputs that are a sum (XOR) of the contributions of "
@@ -78,9 +127,9 @@ class Elimination:
         self._wanted = self._constant.copy()
         if not len(self._decoded):
             self._closing[checks] = True
-            self._wanted[checks] ^= self._predict(np.zeros((1, detectors), np.uint8))[0][
-                checks - detectors
-            ]
+            shown, answer = self._ask(np.zeros((1, detectors), np.uint8))
+            experiment.decoder.confirm(shown, answer)
+            self._wanted[checks] ^= self._flips(answer)[0][checks - detectors]
         if (staying := int((~self._closing[detectors:]).sum()) + len(self._decoded)) > STAY:
             raise ValueError(
                 f"{staying} detectors and observables do not discard a shot: these are too many "
@@ -162,6 +211,7 @@ class Elimination:
             mixer.grow(len(new))
             place.update({row: len(place) + i for i, row in enumerate(new)})
 
+        began, done = time.perf_counter(), 0.0
         for closed, faults in self._steps:
             opened = 0 if closed is None else 1 << closed
             for i in faults:
@@ -187,6 +237,9 @@ class Elimination:
                         -np.expm1(-scale * total) * np.array([rate / total for _, rate in members]),
                     )
             mixer.mix(np.array(masks, np.uint64), np.array(odds, float), self._experiment.workers)
+            if faults:
+                done += len(faults) * 2.0 ** len(place)
+                self._clock.check(began, done / self.work)
             if closed is not None:
                 mixer.close(gone := place.pop(closed), self._value[closed])
                 place = {row: bit - (bit > gone) for row, bit in place.items()}
@@ -204,16 +257,15 @@ class Elimination:
             values = np.flip(values, axis) if turn else values
         return values.reshape(-1)
 
-    def _predict(self, bits: np.ndarray) -> np.ndarray:
-        """What the decoder predicts for all observables, for every row of detectors."""
-        experiment = self._experiment
-        det = experiment._for_decoder(np.packbits(bits, axis=1, bitorder="little"))
-        answer = experiment.decoder(det)
-        # for a few patterns, a few questions are enough
-        experiment.decoder.confirm(det, answer, self._doubt * len(bits) / max(self.patterns, 1000))
-        return np.unpackbits(
-            answer, axis=1, count=experiment.table.observables, bitorder="little"
-        ).astype(bool)
+    def _ask(self, bits: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """What the decoder is shown for every row of detectors, and its answer, bit-packed."""
+        shown = self._experiment._for_decoder(np.packbits(bits, axis=1, bitorder="little"))
+        return shown, self._experiment.decoder(shown)
+
+    def _flips(self, answer: np.ndarray) -> np.ndarray:
+        """Whether every observable is predicted to be flipped."""
+        observables = self._experiment.table.observables
+        return np.unpackbits(answer, axis=1, count=observables, bitorder="little").astype(bool)
 
     @cached_property
     def _verdicts(self) -> tuple[np.ndarray, np.ndarray]:
@@ -224,7 +276,8 @@ class Elimination:
         # a matching decoder refuses some of the others
         possible = np.flatnonzero(self._patterns(1.0).reshape(-1, 2**d).any(axis=0))
         predicted, passes = np.zeros((2**d, observables), bool), np.zeros(2**d, bool)
-        for block in np.array_split(possible, len(possible) // 2**14 + 1):
+        asked = []
+        for block in self._clock.blocks(possible, 2**14):
             bits = np.zeros((len(block), detectors), np.uint8)
             bits[:, self._decoded] = (
                 block[:, None] >> np.arange(d) & 1 ^ self._constant[self._decoded]
@@ -232,7 +285,12 @@ class Elimination:
             passes[block] = passing = experiment._passes(
                 np.packbits(bits, axis=1, bitorder="little")
             )
-            predicted[block[passing]] = self._predict(bits[passing])
+            asked.append(self._ask(bits[passing]))
+            predicted[block[passing]] = self._flips(asked[-1][1])
+        if asked:  # a detector that always fires can discard every shot
+            # for a few patterns, a few questions are enough
+            doubt = self._doubt * min(1, self.patterns / 1000)
+            experiment.decoder.confirm(*max(asked, key=lambda pair: len(pair[0])), doubt)
         stay = np.flatnonzero(~self._closing[detectors:])
         # of the flips by faults
         patterns = np.arange(2 ** len(stay))[:, None, None] >> np.arange(len(stay)) & 1

@@ -20,8 +20,8 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from .elimination import Elimination
-from .estimate import Estimate
+from .elimination import Clock, Elimination
+from .estimate import Estimate, sensible
 from .experiment import Experiment
 
 BLOCK = 1 << 15  # characters that `f` treats at a time
@@ -33,9 +33,19 @@ class Exact:
     Memory grows like 2^m, where m counts the observables and the detectors that matter
     (`Experiment.sees`). Every syndrome is decoded once. So a decoder that nobody knows is asked
     again for `doubt` seconds whether it always predicts the same.
+
+    If it cannot be ready `seconds` after its start, it raises a `TooLittleTime` as soon as it knows.
     """
 
-    def __init__(self, experiment: Experiment, max_bits: int = 22, doubt: float = 0.02):
+    def __init__(
+        self,
+        experiment: Experiment,
+        max_bits: int = 22,
+        doubt: float = 0.02,
+        *,
+        seconds: float = np.inf,
+    ):
+        self._clock = Clock(seconds)
         if not experiment.cancels:
             raise ValueError(
                 "the exact method needs outputs that are a sum (XOR) of the contributions of "
@@ -96,20 +106,20 @@ class Exact:
                 basis.append(column)
                 possible |= possible[syndromes ^ np.uint64(column)]
         predicted, kept = np.zeros(1 << detectors, np.uint64), np.zeros(1 << detectors, bool)
-        possible = np.flatnonzero(possible)
-        blocks = np.array_split(possible, len(possible) // (1 << 16) + 1)
-        for block in blocks:
+        asked = []
+        for block in self._clock.blocks(np.flatnonzero(possible), 1 << 16):
             bits = np.zeros((len(block), table.detectors), np.uint8)
             bits[:, seen] = block[:, None] >> np.arange(detectors) & 1
             det = np.packbits(bits, axis=1, bitorder="little")
             shown = experiment._for_decoder(det)
             answer = experiment.decoder(shown)
-            experiment.decoder.confirm(shown, answer, doubt / len(blocks))
+            asked.append((shown, answer))
             answer = np.unpackbits(answer, axis=1, count=table.observables, bitorder="little")
             predicted[block] = answer @ (
                 np.uint64(1) << np.arange(table.observables, dtype=np.uint64)
             )
             kept[block] = experiment._passes(det)
+        experiment.decoder.confirm(*max(asked, key=lambda pair: len(pair[0])), doubt)
         syndrome = self._x & np.uint64((1 << detectors) - 1)
         wrong, checks = (
             predicted[syndrome] ^ self._x >> np.uint64(detectors),
@@ -155,9 +165,13 @@ class Exact:
         """
         p = np.zeros(len(self._x))
         p[self._start] = 1.0
-        for column in np.flatnonzero(self._rates):
+        began, columns = time.perf_counter(), np.flatnonzero(self._rates)
+        # a member of a group costs as much as a fault without one
+        steps = len(columns) + sum(len(members) for members in self._groups) + len(self._coins)
+        for i, column in enumerate(columns, 1):
             odd = -np.expm1(-2 * scale * self._rates[column]) / 2
             p = (1 - odd) * p + odd * p[self._x ^ np.uint64(column)]
+            self._clock.check(began, i / steps)
         for members in self._groups:
             total = sum(r for _, r in members)
             if total > 0:
@@ -195,11 +209,16 @@ class Exact:
         return len(self._groups) * top * (5e-6 + 3e-10 * top * len(self._x))
 
 
-def exact(experiment: Experiment) -> Estimate:
-    """The exact logical error rate as an Estimate."""
+def exact(experiment: Experiment, *, seconds: float | None = None) -> Estimate:
+    """The exact logical error rate as an Estimate.
+
+    If this takes longer than `seconds`, it raises a `TooLittleTime` as soon as it knows.
+    """
+    sensible((1.0,), seconds=seconds)
     start, before = time.perf_counter(), experiment.decoder.decoded
     few = experiment.sees.sum() + experiment.model.num_observables <= 22
-    referee = Exact(experiment) if few else Elimination(experiment)
+    limit = np.inf if seconds is None else seconds
+    referee = (Exact if few else Elimination)(experiment, seconds=limit)
     ler, details = referee.ler(), {"kept": referee.acceptance()} if experiment.postselect else {}
     return Estimate(
         ler,

@@ -41,6 +41,8 @@ circuit at hand, and what happens there decides.
 1. **Can it be known without sampling?** With no more than 22 detectors and observables that matter, all patterns are decoded and
    their probabilities are added up, if this takes less than 15 s and a quarter of the time. This result has no error bar. If every detector discards the shot,
    only detectors that are open at the same time count, so this works for [cultivation](cultivation.md) and factories, too.
+   If it turns out that this takes longer, the next steps begin. Whoever has asked for `method="exact"` then gets an error with the time
+   that it needs.
 2. **Plain Monte Carlo** gets a trial run, called a pilot: 5 % of the time, or 20 failures.
 3. **Is that enough?** Monte Carlo does the whole job if more than 20 % of the shots fail, or if it reaches `rel_err` about as soon as the
    pilots of the other methods would be done, even if its 20 failures were lucky. Also if fewer than 1000 syndromes can be decoded in the

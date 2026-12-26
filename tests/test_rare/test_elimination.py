@@ -4,6 +4,8 @@
 
 import csv
 import itertools
+import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +15,7 @@ import stim
 from scalerqec import NoiseModel, Program, SD6NoiseModel, codes, distill, logical_error_rate
 from scalerqec.rare import Elimination, Exact, Experiment, exact, monte_carlo, orders
 from scalerqec.rare.orders import good_order
+from scalerqec.rare.strata import TooLittleTime
 
 from .small import Quiet, RandomCase, coin_toss, repetition, surface
 
@@ -252,6 +255,35 @@ def test_orders():
     assert sorted(good_order(apart, most=2)) == [0, 1, 2, 3]
 
 
+@pytest.mark.parametrize(
+    "method, discarding", [(Exact, 0), (Elimination, 0), (Elimination, 2)], ids=str
+)
+def test_the_exact_methods_look_at_the_clock(method, discarding, monkeypatch):
+    """Here every syndrome takes a second. They end early if they cannot be ready in time."""
+    now = 0.0
+    monkeypatch.setattr(time, "perf_counter", lambda: now)
+
+    class Slow(Quiet):
+        def decode_batch(self, det):
+            nonlocal now
+            now += len(det)
+            return super().decode_batch(det)
+
+    def run(seconds):
+        """(logical error rate, time)"""
+        start = now
+        experiment = Experiment(repetition(5, 2, 0.02), Slow(), postselect=range(discarding))
+        return method(experiment, doubt=1, seconds=seconds).ler(), now - start
+
+    ler, needed = run(np.inf)
+    assert needed >= 2 ** (12 - discarding)
+    assert run(1.3 * needed)[0] == ler
+    start = now
+    with pytest.raises(TooLittleTime, match="give it more time or use `monte_carlo`") as error:
+        run(needed / 2)
+    assert error.value.seconds == pytest.approx(needed, rel=0.2) and now - start < 0.2 * needed
+
+
 def test_what_it_refuses():
     circuit = surface(5, 5, 1e-3)
     with pytest.raises(
@@ -275,9 +307,13 @@ def test_what_it_refuses():
 
 
 def test_a_long_calculation_is_left_to_the_other_methods():
-    """`auto` takes the exact method only if it is quick, but whoever asks for it gets it."""
+    """`auto` takes the exact method only if it is quick. Whoever asks for it gets it, or hears how
+    much time it needs.
+    """
     circuit = NoiseModel(0.01).apply(codes.surface_code(3).memory(3, "Z"))
-    answer = logical_error_rate(
-        circuit, postselect=range(circuit.num_detectors), seconds=1e-3, method="exact"
+    ask = partial(
+        logical_error_rate, circuit, postselect=range(circuit.num_detectors), method="exact"
     )
-    assert answer.method == "exact" and np.isfinite(answer.ler)
+    assert np.isfinite(ask(seconds=60).ler)
+    with pytest.raises(TooLittleTime, match="the exact method needs about"):
+        ask(seconds=1e-3)

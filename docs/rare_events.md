@@ -103,7 +103,8 @@ observable can see are left out from the beginning. (Matching does not use the X
 ## The methods
 
 All take `(experiment, *, shots, seconds, rel_err, scales, seed)`, stop at the first limit that is reached, and return an
-`Estimate`. `rel_err=0.05` means: until the standard error is 5 %. Exceptions: `exact(experiment)` needs no limits,
+`Estimate`. `rel_err=0.05` means: until the standard error is 5 %. Exceptions: `exact(experiment)` needs no limits, and with
+`seconds` it raises an error as soon as it knows that it takes longer,
 `monte_carlo` has `failures` in place of `rel_err` and `scales`, and `ansatz` has no `rel_err`. `ladder` also takes
 `rough=(5,)`: noise scales for which a rough value is enough. They cost hardly any time and are meant for a comparison
 with `monte_carlo` at a noise where failures are frequent.

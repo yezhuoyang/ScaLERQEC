@@ -617,11 +617,16 @@ class _Decision:
                 max_scale=np.inf,
             )
             return self.result(result, "No fault can change the outcome, so it is always the same.")
-        referee = self.referee(wanted)
-        if referee is None:
+        try:
+            referee = self.referee(wanted)
+            if referee is None:
+                return None
+            values = [referee.ler(s) for s in self.scales]
+        except TooLittleTime:  # it takes longer than expected
+            if wanted:
+                raise
             return None
         detectors = int(e.sees.sum())
-        values = [referee.ler(s) for s in self.scales]
         if np.isnan(values).any():
             raise ValueError(
                 "the post-selection discards (nearly) every shot, so there is no logical error rate"
@@ -671,19 +676,22 @@ class _Decision:
         """One of the two exact methods, if the circuit is small enough for it.
 
         If nobody has asked for it, it must be quick, too. With post-selection, `Elimination` has
-        less to do. Without it, `Exact` gives f(n), too.
+        less to do. Without it, `Exact` gives f(n), too. Both look at the clock, because the time
+        for a syndrome can be longer than expected: `decode_seconds` is the mean of all shots, and
+        post-selection discards most of them before the decoder sees them.
         """
-        e, limit = self.experiment, np.inf if wanted else min(0.25 * self.left, 15)
+        e, limit = self.experiment, self.rest if wanted else min(0.25 * self.left, 15)
         detectors, bits = int(e.sees.sum()), int(e.sees.sum()) + e.model.num_observables
         # seconds for every pattern
         adding = 4e-6 + 2e-8 * np.count_nonzero(e.rates) * len(self.scales)
         doubt, small = DOUBT * self.left, e.cancels and bits <= 22
         if e.postselect or not small:
             try:
-                referee = Elimination(e, 30 if wanted else 26, doubt)
-                if (
-                    len(self.scales) * referee.seconds
-                    + (referee.patterns * self.decode_seconds if referee.patterns > 1 else 0)
+                referee = Elimination(e, 30 if wanted else 26, doubt, seconds=limit)
+                decoding = referee.patterns > 1  # then the patterns are added up once more
+                if wanted or (
+                    (len(self.scales) + decoding) * referee.seconds
+                    + decoding * referee.patterns * self.decode_seconds
                     < limit
                 ):
                     return referee
@@ -691,7 +699,7 @@ class _Decision:
                 if wanted and not small:
                     raise
         return (
-            Exact(e, doubt=doubt)
+            Exact(e, doubt=doubt, seconds=limit)
             if small
             and (wanted or 2.0**detectors * self.decode_seconds + adding * 2.0**bits < limit)
             else None
