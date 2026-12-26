@@ -176,7 +176,7 @@ def test_a_loaded_diagnosis_answers_questions(results, tmp_path):
         assert b.kept == pytest.approx(a.kept, rel=0.02)
     assert second.places is None and second.footprint == first.footprint
     # they have arrays, so only the object itself is equal
-    assert second == second != Diagnosis.load(tmp_path / "a.json")
+    assert second == second != replace(second)
     assert second.can_fail == first.can_fail == 1
 
 
