@@ -62,6 +62,43 @@ def joined(kind: str, codes: Sequence[CheckMatrices], operators: Sequence[Matrix
     return _by_strip(kind, codes, pieces, width)
 
 
+# Any codes, by a code that is given
+
+
+def by_region(kind: str, codes: Sequence[CheckMatrices], operators: Sequence[Matrix], region: CheckMatrices, places: Sequence[int] | None = None) -> Joined:
+    """The same, but the joined code is given, with the number in it of every qubit of the old codes. By default these are the first ones.
+
+    The new qubits begin and end in states that the checks of the other kind do not change. So what is measured are the products of checks of this kind without a new qubit, and the checks of
+    the other kind on the old qubits alone. These must be products of old checks, and of the operator that is wanted."""
+    size, same = sum(code.n for code in codes), "XZ".index(kind)
+    places = np.arange(size) if places is None else np.asarray(places)
+    if places.shape != (size,) or not np.issubdtype(places.dtype, np.integer) or len({*places.tolist()} & {*range(region.n)}) < size:
+        raise ValueError(f"places must have a different number below {region.n} for each of the {size} data qubits of the blocks: which qubit of the region it is")
+    order = np.append(places, np.setdiff1d(np.arange(region.n), places))
+    checks = [np.asarray(h)[:, order].astype(np.uint8) for h in region[:2]]
+    before = [block_diag(*(code[z] for code in codes)).astype(np.uint8) for z in (0, 1)]
+    (product,) = _integers(np.concatenate(operators)[None])
+    mine, allowed = Span(_integers(checks[same])), Span([product, *_integers(before[same])])  # new qubits have the highest bits
+    if mine.reduce(product)[0]:
+        raise ValueError(f"this region does not measure the product: it is no product of its {kind} checks")
+    if more := [v for v in mine.basis() if v.bit_length() <= size and allowed.reduce(v)[0]]:
+        raise ValueError(f"this region measures more than the product: also {kind} on the qubits {_ones(more[0])} of the blocks")
+    allowed = Span(_integers(before[1 - same]))
+    if more := [v for v in _integers(checks[1 - same][:, :size]) if allowed.reduce(v)[0]]:
+        raise ValueError(f"this region measures more than the product: also {'ZX'[same]} on the qubits {_ones(more[0])} of the blocks")
+    old, owner = [], [[(i, j + z * len(code.hx)) for i, code in enumerate(codes) for j in range(len(code[z]))] for z in (0, 1)]
+    for z in (0, 1):  # a check that is the same on the old qubits keeps its ancilla
+        known = {row.tobytes(): who for row, who in zip(before[z], owner[z])}
+        old += [known.pop(row[:size].tobytes(), (-1, 0)) for row in checks[z]]
+    schedule = None if region.schedule is None else tuple(np.asarray(s)[:, order] for s in region.schedule)
+    positions = None if region.positions is None else np.vstack([np.asarray(region.positions)[: region.n][order], region.positions[region.n :]])
+    return Joined(CheckMatrices(*checks, schedule, positions), region.n - size, old)
+
+
+def _ones(v: int) -> list[int]:
+    return [i for i in range(v.bit_length()) if v >> i & 1]
+
+
 # Any codes, by a graph
 
 

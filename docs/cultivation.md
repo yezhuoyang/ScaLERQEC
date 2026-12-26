@@ -104,8 +104,17 @@ With true T gates, an independent calculation with exact values exists ([arXiv:2
 | d = 5, p = 0.001 | 3.35e-9 [3.31e-9, 3.72e-9] | 38 s, 8 processes | 3.32843e-9 |
 
 **S gates are a poor stand-in for T gates.** For this circuit with d = 5, the error rate with S gates is 3.08e-10, and with T gates 10.8 times as high. A fault that turns S into something else is noticed more often. Many publications give numbers for S.
+Both values are exact, so the ratio is, too, and it grows quickly as the noise gets weaker:
+
+| p | 0.002 | 0.001 | 0.0005 | 0.0002 | 0.0001 |
+|---|---|---|---|---|---|
+| T / S for d = 3 | 1.9 | 2.6 | 4.0 | | 14.7 |
+| T / S for d = 5 | 4.9 | 10.8 | 30.2 | 144 | 495 |
 
 Any noise model can be put on such a circuit. In a file, mark the operations that belong to the test and not to the protocol with the tag `ideal`: `MPP[ideal] X0*X1`, `S_DAG[T ideal] 0 1 2`.
+
+**How a circuit of your own should end.** The state has to be tested in a way that is right for T|+⟩. Measuring the logical Y at the end is right for S|+⟩ only. The best end is a second copy of the last check, with all its gates and measurements
+marked `ideal`, and then the checks of the code. A single T gate on the logical operator followed by a measurement is right as well, but it splits errors up in so many ways that the method for T gates refuses circuits with d = 5.
 
 ## The way out
 

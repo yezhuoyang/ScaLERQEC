@@ -99,6 +99,49 @@ def test_hadamard_and_turn():
     assert p.flows() == ["X_a -> Z_a", "Z_a -> X_a"] and distance(p) == 3
 
 
+def in_region(region, places=None, kind="ZZ", **more):
+    p = Program()
+    a, b = p.block(codes.surface_code(3), name="a"), p.block(codes.surface_code(3), name="b")
+    p.idle(1)
+    p.surgery(kind, a, b, rounds=2, **(dict(region=region, places=places) if region else {}), **more)
+    p.idle(1)
+    return p
+
+
+def test_surgery_in_a_region_of_your_own():
+    """The strip of the package, given by hand, is the same circuit. So it is with other numbers of the qubits, up to the names of the qubits."""
+    usual, one = in_region(None, width=1), codes.surface_code(3)
+    region = joined("Z", [one, one], [one.logicals[1][0]] * 2, 1).code
+    assert in_region(region).circuit() == usual.circuit()
+    order = np.random.default_rng(3).permutation(region.n)  # qubit i of the new one is order[i] of the old one
+    where = np.argsort(order)
+    other = codes.CheckMatrices(region.hx[:, order], region.hz[:, order], tuple(s[:, order] for s in region.schedule), np.zeros((region.n + len(region.hx) + len(region.hz), 2)))
+    p = in_region(other, where[:18])
+    assert p.flows() == usual.flows() and same_experiment(SD6NoiseModel(0.001).apply(p.circuit()), SD6NoiseModel(0.001).apply(usual.circuit()))
+    assert p.circuit().num_qubits == usual.circuit().num_qubits and distance(p) == distance(usual)
+
+
+def test_a_region_must_measure_the_product_and_nothing_else():
+    one = codes.surface_code(3)
+    region = joined("Z", [one, one], [one.logicals[1][0]] * 2, 1).code
+    apart = codes.CheckMatrices(np.kron(np.eye(2, dtype=np.uint8), one.hx), np.kron(np.eye(2, dtype=np.uint8), one.hz))
+    x, z = region.logicals
+    for problem, wrong, more in [
+        ("does not measure the product: it is no product of its Z checks", apart, {}),
+        ("does not measure the product: it is no product of its X checks", region, {"kind": "XX"}),
+        ("measures more than the product: also Z on the qubits", codes.CheckMatrices(region.hx, np.vstack([region.hz, z])), {}),
+        ("measures more than the product: also X on the qubits", codes.CheckMatrices(np.vstack([region.hx, x]), region.hz), {}),
+        ("a different number below 21 for each of the 18", region, {"places": [0] * 18}),
+        ("a different number below 21 for each of the 18", region, {"places": range(4, 22)}),
+        ("has no width", region, {"width": 1}),
+    ]:
+        with pytest.raises(ValueError, match=problem):
+            in_region(wrong, **more)
+    p = Program()
+    with pytest.raises(ValueError, match="places belong to a region"):
+        p.surgery("ZZ", p.block(one), p.block(one), rounds=1, places=range(18))
+
+
 @pytest.mark.parametrize("code", [codes.surface_code(3, 4), codes.surface_code(4, 3), codes.surface_code(2, 5), codes.planar_code(3)])
 def test_surface_codes_that_can_be_turned(code):
     p = Program()

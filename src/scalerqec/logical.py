@@ -51,7 +51,7 @@ from .QEC.gadgets import Cycle, Gadgets, Round
 from .QEC.growth import carried, growth, halves, self_dual, undo
 from .QEC.layout import beside, draw, shelves
 from .QEC.ldpc import CheckMatrices, Matrix, _checked, _proven, _x_then_z, coordinates, logical_operators, proven_round
-from .QEC.surgery import injection, joined, lightest, quarter_turn, reflection
+from .QEC.surgery import by_region, injection, joined, lightest, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
 from .postselection import Discard, detectors_with, listed, resolved
 from .schemes import OnBlocks, named
@@ -708,7 +708,7 @@ class Program:
 
     # Measurements
 
-    def surgery(self, product: Any, *factors: Any, rounds: int, width: int | None = None) -> None:
+    def surgery(self, product: Any, *factors: Any, rounds: int, width: int | None = None, region: CheckMatrices | None = None, places: Sequence[int] | None = None) -> None:
         """Measure a product of logical operators, such as ``p.surgery("ZZ", a, b, rounds=5)``, and keep the logical qubits.
 
         The blocks are joined to one code for this number of rounds, and cut apart again. All other blocks idle. The outcome is the
@@ -722,6 +722,8 @@ class Program:
             width: For surface codes: how many columns of new qubits are between the blocks. By default 1 or 2 for two of them, and 2 d - 1 for more
                 blocks of distance d. A chain of errors across this strip is a logical error, and a fault on an ancilla can be two of its
                 links. So a strip of width d is smaller, but the distance of the circuit is only about d / 2 then.
+            region: The joined code, if you want another one than the package finds, for example a bridge around other patches. It is refused unless it measures the product and nothing else.
+            places: The number in the region of every data qubit of the blocks. By default these are its first qubits, block after block, and the others are new.
         """
         products = [(product, *factors)] if isinstance(product, str) else [product, *factors]
         regions, blocks = [], []
@@ -737,18 +739,20 @@ class Program:
                 raise ValueError("a logical qubit is there twice")
             regions.append((kind[0], some))
         self._mine(*blocks)
+        if region is None and places is not None or region is not None and (width is not None or len(regions) > 1):
+            raise ValueError("a region is for one product, and has no width. places belong to a region")
         patches = [b._patch for b in self.blocks if not any(b is x for x in blocks)]
-        region: dict[int, str] = {}
+        new: dict[int, str] = {}
         for kind, some in regions:
-            patch, extra = self._join(kind, some, width)
+            patch, extra = self._join(kind, some, width, region, places)
             patches.append(patch)
-            region |= dict.fromkeys(extra.tolist(), "X" if kind == "Z" else "Z")
+            new |= dict.fromkeys(extra.tolist(), "X" if kind == "Z" else "Z")
         for letter in "XZ":
-            if mine := [q for q, x in region.items() if x == letter]:
+            if mine := [q for q, x in new.items() if x == letter]:
                 self._waiting.append(("RX" if letter == "X" else "R", np.array(mine)))
-        self._known.learn((BITS[x] << 2 * q, frozenset(), (q, "XZ".index(x))) for q, x in region.items())
+        self._known.learn((BITS[x] << 2 * q, frozenset(), (q, "XZ".index(x))) for q, x in new.items())
         self._rounds(patches, rounds)
-        self._readout(region)
+        self._readout(new)
         for kind, some in regions:
             self.logical.append("MPP", stim.target_combined_paulis([stim.target_pauli(x.block.first + x.index, kind) for x in some]))
 
@@ -884,20 +888,23 @@ class Program:
             raise ValueError(f"{block.name} began as a T state, but it is none any more. A program can keep, grow and check it, and measure it")
         return certain
 
-    def _join(self, kind: str, some: list[LogicalQubit], width: int | None) -> tuple[_Patch, Matrix]:
+    def _join(self, kind: str, some: list[LogicalQubit], width: int | None, region: CheckMatrices | None, places: Sequence[int] | None) -> tuple[_Patch, Matrix]:
         """One patch for all these blocks, and its new data qubits."""
         blocks = list(dict.fromkeys(x.block for x in some))
         operators = [sum(b._patch.pairs["XZ".index(kind)][x.index] for x in some if x.block is b) % 2 for b in blocks]
-        key = kind, width, tuple((b._patch, row.tobytes()) for b, row in zip(blocks, operators))
+        given = None if region is None else (region.hx.tobytes(), region.hz.tobytes(), None if places is None else tuple(places))
+        key = kind, width, given, tuple((b._patch, row.tobytes()) for b, row in zip(blocks, operators))
         if key not in self._regions:
-            code, extra, old = joined(kind, [b.code for b in blocks], operators, width)
+            codes = [b.code for b in blocks]
+            code, extra, old = joined(kind, codes, operators, width) if region is None else by_region(kind, codes, operators, region, places)
             new = self._new(extra)
             data = np.concatenate([*(b.qubits for b in blocks), new])
             ancillas = np.array([blocks[i]._patch.ancillas[j] if i >= 0 else -1 for i, j in old])
             missing = ancillas < 0
             ancillas[missing] = more = self._new(int(missing.sum()))
             self._regions[key] = patch, _ = _Patch(code, data, ancillas, _More(self._new, [q for b in blocks for q in b._patch.more.qubits])), new
-            self._draw(f"surgery {kind * len(blocks)} of {', '.join(b.name for b in blocks)}", np.concatenate([new, more]), patch)
+            where = None if code.positions is None else np.asarray(code.positions)[[*range(code.n - extra, code.n), *(code.n + np.flatnonzero(missing))]]
+            self._draw(f"surgery {kind * len(blocks)} of {', '.join(b.name for b in blocks)}", np.concatenate([new, more]), patch, where)
         return self._regions[key]
 
     def measure(self, block: Block, basis: str, detect: bool = False) -> None:

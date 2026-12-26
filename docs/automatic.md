@@ -91,6 +91,9 @@ all the harm, as with leakage; `sectors` for cultivation and factories with T ga
 `scales=(1, 0.1)`. The decoder stays the one for scale 1. One that knows the weaker noise can be better: `surface7` with p = 1e-3 and
 scale 0.01 has the LER 1.4e-12, and with `p=1e-5` 9e-13.
 
+A scale multiplies the rate r of every single fault, which happens with the probability (1 - exp(-2 r)) / 2. A channel with a stronger p is almost the same, but not exactly: for the first stage of magic state
+cultivation, scale 10 at p = 0.001 gives 8.52e-4, and p = 0.01 gives 8.71e-4. At scale 2 the difference is 0.2 %.
+
 ## What the check can show, and what not
 
 * **The pilots at the target** reach it in different ways: from many faults down, from chains of few faults up, by counting, or with

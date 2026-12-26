@@ -55,6 +55,9 @@ print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 There is one number for the whole operation: a shot fails if any of its observables is wrong. The outcome of the surgery is one of them. This also works between different codes, and inside of one block:
 `p.surgery("ZZ", a[0], a[1], rounds=5)`.
 
+The package finds a small region between the blocks. If yours has another form, for example a bridge around other patches, give the joined code: `p.surgery("XX", a, b, rounds=5, region=code)`. Its first data qubits are those of
+the blocks, or `places` says which ones are. The region is refused unless its checks measure the product and nothing else about the blocks. How far apart it keeps errors is your responsibility: `scalerqec check` finds the distance.
+
 ## A factory
 
 ```python
@@ -129,4 +132,3 @@ What the package does **not** know: whether your device can do these gates at th
 - The codes are CSS codes.
 - Gates and surgeries on a T state need corrections by S gates that depend on outcomes. They are refused. A T state can be kept, checked, grown and measured.
 - A block that nothing measures is an output, and is compared with perfect measurements. These have no noise, so put rounds of `idle` before the end if you want to include them.
-- The region between two blocks of a surgery has the smallest form that connects them.
