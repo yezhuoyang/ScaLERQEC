@@ -10,12 +10,13 @@ measures it, and `compare` puts the two numbers next to each other.
 The verdict on an item follows from the numbers alone:
 
 * "reproduced": the differences are no larger than chance explains. Neither the sum of all squared
-  deviations, nor the largest one, nor the average ratio of the two has a probability below 0.001,
-  and this ratio is known to 20 % or better. (If it is not, the comparison could not have found a
-  difference: "too weak".)
+  deviations, nor the largest one, nor the average ratio of the two has a probability below 0.001.
 * "reproduced within 10 %" (or another number up to 25 %): the study says beforehand that a small
-  difference is expected, and why, such as another version of the decoder. Then no point may differ
-  by more than this and what chance explains.
+  difference is expected, and why, such as another version of the decoder. The average ratio must be
+  within this tolerance, a factor of 1.1 up or down. So must be all points, up to chance: what is
+  beyond the tolerance, for all points together, must have a probability of at least 0.01.
+* "too weak": one of the above, but the average ratio is not known to 10 % or better. Such a
+  comparison could not have found a difference that matters.
 * "not reproduced": everything else. The study must then explain it.
 
 If a paper gives the number of failures, the probability is that of its count under the rate that
@@ -41,6 +42,8 @@ from scipy import stats
 HERE = Path(__file__).parent
 Z95 = 1.959964
 SURE = 0.001  # a smaller probability is no chance
+BEYOND = 0.01  # the same for what is beyond a tolerance: it already allows for a difference
+SHARP = 1.1  # the average ratio must be known up to this factor
 
 
 @dataclass(frozen=True)
@@ -238,12 +241,15 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
     weights = errors**-2 / (errors**-2).sum()
     mean, wide = float(weights @ logs), Z95 * float((errors**-2).sum() ** -0.5)
     average = 2 * stats.norm.sf(abs(mean) * Z95 / wide)
+    limit = math.log(1 + tolerance)
     if min(chance, single, average) >= SURE:
-        text = "too weak" if wide > math.log(1.2) else "reproduced"
-    elif tolerance and all(abs(logs) <= math.log(1 + tolerance) + 3 * errors):
+        text = "reproduced"
+    elif tolerance and abs(mean) <= limit and _beyond(pairs, limit) >= BEYOND:
         text = f"reproduced within {100 * tolerance:.0f} %"
     else:
         text = "not reproduced"
+    if text != "not reproduced" and wide > math.log(SHARP):
+        text = "too weak"
     return Verdict(
         text,
         len(pairs),
@@ -253,3 +259,21 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
         worst,
         chance,
     )
+
+
+def _beyond(pairs: Sequence[tuple[dict[str, Any], Ours]], limit: float) -> float:
+    """The probability that points are so far beyond the limit, if the true ones are not.
+
+    The limit is one for the logarithm of ours / published. In the worst case all true values are
+    just at the limit. Then the deviation from it is a normal number, and the squares of the k
+    points beyond it have the chi-square distribution with k degrees of freedom.
+    """
+    squares = []
+    for point, ours in pairs:
+        side = deviation(point, ours)
+        factor = math.exp(-math.copysign(limit, side))
+        nearer = Ours(*(factor * x for x in (ours.value, ours.low, ours.high)))
+        beyond = deviation(point, nearer)
+        if side * beyond > 0:  # still on the same side of the published value
+            squares.append(beyond**2)
+    return float(stats.chi2.sf(sum(squares), len(squares))) if squares else 1.0
