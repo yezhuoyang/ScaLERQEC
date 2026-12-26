@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import warnings
 from collections import Counter
+from collections.abc import Iterable, Iterator
 
 import numpy as np
 import stim
+from numpy.typing import NDArray
 
 from ..bp_osd import BpOsd
 from ..sampling import CircuitLike, clifford_circuit
@@ -21,6 +23,8 @@ from ..sampling import CircuitLike, clifford_circuit
 _MOST_FAULTS_FOR_PAIRS = 4000
 # It ends before a step with more sets than this. So many take about 10 seconds.
 _MOST_SETS = 20_000_000
+
+Fault = tuple[frozenset[int], frozenset[int]]  # the detectors and the observables that it flips
 
 
 def circuit_distance(circuit: CircuitLike) -> int:
@@ -99,24 +103,25 @@ def distance_bounds(circuit: CircuitLike) -> tuple[int, int | None]:
     return lower, upper
 
 
-def _faults(circuit):
-    """The different faults, as pairs of frozensets (detectors, observables) they flip."""
-    faults = set()
+def _faults(circuit: stim.Circuit) -> list[Fault]:
+    """The different faults."""
+    faults: set[Fault] = set()
     for error in circuit.detector_error_model(flatten_loops=True, approximate_disjoint_errors=True):
         if error.type == "error":
-            detectors, observables = set(), set()
+            detectors: set[int] = set()
+            observables: set[int] = set()
             for t in error.targets_copy():
                 (detectors if t.is_relative_detector_id() else observables).add(t.val)
             faults.add((frozenset(detectors), frozenset(observables)))
     return _sorted(faults)
 
 
-def _sorted(faults):
+def _sorted(faults: set[Fault]) -> list[Fault]:
     faults = faults - {(frozenset(), frozenset())}
     return sorted(faults, key=lambda f: (sorted(f[0]), sorted(f[1])))
 
 
-def _shortest_path(faults):
+def _shortest_path(faults: Iterable[Fault]) -> int | None:
     """Smallest logical error if every fault flips one or two detectors, else None.
 
     The detectors are the vertices of a graph and the faults its edges.
@@ -132,7 +137,7 @@ def _shortest_path(faults):
         return None
 
 
-def _project(faults):
+def _project(faults: list[Fault]) -> list[Fault]:
     """The same faults, seen only by the detectors that the observables depend on.
 
     A logical error stays one if detectors are left out, so the result has at most the
@@ -141,12 +146,14 @@ def _project(faults):
     sum of both. So leave out every fault that is the sum of two others on separate
     detectors, and keep the detectors that the remaining faults connect to an observable.
     """
-    known, seen_by, parent = set(faults), {}, {}
+    known = set(faults)
+    seen_by: dict[int, list[Fault]] = {}
+    parent: dict[int, int] = {}
     for fault in faults:
         for d in fault[0]:
             seen_by.setdefault(d, []).append(fault)
 
-    def root(d):
+    def root(d: int) -> int:
         while parent.setdefault(d, d) != d:
             parent[d] = d = parent[parent[d]]
         return d
@@ -167,19 +174,18 @@ def _project(faults):
     return _sorted({(frozenset(d for d in ds if root(d) in keep), obs) for ds, obs in faults})
 
 
-def _thin_out(faults):
+def _thin_out(faults: list[Fault]) -> list[Fault]:
     """Leave out detectors until every fault flips at most two of them.
 
     First go those that mostly see faults with more detectors, such as flags. The result is
     again at most the distance of the circuit, and now the shortest path is exact.
     """
-    faults, seen_by = set(faults), {}
-    many, all_ = (
-        Counter(),
-        Counter(),
-    )  # faults with more than two detectors, and all, of a detector
+    left = set(faults)
+    seen_by: dict[int, set[Fault]] = {}
+    all_: Counter[int] = Counter()  # how many faults a detector sees
+    many: Counter[int] = Counter()  # those of them that flip more than two detectors
 
-    def add(fault, sign=1):
+    def add(fault: Fault, sign: int = 1) -> None:
         for d in fault[0]:
             seen_by.setdefault(d, set()).add(fault)
             all_[d] += sign
@@ -189,17 +195,17 @@ def _thin_out(faults):
         add(fault)
     while any(many.values()):
         worst = max((d for d in many if many[d]), key=lambda d: (many[d] / all_[d], many[d], d))
-        for fault in seen_by[worst] & faults:
-            faults.remove(fault)
+        for fault in seen_by[worst] & left:
+            left.remove(fault)
             add(fault, -1)
             rest = fault[0] - {worst}, fault[1]
-            if rest not in faults:
-                faults.add(rest)
+            if rest not in left:
+                left.add(rest)
                 add(rest)
-    return _sorted(faults)
+    return _sorted(left)
 
 
-def _light_logical_error(faults, size):
+def _light_logical_error(faults: list[Fault], size: int) -> list[Fault] | None:
     """The smallest logical error that a decoder finds, as a list of faults, or None.
 
     The decoder is told the detectors of one fault, and that a random combination of the
@@ -211,7 +217,8 @@ def _light_logical_error(faults, size):
     random = np.random.default_rng(1)
     last = max(max(detectors) for detectors, _ in faults) + 1
     observables = max(max(flips, default=0) for _, flips in faults) + 1
-    best, answers = None, 0
+    best: list[Fault] | None = None
+    answers = 0
     for _ in range(20):
         chosen = random.integers(0, 2, observables)
         chosen[random.integers(observables)] = 1
@@ -233,7 +240,7 @@ def _light_logical_error(faults, size):
         except ValueError:  # no logical error flips this combination
             continue
         found[np.arange(len(found)), np.tile(start, 2)] ^= 1
-        light = found[found.sum(axis=1).argmin()]
+        light = found[np.argmin(found.sum(axis=1))]
         if best is None or light.sum() < len(best):
             best = [faults[j] for j in np.flatnonzero(light)]
         answers += 1
@@ -242,7 +249,7 @@ def _light_logical_error(faults, size):
     return best
 
 
-def _excluded(faults, most):
+def _excluded(faults: list[Fault], most: int) -> tuple[int, bool]:
     """How far a search through all sets of faults comes: the largest number w <= most for
     which no w faults are a logical error, and whether w + 1 faults are one.
 
@@ -259,27 +266,31 @@ def _excluded(faults, most):
     return max(result, _search(faults, most, seed=2)) if result[1] else result
 
 
-def _search(faults, most, seed):
+def _search(faults: list[Fault], most: int, seed: int) -> tuple[int, bool]:
     if most < 2:
         return most, False
     random = np.random.default_rng(seed)
     n = len(faults)
 
     # Sets are compared by linear hashes of 64 bits of their detectors and of their observables.
-    def hashes(kind):
+    def hashes(kind: int) -> NDArray[np.uint64]:
         size = 1 + max((i for fault in faults for i in fault[kind]), default=0)
         keys = random.integers(0, 2**64, size, dtype=np.uint64)
-        sets = (list(fault[kind]) for fault in faults)
-        return np.array([np.bitwise_xor.reduce(keys[s]) for s in sets], np.uint64)
+        found = np.zeros(n, np.uint64)
+        owner = np.repeat(np.arange(n), [len(fault[kind]) for fault in faults])
+        np.bitwise_xor.at(found, owner, keys[[i for fault in faults for i in fault[kind]]])
+        return found
 
-    def table(seen, flips):
+    def table(
+        seen: NDArray[np.uint64], flips: NDArray[np.uint64]
+    ) -> tuple[NDArray[np.uint64], NDArray[np.uint64], bool]:
         """Sorted, and whether two of these sets are a logical error together.
 
         If not, all that flip the same detectors flip the same observables.
         """
         order = np.argsort(seen)
         seen, flips = seen[order], flips[order]
-        return seen, flips, np.any((seen[1:] == seen[:-1]) & (flips[1:] != flips[:-1]))
+        return seen, flips, bool(np.any((seen[1:] == seen[:-1]) & (flips[1:] != flips[:-1])))
 
     seen, flips = hashes(0), hashes(1)
     known, known_flips, logical = table(seen, flips)
@@ -298,12 +309,18 @@ def _search(faults, most, seed):
     degree = np.diff(begin)
     block = max(1, 4_000_000 // (degree.max() * words.shape[1]))  # sets with 32 MB of bits
 
-    def faults_at(d):
+    def faults_at(d: NDArray[np.int64]) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
         """All pairs (i, j) of an index i of the array and a fault j that flips detector d[i]."""
         i = np.repeat(np.arange(len(d)), degree[d])
         return i, members[np.arange(len(i)) + (begin[d] + degree[d] - np.cumsum(degree[d]))[i]]
 
-    def longer(left, first, seen_, flips_, more):
+    def longer(
+        left: NDArray[np.uint64],
+        first: NDArray[np.int64],
+        seen_: NDArray[np.uint64],
+        flips_: NDArray[np.uint64],
+        more: int,
+    ) -> Iterator[tuple[NDArray[np.uint64], NDArray[np.uint64]]]:
         """The given beginnings with so many more faults, in blocks: both hashes."""
         if more == 0:
             yield seen_, flips_
@@ -344,12 +361,12 @@ def _search(faults, most, seed):
             i, j = a[k : k + block], b[k : k + block]
             two = seen[i] ^ seen[j], flips[i] ^ flips[j]
             for sets in longer(words[i] ^ words[j], lowest[i], *two, size - 2):
-                found = np.argsort(sets[0])
-                sets = [x[found] for x in sets]
-                at = np.minimum(np.searchsorted(known, sets[0]), len(known) - 1)
-                if np.any((known[at] == sets[0]) & (known_flips[at] != sets[1])):
+                order = np.argsort(sets[0])
+                here, flipped = (x[order] for x in sets)
+                at = np.minimum(np.searchsorted(known, here), len(known) - 1)
+                if np.any((known[at] == here) & (known_flips[at] != flipped)):
                     return weight - 1, True
-                count += len(found) * (size > 2)
+                count += len(order) * (size > 2)
                 if count > 2 * _MOST_SETS:
                     return weight - 1, False
     return most, False

@@ -201,11 +201,19 @@ class Places:
                 steps.append([])
             elif op.name not in SILENT:
                 steps[-1].append((number, op))
-        tick_of, kind_of = np.zeros(len(self.circuit), np.int64), {}
-        measured, first, second = (Counter() for _ in range(3))
+        tick_of = np.zeros(len(self.circuit), np.int64)
+        # for every line with noise: the kinds on single qubits, and that of all others (None)
+        kind_of: dict[int, dict[int | None, str]] = {}
+        # how often a qubit is measured, and is the first or the second one of a gate
+        measured: Counter[int] = Counter()
+        first: Counter[int] = Counter()
+        second: Counter[int] = Counter()
         # the qubits and the round of every measurement
         self.records: list[tuple[tuple[int, ...], int]] = []
-        self.steps, rounds, now, read = [], [], 0, defaultdict(list)
+        self.steps: list[str] = []
+        rounds: list[int] = []
+        read: dict[int, list[int]] = defaultdict(list)  # when a qubit is read out
+        now = 0
         for tick, step in enumerate(steps):
             # what happens to every qubit
             busy: dict[int, list[tuple[int, str]]] = defaultdict(list)
@@ -277,15 +285,13 @@ class Places:
                 elif data.produces_measurements or number in self._pairs:
                     kind_of[number] = {None: "readout"}
                 elif data.is_noisy_gate:
-                    kinds, on = (
-                        kind_of.setdefault(
-                            number, {None: "idle during readout" if readout else "idle"}
-                        ),
-                        {t.value for t in op.targets_copy()},
+                    kinds = kind_of.setdefault(
+                        number, {None: "idle during readout" if readout else "idle"}
                     )
+                    hit = {t.value for t in op.targets_copy()}
                     # noise that also hits qubits without a gate is not the noise of a gate
-                    waiting = slow and not data.is_two_qubit_gate and not on <= busy.keys()
-                    for q in on & busy.keys():
+                    waiting = slow and not data.is_two_qubit_gate and not hit <= busy.keys()
+                    for q in hit & busy.keys():
                         before, after = (
                             [n for i, n in busy[q] if i < number],
                             [n for i, n in busy[q] if i > number],
@@ -298,7 +304,7 @@ class Places:
                                 name, name
                             )
                     if data.is_two_qubit_gate:
-                        pairs |= on
+                        pairs |= hit
         last = max((max(ticks) for ticks in read.values()), default=0)
         checks = {q for q, ticks in read.items() if len(ticks) > 1 or ticks[0] < last}
         used = {*np.flatnonzero(self.qubits.sum(axis=0)).tolist(), *measured, *first, *second}
@@ -325,10 +331,10 @@ class Places:
             self.qubits.indices[a] if b > a else -1
             for a, b in zip(self.qubits.indptr, self.qubits.indptr[1:])
         ]
-        names = [kind_of[n].get(q, kind_of[n][None]) for n, q in zip(self.line.tolist(), ones)]
-        self.kinds = sorted(set(names))
+        kinds_of = [kind_of[n].get(q, kind_of[n][None]) for n, q in zip(self.line.tolist(), ones)]
+        self.kinds = sorted(set(kinds_of))
         index = {name: i for i, name in enumerate(self.kinds)}
-        self.kind = np.array([index[name] for name in names], np.int64)
+        self.kind = np.array([index[name] for name in kinds_of], np.int64)
 
     def share(self, labels: np.ndarray, size: int) -> sparse.csr_array:
         """A matrix [columns, labels]: with which probability a fault of a column has this label, if
@@ -456,7 +462,8 @@ class Places:
         """The coordinates of every detector, the qubits whose readouts it compares, and the round
         of the last one.
         """
-        given, found, done = self.circuit.get_detector_coordinates(), [], 0
+        found: list[tuple[tuple[float, ...], tuple[int, ...], int]] = []
+        given, done = self.circuit.get_detector_coordinates(), 0
         for op in self.circuit:
             if op.name == "DETECTOR":
                 read = [

@@ -154,7 +154,9 @@ class LogicQIRProgram:
         Raises:
             ValueError: With the line, if it cannot be read.
         """
-        header, checks = None, []  # of the block that is being read
+        # of the block that is being read: its parameters and its name, and its checks
+        header: tuple[str, str] | None = None
+        checks: list[str] = []
         for number, line in enumerate(ir_string.splitlines(), 1):
             text = line.split("#")[0].strip()
             if not text:
@@ -167,7 +169,8 @@ class LogicQIRProgram:
                     match = _HEADER.fullmatch(text)
                     if match is None:
                         raise ValueError("a block starts with [[n,k,d,'scheme']] name {")
-                    *header, text = match.groups()
+                    parameters, name, text = match.groups()
+                    header = parameters, name
                 body, closed, rest = text.partition("}")
                 if rest.strip():
                     raise ValueError("there is something after the end of the block")
@@ -374,15 +377,16 @@ class LogicQCompiler:
             self._first[name], self._cycles[name] = qubits, 0
             qubits += block.code.n
         self._result = QStabIRProgram()
-        rules = {
-            QECCycleInstruction: self._compile_qeccycle,
-            TransversalInstruction: self._compile_gate,
-            LogicInstruction: self._compile_gate,
-            MeasureInstruction: self._compile_measure,
-        }
         for instruction in logicalQIRprogram.instructions:
             try:
-                rules[type(instruction)](instruction)
+                if isinstance(instruction, QECCycleInstruction):
+                    self._compile_qeccycle(instruction)
+                elif isinstance(instruction, (TransversalInstruction, LogicInstruction)):
+                    self._compile_gate(instruction)
+                elif isinstance(instruction, MeasureInstruction):
+                    self._compile_measure(instruction)
+                else:
+                    raise NotImplementedError("This is no operation of LogicQIR.")
             except (ValueError, NotImplementedError) as error:
                 raise type(error)(f"'{instruction!r}': {error}") from None
         return self._result

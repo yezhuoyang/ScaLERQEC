@@ -258,16 +258,22 @@ class Diagnosis(Shown):
         errors. A number is the factor for all noise.
         """
         names = [part.name for part in self.budget]
-        if isinstance(noise, Real):
-            noise = dict.fromkeys(names, float(noise))
-        if unknown := [name for name in noise if name not in names]:
+        if isinstance(noise, Mapping):
+            factors = noise
+        elif isinstance(noise, Real):
+            factors = dict.fromkeys(names, float(noise))
+        else:
+            raise TypeError(
+                f'the noise is a number, or factors such as {{"readout": 0.5}}, not {noise!r}'
+            )
+        if unknown := [name for name in factors if name not in names]:
             raise ValueError(
                 f"there is no noise with the name {unknown[0]!r}: the kinds are {', '.join(names)}"
             )
-        if not all(isinstance(a, Real) and 0 <= a < np.inf for a in noise.values()):
+        if not all(isinstance(a, Real) and 0 <= a < np.inf for a in factors.values()):
             raise ValueError("the factors for the noise must be numbers that are not negative")
         share, rates, kinds = self._mixture
-        factor = share @ np.array([float(noise.get(name, 1.0)) for name in kinds])
+        factor = share @ np.array([float(factors.get(name, 1.0)) for name in kinds])
         with np.errstate(divide="ignore"):
             logs = np.log(factor)
         less = float(rates @ (factor - 1))
@@ -280,7 +286,9 @@ class Diagnosis(Shown):
         else:
             ratio *= np.exp(-less)
         return Change(
-            *map(float, (self.answer.ler * ratio, ratio, error)),
+            float(self.answer.ler * ratio),
+            float(ratio),
+            float(error),
             None if kept is None else float(kept),
         )
 
@@ -868,7 +876,7 @@ def _shrink(
         # the remaining faults of every shot in random order, then the others
         order = np.argsort(np.where(alive, rng.random(lists.shape), 2.0), axis=1)
         left, changed = alive.sum(axis=1), False
-        for at in range(0, int(left.max(initial=0)), size):
+        for at in range(0, int(np.max(left, initial=0)), size):
             shots = np.flatnonzero(left > at)
             trial = alive[shots].copy()
             np.put_along_axis(trial, order[shots, at : at + size], False, axis=1)
