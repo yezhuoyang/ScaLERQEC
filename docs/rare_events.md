@@ -462,22 +462,23 @@ differ. If matching decodes the circuit, the number of the smallest sets of faul
 you ask for it and does not count it as evidence.
 
 For comparison, `details["forms"]` has what the forms `f2`, `f3` and `f5` of [1] give for the same samples. The table shows
-LER(fit) / LER(measured by the other methods), the smallest and the largest value of eight runs with 15 seconds each:
+LER(fit) / LER(measured by the other methods), the smallest and the largest value of eight runs with 15 seconds each. For the surface
+codes, all intervals of `ansatz` contained the measured value, with 3 % allowed for its own error:
 
 | Code | noise | LER | `ansatz` | `f2` | `f3` | `f5` |
 |---|---|---|---|---|---|---|
-| surface 5 | p = 1e-3 | 1.32e-4 | 0.99 to 1.01 | 1.4 to 1.5 | 1.1 to 1.2 | 0.99 to 1 |
-|  | a tenth | 1.36e-7 | 0.99 to 1.01 | 1.7 to 1.8 | 1.2 to 1.3 | 0.99 to 1 |
-| surface 7 | p = 1e-3 | 1.77e-5 | 0.97 to 1.04 | 2.1 to 2.3 | 1.4 to 1.7 | 0.95 to 1.1 |
-|  | a tenth | 1.75e-9 | 0.97 to 1.07 | 3.7 to 4.2 | 2.1 to 2.8 | 0.97 to 1.3 |
-| surface 9 | p = 1e-3 | 2.09e-6 | 0.94 to 1.14 | 3.4 to 3.7 | 2.5 to 3.9 | 0.94 to 1.8 |
-|  | a tenth | 2.04e-11 | 0.92 to 1.16 | 12 to 13 | 8 to 14 | 1.3 to 4.8 |
-| surface 11 | p = 1e-3 | 2.27e-7 | 1.08 to 1.37 | 4 to 4.4 | 4.8 to 8.4 | 0.033 to 2.7 |
-|  | a tenth | 2.14e-13 | 1.04 to 1.38 | 34 to 36 | 43 to 88 | 5e-6 to 16 |
-| surface 13 | p = 1e-3 | 2.35e-8 | 1.22 to 1.87 | 4.7 to 5.2 | 14 to 25 | 3e-4 to 2.3 |
-|  | a tenth | 2.10e-15 | 1.09 to 1.82 | 91 to 98 | 420 to 980 | 1e-13 to 21 |
-| surface 17 | p = 1e-3 | 2.30e-10 | 0.53 to 1.85 | 6.3 to 7.3 | 51 to 500 | 1e-14 to 15 |
-|  | a tenth | 1.65e-19 | 0.36 to 1.59 | 530 to 620 | 1e4 to 5e5 | 4e-46 to 1300 |
+| surface 5 | p = 1e-3 | 1.32e-4 | 0.99 to 1.02 | 1.4 to 1.5 | 1.1 to 1.2 | 0.99 to 1 |
+|  | a tenth | 1.36e-7 | 0.98 to 1.02 | 1.7 to 1.8 | 1.2 to 1.3 | 0.99 to 1 |
+| surface 7 | p = 1e-3 | 1.77e-5 | 0.98 to 1.08 | 2.1 to 2.3 | 1.4 to 1.7 | 0.95 to 1.1 |
+|  | a tenth | 1.75e-9 | 0.94 to 1.17 | 3.7 to 4.2 | 2.1 to 2.8 | 0.97 to 1.3 |
+| surface 9 | p = 1e-3 | 2.09e-6 | 0.80 to 1.15 | 3.4 to 3.7 | 2.5 to 3.9 | 0.94 to 1.8 |
+|  | a tenth | 2.04e-11 | 0.85 to 1.08 | 12 to 13 | 8 to 14 | 1.3 to 4.8 |
+| surface 11 | p = 1e-3 | 2.27e-7 | 0.99 to 1.29 | 4 to 4.4 | 4.8 to 8.4 | 0.033 to 2.7 |
+|  | a tenth | 2.14e-13 | 0.96 to 1.07 | 34 to 36 | 43 to 88 | 5e-6 to 16 |
+| surface 13 | p = 1e-3 | 2.35e-8 | 1.22 to 1.67 | 4.7 to 5.2 | 14 to 25 | 3e-4 to 2.3 |
+|  | a tenth | 2.10e-15 | 1.40 to 1.54 | 91 to 98 | 420 to 980 | 1e-13 to 21 |
+| surface 17 | p = 1e-3 | 2.30e-10 | 1.32 to 2.39 | 6.3 to 7.3 | 51 to 500 | 1e-14 to 15 |
+|  | a tenth | 1.65e-19 | 1.71 to 2.02 | 530 to 620 | 1e4 to 5e5 | 4e-46 to 1300 |
 | [[72,12,6]] | p = 1e-3 | 1.07e-4 | 0.61 to 1.07 | 2.1 to 4.6 | 0.8 to 0.89 | 0.57 to 1.5 |
 |  | a tenth | 6.9e-8 | 0.085 to 1.23 | 0.8 to 13 | 0.2 to 0.84 | 0.083 to 5.1 |
 
