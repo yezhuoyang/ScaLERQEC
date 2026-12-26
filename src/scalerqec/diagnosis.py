@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from numbers import Real
@@ -119,7 +119,7 @@ class Change:
     def __str__(self) -> str:
         kept = "" if self.kept is None else f", keeps {100 * self.kept:.3g} % of the shots"
         doubt = "" if self.reliable else ". This change is too large for the sample: run the changed noise itself"
-        return f"{self.ler:.3g} (times {self.factor:.3g}, +- {100 * self.error:.1g} %){kept}{doubt}"
+        return f"{self.ler:.3g} (times {self.factor:.3g}, +- {_percent(self.error)} %){kept}{doubt}"
 
 
 @dataclass
@@ -507,7 +507,7 @@ def _findings(d: Diagnosis) -> list[str]:
     smallest = min(sizes)
     typical = max(sizes, key=lambda n: sizes[n])
     needs = f"{100 * sizes[smallest]:.2g} % of the failures need only {smallest} fault{'s' * (smallest > 1)}" + ("" if typical == smallest else f", most often there are {typical}")
-    said.append(f"The logical error rate grows like the power {d.power:.2f} of the noise (+- {d.error:.1g}). {needs}.")
+    said.append(f"The logical error rate grows like the power {d.power:.2f} of the noise (+- {d.error:.1g}). {needs}.{_possible(d, smallest)}")
     if smallest == 1 and (single := [p for p in d.patterns if p.size == 1]):
         worst = "; ".join(str(p.examples[0][0][0]) for p in single[:3])
         said.append(f"One fault alone can cause a logical error, so the circuit with this decoder is not fault-tolerant. For example: {worst}.")
@@ -520,7 +520,7 @@ def _findings(d: Diagnosis) -> list[str]:
             said.append(f"Fault by fault, {cheap.name} does the most harm: {cheap.power / cheap.rate / (d.power / sum(p.rate for p in d.budget)):.1f} times as much as an average fault.")
     if len(d.blocks) > 1:
         said.append("Among the blocks, most of the error budget belongs to " + ", ".join(f"{part.name} ({100 * part.share:.0f} %)" for part in d.blocks[:3] if part.share > 0.05) + ".")
-    said += _hot(d)
+    said += _ends([part.share for part in d.rounds]) + _hot(d)
     left = [k for k in range(len(d.observables)) if f"L{k}" not in d.answer.postselect]
     order = sorted(left, key=lambda k: -d.observables[k])
     if len(left) > 1 and d.observables[order[0]] > 2 * d.observables[order[-1]]:
@@ -529,6 +529,32 @@ def _findings(d: Diagnosis) -> list[str]:
         worst_name = min(d.selection, key=lambda name: d.selection[name])
         said.append(f"The post-selection keeps {100 * kept:.3g} % of the shots. {worst_name} causes {100 * d.selection[worst_name] / sum(d.selection.values()):.0f} % of the losses.")
     return said
+
+
+def _possible(d: Diagnosis, smallest: int) -> str:
+    """Whether another decoder could correct so few faults. If D faults are a logical error that no detector notices, D / 2 of them can mislead every decoder."""
+    if d.answer.postselect or d.places.model or len(d.places.rate) > 200_000:
+        return ""
+    try:
+        found = len(d.places.circuit.shortest_graphlike_error(ignore_ungraphlike_errors=True))
+    except ValueError:  # there is none, or the circuit has more observables than Stim can treat here
+        return ""
+    enough = (found + 1) // 2
+    if smallest < enough:
+        return f" The smallest logical error that was found has {found} faults, so another decoder might correct {smallest} fault{'s' * (smallest > 1)}."
+    return f" {found} faults can be a logical error that no detector notices, so no decoder can always correct {enough}."
+
+
+def _ends(shares: Sequence[float]) -> list[str]:
+    """A sentence about the first and the last round, if they are not like the others."""
+    if len(shares) < 5:
+        return []
+    usual = float(np.median(shares[1:-1]))
+    ends = [(name, x) for name, x in (("first", shares[0]), ("last", shares[-1])) if x > 2.5 * usual]
+    if not ends or sum(x for _, x in ends) < 0.3:
+        return []
+    which = " and ".join(f"the {name} round has {100 * x:.0f} %" for name, x in ends)
+    return [f"{which[0].upper()}{which[1:]} of the error budget, and one in the middle {100 * usual:.0f} %: much of this is the end of the experiment, not the memory. More rounds show the memory."]
 
 
 def _hot(d: Diagnosis) -> list[str]:
@@ -553,6 +579,11 @@ def _hot(d: Diagnosis) -> list[str]:
 
 def _mix(kinds: Mapping[str, int]) -> str:
     return " + ".join(f"{n} x {name}" if n > 1 else name for name, n in kinds.items())
+
+
+def _percent(x: float) -> str:
+    """An error in percent, with one digit, or as a whole number from 10 % on."""
+    return f"{100 * x:.1g}" if x < 0.095 else f"{100 * x:.0f}"
 
 
 def _numbers(part: Part) -> dict[str, float]:

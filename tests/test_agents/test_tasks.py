@@ -9,7 +9,7 @@ import stim
 from scipy.stats import beta
 
 from scalerqec import Diagnosis, SD6NoiseModel, codes, diagnose, logical_error_rate, tasks
-from scalerqec.tasks import _ends, _judged, _load, _scaled, _trust, _Variant
+from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
 
 SMALL = dict(rounds=3, noise="SD6", p=0.002)
 LEAKY = "R 0\nLEAKAGE(0.01) 0\nX_ERROR(0.01) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]\nDETECTOR rec[-1]"
@@ -248,15 +248,6 @@ def test_warnings_reach_the_answer(folder):
 def test_a_warning_is_told_with_the_variants_that_it_is_about():
     result = tasks.compare([{"noise": "SI1000", "name": "waits"}, {"name": "usual"}], source="surface_code(3)", seconds=4, **SMALL)
     assert "warning for waits: Qubits have gates" in result["text"] and any("common_readout" in x for x in result["variants"][0]["warnings"])
-
-
-def test_the_ends_of_an_experiment_are_pointed_out():
-    def rounds(*shares):
-        return [{"share": x} for x in shares]
-
-    assert _ends(rounds(0.3, 0.1, 0.1, 0.5)) == [] and _ends(rounds(0.2, 0.2, 0.2, 0.2, 0.2)) == [] and _ends(rounds(0.05, 0.23, 0.22, 0.23, 0.22, 0.05)) == []
-    assert _ends(rounds(0.1, 0.1, 0.1, 0.1, 0.6))[0].startswith("The last round has 60 % of the error budget, and one in the middle 10 %")
-    assert _ends(rounds(0.35, 0.1, 0.1, 0.1, 0.35))[0].startswith("The first round has 35 % and the last round has 35 %")
 
 
 # Comparisons

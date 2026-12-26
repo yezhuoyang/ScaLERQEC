@@ -57,7 +57,7 @@ def test_what_is_stored(path):
 @pytest.mark.parametrize("path", [*NOTEBOOKS, TUTORIALS / "README.md"], ids=name)
 def test_pictures_and_links_exist(path):
     text = "\n".join(cells(path, "markdown")) if path.suffix == ".ipynb" else path.read_text(encoding="utf-8")
-    links = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'<img src="([^"]+)"', text)
+    links = re.findall(r"\]\(([^)\s]+)\)", re.sub(r"`[^`]*`", "", text)) + re.findall(r'<img src="([^"]+)"', text)
     missing = [link for link in links if not re.match(r"https?:|#", link) and not (path.parent / link.split("#")[0]).exists()]
     assert links and not missing
 

@@ -1,6 +1,7 @@
 """Post-selection on tags, conditions and the confidence of the decoder. Referees: all sets of errors for the gap, and `Exact` for the methods, whose
 own referee is in tests/test_rare/test_exact.py."""
 
+import math
 import pickle
 import re
 import time
@@ -228,7 +229,8 @@ def test_all_ways_to_say_what_is_discarded():
     assert repr(b) == "<Discard: a gap below 10 dB>"
     for call, kind, sentence in [
         (lambda: Discard(3), TypeError, "a condition must be a function that gets the detection events of many shots"),
-        (lambda: gap_below(0), ValueError, "the gap must be a positive number of dB, not 0"),
+        (lambda: gap_below(-1), ValueError, "the gap must be a number of dB, and not negative, not -1"),
+        (lambda: gap_below(math.nan), ValueError, "the gap must be a number of dB, and not negative, not nan"),
         (lambda: more_than(0.5), TypeError, "integer"),
         (lambda: listed([1.5]), TypeError, "list of detector numbers, observables such as \"L0\", tags of detectors such as \"flag\", and conditions"),
     ]:
@@ -329,6 +331,15 @@ def test_rare_faults_and_the_share_that_is_kept():
         for scale in (1.0, 0.1):
             kept = result.at(scale).kept
             assert "parts" in result.details and kept.low <= Exact(e).acceptance(scale) <= kept.high
+
+
+def test_a_curve_of_gaps_begins_with_no_condition():
+    """`gap_below(0)` keeps every shot, asks no decoder for a gap, and so works with those that know none."""
+    everything = logical_error_rate(SURFACE, method="exact")
+    curve = [logical_error_rate(SURFACE, method="exact", postselect=gap_below(gap)) for gap in (0, 5, 10)]
+    assert curve[0].ler == everything.ler and curve[0].kept == 1
+    assert curve[0].ler > curve[1].ler > curve[2].ler and 1 > curve[1].kept > curve[2].kept
+    assert logical_error_rate(SURFACE, decoder="correlated", method="monte_carlo", postselect=[gap_below(0), 3], seconds=1).kept < 1
 
 
 def test_a_fit_refuses_conditions():
@@ -433,3 +444,7 @@ def test_conditions_of_programs():
     kept = ~det[:, 0] & (det[:, flags].sum(axis=1) <= 1)
     share = monte_carlo(e, shots=200_000).kept
     assert len(flags) == 12 and abs(share - kept.mean()) < 4 * np.hypot(kept.std() / 200_000**0.5, (share.high - share.low) / 4)
+
+
+def test_none_discards_nothing():
+    assert listed(None) == () == listed([])

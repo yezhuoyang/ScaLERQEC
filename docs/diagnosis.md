@@ -11,6 +11,8 @@ report.save("report.html")             # an interactive page: one file that need
 report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good
 ```
 
+![The page of a report: error budget with sliders, and a map of the qubits](../tutorials/figures/diagnosis_page.png)
+
 In a notebook, `report` as the last line of a cell shows the page. After `answer = logical_error_rate(...)`, `answer.diagnose()` does the same without
 measuring the logical error rate again. Four functions make such pages, all in the same way:
 
@@ -27,7 +29,7 @@ JSON file, so a program or an AI agent can read everything that a person can see
 ## How to read a diagnosis
 
 **The error budget** says which kind of noise the logical error rate depends on. Its rows are the kinds of noise: CX, readout, reset, idling and so on, or
-the tags of the noise instructions in your own circuit (`DEPOLARIZE2[CZ](0.001) 0 1`). The number behind a row is a power: at 1.4, one percent less of this noise gives 1.4 percent fewer
+the tags of the noise instructions in your own circuit (`DEPOLARIZE2[CZ](0.001) 0 1`). "idle during readout" is all noise of qubits that wait for the readout of others, also of those that have a gate in this time, as in SI1000. The number behind a row is a power: at 1.4, one percent less of this noise gives 1.4 percent fewer
 logical errors. The share is its part of the sum. The sliders change the noise, and the logical error rate follows at once.
 
 **Where it happens** is a map of the qubits. It shows four things. *Influence* is the share of the error budget that belongs to the noise of a qubit; pale means less than

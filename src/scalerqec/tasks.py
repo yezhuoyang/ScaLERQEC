@@ -340,26 +340,11 @@ def _summary(full: Mapping[str, Any], file: str | None) -> dict[str, Any]:
     return {
         "format": "scalerqec diagnosis summary 1",
         **{"ler" if name == "value" else name: _short(x) if isinstance(x, float) else x for name, x in full["ler"].items()},
-        "experiment": full["experiment"], "sample": full["sample"], "findings": [*full["findings"], *_ends(full["rounds"])], "power": full["power"],
+        "experiment": full["experiment"], "sample": full["sample"], "findings": full["findings"], "power": full["power"],
         "budget": _rows(full, "budget"), "sizes": full["sizes"], "patterns": patterns, **tables,
         **({"observables": full["observables"]} if 1 < len(full["observables"]) <= 12 else {}), **({"selection": full["selection"]} if full["selection"] else {}),
         "sections": more, "report": file,
     }  # fmt: skip
-
-
-def _ends(rounds: Sequence[Mapping[str, Any]]) -> list[str]:
-    """A sentence about the first and the last round, if they are not like the others."""
-    shares = [row["share"] or 0.0 for row in rounds]
-    if len(shares) < 5:
-        return []
-    usual = float(np.median(shares[1:-1]))
-    ends = [(name, x) for name, x in (("first", shares[0]), ("last", shares[-1])) if x > 2.5 * usual]
-    if not ends or sum(x for _, x in ends) < 0.3:
-        return []
-    which = " and ".join(f"the {name} round has {100 * x:.0f} %" for name, x in ends)
-    return [
-        f"{which[0].upper()}{which[1:]} of the error budget, and one in the middle {100 * usual:.0f} %: much of this is the end of the experiment, not the memory. More rounds show the memory."
-    ]
 
 
 def _rows(full: Mapping[str, Any], section: str) -> list[dict[str, Any]]:

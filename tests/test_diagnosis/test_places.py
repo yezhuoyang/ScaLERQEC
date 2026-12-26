@@ -83,6 +83,19 @@ def test_what_happens_by_hand():
     assert "mine (round 0, step 3): Y on qubit 0" in texts
 
 
+def test_noise_of_waiting_is_not_noise_of_a_gate():
+    """SI1000 hits a qubit that has a gate while others are read out or reset. Without the noise of the gates, nothing may be left of the kind CX."""
+    circuit = codes.surface_code(3).memory(3)
+    rates = {}
+    for name, noise in ("all", SI1000NoiseModel(0.002)), ("no gates", SI1000NoiseModel(0.002, p_2q=0)), ("no waiting", SI1000NoiseModel(0.002, p_resonator_idle=0)):
+        places = Places(experiment(circuit, noise=noise))
+        rates[name] = {kind: places.rate[places.kind == i].sum() for i, kind in enumerate(places.kinds)}
+    assert "CX" not in rates["no gates"] and np.isclose(rates["all"]["CX"], rates["no waiting"]["CX"])
+    assert all(np.isclose(rate, rates["no gates"][kind]) for kind, rate in rates["all"].items() if kind != "CX")
+    by_hand = "R 0 1 2\nTICK\nH 1\nCX 0 2\nDEPOLARIZE1(0.01) 1\nX_ERROR(0.01) 0 2\nZ_ERROR(0.01) 0 2\nM 3\nTICK\nM 0 1 2\nOBSERVABLE_INCLUDE(0) rec[-1]\nDETECTOR rec[-3]"
+    assert Places(experiment(stim.Circuit(by_hand), decoder="bposd")).kinds == ["CX"]  # two channels after a gate are both its noise
+
+
 def test_rounds_and_roles():
     for options in {}, {"common_readout": True}, {"common_readout": "two steps"}:
         places = Places(experiment(codes.surface_code(3).memory(4, **options), noise=SD6NoiseModel(0.001)))

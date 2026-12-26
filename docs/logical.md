@@ -79,10 +79,15 @@ Every operation has d rounds before and after it, the surgery has d rounds itsel
 | wait for 2d rounds | 0.001 | 6.6e-3 | 1.3e-3 | 1.9e-4 | 2.9e-5 |
 | Hadamard | 0.001 | 6.7e-3 | 1.4e-3 | 2.2e-4 | 3.2e-5 |
 | ZZ surgery | 0.001 | 1.1e-2 | 1.7e-3 | 2.2e-4 | 2.7e-5 |
+| CNOT | 0.001 | 8.6e-3 | 9.2e-4 | 8.6e-5 [7.2e-5, 1.1e-4] | |
+| S, on `planar_code(d)` | 0.001 | 3.2e-3 | 1.8e-4 | 7.4e-6 [4.9e-6, 1.3e-5] | |
 | wait for 2d rounds | 0.0001 | 6.4e-5 | 1.4e-6 | 2.1e-8 | 2.6e-10 |
 | ZZ surgery | 0.0001 | 1.1e-4 | 1.6e-6 | 2.1e-8 | 2.5e-10 |
+| CNOT | 0.0001 | 8.2e-5 | 8.7e-7 [7.5e-7, 1.1e-6] | | |
+| S, on `planar_code(d)` | 0.0001 | 3.3e-5 | 1.2e-7 [1.1e-7, 1.4e-7] | | |
 
-Their standard error is at most 5 %, and each took 3 to 20 s with three processes.
+Where no interval is given, the standard error is at most 5 %. **Compare only rows with the same decoder.** After a CNOT or an S gate one fault can be seen by checks of both blocks, or of both kinds. Matching cannot use this, so the package takes BP+OSD for these rows. It also knows
+which X and Z errors come together as a Y error, and this alone makes its numbers smaller: with BP+OSD, waiting for 10 rounds with d = 5 at p = 0.001 has 4.5e-4 in place of 1.3e-3, and the surgery 5.8e-4 in place of 1.7e-3. The rows with matching took 3 to 20 s each, with three processes. BP+OSD is slower: the CNOT with d = 7 took 2.5 minutes with six.
 
 ## Where does it fail?
 

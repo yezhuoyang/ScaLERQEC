@@ -6,21 +6,23 @@ from style import GREEN, GREY, INK, LINE, NUMBER, ORANGE, PALE, SOFT, Rectangle,
 
 def course():
     """The way through the chapters."""
-    fig, ax = canvas(10, 4.6, (0, 20), (0, 9.2))
-    steps = [("1", "The surface code\nfrom scratch"), ("2", "One call for the\nlogical error rate"), ("3", "Codes and\ntheir circuits"), ("4", "Noise"), ("5", "Decoders")]
-    more = [("6", "Rare failures"), ("7", "Curves and\nthresholds"), ("8", "Is it the right\nexperiment?"), ("9", "Leakage, T gates,\npost-selection"), ("10", "Exact and\ncertified results")]
-    for row, (names, y, color) in enumerate(((steps, 7.4, Z), (more, 4.4, GREEN))):
+    fig, ax = canvas(10, 6.1, (0, 20), (0, 12.2))
+    first = [("1", "The surface code\nfrom scratch"), ("2", "One call for the\nlogical error rate"), ("3", "Codes and\ntheir circuits"), ("4", "Noise"), ("5", "Decoders")]
+    second = [("6", "Rare failures"), ("7", "Curves and\nthresholds"), ("8", "Is it the right\nexperiment?"), ("9", "Leakage, T gates,\npost-selection"), ("10", "Exact and\ncertified results")]
+    third = [("11", "Logical\noperations"), ("12", "Measuring checks,\ndiscarding shots"), ("13", "Why does it fail?")]
+    for names, y, color in ((first, 10.4, Z), (second, 7.4, GREEN), (third, 4.4, X)):
         for i, (number, name) in enumerate(names):
             x = 2.1 + 3.95 * i
             box(ax, x, y, 3.3, 1.6, name, color, size=10)
             ax.text(x - 1.5, y + 1.05, number, color=color, fontsize=12, weight="bold")
             if i:
                 arrow(ax, (x - 2.3, y), (x - 1.65, y))
-    arrow(ax, (17.9, 6.55), (17.9, 6.0), style="-")
-    arrow(ax, (17.9, 6.0), (2.1, 6.0), style="-")
-    arrow(ax, (2.1, 6.0), (2.1, 5.25))
+        if y > 5:
+            arrow(ax, (17.9, y - 0.85), (17.9, y - 1.4), style="-")
+            arrow(ax, (17.9, y - 1.4), (2.1, y - 1.4), style="-")
+            arrow(ax, (2.1, y - 1.4), (2.1, y - 2.15))
     arrow(ax, (10, 3.55), (10, 2.5))
-    box(ax, 10, 1.6, 19.2, 1.6, "Published results, step by step: toric code, honeycomb code, color codes, bicycle codes, lifted products,\nmitten codes, logical gates, magic states, rare events  (folder papers)", ORANGE, size=10.5)
+    box(ax, 10, 1.6, 19.2, 1.6, "Published results, step by step: toric code, honeycomb code, color codes, bicycle codes, lifted products, mitten codes,\nlattice surgery, transversal gates, magic state factories, cultivation, rare events  (folder papers)", ORANGE, size=10)
     save(fig, "course")
 
 

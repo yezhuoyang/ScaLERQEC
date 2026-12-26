@@ -266,6 +266,25 @@ LER = 7.033e-04, 95 % interval [6.38e-04, 7.76e-04]
 The methods for rare events work here, too. One thread needed 15 s for the error 3.5e-8 of a T state from the 15-to-1 factory at p = 1e-3,
 and the result agrees with the closed form. [docs/leakage.md](docs/leakage.md) lists the instructions, and says how many T gates are possible.
 
+### Why does it fail?
+
+`diagnose` takes the failing shots apart. It says which noise the logical error rate depends on, where on the chip the failures begin, and how few faults are enough. The answer is a text, a JSON file and an interactive page, in which
+you can make each kind of noise weaker or stronger and see at once what it would change:
+
+```python
+from scalerqec import SD6NoiseModel, codes, diagnose
+
+report = diagnose(codes.surface_code(5).memory(rounds=5), noise=SD6NoiseModel(0.002), seconds=10)
+print(report)
+report.save("report.html")
+```
+
+<p align="center">
+  <img src="tutorials/figures/diagnosis_page.png" alt="The page of a report: error budget with sliders, and a map of the qubits" width="800"/>
+</p>
+
+`compare({"A": ..., "B": ...})` does this for two designs, and tests whether the difference can be chance. [docs/diagnosis.md](docs/diagnosis.md) explains how to read the page.
+
 ### Logical operations
 
 A program puts logical operations together: transversal gates, lattice surgery, preparations, measurements. The detectors and observables are found for you, and before the circuit is used, it is proved that it does what the program says:
@@ -322,7 +341,7 @@ AI agents get the same as tools of an MCP server (`scalerqec serve`), and a skil
 
 | Topic | Where |
 |-------|-------|
-| **Tutorials: ten chapters with pictures, and notebooks that reproduce published results** | [tutorials/README.md](tutorials/README.md) |
+| **Tutorials: thirteen chapters with pictures, and notebooks that reproduce published results** | [tutorials/README.md](tutorials/README.md) |
 | How ScaLER chooses a method, and how the choice was tested | [docs/automatic.md](docs/automatic.md) |
 | Large codes and qLDPC codes: sizes, times, decoders, your own code | [docs/scale.md](docs/scale.md) |
 | Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |

@@ -939,6 +939,8 @@ class _Decision:
         values["details"] = result.details | {"seconds": {"pilots": self.decided, "main run": result.seconds}}
         said = {"decoder": e.decoder.name, "decoder_reason": e.decoder.reason, "postselect": e.postselect, "unscaled": getattr(e, "unscaled", "")}
         said["noise"] = getattr(e, "noise", "that of the experiment")
+        if 0 < e.model.num_detectors == sum(isinstance(x, int) for x in e.postselect):
+            said["decoder_reason"] = "with nothing to decode: every detector discards"
         return Answer(**values, **said, reason=reason, checks=checks, plan=tuple(self.plan.values()), others=others, doubt=doubt)
 
     def remarks(self, result: Estimate, others: tuple[Estimate, ...], alarm: bool) -> list[str]:

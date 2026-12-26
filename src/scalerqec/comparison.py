@@ -31,9 +31,11 @@ from numbers import Real
 from typing import Any, ClassVar
 
 import numpy as np
+from scipy.special import ndtri
 
 from .curves import per_round
-from .diagnosis import Change, Diagnosis, _short, diagnose
+from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
+from .logical import cost
 from .pages import Shown
 from .rare.estimate import Z95
 
@@ -133,11 +135,11 @@ class Comparison(Shown):
         order = self.ranking
         first, second = order[:2]
         ratio, error = self.ratio(second, first)
-        sure = math.log(ratio) > 2 * error
+        sure = math.log(ratio) > ndtri(1 - 0.025 / math.comb(len(order), 2)) * error  # so that among many designs a difference by chance is not claimed more often
         if sure:
             said = [f"{first} is the best: its logical error rate is {ratio:.3g} times lower than that of {second} (95 % interval {ratio * math.exp(-Z95 * error):.2g} to {ratio * math.exp(Z95 * error):.2g})."]
         else:
-            said = [f"{first} and {second} cannot be told apart yet: the factor between them is {ratio:.3g}, with an error of {100 * error:.1g} %. Give more seconds."]
+            said = [f"{first} and {second} cannot be told apart yet: the factor between them is {ratio:.3g}, with an error of {_percent(error)} %. Give more seconds."]
         a, b = self.designs[first], self.designs[second]
         powers = {d: {part.name: part for part in self.designs[d].budget} for d in (first, second)}
         gaps = {kind: (powers[second][kind].power if kind in powers[second] else 0.0) - (powers[first][kind].power if kind in powers[first] else 0.0) for kind in self.kinds}
@@ -149,8 +151,8 @@ class Comparison(Shown):
             steep = first if a.power > b.power else second
             said.append(f"{steep} gains more from less noise: its logical error rate grows like the power {self.designs[steep].power:.2f} of all noise, that of the other one like {min(a.power, b.power):.2f}.")
         said += [f"{turn}." for turn in sorted(self.changes, key=lambda turn: abs(math.log(turn.factor)))[:3]]
-        qubits = {name: sum(role != "unused" for role in d.places.roles) for name, d in self.designs.items()}
-        if sure and qubits[first] > 1.05 * min(qubits.values()):
+        qubits = {name: 0 if d.places.model else cost(d.places.circuit).qubits for name, d in self.designs.items()}  # at the same time
+        if sure and min(qubits.values()) and qubits[first] > 1.05 * min(qubits.values()):
             small = min(qubits, key=lambda name: qubits[name])
             said.append(f"{first} needs {qubits[first]} qubits, {small} only {qubits[small]}.")
         return tuple(said)

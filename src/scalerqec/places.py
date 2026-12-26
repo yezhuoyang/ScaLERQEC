@@ -115,6 +115,8 @@ class Places:
             names = Counter(name for some in busy.values() for _, name in some)
             self.steps.append(" and ".join(name for name, _ in names.most_common(2)) if names else "idle")
             readout = any("readout" in name for name in names)
+            slow = readout or "reset" in names  # then a noise model may have noise for all others on top of that of their gates, as SI1000 does
+            pairs: set[int] = set()  # qubits whose gate has had its two-qubit noise
             for number, op in step:
                 data = stim.gate_data(op.name)
                 if self.model and op.name == "E" and not op.tag:
@@ -125,10 +127,15 @@ class Places:
                 elif data.produces_measurements:
                     kind_of[number] = {None: "readout"}
                 elif data.is_noisy_gate:
-                    kinds = kind_of[number] = {None: "idle during readout" if readout else "idle"}
-                    for q in {t.value for t in op.targets_copy()} & busy.keys():
+                    kinds, on = kind_of.setdefault(number, {None: "idle during readout" if readout else "idle"}), {t.value for t in op.targets_copy()}
+                    waiting = slow and not data.is_two_qubit_gate and not on <= busy.keys()  # noise that also hits qubits without a gate is not the noise of a gate
+                    for q in on & busy.keys():
                         before, after = [n for i, n in busy[q] if i < number], [n for i, n in busy[q] if i > number]
-                        kinds[q] = {"readout and reset": "reset" if before else "readout"}.get(name := (before or after)[-1 if before else 0], name)
+                        name = (before or after)[-1 if before else 0]
+                        if name in ("readout", "reset", "readout and reset") or not (waiting or slow and not data.is_two_qubit_gate and q in pairs):
+                            kinds[q] = {"readout and reset": "reset" if before else "readout"}.get(name, name)
+                    if data.is_two_qubit_gate:
+                        pairs |= on
         last = max((tick for _, tick in early), default=0)
         checks = {q for q, tick in early if tick < last or measured[q] > 1}
         used = set(np.flatnonzero(self.qubits.sum(axis=0)).tolist()) | {q for q in (*measured, *first, *second)}

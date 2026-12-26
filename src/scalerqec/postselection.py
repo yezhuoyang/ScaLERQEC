@@ -117,8 +117,6 @@ class _GapBelow(Discard):
 
     def __init__(self, gap: float):
         self.gap, self.name = float(gap), f"a gap below {gap:g} dB"
-        if not self.gap > 0:
-            raise ValueError(f"the gap must be a positive number of dB, not {gap!r}")
 
     def on(self, circuit: str, decoder: Decoder) -> tuple[Rule, NDArray[np.bool_]]:
         decoder.gap(np.zeros((1, (decoder.num_detectors + 7) // 8), np.uint8))  # refuses decoders that do not know it
@@ -141,7 +139,9 @@ def _more_than(events: NDArray[np.bool_], number: int) -> NDArray[np.bool_]:
 def gap_below(gap: float) -> Discard:
     """Discards a shot if the decoder is not sure enough: if the best explanation of the detection events with another logical outcome is less than `gap` dB
     less likely than the best one of all. 10 dB are a factor of 10, 20 dB a factor of 100. This is the complementary gap, which plain matching and BP+OSD know, and
-    decoders of your own with a method ``gap``: see `scalerqec.decoding.Decoder.gap`."""
+    decoders of your own with a method ``gap``: see `scalerqec.decoding.Decoder.gap`. `gap_below(0)` discards nothing, so that a curve can begin there."""
+    if not gap >= 0:
+        raise ValueError(f"the gap must be a number of dB, and not negative, not {gap!r}")
     return _GapBelow(gap)
 
 
@@ -149,7 +149,9 @@ def gap_below(gap: float) -> Discard:
 
 
 def listed(postselect: Any) -> tuple[int | str | Discard, ...]:
-    """The entries of `postselect=`: numbers of detectors, then observables, tags and conditions. Functions become a `Discard`."""
+    """The entries of `postselect=`: numbers of detectors, then observables, tags and conditions. Functions become a `Discard`. None: nothing."""
+    if postselect is None:
+        return ()
     special = lambda x: isinstance(x, (str, Discard)) or callable(x)
     try:
         given = (postselect,) if special(postselect) else tuple(postselect)
@@ -166,8 +168,9 @@ def listed(postselect: Any) -> tuple[int | str | Discard, ...]:
 
 
 def resolved(postselect: Any, circuit: str) -> tuple[int | str | Discard, ...]:
-    """The same for one circuit, with the numbers of its detectors in place of their tags."""
-    return tuple(dict.fromkeys(y for x in listed(postselect) for y in (_numbers(x, circuit) if isinstance(x, str) and not OBSERVABLE.fullmatch(x) else (x,))))
+    """The same for one circuit, with the numbers of its detectors in place of their tags, and without conditions that discard nothing."""
+    entries = [x for x in listed(postselect) if not (isinstance(x, _GapBelow) and x.gap == 0)]
+    return tuple(dict.fromkeys(y for x in entries for y in (_numbers(x, circuit) if isinstance(x, str) and not OBSERVABLE.fullmatch(x) else (x,))))
 
 
 def _numbers(tag: str, circuit: str) -> list[int]:
