@@ -166,7 +166,7 @@ class Answer(Estimate):
     decoder: str = ""
     decoder_reason: str = ""  # why it is not PyMatching, if nobody asked for another decoder
     unscaled: str = ""  # noise that is the same at all scales
-    postselect: tuple[int, ...] = ()  # the detectors that discard a shot
+    postselect: tuple[int | str, ...] = ()  # the detectors and observables that discard a shot
     others: tuple[Estimate, ...] = ()  # what other methods found, at scales at which this one says little
     doubt: tuple[float, float] = (1.0, 1.0)  # factors on the two ends of the interval because a check failed
 
@@ -201,7 +201,9 @@ class Answer(Estimate):
         head = head if self.scale == 1 else f"at {self.scale:g} times the noise: {head}"
         lines = [head, *warnings, f"method: {self.method}. {self.reason}", *(f"check: {check}" for check in self.checks)]
         because = self.decoder_reason and f" ({self.decoder_reason})"
-        selected = f"post-selection on {len(self.postselect)} detector{'s' * (len(self.postselect) > 1)}{'' if self.kept is None else f', which keeps {_percent(self.kept)} of the shots'}; "
+        names = sum(isinstance(x, str) for x in self.postselect)
+        what = " and ".join(f"{n} {one}{'s' * (n > 1)}" for n, one in ((len(self.postselect) - names, "detector"), (names, "observable")) if n)
+        selected = f"post-selection on {what}{'' if self.kept is None else f', which keeps {_percent(self.kept)} of the shots'}; "
         return "\n  ".join([*lines, f"noise: {self.noise}; decoder: {self.decoder}{because}; {selected if self.postselect else ''}{_duration(self.seconds)}"])
 
     __repr__ = __str__
@@ -215,7 +217,7 @@ def logical_error_rate(
     decoder: Any = None,
     rel_err: float | None = 0.05,
     seconds: float | None = 60.0,
-    postselect: Iterable[int] = (),
+    postselect: Iterable[int | str] = (),
     scales: Sequence[float] = (1.0,),
     workers: int = 1,
     seed: int = 0,
@@ -910,7 +912,7 @@ def _first_shot(e: Experiment, seconds: float) -> None:
         n = int(e.total_rate) + 1
         rows = e._render(e.draw(np.random.default_rng(0), 8 * n), np.full(8, n, np.uint32), np.arange(8, dtype=np.uint64) if e.seeded else None)
         det = e._split(rows)[0]
-        e.decoder(det[det.any(axis=1) & e._kept(rows)][:1], again=True)
+        e.decoder(det[det.any(axis=1) & ~(det & e._discard).any(axis=1)][:1], again=True)
     time.sleep(seconds)
 
 

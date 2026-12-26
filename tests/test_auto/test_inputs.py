@@ -171,6 +171,10 @@ BAD = {  # arguments, exception, what the sentence must contain
     "all shots discarded": ([bit("X_ERROR(1) 1\nM 1\nDETECTOR rec[-1]\nX_ERROR(0.1) 0")], ValueError, "discards", {"postselect": [0]}),
     "wrong detector": ([NOISY], ValueError, "does not exist", {"postselect": [99]}),
     "no list": ([NOISY], TypeError, "list of detector numbers", {"postselect": 1}),
+    "one name": ([NOISY], TypeError, "list of detector numbers", {"postselect": "L0"}),
+    "nothing left that can fail": ([NOISY], ValueError, "none is left that can fail", {"postselect": ["L0"]}),
+    "wrong observable": ([NOISY], ValueError, "does not exist", {"postselect": ["L7"]}),
+    "the same observable twice": ([NOISY], ValueError, "each of them once", {"postselect": ["L0", "L0"]}),
     "a mask of bools": ([NOISY], ValueError, r"no mask: np\.flatnonzero\(mask\)", {"postselect": [True, False, True, False, False, False]}),
     "an array of bools": ([NOISY], ValueError, r"no mask: np\.flatnonzero\(mask\)", {"postselect": np.array([True, False, True, False, False, False])}),
     "a mask of numbers": ([NOISY], ValueError, r"no mask: np\.flatnonzero\(mask\)", {"postselect": [1, 0, 1, 0, 0, 0]}),
@@ -230,6 +234,8 @@ def test_the_answer_says_what_the_post_selection_keeps():
         answer = logical_error_rate(code, postselect=chosen, method=method, seconds=1, rel_err=None, scales=(1, 0.1))
         assert answer.method == method and answer.kept == pytest.approx(kept, abs=0.01) and answer.at(0.1).kept == pytest.approx(kept**0.1, abs=0.01)
         assert f"; post-selection on 3 detectors, which keeps {100 * answer.kept:.0f} % of the shots; " in str(answer)
+    two = stim.Circuit(str(code) + f"\nOBSERVABLE_INCLUDE(1) rec[-1] rec[-2] rec[-3] rec[-4] rec[-5]")
+    assert "; post-selection on 1 detector and 1 observable, " in str(logical_error_rate(two, postselect=[2, "L0"], seconds=0.3))
     assert "; post-selection on 1 detector, " in str(logical_error_rate(code, postselect=[2])) and "post-selection" not in str(logical_error_rate(code, seconds=0.3))
 
 

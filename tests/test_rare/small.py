@@ -141,6 +141,8 @@ class RandomCase:
         self.circuit = stim.Circuit("\n".join(text))
         self.decoder = Lookup(self.detectors, self.observables, seed)
         self.postselect = tuple(np.flatnonzero(rng.random(self.detectors) < 0.3).tolist()) if postselect else ()
+        if postselect and self.observables == 2 and rng.random() < 0.6:
+            self.postselect += (f"L{rng.integers(2)}",)
 
     def law(self):
         """The probability of every outcome, from the text of the circuit: one independent part after the other."""
@@ -164,9 +166,10 @@ class RandomCase:
         """For every outcome, whether it is kept, and whether it is kept and fails."""
         x = np.arange(1 << self.bits)
         syndrome = x & (1 << self.detectors) - 1
-        kept = ~np.any([syndrome >> d & 1 for d in self.postselect] or [0 * x], axis=0).astype(bool)
-        predicted = self.decoder.answer[syndrome] @ (1 << np.arange(self.observables))
-        return kept, kept & (predicted != x >> self.detectors)
+        wrong = self.decoder.answer[syndrome] @ (1 << np.arange(self.observables)) ^ x >> self.detectors
+        checks = [int(name[1:]) for name in self.postselect if isinstance(name, str)]
+        kept = ~np.any([syndrome >> d & 1 for d in self.postselect if not isinstance(d, str)] + [wrong >> i & 1 for i in checks] or [0 * x], axis=0).astype(bool)
+        return kept, kept & np.any([wrong >> i & 1 for i in range(self.observables) if i not in checks], axis=0).astype(bool)
 
     def rates(self, law):
         """(probability that a shot is kept, logical error rate of the kept shots)."""

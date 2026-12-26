@@ -12,7 +12,7 @@ from scalerqec.decoding import Decoder
 from scalerqec.rare import Experiment, ansatz, cross_check, exact, importance, ladder, min_weight, monte_carlo, splitting, stratified
 from scalerqec.rare.experiment import Draws
 
-from .small import Quiet, RandomCase, SlowTeam, burst, repetition, spectrum, surface
+from .small import Lookup, Quiet, RandomCase, SlowTeam, burst, repetition, spectrum, surface
 
 
 def test_draws_follow_the_rates():
@@ -32,7 +32,7 @@ def test_draws_follow_the_rates():
 
 def test_shots_with_given_faults_and_ordinary_shots_follow_the_exact_law():
     rng, shots, z = np.random.default_rng(3), 20_000, []
-    for seed in range(300, 340):
+    for seed in range(300, 400):
         case = RandomCase(seed, coins=seed % 2 == 0, postselect=seed % 3 == 0)
         experiment = Experiment(case.circuit, case.decoder, postselect=case.postselect)
         if len(experiment.rates) > 7:
@@ -45,7 +45,7 @@ def test_shots_with_given_faults_and_ordinary_shots_follow_the_exact_law():
                 z.append((count / shots - probability) / np.sqrt(probability * (1 - probability) / shots))
             else:
                 assert count == round(probability) * shots
-    assert len(z) > 50 and np.abs(z).max() < 4 and 0.8 < np.std(z) < 1.2
+    assert len(z) > 150 and np.abs(z).max() < 4.5 and 0.8 < np.std(z) < 1.2
 
 
 def test_a_shot_fails_if_the_decoder_is_wrong_and_the_shot_is_kept():
@@ -57,9 +57,38 @@ def test_a_shot_fails_if_the_decoder_is_wrong_and_the_shot_is_kept():
         wrong, alarms = experiment.judge(*shot)
         np.testing.assert_array_equal(wrong & (alarms == 0), experiment.fails(*shot))
         np.testing.assert_array_equal(alarms, sum(~Experiment(case.circuit, case.decoder, postselect=(d,)).accepts(*shot) for d in case.postselect) + 0 * counts)
-        np.testing.assert_array_equal(wrong, Experiment(case.circuit, case.decoder).fails(*shot))
+        others = tuple(x for x in case.postselect if isinstance(x, str))
+        np.testing.assert_array_equal(wrong, Experiment(case.circuit, case.decoder).judge(*shot)[0] if not others else _wrong_without(case, others, shot))
         discarded += np.count_nonzero(wrong & (alarms > 0))
     assert discarded > 5000
+
+
+def _wrong_without(case, names, shot):
+    """Whether the decoder is wrong about an observable that is not named, from a circuit that has only this one."""
+    (left,) = {0, 1} - {int(name[1:]) for name in names}
+    text = [line.replace(f"({left})", "(0)") for line in str(case.circuit).split("\n") if f"INCLUDE({1 - left})" not in line]
+    decoder = Lookup(case.detectors, 1, 0)
+    decoder.answer = case.decoder.answer[:, [left]]
+    alone, whole = Experiment("\n".join(text), decoder), Experiment(case.circuit, case.decoder)
+    det, obs = whole._split(whole._render(*shot))
+    return alone.decoder.failures(det, obs >> left & 1)
+
+
+def test_logical_outcomes_that_discard_a_shot():
+    """Three bits with two parity checks each, the first two of them known beforehand: only a wrong third one counts, and only if the others are right."""
+    text = "R 0 1 2\nX_ERROR(0.1) 0\nX_ERROR(0.2) 1\nE(0.3) X1 X2\nX_ERROR(0.05) 2\nM 0 1 2\nDETECTOR rec[-3]\n" + "".join(f"OBSERVABLE_INCLUDE({i}) rec[{i - 3}]\n" for i in range(3))
+    kept, fails = 0, 0
+    for a, b, c, d in np.ndindex(2, 2, 2, 2):
+        chance = np.prod([p if x else 1 - p for x, p in ((a, 0.1), (b, 0.2), (c, 0.3), (d, 0.05))])
+        kept, fails = kept + chance * (b == c), fails + chance * (b == c) * (c != d)  # the decoder sees the first bit and corrects it
+    for experiment in (Experiment(text, "bposd", postselect=("L0", "L1")), Experiment(text, "bposd", postselect=["L1"])):
+        assert exact(experiment).ler == pytest.approx(fails / kept) and exact(experiment).at(1).ler == pytest.approx(fails / kept)
+        failures, survivors = experiment.failures(1 << 17, 1)
+        assert survivors / 2**17 == pytest.approx(kept, abs=0.01) and failures / survivors == pytest.approx(fails / kept, abs=0.01)
+        assert pickle.loads(pickle.dumps(experiment)).failures(1 << 17, 1) == (failures, survivors)
+    for wrong, sentence in ((("L3",), "an observable"), (("D0",), "an observable"), (("L0", "L1", "L2"), "none is left"), ((1,), "a detector")):
+        with pytest.raises(ValueError, match=sentence):
+            Experiment(text, "bposd", postselect=wrong)
 
 
 def test_a_decoder_may_refuse_shots_that_are_discarded():

@@ -28,7 +28,7 @@ FEWER = "Use fewer rounds: the logical error rate per round does not change afte
 TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|(?:S|S_DAG|SQRT_Z|SQRT_Z_DAG)\[T\]|I\[(?:R_|U)[^]]*\])")
 
 
-def experiment(source: Any, p: float | None = None, *, noise: Any = None, decoder: Any = None, postselect: Iterable[int] = (), workers: int = 1, **options: Any) -> Experiment:
+def experiment(source: Any, p: float | None = None, *, noise: Any = None, decoder: Any = None, postselect: Iterable[int | str] = (), workers: int = 1, **options: Any) -> Experiment:
     """A noisy circuit with a decoder, ready for every method of `scalerqec.rare`.
 
     Args:
@@ -41,8 +41,8 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
             `noise` the circuit must bring its noise.
         decoder: See `scalerqec.decoding.Decoder`. None: PyMatching if it suits the circuit (with correlations if there are
             heralds of erasures), else BP+OSD, as for color codes and qLDPC codes.
-        postselect: The numbers of the detectors that discard a shot when they fire. The logical error rate is that of the
-            other shots.
+        postselect: What discards a shot: the number of a detector, if it fires, and the name of an observable, such as "L2", if the decoder
+            predicts it wrongly. The logical error rate is that of the other shots, for the other observables.
         workers: Number of processes.
         options: For circuits with leakage or gates such as T: `transitions`, `leaked_one` and `max_active`, see
             `scalerqec.leakage.experiment`.
@@ -50,11 +50,12 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
     The attribute `noise` of the result says which noise is simulated.
     """
     try:
-        numbers = np.asarray(tuple(postselect))
-        postselect = tuple(operator.index(d) for d in numbers.tolist())
+        given = tuple(postselect) if not isinstance(postselect, str) else operator.index(postselect)
+        numbers = np.asarray([d for d in given if not isinstance(d, str)])
+        postselect = (*(operator.index(d) for d in numbers.tolist()), *(str(d) for d in given if isinstance(d, str)))
     except TypeError:
-        raise TypeError(f"postselect must be a list of detector numbers, not {postselect!r}") from None
-    if numbers.dtype in (bool, np.uint8) or len({*postselect}) < len(postselect):
+        raise TypeError(f'postselect must be a list of detector numbers, and of observables such as "L0", not {postselect!r}') from None
+    if len(numbers) and numbers.dtype in (bool, np.uint8) or len({*postselect}) < len(postselect):
         raise ValueError(
             "postselect wants the numbers of detectors, each of them once, and no mask: np.flatnonzero(mask), "
             "or np.flatnonzero(np.unpackbits(mask, bitorder='little')) if its bits are packed"

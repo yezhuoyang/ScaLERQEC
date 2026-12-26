@@ -488,18 +488,22 @@ class Decoder:
 
     def failures(self, det: np.ndarray, obs: np.ndarray, *, may_guess: bool = False) -> np.ndarray:
         """For every shot, whether any observable is predicted wrongly. The decoder `may_guess` if every shot stands for itself, and if nothing is remembered."""
+        return self.mistakes(det, obs, may_guess=may_guess).any(axis=1)
+
+    def mistakes(self, det: np.ndarray, obs: np.ndarray, *, may_guess: bool = False) -> np.ndarray:
+        """For every shot, which observables are predicted wrongly, bit-packed. For `may_guess` see `failures`."""
         before, predicted = self.decoded, self(det)
         if obs.dtype != np.uint8 or obs.shape != predicted.shape:
             raise ValueError(f"expected bit-packed observables of shape {predicted.shape}, not {obs.dtype} {obs.shape}")
-        failed = (predicted != obs).any(axis=1)
+        wrong = predicted ^ obs
         if not (self._steady or may_guess and self._memory is None):
             self._due += self.decoded - before + len(det) // 16
             # If a call takes long whatever it is for, there is not one more after every call.
             if (looks := self._due // AGAIN) and (not self._looked or self.seconds - self._looked >= 16 * self.quickest):
-                some, self._due = np.argsort(~failed, kind="stable")[:looks], 0  # failures first: one that comes from a wrong guess is right the next time
+                some, self._due = np.argsort(~wrong.any(axis=1), kind="stable")[:looks], 0  # failures first: one that comes from a wrong guess is right the next time
                 self.confirm(det[some], predicted[some])
                 self._looked = self.seconds
-        return failed
+        return wrong
 
     def forget(self) -> None:
         """Remember nothing, from now on. Plain Monte Carlo can then use this decoder even if it guesses."""

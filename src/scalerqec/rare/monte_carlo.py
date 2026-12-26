@@ -189,4 +189,5 @@ def failures_at(experiment: Experiment, scale: float, shots: int, *seed: int) ->
     e, rng = experiment, np.random.default_rng([*seed, 0x10D])
     counts = rng.poisson(scale * e.total_rate, shots)
     rows = e._render(e.draw(rng, int(counts.sum())), counts.astype(np.uint32), rng.integers(0, 2**64, shots, np.uint64) if e.seeded else None)
-    return int(e._judge(rows, may_guess=True).sum()), int(e._kept(rows).sum()) if e.postselect else shots
+    failed, kept = e._verdicts(rows, may_guess=True)
+    return int(failed.sum()), int(kept.sum())

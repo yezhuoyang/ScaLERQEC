@@ -293,7 +293,7 @@ class LeakageExperiment(Experiment):
     cancels = False  # a qubit that leaks twice does not come back
 
     def __init__(self, circuit: CircuitLike, decoder: Any = None, *, transitions: Transitions | None = None,
-                 leaked_one: float | Sequence[float] = 0.5, max_active: int = 20, postselect: Iterable[int] = (), workers: int = 1):  # fmt: skip
+                 leaked_one: float | Sequence[float] = 0.5, max_active: int = 20, postselect: Iterable[int | str] = (), workers: int = 1):  # fmt: skip
         text, postselect = circuit_text(circuit), tuple(postselect)
         self.options: dict[str, Any] = {"transitions": transitions, "leaked_one": leaked_one, "max_active": max_active}
         super().__init__(text, _decoder(text, decoder, transitions, postselect), postselect=postselect, workers=workers)
@@ -302,9 +302,8 @@ class LeakageExperiment(Experiment):
         detectors, observables = (_engine.circuit_info(self.text)[what] for what in ("detectors", "observables"))
         if (self.decoder.num_detectors, self.decoder.num_observables) != (detectors, observables):
             raise ValueError("the decoder was built for a circuit with other detectors or observables")
-        if any(not 0 <= d < detectors for d in self.postselect):
-            raise ValueError("postselect names a detector that does not exist")
-        self.model = model(self.text, postselect=self.postselect, **self.options)
+        discard = self._select(detectors, observables)
+        self.model = model(self.text, postselect=np.flatnonzero(discard).tolist(), **self.options)
         self._to_the_end: NearCliffordModel | None = None  # one that does not give up the discarded shots
         self.rates, self.total_rate = self.model.rates, self.model.total_rate
         self.table = SimpleNamespace(group=self.model.sampler.group)
@@ -313,9 +312,6 @@ class LeakageExperiment(Experiment):
         self.unscaled = "jumps of LEVEL_TRANSITION that depend on the level, 0 or 1, are as likely as at scale 1 (see docs/leakage.md)" if uneven else ""
         layout = self._events.layout
         self.words = layout.words
-        discard = np.zeros(detectors, bool)
-        discard[list(self.postselect)] = True
-        self._discard = np.packbits(discard, bitorder="little")
         self.sees = self.decoder.sees | discard
         seen = np.zeros(8 * self.words, np.uint8)  # matching refuses events at detectors that no error of its model flips
         seen[: layout.det_bytes] = np.packbits(self.sees, bitorder="little")
@@ -338,9 +334,9 @@ class LeakageExperiment(Experiment):
             raise ValueError("the outcome of a shot depends on more than its fault events here: pass one seed per shot")
         return self.model.render(counts, events, seeds) & self._seen
 
-    def _judge(self, rows: np.ndarray, **options: bool) -> np.ndarray:
+    def _verdicts(self, rows: np.ndarray, may_guess: bool = False) -> tuple[np.ndarray, np.ndarray]:
         try:
-            return super()._judge(rows, **options)
+            return super()._verdicts(rows, may_guess)
         except ValueError as error:
             raise ValueError(f"the decoder refuses a shot ({error}). Leaked qubits can make detectors fire in a way that no error of the folded circuit "
                              "explains. If this is the reason, pass a decoder for an error model with more errors, for example "

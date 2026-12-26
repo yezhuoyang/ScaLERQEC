@@ -93,7 +93,9 @@ Two things to know about this:
   the LER 4.4368e-4. A tenth of the rates gives 4.5138e-6, and p = 0.0001 gives 4.5078e-6.
 
 A shot fails if any observable is predicted wrongly. With `rare.Experiment(circuit, postselect=[...])`, shots in which one
-of these detectors fires are discarded, and the LER is that of the other shots. Faults that neither the decoder nor an
+of these detectors fires are discarded, and the LER is that of the other shots. The list can also name observables, such as
+`"L2"`: a shot is discarded if this logical outcome is wrong after the correction, and only the other observables can fail.
+Faults that neither the decoder nor an
 observable can see are left out from the beginning. (Matching does not use the X checks of a Z memory, for example.)
 
 ## The methods

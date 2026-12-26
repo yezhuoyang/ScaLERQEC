@@ -88,8 +88,8 @@ class Exact:
             predicted[block] = answer @ (np.uint64(1) << np.arange(table.observables, dtype=np.uint64))
             kept[block] = ~(det & experiment._discard).any(axis=1)
         syndrome = self._x & np.uint64((1 << detectors) - 1)
-        accepted = kept[syndrome]
-        wrong = predicted[syndrome] != self._x >> np.uint64(detectors)
+        wrong, checks = predicted[syndrome] ^ self._x >> np.uint64(detectors), np.uint64(sum(1 << int(x[1:]) for x in experiment.postselect if isinstance(x, str)))
+        accepted, wrong = kept[syndrome] & (wrong & checks == 0), wrong & ~checks != 0
         self._lost = wrong & accepted
         self._failing = _walsh(self._lost.astype(float)) * fixed / len(fixed)
         self._accepted = _walsh(accepted.astype(float)) * fixed / len(fixed) if experiment.postselect else None

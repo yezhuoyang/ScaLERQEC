@@ -345,7 +345,9 @@ def _split(array: np.ndarray, size: int) -> list[np.ndarray]:
 
 
 def acceptance(experiment: Experiment, scales: Sequence[float], seed: int, shots: int = 400_000) -> Spectrum:
-    """P(a shot survives post-selection | n events), by sampling without decoding. Raises a ValueError if none survives."""
+    """P(a shot survives post-selection | n events), by sampling: without decoding, or with fewer shots. Raises a ValueError if none survives."""
+    if experiment._checks is not None:
+        shots //= 10
     top = poisson_top(max(scales) * experiment.total_rate, 1e-30)
     weight = np.mean([poisson_weights(s * experiment.total_rate, top) for s in scales], axis=0)
     plan = np.maximum(np.ceil(shots * weight), 1).astype(np.int64)
