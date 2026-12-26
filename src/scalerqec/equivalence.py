@@ -40,7 +40,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import permutations
-from numbers import Real
+from numbers import Integral, Real
 from typing import Any
 
 import numpy as np
@@ -111,35 +111,46 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
         """Whether two probabilities are equal. Those of a class can lie in a long chain."""
         return abs(p - q) <= tolerance * max(p, q)
 
+    rates = _rates(first), _rates(second)
+
+    def fits(renumber: dict[int, int]) -> bool:
+        """Whether the faults on the detectors that have a number already are as likely as their
+        partners. If any order of them is, the sorted one is.
+        """
+        for f, mine in rates[0].items():
+            if f <= renumber.keys():
+                theirs = rates[1].get(frozenset(renumber[d] for d in f), [])
+                if len(mine) != len(theirs) or not all(map(near, mine, theirs)):
+                    return False
+        return True
+
     def as_likely(renumber: dict[int, int]) -> bool:
-        """Whether all partners are equally likely, with these numbers of the detectors."""
+        """The same for all faults, and with their observables."""
         return all(
             near(p, second[frozenset(renumber[d] for d in f), o]) for (f, o), p in first.items()
         )
 
-    if not (reason := _counted(*exact, classes)):
-        if (found := _search(*exact, {}, {}, as_likely)) is not None:
-            return Match(found, agree)
-        reason = (
-            "different: the mechanisms have the same sizes and probabilities, but they are "
-            "connected in another way"
+    try:
+        if not (reason := _counted(*exact, classes)):
+            if (found := _search(*exact, {}, {}, fits, _limited(as_likely))) is not None:
+                return Match(found, agree)
+            reason = (
+                "different: the mechanisms have the same sizes and probabilities, but they are "
+                "connected in another way"
+            )
+        if not _counted(*loose, classes):
+            ours, theirs = _flips(first, classes), _flips(second, classes)
+            equivalent = _limited(lambda renumber: _equivalent(ours, theirs, renumber, near))
+            if (found := _search(*loose, {}, {}, fits, equivalent)) is not None:
+                return Match(
+                    found,
+                    f"{agree}, and the observables up to products with each other and with "
+                    "detectors",
+                )
+    except _UndecidedError:
+        return Match(
+            None, "not decided: too many numberings of the detectors, or of equal faults, fit"
         )
-    if not _counted(*loose, classes):
-        ours, theirs = _flips(first, classes), _flips(second, classes)
-        try:
-            found = _search(
-                *loose, {}, {}, lambda renumber: _equivalent(ours, theirs, renumber, near)
-            )
-        except _UndecidedError:
-            return Match(
-                None,
-                "not decided: too many faults have the same detectors and different observables",
-            )
-        if found is not None:
-            return Match(
-                found,
-                f"{agree}, and the observables up to products with each other and with detectors",
-            )
     return Match(None, reason)
 
 
@@ -178,6 +189,8 @@ def protects(
     If the detectors watch only X checks or only Z checks in the whole circuit, these are enough.
     Data qubits may be in a rotated basis, with X and Z exchanged, as in circuits with CZ gates. In
     a stability experiment the observables do not act on the data qubits, and the answer says so.
+    The data qubits have to stay the same: a circuit that moves the state to other ones, such as that
+    of ``scheme="knill"``, is not right in this sense.
 
     Args:
         circuit: An experiment of any origin, with or without noise, as a stim.Circuit, a text or a
@@ -200,6 +213,10 @@ def protects(
     hx, hz = _checked(code.hx, code.hz)
     n = hx.shape[1]
     qubits = [*range(n)] if qubits is None else [*qubits]
+    if not all(isinstance(q, Integral) and q >= 0 for q in qubits):
+        raise ValueError(
+            f"qubits are the numbers of the data qubits in the circuit, not {qubits!r}"
+        )
     if len(set(qubits)) != n:
         raise ValueError(f"this code has {n} data qubits, not {len(set(qubits))}")
     if not circuit.num_observables:
@@ -416,11 +433,32 @@ def _counted(a: Faults, b: Faults, classes: dict[float, int]) -> str:
     return ""
 
 
-MOST_CHOICES = 1000  # of partners for faults with equal detectors
+MOST_CHOICES = 1000  # of partners for faults with equal detectors, and of whole numberings
 
 
 class _UndecidedError(Exception):
-    pass
+    """There are too many choices to try them all."""
+
+
+def _limited(accept: Callable[[dict[int, int]], bool]) -> Callable[[dict[int, int]], bool]:
+    """The same function, which gives up after MOST_CHOICES numberings that are not accepted."""
+    tried = 0
+
+    def limited(renumber: dict[int, int]) -> bool:
+        nonlocal tried
+        if (tried := tried + 1) > MOST_CHOICES:
+            raise _UndecidedError
+        return accept(renumber)
+
+    return limited
+
+
+def _rates(model: Model) -> dict[frozenset[int], list[float]]:
+    """The probabilities of the faults on every set of detectors, in rising order."""
+    found: dict[frozenset[int], list[float]] = defaultdict(list)
+    for (f, _), p in model.items():
+        found[f].append(p)
+    return {f: sorted(rates) for f, rates in found.items()}
 
 
 Flips = dict[tuple[frozenset[int], int], list[tuple[frozenset[int], float]]]
@@ -524,9 +562,12 @@ def _search(
     b: Faults,
     fixed_a: dict[int, int],
     fixed_b: dict[int, int],
+    fits: Callable[[dict[int, int]], bool],
     accept: Callable[[dict[int, int]], bool],
 ) -> dict[int, int] | None:
-    """A renumbering that turns a into b and is accepted."""
+    """A renumbering that turns a into b and is accepted. Parts of one that do not fit are not
+    completed.
+    """
     names: dict[Any, int] = {}
     ca, cb = _colours(a, fixed_a, names), _colours(b, fixed_b, names)
     if Counter(ca.values()) != Counter(cb.values()):
@@ -536,14 +577,16 @@ def _search(
         for d, c in colours.items():
             groups[c][side].append(d)
     several = [pair for pair in groups.values() if len(pair[0]) > 1]
+    renumber = {x[0]: y[0] for x, y in groups.values() if len(x) == 1}
+    if not fits(renumber):
+        return None
     if not several:
-        renumber = {x[0]: y[0] for x, y in groups.values()}
         moved = Counter((frozenset(renumber[d] for d in f), kind) for f, kind in a)
         return renumber if moved == Counter(b) and accept(renumber) else None
     ones, others = min(several, key=lambda pair: len(pair[0]))
     mark = -1 - len(fixed_a)  # one detector gets a colour of its own, and so must its partner
     for other in others:
-        found = _search(a, b, {**fixed_a, ones[0]: mark}, {**fixed_b, other: mark}, accept)
+        found = _search(a, b, {**fixed_a, ones[0]: mark}, {**fixed_b, other: mark}, fits, accept)
         if found is not None:
             return found
     return None

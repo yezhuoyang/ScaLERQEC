@@ -328,3 +328,116 @@ def test_what_protects_says():
     assert not protects(stim.Circuit(empty), code)
     with pytest.raises(ValueError, match="this code has 9 data qubits, not 3"):
         protects(circuit, code, [0, 1, 2])
+
+
+def test_two_circuits_without_noise_are_no_experiments():
+    """Two empty error models are equal, whatever the circuits are."""
+    a, b = codes.surface_code(3).memory(3), codes.color_code(3).memory(3)
+    for first, second, which in ((a, b, "first"), (SD6NoiseModel(0.001).apply(a), b, "second")):
+        with pytest.raises(ValueError, match=f"the {which} circuit has no noise"):
+            same_experiment(first, second)
+    assert not same_experiment(a, b, noise=SD6NoiseModel(0.001))
+    for tolerance in (-0.1, 1, "a"):
+        with pytest.raises(ValueError, match="tolerance"):
+            same_experiment(a, a, noise=SD6NoiseModel(0.001), tolerance=tolerance)
+
+
+def test_a_chain_of_near_probabilities_is_not_one_probability():
+    """Every probability is within 1 % of the next one, but the first is half of the last one."""
+    p = 0.001 * 1.009 ** np.arange(79)
+
+    def model(rates):
+        return stim.DetectorErrorModel(
+            "\n".join(f"error({x:.17g}) D{i} L0" for i, x in enumerate(rates))
+        )
+
+    other = p.copy()
+    other[[0, -1]] = p[[-1, 0]]
+    # the numbers of detectors do not matter, so an exchange of whole detectors is the same
+    assert same_experiment(model(p), model(other), tolerance=0.01)
+    # but with a second fault on each detector it matters which rates come together
+    pairs = [
+        stim.DetectorErrorModel(
+            "\n".join(
+                f"error({x:.17g}) D{i} L0\nerror({y:.17g}) D{i}"
+                for i, (x, y) in enumerate(zip(rates, p))
+            )
+        )
+        for rates in (p, other)
+    ]
+    assert same_experiment(pairs[0], pairs[0], tolerance=0.01)
+    assert not same_experiment(*pairs, tolerance=0.01)
+
+
+def test_a_missing_detector_is_noticed():
+    """Without a detector at the end, half of all errors in the last round stay unseen, and an
+    observable says what it is even so.
+    """
+    code = codes.surface_code(3)
+    lines = str(code.memory(3).flattened()).splitlines()
+    places = [i for i, line in enumerate(lines) if line.startswith("DETECTOR")]
+    refused = []
+    for i in places:
+        verdict = protects(stim.Circuit("\n".join(lines[:i] + lines[i + 1 :])), code)
+        if not verdict:
+            assert "is a DETECTOR missing?" in verdict.reason
+            refused.append(lines[i])
+    # all Z checks. The X checks say nothing about the observable Z
+    kind = [line[: line.index(")")].split(", ")[2] for line in refused]
+    assert len(refused) == sum(", 1)" in lines[i] for i in places) and {*kind} == {"1"}
+    # and all detectors of the last measurement at once
+    last = places[-4:]
+    fewer = "\n".join(line for i, line in enumerate(lines) if i not in last)
+    assert "is a DETECTOR missing?" in protects(stim.Circuit(fewer), code).reason
+
+
+def test_other_qubits_do_not_disturb():
+    """A qubit that is no data qubit is tested alone, before the experiment begins."""
+    code = codes.surface_code(3)
+    more = stim.Circuit("RX 40\nTICK\nMX 40\nDETECTOR rec[-1]\nTICK") + code.memory(3)
+    assert protects(more, code)
+
+
+def test_fewer_observables_than_logical_qubits():
+    code = codes.bicycle_code("[[72,12,6]]")
+    lines = [
+        line
+        for line in str(code.memory(2).flattened()).splitlines()
+        if "OBSERVABLE" not in line or "INCLUDE(0)" in line
+    ]
+    assert "1 of 12 logical Z operators" in str(protects(stim.Circuit("\n".join(lines)), code))
+
+
+def test_a_memory_of_logical_y():
+    """The Steane code, whose checks are all measured at once, in an eigenstate of logical Y."""
+    code = codes.color_code(3)
+    checks = " ".join(
+        "*".join(f"{letter}{q}" for q in np.flatnonzero(row)) for row in code.hx for letter in "XZ"
+    )
+    y = "*".join(f"Y{q}" for q in range(7))
+    detectors = [
+        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + back}]" for i in range(first, first + 6))
+        for first, back in ((1, 7), (2, 6))
+    ]
+    circuit = (
+        f"R 0 1 2 3 4 5 6\nMPP {checks} {y}\nTICK\nMPP {checks}\n{detectors[0]}\nTICK\n"
+        f"MPP {checks} {y}\n{detectors[1]}\nOBSERVABLE_INCLUDE(0) rec[-1] rec[-14]"
+    )
+    assert "1 logical Y operator" in str(protects(circuit, code))
+    # the same as text in a file, and with X in place of Y
+    assert "1 logical X operator" in str(protects(circuit.replace(y, y.replace("Y", "X")), code))
+
+
+@pytest.mark.parametrize("scheme", ["flag", "shor", "superdense", "steane"])
+def test_the_schemes_measure_their_code(scheme):
+    code = codes.color_code(3)
+    assert protects(code.memory(3, scheme=scheme), code)
+    # teleportation moves the state to other qubits in every round
+    assert not protects(code.memory(3, scheme="knill"), code)
+
+
+def test_what_is_no_code():
+    with pytest.raises(TypeError, match="protects compares a circuit with a code"):
+        protects(codes.surface_code(3).memory(3), "surface")
+    with pytest.raises(ValueError, match="qubits are the numbers of the data qubits"):
+        protects(codes.surface_code(3).memory(3), codes.surface_code(3), "abcdefghi")
