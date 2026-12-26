@@ -14,6 +14,7 @@ import re
 import sys
 import tempfile
 import time
+import warnings
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -32,12 +33,17 @@ def store(path: Path) -> float:
     from nbclient import NotebookClient
     from nbclient.exceptions import CellExecutionError
 
+    warnings.filterwarnings("ignore", "Proactor event loop")  # zmq on Windows, no effect here
     start = time.perf_counter()
     book = nbformat.read(path, as_version=4)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         try:
             NotebookClient(
-                book, timeout=1800, kernel_name="python3", resources={"metadata": {"path": folder}}
+                book,
+                timeout=1800,
+                kernel_name="python3",
+                resources={"metadata": {"path": folder}},
+                extra_arguments=["--log-level=ERROR"],
             ).execute()
         except CellExecutionError as error:  # it cannot be sent to another process
             raise RuntimeError(re.sub(r"\x1b\[[0-9;]*m", "", str(error))) from None
