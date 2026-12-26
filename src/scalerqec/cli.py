@@ -125,15 +125,15 @@ def _wholes(text: str) -> list[int]:
 
 
 def _selection(text: str) -> list[int | str]:
-    """Such as 0,3,8-15,L2."""
+    """Such as 0,3,8-15,L2 or flag."""
     found: list[int | str] = []
     for part in text.replace(" ", "").split(","):
         if ends := re.fullmatch(r"(\d+)-(\d+)", part):
             found += range(int(ends[1]), int(ends[2]) + 1)
-        elif re.fullmatch(r"\d+|L\d+", part):
-            found.append(part if part[0] == "L" else int(part))
+        elif re.fullmatch(r"\d+|[A-Za-z_]\w*", part):
+            found.append(int(part) if part.isdigit() else part)
         else:
-            raise argparse.ArgumentTypeError(f"{part!r} is neither a detector, such as 5 or 0-7, nor an observable, such as L0")
+            raise argparse.ArgumentTypeError(f"{part!r} is neither a detector, such as 5 or 0-7, nor a tag of detectors, such as flag, nor an observable, such as L0")
     return found
 
 
@@ -169,7 +169,7 @@ def _parser() -> argparse.ArgumentParser:
         to.add_argument("--p", type=_number, help="the strength of this noise, such as 0.001")
         if decoder:
             to.add_argument("--decoder", help="pymatching, correlated, bposd or separate_xz (default: what suits the circuit)")
-            to.add_argument("--postselect", type=_selection, help="detectors that discard a shot when they fire, and observables, such as 0-7,L1")
+            to.add_argument("--postselect", type=_selection, help="what discards a shot: detectors that fire and observables that are wrong, such as 0-7,L1, a tag of detectors, such as flag, or detectors for all of them")
 
     def files(to: argparse.ArgumentParser, details: str) -> None:
         to.add_argument("--save", metavar="FILE.json", help=details)

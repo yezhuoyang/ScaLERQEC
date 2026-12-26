@@ -176,7 +176,7 @@ DecoderName = Annotated[
 Selection = Annotated[
     list[int | str] | None,
     Field(
-        description='Post-selection: numbers of detectors that discard a shot when they fire, and names of observables, such as "L2", that discard it when they are wrong.'
+        description='Post-selection: numbers or tags of detectors that discard a shot when they fire ("detectors" means all), and names of observables, such as "L2", that discard it when they are wrong.'
     ),
 ]
 Seconds = Annotated[

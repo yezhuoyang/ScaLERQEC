@@ -138,6 +138,7 @@ for Z checks, and for both kinds at once.
 |---|---|
 | `[3, 4]` | one of the detectors 3 and 4 fires |
 | `"flag"` | any detector with this tag fires |
+| `"detectors"` | any detector fires |
 | `["L2"]` | the decoder predicts the observable 2 wrongly. This is for logical outcomes that are known beforehand, as in a distillation |
 | `more_than(1, "flag")` | more than one of the detectors with this tag fires; without a tag: of all detectors |
 | `gap_below(10)` | the decoder is not sure enough: the best explanation with another logical outcome is less than 10 dB, or 10 times, less likely than the best one |

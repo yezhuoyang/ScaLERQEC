@@ -16,7 +16,7 @@ are the better choice: `logical_error_rate`, `diagnose`, `threshold`.
 * rounds, basis: for a source that is a code.
 * noise, p: a noise model and its strength, instead of the noise in the circuit.
 * decoder: "pymatching", "correlated", "bposd" or "separate_xz". By default the one that suits the circuit.
-* postselect: numbers of detectors that discard a shot when they fire, and names of observables, such as "L2", that discard it when they are wrong.
+* postselect: numbers or tags of detectors that discard a shot when they fire ("detectors" means all), and names of observables, such as "L2", that discard it when they are wrong.
 
 Every result has a "format" with a number, which changes when a field gets another meaning. New fields can come at any time. "text" is the same in words,
 for people. Wrong input is a ValueError or an OSError whose message says what to do. docs/agents.md describes the fields.
@@ -59,6 +59,7 @@ from .inputs import _duration, _read, experiment
 from .logical import Program
 from .pages import Shown
 from .places import Places
+from .postselection import listed
 from .QEC import SD6NoiseModel, distance_bounds
 from .rare.cross_check import _distance, _side
 from .rare.failures import Sample
@@ -134,7 +135,7 @@ def _load(
         circuit, rounds, what = read_circuit(Path(source).read_text(encoding="utf-8") if here else source, rounds, basis)
         code = what if isinstance(what, CheckMatrices) else None
         if isinstance(what, Program):
-            blocks, postselect = what.parts, what.selected(circuit, postselect or ())
+            blocks, postselect = what.parts, what.selected(circuit, listed(postselect))
     else:
         if not here and "\n" not in name and name.lower().endswith((".stim", ".dem", ".py")):
             raise FileNotFoundError(f"there is no file {os.path.abspath(name)}")
@@ -164,7 +165,7 @@ def _load(
         "detectors": info["detectors"] if many else circuit.num_detectors,
         "observables": info["observables"] if many else circuit.num_observables,
     }
-    options = {"noise": model, "decoder": chosen, "postselect": tuple(postselect or ())}
+    options = {"noise": model, "decoder": chosen, "postselect": listed(postselect)}
     return _Case(circuit, options, facts, code, blocks)
 
 

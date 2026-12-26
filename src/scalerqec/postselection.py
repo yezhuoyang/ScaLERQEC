@@ -180,14 +180,15 @@ def _numbers(tag: str, circuit: str) -> list[int]:
 
 
 def detectors_with(circuit: Any, tag: str) -> list[int]:
-    """The numbers of the detectors that have this word in their tag, such as "flag" in ``DETECTOR[flag](3, 0, 1, 0) rec[-1]``. The circuit is one of Stim, or its text."""
+    """The numbers of the detectors that have this word in their tag, such as "flag" in ``DETECTOR[flag](3, 0, 1, 0) rec[-1]``. The word "detectors" means all of them.
+    The circuit is one of Stim, or its text."""
 
     def walk(lines: Iterator[str]) -> tuple[int, NDArray[np.int64]]:
         """The number of detectors up to the end of the block, and those with the tag."""
         count, found = 0, [np.empty(0, np.int64)]
         for line in lines:
             if match := re.match(r"\s*DETECTOR(?:\[([^\]]*)\])?", line):
-                if tag in (match[1] or "").split():
+                if tag == "detectors" or tag in (match[1] or "").split():
                     found.append(np.array([count]))
                 count += 1
             elif match := re.match(r"\s*REPEAT(?:\[[^\]]*\])?\s+(\d+)", line):

@@ -122,6 +122,8 @@ def test_ler_tells_how_far_to_trust_it():
     assert tasks.ler(coins(0.1, 0.2), below=0.2)["below"]["holds"] is False
     rounds = tasks.ler("surface_code(3)", **SMALL)
     assert rounds["per_round"] == pytest.approx(rounds["ler"] / 3, rel=0.01) and rounds["experiment"]["rounds"] == 3 and "per round" in rounds["text"]
+    for every in "detectors", ["detectors"]:
+        assert tasks._load("surface_code(3)", rounds=3, noise="SD6", p=0.001, postselect=every).options["postselect"] == ("detectors",)
     chosen = tasks.ler("surface_code(3)", postselect=[*range(17)], **SMALL)
     assert chosen["experiment"]["postselect"][-1] == "and 7 more" and 0.5 < chosen["kept"] < 1 and chosen["ler"] < 0.001
     for wrong in 0, 1, -3:

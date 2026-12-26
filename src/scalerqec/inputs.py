@@ -41,7 +41,7 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         decoder: See `scalerqec.decoding.Decoder`. None: PyMatching if it suits the circuit (with correlations if there are
             heralds of erasures), else BP+OSD, as for color codes and qLDPC codes.
         postselect: What discards a shot, one of these or a list: the number of a detector (in a list), if it fires; the tag of some detectors, such
-            as "flag", if any of them fires; the name of an observable, such as "L2", if the decoder predicts it wrongly; a function of the detection events
+            as "flag", if any of them fires; "detectors" for all of them; the name of an observable, such as "L2", if the decoder predicts it wrongly; a function of the detection events
             (bool array shots x detectors) that returns one bool for every shot, if it is True; or a condition of `scalerqec.postselection`, such as
             more_than(1, "flag") or gap_below(10), if the decoder is not sure enough. The logical error rate is that of the other shots, for the other
             observables, and `kept` in the answer is their share.

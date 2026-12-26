@@ -75,7 +75,7 @@ def test_exit_codes_for_pipelines(run, monkeypatch):
 @pytest.mark.parametrize(("arguments", "said"), [
     ([], "COMMAND. See: scalerqec --help"), (["fly"], "invalid choice: 'fly'"), (["ler"], "SOURCE. See: scalerqec ler --help"), (["ler", "nowhere.stim"], "there is no file"),
     (["ler", "surface_code(3)", "--p", "much"], "'much' is no number"), (["ler", "surface_code(3)", "--rounds", "2.5"], "'2.5' is no whole number"), (["ler", "surface_code(3)", "--p", "0.1"], "p needs a noise model"),
-    (["ler", "surface_code(3)", "--rounds", "3"], "the circuit has no noise"), (["ler", "open('x')", *MEMORY], "unknown function 'open'"), (["ler", "surface_code(3)", "--postselect", "a"], "'a' is neither a detector"),
+    (["ler", "surface_code(3)", "--rounds", "3"], "the circuit has no noise"), (["ler", "open('x')", *MEMORY], "unknown function 'open'"), (["ler", "surface_code(3)", "--postselect", "3-"], "'3-' is neither a detector"), (["ler", "surface_code(3)", *MEMORY, "--postselect", "a"], "no detector of the circuit has this tag"),
     (["compare", "surface_code(3)", *MEMORY], "2 to 20 variants"), (["compare", "surface_code(3)", "surface_code(3); p=x", *MEMORY], "p in the variant"),
     (["report", "nowhere.json"], "No such file"), (["report", "x.json", "--what-if", "CX"], "'CX' is not like CX=0.5"), (["skill", "nothing"], "unknown topic 'nothing'"),
     (["diagnose", "surface_code(3)", *MEMORY, "--html", "a.pdf"], "must end in .html"), (["ler", "surface_code(3)", *MEMORY, "--basis", "Y"], "invalid choice: 'Y'"),
@@ -103,6 +103,7 @@ def test_variants():
     }
     program = "p = Program(); a = p.block(surface_code(3)); p.idle(3)"
     assert cli._variant(f"{program}; noise=SD6; p=0.1") == {"source": program, "noise": "SD6", "p": 0.1}
+    assert cli._selection("flag, 7") == ["flag", 7]
     assert cli._variant("rounds=5;postselect=0-2,L1; noise=NoiseModel(p, p_idle=0)") == {
         "rounds": 5,
         "postselect": [0, 1, 2, "L1"],

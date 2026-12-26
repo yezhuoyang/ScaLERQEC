@@ -224,6 +224,8 @@ def test_all_ways_to_say_what_is_discarded():
     assert listed([5, "L1", a, 2, three_or_more])[:4] == (5, 2, "L1", a) and listed("flag") == ("flag",) and listed(a) == (a,) and listed(()) == ()
     assert resolved(["flag", 2, 7, b], tagged) == (2, 7, *(x for x in detectors_with(tagged, "flag") if x not in (2, 7)), b)
     assert resolved("flag", tagged) == tuple(detectors_with(tagged, "flag")) and len(detectors_with(tagged, "flag")) >= 3
+    assert resolved("detectors", text) == tuple(range(SURFACE.num_detectors)) and resolved(["detectors", "L0"], text)[-1] == "L0"
+    assert detectors_with("REPEAT 3 {\nDETECTOR rec[-1]\nDETECTOR[flag] rec[-2]\n}\nDETECTOR rec[-1]", "detectors") == [*range(7)]
     assert [str(x) for x in (a, b, more_than(2), more_than(0, "flag"), more_than(1, [3, 4, 5]), Discard(three_or_more, name="three"))] == [
         "the condition three_or_more", "a gap below 10 dB", "more than 2 of the detectors", 'more than 0 of the detectors with the tag "flag"', "more than 1 of 3 detectors", "three"]  # fmt: skip
     assert repr(b) == "<Discard: a gap below 10 dB>"

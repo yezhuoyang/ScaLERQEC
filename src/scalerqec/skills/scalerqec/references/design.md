@@ -119,7 +119,7 @@ than `pymatching` if there are Y errors. A decoder of your own is a class with `
 
 ## Post-selection
 
-`--postselect 0-7,L1` discards a shot if one of the detectors 0 to 7 fires, or if the observable L1 is wrong after the correction. Use it for preparations that can be
+`--postselect 0-7,L1` discards a shot if one of the detectors 0 to 7 fires, or if the observable L1 is wrong after the correction. `--postselect flag` means all detectors with this tag, and `--postselect detectors` all of them. Use it for preparations that can be
 repeated. In a program, `p.postselect("detectors")` does it for everything so far. The logical error rate is that of the other shots, `kept` is their part: always
 report both. Post-selecting on all detectors of a long memory is no design, because hardly any shot is kept.
 

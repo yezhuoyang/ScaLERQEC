@@ -14,7 +14,7 @@ import stim
 from scalerqec import logical_error_rate
 
 circuit = stim.Circuit.from_file("stimprograms/cultivation/unitary_d3_p0.001.stim")
-print(logical_error_rate(circuit, postselect=range(circuit.num_detectors)))
+print(logical_error_rate(circuit, postselect="detectors"))
 ```
 
 | circuit | sampled by the authors | core seconds | exact | errors that this predicts |
@@ -45,7 +45,7 @@ what is changed. Stim cannot read T gates, ScaLERQEC can:
 ```python
 from scalerqec import logical_error_rate
 
-print(logical_error_rate("stimprograms/cultivation/unitary_t_d3_p0.001.stim", postselect=range(20)))
+print(logical_error_rate("stimprograms/cultivation/unitary_t_d3_p0.001.stim", postselect="detectors"))
 ```
 
 The last column has the exact values of [arXiv:2609.18922](https://arxiv.org/abs/2609.18922), which were found in another way.
