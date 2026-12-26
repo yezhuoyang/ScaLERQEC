@@ -149,9 +149,9 @@ VIEWS.diagnosis = (DATA, root) => {
       for (const d of fired) for (const q of homeOf(d)) svg.append(shape(q, (hit.has(q.id) ? 1.5 : 1.02) * r, { fill: "var(--three)", stroke: "var(--surface)", "stroke-width": 0.12 * r, class: "mark", ...hover(() => [`Detector ${d.id} fires`, `round ${d.round}`, `coordinates ${d.coordinates.join(", ")}`]) }));
       x.faults.forEach((f, i) => { if (f.qubits.length > 1) { const [a, b] = f.qubits.map((q) => byId.get(q)); if (a && b) svg.append(s("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: "var(--two)", "stroke-width": 0.28 * r })); }
         f.qubits.forEach((q, k) => f.pauli[k] === "I" || names.set(q, [...(names.get(q) || []), [f, i, f.pauli ? f.pauli[k] : "!"]])); });
-      for (const [q, some] of names) { const at = byId.get(q); if (!at) continue;
+      for (const [q, some] of names) { const at = byId.get(q), size = ([0, 0.95, 0.72, 0.52][some.length] || 0.4) * r; if (!at) continue;
         svg.append(s("circle", { cx: at.x, cy: at.y, r: 1.02 * r, fill: "var(--two)", stroke: "var(--surface)", "stroke-width": 0.12 * r, class: "mark", ...hover(() => [`Qubit ${q}`, ...some.map(([f, i]) => `${i + 1}: ${f.text}`)]) }),
-          s("text", { x: at.x, y: at.y + 0.33 * r, "text-anchor": "middle", style: `font-size:${([0, 0.95, 0.72, 0.52][some.length] || 0.4) * r}px;fill:#fff;font-weight:650`, text: some.map(([, i, letter]) => (KIND === "Detector" ? i + 1 : letter + index(i))).join(KIND === "Detector" ? "," : "") })); }
+          size * scale < 6 ? "" : s("text", { x: at.x, y: at.y + 0.33 * r, "text-anchor": "middle", style: `font-size:${size}px;fill:#fff;font-weight:650`, text: some.map(([, i, letter]) => (KIND === "Detector" ? i + 1 : letter + index(i))).join(KIND === "Detector" ? "," : "") })); }
     };
     const [svg] = qubitMap({ values: () => 0, overlay, block, tall: 430, tipOf: (q) => [`Qubit ${q.id}`, q.role] });
     const list = DATA.patterns.map((q, i) => h("button", { class: "pattern", "aria-pressed": String(i === state.pattern), onclick: () => again({ pattern: i, example: 0 }) }, h("span", { class: "share", text: percent(q.share) }), h("span", { text: mix(q.kinds) }),

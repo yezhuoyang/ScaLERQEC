@@ -6,7 +6,7 @@ A logical error rate says how good a design is. It does not say why, or what to 
 from scalerqec import SI1000NoiseModel, codes, diagnose
 
 circuit = codes.surface_code(7).memory(7, common_readout=True)   # SI1000 needs it: see noise_models.md
-report = diagnose(circuit, noise=SI1000NoiseModel(0.001), seconds=30)
+report = diagnose(circuit, noise=SI1000NoiseModel(0.002), seconds=30)
 print(report)                          # a summary in words and numbers
 report.save("report.html")             # an interactive page: one file that needs nothing else, for any browser
 report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good

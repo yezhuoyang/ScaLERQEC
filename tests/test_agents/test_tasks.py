@@ -19,6 +19,7 @@ from scalerqec import (
     logical_error_rate,
     tasks,
 )
+from scalerqec.equivalence import Match
 from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
 
 SMALL = dict(rounds=3, noise="SD6", p=0.002)
@@ -875,6 +876,15 @@ def test_check_does_not_invent_missing_detectors():
     ):
         found = tasks.check(source, noise="SD6", p=0.001)
         assert found["ok"] and "missing_detectors" not in found, source
+
+
+def test_check_says_that_a_comparison_was_not_decided(monkeypatch):
+    """This is no "different"."""
+    monkeypatch.setattr(tasks, "same_experiment", lambda a, b: Match(None, "not decided: too many"))
+    result = tasks.check("surface_code(3)", rounds=2, same_as="surface_code(3).memory(2)")
+    assert result["problems"] == [
+        "Is it the same experiment as surface_code(3).memory(2)? not decided: too many."
+    ]
 
 
 def test_qubits_that_nothing_uses_do_not_count(folder):

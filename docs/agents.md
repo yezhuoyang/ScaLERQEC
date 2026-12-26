@@ -37,7 +37,7 @@ If the client does not find the command, give its whole path: `where scalerqec` 
 
 | Tool | What it does |
 |---|---|
-| `check_circuit` | is this circuit the experiment that is meant? |
+| `check_circuit` | is this circuit the experiment that is meant, does it have the distance of its code, and if not, which gates are in a bad order? |
 | `logical_error_rate` | how often it fails, with an error bar and a check |
 | `diagnose` | why it fails: findings, error budget, patterns of faults |
 | `report` | details of a diagnosis, and "what if this noise were weaker?" |

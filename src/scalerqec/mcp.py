@@ -692,8 +692,9 @@ async def check_circuit(
 
     Use it first for every circuit that you wrote or changed: it takes seconds.
 
-    It looks for random detectors, missing noise and an unsuitable decoder, and compares the
-    distance of the circuit with that of the code. "ok" is false if there are "problems".
+    It looks for random and missing detectors, missing noise and an unsuitable decoder. With code, it
+    compares the distance of the circuit with that of the code, and names the ancillas whose gates
+    have a bad order. "ok" is false if there are "problems".
     """
     return await RUNS.run(
         context,

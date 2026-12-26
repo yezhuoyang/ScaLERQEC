@@ -26,7 +26,7 @@ const plain = (x) => number(x, 4).replace(/(\.\d*?)0+(?=\D|$)/, "$1").replace(/\
 const percent = (x) => { const y = 100 * x; return `${Math.abs(y) >= 9.95 ? y.toFixed(0) : Math.abs(y) >= 0.95 ? y.toFixed(1) : Number(y.toPrecision(1))}\u00a0%`; };
 const plural = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
-const capital = (text) => text[0].toUpperCase() + text.slice(1).replaceAll("+-", "±").replace(/([^.?])$/, "$1.");
+const capital = (text) => text[0].toUpperCase() + text.slice(1).replaceAll("+-", "±").replaceAll("chi^2", "χ²").replace(/([^.?])$/, "$1.");
 const mix = (kinds) => Object.entries(kinds).map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(" + ");
 
 /* Colours: one hue from the surface to the strongest step */

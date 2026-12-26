@@ -1584,7 +1584,8 @@ def check(
         )
         result["code"] = {"right": bool(verdict), "reason": verdict.reason}
         if not verdict and not random:
-            problems.append(f"The circuit is no memory of {code}: {verdict.reason}.")
+            end = "" if verdict.reason.endswith("?") else "."
+            problems.append(f"The circuit is no memory of {code}: {verdict.reason}{end}")
         case.code = (case.code or wanted) if verdict else None
     if works:
         _look(case, result, distance)
@@ -1597,7 +1598,9 @@ def check(
             other.options["noise"] = case.options["noise"]
         match = same_experiment(case.noisy(), other.noisy())
         result["same_as"] = {"same": bool(match), "reason": match.reason}
-        if not match:
+        if match.reason.startswith("not decided"):
+            problems.append(f"Is it the same experiment as {_title(same_as)}? {match.reason}.")
+        elif not match:
             problems.append(
                 f"It is not the same experiment as {_title(same_as)}: "
                 f"{match.reason.removeprefix('different: ')}."
