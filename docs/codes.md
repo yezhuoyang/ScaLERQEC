@@ -63,6 +63,8 @@ print(code, code.distance_bounds())           # (6, 6): the distance is 6
 perfect last round, `common_readout` if all ancillas are measured together, `detectors="Z"` to decode one type of errors alone, and
 `schedule` for the order of the gates. `codes.with_cz(circuit)` writes the same circuit with CZ and H gates.
 `code.stability(rounds)` is a stability experiment (arXiv:2204.13834).
+`scheme="flag"`, `"shor"`, `"superdense"`, `"steane"` or `"knill"` measures the checks with flags, cat states, pairs of ancillas or encoded blocks instead of
+one ancilla for each: [schemes.md](schemes.md) compares them, and shows how to write your own and how to discard shots.
 
 A memory in the basis `"Z"` shows the errors that flip logical Z, one in the basis `"X"` those that flip logical X. Many papers on qLDPC
 codes give the rate at which a block of all k logical qubits fails in either way. That is the basis `"XZ"`: every logical qubit is entangled

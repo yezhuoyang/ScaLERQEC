@@ -92,7 +92,7 @@ the limits of a 95 % interval, `result.reason` says why the method was chosen, a
 | `p=0.001` or `noise=...` | uniform depolarizing noise of this strength (`SIDNoiseModel(0.001)`), or a noise model, in place of the noise in the circuit. By default the circuit's own noise counts |
 | `rel_err=0.05, seconds=60` | stop at a standard error of 5 %, or after a minute |
 | `decoder` | `"pymatching"`, `"bposd"`, a sinter decoder, a function that builds a decoder from a detector error model, or an object with a `decode_batch` method. By default PyMatching if it suits the circuit, otherwise the BP+OSD decoder of this package. A decoder of your own should always give the same answer for the same detectors. If it does not, ScaLER notices this and uses plain Monte Carlo |
-| `postselect=[...]` | detectors that discard a shot when they fire, and observables (`"L2"`) that discard it when they are wrong after correction |
+| `postselect=...` | what discards a shot: detectors that fire (`[3, 4]`, or a tag such as `"flag"`), observables (`"L2"`) that are wrong after correction, a function of the detection events, or `gap_below(10)`, if the decoder is not sure. `result.kept` is the share of the other shots, with its interval |
 | `scales=(1, 0.5, 0.1)` | the same circuit with weaker noise, from the same samples: `result.at(0.1)` |
 | `method="ladder"` | your choice instead of the automatic one |
 
@@ -273,6 +273,7 @@ and the result agrees with the closed form. [docs/leakage.md](docs/leakage.md) l
 | Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |
 | The S-curve: what it is, and how far to trust an extrapolation | [docs/scurve.md](docs/scurve.md) |
 | Code families, noise models of your own, thresholds, and how to check an experiment | [docs/codes.md](docs/codes.md) |
+| Measuring checks with flags, cat states or encoded blocks, your own gadgets, and post-selection | [docs/schemes.md](docs/schemes.md) |
 | StabIR: codes, syndrome extraction and circuits | [docs/qstabir_noise_and_schemes.md](docs/qstabir_noise_and_schemes.md) |
 | Noise models: exact rules and examples | [docs/noise_models.md](docs/noise_models.md) |
 | Polynomials P_L(p) with a certified error | [docs/general_noise_usage.md](docs/general_noise_usage.md) |
