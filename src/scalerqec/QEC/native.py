@@ -118,7 +118,7 @@ def _translate(circuit: stim.Circuit, frames: _Frames) -> stim.Circuit:
             raise ValueError(f"with_cz expects a circuit without noise, not {op}. Apply the noise model afterwards.")
         if any(t.is_measurement_record_target or t.is_sweep_bit_target for t in op.targets_copy()):
             raise ValueError(f"with_cz cannot translate an operation that a measurement controls: {op}")
-        ideal = op.tag == "ideal"
+        ideal = "ideal" in op.tag.split()
         for group in op.target_groups():
             qubits = [t.value for t in group if t.is_qubit_target or t.pauli_type != "I"]
             if op.name in ("CX", "XCZ"):

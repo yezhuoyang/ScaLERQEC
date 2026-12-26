@@ -52,6 +52,9 @@ M 0 1 2
 `apply` returns a new circuit and keeps all noise that is already there. So apply a model once, to a
 circuit without noise (`circuit.without_noise()` removes it).
 
+Circuits with T gates are fine, too. A `stim.Circuit` cannot have the instruction `T`, but it can have the tags `S[T]` and `S_DAG[T]`, which all functions of this package read as T gates. In a text or a file for
+`logical_error_rate(text, noise=...)`, write `T 0 1` and `T_DAG 2` if you like. An operation with the tag `ideal`, such as `MPP[ideal] X0*X1` or `S[T ideal] 0`, gets no noise, and nothing is idle while it happens. This is for the perfect measurement at the end of a test.
+
 | Class | Purpose | Source |
 |---|---|---|
 | `SD6NoiseModel(p)` | "standard circuit-level depolarizing noise" | arXiv:2108.10457 |

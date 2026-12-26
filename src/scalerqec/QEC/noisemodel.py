@@ -25,7 +25,7 @@ Published models: :class:`SD6NoiseModel`, :class:`SI1000NoiseModel` and
 uniform depolarizing noise. :class:`CustomNoiseModel` takes any channels, for example biased
 ones. ``docs/noise_models.md`` has the exact rules and examples.
 
-An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model.
+An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model. A tag can have several words.
 Its qubits are not idle, and a time step with nothing else has no idle noise. A qubit with
 nothing but such instructions is a perfect reference: it never has idle noise.
 """
@@ -116,6 +116,10 @@ def _pieces(text):
     return pieces
 
 
+def _is_ideal(op):
+    return "ideal" in op.tag.split()
+
+
 def _operands(circuit):
     """All qubits with at least one operation that is not ideal. These are the qubits that can idle: one that has nothing but
     ideal operations is a perfect reference."""
@@ -123,7 +127,7 @@ def _operands(circuit):
     for op in circuit:
         if isinstance(op, stim.CircuitRepeatBlock):
             found |= _operands(op.body_copy())
-        elif _is_operation(op) and op.tag != "ideal":
+        elif _is_operation(op) and not _is_ideal(op):
             found.update(q for *_, qubits in _pieces(str(op)) for q in qubits)
     return found
 
@@ -260,7 +264,7 @@ class _Model:
                 if not _is_operation(op):
                     _append(noisy, op)
                     continue
-                pieces = _pieces(str(op))
+                pieces, ideal = _pieces(str(op)), _is_ideal(op)
                 for kind, size, targets, used in pieces:
                     gate = op
                     if len(pieces) > 1:
@@ -268,16 +272,16 @@ class _Model:
                         gate = stim.CircuitInstruction(
                             op.name, targets, args, tag=op.tag
                         )
-                    if op.tag != "ideal" and self._splits(kind):
+                    if not ideal and self._splits(kind):
                         # There is no published channel for a rotation of three or more
                         # qubits. Charge the gates that Stim replaces it by.
                         noisy += walk(_circuit([gate]).decomposed())
                         continue
-                    if op.tag != "ideal":  # an ideal operation takes no time
+                    if not ideal:  # an ideal operation takes no time
                         reused.update(now.timed.intersection(used))
                         now.timed.update(used)
                     now.busy.update(used)
-                    if op.tag == "ideal" or kind == FEEDBACK:
+                    if ideal or kind == FEEDBACK:
                         _append(noisy, gate)
                         continue
                     now.names.update((op.name, *_CLASSES[kind]))

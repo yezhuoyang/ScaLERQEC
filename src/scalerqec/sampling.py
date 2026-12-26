@@ -24,10 +24,23 @@ import stim
 from . import _engine
 
 CircuitLike: TypeAlias = stim.Circuit | str | os.PathLike[str]
+# A stim.Circuit cannot have T gates, so it has S gates with the tag "T" in their place, as in other simulators. A tag can have more words.
+TAGGED = re.compile(r"(?mi)^(\s*)(?:S|SQRT_Z)(_DAG)?\[T(?: ([^\]]*))?\]")
+PLAIN = re.compile(r"(?m)^(\s*)T(_DAG)?(?:\[([^\]]*)\])?(?=\s)")
 
 
 def circuit_text(circuit: CircuitLike) -> str:
-    """The text of a circuit given as a stim.Circuit, as text, or as the path of a file."""
+    """The text of a circuit given as a stim.Circuit, as text, or as the path of a file. ``S[T]`` in it becomes ``T``."""
+    text = _written(circuit)
+    return TAGGED.sub(lambda m: f"{m[1]}T{m[2] or ''}" + f"[{m[3]}]" * bool(m[3]), text) if "[T" in text or "[t" in text else text
+
+
+def for_stim(text: str) -> str:
+    """The same text with ``S[T]`` in place of every ``T``, so that Stim can read it."""
+    return PLAIN.sub(lambda m: f"{m[1]}S{m[2] or ''}[T" + f" {m[3]}" * bool(m[3]) + "]", text)
+
+
+def _written(circuit: CircuitLike) -> str:
     if isinstance(circuit, stim.Circuit):
         return "\n".join(_lines(circuit))
     if not isinstance(circuit, (str, os.PathLike)):

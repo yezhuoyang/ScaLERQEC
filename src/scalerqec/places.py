@@ -93,7 +93,7 @@ class Places:
             measures: list[tuple[int, ...]] = []
             for number, op in step:
                 tick_of[number], data = tick, stim.gate_data(op.name)
-                if op.tag == "ideal" or data.is_noisy_gate and not data.produces_measurements:  # perfect ends of an experiment are not part of the rounds
+                if "ideal" in op.tag.split() or data.is_noisy_gate and not data.produces_measurements:  # perfect ends of an experiment are not part of the rounds
                     self.records += [(tuple(t.value for t in group), now) for group in op.target_groups()] * data.produces_measurements
                     continue
                 name = op.name if not data.produces_measurements and not data.is_reset else "readout and reset" if data.produces_measurements and data.is_reset else "readout" if data.produces_measurements else "reset"

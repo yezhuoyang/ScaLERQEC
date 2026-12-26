@@ -19,12 +19,12 @@ from .decoding import Decoder, error_model_circuit
 from .logical import Program
 from .postselection import listed
 from .rare.experiment import Experiment
-from .sampling import circuit_text
+from .sampling import circuit_text, for_stim
 
 LARGEST = 2e7  # operations: 200 bytes each, so 4 GB, and 5 microseconds, so 100 s
 FEWER = "Use fewer rounds: the logical error rate per round does not change after a few times d of them"
-# What other simulators take for leakage, T gates or rotations, and Stim for nothing or for a Clifford gate.
-TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|(?:S|S_DAG|SQRT_Z|SQRT_Z_DAG)\[T\]|I\[(?:R_|U)[^]]*\])")
+# What other simulators take for leakage or rotations, and Stim for nothing. (S[T] is a T gate here, too.)
+TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
 
 
 def experiment(source: Any, p: float | None = None, *, noise: Any = None, decoder: Any = None, postselect: Any = (), workers: int = 1, **options: Any) -> Experiment:
@@ -68,7 +68,10 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         if model:
             raise ValueError("an error model contains its noise: p and noise can only be given with a circuit")
         if isinstance(source, str):
-            raise ValueError("noise models know only the instructions of Stim: write the noise into this circuit")
+            try:
+                source = stim.Circuit(for_stim(source))
+            except ValueError:
+                raise ValueError("noise models know only T gates and the instructions of Stim: write the noise into this circuit") from None
     if model:
         said, observables = "the errors of the model", source.num_observables
         size = max(_length(source), 4 * source.num_detectors, observables)  # a detector needs 600 to 800 bytes
@@ -84,8 +87,10 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         except ValueError as error:
             raise ValueError(f"{error}. {FEWER}" if "too large" in str(error) else str(error)) from None
         size, observables = info["operations"], info["observables"]
+        if not info["clifford"]:
+            source = text
         if tagged := TAGGED.search(text):
-            hint = f"{tagged[1]} does only what Stim does with it, because tags mean nothing here: write LEAKAGE(p), T or R_X(a) for leakage and rotations"
+            hint = f"{tagged[1]} does only what Stim does with it, because this tag means nothing here: write LEAKAGE(p) or R_X(a) for leakage and rotations"
     if not observables:
         raise ValueError("there is no logical observable, so nothing can fail: " + ("add L0 to the errors that flip it" if model else "say with OBSERVABLE_INCLUDE which measurements give the logical outcome"))
     if size > LARGEST:
@@ -132,7 +137,7 @@ def _extended(circuit: str, decoder: Any, postselect: tuple, workers: int, optio
     if e.total_rate == 0:  # LEAKAGE(0) and the like are noise, and so is a small rotation, but not T
         ideal = leakage._without_small_rotations(leakage.noiseless(circuit))
         if [line[1:] for line in leakage._instructions(circuit)] == [line[1:] for line in leakage._instructions(ideal)]:
-            raise ValueError("the circuit contains no noise: write it into the circuit, such as X_ERROR(0.001) or LEAKAGE(0.001), because noise models know only the instructions of Stim")
+            raise ValueError("the circuit contains no noise: write it into the circuit, such as X_ERROR(0.001) or LEAKAGE(0.001), because noise models know only T gates and the instructions of Stim")
     return e
 
 

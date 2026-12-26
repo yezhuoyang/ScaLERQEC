@@ -59,7 +59,7 @@ The circuit is a text in the language of Stim with these additions. They are tho
 | `LEAKAGE_INTERACTION(x, y, z, s) a b ...` | For every pair: if a has leaked and b has not, b gets an X, Y or Z error with these probabilities. Independently of this error, it leaks with probability s, too. Write `a b b a` for both directions. |
 | `LEVEL_TRANSITION[name] q ...` | Jumps between the levels, with the probabilities in `transitions={name: matrix}`. |
 | `HERALD_LEAKAGE_EVENT q ...` | A measurement result for each qubit: 1 if it has leaked. |
-| `T`, `T_DAG`, `R_X(a)`, `R_Y(a)`, `R_Z(a)`, `R_XX(a)`, `R_YY(a)`, `R_ZZ(a)`, `TPP`, `TPP_DAG`, `R_PAULI(a)` | exp(−iπaP/2) for a Pauli operator P. So a = 1/4 is a T gate, a = 1/2 a Clifford gate, a = 1 is P itself. `TPP X0*Z1` and `R_PAULI(0.1) X0*Z1` name P. |
+| `T`, `T_DAG`, `R_X(a)`, `R_Y(a)`, `R_Z(a)`, `R_XX(a)`, `R_YY(a)`, `R_ZZ(a)`, `TPP`, `TPP_DAG`, `R_PAULI(a)` | exp(−iπaP/2) for a Pauli operator P. So a = 1/4 is a T gate, a = 1/2 a Clifford gate, a = 1 is P itself. `TPP X0*Z1` and `R_PAULI(0.1) X0*Z1` name P. `S[T]` and `S_DAG[T]` are T gates, too, so a `stim.Circuit` can have them. |
 | `CH`, `CCX`, `CCZ` | Controlled H, Toffoli, and CCZ. |
 
 The rules:
@@ -226,6 +226,10 @@ two errors was wrong, but this cannot exclude that one in 60,000 is, and at so l
 learns from the failures that it meets, and nearly all of them have three errors. `ladder` and `splitting` have a hard time,
 because one more error mostly causes an alarm. For the second row, `splitting` gave 3.49(2)e-8 with a warning that failures of
 fewer than three errors could add as much again, and `ladder` 1.3e-8 with an upper limit of 4.8e-7.
+
+### Magic state cultivation
+
+If every detector discards the shot, there is a better method for circuits with T gates, `sectors`. It reaches error rates such as 3e-9 in a minute: see [cultivation.md](cultivation.md).
 
 ## What makes the results trustworthy
 

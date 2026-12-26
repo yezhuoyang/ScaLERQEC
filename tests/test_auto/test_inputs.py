@@ -15,6 +15,7 @@ from scalerqec.decoding import Decoder, error_model_circuit
 from scalerqec.postselection import gap_below, more_than
 from scalerqec.QEC import hypergraph_product
 from scalerqec.rare import Exact, Experiment, monte_carlo
+from scalerqec.sampling import circuit_text, for_stim
 
 from ..test_rare.small import Quiet, repetition
 from .test_decision import agrees
@@ -180,7 +181,7 @@ BAD = {  # arguments, exception, what the sentence must contain
     "a condition that counts": ([NOISY], TypeError, r"the condition <lambda> must return one bool for every shot, so an array of shape \(\d+,\) here, not int64", {"postselect": lambda events: events.sum(axis=1)}),
     "a condition for one shot": ([NOISY], TypeError, "must return one bool for every shot", {"postselect": lambda events: bool(events.any())}),
     "a condition that compares shots": ([NOISY], TypeError, "must judge every shot by itself", {"postselect": lambda events: np.arange(len(events)) > 3}),
-    "a gap for BP+OSD": ([NOISY], ValueError, 'only plain matching knows the gap .* and here BP\\+OSD decodes: use decoder="pymatching"', {"decoder": "bposd", "postselect": gap_below(10)}),
+    "a gap for correlated matching": ([NOISY], ValueError, 'only plain matching and BP\\+OSD know the gap .* and here PyMatching with correlations decodes: use decoder="pymatching" or "bposd"', {"decoder": "correlated", "postselect": gap_below(10)}),
     "wrong observable": ([NOISY], ValueError, "does not exist", {"postselect": ["L7"]}),
     "the same observable twice": ([NOISY], ValueError, "each of them once", {"postselect": ["L0", "L0"]}),
     "a mask of bools": ([NOISY], ValueError, r"no mask: np\.flatnonzero\(mask\)", {"postselect": [True, False, True, False, False, False]}),
@@ -250,14 +251,33 @@ def test_the_answer_says_what_the_post_selection_keeps():
 
 
 def test_what_other_simulators_read_in_a_tag():
-    """Stim ignores tags. So I_ERROR[LEAKAGE:0.1] does nothing and S[T] is S, and this package, which has leakage and T gates, must say so."""
-    for line in ("I_ERROR[LEAKAGE:0.1] 0", "I_ERROR(0.1) 0", "II_ERROR[LEAKAGE] 0 1", "S[T] 0", "S_DAG[T] 0", "I[R_X(theta=0.2*pi)] 0"):
+    """Stim ignores tags. So I_ERROR[LEAKAGE:0.1] does nothing, and this package, which has leakage, must say so."""
+    for line in ("I_ERROR[LEAKAGE:0.1] 0", "I_ERROR(0.1) 0", "II_ERROR[LEAKAGE] 0 1", "I[R_X(theta=0.2*pi)] 0"):
         name = line.split(" ")[0].split("(0.1)")[0]
         answer = logical_error_rate(bit(f"X_ERROR(0.1) 0\n{line}"))
-        assert answer.ler == pytest.approx(0.1) and [w for w in answer.warnings if w.startswith(f"{name} does only what Stim does") and "LEAKAGE(p), T or R_X(a)" in w]
+        assert answer.ler == pytest.approx(0.1) and [w for w in answer.warnings if w.startswith(f"{name} does only what Stim does") and "LEAKAGE(p) or R_X(a)" in w]
     assert logical_error_rate(bit("X_ERROR[mine](0.1) 0\nS[of a magic state] 0\nS 0\nI 0")).warnings == ()
-    with pytest.raises(ValueError, match=r"observable L0 is random even without noise.* By the way, S\[T\] does only what Stim does"):
-        logical_error_rate("RX 0\nX_ERROR(0.1) 0\nS[T] 0\nS[T] 0\nS_DAG 0\nMX 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+    with pytest.raises(ValueError, match=r"observable L0 is random even without noise.* By the way, I\[R_X\(0.5\)\] does only what Stim does"):
+        logical_error_rate("R 0\nX_ERROR(0.1) 0\nI[R_X(0.5)] 0\nMX 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+
+
+@pytest.mark.parametrize("noise", [None, SD6NoiseModel(0.01)], ids=["in the circuit", "of a model"])
+def test_t_gates_as_tags(noise):
+    """Stim has no T gate. It reads S[T] as S, other simulators as T, and so does this package, in a stim.Circuit, too. Two of them are one S."""
+    text = f"RX 0\nTICK\n{'' if noise else 'Z_ERROR(0.1) 0'}\nT 0\nTICK\nT[late] 0\nTICK\nS_DAG[T ideal] 0\nS_DAG[T] 0\nTICK\nMX 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    circuit = stim.Circuit(for_stim(text))
+    assert for_stim(str(circuit)) == str(circuit) and str(circuit).count("[T") == 4 and circuit_text(circuit).split("\n")[-5:-3] == ["T_DAG[ideal] 0", "T_DAG 0"]
+    answers = [logical_error_rate(x, noise=noise, seconds=2, rel_err=None) for x in (text, circuit)]
+    clifford = logical_error_rate(text.replace("T[late]", "S").replace("T_DAG", "S_DAG").replace("S_DAG[T ideal] 0", "").replace("\nT 0", "").replace("S_DAG[T]", "S_DAG"), noise=noise)
+    for answer in answers:
+        assert answer.ler == pytest.approx(0.1 if noise is None else answers[0].ler, abs=5 * answer.std_err + 1e-12) and not answer.warnings
+    assert clifford.ler <= answers[0].ler + 5 * answers[0].std_err
+
+
+@pytest.mark.parametrize("line", ["R_X(0.1) 0", "LEAKAGE(0.1) 0"])
+def test_what_noise_models_do_not_know(line):
+    with pytest.raises(ValueError, match="noise models know only T gates.*write the noise into this circuit"):
+        logical_error_rate(bit(line), noise=SD6NoiseModel(0.01))
 
 
 class Hungry:
@@ -345,9 +365,7 @@ EXTENDED = {  # circuits that Stim cannot read: source, options, exact value
 def test_leakage_and_t_gates(name):
     source, options, exact = EXTENDED[name]
     answer = logical_error_rate(source, **options, seconds=10, rel_err=0.03)
-    assert abs(answer.ler - exact) < 4 * answer.std_err < 0.2 * exact and answer.noise == "the noise in the circuit", answer
-    with pytest.raises(ValueError, match="write the noise into this circuit"):
-        logical_error_rate(source, 0.1)
+    assert abs(answer.ler - exact) <= max(4 * answer.std_err, 1e-12 * exact) < 0.2 * exact and answer.noise == "the noise in the circuit", answer
 
 
 def test_rotations_in_every_round():
@@ -367,8 +385,15 @@ def test_leakage_next_to_erasures():
 
 
 def test_a_factory_of_t_states(clock):
-    """Three of its 15 Z errors can fool the checks. Importance sampling finds them at once, but the results of T gates are random, so nothing proves that one or
-    two errors do no harm: only many shots with one or two of them show this, or the interval must allow for it, with a warning."""
+    """Three of its 15 Z errors can fool the checks. Every detector discards the shot, so all sets of faults can be added up."""
+    answer, exact = logical_error_rate(factory(after_t="Z_ERROR(0.001) {q}"), postselect=range(14), seconds=5), closed_form(1e-3)[1]
+    assert answer.method == "sectors" and answer.low == answer.high == answer.ler == pytest.approx(exact, rel=1e-6), answer
+
+
+def test_a_factory_of_t_states_by_the_other_methods(clock, monkeypatch):
+    """Importance sampling finds the three errors at once, but the results of T gates are random, so nothing proves that one or two errors do no harm: only many
+    shots with one or two of them show this, or the interval must allow for it, with a warning."""
+    monkeypatch.setattr(auto, "suits", lambda e: False)
     answer, exact = logical_error_rate(factory(after_t="Z_ERROR(0.001) {q}"), postselect=range(14), seconds=5), closed_form(1e-3)[1]
     assert answer.method in ("stratified", "importance", "ladder") and exact < 4e-8 and answer.low < exact < answer.high and 0.4 < answer.ler / exact < 2.5, answer
     assert answer.high < 2 * exact or any("were not met may decide" in w for w in answer.warnings), answer

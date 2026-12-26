@@ -30,8 +30,8 @@ LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
 | `postselect` | what discards a shot: the numbers of detectors that fire (for a mask: `np.flatnonzero(mask)`); a tag of detectors, such as `"flag"`; the names of observables, such as `"L2"`, that the decoder predicts wrongly: logical outcomes that are known beforehand, as in a distillation; a function of the detection events; or `gap_below(10)`, if the decoder is not sure enough ([schemes.md](schemes.md#post-selection)). The LER is that of the shots that are kept, and `answer.kept` is their share, with a 95 % interval |
 
 What cannot work is refused with one sentence: a circuit without noise or without an observable, a detector that is random even
-without noise, an unknown instruction (with its line), or more rounds than fit into memory. Tags such as `S[T]` or
-`I_ERROR[LEAKAGE:0.01]` mean something to other simulators, but not here: the answer warns you. Write `T`, `R_X(a)` and `LEAKAGE(p)`.
+without noise, an unknown instruction (with its line), or more rounds than fit into memory. `S[T]` and `S_DAG[T]` are T gates, as in other
+simulators, so that a `stim.Circuit` can have them. Other tags such as `I_ERROR[LEAKAGE:0.01]` mean something elsewhere, but not here: the answer warns you. Write `LEAKAGE(p)` and `R_X(a)`.
 
 ## How it decides
 
@@ -39,18 +39,19 @@ There are no rules like "importance sampling below p = 0.001". The methods of [r
 circuit at hand, and what happens there decides.
 
 1. **Can it be known without sampling?** With no more than 22 detectors and observables that matter, all patterns are decoded and
-   their probabilities are added up, if this takes less than 15 s and a quarter of the time. This result has no error bar.
+   their probabilities are added up, if this takes less than 15 s and a quarter of the time. This result has no error bar. If every detector discards the shot,
+   only detectors that are open at the same time count, so this works for [cultivation](cultivation.md) and factories, too.
 2. **Plain Monte Carlo** gets a trial run, called a pilot: 5 % of the time, or 20 failures.
 3. **Is that enough?** Monte Carlo does the whole job if more than 20 % of the shots fail, or if it reaches `rel_err` about as soon as the
    pilots of the other methods would be done, even if its 20 failures were lucky. Also if fewer than 1000 syndromes can be decoded in the
    time, or if a shot has more than 4000 faults.
-4. **The methods for rare events** get pilots with 10 % of the time each: `ladder`; `min_weight` if the decoder is matching, otherwise
+4. **The methods for rare events** get pilots with 10 % of the time each: `sectors` if there are T gates and every detector discards the shot; `ladder`; `min_weight` if the decoder is matching, otherwise
    `importance`; and `stratified` if none of them works, or if the decoder is not matching and a shot has less than one fault on
    average. `ladder` may take a third of the time if it needs that and can become the best method, or a fifth if it can only be a check.
    The error of a pilot tells what the method will reach in the time that is left: errors fall like 1/√time, and by another factor of
    0.6 to 0.7, because a pilot loses time with preparations.
    **The smallest predicted error wins.** But a method with more assumptions must be better by a factor of 1.15, in the order
-   `monte_carlo`, `stratified`, `ladder`, `min_weight`, `importance`.
+   `monte_carlo`, `sectors`, `stratified`, `ladder`, `min_weight`, `importance`.
 5. **The chosen method starts again with new random numbers.** The pilots do not enter the result: perhaps the method was chosen only
    because its pilot was lucky. There are two exceptions, and the answer names them: no time for another run, and a noise scale at which
    the main run found less than a pilot.
@@ -66,7 +67,7 @@ than 100 s. And the tables that `min_weight` needs may take a third of the time 
 
 **In short:** `exact` for distance 3; `min_weight` for nearly everything that matching decodes; `monte_carlo` if failures are
 frequent, and for other decoders than matching as long as it sees some; `stratified` for small codes, and where one to three faults do
-all the harm, as with leakage or in a factory of T states; `ladder` for rare failures with other decoders than matching.
+all the harm, as with leakage; `sectors` for cultivation and factories with T gates; `ladder` for rare failures with other decoders than matching.
 
 ## How to read the answer
 
