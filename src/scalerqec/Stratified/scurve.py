@@ -35,7 +35,7 @@ class Usual(NamedTuple):
     soft: float  # the exponent r of the saturation is soft / sqrt(n0)
     drift: float  # standard deviation of the drift at the onset, between circuits
     bend: float  # that of its change per unit of log n
-    step: float  # mean change of the drift soon after the onset
+    early: float  # and so much more at the onset, falling like (n0 / n)^3.3
     rise: float  # its mean change per unit of log n
 
 
@@ -61,11 +61,16 @@ class ScurveModel:
     of n0 faults mattered. But most of the failing sets in a large code have more faults than that,
     so f rises faster. The drift differs between circuits, and it changes slowly with n. So a fit
     may change it a little at each of a series of points, as in a smoothing spline: where precise
-    data ask for it, and hardly where there are none. There, it is what we found in circuits whose
+    data ask for it, and less where there are none. There, it is what we found in circuits whose
     f(n) we measured down to the onset:
 
-    * ``graphlike``, in 29 circuits with surface codes, repetition codes and the like, d = 5 to 17:
-      the drift begins with 0 +- 0.15 and is soon 0.1 (n0 - 3), and r = 2.2 / sqrt(n0).
+    * ``graphlike``, in 109 circuits with surface codes, repetition codes and the like, d = 4 to 25:
+      r = 2.2 / sqrt(n0), and the drift begins with 0 +- 0.5 (n0 - 2). It changes by 0 +- 5 per unit
+      of log n at the onset, and later by 0 +- 1.2. In rotated surface codes the drift is small at
+      the onset (-1 to 0.5). But the fewer shortest chains of faults there are among the longer
+      ones, the larger it is: up to 1.3 in other surface codes, and up to 7 in repetition codes,
+      where it then falls again. Data from many faults do not show this. So they tell little about
+      f(n0), and `fit` should be told what to expect there.
     * Otherwise, in 32 circuits with bicycle codes, color codes and hypergraph products that were
       decoded with BP+OSD: the drift begins with 0 +- 0.7 and grows by 0.55 +- 0.7 per unit of log
       n, and r = 3.2 / sqrt(n0).
@@ -175,11 +180,13 @@ class ScurveModel:
         smaller by a factor of 15 to 1800. The upper end allows for a factor of n0 = t + 1 per
         missing fault, as if failures began there.
 
-        For w > t, the interval was tested with 64 memory circuits in which 185 to 18,625 different
-        faults are possible: fitted where at least 1 % of the shots fail, it contained 99 % of the
-        f(w) below. With fewer than 50 faults, a shot often has the same one twice: there, the curve
-        is wrong by up to a factor of 2.4 at the onset, and the interval does not know it. But then
-        f can be computed exactly.
+        For w > t, the interval was tested with fits to the strata where at least 1 % of the shots
+        fail. If `fit` was told what to expect at the onset, it contained 99 % of the f(w) below in
+        97 circuits with repetition codes and surface codes, 21 of which were measured after the
+        constants had been chosen. Repetition codes with 3 rounds are not described well: with d =
+        13, the curve is 2 to 3 times too high at the onset, and the interval begins above f there.
+        If `fit` was not told, the interval contains only 60 % of the f(w) of repetition codes, and
+        97 % of those of surface codes. For the codes that are not like a graph it was 90 % or more.
         """
         w, n0 = np.asarray(w), self.t + 1
         low, high = np.quantile(self.curves(np.append(w, n0)), (0.025, 0.975), axis=0)
@@ -195,6 +202,7 @@ class ScurveModel:
         le_counts: Sequence[int],
         *,
         covariance: np.ndarray | None = None,
+        expected: tuple[float, float] | None = None,
     ) -> None:
         """Find the most likely parameters.
 
@@ -208,6 +216,8 @@ class ScurveModel:
                 counting.
             le_counts: Failures among these shots.
             covariance: Of the errors of ``p_values``, for the strata without counts.
+            expected: What is known about f(n0) from elsewhere: a value, and the standard deviation
+                of its logarithm. `fitting.count_chains` finds it for codes that are like a graph.
         """
         self._forget()
         if not len(weights) == len(p_values) == len(sample_counts) == len(le_counts):
@@ -235,6 +245,9 @@ class ScurveModel:
             return
         design, offset = self._design(n)
         stiff = self._stiffness(design.shape[1])
+        usual = np.zeros(len(stiff))
+        if expected is not None:
+            usual[0], stiff[0] = np.log(expected[0]), expected[1] ** -2
         seen = eta = self._inverse(
             np.clip(np.where(counted, (failures + 0.5) / (shots + 1), f), 1e-300, 0.98 * a)
         )
@@ -255,7 +268,7 @@ class ScurveModel:
                 )
                 solved = np.linalg.solve(noise, np.column_stack([design, target]))
                 matrix = design.T @ solved[:, :-1] + np.diag(stiff)
-                beta = np.linalg.solve(matrix, design.T @ solved[:, -1])
+                beta = np.linalg.solve(matrix, design.T @ solved[:, -1] + stiff * usual)
                 old, eta = eta, design @ beta + offset
                 if np.abs(eta - old).max() < 1e-9:
                     break
@@ -266,7 +279,7 @@ class ScurveModel:
         if np.linalg.solve(noise, np.ones(len(n))).sum() < ERROR**-2 or now.min() > 2 / 3 * a:
             return  # the height of the curve is not known, or it is flat
         rest = np.where(counted, (failures / shots - now) / slope, seen - eta)
-        chi2 = float(rest @ np.linalg.solve(noise, rest) + stiff @ beta**2)
+        chi2 = float(rest @ np.linalg.solve(noise, rest) + stiff @ (beta - usual) ** 2)
         self.evidence = (
             float(np.log(stiff[stiff > 0]).sum() - np.linalg.slogdet(matrix)[1] - chi2) / 2
         )
@@ -295,7 +308,7 @@ class ScurveModel:
         n0 = self.t + 1
         x = np.log(w / n0)[..., None]
         bends = np.maximum(x - KNOT * np.arange(1, KNOTS + 1), 0)
-        mean = self._usual.step * bends[..., 0] + self._usual.rise * KNOT * bends.sum(axis=-1)
+        mean = self._usual.rise * KNOT * bends.sum(axis=-1)
         return np.concatenate([np.ones_like(x), x, bends], axis=-1), gammaln(w + 1) - gammaln(
             n0 + 1
         ) - gammaln(w - n0 + 1) + mean
@@ -305,9 +318,9 @@ class ScurveModel:
 
         It is 0 if nothing is known.
         """
-        return np.append(
-            [0, self._usual.drift**-2], np.full(size - 2, 1 / (self._usual.bend**2 * KNOT))
-        )
+        x = KNOT * np.arange(1, size - 1)
+        bend = self._usual.bend + self._usual.early * np.exp(-x / 0.3)
+        return np.append([0, self._usual.drift**-2], 1 / (bend**2 * KNOT))
 
     # eta = log g
 
@@ -315,16 +328,15 @@ class ScurveModel:
     def _usual(self) -> Usual:
         n0 = self.t + 1
         if self.graphlike:
-            # The most likely values for the strata of all 29 circuits together, from n0 up to f =
-            # 0.45, rounded. (With those for d <= 13 alone, 2.08, 0.14, 0.03 and 0.10, the intervals
-            # contain 98 % of the strata for d = 15 and 17.)
-            return Usual(
-                soft=2.2, drift=0.15, bend=0.04 * (n0 + 1), step=0.1 * max(n0 - 3, 0), rise=0.0
-            )
+            # r is the most likely value for the strata of 29 circuits, from n0 up to f = 0.45. The
+            # others are the smallest round numbers with which the intervals contain f(n) and the
+            # logical error rates in 95 % of the cases for repetition codes, too. In those with few
+            # rounds the drift changes fast.
+            return Usual(soft=2.2, drift=0.5 * max(n0 - 2, 0.5), bend=1.2, early=4.0, rise=0.0)
         # Likewise for the 32 other circuits. (With constants from the other kinds of codes alone,
         # the intervals still contain 82 of the 83 logical error rates that are known for the
         # bicycle codes, the color codes, the products and Steane's code.)
-        return Usual(soft=3.2, drift=0.7, bend=0.7, step=0.0, rise=0.55)
+        return Usual(soft=3.2, drift=0.7, bend=0.7, early=0.0, rise=0.55)
 
     @property
     def _softness(self) -> float:

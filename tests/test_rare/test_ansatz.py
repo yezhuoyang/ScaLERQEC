@@ -3,19 +3,21 @@ it extrapolates.
 """
 
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import SIDNoiseModel
+from scalerqec import SD6NoiseModel, SIDNoiseModel
+from scalerqec.inputs import experiment as from_file
 from scalerqec.leakage import experiment as leaking
 from scalerqec.QEC.ldpc import bicycle_code
-from scalerqec.rare import Exact, Experiment, ansatz
+from scalerqec.rare import Exact, Experiment, ansatz, min_weight
 from scalerqec.rare.ansatz import FORMS, Fit, fit
 from scalerqec.rare.strata import Run
 
-from .small import Quiet, SlowComputer, repetition, surface
+from .small import Quiet, SlowComputer, generated, repetition, surface
 
 ansatz_module = sys.modules["scalerqec.rare.ansatz"]
 TRUE = {"f2": [np.log(1e-4)], "f3": [np.log(1e-4), 2.6], "f5": [np.log(1e-4), 4.5, 1.5]}
@@ -126,6 +128,33 @@ def test_the_curve_is_right_about_strata_that_it_does_not_see(circuit, truth, ha
     )
 
 
+@pytest.mark.parametrize(
+    "circuit",
+    [repetition(17, 17, 1e-3), generated("surface_code:unrotated_memory_z", 7, 7, 1e-3)],
+    ids=["repetition code", "unrotated surface code"],
+)
+def test_the_first_strata_of_codes_with_few_shortest_chains(circuit):
+    """An earlier version was too high by a factor of 12 to 15 for the repetition code, and its
+    interval began at 5 times the truth.
+    """
+    experiment, scales = Experiment(circuit), (1.0, 0.1, 0.01)
+    result = ansatz(experiment, shots=60_000, scales=scales, seed=1)
+    truth = min_weight(experiment, shots=20_000, scales=scales, seed=1)
+    for scale in scales:
+        here, right = result.at(scale), truth.at(scale).ler
+        assert here.low < right < here.high and 0.4 < here.ler / right < 2.5
+    assert not any("were not counted" in w for w in result.warnings)
+
+
+def test_a_curve_says_if_the_smallest_sets_were_not_counted():
+    """In the square code, a fault can flip more than two detectors."""
+    square = Path(__file__).parents[2] / "stimprograms" / "square" / "square5"
+    result = ansatz(from_file(square, 1e-3), shots=30_000, seed=1)
+    assert any(
+        "smallest sets of faults that can fail were not counted" in w for w in result.warnings
+    )
+
+
 def test_failures_before_the_curve_begins():
     """An error that no detector sees fails alone, but it is rare.
 
@@ -137,6 +166,22 @@ def test_failures_before_the_curve_begins():
     assert result.details["onset"] == 2 and result.strata[0].n == 1 and result.strata[0].f > 0
     for at, truth in ((result.at(s), exact.ler(s)) for s in (1.0, 0.1)):
         assert at.low < truth < at.high < 1.2 * at.ler and at.ler == pytest.approx(truth, rel=0.05)
+
+
+def test_pairs_of_faults_that_correlated_matching_gets_wrong():
+    """With d = 5 the curve begins with three faults. But this decoder fails for one of 24,000 pairs,
+    and at a hundredth of the noise these are 90 % of the logical error rate. The samples have none.
+    """
+    circuit = SD6NoiseModel(1e-3).apply(surface(5, 5, 1e-3).without_noise())
+    result = ansatz(
+        Experiment(circuit, "correlated"), shots=60_000, scales=(1.0, 0.1, 0.01), seed=1
+    )
+    # `ladder`, within 2, 10 and 20 %
+    for scale, truth in ((1.0, 3.38e-4), (0.1, 6.48e-7), (0.01, 3.88e-9)):
+        here = result.at(scale)
+        assert here.low < truth < here.high
+        assert "Failures of 2 faults were not looked for" in here.warnings[0]
+        assert "all numbers of faults that matter" not in here.warnings[0]
 
 
 def test_a_rare_fault_does_not_tell_where_the_curve_begins():
@@ -164,7 +209,7 @@ def test_a_rare_fault_does_not_tell_where_the_curve_begins():
         assert (
             f"it comes from fewer than {second} faults"
             if second > 4
-            else "it was fitted to all numbers of faults that matter"
+            else "fitted to 4 faults and more. Failures of 2 to 3 faults were not looked for"
         ) in result.warnings[0]
         # `ladder`
         assert (
@@ -273,22 +318,22 @@ def test_what_the_ansatz_refuses():
         fit(n, shots, 0 * n)
 
 
-def test_small_codes_that_do_not_follow_the_form():
-    """Whatever the fit says, it must not claim more than it knows."""
+def test_the_curve_of_a_small_code():
+    """The drift changes fast here. An earlier version could not follow it, and was 10 % too low."""
     experiment = Experiment(repetition(7, 1, 2e-2))
     result, exact = ansatz(experiment, shots=60_000, scales=(1.0, 0.1), seed=3), Exact(experiment)
-    assert all(
-        any(
-            "the curve does not describe the data" in warning
-            for warning in result.at(scale).warnings
-        )
-        for scale in (1.0, 0.1)
-    )
-    assert all(
-        result.at(s).low < exact.ler(s) < result.at(s).high
-        and 0.7 < result.at(s).ler / exact.ler(s) < 1.4
-        for s in (1.0, 0.1)
-    )
+    for scale in (1.0, 0.1):
+        here, truth = result.at(scale), exact.ler(scale)
+        assert here.low < truth < here.high and here.ler == pytest.approx(truth, rel=0.06)
+        assert not any("does not describe the data" in warning for warning in here.warnings)
+
+
+def test_a_curve_says_if_it_does_not_describe_the_data():
+    """A long repetition code with few rounds. The interval contains the truth nevertheless."""
+    experiment = Experiment(repetition(20, 5, 1e-3))
+    result = ansatz(experiment, shots=60_000, seed=1)
+    assert any("the curve does not describe the data" in warning for warning in result.warnings)
+    assert result.low < min_weight(experiment, shots=20_000, seed=1).ler < result.high
 
 
 def test_what_is_known_already_is_not_sampled():
