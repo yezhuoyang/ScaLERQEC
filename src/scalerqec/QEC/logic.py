@@ -267,6 +267,7 @@ class LogicalCircuit:
                     raise ValueError(f"{gone[0]} was measured: reset it before it is used again")
                 elif isinstance(gate, LogicalMeasure):
                     program.measure(now.pop(names[0]), "Z")
+                    fresh.discard(names[0])
                     continue
                 elif isinstance(gate, LogicalH):
                     program.h(now[names[0]])

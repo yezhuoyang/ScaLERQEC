@@ -48,11 +48,13 @@ def for_stim(text: str) -> str:
     return PLAIN.sub(lambda m: f"{m[1]}S{m[2] or ''}[T" + f" {m[3]}" * bool(m[3]) + "]", text)
 
 
-def clifford_circuit(circuit: CircuitLike, user: str) -> stim.Circuit:
+def clifford_circuit(
+    circuit: CircuitLike, user: str, advice: str = "logical_error_rate can simulate it"
+) -> stim.Circuit:
     """The circuit for a function that lets Stim calculate, and so needs a Clifford circuit.
 
     Stim reads ``S[T]``, which means a T gate here, as S. So every such function has to call this
-    one first, with its own name as `user` for the message.
+    one first, with its own name as `user` for the message, which ends with the `advice`.
 
     Raises:
         ValueError: If the circuit has T gates or other rotations, or leakage, or if it is no
@@ -71,7 +73,7 @@ def clifford_circuit(circuit: CircuitLike, user: str) -> stim.Circuit:
                 raise
     raise ValueError(
         f"{user} needs a Clifford circuit, and this one has T gates, other rotations or leakage. "
-        "logical_error_rate can simulate it"
+        f"{advice}"
     )
 
 
