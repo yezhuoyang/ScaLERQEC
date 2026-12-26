@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from numbers import Integral, Real
+from numbers import Real
 
 import numpy as np
 
@@ -29,7 +29,7 @@ def sensible(scales: Sequence[float] = (1.0,), *, seed: int = 0, **limits: float
     """Refuse nonsense that would end in a strange error or, because a time that is not a number is
     never over, not at all.
     """
-    if not (isinstance(seed, Integral) and seed >= 0):
+    if not (isinstance(seed, (int, np.integer)) and seed >= 0):
         raise ValueError(f"seed must be an integer that is not negative, not {seed!r}")
     if not len(scales) or not all(0 < s < np.inf for s in scales):
         raise ValueError(

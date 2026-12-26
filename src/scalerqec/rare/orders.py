@@ -149,7 +149,8 @@ def good_order(
     no order with at most `most` open bits. If it has none at the time `end` (of `perf_counter`), it
     raises a `TooLittleTime`.
     """
-    everything, found, began = (1 << len(near)) - 1, [], time.perf_counter()
+    everything, began = (1 << len(near)) - 1, time.perf_counter()
+    found: list[list[int]] = []
     for start in {0, len(near) - 1} if near else ():
         states, steps = {0: (0.0, 1 << start)}, []  # closed bits: the work so far, open bits
         for step in range(len(near)):

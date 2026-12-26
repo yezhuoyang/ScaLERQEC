@@ -437,7 +437,7 @@ def logical_error_rate(
         said = tuple(str(w.message) for w in heard if issubclass(w.category, UserWarning))
         answer = _Decision(e, rel_err, seconds, factors, seed, check, said).answer(method)
         # An experiment needs much memory, and this must be free when nobody else has it any more.
-        answer._asked = (
+        vars(answer)["_asked"] = (
             dict(source=weakref.ref(source))
             if e is source
             else dict(
@@ -1425,7 +1425,7 @@ class _Decision:
             # its own words are for those who asked for the ladder
             ladder = self.plan["ladder"]
             if ladder.seconds:
-                return f"No other method promised a result in this time: {_needs(ladder)}."
+                return f"No other method promised a result in this time: {_needs(ladder.seconds)}."
             return (
                 "No other method promised a result: "
                 f"{ladder.refusal or 'the ladder found no failure in its pilot'}."
@@ -1727,14 +1727,14 @@ class _Decision:
                     )
                 )
             elif ladder := self.plan.get("ladder"):
-                found.append(AtScale(_needs(ladder) if ladder.seconds else ladder))
+                found.append(AtScale(_needs(ladder.seconds) if ladder.seconds else ladder))
         if "exact" in self.plan and not _error(result) <= 1.5 * (self.rel_err or 0.0):
             found.append(f"an exact sum is possible, but {self.plan['exact'].refusal}")
         return found
 
 
-def _needs(ladder: Candidate) -> str:
-    return f"the ladder would need about {_duration(ladder.seconds)}"
+def _needs(seconds: float) -> str:
+    return f"the ladder would need about {_duration(seconds)}"
 
 
 def _first_shot(e: Experiment, seconds: float) -> None:

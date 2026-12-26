@@ -18,7 +18,6 @@ from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from functools import cached_property
-from numbers import Integral
 from typing import Any
 
 import numpy as np
@@ -94,10 +93,13 @@ class Experiment:
     # remains
     cancels = True
 
+    noise: str  # what `scalerqec.inputs.experiment` says about it
+    _sectors: Any  # see KEPT
+
     def __init__(
         self, circuit: CircuitLike, decoder: Any = None, *, postselect: Any = (), workers: int = 1
     ):
-        if not (isinstance(workers, Integral) and workers >= 1):
+        if not (isinstance(workers, (int, np.integer)) and workers >= 1):
             raise ValueError(f"workers must be a number of processes, at least 1, not {workers!r}")
         self.text = circuit_text(circuit)
         self.decoder = decoder if isinstance(decoder, Decoder) else Decoder(self.text, decoder)

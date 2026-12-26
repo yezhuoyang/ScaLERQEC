@@ -108,7 +108,7 @@ class Sectors:
                 raise
             # A product of faults that does nothing alone can do harm together with other faults.
             # Without these products there are more classes, but each has equal faults for sure.
-            self._harmless, self._group, self._last = [], [(0, 0)], []
+            self._forget_products()
             self._prepare(tests)
 
     def _prepare(self, tests: int) -> None:
@@ -244,6 +244,11 @@ class Sectors:
 
     # Products of faults that do nothing
 
+    def _forget_products(self) -> None:
+        self._harmless: list[list[int]] = []  # the products that were chosen, as lists of faults
+        self._group: list[tuple[int, int]] = [(0, 0)]
+        self._last: list[tuple[int, int]] = []
+
     def _find_harmless(self) -> None:
         """Between two layers of T gates, X-like faults whose product flips no detector of the first
         sector can be a stabilizer of the state: then the product does nothing at all, although the
@@ -252,7 +257,7 @@ class Sectors:
         only final T gates: they are too many for a list of their products, and need none.
         """
         self._splits = (1 << self._coins) - 1  # all T gates but the final ones
-        self._group: list[tuple[int, int]] = [(0, 0)]
+        self._forget_products()
         part, tests = np.searchsorted(np.unique(self._gates), self.places), {}
         for number in np.unique(part).tolist():
             kinds: dict[tuple[int, int], int] = {}
@@ -273,7 +278,6 @@ class Sectors:
         # An echelon form: each product begins with a T gate that no other one of the list meets, and
         # those that meet only final gates come last.
         chosen: dict[int, tuple[int, int]] = {}
-        self._harmless: list[list[int]] = []  # the products that were chosen
         for (x, (product, b)), chance in zip(tests.items(), likely.min(axis=1)):
             if chance < 1 - SAME:
                 continue
@@ -1101,7 +1105,7 @@ class _Scaled:
                 self.pairs[b] += one * p
         self.pairs = dict(sorted(self.pairs.items(), key=lambda pair: -pair[1]))
         shares = self._tables[0][2].probability.reshape(CLASSES + 1, -1)
-        self.strata = [
+        self.strata: list[_Stratum] = [
             _Stratum(n, end, even, share)
             for n in range(CLASSES + 1)
             for end in range(shares.shape[1])

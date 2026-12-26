@@ -160,7 +160,7 @@ def monte_carlo(
             _batch, jobs(size), np.inf if seconds is None else start + seconds
         )
 
-    details = {}
+    details: dict[str, int] = {}
     for number, (n, bad, kept, decoded) in enumerate(batches()):
         drawn, decodes = drawn + n, decodes + decoded
         if failures is not None and failed + bad >= failures:
