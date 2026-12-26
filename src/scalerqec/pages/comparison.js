@@ -2,8 +2,10 @@
 VIEWS.comparison = (DATA, root) => {
   const D = DATA.designs.map((d, i) => ({ ...d, colour: SERIES[i % SERIES.length] })), KINDS = DATA.kinds;
   const state = { shown: null, factors: Object.fromEntries(KINDS.map((k) => [k, 1])), all: 1, along: "all noise" };
-  const part = (ler, n) => { const flip = 1 - 2 * Math.min(1, ler); return (1 - Math.sign(flip) * Math.abs(flip) ** (1 / n)) / 2; };
-  const after = (d, factors) => { const now = reweigh(d.diagnosis, d.diagnosis.reweight.kinds.map((k) => factors[k] ?? 1)), y = part(now.factor * d.diagnosis.ler.value, d.per); return { y, error: now.error, kept: now.kept }; };
+  /* the rule of scalerqec.curves.per_round: n parts, and k observables that can fail */
+  const part = (ler, n, k) => { if (n === 1 || ler >= 1) return Math.min(1, ler); const wrong = -Math.expm1(Math.log1p(-ler) / k), less = Math.min(wrong, 1 - wrong), flips = less === 0.5 ? 0.5 : -Math.expm1(Math.log1p(-2 * less) / n) / 2; return -Math.expm1(k * Math.log1p(-(wrong > 0.5 ? 1 - flips : flips))); };
+  const canFail = (e) => Math.max(1, Array.from({ length: e.observables }, (_, i) => `L${i}`).filter((name) => !e.postselect.includes(name)).length);
+  const after = (d, factors) => { const now = reweigh(d.diagnosis, d.diagnosis.reweight.kinds.map((k) => factors[k] ?? 1)), y = part(now.factor * d.diagnosis.ler.value, d.per, canFail(d.diagnosis.experiment)); return { y, error: now.error, kept: now.kept }; };
   const per = D.every((d) => d.per === 1) ? "shot" : "part of a shot", power = (d, k) => (d.diagnosis.budget.find((b) => b.name === k) || { power: 0, error: 0, rate: 0 });
 
   const tabs = h("div", { class: "bar", style: "margin-bottom:18px" }), body = h("div");
