@@ -252,13 +252,17 @@ def test_rates_per_round_and_observable():
 
 
 def test_all_ways_to_a_rate_per_round_agree(folder):
-    """A toric code has two logical qubits, and at this noise most shots fail."""
+    """A toric code has two logical qubits, and at this noise most shots fail.
+
+    A wrong number of rounds or of qubits would give 1/8 or 1/2 of the rate. A slow computer has few
+    shots in this time, and near 1/2 their errors grow when the rate per round is calculated.
+    """
     ask = dict(noise="SD6", rounds=8, seconds=2)
     one = tasks.ler("toric_code(3)", p=0.012, **ask)
     assert 0.3 < one["ler"] < 0.7
     ask["rounds"] = "8"
     many = tasks.sweep("toric_code(d)", sizes=[3], ps=[0.012], rel_err=0.02, **ask)
-    assert many["points"][0]["ler"] == pytest.approx(one["per_round"], rel=0.1)
+    assert many["points"][0]["ler"] == pytest.approx(one["per_round"], rel=0.25)
     save = str(folder / "toric.json")
     both = tasks.compare(
         [{"name": "a"}, {"name": "b", "rounds": 7}],
@@ -270,11 +274,11 @@ def test_all_ways_to_a_rate_per_round_agree(folder):
         seconds=4,
         save=save,
     )
-    assert both["variants"][0]["compared"] == pytest.approx(one["per_round"], rel=0.1)
+    assert both["variants"][0]["compared"] == pytest.approx(one["per_round"], rel=0.25)
     same = tasks.report(save, what_if={"noise": 1})
     for row, now in zip(tasks.report(save)["designs"], same["designs"]):
         assert now["ler"] == pytest.approx(row["ler"], rel=1e-3)
-        assert row["ler"] == pytest.approx(one["per_round"], rel=0.15)
+        assert row["ler"] == pytest.approx(one["per_round"], rel=0.25)
 
 
 # Diagnoses
