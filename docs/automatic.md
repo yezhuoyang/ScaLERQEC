@@ -90,7 +90,8 @@ all the harm, as with leakage; `sectors` for cultivation and factories with T ga
   is known, no check was possible, or the decoder has a weakness for this circuit.
 
 `answer.at(0.1)` is the answer for all fault rates times 0.1, from the same run: most precise if you ask for it from the beginning, with
-`scales=(1, 0.1)`. The decoder stays the one for scale 1. One that knows the weaker noise can be better: `surface7` with p = 1e-3 and
+`scales=(1, 0.1)`. If plain Monte Carlo was chosen, only the scales that you asked for are there, and all others raise a `ValueError`; so
+do scales above the largest one that you asked for. The decoder stays the one for scale 1. One that knows the weaker noise can be better: `surface7` with p = 1e-3 and
 scale 0.01 has the LER 1.4e-12, and with `p=1e-5` 9e-13.
 
 A scale multiplies the rate r of every single fault, which happens with the probability (1 - exp(-2 r)) / 2. A channel with a stronger p is almost the same, but not exactly: for the first stage of magic state

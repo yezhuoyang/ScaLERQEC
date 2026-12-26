@@ -565,7 +565,7 @@ def test_refusals(monkeypatch):
         and answer.ler == answer.low == 0
         and 0 < answer.high < 1e-7
     )
-    assert any("needs about 1000 s" in warning for warning in answer.warnings)
+    assert "the ladder would need about 17 minutes" in answer.warnings
     with pytest.raises(ValueError, match="cannot do this"):
         Stage(monkeypatch), solve(method="splitting")
 
@@ -704,7 +704,9 @@ def test_a_very_slow_decoder_leaves_all_the_time_to_monte_carlo(monkeypatch):
             in map(str, answer.plan)
         )
     # of the last one, which found something
-    assert "No other method can be used here: the ladder needs about 110 s" in answer.reason
+    assert answer.reason == (
+        "No other method promised a result in this time: the ladder would need about 110 s."
+    )
     large = Experiment(surface(7, 7, 1e-3))  # 192 detectors need more syndromes: 192^1.5
     assert large.sees.sum() == 192 and any(
         "the ladder needs about 293 s" in str(c) for c in solve(e=large).plan
@@ -1386,7 +1388,7 @@ def test_without_a_time_limit_it_tries_longer_and_longer(monkeypatch):
         answer.ler == 0
         and answer.high > 0
         and answer.seconds < 3 * 3600
-        and any("needs about 11.6 days here" in warning for warning in answer.warnings)
+        and "the ladder would need about 12 days" in answer.warnings
     )
     # both point to the line that called `logical_error_rate`
     assert [w.filename for w in (*said, *also)] == [__file__] * 2
@@ -1450,6 +1452,24 @@ def test_small_circuits_are_solved_exactly():
     for scale in (-1, np.inf, np.nan, "1", None):
         with pytest.raises(ValueError, match="scale must be a factor for the noise"):
             answer.at(scale)
+
+
+def test_a_tiny_exact_answer_has_no_error():
+    """f(n) is cut off where it does not matter as a rule. Here it did: the upper limit was 4000 times
+    the value, with a warning of a relative error of 443 %.
+    """
+    text = (
+        "".join(f"X_ERROR(1e-{q + 1}) {q}\n" for q in range(12))
+        + "M "
+        + " ".join(map(str, range(12)))
+    )
+    text += "".join(f"\nDETECTOR rec[-{q + 1}] rec[-{q + 2}]" for q in range(11))
+    answer = logical_error_rate(
+        text + "\nOBSERVABLE_INCLUDE(0) rec[-1]", seconds=5, scales=(1, 0.5)
+    )
+    assert answer.method == "exact" and answer.warnings == () and 1e-38 < answer.ler < 1e-36
+    for scale in (1, 0.5):
+        assert answer.at(scale).high == answer.at(scale).ler > 0
 
 
 def test_many_exclusive_channels_do_not_break_the_time_limit():

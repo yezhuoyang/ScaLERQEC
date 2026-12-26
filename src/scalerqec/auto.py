@@ -656,12 +656,13 @@ class _Decision:
         if not e.postselect and top < 1.2 * MANY and referee.seconds(top) < 0.5 * self.left:
             f = referee.f(top)
             f[: len(known)] = known[: top + 1]
-            result.spectrum = Spectrum(
-                e.total_rate, f, np.zeros((top + 1, top + 1)), np.zeros(top + 1)
-            )
-            result.strata = tuple(
-                Stratum(n, x, x, x, source="exact") for n, x in enumerate(f.tolist())
-            )
+            spectrum = Spectrum(e.total_rate, f, np.zeros((top + 1, top + 1)), np.zeros(top + 1))
+            # else the logical error rate is so small that what lies beyond `top` matters
+            if all(spectrum.interval(r.scale)[2] <= (1 + 1e-6) * r.ler for r in curve):
+                result.spectrum = spectrum
+                result.strata = tuple(
+                    Stratum(n, x, x, x, source="exact") for n, x in enumerate(f.tolist())
+                )
         reason = (
             f"All {2**detectors} patterns of the {detectors} detector{'s' * (detectors > 1)} were "
             "decoded"
@@ -1373,9 +1374,13 @@ class _Decision:
                     "No other method promised to be much better: "
                     f"{min(others, key=lambda c: c.rel_err)}."
                 )
+            # its own words are for those who asked for the ladder
+            ladder = self.plan["ladder"]
+            if ladder.seconds:
+                return f"No other method promised a result in this time: {_needs(ladder)}."
             return (
-                "No other method can be used here: "
-                f"{self.plan['ladder'].refusal or 'the ladder found no failure in its pilot'}."
+                "No other method promised a result: "
+                f"{ladder.refusal or 'the ladder found no failure in its pilot'}."
             )
         shots, seconds, it, took = (
             0.0,
@@ -1664,8 +1669,12 @@ class _Decision:
                     )
                 )
             elif ladder := self.plan.get("ladder"):
-                found.append(AtScale(ladder))
+                found.append(AtScale(_needs(ladder) if ladder.seconds else ladder))
         return found
+
+
+def _needs(ladder: Candidate) -> str:
+    return f"the ladder would need about {_duration(ladder.seconds)}"
 
 
 def _first_shot(e: Experiment, seconds: float) -> None:
