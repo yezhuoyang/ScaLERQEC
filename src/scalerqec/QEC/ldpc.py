@@ -82,6 +82,19 @@ class CheckMatrices(NamedTuple):
         """Logical X and logical Z operators, see :func:`logical_operators`."""
         return logical_operators(self.hx, self.hz)
 
+    # A tuple would compare the arrays, and an array has no truth value. The positions do not count.
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, CheckMatrices):
+            return NotImplemented
+        mine, others = ((x.hx, x.hz, *(x.schedule or ())) for x in (self, other))
+        return len(mine) == len(others) and all(map(np.array_equal, mine, others))
+
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+    def __hash__(self) -> int:
+        return hash(tuple((np.shape(h), np.asarray(h, bool).tobytes()) for h in (self.hx, self.hz)))
+
     def __repr__(self) -> str:
         shape = f"n = {self.n}, k = {self.k}, {len(self.hx)} X and {len(self.hz)} Z checks"
         depth = (
