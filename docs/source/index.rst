@@ -68,6 +68,9 @@ Modules
 :mod:`scalerqec.schemes`, :mod:`scalerqec.postselection`
    Ways to measure the checks of a code, and what discards a shot.
 
+:mod:`scalerqec.logical`, :mod:`scalerqec.factories`
+   Programs of logical operations: gates, lattice surgery, distillation and magic state cultivation.
+
 :mod:`scalerqec.QEC`
    Stabilizer codes, circuits for them, and noise models (SID, SD6, SI1000, EM3).
 

@@ -53,7 +53,7 @@ from .QEC.layout import beside, draw, shelves
 from .QEC.ldpc import CheckMatrices, Matrix, _checked, _proven, _x_then_z, coordinates, logical_operators, proven_round
 from .QEC.surgery import injection, joined, lightest, quarter_turn, reflection
 from .QEC.tracking import BITS, Certain, Known, Span, Tracker, clashes, operator_on, qubits
-from .postselection import detectors_with, listed
+from .postselection import Discard, detectors_with, listed, resolved
 from .schemes import OnBlocks, named
 
 __all__ = ["Block", "Cost", "LogicalQubit", "Program", "cost"]
@@ -954,6 +954,16 @@ class Program:
             elif not (new := detectors_with(text, word)):
                 raise ValueError(f'post-selection is on "detectors", "outcomes" or on detectors with a tag, but none has the tag {word!r} so far')
             self.postselected = list(dict.fromkeys([*self.postselected, *new]))
+
+    def selected(self, circuit: stim.Circuit, postselect: Iterable[Any] = ()) -> tuple[int | str | Discard, ...]:
+        """All that discards a shot of the finished circuit: what the program says, and these entries. Detectors have their numbers in place of their tags."""
+        chosen = resolved(dict.fromkeys([*self.postselected, *postselect]), str(circuit))
+        if (magic := [block.name for block in self.blocks if block.magic]) and sum(isinstance(x, int) for x in chosen) < circuit.num_detectors:
+            raise ValueError(
+                f"{magic[0]} is a T state, and a correction that a decoder finds would have to be applied before the last measurement of the state, which is not done here. So discard a shot "
+                'if any detector fires, with p.postselect("detectors", "end") after all other operations, or begin with "S" instead of "T": then a decoder can correct errors'
+            )
+        return chosen
 
     # The result
 

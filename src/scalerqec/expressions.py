@@ -6,10 +6,11 @@
     read("surface_code(3).memory(3, basis='X')")
     read("x, = cyclic(31).generators\\ntwo_block_code(1 + x + x**3, 1 + x**5 + x**7)")
     read("p = Program()\\na, b = p.block(surface_code(3)), p.block(surface_code(3))\\np.idle(3)\\np.cx(a, b)\\np.idle(3)")
+    read("p = Program()\\ncultivate(p, (3, 5))")
     read_noise("NoiseModel(p, p_idle=p/10)", 0.001)
 
 The texts look like Python, and mean the same as in Python, but they are never run as Python. They are taken apart, and only what is on a list
-is done: assignments, numbers, texts, lists, arithmetic, the functions of `scalerqec.codes`, and the methods of a `Program` and of a code.
+is done: assignments, numbers, texts, lists, arithmetic, the functions of `scalerqec.codes`, `cultivate`, `distill`, `gap_below` and `more_than`, and the methods of a `Program` and of a code.
 Everything else is refused. So a text from anywhere cannot open a file or start a program. A line such as ``from scalerqec import Program, codes`` is allowed and does
 nothing, and ``codes.surface_code(3)`` is the same as ``surface_code(3)``. So a file with a program can be for Python, too.
 """
@@ -28,7 +29,9 @@ import numpy as np
 import stim
 
 from . import codes
+from .factories import cultivate, distill
 from .logical import Block, Program
+from .postselection import gap_below, more_than
 from .QEC import noisemodel
 from .QEC.floquet import MeasurementCode
 from .QEC.groups import Group, Sum
@@ -58,9 +61,9 @@ class CompleteError(ValueError):
 
 
 def functions() -> dict[str, Callable[..., Any]]:
-    """The functions of `scalerqec.codes` that a text may use, and `Program`."""
+    """The functions of `scalerqec.codes` that a text may use, and `Program` with what belongs to it."""
     found = {name: getattr(codes, name) for name in codes.__all__ if name not in ("Sum", "all_words", "logical_operators")}
-    return {**found, "Program": Program}
+    return {**found, "Program": Program, "cultivate": cultivate, "distill": distill, "gap_below": gap_below, "more_than": more_than}
 
 
 def methods(kind: type) -> list[str]:

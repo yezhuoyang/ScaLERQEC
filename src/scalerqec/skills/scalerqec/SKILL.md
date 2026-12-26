@@ -1,6 +1,6 @@
 ---
 name: scalerqec
-description: Finds logical error rates (LER) of quantum error-correcting circuits, also far below 1e-9, explains why a circuit fails, and compares designs with an honest test. Use it for Stim circuits (.stim, .dem) and QEC codes when the user wants a logical error rate, a threshold or the code distance for a target, asks why a circuit, code, CNOT schedule or decoder performs badly, wants to choose between codes, syndrome-extraction schedules, decoders, noise budgets or post-selection, or wants a test that a QEC circuit is right. Works through the command `scalerqec`, its MCP server, or Python.
+description: Finds logical error rates (LER) of quantum error-correcting circuits, also far below 1e-9, explains why a circuit fails, and compares designs with an honest test. Use it for Stim circuits (.stim, .dem) and QEC codes when the user wants a logical error rate, a threshold or the code distance for a target, asks why a circuit, code, CNOT schedule or decoder performs badly, wants to choose between codes, syndrome-extraction schedules, decoders, noise budgets or post-selection, works on lattice surgery, magic state distillation or cultivation, or wants a test that a QEC circuit is right. Works through the command `scalerqec`, its MCP server, or Python.
 ---
 
 # ScaLERQEC

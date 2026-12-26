@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import CustomNoiseModel, EM3NoiseModel, NoiseModel, Program, SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec import CustomNoiseModel, EM3NoiseModel, NoiseModel, Program, SD6NoiseModel, SI1000NoiseModel, codes, gap_below, more_than
 from scalerqec.expressions import NOISE, CompleteError, functions, is_expression, methods, read, read_circuit, read_noise, signature
 
 CNOT = """from scalerqec import Program, codes
@@ -59,6 +59,15 @@ def test_a_program_is_the_value_if_the_last_line_has_none():
     assert isinstance(read("p = Program()\na = p.block(surface_code(3))"), Program)  # the last value is a block
     logical = "p = Program()\na, b = p.block(surface_code(3)), p.block(surface_code(3))\np.idle(1)\np.surgery('ZZ', a[0], b[0], rounds=3)\np.idle(1)"
     assert read(logical).circuit().num_observables > 0
+
+
+def test_a_program_may_cultivate_and_distill():
+    state = read("from scalerqec import Program, cultivate\np = Program()\ncultivate(p, (3,), 'S')")
+    assert isinstance(state, Program) and state.selected(state.circuit()) == (*range(17),) and state.cost().qubits == 15
+    text = "p = Program()\na = cultivate(p, (3,), 'S', postselect=False)\np.postselect('detectors')\np.grow(a, color_code(5))\np.idle(1)\np.postselect(gap_below(20), more_than(3, 'round:1'))"
+    assert [x.name for x in read(text).postselected[-2:]] == [gap_below(20).name, more_than(3, "round:1").name]
+    factory = read("p = Program()\ndistill(p, '7-to-1', surface_code(3), rounds=1)")
+    assert isinstance(factory, Program) and [b.name for b in factory.blocks] == ["out"] and factory.circuit().num_detectors > 0
 
 
 def test_a_code_becomes_a_memory_and_the_rounds_are_known():

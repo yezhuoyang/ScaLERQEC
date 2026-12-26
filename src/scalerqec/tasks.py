@@ -133,7 +133,7 @@ def _load(
         circuit, rounds, what = read_circuit(Path(source).read_text(encoding="utf-8") if here else source, rounds, basis)
         code = what if isinstance(what, CheckMatrices) else None
         if isinstance(what, Program):
-            blocks, postselect = what.parts, dict.fromkeys([*what.postselected, *(postselect or ())])
+            blocks, postselect = what.parts, what.selected(circuit, postselect or ())
     else:
         if not here and "\n" not in name and name.lower().endswith((".stim", ".dem", ".py")):
             raise FileNotFoundError(f"there is no file {os.path.abspath(name)}")
@@ -169,7 +169,7 @@ def _load(
 
 def _told(answer: Answer, case: _Case) -> dict[str, Any]:
     """A logical error rate with everything that says how far to trust it."""
-    chosen = [*answer.postselect]
+    chosen = [x if isinstance(x, (int, str)) else str(x) for x in answer.postselect]
     said = {
         "ler": _short(answer.ler), "low": _short(answer.low), "high": _short(answer.high), "rel_err": _short(answer.rel_err), "trust": _trust(answer),
         **({"per_round": _short(_scaled(answer.ler, case, "round")), "per_round_per_observable": _short(_scaled(answer.ler, case, "observable"))} if case.rounds else {}),

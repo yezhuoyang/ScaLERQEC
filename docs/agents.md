@@ -82,7 +82,7 @@ print(answer["verdict"])
 ## What an agent can and cannot do with it
 
 * Codes, programs and noise models come as texts such as `surface_code(5)`. They look like Python, but they are never run as Python: only the functions of `scalerqec.codes`,
-  the steps of a `Program`, numbers and arithmetic are allowed. Everything else is refused, and so are very large sizes.
+  the steps of a `Program`, `cultivate`, `distill`, `gap_below`, `more_than`, numbers and arithmetic are allowed. Everything else is refused, and so are very large sizes.
 * The tools read the circuit files whose names they get, and write only results: into the folder of the server, or into the files that a command names.
 * Nothing is sent anywhere.
 * A wrong input gives one sentence that says what to do instead. Numbers always come with an interval, and a comparison says so if it proves nothing.

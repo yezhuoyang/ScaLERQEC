@@ -95,6 +95,22 @@ scalerqec report surgery.json --section blocks
 A block without a state, such as `a`, is an input: all input states are tested, with perfect reference qubits. `Program().flows()` says in Python what every observable
 tests. If you change `rounds=3` of the surgery, compare per shot: the program as a whole is what matters.
 
+## Magic states
+
+`cultivate` adds magic state cultivation to a program: a T state in a small color code, which is checked and grows. Every detection event discards the shot, and the error rate is that of the circuit
+with its true T gates.
+
+```bash
+scalerqec ler "p = Program(); cultivate(p, (3,))" --noise SD6 --p 0.001 --seconds 20
+```
+
+Report `ler` and `kept` together. What to vary: `cultivate(p, (3, 5), rounds=2, times=2, scheme="superdense", check="shor(3)")`, where `rounds` and `times` are the rounds of checks and the checks of the state in every
+stage, `scheme` is how the code is measured and `check` how the logical operator is. Do not judge a design by S gates in the place of T gates (`cultivate(p, (3,), "S")`): they hide some faults, and the true rate can be 10
+times as high. Use them only for what needs a decoder: `postselect=False`, then `p.postselect("detectors")`, `p.grow(a, color_code(7))`, `p.idle(3)` and `p.postselect(gap_below(40))`, which discards a shot if the decoder is
+less than 40 dB sure. A T state in a program without post-selection on all detectors is refused. `distill(p, "15-to-1", surface_code(3), rounds=3)` is a factory by lattice surgery.
+
+A program with T gates has a logical error rate, but no diagnosis: diagnose the same program with S.
+
 ## A decoder
 
 `--decoder` takes `pymatching`, `correlated`, `bposd` and `separate_xz`. Without it the choice follows the circuit, and `check` says why. `correlated` is usually better

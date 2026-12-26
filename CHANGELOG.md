@@ -32,8 +32,21 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `scalerqec.schemes`: the checks of every CSS code can be measured with flags, verified cat states, superdense pairs of ancillas, or whole blocks
   (Steane and Knill error correction): `code.memory(rounds, scheme="flag")`, `code.stability(...)` and `Program(scheme="flag")`. A gadget of your own is a function that writes its
   circuit. The package proves with stabilizer flows that it measures the check and does nothing else, and finds all detectors. [docs/schemes.md](docs/schemes.md)
-- Post-selection on more than detectors: on tags (`postselect="flag"`), on functions of the detection events, and on the confidence of matching (`gap_below(10)`, the
-  complementary gap). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
+- Post-selection on more than detectors: on tags (`postselect="flag"`), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
+  complementary gap, with matching and with BP+OSD). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
+- Magic state cultivation: `cultivate(program, (3, 5))`, or your own protocol from `Program.check` (measures the logical operator of a T state), `Program.grow` (goes on with a larger code) and
+  `Program.postselect`. The error rate is that of the circuit with its true T gates, not with S gates in their place. [docs/cultivation.md](docs/cultivation.md)
+- `rare.exact` adds up all faults of a circuit in which detectors discard shots, and `rare.sectors` does it for circuits with T gates. Both are chosen by themselves. `S[T]` and `S_DAG[T]` in a Stim circuit are
+  T gates, so noise models and Stim's diagrams work for circuits with T gates.
+- **A command line.** `scalerqec ler`, `diagnose`, `report`, `compare`, `sweep`, `threshold`, `check`, `circuit` and `codes`, also as `python -m scalerqec`. A source is a `.stim` or `.dem` file, or a code or
+  a logical program as a short text such as `"surface_code(5)"`. `--json` prints objects with fixed fields, `--html` writes the interactive pages, and the exit codes are made for pipelines:
+  `scalerqec ler my.stim --below 1e-6`.
+- **For AI agents**: an MCP server (`scalerqec serve`, extra `mcp`) with the same functions as tools, and a skill (`scalerqec skill --install DIR`) that teaches the workflow, how to read the answers, and which
+  mistakes to avoid. See docs/agents.md.
+- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error.
+- `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
+- `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
+  values in, dictionaries out.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
   noise to some qubits. `threshold` finds, measures and fits a threshold. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical

@@ -160,6 +160,9 @@ PyMatching always finds a lightest solution for the toric code. It fails 641 tim
 On 20,000 shots of the surface code of distance 7 with p = 5e-3, it fails 85 times, PyMatching 222 times, and PyMatching with
 correlations 102 times. PyMatching is 14 times as fast there.
 
+**Weights.** `decode(..., weigh=True)` also returns the weight of each correction. `BpOsd.gap` adds the observables as further detectors, decodes once for every logical outcome, and compares the weights: this
+is the confidence of the decoder. On surface codes it was compared with the exact gap of matching, shot by shot: at p = 0.003 both agree within 0.1 dB in 100, 99, 93 and 83 % of the shots for the distances 3, 5, 7 and 9.
+
 **What is left.** If the errors that happened are less likely than the solution, no decoder that looks for the most likely
 errors can be right. This is so for 89 % of the failures of [[72,12,6]] at p = 5e-3 (1,252 of 20,000 shots), for 75 % of those
 of [[144,12,12]] (185 of 16,000), and for 92 % of those of the [[225,9]] code at p = 4e-3 (402 of 5,000). Every single fault
@@ -219,6 +222,8 @@ so does `Sampler` for the outcomes of channels that exclude each other. Beyond t
 | `leakage.*` | circuits in which qubits leave the computational space |
 | `nearclifford.*` | Clifford circuits with a few T gates or rotations |
 | `bposd.*` | the BP+OSD decoder |
+| `mixer.*` | the probabilities of all patterns of a few bits while faults flip them: the exact sums of `method="exact"` when detectors discard shots |
+| `sectors.*` | the same for circuits with T gates: draws the faults of one kind, and adds up all of the other kind, for `method="sectors"` |
 | `walks.*` | random chains of faults in a decoding graph, for the method `min_weight` |
 | `scaler_kernel.h`, `scaler_gates.h` | generated from Lean; do not edit |
 | `streams.hpp`, `parallel.hpp` | random streams, threads |

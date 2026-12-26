@@ -238,7 +238,7 @@ class Diagnosis(Shown):
         return {
             "format": "scalerqec diagnosis 1",
             "ler": {"value": a.ler, "low": a.low, "high": a.high, "method": a.method, "kept": self.acceptance, "checks": [str(c) for c in a.checks], "warnings": [*a.warnings]},
-            "experiment": {"noise": a.noise, "decoder": a.decoder, "postselect": [*a.postselect], "qubits": size[0], "detectors": size[1], "observables": size[2],
+            "experiment": {"noise": a.noise, "decoder": a.decoder, "postselect": [x if isinstance(x, (int, str)) else str(x) for x in a.postselect], "qubits": size[0], "detectors": size[1], "observables": size[2],
                            "rounds": len(self.rounds), "faults_per_shot": _short(float(places.rate.sum()))},
             "sample": {"failures": len(self.sample), "effective": _short(self.sample.effective), "method": self.sample.method, "cores": self.cores, "seconds": _short(self.seconds)},
             "findings": [*self.findings],

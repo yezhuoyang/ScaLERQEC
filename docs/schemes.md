@@ -26,6 +26,8 @@ print(answer.kept)  # the share of the shots that are kept, with its 95 % interv
 | `"steane"` | `steane(verify=1)` | two encoded blocks in the states + and 0, each with one gate for every data qubit, and a readout of the whole blocks | `"verify"` |
 | `"knill"` | `knill(verify=1)` | teleportation through an encoded Bell pair: the data end up in a new block after every round | `"verify"` |
 
+The number can also be in the name: `scheme="shor(3)"` is `schemes.shor(verify=3)`.
+
 `flags=2` adds a second flag for checks with six or more qubits. `verify=0` leaves out the verification of cat states and blocks, and `verify=2` does it twice. For
 Steane and Knill, `prepare=` is the scheme that makes the ancilla blocks.
 
@@ -164,7 +166,8 @@ can treat larger circuits.
 
 **The gap** is known to matching with one pass (`decoder="pymatching"`), for any number of observables, if only the boundary of the matching graph tells the logical outcomes apart. This is so for surface codes, but not
 on a torus. It is exact for this graph, which takes the X and Z parts of a Y error for two errors, so the decoder is wrong more often than the gap says. A decoder of your own takes part if it has a method `gap(shots)` that returns one number in dB
-for each shot. BP+OSD does not know a gap, and is refused.
+for each shot. BP+OSD, the default where matching cannot work, knows the gap for up to six observables: it decodes once more for every other logical
+outcome, and compares the weights of what it finds. That takes 5 to 20 times as long as decoding alone, and it is an estimate, because BP+OSD does not always find the best explanation.
 
 **All methods** of [rare_events.md](rare_events.md) work with all of these, with one exception: `ansatz` refuses post-selection, because its curve is made for all shots. What changes is how well they do. If a condition discards nearly every shot with strong noise, such as `more_than(1)`, then
 `importance` finds no place to start, and it says so.

@@ -78,6 +78,19 @@ def test_the_facts_about_a_source(folder):
     assert _load("surface_code(5)", 5, noise="SD6", p=0.1, decoder="separate_xz").options["decoder"].__name__ == "SeparateXZ"
 
 
+def test_magic_states(folder):
+    answer = tasks.ler("p = Program()\ncultivate(p, (3,))", noise="SD6", p=0.001, seconds=20)
+    # On a busy machine the time may not be enough for the sum over sectors. Then it is plain Monte Carlo, and only the interval is right.
+    assert answer["low"] / 1.3 < 1.82e-6 < answer["high"] * 1.3 and answer["kept"] == pytest.approx(0.7217, abs=0.003)
+    json.dumps(answer)
+    with pytest.raises(ValueError, match="is a T state"):
+        tasks.ler("p = Program()\ncultivate(p, (3,), postselect=False)", noise="SD6", p=0.001)
+    # Conditions on the decoder are text in all that goes into a file.
+    program = "p = Program()\na = p.block(surface_code(3), '0')\np.idle(3)\np.postselect(gap_below(10))\np.measure(a, 'Z')"
+    told = tasks.diagnose(program, noise="SD6", p=0.005, seconds=5, save=str(folder / "gap.json"))
+    assert "gap_below(10" in json.dumps(told) + (folder / "gap.json").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(("source", "more", "said"), [
     ("", {}, "say what to simulate"), (3, {}, "say what to simulate"), ("surface_code(3)", {"rounds": 3}, "no noise: give a noise model"), ("surface_code(3)", {"noise": "SD6", "p": 0.1}, "needs a number of rounds"),
     ("surface_code(3)", {"rounds": 3, "p": 0.001}, "p needs a noise model"), ("surface_code(3)", {"rounds": 3, "noise": "SD6"}, "needs a strength"),

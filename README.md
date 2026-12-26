@@ -57,6 +57,7 @@ recent GCC or Clang). There are no other C++ libraries to install. The proofs ar
 |-------|-----|
 | `pip install ".[ldpc]"` | the decoders of the packages `ldpc` and `stimbposd`, to compare with the BP+OSD that is built in |
 | `pip install ".[qiskit]"` | export to Qiskit |
+| `pip install ".[mcp]"` | the MCP server for AI agents (Python 3.11 or newer) |
 
 ## Quick start
 ---
@@ -263,6 +264,38 @@ LER = 7.033e-04, 95 % interval [6.38e-04, 7.76e-04]
 The methods for rare events work here, too. One thread needed 15 s for the error 3.5e-8 of a T state from the 15-to-1 factory at p = 1e-3,
 and the result agrees with the closed form. [docs/leakage.md](docs/leakage.md) lists the instructions, and says how many T gates are possible.
 
+### Magic state cultivation
+
+A program puts logical operations together, and `cultivate` adds a protocol that grows a T state of very low error in a color code. Its error rate is calculated with the true T gates, which is
+far from what S gates in their place give:
+
+```python
+from scalerqec import Program, SD6NoiseModel, cultivate, logical_error_rate
+
+p = Program()
+cultivate(p, distances=(3, 5))            # any detection event discards the shot
+answer = logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=60, workers=8)
+print(answer.ler, answer.kept)            # about 6.2e-9, and 22 % of the shots are kept
+```
+
+[docs/cultivation.md](docs/cultivation.md) compares protocols, shows how to write your own, and moves the state into a large code.
+
+### For the command line and for AI agents
+
+Everything also works without Python code. `scalerqec diagnose my.stim` tells why a circuit fails, and `scalerqec compare old.stim new.stim` whether a change helps, with a test that says so if the
+difference may be chance. With `--json` the answers are for programs, and the exit codes for pipelines:
+
+```bash
+scalerqec check my.stim --code "surface_code(3)"                              # is it the right experiment?
+scalerqec diagnose my.stim --save my.json --html my.html                      # why does it fail?
+scalerqec report my.json --what-if "readout=0.5"                              # what would better hardware give?
+scalerqec compare my.stim "decoder=correlated"                                # is this better?
+scalerqec sweep "surface_code(d)" --sizes 3,5,7 --p 0.001 --noise SD6 --target 1e-12   # how large must the code be?
+```
+
+AI agents get the same as tools of an MCP server (`scalerqec serve`), and a skill that teaches them the workflow: measure, read the diagnosis, change the design, compare
+(`scalerqec skill --install .claude/skills`). [docs/agents.md](docs/agents.md) shows how to connect Claude Code and other clients.
+
 ## Documentation
 ---
 
@@ -274,6 +307,9 @@ and the result agrees with the closed form. [docs/leakage.md](docs/leakage.md) l
 | The S-curve: what it is, and how far to trust an extrapolation | [docs/scurve.md](docs/scurve.md) |
 | Code families, noise models of your own, thresholds, and how to check an experiment | [docs/codes.md](docs/codes.md) |
 | Measuring checks with flags, cat states or encoded blocks, your own gadgets, and post-selection | [docs/schemes.md](docs/schemes.md) |
+| Magic state cultivation: protocols, your own, and the way into a large code | [docs/cultivation.md](docs/cultivation.md) |
+| Why a circuit fails: the diagnosis and its pages | [docs/diagnosis.md](docs/diagnosis.md) |
+| The command line, the MCP server and the skill for AI agents | [docs/agents.md](docs/agents.md) |
 | StabIR: codes, syndrome extraction and circuits | [docs/qstabir_noise_and_schemes.md](docs/qstabir_noise_and_schemes.md) |
 | Noise models: exact rules and examples | [docs/noise_models.md](docs/noise_models.md) |
 | Polynomials P_L(p) with a certified error | [docs/general_noise_usage.md](docs/general_noise_usage.md) |
