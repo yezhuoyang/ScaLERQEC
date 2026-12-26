@@ -27,6 +27,7 @@ is a core: without any of its faults, the decoder would have been right. The cor
 
 from __future__ import annotations
 
+import html
 import json
 import time
 from collections import Counter, defaultdict
@@ -239,6 +240,7 @@ class Diagnosis:
             "budget": [self._row(part) for part in self.budget],
             "selection": {name: _short(x) for name, x in self.selection.items()},
             "qubits": qubits,
+            "links": [[*pair] for pair in places.links],
             "rounds": [{"name": part.name, **_numbers(part)} for part in self.rounds],
             "steps": [{"name": part.name, **_numbers(part)} for part in self.steps],
             "blocks": [{"name": part.name, "qubits": self.groups[part.name], **_numbers(part)} for part in self.blocks],
@@ -266,6 +268,10 @@ class Diagnosis:
             return {"family": sample.family[chosen].tolist(), "faults": [np.sort(which[sample.events[sample.shot(i)]]).tolist() for i in chosen]}
 
         return {"kinds": self.places.kinds, "mixtures": mixtures.round(3).tolist(), "rates": [_short(r) for r in rates], "failing": shots(self.sample), "kept": None if self.kept is None else shots(self.kept)}
+
+    def _repr_html_(self) -> str:
+        """The page inside a notebook."""
+        return f'<iframe srcdoc="{html.escape(page(self))}" style="width:100%;height:900px;border:0" title="Diagnosis"></iframe>'
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), separators=(",", ":"), allow_nan=False)
