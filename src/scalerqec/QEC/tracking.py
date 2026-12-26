@@ -1,0 +1,298 @@
+"""What is known about the qubits of a circuit: the method of Gottesman and Knill, with a list of outcomes for every operator.
+
+A Pauli operator is an integer with two bits for every qubit, X = 1 and Z = 2 (Y = 3), qubit 0 at the lowest bits. Signs are
+left out: they say which value of a certain sum of outcomes is the right one, and Stim finds this out.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from typing import Any, NamedTuple
+
+BITS = {"X": 1, "Z": 2, "Y": 3}
+
+
+def clash(a: int, b: int) -> bool:
+    """Whether two operators anticommute: they differ on an odd number of the qubits that both act on."""
+    both = (a & (b >> 1)) ^ ((a >> 1) & b)  # on the lower bit of every qubit; the upper bits have no meaning
+    size = (both.bit_length() + 1) // 2
+    return (both & (((1 << (2 * size)) - 1) // 3)).bit_count() % 2 == 1
+
+
+class Span:
+    """Vectors over two values, as integers, with elimination."""
+
+    def __init__(self, vectors: Iterable[int] = ()) -> None:
+        self.pivots: dict[int, tuple[int, int]] = {}
+        self.count = 0
+        for v in vectors:
+            self.add(v)
+
+    def add(self, v: int) -> bool:
+        """Whether the vector is independent of all before it. Its number is the number of calls so far."""
+        rest, used = self.reduce(v)
+        if rest:
+            self.pivots[rest.bit_length()] = rest, used ^ (1 << self.count)
+        self.count += 1
+        return rest > 0
+
+    def basis(self) -> list[int]:
+        return [v for v, _ in self.pivots.values()]
+
+    def reduce(self, v: int) -> tuple[int, int]:
+        """What is left of v after adding vectors of the span, and the numbers of those that sum to the difference. Vectors
+        that differ by one of the span leave the same, and the rest of a sum is the sum of the rests."""
+        used, todo = 0, v
+        while todo:
+            size = todo.bit_length()
+            if size in self.pivots:
+                other, others = self.pivots[size]
+                v, todo, used = v ^ other, todo ^ other, used ^ others
+            else:
+                todo ^= 1 << (size - 1)
+        return v, used
+
+
+class Known(NamedTuple):
+    """An operator whose value is the sum of some outcomes, the oldest of them from the layer `age` (0: the preparation)."""
+
+    operator: int
+    records: frozenset[int]
+    age: int = 0
+
+
+def split(known: list[Known], value: Callable[[int], int]) -> tuple[list[Known], list[Known]]:
+    """Operators with independent values, and products of the others with these that have the value 0. The value is linear."""
+    span, independent, zero = Span(), [], []
+    for x in known:
+        v = value(x.operator)
+        rest, used = span.reduce(v)
+        if rest:
+            span.add(v)
+            independent.append(x)
+            continue
+        operator, records = x.operator, x.records
+        for n, other in enumerate(independent):
+            if used >> n & 1:
+                operator, records = operator ^ other.operator, records ^ other.records
+        zero.append(Known(operator, records, x.age))
+    return independent, zero
+
+
+def qubits(operator: int) -> Iterator[int]:
+    """The qubits on which an operator acts, in rising order."""
+    while operator:
+        q = ((operator & -operator).bit_length() - 1) // 2
+        yield q
+        operator &= ~(3 << 2 * q)
+
+
+def clashes(others: Sequence[int]) -> Callable[[int], int]:
+    """A function that tells with which of these operators another one anticommutes, one bit for each. Only those that share a qubit are looked at."""
+    at = _by_qubit(others)
+
+    def found(operator: int) -> int:
+        near = {i for q in qubits(operator) for i in at.get(q, ())}
+        return sum(1 << i for i in near if clash(operator, others[i]))
+
+    return found
+
+
+def _by_qubit(operators: Iterable[int]) -> dict[int, list[int]]:
+    at = defaultdict(list)
+    for i, operator in enumerate(operators):
+        for q in qubits(operator):
+            at[q].append(i)
+    return at
+
+
+class Certain(NamedTuple):
+    """Outcomes with a certain sum, and the label of the check that completes it."""
+
+    records: frozenset[int]
+    label: Any
+
+
+class Tracker:
+    """What is known in a circuit that grows step by step.
+
+    There are two kinds of knowledge. The checks have their values whatever the logical qubits do, and an outcome that they
+    foretell completes a detector. The operators in `logic` say something about the logical qubits, often together with
+    reference qubits that the circuit does not touch, and an outcome that they foretell completes an observable. No product of
+    all these operators is the identity. So no observable is a product of detectors.
+
+    The caller says after each step which logical operators the code has now. A product of checks that are not measured any
+    more becomes a part of `logic` if it clashes with one of them: after a lattice surgery, this is the product of logical
+    operators that was measured.
+
+    Attributes:
+        checks: For every check the outcomes that tell its value (None: nothing tells it yet), and a label.
+        logic: Operators of logical and reference qubits with a known value.
+        told: The same for reference qubits alone: what the outcomes have told about the state at the beginning.
+        observables: Sums of outcomes that are certain because of `logic`.
+        references: Two bits for every reference qubit.
+    """
+
+    def __init__(self) -> None:
+        self.checks: dict[int, Certain] = {}
+        self.logic: list[Known] = []
+        self.told: list[Known] = []
+        self.observables: list[frozenset[int]] = []
+        self.references = 0
+
+    def copy(self) -> Tracker:
+        other = Tracker()
+        other.checks, other.references = dict(self.checks), self.references
+        other.logic, other.told, other.observables = list(self.logic), list(self.told), list(self.observables)
+        return other
+
+    def gate(self, image: Callable[[int], int]) -> None:
+        """Every operator P becomes U P U^-1."""
+        self.checks = {image(operator): check for operator, check in self.checks.items()}
+        self.logic = [Known(image(x.operator), x.records) for x in self.logic]
+
+    def measure(self, operators: Sequence[int], records: Sequence[int], labels: Sequence[Any], logicals: Sequence[int]) -> list[Certain]:
+        """All checks of a code are measured. They replace the checks that were known before. Returns the detectors."""
+        new = {operator: Certain(frozenset([r]), label) for operator, r, label in zip(operators, records, labels)}
+        nearby, found, fresh, news = None, [], [], {}
+        for operator, r, label in zip(operators, records, labels):
+            if operator in self.checks:
+                before = self.checks[operator].records
+            else:
+                nearby = nearby or _Nearby(self.checks)
+                known, before = nearby.explain(operator)
+                if not known:
+                    fresh.append(operator)
+            if before is None:
+                news[r] = label
+            else:
+                found.append(Certain(before ^ {r}, label))
+        left = [Known(operator, x.records) for operator, x in self.checks.items() if operator not in new and x.records is not None]
+        if news and left:  # what was known may be a product of several checks that are new, each of which is random
+            nearby, span, numbers = _Nearby(new), Span(), {r: i for i, r in enumerate(news)}
+            for operator, before, _ in left:
+                now = nearby.explain(operator)[1]
+                mine = [r for r in now or () if r in news]
+                if mine and span.add(sum(1 << numbers[r] for r in mine)):
+                    found.append(Certain(before ^ now, news[mine[0]]))
+        if fresh:
+            told = clashes(fresh)
+            products = self._commute([x for x in left if told(x.operator)], told)
+            left = [x for x in left if not told(x.operator)] + products
+        self.checks = new
+        meaning = clashes(logicals)
+        lasting = [x for x in left if meaning(x.operator)]
+        self.logic += lasting
+        if fresh or lasting:
+            self._settle(meaning)
+        return found
+
+    def read(self, outcomes: dict[int, tuple[int, int]], logicals: Sequence[int]) -> list[Certain]:
+        """Single qubits are measured, and leave the circuit: for each of them the letter (1, 2 or 3) and the number of its outcome. Returns the
+        detectors."""
+
+        def told(operator: int) -> int:
+            return sum(1 << q for q in qubits(operator) if q in outcomes and operator >> 2 * q & 3 != outcomes[q][0])
+
+        def rest(x: Known) -> Known:
+            mine = [q for q in qubits(x.operator) if q in outcomes]
+            return Known(x.operator ^ sum(outcomes[q][0] << 2 * q for q in mine), x.records ^ {outcomes[q][1] for q in mine})
+
+        found, hurt = [], []
+        before, self.checks = self.checks, {}
+        for operator, x in before.items():
+            if told(operator):
+                hurt += [Known(operator, x.records)] * (x.records is not None)
+                continue
+            left, records = operator, x.records
+            if records is None:
+                left = rest(Known(operator, frozenset())).operator
+            else:
+                left, records, _ = rest(Known(operator, records))
+            if left and left not in self.checks:
+                self.checks[left] = Certain(records, x.label)
+            elif records is not None:
+                others = self.checks[left].records if left else frozenset()
+                if others is not None:
+                    found.append(Certain(records ^ others, x.label))
+        products = self._commute(hurt, told)
+        self.logic = [rest(x) for x in self.logic]
+        meaning = clashes(logicals)
+        for x in map(rest, products):
+            if meaning(x.operator):
+                self.logic.append(x)
+            elif x.operator:
+                self.checks.setdefault(x.operator, Certain(x.records, None))
+        self._settle(meaning)
+        return found
+
+    def _commute(self, hurt: list[Known], told: Callable[[int], int]) -> list[Known]:
+        """After new measurements, only operators that commute with them are known. Logical operators are multiplied by checks, and by each other if
+        this is not enough. `told` says with which of the measurements an operator clashes; all checks in `hurt` do. Returns their products that do not."""
+        helpers, products = split(hurt, told)
+        clear, others = [], []
+        for x in self.logic:
+            (others if told(x.operator) else clear).append(x)
+        self.logic = clear + split(helpers + others, told)[1]
+        return products
+
+    def _settle(self, meaning: Callable[[int], int]) -> None:
+        """Logical operators whose product is a product of checks: the outcomes of these checks are what was measured."""
+        self.logic, trivial = split(self.logic, meaning)
+        nearby = _Nearby(self.checks) if trivial else None
+        for operator, records, _ in trivial:
+            if data := operator & ~self.references:
+                known, before = nearby.explain(data)
+                if not known:
+                    raise RuntimeError("a product of logical operators commutes with all of them, but it is no product of checks: this is a bug, please report it")
+                if before is None:
+                    continue
+                records ^= before
+            self._tell(Known(operator & self.references, records))
+
+    def _tell(self, x: Known) -> None:
+        rest, used = Span(y.operator for y in self.told).reduce(x.operator)
+        if rest:
+            self.told.append(x)
+            return
+        records = x.records
+        for i, y in enumerate(self.told):
+            if used >> i & 1:
+                records ^= y.records
+        self.observables.append(records)
+
+
+class _Nearby:
+    """Finds products of checks, close to the operator that they explain."""
+
+    def __init__(self, checks: dict[int, Certain]) -> None:
+        self.operators, self.records = list(checks), [x.records for x in checks.values()]
+        self.at = _by_qubit(self.operators)
+
+    def explain(self, operator: int) -> tuple[bool, frozenset[int] | None]:
+        """Whether an operator is a product of checks, and the outcomes that tell its value, if they are known."""
+        span, members = Span(), []
+        ring = self._around([operator], set())
+        if any(clash(operator, self.operators[i]) for i in ring):
+            return False, None
+        seen = set(ring)
+        while ring:
+            for i in ring:
+                span.add(self.operators[i])
+            members += ring
+            rest, used = span.reduce(operator)
+            if not rest:
+                parts = [self.records[i] for n, i in enumerate(members) if used >> n & 1]
+                if None in parts:
+                    return True, None
+                total: frozenset[int] = frozenset()
+                for part in parts:
+                    total ^= part
+                return True, total
+            ring = self._around([self.operators[i] for i in ring], seen)
+            seen.update(ring)
+        return False, None
+
+    def _around(self, operators: Iterable[int], seen: set[int]) -> list[int]:
+        return sorted({i for operator in operators for q in qubits(operator) for i in self.at.get(q, ())} - seen)

@@ -30,11 +30,12 @@ from typing import Any, NamedTuple, Union
 
 import stim
 
+from .tracking import BITS, Known, Span, clash, split
+
 __all__ = ["MeasurementCode", "floquet_code", "honeycomb_code", "planar_honeycomb_code"]
 
 Pauli = tuple[tuple[int, str], ...]  # ((0, "X"), (5, "Z")): the qubits in rising order
 Extraction = Union[str, Callable[[int, list[Pauli]], str]]
-_BITS = {"X": 1, "Z": 2, "Y": 3}
 LARGEST_CELL = 60  # qubits: cells that are found without help
 
 
@@ -158,7 +159,7 @@ class MeasurementCode:
             basis = {q: measured.get(q, "Z") for q in self.qubits}
         chosen = {q: basis.get(q) if isinstance(basis, Mapping) else basis for q in self.qubits}
         for q, x in chosen.items():
-            if x not in _BITS:
+            if x not in BITS:
                 raise ValueError(f'the basis of a qubit must be "X", "Y" or "Z", not {x!r} (qubit {q})')
         return [((q, x),) for q, x in chosen.items()]
 
@@ -168,10 +169,10 @@ class MeasurementCode:
 
     def _bits(self, pauli: Pauli) -> int:
         """Two bits for every qubit."""
-        return sum(_BITS[x] << (2 * self._place[q]) for q, x in pauli)
+        return sum(BITS[x] << (2 * self._place[q]) for q, x in pauli)
 
     def _from_bits(self, bits: int) -> Pauli:
-        names = {b: x for x, b in _BITS.items()}
+        names = {b: x for x, b in BITS.items()}
         found = []
         while bits:
             i = (bits.bit_length() - 1) // 2
@@ -215,17 +216,17 @@ class MeasurementCode:
             rank, self.settled, told, certain = len(known), self.settled + 1, [], [0] * len(self.layers)
             for t, layer in enumerate(measurements):
                 for m in layer:
-                    broken = [i for i, g in enumerate(known) if _clash(g, m)]
+                    broken = [i for i, g in enumerate(known) if clash(g, m)]
                     if broken:
                         first = known[broken[0]]
                         for i in broken[1:]:
                             known[i] ^= first
                         known[broken[0]] = m
-                    elif _Span(known).add(m):
+                    elif Span(known).add(m):
                         known.append(m)
                     else:
                         certain[t] += 1
-                told.append(_Span(known))
+                told.append(Span(known))
             total += sum(certain)
         self.k = self.n - len(known)
         self._told = told  # after each layer, many periods later
@@ -233,7 +234,7 @@ class MeasurementCode:
         found: dict[int, None] = {}
         for cell in self.cells:
             found.update(dict.fromkeys(self._respected([x.operator for x in history.follow(cell, history.end - 1)[1]], measurements)))
-        span = _Span(found)
+        span = Span(found)
         found.update(dict.fromkeys(g for g in self._respected(known, measurements) if span.add(g)))
         self.stabilizers = [_text(self._from_bits(g)) for g in found]
         ranks = history.detectors()[1]
@@ -248,9 +249,9 @@ class MeasurementCode:
     def _respected(operators: list[int], measurements: list[list[int]]) -> list[int]:
         """The products of the operators that commute with all measurements."""
         everything = list(dict.fromkeys(m for layer in measurements for m in layer))
-        span, out = _Span(), []
+        span, out = Span(), []
         for number, g in enumerate(operators):
-            syndrome = sum(1 << i for i, m in enumerate(everything) if g & (m << 1 | m >> 1 | m) and _clash(g, m))
+            syndrome = sum(1 << i for i, m in enumerate(everything) if g & (m << 1 | m >> 1 | m) and clash(g, m))
             rest, used = span.reduce(syndrome)
             span.add(syndrome)
             if rest == 0:
@@ -259,73 +260,6 @@ class MeasurementCode:
                         g ^= operators[i]
                 out.append(g)
         return out
-
-
-def _clash(a: int, b: int) -> bool:
-    """Whether two operators anticommute: they differ on an odd number of the qubits that both act on."""
-    both = (a & (b >> 1)) ^ ((a >> 1) & b)  # on the lower bit of every qubit; the upper bits have no meaning
-    size = (both.bit_length() + 1) // 2
-    return (both & (((1 << (2 * size)) - 1) // 3)).bit_count() % 2 == 1
-
-
-class _Span:
-    """Vectors over two values, as integers, with elimination."""
-
-    def __init__(self, vectors: Iterable[int] = ()) -> None:
-        self.pivots: dict[int, tuple[int, int]] = {}
-        self.count = 0
-        for v in vectors:
-            self.add(v)
-
-    def add(self, v: int) -> bool:
-        """Whether the vector is independent of all before it. Its number is the number of calls so far."""
-        rest, used = self.reduce(v)
-        if rest:
-            self.pivots[rest.bit_length()] = rest, used ^ (1 << self.count)
-        self.count += 1
-        return rest > 0
-
-    def basis(self) -> list[int]:
-        return [v for v, _ in self.pivots.values()]
-
-    def reduce(self, v: int) -> tuple[int, int]:
-        """What is left of v after adding vectors of the span, and the numbers of those that sum to the difference. Vectors
-        that differ by one of the span leave the same, and the rest of a sum is the sum of the rests."""
-        used, todo = 0, v
-        while todo:
-            size = todo.bit_length()
-            if size in self.pivots:
-                other, others = self.pivots[size]
-                v, todo, used = v ^ other, todo ^ other, used ^ others
-            else:
-                todo ^= 1 << (size - 1)
-        return v, used
-
-
-class _Known(NamedTuple):
-    """An operator whose value is the sum of some outcomes, the oldest of them from the layer `age` (0: the preparation)."""
-
-    operator: int
-    records: frozenset[int]
-    age: int
-
-
-def _split(known: list[_Known], value: Callable[[int], int]) -> tuple[list[_Known], list[_Known]]:
-    """Operators with independent values, and products of the others with these that have the value 0. The value is linear."""
-    span, independent, zero = _Span(), [], []
-    for x in known:
-        v = value(x.operator)
-        rest, used = span.reduce(v)
-        if rest:
-            span.add(v)
-            independent.append(x)
-            continue
-        operator, records = x.operator, x.records
-        for n, other in enumerate(independent):
-            if used >> n & 1:
-                operator, records = operator ^ other.operator, records ^ other.records
-        zero.append(_Known(operator, records, x.age))
-    return independent, zero
 
 
 class _Certain(NamedTuple):
@@ -363,13 +297,13 @@ class _History:
         """The measurements of layer t that anticommute with an operator."""
         return [i for i in self.near(t, (q for q, _ in pauli)) if _anticommute(self.events[t][i], pauli)]
 
-    def follow(self, cell: frozenset[int], stop: int) -> tuple[list[tuple[int, int, frozenset[int]]], list[_Known]]:
+    def follow(self, cell: frozenset[int], stop: int) -> tuple[list[tuple[int, int, frozenset[int]]], list[Known]]:
         """What the measurements inside a cell tell, up to the layer `stop`: the sets of outcomes that have a certain sum, each
         with the layer that completes it and its age, and the operators that are known in the end.
 
         Old outcomes are given up first, so that a detector compares a measurement with the last one before it."""
         found: list[tuple[int, int, frozenset[int]]] = []
-        known: list[_Known] = []
+        known: list[Known] = []
         earlier: tuple[Any, int] | None = None
         t = 0
         while t <= stop:
@@ -379,13 +313,13 @@ class _History:
                 m = self.events[t][i]
                 bits = self.code._bits(m)
                 inside = all(q in cell for q, _ in m)
-                now = _Known(bits, frozenset([self.first[t] + i] if t else []), t)
-                broken = [n for n, x in enumerate(known) if _clash(x.operator, bits)]
+                now = Known(bits, frozenset([self.first[t] + i] if t else []), t)
+                broken = [n for n, x in enumerate(known) if clash(x.operator, bits)]
                 if broken:
                     pivot = known[max(broken, key=lambda n: known[n].age)]
-                    known = [_Known(x.operator ^ pivot.operator, x.records ^ pivot.records, x.age) if n in broken else x for n, x in enumerate(known) if x is not pivot]
+                    known = [Known(x.operator ^ pivot.operator, x.records ^ pivot.records, x.age) if n in broken else x for n, x in enumerate(known) if x is not pivot]
                 elif inside:
-                    rest, used = _Span(x.operator for x in known).reduce(bits)
+                    rest, used = Span(x.operator for x in known).reduce(bits)
                     if rest == 0:  # certain. From now on, this outcome replaces the oldest one that it depends on
                         parts = [n for n in range(len(known)) if used >> n & 1]
                         records = now.records
@@ -407,14 +341,14 @@ class _History:
                     for n in range(1, copies + 1):
                         then, more = t + n * self.period, base + n * self.whole
                         found += [(when + then, age + then, frozenset(r + more for r in records)) for when, age, records in new]
-                    known = [_Known(x.operator, frozenset(r + copies * self.whole for r in x.records), x.age + copies * self.period) for x in known]
+                    known = [Known(x.operator, frozenset(r + copies * self.whole for r in x.records), x.age + copies * self.period) for x in known]
                     t += copies * self.period
                     earlier = None
                 else:
                     earlier = state, new
         return found, known
 
-    def ordinary(self, known: list[_Known], t: int) -> list[_Known]:
+    def ordinary(self, known: list[Known], t: int) -> list[Known]:
         """The products of operators that are known after layer t and say nothing about the logical qubits.
 
         Let T be what the measurements alone tell. An operator that commutes with T but is not in it is logical, and is
@@ -424,8 +358,8 @@ class _History:
             return known
         basis = told.basis()
         fresh = sorted(known, key=lambda x: -x.age)  # old ones are multiplied by fresh ones, not the other way
-        temporary, lasting = _split(fresh, lambda x: sum(1 << i for i, g in enumerate(basis) if _clash(g, x)))
-        return temporary + _split(lasting, lambda x: told.reduce(x)[0])[1]
+        temporary, lasting = split(fresh, lambda x: sum(1 << i for i, g in enumerate(basis) if clash(g, x)))
+        return temporary + split(lasting, lambda x: told.reduce(x)[0])[1]
 
     @cached_property
     def solution(self) -> tuple[dict[int, list[_Certain]], list[frozenset[int]]]:
@@ -436,7 +370,7 @@ class _History:
             detectors, ranks = self.detectors()
             observables = self.logicals()
             if self.end <= self.code.settled * self.period:  # in a short experiment they may still be products of local ones
-                span = _Span(sum(1 << r for r in x.records) for layer in detectors.values() for x in layer)
+                span = Span(sum(1 << r for r in x.records) for layer in detectors.values() for x in layer)
                 observables = [x for x in observables if span.add(sum(1 << r for r in x))]
             missing = self._certain() - sum(ranks.values()) - len(observables) - self.code._once
             if missing <= 0:
@@ -495,7 +429,7 @@ class _History:
             return sum(1 << (r - base) for r in records if r >= base)
 
         kept: list[_Certain] = []
-        span = _Span()
+        span = Span()
         for cell, records, age in new:
             while records:
                 others = [x for r in records for x in at.get(r, ())] + [x for x in kept if x.records & records]
@@ -541,7 +475,7 @@ class _History:
                     later = ((u, c) for u in range(t + 1, begin + 1) for c in long.clashes(u, m))
                     columns.append(sum(1 << (offset[u] + c) for u, c in later))
                     chosen.append((t, i))
-        span, logicals, trivial = _Span(), [], _Span(code._told[-1].basis())
+        span, logicals, trivial = Span(), [], Span(code._told[-1].basis())
         for number, column in enumerate(columns):
             rest, used = span.reduce(column)
             span.add(column)
@@ -550,7 +484,7 @@ class _History:
                 if trivial.add(self._product(long.events[t][i] for t, i in parts)):
                     parts = [(t, i) for t, i in parts if t < self.end]
                     records = frozenset(self.first[t] + i for t, i in parts if t)
-                    logicals.append(_Known(self._product(self.events[t][i] for t, i in parts), records, 0))
+                    logicals.append(Known(self._product(self.events[t][i] for t, i in parts), records, 0))
         for t in range(min(begin, self.end - 1) + 1, self.end + 1):
             logicals = self._advance(logicals, t, avoid)
         where = {m[0][0]: self.first[self.end] + i for i, m in enumerate(self.events[self.end])}
@@ -562,7 +496,7 @@ class _History:
             operator ^= self.code._bits(m)
         return operator
 
-    def _advance(self, logicals: list[_Known], t: int, avoid: int | None) -> list[_Known]:
+    def _advance(self, logicals: list[Known], t: int, avoid: int | None) -> list[Known]:
         """Multiply the operators with others that are known, and with each other if needed, so that they commute with layer t.
         Those for which this is impossible are lost."""
         place = t % self.period if t < self.end else -1
@@ -570,9 +504,9 @@ class _History:
             local = t < self.end and len(self.cells) == len(self.code.cells)
             mine = self._undisturbed(t) if local else [x for cell in self.cells if avoid not in cell for x in self.ordinary(self.follow(cell, t - 1)[1], t - 1)]
             mine = [x for x in mine if avoid is None or all(q != avoid for q, _ in self.code._from_bits(x.operator))]
-            self.helpers[place] = mine, _Span(self._syndrome(x.operator, t) for x in mine), self.first[t]
+            self.helpers[place] = mine, Span(self._syndrome(x.operator, t) for x in mine), self.first[t]
         helpers, span, then = self.helpers[place]
-        left, out, broken = _Span(), [], []
+        left, out, broken = Span(), [], []
         for operator, records, _ in logicals:
             rest, used = span.reduce(self._syndrome(operator, t))
             for i, x in enumerate(helpers):
@@ -580,7 +514,7 @@ class _History:
                     operator ^= x.operator
                     records = records ^ {r + self.first[t] - then for r in x.records}
             if rest == 0:
-                out.append(_Known(operator, records, t))
+                out.append(Known(operator, records, t))
                 continue
             again, others = left.reduce(rest)
             left.add(rest)
@@ -589,16 +523,16 @@ class _History:
                 for n in range(len(broken) - 1):
                     if others >> n & 1:
                         operator, records = operator ^ broken[n][0], records ^ broken[n][1]
-                out.append(_Known(operator, records, t))
+                out.append(Known(operator, records, t))
         return out
 
     def _syndrome(self, operator: int, t: int) -> int:
         return sum(1 << c for c in self.clashes(t, self.code._from_bits(operator)))
 
-    def _undisturbed(self, t: int) -> list[_Known]:
+    def _undisturbed(self, t: int) -> list[Known]:
         """The measurements of the last period before layer t with an outcome that still holds."""
         return [
-            _Known(self.code._bits(m), frozenset([self.first[j] + i]), j)
+            Known(self.code._bits(m), frozenset([self.first[j] + i]), j)
             for j in range(t - 1, max(0, t - 1 - self.period), -1)
             for i, m in enumerate(self.events[j])
             if not any(self.clashes(later, m) for later in range(j + 1, t))
@@ -614,7 +548,7 @@ def _pauli(text: Any) -> Pauli:
     else:
         pairs = list(text.items()) if isinstance(text, Mapping) else [tuple(x) for x in text]
     found = {int(q): x for q, x in pairs}
-    if len(found) < len(pairs) or not found or not all(x in _BITS for x in found.values()) or min(found) < 0:
+    if len(found) < len(pairs) or not found or not all(x in BITS for x in found.values()) or min(found) < 0:
         raise ValueError(f'a Pauli product looks like "X0*Z5", with every qubit once, not {text!r}')
     return tuple(sorted(found.items()))
 

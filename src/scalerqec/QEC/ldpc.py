@@ -265,27 +265,15 @@ def _experiment(
     checks, n = steps.shape
     is_x = np.arange(checks) < len(hx)
     begins_fixed = is_x if basis == "X" else ~is_x  # its first outcome is known
-    last, depth = steps.max(axis=1), int(steps.max())
-    first = np.where(steps, steps, depth).min(axis=1)
-    cycle = max(depth, int((last - first).max()) + 3)  # with time to measure and reset
-    if common_readout:
-        first[:], last[:], cycle = 1, depth, depth + (2 if common_readout == "two steps" else 1)
+    check, qubit = np.nonzero(steps)
+    cycle = Cycle((check, qubit, steps[check, qubit]), is_x, np.arange(n), n + np.arange(checks), common_readout)
+    back = cycle.back
     # Measured alone after the last round, if this is perfect: the checks that the readout of the data qubits does not tell.
     others = np.arange(checks) if both else np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
     # Every logical operator times the same operator of its reference qubit.
     pairs = [f"{_pauli(kind, row)}*{kind}{n + checks + i}" for kind in basis for i, row in enumerate(operators[kind])] if both else []
     readout = len(pairs) if both else n
     final = readout + len(others)  # measurements after the last round
-    check, qubit = np.nonzero(steps)
-    ancilla = n + check
-    gates = np.where(is_x[check], (ancilla, qubit), (qubit, ancilla)).T
-    when = steps[check, qubit]
-
-    # The steps 2 ... cycle + 1 make a round. In the last two of them the next round
-    # begins. So all outcomes of a round are in it, and always in the same order.
-    back = np.empty(checks, int)  # where they are, counted from the end of the round
-    back[np.argsort(last, kind="stable")] = np.arange(-checks, 0)
-
     lines: list[str] = []
 
     def add(name: str, targets: Iterable[object]) -> None:
@@ -294,21 +282,6 @@ def _experiment(
         if words:
             lines.append(f"{name} {words}")
 
-    def step(t: int, more: bool) -> None:
-        """Add time step t of a round; ``more`` says that another round follows."""
-        starts = [0, cycle] if more else [0]
-        for start in starts:
-            add("CX", gates[when == t - start].ravel().tolist())
-        measured = last == t - 1
-        reset = np.any([first == t + 1 - start for start in starts], axis=0)
-        for name, which in (
-            ("MR", measured & reset),
-            ("M", measured & ~reset),
-            ("R", reset & ~measured),
-        ):
-            for suffix, kind in ("X", is_x), ("", ~is_x):
-                add(name + suffix, (n + np.flatnonzero(which & kind)).tolist())
-
     def detector(check: int, records: Iterable[int]) -> None:
         kind = int(~is_x[check])
         if "XZ"[kind] in detectors:
@@ -316,11 +289,8 @@ def _experiment(
             add(f"DETECTOR({row}, 0, {kind})", (f"rec[{i}]" for i in records))
 
     def one_round(begins: bool, ends: bool) -> None:
-        for t in range(2, depth + 1 if ends else cycle + 2):
-            step(t, not ends)
-            lines.append("TICK")
+        lines.extend(cycle.end() if ends else cycle.again())
         if ends:
-            step(depth + 1, False)
             if end:
                 lines.append("TICK")
                 add(f"MPP{end}", (_pauli("ZX"[int(is_x[i])], steps[i]) for i in others))
@@ -342,9 +312,7 @@ def _experiment(
         add(f"MPP{start}", [*pairs, *(_pauli("ZX"[int(x)], row) for x, row in zip(is_x, steps))])
     else:
         add(("RX" if basis == "X" else "R") + start, range(n))
-    for t in 0, 1:
-        step(t, False)
-        lines.append("TICK")
+    lines += cycle.begin()
     one_round(True, rounds == 1)
     if rounds > 2:
         lines.append(f"REPEAT {rounds - 2} {{")
@@ -361,6 +329,65 @@ def _experiment(
         records = (np.flatnonzero(logical) - n).tolist() if not both else [k - len(pairs), k - 2 * len(pairs) - checks * (rounds + 2)]
         add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
     return stim.Circuit("\n".join(lines))
+
+
+class Cycle:
+    """The gates of a round, in which every check is measured once with an ancilla of its own.
+
+    The steps 2 ... `length` + 1 make a round. In the last two of them the next round begins. So all outcomes of a round are in
+    it, and always in the same order.
+
+    Args:
+        gates: Three arrays with an entry for each gate: the check, the data qubit and the time step 1, 2, ...
+        is_x: For every check, whether it is an X check.
+        data, ancillas: The qubit in the circuit for every data qubit and for every check.
+        common_readout: As for :func:`css_memory`.
+
+    Attributes:
+        back: Where the outcome of every check is, counted from the end of the round.
+    """
+
+    def __init__(self, gates: tuple[Matrix, Matrix, Matrix], is_x: Matrix, data: Matrix, ancillas: Matrix, common_readout: bool | str) -> None:
+        check, qubit, self.when = gates
+        self.is_x, self.ancillas = is_x, ancillas
+        self.targets = np.where(is_x[check], (ancillas[check], data[qubit]), (data[qubit], ancillas[check])).T
+        self.depth = depth = int(self.when.max(initial=0))
+        self.first, self.last = np.full(len(is_x), depth), np.zeros(len(is_x), int)
+        np.minimum.at(self.first, check, self.when)
+        np.maximum.at(self.last, check, self.when)
+        self.length = max(depth, int((self.last - self.first).max()) + 3)  # with time to measure and reset
+        if common_readout:
+            self.first[:], self.last[:], self.length = 1, depth, depth + (2 if common_readout == "two steps" else 1)
+        self.back = np.empty(len(is_x), int)
+        self.back[np.lexsort((~is_x, self.last))] = np.arange(-len(is_x), 0)  # as in `step`: by time, X checks first
+
+    def step(self, t: int, more: bool = False) -> list[str]:
+        """Time step t of a round; ``more`` says that another round follows."""
+        starts = [0, self.length] if more else [0]
+        lines = [_line("CX", self.targets[self.when == t - start].ravel()) for start in starts]
+        measured = self.last == t - 1
+        reset = np.any([self.first == t + 1 - start for start in starts], axis=0)
+        for name, which in ("MR", measured & reset), ("M", measured & ~reset), ("R", reset & ~measured):
+            for suffix, kind in ("X", self.is_x), ("", ~self.is_x):
+                lines.append(_line(name + suffix, self.ancillas[which & kind]))
+        return [line for line in lines if line]
+
+    def begin(self) -> list[str]:
+        """What is before the first round: the ancillas are prepared and have their first gates."""
+        return [*self.step(0), "TICK", *self.step(1), "TICK"]
+
+    def again(self) -> list[str]:
+        """A round that is followed by another one."""
+        return [line for t in range(2, self.length + 2) for line in (*self.step(t, True), "TICK")]
+
+    def end(self) -> list[str]:
+        """The last round. Other qubits can be measured in its last time step."""
+        return [line for t in range(2, self.depth + 1) for line in (*self.step(t), "TICK")] + self.step(self.depth + 1)
+
+
+def _line(name: str, targets: Matrix) -> str:
+    """An instruction, or nothing if it has no targets. As text, because Stim is slow with lists."""
+    return f"{name} {' '.join(map(str, targets.tolist()))}" if len(targets) else ""
 
 
 def css_phenomenological(

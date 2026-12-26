@@ -18,6 +18,7 @@ import stim
 
 from . import _engine
 from .decoding import Decoder, error_model_circuit
+from .logical import Program
 from .rare.experiment import Experiment
 from .sampling import circuit_text
 
@@ -163,6 +164,8 @@ def _read(source: Any) -> stim.Circuit | stim.DetectorErrorModel | str:
     if hasattr(source, "construct_circuit") and not isinstance(source, type):
         source.construct_circuit()
         return source.stimcirc
+    if isinstance(source, Program):
+        return source.circuit()
     if callable(getattr(source, "memory", None)):  # scalerqec.QEC.CheckMatrices
         raise TypeError("a code that is given by its check matrices needs a number of rounds: pass code.memory(rounds=...)")
     try:

@@ -13,6 +13,7 @@
 * :mod:`scalerqec.leakage`: the same for circuits with leakage, T gates and other rotations
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
 * :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
+* :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice surgery
 * :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
 * :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and a published one
@@ -32,7 +33,7 @@ from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, leakage, qepg, rare, sampling, util
+    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, decoding, leakage, logical, qepg, rare, sampling, util
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .decoding import Decoder
     from .equivalence import Match, Verdict, protects, same_experiment
+    from .logical import Program
     from .Monte import MonteLDPC, MonteLERcalc
     from .QEC import (
         CustomNoiseModel, EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
@@ -50,7 +52,7 @@ if TYPE_CHECKING:
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "leakage", "qepg", "rare", "sampling", "util")
+_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "decoding", "leakage", "logical", "qepg", "rare", "sampling", "util")
 _HOME = {
     name: module
     for module, names in {
@@ -66,6 +68,7 @@ _HOME = {
         "bp_osd": "BpOsd",
         "decoding": "Decoder",
         "equivalence": "Match Verdict protects same_experiment",
+        "logical": "Program",
         "sampling": "CompiledDetectorSampler FaultModel",
         "thresholds": "Threshold threshold",
     }.items()
@@ -111,6 +114,7 @@ __all__ = [
     "NoiseLabel",
     "NoiseLabelMap",
     "NoiseModel",
+    "Program",
     "QEC",
     "RepetitionCode",
     "SD6NoiseModel",
@@ -133,6 +137,7 @@ __all__ = [
     "decoding",
     "labeled_circuit_latex",
     "leakage",
+    "logical",
     "logical_error_rate",
     "protects",
     "qepg",
