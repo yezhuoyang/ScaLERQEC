@@ -207,6 +207,7 @@ class Tracker:
         self.references = self.step = 0
 
     def copy(self) -> Tracker:
+        """A tracker with the same knowledge that can go on in another way."""
         other = Tracker()
         other.checks, other.references, other.step = dict(self.checks), self.references, self.step
         other.logic, other.told, other.observables = (

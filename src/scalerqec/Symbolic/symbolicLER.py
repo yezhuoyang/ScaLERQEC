@@ -42,7 +42,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import stim
 
 from .. import qepg
 from ..decoding import Decoder

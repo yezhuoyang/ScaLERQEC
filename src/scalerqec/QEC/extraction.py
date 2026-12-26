@@ -52,6 +52,7 @@ def layers(ops):
 
 
 def append_layers(circuit, layered):
+    """Append layers of gates ``(name, qubit, ...)`` to a circuit, with a TICK after each."""
     for layer in layered:
         targets = {}
         for name, *qubits in layer:

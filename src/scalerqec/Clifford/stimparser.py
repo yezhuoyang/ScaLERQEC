@@ -54,4 +54,5 @@ class stimparser:
     """The function :func:`rewrite_stim_code` as a method."""
 
     def rewrite_stim_code(self, code: str | stim.Circuit, *, keep_noise: bool = False) -> str:
+        """Rewrite a circuit line by line, see the function."""
         return rewrite_stim_code(code, keep_noise=keep_noise)

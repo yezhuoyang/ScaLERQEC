@@ -13,7 +13,6 @@ decomposed into these. The circuit keeps a parallel ``stim.Circuit``.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any
 
 import stim
 
@@ -60,10 +59,12 @@ class SingleQGate:
 
     @property
     def qubitindex(self) -> int:
+        """The qubit of the gate."""
         return self._qubitindex
 
     @property
     def name(self) -> str:
+        """The name of the gate, such as "H"."""
         return self._name
 
     def __str__(self) -> str:
@@ -92,14 +93,17 @@ class TwoQGate:
 
     @property
     def control(self) -> int:
+        """The control qubit."""
         return self._control
 
     @property
     def target(self) -> int:
+        """The target qubit."""
         return self._target
 
     @property
     def name(self) -> str:
+        """The name of the gate, "CNOT" or "CZ"."""
         return self._name
 
     def __str__(self):
@@ -131,6 +135,7 @@ class pauliNoise:
 
     @property
     def noisetype(self) -> int:
+        """The error here: 0 for none, 1 for X, 2 for Y, 3 for Z."""
         return self._noisetype
 
     @noisetype.setter
@@ -185,6 +190,7 @@ class Measurement:
 
     @property
     def qubitindex(self) -> int:
+        """The measured qubit."""
         return self._qubitindex
 
     def __str__(self) -> str:
@@ -210,6 +216,7 @@ class Reset:
 
     @property
     def qubitindex(self) -> int:
+        """The qubit that is reset."""
         return self._qubitindex
 
     def __str__(self) -> str:
@@ -265,37 +272,26 @@ class CliffordCircuit:
         self._parityMatchGroup: list[list[int]] = []
         self._observable: list[int] = []
 
-        self._measIdx_to_parityIdx: dict[int, list[int]] = {}
-
         self._stim_str: str | None = None
         self._stimcircuit: stim.Circuit = stim.Circuit()
 
     @property
     def gatelists(self) -> list:
+        """The gates, noise sources, measurements and resets, in their order."""
         return self._gatelists
 
     @property
     def qubitnum(self) -> int:
+        """The number of qubits."""
         return self._qubit_num
 
     @qubitnum.setter
     def qubitnum(self, qubit_num: int):
         self._qubit_num = qubit_num
 
-    def get_measIdx_to_parityIdx(self, measIdx: int) -> list[int]:
-        """Return the detector indices that include a given measurement.
-
-        Args:
-            measIdx: The measurement index to look up.
-
-        Returns:
-            A list of detector (parity group) indices that reference this
-            measurement.
-        """
-        return self._measIdx_to_parityIdx[measIdx]
-
     @property
     def stim_str(self) -> str | None:
+        """The text that the circuit was read from, or None."""
         return self._stim_str
 
     @stim_str.setter
@@ -304,6 +300,7 @@ class CliffordCircuit:
 
     @property
     def error_rate(self) -> float:
+        """The probability of the errors that the ``add_...`` methods for noise write."""
         return self._error_rate
 
     @error_rate.setter
@@ -312,6 +309,7 @@ class CliffordCircuit:
 
     @property
     def stimcircuit(self):
+        """The same circuit as a ``stim.Circuit``. Setting it does not change the gates."""
         return self._stimcircuit
 
     @stimcircuit.setter
@@ -325,6 +323,7 @@ class CliffordCircuit:
 
     @property
     def observable(self):
+        """The numbers of the measurements whose parity is the logical observable."""
         return self._observable
 
     @observable.setter
@@ -333,6 +332,7 @@ class CliffordCircuit:
 
     @property
     def parityMatchGroup(self):
+        """For every detector, the numbers of its measurements."""
         return self._parityMatchGroup
 
     @parityMatchGroup.setter
@@ -341,14 +341,17 @@ class CliffordCircuit:
 
     @property
     def qubit_num(self):
+        """The number of qubits, as in :attr:`qubitnum`."""
         return self._qubit_num
 
     @property
     def totalnoise(self):
+        """The number of noise sources."""
         return self._totalnoise
 
     @property
     def totalMeas(self):
+        """The number of measurements."""
         return self._totalMeas
 
     def read_circuit_from_file(self, filename: str) -> None:
@@ -458,7 +461,6 @@ class CliffordCircuit:
             )
         for records in observables.values():
             fresh._observable = _parity_indices(records)
-        fresh._index_detectors()
         fresh._stimcircuit, fresh._stim_str = circuit, text
         fresh._error_rate, fresh._shownoise = self._error_rate, self._shownoise
         self.__dict__.update(fresh.__dict__)
@@ -531,64 +533,7 @@ class CliffordCircuit:
         measurement = Measurement(self._totalMeas, qubit)
         self._gatelists.append(measurement)
         self._index_to_measurement[self._totalMeas] = measurement
-        self._measIdx_to_parityIdx[self._totalMeas] = []
         self._totalMeas += 1
-
-    def _index_detectors(self) -> None:
-        for detector, group in enumerate(self._parityMatchGroup):
-            for k in _parity_indices(group):
-                self._measIdx_to_parityIdx[k].append(detector)
-
-    def set_noise_type(self, noiseindex: int, noisetype: int) -> None:
-        """Set the Pauli error type for a specific noise source.
-
-        Args:
-            noiseindex: The noise source index to modify.
-            noisetype: The Pauli type to assign (0=I, 1=X, 2=Y, 3=Z).
-        """
-        self._index_to_noise[noiseindex].noisetype = noisetype
-
-    def reset_noise_type(self) -> None:
-        """Reset all noise sources to identity (no error)."""
-        for i in range(self._totalnoise):
-            self._index_to_noise[i].noisetype = 0
-
-    def show_all_noise(self) -> None:
-        """Print all noise sources and their current error types to stdout."""
-        for i in range(self._totalnoise):
-            print(self._index_to_noise[i])
-
-    def get_noise_context(self, noise_index: int) -> dict:
-        """Return contextual info about a noise source.
-
-        Looks at the gate list entry immediately after the noise source
-        to determine what gate the noise precedes.
-
-        Args:
-            noise_index: Index of the noise source.
-
-        Returns:
-            A dict with keys ``qubit``, ``following_gate``, and
-            ``following_gate_type``.
-        """
-        noise = self._index_to_noise.get(noise_index)
-        if noise is None:
-            return {}
-
-        # Find position of this noise in gate list
-        result: dict[str, Any] = {"qubit": noise._qubitindex}
-        for i, gate in enumerate(self._gatelists):
-            if isinstance(gate, pauliNoise) and gate._noiseindex == noise_index:
-                # Look at the next non-noise gate
-                for j in range(i + 1, len(self._gatelists)):
-                    next_gate = self._gatelists[j]
-                    if not isinstance(next_gate, pauliNoise):
-                        result["following_gate"] = str(next_gate)
-                        result["following_gate_type"] = type(next_gate).__name__
-                        break
-                break
-
-        return result
 
     def add_xflip_noise(self, qubit: int) -> None:
         """Add an X-flip noise channel on a qubit.
@@ -726,7 +671,6 @@ class CliffordCircuit:
             [stim.target_rec(k - self._totalMeas) for k in self._observable],
             0,
         )
-        self._index_detectors()
 
     def add_reset(self, qubit: int) -> None:
         """Add a qubit reset (project to ``|0>``).

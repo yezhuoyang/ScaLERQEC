@@ -9,6 +9,7 @@ import stim
 from scalerqec import SD6NoiseModel, codes
 from scalerqec.QEC import SurfaceCode, circuit_distance, distance_bounds, families, ldpc
 from scalerqec.QEC.distance import _faults, _light_logical_error
+from scalerqec.QEC.tracking import Span
 
 S3 = codes.dihedral(3)
 GROUPS = [
@@ -285,6 +286,16 @@ def test_published_codes_have_their_distance(name):
     )
     distance = int(name.strip("[]").split(",")[2])
     assert all(min(distance, 16) <= found <= distance for found in lightest(make(name)))
+
+
+def test_the_code_with_n_1020_has_a_logical_operator_of_weight_16():
+    """As the docstring says. The paper gives the distance 20."""
+    code = codes.quasi_cyclic_code("[[1020,136,20]]")
+    operator = np.zeros(code.n, np.uint8)
+    operator[[2, 14, 19, 150, 153, 155, 305, 310, 312, 314, 450, 452, 603, 610, 612, 619]] = 1
+    assert not (code.hx @ operator % 2).any()  # Z on these qubits commutes with all X checks
+    checks = Span(int("".join(map(str, row)), 2) for row in code.hz.astype(int))
+    assert checks.add(int("".join(map(str, operator)), 2))  # and is no product of Z checks
 
 
 def test_a_lifted_product_of_a_matrix_with_itself_has_light_logical_operators():

@@ -142,6 +142,7 @@ class FaultModel:
 
     @property
     def sampler(self) -> _engine.Sampler:
+        """The sampler of the engine for these faults, made when it is first needed."""
         if self._sampler is None:
             self._sampler = _engine.Sampler(self.table)
         return self._sampler
@@ -172,6 +173,7 @@ class FaultModel:
 
     @property
     def chunk_shots(self) -> int:
+        """The number of shots that are drawn together, see :meth:`sample`."""
         return self.sampler.chunk_shots
 
     def split(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

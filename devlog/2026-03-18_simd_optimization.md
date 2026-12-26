@@ -101,10 +101,6 @@ QEPG fixed-weight sampling is **20-57x faster** than Stim's detector sampler.
 - Fixed-weight scales well up to 8 threads, then diminishes (work per sample is very light for small weights)
 - Larger codes (d=11) show better FW scaling than smaller codes (d=7) due to more work per sample
 
-### Benchmark Plot
-
-![Benchmark Results](benchmark_simd_vs_stim.png)
-
 ## Test Results
 
 All 392 tests pass (2 skipped, 1 xfailed):
