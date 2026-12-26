@@ -20,12 +20,17 @@ full diagnosis. What-ifs reweight its failing shots (see `diagnosis`), so they c
 
 A ranking is only as good as its unit. By default, the logical error rates are per shot.
 `per={"distance 5": 5, "distance 7": 7}` divides the shots into so many parts, such as rounds or
-logical qubits.
+logical qubits: see `scalerqec.curves.per_round` for the formula.
+
+**Why one is better.** The budget of a design splits its logical error rate into the parts of the
+kinds of noise. The kind whose part differs most between two designs is named, with both parts. The
+powers of the budgets alone would not tell: a better code often follows every noise more steeply.
 """
 
 from __future__ import annotations
 
 import math
+import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -37,11 +42,11 @@ from scipy.special import ndtri
 
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
-from .logical import cost
-from .pages import Shown
+from .pages import Shown, opened, version
 from .rare.estimate import Z95
 
 STRENGTHS = np.geomspace(0.1, 10, 81)  # factors for the noise, for `changes`
+FORMAT = "scalerqec comparison 1"
 
 __all__ = ["Comparison", "Turn", "compare"]
 
@@ -77,8 +82,15 @@ class Comparison(Shown):
 
     def ler(self, name: str) -> tuple[float, float, float]:
         """The logical error rate of a design and its 95 % interval, in the unit of the comparison."""
-        a, n = self.designs[name].answer, self.per.get(name, 1)
-        return tuple(per_round(x, n) for x in (a.ler, a.low, a.high))
+        a = self.designs[name].answer
+        return (
+            self._per_part(name, a.ler),
+            self._per_part(name, a.low),
+            self._per_part(name, a.high),
+        )
+
+    def _per_part(self, name: str, ler: float) -> float:
+        return per_round(ler, self.per.get(name, 1), self.designs[name].can_fail)
 
     @property
     def ranking(self) -> list[str]:
@@ -119,7 +131,7 @@ class Comparison(Shown):
         }
 
     def _scaled(self, name: str, change: Change) -> Change:
-        now, was = per_round(min(change.ler, 1.0), self.per.get(name, 1)), self.ler(name)[0]
+        now, was = self._per_part(name, min(change.ler, 1.0)), self.ler(name)[0]
         return Change(now, now / was, change.error, change.kept)
 
     @cached_property
@@ -155,16 +167,19 @@ class Comparison(Shown):
 
     @cached_property
     def findings(self) -> tuple[str, ...]:
+        """What the diagnoses say about the best design and the next one, in sentences."""
         order = self.ranking
         first, second = order[:2]
         ratio, error = self.ratio(second, first)
         # so that among many designs a difference by chance is not claimed more often
         sure = math.log(ratio) > ndtri(1 - 0.025 / math.comb(len(order), 2)) * error
         if sure:
+            low, high = (f"{ratio * math.exp(z * error):.3g}" for z in (-Z95, Z95))
             said = [
                 f"{first} is the best: its logical error rate is {ratio:.3g} times lower than that "
-                f"of {second} (95 % interval {ratio * math.exp(-Z95 * error):.2g} to "
-                f"{ratio * math.exp(Z95 * error):.2g})."
+                f"of {second}{f' (95 % interval {low} to {high})' if low != high else ''}.",
+                *self._cause(first, second),
+                *self._cores(first, second),
             ]
         else:
             said = [
@@ -172,42 +187,86 @@ class Comparison(Shown):
                 f"{ratio:.3g}, with an error of {_percent(error)} %. Give more seconds."
             ]
         a, b = self.designs[first], self.designs[second]
-        powers = {d: {part.name: part for part in self.designs[d].budget} for d in (first, second)}
-        gaps = {
-            kind: (powers[second][kind].power if kind in powers[second] else 0.0)
-            - (powers[first][kind].power if kind in powers[first] else 0.0)
-            for kind in self.kinds
-        }
-        kind = max(gaps, key=lambda name: abs(gaps[name]))
-        errors = [powers[d][kind].error for d in (first, second) if kind in powers[d]]
-        if abs(gaps[kind]) > 3 * math.hypot(*errors):
-            said.append(
-                f"The error budgets differ most in {kind}: 1 % more of it raises the logical error "
-                f"rate of {second if gaps[kind] > 0 else first} by {abs(gaps[kind]):.2g} % more "
-                "than that of the other one."
-            )
-        if abs(a.power - b.power) > 3 * math.hypot(a.error, b.error):
-            steep = first if a.power > b.power else second
+        if abs(a.power - b.power) > max(0.1, 3 * math.hypot(a.error, b.error)):
+            steep, other = (first, second) if a.power > b.power else (second, first)
             said.append(
                 f"{steep} gains more from less noise: its logical error rate grows like the power "
-                f"{self.designs[steep].power:.2f} of all noise, that of the other one like "
-                f"{min(a.power, b.power):.2f}."
+                f"{self.designs[steep].power:.2f} of all noise, that of {other} like "
+                f"{self.designs[other].power:.2f}."
             )
         said += [
             f"{turn}."
             for turn in sorted(self.changes, key=lambda turn: abs(math.log(turn.factor)))[:3]
         ]
         # at the same time
-        qubits = {
-            name: 0 if d.places.model else cost(d.places.circuit).qubits
-            for name, d in self.designs.items()
-        }
+        qubits = {name: d.footprint or 0 for name, d in self.designs.items()}
         if sure and min(qubits.values()) and qubits[first] > 1.05 * min(qubits.values()):
             small = min(qubits, key=lambda name: qubits[name])
-            said.append(f"{first} needs {qubits[first]} qubits, {small} only {qubits[small]}.")
+            said.append(
+                f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
+            )
         return tuple(said)
 
+    def _cause(self, first: str, second: str) -> list[str]:
+        """The kinds of noise to which most of the difference of two logical error rates belongs."""
+        parts: dict[str, dict[str, tuple[float, float]]] = {}
+        for name in (first, second):
+            d, (ler, low, high) = self.designs[name], self.ler(name)
+            parts[name] = {
+                part.name: (
+                    ler * part.share,
+                    math.hypot(ler * part.error / d.power, part.share * (high - low) / (2 * Z95)),
+                )
+                for part in d.budget
+            }
+        none = (0.0, 0.0)
+        more = {
+            kind: (
+                parts[second].get(kind, none)[0] - parts[first].get(kind, none)[0],
+                math.hypot(*(parts[name].get(kind, none)[1] for name in (first, second))),
+            )
+            for kind in self.kinds
+        }
+        order = sorted(more, key=lambda kind: -more[kind][0])
+        most, error = more[order[0]]
+        # together with those that may be as important
+        named = [k for k in order if most - more[k][0] <= 2 * math.hypot(error, more[k][1])]
+        whole = self.ler(second)[0] - self.ler(first)[0]
+        if most < 3 * error or len(named) > 3 or sum(more[k][0] for k in named) < whole / 2:
+            return []
+        sums = (sum(parts[name].get(k, none)[0] for k in named) for name in (second, first))
+        there, here = sums
+        return [
+            f"Most of the additional failures of {second} come with {' and '.join(named)}: by the "
+            f"error budgets, {'they stand' if len(named) > 1 else 'it stands'} for a logical error "
+            f"rate of {there:.2g} there and of {here:.2g} in {first}."
+        ]
+
+    def _cores(self, first: str, second: str) -> list[str]:
+        """Whether the failures of the second design need fewer faults."""
+        a, b = self.designs[first], self.designs[second]
+
+        def up_to(d: Diagnosis, n: int) -> float:
+            return min(1.0, sum(share for size, share in d.sizes.items() if size <= n))
+
+        n = max(b.sizes, key=lambda n: up_to(b, n) - up_to(a, n))
+        there, here = up_to(b, n), up_to(a, n)
+        error = math.hypot(
+            *(math.sqrt(x * (1 - x) / max(d.cores, 1)) for x, d in ((here, a), (there, b)))
+        )
+        if there - here < max(0.2, 3 * error):
+            return []
+        few = "only one fault" if n == 1 else f"at most {n} faults"
+        return [
+            f"{100 * there:.3g} % of the failures of {second} need {few}, and "
+            f"{100 * here:.3g} % of those of {first}."
+        ]
+
     def __str__(self) -> str:
+        return self._text
+
+    @cached_property
+    def _text(self) -> str:
         width = max(6, *map(len, self.designs))
         lines = [
             *(f"* {x}" for x in self.findings),
@@ -239,7 +298,9 @@ class Comparison(Shown):
             for name in self.ranking
         ]
         return {
-            "format": "scalerqec comparison 1",
+            "format": FORMAT,
+            "version": version(),
+            "text": self._text,
             "findings": [*self.findings],
             "kinds": self.kinds,
             "changes": [
@@ -247,6 +308,28 @@ class Comparison(Shown):
             ],
             "designs": rows,
         }
+
+    @classmethod
+    def load(cls, file: str | os.PathLike[str]) -> Comparison:
+        """Reads what `save` wrote into a .json file.
+
+        The ranking, the findings and the table are as before. `what_if` works with the shots that
+        are in the file, which are 2000 of every design at most, and see `Diagnosis.load`.
+
+        Raises:
+            ValueError: If it is another kind of file.
+        """
+        data = opened(file, "saved comparison", FORMAT)
+        designs = {row["name"]: Diagnosis.from_dict(row["diagnosis"]) for row in data["designs"]}
+        found = cls(designs, {row["name"]: row["per"] for row in data["designs"]})
+        # what was found with all shots
+        vars(found).update(
+            _text=data["text"],
+            kinds=data["kinds"],
+            changes=[Turn(**x) for x in data["changes"]],
+            findings=tuple(data["findings"]),
+        )
+        return found
 
 
 def compare(
@@ -271,15 +354,25 @@ def compare(
         p, noise, decoder, postselect, workers, options: As for `diagnose`, for all designs that do
             not say it themselves.
         per: Into how many parts a shot is divided, by name: rounds or logical qubits, for example.
-            Then the logical error rates are per part.
+            Then the logical error rates are per part, see `scalerqec.curves.per_round`.
         seconds: For each design, about.
         seed: Starts the random numbers.
+
+    Raises:
+        TypeError: If `designs` is no dictionary.
+        ValueError: For fewer than two designs, for `per` with names or numbers that make no sense,
+            and for circuits that `diagnose` refuses.
     """
+    if not isinstance(designs, Mapping):
+        raise TypeError(
+            "designs must be a dictionary of names and circuits, such as "
+            f'{{"A": circuit, "B": another}}, not {type(designs).__name__}'
+        )
     if len(designs) < 2:
         raise ValueError("a comparison needs two or more designs, as a dictionary with their names")
     if unknown := [name for name in per or {} if name not in designs]:
         raise ValueError(f"per names a design that is not there: {unknown[0]!r}")
-    if not all(isinstance(n, Real) and n > 0 for n in (per or {}).values()):
+    if not all(isinstance(n, Real) and 0 < n < math.inf for n in (per or {}).values()):
         raise ValueError("per must give positive numbers")
     common = dict(
         p=p,

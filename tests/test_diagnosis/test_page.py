@@ -3,6 +3,7 @@ itself, and everything on it can be clicked in a real browser without an error.
 """
 
 import html
+import math
 import re
 import shutil
 import subprocess
@@ -58,6 +59,9 @@ addEventListener("load", () => {
 });
 addEventListener("error", (e) => document.body.setAttribute("data-crash", e.message));
 </script></body>"""
+SEND = """<script>addEventListener("load", () => {%s
+  parent.postMessage(document.documentElement.outerHTML, "*");
+});</script></body>"""
 # No browser has a window of 390 pixels, but a frame can have any width.
 FRAME = """<!doctype html><iframe src="report.html" style="width:%dpx;height:1200px"></iframe><pre></pre>
 <script>addEventListener("message", (e) => { document.querySelector("pre").textContent = e.data; });
@@ -164,7 +168,12 @@ def test_names_cannot_break_out_of_the_page():
     )
 
 
-@pytest.mark.skipif(not any(map(shutil.which, BROWSERS)), reason="needs Chrome or Edge")
+needs_a_browser = pytest.mark.skipif(
+    not any(map(shutil.which, BROWSERS)), reason="needs Chrome or Edge"
+)
+
+
+@needs_a_browser
 @pytest.mark.parametrize("width", [1280, 600, 390])
 @pytest.mark.parametrize("name", NAMES)
 def test_everything_on_the_page_works(reports, name, width, tmp_path):
@@ -173,7 +182,7 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
     assert re.findall(r'data-result="([^"]*)"', page) == [f"fine at {width}"]
 
 
-@pytest.mark.skipif(not any(map(shutil.which, BROWSERS)), reason="needs Chrome or Edge")
+@needs_a_browser
 def test_numbers_that_were_chosen_are_there_as_they_are(reports, tmp_path):
     """The zeros of 10 and 20 are no zeros behind a decimal point."""
     page = seen(reports["a sweep"], 1280, tmp_path)
@@ -182,10 +191,10 @@ def test_numbers_that_were_chosen_are_there_as_they_are(reports, tmp_path):
     )
 
 
-def seen(report, width, tmp_path):
-    """What a browser with this width makes of the page after a visit."""
+def seen(report, width, tmp_path, script=VISIT):
+    """What a browser with this width makes of the page. The script sends it at its end."""
     path = report.save(tmp_path / "report.html")
-    text = path.read_text(encoding="utf-8").replace("</body>", VISIT)
+    text = path.read_text(encoding="utf-8").replace("</body>", script)
     path.write_text(text, encoding="utf-8")
     frame = tmp_path / "frame.html"
     frame.write_text(FRAME % width, encoding="utf-8")
@@ -204,6 +213,57 @@ def seen(report, width, tmp_path):
     ]
     out = subprocess.run(command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL)
     return html.unescape(out.stdout.decode("utf-8", "replace"))
+
+
+@needs_a_browser
+def test_the_page_names_the_size_that_python_names(tmp_path):
+    """For lines that are bent, so that the error contains the change without the smallest size."""
+    points = [
+        Point(d, p, 1000, None, y, y / 1.01, y * 1.01, "ladder")
+        for p, slope in ((0.001, 0.8), (0.002, 0.5))
+        for d in (3, 5, 7)
+        for y in [0.05 * d**0.5 * math.exp(-slope * d)]
+    ]
+    found = Curves(tuple(points), target=1e-9)
+    page = seen(found, 1280, tmp_path, SEND % "")
+    assert re.search("Sizes for [^<]*10⁻⁹ per shot<", page)
+    rows = re.findall(r"<td>(\d+)</td><td>([\d.]+) ± ([\d.]+)</td><td>extrapolated</td>", page)
+    assert len(rows) == 2
+    for p, row in zip(found.ps, rows):
+        need = found.needed(1e-9, p)
+        statistical = math.sqrt(found.trend(p)._meets(1e-9)[1])
+        assert f"{statistical:.1g}" != f"{need.error:.1g}"
+        assert int(row[0]) == need.size and float(row[1]) == pytest.approx(need.exact, abs=0.06)
+        assert float(row[2]) == float(f"{need.error:.1g}")
+
+
+@needs_a_browser
+def test_the_page_divides_a_shot_as_python_does(tmp_path):
+    """Into rounds, for several observables, one of which discards the shot."""
+    import stim
+
+    qubits = "0 1 2 3 4 5"
+    many = stim.Circuit(
+        f"R {qubits}\nX_ERROR(0.06) {qubits}\nM {qubits}\n"
+        + "\n".join(f"OBSERVABLE_INCLUDE({k}) rec[{k - 6}]" for k in range(6))
+    )
+    found = compare(
+        {
+            "many": {"source": many, "postselect": ["L2"]},
+            "one": stim.Circuit("X_ERROR(0.3) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"),
+        },
+        per={"many": 4},
+        seconds=1,
+    )
+    stronger = """
+  const all = document.querySelector("input[aria-label='Strength of All noise']");
+  all.value = 1.5;
+  all.dispatchEvent(new Event("input"));"""
+    page = seen(found, 1280, tmp_path, SEND % stronger)
+    best, other = re.search(r"is the best, with ([\d.]+); one: ([\d.]+)<", page).groups()
+    now = found.what_if(1.5)
+    assert float(best) == pytest.approx(now["many"].ler, rel=0.01)
+    assert float(other) == pytest.approx(now["one"].ler, rel=0.01)
 
 
 def test_the_pages_are_part_of_the_package():

@@ -23,7 +23,7 @@ ENOUGH = 200  # so many failures of ordinary shots are a good sample
 FEW = 20  # with fewer nothing can be said
 
 
-@dataclass
+@dataclass(eq=False)
 class Sample:
     """Shots of one sort, such as the failing ones, with all their faults.
 

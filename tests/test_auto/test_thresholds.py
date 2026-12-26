@@ -2,6 +2,7 @@
 
 import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -24,28 +25,123 @@ def coin(d, p):
     )
 
 
-def sampled(rng, sizes=(5, 7, 9), shots=20_000, pc=0.01):
+def sampled(rng, sizes=(5, 7, 9), shots=100_000, law=curve, wide=0.15):
+    """Points around p = 0.01 with the errors of so many shots."""
     points = []
     for d in sizes:
-        for p in pc * np.linspace(0.87, 1.12, 7):
-            n = int(rng.binomial(shots, curve(d, p, pc)))
-            points.append(Point(d, p, shots, n, n / shots, *binomial_interval(n, shots)))
+        for p in 0.01 * np.linspace(1 - wide, 1 + wide, 7):
+            n = int(rng.binomial(shots, min(law(d, p), 0.5)))
+            points.append(Point(d, float(p), shots, n, n / shots, *binomial_interval(n, shots)))
     return points
 
 
-def test_the_error_of_the_threshold_is_right():
-    """In 95 % of the cases, the true threshold is within 1.96 standard errors: 60 fits, of which 49
-    or more must do that (probability 3e-5 of fewer).
+@pytest.mark.parametrize("sizes", [(5, 7, 9), (3, 5, 7), (3, 4, 5)])
+def test_the_error_of_the_threshold_is_right(sizes):
+    """In 95 % of the cases, the true threshold is within 1.96 standard errors: at least 180 of 200
+    fits must do that (probability 0.001 of fewer).
     """
     rng = np.random.default_rng(1)
-    fits = [Threshold.fit(sampled(rng)) for _ in range(60)]
+    fits = [Threshold.fit(sampled(rng, sizes)) for _ in range(200)]
+    assert not [fit.reason for fit in fits if fit.reason]
     z = np.array([(fit.p - 0.01) / fit.error for fit in fits])
-    assert (abs(z) < 1.96).sum() >= 49 and abs(z.mean()) < 0.5 and 0.7 < z.std() < 1.3
-    assert np.mean([fit.chi2 for fit in fits]) == pytest.approx(16, abs=3) and fits[0].freedom == 16
+    assert (abs(z) < 1.96).sum() >= 180 and abs(z.mean()) < 0.25 and 0.8 < z.std() < 1.15
+    assert np.mean([fit.chi2 for fit in fits]) == pytest.approx(16, abs=1.5)
+    assert fits[0].freedom == 16
     assert np.median([fit.nu for fit in fits]) == pytest.approx(1.5, abs=0.15)
-    # none if two sizes alone do not show a crossing
     others = np.array([fit.without_smallest / fit.p for fit in fits])
-    assert np.isfinite(others).sum() > 30 and abs(np.nanmedian(others) - 1) < 0.03
+    assert np.isfinite(others).sum() > 100 and abs(np.nanmedian(others) - 1) < 0.01
+
+
+def test_large_sizes_that_are_close_together():
+    """They say little about nu, but the slope of a typical size is known well."""
+    rng = np.random.default_rng(1)
+    fits = [Threshold.fit(sampled(rng, (26, 30, 34), 5_000)) for _ in range(200)]
+    found = [fit for fit in fits if not fit.reason]
+    assert len(found) >= 160  # with the slope of size 1 only every second one
+    assert np.mean([abs(fit.p - 0.01) < 1.96 * fit.error for fit in found]) >= 0.9
+
+
+def power(d, p):
+    """All curves cross at p = 0.01, but far from it they do not follow the law of a threshold."""
+    return 0.1 * (p / 0.01) ** ((d + 1) / 2)
+
+
+def step(d, p):
+    """The same with the shape of an S, which is steep."""
+    return 0.5 / (1 + math.exp(1.5 - 300 * (p - 0.01) * d ** (1 / 1.5)))
+
+
+def test_the_error_is_enlarged_if_the_points_do_not_follow_the_law():
+    """Such a deviation is the same for all points in a part of the curves, so chi^2 / freedom is
+    not enough: with it, the truth was outside in half of the cases.
+    """
+    rng = np.random.default_rng(1)
+    fits = [Threshold.fit(sampled(rng, (3, 5, 7), 20_000, power, 0.5)) for _ in range(200)]
+    found = [fit for fit in fits if not fit.reason]
+    assert len(found) > 150 and min(fit.chi2 for fit in found) > 100
+    assert np.mean([abs(fit.p - 0.01) < 1.96 * fit.error for fit in found]) >= 0.95
+    assert all("so the error was enlarged" in fit.findings[1] for fit in found)
+    # what is printed says so, too
+    assert "\n  warning: The points scatter around the fitted curve more" in str(found[0])
+    # if the rates are 0 or 1/2 nearly everywhere, nothing can be said
+    for _ in range(20):
+        fit = Threshold.fit(sampled(rng, (5, 9), 100_000, step, 0.4))
+        assert "do not follow the law of a threshold (chi^2 = " in fit.reason
+        assert str(fit).startswith("no threshold: the points do not follow")
+
+
+def test_errors_that_are_too_small_do_not_make_the_threshold_more_exact():
+    rng = np.random.default_rng(4)
+    for _ in range(20):
+        points = sampled(rng, wide=0.3)
+        small = [
+            replace(x, low=x.ler - (x.ler - x.low) / 3, high=x.ler + (x.high - x.ler) / 3)
+            for x in points
+        ]
+        a, b = Threshold.fit(points), Threshold.fit(small)
+        assert b.p == pytest.approx(a.p, rel=1e-4) and b.chi2 == pytest.approx(9 * a.chi2, rel=0.01)
+        # Without the factor, it would be three times smaller. It is larger, because such points
+        # could also have an error in common.
+        assert b.error > a.error and "enlarged" in b.findings[1]
+
+
+@pytest.mark.parametrize(
+    "law", [lambda d, p: 20 * p, lambda d, p: 300 * p * p + 0.01, lambda d, p: 0.1]
+)
+def test_equal_curves_have_no_threshold(law):
+    """A fit finds a crossing in nearly every such case, with a small error."""
+    rng, reasons = np.random.default_rng(3), []
+    for sizes in (3, 5, 7), (5, 9), (3, 5, 7, 9, 11):
+        for shots in 20_000, 100_000:
+            for _ in range(35):
+                fit = Threshold.fit(sampled(rng, sizes, shots, law))
+                assert math.isnan(fit.p) and fit.findings[0].startswith("There is no threshold")
+                reasons.append(fit.reason)
+    assert np.mean(["do not differ by more than chance explains" in x for x in reasons]) > 0.95
+
+
+def test_a_family_whose_size_makes_no_difference():
+    """Also in the search, and if the curves are measured where they are steep."""
+
+    def same(d, p):
+        return codes.surface_code(3).code_capacity(f"X_ERROR({p})", basis="Z")
+
+    for ps in (0.05, 0.4), (0.02, 0.05, 0.1, 0.15, 0.2, 0.3):
+        found = threshold(same, (3, 5, 7), ps, shots=20_000)
+        assert found.reason and math.isnan(found.p) and math.isnan(found.error), str(found)
+
+
+def test_points_that_leave_the_law_for_even_sizes():
+    """Such as the toric code, whose even and odd sizes have curves of their own."""
+
+    def law(d, p):
+        return curve(d, p) * (1 + 0.1 * (d % 2))
+
+    rng = np.random.default_rng(6)
+    for _ in range(20):
+        fit = Threshold.fit(sampled(rng, (3, 4, 5), 100_000, law))
+        assert "only odd or only even sizes" in fit.findings[1]
+        assert abs(fit.p - 0.01) < fit.error and 0.001 < fit.error < 0.003
 
 
 def test_search_and_fit():
@@ -125,8 +221,10 @@ def test_a_file_keeps_the_points(tmp_path):
         threshold(counted, (5, 9), ps, shots=20_000, file=file)
     assert len(json.loads(file.read_text())["points"]) == 4
     found = threshold(counted, (5, 9), ps, shots=20_000, file=file)
-    assert len(asked) == 9 and len(found.points) == 8 and found == Threshold.load(file)
-    assert threshold(counted, (5, 9), ps, shots=20_000, file=file) == found and len(asked) == 9
+    # four points for the check of the file, and four new ones
+    assert len(asked) == 5 + 4 + 4 and len(found.points) == 8 and found == Threshold.load(file)
+    assert threshold(counted, (5, 9), ps, shots=20_000, file=file) == found
+    assert len(asked) == 13 + 8
     copy = tmp_path / "copy.json"
     found.save(copy)
     assert Threshold.load(copy) == found
@@ -165,9 +263,14 @@ def test_the_window_moves(monkeypatch):
         assert len(found.points) in (30, 39) and abs(found.p - 0.01) < 5 * found.error < 0.003, (
             found
         )
+    monkeypatch.setattr(thresholds, "MOVES", 1)
+    monkeypatch.setattr(thresholds, "_crossing", lambda *_: 0.016)
+    found = threshold(coin, (5, 9, 13), (0.001, 0.3), shots=20_000)
+    assert "do not cross" in found.reason and len(found.points) == 3 * (7 + 3)
+    # all rates are 1/2 here: more points do not help
     monkeypatch.setattr(thresholds, "_crossing", lambda *_: 0.05)
     found = threshold(coin, (5, 9, 13), (0.001, 0.3), shots=5_000)
-    assert "do not cross" in found.reason and len(found.points) == 3 * (7 + 5 * 3)
+    assert "do not differ" in found.reason and len(found.points) == 3 * 7
 
 
 def test_per_round_and_stopping():
@@ -184,7 +287,6 @@ def test_per_round_and_stopping():
         x.failures == 500 and x.shots < 10_000 and x.ler == pytest.approx(499 / (x.shots - 1))
         for x in points["stopped"]
     )
-    assert thresholds.per_round(0.75, 1) == 0.75 and thresholds.per_round(0.5, 7) == 0.5
 
 
 def test_a_picture():
@@ -202,6 +304,7 @@ def test_a_picture():
         (dict(sizes=(3,)), "two or more different"),
         (dict(sizes=(3, 3)), "two or more different"),
         (dict(sizes=("a", "b")), "two or more different"),
+        (dict(ps=(0.1, 0.1, 0.2)), "a list of different probabilities"),
         (dict(ps=(0.1,)), "ps must be two limits"),
         (dict(ps=(0, 0.1)), "ps must be two limits"),
         (dict(shots=2), "shots must be an integer"),
