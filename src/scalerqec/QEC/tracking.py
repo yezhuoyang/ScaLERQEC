@@ -15,6 +15,11 @@ from typing import Any, NamedTuple
 BITS = {"X": 1, "Z": 2, "Y": 3}
 
 
+def operator_on(letter: str, places: Iterable[int]) -> int:
+    """The operator with this letter on these qubits."""
+    return sum(BITS[letter] << 2 * int(q) for q in places)
+
+
 def clash(a: int, b: int) -> bool:
     """Whether two operators anticommute: they differ on an odd number of the qubits that both act on."""
     both = (a & (b >> 1)) ^ ((a >> 1) & b)  # on the lower bit of every qubit; the upper bits have no meaning
@@ -169,12 +174,24 @@ class Tracker:
         self.checks |= {x: Certain(frozenset(), label) for x, label in (whole | {x.operator: singles[x.operator] for x in random}).items()}
         return [x.operator for x in lasting]
 
-    def measure(self, operators: Sequence[int], records: Sequence[int], labels: Sequence[Any], logicals: Sequence[int], partly: bool = False) -> list[Certain]:
-        """All checks of a code are measured, and replace the checks that were known before. If they are only a part of the checks (`partly`), what is
-        known about the others stays. Returns the detectors."""
-        new = {operator: Certain(frozenset([r]), label) for operator, r, label in zip(operators, records, labels)}
+    def unknown(self, operators: Sequence[int]) -> list[int]:
+        """Those of these checks whose value no outcome tells yet."""
+        nearby = _Nearby(self.checks)
+        return [x for x in operators if (self.checks[x].records if x in self.checks else nearby.explain(x)[1]) is None]
+
+    def hit(self, operator: int, records: Iterable[int]) -> None:
+        """This operator has hit the qubits if the sum of these outcomes is 1. So they tell the signs of all operators that anticommute with it."""
+        records = frozenset(records)
+        self.checks = {x: Certain(c.records ^ records, c.label) if c.records is not None and clash(x, operator) else c for x, c in self.checks.items()}
+        self.logic = [Known(x.operator, x.records ^ records) if clash(x.operator, operator) else x for x in self.logic]
+
+    def measure(self, operators: Sequence[int], values: Sequence[Iterable[int]], labels: Sequence[Any], logicals: Sequence[int], partly: bool = False) -> list[Certain]:
+        """All checks of a code are measured: for each of them the outcomes whose sum is its value. They replace the checks that were known before.
+        If they are only a part of the checks (`partly`), what is known about the others stays. Returns the detectors."""
+        values = [frozenset(records) for records in values]
+        new = {operator: Certain(records, label) for operator, records, label in zip(operators, values, labels)}
         nearby, found, fresh, news = None, [], [], {}
-        for operator, r, label in zip(operators, records, labels):
+        for i, (operator, records, label) in enumerate(zip(operators, values, labels)):
             if operator in self.checks:
                 before = self.checks[operator].records
             else:
@@ -183,9 +200,9 @@ class Tracker:
                 if not known:
                     fresh.append(operator)
             if before is None:
-                news[r] = label
+                news[i] = label
             else:
-                found.append(Certain(before ^ {r}, label))
+                found.append(Certain(before ^ records, label))
         left = [Known(operator, x.records) for operator, x in self.checks.items() if operator not in new and x.records is not None]
         if fresh:
             told = clashes(fresh)
@@ -203,12 +220,12 @@ class Tracker:
         else:
             lasting, left = split(left, meaning)  # what says something about the logical qubits, and products of the rest that say nothing about them
         if news and left:  # what was known may be a product of several checks that are new, each of which is random
-            nearby, span, numbers = _Nearby(new), Span(), {r: i for i, r in enumerate(news)}
+            nearby, span = _Nearby({x: Certain(frozenset([i]), None) for i, x in enumerate(operators)}), Span()
             for operator, before, _ in left:
-                now = nearby.explain(operator)[1]
-                mine = [r for r in now or () if r in news]
-                if mine and span.add(sum(1 << numbers[r] for r in mine)):
-                    found.append(Certain(before ^ now, news[mine[0]]))
+                factors = nearby.explain(operator)[1] or frozenset()
+                mine = [i for i in news if i in factors]
+                if mine and span.add(sum(1 << i for i in mine)):
+                    found.append(Certain(reduce(xor, (values[i] for i in factors), before), news[mine[0]]))
         self.checks = new | rest
         self.logic += lasting
         if fresh or lasting:

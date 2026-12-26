@@ -19,7 +19,7 @@ used only if this holds for all pairs of checks, and if no qubit has two gates i
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from itertools import count
 from numbers import Integral
 from typing import Any, NamedTuple
@@ -29,7 +29,9 @@ import stim
 from numpy.typing import NDArray
 from scipy.sparse import csr_array, issparse
 
+from .gadgets import BARE, Cycle, Gadgets, Round, placed
 from .groups import Group, Sum, cyclic
+from .tracking import operator_on, qubits
 
 Matrix = NDArray[Any]
 Schedule = tuple[Matrix, Matrix]
@@ -135,6 +137,7 @@ def css_memory(
     detectors: str = "XZ",
     common_readout: bool | str = False,
     ideal: str = "",
+    scheme: Any = "standard",
 ) -> stim.Circuit:
     """A memory experiment for any CSS code, without noise.
 
@@ -180,12 +183,19 @@ def css_memory(
             and data qubits. "start end" is both, and with the basis "XZ" it is always
             both. These instructions have the tag "ideal", and noise models leave them
             alone.
+        scheme: How the checks are measured: "standard" with one ancilla for each, "flag",
+            "shor", "superdense", "steane", "knill", or a scheme of your own, see
+            :mod:`scalerqec.schemes`. The schedule says in which order the checks meet each
+            data qubit. The gates come as soon after each other as the scheme allows. Other
+            outcomes that are certain, such as those of flags, are detectors with the tag
+            "flag" and the coordinates (row of the check, round, kind, number), numbered 0,
+            1, ... in every gadget. They follow the detectors of the checks of the same round.
 
     Raises:
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
             the schedule does not measure its checks.
     """
-    return _experiment(hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal)
+    return _experiment(hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal, scheme)
 
 
 def css_stability(
@@ -198,6 +208,7 @@ def css_stability(
     detectors: str = "XZ",
     common_readout: bool | str = False,
     ideal: str = "",
+    scheme: Any = "standard",
 ) -> stim.Circuit:
     """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without noise.
 
@@ -209,14 +220,14 @@ def css_stability(
     Every such set gives an observable, up to sums of them: the product of the outcomes of its checks in the first round.
 
     Args:
-        hx, hz, rounds, schedule, common_readout, ideal: As for :func:`css_memory`.
+        hx, hz, rounds, schedule, common_readout, ideal, scheme: As for :func:`css_memory`.
         basis: The type of the checks whose product is measured. The data qubits begin and end in the other basis.
         detectors: "XZ", or only the type of the ``basis``.
 
     Raises:
         ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.
     """
-    return _experiment(hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal)
+    return _experiment(hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal, scheme)
 
 
 def _experiment(
@@ -229,6 +240,7 @@ def _experiment(
     detectors: str,
     common_readout: bool | str,
     ideal: str,
+    scheme: Any,
 ) -> stim.Circuit:
     hx, hz = _checked(hx, hz)
     if not isinstance(rounds, Integral) or isinstance(rounds, bool) or rounds < 1:
@@ -245,6 +257,12 @@ def _experiment(
         raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
     if common_readout not in (False, True, "two steps"):
         raise ValueError(f'common_readout must be False, True or "two steps", not {common_readout!r}')
+    from ..schemes import OnBlocks, named
+
+    if isinstance(scheme := named(scheme), OnBlocks):
+        if stability or detectors != "XZ" or ideal:
+            raise ValueError(f"{scheme.name} works on whole blocks: there is only a memory experiment, with the detectors of all checks, and without `ideal`")
+        return scheme.memory(CheckMatrices(hx, hz, schedule), rounds, basis, common_readout)
     start, end = ("[ideal]" if part in perfect else "" for part in ("start", "end"))
     if stability:
         checked = (hx, hz)["XZ".index(basis)]
@@ -261,19 +279,19 @@ def _experiment(
         products = np.zeros((0, len(hx) + len(hz)), np.uint8)
         if not len(logicals):
             raise ValueError("this code has no logical qubit")
-    steps = _x_then_z(hx, hz) if schedule is None else _proven(hx, hz, schedule)
-    checks, n = steps.shape
-    is_x = np.arange(checks) < len(hx)
+    checks, n = len(hx) + len(hz), hx.shape[1]
+    steps, is_x = _x_then_z(hx, hz) if schedule is None else _proven(hx, hz, schedule), np.arange(checks) < len(hx)
+    round_ = proven_round(steps, is_x, scheme, np.arange(n), n + np.arange(checks), lambda more: n + checks + np.arange(more))
     begins_fixed = is_x if basis == "X" else ~is_x  # its first outcome is known
-    check, qubit = np.nonzero(steps)
-    cycle = Cycle((check, qubit, steps[check, qubit]), is_x, np.arange(n), n + np.arange(checks), common_readout)
-    back = cycle.back
+    cycle, ancillas = Cycle([round_], common_readout), len(round_.ancillas)
+    size, reads, leaves = cycle.size, cycle.reads, cycle.leaves
     # Measured alone after the last round, if this is perfect: the checks that the readout of the data qubits does not tell.
     others = np.arange(checks) if both else np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
     # Every logical operator times the same operator of its reference qubit.
-    pairs = [f"{_pauli(kind, row)}*{kind}{n + checks + i}" for kind in basis for i, row in enumerate(operators[kind])] if both else []
+    pairs = [f"{_pauli(kind, row)}*{kind}{n + ancillas + i}" for kind in basis for i, row in enumerate(operators[kind])] if both else []
     readout = len(pairs) if both else n
     final = readout + len(others)  # measurements after the last round
+    turned = [cycle.turned(operator_on(kind, np.flatnonzero(row))) for kind, rows in (operators.items() if not stability else ()) if kind in basis for row in rows]
     lines: list[str] = []
 
     def add(name: str, targets: Iterable[object]) -> None:
@@ -298,14 +316,21 @@ def _experiment(
                 add(f"MPP{end}", pairs)
             else:
                 add(("MX" if basis == "X" else "M") + end, range(n))
-        for check, now in enumerate((back - final if ends else back).tolist()):
-            if not begins or both:  # what is before the first round has the same order, but not that of `back`
-                detector(check, [now, now - checks if not begins else check - 2 * checks - (final if ends else 0)])
+        since = final if ends else 0
+        for check, outcomes in enumerate(reads):
+            now = [i - since for i in outcomes]
+            if not begins or both:  # what is before the first round has the order of the checks
+                detector(check, [*now, *([i - size - since for i in leaves[check]] if not begins else [check - checks - size - since])])
             elif begins_fixed[check]:
-                detector(check, [now])
+                detector(check, now)
+        for check, number, outcomes in cycle.flags:
+            if "ZX"[int(~is_x[check])] in detectors:  # faults on the ancillas of an X check are X errors on its qubits, as those that Z checks see
+                add(f"DETECTOR[flag]({check - len(hx) * int(~is_x[check])}, 0, {int(~is_x[check])}, {number})", (f"rec[{i - since}]" for i in outcomes))
         for k, product in enumerate(products if begins else ()):
-            records = back[np.flatnonzero(product)] - (final if ends else 0)
-            add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records.tolist()))
+            records = [i - since for check in np.flatnonzero(product) for i in reads[check]]
+            add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
+        for k, outcomes in enumerate(turned):
+            add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i - since}]" for i in outcomes))
         lines.append("SHIFT_COORDS(0, 1, 0)")
 
     if both:
@@ -322,72 +347,39 @@ def _experiment(
         one_round(False, True)
     for check in np.flatnonzero(begins_fixed & (not both)).tolist():
         data = np.flatnonzero(steps[check]) - n
-        detector(check, [*data.tolist(), int(back[check]) - final])
+        detector(check, [*data.tolist(), *(i - final for i in leaves[check])])
     for now, check in enumerate(others, -final):
-        detector(check, [now, int(back[check]) - final])
+        detector(check, [now, *(i - final for i in leaves[check])])
     for k, logical in enumerate(logicals):
-        records = (np.flatnonzero(logical) - n).tolist() if not both else [k - len(pairs), k - 2 * len(pairs) - checks * (rounds + 2)]
+        records = (np.flatnonzero(logical) - n).tolist() if not both else [k - len(pairs), k - 2 * len(pairs) - 2 * checks - size * rounds]
         add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
     return stim.Circuit("\n".join(lines))
 
 
-class Cycle:
-    """The gates of a round, in which every check is measured once with an ancilla of its own.
+def proven_round(steps: Matrix, is_x: Matrix, scheme: Gadgets, data: Matrix, ancillas: Matrix, more: Callable[[int], Matrix]) -> Round:
+    """One round of checks, after the proof that it measures them and does nothing else. For the arguments see `gadgets.placed`.
 
-    The steps 2 ... `length` + 1 make a round. In the last two of them the next round begins. So all outcomes of a round are in
-    it, and always in the same order.
-
-    Args:
-        gates: Three arrays with an entry for each gate: the check, the data qubit and the time step 1, 2, ...
-        is_x: For every check, whether it is an X check.
-        data, ancillas: The qubit in the circuit for every data qubit and for every check.
-        common_readout: As for :func:`css_memory`.
-
-    Attributes:
-        back: Where the outcome of every check is, counted from the end of the round.
+    With one ancilla for each check, the condition on the schedule is the proof. For every other scheme, Stim's flows of the whole round are compared
+    with the checks and with all logical operators.
     """
+    found = placed(steps, is_x, scheme, data, ancillas, more)
+    if scheme is BARE:
+        return found
+    cycle, size = Cycle([found], False), int(max(data.max(), found.ancillas.max(initial=0))) + 1
+    circuit = stim.Circuit("\n".join([*cycle.begin(), *cycle.end(), f"I {size - 1}"]))
 
-    def __init__(self, gates: tuple[Matrix, Matrix, Matrix], is_x: Matrix, data: Matrix, ancillas: Matrix, common_readout: bool | str) -> None:
-        check, qubit, self.when = gates
-        self.is_x, self.ancillas = is_x, ancillas
-        self.targets = np.where(is_x[check], (ancillas[check], data[qubit]), (data[qubit], ancillas[check])).T
-        self.depth = depth = int(self.when.max(initial=0))
-        self.first, self.last = np.full(len(is_x), depth), np.zeros(len(is_x), int)
-        np.minimum.at(self.first, check, self.when)
-        np.maximum.at(self.last, check, self.when)
-        self.length = max(depth, int((self.last - self.first).max()) + 3)  # with time to measure and reset
-        if common_readout:
-            self.first[:], self.last[:], self.length = 1, depth, depth + (2 if common_readout == "two steps" else 1)
-        self.back = np.empty(len(is_x), int)
-        self.back[np.lexsort((~is_x, self.last))] = np.arange(-len(is_x), 0)  # as in `step`: by time, X checks first
+    def flow(operator: int, outcomes: list[int], after: bool) -> stim.Flow:
+        pauli = stim.PauliString(size)
+        for q in qubits(operator):
+            pauli[q] = (0, 1, 3, 2)[operator >> 2 * q & 3]  # Stim has X, Y, Z in this order
+        return stim.Flow(input=pauli, output=pauli if after else None, measurements=[r % cycle.size for r in outcomes])
 
-    def step(self, t: int, more: bool = False) -> list[str]:
-        """Time step t of a round; ``more`` says that another round follows."""
-        starts = [0, self.length] if more else [0]
-        lines = [_line("CX", self.targets[self.when == t - start].ravel()) for start in starts]
-        measured = self.last == t - 1
-        reset = np.any([self.first == t + 1 - start for start in starts], axis=0)
-        for name, which in ("MR", measured & reset), ("M", measured & ~reset), ("R", reset & ~measured):
-            for suffix, kind in ("X", self.is_x), ("", ~self.is_x):
-                lines.append(_line(name + suffix, self.ancillas[which & kind]))
-        return [line for line in lines if line]
-
-    def begin(self) -> list[str]:
-        """What is before the first round: the ancillas are prepared and have their first gates."""
-        return [*self.step(0), "TICK", *self.step(1), "TICK"]
-
-    def again(self) -> list[str]:
-        """A round that is followed by another one."""
-        return [line for t in range(2, self.length + 2) for line in (*self.step(t, True), "TICK")]
-
-    def end(self) -> list[str]:
-        """The last round. Other qubits can be measured in its last time step."""
-        return [line for t in range(2, self.depth + 1) for line in (*self.step(t), "TICK")] + self.step(self.depth + 1)
-
-
-def _line(name: str, targets: Matrix) -> str:
-    """An instruction, or nothing if it has no targets. As text, because Stim is slow with lists."""
-    return f"{name} {' '.join(map(str, targets.tolist()))}" if len(targets) else ""
+    logicals = [operator_on(kind, data[np.flatnonzero(row)]) for kind, rows in zip("XZ", logical_operators(steps[is_x] > 0, steps[~is_x] > 0)) for row in rows]
+    flows = [flow(check, outcomes, False) for check, outcomes in zip(found.checks, cycle.reads)] + [flow(x, cycle.turned(x), True) for x in found.checks + logicals]
+    flows += [stim.Flow(measurements=[r % cycle.size for r in outcomes]) for _, _, outcomes in cycle.flags]
+    if not circuit.has_all_flows(flows, unsigned=True):
+        raise ValueError(f"with this schedule the gadgets of {scheme.name} disturb each other, although each of them alone measures its check")
+    return found
 
 
 def css_phenomenological(

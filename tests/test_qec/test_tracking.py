@@ -1,51 +1,10 @@
 """What a `Program` knows about its checks when blocks are measured (QEC/tracking.py). Stim, which shares no code with it, counts the certain sums of outcomes."""
 
-import numpy as np
 import pytest
-import stim
 
 from scalerqec import Program, codes
 
-
-def sums(circuit):
-    """Detectors and observables as sets of outcomes, one bit for each."""
-    detectors, observables, before = [], {}, 0
-    for op in circuit.flattened():
-        records = sum(1 << before + t.value for t in op.targets_copy() if t.is_measurement_record_target)
-        if op.name == "DETECTOR":
-            detectors.append(records)
-        elif op.name == "OBSERVABLE_INCLUDE":
-            number = int(op.gate_args_copy()[0])
-            observables[number] = observables.get(number, 0) ^ records
-        before += op.num_measurements
-    return detectors, list(observables.values())
-
-
-def rank(vectors):
-    pivots = {}
-    for v in vectors:
-        while v and v.bit_length() in pivots:
-            v ^= pivots[v.bit_length()]
-        if v:
-            pivots[v.bit_length()] = v
-    return len(pivots)
-
-
-def lost(circuit):
-    """How many independent certain sums are neither detectors nor observables. Input qubits, whose first instruction is a perfect measurement, are entangled with others."""
-    detectors, observables = sums(circuit)
-    assert rank(detectors + observables) == len(detectors) + len(observables)
-    first = {}
-    for op in circuit.flattened():
-        for target in op.targets_copy() if op.name != "QUBIT_COORDS" else ():
-            if target.value is not None and not target.is_measurement_record_target and not target.is_combiner:
-                first.setdefault(target.value, op.name)
-    inputs, size = [q for q, name in first.items() if name == "MPP"], circuit.num_qubits
-    bell = stim.Circuit("\n".join(f"H {size + i}\nCX {size + i} {q}" for i, q in enumerate(inputs)))
-    return (bell + circuit).count_determined_measurements() - len(detectors) - len(observables)
-
-
-FOUR = codes.CheckMatrices(np.ones((1, 4), int), np.ones((1, 4), int))
+from .outcomes import FOUR, lost, sums
 
 
 def half(p, block, state):
