@@ -13,7 +13,7 @@ DOCUMENT = HERE.parent / "docs" / "reproductions.md"
 # What is not in the table. These results are not in the repository, so they are counted by hand: how
 # many comparisons, from how many papers, and in how many of them the average ratio is less than 10 %
 # off, 10 to 35 % off, and more.
-OPEN, OPEN_PAPERS, SPREAD = 54, 32, (23, 20, 11)
+OPEN, OPEN_PAPERS, SPREAD = 56, 32, (25, 20, 11)
 
 HEAD = f"""# Published results, measured again
 
@@ -39,10 +39,10 @@ from are in [reproductions/published/](../reproductions/published), and what Sca
 The table has only results of the first two kinds. {{outside}}
 
 **Not everything agrees.** In {OPEN} other comparisons (single curves or tables), from {OPEN_PAPERS} papers, ScaLERQEC and the paper do not
-agree so far. The average ratio is less than 10 % off in {SPREAD[0]} of them, where single points are further away, 10 to 35 % in {SPREAD[1]}, and
-more in {SPREAD[2]}, up to a factor of 6 or more. Such a difference has many possible reasons: a decoder that is not public, a setting
-that the paper does not mention, our reading of the text, or a detail of our circuits. These comparisons are not in the table
-until the reason is known.
+agree so far. The average ratio is less than 10 % off in {SPREAD[0]} of them (there the errors are small enough to see it, or single
+points are further away), 10 to 35 % in {SPREAD[1]}, and more in {SPREAD[2]}, up to a factor of 6 or more. Such a difference has many
+possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
+detail of our circuits. These comparisons are not in the table until the reason is known.
 
 **A verdict is about the curve or table that its row names, not about the paper as a whole.** {{others}} of the comparisons that do not
 agree so far belong to {{partly}} papers in the table. The line with the title of such a paper says how many.
