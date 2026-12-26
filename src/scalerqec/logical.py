@@ -88,7 +88,7 @@ class LogicalQubit(NamedTuple):
     """The logical qubit number ``index`` of a block."""
 
     block: Block
-    index: int
+    index: int  # type: ignore[assignment]  # it hides the method `index` of tuples
 
 
 class Cost(NamedTuple):
@@ -382,7 +382,7 @@ class Program:
         block, known = Block(name, first, patch), self._known
         self._k = max(self._k, first + k)
         self._names[first : first + k] = [name + (f"[{i}]" if k > 1 else "") for i in range(k)]
-        if state is None:
+        if letters is None:
             refs = self._new(k)
             self._inputs |= {int(r): block.first + i for i, r in enumerate(refs)}
             known.references |= sum(3 << 2 * int(r) for r in refs)
@@ -520,12 +520,15 @@ class Program:
                     "logical qubit, such as color_code(3)"
                 )
             single, bases = np.eye(code.n, dtype=np.uint8), np.array(list(letters))
-            pairs = tuple(
+            x, z = (
                 carried(single[bases == "Y"], single[bases == kind], h)
                 for kind, h in (("X", code.hz), ("Z", code.hx))
             )
-        if free := [i for i, (patch, _) in enumerate(self._stock or ()) if patch.code is code]:
-            return self._stock.pop(min(free, key=lambda i: self._stock[i][0].data.min()))
+            assert x is not None and z is not None  # `injection` has chosen the letters for this
+            pairs = x, z
+        stock = self._stock or []
+        if free := [i for i, (patch, _) in enumerate(stock) if patch.code is code]:
+            return stock.pop(min(free, key=lambda i: stock[i][0].data.min()))
         return _Patch(
             code, self._new(code.n), self._new(len(code.hx) + len(code.hz)), _More(self._new), pairs
         ), self._k
@@ -555,14 +558,17 @@ class Program:
         """An instruction, in the current time step if its qubits are free."""
         targets = [int(q) for q in targets]
         if targets:
-            if self._busy is None or not self._busy.isdisjoint(targets):
-                self._tick()
-            self._busy.update(targets)
+            busy = self._busy
+            if busy is None or not busy.isdisjoint(targets):
+                busy = self._tick()
+            busy.update(targets)
             self._lines.append(f"{name} {' '.join(map(str, targets))}")
 
-    def _tick(self) -> None:
+    def _tick(self) -> set[int]:
+        """Begin a time step. Returns the qubits that have something to do in it, none so far."""
         self._lines.append("TICK")
-        self._busy = set()
+        self._busy = busy = set[int]()
+        return busy
 
     def _perfect(self, operators: Sequence[int]) -> int:
         """Measure operators without noise. Returns the number of the first outcome."""
@@ -577,7 +583,7 @@ class Program:
 
     def _detect(self, found: Iterable[Certain], tag: str = "") -> None:
         tag = " ".join(filter(None, [tag, self._tag]))
-        for records, label, _ in found:
+        for records, label in found:
             place = f"({', '.join(map(str, (label[0], 0, *label[1:])))})" if label else ""
             self._lines.append(
                 f"DETECTOR{f'[{tag}]' * bool(tag)}{place} "
@@ -845,9 +851,10 @@ class Program:
         """
         self._mine(block)
         code, data = block.code, block.qubits
-        if fold is None:
-            fold = np.arange(code.n) if np.array_equal(code.hx, code.hz) else reflection(code)
-        pairs = _array(fold)
+        if fold is not None:
+            pairs = _array(fold)
+        else:
+            pairs = np.arange(code.n) if np.array_equal(code.hx, code.hz) else reflection(code)
         if not is_permutation(pairs, code.n) or (pairs[pairs] != np.arange(code.n)).any():
             raise ValueError(
                 "fold must exchange pairs of data qubits: a list with fold[fold[q]] = q"
@@ -1013,11 +1020,9 @@ class Program:
         data = np.full(code.n, -1)
         data[found.places] = old.data
         data[data < 0] = self._new(code.n - old.code.n)
-        ancillas, free, inside = (
-            [],
-            list(range(len(old.labels))),
-            {q: i for i, q in enumerate(found.places.tolist())},
-        )
+        inside = {q: i for i, q in enumerate(found.places.tolist())}
+        free = list(range(len(old.labels)))
+        kept: list[int] = []
         # an old check that grows keeps its ancilla
         for kind, rows in enumerate((code.hx, code.hz)):
             for row in rows:
@@ -1027,9 +1032,9 @@ class Program:
                     for i in free
                     if old.labels[i][1] == kind and {*np.flatnonzero(old.steps[i]).tolist()} <= mine
                 ]
-                ancillas.append(int(old.ancillas[same[0]]) if same else -1)
+                kept.append(int(old.ancillas[same[0]]) if same else -1)
                 free = [i for i in free if i not in same[:1]]
-        ancillas = np.array(ancillas)
+        ancillas = np.array(kept)
         ancillas[ancillas < 0] = self._new(int((ancillas < 0).sum()))
         block._patch = patch = _Patch(
             code, data, ancillas, _More(self._new, old.more.qubits), found.logicals, old
@@ -1098,22 +1103,10 @@ class Program:
             raise ValueError(f"width must be a positive number of columns, or None, not {width!r}")
         if region is not None:
             css_code(region, "region=")
-        regions, blocks = [], []
-        for kind, *some in products:
-            some = [
-                x
-                if isinstance(x, LogicalQubit)
-                else x[0]
-                if isinstance(x, Block) and x.k == 1
-                else x
-                for x in some
-            ]
-            for x in some:
-                if not isinstance(x, LogicalQubit):
-                    raise TypeError(
-                        f"{x!r} is no logical qubit: a block with several needs a number, as in "
-                        "a[0]"
-                    )
+        regions: list[tuple[str, list[LogicalQubit]]] = []
+        blocks: list[Block] = []
+        for kind, *given in products:
+            some = _logical_qubits(given)
             if (
                 not isinstance(kind, str)
                 or len(kind) != len(some)
@@ -1188,15 +1181,7 @@ class Program:
             detect: An outcome that is certain becomes a detector with the tag "check". Otherwise it
                 is an observable.
         """
-        some = [
-            x if isinstance(x, LogicalQubit) else x[0] if isinstance(x, Block) and x.k == 1 else x
-            for x in factors
-        ]
-        for x in some:
-            if not isinstance(x, LogicalQubit):
-                raise TypeError(
-                    f"{x!r} is no logical qubit: a block with several needs a number, as in a[0]"
-                )
+        some = _logical_qubits(factors)
         if (
             not isinstance(product, str)
             or len(product) != len(some)
@@ -1323,9 +1308,11 @@ class Program:
         """Pauli gates that set all checks of a block in the state T to +1, where the preparation
         has not done this.
         """
-        patch, sure, checks, lines = block._patch, Span(block._sure or ()), self._known.checks, []
+        patch, sure = block._patch, Span(block._sure or ())
+        told = {x: c.records for x, c in self._known.checks.items() if c.records is not None}
+        lines: list[str] = []
         corrected: list[tuple[int, frozenset[int]]] = []
-        if any(x not in checks or checks[x].records is None for x in patch.operators):
+        if any(x not in told for x in patch.operators):
             raise ValueError(
                 f"measure the checks of {block.name} first, with p.idle(1): with T gates their "
                 "signs matter"
@@ -1342,7 +1329,7 @@ class Program:
                 mine, undo(patch.code, patch.pairs, kind, [numbers[i] for i in mine])
             ):
                 outcomes, places = (
-                    checks[patch.operators[i]].records,
+                    told[patch.operators[i]],
                     patch.data[np.flatnonzero(row)].tolist(),
                 )
                 lines += [
@@ -1396,7 +1383,10 @@ class Program:
         """One patch for all these blocks, and its new data qubits."""
         blocks = list(dict.fromkeys(x.block for x in some))
         operators = [
-            sum(b._patch.pairs["XZ".index(kind)][x.index] for x in some if x.block is b) % 2
+            b._patch.pairs["XZ".index(kind)][[x.index for x in some if x.block is b]].sum(
+                axis=0, dtype=np.uint8
+            )
+            % 2
             for b in blocks
         ]
         given = (
@@ -1479,7 +1469,7 @@ class Program:
             self._stock.append((block._patch, block.first))
 
     def _readout(self, bases: dict[int, str]) -> None:
-        outcomes = {}
+        outcomes: dict[int, tuple[int, int]] = {}
         for basis in "XZ":
             mine = [q for q, x in bases.items() if x == basis]
             self._add("MX" if basis == "X" else "M", mine)
@@ -1506,6 +1496,7 @@ class Program:
         `kept` in the answer says how many these are.
         """
         text = "\n".join(self._lines)
+        new: Sequence[int | str | Discard]
         for word in what or ("detectors", "outcomes"):
             if not isinstance(word, str):
                 new = listed([word])
@@ -1741,6 +1732,17 @@ def _named(circuit: stim.Circuit) -> set[int]:
             found |= _named(op.body_copy())
         elif op.name not in ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS", "TICK"):
             found |= {t.value for t in op.targets_copy() if t.qubit_value is not None}
+    return found
+
+
+def _logical_qubits(factors: Iterable[Any]) -> list[LogicalQubit]:
+    """The factors of a product. A block with one logical qubit stands for this qubit."""
+    found = [x[0] if isinstance(x, Block) and x.k == 1 else x for x in factors]
+    for x in found:
+        if not isinstance(x, LogicalQubit):
+            raise TypeError(
+                f"{x!r} is no logical qubit: a block with several needs a number, as in a[0]"
+            )
     return found
 
 
