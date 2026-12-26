@@ -43,7 +43,14 @@ LARGEST = {"cyclic": 2000, "dihedral": 1000, "symmetric": 6, "alternating": 7}  
 SIZE = 100  # the same for all others: a surface code of this distance has 20,000 qubits
 POWER = 10_000  # the largest number that may be a part of a power
 SCHEDULE = "a schedule is a pair of matrices like hx and hz, with the time step of every gate instead of the ones"
-OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Pow: operator.pow}
+OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Pow: operator.pow,
+}
 
 
 class CompleteError(ValueError):
@@ -102,7 +109,9 @@ def read_noise(text: str, p: float) -> Any:
     if model := short.get(text.strip().lower()):
         return model(p)
     if "(" not in text:
-        raise ValueError(f"unknown noise {text!r}: the names are {', '.join(NOISE)}, or write a model such as SI1000(p, p_meas=p), NoiseModel(p, p_idle=p/10) or CustomNoiseModel(after=..., before=..., idle=...)")
+        raise ValueError(
+            f"unknown noise {text!r}: the names are {', '.join(NOISE)}, or write a model such as SI1000(p, p_meas=p), NoiseModel(p, p_idle=p/10) or CustomNoiseModel(after=..., before=..., idle=...)"
+        )
     model = _read(text, MODELS, {"p": p})[0]
     if not hasattr(model, "apply"):
         raise ValueError(f"{text!r} is no noise model")
@@ -245,7 +254,10 @@ def _with_matrices(function: Callable[..., Any]) -> Callable[..., Any]:
         return function
 
     def from_lists(hx: Any, hz: Any, schedule: Any = None) -> CheckMatrices:
-        return CheckMatrices(*_matrices((hx, hz), "hx and hz must be lists of rows of the same length, with zeros and ones"), None if schedule is None else _matrices(schedule, SCHEDULE))
+        return CheckMatrices(
+            *_matrices((hx, hz), "hx and hz must be lists of rows of the same length, with zeros and ones"),
+            None if schedule is None else _matrices(schedule, SCHEDULE),
+        )
 
     return from_lists
 

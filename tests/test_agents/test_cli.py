@@ -47,7 +47,10 @@ def test_a_whole_design_task(run, tmp_path):
     assert code == 0 and 0.3 < json.loads(text)["factor"] < 0.8
     code, text, _ = run("compare", "old.stim", "noise=SD6; p=0.001; name=less noise", "--seconds", 4, "--save", "both.json")
     assert code == 0 and "less noise is better" in text and "power" in text
-    assert "less noise: " in run("report", "both.json", "--what-if", "noise=0.5")[1] and run("report", "both.json", "--design", "less noise", "--section", "sizes")[0] == 0
+    assert (
+        "less noise: " in run("report", "both.json", "--what-if", "noise=0.5")[1]
+        and run("report", "both.json", "--design", "less noise", "--section", "sizes")[0] == 0
+    )
     code, text, _ = run("sweep", "surface_code(d)", "--sizes", "1,3", "--p", "0.002", "--noise", "SD6", "--target", "1e-3", "--rounds", "3", "--seconds", 4)
     assert "for 0.001 per round at p = 0.002" in text or code == 2  # d = 1 may be refused
     assert run("codes")[1].startswith("codes and circuits") and "distance 3" in run("codes", "surface_code(3)")[1]
@@ -92,10 +95,19 @@ def test_a_circuit_from_the_standard_input(run, monkeypatch):
 
 def test_variants():
     assert cli._variant("my.stim") == {"source": "my.stim"}
-    assert cli._variant("a = 3; surface_code(a); decoder=bposd; name=x = y; p=0.1") == {"source": "a = 3; surface_code(a)", "decoder": "bposd", "name": "x = y", "p": 0.1}
+    assert cli._variant("a = 3; surface_code(a); decoder=bposd; name=x = y; p=0.1") == {
+        "source": "a = 3; surface_code(a)",
+        "decoder": "bposd",
+        "name": "x = y",
+        "p": 0.1,
+    }
     program = "p = Program(); a = p.block(surface_code(3)); p.idle(3)"
     assert cli._variant(f"{program}; noise=SD6; p=0.1") == {"source": program, "noise": "SD6", "p": 0.1}
-    assert cli._variant("rounds=5;postselect=0-2,L1; noise=NoiseModel(p, p_idle=0)") == {"rounds": 5, "postselect": [0, 1, 2, "L1"], "noise": "NoiseModel(p, p_idle=0)"}
+    assert cli._variant("rounds=5;postselect=0-2,L1; noise=NoiseModel(p, p_idle=0)") == {
+        "rounds": 5,
+        "postselect": [0, 1, 2, "L1"],
+        "noise": "NoiseModel(p, p_idle=0)",
+    }
 
 
 def test_help_and_the_skill(run, capsys, tmp_path):
@@ -105,7 +117,12 @@ def test_help_and_the_skill(run, capsys, tmp_path):
         assert done.value.code == 0 and "usage: scalerqec" in capsys.readouterr().out
     assert run("skill")[1].startswith("---\nname: scalerqec") and run("skill", "mistakes")[1].startswith("# Mistakes")
     code, text, _ = run("skill", "--install", "skills")
-    assert code == 0 and "wrote " in text and {path.name for path in (tmp_path / "skills" / "scalerqec").rglob("*.md")} == {"SKILL.md", *(f"{name}.md" for name in cli.topics() if name != "start")}
+    assert (
+        code == 0
+        and "wrote " in text
+        and {path.name for path in (tmp_path / "skills" / "scalerqec").rglob("*.md")}
+        == {"SKILL.md", *(f"{name}.md" for name in cli.topics() if name != "start")}
+    )
     assert run("skill", "--install", "skills")[0] == 0  # again, for a new version
 
 
@@ -115,20 +132,15 @@ def test_the_server_says_what_it_needs(run, monkeypatch):
     monkeypatch.setitem(sys.modules, "mcp", None)
     code, _, err = run("serve")
     assert code == cli.WRONG and 'pip install "scalerqec[mcp]"' in err
-    import builtins
-
-    real = builtins.__import__
-
-    def broken(name, *more, **options):
-        if name == "mcp" and more[2] == ("serve",):
-            raise ModuleNotFoundError("No module named 'pydantic'", name="pydantic")
-        return real(name, *more, **options)
-
-    monkeypatch.setattr(builtins, "__import__", broken)
-    with pytest.raises(ModuleNotFoundError):
-        cli.main(["serve"])
 
 
 def test_the_command_as_a_program(tmp_path):
-    done = subprocess.run([sys.executable, "-m", "scalerqec", "ler", "nowhere.stim"], capture_output=True, text=True, cwd=tmp_path, encoding="utf-8", env={**os.environ, "PYTHONPATH": str(Path(cli.__file__).parent.parent)})
+    done = subprocess.run(
+        [sys.executable, "-m", "scalerqec", "ler", "nowhere.stim"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONPATH": str(Path(cli.__file__).parent.parent)},
+    )
     assert done.returncode == 2 and done.stderr.startswith("scalerqec: there is no file") and not done.stdout

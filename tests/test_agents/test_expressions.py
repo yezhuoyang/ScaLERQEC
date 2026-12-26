@@ -17,7 +17,7 @@ p.idle(3)
 
 
 def test_a_text_means_the_same_as_in_python():
-    x, = codes.cyclic(31).generators
+    (x,) = codes.cyclic(31).generators
     group = codes.two_block_code(1 + x + x**3, 1 + x**5 + x**7)
     for text, wanted in {
         "surface_code(5)": codes.surface_code(5),
@@ -141,7 +141,13 @@ def test_noise_models_have_names_or_rates():
 
 
 def test_all_that_may_be_called_is_public():
-    assert "surface_code" in functions() and "Program" in functions() and not [name for name in functions() if name.startswith("_") or not callable(functions()[name])]
-    assert {"block", "idle", "cx", "surgery", "measure", "postselect"} <= {*methods(Program)} and not [name for name in methods(Program) if name.startswith("_")]
+    assert (
+        "surface_code" in functions()
+        and "Program" in functions()
+        and not [name for name in functions() if name.startswith("_") or not callable(functions()[name])]
+    )
+    assert {"block", "idle", "cx", "surgery", "measure", "postselect"} <= {*methods(Program)} and not [
+        name for name in methods(Program) if name.startswith("_")
+    ]
     assert methods(int) == [] and methods(stim.Circuit) == [] and methods(codes.CheckMatrices)[0] == "memory"
     assert signature(codes.surface_code) == "(d, width=None)"

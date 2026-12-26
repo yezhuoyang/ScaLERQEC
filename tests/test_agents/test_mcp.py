@@ -51,7 +51,12 @@ def text(answer):
 
 def test_a_round_trip_over_standard_input_and_output(tmp_path):
     """What a client such as Claude Code does: it starts the command, reads the instructions and the tools, and calls some."""
-    server = StdioServerParameters(command=sys.executable, args=["-m", "scalerqec", "serve", "--folder", str(tmp_path / "files"), "--wait", "60"], env={**os.environ, "PYTHONPATH": HOME}, cwd=str(tmp_path))
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "scalerqec", "serve", "--folder", str(tmp_path / "files"), "--wait", "60"],
+        env={**os.environ, "PYTHONPATH": HOME},
+        cwd=str(tmp_path),
+    )
 
     async def talk():
         async with Client(server) as client:
@@ -63,7 +68,12 @@ def test_a_round_trip_over_standard_input_and_output(tmp_path):
 
     told, tools, (good, wrong, circuit) = anyio.run(talk)
     assert "check_circuit" in told and {tool.name for tool in tools} == TOOLS
-    assert good.structured_content["ler"] == 0.005713 and not good.is_error and json.loads(text(good)) == good.structured_content and "text" not in good.structured_content
+    assert (
+        good.structured_content["ler"] == 0.005713
+        and not good.is_error
+        and json.loads(text(good)) == good.structured_content
+        and "text" not in good.structured_content
+    )
     assert wrong.is_error and "there is no file" in text(wrong) and "Traceback" not in text(wrong)
     file = Path(circuit.structured_content["file"])
     assert file.is_absolute() and file.parent == tmp_path / "files" and file.read_text().startswith("QUBIT_COORDS")
@@ -104,7 +114,12 @@ def test_a_comparison_and_families(runs):
     assert small.structured_content["best"] == "less" and "report" not in small.structured_content
     assert why.structured_content["reasons"] and Path(why.structured_content["report"]).exists()
     assert sweep.structured_content["needed"][0]["size"] > 5 and Path(sweep.structured_content["file"]).exists() and threshold.structured_content["finished"]
-    assert codes.structured_content["n"] == 9 and codes.structured_content["schedule"] and check.structured_content["ok"] and Path(circuit.structured_content["file"]).exists()
+    assert (
+        codes.structured_content["n"] == 9
+        and codes.structured_content["schedule"]
+        and check.structured_content["ok"]
+        and Path(circuit.structured_content["file"]).exists()
+    )
 
 
 @pytest.mark.parametrize(("name", "arguments", "said"), [
@@ -125,7 +140,9 @@ def test_the_guide(runs):
 def test_a_long_run_goes_on_and_can_be_stopped(runs):
     runs.wait = 0.2
     hard = {"source": "surface_code(7)", "rounds": 7, "noise": "SD6", "p": 0.001, "seconds": 100, "rel_err": 0.0001}
-    first, again, stopped, gone = ask(("logical_error_rate", hard), ("wait_for", {"run": "1"}), ("wait_for", {"run": "1", "stop": True}), ("wait_for", {"run": "1"}))
+    first, again, stopped, gone = ask(
+        ("logical_error_rate", hard), ("wait_for", {"run": "1"}), ("wait_for", {"run": "1", "stop": True}), ("wait_for", {"run": "1"})
+    )
     assert first.structured_content["status"] == "running" and first.structured_content["run"] == "1" and "wait_for" in first.structured_content["next"]
     assert again.structured_content["status"] == "running" and stopped.structured_content == {"status": "stopped", "run": "1"} and gone.is_error
     runs.wait = 60
@@ -148,7 +165,11 @@ def test_progress_is_reported(runs, monkeypatch):
             heard.append((now, total, message))
 
         async with Client(own.server()) as client:
-            await client.call_tool("logical_error_rate", {"source": "surface_code(7)", "rounds": 7, "noise": "SD6", "p": 0.001, "seconds": 9, "rel_err": 0.0001}, progress_callback=progress)
+            await client.call_tool(
+                "logical_error_rate",
+                {"source": "surface_code(7)", "rounds": 7, "noise": "SD6", "p": 0.001, "seconds": 9, "rel_err": 0.0001},
+                progress_callback=progress,
+            )
 
     anyio.run(talk)
     assert heard and 5 <= heard[0][0] < 9 and heard[0][1] == 9 and heard[0][2].startswith("ler: ")
@@ -158,7 +179,9 @@ def test_a_call_that_is_cancelled_stops_its_run(runs):
     async def talk():
         async with Client(own.server()) as client:
             with anyio.move_on_after(3):
-                await client.call_tool("logical_error_rate", {"source": "surface_code(7)", "rounds": 7, "noise": "SD6", "p": 0.001, "seconds": 60, "rel_err": 0.0001})
+                await client.call_tool(
+                    "logical_error_rate", {"source": "surface_code(7)", "rounds": 7, "noise": "SD6", "p": 0.001, "seconds": 60, "rel_err": 0.0001}
+                )
             for _ in range(100):
                 if runs.jobs and all(job.done for job in runs.jobs.values()):
                     return True

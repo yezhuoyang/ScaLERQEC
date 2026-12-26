@@ -43,7 +43,12 @@ def bad(folder, schedules):
 @pytest.fixture(scope="module")
 def two(folder):
     """A comparison of two designs with their diagnoses."""
-    return tasks.compare([{"name": "left", "source": coins(0.01, 0.002)}, {"name": "right", "source": coins(0.003, 0.006)}], seconds=6, save=str(folder / "two.json"), page=str(folder / "two.html"))
+    return tasks.compare(
+        [{"name": "left", "source": coins(0.01, 0.002)}, {"name": "right", "source": coins(0.003, 0.006)}],
+        seconds=6,
+        save=str(folder / "two.json"),
+        page=str(folder / "two.html"),
+    )
 
 
 # The source of a circuit
@@ -92,7 +97,13 @@ def test_a_wrong_source_gets_a_sentence(source, more, said):
 
 def test_ler_tells_how_far_to_trust_it():
     result = tasks.ler(coins(0.1, 0.2), scales=[1, 0.5], below=0.3)
-    assert result["ler"] == pytest.approx(0.26) and result["trust"] == "good" and result["method"] == "exact" and result["kept"] is None and "per_round" not in result
+    assert (
+        result["ler"] == pytest.approx(0.26)
+        and result["trust"] == "good"
+        and result["method"] == "exact"
+        and result["kept"] is None
+        and "per_round" not in result
+    )
     assert result["below"] == {"limit": 0.3, "holds": True} and result["scales"][1]["ler"] == pytest.approx(0.1536, rel=0.001)
     assert "yes, below 0.3" in result["text"] and "at 0.5 times the noise" in result["text"]
     assert tasks.ler(coins(0.1, 0.2), below=0.2)["below"]["holds"] is False
@@ -121,7 +132,11 @@ def test_rates_per_round_and_observable():
     case = _load("bicycle_code('[[72,12,6]]')", 6, noise="SD6", p=0.001)
     one = 0.01  # each of 12 observables is flipped in every round with this probability
     shot = 1 - (1 - (1 - (1 - 2 * one) ** 6) / 2) ** 12
-    assert _scaled(shot, case, "shot") == shot and _scaled(shot, case, "observable") == pytest.approx(one) and _scaled(shot, case, "round") == pytest.approx(1 - (1 - one) ** 12)
+    assert (
+        _scaled(shot, case, "shot") == shot
+        and _scaled(shot, case, "observable") == pytest.approx(one)
+        and _scaled(shot, case, "round") == pytest.approx(1 - (1 - one) ** 12)
+    )
 
 
 # Diagnoses
@@ -129,7 +144,11 @@ def test_rates_per_round_and_observable():
 
 def test_the_summary_of_a_diagnosis_is_small_and_true(bad, folder):
     assert bad["format"] == "scalerqec diagnosis summary 1" and len(json.dumps(bad)) < 8000
-    assert bad["low"] < 0.0088 < bad["high"] and bad["budget"][0]["name"] == "CX" and bad["budget"][0]["factor_if_halved"] < 1 < bad["budget"][0]["factor_if_doubled"]
+    assert (
+        bad["low"] < 0.0088 < bad["high"]
+        and bad["budget"][0]["name"] == "CX"
+        and bad["budget"][0]["factor_if_halved"] < 1 < bad["budget"][0]["factor_if_doubled"]
+    )
     assert any("One fault alone can cause" in x for x in bad["findings"]) and bad["sizes"]["1"] > 0.2 and bad["trust"] == "good"
     assert sum(row["share"] for row in bad["budget"]) == pytest.approx(1, abs=0.01) and bad["sections"]["checks"] == 8
     assert "<html" in (folder / "bad.html").read_text(encoding="utf-8")[:300] and bad["page"].endswith("bad.html") and "page: " in bad["text"]
@@ -151,7 +170,9 @@ def test_a_report_reads_a_file_without_sampling(bad, monkeypatch):
     monkeypatch.setattr(tasks._diagnosis, "diagnose", None)
     file = bad["report"]
     again = tasks.report(file)
-    assert {key: again[key] for key in ("ler", "findings", "budget", "patterns", "steps")} == {key: bad[key] for key in ("ler", "findings", "budget", "patterns", "steps")}
+    assert {key: again[key] for key in ("ler", "findings", "budget", "patterns", "steps")} == {
+        key: bad[key] for key in ("ler", "findings", "budget", "patterns", "steps")
+    }
     assert "* " in again["text"] and "sections: " in again["text"]
     for section in tasks.SECTIONS:
         result = tasks.report(file, section=section, limit=2)
@@ -168,7 +189,9 @@ def test_what_if_from_a_file_is_that_of_python(folder):
         file = str(found.save(folder / "own.json"))
         for change in {"CX": 0.5}, {"CX": 0, "idle": 2}, {"readout": 1}:
             mine, wanted = tasks.report(file, what_if=change), found.what_if(change)
-            assert mine["factor"] == pytest.approx(wanted.factor, rel=4 * mine["rel_err"] + 0.001) and mine["ler"] / mine["factor"] == pytest.approx(found.answer.ler, rel=0.001)
+            assert mine["factor"] == pytest.approx(wanted.factor, rel=4 * mine["rel_err"] + 0.001) and mine["ler"] / mine["factor"] == pytest.approx(
+                found.answer.ler, rel=0.001
+            )
             assert wanted.error - 1e-6 <= mine["rel_err"] < 0.1 and mine["reliable"] is wanted.reliable  # the file has only a part of the sample
             assert mine["kept"] == (None if wanted.kept is None else pytest.approx(wanted.kept, rel=0.01))
         half = tasks.report(file, what_if={"noise": 0.5})
@@ -276,7 +299,11 @@ def test_the_words_of_a_verdict():
     said = _judged([replaced(a, 100, 10_000), replaced(b, 120, 10_000)], "shot", 0)["verdict"]
     assert "which can be chance" in said and "would show it" in said
     result = _judged([replaced(a, 0, 1000), replaced(b, 2, 1000)], "shot", 0)
-    assert "No failure was seen in some of them" in result["verdict"] and result["pairs"][0]["factor"] is None and any("Little is known about" in x for x in result["notes"])
+    assert (
+        "No failure was seen in some of them" in result["verdict"]
+        and result["pairs"][0]["factor"] is None
+        and any("Little is known about" in x for x in result["notes"])
+    )
     result = _judged([replaced(a, 0, 10_000), replaced(b, 90, 10_000)], "shot", 0)
     assert result["best"] == "v0" and "is clearly lower than" in result["verdict"]
     failed = replaced(a, 100, 10_000)
@@ -293,15 +320,25 @@ def replaced(v, k, shots):
 
 def test_different_codes_are_compared_per_round_and_observable():
     result = tasks.compare([{"source": "surface_code(3)"}, {"source": "toric_code(3)", "rounds": 4}], seconds=10, **SMALL)
-    assert result["per"] == "observable" and "per round and observable" in result["verdict"] and any("different numbers of qubits" in x for x in result["notes"])
+    assert (
+        result["per"] == "observable" and "per round and observable" in result["verdict"] and any("different numbers of qubits" in x for x in result["notes"])
+    )
     assert result["variants"][0]["compared"] == result["variants"][0]["per_round_per_observable"]
     result = tasks.compare([{"source": "surface_code(3)"}, {"source": "toric_code(3)"}], seconds=6, per="shot", **SMALL)
     assert any("does not compare them fairly" in x for x in result["notes"])
 
 
 def test_common_rounds_are_for_the_variants_that_are_codes():
-    result = tasks.compare([{"source": "surface_code(3)"}, {"source": "surface_code(3).memory(3, common_readout=True)", "name": "together"}, {"postselect": [0, 1]}], seconds=9, **SMALL)
-    assert [v["experiment"]["rounds"] for v in result["variants"]] == [3, 3, 3] and any("Post-selection discards shots" in x for x in result["notes"]) and "keeps" in result["text"]
+    result = tasks.compare(
+        [{"source": "surface_code(3)"}, {"source": "surface_code(3).memory(3, common_readout=True)", "name": "together"}, {"postselect": [0, 1]}],
+        seconds=9,
+        **SMALL,
+    )
+    assert (
+        [v["experiment"]["rounds"] for v in result["variants"]] == [3, 3, 3]
+        and any("Post-selection discards shots" in x for x in result["notes"])
+        and "keeps" in result["text"]
+    )
 
 
 @pytest.mark.parametrize(("variants", "more", "said"), [
@@ -317,7 +354,13 @@ def test_wrong_comparisons(variants, more, said):
 
 def test_compare_can_say_why(two, folder):
     """The rates are a (1 - b) + b (1 - a): 0.012 and 0.009, so more of b helps the left one."""
-    assert two["best"] == "right" and two["significant"] and two["reasons"] and {x["noise"] for x in two["changes"]} == {"a", "b"} and {x["best"] for x in two["changes"]} == {"left"}
+    assert (
+        two["best"] == "right"
+        and two["significant"]
+        and two["reasons"]
+        and {x["noise"] for x in two["changes"]} == {"a", "b"}
+        and {x["best"] for x in two["changes"]} == {"left"}
+    )
     assert [row["name"] for row in two["budgets"]] == ["right", "left"] and two["budgets"][1]["shares"]["a"] == pytest.approx(0.83, abs=0.04)
     assert "<html" in (folder / "two.html").read_text(encoding="utf-8")[:300] and "report: " in two["text"]
 
@@ -325,14 +368,22 @@ def test_compare_can_say_why(two, folder):
 def test_the_report_of_a_comparison(two):
     file = two["report"]
     summary = tasks.report(file)
-    assert summary["format"] == "scalerqec comparison summary 1" and summary["findings"][0] == two["verdict"] and [row["name"] for row in summary["designs"]] == ["right", "left"]
+    assert (
+        summary["format"] == "scalerqec comparison summary 1"
+        and summary["findings"][0] == two["verdict"]
+        and [row["name"] for row in summary["designs"]] == ["right", "left"]
+    )
     both = tasks.report(file, what_if={"a": 0.5, "b": 2})
     ler = {row["name"]: row["ler"] for row in both["designs"]}
     assert ler["left"] == pytest.approx(0.009, rel=0.15) and ler["right"] == pytest.approx(0.0135, rel=0.15) and "left: " in both["text"]
     assert tasks.report(file, what_if={"noise": 2})["designs"][0]["factor"] == pytest.approx(2, rel=0.05)
     left = tasks.report(file, design="left", section="budget")
     assert left["rows"][0]["name"] == "a" and tasks.report(file, design="left", what_if={"a": 0})["factor"] == pytest.approx(1 / 6, abs=0.03)
-    for more, said in ({"design": "up"}, "there are right, left"), ({"section": "budget"}, "say which design: right, left"), ({"what_if": {"c": 1}}, "no design has noise with the name 'c'"):
+    for more, said in (
+        ({"design": "up"}, "there are right, left"),
+        ({"section": "budget"}, "say which design: right, left"),
+        ({"what_if": {"c": 1}}, "no design has noise with the name 'c'"),
+    ):
         with pytest.raises(ValueError, match=said):
             tasks.report(file, **more)
 
@@ -344,7 +395,13 @@ def test_sweep_and_the_size_for_a_target(folder):
     save, page = str(folder / "sweep.json"), str(folder / "sweep.html")
     ask = dict(sizes=[1, 3], ps=[0.02, 0.3], target=1e-6, save=save, page=page, seconds=20)
     result = tasks.sweep("toric_code(2 * d + 1).code_capacity(f'X_ERROR({p})', basis='Z')", **ask)
-    assert result["format"] == "scalerqec curves 1" and result["unit"] == "shot" and len(result["points"]) == 4 and result["threshold"] is None and result["findings"]
+    assert (
+        result["format"] == "scalerqec curves 1"
+        and result["unit"] == "shot"
+        and len(result["points"]) == 4
+        and result["threshold"] is None
+        and result["findings"]
+    )
     good, noisy = result["needed"]
     assert good["size"] > 3 and good["extrapolated"] and good["reason"] is None and noisy["size"] is None and "does not help" in noisy["reason"]
     assert "<html" in (folder / "sweep.html").read_text(encoding="utf-8")[:300] and "unknown, because" in result["text"]
@@ -354,13 +411,21 @@ def test_sweep_and_the_size_for_a_target(folder):
 
 def test_sweep_knows_the_rounds():
     result = tasks.sweep("surface_code(d)", sizes=[3], ps=[0.002], noise="SD6", rounds="d + 1", seconds=5)
-    assert result["unit"] == "round" and result["points"][0]["ler"] == pytest.approx(tasks.ler("surface_code(3)", rounds=4, noise="SD6", p=0.002, seconds=5)["per_round"], rel=0.2)
+    assert result["unit"] == "round" and result["points"][0]["ler"] == pytest.approx(
+        tasks.ler("surface_code(3)", rounds=4, noise="SD6", p=0.002, seconds=5)["per_round"], rel=0.2
+    )
 
 
 def test_threshold(folder):
     family = "toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')"
     result = tasks.threshold(family, sizes=[3, 5, 7], ps=[0.08, 0.09, 0.1, 0.11, 0.12], shots=4000, page=str(folder / "t.html"))
-    assert result["threshold"]["p"] == pytest.approx(0.1, abs=0.012) and result["finished"] and result["file"] is None and len(result["points"]) == 15 and "threshold p =" in result["text"]
+    assert (
+        result["threshold"]["p"] == pytest.approx(0.1, abs=0.012)
+        and result["finished"]
+        and result["file"] is None
+        and len(result["points"]) == 15
+        and "threshold p =" in result["text"]
+    )
     surface = tasks.threshold("surface_code(d)", sizes=[3, 5], ps=[0.002, 0.003, 0.004], noise="SD6", per="round", shots=1000)
     assert surface["unit"] == "round" and surface["finished"]
 
@@ -400,13 +465,23 @@ def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
     assert result["ok"] and result["distance"] == {"circuit": [2, 2], "code": [3, 3]} and result["code"]["right"] and len(result["smallest_error"]) == 2
     assert any("Another order of the gates can help" in x for x in result["notes"]) and "the smallest logical error: " in result["text"]
     good = tasks.check(schedules[0], code="surface_code(3)", same_as=schedules[1])
-    assert good["distance"]["circuit"] == [3, 3] and good["same_as"]["same"] is False and not good["ok"] and "not the same experiment as bad.stim" in good["problems"][0]
+    assert (
+        good["distance"]["circuit"] == [3, 3]
+        and good["same_as"]["same"] is False
+        and not good["ok"]
+        and "not the same experiment as bad.stim" in good["problems"][0]
+    )
     assert tasks.check(schedules[0], same_as="surface_code(3).memory(3)", noise="SD6", p=0.002)["same_as"]["same"]
 
 
 def test_check_without_noise_uses_a_usual_one():
     result = tasks.check("surface_code(3)", rounds=2)
-    assert result["ok"] and any("no noise" in x for x in result["notes"]) and any("2 rounds are fewer than the distance 3" in x for x in result["notes"]) and result["noise"]["faults_per_shot"] > 0
+    assert (
+        result["ok"]
+        and any("no noise" in x for x in result["notes"])
+        and any("2 rounds are fewer than the distance 3" in x for x in result["notes"])
+        and result["noise"]["faults_per_shot"] > 0
+    )
     assert result["circuit"]["operations"]["CX"] == 48 and tasks.check("surface_code(3)", rounds=3, same_as="surface_code(3).memory(3)")["same_as"]["same"]
 
 
@@ -425,7 +500,9 @@ def test_check_tells_what_is_unusual():
     def notes(*args, **more):
         return " ".join(tasks.check(*args, **more)["notes"])
 
-    assert "No noise was found for readout, reset" in notes("surface_code(3)", rounds=3, noise="CustomNoiseModel(after={'two-qubit gate': 'DEPOLARIZE2(0.001)', 'reset': ''}, before={'measurement': ''})")
+    assert "No noise was found for readout, reset" in notes(
+        "surface_code(3)", rounds=3, noise="CustomNoiseModel(after={'two-qubit gate': 'DEPOLARIZE2(0.001)', 'reset': ''}, before={'measurement': ''})"
+    )
     assert "Idle qubits have no noise" in notes("surface_code(3)", rounds=3, noise="NoiseModel(0.001)")
     assert "names of their tags" in notes(coins(0.1, 0.1) + "\nDETECTOR rec[-1]", distance=False)
     assert "1 detectors never fire" in notes(coins(0.1, 0.1) + "\nDETECTOR rec[-1]\nDETECTOR rec[-1] rec[-1]", distance=False)
@@ -470,9 +547,13 @@ def test_a_circuit_as_text_and_as_a_file(folder):
 
 def test_the_list_of_codes_has_only_what_works():
     result = tasks.codes()
-    assert {"surface_code(d, width=None)"} <= {row["call"] for row in result["codes"]} and all(row["about"] for part in ("codes", "circuits", "program", "noise") for row in result[part])
+    assert {"surface_code(d, width=None)"} <= {row["call"] for row in result["codes"]} and all(
+        row["about"] for part in ("codes", "circuits", "program", "noise") for row in result[part]
+    )
     assert [row["call"].split("(")[0] for row in result["circuits"]] == ["code.memory", "code.stability", "code.phenomenological", "code.code_capacity"]
-    assert result["circuits"][0]["call"].startswith("code.memory(rounds, basis='Z', schedule=None") and any(row["call"].startswith("p.surgery(product") for row in result["program"])
+    assert result["circuits"][0]["call"].startswith("code.memory(rounds, basis='Z', schedule=None") and any(
+        row["call"].startswith("p.surgery(product") for row in result["program"]
+    )
     assert set(result["decoders"]) == {"pymatching", "correlated", "bposd", "separate_xz"} and len(result["text"]) < 12_000
 
 
@@ -496,6 +577,7 @@ def test_attempt_tells_wrong_input_from_too_little_time(monkeypatch):
     assert tasks.attempt("codes", {"code": "surface_code(3)"})["n"] == 9
     assert tasks.attempt("codes", {"nonsense": 1})["error"]
     for error, more in (tasks.TooLittleTime("it", 100), True), (ValueError("give it more time"), True), (ValueError("wrong"), False), (MemoryError(), False):
+
         def fails(*_, error=error, **__):
             raise error
 

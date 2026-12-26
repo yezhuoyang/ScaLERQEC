@@ -45,3 +45,16 @@ A budget belongs to one strength of the noise. What dominates at p = 0.003 need 
 `--what-if "CX=0.5,idle=0"` gives the LER if CX faults were half as frequent and idle ones gone. The decoder stays the one for the old noise; one that is made
 for the new noise is a little better. `noise=0.5` is all noise at once. If the answer has `"reliable": false`, run the changed noise itself. To decide which noise to improve first, take the effort
 into account: ask for the improvement that is possible for each source, not for a factor of 2 for all.
+
+## An example
+
+Which noise of the memory `bicycle_code('[[72,12,6]]')` should become better first, for 6 rounds of SI1000 at p = 0.002?
+
+1. `diagnose`: the rate is 0.0084. CX has 47 % of the budget and readout 31 %, so better CX gates seem to be the answer. But there is also a warning: qubits have gates while others are read out, which
+   costs them extra noise, and `common_readout=True` avoids it.
+2. One `compare` with all ideas: 0.0086 as it is, 0.0049 with half the noise of the CX gates, 0.0045 with half the readout errors, and 0.0028 with `common_readout=True`. The change that costs
+   nothing is the best one, and this is proved.
+3. `diagnose` again, now with the new circuit: the budget is another one. Readout has 49 % and CX 34 %. The what-if says 0.36 times the rate for half the readout errors, and 0.46 for half the CX errors.
+4. `compare` with the changed noise confirms it: 0.36 and 0.49. So the readout comes first.
+
+Three lessons: read the warnings, try what is free before you ask for better hardware, and diagnose again after every change.

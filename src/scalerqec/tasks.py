@@ -123,7 +123,9 @@ def _load(
     if not isinstance(source, str) or not source.strip():
         raise ValueError("say what to simulate: the path of a .stim or .dem file, the text of a circuit, or a code such as surface_code(5)")
     if p is not None and noise is None:
-        raise ValueError(f"p needs a noise model: give noise SD6, the usual circuit-level noise, or {', '.join([*NOISE][1:])}. SID is what p=... means in Python, which is less noise")
+        raise ValueError(
+            f"p needs a noise model: give noise SD6, the usual circuit-level noise, or {', '.join([*NOISE][1:])}. SID is what p=... means in Python, which is less noise"
+        )
     chosen = _decoder(decoder)
     here, name = os.path.isfile(source), source.strip()
     code = blocks = None
@@ -146,11 +148,16 @@ def _load(
             raise ValueError(f"the noise {noise} needs a strength, such as p = 0.001")
         model = read_noise(noise, p)
     elif needs_noise and isinstance(circuit, stim.Circuit) and circuit == circuit.without_noise():
-        raise ValueError("the circuit has no noise: give a noise model and its strength, such as noise SD6 (the usual circuit-level noise) or SI1000 (superconducting qubits), and p = 0.001")
+        raise ValueError(
+            "the circuit has no noise: give a noise model and its strength, such as noise SD6 (the usual circuit-level noise) or SI1000 (superconducting qubits), and p = 0.001"
+        )
     info = {"qubits": 0} if isinstance(circuit, stim.DetectorErrorModel) else _engine.circuit_info(circuit_text(circuit))
     many = isinstance(circuit, str)
+    shown = os.path.abspath(source) if here else "a circuit as text"
+    if not here and is_expression(name):
+        shown = " ".join(name.split()) if len(name) < 200 else "a program"
     facts = {
-        "source": os.path.abspath(source) if here else " ".join(name.split()) if len(name) < 200 and is_expression(name) else "a program" if is_expression(name) else "a circuit as text",
+        "source": shown,
         "rounds": rounds,
         "qubits": info["qubits"],
         "detectors": info["detectors"] if many else circuit.num_detectors,
@@ -215,8 +222,14 @@ def ler(
     answer = logical_error_rate(case.circuit, **case.options, seconds=seconds, rel_err=rel_err, scales=scales, method=method, workers=workers, seed=seed)
     result, text = {"format": "scalerqec ler 1", **_told(answer, case)}, str(answer)
     if case.rounds:
-        text += f"\n  per round: {result['per_round']:.3g}" + (f", and per observable {result['per_round_per_observable']:.3g}" if case.facts["observables"] > 1 else "")
-    result["scales"] = [{"scale": s, **{name: _short(getattr(at, name)) for name in ("ler", "low", "high")}} for s in scales for at in [answer.at(s)]] if len(scales) > 1 else []
+        text += f"\n  per round: {result['per_round']:.3g}" + (
+            f", and per observable {result['per_round_per_observable']:.3g}" if case.facts["observables"] > 1 else ""
+        )
+    result["scales"] = (
+        [{"scale": s, **{name: _short(getattr(at, name)) for name in ("ler", "low", "high")}} for s in scales for at in [answer.at(s)]]
+        if len(scales) > 1
+        else []
+    )
     text += "".join(f"\n  at {at['scale']:g} times the noise: {at['ler']:.3g} [{at['low']:.2g}, {at['high']:.2g}]" for at in result["scales"][1:])
     if below is not None:
         holds = True if answer.high < below else False if answer.low > below else None
@@ -247,7 +260,13 @@ def diagnose(
     result = _summary(full, files.get("report"))
     result["experiment"] = {**case.facts, **result["experiment"]}
     more = [f"* {finding}" for finding in result["findings"][len(found.findings) :]]
-    return {**result, "trust": _trust(found.answer), **files, "seed": seed, "text": "\n".join([str(found), *more, *(f"{name}: {path}" for name, path in files.items())])}
+    return {
+        **result,
+        "trust": _trust(found.answer),
+        **files,
+        "seed": seed,
+        "text": "\n".join([str(found), *more, *(f"{name}: {path}" for name, path in files.items())]),
+    }
 
 
 def _diagnosed(case: _Case, seconds: float, workers: int, seed: int) -> tuple[Diagnosis, list[str]]:
@@ -292,7 +311,15 @@ def _checks(places: Places, qubits: Sequence[Mapping[str, Any]]) -> list[dict[st
     for q, rounds in met.items():
         order = rounds[sorted(rounds)[min(1, len(rounds) - 1)]]
         own = known[q]
-        rows.append({"id": q, **{name: own[name] for name in ("role", "x", "y")}, "order": order, "at": [[known[b]["x"], known[b]["y"]] for b in order], **{name: own[name] for name in ("power", "error", "share")}})
+        rows.append(
+            {
+                "id": q,
+                **{name: own[name] for name in ("role", "x", "y")},
+                "order": order,
+                "at": [[known[b]["x"], known[b]["y"]] for b in order],
+                **{name: own[name] for name in ("power", "error", "share")},
+            }
+        )
     return rows
 
 
@@ -330,18 +357,36 @@ def _ends(rounds: Sequence[Mapping[str, Any]]) -> list[str]:
     if not ends or sum(x for _, x in ends) < 0.3:
         return []
     which = " and ".join(f"the {name} round has {100 * x:.0f} %" for name, x in ends)
-    return [f"{which[0].upper()}{which[1:]} of the error budget, and one in the middle {100 * usual:.0f} %: much of this is the end of the experiment, not the memory. More rounds show the memory."]
+    return [
+        f"{which[0].upper()}{which[1:]} of the error budget, and one in the middle {100 * usual:.0f} %: much of this is the end of the experiment, not the memory. More rounds show the memory."
+    ]
 
 
 def _rows(full: Mapping[str, Any], section: str) -> list[dict[str, Any]]:
     """A section of a diagnosis as rows, the most important ones first."""
     rows = full.get(section, [])  # `Diagnosis.save` in Python writes no "checks"
     if section == "budget":
-        return [{**{k: v for k, v in row.items() if k != "if"}, "factor_if_halved": row["if"]["halved"]["factor"], "factor_if_doubled": row["if"]["doubled"]["factor"]} for row in rows]
+        return [
+            {
+                **{k: v for k, v in row.items() if k != "if"},
+                "factor_if_halved": row["if"]["halved"]["factor"],
+                "factor_if_doubled": row["if"]["doubled"]["factor"],
+            }
+            for row in rows
+        ]
     if section in ("steps", "qubits", "blocks", "checks"):
         return sorted(rows, key=lambda row: -(row["power"] or 0))
     if section == "patterns":
-        return [{**row, "examples": [{**x, "faults": [f["text"] for f in x["faults"]], "lines": [f["line"] for f in x["faults"]], "detectors": _some(x["detectors"])} for x in row["examples"]]} for row in rows]
+        return [
+            {
+                **row,
+                "examples": [
+                    {**x, "faults": [f["text"] for f in x["faults"]], "lines": [f["line"] for f in x["faults"]], "detectors": _some(x["detectors"])}
+                    for x in row["examples"]
+                ],
+            }
+            for row in rows
+        ]
     if section == "cells":
         return [{"qubit": q, "round": t, "in_cores": x} for q, t, x in sorted(rows, key=lambda row: -(row[2] or 0))]
     if section == "detectors":
@@ -405,8 +450,20 @@ def _of_all(full: Mapping[str, Any], path: str, section: str | None, what_if: Ma
         raise ValueError(f"say which design: {', '.join(names)}")
     if what_if is None:
         rows = [_design(row) for row in full["designs"]]
-        text = [*(f"* {finding}" for finding in full["findings"]), "", *(f"{row['name']}: {row['ler']:.3g} [{row['low']:.2g}, {row['high']:.2g}], power {row['power']:.3g}, {_shares(row['shares'])}" for row in rows)]
-        return {"format": "scalerqec comparison summary 1", "findings": full["findings"], "changes": full["changes"], "kinds": full["kinds"], "designs": rows, "report": path, "text": "\n".join(text)}
+        text = [
+            *(f"* {finding}" for finding in full["findings"]),
+            "",
+            *(f"{row['name']}: {row['ler']:.3g} [{row['low']:.2g}, {row['high']:.2g}], power {row['power']:.3g}, {_shares(row['shares'])}" for row in rows),
+        ]
+        return {
+            "format": "scalerqec comparison summary 1",
+            "findings": full["findings"],
+            "changes": full["changes"],
+            "kinds": full["kinds"],
+            "designs": rows,
+            "report": path,
+            "text": "\n".join(text),
+        }
     if unknown := [name for name in what_if if name not in (*full["kinds"], ALL)]:
         raise ValueError(f"no design has noise with the name {unknown[0]!r}: the kinds are {', '.join(full['kinds'])}, and {ALL} for all of it")
     found = {}
@@ -422,7 +479,12 @@ def _of_all(full: Mapping[str, Any], path: str, section: str | None, what_if: Ma
 def _design(row: Mapping[str, Any]) -> dict[str, Any]:
     """A design of a comparison in a few numbers."""
     own = row["diagnosis"]
-    return {"name": row["name"], **dict(zip(("ler", "low", "high"), row["ler"])), "power": own["power"]["value"], "shares": {part["name"]: part["share"] for part in own["budget"]}}
+    return {
+        "name": row["name"],
+        **dict(zip(("ler", "low", "high"), row["ler"])),
+        "power": own["power"]["value"],
+        "shares": {part["name"]: part["share"] for part in own["budget"]},
+    }
 
 
 def _shares(shares: Mapping[str, float]) -> str:
@@ -430,7 +492,10 @@ def _shares(shares: Mapping[str, float]) -> str:
 
 
 def _row(change: Change) -> dict[str, Any]:
-    return {**{key: _short(x) for key, x in (("ler", change.ler), ("factor", change.factor), ("rel_err", change.error), ("kept", change.kept))}, "reliable": change.reliable}
+    return {
+        **{key: _short(x) for key, x in (("ler", change.ler), ("factor", change.factor), ("rel_err", change.error), ("kept", change.kept))},
+        "reliable": change.reliable,
+    }
 
 
 def _said(change: Change) -> str:
@@ -454,7 +519,9 @@ def _changed(full: Mapping[str, Any], noise: Mapping[str, float]) -> Change:
 
     def weight(part: Mapping[str, Any]) -> tuple[float, float]:
         counts = np.array([len(shot) for shot in part["faults"]])
-        return _reweighted(Sample(np.concatenate(part["faults"]).astype(int), counts, None, np.full(len(counts), 1 / len(counts)), np.array(part["family"]), ""), logs)
+        return _reweighted(
+            Sample(np.concatenate(part["faults"]).astype(int), counts, None, np.full(len(counts), 1 / len(counts)), np.array(part["family"]), ""), logs
+        )
 
     ratio, error = weight(data["failing"])
     kept = before["kept"]
@@ -469,7 +536,12 @@ def _changed(full: Mapping[str, Any], noise: Mapping[str, float]) -> Change:
 
 def _lines(result: Mapping[str, Any]) -> str:
     """The summary of a saved diagnosis in words."""
-    lines = [f"logical error rate {result['ler']:.3g} [{result['low']:.2g}, {result['high']:.2g}]", *(f"* {finding}" for finding in result["findings"]), "", "noise: share, and the factor if it is halved"]
+    lines = [
+        f"logical error rate {result['ler']:.3g} [{result['low']:.2g}, {result['high']:.2g}]",
+        *(f"* {finding}" for finding in result["findings"]),
+        "",
+        "noise: share, and the factor if it is halved",
+    ]
     lines += [f"  {row['name']}: {100 * (row['share'] or 0):.0f} %, {row['factor_if_halved']:.3g}" for row in result["budget"]]
     return "\n".join([*lines, "", "sections: " + ", ".join(f"{name} ({n})" for name, n in result["sections"].items())])
 
@@ -555,8 +627,19 @@ def _reasons(whole: Comparison, warned: Mapping[str, list[str]], save: str | Non
         _full(whole.designs[row["name"]], warned[row["name"]], row["diagnosis"])
     said, rows = [*whole.findings[1:]], [_design(row) for row in full["designs"]]
     files = _files(whole, full, save, page)
-    lines = [judged["text"], *(f"* {x}" for x in said), *(f"{row['name']}: power {row['power']:.3g}, {_shares(row['shares'])}" for row in rows), *(f"{name}: {path}" for name, path in files.items())]
-    return {"reasons": said, "changes": full["changes"], "budgets": [{key: row[key] for key in ("name", "power", "shares")} for row in rows], **files, "text": "\n".join(lines)}
+    lines = [
+        judged["text"],
+        *(f"* {x}" for x in said),
+        *(f"{row['name']}: power {row['power']:.3g}, {_shares(row['shares'])}" for row in rows),
+        *(f"{name}: {path}" for name, path in files.items()),
+    ]
+    return {
+        "reasons": said,
+        "changes": full["changes"],
+        "budgets": [{key: row[key] for key in ("name", "power", "shares")} for row in rows],
+        **files,
+        "text": "\n".join(lines),
+    }
 
 
 @contextmanager
@@ -600,26 +683,46 @@ def _judged(found: Sequence[_Variant], per: str, seed: int) -> dict[str, Any]:
     left = [v.name for v in order if v.name not in worse]
     closest = next(p for p in pairs if p["worse"] in left[1:] or len(left) == 1)  # the pairs with the best one come first
     what = {"shot": "", "round": " per round", "observable": " per round and observable"}[per]
-    by = f"{closest['factor']:.3g} times" + (f" (95 % interval {closest['low']:.3g} to {closest['high']:.3g})" if closest["low"] else "") if closest["factor"] else "clearly"
+    by = (
+        f"{closest['factor']:.3g} times" + (f" (95 % interval {closest['low']:.3g} to {closest['high']:.3g})" if closest["low"] else "")
+        if closest["factor"]
+        else "clearly"
+    )
     if len(left) == 1:
         verdict = f"{best.name} is better: its logical error rate{what} is {by} lower than that of {closest['worse']}"
         verdict += ", and all others are worse, too." if len(found) > 2 else "."
     else:
         verdict = f"No difference is proved between {' and '.join(left) if len(left) < 3 else ', '.join(left)}."
-        verdict += f" The estimates of {best.name} and {closest['worse']} differ by a factor of {closest['factor']:.3g}, which can be chance." if closest["factor"] else " No failure was seen in some of them."
+        verdict += (
+            f" The estimates of {best.name} and {closest['worse']} differ by a factor of {closest['factor']:.3g}, which can be chance."
+            if closest["factor"]
+            else " No failure was seen in some of them."
+        )
         verdict += _longer(closest, order, limit)
     notes = _notes(found, per)
     rows = []
     for v in found:
         said = _told(v.answer, v.case)
-        rows.append({"name": v.name, "compared": _short(v.seen.ler), **{key: x for key, x in said.items() if key not in ("reason", "checks")}, "checks_passed": all(c.passed for c in v.answer.checks), "seconds": _short(v.answer.seconds)})
+        rows.append(
+            {
+                "name": v.name,
+                "compared": _short(v.seen.ler),
+                **{key: x for key, x in said.items() if key not in ("reason", "checks")},
+                "checks_passed": all(c.passed for c in v.answer.checks),
+                "seconds": _short(v.answer.seconds),
+            }
+        )
     width = max(len(v.name) for v in found)
     text = [f"{'':{width}}  {'LER' + what:>10}  95 % interval"]
     warned: dict[str, list[str]] = defaultdict(list)
     for v in found:
         for warning in v.answer.warnings:
             warned[warning].append(v.name)
-    text += [f"{v.name:{width}}  {v.seen.ler:10.3g}  {v.seen.low:.3g} to {v.seen.high:.3g}" + (f", keeps {100 * (v.answer.kept or 0):.3g} % of the shots" if v.answer.postselect else "") for v in found]
+    text += [
+        f"{v.name:{width}}  {v.seen.ler:10.3g}  {v.seen.low:.3g} to {v.seen.high:.3g}"
+        + (f", keeps {100 * (v.answer.kept or 0):.3g} % of the shots" if v.answer.postselect else "")
+        for v in found
+    ]
     return {"format": "scalerqec compare 1", "best": best.name if len(left) == 1 else None, "significant": len(left) == 1, "candidates": left, "verdict": verdict, "per": per,
             "variants": rows, "pairs": pairs, "notes": notes, "seed": seed, "text": "\n".join([*text, verdict, *(f"note: {note}" for note in notes), *(f"warning for {', '.join(who)}: {warning}" for warning, who in warned.items())])}  # fmt: skip
 
@@ -642,7 +745,9 @@ def _notes(found: Sequence[_Variant], per: str) -> list[str]:
         notes.append(f"Little is known about {', '.join(rough)}: give more seconds.")
     different = [what for what in ("rounds", "observables", "qubits") if len({v.case.facts[what] for v in found}) > 1]
     if per == "shot" and "observables" in different or None in {v.case.rounds for v in found} and len({v.case.facts["detectors"] for v in found}) > 1:
-        notes.append("The circuits have different numbers of detectors or observables. If this comes from other rounds or codes, a rate per shot does not compare them fairly.")
+        notes.append(
+            "The circuits have different numbers of detectors or observables. If this comes from other rounds or codes, a rate per shot does not compare them fairly."
+        )
     if "qubits" in different:
         notes.append("They need different numbers of qubits: " + ", ".join(f"{v.name}: {v.case.facts['qubits']}" for v in found) + ".")
     if any(v.answer.postselect for v in found):
@@ -707,7 +812,14 @@ def _curves(found: Curves, save: str | None, page: str | None, seed: int, more: 
     """Curves as a dictionary, with their page."""
     if page is not None:
         found.save(page)
-    return {**_rounded(found.to_dict()), **more, "file": save and os.path.abspath(save), "page": page and os.path.abspath(page), "seed": seed, "text": "\n".join([str(found), text]).strip()}
+    return {
+        **_rounded(found.to_dict()),
+        **more,
+        "file": save and os.path.abspath(save),
+        "page": page and os.path.abspath(page),
+        "seed": seed,
+        "text": "\n".join([str(found), text]).strip(),
+    }
 
 
 def _rounded(x: Any) -> Any:
@@ -744,11 +856,26 @@ def threshold(
     with tempfile.TemporaryDirectory() as folder:
         file = Path(save or Path(folder) / "points.json").absolute()
         try:
-            found = _threshold(family_, sizes, ps, decoder=_decoder(decoder), shots=shots, rounds=family_.rounds if unit == "round" else None, file=file, workers=workers, seed=seed)
+            found = _threshold(
+                family_,
+                sizes,
+                ps,
+                decoder=_decoder(decoder),
+                shots=shots,
+                rounds=family_.rounds if unit == "round" else None,
+                file=file,
+                workers=workers,
+                seed=seed,
+            )
             finished = True
         except _TimeIsUpError:
             finished, found = False, Threshold.load(file) if file.exists() else Threshold((), reason="the time was over before the first point of the fit")
-    rest = "" if finished else "The time was over before the end" + (": the same call goes on where this one ended." if save else ": give more seconds, fewer shots, or a file for the points.")
+    rest = (
+        ""
+        if finished
+        else "The time was over before the end"
+        + (": the same call goes on where this one ended." if save else ": give more seconds, fewer shots, or a file for the points.")
+    )
     return _curves(found, save, page, seed, {"finished": finished}, rest)
 
 
@@ -771,12 +898,25 @@ def sweep(
     unit = family_.tried(sizes, ps, per)
     done = len(Curves.load(save).points) if save is not None and Path(save).exists() else 0
     each = seconds / max(1, len(sizes) * len(ps) - done)
-    found = _sweep(family_, sizes, ps, decoder=_decoder(decoder), rel_err=rel_err, seconds=each, rounds=family_.rounds if unit == "round" else None, file=save, workers=workers, seed=seed)
+    found = _sweep(
+        family_,
+        sizes,
+        ps,
+        decoder=_decoder(decoder),
+        rel_err=rel_err,
+        seconds=each,
+        rounds=family_.rounds if unit == "round" else None,
+        file=save,
+        workers=workers,
+        seed=seed,
+    )
     needed, said = [], []
     for p in found.ps if target is not None else ():
         try:
             size = found.needed(target, p)
-            needed.append({"p": p, "size": size.size, "exact": _short(size.exact), "error": _short(size.error), "extrapolated": size.extrapolated, "reason": None})
+            needed.append(
+                {"p": p, "size": size.size, "exact": _short(size.exact), "error": _short(size.error), "extrapolated": size.extrapolated, "reason": None}
+            )
         except ValueError as error:
             size = f"unknown, because {error}"
             needed.append({"p": p, "size": None, "exact": None, "error": None, "extrapolated": None, "reason": str(error)})
@@ -818,7 +958,16 @@ def check(
     case = _load(source, rounds, basis, noise, p, decoder, postselect, needs_noise=False)
     problems: list[str] = []
     notes: list[str] = []
-    result: dict[str, Any] = {"format": "scalerqec check 1", "ok": True, "problems": problems, "notes": notes, "circuit": {**case.facts}, "noise": None, "decoder": None, "distance": None}
+    result: dict[str, Any] = {
+        "format": "scalerqec check 1",
+        "ok": True,
+        "problems": problems,
+        "notes": notes,
+        "circuit": {**case.facts},
+        "noise": None,
+        "decoder": None,
+        "distance": None,
+    }
     circuit = case.circuit
     if not case.facts["observables"]:
         problems.append("There is no logical observable, so nothing can fail: say with OBSERVABLE_INCLUDE which measurements give the logical outcome.")
@@ -830,7 +979,11 @@ def check(
         for op in ideal.flattened():
             gates[op.name] += len(op.target_groups())
         silent = {"DETECTOR", "OBSERVABLE_INCLUDE", "QUBIT_COORDS", "SHIFT_COORDS", "TICK"}
-        result["circuit"] |= {"measurements": ideal.num_measurements, "time_steps": ideal.num_ticks, "operations": {name: n for name, n in gates.items() if name not in silent}}
+        result["circuit"] |= {
+            "measurements": ideal.num_measurements,
+            "time_steps": ideal.num_ticks,
+            "operations": {name: n for name, n in gates.items() if name not in silent},
+        }
         if problem := _random(ideal):
             problems.append(problem)
         elif case.options["noise"] is None and circuit == ideal:
@@ -925,9 +1078,13 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
             own = case.code.distance_bounds()
             result["distance"]["code"] = [*own]
             if found[1] is not None and found[1] < own[0]:
-                notes.append(f"The code has the distance {own[0]}{'' if own[1] == own[0] else ' or more'}, but {found[1]} faults in the circuit make a logical error: a fault on an ancilla spreads to several data qubits. Another order of the gates can help: the section checks of a diagnosis shows it for every ancilla.")
+                more = "" if own[1] == own[0] else " or more"
+                notes.append(f"The code has the distance {own[0]}{more}, but {found[1]} faults in the circuit make a logical error: a fault on an ancilla spreads to several data qubits. "
+                             "Another order of the gates can help: the section checks of a diagnosis shows it for every ancilla.")  # fmt: skip
             if case.rounds is not None and case.rounds < own[0]:
-                notes.append(f"{case.rounds} rounds are fewer than the distance {own[0]}: the errors of the measurements are tested less than they would be in a long computation.")
+                notes.append(
+                    f"{case.rounds} rounds are fewer than the distance {own[0]}: the errors of the measurements are tested less than they would be in a long computation."
+                )
 
 
 def _where(error: stim.ExplainedError) -> str:
@@ -942,9 +1099,15 @@ def _checked(result: Mapping[str, Any]) -> str:
     """The result of `check` in words."""
     about, noise, decoder, distance = result["circuit"], result["noise"], result["decoder"], result["distance"]
     lines = ["ok" if result["ok"] else "NOT ok", *(f"  problem: {x}" for x in result["problems"])]
-    lines.append(f"  {about['qubits']} qubits, {about['detectors']} detectors, {about['observables']} observables" + (f", {about['time_steps']} time steps" if "time_steps" in about else ""))
+    lines.append(
+        f"  {about['qubits']} qubits, {about['detectors']} detectors, {about['observables']} observables"
+        + (f", {about['time_steps']} time steps" if "time_steps" in about else "")
+    )
     if noise:
-        lines.append(f"  {noise['faults_per_shot']:.3g} faults per shot that this decoder can see: " + ", ".join(f"{name} {x:.3g}" for name, x in noise["kinds"].items() if x))
+        lines.append(
+            f"  {noise['faults_per_shot']:.3g} faults per shot that this decoder can see: "
+            + ", ".join(f"{name} {x:.3g}" for name, x in noise["kinds"].items() if x)
+        )
     if decoder:
         lines.append(f"  decoder: {decoder['name']}" + (f" ({decoder['reason']})" if decoder["reason"] else ""))
     for name, bounds in (distance or {}).items():
@@ -956,7 +1119,9 @@ def _checked(result: Mapping[str, Any]) -> str:
     return "\n".join([*lines, *(f"  note: {note}" for note in result["notes"])])
 
 
-def circuit(source: str, *, rounds: int | None = None, basis: str | None = None, noise: str | None = None, p: float | None = None, save: str | None = None) -> dict[str, Any]:
+def circuit(
+    source: str, *, rounds: int | None = None, basis: str | None = None, noise: str | None = None, p: float | None = None, save: str | None = None
+) -> dict[str, Any]:
     """The circuit of a code or a program as text for Stim, with noise if a model is given, to look at it or to change it. `save` is a .stim file for it."""
     if save is not None:
         _writable(save, ".stim")
@@ -967,7 +1132,13 @@ def circuit(source: str, *, rounds: int | None = None, basis: str | None = None,
     if save is not None:
         Path(save).write_text(text, encoding="utf-8")
     short = text if len(text) <= LONG else None
-    return {"format": "scalerqec circuit 1", **case.facts, "file": os.path.abspath(save) if save else None, "circuit": short, "text": text if save is None else f"wrote {os.path.abspath(save)}"}
+    return {
+        "format": "scalerqec circuit 1",
+        **case.facts,
+        "file": os.path.abspath(save) if save else None,
+        "circuit": short,
+        "text": text if save is None else f"wrote {os.path.abspath(save)}",
+    }
 
 
 def codes(code: str | None = None, *, matrices: bool = False) -> dict[str, Any]:
@@ -989,19 +1160,55 @@ def codes(code: str | None = None, *, matrices: bool = False) -> dict[str, Any]:
         low, high = found.distance_bounds() if found.k else (None, None)
         about = {"x_checks": len(found.hx), "z_checks": len(found.hz), "largest_check": int(max(h.astype(bool).sum(axis=1).max(initial=0) for h in found[:2])),
                  "steps_with_gates": None if found.schedule is None else int(max(s.max(initial=0) for s in found.schedule))}  # fmt: skip
-        parts = {"hx": found.hx.tolist(), "hz": found.hz.tolist(), "schedule": None if found.schedule is None else [s.tolist() for s in found.schedule]} if matrices else {}
+        parts = (
+            {"hx": found.hx.tolist(), "hz": found.hz.tolist(), "schedule": None if found.schedule is None else [s.tolist() for s in found.schedule]}
+            if matrices
+            else {}
+        )
         known = "" if low is None else f", distance {low}" if low == high else f", distance {low} to {high}" if high else f", distance at least {low}"
         return {"format": "scalerqec code 1", "code": code, "n": found.n, "k": found.k, "distance": [low, high], **about, **parts,
                 "text": "\n".join([f"{found!r}{known}", *(f"{name} = {json.dumps(rows)}" for name, rows in parts.items())])}  # fmt: skip
     rows = [{"call": f"{name}{signature(what)}", "about": _about(what)} for name, what in functions().items() if name != "Program"]
-    of_codes = [("memory", css_memory), ("stability", css_stability), ("phenomenological", CheckMatrices.phenomenological), ("code_capacity", CheckMatrices.code_capacity)]
-    circuits = [{"call": f"code.{name}{signature(what)}".replace("hx, hz, ", "").replace("self, ", "").replace("*, ", "").replace(", positions=None", ""), "about": _about(what)} for name, what in of_codes]
-    steps = [{"call": f"p.{name}{signature(getattr(Program, name)).replace('(self, ', '(').replace('(self)', '()')}", "about": _about(getattr(Program, name))} for name in methods(Program)]
-    models = [{"call": f"{name}{signature(model)}".replace("*, ", ""), "about": _about(model)} for name, model in MODELS.items() if name in NOISE or model not in NOISE.values()]
-    text = ["codes and circuits", *(f"  {row['call']}: {row['about']}" for row in rows), "", "circuits of a code, as in surface_code(5).memory(5, basis='X')", *(f"  {row['call']}: {row['about']}" for row in circuits)]
+    of_codes = [
+        ("memory", css_memory),
+        ("stability", css_stability),
+        ("phenomenological", CheckMatrices.phenomenological),
+        ("code_capacity", CheckMatrices.code_capacity),
+    ]
+    circuits = [
+        {
+            "call": f"code.{name}{signature(what)}".replace("hx, hz, ", "").replace("self, ", "").replace("*, ", "").replace(", positions=None", ""),
+            "about": _about(what),
+        }
+        for name, what in of_codes
+    ]
+    steps = [
+        {"call": f"p.{name}{signature(getattr(Program, name)).replace('(self, ', '(').replace('(self)', '()')}", "about": _about(getattr(Program, name))}
+        for name in methods(Program)
+    ]
+    models = [
+        {"call": f"{name}{signature(model)}".replace("*, ", ""), "about": _about(model)}
+        for name, model in MODELS.items()
+        if name in NOISE or model not in NOISE.values()
+    ]
+    text = [
+        "codes and circuits",
+        *(f"  {row['call']}: {row['about']}" for row in rows),
+        "",
+        "circuits of a code, as in surface_code(5).memory(5, basis='X')",
+        *(f"  {row['call']}: {row['about']}" for row in circuits),
+    ]
     text += ["", "logical programs, which begin with p = Program()", *(f"  {row['call']}: {row['about']}" for row in steps)]
     text += ["", "noise", *(f"  {row['call']}: {row['about']}" for row in models), "", "decoders", *(f"  {name}: {about}" for name, about in DECODERS.items())]
-    return {"format": "scalerqec codes 1", "codes": rows, "circuits": circuits, "program": steps, "noise": models, "decoders": DECODERS, "text": "\n".join(text)}
+    return {
+        "format": "scalerqec codes 1",
+        "codes": rows,
+        "circuits": circuits,
+        "program": steps,
+        "noise": models,
+        "decoders": DECODERS,
+        "text": "\n".join(text),
+    }
 
 
 def _about(what: Any) -> str:

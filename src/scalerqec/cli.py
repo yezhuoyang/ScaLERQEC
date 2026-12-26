@@ -156,7 +156,7 @@ def _parser() -> argparse.ArgumentParser:
     def command(name: str, about: str, more: str = "") -> argparse.ArgumentParser:
         made = commands.add_parser(name, help=about, description=f"{about[0].upper()}{about[1:]}. {more}".strip())
         if name not in ("serve", "skill"):
-            made.add_argument("--json", action="store_true", help="print the result as JSON, and errors as {\"error\": ...}")
+            made.add_argument("--json", action="store_true", help='print the result as JSON, and errors as {"error": ...}')
         return made
 
     def experiment(to: argparse.ArgumentParser, source: bool = True, decoder: bool = True) -> None:
@@ -188,7 +188,9 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument("--method", default="auto", help="auto, or monte_carlo, stratified, ladder, min_weight, importance, splitting, exact")
     to.add_argument("--below", type=_number, help="a limit for tests: exit code 0 only if the 95 %% interval is below it")
 
-    to = command("diagnose", "why it fails: which noise, qubits, steps and patterns of faults", "Prints a summary; --save keeps all details for: scalerqec report")
+    to = command(
+        "diagnose", "why it fails: which noise, qubits, steps and patterns of faults", "Prints a summary; --save keeps all details for: scalerqec report"
+    )
     experiment(to)
     effort(to, 60)
     files(to, "keep all details in this file")
@@ -199,20 +201,37 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument("--section", help="budget, steps, rounds, qubits, blocks, checks, patterns, cells, detectors, observables, sizes or selection")
     to.add_argument("--limit", type=_whole, default=10, help="so many rows (default 10)")
     to.add_argument("--first", type=_whole, default=0, help="begin with this row")
-    to.add_argument("--what-if", type=_factors, metavar="CX=0.5,idle=0", help="the logical error rate if these kinds of noise were so many times as strong; noise=0.5 is all of it")
+    to.add_argument(
+        "--what-if",
+        type=_factors,
+        metavar="CX=0.5,idle=0",
+        help="the logical error rate if these kinds of noise were so many times as strong; noise=0.5 is all of it",
+    )
 
     to = command("compare", "which variant is better, and whether the difference is more than chance",
                  "A variant is a source, settings such as \"decoder=bposd\", or both: \"my.stim; decoder=bposd; name=OSD\". The options below hold for all variants.")  # fmt: skip
-    to.add_argument("variants", nargs="+", metavar="VARIANT", help="a source as for the other commands, or key=value; key=value. Without a source it takes that of the first variant")
+    to.add_argument(
+        "variants",
+        nargs="+",
+        metavar="VARIANT",
+        help="a source as for the other commands, or key=value; key=value. Without a source it takes that of the first variant",
+    )
     experiment(to, source=False)
     effort(to, 60)
     to.add_argument("--rel-err", type=_number, default=0.03, help="stop a variant at this relative standard error (default 0.03)")
-    to.add_argument("--per", default="auto", choices=("auto", "shot", "round", "observable"), help="which rates are compared (default: per shot if the variants have equal rounds and observables)")
-    to.add_argument("--why", action="store_true", help="diagnose all of them: which noise makes the difference, and at which noise the order changes. Takes longer")
+    to.add_argument(
+        "--per",
+        default="auto",
+        choices=("auto", "shot", "round", "observable"),
+        help="which rates are compared (default: per shot if the variants have equal rounds and observables)",
+    )
+    to.add_argument(
+        "--why", action="store_true", help="diagnose all of them: which noise makes the difference, and at which noise the order changes. Takes longer"
+    )
     files(to, "keep the diagnoses of all variants in this file, for: scalerqec report (switches --why on)")
 
     def family(to: argparse.ArgumentParser, ps: str) -> None:
-        to.add_argument("family", metavar="FAMILY", help="an expression with the size d, such as \"surface_code(d)\", and with p if it has noise of its own")
+        to.add_argument("family", metavar="FAMILY", help='an expression with the size d, such as "surface_code(d)", and with p if it has noise of its own')
         to.add_argument("--sizes", type=_wholes, required=True, help="such as 3,5,7")
         to.add_argument("--p", dest="ps", type=_numbers, required=True, help=ps)
         to.add_argument("--noise", help="as for ler, with the strength p")
@@ -249,7 +268,7 @@ def _parser() -> argparse.ArgumentParser:
 
     to.add_argument("--matrices", action="store_true", help="also its check matrices and the time steps of its gates, for CheckMatrices(hx, hz, schedule)")
 
-    to = command("serve", "the MCP server for AI agents, on the standard input and output", "It needs: pip install \"scalerqec[mcp]\"")
+    to = command("serve", "the MCP server for AI agents, on the standard input and output", 'It needs: pip install "scalerqec[mcp]"')
     to.add_argument("--folder", type=Path, help="where reports and circuits are written (default: a folder for temporary files)")
     to.add_argument("--wait", type=_number, default=45.0, help="after so many seconds a tool returns, and the run goes on (default 45)")
 
@@ -284,9 +303,7 @@ def _skill(topic: str | None, install: Path | None) -> int:
 def _serve(folder: Path | None, wait: float) -> int:
     try:
         from .mcp import serve
-    except ModuleNotFoundError as error:
-        if (error.name or "").split(".")[0] != "mcp":
-            raise
-        raise ValueError('the MCP server needs the package mcp and Python 3.11 or newer: pip install "scalerqec[mcp]"') from None
+    except ImportError as error:
+        raise ValueError(f'the MCP server needs version 2 of the package mcp and Python 3.11 or newer: pip install "scalerqec[mcp]" ({error})') from None
     serve(folder, wait)
     return OK
