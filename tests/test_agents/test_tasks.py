@@ -11,6 +11,7 @@ import stim
 from scipy.stats import beta
 
 from scalerqec import Diagnosis, SD6NoiseModel, codes, diagnose, logical_error_rate, tasks
+from scalerqec.equivalence import Match
 from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
 
 SMALL = dict(rounds=3, noise="SD6", p=0.002)
@@ -774,6 +775,59 @@ def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
     assert tasks.check(schedules[0], same_as="surface_code(3).memory(3)", noise="SD6", p=0.002)[
         "same_as"
     ]["same"]
+
+
+def test_check_says_that_a_detector_is_missing(folder, schedules):
+    """Then another order of the gates is no sure advice."""
+
+    def without(path, *lost):
+        lines = str(stim.Circuit.from_file(path).flattened()).splitlines()
+        detectors = [i for i, line in enumerate(lines) if line.startswith("DETECTOR")]
+        lost = {detectors[k] for k in lost}
+        path = folder / "lost.stim"
+        path.write_text("\n".join(line for i, line in enumerate(lines) if i not in lost))
+        return str(path)
+
+    good, bad = schedules
+    assert not any("DETECTOR" in note for note in tasks.check(good)["notes"])
+    for lost, said, found in (
+        ([8], "1 sum of outcomes is certain without noise, but no detector compares it", 2),
+        ([20, 21, 22, 23], "4 sums of outcomes are certain without noise, but no detector", 1),
+    ):
+        result = tasks.check(without(good, *lost))
+        assert result["distance"]["circuit"][1] == found
+        assert any(said in note and "a DETECTOR missing" in note for note in result["notes"])
+        # with the code, it is an error
+        problems = tasks.check(without(good, *lost), code="surface_code(3)")["problems"]
+        assert len(problems) == 1 and problems[0].endswith("is a DETECTOR missing?")
+    # one of an X check, in a memory of Z: the circuit is right, but the order need not be the cause
+    result = tasks.check(without(bad, 4), code="surface_code(3)")
+    assert result["code"]["right"] and result["distance"]["circuit"] == [2, 2]
+    (note,) = (note for note in result["notes"] if "has the distance 3, but 2 faults" in note)
+    assert "This can be the missing detector" in note and "order of the gates" not in note
+
+
+def test_check_says_that_a_comparison_was_not_decided(monkeypatch):
+    """This is no "different"."""
+    monkeypatch.setattr(tasks, "same_experiment", lambda a, b: Match(None, "not decided: too many"))
+    result = tasks.check("surface_code(3)", rounds=2, same_as="surface_code(3).memory(2)")
+    assert result["problems"] == [
+        "Is it the same experiment as surface_code(3).memory(2)? not decided: too many."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source", "code"),
+    [
+        ("toric_code(3).memory(2, 'XZ')", "toric_code(3)"),
+        ("toric_code(3).memory(2, 'X')", "toric_code(3)"),
+        ("bicycle_code('[[72,12,6]]').memory(2)", "bicycle_code('[[72,12,6]]')"),
+        ("surface_code(3).memory(2, 'XZ', scheme='flag')", "surface_code(3)"),
+    ],
+)
+def test_checks_that_depend_on_each_other_are_no_missing_detectors(source, code):
+    result = tasks.check(source, code=code, noise="SD6", p=0.001, distance=False)
+    assert result["ok"] and not any("DETECTOR" in note for note in result["notes"])
 
 
 def test_check_without_noise_uses_a_usual_one():

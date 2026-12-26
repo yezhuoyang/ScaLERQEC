@@ -78,6 +78,7 @@ from .pages import Shown
 from .places import Places
 from .postselection import listed
 from .QEC import SD6NoiseModel, distance_bounds
+from .QEC.tracking import Span
 from .rare.cross_check import _distance, _side
 from .rare.failures import Sample
 from .rare.strata import TooLittleTime
@@ -1497,7 +1498,8 @@ def check(
         verdict = protects(circuit, wanted)
         result["code"] = {"right": bool(verdict), "reason": verdict.reason}
         if not verdict:
-            problems.append(f"The circuit is no memory of {code}: {verdict.reason}.")
+            end = "" if verdict.reason.endswith("?") else "."
+            problems.append(f"The circuit is no memory of {code}: {verdict.reason}{end}")
     if not problems:
         _look(case, result, distance)
     if same_as is not None:
@@ -1509,7 +1511,9 @@ def check(
             other.options["noise"] = case.options["noise"]
         match = same_experiment(case.noisy(), other.noisy())
         result["same_as"] = {"same": bool(match), "reason": match.reason}
-        if not match:
+        if match.reason.startswith("not decided"):
+            problems.append(f"Is it the same experiment as {_title(same_as)}? {match.reason}.")
+        elif not match:
             problems.append(
                 f"It is not the same experiment as {_title(same_as)}: "
                 f"{match.reason.removeprefix('different: ')}."
@@ -1617,8 +1621,19 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
             )
     finally:
         e.close()
-    if distance and e.cancels:
-        model = stim.Circuit(e.text)
+    if not e.cancels:
+        return
+    model = stim.Circuit(e.text)
+    lost = _uncompared(model, case.code)
+    if lost:
+        sums = "1 sum of outcomes is" if lost == 1 else f"{lost} sums of outcomes are"
+        notes.append(
+            f"{sums} certain without noise, but no detector compares "
+            f"{'it' if lost == 1 else 'them'}: is a DETECTOR missing? Checks that depend on each "
+            "other, as on a torus, give such sums, too, and so do detectors that are left out on "
+            "purpose."
+        )
+    if distance:
         try:
             found = distance_bounds(model)
         except ValueError as error:
@@ -1638,18 +1653,65 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
             result["distance"]["code"] = [*own]
             if found[1] is not None and found[1] < own[0]:
                 more = "" if own[1] == own[0] else " or more"
+                faults = "1 fault" if found[1] == 1 else f"{found[1]} faults"
+                reason = (
+                    "This can be the missing detector, or a fault on an ancilla that spreads to "
+                    "several data qubits."
+                    if lost
+                    else "A fault on an ancilla can spread to several data qubits. Another order "
+                    "of the gates can help: the section checks of a diagnosis shows it for every "
+                    "ancilla."
+                )
                 notes.append(
-                    f"The code has the distance {own[0]}{more}, but {found[1]} faults in the "
-                    "circuit make a logical error: a fault on an ancilla spreads to several data "
-                    "qubits. "
-                    "Another order of the gates can help: the section checks of a diagnosis shows "
-                    "it for every ancilla."
+                    f"The code has the distance {own[0]}{more}, but {faults} in the circuit can "
+                    f"make a logical error. {reason}"
                 )
             if case.rounds is not None and case.rounds < own[0]:
                 notes.append(
                     f"{case.rounds} rounds are fewer than the distance {own[0]}: the errors of the "
                     "measurements are tested less than they would be in a long computation."
                 )
+
+
+def _uncompared(circuit: stim.Circuit, code: CheckMatrices | None) -> int:
+    """How many independent sums of outcomes are certain, but not compared by the circuit.
+
+    Checks of the code that depend on each other explain some of them, and then the answer is 0. So
+    does a circuit with more than 20,000 outcomes, for which the vectors would need much memory.
+    """
+    if circuit.num_measurements > 20_000:
+        return 0
+    before, detectors, observables = 0, [], defaultdict[int, int](int)
+    first: dict[int, bool] = {}  # whether a qubit is measured before anything else happens to it
+    for op in circuit.flattened():
+        kind, targets = stim.gate_data(op.name), op.targets_copy()
+        if op.name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
+            records = 0
+            for t in targets:
+                if t.is_measurement_record_target:
+                    records ^= 1 << before + t.value
+            if op.name == "DETECTOR":
+                detectors.append(records)
+            else:
+                observables[int(op.gate_args_copy()[0])] ^= records
+        elif kind.is_unitary or kind.is_reset or kind.produces_measurements:
+            for t in targets:
+                if t.is_qubit_target or t.pauli_type != "I":
+                    first.setdefault(t.value, kind.produces_measurements and not kind.is_reset)
+        before += op.num_measurements
+    # Such a qubit is an input. Stim would begin with 0, so it is entangled with another one.
+    size, inputs = circuit.num_qubits, [q for q, measured in first.items() if measured]
+    pairs = stim.Circuit("\n".join(f"H {size + q}\nCX {size + q} {q}" for q in inputs))
+    certain = (pairs + circuit).count_determined_measurements()
+    lost = certain - Span([*detectors, *observables.values()]).rank
+    if code is not None:
+        depend = [
+            len(rows) - Span(int("".join(map(str, row)), 2) for row in rows.tolist()).rank
+            for rows in (code.hx, code.hz)
+        ]
+        if lost in (*depend, sum(depend) if inputs else 0):
+            return 0
+    return lost
 
 
 def _where(error: stim.ExplainedError) -> str:
