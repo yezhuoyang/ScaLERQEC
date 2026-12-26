@@ -24,9 +24,11 @@ def rewrite_stim_code(code: str | stim.Circuit, *, keep_noise: bool = False) -> 
     targets or Pauli product. No gate is replaced by others. Comments, tags and blank lines are
     dropped.
 
-    Args: code: The text of a circuit, or a ``stim.Circuit``. keep_noise: If ``False``, noise
-        channels and the noise of measurements are removed. (A herald
-            becomes a measurement result that is always 0, so that ``rec[-k]`` keeps its meaning.)
+    Args:
+        code: The text of a circuit, or a ``stim.Circuit``.
+        keep_noise: If ``False``, noise channels and the noise of measurements are removed. (A
+            herald becomes a measurement result that is always 0, so that ``rec[-k]`` keeps its
+            meaning.)
 
     Returns:
         The text of the circuit.

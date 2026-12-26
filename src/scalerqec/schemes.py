@@ -75,9 +75,10 @@ def flag(flags: int = 1) -> Gadgets:
     makes two or more errors on the data without a flag, whatever the weight is, and with
     ``flags=2`` and up to 6 data qubits no two faults make three.
 
-    Args: flags: How many flags a check has, at most. A check of weight 3 or less has none, for its
-        ancilla cannot spread more than one error, up to the
-            check itself, and one of weight w not more than (w - 1) / 2.
+    Args:
+        flags: How many flags a check has, at most. A check of weight 3 or less has none, for its
+            ancilla cannot spread more than one error, up to the check itself, and one of weight w
+            not more than (w - 1) / 2.
     """
     _number("flags", flags, 1)
 
@@ -110,8 +111,9 @@ def shor(verify: int = 1) -> Gadgets:
     outcome: it is a detector with the tag "flag", and with ``postselect="flag"`` the shot is
     discarded.
 
-    Args: verify: The number of pairs, or 0. A check of weight 3 or less needs none, and one of
-        weight w has not more than w / 2.
+    Args:
+        verify: The number of pairs, or 0. A check of weight 3 or less needs none, and one of weight
+            w has not more than w / 2.
     """
     _number("verify", verify, 0)
 
@@ -175,9 +177,9 @@ class OnBlocks:
 
         p = Program(scheme=OnBlocks(half))
 
-    Attributes: round: The function. It gets the program and the blocks to be corrected, and has to
-        leave them in the program. Qubits that were measured in
-            earlier rounds are used again.
+    Attributes:
+        round: The function. It gets the program and the blocks to be corrected, and has to leave
+            them in the program. Qubits that were measured in earlier rounds are used again.
         gadgets: The scheme for single checks: in such a round, and in lattice surgery.
         name: For messages.
     """
@@ -216,10 +218,10 @@ def steane(verify: int = 1, prepare: Any = "standard") -> OnBlocks:
     anything about its logical qubits. A block in the state 0 does the same for the Z errors. The
     data wait while the ancillas are prepared.
 
-    Args: verify: Each ancilla block is compared with so many others in the same state, which are
-        measured after transversal CNOT gates. This
-            finds the errors that would spread to the data. The detectors of these measurements have
-            the tag "verify".
+    Args:
+        verify: Each ancilla block is compared with so many others in the same state, which are
+            measured after transversal CNOT gates. This finds the errors that would spread to the
+            data. The detectors of these measurements have the tag "verify".
         prepare: The scheme for the checks that have no value in the product state with which an
             ancilla block begins. They are measured once.
     """
@@ -245,8 +247,9 @@ def knill(verify: int = 1, prepare: Any = "standard") -> OnBlocks:
     the second one, and tells all checks on the way. The old errors stay behind. The Pauli
     corrections are not done: the outcomes on which they depend are in the observables.
 
-    Args: verify, prepare: As for `steane`. Each block is compared with others before the two are
-        joined.
+    Args:
+        verify, prepare: As for `steane`. Each block is compared with others before the two are
+            joined.
     """
     _number("verify", verify, 0)
 

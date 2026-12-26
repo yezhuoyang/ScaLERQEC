@@ -71,11 +71,13 @@ class Gadget(NamedTuple):
 
     Its data qubits are 0 ... `weight` - 1, and its ancillas follow.
 
-    Attributes: steps: The operations, each with its qubits. ancillas: The number of ancillas.
-        reads: For every product that it measures, the outcomes whose sum is its value. flags: Sums
-        of outcomes that are certain, whatever the state of the data qubits is. frames: Outcomes,
-        each with the Pauli operator that has hit the data qubits if it is 1: two bits for every
-        qubit, as in `tracking`.
+    Attributes:
+        steps: The operations, each with its qubits.
+        ancillas: The number of ancillas.
+        reads: For every product that it measures, the outcomes whose sum is its value.
+        flags: Sums of outcomes that are certain, whatever the state of the data qubits is.
+        frames: Outcomes, each with the Pauli operator that has hit the data qubits if it is 1: two
+            bits for every qubit, as in `tracking`.
     """
 
     steps: tuple[tuple[str, tuple[int, ...]], ...]
@@ -219,9 +221,12 @@ class Gadgets:
     and so on. Time steps, detectors, Pauli corrections and the numbers of the qubits in the whole
     circuit are found.
 
-    Attributes: x: The function for X checks, X0*X1*... z: That for Z checks. None: the mirror image
-        of `x`, with X and Z exchanged. both: A function for gadgets that measure an X check and a Z
-        check on the same qubits together. name: For messages.
+    Attributes:
+        x: The function for X checks, X0*X1*...
+        z: That for Z checks. None: the mirror image of `x`, with X and Z exchanged.
+        both: A function for gadgets that measure an X check and a Z check on the same qubits
+            together.
+        name: For messages.
     """
 
     x: Callable[[int], Any] | None = None
@@ -257,12 +262,17 @@ class Round(NamedTuple):
     Operation i is ``names[i]`` on the qubits ``targets[i]`` (-1: there is none) in the time step
     ``when[i]``.
 
-    Attributes: depth: How many time steps the gates on data qubits take. last: The last one of
-        these steps. checks: The operator of every check, as in `tracking`. reads: For every check
-        the measurements whose outcomes sum to the value that it had before the round. flags: For
-        every certain sum of outcomes: the check of its gadget, its number there, and the
-        measurements. frames: Measurements, each with the Pauli operator that has hit the data
-        qubits if its outcome is 1. ancillas: All ancillas.
+    Attributes:
+        depth: How many time steps the gates on data qubits take.
+        last: The last one of these steps.
+        checks: The operator of every check, as in `tracking`.
+        reads: For every check the measurements whose outcomes sum to the value that it had before
+            the round.
+        flags: For every certain sum of outcomes: the check of its gadget, its number there, and the
+            measurements.
+        frames: Measurements, each with the Pauli operator that has hit the data qubits if its
+            outcome is 1.
+        ancillas: All ancillas.
     """
 
     names: Matrix
@@ -287,10 +297,13 @@ def placed(
 ) -> Round:
     """A round of checks with this scheme.
 
-    Args: steps: The schedule of the code: a row for every check, with the time step 1, 2, ... of
-        its gate at every data qubit, and 0 elsewhere. is_x: For every check, whether it is an X
-        check. data, ancillas: The numbers in the circuit of the data qubits, and of the first
-        ancilla of every check. more: Gives so many other qubits, for the other ancillas.
+    Args:
+        steps: The schedule of the code: a row for every check, with the time step 1, 2, ... of its
+            gate at every data qubit, and 0 elsewhere.
+        is_x: For every check, whether it is an X check.
+        data, ancillas: The numbers in the circuit of the data qubits, and of the first ancilla of
+            every check.
+        more: Gives so many other qubits, for the other ancillas.
     """
     parts, reads, flags, frames = [], [[]] * len(steps), [], []
     groups = _groups(steps, is_x) if scheme.both else [(c,) for c in range(len(steps))]
@@ -489,11 +502,15 @@ class Cycle:
         rounds: What is measured at the same time, on different qubits.
         common_readout: As for :func:`~scalerqec.QEC.ldpc.css_memory`.
 
-    Attributes: size: The number of outcomes of a round. reads: For every check, where the outcomes
-        are that sum to its value before the round, counted from the end of the round. leaves: The
-        same for its value after the round. flags: For every certain sum of outcomes: the check, its
-        number there, and where the outcomes are. frames: Where the outcomes are that say that a
-        Pauli operator has hit the data qubits, and this operator.
+    Attributes:
+        size: The number of outcomes of a round.
+        reads: For every check, where the outcomes are that sum to its value before the round,
+            counted from the end of the round.
+        leaves: The same for its value after the round.
+        flags: For every certain sum of outcomes: the check, its number there, and where the
+            outcomes are.
+        frames: Where the outcomes are that say that a Pauli operator has hit the data qubits, and
+            this operator.
     """
 
     def __init__(self, rounds: Sequence[Round], common_readout: bool | str) -> None:

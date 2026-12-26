@@ -80,19 +80,26 @@ class LERProfile:
     len(conditional_ler) - 1 places are faulty, noticed or not, each with probability p. Profiles of
     version 1.1 are of this kind.
 
-    Args: conditional_ler: f(0), f(1), ... modeled_weights: True where f(n) was not measured but
-        comes from a fitted curve or an interpolation. sample_counts: Shots with n faults; 0 where
-        f(n) is exact or was not measured by counting. failure_counts: Failures among these shots.
-        metadata: Anything that can be written as JSON. total_rate: Mean number of fault events in a
-        shot, for the noise of the measurement. reference_p: Strength of this noise if it is uniform
-        depolarizing noise, whose rates are proportional to
-            -log(1 - 4p/3). None for any other noise: the profile then only accepts a ``scale``.
+    Args:
+        conditional_ler: f(0), f(1), ...
+        modeled_weights: True where f(n) was not measured but comes from a fitted curve or an
+            interpolation.
+        sample_counts: Shots with n faults; 0 where f(n) is exact or was not measured by counting.
+        failure_counts: Failures among these shots.
+        metadata: Anything that can be written as JSON.
+        total_rate: Mean number of fault events in a shot, for the noise of the measurement.
+        reference_p: Strength of this noise if it is uniform depolarizing noise, whose rates are
+            proportional to -log(1 - 4p/3). None for any other noise: the profile then only accepts
+            a ``scale``.
         low, high: 95 % interval of every f(n). By default from the counts, and [0, 1] for modeled
-        ones. covariance: Matrix of the errors of the measured f(n), or only its diagonal. By
-        default from the counts. more: What one more failure would have added to every f(n). By
-        default 1 / shots. df: Degrees of freedom behind the covariance. groups: If f(n) is a mean
-        over independent groups, such as the islands of the ladder, what each group (a row)
-            adds to f(0), f(1), ... The upper limits then allow for a group beyond the largest one.
+            ones.
+        covariance: Matrix of the errors of the measured f(n), or only its diagonal. By default from
+            the counts.
+        more: What one more failure would have added to every f(n). By default 1 / shots.
+        df: Degrees of freedom behind the covariance.
+        groups: If f(n) is a mean over independent groups, such as the islands of the ladder, what
+            each group (a row) adds to f(0), f(1), ... The upper limits then allow for a group
+            beyond the largest one.
         joint: What one more observation would have added to all f(n) at once, if they follow from
             the same ones.
         hidden: The same for a failure with fewer faults than all that were met, if nothing excludes
@@ -220,10 +227,11 @@ class LERProfile:
         """The profile that a method of :mod:`scalerqec.rare` has measured on its way to a logical
         error rate.
 
-        Args: estimate: Of ``stratified``, ``ladder`` or ``min_weight``, or an ``Answer`` that used
-            one of them. curve: A fitted S-curve. It gives the f(n) that the method did not measure.
-            Without it they are
-                interpolated, and their intervals are [0, 1].
+        Args:
+            estimate: Of ``stratified``, ``ladder`` or ``min_weight``, or an ``Answer`` that used
+                one of them.
+            curve: A fitted S-curve. It gives the f(n) that the method did not measure. Without it
+                they are interpolated, and their intervals are [0, 1].
             reference_p, metadata: See :class:`LERProfile`. "sources" is added to the metadata: the
                 n whose f(n) was sampled directly ("sampled"), measured by the "ladder", or by
                 "chains" around the smallest failing sets, computed exactly ("exact", "enumerated"),
@@ -322,8 +330,10 @@ class LERProfile:
         """The logical error rates at many strengths of the noise, with intervals, and how much of
         them was not measured.
 
-        Args: p_values: Strengths of uniform depolarizing noise, in an array of any shape. scale:
-            Factors for all fault rates of the measurement, instead of ``p_values``. For any noise.
+        Args:
+            p_values: Strengths of uniform depolarizing noise, in an array of any shape.
+            scale: Factors for all fault rates of the measurement, instead of ``p_values``. For any
+                noise.
             max_working_elements: Size of the largest temporary array.
         """
         if (

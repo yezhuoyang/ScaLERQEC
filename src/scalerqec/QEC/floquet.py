@@ -45,9 +45,10 @@ LARGEST_CELL = 60  # qubits: cells that are found without help
 class MeasurementCode:
     """A code that is given by layers of measurements.
 
-    Args: layers: The layers of one period, in their order. A layer is a list of Pauli products,
-        each written like "X0*X1" or
-            {0: "X", 1: "X"}. In one layer every qubit is measured at most once.
+    Args:
+        layers: The layers of one period, in their order. A layer is a list of Pauli products, each
+            written like "X0*X1" or {0: "X", 1: "X"}. In one layer every qubit is measured at most
+            once.
         cells: Sets of qubits. Detectors compare measurements inside one cell. By default, the cells
             are what the measurements of any two layers connect: in the honeycomb code, these are
             the hexagons. If they miss detectors, as in many subsystem codes, all qubits together
@@ -55,8 +56,10 @@ class MeasurementCode:
             every stabilizer.
         coordinates: The positions of the qubits. They only mark the qubits and detectors.
 
-    Attributes: n, k: The numbers of data qubits and of logical qubits. stabilizers: The Pauli
-        products inside the cells that all layers respect, written like "X0*X1*X3*X4".
+    Attributes:
+        n, k: The numbers of data qubits and of logical qubits.
+        stabilizers: The Pauli products inside the cells that all layers respect, written like
+            "X0*X1*X3*X4".
     """
 
     def __init__(
@@ -115,12 +118,12 @@ class MeasurementCode:
         measured. The observables are all logical operators whose value is known at the beginning
         and at the end.
 
-        Args: steps: The number of layers. After the last one the first one follows again. basis:
-            "X", "Y" or "Z", the state in which the data qubits begin, or a dictionary with the
-            basis of every qubit. By
-                default every qubit begins in the basis in which the last layer of a period measures
-                it, as if this layer had been before. Another basis can work, but often lowers the
-                distance.
+        Args:
+            steps: The number of layers. After the last one the first one follows again.
+            basis: "X", "Y" or "Z", the state in which the data qubits begin, or a dictionary with
+                the basis of every qubit. By default every qubit begins in the basis in which the
+                last layer of a period measures it, as if this layer had been before. Another basis
+                can work, but often lowers the distance.
             final: The basis of the last measurement. By default the one of the last layer that is
                 measured, or, if this does not read all logical operators, the one of "X", "Y" and
                 "Z" that reads the most.

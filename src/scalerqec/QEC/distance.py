@@ -273,8 +273,9 @@ def _search(faults, most, seed):
         return np.array([np.bitwise_xor.reduce(keys[s]) for s in sets], np.uint64)
 
     def table(seen, flips):
-        """Sorted, and whether two of these sets are a logical error together. If not, all that
-        flip the same detectors flip the same observables.
+        """Sorted, and whether two of these sets are a logical error together.
+
+        If not, all that flip the same detectors flip the same observables.
         """
         order = np.argsort(seen)
         seen, flips = seen[order], flips[order]

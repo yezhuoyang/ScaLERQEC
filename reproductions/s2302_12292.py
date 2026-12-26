@@ -53,8 +53,9 @@ def with_cz(circuit, ancilla=None):
     not go between the second and the third layer, so that a round needs no time step for it.
     `codes.with_cz` works for any circuit, but it has such a step.
 
-    Args: ancilla: This one gets the gate S after the second layer of the first round. It is the
-        target of CNOT gates there, so S becomes SQRT_X.
+    Args:
+        ancilla: This one gets the gate S after the second layer of the first round. It is the
+            target of CNOT gates there, so S becomes SQRT_X.
     """
     # which qubits have a gate H between them and R, M or CZ
     turned = {"R": [0], "RX": [1], "M": [0], "MX": [1], "CX": [0, 1]}
@@ -98,10 +99,12 @@ def with_cz(circuit, ancilla=None):
 def hook(state, end, small, checked, d, p, grown=False):
     """The injection of a state at distance `small`.
 
-    Args: state: "+" or "i". end: "measured": all data qubits are measured in the X basis.
-        "perfect": all checks and the logical operator are measured without noise. checked: The
-        number of rounds in which no detection event may happen. grown: The code has distance d from
-        the start.
+    Args:
+        state: "+" or "i".
+        end: "measured": all data qubits are measured in the X basis. "perfect": all checks and the
+            logical operator are measured without noise.
+        checked: The number of rounds in which no detection event may happen.
+        grown: The code has distance d from the start.
 
     Returns:
         The circuit, and the numbers of the detectors that throw a shot away.

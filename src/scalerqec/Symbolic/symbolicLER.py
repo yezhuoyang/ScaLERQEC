@@ -72,9 +72,9 @@ class SymbolicLERcalc:
     detectors of the other basis in a memory experiment.) The number of noise channels is not
     limited.
 
-    Args: error_rate: The ``pvalue`` for calls of :meth:`calculate_LER_from_file` without one. 0
-        means the noise that is
-            written in the file.
+    Args:
+        error_rate: The ``pvalue`` for calls of :meth:`calculate_LER_from_file` without one. 0 means
+            the noise that is written in the file.
         decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD; the printed line
             names it. Or one of the names "pymatching", "correlated" and "bposd", a function that
             builds a decoder from a stim.DetectorErrorModel, a sinter.Decoder, or an object with
@@ -91,10 +91,11 @@ class SymbolicLERcalc:
     ) -> float:
         """The logical error rate of a circuit in a Stim file.
 
-        Args: filepath: The file. pvalue: Strength of uniform depolarizing noise,
-            DEPOLARIZE1(pvalue) in front of every gate and measurement
-                on each of its qubits. It replaces noise that is written in the file. Without it,
-                the noise in the file is used.
+        Args:
+            filepath: The file.
+            pvalue: Strength of uniform depolarizing noise, DEPOLARIZE1(pvalue) in front of every
+                gate and measurement on each of its qubits. It replaces noise that is written in the
+                file. Without it, the noise in the file is used.
         """
         self._case = None  # if this circuit is refused, no answers about the last one
         pvalue = pvalue if pvalue is not None else self._error_rate or None
@@ -114,9 +115,9 @@ class SymbolicLERcalc:
     ) -> float:
         """The logical error rate of the memory experiment of a stabilizer code.
 
-        Args: qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``,
-            once: a noise model that is
-                attached to the code is not added to it.
+        Args:
+            qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``, once:
+                a noise model that is attached to the code is not added to it.
             noise_model: Any noise model with a method ``apply``; None takes the one attached to the
                 code.
         """

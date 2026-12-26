@@ -850,11 +850,13 @@ class SeparateXZ:
     For other settings, give a function that builds it: partial(SeparateXZ, decoder=partial(BpOsd,
     schedule="parallel", scale=0)).
 
-    Args: dem: The error model of the circuit. decoder: For each kind of checks, everything that
-        `Decoder` takes. kinds: 0 for every detector of an X check and 1 for every one of a Z check.
-        By default the third coordinate of the detectors, as in
-            the circuits of `scalerqec.codes`. A flag there, with four coordinates, belongs to the
-            other side: that of an X check tells of X errors, which the Z checks see.
+    Args:
+        dem: The error model of the circuit.
+        decoder: For each kind of checks, everything that `Decoder` takes.
+        kinds: 0 for every detector of an X check and 1 for every one of a Z check. By default the
+            third coordinate of the detectors, as in the circuits of `scalerqec.codes`. A flag
+            there, with four coordinates, belongs to the other side: that of an X check tells of X
+            errors, which the Z checks see.
     """
 
     def __init__(self, dem: stim.DetectorErrorModel, decoder: Any = "bposd", kinds: Any = None):
