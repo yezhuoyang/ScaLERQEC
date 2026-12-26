@@ -99,6 +99,15 @@ class NearCliffordSampler {
                 uint64_t* rows, unsigned threads, bool general = false) const;
     static std::vector<uint64_t> shot_seeds(uint64_t seed, uint64_t first, uint64_t shots);
 
+    // Shot i has exactly the given events. What is the probability that row bit bits[k] is values[i * bits.size() + k] for all k? The
+    // measurements that decide these bits get the results that are wanted, one after the other, and the probabilities of these results
+    // are multiplied. All other random results are functions of seeds[i]. So this is the exact probability if it does not depend on
+    // them, as in circuits in which random signs of stabilizers are corrected or do not matter, and otherwise it is on average.
+    // (Bits: detectors, observables from bit 8 * layout().det_bytes on, results from bit record_offset() on.) A sampler
+    // with postselection gives up a shot too early for this.
+    std::vector<double> chance(std::span<const uint32_t> counts, std::span<const uint32_t> events, std::span<const uint64_t> seeds,
+                               std::span<const uint32_t> bits, std::span<const uint8_t> values, unsigned threads) const;
+
     // All possible rows of a shot with exactly the given events, and their probabilities. n random choices can lead to
     // 2^n courses of the shot: more than `limit` of them are refused (std::length_error).
     struct Law {
@@ -106,6 +115,19 @@ class NearCliffordSampler {
         std::vector<double> probability;
     };
     Law law(std::span<const uint32_t> events, bool general = false, uint64_t limit = UINT64_MAX) const;
+
+    // What errors flip when they move through the Clifford gates of the circuit, whatever its other gates make of them. These others
+    // are rotations exp(-i pi angle P / 2) about a Pauli product P. A column is a list of row bits (of detectors and observables only), and of numbers
+    // record_offset() + k for the rotations k that the error meets as an operator that anticommutes with their P. Then the rotation
+    // turns it into a superposition of itself and of its product with P. First the columns of all events, then those of the errors P after every
+    // rotation. Not for circuits with leakage.
+    struct Paths {
+        std::vector<uint64_t> start{0};
+        std::vector<uint32_t> bits;
+        std::vector<uint32_t> place;  // of every rotation, among those of the events
+        std::vector<double> angle;    // of every rotation
+    };
+    Paths paths() const;
 
   private:
     struct Impl;

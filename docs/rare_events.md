@@ -110,7 +110,8 @@ with `monte_carlo` at a noise where failures are frequent.
 
 | Method | How it works | What it assumes | Good for |
 |---|---|---|---|
-| `exact` | adds up all outcomes | at most 22 detectors and observables | small codes, and as a referee |
+| `exact` | adds up all outcomes | at most 22 detectors and observables. If every detector discards the shot, only those count that are open at the same time, up to 25 | small codes, factories, cultivation with S gates, and as a referee |
+| `sectors` | adds up all faults of one kind, and the likely sets of the other kind, with exact simulations of the T gates | T gates, and every detector discards the shot. Tested for the circuit at hand | [cultivation](cultivation.md) and small factories with real T gates |
 | `monte_carlo` | ordinary shots | nothing | LER above about 1e-6 |
 | `stratified` | measures f(n) directly, with most shots where they matter most | nothing. Strata without a failure go into the upper limit | codes of small distance, any decoder |
 | `ladder` | takes failing lists of many faults and deletes one fault after the other | from each failing list, some further fault leads to another failing list. Tested | rare failures with any decoder |
@@ -118,6 +119,15 @@ with `monte_carlo` at a noise where failures are frequent.
 | `splitting` | follows failing lists of faults from strong noise, where they are frequent, down to weak noise [1, section 5; 2] | nothing. Kinds of failure that are rare at strong noise go into the upper limit | an independent check, with any decoder |
 | `importance` | learns which faults cause failures, and draws them more often | no kind of failure escaped the learning | few faults that cause most failures |
 | `ansatz` | fits the S-curve of `Scaler` where failures are frequent, and extrapolates | that f(n) has this form | a first idea |
+
+**`exact`** has two ways. With up to 22 detectors and observables, it knows the probability of every pattern of them, and decodes each. If every detector discards the shot, no decoder is needed, and only
+the faults that leave all detectors quiet count. They are added up detector by detector. A detector is *open* from the first fault that flips it to the last one, and the work is 2^(open detectors), however many there are
+in all. The method looks for the best order, and for products of detectors that are open for a shorter time. So a cultivation circuit with 143 detectors and error rates of 1e-11 takes half a minute.
+
+**`sectors`** does this with T gates. A T gate turns an X error into a superposition of X and Y, so a shot with a few faults can take very many courses. But in the usual codes only X-like faults do this, and few sets
+of them leave the detectors of their own kind quiet. The likely sets are found and added up, and the others are drawn with their true probabilities. For each set, all other faults and all courses of the
+shot are an exact sum, whose parts come from a simulation of the true circuit. That the faults fall into two such kinds is not proved for every circuit. So the method first compares 200 random sets of
+faults with a direct simulation, and refuses the circuit if one of them differs.
 
 **`stratified`** is the original idea of ScaLER without its extrapolation. f(1), f(2), ... are computed exactly by
 trying all faults as long as there are few enough sets, and strata that matching provably corrects are zero. The rest is

@@ -18,12 +18,13 @@ from .importance import importance
 from .ladder import ladder
 from .min_weight import min_weight
 from .monte_carlo import monte_carlo
+from .sectors import sectors, suits
 from .splitting import splitting
 from .strata import TooLittleTime
 from .stratified import stratified
 
 METHODS: dict[str, Callable[..., Estimate]] = {
-    "ladder": ladder, "min_weight": min_weight, "splitting": splitting, "importance": importance, "stratified": stratified, "ansatz": ansatz,
+    "ladder": ladder, "min_weight": min_weight, "splitting": splitting, "importance": importance, "stratified": stratified, "sectors": sectors, "ansatz": ansatz,
 }  # fmt: skip
 SAME_STRATA = ("ladder", "min_weight", "stratified")  # these take the lowest strata from the same exact enumeration
 CHANCE = 0.01  # how often a report may find a disagreement although all methods are right
@@ -127,13 +128,13 @@ def cross_check(experiment: Experiment, methods: Iterable[str] | None = None, se
     """Runs several methods for about `seconds` in total and compares their results at all noise `scales`.
 
     `methods` are names from "exact", "monte_carlo", "ladder", "min_weight", "splitting", "importance",
-    "stratified" and "ansatz". By default all are used that can say something about this circuit: exact if there
-    are at most 20 detectors and observables, min_weight if the decoder is matching, Monte Carlo if it can expect
-    ten failures. The ansatz is an extrapolation, so it must be asked for, and it does not count in the verdict.
+    "stratified", "sectors" and "ansatz". By default all are used that can say something about this circuit: exact if there
+    are at most 20 detectors and observables, min_weight if the decoder is matching, sectors if there are T gates and every
+    detector discards the shot, Monte Carlo if it can expect ten failures. The ansatz is an extrapolation, so it must be asked for, and it does not count in the verdict.
     """
     scales = tuple(scales)
     sensible(scales, seconds=seconds)
-    names = list(methods) if methods is not None else ["exact", "ladder", "min_weight", "splitting", "importance", "stratified", "monte_carlo"]
+    names = list(methods) if methods is not None else ["exact", *["sectors"] * suits(experiment), "ladder", "min_weight", "splitting", "importance", "stratified", "monte_carlo"]
     unknown = set(names) - set(METHODS) - {"exact", "monte_carlo"}
     if unknown:
         raise ValueError(f"unknown method {sorted(unknown)[0]!r}: choose from exact, monte_carlo, {', '.join(METHODS)}")

@@ -165,7 +165,7 @@ class Exact:
 def exact(experiment: Experiment) -> Estimate:
     """The exact logical error rate as an Estimate."""
     start, before = time.perf_counter(), experiment.decoder.decoded
-    few = experiment.sees.sum() + experiment.table.observables <= 22
+    few = experiment.sees.sum() + experiment.model.num_observables <= 22
     referee = Exact(experiment) if few else Elimination(experiment)
     ler, details = referee.ler(), {"kept": referee.acceptance()} if experiment.postselect else {}
     return Estimate(ler, ler, ler, "exact", 0.0, decodes=experiment.decoder.decoded - before, seconds=time.perf_counter() - start, details=details)

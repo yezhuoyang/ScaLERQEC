@@ -142,6 +142,34 @@ detector sampler, because the results of such circuits may be random without noi
             [](uint64_t seed, uint64_t shots) { return to_numpy(NearCliffordSampler::shot_seeds(seed, 0, shots)); },
             py::arg("seed"), py::arg("shots"), "The seeds with which render repeats the shots of sample_events.")
         .def(
+            "chance",
+            [](const NearCliffordSampler& s, const Array<uint32_t>& counts, const Array<uint32_t>& events, const Array<uint64_t>& seeds,
+               const Array<uint32_t>& bits, const Array<uint8_t>& values, unsigned threads) {
+                const auto n = to_span(counts), e = to_span(events), b = to_span(bits);
+                const auto x = to_span(seeds);
+                const std::span<const uint8_t> v{values.data(), static_cast<size_t>(values.size())};
+                std::vector<double> out;
+                {
+                    py::gil_scoped_release release;
+                    out = s.chance(n, e, x, b, v, threads);
+                }
+                return to_numpy(std::move(out));
+            },
+            py::arg("counts"), py::arg("events"), py::arg("seeds"), py::arg("bits"), py::arg("values"), py::arg("threads") = 0,
+            "The probability that the row bits `bits` of shot i, which has exactly the given events, are values[i]. The results that "
+            "decide these bits are not drawn, their probabilities are multiplied; the other random results are functions of seeds[i]. "
+            "The sampler must have been made without postselection.")
+        .def(
+            "paths",
+            [](const NearCliffordSampler& s) {
+                NearCliffordSampler::Paths p = s.paths();
+                return py::make_tuple(to_numpy(std::move(p.start)), to_numpy(std::move(p.bits)), to_numpy(std::move(p.place)), to_numpy(std::move(p.angle)));
+            },
+            "What errors flip when they move through the Clifford gates, as (start, bits, place, angle). Column i has the entries bits[start[i]:start[i + 1]]: "
+            "row bits of detectors and observables, and record_offset + k if the error anticommutes with the Pauli product P of rotation k where it meets "
+            "this one. First the columns of all events, then those of the errors P after every rotation. `place` and `angle` describe the "
+            "rotations. Not for circuits with leakage.")
+        .def(
             "law",
             [](const NearCliffordSampler& s, const Array<uint32_t>& events, bool general, uint64_t limit) {
                 const auto e = to_span(events);

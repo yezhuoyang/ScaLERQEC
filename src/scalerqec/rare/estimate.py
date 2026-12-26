@@ -226,6 +226,8 @@ class Estimate:
         if "kept" not in self.details:
             return None
         kept = self.details["kept"]
+        if isinstance(kept, Share):
+            return kept
         return Share(kept / self.shots, *binomial_interval(kept, self.shots)) if self.shots else Share(kept, kept, kept)  # `exact` has no shots, but knows the share itself
 
     def at_most_one(self) -> Estimate:

@@ -26,7 +26,7 @@ from ..postselection import resolved
 from ..sampling import CircuitLike, FaultModel, circuit_text
 from . import workers as processes
 
-KEPT = ("_chains", "_kinds", "_parts", "_louder")  # what the methods keep with an experiment. It belongs to this one, not to its variants with other rates
+KEPT = ("_chains", "_kinds", "_parts", "_louder", "_sectors")  # what the methods keep with an experiment. It belongs to this one, not to its variants with other rates
 
 
 class Draws:

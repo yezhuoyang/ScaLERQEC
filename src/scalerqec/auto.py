@@ -38,13 +38,14 @@ from .rare.exact import Exact
 from .rare.experiment import Experiment
 from .rare.min_weight import _kinds
 from .rare.monte_carlo import failures_at, louder, monte_carlo
+from .rare.sectors import suits
 from .rare.strata import MANY, Run, TooLittleTime, allocate, longest
 
 if TYPE_CHECKING:
     from .diagnosis import Diagnosis
 
-ORDER = ("monte_carlo", "stratified", "ladder", "min_weight", "importance", "splitting")  # the fewest assumptions first
-NAMES = {"monte_carlo": "Monte Carlo", "stratified": "stratified sampling", "ladder": "the ladder", "importance": "importance sampling"}
+ORDER = ("monte_carlo", "sectors", "stratified", "ladder", "min_weight", "importance", "splitting")  # the fewest assumptions first
+NAMES = {"monte_carlo": "Monte Carlo", "stratified": "stratified sampling", "ladder": "the ladder", "importance": "importance sampling", "sectors": "the sum over sectors"}
 IMPRECISE = "the relative error is"  # so begins the warning of all methods that the precision was not reached
 # If a precision is asked for, pilots and checks are planned as if there were QUICK seconds, so that a generous limit does not make them long. Longer ones,
 # for four times as much, are worth it if no method promises a value, or if the best one will be busy for more than LONG times what was planned with.
@@ -553,7 +554,11 @@ class _Decision:
         # `min_weight` needs 67 s for 0.2 %, where it needs 6.)
         precise = None if self.rel_err is None else 2 * self.rel_err
         self.loudest = self.frequent() if self.check else None
+        if suits(e):  # It takes seconds to prepare itself, and then its error falls faster than that of random samples. So it gets more time, and the whole precision is its aim
+            self.trial("sectors", START * self.near, self.rel_err)
         ladder = self.trial("ladder", seconds, precise)
+        if "sectors" in self.pilots:
+            return
         chains, share = chains_of(e, 0.1 * self.near), START if min(map(self.guess, self.scales)) < RARE else 0.05
         if chains is None:
             self.plan["min_weight"] = Candidate("min_weight", refusal="min_weight needs minimum-weight matching, and a decoding graph that is not too large for this time")

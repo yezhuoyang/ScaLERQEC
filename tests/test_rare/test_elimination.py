@@ -99,7 +99,7 @@ def test_the_threads_change_nothing():
     assert len(found) == 1 and e.width > 12  # else the C++ code does not split the work
 
 
-@pytest.mark.parametrize("name", sorted(p.stem for p in CULTIVATION.glob("*_d3_*.stim")))
+@pytest.mark.parametrize("name", sorted(p.stem for p in CULTIVATION.glob("*_d3_*.stim") if not p.stem.startswith("unitary_t")))
 def test_published_cultivation_circuits(name):
     """The circuits and counts of Gidney, Shutty and Jones, arXiv:2409.17595, from 5e8 to 3e10 shots each."""
     with open(CULTIVATION / "counts.csv", newline="") as file:

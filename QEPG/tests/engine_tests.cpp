@@ -4,10 +4,12 @@
 //     engine_tests [circuit files ...]
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <set>
 #include <span>
@@ -23,6 +25,7 @@
 #include "nearclifford.hpp"
 #include "parallel.hpp"
 #include "sampler.hpp"
+#include "sectors.hpp"
 #include "walks.hpp"
 
 using namespace scaler;
@@ -266,6 +269,22 @@ void run_near_clifford(const std::string& text) {
     sampler.render(none, {}, seeds, slow.data(), 2, true);
     require(fast == slow, "near-Clifford: the two algorithms differ");
     for (uint32_t e = 0; e < sampler.events().size(); e++) require(!sampler.describe(e).empty(), "description");
+    if (leaks) return;
+    const NearCliffordSampler::Paths paths = sampler.paths();
+    require(paths.start.size() == sampler.events().size() + paths.angle.size() + 1 && paths.start.back() == paths.bits.size() && paths.place.size() == paths.angle.size(), "paths: sizes");
+    for (uint32_t bit : paths.bits) require(bit < sampler.record_offset() + paths.angle.size(), "paths: a bit that does not exist");
+    if (!options.postselect_detectors.empty() || sampler.detectors() + sampler.observables() == 0 || sampler.events().empty()) return;
+    std::vector<uint32_t> bits;
+    for (uint32_t d = 0; d < sampler.detectors(); d++) bits.push_back(d);
+    for (uint32_t k = 0; k < sampler.observables(); k++) bits.push_back(static_cast<uint32_t>(8 * l.det_bytes) + k);
+    const uint32_t event = static_cast<uint32_t>(below(sampler.events().size()));
+    const std::vector<uint32_t> counts(4, 1), same(4, event);
+    const std::vector<uint64_t> four{1, 2, 3, 4};
+    std::vector<uint8_t> values(4 * bits.size());
+    for (uint8_t& v : values) v = static_cast<uint8_t>(below(2));
+    const std::vector<double> chance = sampler.chance(counts, same, four, bits, values, 1);
+    require(chance == sampler.chance(counts, same, four, bits, values, 3), "chance depends on the threads");
+    for (double p : chance) require(p >= 0 && p <= 1 + 1e-9, "chance is a probability");
 }
 
 void run_circuit(const std::string& text) {
@@ -358,6 +377,14 @@ void exercise_bposd() {
     decoder.decode(det.data(), obs.data(), shots, 1);
     generic.decode(det.data(), again.data(), shots, 3);
     require(obs == again, "bposd: the generic code or the threads change a prediction");
+    std::vector<int64_t> weight(shots);
+    decoder.decode(det.data(), again.data(), shots, 2, weight.data());
+    require(obs == again, "bposd: asking for the weight changes a prediction");
+    for (uint64_t i = 0; i < shots; i++) {
+        for (uint32_t j = 0; j < errors; j++)
+            if (obs[i * obs_bytes + j / 8] >> (j % 8) & 1) weight[i] -= std::lround((std::log1p(-p[j]) - std::log(p[j])) * 0x1p20);
+        require(weight[i] == 0, "bposd: the weight is not that of the errors found");
+    }
     std::fill(again.begin(), again.end(), uint8_t{0xff});
     for (uint64_t i = 0; i < shots; i += 1 + below(100)) {
         decoder.decode(det.data() + i * det_bytes, again.data() + i * obs_bytes, 1, 0);
@@ -385,6 +412,9 @@ void refuse_bposd() {
     decoder.decode(det.data(), obs.data(), det.size(), 2);
     det[1500] = det[2999] = 4;
     for (const unsigned threads : {1u, 2u, 5u}) require_refusal([&] { decoder.decode(det.data(), obs.data(), det.size(), threads); }, "shot 1500");
+    std::vector<int64_t> weight(det.size());
+    decoder.decode(det.data(), obs.data(), det.size(), 2, weight.data());
+    for (size_t i = 0; i < weight.size(); i++) require(weight[i] == (det[i] ? -1 : 0), "bposd: a shot that no errors explain must be marked, and only that one");
     require_refusal([&] { build({1, 0}, {0, 2}, {0.1}, good); }, "ascending order");
     require_refusal([&] { build({1, 1}, {0, 2}, {0.1}, good); }, "ascending order");
     require_refusal([&] { build({1, 4}, {0, 2}, {0.1}, good); }, "must exist");
@@ -593,6 +623,190 @@ void refuse_mixer() {
     require(mixer.values() == std::vector<double>{1, 0, 0, 0}, "mixer: a refusal changes it");
 }
 
+// Two arrays that belong to the values of one more bit, against one array that has this bit.
+void exercise_exchange() {
+    const unsigned bits = static_cast<unsigned>(below(9));
+    std::vector<double> whole(size_t{2} << bits);
+    for (double& x : whole) x = static_cast<double>(below(1000)) / 1000;
+    const auto half = static_cast<std::ptrdiff_t>(size_t{1} << bits);
+    Mixer both, one, other;
+    both.assign(whole);
+    one.assign({whole.begin(), whole.begin() + half});
+    other = one.empty_copy();
+    require(other.bits() == bits && std::ranges::count(other.values(), 0.0) == half, "mixer: an empty copy has only zeros");
+    other.assign({whole.begin() + half, whole.end()});
+    for (int i = 0; i < 20; i++) {
+        const uint64_t mask = below(uint64_t{1} << bits), with_bit = mask | uint64_t{1} << bits;
+        const double odds = static_cast<double>(below(101)) / 100;
+        both.mix({&with_bit, 1}, {&odds, 1}, 1);
+        one.exchange(other, mask, odds);
+    }
+    for (size_t x = 0; x < whole.size(); x++) {
+        const double found = x < size_t{1} << bits ? one.values()[x] : other.values()[x - (size_t{1} << bits)];
+        require(std::abs(found - both.values()[x]) < 1e-13, "mixer: wrong exchange");
+    }
+    Mixer larger;
+    larger.grow(bits + 1);
+    require_refusal([&] { one.exchange(larger, 0, 0.5); }, "same size");
+    require_refusal([&] { one.exchange(one, 0, 0.5); }, "same size");
+    require_refusal([&] { one.exchange(other, uint64_t{1} << bits, 0.5); }, "does not exist");
+    require_refusal([&] { one.assign({}); }, "every pattern");
+    require_refusal([&] { one.assign({1, 2, 3}); }, "every pattern");
+}
+
+// A random sum over faults in which rows are opened and closed: the steps, the row of every place, and what every fault flips among all rows.
+struct SmallSum {
+    std::vector<uint32_t> grow, row;
+    std::vector<int32_t> close;
+    std::vector<std::vector<uint64_t>> masks, whole;
+    std::vector<uint32_t> last;  // the rows that stay
+    explicit SmallSum(uint32_t rows) {
+        uint32_t used = 0;
+        for (uint32_t k = 0; k < rows; k++) {
+            grow.push_back(k + 1 == rows ? rows - used : static_cast<uint32_t>(below(std::min(rows - used, 2u) + 1)));
+            for (uint32_t i = 0; i < grow.back(); i++) last.push_back(used++);
+            masks.emplace_back(below(4)), whole.emplace_back();
+            for (uint64_t& mask : masks.back()) {
+                mask = below(uint64_t{1} << last.size());
+                whole.back().push_back(0);
+                for (size_t i = 0; i < last.size(); i++) whole.back().back() |= (mask >> i & 1) << last[i];
+            }
+            const bool closes = last.size() > 1 && below(4);
+            close.push_back(closes ? static_cast<int32_t>(below(last.size())) : -1);
+            row.push_back(closes ? last[static_cast<size_t>(close.back())] : 0);
+            if (closes) last.erase(last.begin() + close.back());
+        }
+    }
+    // The pattern of the rows that stay, or none if the others are not as they should be.
+    std::optional<uint64_t> pattern(uint64_t flips, uint64_t wanted) const {
+        uint64_t out = 0, staying = 0;
+        for (size_t i = 0; i < last.size(); i++) out |= (flips >> last[i] & 1) << i, staying |= uint64_t{1} << last[i];
+        return (flips ^ wanted) & ~staying ? std::nullopt : std::optional(out);
+    }
+};
+
+void exercise_fired_sets() {
+    const SmallSum sum(static_cast<uint32_t>(1 + below(5)));
+    const uint32_t most = static_cast<uint32_t>(1 + below(4));
+    std::vector<FiredSets::Step> steps(sum.grow.size());
+    std::vector<std::pair<uint64_t, double>> classes;
+    for (size_t k = 0; k < steps.size(); k++) {
+        steps[k].grow = sum.grow[k], steps[k].close = sum.close[k];
+        for (size_t i = 0; i < sum.masks[k].size(); i++) {
+            const double odds = static_cast<double>(1 + below(60)) / 100;
+            steps[k].classes.push_back({sum.masks[k][i], odds, static_cast<uint32_t>(classes.size())});
+            classes.emplace_back(sum.whole[k][i], odds);
+        }
+    }
+    const FiredSets sets(steps, most, uint64_t{1} << 30);
+    require(sets.bits() == sum.last.size(), "fired sets: wrong number of bits");
+    std::vector<double> expected(size_t{most + 1} << sets.bits(), 0.0);
+    for (uint64_t which = 0; which < uint64_t{1} << classes.size(); which++) {
+        uint64_t flips = 0;
+        double p = 1;
+        for (size_t i = 0; i < classes.size(); i++) {
+            const bool on = which >> i & 1;
+            flips ^= on ? classes[i].first : 0;
+            p *= on ? classes[i].second : 1 - classes[i].second;
+        }
+        if (const auto end = sum.pattern(flips, 0)) expected[(std::min<size_t>(static_cast<size_t>(std::popcount(which)), most) << sets.bits()) + *end] += p;
+    }
+    for (size_t i = 0; i < expected.size(); i++) {
+        const auto n = static_cast<uint32_t>(i >> sets.bits());
+        const uint64_t end = i & ((uint64_t{1} << sets.bits()) - 1);
+        require(std::abs(sets.probability()[i] - expected[i]) < 1e-14, "fired sets: wrong probability");
+        if (expected[i] < 1e-300) {
+            require_refusal([&] { sets.draw(n, end, 1, 0, 1); }, "no such sets");
+            continue;
+        }
+        const auto drawn = sets.draw(n, end, 300, i, 1);
+        require(drawn == sets.draw(n, end, 300, i, 3), "fired sets: the draws depend on the threads");
+        for (const auto& set : drawn) {
+            uint64_t flips = 0;
+            for (uint32_t c : set) flips ^= classes[c].first;
+            require((set.size() == n || (n == most && set.size() > most)) && sum.pattern(flips, 0) == end, "fired sets: a set that does not belong here");
+        }
+    }
+    bool seen = false;
+    try {
+        FiredSets(steps, most, 0);
+    } catch (const std::length_error&) {
+        seen = true;
+    }
+    require(seen || classes.empty(), "fired sets: more memory than allowed");
+}
+
+void exercise_sector_sum() {
+    const SmallSum sum(static_cast<uint32_t>(1 + below(5)));
+    std::vector<SectorSum::Step> steps(sum.grow.size());
+    struct One {
+        uint64_t flips;
+        double odds;
+        int32_t owner;
+    };
+    std::vector<One> faults;
+    constexpr int32_t kAlways = INT32_MAX;
+    int32_t coins = 0;
+    uint64_t closed = 0;
+    for (size_t k = 0; k < steps.size(); k++) {
+        steps[k].grow = sum.grow[k], steps[k].close = sum.close[k], steps[k].row = sum.row[k];
+        if (sum.close[k] >= 0) closed |= uint64_t{1} << sum.row[k];
+        for (size_t i = 0; i < sum.masks[k].size(); i++) {
+            const uint64_t kind = below(4);
+            const int32_t owner = kind == 0 ? static_cast<int32_t>(below(2)) : kind == 1 ? -1 - coins++ : kAlways;
+            const SectorSum::Fault fault{sum.masks[k][i], owner < 0 ? 0.5 : static_cast<double>(1 + below(60)) / 100, owner};
+            (owner == kAlways ? steps[k].always : steps[k].optional).push_back(fault);
+            faults.push_back({sum.whole[k][i], fault.odds, owner});
+        }
+    }
+    const std::vector<double> still{0.2, 0};
+    const auto rows = static_cast<uint32_t>(sum.grow.size());
+    const SectorSum total(steps, still, rows);
+    for (int round = 0; round < 6; round++) {
+        SectorSum::Query query;
+        for (uint32_t c = 0; c < 2; c++)
+            if (round && below(2)) query.classes.push_back(c);
+        query.tag_count = static_cast<uint32_t>(below(3));
+        std::vector<int32_t> tag_of(static_cast<size_t>(coins), -1);
+        for (uint32_t t = 0; round && t < static_cast<uint32_t>(coins); t++)
+            if (below(2)) query.coins.push_back(t), query.tags.push_back(static_cast<uint32_t>(below(uint64_t{1} << query.tag_count))), tag_of[t] = static_cast<int32_t>(query.tags.back());
+        uint64_t wanted = 0;
+        for (uint32_t r = 0; round && r < rows; r++)
+            if (closed >> r & 1 && below(2)) query.rows.push_back(r), wanted |= uint64_t{1} << r;
+        std::vector<double> expected(size_t{1} << (query.tag_count + total.bits()), 0.0);
+        for (uint64_t which = 0; which < uint64_t{1} << faults.size(); which++) {
+            uint64_t flips = 0, tags = 0;
+            uint32_t odd = 0;
+            double p = 1;
+            for (size_t i = 0; i < faults.size() && p > 0; i++) {
+                const One& f = faults[i];
+                const bool on = which >> i & 1;
+                const bool there = f.owner == kAlways || (f.owner >= 0 ? std::ranges::count(query.classes, static_cast<uint32_t>(f.owner)) > 0 : tag_of[static_cast<size_t>(-1 - f.owner)] >= 0);
+                p *= there ? (on ? f.odds : 1 - f.odds) : (on ? 0 : 1);
+                if (!on || !there) continue;
+                flips ^= f.flips;
+                if (f.owner < 0) tags ^= static_cast<uint64_t>(tag_of[static_cast<size_t>(-1 - f.owner)]);
+                else if (f.owner != kAlways) odd ^= 1u << f.owner;
+            }
+            // The other faults of a class that fires, if it has any here, make up for an even number
+            for (uint32_t c : query.classes)
+                if (std::ranges::any_of(faults, [&](const One& f) { return f.owner == static_cast<int32_t>(c); })) p *= odd >> c & 1 ? 1 - still[c] : still[c];
+            const auto end = p > 0 ? sum.pattern(flips, wanted) : std::nullopt;
+            if (end) expected[(tags << total.bits()) + *end] += p;
+        }
+        const std::vector<double> found = total.run(query);
+        require(found.size() == expected.size(), "sector sum: wrong size");
+        for (size_t i = 0; i < found.size(); i++) require(std::abs(found[i] - expected[i]) < 1e-14, "sector sum: wrong probability");
+    }
+    require_refusal([&] { total.run({{2}, {}, {}, {}, 0}); }, "no such class");
+    require_refusal([&] { total.run({{}, {99}, {0}, {}, 0}); }, "no such coin");
+    require_refusal([&] { total.run({{}, {0}, {}, {}, 0}); }, "tags of every coin");
+    require_refusal([&] { total.run({{}, {}, {}, {99}, 0}); }, "never closed");
+    require_refusal([&] { total.run({{}, {}, {}, {}, 99}); }, "too many tags");
+    steps[0].always.push_back({uint64_t{1} << 40, 0.5, kAlways});
+    require_refusal([&] { SectorSum(steps, still, rows); }, "does not exist");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) try {
@@ -603,6 +817,9 @@ int main(int argc, char** argv) try {
     refuse_walks();
     for (int i = 0; i < 400; i++) exercise_mixer();
     refuse_mixer();
+    for (int i = 0; i < 300; i++) exercise_exchange();
+    for (int i = 0; i < 300; i++) exercise_fired_sets();
+    for (int i = 0; i < 300; i++) exercise_sector_sum();
     for (int i = 0; i < 60; i++) exercise(i % 3 ? random_table() : long_table());
     size_t refused = 0, circuits = 0;
     const auto run_all = [&](std::span<const char* const> texts, void (*run)(const std::string&), size_t rounds) {

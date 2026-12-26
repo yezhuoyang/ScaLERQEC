@@ -1036,14 +1036,83 @@ class Enumerate {
     double probability_ = 1;
 };
 
+// Sums of results that must have a given value. No two of them have the same last result, so that each is decided by one measurement.
+struct Demands {
+    struct Sum {
+        std::vector<uint32_t> results;  // the last one is the one that is decided last
+        std::vector<uint32_t> of;       // it is the sum of these of the wanted bits
+    };
+    std::vector<Sum> sums;                     // with at least one result
+    std::vector<std::vector<uint32_t>> empty;  // sums of wanted bits to which no result contributes
+    std::vector<uint32_t> last;                // per result: the number of the sum that it decides, or kNone
+
+    Demands(const Program& p, std::span<const uint32_t> bits) : last(p.result_bits.size(), kNone) {
+        std::vector<uint32_t> when(p.result_bits.size());
+        for (uint32_t t = 0; t < p.steps.size(); t++)
+            if (p.steps[t].record != kNone && p.steps[t].kind != Step::kFeedback) when[p.steps[t].record] = t;
+        std::map<uint32_t, std::vector<uint32_t>> results;  // per row bit
+        for (uint32_t m = 0; m < p.result_bits.size(); m++)
+            for (uint32_t bit : p.result_bits[m]) results[bit].push_back(m);
+        const auto add = [](std::vector<uint32_t>& to, const std::vector<uint32_t>& from) {  // both sorted
+            std::vector<uint32_t> sum;
+            std::ranges::set_symmetric_difference(to, from, std::back_inserter(sum));
+            to = std::move(sum);
+        };
+        for (uint32_t i = 0; i < bits.size(); i++) {
+            Sum s{results[bits[i]], {i}};
+            uint32_t end = kNone;
+            while (!s.results.empty()) {
+                end = *std::ranges::max_element(s.results, {}, [&](uint32_t m) { return when[m]; });
+                if (last[end] == kNone) break;
+                add(s.results, sums[last[end]].results);
+                add(s.of, sums[last[end]].of);
+            }
+            if (s.results.empty()) {
+                empty.push_back(std::move(s.of));
+            } else {
+                last[end] = static_cast<uint32_t>(sums.size());
+                sums.push_back(std::move(s));
+            }
+        }
+    }
+};
+
+// Random, except for the measurements that decide a sum of results: these have the result that is wanted, and `probability`
+// is the product of the probabilities of these results.
+class Force : public Draw {
+  public:
+    void start(uint64_t seed, const Demands& demands) {
+        Draw::start(seed);
+        demands_ = &demands;
+        value_.assign(demands.last.size(), 0);
+        probability = 1;
+    }
+    int wanted(uint32_t result) const {
+        const uint32_t i = result == kNone ? kNone : demands_->last[result];
+        if (i == kNone) return -1;
+        bool value = goal[i];
+        for (uint32_t m : demands_->sums[i].results) value ^= m != result && value_[m];
+        return value;
+    }
+    void known(uint32_t result, bool value) { value_[result] = value; }
+
+    std::vector<uint8_t> goal;  // of each sum
+    double probability = 1;
+
+  private:
+    const Demands* demands_ = nullptr;
+    std::vector<uint8_t> value_;  // of each result, without its errors
+};
+
 // Both together: the part of a shot that is not Clifford.
 template <class Choices>
 struct Core : Choices, Phi {
-    // Measure Q and drop its last qubit. Returns c for the outcome (-1)^c, which is `wanted` unless that is negative.
+    // Measure Q and drop its last qubit. Returns c for the outcome (-1)^c, which is `wanted` unless that is negative or impossible.
     bool measure(uint64_t a, uint64_t b, int wanted = -1) {
         const auto w = split(a, b);
         minus = w[1] / (w[0] + w[1]);
-        const bool c = wanted < 0 ? this->flip(minus) : wanted != 0;
+        bool c = wanted < 0 ? this->flip(minus) : wanted != 0;
+        if (wanted >= 0 && w[c] < kImpossible * w[!c]) c = !c;
         project(a, b, c, w[c]);
         return c;
     }
@@ -1089,6 +1158,8 @@ class Machine {
             while (event != events.end() && *event < p_.steps[t].events_end) ++event;
             core.at(t);
             step(t, {here, event}, events);
+            if constexpr (kForced)
+                if (core.probability == 0) return false;
         }
     }
 
@@ -1128,6 +1199,8 @@ class Machine {
     }
 
   private:
+    static constexpr bool kForced = requires(Core& core) { core.wanted(0); };
+
     bool get(uint32_t bit) const { return row_[bit / 64] >> (bit % 64) & 1; }
     void flip_result(uint32_t m) {
         for (uint32_t bit : p_.result_bits[m]) row_[bit / 64] ^= uint64_t{1} << (bit % 64);
@@ -1162,6 +1235,7 @@ class Machine {
             case Step::kMeasure: return measure(s, on, all_there);
             case Step::kConstant:
                 if (s.invert) flip_result(s.record);
+                if constexpr (kForced) known(s.record, s.invert);
                 return;
             case Step::kHerald:
                 if (level_[on[0].qubit] == 2 || level_[on[0].qubit] == 3) flip_result(s.record);
@@ -1185,8 +1259,13 @@ class Machine {
     void measure(const Step& s, std::span<const Factor> product, bool all_there) {
         const uint32_t q = product[0].qubit;
         bool result;
+        int wanted = -1;
+        if constexpr (kForced) {
+            wanted = core_->wanted(s.record);
+            if (wanted >= 0) wanted ^= s.invert;
+        }
         if (all_there) {
-            result = s.reset ? reset(s, product[0]) : project(s, product);
+            result = s.reset ? reset(s, product[0], wanted) : project(s, product, wanted);
         } else {
             result = core_->flip(p_.leaked_readout[level_[q] - 2]);
             if (s.reset && (level_[q] != 4 || p_.reset_restores_lost)) {
@@ -1195,10 +1274,18 @@ class Machine {
             }
         }
         if (s.record != kNone && result != s.invert) flip_result(s.record);
+        if constexpr (kForced)
+            if (s.record != kNone) known(s.record, result != s.invert);
+    }
+
+    // The value of a result. If it is the last one of a sum, and not the wanted value, then the shot is impossible.
+    void known(uint32_t record, bool value) {
+        if (const int wanted = core_->wanted(record); wanted >= 0 && wanted != value) core_->probability = 0;
+        core_->known(record, value);
     }
 
     // Measure a Pauli product: the state is in the eigenspace (-1)^result afterwards. The result is `wanted` unless
-    // that is negative.
+    // that is negative or impossible.
     bool project(const Step& s, std::span<const Factor> product, int wanted = -1) {
         take(product);
         const bool negative = frame_.negative();
@@ -1206,8 +1293,12 @@ class Machine {
         uint32_t p = flipped_dormant();
         if (p != kNone) {
             c = wanted < 0 ? core_->coin(s.coin) : (wanted == 1) != negative;
+            if constexpr (kForced)
+                if (wanted >= 0) core_->probability /= 2;
         } else if (const auto [a, b] = active_part(); a | b) {
             c = core_->measure(a, b, wanted < 0 ? -1 : (wanted == 1) != negative);
+            if constexpr (kForced)
+                if (wanted >= 0) core_->probability *= c ? core_->minus : 1 - core_->minus;
             const size_t j = std::bit_width(a ? a : b) - 1;
             p = active_[j];
             active_.erase(active_.begin() + j);
@@ -1930,6 +2021,55 @@ struct NearCliffordSampler::Impl {
         }
         for (uint32_t i = 0; i < words; i++) row[i] = kept ? row[i] & outputs[i] : abandoned[i];
     }
+
+    // Shots in which some measurements are forced.
+    template <uint32_t W>
+    struct Forced {
+        explicit Forced(const Impl& impl)
+            : worker(impl), machine(impl.program), row(impl.outputs.size()), errors(impl.program.result_bits.size()) {}
+        Worker worker;  // only puts the events in order
+        Machine<Core<Force>, W> machine;
+        Core<Force> core;
+        std::vector<uint64_t> row;
+        std::vector<uint8_t> errors;  // per result: whether it is reported wrong
+    };
+
+    // out[i]: the probability that the row bits `bits` are those of number i in `values`, if shot i has the events begin[i] .. begin[i + 1] - 1.
+    template <uint32_t W>
+    void chance(const std::vector<uint64_t>& begin, std::span<const uint32_t> events_drawn, std::span<const uint64_t> seeds,
+                std::span<const uint32_t> bits, std::span<const uint8_t> values, std::vector<double>& out, unsigned threads) const {
+        const Demands demands(program, bits);
+        parallel_for(
+            out.size(), threads, [&] { return Forced<W>(*this); },
+            [&](Forced<W>& f, uint64_t i) {
+                order(events_drawn.subspan(begin[i], begin[i + 1] - begin[i]), f.worker);
+                const std::vector<uint32_t>& list = f.worker.list;
+                std::ranges::fill(f.errors, uint8_t{0});
+                for (uint32_t e : list) report(program.faults[e], f.errors);
+                for (const Step& s : program.steps)
+                    if (s.group && s.base.count && std::ranges::none_of(list, [&](uint32_t e) { return program.events[e].group == s.group; }))
+                        report(s.base, f.errors);
+                const uint8_t* value = values.data() + i * bits.size();
+                for (const std::vector<uint32_t>& of : demands.empty)
+                    if (parity(of, value)) return;
+                f.core.goal.assign(demands.sums.size(), 0);
+                for (size_t k = 0; k < demands.sums.size(); k++)
+                    f.core.goal[k] = parity(demands.sums[k].of, value) != parity(demands.sums[k].results, f.errors.data());
+                std::ranges::fill(f.row, uint64_t{0});
+                f.core.reset();
+                f.core.start(seeds[i], demands);
+                if (f.machine.run(list, f.core, f.row.data())) out[i] = f.core.probability;
+            });
+    }
+    void report(Slice fault, std::vector<uint8_t>& errors) const {
+        for (const Factor& f : program[fault])
+            if (f.pauli == 'R') errors[f.qubit] ^= 1;
+    }
+    static bool parity(const std::vector<uint32_t>& places, const uint8_t* bits) {
+        bool sum = false;
+        for (uint32_t i : places) sum ^= bits[i] & 1;
+        return sum;
+    }
 };
 
 NearCliffordSampler::~NearCliffordSampler() = default;
@@ -2011,6 +2151,92 @@ std::string NearCliffordSampler::describe(uint32_t event) const {
     return text.empty() ? "nothing" : text.substr(1);
 }
 
+NearCliffordSampler::Paths NearCliffordSampler::paths() const {
+    const Program& p = impl_->program;
+    Paths out;
+    for (uint32_t t = 0; t < p.steps.size(); t++) {
+        const Step& s = p.steps[t];
+        if (s.kind == Step::kHerald || s.kind == Step::kJump || s.kind == Step::kInteract)
+            throw std::invalid_argument("line " + std::to_string(s.line) + ": errors have no fixed paths through a circuit with leakage");
+        if (s.kind != Step::kRotate || s.quarters >= 0) continue;
+        out.place.push_back(t);
+        out.angle.push_back(std::atan2(-s.beta, s.alpha) * 2 / std::numbers::pi);
+    }
+    // Backwards: the columns of X and of Z on every qubit, and those of the flips of all results, if they happen now.
+    const uint32_t first = record_offset();
+    const size_t words = (first + out.angle.size() + 63) / 64;
+    using Column = std::vector<uint64_t>;
+    const Column none(words, 0);
+    std::vector<Column> x(p.qubits, none), z(p.qubits, none), result(records_, none), columns(p.events.size() + out.angle.size(), none);
+    const auto add = [](Column& to, const Column& from) {
+        for (size_t w = 0; w < to.size(); w++) to[w] ^= from[w];
+    };
+    for (uint32_t r = 0; r < records_; r++)
+        for (uint32_t bit : p.result_bits[r])
+            if (bit < first) result[r][bit / 64] ^= uint64_t{1} << (bit % 64);
+    const auto of = [&](std::span<const Factor> error) {
+        Column sum = none;
+        for (const Factor& f : error) {
+            if (f.pauli == 'R') add(sum, result[f.qubit]);
+            if (f.pauli == 'X' || f.pauli == 'Y') add(sum, x[f.qubit]);
+            if (f.pauli == 'Z' || f.pauli == 'Y') add(sum, z[f.qubit]);
+        }
+        return sum;
+    };
+    const auto add_to_clashing = [&](std::span<const Factor> product, const Column& more) {  // to all errors that anticommute with it
+        for (const Factor& f : product) {
+            if (f.pauli != 'X') add(x[f.qubit], more);
+            if (f.pauli != 'Z') add(z[f.qubit], more);
+        }
+    };
+    size_t rotation = out.angle.size();
+    for (uint32_t t = static_cast<uint32_t>(p.steps.size()); t-- > 0;) {
+        const Step& s = p.steps[t];
+        const auto on = p[s.operands];
+        switch (s.kind) {
+            case Step::kGate: {
+                const scaler_gate& g = scaler_gates[s.gate];
+                std::array<Column, 4> before;
+                const auto generator = [&](size_t i) -> Column& { return (i % 2 ? z : x)[on[i / 2].qubit]; };
+                for (size_t i = 0; i < 2u * g.qubits; i++) {
+                    before[i] = none;
+                    for (size_t j = 0; j < 2u * g.qubits; j++)
+                        if (g.image[i] >> j & 1) add(before[i], generator(j));
+                }
+                for (size_t i = 0; i < 2u * g.qubits; i++) generator(i) = std::move(before[i]);
+                break;
+            }
+            case Step::kFeedback: add(result[s.record], of(on)); break;
+            case Step::kRotate: {
+                Column more = of(on);
+                if (s.quarters < 0) {
+                    columns[p.events.size() + --rotation] = more;
+                    more = none;
+                    more[(first + rotation) / 64] = uint64_t{1} << ((first + rotation) % 64);
+                } else if (s.quarters % 2 == 0) {
+                    break;
+                }
+                add_to_clashing(on, more);
+                break;
+            }
+            case Step::kMeasure:
+                if (s.reset) x[on[0].qubit] = z[on[0].qubit] = none;
+                if (s.record != kNone) add_to_clashing(on, Column(result[s.record]));
+                break;
+            case Step::kNoise:
+                for (uint32_t e = s.events; e < s.events_end; e++) columns[e] = of(p[p.faults[e]]);
+                break;
+            default: break;
+        }
+    }
+    for (const Column& c : columns) {
+        for (size_t w = 0; w < words; w++)
+            for (uint64_t rest = c[w]; rest; rest &= rest - 1) out.bits.push_back(static_cast<uint32_t>(64 * w + static_cast<size_t>(std::countr_zero(rest))));
+        out.start.push_back(out.bits.size());
+    }
+    return out;
+}
+
 void NearCliffordSampler::bytes(uint64_t seed, uint64_t first, uint64_t shots, uint8_t* rec, uint8_t* det, uint8_t* obs,
                                 unsigned threads) const {
     if (first % chunk_) throw std::invalid_argument("the first shot must be a multiple of chunk_shots");
@@ -2076,6 +2302,27 @@ void NearCliffordSampler::render(std::span<const uint32_t> counts, std::span<con
             for (uint64_t i = c * chunk_; i < std::min(shots, (c + 1) * chunk_); event += counts[i++])
                 impl_->finish({event, counts[i]}, seeds[i], general, w, rows + i * words);
         });
+}
+
+std::vector<double> NearCliffordSampler::chance(std::span<const uint32_t> counts, std::span<const uint32_t> events, std::span<const uint64_t> seeds,
+                                                std::span<const uint32_t> bits, std::span<const uint8_t> values, unsigned threads) const {
+    const Impl& impl = *impl_;
+    const Program& p = impl.program;
+    const uint64_t shots = counts.size();
+    if (!impl.trace) throw std::invalid_argument("chance: a qubit can leave its level without an event");
+    if (seeds.size() != shots || values.size() != shots * bits.size()) throw std::invalid_argument("one seed and one value of every bit per shot are needed");
+    std::vector<uint64_t> begin(shots + 1, 0);  // the first event of each shot
+    for (uint64_t i = 0; i < shots; i++) begin[i + 1] = begin[i] + counts[i];
+    if (begin[shots] != events.size()) throw std::invalid_argument("the counts do not add up to the number of events");
+    for (uint32_t e : events)
+        if (e >= impl.jumps.size() || impl.jumps[e]) throw std::invalid_argument("event out of range, or a jump to another level");
+    for (uint32_t bit : bits)
+        if (bit >= record_offset() + records_) throw std::invalid_argument("bit out of range");
+    std::vector<double> out(shots);
+    if (p.qubits <= 64) impl.chance<1>(begin, events, seeds, bits, values, out, threads);
+    else if (p.qubits <= 128) impl.chance<2>(begin, events, seeds, bits, values, out, threads);
+    else impl.chance<0>(begin, events, seeds, bits, values, out, threads);
+    return out;
 }
 
 NearCliffordSampler::Law NearCliffordSampler::law(std::span<const uint32_t> events, bool general, uint64_t limit) const {

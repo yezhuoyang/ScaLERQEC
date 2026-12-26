@@ -15,10 +15,10 @@ constexpr unsigned LOW = 11;   // a block of 2^LOW patterns stays in the first c
 constexpr unsigned SPAN = 4;   // so many blocks, as a power of two, are worked on together
 constexpr unsigned LANES = 8;  // neighbors that move together
 
-// a[i] and b[i ^ low] belong together, for all i of a block.
+// a[i] and b[i ^ far ^ S] belong together, for all i < size.
 template <unsigned S>
-void exchange(double* a, double* b, uint64_t far, double keep, double odd) {
-    for (uint64_t i = 0; i < (uint64_t{1} << LOW); i += LANES) {
+void swap(double* a, double* b, uint64_t size, uint64_t far, double keep, double odd) {
+    for (uint64_t i = 0; i < size; i += LANES) {
         double *x = a + i, *y = b + (i ^ far), other[LANES], mine[LANES];
         for (unsigned k = 0; k < LANES; k++) other[k] = y[k ^ S];
         for (unsigned k = 0; k < LANES; k++) mine[k] = keep * other[k] + odd * x[k];
@@ -27,9 +27,8 @@ void exchange(double* a, double* b, uint64_t far, double keep, double odd) {
     }
 }
 
-using Exchange = void (*)(double*, double*, uint64_t, double, double);
-constexpr std::array<Exchange, LANES> exchanges{exchange<0>, exchange<1>, exchange<2>, exchange<3>,
-                                                exchange<4>, exchange<5>, exchange<6>, exchange<7>};
+using Swap = void (*)(double*, double*, uint64_t, uint64_t, double, double);
+constexpr std::array<Swap, LANES> swaps{swap<0>, swap<1>, swap<2>, swap<3>, swap<4>, swap<5>, swap<6>, swap<7>};
 
 // The same inside one array of any size.
 void exchange_within(double* a, uint64_t size, uint64_t mask, double keep, double odd) {
@@ -95,11 +94,11 @@ struct Batch {
                             exchange_within(p + ((first ^ offset[c]) << LOW), uint64_t{1} << LOW, item.low, keep, item.odd);
                         continue;
                     }
-                    const Exchange work = exchanges[item.low % LANES];
+                    const Swap work = swaps[item.low % LANES];
                     for (unsigned c = 0; c < size; c++)
                         if (const unsigned d = c ^ item.blocks; c < d)
                             work(p + ((first ^ offset[c]) << LOW), p + ((first ^ offset[d]) << LOW),
-                                 item.low & ~uint64_t{LANES - 1}, keep, item.odd);
+                                 uint64_t{1} << LOW, item.low & ~uint64_t{LANES - 1}, keep, item.odd);
                 }
             }
         });
@@ -135,6 +134,34 @@ void Mixer::close(unsigned bit, bool value) {
         std::copy(p_.begin() + from, p_.begin() + from + run, p_.begin() + to);
     p_.resize(p_.size() / 2);
     bits_--;
+}
+
+void Mixer::assign(std::vector<double> values) {
+    if (!std::has_single_bit(values.size()) || values.size() >> MOST > 1) throw std::invalid_argument("expected one value for every pattern");
+    p_ = std::move(values);
+    bits_ = static_cast<unsigned>(std::bit_width(p_.size()) - 1);
+}
+
+Mixer Mixer::empty_copy() const {
+    Mixer other;
+    other.assign(std::vector<double>(p_.size(), 0.0));
+    return other;
+}
+
+void Mixer::exchange(Mixer& other, uint64_t mask, double odds) {
+    check({&mask, 1}, {&odds, 1});
+    if (other.bits_ != bits_ || &other == this) throw std::invalid_argument("expected two of the same size");
+    const double keep = 1 - odds;
+    if (p_.size() < LANES) {
+        for (uint64_t i = 0; i < p_.size(); i++) {
+            const double x = p_[i], y = other.p_[i ^ mask];
+            p_[i] = keep * x + odds * y;
+            other.p_[i ^ mask] = keep * y + odds * x;
+        }
+        return;
+    }
+    const uint64_t far = mask & ~uint64_t{LANES - 1};
+    swaps[mask % LANES](p_.data(), other.p_.data(), p_.size(), far, keep, odds);
 }
 
 void Mixer::mix(std::span<const uint64_t> masks, std::span<const double> odds, unsigned threads) {

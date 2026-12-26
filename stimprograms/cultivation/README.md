@@ -34,3 +34,25 @@ print(logical_error_rate(circuit, postselect=range(circuit.num_detectors)))
 
 The circuits of distance 5 take 2 GB of memory and 8 cores; ask for them with `method="exact"`. With real T gates instead of S gates the rates are
 higher: see [arXiv:2609.18922](https://arxiv.org/abs/2609.18922).
+
+## With real T gates
+
+`unitary_t_d3_p0.001.stim` and `unitary_t_d5_p0.001.stim` are the same protocol with T gates, from [SOFT](https://github.com/haoliri0/SOFT) (Riling Li et al.,
+[arXiv:2512.23037](https://arxiv.org/abs/2512.23037)), in the form of [clifft-paper](https://github.com/unitaryfoundation/clifft-paper) (Bradley Chase and Farrokh Labib,
+[arXiv:2604.27058](https://arxiv.org/abs/2604.27058)), both under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The first line of each file says
+what is changed. Stim cannot read T gates, ScaLERQEC can:
+
+```python
+from scalerqec import logical_error_rate
+
+print(logical_error_rate("stimprograms/cultivation/unitary_t_d3_p0.001.stim", postselect=range(20)))
+```
+
+The last column has the exact values of [arXiv:2609.18922](https://arxiv.org/abs/2609.18922), which were found in another way.
+
+| circuit | ScaLERQEC | kept | time | published |
+|---|---|---|---|---|
+| unitary_t_d3_p0.001 | 8.9827e-7, 95 % interval [8.9826e-7, 8.9833e-7] | 68.678 % | 33 s | 8.98279e-7, 68.678 % |
+| unitary_t_d5_p0.001 | 3.33e-9, 95 % interval [3.29e-9, 4.26e-9] | 14.396 % | 58 s | 3.32843e-9, 14.396 % |
+
+For the distance 5 it takes 8 cores (`workers=8`). So with T gates the state of distance 5 is ten times worse than S gates in their place suggest: 3.3e-9, not 3.1e-10.

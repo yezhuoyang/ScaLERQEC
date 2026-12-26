@@ -30,6 +30,15 @@ public:
     // At most one of these faults happens: number i with probability odds[i].
     void choose(std::span<const uint64_t> masks, std::span<const double> odds);
 
+    // Other patterns: values.size() must be a power of two.
+    void assign(std::vector<double> values);
+
+    // The same bits, but all probabilities are 0.
+    Mixer empty_copy() const;
+
+    // The two belong to the values 0 and 1 of one more bit. A fault flips it and the bits of `mask` with probability `odds`.
+    void exchange(Mixer& other, uint64_t mask, double odds);
+
 private:
     void check(std::span<const uint64_t> masks, std::span<const double> odds) const;
 

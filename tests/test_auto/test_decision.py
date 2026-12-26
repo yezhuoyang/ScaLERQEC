@@ -952,7 +952,7 @@ def test_difficult_problems(name, no_exact_answers, clock):
     assert answer.rel_err < 0.11 and all(abs(c.z) < 5 for c in answer.checks), answer
 
 
-@pytest.mark.parametrize("name", [*auto.METHODS, "exact", "monte_carlo"])
+@pytest.mark.parametrize("name", [*(name for name in auto.METHODS if name != "sectors"), "exact", "monte_carlo"])
 def test_every_method_can_be_asked_for(name, clock):
     answer = logical_error_rate(RARE, method=name, seconds=10, rel_err=0.1, scales=(20,))
     assert answer.method == name and agrees(answer, REFEREE.ler(20)) and answer.rel_err < 0.2

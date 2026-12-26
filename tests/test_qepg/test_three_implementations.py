@@ -15,7 +15,7 @@ from .fault_oracle import random_circuit, single_faults
 
 ANNOTATIONS = {"DETECTOR", "OBSERVABLE_INCLUDE", "TICK", "QUBIT_COORDS", "SHIFT_COORDS"}
 PROGRAMS = Path(__file__).parents[2] / "stimprograms"
-FILES = sorted(f.relative_to(PROGRAMS).as_posix() for f in PROGRAMS.rglob("*") if f.is_file())
+FILES = sorted(f.relative_to(PROGRAMS).as_posix() for f in PROGRAMS.rglob("*") if f.is_file() and f.parent.name != "cultivation")  # those have noise already
 
 
 def rows(start, bits):
