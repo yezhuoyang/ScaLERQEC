@@ -20,8 +20,14 @@ def test_hypergraph_product_codes(n, k):
 
 
 def replay_random_histories(circuit, each):
-    """Random histories of several weights: what they flip, their weight, and their probability at two p."""
-    model, oracle, rng = LinearNoiseModel(circuit, P0), ReplayOracle(circuit, P0), np.random.default_rng(5)
+    """Random histories of several weights: what they flip, their weight, and their probability at
+    two p.
+    """
+    model, oracle, rng = (
+        LinearNoiseModel(circuit, P0),
+        ReplayOracle(circuit, P0),
+        np.random.default_rng(5),
+    )
     assert len(model._factors) == len(oracle.events)
     for factor, event in zip(model._factors, oracle.events):
         assert factor.weights.tolist() == event.weights
@@ -29,26 +35,52 @@ def replay_random_histories(circuit, each):
     for weight in (1, 2, 5, 12):
         histories = table.sample(each, rng, weight)
         outcomes, flips = model._outcomes(histories), model._unpack(model._flips(histories))
-        for history, row, flipped, ratios in zip(histories, outcomes, flips, model._log_ratio(model._keys(histories), [P0 / 7, 3 * P0])):
+        for history, row, flipped, ratios in zip(
+            histories, outcomes, flips, model._log_ratio(model._keys(histories), [P0 / 7, 3 * P0])
+        ):
             np.testing.assert_array_equal(flipped, oracle.bits(row))
             assert sum(e.weights[a] for e, a in zip(oracle.events, row)) == weight
             at_reference = oracle.log_probability(row, P0)
-            assert model._log_quiet + model._log_odds[history].sum() == pytest.approx(at_reference, rel=1e-11)
-            assert ratios == pytest.approx([oracle.log_probability(row, p) - at_reference for p in (P0 / 7, 3 * P0)], rel=1e-9)
+            assert model._log_quiet + model._log_odds[history].sum() == pytest.approx(
+                at_reference, rel=1e-11
+            )
+            assert ratios == pytest.approx(
+                [oracle.log_probability(row, p) - at_reference for p in (P0 / 7, 3 * P0)], rel=1e-9
+            )
     return model, oracle
 
 
-@pytest.mark.parametrize("noise", ["uniform_single", "nonuniform_depolarizing", "biased_pauli", "correlated_else"])
+@pytest.mark.parametrize(
+    "noise", ["uniform_single", "nonuniform_depolarizing", "biased_pauli", "correlated_else"]
+)
 def test_a_hypergraph_product_code(noise):
     """Every fault against the parity checks of the code, and random histories against Stim."""
-    model, oracle = replay_random_histories(make_circuit({"family": "hgp", "n": 58, "noise": noise}, P0), each=1)
+    model, oracle = replay_random_histories(
+        make_circuit({"family": "hgp", "n": 58, "noise": noise}, P0), each=1
+    )
     _, hx, hz, lz = hgp_matrices(58)
-    assert hgp_all_columns(model, oracle, hx, hz, lz) >= np.isfinite(model._log_odds[1:]).sum() > 170
+    assert (
+        hgp_all_columns(model, oracle, hx, hz, lz) >= np.isfinite(model._log_odds[1:]).sum() > 170
+    )
 
 
-@pytest.mark.parametrize("noise", ["uniform_single", "nonuniform_depolarizing", "biased_pauli", "correlated_else", "phenomenological"])
+@pytest.mark.parametrize(
+    "noise",
+    [
+        "uniform_single",
+        "nonuniform_depolarizing",
+        "biased_pauli",
+        "correlated_else",
+        "phenomenological",
+    ],
+)
 def test_a_surface_code_with_noise_at_every_gate(noise):
-    replay_random_histories(make_circuit({"family": "surface", "distance": 3, "rounds": 3, "basis": "x", "noise": noise}, P0), each=4)
+    replay_random_histories(
+        make_circuit(
+            {"family": "surface", "distance": 3, "rounds": 3, "basis": "x", "noise": noise}, P0
+        ),
+        each=4,
+    )
 
 
 def test_the_replay_refuses_noise_that_it_does_not_know():

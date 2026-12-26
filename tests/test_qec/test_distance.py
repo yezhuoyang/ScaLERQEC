@@ -296,9 +296,7 @@ def test_circuits_without_a_distance_are_refused():
     with pytest.raises(ValueError, match="no observable"):
         circuit_distance(stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]"))
     # Phase flips alone never flip the bit of a repetition code.
-    phase_flips = stim.Circuit(
-        str(code.stimcirc).replace("MR", "Z_ERROR(0.1) 0 1 2\nMR")
-    )
+    phase_flips = stim.Circuit(str(code.stimcirc).replace("MR", "Z_ERROR(0.1) 0 1 2\nMR"))
     with pytest.raises(ValueError, match="no noise|No combination"):
         circuit_distance(phase_flips)
     # Bit flips on one ancilla flip detectors only.

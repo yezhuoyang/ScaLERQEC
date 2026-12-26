@@ -99,9 +99,7 @@ def distance_bounds(circuit: stim.Circuit) -> tuple[int, int | None]:
 def _faults(circuit):
     """The different faults, as pairs of frozensets (detectors, observables) they flip."""
     faults = set()
-    for error in circuit.detector_error_model(
-        flatten_loops=True, approximate_disjoint_errors=True
-    ):
+    for error in circuit.detector_error_model(flatten_loops=True, approximate_disjoint_errors=True):
         if error.type == "error":
             detectors, observables = set(), set()
             for t in error.targets_copy():
@@ -163,9 +161,7 @@ def _project(faults):
         if observables:
             logical.append(first)
     keep = {root(d) for d in logical}
-    return _sorted(
-        {(frozenset(d for d in ds if root(d) in keep), obs) for ds, obs in faults}
-    )
+    return _sorted({(frozenset(d for d in ds if root(d) in keep), obs) for ds, obs in faults})
 
 
 def _thin_out(faults):
@@ -189,9 +185,7 @@ def _thin_out(faults):
     for fault in faults:
         add(fault)
     while any(many.values()):
-        worst = max(
-            (d for d in many if many[d]), key=lambda d: (many[d] / all_[d], many[d], d)
-        )
+        worst = max((d for d in many if many[d]), key=lambda d: (many[d] / all_[d], many[d], d))
         for fault in seen_by[worst] & faults:
             faults.remove(fault)
             add(fault, -1)
@@ -230,7 +224,9 @@ def _light_logical_error(faults, size):
             shot[last] = not odd[j]
         dem = stim.DetectorErrorModel("\n".join(lines))
         try:
-            found = np.vstack([BpOsd(dem, schedule=order).decode_batch(shots) for order in ("serial", "parallel")])
+            found = np.vstack(
+                [BpOsd(dem, schedule=order).decode_batch(shots) for order in ("serial", "parallel")]
+            )
         except ValueError:  # no logical error flips this combination
             continue
         found[np.arange(len(found)), np.tile(start, 2)] ^= 1
@@ -275,7 +271,8 @@ def _search(faults, most, seed):
 
     def table(seen, flips):
         """Sorted, and whether two of these sets are a logical error together. If not, all that
-        flip the same detectors flip the same observables."""
+        flip the same detectors flip the same observables.
+        """
         order = np.argsort(seen)
         seen, flips = seen[order], flips[order]
         return seen, flips, np.any((seen[1:] == seen[:-1]) & (flips[1:] != flips[:-1]))
@@ -295,16 +292,12 @@ def _search(faults, most, seed):
     bits = np.uint64(1) << (detector % 64).astype(np.uint64)
     np.bitwise_or.at(words, (fault, detector // 64), bits)
     degree = np.diff(begin)
-    block = max(
-        1, 4_000_000 // (degree.max() * words.shape[1])
-    )  # sets with 32 MB of bits
+    block = max(1, 4_000_000 // (degree.max() * words.shape[1]))  # sets with 32 MB of bits
 
     def faults_at(d):
         """All pairs (i, j) of an index i of the array and a fault j that flips detector d[i]."""
         i = np.repeat(np.arange(len(d)), degree[d])
-        return i, members[
-            np.arange(len(i)) + (begin[d] + degree[d] - np.cumsum(degree[d]))[i]
-        ]
+        return i, members[np.arange(len(i)) + (begin[d] + degree[d] - np.cumsum(degree[d]))[i]]
 
     def longer(left, first, seen_, flips_, more):
         """The given beginnings with so many more faults, in blocks: both hashes."""
@@ -320,9 +313,7 @@ def _search(faults, most, seed):
             keep = lowest[j] >= first[some[i]]
             i, j = some[i[keep]], j[keep]
             rest = left[i] ^ words[j] if more > 1 else left
-            yield from longer(
-                rest, first[i], seen_[i] ^ seen[j], flips_[i] ^ flips[j], more - 1
-            )
+            yield from longer(rest, first[i], seen_[i] ^ seen[j], flips_[i] ^ flips[j], more - 1)
 
     if degree[lowest].sum() > _MOST_SETS:
         return 2, False

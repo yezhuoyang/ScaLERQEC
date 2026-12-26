@@ -1,21 +1,27 @@
-"""Does ScaLERQEC find the logical error rates that a paper has published? The rules of all scripts in this folder.
+"""Does ScaLERQEC find the logical error rates that a paper has published?
 
-A study is one paper. Its items are single curves or tables, and the points of an item are the published numbers, which
-published/<paper>.json holds with their source. For every point the script builds a circuit and names a decoder with the
-public interface of ScaLERQEC, `logical_error_rate` measures it, and `compare` puts the two numbers next to each other.
+The rules of all scripts in this folder.
+
+A study is one paper. Its items are single curves or tables, and the points of an item are the
+published numbers, which published/<paper>.json holds with their source. For every point the script
+builds a circuit and names a decoder with the public interface of ScaLERQEC, `logical_error_rate`
+measures it, and `compare` puts the two numbers next to each other.
 
 The verdict on an item follows from the numbers alone:
 
-* "reproduced": the differences are no larger than chance explains. Neither the sum of all squared deviations, nor the largest
-  one, nor the average ratio of the two has a probability below 0.001, and this ratio is known to 20 % or better. (If it is not, the
-  comparison could not have found a difference: "too weak".)
-* "reproduced within 10 %" (or another number up to 25 %): the study says beforehand that a small difference is expected, and
-  why, such as another version of the decoder. Then no point may differ by more than this and what chance explains.
+* "reproduced": the differences are no larger than chance explains. Neither the sum of all squared
+  deviations, nor the largest one, nor the average ratio of the two has a probability below 0.001,
+  and this ratio is known to 20 % or better. (If it is not, the comparison could not have found a
+  difference: "too weak".)
+* "reproduced within 10 %" (or another number up to 25 %): the study says beforehand that a small
+  difference is expected, and why, such as another version of the decoder. Then no point may differ
+  by more than this and what chance explains.
 * "not reproduced": everything else. The study must then explain it.
 
-If a paper gives the number of failures, the probability is that of its count under the rate that ScaLERQEC finds, and with the
-error of that rate. If it has only values, the errors of both and the error of reading the figure are added in quadrature. If
-ScaLERQEC finds no failure, the upper end of its interval must not be below the published number.
+If a paper gives the number of failures, the probability is that of its count under the rate that
+ScaLERQEC finds, and with the error of that rate. If it has only values, the errors of both and the
+error of reading the figure are added in quadrature. If ScaLERQEC finds no failure, the upper end of
+its interval must not be below the published number.
 """
 
 from __future__ import annotations
@@ -52,16 +58,15 @@ class Ours:
 class Item:
     """One curve or table of a paper.
 
-    Args:
-        name: As in published/<paper>.json, where its points are.
-        build: From the labels of a point to its noisy circuit, or to anything else that `logical_error_rate` takes.
-        decoder: For `logical_error_rate`, or a function of the labels that returns one.
-        convert: From the logical error rate per shot and the labels to the quantity of the paper.
-        measure: Instead of `build`: a function of the labels that returns `Ours`, such as for a threshold.
-        tolerance: The difference that is expected, relative to the value. It needs a reason.
-        why: The reason for the tolerance, or for a difference that remains.
-        options: More arguments for `logical_error_rate`.
-        quick: The labels of the point for the test suite. By default the one with the largest value.
+    Args: name: As in published/<paper>.json, where its points are. build: From the labels of a
+        point to its noisy circuit, or to anything else that `logical_error_rate` takes. decoder:
+        For `logical_error_rate`, or a function of the labels that returns one. convert: From the
+        logical error rate per shot and the labels to the quantity of the paper. measure: Instead of
+        `build`: a function of the labels that returns `Ours`, such as for a threshold. tolerance:
+        The difference that is expected, relative to the value. It needs a reason. why: The reason
+        for the tolerance, or for a difference that remains. options: More arguments for
+        `logical_error_rate`. quick: The labels of the point for the test suite. By default the one
+        with the largest value.
     """
 
     name: str
@@ -94,11 +99,15 @@ class Study:
 
     def published(self) -> dict[str, dict[str, Any]]:
         """The items of published/<paper>.json by name: {"source": ..., "points": [...]}."""
-        data = json.loads((HERE / "published" / f"{name_of(self.paper)}.json").read_text(encoding="utf-8"))
+        data = json.loads(
+            (HERE / "published" / f"{name_of(self.paper)}.json").read_text(encoding="utf-8")
+        )
         items = {item["name"]: item for item in data["items"]}
         for item in self.items:
             if item.name not in items:
-                raise ValueError(f"{self.paper} has no published item {item.name!r}, only {list(items)}")
+                raise ValueError(
+                    f"{self.paper} has no published item {item.name!r}, only {list(items)}"
+                )
         return items
 
 
@@ -114,7 +123,11 @@ def script_of(paper: str) -> Path:
 
 def labels(point: dict[str, Any]) -> dict[str, Any]:
     """What defines a point, without the numbers that were found."""
-    return {key: x for key, x in point.items() if key not in ("value", "low", "high", "shots", "failures", "reading", "comment")}
+    return {
+        key: x
+        for key, x in point.items()
+        if key not in ("value", "low", "high", "shots", "failures", "reading", "comment")
+    }
 
 
 def call(function: Callable[..., Any], *first: Any, **known: Any) -> Any:
@@ -128,21 +141,41 @@ def call(function: Callable[..., Any], *first: Any, **known: Any) -> Any:
 def deviation(point: dict[str, Any], ours: Ours) -> float:
     """The difference ours - published in standard deviations of what chance explains."""
     if ours.value == 0:  # only the upper limit is known
-        return min(0.0, deviation(point, Ours(ours.high, ours.high, ours.high))) if ours.high > 0 else math.nan
+        return (
+            min(0.0, deviation(point, Ours(ours.high, ours.high, ours.high)))
+            if ours.high > 0
+            else math.nan
+        )
     spread = _log_error(ours.low, ours.high, ours.value)
     if point.get("failures") is not None and point.get("shots"):
-        # The published count is binomial, and the rate itself is known up to a factor exp(spread * x), x normal.
+        # The published count is binomial, and the rate itself is known up to a factor exp(spread *
+        # x), x normal.
         k, n = int(point["failures"]), int(point["shots"])
-        share = k / n / point["value"] if k and point.get("value") else 1.0  # if the paper converts P per shot to something else
+        # if the paper converts P per shot to something else
+        share = k / n / point["value"] if k and point.get("value") else 1.0
         nodes, weights = np.polynomial.hermite_e.hermegauss(61)
         rates = np.clip(ours.value * share * np.exp(spread * nodes), 0, 1)
         weights = weights / weights.sum()
         equal = weights @ stats.binom.pmf(k, n, rates)
-        below, above = (float(max(weights @ f(k, n, rates), 0.0) + side * equal / 2) for f, side in ((stats.binom.cdf, -1), (stats.binom.sf, 1)))
-        # Each side has half of the probability of the count itself. The smaller one is known precisely: 1 - 1e-20 is 1 for a computer.
-        return float(-stats.norm.ppf(max(below, 1e-300)) if below < above else stats.norm.ppf(max(above, 1e-300)))
-    error = math.hypot(spread, _log_error(point.get("low"), point.get("high"), point["value"]), point.get("reading") or 0.0)
-    return math.log(ours.value / point["value"]) / error if ours.value > 0 and error > 0 else math.nan
+        below, above = (
+            float(max(weights @ f(k, n, rates), 0.0) + side * equal / 2)
+            for f, side in ((stats.binom.cdf, -1), (stats.binom.sf, 1))
+        )
+        # Each side has half of the probability of the count itself. The smaller one is known
+        # precisely: 1 - 1e-20 is 1 for a computer.
+        return float(
+            -stats.norm.ppf(max(below, 1e-300))
+            if below < above
+            else stats.norm.ppf(max(above, 1e-300))
+        )
+    error = math.hypot(
+        spread,
+        _log_error(point.get("low"), point.get("high"), point["value"]),
+        point.get("reading") or 0.0,
+    )
+    return (
+        math.log(ours.value / point["value"]) / error if ours.value > 0 and error > 0 else math.nan
+    )
 
 
 def _log_error(low: float | None, high: float | None, value: float) -> float:
@@ -179,8 +212,21 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
     for point, ours in pairs:
         if point["value"] > 0 and ours.value > 0:
             logs.append(math.log(ours.value / point["value"]))
-            theirs = 1 / math.sqrt(point["failures"]) if point.get("failures") else _log_error(point.get("low"), point.get("high"), point["value"])
-            errors.append(max(math.hypot(_log_error(ours.low, ours.high, ours.value), theirs, point.get("reading") or 0.0), 1e-9))
+            theirs = (
+                1 / math.sqrt(point["failures"])
+                if point.get("failures")
+                else _log_error(point.get("low"), point.get("high"), point["value"])
+            )
+            errors.append(
+                max(
+                    math.hypot(
+                        _log_error(ours.low, ours.high, ours.value),
+                        theirs,
+                        point.get("reading") or 0.0,
+                    ),
+                    1e-9,
+                )
+            )
     z = z[np.isfinite(z)]
     worst = float(z[abs(z).argmax()]) if len(z) else math.nan
     chance = float(stats.chi2.sf((z**2).sum(), len(z))) if len(z) else 0.0
@@ -198,4 +244,12 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
         text = f"reproduced within {100 * tolerance:.0f} %"
     else:
         text = "not reproduced"
-    return Verdict(text, len(pairs), math.exp(mean), math.exp(mean - wide), math.exp(mean + wide), worst, chance)
+    return Verdict(
+        text,
+        len(pairs),
+        math.exp(mean),
+        math.exp(mean - wide),
+        math.exp(mean + wide),
+        worst,
+        chance,
+    )

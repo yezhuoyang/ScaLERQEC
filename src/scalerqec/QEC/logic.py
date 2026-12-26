@@ -13,7 +13,8 @@ gates to the logical qubits of the blocks::
     c[0] = LogicalMeasure q1[0]
     c[1] = LogicalMeasure q2[0]
 
-``program()`` puts the circuit on real blocks of codes, and `logical_error_rate` measures how often it fails::
+``program()`` puts the circuit on real blocks of codes, and `logical_error_rate` measures how often
+it fails::
 
     circuit = LogicalParser().parse(text)
     logical_error_rate(circuit.program(rounds=3), noise=SD6NoiseModel(0.001))
@@ -115,9 +116,7 @@ class LogicalCNOT(LogicalGate):
         target_block: CodeBlock,
         target_index: int,
     ):
-        super().__init__(
-            "CNOT", (control_block, control_index), (target_block, target_index)
-        )
+        super().__init__("CNOT", (control_block, control_index), (target_block, target_index))
 
 
 class LogicalMeasure(LogicalGate):
@@ -219,13 +218,13 @@ class LogicalCircuit:
     ) -> Program:
         """The circuit on real blocks of codes, for `logical_error_rate`, `diagnose` and `compare`.
 
-        Every block begins in logical 0. The gates are transversal, and after each of them the checks of
-        all blocks are measured. As in every `Program`, the detectors and the products of outcomes that
-        are certain are found, the gates are proved, and a block that is not measured is tested at the end.
+        Every block begins in logical 0. The gates are transversal, and after each of them the
+        checks of all blocks are measured. As in every `Program`, the detectors and the products of
+        outcomes that are certain are found, the gates are proved, and a block that is not measured
+        is tested at the end.
 
-        Args:
-            rounds: So often are the checks measured after every gate. By default the largest distance.
-            families: What the code families are, as functions of the distance:
+        Args: rounds: So often are the checks measured after every gate. By default the largest
+            distance. families: What the code families are, as functions of the distance:
                 ``{"mine": codes.color_code}``. Known are "surface" (with d^2 data qubits, or with
                 d^2 + (d - 1)^2), "color" and "toric".
             settings: For `Program`, such as ``scheme="flag"``.
@@ -245,10 +244,16 @@ class LogicalCircuit:
         for gate in self.gates:
             try:
                 if isinstance(gate, (LogicalT, DistillT, InjectT)):
-                    raise ValueError("a T gate has no program yet. docs/logical.md and docs/cultivation.md say how T states are made and tested")
+                    raise ValueError(
+                        "a T gate has no program yet. docs/logical.md and docs/cultivation.md say "
+                        "how T states are made and tested"
+                    )
                 names = [block._name for block, _ in gate.qubits]
                 if many := [name for name in names if codes[name].k > 1]:
-                    raise ValueError(f"{many[0]} has several logical qubits, and a transversal gate acts on all of them: write a Program for this")
+                    raise ValueError(
+                        f"{many[0]} has several logical qubits, and a transversal gate acts on all "
+                        "of them: write a Program for this"
+                    )
                 if isinstance(gate, LogicalReset):
                     if names[0] in fresh:
                         continue
@@ -277,19 +282,30 @@ class LogicalCircuit:
         return "".join(f"{gate!r}\n" for gate in self.gates)
 
 
-def _code(block: CodeBlock, families: Mapping[str, Callable[[int], CheckMatrices]]) -> CheckMatrices:
+def _code(
+    block: CodeBlock, families: Mapping[str, Callable[[int], CheckMatrices]]
+) -> CheckMatrices:
     """The code of a block: the one of its family with this distance and these numbers of qubits."""
     from .. import codes
 
-    known = {"surface": (codes.surface_code, codes.planar_code), "color": (codes.color_code,), "toric": (codes.toric_code,)}
+    known = {
+        "surface": (codes.surface_code, codes.planar_code),
+        "color": (codes.color_code,),
+        "toric": (codes.toric_code,),
+    }
     makers = (families[block._type],) if block._type in families else known.get(block._type, ())
     if not makers:
-        raise ValueError(f"the code family {block._type} is unknown: give it as families={{{block._type!r}: a function of the distance}}")
+        raise ValueError(
+            f"the code family {block._type} is unknown: give it as "
+            f"families={{{block._type!r}: a function of the distance}}"
+        )
     found = [make(block._d) for make in makers]
     if same := [code for code in found if (code.n, code.k) == (block._n, block._k)]:
         return same[0]
     sizes = " or ".join(f"[{code.n},{code.k},{block._d}]" for code in found)
-    raise ValueError(f"there is no code {block!r} in the family {block._type}: at this distance it has {sizes}")
+    raise ValueError(
+        f"there is no code {block!r} in the family {block._type}: at this distance it has {sizes}"
+    )
 
 
 def _same(a: CheckMatrices, b: CheckMatrices) -> bool:
@@ -332,11 +348,7 @@ class LogicalParser:
         return circuit
 
     def _read(self, line: str, circuit: LogicalCircuit) -> None:
-        found = {
-            kind: match
-            for kind, r in _STATEMENTS.items()
-            if (match := r.fullmatch(line))
-        }
+        found = {kind: match for kind, r in _STATEMENTS.items() if (match := r.fullmatch(line))}
         if not found:
             block = _BLOCK.fullmatch(line)
             if block is None:

@@ -1,4 +1,6 @@
-"""The interactive pages of a diagnosis, a comparison, a sweep and a threshold: each is complete in itself, and everything on it can be clicked in a real browser without an error."""
+"""The interactive pages of a diagnosis, a comparison, a sweep and a threshold: each is complete in
+itself, and everything on it can be clicked in a real browser without an error.
+"""
 
 import re
 import shutil
@@ -11,9 +13,18 @@ from scalerqec import Program, SD6NoiseModel, Threshold, codes, compare, diagnos
 from scalerqec.curves import Curves, Point
 from tests.test_rare.small import repetition
 
-BROWSERS = ["google-chrome", "chrome", "chromium", "chromium-browser", "msedge", "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]  # fmt: skip
-# Moves every slider, presses every button twice, shows every tooltip, and writes down what went wrong and what the page says.
+BROWSERS = [
+    "google-chrome",
+    "chrome",
+    "chromium",
+    "chromium-browser",
+    "msedge",
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+]
+# Moves every slider, presses every button twice, shows every tooltip, and writes down what went
+# wrong and what the page says.
 VISIT = """<script>
 addEventListener("load", () => {
   const wrong = [], files = new Set();
@@ -52,18 +63,69 @@ def reports():
     p.measure(b, "X")
     p.postselect("detectors")
     return {
-        "a comparison": compare({"three <b>": codes.surface_code(3).memory(3), "two": codes.surface_code(2).memory(2), "a model": diagnose(repetition(3, 2, 0.02).detector_error_model(), seconds=1)}, noise=SD6NoiseModel(0.004), per={"two": 2}, seconds=2),
-        "a sweep": Curves(tuple(Point(d, p, 1000, None if d == 3 else 10, *(x * (p / 0.01) ** (d / 2) * 0.1 for x in ((1, 0.8, 1.3) if d < 7 or p > 0.001 else (0, 0, 1))), method="ladder") for d in (3, 5, 7) for p in (0.001, 0.003, 0.009)), unit="round"),
-        "a threshold": Threshold.fit(Point(d, p, 1000, 10, 0.1 + (p - 0.01) * d, 0.09 + (p - 0.01) * d, 0.11 + (p - 0.01) * d) for d in (3, 5) for p in (0.008, 0.009, 0.01, 0.011, 0.012)),
-        "no threshold": Threshold((Point(3, 0.01, 1000, 0, 0.0, 0.0, 0.003),), reason="there is <b>none</b>"),
-        "a memory": diagnose(codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.004), seconds=2),
-        "a program with post-selection": diagnose(p, noise=SD6NoiseModel(0.01), postselect=[], seconds=3),
+        "a comparison": compare(
+            {
+                "three <b>": codes.surface_code(3).memory(3),
+                "two": codes.surface_code(2).memory(2),
+                "a model": diagnose(repetition(3, 2, 0.02).detector_error_model(), seconds=1),
+            },
+            noise=SD6NoiseModel(0.004),
+            per={"two": 2},
+            seconds=2,
+        ),
+        "a sweep": Curves(
+            tuple(
+                Point(
+                    d,
+                    p,
+                    1000,
+                    None if d == 3 else 10,
+                    *(
+                        x * (p / 0.01) ** (d / 2) * 0.1
+                        for x in ((1, 0.8, 1.3) if d < 7 or p > 0.001 else (0, 0, 1))
+                    ),
+                    method="ladder",
+                )
+                for d in (3, 5, 7)
+                for p in (0.001, 0.003, 0.009)
+            ),
+            unit="round",
+        ),
+        "a threshold": Threshold.fit(
+            Point(
+                d, p, 1000, 10, 0.1 + (p - 0.01) * d, 0.09 + (p - 0.01) * d, 0.11 + (p - 0.01) * d
+            )
+            for d in (3, 5)
+            for p in (0.008, 0.009, 0.01, 0.011, 0.012)
+        ),
+        "no threshold": Threshold(
+            (Point(3, 0.01, 1000, 0, 0.0, 0.0, 0.003),), reason="there is <b>none</b>"
+        ),
+        "a memory": diagnose(
+            codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.004), seconds=2
+        ),
+        "a program with post-selection": diagnose(
+            p, noise=SD6NoiseModel(0.01), postselect=[], seconds=3
+        ),
         "an error model": diagnose(repetition(3, 2, 0.02).detector_error_model(), seconds=1),
-        "a qLDPC code": diagnose(codes.bicycle_code(3, 3, "1 + x", "1 + y").memory(2), noise=SD6NoiseModel(0.004), seconds=2),
+        "a qLDPC code": diagnose(
+            codes.bicycle_code(3, 3, "1 + x", "1 + y").memory(2),
+            noise=SD6NoiseModel(0.004),
+            seconds=2,
+        ),
     }
 
 
-NAMES = ["a comparison", "a sweep", "a threshold", "no threshold", "a memory", "a program with post-selection", "an error model", "a qLDPC code"]
+NAMES = [
+    "a comparison",
+    "a sweep",
+    "a threshold",
+    "no threshold",
+    "a memory",
+    "a program with post-selection",
+    "an error model",
+    "a qLDPC code",
+]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -79,11 +141,17 @@ def test_names_cannot_break_out_of_the_page():
     import stim
 
     evil = "</script><b>"
-    circuit = stim.Circuit(f"R 0 1\nX_ERROR[{evil}](0.1) 0\nX_ERROR(0.1) 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]")
+    circuit = stim.Circuit(
+        f"R 0 1\nX_ERROR[{evil}](0.1) 0\nX_ERROR(0.1) 1\nM 0 1\nDETECTOR "
+        "rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    )
     report = diagnose(circuit, seconds=1)
     assert report.budget[0].name == evil
     assert report.to_html().count("</script>") == 1
-    assert report._repr_html_().startswith("<iframe srcdoc=") and "</script>" not in report._repr_html_()
+    assert (
+        report._repr_html_().startswith("<iframe srcdoc=")
+        and "</script>" not in report._repr_html_()
+    )
 
 
 @pytest.mark.skipif(not any(map(shutil.which, BROWSERS)), reason="needs Chrome or Edge")
@@ -93,8 +161,21 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
     path = reports[name].save(tmp_path / "report.html")
     path.write_text(path.read_text(encoding="utf-8").replace("</body>", VISIT), encoding="utf-8")
     browser = next(filter(None, map(shutil.which, BROWSERS)))
-    command = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox", f"--user-data-dir={tmp_path / 'profile'}", f"--window-size={width},1200", "--virtual-time-budget=20000", "--dump-dom", path.as_uri()]
-    page = subprocess.run(command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+    command = [
+        browser,
+        "--headless=new",
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-sandbox",
+        f"--user-data-dir={tmp_path / 'profile'}",
+        f"--window-size={width},1200",
+        "--virtual-time-budget=20000",
+        "--dump-dom",
+        path.as_uri(),
+    ]
+    page = subprocess.run(
+        command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL
+    ).stdout.decode("utf-8", "replace")
     assert "data-crash" not in page.split("<main")[0], re.findall(r'data-crash="[^"]*"', page)
     assert re.findall(r'data-result="([^"]*)"', page) == ["fine"]
 
@@ -102,4 +183,6 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
 def test_the_pages_are_part_of_the_package():
     import scalerqec
 
-    assert {"page.html", "page.css", "tools.js", "diagnosis.js", "comparison.js", "curves.js"} <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}
+    assert {"page.html", "page.css", "tools.js", "diagnosis.js", "comparison.js", "curves.js"} <= {
+        x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()
+    }

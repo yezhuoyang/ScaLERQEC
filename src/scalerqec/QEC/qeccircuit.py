@@ -218,9 +218,7 @@ class StabCode:
         if order is not None:
             order = list(order)
             if sorted(order) != qubits:
-                raise ValueError(
-                    f"The order {order} does not list the qubits {qubits} of {stab}."
-                )
+                raise ValueError(f"The order {order} does not list the qubits {qubits} of {stab}.")
         self._stabs.append(stab)
         self._orders.append(order)
         self._cx_schedule = None
@@ -268,9 +266,7 @@ class StabCode:
             return self._logicalX[index]
         missing = [j for j in range(self._k) if j not in self._logicalZ]
         if index not in range(self._k) or missing:
-            raise ValueError(
-                f"Logical X {index} needs all k = {self._k} logical Z operators."
-            )
+            raise ValueError(f"Logical X {index} needs all k = {self._k} logical Z operators.")
         logical_z = [self._logicalZ[j] for j in range(self._k)]
         tableau, rank = code_tableau(self._stabs, logical_z, self._n)
         partner = str(tableau.x_output(rank + index))[1:].replace("_", "I")
@@ -302,7 +298,7 @@ class StabCode:
         xs, zs = matrix[:, :n].astype(int), matrix[:, n:].astype(int)
         clash = np.argwhere((xs @ zs.T + zs @ xs.T) % 2)
         if len(clash):
-            raise ValueError("Rows %d and %d do not commute." % tuple(clash[0]))
+            raise ValueError(f"Rows {clash[0][0]} and {clash[0][1]} do not commute.")
         stabs = ["".join("IXZY"[p] for p in row) for row in xs + 2 * zs]
         self._n, self._k = n, n - len(independent(stabs))
         self._stabs, self._orders = [], []
@@ -314,9 +310,7 @@ class StabCode:
     def get_parity_check_matrix(self) -> NDArray[np.int_]:
         """The checks as a binary matrix ``[X | Z]`` with ``2 n`` columns."""
         letters = np.array([list(s) for s in self._stabs]).reshape(-1, self._n)
-        return (
-            np.hstack([np.isin(letters, list("XY")), np.isin(letters, list("ZY"))]) * 1
-        )
+        return np.hstack([np.isin(letters, list("XY")), np.isin(letters, list("ZY"))]) * 1
 
     construct_parity_check_matrix = get_parity_check_matrix
 
@@ -426,9 +420,7 @@ class StabCode:
             for j, z in self._logicalZ.items():
                 if commute(x, z) == (i == j):
                     verb = "commutes" if i == j else "does not commute"
-                    raise ValueError(
-                        f"Logical X {i} ({x}) {verb} with logical Z {j} ({z})."
-                    )
+                    raise ValueError(f"Logical X {i} ({x}) {verb} with logical Z {j} ({z}).")
         logicals = self._logicals()
         code_tableau(self._stabs, logicals, self._n)
         covered = {q for s in self._visible() for q in support(self._stabs[s])}
@@ -496,9 +488,7 @@ class StabCode:
             last = (self._rounds - 1) * num_checks + s
             detector(f"c{last}", *(f"m{q}" for q in support(self._stabs[s])))
         for j, logical in enumerate(self._logicals()):
-            ir.append(
-                ObservableInstruction(f"o{j}", [f"m{q}" for q in support(logical)])
-            )
+            ir.append(ObservableInstruction(f"o{j}", [f"m{q}" for q in support(logical)]))
         self._IR_compiled = True
 
     def construct_IR_flag_scheme(self) -> None:

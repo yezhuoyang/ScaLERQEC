@@ -1,8 +1,9 @@
 """What chosen faults do to a circuit, found out by Stim.
 
-`ReplayOracle` reads the noise of a circuit by itself, writes chosen faults into the circuit in place of the noise, and
-simulates it. It uses nothing of `LinearNoiseModel`, which is tested against it. It knows the Pauli channels,
-E / ELSE_CORRELATED_ERROR and the noise arguments of M, MX, MY, MR, MRX and MRY, and refuses everything else.
+`ReplayOracle` reads the noise of a circuit by itself, writes chosen faults into the circuit in
+place of the noise, and simulates it. It uses nothing of `LinearNoiseModel`, which is tested against
+it. It knows the Pauli channels, E / ELSE_CORRELATED_ERROR and the noise arguments of M, MX, MY, MR,
+MRX and MRY, and refuses everything else.
 """
 
 import math
@@ -62,8 +63,7 @@ class ReplayOracle:
                 slot = len(self.pieces)
                 self.pieces.append(stim.Circuit())
                 paulis = [
-                    (t.value, "X" if t.is_x_target else "Y" if t.is_y_target else "Z")
-                    for t in ts
+                    (t.value, "X" if t.is_x_target else "Y" if t.is_y_target else "Z") for t in ts
                 ]
                 if name == "E":
                     chain = Event([], [{}], [0], [[]], True)
@@ -96,18 +96,14 @@ class ReplayOracle:
                         words = (
                             list("XYZ")
                             if size == 1
-                            else [
-                                a + b for a in "IXYZ" for b in "IXYZ" if a + b != "II"
-                            ]
+                            else [a + b for a in "IXYZ" for b in "IXYZ" if a + b != "II"]
                         )
                         probs = (
                             [args[0] / len(words)] * len(words)
                             if name.startswith("DEPOLARIZE")
                             else args
                         )
-                    paulis = [
-                        [(q, a) for q, a in zip(qubits, s) if a != "I"] for s in words
-                    ]
+                    paulis = [[(q, a) for q, a in zip(qubits, s) if a != "I"] for s in words]
                     self.events.append(
                         Event(
                             list(probs),
@@ -125,14 +121,10 @@ class ReplayOracle:
                     self.pieces.append(base)
                     forced = stim.Circuit()
                     forced.append(name, [t], 1.0)
-                    self.events.append(
-                        Event(list(args), [{}, {slot: forced}], [0, 0], [[], []])
-                    )
+                    self.events.append(Event(list(args), [{}, {slot: forced}], [0, 0], [[], []]))
                 continue
             if stim.gate_data(name).is_noisy_gate and args and any(args):
-                raise NotImplementedError(
-                    f"Independent replay grammar does not cover {name}"
-                )
+                raise NotImplementedError(f"Independent replay grammar does not cover {name}")
             piece = stim.Circuit()
             piece.append(op)
             self.pieces.append(piece)
@@ -150,9 +142,7 @@ class ReplayOracle:
 
     def bits(self, outcomes):
         measurements = self.forced(outcomes).compile_sampler(seed=20260916).sample(2)
-        values = self.converter.convert(
-            measurements=measurements, append_observables=True
-        )
+        values = self.converter.convert(measurements=measurements, append_observables=True)
         if not np.array_equal(values[0], values[1]):
             raise AssertionError("Nondeterministic forced oracle")
         return values[0]
@@ -165,8 +155,10 @@ class ReplayOracle:
 
 
 def hgp_all_columns(model, oracle, hx, hz, lz):
-    """Compares the response of every fault with the parity checks of the code. Returns how many outcomes were compared,
-    "nothing happened" of every location included."""
+    """Compares the response of every fault with the parity checks of the code.
+
+    Returns how many outcomes were compared, "nothing happened" of every location included.
+    """
     checks_x = np.vstack([hx, np.zeros_like(hz), np.zeros_like(lz)]).astype(bool)
     checks_z = np.vstack([np.zeros_like(hx), hz, lz]).astype(bool)
     count = 0

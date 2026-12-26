@@ -2,9 +2,9 @@
 
     python -m scalerqec.interface shots.txt
 
-Every line holds the bits of one shot, such as 010101011: the last bit is the observable, the others are the
-detectors. The output is [detectors, observables], two nested lists of true and false with one row per shot.
-To get numpy arrays instead, use stim.read_shot_data_file(format="01").
+Every line holds the bits of one shot, such as 010101011: the last bit is the observable, the others
+are the detectors. The output is [detectors, observables], two nested lists of true and false with
+one row per shot. To get numpy arrays instead, use stim.read_shot_data_file(format="01").
 """
 
 from __future__ import annotations

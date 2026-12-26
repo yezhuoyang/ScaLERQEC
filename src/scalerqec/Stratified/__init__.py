@@ -4,17 +4,22 @@ If f(n) is the probability that a shot with n faults fails, then
 
     logical error rate = sum over n of P(n faults) f(n).
 
-The strength of the noise only enters through P(n faults), and f(n) can be measured however rare failures are, because
-one can sample as many shots with n faults as one likes. The shots with the same n are called a *stratum*.
+The strength of the noise only enters through P(n faults), and f(n) can be measured however rare
+failures are, because one can sample as many shots with n faults as one likes. The shots with the
+same n are called a *stratum*.
 
-- :class:`Scaler`: the logical error rate of any circuit within a given time, and its S-curve, which is f(n) over n
-- :class:`ScalerLDPC`: the same with the decoder BP+OSD, whether matching would do or not. (:class:`ScalerOptimized` is an older
-  name of :class:`Scaler`.)
-- :class:`LERProfile`: f(n) with its errors. It gives the logical error rate at every strength of the noise
-- :class:`StratifiedLERcalc`, :class:`StratifiedScurveLERcalc`: the same with a given number of shots, as in older versions
+- :class:`Scaler`: the logical error rate of any circuit within a given time, and its S-curve, which
+  is f(n) over n
+- :class:`ScalerLDPC`: the same with the decoder BP+OSD, whether matching would do or not.
+  (:class:`ScalerOptimized` is an older name of :class:`Scaler`.)
+- :class:`LERProfile`: f(n) with its errors. It gives the logical error rate at every strength of
+  the noise
+- :class:`StratifiedLERcalc`, :class:`StratifiedScurveLERcalc`: the same with a given number of
+  shots, as in older versions
 - :class:`ScurveModel`: the formula of the S-curve, and how it is fitted
-- :class:`LinearNoiseModel`: the logical error rate as a function of p, for noise whose probabilities are all
-  proportional to p. It keeps the likelihoods of the sampled histories instead of f(n)
+- :class:`LinearNoiseModel`: the logical error rate as a function of p, for noise whose
+  probabilities are all proportional to p. It keeps the likelihoods of the sampled histories instead
+  of f(n)
 """
 
 # Re-export high-level components for easy access

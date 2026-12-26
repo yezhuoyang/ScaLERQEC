@@ -5,12 +5,14 @@
     circuit = with_cz(codes.surface_code(5).memory(5, common_readout=True))
     noisy = SI1000NoiseModel(0.002).apply(circuit)
 
-A CNOT gate is a CZ gate between two H gates on its target. A preparation or measurement of X is one of Z and an H gate. Of
-the H gates that meet on a qubit, two cancel. The rest form time steps of their own, each directly before the step that needs
-them: a round of the surface code has four steps of CZ gates and at most five steps of H gates.
+A CNOT gate is a CZ gate between two H gates on its target. A preparation or measurement of X is one
+of Z and an H gate. Of the H gates that meet on a qubit, two cancel. The rest form time steps of
+their own, each directly before the step that needs them: a round of the surface code has four steps
+of CZ gates and at most five steps of H gates.
 
-The measurement records keep their order, so detectors and observables stay valid. The new circuit does the same as the old
-one, except that a qubit that is measured in X and then never used again stays in the state 0 or 1.
+The measurement records keep their order, so detectors and observables stay valid. The new circuit
+does the same as the old one, except that a qubit that is measured in X and then never used again
+stays in the state 0 or 1.
 """
 
 from __future__ import annotations
@@ -41,7 +43,8 @@ class _Frames:
 
 
 def with_cz(circuit: stim.Circuit) -> stim.Circuit:
-    """Write a circuit with the gates CZ and H and with preparations and measurements in the Z basis.
+    """Write a circuit with the gates CZ and H and with preparations and measurements in the Z
+    basis.
 
     Other gates on one qubit, and preparations and measurements of Y, stay as they are.
 
@@ -115,9 +118,14 @@ def _translate(circuit: stim.Circuit, frames: _Frames) -> stim.Circuit:
             step.append(op)
             continue
         if kind == NOISE or op.gate_args_copy():
-            raise ValueError(f"with_cz expects a circuit without noise, not {op}. Apply the noise model afterwards.")
+            raise ValueError(
+                f"with_cz expects a circuit without noise, not {op}. Apply the noise model "
+                "afterwards."
+            )
         if any(t.is_measurement_record_target or t.is_sweep_bit_target for t in op.targets_copy()):
-            raise ValueError(f"with_cz cannot translate an operation that a measurement controls: {op}")
+            raise ValueError(
+                f"with_cz cannot translate an operation that a measurement controls: {op}"
+            )
         ideal = "ideal" in op.tag.split()
         for group in op.target_groups():
             qubits = [t.value for t in group if t.is_qubit_target or t.pauli_type != "I"]
@@ -151,7 +159,10 @@ def _translate(circuit: stim.Circuit, frames: _Frames) -> stim.Circuit:
 
 
 def _loop(loop: stim.CircuitRepeatBlock, frames: _Frames) -> stim.Circuit:
-    """The H gates that a round leaves open meet those of the next one. So the first rounds can differ from all others."""
+    """The H gates that a round leaves open meet those of the next one.
+
+    So the first rounds can differ from all others.
+    """
     out, body = stim.Circuit(), loop.body_copy()
     for done in range(loop.repeat_count):
         start = dict(frames.open)

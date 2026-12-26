@@ -1,15 +1,15 @@
 """Tests for the noise labeling system (four QStab IR error types + tags)."""
 
-from scalerqec.Clifford.noiselabel import NoiseLabel, NoiseLabelMap
 from scalerqec.Clifford.clifford import CliffordCircuit
+from scalerqec.Clifford.noiselabel import NoiseLabel, NoiseLabelMap
 from scalerqec.QEC.autolabel import (
-    auto_label_from_circuit,
+    TAG_ANCILLA,
+    TAG_DATA,
     TYPE0,
     TYPE1,
     TYPE2,
     TYPE3,
-    TAG_DATA,
-    TAG_ANCILLA,
+    auto_label_from_circuit,
 )
 
 
@@ -194,13 +194,13 @@ class TestAutoLabelFourTypes:
         """
         circ = CliffordCircuit(3)
         circ.add_reset(2)
-        circ._track_noise_location(0)   # n0
-        circ._track_noise_location(2)   # n1
+        circ._track_noise_location(0)  # n0
+        circ._track_noise_location(2)  # n1
         circ.add_cnot(0, 2)
-        circ._track_noise_location(1)   # n2
-        circ._track_noise_location(2)   # n3
+        circ._track_noise_location(1)  # n2
+        circ._track_noise_location(2)  # n3
         circ.add_cnot(1, 2)
-        circ._track_noise_location(2)   # n4
+        circ._track_noise_location(2)  # n4
         circ.add_measurement(2)
         circ._qubit_num = 3
 
@@ -225,17 +225,17 @@ class TestAutoLabelFourTypes:
         """
         circ = CliffordCircuit(3)
         circ.add_reset(2)
-        circ._track_noise_location(2)   # n0: ancilla before H
+        circ._track_noise_location(2)  # n0: ancilla before H
         circ.add_hadamard(2)
-        circ._track_noise_location(2)   # n1: ancilla before CX
-        circ._track_noise_location(0)   # n2: data before first CX
+        circ._track_noise_location(2)  # n1: ancilla before CX
+        circ._track_noise_location(0)  # n2: data before first CX
         circ.add_cnot(2, 0)
-        circ._track_noise_location(2)   # n3: ancilla between CX
-        circ._track_noise_location(1)   # n4: data between CX gates
+        circ._track_noise_location(2)  # n3: ancilla between CX
+        circ._track_noise_location(1)  # n4: data between CX gates
         circ.add_cnot(2, 1)
-        circ._track_noise_location(2)   # n5: ancilla after last CX
+        circ._track_noise_location(2)  # n5: ancilla after last CX
         circ.add_hadamard(2)
-        circ._track_noise_location(2)   # n6: ancilla before M
+        circ._track_noise_location(2)  # n6: ancilla before M
         circ.add_measurement(2)
         circ._qubit_num = 3
 
@@ -257,9 +257,9 @@ class TestAutoLabelFourTypes:
     def test_data_qubit_idle_and_final_measurement(self):
         """Noise on data qubits with no CX → all Type 0."""
         circ = CliffordCircuit(3)
-        circ._track_noise_location(0)   # n0: data before H
+        circ._track_noise_location(0)  # n0: data before H
         circ.add_hadamard(0)
-        circ._track_noise_location(1)   # n1: data before M
+        circ._track_noise_location(1)  # n1: data before M
         circ.add_measurement(1)
         circ._qubit_num = 3
 
@@ -274,8 +274,8 @@ class TestAutoLabelFourTypes:
         """Two noise locations before CX: data → Type 0, ancilla → Type II."""
         circ = CliffordCircuit(3)
         circ.add_reset(2)
-        circ._track_noise_location(0)   # n0: data
-        circ._track_noise_location(2)   # n1: ancilla
+        circ._track_noise_location(0)  # n0: data
+        circ._track_noise_location(2)  # n1: ancilla
         circ.add_cnot(0, 2)
         circ._qubit_num = 3
 
@@ -426,9 +426,9 @@ OBSERVABLE_INCLUDE(0) rec[-1]"""
 
         lm = auto_label_from_circuit(circ, num_data_qubits=2)
 
-        assert lm.get_label(0) == TYPE0   # data q0, no future CX
-        assert lm.get_label(1) == TYPE3   # ancilla q2, no future CX
-        assert lm.get_label(2) == TYPE3   # X_ERROR on ancilla q2
+        assert lm.get_label(0) == TYPE0  # data q0, no future CX
+        assert lm.get_label(1) == TYPE3  # ancilla q2, no future CX
+        assert lm.get_label(2) == TYPE3  # X_ERROR on ancilla q2
 
     def test_depolarize1_after_h(self):
         """DEPOLARIZE1 after H on ancilla → with future CX → Type II."""
@@ -495,24 +495,24 @@ OBSERVABLE_INCLUDE(0) rec[-3]"""
         assert lm.total == 17
 
         # Before first CX: all data noise → Type 0
-        assert lm.get_label(0) == TYPE0   # q0, before CX
-        assert lm.get_label(1) == TYPE0   # q1, before CX
-        assert lm.get_label(2) == TYPE0   # q2, before CX
+        assert lm.get_label(0) == TYPE0  # q0, before CX
+        assert lm.get_label(1) == TYPE0  # q1, before CX
+        assert lm.get_label(2) == TYPE0  # q2, before CX
 
         # Ancilla after R, has future CX → Type II
-        assert lm.get_label(3) == TYPE2   # q3
-        assert lm.get_label(4) == TYPE2   # q4
+        assert lm.get_label(3) == TYPE2  # q3
+        assert lm.get_label(4) == TYPE2  # q4
 
         # DEPOLARIZE2 from CX(0,3): q0 done, q3 has future CX(1,3)
-        assert lm.get_label(5) == TYPE0   # q0, no future CX
-        assert lm.get_label(6) == TYPE2   # q3, has future CX(1,3)
+        assert lm.get_label(5) == TYPE0  # q0, no future CX
+        assert lm.get_label(6) == TYPE2  # q3, has future CX(1,3)
 
         # DEPOLARIZE2 from CX(1,4): q1 has future CX(1,3)! → ghost
-        assert lm.get_label(7) == TYPE1   # q1, future CX(1,3) → ghost!
-        assert lm.get_label(8) == TYPE2   # q4, has future CX(2,4)
+        assert lm.get_label(7) == TYPE1  # q1, future CX(1,3) → ghost!
+        assert lm.get_label(8) == TYPE2  # q4, has future CX(2,4)
 
         # Idle q2: has future CX(2,4) → ghost
-        assert lm.get_label(9) == TYPE1   # q2, future CX(2,4) → ghost!
+        assert lm.get_label(9) == TYPE1  # q2, future CX(2,4) → ghost!
 
         # DEPOLARIZE2 from CX(1,3): q1 done, q3 done
         assert lm.get_label(10) == TYPE0  # q1, no future CX
@@ -531,10 +531,10 @@ OBSERVABLE_INCLUDE(0) rec[-3]"""
 
         # Verify counts
         counts = lm.category_counts()
-        assert counts[TYPE0] == 7   # n0,1,2,5,10,12,14
-        assert counts[TYPE1] == 2   # n7,9 (ghost)
-        assert counts[TYPE2] == 4   # n3,4,6,8 (hook)
-        assert counts[TYPE3] == 4   # n11,13,15,16 (measurement)
+        assert counts[TYPE0] == 7  # n0,1,2,5,10,12,14
+        assert counts[TYPE1] == 2  # n7,9 (ghost)
+        assert counts[TYPE2] == 4  # n3,4,6,8 (hook)
+        assert counts[TYPE3] == 4  # n11,13,15,16 (measurement)
 
     def test_noisy_circuit_every_noise_tagged(self):
         """Every noise in a noisy circuit gets a data/ancilla tag."""

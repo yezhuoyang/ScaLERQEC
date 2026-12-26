@@ -7,7 +7,23 @@ import stim
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.QEC.native import with_cz
 
-NATIVE = {"CZ", "H", "R", "M", "MR", "TICK", "DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS", "QUBIT_COORDS", "S", "SQRT_X", "C_XYZ", "RY", "MY"}
+NATIVE = {
+    "CZ",
+    "H",
+    "R",
+    "M",
+    "MR",
+    "TICK",
+    "DETECTOR",
+    "OBSERVABLE_INCLUDE",
+    "SHIFT_COORDS",
+    "QUBIT_COORDS",
+    "S",
+    "SQRT_X",
+    "C_XYZ",
+    "RY",
+    "MY",
+}
 
 
 def names(circuit):
@@ -34,7 +50,9 @@ def random_circuit(rng, qubits=5, steps=12):
 
 @pytest.mark.parametrize("seed", range(60))
 def test_random_circuits_do_the_same(seed):
-    """Stim's stabilizer flows describe a circuit completely: the map from input to output, and all measurement results."""
+    """Stim's stabilizer flows describe a circuit completely: the map from input to output, and all
+    measurement results.
+    """
     circuit = random_circuit(np.random.default_rng(seed))
     new = with_cz(circuit)
     assert new.flow_generators() == circuit.flow_generators() and names(new) <= NATIVE
@@ -56,7 +74,8 @@ def test_memory_experiments(basis, options, rounds):
         circuit = code.memory(rounds, basis, **options)
     new = with_cz(circuit)
     assert names(new) <= NATIVE and new.num_measurements == circuit.num_measurements
-    model = SD6NoiseModel(0.001).apply(new).detector_error_model(decompose_errors=True)  # all detectors are deterministic
+    # all detectors are deterministic
+    model = SD6NoiseModel(0.001).apply(new).detector_error_model(decompose_errors=True)
     assert model.num_detectors == circuit.num_detectors
     assert len(SI1000NoiseModel(0.001).apply(new).shortest_graphlike_error()) == 3
 
@@ -87,9 +106,15 @@ def test_ideal_operations_stay_ideal():
 
 @pytest.mark.parametrize(
     "text, message",
-    [("X_ERROR(0.1) 0", "without noise"), ("M(0.1) 0", "without noise"), ("CX rec[-1] 0", "measurement controls"), ("CX sweep[0] 0", "measurement controls"),
-     ("ISWAP 0 1", "no translation for ISWAP"), ("MPP X0*X1", "no translation for MPP")],
-)  # fmt: skip
+    [
+        ("X_ERROR(0.1) 0", "without noise"),
+        ("M(0.1) 0", "without noise"),
+        ("CX rec[-1] 0", "measurement controls"),
+        ("CX sweep[0] 0", "measurement controls"),
+        ("ISWAP 0 1", "no translation for ISWAP"),
+        ("MPP X0*X1", "no translation for MPP"),
+    ],
+)
 def test_no_translation(text, message):
     with pytest.raises(ValueError, match=message):
         with_cz(stim.Circuit("M 0\n" + text))
@@ -98,10 +123,15 @@ def test_no_translation(text, message):
 
 
 def test_short_loops_and_open_ends():
-    """The frames of a loop repeat after two rounds here, so nothing of a short loop is left as a loop."""
+    """The frames of a loop repeat after two rounds here, so nothing of a short loop is left as a
+    loop.
+    """
     circuit = stim.Circuit("RX 0\nRX 1\nTICK\nREPEAT 2 {\nCX 0 1\nTICK\nCX 1 0\nTICK\n}\nS 0")
     new = with_cz(circuit)
     assert new.flow_generators() == circuit.flow_generators()
     assert with_cz(stim.Circuit("H 0")) == stim.Circuit("H 0")
-    assert with_cz(stim.Circuit("REPEAT 3 {\nH 0\nTICK\n}\nS 0")).flow_generators() == stim.Circuit("H 0\nS 0").flow_generators()
+    assert (
+        with_cz(stim.Circuit("REPEAT 3 {\nH 0\nTICK\n}\nS 0")).flow_generators()
+        == stim.Circuit("H 0\nS 0").flow_generators()
+    )
     assert with_cz(stim.Circuit("RX 0\nTICK\nREPEAT 5 {\nMX 0\nTICK\n}")).num_measurements == 5

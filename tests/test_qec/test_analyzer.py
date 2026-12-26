@@ -111,10 +111,7 @@ def test_distance_of_random_codes_against_the_definition():
             if all(commutes(p, s) for s in stabs) and p not in products
         ]
         assert DistanceAnalyzer(code).compute_distance_bruteforce() == min(logical)
-        assert (
-            DistanceAnalyzer(code).compute_distance_bruteforce(min(logical) - 1)
-            == n + 1
-        )
+        assert DistanceAnalyzer(code).compute_distance_bruteforce(min(logical) - 1) == n + 1
         seen.add(min(logical))
     assert len(seen) > 1
 
@@ -210,9 +207,7 @@ def test_wrong_logical_x_is_found():
 
 
 def test_too_few_checks_are_found():
-    assert (
-        "rank 1" in LogicalOperatorAnalyzer(make_code(["ZZI"], ["ZII"])).find_problem()
-    )
+    assert "rank 1" in LogicalOperatorAnalyzer(make_code(["ZZI"], ["ZII"])).find_problem()
 
 
 def test_is_logical_operator_against_the_definition():
@@ -341,8 +336,7 @@ def test_gate_problem_sees_signs_and_the_other_logical_qubits():
     assert problem("SWAP 0 1", "CX 0 1") is None
     assert problem("SWAP 0 1", "CX 1 0") == "it does not map logical X0 to XI"
     assert (
-        problem("X 0", "I 0")
-        == "it maps the check ZZZZ to -ZZZZ, which is not a product of checks"
+        problem("X 0", "I 0") == "it maps the check ZZZZ to -ZZZZ, which is not a product of checks"
     )
 
 

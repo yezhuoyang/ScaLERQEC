@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 import stim
 
+from scalerqec.codes import surface_code
 from scalerqec.QEC import (
     CustomNoiseModel,
     EM3NoiseModel,
@@ -25,7 +26,6 @@ from scalerqec.QEC import (
     SIDNoiseModel,
     noisemodel,
 )
-from scalerqec.codes import surface_code
 from scalerqec.Stratified import LinearNoiseModel
 
 P = 0.001
@@ -134,8 +134,7 @@ def timelines(circuit):
         groups = [op.targets_copy()] if op.name in NOTES | {"E"} else op.target_groups()
         for group in groups:
             names = tuple(
-                f"m{count + t.value}" if t.is_measurement_record_target else str(t)
-                for t in group
+                f"m{count + t.value}" if t.is_measurement_record_target else str(t) for t in group
             )
             event = (
                 step,
@@ -168,9 +167,7 @@ def assert_same(a, b):
 
 
 def test_presets_on_a_circuit_worked_out_by_hand():
-    circuit = stim.Circuit(
-        "R 0 1 2\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nM 1\nTICK\nH 0\nTICK\nM 0 1 2"
-    )
+    circuit = stim.Circuit("R 0 1 2\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nM 1\nTICK\nH 0\nTICK\nM 0 1 2")
     # Written down from tables 1 and 2 of the paper, not computed.
     sd6 = stim.Circuit("""
         R 0 1 2
@@ -263,9 +260,7 @@ def test_generic_model_equals_the_noise_that_stim_generates(task):
 
 def test_number_of_noise_locations_of_a_surface_code_round():
     """Table 2 on Stim's d = 3 code, 3 rounds: 17 qubits, 22 steps, 21 of them closed."""
-    ideal = stim.Circuit.generated(
-        "surface_code:rotated_memory_z", distance=3, rounds=3
-    )
+    ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=3)
 
     def count(circuit, name, p):
         return sum(
@@ -311,17 +306,13 @@ def random_body(rng, records, depth, qubits=5):
         elif r < 0.68:
             text.append(f"{rng.choice(['H', 'S', 'C_XYZ', 'I'])}[t] {a} {b}")
         elif r < 0.8:
-            text.append(
-                f"{rng.choice(['CX', 'ISWAP', 'SWAPCX', 'II'])} {a} {b} {b} {c}"
-            )
+            text.append(f"{rng.choice(['CX', 'ISWAP', 'SWAPCX', 'II'])} {a} {b} {b} {c}")
         elif r < 0.84:
             text.append(f"SPP X{a} X{a}*Y{b} !Z{a}*X{b}*Y{c}")
         elif r < 0.9:
             text.append(f"{rng.choice(['R', 'RX', 'RY'])} {a} {b}")
         else:
-            name = rng.choice(
-                ["M", "MX", "MY", "MR", "MRX", "MRY", "MPAD", "MPP", "MZZ"]
-            )
+            name = rng.choice(["M", "MX", "MY", "MR", "MRX", "MRY", "MPAD", "MPP", "MZZ"])
             if name == "MPP":
                 text.append(f"MPP X{a}*X{b} !Z{c}")
             elif name == "MPAD":
@@ -343,7 +334,7 @@ def test_noise_in_loops_equals_noise_on_the_unrolled_circuit():
         (NoiseModel(P), {**SD6, "idle": 0}),
     ]
     for trial in range(200):
-        text, records = random_body(rng, 0, depth=3)
+        text, _records = random_body(rng, 0, depth=3)
         circuit = stim.Circuit(text)
         model, table = models[trial % len(models)]
         noisy = model.apply(circuit)
@@ -389,9 +380,7 @@ def test_loops_are_rotated_to_whole_time_steps():
 
 def test_work_and_size_do_not_depend_on_the_number_of_rounds():
     def build(rounds):
-        ideal = stim.Circuit.generated(
-            "surface_code:rotated_memory_z", distance=5, rounds=rounds
-        )
+        ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=rounds)
         start = time.process_time()
         noisy = SI1000NoiseModel(P).apply(ideal)
         return noisy, time.process_time() - start
@@ -446,7 +435,9 @@ def test_a_readout_next_to_gates_gives_a_warning():
     for text in gates_go_on:
         (message,) = heard(SI1000NoiseModel(P), text)
         assert "p_resonator_idle = 0.002" in message and "common_readout=True" in message
-        assert message.startswith("Qubits have gates (for example qubit 1) while others are measured or reset")
+        assert message.startswith(
+            "Qubits have gates (for example qubit 1) while others are measured or reset"
+        )
         assert not heard(SD6NoiseModel(P), text)  # it does not matter here what the others do
         assert not heard(NoiseModel(P, p_idle=P, p_resonator_idle=P), text)
     for text in all_wait:
@@ -486,9 +477,7 @@ def test_every_stim_instruction_has_a_class():
         kind = noisemodel._CLASS[name]
         if gate.is_unitary:
             assert kind in (noisemodel.GATE1, noisemodel.GATE2, noisemodel.ROTATION)
-        assert (kind == noisemodel.RESET) == (
-            gate.is_reset and not gate.produces_measurements
-        )
+        assert (kind == noisemodel.RESET) == (gate.is_reset and not gate.produces_measurements)
         measures = {noisemodel.MEASURE, noisemodel.MEASURE_RESET, noisemodel.PARITY}
         if kind in measures:
             assert gate.produces_measurements
@@ -544,17 +533,9 @@ def test_bases_of_resets_and_measurements():
         noisy.append("DETECTOR", [stim.target_rec(-2)])
         noisy.append("DETECTOR", [stim.target_rec(-1)])
         model = noisy.detector_error_model()
-        assert {
-            tuple(e.targets_copy()): e.args_copy()[0]
-            for e in model
-            if e.type == "error"
-        } == {
-            (stim.target_relative_detector_id(0),): pytest.approx(
-                0.1 * 0.8 + 0.9 * 0.2
-            ),
-            (stim.target_relative_detector_id(1),): pytest.approx(
-                0.1 * 0.8 + 0.9 * 0.2
-            ),
+        assert {tuple(e.targets_copy()): e.args_copy()[0] for e in model if e.type == "error"} == {
+            (stim.target_relative_detector_id(0),): pytest.approx(0.1 * 0.8 + 0.9 * 0.2),
+            (stim.target_relative_detector_id(1),): pytest.approx(0.1 * 0.8 + 0.9 * 0.2),
         }
 
 
@@ -567,9 +548,7 @@ def test_repeat_tags_and_sequential_overlapping_pairs():
     assert NoiseModel(0.1).apply(circuit) == expected
 
 
-@pytest.mark.parametrize(
-    "measurement", ["MPP X0*X1 Z0*Z1", "MXX 0 1", "MYY 0 1", "MZZ 0 1"]
-)
+@pytest.mark.parametrize("measurement", ["MPP X0*X1 Z0*Z1", "MXX 0 1", "MYY 0 1", "MZZ 0 1"])
 def test_parity_readout_noise_has_no_quantum_backaction(measurement):
     circuit = stim.Circuit(measurement)
     noisy = NoiseModel(0.01, p_meas=0.2).apply(circuit)
@@ -604,9 +583,7 @@ def test_measurement_convention_with_depolarization_afterwards():
         X_ERROR(0.005) 3
         MR 3
         X_ERROR(0.002) 3""")
-    assert NoiseModel(P, p_after_meas=0).apply(stim.Circuit("M 0")) == stim.Circuit(
-        "M(0.001) 0"
-    )
+    assert NoiseModel(P, p_after_meas=0).apply(stim.Circuit("M 0")) == stim.Circuit("M(0.001) 0")
     with pytest.raises(ValueError, match="two-qubit measurements"):
         NoiseModel(P, p_after_meas=P).apply(stim.Circuit("MPP X0*X1*X2"))
 
@@ -646,10 +623,7 @@ def test_pauli_rotations(gate):
 
 def test_all_zero_channels_are_disabled_and_existing_noise_is_preserved():
     circuit = stim.Circuit("R 0\nH 0\nX_ERROR(.03) 0\nHERALDED_ERASE(0.1) 0\nM(0.1) 0")
-    assert (
-        NoiseModel(0.01, p_1q=0, p_2q=0, p_meas=0, p_reset=0, p_idle=0).apply(circuit)
-        == circuit
-    )
+    assert NoiseModel(0.01, p_1q=0, p_2q=0, p_meas=0, p_reset=0, p_idle=0).apply(circuit) == circuit
     noisy = NoiseModel(0.01).apply(circuit)
     for channel in "X_ERROR(0.03) 0", "HERALDED_ERASE(0.1) 0", "M(0.1) 0":
         assert channel in str(noisy)
@@ -775,13 +749,9 @@ def test_generic_matches_explicit_preset_overrides():
     }
 
 
-@pytest.mark.parametrize(
-    "cls", [NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel]
-)
+@pytest.mark.parametrize("cls", [NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel])
 def test_setting_the_error_rate_equals_building_the_model_anew(cls):
-    circuit = stim.Circuit(
-        "R 0 1 2\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nMR 1\nTICK\nM 0 1 2"
-    )
+    circuit = stim.Circuit("R 0 1 2\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nMR 1\nTICK\nM 0 1 2")
     model = cls(0.001)
     model.error_rate = 0.01
     assert model.error_rate == 0.01
@@ -792,7 +762,11 @@ def test_setting_the_error_rate_equals_building_the_model_anew(cls):
     for name in ("p_meas", "p_1q", "p_reset"):  # this changed nothing, without a word
         with pytest.raises(AttributeError):
             setattr(model, name, 0.3)
-    assert pickle.loads(pickle.dumps(model)).apply(circuit) == copy.deepcopy(model).apply(circuit) == model.apply(circuit)
+    assert (
+        pickle.loads(pickle.dumps(model)).apply(circuit)
+        == copy.deepcopy(model).apply(circuit)
+        == model.apply(circuit)
+    )
 
 
 def test_default_rates_follow_base_rate_setter_but_explicit_overrides_do_not():
@@ -809,9 +783,7 @@ def test_default_rates_follow_base_rate_setter_but_explicit_overrides_do_not():
 
 
 def test_disable_error():
-    circuit = stim.Circuit(
-        "R 0 1\nH 0\nS 0\nS_DAG 0\nX 0\nY 0\nZ 0\nCX 0 1\nCZ 0 1\nMR 0\nM 1"
-    )
+    circuit = stim.Circuit("R 0 1\nH 0\nS 0\nS_DAG 0\nX 0\nY 0\nZ 0\nCX 0 1\nCZ 0 1\nMR 0\nM 1")
     names = ["RESET", "H", "P", "X", "Y", "Z", "CNOT", "CZ", "MEASUREMENT"]
     for cls in NoiseModel, SIDNoiseModel:
         everything = cls(0.01).apply(circuit)
@@ -889,16 +861,17 @@ def test_sid_does_not_depend_on_how_a_gate_is_written():
     """The same ZZ check written with CX and with XCZ has the same noise."""
     text = "R 0 1 2\nCX 0 2 1 2\nM 2 0 1\nDETECTOR rec[-3]\nDETECTOR rec[-3] rec[-2] rec[-1]"
     a = SIDNoiseModel(0.01).apply(stim.Circuit(text))
-    b = SIDNoiseModel(0.01).apply(
-        stim.Circuit(text.replace("CX 0 2 1 2", "XCZ 2 0 2 1"))
-    )
+    b = SIDNoiseModel(0.01).apply(stim.Circuit(text.replace("CX 0 2 1 2", "XCZ 2 0 2 1")))
     assert a.detector_error_model().approx_equals(b.detector_error_model(), atol=1e-12)
     assert a.detector_error_model().num_errors > 0
 
 
 @pytest.mark.parametrize("ideal", ["start", "end", "start end"])
 def test_ideal_operations_take_no_time(ideal, recwarn):
-    """A perfect preparation can stand between the same TICKs as a real operation on the qubit. Two real ones cannot."""
+    """A perfect preparation can stand between the same TICKs as a real operation on the qubit.
+
+    Two real ones cannot.
+    """
     noise = NoiseModel(0.001, p_idle=0.001)
     noise.apply(surface_code(3).memory(3, ideal=ideal))
     noise.apply(stim.Circuit("R[ideal] 0 1\nH 0 1\nTICK\nCX 0 1\nM[ideal] 0 1"))
@@ -907,18 +880,32 @@ def test_ideal_operations_take_no_time(ideal, recwarn):
         noise.apply(stim.Circuit("R[ideal] 0 1\nH 0 1\nCX 0 1\nTICK\nM 0 1"))
 
 
-@pytest.mark.parametrize("make", [lambda: SI1000NoiseModel(0.001), lambda: CustomNoiseModel({"R": "", "H": "", "CX": "", "M": ""}, idle={"M": "Z_ERROR(0.1)", "any": "X_ERROR(0.01)"})])
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: SI1000NoiseModel(0.001),
+        lambda: CustomNoiseModel(
+            {"R": "", "H": "", "CX": "", "M": ""},
+            idle={"M": "Z_ERROR(0.1)", "any": "X_ERROR(0.01)"},
+        ),
+    ],
+)
 def test_only_some_qubits_have_idle_noise(make):
     """The noise of the others is as before, in loops, too."""
-    circuit = stim.Circuit("R 0 1 2 3\nTICK\nREPEAT 3 {\nCX 0 1\nTICK\nM 1\nTICK\n}\nH 2\nTICK\nM 0 1 2 3")
+    circuit = stim.Circuit(
+        "R 0 1 2 3\nTICK\nREPEAT 3 {\nCX 0 1\nTICK\nM 1\nTICK\n}\nH 2\nTICK\nM 0 1 2 3"
+    )
     idle = {"DEPOLARIZE1", "X_ERROR", "Z_ERROR"}
 
     def noise_of(noisy, qubits):
         return [
             (i, op.name, op.gate_args_copy(), t.value)
             for i, part in enumerate(str(noisy.flattened()).split("TICK"))
-            for op in stim.Circuit(part) if op.name in idle for t in op.targets_copy() if t.value in qubits
-        ]  # fmt: skip
+            for op in stim.Circuit(part)
+            if op.name in idle
+            for t in op.targets_copy()
+            if t.value in qubits
+        ]
 
     everywhere, some = make().apply(circuit), make().apply(circuit, idle_qubits=[0, 3, 7])
     assert noise_of(some, {0, 3}) == noise_of(everywhere, {0, 3}) != []

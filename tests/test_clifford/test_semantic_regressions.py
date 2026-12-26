@@ -21,8 +21,14 @@ def has_noise(text):
 
 
 def same_faults(a, b):
-    """Check that two texts have the same faults with the same probabilities and flips. Returns the number of flips."""
-    a, b = (qepg.compile_QEPG(text).faults(error_rate=None if has_noise(text) else 0.1) for text in (a, b))
+    """Check that two texts have the same faults with the same probabilities and flips.
+
+    Returns the number of flips.
+    """
+    a, b = (
+        qepg.compile_QEPG(text).faults(error_rate=None if has_noise(text) else 0.1)
+        for text in (a, b)
+    )
     for key in a.keys() - {"line"}:
         np.testing.assert_array_equal(a[key], b[key], err_msg=key)
     return len(a["bits"])
@@ -55,13 +61,35 @@ TICK
 MR 0 !1
 OBSERVABLE_INCLUDE(3) rec[-1] rec[-2]"""
     noisy = rewrite_stim_code(text, keep_noise=True).splitlines()
-    body = ["CX 0 1", "CX 1 2", "S 0", "DEPOLARIZE2(0.1234567891) 0 1", "DEPOLARIZE2(0.1234567891) 1 2", "MPP(0.25) X0*X1", "MPP(0.25) !Z2"]
+    body = [
+        "CX 0 1",
+        "CX 1 2",
+        "S 0",
+        "DEPOLARIZE2(0.1234567891) 0 1",
+        "DEPOLARIZE2(0.1234567891) 1 2",
+        "MPP(0.25) X0*X1",
+        "MPP(0.25) !Z2",
+    ]
     assert noisy == [
-        "R 0", "R 1", "R 2", *body, "DETECTOR(1.0, 2.0) rec[-1]", *body, "DETECTOR(1.0, 3.0) rec[-1]",
-        "E(0.1) X0 Y1", "TICK", "MR 0", "MR !1", "OBSERVABLE_INCLUDE(3.0) rec[-1] rec[-2]",
-    ]  # fmt: skip
+        "R 0",
+        "R 1",
+        "R 2",
+        *body,
+        "DETECTOR(1.0, 2.0) rec[-1]",
+        *body,
+        "DETECTOR(1.0, 3.0) rec[-1]",
+        "E(0.1) X0 Y1",
+        "TICK",
+        "MR 0",
+        "MR !1",
+        "OBSERVABLE_INCLUDE(3.0) rec[-1] rec[-2]",
+    ]
     quiet = rewrite_stim_code(stim.Circuit(text)).splitlines()
-    assert quiet == [re.sub(r"^MPP\(.*?\)", "MPP", line) for line in noisy if not line.startswith(("DEPOLARIZE2", "E("))]
+    assert quiet == [
+        re.sub(r"^MPP\(.*?\)", "MPP", line)
+        for line in noisy
+        if not line.startswith(("DEPOLARIZE2", "E("))
+    ]
     assert stimparser().rewrite_stim_code(text, keep_noise=True).splitlines() == noisy
 
 
@@ -90,9 +118,14 @@ def test_recompilation_replaces_python_and_native_circuit():
         assert native_circuit.get_num_noise() == 1
 
 
-@pytest.mark.parametrize("read", ["compile_from_stim_circuit_str", "compile_from_noisy_stim_circuit_str"])
+@pytest.mark.parametrize(
+    "read", ["compile_from_stim_circuit_str", "compile_from_noisy_stim_circuit_str"]
+)
 def test_the_stim_circuit_is_the_one_that_was_read(read):
-    text = "R 0\nREPEAT 3 {\n    SQRT_X 0\n    TICK\n}\nM 0\nDETECTOR(1) rec[-1] rec[-1]\nOBSERVABLE_INCLUDE(2) rec[-1] rec[-1]"
+    text = (
+        "R 0\nREPEAT 3 {\n    SQRT_X 0\n    TICK\n}\nM 0\nDETECTOR(1) rec[-1] "
+        "rec[-1]\nOBSERVABLE_INCLUDE(2) rec[-1] rec[-1]"
+    )
     circuit = CliffordCircuit(1)
     getattr(circuit, read)(text)
     assert circuit.stimcircuit == stim.Circuit(text) and circuit.stim_str == text

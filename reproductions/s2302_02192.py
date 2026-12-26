@@ -1,11 +1,14 @@
-"""Time-dynamic circuits for the surface code (McEwen, Bacon, Gidney 2023): three couplers for each qubit are enough.
+"""Time-dynamic circuits for the surface code (McEwen, Bacon, Gidney 2023): three couplers for each
+qubit are enough.
 
-A memory for 4 d rounds in the usual circuit, on the square grid, is compared to a circuit for the hexagonal grid. There, each ancilla has
-gates with only three of its neighbours: first in the role that it had in the last round, then in the other one. So the bulk ancillas
-change between X and Z checks from round to round. The library has no such circuit; it is generated here.
+A memory for 4 d rounds in the usual circuit, on the square grid, is compared to a circuit for the
+hexagonal grid. There, each ancilla has gates with only three of its neighbours: first in the role
+that it had in the last round, then in the other one. So the bulk ancillas change between X and Z
+checks from round to round. The library has no such circuit; it is generated here.
 
-The noise is uniform (SD6) or SI1000. For SI1000 the paper has CZ gates and layers of Hadamard gates. In this noise model a Hadamard gate
-fails like a qubit that waits, so CX gates, with time steps in which nothing happens in place of these layers, have the same errors.
+The noise is uniform (SD6) or SI1000. For SI1000 the paper has CZ gates and layers of Hadamard
+gates. In this noise model a Hadamard gate fails like a qubit that waits, so CX gates, with time
+steps in which nothing happens in place of these layers, have the same errors.
 """
 
 import numpy as np
@@ -18,10 +21,19 @@ NOISE = {"uniform": SD6NoiseModel, "SI1000": SI1000NoiseModel}
 
 
 def square_grid(noise, basis, d, p):
-    """The library's memory with two changes: the gate order has left and right exchanged, and the data are measured after the ancillas."""
+    """The library's memory with two changes: the gate order has left and right exchanged, and the
+    data are measured after the ancillas.
+    """
     code = codes.surface_code(d)
-    mirrored = np.array([0, 3, 4, 1, 2])[code.schedule[0]], np.array([0, 2, 1, 4, 3])[code.schedule[1]]
-    circuit = codes.CheckMatrices(code.hx, code.hz, mirrored).memory(4 * d, basis, common_readout="two steps").flattened()
+    mirrored = (
+        np.array([0, 3, 4, 1, 2])[code.schedule[0]],
+        np.array([0, 2, 1, 4, 3])[code.schedule[1]],
+    )
+    circuit = (
+        codes.CheckMatrices(code.hx, code.hz, mirrored)
+        .memory(4 * d, basis, common_readout="two steps")
+        .flattened()
+    )
     pause = noise == "SI1000"
     result, step = stim.Circuit(), 0  # of a round: reset, 1, 2, 3, 4, measurement
     for operation in circuit:
@@ -40,18 +52,25 @@ def square_grid(noise, basis, d, p):
 
 
 def hexagonal_grid(noise, basis, d, p):
-    """Data qubits are at (row, column), and the ancilla (row, column) is at the lower right of the data qubit with the same name."""
+    """Data qubits are at (row, column), and the ancilla (row, column) is at the lower right of the
+    data qubit with the same name.
+    """
     data = [(i, j) for i in range(d) for j in range(d)]
     ancillas = data[:-1]  # the one in the corner has no work
     qubits = range(2 * d * d - 1)  # first the data qubits, row by row, then the ancillas
     pause = ["TICK"] * (noise == "SI1000")
 
     def kind(a, phase):
-        """The check that an ancilla measures: X at the right side, Z at the lower side, and in the bulk it depends on the phase, 0 or 1."""
+        """The check that an ancilla measures: X at the right side, Z at the lower side, and in the
+        bulk it depends on the phase, 0 or 1.
+        """
         return "X" if a[1] == d - 1 else "Z" if a[0] == d - 1 else "XZ"[(sum(a) + phase) % 2]
 
     def gates(phase, layer):
-        """Layer 0: with the data qubit at the upper left. Layer 1: at the lower left for X, at the upper right for Z."""
+        """Layer 0: with the data qubit at the upper left.
+
+        Layer 1: at the lower left for X, at the upper right for Z.
+        """
         lines = []
         for i, j in ancillas:
             role = "XZ"[(i + j + phase) % 2]
@@ -66,7 +85,12 @@ def hexagonal_grid(noise, basis, d, p):
     records, lines = [], []  # what has been measured, in this order
 
     def detector(*measurements):
-        lines.append("DETECTOR " + " ".join(f"rec[{records.index(m) - len(records)}]" for m in measurements if m in records))
+        lines.append(
+            "DETECTOR "
+            + " ".join(
+                f"rec[{records.index(m) - len(records)}]" for m in measurements if m in records
+            )
+        )
 
     lines += [f"R{basis} {q}" for q in qubits] + ["TICK"] + pause
     for t in range(4 * d):
@@ -90,16 +114,24 @@ def hexagonal_grid(noise, basis, d, p):
     records += [("end", q) for q in qubits]
     along, across = (1, d) if basis == "Z" else (d, 1)
     side = [a for a in ancillas if a[0 if basis == "Z" else 1] == d - 1]
-    unused = [a for a in side if "XZ"[(sum(a) + phase) % 2] != basis]  # they have had no gate since the last measurement
+    # they have had no gate since the last measurement
+    unused = [a for a in side if "XZ"[(sum(a) + phase) % 2] != basis]
     for i, j in data:
         if (j if basis == "Z" else i) < d - 1:
             before = (i - 1, j) if basis == "Z" else (i, j - 1)
             q, a = i * d + j, d * d + i * d + j
-            now = [("end", q), ("end", q + along), ("end", a - across if min(before) >= 0 else None), ("end", a)]
+            now = [
+                ("end", q),
+                ("end", q + along),
+                ("end", a - across if min(before) >= 0 else None),
+                ("end", a),
+            ]
             detector(*now, (t, basis, before), *[(t, basis, (i, j))] * ((i, j) in unused))
     for i, j in side:
         detector(("end", d * d + i * d + j), *[(t, basis, (i, j))] * ((i, j) not in unused))
-    lines.append("OBSERVABLE_INCLUDE(0) " + " ".join(f"rec[{k * across - len(qubits)}]" for k in range(d)))
+    lines.append(
+        "OBSERVABLE_INCLUDE(0) " + " ".join(f"rec[{k * across - len(qubits)}]" for k in range(d))
+    )
     return NOISE[noise](p).apply(stim.Circuit("\n".join(lines)))
 
 

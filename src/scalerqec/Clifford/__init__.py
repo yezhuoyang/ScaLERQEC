@@ -26,5 +26,4 @@ The typical workflow is:
 from .clifford import CliffordCircuit
 from .noiselabel import NoiseLabel, NoiseLabelMap
 
-
 __all__ = ["CliffordCircuit", "NoiseLabel", "NoiseLabelMap"]

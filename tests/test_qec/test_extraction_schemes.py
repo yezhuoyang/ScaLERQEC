@@ -155,9 +155,7 @@ def test_which_ancilla_meets_which_data_qubit(name, scheme):
     for stab, block, pairs in zip(code.stabilizers, blocks, met):
         data, ancillas = zip(*pairs)
         assert sorted(data) == support(stab)
-        assert sorted(ancillas) == (
-            block if scheme == "Shor" else block[:1] * len(data)
-        )
+        assert sorted(ancillas) == (block if scheme == "Shor" else block[:1] * len(data))
 
 
 @pytest.mark.parametrize(
@@ -206,9 +204,7 @@ def steps(circuit):
             "QUBIT_COORDS",
             "SHIFT_COORDS",
         ):
-            result[-1] += [
-                (op.name, tuple(t.value for t in group)) for group in op.target_groups()
-            ]
+            result[-1] += [(op.name, tuple(t.value for t in group)) for group in op.target_groups()]
     return result
 
 
@@ -235,9 +231,7 @@ def test_no_qubit_is_used_twice_in_a_time_step(scheme, name, separate_reset):
 
 def places(circuit, name=lambda q: q):
     """Steps as sets, and detectors and observables as sets of (step, qubit) of outcomes."""
-    layers = [
-        {(g, tuple(map(name, qubits))) for g, qubits in s} for s in steps(circuit)
-    ]
+    layers = [{(g, tuple(map(name, qubits))) for g, qubits in s} for s in steps(circuit)]
     outcomes, parities, t = [], [], 0
     for op in circuit.flattened():
         if op.name == "TICK":
@@ -251,9 +245,7 @@ def places(circuit, name=lambda q: q):
 
 
 @pytest.mark.parametrize("basis", "ZX")
-@pytest.mark.parametrize(
-    "distance, rounds", [(2, 1), (3, 2), (4, 3), (5, 3), (6, 1), (7, 2)]
-)
+@pytest.mark.parametrize("distance, rounds", [(2, 1), (3, 2), (4, 3), (5, 3), (6, 1), (7, 2)])
 def test_surface_code_is_the_circuit_that_stim_generates(basis, distance, rounds):
     """Step by step, mirrored at the diagonal, with the same detectors and observable."""
     code = SurfaceCode(distance, rounds)
@@ -273,12 +265,8 @@ def test_surface_code_is_the_circuit_that_stim_generates(basis, distance, rounds
 def test_repetition_code_is_the_circuit_that_stim_generates(distance):
     code = RepetitionCode(distance, rounds=3)
     code.construct_circuit()
-    reference = stim.Circuit.generated(
-        "repetition_code:memory", distance=distance, rounds=3
-    )
-    ours = places(
-        code.stimcirc, lambda q: 2 * q if q < distance else 2 * (q - distance) + 1
-    )
+    reference = stim.Circuit.generated("repetition_code:memory", distance=distance, rounds=3)
+    ours = places(code.stimcirc, lambda q: 2 * q if q < distance else 2 * (q - distance) + 1)
     assert ours == places(reference)
 
 
@@ -322,7 +310,7 @@ def test_the_surface_code_cycle_of_the_paper_has_eight_steps():
         for t in op.targets_copy()
     ]
     # All qubits are reset in the first step and measured in the last one.
-    assert sorted(waits) == sorted([q for q in range(9)] * 2 * 3)
+    assert sorted(waits) == sorted(list(range(9)) * 2 * 3)
 
 
 # ---------------------------------------------------------------- whole experiments
@@ -356,17 +344,13 @@ def test_random_codes_have_deterministic_detectors_and_observables(scheme):
 @pytest.mark.parametrize(
     "name", ["repetition", "surface", "steane", "shor", "two_logicals", "negative_y"]
 )
-def test_codes_compile_again_to_the_same_circuit_with_and_without_noise(
-    name, scheme, basis
-):
+def test_codes_compile_again_to_the_same_circuit_with_and_without_noise(name, scheme, basis):
     if name == "repetition" and basis == "X":
         return  # refused, see test_qeccircuit.py
     code = compiled(name, scheme, basis=basis)
     ideal = code.stimcirc.copy()
     assert ideal.detector_error_model().num_errors == 0
-    assert not any(
-        bits.any() for bits in ideal.reference_detector_and_observable_signs()
-    )
+    assert not any(bits.any() for bits in ideal.reference_detector_and_observable_signs())
     code.construct_circuit()
     assert code.stimcirc == ideal
     noise = NoiseModel(0.01, p_1q=0.002, p_meas=0.05, p_reset=0.02, p_idle=0.001)
@@ -485,9 +469,7 @@ def test_teleportation_of_random_codes():
         for i, p in enumerate(commutant):
             p = stim.PauliString(text(p))  # without its sign
             records = bell_record_parity(text(p), xs, zs)
-            assert round_.has_flow(
-                stim.Flow(input=p, output=zeros + p, measurements=records)
-            )
+            assert round_.has_flow(stim.Flow(input=p, output=zeros + p, measurements=records))
             if i < m:
                 assert text(p) == code.stabilizers[i]
                 assert round_.has_flow(stim.Flow(output=zeros + p, measurements=[i]))

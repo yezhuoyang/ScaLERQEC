@@ -1,7 +1,9 @@
-"""The threshold of the noise with which Sparse Blossom, the matching of PyMatching 2, was timed (Higgott and Gidney 2025).
+"""The threshold of the noise with which Sparse Blossom, the matching of PyMatching 2, was timed
+(Higgott and Gidney 2025).
 
-The circuit is the memory experiment for the rotated surface code that Stim generates, with d rounds and the same strength p for all
-four kinds of noise, as in the files that the authors published. The article is about the speed of decoding, and gives no other rate.
+The circuit is the memory experiment for the rotated surface code that Stim generates, with d rounds
+and the same strength p for all four kinds of noise, as in the files that the authors published. The
+article is about the speed of decoding, and gives no other rate.
 """
 
 from pathlib import Path
@@ -28,10 +30,18 @@ def memory(d, p):
 
 
 def crossing(decoder):
-    """The failures are kept in a file, because they take minutes. Without the file they are measured again."""
+    """The failures are kept in a file, because they take minutes.
+
+    Without the file they are measured again.
+    """
     file = Path(__file__).parent / "results" / "2303.15933_memory.json"
     found = threshold(memory, DISTANCES, STRENGTHS, decoder=decoder, shots=20_000, file=file)
-    return Ours(found.p, found.p - 1.96 * found.error, found.p + 1.96 * found.error, f"fit to {len(found.points)} points")
+    return Ours(
+        found.p,
+        found.p - 1.96 * found.error,
+        found.p + 1.96 * found.error,
+        f"fit to {len(found.points)} points",
+    )
 
 
 study = Study(

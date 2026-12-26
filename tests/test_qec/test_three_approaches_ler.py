@@ -95,15 +95,11 @@ def test_reference_rates(make, d, failures):
     by the auditor of this package, with Stim's sampler and PyMatching. Before the audit our
     rates were too small by factors of 4.5 and 7.3 (SD6) and 1.7 and 2.3 (SI1000).
     """
-    ideal = stim.Circuit.generated(
-        "surface_code:rotated_memory_z", distance=d, rounds=d
-    )
+    ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=d, rounds=d)
     ours = count_logical_errors(make(0.003).apply(ideal), 2 * SHOTS, seed=3)
     assert abs(deviation(ours, 2 * SHOTS, failures, 1_000_000)) < 5
     # Our own surface code is the same code with the same schedule.
-    ours = count_logical_errors(
-        make(0.003).apply(surface_code(d).stimcirc), 2 * SHOTS, seed=4
-    )
+    ours = count_logical_errors(make(0.003).apply(surface_code(d).stimcirc), 2 * SHOTS, seed=4)
     assert ours < 1.5 * failures * (2 * SHOTS / 1_000_000)
 
 

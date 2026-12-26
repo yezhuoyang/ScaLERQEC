@@ -37,7 +37,14 @@ def group(request):
 
 def some_sums(group, count=6):
     rng = np.random.default_rng(7)
-    return [group(rng.choice(group.order, size=rng.integers(0, min(5, group.order) + 1), replace=False).tolist()) for _ in range(count)]
+    return [
+        group(
+            rng.choice(
+                group.order, size=rng.integers(0, min(5, group.order) + 1), replace=False
+            ).tolist()
+        )
+        for _ in range(count)
+    ]
 
 
 def test_orders():
@@ -46,7 +53,9 @@ def test_orders():
 
 
 def test_the_matrices_represent_the_algebra(group):
-    """left(a b) = left(a) left(b), the same for right; both turn + into + and star into the transposed matrix."""
+    """left(a b) = left(a) left(b), the same for right; both turn + into + and star into the
+    transposed matrix.
+    """
     sums = some_sums(group)
     for a in sums:
         for b in sums:
@@ -64,7 +73,9 @@ def test_left_commutes_with_right(group):
 
 
 def test_the_matrices_are_those_of_the_paper(group):
-    """arXiv:2607.28795, definition of the regular representations: L(a)[y, x] = a(y x^-1) and R(a)[y, x] = a(y^-1 x)."""
+    """arXiv:2607.28795, definition of the regular representations: L(a)[y, x] = a(y x^-1) and
+    R(a)[y, x] = a(y^-1 x).
+    """
     a = some_sums(group)[-1]
     for y in range(group.order):
         for x in range(0, group.order, 5):
@@ -77,7 +88,9 @@ def test_text_and_symbols_mean_the_same():
     G = semidirect(cyclic(9, "c"), cyclic(12, "y"), 5)
     c, y = G.generators
     assert y * c * y**-1 == c**5 and c**9 == 1 and y**12 == 1
-    assert G("c^8 + y^7") == c**8 + y**7 and G("c^2*y + 1") == c**2 * y + 1 and G("y c y^-1") == c**5
+    assert (
+        G("c^8 + y^7") == c**8 + y**7 and G("c^2*y + 1") == c**2 * y + 1 and G("y c y^-1") == c**5
+    )
     assert G("0") == 0 == c + c and G("1 + 1") == 0 and G(1) == G.one == 1 and G([0, 3]) == 1 + y**3
     assert len(c + y + c) == 1 and {str(g) for g in 1 + c**2 * y} == {"1", "c^2 y"}
     for g in range(G.order):
@@ -98,7 +111,11 @@ def test_symmetric_and_alternating_groups_are_the_permutations():
         as_permutation[G.element(g)] = tuple(image)
     assert set(as_permutation.values()) == set(permutations(range(4)))
     assert as_permutation[r * s][0] == 2
-    even = [q for q in permutations(range(4)) if sum(q[i] > q[j] for i in range(4) for j in range(i + 1, 4)) % 2 == 0]
+    even = [
+        q
+        for q in permutations(range(4))
+        if sum(q[i] > q[j] for i in range(4) for j in range(i + 1, 4)) % 2 == 0
+    ]
     assert alternating(4).order == len(even) == 12
 
 
@@ -117,7 +134,16 @@ def test_names_of_products():
 def test_words_in_the_order_of_gap():
     """What GAP 4 prints for Elements(SmallGroup(6, 1)) and Elements(SmallGroup(8, 3))."""
     assert all_words([2, 3]) == [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)]
-    assert all_words([2, 2, 2]) == [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1), (0, 1, 1), (1, 1, 1)]
+    assert all_words([2, 2, 2]) == [
+        (0, 0, 0),
+        (1, 0, 0),
+        (0, 1, 0),
+        (0, 0, 1),
+        (1, 1, 0),
+        (1, 0, 1),
+        (0, 1, 1),
+        (1, 1, 1),
+    ]
 
 
 def test_pickle():
@@ -126,38 +152,58 @@ def test_pickle():
     assert (again.table == G.table).all() and again.names == G.names
 
 
-@pytest.mark.parametrize("make, message", [
-    (lambda: Group([[0, 1], [1, 1]], {"x": 1}), "exactly once"),
-    (lambda: Group([[1, 0], [0, 1]], {"x": 1}), "identity"),
-    (lambda: Group([[0, 1, 2]], {}), "square"),
-    (lambda: Group([[0.0]], {}), "square"),
-    (lambda: Group(cyclic(6).table, {"x": 2}), "generate only 3 of 6"),
-    (lambda: Group(cyclic(6).table, {"x^2": 1}), "name of a generator"),
-    # a Latin square with an identity that is no group: the smallest such loop has 5 elements
-    (lambda: Group([[0, 1, 2, 3, 4], [1, 0, 3, 4, 2], [2, 4, 0, 1, 3], [3, 2, 4, 0, 1], [4, 3, 1, 2, 0]], {"x": 1, "y": 2}), "not associative"),
-    (lambda: cyclic(0), "positive integer"),
-    (lambda: direct_product(), "at least one"),
-    (lambda: alternating(2), "at least 3"),
-    (lambda: semidirect(cyclic(9), cyclic(4, "y"), 5), "order 4"),
-    (lambda: semidirect(cyclic(9), cyclic(6, "y"), 3), "not an automorphism"),
-    (lambda: semidirect(cyclic(9), symmetric(3), 5), "must be cyclic"),
-    (lambda: semidirect(cyclic(9), cyclic(6, "y"), lambda a: a + 1), "single group element"),
-    (lambda: permutation_group({"a": [0, 2]}), "permutation"),
-    (lambda: cyclic(5)("x^2 + z"), "cannot read the term 'z'"),
-    (lambda: cyclic(5)(2), "only numbers"),
-    (lambda: cyclic(5)(cyclic(5).one), "another group"),
-    (lambda: cyclic(5).one + cyclic(5).one, "different groups"),
-    (lambda: cyclic(5)("1 + x") ** -1, "is a sum"),
-    (lambda: cyclic(5).element(5), "numbers 0 to 4"),
-])
+@pytest.mark.parametrize(
+    "make, message",
+    [
+        (lambda: Group([[0, 1], [1, 1]], {"x": 1}), "exactly once"),
+        (lambda: Group([[1, 0], [0, 1]], {"x": 1}), "identity"),
+        (lambda: Group([[0, 1, 2]], {}), "square"),
+        (lambda: Group([[0.0]], {}), "square"),
+        (lambda: Group(cyclic(6).table, {"x": 2}), "generate only 3 of 6"),
+        (lambda: Group(cyclic(6).table, {"x^2": 1}), "name of a generator"),
+        # a Latin square with an identity that is no group: the smallest such loop has 5 elements
+        (
+            lambda: Group(
+                [
+                    [0, 1, 2, 3, 4],
+                    [1, 0, 3, 4, 2],
+                    [2, 4, 0, 1, 3],
+                    [3, 2, 4, 0, 1],
+                    [4, 3, 1, 2, 0],
+                ],
+                {"x": 1, "y": 2},
+            ),
+            "not associative",
+        ),
+        (lambda: cyclic(0), "positive integer"),
+        (direct_product, "at least one"),
+        (lambda: alternating(2), "at least 3"),
+        (lambda: semidirect(cyclic(9), cyclic(4, "y"), 5), "order 4"),
+        (lambda: semidirect(cyclic(9), cyclic(6, "y"), 3), "not an automorphism"),
+        (lambda: semidirect(cyclic(9), symmetric(3), 5), "must be cyclic"),
+        (lambda: semidirect(cyclic(9), cyclic(6, "y"), lambda a: a + 1), "single group element"),
+        (lambda: permutation_group({"a": [0, 2]}), "permutation"),
+        (lambda: cyclic(5)("x^2 + z"), "cannot read the term 'z'"),
+        (lambda: cyclic(5)(2), "only numbers"),
+        (lambda: cyclic(5)(cyclic(5).one), "another group"),
+        (lambda: cyclic(5).one + cyclic(5).one, "different groups"),
+        (lambda: cyclic(5)("1 + x") ** -1, "is a sum"),
+        (lambda: cyclic(5).element(5), "numbers 0 to 4"),
+    ],
+)
 def test_refusals(make, message):
     with pytest.raises(ValueError, match=message):
         make()
 
 
 def test_wrong_operands():
-    x, = cyclic(5).generators
+    (x,) = cyclic(5).generators
     for wrong in (lambda: x + "1", lambda: "1" * x, lambda: x * 0.5, lambda: x**0.5):
         with pytest.raises(TypeError):
             wrong()
-    assert x != "x" and hash(x) == hash(x * 1) and repr(x**2 + 1) == "1 + x^2" and "order 5" in repr(x.group)
+    assert (
+        x != "x"
+        and hash(x) == hash(x * 1)
+        and repr(x**2 + 1) == "1 + x^2"
+        and "order 5" in repr(x.group)
+    )

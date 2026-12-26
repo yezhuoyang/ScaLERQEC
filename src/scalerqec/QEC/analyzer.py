@@ -59,9 +59,7 @@ def gate_problem(gate, stabilizers, logical_x, logical_z, wanted) -> str | None:
         if pauli.sign not in (1, -1):
             return False
         image = decode(pauli)
-        return image.sign == 1 and all(
-            p == 0 or (p == 3 and i < rank) for i, p in enumerate(image)
-        )
+        return image.sign == 1 and all(p == 0 or (p == 3 and i < rank) for i, p in enumerate(image))
 
     for check in map(tableau.z_output, range(rank)):
         image = physical(check)
@@ -75,9 +73,7 @@ def gate_problem(gate, stabilizers, logical_x, logical_z, wanted) -> str | None:
             before = stim.PauliString(k)
             before[j] = letter
             if not is_one(physical(lift(before)) * lift(logical(before))):
-                return (
-                    f"it does not map logical {letter}{j} to {_text(logical(before))}"
-                )
+                return f"it does not map logical {letter}{j} to {_text(logical(before))}"
     return None
 
 
@@ -107,7 +103,7 @@ class DistanceAnalyzer:
         method: Only ``"bruteforce"``.
     """
 
-    supported_methods = {"bruteforce"}
+    supported_methods = frozenset({"bruteforce"})
 
     def __init__(self, code: StabCode, method: str = "bruteforce"):
         if method not in self.supported_methods:
@@ -134,19 +130,13 @@ class DistanceAnalyzer:
             return 1
         tableau = stim.Tableau.from_stabilizers(checks, allow_underconstrained=True)
         logicals = [
-            f(j)
-            for j in range(len(checks), n)
-            for f in (tableau.x_output, tableau.z_output)
+            f(j) for j in range(len(checks), n) for f in (tableau.x_output, tableau.z_output)
         ]
         # What anticommutes with a single X, Y or Z: a bit for every check, and above them a
         # bit for every logical operator. The bits of a product are the XOR.
         bits = [
             [
-                sum(
-                    1 << i
-                    for i, s in enumerate(checks + logicals)
-                    if s[q] not in (0, p)
-                )
+                sum(1 << i for i, s in enumerate(checks + logicals) if s[q] not in (0, p))
                 for p in (1, 2, 3)
             ]
             for q in range(n)
@@ -296,18 +286,14 @@ class LogicalOperatorAnalyzer:
                     return f"{name} is a product of stabilizers."
             for i, j in combinations(sorted(table), 2):
                 if not commute(table[i], table[j]):
-                    return (
-                        f"Logical {kind}[{i}] and logical {kind}[{j}] do not commute."
-                    )
+                    return f"Logical {kind}[{i}] and logical {kind}[{j}] do not commute."
         for i, x in xs.items():
             for j, z in zs.items():
                 if commute(x, z) == (i == j):
                     verb = "commutes" if i == j else "does not commute"
                     return f"Logical X[{i}] {verb} with logical Z[{j}]."
         try:
-            code_tableau(
-                self.code.stabilizers, [zs[j] for j in range(self.code.k)], self.code.n
-            )
+            code_tableau(self.code.stabilizers, [zs[j] for j in range(self.code.k)], self.code.n)
         except ValueError as error:  # dependent operators, or a wrong number of checks
             return str(error)
         return None
@@ -345,9 +331,7 @@ class LogicalOperatorAnalyzer:
             circuit = stim.Circuit()
             circuit.append(gate, range(self.code.n))
             action = stim.Circuit(f"{wanted} {k}")
-            problem = gate_problem(
-                circuit, self.code.stabilizers, logical_x, logical_z, action
-            )
+            problem = gate_problem(circuit, self.code.stabilizers, logical_x, logical_z, action)
             if problem is None:
                 return circuit
             problems.append(f"{gate} on every qubit: {problem}")

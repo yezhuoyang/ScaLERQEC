@@ -4,14 +4,16 @@ A circuit is built gate by gate, or read from Stim's language. All Clifford gate
 measurements of Stim are accepted; those that are not in the lists below are
 decomposed into these. The circuit keeps a parallel ``stim.Circuit``.
 
-- ``oneQGate_`` / ``oneQGateindices``: names and numbers of the one-qubit gates H, P (Stim's S), X, Y, Z.
+- ``oneQGate_`` / ``oneQGateindices``: names and numbers of the one-qubit gates H, P (Stim's S), X,
+  Y, Z.
 - ``twoQGate_`` / ``twoQGateindices``: names and numbers of the two-qubit gates CNOT, CZ.
 - ``pauliNoise_`` / ``pauliNoiseindices``: names and numbers of the errors I, X, Y, Z.
 """
 
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 import stim
 
@@ -250,9 +252,7 @@ class CliffordCircuit:
         self._qubit_num: int = qubit_num
         self._totalnoise: int = 0
         self._totalMeas: int = 0
-        self._gatelists: list[
-            SingleQGate | TwoQGate | pauliNoise | Measurement | Reset
-        ] = []
+        self._gatelists: list[SingleQGate | TwoQGate | pauliNoise | Measurement | Reset] = []
         self._error_rate: float = 0
         self._index_to_noise: dict[int, pauliNoise] = {}
         self._index_to_measurement: dict[int, Measurement] = {}
@@ -370,9 +370,16 @@ class CliffordCircuit:
             ValueError: If a line is something else; it has the number of the line.
         """
         gates: dict[str, Callable[..., None]] = {
-            "cnot": self.add_cnot, "CZ": self.add_cz, "H": self.add_hadamard, "P": self.add_phase, "X": self.add_paulix,
-            "Y": self.add_pauliy, "Z": self.add_pauliz, "M": self.add_measurement, "R": self.add_reset,
-        }  # fmt: skip
+            "cnot": self.add_cnot,
+            "CZ": self.add_cz,
+            "H": self.add_hadamard,
+            "P": self.add_phase,
+            "X": self.add_paulix,
+            "Y": self.add_pauliy,
+            "Z": self.add_pauliz,
+            "M": self.add_measurement,
+            "R": self.add_reset,
+        }
         with open(filename) as file:
             for number, line in enumerate(file, 1):
                 if not line.strip():
@@ -380,7 +387,9 @@ class CliffordCircuit:
                 name, *qubits = line.split()
                 if name not in gates and name != "NumberOfQubit":
                     raise ValueError(f"line {number}: unknown gate {name}")
-                if len(qubits) != (2 if name in ("cnot", "CZ") else 1) or not all(q.isdecimal() for q in qubits):
+                if len(qubits) != (2 if name in ("cnot", "CZ") else 1) or not all(
+                    q.isdecimal() for q in qubits
+                ):
                     raise ValueError(f"line {number}: wrong operands in '{line.strip()}'")
                 if name == "NumberOfQubit":
                     self._qubit_num = int(qubits[0])
@@ -393,17 +402,17 @@ class CliffordCircuit:
         There is one noise source before every qubit of every gate and of every measurement; resets
         have none. (The same rule as in :mod:`scalerqec.qepg` and
         :class:`~scalerqec.QEC.noisemodel.SIDNoiseModel`.) A gate that is decomposed has the noise
-        sources of the gate as written, not of its parts. :attr:`stimcircuit` is the circuit that was
-        read, without noise.
+        sources of the gate as written, not of its parts. :attr:`stimcircuit` is the circuit that
+        was read, without noise.
 
-        Args:
-            stim_str: The text of the circuit. :func:`~scalerqec.Clifford.stimparser.rewrite_stim_code`
+        Args: stim_str: The text of the circuit.
+            :func:`~scalerqec.Clifford.stimparser.rewrite_stim_code`
                 removes noise from a text.
 
-        Raises:
-            ValueError: If the circuit has noise, more than one logical observable, or an instruction
-                that this class cannot represent (Paulis controlled by measurement results, ``MPAD``,
-                Pauli operators in an observable).
+        Raises: ValueError: If the circuit has noise, more than one logical observable, or an
+            instruction
+                that this class cannot represent (Paulis controlled by measurement results,
+                ``MPAD``, Pauli operators in an observable).
         """
         self._read(stim_str, noisy=False)
 
@@ -426,7 +435,8 @@ class CliffordCircuit:
 
     def _read(self, text: str, noisy: bool) -> None:
         circuit = stim.Circuit(text)
-        fresh = CliffordCircuit(circuit.num_qubits)  # so that a refused circuit does not leave half a circuit in self
+        # so that a refused circuit does not leave half a circuit in self
+        fresh = CliffordCircuit(circuit.num_qubits)
         observables: dict[int, list[int]] = {}
         for instruction in circuit.flattened():
             name = instruction.name
@@ -439,8 +449,10 @@ class CliffordCircuit:
                 fresh._read_operation(instruction, noisy)
         if len(observables) > 1:
             raise ValueError(
-                f"CliffordCircuit has one logical observable, but the circuit has {len(observables)} "
-                f"({', '.join(map(str, sorted(observables)))}); scalerqec.sampling and scalerqec.rare take any number"
+                "CliffordCircuit has one logical observable, but the circuit has "
+                f"{len(observables)} "
+                f"({', '.join(map(str, sorted(observables)))}); scalerqec.sampling and "
+                "scalerqec.rare take any number"
             )
         for records in observables.values():
             fresh._observable = _parity_indices(records)
@@ -452,20 +464,35 @@ class CliffordCircuit:
     def _records(self, instruction: stim.CircuitInstruction) -> list[int]:
         targets = instruction.targets_copy()
         if not all(t.is_measurement_record_target for t in targets):
-            raise ValueError(f"CliffordCircuit cannot represent '{instruction}': it needs targets like rec[-1]")
+            raise ValueError(
+                f"CliffordCircuit cannot represent '{instruction}': it needs targets like rec[-1]"
+            )
         if not all(-self._totalMeas <= t.value < 0 for t in targets):
-            raise ValueError(f"'{instruction}' refers to a result that does not exist: there are {self._totalMeas} so far")
+            raise ValueError(
+                f"'{instruction}' refers to a result that does not exist: there are "
+                f"{self._totalMeas} so far"
+            )
         return _parity_indices(self._totalMeas + t.value for t in targets)
 
     def _read_operation(self, instruction: stim.CircuitInstruction, noisy: bool) -> None:
-        name, args, kind = instruction.name, instruction.gate_args_copy(), stim.gate_data(instruction.name)
-        if name == "MPAD" or name.startswith("HERALDED") or any(
-            t.is_measurement_record_target or t.is_sweep_bit_target for t in instruction.targets_copy()
+        name, args, kind = (
+            instruction.name,
+            instruction.gate_args_copy(),
+            stim.gate_data(instruction.name),
+        )
+        if (
+            name == "MPAD"
+            or name.startswith("HERALDED")
+            or any(
+                t.is_measurement_record_target or t.is_sweep_bit_target
+                for t in instruction.targets_copy()
+            )
         ):
             raise ValueError(f"CliffordCircuit cannot represent '{instruction}'")
         if args and not noisy:
             raise ValueError(
-                f"the circuit has noise ('{instruction}'): compile_from_noisy_stim_circuit_str keeps it, "
+                f"the circuit has noise ('{instruction}'): compile_from_noisy_stim_circuit_str "
+                "keeps it, "
                 "rewrite_stim_code removes it"
             )
         for group in instruction.target_groups():
@@ -481,7 +508,9 @@ class CliffordCircuit:
                 _GATES[name](self, *qubits)
             else:  # signs change no error, so the parts do not need the '!' of the targets
                 part = stim.Circuit()
-                paulis = [stim.target_pauli(t.value, t.pauli_type) for t in targets if t.pauli_type != "I"]
+                paulis = [
+                    stim.target_pauli(t.value, t.pauli_type) for t in targets if t.pauli_type != "I"
+                ]
                 part.append(name, stim.target_combined_paulis(paulis) if paulis else qubits)
                 for step in part.decomposed():
                     if step.name not in _GATES:  # MPP X0*X0 measures nothing
@@ -687,9 +716,13 @@ class CliffordCircuit:
         after setting :attr:`parityMatchGroup` and :attr:`observable`.
         """
         for group in self._parityMatchGroup:
-            self._stimcircuit.append("DETECTOR", [stim.target_rec(k - self._totalMeas) for k in group])
+            self._stimcircuit.append(
+                "DETECTOR", [stim.target_rec(k - self._totalMeas) for k in group]
+            )
         self._stimcircuit.append(
-            "OBSERVABLE_INCLUDE", [stim.target_rec(k - self._totalMeas) for k in self._observable], 0
+            "OBSERVABLE_INCLUDE",
+            [stim.target_rec(k - self._totalMeas) for k in self._observable],
+            0,
         )
         self._index_detectors()
 
@@ -722,9 +755,10 @@ class CliffordCircuit:
     def get_yquant_latex(self, noise_box: Callable[[pauliNoise], list[str]] | None = None) -> str:
         """The circuit as LaTeX code for the package ``yquant``, gates in their order.
 
-        Args:
-            noise_box: Returns the LaTeX lines for a noise source. The default draws a red box with the
-                number of the noise source if :meth:`setShowNoise` was called with ``True``, else nothing.
+        Args: noise_box: Returns the LaTeX lines for a noise source. The default draws a red box
+            with the
+                number of the noise source if :meth:`setShowNoise` was called with ``True``, else
+                nothing.
         """
 
         def numbered(noise: pauliNoise) -> list[str]:
@@ -745,7 +779,10 @@ class CliffordCircuit:
             if isinstance(gate, pauliNoise):
                 lines += (noise_box or numbered)(gate)
             elif isinstance(gate, TwoQGate):
-                lines.append(f"{'cnot' if gate._name == 'CNOT' else 'cz'} q[{gate._target}] | q[{gate._control}];")
+                lines.append(
+                    f"{'cnot' if gate._name == 'CNOT' else 'cz'} q[{gate._target}] | "
+                    f"q[{gate._control}];"
+                )
             elif isinstance(gate, SingleQGate):
                 symbol = {"H": "h", "P": "box {$S$}", "X": "x", "Y": "y", "Z": "z"}[gate._name]
                 lines.append(f"{symbol} q[{gate._qubitindex}];")
@@ -760,7 +797,9 @@ class CliffordCircuit:
 
 def wire_of(noise: pauliNoise) -> str:
     """The wire of a noise source in :meth:`CliffordCircuit.get_yquant_latex`."""
-    return f"c[{noise._measureindex}]" if isinstance(noise, RecordFlip) else f"q[{noise._qubitindex}]"
+    return (
+        f"c[{noise._measureindex}]" if isinstance(noise, RecordFlip) else f"q[{noise._qubitindex}]"
+    )
 
 
 # The gates that the gate list has names for, by their names in Stim.

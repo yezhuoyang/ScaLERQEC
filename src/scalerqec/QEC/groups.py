@@ -10,16 +10,18 @@
     c, y = G.generators
     b = G("c^8 + y^7") + c**2 * y                # the same in letters and in symbols
 
-The elements of a group have the numbers 0, 1, ..., and 0 is the identity. A sum of elements is an element of the group
-algebra GF(2)[G]: sums are added modulo 2, so equal terms cancel, and multiplied term by term.
+The elements of a group have the numbers 0, 1, ..., and 0 is the identity. A sum of elements is an
+element of the group algebra GF(2)[G]: sums are added modulo 2, so equal terms cancel, and
+multiplied term by term.
 
-**Matrices.** Two kinds of permutation matrices represent a group element g, and `Sum.left` and `Sum.right` extend them to sums::
+**Matrices.** Two kinds of permutation matrices represent a group element g, and `Sum.left` and
+`Sum.right` extend them to sums::
 
     left(g):  column h has its 1 in row g h            right(g): column h has its 1 in row h g^-1
 
-Every left matrix commutes with every right matrix, because (g h) k = g (h k). This is all that makes the checks of a
-lifted product code commute, also if the group itself does not commute. The theorem is proved in
-verified/prob/ScalerProb/Families.lean.
+Every left matrix commutes with every right matrix, because (g h) k = g (h k). This is all that
+makes the checks of a lifted product code commute, also if the group itself does not commute. The
+theorem is proved in verified/prob/ScalerProb/Families.lean.
 """
 
 from __future__ import annotations
@@ -40,9 +42,9 @@ Matrix = NDArray[Any]
 class Group:
     """A finite group, given by its multiplication table.
 
-    Args:
-        table: The element ``table[g][h]`` is the number of the product g h. Element 0 is the identity.
-        generators: Names for some of the elements, for example ``{"x": 1}``. They must generate the group.
+    Args: table: The element ``table[g][h]`` is the number of the product g h. Element 0 is the
+        identity. generators: Names for some of the elements, for example ``{"x": 1}``. They must
+        generate the group.
 
     Raises:
         ValueError: If the table is not that of a group, or if the generators do not generate it.
@@ -55,7 +57,10 @@ class Group:
         if table.shape != (n, n) or n == 0 or table.dtype.kind not in "iu":
             raise ValueError("the multiplication table must be a square matrix of element numbers")
         if not all((np.sort(t, axis=1) == everything).all() for t in (table, table.T)):
-            raise ValueError("every element must appear exactly once in every row and column of the multiplication table")
+            raise ValueError(
+                "every element must appear exactly once in every row and column of the "
+                "multiplication table"
+            )
         if (table[0] != everything).any() or (table[:, 0] != everything).any():
             raise ValueError("element 0 must be the identity")
         for g in range(n):  # (g h) k = g (h k)
@@ -66,9 +71,14 @@ class Group:
         self.inverse = np.argmin(self.table, axis=1)  # where the row has its 0
         self.names = {str(name): int(g) for name, g in generators.items()}
         if any(not re.fullmatch(r"[A-Za-z]\d*", name) for name in self.names):
-            raise ValueError("the name of a generator is a letter, or a letter and a number, such as x or f2")
+            raise ValueError(
+                "the name of a generator is a letter, or a letter and a number, such as x or f2"
+            )
         if len(self.words) < n:
-            raise ValueError(f"the generators {', '.join(self.names) or '(none)'} generate only {len(self.words)} of {n} elements")
+            raise ValueError(
+                f"the generators {', '.join(self.names) or '(none)'} generate only "
+                f"{len(self.words)} of {n} elements"
+            )
 
     @property
     def order(self) -> int:
@@ -110,14 +120,19 @@ class Group:
         return Sum(self, (int(number),))
 
     def __call__(self, text: Any) -> Sum:
-        """Read a sum such as ``"1 + x^3 y + y^-1"``; a list of numbers is the sum of these elements."""
+        """Read a sum such as ``"1 + x^3 y + y^-1"``; a list of numbers is the sum of these
+        elements.
+        """
         if isinstance(text, Sum):
             if text.group is not self:
                 raise ValueError("this sum belongs to another group")
             return text
         if isinstance(text, Integral):
             if text not in (0, 1):
-                raise ValueError(f"0 and 1 are the only numbers in the algebra, not {text!r}; element(i) has the number i")
+                raise ValueError(
+                    f"0 and 1 are the only numbers in the algebra, not {text!r}; element(i) has "
+                    "the number i"
+                )
             return self.one if text else Sum(self, ())
         if not isinstance(text, str):
             return sum((self.element(g) for g in text), Sum(self, ()))
@@ -128,7 +143,10 @@ class Group:
                 continue
             power = rf"({'|'.join(sorted(self.names, key=len, reverse=True))})(?:\^(-?\d+))?"
             if letters != "1" and not re.fullmatch(f"(?:{power})+", letters):
-                raise ValueError(f"cannot read the term {term.strip()!r}: write sums such as 1 + x^3 with the generators {', '.join(self.names)}")
+                raise ValueError(
+                    f"cannot read the term {term.strip()!r}: write sums such as 1 + x^3 with the "
+                    f"generators {', '.join(self.names)}"
+                )
             value = self.one
             for name, exponent in re.findall(power, letters) if letters != "1" else ():
                 value = value * Sum(self, (self.names[name],)) ** int(exponent or 1)
@@ -154,7 +172,13 @@ class Sum:
     def _other(self, other: Any) -> Sum | None:
         if isinstance(other, Sum) and other.group is not self.group:
             raise ValueError("these sums belong to different groups")
-        return other if isinstance(other, Sum) else self.group(other) if isinstance(other, Integral) else None
+        return (
+            other
+            if isinstance(other, Sum)
+            else self.group(other)
+            if isinstance(other, Integral)
+            else None
+        )
 
     def __add__(self, other: Any) -> Sum:
         other = self._other(other)
@@ -166,7 +190,11 @@ class Sum:
         other = self._other(other)
         if other is None:
             return NotImplemented
-        products = self.group.table[np.ix_(self.terms, other.terms)].ravel() if self.terms and other.terms else np.empty(0, int)
+        products = (
+            self.group.table[np.ix_(self.terms, other.terms)].ravel()
+            if self.terms and other.terms
+            else np.empty(0, int)
+        )
         return Sum(self.group, np.flatnonzero(np.bincount(products, minlength=1) % 2).tolist())
 
     def __rmul__(self, other: Any) -> Sum:
@@ -179,7 +207,7 @@ class Sum:
         if power < 0 and len(self.terms) != 1:
             raise ValueError(f"only a single element has a power {power}, and {self} is a sum")
         base, result = self.star if power < 0 else self, self.group.one
-        for bit in bin(abs(power))[2:]:
+        for bit in f"{abs(power):b}":
             result = result * result * (base if bit == "1" else 1)
         return result
 
@@ -250,7 +278,9 @@ def cyclic(n: int, name: str = "x") -> Group:
 
 
 def direct_product(*groups: Group) -> Group:
-    """The direct product. Element (g, h) of G x H has the number g * m + h, where m is the order of H.
+    """The direct product.
+
+    Element (g, h) of G x H has the number g * m + h, where m is the order of H.
 
     Generators keep their names; if two factors use the same name, they get numbers: x1, x2.
     """
@@ -274,26 +304,35 @@ def _distinct(names: list[tuple[str, int]]) -> dict[str, int]:
 def semidirect(normal: Group, other: Group, action: int | Callable[[Sum], Sum]) -> Group:
     """The semidirect product N x| H of two groups, where ``other`` is cyclic with the generator y.
 
-    ``action`` says what y does to the elements of ``normal``: y a y^-1 = action(a). A number k is short for a -> a^k.
-    Element (a, y^j) = a y^j has the number a * m + j, where m is the order of H.
+    ``action`` says what y does to the elements of ``normal``: y a y^-1 = action(a). A number k is
+    short for a -> a^k. Element (a, y^j) = a y^j has the number a * m + j, where m is the order of
+    H.
     """
     if len(other.names) != 1:
         raise ValueError("the second group must be cyclic, with one generator")
     n, m = normal.order, other.order
     step = np.array([_image(normal, action, a) for a in range(n)])
-    if (np.sort(step) != np.arange(n)).any() or (step[normal.table] != normal.table[np.ix_(step, step)]).any():
+    if (np.sort(step) != np.arange(n)).any() or (
+        step[normal.table] != normal.table[np.ix_(step, step)]
+    ).any():
         raise ValueError("this action is not an automorphism of the first group")
     y = next(iter(other.names.values()))
-    powers = np.empty((m, n), np.int64)  # powers[h] is the automorphism of the element h of the second group
+    # powers[h] is the automorphism of the element h of the second group
+    powers = np.empty((m, n), np.int64)
     h, automorphism = 0, np.arange(n)
     for _ in range(m):
         powers[h] = automorphism
         h, automorphism = int(other.table[h, y]), step[automorphism]
     if (automorphism != np.arange(n)).any():
-        raise ValueError(f"y^{m} = 1, but the action does not have the order {m}, or a divisor of it")
+        raise ValueError(
+            f"y^{m} = 1, but the action does not have the order {m}, or a divisor of it"
+        )
     a, i = np.divmod(np.arange(n * m), m)
     table = normal.table[a[:, None], powers[i][:, a]] * m + other.table[np.ix_(i, i)]
-    return Group(table, _distinct([(name, g * m) for name, g in normal.names.items()] + [*other.names.items()]))
+    return Group(
+        table,
+        _distinct([(name, g * m) for name, g in normal.names.items()] + [*other.names.items()]),
+    )
 
 
 def _image(group: Group, action: int | Callable[[Sum], Sum], a: int) -> int:
@@ -304,15 +343,19 @@ def _image(group: Group, action: int | Callable[[Sum], Sum], a: int) -> int:
 
 
 def dihedral(n: int) -> Group:
-    """The symmetries of a polygon with n corners, of order 2 n: r^n = s^2 = 1 and s r s = r^-1. Often called D_n, sometimes D_2n."""
+    """The symmetries of a polygon with n corners, of order 2 n: r^n = s^2 = 1 and s r s = r^-1.
+
+    Often called D_n, sometimes D_2n.
+    """
     return semidirect(cyclic(n, "r"), cyclic(2, "s"), -1)
 
 
 def permutation_group(generators: dict[str, Sequence[int]]) -> Group:
-    """The group that is generated by permutations: ``{"a": [1, 2, 0], "b": [1, 0, 2]}``, where a sends 0 to 1.
+    """The group that is generated by permutations: ``{"a": [1, 2, 0], "b": [1, 0, 2]}``, where a
+    sends 0 to 1.
 
-    The product a b applies b first. Elements are numbered in the order in which they are found: the identity, the generators,
-    products of two generators, and so on.
+    The product a b applies b first. Elements are numbered in the order in which they are found: the
+    identity, the generators, products of two generators, and so on.
     """
     given = {name: tuple(int(i) for i in p) for name, p in generators.items()}
     size = len(next(iter(given.values()), ()))
@@ -332,13 +375,18 @@ def permutation_group(generators: dict[str, Sequence[int]]) -> Group:
 
 
 def symmetric(n: int) -> Group:
-    """All permutations of n things, generated by a rotation r of all of them and an exchange s of the first two."""
+    """All permutations of n things, generated by a rotation r of all of them and an exchange s of
+    the first two.
+    """
     rotation, exchange = [*range(1, _positive(n, "n")), 0], [1, 0, *range(2, n)] if n > 1 else [0]
     return permutation_group({"r": rotation, "s": exchange})
 
 
 def alternating(n: int) -> Group:
-    """All even permutations of n things. The generators are the rotations (0 1 i) of three of them."""
+    """All even permutations of n things.
+
+    The generators are the rotations (0 1 i) of three of them.
+    """
     if _positive(n, "n") < 3:
         raise ValueError("n must be at least 3")
     rotations = {f"a{i - 1}": [1, i, *range(2, i), 0, *range(i + 1, n)] for i in range(2, n)}
@@ -348,9 +396,12 @@ def alternating(n: int) -> Group:
 def all_words(order: Sequence[int]) -> list[tuple[int, ...]]:
     """The exponents (e1, e2, ...) with 0 <= ei < order[i], sorted by their sum and then as words.
 
-    This is how GAP sorts the elements f1^e1 f2^e2 ... of a group that is given by a polycyclic presentation, such as
-    ``SmallGroup(60, 11)``, and papers quote these positions.
+    This is how GAP sorts the elements f1^e1 f2^e2 ... of a group that is given by a polycyclic
+    presentation, such as ``SmallGroup(60, 11)``, and papers quote these positions.
     """
-    letters = [tuple(i for i, e in enumerate(exponents) for _ in range(e)) for exponents in product(*map(range, order))]
+    letters = [
+        tuple(i for i, e in enumerate(exponents) for _ in range(e))
+        for exponents in product(*map(range, order))
+    ]
     words = sorted(letters, key=lambda word: (len(word), word))
     return [tuple(word.count(i) for i in range(len(order))) for word in words]

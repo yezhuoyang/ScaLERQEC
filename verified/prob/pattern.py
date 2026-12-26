@@ -1,17 +1,22 @@
 """Does the compiled code compute the functions that the theorems are about?
 
-`chunk_code` (Code.lean), `LongSampler.chunk_code` (Window.lean), `EventSampler.sample_code` and `EventSampler.render_code` say
-that the output of the C++ classes `Sampler` and `EventSampler` is a certain function of the words of the random generator. They
-assume that sampler.cpp arranges its tables and calls as the structures in these files describe. This script tests that
-assumption. It evaluates the functions in plain Python from their definitions in Lean, for a given fault table, and compares the
-result bit for bit with what the compiled classes return. Rows are integers here, and every column is XORed into a whole row.
-The alias tables come from the engine; `epsilon.py` measures their errors.
+`chunk_code` (Code.lean), `LongSampler.chunk_code` (Window.lean), `EventSampler.sample_code` and
+`EventSampler.render_code` say that the output of the C++ classes `Sampler` and `EventSampler` is a
+certain function of the words of the random generator. They assume that sampler.cpp arranges its
+tables and calls as the structures in these files describe. This script tests that assumption. It
+evaluates the functions in plain Python from their definitions in Lean, for a given fault table, and
+compares the result bit for bit with what the compiled classes return. Rows are integers here, and
+every column is XORed into a whole row. The alias tables come from the engine; `epsilon.py` measures
+their errors.
 
 usage: python pattern.py     (fault tables of all kinds; takes a few seconds; tests/test_engine/test_pattern.py runs them too)
 """
+
+import itertools
 from bisect import bisect_left
 
 import numpy as np
+
 from scalerqec import _engine
 
 M = 2**64 - 1
@@ -22,7 +27,9 @@ TABLES = {  # arguments of `random_table`
     "several words and blocks": dict(detectors=700, observables=3, columns=5000, rate=0.001),
     "groups": dict(detectors=130, observables=2, columns=300, groups=30),
     "coins": dict(detectors=90, observables=8, columns=30, coins=30, constant=9),
-    "everything": dict(detectors=300, observables=2, columns=3000, groups=100, coins=5, constant=40),
+    "everything": dict(
+        detectors=300, observables=2, columns=3000, groups=100, coins=5, constant=40
+    ),
     "constant only": dict(detectors=5000, observables=1, columns=0, constant=3),
     "long, but with groups": dict(detectors=5000, observables=2, columns=300, groups=9),
     "long": dict(detectors=5005, observables=70, columns=3000),
@@ -30,10 +37,16 @@ TABLES = {  # arguments of `random_table`
     "long, period 3 words": dict(detectors=192 * 40, observables=3, columns=90, periods=40),
     "long, period 20 words": dict(detectors=1280 * 9, observables=3, columns=600, periods=9),
     "long, period 40 words": dict(detectors=2560 * 4, observables=1, columns=900, periods=4),
-    "long, another rate": dict(detectors=192 * 40, observables=3, columns=90, periods=40, odd="rate"),
+    "long, another rate": dict(
+        detectors=192 * 40, observables=3, columns=90, periods=40, odd="rate"
+    ),
     "long, another bit": dict(detectors=192 * 40, observables=3, columns=90, periods=40, odd="bit"),
-    "long, another word": dict(detectors=192 * 40, observables=3, columns=90, periods=40, odd="word"),
-    "long, another observable": dict(detectors=192 * 40, observables=64, columns=90, periods=40, odd="observable"),
+    "long, another word": dict(
+        detectors=192 * 40, observables=3, columns=90, periods=40, odd="word"
+    ),
+    "long, another observable": dict(
+        detectors=192 * 40, observables=64, columns=90, periods=40, odd="observable"
+    ),
 }
 
 
@@ -74,7 +87,9 @@ class Table:
 
 
 class Columns:
-    """A fault table with its columns, coins and constant flips as integers that are XORed into rows."""
+    """A fault table with its columns, coins and constant flips as integers that are XORed into
+    rows.
+    """
 
     def __init__(self, t, layout):
         self.words, self.body = layout.words, layout.det_bytes // 8
@@ -86,7 +101,7 @@ class Columns:
             return x
 
         def rows(start, bits):
-            return [row(bits[a:b]) for a, b in zip(start, start[1:])]
+            return [row(bits[a:b]) for a, b in itertools.pairwise(start)]
 
         detectors = t.detectors
         self.columns = rows(t.start.tolist(), t.bits.tolist())
@@ -101,29 +116,53 @@ class Columns:
         self.coins = [basis[p] for p in sorted(basis)]
 
     def steps(self):
-        """The number of words from one step to the next, the width of the window (both without the words behind the body), and for
-        every step its blocks: the numbers of their columns. The law does not depend on their arrangement, but the bits do. So this
-        follows the constructor of `Sampler` in sampler.cpp."""
+        """The number of words from one step to the next, the width of the window (both without the
+        words behind the body), and for every step its blocks: the numbers of their columns. The law
+        does not depend on their arrangement, but the bits do. So this follows the constructor of
+        `Sampler` in sampler.cpp.
+        """
         single, span = [], 0  # first word, number of words, column
         inside = (1 << 64 * self.body) - 1
         for c, (x, rate, group) in enumerate(zip(self.columns, self.rate, self.group)):
             if rate and not group and x:
                 y = x & inside
-                first, last = ((y & -y).bit_length() - 1) // 64 if y else 0, max(0, y.bit_length() - 1) // 64
-                single.append((first, np.count_nonzero(np.frombuffer(x.to_bytes(8 * self.words, "little"), np.uint64)), c))
+                first, last = (
+                    ((y & -y).bit_length() - 1) // 64 if y else 0,
+                    max(0, y.bit_length() - 1) // 64,
+                )
+                single.append(
+                    (
+                        first,
+                        np.count_nonzero(
+                            np.frombuffer(x.to_bytes(8 * self.words, "little"), np.uint64)
+                        ),
+                        c,
+                    )
+                )
                 span = max(span, last - first)
         single.sort()
 
         def step(w, n):  # the columns that begin in the words w .. w+n-1
-            return [(size, c) for _, size, c in single[bisect_left(single, (w,)) : bisect_left(single, (w + n,))]]
+            return [
+                (size, c)
+                for _, size, c in single[bisect_left(single, (w,)) : bisect_left(single, (w + n,))]
+            ]
 
         def moved(w, n):  # the same as far as another step can be equal
-            return [(size, self.rate[c], (self.columns[c] & inside) >> 64 * w, self.columns[c] >> 64 * self.body)
-                    for size, c in step(w, n)]
+            return [
+                (
+                    size,
+                    self.rate[c],
+                    (self.columns[c] & inside) >> 64 * w,
+                    self.columns[c] >> 64 * self.body,
+                )
+                for size, c in step(w, n)
+            ]
 
         size = max(1, self.body)  # `step_`; 16 is `kStep`, 2048 is `kBlockColumns`
         grouped = any(r and g for r, g in zip(self.rate, self.group))
-        if 3 * (16 + span) <= self.words and not (grouped or self.coins or self.constant):  # long rows
+        # long rows
+        if 3 * (16 + span) <= self.words and not (grouped or self.coins or self.constant):
             middle = moved(self.body // 2, 16)
             period = next((p for p in range(1, 33) if moved(self.body // 2 + p, 16) == middle), 1)
             size = -(-16 // period) * period
@@ -174,7 +213,10 @@ def sampler_pattern(t, shots, r):
     rows = [0] * shots
     for block in t.blocks():
         rates = [t.rate[c] for c in block]
-        count, event = Table(_engine.poisson_table(total(rates) * shots)), Table(_engine.alias_table(rates))
+        count, event = (
+            Table(_engine.poisson_table(total(rates) * shots)),
+            Table(_engine.alias_table(rates)),
+        )
         for _ in range(count.pick(next(r))):
             x = next(r)
             rows[x >> 40 & shots - 1] ^= t.columns[block[event.pick(x)]]
@@ -210,7 +252,10 @@ def integers(rows):
 
 
 def check(table, seed=2**63 + 5):
-    """Compares the chunks 3 and 4, which one thread computes one after the other. The last one is not used to its end."""
+    """Compares the chunks 3 and 4, which one thread computes one after the other.
+
+    The last one is not used to its end.
+    """
     sampler = _engine.Sampler(table)
     t, n = Columns(table, sampler.layout), sampler.chunk_shots
     want = [row for chunk in (3, 4) for row in sampler_pattern(t, n, random_words(seed, 1, chunk))]
@@ -219,7 +264,9 @@ def check(table, seed=2**63 + 5):
 
 
 def check_events(table, seed=7):
-    """The same for two chunks of `EventSampler`, whose events are drawn by `sample`, and then given to `render`."""
+    """The same for two chunks of `EventSampler`, whose events are drawn by `sample`, and then given
+    to `render`.
+    """
     sampler = _engine.EventSampler(table)
     t = Columns(table, sampler.layout)
     counts = _engine.poisson_counts(sampler.total_rate, 1500, seed)
@@ -234,16 +281,35 @@ def check_events(table, seed=7):
     assert events.tolist() == sum(drawn, [])
 
 
-def random_table(detectors, observables, columns, groups=0, coins=0, constant=0, periods=1, rate=0.01, odd=None, seed=1):
-    """Columns with up to five detectors within 90, and sometimes an observable. They are repeated in every period, but one
-    column, far from the middle, may have another rate or one bit more, or the bits of its last word are one word later, or they
-    are observables."""
+def random_table(
+    detectors,
+    observables,
+    columns,
+    groups=0,
+    coins=0,
+    constant=0,
+    periods=1,
+    rate=0.01,
+    odd=None,
+    seed=1,
+):
+    """Columns with up to five detectors within 90, and sometimes an observable.
+
+    They are repeated in every period, but one column, far from the middle, may have another rate or
+    one bit more, or the bits of its last word are one word later, or they are observables.
+    """
     rng = np.random.default_rng(seed)
     period = detectors // periods
 
     def sets(count):
         near = rng.integers(0, max(1, period), (count, 1)) + rng.integers(0, 90, (count, 5))
-        return list(zip(near, rng.integers(0, 6, count), rng.integers(detectors, detectors + observables, count)))
+        return list(
+            zip(
+                near,
+                rng.integers(0, 6, count),
+                rng.integers(detectors, detectors + observables, count),
+            )
+        )
 
     def shifted(x, n, observable, by):
         return [b for b in (x[:n] + by).tolist() if b < detectors] + [observable] * (n // 4)
@@ -252,11 +318,17 @@ def random_table(detectors, observables, columns, groups=0, coins=0, constant=0,
         return np.append(0, np.cumsum([len(x) for x in s])), np.array(sum(s, []), np.uint32)
 
     one, rates = sets(columns), rng.exponential(rate, columns) * (rng.random(columns) < 0.95)
-    all_, rates = [shifted(*x, p * period) for p in range(periods) for x in one], np.tile(rates, periods)
+    all_, rates = (
+        [shifted(*x, p * period) for p in range(periods) for x in one],
+        np.tile(rates, periods),
+    )
     if odd:  # a column that touches two words of detectors and no observable
         last = [max(x, default=0) // 64 for x in all_]
-        c = next(c for c in range(3 * len(all_) // 4, len(all_))
-                 if rates[c] and len({b // 64 for b in all_[c]}) == 2 and 64 * last[c] < detectors)
+        c = next(
+            c
+            for c in range(3 * len(all_) // 4, len(all_))
+            if rates[c] and len({b // 64 for b in all_[c]}) == 2 and 64 * last[c] < detectors
+        )
         last = last[c]
         if odd == "rate":
             rates[c] *= 2  # enough to change what a chunk draws
@@ -266,8 +338,15 @@ def random_table(detectors, observables, columns, groups=0, coins=0, constant=0,
             by = 64 if odd == "word" else detectors - 64 * last
             all_[c] = [b + by * (b // 64 == last) for b in all_[c]]
     group = np.where(rng.random(len(all_)) < 0.3, rng.integers(0, groups + 1, len(all_)), 0)
-    return _engine.FaultTable(detectors, observables, *pack(all_), rates, group, *pack([shifted(*x, 0) for x in sets(coins)]),
-                              rng.integers(0, detectors + observables, constant))
+    return _engine.FaultTable(
+        detectors,
+        observables,
+        *pack(all_),
+        rates,
+        group,
+        *pack([shifted(*x, 0) for x in sets(coins)]),
+        rng.integers(0, detectors + observables, constant),
+    )
 
 
 def main():
@@ -275,7 +354,10 @@ def main():
         table = random_table(**shape)
         sampler = check(table)
         check_events(table)
-        print(f"{name}: equal ({sampler.blocks} blocks, {sampler.steps} steps, {sampler.chunk_shots} shots per chunk)")
+        print(
+            f"{name}: equal ({sampler.blocks} blocks, {sampler.steps} steps, {sampler.chunk_shots} "
+            "shots per chunk)"
+        )
 
 
 if __name__ == "__main__":

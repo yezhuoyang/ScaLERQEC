@@ -1,9 +1,13 @@
-"""Exact answers for small circuits, to test `LinearNoiseModel` against. Nothing here uses its code.
+"""Exact answers for small circuits, to test `LinearNoiseModel` against.
 
-* `exact_joint`: seven kinds of Pauli noise on the data qubits of small codes, with perfect encoding and perfect
-  measurements (except in the family "readout"). The probabilities follow from which Paulis commute; no simulator is used.
-* `output_distribution`: any circuit with up to about 20 detectors and observables, if its noise consists of depolarizing
-  channels and independent flips. The probabilities follow from Stim's detector error model.
+Nothing here uses its code.
+
+* `exact_joint`: seven kinds of Pauli noise on the data qubits of small codes, with perfect encoding
+  and perfect measurements (except in the family "readout"). The probabilities follow from which
+  Paulis commute; no simulator is used.
+* `output_distribution`: any circuit with up to about 20 detectors and observables, if its noise
+  consists of depolarizing channels and independent flips. The probabilities follow from Stim's
+  detector error model.
 """
 
 import math
@@ -34,7 +38,16 @@ SPECS = {
         "XXXXXXIII",
         "XXXIIIXXX",
     ],
-    "surface": ["XXIXXIIII", "IIIIXXIXX", "IXXIIIIII", "IIIIIIXXI", "IZZIZZIII", "IIIZZIZZI", "ZIIZIIIII", "IIIIIZIIZ"],
+    "surface": [
+        "XXIXXIIII",
+        "IIIIXXIXX",
+        "IXXIIIIII",
+        "IIIIIIXXI",
+        "IZZIZZIII",
+        "IIIZZIZZI",
+        "ZIIZIIIII",
+        "IIIIIZIIZ",
+    ],
 }
 
 
@@ -131,9 +144,7 @@ def channels(n, family):
             rates = np.full(15, 0.01)
             rates[4] += 0.2
             rates[14] += 0.65
-            result.append(
-                Channel("PAULI_CHANNEL_2", [q, q + 1], (scale * rates).tolist(), pairs)
-            )
+            result.append(Channel("PAULI_CHANNEL_2", [q, q + 1], (scale * rates).tolist(), pairs))
         elif family == "correlated_else":
             result.append(
                 Channel(
@@ -147,8 +158,10 @@ def channels(n, family):
 
 
 def exact_joint(name, family, p, *, second_moment_reference=None):
-    """Probabilities, shape (Pauli weights, patterns), with the stabilizers in the low bits of a pattern and the logical
-    operator in the highest one. With `second_moment_reference`, instead, the sum of P_p(h)^2 / P_reference(h) over the histories h."""
+    """Probabilities, shape (Pauli weights, patterns), with the stabilizers in the low bits of a
+    pattern and the logical operator in the highest one. With `second_moment_reference`, instead,
+    the sum of P_p(h)^2 / P_reference(h) over the histories h.
+    """
     stabs, logical = code_spec(name)
     checks = stabs + [logical]
     n = len(logical)
@@ -164,9 +177,7 @@ def exact_joint(name, family, p, *, second_moment_reference=None):
         if second_moment_reference is not None:
             probabilities = [
                 a * a / b if b else 0.0
-                for a, b in zip(
-                    probabilities, channel.probabilities(second_moment_reference)
-                )
+                for a, b in zip(probabilities, channel.probabilities(second_moment_reference))
             ]
         factors.append((probabilities, outcomes))
     if family == "readout":
@@ -187,9 +198,7 @@ def exact_joint(name, family, p, *, second_moment_reference=None):
     for probabilities, outcomes in factors:
         next_mass = np.zeros((len(mass) + max(w for w, _ in outcomes), size))
         for probability, (weight, effect) in zip(probabilities, outcomes):
-            next_mass[weight : weight + len(mass)] += (
-                probability * mass[:, indices ^ effect]
-            )
+            next_mass[weight : weight + len(mass)] += probability * mass[:, indices ^ effect]
         mass = next_mass
     return mass
 
@@ -214,13 +223,13 @@ class LookupDecoder:
 
 
 def exact_profile_variance(name, family, p, reference_p, shots_per_weight):
-    """The true variance of the estimate from `sample_profile`, including failures that a profile happens not to see."""
+    """The true variance of the estimate from `sample_profile`, including failures that a profile
+    happens not to see.
+    """
     reference = exact_joint(name, family, reference_p)
     decoder = LookupDecoder(reference)
     target_failures = decoder.failure_mass(exact_joint(name, family, p))
-    second = decoder.failure_mass(
-        exact_joint(name, family, p, second_moment_reference=reference_p)
-    )
+    second = decoder.failure_mass(exact_joint(name, family, p, second_moment_reference=reference_p))
     variance = reference.sum(axis=1) * second - target_failures**2
     return float(np.maximum(0.0, variance).sum() / shots_per_weight)
 
@@ -229,9 +238,7 @@ def circuit_at(name, family, p):
     stabs, logical = code_spec(name)
     checks = stabs + [logical]
     n = len(logical)
-    encoder = stim.Tableau.from_stabilizers(
-        [stim.PauliString(s) for s in checks]
-    ).to_circuit()
+    encoder = stim.Tableau.from_stabilizers([stim.PauliString(s) for s in checks]).to_circuit()
     circuit = stim.Circuit()
     circuit.append("R", range(n))
     circuit += encoder
@@ -255,16 +262,19 @@ def circuit_at(name, family, p):
 def output_distribution(circuit):
     """The probability of every pattern of detectors (the low bits) and observables (the high bits).
 
-    A depolarizing channel or a flip is equivalent to independent errors, and Stim's error model lists them without
-    an approximation (it refuses other channels). Independent errors add modulo 2. So the Walsh transform of the
-    distribution, the sum of P(x) (-1)^|x & t| over x, is the product of 1 - 2p over the errors that t sees.
+    A depolarizing channel or a flip is equivalent to independent errors, and Stim's error model
+    lists them without an approximation (it refuses other channels). Independent errors add modulo
+    2. So the Walsh transform of the distribution, the sum of P(x) (-1)^|x & t| over x, is the
+    product of 1 - 2p over the errors that t sees.
     """
     n = circuit.num_detectors
     pattern = np.arange(1 << (n + circuit.num_observables))
     values = np.ones(len(pattern))
     for error in circuit.detector_error_model().flattened():
         if error.type == "error":
-            flips = sum(1 << (t.val + n * t.is_logical_observable_id()) for t in error.targets_copy())
+            flips = sum(
+                1 << (t.val + n * t.is_logical_observable_id()) for t in error.targets_copy()
+            )
             values[np.bitwise_count(pattern & flips) % 2 == 1] *= 1 - 2 * error.args_copy()[0]
     for bit in range(n + circuit.num_observables):  # transform back
         a, b = values.reshape(-1, 2, 1 << bit).transpose(1, 0, 2)

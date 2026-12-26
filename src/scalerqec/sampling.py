@@ -4,8 +4,8 @@
     det, obs = model.sample(1_000_000, seed=1)      # bit-packed, as from Stim with bit_packed=True
 
 The circuit may contain any noise that Stim knows. It is compiled once into a *fault table*: every
-independent fault becomes a set of flipped detectors and observables that is applied N times, where N is
-a Poisson number. Only the parity of N matters, and a Poisson variable is odd with probability
+independent fault becomes a set of flipped detectors and observables that is applied N times, where
+N is a Poisson number. Only the parity of N matters, and a Poisson variable is odd with probability
 (1 - exp(-2 * rate)) / 2, so rate = -log(1 - 2p) / 2 reproduces a fault of probability p exactly.
 """
 
@@ -24,15 +24,23 @@ import stim
 from . import _engine
 
 CircuitLike: TypeAlias = stim.Circuit | str | os.PathLike[str]
-# A stim.Circuit cannot have T gates, so it has S gates with the tag "T" in their place, as in other simulators. A tag can have more words.
+# A stim.Circuit cannot have T gates, so it has S gates with the tag "T" in their place, as in other
+# simulators. A tag can have more words.
 TAGGED = re.compile(r"(?mi)^(\s*)(?:S|SQRT_Z)(_DAG)?\[T(?: ([^\]]*))?\]")
 PLAIN = re.compile(r"(?m)^(\s*)T(_DAG)?(?:\[([^\]]*)\])?(?=\s)")
 
 
 def circuit_text(circuit: CircuitLike) -> str:
-    """The text of a circuit given as a stim.Circuit, as text, or as the path of a file. ``S[T]`` in it becomes ``T``."""
+    """The text of a circuit given as a stim.Circuit, as text, or as the path of a file.
+
+    ``S[T]`` in it becomes ``T``.
+    """
     text = _written(circuit)
-    return TAGGED.sub(lambda m: f"{m[1]}T{m[2] or ''}" + f"[{m[3]}]" * bool(m[3]), text) if "[T" in text or "[t" in text else text
+    return (
+        TAGGED.sub(lambda m: f"{m[1]}T{m[2] or ''}" + f"[{m[3]}]" * bool(m[3]), text)
+        if "[T" in text or "[t" in text
+        else text
+    )
 
 
 def for_stim(text: str) -> str:
@@ -44,13 +52,17 @@ def _written(circuit: CircuitLike) -> str:
     if isinstance(circuit, stim.Circuit):
         return "\n".join(_lines(circuit))
     if not isinstance(circuit, (str, os.PathLike)):
-        raise TypeError(f"expected a stim.Circuit, the text of a circuit or a path, not {type(circuit).__name__}")
+        raise TypeError(
+            "expected a stim.Circuit, the text of a circuit or a path, not "
+            f"{type(circuit).__name__}"
+        )
     if isinstance(circuit, str) and ("\n" in circuit or not os.path.isfile(circuit)):
         if "\n" not in circuit and not re.match(r"\s*(#|$|\w+([\s\[(]|$))", circuit):
             raise FileNotFoundError(f"no such file, and not a circuit either: {circuit!r}")
         return circuit
     with open(circuit, "rb") as file:
-        wide = file.read(2) in (b"\xff\xfe", b"\xfe\xff")  # `stim gen ... > file` in the Windows PowerShell writes UTF-16
+        # `stim gen ... > file` in the Windows PowerShell writes UTF-16
+        wide = file.read(2) in (b"\xff\xfe", b"\xfe\xff")
     with open(circuit, encoding="utf-16" if wide else "utf-8-sig") as file:
         return file.read()
 
@@ -65,7 +77,7 @@ def _lines(circuit: stim.Circuit) -> Iterator[str]:
             continue
         line, args = str(instruction), instruction.gate_args_copy()
         if args:  # targets contain no parentheses, so the last pair holds the arguments
-            line = f"{line[:line.rindex('(')]}({', '.join(map(repr, args))}){line[line.rindex(')') + 1:]}"
+            line = f"{line[: line.rindex('(')]}({', '.join(map(repr, args))}){line[line.rindex(')') + 1 :]}"
         yield line
 
 
@@ -79,8 +91,8 @@ def _checked(name: str, value: int, limit: int = 2**64) -> int:
 class FaultModel:
     """The faults of a noisy Clifford circuit, and samplers for them.
 
-    Flips are relative to the noiseless circuit, as in Stim's detector samplers. Shots depend only on
-    `seed` and their position, not on the number of threads (0: as many as pay off).
+    Flips are relative to the noiseless circuit, as in Stim's detector samplers. Shots depend only
+    on `seed` and their position, not on the number of threads (0: as many as pay off).
     """
 
     def __init__(self, circuit: CircuitLike):
@@ -111,39 +123,55 @@ class FaultModel:
     ) -> tuple[np.ndarray, np.ndarray]:
         """Bit-packed detector and observable flips, one row of bytes per shot (lowest bit first).
 
-        Shots first ... first + shots - 1 of the stream `seed`; `first` must be a multiple of `chunk_shots`.
-        Without a seed, every call gives fresh shots. `out` are arrays to be filled and returned, for example
-        those of the previous batch: to get new memory for a large batch can take longer than to sample it.
+        Shots first ... first + shots - 1 of the stream `seed`; `first` must be a multiple of
+        `chunk_shots`. Without a seed, every call gives fresh shots. `out` are arrays to be filled
+        and returned, for example those of the previous batch: to get new memory for a large batch
+        can take longer than to sample it.
         """
         seed = secrets.randbits(64) if seed is None else _checked("seed", seed)
-        return self.sampler.bytes(_checked("shots", shots), seed, _checked("first", first), _checked("threads", threads, 2**16), *out)
+        return self.sampler.bytes(
+            _checked("shots", shots),
+            seed,
+            _checked("first", first),
+            _checked("threads", threads, 2**16),
+            *out,
+        )
 
     @property
     def chunk_shots(self) -> int:
         return self.sampler.chunk_shots
 
     def split(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """The bit-packed detectors and observables of rows of 64-bit words from a sampler of this model."""
+        """The bit-packed detectors and observables of rows of 64-bit words from a sampler of this
+        model.
+        """
         layout = self.sampler.layout
         data = np.ascontiguousarray(rows).view(np.uint8).reshape(len(rows), 8 * layout.words)
-        return data[:, : layout.det_bytes], data[:, layout.det_bytes : layout.det_bytes + layout.obs_bytes]
+        return data[:, : layout.det_bytes], data[
+            :, layout.det_bytes : layout.det_bytes + layout.obs_bytes
+        ]
 
 
 class CompiledDetectorSampler:
     """Drop-in replacement for the object that stim.Circuit.compile_detector_sampler returns.
 
-    `sample` has the options and output formats of Stim's method. The other methods of Stim's object are
-    missing: write files with stim.write_shot_data_file.
+    `sample` has the options and output formats of Stim's method. The other methods of Stim's object
+    are missing: write files with stim.write_shot_data_file.
     """
 
-    def __init__(self, circuit: CircuitLike | FaultModel, *, seed: int | None = None, threads: int = 0):
+    def __init__(
+        self, circuit: CircuitLike | FaultModel, *, seed: int | None = None, threads: int = 0
+    ):
         self.model = circuit if isinstance(circuit, FaultModel) else FaultModel(circuit)
         self._seed = secrets.randbits(64) if seed is None else _checked("seed", seed)
         self._threads = threads
         self._next = 0
 
     def __reduce__(self):  # as in Stim
-        raise TypeError("a copy of a sampler would repeat the same shots; send the circuit or its FaultModel, and another seed")
+        raise TypeError(
+            "a copy of a sampler would repeat the same shots; send the circuit or its FaultModel, "
+            "and another seed"
+        )
 
     def sample(
         self,
@@ -158,30 +186,56 @@ class CompiledDetectorSampler:
     ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
         """Fresh shots at every call, in the formats of Stim's method of the same name.
 
-        A row holds one shot: the detectors, preceded or followed by the observables if asked for. With
-        bit_packed=True it is a row of bytes, lowest bit first. separate_observables=True returns the
-        observables as a second array. dets_out and obs_out are arrays to be filled and returned.
+        A row holds one shot: the detectors, preceded or followed by the observables if asked for.
+        With bit_packed=True it is a row of bytes, lowest bit first. separate_observables=True
+        returns the observables as a second array. dets_out and obs_out are arrays to be filled and
+        returned.
         """
         if separate_observables and (prepend_observables or append_observables):
-            raise ValueError("separate_observables=True excludes prepend_observables=True and append_observables=True")
+            raise ValueError(
+                "separate_observables=True excludes prepend_observables=True and "
+                "append_observables=True"
+            )
         model = self.model
-        layout, direct = model.sampler.layout, bit_packed and not (prepend_observables or append_observables)
-        out = (_filled(direct, dets_out, (shots, layout.det_bytes)), _filled(direct, obs_out, (shots, layout.obs_bytes)))
+        layout, direct = (
+            model.sampler.layout,
+            bit_packed and not (prepend_observables or append_observables),
+        )
+        out = (
+            _filled(direct, dets_out, (shots, layout.det_bytes)),
+            _filled(direct, obs_out, (shots, layout.obs_bytes)),
+        )
         det, obs = model.sample(shots, self._seed, self._next, self._threads, out)
         self._next += -(-len(det) // model.chunk_shots) * model.chunk_shots
         if prepend_observables or append_observables or not bit_packed:
             flips = [unpack(det, model.num_detectors)]
             others = unpack(obs, model.num_observables)
-            bits = np.concatenate([others] * bool(prepend_observables) + flips + [others] * bool(append_observables), axis=1)
-            det, obs = (np.packbits(bits, axis=1, bitorder="little"), obs) if bit_packed else (bits, others)
+            bits = np.concatenate(
+                [others] * bool(prepend_observables) + flips + [others] * bool(append_observables),
+                axis=1,
+            )
+            det, obs = (
+                (np.packbits(bits, axis=1, bitorder="little"), obs)
+                if bit_packed
+                else (bits, others)
+            )
         det = _store("dets_out", dets_out, det)
         obs = _store("obs_out", obs_out, obs)
         return (det, obs) if separate_observables else det
 
 
 def _filled(direct: bool, out: np.ndarray | None, shape: tuple[int, int]) -> np.ndarray | None:
-    """`out`, if the engine can write its bytes there. Otherwise the results are copied by _store, which also checks `out`."""
-    fits = direct and isinstance(out, np.ndarray) and out.dtype == np.uint8 and out.shape == shape and out.flags.carray
+    """`out`, if the engine can write its bytes there.
+
+    Otherwise the results are copied by _store, which also checks `out`.
+    """
+    fits = (
+        direct
+        and isinstance(out, np.ndarray)
+        and out.dtype == np.uint8
+        and out.shape == shape
+        and out.flags.carray
+    )
     return out if fits else None
 
 
@@ -189,7 +243,9 @@ def _store(name: str, out: np.ndarray | None, values: np.ndarray) -> np.ndarray:
     if out is None or out is values:
         return values
     if not isinstance(out, np.ndarray) or out.dtype != values.dtype or out.shape != values.shape:
-        raise ValueError(f"{name} must be a numpy array of type {values.dtype} and shape {values.shape}")
+        raise ValueError(
+            f"{name} must be a numpy array of type {values.dtype} and shape {values.shape}"
+        )
     out[...] = values
     return out
 

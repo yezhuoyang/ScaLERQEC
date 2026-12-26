@@ -1,4 +1,6 @@
-"""Surface and hypergraph product codes with many kinds of noise, for the tests and for general_noise_validation.py."""
+"""Surface and hypergraph product codes with many kinds of noise, for the tests and for
+general_noise_validation.py.
+"""
 
 from functools import cache
 
@@ -22,9 +24,7 @@ def channel(circuit, targets, p, family, index, *, pair=False):
             fractions[14] += 0.65
             circuit.append("PAULI_CHANNEL_2", targets, fractions * scale * p)
         else:
-            circuit.append(
-                "PAULI_CHANNEL_1", targets, np.array([0.025, 0.025, 0.95]) * scale * p
-            )
+            circuit.append("PAULI_CHANNEL_1", targets, np.array([0.025, 0.025, 0.95]) * scale * p)
     elif family == "correlated_else":
         if pair:
             circuit.append("E", [stim.target_x(q) for q in targets], 0.8 * scale * p)
@@ -109,9 +109,7 @@ def kernel(matrix):
 @cache
 def hgp_matrices(n):
     if n == 58:
-        h = np.array(
-            [[(j >> i) & 1 for j in range(1, 8)] for i in range(3)], dtype=np.uint8
-        )
+        h = np.array([[(j >> i) & 1 for j in range(1, 8)] for i in range(3)], dtype=np.uint8)
     else:
         m = {180: 6, 245: 7}[n]
         rng = np.random.default_rng(260916 + m)
@@ -127,9 +125,7 @@ def hgp_matrices(n):
             if len(np.unique(h.T, axis=0)) == 2 * m and len(gf2_rref(h)[1]) == m:
                 break
         else:
-            raise RuntimeError(
-                "Could not generate the declared regular classical code."
-            )
+            raise RuntimeError("Could not generate the declared regular classical code.")
     m, q = h.shape
     hx = np.column_stack(
         [np.kron(h, np.eye(q, dtype=np.uint8)), np.kron(np.eye(m, dtype=np.uint8), h.T)]
@@ -163,8 +159,7 @@ def hgp_ideal(n):
     _, hx, hz, lz = hgp_matrices(n)
     checks = [stim.PauliString("".join("X" if v else "I" for v in row)) for row in hx]
     checks += [
-        stim.PauliString("".join("Z" if v else "I" for v in row))
-        for row in np.vstack([hz, lz])
+        stim.PauliString("".join("Z" if v else "I" for v in row)) for row in np.vstack([hz, lz])
     ]
     c = stim.Circuit()
     c.append("R", range(n))
@@ -197,6 +192,8 @@ def make_circuit(spec, p):
                 channel(c, [q, q + 1], p, spec["noise"], q, pair=True)
         return c + after
     ideal = stim.Circuit.generated(
-        f"surface_code:rotated_memory_{spec['basis']}", distance=spec["distance"], rounds=spec["rounds"]
+        f"surface_code:rotated_memory_{spec['basis']}",
+        distance=spec["distance"],
+        rounds=spec["rounds"],
     )
     return circuit_noise(ideal, p, spec["noise"])

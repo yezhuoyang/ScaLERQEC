@@ -1,7 +1,9 @@
-"""Two files that version 1.1.0 wrote (base64), and what it said about them itself after reading them again.
+"""Two files that version 1.1.0 wrote (base64), and what it said about them itself after reading
+them again.
 
-The circuit has two rates that differ only by rounding (0.001 + 0.008 + 0.091 and 0.1), one that is larger, and one
-rate 0: that version kept a column for each of them. 25 shots for each of the Pauli weights 0, ..., 3, seed 7.
+The circuit has two rates that differ only by rounding (0.001 + 0.008 + 0.091 and 0.1), one that is
+larger, and one rate 0: that version kept a column for each of them. 25 shots for each of the Pauli
+weights 0, ..., 3, seed 7.
 """
 
 PROFILE = """
@@ -37,10 +39,17 @@ gAFYAgAAYWN0aXZlLm5weVBLAQItAC0AAAAIAAAAIQBN51SaiQAAAFgDAAAKAAAAAAAAAAAAAACAAeMC
 AGxvZ19jb2VmZmljaWVudHMubnB5UEsFBgAAAAAFAAUAIwEAAG4EAAAAAA==
 """
 
-# p, logical error rate, standard error, probability of the weights above 3, smallest effective number of samples
+# p, logical error rate, standard error, probability of the weights above 3, smallest effective
+# number of samples
 CURVE = [
     (0.0, 0.0, 0.0, 0.0, 22.0),
-    (0.0001, 1.0422991050911326e-05, 1.029895874392626e-05, 2.8413735084118735e-12, 1.0367052332335163),
+    (
+        0.0001,
+        1.0422991050911326e-05,
+        1.029895874392626e-05,
+        2.8413735084118735e-12,
+        1.0367052332335163,
+    ),
     (0.03, 0.012126126444701367, 0.0039540041368222026, 8.692725260130046e-05, 16.52876776459741),
     (0.1, 0.08308745531289602, 0.023061928743010968, 0.003871570208, 25.0),
     (0.7, 0.024378125200556863, 0.008489408501167963, 0.8445150956480002, 5.912172192354226),

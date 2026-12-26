@@ -1,11 +1,13 @@
-"""The threshold of the toric code with minimum-weight matching (Wang, Harrington and Preskill 2003).
+"""The threshold of the toric code with minimum-weight matching (Wang, Harrington and Preskill
+2003).
 
-Reproduced: the failure probabilities behind the 10.31 % (perfect syndromes) and the 2.93 % (syndromes as noisy as the data).
-A failure is a logical error of either of the two logical qubits, and in the second case also an error chain around the time
-direction, which is periodic in this paper: the experiment has neither a beginning nor an end.
+Reproduced: the failure probabilities behind the 10.31 % (perfect syndromes) and the 2.93 %
+(syndromes as noisy as the data). A failure is a logical error of either of the two logical qubits,
+and in the second case also an error chain around the time direction, which is periodic in this
+paper: the experiment has neither a beginning nor an end.
 
-Among several matchings of minimum weight the authors choose "at random". Matching programs choose in ways of their own, which
-changes the numbers by about 1 % for the smallest codes.
+Among several matchings of minimum weight the authors choose "at random". Matching programs choose
+in ways of their own, which changes the numbers by about 1 % for the smallest codes.
 """
 
 import stim
@@ -19,19 +21,25 @@ def perfect_syndromes(L, p):
 
 
 def periodic_time(L, p):
-    """The cubic lattice L^3 with periodic boundaries: a flip of a data qubit in a time slice is an edge in space, and a wrong
-    syndrome is an edge in time. The third observable counts the edges in time through one slice."""
+    """The cubic lattice L^3 with periodic boundaries: a flip of a data qubit in a time slice is an
+    edge in space, and a wrong syndrome is an edge in time. The third observable counts the edges in
+    time through one slice.
+    """
     code = codes.toric_code(L)
     hz, logicals = code.hz.astype(int), code.logicals[1]
     checks, n = hz.shape
     model = stim.DetectorErrorModel()
     for t in range(L):
         for q in range(n):
-            touched = [f"D{t * checks + c}" for c in hz[:, q].nonzero()[0]] + [f"L{i}" for i in logicals[:, q].nonzero()[0]]
+            touched = [f"D{t * checks + c}" for c in hz[:, q].nonzero()[0]] + [
+                f"L{i}" for i in logicals[:, q].nonzero()[0]
+            ]
             model += stim.DetectorErrorModel(f"error({p}) {' '.join(touched)}")
         for c in range(checks):
             seam = " L2" if t == L - 1 else ""
-            model += stim.DetectorErrorModel(f"error({p}) D{t * checks + c} D{(t + 1) % L * checks + c}{seam}")
+            model += stim.DetectorErrorModel(
+                f"error({p}) D{t * checks + c} D{(t + 1) % L * checks + c}{seam}"
+            )
     return model
 
 

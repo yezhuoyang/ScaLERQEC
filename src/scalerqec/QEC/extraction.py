@@ -216,9 +216,7 @@ def code_tableau(stabilizers, logicals, n):
         )
     generators = [*checks, *logicals]
     if len(independent(generators)) < n:
-        raise ValueError(
-            "Logical operators must be independent modulo the stabilizers."
-        )
+        raise ValueError("Logical operators must be independent modulo the stabilizers.")
     return stim.Tableau.from_stabilizers(map(stim.PauliString, generators)), rank
 
 

@@ -49,9 +49,7 @@ TAG_DATA = "data_qubit"
 TAG_ANCILLA = "ancilla_qubit"
 
 
-def auto_label_from_circuit(
-    circuit: CliffordCircuit, num_data_qubits: int
-) -> NoiseLabelMap:
+def auto_label_from_circuit(circuit: CliffordCircuit, num_data_qubits: int) -> NoiseLabelMap:
     """Label every noise source of a circuit.
 
     Args:

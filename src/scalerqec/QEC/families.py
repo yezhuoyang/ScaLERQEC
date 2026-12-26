@@ -11,9 +11,10 @@
     x, = cyclic(31).generators                  # your own code: a generalized bicycle code
     two_block_code(1 + x + x**3, 1 + x**5 + x**7)
 
-Every function returns :class:`~scalerqec.QEC.CheckMatrices`: the check matrices, a schedule for their gates, the numbers
-``n`` and ``k``, and ``memory(rounds)``, the circuit of a memory experiment. All codes here are products of small matrices
-or tilings, so a new family takes a few lines: :func:`lifted_product` and :func:`hypergraph_product` do the rest.
+Every function returns :class:`~scalerqec.QEC.CheckMatrices`: the check matrices, a schedule for
+their gates, the numbers ``n`` and ``k``, and ``memory(rounds)``, the circuit of a memory
+experiment. All codes here are products of small matrices or tilings, so a new family takes a few
+lines: :func:`lifted_product` and :func:`hypergraph_product` do the rest.
 """
 
 from __future__ import annotations
@@ -27,18 +28,20 @@ import numpy as np
 from .groups import Group, Sum, alternating, cyclic, dihedral, direct_product, semidirect
 from .ldpc import CheckMatrices, Matrix, hypergraph_product, lifted_product
 
-# Base matrices over the polynomials in x with x^l = 1 (arXiv:2308.08648, Methods): l, and the powers of x. The distances
-# are upper bounds: those of the classical codes, and the smallest that the authors found.
+# Base matrices over the polynomials in x with x^l = 1 (arXiv:2308.08648, Methods): l, and the
+# powers of x. The distances are upper bounds: those of the classical codes, and the smallest that
+# the authors found.
 _QUASI_CYCLIC = {
     "[[544,80,12]]": (16, [[0, 0, 0, 0, 0], [0, 2, 4, 7, 11], [0, 3, 10, 14, 15]]),
     "[[714,100,16]]": (21, [[0, 0, 0, 0, 0], [0, 4, 5, 7, 17], [0, 14, 18, 12, 11]]),
     "[[1020,136,20]]": (30, [[0, 0, 0, 0, 0], [0, 2, 14, 24, 25], [0, 16, 11, 14, 13]]),
     "[[1428,184,24]]": (42, [[0, 0, 0, 0, 0], [0, 6, 7, 9, 30], [0, 40, 15, 31, 35]]),
 }
-# The mitten codes of arXiv:2607.28795: the group, A = [a0 | a1], B = [b0 | b1], and the time steps of the terms of A and
-# B for the X checks, and then for the Z checks. The paper gives the group elements by their positions in the lists of
-# GAP, and the schedules in the files that belong to it. A test compares the result with these positions. The distances
-# from [[630,126,20]] on are upper bounds.
+# The mitten codes of arXiv:2607.28795: the group, A = [a0 | a1], B = [b0 | b1], and the time steps
+# of the terms of A and B for the X checks, and then for the Z checks. The paper gives the group
+# elements by their positions in the lists of GAP, and the schedules in the files that belong to it.
+# A test compares the result with these positions. The distances from [[630,126,20]] on are upper
+# bounds.
 _MITTENS: dict[str, tuple[Callable[[], Group], str, str, str]] = {
     "[[150,30,10]]": (
         lambda: direct_product(cyclic(5), dihedral(3)),
@@ -94,20 +97,22 @@ _MITTENS: dict[str, tuple[Callable[[], Group], str, str, str]] = {
 def surface_code(d: int, width: int | None = None) -> CheckMatrices:
     """The rotated surface code on d x d data qubits, or on d rows and ``width`` columns.
 
-    Data qubit (row r, column c) has the number r width + c. Logical Z is a column and logical X a row, so ``d`` faults
-    make a logical Z error and ``width`` faults a logical X error. The gates take four steps, in the order of Stim's
-    ``surface_code:rotated_memory_z``, mirrored at the diagonal: a fault on an ancilla spreads to two qubits that lie
-    across the logical operator of the same type, so the circuit has the distance of the code. The checks are those of
+    Data qubit (row r, column c) has the number r width + c. Logical Z is a column and logical X a
+    row, so ``d`` faults make a logical Z error and ``width`` faults a logical X error. The gates
+    take four steps, in the order of Stim's ``surface_code:rotated_memory_z``, mirrored at the
+    diagonal: a fault on an ancilla spreads to two qubits that lie across the logical operator of
+    the same type, so the circuit has the distance of the code. The checks are those of
     :class:`~scalerqec.QEC.SurfaceCode`.
     """
     return _patch(_size(d, 2, "d"), _size(d if width is None else width, 2, "width"), "X")
 
 
 def stability_patch(d: int, width: int | None = None) -> CheckMatrices:
-    """A patch of the rotated surface code whose four sides are all of Z type, for ``stability_patch(4).stability(rounds)``.
+    """A patch of the rotated surface code whose four sides are all of Z type, for
+    ``stability_patch(4).stability(rounds)``.
 
-    It has d x d data qubits, or d rows and ``width`` columns, both even, and no logical qubit. Every data qubit is in two
-    Z checks, so the product of all Z checks is +1 (arXiv:2204.13834).
+    It has d x d data qubits, or d rows and ``width`` columns, both even, and no logical qubit.
+    Every data qubit is in two Z checks, so the product of all Z checks is +1 (arXiv:2204.13834).
     """
     height, width = _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
     if height % 2 or width % 2:
@@ -116,7 +121,10 @@ def stability_patch(d: int, width: int | None = None) -> CheckMatrices:
 
 
 def _patch(height: int, width: int, sides: str) -> CheckMatrices:
-    """A rectangle of the rotated surface code. Above and below it are Z checks, on its left and right those of type `sides`."""
+    """A rectangle of the rotated surface code.
+
+    Above and below it are Z checks, on its left and right those of type `sides`.
+    """
     rows: dict[str, list[list[int]]] = {"X": [], "Z": []}
     faces: dict[str, list[tuple[float, float]]] = {"X": [], "Z": []}
     # The gates to the corners of a face, at steps 1 to 4: lower right, and so on.
@@ -133,11 +141,19 @@ def _patch(height: int, width: int, sides: str) -> CheckMatrices:
                     row[(r + down) * width + c + right] = step
             rows[kind].append(row)
             faces[kind].append((c + 0.5, r + 0.5))
-    return _scheduled(np.array(rows["X"]), np.array(rows["Z"]), np.array([*((c, r) for r in range(height) for c in range(width)), *faces["X"], *faces["Z"]]))
+    return _scheduled(
+        np.array(rows["X"]),
+        np.array(rows["Z"]),
+        np.array(
+            [*((c, r) for r in range(height) for c in range(width)), *faces["X"], *faces["Z"]]
+        ),
+    )
 
 
 def planar_code(d: int, width: int | None = None) -> CheckMatrices:
-    """The surface code that is not rotated: d^2 + (d - 1)^2 data qubits, or d width + (d - 1) (width - 1)."""
+    """The surface code that is not rotated: d^2 + (d - 1)^2 data qubits, or d width + (d - 1)
+    (width - 1).
+    """
     height, width = _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
     return hypergraph_product(_chain(height), _chain(width))
 
@@ -149,14 +165,17 @@ def toric_code(d: int, width: int | None = None) -> CheckMatrices:
 
 
 def color_code(d: int) -> CheckMatrices:
-    """The triangular color code on a honeycomb (6.6.6) with odd distance d and (3 d^2 + 1) / 4 data qubits.
+    """The triangular color code on a honeycomb (6.6.6) with odd distance d and (3 d^2 + 1) / 4 data
+    qubits.
 
-    Every face has an X check and a Z check. ``color_code(3)`` is Steane's code. Its schedule, first all X and then all Z
-    checks, measures the checks but does not keep the distance: one fault on an ancilla can spread to three data qubits.
+    Every face has an X check and a Z check. ``color_code(3)`` is Steane's code. Its schedule, first
+    all X and then all Z checks, measures the checks but does not keep the distance: one fault on an
+    ancilla can spread to three data qubits.
     """
     if _size(d, 3, "d") % 2 == 0:
         raise ValueError(f"d must be odd, not {d}")
-    # The points (x, y) with x, y >= 0 and x + y <= m of a triangular lattice; a third of them are the faces.
+    # The points (x, y) with x, y >= 0 and x + y <= m of a triangular lattice; a third of them are
+    # the faces.
     m = 3 * (d - 1) // 2
     points = [(x, y) for y in range(m + 1) for x in range(m + 1 - y)]
     qubit = {p: i for i, p in enumerate(p for p in points if (p[0] - p[1]) % 3 != 1)}
@@ -171,10 +190,11 @@ def color_code(d: int) -> CheckMatrices:
 
 
 def two_block_code(a: Sum, b: Sum, schedule: Any = "cardinal") -> CheckMatrices:
-    """The two-block group algebra code with hx = [L(a) | R(b*)] and hz = [R(b) | L(a*)] (arXiv:2306.16400).
+    """The two-block group algebra code with hx = [L(a) | R(b*)] and hz = [R(b) | L(a*)]
+    (arXiv:2306.16400).
 
-    With a cyclic group this is a generalized bicycle code (arXiv:1904.02703), with a product of two cyclic groups a
-    bivariate bicycle code. It is the :func:`lifted_product` of two 1 x 1 matrices.
+    With a cyclic group this is a generalized bicycle code (arXiv:1904.02703), with a product of two
+    cyclic groups a bivariate bicycle code. It is the :func:`lifted_product` of two 1 x 1 matrices.
     """
     return lifted_product([[a]], [[b]], schedule)
 
@@ -182,8 +202,8 @@ def two_block_code(a: Sum, b: Sum, schedule: Any = "cardinal") -> CheckMatrices:
 def quasi_cyclic_code(name: str, schedule: Any = "coloration") -> CheckMatrices:
     """A lifted product code of Xu et al., arXiv:2308.08648, over a cyclic group.
 
-    The names are [[544,80,12]], [[714,100,16]], [[1020,136,20]] and [[1428,184,24]]. The schedule of the paper,
-    "coloration", has 20 steps with gates. "cardinal" has 11.
+    The names are [[544,80,12]], [[714,100,16]], [[1020,136,20]] and [[1428,184,24]]. The schedule
+    of the paper, "coloration", has 20 steps with gates. "cardinal" has 11.
     """
     size, powers = _find(_QUASI_CYCLIC, name)
     (x,) = cyclic(size).generators
@@ -195,9 +215,10 @@ def quasi_cyclic_code(name: str, schedule: Any = "coloration") -> CheckMatrices:
 def mitten_code(name: str, schedule: Any = None) -> CheckMatrices:
     """A mitten code (Bhardwaj, Ma et al., arXiv:2607.28795): rate 1/5, nine qubits in every check.
 
-    The names are [[150,30,10]], [[200,40,12]], [[300,60,14]], [[500,100,16]], [[540,108,18]], [[630,126,20]],
-    [[780,156,22]] and [[975,195,24]]. By default the code has the schedule that the authors published for it: 12 steps
-    for the X checks, then 12 for the Z checks. Others are as in :func:`lifted_product`.
+    The names are [[150,30,10]], [[200,40,12]], [[300,60,14]], [[500,100,16]], [[540,108,18]],
+    [[630,126,20]], [[780,156,22]] and [[975,195,24]]. By default the code has the schedule that the
+    authors published for it: 12 steps for the X checks, then 12 for the Z checks. Others are as in
+    :func:`lifted_product`.
     """
     make_group, a, b, steps = _find(_MITTENS, name)
     group = make_group()
@@ -208,17 +229,22 @@ def mitten_code(name: str, schedule: Any = None) -> CheckMatrices:
 
 
 def regular_checks(n: int, column: int, row: int, seed: int = 0) -> Matrix:
-    """The check matrix of a random classical code: n bits, each in ``column`` checks, and ``row`` bits in each check.
+    """The check matrix of a random classical code: n bits, each in ``column`` checks, and ``row``
+    bits in each check.
 
-    For :func:`hypergraph_product`. No bit is twice in a check. The number of bits times ``column`` must be a multiple of
-    ``row``.
+    For :func:`hypergraph_product`. No bit is twice in a check. The number of bits times ``column``
+    must be a multiple of ``row``.
     """
     n, column, row = _size(n, 1, "n"), _size(column, 1, "column"), _size(row, 1, "row")
     checks = n * column // row
     if checks * row != n * column or row > n or column > checks:
-        raise ValueError(f"there is no such matrix: {n} bits in {column} checks each are {n * column} ones, and each check has {row}")
+        raise ValueError(
+            f"there is no such matrix: {n} bits in {column} checks each are {n * column} ones, and "
+            f"each check has {row}"
+        )
     rng = np.random.default_rng(seed)
-    bits = rng.permutation(np.repeat(np.arange(n), column))  # places row * c, ..., row * c + row - 1 belong to check c
+    # places row * c, ..., row * c + row - 1 belong to check c
+    bits = rng.permutation(np.repeat(np.arange(n), column))
     check = np.arange(n * column) // row
     while True:
         order = np.lexsort((bits, check))

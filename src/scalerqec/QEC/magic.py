@@ -68,9 +68,7 @@ class MGDDistillation:
         for word in zero_words:
             for logical, x in enumerate((word, word ^ (1 << 15) - 1)):
                 sign = 1 - 2 * (ones[errors & x] % 2)
-                amplitude[logical] += (
-                    np.exp(-0.25j * np.pi * ones[x]) / (4 * 2**7.5) * sign
-                )
+                amplitude[logical] += np.exp(-0.25j * np.pi * ones[x]) / (4 * 2**7.5) * sign
         state = (amplitude * chance) @ amplitude.conj().T
         accepted = float(np.trace(state).real)
         return accepted, state / accepted

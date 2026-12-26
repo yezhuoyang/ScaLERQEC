@@ -23,9 +23,7 @@ def support(pauli: str) -> list[int]:
     return [q for q, p in enumerate(pauli) if p != "I"]
 
 
-def build_schedule(
-    stabs: list[str], orders: list[list[int] | None]
-) -> list[list[tuple[int, int]]]:
+def build_schedule(stabs: list[str], orders: list[list[int] | None]) -> list[list[tuple[int, int]]]:
     """Pack the gates of all checks greedily into layers.
 
     A layer first takes the gates of the data qubits and checks with the most work left.
@@ -87,9 +85,7 @@ def verify_schedule(stabs: list[str], schedule: list[list[tuple[int, int]]]) -> 
         for pair in layer:
             q, s = min(pair), max(pair) - n
             if not (0 <= q < n and 0 <= s < len(stabs)):
-                raise ValueError(
-                    f"{pair} is not a pair of a data qubit and an ancilla."
-                )
+                raise ValueError(f"{pair} is not a pair of a data qubit and an ancilla.")
             if (pair[0] == q) != is_z_check(stabs[s]):
                 raise ValueError(f"Control and target of {pair} are exchanged.")
             met[s].append(q)
@@ -103,8 +99,8 @@ def verify_schedule(stabs: list[str], schedule: list[list[tuple[int, int]]]) -> 
                 f"The schedule couples check {s} ({stab}) to the qubits {sorted(met[s])}."
             )
     if odd:
+        i, j = min(odd)
         raise ValueError(
-            "The schedule mixes the gates of checks %d and %d: each goes first on an odd "
-            "number of the qubits where they do not commute. Their outcomes would be "
-            "random." % min(odd)
+            f"The schedule mixes the gates of checks {i} and {j}: each goes first on an odd "
+            "number of the qubits where they do not commute. Their outcomes would be random."
         )

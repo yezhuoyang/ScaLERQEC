@@ -1,5 +1,6 @@
-"""The type stub qepg.pyi has the names, the arguments and the documentation of the compiled module, and the example in
-QEPG/README.md runs."""
+"""The type stub qepg.pyi has the names, the arguments and the documentation of the compiled module,
+and the example in QEPG/README.md runs.
+"""
 
 import ast
 import inspect
@@ -27,7 +28,9 @@ def arguments(function):
     a = function.args
     required = len(a.args) - len(a.defaults)
     plain = [(x.arg, False, i >= required) for i, x in enumerate(a.args)]
-    return plain + [(x.arg, True, default is not None) for x, default in zip(a.kwonlyargs, a.kw_defaults)]
+    return plain + [
+        (x.arg, True, default is not None) for x, default in zip(a.kwonlyargs, a.kw_defaults)
+    ]
 
 
 def compare(function, runtime):
@@ -49,7 +52,11 @@ def test_stub():
             assert public(names(node)) == public(vars(cls)), node.name
             assert ast.get_docstring(node) == inspect.cleandoc(cls.__doc__)
             for method in node.body:
-                if isinstance(method, ast.FunctionDef) and not method.decorator_list and method.name not in ("__int__", "__index__"):
+                if (
+                    isinstance(method, ast.FunctionDef)
+                    and not method.decorator_list
+                    and method.name not in ("__int__", "__index__")
+                ):
                     compare(method, getattr(cls, method.name))
                     compared += 1
     assert compared > 30
@@ -57,7 +64,11 @@ def test_stub():
 
 def test_the_example_of_the_readme(monkeypatch):
     root = Path(__file__).parents[2]
-    (block,) = re.findall(r"^```python\n(.*?)^```", (root / "QEPG" / "README.md").read_text(encoding="utf-8"), re.M | re.S)
+    (block,) = re.findall(
+        r"^```python\n(.*?)^```",
+        (root / "QEPG" / "README.md").read_text(encoding="utf-8"),
+        re.MULTILINE | re.DOTALL,
+    )
     assert "# the number of fault sites, 33" in block
     monkeypatch.chdir(root)
     space = {}

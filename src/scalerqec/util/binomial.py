@@ -9,9 +9,9 @@ import math
 
 
 def subspace_size(num_noise: int, weight: int) -> int:
-    """Compute the number of error patterns of a given weight.
+    r"""Compute the number of error patterns of a given weight.
 
-    Returns the binomial coefficient :math:`\\binom{N}{w}`, which is the
+    Returns the binomial coefficient :math:`\binom{N}{w}`, which is the
     number of ways to choose ``weight`` noise sources out of
     ``num_noise`` total sources.
 
@@ -20,20 +20,20 @@ def subspace_size(num_noise: int, weight: int) -> int:
         weight (int): Number of noise sources that fire (w).
 
     Returns:
-        int: The binomial coefficient :math:`\\binom{N}{w}`.
+        int: The binomial coefficient :math:`\binom{N}{w}`.
     """
     return math.comb(num_noise, weight)
 
 
 def binomial_weight(N: int, W: int, p: float) -> float:
-    """Compute the binomial probability mass function value.
+    r"""Compute the binomial probability mass function value.
 
     Returns the probability that exactly ``W`` out of ``N`` independent
     Bernoulli trials (each with success probability ``p``) succeed:
 
     .. math::
 
-        P(X = W) = \\binom{N}{W} p^W (1-p)^{N-W}
+        P(X = W) = \binom{N}{W} p^W (1-p)^{N-W}
 
     Uses ``scipy.stats.binom.pmf`` for numerical stability with large
     ``N``.

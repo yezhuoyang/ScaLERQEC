@@ -1,4 +1,6 @@
-"""The exact part: all histories with few faults, against a referee that runs every history of a circuit in Stim."""
+"""The exact part: all histories with few faults, against a referee that runs every history of a
+circuit in Stim.
+"""
 
 import itertools
 import math
@@ -16,14 +18,21 @@ from .history_referee import problem
 
 def surface(d, p=0.001):
     return stim.Circuit.generated(
-        "surface_code:rotated_memory_z", distance=d, rounds=d, after_clifford_depolarization=p, after_reset_flip_probability=p,
-        before_measure_flip_probability=p, before_round_data_depolarization=p,
-    )  # fmt: skip
+        "surface_code:rotated_memory_z",
+        distance=d,
+        rounds=d,
+        after_clifford_depolarization=p,
+        after_reset_flip_probability=p,
+        before_measure_flip_probability=p,
+        before_round_data_depolarization=p,
+    )
 
 
 def equal_flips(n, p):
     """One qubit that n equal errors flip: it is wrong if their number is odd."""
-    return LinearNoiseModel(f"R 0\nREPEAT {n} {{\nX_ERROR({p}) 0\n}}\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", p)
+    return LinearNoiseModel(
+        f"R 0\nREPEAT {n} {{\nX_ERROR({p}) 0\n}}\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", p
+    )
 
 
 def never(det):
@@ -36,11 +45,20 @@ def check(few, model, p, h):
     assert few.histories == judged.sum()
     assert few.complete == judged.all()
     ps = [0.0, 1e-7, 0.01, model.max_p / 2, model.max_p]
-    np.testing.assert_allclose(few.total(model, np.array(ps)), [h.probabilities(q)[judged & p.failed].sum() for q in ps], rtol=1e-12, atol=2e-16)
+    np.testing.assert_allclose(
+        few.total(model, np.array(ps)),
+        [h.probabilities(q)[judged & p.failed].sum() for q in ps],
+        rtol=1e-12,
+        atol=2e-16,
+    )
     found, expected = {}, {}
     for (w, k), x in zip(few.keys[:, :2].tolist(), np.exp(few.logs)):
         found[w, k] = found.get((w, k), 0) + x
-    for w, k, x in zip(h.weight[judged & p.failed], h.faults[judged & p.failed], h.probabilities(0.01)[judged & p.failed]):
+    for w, k, x in zip(
+        h.weight[judged & p.failed],
+        h.faults[judged & p.failed],
+        h.probabilities(0.01)[judged & p.failed],
+    ):
         expected[w, k] = expected.get((w, k), 0) + x
     assert found == pytest.approx(expected, rel=1e-12)
 
@@ -58,7 +76,8 @@ def test_every_budget_gives_whole_levels_with_the_right_probabilities(seed):
     for budget in (0, 1, 3, 10, 30, 100, 300, 1000, 10**6):
         calls = 0
         few = judge_few_faults(model, decoder, budget)
-        assert few.decoded <= budget and 0 <= calls - few.decoded <= 64 * (few.most + 1)  # some failures are judged twice
+        # some failures are judged twice
+        assert few.decoded <= budget and 0 <= calls - few.decoded <= 64 * (few.most + 1)
         levels.add(few.most)
         check(few, model, p, h)
         if few.most >= 0:  # the budget that is just enough, and one call less
@@ -102,20 +121,35 @@ def test_many_equal_faults(n):
     assert few.complete and few.histories == 2**n and few.decoded == n + 1
     ps = np.array([1e-9, 0.01, 0.1, 0.5, 1.0])
     np.testing.assert_allclose(
-        few.total(model, ps), [-math.expm1(n * math.log1p(-2 * p)) / 2 if p < 0.5 else p if n % 2 else 1 - p for p in ps], rtol=1e-12, atol=1e-15
+        few.total(model, ps),
+        [-math.expm1(n * math.log1p(-2 * p)) / 2 if p < 0.5 else p if n % 2 else 1 - p for p in ps],
+        rtol=1e-12,
+        atol=1e-15,
     )
 
 
 def test_at_most_40_faults():
-    """A decoder that is always right, and 50 places for a fault: the exact part ends, and it knows that this is not all."""
-    model = LinearNoiseModel("R 0\nX_ERROR(0.1)" + " 0" * 50 + "\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1)
+    """A decoder that is always right, and 50 places for a fault: the exact part ends, and it knows
+    that this is not all.
+    """
+    model = LinearNoiseModel(
+        "R 0\nX_ERROR(0.1)" + " 0" * 50 + "\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]",
+        0.1,
+    )
     few = judge_few_faults(model, lambda det: det, 10**6)
-    assert few.most == 40 and not few.complete and few.decoded == 41 and few.histories == sum(math.comb(50, k) for k in range(41))
+    assert (
+        few.most == 40
+        and not few.complete
+        and few.decoded == 41
+        and few.histories == sum(math.comb(50, k) for k in range(41))
+    )
 
 
 def test_equal_effects_at_one_location_exclude_each_other():
     # X and Y flip the measurement, and only one of them can happen at each of the two places.
-    model = LinearNoiseModel("R 0\nPAULI_CHANNEL_1(0.1, 0.2, 0.3) 0 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1)
+    model = LinearNoiseModel(
+        "R 0\nPAULI_CHANNEL_1(0.1, 0.2, 0.3) 0 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", 0.1
+    )
     few = judge_few_faults(model, never, 1000)
     assert few.complete and few.histories == 16
     assert few.total(model, np.array([0.1]))[0] == pytest.approx(2 * 0.3 * 0.7, rel=1e-14)
@@ -158,9 +192,16 @@ class Clock:
         return self.now
 
 
-@pytest.mark.parametrize("overhead, cost, limit, most", [(0, 1e-6, 10, 2), (0, 0.01, 10, 1), (0, 1, 10, 0), (0.1, 1e-6, 10, 2), (3, 0, 1000, 2)])
-def test_a_level_that_would_take_too_long_is_given_up_in_time(monkeypatch, overhead, cost, limit, most):
-    """GN-11, with decoders that take `overhead` seconds for every call and `cost` seconds for every syndrome."""
+@pytest.mark.parametrize(
+    "overhead, cost, limit, most",
+    [(0, 1e-6, 10, 2), (0, 0.01, 10, 1), (0, 1, 10, 0), (0.1, 1e-6, 10, 2), (3, 0, 1000, 2)],
+)
+def test_a_level_that_would_take_too_long_is_given_up_in_time(
+    monkeypatch, overhead, cost, limit, most
+):
+    """GN-11, with decoders that take `overhead` seconds for every call and `cost` seconds for every
+    syndrome.
+    """
     clock = Clock()
     monkeypatch.setattr(few_faults, "perf_counter", clock)
 
@@ -186,7 +227,12 @@ def test_a_single_slow_call_does_not_mean_that_all_are(monkeypatch, late):
             clock.now += 0.25 if next(calls) == late else 0.1
             return super().failures(det, obs)
 
-    assert judge_few_faults(LinearNoiseModel(surface(3), 0.001), Slow(surface(3)), 30_000, deadline=10).most == 2
+    assert (
+        judge_few_faults(
+            LinearNoiseModel(surface(3), 0.001), Slow(surface(3)), 30_000, deadline=10
+        ).most
+        == 2
+    )
 
 
 def test_the_time_limit_holds_while_histories_are_written_out(monkeypatch):
@@ -198,19 +244,29 @@ def test_the_time_limit_holds_while_histories_are_written_out(monkeypatch):
 
 
 def test_a_decoder_that_guesses():
-    """Two of ten errors: this decoder throws a coin. To judge every pair once would give a wrong rate with the error bar 0."""
+    """Two of ten errors: this decoder throws a coin.
+
+    To judge every pair once would give a wrong rate with the error bar 0.
+    """
     qubits, rng = " ".join(map(str, range(10))), np.random.default_rng(1)
     model = LinearNoiseModel(
-        f"R {qubits}\nX_ERROR(0.1) {qubits}\nM {qubits}\n" + "".join(f"DETECTOR rec[-{i}]\n" for i in range(1, 11)) + "OBSERVABLE_INCLUDE(0) rec[-1]", 0.1
+        f"R {qubits}\nX_ERROR(0.1) {qubits}\nM {qubits}\n"
+        + "".join(f"DETECTOR rec[-{i}]\n" for i in range(1, 11))
+        + "OBSERVABLE_INCLUDE(0) rec[-1]",
+        0.1,
     )
 
     def decoder(det):
         return (det[:, 0] ^ ((det.sum(axis=1) == 2) & (rng.random(len(det)) < 0.5)))[:, None]
 
-    for judge in (lambda **o: model.sample_until_accuracy(decoder, [0.1], **o), lambda **o: model.sample_profile(decoder, shots_per_weight=100, **o)):
+    for judge in (
+        lambda **o: model.sample_until_accuracy(decoder, [0.1], **o),
+        lambda **o: model.sample_profile(decoder, shots_per_weight=100, **o),
+    ):
         with pytest.raises(ValueError, match="different answers to the same syndrome"):
             judge()
-    (e,) = model.sample_until_accuracy(decoder, [0.1], exact_budget=0, seed=1).estimates  # random histories, each with its own guess
+    # random histories, each with its own guess
+    (e,) = model.sample_until_accuracy(decoder, [0.1], exact_budget=0, seed=1).estimates
     assert e.accuracy_met and e.lower <= 45 * 0.1**2 * 0.9**8 / 2 <= e.upper
 
 
@@ -229,7 +285,8 @@ def test_worth_is_asked_before_every_large_level(monkeypatch):
 
 def test_grouping_keys():
     rng = np.random.default_rng(1)
-    long, short = rng.integers(0, 3, (400, 90)), rng.integers(0, 2, (300, 3))  # 90 columns: more than numpy has dimensions
+    # 90 columns: more than numpy has dimensions
+    long, short = rng.integers(0, 3, (400, 90)), rng.integers(0, 2, (300, 3))
     long[200:] = long[:200]
     shots, logs = rng.integers(1, 9, 700), rng.normal(0, 200, 700)
     keys, total, sums = group([long, short], 7, shots, logs=logs)
@@ -254,4 +311,6 @@ def test_the_pieces_of_a_sum_over_many_histories():
     keys = np.tile([[2, 2, 0, 0]], (150_000, 1))
     few = few_faults.FewFaults(2, False, 0, 0, keys, np.full(len(keys), math.log(0.1**2 * 0.9**3)))
     ps = np.array([0, 0.03, 0.1, *np.linspace(0.2, 1, 30)])
-    np.testing.assert_allclose(few.total(model, ps), len(keys) * ps**2 * (1 - ps) ** 3, rtol=1e-12, atol=1e-300)
+    np.testing.assert_allclose(
+        few.total(model, ps), len(keys) * ps**2 * (1 - ps) ** 3, rtol=1e-12, atol=1e-300
+    )

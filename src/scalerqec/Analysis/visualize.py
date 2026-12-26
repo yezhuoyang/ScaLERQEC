@@ -16,13 +16,12 @@ from __future__ import annotations
 from ..Clifford.clifford import CliffordCircuit, pauliNoise, wire_of
 from ..Clifford.noiselabel import NoiseLabelMap
 
-
 # Default color palette for the four QStab IR error types (LaTeX xcolor names)
 DEFAULT_CATEGORY_COLORS: dict[str, str] = {
-    "data_qubit_error": "orange!70",    # Type 0 (λ₀)
-    "ghost_error": "green!60",          # Type I (λ₁)
-    "hook_error": "red!80",             # Type II (λ₂)
-    "measurement_error": "blue!60",     # Type III (λ₃)
+    "data_qubit_error": "orange!70",  # Type 0 (λ₀)
+    "ghost_error": "green!60",  # Type I (λ₁)
+    "hook_error": "red!80",  # Type II (λ₂)
+    "measurement_error": "blue!60",  # Type III (λ₃)
 }
 
 
@@ -55,8 +54,13 @@ def labeled_circuit_latex(
 
     # Assign colors to any categories in the label_map not yet in the palette
     _extra_colors = [
-        "teal!60", "magenta!50", "cyan!60", "lime!50",
-        "pink!60", "olive!50", "violet!60",
+        "teal!60",
+        "magenta!50",
+        "cyan!60",
+        "lime!50",
+        "pink!60",
+        "olive!50",
+        "violet!60",
     ]
     extra_idx = 0
     for cat in label_map.categories:
@@ -107,11 +111,11 @@ def noise_summary_table(label_map: NoiseLabelMap) -> str:
 
     lines = []
     lines.append(f"{'Category':<25s} {'Count':>5s}  {'Fraction':>8s}")
-    lines.append(f"{'-'*25} {'-'*5}  {'-'*8}")
+    lines.append(f"{'-' * 25} {'-' * 5}  {'-' * 8}")
     for cat, count in sorted(counts.items(), key=lambda x: -x[1]):
         frac = count / total if total > 0 else 0.0
         lines.append(f"{cat:<25s} {count:>5d}  {frac:>8.1%}")
-    lines.append(f"{'-'*25} {'-'*5}  {'-'*8}")
+    lines.append(f"{'-' * 25} {'-' * 5}  {'-' * 8}")
     lines.append(f"{'TOTAL':<25s} {total:>5d}  {'100.0%':>8s}")
 
     return "\n".join(lines)
@@ -124,9 +128,9 @@ def _build_abbreviations(categories: list[str]) -> dict[str, str]:
     ``data_qubit_error`` → ``D``.
     """
     _known = {
-        "data_qubit_error": "0",     # Type 0
-        "ghost_error": "I",          # Type I
-        "hook_error": "II",          # Type II
+        "data_qubit_error": "0",  # Type 0
+        "ghost_error": "I",  # Type I
+        "hook_error": "II",  # Type II
         "measurement_error": "III",  # Type III
     }
 

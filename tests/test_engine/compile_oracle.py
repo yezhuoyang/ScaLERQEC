@@ -1,22 +1,45 @@
 """Oracles for the tests of the circuit compiler.
 
-Everything here rests on Stim's own parser and on Stim's forward frame simulator: every error that is studied gets its
-own instance of stim.FlipSimulator, in which nothing else happens. Nothing is shared with the compiler under test.
-Output bits are numbered as in fault tables: detector i is bit i, observable j is bit num_detectors + j.
+Everything here rests on Stim's own parser and on Stim's forward frame simulator: every error that
+is studied gets its own instance of stim.FlipSimulator, in which nothing else happens. Nothing is
+shared with the compiler under test. Output bits are numbered as in fault tables: detector i is bit
+i, observable j is bit num_detectors + j.
 """
+
 import numpy as np
 import stim
 
-WHOLE = {"DETECTOR", "OBSERVABLE_INCLUDE", "TICK", "QUBIT_COORDS", "SHIFT_COORDS", "E", "ELSE_CORRELATED_ERROR"}
-BASIS = {"M": "Z", "MX": "X", "MY": "Y", "MR": "Z", "MRX": "X", "MRY": "Y", "MXX": "X", "MYY": "Y", "MZZ": "Z",
-         "R": "Z", "RX": "X", "RY": "Y"}
+WHOLE = {
+    "DETECTOR",
+    "OBSERVABLE_INCLUDE",
+    "TICK",
+    "QUBIT_COORDS",
+    "SHIFT_COORDS",
+    "E",
+    "ELSE_CORRELATED_ERROR",
+}
+BASIS = {
+    "M": "Z",
+    "MX": "X",
+    "MY": "Y",
+    "MR": "Z",
+    "MRX": "X",
+    "MRY": "Y",
+    "MXX": "X",
+    "MYY": "Y",
+    "MZZ": "Z",
+    "R": "Z",
+    "RX": "X",
+    "RY": "Y",
+}
 ANTI = {"X": "Z", "Y": "X", "Z": "X"}  # a Pauli that anticommutes with the key
 PAULI2 = [a + b for a in "IXYZ" for b in "IXYZ"][1:]  # the order of PAULI_CHANNEL_2
 
 
 def atoms(circuit):
-    """(name, targets, args) of each atom of the unrolled circuit: a target, a pair or a Pauli product, and whole
-    instructions for E and the annotations."""
+    """(name, targets, args) of each atom of the unrolled circuit: a target, a pair or a Pauli
+    product, and whole instructions for E and the annotations.
+    """
     for ins in circuit.flattened():
         groups = [ins.targets_copy()] if ins.name in WHOLE else ins.target_groups()
         for group in groups:
@@ -42,13 +65,18 @@ class Forward:
         self.steps.append(stim.CircuitInstruction(name, targets, args))
 
     def forget(self, qubits):
-        """Remove all errors from qubits that were reset. Stim leaves the part that commutes with the reset's basis,
-        such as a Z after R; it is a stabilizer, so it flips only what the coin of that reset flips anyway."""
+        """Remove all errors from qubits that were reset.
+
+        Stim leaves the part that commutes with the reset's basis, such as a Z after R; it is a
+        stabilizer, so it flips only what the coin of that reset flips anyway.
+        """
         self.do("RX", qubits)
         self.do("R", qubits)
 
     def inject(self, paulis, instance=None):
-        """Put the errors {qubit: Pauli} into a new instance (or an old one) at this point of the circuit."""
+        """Put the errors {qubit: Pauli} into a new instance (or an old one) at this point of the
+        circuit.
+        """
         if instance is None:
             instance = self.instances
             self.instances += 1
@@ -57,7 +85,11 @@ class Forward:
 
     def run(self):
         """The set of output bits flipped in each instance."""
-        sim = stim.FlipSimulator(batch_size=max(1, self.instances), num_qubits=self.aux + 1, disable_stabilizer_randomization=True)
+        sim = stim.FlipSimulator(
+            batch_size=max(1, self.instances),
+            num_qubits=self.aux + 1,
+            disable_stabilizer_randomization=True,
+        )
         for step in self.steps:
             if isinstance(step, tuple):
                 for qubit, pauli in step[1].items():
@@ -66,8 +98,8 @@ class Forward:
                 sim.do(step)
         d, k = self.circuit.num_detectors, self.circuit.num_observables
         flips = np.zeros((d + k, sim.batch_size), bool)
-        flips[:sim.num_detectors] = sim.get_detector_flips()
-        flips[d:d + sim.num_observables] = sim.get_observable_flips()
+        flips[: sim.num_detectors] = sim.get_detector_flips()
+        flips[d : d + sim.num_observables] = sim.get_observable_flips()
         return [frozenset(np.flatnonzero(flips[:, i]).tolist()) for i in range(self.instances)]
 
 
@@ -77,7 +109,8 @@ class Truth:
     pairs:    [(noise atom, qubit, set flipped by X, set flipped by Z)], in execution order
     rec:      [set flipped by a flip of the measurement result]
     coins:    the distinct non-empty sets flipped by the stabilizers after resets and measurements
-    channels: [[(probability, set)]]: independent noise sources, each with its disjoint outcomes other than "nothing"
+    channels: [[(probability, set)]]: independent noise sources, each with its disjoint outcomes
+        other than "nothing"
     """
 
     def __init__(self, circuit):
@@ -90,13 +123,24 @@ class Truth:
             """An instance with `errors` before and nothing after the operation `then`."""
             i = run.inject(errors)
             then()
-            run.inject({q: "I" for q in errors}, i)
+            run.inject(dict.fromkeys(errors, "I"), i)
             return i
 
         for name, targets, args in atoms(circuit):
             qubits = [t.value for t in targets if t.is_qubit_target or t.pauli_type != "I"]
-            if name in ("X_ERROR", "Y_ERROR", "Z_ERROR", "DEPOLARIZE1", "DEPOLARIZE2", "PAULI_CHANNEL_1", "PAULI_CHANNEL_2",
-                        "E", "ELSE_CORRELATED_ERROR", "HERALDED_ERASE", "HERALDED_PAULI_CHANNEL_1"):
+            if name in (
+                "X_ERROR",
+                "Y_ERROR",
+                "Z_ERROR",
+                "DEPOLARIZE1",
+                "DEPOLARIZE2",
+                "PAULI_CHANNEL_1",
+                "PAULI_CHANNEL_2",
+                "E",
+                "ELSE_CORRELATED_ERROR",
+                "HERALDED_ERASE",
+                "HERALDED_PAULI_CHANNEL_1",
+            ):
                 for q in qubits:
                     pairs.append((noise_atoms, q, run.inject({q: "X"}), run.inject({q: "Z"})))
                 noise_atoms += 1
@@ -109,7 +153,10 @@ class Truth:
                     chain[0] *= 1 - args[0]
                 elif name.startswith("HERALDED"):
                     p = [args[0] / 4] * 4 if name == "HERALDED_ERASE" else args
-                    herald = [run.inject({run.aux: "X", **({} if e == "I" else {qubits[0]: e})}) for e in "IXYZ"]
+                    herald = [
+                        run.inject({run.aux: "X", **({} if e == "I" else {qubits[0]: e})})
+                        for e in "IXYZ"
+                    ]
                     alone = run.inject({run.aux: "X"})
                     run.do("M", [run.aux])
                     for i in [*herald, alone]:
@@ -120,23 +167,38 @@ class Truth:
                     if len(name) == 7:
                         outcomes = [(args[0], name[0])]
                     elif name.endswith("1"):
-                        outcomes = list(zip([args[0] / 3] * 3 if name == "DEPOLARIZE1" else args, "XYZ"))
+                        outcomes = list(
+                            zip([args[0] / 3] * 3 if name == "DEPOLARIZE1" else args, "XYZ")
+                        )
                     else:
-                        outcomes = list(zip([args[0] / 15] * 15 if name == "DEPOLARIZE2" else args, PAULI2))
-                    channels.append([(p, run.inject({q: e for q, e in zip(qubits, error) if e != "I"})) for p, error in outcomes])
+                        outcomes = list(
+                            zip([args[0] / 15] * 15 if name == "DEPOLARIZE2" else args, PAULI2)
+                        )
+                    channels.append(
+                        [
+                            (p, run.inject({q: e for q, e in zip(qubits, error) if e != "I"}))
+                            for p, error in outcomes
+                        ]
+                    )
             elif name == "MPAD":
                 rec.append(flipped_record({run.aux: "X"}, lambda: run.do("M", [run.aux])))
             elif name in ("I_ERROR", "II_ERROR"):
                 pass
             elif name in BASIS or name == "MPP":
-                product = net_pauli(targets) if name == "MPP" else {q: BASIS[name] for q in qubits}
-                operation = stim.CircuitInstruction(name, stim.target_combined_paulis(targets) if name == "MPP" else targets)
+                product = (
+                    net_pauli(targets) if name == "MPP" else dict.fromkeys(qubits, BASIS[name])
+                )
+                operation = stim.CircuitInstruction(
+                    name, stim.target_combined_paulis(targets) if name == "MPP" else targets
+                )
                 if name[0] == "R":
                     run.steps.append(operation)
                     run.forget(qubits)
                 elif product:
                     q, pauli = next(iter(product.items()))
-                    rec.append(flipped_record({q: ANTI[pauli]}, lambda: run.steps.append(operation)))
+                    rec.append(
+                        flipped_record({q: ANTI[pauli]}, lambda: run.steps.append(operation))
+                    )
                     if name[:2] == "MR":
                         run.forget(qubits)
                 else:  # the measured product is the identity: only the record itself can flip
@@ -194,7 +256,9 @@ class RandomCircuit:
         if r < 0.10:
             return f"{self.pick(ONE)} {targets}"
         if r < 0.32:
-            return f"{self.pick(TWO)} {pair}" + (" {} {}".format(*self.some(2)) if rng.random() < 0.3 else "")
+            return f"{self.pick(TWO)} {pair}" + (
+                " {} {}".format(*self.some(2)) if rng.random() < 0.3 else ""
+            )
         if r < 0.35:
             return f"{self.pick(['SPP', 'SPP_DAG'])} {self.product()}"
         if r < 0.43:
@@ -213,9 +277,17 @@ class RandomCircuit:
             return f"MPAD{noisy} 0 1"
         if r < 0.60:
             q = targets.split()[0]
-            bit = f"rec[-{rng.integers(1, self.records + 1)}]" if self.records and rng.random() < 0.9 else "sweep[1]"
+            bit = (
+                f"rec[-{rng.integers(1, self.records + 1)}]"
+                if self.records and rng.random() < 0.9
+                else "sweep[1]"
+            )
             name = self.pick(["CX", "CY", "CZ", "XCZ", "YCZ", "CZ"])
-            return f"{name} {q} {bit}" if name in ("XCZ", "YCZ") or name == "CZ" and rng.random() < 0.5 else f"{name} {bit} {q}"
+            return (
+                f"{name} {q} {bit}"
+                if name in ("XCZ", "YCZ") or name == "CZ" and rng.random() < 0.5
+                else f"{name} {bit} {q}"
+            )
         if r < 0.66:
             return f"{self.pick(['X_ERROR', 'Y_ERROR', 'Z_ERROR', 'DEPOLARIZE1'])}({self.p(rng):.17g}) {targets}"
         if r < 0.72:
@@ -226,7 +298,9 @@ class RandomCircuit:
             return f"PAULI_CHANNEL_2({self.disjoint(15)}) {pair}"
         if r < 0.82:
             name = "E" if rng.random() < 0.5 else "ELSE_CORRELATED_ERROR"
-            return f"{name}({self.p(rng):.17g}) " + " ".join(f"{self.pick('XYZ')}{q}" for q in targets.split())
+            return f"{name}({self.p(rng):.17g}) " + " ".join(
+                f"{self.pick('XYZ')}{q}" for q in targets.split()
+            )
         if r < 0.84:
             self.records += len(targets.split())
             return f"HERALDED_ERASE({self.p(rng):.17g}) {targets}"
@@ -234,8 +308,19 @@ class RandomCircuit:
             self.records += len(targets.split())
             return f"HERALDED_PAULI_CHANNEL_1({self.disjoint(4)}) {targets}"
         if r < 0.87:
-            return self.pick(["TICK", "SHIFT_COORDS(1,2)", "QUBIT_COORDS(3) 1", "I_ERROR(0.1) 0", "II_ERROR(0.1,0.2) 1 0", "I_ERROR 2"])
-        recs = [f"rec[-{k + 1}]" for k in rng.permutation(min(self.records, 12))[:rng.integers(0, 4)]]
+            return self.pick(
+                [
+                    "TICK",
+                    "SHIFT_COORDS(1,2)",
+                    "QUBIT_COORDS(3) 1",
+                    "I_ERROR(0.1) 0",
+                    "II_ERROR(0.1,0.2) 1 0",
+                    "I_ERROR 2",
+                ]
+            )
+        recs = [
+            f"rec[-{k + 1}]" for k in rng.permutation(min(self.records, 12))[: rng.integers(0, 4)]
+        ]
         if r < 0.96:
             return "DETECTOR(1, 2) " + " ".join(recs)
         paulis = [f"{self.pick('XYZ')}{q}" for q in self.some(rng.integers(0, 3))]

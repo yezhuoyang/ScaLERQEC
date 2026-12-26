@@ -1,19 +1,25 @@
-"""S-curves of 64 memory circuits: what is known about them, for fits to a part of it. `BY_COUNTING` has 35 circuits that were
-decoded with BP+OSD, and is explained there. `CASES` has 29 that were decoded with matching, and sampling runs for the fits.
+"""S-curves of 64 memory circuits: what is known about them, for fits to a part of it.
 
-These are circuits with d rounds at p = 1e-3; the number at the end of the name is d. "SID" (uniform depolarizing noise), "SD6" and
-"SI1000" are the surface codes of Stim (surface_code:rotated_memory_z) with these noise models, "Stim" are the same codes with the four
-kinds of noise of Stim's generator. The others have uniform noise, too: "surface", "square", "hexagon", "toric", "repetition" and
-"color" are the files of that name in stimprograms/. The decoder is always PyMatching, also for "color5", although matching is not made
-for colour codes.
+`BY_COUNTING` has 35 circuits that were decoded with BP+OSD, and is explained there. `CASES` has 29
+that were decoded with matching, and sampling runs for the fits.
+
+These are circuits with d rounds at p = 1e-3; the number at the end of the name is d. "SID" (uniform
+depolarizing noise), "SD6" and "SI1000" are the surface codes of Stim
+(surface_code:rotated_memory_z) with these noise models, "Stim" are the same codes with the four
+kinds of noise of Stim's generator. The others have uniform noise, too: "surface", "square",
+"hexagon", "toric", "repetition" and "color" are the files of that name in stimprograms/. The
+decoder is always PyMatching, also for "color5", although matching is not made for colour codes.
 
 * onset: where the curve begins, n0.
 * rate: mean number of faults in a shot at p = 1e-3.
-* ler: logical error rate and its relative error at 1, 0.1 and 0.01 times the noise, with this decoder.
-* strata: rows of n, f(n) = P(failure | n faults) and its 95 % interval. Like the logical error rates, they come from runs of
-  the ladder or of `min_weight` that took a few minutes. A second method agreed with them. (For "-9" to "-13" this was plain Monte
-  Carlo at 1 to 3 times this noise. For "-15" and "-17" it was only a second run of the ladder.)
-* runs: independent runs of direct sampling. Each has a list of n, one of the shots and one of the failures.
+* ler: logical error rate and its relative error at 1, 0.1 and 0.01 times the noise, with this
+  decoder.
+* strata: rows of n, f(n) = P(failure | n faults) and its 95 % interval. Like the logical error
+  rates, they come from runs of the ladder or of `min_weight` that took a few minutes. A second
+  method agreed with them. (For "-9" to "-13" this was plain Monte Carlo at 1 to 3 times this noise.
+  For "-15" and "-17" it was only a second run of the ladder.)
+* runs: independent runs of direct sampling. Each has a list of n, one of the shots and one of the
+  failures.
 """
 
 # fmt: off
@@ -487,14 +493,19 @@ CASES = {
     },
 }
 
-# Codes that were decoded with the BP+OSD of this package. All but the surface codes have errors that flip more than two detectors, and do not
-# split into smaller ones that matching finds. bicycle codes: 6, 10, 10 and 12 rounds at p = 1e-3 ("file": the ones in stimprograms/ldpc, with
-# 18 and 30 rounds, of which only one observable is looked at); color codes: d rounds; products: hypergraph products of a code with itself, 3 to 5
-# rounds of SD6 or SI1000. The 12 small circuits at the end were measured last. Without other words, they have uniform noise. "file": in
-# stimprograms/color; Steane: 3 rounds of SD6 with two ways to measure the stabilizers; products of the codes [6,3,3] and [5,2,3]: 3 rounds of
-# uniform noise, 3 of SD6, and 4 of SI1000. (f(1) of "color 3, file" was computed. It is written as if 10^7 shots had been counted.)
-# * half: half the distance of the code, rounded up. None: not known. * counts: rows of n, failures and shots with n faults.
-# * ler: rows of the factor for the noise, the logical error rate that follows from the counts, and its relative error.
+# Codes that were decoded with the BP+OSD of this package. All but the surface codes have errors
+# that flip more than two detectors, and do not split into smaller ones that matching finds. bicycle
+# codes: 6, 10, 10 and 12 rounds at p = 1e-3 ("file": the ones in stimprograms/ldpc, with 18 and 30
+# rounds, of which only one observable is looked at); color codes: d rounds; products: hypergraph
+# products of a code with itself, 3 to 5 rounds of SD6 or SI1000. The 12 small circuits at the end
+# were measured last. Without other words, they have uniform noise. "file": in stimprograms/color;
+# Steane: 3 rounds of SD6 with two ways to measure the stabilizers; products of the codes [6,3,3]
+# and [5,2,3]: 3 rounds of uniform noise, 3 of SD6, and 4 of SI1000. (f(1) of "color 3, file" was
+# computed. It is written as if 10^7 shots had been counted.)
+# * half: half the distance of the code, rounded up. None: not known. * counts: rows of n, failures
+#   and shots with n faults.
+# * ler: rows of the factor for the noise, the logical error rate that follows from the counts, and
+#   its relative error.
 BY_COUNTING = {
     "[[72,12,6]], uniform": {
         "half": 3, "rate": 2.8242, "saturation": 0.999755859375, "ler": [[3, 0.007152, 0.015], [2, 0.001419, 0.018], [1, 0.0001115, 0.077]],

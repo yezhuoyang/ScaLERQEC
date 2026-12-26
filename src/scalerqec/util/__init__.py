@@ -15,14 +15,14 @@ framework:
 # Re-export high-level components for easy access
 
 from .binomial import binomial_weight, subspace_size
+from .pauli import anticommute, commute, multiply_pauli_strings
 from .printer import format_with_uncertainty
-from .pauli import commute, anticommute, multiply_pauli_strings
 
 __all__ = [
-    "binomial_weight",
-    "subspace_size",
-    "format_with_uncertainty",
-    "commute",
     "anticommute",
+    "binomial_weight",
+    "commute",
+    "format_with_uncertainty",
     "multiply_pauli_strings",
+    "subspace_size",
 ]

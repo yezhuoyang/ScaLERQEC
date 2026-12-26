@@ -19,7 +19,9 @@ def curve(d, p, pc=0.01, nu=1.5, abc=(0.1, 6.0, 80.0)):
 
 def coin(d, p):
     """A circuit that fails with the probability curve(d, p)."""
-    return stim.Circuit(f"X_ERROR({min(max(curve(d, p), 1e-9), 0.5)}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+    return stim.Circuit(
+        f"X_ERROR({min(max(curve(d, p), 1e-9), 0.5)}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    )
 
 
 def sampled(rng, sizes=(5, 7, 9), shots=20_000, pc=0.01):
@@ -32,14 +34,17 @@ def sampled(rng, sizes=(5, 7, 9), shots=20_000, pc=0.01):
 
 
 def test_the_error_of_the_threshold_is_right():
-    """In 95 % of the cases, the true threshold is within 1.96 standard errors: 60 fits, of which 49 or more must do that (probability 3e-5 of fewer)."""
+    """In 95 % of the cases, the true threshold is within 1.96 standard errors: 60 fits, of which 49
+    or more must do that (probability 3e-5 of fewer).
+    """
     rng = np.random.default_rng(1)
     fits = [Threshold.fit(sampled(rng)) for _ in range(60)]
     z = np.array([(fit.p - 0.01) / fit.error for fit in fits])
     assert (abs(z) < 1.96).sum() >= 49 and abs(z.mean()) < 0.5 and 0.7 < z.std() < 1.3
     assert np.mean([fit.chi2 for fit in fits]) == pytest.approx(16, abs=3) and fits[0].freedom == 16
     assert np.median([fit.nu for fit in fits]) == pytest.approx(1.5, abs=0.15)
-    others = np.array([fit.without_smallest / fit.p for fit in fits])  # none if two sizes alone do not show a crossing
+    # none if two sizes alone do not show a crossing
+    others = np.array([fit.without_smallest / fit.p for fit in fits])
     assert np.isfinite(others).sum() > 30 and abs(np.nanmedian(others) - 1) < 0.03
 
 
@@ -50,25 +55,52 @@ def test_search_and_fit():
     assert all(abs(x.p / 0.01 - 1) < 0.35 for x in found.points)
     assert found.at(9, 0.0105) == pytest.approx(curve(9, 0.0105), rel=0.1)
     text = str(found)
-    assert text.startswith("threshold p = 0.0") and "degrees of freedom" in text and "without the smallest size" in text
+    assert (
+        text.startswith("threshold p = 0.0")
+        and "degrees of freedom" in text
+        and "without the smallest size" in text
+    )
     assert len(text.splitlines()) == 3 + 21
 
 
 def test_the_search_ends_near_the_threshold():
-    """Also from limits where both codes never fail, or always: both are no information on the threshold."""
+    """Also from limits where both codes never fail, or always: both are no information on the
+    threshold.
+    """
 
     def family(d, p):
         x = (p - 0.01) * d ** (1 / 1.5)
-        return stim.Circuit(f"X_ERROR({0.5 / (1 + math.exp(1.5 - 60 * x))}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]") if p > 0.003 else stim.Circuit("X_ERROR(1e-9) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+        return (
+            stim.Circuit(
+                f"X_ERROR({0.5 / (1 + math.exp(1.5 - 60 * x))}) 0\nM 0\nOBSERVABLE_INCLUDE(0) "
+                "rec[-1]"
+            )
+            if p > 0.003
+            else stim.Circuit("X_ERROR(1e-9) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+        )
 
     for seed in range(8):
         found = threshold(family, (5, 13), (1e-6, 0.4), shots=20_000, seed=seed)
         assert abs(found.p - 0.01) < 4 * found.error < 0.001, found
 
 
-@pytest.mark.parametrize("limits, message", [((0.02, 0.05), "already worse"), ((0.001, 0.004), "still better"), ((1e-9, 1e-8), "still better")])
+@pytest.mark.parametrize(
+    "limits, message",
+    [
+        ((0.02, 0.05), "already worse"),
+        ((0.001, 0.004), "still better"),
+        ((1e-9, 1e-8), "still better"),
+    ],
+)
 def test_the_limits_do_not_contain_a_threshold(limits, message):
-    found = threshold(coin if limits[0] > 1e-6 else lambda d, p: stim.Circuit(f"X_ERROR({p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"), (5, 13), limits, shots=40_000)
+    found = threshold(
+        coin
+        if limits[0] > 1e-6
+        else lambda d, p: stim.Circuit(f"X_ERROR({p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"),
+        (5, 13),
+        limits,
+        shots=40_000,
+    )
     assert message in found.reason and math.isnan(found.p)
     assert str(found).startswith("no threshold: at p = ")
 
@@ -108,7 +140,11 @@ def test_an_interrupted_search_has_the_same_result(tmp_path):
 
     def fragile(d, p):
         calls.append(p)
-        if file.exists() and len(json.loads(file.read_text())["points"]) == 5 and "stop" not in calls:
+        if (
+            file.exists()
+            and len(json.loads(file.read_text())["points"]) == 5
+            and "stop" not in calls
+        ):
             calls.append("stop")
             raise KeyboardInterrupt
         return coin(d, p)
@@ -116,7 +152,9 @@ def test_an_interrupted_search_has_the_same_result(tmp_path):
     options = dict(shots=20_000, seed=3)
     with pytest.raises(KeyboardInterrupt):
         threshold(fragile, (5, 9), (0.001, 0.3), file=file, **options)
-    assert threshold(fragile, (5, 9), (0.001, 0.3), file=file, **options) == threshold(coin, (5, 9), (0.001, 0.3), **options)
+    assert threshold(fragile, (5, 9), (0.001, 0.3), file=file, **options) == threshold(
+        coin, (5, 9), (0.001, 0.3), **options
+    )
 
 
 def test_the_window_moves(monkeypatch):
@@ -124,7 +162,9 @@ def test_the_window_moves(monkeypatch):
     for wrong in 0.0075, 0.0135:
         monkeypatch.setattr(thresholds, "_crossing", lambda *_, wrong=wrong: wrong)
         found = threshold(coin, (5, 9, 13), (0.001, 0.3), shots=20_000)
-        assert len(found.points) in (30, 39) and abs(found.p - 0.01) < 5 * found.error < 0.003, found
+        assert len(found.points) in (30, 39) and abs(found.p - 0.01) < 5 * found.error < 0.003, (
+            found
+        )
     monkeypatch.setattr(thresholds, "_crossing", lambda *_: 0.05)
     found = threshold(coin, (5, 9, 13), (0.001, 0.3), shots=5_000)
     assert "do not cross" in found.reason and len(found.points) == 3 * (7 + 5 * 3)
@@ -132,11 +172,18 @@ def test_the_window_moves(monkeypatch):
 
 def test_per_round_and_stopping():
     points = {}
-    for name, options in {"shot": {}, "round": dict(rounds=lambda d: d), "stopped": dict(failures=500)}.items():
+    for name, options in {
+        "shot": {},
+        "round": dict(rounds=lambda d: d),
+        "stopped": dict(failures=500),
+    }.items():
         points[name] = threshold(coin, (5, 9), (0.009, 0.01, 0.011), shots=50_000, **options).points
     for a, b in zip(points["shot"], points["round"]):
         assert 1 - (1 - 2 * b.ler) ** b.size == pytest.approx(2 * a.ler) and b.low < b.ler < b.high
-    assert all(x.failures == 500 and x.shots < 10_000 and x.ler == pytest.approx(499 / (x.shots - 1)) for x in points["stopped"])
+    assert all(
+        x.failures == 500 and x.shots < 10_000 and x.ler == pytest.approx(499 / (x.shots - 1))
+        for x in points["stopped"]
+    )
     assert thresholds.per_round(0.75, 1) == 0.75 and thresholds.per_round(0.5, 7) == 0.5
 
 
@@ -167,18 +214,38 @@ def test_wrong_arguments(arguments, message):
 
 
 def test_numbers_as_physicists_write_them():
-    assert [thresholds._short(*x) for x in ((0.01234, 0.00012), (0.01234, 0.0006), (0.1031, 0.0021), (12.0, 7.0), (0.5, 0))] == [
-        "0.01234(12)", "0.0123(6)", "0.1031(21)", "12 +- 7", "0.5",
-    ]  # fmt: skip
+    assert [
+        thresholds._short(*x)
+        for x in ((0.01234, 0.00012), (0.01234, 0.0006), (0.1031, 0.0021), (12.0, 7.0), (0.5, 0))
+    ] == [
+        "0.01234(12)",
+        "0.0123(6)",
+        "0.1031(21)",
+        "12 +- 7",
+        "0.5",
+    ]
 
 
 def test_toric_code_with_perfect_checks():
-    """Matching corrects bit flips up to 10.31(1) % (quant-ph/0207088). These sizes and shots give 2 %."""
-    found = threshold(lambda d, p: codes.toric_code(d).code_capacity(f"X_ERROR({p})", "Z"), (6, 10, 14), (0.09, 0.095, 0.1, 0.105, 0.11, 0.115), shots=10_000)
+    """Matching corrects bit flips up to 10.31(1) % (quant-ph/0207088).
+
+    These sizes and shots give 2 %.
+    """
+    found = threshold(
+        lambda d, p: codes.toric_code(d).code_capacity(f"X_ERROR({p})", "Z"),
+        (6, 10, 14),
+        (0.09, 0.095, 0.1, 0.105, 0.11, 0.115),
+        shots=10_000,
+    )
     assert found.p == pytest.approx(0.1031, abs=0.004)
 
 
 def test_surface_code_with_circuit_noise():
     """About 0.7 % for SD6 (arXiv:2108.10457 and others); small codes cross a little lower."""
-    found = threshold(lambda d, p: SD6NoiseModel(p).apply(codes.surface_code(d).memory(d)), (3, 5, 7), (0.002, 0.02), shots=20_000)
+    found = threshold(
+        lambda d, p: SD6NoiseModel(p).apply(codes.surface_code(d).memory(d)),
+        (3, 5, 7),
+        (0.002, 0.02),
+        shots=20_000,
+    )
     assert 0.005 < found.p < 0.009

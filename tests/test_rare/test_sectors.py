@@ -1,4 +1,6 @@
-"""The sum over sectors for circuits with T gates, against published exact values, against all sets of faults, and against sampling."""
+"""The sum over sectors for circuits with T gates, against published exact values, against all sets
+of faults, and against sampling.
+"""
 
 import importlib
 import itertools
@@ -19,15 +21,30 @@ from scalerqec.rare.strata import TooLittleTime
 module = importlib.import_module("scalerqec.rare.sectors")
 CULTIVATION = Path(__file__).parents[2] / "stimprograms" / "cultivation"
 NOISE = re.compile(r"^\s*(X_ERROR|Y_ERROR|Z_ERROR|DEPOLARIZE1|DEPOLARIZE2)\(")
-# arXiv:2609.18922 (Wan and Zapirain): noise, logical error rate, share of the shots that is kept. They have propagated all Pauli operators through the circuit
+# arXiv:2609.18922 (Wan and Zapirain): noise, logical error rate, share of the shots that is kept.
+# They have propagated all Pauli operators through the circuit
 PUBLISHED = {
-    3: {1e-4: (4.71631e-9, None), 5e-4: (1.640659e-7, 0.8285997), 1e-3: (8.982791e-7, 0.6867847), 2e-3: (5.691897e-6, 0.4722572)},
-    5: {1e-4: (1.65684e-12, None), 5e-4: (2.846166e-10, 0.379184), 1e-3: (3.328425e-9, 0.143956), 2e-3: (5.175102e-8, 0.0208264)},
+    3: {
+        1e-4: (4.71631e-9, None),
+        5e-4: (1.640659e-7, 0.8285997),
+        1e-3: (8.982791e-7, 0.6867847),
+        2e-3: (5.691897e-6, 0.4722572),
+    },
+    5: {
+        1e-4: (1.65684e-12, None),
+        5e-4: (2.846166e-10, 0.379184),
+        1e-3: (3.328425e-9, 0.143956),
+        2e-3: (5.175102e-8, 0.0208264),
+    },
 }
 
 
 def cultivation(distance, p=0.001):
-    return (CULTIVATION / f"unitary_t_d{distance}_p0.001.stim").read_text().replace("(0.001)", f"({p})")
+    return (
+        (CULTIVATION / f"unitary_t_d{distance}_p0.001.stim")
+        .read_text()
+        .replace("(0.001)", f"({p})")
+    )
 
 
 def every(text):
@@ -42,7 +59,9 @@ def d3():
 
 
 def with_few_faults(text, rng, number, window):
-    """The same circuit, but only with this many errors on one qubit, at random places that are not far from each other."""
+    """The same circuit, but only with this many errors on one qubit, at random places that are not
+    far from each other.
+    """
     lines, out = text.splitlines(), []
     places = [k for k, line in enumerate(lines) if NOISE.match(line)]
     first = rng.integers(len(places) - window)
@@ -50,14 +69,20 @@ def with_few_faults(text, rng, number, window):
     for k, line in enumerate(lines):
         if NOISE.match(line):
             qubits = line.split(")")[1].split()
-            out += [f"{rng.choice(['X', 'Y', 'Z'])}_ERROR({rng.uniform(0.02, 0.2):.3f}) {rng.choice(qubits)}" for _ in range(chosen[k])]
+            out += [
+                f"{rng.choice(['X', 'Y', 'Z'])}_ERROR({rng.uniform(0.02, 0.2):.3f}) "
+                f"{rng.choice(qubits)}"
+                for _ in range(chosen[k])
+            ]
         else:
             out.append(re.sub(r"^(M\w*)\(0.001\)", r"\1", line))
     return "\n".join(out)
 
 
 def by_all_sets(e):
-    """Probabilities to be kept, and to be kept and fail: every set of faults, with the law of the outcomes for each."""
+    """Probabilities to be kept, and to be kept and fail: every set of faults, with the law of the
+    outcomes for each.
+    """
     sampler = NearCliffordModel(e.text).sampler
     rates = np.asarray(e.rates)
     odds, kept, failed = -np.expm1(-2 * rates) / 2, 0.0, 0.0
@@ -74,11 +99,17 @@ def by_all_sets(e):
 def test_published_values(p):
     """To a fraction of a per cent. At a noise of 1e-4, one of 200 million shots fails."""
     (ler, kept), text = PUBLISHED[3][p], cultivation(3, p)
-    r = sectors(experiment(text, postselect=every(text), workers=2), seconds=60, rel_err=0.01, seed=1)
-    assert r.low * 0.998 <= ler <= r.high * 1.002 and abs(r.ler / ler - 1) < 0.04 and r.rel_err <= 0.01
+    r = sectors(
+        experiment(text, postselect=every(text), workers=2), seconds=60, rel_err=0.01, seed=1
+    )
+    assert (
+        r.low * 0.998 <= ler <= r.high * 1.002 and abs(r.ler / ler - 1) < 0.04 and r.rel_err <= 0.01
+    )
     if kept:
         assert abs(r.kept / kept - 1) < 1e-4 and r.kept.low <= r.kept <= r.kept.high
-    assert r.method == "sectors" and r.details["exact share"] > 0.8 and 0 < r.decodes and r.shots > 0
+    assert (
+        r.method == "sectors" and r.details["exact share"] > 0.8 and 0 < r.decodes and r.shots > 0
+    )
 
 
 def test_several_scales_in_one_run(d3):
@@ -100,23 +131,39 @@ def test_distance_five():
     assert abs(r.kept / kept - 1) < 1e-2
 
 
-@pytest.mark.parametrize("seed, window", [(13, 3), (15, 3), (33, 3), (32, 8), (39, 8), (7, 20), (0, 38)])
+@pytest.mark.parametrize(
+    "seed, window", [(13, 3), (15, 3), (33, 3), (32, 8), (39, 8), (7, 20), (0, 38)]
+)
 def test_it_agrees_with_the_sum_over_all_sets_of_faults(seed, window):
-    """With few faults, nearly every case is found and added up. What is left to chance is less than a millionth. The intervals still may miss
-    the exact value, once in 40 times at each end, and how many cases are found depends on the time."""
+    """With few faults, nearly every case is found and added up.
+
+    What is left to chance is less than a millionth. The intervals still may miss the exact value,
+    once in 40 times at each end, and how many cases are found depends on the time.
+    """
     text = with_few_faults(cultivation(3), np.random.default_rng(seed), 13, window)
     e = experiment(text, postselect=every(text))
     kept, failed = by_all_sets(e)
     r = sectors(e, seconds=3, rel_err=1e-9)
     assert (failed > 0) == (seed > 0)  # else the test would show little
-    assert r.kept == pytest.approx(kept, rel=1e-6) and r.kept.low <= kept * (1 + 1e-9) and kept <= r.kept.high * (1 + 1e-9)
-    assert r.ler == pytest.approx(failed / kept, rel=1e-2) and r.low <= failed / kept * (1 + 1e-6) and failed / kept <= r.high * (1 + 1e-6)
+    assert (
+        r.kept == pytest.approx(kept, rel=1e-6)
+        and r.kept.low <= kept * (1 + 1e-9)
+        and kept <= r.kept.high * (1 + 1e-9)
+    )
+    assert (
+        r.ler == pytest.approx(failed / kept, rel=1e-2)
+        and r.low <= failed / kept * (1 + 1e-6)
+        and failed / kept <= r.high * (1 + 1e-6)
+    )
 
 
 def test_the_front_door_uses_it_and_checks_it():
     text = cultivation(3)
     answer = logical_error_rate(text, postselect=every(text), workers=2, seconds=40, rel_err=0.02)
-    assert answer.method == "sectors" and answer.low * 0.999 <= PUBLISHED[3][1e-3][0] <= answer.high * 1.001
+    assert (
+        answer.method == "sectors"
+        and answer.low * 0.999 <= PUBLISHED[3][1e-3][0] <= answer.high * 1.001
+    )
     assert all(c.passed for c in answer.checks) and "sum over sectors" in str(answer)
 
 
@@ -134,15 +181,28 @@ def test_chance_is_the_law_of_the_outcomes():
     bits = np.arange(20, dtype=np.uint32)
     seen = 0
     for _ in range(60):
-        events = np.sort(rng.choice(len(sampler.rate), rng.integers(0, 5), replace=False)).astype(np.uint32)
+        events = np.sort(rng.choice(len(sampler.rate), rng.integers(0, 5), replace=False)).astype(
+            np.uint32
+        )
         rows, p = sampler.law(events)
-        values = np.unpackbits(np.ascontiguousarray(rows).view(np.uint8), axis=1, bitorder="little")[:, bits]
+        values = np.unpackbits(
+            np.ascontiguousarray(rows).view(np.uint8), axis=1, bitorder="little"
+        )[:, bits]
         law = Counter()
         for row, q in zip(values, p):
             law[row.tobytes()] += q
-        patterns = [np.frombuffer(row, np.uint8) for row in law][:20] + [rng.integers(0, 2, len(bits), np.uint8)]
+        patterns = [np.frombuffer(row, np.uint8) for row in law][:20] + [
+            rng.integers(0, 2, len(bits), np.uint8)
+        ]
         n = len(patterns)
-        chance = sampler.chance(np.full(n, len(events), np.uint32), np.tile(events, n), np.arange(n, dtype=np.uint64), bits, np.array(patterns), 2)
+        chance = sampler.chance(
+            np.full(n, len(events), np.uint32),
+            np.tile(events, n),
+            np.arange(n, dtype=np.uint64),
+            bits,
+            np.array(patterns),
+            2,
+        )
         assert chance == pytest.approx([law.get(row.tobytes(), 0.0) for row in patterns], abs=1e-12)
         seen += len(law) > 1
     assert seen > 10
@@ -151,20 +211,37 @@ def test_chance_is_the_law_of_the_outcomes():
 def test_chance_refuses():
     sampler = NearCliffordModel(cultivation(3)).sampler
     call = lambda counts=(1,), events=(0,), seeds=(0,), bits=(0,), values=((0,),): sampler.chance(
-        np.array(counts, np.uint32), np.array(events, np.uint32), np.array(seeds, np.uint64), np.array(bits, np.uint32), np.array(values, np.uint8), 1
+        np.array(counts, np.uint32),
+        np.array(events, np.uint32),
+        np.array(seeds, np.uint64),
+        np.array(bits, np.uint32),
+        np.array(values, np.uint8),
+        1,
     )
     assert len(call()) == 1
-    for wrong in ({"events": (10**6,)}, {"events": (0, 1)}, {"values": ((0, 1),)}, {"bits": (10**6,)}, {"seeds": (0, 1)}):
+    for wrong in (
+        {"events": (10**6,)},
+        {"events": (0, 1)},
+        {"values": ((0, 1),)},
+        {"bits": (10**6,)},
+        {"seeds": (0, 1)},
+    ):
         with pytest.raises(ValueError):
             call(**wrong)
 
 
 def test_paths_are_what_errors_flip():
-    """For errors that meet no T gate as an operator that anticommutes with it, the outcome is the usual one with these flips."""
+    """For errors that meet no T gate as an operator that anticommutes with it, the outcome is the
+    usual one with these flips.
+    """
     sampler = NearCliffordModel(cultivation(3)).sampler
     start, bits, place, angle = sampler.paths()
     events, observable = len(sampler.rate), 8 * sampler.layout.det_bytes
-    assert len(start) == events + len(angle) + 1 and len(place) == len(angle) == 22 and (np.diff(place.astype(int)) >= 0).all()
+    assert (
+        len(start) == events + len(angle) + 1
+        and len(place) == len(angle) == 22
+        and (np.diff(place.astype(int)) >= 0).all()
+    )
     quiet, _ = sampler.law(np.zeros(0, np.uint32))
     assert len(quiet) == 1
     clean = split = 0
@@ -174,17 +251,23 @@ def test_paths_are_what_errors_flip():
         if (column >= sampler.record_offset).any():
             split += len(p) > 1
             continue
-        flips = np.flatnonzero(np.unpackbits((rows ^ quiet).view(np.uint8), axis=1, bitorder="little")[0, : sampler.record_offset])
+        flips = np.flatnonzero(
+            np.unpackbits((rows ^ quiet).view(np.uint8), axis=1, bitorder="little")[
+                0, : sampler.record_offset
+            ]
+        )
         assert len(p) == 1 and flips.tolist() == sorted(column.tolist())
         clean += len(flips) > 0
     assert clean > 100 and split > 20 and observable < sampler.record_offset
 
 
 def small_steps(rng, rows, classes):
-    """A random order of a sum: (grow, close, counts, masks) and the bits of every fault among all rows. The last row stays."""
+    """A random order of a sum: (grow, close, counts, masks) and the bits of every fault among all
+    rows. The last row stays.
+    """
     grow, close, counts, masks, whole, open_rows, new = [], [], [], [], [], [], [*range(rows)]
     for k in range(rows):
-        here = min(len(new), int(rng.integers(1, 3))) if len(new) and k < rows - 1 else len(new)
+        here = min(len(new), int(rng.integers(1, 3))) if new and k < rows - 1 else len(new)
         grow.append(here)
         open_rows += [new.pop(0) for _ in range(here)]
         counts.append(classes // rows + 1)
@@ -205,7 +288,9 @@ def test_the_draws_of_the_first_sector(seed):
     rng = np.random.default_rng(seed)
     grow, close, counts, masks, whole, last = small_steps(rng, 4, 8)
     odds, most = rng.uniform(0.05, 0.6, len(masks)), 3
-    fired = _engine.FiredSets(grow, close, counts, masks, odds, np.arange(len(masks), dtype=np.uint32), most, 1 << 20)
+    fired = _engine.FiredSets(
+        grow, close, counts, masks, odds, np.arange(len(masks), dtype=np.uint32), most, 1 << 20
+    )
     exact, table = {}, np.zeros((most + 1) << fired.bits)
     for which in itertools.product((0, 1), repeat=len(masks)):
         flips = np.bitwise_xor.reduce([w for w, on in zip(whole, which) if on] or [0])
@@ -221,21 +306,26 @@ def test_the_draws_of_the_first_sector(seed):
     for place, law in exact.items():
         n, pattern = place >> fired.bits, place & (1 << fired.bits) - 1
         sizes, drawn = fired.draw(n, pattern, shots, seed, 2)
-        assert (fired.draw(n, pattern, shots, seed, 1)[1] == drawn).all()  # the threads change nothing
+        # the threads change nothing
+        assert (fired.draw(n, pattern, shots, seed, 1)[1] == drawn).all()
         found = Counter(tuple(sorted(x.tolist())) for x in np.split(drawn, np.cumsum(sizes)[:-1]))
         assert found.keys() <= law.keys()
         for sets, p in law.items():
             p /= table[place]
             assert abs(found[sets] - shots * p) < 5 * (shots * p * (1 - p)) ** 0.5 + 5
     with pytest.raises(ValueError, match="more memory"):
-        _engine.FiredSets(grow, close, counts, masks, odds, np.arange(len(masks), dtype=np.uint32), most, 100)
+        _engine.FiredSets(
+            grow, close, counts, masks, odds, np.arange(len(masks), dtype=np.uint32), most, 100
+        )
     with pytest.raises(ValueError, match="no such sets"):
         fired.draw(most + 1, 0, 1, 0)
 
 
 @pytest.mark.parametrize("seed", range(8))
 def test_the_sum_over_the_second_sector(seed):
-    """Faults that are always there, faults of classes that fire, and coins with tags: against all sets of them."""
+    """Faults that are always there, faults of classes that fire, and coins with tags: against all
+    sets of them.
+    """
     rng = np.random.default_rng(seed)
     grow, close, counts, masks, whole, last = small_steps(rng, 4, 8)
     number = len(masks)
@@ -243,16 +333,28 @@ def test_the_sum_over_the_second_sector(seed):
     owners = np.where(rng.random(number) < 0.4, 2**31 - 1, rng.integers(0, 2, number))
     coins = rng.choice(number, 2, replace=False)
     owners[coins], odds[coins] = [-1, -2], 0.5
-    still, order, left = [0.1, 0.0], [], [*range(4)]
+    still = [0.1, 0.0]
     names, open_rows, new = [], [], [*range(4)]
     for g, c in zip(grow, close):  # which row every step closes
         open_rows += [new.pop(0) for _ in range(g)]
         names.append(open_rows.pop(c) if c >= 0 else 0)
-    total = _engine.SectorSum(grow, close, names, counts, masks, odds, owners.astype(np.int32), still, 4)
-    for classes, tossed, tags, ones in ([[], [], [], []], [[0], [0], [0], [1]], [[0, 1], [0, 1], [1, 2], [0]], [[1], [1, 0], [1, 1], []], [[0, 1], [], [], [0, 1]]):
+    total = _engine.SectorSum(
+        grow, close, names, counts, masks, odds, owners.astype(np.int32), still, 4
+    )
+    for classes, tossed, tags, ones in (
+        [[], [], [], []],
+        [[0], [0], [0], [1]],
+        [[0, 1], [0, 1], [1, 2], [0]],
+        [[1], [1, 0], [1, 1], []],
+        [[0, 1], [], [], [0, 1]],
+    ):
         bits, tag_count = total.bits, 2 if tossed else 0
         expected = np.zeros(1 << (bits + tag_count))
-        there = [i for i in range(number) if owners[i] == 2**31 - 1 or owners[i] in classes or -1 - owners[i] in tossed]
+        there = [
+            i
+            for i in range(number)
+            if owners[i] == 2**31 - 1 or owners[i] in classes or -1 - owners[i] in tossed
+        ]
         for which in itertools.product((0, 1), repeat=len(there)):
             on = [i for i, w in zip(there, which) if w]
             parity = {c: sum(owners[i] == c for i in on) % 2 for c in classes}
@@ -260,18 +362,42 @@ def test_the_sum_over_the_second_sector(seed):
             if any(int(flips >> row & 1) != (row in ones) for row in range(4) if row not in last):
                 continue
             p = np.prod([odds[i] if w else 1 - odds[i] for i, w in zip(there, which)])
-            p *= np.prod([1 - still[c] if parity[c] else still[c] for c in classes])  # an odd number of all faults of the class
-            tag = np.bitwise_xor.reduce([tags[tossed.index(-1 - owners[i])] for i in on if owners[i] < 0] or [0])
-            expected[int(tag) << bits | sum(int(flips >> row & 1) << i for i, row in enumerate(last))] += p
-        found = total.run(*flat([classes]), *flat([tossed]), flat([tags])[1], np.array([tag_count], np.uint32), *flat([ones]), 1)
+            # an odd number of all faults of the class
+            p *= np.prod([1 - still[c] if parity[c] else still[c] for c in classes])
+            tag = np.bitwise_xor.reduce(
+                [tags[tossed.index(-1 - owners[i])] for i in on if owners[i] < 0] or [0]
+            )
+            expected[
+                int(tag) << bits | sum(int(flips >> row & 1) << i for i, row in enumerate(last))
+            ] += p
+        found = total.run(
+            *flat([classes]),
+            *flat([tossed]),
+            flat([tags])[1],
+            np.array([tag_count], np.uint32),
+            *flat([ones]),
+            1,
+        )
         assert found == pytest.approx(expected, abs=1e-14)
-    two = total.run(*flat([[0], []]), *flat([[], []]), flat([[], []])[1], np.zeros(2, np.uint32), *flat([[1], []]), 2)
-    one = [total.run(*flat([c]), *flat([[]]), flat([[]])[1], np.zeros(1, np.uint32), *flat([r]), 1) for c, r in (([0], [1]), ([], []))]
+    two = total.run(
+        *flat([[0], []]),
+        *flat([[], []]),
+        flat([[], []])[1],
+        np.zeros(2, np.uint32),
+        *flat([[1], []]),
+        2,
+    )
+    one = [
+        total.run(*flat([c]), *flat([[]]), flat([[]])[1], np.zeros(1, np.uint32), *flat([r]), 1)
+        for c, r in (([0], [1]), ([], []))
+    ]
     assert (two == np.concatenate(one)).all()
 
 
 def flat(lists):
-    return np.array([len(x) for x in lists], np.uint32), np.array([i for x in lists for i in x], np.uint32)
+    return np.array([len(x) for x in lists], np.uint32), np.array(
+        [i for x in lists for i in x], np.uint32
+    )
 
 
 def test_an_even_number_of_faults():
@@ -294,7 +420,10 @@ def test_classes_with_an_even_number_of_faults(d3):
     assert np.sum(at._evens) == pytest.approx(1)
     assert at._again(0, 5, rng) == []
     one = Counter(c for (c,) in at._again(1, shots, rng))
-    assert all(abs(one[c] - shots * p) < 5 * (shots * p) ** 0.5 + 1 for c, p in enumerate(at._one / at._one.sum()))
+    assert all(
+        abs(one[c] - shots * p) < 5 * (shots * p) ** 0.5 + 1
+        for c, p in enumerate(at._one / at._one.sum())
+    )
     more = at._again(2, shots, rng)
     assert all(len(shot) > 1 and shot == sorted(set(shot)) for shot in more)
     ever = Counter(c for shot in more for c in shot)
@@ -306,7 +435,11 @@ def test_classes_with_an_even_number_of_faults(d3):
 
 def test_linear_algebra():
     assert _relations([1, 2, 3, 0, 4]) == [0b111, 0b1000]
-    assert _solve([(1, 7), (3, 8), (4, 9)], 2, 7) == [7, 8] and _solve([(1, 7)], 2, 7) is None and _solve([], 0, 7) == []
+    assert (
+        _solve([(1, 7), (3, 8), (4, 9)], 2, 7) == [7, 8]
+        and _solve([(1, 7)], 2, 7) is None
+        and _solve([], 0, 7) == []
+    )
 
 
 # What it refuses
@@ -320,7 +453,13 @@ def test_what_it_refuses(d3, monkeypatch):
     assert not suits(some) and suits(d3)
     with pytest.raises(ValueError, match="every detector discards"):
         sectors(some, seconds=1)
-    for name, value, match in [("FAULTS", 10, "too many"), ("OBSERVABLES", 0, "observables"), ("WIDEST", 3, "second sector"), ("MEMORY", 1000, "first sector is too large"), ("GROUP", 2, "too many ways")]:
+    for name, value, match in [
+        ("FAULTS", 10, "too many"),
+        ("OBSERVABLES", 0, "observables"),
+        ("WIDEST", 3, "second sector"),
+        ("MEMORY", 1000, "first sector is too large"),
+        ("GROUP", 2, "too many ways"),
+    ]:
         with monkeypatch.context() as m:
             m.setattr(module, name, value)
             with pytest.raises(ValueError, match=match):
@@ -333,20 +472,26 @@ def test_what_it_refuses(d3, monkeypatch):
 
 
 def test_exclusive_faults_are_refused():
-    text = cultivation(3).replace("DEPOLARIZE1(0.001) 1 9\n", "PAULI_CHANNEL_1(0.4, 0.3, 0.2) 1\n", 1)
+    text = cultivation(3).replace(
+        "DEPOLARIZE1(0.001) 1 9\n", "PAULI_CHANNEL_1(0.4, 0.3, 0.2) 1\n", 1
+    )
     with pytest.raises(ValueError, match="independent"):
         Sectors(experiment(text, postselect=every(text)))
 
 
 def test_other_rotations_are_refused():
-    text = cultivation(3).replace("T 0 3 7 9 10 12 13\nDEPOLARIZE1", "R_Z(0.26) 0 3 7 9 10 12 13\nDEPOLARIZE1")
+    text = cultivation(3).replace(
+        "T 0 3 7 9 10 12 13\nDEPOLARIZE1", "R_Z(0.26) 0 3 7 9 10 12 13\nDEPOLARIZE1"
+    )
     with pytest.raises(ValueError, match="rotations by other angles"):
         Sectors(experiment(text, postselect=every(text)))
 
 
 def test_a_wrong_prediction_is_noticed(d3, monkeypatch):
     laws = Sectors.laws
-    monkeypatch.setattr(Sectors, "laws", lambda self, cases: [law * 1.001 for law in laws(self, cases)])
+    monkeypatch.setattr(
+        Sectors, "laws", lambda self, cases: [law * 1.001 for law in laws(self, cases)]
+    )
     with pytest.raises(ValueError, match="test of this method failed"):
         Sectors(d3)
 
@@ -365,16 +510,22 @@ def test_small_portions_give_the_same(d3, monkeypatch):
     np.testing.assert_allclose(parts.evaluate(cases), found, rtol=1e-12, atol=0)
     assert sum(law.size for _, law in parts._cases.values()) <= 5  # what is kept cannot grow
     monkeypatch.setattr(module, "RELATIONS", 0)
-    with pytest.raises(ValueError, match=r"in too many ways that no detector tells apart for this method: 2\^\d"):
+    with pytest.raises(
+        ValueError, match=r"in too many ways that no detector tells apart for this method: 2\^\d"
+    ):
         Sectors(d3, 0).at(1.0).evaluate(cases)
 
 
 def test_the_memory_of_the_second_sector(d3, monkeypatch):
-    """The threads share what is allowed, and a set of faults that needs more is refused before the memory is taken."""
+    """The threads share what is allowed, and a set of faults that needs more is refused before the
+    memory is taken.
+    """
     whole = Sectors(d3, 0).at(1.0)
     cases = [case for s in whole.strata if s.n <= 4 for case in whole.draw(s, 40, 1)]
     expected = whole.evaluate(cases)
-    needed = 8 << whole.sectors.widths[1] + max(len(whole.sectors.case(fired).relations) + len(fired) for fired, _ in cases)
+    needed = 8 << whole.sectors.widths[1] + max(
+        len(whole.sectors.case(fired).relations) + len(fired) for fired, _ in cases
+    )
     for limit in (needed, 1 << 40):  # one thread, all of them
         monkeypatch.setattr(module, "MEMORY", max(limit, 1 << 24))
         again = Sectors(d3, 0).at(1.0)
@@ -382,7 +533,10 @@ def test_the_memory_of_the_second_sector(d3, monkeypatch):
         np.testing.assert_array_equal(again.evaluate(cases), expected)
     again = Sectors(d3, 0).at(1.0)
     monkeypatch.setattr(module, "MEMORY", 64)
-    with pytest.raises(ValueError, match="while many detectors are open: a set of faults needs more than 64 bytes for the second sector"):
+    with pytest.raises(
+        ValueError,
+        match="while many detectors are open: a set of faults needs more than 64 bytes for the second sector",
+    ):
         again.evaluate(cases)
 
 

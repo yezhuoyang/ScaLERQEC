@@ -44,30 +44,53 @@ def test_color_codes_grow_with_bell_pairs(small, large):
         assert g.certain == 14  # of 18, and no other choice of pairs has more: all 158 were tried
 
 
-@pytest.mark.parametrize("small, large", [((3, 3), (5, 5)), ((2, 2), (3, 5)), ((3, 3), (3, 7)), ((3, 4), (6, 5))])
+@pytest.mark.parametrize(
+    "small, large", [((3, 3), (5, 5)), ((2, 2), (3, 5)), ((3, 3), (3, 7)), ((3, 4), (6, 5))]
+)
 def test_surface_codes_grow_in_the_corner(small, large):
     old, new = codes.surface_code(*small), codes.surface_code(*large)
     g = growth(old, new)
     assert g.places.tolist() == [r * large[1] + c for r in range(small[0]) for c in range(small[1])]
     assert sorted([*g.places, *g.x, *g.z]) == list(range(new.n)) and not len(g.pairs)
     x, z = g.logicals
-    assert commute(x, new.hz) and commute(z, new.hx) and (x @ z.T % 2).item() == 1 and g.certain > (new.n - old.n) // 2
+    assert (
+        commute(x, new.hz)
+        and commute(z, new.hx)
+        and (x @ z.T % 2).item() == 1
+        and g.certain > (new.n - old.n) // 2
+    )
 
 
-@pytest.mark.parametrize("small, large", [(SMALL, LARGE), (codes.surface_code(3), codes.surface_code(5)), (codes.surface_code(3), codes.surface_code(3, 5))], ids=["color", "surface", "strip"])
+@pytest.mark.parametrize(
+    "small, large",
+    [
+        (SMALL, LARGE),
+        (codes.surface_code(3), codes.surface_code(5)),
+        (codes.surface_code(3), codes.surface_code(3, 5)),
+    ],
+    ids=["color", "surface", "strip"],
+)
 def test_a_block_that_grows_keeps_its_logical_qubit(small, large):
     p = Program(scheme="superdense" if small is SMALL else "standard")
     a = p.block(small, name="a")
     p.idle(2)
     before = set(a.qubits.tolist())
     p.grow(a, large)
-    assert a.code is large and before < {*a.qubits.tolist()} and len(p.parts) == 1 and {*p.parts["a"]} >= {*a.qubits.tolist()}
+    assert (
+        a.code is large
+        and before < {*a.qubits.tolist()}
+        and len(p.parts) == 1
+        and {*p.parts["a"]} >= {*a.qubits.tolist()}
+    )
     p.idle(2)
     assert p.flows() == ["X_a -> X_a", "Z_a -> Z_a"] and distance(p) == 3
 
 
 def test_a_growth_is_as_weak_as_the_old_code_and_then_there_is_a_larger_one():
-    """Three faults at the time of the growth are enough. After it, five are needed: with perfect rounds up to then, nothing else can fail."""
+    """Three faults at the time of the growth are enough.
+
+    After it, five are needed: with perfect rounds up to then, nothing else can fail.
+    """
     p = Program()
     a = p.block(codes.surface_code(3), "0")
     p.grow(a, codes.surface_code(5))  # before any check was measured
@@ -77,20 +100,31 @@ def test_a_growth_is_as_weak_as_the_old_code_and_then_there_is_a_larger_one():
     noisy, ticks = stim.Circuit(), 0
     for op in SD6.apply(p.circuit()).flattened():
         ticks += op.name == "TICK"
-        if ticks > 12 or not stim.gate_data(op.name).is_noisy_gate or stim.gate_data(op.name).produces_measurements:
+        if (
+            ticks > 12
+            or not stim.gate_data(op.name).is_noisy_gate
+            or stim.gate_data(op.name).produces_measurements
+        ):
             noisy.append(op)
     assert distance_bounds(noisy) == (5, 5)
 
 
 def test_growth_in_any_code():
-    """Two copies of [[4,2,2]] are no larger code of one of them, but three qubits more in the state 0 are, and any order of the qubits is possible."""
-    more = codes.CheckMatrices(np.array([[1, 0, 1, 1, 0, 1]]), np.array([[1, 0, 1, 1, 0, 1], [0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0]]))
+    """Two copies of [[4,2,2]] are no larger code of one of them, but three qubits more in the state
+    0 are, and any order of the qubits is possible.
+    """
+    more = codes.CheckMatrices(
+        np.array([[1, 0, 1, 1, 0, 1]]),
+        np.array([[1, 0, 1, 1, 0, 1], [0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0]]),
+    )
     p = Program()
     a = p.block(FOUR, name="a")
     p.idle(1)
     p.grow(a, more, places=[5, 0, 3, 2])
     p.idle(1)
-    assert len(p.flows()) == 4 and all(re.fullmatch(r"(\w_a\[\d\]) -> \1", flow) for flow in p.flows())
+    assert len(p.flows()) == 4 and all(
+        re.fullmatch(r"(\w_a\[\d\]) -> \1", flow) for flow in p.flows()
+    )
     with pytest.raises(ValueError, match="Give places="):
         growth(FOUR, more)
     for places in ([0, 1, 2], [0, 1, 2, 2], [0, 1, 2, 9]):
@@ -102,7 +136,10 @@ def test_growth_in_any_code():
 
 def test_pairs_need_an_even_number():
     """A color code cannot grow by one qubit in pairs, so the new qubit begins alone."""
-    more = codes.CheckMatrices(np.hstack([SMALL.hx, np.zeros((3, 1), int)]), np.vstack([np.hstack([SMALL.hx, np.zeros((3, 1), int)]), np.eye(8, dtype=int)[7]]))
+    more = codes.CheckMatrices(
+        np.hstack([SMALL.hx, np.zeros((3, 1), int)]),
+        np.vstack([np.hstack([SMALL.hx, np.zeros((3, 1), int)]), np.eye(8, dtype=int)[7]]),
+    )
     g = growth(SMALL, more, range(7))
     assert g.z.tolist() == [7] and not len(g.pairs)
     alone = codes.CheckMatrices(np.array([[1, 1, 1, 1, 0, 0]]), np.array([[1, 1, 1, 1, 0, 0]]))
@@ -116,19 +153,25 @@ def test_pairs_need_an_even_number():
 def test_where_a_transversal_t_gate_is_its_inverse(d):
     code = codes.color_code(d)
     inverse = halves(code)
-    assert all((len(face) // 2 - inverse[face].sum()) % 2 == 0 for face in map(np.flatnonzero, code.hx))
+    assert all(
+        (len(face) // 2 - inverse[face].sum()) % 2 == 0 for face in map(np.flatnonzero, code.hx)
+    )
     assert (code.n - 2 * inverse.sum()) % 4 == 1
     gates = "".join(f"{'S_DAG' if i else 'S'} {q}\n" for q, i in enumerate(inverse))
     for row in code.hx:  # with these signs S gates do not even change the signs of the checks
         x = stim.PauliString("".join("_X"[int(b)] for b in row))
-        assert x.after(stim.Circuit(gates)) in (x * stim.PauliString("".join("_Z"[int(b)] for b in row)), stim.PauliString("".join("_Y"[int(b)] for b in row)))
+        assert x.after(stim.Circuit(gates)) in (
+            x * stim.PauliString("".join("_Z"[int(b)] for b in row)),
+            stim.PauliString("".join("_Y"[int(b)] for b in row)),
+        )
 
 
 def test_codes_without_such_gates():
     assert self_dual(SMALL) and not self_dual(FOUR) and not self_dual(codes.surface_code(3))
     with pytest.raises(ValueError, match="a check of a T state needs a code"):
         halves(codes.surface_code(3))
-    # Steane's code with a product of two checks as a check of its own: 4/2 and 4/2 want an even number each, and so does their sum
+    # Steane's code with a product of two checks as a check of its own: 4/2 and 4/2 want an even
+    # number each, and so does their sum
     rows = np.vstack([SMALL.hx, SMALL.hx[0] ^ SMALL.hx[1]])
     assert halves(codes.CheckMatrices(rows, rows)).all()
 
@@ -146,7 +189,9 @@ def test_operators_that_change_one_check():
 
 def test_operators_that_continue():
     x = np.array([[1, 0, 0]])
-    assert carried(x, np.array([[0, 1, 0], [0, 0, 1]]), np.array([[1, 1, 0]])).tolist() == [[1, 1, 0]]
+    assert carried(x, np.array([[0, 1, 0], [0, 0, 1]]), np.array([[1, 1, 0]])).tolist() == [
+        [1, 1, 0]
+    ]
     assert carried(x, np.array([[0, 0, 1]]), np.array([[1, 1, 0]])) is None
 
 
@@ -155,15 +200,23 @@ def test_the_tracker_answers_questions():
     x, z = operator_on("X", [0]), operator_on("Z", [0])
     t.learn([(operator_on("X", [1]), frozenset([7]), None), (operator_on("X", [2]), None, None)])
     assert t.ask(x, frozenset([0])) is None  # it says something new
-    assert t.ask(x, frozenset([1])) == {0, 1} and t.ask(operator_on("X", [0, 1]), frozenset([2])) == {0, 2, 7}
-    assert t.ask(operator_on("X", [0, 2]), frozenset([3])) is None and len(t.logic) == 1  # the value of a check that nobody knows
-    assert t.ask(z, frozenset([4])) is None and [x.operator for x in t.logic] == [z]  # X is not known any more
+    assert t.ask(x, frozenset([1])) == {0, 1} and t.ask(
+        operator_on("X", [0, 1]), frozenset([2])
+    ) == {0, 2, 7}
+    # the value of a check that nobody knows
+    assert t.ask(operator_on("X", [0, 2]), frozenset([3])) is None and len(t.logic) == 1
+    # X is not known any more
+    assert t.ask(z, frozenset([4])) is None and [x.operator for x in t.logic] == [z]
 
 
 # Checks by ancillas
 
 
-@pytest.mark.parametrize("scheme", ["shor", "flag", "standard", shor(2), flag(2)], ids=["shor", "flag", "standard", "shor(2)", "flag(2)"])
+@pytest.mark.parametrize(
+    "scheme",
+    ["shor", "flag", "standard", shor(2), flag(2)],
+    ids=["shor", "flag", "standard", "shor(2)", "flag(2)"],
+)
 @pytest.mark.parametrize("product", ["X", "Y", "Z"])
 def test_a_measurement_of_a_logical_operator(product, scheme):
     p = Program()
@@ -171,7 +224,8 @@ def test_a_measurement_of_a_logical_operator(product, scheme):
     p.idle(1)
     p.check(product, a, scheme=scheme)
     p.idle(1)
-    assert set(p.flows()) == {f"{product}_a -> {product}_a", f"1 -> {product}_a"}  # and the others are gone
+    # and the others are gone
+    assert set(p.flows()) == {f"{product}_a -> {product}_a", f"1 -> {product}_a"}
 
 
 @pytest.mark.parametrize("product", ["ZZ", "XX", "XZ", "YX", "YY", "ZY"])
@@ -183,7 +237,8 @@ def test_a_measurement_of_a_product(product, code):
     p.check(product, a, b, times=2)
     p.idle(1)
     joint = f"{product[0]}_a*{product[1]}_b"
-    assert f"1 -> {joint}" in p.flows() and len(p.flows()) == 4  # `Program.circuit` has compared all of them with the program on perfect qubits
+    # `Program.circuit` has compared all of them with the program on perfect qubits
+    assert f"1 -> {joint}" in p.flows() and len(p.flows()) == 4
     assert str(p.circuit()).count("DETECTOR[check]") == 1  # the second outcome is the first one
 
 
@@ -203,11 +258,16 @@ def test_certain_outcomes_are_detectors_or_observables():
         p.check("Z", a, detect=detect)
         p.measure(a, "X")
         circuit = p.circuit()
-        assert circuit.num_observables == (not detect) and str(circuit).count("DETECTOR[check]") == detect
+        assert (
+            circuit.num_observables == (not detect)
+            and str(circuit).count("DETECTOR[check]") == detect
+        )
 
 
 def test_programs_with_checks_find_all_single_faults_on_the_way():
-    """The check of an S state, twice: neither a fault of the state nor two that hide it from one check are enough."""
+    """The check of an S state, twice: neither a fault of the state nor two that hide it from one
+    check are enough.
+    """
     p = Program()
     cultivate(p, (3,), "S")
     low = [logical_error_rate(p, noise=SD6NoiseModel(q)) for q in (1e-4, 1e-5)]
@@ -243,21 +303,35 @@ def test_what_cannot_be_checked():
 
 
 def test_the_circuit_of_a_t_state():
-    """T gates are S gates with a tag. `Program.circuit` has simulated the true ones, without noise."""
+    """T gates are S gates with a tag.
+
+    `Program.circuit` has simulated the true ones, without noise.
+    """
     p = Program()
     cultivate(p, (3, 5))
     text = str(p.circuit())
     gates = [len(line.split()) - 1 for line in text.split("\n") if "[T]" in line]
-    assert sum(gates) == 1 + 2 * 7 + 2 * 19  # the injection, and one layer before and one after the check of every code
+    # the injection, and one layer before and one after the check of every code
+    assert sum(gates) == 1 + 2 * 7 + 2 * 19
     assert re.search(r"(?m)^C[XZ] rec\[", text) and p.flows() == ["1 -> Y_q0"]
     same = Program()
     cultivate(same, (3, 5), "S")
-    assert "[T" not in str(same.circuit()) and "rec[" in str(same.circuit()) and not re.search(r"(?m)^C[XZ] rec\[", str(same.circuit()))
-    assert p.circuit().num_detectors == same.circuit().num_detectors and p.cost().qubits == same.cost().qubits
+    assert (
+        "[T" not in str(same.circuit())
+        and "rec[" in str(same.circuit())
+        and not re.search(r"(?m)^C[XZ] rec\[", str(same.circuit()))
+    )
+    assert (
+        p.circuit().num_detectors == same.circuit().num_detectors
+        and p.cost().qubits == same.cost().qubits
+    )
 
 
 def test_a_t_state_after_an_error():
-    """An X or a Y error of the T state is a Z error in half of the cases, and Z always. So each of them fails with probability 1/2, 1/2 and 1."""
+    """An X or a Y error of the T state is a Z error in half of the cases, and Z always.
+
+    So each of them fails with probability 1/2, 1/2 and 1.
+    """
     p = Program()
     a = p.block(SMALL, "T")
     p.idle(1)
@@ -266,7 +340,11 @@ def test_a_t_state_after_an_error():
     where = circuit.index("MPP[ideal]")
     for error, expected in ("X", 0.5), ("Y", 0.5), ("Z", 1.0):
         line = f"E(0.1) {logical.replace('X', error)}\n"
-        answer = logical_error_rate(circuit[:where] + line + circuit[where:], postselect=range(p.circuit().num_detectors), method="sectors")
+        answer = logical_error_rate(
+            circuit[:where] + line + circuit[where:],
+            postselect=range(p.circuit().num_detectors),
+            method="sectors",
+        )
         assert answer.ler == pytest.approx(0.1 * expected, rel=1e-6), error
 
 
@@ -274,7 +352,8 @@ def test_t_states_without_the_right_corrections_are_refused():
     p = Program()
     a, b = p.block(SMALL, "T"), p.block(SMALL, "0")
     p.idle(1)
-    assert set(p.flows()) == {"1 -> Y_q0", "1 -> Z_q1"}  # this is a T state, and Y stands for it, next to another block
+    # this is a T state, and Y stands for it, next to another block
+    assert set(p.flows()) == {"1 -> Y_q0", "1 -> Z_q1"}
     p.cx(a, b)
     p.idle(1)
     with pytest.raises(ValueError, match="none any more"):
@@ -282,13 +361,23 @@ def test_t_states_without_the_right_corrections_are_refused():
     p = Program()
     p.h(p.block(SMALL, "T"))
     p.idle(1)
-    with pytest.raises(ValueError, match="random even without noise"):  # H keeps the operator Y of the S state, but not X + Y
+    # H keeps the operator Y of the S state, but not X + Y
+    with pytest.raises(ValueError, match="random even without noise"):
         p.circuit()
 
 
 def test_pauli_errors_between_t_gates():
-    """A measurement prepares the cat state of this gadget, and its outcome says whether X has hit every second qubit. This is fine for S, but not for T."""
-    odd = Gadgets(lambda w: f"RX {w} {w + 1}\nMZZ {w} {w + 1}\nCX " + " ".join(f"{w + (q % 2)} {q}" for q in range(w)) + f"\nMX {w} {w + 1}", name="odd")
+    """A measurement prepares the cat state of this gadget, and its outcome says whether X has hit
+    every second qubit. This is fine for S, but not for T.
+    """
+    odd = Gadgets(
+        lambda w: (
+            f"RX {w} {w + 1}\nMZZ {w} {w + 1}\nCX "
+            + " ".join(f"{w + (q % 2)} {q}" for q in range(w))
+            + f"\nMX {w} {w + 1}"
+        ),
+        name="odd",
+    )
     for state in "ST":
         p = Program()
         a = p.block(SMALL, state)
@@ -306,7 +395,9 @@ def test_the_error_of_a_cultivated_state(state):
     """The sums over all faults, against plain sampling."""
     p = Program()
     cultivate(p, (3,), state)
-    answer = logical_error_rate(p, noise=SD6NoiseModel(0.004), seconds=20, method="exact" if state == "S" else "sectors")
+    answer = logical_error_rate(
+        p, noise=SD6NoiseModel(0.004), seconds=20, method="exact" if state == "S" else "sectors"
+    )
     e = experiment(p, noise=SD6NoiseModel(0.004))
     shots = monte_carlo(e, shots=4_000_000, seed=3)
     assert abs(shots.ler - answer.ler) < 4 * shots.std_err < 0.4 * answer.ler
@@ -322,7 +413,9 @@ def test_cultivate_refuses():
 
 @pytest.mark.parametrize("way", ["growth", "surgery"])
 def test_the_way_out(way):
-    """After the cultivation, the state goes to a larger code, where errors are corrected, and a shot is discarded only if the decoder is not sure."""
+    """After the cultivation, the state goes to a larger code, where errors are corrected, and a
+    shot is discarded only if the decoder is not sure.
+    """
     results = []
     for gap in (None, 20):
         p = Program()
@@ -339,19 +432,34 @@ def test_the_way_out(way):
         if gap:
             p.postselect(gap_below(gap))
         circuit = p.circuit()
-        assert before == 11 and circuit.num_detectors > 40 and p.flows() == [f"1 -> Y_q{int(way == 'surgery')}"]
-        results.append(monte_carlo(experiment(p, noise=SD6NoiseModel(0.003)), shots=100_000, seed=1))
+        assert (
+            before == 11
+            and circuit.num_detectors > 40
+            and p.flows() == [f"1 -> Y_q{int(way == 'surgery')}"]
+        )
+        results.append(
+            monte_carlo(experiment(p, noise=SD6NoiseModel(0.003)), shots=100_000, seed=1)
+        )
     everything, sure = results
-    assert everything.ler > 0.02 and sure.ler < 0.35 * everything.ler and 0.4 * everything.kept < sure.kept < everything.kept
+    assert (
+        everything.ler > 0.02
+        and sure.ler < 0.35 * everything.ler
+        and 0.4 * everything.kept < sure.kept < everything.kept
+    )
 
 
 def test_a_t_state_needs_post_selection():
-    """A decoder could only change the sign of the last outcome, and this is not how a T state is corrected."""
+    """A decoder could only change the sign of the last outcome, and this is not how a T state is
+    corrected.
+    """
     p = Program()
     a = cultivate(p, (3,), postselect=False)
     assert a.magic and not Program().block(SMALL, "S").magic
     p.postselect("detectors")
-    with pytest.raises(ValueError, match="q0 is a T state, and a correction that a decoder finds would have to be applied before the last measurement"):
+    with pytest.raises(
+        ValueError,
+        match="q0 is a T state, and a correction that a decoder finds would have to be applied before the last measurement",
+    ):
         logical_error_rate(p, noise=SD6)
     p.postselect("end")
     assert experiment(p, noise=SD6).model.num_detectors == p.circuit().num_detectors

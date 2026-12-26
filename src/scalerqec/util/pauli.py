@@ -13,13 +13,14 @@ def _checked(p: str, q: str) -> tuple[str, str]:
     assert len(p) == len(q), "Pauli strings must have the same length."
     p, q = p.upper(), q.upper()
     if unknown := set(p + q) - set("IXYZ"):
-        raise ValueError(f"a Pauli string consists of I, X, Y and Z, not of {', '.join(sorted(unknown))}")
+        raise ValueError(
+            f"a Pauli string consists of I, X, Y and Z, not of {', '.join(sorted(unknown))}"
+        )
     return p, q
 
 
 def commute(stab1: str, stab2: str) -> bool:
-    """
-    Check if two Pauli operators (stabilizer generators) commute.
+    """Check if two Pauli operators (stabilizer generators) commute.
 
     Two Pauli strings commute if and only if the number of positions
     where they anti-commute (both non-identity and different) is even.
@@ -48,8 +49,7 @@ def commute(stab1: str, stab2: str) -> bool:
 
 
 def anticommute(stab1: str, stab2: str) -> bool:
-    """
-    Check if two Pauli operators anti-commute.
+    """Check if two Pauli operators anti-commute.
 
     Args:
         stab1 (str): The first Pauli string.
@@ -62,8 +62,7 @@ def anticommute(stab1: str, stab2: str) -> bool:
 
 
 def multiply_pauli_strings(p: str, q: str) -> str:
-    """
-    Multiply two Pauli strings, ignoring global phase.
+    """Multiply two Pauli strings, ignoring global phase.
 
     Uses the standard Pauli multiplication table modulo phases:
         I*P = P*I = P

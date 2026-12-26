@@ -1,4 +1,6 @@
-"""The functions behind the command line and the MCP server: right numbers, honest verdicts, and a sentence for every wrong input."""
+"""The functions behind the command line and the MCP server: right numbers, honest verdicts, and a
+sentence for every wrong input.
+"""
 
 import json
 from dataclasses import replace
@@ -12,7 +14,9 @@ from scalerqec import Diagnosis, SD6NoiseModel, codes, diagnose, logical_error_r
 from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
 
 SMALL = dict(rounds=3, noise="SD6", p=0.002)
-LEAKY = "R 0\nLEAKAGE(0.01) 0\nX_ERROR(0.01) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]\nDETECTOR rec[-1]"
+LEAKY = (
+    "R 0\nLEAKAGE(0.01) 0\nX_ERROR(0.01) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]\nDETECTOR rec[-1]"
+)
 
 
 def coins(a, b):
@@ -30,21 +34,28 @@ def schedules(folder):
     """A surface code with a good and with a bad order of the gates."""
     code, swap = codes.surface_code(3), np.array([0, 1, 3, 2, 4])
     for name, schedule in ("good", code.schedule), ("bad", tuple(swap[s] for s in code.schedule)):
-        SD6NoiseModel(0.002).apply(code.memory(3, schedule=schedule)).to_file(folder / f"{name}.stim")
+        SD6NoiseModel(0.002).apply(code.memory(3, schedule=schedule)).to_file(
+            folder / f"{name}.stim"
+        )
     return str(folder / "good.stim"), str(folder / "bad.stim")
 
 
 @pytest.fixture(scope="module")
 def bad(folder, schedules):
     """The summary of the diagnosis of the bad one, whose details are in a file."""
-    return tasks.diagnose(schedules[1], seconds=6, save=str(folder / "bad.json"), page=str(folder / "bad.html"))
+    return tasks.diagnose(
+        schedules[1], seconds=6, save=str(folder / "bad.json"), page=str(folder / "bad.html")
+    )
 
 
 @pytest.fixture(scope="module")
 def two(folder):
     """A comparison of two designs with their diagnoses."""
     return tasks.compare(
-        [{"name": "left", "source": coins(0.01, 0.002)}, {"name": "right", "source": coins(0.003, 0.006)}],
+        [
+            {"name": "left", "source": coins(0.01, 0.002)},
+            {"name": "right", "source": coins(0.003, 0.006)},
+        ],
         seconds=6,
         save=str(folder / "two.json"),
         page=str(folder / "two.html"),
@@ -60,49 +71,101 @@ def test_every_kind_of_source_is_the_same_experiment(folder):
     noisy.to_file(folder / "a.stim")
     noisy.detector_error_model().to_file(folder / "a.dem")
     (folder / "a.py").write_text("from scalerqec import codes\ncodes.surface_code(3).memory(3)")
-    values = [tasks.ler(source, **more)["ler"] for source, more in [
-        ("surface_code(3)", SMALL), ("surface_code(3).memory(3)", {"noise": "SD6", "p": 0.002}), (str(folder / "a.stim"), {}), (str(folder / "a.stim"), {"noise": "SD6", "p": 0.002}),
-        (str(folder / "a.dem"), {}), (str(noisy), {}), (str(folder / "a.py"), {"noise": "SD6", "p": 0.002}),
-    ]]  # fmt: skip
-    assert values == pytest.approx([0.005713] * 7, rel=0.002)  # it is exact, but Stim writes error models with six digits
+    values = [
+        tasks.ler(source, **more)["ler"]
+        for source, more in [
+            ("surface_code(3)", SMALL),
+            ("surface_code(3).memory(3)", {"noise": "SD6", "p": 0.002}),
+            (str(folder / "a.stim"), {}),
+            (str(folder / "a.stim"), {"noise": "SD6", "p": 0.002}),
+            (str(folder / "a.dem"), {}),
+            (str(noisy), {}),
+            (str(folder / "a.py"), {"noise": "SD6", "p": 0.002}),
+        ]
+    ]
+    # it is exact, but Stim writes error models with six digits
+    assert values == pytest.approx([0.005713] * 7, rel=0.002)
 
 
 def test_the_facts_about_a_source(folder):
-    program = "p = Program()\na = p.block(surface_code(3), '0', name='memory')\np.idle(2)\np.postselect('detectors')\np.idle(2)\np.measure(a, 'Z')"
+    program = (
+        "p = Program()\na = p.block(surface_code(3), '0', "
+        "name='memory')\np.idle(2)\np.postselect('detectors')\np.idle(2)\np.measure(a, 'Z')"
+    )
     case = _load(program, noise="SD6", p=0.001, postselect=[5])
-    assert case.facts["source"] == " ".join(program.split()) and list(case.blocks) == ["memory"] and case.rounds is None
-    assert set(range(4)) < {*case.options["postselect"]} and case.options["postselect"].count(5) == 1  # those of the program, and one more
+    assert (
+        case.facts["source"] == " ".join(program.split())
+        and list(case.blocks) == ["memory"]
+        and case.rounds is None
+    )
+    # those of the program, and one more
+    assert (
+        set(range(4)) < {*case.options["postselect"]} and case.options["postselect"].count(5) == 1
+    )
     assert _load(program + "\nq = 1" * 40, noise="SD6", p=0.001).facts["source"] == "a program"
-    assert _load(coins(0.1, 0.1)).facts == {"source": "a circuit as text", "rounds": None, "qubits": 1, "detectors": 0, "observables": 1}
+    assert _load(coins(0.1, 0.1)).facts == {
+        "source": "a circuit as text",
+        "rounds": None,
+        "qubits": 1,
+        "detectors": 0,
+        "observables": 1,
+    }
     assert _load(LEAKY).facts["detectors"] == 1
-    assert _load("surface_code(5)", 5, noise="SD6", p=0.1, decoder="separate_xz").options["decoder"].__name__ == "SeparateXZ"
+    assert (
+        _load("surface_code(5)", 5, noise="SD6", p=0.1, decoder="separate_xz")
+        .options["decoder"]
+        .__name__
+        == "SeparateXZ"
+    )
 
 
 def test_magic_states(folder):
     answer = tasks.ler("p = Program()\ncultivate(p, (3,))", noise="SD6", p=0.001, seconds=20)
-    # On a busy machine the time may not be enough for the sum over sectors. Then it is plain Monte Carlo, and only the interval is right.
-    assert answer["low"] / 1.3 < 1.82e-6 < answer["high"] * 1.3 and answer["kept"] == pytest.approx(0.7217, abs=0.003)
+    # On a busy machine the time may not be enough for the sum over sectors. Then it is plain Monte
+    # Carlo, and only the interval is right.
+    assert answer["low"] / 1.3 < 1.82e-6 < answer["high"] * 1.3 and answer["kept"] == pytest.approx(
+        0.7217, abs=0.003
+    )
     json.dumps(answer)
     with pytest.raises(ValueError, match="is a T state"):
         tasks.ler("p = Program()\ncultivate(p, (3,), postselect=False)", noise="SD6", p=0.001)
     # Conditions on the decoder are text in all that goes into a file.
-    program = "p = Program()\na = p.block(surface_code(3), '0')\np.idle(3)\np.postselect(gap_below(10))\np.measure(a, 'Z')"
+    program = (
+        "p = Program()\na = p.block(surface_code(3), "
+        "'0')\np.idle(3)\np.postselect(gap_below(10))\np.measure(a, 'Z')"
+    )
     told = tasks.diagnose(program, noise="SD6", p=0.005, seconds=5, save=str(folder / "gap.json"))
     assert "gap_below(10" in json.dumps(told) + (folder / "gap.json").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize(("source", "more", "said"), [
-    ("", {}, "say what to simulate"), (3, {}, "say what to simulate"), ("surface_code(3)", {"rounds": 3}, "no noise: give a noise model"), ("surface_code(3)", {"noise": "SD6", "p": 0.1}, "needs a number of rounds"),
-    ("surface_code(3)", {"rounds": 3, "p": 0.001}, "p needs a noise model"), ("surface_code(3)", {"rounds": 3, "noise": "SD6"}, "needs a strength"),
-    ("surface_code(3)", {"rounds": 3, "noise": "SI1000(p, p_meas=p)"}, "needs a strength"), ("surface_code(3)", {**SMALL, "decoder": "magic"}, "unknown decoder 'magic'"),
-    ("nowhere.stim", {}, "there is no file"), ("nowhere.py", {}, "there is no file"), (coins(0.1, 0.1), {"rounds": 3}, "a circuit has its own"), ("H 0\nNOT_A_GATE 1", {}, "NOT_A_GATE"),
-    (LEAKY, {"noise": "SD6", "p": 0.1}, "a noise model needs a circuit that Stim can read"), ("surface_code(3", SMALL, "cannot read"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    ("source", "more", "said"),
+    [
+        ("", {}, "say what to simulate"),
+        (3, {}, "say what to simulate"),
+        ("surface_code(3)", {"rounds": 3}, "no noise: give a noise model"),
+        ("surface_code(3)", {"noise": "SD6", "p": 0.1}, "needs a number of rounds"),
+        ("surface_code(3)", {"rounds": 3, "p": 0.001}, "p needs a noise model"),
+        ("surface_code(3)", {"rounds": 3, "noise": "SD6"}, "needs a strength"),
+        ("surface_code(3)", {"rounds": 3, "noise": "SI1000(p, p_meas=p)"}, "needs a strength"),
+        ("surface_code(3)", {**SMALL, "decoder": "magic"}, "unknown decoder 'magic'"),
+        ("nowhere.stim", {}, "there is no file"),
+        ("nowhere.py", {}, "there is no file"),
+        (coins(0.1, 0.1), {"rounds": 3}, "a circuit has its own"),
+        ("H 0\nNOT_A_GATE 1", {}, "NOT_A_GATE"),
+        (LEAKY, {"noise": "SD6", "p": 0.1}, "a noise model needs a circuit that Stim can read"),
+        ("surface_code(3", SMALL, "cannot read"),
+    ],
+)
 def test_a_wrong_source_gets_a_sentence(source, more, said):
     with pytest.raises((ValueError, OSError), match=said):
         tasks.ler(source, **more)
     result = tasks.attempt("ler", {"source": source, **more})
-    assert said in result["error"] and "\n" not in result["error"] and result["too_little_time"] is False
+    assert (
+        said in result["error"]
+        and "\n" not in result["error"]
+        and result["too_little_time"] is False
+    )
 
 
 # The logical error rate
@@ -117,28 +180,46 @@ def test_ler_tells_how_far_to_trust_it():
         and result["kept"] is None
         and "per_round" not in result
     )
-    assert result["below"] == {"limit": 0.3, "holds": True} and result["scales"][1]["ler"] == pytest.approx(0.1536, rel=0.001)
+    assert result["below"] == {"limit": 0.3, "holds": True} and result["scales"][1][
+        "ler"
+    ] == pytest.approx(0.1536, rel=0.001)
     assert "yes, below 0.3" in result["text"] and "at 0.5 times the noise" in result["text"]
     assert tasks.ler(coins(0.1, 0.2), below=0.2)["below"]["holds"] is False
     rounds = tasks.ler("surface_code(3)", **SMALL)
-    assert rounds["per_round"] == pytest.approx(rounds["ler"] / 3, rel=0.01) and rounds["experiment"]["rounds"] == 3 and "per round" in rounds["text"]
+    assert (
+        rounds["per_round"] == pytest.approx(rounds["ler"] / 3, rel=0.01)
+        and rounds["experiment"]["rounds"] == 3
+        and "per round" in rounds["text"]
+    )
     for every in "detectors", ["detectors"]:
-        assert tasks._load("surface_code(3)", rounds=3, noise="SD6", p=0.001, postselect=every).options["postselect"] == ("detectors",)
+        assert tasks._load(
+            "surface_code(3)", rounds=3, noise="SD6", p=0.001, postselect=every
+        ).options["postselect"] == ("detectors",)
     chosen = tasks.ler("surface_code(3)", postselect=[*range(17)], **SMALL)
-    assert chosen["experiment"]["postselect"][-1] == "and 7 more" and 0.5 < chosen["kept"] < 1 and chosen["ler"] < 0.001
+    assert (
+        chosen["experiment"]["postselect"][-1] == "and 7 more"
+        and 0.5 < chosen["kept"] < 1
+        and chosen["ler"] < 0.001
+    )
     for wrong in 0, 1, -3:
         with pytest.raises(ValueError, match="below must be a logical error rate"):
             tasks.ler("surface_code(3)", below=wrong, **SMALL)
 
 
 def test_a_limit_can_be_undecided():
-    result = tasks.ler("surface_code(3)", method="monte_carlo", seconds=3, rel_err=0.2, below=0.0057, **SMALL)
+    result = tasks.ler(
+        "surface_code(3)", method="monte_carlo", seconds=3, rel_err=0.2, below=0.0057, **SMALL
+    )
     assert result["below"]["holds"] is None and "not decided" in result["text"]
 
 
 def test_trust():
     a = logical_error_rate(stim.Circuit(coins(0.1, 0.2)))
-    assert _trust(a) == "good" and _trust(replace(a, ler=0.0, high=0.0)) == "good" and _trust(replace(a, ler=0.0, high=1e-9)) == "upper limit only"
+    assert (
+        _trust(a) == "good"
+        and _trust(replace(a, ler=0.0, high=0.0)) == "good"
+        and _trust(replace(a, ler=0.0, high=1e-9)) == "upper limit only"
+    )
     assert _trust(replace(a, ler=0.1, std_err=0.05)) == "rough"
     assert _trust(replace(a, checks=(type("Check", (), {"passed": False})(),))) == "check failed"
 
@@ -164,17 +245,34 @@ def test_the_summary_of_a_diagnosis_is_small_and_true(bad, folder):
         and bad["budget"][0]["name"] == "CX"
         and bad["budget"][0]["factor_if_halved"] < 1 < bad["budget"][0]["factor_if_doubled"]
     )
-    assert any("One fault alone can cause" in x for x in bad["findings"]) and bad["sizes"]["1"] > 0.2 and bad["trust"] == "good"
-    assert sum(row["share"] for row in bad["budget"]) == pytest.approx(1, abs=0.01) and bad["sections"]["checks"] == 8
-    assert "<html" in (folder / "bad.html").read_text(encoding="utf-8")[:300] and bad["page"].endswith("bad.html") and "page: " in bad["text"]
+    assert (
+        any("One fault alone can cause" in x for x in bad["findings"])
+        and bad["sizes"]["1"] > 0.2
+        and bad["trust"] == "good"
+    )
+    assert (
+        sum(row["share"] for row in bad["budget"]) == pytest.approx(1, abs=0.01)
+        and bad["sections"]["checks"] == 8
+    )
+    assert (
+        "<html" in (folder / "bad.html").read_text(encoding="utf-8")[:300]
+        and bad["page"].endswith("bad.html")
+        and "page: " in bad["text"]
+    )
     for number in [row["rate"] for row in bad["steps"]] + [row["power"] for row in bad["qubits"]]:
         assert number == float(f"{number:.4g}")
 
 
 def test_the_order_of_the_gates_shows_what_is_wrong(bad):
-    """The logical X operator is a row. In the bad schedule, the last two qubits of every X check of four are in one row, and those of every Z check in one column."""
+    """The logical X operator is a row.
+
+    In the bad schedule, the last two qubits of every X check of four are in one row, and those of
+    every Z check in one column.
+    """
     rows = tasks.report(bad["report"], section="checks", limit=20)["rows"]
-    assert len(rows) == 8 and [row["power"] for row in rows] == sorted((row["power"] for row in rows), reverse=True)
+    assert len(rows) == 8 and [row["power"] for row in rows] == sorted(
+        (row["power"] for row in rows), reverse=True
+    )
     for row in rows:
         if len(row["order"]) == 4:
             (x1, y1), (x2, y2) = row["at"][2:]
@@ -191,8 +289,15 @@ def test_a_report_reads_a_file_without_sampling(bad, monkeypatch):
     assert "* " in again["text"] and "sections: " in again["text"]
     for section in tasks.SECTIONS:
         result = tasks.report(file, section=section, limit=2)
-        assert len(result["rows"]) == min(2, result["total"]) and result["total"] == bad["sections"].get(section, 0) and result["text"].startswith(section)
-    assert tasks.report(file, section="qubits", first=1, limit=1)["rows"] == tasks.report(file, section="qubits", limit=2)["rows"][1:]
+        assert (
+            len(result["rows"]) == min(2, result["total"])
+            and result["total"] == bad["sections"].get(section, 0)
+            and result["text"].startswith(section)
+        )
+    assert (
+        tasks.report(file, section="qubits", first=1, limit=1)["rows"]
+        == tasks.report(file, section="qubits", limit=2)["rows"][1:]
+    )
     json.dumps(tasks.report(file, section="patterns", limit=50))
 
 
@@ -204,11 +309,16 @@ def test_what_if_from_a_file_is_that_of_python(folder):
         file = str(found.save(folder / "own.json"))
         for change in {"CX": 0.5}, {"CX": 0, "idle": 2}, {"readout": 1}:
             mine, wanted = tasks.report(file, what_if=change), found.what_if(change)
-            assert mine["factor"] == pytest.approx(wanted.factor, rel=4 * mine["rel_err"] + 0.001) and mine["ler"] / mine["factor"] == pytest.approx(
-                found.answer.ler, rel=0.001
+            assert mine["factor"] == pytest.approx(
+                wanted.factor, rel=4 * mine["rel_err"] + 0.001
+            ) and mine["ler"] / mine["factor"] == pytest.approx(found.answer.ler, rel=0.001)
+            # the file has only a part of the sample
+            assert (
+                wanted.error - 1e-6 <= mine["rel_err"] < 0.1 and mine["reliable"] is wanted.reliable
             )
-            assert wanted.error - 1e-6 <= mine["rel_err"] < 0.1 and mine["reliable"] is wanted.reliable  # the file has only a part of the sample
-            assert mine["kept"] == (None if wanted.kept is None else pytest.approx(wanted.kept, rel=0.01))
+            assert mine["kept"] == (
+                None if wanted.kept is None else pytest.approx(wanted.kept, rel=0.01)
+            )
         half = tasks.report(file, what_if={"noise": 0.5})
         assert half["factor"] == pytest.approx(found.what_if(0.5).factor, rel=4 * half["rel_err"])
         assert "not reliable" in tasks.report(file, what_if={"noise": 40})["text"]
@@ -216,9 +326,15 @@ def test_what_if_from_a_file_is_that_of_python(folder):
         assert ("keeps" in tasks.report(file, what_if={"CX": 0.5})["text"]) is bool(postselect)
 
 
-@pytest.mark.parametrize(("more", "said"), [
-    ({"section": "nothing"}, "unknown section"), ({"what_if": {"XY": 1}}, "no noise with the name 'XY'"), ({"what_if": {"CX": -1}}, "not negative"), ({"design": "a"}, "only one design"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    ("more", "said"),
+    [
+        ({"section": "nothing"}, "unknown section"),
+        ({"what_if": {"XY": 1}}, "no noise with the name 'XY'"),
+        ({"what_if": {"CX": -1}}, "not negative"),
+        ({"design": "a"}, "only one design"),
+    ],
+)
 def test_wrong_questions_to_a_report(bad, more, said):
     with pytest.raises(ValueError, match=said):
         tasks.report(bad["report"], **more)
@@ -239,17 +355,32 @@ def test_the_names_of_files_are_checked_before_the_work(folder, monkeypatch):
         with pytest.raises(ValueError, match="must end in .json"):
             task("x" if task is tasks.diagnose else [{}, {}], save="a.txt", **more)
         with pytest.raises(FileNotFoundError, match="there is no folder"):
-            task("x" if task is tasks.diagnose else [{}, {}], page=str(folder / "no" / "a.html"), **more)
+            task(
+                "x" if task is tasks.diagnose else [{}, {}],
+                page=str(folder / "no" / "a.html"),
+                **more,
+            )
 
 
 def test_warnings_reach_the_answer(folder):
     result = tasks.diagnose("surface_code(3)", rounds=3, noise="SI1000", p=0.004, seconds=3)
-    assert any("common_readout" in x for x in result["warnings"]) and result["report"] is None and "page" not in result
+    assert (
+        any("common_readout" in x for x in result["warnings"])
+        and result["report"] is None
+        and "page" not in result
+    )
 
 
 def test_a_warning_is_told_with_the_variants_that_it_is_about():
-    result = tasks.compare([{"noise": "SI1000", "name": "waits"}, {"name": "usual"}], source="surface_code(3)", seconds=4, **SMALL)
-    assert "warning for waits: Qubits have gates" in result["text"] and any("common_readout" in x for x in result["variants"][0]["warnings"])
+    result = tasks.compare(
+        [{"noise": "SI1000", "name": "waits"}, {"name": "usual"}],
+        source="surface_code(3)",
+        seconds=4,
+        **SMALL,
+    )
+    assert "warning for waits: Qubits have gates" in result["text"] and any(
+        "common_readout" in x for x in result["variants"][0]["warnings"]
+    )
 
 
 # Comparisons
@@ -257,14 +388,31 @@ def test_a_warning_is_told_with_the_variants_that_it_is_about():
 
 def test_compare_finds_the_better_circuit(schedules):
     result = tasks.compare([{"source": schedules[0]}, {"source": schedules[1]}], seconds=8)
-    assert (result["best"], result["significant"], result["candidates"], result["per"]) == ("good.stim", True, ["good.stim"], "shot")
-    assert "good.stim is better" in result["verdict"] and result["pairs"][0]["low"] < 0.0088 / 0.005713 < result["pairs"][0]["high"] and "reasons" not in result
+    assert (result["best"], result["significant"], result["candidates"], result["per"]) == (
+        "good.stim",
+        True,
+        ["good.stim"],
+        "shot",
+    )
+    assert (
+        "good.stim is better" in result["verdict"]
+        and result["pairs"][0]["low"] < 0.0088 / 0.005713 < result["pairs"][0]["high"]
+        and "reasons" not in result
+    )
 
 
 def test_compare_does_not_invent_a_difference(schedules):
     result = tasks.compare([{"source": schedules[1]}, {}, {"name": "third"}], seconds=9, seed=3)
-    assert result["best"] is None and len(result["candidates"]) == 3 and "No difference is proved" in result["verdict"]
-    assert [v["name"] for v in result["variants"]] == ["bad.stim", "the same again", "third"] and any("are the same circuit" in x for x in result["notes"])
+    assert (
+        result["best"] is None
+        and len(result["candidates"]) == 3
+        and "No difference is proved" in result["verdict"]
+    )
+    assert [v["name"] for v in result["variants"]] == [
+        "bad.stim",
+        "the same again",
+        "third",
+    ] and any("are the same circuit" in x for x in result["notes"])
 
 
 def answers(rng, rates, shots):
@@ -273,8 +421,22 @@ def answers(rng, rates, shots):
     found = []
     for number, p in enumerate(rates):
         k = int(rng.binomial(shots, p))
-        low, high = float(beta.ppf(0.025, k, shots - k + 1)) if k else 0.0, float(beta.ppf(0.975, k + 1, shots - k))
-        v = _Variant(f"v{number}", case, replace(base, ler=k / shots, low=low, high=high, std_err=k**0.5 / shots if k else np.inf, seconds=10.0))
+        low, high = (
+            float(beta.ppf(0.025, k, shots - k + 1)) if k else 0.0,
+            float(beta.ppf(0.975, k + 1, shots - k)),
+        )
+        v = _Variant(
+            f"v{number}",
+            case,
+            replace(
+                base,
+                ler=k / shots,
+                low=low,
+                high=high,
+                std_err=k**0.5 / shots if k else np.inf,
+                seconds=10.0,
+            ),
+        )
         v.seen = v.answer
         found.append(v)
     return found
@@ -283,7 +445,13 @@ def answers(rng, rates, shots):
 @pytest.mark.parametrize("many", [2, 5])
 def test_false_claims_are_rare_however_many_variants_there_are(many):
     rng = np.random.default_rng(1)
-    claims = sum(any(p["significant"] for p in _judged(answers(rng, [0.01] * many, 10_000), "shot", 0)["pairs"]) for _ in range(300))
+    claims = sum(
+        any(
+            p["significant"]
+            for p in _judged(answers(rng, [0.01] * many, 10_000), "shot", 0)["pairs"]
+        )
+        for _ in range(300)
+    )
     assert claims <= 26  # 15 are allowed on average, and more than 26 in one of 200 tests
 
 
@@ -294,7 +462,8 @@ def test_a_true_difference_is_found_and_the_interval_is_right():
         found += result["best"] == "v0"
         pair = next(p for p in result["pairs"] if {p["better"], p["worse"]} == {"v0", "v1"})
         inside += pair["better"] == "v0" and pair["low"] < 1.4 < pair["high"]
-    assert found > 25 and inside >= 95  # the limit for three variants needs 2.4 standard errors, and there are 2.6
+    # the limit for three variants needs 2.4 standard errors, and there are 2.6
+    assert found > 25 and inside >= 95
 
 
 def test_the_words_of_a_verdict():
@@ -318,25 +487,51 @@ def test_the_words_of_a_verdict():
 
 
 def replaced(v, k, shots):
-    low, high = float(beta.ppf(0.025, k, shots - k + 1)) if k else 0.0, float(beta.ppf(0.975, k + 1, shots - k))
-    new = _Variant(v.name, v.case, replace(v.answer, ler=k / shots, low=low, high=high, std_err=k**0.5 / shots if k else np.inf, seconds=10.0))
+    low, high = (
+        float(beta.ppf(0.025, k, shots - k + 1)) if k else 0.0,
+        float(beta.ppf(0.975, k + 1, shots - k)),
+    )
+    new = _Variant(
+        v.name,
+        v.case,
+        replace(
+            v.answer,
+            ler=k / shots,
+            low=low,
+            high=high,
+            std_err=k**0.5 / shots if k else np.inf,
+            seconds=10.0,
+        ),
+    )
     new.seen = new.answer
     return new
 
 
 def test_different_codes_are_compared_per_round_and_observable():
-    result = tasks.compare([{"source": "surface_code(3)"}, {"source": "toric_code(3)", "rounds": 4}], seconds=10, **SMALL)
+    result = tasks.compare(
+        [{"source": "surface_code(3)"}, {"source": "toric_code(3)", "rounds": 4}],
+        seconds=10,
+        **SMALL,
+    )
     assert (
-        result["per"] == "observable" and "per round and observable" in result["verdict"] and any("different numbers of qubits" in x for x in result["notes"])
+        result["per"] == "observable"
+        and "per round and observable" in result["verdict"]
+        and any("different numbers of qubits" in x for x in result["notes"])
     )
     assert result["variants"][0]["compared"] == result["variants"][0]["per_round_per_observable"]
-    result = tasks.compare([{"source": "surface_code(3)"}, {"source": "toric_code(3)"}], seconds=6, per="shot", **SMALL)
+    result = tasks.compare(
+        [{"source": "surface_code(3)"}, {"source": "toric_code(3)"}], seconds=6, per="shot", **SMALL
+    )
     assert any("does not compare them fairly" in x for x in result["notes"])
 
 
 def test_common_rounds_are_for_the_variants_that_are_codes():
     result = tasks.compare(
-        [{"source": "surface_code(3)"}, {"source": "surface_code(3).memory(3, common_readout=True)", "name": "together"}, {"postselect": [0, 1]}],
+        [
+            {"source": "surface_code(3)"},
+            {"source": "surface_code(3).memory(3, common_readout=True)", "name": "together"},
+            {"postselect": [0, 1]},
+        ],
         seconds=9,
         **SMALL,
     )
@@ -347,12 +542,35 @@ def test_common_rounds_are_for_the_variants_that_are_codes():
     )
 
 
-@pytest.mark.parametrize(("variants", "more", "said"), [
-    ([{}], {}, "needs 2 to 20 variants"), ([{}] * 21, {}, "needs 2 to 20 variants"), ([{"source": "surface_code(3)"}, {"color": 1}], SMALL, "unknown setting 'color'"),
-    ([{"source": "surface_code(3)"}, {"decoder": "magic", "name": "M"}], SMALL, "^M: unknown decoder"), ([{"source": "surface_code(3)"}, {"p": 0.1}], {**SMALL, "per": "day"}, "per must be one of"),
-    ([{"source": coins(0.1, 0.1)}, {"source": coins(0.1, 0.2)}], {"per": "round"}, "needs variants that are given as a code"), ([{}, {}], {}, "say what to simulate"),
-    ([{"source": "surface_code(3)"}, {"source": "surface_code(3).memory(3)", "rounds": 3}], SMALL, "is a complete circuit already"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    ("variants", "more", "said"),
+    [
+        ([{}], {}, "needs 2 to 20 variants"),
+        ([{}] * 21, {}, "needs 2 to 20 variants"),
+        ([{"source": "surface_code(3)"}, {"color": 1}], SMALL, "unknown setting 'color'"),
+        (
+            [{"source": "surface_code(3)"}, {"decoder": "magic", "name": "M"}],
+            SMALL,
+            "^M: unknown decoder",
+        ),
+        (
+            [{"source": "surface_code(3)"}, {"p": 0.1}],
+            {**SMALL, "per": "day"},
+            "per must be one of",
+        ),
+        (
+            [{"source": coins(0.1, 0.1)}, {"source": coins(0.1, 0.2)}],
+            {"per": "round"},
+            "needs variants that are given as a code",
+        ),
+        ([{}, {}], {}, "say what to simulate"),
+        (
+            [{"source": "surface_code(3)"}, {"source": "surface_code(3).memory(3)", "rounds": 3}],
+            SMALL,
+            "is a complete circuit already",
+        ),
+    ],
+)
 def test_wrong_comparisons(variants, more, said):
     with pytest.raises(ValueError, match=said):
         tasks.compare(variants, **more)
@@ -367,8 +585,13 @@ def test_compare_can_say_why(two, folder):
         and {x["noise"] for x in two["changes"]} == {"a", "b"}
         and {x["best"] for x in two["changes"]} == {"left"}
     )
-    assert [row["name"] for row in two["budgets"]] == ["right", "left"] and two["budgets"][1]["shares"]["a"] == pytest.approx(0.83, abs=0.04)
-    assert "<html" in (folder / "two.html").read_text(encoding="utf-8")[:300] and "report: " in two["text"]
+    assert [row["name"] for row in two["budgets"]] == ["right", "left"] and two["budgets"][1][
+        "shares"
+    ]["a"] == pytest.approx(0.83, abs=0.04)
+    assert (
+        "<html" in (folder / "two.html").read_text(encoding="utf-8")[:300]
+        and "report: " in two["text"]
+    )
 
 
 def test_the_report_of_a_comparison(two):
@@ -381,10 +604,18 @@ def test_the_report_of_a_comparison(two):
     )
     both = tasks.report(file, what_if={"a": 0.5, "b": 2})
     ler = {row["name"]: row["ler"] for row in both["designs"]}
-    assert ler["left"] == pytest.approx(0.009, rel=0.15) and ler["right"] == pytest.approx(0.0135, rel=0.15) and "left: " in both["text"]
-    assert tasks.report(file, what_if={"noise": 2})["designs"][0]["factor"] == pytest.approx(2, rel=0.05)
+    assert (
+        ler["left"] == pytest.approx(0.009, rel=0.15)
+        and ler["right"] == pytest.approx(0.0135, rel=0.15)
+        and "left: " in both["text"]
+    )
+    assert tasks.report(file, what_if={"noise": 2})["designs"][0]["factor"] == pytest.approx(
+        2, rel=0.05
+    )
     left = tasks.report(file, design="left", section="budget")
-    assert left["rows"][0]["name"] == "a" and tasks.report(file, design="left", what_if={"a": 0})["factor"] == pytest.approx(1 / 6, abs=0.03)
+    assert left["rows"][0]["name"] == "a" and tasks.report(file, design="left", what_if={"a": 0})[
+        "factor"
+    ] == pytest.approx(1 / 6, abs=0.03)
     for more, said in (
         ({"design": "up"}, "there are right, left"),
         ({"section": "budget"}, "say which design: right, left"),
@@ -409,22 +640,44 @@ def test_sweep_and_the_size_for_a_target(folder):
         and result["findings"]
     )
     good, noisy = result["needed"]
-    assert good["size"] > 3 and good["extrapolated"] and good["reason"] is None and noisy["size"] is None and "does not help" in noisy["reason"]
-    assert "<html" in (folder / "sweep.html").read_text(encoding="utf-8")[:300] and "unknown, because" in result["text"]
-    again = tasks.sweep("toric_code(2 * d + 1).code_capacity(f'X_ERROR({p})', basis='Z')", **{**ask, "target": None, "page": None})
-    assert again["points"] == result["points"] and again["needed"] == []  # nothing is measured again
+    assert (
+        good["size"] > 3
+        and good["extrapolated"]
+        and good["reason"] is None
+        and noisy["size"] is None
+        and "does not help" in noisy["reason"]
+    )
+    assert (
+        "<html" in (folder / "sweep.html").read_text(encoding="utf-8")[:300]
+        and "unknown, because" in result["text"]
+    )
+    again = tasks.sweep(
+        "toric_code(2 * d + 1).code_capacity(f'X_ERROR({p})', basis='Z')",
+        **{**ask, "target": None, "page": None},
+    )
+    # nothing is measured again
+    assert again["points"] == result["points"] and again["needed"] == []
 
 
 def test_sweep_knows_the_rounds():
-    result = tasks.sweep("surface_code(d)", sizes=[3], ps=[0.002], noise="SD6", rounds="d + 1", seconds=5)
+    result = tasks.sweep(
+        "surface_code(d)", sizes=[3], ps=[0.002], noise="SD6", rounds="d + 1", seconds=5
+    )
     assert result["unit"] == "round" and result["points"][0]["ler"] == pytest.approx(
-        tasks.ler("surface_code(3)", rounds=4, noise="SD6", p=0.002, seconds=5)["per_round"], rel=0.2
+        tasks.ler("surface_code(3)", rounds=4, noise="SD6", p=0.002, seconds=5)["per_round"],
+        rel=0.2,
     )
 
 
 def test_threshold(folder):
     family = "toric_code(d).code_capacity(f'X_ERROR({p})', basis='Z')"
-    result = tasks.threshold(family, sizes=[3, 5, 7], ps=[0.08, 0.09, 0.1, 0.11, 0.12], shots=4000, page=str(folder / "t.html"))
+    result = tasks.threshold(
+        family,
+        sizes=[3, 5, 7],
+        ps=[0.08, 0.09, 0.1, 0.11, 0.12],
+        shots=4000,
+        page=str(folder / "t.html"),
+    )
     assert (
         result["threshold"]["p"] == pytest.approx(0.1, abs=0.012)
         and result["finished"]
@@ -432,7 +685,14 @@ def test_threshold(folder):
         and len(result["points"]) == 15
         and "threshold p =" in result["text"]
     )
-    surface = tasks.threshold("surface_code(d)", sizes=[3, 5], ps=[0.002, 0.003, 0.004], noise="SD6", per="round", shots=1000)
+    surface = tasks.threshold(
+        "surface_code(d)",
+        sizes=[3, 5],
+        ps=[0.002, 0.003, 0.004],
+        noise="SD6",
+        per="round",
+        shots=1000,
+    )
     assert surface["unit"] == "round" and surface["finished"]
 
 
@@ -442,19 +702,45 @@ def test_a_threshold_goes_on_where_the_time_was_over(folder, monkeypatch):
     clock = iter(range(1000))
     monkeypatch.setattr(tasks.time, "perf_counter", lambda: next(clock))
     first = tasks.threshold(family, seconds=6, save=save, **ask)
-    assert not first["finished"] and 0 < len(first["points"]) < 6 and "goes on where this one ended" in first["text"] and first["file"].endswith("points.json")
+    assert (
+        not first["finished"]
+        and 0 < len(first["points"]) < 6
+        and "goes on where this one ended" in first["text"]
+        and first["file"].endswith("points.json")
+    )
     nothing = tasks.threshold(family, seconds=0.5, **ask)
-    assert not nothing["finished"] and nothing["points"] == [] and "give more seconds" in nothing["text"] and "time was over" in nothing["threshold"]["reason"]
+    assert (
+        not nothing["finished"]
+        and nothing["points"] == []
+        and "give more seconds" in nothing["text"]
+        and "time was over" in nothing["threshold"]["reason"]
+    )
     monkeypatch.undo()
     last = tasks.threshold(family, save=save, **ask)
-    assert last["finished"] and len(last["points"]) == 6 and {json.dumps(x) for x in first["points"]} <= {json.dumps(x) for x in last["points"]}
+    assert (
+        last["finished"]
+        and len(last["points"]) == 6
+        and {json.dumps(x) for x in first["points"]} <= {json.dumps(x) for x in last["points"]}
+    )
 
 
-@pytest.mark.parametrize(("family", "more", "said"), [
-    ("surface_code(3)", {"noise": "SD6"}, "write the size as d"), ("surface_code(d)", {}, "the family has no noise"), ("surface_code(d)", {"noise": "SD6", "rounds": "d / 2"}, "a whole number for every d"),
-    ("surface_code(d)", {"noise": "SD6", "per": "day"}, "per must be one of"), ("surface_code(d)", {"noise": "SD6", "decoder": "magic"}, "unknown decoder"),
-    ("toric_code(d).code_capacity(f'X_ERROR({p})')", {"per": "round"}, "a rate per round needs"), ("surface_code(d)", {"noise": "SD6", "save": "a.txt"}, "must end in .json"), ("open(d)", {}, "unknown function"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    ("family", "more", "said"),
+    [
+        ("surface_code(3)", {"noise": "SD6"}, "write the size as d"),
+        ("surface_code(d)", {}, "the family has no noise"),
+        ("surface_code(d)", {"noise": "SD6", "rounds": "d / 2"}, "a whole number for every d"),
+        ("surface_code(d)", {"noise": "SD6", "per": "day"}, "per must be one of"),
+        ("surface_code(d)", {"noise": "SD6", "decoder": "magic"}, "unknown decoder"),
+        (
+            "toric_code(d).code_capacity(f'X_ERROR({p})')",
+            {"per": "round"},
+            "a rate per round needs",
+        ),
+        ("surface_code(d)", {"noise": "SD6", "save": "a.txt"}, "must end in .json"),
+        ("open(d)", {}, "unknown function"),
+    ],
+)
 def test_wrong_families(family, more, said):
     for task in tasks.threshold, tasks.sweep:
         with pytest.raises(ValueError, match=said):
@@ -468,8 +754,16 @@ def test_wrong_families(family, more, said):
 
 def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
     result = tasks.check(schedules[1], code="surface_code(3)")
-    assert result["ok"] and result["distance"] == {"circuit": [2, 2], "code": [3, 3]} and result["code"]["right"] and len(result["smallest_error"]) == 2
-    assert any("Another order of the gates can help" in x for x in result["notes"]) and "the smallest logical error: " in result["text"]
+    assert (
+        result["ok"]
+        and result["distance"] == {"circuit": [2, 2], "code": [3, 3]}
+        and result["code"]["right"]
+        and len(result["smallest_error"]) == 2
+    )
+    assert (
+        any("Another order of the gates can help" in x for x in result["notes"])
+        and "the smallest logical error: " in result["text"]
+    )
     good = tasks.check(schedules[0], code="surface_code(3)", same_as=schedules[1])
     assert (
         good["distance"]["circuit"] == [3, 3]
@@ -477,7 +771,9 @@ def test_check_finds_the_smallest_error_of_a_bad_schedule(schedules):
         and not good["ok"]
         and "not the same experiment as bad.stim" in good["problems"][0]
     )
-    assert tasks.check(schedules[0], same_as="surface_code(3).memory(3)", noise="SD6", p=0.002)["same_as"]["same"]
+    assert tasks.check(schedules[0], same_as="surface_code(3).memory(3)", noise="SD6", p=0.002)[
+        "same_as"
+    ]["same"]
 
 
 def test_check_without_noise_uses_a_usual_one():
@@ -488,18 +784,38 @@ def test_check_without_noise_uses_a_usual_one():
         and any("2 rounds are fewer than the distance 3" in x for x in result["notes"])
         and result["noise"]["faults_per_shot"] > 0
     )
-    assert result["circuit"]["operations"]["CX"] == 48 and tasks.check("surface_code(3)", rounds=3, same_as="surface_code(3).memory(3)")["same_as"]["same"]
+    assert (
+        result["circuit"]["operations"]["CX"] == 48
+        and tasks.check("surface_code(3)", rounds=3, same_as="surface_code(3).memory(3)")[
+            "same_as"
+        ]["same"]
+    )
 
 
-@pytest.mark.parametrize(("circuit", "said"), [
-    ("R 0\nM 0\nDETECTOR rec[-1]", "There is no logical observable"), ("RX 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]", r"some detectors or observables are random \(D0, L0"),
-    ("R 0\nX_ERROR(0.1) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", "There are no detectors"), ("R 0 1\nX_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]", "The distance is 1"),
-])  # fmt: skip
+@pytest.mark.parametrize(
+    ("circuit", "said"),
+    [
+        ("R 0\nM 0\nDETECTOR rec[-1]", "There is no logical observable"),
+        (
+            "RX 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]",
+            r"some detectors or observables are random \(D0, L0",
+        ),
+        ("R 0\nX_ERROR(0.1) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", "There are no detectors"),
+        (
+            "R 0 1\nX_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]",
+            "The distance is 1",
+        ),
+    ],
+)
 def test_check_finds_mistakes(circuit, said):
     import re
 
     result = tasks.check(circuit)
-    assert not result["ok"] and re.search(said, " ".join(result["problems"])) and result["text"].startswith("NOT ok")
+    assert (
+        not result["ok"]
+        and re.search(said, " ".join(result["problems"]))
+        and result["text"].startswith("NOT ok")
+    )
 
 
 def test_check_tells_what_is_unusual():
@@ -507,11 +823,17 @@ def test_check_tells_what_is_unusual():
         return " ".join(tasks.check(*args, **more)["notes"])
 
     assert "No noise was found for readout, reset" in notes(
-        "surface_code(3)", rounds=3, noise="CustomNoiseModel(after={'two-qubit gate': 'DEPOLARIZE2(0.001)', 'reset': ''}, before={'measurement': ''})"
+        "surface_code(3)",
+        rounds=3,
+        noise="CustomNoiseModel(after={'two-qubit gate': 'DEPOLARIZE2(0.001)', 'reset': ''}, before={'measurement': ''})",
     )
-    assert "Idle qubits have no noise" in notes("surface_code(3)", rounds=3, noise="NoiseModel(0.001)")
+    assert "Idle qubits have no noise" in notes(
+        "surface_code(3)", rounds=3, noise="NoiseModel(0.001)"
+    )
     assert "names of their tags" in notes(coins(0.1, 0.1) + "\nDETECTOR rec[-1]", distance=False)
-    assert "1 detectors never fire" in notes(coins(0.1, 0.1) + "\nDETECTOR rec[-1]\nDETECTOR rec[-1] rec[-1]", distance=False)
+    assert "1 detectors never fire" in notes(
+        coins(0.1, 0.1) + "\nDETECTOR rec[-1]\nDETECTOR rec[-1] rec[-1]", distance=False
+    )
     assert "no diagnosis and no distance" in notes(LEAKY)
     assert "common_readout" in notes("surface_code(3)", rounds=3, noise="SI1000", p=0.001)
     result = tasks.check("bicycle_code('[[72,12,6]]')", rounds=1, distance=False)
@@ -520,17 +842,33 @@ def test_check_tells_what_is_unusual():
 
 def test_check_tells_that_a_circuit_cannot_be_simulated():
     result = tasks.check("surface_code(3)", postselect=[99], **SMALL)
-    assert not result["ok"] and result["problems"][0].startswith("It cannot be simulated: ") and result["decoder"] is None
+    assert (
+        not result["ok"]
+        and result["problems"][0].startswith("It cannot be simulated: ")
+        and result["decoder"] is None
+    )
 
 
 def test_check_of_a_circuit_that_cannot_fail():
-    result = tasks.check("R 0 1\nX_ERROR(0.1) 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]")
-    assert result["distance"] is None and any(x.startswith("No distance: ") for x in result["notes"])
+    result = tasks.check(
+        "R 0 1\nX_ERROR(0.1) 1\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    )
+    assert result["distance"] is None and any(
+        x.startswith("No distance: ") for x in result["notes"]
+    )
 
 
 def test_check_compares_with_a_code():
-    result = tasks.check("surface_code(3)", rounds=3, code="CheckMatrices([[1, 1, 1, 1, 0, 0, 0, 0, 0]], [[1, 1, 1, 1, 0, 0, 0, 0, 0]])")
-    assert not result["ok"] and "is no memory of" in result["problems"][0] and result["code"]["right"] is False
+    result = tasks.check(
+        "surface_code(3)",
+        rounds=3,
+        code="CheckMatrices([[1, 1, 1, 1, 0, 0, 0, 0, 0]], [[1, 1, 1, 1, 0, 0, 0, 0, 0]])",
+    )
+    assert (
+        not result["ok"]
+        and "is no memory of" in result["problems"][0]
+        and result["code"]["right"] is False
+    )
     with pytest.raises(ValueError, match="is no code with X checks"):
         tasks.check("surface_code(3)", rounds=3, code="cyclic(3)")
     with pytest.raises(ValueError, match="only be compared with a circuit that Stim can read"):
@@ -541,11 +879,19 @@ def test_check_compares_with_a_code():
 
 
 def test_a_circuit_as_text_and_as_a_file(folder):
-    result = tasks.circuit("surface_code(3)", rounds=2, noise="SD6", p=0.01, save=str(folder / "c.stim"))
+    result = tasks.circuit(
+        "surface_code(3)", rounds=2, noise="SD6", p=0.01, save=str(folder / "c.stim")
+    )
     wanted = SD6NoiseModel(0.01).apply(codes.surface_code(3).memory(2))
-    assert stim.Circuit.from_file(result["file"]) == wanted and result["text"].startswith("wrote ") and stim.Circuit(result["circuit"]) == wanted
+    assert (
+        stim.Circuit.from_file(result["file"]) == wanted
+        and result["text"].startswith("wrote ")
+        and stim.Circuit(result["circuit"]) == wanted
+    )
     assert tasks.circuit("surface_code(5)", rounds=5)["circuit"] is None  # too long for an answer
-    assert stim.Circuit(tasks.circuit("surface_code(3)", rounds=1)["circuit"]) == codes.surface_code(3).memory(1)
+    assert stim.Circuit(
+        tasks.circuit("surface_code(3)", rounds=1)["circuit"]
+    ) == codes.surface_code(3).memory(1)
     wanted.detector_error_model().to_file(folder / "c.dem")
     with pytest.raises(ValueError, match="has no circuit"):
         tasks.circuit(str(folder / "c.dem"))
@@ -556,22 +902,40 @@ def test_the_list_of_codes_has_only_what_works():
     assert {"surface_code(d, width=None)"} <= {row["call"] for row in result["codes"]} and all(
         row["about"] for part in ("codes", "circuits", "program", "noise") for row in result[part]
     )
-    assert [row["call"].split("(")[0] for row in result["circuits"]] == ["code.memory", "code.stability", "code.phenomenological", "code.code_capacity"]
-    assert result["circuits"][0]["call"].startswith("code.memory(rounds, basis='Z', schedule=None") and any(
-        row["call"].startswith("p.surgery(product") for row in result["program"]
+    assert [row["call"].split("(")[0] for row in result["circuits"]] == [
+        "code.memory",
+        "code.stability",
+        "code.phenomenological",
+        "code.code_capacity",
+    ]
+    assert result["circuits"][0]["call"].startswith(
+        "code.memory(rounds, basis='Z', schedule=None"
+    ) and any(row["call"].startswith("p.surgery(product") for row in result["program"])
+    assert (
+        set(result["decoders"]) == {"pymatching", "correlated", "bposd", "separate_xz"}
+        and len(result["text"]) < 12_000
     )
-    assert set(result["decoders"]) == {"pymatching", "correlated", "bposd", "separate_xz"} and len(result["text"]) < 12_000
 
 
 def test_the_numbers_of_a_code():
     result = tasks.codes("surface_code(3)", matrices=True)
-    assert (result["n"], result["k"], result["distance"], result["x_checks"], result["largest_check"], result["steps_with_gates"]) == (9, 1, [3, 3], 4, 4, 4)
+    assert (
+        result["n"],
+        result["k"],
+        result["distance"],
+        result["x_checks"],
+        result["largest_check"],
+        result["steps_with_gates"],
+    ) == (9, 1, [3, 3], 4, 4, 4)
     again = tasks.codes(f"CheckMatrices({result['hx']}, {result['hz']}, {result['schedule']})")
     assert again["distance"] == [3, 3] and "hx" not in again and "distance 3" in again["text"]
     assert tasks.codes("bicycle_code('[[72,12,6]]')")["distance"] == [6, 6]
     assert tasks.codes("CheckMatrices([[1, 1]], [[1, 1]])")["distance"] == [None, None]
     assert tasks.codes("planar_honeycomb_code(4, 6)")["k"] == 1
-    for code, said in ("surface_code(3).memory(2)", "is no code"), ("surface_code(11)", "too large to show"):
+    for code, said in (
+        ("surface_code(3).memory(2)", "is no code"),
+        ("surface_code(11)", "too large to show"),
+    ):
         with pytest.raises(ValueError, match=said):
             tasks.codes(code, matrices=True)
 
@@ -582,7 +946,12 @@ def test_the_numbers_of_a_code():
 def test_attempt_tells_wrong_input_from_too_little_time(monkeypatch):
     assert tasks.attempt("codes", {"code": "surface_code(3)"})["n"] == 9
     assert tasks.attempt("codes", {"nonsense": 1})["error"]
-    for error, more in (tasks.TooLittleTime("it", 100), True), (ValueError("give it more time"), True), (ValueError("wrong"), False), (MemoryError(), False):
+    for error, more in (
+        (tasks.TooLittleTime("it", 100), True),
+        (ValueError("give it more time"), True),
+        (ValueError("wrong"), False),
+        (MemoryError(), False),
+    ):
 
         def fails(*_, error=error, **__):
             raise error
@@ -593,7 +962,12 @@ def test_attempt_tells_wrong_input_from_too_little_time(monkeypatch):
 
 
 def test_attempt_collects_the_warnings():
-    result = tasks.attempt("circuit", {"source": "surface_code(3)", "rounds": 3, "noise": "SI1000", "p": 0.001})
+    result = tasks.attempt(
+        "circuit", {"source": "surface_code(3)", "rounds": 3, "noise": "SI1000", "p": 0.001}
+    )
     assert len(result["warnings"]) == 1 and "\nwarning: " in result["text"]
-    checked = tasks.attempt("check", {"source": "surface_code(3)", "rounds": 3, "noise": "SI1000", "p": 0.001})
-    assert "warnings" not in checked and any("common_readout" in x for x in checked["notes"])  # it is there already
+    checked = tasks.attempt(
+        "check", {"source": "surface_code(3)", "rounds": 3, "noise": "SI1000", "p": 0.001}
+    )
+    # it is there already
+    assert "warnings" not in checked and any("common_readout" in x for x in checked["notes"])

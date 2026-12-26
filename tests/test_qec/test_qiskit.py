@@ -36,9 +36,7 @@ class Recorder:
 
     def _add(self, name, qubits, clbits=()):
         operation = types.SimpleNamespace(name=name)
-        self.data.append(
-            types.SimpleNamespace(operation=operation, qubits=qubits, clbits=clbits)
-        )
+        self.data.append(types.SimpleNamespace(operation=operation, qubits=qubits, clbits=clbits))
 
     def measure(self, qubit, clbit):
         self._add("measure", [qubit], [clbit])
@@ -74,19 +72,12 @@ def back_to_stim(circuit):
             result.append("M", qubits)
             clbits.append(circuit.find_bit(op.clbits[0]).index)
         else:
-            result.append(
-                names.get(name, name.upper()), [] if name == "barrier" else qubits
-            )
+            result.append(names.get(name, name.upper()), [] if name == "barrier" else qubits)
     assert clbits == list(range(len(circuit.cregs[0])))
     marks = [("DETECTOR", d, ()) for d in circuit._scalerqec_detectors]
-    marks += [
-        ("OBSERVABLE_INCLUDE", o, int(o["name"][1:]))
-        for o in circuit._scalerqec_observables
-    ]
+    marks += [("OBSERVABLE_INCLUDE", o, int(o["name"][1:])) for o in circuit._scalerqec_observables]
     for kind, mark, args in marks:
-        result.append(
-            kind, [stim.target_rec(b - len(clbits)) for b in mark["clbits"]], args
-        )
+        result.append(kind, [stim.target_rec(b - len(clbits)) for b in mark["clbits"]], args)
     return result
 
 
@@ -124,9 +115,7 @@ def test_the_circuit_is_the_same(qiskit, make, scheme, basis):
     if make is y_checks:
         used = {op.operation.name for op in circuit.data}
         assert "cy" in used
-    assert [o["name"] for o in circuit._scalerqec_observables] == [
-        f"o{j}" for j in range(code.k)
-    ]
+    assert [o["name"] for o in circuit._scalerqec_observables] == [f"o{j}" for j in range(code.k)]
     again = back_to_stim(circuit)
     assert again.num_ticks == ideal.num_ticks
     # Same faults, same detectors: put an error of every kind on every qubit in every step.
@@ -142,9 +131,9 @@ def test_the_circuit_is_the_same(qiskit, make, scheme, basis):
     assert model.approx_equals(noisy_again.detector_error_model(), atol=1e-12)
     # The parities are 0 without faults, not only constant.
     sample = again.compile_sampler().sample(8)
-    detectors, observables = again.compile_m2d_converter(
-        skip_reference_sample=True
-    ).convert(measurements=sample, separate_observables=True)
+    detectors, observables = again.compile_m2d_converter(skip_reference_sample=True).convert(
+        measurements=sample, separate_observables=True
+    )
     assert not detectors.any() and not observables.any()
 
 
@@ -152,10 +141,7 @@ def test_noise_is_left_out(qiskit):
     code = RepetitionCode(3)
     code.noisemodel = SD6NoiseModel(0.01)
     code.construct_circuit()
-    assert (
-        back_to_stim(code.to_qiskit()).num_measurements
-        == code.stimcirc.num_measurements
-    )
+    assert back_to_stim(code.to_qiskit()).num_measurements == code.stimcirc.num_measurements
 
 
 def test_an_operation_without_a_qiskit_form_is_refused(qiskit):

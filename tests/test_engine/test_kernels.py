@@ -1,11 +1,14 @@
 """The compiled kernels of scaler_kernel.h against their semantics in Lean.
 
-verified/core proves what the kernels compute as programs of a small language with an exact semantics, and prints them
-as C. What is left for tests is that the header is what Lean prints today, and that the compiled C does what the
-semantics says. For this, data/kernel_vectors.jsonl.gz holds random small inputs with their results in the semantics,
-one per line: the output of `lake exe emit --vectors 40` in verified/core. They were tried on 520 altered kernels, with one
-operator, constant, variable or statement changed in each: only the 10 changes without any effect went unnoticed.
+verified/core proves what the kernels compute as programs of a small language with an exact
+semantics, and prints them as C. What is left for tests is that the header is what Lean prints
+today, and that the compiled C does what the semantics says. For this, data/kernel_vectors.jsonl.gz
+holds random small inputs with their results in the semantics, one per line: the output of `lake exe
+emit --vectors 40` in verified/core. They were tried on 520 altered kernels, with one operator,
+constant, variable or statement changed in each: only the 10 changes without any effect went
+unnoticed.
 """
+
 import gzip
 import json
 import pathlib
@@ -73,7 +76,9 @@ def model(name, s, arrays):
             word = next(words)
             flip(word >> 40 & s["smask"], pick(a["tab"], s["shift"], word))
     elif name == "draw":
-        a["dst"] = [s["lo"] + pick(a["tab"], s["shift"], next(words)) & 2**32 - 1 for _ in range(s["n"])]
+        a["dst"] = [
+            s["lo"] + pick(a["tab"], s["shift"], next(words)) & 2**32 - 1 for _ in range(s["n"])
+        ]
     elif name == "sum":
         a["res"] = [sum(a["cnt"][: s["shots"]]) & WORD]
     else:
@@ -110,19 +115,39 @@ def large(name, seed):
     tab, shift, _ = _engine.alias_table(rng.exponential(size=columns))
     ctab, cshift, lo = _engine.poisson_table(3000)
     cnt = rng.poisson(2.5, shots).tolist()
-    events, entries = sum(cnt), (columns + 1) * stride  # one column more than the table: the empty one
+    # one column more than the table: the empty one
+    events, entries = sum(cnt), (columns + 1) * stride
     arrays = {
-        "st": u64(4), "tab": tab.tolist(), "ctab": ctab.tolist(), "wd": below(words, entries), "mk": u64(entries),
-        "out": u64(shots * words), "dst": below(2**32, events), "cnt": cnt, "ev": below(columns, events),
-        "grp": below(groups + 1, columns), "stamp": below(5001, groups + 1), "lw": u64(columns),
+        "st": u64(4),
+        "tab": tab.tolist(),
+        "ctab": ctab.tolist(),
+        "wd": below(words, entries),
+        "mk": u64(entries),
+        "out": u64(shots * words),
+        "dst": below(2**32, events),
+        "cnt": cnt,
+        "ev": below(columns, events),
+        "grp": below(groups + 1, columns),
+        "stamp": below(5001, groups + 1),
+        "lw": u64(columns),
         "res": u64(1 if name == "sum" else shots),
     }
     scalars = {
-        "shift": shift, "cshift": cshift, "lo": lo, "smask": shots - 1, "words": words, "stride": stride, "shots": shots,
-        "epoch": 5000, "null": columns, "n": events,
+        "shift": shift,
+        "cshift": cshift,
+        "lo": lo,
+        "smask": shots - 1,
+        "words": words,
+        "stride": stride,
+        "shots": shots,
+        "epoch": 5000,
+        "null": columns,
+        "n": events,
     }
     call = vectors(name)[0]
-    return {key: scalars[key] for key in call["scalars"]}, {key: arrays[key] for key in call["arrays"]}
+    return {key: scalars[key] for key in call["scalars"]}, {
+        key: arrays[key] for key in call["arrays"]
+    }
 
 
 @pytest.mark.parametrize("name", KERNELS)
@@ -132,7 +157,8 @@ def test_larger_inputs(name):
     for seed in range(3):
         scalars, arrays = large(name, seed)
         got, want = _engine.run_kernel(name, scalars, arrays), model(name, scalars, arrays)
-        wrong = [key for key in want if got[key] != want[key]]  # pytest would take minutes to show how the lists differ
+        # pytest would take minutes to show how the lists differ
+        wrong = [key for key in want if got[key] != want[key]]
         assert not wrong and any(want[key] != arrays[key] for key in want)
 
 
@@ -140,7 +166,10 @@ def test_larger_inputs(name):
 
 
 def check_table(slots, shift):
-    """The condition `Table` of verified/core/ScalerCore/Spec.lean. Returns the possible outcomes and their weights."""
+    """The condition `Table` of verified/core/ScalerCore/Spec.lean.
+
+    Returns the possible outcomes and their weights.
+    """
     assert 1 <= 64 - shift <= 23 and len(slots) == 2 ** (64 - shift)
     threshold, alias = slots >> np.uint64(24), (slots & np.uint64(2**24 - 1)).astype(np.int64)
     assert alias.max() < len(slots)
@@ -152,8 +181,14 @@ def check_table(slots, shift):
 
 
 WEIGHTS = {
-    "one": [1.0], "one, tiny": [5e-324], "zeros around": [0, 0, 1e300, 0], "extreme": [1e300, 1e-300, 0, 5e-324, 1],
-    "all but one zero": np.eye(1, 3000, 1234)[0], "equal": np.ones(256), "full": np.arange(1, 4097), "one more": np.arange(4097),
+    "one": [1.0],
+    "one, tiny": [5e-324],
+    "zeros around": [0, 0, 1e300, 0],
+    "extreme": [1e300, 1e-300, 0, 5e-324, 1],
+    "all but one zero": np.eye(1, 3000, 1234)[0],
+    "equal": np.ones(256),
+    "full": np.arange(1, 4097),
+    "one more": np.arange(4097),
     "wide": np.logspace(-300, 300, 700),
 }
 
@@ -184,7 +219,13 @@ def emit():
         pytest.skip("this needs Lean and `lake build` in verified/core")
 
     def run(*args):
-        return subprocess.run(["lake", "exe", "emit", *args], cwd=CORE, check=True, capture_output=True, encoding="utf-8").stdout
+        return subprocess.run(
+            ["lake", "exe", "emit", *args],
+            cwd=CORE,
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout
 
     return run
 
@@ -192,7 +233,9 @@ def emit():
 def test_the_header_is_what_lean_prints(emit, tmp_path):
     emit(str(tmp_path / "kernel.h"))
     # Not read_bytes(): git may have changed the line ends of our copy.
-    assert (tmp_path / "kernel.h").read_text() == (ROOT / "QEPG" / "engine" / "scaler_kernel.h").read_text()
+    assert (tmp_path / "kernel.h").read_text() == (
+        ROOT / "QEPG" / "engine" / "scaler_kernel.h"
+    ).read_text()
 
 
 def test_the_vectors_are_what_lean_computes(emit):

@@ -7,6 +7,8 @@ import pytest
 import stim
 from scipy.sparse import csr_matrix
 
+from scalerqec.codes import color_code, surface_code, toric_code
+from scalerqec.equivalence import protects
 from scalerqec.QEC import (
     NoiseModel,
     SD6NoiseModel,
@@ -18,8 +20,6 @@ from scalerqec.QEC import (
     ldpc,
     logical_operators,
 )
-from scalerqec.codes import color_code, surface_code, toric_code
-from scalerqec.equivalence import protects
 
 # arXiv:2308.07915, table 3: l, m, the terms of A and of B. "x3" is x to the power 3.
 PAPER = {
@@ -317,16 +317,12 @@ def test_a_round_is_table_5_of_the_paper(name):
         if op.name == "TICK":
             steps.append(set())
         elif op.name not in ("DETECTOR", "SHIFT_COORDS"):
-            steps[-1] |= {
-                (op.name, *(t.value for t in group)) for group in op.target_groups()
-            }
+            steps[-1] |= {(op.name, *(t.value for t in group)) for group in op.target_groups()}
     assert steps.pop() == set() and len(steps) == 8
     assert steps[-1:] + steps[:-1] == expected  # our round begins in step 2
     # "3n CNOT gates per check type, and 2n idle locations": two for every data qubit.
     noisy = NoiseModel(0, p_idle=0.01).apply(loop.body_copy())
-    waiting = [
-        t.value for op in noisy if op.name == "DEPOLARIZE1" for t in op.targets_copy()
-    ]
+    waiting = [t.value for op in noisy if op.name == "DEPOLARIZE1" for t in op.targets_copy()]
     assert sorted(waiting) == sorted([*range(n)] * 2)
 
 
@@ -380,9 +376,7 @@ def test_same_error_model_as_the_surface_codes_of_stim(kind, basis, d, rounds):
             gates.append(op)
             if op.name == "CX":
                 gates.append("DEPOLARIZE2", op.targets_copy(), 0.002)
-        where = {
-            i: place(*map(int, c)) for i, c in gates.get_detector_coordinates().items()
-        }
+        where = {i: place(*map(int, c)) for i, c in gates.get_detector_coordinates().items()}
         assert len(set(where.values())) == gates.num_detectors
         return {
             frozenset(
@@ -426,13 +420,9 @@ def test_circuits_of_random_codes_measure_the_checks(basis, common):
         circuit.detector_error_model()  # an error if a detector or observable is random
         checks, kind, n = (hx, hz)["XZ".index(basis)], "XZ".index(basis), hx.shape[1]
         records = measured(circuit)
-        expected = {
-            (row, t, kind) for row in range(len(checks)) for t in range(rounds + 1)
-        }
+        expected = {(row, t, kind) for row in range(len(checks)) for t in range(rounds + 1)}
         others = (hx, hz)[1 - kind]
-        expected |= {
-            (row, t, 1 - kind) for row in range(len(others)) for t in range(1, rounds)
-        }
+        expected |= {(row, t, 1 - kind) for row in range(len(others)) for t in range(1, rounds)}
         assert records.keys() == expected and circuit.num_observables == len(operators)
 
         size, total = circuit.num_qubits, circuit.num_measurements
@@ -466,13 +456,10 @@ def test_detectors_of_one_type_are_the_same_as_among_both():
     code = bicycle_code("[[72,12,6]]")
     noise = SD6NoiseModel(0.001)
     both, one = (
-        noise.apply(code.memory(3, detectors=which)).detector_error_model()
-        for which in ("XZ", "Z")
+        noise.apply(code.memory(3, detectors=which)).detector_error_model() for which in ("XZ", "Z")
     )
     places = both.get_detector_coordinates()
-    number = {
-        d: i for i, d in enumerate(sorted(d for d in places if places[d][2] == 1))
-    }
+    number = {d: i for i, d in enumerate(sorted(d for d in places if places[d][2] == 1))}
     assert len(number) == one.num_detectors == 36 * 4
     summed = {}
     for error in both.flattened():
@@ -554,7 +541,12 @@ def test_reference_qubits_are_perfect():
     assert circuit.num_qubits == 144 + 12
     for noise in SD6NoiseModel(0.01), SI1000NoiseModel(0.01), NoiseModel(0.01, p_idle=0.01):
         for op in noise.apply(circuit).flattened():
-            if not op.tag and op.name not in ("DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS", "TICK"):
+            if not op.tag and op.name not in (
+                "DETECTOR",
+                "OBSERVABLE_INCLUDE",
+                "SHIFT_COORDS",
+                "TICK",
+            ):
                 assert not references & {t.value for t in op.targets_copy() if t.is_qubit_target}
     first, last = (op for op in circuit if op.name == "MPP" and len(op.targets_copy()) > 500)
     assert first.tag == last.tag == "ideal"
@@ -583,7 +575,11 @@ def test_input():
         ((STEANE, STEANE, 0), {}, "rounds must be a positive integer, not 0"),
         ((STEANE, STEANE, 2.0), {}, "rounds must be a positive integer, not 2.0"),
         ((STEANE, STEANE, 3, "Y"), {}, 'basis must be "X", "Z" or "XZ", not \'Y\''),
-        ((STEANE, STEANE, 3, "XZ"), {"detectors": "X"}, 'detectors must be "XZ" for both bases, not'),
+        (
+            (STEANE, STEANE, 3, "XZ"),
+            {"detectors": "X"},
+            'detectors must be "XZ" for both bases, not',
+        ),
         ((STEANE, STEANE, 3, "X"), {"detectors": "Z"}, 'detectors must be "XZ" or "X"'),
     ]:
         with pytest.raises(ValueError, match=message):

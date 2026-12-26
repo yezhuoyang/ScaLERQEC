@@ -1,7 +1,9 @@
-"""The exact logical error rate of a small circuit, from Stim's error analysis and nothing of this package.
+"""The exact logical error rate of a small circuit, from Stim's error analysis and nothing of this
+package.
 
-For the flips x of the outputs and a set s of outputs, the mean of (-1)^(s.x) is a product over the noise channels. The
-means for all s give the probability of every x by an inverse Walsh-Hadamard transform.
+For the flips x of the outputs and a set s of outputs, the mean of (-1)^(s.x) is a product over the
+noise channels. The means for all s give the probability of every x by an inverse Walsh-Hadamard
+transform.
 """
 
 from collections import defaultdict
@@ -33,7 +35,9 @@ def distribution(channels, outputs):
 
 
 def matching(circuit):
-    """PyMatching as a function from bool[detectors] to bool[observables]; None if no error explains the syndrome."""
+    """PyMatching as a function from bool[detectors] to bool[observables]; None if no error explains
+    the syndrome.
+    """
     model = circuit.detector_error_model(decompose_errors=True, approximate_disjoint_errors=True)
     decoder = pymatching.Matching.from_detector_error_model(model)
 
@@ -54,11 +58,15 @@ def failing_patterns(circuit, predict):
         predicted = predict(np.array([syndrome >> i & 1 for i in range(detectors)], np.uint8))
         if predicted is not None:
             right = sum(int(bit) << i for i, bit in enumerate(np.atleast_1d(predicted)))
-            failing[[syndrome | x << detectors for x in range(1 << observables) if x != right]] = True
+            failing[[syndrome | x << detectors for x in range(1 << observables) if x != right]] = (
+                True
+            )
     return failing
 
 
 def reference(circuit, predict=None):
-    """The logical error rate of a noisy circuit; the decoder is PyMatching for this noise unless `predict` is given."""
+    """The logical error rate of a noisy circuit; the decoder is PyMatching for this noise unless
+    `predict` is given.
+    """
     law = distribution(channels_of(circuit), circuit.num_detectors + circuit.num_observables)
     return float(law[failing_patterns(circuit, predict or matching(circuit))].sum())

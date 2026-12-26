@@ -301,9 +301,15 @@ def test_families_define_codes_for_even_and_odd_distances(distance):
 def test_surface_code_layout():
     code = SurfaceCode(3)
     assert code.stabilizers == (
-        "ZZIZZIIII", "IXXIXXIII", "IIIXXIXXI", "IIIIZZIZZ",
-        "IZZIIIIII", "IIIIIIZZI", "XIIXIIIII", "IIIIIXIIX",
-    )  # fmt: skip
+        "ZZIZZIIII",
+        "IXXIXXIII",
+        "IIIXXIXXI",
+        "IIIIZZIZZ",
+        "IZZIIIIII",
+        "IIIIIIZZI",
+        "XIIXIIIII",
+        "IIIIIXIIX",
+    )
     assert code._logicalZ[0] == "ZIIZIIZII" and code._logicalX[0] == "XXXIIIIII"
     assert len(code._qubit_coords) == 17
     assert len(set(code._qubit_coords.values())) == 17
@@ -432,9 +438,7 @@ def test_circuit_for_the_old_core():
     assert code.circuit.stimcircuit == code.stimcirc
     # One place for every target of a noise channel.
     places = sum(
-        len(op.targets_copy())
-        for op in code.stimcirc
-        if op.name.endswith(("ERROR", "1", "2"))
+        len(op.targets_copy()) for op in code.stimcirc if op.name.endswith(("ERROR", "1", "2"))
     )
     assert code.circuit.totalnoise == places
     two = StabCode(3, 2, 1)

@@ -1,5 +1,6 @@
 """Ordinary sampling, and stopping at a number of failures without a bias."""
 
+import itertools
 import sys
 import time
 
@@ -45,21 +46,36 @@ def test_no_shot_is_used_twice(budget, monkeypatch):
     experiment = Experiment(CIRCUIT)
     result = monte_carlo(experiment, **budget)
     used.sort()
-    assert len(used) > 3 and all(end <= start for (_, end), (start, _) in zip(used, used[1:]))
+    assert len(used) > 3 and all(end <= start for (_, end), (start, _) in itertools.pairwise(used))
     assert all(start % experiment.chunk_shots == 0 for start, _ in used)
     assert sum(end - start for start, end in used) >= result.shots >= budget.get("shots", 0)
 
 
 def test_circuit_without_noise():
     result = monte_carlo(Experiment(CIRCUIT.without_noise(), Quiet()), shots=10_000)
-    assert (result.ler, result.low) == (0, 0) and result.high == pytest.approx(3.69 / 10_000, rel=0.01)
+    assert (result.ler, result.low) == (0, 0) and result.high == pytest.approx(
+        3.69 / 10_000, rel=0.01
+    )
     assert "only the upper limit" in result.warnings[0]
 
 
-@pytest.mark.parametrize("each, call, first, draw, seconds, least", [(1e-3, 0, 0, 0, 0.6, 600), (5, 0, 0, 0, 30, 6), (2e-5, 0.5, 0, 0, 30, 700_000), (1e-4, 0, 5, 0, 20, 140_000), (0, 0, 0, 0.01, 30, 800)])
-def test_a_slow_decoder_keeps_the_time_limit_and_gets_enough_work(each, call, first, draw, seconds, least, monkeypatch):
-    """It needs so many seconds for each syndrome, for a call, because it writes files, or for the first call, because it is compiled then. Or it takes long
-    to draw a shot, as with many T gates. The clock goes by that alone, so the load of the machine does not matter."""
+@pytest.mark.parametrize(
+    "each, call, first, draw, seconds, least",
+    [
+        (1e-3, 0, 0, 0, 0.6, 600),
+        (5, 0, 0, 0, 30, 6),
+        (2e-5, 0.5, 0, 0, 30, 700_000),
+        (1e-4, 0, 5, 0, 20, 140_000),
+        (0, 0, 0, 0.01, 30, 800),
+    ],
+)
+def test_a_slow_decoder_keeps_the_time_limit_and_gets_enough_work(
+    each, call, first, draw, seconds, least, monkeypatch
+):
+    """It needs so many seconds for each syndrome, for a call, because it writes files, or for the
+    first call, because it is compiled then. Or it takes long to draw a shot, as with many T gates.
+    The clock goes by that alone, so the load of the machine does not matter.
+    """
     now, calls, rows = 0.0, 0, Experiment._nonzero_rows
 
     def drawn(self, shots, *given):
@@ -85,8 +101,11 @@ def test_a_slow_decoder_keeps_the_time_limit_and_gets_enough_work(each, call, fi
 
 @pytest.mark.parametrize("seconds, first", [(0.5, 0.0), (5.0, 0.0), (5.0, 2.0)])
 def test_the_speed_is_not_that_of_a_few_shots(seconds, first, monkeypatch):
-    """Near the end of the time the batches get smaller. They say little about how long a million shots take: every call costs 10 ms here, and a shot 0.1 ms.
-    And some decoders need a while for their `first` call."""
+    """Near the end of the time the batches get smaller.
+
+    They say little about how long a million shots take: every call costs 10 ms here, and a shot 0.1
+    ms. And some decoders need a while for their `first` call.
+    """
     now, begin, failures = 0.0, first, Experiment.failures
 
     def counted(self, shots, *given):
@@ -102,8 +121,16 @@ def test_the_speed_is_not_that_of_a_few_shots(seconds, first, monkeypatch):
 
 def test_every_shot_fails():
     """The next one need not."""
-    result = monte_carlo(Experiment("X_ERROR(0.99) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", Quiet()), failures=3, seed=1)
-    assert result.details["stopped_at"] == 3 and result.low < 0.99 < result.high == 1 and result.std_err > 0
+    result = monte_carlo(
+        Experiment("X_ERROR(0.99) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]", Quiet()),
+        failures=3,
+        seed=1,
+    )
+    assert (
+        result.details["stopped_at"] == 3
+        and result.low < 0.99 < result.high == 1
+        and result.std_err > 0
+    )
 
 
 def test_too_few_failures_are_refused():

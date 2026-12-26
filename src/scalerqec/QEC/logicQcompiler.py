@@ -104,8 +104,7 @@ class MeasureInstruction(LogicQIRInstruction):
 
     def __repr__(self) -> str:
         return (
-            f"{self.classical_bit} = Measure Logic "
-            f"{self.operator} {', '.join(self.logical_qubits)}"
+            f"{self.classical_bit} = Measure Logic {self.operator} {', '.join(self.logical_qubits)}"
         )
 
 
@@ -165,9 +164,7 @@ class LogicQIRProgram:
                 if header is None:
                     match = _HEADER.fullmatch(text)
                     if match is None:
-                        raise ValueError(
-                            "a block starts with [[n,k,d,'scheme']] name {"
-                        )
+                        raise ValueError("a block starts with [[n,k,d,'scheme']] name {")
                     *header, text = match.groups()
                 body, closed, rest = text.partition("}")
                 if rest.strip():
@@ -388,9 +385,7 @@ class LogicQCompiler:
             raise ValueError(f"{label!r} is not a logical qubit like q1[0].")
         name, index = match.group(1), int(match.group(2) or 0)
         if index not in range(self._code(name).k):
-            raise ValueError(
-                f"Block {name} has k = {self._code(name).k} logical qubits."
-            )
+            raise ValueError(f"Block {name} has k = {self._code(name).k} logical qubits.")
         return name, index
 
     def _physical(self, name: str, pauli: str) -> str:
@@ -410,9 +405,7 @@ class LogicQCompiler:
         self._cycles[name] += 1
         bits = [f"{name}_s{cycle}_{s}" for s in range(len(code.stabilizers))]
         for bit, stab in zip(bits, code.stabilizers):
-            self._result.add_instruction(
-                PropInstruction(self._physical(name, stab), bit)
-            )
+            self._result.add_instruction(PropInstruction(self._physical(name, stab), bit))
         error = f"E_{name}_{cycle}"
         self._result.add_instruction(DecodeInstruction(bits, error))
         self._result.add_instruction(CorrectInstruction(error))
@@ -426,20 +419,14 @@ class LogicQCompiler:
             PropInstruction(self._physical(name, pauli), instruction.classical_bit)
         )
 
-    def _compile_gate(
-        self, instruction: TransversalInstruction | LogicInstruction
-    ) -> None:
+    def _compile_gate(self, instruction: TransversalInstruction | LogicInstruction) -> None:
         gate = instruction.gate.upper()
         transversal = isinstance(instruction, TransversalInstruction)
         if gate not in (("H", "CNOT") if transversal else ("X", "Z", "H")):
-            raise NotImplementedError(
-                "Known are Transversal H and CNOT and Logical X, Z and H."
-            )
+            raise NotImplementedError("Known are Transversal H and CNOT and Logical X, Z and H.")
         count = 2 if gate == "CNOT" else 1
         if len(instruction.logical_qubits) != count:
-            raise ValueError(
-                f"{gate} acts on {count} logical qubit{'s' * (count > 1)}."
-            )
+            raise ValueError(f"{gate} acts on {count} logical qubit{'s' * (count > 1)}.")
         qubits = [self._logical_qubit(label) for label in instruction.logical_qubits]
         if gate == "CNOT":
             self._compile_cnot(*qubits)
@@ -467,9 +454,7 @@ class LogicQCompiler:
         (a, i), (b, j) = control, target
         n, k = self._code(a).n, self._code(a).k
         if a == b or self._code(b).n != n:
-            raise NotImplementedError(
-                "A transversal CNOT needs two blocks of the same size."
-            )
+            raise NotImplementedError("A transversal CNOT needs two blocks of the same size.")
         # Both blocks as one code of 2n qubits.
         none = "I" * n
         xs_a, zs_a = self._logical_operators(a)

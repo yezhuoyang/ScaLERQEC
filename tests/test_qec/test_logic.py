@@ -108,9 +108,7 @@ def test_the_same_checks_without_the_parser():
         circuit.add_gate(LogicalH(block, -1))
     with pytest.raises(ValueError, match="twice"):
         circuit.add_gate(LogicalCNOT(block, 0, block, 0))
-    assert repr(circuit) == "InjectT q[0], t0\n" and isinstance(
-        circuit.gates[0], LogicalGate
-    )
+    assert repr(circuit) == "InjectT q[0], t0\n" and isinstance(circuit.gates[0], LogicalGate)
 
 
 BELL = """
@@ -125,18 +123,27 @@ c[1] = LogicalMeasure q2[0]
 """
 
 
-@pytest.mark.parametrize("family, size", [("surface", "[9,1,3]"), ("surface", "[13,1,3]"), ("color", "[7,1,3]")])
+@pytest.mark.parametrize(
+    "family, size", [("surface", "[9,1,3]"), ("surface", "[13,1,3]"), ("color", "[7,1,3]")]
+)
 def test_a_circuit_becomes_a_program(family, size):
     """The two outcomes of a Bell pair agree, and this is the only thing that is certain."""
     program = LogicalParser().parse(BELL.format(family=family, size=size)).program(rounds=2)
     assert program.logical == stim.Circuit("R 0 1\nH 0\nCX 0 1\nM 0 1")
     circuit = program.circuit()
-    assert circuit.num_observables == 1 and not circuit.compile_detector_sampler(seed=1).sample(50, append_observables=True).any()
+    assert (
+        circuit.num_observables == 1
+        and not circuit.compile_detector_sampler(seed=1).sample(50, append_observables=True).any()
+    )
     assert circuit.num_qubits == 2 * {"[9,1,3]": 17, "[13,1,3]": 25, "[7,1,3]": 13}[size]
 
 
 def test_the_program_is_the_one_that_a_person_would_write():
-    program = LogicalParser().parse(BELL.format(family="mine", size="[9,1,3]")).program(2, families={"mine": codes.surface_code}, scheme="flag")
+    program = (
+        LogicalParser()
+        .parse(BELL.format(family="mine", size="[9,1,3]"))
+        .program(2, families={"mine": codes.surface_code}, scheme="flag")
+    )
     same = Program(scheme="flag")
     a, b = same.block(codes.surface_code(3), "0"), same.block(codes.surface_code(3), "0")
     same.idle(2)
@@ -151,7 +158,10 @@ def test_the_program_is_the_one_that_a_person_would_write():
 
 
 def test_a_block_can_be_used_again():
-    text = "Type color\ncolor a [7,1,3]\nLogicalH a[0]\nLogicalH a[0]\nc[0] = LogicalMeasure a[0]\nLogicalReset a[0]\nc[1] = LogicalMeasure a[0]"
+    text = (
+        "Type color\ncolor a [7,1,3]\nLogicalH a[0]\nLogicalH a[0]\nc[0] = LogicalMeasure "
+        "a[0]\nLogicalReset a[0]\nc[1] = LogicalMeasure a[0]"
+    )
     program = LogicalParser().parse(text).program(1)
     assert program.circuit().num_observables == 2 and program.blocks == []
     assert LogicalCircuit().program().circuit().num_qubits == 0  # nothing at all
@@ -220,9 +230,7 @@ def run(text, n):
             check = pauli(match[2], n)
             measured[match[1]] = check, simulator.measure_observable(check)
         elif match := re.fullmatch(r"(\w+) = Decode ([\w,]+)", line):
-            errors[match[1]] = lightest(
-                *zip(*(measured[c] for c in match[2].split(","))), n
-            )
+            errors[match[1]] = lightest(*zip(*(measured[c] for c in match[2].split(","))), n)
         elif match := re.fullmatch(r"Correct (\w+)", line):
             simulator.do(errors[match[1]])
         elif match := re.fullmatch(r"CNOT ([-> ,\d]+)", line):
@@ -258,29 +266,21 @@ def test_logical_h_turns_z_into_x():
         assert bits["c"] == expected
 
 
-@pytest.mark.parametrize(
-    "make", [steaneCode, fivequbitCode, ShorCode, lambda: SurfaceCode(3)]
-)
+@pytest.mark.parametrize("make", [steaneCode, fivequbitCode, ShorCode, lambda: SurfaceCode(3)])
 def test_logical_x_flips_logical_z_and_keeps_the_checks(make):
     code = make()
     lines = "QECCycle q\na = Measure Logic Z q[0]\nLogical X q[0]\nQECCycle q\n"
-    lines += (
-        "b = Measure Logic Z q[0]\nLogical Z q[0]\nQECCycle q\nc = Measure Logic Z q[0]"
-    )
+    lines += "b = Measure Logic Z q[0]\nLogical Z q[0]\nQECCycle q\nc = Measure Logic Z q[0]"
     bits = run(compile_text({"q": code}, lines), code.n)
     assert bits["b"] == bits["c"] == 1 - bits["a"]
     assert not any(
-        bits[f"q_s{cycle}_{s}"]
-        for cycle in (1, 2)
-        for s in range(len(code.stabilizers))
+        bits[f"q_s{cycle}_{s}"] for cycle in (1, 2) for s in range(len(code.stabilizers))
     )
 
 
 def test_mixed_logical_operators():
     """A logical X that is not X on all qubits, in a block that does not start at 0."""
-    program = parse(
-        {"q": steaneCode()}, "[[2,1,1,'Standard']] r {\nXZ\n}\nLogical X r[0]"
-    )
+    program = parse({"q": steaneCode()}, "[[2,1,1,'Standard']] r {\nXZ\n}\nLogical X r[0]")
     program.code_blocks["r"].code.set_logical_Z(0, "IZ")
     compiled = LogicQCompiler().compile(program)
     assert repr(compiled) in ("Z[7]X[8]", "Y[7]Y[8]", "Y[7]X[8]", "Z[7]Y[8]")
@@ -362,9 +362,7 @@ def test_the_second_logical_qubit_of_a_block(line, compiled):
 
 def test_a_transversal_cnot_on_two_logical_qubits_is_refused():
     program = two_blocks_of_two("Transversal CNOT a[0], b[0]")
-    with pytest.raises(
-        NotImplementedError, match="no logical CNOT: it does not map logical X1"
-    ):
+    with pytest.raises(NotImplementedError, match="no logical CNOT: it does not map logical X1"):
         LogicQCompiler().compile(program)
 
 
@@ -389,9 +387,7 @@ def test_a_transversal_cnot_on_two_logical_qubits_is_refused():
     ],
 )
 def test_what_cannot_be_compiled_is_refused(line, error, problem):
-    program = parse(
-        {**STEANE, "q4": fivequbitCode()}, "[[2,1,1,'Standard']] r {\nZX\n}\n" + line
-    )
+    program = parse({**STEANE, "q4": fivequbitCode()}, "[[2,1,1,'Standard']] r {\nZX\n}\n" + line)
     with pytest.raises(error, match=problem) as raised:
         LogicQCompiler().compile(program)
     assert repr(program.instructions[0]) in str(raised.value)
@@ -424,7 +420,9 @@ def test_text_that_cannot_be_read_is_refused(text, problem):
 
 
 def test_a_program_can_be_written_and_read_again():
-    lines = "Logical X q1[0]\nQECCycle q1\nTransversal CNOT q1[0], q2[0]\nc1 = Measure Logic Z q2[0]"
+    lines = (
+        "Logical X q1[0]\nQECCycle q1\nTransversal CNOT q1[0], q2[0]\nc1 = Measure Logic Z q2[0]"
+    )
     program = parse(STEANE, lines)
     again = LogicQIRProgram()
     again.parse_from_string(repr(program))

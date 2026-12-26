@@ -1,4 +1,5 @@
-"""ScaLERQEC: logical error rates of quantum error-correcting circuits, also where failures are too rare to simulate.
+"""ScaLERQEC: logical error rates of quantum error-correcting circuits, also where failures are too
+rare to simulate.
 
 .. code-block:: python
 
@@ -8,21 +9,32 @@
     ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=5)
     print(logical_error_rate(ideal, noise=SI1000NoiseModel(0.0003), seconds=10))
 
-* :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and checks the result
-* :func:`diagnose`: why a circuit fails, as an interactive report: an error budget, heatmaps, the patterns behind the failures, and what would help
-* :func:`compare`: which of several designs is best, by how much and why, with the noise for which the order would change
+* :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and
+  checks the result
+* :func:`diagnose`: why a circuit fails, as an interactive report: an error budget, heatmaps, the
+  patterns behind the failures, and what would help
+* :func:`compare`: which of several designs is best, by how much and why, with the noise for which
+  the order would change
 * :mod:`scalerqec.rare`: the methods themselves, which can check each other
 * :mod:`scalerqec.leakage`: the same for circuits with leakage, T gates and other rotations
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
-* :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
-* :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice surgery
-* :func:`distill` and :func:`cultivate`: magic state factories and cultivation, as parts of such a program
-* :mod:`scalerqec.schemes`: ways to measure the checks of a code, with flags, cat states, whole blocks as ancillas, or of your own
-* :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a decoder that is not sure (:func:`gap_below`)
-* :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
-* :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as interactive curves, and the size for a target
+* :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any
+  finite group
+* :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice
+  surgery
+* :func:`distill` and :func:`cultivate`: magic state factories and cultivation, as parts of such a
+  program
+* :mod:`scalerqec.schemes`: ways to measure the checks of a code, with flags, cat states, whole
+  blocks as ancillas, or of your own
+* :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a
+  decoder that is not sure (:func:`gap_below`)
+* :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on
+  any circuit
+* :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as
+  interactive curves, and the size for a target
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
-* :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and a published one
+* :func:`same_experiment`: whether two circuits have the same error model, such as your circuit and
+  a published one
 * :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
 * :class:`BpOsd`: a fast decoder for quantum LDPC codes and color codes
 * :class:`Scaler`: the ScaLER algorithm, which measures failure rates by the number of faults
@@ -31,15 +43,37 @@
 * :class:`HotspotAnalyzer`: which kinds of faults cause the failures
 * :mod:`scalerqec.qepg`: the first C++ core, kept as an independent second implementation
 
-The names of this package are imported when they are first used. A program or a worker process that only samples
-therefore starts without matplotlib and sympy.
+The names of this package are imported when they are first used. A program or a worker process that
+only samples therefore starts without matplotlib and sympy.
 """
 
 from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from . import Analysis, Clifford, Monte, QEC, Stratified, Symbolic, auto, codes, comparison, curves, decoding, diagnosis, factories, leakage, logical, postselection, qepg, rare, sampling, schemes, util
+    from . import (
+        QEC,
+        Analysis,
+        Clifford,
+        Monte,
+        Stratified,
+        Symbolic,
+        auto,
+        codes,
+        comparison,
+        curves,
+        decoding,
+        diagnosis,
+        factories,
+        leakage,
+        logical,
+        postselection,
+        qepg,
+        rare,
+        sampling,
+        schemes,
+        util,
+    )
     from .Analysis.hotspot import CategoryReport, HotspotAnalyzer, HotspotResult
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
@@ -52,18 +86,55 @@ if TYPE_CHECKING:
     from .equivalence import Match, Verdict, protects, same_experiment
     from .factories import cultivate, distill
     from .logical import Program
-    from .postselection import gap_below, more_than
     from .Monte import MonteLDPC, MonteLERcalc
+    from .postselection import gap_below, more_than
     from .QEC import (
-        CustomNoiseModel, EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
-        auto_label_from_circuit, auto_label_from_stabcode,
+        CustomNoiseModel,
+        EM3NoiseModel,
+        NoiseModel,
+        RepetitionCode,
+        SD6NoiseModel,
+        SI1000NoiseModel,
+        SIDNoiseModel,
+        StabCode,
+        SurfaceCode,
+        auto_label_from_circuit,
+        auto_label_from_stabcode,
     )
     from .sampling import CompiledDetectorSampler, FaultModel
-    from .Stratified import LERProfile, LinearNoiseModel, Scaler, StratifiedLERcalc, StratifiedScurveLERcalc
+    from .Stratified import (
+        LERProfile,
+        LinearNoiseModel,
+        Scaler,
+        StratifiedLERcalc,
+        StratifiedScurveLERcalc,
+    )
     from .Symbolic import SymbolicLERcalc
     from .thresholds import Threshold, threshold
 
-_MODULES = ("Analysis", "Clifford", "Monte", "QEC", "Stratified", "Symbolic", "auto", "codes", "comparison", "curves", "decoding", "diagnosis", "factories", "leakage", "logical", "postselection", "qepg", "rare", "sampling", "schemes", "util")
+_MODULES = (
+    "Analysis",
+    "Clifford",
+    "Monte",
+    "QEC",
+    "Stratified",
+    "Symbolic",
+    "auto",
+    "codes",
+    "comparison",
+    "curves",
+    "decoding",
+    "diagnosis",
+    "factories",
+    "leakage",
+    "logical",
+    "postselection",
+    "qepg",
+    "rare",
+    "sampling",
+    "schemes",
+    "util",
+)
 _HOME = {
     name: module
     for module, names in {
@@ -71,9 +142,11 @@ _HOME = {
         "Analysis.visualize": "labeled_circuit_latex",
         "Clifford": "CliffordCircuit NoiseLabel NoiseLabelMap",
         "Monte": "MonteLDPC MonteLERcalc",
-        "QEC": "CustomNoiseModel EM3NoiseModel NoiseModel RepetitionCode SD6NoiseModel SI1000NoiseModel SIDNoiseModel StabCode SurfaceCode "
+        "QEC": "CustomNoiseModel EM3NoiseModel NoiseModel RepetitionCode SD6NoiseModel "
+        "SI1000NoiseModel SIDNoiseModel StabCode SurfaceCode "
         "auto_label_from_circuit auto_label_from_stabcode",
-        "Stratified": "LERProfile LinearNoiseModel Scaler StratifiedLERcalc StratifiedScurveLERcalc",
+        "Stratified": "LERProfile LinearNoiseModel Scaler StratifiedLERcalc "
+        "StratifiedScurveLERcalc",
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
@@ -108,6 +181,7 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "QEC",
     "Analysis",
     "Answer",
     "BpOsd",
@@ -134,7 +208,6 @@ __all__ = [
     "NoiseLabelMap",
     "NoiseModel",
     "Program",
-    "QEC",
     "RepetitionCode",
     "SD6NoiseModel",
     "SI1000NoiseModel",

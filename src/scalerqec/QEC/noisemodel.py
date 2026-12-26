@@ -25,9 +25,9 @@ Published models: :class:`SD6NoiseModel`, :class:`SI1000NoiseModel` and
 uniform depolarizing noise. :class:`CustomNoiseModel` takes any channels, for example biased
 ones. ``docs/noise_models.md`` has the exact rules and examples.
 
-An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model. A tag can have several words.
-Its qubits are not idle, and a time step with nothing else has no idle noise. A qubit with
-nothing but such instructions is a perfect reference: it never has idle noise.
+An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model. A tag
+can have several words. Its qubits are not idle, and a time step with nothing else has no idle
+noise. A qubit with nothing but such instructions is a perfect reference: it never has idle noise.
 """
 
 from __future__ import annotations
@@ -121,8 +121,9 @@ def _is_ideal(op):
 
 
 def _operands(circuit):
-    """All qubits with at least one operation that is not ideal. These are the qubits that can idle: one that has nothing but
-    ideal operations is a perfect reference."""
+    """All qubits with at least one operation that is not ideal. These are the qubits that can idle:
+    one that has nothing but ideal operations is a perfect reference.
+    """
     found = set()
     for op in circuit:
         if isinstance(op, stim.CircuitRepeatBlock):
@@ -140,12 +141,13 @@ def _write(circuit, channel, p, qubits):
 
 def _append(circuit, op):
     """The same as ``circuit.append(op)``, but 30 times faster for most instructions."""
-    if not isinstance(op, stim.CircuitRepeatBlock):
-        # As text, arguments have six digits.
-        if all(float(f"{arg:.6g}") == arg for arg in op.gate_args_copy()):
-            circuit.append_from_stim_program_text(str(op))
-            return
-    circuit.append(op)
+    # As text, arguments have six digits.
+    if not isinstance(op, stim.CircuitRepeatBlock) and all(
+        float(f"{arg:.6g}") == arg for arg in op.gate_args_copy()
+    ):
+        circuit.append_from_stim_program_text(str(op))
+    else:
+        circuit.append(op)
 
 
 def _circuit(items):
@@ -164,9 +166,7 @@ def _first_step(items):
             head, tail = _first_step(list(op.body_copy()))
             if op.repeat_count > 1:
                 tail.append(
-                    stim.CircuitRepeatBlock(
-                        op.repeat_count - 1, op.body_copy(), tag=op.tag
-                    )
+                    stim.CircuitRepeatBlock(op.repeat_count - 1, op.body_copy(), tag=op.tag)
                 )
             return items[:i] + head, tail + items[i + 1 :]
 
@@ -198,9 +198,7 @@ def _whole_steps(circuit):
             out += head
             if op.repeat_count > 1:
                 body = _circuit(tail + head)
-                out.append(
-                    stim.CircuitRepeatBlock(op.repeat_count - 1, body, tag=op.tag)
-                )
+                out.append(stim.CircuitRepeatBlock(op.repeat_count - 1, body, tag=op.tag))
             out += tail
             is_open = ends_open
     return _circuit(out), is_open
@@ -214,7 +212,8 @@ class _Model:
     def _rules(self):
         """The functions ``around(noisy, gate, kind, size, qubits)``, which writes an
         operation with its noise, and ``rest(noisy, qubits, step)`` for the end of a time
-        step, or None if idle qubits have no noise."""
+        step, or None if idle qubits have no noise.
+        """
         raise NotImplementedError
 
     def apply(
@@ -250,9 +249,7 @@ class _Model:
             for op in part:
                 if isinstance(op, stim.CircuitRepeatBlock):
                     before, body = set(now.timed), op.body_copy()
-                    inner = stim.CircuitRepeatBlock(
-                        op.repeat_count, walk(body), tag=op.tag
-                    )
+                    inner = stim.CircuitRepeatBlock(op.repeat_count, walk(body), tag=op.tag)
                     noisy.append(inner)
                     if op.repeat_count > 1 and not body.num_ticks:
                         reused.update(now.timed - before)
@@ -269,9 +266,7 @@ class _Model:
                     gate = op
                     if len(pieces) > 1:
                         args = op.gate_args_copy()
-                        gate = stim.CircuitInstruction(
-                            op.name, targets, args, tag=op.tag
-                        )
+                        gate = stim.CircuitInstruction(op.name, targets, args, tag=op.tag)
                     if not ideal and self._splits(kind):
                         # There is no published channel for a rotation of three or more
                         # qubits. Charge the gates that Stim replaces it by.
@@ -344,7 +339,8 @@ class NoiseModel(_Model):
     gates while others are measured or reset.
     """
 
-    __slots__ = ("_error_rate", "_overrides", "_disabled", "_spare", "_disturbed")  # so that `noise.p_meas = 0.1` is refused: only `error_rate` can be changed
+    # so that `noise.p_meas = 0.1` is refused: only `error_rate` can be changed
+    __slots__ = ("_disabled", "_disturbed", "_error_rate", "_overrides", "_spare")
 
     def __init__(
         self,
@@ -390,9 +386,7 @@ class NoiseModel(_Model):
             **self._overrides,
         }.items():
             if not (math.isfinite(rate) and 0 <= rate <= 1):
-                raise ValueError(
-                    f"{name} must be a finite probability in [0, 1], not {rate}."
-                )
+                raise ValueError(f"{name} must be a finite probability in [0, 1], not {rate}.")
         self._error_rate = p
 
     @property
@@ -517,9 +511,7 @@ class NoiseModel(_Model):
                 )
             _write(noisy, names.get(after, after), p_after, qubits)
 
-    def reconstruct_clifford_circuit(
-        self, clifford_circuit: CliffordCircuit
-    ) -> CliffordCircuit:
+    def reconstruct_clifford_circuit(self, clifford_circuit: CliffordCircuit) -> CliffordCircuit:
         """Apply the model to a CliffordCircuit (deprecated; use :meth:`apply`)."""
         noisy = self.apply(clifford_circuit.stimcircuit)
         result = CliffordCircuit(noisy.num_qubits)
@@ -668,9 +660,7 @@ class EM3NoiseModel(NoiseModel):
             super()._emit(noisy, gate, size, qubits, channels, spare)
             return
         if size > 2:
-            raise ValueError(
-                f"EM3 has no rule for '{gate}': it measures one or two qubits."
-            )
+            raise ValueError(f"EM3 has no rule for '{gate}': it measures one or two qubits.")
         p_each = (1 - (1 - p) ** (1 / 4**size)) / 2
         for group in gate.target_groups():
             pair = list(dict.fromkeys(t.value for t in group))
@@ -683,9 +673,7 @@ class EM3NoiseModel(NoiseModel):
             noisy.append_from_stim_program_text("\n".join(lines))
             if gate.name != "MPP":
                 group = [
-                    stim.target_pauli(
-                        t.value, gate.name[1], t.is_inverted_result_target
-                    )
+                    stim.target_pauli(t.value, gate.name[1], t.is_inverted_result_target)
                     for t in group
                 ]
             targets = [stim.target_z(spare)]
@@ -773,7 +761,7 @@ class CustomNoiseModel(_Model):
             "any": "DEPOLARIZE1(0.001)"}`` the first key counts that fits.
     """
 
-    __slots__ = ("_after", "_before", "_wrong", "_idle", "_spare")
+    __slots__ = ("_after", "_before", "_idle", "_spare", "_wrong")
 
     def __init__(
         self,
@@ -815,9 +803,7 @@ class CustomNoiseModel(_Model):
                 continue
             for size in 1, 2:
                 try:
-                    (op,) = stim.Circuit(
-                        text.replace("FLIP", "X_ERROR", 1) + " 0 1"[: 2 * size]
-                    )
+                    (op,) = stim.Circuit(text.replace("FLIP", "X_ERROR", 1) + " 0 1"[: 2 * size])
                 except (ValueError, TypeError):
                     continue
                 if _CLASS.get(op.name) == NOISE and len(op.targets_copy()) == size:
@@ -875,6 +861,4 @@ class CustomNoiseModel(_Model):
         for channel, needs in channels or ():
             if needs == 2 and size != 2:
                 raise ValueError(f"{channel} needs an operation on two qubits, not '{gate}'")
-            noisy.append_from_stim_program_text(
-                f"{channel.replace('FLIP', flip, 1)} {targets}"
-            )
+            noisy.append_from_stim_program_text(f"{channel.replace('FLIP', flip, 1)} {targets}")

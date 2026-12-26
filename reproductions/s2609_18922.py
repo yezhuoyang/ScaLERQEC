@@ -1,11 +1,14 @@
 """Exact logical error rates of magic state cultivation with true T gates (Wan and Zapirain 2026).
 
-The circuits are those of Gidney, Shutty and Jones (arXiv:2409.17595) up to the color code of distance 3 or 5, with T gates where most other
-publications have S gates. A shot counts only if no detector fires. No simulator for Clifford circuits can sample them. The authors follow all Pauli
-operators through the circuit and add up everything, and so they have exact values. ScaLERQEC splits the faults into those that act like X errors and
-can be changed by a T gate, and all others, and adds up the second part for every set of the first one.
+The circuits are those of Gidney, Shutty and Jones (arXiv:2409.17595) up to the color code of
+distance 3 or 5, with T gates where most other publications have S gates. A shot counts only if no
+detector fires. No simulator for Clifford circuits can sample them. The authors follow all Pauli
+operators through the circuit and add up everything, and so they have exact values. ScaLERQEC splits
+the faults into those that act like X errors and can be changed by a T gate, and all others, and
+adds up the second part for every set of the first one.
 
-All operations fail with probability p. The circuits are in stimprograms/cultivation, where the README says who made them.
+All operations fail with probability p. The circuits are in stimprograms/cultivation, where the
+README says who made them.
 """
 
 from pathlib import Path
@@ -26,7 +29,13 @@ study = Study(
     authors="K. H. Wan, A. Zapirain",
     journal="arXiv:2609.18922 (2026)",
     items=[
-        Item(f"Cultivation with T gates, distance {d}", build=cultivation, options={"postselect": "detectors", "method": "sectors"}, quick={"p": 0.002}) for d in (3, 5)
+        Item(
+            f"Cultivation with T gates, distance {d}",
+            build=cultivation,
+            options={"postselect": "detectors", "method": "sectors"},
+            quick={"p": 0.002},
+        )
+        for d in (3, 5)
     ],
     notes="The published values are exact, so the whole error is ours.",
 )

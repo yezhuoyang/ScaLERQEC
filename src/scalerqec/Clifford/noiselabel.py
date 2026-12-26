@@ -1,13 +1,13 @@
-"""Noise labeling system for circuit noise source categorization.
+r"""Noise labeling system for circuit noise source categorization.
 
 Each noise source (single-qubit Pauli channel) receives:
 
 1. A **primary label** — exactly one of the four QStab IR error types:
 
-   - ``data_qubit_error``  (Type 0, :math:`\\lambda_0`)
-   - ``ghost_error``       (Type I, :math:`\\lambda_1`)
-   - ``hook_error``        (Type II, :math:`\\lambda_2`)
-   - ``measurement_error`` (Type III, :math:`\\lambda_3`)
+   - ``data_qubit_error``  (Type 0, :math:`\lambda_0`)
+   - ``ghost_error``       (Type I, :math:`\lambda_1`)
+   - ``hook_error``        (Type II, :math:`\lambda_2`)
+   - ``measurement_error`` (Type III, :math:`\lambda_3`)
 
 2. **Tags** — additional descriptive labels such as ``"ancilla_qubit"``
    or ``"data_qubit"`` that are orthogonal to the primary type.  A noise

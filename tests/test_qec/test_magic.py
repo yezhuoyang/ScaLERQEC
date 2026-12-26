@@ -34,15 +34,11 @@ def simulate(angle, errors=()):
         one = np.exp(1j * angle) * (-1 if q in errors else 1)
         state = np.kron(state, np.array([1, one]) / np.sqrt(2))
     for s in MGDDistillation().stabilizers:
-        check = stim.PauliString(
-            [s.pauli if q in s.support else "I" for q in range(15)]
-        )
+        check = stim.PauliString([s.pauli if q in s.support else "I" for q in range(15)])
         state = (state + apply(check, state)) / 2
     accepted = np.vdot(state, state).real
     x, z = stim.PauliString("X" * 15), stim.PauliString("Z" * 15)
-    bloch = [
-        np.vdot(state, apply(p, state)).real / accepted for p in (x, 1j * x * z, z)
-    ]
+    bloch = [np.vdot(state, apply(p, state)).real / accepted for p in (x, 1j * x * z, z)]
     return accepted, bloch
 
 
@@ -52,9 +48,9 @@ def bloch(rho):
 
 def test_the_checks_define_the_reed_muller_code():
     checks = MGDDistillation().stabilizers
-    assert [(s.pauli, len(s.support)) for s in checks] == 4 * [("X", 8)] + 4 * [
-        ("Z", 8)
-    ] + 6 * [("Z", 4)]
+    assert [(s.pauli, len(s.support)) for s in checks] == 4 * [("X", 8)] + 4 * [("Z", 8)] + 6 * [
+        ("Z", 4)
+    ]
     assert checks[0].support == tuple(range(7, 15))
     assert checks[-1].support == (2, 6, 10, 14)
     for x in checks[:4]:

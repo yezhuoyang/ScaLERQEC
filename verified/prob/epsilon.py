@@ -1,7 +1,9 @@
-"""How far is the output of `Sampler` from independent shots of the noise model? This evaluates `Sampler.error` in
-ScalerProb/Chunk.lean, the bound in the theorem `run_law`, for a circuit: with the alias tables that the sampler really uses
-(`check` in pattern.py makes two chunks with them and compares these, bit for bit, with those of the sampler), and with 60 digits.
-The rates in the fault table, as double-precision numbers, count as the noise model.
+"""How far is the output of `Sampler` from independent shots of the noise model?
+
+This evaluates `Sampler.error` in ScalerProb/Chunk.lean, the bound in the theorem `run_law`, for a
+circuit: with the alias tables that the sampler really uses (`check` in pattern.py makes two chunks
+with them and compares these, bit for bit, with those of the sampler), and with 60 digits. The rates
+in the fault table, as double-precision numbers, count as the noise model.
 
 usage: python epsilon.py [circuit.stim]     (default: rotated surface code, distance 5, 5 rounds, p = 0.001)
 
@@ -9,6 +11,8 @@ For one alias table with integer weights w[c], out of 2^(k+40), that shall draw 
   tv   = 1/2 sum |w[c] / 2^(k+40) - q[c]|              total variation distance
   chi2 = sum (w[c] / 2^(k+40) - q[c])^2 / q[c]
 """
+
+import pathlib
 import sys
 from collections import Counter
 from decimal import Decimal, getcontext
@@ -18,6 +22,7 @@ from itertools import zip_longest
 import numpy as np
 import stim
 from pattern import Columns, check, total
+
 from scalerqec import _engine
 
 getcontext().prec = 60
@@ -47,7 +52,11 @@ def event_table(rates):
     r = [int(x * one) for x in r]
     W, R = len(slots) << 40, sum(r)
     d = [Decimal(abs(a * R - b * W)) for a, b in zip(w, r)]  # |w / W - r / R|, times W R
-    return sum(d) / (2 * W * R), sum(x * x / b for x, b in zip(d, r)) / (W * W * R), max(x / b for x, b in zip(d, r)) / W
+    return (
+        sum(d) / (2 * W * R),
+        sum(x * x / b for x, b in zip(d, r)) / (W * W * R),
+        max(x / b for x, b in zip(d, r)) / W,
+    )
 
 
 def count_table(mean, table_mean):
@@ -76,7 +85,8 @@ def main(text):
     t = _engine.compile_circuit(text)
     sampler = check(t)
     shots = sampler.chunk_shots
-    # (name, rates, number of blocks with these rates, number of draws from the count table in a chunk)
+    # (name, rates, number of blocks with these rates, number of draws from the count table in a
+    # chunk)
     same = Counter(tuple(t.rate[block].tolist()) for block in Columns(t, sampler.layout).blocks())
     stages = [("block", rates, times, 1) for rates, times in same.items()]
     grouped = t.rate[t.rate * t.group > 0].tolist()
@@ -92,30 +102,59 @@ def main(text):
         tv_count = draws * count_table(mean, total(rates) * (shots // draws))
         tv, c2, _ = event_table(rates)
         events = decimal(mean * draws)
-        print(f"{name:7} {len(rates):8} {events:10.1f}  {float(tv_count):10.2e}  {float(tv):10.2e}  {float(c2):12.2e}  {times:5}")
-        count, event, chi2 = count + times * tv_count, event + times * events * tv, chi2 + times * events * c2
+        print(
+            f"{name:7} {len(rates):8} {events:10.1f}  {float(tv_count):10.2e}  {float(tv):10.2e}  "
+            f"{float(c2):12.2e}  {times:5}"
+        )
+        count, event, chi2 = (
+            count + times * tv_count,
+            event + times * events * tv,
+            chi2 + times * events * c2,
+        )
     epsilon = count + event
-    print(f"\nepsilon = {epsilon:.2e} per chunk ({count:.1e} from the number of events, {event:.1e} from their columns)")
+    print(
+        f"\nepsilon = {epsilon:.2e} per chunk ({count:.1e} from the number of events, {event:.1e} "
+        "from their columns)"
+    )
 
-    def run(chunks):  # `Sampler.error` for this many chunks; the limit 9 only prevents an overflow where the bound is far above 1
-        return min(chunks * epsilon, chunks * count + (min(chunks * chi2, Decimal(9)).exp() - 1).sqrt() / 2)
+    # `Sampler.error` for this many chunks; the limit 9 only prevents an overflow where the bound is
+    # far above 1
+    def run(chunks):
+        return min(
+            chunks * epsilon, chunks * count + (min(chunks * chi2, Decimal(9)).exp() - 1).sqrt() / 2
+        )
 
     lo, hi = Decimal(1), Decimal(10) ** 30
     for _ in range(300):
         mid = (lo * hi).sqrt()
         lo, hi = (mid, hi) if run(mid) < Decimal("0.01") else (lo, mid)
-    print(f"If the random words were truly random, no test of all shots could tell the sampler from the noise model with an advantage of 1 %\n"
-          f"  up to {Decimal('0.01') / epsilon * shots:.1e} shots, by adding up epsilon;\n"
-          f"  up to {lo * shots:.1e} shots, by the bound for whole runs.")
-    print(f"`EventSampler` has one table for all columns. It draws every column with its probability up to a relative error of\n"
-          f"  {event_table(t.rate.tolist())[2]:.1e}, so f(n) has at most about n times this relative error (`failAt_table` in EventSampler.lean).")
+    print(
+        "If the random words were truly random, no test of all shots could tell the sampler from "
+        "the noise model with an advantage of 1 %\n"
+        f"  up to {Decimal('0.01') / epsilon * shots:.1e} shots, by adding up epsilon;\n"
+        f"  up to {lo * shots:.1e} shots, by the bound for whole runs."
+    )
+    print(
+        "`EventSampler` has one table for all columns. It draws every column with its probability "
+        "up to a relative error of\n"
+        f"  {event_table(t.rate.tolist())[2]:.1e}, so f(n) has at most about n times this relative "
+        "error (`failAt_table` in EventSampler.lean)."
+    )
 
 
 def example():
-    return str(stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=5,
-                                      after_clifford_depolarization=1e-3, before_round_data_depolarization=1e-3,
-                                      before_measure_flip_probability=1e-3, after_reset_flip_probability=1e-3))
+    return str(
+        stim.Circuit.generated(
+            "surface_code:rotated_memory_z",
+            distance=5,
+            rounds=5,
+            after_clifford_depolarization=1e-3,
+            before_round_data_depolarization=1e-3,
+            before_measure_flip_probability=1e-3,
+            after_reset_flip_probability=1e-3,
+        )
+    )
 
 
 if __name__ == "__main__":
-    main(open(sys.argv[1]).read() if len(sys.argv) > 1 else example())
+    main(pathlib.Path(sys.argv[1]).read_text() if len(sys.argv) > 1 else example())

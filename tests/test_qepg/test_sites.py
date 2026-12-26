@@ -1,4 +1,6 @@
-"""Where faults can happen: the rule for circuits without noise, and which noise a text may have for which sampler."""
+"""Where faults can happen: the rule for circuits without noise, and which noise a text may have for
+which sampler.
+"""
 
 import numpy as np
 import pytest
@@ -14,7 +16,10 @@ from .test_three_implementations import PROGRAMS
 
 def test_uniform_noise_model_has_the_same_sites():
     """SIDNoiseModel(p) writes down the noise that qepg assumes for a circuit without noise."""
-    circuits = [stim.Circuit(random_circuit(np.random.default_rng(seed))).without_noise() for seed in range(60)]
+    circuits = [
+        stim.Circuit(random_circuit(np.random.default_rng(seed))).without_noise()
+        for seed in range(60)
+    ]
     circuits.append(stim.Circuit.from_file(PROGRAMS / "surface" / "surface7"))
     for circuit in circuits:
         assumed = qepg.compile_QEPG(circuit_text(circuit)).faults(error_rate=0.01)
@@ -61,7 +66,9 @@ Y_ERROR(0) 0"""
     assert graph.get_total_noise() == 13
     f = graph.faults()
     pairs = [(a, b) for a in range(4) for b in range(4) if a or b]
-    expected = [(0, 3, 0.01, [(0, k)]) for k in (1, 2, 3)] + [(1, 3, 0.01, [(1, k)]) for k in (1, 2, 3)]
+    expected = [(0, 3, 0.01, [(0, k)]) for k in (1, 2, 3)] + [
+        (1, 3, 0.01, [(1, k)]) for k in (1, 2, 3)
+    ]
     expected += [(2, 5, 0.01, [(s, k) for s, k in ((2, a), (3, b)) if k]) for a, b in pairs]
     expected += [(3, 6, 0.1, [(4, 1), (5, 2)]), (3, 7, 0.45, [(6, 3)])]
     expected += [(4, 8, 0.01, [(7, 1)]), (4, 8, 0.02, [(7, 3)])]
@@ -69,7 +76,13 @@ Y_ERROR(0) 0"""
     expected += [(6, 10, 0.25, [(10, 1)]), (7, 11, 0.125, [(11, 1)])]
     found = [
         (c, line, p, list(zip(f["sites"][a:b].tolist(), f["paulis"][a:b].tolist())))
-        for c, line, p, a, b in zip(f["channel"].tolist(), f["line"].tolist(), f["probability"].tolist(), f["site_start"], f["site_start"][1:])
+        for c, line, p, a, b in zip(
+            f["channel"].tolist(),
+            f["line"].tolist(),
+            f["probability"].tolist(),
+            f["site_start"],
+            f["site_start"][1:],
+        )
     ]
     assert [x[:2] + x[3:] for x in found] == [x[:2] + x[3:] for x in expected]
     np.testing.assert_allclose([x[2] for x in found], [x[2] for x in expected], rtol=1e-15)
@@ -78,14 +91,28 @@ Y_ERROR(0) 0"""
 @pytest.mark.parametrize(
     "noise, sites",
     [
-        ("X_ERROR(0.1) 0 1", 2), ("Y_ERROR(0.1) 0", 1), ("Z_ERROR(0.1) 0", 1), ("DEPOLARIZE1(0.1) 0 1 0", 3), ("DEPOLARIZE2(0.1) 0 1 1 0", 4),
-        ("PAULI_CHANNEL_1(0.1, 0, 0) 0", 1), ("PAULI_CHANNEL_2(0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) 0 1", 2), ("E(0.1) X0 Z1", 2),
-        ("HERALDED_ERASE(0.1) 0", 2), ("HERALDED_PAULI_CHANNEL_1(0.1, 0, 0, 0) 0", 2), ("M(0.1) 0 1", 2), ("MR(0.1) 0", 1), ("MZZ(0.1) 0 1", 1),
-        ("MPP(0.1) Z0*Z1", 1), ("MPAD(0.1) 0 1", 2), ("REPEAT 3 {\nREPEAT 2 {\nX_ERROR(0) 0\n}\n}", 6),
+        ("X_ERROR(0.1) 0 1", 2),
+        ("Y_ERROR(0.1) 0", 1),
+        ("Z_ERROR(0.1) 0", 1),
+        ("DEPOLARIZE1(0.1) 0 1 0", 3),
+        ("DEPOLARIZE2(0.1) 0 1 1 0", 4),
+        ("PAULI_CHANNEL_1(0.1, 0, 0) 0", 1),
+        ("PAULI_CHANNEL_2(0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) 0 1", 2),
+        ("E(0.1) X0 Z1", 2),
+        ("HERALDED_ERASE(0.1) 0", 2),
+        ("HERALDED_PAULI_CHANNEL_1(0.1, 0, 0, 0) 0", 2),
+        ("M(0.1) 0 1", 2),
+        ("MR(0.1) 0", 1),
+        ("MZZ(0.1) 0 1", 1),
+        ("MPP(0.1) Z0*Z1", 1),
+        ("MPAD(0.1) 0 1", 2),
+        ("REPEAT 3 {\nREPEAT 2 {\nX_ERROR(0) 0\n}\n}", 6),
     ],
-)  # fmt: skip
+)
 def test_every_kind_of_noise_counts(noise, sites):
-    """One noise instruction, whatever it is, and the sites are its targets instead of the operands of the gates."""
+    """One noise instruction, whatever it is, and the sites are its targets instead of the operands
+    of the gates.
+    """
     graph = qepg.compile_QEPG(f"H 0 0\n{noise}\nM 0 1")
     assert graph.get_total_noise() == sites
     assert (len(graph.faults()["probability"]) > 0) == ("(0)" not in noise)
@@ -107,7 +134,10 @@ OBSERVABLE_INCLUDE(4) rec[-1] rec[-3]"""
     assert where["line"].tolist() == [1, 3, 4, 4, 4, 4, 6, 6, 6, 9, 9, 9, 9]
     assert where["qubit"].tolist() == [5, 0, 0, 7, 7, 0, 0, 7, 3, 3, 0, 3, 0]
     assert graph.get_total_observable() == 5
-    noisy = "Y_ERROR(0.1) 2\nHERALDED_ERASE(0.1) 3\nMPP(0.1) X1*X2\nMPAD(0.1) 0\nMXX(0.1) 4 5\nE(0.1) X6 Z1"
+    noisy = (
+        "Y_ERROR(0.1) 2\nHERALDED_ERASE(0.1) 3\nMPP(0.1) X1*X2\nMPAD(0.1) 0\nMXX(0.1) 4 5\nE(0.1) "
+        "X6 Z1"
+    )
     where = qepg.compile_QEPG(noisy).sites()
     assert where["line"].tolist() == [1, 2, 2, 3, 4, 5, 6, 6]
     assert where["qubit"].tolist() == [2, 3, 3, 1, -1, 4, 6, 1]

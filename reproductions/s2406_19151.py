@@ -1,12 +1,14 @@
 """Multivariate bicycle codes (Voss, Sim, Haug and Bharti, arXiv:2406.19151).
 
-Reproduced: the logical error rates of seven codes with errors of the data qubits, and the pseudo-thresholds of all 14 codes in the table.
-The pseudo-threshold is the noise p at which the logical error rate is p, as in the paper's curves.
+Reproduced: the logical error rates of seven codes with errors of the data qubits, and the
+pseudo-thresholds of all 14 codes in the table. The pseudo-threshold is the noise p at which the
+logical error rate is p, as in the paper's curves.
 
-A code counts as failed if any logical X or Z operator is wrong. The depolarizing noise p is an X, Y or Z error, each with p/3. The
-paper does not state the settings of its decoder, BP+OSD for X and Z errors separately. Here they are those in the program of Bravyi et al.
-(arXiv:2308.07915), whose method the authors follow: min-sum with the parallel schedule, at most 10,000 iterations, the factor 1 - 2^-k
-in iteration k, and a combination sweep of order 7.
+A code counts as failed if any logical X or Z operator is wrong. The depolarizing noise p is an X, Y
+or Z error, each with p/3. The paper does not state the settings of its decoder, BP+OSD for X and Z
+errors separately. Here they are those in the program of Bravyi et al. (arXiv:2308.07915), whose
+method the authors follow: min-sum with the parallel schedule, at most 10,000 iterations, the factor
+1 - 2^-k in iteration k, and a combination sweep of order 7.
 """
 
 import stim
@@ -40,7 +42,10 @@ def one_layer(code, p):
 
 
 class PauliBpOsd(SeparateBpOsd):
-    """BP+OSD for X and Z errors separately. The library may hand over a Y error as two parts, X ^ Z; here they are one error again."""
+    """BP+OSD for X and Z errors separately.
+
+    The library may hand over a Y error as two parts, X ^ Z; here they are one error again.
+    """
 
     def __init__(self, model):
         whole = stim.DetectorErrorModel()

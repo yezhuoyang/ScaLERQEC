@@ -5,7 +5,8 @@
     python reproductions/run.py 2204.13834 --item 0 --seconds 30 --again
     python reproductions/run.py --report                # write docs/reproductions.md from the results
 
-The results are in results/<paper>.jsonl. After an interruption, the same command goes on where it ended.
+The results are in results/<paper>.jsonl. After an interruption, the same command goes on where it
+ended.
 """
 
 from __future__ import annotations
@@ -39,7 +40,10 @@ from compare import (  # noqa: E402
 
 def studies() -> dict[str, Path]:
     """The script of every paper."""
-    papers = (json.loads(file.read_text(encoding="utf-8"))["paper"] for file in sorted((HERE / "published").glob("*.json")))
+    papers = (
+        json.loads(file.read_text(encoding="utf-8"))["paper"]
+        for file in sorted((HERE / "published").glob("*.json"))
+    )
     return {paper: script_of(paper) for paper in papers if script_of(paper).exists()}
 
 
@@ -56,19 +60,40 @@ def load(paper: str) -> Study:
     return module.study
 
 
-def measure(item: Item, point: dict[str, Any], *, rel_err: float, seconds: float, workers: int, seed: int = 0) -> Ours:
+def measure(
+    item: Item,
+    point: dict[str, Any],
+    *,
+    rel_err: float,
+    seconds: float,
+    workers: int,
+    seed: int = 0,
+) -> Ours:
     """What ScaLERQEC finds for a point."""
     known = labels(point)
     start = time.perf_counter()
     if item.measure is not None:
-        found = call(item.measure, **known, rel_err=rel_err, seconds=seconds, workers=workers, seed=seed)
+        found = call(
+            item.measure, **known, rel_err=rel_err, seconds=seconds, workers=workers, seed=seed
+        )
         return Ours(found.value, found.low, found.high, found.how, time.perf_counter() - start)
     from scalerqec import logical_error_rate
 
     decoder = item.decoder
-    if callable(decoder) and not isinstance(decoder, type) and not hasattr(decoder, "decode") and not hasattr(decoder, "compile_decoder_for_dem"):
+    if (
+        callable(decoder)
+        and not isinstance(decoder, type)
+        and not hasattr(decoder, "decode")
+        and not hasattr(decoder, "compile_decoder_for_dem")
+    ):
         decoder = call(decoder, **known)
-    options = {"rel_err": rel_err, "seconds": seconds, "workers": workers, "seed": seed, **item.options}
+    options = {
+        "rel_err": rel_err,
+        "seconds": seconds,
+        "workers": workers,
+        "seed": seed,
+        **item.options,
+    }
     answer = logical_error_rate(call(item.build, **known), decoder=decoder, **options)
     values = answer.ler, answer.low, answer.high
     if item.convert is not None:
@@ -81,7 +106,10 @@ def _file(study: Study) -> Path:
 
 
 def results(study: Study, item: Item) -> list[tuple[dict[str, Any], Ours]]:
-    """The labels and the results of the points that were measured. A later line replaces an earlier one of the same point."""
+    """The labels and the results of the points that were measured.
+
+    A later line replaces an earlier one of the same point.
+    """
     lines = _file(study).read_text(encoding="utf-8").splitlines() if _file(study).exists() else []
     found = {}
     for line in lines:
@@ -93,8 +121,17 @@ def results(study: Study, item: Item) -> list[tuple[dict[str, Any], Ours]]:
 
 def save(study: Study, item: Item, point: dict[str, Any], ours: Ours) -> None:
     """Add a line. Several processes may do so at the same time."""
-    versions = {name: metadata.version(name) for name in ("scalerqec", "stim", "pymatching", "ldpc", "chromobius") if _installed(name)}
-    line = {"item": item.name, "labels": labels(point), "ours": {**asdict(ours), "seconds": round(ours.seconds, 1)}, "versions": versions}
+    versions = {
+        name: metadata.version(name)
+        for name in ("scalerqec", "stim", "pymatching", "ldpc", "chromobius")
+        if _installed(name)
+    }
+    line = {
+        "item": item.name,
+        "labels": labels(point),
+        "ours": {**asdict(ours), "seconds": round(ours.seconds, 1)},
+        "versions": versions,
+    }
     with open(_file(study), "a", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps(line) + "\n")
 
@@ -109,7 +146,12 @@ def _installed(name: str) -> bool:
 def verdict(study: Study, item: Item) -> tuple[Verdict, list[tuple[dict[str, Any], Ours]]]:
     """Compare the results so far."""
     found = results(study, item)
-    pairs = [(point, ours) for point in study.published()[item.name]["points"] for known, ours in found if known == labels(point)]
+    pairs = [
+        (point, ours)
+        for point in study.published()[item.name]["points"]
+        for known, ours in found
+        if known == labels(point)
+    ]
     return compare(pairs, item.tolerance), pairs
 
 
@@ -119,18 +161,29 @@ def show(study: Study, item: Item) -> Verdict:
     for point, ours in pairs:
         name = " ".join(f"{key}={x}" for key, x in labels(point).items())
         ratio = ours.value / point["value"] if point["value"] else float("nan")
-        print(f"  {name:<50} published {point['value']:.4g}  ours {ours.value:.4g} ({ours.low:.4g} to {ours.high:.4g})  ratio {ratio:.3f}  {deviation(point, ours):+.1f} sd  {ours.how}, {ours.seconds:.0f} s")
+        print(
+            f"  {name:<50} published {point['value']:.4g}  ours {ours.value:.4g} ({ours.low:.4g} "
+            f"to {ours.high:.4g})  ratio {ratio:.3f}  {deviation(point, ours):+.1f} sd  "
+            f"{ours.how}, {ours.seconds:.0f} s"
+        )
     total = len(study.published()[item.name]["points"])
-    print(f"  => {result.text}: {result.points} of {total} points, ours / published = {result.ratio:.3f} ({result.low:.3f} to {result.high:.3f}), "
-          f"largest deviation {result.worst:+.1f} sd, probability {result.chance:.2g}")  # fmt: skip
+    print(
+        f"  => {result.text}: {result.points} of {total} points, ours / published = "
+        f"{result.ratio:.3f} ({result.low:.3f} to {result.high:.3f}), "
+        f"largest deviation {result.worst:+.1f} sd, probability {result.chance:.2g}"
+    )
     return result
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("papers", nargs="*")
     parser.add_argument("--item", type=int, action="append", help="number of an item, from 0")
-    parser.add_argument("--rel-err", type=float, default=0.05, help="the relative error to reach at every point")
+    parser.add_argument(
+        "--rel-err", type=float, default=0.05, help="the relative error to reach at every point"
+    )
     parser.add_argument("--seconds", type=float, default=60, help="at most, for every point")
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
@@ -145,7 +198,10 @@ def main() -> None:
     if not options.papers:
         for paper in studies():
             study = load(paper)
-            print(f"{paper:<18} {study.title} ({study.authors}): {', '.join(verdict(study, item)[0].text for item in study.items)}")
+            print(
+                f"{paper:<18} {study.title} ({study.authors}): "
+                f"{', '.join(verdict(study, item)[0].text for item in study.items)}"
+            )
         return None
     for paper in options.papers:
         study = load(paper)
@@ -153,8 +209,22 @@ def main() -> None:
             if options.item and number not in options.item:
                 continue
             for point in study.published()[item.name]["points"] * (not options.show):
-                if options.again or labels(point) not in [known for known, _ in results(study, item)]:
-                    save(study, item, point, measure(item, point, rel_err=options.rel_err, seconds=options.seconds, workers=options.workers, seed=options.seed))
+                if options.again or labels(point) not in [
+                    known for known, _ in results(study, item)
+                ]:
+                    save(
+                        study,
+                        item,
+                        point,
+                        measure(
+                            item,
+                            point,
+                            rel_err=options.rel_err,
+                            seconds=options.seconds,
+                            workers=options.workers,
+                            seed=options.seed,
+                        ),
+                    )
             show(study, item)
     return None
 

@@ -28,7 +28,8 @@ def format_with_uncertainty(value: float, std: float) -> str:
     """
     if value == 0:
         return f"0(+{std:.2e})"
-    exponent = int(f"{value:.2e}".partition("e")[2])  # after rounding: 0.9999 is 1.00*10^0, not 10.00*10^-1
+    # after rounding: 0.9999 is 1.00*10^0, not 10.00*10^-1
+    exponent = int(f"{value:.2e}".partition("e")[2])
     coeff = value / (10**exponent)
     std_coeff = std / (10**exponent)
     return f"{coeff:.2f}(+{std_coeff:.2f})*10^{exponent}"

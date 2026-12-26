@@ -1,8 +1,8 @@
 """The package as its users meet it: public names, and the Python examples in the documentation.
 
-An example marked ```python in Markdown, or .. code-block:: python in reStructuredText, must run after the ones above it
-in the same file. Mark a fragment that cannot run on its own with ```py or ::,
-which look the same to the reader.
+An example marked ```python in Markdown, or .. code-block:: python in reStructuredText, must run
+after the ones above it in the same file. Mark a fragment that cannot run on its own with ```py or
+::, which look the same to the reader.
 """
 
 import re
@@ -18,10 +18,30 @@ import pytest
 import scalerqec
 
 ROOT = Path(__file__).parent.parent
-DOCUMENTS = ["README.md", "docs/automatic.md", "docs/rare_events.md", "docs/scurve.md",
-             "docs/noise_models.md", "docs/qstabir_noise_and_schemes.md", "src/README.md", "src/scalerqec/QEC/README.md", "docs/leakage.md",
-             "docs/general_noise_usage.md", "docs/gate_scaled_noise_example.md", "docs/general_noise_math.md", "docs/accuracy_control.md",
-             "docs/scale.md", "docs/codes.md", "docs/schemes.md", "docs/cultivation.md", "docs/logical.md", "docs/diagnosis.md", "docs/agents.md", "docs/source/index.rst", "docs/source/profiles.rst"]
+DOCUMENTS = [
+    "README.md",
+    "docs/automatic.md",
+    "docs/rare_events.md",
+    "docs/scurve.md",
+    "docs/noise_models.md",
+    "docs/qstabir_noise_and_schemes.md",
+    "src/README.md",
+    "src/scalerqec/QEC/README.md",
+    "docs/leakage.md",
+    "docs/general_noise_usage.md",
+    "docs/gate_scaled_noise_example.md",
+    "docs/general_noise_math.md",
+    "docs/accuracy_control.md",
+    "docs/scale.md",
+    "docs/codes.md",
+    "docs/schemes.md",
+    "docs/cultivation.md",
+    "docs/logical.md",
+    "docs/diagnosis.md",
+    "docs/agents.md",
+    "docs/source/index.rst",
+    "docs/source/profiles.rst",
+]
 BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
 
 
@@ -33,7 +53,10 @@ def test_every_public_name_exists():
 
 
 def test_import_is_light_and_silent():
-    code = "import sys, scalerqec; print([m for m in ('matplotlib', 'numpy', 'sympy', 'stim') if m in sys.modules])"
+    code = (
+        "import sys, scalerqec; print([m for m in ('matplotlib', 'numpy', 'sympy', 'stim') if m in "
+        "sys.modules])"
+    )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert (result.returncode, result.stdout.strip(), result.stderr) == (0, "[]", "")
 
@@ -41,20 +64,35 @@ def test_import_is_light_and_silent():
 def test_every_module_is_in_the_reference():
     if not (ROOT / "docs/source/api").exists():
         pytest.skip("the documentation is not part of this copy")
-    there = {name for page in (ROOT / "docs/source/api").glob("*.rst") for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))}
+    there = {
+        name
+        for page in (ROOT / "docs/source/api").glob("*.rst")
+        for name in re.findall(r"automodule:: (\S+)", page.read_text(encoding="utf-8"))
+    }
     folder = ROOT / "src/scalerqec"
-    modules = {".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts]) for path in folder.rglob("*.py") if not path.stem.startswith("_") and "skills" not in path.parts}
-    assert not modules - there and not {name for name in there - modules if not (ROOT / "src" / name.replace(".", "/")).is_dir()} - {"scalerqec.qepg"}
+    modules = {
+        ".".join(["scalerqec", *path.relative_to(folder).with_suffix("").parts])
+        for path in folder.rglob("*.py")
+        if not path.stem.startswith("_") and "skills" not in path.parts
+    }
+    assert not modules - there and not {
+        name for name in there - modules if not (ROOT / "src" / name.replace(".", "/")).is_dir()
+    } - {"scalerqec.qepg"}
 
 
 def examples(text: str, kind: str) -> list[str]:
     if kind == ".md":
-        return re.findall(r"^```python\n(.*?)^```", text, re.M | re.S)
-    return [textwrap.dedent(block) for block in re.findall(r"^\.\. code-block:: python\n\n((?: .*\n|\n)+)", text, re.M)]
+        return re.findall(r"^```python\n(.*?)^```", text, re.MULTILINE | re.DOTALL)
+    return [
+        textwrap.dedent(block)
+        for block in re.findall(r"^\.\. code-block:: python\n\n((?: .*\n|\n)+)", text, re.MULTILINE)
+    ]
 
 
 def run(blocks: list[str], folder: Path) -> None:
-    """Run the blocks one after the other, as a reader would, with small time budgets and the files they name."""
+    """Run the blocks one after the other, as a reader would, with small time budgets and the files
+    they name.
+    """
     for name in set(re.findall(r"stimprograms/[\w/.-]+", "\n".join(blocks))):
         if (ROOT / name).is_file():
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -62,7 +100,8 @@ def run(blocks: list[str], folder: Path) -> None:
     (folder / "Figures").mkdir(exist_ok=True)
     names: dict = {"__name__": "example"}
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore")  # the budgets are too small for good answers, and some methods say so
+        # the budgets are too small for good answers, and some methods say so
+        warnings.simplefilter("ignore")
         for block in blocks:
             exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
 

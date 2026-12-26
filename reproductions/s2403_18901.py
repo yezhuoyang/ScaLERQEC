@@ -1,19 +1,22 @@
-"""Low-latency decoding of bicycle codes under circuit noise (Gong, Cammerer and Renes, arXiv:2403.18901).
+"""Low-latency decoding of bicycle codes under circuit noise (Gong, Cammerer and Renes,
+arXiv:2403.18901).
 
-Reproduced: the numbers of failures of BP+OSD, for all rounds at once and in sliding windows, and with errors of the data qubits only.
+Reproduced: the numbers of failures of BP+OSD, for all rounds at once and in sliding windows, and
+    with errors of the data qubits only.
 
-The circuit is that of the authors' program: a data qubit is idle only once in a round, not twice as in the program of Bravyi et al.,
-so the rates are lower than theirs. The decoder is min-sum belief propagation with the parallel schedule and ordered statistics
-decoding (OSD-CS):
+The circuit is that of the authors' program: a data qubit is idle only once in a round, not twice as
+in the program of Bravyi et al., so the rates are lower than theirs. The decoder is min-sum belief
+propagation with the parallel schedule and ordered statistics decoding (OSD-CS):
 
 * all rounds at once: 1000 iterations, factor 1, order 10;
 * windows of three rounds, of which one is kept: 200 iterations, factor 1, order 10;
 * errors of data qubits: 100 iterations, and the factors and orders of the table.
 
-With circuit noise, `BpOsd` with a single start replaces the package ldpc of the authors. On the same 3000 shots, both have equally many
-failures (24 and 25 for all rounds, 26 and 26 in windows). For the errors of data qubits, the study uses ldpc itself. There the two
-differ: `BpOsd` repeats the search as long as it finds a more likely solution, also with order=0. With order 0 it has half as many
-failures, and with order 10 and the factor 0.625 up to half.
+With circuit noise, `BpOsd` with a single start replaces the package ldpc of the authors. On the
+same 3000 shots, both have equally many failures (24 and 25 for all rounds, 26 and 26 in windows).
+For the errors of data qubits, the study uses ldpc itself. There the two differ: `BpOsd` repeats the
+search as long as it finds a more likely solution, also with order=0. With order 0 it has half as
+many failures, and with order 10 and the factor 0.625 up to half.
 """
 
 from collections import Counter
@@ -27,45 +30,87 @@ from s2406_18655 import FromLdpc, bicycle_memory
 
 from scalerqec import BpOsd, codes
 
-CODES = {72: "[[72,12,6]]", 90: "[[90,8,10]]", 108: "[[108,8,10]]", 144: "[[144,12,12]]", 288: "[[288,12,18]]"}
+CODES = {
+    72: "[[72,12,6]]",
+    90: "[[90,8,10]]",
+    108: "[[108,8,10]]",
+    144: "[[144,12,12]]",
+    288: "[[288,12,18]]",
+}
 
 
 def bp_osd(iterations, scale, order):
-    """BP+OSD with the parallel schedule and a single start, as in the package ldpc; the search is "osd_cs" there."""
+    """BP+OSD with the parallel schedule and a single start, as in the package ldpc; the search is
+    "osd_cs" there.
+    """
     return partial(BpOsd, schedule="parallel", iterations=iterations, scale=scale, order=order)
 
 
 def bp_osd_of_ldpc(iterations, scale, order):
     """The same with the package ldpc. The order 0 means no search at all."""
-    options = dict(max_iter=iterations, ms_scaling_factor=scale, osd_method="osd_cs" if order else "osd_0", osd_order=order)
+    options = dict(
+        max_iter=iterations,
+        ms_scaling_factor=scale,
+        osd_method="osd_cs" if order else "osd_0",
+        osd_order=order,
+    )
     return partial(FromLdpc, BpOsdDecoder, options)
 
 
 class Windows:
     """Decode a few rounds, keep the faults that begin in the first ones, and go on with the rest.
 
-    A window has the detectors of `width` rounds, and the last window has all faults that are left. In the others, faults can reach
-    beyond the window. Either they count as wrong detectors of the last round (`flips`), or as faults with fewer detectors.
+    A window has the detectors of `width` rounds, and the last window has all faults that are left.
+    In the others, faults can reach beyond the window. Either they count as wrong detectors of the
+    last round (`flips`), or as faults with fewer detectors.
 
-    The observables of the model of a window are all detectors and observables that the faults flip which are kept.
+    The observables of the model of a window are all detectors and observables that the faults flip
+    which are kept.
     """
 
     def __init__(self, width, commit, flips, bp_osd, model):
         places = model.get_detector_coordinates()
-        layer = np.unique([places[d][1] for d in range(model.num_detectors)], return_inverse=True)[1]
+        layer = np.unique([places[d][1] for d in range(model.num_detectors)], return_inverse=True)[
+            1
+        ]
         faults = []
         for error in model.flattened():
             if error.type == "error":
-                detectors = [target.val for target in error.targets_copy() if target.is_relative_detector_id()]
-                logicals = [model.num_detectors + target.val for target in error.targets_copy() if target.is_logical_observable_id()]
-                faults.append((error.args_copy()[0], detectors, detectors + logicals, layer[detectors].min(), layer[detectors].max()))
-        self.detectors, self.size, self.windows = model.num_detectors, model.num_detectors + model.num_observables, []
+                detectors = [
+                    target.val
+                    for target in error.targets_copy()
+                    if target.is_relative_detector_id()
+                ]
+                logicals = [
+                    model.num_detectors + target.val
+                    for target in error.targets_copy()
+                    if target.is_logical_observable_id()
+                ]
+                faults.append(
+                    (
+                        error.args_copy()[0],
+                        detectors,
+                        detectors + logicals,
+                        layer[detectors].min(),
+                        layer[detectors].max(),
+                    )
+                )
+        self.detectors, self.size, self.windows = (
+            model.num_detectors,
+            model.num_detectors + model.num_observables,
+            [],
+        )
         for start in range(0, layer.max() + 2 - width, commit):
             end = start + width
             final = end > layer.max()
             seen = np.flatnonzero((layer >= start) & (layer < end))
-            place, wrong = {d: stim.target_relative_detector_id(i) for i, d in enumerate(seen)}, Counter()
-            window = stim.DetectorErrorModel(f"detector D{len(seen) - 1}\nlogical_observable L{self.size - 1}")
+            place, wrong = (
+                {d: stim.target_relative_detector_id(i) for i, d in enumerate(seen)},
+                Counter(),
+            )
+            window = stim.DetectorErrorModel(
+                f"detector D{len(seen) - 1}\nlogical_observable L{self.size - 1}"
+            )
             for p, detectors, effect, first, last in faults:
                 inside = [d for d in detectors if d in place]
                 if first < start or first >= end:
@@ -74,7 +119,12 @@ class Windows:
                     wrong.update({d: p for d in inside if layer[d] == end - 1})
                     continue
                 kept = effect if final or first < start + commit else []
-                window.append("error", p, [place[d] for d in inside] + [stim.target_logical_observable_id(k) for k in kept])
+                window.append(
+                    "error",
+                    p,
+                    [place[d] for d in inside]
+                    + [stim.target_logical_observable_id(k) for k in kept],
+                )
             if wrong:
                 for d in seen[layer[seen] == end - 1]:
                     window.append("error", max(wrong.values()), [place[d]])
@@ -111,11 +161,23 @@ study = Study(
     authors="A. Gong, S. Cammerer, J. M. Renes",
     journal="arXiv:2403.18901 (2024)",
     items=[
-        Item("Circuit noise, all rounds at once", build=bicycle_memory, decoder=all_rounds, quick=dict(code=72, rounds=6, p=0.005)),
         Item(
-            "Circuit noise, sliding windows", build=bicycle_memory, decoder=windows,
+            "Circuit noise, all rounds at once",
+            build=bicycle_memory,
+            decoder=all_rounds,
+            quick=dict(code=72, rounds=6, p=0.005),
+        ),
+        Item(
+            "Circuit noise, sliding windows",
+            build=bicycle_memory,
+            decoder=windows,
             quick=dict(code=72, rounds=6, width=3, commit=1, p=0.005),
         ),
-        Item("Errors of data qubits", build=data_noise, decoder=one_layer, quick=dict(code=144, scale=0.5, order=0, p=0.05)),
+        Item(
+            "Errors of data qubits",
+            build=data_noise,
+            decoder=one_layer,
+            quick=dict(code=144, scale=0.5, order=0, p=0.05),
+        ),
     ],
 )

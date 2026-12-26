@@ -113,9 +113,7 @@ def test_a_separate_reset_has_the_same_labels():
 @pytest.mark.parametrize("rounds", [1, 2, 5])
 def test_a_readout_error_is_never_a_hook_error(rounds):
     """In all rounds, not only in the last one (audit QB-14)."""
-    code = compiled(
-        lambda: SurfaceCode(3), noise=NoiseModel(0, p_meas=0.01), rounds=rounds
-    )
+    code = compiled(lambda: SurfaceCode(3), noise=NoiseModel(0, p_meas=0.01), rounds=rounds)
     assert code.label_noise().category_counts() == {TYPE3: 8 * rounds, TYPE0: 9}
 
 
@@ -126,9 +124,7 @@ def test_counts_for_a_repetition_code():
     two ancillas have a source each per gate (4 hook errors) and one before the readout. A data
     source is a ghost error in front of all gates but the very first; the last 3 are the readout.
     """
-    counts = (
-        compiled(lambda: RepetitionCode(3), rounds=3).label_noise().category_counts()
-    )
+    counts = compiled(lambda: RepetitionCode(3), rounds=3).label_noise().category_counts()
     assert counts == {TYPE2: 12, TYPE3: 6, TYPE1: 11, TYPE0: 4}
 
 
@@ -143,9 +139,7 @@ def test_the_cpp_core_gives_the_same_labels(make, scheme):
     assert native.size() == labels.total
     for i in range(labels.total):
         assert native.get(i).qubit == labels.get_entry(i).qubit
-        kind = getattr(
-            qepg.NoiseType, names.get(labels.get_label(i), "MEASUREMENT_ERROR")
-        )
+        kind = getattr(qepg.NoiseType, names.get(labels.get_label(i), "MEASUREMENT_ERROR"))
         assert native.get_type(i) == kind
 
 
@@ -160,8 +154,7 @@ def test_every_ancilla_belongs_to_the_check_that_it_measures(make, scheme, noise
         if entry.qubit >= code.n:
             ancillas[entry.context["stabilizer_index"]].add(entry.qubit)
             assert (
-                entry.context["stabilizer"]
-                == code.stabilizers[entry.context["stabilizer_index"]]
+                entry.context["stabilizer"] == code.stabilizers[entry.context["stabilizer_index"]]
             )
     assert sorted(ancillas) == list(range(len(code.stabilizers)))
     pairs = [
@@ -178,33 +171,17 @@ def test_every_ancilla_belongs_to_the_check_that_it_measures(make, scheme, noise
 @pytest.mark.parametrize("scheme", SCHEMES)
 def test_rounds(scheme):
     """A flip in round r must fire a detector of round r (audit QB-21)."""
-    code = compiled(
-        lambda: SurfaceCode(3), scheme, NoiseModel(0, p_meas=0.01), rounds=4
-    )
+    code = compiled(lambda: SurfaceCode(3), scheme, NoiseModel(0, p_meas=0.01), rounds=4)
     rounds = [entry.context["round"] for entry in code.label_noise()]
     width = sum(1 for _ in code.label_noise() if _.context["round"] == 0)
-    assert (
-        rounds
-        == sorted(rounds)
-        == [r for r in range(4) for _ in range(width)] + 9 * [4]
-    )
+    assert rounds == sorted(rounds) == [r for r in range(4) for _ in range(width)] + 9 * [4]
 
 
 def test_a_flip_of_a_noisy_measurement_belongs_to_the_round_that_ends_with_it():
-    code = compiled(
-        lambda: RepetitionCode(3), noise=NoiseModel(0, p_meas=0.01), rounds=2
-    )
-    text = (
-        str(code.stimcirc)
-        .replace("X_ERROR(0.01) 3 4\n", "")
-        .replace("MR ", "MR(0.01) ")
-    )
+    code = compiled(lambda: RepetitionCode(3), noise=NoiseModel(0, p_meas=0.01), rounds=2)
+    text = str(code.stimcirc).replace("X_ERROR(0.01) 3 4\n", "").replace("MR ", "MR(0.01) ")
     code._stimcirc, code._legacy = stim.Circuit(text), None
-    context = [
-        (e.qubit, e.label, e.context["round"])
-        for e in code.label_noise()
-        if e.qubit > 2
-    ]
+    context = [(e.qubit, e.label, e.context["round"]) for e in code.label_noise() if e.qubit > 2]
     assert context == [(3, TYPE3, 0), (4, TYPE3, 0), (3, TYPE3, 1), (4, TYPE3, 1)]
 
 
@@ -261,7 +238,10 @@ def test_circuits_that_cannot_be_labelled_are_refused():
 
 @pytest.mark.parametrize("measurement", ["MZZ 0 1", "MPP Z0*Z1", "REPEAT 2 {\nMXX 0 1\n}"])
 def test_parity_measurements_of_data_and_ancillas_are_left_to_the_core(measurement):
-    """This circuit class replaces them by gates that are no part of the syndrome extraction. They were called couplings, and their wrong results hook errors."""
+    """This circuit class replaces them by gates that are no part of the syndrome extraction.
+
+    They were called couplings, and their wrong results hook errors.
+    """
     circuit = CliffordCircuit(3)
     circuit.compile_from_stim_circuit_str(f"R 0 1 2\n{measurement}\nM 0 1 2")
     with pytest.raises(ValueError, match="Use qepg.auto_label"):

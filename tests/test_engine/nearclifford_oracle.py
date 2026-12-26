@@ -1,8 +1,11 @@
-"""An independent reference for NearCliffordSampler: the exact law of all measurement results of a small circuit.
+"""An independent reference for NearCliffordSampler: the exact law of all measurement results of a
+small circuit.
 
-It evolves the density matrix of n qudits, whose levels are 0, 1, leaked from 0, leaked from 1 and lost, and applies every
-instruction as a set of Kraus operators, once for each history of measurement results. It has its own parser and takes the
-unitary matrices from Stim. No code or table of the engine is used."""
+It evolves the density matrix of n qudits, whose levels are 0, 1, leaked from 0, leaked from 1 and
+lost, and applies every instruction as a set of Kraus operators, once for each history of
+measurement results. It has its own parser and takes the unitary matrices from Stim. No code or
+table of the engine is used.
+"""
 
 import itertools
 import re
@@ -36,7 +39,9 @@ def parse(text):
                 body, i = block(i)
                 out += body * int(line.split()[1])
             elif line:
-                name, tag, args, targets = re.fullmatch(r"(\w+)(?:\[(\w+)\])?(?:\(([^)]*)\))?\s*(.*)", line).groups()
+                name, tag, args, targets = re.fullmatch(
+                    r"(\w+)(?:\[(\w+)\])?(?:\(([^)]*)\))?\s*(.*)", line
+                ).groups()
                 args = [float(x) for x in args.split(",")] if args else []
                 out.append((ALIASES.get(name, name), tag, args, targets.split()))
         return out, i
@@ -61,16 +66,29 @@ def controlled(unitary):
 
 
 class Oracle:
-    def __init__(self, text, transitions=None, leaked_readout=(0.5, 0.5, 0.5), reset_restores_lost=False, levels=5):
+    def __init__(
+        self,
+        text,
+        transitions=None,
+        leaked_readout=(0.5, 0.5, 0.5),
+        reset_restores_lost=False,
+        levels=5,
+    ):
         self.program = parse(text)
         self.transitions = {name: np.array(m, float) for name, m in (transitions or {}).items()}
         self.readout = leaked_readout
         self.restores_lost = reset_restores_lost
         self.L = levels
-        qubits = [int(q) for _, _, _, ts in self.program for t in ts for q in re.findall(r"(?<![\w\[-])[!XYZ]*(\d+)", t)]
+        qubits = [
+            int(q)
+            for _, _, _, ts in self.program
+            for t in ts
+            for q in re.findall(r"(?<![\w\[-])[!XYZ]*(\d+)", t)
+        ]
         self.n = max(qubits, default=0) + 1
-        # The branches: rows of `records` (measurement results) and `fired` (whether the current chain of correlated errors
-        # had an error), and for each an unnormalised density matrix with one index per qubit for rows, then for columns.
+        # The branches: rows of `records` (measurement results) and `fired` (whether the current
+        # chain of correlated errors had an error), and for each an unnormalised density matrix with
+        # one index per qubit for rows, then for columns.
         self.rho = np.zeros((1,) + (levels,) * (2 * self.n), complex)
         self.rho[(0,) * (2 * self.n + 1)] = 1
         self.records = np.zeros((1, 0), int)
@@ -85,19 +103,28 @@ class Oracle:
         d = self.L**self.n
         for record, rho in zip(self.records, self.rho):
             bits = list(record) + [sum(record[m] for m in ms) % 2 for ms in self.detectors]
-            bits += [sum(record[m] for m in self.observables.get(k, [])) % 2 for k in range(max(self.observables, default=-1) + 1)]
+            bits += [
+                sum(record[m] for m in self.observables.get(k, [])) % 2
+                for k in range(max(self.observables, default=-1) + 1)
+            ]
             key = "".join(map(str, bits))
             out[key] = out.get(key, 0) + np.trace(rho.reshape(d, d)).real
         return out
 
-    # Operators on one or several qudits are given as matrices whose lowest digit is the first qudit.
+    # Operators on one or several qudits are given as matrices whose lowest digit is the first
+    # qudit.
 
     def embed(self, *factors):
-        """An operator that acts on the levels 0 and 1 of all of its qudits, and is the identity if one is in another level."""
+        """An operator that acts on the levels 0 and 1 of all of its qudits, and is the identity if
+        one is in another level.
+        """
         small = factors[0]
         k = int(np.log2(len(small)))
         full = np.eye(self.L**k, dtype=complex)
-        index = [sum(b * self.L**i for i, b in enumerate(bits[::-1])) for bits in itertools.product(range(2), repeat=k)]
+        index = [
+            sum(b * self.L**i for i, b in enumerate(bits[::-1]))
+            for bits in itertools.product(range(2), repeat=k)
+        ]
         full[np.ix_(index, index)] = small
         return full
 
@@ -114,7 +141,9 @@ class Oracle:
         self.rho = sum(self.sandwich(self.rho, k, qubits) for k in kraus)
 
     def measure(self, kraus, qubits, flip=0.0, invert=False):
-        """kraus[r] is the list of Kraus operators for the result r, which is then flipped with probability `flip`."""
+        """kraus[r] is the list of Kraus operators for the result r, which is then flipped with
+        probability `flip`.
+        """
         parts = [sum(self.sandwich(self.rho, k, qubits) for k in ks) for ks in kraus]
         parts = [(1 - flip) * parts[0] + flip * parts[1], (1 - flip) * parts[1] + flip * parts[0]]
         if invert:
@@ -126,7 +155,9 @@ class Oracle:
         self.prune()
 
     def prune(self):
-        weight = np.einsum("bii->b", self.rho.reshape(len(self.rho), self.L**self.n, self.L**self.n)).real
+        weight = np.einsum(
+            "bii->b", self.rho.reshape(len(self.rho), self.L**self.n, self.L**self.n)
+        ).real
         keep = weight > 1e-13
         self.rho, self.records, self.fired = self.rho[keep], self.records[keep], self.fired[keep]
 
@@ -142,7 +173,11 @@ class Oracle:
 
     def readouts(self):
         """(level, result, probability) for the levels outside 0 and 1"""
-        return [(l, r, p if r else 1 - p) for l, p in zip(range(2, self.L), self.readout) for r in (0, 1)]
+        return [
+            (l, r, p if r else 1 - p)
+            for l, p in zip(range(2, self.L), self.readout)
+            for r in (0, 1)
+        ]
 
     def product(self, text):
         """(Pauli matrix, qubits, inverted) for X1*Y2*..."""
@@ -150,15 +185,30 @@ class Oracle:
         qubits = sorted({q for _, q in factors})
         total = np.eye(2 ** len(qubits), dtype=complex)
         for p, q in factors:
-            total = total @ np.kron(np.kron(np.eye(2 ** (len(qubits) - 1 - qubits.index(q))), PAULI[p]), np.eye(2 ** qubits.index(q)))
+            total = total @ np.kron(
+                np.kron(np.eye(2 ** (len(qubits) - 1 - qubits.index(q))), PAULI[p]),
+                np.eye(2 ** qubits.index(q)),
+            )
         return total, qubits, text.count("!") % 2 == 1
 
     def rotate(self, pauli, qubits, angle):
-        self.channel([self.embed(np.cos(np.pi * angle / 2) * np.eye(len(pauli)) - 1j * np.sin(np.pi * angle / 2) * pauli)], qubits)
+        self.channel(
+            [
+                self.embed(
+                    np.cos(np.pi * angle / 2) * np.eye(len(pauli))
+                    - 1j * np.sin(np.pi * angle / 2) * pauli
+                )
+            ],
+            qubits,
+        )
 
     def leak(self, p):
         """Kraus operators of LEAKAGE(p)."""
-        return [np.diag([(1 - p) ** 0.5] * 2 + [1] * (self.L - 2)), p**0.5 * self.level(2, 0), p**0.5 * self.level(3, 1)]
+        return [
+            np.diag([(1 - p) ** 0.5] * 2 + [1] * (self.L - 2)),
+            p**0.5 * self.level(2, 0),
+            p**0.5 * self.level(3, 1),
+        ]
 
     def paulis(self, probabilities, qubits):
         """A channel that applies one of several Pauli strings, such as "IXZ", or none."""
@@ -169,7 +219,11 @@ class Oracle:
                 matrix = np.kron(PAULI.get(c, I2), matrix)
             strings.append((matrix, p))
         nothing = max(0.0, 1 - sum(p for _, p in strings))
-        self.channel([nothing**0.5 * np.eye(self.L ** len(qubits))] + [p**0.5 * self.embed(m) for m, p in strings if p > 0], qubits)
+        self.channel(
+            [nothing**0.5 * np.eye(self.L ** len(qubits))]
+            + [p**0.5 * self.embed(m) for m, p in strings if p > 0],
+            qubits,
+        )
 
     def run(self, name, tag, args, targets):
         if name in ("TICK", "QUBIT_COORDS", "SHIFT_COORDS", "I_ERROR", "II_ERROR"):
@@ -189,7 +243,13 @@ class Oracle:
                 if name == "MPP":
                     self.measure_product(pauli, qubits, p, inverted)
                 else:
-                    angle = {"SPP": 0.5, "SPP_DAG": -0.5, "TPP": 0.25, "TPP_DAG": -0.25, "R_PAULI": p}[name]
+                    angle = {
+                        "SPP": 0.5,
+                        "SPP_DAG": -0.5,
+                        "TPP": 0.25,
+                        "TPP_DAG": -0.25,
+                        "R_PAULI": p,
+                    }[name]
                     self.rotate(pauli, qubits, -angle if inverted else angle)
         elif name == "MPAD":
             for t in targets:
@@ -199,10 +259,18 @@ class Oracle:
             for a, b in zip(targets[::2], targets[1::2]):
                 self.feedback(name, a, b)
         else:
-            size = 3 if name in ("CCX", "CCZ") else 2 if name in TWO_QUBITS or self.is_pair(name) else 1
+            size = (
+                3
+                if name in ("CCX", "CCZ")
+                else 2
+                if name in TWO_QUBITS or self.is_pair(name)
+                else 1
+            )
             for i in range(0, len(targets), size):
                 inverted = sum(t.startswith("!") for t in targets[i : i + size]) % 2 == 1
-                self.on_qubits(name, tag, args, [int(t.lstrip("!")) for t in targets[i : i + size]], inverted)
+                self.on_qubits(
+                    name, tag, args, [int(t.lstrip("!")) for t in targets[i : i + size]], inverted
+                )
 
     @staticmethod
     def is_pair(name):
@@ -213,8 +281,14 @@ class Oracle:
 
     def measure_product(self, pauli, qubits, flip, invert):
         one = np.eye(len(pauli))
-        elsewhere = self.embed(0 * one)  # where not all of the qudits are in the levels 0 and 1; never the case here
-        self.measure([[self.embed((one + sign * pauli) / 2) - elsewhere] for sign in (1, -1)], qubits, flip, invert)
+        # where not all of the qudits are in the levels 0 and 1; never the case here
+        elsewhere = self.embed(0 * one)
+        self.measure(
+            [[self.embed((one + sign * pauli) / 2) - elsewhere] for sign in (1, -1)],
+            qubits,
+            flip,
+            invert,
+        )
 
     def feedback(self, name, a, b):
         bit, qubit = (a, b) if a.startswith(("rec", "sweep")) else (b, a)
@@ -223,7 +297,9 @@ class Oracle:
         pauli = {"CX": "X", "XCZ": "X", "CZ": "Z", "CY": "Y", "YCZ": "Y"}[name]
         on = self.records[:, int(bit[4:-1])] == 1
         self.rho = np.where(
-            on.reshape((-1,) + (1,) * (2 * self.n)), self.sandwich(self.rho, self.embed(PAULI[pauli]), [int(qubit)]), self.rho
+            on.reshape((-1,) + (1,) * (2 * self.n)),
+            self.sandwich(self.rho, self.embed(PAULI[pauli]), [int(qubit)]),
+            self.rho,
         )
 
     def correlated_error(self, name, p, targets):
@@ -258,7 +334,10 @@ class Oracle:
             kraus = [[np.outer(up, up.conj())], [np.outer(up if resets else down, down.conj())]]
             for level, r, weight in self.readouts():
                 restored = resets and (level < 4 or self.restores_lost)
-                kraus[r].append(weight**0.5 * (np.outer(up, np.eye(L)[level]) if restored else self.level(level, level)))
+                kraus[r].append(
+                    weight**0.5
+                    * (np.outer(up, np.eye(L)[level]) if restored else self.level(level, level))
+                )
             if records:
                 self.measure(kraus, q, p, inverted)
             else:
@@ -303,20 +382,46 @@ class Oracle:
             t = np.zeros((L, L))
             given = self.transitions[tag]
             t[: len(given), : len(given)] = given
-            kraus = [t[to, frm] ** 0.5 * self.level(to, frm) for to in range(L) for frm in range(L) if t[to, frm] > 0]
+            kraus = [
+                t[to, frm] ** 0.5 * self.level(to, frm)
+                for to in range(L)
+                for frm in range(L)
+                if t[to, frm] > 0
+            ]
             self.channel(kraus + [np.diag(np.maximum(0, 1 - t.sum(axis=0)) ** 0.5)], q)
         elif name == "LEAKAGE_INTERACTION":
             source = np.diag([0.0, 0, 1, 1, 0][:L])
             px, py, pz, spread = args
-            hit = [(max(0.0, 1 - px - py - pz) ** 0.5, I2)] + [(w**0.5, PAULI[c]) for c, w in zip("XYZ", args)]
+            hit = [(max(0.0, 1 - px - py - pz) ** 0.5, I2)] + [
+                (w**0.5, PAULI[c]) for c, w in zip("XYZ", args)
+            ]
             # The source is the first qudit, the lowest digit.
-            self.channel([np.kron(np.eye(L), np.eye(L) - source)] + [np.kron(w * self.embed(m), source) for w, m in hit if w > 0], q)
-            self.channel([np.kron(np.eye(L), np.eye(L) - source)] + [np.kron(k, source) for k in self.leak(spread)], q)
+            self.channel(
+                [np.kron(np.eye(L), np.eye(L) - source)]
+                + [np.kron(w * self.embed(m), source) for w, m in hit if w > 0],
+                q,
+            )
+            self.channel(
+                [np.kron(np.eye(L), np.eye(L) - source)]
+                + [np.kron(k, source) for k in self.leak(spread)],
+                q,
+            )
         else:
             self.channel([self.embed(stim_unitary(name))], q)
 
 
-TWO_QUBITS = {"DEPOLARIZE2", "PAULI_CHANNEL_2", "R_XX", "R_YY", "R_ZZ", "CH", "LEAKAGE_INTERACTION", "MXX", "MYY", "MZZ"}
+TWO_QUBITS = {
+    "DEPOLARIZE2",
+    "PAULI_CHANNEL_2",
+    "R_XX",
+    "R_YY",
+    "R_ZZ",
+    "CH",
+    "LEAKAGE_INTERACTION",
+    "MXX",
+    "MYY",
+    "MZZ",
+}
 
 
 def decomposition(name, q):
@@ -325,5 +430,10 @@ def decomposition(name, q):
     a, b, c = q
     t = lambda *on: [("T", [], [x]) for x in on]
     t_dag, cx = lambda x: ("T_DAG", [], [x]), lambda x, y: ("CX", [], [x, y])
-    ccz = t(a, b, c) + [cx(a, b), t_dag(b), cx(a, b), cx(a, c), t_dag(c), cx(b, c)] + t(c) + [cx(a, c), t_dag(c), cx(b, c)]
+    ccz = (
+        t(a, b, c)
+        + [cx(a, b), t_dag(b), cx(a, b), cx(a, c), t_dag(c), cx(b, c)]
+        + t(c)
+        + [cx(a, c), t_dag(c), cx(b, c)]
+    )
     return ccz if name == "CCZ" else [("H", [], [c])] + ccz + [("H", [], [c])]

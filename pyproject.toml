@@ -1,20 +1,11 @@
 [build-system]
-
-requires = [
-    "setuptools>=77",
-    "wheel",
-    "pybind11>=2.11"
-]
-
+requires = ["setuptools>=77", "wheel", "pybind11>=2.11"]
 build-backend = "setuptools.build_meta"
 
-
-
 [project]
-
 name = "scalerqec"
 version = "1.2.0"
-description = "ScaLER: Scalable testing of logical error rate for quantum error correction circuits"
+description = "Logical error rates of quantum error-correcting circuits, however small they are"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
 ]
@@ -22,10 +13,15 @@ requires-python = ">=3.10"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+keywords = [
+    "quantum error correction", "logical error rate", "rare events", "stim", "surface code", "qLDPC", "decoder", "threshold",
+    "lattice surgery", "magic state cultivation",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Physics",
+    "Typing :: Typed",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -50,10 +46,14 @@ dependencies = [
 ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
 qiskit = ["qiskit", "qiskit-aer"]
 mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
+docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
 dev = [
     "pytest",
     "pytest-cov",
-    "ruff",
+    "pytest-xdist",
+    "ruff==0.17.8",  # the same version as in .pre-commit-config.yaml
+    "mypy",
+    "pre-commit",
     "build",
     "twine",
     "stimbposd",
@@ -66,13 +66,53 @@ scalerqec = "scalerqec.cli:main"
 Homepage = "https://github.com/yezhuoyang/ScaLERQEC"
 Repository = "https://github.com/yezhuoyang/ScaLERQEC"
 Documentation = "https://yezhuoyang.github.io/ScaLERQEC/"
+Tutorials = "https://github.com/yezhuoyang/ScaLERQEC/tree/main/tutorials"
+Changelog = "https://github.com/yezhuoyang/ScaLERQEC/blob/main/CHANGELOG.md"
 Issues = "https://github.com/yezhuoyang/ScaLERQEC/issues"
+Discussions = "https://github.com/yezhuoyang/ScaLERQEC/discussions"
+Paper = "https://doi.org/10.22331/q-2026-12-09-2292"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["*.ipynb"]  # the cells of the tutorials are set by hand
+
+[tool.ruff.lint]
+select = [
+    "B", "C4", "D", "E", "F", "FURB", "G", "I", "ISC", "LOG", "NPY", "PIE", "PLC", "PLE", "PLW", "RUF", "SIM", "T10", "T20", "UP", "W",
+]
+ignore = [
+    "B905",     # zip(strict=...): the lengths are clear from the lines above
+    "C408",     # dict(a=1) reads better for options
+    "D105", "D107",  # special methods, and __init__: the class says it
+    "D205", "D415",  # a first sentence may need two lines, or end with a formula
+    "E501",     # the formatter decides
+    "E731", "E741",  # short functions and names, as in the formulas
+    "ISC004",
+    "PLC0415",  # imports inside functions keep `import scalerqec` fast
+    "PLW0603", "PLW1510", "PLW2901",
+    "RUF001", "RUF002", "RUF003",  # Greek letters and mathematical signs
+    "RUF005", "RUF017", "RUF021",
+    "SIM105", "SIM300",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,benchmark,examples,reproductions,tutorials,verified}/**" = ["B018", "B023", "D", "RUF043", "SIM117", "T20"]
+"QEPG/**" = ["D", "T20"]
+"setup.py" = ["D"]
+"docs/source/conf.py" = ["D", "E402"]
+# these print on purpose: their methods show a result
+"src/scalerqec/{cli,interface,tasks}.py" = ["T20"]
+"src/scalerqec/{Analysis,Clifford,Monte,QEC,Stratified,Symbolic}/**" = ["T20"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.cibuildwheel]
 build = "cp310-* cp311-* cp312-* cp313-* cp314-*"

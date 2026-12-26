@@ -52,8 +52,9 @@ _BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 
 
 class CheckMatrices(NamedTuple):
-    """A CSS code: its check matrices and, if they are known, a schedule for their gates, and the `positions` of its qubits: a row (x, y) for every data qubit, every
-    X check and every Z check. They are only for pictures.
+    """A CSS code: its check matrices and, if they are known, a schedule for their gates, and the
+    `positions` of its qubits: a row (x, y) for every data qubit, every X check and every Z check.
+    They are only for pictures.
 
     ``code.memory(rounds)`` is a circuit without noise for a memory experiment,
     ``code.stability(rounds)`` one for a stability experiment, and
@@ -201,7 +202,9 @@ def css_memory(
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
             the schedule does not measure its checks.
     """
-    return _experiment(hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal, positions, scheme)
+    return _experiment(
+        hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal, positions, scheme
+    )
 
 
 def css_stability(
@@ -217,24 +220,28 @@ def css_stability(
     positions: Any = None,
     scheme: Any = "standard",
 ) -> stim.Circuit:
-    """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without noise.
+    """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without
+    noise.
 
-    It asks how well the product of many checks is known, as in lattice surgery. If a set of Z checks touches every data
-    qubit an even number of times, then the product of their outcomes is +1, although each of them is random when the data
-    qubits begin in the state +. A chain of wrong outcomes from the first to the last round flips the product without a
-    trace. So the time ``rounds`` is the distance, and more rounds make the logical error rate smaller.
+    It asks how well the product of many checks is known, as in lattice surgery. If a set of Z
+    checks touches every data qubit an even number of times, then the product of their outcomes is
+    +1, although each of them is random when the data qubits begin in the state +. A chain of wrong
+    outcomes from the first to the last round flips the product without a trace. So the time
+    ``rounds`` is the distance, and more rounds make the logical error rate smaller.
 
-    Every such set gives an observable, up to sums of them: the product of the outcomes of its checks in the first round.
+    Every such set gives an observable, up to sums of them: the product of the outcomes of its
+    checks in the first round.
 
-    Args:
-        hx, hz, rounds, schedule, common_readout, ideal, positions, scheme: As for :func:`css_memory`.
-        basis: The type of the checks whose product is measured. The data qubits begin and end in the other basis.
-        detectors: "XZ", or only the type of the ``basis``.
+    Args: hx, hz, rounds, schedule, common_readout, ideal, positions, scheme: As for
+        :func:`css_memory`. basis: The type of the checks whose product is measured. The data qubits
+        begin and end in the other basis. detectors: "XZ", or only the type of the ``basis``.
 
     Raises:
         ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.
     """
-    return _experiment(hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal, positions, scheme)
+    return _experiment(
+        hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal, positions, scheme
+    )
 
 
 def _experiment(
@@ -264,17 +271,23 @@ def _experiment(
     if not perfect <= {"start", "end"}:
         raise ValueError(f'ideal must be "", "start", "end" or "start end", not {ideal!r}')
     if common_readout not in (False, True, "two steps"):
-        raise ValueError(f'common_readout must be False, True or "two steps", not {common_readout!r}')
+        raise ValueError(
+            f'common_readout must be False, True or "two steps", not {common_readout!r}'
+        )
     from ..schemes import OnBlocks, named
 
     if isinstance(scheme := named(scheme), OnBlocks):
         if stability or detectors != "XZ" or ideal:
-            raise ValueError(f"{scheme.name} works on whole blocks: there is only a memory experiment, with the detectors of all checks, and without `ideal`")
+            raise ValueError(
+                f"{scheme.name} works on whole blocks: there is only a memory experiment, with the "
+                "detectors of all checks, and without `ideal`"
+            )
         return scheme.memory(CheckMatrices(hx, hz, schedule), rounds, basis, common_readout)
     start, end = ("[ideal]" if part in perfect else "" for part in ("start", "end"))
     if stability:
         checked = (hx, hz)["XZ".index(basis)]
-        relations = _binary(_kernel(checked.T), len(checked))  # sets of checks whose product is the identity
+        # sets of checks whose product is the identity
+        relations = _binary(_kernel(checked.T), len(checked))
         if not len(relations):
             raise ValueError(f"no product of {basis} checks is known: they are independent")
         logicals = np.zeros((0, hx.shape[1]), np.uint8)
@@ -288,19 +301,56 @@ def _experiment(
         if not len(logicals):
             raise ValueError("this code has no logical qubit")
     checks, n = len(hx) + len(hz), hx.shape[1]
-    steps, is_x = _x_then_z(hx, hz) if schedule is None else _proven(hx, hz, schedule), np.arange(checks) < len(hx)
-    round_ = proven_round(steps, is_x, scheme, np.arange(n), n + np.arange(checks), lambda more: n + checks + np.arange(more))
+    steps, is_x = (
+        _x_then_z(hx, hz) if schedule is None else _proven(hx, hz, schedule),
+        np.arange(checks) < len(hx),
+    )
+    round_ = proven_round(
+        steps,
+        is_x,
+        scheme,
+        np.arange(n),
+        n + np.arange(checks),
+        lambda more: n + checks + np.arange(more),
+    )
     begins_fixed = is_x if basis == "X" else ~is_x  # its first outcome is known
     cycle, ancillas = Cycle([round_], common_readout), len(round_.ancillas)
     size, reads, leaves = cycle.size, cycle.reads, cycle.leaves
-    # Measured alone after the last round, if this is perfect: the checks that the readout of the data qubits does not tell.
-    others = np.arange(checks) if both else np.flatnonzero(is_x != (basis == "X")) if end and detectors == "XZ" else []
+    # Measured alone after the last round, if this is perfect: the checks that the readout of the
+    # data qubits does not tell.
+    others = (
+        np.arange(checks)
+        if both
+        else np.flatnonzero(is_x != (basis == "X"))
+        if end and detectors == "XZ"
+        else []
+    )
     # Every logical operator times the same operator of its reference qubit.
-    pairs = [f"{_pauli(kind, row)}*{kind}{n + ancillas + i}" for kind in basis for i, row in enumerate(operators[kind])] if both else []
+    pairs = (
+        [
+            f"{_pauli(kind, row)}*{kind}{n + ancillas + i}"
+            for kind in basis
+            for i, row in enumerate(operators[kind])
+        ]
+        if both
+        else []
+    )
     readout = len(pairs) if both else n
     final = readout + len(others)  # measurements after the last round
-    turned = [cycle.turned(operator_on(kind, np.flatnonzero(row))) for kind, rows in (operators.items() if not stability else ()) if kind in basis for row in rows]
-    lines = [] if positions is None else coordinates(range(n + ancillas), beside(_places(positions, n + checks), round_.targets, n + ancillas))
+    turned = [
+        cycle.turned(operator_on(kind, np.flatnonzero(row)))
+        for kind, rows in (operators.items() if not stability else ())
+        if kind in basis
+        for row in rows
+    ]
+    lines = (
+        []
+        if positions is None
+        else coordinates(
+            range(n + ancillas),
+            beside(_places(positions, n + checks), round_.targets, n + ancillas),
+        )
+    )
 
     def add(name: str, targets: Iterable[object]) -> None:
         """Add an instruction if it has targets. As text, because Stim is slow with lists."""
@@ -328,12 +378,28 @@ def _experiment(
         for check, outcomes in enumerate(reads):
             now = [i - since for i in outcomes]
             if not begins or both:  # what is before the first round has the order of the checks
-                detector(check, [*now, *([i - size - since for i in leaves[check]] if not begins else [check - checks - size - since])])
+                detector(
+                    check,
+                    [
+                        *now,
+                        *(
+                            [i - size - since for i in leaves[check]]
+                            if not begins
+                            else [check - checks - size - since]
+                        ),
+                    ],
+                )
             elif begins_fixed[check]:
                 detector(check, now)
         for check, number, outcomes in cycle.flags:
-            if "ZX"[int(~is_x[check])] in detectors:  # faults on the ancillas of an X check are X errors on its qubits, as those that Z checks see
-                add(f"DETECTOR[flag]({check - len(hx) * int(~is_x[check])}, 0, {int(~is_x[check])}, {number})", (f"rec[{i - since}]" for i in outcomes))
+            # faults on the ancillas of an X check are X errors on its qubits, as those that Z
+            # checks see
+            if "ZX"[int(~is_x[check])] in detectors:
+                add(
+                    f"DETECTOR[flag]({check - len(hx) * int(~is_x[check])}, 0, "
+                    f"{int(~is_x[check])}, {number})",
+                    (f"rec[{i - since}]" for i in outcomes),
+                )
         for k, product in enumerate(products if begins else ()):
             records = [i - since for check in np.flatnonzero(product) for i in reads[check]]
             add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
@@ -359,7 +425,11 @@ def _experiment(
     for now, check in enumerate(others, -final):
         detector(check, [now, *(i - final for i in leaves[check])])
     for k, logical in enumerate(logicals):
-        records = (np.flatnonzero(logical) - n).tolist() if not both else [k - len(pairs), k - 2 * len(pairs) - 2 * checks - size * rounds]
+        records = (
+            (np.flatnonzero(logical) - n).tolist()
+            if not both
+            else [k - len(pairs), k - 2 * len(pairs) - 2 * checks - size * rounds]
+        )
         add(f"OBSERVABLE_INCLUDE({k})", (f"rec[{i}]" for i in records))
     return stim.Circuit("\n".join(lines))
 
@@ -367,21 +437,37 @@ def _experiment(
 def coordinates(qubits: Iterable[int], positions: Any) -> list[str]:
     """The instructions that say where these qubits are."""
     qubits = [*qubits]
-    return [f"QUBIT_COORDS({x:.10g}, {y:.10g}) {q}" for q, (x, y) in zip(qubits, (_places(positions, len(qubits)).round(3) + 0.0).tolist())]
+    return [
+        f"QUBIT_COORDS({x:.10g}, {y:.10g}) {q}"
+        for q, (x, y) in zip(qubits, (_places(positions, len(qubits)).round(3) + 0.0).tolist())
+    ]
 
 
 def _places(positions: Any, number: int) -> Matrix:
     where = np.asarray(positions, float)
     if where.shape != (number, 2):
-        raise ValueError(f"positions must have a row (x, y) for each of the {number} qubits, not the shape {where.shape}")
+        raise ValueError(
+            f"positions must have a row (x, y) for each of the {number} qubits, not the shape "
+            f"{where.shape}"
+        )
     return where
 
 
-def proven_round(steps: Matrix, is_x: Matrix, scheme: Gadgets, data: Matrix, ancillas: Matrix, more: Callable[[int], Matrix]) -> Round:
-    """One round of checks, after the proof that it measures them and does nothing else. For the arguments see `gadgets.placed`.
+def proven_round(
+    steps: Matrix,
+    is_x: Matrix,
+    scheme: Gadgets,
+    data: Matrix,
+    ancillas: Matrix,
+    more: Callable[[int], Matrix],
+) -> Round:
+    """One round of checks, after the proof that it measures them and does nothing else.
 
-    With one ancilla for each check, the condition on the schedule is the proof. For every other scheme, Stim's flows of the whole round are compared
-    with the checks and with all logical operators.
+    For the arguments see `gadgets.placed`.
+
+    With one ancilla for each check, the condition on the schedule is the proof. For every other
+    scheme, Stim's flows of the whole round are compared with the checks and with all logical
+    operators.
     """
     found = placed(steps, is_x, scheme, data, ancillas, more)
     if scheme is BARE:
@@ -393,13 +479,28 @@ def proven_round(steps: Matrix, is_x: Matrix, scheme: Gadgets, data: Matrix, anc
         pauli = stim.PauliString(size)
         for q in qubits(operator):
             pauli[q] = (0, 1, 3, 2)[operator >> 2 * q & 3]  # Stim has X, Y, Z in this order
-        return stim.Flow(input=pauli, output=pauli if after else None, measurements=[r % cycle.size for r in outcomes])
+        return stim.Flow(
+            input=pauli,
+            output=pauli if after else None,
+            measurements=[r % cycle.size for r in outcomes],
+        )
 
-    logicals = [operator_on(kind, data[np.flatnonzero(row)]) for kind, rows in zip("XZ", logical_operators(steps[is_x] > 0, steps[~is_x] > 0)) for row in rows]
-    flows = [flow(check, outcomes, False) for check, outcomes in zip(found.checks, cycle.reads)] + [flow(x, cycle.turned(x), True) for x in found.checks + logicals]
-    flows += [stim.Flow(measurements=[r % cycle.size for r in outcomes]) for _, _, outcomes in cycle.flags]
+    logicals = [
+        operator_on(kind, data[np.flatnonzero(row)])
+        for kind, rows in zip("XZ", logical_operators(steps[is_x] > 0, steps[~is_x] > 0))
+        for row in rows
+    ]
+    flows = [flow(check, outcomes, False) for check, outcomes in zip(found.checks, cycle.reads)] + [
+        flow(x, cycle.turned(x), True) for x in found.checks + logicals
+    ]
+    flows += [
+        stim.Flow(measurements=[r % cycle.size for r in outcomes]) for _, _, outcomes in cycle.flags
+    ]
     if not circuit.has_all_flows(flows, unsigned=True):
-        raise ValueError(f"with this schedule the gadgets of {scheme.name} disturb each other, although each of them alone measures its check")
+        raise ValueError(
+            f"with this schedule the gadgets of {scheme.name} disturb each other, although each of "
+            "them alone measures its check"
+        )
     return found
 
 
@@ -415,7 +516,8 @@ def css_phenomenological(
     model.
 
     Args:
-        hx, hz: The check matrices, as for :func:`css_memory`.
+        hx: The X checks as a matrix, see :func:`css_memory`.
+        hz: The Z checks.
         rounds: Number of noisy measurements of the checks.
         data: A channel of Stim for one qubit, such as ``"DEPOLARIZE1(0.01)"``,
             ``"X_ERROR(0.1)"`` or ``"PAULI_CHANNEL_1(0.001, 0.001, 0.01)"``.
@@ -497,9 +599,7 @@ def _channel(text: str) -> str:
             return text.strip()
     except (ValueError, TypeError, IndexError):
         pass
-    raise ValueError(
-        f'{text!r} is no channel for one qubit: write for example "DEPOLARIZE1(0.01)"'
-    )
+    raise ValueError(f'{text!r} is no channel for one qubit: write for example "DEPOLARIZE1(0.01)"')
 
 
 def logical_operators(hx: Any, hz: Any) -> tuple[Matrix, Matrix]:
@@ -554,7 +654,9 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
             if published:
                 steps[x], steps[z] = times[i]
     schedule = (steps[0], steps[1]) if published else None
-    return CheckMatrices(codes[0], codes[1], schedule, tiles(np.stack([row // m, row % m], axis=1), (1, 1), (1, 1)))
+    return CheckMatrices(
+        codes[0], codes[1], schedule, tiles(np.stack([row // m, row % m], axis=1), (1, 1), (1, 1))
+    )
 
 
 def hypergraph_product(h1: Any, h2: Any) -> CheckMatrices:
@@ -590,8 +692,8 @@ def lifted_product(a: Any, b: Any, schedule: Any = "cardinal") -> CheckMatrices:
         b = [[x**-i for i in row] for row in powers]
         code = lifted_product(a, b)                                # [[544, 80, 12]]
 
-    With one matrix for both, use the inverse elements for b as here: this is the code LP(a, a*) of many papers. The
-    code lifted_product(a, a) has logical operators of weight r1 + c1.
+    With one matrix for both, use the inverse elements for b as here: this is the code LP(a, a*) of
+    many papers. The code lifted_product(a, a) has logical operators of weight r1 + c1.
 
     With the shapes (r1, c1) and (r2, c2), a group of m elements, L(g) for the matrix
     ``g.left()`` and R(g) for ``g.right()``, the code has m (c1 c2 + r1 r2) data qubits and
@@ -658,11 +760,19 @@ def _product(
         for k in range(r1):  # R(g^-1)
             hx[m * (k * c2 + j) + hg, left + m * (k * r2 + i) + h] = x
     schedule = hx, hz
-    return CheckMatrices((hx > 0).astype(np.uint8), (hz > 0).astype(np.uint8), schedule, tiles(_table(group), shape_a, shape_b))
+    return CheckMatrices(
+        (hx > 0).astype(np.uint8),
+        (hz > 0).astype(np.uint8),
+        schedule,
+        tiles(_table(group), shape_a, shape_b),
+    )
 
 
 def _table(group: Group) -> Matrix:
-    """The elements of a group in columns and rows, (x, y) for each. The powers of the last generator, if there are several, are a row."""
+    """The elements of a group in columns and rows, (x, y) for each.
+
+    The powers of the last generator, if there are several, are a row.
+    """
     last, across = list(group.names.values())[-1], int(np.ceil(group.order**0.5))
     if len(group.names) > 1:
         power, across = last, 1
@@ -709,8 +819,7 @@ def _same_group(*matrices: Any) -> tuple[Group, list[list[list[Sum]]]]:
     group = next((s.group for s in entries if isinstance(s, Sum)), None)
     if group is None:
         raise ValueError(
-            "no entry is a sum of group elements: for matrices of 0 and 1 use "
-            "hypergraph_product"
+            "no entry is a sum of group elements: for matrices of 0 and 1 use hypergraph_product"
         )
     return group, [[[group(s) for s in row] for row in m] for m in matrices]
 
@@ -730,9 +839,7 @@ def _nested(matrix: Any) -> list[list[Any]]:
 def _matrix(name: str, h: Any) -> NDArray[np.bool_]:
     h = h.toarray() if issparse(h) else np.asarray(h)
     if h.ndim != 2 or not np.isin(h, (0, 1)).all():
-        raise ValueError(
-            f"{name} must be a matrix of 0 and 1, with a row for every check"
-        )
+        raise ValueError(f"{name} must be a matrix of 0 and 1, with a row for every check")
     return h.astype(bool)
 
 
@@ -843,8 +950,7 @@ def _proven(hx: NDArray[np.bool_], hz: NDArray[np.bool_], schedule: Schedule) ->
         right = steps.shape == h.shape and steps.dtype.kind in "iu"
         if not right or (steps < 0).any() or ((steps > 0) != h).any():
             raise ValueError(
-                f"the schedule needs a time step 1, 2, ... at every 1 of {name}, "
-                "and 0 elsewhere"
+                f"the schedule needs a time step 1, 2, ... at every 1 of {name}, and 0 elsewhere"
             )
         both.append(steps.astype(np.int32))
     (x, z), steps = both, np.vstack(both)
@@ -863,9 +969,7 @@ def _proven(hx: NDArray[np.bool_], hz: NDArray[np.bool_], schedule: Schedule) ->
     odd = _first_odd(x_first)
     if odd:
         raise ValueError(
-            "the schedule makes the outcomes of X check {} and Z check {} random: ".format(
-                *odd
-            )
+            "the schedule makes the outcomes of X check {} and Z check {} random: ".format(*odd)
             + "each goes first on an odd number of the qubits that they share"
         )
     return steps

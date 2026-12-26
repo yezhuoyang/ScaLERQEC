@@ -1,20 +1,43 @@
-"""Draws the figures of chapters 11 to 13: programs of logical operations, ways to measure a check, and the diagnosis."""
+"""Draws the figures of chapters 11 to 13: programs of logical operations, ways to measure a check,
+and the diagnosis.
+"""
 
 import numpy as np
 from matplotlib.patches import Rectangle
-from style import GREEN, GREY, INK, LINE, ORANGE, SOFT, X, Z, arrow, box, canvas, check, error, face, qubit, save
+from style import (
+    GREEN,
+    GREY,
+    INK,
+    LINE,
+    ORANGE,
+    SOFT,
+    X,
+    Z,
+    arrow,
+    box,
+    canvas,
+    check,
+    error,
+    face,
+    qubit,
+    save,
+)
 
 from scalerqec import codes
 
 
 def program():
-    """A program as a sequence of codes: two blocks, rounds, a gate, and what it does to the operators."""
+    """A program as a sequence of codes: two blocks, rounds, a gate, and what it does to the
+    operators.
+    """
     fig, ax = canvas(10, 3.9, (0, 20), (0, 7.8))
     for y, name in ((5.6, "a"), (2.6, "b")):
         ax.plot([1.4, 18.6], [y, y], color=LINE, lw=22, solid_capstyle="round", zorder=1)
         ax.text(0.7, y, name, fontsize=15, weight="bold", ha="center", va="center")
         for x in (3.0, 4.6, 6.2, 11.4, 13.0, 14.6):
-            ax.add_patch(Rectangle((x - 0.55, y - 0.5), 1.1, 1.0, fc="white", ec=GREY, lw=1.2, zorder=3))
+            ax.add_patch(
+                Rectangle((x - 0.55, y - 0.5), 1.1, 1.0, fc="white", ec=GREY, lw=1.2, zorder=3)
+            )
             check(ax, x - 0.22, y, "X", s=0.36, size=8)
             check(ax, x + 0.22, y, "Z", s=0.36, size=8)
     ax.plot([8.8, 8.8], [2.6, 5.6], color=ORANGE, lw=3, zorder=4)
@@ -26,14 +49,41 @@ def program():
     ax.text(13.0, 7.0, "p.idle(3)", ha="center", fontsize=11.5, family="monospace")
     ax.text(17.2, 5.6, "output", ha="center", va="center", fontsize=10.5, color=GREY)
     ax.text(17.2, 2.6, "output", ha="center", va="center", fontsize=10.5, color=GREY)
-    ax.text(4.6, 0.9, "each round measures the checks\nof the codes that there are now", ha="center", va="center", fontsize=10, color=GREY)
-    ax.text(8.8, 0.9, "a gate only changes\nwhich checks these are", ha="center", va="center", fontsize=10, color=ORANGE)
-    ax.text(13.0, 0.9, "so the package knows which\noutcomes must be equal", ha="center", va="center", fontsize=10, color=GREY)
+    ax.text(
+        4.6,
+        0.9,
+        "each round measures the checks\nof the codes that there are now",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=GREY,
+    )
+    ax.text(
+        8.8,
+        0.9,
+        "a gate only changes\nwhich checks these are",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=ORANGE,
+    )
+    ax.text(
+        13.0,
+        0.9,
+        "so the package knows which\noutcomes must be equal",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=GREY,
+    )
     save(fig, "program")
 
 
 def patch(ax, x0, y0, rows, columns, step=0.62):
-    """The surface code of the package, with its checks as coloured faces. Data qubit (row r, column c) has the number r * columns + c."""
+    """The surface code of the package, with its checks as coloured faces.
+
+    Data qubit (row r, column c) has the number r * columns + c.
+    """
     code = codes.surface_code(rows, columns)
     middle = np.array([columns - 1, rows - 1]) / 2
     for kind, matrix in (("X", code.hx), ("Z", code.hz)):
@@ -41,8 +91,17 @@ def patch(ax, x0, y0, rows, columns, step=0.62):
             corners = sorted((int(q) % columns, int(q) // columns) for q in np.flatnonzero(row))
             if len(corners) == 2:  # at the border: half a face
                 (c1, r1), (c2, r2) = corners
-                out = (0.4 * np.sign(c1 - middle[0]), 0) if c1 == c2 else (0, 0.4 * np.sign(r1 - middle[1]))
-                corners = [(c1, r1), (c1 + out[0], r1 + out[1]), (c2 + out[0], r2 + out[1]), (c2, r2)]
+                out = (
+                    (0.4 * np.sign(c1 - middle[0]), 0)
+                    if c1 == c2
+                    else (0, 0.4 * np.sign(r1 - middle[1]))
+                )
+                corners = [
+                    (c1, r1),
+                    (c1 + out[0], r1 + out[1]),
+                    (c2 + out[0], r2 + out[1]),
+                    (c2, r2),
+                ]
             else:
                 corners = [corners[i] for i in (0, 1, 3, 2)]
             face(ax, [(x0 + step * c, y0 - step * r) for c, r in corners], kind, alpha=0.45)
@@ -57,7 +116,9 @@ def surgery():
     patch(ax, 1.1, y, 3, 3)
     patch(ax, 3.9, y, 3, 3)
     patch(ax, 7.9, y, 3, 7)
-    ax.add_patch(Rectangle((9.44, 3.55), 0.64, 2.05, fc="none", ec=ORANGE, lw=1.8, ls="--", zorder=6))
+    ax.add_patch(
+        Rectangle((9.44, 3.55), 0.64, 2.05, fc="none", ec=ORANGE, lw=1.8, ls="--", zorder=6)
+    )
     patch(ax, 14.4, y, 3, 3)
     patch(ax, 17.2, y, 3, 3)
     arrow(ax, (5.75, 4.6), (7.2, 4.6))
@@ -65,10 +126,43 @@ def surgery():
     ax.text(3.1, 6.7, "two codes", ha="center", fontsize=12, weight="bold")
     ax.text(9.75, 6.7, "one code, for d rounds", ha="center", fontsize=12, weight="bold")
     ax.text(16.4, 6.7, "two codes", ha="center", fontsize=12, weight="bold")
-    ax.text(9.75, 2.7, "new data qubits, and new checks across them.\nThe product of some new checks is the\nproduct of the two logical operators", ha="center", va="center", fontsize=10, color=ORANGE)
-    ax.text(3.1, 2.7, "the logical operators are\nmeasured by nobody", ha="center", va="center", fontsize=10, color=GREY)
-    ax.text(16.4, 2.7, "the new qubits are measured.\nOnly the product is known now", ha="center", va="center", fontsize=10, color=GREY)
-    ax.text(10, 0.9, 'p.surgery("ZZ", a, b, rounds=d)', ha="center", va="center", fontsize=12, family="monospace")
+    ax.text(
+        9.75,
+        2.7,
+        "new data qubits, and new checks across them.\nThe product of some new checks is "
+        "the\nproduct of the two logical operators",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=ORANGE,
+    )
+    ax.text(
+        3.1,
+        2.7,
+        "the logical operators are\nmeasured by nobody",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=GREY,
+    )
+    ax.text(
+        16.4,
+        2.7,
+        "the new qubits are measured.\nOnly the product is known now",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=GREY,
+    )
+    ax.text(
+        10,
+        0.9,
+        'p.surgery("ZZ", a, b, rounds=d)',
+        ha="center",
+        va="center",
+        fontsize=12,
+        family="monospace",
+    )
     save(fig, "surgery")
 
 
@@ -77,10 +171,30 @@ def guarantees():
     fig, ax = canvas(10, 4.7, (0, 20), (0, 9.4))
     rows = (
         ("your program", "p.cx(a, b)", "", GREY),
-        ("codes that change", "checks before and after", "each gate and surgery: linear algebra, or it is refused", GREEN),
-        ("circuit", "gates, detectors, observables", "the same stabilizer flows as on perfect logical qubits: proved, and Stim must agree", GREEN),
-        ("noise", "every fault with its probability", "the kernel of the sampler is proved in Lean, the rest is tested against Stim", GREEN),
-        ("logical error rate", "a number and its interval", "statistics, and a second method that works in another way", Z),
+        (
+            "codes that change",
+            "checks before and after",
+            "each gate and surgery: linear algebra, or it is refused",
+            GREEN,
+        ),
+        (
+            "circuit",
+            "gates, detectors, observables",
+            "the same stabilizer flows as on perfect logical qubits: proved, and Stim must agree",
+            GREEN,
+        ),
+        (
+            "noise",
+            "every fault with its probability",
+            "the kernel of the sampler is proved in Lean, the rest is tested against Stim",
+            GREEN,
+        ),
+        (
+            "logical error rate",
+            "a number and its interval",
+            "statistics, and a second method that works in another way",
+            Z,
+        ),
     )
     for i, (name, content, why, color) in enumerate(rows):
         y = 8.5 - 1.85 * i
@@ -106,7 +220,10 @@ def cx(ax, x, control, target, color=INK):
 
 
 def gadgets():
-    """Four ways to measure the same X check on four qubits. The orange fault is the same everywhere."""
+    """Four ways to measure the same X check on four qubits.
+
+    The orange fault is the same everywhere.
+    """
     fig, ax = canvas(10, 4.9, (0, 20), (0, 9.8))
     data = [8.0, 7.3, 6.6, 5.9]
     titles = ("standard", "flag", "cat state (shor)", "whole block (steane)")
@@ -135,7 +252,9 @@ def gadgets():
     x0, cat = 10.7, [4.9, 4.4, 3.9, 3.4]
     wires(ax, x0, x0 + 3.7, data + cat)
     ax.add_patch(Rectangle((x0 - 0.15, 3.15), 0.75, 2.0, fc=SOFT[GREEN], ec=GREEN, zorder=2))
-    ax.text(x0 + 0.22, 4.15, "cat\nstate", ha="center", va="center", fontsize=8.5, color=GREEN, zorder=3)
+    ax.text(
+        x0 + 0.22, 4.15, "cat\nstate", ha="center", va="center", fontsize=8.5, color=GREEN, zorder=3
+    )
     for j, (y, c) in enumerate(zip(data, cat)):
         cx(ax, x0 + 1.15 + 0.62 * j, c, y, ORANGE if j == 2 else INK)
     error(ax, x0 + 2.08, 3.9)
@@ -143,7 +262,9 @@ def gadgets():
     x0 = 15.65
     wires(ax, x0, x0 + 3.7, data + cat)
     ax.add_patch(Rectangle((x0 - 0.15, 3.15), 0.95, 2.0, fc=SOFT[Z], ec=Z, zorder=2))
-    ax.text(x0 + 0.32, 4.15, "code\nstate", ha="center", va="center", fontsize=8.5, color=Z, zorder=3)
+    ax.text(
+        x0 + 0.32, 4.15, "code\nstate", ha="center", va="center", fontsize=8.5, color=Z, zorder=3
+    )
     for j, (y, c) in enumerate(zip(data, cat)):
         cx(ax, x0 + 1.35 + 0.55 * j, c, y, ORANGE if j == 2 else INK)
     error(ax, x0 + 2.2, 3.9)
@@ -172,7 +293,16 @@ def sorting():
     arrow(ax, (12.05, 4.8), (14.6, 4.2))
     ax.text(5.5, 5.35, "nothing suspicious", fontsize=10, ha="center", color=GREEN)
     ax.text(5.5, 1.35, "postselect=...", fontsize=10, ha="center", family="monospace", color=GREY)
-    ax.text(17.0, 2.6, "answer.ler = wrong / kept\nanswer.kept = kept / all shots", fontsize=11, ha="center", va="center", family="monospace", linespacing=1.7)
+    ax.text(
+        17.0,
+        2.6,
+        "answer.ler = wrong / kept\nanswer.kept = kept / all shots",
+        fontsize=11,
+        ha="center",
+        va="center",
+        family="monospace",
+        linespacing=1.7,
+    )
     save(fig, "sorting")
 
 
@@ -191,12 +321,26 @@ def core():
         if panel == 2:
             ax.plot([x0, x0 + 3.8], [1.6 + 1.9] * 2, color=X, lw=7, alpha=0.25, zorder=2)
     ax.text(3.2, 6.4, "a shot that fails", ha="center", fontsize=12, weight="bold")
-    ax.text(10.0, 6.4, "take one fault away: does it still fail?", ha="center", fontsize=12, weight="bold")
+    ax.text(
+        10.0,
+        6.4,
+        "take one fault away: does it still fail?",
+        ha="center",
+        fontsize=12,
+        weight="bold",
+    )
     ax.text(16.8, 6.4, "the core", ha="center", fontsize=12, weight="bold")
     arrow(ax, (5.9, 3.5), (7.4, 3.5))
     arrow(ax, (12.7, 3.5), (14.2, 3.5))
     ax.text(3.2, 0.7, "six faults", ha="center", fontsize=10.5, color=GREY)
-    ax.text(10.0, 0.7, "yes: it was a bystander. Take the next one", ha="center", fontsize=10.5, color=GREY)
+    ax.text(
+        10.0,
+        0.7,
+        "yes: it was a bystander. Take the next one",
+        ha="center",
+        fontsize=10.5,
+        color=GREY,
+    )
     ax.text(16.8, 0.7, "take away one: the decoder is right", ha="center", fontsize=10.5, color=X)
     save(fig, "core")
 
@@ -204,7 +348,12 @@ def core():
 def loop():
     """Measure, read, change, compare."""
     fig, ax = canvas(10, 2.3, (0, 20), (0, 4.6))
-    steps = (("check", "is it the right\nexperiment?", GREY), ("diagnose", "why does it fail?", Z), ("change", "one thing that the\ndiagnosis points to", ORANGE), ("compare", "is it better, or\nis it chance?", GREEN))
+    steps = (
+        ("check", "is it the right\nexperiment?", GREY),
+        ("diagnose", "why does it fail?", Z),
+        ("change", "one thing that the\ndiagnosis points to", ORANGE),
+        ("compare", "is it better, or\nis it chance?", GREEN),
+    )
     for i, (name, text, color) in enumerate(steps):
         x = 2.5 + 5.0 * i
         box(ax, x, 2.7, 3.9, 1.9, f"{name}\n{text}", color, size=10.5)

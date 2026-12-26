@@ -1,9 +1,12 @@
-"""Decoding across transversal Clifford gates in the surface code (Serra-Peralta, Shaw, Terhal 2026).
+"""Decoding across transversal Clifford gates in the surface code (Serra-Peralta, Shaw, Terhal
+2026).
 
-One or two blocks of the surface code that is not rotated. The same transversal gate comes d + 1 times, with one round of checks after each. After
-a gate, an error makes three or more detectors fire, on both sides of the gate, so matching cannot use all of them. The decoder of the paper
-("logical observable matching") decodes every observable alone. It keeps only those detectors near which a single error can flip this
-observable without another trace, and matching works on what is left.
+One or two blocks of the surface code that is not rotated. The same transversal gate comes d + 1
+times, with one round of checks after each. After a gate, an error makes three or more detectors
+fire, on both sides of the gate, so matching cannot use all of them. The decoder of the paper
+("logical observable matching") decodes every observable alone. It keeps only those detectors near
+which a single error can flip this observable without another trace, and matching works on what is
+left.
 """
 
 from collections import Counter
@@ -23,8 +26,9 @@ ORDER = {"X": "NWES", "Z": "NEWS"}
 class ObservableMatching:
     """The decoder. A detector has the coordinates (block, kind of the check, round, ...).
 
-    Two errors may flip the same detectors, and only one of them the observable. PyMatching joins them to one edge and believes the first one, which is that without
-    the observable in the order of Stim. So did the paper. With ``likelier`` it is the more probable one.
+    Two errors may flip the same detectors, and only one of them the observable. PyMatching joins
+    them to one edge and believes the first one, which is that without the observable in the order
+    of Stim. So did the paper. With ``likelier`` it is the more probable one.
     """
 
     def __init__(self, dem, likelier=False):
@@ -32,12 +36,25 @@ class ObservableMatching:
         groups = {d: tuple(at[:3]) for d, at in dem.get_detector_coordinates().items()}
         errors = []
         for e in dem.flattened():
-            if e.type == "error":  # if Stim has divided it into parts, a detector may be there twice, and is not flipped then
-                found, flips = Counter(t.val for t in e.targets_copy() if t.is_relative_detector_id()), Counter(t.val for t in e.targets_copy() if t.is_logical_observable_id())
-                errors.append((e.args_copy()[0], [d for d in found if found[d] % 2], {k for k in flips if flips[k] % 2}))
+            # if Stim has divided it into parts, a detector may be there twice, and is not flipped
+            # then
+            if e.type == "error":
+                found, flips = (
+                    Counter(t.val for t in e.targets_copy() if t.is_relative_detector_id()),
+                    Counter(t.val for t in e.targets_copy() if t.is_logical_observable_id()),
+                )
+                errors.append(
+                    (
+                        e.args_copy()[0],
+                        [d for d in found if found[d] % 2],
+                        {k for k in flips if flips[k] % 2},
+                    )
+                )
         self.num_observables, self.parts = dem.num_observables, []
         for k in range(dem.num_observables):
-            near = {groups[found[0]] for _, found, flips in errors if len(found) == 1 and k in flips}
+            near = {
+                groups[found[0]] for _, found, flips in errors if len(found) == 1 and k in flips
+            }
             mine = [d for d in range(dem.num_detectors) if groups[d] in near]
             number = {d: i for i, d in enumerate(mine)}
             merged = {}
@@ -48,9 +65,18 @@ class ObservableMatching:
                     merged[key] = before + p - 2 * before * p
             matching = pymatching.Matching()
             matching.set_boundary_nodes({len(mine)})
-            for (found, flip), p in sorted(merged.items(), key=lambda item: -item[1] if self.likelier else item[0][1]):
+            for (found, flip), p in sorted(
+                merged.items(), key=lambda item: -item[1] if self.likelier else item[0][1]
+            ):
                 a, b = found if len(found) == 2 else (found[0], len(mine))
-                matching.add_edge(a, b, fault_ids={0} if flip else set(), weight=np.log((1 - p) / p), error_probability=p, merge_strategy="independent")
+                matching.add_edge(
+                    a,
+                    b,
+                    fault_ids={0} if flip else set(),
+                    weight=np.log((1 - p) / p),
+                    error_probability=p,
+                    merge_strategy="independent",
+                )
             matching.ensure_num_fault_ids(1)
             self.parts.append((mine, matching))
 
@@ -72,7 +98,11 @@ def grid(d):
     data = [q for q in places if sum(q) % 2 == 0]
     checks = [("XZ"[x % 2], x, y) for x, y in places if (x + y) % 2]
     checks.sort(key=lambda check: check[0])
-    return data, checks, on_grid(data, checks, {kind: [WAY[w] for w in order] for kind, order in ORDER.items()})
+    return (
+        data,
+        checks,
+        on_grid(data, checks, {kind: [WAY[w] for w in order] for kind, order in ORDER.items()}),
+    )
 
 
 def pairs(gate, step):
@@ -81,11 +111,15 @@ def pairs(gate, step):
 
 
 def phenomenological(gate, basis, d, p):
-    """Every data qubit is depolarized before every gate and every round, and every outcome is wrong with 2 p (1 - p)."""
+    """Every data qubit is depolarized before every gate and every round, and every outcome is wrong
+    with 2 p (1 - p).
+    """
     data, checks, code = grid(d)
     mirror = [data.index((y, x)) for x, y in data]
     program = Program(common_readout="two steps")
-    blocks = [program.block(code, "0" if basis == "Z" else "+") for _ in range(2 if "CNOT" in gate else 1)]
+    blocks = [
+        program.block(code, "0" if basis == "Z" else "+") for _ in range(2 if "CNOT" in gate else 1)
+    ]
     program.idle(1)
     for step in range(d + 1):
         if gate == "I":
@@ -102,19 +136,37 @@ def phenomenological(gate, basis, d, p):
     for block in blocks:
         program.measure(block, basis)
     mine = sorted({int(q) for block in blocks for q in block.qubits})
-    block_of = {q: i for i, block in enumerate(blocks) for q in range(min(block.qubits), min(block.qubits) + len(data) + len(checks))}
+    block_of = {
+        q: i
+        for i, block in enumerate(blocks)
+        for q in range(min(block.qubits), min(block.qubits) + len(data) + len(checks))
+    }
     channel = f"DEPOLARIZE1({p}) {' '.join(map(str, mine))}"
     noisy, before, t, layers = [], False, 0, str(program.circuit().flattened()).split("TICK\n")
     for layer in layers:
-        start = any(line.startswith("R") and int(line.split()[1]) not in mine or line.startswith("R") and int(line.split()[-1]) not in mine for line in layer.splitlines())
-        acts = [line for line in layer.splitlines() if line.split()[0] in ("I", "S", "H", "CZ", "SWAP") or line.startswith("CX") and {*map(int, line.split()[1:])} <= {*mine}]
+        start = any(
+            line.startswith("R")
+            and int(line.split()[1]) not in mine
+            or line.startswith("R")
+            and int(line.split()[-1]) not in mine
+            for line in layer.splitlines()
+        )
+        acts = [
+            line
+            for line in layer.splitlines()
+            if line.split()[0] in ("I", "S", "H", "CZ", "SWAP")
+            or line.startswith("CX")
+            and {*map(int, line.split()[1:])} <= {*mine}
+        ]
         if acts and not before:
             noisy.append(channel)
         for line in layer.splitlines():
             if line[0] == "M":
                 line = line.replace(" ", f"({2 * p * (1 - p)}) ", 1)
             if line.startswith("DETECTOR"):
-                a, t, kind = (int(float(x)) for x in line[line.index("(") + 1 : line.index(")")].split(","))
+                a, t, kind = (
+                    int(float(x)) for x in line[line.index("(") + 1 : line.index(")")].split(",")
+                )
                 line = f"DETECTOR({block_of[a]}, {kind}, {t}, {a})" + line[line.index(")") + 1 :]
             noisy.append(line)
         if start:
@@ -125,10 +177,18 @@ def phenomenological(gate, basis, d, p):
 
 
 def layers(gate, basis, d, p):
-    """The circuit that the paper runs, with CZ gates and layers of one-qubit gates, as in a chip. The noise is SI1000."""
+    """The circuit that the paper runs, with CZ gates and layers of one-qubit gates, as in a chip.
+
+    The noise is SI1000.
+    """
     data, checks, _ = grid(d)
     blocks = range(2 if "CNOT" in gate else 1)
-    number = {q: i for i, q in enumerate((b, *q) for b in blocks for q in [*data, *(check[1:] for check in checks)])}
+    number = {
+        q: i
+        for i, q in enumerate(
+            (b, *q) for b in blocks for q in [*data, *(check[1:] for check in checks)]
+        )
+    }
     lines, records = [], 0
 
     def layer(*operations):
@@ -140,9 +200,16 @@ def layers(gate, basis, d, p):
     def mirrored(q):
         return q[0], q[2], q[1]
 
-    all_data, ancillas = [(b, *q) for b in blocks for q in data], [(b, *check[1:]) for b in blocks for check in checks]
+    all_data, ancillas = (
+        [(b, *q) for b in blocks for q in data],
+        [(b, *check[1:]) for b in blocks for check in checks],
+    )
     kinds = {(b, x, y): kind for b in blocks for kind, x, y in checks}
-    beside = [(a, step, (a[0], a[1] + WAY[w][0], a[2] + WAY[w][1])) for a in ancillas for step, w in enumerate(ORDER[kinds[a]])]
+    beside = [
+        (a, step, (a[0], a[1] + WAY[w][0], a[2] + WAY[w][1]))
+        for a in ancillas
+        for step, w in enumerate(ORDER[kinds[a]])
+    ]
     beside = [(a, step, q) for a, step, q in beside if q in number]
     first = [*ancillas, *sorted({q for a, step, q in beside if kinds[a] == "X" and step in (0, 3)})]
 
@@ -165,7 +232,10 @@ def layers(gate, basis, d, p):
         return {a: {records - len(ancillas) + i} for i, a in enumerate(ancillas)}
 
     def detector(a, t, outcomes):
-        lines.append(f"DETECTOR({a[0]}, {'XZ'.index(kinds[a])}, {t}, {a[1]}, {a[2]}) " + " ".join(f"rec[{r - records}]" for r in sorted(outcomes)))
+        lines.append(
+            f"DETECTOR({a[0]}, {'XZ'.index(kinds[a])}, {t}, {a[1]}, {a[2]}) "
+            + " ".join(f"rec[{r - records}]" for r in sorted(outcomes))
+        )
 
     layer(("R", all_data))
     layer()
@@ -181,7 +251,11 @@ def layers(gate, basis, d, p):
             layer()
         elif gate == "S":
             diagonal = [[q for q in all_data if q[1] == q[2] and q[1] % 2 == odd] for odd in (0, 1)]
-            layer(("S", diagonal[0]), ("S_DAG", diagonal[1]), ("CZ", [x for q in all_data if q[1] < q[2] for x in (q, mirrored(q))]))
+            layer(
+                ("S", diagonal[0]),
+                ("S_DAG", diagonal[1]),
+                ("CZ", [x for q in all_data if q[1] < q[2] for x in (q, mirrored(q))]),
+            )
         elif gate == "H":
             layer(("H", all_data))
             layer(("SWAP", [x for q in all_data if q[1] < q[2] for x in (q, mirrored(q))]))
@@ -191,7 +265,8 @@ def layers(gate, basis, d, p):
             layer(("CZ", [x for q in mine for x in ((control, *q[1:]), q)]))
             layer(("H", mine))
         before, now = now, one_round()
-        for a in ancillas:  # the outcome before the gate, and those of the checks that the gate makes of this one
+        # the outcome before the gate, and those of the checks that the gate makes of this one
+        for a in ancillas:
             after = [a]
             if gate == "H":
                 after = [mirrored(a)]
@@ -209,7 +284,13 @@ def layers(gate, basis, d, p):
         if kinds[a] == basis:
             detector(a, d + 2, now[a] | {last[q] for x, _, q in beside if x == a})
     for b in blocks:
-        lines.append(f"OBSERVABLE_INCLUDE({b}) " + " ".join(f"rec[{last[(b, 0, i) if basis == 'Z' else (b, i, 0)] - records}]" for i in range(0, 2 * d, 2)))
+        lines.append(
+            f"OBSERVABLE_INCLUDE({b}) "
+            + " ".join(
+                f"rec[{last[(b, 0, i) if basis == 'Z' else (b, i, 0)] - records}]"
+                for i in range(0, 2 * d, 2)
+            )
+        )
     return SI1000NoiseModel(p).apply(stim.Circuit("\n".join(lines)))
 
 
@@ -219,7 +300,11 @@ study = Study(
     authors="M. Serra-Peralta, M. H. Shaw, B. M. Terhal",
     journal="PRX Quantum 7, 010335 (2026)",
     items=[
-        Item("Repeated transversal gates, phenomenological noise", build=phenomenological, decoder=ObservableMatching),
+        Item(
+            "Repeated transversal gates, phenomenological noise",
+            build=phenomenological,
+            decoder=ObservableMatching,
+        ),
         Item("Repeated transversal gates, SI1000", build=layers, decoder=ObservableMatching),
     ],
 )

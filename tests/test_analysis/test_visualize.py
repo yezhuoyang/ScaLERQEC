@@ -9,7 +9,9 @@ from scalerqec.QEC.autolabel import auto_label_from_circuit
 def example():
     """Qubit 0 is a data qubit and qubit 1 an ancilla."""
     circuit = CliffordCircuit(2)
-    circuit.compile_from_noisy_stim_circuit_str("R 0 1\nDEPOLARIZE1(0.1) 0 1\nCX 0 1\nX_ERROR(0.1) 1\nM(0.2) 1\nS 0\nM 0")
+    circuit.compile_from_noisy_stim_circuit_str(
+        "R 0 1\nDEPOLARIZE1(0.1) 0 1\nCX 0 1\nX_ERROR(0.1) 1\nM(0.2) 1\nS 0\nM 0"
+    )
     return circuit
 
 
@@ -54,7 +56,13 @@ def test_other_labels():
     options = dict(category_colors={"hook_error": "black"}, show_legend=False)
     text = labeled_circuit_latex(example(), label_map, **options)
     assert text.endswith("\\end{yquant}")
-    for color, box in [("teal!60", "LE"), ("magenta!50", "LE1"), ("black", "II"), ("red!80", "n_{3}")]:  # site 3 has no label
+    # site 3 has no label
+    for color, box in [
+        ("teal!60", "LE"),
+        ("magenta!50", "LE1"),
+        ("black", "II"),
+        ("red!80", "n_{3}"),
+    ]:
         assert f"[fill={color}]\nbox {{${box}$}}" in text
     text = labeled_circuit_latex(example(), label_map, show_noise_index=True, **options)
     assert [f"box {{${i}$}}" in text for i in range(4)] == [True, True, True, False]
@@ -62,7 +70,14 @@ def test_other_labels():
 
 def test_summary_table():
     circuit = example()
-    rows = [line.split() for line in noise_summary_table(auto_label_from_circuit(circuit, 1)).splitlines()]
-    assert rows[2:5] == [["measurement_error", "2", "50.0%"], ["data_qubit_error", "1", "25.0%"], ["hook_error", "1", "25.0%"]]
+    rows = [
+        line.split()
+        for line in noise_summary_table(auto_label_from_circuit(circuit, 1)).splitlines()
+    ]
+    assert rows[2:5] == [
+        ["measurement_error", "2", "50.0%"],
+        ["data_qubit_error", "1", "25.0%"],
+        ["hook_error", "1", "25.0%"],
+    ]
     assert rows[-1] == ["TOTAL", "4", "100.0%"]
     assert noise_summary_table(NoiseLabelMap()).splitlines()[-1].split() == ["TOTAL", "0", "100.0%"]

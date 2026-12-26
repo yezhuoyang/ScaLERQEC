@@ -1,10 +1,12 @@
 """Cleaner magic states with hook injection (Gidney 2023).
 
-A magic state enters a small rotated code through one gate on one ancilla in the middle of the first round of checks. Shots with any detection event in the
-first rounds are thrown away. Then the code grows to distance 15 and idles for 15 rounds. The simulation has the states |+> and |i> in place of
+A magic state enters a small rotated code through one gate on one ancilla in the middle of the first
+round of checks. Shots with any detection event in the first rounds are thrown away. Then the code
+grows to distance 15 and idles for 15 rounds. The simulation has the states |+> and |i> in place of
 magic states, because these need no gates but Clifford gates.
 
-The noise is SI1000 with depolarization after a measurement. The author has decoded with a correlated matching that is not public. Here it is that of PyMatching.
+The noise is SI1000 with depolarization after a measurement. The author has decoded with a
+correlated matching that is not public. Here it is that of PyMatching.
 """
 
 import stim
@@ -12,12 +14,16 @@ from compare import Item, Ours, Study
 
 from scalerqec import SI1000NoiseModel, logical_error_rate
 
-FIRST = {"X": [(1, -1), (-1, -1), (1, 1), (-1, 1)], "Z": [(1, -1), (1, 1), (-1, -1), (-1, 1)]}  # from a check to its data qubits, in half units
+# from a check to its data qubits, in half units
+FIRST = {"X": [(1, -1), (-1, -1), (1, 1), (-1, 1)], "Z": [(1, -1), (1, 1), (-1, -1), (-1, 1)]}
 LATER = {"X": [(-1, 1), (1, 1), (-1, -1), (1, -1)], "Z": [(-1, 1), (-1, -1), (1, 1), (1, -1)]}
 
 
 def patch(d):
-    """The checks of a code of distance d, as place: kind. Data qubits are at even places from 0 to 2 d - 2."""
+    """The checks of a code of distance d, as place: kind.
+
+    Data qubits are at even places from 0 to 2 d - 2.
+    """
     checks = {}
     for x in range(-1, 2 * d, 2):
         for y in range(-1, 2 * d, 2):
@@ -41,13 +47,17 @@ def around(place, inside):
 
 
 def with_cz(circuit, ancilla=None):
-    """CZ and H in place of CNOT gates. A round has six steps: reset, four layers of gates, measurement. A gate H that has a choice does not go between the
-    second and the third layer, so that a round needs no time step for it. `codes.with_cz` works for any circuit, but it has such a step.
+    """CZ and H in place of CNOT gates.
 
-    Args:
-        ancilla: This one gets the gate S after the second layer of the first round. It is the target of CNOT gates there, so S becomes SQRT_X.
+    A round has six steps: reset, four layers of gates, measurement. A gate H that has a choice does
+    not go between the second and the third layer, so that a round needs no time step for it.
+    `codes.with_cz` works for any circuit, but it has such a step.
+
+    Args: ancilla: This one gets the gate S after the second layer of the first round. It is the
+        target of CNOT gates there, so S becomes SQRT_X.
     """
-    turned = {"R": [0], "RX": [1], "M": [0], "MX": [1], "CX": [0, 1]}  # which qubits have a gate H between them and R, M or CZ
+    # which qubits have a gate H between them and R, M or CZ
+    turned = {"R": [0], "RX": [1], "M": [0], "MX": [1], "CX": [0, 1]}
     steps, gates, last = [[]], {}, {}
     for op in circuit:
         if op.name == "TICK":
@@ -55,7 +65,12 @@ def with_cz(circuit, ancilla=None):
         else:
             steps[-1].append(op)
     for i, step in enumerate(steps):
-        frames = {t.value: turned[op.name][k % len(turned[op.name])] for op in step if op.name in turned for k, t in enumerate(op.targets_copy())}
+        frames = {
+            t.value: turned[op.name][k % len(turned[op.name])]
+            for op in step
+            if op.name in turned
+            for k, t in enumerate(op.targets_copy())
+        }
         if i % 6 == 5:  # at the end of a round, no gate H is left open
             frames = dict.fromkeys(last, 0) | frames
         for q, frame in frames.items():
@@ -83,11 +98,10 @@ def with_cz(circuit, ancilla=None):
 def hook(state, end, small, checked, d, p, grown=False):
     """The injection of a state at distance `small`.
 
-    Args:
-        state: "+" or "i".
-        end: "measured": all data qubits are measured in the X basis. "perfect": all checks and the logical operator are measured without noise.
-        checked: The number of rounds in which no detection event may happen.
-        grown: The code has distance d from the start.
+    Args: state: "+" or "i". end: "measured": all data qubits are measured in the X basis.
+        "perfect": all checks and the logical operator are measured without noise. checked: The
+        number of rounds in which no detection event may happen. grown: The code has distance d from
+        the start.
 
     Returns:
         The circuit, and the numbers of the detectors that throw a shot away.
@@ -108,15 +122,23 @@ def hook(state, end, small, checked, d, p, grown=False):
     for t, size in enumerate([d if grown else small] * checked + [d] * 15):
         checks, inside = patch(size), data(size)
         for basis in "XZ":
-            c.append("R" + basis, qubits([q for q in checks if checks[q] == basis] + [q for q in inside if q not in old and start(*q) == basis]))
+            c.append(
+                "R" + basis,
+                qubits(
+                    [q for q in checks if checks[q] == basis]
+                    + [q for q in inside if q not in old and start(*q) == basis]
+                ),
+            )
         for step in range(4):
             c.append("TICK")
             for (x, y), kind in checks.items():
                 a, b = (LATER if t else FIRST)[kind][step]
-                if t == 0 and kind == "Z" and x == y and step in (1, 2):  # the checks on the diagonal have these two gates in the other order
+                # the checks on the diagonal have these two gates in the other order
+                if t == 0 and kind == "Z" and x == y and step in (1, 2):
                     a, b = -a, -b
                 q = x + a, y + b
-                if q in inside and not (t == 0 and step == 0 and start(*q) == kind):  # this gate would do nothing
+                # this gate would do nothing
+                if q in inside and not (t == 0 and step == 0 and start(*q) == kind):
                     c.append("CX", qubits([(x, y), q] if kind == "X" else [q, (x, y)]))
         c.append("TICK")
         order = sorted(checks, key=checks.get)
@@ -125,7 +147,10 @@ def hook(state, end, small, checked, d, p, grown=False):
         now, total = {q: total + i for i, q in enumerate(order)}, total + len(order)
         for q in order:
             fresh = [x for x in around(q, inside) if x not in old]
-            if all(start(*x) == checks[q] for x in fresh) and (q in last or fresh == around(q, inside)):  # otherwise this outcome is random
+            # otherwise this outcome is random
+            if all(start(*x) == checks[q] for x in fresh) and (
+                q in last or fresh == around(q, inside)
+            ):
                 compare(q, [now[q], *([last[q]] if q in last else [])], t)
         last, old = now, {*inside}
         if t < checked + 14 or end == "perfect":
@@ -148,13 +173,23 @@ def hook(state, end, small, checked, d, p, grown=False):
         for i, q in enumerate(order):
             compare(q, [now[q], total - 1 - len(order) + i], t + 1)
         c.append("OBSERVABLE_INCLUDE", stim.target_rec(-1), 0)
-    c = SI1000NoiseModel(p, p_after_meas=p).apply(with_cz(c, number[1, 1] if state == "i" else None))
+    c = SI1000NoiseModel(p, p_after_meas=p).apply(
+        with_cz(c, number[1, 1] if state == "i" else None)
+    )
     return c, [i for i, (x, y, t) in enumerate(times) if t < checked and max(x, y) < 2 * small]
 
 
 def error(state, end, small, checked, p, grown=False, rel_err=0.03, seconds=60, workers=1, seed=0):
     circuit, discard = hook(state, end, small, checked, 15, p, grown)
-    answer = logical_error_rate(circuit, decoder="correlated", postselect=discard, rel_err=rel_err, seconds=seconds, workers=workers, seed=seed)
+    answer = logical_error_rate(
+        circuit,
+        decoder="correlated",
+        postselect=discard,
+        rel_err=rel_err,
+        seconds=seconds,
+        workers=workers,
+        seed=seed,
+    )
     return Ours(answer.ler, answer.low, answer.high, answer.method)
 
 

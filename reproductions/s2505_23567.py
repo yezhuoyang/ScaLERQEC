@@ -1,8 +1,11 @@
-"""Scalable decoding protocols for fast transversal logic in the surface code (Turner, Campbell, Crawford, Gillespie, Camps 2025).
+"""Scalable decoding protocols for fast transversal logic in the surface code (Turner, Campbell,
+Crawford, Gillespie, Camps 2025).
 
-A random circuit of 32 layers on four blocks: a gate H, X, Y or Z on every block, and then a transversal CNOT on two pairs of them. After every layer
-come one, two or three rounds of checks, and two before the first one. The decoder of the paper, the ghost protocol, is not public. Serra-Peralta, Shaw and Terhal (arXiv:2505.13599)
-have decoded the same circuits by matching for each observable alone, and published the counts.
+A random circuit of 32 layers on four blocks: a gate H, X, Y or Z on every block, and then a
+transversal CNOT on two pairs of them. After every layer come one, two or three rounds of checks,
+and two before the first one. The decoder of the paper, the ghost protocol, is not public.
+Serra-Peralta, Shaw and Terhal (arXiv:2505.13599) have decoded the same circuits by matching for
+each observable alone, and published the counts.
 """
 
 import numpy as np
@@ -13,7 +16,8 @@ from s2604_21472 import on_grid
 
 from scalerqec import CustomNoiseModel, Program
 
-# One gate for each of the blocks 0 to 3, and the CNOT gates with their control and target, from the file of the authors
+# One gate for each of the blocks 0 to 3, and the CNOT gates with their control and target, from the
+# file of the authors
 CIRCUIT = """ZZXZ:32,01 HYYX:01,23 HZYZ:20,31 XXXH:13,02 ZZXZ:10,32 ZXHX:10,23 HHHY:12,03 ZHHH:31,20 XYXX:03,21 YXYY:20,31 XYHH:13,02 ZYZH:21,03 ZZZH:01,23 YXXZ:21,30
 HXXY:03,21 XZZY:02,31 YYHX:21,03 YZHZ:13,20 XHYY:30,21 ZXXH:20,31 XXXY:32,10 XZXH:12,30 YZYY:02,13 YYHY:23,10 ZXZH:23,10 HZYX:12,03 XXXH:23,01 YYYY:20,31
 HHZX:30,12 HYHY:30,21 HXHH:31,20 HZZX:21,30"""
@@ -33,14 +37,30 @@ def patch(d):
 
 
 def together(circuit, data):
-    """The gates of a layer act on different blocks, so they need one time step and not several. One-qubit gates fit into the step in which the
-    ancillas are measured, and CNOT gates into the one in which they are reset."""
+    """The gates of a layer act on different blocks, so they need one time step and not several.
+    One-qubit gates fit into the step in which the ancillas are measured, and CNOT gates into the
+    one in which they are reset.
+    """
     steps, busy, last = [], set(), ""
     for text in str(circuit.flattened()).split("TICK\n"):
-        ops = [op for op in stim.Circuit(text) if op.name not in ("DETECTOR", "SHIFT_COORDS", "QUBIT_COORDS", "OBSERVABLE_INCLUDE")]
+        ops = [
+            op
+            for op in stim.Circuit(text)
+            if op.name not in ("DETECTOR", "SHIFT_COORDS", "QUBIT_COORDS", "OBSERVABLE_INCLUDE")
+        ]
         mine = {t.value for op in ops for t in op.targets_copy() if t.is_qubit_target}
-        kind = "gates" if mine <= data and all(stim.gate_data(op.name).is_unitary for op in ops) else "reset" if ops[0].name[0] == "R" else ""
-        if steps and busy.isdisjoint(mine) and (kind == "gates" or (kind == "reset" and last == "gates")):
+        kind = (
+            "gates"
+            if mine <= data and all(stim.gate_data(op.name).is_unitary for op in ops)
+            else "reset"
+            if ops[0].name[0] == "R"
+            else ""
+        )
+        if (
+            steps
+            and busy.isdisjoint(mine)
+            and (kind == "gates" or (kind == "reset" and last == "gates"))
+        ):
             steps[-1] += text
             busy |= mine
             last = kind if ops[0].name == "CX" else last
@@ -71,16 +91,37 @@ def deep(rounds, d, p):
             for _ in range((turns[control] - turns[target]) % 4):
                 partner = [(y, 2 * d - x) for x, y in partner]
             pairing = [(i, data.index(q)) for i, q in enumerate(partner)]
-            program.apply("CX " + " ".join(f"{i} {code.n + j}" for i, j in pairing), blocks[control], blocks[target])
-            gates.append("CX", [q for i, j in pairing for q in (blocks[control].qubits[i], blocks[target].qubits[j])])
+            program.apply(
+                "CX " + " ".join(f"{i} {code.n + j}" for i, j in pairing),
+                blocks[control],
+                blocks[target],
+            )
+            gates.append(
+                "CX",
+                [
+                    q
+                    for i, j in pairing
+                    for q in (blocks[control].qubits[i], blocks[target].qubits[j])
+                ],
+            )
         program.idle(rounds)
     weak = f"DEPOLARIZE1({p / 10})"
     noise = CustomNoiseModel(
-        after={"two-qubit gate": f"DEPOLARIZE2({p})", "one-qubit gate": weak, "reset": weak, "measurement": weak}, wrong={"measurement": p}, idle=weak
+        after={
+            "two-qubit gate": f"DEPOLARIZE2({p})",
+            "one-qubit gate": weak,
+            "reset": weak,
+            "measurement": weak,
+        },
+        wrong={"measurement": p},
+        idle=weak,
     )
-    noisy = noise.apply(together(program.circuit(), {int(q) for block in blocks for q in block.qubits}))
+    noisy = noise.apply(
+        together(program.circuit(), {int(q) for block in blocks for q in block.qubits})
+    )
     noisy = noisy.flattened()
-    last = max(i for i, op in enumerate(noisy) if op.name in ("M", "MX"))  # no noise after the last outcome
+    # no noise after the last outcome
+    last = max(i for i, op in enumerate(noisy) if op.name in ("M", "MX"))
     first = {a: i for i, name in enumerate(b.name for b in blocks) for a in program.parts[name]}
     result = stim.Circuit()
     for i, op in enumerate(noisy):
@@ -89,21 +130,30 @@ def deep(rounds, d, p):
             result.append("DETECTOR", op.targets_copy(), (first[int(a)], kind, t, a))
         elif op.name != "OBSERVABLE_INCLUDE" and not (i > last and op.name == "DEPOLARIZE1"):
             result.append(op)
-    # The observables: what the gates make of X on all data qubits of a block. Any logical operators would do for the logical error rate, but the decoder
-    # looks at the detectors near an observable. A turn of the block does not change this operator, so that it cancels wherever it can.
+    # The observables: what the gates make of X on all data qubits of a block. Any logical operators
+    # would do for the logical error rate, but the decoder looks at the detectors near an
+    # observable. A turn of the block does not change this operator, so that it cancels wherever it
+    # can.
     for i, block in enumerate(blocks):
         operator = stim.PauliString(gates.num_qubits)
         for q in block.qubits:
             operator[int(q)] = "X"
         image = operator.after(gates)
-        result.append("MPP", stim.target_combined_paulis([stim.target_pauli(q, image[q]) for q in image.pauli_indices()]))
+        result.append(
+            "MPP",
+            stim.target_combined_paulis(
+                [stim.target_pauli(q, image[q]) for q in image.pauli_indices()]
+            ),
+        )
         result.append("OBSERVABLE_INCLUDE", stim.target_rec(-1), i)
     return result
 
 
 class ObservableMatching:
-    """Matching for each observable alone, as in s2505_13599.py, where errors with more than two of the detectors are left out. Here Stim divides them into
-    parts, as in the program with which these circuits were decoded. This needs the circuit."""
+    """Matching for each observable alone, as in s2505_13599.py, where errors with more than two of
+    the detectors are left out. Here Stim divides them into parts, as in the program with which
+    these circuits were decoded. This needs the circuit.
+    """
 
     def __init__(self, circuit):
         self.text, circuit = str(circuit), circuit.flattened()
@@ -118,19 +168,39 @@ class ObservableMatching:
                             near[t.val].add(groups[found[0]])
         self.parts = []
         for mine in near:
-            use, less, number = [i for i, group in enumerate(groups) if group in mine], stim.Circuit(), 0
+            use, less, number = (
+                [i for i, group in enumerate(groups) if group in mine],
+                stim.Circuit(),
+                0,
+            )
             for op in circuit:
                 if op.name != "DETECTOR" or groups[number] in mine:
                     less.append(op)
                 number += op.name == "DETECTOR"
-            self.parts.append((use, pymatching.Matching(less.detector_error_model(decompose_errors=True, approximate_disjoint_errors=True, ignore_decomposition_failures=True))))
+            self.parts.append(
+                (
+                    use,
+                    pymatching.Matching(
+                        less.detector_error_model(
+                            decompose_errors=True,
+                            approximate_disjoint_errors=True,
+                            ignore_decomposition_failures=True,
+                        )
+                    ),
+                )
+            )
 
     def __reduce__(self):  # for other processes
         return _again, (self.text,)
 
     def decode_batch(self, shots):
         shots = np.asarray(shots, np.uint8)
-        return np.array([matching.decode_batch(shots[:, use])[:, k] for k, (use, matching) in enumerate(self.parts)]).T
+        return np.array(
+            [
+                matching.decode_batch(shots[:, use])[:, k]
+                for k, (use, matching) in enumerate(self.parts)
+            ]
+        ).T
 
 
 def _again(text):

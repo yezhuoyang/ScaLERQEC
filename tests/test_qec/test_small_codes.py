@@ -23,7 +23,7 @@ from scalerqec.QEC.small import ShorCode, fivequbitCode, steaneCode
 def test_definition(make, parameters, stabilizers):
     """The distances are checked in test_analyzer.py, the circuits in test_distance.py."""
     code = make()
-    n, k, d = parameters
+    n, k, _d = parameters
     assert (code.n, code.k, code.d) == parameters
     assert sorted(code.stabilizers) == sorted(stabilizers.split())
     assert len(independent(code.stabilizers)) == n - k

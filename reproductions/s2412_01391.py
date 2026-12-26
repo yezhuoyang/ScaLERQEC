@@ -1,12 +1,16 @@
-"""Transversal logical Clifford gates on rotated surface codes with reconfigurable neutral atom arrays (Chen, Chen, Lu, Pan 2024).
+"""Transversal logical Clifford gates on rotated surface codes with reconfigurable neutral atom
+arrays (Chen, Chen, Lu, Pan 2024).
 
-The state |+> of a rotated code goes through two logical S gates, and then all data qubits are measured in the X basis. An S gate acts in the middle of a
-round of checks, between the second and the third layer of CNOT gates. At this moment data qubits and ancillas together are in a code of distance d that
-is not rotated and that can be folded along its diagonal: CZ gates connect the qubits that lie on each other, and qubits on the diagonal have a gate S or
-S_DAG. `Program.s` acts between two rounds, so this study has its own circuit. The noise is that of the circuits that the authors published.
+The state |+> of a rotated code goes through two logical S gates, and then all data qubits are
+measured in the X basis. An S gate acts in the middle of a round of checks, between the second and
+the third layer of CNOT gates. At this moment data qubits and ancillas together are in a code of
+distance d that is not rotated and that can be folded along its diagonal: CZ gates connect the
+qubits that lie on each other, and qubits on the diagonal have a gate S or S_DAG. `Program.s` acts
+between two rounds, so this study has its own circuit. The noise is that of the circuits that the
+authors published.
 
-The decoder is the plain one of the paper, two matchings one after the other: first the Z checks, and then the X checks, with the changes that the
-errors found in the first step make to them.
+The decoder is the plain one of the paper, two matchings one after the other: first the Z checks,
+and then the X checks, with the changes that the errors found in the first step make to them.
 """
 
 import math
@@ -16,13 +20,19 @@ import pymatching
 import stim
 from compare import Item, Study
 
-X_ORDER, Z_ORDER = [(-1, -1), (-1, 1), (1, -1), (1, 1)], [(-1, -1), (1, -1), (-1, 1), (1, 1)]  # from a check to its data qubits, in half units
+# from a check to its data qubits, in half units
+X_ORDER, Z_ORDER = [(-1, -1), (-1, 1), (1, -1), (1, 1)], [(-1, -1), (1, -1), (-1, 1), (1, 1)]
 
 
 def rounds_of(circuit, d):
     """The kinds of the rounds: I for an ordinary one, S for one with the gate."""
     pad = "I" * (d // 2 + 2)
-    return {"memory": "I" * (2 * d + 6), "far apart": pad + "S" + "I" * (d + 1) + "S" + pad, "close": pad + "SIIS" + pad, "near the ends": "IIS" + "I" * (d + 1) + "SII"}[circuit]
+    return {
+        "memory": "I" * (2 * d + 6),
+        "far apart": pad + "S" + "I" * (d + 1) + "S" + pad,
+        "close": pad + "SIIS" + pad,
+        "near the ends": "IIS" + "I" * (d + 1) + "SII",
+    }[circuit]
 
 
 def build(circuit, d, p):
@@ -88,7 +98,9 @@ def build(circuit, d, p):
                     compared.append(last[2 * d - 2 - y, 2 * d - 4 - x])
                 if t and kinds[t - 1] == "S" and x == 1:
                     compared.append(last[2 * d - 2 - y, 2 * d - 1])
-            c.append("DETECTOR", [stim.target_rec(i) for i in compared], (x, y, t, (x, y) in checks["Z"]))
+            c.append(
+                "DETECTOR", [stim.target_rec(i) for i in compared], (x, y, t, (x, y) in checks["Z"])
+            )
         c.append("TICK")
     gates("H", [(q,) for q in data], "DEPOLARIZE1")
     c.append("X_ERROR", range(len(data)), p)
@@ -96,8 +108,16 @@ def build(circuit, d, p):
     last = {q: i - len(data) for i, q in enumerate(data)}
     for i, (x, y) in enumerate(checks["X"]):
         around = [last[x + a, y + b] for a, b in X_ORDER if (x + a, y + b) in last]
-        c.append("DETECTOR", [stim.target_rec(q) for q in [i - len(data) - len(ancillas), *around]], (x, y, len(kinds), 0))
-    c.append("OBSERVABLE_INCLUDE", [stim.target_rec(last[x, 2 * (d // 2)]) for x in range(0, 2 * d, 2)], 0)
+        c.append(
+            "DETECTOR",
+            [stim.target_rec(q) for q in [i - len(data) - len(ancillas), *around]],
+            (x, y, len(kinds), 0),
+        )
+    c.append(
+        "OBSERVABLE_INCLUDE",
+        [stim.target_rec(last[x, 2 * (d // 2)]) for x in range(0, 2 * d, 2)],
+        0,
+    )
     return c
 
 
@@ -111,7 +131,11 @@ def only(circuit, kind):
         if op.name == "DEPOLARIZE1":
             result.append(f"{kind}_ERROR", op.targets_copy(), 2 * op.gate_args_copy()[0] / 3)
         elif op.name == "DEPOLARIZE2":
-            result.append("PAULI_CHANNEL_2", op.targets_copy(), [4 * op.gate_args_copy()[0] / 15 * (set(pair) <= {"I", kind}) for pair in PAIRS])
+            result.append(
+                "PAULI_CHANNEL_2",
+                op.targets_copy(),
+                [4 * op.gate_args_copy()[0] / 15 * (set(pair) <= {"I", kind}) for pair in PAIRS],
+            )
         elif op.name != "X_ERROR" or kind == "X":
             result.append(op)
     return result
@@ -122,11 +146,16 @@ def errors(circuit):
     for e in circuit.detector_error_model(approximate_disjoint_errors=True).flattened():
         if e.type == "error":
             targets = e.targets_copy()
-            yield e.args_copy()[0], [t.val for t in targets if t.is_relative_detector_id()], tuple(t.val for t in targets if t.is_logical_observable_id())
+            yield (
+                e.args_copy()[0],
+                [t.val for t in targets if t.is_relative_detector_id()],
+                tuple(t.val for t in targets if t.is_logical_observable_id()),
+            )
 
 
 class TwoSteps:
-    """Matching of some detectors, and then of others, with the changes that the errors found in the first step make to them.
+    """Matching of some detectors, and then of others, with the changes that the errors found in the
+    first step make to them.
 
     Args:
         errors: (probability, detectors, observables) of every error.
@@ -138,17 +167,25 @@ class TwoSteps:
         self.errors, self.observables = [*errors], observables
         self.step = np.asarray(step)
         self.at = [np.flatnonzero(self.step == i) for i in (0, 1)]
-        place = {int(d): i for at in self.at for i, d in enumerate(at)}  # number of a detector in its step
+        # number of a detector in its step
+        place = {int(d): i for at in self.at for i, d in enumerate(at)}
         first, second = {}, {}  # edge -> what else the error does -> probability
         for p, detectors, logical in self.errors:
             a, b = (tuple(place[d] for d in detectors if self.step[d] == i) for i in (0, 1))
             if len(a) <= 2 and len(b) <= 2 and (a or b):  # matching has no place for others
-                edges, rest = (first.setdefault(a, {}), (b, logical)) if a else (second.setdefault(b, {}), logical)
+                edges, rest = (
+                    (first.setdefault(a, {}), (b, logical))
+                    if a
+                    else (second.setdefault(b, {}), logical)
+                )
                 edges[rest] = edges.get(rest, 0) + p
         self.first = self._matching(first, [{i} for i in range(len(first))])
-        self.second = self._matching(second, [{*max(rest, key=rest.get)} for rest in second.values()])
+        self.second = self._matching(
+            second, [{*max(rest, key=rest.get)} for rest in second.values()]
+        )
         self.second.ensure_num_fault_ids(observables)
-        self.effect = np.zeros((len(first), len(self.at[1]) + observables), np.float32)  # of the edges of the first step: on the second one, and on the result
+        # of the edges of the first step: on the second one, and on the result
+        self.effect = np.zeros((len(first), len(self.at[1]) + observables), np.float32)
         for i, rest in enumerate(first.values()):
             b, logical = max(rest, key=rest.get)
             self.effect[i, [*b, *(len(self.at[1]) + k for k in logical)]] = 1
@@ -166,7 +203,9 @@ class TwoSteps:
 
     def decode_batch(self, shots):
         shots = np.asarray(shots, bool)
-        effect = (self.first.decode_batch(shots[:, self.at[0]]).astype(np.float32) @ self.effect).astype(int) % 2 > 0
+        effect = (
+            self.first.decode_batch(shots[:, self.at[0]]).astype(np.float32) @ self.effect
+        ).astype(int) % 2 > 0
         n = len(self.at[1])
         return self.second.decode_batch(shots[:, self.at[1]] ^ effect[:, :n]) ^ effect[:, n:]
 
@@ -177,7 +216,11 @@ class TwoSteps:
 def two_steps(circuit, d, p):
     """First the Z checks and then the X checks. An error Y counts twice, as X and as Z."""
     c = build(circuit, d, p)
-    return TwoSteps([*errors(only(c, "X")), *errors(only(c, "Z"))], [op.gate_args_copy()[3] == 0 for op in c.flattened() if op.name == "DETECTOR"], 1)
+    return TwoSteps(
+        [*errors(only(c, "X")), *errors(only(c, "Z"))],
+        [op.gate_args_copy()[3] == 0 for op in c.flattened() if op.name == "DETECTOR"],
+        1,
+    )
 
 
 study = Study(
@@ -186,7 +229,11 @@ study = Study(
     authors="Z. Chen, M. Chen, C. Lu, J. Pan",
     journal="arXiv (2024)",
     items=[
-        Item("Two S gates with rounds of checks before, between and after them", build=build, decoder=two_steps),
+        Item(
+            "Two S gates with rounds of checks before, between and after them",
+            build=build,
+            decoder=two_steps,
+        ),
         Item("Two S gates near the start and the end", build=build, decoder=two_steps),
         Item("The memory with as many rounds", build=build, decoder=two_steps),
     ],

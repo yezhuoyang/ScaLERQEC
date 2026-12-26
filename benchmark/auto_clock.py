@@ -1,13 +1,16 @@
-"""For measurements on a machine that is busy with other things. Import this module before scalerqec: then all time
-limits, speeds and durations refer to the CPU time of this process, as if it had a core of its own. Only for runs
-with one worker."""
+"""For measurements on a machine that is busy with other things.
+
+Import this module before scalerqec: then all time limits, speeds and durations refer to the CPU
+time of this process, as if it had a core of its own. Only for runs with one worker.
+"""
 
 import sys
 import time
 
 wall = time.perf_counter
 
-if sys.platform == "win32":  # process_time has steps of 16 ms there, so count processor cycles instead
+# process_time has steps of 16 ms there, so count processor cycles instead
+if sys.platform == "win32":
     import ctypes
 
     kernel = ctypes.WinDLL("kernel32")

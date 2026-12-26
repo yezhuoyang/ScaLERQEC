@@ -1,21 +1,25 @@
-"""Magic state cultivation (Gidney, Shutty and Jones 2024): its first stages without the escape into a large code.
+"""Magic state cultivation (Gidney, Shutty and Jones 2024): its first stages without the escape into
+a large code.
 
-A state is encoded into the color code of distance 3, all checks are measured once, and then the logical operator that has the state
-as its eigenvector is measured by a tree of CX gates between two layers of phase gates. A shot counts only if no detector fires. So
-there is nothing to decode, but failures are rare: about 3e-7 of the shots that are kept at p = 0.001.
+A state is encoded into the color code of distance 3, all checks are measured once, and then the
+logical operator that has the state as its eigenvector is measured by a tree of CX gates between two
+layers of phase gates. A shot counts only if no detector fires. So there is nothing to decode, but
+failures are rare: about 3e-7 of the shots that are kept at p = 0.001.
 
-The state S|+> makes this a Clifford circuit. The state T|+>, which cultivation is for, needs T gates in the same places, and
-Z|+> needs Z gates. At the end, the same logical operator and the checks are measured without noise. The paper sampled the circuits with T
-gates with a state vector of 15 qubits.
+The state S|+> makes this a Clifford circuit. The state T|+>, which cultivation is for, needs T
+gates in the same places, and Z|+> needs Z gates. At the end, the same logical operator and the
+checks are measured without noise. The paper sampled the circuits with T gates with a state vector
+of 15 qubits.
 
-The other ways to bring the state in, and the growth to the color code of distance 5, are not written here again: the circuits of the authors are in
-stimprograms/cultivation. Failures are so rare there that the authors have used 10^12 shots for one of them. ScaLERQEC adds up all faults.
+The other ways to bring the state in, and the growth to the color code of distance 5, are not
+written here again: the circuits of the authors are in stimprograms/cultivation. Failures are so
+rare there that the authors have used 10^12 shots for one of them. ScaLERQEC adds up all faults.
 
-The last experiment is the surface code of distance d for 3d rounds between perfect measurements, with the logical operator Y. The
-paper compares its own large code to it.
+The last experiment is the surface code of distance d for 3d rounds between perfect measurements,
+with the logical operator Y. The paper compares its own large code to it.
 
-All operations fail with probability p: depolarizing noise after gates and on waiting qubits, flips after resets, and wrong results of
-measurements, after which the measured qubit is depolarized.
+All operations fail with probability p: depolarizing noise after gates and on waiting qubits, flips
+after resets, and wrong results of measurements, after which the measured qubit is depolarized.
 """
 
 import re
@@ -27,7 +31,8 @@ from compare import Item, Study
 
 from scalerqec import NoiseModel, codes
 
-# Every line is a time step. The code has the qubits 0, 3, 7, 9, 10, 12 and 13. Noise models skip what has the tag "ideal".
+# Every line is a time step. The code has the qubits 0, 3, 7, 9, 10, 12 and 13. Noise models skip
+# what has the tag "ideal".
 CULTIVATION = """
 RX 0 2 3 4 5 7 10 12 13 14   R 6 8 11
 CX 7 11 10 6 12 8
@@ -78,9 +83,13 @@ MPP[ideal] Z3*Z7*Z9*Z12
 MPP[ideal] X7*X10*X12*X13
 MPP[ideal] Z7*Z10*Z12*Z13
 """
-# The results have the numbers 0 to 6 for the checks, 7 for the logical operator, 8 to 13 for the other qubits of its tree, and
-# from 14 on for the end.
-DETECTORS = [[i] for i in range(7)] + [[1, 2, 7], [8], [9], [7, 10], [11], [12], [13]] + [[7, 15], [16], [7, 17], [18], [7, 19], [20]]
+# The results have the numbers 0 to 6 for the checks, 7 for the logical operator, 8 to 13 for the
+# other qubits of its tree, and from 14 on for the end.
+DETECTORS = (
+    [[i] for i in range(7)]
+    + [[1, 2, 7], [8], [9], [7, 10], [11], [12], [13]]
+    + [[7, 15], [16], [7, 17], [18], [7, 19], [20]]
+)
 LOGICAL = [8, 11, 12, 13, 14]
 CIRCUITS = Path(__file__).parents[1] / "stimprograms" / "cultivation"
 GATES = {"S": ("S_DAG", "S"), "T": ("T_DAG", "T"), "Z": ("Z", "Z")}
@@ -114,17 +123,25 @@ def original(injection, d, p):
 
 
 def idling(d, p):
-    """Every round measures all checks: reset, four layers of CX gates, measurement. The first and the last measurements are perfect."""
+    """Every round measures all checks: reset, four layers of CX gates, measurement.
+
+    The first and the last measurements are perfect.
+    """
     code = codes.surface_code(d)
     ((x,), (z,)), checks = code.logicals, np.vstack([code.hx, code.hz])
     steps, n = np.vstack(code.schedule), len(x)
     of_x = np.arange(len(checks)) < len(code.hx)
     ancillas = n + np.arange(len(checks))
-    products = ["*".join(f"{'X' if kind else 'Z'}{q}" for q in np.flatnonzero(row)) for kind, row in zip(of_x, checks)]
+    products = [
+        "*".join(f"{'X' if kind else 'Z'}{q}" for q in np.flatnonzero(row))
+        for kind, row in zip(of_x, checks)
+    ]
     logical = "*".join(f"{'.XZY'[a + 2 * b]}{q}" for q, (a, b) in enumerate(zip(x, z)) if a or b)
     perfect = stim.Circuit(f"MPP {' '.join(products)}")
     ends = stim.Circuit(f"MPP {logical}\nOBSERVABLE_INCLUDE(0) rec[-1]")
-    unchanged = stim.Circuit("\n".join(f"DETECTOR rec[-{i}] rec[-{i + len(checks)}]" for i in range(1, len(checks) + 1)))
+    unchanged = stim.Circuit(
+        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + len(checks)}]" for i in range(1, len(checks) + 1))
+    )
 
     one = stim.Circuit()
     one.append("RX", ancillas[of_x])
@@ -148,9 +165,24 @@ study = Study(
     authors="C. Gidney, N. Shutty, C. Jones",
     journal="arXiv:2409.17595 (2024)",
     items=[
-        Item("Cultivation at distance 3, states S and Z", build=cultivation, decoder=NoDecoder(), options=without_alarm),
-        Item("Cultivation at distance 3, state T", build=cultivation, decoder=NoDecoder(), options=without_alarm),
-        Item("The circuits of the authors, distance 3 and 5, state S", build=original, options={"postselect": "detectors", "method": "exact"}, quick={"d": 3}),
+        Item(
+            "Cultivation at distance 3, states S and Z",
+            build=cultivation,
+            decoder=NoDecoder(),
+            options=without_alarm,
+        ),
+        Item(
+            "Cultivation at distance 3, state T",
+            build=cultivation,
+            decoder=NoDecoder(),
+            options=without_alarm,
+        ),
+        Item(
+            "The circuits of the authors, distance 3 and 5, state S",
+            build=original,
+            options={"postselect": "detectors", "method": "exact"},
+            quick={"d": 3},
+        ),
         Item("Idling surface code", build=idling, decoder="pymatching"),
     ],
 )

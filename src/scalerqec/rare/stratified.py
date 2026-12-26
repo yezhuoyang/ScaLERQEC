@@ -1,14 +1,14 @@
 """Stratified sampling by the number of fault events, the idea of ScaLER.
 
-LER = sum over n of Pois(n; total_rate) f(n), and f(n) = P(failure | n events) is measured directly, with
-most shots where they reduce the error of the sum most. Nothing is extrapolated: a stratum in which no
-failure was seen contributes to the upper limit.
+LER = sum over n of Pois(n; total_rate) f(n), and f(n) = P(failure | n events) is measured directly,
+with most shots where they reduce the error of the sum most. Nothing is extrapolated: a stratum in
+which no failure was seen contributes to the upper limit.
 """
 
 from __future__ import annotations
 
 import time
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -30,13 +30,14 @@ def stratified(
 ) -> Estimate:
     """Logical error rate from shots with prescribed numbers of fault events.
 
-    It ends after `shots` shots, after `seconds`, or when the relative standard error is expected to be
-    `rel_err`, whichever is first (default: 1,000,000 shots). The shots are distributed so that the result
-    is good at all noise `scales`; it is reported for the first of them, and `Estimate.at(scale)` gives the others.
+    It ends after `shots` shots, after `seconds`, or when the relative standard error is expected to
+    be `rel_err`, whichever is first (default: 1,000,000 shots). The shots are distributed so that
+    the result is good at all noise `scales`; it is reported for the first of them, and
+    `Estimate.at(scale)` gives the others.
 
-    f(1), and f(2) and so on if that is cheap, are computed exactly by trying all faults, and strata that
-    matching provably corrects are zero. About 15 % of the shots go into a pilot run that only decides how to
-    distribute the rest, so that the estimate is unbiased.
+    f(1), and f(2) and so on if that is cheap, are computed exactly by trying all faults, and strata
+    that matching provably corrects are zero. About 15 % of the shots go into a pilot run that only
+    decides how to distribute the rest, so that the estimate is unbiased.
     """
     start = time.perf_counter()
     if shots is None and seconds is None and rel_err is None:
@@ -45,11 +46,15 @@ def stratified(
     deadline = np.inf if seconds is None else start + seconds
     run = Run(experiment, seed, seconds)
     if seconds is not None:
-        run.affordable(seconds, poisson_top(max(scales) * experiment.total_rate, 1e-30) // 2)  # with as many events as the first shots below have on average
+        # with as many events as the first shots below have on average
+        run.affordable(seconds, poisson_top(max(scales) * experiment.total_rate, 1e-30) // 2)
 
     def budget() -> float:
         """How many shots like the last ones there can be altogether."""
-        return min(1e8 if shots is None else shots, np.inf if seconds is None else run.speed * experiment.workers * seconds)
+        return min(
+            1e8 if shots is None else shots,
+            np.inf if seconds is None else run.speed * experiment.workers * seconds,
+        )
 
     exact = run.known(min(0.1 * budget(), 50_000), 0.1 * (seconds or np.inf))
     top = longest(experiment.total_rate, scales, exact)
@@ -66,8 +71,17 @@ def stratified(
     k = run.count(m, deadline)
     for part in (0.05, 0.1):
         guess = np.where(known, f, (k + 0.5) / (m + 1))
-        enough = np.inf if rel_err is None else (allocate(weights, guess, _spread(guess, known), 1.0)[1] / rel_err) ** 2
-        more, _ = allocate(weights, guess, _spread(guess, known), max(10 * (top + 1), min(part * budget(), 2 * part * enough, 1e6)))
+        enough = (
+            np.inf
+            if rel_err is None
+            else (allocate(weights, guess, _spread(guess, known), 1.0)[1] / rel_err) ** 2
+        )
+        more, _ = allocate(
+            weights,
+            guess,
+            _spread(guess, known),
+            max(10 * (top + 1), min(part * budget(), 2 * part * enough, 1e6)),
+        )
         k += run.count(more, deadline)
         m += run.done
 
@@ -82,7 +96,9 @@ def stratified(
     k = run.count(plan, deadline, repeat=shots is None and rel_err is None)
     spectrum, strata = sampled_strata(experiment.total_rate, k, run.done)
     spectrum.f[known] = exact
-    strata = [Stratum(n, *[float(exact[n])] * 3, source="enumerated") for n in range(len(exact))] + strata
+    strata = [
+        Stratum(n, *[float(exact[n])] * 3, source="enumerated") for n in range(len(exact))
+    ] + strata
     result = run.finish(spectrum, strata, [], scales, "stratified")
     result.warnings += imprecise(experiment, result, scales, rel_err)
     result.seconds = time.perf_counter() - start

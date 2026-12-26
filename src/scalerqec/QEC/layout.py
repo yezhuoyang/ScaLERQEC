@@ -1,4 +1,7 @@
-"""Where to draw qubits. Nothing here changes what a circuit does: the positions end up in QUBIT_COORDS."""
+"""Where to draw qubits.
+
+Nothing here changes what a circuit does: the positions end up in QUBIT_COORDS.
+"""
 
 from __future__ import annotations
 
@@ -12,9 +15,11 @@ STRESSED = 1500  # vertices that are drawn with care
 
 
 def tiles(where: np.ndarray, a: tuple[int, int], b: tuple[int, int]) -> np.ndarray:
-    """The qubits of a lifted product of two matrices with the shapes a = (rows, columns) and b, in the order of `lifted_product`: the data qubits, the X checks
-    and the Z checks. Every element g of the group is a tile at the place where[g]. In a tile, the columns of a and b are at the even coordinates and their
-    rows at the odd ones, as in the surface code."""
+    """The qubits of a lifted product of two matrices with the shapes a = (rows, columns) and b, in
+    the order of `lifted_product`: the data qubits, the X checks and the Z checks. Every element g
+    of the group is a tile at the place where[g]. In a tile, the columns of a and b are at the even
+    coordinates and their rows at the odd ones, as in the surface code.
+    """
     (r1, c1), (r2, c2) = a, b
     down, across = (max(2 * c, 2 * r) + (max(r1, c1, r2, c2) > 1) for r, c in (a, b))
 
@@ -23,11 +28,20 @@ def tiles(where: np.ndarray, a: tuple[int, int], b: tuple[int, int]) -> np.ndarr
         return (corner + where * (across, down)).reshape(-1, 2)
 
     checks, bits = [range(1, 2 * r, 2) for r in (r1, r2)], [range(0, 2 * c, 2) for c in (c1, c2)]
-    return np.concatenate([part(bits[0], bits[1]), part(checks[0], checks[1]), part(checks[0], bits[1]), part(bits[0], checks[1])])
+    return np.concatenate(
+        [
+            part(bits[0], bits[1]),
+            part(checks[0], checks[1]),
+            part(checks[0], bits[1]),
+            part(bits[0], checks[1]),
+        ]
+    )
 
 
 def beside(where: np.ndarray, pairs: np.ndarray, size: int) -> np.ndarray:
-    """Positions for all `size` qubits if only the first ones have some: each of the others is near those that it has gates with. pairs: these gates; -1 is no qubit."""
+    """Positions for all `size` qubits if only the first ones have some: each of the others is near
+    those that it has gates with. pairs: these gates; -1 is no qubit.
+    """
     found, pairs = np.full((size, 2), np.nan), np.asarray(pairs, np.int64).reshape(-1, 2)
     a, b = pairs[(pairs >= 0).all(axis=1)].T
     found[: len(where)] = where
@@ -39,7 +53,9 @@ def beside(where: np.ndarray, pairs: np.ndarray, size: int) -> np.ndarray:
             break
         count = np.bincount(a[use], minlength=size)
         new = np.flatnonzero(count)
-        found[new] = np.stack([np.bincount(a[use], found[b[use], k], size)[new] / count[new] for k in (0, 1)], axis=1)
+        found[new] = np.stack(
+            [np.bincount(a[use], found[b[use], k], size)[new] / count[new] for k in (0, 1)], axis=1
+        )
     turns = 2.4 * np.arange(size - len(where))  # no two at the same place
     found[len(where) :] += 0.3 * np.stack([np.cos(turns), np.sin(turns)], axis=1)
     return found
@@ -47,7 +63,11 @@ def beside(where: np.ndarray, pairs: np.ndarray, size: int) -> np.ndarray:
 
 def shelves(sizes: Sequence[tuple[float, float]], gap: float = 2.0) -> list[tuple[float, float]]:
     """Corners for boxes of these widths and heights, in rows that make about a square."""
-    width = max([w for w, _ in sizes] + [1.6 * sum((w + gap) * (h + gap) for w, h in sizes) ** 0.5]) if sizes else 0.0
+    width = (
+        max([w for w, _ in sizes] + [1.6 * sum((w + gap) * (h + gap) for w, h in sizes) ** 0.5])
+        if sizes
+        else 0.0
+    )
     found, x, y, tall = [], 0.0, 0.0, 0.0
     for w, h in sizes:
         if x and x + w > width:
@@ -58,9 +78,17 @@ def shelves(sizes: Sequence[tuple[float, float]], gap: float = 2.0) -> list[tupl
 
 
 def draw(size: int, links: np.ndarray, used: list[int]) -> np.ndarray:
-    """Positions for the vertices of a graph, such that distances in the plane are like those in the graph. Its parts are drawn side by side."""
+    """Positions for the vertices of a graph, such that distances in the plane are like those in the
+    graph. Its parts are drawn side by side.
+    """
     where, edge = np.zeros((size, 2)), 0.0
-    graph = sparse.csr_array((np.ones(2 * len(links)), (np.append(links[:, 0], links[:, 1]), np.append(links[:, 1], links[:, 0]))), (size, size))
+    graph = sparse.csr_array(
+        (
+            np.ones(2 * len(links)),
+            (np.append(links[:, 0], links[:, 1]), np.append(links[:, 1], links[:, 0])),
+        ),
+        (size, size),
+    )
     rest = set(used)
     while rest:
         far = shortest_path(graph, unweighted=True, indices=min(rest))
@@ -73,7 +101,9 @@ def draw(size: int, links: np.ndarray, used: list[int]) -> np.ndarray:
 
 
 def _plane(graph: sparse.csr_array) -> np.ndarray:
-    """One connected graph: classical scaling with some landmarks, then stress majorization (Gansner, Koren and North, 2004) if it is not too large."""
+    """One connected graph: classical scaling with some landmarks, then stress majorization
+    (Gansner, Koren and North, 2004) if it is not too large.
+    """
     n = graph.shape[0]
     if n < 3:
         return np.stack([np.arange(n), np.zeros(n)], axis=1).astype(float)
@@ -91,6 +121,8 @@ def _plane(graph: sparse.csr_array) -> np.ndarray:
         for _ in range(60):
             step = xy[:, None] - xy[None]
             length = np.sqrt((step**2).sum(axis=2)) + 1e-9
-            xy = ((weight[:, :, None] * (xy[None] + step * (far / length)[:, :, None])).sum(axis=1)) / weight.sum(axis=1)[:, None]
+            xy = (
+                (weight[:, :, None] * (xy[None] + step * (far / length)[:, :, None])).sum(axis=1)
+            ) / weight.sum(axis=1)[:, None]
     turn = np.linalg.svd(xy - xy.mean(axis=0), full_matrices=False)[2]
     return (xy - xy.mean(axis=0)) @ turn.T

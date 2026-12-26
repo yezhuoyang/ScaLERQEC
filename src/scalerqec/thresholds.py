@@ -9,14 +9,16 @@
     print(result)            # the threshold with its error, the quality of the fit, and all points
     result.save("threshold.html")    # interactive curves. In a notebook, `result` alone shows them
 
-The family is any function of a size and a noise strength that returns a noisy circuit, or anything else that
-`logical_error_rate` accepts. So the threshold of a code, of a decoder and of a noise model are all found in the same way.
+The family is any function of a size and a noise strength that returns a noisy circuit, or anything
+else that `logical_error_rate` accepts. So the threshold of a code, of a decoder and of a noise
+model are all found in the same way.
 
-**Method.** Near the threshold p_c, the logical error rates of all sizes d follow one curve in the variable
-x = (p - p_c) d^(1/nu), where nu is a critical exponent (Wang, Harrington and Preskill, quant-ph/0207088). `Threshold` fits
-A + B x + C x^2 to all points at once. The error of p_c comes from the errors of the points; if the points scatter more around
-the curve than that explains, it is enlarged accordingly. Small codes follow the curve only roughly. `without_smallest` is
-the result without the smallest size: a difference beyond the errors says that larger codes are needed.
+**Method.** Near the threshold p_c, the logical error rates of all sizes d follow one curve in the
+variable x = (p - p_c) d^(1/nu), where nu is a critical exponent (Wang, Harrington and Preskill,
+quant-ph/0207088). `Threshold` fits A + B x + C x^2 to all points at once. The error of p_c comes
+from the errors of the points; if the points scatter more around the curve than that explains, it is
+enlarged accordingly. Small codes follow the curve only roughly. `without_smallest` is the result
+without the smallest size: a difference beyond the errors says that larger codes are needed.
 """
 
 from __future__ import annotations
@@ -43,15 +45,21 @@ QUICK = 10  # the search for the crossing compares two sizes with 1/QUICK of the
 
 @dataclass(frozen=True)
 class Threshold(Curves):
-    """The result of `threshold`: the points, and the threshold if they show one. `Curves` has more about the points."""
+    """The result of `threshold`: the points, and the threshold if they show one.
+
+    `Curves` has more about the points.
+    """
 
     p: float = field(default=math.nan, compare=False)  # the threshold
     error: float = field(default=math.nan, compare=False)  # its standard error
     nu: float = field(default=math.nan, compare=False)  # the critical exponent
     curve: tuple[float, float, float] = field(default=(math.nan,) * 3, compare=False)  # A, B and C
-    chi2: float = field(default=math.nan, compare=False)  # sum of the squared deviations from the curve, in units of the errors of the points
-    freedom: int = field(default=0, compare=False)  # number of points minus the five parameters: chi2 should be about as large
-    without_smallest: float = field(default=math.nan, compare=False)  # the threshold without the smallest size
+    # sum of the squared deviations from the curve, in units of the errors of the points
+    chi2: float = field(default=math.nan, compare=False)
+    # number of points minus the five parameters: chi2 should be about as large
+    freedom: int = field(default=0, compare=False)
+    # the threshold without the smallest size
+    without_smallest: float = field(default=math.nan, compare=False)
     reason: str = field(default="", compare=False)  # why there is none
 
     _title: ClassVar[str] = "Threshold: logical error rates by ScaLERQEC"
@@ -78,12 +86,20 @@ class Threshold(Curves):
 
     @classmethod
     def load(cls, file: str | os.PathLike[str]) -> Threshold:
-        """Reads what `save` wrote into a .json file, or the `file` of `threshold`, and fits it again."""
+        """Reads what `save` wrote into a .json file, or the `file` of `threshold`, and fits it
+        again.
+        """
         return cls.fit(*_read(file))
 
     def _threshold(self) -> dict[str, Any]:
         names = "p", "error", "nu", "curve", "chi2", "freedom", "without_smallest", "reason"
-        return {name: None if isinstance(x := getattr(self, name), float) and not math.isfinite(x) else x for name in names if not (name == "curve" and self.reason)}
+        return {
+            name: None
+            if isinstance(x := getattr(self, name), float) and not math.isfinite(x)
+            else x
+            for name in names
+            if not (name == "curve" and self.reason)
+        }
 
     def plot(self, axes: Any = None) -> Any:
         """Draw the points and the curves with matplotlib. Returns the axes."""
@@ -94,30 +110,65 @@ class Threshold(Curves):
             mine = [x for x in self.points if x.size == size and x.failures]
             ps = [x.p for x in mine]
             below, above = [x.ler - x.low for x in mine], [x.high - x.ler for x in mine]
-            line = axes.errorbar(ps, [x.ler for x in mine], (below, above), fmt="o", ms=4, capsize=2, label=f"size {size:g}")
+            line = axes.errorbar(
+                ps,
+                [x.ler for x in mine],
+                (below, above),
+                fmt="o",
+                ms=4,
+                capsize=2,
+                label=f"size {size:g}",
+            )
             if ps and not self.reason:
                 fine = np.linspace(min(ps), max(ps), 100)
                 axes.plot(fine, [self.at(size, p) for p in fine], color=line[0].get_color(), lw=1)
         if not self.reason:
             axes.axvline(self.p, color="gray", lw=1, ls="--")
-        axes.set(xlabel="noise strength p", ylabel=f"logical error rate per {self.unit}", yscale="log")
+        axes.set(
+            xlabel="noise strength p", ylabel=f"logical error rate per {self.unit}", yscale="log"
+        )
         axes.legend()
         return axes
 
     def _head(self) -> str:
         if self.reason:
             return f"no threshold: {self.reason}"
-        head = f"threshold p = {_short(self.p, self.error)}, nu = {self.nu:.2f}, chi^2 = {self.chi2:.1f} for {self.freedom} degrees of freedom"
-        return head + (f"\nwithout the smallest size: p = {self.without_smallest:.4g}" if math.isfinite(self.without_smallest) else "")
+        head = (
+            f"threshold p = {_short(self.p, self.error)}, nu = {self.nu:.2f}, chi^2 = "
+            f"{self.chi2:.1f} for {self.freedom} degrees of freedom"
+        )
+        return head + (
+            f"\nwithout the smallest size: p = {self.without_smallest:.4g}"
+            if math.isfinite(self.without_smallest)
+            else ""
+        )
 
     @property
     def findings(self) -> tuple[str, ...]:
         """What the points say, in sentences."""
-        said = [f"There is no threshold here: {self.reason}." if self.reason else f"The threshold is p = {_short(self.p, self.error)}: below it, larger codes are better."]
-        if not self.reason and self.freedom > 0 and self.chi2 > self.freedom + 3 * math.sqrt(2 * self.freedom):
-            said.append(f"The points scatter around the fitted curve more than their errors explain (chi^2 = {self.chi2:.0f} for {self.freedom} degrees of freedom), so the error was enlarged. Larger codes or points closer to the threshold would help.")
-        if math.isfinite(self.without_smallest) and abs(self.without_smallest - self.p) > 3 * self.error:
-            said.append(f"Without the smallest size, the threshold is {self.without_smallest:.4g}. This differs by more than the error, so the codes are too small for the last digits.")
+        said = [
+            f"There is no threshold here: {self.reason}."
+            if self.reason
+            else f"The threshold is p = {_short(self.p, self.error)}: below it, larger codes are better."
+        ]
+        if (
+            not self.reason
+            and self.freedom > 0
+            and self.chi2 > self.freedom + 3 * math.sqrt(2 * self.freedom)
+        ):
+            said.append(
+                "The points scatter around the fitted curve more than their errors explain (chi^2 "
+                f"= {self.chi2:.0f} for {self.freedom} degrees of freedom), so the error was "
+                "enlarged. Larger codes or points closer to the threshold would help."
+            )
+        if (
+            math.isfinite(self.without_smallest)
+            and abs(self.without_smallest - self.p) > 3 * self.error
+        ):
+            said.append(
+                f"Without the smallest size, the threshold is {self.without_smallest:.4g}. This "
+                "differs by more than the error, so the codes are too small for the last digits."
+            )
         return tuple(said)
 
 
@@ -136,18 +187,20 @@ def threshold(
 ) -> Threshold:
     """Measure the logical error rates of a family of circuits around its threshold, and fit it.
 
-    Args:
-        family: A function of a size and of the noise strength p that returns a noisy circuit.
+    Args: family: A function of a size and of the noise strength p that returns a noisy circuit.
         sizes: Two or more sizes, usually the distances of the codes. They enter the fit as numbers.
-        ps: The strengths of the noise. Only two of them are the limits of a search: the crossing between is found by
+        ps: The strengths of the noise. Only two of them are the limits of a search: the crossing
+        between is found by
             bisection, and then the points of the fit are placed around it.
         decoder: As for `logical_error_rate`.
         shots: For every point.
         failures: Stop a point after so many failures.
-        rounds: A function of the size, such as ``lambda d: d``: then the logical error rates, and so the threshold, are those
-            per round, (1 - (1 - 2 P)^(1 / rounds)) / 2 for P per shot. By default they are per shot.
-        file: A JSON file that keeps all points. A run that was interrupted goes on where it ended, and a point that is already
-            there is not measured again. Use one file for one family and one decoder.
+        rounds: A function of the size, such as ``lambda d: d``: then the logical error rates, and
+            so the threshold, are those per round, (1 - (1 - 2 P)^(1 / rounds)) / 2 for P per shot.
+            By default they are per shot.
+        file: A JSON file that keeps all points. A run that was interrupted goes on where it ended,
+            and a point that is already there is not measured again. Use one file for one family and
+            one decoder.
         workers: Number of processes.
         seed: Starts the random numbers.
     """
@@ -165,9 +218,15 @@ def threshold(
             found = monte_carlo(e, shots=n, failures=failures, seed=own_seed(seed, size, p, n))
         finally:
             e.close()
-        stopped = found.details.get("stopped_at")  # by the last of `failures`: this shot ends the experiment
-        n, bad = (stopped, failures) if stopped else (found.details["kept"], found.details["failures"])
-        values = (x if rounds is None else per_round(x, rounds(size)) for x in (found.ler, found.low, found.high))
+        # by the last of `failures`: this shot ends the experiment
+        stopped = found.details.get("stopped_at")
+        n, bad = (
+            (stopped, failures) if stopped else (found.details["kept"], found.details["failures"])
+        )
+        values = (
+            x if rounds is None else per_round(x, rounds(size))
+            for x in (found.ler, found.low, found.high)
+        )
         return Point(float(size), p, int(n), int(bad), *values)
 
     def fill(ps: Iterable[float]) -> Threshold:
@@ -183,7 +242,9 @@ def threshold(
     if len(ps) > 2:
         return fill(ps)
     small, large = min(sizes), max(sizes)
-    center = _crossing(lambda size, p: measure(size, p, max(shots // QUICK, 1000)), small, large, *ps)
+    center = _crossing(
+        lambda size, p: measure(size, p, max(shots // QUICK, 1000)), small, large, *ps
+    )
     if isinstance(center, str):
         return Threshold(tuple(points), reason=center, unit=unit)
     half = POINTS // 2
@@ -203,45 +264,68 @@ def threshold(
     return result
 
 
-def _crossing(measure: Callable[[Any, float], Point], small: Any, large: Any, low: float, high: float) -> float | str:
-    """Where the larger code begins to be worse than the smaller one: the middle of the range where both are equal within errors."""
+def _crossing(
+    measure: Callable[[Any, float], Point], small: Any, large: Any, low: float, high: float
+) -> float | str:
+    """Where the larger code begins to be worse than the smaller one: the middle of the range where
+    both are equal within errors.
+    """
 
-    def compare(p: float, last: tuple[Point, Point] | None) -> tuple[bool | None, tuple[Point, Point]]:
+    def compare(
+        p: float, last: tuple[Point, Point] | None
+    ) -> tuple[bool | None, tuple[Point, Point]]:
         """Is the larger code worse? None if one cannot see it."""
         a, b = two = measure(small, p), measure(large, p)
         if abs(b.ler - a.ler) >= 2.5 * math.hypot(a.error, b.error):
             return b.ler > a.ler, two
         if max(a.failures, b.failures) < 10:  # far below the threshold
             return False, two
-        if last and all(abs(x.ler - y.ler) < 2.5 * math.hypot(x.error, y.error) for x, y in zip(two, last)):
+        if last and all(
+            abs(x.ler - y.ler) < 2.5 * math.hypot(x.error, y.error) for x, y in zip(two, last)
+        ):
             return True, two  # as bad as with the strongest noise: nothing is corrected any more
         return None, two
 
-    def edge(low: float, high: float, wanted: Callable[[bool | None], bool]) -> tuple[float, float, bool | None]:
-        """Bisection. It ends early where the two codes are equal, if that is not `wanted` to be on one side."""
+    def edge(
+        low: float, high: float, wanted: Callable[[bool | None], bool]
+    ) -> tuple[float, float, bool | None]:
+        """Bisection.
+
+        It ends early where the two codes are equal, if that is not `wanted` to be on one side.
+        """
         while high / low > 1.05:
             middle = math.sqrt(low * high)
             worse = compare(middle, last)[0]
             if worse is None and wanted is None:
                 return middle, middle, None
-            low, high = (low, middle) if (worse if wanted is None else wanted(worse)) else (middle, high)
+            low, high = (
+                (low, middle) if (worse if wanted is None else wanted(worse)) else (middle, high)
+            )
         return low, high, True
 
     worse, last = compare(high, None)
     if worse is False:
         return f"at p = {high:g} the larger code is still better: the threshold is higher"
     if compare(low, last)[0] is True:
-        return f"at p = {low:g} the larger code is already worse: the threshold is lower, or there is none"
+        return (
+            f"at p = {low:g} the larger code is already worse: the threshold is lower, or there is "
+            "none"
+        )
     a, b, seen = edge(low, high, None)
     if seen is None:  # both ends of the range where the two are equal within errors
-        a, b = edge(low, a, lambda worse: worse is not False)[1], edge(b, high, lambda worse: worse is True)[0]
+        a, b = (
+            edge(low, a, lambda worse: worse is not False)[1],
+            edge(b, high, lambda worse: worse is True)[0],
+        )
     return math.sqrt(a * b)
 
 
 def _fit(points: Sequence[Point]) -> tuple[float, float, float, tuple[float, float, float], float]:
     from scipy.optimize import OptimizeWarning, curve_fit
 
-    size, p, ler, error = np.array([(x.size, x.p, x.ler, max(x.error, 1e-300)) for x in points]).reshape(-1, 4).T
+    size, p, ler, error = (
+        np.array([(x.size, x.p, x.ler, max(x.error, 1e-300)) for x in points]).reshape(-1, 4).T
+    )
     if len({*size}) < 2 or len({*p}) < 3 or len(points) < 6:
         raise ValueError("a fit needs at least two sizes, three values of p and six points")
 
@@ -259,7 +343,15 @@ def _fit(points: Sequence[Point]) -> tuple[float, float, float, tuple[float, flo
             try:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", (OptimizeWarning, RuntimeWarning))
-                    found, cov = curve_fit(curve, at, ler, (pc, nu, *abc), error, absolute_sigma=True, bounds=([0, 0.2] + [-np.inf] * 3, [np.inf, 20] + [np.inf] * 3))
+                    found, cov = curve_fit(
+                        curve,
+                        at,
+                        ler,
+                        (pc, nu, *abc),
+                        error,
+                        absolute_sigma=True,
+                        bounds=([0, 0.2] + [-np.inf] * 3, [np.inf, 20] + [np.inf] * 3),
+                    )
             except RuntimeError:  # it did not converge from here
                 continue
             chi2 = float((((curve(at, *found) - ler) / error) ** 2).sum())
@@ -268,9 +360,18 @@ def _fit(points: Sequence[Point]) -> tuple[float, float, float, tuple[float, flo
     if best is None:
         raise ValueError("the fit does not converge")
     chi2, found, cov = best
-    pc, wide = found[0] * unit, math.sqrt(max(cov[0, 0], 0)) * unit * math.sqrt(max(1.0, chi2 / max(len(points) - 5, 1)))
-    if not (p.min() <= pc <= p.max()) or not math.isfinite(wide) or found[3] <= 2 * math.sqrt(max(cov[3, 3], 0)):
-        raise ValueError("the curves of the different sizes do not cross between the smallest and the largest p")
+    pc, wide = (
+        found[0] * unit,
+        math.sqrt(max(cov[0, 0], 0)) * unit * math.sqrt(max(1.0, chi2 / max(len(points) - 5, 1))),
+    )
+    if (
+        not (p.min() <= pc <= p.max())
+        or not math.isfinite(wide)
+        or found[3] <= 2 * math.sqrt(max(cov[3, 3], 0))
+    ):
+        raise ValueError(
+            "the curves of the different sizes do not cross between the smallest and the largest p"
+        )
     curve_of_p = tuple(float(x / unit**i) for i, x in enumerate(found[2:]))
     return float(pc), wide, float(found[1]), curve_of_p, chi2
 

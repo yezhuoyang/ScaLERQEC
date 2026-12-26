@@ -1,12 +1,15 @@
 """SHYPS codes, "Computing Efficiently in QLDPC Codes" (Malcolm et al. 2025).
 
-Reproduced: the memories of the subsystem codes [[49,9,4]] and [[225,16,8]], whose checks are products of measured operators of
-weight three, with a decoder that sees two, three or four rounds at a time; and the surface codes of the same figure. The numbers of
-shots and failures are in the repository of the authors, and so are their circuits: the ones built here have the same error models.
+Reproduced: the memories of the subsystem codes [[49,9,4]] and [[225,16,8]], whose checks are
+products of measured operators of weight three, with a decoder that sees two, three or four rounds
+at a time; and the surface codes of the same figure. The numbers of shots and failures are in the
+repository of the authors, and so are their circuits: the ones built here have the same error
+models.
 
-The authors wrote the windowed decoder themselves, and it is not public. The paper gives its windows, and the settings of what decodes a
-window: belief propagation and localized statistics decoding (LSD) from the package ldpc. It says that LSD is as good as ordered
-statistics decoding (OSD). In the windows as they are written here it is not, so there are items with both.
+The authors wrote the windowed decoder themselves, and it is not public. The paper gives its
+windows, and the settings of what decodes a window: belief propagation and localized statistics
+decoding (LSD) from the package ldpc. It says that LSD is as good as ordered statistics decoding
+(OSD). In the windows as they are written here it is not, so there are items with both.
 """
 
 from functools import partial
@@ -19,8 +22,8 @@ from scipy.sparse import csr_matrix
 
 from scalerqec import BpOsd
 
-# For each r: the qubit T[layer][i] of a line of 2^r - 1 qubits that has a gate with the ancilla of check i in the layer, and the
-# code words whose products of checks are the detectors.
+# For each r: the qubit T[layer][i] of a line of 2^r - 1 qubits that has a gate with the ancilla of
+# check i in the layer, and the code words whose products of checks are the detectors.
 LAYERS = {
     3: [[6, 1, 4, 2, 3, 0, 5], [2, 0, 5, 1, 4, 3, 6], [0, 4, 2, 3, 6, 5, 1]],
     4: [
@@ -41,9 +44,12 @@ WORDS = {
 
 
 def memory(r, p):
-    """The state 0 for d + 1 rounds, with d = 2^(r-1). The data qubits form a square of m x m qubits, m = 2^r - 1. In every round, m
-    checks ZZZ are measured in each row, and then m checks XXX in each column. Every data qubit has a gate in every time step. Only its
-    final measurement has no noise, as in the files of the authors."""
+    """The state 0 for d + 1 rounds, with d = 2^(r-1).
+
+    The data qubits form a square of m x m qubits, m = 2^r - 1. In every round, m checks ZZZ are
+    measured in each row, and then m checks XXX in each column. Every data qubit has a gate in every
+    time step. Only its final measurement has no noise, as in the files of the authors.
+    """
     m, layers, words = 2**r - 1, LAYERS[r], WORDS[r]
     square = m * m
     line, check = np.divmod(np.arange(square), m)
@@ -69,17 +75,23 @@ def memory(r, p):
         circuit.append("MX", x, p)
         for a, word in enumerate(words):
             for i in range(m):
-                records = [m * k + i - (2 + 2 * t) * square for t in range(min(turn, 1) + 1) for k in word]
+                records = [
+                    m * k + i - (2 + 2 * t) * square for t in range(min(turn, 1) + 1) for k in word
+                ]
                 circuit.append("DETECTOR", [stim.target_rec(j) for j in records], (a * m + i, turn))
     circuit.append("M", data)
     for a, word in enumerate(words):
         for i in range(m):
             readout = [m * k + layer[i] - square for k in word for layer in layers]
             records = readout + [m * k + i - 3 * square for k in word]
-            circuit.append("DETECTOR", [stim.target_rec(j) for j in records], (a * m + i, 2 ** (r - 1) + 1))
+            circuit.append(
+                "DETECTOR", [stim.target_rec(j) for j in records], (a * m + i, 2 ** (r - 1) + 1)
+            )
     for a, word in enumerate(words):
         for b in range(r):
-            circuit.append("OBSERVABLE_INCLUDE", [stim.target_rec(m * k + b - square) for k in word], a * r + b)
+            circuit.append(
+                "OBSERVABLE_INCLUDE", [stim.target_rec(m * k + b - square) for k in word], a * r + b
+            )
     return circuit
 
 
@@ -93,9 +105,15 @@ class Lsd:
             for target in error.targets_copy():
                 flips[target.val + dem.num_detectors * target.is_logical_observable_id(), j] = 1
         self.decoder = BpLsdDecoder(
-            csr_matrix(flips[: dem.num_detectors]), error_channel=[error.args_copy()[0] for error in errors], max_iter=iterations,
-            bp_method="minimum_sum", ms_scaling_factor=scale, schedule="parallel", lsd_method="LSD_CS", lsd_order=order,
-        )  # fmt: skip
+            csr_matrix(flips[: dem.num_detectors]),
+            error_channel=[error.args_copy()[0] for error in errors],
+            max_iter=iterations,
+            bp_method="minimum_sum",
+            ms_scaling_factor=scale,
+            schedule="parallel",
+            lsd_method="LSD_CS",
+            lsd_order=order,
+        )
         self.effects = csr_matrix(flips[dem.num_detectors :].T.astype(np.int32))
 
     def decode_batch(self, shots):
@@ -108,7 +126,9 @@ class Lsd:
 
 
 class Windows:
-    """Decodes the detectors of `width` rounds, keeps the errors that begin in the first of these rounds, and goes on by one round."""
+    """Decodes the detectors of `width` rounds, keeps the errors that begin in the first of these
+    rounds, and goes on by one round.
+    """
 
     def __init__(self, dem, width, inside):
         self.num_detectors, self.num_observables = dem.num_detectors, dem.num_observables
@@ -118,7 +138,8 @@ class Windows:
         for start in range(last - width + 1):
             seen = [d for d in range(dem.num_detectors) if start <= rounds[d] < start + width]
             number = {d: i for i, d in enumerate(seen)}
-            # The "observables" of a window are all detectors and observables that the errors flip that are kept.
+            # The "observables" of a window are all detectors and observables that the errors flip
+            # that are kept.
             window = stim.DetectorErrorModel()
             for error in dem.flattened():
                 if error.type != "error":
@@ -129,10 +150,26 @@ class Windows:
                 if start <= first < start + width:
                     kept = []
                     if first == start or start + width == last:
-                        kept = detectors + [dem.num_detectors + t.val for t in targets if t.is_logical_observable_id()]
-                    parts = [stim.target_relative_detector_id(number[d]) for d in detectors if d in number]
-                    window.append("error", error.args_copy(), parts + [stim.target_logical_observable_id(k) for k in kept])
-            window.append("logical_observable", [], [stim.target_logical_observable_id(dem.num_detectors + dem.num_observables - 1)])
+                        kept = detectors + [
+                            dem.num_detectors + t.val
+                            for t in targets
+                            if t.is_logical_observable_id()
+                        ]
+                    parts = [
+                        stim.target_relative_detector_id(number[d])
+                        for d in detectors
+                        if d in number
+                    ]
+                    window.append(
+                        "error",
+                        error.args_copy(),
+                        parts + [stim.target_logical_observable_id(k) for k in kept],
+                    )
+            window.append(
+                "logical_observable",
+                [],
+                [stim.target_logical_observable_id(dem.num_detectors + dem.num_observables - 1)],
+            )
             self.windows.append((seen, inside(window)))
 
     def decode_batch(self, shots, **_):
@@ -152,7 +189,9 @@ def settings(r, width):
 
 def windows_osd(r, width):
     """The schedule "parallel" is the default of ldpc."""
-    return partial(Windows, width=width, inside=partial(BpOsd, **settings(r, width), schedule="parallel"))
+    return partial(
+        Windows, width=width, inside=partial(BpOsd, **settings(r, width), schedule="parallel")
+    )
 
 
 def windows_lsd(r, width):
@@ -166,8 +205,10 @@ def per_round(P, r):
 
 
 DECODER = (
-    "The windowed decoder of the authors is not public. With BP+OSD in the windows, the rates are near to the published ones at low noise "
-    "(one point is 1.7 times higher) and down to 0.66 times these at high noise. With the BP+LSD of the package ldpc it is the other way "
+    "The windowed decoder of the authors is not public. With BP+OSD in the windows, the rates are "
+    "near to the published ones at low noise "
+    "(one point is 1.7 times higher) and down to 0.66 times these at high noise. With the BP+LSD "
+    "of the package ldpc it is the other way "
     "round: equal at high noise, and up to 1.8 times the published rates at low noise."
 )
 
@@ -178,9 +219,14 @@ def shyps(name, decoder=windows_osd):
 
 def surface_code(d, p):
     return stim.Circuit.generated(
-        "surface_code:rotated_memory_z", distance=d, rounds=d, after_clifford_depolarization=p,
-        before_round_data_depolarization=p, before_measure_flip_probability=p, after_reset_flip_probability=p,
-    )  # fmt: skip
+        "surface_code:rotated_memory_z",
+        distance=d,
+        rounds=d,
+        after_clifford_depolarization=p,
+        before_round_data_depolarization=p,
+        before_measure_flip_probability=p,
+        after_reset_flip_probability=p,
+    )
 
 
 def per_round_of_copies(P, d, copies):
@@ -197,7 +243,12 @@ study = Study(
         shyps("[[49,9,4]], windows of two rounds"),
         shyps("[[49,9,4]], windows of two, three and four rounds"),
         shyps("[[225,16,8]], windows of two, three and four rounds"),
-        Item("Nine surface codes of distance 3", build=surface_code, decoder="pymatching", convert=per_round_of_copies),
+        Item(
+            "Nine surface codes of distance 3",
+            build=surface_code,
+            decoder="pymatching",
+            convert=per_round_of_copies,
+        ),
         shyps("[[49,9,4]], windows of two rounds, BP+LSD", windows_lsd),
     ],
 )

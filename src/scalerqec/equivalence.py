@@ -1,15 +1,17 @@
 """Is this circuit the experiment that I have in mind?
 
-`protects` compares a circuit with a code, and `same_experiment` two noisy circuits with each other::
+`protects` compares a circuit with a code, and `same_experiment` two noisy circuits with each
+other::
 
     from scalerqec import codes, protects
 
     code = codes.bicycle_code("[[72,12,6]]")
     print(protects(my_circuit, code))    # right: the detectors watch all 36 X checks and all 36 Z checks, and the observables ...
 
-What the detectors of a circuit watch at some moment is a set of Pauli operators, one for each detector: its value changes if an
-error anticommutes with the operator. Between two rounds of a memory experiment these must be the checks of the code, and what
-the observables watch must be its logical operators. Stim derives the operators from the gates alone.
+What the detectors of a circuit watch at some moment is a set of Pauli operators, one for each
+detector: its value changes if an error anticommutes with the operator. Between two rounds of a
+memory experiment these must be the checks of the code, and what the observables watch must be its
+logical operators. Stim derives the operators from the gates alone.
 
     from scalerqec import same_experiment
 
@@ -17,15 +19,17 @@ the observables watch must be its logical operators. Stim derives the operators 
     print(match)                  # the same experiment: 1248 mechanisms and 24 detectors agree
     match.detectors               # number in the first -> number in the second
 
-What a decoder sees of a circuit is its error model: a list of independent faults, each with a probability, the detectors that
-it changes and the observables that it flips. Two circuits whose lists agree have the same logical error rate with every decoder,
-whatever their gates are. The detectors may have other numbers in the second circuit, so a renumbering is searched for. The
-answer is a proof in both directions: a renumbering is checked fault by fault, and if there is none, a property that does not
-depend on the numbering differs, or all possibilities were tried.
+What a decoder sees of a circuit is its error model: a list of independent faults, each with a
+probability, the detectors that it changes and the observables that it flips. Two circuits whose
+lists agree have the same logical error rate with every decoder, whatever their gates are. The
+detectors may have other numbers in the second circuit, so a renumbering is searched for. The answer
+is a proof in both directions: a renumbering is checked fault by fault, and if there is none, a
+property that does not depend on the numbering differs, or all possibilities were tried.
 
-There is also a choice of logical operators. An operator times a check is as good as the operator itself, and the observables may
-come in another order, or be products of each other. Then the predictions of a decoder that looks for likely faults change in the same
-way as the observables, and so it fails for the same shots. Such circuits are the same experiment, too, and the answer says so.
+There is also a choice of logical operators. An operator times a check is as good as the operator
+itself, and the observables may come in another order, or be products of each other. Then the
+predictions of a decoder that looks for likely faults change in the same way as the observables, and
+so it fails for the same shots. Such circuits are the same experiment, too, and the answer says so.
 
 This is the way to check a circuit of your own against one that a paper has published.
 """
@@ -63,18 +67,23 @@ class Match:
 
 
 def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = None) -> Match:
-    """Look for a renumbering of the detectors that turns one error model into the other. The observables may differ by products
-    with each other and with detectors.
+    """Look for a renumbering of the detectors that turns one error model into the other.
 
-    Args:
-        a, b: Noisy circuits, detector error models, or anything else that `logical_error_rate` accepts.
-        tolerance: Probabilities that differ by less than this factor are equal. Published circuits often have few digits.
-        noise: A noise model for both, if the circuits have none.
+    The observables may differ by products with each other and with detectors.
+
+    Args: a, b: Noisy circuits, detector error models, or anything else that `logical_error_rate`
+        accepts. tolerance: Probabilities that differ by less than this factor are equal. Published
+        circuits often have few digits. noise: A noise model for both, if the circuits have none.
     """
     first, second = _model(a, noise), _model(b, noise)
     sizes = [(len(m), len({d for f, _ in m for d in f})) for m in (first, second)]
     if sizes[0] != sizes[1]:
-        return Match(None, "different: the first has {} mechanisms on {} detectors, the second {} on {}".format(*sizes[0], *sizes[1]))
+        return Match(
+            None,
+            "different: the first has {} mechanisms on {} detectors, the second {} on {}".format(
+                *sizes[0], *sizes[1]
+            ),
+        )
     classes = _classes([*first.values(), *second.values()], tolerance)
     exact = [[(f, (classes[p], o)) for (f, o), p in m.items()] for m in (first, second)]
     loose = [[(f, (classes[p], frozenset())) for (f, _), p in m.items()] for m in (first, second)]
@@ -82,15 +91,24 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
     if not (reason := _counted(*exact, classes)):
         if (found := _search(*exact, {}, {}, lambda _: True)) is not None:
             return Match(found, agree)
-        reason = "different: the mechanisms have the same sizes and probabilities, but they are connected in another way"
+        reason = (
+            "different: the mechanisms have the same sizes and probabilities, but they are "
+            "connected in another way"
+        )
     if not _counted(*loose, classes):
         ours, theirs = _flips(first, classes), _flips(second, classes)
         try:
             found = _search(*loose, {}, {}, lambda renumber: _equivalent(ours, theirs, renumber))
         except _UndecidedError:
-            return Match(None, "not decided: too many faults have the same detectors and different observables")
+            return Match(
+                None,
+                "not decided: too many faults have the same detectors and different observables",
+            )
         if found is not None:
-            return Match(found, f"{agree}, and the observables up to products with each other and with detectors")
+            return Match(
+                found,
+                f"{agree}, and the observables up to products with each other and with detectors",
+            )
     return Match(None, reason)
 
 
@@ -108,22 +126,24 @@ class Verdict:
         return f"{'right' if self.right else 'wrong'}: {self.reason}"
 
 
-def protects(circuit: stim.Circuit, code: CheckMatrices, qubits: Sequence[int] | None = None) -> Verdict:
+def protects(
+    circuit: stim.Circuit, code: CheckMatrices, qubits: Sequence[int] | None = None
+) -> Verdict:
     """Does this circuit measure the checks of this code, and are its observables logical operators?
 
-    A TICK is good if everything that detectors watch there on the data qubits is a product of X checks or of Z checks, and what the
-    observables watch are independent logical operators. The circuit is right if every detector is watched at a good TICK, and
-    if there is one at which the detectors watch all checks. So TICKs are needed after the preparation, between two rounds, and
+    A TICK is good if everything that detectors watch there on the data qubits is a product of X
+    checks or of Z checks, and what the observables watch are independent logical operators. The
+    circuit is right if every detector is watched at a good TICK, and if there is one at which the
+    detectors watch all checks. So TICKs are needed after the preparation, between two rounds, and
     before the last measurement. In the middle of a round no TICK is good.
 
-    If the detectors watch only X checks or only Z checks in the whole circuit, these are enough. Data qubits may be in a rotated
-    basis, with X and Z exchanged, as in circuits with CZ gates. In a stability experiment the observables do not act on the
-    data qubits, and the answer says so.
+    If the detectors watch only X checks or only Z checks in the whole circuit, these are enough.
+    Data qubits may be in a rotated basis, with X and Z exchanged, as in circuits with CZ gates. In
+    a stability experiment the observables do not act on the data qubits, and the answer says so.
 
-    Args:
-        circuit: An experiment of any origin, with or without noise.
-        code: The check matrices, from `scalerqec.codes` or ``CheckMatrices(hx, hz)``.
-        qubits: The numbers of the data qubits in the circuit, in the order of the columns. By default 0, 1, ..., n - 1.
+    Args: circuit: An experiment of any origin, with or without noise. code: The check matrices,
+        from `scalerqec.codes` or ``CheckMatrices(hx, hz)``. qubits: The numbers of the data qubits
+        in the circuit, in the order of the columns. By default 0, 1, ..., n - 1.
     """
     qubits = range(code.n) if qubits is None else list(qubits)
     if len(set(qubits)) != code.n:
@@ -135,32 +155,48 @@ def protects(circuit: stim.Circuit, code: CheckMatrices, qubits: Sequence[int] |
     try:
         regions = circuit.detecting_regions()
     except ValueError as error:
-        return Verdict(False, f"a detector or an observable is random without noise. Stim says: {str(error).splitlines()[0]}")
+        return Verdict(
+            False,
+            "a detector or an observable is random without noise. Stim says: "
+            f"{str(error).splitlines()[0]}",
+        )
     size = max(circuit.num_qubits, max(qubits) + 1)
     found: dict[int, list[tuple[str, bool, stim.PauliString]]] = defaultdict(list)
-    for target, at in sorted(regions.items(), key=lambda x: (x[0].is_logical_observable_id(), x[0].val)):
+    for target, at in sorted(
+        regions.items(), key=lambda x: (x[0].is_logical_observable_id(), x[0].val)
+    ):
         final = target.is_logical_observable_id()
         for tick, operator in at.items():
-            found[tick].append((f"{'observable' if final else 'detector'} {target.val}", final, operator))
+            found[tick].append(
+                (f"{'observable' if final else 'detector'} {target.val}", final, operator)
+            )
     watched: dict[int, list[_Watched]] = {}  # at every TICK
     for tick, rows in found.items():
         bits = np.zeros((2, len(rows), size), bool)
         for row, (_, _, operator) in enumerate(rows):
             bits[0, row, : len(operator)], bits[1, row, : len(operator)] = operator.to_numpy()
         xs, zs = (_integers(part[:, list(qubits)]) for part in bits)
-        watched[tick] = [(name, final, (x, z)) for (name, final, _), x, z in zip(rows, xs, zs) if x | z]
+        watched[tick] = [
+            (name, final, (x, z)) for (name, final, _), x, z in zip(rows, xs, zs) if x | z
+        ]
 
-    good: dict[int, list[list[int]]] = {}  # the ranks of X and Z checks, and of logical X and Z operators
+    # the ranks of X and Z checks, and of logical X and Z operators
+    good: dict[int, list[list[int]]] = {}
     seen: set[str] = set()  # the detectors that are watched at a good TICK
     nearly = -1, ""  # how far the best of the other TICKs is right, and what is wrong there
     data = {*qubits}
     rotated = any(
-        (gate := stim.gate_data(op.name)).is_unitary and gate.is_single_qubit_gate and any(t.value in data for t in op.targets_copy())
+        (gate := stim.gate_data(op.name)).is_unitary
+        and gate.is_single_qubit_gate
+        and any(t.value in data for t in op.targets_copy())
         for op in _instructions(circuit)
     )
     for tick, rows in watched.items():
         for turned in _frames(rows, code.n) if rotated else (0,):
-            here = [(name, final, (x ^ ((x ^ z) & turned), z ^ ((x ^ z) & turned))) for name, final, (x, z) in rows]
+            here = [
+                (name, final, (x ^ ((x ^ z) & turned), z ^ ((x ^ z) & turned)))
+                for name, final, (x, z) in rows
+            ]
             number, wrong, *ranks = _compare(here, checks, full)
             if not wrong:
                 good[tick] = ranks
@@ -176,10 +212,20 @@ def protects(circuit: stim.Circuit, code: CheckMatrices, qubits: Sequence[int] |
     ranks, logical = good[most]
     for i in used:
         if ranks[i] < full[i].rank:
-            return Verdict(False, f"at no TICK the detectors watch all {'XZ'[i]} checks: at TICK {most} only {ranks[i]} of {full[i].rank} independent ones")
+            return Verdict(
+                False,
+                f"at no TICK the detectors watch all {'XZ'[i]} checks: at TICK {most} only "
+                f"{ranks[i]} of {full[i].rank} independent ones",
+            )
     what = " and ".join(f"all {len(checks[i])} {'XZ'[i]} checks" for i in used)
-    operators = " and ".join(f"{n} logical {x} operator{'s' * (n > 1)}" for x, n in zip("XZ", logical) if n)
-    return Verdict(True, f"the detectors watch {what}, and the observables {operators or 'do not act on the data qubits, as in a stability experiment'}")
+    operators = " and ".join(
+        f"{n} logical {x} operator{'s' * (n > 1)}" for x, n in zip("XZ", logical) if n
+    )
+    return Verdict(
+        True,
+        f"the detectors watch {what}, and the observables "
+        f"{operators or 'do not act on the data qubits, as in a stability experiment'}",
+    )
 
 
 def _instructions(circuit: stim.Circuit) -> Iterable[stim.CircuitInstruction]:
@@ -190,13 +236,18 @@ def _instructions(circuit: stim.Circuit) -> Iterable[stim.CircuitInstruction]:
             yield op
 
 
-_Watched = tuple[str, bool, tuple[int, int]]  # the name, whether it is an observable, the X part and the Z part
+# the name, whether it is an observable, the X part and the Z part
+_Watched = tuple[str, bool, tuple[int, int]]
 
 
 def _frames(rows: list[_Watched], n: int) -> Iterable[int]:
-    """Sets of qubits on which X and Z may be exchanged: none, or such that every detector watches only X or only Z."""
+    """Sets of qubits on which X and Z may be exchanged: none, or such that every detector watches
+    only X or only Z.
+    """
     yield 0
-    supports = [([q for q in range(n) if (x | z) >> q & 1], z) for _, final, (x, z) in rows if not final]
+    supports = [
+        ([q for q in range(n) if (x | z) >> q & 1], z) for _, final, (x, z) in rows if not final
+    ]
     at: dict[int, list[int]] = defaultdict(list)
     for number, (support, _) in enumerate(supports):
         for q in support:
@@ -218,11 +269,15 @@ def _frames(rows: list[_Watched], n: int) -> Iterable[int]:
         yield sum(1 << q for q, yes in turned.items() if yes)
 
 
-def _compare(rows: list[_Watched], checks: tuple[list[int], list[int]], full: tuple[_Span, _Span]) -> tuple[int, str, list[int], list[int]]:
-    """How many rows are right, what is wrong with the next one, and the ranks of the checks that are watched and of the logical operators."""
+def _compare(
+    rows: list[_Watched], checks: tuple[list[int], list[int]], full: tuple[_Span, _Span]
+) -> tuple[int, str, list[int], list[int]]:
+    """How many rows are right, what is wrong with the next one, and the ranks of the checks that
+    are watched and of the logical operators.
+    """
     seen, logical = (_Span(), _Span()), (_Span(), _Span())
     wrong = ""
-    for number, (name, final, parts) in enumerate(rows):
+    for number, (name, final, parts) in enumerate(rows):  # noqa: B007 (used below)
         kinds = [i for i in (0, 1) if parts[i]]
         if final:
             i = kinds[0]
@@ -331,8 +386,12 @@ def _flips(model: Model, classes: dict[float, int]) -> Flips:
 
 
 def _equivalent(ours: Flips, theirs: Flips, renumber: dict[int, int]) -> bool:
-    """Whether every observable of either model is a sum of observables and detectors of the other, with these partners."""
-    size = 1 + max((o for m in (ours, theirs) for flips in m.values() for x in flips for o in x), default=0)
+    """Whether every observable of either model is a sum of observables and detectors of the other,
+    with these partners.
+    """
+    size = 1 + max(
+        (o for m in (ours, theirs) for flips in m.values() for x in flips for o in x), default=0
+    )
 
     def bits(numbers: Iterable[int], shift: int) -> int:
         return sum(1 << (shift + n) for n in numbers)
@@ -340,16 +399,24 @@ def _equivalent(ours: Flips, theirs: Flips, renumber: dict[int, int]) -> bool:
     def right(span: _Span) -> bool:
         """No sum of faults that no detector sees changes the observables of one model only."""
         rest = [v for length, v in span.pivots.items() if length <= 2 * size]
-        return all(_Span(part).rank == len(rest) for part in ([v >> size for v in rest], [v & ((1 << size) - 1) for v in rest]))
+        return all(
+            _Span(part).rank == len(rest)
+            for part in ([v >> size for v in rest], [v & ((1 << size) - 1) for v in rest])
+        )
 
-    # A fault is a vector: its observables in the second model, those in the first one, and its detectors.
+    # A fault is a vector: its observables in the second model, those in the first one, and its
+    # detectors.
     single, several = _Span(), []
     for (f, p), mine in ours.items():
         partners = theirs[frozenset(renumber[d] for d in f), p]
-        first, second = [bits(o, size) | bits(f, 2 * size) for o in mine], [bits(o, 0) for o in partners]
+        first, second = (
+            [bits(o, size) | bits(f, 2 * size) for o in mine],
+            [bits(o, 0) for o in partners],
+        )
         if len(mine) == 1:
             single.add(first[0] | second[0])
-        else:  # faults with equal detectors and probabilities, of which any can be the partner of any
+        # faults with equal detectors and probabilities, of which any can be the partner of any
+        else:
             several.append((first, second))
     tried = 0
 
@@ -375,23 +442,37 @@ def _equivalent(ours: Flips, theirs: Flips, renumber: dict[int, int]) -> bool:
 
 
 def _colours(faults: Faults, fixed: dict[int, int], names: dict[Any, int]) -> dict[int, int]:
-    """Refine the colours of the detectors until the faults around them tell no more (Weisfeiler and Leman).
+    """Refine the colours of the detectors until the faults around them tell no more (Weisfeiler and
+    Leman).
 
-    `names` gives equal situations the same number in both models."""
+    `names` gives equal situations the same number in both models.
+    """
     around = defaultdict(list)
     for i, (detectors, _) in enumerate(faults):
         for d in detectors:
             around[d].append(i)
     colour = {d: fixed.get(d, 0) for d in around}
     while True:
-        seen = [names.setdefault((kind, tuple(sorted(colour[d] for d in f))), len(names) + 1) for f, kind in faults]
-        new = {d: names.setdefault((colour[d], tuple(sorted(seen[i] for i in mine))), len(names) + 1) for d, mine in around.items()}
+        seen = [
+            names.setdefault((kind, tuple(sorted(colour[d] for d in f))), len(names) + 1)
+            for f, kind in faults
+        ]
+        new = {
+            d: names.setdefault((colour[d], tuple(sorted(seen[i] for i in mine))), len(names) + 1)
+            for d, mine in around.items()
+        }
         if len(set(new.values())) == len(set(colour.values())):
             return new
         colour = new
 
 
-def _search(a: Faults, b: Faults, fixed_a: dict[int, int], fixed_b: dict[int, int], accept: Callable[[dict[int, int]], bool]) -> dict[int, int] | None:
+def _search(
+    a: Faults,
+    b: Faults,
+    fixed_a: dict[int, int],
+    fixed_b: dict[int, int],
+    accept: Callable[[dict[int, int]], bool],
+) -> dict[int, int] | None:
     """A renumbering that turns a into b and is accepted."""
     names: dict[Any, int] = {}
     ca, cb = _colours(a, fixed_a, names), _colours(b, fixed_b, names)

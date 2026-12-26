@@ -1,14 +1,18 @@
-"""The concatenated matching decoder for the triangular 6.6.6 color code (Lee, Li and Bartlett 2024).
+"""The concatenated matching decoder for the triangular 6.6.6 color code (Lee, Li and Bartlett
+2024).
 
-Matching cannot decode a color code directly, because an X error flips the Z checks of up to three faces. This decoder matches
-twice for each color c. The first matching only sees the checks of the other two colors, and tells which pairs of them were hit.
-In the second one every pair is a detector of its own, next to the checks of color c. The lightest of the three corrections counts.
+Matching cannot decode a color code directly, because an X error flips the Z checks of up to three
+faces. This decoder matches twice for each color c. The first matching only sees the checks of the
+other two colors, and tells which pairs of them were hit. In the second one every pair is a detector
+of its own, next to the checks of color c. The lightest of the three corrections counts.
 
-The circuit has two ancillas on every face and the best of all orders of the CNOT gates with seven steps.
-In the eighth step of a round, all ancillas are measured and reset while the data qubits wait. The paper always prepares the logical
-state 0; its rate p_fail^(X) is that of the circuit in which the X and the Z checks have exchanged their steps.
+The circuit has two ancillas on every face and the best of all orders of the CNOT gates with seven
+steps. In the eighth step of a round, all ancillas are measured and reset while the data qubits
+wait. The paper always prepares the logical state 0; its rate p_fail^(X) is that of the circuit in
+which the X and the Z checks have exchanged their steps.
 
-Bit flips occur before the round and once more before the measurement of the data qubits, as in the published program.
+Bit flips occur before the round and once more before the measurement of the data qubits, as in the
+published program.
 """
 
 from functools import partial
@@ -22,7 +26,8 @@ from scipy.sparse import csc_matrix
 
 from scalerqec import SD6NoiseModel, codes, logical_error_rate
 
-# Where the data qubits of a face are, and in which step a Z check has its gate there. An X check is one step later.
+# Where the data qubits of a face are, and in which step a Z check has its gate there. An X check is
+# one step later.
 STEPS = {(-2, 0): 1, (-1, 1): 2, (1, 1): 3, (-1, -1): 4, (1, -1): 5, (2, 0): 6}
 
 
@@ -39,13 +44,16 @@ def color_code(d, kind="Z"):
     faces, data = lattice(d)
     first = np.array([[STEPS.get((x - fx, y - fy), 0) for x, y in data] for fx, fy in faces])
     second = first + (first > 0)
-    return codes.CheckMatrices(first > 0, first > 0, (second, first) if kind == "Z" else (first, second))
+    return codes.CheckMatrices(
+        first > 0, first > 0, (second, first) if kind == "Z" else (first, second)
+    )
 
 
 def circuit(d, T, p, kind):
     code = color_code(d, kind)
     noisy = SD6NoiseModel(p).apply(code.memory(rounds=T, basis="Z", common_readout=True))
-    # The data qubits are measured one step after the ancillas of the last round, not together with them.
+    # The data qubits are measured one step after the ancillas of the last round, not together with
+    # them.
     end = max(i for i, operation in enumerate(noisy) if operation.name == "TICK")
     noisy.insert(end + 1, stim.CircuitInstruction("DEPOLARIZE1", range(code.n), [p]))
     return noisy
@@ -61,7 +69,9 @@ def either(p, q):
 
 
 class ConcatenatedMatching:
-    """Algorithm 1 of the paper, for an error model whose detectors have the coordinates (face, round, 0 for X and 1 for Z)."""
+    """Algorithm 1 of the paper, for an error model whose detectors have the coordinates (face,
+    round, 0 for X and 1 for Z).
+    """
 
     def __init__(self, colors, model):
         place = model.get_detector_coordinates()
@@ -95,13 +105,17 @@ class ConcatenatedMatching:
         first = matching(pairs, pairs.values(), len(self.color))
         ends = [[*rest, new[pair]] if pair else rest for rest, pair, _, _ in edges]
         flips = csc_matrix([[flip for _, _, flip, _ in edges]], dtype=np.uint8)
-        return first, matching(ends, [p for *_, p in edges], len(self.color) + len(pairs), faults_matrix=flips)
+        return first, matching(
+            ends, [p for *_, p in edges], len(self.color) + len(pairs), faults_matrix=flips
+        )
 
     def decode_batch(self, shots):
         flips, lightest = np.zeros(len(shots), np.uint8), np.full(len(shots), np.inf)
         for c, (first, second) in self.passes.items():
             pairs = first.decode_batch(shots * (self.color != c))
-            flip, weight = second.decode_batch(np.hstack([shots * (self.color == c), pairs]), return_weights=True)
+            flip, weight = second.decode_batch(
+                np.hstack([shots * (self.color == c), pairs]), return_weights=True
+            )
             flips = np.where(weight < lightest, flip[:, 0], flips)
             lightest = np.minimum(weight, lightest)
         return flips[:, None]
@@ -121,7 +135,10 @@ def decoder(d):
 
 def both_kinds(d, T, p):
     """The sum of the rates for the two kinds, which exceeds 1 for many rounds."""
-    x, z = (logical_error_rate(circuit(d, T, p, kind), decoder=decoder(d), rel_err=0.01, seconds=60) for kind in "XZ")
+    x, z = (
+        logical_error_rate(circuit(d, T, p, kind), decoder=decoder(d), rel_err=0.01, seconds=60)
+        for kind in "XZ"
+    )
     half = hypot(x.high - x.low, z.high - z.low) / 2
     return Ours(x.ler + z.ler, x.ler + z.ler - half, x.ler + z.ler + half, x.method)
 
@@ -135,6 +152,12 @@ study = Study(
         Item("Bit flips", build=bit_flips, decoder=decoder, quick={"d": 3}),
         Item("Circuit noise near the threshold", measure=both_kinds, quick={"d": 3}),
         Item("Circuit noise, seven rounds", build=circuit, decoder=decoder),
-        Item("Circuit noise, 4 d rounds", build=circuit, decoder=decoder, convert=lambda ler, T: ler / T, quick={"d": 3}),
+        Item(
+            "Circuit noise, 4 d rounds",
+            build=circuit,
+            decoder=decoder,
+            convert=lambda ler, T: ler / T,
+            quick={"d": 3},
+        ),
     ],
 )

@@ -1,19 +1,22 @@
-"""The exact logical error rate of a circuit with few detectors: the referee for all other methods. (`elimination` does it for circuits with many detectors, if they discard shots.)
+"""The exact logical error rate of a circuit with few detectors: the referee for all other methods.
 
-The output x of a shot (detectors and observables, m bits) is the XOR of independent contributions, so its
-characters E[(-1)^(s.x)] multiply. A column c with rate r contributes exp(r ((-1)^(s.c) - 1)), and a group of
-exclusive faults 1 - (1 - exp(-r)) (1 - h(s)), where h averages (-1)^(s.c) over the group. With the Walsh
-transform F of the failure indicator, LER = 2^-m sum_s F(s) E[(-1)^(s.x)]. No sampling, no truncation.
+(`elimination` does it for circuits with many detectors, if they discard shots.)
 
-The terms of this sum cancel, with rounding errors of about 1e-16. So for a small LER the faults are added one after the
-other to the probabilities of all outputs. This takes longer, but all its terms are positive, and so the result is right to
-about 1e-13 of its value, however small it is.
+The output x of a shot (detectors and observables, m bits) is the XOR of independent contributions,
+so its characters E[(-1)^(s.x)] multiply. A column c with rate r contributes exp(r ((-1)^(s.c) -
+1)), and a group of exclusive faults 1 - (1 - exp(-r)) (1 - h(s)), where h averages (-1)^(s.c) over
+the group. With the Walsh transform F of the failure indicator, LER = 2^-m sum_s F(s) E[(-1)^(s.x)].
+No sampling, no truncation.
+
+The terms of this sum cancel, with rounding errors of about 1e-16. So for a small LER the faults are
+added one after the other to the probabilities of all outputs. This takes longer, but all its terms
+are positive, and so the result is right to about 1e-13 of its value, however small it is.
 """
 
 from __future__ import annotations
 
 import time
-from typing import Iterator
+from collections.abc import Iterator
 
 import numpy as np
 
@@ -27,19 +30,27 @@ BLOCK = 1 << 15  # characters that `f` treats at a time
 class Exact:
     """`ler(scale)`, `acceptance(scale)` and the failure spectrum `f(top)`.
 
-    Memory grows like 2^m, where m counts the observables and the detectors that matter (`Experiment.sees`).
-    Every syndrome is decoded once. So a decoder that nobody knows is asked again for `doubt` seconds whether it always predicts the same.
+    Memory grows like 2^m, where m counts the observables and the detectors that matter
+    (`Experiment.sees`). Every syndrome is decoded once. So a decoder that nobody knows is asked
+    again for `doubt` seconds whether it always predicts the same.
     """
 
     def __init__(self, experiment: Experiment, max_bits: int = 22, doubt: float = 0.02):
         if not experiment.cancels:
-            raise ValueError("the exact method needs outputs that are a sum (XOR) of the contributions of independent faults")
+            raise ValueError(
+                "the exact method needs outputs that are a sum (XOR) of the contributions of "
+                "independent faults"
+            )
         table = experiment.table
         seen = np.flatnonzero(experiment.sees)
         detectors, m = len(seen), len(seen) + table.observables
         if m > max_bits:
-            raise ValueError(f"{m} detectors and observables are too many for the exact method (limit {max_bits})")
-        place = np.zeros(table.detectors + table.observables, np.int64)  # of each output bit in the compact number x
+            raise ValueError(
+                f"{m} detectors and observables are too many for the exact method (limit "
+                f"{max_bits})"
+            )
+        # of each output bit in the compact number x
+        place = np.zeros(table.detectors + table.observables, np.int64)
         place[seen] = np.arange(detectors)
         place[table.detectors :] = np.arange(detectors, m)
 
@@ -50,7 +61,9 @@ class Exact:
         self._x = np.arange(1 << m, dtype=np.uint64)
         rate = np.zeros(1 << m)
         groups: dict[int, list[tuple[int, float]]] = {}
-        for a, b, r, g in zip(table.start.astype(int), table.start[1:].astype(int), experiment.rates, table.group):
+        for a, b, r, g in zip(
+            table.start.astype(int), table.start[1:].astype(int), experiment.rates, table.group
+        ):
             if g:
                 groups.setdefault(int(g), []).append((number(table.bits[a:b]), float(r)))
             else:
@@ -59,7 +72,10 @@ class Exact:
         self._free = _walsh(rate)  # sum of r (-1)^(s.c) over the columns c without a group
         self._groups = list(groups.values())
         self._start = number(table.constant)
-        self._coins = [number(table.coin_bits[a:b]) for a, b in zip(table.coin_start.astype(int), table.coin_start[1:].astype(int))]
+        self._coins = [
+            number(table.coin_bits[a:b])
+            for a, b in zip(table.coin_start.astype(int), table.coin_start[1:].astype(int))
+        ]
         fixed = _sign(self._x, self._start)
         for coin in self._coins:
             fixed = np.where(_sign(self._x, coin) < 0, 0.0, fixed)
@@ -68,8 +84,11 @@ class Exact:
         syndromes = self._x[: 1 << detectors]
         possible = syndromes == number(table.constant) & (1 << detectors) - 1
         basis: list[int] = []
-        columns = [number(bits[a:b]) & (1 << detectors) - 1 for start, bits in ((table.start, table.bits), (table.coin_start, table.coin_bits))
-                   for a, b in zip(start.astype(int), start[1:].astype(int))]  # fmt: skip
+        columns = [
+            number(bits[a:b]) & (1 << detectors) - 1
+            for start, bits in ((table.start, table.bits), (table.coin_start, table.coin_bits))
+            for a, b in zip(start.astype(int), start[1:].astype(int))
+        ]
         for column in columns:
             for vector in basis:
                 column = min(column, column ^ vector)
@@ -87,14 +106,21 @@ class Exact:
             answer = experiment.decoder(shown)
             experiment.decoder.confirm(shown, answer, doubt / len(blocks))
             answer = np.unpackbits(answer, axis=1, count=table.observables, bitorder="little")
-            predicted[block] = answer @ (np.uint64(1) << np.arange(table.observables, dtype=np.uint64))
+            predicted[block] = answer @ (
+                np.uint64(1) << np.arange(table.observables, dtype=np.uint64)
+            )
             kept[block] = experiment._passes(det)
         syndrome = self._x & np.uint64((1 << detectors) - 1)
-        wrong, checks = predicted[syndrome] ^ self._x >> np.uint64(detectors), np.uint64(sum(1 << int(x[1:]) for x in experiment.postselect if isinstance(x, str)))
+        wrong, checks = (
+            predicted[syndrome] ^ self._x >> np.uint64(detectors),
+            np.uint64(sum(1 << int(x[1:]) for x in experiment.postselect if isinstance(x, str))),
+        )
         accepted, wrong = kept[syndrome] & (wrong & checks == 0), wrong & ~checks != 0
         self._lost = wrong & accepted
         self._failing = _walsh(self._lost.astype(float)) * fixed / len(fixed)
-        self._accepted = _walsh(accepted.astype(float)) * fixed / len(fixed) if experiment.postselect else None
+        self._accepted = (
+            _walsh(accepted.astype(float)) * fixed / len(fixed) if experiment.postselect else None
+        )
 
     def _means(self, x: np.ndarray) -> Iterator[tuple[float, np.ndarray]]:
         """(rate, average of (-1)^(s.c)) for every group of exclusive faults."""
@@ -124,7 +150,9 @@ class Exact:
         return failing / accepted
 
     def _chances(self, scale: float) -> np.ndarray:
-        """The probabilities of all outputs, from one fault after the other: a sum of positive terms only."""
+        """The probabilities of all outputs, from one fault after the other: a sum of positive terms
+        only.
+        """
         p = np.zeros(len(self._x))
         p[self._start] = 1.0
         for column in np.flatnonzero(self._rates):
@@ -133,15 +161,18 @@ class Exact:
         for members in self._groups:
             total = sum(r for _, r in members)
             if total > 0:
-                p = np.exp(-scale * total) * p - np.expm1(-scale * total) * sum(r / total * p[self._x ^ np.uint64(mask)] for mask, r in members)
+                p = np.exp(-scale * total) * p - np.expm1(-scale * total) * sum(
+                    r / total * p[self._x ^ np.uint64(mask)] for mask, r in members
+                )
         for coin in self._coins:
             p = (p + p[self._x ^ np.uint64(coin)]) / 2
         return p
 
     def f(self, top: int) -> np.ndarray:
         """P(failure and kept | n fault events) for n = 0 ... top."""
-        # The groups join the other faults one after the other. Of n events so far, j do not belong to the new group with the
-        # binomial probability others[n, j]. If j < n, the first event of the group decides, so its other events change nothing.
+        # The groups join the other faults one after the other. Of n events so far, j do not belong
+        # to the new group with the binomial probability others[n, j]. If j < n, the first event of
+        # the group decides, so its other events change nothing.
         n = np.arange(top + 1)
         out = np.zeros(top + 1)
         for first in range(0, len(self._x), BLOCK):
@@ -158,7 +189,9 @@ class Exact:
         return out
 
     def seconds(self, top: int) -> float:
-        """About the time that `f(top)` takes: every group of exclusive faults costs a product of matrices."""
+        """About the time that `f(top)` takes: every group of exclusive faults costs a product of
+        matrices.
+        """
         return len(self._groups) * top * (5e-6 + 3e-10 * top * len(self._x))
 
 
@@ -168,7 +201,16 @@ def exact(experiment: Experiment) -> Estimate:
     few = experiment.sees.sum() + experiment.model.num_observables <= 22
     referee = Exact(experiment) if few else Elimination(experiment)
     ler, details = referee.ler(), {"kept": referee.acceptance()} if experiment.postselect else {}
-    return Estimate(ler, ler, ler, "exact", 0.0, decodes=experiment.decoder.decoded - before, seconds=time.perf_counter() - start, details=details)
+    return Estimate(
+        ler,
+        ler,
+        ler,
+        "exact",
+        0.0,
+        decodes=experiment.decoder.decoded - before,
+        seconds=time.perf_counter() - start,
+        details=details,
+    )
 
 
 def _sign(x: np.ndarray, mask: int) -> np.ndarray:

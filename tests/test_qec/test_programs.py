@@ -1,4 +1,6 @@
-"""Programs of logical operations: what they do, what they detect, how many faults they survive, and what they refuse."""
+"""Programs of logical operations: what they do, what they detect, how many faults they survive, and
+what they refuse.
+"""
 
 import collections
 import re
@@ -47,7 +49,9 @@ def test_a_block_that_is_prepared_and_measured(state, basis, readout):
     a = p.block(code, state)
     p.idle(3)
     p.measure(a, basis)
-    assert same_experiment(SD6.apply(p.circuit()), SD6.apply(code.memory(3, basis, common_readout=readout)))
+    assert same_experiment(
+        SD6.apply(p.circuit()), SD6.apply(code.memory(3, basis, common_readout=readout))
+    )
     assert p.flows() == ["1 -> 1"] and not p.blocks and not a.open
 
 
@@ -58,13 +62,24 @@ def test_rounds_for_some_blocks():
     p.idle(1, b)
     p.idle(2)
     assert distance(p) == 3
-    assert p.circuit().num_detectors == 8 * (2 + 1 + 2 + 2 + 2)  # every round of a block, and the perfect ones at the end
+    # every round of a block, and the perfect ones at the end
+    assert p.circuit().num_detectors == 8 * (2 + 1 + 2 + 2 + 2)
 
 
 # Transversal gates
 
 
-@pytest.mark.parametrize("code", [codes.surface_code(3), codes.color_code(3), codes.planar_code(2), codes.bicycle_code(3, 3, "1 + x", "1 + y"), FOUR], ids=["surface", "color", "planar", "bicycle", "422"])
+@pytest.mark.parametrize(
+    "code",
+    [
+        codes.surface_code(3),
+        codes.color_code(3),
+        codes.planar_code(2),
+        codes.bicycle_code(3, 3, "1 + x", "1 + y"),
+        FOUR,
+    ],
+    ids=["surface", "color", "planar", "bicycle", "422"],
+)
 def test_cnot(code):
     p = Program()
     a, b = blocks(p, (code, None), (code, None))
@@ -72,7 +87,12 @@ def test_cnot(code):
     p.cx(a, b)
     p.idle(1)
     if a.k == 1:
-        assert set(p.flows()) == {"X_q0 -> X_q0*X_q1", "X_q1 -> X_q1", "Z_q0 -> Z_q0", "Z_q1 -> Z_q0*Z_q1"}
+        assert set(p.flows()) == {
+            "X_q0 -> X_q0*X_q1",
+            "X_q1 -> X_q1",
+            "Z_q0 -> Z_q0",
+            "Z_q1 -> Z_q0*Z_q1",
+        }
     assert p.logical.num_qubits == 2 * a.k and "CX" in str(p.logical)
 
 
@@ -88,17 +108,32 @@ def test_a_circuit_that_does_something_else_is_refused():
         assert len(p._lines[gates].split()) == 1 + 2 * 9  # one gate for every pair of data qubits
         if change is not None:
             p._lines[gates : gates + 1] = new = change(p._lines[gates], a, b)
-            p._records += stim.Circuit("\n".join(new)).num_measurements  # so that all later detectors still mean the same outcomes
+            # so that all later detectors still mean the same outcomes
+            p._records += stim.Circuit("\n".join(new)).num_measurements
         p.idle(1)
         if logical is not None:
             p.logical = stim.Circuit(logical)
         return p
 
     def operator(block, pauli):
-        return [f"{pauli}{q}" for q in block.qubits[np.flatnonzero(logical_operators(block.code.hx, block.code.hz)["XZ".index(pauli)][0])].tolist()]
+        return [
+            f"{pauli}{q}"
+            for q in block.qubits[
+                np.flatnonzero(
+                    logical_operators(block.code.hx, block.code.hz)["XZ".index(pauli)][0]
+                )
+            ].tolist()
+        ]
 
     assert len(program().flows()) == 4
-    for wrong in "I 0 1", "CX 1 0", "CX 0 1\nH 0", "CX 0 1\nS 1", "CX 0 1\nMPP Z0*Z1", "CX 0 1\nM 0":
+    for wrong in (
+        "I 0 1",
+        "CX 1 0",
+        "CX 0 1\nH 0",
+        "CX 0 1\nS 1",
+        "CX 0 1\nMPP Z0*Z1",
+        "CX 0 1\nM 0",
+    ):
         with pytest.raises(RuntimeError, match="does not do what the program says"):
             program(logical=wrong).circuit()
     backwards = lambda line: " ".join(["CX", *reversed(line.split()[1:])])
@@ -112,10 +147,18 @@ def test_a_circuit_that_does_something_else_is_refused():
     ):
         with pytest.raises(RuntimeError, match="not certain"):
             program(change).circuit()
-    # An operator that commutes with all checks: a measurement of it is noticed, a Pauli operator is not, because the signs are not compared
+    # An operator that commutes with all checks: a measurement of it is noticed, a Pauli operator is
+    # not, because the signs are not compared
     with pytest.raises(RuntimeError, match="not certain"):
         program(lambda line, a, b: [line, "MPP " + "*".join(operator(a, "Z"))]).circuit()
-    assert len(program(lambda line, a, b: [line, *(f"{x[0]} {x[1:]}" for x in operator(a, "Z"))]).flows()) == 4
+    assert (
+        len(
+            program(
+                lambda line, a, b: [line, *(f"{x[0]} {x[1:]}" for x in operator(a, "Z"))]
+            ).flows()
+        )
+        == 4
+    )
 
 
 def test_a_cnot_keeps_the_distance_and_needs_rounds_against_readout_errors():
@@ -145,34 +188,57 @@ def in_region(region, places=None, kind="ZZ", **more):
     p = Program()
     a, b = p.block(codes.surface_code(3), name="a"), p.block(codes.surface_code(3), name="b")
     p.idle(1)
-    p.surgery(kind, a, b, rounds=2, **(dict(region=region, places=places) if region else {}), **more)
+    p.surgery(
+        kind, a, b, rounds=2, **(dict(region=region, places=places) if region else {}), **more
+    )
     p.idle(1)
     return p
 
 
 def test_surgery_in_a_region_of_your_own():
-    """The strip of the package, given by hand, is the same circuit. So it is with other numbers of the qubits, up to the names of the qubits."""
+    """The strip of the package, given by hand, is the same circuit.
+
+    So it is with other numbers of the qubits, up to the names of the qubits.
+    """
     usual, one = in_region(None, width=1), codes.surface_code(3)
     region = joined("Z", [one, one], [one.logicals[1][0]] * 2, 1).code
     assert in_region(region).circuit() == usual.circuit()
-    order = np.random.default_rng(3).permutation(region.n)  # qubit i of the new one is order[i] of the old one
+    # qubit i of the new one is order[i] of the old one
+    order = np.random.default_rng(3).permutation(region.n)
     where = np.argsort(order)
-    other = codes.CheckMatrices(region.hx[:, order], region.hz[:, order], tuple(s[:, order] for s in region.schedule), np.zeros((region.n + len(region.hx) + len(region.hz), 2)))
+    other = codes.CheckMatrices(
+        region.hx[:, order],
+        region.hz[:, order],
+        tuple(s[:, order] for s in region.schedule),
+        np.zeros((region.n + len(region.hx) + len(region.hz), 2)),
+    )
     p = in_region(other, where[:18])
-    assert p.flows() == usual.flows() and same_experiment(SD6NoiseModel(0.001).apply(p.circuit()), SD6NoiseModel(0.001).apply(usual.circuit()))
+    assert p.flows() == usual.flows() and same_experiment(
+        SD6NoiseModel(0.001).apply(p.circuit()), SD6NoiseModel(0.001).apply(usual.circuit())
+    )
     assert p.circuit().num_qubits == usual.circuit().num_qubits and distance(p) == distance(usual)
 
 
 def test_a_region_must_measure_the_product_and_nothing_else():
     one = codes.surface_code(3)
     region = joined("Z", [one, one], [one.logicals[1][0]] * 2, 1).code
-    apart = codes.CheckMatrices(np.kron(np.eye(2, dtype=np.uint8), one.hx), np.kron(np.eye(2, dtype=np.uint8), one.hz))
+    apart = codes.CheckMatrices(
+        np.kron(np.eye(2, dtype=np.uint8), one.hx), np.kron(np.eye(2, dtype=np.uint8), one.hz)
+    )
     x, z = region.logicals
     for problem, wrong, more in [
         ("does not measure the product: it is no product of its Z checks", apart, {}),
         ("does not measure the product: it is no product of its X checks", region, {"kind": "XX"}),
-        ("measures more than the product: also Z on the qubits", codes.CheckMatrices(region.hx, np.vstack([region.hz, z])), {}),
-        ("measures more than the product: also X on the qubits", codes.CheckMatrices(np.vstack([region.hx, x]), region.hz), {}),
+        (
+            "measures more than the product: also Z on the qubits",
+            codes.CheckMatrices(region.hx, np.vstack([region.hz, z])),
+            {},
+        ),
+        (
+            "measures more than the product: also X on the qubits",
+            codes.CheckMatrices(np.vstack([region.hx, x]), region.hz),
+            {},
+        ),
         ("a different number below 21 for each of the 18", region, {"places": [0] * 18}),
         ("a different number below 21 for each of the 18", region, {"places": range(4, 22)}),
         ("has no width", region, {"width": 1}),
@@ -184,7 +250,15 @@ def test_a_region_must_measure_the_product_and_nothing_else():
         p.surgery("ZZ", p.block(one), p.block(one), rounds=1, places=range(18))
 
 
-@pytest.mark.parametrize("code", [codes.surface_code(3, 4), codes.surface_code(4, 3), codes.surface_code(2, 5), codes.planar_code(3)])
+@pytest.mark.parametrize(
+    "code",
+    [
+        codes.surface_code(3, 4),
+        codes.surface_code(4, 3),
+        codes.surface_code(2, 5),
+        codes.planar_code(3),
+    ],
+)
 def test_surface_codes_that_can_be_turned(code):
     p = Program()
     a = p.block(code, name="a")
@@ -215,12 +289,18 @@ def test_phase_gates():
         assert p.flows() == ["X_a -> Y_a", "Z_a -> Z_a"]
         p.s(a)
         p.idle(1)
-        assert p.flows() == ["X_a -> X_a", "Z_a -> Z_a"]  # two of them are a Pauli gate, which only changes signs
+        # two of them are a Pauli gate, which only changes signs
+        assert p.flows() == ["X_a -> X_a", "Z_a -> Z_a"]
     p = Program()
     a, b = blocks(p, (codes.color_code(3), None), (codes.color_code(3), None))
     p.cz(a, b)
     p.idle(1)
-    assert set(p.flows()) == {"X_q0 -> X_q0*Z_q1", "X_q1 -> Z_q0*X_q1", "Z_q0 -> Z_q0", "Z_q1 -> Z_q1"}
+    assert set(p.flows()) == {
+        "X_q0 -> X_q0*Z_q1",
+        "X_q1 -> Z_q0*X_q1",
+        "Z_q0 -> Z_q0",
+        "Z_q1 -> Z_q1",
+    }
 
 
 def test_other_gates():
@@ -238,11 +318,17 @@ def test_other_gates():
 
 def test_what_is_no_logical_operation_is_refused():
     p = Program()
-    a, b, c = blocks(p, (codes.surface_code(3), None), (codes.color_code(3), None), (codes.planar_code(2), None))
+    a, b, c = blocks(
+        p, (codes.surface_code(3), None), (codes.color_code(3), None), (codes.planar_code(2), None)
+    )
     p.idle(1)
     before = str(p.circuit())
     for error, message, action in [
-        (ValueError, "no logical operation, because it maps the X check", lambda: p.apply("H 0", a)),
+        (
+            ValueError,
+            "no logical operation, because it maps the X check",
+            lambda: p.apply("H 0", a),
+        ),
         (ValueError, "9 and 7 data qubits", lambda: p.cx(a, b)),
         (ValueError, "is there twice", lambda: p.cx(a, a)),
         (ValueError, "only gates", lambda: p.apply("M 0", a)),
@@ -281,10 +367,14 @@ def test_what_is_no_logical_operation_is_refused():
 
 
 def test_a_gate_with_another_meaning_than_its_name():
-    """H on all qubits of the [[4,2,2]] code exchanges the two logical qubits, too, for these logical operators."""
+    """H on all qubits of the [[4,2,2]] code exchanges the two logical qubits, too, for these
+    logical operators.
+    """
     p = Program()
     a = p.block(FOUR)
-    with pytest.raises(ValueError, match="but not H on every logical qubit. Program.apply takes it"):
+    with pytest.raises(
+        ValueError, match="but not H on every logical qubit. Program.apply takes it"
+    ):
         p.h(a)
     p.apply("H 0 1 2 3", a)
     p.idle(1)
@@ -294,7 +384,13 @@ def test_a_gate_with_another_meaning_than_its_name():
 # Surgery
 
 
-@pytest.mark.parametrize("kind, flows", [("Z", {"Z_q0 -> Z_q0", "Z_q1 -> Z_q1", "X_q0*X_q1 -> X_q0*X_q1"}), ("X", {"X_q0 -> X_q0", "X_q1 -> X_q1", "Z_q0*Z_q1 -> Z_q0*Z_q1"})])
+@pytest.mark.parametrize(
+    "kind, flows",
+    [
+        ("Z", {"Z_q0 -> Z_q0", "Z_q1 -> Z_q1", "X_q0*X_q1 -> X_q0*X_q1"}),
+        ("X", {"X_q0 -> X_q0", "X_q1 -> X_q1", "Z_q0*Z_q1 -> Z_q0*Z_q1"}),
+    ],
+)
 def test_surgery_of_surface_codes(kind, flows):
     p = Program()
     a, b = blocks(p, (codes.surface_code(3), None), (codes.surface_code(3), None))
@@ -302,7 +398,11 @@ def test_surgery_of_surface_codes(kind, flows):
     p.surgery(2 * kind, a, b, rounds=3)
     p.idle(1)
     found = p.flows()
-    assert len(found) == 4 and f"{kind}_q0*{kind}_q1 -> 1" in {re.sub("^1 -> (.*)$", r"\1 -> 1", x) for x in found} or flows <= set(found)
+    assert (
+        len(found) == 4
+        and f"{kind}_q0*{kind}_q1 -> 1" in {re.sub("^1 -> (.*)$", r"\1 -> 1", x) for x in found}
+        or flows <= set(found)
+    )
     assert distance(p) == 3
     assert "MPP" in str(p.logical)
 
@@ -310,7 +410,11 @@ def test_surgery_of_surface_codes(kind, flows):
 def test_a_cnot_by_two_surgeries():
     """The CNOT of control and target through an ancilla in the state +, as in arXiv:1111.4022."""
     p, code = Program(), codes.surface_code(3)
-    control, target, between = p.block(code, name="c"), p.block(code, name="t"), p.block(code, "+", name="a")
+    control, target, between = (
+        p.block(code, name="c"),
+        p.block(code, name="t"),
+        p.block(code, "+", name="a"),
+    )
     p.idle(1)
     p.surgery("ZZ", control, between, rounds=3)
     p.surgery("XX", between, target, rounds=3)
@@ -344,7 +448,11 @@ def test_surgeries_at_the_same_time_and_of_three_blocks():
 def test_surgery_between_different_codes_and_single_logical_qubits():
     p = Program()
     bicycle = codes.bicycle_code(3, 3, "1 + x", "1 + y")
-    a, b, c = p.block(bicycle, name="a"), p.block(codes.color_code(3), name="b"), p.block(codes.surface_code(3), name="c")
+    a, b, c = (
+        p.block(bicycle, name="a"),
+        p.block(codes.color_code(3), name="b"),
+        p.block(codes.surface_code(3), name="c"),
+    )
     p.idle(1)
     with pytest.raises(TypeError, match="needs a number"):
         p.surgery("ZZ", a, b, rounds=2)
@@ -352,13 +460,24 @@ def test_surgery_between_different_codes_and_single_logical_qubits():
     p.surgery("XX", a[0], c, rounds=2)
     p.surgery("Z", a[0], rounds=2)
     p.idle(1)
-    assert str(p.logical).endswith("MPP Z1*Z2 X0*X3 Z0") and {"Z_a[1]*Z_b -> 1", "X_a[0]*X_c -> 1", "1 -> Z_a[0]"} <= {*p.flows()}
+    assert str(p.logical).endswith("MPP Z1*Z2 X0*X3 Z0") and {
+        "Z_a[1]*Z_b -> 1",
+        "X_a[0]*X_c -> 1",
+        "1 -> Z_a[0]",
+    } <= {*p.flows()}
 
 
-@pytest.mark.parametrize("code", [codes.bicycle_code(3, 3, "1 + x", "1 + y"), codes.toric_code(6)], ids=["bicycle", "toric"])
+@pytest.mark.parametrize(
+    "code",
+    [codes.bicycle_code(3, 3, "1 + x", "1 + y"), codes.toric_code(6)],
+    ids=["bicycle", "toric"],
+)
 @pytest.mark.parametrize("kind", "XZ")
 def test_joined_codes(kind, code):
-    """A joined code measures the product: it is a product of checks. All other logical operators remain."""
+    """A joined code measures the product: it is a product of checks.
+
+    All other logical operators remain.
+    """
     x, z = logical_operators(code.hx, code.hz)
     rows = [x[0], x[1]] if kind == "X" else [z[0], z[1]]
     together, extra, old = joined(kind, [code, code], rows)
@@ -379,15 +498,22 @@ def test_joined_codes(kind, code):
         return r
 
     assert rank(span) == rank(checks)
-    assert not (together.hx @ together.hz.T % 2).any() and len(old) == len(together.hx) + len(together.hz)
+    assert not (together.hx @ together.hz.T % 2).any() and len(old) == len(together.hx) + len(
+        together.hz
+    )
     # Logical operators of the joined code: one logical qubit less than the two codes had
-    assert together.n - rank(together.hx) - rank(together.hz) == 2 * (code.n - rank(code.hx) - rank(code.hz)) - 1
+    assert (
+        together.n - rank(together.hx) - rank(together.hz)
+        == 2 * (code.n - rank(code.hx) - rank(code.hz)) - 1
+    )
 
 
 def test_joined_codes_keep_the_distance():
-    """The logical operators of the toric code of distance 6 are long lines, so a joined code needs more edges than the checks ask for."""
+    """The logical operators of the toric code of distance 6 are long lines, so a joined code needs
+    more edges than the checks ask for.
+    """
     code = codes.toric_code(6)
-    x, z = logical_operators(code.hx, code.hz)
+    _x, z = logical_operators(code.hx, code.hz)
     together = joined("Z", [code, code], [z[0], z[1]]).code
     memory = CheckMatrices(together.hx, together.hz).code_capacity("DEPOLARIZE1(0.01)", "XZ")
     low, high = distance_bounds(memory)
@@ -410,14 +536,18 @@ def test_what_a_surgery_and_a_turn_need():
 
 
 def test_a_state_is_brought_in_by_one_qubit():
-    """The state S|+>: its operator Y is known in the end, and a phase error on the injected qubit is a logical error that nothing detects."""
+    """The state S|+>: its operator Y is known in the end, and a phase error on the injected qubit
+    is a logical error that nothing detects.
+    """
     p = Program()
     a = p.block(codes.surface_code(3), "S", "a")
     assert injection(codes.surface_code(3)).count("Y") == 1
     p.idle(2)
     assert p.flows() == ["1 -> Y_a"]
     circuit = p.circuit()
-    noisy = stim.Circuit(re.sub(r"(?m)^RY (.*)$", lambda m: f"{m[0]}\nZ_ERROR(0.125) {m[1]}", str(circuit)))
+    noisy = stim.Circuit(
+        re.sub(r"(?m)^RY (.*)$", lambda m: f"{m[0]}\nZ_ERROR(0.125) {m[1]}", str(circuit))
+    )
     assert logical_error_rate(noisy, seconds=2).ler == pytest.approx(0.125, rel=0.1)
     p.measure(a, "Z")
     assert p.flows() == []
@@ -451,7 +581,9 @@ def test_post_selection():
 
 
 def distillation(code, rounds):
-    """15-to-1 distillation of S states by measurements of products of Z: eleven of them, and four blocks with the checks (Litinski, arXiv:1808.02892)."""
+    """15-to-1 distillation of S states by measurements of products of Z: eleven of them, and four
+    blocks with the checks (Litinski, arXiv:1808.02892).
+    """
     p = Program()
     checks = [p.block(code, "S", f"c{i}") for i in range(4)]
     out = p.block(code, "+", "out")
@@ -468,23 +600,38 @@ def distillation(code, rounds):
 
 
 def test_distillation_suppresses_errors_to_the_third_order():
-    """With errors q of the injected states alone, 35 q^3 of the kept results are wrong, and 1 - 15 q of them are kept (Bravyi and Kitaev, quant-ph/0403025)."""
+    """With errors q of the injected states alone, 35 q^3 of the kept results are wrong, and 1 - 15
+    q of them are kept (Bravyi and Kitaev, quant-ph/0403025).
+    """
     p = distillation(codes.surface_code(2), 1)
     circuit = p.circuit()
     assert p.postselected == [f"L{i}" for i in range(4)] and p.flows()[4:] == ["1 -> Y_out"]
     q = 0.01
     noisy = re.sub(r"(?m)^RY (.*)$", lambda m: f"{m[0]}\nZ_ERROR({q}) {m[1]}", str(circuit))
-    assert noisy.count("Z_ERROR") >= 1 and sum(len(line.split()) - 1 for line in str(circuit).splitlines() if line.startswith("RY ")) == 15
+    assert (
+        noisy.count("Z_ERROR") >= 1
+        and sum(
+            len(line.split()) - 1 for line in str(circuit).splitlines() if line.startswith("RY ")
+        )
+        == 15
+    )
     found = logical_error_rate(noisy, postselect=p.postselected, seconds=20, rel_err=0.05)
     wrong = 35 * q**3 * (1 - q) ** 12  # up to higher orders
-    assert found.ler * found.kept == pytest.approx(wrong, rel=0.25) and found.kept == pytest.approx((1 + 15 * (1 - 2 * q) ** 8) / 16, rel=0.01)
+    assert found.ler * found.kept == pytest.approx(wrong, rel=0.25) and found.kept == pytest.approx(
+        (1 + 15 * (1 - 2 * q) ** 8) / 16, rel=0.01
+    )
 
 
 # Random programs
 
 
 FAMILIES = {
-    "surface": [codes.surface_code(2), codes.surface_code(3), codes.surface_code(2, 3), codes.surface_code(3, 2)],
+    "surface": [
+        codes.surface_code(2),
+        codes.surface_code(3),
+        codes.surface_code(2, 3),
+        codes.surface_code(3, 2),
+    ],
     "mixed": [codes.surface_code(2), codes.color_code(3), codes.planar_code(2), FOUR],
 }
 
@@ -493,7 +640,11 @@ def certain_sums(circuit):
     """The outcomes of every detector and observable as bits of a number."""
     detectors, observables, n = [], collections.defaultdict(int), 0
     for op in circuit.flattened():
-        records = sum(1 << (n + t.value) for t in op.targets_copy()) if op.name in ("DETECTOR", "OBSERVABLE_INCLUDE") else 0
+        records = (
+            sum(1 << (n + t.value) for t in op.targets_copy())
+            if op.name in ("DETECTOR", "OBSERVABLE_INCLUDE")
+            else 0
+        )
         if op.name == "DETECTOR":
             detectors.append(records)
         elif op.name == "OBSERVABLE_INCLUDE":
@@ -520,20 +671,33 @@ def with_unknown_inputs(circuit):
             if not t.is_combiner and not t.is_measurement_record_target:
                 first.setdefault(t.value, op.name)
     n = circuit.num_qubits
-    return stim.Circuit("".join(f"H {n + q}\nCX {n + q} {q}\n" for q, name in first.items() if name == "MPP")) + circuit
+    return (
+        stim.Circuit(
+            "".join(f"H {n + q}\nCX {n + q} {q}\n" for q, name in first.items() if name == "MPP")
+        )
+        + circuit
+    )
 
 
 @pytest.mark.parametrize("kind", FAMILIES)
 @pytest.mark.parametrize("seed", range(12))
 def test_random_programs(kind, seed):
-    """`Program.circuit` compares the circuit with the logical program. Here, Stim counts all sums of outcomes that are certain: the detectors and observables
-    must be independent of each other, and there must be no other certain sum."""
+    """`Program.circuit` compares the circuit with the logical program.
+
+    Here, Stim counts all sums of outcomes that are certain: the detectors and observables must be
+    independent of each other, and there must be no other certain sum.
+    """
     rng, family = np.random.default_rng([seed, len(kind)]), FAMILIES[kind]
     p, ready = Program(common_readout=[False, True, "two steps"][seed % 3]), set()
 
     def new():
         code = family[rng.integers(len(family))]
-        p.block(code, [None, "0", "+", "S", "".join("XYZ"[j] for j in rng.integers(3, size=code.n))][rng.integers(5)])
+        p.block(
+            code,
+            [None, "0", "+", "S", "".join("XYZ"[j] for j in rng.integers(3, size=code.n))][
+                rng.integers(5)
+            ],
+        )
 
     new()
     for _ in range(8):
@@ -559,11 +723,21 @@ def test_random_programs(kind, seed):
             elif action == "measure" and len(b) > 1 and some[0] in ready:
                 p.measure(some[0], "XZ"[r % 2])
         except ValueError as refused:
-            assert "logical operation" in str(refused) or "data qubits" in str(refused) or "exchanges" in str(refused) or "square" in str(refused) or "fold" in str(refused), refused
+            assert (
+                "logical operation" in str(refused)
+                or "data qubits" in str(refused)
+                or "exchanges" in str(refused)
+                or "square" in str(refused)
+                or "fold" in str(refused)
+            ), refused
     p.idle(1)
     circuit = p.circuit()
     sums = certain_sums(circuit)
-    assert independent(sums) == len(sums) == with_unknown_inputs(circuit).count_determined_measurements()
+    assert (
+        independent(sums)
+        == len(sums)
+        == with_unknown_inputs(circuit).count_determined_measurements()
+    )
 
 
 def test_noise_leaves_the_perfect_measurements_alone():
@@ -571,4 +745,8 @@ def test_noise_leaves_the_perfect_measurements_alone():
     p.block(codes.surface_code(2))
     p.idle(1)
     noisy = SD6.apply(p.circuit())
-    assert isinstance(SD6, NoiseModel) and "MPP[ideal]" in str(noisy) and not re.search(r"MPP\[ideal\]\(", str(noisy))
+    assert (
+        isinstance(SD6, NoiseModel)
+        and "MPP[ideal]" in str(noisy)
+        and not re.search(r"MPP\[ideal\]\(", str(noisy))
+    )

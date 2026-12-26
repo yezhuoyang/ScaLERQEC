@@ -56,9 +56,7 @@ class qiskitIRCompiler:
                 detectors.append({"name": f"d{len(detectors)}", "clbits": bits})
             elif name == "OBSERVABLE_INCLUDE":
                 bits = [measured + t for t in targets]
-                observables.append(
-                    {"name": f"o{int(op.gate_args_copy()[0])}", "clbits": bits}
-                )
+                observables.append({"name": f"o{int(op.gate_args_copy()[0])}", "clbits": bits})
             elif name in _GATES:
                 for group in op.target_groups():
                     getattr(result, name.lower())(*(qubits[t.value] for t in group))

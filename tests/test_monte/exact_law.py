@@ -6,7 +6,10 @@ import stim
 
 
 def law(circuit):
-    """The probability of every outcome. Bit i of its number is detector i; the observables follow the detectors."""
+    """The probability of every outcome.
+
+    Bit i of its number is detector i; the observables follow the detectors.
+    """
     c = circuit if isinstance(circuit, stim.Circuit) else stim.Circuit(circuit)
     probability = np.zeros(1 << (c.num_detectors + c.num_observables))
     probability[0] = 1
@@ -22,12 +25,18 @@ def law(circuit):
 
 
 def exact_ler(circuit, decoder=None):
-    """The probability that `decoder` (an object with decode_batch; PyMatching by default) predicts any observable wrongly."""
+    """The probability that `decoder` (an object with decode_batch; PyMatching by default) predicts
+    any observable wrongly.
+    """
     c = circuit if isinstance(circuit, stim.Circuit) else stim.Circuit(circuit)
     if decoder is None:
-        decoder = pymatching.Matching.from_detector_error_model(c.detector_error_model(decompose_errors=True))
+        decoder = pymatching.Matching.from_detector_error_model(
+            c.detector_error_model(decompose_errors=True)
+        )
     table = law(c).reshape(1 << c.num_observables, -1)  # [observables, syndrome]
     possible = np.flatnonzero(table.sum(axis=0))
     syndromes = (possible[:, None] >> np.arange(c.num_detectors)) % 2 == 1
-    predicted = np.asarray(decoder.decode_batch(syndromes)).astype(int) @ (1 << np.arange(c.num_observables))
+    predicted = np.asarray(decoder.decode_batch(syndromes)).astype(int) @ (
+        1 << np.arange(c.num_observables)
+    )
     return 1 - table[predicted, possible].sum()

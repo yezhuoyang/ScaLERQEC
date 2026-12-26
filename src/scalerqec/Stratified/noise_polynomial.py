@@ -1,7 +1,7 @@
 """A logical error rate as a polynomial in p, estimated from samples or exact.
 
-The factored basis avoids the cancellation of high-degree power coefficients. All coefficients are fixed when the
-polynomial is created; no curve fitting occurs.
+The factored basis avoids the cancellation of high-degree power coefficients. All coefficients are
+fixed when the polynomial is created; no curve fitting occurs.
 """
 
 from __future__ import annotations
@@ -54,11 +54,17 @@ def log_sums(logs: np.ndarray, first: np.ndarray) -> np.ndarray:
     """log(sum of exp(logs)) for each of the stretches that begin at the places `first`"""
     peak = np.maximum.reduceat(logs, first)
     # reduceat adds in pairs: a running sum of ten million equal numbers would be wrong by 1e-10.
-    return peak + np.log(np.add.reduceat(np.exp(logs - np.repeat(peak, np.diff(first, append=len(logs)))), first))
+    return peak + np.log(
+        np.add.reduceat(np.exp(logs - np.repeat(peak, np.diff(first, append=len(logs)))), first)
+    )
 
 
-def covered_ranges(reference_p: float, max_p: float, good: Callable[[np.ndarray], np.ndarray]) -> Ranges | None:
-    """The ranges of p in which `good(ps)` holds: p = 0, and from 1e-9 reference_p to max_p. None: everywhere.
+def covered_ranges(
+    reference_p: float, max_p: float, good: Callable[[np.ndarray], np.ndarray]
+) -> Ranges | None:
+    """The ranges of p in which `good(ps)` holds: p = 0, and from 1e-9 reference_p to max_p.
+
+    None: everywhere.
 
     Tested at 8 points per decade, and at 15 points between a good and a bad one.
     """
@@ -77,13 +83,19 @@ def covered_ranges(reference_p: float, max_p: float, good: Callable[[np.ndarray]
         if inside[i]:
             borders.append(np.append(grid[i], points)[np.argmin(np.append(hit, False))])
         else:
-            borders.append(np.append(grid[i + 1], points[::-1])[np.argmin(np.append(hit[::-1], False))])
+            borders.append(
+                np.append(grid[i + 1], points[::-1])[np.argmin(np.append(hit[::-1], False))]
+            )
     ends = [*([grid[0]] if inside[0] else []), *borders, *([max_p] if inside[-1] else [])]
     return tuple(ranges + [(float(a), float(b)) for a, b in zip(ends[::2], ends[1::2])])
 
 
 def arrays_in(path):
-    """Opens a file with arrays. If it is of another kind, the error of NumPy recommends to allow pickled objects, which can run any code."""
+    """Opens a file with arrays.
+
+    If it is of another kind, the error of NumPy recommends to allow pickled objects, which can run
+    any code.
+    """
     try:
         return np.load(path, allow_pickle=False)
     except ValueError:
@@ -98,38 +110,70 @@ class LERPolynomial:
         \widehat L(p) = \sum_s A_s (p/p_0)^{K_s}
           \prod_g [(1-c_g p)/(1-c_g p_0)]^{M_{sg}}.
 
-    ``log_coefficients`` stores log(A_s), allowing tiny reference contributions to become measurable at other p
-    without underflow. Repeated terms are combined.
+    ``log_coefficients`` stores log(A_s), allowing tiny reference contributions to become measurable
+    at other p without underflow. Repeated terms are combined.
 
-    Samples that were taken for some p say little about very different p. ``covered`` lists the ranges of p in
-    which the samples determine the value; outside, calling the polynomial is refused unless ``extrapolate=True``.
-    It is None if there is no such limit, because the terms are exact, or if nothing is known about it: for files of
-    version 1.1.0 and for terms given by hand.
+    Samples that were taken for some p say little about very different p. ``covered`` lists the
+    ranges of p in which the samples determine the value; outside, calling the polynomial is refused
+    unless ``extrapolate=True``. It is None if there is no such limit, because the terms are exact,
+    or if nothing is known about it: for files of version 1.1.0 and for terms given by hand.
 
-    This object contains the estimated function, not its sampling uncertainty. Use the originating profile for
-    standard errors and bounds. Increasing export precision does not remove the uncertainty of the coefficients.
+    This object contains the estimated function, not its sampling uncertainty. Use the originating
+    profile for standard errors and bounds. Increasing export precision does not remove the
+    uncertainty of the coefficients.
     """
 
-    def __init__(self, reference_p, rates, active, misses, log_coefficients, *, max_p, metadata=None, covered: Sequence[Sequence[float]] | None = None):
+    def __init__(
+        self,
+        reference_p,
+        rates,
+        active,
+        misses,
+        log_coefficients,
+        *,
+        max_p,
+        metadata=None,
+        covered: Sequence[Sequence[float]] | None = None,
+    ):
         reference_p, max_p = float(reference_p), float(max_p)
         rates = np.asarray(rates, dtype=float)
         active = _nonnegative_integers(active, "active")
         misses = _nonnegative_integers(misses, "misses")
         logs = np.asarray(log_coefficients, dtype=float)
         if (
-            not math.isfinite(reference_p) or reference_p <= 0 or math.isnan(max_p) or reference_p >= max_p
-            or rates.ndim != 1 or not np.isfinite(rates).all() or np.any(rates < 0) or np.any(rates * reference_p >= 1)
-        ):  # fmt: skip
+            not math.isfinite(reference_p)
+            or reference_p <= 0
+            or math.isnan(max_p)
+            or reference_p >= max_p
+            or rates.ndim != 1
+            or not np.isfinite(rates).all()
+            or np.any(rates < 0)
+            or np.any(rates * reference_p >= 1)
+        ):
             raise ValueError("Invalid reference probability, domain, or rate coefficients.")
         n = active.size
-        if active.shape != (n,) or misses.shape != (n, len(rates)) or logs.shape != (n,) or not np.isfinite(logs).all():
-            raise ValueError("Polynomial term arrays have incompatible shapes or nonfinite coefficients.")
+        if (
+            active.shape != (n,)
+            or misses.shape != (n, len(rates))
+            or logs.shape != (n,)
+            or not np.isfinite(logs).all()
+        ):
+            raise ValueError(
+                "Polynomial term arrays have incompatible shapes or nonfinite coefficients."
+            )
         if len(rates) and rates.max() > 0 and max_p > 1 / rates.max():
             raise ValueError("Polynomial domain exceeds the channel probability domain.")
         small = np.min_scalar_type(int(max(active.max(initial=0), misses.max(initial=0))))
-        rows = np.column_stack([active.astype(small), misses.astype(small)]).astype(small.newbyteorder(">"), order="C")
-        # Strings of bytes are compared much faster than rows of numbers, and in the same order if the first byte is the highest.
-        _, first, inverse = np.unique(rows.view(f"V{rows.shape[1] * rows.itemsize}").ravel(), return_index=True, return_inverse=True)
+        rows = np.column_stack([active.astype(small), misses.astype(small)]).astype(
+            small.newbyteorder(">"), order="C"
+        )
+        # Strings of bytes are compared much faster than rows of numbers, and in the same order if
+        # the first byte is the highest.
+        _, first, inverse = np.unique(
+            rows.view(f"V{rows.shape[1] * rows.itemsize}").ravel(),
+            return_index=True,
+            return_inverse=True,
+        )
         unique, order = rows[first], np.argsort(inverse, kind="stable")
         logs = log_sums(logs[order], np.searchsorted(inverse[order], np.arange(len(unique))))
         self.reference_p = reference_p
@@ -138,7 +182,9 @@ class LERPolynomial:
         self.active = _frozen(unique[:, 0], np.int64)
         self.misses = _frozen(unique[:, 1:], np.min_scalar_type(int(unique[:, 1:].max(initial=0))))
         self.log_coefficients = _frozen(logs, np.float64)
-        self.covered: Ranges | None = None if covered is None else tuple((float(a), float(b)) for a, b in covered)
+        self.covered: Ranges | None = (
+            None if covered is None else tuple((float(a), float(b)) for a, b in covered)
+        )
         if self.covered is not None and not all(0 <= a <= b <= max_p for a, b in self.covered):
             raise ValueError("The covered ranges must lie inside the domain of the polynomial.")
         self._metadata = json.dumps(metadata or {}, allow_nan=False)
@@ -154,10 +200,16 @@ class LERPolynomial:
     @property
     def degree(self):
         """Degree upper bound; cancellations may reduce the actual degree."""
-        return int(np.max(self.active + self.misses[:, self.rates > 0].sum(axis=1, dtype=np.int64), initial=0))
+        return int(
+            np.max(
+                self.active + self.misses[:, self.rates > 0].sum(axis=1, dtype=np.int64), initial=0
+            )
+        )
 
     def is_covered(self, probabilities) -> np.ndarray:
-        """Whether the samples determine the value at these p (True everywhere if `covered` is None)."""
+        """Whether the samples determine the value at these p (True everywhere if `covered` is
+        None).
+        """
         p = np.asarray(probabilities, float)
         if self.covered is None:
             return np.ones(p.shape, bool)
@@ -169,31 +221,55 @@ class LERPolynomial:
     def __call__(self, probabilities, *, extrapolate: bool = False):
         """The value at one p or at an array of p.
 
-        Outside the `covered` ranges this raises ValueError, unless `extrapolate` is true: then the result is what
-        the samples say, and that can be wrong by orders of magnitude.
+        Outside the `covered` ranges this raises ValueError, unless `extrapolate` is true: then the
+        result is what the samples say, and that can be wrong by orders of magnitude.
         """
         p = np.asarray(probabilities, dtype=float)
         if not np.isfinite(p).all() or np.any(p < 0) or np.any(p > self.max_p):
             raise ValueError(f"p must be finite and between 0 and {self.max_p}.")
         if not extrapolate and not self.is_covered(p).all():
             outside = float(p[~self.is_covered(p)].flat[0])
-            known = [f"p = {a:.3g}" if a == b else f"{a:.3g} <= p <= {b:.3g}" for a, b in self.covered or () if b > 0]
-            places = f"at p = {outside:g}, only for " + " or ".join(known[:9] + ["..."] * (len(known) > 9)) if known else "at any p > 0"
-            control = self.metadata.get("accuracy_control")  # of `sample_until_accuracy`: it draws for the requested p, and all weights
-            sampled, advice = (control["requested_p_values"], "more samples") if control else ([self.reference_p], "more samples or larger weights")
+            known = [
+                f"p = {a:.3g}" if a == b else f"{a:.3g} <= p <= {b:.3g}"
+                for a, b in self.covered or ()
+                if b > 0
+            ]
+            places = (
+                f"at p = {outside:g}, only for "
+                + " or ".join(known[:9] + ["..."] * (len(known) > 9))
+                if known
+                else "at any p > 0"
+            )
+            # of `sample_until_accuracy`: it draws for the requested p, and all weights
+            control = self.metadata.get("accuracy_control")
+            sampled, advice = (
+                (control["requested_p_values"], "more samples")
+                if control
+                else ([self.reference_p], "more samples or larger weights")
+            )
             if not any(math.isclose(outside, q, rel_tol=0.5) for q in sampled):
-                advice = "samples for this p, with sample_until_accuracy or from LinearNoiseModel(model.circuit_at(p), p)"
+                advice = (
+                    "samples for this p, with sample_until_accuracy or from "
+                    "LinearNoiseModel(model.circuit_at(p), p)"
+                )
             raise ValueError(
-                f"The samples behind this polynomial do not determine it {places}. Take {advice}, or pass extrapolate=True to evaluate it all the same."
+                f"The samples behind this polynomial do not determine it {places}. Take {advice}, "
+                "or pass extrapolate=True to evaluate it all the same."
             )
         flat = p.ravel()
-        result = np.concatenate([self._values(flat[i : i + 1000]) for i in range(0, max(1, len(flat)), 1000)]).reshape(p.shape)
+        result = np.concatenate(
+            [self._values(flat[i : i + 1000]) for i in range(0, max(1, len(flat)), 1000)]
+        ).reshape(p.shape)
         return float(result) if p.ndim == 0 else result
 
     def _values(self, p: np.ndarray) -> np.ndarray:
         used = self.rates > 0
-        rest = log_rest(np.outer(self.rates[used], p)) - log_rest(self.rates[used] * self.reference_p)[:, None]
-        certain = np.isneginf(rest)  # these trials fire: terms in which one of them did not are impossible
+        rest = (
+            log_rest(np.outer(self.rates[used], p))
+            - log_rest(self.rates[used] * self.reference_p)[:, None]
+        )
+        # these trials fire: terms in which one of them did not are impossible
+        certain = np.isneginf(rest)
         rest[certain] = 0.0
         ratio = np.log(np.where(p > 0, p, 1.0)) - math.log(self.reference_p)
         total, step = np.full(len(p), -np.inf), 1 + 2_000_000 // (len(p) + len(self.rates) + 1)
@@ -211,14 +287,18 @@ class LERPolynomial:
     def power_coefficients(self, *, precision=50, max_degree=100):
         """Return Decimal coefficients (constant first), with guarded expansion.
 
-        Prefer the factored callable for numerical evaluation. Even accurately exported coefficients can
-        catastrophically cancel in ordinary floating point for large circuits. The guard requires explicit opt-in
-        to costly expansion; the factored polynomial has no such degree restriction.
+        Prefer the factored callable for numerical evaluation. Even accurately exported coefficients
+        can catastrophically cancel in ordinary floating point for large circuits. The guard
+        requires explicit opt-in to costly expansion; the factored polynomial has no such degree
+        restriction.
         """
         precision = integer(precision, "precision", 16)
         max_degree = integer(max_degree, "max_degree")
         if self.degree > max_degree:
-            raise ValueError(f"Polynomial degree {self.degree} exceeds max_degree={max_degree}; use its factored form or explicitly increase the guard.")
+            raise ValueError(
+                f"Polynomial degree {self.degree} exceeds max_degree={max_degree}; use its "
+                "factored form or explicitly increase the guard."
+            )
         with localcontext() as context:
             context.prec = precision
             p0 = Decimal(str(self.reference_p))
@@ -253,7 +333,9 @@ class LERPolynomial:
             raise TypeError("symbol must be a name or a SymPy Symbol.")
         if expanded:
             coefficients = self.power_coefficients(precision=precision, max_degree=max_degree)
-            return sp.Add(*(sp.Float(str(c), precision) * p**j for j, c in enumerate(coefficients) if c))
+            return sp.Add(
+                *(sp.Float(str(c), precision) * p**j for j, c in enumerate(coefficients) if c)
+            )
         p0 = sp.Float(str(self.reference_p), precision)
         terms = []
         for k, ms, log_a in zip(self.active, self.misses, self.log_coefficients):
@@ -268,14 +350,22 @@ class LERPolynomial:
 
     def save(self, path):
         manifest = {
-            "format": "scalerqec.ler-polynomial", "version": 1, "reference_p": self.reference_p,
-            "max_p": self.max_p if math.isfinite(self.max_p) else None, "metadata": self.metadata, "covered": self.covered,
-        }  # fmt: skip
+            "format": "scalerqec.ler-polynomial",
+            "version": 1,
+            "reference_p": self.reference_p,
+            "max_p": self.max_p if math.isfinite(self.max_p) else None,
+            "metadata": self.metadata,
+            "covered": self.covered,
+        }
         with Path(path).open("wb") as file:
             np.savez_compressed(
-                file, manifest=np.array(json.dumps(manifest, allow_nan=False)), rates=self.rates, active=self.active,
-                misses=self.misses, log_coefficients=self.log_coefficients,
-            )  # fmt: skip
+                file,
+                manifest=np.array(json.dumps(manifest, allow_nan=False)),
+                rates=self.rates,
+                active=self.active,
+                misses=self.misses,
+                log_coefficients=self.log_coefficients,
+            )
 
     @classmethod
     def load(cls, path):
@@ -284,7 +374,12 @@ class LERPolynomial:
             if manifest.get("format") != "scalerqec.ler-polynomial" or manifest.get("version") != 1:
                 raise ValueError("Unsupported LER polynomial format.")
             return cls(
-                manifest["reference_p"], data["rates"], data["active"], data["misses"], data["log_coefficients"],
-                max_p=manifest["max_p"] if manifest["max_p"] is not None else math.inf, metadata=manifest["metadata"],
+                manifest["reference_p"],
+                data["rates"],
+                data["active"],
+                data["misses"],
+                data["log_coefficients"],
+                max_p=manifest["max_p"] if manifest["max_p"] is not None else math.inf,
+                metadata=manifest["metadata"],
                 covered=manifest.get("covered"),
-            )  # fmt: skip
+            )

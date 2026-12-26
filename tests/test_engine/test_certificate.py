@@ -1,11 +1,13 @@
-"""The Lean side of the Clifford engine: the gate table against Stim; the verified checker against the C++ compiler, against
-Stim's own frame simulator, and against corrupted certificates; and the definitions of quantum mechanics that the theorems
-are about against a state-vector simulation.
+"""The Lean side of the Clifford engine: the gate table against Stim; the verified checker against
+the C++ compiler, against Stim's own frame simulator, and against corrupted certificates; and the
+definitions of quantum mechanics that the theorems are about against a state-vector simulation.
 
-The tests that need the checker are skipped unless `lake build` has run in verified/core."""
+The tests that need the checker are skipped unless `lake build` has run in verified/core.
+"""
 
 import collections
 import functools
+import itertools
 import pathlib
 import random
 import re
@@ -23,7 +25,11 @@ import certify  # noqa: E402
 
 GATES_LEAN = ROOT / "verified" / "core" / "ScalerCore" / "Gates.lean"
 GATES_H = ROOT / "QEPG" / "engine" / "scaler_gates.h"
-UNITARY = sorted(name for name, data in stim.gate_data().items() if data.is_unitary and name not in ("SPP", "SPP_DAG"))
+UNITARY = sorted(
+    name
+    for name, data in stim.gate_data().items()
+    if data.is_unitary and name not in ("SPP", "SPP_DAG")
+)
 
 
 # ---- the gate table ----
@@ -31,8 +37,14 @@ UNITARY = sorted(name for name, data in stim.gate_data().items() if data.is_unit
 
 def lean_table():
     """name -> (qubits, scale, matrix, image, negative), read from the source of Gates.lean."""
-    rows = re.findall(r'⟨"(\w+)", (\d), (\d), (\[\[.*\]\]), (\[[\d, ]+\]), (\d+)⟩', GATES_LEAN.read_text(encoding="utf-8"))
-    return {n: (int(q), int(s), np.array(eval(m, {"I": 1j}), dtype=complex), eval(im), int(neg)) for n, q, s, m, im, neg in rows}
+    rows = re.findall(
+        r'⟨"(\w+)", (\d), (\d), (\[\[.*\]\]), (\[[\d, ]+\]), (\d+)⟩',
+        GATES_LEAN.read_text(encoding="utf-8"),
+    )
+    return {
+        n: (int(q), int(s), np.array(eval(m, {"I": 1j}), dtype=complex), eval(im), int(neg))
+        for n, q, s, m, im, neg in rows
+    }
 
 
 def test_the_table_has_all_of_stims_unitary_gates():
@@ -61,12 +73,18 @@ def test_rows_are_stims_tableaus(name):
 
 
 def test_the_c_header_has_the_same_rows():
-    rows = re.findall(r'\{"(\w+)", (\d), \{(\d+), (\d+), (\d+), (\d+)\}, (\d+)\}', GATES_H.read_text())
+    rows = re.findall(
+        r'\{"(\w+)", (\d), \{(\d+), (\d+), (\d+), (\d+)\}, (\d+)\}', GATES_H.read_text()
+    )
     table = lean_table()
     assert [r[0] for r in rows] == list(table)
     for name, q, *image, negative in rows:
         qubits, _, _, ours, minus = table[name]
-        assert (int(q), [int(x) for x in image], int(negative)) == (qubits, (ours + [0, 0])[:4], minus)
+        assert (int(q), [int(x) for x in image], int(negative)) == (
+            qubits,
+            (ours + [0, 0])[:4],
+            minus,
+        )
 
 
 # ---- the checker ----
@@ -85,13 +103,29 @@ def engine():
 
 
 def test_lean_prints_the_c_header(exe, tmp_path):
-    subprocess.run(["lake", "build", "emit"], cwd=certify.CORE, check=True, stdout=subprocess.DEVNULL)
-    subprocess.run([exe.with_name(exe.name.replace("check", "emit")), "--gates", tmp_path / "gates.h"], check=True)
+    subprocess.run(
+        ["lake", "build", "emit"], cwd=certify.CORE, check=True, stdout=subprocess.DEVNULL
+    )
+    subprocess.run(
+        [exe.with_name(exe.name.replace("check", "emit")), "--gates", tmp_path / "gates.h"],
+        check=True,
+    )
     assert (tmp_path / "gates.h").read_text() == GATES_H.read_text()
 
 
-NOISE_ARGS = {"X_ERROR": 1, "Y_ERROR": 1, "Z_ERROR": 1, "DEPOLARIZE1": 1, "DEPOLARIZE2": 1, "PAULI_CHANNEL_1": 3, "PAULI_CHANNEL_2": 15,
-              "HERALDED_ERASE": 1, "HERALDED_PAULI_CHANNEL_1": 4, "I_ERROR": 1, "II_ERROR": 1}
+NOISE_ARGS = {
+    "X_ERROR": 1,
+    "Y_ERROR": 1,
+    "Z_ERROR": 1,
+    "DEPOLARIZE1": 1,
+    "DEPOLARIZE2": 1,
+    "PAULI_CHANNEL_1": 3,
+    "PAULI_CHANNEL_2": 15,
+    "HERALDED_ERASE": 1,
+    "HERALDED_PAULI_CHANNEL_1": 4,
+    "I_ERROR": 1,
+    "II_ERROR": 1,
+}
 
 
 def random_circuit(seed, qubits=5, length=45):
@@ -99,26 +133,51 @@ def random_circuit(seed, qubits=5, length=45):
     rng = random.Random(seed)
     records = 0  # so far
 
-    def some(k=1):  # targets for one or two applications of a k-qubit gate; a qubit may be used by both
+    # targets for one or two applications of a k-qubit gate; a qubit may be used by both
+    def some(k=1):
         return sum((rng.sample(range(qubits), k) for _ in range(rng.randint(1, 2))), [])
 
     def paulis(invert):
         qs = rng.sample(range(qubits), rng.randint(1, 3))
-        return [("!" if invert and rng.random() < 0.3 else "") + rng.choice("XYZ") + str(q) for q in qs]
+        return [
+            ("!" if invert and rng.random() < 0.3 else "") + rng.choice("XYZ") + str(q) for q in qs
+        ]
 
     def lookbacks(limit):
-        return [f"rec[-{rng.randint(1, records)}]" for _ in range(rng.randint(0, min(limit, records)))]
+        return [
+            f"rec[-{rng.randint(1, records)}]" for _ in range(rng.randint(0, min(limit, records)))
+        ]
 
     def flat(size):
         nonlocal records
         lines = []
         for _ in range(size):
-            kind = rng.choice(["gate"] * 6 + ["noise"] * 3 + ["measure"] * 3 + ["reset", "MPP", "SPP", "chain", "MPAD", "pair", "detector", "observable",
-                                                                                 "feedback", "feedback", "note"])
+            kind = rng.choice(
+                ["gate"] * 6
+                + ["noise"] * 3
+                + ["measure"] * 3
+                + [
+                    "reset",
+                    "MPP",
+                    "SPP",
+                    "chain",
+                    "MPAD",
+                    "pair",
+                    "detector",
+                    "observable",
+                    "feedback",
+                    "feedback",
+                    "note",
+                ]
+            )
             words = None
             if kind == "gate":
                 name = rng.choice(UNITARY)
-                words = [name] + some(stim.gate_data(name).num_qubits if hasattr(stim.gate_data(name), "num_qubits") else len(stim.gate_data(name).tableau))
+                words = [name] + some(
+                    stim.gate_data(name).num_qubits
+                    if hasattr(stim.gate_data(name), "num_qubits")
+                    else len(stim.gate_data(name).tableau)
+                )
             elif kind == "noise":
                 name, n = rng.choice(list(NOISE_ARGS.items()))
                 pair = name in ("DEPOLARIZE2", "PAULI_CHANNEL_2", "II_ERROR")
@@ -126,16 +185,22 @@ def random_circuit(seed, qubits=5, length=45):
                 records += (len(words) - 1) * name.startswith("HERALDED")
             elif kind == "measure":
                 name = rng.choice(["M", "MX", "MY", "MR", "MRX", "MRY"])
-                words = [name + rng.choice(["", "(0.01)"])] + [rng.choice(["", "!"]) + str(q) for q in some()]
+                words = [name + rng.choice(["", "(0.01)"])] + [
+                    rng.choice(["", "!"]) + str(q) for q in some()
+                ]
                 records += len(words) - 1
             elif kind == "reset":
                 words = [rng.choice(["R", "RX", "RY"])] + some()
             elif kind == "pair":
-                words = [rng.choice(["MXX", "MYY", "MZZ"])] + [rng.choice(["", "!"]) + str(q) for q in some(2)]
+                words = [rng.choice(["MXX", "MYY", "MZZ"])] + [
+                    rng.choice(["", "!"]) + str(q) for q in some(2)
+                ]
                 records += (len(words) - 1) // 2
             elif kind in ("MPP", "SPP"):
                 n = rng.randint(1, 2)
-                words = [rng.choice(["SPP", "SPP_DAG"]) if kind == "SPP" else "MPP"] + ["*".join(paulis(True)) for _ in range(n)]
+                words = [rng.choice(["SPP", "SPP_DAG"]) if kind == "SPP" else "MPP"] + [
+                    "*".join(paulis(True)) for _ in range(n)
+                ]
                 records += n * (kind == "MPP")
             elif kind == "chain":
                 lines.append(" ".join(["E(0.1)"] + paulis(False)))
@@ -147,12 +212,20 @@ def random_circuit(seed, qubits=5, length=45):
             elif kind == "detector":
                 words = ["DETECTOR"] + lookbacks(4)
             elif kind == "observable":
-                words = [f"OBSERVABLE_INCLUDE({rng.randint(0, 2)})"] + lookbacks(2) + (paulis(False) if rng.random() < 0.4 else [])
+                words = (
+                    [f"OBSERVABLE_INCLUDE({rng.randint(0, 2)})"]
+                    + lookbacks(2)
+                    + (paulis(False) if rng.random() < 0.4 else [])
+                )
             elif kind == "feedback" and records:
                 bit = rng.choice([f"rec[-{rng.randint(1, records)}]"] * 4 + ["sweep[3]"])
                 name = rng.choice(["CX", "CY", "CZ", "CZ", "XCZ", "YCZ"])
                 sides = [bit, str(rng.randrange(qubits))]
-                words = [name] + (sides[::-1] if name in ("XCZ", "YCZ") or name == "CZ" and rng.random() < 0.5 else sides)
+                words = [name] + (
+                    sides[::-1]
+                    if name in ("XCZ", "YCZ") or name == "CZ" and rng.random() < 0.5
+                    else sides
+                )
             elif kind == "note":
                 words = [rng.choice(["TICK", "SHIFT_COORDS(1, 2)", "QUBIT_COORDS(3) 1"])]
             if words:
@@ -160,19 +233,29 @@ def random_circuit(seed, qubits=5, length=45):
         return lines
 
     lines = flat(length // 3) + [f"REPEAT {rng.randint(1, 3)} {{"] + flat(length // 3) + ["}"]
-    records = stim.Circuit("\n".join(lines)).num_measurements  # the block may have run more than once
+    # the block may have run more than once
+    records = stim.Circuit("\n".join(lines)).num_measurements
     lines += flat(length // 3) + [f"M {' '.join(map(str, range(qubits)))}"]
     records += qubits
-    return stim.Circuit("\n".join(lines + [f"DETECTOR rec[-{k + 1}] rec[-{rng.randint(1, records)}]" for k in range(qubits)]
-                                  + [f"OBSERVABLE_INCLUDE(1) rec[-{rng.randint(1, records)}]"]))
+    return stim.Circuit(
+        "\n".join(
+            lines
+            + [f"DETECTOR rec[-{k + 1}] rec[-{rng.randint(1, records)}]" for k in range(qubits)]
+            + [f"OBSERVABLE_INCLUDE(1) rec[-{rng.randint(1, records)}]"]
+        )
+    )
 
 
 def stim_claims(circuit):
-    """What `_engine.sensitivities` should return, computed by Stim: every fault gets its own instance of the frame simulator."""
+    """What `_engine.sensitivities` should return, computed by Stim: every fault gets its own
+    instance of the frame simulator.
+    """
     whole = ("E", "ELSE_CORRELATED_ERROR", "DETECTOR", "OBSERVABLE_INCLUDE")
 
     def steps():
-        """(name, targets, instruction) for each application of a gate, without the noise of measurements."""
+        """(name, targets, instruction) for each application of a gate, without the noise of
+        measurements.
+        """
         for inst in circuit.flattened():
             name, groups = inst.name, inst.target_groups()
             if name in whole:
@@ -180,7 +263,11 @@ def stim_claims(circuit):
             for g in groups:
                 noisy = stim.gate_data(name).produces_measurements and name not in certify.NOISE
                 targets = stim.target_combined_paulis(g) if name in ("MPP", "SPP", "SPP_DAG") else g
-                yield name, g, stim.CircuitInstruction(name, targets, [] if noisy else inst.gate_args_copy())
+                yield (
+                    name,
+                    g,
+                    stim.CircuitInstruction(name, targets, [] if noisy else inst.gate_args_copy()),
+                )
 
     n, places, faults = circuit.num_qubits, [], []
     anticommuting = {"X": "Z", "Y": "X", "Z": "X"}
@@ -188,7 +275,9 @@ def stim_claims(circuit):
     for simulate in (False, True):  # first find out how many faults there are
         size, serial, atom = max(len(faults), 1), iter(range(10**9)), 0
         if simulate:  # with one more qubit, whose measurements stand for results without a qubit
-            sim = stim.FlipSimulator(batch_size=size, num_qubits=n + 1, disable_stabilizer_randomization=True)
+            sim = stim.FlipSimulator(
+                batch_size=size, num_qubits=n + 1, disable_stabilizer_randomization=True
+            )
 
         def error(k, factors):
             for p, q in factors if simulate else ():
@@ -223,7 +312,8 @@ def stim_claims(circuit):
             factors = [(t.pauli_type if name == "MPP" else basis, t.value) for t in group]
             if name == "MPAD" or name in certify.NOISE:
                 inst, factors = stim.CircuitInstruction("M", [n]), [("Z", n)]
-            if data.produces_measurements:  # flip the result only: an error before, undone afterwards
+            # flip the result only: an error before, undone afterwards
+            if data.produces_measurements:
                 flipper = [(anticommuting[factors[0][0]], factors[0][1])]
                 k = fault("rec", flipper)
             if simulate:
@@ -232,7 +322,8 @@ def stim_claims(circuit):
                 error(k, flipper)
                 if factors != [("Z", n)]:
                     fault("coin", factors)
-            if data.is_reset:  # Stim keeps the part of a frame that stabilizes the reset qubit; we drop it
+            # Stim keeps the part of a frame that stabilizes the reset qubit; we drop it
+            if data.is_reset:
                 if simulate:
                     xs, zs, *_ = sim.to_numpy(output_xs=True, output_zs=True)
                     for p, table in ("X", xs), ("Z", zs):
@@ -242,9 +333,15 @@ def stim_claims(circuit):
                 fault("coin", factors)
 
     flips = np.concatenate([sim.get_detector_flips(), sim.get_observable_flips()])
-    sets = {kind: [np.flatnonzero(flips[:, k]).tolist() for k, f in enumerate(faults) if f == kind] for kind in ("x", "z", "rec", "coin")}
+    sets = {
+        kind: [np.flatnonzero(flips[:, k]).tolist() for k, f in enumerate(faults) if f == kind]
+        for kind in ("x", "z", "rec", "coin")
+    }
     sets["coin"] = [list(s) for s in sorted({tuple(s) for s in sets["coin"] if s})]
-    claims = {"atom": np.array([a for a, _ in places], dtype=np.uint32), "qubit": np.array([q for _, q in places], dtype=np.uint32)}
+    claims = {
+        "atom": np.array([a for a, _ in places], dtype=np.uint32),
+        "qubit": np.array([q for _, q in places], dtype=np.uint32),
+    }
     for kind, s in sets.items():
         claims[kind + "_start"] = np.cumsum([0] + [len(x) for x in s])
         claims[kind + "_bits"] = np.array([i for x in s for i in x], dtype=np.uint32)
@@ -256,12 +353,27 @@ def accept(exe, circuit, claims):
     assert ok, f"{message}\n{circuit}"
 
 
-@pytest.mark.parametrize("task,distance", [("repetition_code:memory", 5), ("surface_code:rotated_memory_x", 3), ("surface_code:rotated_memory_z", 5),
-                                           ("surface_code:unrotated_memory_x", 3), ("surface_code:unrotated_memory_z", 3),
-                                           ("color_code:memory_xyz", 5)])
+@pytest.mark.parametrize(
+    "task,distance",
+    [
+        ("repetition_code:memory", 5),
+        ("surface_code:rotated_memory_x", 3),
+        ("surface_code:rotated_memory_z", 5),
+        ("surface_code:unrotated_memory_x", 3),
+        ("surface_code:unrotated_memory_z", 3),
+        ("color_code:memory_xyz", 5),
+    ],
+)
 def test_compiler_is_right_on_stims_code_circuits(exe, engine, task, distance):
-    circuit = stim.Circuit.generated(task, distance=distance, rounds=4, after_clifford_depolarization=0.001, before_round_data_depolarization=0.001,
-                                     before_measure_flip_probability=0.001, after_reset_flip_probability=0.001)
+    circuit = stim.Circuit.generated(
+        task,
+        distance=distance,
+        rounds=4,
+        after_clifford_depolarization=0.001,
+        before_round_data_depolarization=0.001,
+        before_measure_flip_probability=0.001,
+        after_reset_flip_probability=0.001,
+    )
     accept(exe, circuit, engine.sensitivities(str(circuit)))
     if distance == 3:
         accept(exe, circuit, stim_claims(circuit))
@@ -269,7 +381,9 @@ def test_compiler_is_right_on_stims_code_circuits(exe, engine, task, distance):
 
 @pytest.mark.parametrize("seed", range(40))
 def test_random_circuits(exe, engine, seed):
-    """The compiler's claims and Stim's are both accepted: Lean's frame simulation, Stim's, and the C++ compiler agree."""
+    """The compiler's claims and Stim's are both accepted: Lean's frame simulation, Stim's, and the
+    C++ compiler agree.
+    """
     circuit = random_circuit(seed)
     accept(exe, circuit, engine.sensitivities(str(circuit)))
     accept(exe, circuit, stim_claims(circuit))
@@ -277,7 +391,7 @@ def test_random_circuits(exe, engine, seed):
 
 def test_random_circuits_use_everything():
     used = {inst.name for seed in range(40) for inst in random_circuit(seed).flattened()}
-    assert used | {"SHIFT_COORDS", "REPEAT"} >= {name for name in stim.gate_data()} - {"MPAD"} and "MPAD" in used
+    assert used | {"SHIFT_COORDS", "REPEAT"} >= set(stim.gate_data()) - {"MPAD"} and "MPAD" in used
 
 
 def test_strange_products(exe, engine):
@@ -295,7 +409,9 @@ def test_strange_products(exe, engine):
 
 
 def test_large_surface_code(exe, engine):
-    circuit = stim.Circuit.generated("surface_code:rotated_memory_x", distance=11, rounds=11, after_clifford_depolarization=0.001)
+    circuit = stim.Circuit.generated(
+        "surface_code:rotated_memory_x", distance=11, rounds=11, after_clifford_depolarization=0.001
+    )
     accept(exe, circuit, engine.sensitivities(str(circuit)))
 
 
@@ -309,18 +425,37 @@ def test_wrong_claims_are_refused(exe, engine, seed):
     claimed = [k for k, line in enumerate(lines) if line.split()[0] in ("site", "result")]
     for k in rng.sample(claimed, 12):
         words = lines[k].split()
-        colon = rng.choice([i for i, w in enumerate(words) if w == ":"])  # the set behind this colon
+        # the set behind this colon
+        colon = rng.choice([i for i, w in enumerate(words) if w == ":"])
         end = next((i for i in range(colon + 1, len(words)) if words[i] == ":"), len(words))
-        s = {int(w) for w in words[colon + 1:end]} ^ {rng.randrange(outputs)}  # add or remove one output
-        wrong = " ".join(words[:colon + 1] + [str(i) for i in sorted(s)] + words[end:])
-        ok, message = certify.run_checker(exe, lines[:k] + [wrong] + lines[k + 1:])
+        # add or remove one output
+        s = {int(w) for w in words[colon + 1 : end]} ^ {rng.randrange(outputs)}
+        wrong = " ".join(words[: colon + 1] + [str(i) for i in sorted(s)] + words[end:])
+        ok, message = certify.run_checker(exe, lines[:k] + [wrong] + lines[k + 1 :])
         assert not ok and message.startswith(f"refused, line {k + 1}: "), message
 
 
 def test_other_corruptions_are_refused(exe):
     """A small certificate written by hand, and what must not be accepted instead."""
-    good = ["R Z0", "R X1", "CX 1 0", "site 0 : 0 :", "site 1 : 0 1 : 2", "M Z0 Z1", "result : 0 1", "IF 1 X0", "M X1", "result : 2",
-            "DETECTOR 2", "M - Z0", "result : 1", "DETECTOR 1", "OBSERVABLE 0 2", "coin : 1", "coin : 2"]
+    good = [
+        "R Z0",
+        "R X1",
+        "CX 1 0",
+        "site 0 : 0 :",
+        "site 1 : 0 1 : 2",
+        "M Z0 Z1",
+        "result : 0 1",
+        "IF 1 X0",
+        "M X1",
+        "result : 2",
+        "DETECTOR 2",
+        "M - Z0",
+        "result : 1",
+        "DETECTOR 1",
+        "OBSERVABLE 0 2",
+        "coin : 1",
+        "coin : 2",
+    ]
     ok, message = certify.run_checker(exe, good)
     assert ok, message
 
@@ -350,42 +485,105 @@ def test_other_corruptions_are_refused(exe):
     assert refused(["result :"])  # no result yet
 
 
-@pytest.mark.parametrize("line", ["", " ", "CX 1", "H 1 2", "H", "CX 1 2 3", "NOPE 1", "h 1", "H -1", "H 1_0", "H 99999999999", "H 16777216", "M 1", "M W1", "R",
-                                  "R X1 X2", "PAD 2", "site 1 : 2", "site : 1 : 2", "result 1", "coin 1", "coin : 16777216", "DETECTOR x", "OBSERVABLE",
-                                  "OBSERVABLE 16777216", "# comment", "H  1"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "",
+        " ",
+        "CX 1",
+        "H 1 2",
+        "H",
+        "CX 1 2 3",
+        "NOPE 1",
+        "h 1",
+        "H -1",
+        "H 1_0",
+        "H 99999999999",
+        "H 16777216",
+        "M 1",
+        "M W1",
+        "R",
+        "R X1 X2",
+        "PAD 2",
+        "site 1 : 2",
+        "site : 1 : 2",
+        "result 1",
+        "coin 1",
+        "coin : 16777216",
+        "DETECTOR x",
+        "OBSERVABLE",
+        "OBSERVABLE 16777216",
+        "# comment",
+        "H  1",
+    ],
+)
 def test_malformed_certificates(exe, line):
     ok, message = certify.run_checker(exe, ["R Z0", line, "R Z1"])
     assert not ok and message.startswith("malformed certificate, line 2")
 
 
 def test_disagreement_about_the_circuit_is_noticed(engine):
-    """Translation compares the noise locations and the number of results with Stim's view of the circuit."""
+    """Translation compares the noise locations and the number of results with Stim's view of the
+    circuit.
+    """
     circuit = stim.Circuit("X_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1]")
-    for other in ("X_ERROR(0.1) 1 0\nM 0 1", "X_ERROR(0.1) 0\nM 0 1", "X_ERROR(0.1) 0 1 1\nM 0 1", "X_ERROR(0.1) 0 1\nM 0", "X_ERROR(0.1) 0 1\nM 0 1 1"):
+    for other in (
+        "X_ERROR(0.1) 1 0\nM 0 1",
+        "X_ERROR(0.1) 0\nM 0 1",
+        "X_ERROR(0.1) 0 1 1\nM 0 1",
+        "X_ERROR(0.1) 0 1\nM 0",
+        "X_ERROR(0.1) 0 1\nM 0 1 1",
+    ):
         with pytest.raises(ValueError):
             certify.certificate(circuit, engine.sensitivities(other))
 
 
 def test_the_script(exe, engine, tmp_path):
     (tmp_path / "c.stim").write_text("REPEAT 3 {\nX_ERROR(0.1) 0\nMR 0\nDETECTOR rec[-1]\n}\n")
-    p = subprocess.run([sys.executable, certify.__file__, tmp_path / "c.stim", "-o", tmp_path / "c.txt"], capture_output=True, text=True)
+    p = subprocess.run(
+        [sys.executable, certify.__file__, tmp_path / "c.stim", "-o", tmp_path / "c.txt"],
+        capture_output=True,
+        text=True,
+    )
     assert (p.returncode, p.stdout.splitlines(), p.stderr) == (
-        0, ["what faults flip: ok: 15 lines (3 noise locations, 3 measurement results, 0 gauge sets)", "fault table: ok: 3 columns with the rates of the noise",
-            "samplers: ok: two chunks of 1024 shots are, bit for bit, those that the theorems are about"], "")
-    assert (tmp_path / "c.txt").read_text().splitlines()[:5] == ["site 0 : 0 :", "M Z0", "result : 0", "R Z0", "DETECTOR 1"]
+        0,
+        [
+            "what faults flip: ok: 15 lines (3 noise locations, 3 measurement results, 0 gauge "
+            "sets)",
+            "fault table: ok: 3 columns with the rates of the noise",
+            "samplers: ok: two chunks of 1024 shots are, bit for bit, those that the theorems are "
+            "about",
+        ],
+        "",
+    )
+    assert (tmp_path / "c.txt").read_text().splitlines()[:5] == [
+        "site 0 : 0 :",
+        "M Z0",
+        "result : 0",
+        "R Z0",
+        "DETECTOR 1",
+    ]
 
 
-def test_the_script_names_the_instruction_of_a_wrong_claim(exe, engine, tmp_path, monkeypatch, capsys):
+def test_the_script_names_the_instruction_of_a_wrong_claim(
+    exe, engine, tmp_path, monkeypatch, capsys
+):
     text = "R 0\nH 0\nMX 0\nDETECTOR rec[-1]"
     (tmp_path / "c.stim").write_text(text)
-    wrong = engine.sensitivities(text) | {"rec_start": np.array([0, 0]), "rec_bits": np.array([], dtype=np.uint32)}
+    wrong = engine.sensitivities(text) | {
+        "rec_start": np.array([0, 0]),
+        "rec_bits": np.array([], dtype=np.uint32),
+    }
     monkeypatch.setattr(engine, "sensitivities", lambda _: wrong)
     monkeypatch.setattr(sys, "argv", ["certify.py", str(tmp_path / "c.stim")])
     with pytest.raises(SystemExit) as end:
         certify.main()
     assert end.value.code == 1
     assert capsys.readouterr().out.splitlines() == [
-        "what faults flip: refused, line 4: the result recorded last flips the outputs [0], but the claim is []", "that line comes from: MX 0"]
+        "what faults flip: refused, line 4: the result recorded last flips the outputs [0], but "
+        "the claim is []",
+        "that line comes from: MX 0",
+    ]
 
 
 def test_the_script_notices_a_wrong_fault_table(exe, engine, tmp_path, monkeypatch, capsys):
@@ -400,11 +598,16 @@ def test_the_script_notices_a_wrong_fault_table(exe, engine, tmp_path, monkeypat
     assert end.value.code == 1
     assert capsys.readouterr().out.splitlines() == [
         "what faults flip: ok: 5 lines (1 noise locations, 1 measurement results, 0 gauge sets)",
-        "fault table: wrong for 1 sets of outputs, such as a fault of Y_ERROR(0.1): rate 0 instead of 0.111571775657"]
+        "fault table: wrong for 1 sets of outputs, such as a fault of Y_ERROR(0.1): rate 0 "
+        "instead of 0.111571775657",
+    ]
 
 
 def test_the_script_says_what_it_cannot_judge(exe, engine, tmp_path, monkeypatch, capsys):
-    (tmp_path / "c.stim").write_text("R 0 1\nH 0\nCX 0 1\nDEPOLARIZE1(0.9) 0\nMXX 0 1\nMZZ 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]")
+    (tmp_path / "c.stim").write_text(
+        "R 0 1\nH 0\nCX 0 1\nDEPOLARIZE1(0.9) 0\nMXX 0 1\nMZZ 0 1\nDETECTOR rec[-1]\nDETECTOR "
+        "rec[-2]"
+    )
     monkeypatch.setattr(sys, "argv", ["certify.py", str(tmp_path / "c.stim")])
     with pytest.raises(SystemExit) as end:
         certify.main()
@@ -413,25 +616,34 @@ def test_the_script_says_what_it_cannot_judge(exe, engine, tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("function", ["sampler_pattern", "render_pattern"])
-def test_the_script_notices_samplers_that_do_something_else(exe, engine, tmp_path, monkeypatch, capsys, function):
+def test_the_script_notices_samplers_that_do_something_else(
+    exe, engine, tmp_path, monkeypatch, capsys, function
+):
     """Here one of the two samplers and the function in its theorem differ by a bit."""
     monkeypatch.syspath_prepend(certify.CORE.parent / "prob")
     import pattern
 
     rows = getattr(pattern, function)
     monkeypatch.setattr(pattern, function, lambda *given: [row & ~1 for row in rows(*given)])
-    (tmp_path / "c.stim").write_text("R 0 1\nX_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]")
+    (tmp_path / "c.stim").write_text(
+        "R 0 1\nX_ERROR(0.1) 0 1\nM 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]"
+    )
     monkeypatch.setattr(sys, "argv", ["certify.py", str(tmp_path / "c.stim")])
     with pytest.raises(SystemExit) as end:
         certify.main()
     assert end.value.code == 1
     assert capsys.readouterr().out.splitlines()[1:] == [
-        "fault table: ok: 2 columns with the rates of the noise", "samplers: wrong: the samplers do not give the shots that the theorems are about"]
+        "fault table: ok: 2 columns with the rates of the noise",
+        "samplers: wrong: the samplers do not give the shots that the theorems are about",
+    ]
 
 
 def test_circuits_that_make_no_sense_have_no_weights(exe, tmp_path):
     (tmp_path / "c.txt").write_text("H 2\n", newline="\n")
-    codes = [subprocess.run([exe, "--weights", n, tmp_path / "c.txt"], capture_output=True).returncode for n in ("3", "2", "x")]
+    codes = [
+        subprocess.run([exe, "--weights", n, tmp_path / "c.txt"], capture_output=True).returncode
+        for n in ("3", "2", "x")
+    ]
     assert codes == [0, 1, 2]
 
 
@@ -439,41 +651,61 @@ def test_circuits_that_make_no_sense_have_no_weights(exe, tmp_path):
 
 
 def small_circuit(seed):
-    """A random circuit on three qubits with at most 2^12 courses of events. The quantum part of the proofs excludes observables
-    that include Pauli operators."""
+    """A random circuit on three qubits with at most 2^12 courses of events.
+
+    The quantum part of the proofs excludes observables that include Pauli operators.
+    """
     while True:
         circuit = stim.Circuit()
         for inst in random_circuit(seed, qubits=3, length=18).flattened():
-            if not (inst.name == "OBSERVABLE_INCLUDE" and any(t.is_x_target or t.is_y_target or t.is_z_target for t in inst.targets_copy())):
+            if not (
+                inst.name == "OBSERVABLE_INCLUDE"
+                and any(
+                    t.is_x_target or t.is_y_target or t.is_z_target for t in inst.targets_copy()
+                )
+            ):
                 circuit.append(inst)
-        resets = sum(len(inst.targets_copy()) for inst in circuit if stim.gate_data(inst.name).is_reset)
+        resets = sum(
+            len(inst.targets_copy()) for inst in circuit if stim.gate_data(inst.name).is_reset
+        )
         if circuit.num_measurements + resets <= 12:
             return circuit
         seed += 1000
 
 
 def state_vector_simulation(circuit):
-    """{(results that are 1, outputs that are 1): probability} for the circuit without its noise, with Stim's unitary matrices."""
+    """{(results that are 1, outputs that are 1): probability} for the circuit without its noise,
+    with Stim's unitary matrices.
+    """
     size = 2**circuit.num_qubits
 
     def on(qubits, small):
-        """The matrix `small` acts on these qubits; the first one is the low bit of its row and column numbers."""
+        """The matrix `small` acts on these qubits; the first one is the low bit of its row and
+        column numbers.
+        """
         big = np.zeros((size, size), dtype=complex)
         for column in range(size):
             for r in range(len(small)):
                 row = column
                 for k, q in enumerate(qubits):
                     row = row & ~(1 << q) | (r >> k & 1) << q
-                big[row, column] = small[r][sum((column >> q & 1) << k for k, q in enumerate(qubits))]
+                big[row, column] = small[r][
+                    sum((column >> q & 1) << k for k, q in enumerate(qubits))
+                ]
         return big
 
     def pauli(factors):
-        return functools.reduce(np.matmul, [on([q], stim.gate_data(p).unitary_matrix) for p, q in factors], np.eye(size))
+        return functools.reduce(
+            np.matmul, [on([q], stim.gate_data(p).unitary_matrix) for p, q in factors], np.eye(size)
+        )
 
-    branches = [(np.eye(size)[0], (), frozenset())]  # state (its length squared is the probability), results, outputs that are 1
+    # state (its length squared is the probability), results, outputs that are 1
+    branches = [(np.eye(size)[0], (), frozenset())]
 
     def split(P, flip=0, correction=None):
-        """Measure P, and either append the result (inverted if `flip`) or, in a reset, correct the state if it is -1."""
+        """Measure P, and either append the result (inverted if `flip`) or, in a reset, correct the
+        state if it is -1.
+        """
         nonlocal branches
         new = []
         for psi, results, outputs in branches:
@@ -490,25 +722,39 @@ def state_vector_simulation(circuit):
 
     def apply(U, condition=lambda results: True):
         nonlocal branches
-        branches = [(U @ psi if condition(results) else psi, results, outputs) for psi, results, outputs in branches]
+        branches = [
+            (U @ psi if condition(results) else psi, results, outputs)
+            for psi, results, outputs in branches
+        ]
 
     def output(i, records):
         nonlocal branches
-        branches = [(psi, results, outputs ^ {i} if sum(results[r] for r in records) % 2 else outputs) for psi, results, outputs in branches]
+        branches = [
+            (psi, results, outputs ^ {i} if sum(results[r] for r in records) % 2 else outputs)
+            for psi, results, outputs in branches
+        ]
 
     detector = 0
     for inst in circuit.flattened():
         name, args = inst.name, inst.gate_args_copy()
         if name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
-            output(detector if name == "DETECTOR" else circuit.num_detectors + int(args[0]), [t.value for t in inst.targets_copy()])
+            output(
+                detector if name == "DETECTOR" else circuit.num_detectors + int(args[0]),
+                [t.value for t in inst.targets_copy()],
+            )
             detector += name == "DETECTOR"
             continue
-        if name in certify.NOTHING_HAPPENS or name in certify.NOISE and not name.startswith("HERALDED"):
+        if (
+            name in certify.NOTHING_HAPPENS
+            or name in certify.NOISE
+            and not name.startswith("HERALDED")
+        ):
             continue
         for group in inst.target_groups():
             q = [t.value for t in group]
             flip = sum(t.is_inverted_result_target for t in group) % 2
-            basis = name[-1] if name[-1] in "XY" else "Z"  # of M, MX, MY, MR, MRX, MRY, R, RX, RY, MXX, MYY, MZZ
+            # of M, MX, MY, MR, MRX, MRY, R, RX, RY, MXX, MYY, MZZ
+            basis = name[-1] if name[-1] in "XY" else "Z"
             if name.startswith("HERALDED"):
                 record(0)
             elif name == "MPAD":
@@ -517,18 +763,29 @@ def state_vector_simulation(circuit):
                 split(pauli([(t.pauli_type, t.value) for t in group]), flip)
             elif name in ("SPP", "SPP_DAG"):  # a phase i or -i for the eigenvalue -1
                 P = (-1) ** flip * pauli([(t.pauli_type, t.value) for t in group])
-                apply((np.eye(size) + P) / 2 + (1j if name == "SPP" else -1j) * (np.eye(size) - P) / 2)
+                apply(
+                    (np.eye(size) + P) / 2 + (1j if name == "SPP" else -1j) * (np.eye(size) - P) / 2
+                )
             elif name in ("M", "MX", "MY", "MR", "MRX", "MRY", "MXX", "MYY", "MZZ"):
                 split(pauli([(basis, x) for x in q]), flip)
                 if name.startswith("MR"):
-                    split(pauli([(basis, q[0])]), correction=pauli([("Z" if basis == "X" else "X", q[0])]))
+                    split(
+                        pauli([(basis, q[0])]),
+                        correction=pauli([("Z" if basis == "X" else "X", q[0])]),
+                    )
             elif name in ("R", "RX", "RY"):
-                split(pauli([(basis, q[0])]), correction=pauli([("Z" if basis == "X" else "X", q[0])]))
-            elif any(not t.is_qubit_target for t in group):  # a Pauli gate that a result or a sweep bit controls; sweep bits are 0
+                split(
+                    pauli([(basis, q[0])]), correction=pauli([("Z" if basis == "X" else "X", q[0])])
+                )
+            # a Pauli gate that a result or a sweep bit controls; sweep bits are 0
+            elif any(not t.is_qubit_target for t in group):
                 target = {"CX": "X", "XCZ": "X", "CY": "Y", "YCZ": "Y", "CZ": "Z"}[name]
                 for t in group:
                     if t.is_measurement_record_target:
-                        apply(pauli([(target, x.value) for x in group if x.is_qubit_target]), lambda results: results[t.value])
+                        apply(
+                            pauli([(target, x.value) for x in group if x.is_qubit_target]),
+                            lambda results: results[t.value],
+                        )
             else:
                 apply(on(q, stim.gate_data(name).unitary_matrix))
 
@@ -539,17 +796,25 @@ def state_vector_simulation(circuit):
 
 
 def compare_quantum_mechanics(exe, engine, folder, circuit):
-    """What Lean calls quantum mechanics is quantum mechanics; and the outputs are uniform over what the compiler's coins generate.
-    (Stim's matrices have single precision.)"""
+    """What Lean calls quantum mechanics is quantum mechanics; and the outputs are uniform over what
+    the compiler's coins generate. (Stim's matrices have single precision.)
+    """
     law = state_vector_simulation(circuit)
 
     lines = [line for line, _ in certify.translate(circuit) if isinstance(line, str)]
     (folder / "circuit.txt").write_text("".join(line + "\n" for line in lines), newline="\n")
-    p = subprocess.run([exe, "--weights", str(circuit.num_qubits), folder / "circuit.txt"], capture_output=True, text=True, check=True)
+    p = subprocess.run(
+        [exe, "--weights", str(circuit.num_qubits), folder / "circuit.txt"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     lean = collections.Counter()
     for line in p.stdout.splitlines():
         weight, results, outputs = line.split(":")
-        lean[frozenset(map(int, results.split())), frozenset(map(int, outputs.split()))] += int(weight)
+        lean[frozenset(map(int, results.split())), frozenset(map(int, outputs.split()))] += int(
+            weight
+        )
     total = sum(lean.values())
     assert lean.keys() == law.keys()
     assert all(lean[event] / total == pytest.approx(law[event], rel=1e-5) for event in law)
@@ -560,7 +825,7 @@ def compare_quantum_mechanics(exe, engine, folder, circuit):
     claims = engine.sensitivities(str(circuit))
     start, bits = claims["coin_start"].tolist(), claims["coin_bits"].tolist()
     possible = {next(iter(probability))}
-    for a, b in zip(start, start[1:]):
+    for a, b in itertools.pairwise(start):
         possible |= {o ^ frozenset(bits[a:b]) for o in possible}
     assert probability.keys() == possible
     assert all(w == pytest.approx(1 / len(possible), rel=1e-5) for w in probability.values())

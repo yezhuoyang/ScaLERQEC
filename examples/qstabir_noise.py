@@ -1,10 +1,11 @@
-"""The Steane code with one of the four extraction schemes: logical error rates at three p from one run.
+"""The Steane code with one of the four extraction schemes: logical error rates at three p from one
+run.
 
     python -m examples.qstabir_noise --scheme Flag --output myresults_flag [--mc-shots 50000]
 
-One-qubit gates fail with probability p/5, two-qubit gates with p, measurements with 5p. The decoder is BP+OSD, because
-matching cannot use flags. With --mc-shots the same rates are measured with Stim as well.
-docs/qstabir_noise_and_schemes.md explains the schemes.
+One-qubit gates fail with probability p/5, two-qubit gates with p, measurements with 5p. The decoder
+is BP+OSD, because matching cannot use flags. With --mc-shots the same rates are measured with Stim
+as well. docs/qstabir_noise_and_schemes.md explains the schemes.
 """
 
 import argparse
@@ -43,7 +44,15 @@ def run(scheme, output, *, max_shots=500_000, max_seconds=60, mc_shots=0):
     code.noisemodel = make_noise(P_REF)
     model = LinearNoiseModel.from_stabcode(code)
     decoder = Decoder(model.circuit_at(PS[0]), "bposd")  # one for all p, made for the smallest
-    result = model.sample_until_accuracy(decoder, PS, relative_error=0.25, confidence=0.99, max_shots=max_shots, max_seconds=max_seconds, seed=260927)
+    result = model.sample_until_accuracy(
+        decoder,
+        PS,
+        relative_error=0.25,
+        confidence=0.99,
+        max_shots=max_shots,
+        max_seconds=max_seconds,
+        seed=260927,
+    )
     print(f"{scheme}: {result.status}, {result.shots:,} random shots, {result.seconds:.1f} s")
 
     rows = []
@@ -54,20 +63,41 @@ def run(scheme, output, *, max_shots=500_000, max_seconds=60, mc_shots=0):
             code.noisemodel = make_noise(e.p)
             code.construct_circuit()
             sampler = code.stimcirc.compile_detector_sampler(seed=1)
-            rate = decoder.failures(*sampler.sample(mc_shots, separate_observables=True, bit_packed=True)).mean()
+            rate = decoder.failures(
+                *sampler.sample(mc_shots, separate_observables=True, bit_packed=True)
+            ).mean()
             error = math.sqrt(rate * (1 - rate) / mc_shots)
             rows[-1]["stim"] = {"shots": mc_shots, "ler": rate, "standard_error": error}
             text += f"  Stim: {rate:.3e} +- {error:.1e}"
         print(text)
 
     output.mkdir(parents=True, exist_ok=True)
-    numbers = {"code": "[[7,1,3]] Steane, two rounds, Z memory", "scheme": scheme, "reference_p": P_REF}
-    numbers |= {
-        key: getattr(result, key) for key in ("status", "reason", "confidence", "relative_error", "shots", "exact_faults", "exact_histories", "seconds")
+    numbers = {
+        "code": "[[7,1,3]] Steane, two rounds, Z memory",
+        "scheme": scheme,
+        "reference_p": P_REF,
     }
-    (output / "results.json").write_text(json.dumps(numbers | {"estimates": rows}, indent=2), encoding="utf-8")
+    numbers |= {
+        key: getattr(result, key)
+        for key in (
+            "status",
+            "reason",
+            "confidence",
+            "relative_error",
+            "shots",
+            "exact_faults",
+            "exact_histories",
+            "seconds",
+        )
+    }
+    (output / "results.json").write_text(
+        json.dumps(numbers | {"estimates": rows}, indent=2), encoding="utf-8"
+    )
     model.circuit.to_file(output / "circuit_at_reference.stim")
-    with (output / "memory.qstabir").open("w", encoding="utf-8") as file, contextlib.redirect_stdout(file):
+    with (
+        (output / "memory.qstabir").open("w", encoding="utf-8") as file,
+        contextlib.redirect_stdout(file),
+    ):
         code.show_IR()
     if result.converged:
         result.to_polynomial().save(output / "ler_polynomial.npz")
@@ -75,11 +105,21 @@ def run(scheme, output, *, max_shots=500_000, max_seconds=60, mc_shots=0):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--scheme", choices=["Standard", "Flag", "Shor", "Knill"], default="Standard")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--scheme", choices=["Standard", "Flag", "Shor", "Knill"], default="Standard"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-shots", type=int, default=500_000)
     parser.add_argument("--max-seconds", type=float, default=60)
     parser.add_argument("--mc-shots", type=int, default=0)
     args = parser.parse_args()
-    run(args.scheme, args.output, max_shots=args.max_shots, max_seconds=args.max_seconds, mc_shots=args.mc_shots)
+    run(
+        args.scheme,
+        args.output,
+        max_shots=args.max_shots,
+        max_seconds=args.max_seconds,
+        mc_shots=args.mc_shots,
+    )

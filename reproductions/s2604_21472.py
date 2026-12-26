@@ -1,7 +1,9 @@
-"""LightStim (Fang et al. 2026): a memory of the surface code that is not rotated, and injection of a state into the rotated one.
+"""LightStim (Fang et al. 2026): a memory of the surface code that is not rotated, and injection of
+a state into the rotated one.
 
-The noise is that of Stim's surface codes: once per round every data qubit is depolarized, and gates, resets and measurements have errors, but no
-qubit fails while it waits for others. The checks of X are measured with Hadamard gates on the ancillas, which fail, too.
+The noise is that of Stim's surface codes: once per round every data qubit is depolarized, and
+gates, resets and measurements have errors, but no qubit fails while it waits for others. The checks
+of X are measured with Hadamard gates on the ancillas, which fail, too.
 """
 
 import numpy as np
@@ -11,7 +13,10 @@ from compare import Item, Ours, Study
 from scalerqec import Program, codes, logical_error_rate
 
 # The data qubits at which a check looks in the steps 1 to 6, seen from its ancilla
-PLANAR = {"X": [None, None, (0, 1), (0, -1), (-1, 0), (1, 0)], "Z": [(-1, 0), (1, 0), (0, 1), (0, -1), None, None]}
+PLANAR = {
+    "X": [None, None, (0, 1), (0, -1), (-1, 0), (1, 0)],
+    "Z": [(-1, 0), (1, 0), (0, 1), (0, -1), None, None],
+}
 ROTATED = {"X": [(1, 1), (-1, 1), (1, -1), (-1, -1)], "Z": [(1, 1), (1, -1), (-1, 1), (-1, -1)]}
 
 
@@ -38,7 +43,9 @@ def planar(d):
 
 
 def rotated(d):
-    """The rotated code, with X checks on two qubits at y = 0 and y = 2 d, and Z checks on two qubits at x = 0 and x = 2 d."""
+    """The rotated code, with X checks on two qubits at y = 0 and y = 2 d, and Z checks on two
+    qubits at x = 0 and x = 2 d.
+    """
     data = [(2 * i + 1, 2 * j + 1) for i in range(d) for j in range(d)]
     checks = []
     for x in range(0, 2 * d + 1, 2):
@@ -50,21 +57,43 @@ def rotated(d):
 
 
 def circuit_level(circuit, data, p, perfect_end=False):
-    """The noise. Everything but the data qubits is an ancilla. Its RX and MX stand for a reset or a measurement and a Hadamard gate."""
+    """The noise.
+
+    Everything but the data qubits is an ancilla. Its RX and MX stand for a reset or a measurement
+    and a Hadamard gate.
+    """
     circuit, data = circuit.flattened(), {int(q) for q in data}
     noisy, start = stim.Circuit(), False
-    last = max(i for i, op in enumerate(circuit) if op.name[0] == "M" and op.targets_copy()[0].value not in data)
+    last = max(
+        i
+        for i, op in enumerate(circuit)
+        if op.name[0] == "M" and op.targets_copy()[0].value not in data
+    )
     for i, op in enumerate(circuit):
-        name, targets = op.name, [t.value for t in op.targets_copy()] if op.name in stim.gate_data() else []
+        name, targets = (
+            op.name,
+            [t.value for t in op.targets_copy()] if op.name in stim.gate_data() else [],
+        )
         if name == "TICK" and start:  # the ancillas are ready: a round begins
             noisy.append("DEPOLARIZE1", sorted(data), p)
             start = False
-        if (perfect_end and i > last) or not targets or name in ("QUBIT_COORDS", "DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS"):
+        if (
+            (perfect_end and i > last)
+            or not targets
+            or name in ("QUBIT_COORDS", "DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS")
+        ):
             noisy.append(op)
         elif name[0] in "RM":
             for mine in ([q for q in targets if q in data], [q for q in targets if q not in data]):
                 if mine:
-                    turned, flip = name[-1] == "X" and mine[0] not in data, "Z_ERROR" if name[-1] == "X" else "Y_ERROR" if name[-1] == "Y" else "X_ERROR"
+                    turned, flip = (
+                        name[-1] == "X" and mine[0] not in data,
+                        "Z_ERROR"
+                        if name[-1] == "X"
+                        else "Y_ERROR"
+                        if name[-1] == "Y"
+                        else "X_ERROR",
+                    )
                     flip = "X_ERROR" if name[-1] == "Y" else flip
                     if name[0] == "M":
                         if turned:
@@ -78,7 +107,11 @@ def circuit_level(circuit, data, p, perfect_end=False):
                         start = start or mine[0] not in data
         else:
             noisy.append(op)
-            noisy.append("DEPOLARIZE2" if stim.gate_data(name).is_two_qubit_gate else "DEPOLARIZE1", targets, p)
+            noisy.append(
+                "DEPOLARIZE2" if stim.gate_data(name).is_two_qubit_gate else "DEPOLARIZE1",
+                targets,
+                p,
+            )
     return noisy
 
 
@@ -91,7 +124,9 @@ def memory(basis, d, p):
 
 
 def injection(place, state, d, p):
-    """One physical qubit begins in the state, the others in 0 or + so that this is the logical state. Any detector of the two rounds discards the shot."""
+    """One physical qubit begins in the state, the others in 0 or + so that this is the logical
+    state. Any detector of the two rounds discards the shot.
+    """
     data, code = rotated(d)
 
     def letter(x, y):
@@ -112,14 +147,25 @@ def injection(place, state, d, p):
 
 def injected(place, state, d, p, rel_err=0.02, seconds=60, workers=1, seed=0):
     circuit, discard = injection(place, state, d, p)
-    answer = logical_error_rate(circuit, postselect=discard, rel_err=rel_err, seconds=seconds, workers=workers, seed=seed)
+    answer = logical_error_rate(
+        circuit, postselect=discard, rel_err=rel_err, seconds=seconds, workers=workers, seed=seed
+    )
     return Ours(answer.ler, answer.low, answer.high, answer.method)
 
 
 def kept(place, state, d, p, seed=0, **_):
     circuit, discard = injection(place, state, d, p)
     shots = 2_000_000
-    n = sum(int((~circuit.compile_detector_sampler(seed=seed + i).sample(shots // 10)[:, discard].any(axis=1)).sum()) for i in range(10))
+    n = sum(
+        int(
+            (
+                ~circuit.compile_detector_sampler(seed=seed + i)
+                .sample(shots // 10)[:, discard]
+                .any(axis=1)
+            ).sum()
+        )
+        for i in range(10)
+    )
     share = n / shots
     error = 1.96 * (share * (1 - share) / shots) ** 0.5
     return Ours(share, share - error, share + error, "monte_carlo")

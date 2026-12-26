@@ -1,4 +1,6 @@
-"""Worker processes, started from scripts as people write them: without `if __name__ == "__main__":`."""
+"""Worker processes, started from scripts as people write them: without `if __name__ ==
+"__main__":`.
+"""
 
 import multiprocessing
 import os
@@ -16,7 +18,8 @@ from scalerqec.rare import Experiment, monte_carlo
 
 from .small import repetition
 
-# Monte Carlo judges its first batches itself. 1000 failures of a code with 24 detectors are enough work to need the others.
+# Monte Carlo judges its first batches itself. 1000 failures of a code with 24 detectors are enough
+# work to need the others.
 SCRIPT = """
 import pymatching, stim
 from scalerqec import rare
@@ -39,17 +42,26 @@ def many(detectors):
 def run(tmp_path, work):
     script = tmp_path / "script.py"
     script.write_text(SCRIPT + work, encoding="utf-8")
-    return subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=300)
+    return subprocess.run(
+        [sys.executable, str(script)], capture_output=True, text=True, timeout=300
+    )
 
 
 def test_a_script_needs_no_guard(tmp_path):
-    done = run(tmp_path, "print(rare.monte_carlo(rare.Experiment(circuit, workers=2), failures=1000).ler > 0)")
+    done = run(
+        tmp_path,
+        "print(rare.monte_carlo(rare.Experiment(circuit, workers=2), failures=1000).ler > 0)",
+    )
     assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == ["the", "script", "runs", "True"]  # once, not once more in every worker
+    # once, not once more in every worker
+    assert done.stdout.split() == ["the", "script", "runs", "True"]
 
 
 def error(done):
-    """The last message of the script. Python may warn of semaphores after it, if a worker has died."""
+    """The last message of the script.
+
+    Python may warn of semaphores after it, if a worker has died.
+    """
     assert done.returncode, done.stdout
     return [line for line in done.stderr.split("\n") if line.startswith("RuntimeError: ")][-1]
 
@@ -57,7 +69,10 @@ def error(done):
 @pytest.mark.parametrize("guard", [True, False])
 @pytest.mark.parametrize("mine", ["Mine", "postselect=many"])
 def test_a_decoder_or_a_condition_from_the_script_needs_one(tmp_path, mine, guard):
-    work = f"print(rare.monte_carlo(rare.Experiment(circuit, {mine}, workers=2), failures=1000).ler > 0)"
+    work = (
+        f"print(rare.monte_carlo(rare.Experiment(circuit, {mine}, workers=2), failures=1000).ler > "
+        "0)"
+    )
     done = run(tmp_path, f'if __name__ == "__main__":\n    {work}' if guard else work)
     if guard:
         assert done.returncode == 0 and "True" in done.stdout, done.stderr
@@ -66,7 +81,9 @@ def test_a_decoder_or_a_condition_from_the_script_needs_one(tmp_path, mine, guar
 
 
 def test_a_worker_that_dies_is_not_blamed_on_the_guard_alone(tmp_path):
-    """A decoder ends its process while it works, as compiled ones do after a bad access to memory, and the script has its guard."""
+    """A decoder ends its process while it works, as compiled ones do after a bad access to memory,
+    and the script has its guard.
+    """
     script = """
 class Dies(Mine):
     def decode_batch(self, detectors):
@@ -78,12 +95,25 @@ if __name__ == "__main__":
     rare.monte_carlo(rare.Experiment(circuit, Dies, workers=2), failures=1000)
 """
     done = run(tmp_path, "import os, sys\n" + script)
-    assert "a worker process could not start, or ended while it worked, as if the memory was full" in error(done)
+    assert (
+        "a worker process could not start, or ended while it worked, as if the memory was full"
+        in error(done)
+    )
 
 
-@pytest.mark.parametrize("mine, said", [("", "a worker process ended before its work was done"), ("Mine, ", 'put its work under `if __name__ == "__main__":`')])
+@pytest.mark.parametrize(
+    "mine, said",
+    [
+        ("", "a worker process ended before its work was done"),
+        ("Mine, ", 'put its work under `if __name__ == "__main__":`'),
+    ],
+)
 def test_nobody_waits_for_a_worker_that_dies_before_it_reads(tmp_path, mine, said):
-    """The circuit is larger than a pipe. Without a home, Python ends at once. With the decoder of the script, the worker ends when it imports the script."""
+    """The circuit is larger than a pipe.
+
+    Without a home, Python ends at once. With the decoder of the script, the worker ends when it
+    imports the script.
+    """
     script = f"""
 large = stim.Circuit.generated("surface_code:rotated_memory_z", distance=5, rounds=60, after_clifford_depolarization=0.004).flattened()
 experiment = rare.Experiment(large, {mine}workers=2)
@@ -97,7 +127,10 @@ rare.monte_carlo(experiment, failures=1000)
 
 
 def test_every_worker_gets_a_state_that_is_larger_than_the_pipe(tmp_path):
-    """All of them start at the same time. One that waits for its state for ever would not end with the pool."""
+    """All of them start at the same time.
+
+    One that waits for its state for ever would not end with the pool.
+    """
     script = """
 import time
 from scalerqec.rare import workers
@@ -108,15 +141,23 @@ if __name__ == "__main__":
         print([job.result() for job in jobs] == [None] * 10)
 """
     done = run(tmp_path, script)
-    assert done.returncode == 0 and "True" in done.stdout and "_hand_over" not in done.stderr, done.stderr
+    assert done.returncode == 0 and "True" in done.stdout and "_hand_over" not in done.stderr, (
+        done.stderr
+    )
 
 
 def test_workers_end_when_the_script_is_killed(tmp_path):
-    """Nobody tells them. Each worker opens a connection when it begins to work, and the system closes it when the process ends."""
+    """Nobody tells them.
+
+    Each worker opens a connection when it begins to work, and the system closes it when the process
+    ends.
+    """
     with socket.create_server(("127.0.0.1", 0)) as server:
         server.settimeout(300)
         script = tmp_path / "script.py"
-        script.write_text(SCRIPT + f"""
+        script.write_text(
+            SCRIPT
+            + f"""
 import multiprocessing, os, socket
 
 class Connected(Mine):
@@ -129,7 +170,9 @@ class Connected(Mine):
 
 if __name__ == "__main__":
     rare.monte_carlo(rare.Experiment(circuit, Connected, workers=2), failures=10**9)
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         with subprocess.Popen([sys.executable, str(script)]) as process:
             try:
                 workers = [server.accept()[0] for _ in range(2)]
@@ -151,9 +194,14 @@ if __name__ == "__main__":
 
 
 def test_ctrl_c_ends_the_jobs_and_not_the_workers(tmp_path):
-    """It reaches all processes of a terminal, as "interrupt" does in a notebook on Linux. Here they have a terminal of their own."""
+    """It reaches all processes of a terminal, as "interrupt" does in a notebook on Linux.
+
+    Here they have a terminal of their own.
+    """
     script = tmp_path / "script.py"
-    script.write_text(SCRIPT + """
+    script.write_text(
+        SCRIPT
+        + """
 import ctypes, os, signal, threading, time
 
 def nap(experiment, seconds):
@@ -185,14 +233,25 @@ if __name__ == "__main__":
         interrupted(time.sleep, 600)
         interrupted(lambda: list(experiment.map(nap, [(600,)] * 2)))
         print(set(experiment.map(nap, [(0.1,)] * 4)) <= workers and experiment._pool is pool)
-""", encoding="utf-8")
-    own = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {"start_new_session": True}
-    done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120, **own)
+""",
+        encoding="utf-8",
+    )
+    own = (
+        {"creationflags": subprocess.CREATE_NO_WINDOW}
+        if sys.platform == "win32"
+        else {"start_new_session": True}
+    )
+    done = subprocess.run(
+        [sys.executable, str(script)], capture_output=True, text=True, timeout=120, **own
+    )
     assert done.stdout.split()[-3:] == ["interrupted", "interrupted", "True"] and not done.stderr
 
 
 def test_workers_that_have_ended_are_replaced():
-    """Ctrl+C ends them if they are just starting. The next call must not say that the memory is full."""
+    """Ctrl+C ends them if they are just starting.
+
+    The next call must not say that the memory is full.
+    """
     others = multiprocessing.active_children()
     with Experiment(repetition(5, 5, 0.03), workers=2) as experiment:
         first = monte_carlo(experiment, failures=1000)

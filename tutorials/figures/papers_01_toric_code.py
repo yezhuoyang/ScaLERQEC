@@ -12,7 +12,15 @@ def torus(ax, x0, y0):
 
 
 def path(ax, points, color, x0, y0, ls="-", lw=4.2):
-    ax.plot([x0 + a for a, _ in points], [y0 + b for _, b in points], color=color, lw=lw, ls=ls, zorder=2, solid_capstyle="round")
+    ax.plot(
+        [x0 + a for a, _ in points],
+        [y0 + b for _, b in points],
+        color=color,
+        lw=lw,
+        ls=ls,
+        zorder=2,
+        solid_capstyle="round",
+    )
 
 
 def chains():
@@ -22,7 +30,11 @@ def chains():
     for x0, title, corrections in (
         (0, "errors, and what the checks see", []),
         (7, "a good correction", [[(1, 3), (1, 2), (3, 2)]]),
-        (14, "a failure", [[(1, 3), (0, 3)], [(0, 3 - 1), (0, 2)], [(3, 2), (5, 2)], [(0, 2), (0, 3)]]),
+        (
+            14,
+            "a failure",
+            [[(1, 3), (0, 3)], [(0, 3 - 1), (0, 2)], [(3, 2), (5, 2)], [(0, 2), (0, 3)]],
+        ),
     ):
         torus(ax, x0, 0)
         path(ax, error, ORANGE, x0, 0)
@@ -31,9 +43,15 @@ def chains():
         for a, b in defects:
             ax.plot(x0 + a, b, "o", ms=11, color=X, zorder=3)
         ax.text(x0 + 2.4, 5.4, title, ha="center", fontsize=11.5, weight="bold", color=INK)
-    for x, text in ((2.4, "orange: qubits that were flipped\nred: checks that fire, the ends of the chain"),
-                    (9.4, "error and correction (green) form a loop\nthat can shrink to a point: nothing happened"),
-                    (16.4, "the loop goes around the torus\n(right and left side are the same)")):  # fmt: skip
+    for x, text in (
+        (2.4, "orange: qubits that were flipped\nred: checks that fire, the ends of the chain"),
+        (
+            9.4,
+            "error and correction (green) form a loop\nthat can shrink to a point: nothing "
+            "happened",
+        ),
+        (16.4, "the loop goes around the torus\n(right and left side are the same)"),
+    ):
         ax.text(x, -0.95, text, ha="center", va="center", fontsize=9.5, color=GREY)
     save(fig, "papers_01_chains")
 
@@ -55,9 +73,30 @@ def history():
     ax.set_axis_off()
     ax.view_init(16, -62)
     fig.text(0.035, 0.5, "time ↑", fontsize=10.5, color=GREY, va="center")
-    fig.text(0.5, 0.62, "a qubit is flipped between two measurements:\ntwo checks change in space", fontsize=11, color=ORANGE, va="center")
-    fig.text(0.5, 0.42, "a check is measured wrongly once:\nit changes, and changes back in time", fontsize=11, color=GREEN, va="center")
-    fig.text(0.5, 0.24, "red: changes of a check, which matching connects", fontsize=11, color=X, va="center")
+    fig.text(
+        0.5,
+        0.62,
+        "a qubit is flipped between two measurements:\ntwo checks change in space",
+        fontsize=11,
+        color=ORANGE,
+        va="center",
+    )
+    fig.text(
+        0.5,
+        0.42,
+        "a check is measured wrongly once:\nit changes, and changes back in time",
+        fontsize=11,
+        color=GREEN,
+        va="center",
+    )
+    fig.text(
+        0.5,
+        0.24,
+        "red: changes of a check, which matching connects",
+        fontsize=11,
+        color=X,
+        va="center",
+    )
     save(fig, "papers_01_history")
 
 

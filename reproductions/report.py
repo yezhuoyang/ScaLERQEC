@@ -1,4 +1,7 @@
-"""docs/reproductions.md: the table of all papers, from the results. Called by `python reproductions/run.py --report`."""
+"""docs/reproductions.md: the table of all papers, from the results.
+
+Called by `python reproductions/run.py --report`.
+"""
 
 from __future__ import annotations
 
@@ -50,18 +53,37 @@ def write(studies: dict[str, Study]) -> None:
             continue
         papers += 1
         script = f"[{paper}](../reproductions/{script_of(paper).name})"
-        rows.append(f"| **{script}** | **{study.title}**, {study.authors}, {study.journal} | | | | |")
+        rows.append(
+            f"| **{script}** | **{study.title}**, {study.authors}, {study.journal} | | | | |"
+        )
         for item, result, pairs in measured:
             points += len(pairs)
             values = [point["value"] for point, _ in pairs if point["value"] > 0]
             span = f"{min(values):.2g} to {max(values):.2g}" if values else ""
-            ratio = f"{result.ratio:.3f} ({result.low:.3f} to {result.high:.3f})" if math.isfinite(result.ratio) else ""
+            ratio = (
+                f"{result.ratio:.3f} ({result.low:.3f} to {result.high:.3f})"
+                if math.isfinite(result.ratio)
+                else ""
+            )
             rows.append(f"| | {item.name} | {len(pairs)} | {span} | {ratio} | {result.text} |")
-        text = " ".join([study.notes.strip(), *(f"{item.name}: {item.why.strip()}" for item, _, _ in measured if item.why)]).strip()
+        text = " ".join(
+            [
+                study.notes.strip(),
+                *(f"{item.name}: {item.why.strip()}" for item, _, _ in measured if item.why),
+            ]
+        ).strip()
         if text:
             notes.append(f"**{paper}.** {text}\n")
-    table = ["| paper | curve or table | points | published values | ours / published, with 95 % interval | verdict |", "|---|---|---|---|---|---|", *rows, ""]
-    DOCUMENT.write_text(HEAD.format(points=points, papers=papers) + "\n".join([*table, "## Notes", "", *notes]), encoding="utf-8", newline="\n")
+    table = [
+        "| paper | curve or table | points | published values | ours / published, with 95 % "
+        "interval | verdict |",
+        "|---|---|---|---|---|---|",
+        *rows,
+        "",
+    ]
+    DOCUMENT.write_text(
+        HEAD.format(points=points, papers=papers) + "\n".join([*table, "## Notes", "", *notes]),
+        encoding="utf-8",
+        newline="\n",
+    )
     print(f"{DOCUMENT}: {papers} papers, {points} points")
-
-
