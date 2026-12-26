@@ -21,7 +21,12 @@ from scalerqec.QEC.logic import (
     LogicalH,
     LogicalParser,
 )
-from scalerqec.QEC.logicQcompiler import LogicQCompiler, LogicQIRProgram
+from scalerqec.QEC.logicQcompiler import (
+    LogicQCompiler,
+    LogicQIRInstruction,
+    LogicQIRProgram,
+    LogicQIRType,
+)
 from scalerqec.QEC.small import ShorCode, fivequbitCode, steaneCode
 from scalerqec.QEC.surface import SurfaceCode
 
@@ -404,6 +409,13 @@ def test_what_cannot_be_compiled_is_refused(line, error, problem):
     with pytest.raises(error, match=problem) as raised:
         LogicQCompiler().compile(program)
     assert repr(program.instructions[0]) in str(raised.value)
+
+
+def test_an_operation_of_another_kind_is_refused():
+    program = parse(STEANE, "")
+    program.add_instruction(LogicQIRInstruction(LogicQIRType.LOGIC))
+    with pytest.raises(NotImplementedError, match="no operation of LogicQIR"):
+        LogicQCompiler().compile(program)
 
 
 def test_blocks_that_are_no_code_are_refused():

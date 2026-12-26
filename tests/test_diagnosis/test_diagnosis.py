@@ -123,6 +123,8 @@ def test_what_if_refuses(small):
     for wrong in -1.0, np.nan, np.inf:
         with pytest.raises(ValueError, match="must be numbers that are not negative"):
             report.what_if({"gate": wrong})
+    with pytest.raises(TypeError, match="a number, or factors"):
+        report.what_if(["gate"])
     assert "run the changed noise itself" in str(report.what_if(30.0))
 
 
