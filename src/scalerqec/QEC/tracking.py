@@ -157,12 +157,18 @@ def _by_qubit(operators: Iterable[int]) -> dict[int, list[int]]:
 
 
 class Certain(NamedTuple):
-    """Outcomes with a certain sum, and the label of the check that completes it.
-
-    For the value of a check: its age, as for `Known`.
-    """
+    """Outcomes with a certain sum, and the label of the check that completes it."""
 
     records: frozenset[int]
+    label: Any
+
+
+class Check(NamedTuple):
+    """The value of a check: the outcomes whose sum it is (None: nothing tells it yet), the label of
+    the check, and its age, as for `Known`.
+    """
+
+    records: frozenset[int] | None
     label: Any
     age: int = 0
 
@@ -189,8 +195,7 @@ class Tracker:
     when qubits are read.
 
     Attributes:
-        checks: For every check the outcomes that tell its value (None: nothing tells it yet), and a
-            label.
+        checks: For every check what tells its value.
         logic: Operators of logical and reference qubits with a known value.
         told: The same for reference qubits alone: what the outcomes have told about the state at
             the beginning.
@@ -200,7 +205,7 @@ class Tracker:
     """
 
     def __init__(self) -> None:
-        self.checks: dict[int, Certain] = {}
+        self.checks: dict[int, Check] = {}
         self.logic: list[Known] = []
         self.told: list[Known] = []
         self.observables: list[frozenset[int]] = []
@@ -228,7 +233,7 @@ class Tracker:
         """
         self.step += 1
         self.checks |= {
-            operator: Certain(records, label, self.step) for operator, records, label in checks
+            operator: Check(records, label, self.step) for operator, records, label in checks
         }
 
     def prepare(
@@ -291,7 +296,7 @@ class Tracker:
     def measure(
         self,
         operators: Sequence[int],
-        values: Sequence[Iterable[int]],
+        values: Iterable[Iterable[int]],
         labels: Sequence[Any],
         logicals: Sequence[int],
         partly: bool = False,
@@ -304,10 +309,13 @@ class Tracker:
         values = [frozenset(records) for records in values]
         self.step += 1
         new = {
-            operator: Certain(records, label, self.step)
+            operator: Check(records, label, self.step)
             for operator, records, label in zip(operators, values, labels)
         }
-        nearby, found, fresh, news = None, [], [], {}
+        nearby: _Nearby | None = None
+        found: list[Certain] = []
+        fresh: list[int] = []
+        news: dict[int, Any] = {}
         for i, (operator, records, label) in enumerate(zip(operators, values, labels)):
             if operator in self.checks:
                 before = self.checks[operator].records
@@ -329,7 +337,9 @@ class Tracker:
             told = clashes(fresh)
             products = self._commute([x for x in left if told(x.operator)], told)
             left = [x for x in left if not told(x.operator)] + products
-        meaning, rest = clashes(logicals), {}
+        meaning = clashes(logicals)
+        rest: dict[int, Check] = {}
+        lasting: list[Known] = []
         if partly:
             ours, span = reduce(or_, operators, 0), Span(operators)
             ours |= ours >> 1 | ours << 1
@@ -337,10 +347,7 @@ class Tracker:
                 [x for x in left if (not x.operator & ours) == apart] for apart in (True, False)
             )
             part = lambda x: span.reduce(x)[0]
-            lasting, (kept, left) = (
-                [],
-                split(split(others, part)[0] + mine, part) if mine else ([], []),
-            )
+            kept, left = split(split(others, part)[0] + mine, part) if mine else ([], [])
             told = clashes(fresh)
             rest = {
                 x: c
@@ -348,7 +355,7 @@ class Tracker:
                 if c.records is None and x not in new and not told(x)
             }
             rest |= {
-                x.operator: Certain(
+                x.operator: Check(
                     x.records,
                     self.checks[x.operator].label if x.operator in self.checks else None,
                     x.age,
@@ -361,16 +368,14 @@ class Tracker:
             lasting, left = split(left, meaning)
         # what was known may be a product of several checks that are new, each of which is random
         if news and left:
-            nearby, span = (
-                _Nearby({x: Certain(frozenset([i]), None) for i, x in enumerate(operators)}),
-                Span(),
-            )
+            nearby = _Nearby({x: Check(frozenset([i]), None) for i, x in enumerate(operators)})
+            span = Span()
             for operator, before, _ in left:
                 factors = nearby.explain(operator)[1] or frozenset()
-                mine = [i for i in news if i in factors]
-                if mine and span.add(sum(1 << i for i in mine)):
+                random = [i for i in news if i in factors]
+                if random and span.add(sum(1 << i for i in random)):
                     found.append(
-                        Certain(reduce(xor, (values[i] for i in factors), before), news[mine[0]])
+                        Certain(reduce(xor, (values[i] for i in factors), before), news[random[0]])
                     )
         self.checks = new | rest
         self.logic += lasting
@@ -385,7 +390,8 @@ class Tracker:
         """
         self.step += 1
         self._commute([], lambda x: int(clash(x, operator)))
-        span, records_of = Span(), []
+        span = Span()
+        records_of: list[frozenset[int] | None] = []
         for x, some in chain(
             ((x.operator, x.records) for x in self.logic),
             ((x, c.records) for x, c in self.checks.items()),
@@ -393,12 +399,15 @@ class Tracker:
             span.add(x)
             records_of.append(some)
         rest, used = span.reduce(operator)
-        parts = [some for i, some in enumerate(records_of) if used >> i & 1]
         if rest:
             self.logic.append(Known(operator, records, self.step))
-        if rest or None in parts:
             return None
-        return reduce(xor, parts, records)
+        for i, part in enumerate(records_of):
+            if used >> i & 1:
+                if part is None:
+                    return None
+                records = records ^ part
+        return records
 
     def read(
         self,
@@ -427,7 +436,9 @@ class Tracker:
             )
 
         self.step += 1
-        found, hurt, fresh = [], [], set()
+        found: list[Certain] = []
+        hurt: list[Known] = []
+        fresh: set[int] = set()
         before, self.checks = self.checks, {}
 
         def keep(operator: int, records: frozenset[int] | None, label: Any, age: int) -> None:
@@ -436,21 +447,21 @@ class Tracker:
             If nothing is, or if it is known already, the outcomes complete a detector.
             """
             left, now, _ = rest(Known(operator, records or frozenset()))
-            others = self.checks.get(left) if left else Certain(frozenset(), None)
+            others = self.checks.get(left) if left else Check(frozenset(), None)
             if others is None or others.records is None and records is not None:
-                self.checks[left] = Certain(None if records is None else now, label, age)
+                self.checks[left] = Check(None if records is None else now, label, age)
                 if left != operator:
                     fresh.add(left)
-            elif records is not None:
+            elif records is not None and others.records is not None:
                 found.append(Certain(now ^ others.records, label))
                 if left and (age, -len(now)) > (others.age, -len(others.records)):
-                    self.checks[left] = Certain(now, others.label or label, age)
+                    self.checks[left] = Check(now, others.label or label, age)
 
-        for operator, x in before.items():
+        for operator, check in before.items():
             if not told(operator):
-                keep(operator, *x)
-            elif x.records is not None:
-                hurt.append(Known(operator, x.records, x.age))
+                keep(operator, *check)
+            elif check.records is not None:
+                hurt.append(Known(operator, check.records, check.age))
         products = self._commute(hurt, told)
         self.logic = [rest(x) for x in self.logic]
         meaning = clashes(logicals)
@@ -483,13 +494,14 @@ class Tracker:
             factors = {
                 y: self.checks[y] for y in (x, *(y for i, y in enumerate(known) if used >> i & 1))
             }
-            total = reduce(xor, (c.records for c in factors.values()))
+            values = {y: c.records for y, c in factors.items() if c.records is not None}  # all
+            total = reduce(xor, values.values())
             found.append(Certain(total, next((c.label for c in factors.values() if c.label), None)))
             if x not in code:
                 oldest = min(reversed(factors), key=lambda y: factors[y].age)
                 if oldest != x:  # the others tell its value, too
-                    self.checks[oldest] = Certain(
-                        total ^ factors[oldest].records,
+                    self.checks[oldest] = Check(
+                        total ^ values[oldest],
                         factors[oldest].label,
                         min(c.age for y, c in factors.items() if y != oldest),
                     )
@@ -504,7 +516,8 @@ class Tracker:
         their products that do not.
         """
         helpers, products = split(newest_first(hurt), told)
-        clear, others = [], []
+        clear: list[Known] = []
+        others: list[Known] = []
         for x in self.logic:
             (others if told(x.operator) else clear).append(x)
         self.logic = clear + split(helpers + others, told)[1]
@@ -515,7 +528,9 @@ class Tracker:
         what was measured.
         """
         self.logic, trivial = split(self.logic, meaning)
-        nearby = _Nearby(self.checks) if trivial else None
+        if not trivial:
+            return
+        nearby = _Nearby(self.checks)
         for operator, records, _ in trivial:
             if data := operator & ~self.references:
                 known, before = nearby.explain(data)
@@ -526,7 +541,7 @@ class Tracker:
                     )
                 # such as the state of a qubit from the preparation, before the checks were measured
                 if not known:
-                    self.checks[data] = Certain(records, None)
+                    self.checks[data] = Check(records, None)
                     nearby = _Nearby(self.checks)
                 if before is None:
                     continue
@@ -548,7 +563,7 @@ class Tracker:
 class _Nearby:
     """Finds products of checks, close to the operator that they explain."""
 
-    def __init__(self, checks: dict[int, Certain]) -> None:
+    def __init__(self, checks: dict[int, Check]) -> None:
         self.operators, self.records = list(checks), [x.records for x in checks.values()]
         self.at = _by_qubit(self.operators)
 
@@ -556,7 +571,8 @@ class _Nearby:
         """Whether an operator is a product of checks, and the outcomes that tell its value, if they
         are known.
         """
-        span, members = Span(), []
+        span = Span()
+        members: list[int] = []
         ring = self._around([operator], set())
         if any(clash(operator, self.operators[i]) for i in ring):
             return False, None
@@ -567,12 +583,13 @@ class _Nearby:
             members += ring
             rest, used = span.reduce(operator)
             if not rest:
-                parts = [self.records[i] for n, i in enumerate(members) if used >> n & 1]
-                if None in parts:
-                    return True, None
                 total: frozenset[int] = frozenset()
-                for part in parts:
-                    total ^= part
+                for n, i in enumerate(members):
+                    if used >> n & 1:
+                        part = self.records[i]
+                        if part is None:
+                            return True, None
+                        total ^= part
                 return True, total
             ring = self._around([self.operators[i] for i in ring], seen)
             seen.update(ring)
