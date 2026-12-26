@@ -19,6 +19,7 @@
 #include "bposd.hpp"
 #include "compile.hpp"
 #include "leakage.hpp"
+#include "mixer.hpp"
 #include "nearclifford.hpp"
 #include "parallel.hpp"
 #include "sampler.hpp"
@@ -515,6 +516,83 @@ void refuse_walks() {
     require_refusal([&] { ways.shortest(zero, zero, 2, 100, length, number); }, "equal lengths");
 }
 
+// Patterns of bits that come and go, against a plain sum that keeps all bits for ever.
+void exercise_mixer() {
+    const unsigned most = static_cast<unsigned>(below(3) ? 1 + below(9) : 12 + below(5));
+    std::vector<double> plain(size_t{1} << most, 0.0);
+    plain[0] = 1;
+    std::vector<unsigned> open;  // the plain place of every bit of the mixer
+    uint64_t wanted = 0;
+    unsigned used = 0;
+    Mixer mixer(static_cast<unsigned>(below(most + 1))), again;
+    const auto both = [&](const auto& call) { call(mixer); call(again); };
+    while (used < most || below(4)) {
+        const uint64_t what = below(10);
+        if (what < 3 && used < most) {
+            const unsigned count = static_cast<unsigned>(1 + below(most - used));
+            both([&](Mixer& m) { m.grow(count); });
+            for (unsigned i = 0; i < count; i++) open.push_back(used++);
+        } else if (what == 3 && open.size() > 1) {
+            const auto bit = static_cast<unsigned>(below(open.size()));
+            const bool value = below(2);
+            both([&](Mixer& m) { m.close(bit, value); });
+            wanted |= uint64_t{value} << open[bit];
+            for (size_t x = 0; x < plain.size(); x++)
+                if ((x >> open[bit] & 1) != value) plain[x] = 0;
+            open.erase(open.begin() + bit);
+        } else {
+            std::vector<uint64_t> masks(below(12)), places;
+            std::vector<double> odds;
+            for (uint64_t& mask : masks) {
+                mask = below(uint64_t{1} << open.size());
+                places.push_back(0);
+                for (size_t i = 0; i < open.size(); i++) places.back() |= (mask >> i & 1) << open[i];
+                odds.push_back(what < 9 ? static_cast<double>(below(101)) / 100 : 1.0 / static_cast<double>(1 + below(3) + masks.size()));
+            }
+            if (what < 9) {
+                mixer.mix(masks, odds, 1);
+                again.mix(masks, odds, static_cast<unsigned>(2 + below(3)));
+                for (size_t i = 0; i < masks.size(); i++) {
+                    const std::vector<double> old = plain;
+                    for (size_t x = 0; x < plain.size(); x++) plain[x] = (1 - odds[i]) * old[x] + odds[i] * old[x ^ places[i]];
+                }
+            } else {
+                both([&](Mixer& m) { m.choose(masks, odds); });
+                const std::vector<double> old = plain;
+                double rest = 1;
+                for (double q : odds) rest -= q;
+                for (size_t x = 0; x < plain.size(); x++) {
+                    plain[x] = rest * old[x];
+                    for (size_t i = 0; i < masks.size(); i++) plain[x] += odds[i] * old[x ^ places[i]];
+                }
+            }
+        }
+    }
+    require(mixer.values() == again.values(), "mixer: the threads change the probabilities");
+    require(mixer.bits() == open.size() && mixer.values().size() == size_t{1} << open.size(), "mixer: wrong number of bits");
+    for (size_t x = 0; x < mixer.values().size(); x++) {
+        uint64_t place = wanted;
+        for (size_t i = 0; i < open.size(); i++) place |= (uint64_t{x} >> i & 1) << open[i];
+        require(std::abs(mixer.values()[x] - plain[place]) <= 1e-13 * plain[place] + 1e-300, "mixer: wrong probability");
+    }
+}
+
+void refuse_mixer() {
+    Mixer mixer;
+    mixer.grow(2);
+    const std::vector<uint64_t> good{1, 3}, far{4};
+    const std::vector<double> half{0.5, 0.5}, one{0.5}, many{0.7, 0.7};
+    require_refusal([&] { Mixer(Mixer::MOST + 1); }, "too many bits");
+    require_refusal([&] { mixer.grow(Mixer::MOST - 1); }, "too many bits");
+    require_refusal([&] { mixer.grow(~0u); }, "too many bits");
+    require_refusal([&] { mixer.close(2, false); }, "no such bit");
+    require_refusal([&] { mixer.mix(good, one, 1); }, "one probability for every fault");
+    require_refusal([&] { mixer.mix(far, one, 1); }, "does not exist");
+    require_refusal([&] { mixer.choose(good, many); }, "more than 1");
+    for (const double q : {-0.1, 1.1, std::nan("")}) require_refusal([&] { mixer.choose(std::vector<uint64_t>{1}, std::vector<double>{q}); }, "between 0 and 1");
+    require(mixer.values() == std::vector<double>{1, 0, 0, 0}, "mixer: a refusal changes it");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) try {
@@ -523,6 +601,8 @@ int main(int argc, char** argv) try {
     refuse_bposd();
     for (int i = 0; i < 200; i++) exercise_walks();
     refuse_walks();
+    for (int i = 0; i < 400; i++) exercise_mixer();
+    refuse_mixer();
     for (int i = 0; i < 60; i++) exercise(i % 3 ? random_table() : long_table());
     size_t refused = 0, circuits = 0;
     const auto run_all = [&](std::span<const char* const> texts, void (*run)(const std::string&), size_t rounds) {

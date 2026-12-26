@@ -32,6 +32,7 @@ from .inputs import _duration, experiment
 from .rare.chains import chains_of
 from .rare.cross_check import METHODS, _distance
 from .rare.estimate import Z95, AtScale, Estimate, Spectrum, Stratum, gamma_interval, poisson_weights
+from .rare.elimination import Elimination
 from .rare.exact import Exact
 from .rare.experiment import Experiment
 from .rare.min_weight import _kinds
@@ -304,6 +305,7 @@ class _Decision:
         self.experiment, self.rel_err, self.scales, self.seed, self.check = experiment, rel_err, scales, seed, check
         self.said = (*said, *experiment.decoder.warnings)  # this can take seconds for a large code, so it belongs to the preparation
         self.before = experiment.decoder.decoded  # by others, who may have used this experiment already
+        self.staffed = False  # whether the worker processes have been started. An answer without sampling needs none
         self.woke = self.wake()
         self.start, self.runs, self.decided = time.perf_counter(), 0, 0.0
         self.limit = np.inf if seconds is None else seconds
@@ -316,12 +318,18 @@ class _Decision:
         self.plan: dict[str, Candidate] = {}
 
     def wake(self) -> float:
-        """Starts the worker processes, if there are to be any, and shows a first syndrome to every decoder: some compile themselves then. Returns the time for this syndrome."""
-        e = self.experiment
-        deque(e.map(_first_shot, [(0.1,)] * 2 * e.workers if e.workers > 1 else ()), 0)
+        """Shows a first syndrome to the decoder: some compile themselves then. Returns the time for it."""
         start = time.perf_counter()
-        _first_shot(e, 0.0)
+        _first_shot(self.experiment, 0.0)
         return time.perf_counter() - start
+
+    def staff(self) -> None:
+        """Starts the worker processes, if there are to be any, and shows a first syndrome to their decoders. This does not count as time for the answer."""
+        e, start = self.experiment, time.perf_counter()
+        if e.workers > 1 and not self.staffed:
+            deque(e.map(_first_shot, [(0.1,)] * 2 * e.workers), 0)
+            self.start += time.perf_counter() - start
+        self.staffed = True
 
     @property
     def rest(self) -> float:
@@ -348,12 +356,14 @@ class _Decision:
         self.guesses = True
         self.experiment.decoder.forget()
         self.experiment.close()  # its processes still remember
+        self.staffed = False
         self.wake()
         return self.decide("auto")
 
     def decide(self, method: str) -> Answer:
         if method in ("auto", "exact") and not self.guesses and (free := self.free(method == "exact")):
             return free
+        self.staff()
         if method != "auto" and not self.check:
             return self.result(self.run(method, self.limit, self.rel_err, refuse=True), "It was asked for.")
         while not self.pilot(method) and self.seconds < self.limit:
@@ -378,22 +388,20 @@ class _Decision:
             spectrum = Spectrum(0.0, np.array([float(failed)]), np.zeros((1, 1)), np.zeros(1))
             result = Estimate(failed, failed, failed, "exact", 0.0, spectrum=spectrum, strata=(Stratum(0, failed, failed, failed),), max_scale=np.inf)
             return self.result(result, "No fault can change the outcome, so it is always the same.")
-        detectors, bits = int(e.sees.sum()), int(e.sees.sum()) + e.model.num_observables
-        adding = 4e-6 + 2e-8 * np.count_nonzero(e.rates) * len(self.scales)  # seconds for every pattern
-        if not wanted and (not e.cancels or bits > 22 or 2.0**detectors * self.decode_seconds + adding * 2.0**bits > min(0.25 * self.left, 15)):
+        referee = self.referee(wanted)
+        if referee is None:
             return None
-        try:
-            referee = Exact(e, doubt=DOUBT * self.left)
-        except ValueError:
-            if wanted:
-                raise
-            return None
+        detectors = int(e.sees.sum())
         values = [referee.ler(s) for s in self.scales]
         if np.isnan(values).any():
             raise ValueError("the post-selection discards (nearly) every shot, so there is no logical error rate")
         curve = tuple(Estimate(v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales)) for v, s in zip(values, self.scales))
         for r in curve if e.postselect else ():
             r.details["kept"] = referee.acceptance(r.scale)
+        if isinstance(referee, Elimination):
+            result = replace(curve[0], curve=curve, decodes=referee.patterns, seconds=time.perf_counter() - start)
+            return self.result(result, f"Every detector was dropped after the last fault that flips it, so there were never more than {referee.width} of them at the same time, "
+                               "and the probabilities of all their patterns were added up: there is no statistical error.")  # fmt: skip
         result = replace(curve[0], curve=curve, decodes=2**detectors, seconds=time.perf_counter() - start)
         known = np.zeros(0) if e.postselect else Run(e, 0).known(50_000)
         top = longest(e.total_rate, self.scales, known)
@@ -404,6 +412,23 @@ class _Decision:
             result.strata = tuple(Stratum(n, x, x, x, source="exact") for n, x in enumerate(f.tolist()))
         reason = f"All {2**detectors} patterns of the {detectors} detector{'s' * (detectors > 1)} were decoded" if detectors else "No detector matters, so nothing is decoded"
         return self.result(result, reason + ", and the probabilities were added up: there is no statistical error.")
+
+    def referee(self, wanted: bool) -> Exact | Elimination | None:
+        """One of the two exact methods, if the circuit is small enough for it. If nobody has asked for it, it must be quick, too. With post-selection,
+        `Elimination` has less to do. Without it, `Exact` gives f(n), too."""
+        e, limit = self.experiment, np.inf if wanted else min(0.25 * self.left, 15)
+        detectors, bits = int(e.sees.sum()), int(e.sees.sum()) + e.model.num_observables
+        adding = 4e-6 + 2e-8 * np.count_nonzero(e.rates) * len(self.scales)  # seconds for every pattern
+        doubt, small = DOUBT * self.left, e.cancels and bits <= 22
+        if e.postselect or not small:
+            try:
+                referee = Elimination(e, 30 if wanted else 26, doubt)
+                if len(self.scales) * referee.seconds + (referee.patterns * self.decode_seconds if referee.patterns > 1 else 0) < limit:
+                    return referee
+            except ValueError:
+                if wanted and not small:
+                    raise
+        return Exact(e, doubt=doubt) if small and (wanted or 2.0**detectors * self.decode_seconds + adding * 2.0**bits < limit) else None
 
     @cached_property
     def decode_seconds(self) -> float:

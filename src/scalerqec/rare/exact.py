@@ -1,4 +1,4 @@
-"""The exact logical error rate of a circuit with few detectors: the referee for all other methods.
+"""The exact logical error rate of a circuit with few detectors: the referee for all other methods. (`elimination` does it for circuits with many detectors, if they discard shots.)
 
 The output x of a shot (detectors and observables, m bits) is the XOR of independent contributions, so its
 characters E[(-1)^(s.x)] multiply. A column c with rate r contributes exp(r ((-1)^(s.c) - 1)), and a group of
@@ -17,6 +17,7 @@ from typing import Iterator
 
 import numpy as np
 
+from .elimination import Elimination
 from .estimate import Estimate
 from .experiment import Experiment
 
@@ -163,8 +164,10 @@ class Exact:
 def exact(experiment: Experiment) -> Estimate:
     """The exact logical error rate as an Estimate."""
     start, before = time.perf_counter(), experiment.decoder.decoded
-    ler = Exact(experiment).ler()
-    return Estimate(ler, ler, ler, "exact", 0.0, decodes=experiment.decoder.decoded - before, seconds=time.perf_counter() - start)
+    few = experiment.sees.sum() + experiment.table.observables <= 22
+    referee = Exact(experiment) if few else Elimination(experiment)
+    ler, details = referee.ler(), {"kept": referee.acceptance()} if experiment.postselect else {}
+    return Estimate(ler, ler, ler, "exact", 0.0, decodes=experiment.decoder.decoded - before, seconds=time.perf_counter() - start, details=details)
 
 
 def _sign(x: np.ndarray, mask: int) -> np.ndarray:
