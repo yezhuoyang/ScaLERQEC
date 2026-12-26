@@ -948,7 +948,7 @@ def _sweep(
         if rare.any():
             counts[6, n] = np.count_nonzero(~rare[x].any(axis=1))
         survivors, behind = np.count_nonzero(weight), behind + n
-        share = np.log(max(survivors, 0.5) / len(weight)) / k
+        share = np.log(max(float(survivors), 0.5) / len(weight)) / k
         counts[7, n] = len(x)
         counts[8, n - k + 1 : n + 1] = len(x) * share
         if learn:

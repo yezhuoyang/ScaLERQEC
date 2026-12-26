@@ -128,6 +128,7 @@ class Scaler:
             raise ValueError(
                 f"num_subspaces_phase2 must be a positive integer, not {num_subspaces_phase2!r}"
             )
+        self._time_budget: float
         self._error_rate, self._time_budget, self._num_subspaces, self._decoder = (
             float(error_rate),
             float(time_budget),
@@ -456,6 +457,7 @@ class Scaler:
     def _learn(self, run: Answer) -> None:
         """Fit the curve to everything that was measured."""
         e, self._run, distance = self._experiment, run, self._distance
+        assert e is not None  # it has just been measured
         strata = self._strata = Strata.collect(run, self._more.strata if self._more else ())
         self._saturation = 1 - 0.5 ** _observables(e)
         if min(strata.failing, default=0) and not e.postselect:
