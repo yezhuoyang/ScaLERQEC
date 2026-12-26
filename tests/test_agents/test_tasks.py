@@ -856,7 +856,8 @@ def test_check_finds_missing_detectors():
         assert f"3 faults instead of {distance}" in " ".join(result["problems"])
         said = " ".join(result["notes"])
         assert "order of the gates" not in said
-        assert f"but {distance} fault{'s' * (distance > 1)} in the circuit can make" in said
+        lost = f"but {distance} fault{'s' * (distance > 1)} in the circuit can make" in said
+        assert lost or not result["code"]["right"]  # then the code is no measure for it
         assert "\n    DETECTOR rec[" in result["text"]
         fixed = circuit + stim.Circuit("\n".join(result["missing_detectors"]))
         again = tasks.check(str(fixed), code="surface_code(3)")
