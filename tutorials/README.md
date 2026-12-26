@@ -66,7 +66,11 @@ Published points that we could not repeat are not in these notebooks. Every plot
 | 17. [Transversal gates](papers/17_transversal_gates.ipynb) | gates in every round, and a decoder for one observable at a time | [2505.13599](https://arxiv.org/abs/2505.13599) | 3 min |
 | 18. [Magic state factories](papers/18_magic_state_factories.ipynb) | fifteen bad states in, one good state out | [1905.06903](https://arxiv.org/abs/1905.06903) | 1 min |
 | 6. [Magic state cultivation](papers/06_magic_state_cultivation.ipynb) | experiments without a decoder that discard every suspicious shot | [2409.17595](https://arxiv.org/abs/2409.17595) | 1 min |
+| 19. [Exact cultivation](papers/19_exact_cultivation.ipynb) | error rates without sampling, the decision after the escape, and true T gates | [2409.17595](https://arxiv.org/abs/2409.17595), [2609.18922](https://arxiv.org/abs/2609.18922) | 3 min |
 | **Methods** | | | |
 | 14. [Rare events](papers/14_rare_events.ipynb) | splitting, failure spectra, and how to check a number that nobody can count | [1308.6270](https://arxiv.org/abs/1308.6270), [2511.15177](https://arxiv.org/abs/2511.15177) | 4 min |
 
 Notebooks 10, 11 and 13 also need `pip install ldpc`, and notebook 8 a connection to the internet.
+
+More papers are in [reproductions/](../reproductions): one short script for each of them, without explanations. The page
+[Published results, measured again](../docs/reproductions.md) has all their numbers.

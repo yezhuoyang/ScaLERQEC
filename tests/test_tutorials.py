@@ -7,6 +7,7 @@ failure is seen, or if a threshold cannot be fitted.
 import json
 import re
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 
@@ -14,7 +15,7 @@ from .test_package import run
 
 TUTORIALS = Path(__file__).parent.parent / "tutorials"
 NOTEBOOKS = sorted(TUTORIALS.glob("*/*.ipynb"))
-SMALL = {"SECONDS": "1", "SHOTS": "2000"}
+SMALL = {"SECONDS": 1, "SHOTS": 2000}  # at most, for every point
 
 pytestmark = pytest.mark.skipif(not NOTEBOOKS, reason="the tutorials are not part of this copy")
 
@@ -27,6 +28,7 @@ def cells(path: Path, kind: str) -> list[str]:
     return ["".join(cell["source"]) for cell in json.loads(path.read_text(encoding="utf-8"))["cells"] if cell["cell_type"] == kind]
 
 
+@pytest.mark.examples
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=name)
 def test_every_cell_runs(path, tmp_path, monkeypatch):
     import matplotlib
@@ -34,12 +36,17 @@ def test_every_cell_runs(path, tmp_path, monkeypatch):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    blocks = [re.sub(r"^(SECONDS|SHOTS) = [\d_]+", lambda found: f"{found[1]} = {SMALL[found[1]]}", block, flags=re.M) for block in cells(path, "code")]
-    assert any(f"{word} = {value}" in block for word, value in SMALL.items() for block in blocks) or "seconds=" not in "".join(blocks), "no variable SECONDS or SHOTS"
+    word = r"^(SECONDS|SHOTS) = ([\d_]+)"
+    blocks = [re.sub(word, lambda found: f"{found[1]} = {min(SMALL[found[1]], int(found[2]))}", block, flags=re.M) for block in cells(path, "code")]
+    assert re.search(word, "\n".join(blocks), re.M) or "seconds=" not in "".join(blocks), "no variable SECONDS or SHOTS"
     monkeypatch.chdir(tmp_path)
-    with plt.rc_context():
-        run(blocks, tmp_path)
-    plt.close("all")
+    try:
+        with plt.rc_context():
+            run(blocks, tmp_path)
+    except URLError as error:  # one notebook reads circuits that the authors have published
+        pytest.skip(f"needs the network: {error}")
+    finally:
+        plt.close("all")
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=name)
