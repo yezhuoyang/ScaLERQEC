@@ -424,6 +424,7 @@ def test_a_readout_next_to_gates_gives_a_warning():
         "R 0 1 2\nTICK\nM 0\nTICK\nCX 1 2\nTICK\nM 1 2",
         "R 0 1 2\nTICK\nM 0\nCX rec[-1] 2\nTICK\nM 1 2",  # only in software
         "R 0 1 2\nTICK\nCX 1 2\nTICK\nM 0 1\nH 2",  # the last step has no noise of this kind
+        "MPP[ideal] X1*X2\nR 0\nTICK\nCX 0 1\nTICK\nM 0 1 2",  # an ideal operation is no gate
     ]
 
     def heard(model, text):

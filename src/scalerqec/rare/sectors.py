@@ -34,6 +34,7 @@ from typing import Any
 import numpy as np
 
 from .. import _engine
+from ..QEC.tracking import relations as _relations
 from .estimate import NOTHING_SEEN, Estimate, Share, divide, gamma_interval, sensible
 from .experiment import Experiment
 from .orders import MOST, Plan, plan
@@ -1450,22 +1451,6 @@ def _bits(numbers: Iterable[int], size: int) -> np.ndarray:
 
 def _words(number: int, words: int) -> np.ndarray:
     return np.frombuffer(number.to_bytes(8 * words, "little"), np.uint64)
-
-
-def _relations(vectors: Sequence[int]) -> list[int]:
-    """A basis of the sets of vectors that add up to 0, as binary numbers."""
-    basis: list[tuple[int, int, int]] = []
-    found = []
-    for i, vector in enumerate(vectors):
-        which = 1 << i
-        for position, other, names in basis:
-            if vector >> position & 1:
-                vector, which = vector ^ other, which ^ names
-        if vector:
-            basis.append((vector.bit_length() - 1, vector, which))
-        else:
-            found.append(which)
-    return found
 
 
 def _solve(vectors: Iterable[tuple[int, int]], target: int, low: int) -> list[int] | None:

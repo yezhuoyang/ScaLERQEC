@@ -1,6 +1,7 @@
 """Codes that grow, logical operators that are measured with cat states, and T states."""
 
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -302,6 +303,21 @@ def test_what_cannot_be_checked():
 # T states
 
 
+def test_a_t_state_can_grow_before_it_is_checked():
+    """The signs of the small code are set before the growth. The state is still T|+>, and the
+    error of its one physical qubit is all that the whole protocol leaves at low noise.
+    """
+    p = Program()
+    a = p.block(SMALL, "T")
+    with pytest.raises(ValueError, match="measure the checks of q0 first, with p.idle"):
+        p.grow(a, codes.color_code(5))
+    p.idle(2)
+    p.grow(a, codes.color_code(5))
+    p.idle(1)
+    p.postselect("detectors", "end")
+    assert p.flows() == ["1 -> (X+Y)_q0"] and p.circuit().num_observables == 1
+
+
 def test_the_circuit_of_a_t_state():
     """T gates are S gates with a tag.
 
@@ -313,7 +329,7 @@ def test_the_circuit_of_a_t_state():
     gates = [len(line.split()) - 1 for line in text.split("\n") if "[T]" in line]
     # the injection, and one layer before and one after the check of every code
     assert sum(gates) == 1 + 2 * 7 + 2 * 19
-    assert re.search(r"(?m)^C[XZ] rec\[", text) and p.flows() == ["1 -> Y_q0"]
+    assert re.search(r"(?m)^C[XZ] rec\[", text) and p.flows() == ["1 -> (X+Y)_q0"]
     same = Program()
     cultivate(same, (3, 5), "S")
     assert (
@@ -352,8 +368,8 @@ def test_t_states_without_the_right_corrections_are_refused():
     p = Program()
     a, b = p.block(SMALL, "T"), p.block(SMALL, "0")
     p.idle(1)
-    # this is a T state, and Y stands for it, next to another block
-    assert set(p.flows()) == {"1 -> Y_q0", "1 -> Z_q1"}
+    # a T state next to another block
+    assert set(p.flows()) == {"1 -> (X+Y)_q0", "1 -> Z_q1"}
     p.cx(a, b)
     p.idle(1)
     with pytest.raises(ValueError, match="none any more"):
@@ -465,3 +481,19 @@ def test_a_t_state_needs_post_selection():
     assert experiment(p, noise=SD6).model.num_detectors == p.circuit().num_detectors
     p.measure(a, "Z")
     assert not a.magic
+
+
+def test_the_end_that_the_guide_proposes():
+    """docs/cultivation.md: with it, the published circuit has the published error rate."""
+    root = Path(__file__).parents[2]
+    page = (root / "docs" / "cultivation.md").read_text(encoding="utf-8")
+    end = page[page.index("S_DAG[T ideal] 0 3") :].split("```")[0]
+    path = root / "stimprograms" / "cultivation" / "unitary_t_d3_p0.001.stim"
+    circuit = path.read_text(encoding="utf-8")
+    begin, _, own_end = circuit.partition("MPP X0*X3*X7*X10")
+    assert "OBSERVABLE" in own_end
+    answer = logical_error_rate(
+        begin + end, postselect="detectors", method="sectors", seconds=30, seed=1
+    )
+    # the interval is as wide as the time that a slow computer leaves
+    assert answer.low <= 8.98279e-7 <= answer.high and 0.7e-6 < answer.low < answer.ler < 1.2e-6

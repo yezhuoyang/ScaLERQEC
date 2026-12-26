@@ -44,7 +44,9 @@ p.postselect("detectors", "end")          # any detection event discards the sho
 `p.circuit()` has the whole circuit with tags `S[T]` and `S_DAG[T]` for the T gates, so Stim can draw it.
 
 **What is proved.** `grow` is refused unless every logical operator of the old code continues in the new one, for the states that the new qubits have. All detectors come from following each known operator through the
-circuit. And before a program with T gates is used, its true circuit is simulated without noise, with random outcomes of the first checks: no detector and no observable may change.
+circuit, with S in the place of T.
+
+**What is tested.** Before a program with T gates is used, its true circuit is simulated 256 times without noise, with random outcomes of the first checks: no detector and no observable may change.
 
 **Signs.** With T gates, it matters whether a check has the value +1 or −1. So before the first check of the state, Pauli gates that depend on the outcomes set all of them to +1, as `CX rec[-3] 7`. They need no time and have no noise.
 
@@ -108,13 +110,30 @@ Both values are exact, so the ratio is, too, and it grows quickly as the noise g
 
 | p | 0.002 | 0.001 | 0.0005 | 0.0002 | 0.0001 |
 |---|---|---|---|---|---|
-| T / S for d = 3 | 1.9 | 2.6 | 4.0 | | 14.7 |
+| T / S for d = 3 | 1.9 | 2.6 | 4.0 | 8.0 | 14.7 |
 | T / S for d = 5 | 4.9 | 10.8 | 30.2 | 144 | 495 |
 
 Any noise model can be put on such a circuit. In a file, mark the operations that belong to the test and not to the protocol with the tag `ideal`: `MPP[ideal] X0*X1`, `S_DAG[T ideal] 0 1 2`.
 
 **How a circuit of your own should end.** The state has to be tested in a way that is right for T|+⟩. Measuring the logical Y at the end is right for S|+⟩ only. The best end is a second copy of the last check, with all its gates and measurements
-marked `ideal`, and then the checks of the code. A single T gate on the logical operator followed by a measurement is right as well, but it splits errors up in so many ways that the method for T gates refuses circuits with d = 5.
+marked `ideal`, and then the checks of the code. For the published circuit with d = 3 it is
+
+```text
+S_DAG[T ideal] 0 3 7 9 10 12 13
+MPP[ideal] X0*X3*X7*X9*X10*X12*X13
+S[T ideal] 0 3 7 9 10 12 13
+OBSERVABLE_INCLUDE(0) rec[-1]
+MPP[ideal] X0*X3*X7*X10 X3*X7*X9*X12 X7*X10*X12*X13 Z0*Z3*Z7*Z10 Z3*Z7*Z9*Z12 Z7*Z10*Z12*Z13
+DETECTOR rec[-6]
+DETECTOR rec[-5]
+DETECTOR rec[-4]
+DETECTOR rec[-3]
+DETECTOR rec[-2]
+DETECTOR rec[-1]
+```
+
+So the outcome of the logical operator is the observable, and each check of the code is a detector. The call is `logical_error_rate(file, postselect="detectors")`. Use T and T_DAG on the same qubits as the last check of your circuit does.
+A single T gate on the logical operator followed by a measurement is right as well, but it splits errors up in so many ways that for d = 5 the interval stays very wide.
 
 ## The way out
 
@@ -129,9 +148,11 @@ a = cultivate(p, (3,), "S", postselect=False)
 p.postselect("detectors")                 # everything so far: any detection event discards
 p.grow(a, codes.color_code(7))
 p.idle(3, scheme="superdense")            # three rounds in the large code
-p.postselect(gap_below(40))               # and here the decoder must be sure: 40 dB are a factor of 10,000
-answer = logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=30)
+p.postselect(gap_below(20))               # and here the decoder must be sure: 20 dB are a factor of 100
+answer = logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=30, workers=3)
 ```
+
+This gives an error rate of about 1.2e-3 within 10 %. The more sure the decoder must be, the fewer shots fail: the rows from 40 dB on need several minutes.
 
 Instead of growing, the state can also be moved by lattice surgery into a surface code: `b = p.block(codes.surface_code(5), "+")`, `p.surgery("ZZ", a, b, rounds=3)`, `p.measure(a, "X")`. Both work with BP+OSD, the default for
 these circuits. With S gates only, because the decoder needs a Clifford circuit.
@@ -142,7 +163,7 @@ For SD6 at p = 0.001, the whole way from the physical S gate through the color c
 |---|---|---|---|---|
 | nothing after d = 3 | 5.0e-3 | 76.6 % | 1.0e-2 | 76 % |
 | 10 dB | 1.9e-3 | 75.8 % | | |
-| 20 dB | 1.1e-3 | 74.5 % | 1.7e-3 | 71 % |
+| 20 dB | 1.2e-3 | 74.5 % | 1.7e-3 | 71 % |
 | 30 dB | 1.1e-4 [0.9e-4, 1.4e-4] | 68.4 % | | |
 | 40 dB | 2.6e-5 [1.7e-5, 4.1e-5] | 62.4 % | 2.1e-5 [0.7e-5, 4.9e-5] | 52 % |
 | 50 dB | 1.3e-5 [0.6e-5, 2.5e-5] | 57.7 % | | |

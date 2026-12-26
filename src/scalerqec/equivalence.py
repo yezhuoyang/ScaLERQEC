@@ -40,13 +40,17 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import permutations
+from numbers import Integral, Real
 from typing import Any
 
 import numpy as np
 import stim
 
+from .decoding import _random_bit
 from .inputs import experiment
-from .QEC.ldpc import CheckMatrices, _integers
+from .QEC.ldpc import CheckMatrices, _checked, _integers
+from .QEC.tracking import Span
+from .sampling import CircuitLike, clifford_circuit
 
 Fault = tuple[frozenset[int], frozenset[int]]  # detectors, observables
 Model = dict[Fault, float]
@@ -74,11 +78,23 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
     Args:
         a, b: Noisy circuits, detector error models, or anything else that `logical_error_rate`
             accepts.
-        tolerance: Probabilities that differ by less than this factor are equal. Published circuits
-            often have few digits.
+        tolerance: Two probabilities are equal if they differ by at most this share of the larger
+            one. Published circuits often have few digits.
         noise: A noise model for both, if the circuits have none.
+
+    Raises:
+        ValueError: If one of the two has no noise, because then there is no error model to
+            compare, or if it has T gates, other rotations or leakage.
     """
+    if not (isinstance(tolerance, Real) and 0 <= tolerance < 1):
+        raise ValueError(f"tolerance must be a number from 0 to less than 1, not {tolerance!r}")
     first, second = _model(a, noise), _model(b, noise)
+    for name, model in ("first", first), ("second", second):
+        if not model:
+            raise ValueError(
+                f"the {name} circuit has no noise that a detector or an observable sees, so there "
+                "is no error model to compare: pass noise=..., such as SD6NoiseModel(0.001)"
+            )
     sizes = [(len(m), len({d for f, _ in m for d in f})) for m in (first, second)]
     if sizes[0] != sizes[1]:
         return Match(
@@ -91,27 +107,51 @@ def same_experiment(a: Any, b: Any, *, tolerance: float = 1e-6, noise: Any = Non
     exact = [[(f, (classes[p], o)) for (f, o), p in m.items()] for m in (first, second)]
     loose = [[(f, (classes[p], frozenset())) for (f, _), p in m.items()] for m in (first, second)]
     agree = f"the same experiment: {len(first)} mechanisms and {sizes[0][1]} detectors agree"
-    if not (reason := _counted(*exact, classes)):
-        if (found := _search(*exact, {}, {}, lambda _: True)) is not None:
-            return Match(found, agree)
-        reason = (
-            "different: the mechanisms have the same sizes and probabilities, but they are "
-            "connected in another way"
+
+    def near(p: float, q: float) -> bool:
+        """Whether two probabilities are equal. Those of a class can lie in a long chain."""
+        return abs(p - q) <= tolerance * max(p, q)
+
+    rates = _rates(first), _rates(second)
+
+    def fits(renumber: dict[int, int]) -> bool:
+        """Whether the faults on the detectors that have a number already are as likely as their
+        partners. If any order of them is, the sorted one is.
+        """
+        for f, mine in rates[0].items():
+            if f <= renumber.keys():
+                theirs = rates[1].get(frozenset(renumber[d] for d in f), [])
+                if len(mine) != len(theirs) or not all(map(near, mine, theirs)):
+                    return False
+        return True
+
+    def as_likely(renumber: dict[int, int]) -> bool:
+        """The same for all faults, and with their observables."""
+        return all(
+            near(p, second[frozenset(renumber[d] for d in f), o]) for (f, o), p in first.items()
         )
-    if not _counted(*loose, classes):
-        ours, theirs = _flips(first, classes), _flips(second, classes)
-        try:
-            found = _search(*loose, {}, {}, lambda renumber: _equivalent(ours, theirs, renumber))
-        except _UndecidedError:
-            return Match(
-                None,
-                "not decided: too many faults have the same detectors and different observables",
+
+    try:
+        if not (reason := _counted(*exact, classes)):
+            if (found := _search(*exact, {}, {}, fits, _limited(as_likely))) is not None:
+                return Match(found, agree)
+            reason = (
+                "different: the mechanisms have the same sizes and probabilities, but they are "
+                "connected in another way"
             )
-        if found is not None:
-            return Match(
-                found,
-                f"{agree}, and the observables up to products with each other and with detectors",
-            )
+        if not _counted(*loose, classes):
+            ours, theirs = _flips(first, classes), _flips(second, classes)
+            equivalent = _limited(lambda renumber: _equivalent(ours, theirs, renumber, near))
+            if (found := _search(*loose, {}, {}, fits, equivalent)) is not None:
+                return Match(
+                    found,
+                    f"{agree}, and the observables up to products with each other and with "
+                    "detectors",
+                )
+    except _UndecidedError:
+        return Match(
+            None, "not decided: too many numberings of the detectors, or of equal faults, fit"
+        )
     return Match(None, reason)
 
 
@@ -130,40 +170,65 @@ class Verdict:
 
 
 def protects(
-    circuit: stim.Circuit, code: CheckMatrices, qubits: Sequence[int] | None = None
+    circuit: CircuitLike, code: CheckMatrices, qubits: Sequence[int] | None = None
 ) -> Verdict:
     """Does this circuit measure the checks of this code, and are its observables logical operators?
 
     A TICK is good if everything that detectors watch there on the data qubits is a product of X
     checks or of Z checks, and what the observables watch are independent logical operators. The
-    circuit is right if every detector is watched at a good TICK, and if there is one at which the
-    detectors watch all checks. So TICKs are needed after the preparation, between two rounds, and
-    before the last measurement. In the middle of a round no TICK is good.
+    circuit is right if
+
+    * every detector is watched at a good TICK,
+    * at one of them the detectors watch all checks,
+    * at every good TICK they watch all checks that an observable needs there: a logical Z operator
+      needs all Z checks, a logical X operator all X checks, and a logical Y operator both. This
+      finds detectors that are missing in one round, or after the last readout.
+
+    So TICKs are needed after the preparation, between two rounds, and before the last measurement.
+    In the middle of a round no TICK is good.
 
     If the detectors watch only X checks or only Z checks in the whole circuit, these are enough.
     Data qubits may be in a rotated basis, with X and Z exchanged, as in circuits with CZ gates. In
     a stability experiment the observables do not act on the data qubits, and the answer says so.
+    The data qubits have to stay the same: a circuit that moves the state to other ones, such as that
+    of ``scheme="knill"``, is not right in this sense.
 
     Args:
-        circuit: An experiment of any origin, with or without noise.
+        circuit: An experiment of any origin, with or without noise, as a stim.Circuit, a text or a
+            path.
         code: The check matrices, from `scalerqec.codes` or ``CheckMatrices(hx, hz)``.
         qubits: The numbers of the data qubits in the circuit, in the order of the columns. By
             default 0, 1, ..., n - 1.
+
+    Raises:
+        TypeError: If `code` is no ``CheckMatrices``.
+        ValueError: If `qubits` do not fit to the code, or if the circuit has T gates, other
+            rotations or leakage.
     """
-    qubits = range(code.n) if qubits is None else list(qubits)
-    if len(set(qubits)) != code.n:
-        raise ValueError(f"this code has {code.n} data qubits, not {len(set(qubits))}")
+    if not isinstance(code, CheckMatrices):
+        raise TypeError(
+            "protects compares a circuit with a code, such as codes.surface_code(3) or "
+            f"CheckMatrices(hx, hz), not with {type(code).__name__}"
+        )
+    circuit = clifford_circuit(circuit, "protects")
+    hx, hz = _checked(code.hx, code.hz)
+    n = hx.shape[1]
+    qubits = [*range(n)] if qubits is None else [*qubits]
+    if not all(isinstance(q, Integral) and int(q) >= 0 for q in qubits):
+        raise ValueError(
+            f"qubits are the numbers of the data qubits in the circuit, not {qubits!r}"
+        )
+    if len(set(qubits)) != n:
+        raise ValueError(f"this code has {n} data qubits, not {len(set(qubits))}")
     if not circuit.num_observables:
         return Verdict(False, "the circuit has no observable")
-    checks = _integers(code.hx), _integers(code.hz)
-    full = _Span(checks[0]), _Span(checks[1])
+    checks = _integers(hx), _integers(hz)
+    full = Span(checks[0]), Span(checks[1])
     try:
         regions = circuit.detecting_regions()
-    except ValueError as error:
+    except ValueError:
         return Verdict(
-            False,
-            "a detector or an observable is random without noise. Stim says: "
-            f"{str(error).splitlines()[0]}",
+            False, _random_bit(circuit) or "a detector or an observable is random without noise"
         )
     size = max(circuit.num_qubits, max(qubits) + 1)
     found: dict[int, list[tuple[str, bool, stim.PauliString]]] = defaultdict(list)
@@ -180,13 +245,13 @@ def protects(
         bits = np.zeros((2, len(rows), size), bool)
         for row, (_, _, operator) in enumerate(rows):
             bits[0, row, : len(operator)], bits[1, row, : len(operator)] = operator.to_numpy()
-        xs, zs = (_integers(part[:, list(qubits)]) for part in bits)
+        xs, zs = (_integers(part[:, qubits]) for part in bits)
         watched[tick] = [
             (name, final, (x, z)) for (name, final, _), x, z in zip(rows, xs, zs) if x | z
         ]
 
-    # the ranks of X and Z checks, and of logical X and Z operators
-    good: dict[int, list[list[int]]] = {}
+    # the ranks of X and Z checks, and the numbers of logical X, Z and Y operators
+    good: dict[int, tuple[list[int], list[int]]] = {}
     seen: set[str] = set()  # the detectors that are watched at a good TICK
     nearly = -1, ""  # how far the best of the other TICKs is right, and what is wrong there
     data = {*qubits}
@@ -197,14 +262,14 @@ def protects(
         for op in _instructions(circuit)
     )
     for tick, rows in watched.items():
-        for turned in _frames(rows, code.n) if rotated else (0,):
+        for turned in _frames(rows, n) if rotated else (0,):
             here = [
                 (name, final, (x ^ ((x ^ z) & turned), z ^ ((x ^ z) & turned)))
                 for name, final, (x, z) in rows
             ]
-            number, wrong, *ranks = _compare(here, checks, full)
+            number, wrong, ranks, logical = _compare(here, checks, full, n)
             if not wrong:
-                good[tick] = ranks
+                good[tick] = ranks, logical
                 seen |= {name for name, *_ in rows}
                 break
             nearly = max(nearly, (number, f"{wrong} (at TICK {tick})"), key=lambda x: x[0])
@@ -212,7 +277,7 @@ def protects(
         return Verdict(False, nearly[1])
     used = [i for i in (0, 1) if any(ranks[i] for ranks, _ in good.values())]
     most = max(good, key=lambda t: (sum(good[t][0]), -abs(2 * t - circuit.num_ticks)), default=None)
-    if not used:
+    if most is None or not used:
         return Verdict(False, "no detector sees an error of a data qubit between two TICKs")
     ranks, logical = good[most]
     for i in used:
@@ -222,9 +287,21 @@ def protects(
                 f"at no TICK the detectors watch all {'XZ'[i]} checks: at TICK {most} only "
                 f"{ranks[i]} of {full[i].rank} independent ones",
             )
+    for tick, (some, (*single, both)) in sorted(good.items()):
+        for i in (0, 1):
+            if some[i] < full[i].rank and single[i] + both:
+                return Verdict(
+                    False,
+                    f"at TICK {tick} the detectors watch only {some[i]} of {full[i].rank} "
+                    f"independent {'XZ'[i]} checks, and an observable needs all of them there: is "
+                    "a DETECTOR missing?",
+                )
     what = " and ".join(f"all {len(checks[i])} {'XZ'[i]} checks" for i in used)
+    k = n - full[0].rank - full[1].rank
     operators = " and ".join(
-        f"{n} logical {x} operator{'s' * (n > 1)}" for x, n in zip("XZ", logical) if n
+        f"{number}{f' of {k}' * (number < k)} logical {x} operator{'s' * (k > 1)}"
+        for x, number in zip("XZY", logical)
+        if number
     )
     return Verdict(
         True,
@@ -275,65 +352,48 @@ def _frames(rows: list[_Watched], n: int) -> Iterable[int]:
 
 
 def _compare(
-    rows: list[_Watched], checks: tuple[list[int], list[int]], full: tuple[_Span, _Span]
+    rows: list[_Watched], checks: tuple[list[int], list[int]], full: tuple[Span, Span], n: int
 ) -> tuple[int, str, list[int], list[int]]:
-    """How many rows are right, what is wrong with the next one, and the ranks of the checks that
-    are watched and of the logical operators.
+    """How many rows are right, what is wrong with the next one, the ranks of the X and Z checks
+    that are watched, and the numbers of logical X, Z and Y operators.
     """
-    seen, logical = (_Span(), _Span()), (_Span(), _Span())
-    wrong = ""
-    for number, (name, final, parts) in enumerate(rows):  # noqa: B007 (used below)
-        kinds = [i for i in (0, 1) if parts[i]]
+    seen, logical, kinds = (Span(), Span()), Span(), [0, 0, 0]
+    for number, (name, final, parts) in enumerate(rows):
+        ranks = [s.rank for s in seen]
         if final:
-            i = kinds[0]
-            commutes = all((parts[i] & c).bit_count() % 2 == 0 for c in checks[1 - i])
-            if len(kinds) > 1 or not commutes or not logical[i].add(full[i].reduce(parts[i])):
+            # an operator times a check is as good as the operator itself
+            x, z = (span.reduce(part)[0] for span, part in zip(full, parts))
+            commutes = all(
+                (part & c).bit_count() % 2 == 0
+                for part, others in ((x, checks[1]), (z, checks[0]))
+                for c in others
+            )
+            if not commutes or not logical.add(x | z << n):
                 wrong = f"{name} watches no logical operator, or a product of others"
-        elif any(seen[i].add(parts[i]) and full[i].reduce(parts[i]) for i in kinds):
+                return number, wrong, ranks, kinds
+            kinds[2 if x and z else 0 if x else 1] += 1
+        elif any(span.add(part) and f.reduce(part)[0] for span, f, part in zip(seen, full, parts)):
             wrong = f"{name} watches an operator that is no product of checks"
-        if wrong:
-            break
-    return number, wrong, [s.rank for s in seen], [s.rank for s in logical]
-
-
-class _Span:
-    """Vectors over two values as integers."""
-
-    def __init__(self, vectors: Iterable[int] = ()) -> None:
-        self.pivots: dict[int, int] = {}
-        for v in vectors:
-            self.add(v)
-
-    @property
-    def rank(self) -> int:
-        return len(self.pivots)
-
-    def reduce(self, v: int) -> int:
-        """What is left of v. Vectors that differ by one of the span leave the same."""
-        todo = v
-        while todo:
-            size = todo.bit_length()
-            other = self.pivots.get(size, 0)
-            v, todo = v ^ other, todo ^ (other or 1 << (size - 1))
-        return v
-
-    def add(self, v: int) -> bool:
-        v = self.reduce(v)
-        if v:
-            self.pivots[v.bit_length()] = v
-        return v > 0
+            return number, wrong, ranks, kinds
+    return len(rows), "", [s.rank for s in seen], kinds
 
 
 def _model(source: Any, noise: Any) -> Model:
     """All faults with an effect. Faults with the same effect are one."""
+    name = "same_experiment"
+    if isinstance(source, stim.Circuit):  # refused before anything is prepared
+        source = clifford_circuit(source, name)
     if isinstance(source, stim.DetectorErrorModel):
         dem = source
     elif isinstance(source, stim.Circuit) and noise is None:
         dem = source.detector_error_model(approximate_disjoint_errors=True)
     else:
         e = experiment(source, noise=noise)
-        dem = stim.Circuit(e.text).detector_error_model(approximate_disjoint_errors=True)
-        e.close()
+        try:
+            circuit = clifford_circuit(e.text, name)
+        finally:
+            e.close()
+        dem = circuit.detector_error_model(approximate_disjoint_errors=True)
     model: dict[Fault, float] = defaultdict(float)
     for op in dem.flattened():
         if op.type == "error" and (p := op.args_copy()[0]) > 0:
@@ -372,60 +432,87 @@ def _counted(a: Faults, b: Faults, classes: dict[float, int]) -> str:
     return ""
 
 
-MOST_CHOICES = 1000  # of partners for faults with equal detectors
+MOST_CHOICES = 1000  # of partners for faults with equal detectors, and of whole numberings
 
 
 class _UndecidedError(Exception):
-    pass
+    """There are too many choices to try them all."""
 
 
-Flips = dict[tuple[frozenset[int], int], list[frozenset[int]]]
+def _limited(accept: Callable[[dict[int, int]], bool]) -> Callable[[dict[int, int]], bool]:
+    """The same function, which gives up after MOST_CHOICES numberings that are not accepted."""
+    tried = 0
+
+    def limited(renumber: dict[int, int]) -> bool:
+        nonlocal tried
+        if (tried := tried + 1) > MOST_CHOICES:
+            raise _UndecidedError
+        return accept(renumber)
+
+    return limited
+
+
+def _rates(model: Model) -> dict[frozenset[int], list[float]]:
+    """The probabilities of the faults on every set of detectors, in rising order."""
+    found: dict[frozenset[int], list[float]] = defaultdict(list)
+    for (f, _), p in model.items():
+        found[f].append(p)
+    return {f: sorted(rates) for f, rates in found.items()}
+
+
+Flips = dict[tuple[frozenset[int], int], list[tuple[frozenset[int], float]]]
 
 
 def _flips(model: Model, classes: dict[float, int]) -> Flips:
-    """The observables that faults with these detectors and this class of probability flip."""
+    """The observables that faults with these detectors and this class of probability flip, and
+    their probabilities.
+    """
     found: Flips = defaultdict(list)
     for (f, o), p in model.items():
-        found[f, classes[p]].append(o)
+        found[f, classes[p]].append((o, p))
     return found
 
 
-def _equivalent(ours: Flips, theirs: Flips, renumber: dict[int, int]) -> bool:
+def _equivalent(
+    ours: Flips, theirs: Flips, renumber: dict[int, int], near: Callable[[float, float], bool]
+) -> bool:
     """Whether every observable of either model is a sum of observables and detectors of the other,
-    with these partners.
+    with these partners. `near` says whether two probabilities are equal.
     """
     size = 1 + max(
-        (o for m in (ours, theirs) for flips in m.values() for x in flips for o in x), default=0
+        (o for m in (ours, theirs) for flips in m.values() for x, _ in flips for o in x), default=0
     )
 
     def bits(numbers: Iterable[int], shift: int) -> int:
         return sum(1 << (shift + n) for n in numbers)
 
-    def right(span: _Span) -> bool:
+    def right(span: Span) -> bool:
         """No sum of faults that no detector sees changes the observables of one model only."""
-        rest = [v for length, v in span.pivots.items() if length <= 2 * size]
+        rest = [v for v in span.basis() if v.bit_length() <= 2 * size]
         return all(
-            _Span(part).rank == len(rest)
+            Span(part).rank == len(rest)
             for part in ([v >> size for v in rest], [v & ((1 << size) - 1) for v in rest])
         )
 
     # A fault is a vector: its observables in the second model, those in the first one, and its
     # detectors.
-    single, several = _Span(), []
-    for (f, p), mine in ours.items():
-        partners = theirs[frozenset(renumber[d] for d in f), p]
-        first, second = (
-            [bits(o, size) | bits(f, 2 * size) for o in mine],
-            [bits(o, 0) for o in partners],
-        )
+    single: Span = Span()
+    several: list[tuple[list[tuple[int, float]], list[tuple[int, float]]]] = []
+    for (f, kind), mine in ours.items():
+        partners = theirs[frozenset(renumber[d] for d in f), kind]
+        first = [(bits(o, size) | bits(f, 2 * size), p) for o, p in mine]
+        second = [(bits(o, 0), p) for o, p in partners]
         if len(mine) == 1:
-            single.add(first[0] | second[0])
+            ((a, p),), ((b, q),) = first, second
+            if not near(p, q):
+                return False
+            single.add(a | b)
         # faults with equal detectors and probabilities, of which any can be the partner of any
         else:
             several.append((first, second))
     tried = 0
 
-    def extends(span: _Span, number: int) -> bool:
+    def extends(span: Span, number: int) -> bool:
         nonlocal tried
         if not right(span):
             return False
@@ -435,12 +522,10 @@ def _equivalent(ours: Flips, theirs: Flips, renumber: dict[int, int]) -> bool:
         for order in permutations(second):
             if (tried := tried + 1) > MOST_CHOICES:
                 raise _UndecidedError
-            more = _Span()
-            more.pivots = dict(span.pivots)
-            for a, b in zip(first, order):
-                more.add(a | b)
-            if extends(more, number + 1):
-                return True
+            if all(near(p, q) for (_, p), (_, q) in zip(first, order)):
+                more = Span([*span.basis(), *(a | b for (a, _), (b, _) in zip(first, order))])
+                if extends(more, number + 1):
+                    return True
         return False
 
     return extends(single, 0)
@@ -476,9 +561,12 @@ def _search(
     b: Faults,
     fixed_a: dict[int, int],
     fixed_b: dict[int, int],
+    fits: Callable[[dict[int, int]], bool],
     accept: Callable[[dict[int, int]], bool],
 ) -> dict[int, int] | None:
-    """A renumbering that turns a into b and is accepted."""
+    """A renumbering that turns a into b and is accepted. Parts of one that do not fit are not
+    completed.
+    """
     names: dict[Any, int] = {}
     ca, cb = _colours(a, fixed_a, names), _colours(b, fixed_b, names)
     if Counter(ca.values()) != Counter(cb.values()):
@@ -488,14 +576,16 @@ def _search(
         for d, c in colours.items():
             groups[c][side].append(d)
     several = [pair for pair in groups.values() if len(pair[0]) > 1]
+    renumber = {x[0]: y[0] for x, y in groups.values() if len(x) == 1}
+    if not fits(renumber):
+        return None
     if not several:
-        renumber = {x[0]: y[0] for x, y in groups.values()}
         moved = Counter((frozenset(renumber[d] for d in f), kind) for f, kind in a)
         return renumber if moved == Counter(b) and accept(renumber) else None
     ones, others = min(several, key=lambda pair: len(pair[0]))
     mark = -1 - len(fixed_a)  # one detector gets a colour of its own, and so must its partner
     for other in others:
-        found = _search(a, b, {**fixed_a, ones[0]: mark}, {**fixed_b, other: mark}, accept)
+        found = _search(a, b, {**fixed_a, ones[0]: mark}, {**fixed_b, other: mark}, fits, accept)
         if found is not None:
             return found
     return None

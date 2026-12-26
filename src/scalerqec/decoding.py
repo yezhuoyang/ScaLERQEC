@@ -21,7 +21,7 @@ from scipy.sparse.csgraph import connected_components
 from . import _engine
 from .bp_osd import ERROR, BpOsd, by_detectors
 from .confidence import Gap
-from .sampling import CircuitLike, circuit_text, unpack
+from .sampling import CircuitLike, circuit_text, clifford_circuit, unpack
 
 MEMORY = 64_000_000  # bytes for remembered predictions
 # one shot is judged a second time for so many syndromes that were decoded, and for 16 times as many
@@ -308,7 +308,9 @@ class Decoder:
         source = circuit if isinstance(circuit, stim.DetectorErrorModel) else circuit_text(circuit)
         self._arguments = (source, decoder, remember)
         self._source = (
-            source if isinstance(source, stim.DetectorErrorModel) else stim.Circuit(source)
+            source
+            if isinstance(source, stim.DetectorErrorModel)
+            else clifford_circuit(source, "a decoder")
         )
         self.num_detectors: int = self._source.num_detectors
         self.num_observables: int = self._source.num_observables

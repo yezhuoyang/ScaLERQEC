@@ -39,7 +39,7 @@ def gate_problem(gate, stabilizers, logical_x, logical_z, wanted) -> str | None:
         logical_z: The logical Z operators.
         wanted: A ``stim.Circuit`` on the logical qubits.
     """
-    n, k = len([*stabilizers, *logical_z][0]), len(logical_z)
+    n, k = len(logical_z[0]), len(logical_z)
     tableau, rank = code_tableau(stabilizers, logical_z, n)
     decode = tableau.inverse()
     physical = (stim.Circuit(f"I {n - 1}") + gate).to_tableau()

@@ -116,14 +116,6 @@ def test_distance_of_random_codes_against_the_definition():
     assert len(seen) > 1
 
 
-def test_a_code_without_checks_is_a_bare_qubit():
-    code = StabCode(1, 1, 1)
-    code.set_logical_Z(0, "Z")
-    looked_at = LogicalOperatorAnalyzer(code)
-    assert looked_at.find_problem() is None and looked_at.determine_logical_X(0) == "X"
-    assert looked_at.determine_logical_H(0) == stim.Circuit("H 0")
-
-
 def test_there_is_no_method_that_only_repeats_the_declared_distance():
     """method="smt" used to return code.d (audit QB-17, TB-13)."""
     with pytest.raises(ValueError, match="Unsupported method 'smt'"):
@@ -216,6 +208,15 @@ def test_wrong_logical_x_is_found():
 
 def test_too_few_checks_are_found():
     assert "rank 1" in LogicalOperatorAnalyzer(make_code(["ZZI"], ["ZII"])).find_problem()
+
+
+def test_a_single_qubit_is_a_code_without_checks():
+    code = StabCode(1, 1, 1)
+    code.set_logical_Z(0, "Z")
+    looked_at = LogicalOperatorAnalyzer(code)
+    assert looked_at.find_problem() is None and looked_at.determine_logical_X(0) == "X"
+    assert looked_at.determine_logical_H(0) == stim.Circuit("H 0")
+    assert looked_at.determine_logical_S(0) == stim.Circuit("S 0")
 
 
 def test_is_logical_operator_against_the_definition():
