@@ -22,7 +22,7 @@ ROOT = Path(__file__).parent.parent
 DOCUMENTS = ["README.md", "Tutorial.ipynb", "docs/automatic.md", "docs/rare_events.md", "docs/scurve.md",
              "docs/noise_models.md", "docs/qstabir_noise_and_schemes.md", "src/README.md", "src/scalerqec/QEC/README.md", "docs/leakage.md",
              "docs/general_noise_usage.md", "docs/gate_scaled_noise_example.md", "docs/general_noise_math.md", "docs/accuracy_control.md",
-             "docs/scale.md", "docs/codes.md", "docs/schemes.md", "docs/cultivation.md", "docs/diagnosis.md", "docs/agents.md", "docs/source/index.rst", "docs/source/profiles.rst"]
+             "docs/scale.md", "docs/codes.md", "docs/schemes.md", "docs/cultivation.md", "docs/logical.md", "docs/diagnosis.md", "docs/agents.md", "docs/source/index.rst", "docs/source/profiles.rst"]
 BUDGET = re.compile(r"\b(time_budget|max_seconds|seconds)=\d+")
 
 

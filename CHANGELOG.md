@@ -34,6 +34,11 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   circuit. The package proves with stabilizer flows that it measures the check and does nothing else, and finds all detectors. [docs/schemes.md](docs/schemes.md)
 - Post-selection on more than detectors: on tags (`postselect="flag"`), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
   complementary gap, with matching and with BP+OSD). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
+- `Program`: logical operations on blocks of any CSS code, as a sequence of short commands: transversal gates, lattice surgery, measurements of logical products, injection, growth. Detectors and observables are
+  found, and the finished circuit is proved to have the same stabilizer flows as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels),
+  and `Program.cost` counts qubits and time steps. [docs/logical.md](docs/logical.md)
+- `diagnose` says why a circuit fails: the share of every kind of noise, place and time step, the patterns of faults behind the failures, and what better hardware would give. `compare` tests two designs against each other. Both write
+  interactive pages. [docs/diagnosis.md](docs/diagnosis.md)
 - Magic state cultivation: `cultivate(program, (3, 5))`, or your own protocol from `Program.check` (measures the logical operator of a T state), `Program.grow` (goes on with a larger code) and
   `Program.postselect`. The error rate is that of the circuit with its true T gates, not with S gates in their place. [docs/cultivation.md](docs/cultivation.md)
 - `rare.exact` adds up all faults of a circuit in which detectors discard shots, and `rare.sectors` does it for circuits with T gates. Both are chosen by themselves. `S[T]` and `S_DAG[T]` in a Stim circuit are

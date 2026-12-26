@@ -1,9 +1,10 @@
 # scalerqec.QEC: codes, noise models and circuits
 
-Two guides explain what most people need:
+These guides explain what most people need:
 
 * [Codes and circuits](../../../docs/qstabir_noise_and_schemes.md): `StabCode`, the four extraction schemes,
   gate orders and the circuit distance.
+* [Code families](../../../docs/codes.md) and [logical operations](../../../docs/logical.md) on them.
 * [Noise models](../../../docs/noise_models.md): SD6, SI1000, EM3, SID and your own rates, on any Stim circuit.
 
 | File | Content |
@@ -12,6 +13,10 @@ Two guides explain what most people need:
 | `surface.py`, `small.py`, `csscode.py` | `SurfaceCode`, `RepetitionCode`, `steaneCode`, `ShorCode`, `fivequbitCode`, `cssCode` |
 | `schedule.py` | time steps for the two-qubit gates, and the check that a schedule is right |
 | `extraction.py` | the circuits of the schemes Standard, Flag, Shor and Knill |
+| `families.py`, `groups.py`, `floquet.py` | families of codes; finite groups for lifted products; Floquet and subsystem codes |
+| `ldpc.py`, `gadgets.py` | circuits for any CSS code; rounds that are made of gadgets, and the proof that a round measures the checks |
+| `surgery.py`, `growth.py`, `tracking.py` | what `scalerqec.Program` is made of: codes that are joined or grow, and what is known about every operator, from which the detectors come |
+| `native.py`, `layout.py` | circuits with CZ in place of CNOT; positions of qubits in pictures |
 | `noisemodel.py` | noise models |
 | `distance.py` | `circuit_distance`, `distance_bounds` |
 | `analyzer.py` | checks of a code: commutation, logical operators, transversal gates, distance |
@@ -26,7 +31,7 @@ Two guides explain what most people need:
 LogicQ  ->  LogicQIR  ->  QStabIR  ->  Stim
 ```
 
-This is the plan. What there is today:
+This is the plan. To simulate a logical program today, write it with [`scalerqec.Program`](../../../docs/logical.md) in Python, or as a short text for the command line. Of the languages there is this:
 
 | Language | Describes | Implemented |
 |---|---|---|

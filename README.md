@@ -264,9 +264,28 @@ LER = 7.033e-04, 95 % interval [6.38e-04, 7.76e-04]
 The methods for rare events work here, too. One thread needed 15 s for the error 3.5e-8 of a T state from the 15-to-1 factory at p = 1e-3,
 and the result agrees with the closed form. [docs/leakage.md](docs/leakage.md) lists the instructions, and says how many T gates are possible.
 
+### Logical operations
+
+A program puts logical operations together: transversal gates, lattice surgery, preparations, measurements. The detectors and observables are found for you, and before the circuit is used, it is proved that it does what the program says:
+
+```python
+from scalerqec import Program, SD6NoiseModel, codes, logical_error_rate
+
+p = Program()
+a, b = p.block(codes.surface_code(3)), p.block(codes.surface_code(3))
+p.idle(3)                                 # three rounds of all checks
+p.surgery("ZZ", a, b, rounds=3)           # lattice surgery: measures the product of the logical Z operators
+p.cx(a, b)                                # a transversal CNOT
+p.idle(3)
+print(p.flows())                          # what is tested, such as 'X_q0 -> X_q0*X_q1' and 'Z_q0*Z_q1 -> 1'
+print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
+```
+
+`distill(p, "15-to-1", codes.surface_code(3), rounds=3)` adds a whole factory. [docs/logical.md](docs/logical.md) has all commands, and says what is proved.
+
 ### Magic state cultivation
 
-A program puts logical operations together, and `cultivate` adds a protocol that grows a T state of very low error in a color code. Its error rate is calculated with the true T gates, which is
+`cultivate` adds a protocol to a program that grows a T state of very low error in a color code. Its error rate is calculated with the true T gates, which is
 far from what S gates in their place give:
 
 ```python
@@ -307,6 +326,7 @@ AI agents get the same as tools of an MCP server (`scalerqec serve`), and a skil
 | The S-curve: what it is, and how far to trust an extrapolation | [docs/scurve.md](docs/scurve.md) |
 | Code families, noise models of your own, thresholds, and how to check an experiment | [docs/codes.md](docs/codes.md) |
 | Measuring checks with flags, cat states or encoded blocks, your own gadgets, and post-selection | [docs/schemes.md](docs/schemes.md) |
+| Logical operations: gates, lattice surgery, factories, and what is proved about them | [docs/logical.md](docs/logical.md) |
 | Magic state cultivation: protocols, your own, and the way into a large code | [docs/cultivation.md](docs/cultivation.md) |
 | Why a circuit fails: the diagnosis and its pages | [docs/diagnosis.md](docs/diagnosis.md) |
 | The command line, the MCP server and the skill for AI agents | [docs/agents.md](docs/agents.md) |
@@ -835,7 +855,12 @@ src/scalerqec/
 - [x] **Automatic choice** between Monte Carlo and the methods for rare events, for any input
 - [x] **An S-curve with an interval**, fitted down to the smallest number of faults that can fail
 - [x] **Leakage** and **Clifford + T** circuits
-- [x] **Post-selection** in LER estimation; 15-to-1 magic state distillation as an example
+- [x] **Logical operations**: transversal gates, lattice surgery and any mixture of them, on every CSS code, with the proof that the circuit does what the program says
+- [x] **Magic states**: factories with lattice surgery (15-to-1, 20-to-4, several levels), and cultivation with true T gates
+- [x] **Measurement schemes**: flags, cat states, superdense pairs, Steane and Knill error correction, and gadgets of your own
+- [x] **Post-selection** on any condition, with the share of the kept shots
+- [x] **Diagnosis**: which noise, which place and which patterns of faults make a circuit fail, on interactive pages
+- [x] **A command line, an MCP server and a skill** for AI agents
 - [x] Mid-circuit measurements, classical feedback and Pauli measurements (MPP, MXX, MZZ) in all LER methods
 - [x] Export of a `StabCode` to Qiskit
 
@@ -847,9 +872,6 @@ src/scalerqec/
 
 ### Planned
 
-- [ ] **Magic state distillation / cultivation**
-  - [ ] Implement 20-to-4 distillation and cultivation protocols
-
 - [ ] **Qiskit compatibility**
   - [ ] Convert Qiskit `QuantumCircuit` to ScaLER `StabCode` or Stim circuit
   - [ ] Import noise models from Qiskit `NoiseModel` objects
@@ -859,14 +881,13 @@ src/scalerqec/
   - [ ] A noise model for crosstalk between neighboring qubits (correlated errors in a circuit work already)
   - [ ] Leakage reduction units
 
-- [ ] **Lattice surgery and code switching**
-  - [ ] Support split/merge operations between surface code patches
+- [ ] **More logical operations**
   - [ ] LDPC code switching protocols
-  - [ ] Estimate LER of multi-patch logical operations
+  - [ ] Surgery through a region of any form
+  - [ ] Gates and surgeries on T states, with corrections that depend on outcomes
 
 - [ ] **Visualization**
   - [ ] Interactive QEPG graph visualization (networkx or D3.js)
-  - [ ] Stim circuit diagram rendering
 
 - [ ] **Dynamic circuits**
   - [ ] Compatible with IBM dynamic circuit model
@@ -882,7 +903,8 @@ src/scalerqec/
 ## Planned languages: LogiQ and MagicQ
 ---
 
-The two programs below show the design; neither runs today. What runs is a parser for LogicQ, and a compiler that turns logical
+The two programs below show the design of languages of their own; neither runs today. What they describe can be written in Python with [`Program`](docs/logical.md), which does run: blocks of codes,
+logical gates, surgeries, factories and post-selection. Of the languages, there is a parser for LogicQ, and a compiler that turns logical
 gates on code blocks into QStab IR: [src/scalerqec/QEC/README.md](src/scalerqec/QEC/README.md) has examples.
 
 ### LogiQ -- A high-level, fault-tolerant quantum programming language
