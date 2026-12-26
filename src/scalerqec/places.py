@@ -5,6 +5,7 @@ qubits and its time.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -13,7 +14,7 @@ import stim
 from scipy import sparse
 
 from . import _engine
-from .QEC.layout import draw
+from .QEC.layout import draw, shelves
 from .rare.experiment import Experiment
 
 SILENT = {"DETECTOR", "OBSERVABLE_INCLUDE", "QUBIT_COORDS", "SHIFT_COORDS", "MPAD"}
@@ -35,6 +36,57 @@ class Fault:
 
     def __str__(self) -> str:
         return self.text
+
+
+def once(circuit: stim.Circuit) -> Iterator[stim.CircuitInstruction]:
+    """The instructions of a circuit, those in a loop only once."""
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            yield from once(op.body_copy())
+        else:
+            yield op
+
+
+def helper(circuit: stim.Circuit) -> int | None:
+    """The qubit that a noise model has added for wrong outcomes, which no device has, or None.
+
+    `EM3NoiseModel` writes a wrong outcome of a measurement of two qubits as an X error on one more
+    qubit, the last one. Before each of these measurements it is reset, they contain it, and nothing
+    else happens to it.
+    """
+    last, fresh, found = circuit.num_qubits - 1, False, False
+    for op in once(circuit):
+        targets = op.targets_copy()
+        mine = [t for t in targets if t.value == last and not t.is_measurement_record_target]
+        if not mine or op.name in SILENT - {"QUBIT_COORDS"}:
+            continue
+        if op.name == "R":  # Stim may have joined it with resets of other qubits
+            fresh = True
+        elif op.name == "MPP" and fresh and mine[0].is_z_target and len(op.target_groups()) == 1:
+            fresh = False
+        elif op.name == "E" and fresh and mine[0].is_x_target:
+            found = True
+        else:
+            return None
+    return last if found else None
+
+
+def used_qubits(circuit: stim.Circuit) -> int:
+    """How many qubits have a gate, a reset or a measurement: numbers that nothing uses, and the
+    helper of a noise model, do not count.
+    """
+    found: set[int] = set()
+    for op in once(circuit):
+        data = stim.gate_data(op.name)
+        if op.name not in SILENT | {"TICK"} and (
+            data.produces_measurements or not data.is_noisy_gate
+        ):
+            found |= {
+                t.value
+                for t in op.targets_copy()
+                if not (t.is_combiner or t.is_measurement_record_target or t.is_sweep_bit_target)
+            }
+    return len(found - {helper(circuit)})
 
 
 class Places:
@@ -104,12 +156,39 @@ class Places:
             == circuit.num_qubits
             == circuit.num_detectors + circuit.num_observables
         )
+        self._without(helper(circuit))
         self._read()
         order = np.argsort(self.column, kind="stable")
         self._order, self._sums = order, np.cumsum(self.rate[order])
         self._begin = np.append(0.0, self._sums)[
             np.searchsorted(self.column[order], np.arange(self.columns))
         ]
+
+    def _without(self, extra: int | None) -> None:
+        """Gives the faults of measurements of two qubits, which a noise model has written with a
+        helper, to these two qubits.
+
+        `_pairs` has the two qubits for the lines with this noise.
+        """
+        self._extra, self._pairs, begin = extra, dict[int, tuple[int, ...]](), 0
+        if extra is None:
+            return
+        for number, op in enumerate(self.circuit):
+            on = [t.value for t in op.targets_copy() if not t.is_combiner]
+            if op.name == "R" and extra in on:
+                begin = number
+            elif op.name == "MPP" and extra in on:
+                pair = tuple(q for q in on if q != extra)
+                self._pairs |= dict.fromkeys(range(begin + 1, number), pair)
+        old = self.qubits
+        where = [
+            [*self._pairs.get(line, old.indices[a:b])]
+            for line, a, b in zip(self.line.tolist(), old.indptr, old.indptr[1:])
+        ]
+        flat = np.array([q for some in where for q in some], np.int64)
+        self.qubits = sparse.csr_array(
+            (np.ones(len(flat)), flat, np.append(0, np.cumsum([*map(len, where)]))), old.shape
+        )
 
     def _read(self) -> None:
         """The time, the roles of the qubits, and the kinds of noise.
@@ -126,7 +205,7 @@ class Places:
         measured, first, second = (Counter() for _ in range(3))
         # the qubits and the round of every measurement
         self.records: list[tuple[tuple[int, ...], int]] = []
-        self.steps, rounds, now, early = [], [], 0, set()
+        self.steps, rounds, now, read = [], [], 0, defaultdict(list)
         for tick, step in enumerate(steps):
             # what happens to every qubit
             busy: dict[int, list[tuple[int, str]]] = defaultdict(list)
@@ -157,7 +236,10 @@ class Places:
                         t.value
                         for t in group
                         if not (
-                            t.is_combiner or t.is_measurement_record_target or t.is_sweep_bit_target
+                            t.is_combiner
+                            or t.is_measurement_record_target
+                            or t.is_sweep_bit_target
+                            or t.value == self._extra
                         )
                     )
                     for i, q in enumerate(on):
@@ -166,13 +248,15 @@ class Places:
                             (second if i else first)[q] += 1
                     if data.produces_measurements:
                         measures.append(on)
+                        # a product of one factor is a check of a data qubit, not a readout
+                        if len(on) == 1 and op.name != "MPP":
+                            read[on[0]].append(tick)
             # a round begins when a qubit is used again after its readout
             now = max([now, *(measured[q] for q in busy)])
             for on in measures:
                 self.records.append((on, now))
                 if len(on) == 1:
                     measured[on[0]] += 1
-                    early.add((on[0], tick))
             rounds.append(now)
             names = Counter(name for some in busy.values() for _, name in some)
             self.steps.append(
@@ -190,7 +274,7 @@ class Places:
                     kind_of[number] = {None: f"{seen} detector{'s' * (seen != 1)}"}
                 elif op.tag:
                     kind_of[number] = {None: op.tag}
-                elif data.produces_measurements:
+                elif data.produces_measurements or number in self._pairs:
                     kind_of[number] = {None: "readout"}
                 elif data.is_noisy_gate:
                     kinds, on = (
@@ -215,8 +299,8 @@ class Places:
                             )
                     if data.is_two_qubit_gate:
                         pairs |= on
-        last = max((tick for _, tick in early), default=0)
-        checks = {q for q, tick in early if tick < last or measured[q] > 1}
+        last = max((max(ticks) for ticks in read.values()), default=0)
+        checks = {q for q, ticks in read.items() if len(ticks) > 1 or ticks[0] < last}
         used = {*np.flatnonzero(self.qubits.sum(axis=0)).tolist(), *measured, *first, *second}
         self.roles = [
             "unused"
@@ -332,9 +416,14 @@ class Places:
             ),
             int(self.outcome[origin]),
         )
-        op, pauli = self.circuit[int(self.line[origin])], ""
+        op, pauli, wrong = self.circuit[int(self.line[origin])], "", False
         if op.name in ("X_ERROR", "Y_ERROR", "Z_ERROR"):
             pauli = op.name[0]
+        elif int(self.line[origin]) in self._pairs:
+            qubits = self._pairs[int(self.line[origin])]
+            letters = {t.value: t.pauli_type for t in op.targets_copy()}
+            wrong = letters.pop(self._extra, None) is not None
+            pauli = "".join(letters.get(q, "I") for q in qubits) if letters else ""
         elif op.name in ("E", "ELSE_CORRELATED_ERROR"):
             qubits = tuple(t.value for t in op.targets_copy())
             pauli = "".join(t.pauli_type for t in op.targets_copy())
@@ -352,8 +441,8 @@ class Places:
             int(self.round[origin]),
         )
         text = (
-            f"{kind} (round {time}, step {tick}): {pauli or 'wrong outcome'} on "
-            f"qubit{'s' * (len(qubits) > 1)} {', '.join(map(str, qubits))}"
+            f"{kind} (round {time}, step {tick}): {pauli or 'wrong outcome'}"
+            f"{' and a wrong outcome' if pauli and wrong else ''} on qubit{'s' * (len(qubits) > 1)} {', '.join(map(str, qubits))}"
         )
         if self.model:
             text = "error on " + " ".join(
@@ -388,42 +477,83 @@ class Places:
 
     @cached_property
     def links(self) -> list[tuple[int, int]]:
-        """The pairs of qubits between which there are gates."""
-        gates = (
-            op
-            for op in self.circuit
-            if (data := stim.gate_data(op.name)).is_two_qubit_gate and not data.is_noisy_gate
-        )
-        return sorted(
-            {
-                (min(a, b), max(a, b))
-                for op in gates
-                for a, b in (
-                    [t.value for t in g]
-                    for g in op.target_groups()
-                    if all(t.is_qubit_target for t in g)
+        """The pairs of qubits between which there are gates, or which are measured together."""
+        found: set[tuple[int, int]] = set()
+        for op in self.circuit:
+            data = stim.gate_data(op.name)
+            if (
+                data.is_noisy_gate
+                and not data.produces_measurements
+                or not (
+                    data.is_two_qubit_gate or op.name == "MPP" and "ideal" not in op.tag.split()
                 )
-            }
-        )
+            ):
+                continue
+            for group in op.target_groups():
+                on = [t.value for t in group if not t.is_combiner and t.value != self._extra]
+                if len(on) == 2 and not any(t.is_measurement_record_target for t in group):
+                    found.add((min(on), max(on)))
+        return sorted(found)
+
+    @cached_property
+    def pairs(self) -> tuple[list[tuple[int, int]], np.ndarray]:
+        """The pairs of qubits that share noise, such as that of the gates between them, and the
+        number of the pair of every origin, or the number of pairs if it is not on two qubits.
+        """
+        two = np.flatnonzero(np.diff(self.qubits.indptr) == 2)
+        at = self.qubits.indptr[two]
+        ends = np.sort(np.stack([self.qubits.indices[at], self.qubits.indices[at + 1]], 1), axis=1)
+        found, which = np.unique(ends, axis=0, return_inverse=True)
+        labels = np.full(len(self.rate), len(found))
+        labels[two] = which.ravel()
+        return [(a, b) for a, b in found.tolist()], labels
 
     @cached_property
     def positions(self) -> np.ndarray:
         """Where to draw the qubits, [qubits, 2]: the coordinates in the circuit, or a drawing in
         which qubits that interact are close to each other. If only a few have no coordinates, they
         are in a row below the others.
+
+        Detectors of an error model that are at the same place at different times are drawn side by
+        side, see `layers`.
         """
-        given = {
-            q: xy[:2]
-            for q, xy in self.circuit.get_final_qubit_coordinates().items()
-            if len(xy) >= 2
-        }
+        given = self._placed[0]
         used = [q for q, role in enumerate(self.roles) if role != "unused"]
         lost = [q for q in used if q not in given]
         if 2 * len(lost) < len(used):
             left, below = min(x for x, _ in given.values()), max(y for _, y in given.values()) + 1
-            given |= {q: [left + i, below] for i, q in enumerate(lost)}
+            given |= {q: (left + i, below) for i, q in enumerate(lost)}
             return np.array([given.get(q, (0.0, 0.0)) for q in range(self.number)], float)
         return draw(self.number, np.array(self.links, np.int64).reshape(-1, 2), used)
+
+    @property
+    def layers(self) -> list[tuple[str, list[int]]]:
+        """The parts of the drawing of an error model, if some of its detectors have the same x and
+        y: what the detectors of a part have as further coordinates, and their numbers.
+        """
+        return self._placed[1]
+
+    @cached_property
+    def _placed(self) -> tuple[dict[int, tuple[float, float]], list[tuple[str, list[int]]]]:
+        """Where the coordinates in the circuit put the qubits, and the layers."""
+        known = {
+            q: xy for q, xy in self.circuit.get_final_qubit_coordinates().items() if len(xy) >= 2
+        }
+        plane = {q: (xy[0], xy[1]) for q, xy in known.items()}
+        if not self.model or len(set(plane.values())) == len(plane):
+            return plane, []
+        parts: dict[tuple[float, ...], list[int]] = defaultdict(list)
+        for q, xy in known.items():
+            parts[tuple(xy[2:])].append(q)
+        (left, top), (wide, tall) = (
+            what([*plane.values()], axis=0).tolist() for what in (np.min, np.ptp)
+        )
+        corners = shelves([(wide, tall)] * len(parts), max(1.0, 0.25 * max(wide, tall)))
+        layers = []
+        for (x, y), (more, some) in zip(corners, sorted(parts.items())):
+            layers.append((f"({', '.join(['x', 'y', *(f'{t:g}' for t in more)])})", some))
+            plane |= {q: (plane[q][0] - left + x, plane[q][1] - top + y) for q in some}
+        return plane, layers
 
 
 def _match(whole: _engine.FaultTable, e: Experiment) -> np.ndarray:
