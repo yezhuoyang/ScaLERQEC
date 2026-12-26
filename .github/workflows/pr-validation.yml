@@ -13,6 +13,7 @@ jobs:
   python:
     name: Python ${{ matrix.python }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +59,7 @@ jobs:
   examples:
     name: Notebooks and published results
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     env:
       MPLBACKEND: Agg
     steps:
@@ -70,6 +72,7 @@ jobs:
   native:
     name: C++ sanitizers (${{ matrix.sanitizers }})
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -82,6 +85,7 @@ jobs:
   proofs:
     name: Lean proofs
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash  # with pipefail

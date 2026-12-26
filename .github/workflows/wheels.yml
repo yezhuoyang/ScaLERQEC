@@ -19,6 +19,7 @@ jobs:
   sdist:
     name: Source distribution
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +35,7 @@ jobs:
   wheels:
     name: Wheels for ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +64,7 @@ jobs:
     name: pip install, ${{ matrix.os }}, Python ${{ matrix.python }}
     needs: wheels
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +101,7 @@ jobs:
     name: pip install in ${{ matrix.image }}
     needs: wheels
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     container: ${{ matrix.image }}
     strategy:
       fail-fast: false
@@ -126,6 +130,7 @@ jobs:
     name: pip install from source, ${{ matrix.os }}
     needs: sdist
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
