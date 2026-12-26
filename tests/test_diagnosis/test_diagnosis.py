@@ -536,6 +536,19 @@ def test_a_small_sample_names_no_qubit():
     assert _clear(Known(5000), [*parts[:8], part("8", 0.14)], 2) == []
 
 
+def test_a_qubit_with_hardly_any_influence_is_not_named():
+    """In a factory with a thousand qubits some have many times the influence of others, and together
+    they still have less than one percent of the error budget.
+    """
+
+    def parts(share):
+        usual = [Part(str(q), 0.01, 0.01, 0.001, 0.0005, 0.0005) for q in range(8)]
+        return [*usual, Part("8", 0.01, 0.1, 0.001, share, share)]
+
+    assert _clear(Known(5000), parts(0.005), 2) == []
+    assert [x.name for _, x in _clear(Known(5000), parts(0.015), 2)] == ["8"]
+
+
 def test_splitting_does_not_claim_more_shots_than_it_has():
     """Shots with common ancestors: a hundred copies of each of 16 shots are 16 shots."""
     rng = np.random.default_rng(0)

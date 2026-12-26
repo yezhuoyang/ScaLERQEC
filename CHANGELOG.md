@@ -56,8 +56,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
 - `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
   values in, dictionaries out.
-- `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
-  first chapter. [tutorials/README.md](tutorials/README.md)
+- `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. They open in Colab, and have
+  exercises with answers. `python tutorials/store.py` runs them all. The old `Tutorial.ipynb` is the first chapter. [tutorials/README.md](tutorials/README.md)
 - A documentation site with a guide, the tutorials, the reproductions and the reference of the interface. Every change is checked against it:
   a broken link or example fails the build.
 - For contributors: [CONTRIBUTING.md](CONTRIBUTING.md) with the way from a clone to a pull request, a code of conduct, forms for
