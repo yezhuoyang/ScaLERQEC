@@ -25,7 +25,8 @@ measuring the logical error rate again. Four functions make such pages, all in t
 | `threshold(family, sizes, ps)` | Where do larger codes stop to help? | curves, crossing, scaling plot |
 
 Every result has `print(result)`, `result.save("x.html")`, `result.save("x.json")`, `result.save("x.txt")` and `result.to_dict()`. The page shows nothing that is not in the
-JSON file, so a program or an AI agent can read everything that a person can see. The charts can be saved as SVG files for papers and talks.
+JSON file, so a program or an AI agent can read everything that a person can see. The charts can be saved as SVG files for papers and talks: point at a chart,
+and select SVG in its corner. The file has the size, the colours and the key that the chart has on the screen. The pages work on a phone and with the keyboard alone.
 
 ## How to read a diagnosis
 
@@ -33,9 +34,10 @@ JSON file, so a program or an AI agent can read everything that a person can see
 the tags of the noise instructions in your own circuit (`DEPOLARIZE2[CZ](0.001) 0 1`). "idle during readout" is all noise of qubits that wait for the readout of others, also of those that have a gate in this time, as in SI1000. The number behind a row is a power: at 1.4, one percent less of this noise gives 1.4 percent fewer
 logical errors. The share is its part of the sum. The sliders change the noise, and the logical error rate follows at once.
 
-**Where it happens** is a map of the qubits. It shows four things. *Influence* is the share of the error budget that belongs to the noise of a qubit; pale means less than
+**Where it happens** is a map of the qubits. It shows five things. *Influence* is the share of the error budget that belongs to the noise of a qubit; pale means less than
 twice its statistical error. *In cores* counts the faults without which there would have been no failure. *Detectors* shows how often the detectors of a check
-fire, in any shot and in shots that fail. The bars beside it show the rounds, the steps of a round, and the blocks of a program. Select one of them to see it on the map.
+fire, in any shot and in shots that fail. *Pairs* colours the lines between the qubits: how much depends on the noise that hits both of them, such as that of
+their gate. A coupler that is worse than the others is seen there at once. The bars beside it show the rounds, the steps of a round, and the blocks of a program. Select one of them to see it on the map.
 
 **How it fails** shows the patterns. Most faults in a failing shot are bystanders. They are taken away one after the other as long as the shot still
 fails. What is left is a *core*: without any one of its faults, the decoder would have been right. The page lists the kinds of cores, and shows examples with their faults,

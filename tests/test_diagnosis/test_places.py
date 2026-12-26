@@ -183,7 +183,7 @@ def test_an_error_model_has_detectors_instead_of_qubits():
         r"error\(", "error[mine](", str(circuit.detector_error_model().flattened()), count=1
     )
     places = Places(experiment(stim.DetectorErrorModel(text)))
-    assert places.model and "mine" in places.kinds and "2 detectors" in places.kinds
+    assert places.model and "mine" in places.kinds and "noise on 2 detectors" in places.kinds
     assert places.roles == ["detector"] * circuit.num_detectors + ["observable"]
     assert {str(places.fault(i))[:9] for i in range(len(places.rate))} == {"error on "}
     assert any("L0" in str(places.fault(i)) for i in range(len(places.rate)))

@@ -566,6 +566,18 @@ def test_equal_noise_names_nothing(five):
     assert not re.search("Some (qubits|pairs)|Round|Step", text(five))
 
 
+def test_a_block_that_matters_more_has_no_bad_qubits():
+    """All failures come from one of two blocks. That is no difference between its qubits."""
+    p = Program()
+    a, b = p.block(codes.surface_code(3), "0"), p.block(codes.surface_code(3), "+")
+    p.surgery("ZZ", a, b, rounds=3)
+    p.measure(a, "Z")
+    p.measure(b, "X")
+    report = diagnose(p, noise=SD6NoiseModel(0.003), seconds=4)
+    assert report.blocks[0].share > 0.8
+    assert not re.search("Some (qubits|pairs)", " ".join(report.findings))
+
+
 def test_a_bad_coupler_is_named(five):
     circuit = stim.Circuit()
     for op in five:

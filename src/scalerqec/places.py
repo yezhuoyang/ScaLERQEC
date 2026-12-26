@@ -271,7 +271,7 @@ class Places:
                 data = stim.gate_data(op.name)
                 if self.model and op.name == "E" and not op.tag:
                     seen = sum(t.value < self.circuit.num_detectors for t in op.targets_copy())
-                    kind_of[number] = {None: f"{seen} detector{'s' * (seen != 1)}"}
+                    kind_of[number] = {None: f"noise on {seen or 'no'} detector{'s' * (seen > 1)}"}
                 elif op.tag:
                     kind_of[number] = {None: op.tag}
                 elif data.produces_measurements or number in self._pairs:

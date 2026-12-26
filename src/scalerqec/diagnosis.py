@@ -971,9 +971,11 @@ def _ends(shares: Sequence[float]) -> list[str]:
     ]
 
 
-def _clear(d: Diagnosis, parts: Sequence[Part], times: float) -> list[tuple[float, Part]]:
-    """The parts that matter so many times as much as the median of these ones, beyond any chance, and
-    how many times it is.
+def _clear(
+    d: Diagnosis, parts: Sequence[Part], times: float, average: float = 0.0
+) -> list[tuple[float, Part]]:
+    """The parts that matter so many times as much as the median of these ones and as this average,
+    beyond any chance, and how many times the median it is.
 
     The standard error of a power comes from the differences between families of shots. For a part
     that is in few failing shots it can be too small by chance. So it is taken to be at least that of
@@ -989,7 +991,8 @@ def _clear(d: Diagnosis, parts: Sequence[Part], times: float) -> list[tuple[floa
         error = max(part.error, (there / shots) ** 0.5)
         if (
             there * shots >= SEEN
-            and part.power > times * usual > 0
+            and usual > 0
+            and part.power > times * max(usual, average)
             and part.power - SURE * error > usual
         ):
             found.append((part.power / usual, part))
@@ -1028,11 +1031,12 @@ def _moments(d: Diagnosis) -> list[str]:
 
 
 def _hot(d: Diagnosis) -> list[str]:
-    """Qubits that matter clearly more than others with the same role."""
-    groups = defaultdict(list)
+    """Qubits that matter clearly more than others with the same role in the same block."""
+    groups, home, mean = defaultdict(list), _home(d), _mean(d.qubits)
     for part in d.qubits:
-        groups[d.places.roles[int(part.name)]].append(part)
-    hot = [(*x, role) for role, parts in groups.items() for x in _clear(d, parts, QUBIT)]
+        q = int(part.name)
+        groups[d.places.roles[q], home.get(q)].append(part)
+    hot = [(*x, role) for (role, _), parts in groups.items() for x in _clear(d, parts, QUBIT, mean)]
     if not hot:
         return []
     hot.sort(key=lambda x: -x[1].power)
@@ -1046,15 +1050,27 @@ def _hot(d: Diagnosis) -> list[str]:
 
 
 def _coupled(d: Diagnosis) -> list[str]:
-    """Pairs of qubits with gates that matter clearly more than the others."""
-    hot = _clear(d, d.couplers, PAIR)
+    """Pairs of qubits with gates that matter clearly more than the others in the same block."""
+    groups, home, mean = defaultdict(list), _home(d), _mean(d.couplers)
+    for part in d.couplers:
+        groups[tuple(home.get(int(q)) for q in part.name.split("-"))].append(part)
+    hot = [x for parts in groups.values() for x in _clear(d, parts, PAIR, mean)]
     if not hot:
         return []
-    ratio, part = hot[0]
+    ratio, part = max(hot, key=lambda x: x[1].power)
     return [
         f"Some pairs of qubits matter more than others: {_names(x for _, x in hot)}. The noise on "
         f"{part.name} together has {_times(ratio)} the usual influence."
     ]
+
+
+def _home(d: Diagnosis) -> dict[int, str]:
+    """The block of every qubit that is in one. A block can matter more than another as a whole."""
+    return {q: name for name, some in d.groups.items() for q in some}
+
+
+def _mean(parts: Sequence[Part]) -> float:
+    return sum(part.power for part in parts) / max(1, len(parts))
 
 
 def _names(parts: Iterable[Part]) -> str:
