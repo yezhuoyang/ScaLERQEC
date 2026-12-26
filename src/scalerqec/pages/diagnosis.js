@@ -17,6 +17,7 @@ VIEWS.diagnosis = (DATA, root) => {
     return s("circle", { cx: q.x, cy: q.y, r, ...attributes });
   }
   const AREAS = DATA.blocks.length ? DATA.blocks : DATA.layers, KIND = SHOWN[0].role === "detector" ? "Detector" : "Qubit";
+  const SMALL = 7.2; // nobody can read letters of fewer pixels
   /* `values` says how strong the colour of a qubit is and `lit` how strong that of a pair with a gate is, from the
      strongest one down. Without `lit`, the pairs that are near are thin lines. */
   function qubitMap({ values, tipOf, block, overlay, lit, tall = 560, pale = () => false }) {
@@ -41,7 +42,7 @@ VIEWS.diagnosis = (DATA, root) => {
       for (const q of mine) {
         const v = values(q), x = v === null ? 0 : v / top, size = lit ? 0.7 : isCheck(q) ? 0.92 : 1;
         svg.append(shape(q, size * r, { fill: v === null ? "var(--empty)" : shade(x), stroke: v === null || !(x > 0.02) ? "var(--axis)" : "none", "stroke-width": 0.03 * nearest, "fill-opacity": pale(q) ? 0.3 : null, class: "mark", ...hover(() => tipOf(q)) }));
-        if (!overlay && 0.36 * nearest * scale > 6.5) svg.append(s("text", { x: q.x, y: q.y + Math.min((lit ? 0.1 : 0.13) * nearest, 5.6 / scale), "text-anchor": "middle", style: `font-size:${Math.min((lit ? 0.28 : 0.36) * nearest, 16 / scale)}px;fill:${v === null || !(x > 0.02) || pale(q) ? "var(--soft)" : onShade(x)}`, text: called(q) }));
+        if (!overlay && (lit ? 0.28 : 0.36) * nearest * scale > SMALL) svg.append(s("text", { x: q.x, y: q.y + Math.min((lit ? 0.1 : 0.13) * nearest, 5.6 / scale), "text-anchor": "middle", style: `font-size:${Math.min((lit ? 0.28 : 0.36) * nearest, 16 / scale)}px;fill:${v === null || !(x > 0.02) || pale(q) ? "var(--soft)" : onShade(x)}`, text: called(q) }));
       }
       if (overlay) overlay(svg, r, scale);
       return svg;
@@ -151,7 +152,7 @@ VIEWS.diagnosis = (DATA, root) => {
         f.qubits.forEach((q, k) => f.pauli[k] === "I" || names.set(q, [...(names.get(q) || []), [f, i, f.pauli ? f.pauli[k] : "!"]])); });
       for (const [q, some] of names) { const at = byId.get(q), size = ([0, 0.95, 0.72, 0.52][some.length] || 0.4) * r; if (!at) continue;
         svg.append(s("circle", { cx: at.x, cy: at.y, r: 1.02 * r, fill: "var(--two)", stroke: "var(--surface)", "stroke-width": 0.12 * r, class: "mark", ...hover(() => [`Qubit ${q}`, ...some.map(([f, i]) => `${i + 1}: ${f.text}`)]) }),
-          size * scale < 6 ? "" : s("text", { x: at.x, y: at.y + 0.33 * r, "text-anchor": "middle", style: `font-size:${size}px;fill:#fff;font-weight:650`, text: some.map(([, i, letter]) => (KIND === "Detector" ? i + 1 : letter + index(i))).join(KIND === "Detector" ? "," : "") })); }
+          size * scale < SMALL ? "" : s("text", { x: at.x, y: at.y + 0.33 * r, "text-anchor": "middle", style: `font-size:${size}px;fill:#fff;font-weight:650`, text: some.map(([, i, letter]) => (KIND === "Detector" ? i + 1 : letter + index(i))).join(KIND === "Detector" ? "," : "") })); }
     };
     const [svg] = qubitMap({ values: () => 0, overlay, block, tall: 430, tipOf: (q) => [`Qubit ${q.id}`, q.role] });
     const list = DATA.patterns.map((q, i) => h("button", { class: "pattern", "aria-pressed": String(i === state.pattern), onclick: () => again({ pattern: i, example: 0 }) }, h("span", { class: "share", text: percent(q.share) }), h("span", { text: mix(q.kinds) }),
