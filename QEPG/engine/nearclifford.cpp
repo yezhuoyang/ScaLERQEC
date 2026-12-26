@@ -1262,7 +1262,7 @@ class Machine {
         int wanted = -1;
         if constexpr (kForced) {
             wanted = core_->wanted(s.record);
-            if (wanted >= 0) wanted ^= s.invert;
+            if (wanted >= 0) wanted ^= static_cast<int>(s.invert);
         }
         if (all_there) {
             result = s.reset ? reset(s, product[0], wanted) : project(s, product, wanted);
@@ -1280,7 +1280,7 @@ class Machine {
 
     // The value of a result. If it is the last one of a sum, and not the wanted value, then the shot is impossible.
     void known(uint32_t record, bool value) {
-        if (const int wanted = core_->wanted(record); wanted >= 0 && wanted != value) core_->probability = 0;
+        if (const int wanted = core_->wanted(record); wanted >= 0 && (wanted == 1) != value) core_->probability = 0;
         core_->known(record, value);
     }
 

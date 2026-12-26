@@ -32,6 +32,7 @@ from __future__ import annotations
 import stim
 
 from .schedule import is_z_check, support
+from .tracking import Span
 
 
 def layers(ops):
@@ -51,6 +52,7 @@ def layers(ops):
 
 
 def append_layers(circuit, layered):
+    """Append layers of gates ``(name, qubit, ...)`` to a circuit, with a TICK after each."""
     for layer in layered:
         targets = {}
         for name, *qubits in layer:
@@ -182,18 +184,13 @@ def compile_memory(code):
 
 def independent(paulis):
     """The Pauli strings that are not, up to a sign, a product of those before them."""
-    pivots, result = {}, []
-    for s in paulis:
-        xs, zs = stim.PauliString(s).to_numpy()
-        row = sum(int(b) << i for i, b in enumerate([*xs, *zs]))
-        while row:
-            pivot = row.bit_length() - 1
-            if pivot not in pivots:
-                pivots[pivot] = row
-                result.append(s)
-                break
-            row ^= pivots[pivot]
-    return result
+    span = Span()
+
+    def bits(pauli):
+        xs, zs = stim.PauliString(pauli).to_numpy()
+        return sum(int(b) << i for i, b in enumerate([*xs, *zs]))
+
+    return [s for s in paulis if span.add(bits(s))]
 
 
 def code_tableau(stabilizers, logicals, n):

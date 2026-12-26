@@ -125,6 +125,7 @@ OBSERVABLE_INCLUDE(0) rec[-1]"""
     assert a.sample_x_error(0) == [1, 0, 0, 0, 0]
     assert a.sample_x_error(2) == [1, 0, 0, 0, 1]
     assert a.sample_z_error(0) == [0, 0, 0, 0, 0]
+    assert a.sample_y_error(2) == a.sample_x_error(2)  # Y is X and Z
     for wrong in (17, -1):  # not the Y error at site 0, which is the next row of the matrix
         with pytest.raises(IndexError, match="there are 17 noise sources"):
             a.sample_x_error(wrong)

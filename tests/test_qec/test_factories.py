@@ -70,6 +70,16 @@ def test_the_output_can_have_another_code():
     assert answer.ler == pytest.approx(7e-6, rel=0.15)
 
 
+def test_a_factory_out_of_factories_as_in_the_documentation():
+    """The inner factories find other names for their blocks."""
+    p = Program()
+    (out,) = distill(
+        p, "7-to-1", SMALL, rounds=1, magic=lambda: distill(p, "7-to-1", SMALL, rounds=1)[0]
+    )
+    assert out.name == "out" and p.blocks == [out]
+    assert {"check0", "2 check0", "2 out"} <= {*p.parts}
+
+
 def test_two_levels():
     """The second level takes its states from the first one."""
     p, count = Program(), [0]

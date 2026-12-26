@@ -34,6 +34,7 @@ def read_file(path: str | os.PathLike[str]) -> tuple[list[list[bool]], list[list
 
 
 def main() -> None:
+    """Print the shots of the file that the command line names, as JSON."""
     if len(sys.argv) != 2:
         sys.exit("usage: python -m scalerqec.interface FILE")
     print(json.dumps(read_file(sys.argv[1])))

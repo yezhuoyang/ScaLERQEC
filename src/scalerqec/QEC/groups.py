@@ -30,6 +30,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import cached_property
 from itertools import product
+from math import prod
 from numbers import Integral
 from typing import Any
 
@@ -37,6 +38,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 Matrix = NDArray[Any]
+MOST = 6000  # elements: the table of the products has the square of this number of entries
 
 
 class Group:
@@ -50,14 +52,22 @@ class Group:
 
     Raises:
         ValueError: If the table is not that of a group, or if the generators do not generate it.
+        TypeError: If the generators are not a dictionary of names and element numbers.
     """
 
     def __init__(self, table: Any, generators: dict[str, int]) -> None:
-        table = np.asarray(table)
-        n = len(table)
-        everything = np.arange(n)
+        try:
+            table = np.asarray(table)
+        except ValueError:  # rows of different lengths
+            table = np.zeros(0)
+        n = table.shape[0] if table.ndim else 0
         if table.shape != (n, n) or n == 0 or table.dtype.kind not in "iu":
             raise ValueError("the multiplication table must be a square matrix of element numbers")
+        if not isinstance(generators, dict):
+            raise TypeError(
+                f'the generators must be a dictionary such as {{"x": 1}}, not {generators!r}'
+            )
+        everything = np.arange(n)
         if not all((np.sort(t, axis=1) == everything).all() for t in (table, table.T)):
             raise ValueError(
                 "every element must appear exactly once in every row and column of the "
@@ -65,22 +75,28 @@ class Group:
             )
         if (table[0] != everything).any() or (table[:, 0] != everything).any():
             raise ValueError("element 0 must be the identity")
-        for g in range(n):  # (g h) k = g (h k)
-            if (table[table[g]] != table[g][table]).any():
-                raise ValueError("this multiplication is not associative")
+        for name, g in generators.items():
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z]\d*", name):
+                raise ValueError(
+                    "the name of a generator is a letter, or a letter and a number, such as x or "
+                    f"f2, not {name!r}"
+                )
+            if not isinstance(g, Integral) or not 0 <= g < n:
+                raise ValueError(f"the generator {name} must be an element 0 to {n - 1}, not {g!r}")
         self.table = table.astype(np.int64)
         self.table.flags.writeable = False
         self.inverse = np.argmin(self.table, axis=1)  # where the row has its 0
-        self.names = {str(name): int(g) for name, g in generators.items()}
-        if any(not re.fullmatch(r"[A-Za-z]\d*", name) for name in self.names):
-            raise ValueError(
-                "the name of a generator is a letter, or a letter and a number, such as x or f2"
-            )
+        self.names = {name: int(g) for name, g in generators.items()}
         if len(self.words) < n:
             raise ValueError(
                 f"the generators {', '.join(self.names) or '(none)'} generate only "
                 f"{len(self.words)} of {n} elements"
             )
+        # (h g) k = h (g k) for all h and k. If this holds for g and g', it holds for g g'. So it is
+        # enough to test it for the generators (Light's test).
+        for g in self.names.values():
+            if (table[table[:, g]] != table[:, table[g]]).any():
+                raise ValueError("this multiplication is not associative")
 
     @property
     def order(self) -> int:
@@ -89,6 +105,7 @@ class Group:
 
     @property
     def is_abelian(self) -> bool:
+        """Whether all elements commute."""
         return bool((self.table == self.table.T).all())
 
     @property
@@ -98,6 +115,7 @@ class Group:
 
     @property
     def generators(self) -> tuple[Sum, ...]:
+        """The generators, in the order of their names in `names`."""
         return tuple(Sum(self, (g,)) for g in self.names.values())
 
     @cached_property
@@ -136,6 +154,8 @@ class Group:
                     "the number i"
                 )
             return self.one if text else Sum(self, ())
+        if not isinstance(text, (str, Iterable)):
+            raise TypeError(f"write a sum of group elements such as '1 + x^3', not {text!r}")
         if not isinstance(text, str):
             return sum((self.element(g) for g in text), Sum(self, ()))
         total = Sum(self, ())
@@ -273,9 +293,24 @@ def _positive(n: Any, what: str) -> int:
     return int(n)
 
 
+def _small(order: int) -> int:
+    if order > MOST:
+        raise ValueError(
+            f"this group has {order} elements or more, but the table of all products is stored, "
+            f"which works for up to {MOST}"
+        )
+    return order
+
+
+def _groups(*groups: Any) -> None:
+    for group in groups:
+        if not isinstance(group, Group):
+            raise TypeError(f"a product is made of groups, such as cyclic(3), not {group!r}")
+
+
 def cyclic(n: int, name: str = "x") -> Group:
     """The cyclic group of order n: the powers of x, with x^n = 1. Element i is x^i."""
-    i = np.arange(_positive(n, "the order"))
+    i = np.arange(_small(_positive(n, "the order")))
     return Group((i[:, None] + i) % n, {name: 1 % n})
 
 
@@ -288,6 +323,8 @@ def direct_product(*groups: Group) -> Group:
     """
     if not groups:
         raise ValueError("a product needs at least one group")
+    _groups(*groups)
+    _small(prod(group.order for group in groups))
     table, names = np.zeros((1, 1), np.int64), []
     for group in groups:
         m = group.order
@@ -309,7 +346,19 @@ def semidirect(normal: Group, other: Group, action: int | Callable[[Sum], Sum]) 
     ``action`` says what y does to the elements of ``normal``: y a y^-1 = action(a). A number k is
     short for a -> a^k. Element (a, y^j) = a y^j has the number a * m + j, where m is the order of
     H.
+
+    Raises:
+        ValueError: If ``other`` has several generators, or if the action is not an automorphism of
+            ``normal`` whose order divides m.
+        TypeError: If ``normal`` or ``other`` is not a group, or the action no number or function.
     """
+    _groups(normal, other)
+    _small(normal.order * other.order)
+    if not isinstance(action, Integral) and not callable(action):
+        raise TypeError(
+            "the action is a number k, for a -> a^k, or a function of a group element, not "
+            f"{action!r}"
+        )
     if len(other.names) != 1:
         raise ValueError("the second group must be cyclic, with one generator")
     n, m = normal.order, other.order
@@ -339,8 +388,8 @@ def semidirect(normal: Group, other: Group, action: int | Callable[[Sum], Sum]) 
 
 def _image(group: Group, action: int | Callable[[Sum], Sum], a: int) -> int:
     image = group.element(a) ** action if isinstance(action, Integral) else action(group.element(a))
-    if len(image.terms) != 1:
-        raise ValueError("an action must return a single group element")
+    if not isinstance(image, Sum) or image.group is not group or len(image) != 1:
+        raise ValueError("an action must return a single group element, one of the first group")
     return image.terms[0]
 
 
@@ -359,21 +408,33 @@ def permutation_group(generators: dict[str, Sequence[int]]) -> Group:
     The product a b applies b first. Elements are numbered in the order in which they are found: the
     identity, the generators, products of two generators, and so on.
     """
-    given = {name: tuple(int(i) for i in p) for name, p in generators.items()}
-    size = len(next(iter(given.values()), ()))
-    if not given or any(sorted(p) != list(range(size)) for p in given.values()):
+    if not isinstance(generators, dict) or not generators:
+        raise ValueError('give the generators with their names, such as {"a": [1, 2, 0]}')
+    given = {
+        name: tuple(p) if isinstance(p, (list, tuple, range, np.ndarray)) else ()
+        for name, p in generators.items()
+    }
+    size = len(next(iter(given.values())))
+    if not size or any({*p} != {*range(size)} or len(p) != size for p in given.values()):
         raise ValueError("every generator must be a permutation of the same numbers 0, 1, ...")
     elements = {tuple(range(size)): 0}
-    for a in (found := [*elements]):
-        for b in given.values():
+    made = [(0, "")]  # every element as an earlier one times a generator
+    for number, a in enumerate(found := [*elements]):
+        for name, b in given.items():
             ab = tuple(a[i] for i in b)
             if ab not in elements:
-                elements[ab] = len(elements)
+                elements[ab] = _small(len(elements) + 1) - 1
                 found.append(ab)
-    p = np.array(found)
-    n = len(p)
-    place = np.array([elements[tuple(row)] for row in p[:, p].reshape(n * n, size).tolist()])
-    return Group(place.reshape(n, n), {name: elements[g] for name, g in given.items()})
+                made.append((number, name))
+    table = np.empty((len(found), len(found)), np.int64)
+    table[0] = np.arange(len(found))
+    rows = {
+        name: np.array([elements[tuple(b[i] for i in h)] for h in found])
+        for name, b in given.items()
+    }
+    for number, (earlier, name) in enumerate(made[1:], 1):  # (a b) h = a (b h)
+        table[number] = table[earlier][rows[name]]
+    return Group(table, {name: elements[g] for name, g in given.items()})
 
 
 def symmetric(n: int) -> Group:
@@ -401,6 +462,9 @@ def all_words(order: Sequence[int]) -> list[tuple[int, ...]]:
     This is how GAP sorts the elements f1^e1 f2^e2 ... of a group that is given by a polycyclic
     presentation, such as ``SmallGroup(60, 11)``, and papers quote these positions.
     """
+    if not isinstance(order, (list, tuple)) or not order:
+        raise ValueError(f"give the orders of the generators, such as (2, 3), not {order!r}")
+    _small(prod(_positive(size, "an order") for size in order))
     letters = [
         tuple(i for i, e in enumerate(exponents) for _ in range(e))
         for exponents in product(*map(range, order))

@@ -48,6 +48,35 @@ def for_stim(text: str) -> str:
     return PLAIN.sub(lambda m: f"{m[1]}S{m[2] or ''}[T" + f" {m[3]}" * bool(m[3]) + "]", text)
 
 
+def clifford_circuit(
+    circuit: CircuitLike, user: str, advice: str = "logical_error_rate can simulate it"
+) -> stim.Circuit:
+    """The circuit for a function that lets Stim calculate, and so needs a Clifford circuit.
+
+    Stim reads ``S[T]``, which means a T gate here, as S. So every such function has to call this
+    one first, with its own name as `user` for the message, which ends with the `advice`.
+
+    Raises:
+        ValueError: If the circuit has T gates or other rotations, or leakage, or if it is no
+            circuit.
+    """
+    if isinstance(circuit, stim.Circuit):
+        if not TAGGED.search(str(circuit)):
+            return circuit
+    else:
+        text = circuit_text(circuit)
+        try:
+            return stim.Circuit(text)
+        except ValueError:
+            info = _engine.circuit_info(text)  # its own message says which line is wrong
+            if info["clifford"] and not info["leakage"]:
+                raise
+    raise ValueError(
+        f"{user} needs a Clifford circuit, and this one has T gates, other rotations or leakage. "
+        f"{advice}"
+    )
+
+
 def _written(circuit: CircuitLike) -> str:
     if isinstance(circuit, stim.Circuit):
         return "\n".join(_lines(circuit))
@@ -97,7 +126,11 @@ class FaultModel:
 
     def __init__(self, circuit: CircuitLike):
         self.text = circuit_text(circuit)
-        self.table = _engine.compile_circuit(self.text)
+        try:
+            self.table = _engine.compile_circuit(self.text)
+        except ValueError:
+            clifford_circuit(self.text, "FaultModel")  # raises if this is the reason
+            raise
         self.num_detectors: int = self.table.detectors
         self.num_observables: int = self.table.observables
         self.rates: np.ndarray = self.table.rate
@@ -109,6 +142,7 @@ class FaultModel:
 
     @property
     def sampler(self) -> _engine.Sampler:
+        """The sampler of the engine for these faults, made when it is first needed."""
         if self._sampler is None:
             self._sampler = _engine.Sampler(self.table)
         return self._sampler
@@ -139,6 +173,7 @@ class FaultModel:
 
     @property
     def chunk_shots(self) -> int:
+        """The number of shots that are drawn together, see :meth:`sample`."""
         return self.sampler.chunk_shots
 
     def split(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

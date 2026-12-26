@@ -202,8 +202,9 @@ def two_block_code(a: Sum, b: Sum, schedule: Any = "cardinal") -> CheckMatrices:
 def quasi_cyclic_code(name: str, schedule: Any = "coloration") -> CheckMatrices:
     """A lifted product code of Xu et al., arXiv:2308.08648, over a cyclic group.
 
-    The names are [[544,80,12]], [[714,100,16]], [[1020,136,20]] and [[1428,184,24]]. The schedule
-    of the paper, "coloration", has 20 steps with gates. "cardinal" has 11.
+    The names are [[544,80,12]], [[714,100,16]], [[1020,136,20]] and [[1428,184,24]], as in the
+    paper. For the matrix that it prints for [[1020,136,20]] we find logical operators of weight 16.
+    The schedule of the paper, "coloration", has 20 steps with gates. "cardinal" has 11.
     """
     size, powers = _find(_QUASI_CYCLIC, name)
     (x,) = cyclic(size).generators
@@ -233,30 +234,40 @@ def regular_checks(n: int, column: int, row: int, seed: int = 0) -> Matrix:
     bits in each check.
 
     For :func:`hypergraph_product`. No bit is twice in a check. The number of bits times ``column``
-    must be a multiple of ``row``.
+    must be a multiple of ``row``. The same ``seed`` gives the same matrix.
+
+    Raises:
+        ValueError: If there is no such matrix.
     """
     n, column, row = _size(n, 1, "n"), _size(column, 1, "column"), _size(row, 1, "row")
+    seed = _size(seed, 0, "seed")
     checks = n * column // row
     if checks * row != n * column or row > n or column > checks:
         raise ValueError(
             f"there is no such matrix: {n} bits in {column} checks each are {n * column} ones, and "
             f"each check has {row}"
         )
+    if 2 * row > n:  # the places of the zeros are such a matrix, too, and are found faster
+        return 1 - (
+            regular_checks(n, checks - column, n - row, seed)
+            if row < n
+            else np.zeros((checks, n), np.uint8)
+        )
     rng = np.random.default_rng(seed)
-    # places row * c, ..., row * c + row - 1 belong to check c
     bits = rng.permutation(np.repeat(np.arange(n), column))
-    check = np.arange(n * column) // row
-    while True:
-        order = np.lexsort((bits, check))
-        twice = order[1:][(np.diff(bits[order]) == 0) & (np.diff(check[order]) == 0)]
-        if not len(twice):
-            break
-        for place in twice.tolist():  # exchange it with a place chosen at random
-            other = int(rng.integers(len(bits)))
-            bits[[place, other]] = bits[[other, place]]
-    h = np.zeros((checks, n), np.uint8)
-    h[check, bits] = 1
-    return h
+    h = np.zeros((checks, n), np.int64)  # how often each bit is in each check
+    np.add.at(h, (np.arange(n * column) // row, bits), 1)
+    while len(twice := np.argwhere(h > 1)):
+        for check, bit in twice.tolist():
+            # exchange it with a bit of another check, so that afterwards none of the two is there
+            # twice. If there is no such bit, any exchange gives a new chance.
+            free = (h > 0) & (h[:, [bit]] == 0) & (h[check] == 0)
+            other, its = rng.choice(np.argwhere(free if free.any() else h > 0)).tolist()
+            h[check, bit] -= 1
+            h[other, bit] += 1
+            h[other, its] -= 1
+            h[check, its] += 1
+    return h.astype(np.uint8)
 
 
 def _size(value: Any, least: int, name: str) -> int:
@@ -266,9 +277,10 @@ def _size(value: Any, least: int, name: str) -> int:
 
 
 def _find(table: dict[str, Any], name: str) -> Any:
-    if name not in table:
+    """The entry of a published code, whose name may be written with spaces."""
+    if (found := name.replace(" ", "") if isinstance(name, str) else "") not in table:
         raise ValueError(f"{name!r} is unknown: the names are {', '.join(table)}")
-    return table[name]
+    return table[found]
 
 
 def _scheduled(x: Matrix, z: Matrix, positions: Matrix) -> CheckMatrices:

@@ -10,7 +10,7 @@ import re
 import pytest
 import stim
 
-from scalerqec import codes, same_experiment
+from scalerqec import codes
 from scalerqec.logical import Program
 from scalerqec.QEC.logic import (
     CodeBlock,
@@ -154,7 +154,7 @@ def test_the_program_is_the_one_that_a_person_would_write():
     same.idle(2)
     same.measure(a, "Z")
     same.measure(b, "Z")
-    assert program.circuit() == same.circuit() or same_experiment(program.circuit(), same.circuit())
+    assert program.circuit() == same.circuit()
 
 
 def test_a_block_can_be_used_again():
@@ -165,6 +165,19 @@ def test_a_block_can_be_used_again():
     program = LogicalParser().parse(text).program(1)
     assert program.circuit().num_observables == 2 and program.blocks == []
     assert LogicalCircuit().program().circuit().num_qubits == 0  # nothing at all
+
+
+def test_a_block_that_was_only_measured_can_be_reset():
+    start = """
+        Type surface
+        surface q1 [9,1,3]
+        surface q2 [9,1,3]
+        c[0] = LogicalMeasure q1[0]
+        LogicalReset q1[0]
+    """
+    program = LogicalParser().parse(start).program(rounds=2)
+    assert [block.name for block in program.blocks] == ["q2", "q1"]
+    assert "1 -> X_q1" in LogicalParser().parse(start + "LogicalH q1[0]").program(rounds=2).flows()
 
 
 @pytest.mark.parametrize(
