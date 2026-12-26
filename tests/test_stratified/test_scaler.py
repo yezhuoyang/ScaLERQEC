@@ -43,13 +43,13 @@ def clock(monkeypatch):
 
 
 def fake_clock(monkeypatch):
-    clock, failures = SimpleNamespace(now=0.0, cost=1e-3), Decoder.failures
+    clock, mistakes = SimpleNamespace(now=0.0, cost=1e-3), Decoder.mistakes
 
     def slow(self, det, obs, **options):
         clock.now += clock.cost * max(1, len(det))
-        return failures(self, det, obs, **options)
+        return mistakes(self, det, obs, **options)
 
-    monkeypatch.setattr(Decoder, "failures", slow)
+    monkeypatch.setattr(Decoder, "mistakes", slow)  # what `failures` calls, too
     monkeypatch.setattr(time, "perf_counter", lambda: clock.now)
     return clock
 
@@ -447,7 +447,7 @@ def test_more_time_gives_a_smaller_interval(clock, no_exact_answers):
 
 @pytest.mark.parametrize("distance", [0, -3, 2.5, "3"])
 def test_a_wrong_code_distance_is_refused_before_the_measurement(distance, monkeypatch):
-    monkeypatch.setattr(Decoder, "failures", None)
+    monkeypatch.setattr(Decoder, "mistakes", None)
     for call in ("calculate_LER_from_file", "profile_from_file"):
         with pytest.raises(ValueError, match="codedistance must be a positive integer"):
             getattr(Scaler(), call)(repetition(3, 2, 0.01), codedistance=distance)
@@ -583,7 +583,7 @@ def test_the_curve_is_only_a_picture(surface5, monkeypatch):
     """SC-12: changing the curve changed the result."""
     before, spot = surface5.estimate, surface5._sweet_spot
     text = str(before)
-    monkeypatch.setattr(Decoder, "failures", None)  # no more shots
+    monkeypatch.setattr(Decoder, "mistakes", None)  # no more shots
     surface5.set_gamma(0.2)
     assert surface5.get_model().gamma == 0.2 and surface5._sweet_spot > spot and surface5._start() > 5
     assert surface5.estimate is before and str(before) == text
@@ -668,14 +668,14 @@ def test_strata_for_the_curve_with_a_slow_decoder(p, ler, cost, clock):
 @pytest.mark.parametrize("call", [3, 8, 13])
 def test_a_pause_does_not_spoil_the_strata_for_the_curve(call, clock, monkeypatch):
     """The computer does something else for 4 of the 6 seconds, just when we look for the range of n."""
-    failures, calls = Decoder.failures, []
+    mistakes, calls = Decoder.mistakes, []
 
     def pause(self, *shots, **options):
         calls.append(shots)
         clock.now += 4 * (len(calls) == call)
-        return failures(self, *shots, **options)
+        return mistakes(self, *shots, **options)
 
-    monkeypatch.setattr(Decoder, "failures", pause)
+    monkeypatch.setattr(Decoder, "mistakes", pause)
     found = [s for s in sample_strata(Experiment(surface(5, 5, 0.02)), 12, 0.01, 0.5, 6, 1, Estimate(0.22, 0, 1, "monte_carlo")).strata if s.shots]
     assert found[0].n <= 4 and found[-1].n >= 12 and len(found) >= 8 and min(s.shots for s in found) >= 10
 
