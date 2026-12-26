@@ -48,7 +48,7 @@ If the client does not find the command, give its whole path: `where scalerqec` 
 | `wait_for` | the result of a long run |
 | `guide` | the texts of the skill, for clients without skills |
 
-Every run is a process of its own, at most four at a time. After 45 seconds a tool returns `"status": "running"`, and the agent asks for the result with `wait_for`. `scalerqec serve --wait 20
+Every run is a process of its own, at most four at a time, and ends with the server. After 45 seconds a tool returns `"status": "running"`, and the agent asks for the result with `wait_for`. `scalerqec serve --wait 20
 --folder results` changes this time and the folder for reports, which is otherwise in the folder for temporary files.
 
 ## The command line
@@ -58,11 +58,11 @@ scalerqec check "surface_code(3)" --rounds 3 --noise SD6 --p 0.001
 scalerqec ler "surface_code(3)" --rounds 3 --noise SD6 --p 0.001 --json
 scalerqec diagnose "surface_code(3)" --rounds 3 --noise SD6 --p 0.002 --seconds 10 --save d3.json --html d3.html
 scalerqec report d3.json --what-if "readout=0.5"
-scalerqec compare "surface_code(3)" "noise=SI1000; name=SI1000" --rounds 3 --noise SD6 --p 0.002 --seconds 10
+scalerqec compare "surface_code(3)" "common_readout=true; name=together" --rounds 3 --noise SI1000 --p 0.002 --seconds 10
 scalerqec sweep "surface_code(d)" --sizes 3,5 --p 0.001 --noise SD6 --target 1e-9 --seconds 10
 ```
 
-`scalerqec --help` lists all commands, and `scalerqec COMMAND --help` their options. With `--json` the answer is an object whose fields have fixed meanings. They are described in
+`--common-readout` measures all ancillas of a code together, which SI1000 needs. `scalerqec --help` lists all commands, `scalerqec COMMAND --help` their options, and `scalerqec --version` tells the version. With `--json` the answer is an object whose fields have fixed meanings. They are described in
 [fields.md](../src/scalerqec/skills/scalerqec/references/fields.md), also with `scalerqec skill fields`. The exit code is 0 if all is well, 1 if the answer is no, 2 if the input is
 wrong, and 3 if the time was too short. So a test in a pipeline is one line:
 

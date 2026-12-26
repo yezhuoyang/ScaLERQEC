@@ -33,7 +33,7 @@ the last two of an X check must lie across logical X, and the last two of a Z ch
 
 For a code without such a picture, try several schedules and let `check` (distance) and `compare` decide.
 
-Other things to change in a memory: `common_readout=True` (all ancillas are measured together, which helps if waiting during readout costs much), `ideal="start end"`
+Other things to change in a memory: `common_readout=True` (all ancillas are measured together, which helps if waiting during readout costs much; `--common-readout` for a code on the command line), `ideal="start end"`
 (perfect ends), `basis="X"`, and `codes.with_cz(circuit)` (CZ and H instead of CX).
 
 ## A code of your own
@@ -57,7 +57,7 @@ scalerqec codes "x, y = direct_product(cyclic(6, 'x'), cyclic(6, 'y')).generator
 In an expression p is the strength. Change single rates of a usual model, or write rules:
 
 ```bash
-scalerqec circuit "surface_code(3)" --rounds 3 --noise "SI1000(p, p_meas=p)" --p 0.002 --save readout.stim
+scalerqec circuit "surface_code(3)" --rounds 3 --common-readout --noise "SI1000(p, p_meas=p)" --p 0.002 --save readout.stim
 scalerqec circuit "surface_code(3)" --rounds 3 --noise "NoiseModel(p, p_idle=p/10)" --p 0.002 --save idle.stim
 scalerqec circuit "surface_code(3)" --rounds 3 --noise "CustomNoiseModel(after={'two-qubit gate': f'DEPOLARIZE2[gate]({p})', 'reset': f'FLIP[reset]({p})'}, before={'measurement': f'FLIP[readout]({5*p})'}, idle={'measurement': f'Z_ERROR[waiting]({2*p})', 'any': f'Z_ERROR[idle]({p/10})'})" --p 0.002 --save custom.stim
 ```
@@ -129,6 +129,6 @@ scalerqec compare "surface_code(3)" "postselect=0-3; name=clean first round" --r
 
 ## A circuit from elsewhere
 
-The commands take every Stim circuit with `DETECTOR` and `OBSERVABLE_INCLUDE`. `check --code "surface_code(3)"` finds out whether it measures the checks of this code, if its
-data qubits have the numbers 0, 1, ... in the same order. `check --same-as other.stim` compares it with another noisy circuit fault by fault. Leakage and T gates have
+The commands take every Stim circuit with `DETECTOR` and `OBSERVABLE_INCLUDE`. If you forgot a detector, `check` writes the line that is missing. `check --code "surface_code(3)"` finds out whether it measures the
+checks of this code, if its data qubits have the numbers 0, 1, ... in the same order. `check --same-as other.stim` compares it with another noisy circuit fault by fault. Leakage and T gates have
 instructions of their own; such a circuit has a logical error rate, but no diagnosis.

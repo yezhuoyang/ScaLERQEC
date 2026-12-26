@@ -4,7 +4,8 @@
 
     from scalerqec import SI1000NoiseModel, codes, diagnose
 
-    report = diagnose(codes.surface_code(5).memory(5), noise=SI1000NoiseModel(0.001))
+    circuit = codes.surface_code(5).memory(5, common_readout=True)
+    report = diagnose(circuit, noise=SI1000NoiseModel(0.001))
     print(report)                                    # a summary in words and numbers
     report.save("report.html")                       # an interactive page. In a notebook, `report` alone shows it
     report.what_if({"readout": 0.5})                 # the logical error rate if this noise were half as strong
@@ -62,8 +63,9 @@ EXAMPLES = 3  # of every kind
 SHOTS = 2000  # failing shots in the data of the page, for the sliders
 
 # a qubit is named in the findings if it matters so many times as much as others like it, and so are
-# a pair of qubits, and a round or a step
-QUBIT, PAIR, MOMENT = 1.5, 3.0, 2.0
+# a pair of qubits, and a round or a step. In a surface code with the same noise everywhere, a qubit in
+# the middle has up to 1.7 times the usual power.
+QUBIT, PAIR, MOMENT = 2.0, 3.0, 2.0
 SURE = 4.0  # if its power is so many standard errors above theirs
 SEEN = 10  # and if so many independent failing shots contain a fault of it
 
@@ -814,8 +816,8 @@ def _patterns(
     )
     groups: dict[tuple, dict[tuple, list[int]]] = defaultdict(lambda: defaultdict(list))
     for i in range(len(cores)):
-        kinds = Counter(places.kinds[k] for k in places.kind[origins[cores.shot(i)]])
-        groups[tuple(sorted(kinds.items(), key=lambda x: (-x[1], x[0])))][
+        count = Counter(places.kinds[k] for k in places.kind[origins[cores.shot(i)]])
+        groups[tuple(sorted(count.items(), key=lambda x: (-x[1], x[0])))][
             tuple(sorted(cores.events[cores.shot(i)].tolist()))
         ].append(i)
     found = []
@@ -1080,7 +1082,7 @@ def _percent(x: float) -> str:
     return f"{100 * x:.1g}" if x < 0.095 else f"{100 * x:.0f}"
 
 
-def _numbers(part: Part) -> dict[str, float]:
+def _numbers(part: Part) -> dict[str, float | None]:
     return {name: _short(value) for name, value in asdict(part).items() if name != "name"}
 
 

@@ -155,6 +155,14 @@ scalerqec.mcp module
    :show-inheritance:
    :undoc-members:
 
+scalerqec.missing module
+------------------------
+
+.. automodule:: scalerqec.missing
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.pages module
 ----------------------
 

@@ -5,7 +5,8 @@ A logical error rate says how good a design is. It does not say why, or what to 
 ```python
 from scalerqec import SI1000NoiseModel, codes, diagnose
 
-report = diagnose(codes.surface_code(7).memory(7), noise=SI1000NoiseModel(0.001), seconds=30)
+circuit = codes.surface_code(7).memory(7, common_readout=True)   # SI1000 needs it: see noise_models.md
+report = diagnose(circuit, noise=SI1000NoiseModel(0.001), seconds=30)
 print(report)                          # a summary in words and numbers
 report.save("report.html")             # an interactive page: one file that needs nothing else, for any browser
 report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good
@@ -38,10 +39,10 @@ fire, in any shot and in shots that fail. The bars beside it show the rounds, th
 
 **How it fails** shows the patterns. Most faults in a failing shot are bystanders. They are taken away one after the other as long as the shot still
 fails. What is left is a *core*: without any one of its faults, the decoder would have been right. The page lists the kinds of cores, and shows examples with their faults,
-the detectors that fire, and when it happens. Cores with fewer faults than half the distance of the code point to a circuit or a decoder that wastes distance.
+the detectors that fire, and when it happens. No fault of a core can be spared, but the same shot can contain a smaller set of faults that fails. Cores with fewer faults than half the distance of the code point to a circuit or a decoder that wastes distance.
 The smallest logical error is there too: the fewest faults that change the logical outcome without any detector that fires. It shows where a better schedule or layout could gain distance.
 
-**The findings** at the top say the most important of all this in sentences.
+**The findings** at the top say the most important of all this in sentences. They name a qubit, a pair of qubits, a round or a step only if it matters more than others like it beyond any chance.
 
 ## What the numbers mean
 
@@ -70,8 +71,8 @@ change with an error above 30 % is marked as unreliable. An example, a distance-
 The error of the logical error rate itself, here 3 %, comes on top. To be sure about a large step, simulate the changed noise. The decoder is not adapted in a what-if: one that knows the new
 noise could do better.
 
-**Rare failures.** Where ordinary shots do not fail often enough, the failing shots come from the splitting method (see [rare_events.md](rare_events.md)). They are correlated, so the report
-says how many independent ones they are worth. With fewer than 100, it says that its numbers are rough.
+**Rare failures.** Where ordinary shots do not fail often enough, the failing shots come from the splitting method (see [rare_events.md](rare_events.md)). They have common ancestors, so the report
+says how many independent ones they are worth: as many as would give the average number of faults with the same error. With fewer than 100, it says that its numbers are rough.
 
 ## Comparing designs
 
@@ -99,7 +100,7 @@ cannot be told apart, the first finding says so.
 from scalerqec import SI1000NoiseModel, codes, sweep
 
 def memory(d, p):
-    return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(rounds=d))
+    return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(rounds=d, common_readout=True))
 
 result = sweep(memory, sizes=(3, 5, 7, 9), ps=(0.0005, 0.001, 0.002), rounds=lambda d: d, seconds=30, workers=8, file="points.json")
 result.suppression(0.001)       # by which factor the logical error rate falls if the distance grows by 2, and the error
@@ -118,7 +119,7 @@ where it ended. The size for a target comes from a line through ln(LER) against 
 | Key | Content |
 |---|---|
 | `ler` | `value`, `low`, `high` (95 % interval), `method`, `kept` (share of the shots after post-selection, or null), `checks` and `warnings` in words |
-| `experiment` | `noise`, `decoder`, `postselect`, and the numbers of `qubits`, `rounds`, `detectors`, `observables`, `faults_per_shot` |
+| `experiment` | `noise`, `decoder`, `postselect`, and the numbers of `qubits` (0 for an error model), `rounds`, `detectors`, `observables`, `faults_per_shot` |
 | `sample` | `failures` in the sample, how many independent ones they are worth (`effective`), `method`, `cores` that were found, `seconds` |
 | `findings` | the most important results in sentences |
 | `power` | `value` and `error`: the logical error rate follows the strength of all noise with this power |
@@ -126,13 +127,14 @@ where it ended. The size for a target comes from a line through ln(LER) against 
 | `selection` | with post-selection: d ln(kept) / d ln(rate) for each kind of noise |
 | `qubits` | for each qubit `id`, `x`, `y`, `role` ("data", "X check", "Z check", ...), and the numbers of a part as in `budget` |
 | `rounds`, `steps`, `blocks` | the same for rounds, for the steps in a round, and for blocks of qubits (with their `qubits`) |
+| `couplers` | the same for pairs of qubits that have noise together, with `name` such as "3-7" and `qubits` |
 | `cells` | `[qubit, round, share]`: the parts of the faults in cores |
 | `detectors` | for each detector `id`, `coordinates`, `qubits`, `round`, `rate` (how often it fires) and `in_failures` (how often in failing shots) |
 | `observables` | for each observable, the part of the failures in which the decoder is wrong about it |
 | `sizes` | the part of the cores with so many faults |
-| `patterns` | the kinds of cores, the most frequent first: `share` of the failures, `size`, `kinds` of noise, `observables` that are wrong, `distinct` sets that were seen, and `examples` with their `faults` (each with `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit, and a `text`), `detectors` and `share` |
+| `patterns` | the kinds of cores, the most frequent first: `share` of the failures, `size`, `kinds` of noise, `observables` that are wrong in some of them, `distinct` sets that were seen, and `examples` with their `faults` (each with `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit, and a `text`), `detectors`, wrong `observables` and `share` |
 | `smallest` | the smallest logical error that was found that no detector notices: its `faults` and the `observables` that it flips. Null if there was no search (more than 200,000 places for faults, or a decoder that sees other errors than matching) |
-| `links`, `reweight` | which qubits have gates with each other, and the sample for the sliders. Only the page needs them |
+| `links`, `layers`, `reweight` | which qubits have gates with each other, names for copies of the map if several detectors of an error model have the same place, and the sample for the sliders. Only the page needs them |
 
 ### `"format": "scalerqec comparison 1"`
 
@@ -148,4 +150,4 @@ rate falls if the size grows by 2 and its `error`; and `threshold`, null for a s
 
 - Circuits with leakage or T gates have logical error rates (see [leakage.md](leakage.md)), but no diagnosis yet.
 - Decoders for quantum LDPC codes are slow, and the search for cores decodes each shot many times. Give such a diagnosis minutes, or several `workers`.
-- Error models without a circuit (`.dem` files) have detectors on the map in place of qubits, because they do not say where a fault happens.
+- Error models without a circuit (`.dem` files) have detectors on the map in place of qubits, because they do not say where a fault happens. Detectors at the same place, such as X checks and Z checks, get a map each.

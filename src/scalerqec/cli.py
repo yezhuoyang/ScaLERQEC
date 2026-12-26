@@ -29,7 +29,46 @@ from typing import Any, NoReturn
 OK, NO, WRONG, TIME = 0, 1, 2, 3
 SKILL = Path(__file__).parent / "skills" / "scalerqec"
 # what a variant of `compare` can have of its own
-SETTINGS = ("source", "name", "rounds", "basis", "noise", "p", "decoder", "postselect")
+SETTINGS = (
+    "source",
+    "name",
+    "rounds",
+    "basis",
+    "common_readout",
+    "noise",
+    "p",
+    "decoder",
+    "postselect",
+)
+# These are the names in `tasks` and `rare.cross_check`, which take two seconds to import. A test
+# compares them.
+SECTIONS = (
+    "budget",
+    "steps",
+    "rounds",
+    "qubits",
+    "couplers",
+    "blocks",
+    "checks",
+    "patterns",
+    "cells",
+    "detectors",
+    "observables",
+    "sizes",
+    "smallest",
+    "selection",
+)
+METHODS = (
+    "exact",
+    "monte_carlo",
+    "ladder",
+    "min_weight",
+    "splitting",
+    "importance",
+    "stratified",
+    "sectors",
+    "ansatz",
+)
 
 SOURCE = (
     "a .stim or .dem file, - for a circuit from the standard input, or a code such as "
@@ -42,8 +81,8 @@ EPILOG = """examples:
   scalerqec report my.json --section steps
   scalerqec compare old.stim new.stim
   scalerqec compare "surface_code(5)" "decoder=correlated" --rounds 5 --noise SD6 --p 0.001 --why
-  scalerqec sweep "surface_code(d)" --sizes 3,5,7 --p 0.0005,0.001 --noise SI1000 --target 1e-12
-  scalerqec threshold "surface_code(d)" --sizes 3,5,7 --p 0.002,0.02 --noise SD6
+  scalerqec sweep "surface_code(d)" --sizes 3,5,7 --p 0.0005,0.001 --noise SD6 --target 1e-12
+  scalerqec threshold "surface_code(d)" --sizes 3,5,7 --p 0.001,0.01 --noise SI1000 --common-readout
 
 exit codes: 0 done, 1 the answer is no (check, ler --below), 2 wrong input, 3 too little time for a result"""
 
@@ -111,9 +150,12 @@ def _variant(text: str) -> dict[str, Any]:
         if not equal or key.strip() not in SETTINGS or value.strip().startswith("Program("):
             found["source"] = part.strip().rstrip(";")
             continue
-        convert = {"rounds": _whole, "p": _number, "postselect": _selection}.get(
-            key.strip(), str.strip
-        )
+        convert = {
+            "rounds": _whole,
+            "common_readout": _truth,
+            "p": _number,
+            "postselect": _selection,
+        }.get(key.strip(), str.strip)
         try:
             found[key.strip()] = convert(value)
         except argparse.ArgumentTypeError as error:
@@ -129,6 +171,12 @@ def _whole(text: str) -> int:
         return int(text)
     except ValueError:
         raise argparse.ArgumentTypeError(f"{text!r} is no whole number") from None
+
+
+def _truth(text: str) -> bool:
+    if text.strip().lower() not in ("true", "false"):
+        raise argparse.ArgumentTypeError(f"{text!r} is neither true nor false")
+    return text.strip().lower() == "true"
 
 
 def _number(text: str) -> float:
@@ -151,6 +199,10 @@ def _selection(text: str) -> list[int | str]:
     found: list[int | str] = []
     for part in text.replace(" ", "").split(","):
         if ends := re.fullmatch(r"(\d+)-(\d+)", part):
+            if int(ends[1]) > int(ends[2]):
+                raise argparse.ArgumentTypeError(
+                    f"{part!r} is an empty range: write {ends[2]}-{ends[1]}"
+                )
             found += range(int(ends[1]), int(ends[2]) + 1)
         elif re.fullmatch(r"\d+|[A-Za-z_]\w*", part):
             found.append(int(part) if part.isdigit() else part)
@@ -173,12 +225,38 @@ def _factors(text: str) -> dict[str, float]:
     return found
 
 
+def version() -> str:
+    """The version of the package, or "unknown" for a copy that is not installed."""
+    import scalerqec
+
+    if found := getattr(scalerqec, "__version__", None):
+        return str(found)
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as installed
+
+    try:
+        return installed("scalerqec")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+class _Version(argparse.Action):
+    """Prints the version, which is only looked up if somebody asks for it."""
+
+    def __call__(self, parser: argparse.ArgumentParser, *_: Any) -> NoReturn:
+        print(f"scalerqec {version()}")
+        parser.exit()
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="scalerqec",
         description="Logical error rates of quantum error-correcting circuits, also very small ones, and why they fail.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument(
+        "--version", action=_Version, nargs=0, default=argparse.SUPPRESS, help="print the version"
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -194,6 +272,13 @@ def _parser() -> argparse.ArgumentParser:
             )
         return made
 
+    def common_readout(to: argparse.ArgumentParser) -> None:
+        to.add_argument(
+            "--common-readout",
+            action="store_true",
+            help="for a code: measure all ancillas together, while no other qubit has a gate. Take it for SI1000 and other noise in which waiting for a readout costs much",
+        )
+
     def experiment(to: argparse.ArgumentParser, source: bool = True, decoder: bool = True) -> None:
         if source:
             to.add_argument("source", metavar="SOURCE", help=SOURCE)
@@ -207,6 +292,7 @@ def _parser() -> argparse.ArgumentParser:
             choices=("X", "Z", "XZ"),
             help="for a code: which logical operators are tested (default Z)",
         )
+        common_readout(to)
         to.add_argument(
             "--noise",
             help='SD6 (the usual circuit-level noise), SI1000 (superconducting), EM3 (parity measurements), SID, or a model such as "NoiseModel(p, p_idle=0)". '
@@ -260,7 +346,7 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument(
         "--method",
         default="auto",
-        help="auto, or monte_carlo, stratified, ladder, min_weight, importance, splitting, exact",
+        help=f"auto (default), or one of {', '.join(METHODS)}",
     )
     to.add_argument(
         "--below",
@@ -288,7 +374,7 @@ def _parser() -> argparse.ArgumentParser:
     to.add_argument("--design", metavar="NAME", help="one of the variants of a comparison")
     to.add_argument(
         "--section",
-        help="budget, steps, rounds, qubits, blocks, checks, patterns, cells, detectors, observables, sizes or selection",
+        help=f"one of its tables: {', '.join(SECTIONS)}",
     )
     to.add_argument("--limit", type=_whole, default=10, help="so many rows (default 10)")
     to.add_argument("--first", type=_whole, default=0, help="begin with this row")
@@ -347,6 +433,7 @@ def _parser() -> argparse.ArgumentParser:
         to.add_argument("--noise", help="as for ler, with the strength p")
         to.add_argument("--rounds", default="d", help="an expression with d (default d)")
         to.add_argument("--basis", choices=("X", "Z", "XZ"), help="as for ler")
+        common_readout(to)
         to.add_argument("--decoder", help="as for ler")
         files(
             to,

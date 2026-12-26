@@ -530,10 +530,10 @@ def test_a_small_sample_names_no_qubit():
         return Part(name, 0.01, power, error, power, power)
 
     parts = [part(str(q), 0.1) for q in range(8)] + [part("8", 0.4)]
-    assert [x.name for _, x in _clear(Known(5000), parts, 1.5)] == ["8"]
-    assert _clear(Known(40), parts, 1.5) == []
-    assert _clear(Known(5000), [*parts[:8], part("8", 0.4, 0.1)], 1.5) == []
-    assert _clear(Known(5000), [*parts[:8], part("8", 0.14)], 1.5) == []
+    assert [x.name for _, x in _clear(Known(5000), parts, 2)] == ["8"]
+    assert _clear(Known(40), parts, 2) == []
+    assert _clear(Known(5000), [*parts[:8], part("8", 0.4, 0.1)], 2) == []
+    assert _clear(Known(5000), [*parts[:8], part("8", 0.14)], 2) == []
 
 
 def test_splitting_does_not_claim_more_shots_than_it_has():

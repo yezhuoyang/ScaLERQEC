@@ -151,17 +151,31 @@ def read(text: str, **names: float) -> Any:
 
 
 def read_circuit(
-    text: str, rounds: int | None = None, basis: str | None = None, **names: float
+    text: str,
+    rounds: int | None = None,
+    basis: str | None = None,
+    common_readout: bool = False,
+    **names: float,
 ) -> tuple[stim.Circuit, int | None, Any]:
     """The circuit that the text describes, without noise unless it brings its own, its number of
-    rounds if the text or the arguments tell it, and what `read` returns. A code becomes a memory
-    experiment with these `rounds` in this `basis`.
+    rounds if the text or the arguments tell it, and what `read` returns.
+
+    A code becomes a memory experiment with these `rounds` in this `basis`. With `common_readout`
+    its ancillas are measured together, in a time step in which no other qubit has a gate.
     """
     source, found = _read(text, functions(), names)
     if isinstance(source, (stim.Circuit, Program)):
-        if rounds is not None or basis is not None:
+        if rounds is not None or basis is not None or common_readout:
+            inside = (
+                "Program(common_readout=True)"
+                if isinstance(source, Program)
+                else "surface_code(5).memory(5, common_readout=True)"
+            )
             raise CompleteError(
-                f"rounds and basis are for a code, and {_shown(text)} is a complete circuit already"
+                f"rounds, basis and common_readout are for a code, and {_shown(text)} is a "
+                "complete circuit already"
+                + f": write common_readout into the expression, as in {inside}"
+                * common_readout
             )
         return (source.circuit() if isinstance(source, Program) else source), found, source
     if isinstance(source, MeasurementCode):
@@ -173,7 +187,8 @@ def read_circuit(
         raise ValueError(f"{_shown(text)} is no code, circuit or program, but {source!r}")
     if rounds is None:
         raise ValueError("a code needs a number of rounds, usually its distance, such as rounds=5")
-    return source.memory(rounds, basis or "Z"), rounds, source
+    circuit = source.memory(rounds, basis or "Z", common_readout=common_readout)
+    return circuit, rounds, source
 
 
 def read_noise(text: str, p: float) -> Any:

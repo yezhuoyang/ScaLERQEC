@@ -20,7 +20,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `method`, `reason` | how it was found, and why in this way |
 | `checks` | comparisons with other methods: `passed`, and `text` |
 | `warnings` | sentences about this circuit |
-| `experiment` | `source`, `rounds`, `qubits`, `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
+| `experiment` | `source`, `rounds`, `common_readout`, `qubits` (all that have a gate, a reset or a measurement; some may be free while others are in use), `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
 | `scales` | with `--scales`: `scale`, `ler`, `low`, `high` for each of them |
 | `below` | with `--below`: `limit`, and `holds`: true, false, or null if it is not decided |
 | `seconds`, `seed` | the time that it took, and the start of the random numbers |
@@ -34,19 +34,19 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `findings` | the summary in sentences |
 | `power` | `value`, `error`: how fast the logical error rate grows with all noise |
 | `budget` | for every kind of noise: `name`, `rate` (faults per shot), `power`, `error` (of the power), `share` (of the whole power), `in_cores` (part of the faults that are needed for the failures), `factor_if_halved` and `factor_if_doubled` (of the logical error rate) |
-| `sizes` | how many faults a failure needs: size and part of the failures |
-| `patterns` | kinds of failures: `share`, `size`, `kinds` (how many faults of each kind), `observables` (which are wrong), `distinct` (how many different ones were seen), `examples` with `share`, `faults` in words, their `lines` in the circuit, and the `detectors` that fire |
+| `sizes` | how many faults a failure needs: size and part of the failures. None of these faults can be spared, but another set in the same shot can be smaller |
+| `patterns` | kinds of failures: `share`, `size`, `kinds` (how many faults of each kind), `observables` (which are wrong in some of them), `distinct` (how many different ones were seen), `examples` with `share`, `faults` in words, their `lines` in the circuit, the `detectors` that fire, and the `observables` that are wrong |
 | `steps`, `qubits`, `blocks` | the first rows of these sections: `name` or `id`, and the numbers as in `budget`. Qubits also have a place `x`, `y` and a `role` |
 | `observables` | with several of them: in which part of the failures each is wrong |
 | `selection` | with post-selection: d ln(kept) / d ln(rate) for every kind of noise |
-| `sample` | `failures` (failing shots), `effective` (so many independent ones they are worth), `method`, `cores` (how many were taken apart), `seconds` |
+| `sample` | `failures` (failing shots), `effective` (so many independent ones they are worth; below 100 all numbers here are rough), `method`, `cores` (how many were taken apart), `seconds` |
 | `sections` | all sections of the file with their numbers of rows |
 | `report`, `page` | the files that were written |
 
 ## `scalerqec report`
 
 "scalerqec report 1": `section`, `about`, `total` (rows in this section), `first`, `rows`, `report`. Without `--section` it is the summary again. The rows of the sections
-`budget`, `steps`, `qubits`, `blocks`, `patterns` are as above, `rounds` like `steps`, and
+`budget`, `steps`, `qubits`, `blocks`, `patterns` are as above, `rounds` like `steps`, `couplers` like `blocks` (pairs of `qubits` with noise that hits both together, such as "3-7"), and
 
 | Section | Fields of a row |
 |---|---|
@@ -106,11 +106,12 @@ The files themselves are described in docs/diagnosis.md of the repository. They 
 | `decoder` | `name`, `reason`, `warnings` |
 | `distance` | `circuit`: the smallest number of faults that make a logical error, as [lower limit, upper limit]; `code`: the same for the errors of data qubits alone |
 | `smallest_error` | such a set of faults, in words. Only if it can be found by matching |
+| `missing_detectors` | only if there are any: `DETECTOR` lines for the end of the circuit. These sums of outcomes are certain without noise, faults can flip them, and no detector compares them. They are a problem if fewer faults make a logical error without them, else a note |
 | `code`, `same_as` | with `--code`: `right` and `reason`. With `--same-as`: `same` and `reason` |
 
 ## `scalerqec circuit` and `scalerqec codes`
 
-"scalerqec circuit 1": `source`, `rounds`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.
+"scalerqec circuit 1": `source`, `rounds`, `common_readout`, `qubits`, `detectors`, `observables`, `file`, and `circuit`, its text if it is not longer than 6000 characters.
 
 "scalerqec codes 1": `codes`, `circuits`, `program`, `noise` with `call` and `about` each, and `decoders`. "scalerqec code 1": `code`, `n`, `k`, `distance` as [lower limit, upper
 limit], `x_checks`, `z_checks`, `largest_check` (qubits in it), `steps_with_gates`, and with `--matrices` `hx`, `hz` and `schedule`.
