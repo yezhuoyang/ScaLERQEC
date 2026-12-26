@@ -62,6 +62,8 @@ recent GCC or Clang). There are no other C++ libraries to install. The proofs ar
 ## Quick start
 ---
 
+This section shows the main calls. [The tutorials](tutorials/README.md) explain them step by step, with pictures, and show how to reproduce the results of published papers.
+
 ### The logical error rate of a circuit
 
 ```python
@@ -320,6 +322,7 @@ AI agents get the same as tools of an MCP server (`scalerqec serve`), and a skil
 
 | Topic | Where |
 |-------|-------|
+| **Tutorials: ten chapters with pictures, and notebooks that reproduce published results** | [tutorials/README.md](tutorials/README.md) |
 | How ScaLER chooses a method, and how the choice was tested | [docs/automatic.md](docs/automatic.md) |
 | Large codes and qLDPC codes: sizes, times, decoders, your own code | [docs/scale.md](docs/scale.md) |
 | Rare events: what each method assumes, how to cross-check | [docs/rare_events.md](docs/rare_events.md) |
@@ -348,7 +351,7 @@ The API reference is built with Sphinx: `python -m sphinx.cmd.build -b html docs
 StabIR is our stabilizer-level intermediate representation. You define the **code** (stabilizers, logical operators, measurement
 scheme, rounds) independently of any noise model. It is compiled into a noiseless Stim circuit, and the noise is applied to that.
 
-[Tutorial.ipynb](Tutorial.ipynb) has a longer example. This is the [[3, 1, 3]] repetition code:
+[The first tutorial](tutorials/basics/01_surface_code.ipynb) has a longer example. This is the [[3, 1, 3]] repetition code:
 
 ```python
 from scalerqec import StabCode

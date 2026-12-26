@@ -40,6 +40,9 @@ methods can also be used alone. The guide to `rare events
 A memory experiment of another code takes one line, for example ``codes.surface_code(7).memory(7)``. The guide to
 `code families, noise models and thresholds <https://github.com/yezhuoyang/ScaLERQEC/blob/main/docs/codes.md>`_ has the list.
 
+The `tutorials <https://github.com/yezhuoyang/ScaLERQEC/tree/main/tutorials>`_ explain the package step by step, and show how to reproduce the
+results of published papers.
+
 If you only need samples, use the same calls as with Stim:
 
 .. code-block:: python

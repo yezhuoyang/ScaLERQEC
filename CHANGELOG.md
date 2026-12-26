@@ -52,6 +52,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
 - `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
   values in, dictionaries out.
+- `tutorials/`: ten chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
+  first chapter. [tutorials/README.md](tutorials/README.md)
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
   noise to some qubits. `threshold` finds, measures and fits a threshold. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical

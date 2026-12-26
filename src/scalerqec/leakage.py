@@ -19,7 +19,9 @@ for several gates; see `docs/leakage.md`.) A leaked qubit reads 1 with probabili
 from __future__ import annotations
 
 import math
+import re
 import secrets
+import warnings
 from functools import cached_property, partial
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
@@ -298,6 +300,8 @@ class LeakageExperiment(Experiment):
         text = circuit_text(circuit)
         postselect = resolved(postselect, text)
         self.options: dict[str, Any] = {"transitions": transitions, "leaked_one": leaked_one, "max_active": max_active}
+        if unused := _matrices(transitions).keys() - set(re.findall(r"LEVEL_TRANSITION\[(.*?)\]", text)):
+            warnings.warn(f"transitions has a matrix {min(unused)!r}, but there is no LEVEL_TRANSITION[{min(unused)}] in the circuit", stacklevel=3)
         super().__init__(text, _decoder(text, decoder, transitions, postselect), postselect=postselect, workers=workers)
 
     def _compile(self) -> None:
