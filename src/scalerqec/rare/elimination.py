@@ -32,6 +32,7 @@ import numpy as np
 from .. import _engine
 from .experiment import Experiment
 from .orders import plan
+from .sectors import suits
 from .strata import TooLittleTime
 
 # at most so many detectors for the decoder and observables: all their patterns are stored at the
@@ -41,6 +42,7 @@ PACE = 4e-10  # seconds for one fault and one pattern, about
 # After this part of its time an exact method knows how long it takes. It may be late by this part,
 # which is better than to give up shortly before the end
 EARLY, LATE = 0.1, 0.1
+SEARCH = 0.5  # at most this part of the time is for the search for a good order
 
 
 class Clock:
@@ -76,6 +78,20 @@ class Clock:
             size = int(min(4 * size, most, max(1, EARLY * self.seconds * speed)))
 
 
+def only_sums(experiment: Experiment) -> None:
+    """Refuse circuits in which faults do more than to flip some detectors and observables."""
+    if suits(experiment):
+        raise ValueError(
+            'the method "exact" is for Clifford circuits. If there are T gates and every detector '
+            'discards the shot, as here, use "sectors": it adds up most faults exactly'
+        )
+    if not experiment.cancels:
+        raise ValueError(
+            "the exact method needs outputs that are a sum (XOR) of the contributions of "
+            "independent faults"
+        )
+
+
 class Elimination:
     """`ler(scale)` and `acceptance(scale)`, the share of the shots that post-selection keeps.
 
@@ -96,17 +112,13 @@ class Elimination:
     def __init__(
         self,
         experiment: Experiment,
-        max_bits: int = 25,
+        max_bits: int = 30,
         doubt: float = 0.02,
         *,
         seconds: float = np.inf,
     ):
         self._clock = Clock(seconds)
-        if not experiment.cancels:
-            raise ValueError(
-                "the exact method needs outputs that are a sum (XOR) of the contributions of "
-                "independent faults"
-            )
+        only_sums(experiment)
         table = experiment.table
         detectors, observables = table.detectors, table.observables
         discards = np.unpackbits(experiment._discard, count=detectors, bitorder="little").astype(
@@ -146,9 +158,12 @@ class Elimination:
             closing,
             self._staying,
             max_bits,
+            end=self._clock.start + SEARCH * seconds,
         )
         self.width, self.work, self._steps = order.width, order.work, order.steps
         if self.width > max_bits:
+            if not order.searched:
+                raise TooLittleTime("the exact method", 2 * seconds, "`monte_carlo`")
             raise ValueError(
                 f"{self.width} detectors and observables are open at the same time: these are too "
                 f"many for the exact method (limit {max_bits})"
@@ -194,8 +209,17 @@ class Elimination:
 
     @property
     def seconds(self) -> float:
-        """About the time for one noise scale."""
+        """About the time for one noise scale, if the computer has nothing else to do."""
         return PACE * self.work + 1e-4 * len(self._steps)
+
+    @property
+    def memory(self) -> float:
+        """The bytes that it needs."""
+        return 8 * 2.0**self.width
+
+    def start_again(self, seconds: float) -> None:
+        """From now on it has this time."""
+        self._clock = Clock(seconds)
 
     # The calculation
 

@@ -111,7 +111,7 @@ with `monte_carlo` at a noise where failures are frequent.
 
 | Method | How it works | What it assumes | Good for |
 |---|---|---|---|
-| `exact` | adds up all outcomes | at most 22 detectors and observables. If every detector discards the shot, only those count that are open at the same time, up to 25 | small codes, factories, cultivation with S gates, and as a referee |
+| `exact` | adds up all outcomes | at most 22 detectors and observables. If every detector discards the shot, only those count that are open at the same time, up to 30 (8 GB of memory). `logical_error_rate` goes up to 28 by itself (2 GB) | small codes, factories, cultivation with S gates, and as a referee |
 | `sectors` | adds up all faults of one kind, and the likely sets of the other kind, with exact simulations of the T gates | T gates, and every detector discards the shot. Tested for the circuit at hand | [cultivation](cultivation.md) and small factories with real T gates |
 | `monte_carlo` | ordinary shots | nothing | LER above about 1e-6 |
 | `stratified` | measures f(n) directly, with most shots where they matter most | nothing. Strata without a failure go into the upper limit | codes of small distance, any decoder |
@@ -128,7 +128,9 @@ in all. The method looks for the best order, and for products of detectors that 
 **`sectors`** does this with T gates. A T gate turns an X error into a superposition of X and Y, so a shot with a few faults can take very many courses. But in the usual codes only X-like faults do this, and few sets
 of them leave the detectors of their own kind quiet. The likely sets are found and added up, and the others are drawn with their true probabilities. For each set, all other faults and all courses of the
 shot are an exact sum, whose parts come from a simulation of the true circuit. That the faults fall into two such kinds is not proved for every circuit. So the method first compares 200 random sets of
-faults with a direct simulation, and refuses the circuit if one of them differs.
+faults with a direct simulation. The products of faults that seem to do nothing at all are part of this test. If one of the sets differs, the method
+goes on without such products, which takes longer, and if one still differs, it refuses the circuit. In a comparison with density matrices, 4300 random
+circuits of up to 5 qubits were right and 110 were refused.
 
 **`stratified`** is the original idea of ScaLER without its extrapolation. f(1), f(2), ... are computed exactly by
 trying all faults as long as there are few enough sets, and strata that matching provably corrects are zero. The rest is

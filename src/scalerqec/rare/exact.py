@@ -20,7 +20,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from .elimination import Clock, Elimination
+from .elimination import Clock, Elimination, only_sums
 from .estimate import Estimate, sensible
 from .experiment import Experiment
 
@@ -46,11 +46,7 @@ class Exact:
         seconds: float = np.inf,
     ):
         self._clock = Clock(seconds)
-        if not experiment.cancels:
-            raise ValueError(
-                "the exact method needs outputs that are a sum (XOR) of the contributions of "
-                "independent faults"
-            )
+        only_sums(experiment)
         table = experiment.table
         seen = np.flatnonzero(experiment.sees)
         detectors, m = len(seen), len(seen) + table.observables

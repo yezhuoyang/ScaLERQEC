@@ -562,7 +562,8 @@ def _decoder(
                 raise
             raise ValueError(
                 "no decoder can be built from the circuit with Clifford gates in place of the "
-                f"rotations: {error}"
+                f"rotations: {error}. If every detection event should discard the shot, as in "
+                'magic state cultivation, say postselect="detectors": then nothing is decoded'
             ) from error
     # all that is needed of the error model if the decoder exists already
     sizes = stim.DetectorErrorModel()

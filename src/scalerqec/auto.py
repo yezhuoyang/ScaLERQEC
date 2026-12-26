@@ -78,6 +78,9 @@ QUICK, LONG = 20.0, 5
 # without an error bar in 1 of 200 runs, on a busy computer. With 60 s and 0.1 ms for a syndrome,
 # this is 30,000 times.
 DOUBT = 0.05
+# Bytes: an exact method that needs more must be asked for, and with more than a quarter of it, it
+# is only used if no other one promises a result as soon
+MEMORY = 2 << 30
 
 # 2. and 3. Monte Carlo
 PILOT_FAILURES = 20  # end of its pilot: they give the logical error rate to 24 %
@@ -223,6 +226,7 @@ class Check:
 
     @property
     def passed(self) -> bool:
+        """Whether the two results agree."""
         return abs(self.z) <= self.limit
 
     def __str__(self) -> str:
@@ -502,6 +506,8 @@ class _Decision:
         self.guesses = False  # the decoder does not always predict the same for the same detectors
         self.pilots: dict[str, Estimate] = {}
         self.plan: dict[str, Candidate] = {}
+        # an exact method that takes too long to be the first choice, and the seconds that it needs
+        self.last_resort: tuple[Elimination, float] | None = None
 
     def wake(self) -> float:
         """Shows a first syndrome to the decoder: some compile themselves then.
@@ -617,16 +623,21 @@ class _Decision:
                 max_scale=np.inf,
             )
             return self.result(result, "No fault can change the outcome, so it is always the same.")
+        referee = None
         try:
             referee = self.referee(wanted)
-            if referee is None:
-                return None
-            values = [referee.ler(s) for s in self.scales]
-        except TooLittleTime:  # it takes longer than expected
+            return None if referee is None else self.summed(referee, start)
+        except (TooLittleTime, MemoryError) as error:  # it takes more than expected
             if wanted:
                 raise
+            if isinstance(referee, Elimination) and isinstance(error, TooLittleTime):
+                self.last_resort = referee, error.seconds
             return None
-        detectors = int(e.sees.sum())
+
+    def summed(self, referee: Exact | Elimination, start: float) -> Answer:
+        """The answer of an exact method, whose work began at `start`."""
+        e, detectors = self.experiment, int(self.experiment.sees.sum())
+        values = [referee.ler(s) for s in self.scales]
         if np.isnan(values).any():
             raise ValueError(
                 "the post-selection discards (nearly) every shot, so there is no logical error rate"
@@ -676,10 +687,11 @@ class _Decision:
     def referee(self, wanted: bool) -> Exact | Elimination | None:
         """One of the two exact methods, if the circuit is small enough for it.
 
-        If nobody has asked for it, it must be quick, too. With post-selection, `Elimination` has
-        less to do. Without it, `Exact` gives f(n), too. Both look at the clock, because the time
-        for a syndrome can be longer than expected: `decode_seconds` is the mean of all shots, and
-        post-selection discards most of them before the decoder sees them.
+        If nobody has asked for it, it must be quick, too, else it can only be the `last_resort`.
+        With post-selection, `Elimination` has less to do. Without it, `Exact` gives f(n), too. Both
+        look at the clock, because the time for a syndrome can be longer than expected:
+        `decode_seconds` is the mean of all shots, and post-selection discards most of them before
+        the decoder sees them.
         """
         e, limit = self.experiment, self.rest if wanted else min(0.25 * self.left, 15)
         detectors, bits = int(e.sees.sum()), int(e.sees.sum()) + e.model.num_observables
@@ -688,14 +700,13 @@ class _Decision:
         doubt, small = DOUBT * self.left, e.cancels and bits <= 22
         if e.postselect or not small:
             try:
-                referee = Elimination(e, 30 if wanted else 26, doubt, seconds=limit)
+                referee = Elimination(e, doubt=doubt, seconds=limit)
                 decoding = referee.patterns > 1  # then the patterns are added up once more
-                if wanted or (
-                    (len(self.scales) + decoding) * referee.seconds
-                    + decoding * referee.patterns * self.decode_seconds
-                    < limit
-                ):
+                needs = (len(self.scales) + decoding) * referee.seconds
+                needs += decoding * referee.patterns * self.decode_seconds
+                if wanted or needs < limit and referee.memory <= MEMORY / 4:
                     return referee
+                self.last_resort = referee, needs
             except ValueError:
                 if wanted and not small:
                     raise
@@ -1201,6 +1212,8 @@ class _Decision:
         self.decided = time.perf_counter() - self.start
         if method in ("auto", "monte_carlo") and len(self.plan) == 1:
             return self.plain(method)
+        if method == "auto" and (answer := self.all_of_it()):
+            return answer
         asked, counted = self.plan.get(method, Candidate(method)), self.pilots["monte_carlo"]
         if asked.refusal and not (asked.seconds or np.inf) < (
             np.inf if self.limit == np.inf else self.left
@@ -1242,6 +1255,38 @@ class _Decision:
         else:
             reason = self.why(name)
         return self.verdict(self.pilots[best[0]], reason, others)
+
+    def all_of_it(self) -> Answer | None:
+        """The exact value, if nothing else promises to be precise enough sooner and there is time
+        and memory for it. If there is not, the plan says what it needs.
+        """
+        if self.last_resort is None:
+            return None
+        referee, needs = self.last_resort
+        sooner = self.rel_err is not None and any(
+            c.seconds is not None and c.seconds < needs and not c.refusal
+            for c in self.plan.values()
+        )
+        fits = referee.memory <= MEMORY
+        if not sooner and fits and needs < 0.9 * self.left:
+            referee.start_again(np.inf if self.limit == np.inf else self.left)
+            try:
+                return self.summed(referee, time.perf_counter())
+            except TooLittleTime as error:  # the computer is slower than expected
+                needs = error.seconds
+            except MemoryError:
+                fits = False
+        gigabytes = referee.memory / 2**30
+        if not sooner:
+            self.plan["exact"] = Candidate(
+                "exact",
+                refusal=(
+                    f"it needs about {_duration(needs)}"
+                    + f" and {gigabytes:.2g} GB" * (gigabytes > 0.1)
+                    + ', and must be asked for with method="exact"' * (not fits)
+                ),
+            )
+        return None
 
     def plain(self, method: str) -> Answer:
         """Monte Carlo, because it is enough. It assumes nothing, so it needs no check."""
@@ -1670,6 +1715,8 @@ class _Decision:
                 )
             elif ladder := self.plan.get("ladder"):
                 found.append(AtScale(_needs(ladder) if ladder.seconds else ladder))
+        if "exact" in self.plan and not _error(result) <= 1.5 * (self.rel_err or 0.0):
+            found.append(f"an exact sum is possible, but {self.plan['exact'].refusal}")
         return found
 
 
