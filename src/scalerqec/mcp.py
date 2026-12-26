@@ -22,9 +22,10 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from threading import Thread
-from typing import Annotated, Any, Literal
+from typing import IO, Annotated, Any, Literal, cast
 
 import anyio
 from mcp.server import MCPServer
@@ -35,7 +36,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from .cli import guide as _guide
-from .cli import topics
+from .cli import topics, version
 
 MOST = 4  # runs at the same time
 # so many seconds more than twice its time limit, and a run is stopped: compiling a large circuit is
@@ -47,7 +48,7 @@ The loop: check_circuit (is it the right experiment?) -> diagnose (what causes t
 the post-selection -> compare old and new -> repeat. Use logical_error_rate if only the number matters.
 
 - A source is the path of a .stim or .dem file, the text of a circuit, or an expression such as surface_code(5) with rounds=5. list_codes shows what there is.
-- Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts.
+- Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts. With SI1000 set common_readout=true for a code.
 - sweep says how large a code must be for a target, threshold below which noise larger codes help.
 - Two numbers whose intervals overlap are not a ranking. compare does the test and says whether a difference is proved.
 - Read warnings, notes and trust in every answer.
@@ -59,8 +60,10 @@ class _Job:
     """One run in a process of its own."""
 
     def __init__(self, number: int, task: str, arguments: dict[str, Any]) -> None:
-        self.name, self.task, self.start, self.result = str(number), task, time.monotonic(), None
+        self.name, self.task, self.start = str(number), task, time.monotonic()
+        self.result: dict[str, Any] = {}
         self.seconds = float(arguments.get("seconds") or 60.0)
+        self.long = "seconds" in arguments  # else it is something small, such as a list of codes
         self.process = subprocess.Popen(
             [sys.executable, "-P", "-m", "scalerqec.tasks"],
             stdin=subprocess.PIPE,
@@ -70,9 +73,12 @@ class _Job:
             env={**os.environ, "PYTHONUTF8": "1", "MPLBACKEND": "Agg"},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        # The pipe stays open as long as the server lives, and the run ends when it is closed. So
+        # `communicate` must not know it, which would close it at once.
+        self.pipe, self.process.stdin = cast(IO[str], self.process.stdin), None
         self.thread = Thread(
             target=self._talk,
-            args=(json.dumps({"task": task, "arguments": arguments}),),
+            args=(json.dumps({"task": task, "arguments": arguments, "watch": True}) + "\n",),
             daemon=True,
         )
         self.thread.start()
@@ -80,7 +86,10 @@ class _Job:
     def _talk(self, question: str) -> None:
         out, said = "", ""
         try:
-            out, said = self.process.communicate(question, timeout=2 * self.seconds + PATIENCE)
+            with suppress(OSError):  # it has ended already, and `said` tells why
+                self.pipe.write(question)
+                self.pipe.flush()
+            out, said = self.process.communicate(timeout=2 * self.seconds + PATIENCE)
             self.result = json.loads(out)
         except subprocess.TimeoutExpired:
             self.stop()
@@ -91,6 +100,9 @@ class _Job:
         except ValueError:
             last = (said.strip().splitlines() or ["it was stopped, or the memory was full"])[-1]
             self.result = {"error": f"the run ended without a result: {last}"}
+        finally:
+            with suppress(OSError):
+                self.pipe.close()
 
     @property
     def done(self) -> bool:
@@ -114,7 +126,7 @@ class _Runs:
             wait,
         )
         self.jobs: dict[str, _Job] = {}
-        self.numbers = itertools.count(1)
+        self.numbers, self.files = itertools.count(1), itertools.count(1)
         atexit.register(self.stop)
 
     def stop(self) -> None:
@@ -122,23 +134,21 @@ class _Runs:
             job.stop()
 
     def file(self, kind: str, ending: str) -> str:
-        """A new name for a file."""
+        """A new name for a file.
+
+        No other call gets it, at the same time or later, and no other server that writes into the
+        same folder.
+        """
         self.folder.mkdir(parents=True, exist_ok=True)
-        stem = f"{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
-        return str(
-            next(
-                path
-                for i in itertools.count(1)
-                if not (path := self.folder / f"{stem}-{i}{ending}").exists()
-            )
-        )
+        now = time.strftime("%Y%m%d-%H%M%S")
+        return str(self.folder / f"{kind}-{now}-{os.getpid()}-{next(self.files)}{ending}")
 
     async def run(self, context: Context, task: str, **arguments: Any) -> dict[str, Any]:
-        if sum(not job.done for job in self.jobs.values()) >= MOST:
-            going = ", ".join(job.name for job in self.jobs.values() if not job.done)
+        going = [job.name for job in self.jobs.values() if job.long and not job.done]
+        if len(going) >= MOST and "seconds" in arguments:
             raise ToolError(
-                f"{MOST} runs are going on already ({going}): get the result of one with wait_for, "
-                "or stop it"
+                f"{MOST} runs are going on already ({', '.join(going)}): get the result of one "
+                "with wait_for, or stop it"
             )
         job = _Job(
             next(self.numbers), task, {key: x for key, x in arguments.items() if x is not None}
@@ -200,6 +210,12 @@ Basis = Annotated[
         description="Only for a source that is a code: which logical operators are tested. Default Z."
     ),
 ]
+CommonReadout = Annotated[
+    bool,
+    Field(
+        description="Only for a source that is a code: all ancillas are measured together, while no other qubit has a gate. Use it with SI1000 and other noise in which waiting for a readout costs much."
+    ),
+]
 Noise = Annotated[
     str | None,
     Field(
@@ -247,6 +263,7 @@ class Variant(BaseModel):
     ] = None
     rounds: Rounds = None
     basis: Basis = None
+    common_readout: Annotated[bool | None, Field(description="As in the other tools.")] = None
     noise: Noise = None
     p: Strength = None
     decoder: DecoderName = None
@@ -258,6 +275,7 @@ async def logical_error_rate(
     source: Source,
     rounds: Rounds = None,
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     noise: Noise = None,
     p: Strength = None,
     decoder: DecoderName = None,
@@ -300,6 +318,7 @@ async def logical_error_rate(
         source=source,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         noise=noise,
         p=p,
         decoder=decoder,
@@ -318,6 +337,7 @@ async def diagnose(
     source: Source,
     rounds: Rounds = None,
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     noise: Noise = None,
     p: Strength = None,
     decoder: DecoderName = None,
@@ -342,6 +362,7 @@ async def diagnose(
         source=source,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         noise=noise,
         p=p,
         decoder=decoder,
@@ -364,6 +385,7 @@ def report(
             "steps",
             "rounds",
             "qubits",
+            "couplers",
             "blocks",
             "checks",
             "patterns",
@@ -432,6 +454,7 @@ async def compare(
     ] = None,
     rounds: Rounds = None,
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     noise: Noise = None,
     p: Strength = None,
     decoder: DecoderName = None,
@@ -480,6 +503,7 @@ async def compare(
         source=source,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         noise=noise,
         p=p,
         decoder=decoder,
@@ -525,6 +549,7 @@ async def sweep(
     noise: Noise = None,
     rounds: RoundsOfD = "d",
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     decoder: DecoderName = None,
     target: Annotated[
         float | None,
@@ -562,6 +587,7 @@ async def sweep(
         noise=noise,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         decoder=decoder,
         target=target,
         per=per,
@@ -588,6 +614,7 @@ async def threshold(
     noise: Noise = None,
     rounds: RoundsOfD = "d",
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     decoder: DecoderName = None,
     per: Annotated[
         Literal["shot", "round"], Field(description="Which rates are compared.")
@@ -620,6 +647,7 @@ async def threshold(
         noise=noise,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         decoder=decoder,
         per=per,
         shots=shots,
@@ -636,6 +664,7 @@ async def check_circuit(
     source: Source,
     rounds: Rounds = None,
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     noise: Noise = None,
     p: Strength = None,
     decoder: DecoderName = None,
@@ -672,6 +701,7 @@ async def check_circuit(
         source=source,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         noise=noise,
         p=p,
         decoder=decoder,
@@ -687,6 +717,7 @@ async def make_circuit(
     source: Source,
     rounds: Rounds = None,
     basis: Basis = None,
+    common_readout: CommonReadout = False,
     noise: Noise = None,
     p: Strength = None,
 ) -> dict[str, Any]:
@@ -700,6 +731,7 @@ async def make_circuit(
         source=source,
         rounds=rounds,
         basis=basis,
+        common_readout=common_readout,
         noise=noise,
         p=p,
         save=RUNS.file("circuit", ".stim"),
@@ -784,16 +816,11 @@ def _tool(what: Callable[..., Any], title: str, writes: bool = False) -> Tool:
 
 
 def server() -> MCPServer:
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        number = version("scalerqec")
-    except PackageNotFoundError:  # a copy that is not installed
-        number = ""
+    """The server with all tools, not started yet."""
     return MCPServer(
         "scalerqec",
         title="ScaLERQEC",
-        version=number,
+        version=version(),
         instructions=INSTRUCTIONS,
         log_level="WARNING",
         tools=[
