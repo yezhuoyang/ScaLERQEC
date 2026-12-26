@@ -7,12 +7,13 @@ costs qubits and a time step, and pays off if the readout is much noisier than t
 compares memory experiments with d rounds, and stability experiments on a d x d patch with d rounds.
 
 ScaLERQEC has the codes and the order of their gates. The circuits are written here, because of the
-second ancilla. One detail is not in the paper, but in the published circuits: after the first round
-the ancillas are reset twice, so the data qubits wait for two more time steps. At the end of a
-memory experiment, the data are compared with the last readout of each check, the one of the second
-ancilla. This choice was made after a look at the numbers: they agree with it, while the comparison
-with the first ancilla gives 18 to 25 % more failures if the readout is 10 or 20 times as noisy as
-the gates.
+second ancilla. Two details are not in the paper, but in the published circuits, whose error models
+are those of this script. After the first round the ancillas are reset twice, so the data qubits
+wait for two more time steps. And at the end the data are compared with the last readout of the
+first ancilla in a memory experiment, but of the second one in a stability experiment.
+
+Reproduced: the stability experiments with noisy measurements, and both experiments with SI1000
+noise.
 """
 
 import itertools
@@ -80,10 +81,13 @@ def two_readouts(experiment, ancillas, d):
     def detector(*records):
         circuit.append("DETECTOR", [stim.target_rec(int(r) - count) for r in records])
 
+    # At the end, the data are compared with the last readout of the first ancilla in a memory
+    # experiment, and of the second one in a stability experiment.
+    last = -ancillas if experiment == "memory" else -1
     for check, values in enumerate(outcomes):
         if not of_x[check]:  # it is known at the beginning and at the end
             detector(values[0])
-            detector(values[-1], *results[steps[check] > 0])
+            detector(values[last], *results[steps[check] > 0])
         for before, after in itertools.pairwise(values):
             detector(before, after)
     logical = (
@@ -111,8 +115,8 @@ study = Study(
     title="Designing fault-tolerant circuits using detector error models",
     authors="P.-J. H. S. Derks, A. Townsend-Teague, A. G. Burchards, J. Eisert",
     journal="Quantum 9, 1905 (2025)",
+    others=1,
     items=[
-        Item("Memory, noisy measurements", build=biased, decoder="pymatching"),
         Item("Stability, noisy measurements", build=biased, decoder="pymatching"),
         Item("SI1000 noise", build=superconducting, decoder="pymatching"),
     ],

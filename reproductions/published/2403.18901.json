@@ -33,7 +33,7 @@
    {"code": 144, "rounds": 12, "width": 3, "commit": 1, "p": 0.004, "value": 0.0241, "shots": 10000, "failures": 241},
    {"code": 144, "rounds": 12, "width": 3, "commit": 1, "p": 0.005, "value": 0.1136, "shots": 5000, "failures": 568}
   ]},
-  {"name": "Errors of data qubits", "source": "Tables in data_noise.tex: numbers of failures", "points": [
+  {"name": "Errors of data qubits", "source": "Tables in data_noise.tex: numbers of failures. For [[72,12,6]], those at p = 0.01 and 0.02 have changed places here, because only then do they fit the rates in the same rows", "points": [
    {"code": 72, "scale": 0.625, "order": 10, "p": 0.01, "value": 0.00131, "shots": 200000, "failures": 262},
    {"code": 72, "scale": 0.625, "order": 10, "p": 0.02, "value": 0.01135, "shots": 20000, "failures": 227},
    {"code": 72, "scale": 0.625, "order": 10, "p": 0.03, "value": 0.0373, "shots": 10000, "failures": 373},

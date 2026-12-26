@@ -148,6 +148,8 @@ study = Study(
     title="Color code decoder with improved scaling for correcting circuit-level noise",
     authors="S.-H. Lee, A. Li, S. D. Bartlett",
     journal="Quantum 9, 1609 (2025)",
+    notes="The bit flips occur twice, before the round and before the measurement of the data qubits, "
+    "as in the published program. With one layer only, about half as many shots fail for d = 3.",
     items=[
         Item("Bit flips", build=bit_flips, decoder=decoder, quick={"d": 3}),
         Item("Circuit noise near the threshold", measure=both_kinds, quick={"d": 3}),

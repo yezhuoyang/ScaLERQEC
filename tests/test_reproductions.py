@@ -17,6 +17,7 @@ if not FOLDER.exists():
 sys.path.insert(0, str(FOLDER))
 
 from compare import Item, Ours, compare, deviation, labels  # noqa: E402
+from report import DOCUMENT, page  # noqa: E402
 from run import load, measure, studies, verdict  # noqa: E402
 
 from scalerqec.rare.estimate import binomial_interval  # noqa: E402
@@ -73,7 +74,7 @@ def test_verdicts():
     assert verdicts(1).count("reproduced") >= 97  # 99.8 are expected
     assert verdicts(1.3).count("not reproduced") >= 97
     assert verdicts(1.3, 0.1).count("not reproduced") >= 90
-    assert set(verdicts(1.08, 0.1)) <= {"reproduced", "reproduced within 10 %"}
+    assert set(verdicts(1.05, 0.15)) <= {"reproduced", "reproduced within 15 %"}
     assert set(verdicts(1, shots=5)) == {"too weak"}
     assert compare([]).text == "not measured" and not compare([]).good
     zero = {"p": 1, "value": 0.0, "low": 0.0, "high": 3e-6, "shots": 10**6, "failures": 0}
@@ -86,11 +87,43 @@ def test_verdicts():
         deviation(some, Ours(0.0, 0.0, 1e-3)) == 0 and deviation(some, Ours(0.0, 0.0, 1e-5)) < -10
     )
     # every one is right, but not all together
-    near = [({"value": 1.0, "low": 0.8, "high": 1.25}, Ours(1.2, 1.19, 1.21))] * 12
+    near = [({"value": 1.0, "low": 0.85, "high": 1.17}, Ours(1.12, 1.11, 1.13))] * 12
     assert compare(near).text == "not reproduced" and compare(near[:3]).text == "reproduced"
     # no precise ratio, but clearly another number
     few = [({"value": 1.0, "low": 0.5, "high": 2.0}, Ours(30.0, 15.0, 60.0))]
     assert compare(few).text == "not reproduced"
+
+
+def ratios(*values, error=0.05):
+    """Points with these ratios ours / published, and this standard error of every ratio."""
+    wide = math.exp(1.96 * error)
+    return [({"value": 1.0}, Ours(x, x / wide, x * wide)) for x in values]
+
+
+@pytest.mark.parametrize(
+    "points, verdict",
+    [
+        (ratios(*[0.87] * 8), "reproduced within 25 %"),
+        # every point alone could be within 25 %, but the average is not
+        (ratios(*[0.76] * 8), "not reproduced"),
+        (ratios(*[1 / 0.76] * 8), "not reproduced"),
+        # the average is right, and each point is 2 standard deviations beyond the tolerance
+        (ratios(*[1.25 * 1.11, 0.8 / 1.11] * 4), "not reproduced"),
+        # one point is far off, and many others are right
+        (ratios(*[0.98, 1.02] * 6, 1.5), "not reproduced"),
+        (ratios(*[0.98, 1.02] * 6, 1.3), "reproduced within 25 %"),
+    ],
+)
+def test_a_tolerance_is_for_all_points_together(points, verdict):
+    assert compare(points, 0.25).text == verdict
+
+
+def test_the_ratio_must_be_known_to_ten_percent():
+    """Four points with a standard error of 8 % give the average to 8 % (95 %)."""
+    assert compare(ratios(1, 1, 1, 1, error=0.08)).text == "reproduced"
+    assert compare(ratios(1, 1, 1, 1, error=0.12)).text == "too weak"
+    assert compare(ratios(1.3, 1.3, 0.9, 0.9, error=0.12), 0.25).text == "too weak"
+    assert compare(ratios(2, 2, 2, 2, error=0.12)).text == "not reproduced"
 
 
 def test_large_deviations_are_not_exaggerated():
@@ -117,6 +150,28 @@ def test_wrong_items():
         Item("a")
     with pytest.raises(ValueError, match="needs a reason"):
         Item("a", build=str, tolerance=0.1)
+
+
+def test_the_page_is_that_of_the_results():
+    """docs/reproductions.md is what `run.py --report` writes, and has only what agrees."""
+    pytest.importorskip("ldpc")
+    text = DOCUMENT.read_text(encoding="utf-8")
+    assert text == page({paper: load(paper) for paper in studies()})
+    rows = [line for line in text.splitlines() if line.startswith("| | ")]
+    assert rows and all("| reproduced" in line for line in rows)
+
+
+@pytest.mark.parametrize("experiment, ancilla", [("memory", 0), ("stability", 1)])
+def test_the_ancilla_of_the_last_detectors(experiment, ancilla):
+    """2407.13826: as in the files of the authors, the data are compared with the first ancilla at
+    the end of a memory, and with the second one at the end of a stability experiment.
+    """
+    d = 4
+    circuit = load("2407.13826").items[0].build(experiment, ancillas=2, d=d, p=1e-3, bias=1)
+    checks = (circuit.num_measurements - d * d) // (2 * d)  # d rounds
+    records = [[t.value for t in x.targets_copy()] for x in circuit if x.name == "DETECTOR"]
+    last = [min(x) + d * d + 2 * checks for x in records if max(x) >= -d * d]  # of the ancillas
+    assert last and {x // checks for x in last} == {ancilla}
 
 
 def cases():

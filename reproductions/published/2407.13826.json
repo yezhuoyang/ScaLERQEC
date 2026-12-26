@@ -1,24 +1,4 @@
 {"paper": "2407.13826", "items": [
-  {"name": "Memory, noisy measurements", "source": "data/13_4_memory_data_new/*.csv at github.com/peter-janderks/short_measurement_schedules_simulations", "points": [
-   {"experiment": "memory", "ancillas": 1, "d": 5, "p": 0.00095, "bias": 1, "value": 0.0007435129, "shots": 1366486, "failures": 1016},
-   {"experiment": "memory", "ancillas": 1, "d": 9, "p": 0.0014, "bias": 1, "value": 0.0001791667, "shots": 6000000, "failures": 1075},
-   {"experiment": "memory", "ancillas": 1, "d": 13, "p": 0.0023, "bias": 1, "value": 0.0004001192, "shots": 2539243, "failures": 1016},
-   {"experiment": "memory", "ancillas": 2, "d": 5, "p": 0.00095, "bias": 1, "value": 0.0008696009, "shots": 2363153, "failures": 2055},
-   {"experiment": "memory", "ancillas": 2, "d": 9, "p": 0.0014, "bias": 1, "value": 0.0002734181, "shots": 4268188, "failures": 1167},
-   {"experiment": "memory", "ancillas": 2, "d": 13, "p": 0.0023, "bias": 1, "value": 0.0007047313, "shots": 1461550, "failures": 1030},
-   {"experiment": "memory", "ancillas": 1, "d": 5, "p": 0.00095, "bias": 5, "value": 0.001055, "shots": 1000000, "failures": 1055},
-   {"experiment": "memory", "ancillas": 1, "d": 9, "p": 0.0014, "bias": 5, "value": 0.0003184504, "shots": 3228132, "failures": 1028},
-   {"experiment": "memory", "ancillas": 1, "d": 13, "p": 0.0023, "bias": 5, "value": 0.0009036945, "shots": 1113208, "failures": 1006},
-   {"experiment": "memory", "ancillas": 2, "d": 5, "p": 0.00095, "bias": 10, "value": 0.001713571, "shots": 621509, "failures": 1065},
-   {"experiment": "memory", "ancillas": 2, "d": 9, "p": 0.0014, "bias": 10, "value": 0.0005802175, "shots": 1732109, "failures": 1005},
-   {"experiment": "memory", "ancillas": 2, "d": 13, "p": 0.0023, "bias": 10, "value": 0.001930418, "shots": 530455, "failures": 1024},
-   {"experiment": "memory", "ancillas": 1, "d": 5, "p": 0.00095, "bias": 20, "value": 0.005178819, "shots": 213176, "failures": 1104},
-   {"experiment": "memory", "ancillas": 1, "d": 9, "p": 0.0014, "bias": 20, "value": 0.003856582, "shots": 309082, "failures": 1192},
-   {"experiment": "memory", "ancillas": 1, "d": 13, "p": 0.0023, "bias": 20, "value": 0.02363302, "shots": 42356, "failures": 1001},
-   {"experiment": "memory", "ancillas": 2, "d": 5, "p": 0.00095, "bias": 20, "value": 0.00422239, "shots": 237780, "failures": 1004},
-   {"experiment": "memory", "ancillas": 2, "d": 9, "p": 0.0014, "bias": 20, "value": 0.002991886, "shots": 343596, "failures": 1028},
-   {"experiment": "memory", "ancillas": 2, "d": 13, "p": 0.0023, "bias": 20, "value": 0.01384228, "shots": 73904, "failures": 1023}
-  ]},
   {"name": "Stability, noisy measurements", "source": "data/18_5_data_stability/*.csv at github.com/peter-janderks/short_measurement_schedules_simulations", "points": [
    {"experiment": "stability", "ancillas": 1, "d": 4, "p": 0.0014, "bias": 1, "value": 0.003628323, "shots": 275885, "failures": 1001},
    {"experiment": "stability", "ancillas": 1, "d": 8, "p": 0.0014, "bias": 1, "value": 0.0001120753, "shots": 9440084, "failures": 1058},

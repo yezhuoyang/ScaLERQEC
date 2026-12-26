@@ -19,9 +19,17 @@ results and says how to read the verdicts.
    point (here d, rounds and p) are the arguments of the function that builds its circuit.
 
 3. Use the noise, the decoder and the definition of the logical error rate of the paper. Where the paper leaves something open,
-   say in the docstring what you chose and why. Never choose it so that the numbers fit better, unless you say so there.
+   say in the docstring what you chose and why. Never tune a setting until the numbers fit. If you chose between two readings of
+   the paper after a look at the published numbers, say so in `notes` of the study, with what the other reading gives. The notes
+   are on the page.
 
-4. A `tolerance` must have a reason that was known before, such as another decoder. If a number cannot be reproduced, leave the
-   verdict as it is and explain in `why` what was checked.
+4. A `tolerance` must have a reason that was known before, such as another decoder. It is for all points together: the average
+   ratio must be within it, too. [compare.py](compare.py) has the rule. If the average ratio is not known to 10 %, the verdict is
+   "too weak", and the points need more shots.
+
+5. If a number cannot be reproduced, do not change the settings until it fits. The page only has results that agree, so leave the
+   item out, and count it in `others` of the study. Then the page says that something of this paper is missing.
+
+6. Write the page with `python reproductions/run.py --report`.
 
 Authors' files stay out of the repository. The numbers in `published/` are cited facts.

@@ -132,17 +132,11 @@ study = Study(
     journal="Nature 627, 778 (2024)",
     items=[
         Item(
-            name,
+            "Four codes with 72 to 144 qubits",
             build=memory,
             decoder=SeparateBpOsd,
             convert=per_cycle,
-            quick=dict(code=name, cycles=cycles, p=0.006),
-        )
-        for name, cycles in (
-            ("[[72,12,6]]", 6),
-            ("[[90,8,10]]", 10),
-            ("[[108,8,10]]", 10),
-            ("[[144,12,12]]", 12),
-        )
+            quick=dict(code="[[72,12,6]]", cycles=6, p=0.006),
+        ),
     ],
 )

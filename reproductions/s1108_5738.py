@@ -131,6 +131,7 @@ study = Study(
     title="Fault-tolerant quantum computing with color codes",
     authors="A. J. Landahl, J. T. Anderson, P. R. Rice",
     journal="arXiv:1108.5738 (2011)",
+    others=1,
     items=[
         Item(
             "Perfect syndromes, exact polynomials",

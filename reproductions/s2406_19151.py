@@ -66,6 +66,11 @@ study = Study(
     title="Multivariate bicycle codes",
     authors="L. Voss, S. J. Xian, T. Haug, K. Bharti",
     journal="Phys. Rev. A 111 (2025)",
+    others=2,
+    notes="The paper does not state the settings of its decoder; ours are those of arXiv:2308.07915. "
+    "Chosen after a look at the numbers: the pseudo-threshold is the p at which the logical error "
+    "rate is p. Another usual definition compares with the rate of k qubits without a code, and "
+    "gives larger values.",
     items=[
         Item("Seven codes, errors of data qubits", build=one_layer, decoder=PauliBpOsd),
         Item("Pseudo-thresholds of 14 codes", build=one_layer, decoder=PauliBpOsd),
