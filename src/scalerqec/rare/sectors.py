@@ -34,7 +34,7 @@ from typing import Any
 import numpy as np
 
 from .. import _engine
-from .estimate import Estimate, Share, divide, gamma_interval, sensible
+from .estimate import NOTHING_SEEN, Estimate, Share, divide, gamma_interval, sensible
 from .experiment import Experiment
 from .orders import MOST, Plan, plan
 from .strata import TooLittleTime, imprecise
@@ -584,7 +584,7 @@ def sectors(
     curve of the result has all noise `scales`.
     """
     start = time.perf_counter()
-    sensible(scales, seconds=seconds, rel_err=rel_err)
+    sensible(scales, seconds=seconds, rel_err=rel_err, seed=seed)
     rel_err = 0.05 if seconds is None and rel_err is None else rel_err
     curve: list[Estimate] = []
     try:
@@ -769,12 +769,10 @@ class _Sum:
         """The largest probability to fail among all cases that were met with so many faults, one
         more, or fewer. An even number are at least two. (One more, because a few rare cases can
         fail much more often than all others of their stratum, and with more faults such cases are
-        frequent.)
+        frequent.) If none of them can fail, nothing is known about the others: 1.
         """
-        return max(
-            (x for (n, even), x in self._worst.items() if n + 2 * even <= s.n + 2 * s.even + 1),
-            default=1.0,
-        )
+        near = (x for (n, even), x in self._worst.items() if n + 2 * even <= s.n + 2 * s.even + 1)
+        return max(near, default=0.0) or 1.0
 
     def plan(self, seconds: float) -> list[Numbers]:
         """How many of the likely cases are added up in every stratum, and how many plain and flat
@@ -959,6 +957,7 @@ class _Sum:
             int(self.drawn.sum()),
             len(self.at.done),
             details=details,
+            warnings=(NOTHING_SEEN,) if ler == 0 < high else (),
             scale=self.at.scale,
         )
 

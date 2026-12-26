@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from numbers import Real
+from numbers import Integral, Real
 
 import numpy as np
 
@@ -15,6 +15,7 @@ Z95 = float(ndtri(0.975))
 # of the logical error rate: so much of what was not measured can be in the upper limit alone. If it
 # can be more, a warning says so
 UNMEASURED = 0.1
+NOTHING_SEEN = "no failure was seen: only the upper limit means something"  # a warning
 # a tail of this shape (see `next_one`) makes the results of runs of the usual length unreliable
 HEAVY = 0.7
 
@@ -24,10 +25,12 @@ def poisson_tail(n: int | np.ndarray, rate: float) -> np.ndarray:
     return pdtrc(n, rate) if rate > 0 else np.zeros(np.shape(n))
 
 
-def sensible(scales: Sequence[float] = (1.0,), **limits: float | None) -> None:
+def sensible(scales: Sequence[float] = (1.0,), *, seed: int = 0, **limits: float | None) -> None:
     """Refuse nonsense that would end in a strange error or, because a time that is not a number is
     never over, not at all.
     """
+    if not (isinstance(seed, Integral) and seed >= 0):
+        raise ValueError(f"seed must be an integer that is not negative, not {seed!r}")
     if not len(scales) or not all(0 < s < np.inf for s in scales):
         raise ValueError(
             "scales must be positive factors for all rates of the noise, at least one, not "
@@ -454,11 +457,7 @@ def unmeasured(
     numbers in the text are for these.
     """
     if not (np.nan_to_num(spectrum.f) > 0).any():
-        return (
-            (AtScale("no failure was seen: only the upper limit means something"),)
-            if spectrum.total_rate
-            else ()
-        )
+        return (AtScale(NOTHING_SEEN),) if spectrum.total_rate else ()
     sums, heavy = [], []
     for scale in scales:
         kept, (value, variance, more, missing) = (
