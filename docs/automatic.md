@@ -26,7 +26,7 @@ LER = 9.306e-09, 95 % interval [8.49e-09, 1.02e-08]
 | `p=0.001` | short for `noise=SIDNoiseModel(0.001)`, uniform depolarizing noise: `DEPOLARIZE1(p)` on every qubit of a gate or measurement, before it, and none for resets and idle qubits. This is less than what is usually called circuit-level noise: with `SD6NoiseModel(0.001)`, a surface code with d = 3 fails 3.5 times as often |
 | a `stim.DetectorErrorModel`, or a file with one | its errors are the noise |
 | a circuit with leakage, T gates or other rotations | the options of `scalerqec.leakage.experiment` can be given, too ([leakage.md](leakage.md)) |
-| `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"bposd"`, a decoder made for `sinter`, or any object with `decode_batch` |
+| `decoder` | nothing: PyMatching if it suits the circuit, otherwise BP+OSD ([see below](#which-decoder)). Or one of the names `"pymatching"`, `"correlated"`, `"bposd"`, `"separate_xz"` (BP+OSD on X and Z checks apart), a decoder made for `sinter`, or any object with `decode_batch` |
 | `postselect` | what discards a shot: the numbers of detectors that fire (for a mask: `np.flatnonzero(mask)`); a tag of detectors, such as `"flag"`; `"detectors"` for all of them; the names of observables, such as `"L2"`, that the decoder predicts wrongly: logical outcomes that are known beforehand, as in a distillation; a function of the detection events; or `gap_below(10)`, if the decoder is not sure enough ([schemes.md](schemes.md#post-selection)). The LER is that of the shots that are kept, and `answer.kept` is their share, with a 95 % interval |
 
 What cannot work is refused with one sentence: a circuit without noise or without an observable, a detector that is random even
@@ -104,6 +104,8 @@ cultivation, scale 10 at p = 0.001 gives 8.52e-4, and p = 0.01 gives 8.71e-4. At
   weights. The interval in the line of a check says what it excludes. With the usual settings, answers that were made wrong by a factor
   of 2 were noticed in 47 of 60 cases: nearly always up to distance 7, but only in half of the cases at distance 9 and 11, where the
   pilot of `ladder` is rough. Answers wrong by 20 % were noticed in 14 of 60. For more, give `rare.cross_check` more time.
+* **With T gates** only Monte Carlo can check `sectors`. For [cultivation](cultivation.md) up to d = 3 this takes seconds. For distances
+  (3, 5) at p = 0.001 it would take 15 minutes or more, so the answer says that no check was possible.
 * **Plain Monte Carlo** gets the time that is left, at most as much as everything before it, if nothing else can check the result at the
   first noise scale. It counts failures of every kind, so it can contradict a value that is far too low.
 * **Monte Carlo at stronger noise** runs at the weakest noise at which it finds 200 failures in a twentieth of the time, and `ladder`
@@ -132,7 +134,7 @@ Monte Carlo is not checked, because it assumes nothing, and an exact answer has 
 | values to average, or to fit a curve to | `seconds=30, rel_err=None`. A run that may stop at a rough `rel_err` stops too early if it has missed something: with 0.4, its values were on average 7 % too low (the intervals allow for it) |
 | the LER at several noise strengths | `scales=(1, 0.3, 0.1)`, then `answer.at(0.1)` |
 | all methods, pair by pair | `e = scalerqec.auto.experiment(circuit, p=1e-3)`, then `rare.cross_check(e, seconds=60)` |
-| another decoder | `decoder="bposd"`, or your own |
+| another decoder | `decoder="bposd"` or another name, or your own |
 | more processor cores | `workers=8`: eight processes. Starting them is not part of `seconds` |
 
 ## Which decoder?

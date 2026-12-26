@@ -12,7 +12,7 @@ import os
 import re
 import warnings
 from collections import Counter
-from numbers import Integral, Real
+from numbers import Real
 from typing import Any
 
 import stim
@@ -78,8 +78,6 @@ def experiment(
         raise ValueError(
             f"p must be a probability between 0 and 1, not {shown}. A noise model goes into noise=..."
         )
-    if not (isinstance(workers, Integral) and workers >= 1):
-        raise ValueError(f"workers must be a number of processes, at least 1, not {workers!r}")
     if isinstance(source, Experiment):
         if (p, noise, decoder, postselect, workers, options) != (None, None, None, (), 1, {}):
             raise ValueError(

@@ -257,7 +257,7 @@ def cross_check(
     verdict.
     """
     scales = tuple(scales)
-    sensible(scales, seconds=seconds)
+    sensible(scales, seconds=seconds, seed=seed)
     names = (
         list(methods)
         if methods is not None

@@ -153,7 +153,7 @@ def min_weight(
     interval can be very wide. Large codes need large tables: a ValueError says so if these take
     more than 60 % of `seconds`, or too much memory.
     """
-    sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err)
+    sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err, seed=seed)
     start = time.perf_counter()
     if shots is None and seconds is None and rel_err is None:
         shots = 200_000

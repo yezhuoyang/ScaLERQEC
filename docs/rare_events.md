@@ -484,7 +484,9 @@ LER(fit) / LER(measured by the other methods), the smallest and the largest valu
   `splitting` needed 9 s to say that it cannot treat a single fault of probability 1e-12.
 * `rare.Experiment(circuit, workers=4)` distributes the work over four processes. The results are the same for the same
   seed and any number of processes, unless `seconds` ends the run. A script needs the line `if __name__ == "__main__":`
-  for that only if the decoder is defined in the script itself.
+  for that only if the decoder is defined in the script itself. If you use threads of your own, give each its own `Experiment`:
+  the methods count the calls of its decoder, so with a shared one the results are right, but a seed does not give the same
+  numbers again.
 * One process needs 110 MB for a surface code of distance 7, 310 MB for 17 and 1 GB for 25 with `min_weight`. Its tables take at
   most 1.5 GB, and several processes share them. With `seconds` they are made in a third of the time, or in 60 % if nothing
   works without them. With `ladder` a process has 170 MB for distance 21.

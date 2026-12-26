@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from math import comb
-from numbers import Integral, Real
+from numbers import Real
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -45,6 +45,7 @@ from .rare.estimate import (
     Stratum,
     gamma_interval,
     poisson_weights,
+    sensible,
 )
 from .rare.exact import Exact
 from .rare.experiment import Experiment
@@ -414,8 +415,7 @@ def logical_error_rate(
         raise ValueError(
             f"scales must be positive factors for the noise, such as (1, 0.1), not {scales!r}"
         )
-    if not (isinstance(seed, Integral) and seed >= 0):
-        raise ValueError(f"seed must be an integer that is not negative, not {seed!r}")
+    sensible(seed=seed)
     if method not in ("auto", "exact", "monte_carlo", *METHODS):
         raise ValueError(
             f"unknown method {method!r}: choose from auto, exact, monte_carlo, {', '.join(METHODS)}"
@@ -1598,15 +1598,25 @@ class _Decision:
             )
         elif result.method != "ladder" and 0 < (needs := self.for_a_check()) < np.inf:
             more = f": the ladder needs about {_duration(needs)} for one"
+        elif result.method == "sectors" and result.ler > 0:  # no other method can do this
+            needs = 3 / result.ler / self.pilots["monte_carlo"].details["speed"]
+            more = f": Monte Carlo would need about {_duration(needs)} to see three failures"
         limit = float(ndtri(1 - CHANCE / 2 / max(1, len(found))))
         checks = []
         for method, e, against, there in found:
             z = _distance(there, e)
             if abs(z) > limit and method == "monte_carlo" and (second := self.again(e)) is not None:
                 if abs(_distance(there, second)) <= limit:
+                    # `shots` counts the rest of the last batch, too
+                    until = (
+                        f"which stopped at its {e.details['stopped_after']}th failure"
+                        if "stopped_after" in e.details
+                        else f"with {e.shots:,} shots"
+                    )
                     reason += (
-                        f" A first check by Monte Carlo with {e.shots:,} shots gave {e.ler:.3g} (z "
-                        f"= {z:.1f}), the one below with {second.shots:,} new shots agrees."
+                        f" A first check by Monte Carlo, {until}, gave {e.ler:.3g} [{e.low:.2g}, "
+                        f"{e.high:.2g}] (z = {z:.1f}). It was repeated with {second.shots:,} new "
+                        "shots, and this one agrees."
                     )
                 e, z = second, _distance(there, second)
             checks.append(

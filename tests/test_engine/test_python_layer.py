@@ -1459,6 +1459,16 @@ def test_x_and_z_apart_in_logical_error_rate():
     assert with_y.ler < apart.ler
 
 
+def test_x_and_z_apart_have_a_name():
+    c = SD6NoiseModel(0.005).apply(codes.surface_code(3).memory(2, "XZ"))
+    det, _ = syndromes(c, 1000)
+    named, built = Decoder(c, "separate_xz"), Decoder(c, decoding.SeparateXZ)
+    assert named.name == built.name == "BP+OSD, X and Z apart"
+    np.testing.assert_array_equal(named(det), built(det))
+    with pytest.raises(ValueError, match='"correlated", "bposd" and "separate_xz"$'):
+        Decoder(c, "separate")
+
+
 def test_x_and_z_apart_know_the_kinds():
     c = SD6NoiseModel(0.005).apply(codes.surface_code(3).memory(2, "XZ"))
     dem = c.detector_error_model()

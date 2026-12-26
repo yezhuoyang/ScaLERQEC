@@ -288,7 +288,7 @@ def by_classes(method: Callable[..., Estimate]) -> Callable[..., Estimate]:
         seed: int = 0,
         **options: Any,
     ) -> Estimate:
-        sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err)
+        sensible(scales, shots=shots, seconds=seconds, rel_err=rel_err, seed=seed)
         start = time.perf_counter()
         ordinary = part_of(experiment)
         if ordinary is experiment:

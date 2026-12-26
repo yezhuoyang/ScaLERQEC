@@ -962,8 +962,8 @@ def test_a_check_that_fails_by_chance_is_repeated(monkeypatch):
             (answer.warnings == ())
             == passed
             == (
-                "A first check by Monte Carlo with 100,000 shots gave 0.0015 (z = -"
-                in answer.reason
+                "A first check by Monte Carlo, with 100,000 shots, gave 0.0015 [" in answer.reason
+                and "It was repeated with 400,000 new shots, and this one agrees." in answer.reason
             )
         )
     # There is no time for it.
