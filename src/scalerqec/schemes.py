@@ -36,6 +36,7 @@ functions for them, and for pairs of checks. A scheme on whole blocks is a funct
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cache
@@ -238,20 +239,23 @@ def _verified(p: Program, wanted: Sequence[tuple[Block, str]], verify: int) -> l
     return [some[0] for some in copies]
 
 
-NAMES: dict[str, Callable[[], Gadgets | OnBlocks]] = {"standard": lambda: BARE, "flag": flag, "shor": shor, "superdense": superdense, "steane": steane, "knill": knill}
+NAMES: dict[str, Callable[..., Gadgets | OnBlocks]] = {"standard": lambda: BARE, "flag": flag, "shor": shor, "superdense": superdense, "steane": steane, "knill": knill}
 
 
 @cache
-def _by_name(name: str) -> Gadgets | OnBlocks:
-    return NAMES[name]()
+def _by_name(name: str, *number: int) -> Gadgets | OnBlocks:
+    return NAMES[name](*number)
 
 
 def named(scheme: Any) -> Gadgets | OnBlocks:
-    """The scheme that is meant: one of these names, a `Gadgets` or an `OnBlocks`, or a function of the weight for the gadgets of X checks."""
+    """The scheme that is meant: one of these names, also with a number as in "flag(2)" or "shor(3)", a `Gadgets` or an `OnBlocks`, or a function of the weight for the gadgets of
+    X checks."""
     if isinstance(scheme, (Gadgets, OnBlocks)):
         return scheme
     if isinstance(scheme, str) and scheme in NAMES:
         return _by_name(scheme)
+    if isinstance(scheme, str) and (parts := re.fullmatch(r"(flag|shor|steane|knill)\((\d+)\)", scheme)):
+        return _by_name(parts[1], int(parts[2]))
     if callable(scheme):
         return Gadgets(scheme, name=getattr(scheme, "__name__", "a scheme"))
     raise ValueError(f"unknown scheme {scheme!r}: give one of the names {', '.join(NAMES)}, or a function that makes the circuit for a check of weight w")

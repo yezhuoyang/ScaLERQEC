@@ -115,6 +115,16 @@ def _by_graph(kind: str, codes: Sequence[CheckMatrices], operators: Sequence[Mat
     return Joined(CheckMatrices(*checks), len(edges), old[0] + old[1])
 
 
+def fill(letters: dict[int, str], checks: list[tuple[str, frozenset[int]]]) -> int:
+    """Give more qubits the letter X or Z, so that many of these checks have only qubits with their letter. Returns how many."""
+    certain = 0
+    while checks := [(kind, on) for kind, on in checks if all(letters.get(i, kind) == kind for i in on)]:
+        kind, on = min(checks, key=lambda check: len(check[1] - letters.keys()))
+        letters |= dict.fromkeys(on, kind)
+        checks, certain = [check for check in checks if check[1] is not on], certain + 1
+    return certain
+
+
 def injection(code: CheckMatrices) -> str:
     """How to make the state S|+> of the logical qubit 0 from one qubit in this state: a letter for every data qubit, Y for this one, and X or Z for
     those that begin in + or 0.
@@ -127,11 +137,7 @@ def injection(code: CheckMatrices) -> str:
     for q in x:
         z = np.flatnonzero(lightest(code, "Z", code.logicals[1][0], [i for i in x if i != q], 4)).tolist()  # what can be corrected can be avoided
         letters = {**dict.fromkeys(z, "Z"), **dict.fromkeys(x, "X"), q: "Y"}
-        certain, left = 0, checks
-        while left := [(kind, on) for kind, on in left if all(letters.get(i, kind) == kind for i in on)]:
-            kind, on = min(left, key=lambda check: len(check[1] - letters.keys()))
-            letters |= dict.fromkeys(on, kind)
-            left, certain = [check for check in left if check[1] is not on], certain + 1
+        certain = fill(letters, checks)
         best = max(best, (certain, "".join(letters.get(i, "Z") for i in range(code.n))), key=lambda choice: choice[0])
     return best[1]
 

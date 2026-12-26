@@ -16,9 +16,9 @@
 * :class:`CompiledDetectorSampler`: fast sampling, with the interface of Stim's detector sampler
 * :mod:`scalerqec.codes`: families of codes, from the surface code to lifted products over any finite group
 * :class:`Program`: logical operations on blocks of a code, such as transversal gates and lattice surgery
-* :func:`distill`: magic state factories, as a part of such a program
+* :func:`distill` and :func:`cultivate`: magic state factories and cultivation, as parts of such a program
 * :mod:`scalerqec.schemes`: ways to measure the checks of a code, with flags, cat states, whole blocks as ancillas, or of your own
-* :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a decoder that is not sure
+* :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a decoder that is not sure (:func:`gap_below`)
 * :class:`SD6NoiseModel`, :class:`SI1000NoiseModel`, :class:`CustomNoiseModel`, ...: put noise on any circuit
 * :func:`sweep`: logical error rates of a family for many sizes and strengths of the noise, as interactive curves, and the size for a target
 * :func:`threshold`: the threshold of a family of codes, of a decoder or of a noise model
@@ -50,8 +50,9 @@ if TYPE_CHECKING:
     from .decoding import Decoder
     from .diagnosis import Diagnosis, diagnose
     from .equivalence import Match, Verdict, protects, same_experiment
-    from .factories import distill
+    from .factories import cultivate, distill
     from .logical import Program
+    from .postselection import gap_below, more_than
     from .Monte import MonteLDPC, MonteLERcalc
     from .QEC import (
         CustomNoiseModel, EM3NoiseModel, NoiseModel, RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode, SurfaceCode,
@@ -81,8 +82,9 @@ _HOME = {
         "decoding": "Decoder",
         "diagnosis": "Diagnosis diagnose",
         "equivalence": "Match Verdict protects same_experiment",
-        "factories": "distill",
+        "factories": "cultivate distill",
         "logical": "Program",
+        "postselection": "gap_below more_than",
         "sampling": "CompiledDetectorSampler FaultModel",
         "thresholds": "Threshold threshold",
     }.items()
@@ -153,16 +155,19 @@ __all__ = [
     "codes",
     "compare",
     "comparison",
+    "cultivate",
     "curves",
     "decoding",
     "diagnose",
     "diagnosis",
     "distill",
     "factories",
+    "gap_below",
     "labeled_circuit_latex",
     "leakage",
     "logical",
     "logical_error_rate",
+    "more_than",
     "postselection",
     "protects",
     "qepg",

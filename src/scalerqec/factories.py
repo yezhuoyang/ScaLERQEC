@@ -1,4 +1,4 @@
-"""Magic state factories: distillation as a sequence of surgeries in a `Program`.
+"""Magic states: factories that distill them, as a sequence of surgeries in a `Program`, and cultivation, which lets a single one grow.
 
 .. code-block:: python
 
@@ -19,16 +19,30 @@ down yourself works in the same way: `distill` does not know what it should do, 
 the surgeries, the injection by a single physical qubit with all its errors, and the checks. Z errors of the magic states go the same way, too. One thing differs. A wrong outcome of a
 surgery leads to a wrong correction, which is Z for S and S for T. The checks see Z always, and S only in half of the cases, but S also does half the harm. So the numbers are close
 to those of a factory for T, and no bound for it. The leakage simulator (`scalerqec.leakage`) has true T gates for small circuits.
+
+**Cultivation** (Gidney, Shutty and Jones, arXiv:2409.17595) needs no other magic states. One physical qubit brings the state into a small color code, and the logical
+operator whose value it has is measured by a cat state, twice. Then the code grows, and the larger one is checked in the same way. Any detection event discards the shot:
+
+.. code-block:: python
+
+    p = Program()
+    cultivate(p, (3, 5))                 # T|+> in the color code with d = 3, then d = 5
+    print(logical_error_rate(p, noise=SD6NoiseModel(0.001)))
+
+These are true T gates, and the sums over all faults that `logical_error_rate` uses for them (`scalerqec.rare.sectors`) reach error rates that no sampling can reach.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
+from typing import Any
+
 from .logical import Block, Program
+from .QEC.families import color_code
 from .QEC.ldpc import CheckMatrices
 
-__all__ = ["PROTOCOLS", "distill"]
+__all__ = ["PROTOCOLS", "cultivate", "distill"]
 
 # Every column is a product: a letter Z or 1 for each block, first the outputs, then the blocks that are checked.
 PROTOCOLS: dict[str, tuple[int, str]] = {  # the number of outputs, and the products
@@ -96,3 +110,39 @@ def distill(
     if postselect:
         p.postselect("outcomes")
     return [blocks[i] for i in range(outputs) if i in blocks]
+
+
+def cultivate(p: Program, distances: Sequence[int] = (3, 5), state: str = "T", *, rounds: int = 2, times: int = 2, scheme: Any = "superdense", check: Any = None, name: str | None = None, postselect: bool = True) -> Block:
+    """Adds the cultivation of a magic state to a program, and returns the block that has it.
+
+    It consists of four operations, with which other protocols can be written down as well: ``p.block(color_code(3), "T")`` injects the state, ``p.idle(rounds)`` measures the
+    checks, ``p.check("T", block, times=2)`` measures the logical operator (X + Y) / sqrt(2), and ``p.grow(block, color_code(5))`` goes on with a larger code.
+
+    Args:
+        distances: Of the color codes, one after the other.
+        state: "T", or "S" for the same circuit with S gates in the place of all T gates. It has Clifford gates only, so everything can simulate it, but it is no good
+            substitute: faults do less harm in it. For a published circuit with d = 5, the error rate with T gates is ten times higher (arXiv:2609.18922).
+        rounds: Of all checks before the logical operator is measured. The first one after an injection or a growth has random outcomes, so one round alone
+            does not notice its own readout errors.
+        times: So often the logical operator is measured in every code.
+        scheme: How the checks of the code are measured, see `scalerqec.schemes`. With "standard", a single ancilla for each of them, one fault can make two errors on
+            the data, and then two faults are enough for a logical error of the code with d = 3, not three.
+        check: How the logical operator is measured, see `Program.check`. By default with a cat state that is verified: with one pair of its qubits up to d = 3, and with
+            three pairs ("shor(3)") for larger codes. For d = 5 this halves the error rate and needs no more qubits, for d = 3 it changes nothing.
+        name: The name of the block.
+        postselect: Whether any detection event discards the shot, up to the perfect measurement at the end of the test.
+    """
+    if state not in ("S", "T"):
+        raise ValueError(f'the state must be "S" or "T", not {state!r}')
+    codes = [color_code(d) for d in distances]
+    if not codes or any(a.n >= b.n for a, b in zip(codes, codes[1:])):
+        raise ValueError(f"distances must be odd numbers that become larger, such as (3, 5), not {distances!r}")
+    block = p.block(codes[0], state, name)
+    for distance, code in zip(distances, codes):
+        if code is not codes[0]:
+            p.grow(block, code)
+        p.idle(rounds, block, scheme=scheme)
+        p.check("T" if state == "T" else "Y", block, times=times, scheme=check or ("shor" if distance < 5 else "shor(3)"))
+    if postselect:
+        p.postselect("detectors", "end")
+    return block

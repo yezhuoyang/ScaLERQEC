@@ -80,7 +80,7 @@ class Sectors:
 
     def _read(self, experiment: Experiment) -> None:
         detectors, observables = experiment.model.num_detectors, experiment.model.num_observables
-        if not _every_detector_discards(experiment):
+        if not every_detector_discards(experiment):
             raise ValueError("this method needs circuits in which every detector discards the shot")
         if len(experiment.rates) > FAULTS:
             raise ValueError(f"{len(experiment.rates)} faults are too many for this method (limit {FAULTS})")
@@ -321,13 +321,13 @@ class Sectors:
         return self._results[scale]
 
 
-def _every_detector_discards(experiment: Experiment) -> bool:
+def every_detector_discards(experiment: Experiment) -> bool:
     return bool(np.unpackbits(experiment._discard, count=experiment.model.num_detectors, bitorder="little").all())
 
 
 def suits(experiment: Experiment) -> bool:
     """Whether `sectors` is made for such a circuit. This takes no time, but it can still refuse."""
-    return getattr(experiment, "unselected", None) is not None and _every_detector_discards(experiment)
+    return getattr(experiment, "unselected", None) is not None and every_detector_discards(experiment)
 
 
 def sectors(

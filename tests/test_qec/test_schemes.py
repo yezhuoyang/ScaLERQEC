@@ -142,6 +142,10 @@ def test_refusals_of_other_gadgets():
         FOUR.memory(1, scheme=lambda w: f"RX {w}\nC_XYZ {w}\nC_XYZ {w}\nC_XYZ {w}\nCX {' '.join(f'{w} {q}' for q in range(w))}\nMX {w}")
     with pytest.raises(ValueError, match="superdense measures an X and a Z check on the same qubits together, but not every check of this code has such a partner"):
         SURFACE.memory(1, scheme="superdense")
+    for text, meant in (("flag(2)", flag(2)), ("shor(0)", shor(0)), ("shor(3)", shor(3)), ("steane(2)", steane(2)), ("knill(0)", knill(0))):
+        assert (FOUR.memory(2, scheme=text) == FOUR.memory(2, scheme=meant)) and named(text).name == text
+    with pytest.raises(ValueError, match=r"unknown scheme 'superdense\(2\)'"):
+        FOUR.memory(1, scheme="superdense(2)")
     with pytest.raises(ValueError, match="unknown scheme 'flags': give one of the names standard, flag, shor, superdense, steane, knill, or a function"):
         SURFACE.memory(1, scheme="flags")
     for maker, value in ((flag, 0), (flag, True), (shor, -1), (steane, 1.5), (knill, "1")):

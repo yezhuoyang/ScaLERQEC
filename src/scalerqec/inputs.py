@@ -19,6 +19,7 @@ from .decoding import Decoder, error_model_circuit
 from .logical import Program
 from .postselection import listed
 from .rare.experiment import Experiment
+from .rare.sectors import every_detector_discards
 from .sampling import circuit_text, for_stim
 
 LARGEST = 2e7  # operations: 200 bytes each, so 4 GB, and 5 microseconds, so 100 s
@@ -60,8 +61,10 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         if (p, noise, decoder, postselect, workers, options) != (None, None, None, (), 1, {}):
             raise ValueError("an Experiment brings its noise, decoder, post-selection and workers with it: give them when you build it")
         return source
+    magic = None
     if isinstance(source, Program):
         postselect = tuple(dict.fromkeys([*source.postselected, *postselect]))
+        magic = next((block.name for block in source.blocks if block.magic), None)
     source, hint = _read(source), ""
     model = isinstance(source, stim.DetectorErrorModel)
     if p is not None or noise is not None:
@@ -110,6 +113,11 @@ def experiment(source: Any, p: float | None = None, *, noise: Any = None, decode
         raise ValueError(f"there is not enough memory to prepare this circuit and its decoder. {FEWER}") from error
     except ValueError as error:
         raise ValueError(f"{error}. By the way, {hint}") if hint else error
+    if magic and not every_detector_discards(e):
+        raise ValueError(
+            f"{magic} is a T state, and a correction that a decoder finds would have to be applied before the last measurement of the state, which is not done here. So discard a shot "
+            'if any detector fires, with p.postselect("detectors", "end") after all other operations, or begin with "S" instead of "T": then a decoder can correct errors'
+        )
     if hint:
         warnings.warn(hint, stacklevel=2)
     if not e.keeps_quiet:

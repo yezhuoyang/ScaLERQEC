@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import reduce
+from itertools import chain
 from operator import or_, xor
 from typing import Any, NamedTuple
 
@@ -251,6 +252,22 @@ class Tracker:
         if fresh or lasting:
             self._settle(meaning)
         return found
+
+    def ask(self, operator: int, records: frozenset[int]) -> frozenset[int] | None:
+        """An operator that commutes with all checks is measured. Returns the outcomes with a certain sum if its value was known. Otherwise it is now."""
+        self.step += 1
+        self._commute([], lambda x: int(clash(x, operator)))
+        span, records_of = Span(), []
+        for x, some in chain(((x.operator, x.records) for x in self.logic), ((x, c.records) for x, c in self.checks.items())):
+            span.add(x)
+            records_of.append(some)
+        rest, used = span.reduce(operator)
+        parts = [some for i, some in enumerate(records_of) if used >> i & 1]
+        if rest:
+            self.logic.append(Known(operator, records, self.step))
+        if rest or None in parts:
+            return None
+        return reduce(xor, parts, records)
 
     def read(self, outcomes: dict[int, tuple[int, int]], operators: Sequence[int], logicals: Sequence[int]) -> list[Certain]:
         """Single qubits are measured, and leave the circuit: for each of them the letter (1, 2 or 3) and the number of its outcome. The checks and
