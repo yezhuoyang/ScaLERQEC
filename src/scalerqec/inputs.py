@@ -12,7 +12,7 @@ import os
 import re
 import warnings
 from collections import Counter
-from numbers import Integral, Real
+from numbers import Real
 from typing import Any
 
 import stim
@@ -74,9 +74,10 @@ def experiment(
     """
     postselect = listed(postselect)
     if p is not None and not (isinstance(p, Real) and 0 <= p <= 1):
-        raise ValueError(f"p must be a probability between 0 and 1, not {p!r}")
-    if not (isinstance(workers, Integral) and workers >= 1):
-        raise ValueError(f"workers must be a number of processes, at least 1, not {workers!r}")
+        shown = repr(p) if isinstance(p, (Real, str)) else f"a {type(p).__name__}"
+        raise ValueError(
+            f"p must be a probability between 0 and 1, not {shown}. A noise model goes into noise=..."
+        )
     if isinstance(source, Experiment):
         if (p, noise, decoder, postselect, workers, options) != (None, None, None, (), 1, {}):
             raise ValueError(
@@ -283,10 +284,7 @@ def _read(source: Any) -> stim.Circuit | stim.DetectorErrorModel | str:
     except OSError as error:
         if error.errno is None:  # it has a sentence of its own
             raise
-        raise type(error)(
-            f"cannot read {source}: "
-            + ("this is a folder" if os.path.isdir(source) else error.strerror)
-        ) from None
+        raise type(error)(f"cannot read {source}: {error.strerror}") from None
     if not re.search(r"(?m)^\s*[^#\s]", text):
         raise ValueError("the circuit is empty")
     try:

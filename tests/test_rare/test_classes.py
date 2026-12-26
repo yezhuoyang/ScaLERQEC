@@ -342,6 +342,26 @@ def test_no_part_complains_about_what_does_not_matter_for_the_sum(monkeypatch):
     assert result.details["parts"][()].std_err > 0.9 * result.details["parts"][()].ler
 
 
+def test_errors_of_the_parts_add_up_in_squares():
+    """The parts have different random numbers."""
+    factors = {}
+
+    @by_classes
+    def known(part, **options):
+        factors[part.chosen] = part.factor(1.0)
+        if part.chosen:
+            return Estimate(0.4, 0.2, 0.7, "test", 0.12)
+        return Estimate(2e-6, 1e-6, 4e-6, "test", 7e-7)
+
+    result, rare = known(Experiment(WEAK)), factors[(1,)]
+    assert factors == pytest.approx({(): 1 - rare, (1,): 3e-6}, rel=0.01)
+    value = 2e-6 * (1 - rare) + 0.4 * rare
+    assert result.ler == pytest.approx(value)
+    assert result.low == pytest.approx(value - np.hypot(1e-6, 0.2 * rare), rel=1e-4)
+    assert result.high == pytest.approx(value + np.hypot(2e-6, 0.3 * rare), rel=1e-4)
+    assert result.std_err == pytest.approx(np.hypot(7e-7, 0.12 * rare), rel=1e-4)
+
+
 def test_parts_are_not_cut_off_at_one():
     """All shots with the burst fail, so every second run finds a little more than 1 for them.
 

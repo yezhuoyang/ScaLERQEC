@@ -3,16 +3,21 @@
 """
 
 import csv
+import dataclasses
+import importlib
 import itertools
+import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import NoiseModel, Program, SD6NoiseModel, codes, distill, logical_error_rate
+from scalerqec import NoiseModel, Program, SD6NoiseModel, auto, codes, distill, logical_error_rate
 from scalerqec.rare import Elimination, Exact, Experiment, exact, monte_carlo, orders
 from scalerqec.rare.orders import good_order
+from scalerqec.rare.strata import TooLittleTime
 
 from .small import Quiet, RandomCase, coin_toss, repetition, surface
 
@@ -252,6 +257,86 @@ def test_orders():
     assert sorted(good_order(apart, most=2)) == [0, 1, 2, 3]
 
 
+def test_a_plan_knows_what_each_fault_flips():
+    """Against the parity of the common bits, one row and one fault after the other."""
+    rng = np.random.default_rng(5)
+    faults = [int(x) for x in rng.integers(1, 1 << 12, 60)]
+    found = orders.plan([[bits] for bits in faults], range(10), range(10, 12), quick=0)
+    assert found.searched and len(found.rows) == 12
+    for bits in faults:
+        assert found.flips(bits) == sum(
+            ((bits & row).bit_count() & 1) << i for i, row in enumerate(found.rows)
+        )
+
+
+def test_the_search_for_an_order_ends_in_time(monkeypatch):
+    class Ticks:
+        now = 0
+
+        def perf_counter(self):
+            self.now += 1
+            return self.now
+
+    rng = np.random.default_rng(5)
+    faults = [[int(x)] for x in rng.integers(1, 1 << 10, 40)]
+
+    def search(end, quick=0):
+        monkeypatch.setattr(orders, "time", Ticks())
+        return orders.plan(faults, range(10), quick=quick, end=end)
+
+    assert search(1e9).searched
+    first = search(1e9, quick=np.inf)
+    after_one = orders.time.now
+    found = search(after_one + 1)
+    assert not found.searched and found.steps == first.steps
+    with pytest.raises(TooLittleTime, match="the exact method needs about .* use `monte_carlo`"):
+        search(3)
+
+
+def test_no_better_order_for_want_of_time(monkeypatch):
+    """Too many open detectors are no reason to refuse if there was no time for another order."""
+    module = importlib.import_module("scalerqec.rare.elimination")
+    circuit = repetition(5, 3, 0.02)
+    everything = Experiment(circuit, postselect=range(circuit.num_detectors))
+    with pytest.raises(ValueError, match="limit 2"):
+        Elimination(everything, 2, seconds=60)
+    monkeypatch.setattr(
+        module, "plan", lambda *a, **k: dataclasses.replace(orders.plan(*a, **k), searched=False)
+    )
+    with pytest.raises(TooLittleTime) as error:
+        Elimination(everything, 2, seconds=60)
+    assert error.value.seconds == 120
+
+
+@pytest.mark.parametrize(
+    "method, discarding", [(Exact, 0), (Elimination, 0), (Elimination, 2)], ids=str
+)
+def test_the_exact_methods_look_at_the_clock(method, discarding, monkeypatch):
+    """Here every syndrome takes a second. They end early if they cannot be ready in time."""
+    now = 0.0
+    monkeypatch.setattr(time, "perf_counter", lambda: now)
+
+    class Slow(Quiet):
+        def decode_batch(self, det):
+            nonlocal now
+            now += len(det)
+            return super().decode_batch(det)
+
+    def run(seconds):
+        """(logical error rate, time)"""
+        start = now
+        experiment = Experiment(repetition(5, 2, 0.02), Slow(), postselect=range(discarding))
+        return method(experiment, doubt=1, seconds=seconds).ler(), now - start
+
+    ler, needed = run(np.inf)
+    assert needed >= 2 ** (12 - discarding)
+    assert run(1.3 * needed)[0] == ler
+    start = now
+    with pytest.raises(TooLittleTime, match="give it more time or use `monte_carlo`") as error:
+        run(needed / 2)
+    assert error.value.seconds == pytest.approx(needed, rel=0.2) and now - start < 0.2 * needed
+
+
 def test_what_it_refuses():
     circuit = surface(5, 5, 1e-3)
     with pytest.raises(
@@ -274,10 +359,74 @@ def test_what_it_refuses():
         Elimination(small)
 
 
+class TestLastResort:
+    """An exact sum that is too long or too large for the first step comes after the pilots."""
+
+    circuit = SD6NoiseModel(1e-4).apply(codes.surface_code(3).memory(3, "Z"))
+
+    def ask(self, **options):
+        return logical_error_rate(self.circuit, postselect="detectors", seconds=5, **options)
+
+    def limit(self, monkeypatch, part):
+        """There is memory for this part of what the sum needs."""
+        needed = Elimination(Experiment(self.circuit, postselect="detectors")).memory
+        monkeypatch.setattr(auto, "MEMORY", part * needed)
+
+    def test_it_is_taken_if_nothing_else_is_as_good(self, monkeypatch):
+        expected = self.ask()
+        assert expected.method == "exact" and not expected.plan
+        self.limit(monkeypatch, 1)
+        found = self.ask()
+        assert found.method == "exact" and len(found.plan) > 1
+        assert found.ler == pytest.approx(expected.ler, rel=1e-12)
+
+    def test_it_is_named_if_there_is_no_room_for_it(self, monkeypatch):
+        self.limit(monkeypatch, 0.5)
+        found = self.ask()
+        (reason,) = (c.refusal for c in found.plan if c.method == "exact")
+        assert found.method != "exact" and 'must be asked for with method="exact"' in reason
+
+    def test_it_is_named_if_there_is_no_time_for_it(self, monkeypatch):
+        tried = []
+
+        def slow(self, scale=1.0):
+            tried.append(scale)
+            raise TooLittleTime("the exact method", 4000.0, "`monte_carlo`")
+
+        monkeypatch.setattr(Elimination, "ler", slow)
+        found = logical_error_rate(  # too rare for all others
+            codes.color_code(5).memory(5),
+            noise=SD6NoiseModel(1e-3),
+            postselect="detectors",
+            seconds=4,
+        )
+        (reason,) = (c.refusal for c in found.plan if c.method == "exact")
+        assert len(tried) == 1 and reason == "it needs about 67 minutes"
+        assert "an exact sum is possible, but it needs about 67 minutes" in found.warnings
+
+    def test_a_better_one_is_not_replaced(self, monkeypatch):
+        """At strong noise, Monte Carlo is there first."""
+        self.limit(monkeypatch, 1)
+        found = self.ask(noise=SD6NoiseModel(0.01), rel_err=0.1)
+        assert found.method != "exact"
+
+
+def test_circuits_with_t_gates_are_sent_to_the_other_method():
+    text = (CULTIVATION / "unitary_t_d3_p0.001.stim").read_text()
+    with pytest.raises(ValueError, match='use "sectors"'):
+        logical_error_rate(text, postselect="detectors", method="exact", seconds=5)
+    with pytest.raises(ValueError, match='as in magic state cultivation, say postselect="detec'):
+        logical_error_rate(text, seconds=5)
+
+
 def test_a_long_calculation_is_left_to_the_other_methods():
-    """`auto` takes the exact method only if it is quick, but whoever asks for it gets it."""
+    """`auto` takes the exact method only if it is quick. Whoever asks for it gets it, or hears how
+    much time it needs.
+    """
     circuit = NoiseModel(0.01).apply(codes.surface_code(3).memory(3, "Z"))
-    answer = logical_error_rate(
-        circuit, postselect=range(circuit.num_detectors), seconds=1e-3, method="exact"
+    ask = partial(
+        logical_error_rate, circuit, postselect=range(circuit.num_detectors), method="exact"
     )
-    assert answer.method == "exact" and np.isfinite(answer.ler)
+    assert np.isfinite(ask(seconds=60).ler)
+    with pytest.raises(TooLittleTime, match="the exact method needs about"):
+        ask(seconds=1e-3)

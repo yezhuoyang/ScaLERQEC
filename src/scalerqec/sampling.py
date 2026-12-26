@@ -85,6 +85,8 @@ def _written(circuit: CircuitLike) -> str:
             "expected a stim.Circuit, the text of a circuit or a path, not "
             f"{type(circuit).__name__}"
         )
+    if os.path.isdir(circuit):
+        raise IsADirectoryError(f"cannot read {circuit}: this is a folder")
     if isinstance(circuit, str) and ("\n" in circuit or not os.path.isfile(circuit)):
         if "\n" not in circuit and not re.match(r"\s*(#|$|\w+([\s\[(]|$))", circuit):
             raise FileNotFoundError(f"no such file, and not a circuit either: {circuit!r}")

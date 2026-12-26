@@ -543,6 +543,18 @@ def test_agrees_with_the_exact_answer(method, budget, runs, most, circuit, posts
     assert (np.abs(np.mean(z, axis=0)) < 3.5 / np.sqrt(runs)).all() and np.abs(z).max() < 4
 
 
+def test_the_errors_of_importance_sampling():
+    """How often the intervals contain the exact value, and how far off the results are in standard
+    errors.
+    """
+    experiment = Experiment(repetition(3, 2, 1e-2))
+    exact = Exact(experiment).ler()
+    results = [importance(experiment, shots=20_000, seed=seed) for seed in range(100)]
+    z = [(r.ler - exact) / r.std_err for r in results]
+    assert sum(r.low <= exact <= r.high for r in results) >= 91
+    assert 0.7 < np.std(z) < 1.1 and abs(np.mean(z)) < 0.4
+
+
 def test_weights_belong_to_the_numbers_really_drawn():
     """Of two shots, there are not one and a half with one law and half a shot with the other.
 

@@ -293,6 +293,12 @@ BAD = {  # arguments, exception, what the sentence must contain
         "observable L2 is random even without noise",
     ),
     "p too large": ([NOISY, 1.5], ValueError, "p must be a probability"),
+    # it was printed in full
+    "two circuits": (
+        [NOISY, stim.Circuit("X_ERROR(0.1) 0")],
+        ValueError,
+        r"^p must be a probability between 0 and 1, not a Circuit\. A noise model goes into noise=\.",
+    ),
     "p for a model": (
         [stim.DetectorErrorModel("error(0.1) L0"), 0.1],
         ValueError,
@@ -514,8 +520,9 @@ def test_what_cannot_work_ends_in_one_sentence(name):
 
 def test_files_that_cannot_be_read(tmp_path):
     (tmp_path / "binary").write_bytes(bytes(range(256)))
-    with pytest.raises(OSError, match="this is a folder"):
-        logical_error_rate(tmp_path)
+    for folder in (tmp_path, str(tmp_path)):
+        with pytest.raises(IsADirectoryError, match="this is a folder"):
+            logical_error_rate(folder)
     with pytest.raises(ValueError, match="is not a text file, or not saved as UTF-8"):
         logical_error_rate(tmp_path / "binary")
 

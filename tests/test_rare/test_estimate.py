@@ -14,7 +14,17 @@ from scalerqec.rare.estimate import (
     poisson_tail,
     poisson_top,
     poisson_weights,
+    two_digits,
 )
+from scalerqec.rare.strata import TooFewShots
+
+
+def test_numbers_in_texts_have_no_needless_exponents():
+    """The usual format with two digits makes 1e+02 of 99.8, and 1.2e+04 of 12345."""
+    numbers = {99.8: "100", 12345: "12000", 3.14159: "3.1", 0.0345: "0.035", 2.34e7: "2.3e+07"}
+    assert [two_digits(x) for x in numbers] == [*numbers.values()]
+    text = str(TooFewShots("the ladder", 12345, "`monte_carlo`"))
+    assert text == ("the ladder needs about 12000 shots here: give it more or use `monte_carlo`")
 
 
 @pytest.mark.parametrize("failures, shots", [(0, 50), (1, 50), (7, 1000), (50, 50)])

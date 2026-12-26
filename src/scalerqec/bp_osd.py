@@ -79,14 +79,17 @@ class BpOsd:
       0 means 1 - 2^-k in iteration k. (The same as ms_scaling_factor in the package ldpc.) Twice
       the six starts of the default gave up to 17 % fewer failures, most of all for large codes with
       much noise, and took up to 1.5 times as long.
-    * `order` of the search in step 2, as osd_order in the package ldpc for "osd_cs".
+    * `order` of the search in step 2, as osd_order in the package ldpc for "osd_cs". But ldpc
+      makes one change at most, and here the search goes on from the improved solution, also with
+      order=0. So order=0 is not OSD-0: with the same settings, a color code of distance 5 had 40 %
+      fewer failures than with that of ldpc, and a few per cent fewer with order=7.
     * `schedule`: "serial" (the default) or "parallel". In the parallel schedule all detectors send
       their messages at once. It needs more iterations. Most publications use it, with a single
       start, and their numbers depend on it: for [[144,12,12]] at p = 0.004, BpOsd(dem,
       schedule="parallel", scale=0, iterations=10_000, order=7) fails like the decoder of
       arXiv:2308.07915, several times as often as the default.
 
-    One number as `scale` gives the usual BP+OSD with a single start.
+    One number as `scale` gives BP+OSD with a single start, as in ldpc except for the longer search.
 
     Errors that flip the same detectors count as one error, which flips the observables that are
     most likely then. The arithmetic is in integers, so the prediction depends on nothing but the

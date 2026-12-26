@@ -65,10 +65,13 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `reproductions/`: one script for each of some fifty papers, which measures their published logical error rates again with the public interface, and a rule that decides
   whether the numbers agree. [docs/reproductions.md](docs/reproductions.md) has the table.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
-  noise to some qubits. `threshold` finds, measures and fits a threshold. `same_experiment`
+  noise to some qubits. `threshold` finds, measures and fits a threshold, and says so if there is none. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical
   operators, and `protects` whether a circuit of yours protects the code that it is
   meant for.
+- `sweep` measures circuits, codes or logical programs over sizes and strengths of noise, and `sweep(target=1e-12)` names the size that reaches
+  a rate. Points can be kept in a `file=`, which refuses those of another circuit, noise or decoder.
+- Answers, diagnoses, comparisons, curves and thresholds have `save` and `load`, and can be compared with `==`. `scalerqec.__version__` exists.
 - Packages for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, for Python 3.10 to 3.14. They are installed and tested on
   each of these systems before a release.
 - `Scaler` takes the same inputs, noise models and decoders as `logical_error_rate`, and `workers`. `scaler.estimate` has the interval,

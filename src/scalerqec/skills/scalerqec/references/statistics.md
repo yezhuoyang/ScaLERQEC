@@ -83,5 +83,5 @@ scalerqec check "surface_code(3)" --rounds 3 --noise SD6 --p 0.001
 scalerqec ler "surface_code(3)" --rounds 3 --noise SD6 --p 0.001 --seconds 20 --below 0.002
 ```
 
-Give a fixed `--seed`, which is the default. The same seed, version and number of workers give the same numbers unless the time limit ends the run. So limits for tests should
-leave room: twice the rate that you expect.
+The seed is fixed by default. The same seed starts the same random numbers, but the speed of the computer decides how many of them are used. So two runs can differ within
+their errors, and a comparison that is close can end differently. Limits for tests should leave room: twice the rate that you expect.

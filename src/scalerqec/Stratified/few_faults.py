@@ -67,6 +67,9 @@ class Pace:
         self.check(known)
 
     def check(self, known: bool = True) -> None:
+        """Raises GivenUp if the time is over, or if the rest would take too long at the present
+        speed. Without `known`, the speed is not looked at.
+        """
         self.begun = now = perf_counter()
         if (
             now > self.deadline
@@ -80,6 +83,8 @@ class Pace:
 
 @dataclass(frozen=True)
 class FewFaults:
+    """All histories with few faults that fail, and their probabilities."""
+
     most: int  # every history with at most this many faults was judged; -1: none
     complete: bool  # and there are no others
     histories: int  # how many that are
@@ -89,6 +94,7 @@ class FewFaults:
 
     @classmethod
     def nothing(cls) -> FewFaults:
+        """The result if no history was judged."""
         return cls(-1, False, 0, 0, np.zeros((0, 2), np.int32), np.zeros(0))
 
     def log_total(self, model: LinearNoiseModel, ps: np.ndarray) -> np.ndarray:
@@ -102,6 +108,7 @@ class FewFaults:
         return total
 
     def total(self, model: LinearNoiseModel, ps: np.ndarray) -> np.ndarray:
+        """The probability of all of these histories that fail, for every p."""
         return np.exp(self.log_total(model, ps))
 
 

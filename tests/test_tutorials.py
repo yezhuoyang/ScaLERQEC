@@ -93,13 +93,14 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
                 with contextlib.redirect_stdout(io.StringIO()) as printed:
                     exec(compile(small(source), path.name, "exec"), names)
                 if text is not None and not depends_on_chance(source, by_chance):
-                    old += [source] if printed.getvalue() != text else []
+                    now = printed.getvalue()
+                    old += [f"{source}\nprints\n{now}\nand not\n{text}"] if now != text else []
                 plt.close("all")
     except URLError as error:  # one notebook reads circuits that the authors have published
         pytest.skip(f"needs the network: {error}")
     finally:
         plt.close("all")
-    assert not old, "the package prints something else now: run tutorials/store.py"
+    assert not old, "run tutorials/store.py, because this has changed:\n" + "\n\n".join(old)
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=name)

@@ -7,7 +7,8 @@ import time
 import numpy as np
 import pytest
 
-from scalerqec.rare import Exact, Experiment, monte_carlo
+from scalerqec.rare import Exact, Experiment, cross_check, monte_carlo
+from scalerqec.rare.cross_check import METHODS
 
 from .small import Quiet, repetition
 
@@ -23,6 +24,38 @@ def test_stopping_at_the_kth_failure_is_unbiased():
     assert abs(ratio.mean() - 1) < 3.5 * ratio.std() / np.sqrt(runs) < 0.07
     assert 0.92 < np.mean([r.low <= exact <= r.high for r in results]) < 0.99
     assert all(r.ler == 9 / (r.details["stopped_at"] - 1) for r in results)
+
+
+def test_the_details_say_what_the_result_rests_on():
+    """The other shots of the last batch do not count."""
+    result = monte_carlo(Experiment(CIRCUIT), failures=10, seed=3)
+    d = result.details
+    assert d["stopped_after"] == 10 < d["failures"] and d["stopped_at"] < result.shots
+    assert result.ler == (d["stopped_after"] - 1) / (d["stopped_at"] - 1)
+    assert "stopped_after" not in monte_carlo(Experiment(CIRCUIT), shots=1000).details
+
+
+def test_an_endless_time_is_no_limit():
+    experiment = Experiment(CIRCUIT)
+    endless, none = (
+        monte_carlo(experiment, shots=10_000, seconds=seconds, seed=1) for seconds in (np.inf, None)
+    )
+    assert endless.shots == 10_000 and endless.ler == none.ler
+
+
+@pytest.mark.parametrize("method", [monte_carlo, *METHODS.values(), cross_check])
+@pytest.mark.parametrize("seed", [-1, 2.5])
+def test_seeds_that_no_generator_takes(method, seed):
+    with pytest.raises(
+        ValueError, match=f"seed must be an integer that is not negative, not {seed}"
+    ):
+        method(Experiment(CIRCUIT), seconds=1, seed=seed)
+
+
+@pytest.mark.parametrize("workers", [0, -1, 1.5])
+def test_an_experiment_needs_a_process(workers):
+    with pytest.raises(ValueError, match="workers must be a number of processes, at least 1"):
+        Experiment(CIRCUIT, workers=workers)
 
 
 def test_fixed_number_of_shots():
