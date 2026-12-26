@@ -215,7 +215,8 @@ study = Study(
             "Error rate of an injected state",
             measure=error,
             tolerance=0.15,
-            why="the author's correlated matching is not public. PyMatching's is another version of the same idea, and such decoders differ by about 10 %",
+            why="The correlated matching of the author is not public. That of PyMatching is another "
+            "version of the same idea, and such decoders differ by about 10 %.",
         ),
         Item("Share of the shots that are kept", measure=kept),
     ],

@@ -107,6 +107,7 @@ study = Study(
     title="The XZZX surface code",
     authors="J. P. Bonilla Ataides, D. K. Tuckett, S. D. Bartlett, S. T. Flammia, B. J. Brown",
     journal="Nature Communications 12, 2172 (2021)",
+    others=1,
     items=[
         Item(
             "L x (L + 1), bias 300",

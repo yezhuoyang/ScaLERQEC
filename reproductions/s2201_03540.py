@@ -198,13 +198,19 @@ class UnionFind:
         return answer
 
 
+def union_find(d):
+    """A function, because `run.py` calls a class with the error model and not with the labels."""
+    return UnionFind(d)
+
+
 study = Study(
     paper="2201.03540",
     title="Erasure conversion for fault-tolerant quantum computing in alkaline earth Rydberg atom arrays",
     authors="Y. Wu, S. Kolkowitz, S. Puri, J. D. Thompson",
     journal="Nat. Commun. 13, 4657 (2022)",
+    others=1,
     items=[
-        Item("Only erasures, d = 5", build=erasure_circuit, decoder=UnionFind),
-        Item("98 % erasures", build=erasure_circuit, decoder=UnionFind),
+        Item("Only erasures, d = 5", build=erasure_circuit, decoder=union_find),
+        Item("98 % erasures", build=erasure_circuit, decoder=union_find),
     ],
 )

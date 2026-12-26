@@ -106,6 +106,7 @@ study = Study(
     title="Constructions and performance of hyperbolic and semi-hyperbolic Floquet codes",
     authors="O. Higgott, N. P. Breuckmann",
     journal="PRX Quantum 5, 040327 (2024)",
+    others=1,
     items=[
         Item("Bolza surface, EM3 and SD6, 16 rounds", measure=of_both_bases),
         Item("32 patches of the planar honeycomb code, EM3", measure=patches),

@@ -88,17 +88,5 @@
    {"noise": "SI1000", "d": 11, "basis": "Z", "p": 0.002, "value": 0.0011796, "low": 0.0011196, "high": 0.0012421, "shots": 409575, "failures": 1446},
    {"noise": "SI1000", "d": 15, "basis": "X", "p": 0.002, "value": 0.00025485, "low": 0.00024093, "high": 0.00026937, "shots": 1638375, "failures": 1252},
    {"noise": "SI1000", "d": 15, "basis": "Z", "p": 0.002, "value": 0.00024202, "low": 0.00022846, "high": 0.00025618, "shots": 1638375, "failures": 1189}
-  ]},
-  {"name": "Both codes, correlated matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal_correlated': failures of one observable, as the rate of d rounds", "points": [
-   {"code": "honeycomb", "noise": "EM3", "d": 8, "basis": "H", "p": 0.005, "value": 0.00068863, "low": 0.00065618, "high": 0.00072228, "shots": 819175, "failures": 1690},
-   {"code": "honeycomb", "noise": "EM3", "d": 8, "basis": "V", "p": 0.005, "value": 0.00022064, "low": 0.0002077, "high": 0.00023418, "shots": 1638375, "failures": 1084},
-   {"code": "honeycomb", "noise": "SD6", "d": 8, "basis": "H", "p": 0.001, "value": 0.0011224, "low": 0.0010638, "high": 0.0011833, "shots": 409575, "failures": 1376},
-   {"code": "honeycomb", "noise": "SD6", "d": 8, "basis": "V", "p": 0.001, "value": 0.00037402, "low": 0.00035711, "high": 0.00039153, "shots": 1638375, "failures": 1837},
-   {"code": "honeycomb", "noise": "SI1000", "d": 8, "basis": "H", "p": 0.0005, "value": 0.0014381, "low": 0.0013717, "high": 0.0015069, "shots": 409575, "failures": 1762},
-   {"code": "honeycomb", "noise": "SI1000", "d": 8, "basis": "V", "p": 0.0005, "value": 0.00049285, "low": 0.00046546, "high": 0.00052143, "shots": 819175, "failures": 1210},
-   {"code": "surface", "noise": "SD6", "d": 7, "basis": "X", "p": 0.002, "value": 0.0013227, "low": 0.0012591, "high": 0.0013888, "shots": 409575, "failures": 1621},
-   {"code": "surface", "noise": "SD6", "d": 7, "basis": "Z", "p": 0.002, "value": 0.0012107, "low": 0.0011498, "high": 0.0012739, "shots": 409575, "failures": 1484},
-   {"code": "surface", "noise": "SI1000", "d": 7, "basis": "X", "p": 0.001, "value": 0.0001238, "low": 0.00011729, "high": 0.00013059, "shots": 3638375, "failures": 1351},
-   {"code": "surface", "noise": "SI1000", "d": 7, "basis": "Z", "p": 0.001, "value": 0.00012014, "low": 0.00011372, "high": 0.00012682, "shots": 3638375, "failures": 1311}
   ]}
 ]}

@@ -62,8 +62,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   a broken link or example fails the build.
 - For contributors: [CONTRIBUTING.md](CONTRIBUTING.md) with the way from a clone to a pull request, a code of conduct, forms for
   issues, and `pre-commit` hooks. Format, lint rules and tests are the same on your computer and in the continuous integration.
-- `reproductions/`: one script for each of some fifty papers, which measures their published logical error rates again with the public interface, and a rule that decides
-  whether the numbers agree. [docs/reproductions.md](docs/reproductions.md) has the table.
+- `reproductions/`: one script for each of 48 papers, which measures their published logical error rates again with the public interface, and a rule that decides
+  whether the numbers agree. [docs/reproductions.md](docs/reproductions.md) has the table, and says how many other curves do not agree so far.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
   noise to some qubits. `threshold` finds, measures and fits a threshold, and says so if there is none. `same_experiment`
   decides whether two noisy circuits are the same for a decoder, whatever the numbers of the detectors and the choice of the logical

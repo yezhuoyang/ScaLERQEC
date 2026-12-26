@@ -6,8 +6,10 @@ Reproduced: the failure probabilities behind the 10.31 % (perfect syndromes) and
 and in the second case also an error chain around the time direction, which is periodic in this
 paper: the experiment has neither a beginning nor an end.
 
-Among several matchings of minimum weight the authors choose "at random". Matching programs choose
-in ways of their own, which changes the numbers by about 1 % for the smallest codes.
+Among several matchings of minimum weight the authors choose "at random". PyMatching has a rule of
+its own, and this matters. If small random changes of the weights choose among them, it is the same
+for L = 4, but 5 % fewer shots fail for L = 8 and 11 % fewer for L = 20 (perfect syndromes, p =
+0.1), and 10 % fewer for L = 10 with noisy syndromes. The published rates are those of PyMatching.
 """
 
 import stim
@@ -53,4 +55,7 @@ study = Study(
         Item("Perfect syndromes, odd L", build=perfect_syndromes),
         Item("Noisy syndromes, periodic time", build=periodic_time),
     ],
+    notes="The authors choose at random among matchings of equal weight, and PyMatching by a rule of "
+    "its own. The published rates agree with this rule. If small random changes of the weights "
+    "choose instead, 5 % fewer shots fail for L = 8 and 11 % fewer for L = 20.",
 )

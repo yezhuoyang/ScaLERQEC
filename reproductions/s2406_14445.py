@@ -125,6 +125,7 @@ study = Study(
     title="High-threshold, low-overhead and single-shot decodable fault-tolerant quantum memory",
     authors="T. R. Scruby, T. Hillmann, J. Roffe",
     journal="arXiv:2406.14445 (2024)",
+    others=2,
     items=[
         Item(
             "Logical error rate against p, basis Z",

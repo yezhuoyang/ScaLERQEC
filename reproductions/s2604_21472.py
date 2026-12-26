@@ -176,6 +176,10 @@ study = Study(
     title="LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction",
     authors="X. Fang, M. Wang, Y. Wu, S. Prabhu, D. Tullsen, N. R. Miniskar, F. Mueller, T. Humble, Y. Ding",
     journal="arXiv (2026)",
+    others=2,
+    notes="Chosen after a look at the numbers: an injection is discarded if a detector of its two "
+    "rounds fires, but not for those of the last measurement. If these count, too, the share of "
+    "the shots that are kept is smaller than published.",
     items=[
         Item("Memory of the surface code that is not rotated", build=memory, decoder="pymatching"),
         Item("Injection with post-selection", measure=injected),

@@ -2,8 +2,7 @@
 2023).
 
 Reproduced: the memories of the hypergraph product codes [[625,25,6]] and [[1225,49,8]], with errors
-in two-qubit gates only. The lifted product codes of the paper are not here, for the reason in the
-last paragraph.
+in two-qubit gates only.
 
 The decoder sees three cycles at a time. Belief propagation guesses the errors in the gates of these
 cycles, and its guess is corrected even if it does not explain all detectors. The errors that are
@@ -13,9 +12,7 @@ without errors, and BP+OSD with data errors only brings the state back into the 
 Most of the time, belief propagation does not converge, so its number of iterations matters. The
 paper has n/R iterations, with R = 5 for these codes, where "n is the size of the code that the
 decoder decodes on". That can be the number of data qubits, or of all qubits of the code with the
-ancillas. Here it is the number of data qubits, which was fixed before the first measurement. For
-the lifted product codes, the published rates lie between those of the two readings, so they do not
-say which one is meant.
+ancillas. Here it is the number of data qubits, which was fixed before the first measurement.
 """
 
 from functools import partial
@@ -154,6 +151,7 @@ study = Study(
     title="Constant-Overhead Fault-Tolerant Quantum Computation with Reconfigurable Atom Arrays",
     authors="Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou",
     journal="Nat. Phys. 20, 1084 (2024)",
+    others=1,
     items=[
         Item(
             "Hypergraph product codes",

@@ -94,6 +94,7 @@ study = Study(
     title="New circuits for an open source color code",
     authors="C. Gidney, C. Jones",
     journal="arXiv:2312.08813 (2023)",
+    others=1,
     items=[
         Item(
             "Surface code with circuit noise, plain matching", build=surface, decoder="pymatching"

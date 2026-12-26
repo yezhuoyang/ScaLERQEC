@@ -232,5 +232,5 @@ study = Study(
         Item("15-to-1 with small patches", measure=one_level),
         Item("Two levels", measure=two_levels),
     ],
-    notes="The logical error rates of the patches are those that the paper assumes",
+    notes="The logical error rates of the patches are those that the paper assumes.",
 )

@@ -217,5 +217,5 @@ study = Study(
     authors="M. L. Turner, E. T. Campbell, O. Crawford, N. I. Gillespie, J. Camps",
     journal="arXiv (2025)",
     items=[Item("32 layers of random Clifford gates on four blocks", build=deep, decoder=matching)],
-    notes="Decoded as in arXiv:2505.13599, which published the counts",
+    notes="Decoded as in arXiv:2505.13599, whose authors have published these numbers.",
 )

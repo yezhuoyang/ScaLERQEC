@@ -108,6 +108,10 @@ study = Study(
     title="Tesseract: a search-based decoder for quantum error correction",
     authors="L. Aghababaie Beni, O. Higgott, N. Shutty",
     journal="arXiv:2503.10988 (2025)",
+    others=1,
+    notes="Chosen after a look at the numbers: the settings of BP+OSD, which the paper does not state. "
+    "They are the defaults of the package stimbposd, and reproduce another figure of the paper. "
+    "Other settings give 0.8 to 2.5 times the rates of that figure.",
     items=[
         Item("Bicycle codes, BP+OSD", build=bicycle_memory, decoder=bp_osd),
     ],

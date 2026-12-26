@@ -39,6 +39,7 @@ study = Study(
     title="Stability experiments: the overlooked dual of memory experiments",
     authors="C. Gidney",
     journal="Quantum 6, 786 (2022)",
+    others=1,
     items=[
         Item("Memory experiment", build=memory, decoder="correlated", tolerance=0.2, why=INTERNAL),
         Item(
