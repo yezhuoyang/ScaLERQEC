@@ -393,7 +393,7 @@ class Tracker:
         span = Span()
         records_of: list[frozenset[int] | None] = []
         for x, some in chain(
-            ((x.operator, x.records) for x in self.logic),
+            ((x.operator, x.records) for x in [*self.logic, *self.told]),
             ((x, c.records) for x, c in self.checks.items()),
         ):
             span.add(x)

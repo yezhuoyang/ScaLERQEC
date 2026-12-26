@@ -317,6 +317,7 @@ class Program:
         self._busy: set[int] | None = set()
         # data qubits that must be reset before the next round
         self._waiting: list[tuple[str, Matrix]] = []
+        self._raw: list[str] = []  # blocks whose data qubits begin in states of their own
         # with a common readout: the ancillas that were measured last, the line, and the basis
         self._ready: dict[str, tuple[int, str]] = {}
         self._names: list[str] = []  # of all logical qubits, by their number in `logical`
@@ -416,6 +417,7 @@ class Program:
 
         The checks leave a logical state, which is found as in the circuit.
         """
+        self._raw.append(block.name)
         patch, bases = block._patch, np.array(list(letters))
         if magic:
             block._sure = [
@@ -1702,6 +1704,13 @@ class Program:
             ideal.reduce(x)[0] for x in ours.basis()
         )
         if not same or len(found) - len(links) + self._detected != certain:
+            if self._raw:
+                raise ValueError(
+                    "the circuit does not do what the program says. The data qubits of "
+                    f"{' and '.join(self._raw)} begin in states of their own, and only a round of "
+                    "checks makes a state of the code of them: is there one, such as p.idle(1), "
+                    "before the block is used or measured? If so, this is a bug, please report it"
+                )
             raise RuntimeError(
                 "the circuit does not do what the program says. This is a bug, please report it"
             )

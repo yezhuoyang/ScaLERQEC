@@ -733,6 +733,28 @@ def certain_sums(circuit):
     return [*detectors, *observables.values()]
 
 
+@pytest.mark.parametrize("letter", "ZX")
+@pytest.mark.parametrize("detect", [True, False])
+def test_a_check_of_an_input_that_a_surgery_has_measured(letter, detect):
+    """After a ZZ surgery with a block in the state 0, the outcomes tell Z of the input. A check of
+    Z has a certain outcome then, although no logical operator of the program alone says so.
+    """
+    p, code = Program(), codes.surface_code(3)
+    a, b = p.block(code), p.block(code, "0")
+    p.surgery("ZZ", a, b, rounds=3)
+    p.check(letter, a, detect=detect)
+    p.idle(1)
+    circuit = p.circuit()
+    assert circuit.detector_error_model().num_detectors == circuit.num_detectors
+
+
+def test_a_block_that_never_was_in_the_code_is_no_bug_of_the_package():
+    p = Program()
+    p.measure(p.block(codes.surface_code(3), "S"), "Z")
+    with pytest.raises(ValueError, match="q0 begin in states of their own, and only a round"):
+        p.circuit()
+
+
 def independent(numbers):
     pivots = {}
     for v in numbers:
