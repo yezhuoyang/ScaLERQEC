@@ -526,6 +526,27 @@ def test_classes_with_an_even_number_of_faults(d3):
         assert abs(ever[c] - shots * expected) < 5 * (shots * expected) ** 0.5 + 1
 
 
+def test_the_errors_of_the_draws(d3):
+    """The variance that is estimated from the draws, against that of 300 results of a stratum."""
+    at, drawn = Sectors(d3, 0).at(1.0), 100
+    total, tried = module._Sum(at, 0), 0
+    for i, s in enumerate(total.strata):
+        if s.even or s.n not in (2, 3):
+            continue
+        total.drawn[i], total.known[i], found = drawn, {}, []
+        for seed in range(300):
+            met = Counter()
+            for flat in (0, 1):
+                cases = at.draw(s, drawn, 1000 * seed + flat, bool(flat))
+                met.update({(case, flat): n for case, n in cases.items()})
+            found.append(total._estimate(i, met))
+        _, values, variances = np.moveaxis(np.array(found), 1, 0)
+        ratio = values.var(axis=0, ddof=1) / variances.mean(axis=0)  # to be kept, and to fail
+        assert (0.7 < ratio).all() and (ratio < 1.4).all()
+        tried += 1
+    assert tried == 4
+
+
 def test_linear_algebra():
     assert _relations([1, 2, 3, 0, 4]) == [0b111, 0b1000]
     assert (
