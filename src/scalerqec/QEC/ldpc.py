@@ -545,8 +545,13 @@ def lifted_product(a: Any, b: Any, schedule: Any = "cardinal") -> CheckMatrices:
     group, see :mod:`scalerqec.QEC.groups`. The group need not be abelian::
 
         x, = cyclic(16).generators
-        base = [[1, 1, 1, 1, 1], [1, x**2, x**4, x**7, x**11], [1, x**3, x**10, x**14, x**15]]
-        code = lifted_product(base, base)                          # [[544, 80, 12]]
+        powers = [[0, 0, 0, 0, 0], [0, 2, 4, 7, 11], [0, 3, 10, 14, 15]]
+        a = [[x**i for i in row] for row in powers]
+        b = [[x**-i for i in row] for row in powers]
+        code = lifted_product(a, b)                                # [[544, 80, 12]]
+
+    With one matrix for both, use the inverse elements for b as here: this is the code LP(a, a*) of many papers. The
+    code lifted_product(a, a) has logical operators of weight r1 + c1.
 
     With the shapes (r1, c1) and (r2, c2), a group of m elements, L(g) for the matrix
     ``g.left()`` and R(g) for ``g.right()``, the code has m (c1 c2 + r1 r2) data qubits and

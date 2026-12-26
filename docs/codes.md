@@ -42,8 +42,10 @@ the matrix of arXiv:2308.08648:
 
 ```python
 x, = codes.cyclic(16).generators
-base = [[1, 1, 1, 1, 1], [1, x**2, x**4, x**7, x**11], [1, x**3, x**10, x**14, x**15]]
-print(codes.lifted_product(base, base))       # n = 544, k = 80
+powers = [[0, 0, 0, 0, 0], [0, 2, 4, 7, 11], [0, 3, 10, 14, 15]]
+a = [[x**i for i in row] for row in powers]
+b = [[x**-i for i in row] for row in powers]  # the inverse elements
+print(codes.lifted_product(a, b))             # n = 544, k = 80
 ```
 
 The group need not be abelian. `semidirect`, `direct_product`, `dihedral`, `symmetric`, `alternating`, `permutation_group` and `Group`, which
@@ -175,7 +177,13 @@ from scalerqec import protects
 
 code = codes.surface_code(3)
 print(protects(codes.with_cz(code.memory(rounds=3)), code))
-print(protects(code.memory(rounds=3), codes.CheckMatrices(code.hx[:, ::-1], code.hz)))
+from_the_right = [2, 1, 0, 5, 4, 3, 8, 7, 6]          # the same code, but the qubits of each row have other numbers
+print(protects(code.memory(rounds=3), codes.CheckMatrices(code.hx[:, from_the_right], code.hz[:, from_the_right])))
+```
+
+```text
+right: the detectors watch all 4 X checks and all 4 Z checks, and the observables 1 logical Z operator
+wrong: detector 2 watches an operator that is no product of checks (at TICK 2)
 ```
 
 **Your circuit and a published one.** `same_experiment` compares two noisy circuits as a decoder sees them. If it says yes, it has found a

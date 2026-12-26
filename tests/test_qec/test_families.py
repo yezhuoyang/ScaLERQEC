@@ -8,6 +8,7 @@ import stim
 
 from scalerqec import SD6NoiseModel, codes
 from scalerqec.QEC import SurfaceCode, circuit_distance, distance_bounds, families, ldpc
+from scalerqec.QEC.distance import _faults, _light_logical_error
 
 S3 = codes.dihedral(3)
 GROUPS = [codes.cyclic(1), codes.cyclic(6), S3, codes.semidirect(codes.cyclic(7, "c"), codes.cyclic(3, "y"), 2)]
@@ -167,6 +168,30 @@ def test_published_codes_have_their_parameters(name):
     ldpc._proven(code.hx > 0, code.hz > 0, code.schedule)
     faster = (codes.mitten_code if mitten else codes.quasi_cyclic_code)(name, "cardinal")
     assert (faster.hx == code.hx).all() and max(s.max() for s in faster.schedule) == (12 if mitten else 11)
+
+
+def lightest(code):
+    """The weights of the lightest logical X and Z operators that a decoder finds."""
+    faults = (_faults(code.code_capacity(f"{pauli}_ERROR(0.01)", basis)) for pauli, basis in ("XZ", "ZX"))
+    return [len(_light_logical_error(f, 2)) for f in faults]
+
+
+@pytest.mark.parametrize("name", [*ldpc._BICYCLES, *families._MITTENS, *families._QUASI_CYCLIC])
+def test_published_codes_have_their_distance(name):
+    """The larger distances were published as upper bounds."""
+    make = codes.bicycle_code if name in ldpc._BICYCLES else codes.mitten_code if name in families._MITTENS else codes.quasi_cyclic_code
+    distance = int(name.strip("[]").split(",")[2])
+    assert all(min(distance, 16) <= found <= distance for found in lightest(make(name)))
+
+
+def test_a_lifted_product_of_a_matrix_with_itself_has_light_logical_operators():
+    (x,) = codes.cyclic(16).generators
+    powers = families._QUASI_CYCLIC["[[544,80,12]]"][1]
+    a, b = ([[x ** (sign * i) for i in row] for row in powers] for sign in (1, -1))
+    assert (codes.lifted_product(a, b).hx == codes.quasi_cyclic_code("[[544,80,12]]").hx).all()
+    wrong = codes.lifted_product(a, a)
+    assert (wrong.n, wrong.k) == (544, 80) and wrong.distance_bounds() == (8, 8)
+    assert lightest(wrong) == [8, 8]  # so the test above would notice it
 
 
 def test_the_smallest_mitten_code():

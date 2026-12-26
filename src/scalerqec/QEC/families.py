@@ -184,8 +184,9 @@ def quasi_cyclic_code(name: str, schedule: Any = "coloration") -> CheckMatrices:
     """
     size, powers = _find(_QUASI_CYCLIC, name)
     (x,) = cyclic(size).generators
-    base = [[x**power for power in row] for row in powers]
-    return lifted_product(base, base, schedule)
+    # Products of columns with themselves would be light logical operators of lifted_product(a, a).
+    a, b = ([[x ** (sign * power) for power in row] for row in powers] for sign in (1, -1))
+    return lifted_product(a, b, schedule)
 
 
 def mitten_code(name: str, schedule: Any = None) -> CheckMatrices:
