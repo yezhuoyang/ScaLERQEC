@@ -260,7 +260,7 @@ If every detector discards the shot, there is a better method for circuits with 
 
 ## Compiled circuits for trapped ions
 
-What do leaks change in a circuit that a compiler wrote for a real machine? We took memory experiments that were compiled for
+What do leaks change in a circuit that a compiler wrote for a given machine? We took memory experiments that were compiled for
 machines with trapped ions: surface codes of distance 3, 5 and 7, colour codes, a hypergraph product code and the bicycle code
 [[72,12,6]]. In their noise model, ions leak in gates and while they wait, a gate with a leaked ion disturbs its partner, and a
 cooling step returns a leaked ion with probability 0.88 within a few gates.

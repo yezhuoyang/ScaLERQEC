@@ -670,7 +670,9 @@ class _Decision:
             f[: len(known)] = known[: top + 1]
             spectrum = Spectrum(e.total_rate, f, np.zeros((top + 1, top + 1)), np.zeros(top + 1))
             # else the logical error rate is so small that what lies beyond `top` matters
-            if all(spectrum.interval(r.scale)[2] <= (1 + 1e-6) * r.ler for r in curve):
+            if all(
+                r.ler == 0 or spectrum.interval(r.scale)[2] <= (1 + 1e-6) * r.ler for r in curve
+            ):
                 result.spectrum = spectrum
                 result.strata = tuple(
                     Stratum(n, x, x, x, source="exact") for n, x in enumerate(f.tolist())
