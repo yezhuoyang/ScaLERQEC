@@ -796,6 +796,8 @@ void exercise_sector_sum() {
         }
         const std::vector<double> found = total.run(query);
         require(found.size() == expected.size(), "sector sum: wrong size");
+        const uint64_t most = total.most(query);
+        require(most >= 1 && most <= uint64_t{1} << (query.tag_count + query.classes.size() + 20), "sector sum: wrong estimate of the memory");
         for (size_t i = 0; i < found.size(); i++) require(std::abs(found[i] - expected[i]) < 1e-14, "sector sum: wrong probability");
     }
     require_refusal([&] { total.run({{2}, {}, {}, {}, 0}); }, "no such class");

@@ -1,4 +1,9 @@
 // Python bindings of the exact sum over the second sector of the faults.
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
 #include "parallel.hpp"
 #include "py_util.hpp"
 #include "sectors.hpp"
@@ -88,7 +93,7 @@ void bind_sectors(py::module_& m) {
         .def(
             "run",
             [](const SectorSum& s, const Array<uint32_t>& class_counts, const Array<uint32_t>& classes, const Array<uint32_t>& coin_counts, const Array<uint32_t>& coins,
-               const Array<uint32_t>& tags, const Array<uint32_t>& tag_counts, const Array<uint32_t>& row_counts, const Array<uint32_t>& rows, unsigned threads) {
+               const Array<uint32_t>& tags, const Array<uint32_t>& tag_counts, const Array<uint32_t>& row_counts, const Array<uint32_t>& rows, unsigned threads, uint64_t limit) {
                 const auto a = split(class_counts, classes, "classes");
                 const auto b = split(coin_counts, coins, "coins");
                 const auto c = split(coin_counts, tags, "tags");
@@ -98,6 +103,14 @@ void bind_sectors(py::module_& m) {
                 std::vector<std::vector<double>> parts(a.size());
                 {
                     py::gil_scoped_release release;
+                    std::vector<uint64_t> most(a.size());
+                    parallel_for(a.size(), threads, [] { return 0; }, [&](int, uint64_t i) { most[i] = s.most({a[i], b[i], c[i], d[i], t[i]}); });
+                    if (const uint64_t largest = most.empty() ? 0 : std::ranges::max(most)) {
+                        const uint64_t together = limit / 8 / largest;  // so many threads fit into the memory
+                        if (!together) throw std::length_error("a set of faults needs more than " + std::to_string(limit) + " bytes for the second sector");
+                        const uint64_t wanted = threads ? threads : std::max(1u, std::thread::hardware_concurrency());
+                        threads = static_cast<unsigned>(std::min(wanted, together));
+                    }
                     parallel_for(a.size(), threads, [] { return 0; }, [&](int, uint64_t i) { parts[i] = s.run({a[i], b[i], c[i], d[i], t[i]}); });
                 }
                 std::vector<double> out;
@@ -105,7 +118,9 @@ void bind_sectors(py::module_& m) {
                 return to_numpy(std::move(out));
             },
             py::arg("class_counts"), py::arg("classes"), py::arg("coin_counts"), py::arg("coins"), py::arg("tags"), py::arg("tag_counts"), py::arg("row_counts"), py::arg("rows"),
-            py::arg("threads") = 0, "The results of many queries, one after the other: 2^(tags of the query + bits) numbers each.");
+            py::arg("threads") = 0, py::arg("limit") = UINT64_MAX,
+            "The results of many queries, one after the other: 2^(tags of the query + bits) numbers each. More memory than `limit` bytes is refused, and fewer threads work if all of them "
+            "together would need more.");
 }
 
 }  // namespace scaler

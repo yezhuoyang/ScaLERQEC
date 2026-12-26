@@ -32,7 +32,7 @@ from .strata import TooLittleTime, imprecise
 
 ALWAYS = 2**31 - 1  # the owner of a fault that is always there, for the engine
 CLASSES = 6  # sets with so many different faults of the first sector, or more, are one stratum
-MEMORY = 2 << 30  # bytes for the two tables of the first sector
+MEMORY = 2 << 30  # bytes for the two tables of the first sector, and for the tables of all threads in the second one
 WIDEST = 24  # at most so many open detectors in the second sector
 OBSERVABLES = 6
 RELATIONS = 16  # sets of coins whose errors cancel, at most, for a set of faults: with r of them it needs 2^r simulations
@@ -703,8 +703,12 @@ class _Scaled:
             turned.append(sum(value << k for k, value in enumerate(values[detectors:])))
             coins.append(case.coins)
             tags.append([sum((relation >> k & 1) << i for i, relation in enumerate(case.relations)) for k in range(len(case.coins))])
-        found = self._sum.run(*_flat([[c for c in fired if not self._alone[c]] for fired, _ in new]), *_flat(coins), _flat(tags)[1],
-                              np.array([len(self._cases[fired][0].relations) for fired, _ in new], np.uint32), *_flat(rows), threads)  # fmt: skip
+        queries = (*_flat([[c for c in fired if not self._alone[c]] for fired, _ in new]), *_flat(coins), _flat(tags)[1],
+                   np.array([len(self._cases[fired][0].relations) for fired, _ in new], np.uint32), *_flat(rows))  # fmt: skip
+        try:
+            found = self._sum.run(*queries, threads, MEMORY)
+        except ValueError as error:
+            raise ValueError(f"the T gates split some errors up in too many ways while many detectors are open: {error}") from None
         patterns, at = np.arange(2**observables), 0
         for (fired, others), turn in zip(new, turned):
             case, law = self._cases[fired]

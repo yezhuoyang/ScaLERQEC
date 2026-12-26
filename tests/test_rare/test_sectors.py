@@ -367,6 +367,23 @@ def test_small_portions_give_the_same(d3, monkeypatch):
         Sectors(d3, 0).at(1.0).evaluate(cases)
 
 
+def test_the_memory_of_the_second_sector(d3, monkeypatch):
+    """The threads share what is allowed, and a set of faults that needs more is refused before the memory is taken."""
+    whole = Sectors(d3, 0).at(1.0)
+    cases = [case for s in whole.strata if s.n <= 4 for case in whole.draw(s, 40, 1)]
+    expected = whole.evaluate(cases)
+    needed = 8 << whole.sectors.widths[1] + max(len(whole.sectors.case(fired).relations) + len(fired) for fired, _ in cases)
+    for limit in (needed, 1 << 40):  # one thread, all of them
+        monkeypatch.setattr(module, "MEMORY", max(limit, 1 << 24))
+        again = Sectors(d3, 0).at(1.0)
+        monkeypatch.setattr(module, "MEMORY", limit)
+        np.testing.assert_array_equal(again.evaluate(cases), expected)
+    again = Sectors(d3, 0).at(1.0)
+    monkeypatch.setattr(module, "MEMORY", 64)
+    with pytest.raises(ValueError, match="while many detectors are open: a set of faults needs more than 64 bytes for the second sector"):
+        again.evaluate(cases)
+
+
 def test_it_keeps_the_time(d3, monkeypatch):
     with pytest.raises(TooLittleTime, match="the sum over sectors needs about"):
         Sectors(d3, end=0.0)

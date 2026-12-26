@@ -78,7 +78,18 @@ public:
     // The probabilities of all patterns of the bits that stay, for every pattern of the tags. Those of the tags come first (are the higher bits).
     std::vector<double> run(const Query& query) const;
 
+    // The most probabilities that `run` has at a time for this query: one for every pattern of the open bits, and that for every parity of the tags and of the
+    // open classes that can occur. The memory is 8 bytes for each.
+    uint64_t most(const Query& query) const;
+
 private:
+    // What is different for a query: steps `from` to `to`, the values of the rows, the classes that fire, and the tags of the coins (-1: not there).
+    struct Plan {
+        uint32_t from, to;
+        std::vector<uint8_t> value, fired;
+        std::vector<int32_t> tag_of;
+    };
+    Plan plan(const Query& query) const;
     void apply(const Step& step, Mixer& p, bool value) const;
 
     std::vector<Step> steps_;

@@ -1,8 +1,11 @@
 #include "sectors.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <functional>
 #include <optional>
 #include <stdexcept>
+#include <string>
 
 #include "parallel.hpp"
 #include "streams.hpp"
@@ -162,33 +165,76 @@ SectorSum::SectorSum(std::vector<Step> steps, std::vector<double> still, uint32_
     }
 }
 
-std::vector<double> SectorSum::run(const Query& query) const {
+SectorSum::Plan SectorSum::plan(const Query& query) const {
     if (query.tag_count > kMostTags) throw std::invalid_argument("too many tags");
     if (query.coins.size() != query.tags.size()) throw std::invalid_argument("expected the tags of every coin");
-    uint32_t from = kNever, to = 0;  // the steps that are different
+    Plan plan{kNever, 0, std::vector<uint8_t>(closing_.size(), 0), std::vector<uint8_t>(still_.size(), 0), std::vector<int32_t>(coin_.size(), -1)};
     const auto touch = [&](uint32_t first, uint32_t last) {
         if (first == kNever) return;
-        from = std::min(from, first);
-        to = std::max(to, last);
+        plan.from = std::min(plan.from, first);
+        plan.to = std::max(plan.to, last);
     };
-    std::vector<uint8_t> value(closing_.size(), 0);
     for (uint32_t r : query.rows) {
         if (r >= closing_.size() || closing_[r] == kNever) throw std::invalid_argument("this row is never closed");
-        value[r] ^= 1;
+        plan.value[r] ^= 1;
         touch(closing_[r], closing_[r]);
     }
-    std::vector<int32_t> tag_of(coin_.size(), -1);
     for (size_t i = 0; i < query.coins.size(); i++) {
         if (query.coins[i] >= coin_.size() || query.tags[i] >> query.tag_count) throw std::invalid_argument("there is no such coin or tag");
-        tag_of[query.coins[i]] = static_cast<int32_t>(query.tags[i]);
+        plan.tag_of[query.coins[i]] = static_cast<int32_t>(query.tags[i]);
         touch(coin_[query.coins[i]], coin_[query.coins[i]]);
     }
-    std::vector<uint8_t> fired(still_.size(), 0);
     for (uint32_t c : query.classes) {
         if (c >= still_.size()) throw std::invalid_argument("there is no such class");
-        fired[c] = 1;
+        plan.fired[c] = 1;
         touch(first_[c], last_[c]);
     }
+    return plan;
+}
+
+uint64_t SectorSum::most(const Query& query) const {
+    const Plan plan = this->plan(query);
+    uint64_t most = 1;
+    if (plan.from == kNever) return most;
+    // The parities that can occur are the sums of these vectors, of which each has a highest bit of its own. The first bits are the tags.
+    std::vector<uint64_t> basis;
+    const auto add = [&](uint64_t v) {
+        for (const uint64_t b : basis) v = std::min(v, v ^ b);
+        if (v) basis.push_back(v), std::ranges::sort(basis, std::greater{});
+    };
+    std::vector<uint32_t> place(still_.size(), kNever);
+    uint64_t used = 0;  // the bits of open classes
+    for (uint32_t k = plan.from; k <= plan.to; k++) {
+        const Step& s = steps_[k];
+        for (const Fault& f : s.optional) {
+            if (f.owner < 0) {
+                if (const int32_t tags = plan.tag_of[static_cast<uint32_t>(-1 - f.owner)]; tags > 0) add(static_cast<uint64_t>(tags));
+                continue;
+            }
+            const uint32_t c = static_cast<uint32_t>(f.owner);
+            if (!plan.fired[c]) continue;
+            if (place[c] == kNever) {
+                place[c] = query.tag_count + static_cast<uint32_t>(std::countr_one(used));
+                if (place[c] > 62) return UINT64_MAX;
+                used |= uint64_t{1} << (place[c] - query.tag_count);
+            }
+            add(uint64_t{1} << place[c]);
+        }
+        const size_t parts = basis.size(), bits = before_[k].bits() + s.grow;
+        if (parts + bits > 60) return UINT64_MAX;
+        most = std::max(most, uint64_t{1} << (parts + bits));
+        for (const Fault& f : s.optional) {  // classes that are complete
+            const uint32_t c = f.owner < 0 ? kNever : static_cast<uint32_t>(f.owner);
+            if (c == kNever || !plan.fired[c] || last_[c] != k || !(used >> (place[c] - query.tag_count) & 1)) continue;
+            used ^= uint64_t{1} << (place[c] - query.tag_count);
+            std::erase(basis, uint64_t{1} << place[c]);
+        }
+    }
+    return most;
+}
+
+std::vector<double> SectorSum::run(const Query& query) const {
+    const auto [from, to, value, fired, tag_of] = plan(query);
     std::vector<double> out(size_t{1} << (query.tag_count + bits_), 0.0);
     if (from == kNever) {  // nothing is different, so all tags are 0
         std::ranges::copy(before_.back().values(), out.begin());
