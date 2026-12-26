@@ -173,11 +173,15 @@ class Tracker:
     the same round are certain. They are not looked for in every round, as in `css_memory`, but only
     when qubits are read.
 
-    Attributes: checks: For every check the outcomes that tell its value (None: nothing tells it
-        yet), and a label. logic: Operators of logical and reference qubits with a known value.
+    Attributes:
+        checks: For every check the outcomes that tell its value (None: nothing tells it yet), and a
+            label.
+        logic: Operators of logical and reference qubits with a known value.
         told: The same for reference qubits alone: what the outcomes have told about the state at
-        the beginning. observables: Sums of outcomes that are certain because of `logic`.
-        references: Two bits for every reference qubit. step: How often something new was learned.
+            the beginning.
+        observables: Sums of outcomes that are certain because of `logic`.
+        references: Two bits for every reference qubit.
+        step: How often something new was learned.
     """
 
     def __init__(self) -> None:

@@ -7,7 +7,8 @@ in the fault table, as double-precision numbers, count as the noise model.
 
 usage: python epsilon.py [circuit.stim]     (default: rotated surface code, distance 5, 5 rounds, p = 0.001)
 
-For one alias table with integer weights w[c], out of 2^(k+40), that shall draw c with probability q[c]:
+For one alias table with integer weights w[c], out of 2^(k+40), that shall draw c with probability
+q[c]:
   tv   = 1/2 sum |w[c] / 2^(k+40) - q[c]|              total variation distance
   chi2 = sum (w[c] / 2^(k+40) - q[c])^2 / q[c]
 """

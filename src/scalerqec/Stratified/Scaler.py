@@ -81,9 +81,9 @@ class Scaler:
     a circuit, a stim.Circuit, an error model, a StabCode, or an Experiment with post-selection. The
     noise can be any noise.
 
-    Args: error_rate: Strength p of uniform depolarizing noise (``SIDNoiseModel``), for calls that
-        name no other. 0 means the
-            noise that is written in the circuit.
+    Args:
+        error_rate: Strength p of uniform depolarizing noise (``SIDNoiseModel``), for calls that
+            name no other. 0 means the noise that is written in the circuit.
         time_budget: Seconds for one call. A tenth is for the curve, the rest for the logical error
             rate: more time gives a smaller interval. To compile the circuit and to draw come on
             top.
@@ -97,9 +97,10 @@ class Scaler:
             depends on the time.
         workers: Number of processes. To start them can take some seconds, which come on top, too.
 
-    Attributes: estimate: The last result, a :class:`scalerqec.auto.Answer`: the logical error rate
-        with its 95 % interval
-            ``[low, high]``, the method and why it was chosen, the checks, and where the time went.
+    Attributes:
+        estimate: The last result, a :class:`scalerqec.auto.Answer`: the logical error rate with its
+            95 % interval ``[low, high]``, the method and why it was chosen, the checks, and where
+            the time went.
         extrapolation: What the curve would give if only the strata from the sweet spot upwards were
             known. None if there are too few of them for a fit.
     """
@@ -153,10 +154,11 @@ class Scaler:
 
         It prints the result with its interval, and leaves it in ``estimate``.
 
-        Args: filepath: The circuit. pvalue: Strength of uniform depolarizing noise. It *replaces*
-            noise that is written in the circuit. None
-                takes the ``error_rate`` of the constructor, or if that is 0, the noise in the
-                circuit.
+        Args:
+            filepath: The circuit.
+            pvalue: Strength of uniform depolarizing noise. It *replaces* noise that is written in
+                the circuit. None takes the ``error_rate`` of the constructor, or if that is 0, the
+                noise in the circuit.
             codedistance: For titles, for a remark if fewer faults than expected can cause a
                 failure, and for the beginning of the curve if the strata do not tell it. The
                 logical error rate never depends on it.
@@ -184,9 +186,9 @@ class Scaler:
     ) -> float:
         """The logical error rate of the memory experiment of a stabilizer code.
 
-        Args: qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``,
-            once: a noise model that
-                is attached to the code is not added to it.
+        Args:
+            qeccirc: The code. Its circuit is compiled and gets the noise of ``noise_model``, once:
+                a noise model that is attached to the code is not added to it.
             noise_model: Any noise model with a method ``apply``.
             figname, titlename, repeat: As in :meth:`calculate_LER_from_file`.
         """
@@ -237,12 +239,13 @@ class Scaler:
         The decoder is made for the noise in the measurement and stays the same for every other
         strength. Far from it, a decoder that is made for the right strength can be better.
 
-        Args: filepath: The circuit. codedistance: As in :meth:`calculate_LER_from_file`.
+        Args:
+            filepath: The circuit.
+            codedistance: As in :meth:`calculate_LER_from_file`.
             decoder_reference_p: Strength p of uniform depolarizing noise in the measurement. It
-            replaces noise that is
-                written in the circuit. The profile then gives the logical error rate for every p.
-                With None, the noise in the circuit is taken, and the profile gives it for every
-                ``scale``, a factor for all rates.
+                replaces noise that is written in the circuit. The profile then gives the logical
+                error rate for every p. With None, the noise in the circuit is taken, and the
+                profile gives it for every ``scale``, a factor for all rates.
             noise: A noise model, instead of ``decoder_reference_p``. The profile then knows
                 ``scale``, too.
         """

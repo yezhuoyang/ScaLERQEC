@@ -920,9 +920,10 @@ class _Case:
     """A set of classes of the first sector that fire.
 
     whole, b: what the faults that stand for them flip in the second sector, and the same after
-    `_reduce`. coins: the T gates that split the error up. relations: sets of coins whose added
-    errors flip no detector together. flips: for each of them, a set of coins that has an odd number
-    in common with this one only: what it flips.
+        `_reduce`.
+    coins: the T gates that split the error up. relations: sets of coins whose added errors flip no
+    detector together. flips: for each of them, a set of coins that has an odd number in common with
+    this one only: what it flips.
     """
 
     fired: tuple[int, ...]

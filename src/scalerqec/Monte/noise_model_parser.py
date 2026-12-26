@@ -28,8 +28,10 @@ class CorrelatedNoisePair:
 class NonuniformNoiseModel:
     """Independent noise at the fault sites of a circuit.
 
-    Attributes: noise_probs: Probabilities of the errors X, Y and Z at every site, shape (number of
-        sites, 3). correlated_pairs: The two-qubit channels, which come on top of ``noise_probs``.
+    Attributes:
+        noise_probs: Probabilities of the errors X, Y and Z at every site, shape (number of sites,
+            3).
+        correlated_pairs: The two-qubit channels, which come on top of ``noise_probs``.
     """
 
     noise_probs: np.ndarray

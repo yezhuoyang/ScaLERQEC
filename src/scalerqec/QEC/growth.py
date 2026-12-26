@@ -88,9 +88,11 @@ def growth(
 ) -> Growth:
     """How the first code becomes the second one.
 
-    Args: places: The number in the new code of every qubit of the old one. None: for color codes
-        and for surface codes, both in the same corner. logicals: Logical operators of the old code,
-        if others are wanted than `CheckMatrices.logicals`.
+    Args:
+        places: The number in the new code of every qubit of the old one. None: for color codes and
+            for surface codes, both in the same corner.
+        logicals: Logical operators of the old code, if others are wanted than
+            `CheckMatrices.logicals`.
     """
     places = _corner(old, new) if places is None else np.asarray(places)
     if (

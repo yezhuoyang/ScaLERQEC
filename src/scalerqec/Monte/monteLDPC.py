@@ -26,8 +26,10 @@ class MonteLDPC(MonteLERcalc):
     given, it is the decoder of the package stimbposd (``pip install stimbposd``), which is slower.
     The other arguments and all methods are those of MonteLERcalc.
 
-    Args: max_bp_iters: Largest number of iterations of belief propagation in stimbposd. 20, if only
-        another option is given. bp_method: "product_sum" (the default then) or "min_sum".
+    Args:
+        max_bp_iters: Largest number of iterations of belief propagation in stimbposd. 20, if only
+            another option is given.
+        bp_method: "product_sum" (the default then) or "min_sum".
         osd_method: "osd0" (the default then), "osd_e" (exhaustive) or "osd_cs" (combination sweep).
         osd_order: Order of "osd_e" and "osd_cs". Higher orders decode better and take longer.
         decoder: Replaces BP+OSD.
