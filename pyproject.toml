@@ -46,7 +46,7 @@ dependencies = [
 ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
 qiskit = ["qiskit", "qiskit-aer"]
 mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
-docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
+docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
 dev = [
     "pytest",
     "pytest-cov",

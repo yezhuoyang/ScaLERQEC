@@ -56,6 +56,10 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   values in, dictionaries out.
 - `tutorials/`: thirteen chapters with pictures that cover the package, and notebooks that reproduce published results. The old `Tutorial.ipynb` is the
   first chapter. [tutorials/README.md](tutorials/README.md)
+- A documentation site with a guide, the tutorials, the reproductions and the reference of the interface. Every change is checked against it:
+  a broken link or example fails the build.
+- For contributors: [CONTRIBUTING.md](CONTRIBUTING.md) with the way from a clone to a pull request, a code of conduct, forms for
+  issues, and `pre-commit` hooks. Format, lint rules and tests are the same on your computer and in the continuous integration.
 - `reproductions/`: one script for each of some fifty papers, which measures their published logical error rates again with the public interface, and a rule that decides
   whether the numbers agree. [docs/reproductions.md](docs/reproductions.md) has the table.
 - `CustomNoiseModel`: any channel of Stim for each kind of operation. `apply(circuit, idle_qubits=...)` of every noise model limits the idle
@@ -69,7 +73,7 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   the method and the checks. `calculate_LER_from_StabCode(code, noise_model)` takes a code.
 - `LERProfile` has 95 % intervals (`curve(p).low` and `.high`) and works for any noise: `scale=` multiplies all its rates.
 - `scalerqec.sampling`: `FaultModel` and `CompiledDetectorSampler` sample every noisy Clifford circuit that Stim accepts. A seed
-  gives the same shots with any number of threads. On one core it draws shots 5 to 43 times faster than Stim built with AVX2 (median 16, 35 circuits), and with eight threads 8 to 43 times faster than eight such Stim processes. [Measurements](README.md#speed)
+  gives the same shots with any number of threads. On one core it draws shots 5 to 43 times faster than Stim built with AVX2 (median 16, 35 circuits), and with eight threads 8 to 43 times faster than eight such Stim processes. [Measurements](docs/speed.md)
 - `scalerqec.leakage`: circuits with leakage and Clifford + T gates in the dialect of Clifft, for plain sampling and for the
   methods for rare events. [docs/leakage.md](docs/leakage.md)
 - Noise models: `SD6NoiseModel`, `SI1000NoiseModel` and the new `EM3NoiseModel` follow the tables of arXiv:2108.10457 and work on

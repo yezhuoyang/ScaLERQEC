@@ -106,7 +106,7 @@ QEPG fixed-weight sampling is **20-57x faster** than Stim's detector sampler.
 
 ### Benchmark Plot
 
-![Benchmark Results](benchmark_simd_vs_stim.png)
+(The picture that stood here, `benchmark_simd_vs_stim.png`, was never added to the repository.)
 
 ## Test Results
 
