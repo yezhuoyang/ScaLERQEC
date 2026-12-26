@@ -1,6 +1,6 @@
 name = "scaler-prob"
 version = "0.1.0"
-defaultTargets = ["ScalerProb"]
+defaultTargets = ["ScalerProb", "LogicalQ"]
 
 [leanOptions]
 autoImplicit = false
@@ -16,3 +16,6 @@ path = "../core"
 
 [[lean_lib]]
 name = "ScalerProb"
+
+[[lean_lib]]
+name = "LogicalQ"
