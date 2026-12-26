@@ -398,11 +398,47 @@ def test_color_codes():
         codes.color_code(4)
 
 
+def test_two_block_codes_of_papers():
+    """Two generalized bicycle codes of Panteleev and Kalachev (arXiv:1904.02703, appendix B), and
+    the example of docs/codes.md, whose group is not abelian.
+    """
+    (x,) = codes.cyclic(63).generators
+    code = codes.two_block_code(1 + x + x**14 + x**16 + x**22, 1 + x**3 + x**13 + x**20 + x**42)
+    assert (code.n, code.k, lightest(code)) == (126, 28, [8, 8])
+    (x,) = codes.cyclic(24).generators
+    code = codes.two_block_code(1 + x**2 + x**8 + x**15, 1 + x**2 + x**12 + x**17)
+    assert (code.n, code.k, code.distance_bounds()[1]) == (48, 6, 8)
+    c, y = codes.semidirect(codes.cyclic(7, "c"), codes.cyclic(3, "y"), 2).generators
+    code = codes.two_block_code(1 + c**2 * y + c**5 * y**2, 1 + c**3 * y + c**6 * y**2)
+    assert (code.n, code.k, code.distance_bounds()) == (42, 4, (6, 6))
+
+
+def test_hypergraph_products_have_the_parameters_of_the_theorem():
+    """n1 n2 + r1 r2 qubits, k1 k2 logical ones for independent checks, and the smaller distance
+    (arXiv:0903.0566): of the Hamming code [7,4,3] and the repetition code [3,1,3].
+    """
+    hamming = [[1, 0, 1, 0, 1, 0, 1], [0, 1, 1, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1, 1]]
+    repetition = [[1, 1, 0], [0, 1, 1]]
+    for h1, h2, n, k in (hamming, hamming, 58, 16), (hamming, repetition, 27, 4):
+        code = codes.hypergraph_product(h1, h2)
+        assert (code.n, code.k, code.distance_bounds()) == (n, k, (3, 3))
+    # as many checks as bits, each a ring: the transposed code has a logical qubit, too
+    code = codes.hypergraph_product(
+        np.eye(5, dtype=int) + np.roll(np.eye(5, dtype=int), 1, 1), hamming
+    )
+    assert (code.n, code.k) == (5 * 7 + 5 * 3, 4)
+
+
 def test_random_regular_checks():
     for seed in range(5):
         h = codes.regular_checks(20, 3, 4, seed)
         assert h.shape == (15, 20) and (h.sum(0) == 3).all() and (h.sum(1) == 4).all()
     assert (codes.regular_checks(4, 2, 4) == 1).all()
+    # dense matrices, for which a random exchange seldom helps
+    for n, column, row in (8, 7, 8), (8, 4, 8), (8, 6, 6), (9, 6, 9), (40, 30, 24):
+        h = codes.regular_checks(n, column, row)
+        assert (h.sum(0) == column).all() and (h.sum(1) == row).all() and h.max() == 1
+        assert (h == codes.regular_checks(n, column, row, 0)).all()
     assert (codes.regular_checks(20, 3, 4, 1) != codes.regular_checks(20, 3, 4, 2)).any()
     with pytest.raises(ValueError, match="no such matrix"):
         codes.regular_checks(10, 3, 4)
@@ -422,6 +458,8 @@ def test_wrong_sizes_and_names():
     with pytest.raises(ValueError, match=r"unknown: the names are \[\[544,80,12\]\]"):
         codes.quasi_cyclic_code("gross")
     assert "no schedule" in repr(codes.color_code(3))
+    for make, name in (codes.bicycle_code, "[[72, 12, 6]]"), (codes.mitten_code, "[[150, 30, 10]]"):
+        assert (make(name).hx == make(name.replace(" ", "")).hx).all()
 
 
 # Experiments without gates
