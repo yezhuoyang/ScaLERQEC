@@ -48,9 +48,16 @@ from scalerqec.decoding import Decoder
 code = SurfaceCode(distance=3, rounds=3)
 code.noisemodel = NoiseModel(p_ref, p_1q=p_ref / 5, p_2q=p_ref, p_meas=5 * p_ref, p_reset=0)
 model = LinearNoiseModel.from_stabcode(code)
-decoder = Decoder(model.circuit_at(0.002))   # one decoder for all p, made for the smallest
+decoder = Decoder(model.circuit_at(0.002))  # one decoder for all p, made for the smallest
 
-result = model.sample_until_accuracy(decoder, [0.002, 0.005, 0.01, 0.02], relative_error=0.1, confidence=0.99, max_seconds=60, seed=260924)
+result = model.sample_until_accuracy(
+    decoder,
+    [0.002, 0.005, 0.01, 0.02],
+    relative_error=0.1,
+    confidence=0.99,
+    max_seconds=60,
+    seed=260924,
+)
 print(result.status, result.shots)
 for e in result.estimates:
     print(f"p = {e.p:<6g} {e.ler:.3e}  [{e.lower:.3e}, {e.upper:.3e}]")
@@ -82,7 +89,10 @@ for e in result.estimates:
     code.noisemodel = NoiseModel(e.p, p_1q=e.p / 5, p_2q=e.p, p_meas=5 * e.p, p_reset=0)
     code.construct_circuit()
     sampler = code.stimcirc.compile_detector_sampler(seed=1)
-    failed = sum(decoder.failures(*sampler.sample(50_000, separate_observables=True, bit_packed=True)).sum() for _ in range(20))
+    failed = sum(
+        decoder.failures(*sampler.sample(50_000, separate_observables=True, bit_packed=True)).sum()
+        for _ in range(20)
+    )
     print(e.p, e.ler, failed / 1e6, np.sqrt(failed) / 1e6)
 ```
 

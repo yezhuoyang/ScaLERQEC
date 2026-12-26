@@ -165,10 +165,17 @@ Here every kind of operation gets the channels that you write, in the words of S
 from scalerqec import CustomNoiseModel
 
 noise = CustomNoiseModel(
-    after={"two-qubit gate": "DEPOLARIZE2(0.003)", "one-qubit gate": "DEPOLARIZE1(0.0003)", "reset": "FLIP(0.002)"},
+    after={
+        "two-qubit gate": "DEPOLARIZE2(0.003)",
+        "one-qubit gate": "DEPOLARIZE1(0.0003)",
+        "reset": "FLIP(0.002)",
+    },
     before={"M": "X_ERROR(0.005)"},
-    wrong={"M": 0.01},                                             # the result is reported wrongly
-    idle={"measurement": "Z_ERROR(0.02)", "any": "Z_ERROR(0.001)"},   # longer while others are measured
+    wrong={"M": 0.01},  # the result is reported wrongly
+    idle={
+        "measurement": "Z_ERROR(0.02)",
+        "any": "Z_ERROR(0.001)",
+    },  # longer while others are measured
 )
 print(noise.apply(ideal))
 ```
@@ -273,7 +280,9 @@ rate = 0.001 * np.exp(0.5 * rng.normal(size=(144, 144)))  # your measured rates
 noisy = stim.Circuit()
 for operation in bicycle_code("[[72,12,6]]").memory(rounds=6).flattened():
     if operation.name in ("M", "MX"):  # a wrong result
-        noisy.append("X_ERROR" if operation.name == "M" else "Z_ERROR", operation.targets_copy(), 0.002)
+        noisy.append(
+            "X_ERROR" if operation.name == "M" else "Z_ERROR", operation.targets_copy(), 0.002
+        )
     noisy.append(operation)
     if operation.name == "CX":
         for control, target in operation.target_groups():

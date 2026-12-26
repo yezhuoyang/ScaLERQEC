@@ -75,7 +75,13 @@ A Python program can call the same functions, in `scalerqec.tasks`. They take pl
 ```python
 from scalerqec import tasks
 
-answer = tasks.compare([{"source": "surface_code(3)"}, {"source": "surface_code(5)", "rounds": 5}], rounds=3, noise="SD6", p=0.002, seconds=10)
+answer = tasks.compare(
+    [{"source": "surface_code(3)"}, {"source": "surface_code(5)", "rounds": 5}],
+    rounds=3,
+    noise="SD6",
+    p=0.002,
+    seconds=10,
+)
 print(answer["verdict"])
 ```
 

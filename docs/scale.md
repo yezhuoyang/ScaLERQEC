@@ -21,7 +21,9 @@ You always call the same function, `logical_error_rate`, which chooses the metho
 ```python
 from scalerqec import SI1000NoiseModel, SurfaceCode, logical_error_rate
 
-answer = logical_error_rate(SurfaceCode(17), noise=SI1000NoiseModel(0.001), seconds=180, scales=(1, 0.1))
+answer = logical_error_rate(
+    SurfaceCode(17), noise=SI1000NoiseModel(0.001), seconds=180, scales=(1, 0.1)
+)
 print(answer)
 print(answer.at(0.1))  # a tenth of the noise, from the same run
 ```
@@ -48,7 +50,9 @@ for all noise but SD6 a common readout. So the row "bicycle code [[144,12,12]], 
 ```python
 from scalerqec.QEC import bicycle_code
 
-circuit = bicycle_code("[[144,12,12]]").memory(rounds=12, basis="X", detectors="X", common_readout=True)
+circuit = bicycle_code("[[144,12,12]]").memory(
+    rounds=12, basis="X", detectors="X", common_readout=True
+)
 noisy = SI1000NoiseModel(0.001).apply(circuit)
 ```
 
@@ -311,8 +315,13 @@ from scalerqec import BpOsd, SD6NoiseModel, codes, decoding, logical_error_rate
 
 theirs = partial(BpOsd, schedule="parallel", scale=0, iterations=10_000, order=7)
 circuit = codes.bicycle_code("[[72,12,6]]").memory(6, "XZ")
-result = logical_error_rate(circuit, noise=SD6NoiseModel(0.004), decoder=partial(decoding.SeparateXZ, decoder=theirs), seconds=30)
-print(1 - (1 - result.ler) ** (1 / 6))          # per round
+result = logical_error_rate(
+    circuit,
+    noise=SD6NoiseModel(0.004),
+    decoder=partial(decoding.SeparateXZ, decoder=theirs),
+    seconds=30,
+)
+print(1 - (1 - result.ler) ** (1 / 6))  # per round
 ```
 
 The table has failures per round. In brackets are the ratios to the published numbers, which were read from the figure and have standard

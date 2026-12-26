@@ -6,9 +6,9 @@ A logical error rate says how good a design is. It does not say why, or what to 
 from scalerqec import SI1000NoiseModel, codes, diagnose
 
 report = diagnose(codes.surface_code(7).memory(7), noise=SI1000NoiseModel(0.001), seconds=30)
-print(report)                          # a summary in words and numbers
-report.save("report.html")             # an interactive page: one file that needs nothing else, for any browser
-report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good
+print(report)  # a summary in words and numbers
+report.save("report.html")  # an interactive page: one file that needs nothing else, for any browser
+report.what_if({"readout": 0.5})  # the logical error rate if the readout were twice as good
 ```
 
 ![The page of a report: error budget with sliders, and a map of the qubits](../tutorials/figures/diagnosis_page.png)
@@ -86,8 +86,8 @@ result = compare(
     noise=SD6NoiseModel(0.002),
 )
 print(result)
-result.what_if({"CX": 0.5})     # both designs with better gates
-result.changes                  # the strengths of the noise at which another design becomes the best
+result.what_if({"CX": 0.5})  # both designs with better gates
+result.changes  # the strengths of the noise at which another design becomes the best
 ```
 
 What is given to `compare` holds for all designs; a dictionary holds for one. `per={"A": 5, "B": 7}` divides the shots into rounds, logical qubits or whatever is the fair unit. If two designs
@@ -98,12 +98,24 @@ cannot be told apart, the first finding says so.
 ```python
 from scalerqec import SI1000NoiseModel, codes, sweep
 
+
 def memory(d, p):
     return SI1000NoiseModel(p).apply(codes.surface_code(d).memory(rounds=d))
 
-result = sweep(memory, sizes=(3, 5, 7, 9), ps=(0.0005, 0.001, 0.002), rounds=lambda d: d, seconds=30, workers=8, file="points.json")
-result.suppression(0.001)       # by which factor the logical error rate falls if the distance grows by 2, and the error
-result.needed(1e-12, 0.001)     # the distance for this logical error rate per round
+
+result = sweep(
+    memory,
+    sizes=(3, 5, 7, 9),
+    ps=(0.0005, 0.001, 0.002),
+    rounds=lambda d: d,
+    seconds=30,
+    workers=8,
+    file="points.json",
+)
+result.suppression(
+    0.001
+)  # by which factor the logical error rate falls if the distance grows by 2, and the error
+result.needed(1e-12, 0.001)  # the distance for this logical error rate per round
 ```
 
 Each point is a call of `logical_error_rate`, which chooses the method. So the curves also go where failures are far too rare for ordinary shots. With `file`, a run that was interrupted goes on

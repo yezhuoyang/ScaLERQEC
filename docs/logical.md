@@ -8,12 +8,14 @@ from scalerqec import Program, SD6NoiseModel, codes, logical_error_rate
 
 p = Program()
 a, b = p.block(codes.surface_code(5)), p.block(codes.surface_code(5))
-p.idle(5)                                 # five rounds of all checks
-p.cx(a, b)                                # a transversal CNOT
+p.idle(5)  # five rounds of all checks
+p.cx(a, b)  # a transversal CNOT
 p.idle(5)
 
 answer = logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=30)
-print(p.flows())                          # what is tested: ['X_q0 -> X_q0*X_q1', 'X_q1 -> X_q1', 'Z_q0 -> Z_q0', 'Z_q1 -> Z_q0*Z_q1']
+print(
+    p.flows()
+)  # what is tested: ['X_q0 -> X_q0*X_q1', 'X_q1 -> X_q1', 'Z_q0 -> Z_q0', 'Z_q1 -> Z_q0*Z_q1']
 print(answer.ler, p.cost().qubits)
 ```
 
@@ -46,9 +48,9 @@ You write no detector and no observable. The package finds them, and proves that
 p = Program()
 a, b = p.block(codes.surface_code(3)), p.block(codes.surface_code(3))
 p.idle(1)
-p.surgery("ZZ", a, b, rounds=3)           # a wrong outcome is a fault in every one of these rounds
+p.surgery("ZZ", a, b, rounds=3)  # a wrong outcome is a fault in every one of these rounds
 p.idle(1)
-print(p.flows())                          # Z_q0*Z_q1 -> 1 is the outcome of the surgery
+print(p.flows())  # Z_q0*Z_q1 -> 1 is the outcome of the surgery
 print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 ```
 
@@ -66,8 +68,10 @@ from scalerqec import distill
 p = Program()
 states = distill(p, "15-to-1", codes.surface_code(3), rounds=3)
 answer = logical_error_rate(p, noise=SD6NoiseModel(0.0002), seconds=60)
-print(answer.ler, answer.kept)            # the error of the state that comes out, and how often the factory succeeds
-print(p.cost())                           # qubits, time steps, and their product
+print(
+    answer.ler, answer.kept
+)  # the error of the state that comes out, and how often the factory succeeds
+print(p.cost())  # qubits, time steps, and their product
 ```
 
 The states that go in are S\|+⟩ in the place of T\|+⟩, because a decoder needs a Clifford circuit. `scalerqec.factories` says what this changes.

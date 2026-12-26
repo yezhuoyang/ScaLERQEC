@@ -16,8 +16,13 @@ from scalerqec.leakage import experiment, repump
 
 p = 1e-3
 circuit = stim.Circuit.generated(
-    "surface_code:rotated_memory_z", distance=3, rounds=3, after_clifford_depolarization=p,
-    before_round_data_depolarization=p, before_measure_flip_probability=p, after_reset_flip_probability=p,
+    "surface_code:rotated_memory_z",
+    distance=3,
+    rounds=3,
+    after_clifford_depolarization=p,
+    before_round_data_depolarization=p,
+    before_measure_flip_probability=p,
+    after_reset_flip_probability=p,
 )
 lines = []
 for op in circuit.flattened():

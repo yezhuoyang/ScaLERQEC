@@ -10,11 +10,11 @@ Such a protocol fails once in a million or a billion kept shots, and it is no Cl
 from scalerqec import Program, SD6NoiseModel, cultivate, logical_error_rate
 
 p = Program()
-cultivate(p, distances=(3, 5))            # T|+> in the color code with d = 3, then in the one with d = 5
+cultivate(p, distances=(3, 5))  # T|+> in the color code with d = 3, then in the one with d = 5
 answer = logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=60, workers=8)
-print(answer)                             # the logical error rate of the kept shots
-print(answer.kept)                        # and their share
-print(p.cost())                           # qubits and time steps
+print(answer)  # the logical error rate of the kept shots
+print(answer.kept)  # and their share
+print(p.cost())  # qubits and time steps
 ```
 
 ## Your own protocol
@@ -25,13 +25,13 @@ print(p.cost())                           # qubits and time steps
 from scalerqec import codes
 
 p = Program()
-a = p.block(codes.color_code(3), "T")     # one physical T gate, and the rest of the block around it
-p.idle(2, scheme="superdense")            # two rounds of all checks
-p.check("T", a, times=2)                  # measure the logical operator (X + Y) / sqrt(2) twice
-p.grow(a, codes.color_code(5))            # go on with a larger code
+a = p.block(codes.color_code(3), "T")  # one physical T gate, and the rest of the block around it
+p.idle(2, scheme="superdense")  # two rounds of all checks
+p.check("T", a, times=2)  # measure the logical operator (X + Y) / sqrt(2) twice
+p.grow(a, codes.color_code(5))  # go on with a larger code
 p.idle(2, scheme="superdense")
 p.check("T", a, times=2, scheme="shor(3)")
-p.postselect("detectors", "end")          # any detection event discards the shot
+p.postselect("detectors", "end")  # any detection event discards the shot
 ```
 
 | Command | What it does |
@@ -126,10 +126,10 @@ from scalerqec import gap_below
 
 p = Program()
 a = cultivate(p, (3,), "S", postselect=False)
-p.postselect("detectors")                 # everything so far: any detection event discards
+p.postselect("detectors")  # everything so far: any detection event discards
 p.grow(a, codes.color_code(7))
-p.idle(3, scheme="superdense")            # three rounds in the large code
-p.postselect(gap_below(40))               # and here the decoder must be sure: 40 dB are a factor of 10,000
+p.idle(3, scheme="superdense")  # three rounds in the large code
+p.postselect(gap_below(40))  # and here the decoder must be sure: 40 dB are a factor of 10,000
 answer = logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=30)
 ```
 

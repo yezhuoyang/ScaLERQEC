@@ -13,7 +13,9 @@ from scalerqec.Stratified import LinearNoiseModel
 ideal = stim.Circuit.generated("surface_code:rotated_memory_z", distance=3, rounds=3)
 circuit = SI1000NoiseModel(1e-4).apply(ideal)
 model = LinearNoiseModel(circuit, reference_p=1e-4)
-result = model.sample_until_accuracy(Decoder(circuit), [1e-4, 1e-3], relative_error=0.1, confidence=0.99, max_seconds=60, seed=1)
+result = model.sample_until_accuracy(
+    Decoder(circuit), [1e-4, 1e-3], relative_error=0.1, confidence=0.99, max_seconds=60, seed=1
+)
 print(result.status)
 for e in result.estimates:
     print(f"p = {e.p:g}: {e.ler:.3e}, between {e.lower:.3e} and {e.upper:.3e}")

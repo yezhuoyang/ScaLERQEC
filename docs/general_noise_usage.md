@@ -22,9 +22,13 @@ from scalerqec.Stratified import LinearNoiseModel
 code = SurfaceCode(distance=3, rounds=3)
 code.noisemodel = SI1000NoiseModel(0.001)
 model = LinearNoiseModel.from_stabcode(code)
-decoder = Decoder(model.circuit_at(1e-4))   # for the smallest p; PyMatching if it suits the circuit, otherwise BP+OSD
+decoder = Decoder(
+    model.circuit_at(1e-4)
+)  # for the smallest p; PyMatching if it suits the circuit, otherwise BP+OSD
 
-result = model.sample_until_accuracy(decoder, [1e-4, 1e-3, 1e-2], relative_error=0.1, confidence=0.99, max_seconds=60, seed=1)
+result = model.sample_until_accuracy(
+    decoder, [1e-4, 1e-3, 1e-2], relative_error=0.1, confidence=0.99, max_seconds=60, seed=1
+)
 print(result.status, result.shots, "random shots")
 for e in result.estimates:
     print(f"p = {e.p:<7g} {e.ler:.3e}  [{e.lower:.3e}, {e.upper:.3e}]")
@@ -51,7 +55,10 @@ The same shots give estimates for all other p. They have standard errors, but no
 
 ```python
 for e in result.curve(np.geomspace(1e-5, 0.03, 6)):
-    print(f"p = {e.p:<9.3g} {e.ler:.3e} +- {e.standard_error:.1e}", "" if e.reliable else "  not reliable")
+    print(
+        f"p = {e.p:<9.3g} {e.ler:.3e} +- {e.standard_error:.1e}",
+        "" if e.reliable else "  not reliable",
+    )
 ```
 
 ```text
@@ -71,9 +78,13 @@ The logical error rate is a polynomial in p, and the estimate is one too:
 if result.converged:
     polynomial = result.to_polynomial()
     low, high = polynomial.covered[-1]
-    print(f"{polynomial.num_terms} terms up to degree {polynomial.degree}; the shots determine it for p from {low:.1g} to {high:.2g}")
+    print(
+        f"{polynomial.num_terms} terms up to degree {polynomial.degree}; the shots determine it for p from {low:.1g} to {high:.2g}"
+    )
     print(polynomial([5e-4, 2e-3]))
-    polynomial.save("polynomial.npz")   # LERPolynomial.load reads it: no circuit and no decoder is needed
+    polynomial.save(
+        "polynomial.npz"
+    )  # LERPolynomial.load reads it: no circuit and no decoder is needed
 ```
 
 ```text
@@ -90,11 +101,15 @@ of 1, p, p², ... for polynomials of moderate degree. Where the shots do not det
 ```python
 profile = model.sample_profile(decoder, shots_per_weight=2000, max_weight=25, seed=2)
 for e in profile.curve([1e-4, 1e-3, 1e-2, 5e-2]):
-    note = "" if e.reliable else f"  not reliable: {e.unseen_failure_bound:.0e} may be unseen, {e.missing_probability_mass:.0e} was not sampled"
+    note = (
+        ""
+        if e.reliable
+        else f"  not reliable: {e.unseen_failure_bound:.0e} may be unseen, {e.missing_probability_mass:.0e} was not sampled"
+    )
     print(f"p = {e.p:<7g} {e.ler:.3e} +- {e.standard_error:.1e}{note}")
 bounds = profile.confidence_bounds(1e-3, confidence=0.95)
 print(f"with 95 % confidence between {bounds.lower:.3e} and {bounds.upper:.3e}")
-profile.save("profile.npz")             # GeneralNoiseProfile.load reads it
+profile.save("profile.npz")  # GeneralNoiseProfile.load reads it
 ```
 
 ```text
@@ -125,7 +140,9 @@ with open("ler.csv", "w", newline="") as file:
     out.writerows([e.p, e.ler, e.lower, e.upper] for e in result.estimates)
 with open("counts.csv", "w", newline="") as file:
     out = csv.writer(file)
-    out.writerow(["K", "W", "shots", "failures"])   # random shots by number of faults and Pauli weight
+    out.writerow(
+        ["K", "W", "shots", "failures"]
+    )  # random shots by number of faults and Pauli weight
     out.writerows(result.joint_counts)
 
 fig, ax = plt.subplots()
