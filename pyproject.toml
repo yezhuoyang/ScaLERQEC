@@ -52,7 +52,7 @@ dev = [
     "pytest-cov",
     "pytest-xdist",
     "ruff==0.17.8",  # the same version as in .pre-commit-config.yaml
-    "mypy",
+    "mypy==2.5.0",
     "pre-commit",
     "build",
     "twine",
@@ -140,3 +140,47 @@ strict_equality = true
 warn_redundant_casts = true
 warn_unused_configs = true
 warn_unused_ignores = true
+
+# Not finished yet: their types are not checked. Take a module out of this list and repair what mypy says about it.
+[[tool.mypy.overrides]]
+module = [
+    "scalerqec.auto",
+    "scalerqec.comparison",
+    "scalerqec.decoding",
+    "scalerqec.inputs",
+    "scalerqec.leakage",
+    "scalerqec.Monte.monteLER",
+    "scalerqec.rare.ansatz",
+    "scalerqec.rare.chains",
+    "scalerqec.rare.classes",
+    "scalerqec.rare.elimination",
+    "scalerqec.rare.estimate",
+    "scalerqec.rare.exact",
+    "scalerqec.rare.experiment",
+    "scalerqec.rare.failures",
+    "scalerqec.rare.importance",
+    "scalerqec.rare.ladder",
+    "scalerqec.rare.min_weight",
+    "scalerqec.rare.monte_carlo",
+    "scalerqec.rare.orders",
+    "scalerqec.rare.sectors",
+    "scalerqec.rare.splitting",
+    "scalerqec.rare.strata",
+    "scalerqec.rare.stratified",
+    "scalerqec.rare.workers",
+    "scalerqec.Stratified.certified",
+    "scalerqec.Stratified.conditional",
+    "scalerqec.Stratified.few_faults",
+    "scalerqec.Stratified.figures",
+    "scalerqec.Stratified.fitting",
+    "scalerqec.Stratified.general_noise",
+    "scalerqec.Stratified.profile",
+    "scalerqec.Stratified.Scaler",
+    "scalerqec.Stratified.ScalerLDPC",
+    "scalerqec.Stratified.scurve",
+    "scalerqec.Stratified.stratifiedLER",
+    "scalerqec.Stratified.stratifiedScurveLER",
+    "scalerqec.tasks",
+    "scalerqec.thresholds",
+]
+ignore_errors = true
