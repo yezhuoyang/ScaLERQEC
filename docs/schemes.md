@@ -94,6 +94,8 @@ print(circuit.num_detectors)
 ```
 
 You do not say which outcomes form a detector. The package follows all operators that have a known value (the method of Gottesman and Knill), and finds all of them.
+Only one kind is left out: if the checks of a code depend on each other, as on a torus, a sum of outcomes over the whole code is certain in the first round, and it becomes a detector only if the
+qubits are read next, as in the ancilla blocks of Steane and Knill.
 
 ### A gadget of your own
 

@@ -142,6 +142,9 @@ class Tracker:
     Often there are several ways to tell a value. The one that rests on the newest outcomes and preparations is kept. Otherwise the detectors of a
     long circuit would reach back further and further, and one error would change more and more of them.
 
+    If the checks of a code depend on each other, as on a torus, some sums of outcomes of one and the same round are certain. They are not looked for
+    in every round, as in `css_memory`, but only when qubits are read.
+
     Attributes:
         checks: For every check the outcomes that tell its value (None: nothing tells it yet), and a label.
         logic: Operators of logical and reference qubits with a known value.
@@ -229,10 +232,11 @@ class Tracker:
             ours, span = reduce(or_, operators, 0), Span(operators)
             ours |= ours >> 1 | ours << 1
             others, mine = ([x for x in left if (not x.operator & ours) == apart] for apart in (True, False))
-            lasting, (kept, left) = [], split(others + mine, lambda x: span.reduce(x)[0]) if mine else (others, [])
+            part = lambda x: span.reduce(x)[0]
+            lasting, (kept, left) = [], split(split(others, part)[0] + mine, part) if mine else ([], [])
             told = clashes(fresh)
             rest = {x: c for x, c in self.checks.items() if c.records is None and x not in new and not told(x)}
-            rest |= {x.operator: Certain(x.records, self.checks[x.operator].label if x.operator in self.checks else None, x.age) for x in kept}
+            rest |= {x.operator: Certain(x.records, self.checks[x.operator].label if x.operator in self.checks else None, x.age) for x in others + kept}
         else:
             lasting, left = split(left, meaning)  # what says something about the logical qubits, and products of the rest that say nothing about them
         if news and left:  # what was known may be a product of several checks that are new, each of which is random

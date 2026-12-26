@@ -15,7 +15,7 @@ from scalerqec.QEC.small import steaneCode
 from scalerqec.QEC.surface import SurfaceCode
 from scalerqec.schemes import Gadgets, OnBlocks, flag, knill, named, shor, steane, superdense
 
-from .outcomes import BLOCKS, FOUR, SCHEMES, cat_by_measurements, collides, lost, pairs_only, random_code, rank, sums, twice, with_cz
+from .outcomes import BLOCKS, DEPENDENT, FOUR, SCHEMES, cat_by_measurements, collides, lost, pairs_only, random_code, rank, sums, twice, with_cz
 
 SD6 = SD6NoiseModel(0.001)
 SURFACE, COLOR = codes.surface_code(3), codes.color_code(3)
@@ -318,6 +318,16 @@ def test_steane_and_knill(name, code):
         assert lost(circuit) == 0 and not collides(circuit) and circuit.num_observables == code.k * len(basis)
         verified = [op for op in circuit.flattened() if op.name == "DETECTOR" and "verify" in op.tag.split()]
         assert bool(verified) == ("(0)" not in name)
+
+
+@pytest.mark.parametrize("name", BLOCKS)
+def test_checks_that_depend_on_each_other(name):
+    """Each round measures the checks of the ancilla blocks once. So wrong outcomes show only because the checks depend on each other, and every check is compared
+    with those of the data in every round."""
+    for basis in "XZ":
+        sizes = [DEPENDENT.memory(rounds, basis, scheme=BLOCKS[name]) for rounds in (2, 3, 4)]
+        assert [lost(circuit) for circuit in sizes] == [0, 0, 0]
+        assert np.diff([circuit.num_detectors for circuit in sizes], 2) == 0
 
 
 @pytest.mark.parametrize("scheme", ["steane", "knill"])

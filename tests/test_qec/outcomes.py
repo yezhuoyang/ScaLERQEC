@@ -8,6 +8,9 @@ import stim
 from scalerqec import codes, schemes
 
 FOUR = codes.CheckMatrices(np.ones((1, 4), int), np.ones((1, 4), int))
+DEPENDENT = codes.CheckMatrices(  # the third check of each kind is the product of the first two
+    np.array([[1, 1, 0, 0, 0, 0], [0, 0, 1, 1, 0, 0], [1, 1, 1, 1, 0, 0], [0, 0, 0, 0, 1, 1]]), np.array([[1, 1, 1, 1, 0, 0], [0, 0, 1, 1, 1, 1], [1, 1, 0, 0, 1, 1]])
+)
 
 
 def sums(circuit):
