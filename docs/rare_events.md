@@ -138,14 +138,24 @@ still be, and the estimate itself is too low. `ladder` does not have this proble
 the lists that still fail, gives each of them a weight, and draws the next generation with these weights. The weight is the
 number of random events that have to be tried until one can be added to the list without repairing the failure. With this
 choice the average weight is f(n−1)/f(n) *exactly*, for any number of lists and however similar they are. (Long lists lose
-up to a seventh of their events at once. The weight is then the number of tries to put as many back.) The lists live on
+several events at once: at most a seventh of them, and only so many that a fifth of the lists still fail afterwards. A
+short pilot run finds out how many that is. The weight is then the number of tries to put as many back.) The lists live on
 islands that know nothing of each other, 16 or more, and the differences between the islands give the error. Even longer
 lists are simply sampled. This method is not in [1].
 
 An island needs enough lists. A few paths often carry nearly the whole LER, and islands that are too small miss them: then
-the result is too low, and the islands agree with each other, so the error looks small, too. The longer the way down, the
-more lists it takes. A run that cannot afford them is refused, and the message says how much time it needs. On one thread
-of our laptop that is about 2 s for a surface code of distance 9, 15 s for 13, 1 minute for 17 and 4 minutes for 21.
+the result is too low, and the islands agree with each other, so the error looks small, too. The more steps the way down
+has, the more lists it takes. A run that cannot afford them is refused, and the message says how much time it needs. On one
+thread of our laptop that is about 2 s for a surface code of distance 9, 15 s for 13, 1 minute for 17 and 4 minutes for 21.
+Repetition codes need more time than surface codes with a similar number of detectors, because few of their failing lists
+survive a deletion: with 5 rounds and p = 0.01, about 1.5 minutes for distance 39 and 4 minutes for 51.
+
+If the islands differ so much that only one of them, or none, should carry half of the result, a warning says that the value
+is more likely too low than too high. That happens mostly at a tenth of the noise or less. We compared `ladder` with exact
+values and with `min_weight`, for repetition codes up to distance 51 and surface codes up to 17. The shortest runs that are
+accepted for a repetition code of distance 31 contained the exact value in their 95 % intervals 58 times out of 60, and at a
+tenth of the noise 27 times out of 30. At distance 51 even 7 minutes tell only the order of magnitude: the interval spans a factor of
+about 100.
 
 **`min_weight`** contains a proof. If matching fails, faults and correction together form a closed walk through the
 decoding graph that crosses the observable an odd number of times, and on this walk the correction weighs no more than

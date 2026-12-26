@@ -9,7 +9,7 @@ from numbers import Real
 import numpy as np
 
 # scipy.stats would take a second to load
-from scipy.special import betaincinv, gammaincinv, gammaln, ndtri, pdtrc, stdtrit
+from scipy.special import betaincinv, gammaincinv, gammaln, ndtr, ndtri, pdtrc, stdtrit
 
 Z95 = float(ndtri(0.975))
 # of the logical error rate: so much of what was not measured can be in the upper limit alone. If it
@@ -17,6 +17,8 @@ Z95 = float(ndtri(0.975))
 UNMEASURED = 0.1
 # a tail of this shape (see `next_one`) makes the results of runs of the usual length unreliable
 HEAVY = 0.7
+# so many of the islands of the ladder should carry half of the result, see `carriers`
+CARRIERS = 1.5
 
 
 def poisson_tail(n: int | np.ndarray, rate: float) -> np.ndarray:
@@ -242,6 +244,22 @@ class Spectrum:
         value, _, more, _ = self.total(scale)
         return value + more if value + more > 1e-290 else 1.0
 
+    def carriers(self, scale: float = 1.0) -> float:
+        """How many of the `groups` are expected to give one half of what they give together.
+
+        The logarithms of what the groups give have roughly a normal distribution. If s is its
+        standard deviation, the groups that are more than s standard deviations above the middle
+        give one half of the mean. If these are not even one or two, most runs miss them and find
+        too little. The number is infinite if nothing depends on the groups.
+        """
+        if self.groups is None:
+            return np.inf
+        sums = self.groups @ poisson_weights(scale * self.total_rate, self.groups.shape[1] - 1)
+        if sums.sum() <= UNMEASURED * self.total(scale)[0]:
+            return np.inf
+        logs = np.log(sums[sums > 0])
+        return float(len(logs) * ndtr(-logs.std(ddof=1))) if len(logs) > 2 else 0.0
+
     def possible(self, scale: float = 1.0) -> float:
         """What kinds of failure could add of which nothing is known (`hidden`): the upper limit if
         one observation adds so much, and there was none.
@@ -459,7 +477,7 @@ def unmeasured(
             if spectrum.total_rate
             else ()
         )
-    sums, heavy = [], []
+    sums, heavy, apart = [], [], []
     for scale in scales:
         kept, (value, variance, more, missing) = (
             1.0 if accepted is None else accepted.total(scale)[0],
@@ -482,6 +500,8 @@ def unmeasured(
             )
             if shape > HEAVY and larger > UNMEASURED * value:
                 heavy.append(f"{scale:g}")
+        if not parts and spectrum.carriers(scale) < CARRIERS:  # islands of parts are not alike
+            apart.append(f"{scale:g}")
     share, missing, scale = max(
         ((missing / value, missing, scale) for scale, value, _, _, missing, _ in sums if value > 0),
         default=(0.0, 0.0, 1.0),
@@ -504,6 +524,13 @@ def unmeasured(
             AtScale(
                 f"a few tries carry the result at noise scale {' and '.join(heavy)}, and larger "
                 "ones may have been missed: only the upper limit allows for them"
+            ),
+        )
+    if apart:
+        said += (
+            AtScale(
+                f"the independent islands of this run differ by large factors at noise scale "
+                f"{' and '.join(apart)}: the value is more likely too low than too high"
             ),
         )
     met = (

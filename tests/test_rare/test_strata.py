@@ -489,8 +489,8 @@ def test_the_trace_of_an_island_goes_on_where_failures_need_rare_faults():
     longer one.
     """
     n = np.arange(11)
-    some = sweeps(np.ones((16, 11)), np.zeros((7, 11)))
-    some.counts[:3], some.counts[5], some.rare = np.array([100, 80, 100])[:, None], 400, 0.3
+    some = sweeps(np.ones((16, 11)), np.zeros((9, 11)))
+    some.counts[:3], some.counts[7], some.rare = np.array([100, 80, 100])[:, None], 400, 0.3
     some.wrong, usual, carried = (
         np.full((16, 11), 0.01),
         np.where(n < 10, 1.25, 0.0),
@@ -547,7 +547,7 @@ def test_the_trace_of_an_island_goes_on_where_failures_need_rare_faults():
         assert some.fewest(np.zeros(3)) == (5, 3)
     some.wrong[:] = 0.01
     some.counts[6] = np.where(n < 5, 0.2, 0.3) * 400 * chance
-    some.counts[5, [0, 1, 2, 4, 7]] = 0
+    some.counts[7, [0, 1, 2, 4, 7]] = 0
     # 4 is like 5, and 0, 1 and 2 are like 3
     assert some.need_rare().tolist() == [True] * 4 + [False] * 7
     some.rare = 0.0
@@ -1155,9 +1155,8 @@ def test_the_time_that_is_missing_for_enough_islands(monkeypatch):
     with pytest.raises(TooLittleTime) as info:
         ladder(Experiment(repetition(25, 1, 1e-2)), seconds=3.0)
     lists = info.value.seconds / 7
-    assert 4 * ladder_module.ISLANDS < lists < 20 * ladder_module.ISLANDS and "island" not in str(
-        info.value
-    )
+    assert 5 * ladder_module.ISLANDS < lists < 40 * ladder_module.ISLANDS
+    assert "island" not in str(info.value)
 
 
 def test_islands_are_large_enough():
@@ -1170,19 +1169,19 @@ def test_islands_are_large_enough():
         experiment = Experiment(repetition(bits, 1, p))
         with pytest.raises(ValueError, match="needs about") if bits > 3 else nullcontext():
             ladder(experiment, shots=2_000)
-        for shots in (30_000, 300_000):
+        for run, shots in (("least", 30_000 if bits == 3 else 60_000), ("usual", 300_000)):
             result = ladder(experiment, shots=shots)
-            details[name, shots] = (
+            details[name, run] = (
                 result.details["islands"],
                 result.details["lists"] / result.details["islands"],
             )
             assert 0.5 * shots < result.shots < 1.4 * shots
     assert (
-        16 <= details["long", 30_000][0] <= 24
-        and details["long", 30_000][1] >= 8
-        and details["short", 30_000][0] > 100
+        16 <= details["long", "least"][0] <= 24
+        and details["long", "least"][1] >= 8
+        and details["short", "least"][0] > 100
     )
-    assert details["long", 300_000][0] > 45 and details["long", 300_000][1] > 25
+    assert details["long", "usual"][0] > 35 and details["long", "usual"][1] > 25
 
 
 def test_a_run_tells_how_many_shots_it_needs():
@@ -1428,7 +1427,7 @@ def test_a_plan_for_a_precision_if_no_list_got_far():
             np.column_stack([np.zeros(16), np.full(16, f) * np.linspace(1, 2, 16), np.ones(16)])
         )
         some.weights = np.array([[1.0, 1e-3, 1e-280]])
-        assert 0 < some.lists_for(0.1, np.zeros(1), 10.0) <= 10 * ladder_module.USUAL
+        assert 0 < some.lists_for(0.1, np.zeros(1), 10.0, 30.0) <= 10 * ladder_module.USUAL
 
 
 @pytest.mark.parametrize("method", [stratified, ladder, importance, splitting])
