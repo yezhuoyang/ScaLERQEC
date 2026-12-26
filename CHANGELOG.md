@@ -40,17 +40,19 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - `Program.surgery(..., region=code)` takes a joined code of your own, and refuses it unless it measures the product and nothing else.
 - LogicQ runs: `LogicalParser().parse(text).program()` turns a text with logical gates on named blocks into such a program.
 - `diagnose` says why a circuit fails: the share of every kind of noise, place and time step, the patterns of faults behind the failures, the smallest logical error, and what better hardware would give. `compare` tests two designs against each other. Both write
-  interactive pages. [docs/diagnosis.md](docs/diagnosis.md)
+  interactive pages, which also work on a phone and with the keyboard; their map shows single qubits and pairs. A qubit, pair, round or step is named only if it clearly
+  matters more than others like it. [docs/diagnosis.md](docs/diagnosis.md)
 - Magic state cultivation: `cultivate(program, (3, 5))`, or your own protocol from `Program.check` (measures the logical operator of a T state), `Program.grow` (goes on with a larger code) and
   `Program.postselect`. The error rate is that of the circuit with its true T gates, not with S gates in their place. [docs/cultivation.md](docs/cultivation.md)
 - `rare.exact` adds up all faults of a circuit in which detectors discard shots, and `rare.sectors` does it for circuits with T gates. Both are chosen by themselves. `S[T]` and `S_DAG[T]` in a Stim circuit are
   T gates, so noise models and Stim's diagrams work for circuits with T gates.
 - **A command line.** `scalerqec ler`, `diagnose`, `report`, `compare`, `sweep`, `threshold`, `check`, `circuit` and `codes`, also as `python -m scalerqec`. A source is a `.stim` or `.dem` file, or a code or
   a logical program as a short text such as `"surface_code(5)"`. `--json` prints objects with fixed fields, `--html` writes the interactive pages, and the exit codes are made for pipelines:
-  `scalerqec ler my.stim --below 1e-6`.
+  `scalerqec ler my.stim --below 1e-6`. `--common-readout` reads all ancillas of a round at the same time, as SI1000 noise needs it.
 - **For AI agents**: an MCP server (`scalerqec serve`, extra `mcp`) with the same functions as tools, and a skill (`scalerqec skill --install DIR`) that teaches the workflow, how to read the answers, and which
   mistakes to avoid. [docs/agents.md](docs/agents.md)
-- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error.
+- `scalerqec check` finds common mistakes in a circuit: random detectors, missing noise, an unsuitable decoder, a smaller distance than that of the code. It names the faults of the smallest logical error,
+  prints the `DETECTOR` lines that are missing, and names the ancillas whose gates have a bad order.
 - `scalerqec compare` tests any number of designs, allows for their number in the test, and says so if nothing is proved.
 - `scalerqec.expressions` reads codes, logical programs and noise models from texts, without ever running them as Python. `scalerqec.tasks` has all functions of the command line for Python programs: plain
   values in, dictionaries out.
