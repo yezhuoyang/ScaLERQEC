@@ -42,6 +42,7 @@ MODELS = {**NOISE, **{model.__name__: model for model in (*NOISE.values(), noise
 LARGEST = {"cyclic": 2000, "dihedral": 1000, "symmetric": 6, "alternating": 7}  # numbers for these functions: the group must have a table
 SIZE = 100  # the same for all others: a surface code of this distance has 20,000 qubits
 POWER = 10_000  # the largest number that may be a part of a power
+SCHEDULE = "a schedule is a pair of matrices like hx and hz, with the time step of every gate instead of the ones"
 OPERATORS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Pow: operator.pow}
 
 
@@ -73,7 +74,7 @@ def is_expression(text: str) -> bool:
 def read(text: str, **names: float) -> Any:
     """What the text describes: a code, a circuit, or a `Program`. `names` are variables, such as d=5.
 
-    It is the value of the last line. If this has none, as ``p.idle(3)``, it is the program.
+    It is the value of the last line. If this is no code or circuit, as ``p.idle(3)``, it is the program.
     """
     return _read(text, functions(), names)[0]
 
@@ -117,8 +118,8 @@ def _read(text: str, known: Mapping[str, Callable[..., Any]], names: Mapping[str
     reader, value = _Reader(known, names), None
     for line in tree.body:
         value = reader.line(line)
-    if value is None or isinstance(value, Block):
-        value = next((x for x in reader.names.values() if isinstance(x, Program)), None)
+    if not isinstance(value, (Program, CheckMatrices, stim.Circuit)):
+        value = next((x for x in reader.names.values() if isinstance(x, Program)), value)
     if value is None:
         raise ValueError(f"{_shown(text)} describes nothing: the last line must be a code, a circuit or a program")
     return value, reader.rounds[0] if len(reader.rounds) == 1 else None
@@ -145,7 +146,7 @@ class _Reader:
             raise ValueError(f"cannot use {_shown(ast.unparse(line))}: a line is an expression, or an assignment such as a = p.block(surface_code(3))")
         (target,), value = line.targets, self.value(line.value)
         if isinstance(target, (ast.Tuple, ast.List)):
-            targets, values = target.elts, [*value] if isinstance(value, (tuple, list)) else [value]
+            targets, values = target.elts, [*value] if type(value) in (tuple, list) else [value]
             if len(targets) != len(values):
                 raise ValueError(f"cannot use {_shown(ast.unparse(line))}: there are {len(targets)} names for {len(values)} values")
         else:
@@ -192,7 +193,7 @@ class _Reader:
             raise ValueError(f"cannot calculate {a} {kind.__name__} {b}: {error}") from None
 
     def part(self, whole: Any, index: Any) -> Any:
-        if not isinstance(whole, (Block, list, tuple)) or not isinstance(index, int):
+        if type(whole) not in (Block, list, tuple) or not isinstance(index, int):
             raise ValueError("only a block, as in a[0], or a list has parts with numbers")
         try:
             return whole[index]
@@ -224,7 +225,7 @@ class _Reader:
             raise ValueError(f"unknown function {_shown(ast.unparse(called))}: there are {', '.join(sorted(self.known))}")
         arguments, options = [self.value(x) for x in node.args], {k.arg: self.value(k.value) for k in node.keywords}
         if options.get("schedule") is not None:
-            options["schedule"] = _matrices(options["schedule"], "a schedule is a pair of matrices like hx and hz, with the time step of every gate instead of the ones")
+            options["schedule"] = _matrices(options["schedule"], SCHEDULE)
         if name in self.known and self.known is not MODELS:
             most = LARGEST.get(name, SIZE)
             if any(isinstance(x, Real) and abs(x) > most for x in [*arguments, *(x for key, x in options.items() if key != "seed")]):
@@ -244,7 +245,7 @@ def _with_matrices(function: Callable[..., Any]) -> Callable[..., Any]:
         return function
 
     def from_lists(hx: Any, hz: Any, schedule: Any = None) -> CheckMatrices:
-        return CheckMatrices(*_matrices((hx, hz), "hx and hz must be lists of rows of the same length, with zeros and ones"), schedule)
+        return CheckMatrices(*_matrices((hx, hz), "hx and hz must be lists of rows of the same length, with zeros and ones"), None if schedule is None else _matrices(schedule, SCHEDULE))
 
     return from_lists
 

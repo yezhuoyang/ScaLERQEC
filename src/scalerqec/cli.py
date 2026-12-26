@@ -10,7 +10,7 @@
 Every command is one function of `scalerqec.tasks`. With ``--json`` it prints the result of this function, and errors as {"error": "..."}.
 
 Exit codes: 0 done. 1 the answer is no: `check` found a problem, or the logical error rate is not shown to be below the limit. 2 the input is wrong. 3 there was
-too little time for a result.
+too little time for a result, or for all points of a threshold.
 """
 
 from __future__ import annotations
@@ -35,7 +35,8 @@ EPILOG = """examples:
   scalerqec diagnose my.stim --save my.json --html my.html
   scalerqec report my.json --section steps
   scalerqec compare old.stim new.stim
-  scalerqec compare "surface_code(5)" "decoder=correlated" --rounds 5 --noise SD6 --p 0.001
+  scalerqec compare "surface_code(5)" "decoder=correlated" --rounds 5 --noise SD6 --p 0.001 --why
+  scalerqec sweep "surface_code(d)" --sizes 3,5,7 --p 0.0005,0.001 --noise SI1000 --target 1e-12
   scalerqec threshold "surface_code(d)" --sizes 3,5,7 --p 0.002,0.02 --noise SD6
 
 exit codes: 0 done, 1 the answer is no (check, ler --below), 2 wrong input, 3 too little time for a result"""
@@ -67,6 +68,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         return TIME if result["too_little_time"] else WRONG
     text = result.pop("text")
     print("{" + ",\n ".join(f"{json.dumps(key)}: {json.dumps(value)}" for key, value in result.items()) + "}" if as_json else text)
+    if result.get("finished") is False:
+        return TIME
     return NO if result.get("ok") is False or not (result.get("below") or {"holds": True})["holds"] else OK
 
 
@@ -83,11 +86,9 @@ def _run(command: str, options: dict[str, Any]) -> dict[str, Any]:
 def _variant(text: str) -> dict[str, Any]:
     """A variant such as "my.stim; decoder=bposd; name=with OSD"."""
     parts, found = re.split(rf";\s*(?=(?:{'|'.join(SETTINGS)})\s*=)", text.strip()), {}
-    for number, part in enumerate(parts):
+    for part in parts:
         key, equal, value = part.partition("=")
-        if not equal or key.strip() not in SETTINGS:
-            if number:
-                raise ValueError(f"cannot read the variant {text!r}")
+        if not equal or key.strip() not in SETTINGS or value.strip().startswith("Program("):  # only the first part can be like this
             found["source"] = part.strip().rstrip(";")
             continue
         convert = {"rounds": _whole, "p": _number, "postselect": _selection}.get(key.strip(), str.strip)
@@ -170,6 +171,10 @@ def _parser() -> argparse.ArgumentParser:
             to.add_argument("--decoder", help="pymatching, correlated, bposd or separate_xz (default: what suits the circuit)")
             to.add_argument("--postselect", type=_selection, help="detectors that discard a shot when they fire, and observables, such as 0-7,L1")
 
+    def files(to: argparse.ArgumentParser, details: str) -> None:
+        to.add_argument("--save", metavar="FILE.json", help=details)
+        to.add_argument("--html", dest="page", metavar="FILE.html", help="write an interactive page for people")
+
     def effort(to: argparse.ArgumentParser, seconds: float | None) -> None:
         to.add_argument("--seconds", type=_number, default=seconds, help=f"time limit (default {seconds:g})" if seconds else "time limit")
         to.add_argument("--workers", type=_whole, default=1, help="number of processes (default 1)")
@@ -186,15 +191,15 @@ def _parser() -> argparse.ArgumentParser:
     to = command("diagnose", "why it fails: which noise, qubits, steps and patterns of faults", "Prints a summary; --save keeps all details for: scalerqec report")
     experiment(to)
     effort(to, 60)
-    to.add_argument("--save", metavar="FILE.json", help="keep all details in this file")
-    to.add_argument("--html", dest="page", metavar="FILE.html", help="write an interactive page for people")
+    files(to, "keep all details in this file")
 
-    to = command("report", "details of a saved diagnosis, and what would happen with other noise", "Nothing is sampled again.")
-    to.add_argument("file", metavar="FILE.json", help="what diagnose --save has written")
+    to = command("report", "details of a saved diagnosis or comparison, and what would happen with other noise", "Nothing is sampled again.")
+    to.add_argument("file", metavar="FILE.json", help="what diagnose --save or compare --save has written")
+    to.add_argument("--design", metavar="NAME", help="one of the variants of a comparison")
     to.add_argument("--section", help="budget, steps, rounds, qubits, blocks, checks, patterns, cells, detectors, observables, sizes or selection")
     to.add_argument("--limit", type=_whole, default=10, help="so many rows (default 10)")
     to.add_argument("--first", type=_whole, default=0, help="begin with this row")
-    to.add_argument("--what-if", type=_factors, metavar="CX=0.5,idle=0", help="the logical error rate if these kinds of noise were so many times as strong")
+    to.add_argument("--what-if", type=_factors, metavar="CX=0.5,idle=0", help="the logical error rate if these kinds of noise were so many times as strong; noise=0.5 is all of it")
 
     to = command("compare", "which variant is better, and whether the difference is more than chance",
                  "A variant is a source, settings such as \"decoder=bposd\", or both: \"my.stim; decoder=bposd; name=OSD\". The options below hold for all variants.")  # fmt: skip
@@ -203,19 +208,31 @@ def _parser() -> argparse.ArgumentParser:
     effort(to, 60)
     to.add_argument("--rel-err", type=_number, default=0.03, help="stop a variant at this relative standard error (default 0.03)")
     to.add_argument("--per", default="auto", choices=("auto", "shot", "round", "observable"), help="which rates are compared (default: per shot if the variants have equal rounds and observables)")
+    to.add_argument("--why", action="store_true", help="diagnose all of them: which noise makes the difference, and at which noise the order changes. Takes longer")
+    files(to, "keep the diagnoses of all variants in this file, for: scalerqec report (switches --why on)")
+
+    def family(to: argparse.ArgumentParser, ps: str) -> None:
+        to.add_argument("family", metavar="FAMILY", help="an expression with the size d, such as \"surface_code(d)\", and with p if it has noise of its own")
+        to.add_argument("--sizes", type=_wholes, required=True, help="such as 3,5,7")
+        to.add_argument("--p", dest="ps", type=_numbers, required=True, help=ps)
+        to.add_argument("--noise", help="as for ler, with the strength p")
+        to.add_argument("--rounds", default="d", help="an expression with d (default d)")
+        to.add_argument("--basis", choices=("X", "Z", "XZ"), help="as for ler")
+        to.add_argument("--decoder", help="as for ler")
+        files(to, "keep the points: the same command goes on where it ended. One file for one family, noise and decoder")
+
+    to = command("sweep", "how a family of codes scales, and which size a target needs")
+    family(to, "strengths of the noise, such as 0.0005,0.001")
+    to.add_argument("--target", type=_number, help="a logical error rate, such as 1e-12: which size reaches it?")
+    to.add_argument("--per", default="auto", choices=("auto", "round", "shot"), help="which rates (default: per round if the rounds are known)")
+    to.add_argument("--rel-err", type=_number, default=0.1, help="stop a point at this relative standard error (default 0.1)")
+    effort(to, 120)
 
     to = command("threshold", "the noise below which larger codes are better")
-    to.add_argument("family", metavar="FAMILY", help="an expression with the size d, such as \"surface_code(d)\", and with p if it has noise of its own")
-    to.add_argument("--sizes", type=_wholes, required=True, help="such as 3,5,7")
-    to.add_argument("--p", dest="ps", type=_numbers, required=True, help="two limits for a search, such as 0.001,0.02, or a list of all values")
-    to.add_argument("--noise", help="as for ler, with the strength p")
-    to.add_argument("--rounds", default="d", help="an expression with d (default d)")
-    to.add_argument("--basis", choices=("X", "Z", "XZ"), help="as for ler")
-    to.add_argument("--decoder", help="as for ler")
+    family(to, "two limits for a search, such as 0.001,0.02, or a list of all values")
     to.add_argument("--per", default="shot", choices=("shot", "round"), help="which rates are compared (default shot)")
     to.add_argument("--shots", type=_whole, default=20_000, help="for every point (default 20000)")
     effort(to, None)
-    to.add_argument("--save", metavar="FILE.json", help="keep the points: the same command goes on where it ended")
 
     to = command("check", "is this circuit what it is meant to be: detectors, noise, decoder, distance", "Exit code 1 if there is a problem.")
     experiment(to)
