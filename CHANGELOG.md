@@ -117,7 +117,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 
 ### Compatibility
 
-- The documented names and call signatures of 1.1.0 work as before, with the exceptions under "Removed".
+- The names and call signatures in the README of 1.1.0 work as before, with the exceptions under "Removed". Give the arguments of `Scaler` after
+  `time_budget` by name: `model_type`, which stood in between, is gone.
 - NumPy 2 and PyMatching 2.3 or newer are required. `tqdm` and OpenMP are not used any more, and Qiskit is optional
   (`pip install "scalerqec[qiskit]"`). BP+OSD needs no extra package now; `scalerqec[ldpc]` installs others to compare with.
 - The first C++ core, `scalerqec.qepg`, is still there as a second implementation that the tests compare with the new engine. It
@@ -154,6 +155,10 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   `Scaler` the argument `model_type` and the methods `set_model_type`, `compare_models` and `select_best_model`. There is one curve now,
   `scalerqec.Stratified.ScurveModel`, and no logical error rate depends on it. `Scaler.get_model()` still returns it.
 - `Stratified/OptimalSampling.py`, which nothing used any more. The single steps of `Scaler` and its relatives, such as `fit_log_S_model` and `subspace_sampling`.
+- The functions of the module `Stratified.ScurveModel` (the name is now the class of the curve) and `Stratified.fitting.r_squared`;
+  `construct_stabilizers` of the small codes, which their constructors do; `test_commute`; the argument `binary_search_shots` of `ScalerLDPC`. The
+  constructors of the instructions of the intermediate representation have changed, for example `ParityInstruction(dest, args)`.
+  `qiskitIRCompiler.compile_IR_to_qiskit` takes the code instead of its text; `code.to_qiskit()` is shorter.
 - Files that only served single studies: `benchmarksuits/`, `experiment_results/`, `example_results/`, old scripts in `benchmark/` and
   their reports in `docs/`, and the circuits of large distance in `stimprograms/`, which `scalerqec.codes` and Stim make in a moment.
   They are in the history of the repository.

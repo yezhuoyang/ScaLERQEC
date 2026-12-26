@@ -5,7 +5,7 @@ include CHANGELOG.md
 include LICENSE
 
 # C++ backend sources (needed to compile the extension)
-recursive-include QEPG/src *.cpp *.hpp *.h
+recursive-include QEPG/src *.cpp *.hpp
 recursive-include QEPG/engine *.cpp *.hpp *.h
 include QEPG/bindings.cpp
 include QEPG/CMakeLists.txt

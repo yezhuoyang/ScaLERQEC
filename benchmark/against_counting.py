@@ -22,8 +22,9 @@ TIMES = {
     "1 minute": 60,
     "1 day": 86400,
     "1 year": YEAR,
+    "1000 years": 1e3 * YEAR,
     "1 million years": 1e6 * YEAR,
-    "age of the universe": 13.8e9 * YEAR,
+    "1 billion years": 1e9 * YEAR,
 }
 COLORS = {
     "light": dict(ink="#191919", quiet="#666666", grid="#e6e6e6", us="#257de0", them="#f47230"),
@@ -97,10 +98,10 @@ def draw(mode: str) -> None:
             ax.annotate(
                 f"d = {r['d']}",
                 (r["ler"], r["seconds"]),
-                xytext=(0, -9),
+                xytext=(0, 9 if r["d"] == 3 else -9),
                 textcoords="offset points",
                 ha="center",
-                va="top",
+                va="bottom" if r["d"] == 3 else "top",
                 color=c["quiet"],
                 fontsize=10,
             )
@@ -116,8 +117,23 @@ def draw(mode: str) -> None:
             fontsize=12,
             fontweight="bold",
         )
+    last = rows[-1]
+    values = (
+        ("counting", f"{last['counting'] / YEAR / 1e6:.0f} million years", (-14, 0)),
+        ("seconds", f"{last['seconds'] / 60:.1f} minutes", (8, 16)),
+    )
+    for key, text, offset in values:
+        ax.annotate(
+            text,
+            (last["ler"], last[key]),
+            xytext=offset,
+            textcoords="offset points",
+            ha="right",
+            va="center",
+            color=c["ink"],
+        )
     ax.set(xscale="log", yscale="log", xlabel="logical error rate", ylabel="time to a 5 % error")
-    ax.set_ylim(1e-3, 1e20)
+    ax.set_ylim(1e-3, 1e18)
     ax.invert_xaxis()
     ax.set_yticks([])
     ax.minorticks_off()

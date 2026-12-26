@@ -10,7 +10,7 @@ authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
 ]
 requires-python = ">=3.10"
-readme = "README.md"
+dynamic = ["readme"]  # setup.py gives the links of README.md their full addresses
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = [
@@ -106,7 +106,7 @@ ignore = [
 "{tests,benchmark,examples,reproductions,tutorials,verified}/**" = ["B018", "B023", "D", "RUF043", "SIM117", "T20"]
 "QEPG/**" = ["D", "T20"]
 "setup.py" = ["D"]
-"docs/source/conf.py" = ["D", "E402"]
+"docs/conf.py" = ["A001", "D103", "E402"]
 # these print on purpose: their methods show a result
 "src/scalerqec/{cli,interface,tasks}.py" = ["T20"]
 "src/scalerqec/{Analysis,Clifford,Monte,QEC,Stratified,Symbolic}/**" = ["T20"]
