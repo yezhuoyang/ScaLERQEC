@@ -11,7 +11,7 @@ from scipy.stats import binom
 from examples.leakage_factory import closed_form, factory
 from scalerqec import RepetitionCode, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, auto, leakage
 from scalerqec.auto import experiment, logical_error_rate
-from scalerqec.decoding import Decoder, error_model_circuit
+from scalerqec.decoding import Decoder, _in_percent, error_model_circuit
 from scalerqec.postselection import gap_below, more_than
 from scalerqec.QEC import hypergraph_product
 from scalerqec.rare import Exact, Experiment, monte_carlo
@@ -431,6 +431,12 @@ BAD = {  # arguments, exception, what the sentence must contain
         {"decoder": "correlated"},
     ),
     "unknown option": ([NOISY], TypeError, "unknown option 'color'", {"color": 1}),
+    "misspelt option": (
+        [NOISY],
+        TypeError,
+        "unknown option 'relative_error': did you mean rel_err?",
+        {"relative_error": 0.03},
+    ),
     "unknown option for leakage": (
         [bit("LEAKAGE(0.1) 0")],
         TypeError,
@@ -719,6 +725,7 @@ def test_a_weakness_of_matching_is_avoided_or_said():
     """Of two errors with the same detectors, PyMatching keeps the observables of the first, however
     rare it is.
     """
+    assert [*map(_in_percent, (0.999, 0.12345, 0.00612))] == ["100", "12", "0.61"]
     model = "error(0.001) D0 L0\nerror(0.2) D0"
     usual, matching = logical_error_rate(model), logical_error_rate(model, decoder="pymatching")
     assert usual.ler == pytest.approx(0.001) and usual.decoder == "BP+OSD" and usual.warnings == ()

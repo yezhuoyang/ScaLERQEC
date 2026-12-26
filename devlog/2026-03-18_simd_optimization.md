@@ -1,5 +1,8 @@
 # SIMD & Memory Layout Optimization for QEPG Sampling
 
+> This entry is about the sampler of version 1.1. Its factors compare all cores with one thread of Stim. Version 1.2 has another engine, and
+> [docs/speed.md](../docs/speed.md) compares core against core.
+
 **Date:** 2026-03-18
 **Branch:** `Type`
 **Author:** Claude (AI pair-programming assistant)
@@ -103,7 +106,7 @@ QEPG fixed-weight sampling is **20-57x faster** than Stim's detector sampler.
 
 ### Benchmark Plot
 
-![Benchmark Results](benchmark_simd_vs_stim.png)
+(The picture that stood here, `benchmark_simd_vs_stim.png`, was never added to the repository.)
 
 ## Test Results
 

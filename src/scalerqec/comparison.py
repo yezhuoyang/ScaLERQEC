@@ -6,8 +6,8 @@
 
     noise = SI1000NoiseModel(0.001)
     result = compare({
-        "distance 5": codes.surface_code(5).memory(5),
-        "distance 7": codes.surface_code(7).memory(7),
+        "distance 5": codes.surface_code(5).memory(5, common_readout=True),
+        "distance 7": codes.surface_code(7).memory(7, common_readout=True),
     }, noise=noise)
     print(result)                              # a ranking with reasons
     result.save("designs.html")                # an interactive page, with the diagnosis of every design
