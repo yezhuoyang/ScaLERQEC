@@ -421,7 +421,7 @@ had no chance in the time.
 |   a tenth of the noise | 7.7e-8 ± 9.3 % |  | 7.4e-8 ± 14 % | 4.0e-8 ± 55 % |  |  |
 | [[72,12,6]], SI1000, p = 0.001 | 4.78e-4 ± 4.4 % |  | 4.7e-4 ± 11 % | 5.2e-4 ± 6.5 % | 4.2e-4 ± 18 % | 4.58e-4 ± 3.3 % |
 |   a tenth of the noise | 3.1e-7 ± 7.4 % |  | 3.4e-7 ± 16 % | 2.2e-7 ± 32 % |  |  |
-| [[144,12,12]], p = 0.002 | 6.0e-6 ± 11 % |  | 6.4e-6 ± 26 % | 3.5e-6 ± 43 % |  | 5.9e-6 ± 20 % |
+| [[144,12,12]], p = 0.002 | 2.5e-6 ± 15 % |  | 2.0e-6 ± 29 % | 4.5e-6 ± 31 % |  | 2.0e-6 ± 38 % |
 
 These are the seconds that each method would have needed for a standard error of 5 %, computed from its error and its
 time in the same runs (the error falls like one over the square root of the time). The computer was busy with other work,
@@ -439,7 +439,7 @@ so only the ratios mean something.
 |   a tenth of the noise | 69 |  | 140 | 2,420 |  |  |
 | [[72,12,6]], SI1000, p = 0.001 | 16 |  | 85 | 34 | 260 | 8.5 |
 |   a tenth of the noise | 43 |  | 190 | 840 |  |  |
-| [[144,12,12]], p = 0.002 | 1,920 |  | 10,980 | 33,330 |  | 7,500 |
+| [[144,12,12]], p = 0.002 | 3,980 |  | 15,840 | 19,690 |  | 28,570 |
 
 [scale.md](scale.md) has more codes, up to distance 31, and other noise models.
 

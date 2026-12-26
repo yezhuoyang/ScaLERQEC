@@ -7,8 +7,9 @@ limit. It also shows how to analyse a qLDPC code of your own.
 
 * **Surface codes up to d = 31.** One thread and a minute for d = 17, four processes and one to four minutes for d = 21, 25 and 31. The rate at
   a tenth of the noise, such as 4e-34, comes from the same run.
-* **Bicycle codes.** [[72,12,6]] takes half a minute on one thread, [[144,12,12]] less than four minutes with four processes. For
-  [[288,12,18]] this time is enough at p = 0.005 (1.9e-3 ± 8 %). At p = 0.004 it gives 4e-5 ± 50 %, and at p = 0.003 an upper limit only.
+* **Bicycle codes.** [[72,12,6]] takes half a minute on one thread. For [[144,12,12]] four minutes with four processes mostly give an error of 11 to 25 %,
+  also where it fails twice in 10^8 shots. For [[288,12,18]] this time is enough at p = 0.005 (8.5e-4 ± 13 %). At p = 0.004 it takes 20 minutes
+  (1.7e-5 ± 34 %), and at p = 0.003 four minutes give an upper limit only.
 * **Color codes** up to d = 11, **toric codes**, and **hypergraph product codes** with up to 450 data qubits and 32 logical qubits.
 * **All kinds of noise**: uniform, SD6, SI1000, EM3, phenomenological, code capacity, biased, a rate of its own for every place, crosstalk,
   erasure and leakage. Phenomenological noise and all that follow it were tried with a surface, a toric, a color, a bicycle and a product
@@ -64,23 +65,24 @@ noisy = SI1000NoiseModel(0.001).apply(circuit)
 | surface code d = 25 | 0.001 | uniform | 2.72e-14 ± 4 % | 8.03e-28 ± 5.1 % | `min_weight`, 62 s, 4 processes | `ladder` 2.6e-14 ± 56 % |
 | surface code d = 25 | 0.001 | SI1000 | 2.33e-12 ± 5.1 % | 4.63e-26 ± 4.2 % | `min_weight`, 249 s, 4 processes | `ladder` below 5.4e-12 |
 | surface code d = 31 | 0.001 | uniform | 2.24e-17 ± 3.6 % | 3.60e-34 ± 1.7 % | `min_weight`, 124 s, 4 processes | `ladder` below 1.1e-15 |
-| color code d = 11 | 0.001 | uniform | 2.7e-6 ± 19 % |  | `ladder`, 203 s, 4 processes | `ladder` 3.7e-6 ± 27 %; `stratified` 3.6e-6 ± 59 %; Stim 4.6e-6 ± 33 % |
-| bicycle code [[72,12,6]] | 0.001 | uniform | 1.22e-4 ± 5 % |  | Monte Carlo, 27 s | `ladder` 1.14e-4 ± 2.7 %; `splitting` 1.12e-4 ± 6.9 %; Stim 1.17e-4 ± 3.6 % |
-| bicycle code [[72,12,6]] | 0.001 | SD6 | 2.06e-4 ± 5 % |  | Monte Carlo, 16 s | `ladder` 1.89e-4 ± 6.3 %; `splitting` 2.5e-4 ± 11 %; Stim 1.91e-4 ± 2.9 % |
-| bicycle code [[72,12,6]] | 0.001 | SI1000 | 4.39e-4 ± 5 % |  | Monte Carlo, 11 s | `ladder` 4.49e-4 ± 7.2 %; `splitting` 4.4e-4 ± 10 %; Stim 4.71e-4 ± 2.1 % |
-| bicycle code [[144,12,12]] | 0.002 | uniform | 6.0e-6 ± 11 % |  | `ladder`, 200 s, 4 processes | `splitting` 9.3e-6 ± 47 %; `stratified` 4.7e-6 ± 31 %; Stim 6.5e-6 ± 16 % |
-| bicycle code [[144,12,12]] | 0.002 | SD6 | 1.50e-5 ± 8.4 % |  | `ladder`, 199 s, 4 processes | `ladder` 1.6e-5 ± 10 %; `splitting` 1.7e-5 ± 43 %; Stim 1.3e-5 ± 12 % |
-| bicycle code [[144,12,12]] | 0.002 | SI1000 | 9.28e-5 ± 7 % |  | Monte Carlo, 210 s, 4 processes | `ladder` 7.9e-5 ± 11 %; `splitting` 8.2e-5 ± 24 %; Stim 8.46e-5 ± 6.1 % |
-| bicycle code [[144,12,12]] | 0.001 | uniform | 3.8e-8 ± 23 % |  | `ladder`, 200 s, 4 processes | `ladder` 3.6e-8 ± 26 % |
-| bicycle code [[144,12,12]] | 0.001 | SD6 | 9.1e-8 ± 18 % |  | `ladder`, 180 s, 4 processes | `ladder` 9.2e-8 ± 21 % |
-| bicycle code [[144,12,12]] | 0.001 | SI1000 | 3.8e-7 ± 22 % |  | `ladder`, 194 s, 4 processes | `ladder` 4.0e-7 ± 19 % |
-| bicycle code [[288,12,18]] | 0.005 | uniform | 1.94e-3 ± 7.8 % |  | Monte Carlo, 213 s, 4 processes |  |
-| bicycle code [[288,12,18]] | 0.004 | uniform | 4.3e-5 ± 50 % |  | Monte Carlo, 207 s, 4 processes |  |
-| bicycle code [[288,12,18]] | 0.003 | uniform | below 1.9e-05 |  | Monte Carlo, 206 s, 4 processes |  |
-| product code [[450,32,8]] | 0.001 | uniform | 7.9e-6 ± 19 % |  | Monte Carlo, 208 s, 4 processes |  |
+| color code d = 11 | 0.001 | uniform | 3.4e-6 ± 20 % |  | `ladder`, 200 s, 4 processes | `splitting` 4.7e-6 ± 46 %; `stratified` 1.7e-6 ± 54 %; Stim 4.1e-6 ± 34 % |
+| bicycle code [[72,12,6]] | 0.001 | uniform | 1.22e-4 ± 5 % |  | Monte Carlo, 25 s | `ladder` 1.20e-4 ± 3.4 %; `splitting` 1.17e-4 ± 6.1 %; Stim 1.16e-4 ± 3.4 % |
+| bicycle code [[72,12,6]] | 0.001 | SD6 | 2.06e-4 ± 5 % |  | Monte Carlo, 17 s | `ladder` 1.98e-4 ± 6.6 %; `splitting` 1.8e-4 ± 15 %; Stim 1.98e-4 ± 2.7 % |
+| bicycle code [[72,12,6]] | 0.001 | SI1000 | 4.42e-4 ± 5 % |  | Monte Carlo, 12 s | `ladder` 4.58e-4 ± 4.4 %; `splitting` 4.3e-4 ± 12 %; Stim 4.53e-4 ± 2 % |
+| bicycle code [[144,12,12]] | 0.002 | uniform | 2.2e-6 ± 17 % |  | `ladder`, 199 s, 4 processes | `splitting` 3.1e-6 ± 50 %; `stratified` 2.2e-6 ± 35 %; Stim 2.4e-6 ± 33 % |
+| bicycle code [[144,12,12]] | 0.002 | SD6 | 8.6e-6 ± 11 % |  | `ladder`, 200 s, 4 processes | `splitting` 7.5e-6 ± 27 %; `stratified` 6.0e-6 ± 24 %; Stim 7.8e-6 ± 19 % |
+| bicycle code [[144,12,12]] | 0.002 | SI1000 | 4.9e-5 ± 11 % |  | `stratified`, 196 s, 4 processes | `ladder` 4.5e-5 ± 13 %; `splitting` 3.3e-5 ± 21 %; Stim 4.3e-5 ± 10 % |
+| bicycle code [[144,12,12]] | 0.001 | uniform | 1.8e-8 ± 24 % |  | `ladder`, 207 s, 4 processes | `splitting` below 6.0e-8; `stratified` below 6.4e-7 |
+| bicycle code [[144,12,12]] | 0.001 | SD6 | 5.0e-8 ± 38 % |  | `ladder`, 832 s, 4 processes | `splitting` below 4.8e-7; `stratified` below 8.1e-7 |
+| bicycle code [[144,12,12]] | 0.001 | SI1000 | 1.9e-7 ± 20 % |  | `ladder`, 199 s, 4 processes | `splitting` 8.3e-8 ± 55 %; `stratified` 1.7e-7, between 1.9e-8 and 9.2e-7 |
+| bicycle code [[288,12,18]] | 0.005 | uniform | 8.5e-4 ± 13 % |  | Monte Carlo, 206 s, 4 processes |  |
+| bicycle code [[288,12,18]] | 0.004 | uniform | 1.7e-5 ± 34 % |  | Monte Carlo, 1220 s, 4 processes |  |
+| bicycle code [[288,12,18]] | 0.003 | uniform | below 2.4e-5 |  | Monte Carlo, 206 s, 4 processes |  |
+| product code [[450,32,8]] | 0.001 | uniform | 7.5e-6 ± 21 % |  | Monte Carlo, 209 s, 4 processes |  |
 
 (± is the standard error. The LER at p / 10 comes from the same run and belongs to the decoder that was made for p. "Other methods" are
-independent runs of up to 250 s with four processes, or 60 s on one thread. Times on one thread are CPU times, those with four processes are
+independent runs of up to 250 s with four processes, or 60 s on one thread. Two rows had more time: [[144,12,12]] with SD6 at p = 0.001,
+where 200 s give 49 %, and [[288,12,18]] at p = 0.004. Times on one thread are CPU times, those with four processes are
 times by the clock on a busy computer. The preparation of the circuit is not in them: 3 s for d = 17, 12 s for d = 25, and 1 s for the
 bicycle codes.)
 
@@ -88,17 +90,17 @@ bicycle codes.)
   from many more kinds of chains: a minute gives 4 to 7 % there.
 * The *distance* of the surface code decides less about the time than one may think: from d = 17 to 25 the rate falls by a factor of
   10,000 (uniform noise), and the time of `min_weight` on one thread for the same precision grows from 11 s to 75 s, most of it for its tables.
-* For bicycle codes the time goes into the decoder. The shots that decide about a rare failure have many faults: one with 100 faults takes 4
-  ms for [[144,12,12]], an ordinary one 0.04 ms. So 200 s give 7 to 11 % at p = 0.002, and 18 to 23 % at p = 0.001.
+* For bicycle codes the time goes into the decoder. The shots that decide about a rare failure have many faults: one with 100 faults takes 7
+  ms for [[144,12,12]], an ordinary one 0.04 ms. So 200 s give 11 to 17 % at p = 0.002, and 20 to 50 % at p = 0.001.
 
 **More rounds than the distance.** The surface code with d = 11 (uniform noise, p = 0.001) has the rates 6.2e-7, 1.60e-6 and 3.27e-6 with
 22, 55 and 110 rounds, ± 1 % after a minute each on one thread. Every further round adds 3.0e-8, so two short runs tell what a long one
 would give. For d = 17 it is 2.1e-11 for a round (6.9e-10, 1.39e-9 and 2.2e-9 with 34, 68 and 100 rounds). This is the way to very long
 circuits, too: beyond about 120 rounds of d = 17 the tables of `min_weight` need more than 1.5 GB, so it refuses, and the `ladder` wants 1.3
-hours for 200 rounds. [[72,12,6]] with 100 rounds has 2.9e-3 ± 8 % after a minute (SD6, p = 0.001).
+hours for 200 rounds. [[72,12,6]] with 100 rounds has 3.5e-3 ± 8 % after a minute (SD6, p = 0.001).
 
 **The largest circuits that we tried.** The largest product code is [[625,25]] with 8 rounds
-(SD6, p = 0.001): between 1.9e-5 and 1.8e-4 after a minute, by Monte Carlo. The largest one that BP+OSD has decoded is [[756,16,34]] with 90
+(SD6, p = 0.001): between 1.3e-4 and 4.3e-4 after a minute, by Monte Carlo. The largest one that BP+OSD has decoded is [[756,16,34]] with 90
 rounds and the detectors of both kinds: 68,040 detectors, 2.8 million kinds of faults, 80 s of preparation, 2.9 GB. A shot at p = 0.001 has
 670 faults there and takes 1.6 s, so this shows that it runs, and no more.
 
@@ -384,9 +386,9 @@ possible):
 | surface 25, uniform, 0.001 |  | 52 s (21 %) |  |
 | color 7, uniform, 0.001 | 3 s (useless) |  | 7 s (60 %) |
 | color 9, uniform, 0.001 | 22 s (31 %) |  | 30 s (67 %) |
-| [[72,12,6]], SD6, 0.001 | 2 s (41 %) |  | 5 s (38 %) |
-| [[90,8,10]], SD6, 0.001 | 27 s (useless) |  | 28 s (useless) |
-| [[144,12,12]], SD6, 0.001 | 94 s (useless) |  | 134 s |
+| [[72,12,6]], SD6, 0.001 | 2 s (41 %) |  | 6 s (34 %) |
+| [[90,8,10]], SD6, 0.001 | 28 s (30 %) |  | 28 s (87 %) |
+| [[144,12,12]], SD6, 0.001 | 178 s (51 %) |  | 240 s |
 | [[450,32,8]], uniform, 0.003 | 15 min |  | 175 s |
 
 Half the error takes four times as long, as always. `min_weight` counts the chains of faults that just suffice for a failure. This works
@@ -395,17 +397,18 @@ only with PyMatching, and there it is the best method for low rates.
 **Kinds of failure that nobody has met.** A run counts the kinds of failure that it meets. For PyMatching, theory tells how few faults can
 fail. For BP+OSD there is no such proof, and no sampling method can exclude that some rare set of two or three faults is decoded wrongly.
 The answer then says how much that could be, for example "nothing excludes failures with fewer faults than those that were met (5 or more):
-at noise scale 1 they could add up to 1.8e-06, which is not in the interval" ([[144,12,12]], SD6, p = 0.001).
+at noise scale 1 they could add up to 1.2e-06, which is not in the interval" ([[144,12,12]], SD6, p = 0.001).
 
 For the bicycle codes we looked for such sets with a test of its own, which is not in the package. It decodes sets of faults that hang
 together because they have common detectors (SD6, p = 0.001, detectors of one kind). All sets with one and two faults were tried, and
-those with three faults of [[90,8,10]]; the others are random:
+those with three faults of [[72,12,6]] and [[90,8,10]]. The others are random: they grow from one fault by a neighbour of any of their faults,
+again and again:
 
 | Code | 1 fault | 2 faults | 3 faults | 4 faults | 5 faults |
 |---|---|---|---|---|---|
-| [[72,12,6]] | 0 of 2,232 fail | 0 of 110,700 | 0.7 % | 2 % | 5 % |
-| [[90,8,10]] | 0 of 4,590 | 0 of 235,755 | 213 of 19,872,180 | 90 of 1,000,000 | 741 of 1,000,000 |
-| [[144,12,12]] | 0 of 8,784 | 0 of 455,112 | 0 of 3,600,000 | 0 of 1,500,000 | 6 of 1,500,000 |
+| [[72,12,6]] | 0 of 2,232 fail | 0 of 110,700 | 15,530 of 9,094,176 | 3,386 of 250,000 | 10,843 of 250,000 |
+| [[90,8,10]] | 0 of 4,590 | 0 of 235,755 | 213 of 19,872,180 | 87 of 250,000 | 398 of 250,000 |
+| [[144,12,12]] | 0 of 8,784 | 0 of 455,112 | 0 of 1,000,000 | 0 of 1,000,000 | 1 of 1,000,000 |
 
 So for [[144,12,12]] nothing speaks for failures with fewer than five faults. The 213 sets of [[90,8,10]] add at most 2 % to its logical error
 rate at p = 0.001, but they decide it at p = 0.0001: alone they give 1.7e-11 there, and the `ladder` finds 2.4e-11 (7.8e-12 to 7.8e-11). A
@@ -422,7 +425,7 @@ the same samples: `answer.at(0.1)`.
 ## All results
 
 Made with `python benchmark/scale.py`. The front door ran with its defaults, so it ended when the standard error was 5 %, or after 60 s on
-one thread ("x 4": 200 s with four processes, 250 s for the surface codes). Times on one thread are CPU times, those with four processes are
+one thread ("x 4": 200 s with four processes, 250 s for the surface codes, and more for two of the bicycle codes). Times on one thread are CPU times, those with four processes are
 times by the clock. The preparation of the circuit is not in them.
 
 The last column compares the value with other runs of the same circuit: one or two methods that the front door did not use, and Monte Carlo
@@ -436,10 +439,13 @@ noise but SD6. The functions in `NOISE` of `benchmark/scale.py` say what the noi
 the same file gives the experiment of a row. "Circuits of this repository" are files of the folder `stimprograms` with uniform depolarizing
 noise (`SIDNoiseModel`). They have three rounds or more for every unit of the distance, and one observable.
 
-Of the 209 comparisons without brackets 95 % are within 1.96 standard errors, and their mean is +0.05. The largest is +2.8.
+Of the 209 comparisons without brackets 94 % are within 1.96 standard errors, and their mean is +0.17. The largest is +2.9. The two or three
+comparisons of a row are not independent: if its first value is high, all of them are.
 
-* The +2.8 belong to the color code with a rate of its own for every place. This is chance: 130 answers of the front door with other seeds
-  are 1.004 ± 0.020 times the rate of Stim on average, and 94 % of their intervals contain this average.
+* The +2.9 belong to the color code with a rate of its own for every place. This is chance: 130 answers of the front door with other seeds
+  are 1.004 ± 0.020 times the rate of Stim on average, and 94 % of their intervals contain this average. The same noise gives +2.8 for
+  [[98,18,4]]. There 611 answers with other seeds are 0.999 ± 0.002 times the rate that 27 million shots found, and 94 % of the intervals
+  contain it.
 * An earlier run of the front door for [[98,18,4]] with code capacity noise was 3.4 standard errors below Stim. With 100 other seeds it gave
   1.004 ± 0.005 times the rate that two million shots of each sampler found (3.33e-2 and 3.34e-2, ± 0.4 %), and 97 of the 100 intervals
   contained that rate.
@@ -507,42 +513,42 @@ Of the 209 comparisons without brackets 95 % are within 1.96 standard errors, an
 
 | circuit, noise, p | LER | 95 % interval | method | time | memory | other methods |
 |---|---|---|---|---|---|---|
-| color 5, uniform, 0.003 | 0.00999 | 0.0091 to 0.011 | monte carlo | 1 s | 98 MB | ladder -0.1, splitting -0.4, Stim -0.3 |
-| color 5, uniform, 0.001 | 0.000635 | 0.00058 to 0.0007 | monte carlo | 3 s | 99 MB | ladder -0.0, splitting +0.3, Stim -0.4 |
-| color 7, uniform, 0.003 | 0.00516 | 0.0047 to 0.0057 | monte carlo | 11 s | 102 MB | ladder +0.5, splitting -0.6, Stim -0.0 |
-| color 7, uniform, 0.001 | 0.000108 | 9.5e-05 to 0.00013 | stratified | 58 s | 104 MB | ladder +0.2, splitting -1.5, Stim -0.0 |
-| color 9, uniform, 0.003 | 0.00282 | 0.0026 to 0.0031 | monte carlo | 60 s | 108 MB | ladder -1.1, splitting +0.0, Stim +1.5 |
-| color 9, uniform, 0.001 | 2.6e-05 | 1.3e-05 to 6.9e-05 | ladder | 60 s | 109 MB | splitting (+0.7), stratified (+0.7), Stim (+0.8) |
-| color 11, uniform, 0.003 | 0.00141 | 0.0011 to 0.0018 | monte carlo | 60 s | 123 MB | splitting +1.1, stratified +2.1, Stim +0.3 |
-| color 11, uniform, 0.001 | 2.68e-06 | 2e-06 to 4.2e-06 | ladder | 203 s x 4 | 221 MB | ladder (-1.0), stratified (-0.4), Stim (-1.3) |
-| color 7, SI1000, 0.001 | 0.000274 | 0.00025 to 0.00032 | ladder | 59 s | 104 MB | splitting -0.5, stratified -0.5, Stim -1.5 |
-| [[72,12,6]], uniform, 0.001 | 0.000122 | 0.00011 to 0.00013 | monte carlo | 27 s | 134 MB | ladder +1.2, splitting +0.8, Stim +0.6 |
-| [[72,12,6]], SD6, 0.001 | 0.000206 | 0.00019 to 0.00023 | monte carlo | 16 s | 122 MB | ladder +1.0, splitting -1.9, Stim +1.3 |
-| [[72,12,6]], SI1000, 0.001 | 0.000439 | 0.0004 to 0.00048 | monte carlo | 11 s | 114 MB | ladder -0.3, splitting -0.1, Stim -1.3 |
-| [[90,8,10]], uniform, 0.001 | 2.02e-06 | 3e-07 to 8.8e-06 | ladder | 59 s | 107 MB | splitting (+0.2), stratified (-0.4) |
-| [[90,8,10]], SD6, 0.001 | 2.33e-06 | 1.7e-06 to 3.6e-06 | ladder | 58 s | 106 MB | splitting (-0.5), stratified (+1.7) |
-| [[90,8,10]], SI1000, 0.001 | 8.92e-06 | 4.3e-06 to 2.4e-05 | ladder | 59 s | 107 MB | splitting (+1.2), stratified (+1.2), Stim (+0.9) |
-| [[108,8,10]], uniform, 0.001 | 1.18e-06 | 4.9e-07 to 3.2e-06 | ladder | 59 s | 109 MB | splitting (+0.8), stratified (+1.1) |
-| [[108,8,10]], SD6, 0.001 | 5.99e-07 | 3.2e-07 to 1.3e-06 | ladder | 60 s | 108 MB | splitting (+0.1), stratified (+0.7) |
-| [[108,8,10]], SI1000, 0.001 | 2.2e-06 | 6.7e-07 to 7e-06 | ladder | 59 s | 109 MB | splitting (-0.0), stratified (-0.6) |
-| [[144,12,12]], uniform, 0.001 | 3.83e-08 | 2.7e-08 to 6.6e-08 | ladder | 200 s x 4 | 204 MB | ladder (+0.2) |
-| [[144,12,12]], SD6, 0.001 | 9.13e-08 | 6.7e-08 to 1.4e-07 | ladder | 180 s x 4 | 289 MB | ladder -0.0 |
-| [[144,12,12]], SI1000, 0.001 | 3.76e-07 | 2.7e-07 to 6.5e-07 | ladder | 194 s x 4 | 386 MB | ladder (-0.2) |
-| [[144,12,12]], uniform, 0.002 | 6.05e-06 | 5.1e-06 to 7.8e-06 | ladder | 200 s x 4 | 203 MB | splitting (-0.9), stratified (+0.8), Stim -0.4 |
-| [[144,12,12]], SD6, 0.002 | 1.5e-05 | 1.3e-05 to 1.8e-05 | ladder | 199 s x 4 | 201 MB | ladder -0.5, splitting (-0.3), Stim +1.2 |
-| [[144,12,12]], SI1000, 0.002 | 9.28e-05 | 8.1e-05 to 0.00011 | monte carlo | 210 s x 4 | 569 MB | ladder +1.1, splitting +0.4, Stim +1.0 |
-| [[288,12,18]], uniform, 0.005 | 0.00194 | 0.0017 to 0.0023 | monte carlo | 213 s x 4 | 650 MB |  |
-| [[288,12,18]], uniform, 0.004 | 4.29e-05 | 1.4e-05 to 0.0001 | monte carlo | 207 s x 4 | 664 MB |  |
-| [[288,12,18]], uniform, 0.003 | 0 | 0 to 1.9e-05 | monte carlo | 206 s x 4 | 657 MB |  |
-| [[98,18,4]], uniform, 0.003 | 0.0608 | 0.055 to 0.067 | monte carlo | 0 s | 100 MB | ladder -0.7, splitting -0.8, Stim -0.4 |
-| [[98,18,4]], uniform, 0.001 | 0.00608 | 0.0055 to 0.0067 | monte carlo | 0 s | 102 MB | ladder +1.3, splitting -0.0, Stim +1.4 |
-| [[450,32,8]], uniform, 0.003 | 0.00139 | 0.001 to 0.0018 | monte carlo | 60 s | 128 MB |  |
-| [[450,32,8]], uniform, 0.001 | 7.93e-06 | 5.3e-06 to 1.1e-05 | monte carlo | 208 s x 4 | 719 MB |  |
-| [[72,12,6]] XZ, SD6, 0.001 | 2.1e-05 | 6.8e-06 to 4.9e-05 | monte carlo | 60 s | 128 MB | ladder (+0.1) |
-| [[72,12,6]] XZ, SI1000, 0.001 | 0.00023 | 0.00016 to 0.00032 | monte carlo | 60 s | 129 MB | splitting (-0.0), Stim -0.2 |
-| [[144,12,12]] XZ, SD6, 0.001 | 0 | 0 to 2.2e-05 | monte carlo | 207 s x 4 | 775 MB |  |
-| [[144,12,12]] XZ, SI1000, 0.001 | 0 | 0 to 3.1e-05 | monte carlo | 209 s x 4 | 795 MB |  |
-| [[98,18,4]] XZ, uniform, 0.001 | 0.00241 | 0.0022 to 0.0027 | monte carlo | 31 s | 124 MB | splitting +0.8, Stim +2.4 |
+| color 5, uniform, 0.003 | 0.0101 | 0.0091 to 0.011 | monte carlo | 1 s | 110 MB | ladder +0.0, splitting -0.1, Stim +0.8 |
+| color 5, uniform, 0.001 | 0.000651 | 0.00059 to 0.00072 | monte carlo | 3 s | 111 MB | ladder -0.1, splitting +0.3, Stim +0.2 |
+| color 7, uniform, 0.003 | 0.00517 | 0.0047 to 0.0057 | monte carlo | 12 s | 115 MB | ladder +0.1, splitting +0.9, Stim +0.1 |
+| color 7, uniform, 0.001 | 0.000117 | 0.0001 to 0.00013 | monte carlo | 60 s | 116 MB | ladder +0.7, splitting +0.8, Stim +0.8 |
+| color 9, uniform, 0.003 | 0.00287 | 0.0026 to 0.0032 | monte carlo | 60 s | 121 MB | ladder +0.3, splitting +0.3, Stim +0.8 |
+| color 9, uniform, 0.001 | 1.73e-05 | 1.1e-05 to 3.3e-05 | ladder | 60 s | 125 MB | splitting (-0.9), stratified (+0.3), Stim (+0.4) |
+| color 11, uniform, 0.003 | 0.00137 | 0.0011 to 0.0017 | monte carlo | 60 s | 135 MB | splitting (-0.6), stratified +2.0, Stim +1.0 |
+| color 11, uniform, 0.001 | 3.43e-06 | 2.5e-06 to 5.4e-06 | ladder | 200 s x 4 | 240 MB | splitting (-0.6), stratified (+1.2), Stim (-0.4) |
+| color 7, SI1000, 0.001 | 0.000276 | 0.00025 to 0.00031 | monte carlo | 60 s | 118 MB | ladder -0.4, splitting +0.2, Stim +1.8 |
+| [[72,12,6]], uniform, 0.001 | 0.000122 | 0.00011 to 0.00013 | monte carlo | 25 s | 145 MB | ladder +0.3, splitting +0.5, Stim +0.8 |
+| [[72,12,6]], SD6, 0.001 | 0.000206 | 0.00019 to 0.00023 | monte carlo | 17 s | 137 MB | ladder +0.4, splitting +0.5, Stim +0.7 |
+| [[72,12,6]], SI1000, 0.001 | 0.000442 | 0.0004 to 0.00049 | monte carlo | 12 s | 123 MB | ladder -0.6, splitting +0.2, Stim -0.5 |
+| [[90,8,10]], uniform, 0.001 | 2.1e-06 | 9.7e-08 to 1.1e-05 | ladder | 58 s | 120 MB | splitting (+0.6), stratified (+0.3) |
+| [[90,8,10]], SD6, 0.001 | 2.38e-06 | 1.7e-06 to 3.7e-06 | ladder | 58 s | 119 MB | splitting (+0.8), stratified (-0.1) |
+| [[90,8,10]], SI1000, 0.001 | 9.17e-06 | 4.3e-06 to 2.5e-05 | ladder | 59 s | 119 MB | splitting (+1.2), stratified (+0.2), Stim (+0.9) |
+| [[108,8,10]], uniform, 0.001 | 5.67e-07 | 1.2e-07 to 2.1e-06 | ladder | 59 s | 121 MB | splitting (+0.9), stratified (+0.6) |
+| [[108,8,10]], SD6, 0.001 | 6.15e-07 | 3.2e-07 to 1.4e-06 | ladder | 59 s | 121 MB | splitting (-0.0), stratified (-1.2) |
+| [[108,8,10]], SI1000, 0.001 | 8.51e-06 | 3.8e-09 to 5.7e-05 | ladder | 59 s | 122 MB | splitting (+0.7), stratified (+0.3), Stim (+0.2) |
+| [[144,12,12]], uniform, 0.001 | 1.81e-08 | 1.2e-08 to 3.1e-08 | ladder | 207 s x 4 | 211 MB | splitting (+0.8), stratified (+0.1) |
+| [[144,12,12]], SD6, 0.001 | 4.96e-08 | 2.8e-08 to 1.3e-07 | ladder | 832 s x 4 | 231 MB | splitting (+0.4), stratified (-0.3) |
+| [[144,12,12]], SI1000, 0.001 | 1.92e-07 | 1.4e-07 to 2.9e-07 | ladder | 199 s x 4 | 208 MB | splitting (+1.4), stratified (+0.1) |
+| [[144,12,12]], uniform, 0.002 | 2.21e-06 | 1.7e-06 to 3.4e-06 | ladder | 199 s x 4 | 389 MB | splitting (-0.6), stratified (+0.1), Stim (-0.2) |
+| [[144,12,12]], SD6, 0.002 | 8.63e-06 | 7.3e-06 to 1.1e-05 | ladder | 200 s x 4 | 206 MB | splitting +0.4, stratified +1.4, Stim +0.5 |
+| [[144,12,12]], SI1000, 0.002 | 4.92e-05 | 4e-05 to 6.1e-05 | stratified | 196 s x 4 | 492 MB | ladder +0.5, splitting +1.5, Stim +0.9 |
+| [[288,12,18]], uniform, 0.005 | 0.000851 | 0.00065 to 0.0011 | monte carlo | 206 s x 4 | 693 MB |  |
+| [[288,12,18]], uniform, 0.004 | 1.7e-05 | 8.2e-06 to 3.1e-05 | monte carlo | 1220 s x 4 | 832 MB |  |
+| [[288,12,18]], uniform, 0.003 | 0 | 0 to 2.4e-05 | monte carlo | 206 s x 4 | 679 MB |  |
+| [[98,18,4]], uniform, 0.003 | 0.0608 | 0.055 to 0.067 | monte carlo | 0 s | 113 MB | ladder -0.7, splitting -0.8, Stim -0.6 |
+| [[98,18,4]], uniform, 0.001 | 0.00623 | 0.0057 to 0.0069 | monte carlo | 0 s | 114 MB | ladder +1.8, splitting +1.2, Stim +1.4 |
+| [[450,32,8]], uniform, 0.003 | 0.00159 | 0.0012 to 0.0021 | monte carlo | 60 s | 146 MB |  |
+| [[450,32,8]], uniform, 0.001 | 7.51e-06 | 4.8e-06 to 1.1e-05 | monte carlo | 209 s x 4 | 716 MB |  |
+| [[72,12,6]] XZ, SD6, 0.001 | 2.08e-05 | 5.7e-06 to 5.3e-05 | monte carlo | 60 s | 141 MB | stratified (-0.1) |
+| [[72,12,6]] XZ, SI1000, 0.001 | 0.000232 | 0.00016 to 0.00033 | monte carlo | 60 s | 139 MB | splitting (-0.1), stratified -0.6, Stim +1.2 |
+| [[144,12,12]] XZ, SD6, 0.001 | 0 | 0 to 2.1e-05 | monte carlo | 209 s x 4 | 807 MB |  |
+| [[144,12,12]] XZ, SI1000, 0.001 | 0 | 0 to 3.3e-05 | monte carlo | 208 s x 4 | 822 MB |  |
+| [[98,18,4]] XZ, uniform, 0.001 | 0.00243 | 0.0022 to 0.0027 | monte carlo | 37 s | 137 MB | ladder +0.2, splitting -0.0, Stim +2.2 |
 
 ### Other kinds of noise
 
@@ -550,39 +556,39 @@ Of the 209 comparisons without brackets 95 % are within 1.96 standard errors, an
 |---|---|---|---|---|---|---|
 | surface 7, phenomenological, 0.01 | 0.000582 | 0.00053 to 0.00064 | monte carlo | 3 s | 112 MB | Stim +1.0 |
 | toric 6, phenomenological, 0.01 | 0.000542 | 0.00049 to 0.0006 | monte carlo | 4 s | 109 MB | Stim -0.6 |
-| color 5, phenomenological, 0.01 | 0.00394 | 0.0036 to 0.0043 | monte carlo | 1 s | 97 MB | ladder -0.7, splitting -0.5, Stim -0.8 |
-| [[72,12,6]], phenomenological, 0.01 | 0.00241 | 0.0022 to 0.0027 | monte carlo | 1 s | 104 MB | ladder -1.3, splitting -1.2, Stim -1.6 |
-| [[98,18,4]], phenomenological, 0.01 | 0.0528 | 0.048 to 0.058 | monte carlo | 0 s | 100 MB | ladder +0.2, splitting +0.2, Stim +0.1 |
+| color 5, phenomenological, 0.01 | 0.00388 | 0.0035 to 0.0043 | monte carlo | 1 s | 110 MB | ladder -1.0, splitting -0.6, Stim -0.9 |
+| [[72,12,6]], phenomenological, 0.01 | 0.00246 | 0.0022 to 0.0027 | monte carlo | 1 s | 117 MB | ladder -1.2, splitting +0.0, Stim -0.3 |
+| [[98,18,4]], phenomenological, 0.01 | 0.0536 | 0.049 to 0.059 | monte carlo | 0 s | 113 MB | ladder +0.4, splitting +0.6, Stim +0.5 |
 | surface 7, code capacity, 0.02 | 0.000119 | 0.00011 to 0.00013 | monte carlo | 2 s | 110 MB | Stim -1.4 |
 | toric 6, code capacity, 0.02 | 0.000457 | 0.00041 to 0.0005 | monte carlo | 1 s | 103 MB | Stim +1.5 |
-| color 5, code capacity, 0.02 | 0.000625 | 0.00062 to 0.00062 | exact | 0 s | 100 MB | ladder -0.7, splitting -0.7, Stim -0.8 |
-| [[72,12,6]], code capacity, 0.02 | 0.00244 | 0.0022 to 0.0027 | monte carlo | 0 s | 106 MB | ladder +0.2, splitting +0.0, Stim -0.1 |
-| [[98,18,4]], code capacity, 0.02 | 0.0315 | 0.029 to 0.035 | monte carlo | 0 s | 103 MB | ladder -1.1, splitting -1.2, Stim -1.3 |
+| color 5, code capacity, 0.02 | 0.000625 | 0.00062 to 0.00062 | exact | 0 s | 113 MB | ladder +1.1, splitting +0.7, Stim +0.4 |
+| [[72,12,6]], code capacity, 0.02 | 0.00243 | 0.0022 to 0.0027 | monte carlo | 0 s | 118 MB | ladder +0.1, splitting +0.2, Stim -0.2 |
+| [[98,18,4]], code capacity, 0.02 | 0.0299 | 0.027 to 0.033 | monte carlo | 0 s | 116 MB | ladder -2.1, splitting -2.1, Stim -2.2 |
 | surface 7, biased, 0.002 | 0.000816 | 0.00074 to 0.0009 | monte carlo | 2 s | 111 MB | Stim +0.0 |
 | toric 6, biased, 0.002 | 0.000571 | 0.00052 to 0.00063 | monte carlo | 4 s | 109 MB | Stim +1.4 |
-| color 5, biased, 0.002 | 0.00435 | 0.0039 to 0.0048 | monte carlo | 1 s | 98 MB | ladder +1.5, splitting +1.8, Stim +1.3 |
-| [[72,12,6]], biased, 0.002 | 0.00381 | 0.0035 to 0.0042 | monte carlo | 2 s | 102 MB | ladder +1.3, splitting +0.2, Stim +1.0 |
-| [[98,18,4]], biased, 0.002 | 0.0386 | 0.035 to 0.043 | monte carlo | 0 s | 100 MB | ladder -1.8, splitting -1.9, Stim -2.3 |
+| color 5, biased, 0.002 | 0.00429 | 0.0039 to 0.0047 | monte carlo | 1 s | 111 MB | ladder +1.2, splitting +1.2, Stim +1.3 |
+| [[72,12,6]], biased, 0.002 | 0.0038 | 0.0035 to 0.0042 | monte carlo | 2 s | 115 MB | ladder +1.0, splitting +0.9, Stim +1.0 |
+| [[98,18,4]], biased, 0.002 | 0.0397 | 0.036 to 0.044 | monte carlo | 0 s | 113 MB | ladder -1.5, splitting -1.7, Stim -1.5 |
 | surface 7, own rates, 0.001 | 6.3e-05 | 5.7e-05 to 7e-05 | min weight | 5 s | 118 MB | Stim -0.4 |
 | toric 6, own rates, 0.001 | 4.28e-05 | 3.9e-05 to 4.8e-05 | min weight | 13 s | 873 MB | Stim +1.9 |
-| color 5, own rates, 0.001 | 0.00128 | 0.0012 to 0.0014 | monte carlo | 2 s | 98 MB | ladder +2.8, splitting +1.5, Stim +2.5 |
-| [[72,12,6]], own rates, 0.001 | 0.000274 | 0.00025 to 0.0003 | monte carlo | 18 s | 119 MB | ladder -0.8, splitting +0.3, Stim -0.7 |
-| [[98,18,4]], own rates, 0.001 | 0.0106 | 0.0096 to 0.012 | monte carlo | 0 s | 103 MB | ladder +2.2, splitting +1.9, Stim +1.6 |
+| color 5, own rates, 0.001 | 0.00129 | 0.0012 to 0.0014 | monte carlo | 2 s | 111 MB | ladder +2.9, splitting +2.5, Stim +2.6 |
+| [[72,12,6]], own rates, 0.001 | 0.000277 | 0.00025 to 0.00031 | monte carlo | 17 s | 131 MB | ladder -0.5, splitting -0.4, Stim -0.9 |
+| [[98,18,4]], own rates, 0.001 | 0.0109 | 0.0099 to 0.012 | monte carlo | 0 s | 115 MB | ladder +2.7, splitting +2.3, Stim +2.8 |
 | surface 7, crosstalk, 0.001 | 2.56e-05 | 2.3e-05 to 3.2e-05 | ladder | 8 s | 107 MB | ladder +0.6, splitting +1.1, Stim +0.6 |
 | toric 6, crosstalk, 0.001 | 4.92e-05 | 4.5e-05 to 5.4e-05 | monte carlo | 22 s | 145 MB | Stim +0.8 |
-| color 5, crosstalk, 0.001 | 0.00147 | 0.0013 to 0.0016 | monte carlo | 1 s | 98 MB | ladder +0.4, splitting -0.2, Stim +0.1 |
-| [[72,12,6]], crosstalk, 0.001 | 0.00016 | 0.00015 to 0.00018 | monte carlo | 36 s | 131 MB | splitting +0.5, stratified -0.0, Stim -0.4 |
-| [[98,18,4]], crosstalk, 0.001 | 0.00625 | 0.0057 to 0.0069 | monte carlo | 1 s | 103 MB | ladder -0.7, splitting -0.1, Stim -0.9 |
+| color 5, crosstalk, 0.001 | 0.00144 | 0.0013 to 0.0016 | monte carlo | 2 s | 111 MB | ladder +0.1, splitting +0.4, Stim +0.2 |
+| [[72,12,6]], crosstalk, 0.001 | 0.00016 | 0.00015 to 0.00018 | monte carlo | 38 s | 139 MB | ladder +0.0, splitting +0.1, Stim -0.3 |
+| [[98,18,4]], crosstalk, 0.001 | 0.00625 | 0.0057 to 0.0069 | monte carlo | 1 s | 117 MB | ladder -0.5, splitting -0.4, Stim +0.0 |
 | surface 7, erasure, 0.02 | 0.000491 | 0.00045 to 0.00054 | monte carlo | 38 s | 124 MB | Stim +0.0 |
 | toric 6, erasure, 0.02 | 0.000299 | 0.00027 to 0.00033 | monte carlo | 42 s | 128 MB | Stim -0.1 |
-| color 5, erasure, 0.02 | 0.00479 | 0.0043 to 0.0053 | monte carlo | 3 s | 99 MB | ladder -2.3, splitting -0.5, Stim -1.8 |
-| [[72,12,6]], erasure, 0.02 | 0.00136 | 0.0012 to 0.0015 | monte carlo | 13 s | 111 MB | ladder +0.9, splitting -1.4, Stim +0.1 |
-| [[98,18,4]], erasure, 0.02 | 0.0258 | 0.023 to 0.028 | monte carlo | 1 s | 102 MB | ladder +2.2, splitting +1.3, Stim +1.8 |
+| color 5, erasure, 0.02 | 0.00475 | 0.0043 to 0.0052 | monte carlo | 3 s | 111 MB | ladder -0.6, splitting -0.6, Stim -1.4 |
+| [[72,12,6]], erasure, 0.02 | 0.00136 | 0.0012 to 0.0015 | monte carlo | 13 s | 123 MB | ladder +0.4, splitting +0.2, Stim +0.4 |
+| [[98,18,4]], erasure, 0.02 | 0.0258 | 0.023 to 0.028 | monte carlo | 1 s | 115 MB | ladder +1.9, splitting +1.8, Stim +1.4 |
 | surface 7, leakage, 0.001 | 0.000178 | 0.00016 to 0.0002 | monte carlo | 7 s | 159 MB | monte carlo -0.2 |
 | toric 6, leakage, 0.001 | 0.000252 | 0.00023 to 0.00028 | monte carlo | 9 s | 146 MB | monte carlo -0.2 |
-| color 5, leakage, 0.001 | 0.00162 | 0.0015 to 0.0018 | monte carlo | 2 s | 99 MB | ladder +0.3, splitting +0.6, monte carlo +0.4 |
-| [[72,12,6]], leakage, 0.001 | 0.00765 | 0.0069 to 0.0084 | monte carlo | 2 s | 116 MB | ladder +0.4, splitting -0.3, monte carlo +1.0 |
-| [[98,18,4]], leakage, 0.001 | 0.0212 | 0.019 to 0.023 | monte carlo | 0 s | 114 MB | ladder +1.0, splitting +0.8, monte carlo +1.2 |
+| color 5, leakage, 0.001 | 0.00158 | 0.0014 to 0.0017 | monte carlo | 2 s | 112 MB | ladder -0.2, splitting +0.0, monte carlo +0.1 |
+| [[72,12,6]], leakage, 0.001 | 0.00755 | 0.0068 to 0.0083 | monte carlo | 2 s | 128 MB | ladder +0.6, splitting +0.3, monte carlo +0.2 |
+| [[98,18,4]], leakage, 0.001 | 0.0209 | 0.019 to 0.023 | monte carlo | 1 s | 127 MB | ladder +1.2, splitting -0.5, monte carlo +1.0 |
 | pairs 7, EM3, 0.01 | 0.000281 | 0.00025 to 0.00031 | monte carlo | 1 s | 101 MB | Stim +0.4 |
 | pairs 7, EM3, 0.001 | 1.37e-06 | 1.3e-06 to 1.6e-06 | stratified | 3 s | 101 MB | Stim -1.8 |
 
@@ -591,7 +597,7 @@ Of the 209 comparisons without brackets 95 % are within 1.96 standard errors, an
 | circuit, noise, p | LER | 95 % interval | method | time | memory | other methods |
 |---|---|---|---|---|---|---|
 | surface 7, SD6, 0.002, correlated matching | 0.000673 | 0.00061 to 0.00074 | monte carlo | 17 s | 113 MB | Stim -0.3 |
-| surface 7, SD6, 0.002, BP+OSD | 0.000477 | 0.00042 to 0.00054 | monte carlo | 60 s | 111 MB | splitting +1.0, stratified +1.7, Stim -0.2 |
+| surface 7, SD6, 0.002, BP+OSD | 0.000499 | 0.00045 to 0.0006 | ladder | 59 s | 118 MB | splitting +1.0, stratified +1.5, Stim -0.1 |
 | surface 7, SD6, 0.002, greedy | 0.0466 | 0.042 to 0.051 | monte carlo | 9 s | 180 MB | ladder -1.3, splitting -1.3 |
 | color 7, uniform, 0.002, BP+LSD | 0.0136 | 0.012 to 0.016 | monte carlo | 60 s | 109 MB | ladder +0.6 |
 | color 7, uniform, 0.002, greedy | 0.046 | 0.042 to 0.051 | monte carlo | 2 s | 145 MB | ladder -1.0, splitting -1.0 |

@@ -230,9 +230,9 @@ standard errors, medians of up to three runs for the automatic answer and the be
 | [[72,12,6]], uniform, 0.001 | 1.26e-04 | 7 % | 7.2 % | 10 % | - | 39 % | - | 7.7 % | monte_carlo | 1.10 | 18 % |
 | [[72,12,6]], SD6, 0.001 | 1.98e-04 | 5.6 % | 5.3 % | 9.1 % | - | 26 % | - | 6.3 % | monte_carlo | 1.19 | 19 % |
 | [[72,12,6]], SI1000, 0.001 | 5.32e-04 | 4.3 % | 5 % | 6.6 % | - | 20 % | - | 4.8 % | monte_carlo | 1.12 | 17 % |
-| [[144,12,12]], uniform, 0.003 | 1.98e-04 | 55 % | 46 % | - | - | - | - | 43 % | monte_carlo | 0.93 | 12 % |
-| [[144,12,12]], SD6, 0.003 | 5.62e-04 | 23 % | 39 % | - | - | - | - | 24 % | monte_carlo | 1.06 | 12 % |
-| [[144,12,12]], SI1000, 0.003 | 2.93e-03 | 13 % | 20 % | - | - | - | - | 13 % | monte_carlo | 1.01 | 12 % |
+| [[144,12,12]], uniform, 0.003 | 1.61e-04 | 55 % | 110 % | - | - | - | - | 66 % | monte_carlo | 1.20 | 12 % |
+| [[144,12,12]], SD6, 0.003 | 3.66e-04 | 40 % | 60 % | - | - | - | - | 48 % | monte_carlo | 1.21 | 6.9 % |
+| [[144,12,12]], SI1000, 0.003 | 1.86e-03 | 22 % | - | - | - | - | - | 25 % | monte_carlo | 1.12 | 14 % |
 | surface 7, SD6, 0.002, correlated matching | 7.12e-04 | 5.9 % | 5.6 % | 7.2 % | - | 25 % | - | 6.2 % | monte_carlo | 1.11 | 20 % |
 | surface 7, erasure, 0.02 | 4.96e-04 | 9 % | 10 % | 13 % | - | 45 % | - | 10 % | monte_carlo | 1.14 | 20 % |
 | surface 7, crosstalk, 0.001 | 2.60e-05 | 8.6 % | 5.2 % | 7.3 % | - | 11 % | 50 % | 6.8 % | stratified, ladder | 1.31 | 25 % |
@@ -242,9 +242,9 @@ standard errors, medians of up to three runs for the automatic answer and the be
 | surface 7 and 5, uniform, 0.001 | 1.50e-04 | 3.6 % | 2.8 % | 2.1 % | 0.12 % | 5.5 % | 9.4 % | 0.15 % | min_weight | 1.24 | 27 % |
 | factory of T states, 0.001 | 3.51e-08 | 55 % | 2 % | 106 % | - | 1.3 % | 98 % | 4 % | stratified | 3.04 | 37 % |
 
-regret: largest 3.04, geometric mean 1.23, over 45 problems
-z of 129 automatic answers: mean +0.01 ± 0.08, standard deviation 0.87, between -1.96 and 1.96 in 98%
-error of the main run / error that the pilots promised: median 0.95, from 0.08 to 1.80, between 1/1.3 and 1.3 in 78% of 127 runs
+regret: largest 3.04, geometric mean 1.24, over 45 problems
+z of 126 automatic answers: mean +0.01 ± 0.08, standard deviation 0.86, between -1.96 and 1.96 in 98%
+error of the main run / error that the pilots promised: median 0.95, from 0.08 to 1.80, between 1/1.3 and 1.3 in 79% of 126 runs
 late by more than 10 % and 2 s: only `splitting` alone, at distance 17 (13 to 22 s instead of 10)
 
 Eight of the 132 single runs with an error bar have a regret above 1.5:

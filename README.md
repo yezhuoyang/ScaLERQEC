@@ -129,11 +129,11 @@ not that of `p=0.001`. The bicycle and product codes have the detectors of this 
 | surface code, d = 25 | uniform | 2.7e-14 | 4 % | `min_weight` | 62 s, 4 processes |
 | | SI1000 | 2.3e-12 | 5.1 % | `min_weight` | 4.2 minutes, 4 processes |
 | surface code, d = 31 | uniform | 2.2e-17 | 3.6 % | `min_weight` | 2.1 minutes, 4 processes |
-| color code, d = 11 | uniform | 2.7e-6 | 19 % | `ladder` | 3.4 minutes, 4 processes |
-| bicycle code [[72,12,6]] | SD6 | 2.1e-4 | 5 % | Monte Carlo | 16 s |
-| bicycle code [[144,12,12]] | SD6 | 9.1e-8 | 18 % | `ladder` | 3 minutes, 4 processes |
-| | SI1000 | 3.8e-7 | 22 % | `ladder` | 3.2 minutes, 4 processes |
-| product code [[450,32,8]] | uniform | 7.9e-6 | 19 % | Monte Carlo | 3.5 minutes, 4 processes |
+| color code, d = 11 | uniform | 3.4e-6 | 20 % | `ladder` | 3.3 minutes, 4 processes |
+| bicycle code [[72,12,6]] | SD6 | 2.1e-4 | 5 % | Monte Carlo | 17 s |
+| bicycle code [[144,12,12]] | uniform | 1.8e-8 | 24 % | `ladder` | 3.5 minutes, 4 processes |
+| | SI1000 | 1.9e-7 | 20 % | `ladder` | 3.3 minutes, 4 processes |
+| product code [[450,32,8]] | uniform | 7.5e-6 | 21 % | Monte Carlo | 3.5 minutes, 4 processes |
 
 With `scales=(1, 0.1)` the same run also gives the rate at a tenth of the noise: 8.0e-28 for the surface code with d = 25 and uniform noise.
 
