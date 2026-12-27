@@ -72,6 +72,7 @@ or `[Refactor]`. All checks must pass, and one maintainer reviews it. If you use
 | `QEPG/engine/` | the sampling engine and the decoder in C++. [Its README](QEPG/engine/README.md) explains the algorithm |
 | `QEPG/src/` | the first C++ core, kept as an independent second implementation for the tests |
 | `verified/` | the Lean proofs. [Its README](verified/README.md) lists the theorems and what they assume |
+| `src/scalerqec/written/` | our decoders as texts, and in `lean/` what is proved about them ([decoders.md](docs/decoders.md)) |
 | `tests/` | the tests, in folders named as the parts of the package |
 | `docs/`, `tutorials/`, `examples/` | the documentation site, the course, and short scripts |
 | `reproductions/` | published logical error rates, measured again |
@@ -81,6 +82,11 @@ or `[Refactor]`. All checks must pass, and one maintainer reviews it. If you use
 
 `QEPG/engine/scaler_kernel.h` and `scaler_gates.h` are printed by Lean. Do not edit them by hand. Change the Lean terms in `verified/core`, prove them again and
 print them, as [verified/README.md](verified/README.md) describes. CI compares the files. Lean itself comes with [elan](https://github.com/leanprover/elan).
+
+### If you change a decoder with a proof, or its Lean files
+
+Run `scalerqec lean --build decoders`, and then `python verified/decoders/records.py`. Lean checks all of them again, and its answers are stored for people
+who do not have Lean. A test fails if they do not belong to the files.
 
 ### If you add a published result
 
