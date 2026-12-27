@@ -20,8 +20,8 @@ from operator import xor
 
 import numpy as np
 import stim
-from claims import Choice, Paper, claimed
-from compare import Item, Ours, Study
+from claims import Paper, claimed
+from compare import Choice, Item, Ours, Study
 
 from scalerqec import Test, codes, logical_error_rate, test
 from scalerqec.feedback import dynamic
@@ -241,17 +241,36 @@ study = Study(
     authors="T. Tansuwannont, B. Pato, K. R. Brown",
     journal="Quantum 7, 1075 (2023)",
     others=1,
-    notes="The paper leaves four things open. The checks that see the errors which count are measured "
-    "last, as in a later paper of the same group, arXiv:2306.12862. If they are measured first, the "
-    "pseudothresholds are 1 to 24 % higher. The other three were chosen after a look at the published "
-    "numbers. (1) Only a flipped logical zero is a failure, as in that later paper. If logical errors "
-    "of both kinds count, the pseudothresholds are 25 to 44 % lower for d = 3 and 5. (2) A syndrome "
-    "that no t errors explain gets the canonical recovery operator of that paper, which is a guess "
-    "here. With the lightest error instead, nothing changes for d = 3, and d = 5 is 22 to 27 % higher. "
-    "(3) The Hadamard gates before the measurements have no errors. With errors, the pseudothresholds "
-    "for d = 5 are 12 to 16 % lower, and the average numbers of rounds do not fit. Not here is d = 9 "
-    "with the rule of Shor: ScaLERQEC finds 1.233(11)e-4, and the paper has 1.19(1)e-4. We do not know "
-    "why.",
+    choices=[
+        Choice(
+            "The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the "
+            "same group.",
+            "They could also be the first ones.",
+            about=["pseudothresholds"],
+        ),
+        Choice(
+            "Only a flipped logical zero is a failure, as in that later paper.",
+            "Logical errors of both kinds could count.",
+            looked=True,
+            about=["pseudothresholds"],
+        ),
+        Choice(
+            "A syndrome that no t errors explain gets the canonical recovery operator of that later paper.",
+            "It could get the lightest error.",
+            looked=True,
+            about=["pseudothresholds"],
+        ),
+        Choice(
+            "The Hadamard gates before the measurements have no errors.",
+            "They could have those of a gate with one qubit.",
+            looked=True,
+            about=["pseudothresholds", "numbers of rounds"],
+        ),
+    ],
+    differs="The pseudothreshold for d = 9 with the rule of Shor is 3 % higher here than in the paper. We do not know why. The "
+    "other eleven agree, also those for d = 9 with the two other rules, which have the same circuit and the same decoder.",
+    errors="The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the "
+    "numbers of rounds, and does not say how many shots were averaged: so 1 % is allowed.",
     items=[
         Item("Pseudothresholds", measure=pseudothreshold, quick={"d": 3, "rule": "adaptive weak"}),
         Item(
@@ -310,38 +329,8 @@ paper = Paper(
     others=0,  # d = 9 with the rule of Shor is among the claims
     about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
     "at which the logical error rate is 2/3·p.",
-    errors="The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the "
-    "numbers of rounds, and does not say how many shots were averaged: so 1 % is allowed.",
-    differs="The pseudothreshold for d = 9 with the rule of Shor is 3 % higher here than in the paper. We do not know why. The "
-    "other eleven agree, also those for d = 9 with the two other rules, which have the same circuit and the same decoder.",
-    choices=[
-        Choice(
-            "The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the "
-            "same group.",
-            "They could also be the first ones.",
-            about=[PSEUDO],
-            tests=[*table("Z_checks_first", [PSEUDO])],
-        ),
-        Choice(
-            "Only a flipped logical zero is a failure, as in that later paper.",
-            "Logical errors of both kinds could count.",
-            looked=True,
-            about=[PSEUDO],
-            tests=[*table("both_errors", [PSEUDO])],
-        ),
-        Choice(
-            "A syndrome that no t errors explain gets the canonical recovery operator of that later paper.",
-            "It could get the lightest error.",
-            looked=True,
-            about=[PSEUDO],
-            tests=[*table("lightest", [PSEUDO])],
-        ),
-        Choice(
-            "The Hadamard gates before the measurements have no errors.",
-            "They could have those of a gate with one qubit.",
-            looked=True,
-            about=[PSEUDO, ROUNDS],
-            tests=[*table("noisy_H")],
-        ),
+    choices=[  # the same, each with tests of the other way
+        choice._replace(tests=[*table(other, choice.about)])
+        for choice, other in zip(study.choices, OTHER)
     ],
 )

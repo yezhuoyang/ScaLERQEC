@@ -22,7 +22,7 @@ Three things are open in the text.
 """
 
 import numpy as np
-from compare import Item, Study
+from compare import Choice, Item, Study
 
 from scalerqec import codes
 
@@ -256,10 +256,23 @@ study = Study(
     authors="P. Panteleev, G. Kalachev",
     journal="Quantum 5, 585 (2021)",
     others=1,
-    notes="Chosen after a look at the numbers: the messages of belief propagation are limited to 50. "
-    "The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code "
-    "with 1024 qubits at p = 0.1. The order in which the checks are updated is open, too: other "
-    "orders than ours change the rates of BP alone by up to 50 %.",
+    choices=[
+        Choice(
+            'We read "min-sum" so that the smaller one of two weights also stands for "one of two errors".',
+            "The exact sum fails about 5 % less often.",
+        ),
+        Choice(
+            "The checks are updated in the order of the matrix, first those of X and then those of Z.",
+            "Other orders change the rates of BP alone by up to 50 %.",
+        ),
+        Choice(
+            "The messages of belief propagation are limited to 50. The paper mentions no limit.",
+            "Without one, BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1. With limits from 5 to "
+            "200 the rate is the same.",
+            looked=True,
+            about=["rates with OSD"],
+        ),
+    ],
     items=[
         Item("BP alone", build=depolarized, decoder=decoder),
         Item("BP-OSD-0", build=depolarized, decoder=decoder),

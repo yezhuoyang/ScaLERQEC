@@ -18,7 +18,7 @@ grow. Here all grow at the same time.
 from itertools import product
 
 import stim
-from compare import Item, Study
+from compare import Choice, Item, Study
 
 # the gate and its data qubit: below, left, right, above
 STEPS = [("CZ", 1, 0), ("CX", 0, -1), ("CX", 0, 1), ("CZ", -1, 0)]
@@ -209,6 +209,13 @@ study = Study(
     authors="Y. Wu, S. Kolkowitz, S. Puri, J. D. Thompson",
     journal="Nat. Commun. 13, 4657 (2022)",
     others=1,
+    choices=[
+        Choice(
+            "All clusters of the union-find decoder grow at the same time.",
+            "The paper does not say in which order they grow. We have no numbers for another order.",
+            looked=None,
+        )
+    ],
     items=[
         Item("Only erasures, d = 5", build=erasure_circuit, decoder=union_find),
         Item("98 % erasures", build=erasure_circuit, decoder=union_find),

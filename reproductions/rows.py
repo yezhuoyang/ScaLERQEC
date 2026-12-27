@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from compare import Ours, compare
+from compare import Choice, Ours, compare
 
 from scalerqec.claims.syntax import WIDTH, Claim, Interval, Values, fraction
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED, Outcome, number
@@ -23,24 +23,6 @@ from scalerqec.rare.estimate import Share
 
 MARK = " *"
 LONG = 48  # a longer source has a line of its own
-
-
-class Choice(NamedTuple):
-    """Something that the paper leaves open.
-
-    Attributes:
-        what: What is done here.
-        other: What could be done instead. If no `tests` measure it, also what this gives.
-        looked: Whether it was chosen after a look at the published numbers.
-        about: Which numbers depend on it, such as "pseudothresholds".
-        tests: Tests of the paper with the other choice, with the same names and claims.
-    """
-
-    what: str
-    other: str
-    looked: bool = False
-    about: Sequence[str] = ()
-    tests: Sequence[Any] = ()
 
 
 class Group(NamedTuple):

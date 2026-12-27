@@ -22,7 +22,7 @@ from itertools import pairwise
 
 import numpy as np
 import stim
-from compare import Item, Ours, Study
+from compare import Choice, Item, Ours, Study
 from pymatching import Matching
 from scipy.sparse import csc_matrix, csr_matrix
 from scipy.stats import beta
@@ -240,8 +240,14 @@ study = Study(
     authors="M. E. Beverland, M. Carroll, A. W. Cross, T. J. Yoder",
     journal="arXiv:2511.15177 (2025)",
     others=5,
-    notes="Chosen after a look at the numbers: the matching of the surface codes has no weights. The "
-    "paper does not say it. With weights, less than half as many sets of few faults fail.",
+    choices=[
+        Choice(
+            "The matching of the surface codes has no weights. The paper does not say it.",
+            "With weights, less than half as many sets of few faults fail.",
+            looked=True,
+            about=["curves of the surface codes"],
+        )
+    ],
     items=[
         Item(
             "Toric codes, bit flips, P(p)",

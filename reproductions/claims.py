@@ -35,11 +35,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import items
-from compare import HERE, Item, Study, call, name_of, script_of
+from compare import HERE, LEFT_OPEN, Choice, Item, Study, call, name_of, script_of
 from rows import (
     Average,
     Case,
-    Choice,
     Group,
     Other,
     Row,
@@ -80,9 +79,10 @@ class Paper(Shown):
         instead_of: The names of those items of the study whose numbers are claims of the tests. The others stay, with the
             results of run.py.
         about: What is tested, and what the numbers are.
-        errors: Which errors the published numbers have, and why some may be farther away.
-        choices: What it leaves open.
-        differs: What does not agree, and what is known about the reason.
+        errors: Which errors the published numbers have, and why some may be farther away. By default that of the study, or
+            what follows from its numbers.
+        choices: What it leaves open. By default those of the study. Here they can have tests.
+        differs: What does not agree, and what is known about the reason. By default that of the study.
         others: So many of the curves and tables that do not agree (`others` of the study) are not among the claims. By default
             all of them.
         code: Gives the code for those of the numbers that it has as arguments, for a picture. A program such as
@@ -109,6 +109,8 @@ class Paper(Shown):
             raise ValueError(f"the study has no item {wrong[0]!r}, only {listed(names)}")
         if self.instead_of and not self.tests:
             raise ValueError(f"{self.instead_of[0]!r} is to be replaced, but there are no tests")
+        for name in ("choices", "differs", "errors"):
+            object.__setattr__(self, name, getattr(self, name) or getattr(self.study, name))
 
     @property
     def rest(self) -> list[Item]:
@@ -211,12 +213,9 @@ class Paper(Shown):
             parts += [[group.head], *tables(some), [*dict.fromkeys(date)]]
         parts += [self.together, [self.differs] * bool(self.differs)]
         parts += [
-            [title, *(f"- {self.instead(c)}" for c in self.choices if c.looked == looked)]
-            for looked, title in (
-                (False, "The paper leaves this open:"),
-                (True, "The paper leaves this open, and we chose after a look at its numbers:"),
-            )
-            if any(c.looked == looked for c in self.choices)
+            [title, *(f"- {self.instead(c)}" for c in self.choices if c.looked is looked)]
+            for looked, title in LEFT_OPEN.items()
+            if any(c.looked is looked for c in self.choices)
         ]
         parts += [[text] for text in self.told]
         if self._from:
@@ -266,16 +265,8 @@ class Paper(Shown):
                 "The reason is not known."
             )
         looked = [c for c in self.choices if c.looked]
-        if looked:
-            kinds = Counter(kind for c in looked for kind in c.about)
-            some = [f"the {k} on {_all_of(n, len(looked))}" for k, n in kinds.items()]
-            some[:1] = [x.replace("the", "The", 1).replace(" on ", " depend on ") for x in some[:1]]
-            text = (
-                f"The paper leaves {_things(len(self.choices))} open. {_all_of(len(looked), len(self.choices)).capitalize()} "
-                f"{'was' if len(looked) == 1 else 'were'} chosen after a look at its numbers, see the end. The words hold for "
-                f"{'this choice' if len(looked) == 1 else 'these choices'}."
-            )
-            yield f"{text} {', '.join(some)}." if some else text
+        if self.choices:
+            yield self._chosen(looked)
         elif self.looked:
             yield (
                 "The paper leaves something open, and we chose after a look at its numbers: the notes of the script below say "
@@ -283,7 +274,7 @@ class Paper(Shown):
             )
         if any(row.marked for row in rows):
             yield "* With another choice it would be REFUTED."
-        if missing := [c for c in looked if not self._measured(c)]:
+        if missing := [c for c in looked if self._measured(c) is False]:
             yield (
                 f"For {len(missing)} of these choices, the other way is not measured yet, or not for all numbers."
             )
@@ -296,6 +287,24 @@ class Paper(Shown):
             ).replace("%", " %")
         if twice := sum(any(case.runs > 1 for case in row.cases) for row in rows):
             yield f"{twice} numbers were measured more than once, and their words allow for it."
+
+    def _chosen(self, looked: Sequence[Choice]) -> str:
+        """How much the paper leaves open, and when it was chosen."""
+        n, unknown = len(self.choices), sum(c.looked is None for c in self.choices)
+        text = f"The paper leaves {_things(n)} open"
+        if looked:
+            text += (
+                f". {_all_of(len(looked), n).capitalize()} {'was' if len(looked) == 1 else 'were'} chosen after a look at its "
+                f"numbers, see the end. The words hold for {'this choice' if len(looked) == 1 else 'these choices'}."
+            )
+        else:
+            text += f", see the end. The words hold for our choice{'s' * (n > 1)}."
+        if unknown:
+            text += f" For {_all_of(unknown, n)}, nobody wrote down whether we chose before or after a look at its numbers."
+        kinds = Counter(kind for c in looked for kind in c.about)
+        some = [f"the {k} on {_all_of(m, len(looked))}" for k, m in kinds.items()]
+        some[:1] = [x.replace("the", "The", 1).replace(" on ", " depend on ") for x in some[:1]]
+        return f"{text} {', '.join(some)}." if some else text
 
     @property
     def _open(self) -> Iterator[str]:
@@ -365,9 +374,11 @@ class Paper(Shown):
                 text += f" {what} is {min(some):.3g} to {max(some):.3g} times that of our way."
         return text
 
-    def _measured(self, choice: Choice) -> bool:
-        """Whether all numbers are known for the other way, too."""
-        return bool(choice.tests) and all(None not in x.found for _, x in self._others(choice))
+    def _measured(self, choice: Choice) -> bool | None:
+        """Whether all numbers are known for the other way, too. None if it has no tests: then its text says what it gives."""
+        if not choice.tests:
+            return None
+        return all(None not in x.found for _, x in self._others(choice))
 
     def _others(self, choice: Choice) -> Iterator[tuple[Row, Other]]:
         for row in self.rows:
@@ -379,7 +390,7 @@ class Paper(Shown):
         module = sys.modules.get(script_of(self.study.paper).stem)
         text = (module and inspect.getdoc(module)) or ""
         parts = [" ".join(part.split()) for part in text.split("\n\n")]
-        return [x for x in (*parts, self.study.notes if self.rest or not self.tests else "") if x]
+        return [x for x in (*parts, self.study.notes) if x]
 
     @property
     def _from(self) -> dict[str, str]:

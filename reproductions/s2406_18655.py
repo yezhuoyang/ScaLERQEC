@@ -22,7 +22,7 @@ from functools import partial
 
 import numpy as np
 import stim
-from compare import Item, Study
+from compare import Choice, Item, Study
 from ldpc import BpLsdDecoder, BpOsdDecoder
 from scipy.sparse import csc_matrix
 
@@ -170,11 +170,16 @@ study = Study(
     title="Localized statistics decoding for quantum low-density parity-check codes",
     authors="T. Hillmann, L. Berent, A. O. Quintavalle, J. Eisert, R. Wille, J. Roffe",
     journal="Nature Communications 16 (2025)",
-    notes="Chosen after a look at the numbers: 30 iterations and the factor 1 for the main figure. The "
-    "paper and its files name several settings. These are the ones of a second file of the authors, "
-    "which has the same rates as the figure. With 4 iterations and the factor 0.625, our rates are "
-    "2.1 times the published ones. For [[882,48,16]], p is the strength of depolarizing noise, as "
-    "in the data file.",
+    choices=[
+        Choice(
+            "The main figure is decoded with 30 iterations and the factor 1. The paper and its files name several settings. "
+            "These are the ones of a second file of the authors, which has the same rates as the figure.",
+            "With 4 iterations and the factor 0.625, our rates are 2.1 times the published ones.",
+            looked=True,
+            about=["numbers of the main figure"],
+        )
+    ],
+    notes="For [[882,48,16]], p is the strength of depolarizing noise, as in the data file.",
     items=[
         Item(
             "Bicycle codes, BP+LSD, main figure",

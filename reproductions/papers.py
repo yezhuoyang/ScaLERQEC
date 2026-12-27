@@ -97,9 +97,13 @@ class Papers(Shown):
                 "more."
             )
         if looked := sum(x.looked for x in self.papers):
+            unknown = sum(
+                not x.looked and any(c.looked is None for c in x.choices) for x in self.papers
+            )
+            more = f" For {unknown} more, nobody wrote down when it was chosen." if unknown else ""
             yield (
                 f"{looked} of the {len(self.papers)} papers leave something open that was chosen after a look at their numbers. "
-                "Their words hold for this choice, and their pages say what it is."
+                f"Their words hold for this choice, and their pages say what it is.{more}"
             )
         yield (
             "If the errors in a paper are right, one of its numbers has a wrong word with a probability of about 0.001. OPEN is no "

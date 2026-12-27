@@ -217,13 +217,17 @@ This table is written by `python reproductions/run.py --report`.
 
 ## Notes
 
-**1904.02703.** Chosen after a look at the numbers: the messages of belief propagation are limited to 50. The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1. The order in which the checks are updated is open, too: other orders than ours change the rates of BP alone by up to 50 %.
+**1904.02703.** The paper leaves this open: We read "min-sum" so that the smaller one of two weights also stands for "one of two errors". The exact sum fails about 5 % less often. The checks are updated in the order of the matrix, first those of X and then those of Z. Other orders change the rates of BP alone by up to 50 %. The paper leaves this open, and we chose after a look at its numbers: The messages of belief propagation are limited to 50. The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1. With limits from 5 to 200 the rate is the same.
 
 **1905.06903.** The logical error rates of the patches are those that the paper assumes.
 
-**2105.13082.** The paper varies the number of neighbours in local matching, which PyMatching no longer has; compared is the limit of many neighbours.
+**2010.09626.** The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers: The preparation and the last measurement of the data qubits have no noise. The paper does not say how an experiment begins and ends. We have no numbers for another way.
+
+**2105.13082.** The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers: With noisy syndromes, the last one is perfect, as in the example notebook of PyMatching 0.4. The paper does not say it. We have no numbers for another end. The paper varies the number of neighbours in local matching, which PyMatching no longer has; compared is the limit of many neighbours.
 
 **2109.14609.** *Hypergraph product codes*: The matrices of the authors are not published. In a test with five random codes [[625,25]], the rates differ by up to 30 %.
+
+**2201.03540.** The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers: All clusters of the union-find decoder grow at the same time. The paper does not say in which order they grow. We have no numbers for another order.
 
 **2203.04948.** Chosen after a look at the numbers: which qubits wait with noise. Here they are the data qubits without a gate, and all data qubits between two rounds. The article does not say it exactly. If ancillas without a gate have this noise, too, 2.5 % more shots fail for d = 5.
 
@@ -231,7 +235,7 @@ This table is written by `python reproductions/run.py --report`.
 
 **2206.12780.** *Pair measurements on pentagons, correlated matching*: The decoder of the paper is not public. PyMatching with correlations uses the same idea, but not the same rules.
 
-**2208.05601.** The paper leaves four things open. The checks that see the errors which count are measured last, as in a later paper of the same group, arXiv:2306.12862. If they are measured first, the pseudothresholds are 1 to 24 % higher. The other three were chosen after a look at the published numbers. (1) Only a flipped logical zero is a failure, as in that later paper. If logical errors of both kinds count, the pseudothresholds are 25 to 44 % lower for d = 3 and 5. (2) A syndrome that no t errors explain gets the canonical recovery operator of that paper, which is a guess here. With the lightest error instead, nothing changes for d = 3, and d = 5 is 22 to 27 % higher. (3) The Hadamard gates before the measurements have no errors. With errors, the pseudothresholds for d = 5 are 12 to 16 % lower, and the average numbers of rounds do not fit. Not here is d = 9 with the rule of Shor: ScaLERQEC finds 1.233(11)e-4, and the paper has 1.19(1)e-4. We do not know why. *Average number of rounds*: The paper gives no errors, and does not say how many shots were averaged.
+**2208.05601.** The paper leaves this open: The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the same group. They could also be the first ones. The paper leaves this open, and we chose after a look at its numbers: Only a flipped logical zero is a failure, as in that later paper. Logical errors of both kinds could count. A syndrome that no t errors explain gets the canonical recovery operator of that later paper. It could get the lightest error. The Hadamard gates before the measurements have no errors. They could have those of a gate with one qubit. The pseudothreshold for d = 9 with the rule of Shor is 3 % higher here than in the paper. We do not know why. The other eleven agree, also those for d = 9 with the two other rules, which have the same circuit and the same decoder. The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the numbers of rounds, and does not say how many shots were averaged: so 1 % is allowed. *Average number of rounds*: The paper gives no errors, and does not say how many shots were averaged.
 
 **2302.02192.** *Square grid*, *Hexagonal grid*: The paper used an internal decoder of Google, matching with correlations. The matching with correlations in PyMatching is another implementation of this idea.
 
@@ -239,7 +243,7 @@ This table is written by `python reproductions/run.py --report`.
 
 **2302.12292.** *Error rate of an injected state*: The correlated matching of the author is not public. That of PyMatching is another version of the same idea, and such decoders differ by about 10 %.
 
-**2305.00784.** The ancillas are reset as in the program of the authors: one that has given 1 is flipped, so a wrong result leaves it in the wrong state. With perfect resets, the three pseudothresholds are 4 to 7 % larger. Two other protocols of the paper, for the code with 7 qubits, are not here. ScaLERQEC finds 3.22e-3 for the one that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks of weight 6, where it has 2.36e-3. In the figure of the paper, the logical error rate of the last one falls about like p at low noise. Ours falls like p^2.
+**2305.00784.** Two other protocols of the paper, for the code with 7 qubits, are not here. ScaLERQEC finds 3.22e-3 for the one that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks of weight 6, where it has 2.36e-3. In the figure of the paper, the logical error rate of the last one falls about like p at low noise. Ours falls like p^2. With perfect resets, the three pseudothresholds are 4 to 7 % larger.
 
 **2308.08648.** *Hypergraph product codes*: The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.
 
@@ -253,20 +257,20 @@ This table is written by `python reproductions/run.py --report`.
 
 **2406.14445.** *Logical error rate against p, basis Z*: BpOsd repeats its search as long as it finds a more likely solution, the package ldpc of the authors does not. On the same 4000 shots, BpOsd had 106 failures and ldpc 132.
 
-**2406.18655.** Chosen after a look at the numbers: 30 iterations and the factor 1 for the main figure. The paper and its files name several settings. These are the ones of a second file of the authors, which has the same rates as the figure. With 4 iterations and the factor 0.625, our rates are 2.1 times the published ones. For [[882,48,16]], p is the strength of depolarizing noise, as in the data file.
+**2406.18655.** The paper leaves this open, and we chose after a look at its numbers: The main figure is decoded with 30 iterations and the factor 1. The paper and its files name several settings. These are the ones of a second file of the authors, which has the same rates as the figure. With 4 iterations and the factor 0.625, our rates are 2.1 times the published ones. For [[882,48,16]], p is the strength of depolarizing noise, as in the data file.
 
-**2406.19151.** The paper does not state the settings of its decoder; ours are those of arXiv:2308.07915. Chosen after a look at the numbers: the pseudo-threshold is the p at which the logical error rate is p. Another usual definition compares with the rate of k qubits without a code, and gives larger values.
+**2406.19151.** The paper leaves this open: The decoder has the settings of arXiv:2308.07915, whose method the authors follow. The paper does not state them. The paper leaves this open, and we chose after a look at its numbers: The pseudo-threshold is the p at which the logical error rate is p. Another usual definition compares with the rate of k qubits without a code, and gives larger values.
 
-**2503.10988.** Chosen after a look at the numbers: the settings of BP+OSD, which the paper does not state. They are the defaults of the package stimbposd, and reproduce another figure of the paper. Other settings give 0.8 to 2.5 times the rates of that figure.
+**2503.10988.** The paper leaves this open, and we chose after a look at its numbers: The settings of BP+OSD, which the paper does not state, are the defaults of the package stimbposd. They reproduce another figure of the paper. Other settings give 0.8 to 2.5 times the rates of that figure.
 
-**2505.23567.** Decoded as in arXiv:2505.13599, whose authors have published these numbers.
+**2505.23567.** These are not the numbers of the paper itself, whose decoder is not public. The authors of arXiv:2505.13599 have decoded its circuits with matching for each observable alone, and published the numbers of failures.
 
 **2510.06159.** Chosen after a look at the numbers: preparations and measurements are noisy, and only the X checks are decoded. The paper leaves both open. Without this noise, the toric codes of the same paper would fail half as often. With the Z checks, too, the rates would be half of the published ones at low noise. The decoder is another one than in the paper, BP+OSD.
 
-**2511.15177.** Chosen after a look at the numbers: the matching of the surface codes has no weights. The paper does not say it. With weights, less than half as many sets of few faults fail. *Surface codes, circuit noise, P(p)*, *Surface codes, circuit noise, f(w)*: The paper counts slightly more faults in the circuit, 16556 instead of 16464 for d = 6. And without weights, many corrections are equally good: another order of the faults alone changes f(3) by up to 9 %. *Sets of d/2 faults that cannot be corrected*: The paper counts slightly more faults in the circuit of the surface code, 16556 instead of 16464 for d = 6.
+**2511.15177.** The paper leaves this open, and we chose after a look at its numbers: The matching of the surface codes has no weights. The paper does not say it. With weights, less than half as many sets of few faults fail. *Surface codes, circuit noise, P(p)*, *Surface codes, circuit noise, f(w)*: The paper counts slightly more faults in the circuit, 16556 instead of 16464 for d = 6. And without weights, many corrections are equally good: another order of the faults alone changes f(3) by up to 9 %. *Sets of d/2 faults that cannot be corrected*: The paper counts slightly more faults in the circuit of the surface code, 16556 instead of 16464 for d = 6.
 
-**2604.21472.** Chosen after a look at the numbers: an injection is discarded if a detector of its two rounds fires, but not for those of the last measurement. If these count, too, the share of the shots that are kept is smaller than published.
+**2604.21472.** The paper leaves this open, and we chose after a look at its numbers: An injection is discarded if a detector of its two rounds fires, but not for those of the last measurement. If these count, too, the share of the shots that are kept is smaller than published.
 
-**2609.18922.** The published values are exact, so the whole error is ours.
+**2609.18922.** The published values are exact, so the whole error is ours. No interval fits into an exact number: so each one alone stays OPEN, however close ours is.
 
 **quant-ph/0207088.** The authors choose at random among matchings of equal weight, and PyMatching by a rule of its own. The published rates agree with this rule. If small random changes of the weights choose instead, 5 % fewer shots fail for L = 8 and 11 % fewer for L = 20.

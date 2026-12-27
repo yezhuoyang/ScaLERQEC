@@ -19,7 +19,7 @@ import items  # noqa: E402
 import papers  # noqa: E402
 import run  # noqa: E402
 from claims import Paper, claimed  # noqa: E402
-from compare import Item, Ours, Study  # noqa: E402
+from compare import Choice, Item, Ours, Study  # noqa: E402
 
 from scalerqec import codes, test  # noqa: E402
 from scalerqec.claims.syntax import Interval, read_claims  # noqa: E402
@@ -192,6 +192,33 @@ def test_old_results_have_no_date(study, folder):
     paper = Paper(study)
     assert paper.rows[0].cases[0].when.startswith("2026-12-26 or before, ScaLERQEC")
     assert re.match(r"Measured 2026-12-26 or before to 20\d\d-\d\d-\d\d, ScaLERQEC", paper.measured)
+
+
+def test_a_study_says_what_was_chosen(folder):
+    """Its choices, its differences and its errors are on the page and in the documentation, without a `Paper` of its own."""
+    ways = [
+        Choice("The coins are round.", "They could be square."),
+        Choice("They are thrown twice.", "We have no numbers for another way.", None),
+    ]
+    more = dict(differs="Two of them are bent.", errors="Nobody knows.", notes="They are old.")
+    some = [(Item("A table", measure=threshold), TABLE[:1], "Text", near(TABLE[:1]))]
+    study = study_of(folder, some, choices=ways, **more)
+    text = " ".join(str(Paper(study)).split())
+    for part in (
+        "The paper leaves 2 things open, see the end. The words hold for our choices. For 1 of them, nobody wrote down",
+        "The paper leaves this open: - The coins are round. They could be square.",
+        "before or after a look at its numbers: - They are thrown twice. We have no numbers for",
+        "Two of them are bent.",
+        "Nobody knows.",
+        "They are old.",
+    ):
+        assert part in text
+    assert study.said.startswith("The paper leaves this open: The coins are round. They could be")
+    assert study.said.endswith("Two of them are bent. Nobody knows. They are old.")
+    assert [x["looked"] for x in Paper(study).to_dict()["choices"]] == [False, None]
+    after = study_of(folder, some, "2401.00001", choices=[ways[0]._replace(looked=True)])
+    both = str(papers.Papers([Paper(study), Paper(after)]))
+    assert "For 1 more, nobody wrote down when it was chosen." in " ".join(both.split())
 
 
 def test_an_open_number_that_is_a_whole_table(folder):

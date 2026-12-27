@@ -19,7 +19,7 @@ gives the same information.
 
 from pathlib import Path
 
-from compare import Item, Ours, Study
+from compare import Choice, Item, Ours, Study
 
 from scalerqec import codes, threshold
 
@@ -76,6 +76,13 @@ study = Study(
     title="PyMatching: A Python package for decoding quantum codes with minimum-weight perfect matching",
     authors="O. Higgott",
     journal="ACM Trans. Quantum Comput. 3, 16 (2022)",
+    choices=[
+        Choice(
+            "With noisy syndromes, the last one is perfect, as in the example notebook of PyMatching 0.4.",
+            "The paper does not say it. We have no numbers for another end.",
+            looked=None,
+        )
+    ],
     items=[
         Item("Failures, perfect syndromes", build=perfect_syndromes),
         Item("Failures, noisy syndromes", build=noisy_syndromes),

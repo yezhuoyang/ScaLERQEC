@@ -101,8 +101,8 @@ def page(studies: dict[str, Study]) -> str:
             if item.why:
                 reasons.setdefault(item.why.strip(), []).append(item.name)
         text = [f"*{'*, *'.join(names)}*: {why}" for why, names in reasons.items()]
-        if study.notes or text:
-            notes.append(f"**{paper}.** {' '.join([study.notes.strip(), *text]).strip()}\n")
+        if study.said or text:
+            notes.append(f"**{paper}.** {' '.join([study.said, *text]).strip()}\n")
     table = [
         "| paper | curve or table | points | published values | ours / published, with 95 % "
         "interval | verdict |",

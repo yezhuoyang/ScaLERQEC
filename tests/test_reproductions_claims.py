@@ -102,9 +102,7 @@ def test_the_page_of_a_paper(paper):
         "The paper leaves 3 things open. 2 of them were chosen after a look at its numbers, see the end. The words hold for "
         "these choices. The coins depend on both, the codes on 1 of them. * With another choice it would be REFUTED."
     ) in page
-    assert (
-        "For 1 of these choices, the other way is not measured yet, or not for all numbers." in page
-    )
+    assert "the other way is not measured yet" not in page
     assert "For 1 of the 4 numbers the published error is above 10 %" in page
     assert "test Coin (p : ℝ) ≔ coin(p); the noise is written in the circuit" in lines
     rows = cells(paper.page)
@@ -129,7 +127,7 @@ def test_the_numbers_of_the_page(paper):
     """What the page with plots shows, a program can read as well."""
     before = json.loads(paper.to_json())
     assert [x["ours"] for x in before["rows"]] == ["not measured"] * 4 and not before["averages"]
-    assert "For 2 of these choices, the other way" in before["limits"][-2]
+    assert "For 1 of these choices, the other way" in before["limits"][-2]
     paper.measure(90, seed=3, workers=1, only="Coin")
     data = json.loads(paper.to_json())
     assert data["title"] == "Coins" and data["counts"] == paper.counts
@@ -156,7 +154,7 @@ def test_the_numbers_of_the_page(paper):
     (average,) = data["averages"]
     assert (average["count"], average["rest"]["count"]) == (3, 2)
     assert average["text"] == paper.together[0]
-    assert [x["measured"] for x in data["choices"]] == [False, True, False]
+    assert [x["measured"] for x in data["choices"]] == [None, True, None]
 
 
 def test_a_page_of_claims_of_every_kind(paper):

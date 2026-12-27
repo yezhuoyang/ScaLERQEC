@@ -12,7 +12,7 @@ from functools import partial
 
 import numpy as np
 import stim
-from compare import Item, Study
+from compare import Choice, Item, Study
 from ldpc import BpOsdDecoder
 from s2406_18655 import FromLdpc
 
@@ -109,9 +109,14 @@ study = Study(
     authors="L. Aghababaie Beni, O. Higgott, N. Shutty",
     journal="arXiv:2503.10988 (2025)",
     others=1,
-    notes="Chosen after a look at the numbers: the settings of BP+OSD, which the paper does not state. "
-    "They are the defaults of the package stimbposd, and reproduce another figure of the paper. "
-    "Other settings give 0.8 to 2.5 times the rates of that figure.",
+    choices=[
+        Choice(
+            "The settings of BP+OSD, which the paper does not state, are the defaults of the package stimbposd. They reproduce "
+            "another figure of the paper.",
+            "Other settings give 0.8 to 2.5 times the rates of that figure.",
+            looked=True,
+        )
+    ],
     items=[
         Item("Bicycle codes, BP+OSD", build=bicycle_memory, decoder=bp_osd),
     ],

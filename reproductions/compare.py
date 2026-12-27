@@ -34,7 +34,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from scipy import stats
@@ -93,6 +93,32 @@ class Item:
             raise ValueError(f"{self.name}: a tolerance is at most 0.25 and needs a reason")
 
 
+class Choice(NamedTuple):
+    """Something that a paper leaves open.
+
+    Attributes:
+        what: What is done here.
+        other: What could be done instead. If no `tests` measure it, also what this gives.
+        looked: Whether it was chosen after a look at the published numbers. None if nobody has written it down.
+        about: Which numbers depend on it, such as "pseudothresholds".
+        tests: Tests of the paper with the other choice, with the same names and claims.
+    """
+
+    what: str
+    other: str
+    looked: bool | None = False
+    about: Sequence[str] = ()
+    tests: Sequence[Any] = ()
+
+
+# above the choices, for each value of `looked`
+LEFT_OPEN = {
+    False: "The paper leaves this open:",
+    True: "The paper leaves this open, and we chose after a look at its numbers:",
+    None: "The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers:",
+}
+
+
 @dataclass(frozen=True)
 class Study:
     """One paper."""
@@ -102,8 +128,20 @@ class Study:
     authors: str
     journal: str
     items: Sequence[Item]
-    notes: str = ""  # for the page in the documentation, also choices after a look at the numbers
+    notes: str = ""  # what else a reader has to know
     others: int = 0  # so many other comparisons with this paper do not agree so far
+    choices: Sequence[Choice] = ()  # what the paper leaves open
+    differs: str = ""  # what does not agree, and what is known about the reason
+    errors: str = ""  # which errors the published numbers have, if the intervals do not say it
+
+    @property
+    def said(self) -> str:
+        """The choices, the differences, the errors and the notes as one text."""
+        parts = []
+        for looked, title in LEFT_OPEN.items():
+            some = [f"{c.what} {c.other}" for c in self.choices if c.looked is looked]
+            parts += [title, *some] if some else []
+        return " ".join(x for x in (*parts, self.differs, self.errors, self.notes) if x)
 
     def published(self) -> dict[str, dict[str, Any]]:
         """The items of published/<paper>.json by name: {"source": ..., "points": [...]}."""
