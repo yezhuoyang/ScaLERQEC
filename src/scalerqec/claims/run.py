@@ -346,7 +346,9 @@ class Test(Shown):
         wanted, where = claim.crosses, claim.at
 
         def ratio(x: float, part: float, **more: Any) -> tuple[float, float]:
-            """The logarithm of the ratio, and its standard error."""
+            """The logarithm of the ratio, and its standard error. Without a failure, it is an upper limit, and the error is
+            infinite.
+            """
             here = {where: numeral(float(np.exp(x)))}
             one = Test._of(self.tree.filled(here, ()), self.names, self.options)
             e = one.experiment(options["workers"])
@@ -357,24 +359,31 @@ class Test(Shown):
             a, goal = self.answer, float(fraction(filled(wanted, here)))
             shots.append(a.shots)
             if not a.ler:
-                return -np.inf, np.inf
+                return float(np.log(a.high / goal)), np.inf
             return float(np.log(a.ler / goal)), float(
                 np.log(a.high / max(a.low, a.ler / 100))
             ) / 3.92
 
         shots: list[int] = []
         quick = {"rel_err": 0.1, "check": False}
-        x, slope = float(np.log(float(fraction(claim.value)))), 1.0
+        x, slope, part = float(np.log(float(fraction(claim.value)))), 1.0, 0.05
         at, now = x, np.inf
         for _ in range(SEARCH):
-            before, (new, _) = now, ratio(x, 0.05, **quick)
-            if np.isfinite([new, before]).all() and abs(x - at) > 0.05:
+            before, (new, error) = now, ratio(x, part, **quick)
+            if new >= 0 and error == np.inf:  # no failure, and the time was too short to say more
+                part = min(2 * part, 0.4)
+                continue
+            if np.isfinite(before) and abs(x - at) > 0.05:
                 slope = float(np.clip((new - before) / (x - at), 0.3, 30))
             at, now = x, new
             x = float(min(x - np.clip(now / slope, -1.5, 1.5), -1e-9))
             if abs(now) < 0.2:
                 break
         else:
+            if now == np.inf:
+                raise ValueError(
+                    f"no failure was seen at {where} = {np.exp(x):.3g}: take more seconds"
+                )
             raise ValueError(
                 f"no {where} with {claim.of} = {wanted} was found near {claim.value}: at {where} = {np.exp(at):.3g} "
                 f"their ratio is {np.exp(now):.3g}"

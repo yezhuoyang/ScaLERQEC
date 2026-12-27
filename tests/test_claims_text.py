@@ -3,6 +3,7 @@
 import gc
 import re
 import weakref
+from dataclasses import replace
 from fractions import Fraction
 
 import numpy as np
@@ -462,7 +463,8 @@ def test_the_place_where_two_curves_meet():
     )
     assert "p = 0.0112" in family.outcomes[0].why
     family.measure(seconds=30, method="monte_carlo", rel_err=0.03)
-    assert covers(case.found[name], truth) and 0.02 < np.log(case.found[name].high / truth) < 0.5
+    found = case.found[name]
+    assert covers(found, truth) and 0.02 < np.log(found.high / found) < 0.5
     assert [x.word for x in family.outcomes] == [OPEN, REFUTED, REFUTED]
     review = " ".join(str(family.review).split())
     assert f"{name} ≈ 0.01" in review and "The last rate on the way there, at p = 0.01" in review
@@ -512,6 +514,35 @@ def test_no_such_place():
     always = Test("Always (p : Real)", never, claims="P[fail] = p/10 at p = 1/100 +- 1% by measure")
     with pytest.raises(ValueError, match="does not grow surely faster than p/10 near p = 0.01"):
         always.measure(seconds=5)
+
+
+def test_a_search_without_failures(monkeypatch):
+    """A run without a failure gives only an upper limit. If the rate that is wanted is above it, the search goes on from
+    there, and else the next run gets more time.
+    """
+    runs, rate = [], Test._rate
+
+    def without(self, *args, seconds, **options):
+        answer = rate(self, *args, seconds=seconds, **options)
+        runs.append(seconds)
+        high = limit(seconds, answer.ler)
+        return answer if high is None else replace(answer, ler=0.0, low=0.0, high=high)
+
+    def near(p):
+        claim = f"P[fail] = 2/3*p at p = {p} +- 1% by measure"
+        family = Test("Bits (p : Real)", repetition(3), SD6NoiseModel, claims=claim)
+        return family.measure(seconds=10).cases[0].found["p where ℙ[fail] = 2/3·p"]
+
+    limit = lambda seconds, ler: None
+    truth = near(0.01)
+    monkeypatch.setattr(Test, "_rate", without)
+    limit = lambda seconds, ler: None if seconds >= 1 else 0.5
+    assert near(0.01) == pytest.approx(truth) and runs[:2] == [0.5, 1]
+    limit = lambda seconds, ler: None if ler > 0.001 else 0.001
+    assert near(0.002) == pytest.approx(truth)
+    limit = lambda seconds, ler: 0.5
+    with pytest.raises(ValueError, match="no failure was seen at p = 0.01: take more seconds"):
+        near(0.01)
 
 
 @dynamic(most=3)
