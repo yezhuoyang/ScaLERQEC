@@ -34,10 +34,10 @@ Memory
 5. A failure is     a wrong value of the observable after the correction. Nobody has proved that this is what the
                     program is for
 6. ℙ[accept]        = 1: nothing is discarded
-7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27,
-                    ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.8·10⁻⁶ (5.0 to 12.2). Checked by the ladder: ≈
-                    9.6·10⁻⁶ (8.0 to 11.7). Checked by min_weight: ≈ 8.2·10⁻⁶ (7.1 to 9.5). Checked by Monte Carlo
-                    at 5.34 times the noise: ≈ 1.01·10⁻³ (0.88 to 1.16)
+7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27
+                    04:37, ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.7·10⁻⁶ (4.9 to 12.0). Checked by the ladder:
+                    ≈ 9.6·10⁻⁶ (8.0 to 11.7). Checked by min_weight: ≈ 7.7·10⁻⁶ (6.6 to 9.0). Checked by Monte Carlo
+                    at 5.56 times the noise: ≈ 1.12·10⁻³ (0.98 to 1.29)
 8. The claims       ℙ[fail] ≤ 10⁻⁵ by measure   CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
                     A claim is decided with the 99.9 % interval. Those shown here are of 95 %
 Proved in Lean      the formulas for the rates of the noise; the law of the shots, and the C code of the inner loops
@@ -72,12 +72,14 @@ measurement is enough for this claim. Without it, only a proof is, and the claim
 
 ```python
 print(test.claim("P[fail] <= 5e-6 by measure"))
-print(test.claim("P[fail] <= 8.5e-6 by measure"))
+print(test.claim("P[fail] <= 9e-6 by measure"))
 ```
 ```text
 ℙ[fail] ≤ 5·10⁻⁶ by measure   REFUTED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
-ℙ[fail] ≤ 8.5·10⁻⁶ by measure   OPEN: ≈ 8.5·10⁻⁶ (7.7 to 9.4). This does not decide it: a longer run can
+ℙ[fail] ≤ 9·10⁻⁶ by measure   OPEN: ≈ 8.5·10⁻⁶ (7.7 to 9.4). The interval that decides is wider, (7.2 to 10.0): about 10 times more shots can decide it
 ```
+
+An OPEN claim says how many more shots it needs. If these are very many, the limit is close to the true value.
 
 `assert test.confirmed` is a line for a test suite: all claims are CONFIRMED.
 
@@ -145,10 +147,13 @@ such as `within 1 %` for a paper that gives no errors, or for another version of
 ```
 
 Now two measurements are compared, that of the paper and yours. The claim is CONFIRMED if your interval is within the error of the paper, and REFUTED if the two are farther apart than both
-errors together explain. It does not say who is right: the circuits can differ, too. For this, the error of the paper is made as wide as yours: from 95 % to 99.9 % or more. If it is OPEN, the text says whether a longer run can decide it, or the number in the
-paper is not exact enough.
+errors together explain. It does not say who is right: the circuits can differ, too. For this, the error of the paper is made as wide as yours: from 95 % to 99.9 % or more. If it is OPEN, the text says how many
+more shots can decide it, or that the number in the paper is not exact enough.
+
+A paper with few failures has no `±`, because its interval is longer above. Then write the interval: `P[fail] = 3e-5 (0.62e-5 to 8.77e-5) for d = 3 by paper [Fig. 1]` is what 3 failures in 100,000 shots say.
 
 `python reproductions/claims.py 2208.05601` shows a whole paper in this way: the 72 numbers of its Table I, what ScaLERQEC finds, and what the paper leaves open.
+`python reproductions/papers.py --show` opens the pages of all papers that ScaLERQEC measures again.
 
 ## When a claim gets its word
 

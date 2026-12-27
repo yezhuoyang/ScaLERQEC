@@ -12,7 +12,7 @@ from scipy import special, stats
 from scalerqec import Program, SD6NoiseModel, SI1000NoiseModel, Test, codes, dynamic
 from scalerqec.claims import CONFIRMED, OPEN, REFUTED, SURE
 from scalerqec.claims.review import PROVED
-from scalerqec.claims.syntax import check, read_claims
+from scalerqec.claims.syntax import FAIL, check, read_claims
 from scalerqec.claims.words import judged, number, surely
 from scalerqec.decoding import Decoder
 from scalerqec.language import LanguageError
@@ -280,12 +280,21 @@ def test_measured_again(test, memory):
         answer = test.measure(seconds=20, method="monte_carlo", rel_err=0.02, seed=run).answer
         assert test.runs == run and covers(answer, truth)
         assert words(test)[1:] == [CONFIRMED, OPEN, REFUTED]
-        assert "This does not decide it: a longer run can" in test.outcomes[2].why
+        assert "times more shots can decide it" in test.outcomes[2].why
         review = rows(test)
         assert f"Monte Carlo: {answer.shots:,} shots, seed {run}, 20" in review["ℙ[fail]"]
         levels += re.findall(r"with the ([\d.]+) % interval", review["The claims"])
         assert ("This is run 2" in review["The claims"]) == (run == 2)
     assert levels == ["99.9", "99.97"]
+
+
+def test_numbers_from_a_file(test):
+    """Nobody has the answer any more, as with the published results: the review still says all that it knows."""
+    test.found, test.how = {FAIL: Share(0.01, 0.009, 0.011)}, {FAIL: "Monte Carlo, 4,000 shots"}
+    review = rows(test)
+    assert review["ℙ[fail]"] == "≈ 0.0100 (0.0090 to 0.0110), Monte Carlo, 4,000 shots"
+    assert review["Only tested"] == "the whole way to the numbers, which are from a file"
+    assert review["Proved in Lean"] == "nothing about this way to the number"
 
 
 @pytest.mark.parametrize(

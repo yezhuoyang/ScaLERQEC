@@ -9,8 +9,6 @@ Only Z errors and X checks count here, so P(p) is about half of the rate for bot
 The faults of a circuit are counted in units of p/15, the probability of one of the 15 errors of a
 CNOT gate: the wrong result of a measurement counts as 15 faults, and a Z or Y error of an idle
 qubit as five. All decoders are made for p = 0.001, whatever the noise is, as the main text says.
-For the surface codes, the matching has no weights. The paper does not say this, but the spectra
-tell the two apart: with weights, matching fails less than half as often for few faults.
 
 `logical_error_rate` counts fault events, of which two can be the same fault. So the spectra are
 sampled here, with w different faults.
@@ -22,7 +20,7 @@ from itertools import pairwise
 
 import numpy as np
 import stim
-from compare import Item, Ours, Study
+from compare import Choice, Item, Ours, Study
 from pymatching import Matching
 from scipy.sparse import csc_matrix, csr_matrix
 from scipy.stats import beta
@@ -109,7 +107,13 @@ def matching(model):
 
 def for_prior(build, kind):
     """The decoder for the noise p = 0.001, instead of one for the noise that is simulated."""
-    return lambda code, d: partial(_for_prior, build, kind, code, d)
+
+    def decoder(code, d):
+        return partial(_for_prior, build, kind, code, d)
+
+    decoder.__name__ = kind.__name__
+    decoder.__doc__ = f"{kind.__doc__} It is made for p = 0.001, whatever noise is simulated."
+    return decoder
 
 
 def _for_prior(build, kind, code, d, simulated):
@@ -240,8 +244,14 @@ study = Study(
     authors="M. E. Beverland, M. Carroll, A. W. Cross, T. J. Yoder",
     journal="arXiv:2511.15177 (2025)",
     others=5,
-    notes="Chosen after a look at the numbers: the matching of the surface codes has no weights. The "
-    "paper does not say it. With weights, less than half as many sets of few faults fail.",
+    choices=[
+        Choice(
+            "The matching of the surface codes has no weights. The paper does not say it, but the spectra tell the two apart.",
+            "With weights, less than half as many sets of few faults fail.",
+            looked=True,
+            about=["curves of the surface codes"],
+        )
+    ],
     items=[
         Item(
             "Toric codes, bit flips, P(p)",

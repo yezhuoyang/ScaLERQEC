@@ -8,7 +8,7 @@ of X are measured with Hadamard gates on the ancillas, which fail, too.
 
 import numpy as np
 import stim
-from compare import Item, Ours, Study
+from compare import Choice, Item, Ours, Study
 
 from scalerqec import Program, codes, logical_error_rate
 
@@ -177,9 +177,14 @@ study = Study(
     authors="X. Fang, M. Wang, Y. Wu, S. Prabhu, D. Tullsen, N. R. Miniskar, F. Mueller, T. Humble, Y. Ding",
     journal="arXiv (2026)",
     others=2,
-    notes="Chosen after a look at the numbers: an injection is discarded if a detector of its two "
-    "rounds fires, but not for those of the last measurement. If these count, too, the share of "
-    "the shots that are kept is smaller than published.",
+    choices=[
+        Choice(
+            "An injection is discarded if a detector of its two rounds fires, but not for those of the last measurement.",
+            "If these count, too, the share of the shots that are kept is smaller than published.",
+            looked=True,
+            about=["numbers of the injection"],
+        )
+    ],
     items=[
         Item("Memory of the surface code that is not rotated", build=memory, decoder="pymatching"),
         Item("Injection with post-selection", measure=injected),

@@ -285,7 +285,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results come out again.** [1,675 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. Not every curve of these papers agrees yet, and the page says how many do not.
+* **Published results come out again.** [1,675 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** More than 5,000 of them compare with exact sums, closed forms, Stim and Clifft, and cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.

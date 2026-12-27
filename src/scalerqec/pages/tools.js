@@ -58,8 +58,8 @@ const hideTip = () => { tip.style.opacity = 0; };
 const hover = (lines) => ({ onpointermove: (e) => showTip(e, lines()), onpointerleave: hideTip, onfocus: (e) => showTip(e, lines()), onblur: hideTip });
 
 /* Charts */
-const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
-const tile = (label, value, note) => h("div", { class: "card tile" }, h("div", { class: "label", text: label }), h("div", { class: "value" }, value), h("div", { class: "note", text: note }));
+const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, colour instanceof Node ? colour : round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
+const tile = (label, value, note) => h("div", { class: "card tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), h("div", { class: "note", text: note }));
 const choice = (label, options, now, pick) => h("div", { class: "switch", role: "group", "aria-label": label }, Object.entries(options).map(([name, text]) => h("button", { "aria-pressed": String(now === name), text, onclick: () => pick(name) })));
 const table = (title, head, rows, open) => h("details", { open }, h("summary", { text: title }), h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, head.map((text) => h("th", { text })))), h("tbody", {}, rows.map((row) => h("tr", {}, row.map((text) => h("td", { text }))))))));
 function ticks(low, high, log, most = 6) {
@@ -86,10 +86,10 @@ function fit(make) {
 }
 const settle = (part = document) => { for (const box of part.querySelectorAll(".chart")) box.fit(); };
 addEventListener("resize", () => settle());
-/* Values with intervals, one row for each, on a common logarithmic axis */
-function dots(rows) {
+/* Values with intervals, one row for each, on a common logarithmic axis, whose ends differ at least by the factor `span` */
+function dots(rows, span = 3) {
   const height = 26 * rows.length + 30, good = rows.filter((r) => r.y > 0);
-  let a = Math.min(...good.map((r) => (r.low > r.y / 100 ? r.low : r.y))), b = Math.max(...rows.map((r) => r.high)); if (b / a < 3) { const m = Math.sqrt(a * b); a = m / 1.8; b = m * 1.8; }
+  let a = Math.min(...good.map((r) => (r.low > r.y / 100 ? r.low : r.y))), b = Math.max(...rows.map((r) => r.high)); if (b / a < span) { const m = Math.sqrt(a * b), far = Math.sqrt(1.08 * span); a = m / far; b = m * far; }
   return fit((width) => {
     const most = Math.max(10, Math.min(26, Math.floor(width / 18))), L = 10 + 6.8 * Math.min(most, Math.max(...rows.map((r) => r.name.length))), right = width - 74;
     const X = (x) => L + 12 + (Math.log(x / a) / Math.log(b / a)) * (right - L - 24), svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Logical error rates with their intervals" });
@@ -100,13 +100,14 @@ function dots(rows) {
     return svg;
   });
 }
-/* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer.
-   series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }] }], marks: [{ x or y, text, wide }] */
+/* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer. A band is around a
+   curve.
+   series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }], band: [{ x, low, high }] }], marks: [{ x or y, text, wide }] */
 function lines(series, { label, xname = "", yname = "", xlog = false, ylog = true, xtext = plain, ytext = number, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
   const all = series.flatMap((one) => [...(one.curve || []), ...(one.points || [])]);
   if (!all.length) return h("p", { class: "soft", text: "There is nothing to draw yet." });
   const X0 = [...(xs || all.map((p) => p.x)), ...marks.filter((m) => m.x !== undefined).map((m) => m.x)], good = (y) => isFinite(y) && (!ylog || y > 0);
-  const values = [...(ys || [...all.map((p) => p.y), ...all.filter((p) => good(p.low) && (!ylog || p.low > p.y / 30)).map((p) => p.low), ...all.map((p) => p.high)]), ...marks.map((m) => m.y)].filter((y) => y !== undefined && good(y));
+  const values = [...(ys || [...all.map((p) => p.y), ...all.filter((p) => good(p.low) && (!ylog || p.low > p.y / 30)).map((p) => p.low), ...all.map((p) => p.high), ...series.flatMap((one) => (one.band || []).flatMap((p) => [p.low, p.high]))]), ...marks.map((m) => m.y)].filter((y) => y !== undefined && good(y));
   let xa = Math.min(...X0), xb = Math.max(...X0), ya = Math.min(...values), yb = Math.max(...values);
   const f = xlog ? Math.log : (x) => x, g = ylog ? Math.log : (y) => y, widen = (a, b, by, log) => (log ? [a / (b / a || 1) ** by / 1.02, b * (b / a || 1) ** by * 1.02] : [a - (b - a || Math.abs(a) || 1) * by, b + (b - a || Math.abs(b) || 1) * by]);
   [xa, xb] = widen(xa, xb, 0.03, xlog); [ya, yb] = widen(ya, yb, 0.05, ylog);
@@ -129,7 +130,8 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
       if (m.x !== undefined) { const left = X(m.x) + 8 + wide(m.text) > right; svg.append(s("line", { x1: X(m.x), x2: X(m.x), y1: T, y2: B, stroke: "var(--soft)", "stroke-dasharray": "3 4" }), s("text", { x: X(m.x) + (left ? -6 : 6), y: T + 10, "text-anchor": left ? "end" : null, text: m.text })); }
       else svg.append(s("line", { x1: L, x2: right, y1: Y(m.y), y2: Y(m.y), stroke: "var(--soft)", "stroke-dasharray": "3 4" }), s("text", { x: L + 6, y: Y(m.y) - 6, text: m.text }));
     }
-    const tails = [];
+    const tails = [], edge = (y) => Y(Math.min(yb, Math.max(ya, good(y) ? y : ya))).toFixed(1);
+    for (const one of series) if (one.band && one.band.length > 1) svg.append(s("path", { d: [...one.band.map((p) => [p.x, p.high]), ...[...one.band].reverse().map((p) => [p.x, p.low])].map(([x, y], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${edge(y)}`).join("") + "z", fill: one.colour, opacity: 0.14 }));
     for (const one of series) {
       const curve = (one.curve || []).filter(inside), points = one.points || [];
       if (curve.length > 1) svg.append(s("path", { d: curve.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(""), fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": one.dash ? "5 5" : null }));
@@ -177,6 +179,61 @@ function bars(rows, { tipOf, pick, picked }) {
   return h("div", { style: "display:grid;grid-template-columns:minmax(60px,max-content) 1fr 3.6em;gap:7px 10px;align-items:center;font-size:13px" }, rows.map((row, i) => [
     pick ? h("button", { class: "left", style: "text-align:left;overflow-wrap:anywhere;max-width:190px" + (picked === i ? ";font-weight:650" : ""), onclick: () => pick(i), text: row.name }) : h("span", { style: "overflow-wrap:anywhere;max-width:190px", text: row.name }),
     h("span", { class: "track", tabindex: 0, ...hover(() => tipOf(row)) }, h("i", { style: `width:${Math.max(0, 100 * row.value / top)}%` })), h("span", { class: "num soft", text: percent(row.value) })]));
+}
+
+/* The qubits where they are, with the checks and the pairs that interact. DATA has `qubits` and `links`, and may have
+   `detectors`, `blocks` and `layers`. */
+function lattice(DATA) {
+  const SHOWN = DATA.qubits, byId = new Map(SHOWN.map((q) => [q.id, q]));
+  const nearest = (() => {
+    const pts = SHOWN.slice(0, 1500); let best = Infinity;
+    for (let i = 0; i < pts.length; i++) for (let j = 0; j < i; j++) { const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y); if (d > 1e-6 && d < best) best = d; }
+    return isFinite(best) ? best : 1;
+  })();
+  const links = DATA.links.filter(([a, b]) => byId.has(a) && byId.has(b)).map(([a, b]) => [byId.get(a), byId.get(b)]), far = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+  const usual = links.map(far).sort((a, b) => a - b)[links.length >> 1] || nearest, near = links.filter((pair) => far(pair) < 1.7 * usual); // the others would hide them
+  const isCheck = (q) => /check/.test(q.role), called = (q) => (q.role === "observable" ? `L${q.id - DATA.detectors.length}` : String(q.id));
+  function shape(q, r, attributes) {
+    if (q.role === "X check") return s("rect", { x: q.x - r * 0.88, y: q.y - r * 0.88, width: 1.76 * r, height: 1.76 * r, rx: r * 0.22, ...attributes });
+    if (q.role === "Z check") return s("rect", { x: q.x - r * 0.8, y: q.y - r * 0.8, width: 1.6 * r, height: 1.6 * r, rx: r * 0.2, transform: `rotate(45 ${q.x} ${q.y})`, ...attributes });
+    if (q.role === "check" || q.role === "observable") return s("rect", { x: q.x - r * 0.88, y: q.y - r * 0.88, width: 1.76 * r, height: 1.76 * r, rx: r * 0.5, ...attributes });
+    return s("circle", { cx: q.x, cy: q.y, r, ...attributes });
+  }
+  const AREAS = (DATA.blocks || []).length ? DATA.blocks : DATA.layers || [], KIND = SHOWN[0].role === "detector" ? "Detector" : "Qubit";
+  const SMALL = 7.2; // nobody can read letters of fewer pixels
+  /* `values` says how strong the colour of a qubit is and `lit` how strong that of a pair with a gate is, from the
+     strongest one down. Without `lit`, the pairs that are near are thin lines. `paint` gives a colour to those without a
+     value. */
+  function qubitMap({ values, tipOf, block, overlay, lit, tall = 560, pale = () => false, paint = () => null }) {
+    const mine = block ? SHOWN.filter((q) => block.qubits.includes(q.id)) : SHOWN, inside = new Set(mine), r = 0.4 * nearest, pad = 1.1 * nearest;
+    const xs = mine.map((q) => q.x), ys = mine.map((q) => q.y), named = !block && AREAS.length > 0;
+    const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad - (named ? 1.2 * nearest : 0), w = Math.max(Math.max(...xs) + pad - x0, 4 * nearest), t = Math.max(Math.max(...ys) + pad - y0, 3 * nearest);
+    const top = Math.max(1e-12, ...(lit ? lit.map((c) => c.share) : mine.map((q) => values(q) || 0)));
+    return [fit((width) => {
+      const scale = Math.min(width / w, tall / t); // from the lattice to the screen
+      const svg = s("svg", { class: "map", viewBox: `${x0} ${y0} ${w} ${t}`, style: `max-height:${tall}px`, role: "img", "aria-label": `Map of the ${KIND.toLowerCase()}s. All its numbers are in the table at the end of the page.` });
+      if (!lit) svg.append(s("path", { d: near.filter(([a, b]) => inside.has(a) && inside.has(b)).map(([a, b]) => `M${a.x} ${a.y}L${b.x} ${b.y}`).join(""), stroke: "var(--grid)", "stroke-width": 0.09 * nearest, fill: "none" }));
+      else for (const c of [...lit].reverse()) {
+        const [a, b] = c.qubits.map((i) => byId.get(i)); if (!inside.has(a) || !inside.has(b)) continue;
+        const at = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+        svg.append(s("line", { ...at, stroke: shade(c.share / top), "stroke-width": Math.max((far([a, b]) < 1.7 * usual ? 0.2 : 0.1) * nearest, 1.5 / scale), "stroke-opacity": c.power < 2 * c.error ? 0.3 : null }), s("line", { ...at, stroke: "transparent", "stroke-width": 0.5 * nearest, class: "mark", ...hover(() => tipOf(c)) }));
+      }
+      if (named) for (const area of AREAS) {
+        const q = area.qubits.map((i) => byId.get(i)).filter(Boolean); if (!q.length) continue;
+        const left = Math.min(...q.map((p) => p.x)) - r, most = Math.floor(((Math.max(...q.map((p) => p.x)) + r - left + 0.5 * nearest) * scale) / 6.6);
+        if (most > 2) svg.append(s("text", { x: left, y: Math.min(...q.map((p) => p.y)) - 1.4 * r, style: `font-size:${12 / scale}px`, text: area.name.length <= most ? area.name : short(area.name.replace(/ of .*/, ""), most) }));
+      }
+      for (const q of mine) {
+        const v = values(q), x = v === null ? 0 : v / top, size = lit ? 0.7 : isCheck(q) ? 0.92 : 1;
+        svg.append(shape(q, size * r, { fill: v === null ? paint(q) || "var(--empty)" : shade(x), stroke: v === null || !(x > 0.02) ? "var(--axis)" : "none", "stroke-width": 0.03 * nearest, "fill-opacity": pale(q) ? 0.3 : null, class: "mark", ...hover(() => tipOf(q)) }));
+        if (!overlay && (lit ? 0.28 : 0.36) * nearest * scale > SMALL) svg.append(s("text", { x: q.x, y: q.y + Math.min((lit ? 0.1 : 0.13) * nearest, 5.6 / scale), "text-anchor": "middle", style: `font-size:${Math.min((lit ? 0.28 : 0.36) * nearest, 16 / scale)}px;fill:${v === null && paint(q) ? "#fff" : v === null || !(x > 0.02) || pale(q) ? "var(--soft)" : onShade(x)}`, text: called(q) }));
+      }
+      if (overlay) overlay(svg, r, scale);
+      return svg;
+    }), top];
+  }
+  const roleKey = (look = () => ({ fill: "var(--soft)" })) => [...new Set(SHOWN.map((q) => q.role))].map((role) => h("span", {}, s("svg", { viewBox: "-1.2 -1.2 2.4 2.4" }, shape({ x: 0, y: 0, role }, 1, look(role))), role));
+  return { SHOWN, KIND, SMALL, nearest, byId, isCheck, called, shape, qubitMap, roleKey };
 }
 
 /* What if some noise were weaker or stronger? Every failing shot gets the weight of the product of the factors of its faults.

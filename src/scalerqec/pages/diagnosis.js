@@ -1,54 +1,6 @@
 /* The page of a diagnosis */
 VIEWS.diagnosis = (DATA, root) => {
-  /* The qubits where they are */
-  const SHOWN = DATA.qubits, byId = new Map(SHOWN.map((q) => [q.id, q]));
-  const nearest = (() => {
-    const pts = SHOWN.slice(0, 1500); let best = Infinity;
-    for (let i = 0; i < pts.length; i++) for (let j = 0; j < i; j++) { const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y); if (d > 1e-6 && d < best) best = d; }
-    return isFinite(best) ? best : 1;
-  })();
-  const links = DATA.links.filter(([a, b]) => byId.has(a) && byId.has(b)).map(([a, b]) => [byId.get(a), byId.get(b)]), far = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
-  const usual = links.map(far).sort((a, b) => a - b)[links.length >> 1] || nearest, near = links.filter((pair) => far(pair) < 1.7 * usual); // the others would hide them
-  const isCheck = (q) => /check/.test(q.role), called = (q) => (q.role === "observable" ? `L${q.id - DATA.detectors.length}` : String(q.id));
-  function shape(q, r, attributes) {
-    if (q.role === "X check") return s("rect", { x: q.x - r * 0.88, y: q.y - r * 0.88, width: 1.76 * r, height: 1.76 * r, rx: r * 0.22, ...attributes });
-    if (q.role === "Z check") return s("rect", { x: q.x - r * 0.8, y: q.y - r * 0.8, width: 1.6 * r, height: 1.6 * r, rx: r * 0.2, transform: `rotate(45 ${q.x} ${q.y})`, ...attributes });
-    if (q.role === "check" || q.role === "observable") return s("rect", { x: q.x - r * 0.88, y: q.y - r * 0.88, width: 1.76 * r, height: 1.76 * r, rx: r * 0.5, ...attributes });
-    return s("circle", { cx: q.x, cy: q.y, r, ...attributes });
-  }
-  const AREAS = DATA.blocks.length ? DATA.blocks : DATA.layers, KIND = SHOWN[0].role === "detector" ? "Detector" : "Qubit";
-  const SMALL = 7.2; // nobody can read letters of fewer pixels
-  /* `values` says how strong the colour of a qubit is and `lit` how strong that of a pair with a gate is, from the
-     strongest one down. Without `lit`, the pairs that are near are thin lines. */
-  function qubitMap({ values, tipOf, block, overlay, lit, tall = 560, pale = () => false }) {
-    const mine = block ? SHOWN.filter((q) => block.qubits.includes(q.id)) : SHOWN, inside = new Set(mine), r = 0.4 * nearest, pad = 1.1 * nearest;
-    const xs = mine.map((q) => q.x), ys = mine.map((q) => q.y), named = !block && AREAS.length > 0;
-    const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad - (named ? 1.2 * nearest : 0), w = Math.max(Math.max(...xs) + pad - x0, 4 * nearest), t = Math.max(Math.max(...ys) + pad - y0, 3 * nearest);
-    const top = Math.max(1e-12, ...(lit ? lit.map((c) => c.share) : mine.map((q) => values(q) || 0)));
-    return [fit((width) => {
-      const scale = Math.min(width / w, tall / t); // from the lattice to the screen
-      const svg = s("svg", { class: "map", viewBox: `${x0} ${y0} ${w} ${t}`, style: `max-height:${tall}px`, role: "img", "aria-label": `Map of the ${KIND.toLowerCase()}s. All its numbers are in the table at the end of the page.` });
-      if (!lit) svg.append(s("path", { d: near.filter(([a, b]) => inside.has(a) && inside.has(b)).map(([a, b]) => `M${a.x} ${a.y}L${b.x} ${b.y}`).join(""), stroke: "var(--grid)", "stroke-width": 0.09 * nearest, fill: "none" }));
-      else for (const c of [...lit].reverse()) {
-        const [a, b] = c.qubits.map((i) => byId.get(i)); if (!inside.has(a) || !inside.has(b)) continue;
-        const at = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
-        svg.append(s("line", { ...at, stroke: shade(c.share / top), "stroke-width": Math.max((far([a, b]) < 1.7 * usual ? 0.2 : 0.1) * nearest, 1.5 / scale), "stroke-opacity": c.power < 2 * c.error ? 0.3 : null }), s("line", { ...at, stroke: "transparent", "stroke-width": 0.5 * nearest, class: "mark", ...hover(() => tipOf(c)) }));
-      }
-      if (named) for (const area of AREAS) {
-        const q = area.qubits.map((i) => byId.get(i)).filter(Boolean); if (!q.length) continue;
-        const left = Math.min(...q.map((p) => p.x)) - r, most = Math.floor(((Math.max(...q.map((p) => p.x)) + r - left + 0.5 * nearest) * scale) / 6.6);
-        if (most > 2) svg.append(s("text", { x: left, y: Math.min(...q.map((p) => p.y)) - 1.4 * r, style: `font-size:${12 / scale}px`, text: area.name.length <= most ? area.name : short(area.name.replace(/ of .*/, ""), most) }));
-      }
-      for (const q of mine) {
-        const v = values(q), x = v === null ? 0 : v / top, size = lit ? 0.7 : isCheck(q) ? 0.92 : 1;
-        svg.append(shape(q, size * r, { fill: v === null ? "var(--empty)" : shade(x), stroke: v === null || !(x > 0.02) ? "var(--axis)" : "none", "stroke-width": 0.03 * nearest, "fill-opacity": pale(q) ? 0.3 : null, class: "mark", ...hover(() => tipOf(q)) }));
-        if (!overlay && (lit ? 0.28 : 0.36) * nearest * scale > SMALL) svg.append(s("text", { x: q.x, y: q.y + Math.min((lit ? 0.1 : 0.13) * nearest, 5.6 / scale), "text-anchor": "middle", style: `font-size:${Math.min((lit ? 0.28 : 0.36) * nearest, 16 / scale)}px;fill:${v === null || !(x > 0.02) || pale(q) ? "var(--soft)" : onShade(x)}`, text: called(q) }));
-      }
-      if (overlay) overlay(svg, r, scale);
-      return svg;
-    }), top];
-  }
-  const roleKey = () => [...new Set(SHOWN.map((q) => q.role))].map((role) => h("span", {}, s("svg", { viewBox: "-1.2 -1.2 2.4 2.4" }, shape({ x: 0, y: 0, role }, 1, { fill: "var(--soft)" })), role));
+  const { SHOWN, KIND, SMALL, nearest, byId, isCheck, called, shape, qubitMap, roleKey } = lattice(DATA);
   const RAMPS = () => [0.001, 0.25, 0.5, 0.75, 1].map(shade);
   const rampKey = (top, text) => h("span", {}, "0", h("i", { class: "ramp", "data-stops": RAMPS().join(" "), style: `background:linear-gradient(90deg,${RAMPS().join(",")})` }), text(top));
 
