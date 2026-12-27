@@ -61,7 +61,15 @@
 - `decoder="certified"`: matching at minimum weight in which a proved program checks each answer before it counts. For errors that flip more than two detectors it is an exact search for the most likely errors,
   which needs `pip install "scalerqec[search]"`.
 - `scalerqec.decoder_language`: write a decoder as a text with promises, and every function takes it as `decoder=`. With invariants in the text, Lean proves for every graph that its answers explain the syndrome.
-  `corrects(t)` is tried for all sets of at most t errors, and a promise that is broken is refused with the errors that break it. Decoders from outside get a specification that is checked in every shot.
+  Decoders from outside get a specification that is checked in every shot.
+- `decoders.union_find()` promises `corrects T | 2·weight(T) < g.distance`: it is right for every set of edges that weighs less than half of the distance. Lean has proved this for every matching graph with at
+  most two detectors for an edge and weights below 2^31, about the machine code that runs. Every decoder can promise `corrects T | …`, and `corrects(t)` is short for `corrects T | |T| ≤ t`. If there is no
+  proof, all such sets are tried when the decoder is made for a circuit, up to 50,000 of them, and a promise that is broken is refused with the errors that break it. `scalerqec.corrects.distance` is the
+  weight of the lightest set of edges that flips an observable and no detector.
+- `decoding.EachObservable`: every observable is decoded by itself, with the checks that are near it. This is for circuits with transversal gates, in which many errors flip more than two detectors.
+- `scalerqec.windows`: `Windows(width=10, commit=5)` looks at a few rounds at a time, as a real quantum computer has to. `InSteps` takes some detectors first and then others, such as the Z checks and then the X checks.
+- `BpOsd(osd=...)`: the searches of publications and of the package ldpc, `"osd_0"`, `"osd_e"` and `"osd_cs"`. With `osd=None` belief propagation works alone.
+- `decoders.with_heralds(decoder)`: a decoder from a text uses the reports of a shot, such as those of erasures.
 - `scalerqec lean`: shows which proofs can be checked on this computer, and `scalerqec lean --build decoders` compiles the library for them.
 - `decoder="correlated_by_basis"`: matching in two passes, with errors split into parts of one basis. On the same shots of 90 circuits it fails clearly less often than `"correlated"` in 66 of them, by up to 56 %.
   `"correlated"` keeps its meaning and its numbers. If it decodes single errors wrongly that the new one corrects, a warning says how many. [Which decoder](docs/automatic.md#which-decoder)
@@ -80,6 +88,7 @@
 - On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
 - The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
 - Pictures of codes whose qubits have no coordinates: no qubit hides another one any more, such as the two checks of a face of a color code.
+- An error with probability 0 in the error model no longer stops the correlated decoders.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.2
