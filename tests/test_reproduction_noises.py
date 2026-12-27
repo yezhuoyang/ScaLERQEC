@@ -633,3 +633,10 @@ def test_asking_for_a_model():
     with pytest.raises(KeyError, match="no noise model for the paper"):
         noise_of("1234.5678")
     assert "Appendix A" in str(noise_of("2505.23567"))
+
+
+def test_the_first_lines_of_the_file():
+    """noise_of(...)(p=0.001) is a noise model."""
+    circuit = stim.Circuit("R 0 1\nTICK\nCX 0 1\nTICK\nM 1")
+    model = noise_of("2505.23567")(p=0.001)
+    assert model.apply(circuit) == noise_of("2505.23567").noise(p=0.001).apply(circuit) != circuit

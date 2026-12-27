@@ -246,6 +246,10 @@ class Source:
         """The model as a program with a specification."""
         return written(self.model)
 
+    def __call__(self, **values: float) -> Noise:
+        """The noise model for these rates, such as ``p=0.001``."""
+        return self.noise(**values)
+
     def __str__(self) -> str:
         lines = [str(self.noise), ""]
         lines.append(f'{self.where}: "{self.words}"' if self.words else self.where)
