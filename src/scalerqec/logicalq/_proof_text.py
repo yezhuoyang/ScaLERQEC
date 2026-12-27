@@ -949,6 +949,7 @@ def given : List (Word #n) := ‹given›
 _ONE_BY_ONE = f"""\
 import LogicalQ.Block
 import LogicalQ.Text
+set_option maxRecDepth 100000
 namespace LogicalQ.Checked
 open Circuit
 {_PROGRAM}#start\
@@ -975,6 +976,7 @@ theorem whole_right : program.whole = whole := congrArg (measured · circuit) (b
 _SHARED = f"""\
 import LogicalQ.Many
 import LogicalQ.Text
+set_option maxRecDepth 100000
 namespace LogicalQ.Checked
 open Circuit
 open scoped LogicalQ.Many
@@ -1003,6 +1005,7 @@ _RECURSIVE = f"""\
 import LogicalQ.Loop
 import LogicalQ.Block
 import LogicalQ.Text
+set_option maxRecDepth 100000
 namespace LogicalQ.Checked
 open Circuit
 /-! ‹title› -/

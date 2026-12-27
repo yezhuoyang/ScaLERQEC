@@ -1,4 +1,3 @@
-import LogicalQ.AllFlows
 import LogicalQ.Block
 import LogicalQ.Branch
 import LogicalQ.Complete
@@ -19,6 +18,7 @@ import LogicalQ.library.Iceberg
 import LogicalQ.library.Planar
 import LogicalQ.library.Surface
 import LogicalQ.library.Toric
+import LogicalQ.Source
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -34,7 +34,7 @@ namespace LogicalQ
 #audit H_rec Example.loop_right
 #audit Derivation.triple Triple.init Triple.meas Triple.pauli Triple.gate Triple.abort Triple.skip Triple.seq Triple.ite Triple.weaken
 #audit Triple.cases Triple.never Triple.again
-#audit Derived.right complete Program.complete Program.simple_complete
+#audit Derived.right complete Program.complete Source.complete
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Surface.rectangle_valid Surface.rectangle_weight Surface.rectangle_css
 #audit Sheet.C_rows Code.C_product Table.C_word Table.C_turned

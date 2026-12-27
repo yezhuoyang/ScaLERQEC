@@ -576,7 +576,9 @@ def stated(
 ) -> list[str]:
     """The program and its specification, for Lean. A program that calls itself has two cases."""
     made, n = cases[0], len(cases[0].qubits)
-    out = ["import LogicalQ.Text", "namespace LogicalQ.Checked", "open Circuit", *opened]
+    out = ["import LogicalQ.Text"]
+    # else Lean cannot print what is wrong if a statement is long
+    out += ["set_option maxRecDepth 100000", "namespace LogicalQ.Checked", "open Circuit", *opened]
     out += [f"/-! {title} -/", *codes(made), ""]
     if len(cases) == 1:
         lines = _compiled.without_time(made)
