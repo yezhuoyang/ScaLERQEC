@@ -144,7 +144,7 @@ def test_from_the_question_to_the_answer(browser, lab):
     here.run(0)
     here.page.locator(".jp-Notebook .jp-Cell").nth(1).click()
     here.button("Ask", ".jp-Toolbar").click()
-    here.says("with your rights")
+    here.says("with your rights: this is no sandbox")  # before the first question
     assert here.page.locator(".sq-wish").count() == 3
     page = "class Page:\n    def _repr_html_(self): return '<b>a page</b>'\nPage()"
     here.ask(

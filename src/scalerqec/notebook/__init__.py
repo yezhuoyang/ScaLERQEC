@@ -34,7 +34,8 @@ if TYPE_CHECKING:
 __all__ = ["Session", "ask", "load_ipython_extension", "unload_ipython_extension"]
 
 NOTICE = (
-    "The agent runs its cells in your kernel, with your rights. --confirm asks before each one."
+    "The agent runs its cells in your kernel, with your rights: this is no sandbox. --confirm asks "
+    "before each one."
 )
 # Each takes less than a minute: a test runs code that answers them.
 EXAMPLES = (

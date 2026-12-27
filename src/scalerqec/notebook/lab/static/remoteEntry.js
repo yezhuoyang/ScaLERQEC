@@ -287,7 +287,7 @@
       })));
       if (!this.working) {
         this.wishes.hidden = this.book.widgets.some(cell => cell.model.getMetadata("scalerqec"));
-        this.say(names.length ? "Your agent runs its cells in this kernel, with your rights."
+        this.say(names.length ? "Your agent runs its cells in this kernel, with your rights: this is no sandbox."
           : "No agent is installed: Claude Code or Codex. %ask says more.", !names.length);
       }
     }
