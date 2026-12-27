@@ -111,6 +111,39 @@ def SurfaceRoundCZ (d : ℕ) (q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² �
        M(Z(z[r, c])) | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩ ;
   return q, s
 
+def SurfaceRectangleRoundCZ (a b : ℕ) (q : SurfaceRectangle(a, b)) : (q : SurfaceRectangle(a, b), s : 𝔹^(a·b − 1))
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..a·b − 2} ≔
+  for r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1 { x[r, c] ← |0⟩ } ;
+  for r ∈ {0..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { z[r, c] ← |0⟩ } ;
+  tick ;
+  for r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1 { H(x[r, c]) } ;
+  for r ∈ {0..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { H(z[r, c]) } ;
+  for r ∈ {0..a − 1}, c ∈ {0..b − 1} with (r + c) % 2 = 1 { H(q[b·r + c]) } ;
+  tick ;
+  for r ∈ {1..a − 1}, c ∈ {0..b − 1} with (r + c) % 2 = 1 { CZ(x[r, c], q[b·r + c]) } ;
+  for r ∈ {0..a − 1}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[b·r + c]) } ;
+  tick ;
+  H(q) ;
+  tick ;
+  for r ∈ {1..a − 1}, c ∈ {0..b − 1} with (r + c) % 2 = 1 { CZ(x[r, c], q[b·(r − 1) + c]) } ;
+  for r ∈ {0..a − 1}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[b·r + c − 1]) } ;
+  tick ;
+  for r ∈ {1..a − 1}, c ∈ {1..b} with (r + c) % 2 = 1 { CZ(x[r, c], q[b·r + c − 1]) } ;
+  for r ∈ {1..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[b·(r − 1) + c]) } ;
+  tick ;
+  H(q) ;
+  tick ;
+  for r ∈ {1..a − 1}, c ∈ {1..b} with (r + c) % 2 = 1 { CZ(x[r, c], q[b·(r − 1) + c − 1]) } ;
+  for r ∈ {1..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[b·(r − 1) + c − 1]) } ;
+  tick ;
+  for r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1 { H(x[r, c]) } ;
+  for r ∈ {0..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { H(z[r, c]) } ;
+  for r ∈ {0..a − 1}, c ∈ {0..b − 1} with (r + c) % 2 = 1 { H(q[b·r + c]) } ;
+  tick ;
+  s ← ⟨M(Z(x[r, c])) | r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1,
+       M(Z(z[r, c])) | r ∈ {0..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0⟩ ;
+  return q, s
+
 def SurfaceRectangleRound (a b : ℕ) (q : SurfaceRectangle(a, b)) : (q : SurfaceRectangle(a, b), s : 𝔹^(a·b − 1))
   ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..a·b − 2} ≔
   for r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1 { x[r, c] ← |+⟩ } ;
@@ -231,6 +264,7 @@ LIBRARY.update(_ROUNDS)
 
 SurfaceRound, SurfaceRectangleRound = _ROUNDS["SurfaceRound"], _ROUNDS["SurfaceRectangleRound"]
 SurfaceRoundH, SurfaceRoundCZ = _ROUNDS["SurfaceRoundH"], _ROUNDS["SurfaceRoundCZ"]
+SurfaceRectangleRoundCZ = _ROUNDS["SurfaceRectangleRoundCZ"]
 StabilityPatchRound = _ROUNDS["StabilityPatchRound"]
 ToricRound, ToricRectangleRound = _ROUNDS["ToricRound"], _ROUNDS["ToricRectangleRound"]
 PlanarRound, PlanarRectangleRound = _ROUNDS["PlanarRound"], _ROUNDS["PlanarRectangleRound"]
@@ -598,6 +632,7 @@ __all__ = [
     "PlanarRound",
     "StabilityPatchRound",
     "SurfaceRectangleRound",
+    "SurfaceRectangleRoundCZ",
     "SurfaceRound",
     "SurfaceRoundCZ",
     "SurfaceRoundH",

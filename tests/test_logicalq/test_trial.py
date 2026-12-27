@@ -15,6 +15,8 @@ from scalerqec.logicalq.rounds import (
     CHECKS,
     EVEN,
     StabilityPatchRound,
+    SurfaceRectangleRound,
+    SurfaceRectangleRoundCZ,
     SurfaceRound,
     SurfaceRoundCZ,
     SurfaceRoundH,
@@ -101,6 +103,29 @@ def test_a_patch_has_the_errors_of_the_paper(d, rounds):
     assert errors(new) == pytest.approx(old, rel=1e-12)
     assert errors(trial(SurfaceRoundCZ(d), SI1000NoiseModel(0.001), repeat=rounds)) == errors(new)
     assert new.num_detectors == (rounds + 1) * (d**2 - 1) and new.num_observables == 2
+
+
+@pytest.mark.parametrize("a, b", [(3, 3), (3, 5), (4, 3)])
+def test_the_rounds_of_a_rectangle(a, b):
+    """With as many rows as columns, it is the round for the square."""
+    q = SurfaceRectangleRoundCZ(a, b)
+    assert not q.proof._open
+    if a == b:
+        assert trial(q, repeat=2) == trial(SurfaceRoundCZ(a), repeat=2)
+    # CZ and H do what CX does, so only the time steps are others
+    one, two = (
+        errors(
+            trial(
+                r(a, b),
+                noise(
+                    "noise N (p : ℝ) ≔ at round ↦ depolarize(p) ; gate₁, gate₂, reset, measure ↦ nothing"
+                )(p=0.01).compile(unproved=True),
+                repeat=2,
+            )
+        )
+        for r in (SurfaceRectangleRound, SurfaceRectangleRoundCZ)
+    )
+    assert one == two
 
 
 def test_the_round_with_cz_is_a_round():

@@ -150,6 +150,27 @@ def turned(size):
     return lambda d: d // len(order) * len(order) + order[d % len(order)]
 
 
+def by_check(x, z, rounds, ancillas):
+    """The old circuit has all detectors of the first check, then those of the second one, and so on. A Z check begins with
+    the first and the last one. x and z are the numbers of checks.
+    """
+    old = [
+        (check, *what)
+        for check in range(x + z)
+        for what in [("first",), ("last",)] * (check >= x)
+        + [("pair", i) for i in range(1, ancillas * rounds)]
+    ]
+    # the pairs inside a round come before those between two rounds
+    pairs = sorted(range(1, ancillas * rounds), key=lambda i: (ancillas == 2 and i % 2 == 0, i))
+    new = [
+        *((check, "first") for check in range(x, x + z)),
+        *((check, "pair", i) for i in pairs for check in range(x + z)),
+        *((check, "last") for check in range(x, x + z)),
+    ]
+    number = {what: i for i, what in enumerate(old)}
+    return lambda d: number[new[d]]
+
+
 def of_stim(basis, detectors="XZ"):
     """The old circuit is one of Stim. Its detectors have coordinates."""
 
@@ -195,6 +216,28 @@ CASES = [
             lambda c: int,
         )
         for name, d, pm in (("memory", 5, 0.02), ("stability", 4, 0.005), ("stability", 4, 0.02))
+    ),
+    *(
+        (
+            "2407.13826",
+            1,
+            dict(experiment=name, ancillas=ancillas, d=d, p=0.002),
+            "superconducting",
+            lambda c, of=(x, z, d, ancillas): by_check(*of),
+        )
+        for name, d, x, z in (("memory", 5, 12, 12), ("stability", 4, 12, 5))
+        for ancillas in (1, 2)
+    ),
+    (
+        "2407.13826",
+        0,
+        dict(experiment="stability", ancillas=2, d=4, p=0.002, bias=10),
+        "biased",
+        lambda c: by_check(12, 5, 4, 2),
+    ),
+    *(
+        ("2307.10147", 0, dict(basis=basis, h=h, w=w, p=0.001), "default", lambda c: int)
+        for basis, h, w in (("X", 3, 5), ("Z", 5, 3), ("Z", 7, 7))
     ),
     ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
     ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),

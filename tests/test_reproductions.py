@@ -161,13 +161,12 @@ def test_the_page_is_that_of_the_results():
     assert rows and all("| reproduced" in line for line in rows)
 
 
-@pytest.mark.parametrize("experiment, ancilla", [("memory", 0), ("stability", 1)])
-def test_the_ancilla_of_the_last_detectors(experiment, ancilla):
+@pytest.mark.parametrize("experiment, d, ancilla", [("memory", 5, 0), ("stability", 4, 1)])
+def test_the_ancilla_of_the_last_detectors(experiment, d, ancilla):
     """2407.13826: as in the files of the authors, the data are compared with the first ancilla at
     the end of a memory, and with the second one at the end of a stability experiment.
     """
-    d = 4
-    circuit = load("2407.13826").items[0].build(experiment, ancillas=2, d=d, p=1e-3, bias=1)
+    circuit = load("2407.13826").items[0].build(experiment, ancillas=2, d=d).circuit()
     checks = (circuit.num_measurements - d * d) // (2 * d)  # d rounds
     records = [[t.value for t in x.targets_copy()] for x in circuit if x.name == "DETECTOR"]
     last = [min(x) + d * d + 2 * checks for x in records if max(x) >= -d * d]  # of the ancillas
