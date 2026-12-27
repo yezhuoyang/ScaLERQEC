@@ -313,7 +313,7 @@ def statement(made: Meaning, flows: Sequence[Flow], every: bool = False) -> list
     got, results = _compiled.compiled("", made, ""), _compiled.names(made)
     sides = made.inputs, made.outputs
     trees = [_Tree(list(_registers(side))) for side in sides]
-    rows = [[written(e, side) for e, side in zip((f.before, f.after), sides)] for f in flows]
+    rows = [(written(f.before, sides[0]), written(f.after, sides[1])) for f in flows]
     given, applied = (" (k : ℕ)", "circuit k") if every else ("", "circuit")
     out = [
         "",

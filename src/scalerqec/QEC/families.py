@@ -20,13 +20,15 @@ lines: :func:`lifted_product` and :func:`hypergraph_product` do the rest.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 from numbers import Integral
 from typing import Any
 
 import numpy as np
 
 from .groups import Group, Sum, alternating, cyclic, dihedral, direct_product, semidirect
-from .ldpc import CheckMatrices, Matrix, hypergraph_product, lifted_product
+from .layout import tiles
+from .ldpc import CheckMatrices, Matrix, Schedule, lifted_product
 
 # Base matrices over the polynomials in x with x^l = 1 (arXiv:2308.08648, Methods): l, and the
 # powers of x. The distances are upper bounds: those of the classical codes, and the smallest that
@@ -103,8 +105,14 @@ def surface_code(d: int, width: int | None = None) -> CheckMatrices:
     diagonal: a fault on an ancilla spreads to two qubits that lie across the logical operator of
     the same type, so the circuit has the distance of the code. The checks are those of
     :class:`~scalerqec.QEC.SurfaceCode`.
+
+    The code and its gates are ``Surface(d)`` and ``SurfaceRound`` of `scalerqec.logicalq`, whose
+    specifications are proved.
     """
-    return _patch(_size(d, 2, "d"), _size(d if width is None else width, 2, "width"), "X")
+    rows, columns = _sizes(d, width)
+    x = [(r, c) for r in range(1, rows) for c in range(columns + 1) if (r + c) % 2]
+    z = [(r, c) for r in range(rows + 1) for c in range(1, columns) if (r + c) % 2 == 0]
+    return _written("Surface", rows, columns, _faces(rows, columns, x, z))
 
 
 def stability_patch(d: int, width: int | None = None) -> CheckMatrices:
@@ -113,55 +121,30 @@ def stability_patch(d: int, width: int | None = None) -> CheckMatrices:
 
     It has d x d data qubits, or d rows and ``width`` columns, both even, and no logical qubit.
     Every data qubit is in two Z checks, so the product of all Z checks is +1 (arXiv:2204.13834).
+    It is ``StabilityPatch`` of `scalerqec.logicalq`.
     """
-    height, width = _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
-    if height % 2 or width % 2:
-        raise ValueError(f"the numbers of rows and columns must be even, not {height} and {width}")
-    return _patch(height, width, "Z")
-
-
-def _patch(height: int, width: int, sides: str) -> CheckMatrices:
-    """A rectangle of the rotated surface code.
-
-    Above and below it are Z checks, on its left and right those of type `sides`.
-    """
-    rows: dict[str, list[list[int]]] = {"X": [], "Z": []}
-    faces: dict[str, list[tuple[float, float]]] = {"X": [], "Z": []}
-    # The gates to the corners of a face, at steps 1 to 4: lower right, and so on.
-    order = {"X": ((1, 1), (0, 1), (1, 0), (0, 0)), "Z": ((1, 1), (1, 0), (0, 1), (0, 0))}
-    for r in range(-1, height):
-        for c in range(-1, width):
-            kind = ("ZX" if sides == "X" else "XZ")[(r + c) % 2]
-            at_top_or_bottom, at_side = r in (-1, height - 1), c in (-1, width - 1)
-            if (at_top_or_bottom and (kind == "X" or at_side)) or (at_side and kind != sides):
-                continue
-            row = [0] * (height * width)
-            for step, (down, right) in enumerate(order[kind], 1):
-                if 0 <= r + down < height and 0 <= c + right < width:
-                    row[(r + down) * width + c + right] = step
-            rows[kind].append(row)
-            faces[kind].append((c + 0.5, r + 0.5))
-    return _scheduled(
-        np.array(rows["X"]),
-        np.array(rows["Z"]),
-        np.array(
-            [*((c, r) for r in range(height) for c in range(width)), *faces["X"], *faces["Z"]]
-        ),
-    )
+    rows, columns = _sizes(d, width)
+    if rows % 2 or columns % 2:
+        raise ValueError(f"the numbers of rows and columns must be even, not {rows} and {columns}")
+    x = [(r, c) for r in range(1, rows) for c in range(1, columns) if (r + c) % 2 == 0]
+    z = [(r, c) for r in range(rows + 1) for c in range(columns + 1) if (r + c) % 2]
+    return _written("StabilityPatch", rows, columns, _faces(rows, columns, x, z))
 
 
 def planar_code(d: int, width: int | None = None) -> CheckMatrices:
     """The surface code that is not rotated: d^2 + (d - 1)^2 data qubits, or d width + (d - 1)
-    (width - 1).
+    (width - 1). It is ``Planar(d)`` of `scalerqec.logicalq`.
     """
-    height, width = _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
-    return hypergraph_product(_chain(height), _chain(width))
+    a, b = _sizes(d, width)
+    return _written("Planar", a, b, tiles(np.zeros((1, 2)), (a - 1, a), (b - 1, b)))
 
 
 def toric_code(d: int, width: int | None = None) -> CheckMatrices:
-    """Kitaev's toric code on 2 d^2 data qubits (or 2 d width), with two logical qubits."""
-    height, width = _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
-    return hypergraph_product(_ring(height), _ring(width))
+    """Kitaev's toric code on 2 d^2 data qubits (or 2 d width), with two logical qubits. It is
+    ``Toric(d)`` of `scalerqec.logicalq`.
+    """
+    a, b = _sizes(d, width)
+    return _written("Toric", a, b, tiles(np.zeros((1, 2)), (a, a), (b, b)))
 
 
 def color_code(d: int) -> CheckMatrices:
@@ -277,21 +260,35 @@ def _size(value: Any, least: int, name: str) -> int:
     return int(value)
 
 
+def _sizes(d: Any, width: Any) -> tuple[int, int]:
+    """The numbers of rows and of columns."""
+    return _size(d, 2, "d"), _size(d if width is None else width, 2, "width")
+
+
+def _faces(rows: int, columns: int, x: list[Any], z: list[Any]) -> Matrix:
+    """Where the qubits of a rotated surface code are. A face lies between the rows r - 1 and r."""
+    data = [(c, r) for r in range(rows) for c in range(columns)]
+    return np.array([*data, *((c - 0.5, r - 0.5) for r, c in (*x, *z))])
+
+
+def _written(family: str, a: int, b: int, positions: Matrix) -> CheckMatrices:
+    """A code of the library of LogicalQ, with the time steps of its round."""
+    return CheckMatrices(*_arrays(family, a, b), positions)
+
+
+@lru_cache(maxsize=32)
+def _arrays(family: str, a: int, b: int) -> tuple[Matrix, Matrix, Schedule | None]:
+    from ..logicalq import library, rounds
+
+    square = a == b and family != "StabilityPatch"
+    name = family if square or family == "StabilityPatch" else f"{family}Rectangle"
+    code = getattr(library, name)(*([a] if square else [a, b]))
+    found = code.check_matrices(getattr(rounds, f"{name}Round"))
+    return found.hx, found.hz, found.schedule
+
+
 def _find(table: dict[str, Any], name: str) -> Any:
     """The entry of a published code, whose name may be written with spaces."""
     if (found := name.replace(" ", "") if isinstance(name, str) else "") not in table:
         raise ValueError(f"{name!r} is unknown: the names are {', '.join(table)}")
     return table[found]
-
-
-def _scheduled(x: Matrix, z: Matrix, positions: Matrix) -> CheckMatrices:
-    return CheckMatrices((x > 0).astype(np.uint8), (z > 0).astype(np.uint8), (x, z), positions)
-
-
-def _chain(n: int) -> Matrix:
-    """The checks of the repetition code: neighbours in a row of n bits are equal."""
-    return np.eye(n, dtype=np.uint8)[:-1] + np.eye(n, k=1, dtype=np.uint8)[:-1]
-
-
-def _ring(n: int) -> Matrix:
-    return (np.eye(n, dtype=np.uint8) + np.roll(np.eye(n, dtype=np.uint8), 1, axis=1)) % 2

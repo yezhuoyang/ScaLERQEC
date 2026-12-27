@@ -21,6 +21,7 @@ MATRICES = {
     "group": "code A (l m : ℕ) ⊨ ⟦2l·m, 8⟧ ≔ ⟨X: [a | b], Z: [bᵀ | a^T]⟩ where x, y ∈ ℤ[l] × ℤ₅, a = x⁹ + 1·y·y² + 1, "
     "b = (1 + x^2)^(l − 1)·x^l + (x²)³ᵀ",
     "groups": "code A |= [[36, 4]] := <X: x^2*y + 1> where x, y in Int[12] * Int[3], z = [111]²",
+    "blocks": "code A ⊨ ⟦n, 1⟧ ≔ ⟨X: [a | b, bᵀ | 1[2] + a]⟩ where x ∈ ℤ₃, a = [1 | x, x² | 1 + x, x·x | 1], b = [a, (a), [a | a]]",
     "nested": "code A ⊨ ⟦4, 2⟧ := <X: ([1] (*) [01, 10]) (*) [1]ᵀᵀ>\ncode B ⊨ ⟦4, 2⟧ ≔ ⟨X: a ⊗ (b ⊗ c)⟩",
 }
 TEXTS |= MATRICES
@@ -94,6 +95,10 @@ def test_signs_without_parentheses_stay_together():
         ("def A : () ≔ match n { 1 ⇒ skip }", "expected '0'"),
         ("def A : () ≔ return a ; skip", "nothing can stand after return"),
         ("def A : () ≔ x ←", "the end of the text"),
+        ("def A : () ≔ tick ← |0⟩", "expected ';' and the next step"),
+        ("def A : () ≔ H(a[1, 2, 3])", "expected ']' after the index"),
+        ("def A : () ≔ s ← ⟨M(X(a)) | 3⟩", "expected the name of the variable"),
+        ("def A : () ⊨ 1 ↦ X(a) | i ≔ skip", "expected '∈' after the name"),
         ("def A : () ≔ #", "'#' is not a sign of this language"),
         ("def A : () ≔ if a { H(a)", "expected '}'"),
         ("def A : () ≔ H(a) ← M(X(a))", "before ← stand names"),
@@ -154,6 +159,9 @@ def programs():
         "code A |= [[4, 2, >= 2]], assume CSS, Zbar = <ZZII, ZIZI>, weight <= 2·2 + 1, Xbar = <XIXI, XXII> := ZZZZ",
         "code A (d n : ℕ) (m : ℕ) ⊨ ⟦n, 1, ≤ d − 1⟧, assume distance = 2d, degree ≤ d² ≔ ⟨⟩",
         "def A : 𝒬² := x₃, y[2m] <- a₂^m ; return x",
+        "def A : () |= X(a[i, j]) |-> 1 | i in {0..1}, j in {0..i} with i = j, Z(a) |-> 1 := tick",
+        "def A : () ≔ for r ∈ {0..2} with r ≠ 1, c ∈ {0..r} { q[r, 2c] <- |0> ; tick } ; s ← ⟨⟩",
+        "def A : 𝔹^4 ≔ s ← ⟨M(X(q[i, 0])) | i ∈ {0..1}, M(Y(q)), M(Z(q₀)) | i ∈ {0..2} with i % 2 = 0⟩",
     ]
 
 

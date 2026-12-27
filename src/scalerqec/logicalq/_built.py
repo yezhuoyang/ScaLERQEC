@@ -50,7 +50,7 @@ class Value:
     """What a program knows by a name, such as a qubit or a result, and what is made of names: a condition such as
     ``x ^ y``, or an operator such as ``X(a)·Z(b)``.
 
-    ``a[0]`` is a part of a register or of a block. ``^``, ``&``, ``|``, ``~``, ``==`` and ``!=`` make conditions, ``·`` and ``−``
+    ``a[0]`` is a part of a register or of a block, and ``x[1, 2]`` a qubit whose name has two numbers. ``^``, ``&``, ``|``, ``~``, ``==`` and ``!=`` make conditions, ``·`` and ``−``
     operators, and ``(-1)**x`` is a sign. ``P >> Q`` is the line P ↦ Q of a specification.
     """
 
@@ -70,7 +70,9 @@ class Value:
 
     # Parts of a register
 
-    def __getitem__(self, at: int) -> Value:
+    def __getitem__(self, at: int | tuple[int, int]) -> Value:
+        if isinstance(at, tuple):
+            return Value(Index(self.tree, *map(Number, at)), self.of, 1)  # type: ignore[arg-type]
         if self.size is not None and not -self.size <= at < self.size:
             raise IndexError(f"{self} has {self.size} parts")
         if at < 0:
@@ -162,7 +164,7 @@ class Letters(Value):
         head, inside = self.tree, tuple(v.tree for v in values)
         return Value(Apply(head, inside), _owner(values))  # type: ignore[arg-type]
 
-    def __getitem__(self, at: int) -> Letters:
+    def __getitem__(self, at: int | tuple[int, int]) -> Letters:
         return Letters(Index(self.tree, _value(at).tree))  # type: ignore[arg-type]
 
 
@@ -514,6 +516,10 @@ class Builder:
     def abort(self) -> None:
         """Discards the shot."""
         self._add(Stop("abort", place=here()))
+
+    def tick(self) -> None:
+        """A time step is over. In the circuit this is TICK."""
+        self._add(Stop("tick", place=here()))
 
     def call(self, other: Program, *given: Any, names: Sequence[str] = ()) -> Any:
         """Another program, such as ``b = t.call(teleport, a)``. It takes the qubits that it gets.

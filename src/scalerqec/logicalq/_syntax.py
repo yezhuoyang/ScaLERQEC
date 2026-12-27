@@ -45,6 +45,7 @@ from ..language.expressions import (
 from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
 from ._matrices import (
+    Above,
     Beside,
     Bits,
     Generators,
@@ -68,13 +69,15 @@ WIDE = 100
 
 @dataclass(frozen=True)
 class Bind(Node):
-    """``b ← |0⟩``, ``m ← M(P)``, ``x, y ← Other(a)``."""
+    """``b ← |0⟩``, ``m ← M(P)``, ``x, y ← Other(a)``, or ``s ← ⟨M(P) | i ∈ {0..3}⟩``, which gives s[0], s[1], ..."""
 
     names: tuple[Name | Index, ...]
-    value: Expression | str  # a state is one of KETS
+    value: Expression | str | tuple[Each, ...]  # a state is one of KETS
 
     def __str__(self) -> str:
-        return f"{', '.join(map(str, self.names))} ← {self.value}"
+        names = f"{', '.join(map(str, self.names))} ← "
+        value = listing(self.value) if isinstance(self.value, tuple) else str(self.value)
+        return names + value.replace("\n", "\n" + " " * len(names))
 
 
 @dataclass(frozen=True)
@@ -100,13 +103,13 @@ class If(Node):
 
 @dataclass(frozen=True)
 class For(Node):
-    """The same steps for every number in a range."""
+    """The same steps for every number in a range. If there are several ranges, then the last one goes fastest."""
 
-    over: Range
+    over: tuple[Range, ...]
     body: tuple[Step, ...]
 
     def __str__(self) -> str:
-        return f"for {self.over} {_block(self.body)}"
+        return f"for {', '.join(map(str, self.over))} {_block(self.body)}"
 
 
 @dataclass(frozen=True)
@@ -132,7 +135,7 @@ class Return(Node):
 
 @dataclass(frozen=True)
 class Stop(Node):
-    """``abort`` discards the shot, ``skip`` does nothing."""
+    """``abort`` discards the shot, ``skip`` does nothing. With ``tick``, a time step is over."""
 
     word: str
 
@@ -165,13 +168,14 @@ def _block(steps: tuple[Step, ...]) -> str:
 
 @dataclass(frozen=True)
 class Flow(Node):
-    """``P ↦ Q``: to measure Q afterwards is the same as to measure P before."""
+    """``P ↦ Q``: to measure Q afterwards is the same as to measure P before. There can be one for every i in a range."""
 
     before: Expression
     after: Expression
+    over: tuple[Range, ...] = ()
 
     def __str__(self) -> str:
-        return f"{self.before} ↦ {self.after}"
+        return f"{self.before} ↦ {self.after}{_over(self.over)}"
 
 
 @dataclass(frozen=True)
@@ -262,7 +266,17 @@ class Each(Node):
     over: tuple[Range, ...] = ()
 
     def __str__(self) -> str:
-        return f"{self.of} | {', '.join(map(str, self.over))}" if self.over else str(self.of)
+        return f"{self.of}{_over(self.over)}"
+
+
+def _over(ranges: Sequence[Range]) -> str:
+    return f" | {', '.join(map(str, ranges))}" if ranges else ""
+
+
+def listing(given: Sequence[Each]) -> str:
+    """``⟨P, Q | i ∈ {0..3}⟩``. With ranges, every part has a line of its own."""
+    between = ",\n " if any(e.over for e in given) else ", "
+    return f"⟨{between.join(map(str, given))}⟩"
 
 
 @dataclass(frozen=True)
@@ -330,8 +344,8 @@ class CodeDef(Node):
 
     @property
     def body(self) -> str:
-        between = ",\n " if any(isinstance(e, Each) and e.over for e in self.checks) else ", "
-        text = f"⟨{between.join(map(str, self.checks))}⟩"
+        given = [e for e in self.checks if isinstance(e, Each)]
+        text = listing(given) if given else f"⟨{', '.join(map(str, self.checks))}⟩"
         if self.where:
             text += f"\nwhere {f',{chr(10)}      '.join(map(str, self.where))}"
         return text
@@ -586,11 +600,11 @@ class _Reader(Expressions):
                 rows = self.many(self.bits)
                 self.need("]", "after the rows")
                 return Bits(rows, place=place)
-            left = self.matrix()
-            self.need("|", "and the matrix at the right side: [A | B]")
-            parts = (left, *self.many(self.matrix, "|"))
+            parts = self.many(self.side_by_side)
+            if len(parts) == 1 and not isinstance(parts[0], Beside):
+                raise self.expected("'|' and the matrix at the right side: [A | B]")
             self.need("]", "after the matrix")
-            return Beside(parts, place=place)
+            return Above(parts, place=place) if len(parts) > 1 else parts[0]
         if self.now.kind == "word":
             return self.name()
         if self.kind("number", "a matrix: a name, 1[n] or [101, 011]") != "1":
@@ -598,6 +612,10 @@ class _Reader(Expressions):
         if self.now.kind != "subscript" and self.now.text != "[":
             return One(None, place=place)
         return One(self.index("and the number of its rows: 1[n]"), place=place)
+
+    def side_by_side(self) -> Matrix:
+        place, parts = self.now.place, self.many(self.matrix, "|")
+        return Beside(parts, place=place) if len(parts) > 1 else parts[0]
 
     def bits(self) -> str:
         place, row = self.now.place, self.kind("number", "a row, such as 1010")
@@ -609,16 +627,13 @@ class _Reader(Expressions):
         place, of = self.now.place, self.expression()
         if not self.take("|"):
             return Each(of, place=place)
-        over = [self.range()]
-        while self.now.text == "," and self.all[self.at + 2].text == "∈":
-            self.at += 1
-            over.append(self.range())
-        return Each(of, tuple(over), place=place)
+        return Each(of, self.ranges(), place=place)
 
     def flow(self) -> Flow:
         place, before = self.now.place, self.expression()
         self.need("↦", "and what it becomes")
-        return Flow(before, self.expression(), place=place)
+        after = self.expression()
+        return Flow(before, after, self.ranges() if self.take("|") else (), place=place)
 
     # Steps
 
@@ -642,7 +657,7 @@ class _Reader(Expressions):
         place = self.now.place
         if self.take("return"):
             return Return(self.many(self.name), place=place)
-        if self.now.text in ("abort", "skip"):
+        if self.now.text in ("abort", "skip", "tick"):
             self.at += 1
             return Stop(self.all[self.at - 1].text, place=place)
         if self.take("if"):
@@ -652,7 +667,7 @@ class _Reader(Expressions):
             inner = self.now.text == "if"
             return If(condition, yes, (self.step(),) if inner else self.block(), place=place)
         if self.take("for"):
-            return For(self.range(), self.block(), place=place)
+            return For(self.ranges(), self.block(), place=place)
         if self.take("match"):
             return self.match(place)
         start, first = self.at, self.expression()
@@ -663,6 +678,8 @@ class _Reader(Expressions):
         self.need("←", "after the names")
         if self.now.kind == "ket":
             return Bind(targets, self.kind("ket", ""), place=place)
+        if self.now.text == "⟨":
+            return Bind(targets, self.family(), place=place)
         return Bind(targets, self.expression(), place=place)
 
     def target(self) -> Name | Index:

@@ -87,6 +87,17 @@ theorem C_beside {A A' B B' : Table} {R : List ℕ} (a : A = A') (b : B = B') (h
       _ ≤ 2 ^ A.cols * 2 ^ B.cols := Nat.mul_le_mul_left _ y
       _ = _ := (pow_add ..).symm
 
+theorem C_above {A A' B B' : Table} {R : List ℕ} (a : A = A') (b : B = B')
+    (h : (A'.rows.map (· % 2 ^ A'.cols) ++ B'.rows.map (· % 2 ^ A'.cols)) = R) : A.above B = ⟨A'.cols, R⟩ := by
+  subst a b
+  rw [above, of_eq (g := fun i => (if i < A.height then A.rows.getD i 0 else B.rows.getD (i - A.height) 0) % 2 ^ A.cols)
+    (fun i _ j hj => by split <;> rename_i s <;> simp [entry, s, Nat.testBit_mod_two_pow, hj]) fun i _ => Nat.mod_lt _ (Nat.two_pow_pos _), ← h]
+  congr 1
+  rw [List.range_add, List.map_append, List.map_map, ← map_rows A.rows, ← map_rows B.rows]
+  congr 1
+  · exact List.map_congr_left fun i m => by simp only [height]; rw [if_pos (List.mem_range.1 m)]
+  · exact List.map_congr_left fun i m => by simp [height]
+
 /-- The digits of `a` in the places `0`, `w`, `2·w`, …: this number times `b` has a copy of `b` for every 1 of `a`. -/
 def spread (w : ℕ) : ℕ → ℕ → ℕ
   | 0, _ => 0

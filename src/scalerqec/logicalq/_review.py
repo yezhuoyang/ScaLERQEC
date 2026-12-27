@@ -13,6 +13,7 @@ from ._meaning import (
     Command,
     Decide,
     Meaning,
+    choices,
     commands,
     operators,
 )
@@ -32,11 +33,16 @@ def review(program: Program) -> Text:
     ):
         blocks = [name for name, v in names.items() if isinstance(v, Block)]
         out += [f"• {text.format(name)}" for name in blocks]
-    for i, flow in enumerate(program.definition.flows):
+    first = 0
+    for flow in program.definition.flows:
         had = f"the value that {flow.before} had" if str(flow.before) != "1" else "the value 1"
         out.append(f"• {flow}: at the end, {flow.after} has {had}.")
-        if found := program.proof.against(i):
-            out.append(f"  ✗ {found}")
+        number = len(list(choices(flow.over, made.inputs)))
+        some = ((i, program.proof.against(i)) for i in range(first, first + number))
+        if found := next(((i, why) for i, why in some if why), None):
+            which = f"{program.instances[found[0]]}: " if flow.over else ""
+            out.append(f"  ✗ {which}{found[1]}")
+        first += number
     out += ["", *(_impossible(program, flows) or _open(made, flows)), *_discards(program)]
     return Text("\n".join(out), program.results, prose=True)
 
@@ -57,7 +63,7 @@ def _plain(
 def _impossible(program: Program, flows: Sequence[tuple[Word, Assertion]]) -> list[str]:
     """Two flows that contradict each other, or some whose product is 1 ↦ −1."""
     made = program.cases[0]
-    texts = [str(f) for f in program.definition.flows]
+    texts = [str(f) for f in program.instances]
     checks = [(f"the check {name} of the result", Word(), p, True) for name, p in made.wanted]
     named = checks + [(texts[i], a, b, sure) for i, a, b, sure in _plain(made, flows)]
     end = "Only a program that discards every shot meets"

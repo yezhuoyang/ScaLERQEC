@@ -128,7 +128,18 @@ class Beside(Node):
         return f"[{' | '.join(map(str, self.parts))}]"
 
 
-Matrix: TypeAlias = Name | Bits | One | Turned | Power | Kron | Times | Plus | Beside
+@dataclass(frozen=True)
+class Above(Node):
+    """``[A | B, C | D]``: matrices in rows and columns. This is ``[A | B]`` above ``[C | D]``."""
+
+    parts: tuple[Matrix, ...]
+
+    def __str__(self) -> str:
+        rows = (str(p)[1:-1] if isinstance(p, Beside) else str(p) for p in self.parts)
+        return f"[{', '.join(rows)}]"
+
+
+Matrix: TypeAlias = Name | Bits | One | Turned | Power | Kron | Times | Plus | Beside | Above
 
 
 def _in(part: Matrix, level: int) -> str:
@@ -175,6 +186,16 @@ def _low(n: Expression) -> str:
 
 # Values
 
+RULES = {Kron: "kron", Plus: "plus", Beside: "beside", Above: "above", Times: "times"}
+"""The names of the operations here and in Lean."""
+
+
+def ones(row: int) -> Iterator[int]:
+    """The places of the binary digits 1, from the lowest on."""
+    while row:
+        yield (row & -row).bit_length() - 1
+        row &= row - 1
+
 
 @dataclass(frozen=True)
 class Table:
@@ -200,8 +221,11 @@ class Table:
     @property
     def turned(self) -> Table:
         """``Aᵀ``."""
-        rows = (sum((r >> j & 1) << i for i, r in enumerate(self.rows)) for j in range(self.cols))
-        return Table(len(self.rows), tuple(rows))
+        columns = [0] * self.cols
+        for i, row in enumerate(self.rows):
+            for j in ones(row):
+                columns[j] |= 1 << i
+        return Table(len(self.rows), tuple(columns))
 
     @staticmethod
     def shift(n: int) -> Table:
@@ -216,9 +240,7 @@ class Table:
 
     def times(self, other: Table) -> Table:
         """``A·B``: each row is a sum of rows of B."""
-        rows = (
-            reduce(xor, (b for j, b in enumerate(other.rows) if a >> j & 1), 0) for a in self.rows
-        )
+        rows = (reduce(xor, (other.rows[j] for j in ones(a)), 0) for a in self.rows)
         return Table(other.cols, tuple(rows))
 
     def power(self, n: int) -> Table:
@@ -228,11 +250,7 @@ class Table:
     def kron(self, other: Table) -> Table:
         """``A ⊗ B``."""
         wide = other.cols
-        rows = (
-            sum(b << j * wide for j in range(self.cols) if a >> j & 1)
-            for a in self.rows
-            for b in other.rows
-        )
+        rows = (sum(b << j * wide for j in ones(a)) for a in self.rows for b in other.rows)
         return Table(self.cols * wide, tuple(rows))
 
     def plus(self, other: Table) -> Table:
@@ -244,6 +262,10 @@ class Table:
         return Table(
             self.cols + other.cols, tuple(a | b << self.cols for a, b in zip(self.rows, other.rows))
         )
+
+    def above(self, other: Table) -> Table:
+        """``[A, B]``."""
+        return Table(self.cols, self.rows + other.rows)
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -328,13 +350,14 @@ def value(e: Matrix, known: Mapping[str, Table], number: Callable[[Expression], 
         fit = {
             Times: (values[i - 1].cols, len(values[i].rows)),
             Beside: (len(values[0].rows), len(values[i].rows)),
+            Above: (values[0].cols, values[i].cols),
             Plus: (values[0].shape, values[i].shape),
         }[type(e)]
         if fit[0] != fit[1]:
             j = i - 1 if isinstance(e, Times) else 0
             both = " and ".join(_size(e.parts[k], values[k]) for k in (j, i))
             raise LanguageError(f"they do not fit: {both}", e.place)
-    return reduce({Beside: Table.beside, Times: Table.times, Plus: Table.plus}[type(e)], values)
+    return reduce(getattr(Table, RULES[type(e)]), values)
 
 
 def _size(e: Matrix, t: Table) -> str:
@@ -376,7 +399,7 @@ def in_lean(e: Matrix, number: Callable[[Expression], str]) -> str:
         return f"{in_lean(e.of, number)}.turned"
     if isinstance(e, Power):
         return f"({in_lean(e.of, number)}.power {number(e.times)})"
-    name = {Kron: "kron", Plus: "plus", Beside: "beside", Times: "times"}[type(e)]
+    name = RULES[type(e)]
     return reduce(
         lambda a, b: f"({a}.{name} {_argument(b)})", (in_lean(p, number) for p in e.parts)
     )
@@ -455,7 +478,7 @@ def why(
             for _ in range(number(e.times)):
                 found = Known.by("C_power", found.value.times(part.value), found, part)
             return found
-        rule = {Kron: "kron", Plus: "plus", Beside: "beside", Times: "times"}[type(e)]
+        rule = RULES[type(e)]
         return reduce(
             lambda a, b: Known.by(f"C_{rule}", getattr(a.value, rule)(b.value), a, b),
             map(of, e.parts),
@@ -505,6 +528,7 @@ def factors(checks: Sequence[Rows]) -> tuple[Matrix, Matrix] | None:
 
 
 __all__ = [
+    "Above",
     "Beside",
     "Bits",
     "Generators",

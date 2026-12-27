@@ -42,6 +42,9 @@ def kron (A B : Table) : Table := of (A.height * B.height) (A.cols * B.cols) fun
 /-- `[A | B]`: side by side -/
 def beside (A B : Table) : Table := of A.height (A.cols + B.cols) fun i j =>
   if j < A.cols then A.entry i j else B.entry i (j - A.cols)
+/-- `[A, B]`: the rows of `A`, and below them those of `B` -/
+def above (A B : Table) : Table := of (A.height + B.height) A.cols fun i j =>
+  if i < A.height then A.entry i j else B.entry (i - A.height) j
 /-- The rows of a list whose number is a 1 of `a` (the first row is number 0), added in binary. -/
 def sum : List ℕ → ℕ → ℕ
   | [], _ => 0

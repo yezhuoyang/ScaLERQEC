@@ -18,8 +18,11 @@ from ._meaning import (
     Meaning,
     Measure,
     Pauli,
+    Plus,
     Prepare,
     Qubits,
+    Row,
+    Tick,
     commands,
     size,
 )
@@ -51,10 +54,11 @@ class Compiled:
 
 
 def compiled(name: str, made: Meaning, mark: str) -> Compiled:
+    """The circuit with its time steps."""
     writer = Writer(names(made))
     return Compiled(
         name,
-        writer.program(made),
+        writer.program(made.timed),
         _qubits(made.outputs),
         {
             n: tuple(writer.condition(b) for b in v)
@@ -87,6 +91,11 @@ def _read(body: Iterable[Command]) -> int:
     return used
 
 
+def without_time(made: Meaning) -> list[str]:
+    """The lines of the circuit without its time steps, and with R and H for RX: this is what Lean compares."""
+    return str(Writer(names(made)).program(made.rows)).splitlines()
+
+
 def names(made: Meaning) -> dict[int, str]:
     """A name for every result that is read. The name in the program, if the circuit allows it."""
     used = _read(commands(made.rows))
@@ -96,7 +105,8 @@ def names(made: Meaning) -> dict[int, str]:
     found: dict[int, str] = {}
     for i in range(used.bit_length()):
         if used >> i & 1:
-            own = re.sub(r"[^\w\[\]]", "_", made.results[i].split("/")[0])
+            own = re.sub(r"\[(\d+), (\d+)\]", r"_\1_\2", made.results[i].split("/")[0])
+            own = re.sub(r"[^\w\[\]]", "_", own)
             own = own[:1].lower() + own[1:]
             good = re.fullmatch(r"[a-z_][a-zA-Z0-9_]*(\[\d+\])?", own)
             reserved = re.match(r"([xyz]\d+|rec|sweep)(?!\w)", own)
@@ -110,8 +120,8 @@ class Writer:
     def __init__(self, names: dict[int, str]) -> None:
         self.names = names
 
-    def program(self, made: Meaning) -> clifford.Program:
-        return clifford.Program(tuple(self.lines(commands(made.rows), 0)))
+    def program(self, rows: Iterable[Row]) -> clifford.Program:
+        return clifford.Program(tuple(self.lines(commands(rows), 0)))
 
     def lines(self, body: Iterable[Command], first: int) -> Iterator[clifford.Line]:
         for c in body:
@@ -139,6 +149,10 @@ class Writer:
             yield clifford.If(((self.condition(c.condition), branches[0]),), branches[1] or None)
         elif isinstance(c, Abort):
             yield clifford.Stop("DISCARD", clifford.Bit(1))
+        elif isinstance(c, Tick):
+            yield clifford.Operation("TICK", ())
+        elif isinstance(c, Plus):
+            yield clifford.Operation("RX", (clifford.Qubit(c.qubit),))
         else:
             assert isinstance(c, Again)
             raise ValueError("a circuit needs a number for the recursion")

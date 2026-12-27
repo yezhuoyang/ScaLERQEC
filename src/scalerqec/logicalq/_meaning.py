@@ -29,10 +29,10 @@ from ..language.expressions import (
     Unary,
 )
 from ..language.reader import BARS
-from ..language.source import LanguageError, Node
+from ..language.source import LanguageError, Node, Place
 from . import _algebra as algebra
 from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Not, Sum, Word
-from ._syntax import Bind, Def, For, If, Match, Return, Step, Stop, things
+from ._syntax import Bind, Def, Each, For, If, Match, Return, Step, Stop, things
 
 MOST_STEPS = 200_000
 LONGEST = 16  # registers with more qubits are printed qubit by qubit
@@ -165,7 +165,34 @@ class Again:
         return algebra.Fail("the recursion does not give what is needed after it")
 
 
-Command: TypeAlias = Gate | Pauli | Prepare | Measure | Abort | Decide | Again
+@dataclass(frozen=True)
+class Tick:
+    """The end of a time step. It does nothing to a state, so no proof has it: only the circuit."""
+
+    size = 0
+    parts: tuple[Command, ...] = ()
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        return after
+
+
+@dataclass(frozen=True)
+class Plus:
+    """The qubit becomes |+⟩. In the circuit this is one operation, and in a proof it is |0⟩ and then H."""
+
+    qubit: int
+    size = 1
+
+    @property
+    def parts(self) -> tuple[Command, ...]:
+        return Prepare(self.qubit), Gate("H", (self.qubit,))
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        return backwards(self.parts, first, after, tools)
+
+
+Command: TypeAlias = Gate | Pauli | Prepare | Measure | Abort | Decide | Again | Tick | Plus
+"""The last two are only in circuits: `untimed` gives what a proof has for them."""
 
 
 @dataclass(frozen=True)
@@ -227,6 +254,25 @@ def commands(rows: Iterable[Row]) -> tuple[Command, ...]:
     return tuple(found)
 
 
+def untimed(rows: Iterable[Row]) -> Iterator[Row]:
+    """The lines as a proof has them: with nothing about time."""
+
+    def plain(body: Iterable[Command]) -> Iterator[Command]:
+        for c in body:
+            if isinstance(c, Decide):
+                yield replace(c, yes=tuple(plain(c.yes)), no=tuple(plain(c.no)))
+            elif isinstance(c, (Tick, Plus)):
+                yield from c.parts
+            else:
+                yield c
+
+    for row in rows:
+        if isinstance(row, Fork):
+            yield replace(row, yes=tuple(untimed(row.yes)), no=tuple(untimed(row.no)))
+        elif row.commands != (Tick(),):
+            yield replace(row, commands=tuple(plain(row.commands)))
+
+
 # Values of names
 
 
@@ -275,6 +321,7 @@ class Meaning:
 
     Attributes:
         rows: The lines.
+        timed: The same with the time steps, which are not in the proof.
         qubits: A name for every qubit.
         results: A name for every result of a measurement, or "" if it has none.
         inputs, outputs: What the names in the specification stand for, before and after.
@@ -285,6 +332,7 @@ class Meaning:
     """
 
     rows: tuple[Row, ...] = ()
+    timed: tuple[Row, ...] = ()
     qubits: list[str] = field(default_factory=list)
     results: list[str] = field(default_factory=list)
     inputs: dict[str, Value] = field(default_factory=dict)
@@ -447,11 +495,11 @@ def whole(e: Expression, names: Mapping[str, Value]) -> int:
 def look(e: Name | Index, names: Mapping[str, Value]) -> Value:
     """What a name stands for."""
     if isinstance(e, Index):
-        i = whole(e.at, names)
-        own, all_ = f"{e.of}[{i}]", names.get(str(e.of))
+        i, all_ = whole(e.at, names), names.get(str(e.of))
+        own = f"{e.of}[{i}{f', {whole(e.then, names)}' if e.then else ''}]"
         if own in names:
             value = names[own]
-        elif isinstance(all_, (Qubits, Bits)):
+        elif isinstance(all_, (Qubits, Bits)) and not e.then:
             if not 0 <= i < len(all_):
                 raise wrong(f"{e.of} has the parts 0 to {len(all_) - 1}, and no {i}", e)
             value = Qubits([all_[i]]) if isinstance(all_, Qubits) else all_[i]
@@ -590,10 +638,16 @@ def pauli(e: Expression, names: Mapping[str, Value]) -> tuple[Word, Condition]:
     raise wrong(f"{e} is not a Pauli operator", e)
 
 
+def _one_number(e: Name | Index) -> None:
+    if isinstance(e, Index) and e.then:
+        raise wrong(f"{e.of}[i] has one number, not two", e)
+
+
 def in_code(e: Name | Index, names: Mapping[str, Value]) -> Word:
     """``XZZXI``, or ``X[3]``: an operator on the numbered qubits of a code."""
     n = names[WIDTH]
     assert isinstance(n, int)
+    _one_number(e)
     if isinstance(e, Index):
         q = whole(e.at, names)
         if e.of.text not in LETTERS:
@@ -617,6 +671,7 @@ def of_block(e: Apply, name: str, names: Mapping[str, Value]) -> Word:
     if len(e.arguments) != 1 or not isinstance(block, Block):
         raise wrong(f"{e.head} is an operator of one block of a code", e)
     code = block.code
+    _one_number(e.head)
     rows = {"X̄": code.X, "Z̄": code.Z, "Ȳ": code.X, "S": code.checks}[name]
     if isinstance(e.head, Index):
         i = whole(e.head.at, names)
@@ -675,15 +730,26 @@ def span(over: Range, names: Mapping[str, Value]) -> list[int]:
     return some
 
 
+def choices(over: Sequence[Range], names: Mapping[str, Value]) -> Iterator[dict[str, Value]]:
+    """The names, with the values of these variables. The last one goes fastest."""
+    if not over:
+        yield dict(names)
+        return
+    for i in span(over[0], names):
+        yield from choices(over[1:], {**names, over[0].name: i})
+
+
 def settled(e: Expression, names: Mapping[str, Value]) -> Expression:
     """The expression with numbers in the place of their names, as it is printed in a derivation."""
     if isinstance(e, Name):
         value = names.get(e.text)
         return Number(value) if type(value) is int else e
     if isinstance(e, Index):
-        return Index(e.of, Number(whole(e.at, names)))
+        return Index(e.of, Number(whole(e.at, names)), e.then and Number(whole(e.then, names)))
     if isinstance(e, Apply):
-        head = e.head if isinstance(e.head, Name) else Index(e.head.of, settled(e.head.at, names))
+        head = e.head
+        if isinstance(head, Index):
+            head = replace(head, at=settled(head.at, names))
         return Apply(head, tuple(settled(a, names) for a in e.arguments))
     if isinstance(e, Product):
         parts = [settled(e.of, {**names, e.over.name: i}) for i in span(e.over, names)]
@@ -780,18 +846,7 @@ class _Builder:
     def step(self, step: Step, names: dict[str, Value], first: int, inside: str) -> Iterable[Row]:
         place = step.place
         if isinstance(step, For):
-            name = step.over.name
-            self.fresh(name, step.over)
-            for i in span(step.over, names):
-                before = names.get(name)
-                names[name] = i
-                rows = self.body(step.body, names, first, inside)
-                first += size(commands(rows))
-                if before is None:
-                    del names[name]
-                else:
-                    names[name] = before
-                yield from rows
+            yield from self.loop(step.over, step.body, names, first, inside)
         elif isinstance(step, If):
             condition = bit(step.condition, names)
             if condition in (
@@ -821,15 +876,62 @@ class _Builder:
             yield from self.body(step.more if n else step.zero, names, first, inside)
             names[step.of] = n
         elif isinstance(step, Stop):
-            yield Line(step.word, (Abort(),) if step.word == "abort" else (), first, place=place)
+            does: dict[str, tuple[Command, ...]] = {"abort": (Abort(),), "tick": (Tick(),)}
+            yield Line(step.word, does.get(step.word, ()), first, place=place)
         elif isinstance(step, Return):
             raise wrong("return stands at the end of the program, not in a block", step)
         elif isinstance(step, Bind):
-            yield self.bind(step, names, first, inside)
+            if not isinstance(step.value, tuple):
+                yield self.bind(step.names, step.value, place, names, first, inside)
+                return
+            for name, value in self.each(step.names, step.value, names, place):
+                yield (row := self.bind((name,), value, value.place, names, first, inside))
+                first += size(row.commands)
         else:
             what = self.do(step.what, names, first, inside)
             text, called = str(settled(step.what, names)), self.is_program(step.what)
             yield Line(text, what, first, called, place=place)
+
+    def loop(
+        self, over: Sequence[Range], body: tuple[Step, ...], names: dict[str, Value], first: int, inside: str
+    ) -> Iterable[Row]:  # fmt: skip
+        """The steps for all values. What they give is there afterwards, but not the variables."""
+        if not over:
+            yield from self.body(body, names, first, inside)
+            return
+        name = self.fresh(over[0].name, over[0])
+        for i in span(over[0], names):
+            before = names.get(name)
+            names[name] = i
+            for row in self.loop(over[1:], body, names, first, inside):
+                first += size(commands([row]))
+                yield row
+            if before is None:
+                del names[name]
+            else:
+                names[name] = before
+
+    def each(
+        self, targets: Sequence[Name | Index], given: Iterable[Each], names: dict[str, Value], place: Place
+    ) -> Iterable[tuple[Index, Expression]]:  # fmt: skip
+        """``s ← ⟨M(P), M(Q)⟩`` as steps ``s[0] ← M(P)``, ``s[1] ← M(Q)``."""
+        if len(targets) != 1 or isinstance(targets[0], Index):
+            raise LanguageError(
+                "a list has one name, such as s, and its parts are s[0], s[1], ...", place
+            )
+        name = targets[0].text
+        if name in names or f"{name}[0]" in names:
+            raise LanguageError(f"{name} is there already", place)
+        for e in given:
+            for r in e.over:
+                self.fresh(r.name, r)
+        every = [
+            replace(settled(e.of, own), place=e.place)
+            for e in given
+            for own in choices(e.over, names)
+        ]
+        for i, value in enumerate(every):
+            yield Index(Name(name), Number(i)), value
 
     def joined(
         self, condition: Condition, yes: dict[str, Value], no: dict[str, Value], where: Expression
@@ -853,9 +955,13 @@ class _Builder:
                 )
         return found
 
-    def bind(self, step: Bind, names: dict[str, Value], first: int, inside: str) -> Line:
-        targets, value = [], step.value
-        for t in step.names:
+    def bind(
+        self, given: Sequence[Name | Index], value: Expression | str, place: Place,
+        names: dict[str, Value], first: int, inside: str,
+    ) -> Line:  # fmt: skip
+        """A new name, or several: a qubit, a result, a bit, or what a program returns."""
+        targets = []
+        for t in given:
             self.fresh(t.of.text if isinstance(t, Index) else t.text, t)
             targets.append(str(settled(t, names)) if isinstance(t, Index) else t.text)
             if isinstance(t, Index) and t.of.text in names and not isinstance(value, str):
@@ -863,52 +969,52 @@ class _Builder:
             if isinstance(t, Name) and f"{t}[0]" in names:
                 raise wrong(f"{t} has parts already, such as {t}[0]", t)
         if len(set(targets)) != len(targets):
-            raise wrong("two of the names are the same", step)
+            raise LanguageError("two of the names are the same", place)
         text = f"{', '.join(targets)} ← "
         if isinstance(value, str):
             if len(targets) != 1:
-                raise wrong(f"{value} is one qubit, so it has one name", step)
-            name, (target,) = targets[0], step.names
+                raise LanguageError(f"{value} is one qubit, so it has one name", place)
+            name, (target,) = targets[0], given
             whole_ = names.get(target.of.text if isinstance(target, Index) else name)
             old = Qubits()  # the qubit with this name, which can be used again
             there = name in names or isinstance(target, Index) and whole_ is not None
             if there and not isinstance(names.get(name), Lost):
                 value_ = look(target, names)
                 if not isinstance(value_, Qubits) or len(value_) != 1:
-                    raise wrong(f"{name} is not a qubit", step)
+                    raise LanguageError(f"{name} is not a qubit", place)
                 old = value_
             qubit = old[0] if old else self.new(inside + name)
-            made: list[Command] = [Prepare(qubit)]
+            made: list[Command] = [Plus(qubit) if value == "|+⟩" else Prepare(qubit)]
             if value in ("|1⟩", "|−⟩"):
                 made.append(Pauli(at(X, qubit)))
-            if value in ("|+⟩", "|−⟩"):
+            if value == "|−⟩":
                 made.append(Gate("H", (qubit,)))
             self.results(first, 1, "")
             if not (old and isinstance(whole_, Qubits)):
                 names[name] = Qubits([qubit])
-            return Line(text + value, tuple(made), first, place=step.place)
+            return Line(text + value, tuple(made), first, place=place)
         if isinstance(value, Apply) and str(value.head) == "M":
             if len(targets) != 1:
-                raise wrong("a measurement has one result", step)
+                raise LanguageError("a measurement has one result", place)
             made = [self.measurement(value, names)]
             self.results(first, 1, inside + targets[0])
             names[targets[0]] = Sum(1 << first)
         elif isinstance(value, Apply) and self.is_program(value):
             body, returned = self.call(value, names, first, inside)
             if len(returned) != len(targets):
-                raise wrong(f"{value.head} returns {things(len(returned))}", step)
+                raise LanguageError(f"{value.head} returns {things(len(returned))}", place)
             text += str(settled(value, names))
-            for name, given in zip(targets, returned):
-                names[name] = given
-                self.renamed(given, inside + name, f"{inside}{value.head}.")
-            return Line(text, body, first, True, place=step.place)
+            for name, part in zip(targets, returned):
+                names[name] = part
+                self.renamed(part, inside + name, f"{inside}{value.head}.")
+            return Line(text, body, first, True, place=place)
         else:
             if len(targets) != 1:
-                raise wrong("a bit has one name", step)
+                raise LanguageError("a bit has one name", place)
             made = []
             names[targets[0]] = bit(value, names)
         text += str(settled(value, names))
-        return Line(text, tuple(made), first, place=step.place)
+        return Line(text, tuple(made), first, place=place)
 
     def renamed(self, value: Value, name: str, old: str) -> None:
         """The qubits and results whose names begin with `old` get the name of the value."""
@@ -1105,7 +1211,8 @@ class _Builder:
     def program(self, definition: Def, steps: Iterable[Step], own: dict[str, Value]) -> Meaning:
         """The lines, for parameters with these values."""
         made = self.made
-        made.rows = self.body(steps, own, 0, "")
+        made.timed = self.body(steps, own, 0, "")
+        made.rows = tuple(untimed(made.timed))
         made.returned = definition.outputs
         made.outputs = {
             **{n: v for n, v in own.items() if type(v) is int},

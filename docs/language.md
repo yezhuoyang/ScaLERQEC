@@ -97,7 +97,7 @@ print(t)
 | `x & y`, `x \| y`, `~x`, `x == y`, `x != y` | `x ∧ y`, `x ∨ y`, `¬x`, `x = y`, `x ≠ y` |
 | `t.let("w", x ^ y)` | `w ← x ⊕ y` |
 | `b = t.call(teleport, a)` | `b ← Teleport(a)` |
-| `t.abort()` | `abort` |
+| `t.abort()`, `t.tick()` | `abort`, `tick` |
 | `Xbar(a)`, `Zbar[1](a)`, `S[0](a)`, `Letters("XZZXI")(a)` | `X̄(a)`, `Z̄[1](a)`, `S[0](a)`, `XZZXI(a)` |
 | `(-1)**x * Z(b)`, `1 >> Z(b)` | `(−1)^x·Z(b)`, `1 ↦ Z(b)` |
 
@@ -293,7 +293,7 @@ print(again == five)
 
 with `css=True`, `degree=4`, `d="≤ 12"` and `assume=["distance ≥ 12"]` for the other promises.
 
-A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size.
+A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `SurfaceRectangle(a, b)`, and for `StabilityPatch(a, b)`, which has no logical qubit, each size has a proof of its own.
 
 ```python
 from scalerqec.logicalq import Surface
@@ -332,6 +332,7 @@ print(mine.proof)
 | `A + B`, `A·B` | the sum and the product modulo 2 |
 | `A²`, or `A^2` | A·A, and so on |
 | `[A \| B]` | B at the right side of A |
+| `[A \| B, C \| D]` | the same with several rows: `[A \| B]`, and below it `[C \| D]`. So a matrix can have polynomials as its entries |
 | `x, y ∈ ℤ₁₂ × ℤ₆`, or `x, y in Int[12] * Int[6]` | x and y are the shifts by one step in the first and in the second direction, as matrices with 12·6 rows. Here `1` is the matrix without a shift |
 
 This code is a hypergraph product, and for these there is a theorem in the library, for all pairs of matrices: the distance is at least that of the four classical codes with the check matrices h, g, hᵀ and gᵀ. A classical code of this size has few words, so the proof counts all of them. The formula for the checks is part of what is proved: Lean gets the matrices as they stand in the text, computes the rows itself, and compares them with the checks that programs use.
@@ -430,6 +431,42 @@ IF !correct_s & correct_t {
 
 A recursion over a number, `match n { 0 ⇒ … | n + 1 ⇒ … }`, has one proof for all numbers. So far this works for programs that call themselves in their last step, and that have no block of a code as input.
 
+## A round of all checks
+
+A quantum computer measures the checks again and again, each with an ancilla qubit. The library has this round for the families of codes, as a program with a specification: `SurfaceRound`, `ToricRound`, `PlanarRound`, and the same with `Rectangle`, for rows and columns.
+
+```python
+from scalerqec.logicalq.rounds import SurfaceRound
+
+print(SurfaceRound)
+```
+
+```text
+```
+
+The specification is one line for each logical operator, and one for each check: nothing happens to X̄ and Z̄, and the result `s[i]` is the value that the check `S[i]` had before. That all checks are 1 again at the end needs no line, because the round returns a block of the code.
+
+- `tick` ends a time step. What stands between two ticks happens at the same time. It changes nothing in the proof, and noise models need it.
+- `x[r, c]` is a qubit with two numbers in its name. `for r ∈ …, c ∈ …` is a loop for both, and the last variable goes fastest.
+- `⟨M(…) | r ∈ …, c ∈ …⟩` is a list of measurements. Their results are s[0], s[1], and so on.
+- A line of a specification can have a range, too: `S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2}`.
+
+Each size has a proof of its own. The proof looks at 64 lines of the specification at once, so it stays short for many qubits. Then `proof` prints them together, and `proof.line(0)` prints the first line alone, step by step.
+
+The order of the gates matters. With another one, the results can be random, and then there is no proof. An error on an ancilla spreads to those qubits of its check that come later. `SurfaceRound` has the order in which this does not make the distance of the circuit smaller. The specification does not say this: it is about circuits without noise.
+
+`check_matrices` gives the code to the rest of ScaLERQEC, with the time steps of the round. So this is a memory experiment, ready for a noise model:
+
+```python
+circuit = Surface(5).check_matrices(SurfaceRound).memory(rounds=5, common_readout=True)
+print(circuit.num_detectors)
+```
+
+```text
+```
+
+`codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven time steps of the paper, and `checks_round(code, schedule)` the one for your own code.
+
 ## What a specification means
 
 This is what Lean proves about a program with the specification `A₁ ↦ B₁, A₂ ↦ B₂, …`. A course of events is one possible list of results `t`. In this course, the program does `K` to the state: the product of its gates, and of (1 + (−1)^t·P)/2 for every measurement of `P` with the result `t`. A shot that `abort` discards is no course of events.
@@ -476,16 +513,16 @@ program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" �
 params  ::=  ("(" name … ":" type "," … ")")*
 results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
 type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"]) ["^" expr]
-flow    ::=  expr "↦" expr
-step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr)
+flow    ::=  expr "↦" expr ["|" range "," …]
+step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr | family)
           |  expr                                               a gate H(a), a correction X(b)^m, or a program
           |  "if" expr "{" steps "}" ["else" ("{" steps "}" | "if" …)]
-          |  "for" range "{" steps "}"
+          |  "for" range "," … "{" steps "}"
           |  "match" name "{" "0" "⇒" steps "|" name "+ 1" "⇒" steps "}"
-          |  "return" name "," …  |  "abort"  |  "skip"
+          |  "return" name "," …  |  "abort"  |  "skip"  |  "tick"
 range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]
 expr    ::=  numbers with + − · / %, comparisons = ≠ ≤ ≥, bits with ∧ ∨ ⊕ ¬, Pauli operators with ·, powers with ^,
-             "∏" range "," expr, and "M(" expr ")", which measures a Pauli operator
+             "∏" range "," expr, names with numbers a[i] and a[i, j], and "M(" expr ")", which measures a Pauli operator
 ```
 
 | Sign | Keyboard | Sign | Keyboard | Sign | Keyboard |

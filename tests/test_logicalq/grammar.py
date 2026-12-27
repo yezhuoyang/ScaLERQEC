@@ -83,12 +83,11 @@ class Build(lark.Transformer):
     # Expressions
 
     def index(self, parts):
-        (of,) = parts
-        return number(of) if isinstance(of, lark.Token) else of
+        return [number(p) if isinstance(p, lark.Token) else p for p in parts]
 
     def name(self, parts):
         name = s.Name(sign(parts[0]))
-        return s.Index(name, parts[1]) if parts[1:] else name
+        return s.Index(name, *parts[1]) if parts[1:] else name
 
     target = name
 
@@ -169,7 +168,9 @@ class Build(lark.Transformer):
     def results(self, parts):
         return tuple(s.Typed((), t) if isinstance(t, s.Type) else t for t in parts)
 
-    flow = make(s.Flow)
+    def flow(self, parts):
+        before, after, *over = parts
+        return s.Flow(before, after, *over)
 
     def program(self, parts):
         name, *more, steps = parts
@@ -180,7 +181,7 @@ class Build(lark.Transformer):
 
     def each(self, parts):
         of, *over = parts
-        return s.Each(of, tuple(over))
+        return s.Each(of, *over)
 
     single = each
 
@@ -205,7 +206,7 @@ class Build(lark.Transformer):
         return s.Generators(tuple(names), tuple(sizes))
 
     def cyclic(self, parts):
-        (size,) = parts
+        ((size,),) = parts
         return size
 
     def kron(self, parts):
@@ -230,7 +231,10 @@ class Build(lark.Transformer):
         return s.Name(str(of)) if isinstance(of, lark.Token) else of
 
     def one(self, parts):
-        return s.One(parts[1] if parts[1:] else None)
+        if not parts[1:]:
+            return s.One(None)
+        (size,) = parts[1]
+        return s.One(size)
 
     def bits(self, parts):
         assert not set("".join(parts)) - {"0", "1"}
@@ -238,6 +242,12 @@ class Build(lark.Transformer):
 
     def side_by_side(self, parts):
         return s.Beside(tuple(parts))
+
+    def one_row(self, parts):
+        return parts[0]
+
+    def above(self, parts):
+        return s.Above(tuple(parts))
 
     def x(self, parts):
         return {"x": parts[1]}

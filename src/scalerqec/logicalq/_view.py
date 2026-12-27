@@ -419,7 +419,7 @@ def compare(
         names = [f"flow{k + 1}" for k in range(len(goals))]
     else:
         ask(circuit(zero.rows) == proof.circuit, "another circuit")
-        lines = str(_compiled.compiled("", zero, "").program).splitlines()
+        lines = _compiled.without_time(zero)
         ask(list(proof.reads) == lines, "another circuit")
         for each in proof.theorems if isinstance(proof, text.ProgramProof) else ():
             if isinstance(each, text.Lines):

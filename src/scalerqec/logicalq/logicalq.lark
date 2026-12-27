@@ -13,7 +13,8 @@ promise   : ASSUME? NAME                                           // CSS
 !sign     : _AT_MOST | _AT_LEAST | _EQUAL
 family    : single | _LEFT (each ("," each)*)? _RIGHT              // XZZXI or ⟨XZZXI, IXZZX⟩
 single    : expr
-each      : expr ("|" range ("," range)*)?                         // X[i]·X[i + 1] | i ∈ {0..3}: one operator for each i
+each      : expr ("|" ranges)?                                     // X[i]·X[i + 1] | i ∈ {0..3}: one operator for each i
+ranges    : range ("," range)*
 
 // ---- matrices of bits: one check for each row ----
 rows      : _LEFT letter ("," letter)* _RIGHT                      // ⟨X: A, Z: B⟩, each one once
@@ -29,11 +30,13 @@ cyclic    : _INTEGERS index
 ?one_matrix : "(" matrix ")" | NAME                                -> named_matrix
           | ONE index?                                             -> one       // 1[n]; the 1 of a group is 1
           | "[" (ZERO | ONE | NUMBER) ("," (ZERO | ONE | NUMBER))* "]" -> bits  // the rows
-          | "[" matrix ("|" matrix)+ "]"                           -> side_by_side  // [A | B]
+          | "[" side_by_side "]"                                   -> one_row       // [A | B]
+          | "[" (side_by_side | matrix) ("," (side_by_side | matrix))+ "]" -> above  // [A | B, C | D]
+side_by_side : matrix ("|" matrix)+
 
 // ---- programs ----
 program   : "def" NAME given* ":" results (_MEETS flow ("," flow)*)? _IS steps
-flow      : expr _MAPS expr                                        // the specification: P ↦ Q
+flow      : expr _MAPS expr ("|" ranges)?                          // the specification: P ↦ Q, or one for each i
 given     : "(" typed ("," typed)* ")"
 results   : "(" (typed ("," typed)*)? ")"
           | type (_TENSOR type)*
@@ -42,12 +45,13 @@ type      : (TYPE | NAME) arguments? ("^" part | SUPERSCRIPT)?     // 𝒬, 𝔹
 
 // ---- steps ----
 steps     : (step ";")* (step | return_ ";"?)?
-?step     : target ("," target)* _GETS (KET | expr)                -> bind
+?step     : target ("," target)* _GETS (KET | expr | listing)      -> bind
           | expr                                                   -> do          // H(a), X(b)^m or another program
           | if_
-          | "for" range block                                      -> for_
+          | "for" ranges block                                     -> for_
           | "match" NAME "{" "|"? ZERO _THEN steps "|" NAME PLUS ONE _THEN steps "}"  -> match  // twice the same name
           | STOP                                                   -> stop
+listing   : _LEFT (each ("," each)*)? _RIGHT                       // s ← ⟨M(P), M(Q)⟩ gives s[0] and s[1]
 if_       : "if" expr block ("else" (block | if_))?
 block     : "{" steps "}"
 return_   : "return" NAME ("," NAME)*
@@ -113,11 +117,11 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
 ?named    : name | name arguments                                  -> apply       // X(a), Z(a)^m, S[0](b)
 arguments : "(" expr ("," expr)* ")"
 name      : (NAME | X_BAR | Y_BAR | Z_BAR) index?                  // a, a[2], a₂, X̄
-index     : "[" expr "]" | SUBSCRIPT
+index     : "[" expr ("," expr)? "]" | SUBSCRIPT                   // a[2], or q[r, c]
 number    : ZERO | ONE | NUMBER                                    // at most 18 digits; 0.001 only in noise models
 
 // ---- words and signs ----
-STOP.2      : /(abort|skip)_END_/
+STOP.2      : /(abort|skip|tick)_END_/
 ASSUME.2    : /assume_END_/
 _WHERE.2    : /where_END_/
 TYPE.2      : /𝒬|𝔹|ℕ|ℝ|(Qubit|Bit|Nat|Real)_END_/

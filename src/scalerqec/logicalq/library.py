@@ -1,4 +1,5 @@
-"""Families of codes whose parameters are proved in Lean for every size.
+"""Families of codes. The parameters of most of them are proved in Lean for every size. For
+`SurfaceRectangle` and `StabilityPatch`, each size has a proof of its own.
 
 Every program can use them: ``def Wait (a : Surface(5)) : Surface(5) ⊨ ... ≔ ...``. For a given size, Lean compares
 the operators of the text below, one by one, with those of the family in the proof (``LogicalQ/library``).
@@ -25,6 +26,24 @@ code Surface (d : ℕ)
      | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
    ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, ∏ j ∈ {c − 1..c}, Z[d·i + j]
      | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩
+
+-- The same on a rows and b columns: surface_code(a, b).
+
+code SurfaceRectangle (a b : ℕ)
+  ⊨ ⟦a·b, 1, min(a, b)⟧, X̄ = ∏ j ∈ {0..b − 1}, X[j], Z̄ = ∏ i ∈ {0..a − 1}, Z[b·i], weight ≤ 4, CSS ≔
+  ⟨∏ i ∈ {r − 1..r}, ∏ j ∈ {c − 1..c} with 0 ≤ j ≤ b − 1, X[b·i + j]
+     | r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1,
+   ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ a − 1, ∏ j ∈ {c − 1..c}, Z[b·i + j]
+     | r ∈ {0..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0⟩
+
+-- A patch without a logical qubit: only Z checks at its four sides. a and b are even. Each qubit is in two Z checks, so the product of
+-- all Z checks is 1. This is for stability experiments: stability_patch(a, b).
+
+code StabilityPatch (a b : ℕ) ⊨ ⟦a·b, 0⟧, weight ≤ 4, CSS ≔
+  ⟨∏ i ∈ {r − 1..r}, ∏ j ∈ {c − 1..c}, X[b·i + j]
+     | r ∈ {1..a − 1}, c ∈ {1..b − 1} with (r + c) % 2 = 0,
+   ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ a − 1, ∏ j ∈ {c − 1..c} with 0 ≤ j ≤ b − 1, Z[b·i + j]
+     | r ∈ {0..a}, c ∈ {0..b} with (r + c) % 2 = 1⟩
 
 -- Surface with X and Z exchanged on every second qubit, those where row + column is even. So all checks inside read XZZX, row by
 -- row, as in arXiv:2009.07851. The checks at the border are on two qubits.
@@ -120,11 +139,13 @@ _THEOREMS = {
         "Each error on one qubit is seen by at least one of the two checks, and X[0]·X[1] is a logical operator.",
     ),
 }
-LIBRARY = {
-    c.name: Code(c, theorem=_THEOREMS[c.name]) for c in parse(TEXT) if isinstance(c, CodeDef)
+LIBRARY: dict[str, Any] = {
+    c.name: Code(c, theorem=_THEOREMS.get(c.name)) for c in parse(TEXT) if isinstance(c, CodeDef)
 }
 
-Surface, XZZX, Iceberg = (LIBRARY[name] for name in ("Surface", "XZZX", "Iceberg"))
+Surface, SurfaceRectangle = LIBRARY["Surface"], LIBRARY["SurfaceRectangle"]
+StabilityPatch = LIBRARY["StabilityPatch"]
+XZZX, Iceberg = LIBRARY["XZZX"], LIBRARY["Iceberg"]
 Toric, ToricRectangle = LIBRARY["Toric"], LIBRARY["ToricRectangle"]
 Planar, PlanarRectangle = LIBRARY["Planar"], LIBRARY["PlanarRectangle"]
 
@@ -176,7 +197,9 @@ __all__ = [
     "Iceberg",
     "Planar",
     "PlanarRectangle",
+    "StabilityPatch",
     "Surface",
+    "SurfaceRectangle",
     "Toric",
     "ToricRectangle",
     "bicycle",

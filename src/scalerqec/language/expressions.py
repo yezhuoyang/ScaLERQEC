@@ -44,13 +44,14 @@ class Name(Node):
 
 @dataclass(frozen=True)
 class Index(Node):
-    """``q[i]``, which can also be written ``q₀``. `of` can be ``X̄``."""
+    """``q[i]``, which can also be written ``q₀``. `of` can be ``X̄``. In ``q[r, c]`` the second number is `then`."""
 
     of: Name
     at: Expression
+    then: Expression | None = None
 
     def __str__(self) -> str:
-        return f"{self.of}[{self.at}]"
+        return f"{self.of}[{self.at}{f', {self.then}' if self.then else ''}]"
 
 
 @dataclass(frozen=True)
@@ -241,6 +242,16 @@ class Expressions(Reader):
         where = self.expression() if self.take("with") else None
         return Range(name, first, last, where, place=place)
 
+    def ranges(self) -> tuple[Range, ...]:
+        """``i ∈ {0..3}, j ∈ {0..i}``. After a comma can also stand something else."""
+        over = [self.range()]
+        while self.now.text == "," and self.all[self.at + 2].text == "∈":
+            self.at += 1
+            over.append(self.range())
+            if over[-1].name in (r.name for r in over[:-1]):
+                raise LanguageError(f"{over[-1].name} is there already", over[-1].place)
+        return tuple(over)
+
     def expression(self, level: int = 0) -> Expression:
         """What binds at least as strongly as `level`."""
         return self.nested(lambda: self._expression(level))
@@ -312,7 +323,8 @@ class Expressions(Reader):
         if self.now.kind == "subscript":
             found = Index(name, self.lowered(), place=place)
         elif self.take("["):
-            found = Index(name, self.expression(), place=place)
+            first = self.expression()
+            found = Index(name, first, self.expression() if self.take(",") else None, place=place)
             self.need("]", "after the index")
         if self.take("("):
             arguments = self.many(self.expression)

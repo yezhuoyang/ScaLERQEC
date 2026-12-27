@@ -49,7 +49,7 @@ BICYCLES = {
     "[[756,16,34]]": (21, 18, "x^3 + y^10 + y^17", "y^5 + x^3 + x^19"),
 }
 # Table 5: the steps in which X and Z checks use the terms A1, A2, A3 and B1, B2, B3.
-_BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
+BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 
 
 class _Fields(NamedTuple):
@@ -697,7 +697,7 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
     half = l * m
     codes, steps = np.zeros((2, 2, half, 2 * half), np.uint8)
     row = np.arange(half)
-    for polynomial, times, side in zip(terms, _BICYCLE_STEPS, (0, half)):
+    for polynomial, times, side in zip(terms, BICYCLE_STEPS, (0, half)):
         for i, (dx, dy) in enumerate(polynomial):
             column = (row // m + dx) % l * m + (row % m + dy) % m
             x, z = (0, row, side + column), (1, column, half - side + row)

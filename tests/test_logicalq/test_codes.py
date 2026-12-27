@@ -564,7 +564,10 @@ def test_operators_are_letters_or_positions():
 
 
 def test_the_library_says_how_each_family_is_proved():
-    for family in LIBRARY.values():
+    families = [c for c in LIBRARY.values() if isinstance(c, Code)]  # there are programs, too
+    each = {c.title for c in families if not c.theorem}  # every size has a proof of its own
+    assert each == {"SurfaceRectangle", "StabilityPatch"} and len(families) > 8
+    for family in (c for c in families if c.theorem):
         why = family.theorem.why
         assert why.endswith(".") and why in family.review
         numbers = [3] * len(family.missing)

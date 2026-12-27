@@ -57,7 +57,7 @@ KETS = ("|0⟩", "|1⟩", "|+⟩", "|−⟩")
 BARS = ("X̄", "Ȳ", "Z̄")
 TYPES = ("𝒬", "𝔹", "ℕ", "ℝ")
 WORDS = (
-    *("def", "return", "if", "else", "for", "match", "abort", "skip", "code", "with"),
+    *("def", "return", "if", "else", "for", "match", "abort", "skip", "tick", "code", "with"),
     *("assume", "where", "noise", "let"),
 )
 """Words that cannot be names, in no language."""

@@ -59,6 +59,7 @@ every block that it returns, it is proved that the checks are 1 again.
 `Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
 ``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
 of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
+`scalerqec.logicalq.rounds` has programs that measure all checks of these codes.
 
 A noise model is a list of rules. The first rule that fits an operation counts.
 
@@ -80,6 +81,7 @@ Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for
 """
 
 from ..language.checked import Unproved
+from . import rounds
 from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
 from ._code import Code
 from ._code_proof import CodeProof
@@ -91,7 +93,9 @@ from .library import (
     Iceberg,
     Planar,
     PlanarRectangle,
+    StabilityPatch,
     Surface,
+    SurfaceRectangle,
     Toric,
     ToricRectangle,
     bicycle,
@@ -112,7 +116,9 @@ __all__ = [
     "Proof",
     "Rate",
     "S",
+    "StabilityPatch",
     "Surface",
+    "SurfaceRectangle",
     "Toric",
     "ToricRectangle",
     "Unproved",
@@ -132,5 +138,6 @@ __all__ = [
     "pauli",
     "product",
     "program",
+    "rounds",
     "uniform",
 ]

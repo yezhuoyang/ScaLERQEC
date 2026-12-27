@@ -15,12 +15,14 @@ from ..language.checked import Numbered
 from ..language.expressions import Binary, Expression, Number, Type, Typed
 from ..language.shown import Text, listed, many, with_comment
 from ..language.source import LanguageError
+from ..QEC.ldpc import CheckMatrices
 from . import _algebra as algebra
 from ._algebra import FALSE, Group, Word
 from ._built import code_of
 from ._code_proof import CodeProof, Theorem
+from ._css import check_matrices
 from ._matrices import Rows, Table, tables
-from ._meaning import WIDTH, pauli, span, whole
+from ._meaning import WIDTH, choices, pauli, whole
 from ._statement import written
 from ._syntax import WIDE, Claims, CodeDef, Each, behind, operator
 
@@ -244,6 +246,24 @@ class Code(Numbered):
         """The matrix whose rows are the X checks, and the one for Z, if the text has matrices."""
         return {letter: self.tables[letter] for letter in "XZ" if letter in self.tables}
 
+    def check_matrices(self, round: Any = None) -> CheckMatrices:
+        """The same code for the rest of ScaLERQEC: its X checks and its Z checks as arrays, for memory circuits and decoders.
+
+        .. code-block:: python
+
+            circuit = Surface(5).check_matrices(SurfaceRound).memory(rounds=5)
+
+        Args:
+            round: A program that measures all checks once, in their order, such as ``SurfaceRound``. Its time steps are the
+                `schedule`. If it needs numbers, it gets those of the code. Without it, there is no schedule.
+
+        Raises:
+            ValueError: If a check has X and Z, or if the program does not measure these checks with one ancilla for each.
+        """
+        if round is not None and round.missing:
+            round = round(**{n: self.numbers[n] for n in round.missing if n in self.numbers})
+        return check_matrices(self.name, self.sheet.n, self.sheet.checks, round)
+
     @cached_property
     def claims(self) -> tuple[Claim, ...]:
         """The promises beside n, k, X̄ and Z̄, for the given numbers. ⟦n, k, d⟧ has two: distance ≥ d and ≤ d."""
@@ -333,7 +353,7 @@ class Code(Numbered):
         if self.missing:
             why = f"{self.theorem.why}\n" if self.theorem else ""
             return Text(
-                f"{head}\n\n{why}This is a family. {self.title}(3) is one code, and its review says more.",
+                f"{head}\n\n{why}This is a family. {self.title}({', '.join('3' * len(self.missing))}) is one code, and its review says more.",
                 prose=True,
             )
         c = self.sheet
@@ -410,15 +430,9 @@ Operator: TypeAlias = tuple[Word, Expression | None]
 
 
 def _operators(row: Iterable[Each], names: Mapping[str, Any]) -> Iterator[Operator]:
-    def every(e: Each, over: Sequence[Any], names: Mapping[str, Any]) -> Iterator[Operator]:
-        if not over:
-            yield _one(e.of, names)
-            return
-        for i in span(over[0], names):
-            yield from every(e, over[1:], {**names, over[0].name: i})
-
     for e in row:
-        yield from every(e, e.over, names)
+        for own in choices(e.over, names):
+            yield _one(e.of, own)
 
 
 def _one(e: Expression, names: Mapping[str, Any]) -> Operator:

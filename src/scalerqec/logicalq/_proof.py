@@ -561,7 +561,7 @@ def lean(
     if len(commands(made.rows)) * len(ends) >= many.MANY_STEPS:
         together = many.together(made, ends)
     results = _compiled.names(made)
-    circuit_lines = str(_compiled.compiled("", made, "").program).splitlines()
+    circuit_lines = _compiled.without_time(made)
     out = [
         "import LogicalQ.Many" if together else "import LogicalQ.Block",
         "import LogicalQ.Text",

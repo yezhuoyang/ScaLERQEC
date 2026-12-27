@@ -79,6 +79,23 @@ def test_polynomials_are_those_of_the_circuits():
         assert not new.proof.gap and "C-branch" in new.proof.text
 
 
+def test_matrices_in_rows_and_columns():
+    """A lifted product (arXiv:2012.04068) over ℤ₃₀, with the matrices of arXiv:2308.08648, as in codes.quasi_cyclic_code."""
+    made = code("""code Quasi ⊨ ⟦1020, 0⟧, weight ≤ 8, CSS ≔ ⟨X: [a | 1[3] ⊗ c], Z: [1[5] ⊗ b | d]⟩
+      where x ∈ ℤ₃₀, y = xᵀ, e = 1[5] ⊗ 1, u = 1[5] ⊗ y, f = 1[3] ⊗ 1, v = 1[3] ⊗ x,
+            a = [e | e | e | e | e, e | u² | u¹⁴ | u²⁴ | u²⁵, e | u¹⁶ | u¹¹ | u¹⁴ | u¹³],
+            b = [1 | 1 | 1 | 1 | 1, 1 | y² | y¹⁴ | y²⁴ | y²⁵, 1 | y¹⁶ | y¹¹ | y¹⁴ | y¹³], c = bᵀ,
+            d = [f | f | f, f | v² | v¹⁶, f | v¹⁴ | v¹¹, f | v²⁴ | v¹⁴, f | v²⁵ | v¹³]""")
+    old = codes.quasi_cyclic_code("[[1020,136,20]]")
+    assert (array(made.matrices["X"]) == old.hx).all()
+    assert (array(made.matrices["Z"]) == old.hz).all()
+    with pytest.raises(
+        LanguageError,
+        match="they do not fit: a has 1 row and 2 columns and b has 1 row and 3 columns",
+    ):
+        _ = code("code A ⊨ ⟦2, 0⟧ ≔ ⟨X: [a, b]⟩ where a = [11], b = [111]").matrices
+
+
 def test_the_generators_commute_and_have_their_order():
     x, y, z = (Table.generator((4, 3, 2), i) for i in range(3))
     assert x.times(y) == y.times(x) and x.times(z) == z.times(x) and y.times(z) == z.times(y)

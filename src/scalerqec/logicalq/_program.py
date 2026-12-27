@@ -25,10 +25,10 @@ from ._code import Code
 from ._compiled import Compiled, compiled
 from ._course import Counterexample, search
 from ._lean import Proved
-from ._meaning import Meaning, meaning, pauli, recursion
+from ._meaning import Meaning, choices, meaning, pauli, recursion, settled
 from ._noise import Noise
 from ._review import review
-from ._syntax import CodeDef, Def, claims, parse
+from ._syntax import CodeDef, Def, Flow, Match, claims, parse
 from ._view import Part, Section, alone, cells, compare, latex, proved, tried, written
 from .library import LIBRARY
 
@@ -88,7 +88,7 @@ class Program(Builder, Numbered):
     def _change(self, **parts: Any) -> None:
         made = {
             k: self.__dict__.pop(k)
-            for k in ("cases", "flows", "results", "proof")
+            for k in ("cases", "instances", "flows", "results", "proof")
             if k in self.__dict__
         }
         if proof := made.get("proof"):  # it stays the proof of what was there
@@ -123,16 +123,33 @@ class Program(Builder, Numbered):
                 ) from None
         if len(self.missing) == 1:
             return recursion(self.definition, self.library, self.numbers, self.missing[0])
-        raise ValueError(
+        raise LanguageError(
             f"{self.name} needs values for {listed(self.missing)}: "
-            f"{self.definition.name}({', '.join(f'{n}=...' for n in self.missing)})"
+            f"{self.definition.name}({', '.join(f'{n}=...' for n in self.missing)})",
+            self.definition.place,
         )
+
+    @cached_property
+    def instances(self) -> tuple[Flow, ...]:
+        """The lines of the specification. One with a range is here a line for each number."""
+        made, found = self.cases[0], list[Flow]()
+        for flow in self.definition.flows:
+            if not flow.over:
+                found.append(flow)
+                continue
+            for r in flow.over:
+                if r.name in {*made.inputs, *made.outputs}:
+                    raise LanguageError(f"{r.name} is there already", r.place)
+            for own in choices(flow.over, made.inputs):
+                before, after = settled(flow.before, own), settled(flow.after, own)
+                found.append(Flow(before, after, place=flow.place))
+        return tuple(found)
 
     @cached_property
     def flows(self) -> tuple[tuple[Word, Assertion], ...]:
         """The specification: what is measured before, and what is then the same afterwards."""
         made, found = self.cases[0], []
-        for flow in self.definition.flows:
+        for flow in self.instances:
             before, sign = pauli(flow.before, made.inputs)
             if sign != FALSE:
                 raise LanguageError(
@@ -166,7 +183,8 @@ class Program(Builder, Numbered):
     @cached_property
     def results(self) -> tuple[str, ...]:
         """The names of the results of its measurements."""
-        found = [r.split("/")[-1].split("[")[0] for made in self.cases for r in made.results]
+        cases = () if self._each else self.cases
+        found = [r.split("/")[-1].split("[")[0] for made in cases for r in made.results]
         found += [t.names[0] for t in self.definition.outputs if t.type.name == "𝔹"]
         return tuple(dict.fromkeys(n for n in found if n))
 
@@ -199,6 +217,19 @@ class Program(Builder, Numbered):
         if assumed := self.proof.assumed:
             mark += f"{'. ' * bool(mark)}ASSUMED{self.proof._why}: {listed(assumed)}"
         return compiled(self.name, self.cases[0], mark)
+
+    @property
+    def _each(self) -> bool:
+        """Whether numbers are open, and no proof for all of them is possible in this form."""
+        steps = self.definition.steps
+        return self.ended and bool(self.missing) and not any(isinstance(s, Match) for s in steps)
+
+    @property
+    def _status(self) -> str:
+        if self._each:
+            some = ", ".join(f"{n}=3" for n in self.missing)
+            return f"each {' and '.join(self.missing)} has a proof of its own, such as {self.title}({some}).proof"
+        return super()._status
 
     @property
     def text(self) -> str:
@@ -285,7 +316,7 @@ class Proof(Proved):
     @cached_property
     def _written(self) -> Text:
         cases, title = self.cases, f"{self.of.name}\n{self.of.spec}"
-        flows = self.of.definition.flows
+        flows = self.of.instances
         if len(cases) == 2:
             every = [
                 [d for d in case if isinstance(d, proof_.Derivation)]
@@ -311,7 +342,7 @@ class Proof(Proved):
         return {i: self._example(i) for i, case in enumerate(every) if any(d.wrong for d in case)}
 
     def _example(self, number: int) -> Counterexample | int:
-        of, flows = self.of, self.of.definition.flows
+        of, flows = self.of, self.of.instances
         for n in range(FEW_NUMBERS) if of.missing else [-1]:
             own = of(n) if of.missing else of
             made = own.cases[0]
@@ -340,7 +371,7 @@ class Proof(Proved):
     def _open(self) -> str:
         """What has no derivation."""
         made = self.of.cases[0]
-        if not self.of.definition.flows and not made.wanted:
+        if not self.of.instances and not made.wanted:
             return "there is no specification"
         if self.of.missing and made.given:
             return (
@@ -424,7 +455,7 @@ class Proof(Proved):
     def sections(self) -> tuple[Section, ...]:
         """The parts of the printed proof. If there is a gap, only what is wrong."""
         of, cases = self.of, self.cases
-        sides = [(str(f.before), str(f.after)) for f in of.definition.flows]
+        sides = [(str(f.before), str(f.after)) for f in of.instances]
         if not self._open and not self.again:
             return tuple(proved(of.name, cases, sides, "".join(of.missing), *self._checked))
         names = [f"{a} ↦ {b}" for a, b in sides] + [f"1 ↦ {name}" for name, _ in cases[0].wanted]
@@ -458,7 +489,7 @@ class Proof(Proved):
         """
         proof, goals = self._checked
         if isinstance(proof, proof_text.SharedProof):
-            f, (d,) = self.of.definition.flows[number], self.derivations[number]
+            f, (d,) = self.of.instances[number], self.derivations[number]
             assert isinstance(d, proof_.Derivation)
             sides = str(f.before), str(f.after)
             return Text(
