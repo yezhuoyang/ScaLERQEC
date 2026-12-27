@@ -48,7 +48,7 @@ IF s & !bad {
 } ELSE {
     TICK
 }
-fix = DECODE matching rec[-1]
+fix = DECODE rec[-1]
 IF fix ^ rec[-1] {
     X 0 1 2 3
 }
@@ -78,7 +78,8 @@ FOR i in 0..3 {
   s[$i], t[$(i + v[0])] = M $i 7
   LET u[03] = s[$i] ^ t[2]
   h[$i] 5
-  h[0]  = DECODE matching s[$i]  rec[-1]
+  h[0]  = DECODE[mine] s[$i]  rec[-1]
+  g[0]= DECODE  s[$i] # and this
 }
 DETECTOR s[0] rec[-1] t[$( n )]
 SYNDROME s[1] a
@@ -360,15 +361,20 @@ def test_random_changes_are_read_as_by_stim():
         ("H 0\rH 1", "line 1, column 4: expected a space, but there is '\\r'"),
         ("LET a = (0", "line 1, column 11: expected ')' that closes the parenthesis"),
         ("CX 0 $(a", "line 1, column 6: after $ stands a name or something in parentheses"),
-        ("DECODE matching a", "line 1, column 1: DECODE needs a name for its result"),
-        ("a = DECODE matching", "line 1, column 20: expected"),
+        ("DECODE a", "line 1, column 1: DECODE needs a name for its result"),
+        ("a = DECODE", "line 1, column 11: expected"),
+        ("a = DECODE[bposd]", "line 1, column 18: expected"),
         (
-            "a = DECODE matching 0",
-            "line 1, column 21: expected a result, such as rec[-1] or a name",
+            "a = DECODE[bposd] 0",
+            "line 1, column 19: expected a result, such as rec[-1] or a name",
         ),
         (
-            "a = DECODE rec[-1]",
-            "line 1, column 15: expected a result, such as rec[-1] or a name, but there is '['",
+            "a = DECODE[2] rec[-1]",
+            "line 1, column 11: expected the name of a decoder, such as [bposd], but there is '['",
+        ),
+        (
+            "a = DECODE [bposd] rec[-1]",
+            "line 1, column 12: expected a result, such as rec[-1] or a name, but there is '['",
         ),
         ("CX 0 1\nH 99999999999999999999", "line 2, column 3: this number is too large"),
         ("LET a = " + "(" * 200, "more than 100 blocks or parentheses"),
@@ -404,15 +410,15 @@ M 3 4
 DETECTOR rec[-1]
 DETECTOR rec[-2]
 a = M 0
-v = DECODE matching a
+v = DECODE[bposd] a
 CX v 5
 M 5
 OBSERVABLE_INCLUDE(0) rec[-1]"""
     program = parse(text)
     assert str(program) == text
-    assert program.lines[9] == Decode(("v",), "matching", (Variable("a"),))
+    assert program.lines[9] == Decode(("v",), (Variable("a"),), "bposd")
     rules.check(program)
-    several = parse("v = DECODE matching rec[-1] a s[3]").lines[0]
+    several = parse("v = DECODE rec[-1] a s[3]").lines[0]
     assert several.bits == (Record(1), Variable("a"), Variable("s[3]"))
 
 
@@ -448,7 +454,7 @@ def test_unrolled():
 def test_the_index_of_a_name_gets_its_value():
     program = parse(
         "FOR i in 0..2 {\n  s[$i] = M $i\n  LET a[$(i+1)] = !s[$i] & s[0]\n}\n"
-        "b[$n], c = CALL f s[1] a[$n]\nd[$n] = DECODE matching s[$n] rec[-1]\nDETECTOR s[$n] d[1]\nSYNDROME s[$n] a[1]"
+        "b[$n], c = CALL f s[1] a[$n]\nd[$n] = DECODE[mine] s[$n] rec[-1]\nDETECTOR s[$n] d[1]\nSYNDROME s[$n] a[1]"
     )
 
     def value(text, names):
@@ -457,7 +463,7 @@ def test_the_index_of_a_name_gets_its_value():
     plain = unrolled(program, value)
     assert str(plain) == (
         "s[0] = M 0\nLET a[1] = !s[0] & s[0]\ns[1] = M 1\nLET a[2] = !s[1] & s[0]\n"
-        "b[1], c = CALL f s[1] a[1]\nd[1] = DECODE matching s[1] rec[-1]\nDETECTOR s[1] d[1]\nSYNDROME s[1] a[1]"
+        "b[1], c = CALL f s[1] a[1]\nd[1] = DECODE[mine] s[1] rec[-1]\nDETECTOR s[1] d[1]\nSYNDROME s[1] a[1]"
     )
     assert parse(str(plain)) == plain
     rules.check(plain)

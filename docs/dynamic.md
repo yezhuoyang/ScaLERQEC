@@ -195,8 +195,8 @@ cat = dynamic("""
 """, functions={"two_errors": TWO_ERRORS})
 ```
 
-`c.decode` is `value = DECODE matching rec[-1] a b`, and `c.syndrome` is `SYNDROME a b`. `logical_error_rate` and `diagnose` also take the
-text itself, or a file with it.
+`c.decode` is `value = DECODE rec[-1] a b`, or `DECODE[bposd] rec[-1] a b` with a decoder of its own, and `c.syndrome` is `SYNDROME a b`.
+`logical_error_rate` and `diagnose` also take the text itself, or a file with it.
 
 ## How it is computed
 

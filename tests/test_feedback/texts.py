@@ -91,7 +91,7 @@ class Interpreter:
                     self.names.update(zip(line.results, found, strict=True))
                 case c.Decode():
                     bits = map(self.value, line.bits)
-                    self.names[line.results[0]] = self.c.decode(*bits, decoder=line.decoder)
+                    self.names[line.results[0]] = self.c.decode(*bits, decoder=line.decoder or None)
 
     def operation(self, line):
         values = [None if isinstance(t, (c.Qubit, c.Star)) else self.value(t) for t in line.targets]
@@ -219,7 +219,7 @@ class Maker:
                 out = [f"SHIFT_COORDS{r.choice(['(1)', '(0, 0.5)', '(0, 0, 1)'])}"]
             case "decode" if some:
                 name = r.choice(NAMES)
-                out = [f"{name} = DECODE matching {some}"]
+                out = [f"{name} = DECODE{r.choice(['', '[pymatching]'])} {some}"]
                 names |= {name}
             case "if":
                 return self.decision(names, back, depth)

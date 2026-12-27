@@ -10,7 +10,7 @@ REPEAT 2 {
     a, b, z = M 3 4 5
     SYNDROME a b z
 }
-one = DECODE matching z
+one = DECODE z
 IF one {
     X 0 1 2
 }

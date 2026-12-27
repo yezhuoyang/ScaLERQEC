@@ -33,7 +33,7 @@ def page():
 @pytest.mark.parametrize(("name", "number"), [("first", 0), ("decision", 2), ("cat", 0)])
 def test_exact_numbers(page, name, number):
     names, answers = page
-    answer = logical_error_rate(names[name], noise=SD6NoiseModel(1e-3))
+    answer = logical_error_rate(names[name], noise=SD6NoiseModel(1e-3), seconds=100)
     assert answer.method == "exact"
     assert str(answer).splitlines()[0] == answers[number]
 

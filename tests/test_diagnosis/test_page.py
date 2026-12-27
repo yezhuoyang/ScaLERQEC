@@ -73,7 +73,7 @@ FRAME = """<!doctype html><iframe src="report.html" style="width:%dpx;height:120
 PROGRAM = """R 0 1
 X_ERROR(0.02) 0 1
 b = M(0.01) 0
-c = DECODE matching b
+c = DECODE b
 x = MX 2
 WHILE x MAX 9 {
   X_ERROR(0.01) 0
@@ -144,7 +144,7 @@ def reports():
         "a program that decides": diagnose(memory(1), noise=SD6NoiseModel(0.002), seconds=3),
         "a program as text": diagnose(PROGRAM, seconds=1),
         "a program without questions": diagnose(
-            "X_ERROR(0.1) 0\na = M 0\nb = DECODE matching a\nOBSERVABLE_INCLUDE(0) b", seconds=1
+            "X_ERROR(0.1) 0\na = M 0\nb = DECODE a\nOBSERVABLE_INCLUDE(0) b", seconds=1
         ),
         "a qLDPC code": diagnose(
             codes.bicycle_code(3, 3, "1 + x", "1 + y").memory(2),

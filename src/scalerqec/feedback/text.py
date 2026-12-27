@@ -34,7 +34,7 @@ from ..language.tables import Table
 from ..places import SILENT
 from .program import FEEDBACK, Dynamic, Stop
 
-DECODERS = {"matching": "pymatching", "correlated": "correlated", "bposd": "bposd"}
+DECODERS = {name: name for name in ("pymatching", "correlated", "bposd")}
 ENDS = {"FAIL": "fail", "DISCARD": "discard"}
 UNLIMITED = 10**18  # every WHILE has its own maximum
 FILES: Counter[str] = Counter()  # the names of texts, and how many programs have them
@@ -52,7 +52,7 @@ def from_text(
     Args:
         program: The text, or its tree without ``FOR`` and ``$``.
         functions: What the names after ``CALL`` and ``DECODE`` mean: a `Table` of
-            `scalerqec.language.tables`, or anything else that `Machine.compute` takes, and decoders as for `logical_error_rate`. The decoders "matching",
+            `scalerqec.language.tables`, or anything else that `Machine.compute` takes, and decoders as for `logical_error_rate`. The decoders "pymatching",
             "correlated" and "bposd" are known.
         wait: The time steps that every ``IF`` and ``WHILE`` takes, as in `dynamic`.
         name: The name of the program in messages.
@@ -280,8 +280,9 @@ class _Writer:
                 for name in line.results:
                     self.know(name, None)
             case layer.Decode():
-                decoder = self.outside(line.decoder, line.place, DECODERS)
-                asked = f"c.decode({self.bits(line.bits)}, decoder={decoder})"
+                named = line.decoder and self.outside(line.decoder, line.place, DECODERS)
+                decoder = f", decoder={named}" if named else ""
+                asked = f"c.decode({self.bits(line.bits)}{decoder})"
                 self.finish()  # the decoder sees nothing that comes later
                 self.write(f"{self.name(line.results[0])} = {asked}")
         return 0

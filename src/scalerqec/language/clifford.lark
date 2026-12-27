@@ -15,7 +15,7 @@ block     : _block
 while_    : _WHILE condition _MAX number (_THEN END)? _block       // after MAX turns the shot fails (FAIL, if nothing is said) or is discarded
 stop      : END _IF condition _NL
 let       : _LET TO "=" condition _NL                              // a classical bit
-decode    : names "=" _DECODE WORD RESULT+ _NL                     // the value that the sum of these results would have without faults
+decode    : names "=" _DECODE DECODER? RESULT+ _NL                 // the value that the sum of these results would have without faults
 call      : names "=" _CALL WORD bit* _NL                          // a function of the layer above, from bits to bits
 count     : _COUNT PLAIN _NL                                       // how often a shot comes here, for the report
 syndrome  : _SYNDROME RESULT+ _NL                                  // each is the result of a check; the decoder may use their certain sums
@@ -52,6 +52,7 @@ TARGET.1  : /(!?[XYZxyz]?(\d+|_SPLICE_)|rec\[-0*[1-9]\d*\]|sweep\[\d+\]|_NAME_(_
 RESULT    : /(rec\[-0*[1-9]\d*\]|_NAME_(_INDEX_)?)(?![^\s#])/
 STAR      : "*"
 RECORD.2  : /rec\[-0*[1-9]\d*\]/
+DECODER   : /(?<=DECODE)\[[A-Za-z_][A-Za-z0-9_]*\](?![^\s#])/                 // if it is not said: the one that decodes at the end
 SPLICE    : /_SPLICE_/
 BIT.2     : /[01](?!\w)/
 INT.2     : /\d+(?!\w)/

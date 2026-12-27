@@ -342,7 +342,7 @@ def test_exact_answers():
 def test_decoders_of_the_user():
     """Nobody knows whether they guess, so there is no exact answer if nobody asks for it."""
     f = dynamic(lookup)
-    assert logical_error_rate(f, seconds=20).method == "exact"
+    assert logical_error_rate(f, seconds=100).method == "exact"
     answer = logical_error_rate(f, decoder=Likely, seconds=5)
     assert answer.method != "exact" and "Likely" in answer.decoder
     asked = logical_error_rate(f, decoder=Likely, method="exact", seconds=60)

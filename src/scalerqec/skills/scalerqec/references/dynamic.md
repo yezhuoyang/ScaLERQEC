@@ -56,7 +56,7 @@ Everything that Stim has, and:
 | `X[ideal] 3`, `M[ideal] 0` | an operation without noise, to look at the state from outside |
 | `CX a 3`, `CZ a 3` | a Pauli operator if `a` is 1. It takes no time and has no noise. A real gate stands in an `IF` |
 | `SYNDROME a b` | each of these is the result of a check, and the decoder may use it |
-| `r = DECODE matching z` | what the decoder says about the result `z`, before the circuit goes on. Also `correlated`, `bposd` |
+| `r = DECODE z` | what the decoder says about the result `z`, before the circuit goes on. `DECODE[bposd] z` takes this one and not that of `--decoder` |
 | `OBSERVABLE_INCLUDE(0) rec[-1]` | as in Stim: a wrong observable at the end is a failure |
 | `COUNT attempts` | counts how often a shot comes here. The answer has the mean |
 
