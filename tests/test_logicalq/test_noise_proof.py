@@ -376,8 +376,8 @@ def test_the_text_says_whether_it_is_proved_and_can_be_read_again():
 
 
 def test_a_model_with_a_wrong_promise_is_refused():
-    model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 4·p"))(p=0.01)
-    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 4·p is wrong: for p = 1/5"):
+    model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 3·p"))(p=0.01)
+    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 3·p is wrong: for p = 1/5"):
         model.apply(stim.Circuit("M 0"))
     assert "X_ERROR(0.05) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
 
