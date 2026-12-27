@@ -1755,8 +1755,10 @@ class _Decision:
         if np.isnan(result.ler):  # the post-selection kept no shot
             result = replace(result, ler=0.0, low=0.0, high=1.0, std_err=np.inf)
         e, values = self.experiment, {f.name: getattr(result, f.name) for f in fields(Estimate)}
+        unproved = tuple(filter(None, [e.decoder.doubt]))
+        warned = (*alarm, *self.remarks(result, others, bool(alarm)), *self.said)
         values |= {
-            "warnings": (*alarm, *self.remarks(result, others, bool(alarm)), *self.said),
+            "warnings": (*unproved, *(w for w in warned if w not in unproved)),
             "seconds": time.perf_counter() - self.start,
         }
         values["details"] = (

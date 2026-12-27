@@ -33,6 +33,10 @@ the language has can stand in it, and an error names the line of the function. `
 itself in Python, with words of 32 bits and the same limits, and has the same answers as the compiled program. There
 ``print`` and a debugger work. In the program ``print`` is left out.
 
+Lean checks that the compiled program is the one that ``print(greedy)`` shows, and that it keeps its promises. Until
+then all functions refuse the decoder. ``greedy.compile(unproved=True)`` is for the time before: it is the same decoder,
+and every result says that it is not proved.
+
 =============================  ================================================================
 in Python                      in the text
 =============================  ================================================================
@@ -265,6 +269,13 @@ def _names(node: ast.AST) -> set[str]:
     return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
 
 
+def _reads_array(node: ast.AST) -> bool:
+    """Whether an entry of an array is read here. The tables of the graph never change."""
+    return any(
+        isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) for n in ast.walk(node)
+    )
+
+
 def _base(to: ast.expr) -> str:
     """The variable or the array that an assignment changes."""
     name = to.value if isinstance(to, ast.Subscript) else to
@@ -326,6 +337,11 @@ class _Reader:
         if isinstance(node, ast.Expr):
             yield from self.command(node.value, place)
         elif isinstance(node, ast.Assign):
+            if len(node.targets) > 1 and not isinstance(node.value, ast.Constant):
+                self.of.fail(  # Python reads the value once, and the program would read it for each name
+                    "only a number can go to several places at once: write one assignment for each",
+                    node.value,
+                )
             for target in node.targets:
                 yield from self.assigned(target, node.value, place)
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
@@ -395,6 +411,11 @@ class _Reader:
         if isinstance(value, ast.Name) and value.id in self.arrays:
             self.of.fail(f"{value.id} is an array, and an array has one name", value)
         called = self.of.called(value)
+        if isinstance(called, Part) and isinstance(to, ast.Subscript) and _reads_array(to.slice):
+            self.of.fail(  # Python reads the place after the call, and the program before it
+                f"write x = {called.name}(...) first: the call can change what the place depends on",
+                to,
+            )
         right = self.call(value, called) if isinstance(called, Part) else self.value(value)
         yield t.Assign(self.target(to), right, self.is_ghost(to), place=place)
 
@@ -809,8 +830,14 @@ class PythonDecoder(WrittenDecoder):
         super().__init__(f"{comment}{tree}")
         self._words = _Words(of)
 
-    def __reduce__(self) -> tuple:
-        return self._kind, (self._text,)
+    @property
+    def opens(self) -> Iterable[str]:
+        """What the specification leaves open."""
+        yield (
+            "that the program is the Python function. print(...) shows the program, and .python(g, s) runs the "
+            "function, to compare the answers"
+        )
+        yield from super().opens
 
     @property
     def _kind(self) -> type:

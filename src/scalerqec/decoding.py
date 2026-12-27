@@ -339,8 +339,9 @@ class Decoder:
         single observable the result may also have the shape [shots]. If it has a method
         gap(bool[shots, detectors]) -> float[shots], too, this tells for `gap` how sure it is;
       * a decoder with a specification: from `scalerqec.decoders`, or a function of your own with
-        `scalerqec.decoder_python`. What it promises and nobody has proved is checked while it
-        runs, see `review`.
+        `scalerqec.decoder_python`. One that Lean has not checked is refused: with
+        ``x.compile(unproved=True)`` it is used, and every result says so. The promises about each
+        answer that nobody has proved are checked while it runs, see `review`.
 
     Equal syndromes must get equal predictions. A decoder that guesses, because it has a time limit
     or a random schedule, for example, raises the error `Guesses` as soon as that is noticed. Only
@@ -404,6 +405,8 @@ class Decoder:
         self.specified: Specified | None = outside or getattr(self._decoder, "specified", None)
         if outside:
             self.name = outside.name
+        if self.specified:
+            self.specified.demand()
         # then the decoders for X and Z have checks of their own
         self._apart = isinstance(self._decoder, Apart) and not outside
         self._checks = self._checked()
@@ -851,10 +854,16 @@ class Decoder:
         missed = errors.part(matching(errors.weak))
         return missed - errors.part(BpOsd(errors.weak)) if missed else 0.0
 
+    @property
+    def doubt(self) -> str:
+        """That it is not proved, or "" if it is, or if it promises nothing: every result says this."""
+        doubt = self.specified.doubt if self.specified else ""
+        return f"{self.name} is NOT PROVED. {doubt}" if doubt else ""
+
     @cached_property
     def warnings(self) -> tuple[str, ...]:
         """What the user of this decoder should know about this circuit."""
-        said = [getattr(self._decoder, "warning", None)]
+        said = [self.doubt, getattr(self._decoder, "warning", None)]
         said += [f"{self.name} promises {p}. {why}" for p, why in self._untried.items()]
         if self.specified and (some := [p.of for p in self.specified.promises if p.assumed]):
             said.append(f"it is ASSUMED, and not proved, that {self.name} keeps {listed(some)}")

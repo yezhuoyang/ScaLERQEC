@@ -18,6 +18,7 @@ from scalerqec.decoder_tree import tree
 from scalerqec.language.lean import Answer
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
+from tests.test_decoders.small import tried
 
 GREEDY = """decoder Greedy (g : Graph, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
   ghost bits x[g.edges] ;                       -- the correction
@@ -193,7 +194,7 @@ def graphs(seed: int) -> Graph:
 
 @pytest.mark.parametrize("text", [union_find().program, GREEDY], ids=["UnionFind", "Greedy"])
 def test_the_invariants_are_true_in_every_run(text):
-    made, seen, answers = decoder(text), 0, 0
+    made, seen, answers = tried(text), 0, 0
     for seed in range(80):
         g = graphs(seed)
         built = WrittenProgram(made, g)
@@ -382,7 +383,7 @@ def test_the_tables_of_a_circuit_are_its_graph(asked):
     circuit = stim.Circuit.generated(
         "repetition_code:memory", distance=3, rounds=1, before_round_data_depolarization=0.01
     )
-    proof = decoder(GREEDY)(circuit.detector_error_model()).proof
+    proof = tried(GREEDY)(circuit.detector_error_model()).proof
     assert {"program_tables", "program_explains"} <= {*proof.claims}
     assert proof.check().startswith("✓ proved for this circuit, checked by Lean")
 
@@ -413,7 +414,7 @@ def test_not_every_error_is_about_the_invariants(name, about):
     assert "error: this is not true" in proof.status
     assert ("the invariants do not prove 'explains'" in proof.status) == about
     circuit = stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
-    here = decoder(GREEDY)(circuit.detector_error_model()).proof
+    here = tried(GREEDY)(circuit.detector_error_model()).proof
     here._answer = proof._answer
     assert ("the invariants do not prove 'explains'" in here.status) == about
 

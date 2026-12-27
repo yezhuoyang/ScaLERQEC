@@ -2,6 +2,7 @@
 they run.
 """
 
+import importlib.util
 import itertools
 import json
 import pickle
@@ -10,12 +11,20 @@ import subprocess
 import sys
 from functools import partial
 from importlib.util import find_spec
+from pathlib import Path
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import Decoder, decoders, logical_error_rate, specified
+from scalerqec import (
+    Decoder,
+    LinearNoiseModel,
+    decoder_python,
+    decoders,
+    logical_error_rate,
+    specified,
+)
 from scalerqec.certified import (
     CertifiedCorrelated,
     CertifiedMatching,
@@ -24,8 +33,9 @@ from scalerqec.certified import (
     machine_code,
 )
 from scalerqec.curves import told
-from scalerqec.decoder_language import Graph, decoder
+from scalerqec.decoder_language import Graph, WrittenProgram, decoder
 from scalerqec.decoding import SeparateXZ
+from scalerqec.language import lean
 from scalerqec.language.checked import Unproved, check_all
 from scalerqec.language.lean import Answer, Installation, fingerprint
 from scalerqec.language.source import LanguageError
@@ -37,7 +47,8 @@ from scalerqec.rare.experiment import Experiment
 from scalerqec.rare.monte_carlo import monte_carlo
 from scalerqec.specified import EVERY_GRAPH
 from scalerqec.Symbolic.symbolicLER import SymbolicLERcalc
-from tests.test_decoders.small import surface
+from scalerqec.windows import Windows
+from tests.test_decoders.small import surface, tried
 
 # Of the code that the theorems are about. A change here needs new proofs.
 FINGERPRINTS = {
@@ -195,7 +206,8 @@ def test_proved_is_only_said_if_lean_has_accepted_it(monkeypatch):
     }
     for said, answer in answers.items():
         ours = pickle.loads(pickle.dumps(decoders.matching()))
-        monkeypatch.setattr(type(ours.proof.library), "ask", lambda *a, answer=answer, **k: answer)
+        for name in "ask", "record":  # what is said here, and what other people have recorded
+            monkeypatch.setattr(specified.Library, name, lambda *_, answer=answer, **__: answer)
         texts = [str(ours), repr(ours), str(ours.review), str(ours.proof)]
         good = said == "accepted"
         assert all((EVERY_GRAPH in text.lower()) == good for text in texts)
@@ -206,19 +218,120 @@ def test_proved_is_only_said_if_lean_has_accepted_it(monkeypatch):
         else:
             with pytest.raises(Unproved):
                 ours.compile()
-            assert ours.compile(unproved=True) is ours
+            made = ours.compile(unproved=True)
+            assert made == ours and made.doubt and not ours.doubt
 
 
 def test_people_without_lean_have_a_record():
-    """The records belong to these texts and to these files of the library."""
+    """The records belong to these texts and to these files of the library. The examples of the page have one, too."""
     here = Installation(specified.FOLDER / "lean", specified.RULES)
-    needed = {fingerprint(ours.lean): here.rules(ours.lean) for ours in decoders.ours()}
+    script = Path(__file__).parents[2] / "verified/decoders/records.py"
+    spec = importlib.util.spec_from_file_location("records", script)
+    spec.loader.exec_module(records := importlib.util.module_from_spec(spec))
+    examples = records.documented()
+    assert [x.name for x in examples] == ["greedy", "Greedy"]
+    everything = [*decoders.ours(), *examples]
+    needed = {fingerprint(ours.lean): here.rules(ours.lean) for ours in everything}
     record = json.loads(specified.RULES.records.read_text(encoding="utf-8"))
     assert (record["lean"], record["proved"]) == (here.version, needed), (
         "run verified/decoders/records.py"
     )
-    for ours in decoders.ours():
+    for ours in everything:
         assert ours.proof.status.startswith("○ proof for every graph recorded (Lean ")
+        assert ours.compile() is ours.compile(unproved=True) is ours
+
+
+UNKNOWN = "decoder Zero (g : Graph, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
+
+
+@decoder_python.decoder("total")
+def unknown(g, s):
+    return (s[0] & 0) * g.weight[0]
+
+
+def windows(ours):
+    return partial(Windows, width=2, decoder=ours)
+
+
+@pytest.mark.parametrize("ours", [decoder(UNKNOWN), unknown], ids=lambda d: d.name)
+def test_a_decoder_that_nobody_has_checked_is_refused(ours, monkeypatch):
+    """By everything that runs it. The message says what is not proved, and what one can do."""
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    circuit = surface(3, 3, 0.01)
+    model = circuit.detector_error_model(decompose_errors=True)
+    kinds = [0] * circuit.num_detectors
+    for use in (
+        lambda x: x.compile() if x is ours else x,
+        lambda x: x(model),
+        lambda x: WrittenProgram(x, Graph.of(model)),
+        lambda x: Decoder(circuit, x),
+        lambda x: Decoder(circuit, windows(x)),
+        lambda x: Decoder(circuit, partial(SeparateXZ, decoder=x, kinds=kinds)),
+        lambda x: decoders.with_heralds(x, heralds=[0])(model),
+        lambda x: Experiment(circuit, x),
+        lambda x: logical_error_rate(circuit, decoder=x),
+        lambda x: MonteLERcalc(100, decoder=x).calculate_LER_from_stim_circuit(circuit),
+        lambda x: SymbolicLERcalc(decoder=x).calculate_LER_from_stim_circuit(surface(3, 1, 0.01)),
+        lambda x: pickle.loads(pickle.dumps(x))(model),
+    ):
+        with pytest.raises(Unproved) as error:
+            use(ours)
+        for part in (
+            f"{ours.name}: NOT PROVED. Lean has not checked that the machine code is this program",
+            ", nor that it keeps its promises (total): ",
+            f"write decoder={ours.name}.compile(unproved=True): then every result says so",
+        ):
+            assert part in str(error.value)
+        use(ours.compile(unproved=True))
+    monkeypatch.delenv("SCALERQEC_LEAN")
+    monkeypatch.setattr(lean, "tool", lambda name: None)
+    with pytest.raises(Unproved, match="'scalerqec lean' says how to get it"):
+        ours.compile()
+
+
+def test_every_result_says_that_a_decoder_is_not_proved():
+    circuit, ours = surface(3, 2, 0.01), tried(UNKNOWN)
+
+    def said(result) -> list[str]:
+        assert str(result).count("NOT PROVED") == 1
+        return [w for w in result.warnings if "NOT PROVED" in w]
+
+    sentence = "Zero is NOT PROVED. Lean has not checked that the machine code is this program"
+    with Experiment(circuit, ours, workers=2) as two:
+        results = [
+            logical_error_rate(circuit, decoder=ours),
+            logical_error_rate(surface(3, 3, 0.02), decoder=ours, seconds=2),
+            exact(Experiment(circuit, ours)),
+            monte_carlo(two, shots=20_000),
+        ]
+    for result in results:
+        (warning,) = said(result)
+        assert warning.startswith(sentence)
+    assert Decoder(circuit, ours).warnings[0] == warning
+    still = stim.Circuit("X_ERROR(0.1) 2\nM 0 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]")
+    (warning,) = said(logical_error_rate(still, decoder=ours))  # nothing had to be decoded
+    assert warning.startswith(sentence)
+    with pytest.warns(UserWarning, match=sentence):
+        LinearNoiseModel(circuit, 0.01).sample_profile(Decoder(circuit, ours), shots_per_weight=9)
+    calculator = MonteLERcalc(100, decoder=ours)
+    calculator.calculate_LER_from_stim_circuit(circuit)
+    assert said(calculator.estimate) == [warning]
+
+
+def test_lean_is_asked_only_if_there_is_no_record(monkeypatch):
+    asked = []
+    good = Answer(True, "", True, "v4", "", "today")
+    monkeypatch.setattr(
+        type(specified.RULES), "ask", lambda self, text, *_, **__: asked.append(text) or good
+    )
+    model = surface(3, 1, 0.01).detector_error_model(decompose_errors=True)
+    decoders.union_find()(model)
+    tried(UNKNOWN)(model)
+    assert not asked
+    ours = decoder(UNKNOWN)
+    ours(model)
+    ours(model)
+    assert asked == [ours.lean] and Decoder(model, ours).warnings == ()
 
 
 def test_lean_checks_the_texts(library, monkeypatch):
@@ -478,16 +591,16 @@ def test_few_errors_are_tried_once():
         Decoder(circuit, outside("corrects(0)", Restless))
     # the same for a decoder from a text
     text = "decoder Zero (g : Graph, s : Syndrome) ⊨ corrects({}) ≔ {{ return s[0] & 0 }}"
-    assert "corrects(0): true" in Decoder(circuit, decoder(text.format(0))).review
+    assert "corrects(0): true" in Decoder(circuit, tried(text.format(0))).review
     with pytest.raises(PromiseBroken, match="Zero promises"):
-        Decoder(circuit, decoder(text.format(1)))
+        Decoder(circuit, tried(text.format(1)))
 
 
 @searches
 def test_a_decoder_from_a_text_is_checked_too():
     circuit = surface(3, 2, 0.01)
     text = "decoder Zero (g : Graph, s : Syndrome) ⊨ total, lightest ≔ { return s[0] & 0 }"
-    result = monte_carlo(Experiment(circuit, decoder(text)), shots=5000, seed=1)
+    result = monte_carlo(Experiment(circuit, tried(text)), shots=5000, seed=1)
     assert any("Zero BROKE A PROMISE (lightest)" in w for w in result.warnings)
     assert "checked in every shot: lightest" in decoder(text).proof.status
 
@@ -510,7 +623,7 @@ def test_x_and_z_apart():
     # all of it as one decoder
     whole = Decoder(circuit, outside("explains, corrects(0)", SeparateXZ))
     assert whole.promised == "explains"
-    few = decoder("""decoder Few (g : Graph, s : Syndrome) ≔ {
+    few = tried("""decoder Few (g : Graph, s : Syndrome) ≔ {
         n ← 0 ; for d < g.detectors { n ← n + s[d] } ; require n < 3 ; return 0 }""")
     built = Decoder(circuit, partial(SeparateXZ, decoder=few))
     det, obs = circuit.compile_detector_sampler(seed=3).sample(

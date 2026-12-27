@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from scalerqec import decoder_tree, decoders, logical_error_rate
-from scalerqec.decoder_language import Graph, WrittenDecoder, WrittenProgram, union_find
+from scalerqec.decoder_language import Graph, WrittenProgram, union_find
 from scalerqec.decoder_python import (
     PythonDecoder,
     array,
@@ -26,7 +26,7 @@ from scalerqec.decoder_python import (
     signed,
 )
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import surface
+from tests.test_decoders.small import surface, tried
 
 HEAD = "from scalerqec.decoder_python import *\n"
 HUGE = 0xFFFFFFFF
@@ -158,8 +158,10 @@ def UnionFind(g, s):
 def test_a_function_is_a_decoder_for_all_methods(capsys):
     circuit = surface(3, 2, 0.004)
     model = circuit.detector_error_model(decompose_errors=True)
-    theirs = logical_error_rate(circuit, decoder=WrittenDecoder(str(greedy.program)), seed=1)
-    assert logical_error_rate(circuit, decoder=greedy, seed=1).ler == theirs.ler
+    theirs = logical_error_rate(circuit, decoder=tried(str(greedy.program)), seed=1)
+    ours = greedy.compile(unproved=True)
+    assert ours.source is greedy.source
+    assert logical_error_rate(circuit, decoder=ours, seed=1).ler == theirs.ler
     capsys.readouterr()
     rows = circuit.compile_detector_sampler(seed=2).sample(200)
     assert both(greedy, Graph.of(model), rows) == 200
@@ -270,7 +272,7 @@ def loaded(folder: Path, source: str, name: str = "written_here"):
 def both(d: PythonDecoder, g: Graph, rows: np.ndarray) -> int:
     """The compiled program and the function have the same answers for these syndromes. How many there are."""
     try:
-        program = WrittenProgram(d, g)
+        program = WrittenProgram(d.compile(unproved=True), g)
     except ValueError as error:  # a size is negative, or too large for a word
         with pytest.raises(ValueError, match=re.escape(str(error))):
             d.python(g, rows[0])
@@ -505,6 +507,10 @@ def test_most_have_an_answer():
         ("x = array", "'array' is not from this function"),
         ("t[0], x = array(2), 1", "write name = array(n)"),
         ("a, b = b, a", "write one assignment after the other"),
+        ("a = b = a + 1", "only a number can go to several places at once"),
+        ("a = b = f(a)", "only a number can go to several places at once"),
+        ("x = y = array(3)", "only a number can go to several places at once"),
+        ("t[t[2]] = f(a)", "write x = f(...) first: the call can change what the place depends on"),
         ("a, b = t", "write one assignment for each name"),
         ("x = array(n=2)", "array needs one value"),
         ("x = array(1, 2)", "array needs one value"),

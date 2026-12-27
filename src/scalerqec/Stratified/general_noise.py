@@ -541,6 +541,8 @@ class LinearNoiseModel:
                 raise ValueError(
                     "The Decoder was built for a circuit with other detectors or observables."
                 )
+            if decoder.doubt:  # these results do not name the decoder
+                warnings.warn(decoder.doubt, stacklevel=3)
             return decoder.failures(det, obs)
         if (
             isinstance(decoder, type)
