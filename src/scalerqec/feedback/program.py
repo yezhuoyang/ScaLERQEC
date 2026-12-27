@@ -7,15 +7,17 @@ density matrices.
 
 from __future__ import annotations
 
+import ast
 import functools
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
 import stim
 
+from ..language.clifford import Program
 from ..sampling import CircuitLike, circuit_text, clifford_circuit
 from .source import Call, Places, placed
 
@@ -304,7 +306,10 @@ class Machine:
         bits = self._run(got)
         self.used = got.used
         for d in got.detectors:
-            total, where = self._sum(bits[i] for i in d.results), f"{d.line!r}, {_line()}"
+            total, where = (
+                self._sum(bits[i] for i in d.results),
+                f"{d.line!r} in the text at {_line()}",
+            )
             self._detect(total, d.coordinates, d.tag, where)
         for number, results in got.observables:
             self.observable(number, *(bits[i] for i in results))
@@ -477,11 +482,22 @@ class Dynamic:
 
     __name__: str
 
-    def __init__(self, function: Callable, most: int | None, then: str | None, wait: int | None):
+    def __init__(
+        self,
+        function: Callable,
+        most: int | None,
+        then: str | None,
+        wait: int | None,
+        *,
+        inner: ast.FunctionDef | None = None,
+        name: str = "",
+    ):
+        """`inner`: the source of the function, if Python cannot find it. `name`: another name."""
         functools.update_wrapper(self, function)
+        self.__name__ = name or getattr(function, "__name__", "program")
         self.function, self.most, self.then, self.wait = function, most, then, wait
         self._places = Places(lambda how: Stop(how, limit=True))
-        self._placed = placed(function, self._places) or function
+        self._placed = placed(function, self._places, inner) or function
 
     def settings(self, most: int, then: str, wait: int) -> tuple[int, str, int]:
         """The own ones, and those of the caller for the others."""
@@ -521,8 +537,12 @@ def dynamic(
     most: int | None = None,
     then: str | None = None,
     wait: int | None = None,
+    functions: Mapping[str, Any] | None = None,
 ) -> Any:
-    """Makes a program with decisions out of a function, as ``@dynamic`` or ``@dynamic(most=20)``.
+    r"""Makes a program with decisions out of a function, as ``@dynamic`` or ``@dynamic(most=20)``.
+
+    It also takes a text in Stim's language with ``IF`` and ``WHILE`` (see `scalerqec.language.clifford`),
+    as in ``dynamic("M 0\nIF rec[-1] {\nX 0\n}")``.
 
     Args:
         function: Its first argument is a `Machine`.
@@ -531,6 +551,7 @@ def dynamic(
         then: What a shot is that needs more: "fail" or "discard". Default: "fail".
         wait: The time steps that every decision takes. All qubits wait in them, with the noise of
             the noise model. Default: 0.
+        functions: Only for a text: what the names after ``CALL`` and ``DECODE`` mean.
 
     A program that another one calls takes over from it what it does not say itself.
     """
@@ -540,6 +561,14 @@ def dynamic(
         raise ValueError(f'then must be "fail" or "discard", not {then!r}')
     if wait is not None and not (isinstance(wait, (int, np.integer)) and wait >= 0):
         raise ValueError(f"wait is a number of time steps, not {wait!r}")
+    if isinstance(function, (str, Program)):
+        from .text import from_text
+
+        if most is not None or then is not None:
+            raise ValueError("in a text, every WHILE says itself: WHILE bad MAX 10 THEN DISCARD {")
+        return from_text(function, functions, wait=wait)
+    if functions is not None:
+        raise ValueError("functions is only for a text: a Python function can call them itself")
     if function is None:
         return lambda f: dynamic(f, most=most, then=then, wait=wait)
     if not callable(function) or isinstance(function, (type, Dynamic)):

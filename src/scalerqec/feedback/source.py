@@ -269,26 +269,33 @@ class Source:
         return out
 
 
-def placed(function: Callable, places: Places) -> Callable | None:
-    """The copy of a function that calls `places`.
+def written(function: Callable) -> ast.FunctionDef | None:
+    """The source of a function.
 
-    None if the source is not known, or is not that of the function because the file has changed.
+    None if it is not known, or is not that of the function because the file has changed.
     """
-    old = getattr(function, "__code__", None)
-    if old is None:
-        return None
     try:
         lines, first = inspect.getsourcelines(function)
         tree = ast.parse(textwrap.dedent("".join(lines)))
     except (OSError, SyntaxError, TypeError):
         return None
-    inner = tree.body[0]
+    inner, old = tree.body[0], function.__code__
     if not isinstance(inner, ast.FunctionDef):
         return None
     ast.increment_lineno(tree, max(first, 1) - 1)
     inner.decorator_list = []
     same = compiled(inner, old, old.co_freevars)
     if any(getattr(same, x) != getattr(old, x) for x in ("co_code", "co_names", "co_varnames")):
+        return None
+    return inner
+
+
+def placed(
+    function: Callable, places: Places, inner: ast.FunctionDef | None = None
+) -> Callable | None:
+    """The copy of a function that calls `places`, from its source. None if this is not known."""
+    old = getattr(function, "__code__", None)
+    if old is None or (inner := inner or written(function)) is None:
         return None
     name = "_places"
     while name in old.co_names + old.co_varnames + old.co_freevars + old.co_cellvars:

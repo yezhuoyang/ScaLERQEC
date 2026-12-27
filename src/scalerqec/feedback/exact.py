@@ -58,7 +58,7 @@ class State:
         self.sums: dict[Name, int] = {}
         self.number = 0  # of coins
         self.coins, self.p = np.zeros(1, np.int64), np.ones(1)  # never changed in place
-        self.seen: frozenset[int] = frozenset()  # observables that all paths until here have
+        self.seen: frozenset[int] = frozenset()  # observables that the paths until here have
 
     @property
     def mass(self) -> float:
@@ -247,7 +247,7 @@ class State:
 
 
 def gather(states: list[State]) -> None:
-    """Adds states with the same generators into the first one, with as few coins as possible."""
+    """Adds states with the same generators and observables into the first one, with as few coins as possible."""
     first = states[0]
     names = list(dict.fromkeys(name for s in states for name in s.sums))
     span, basis, moved = Span(), list[int](), []
@@ -275,7 +275,6 @@ def gather(states: list[State]) -> None:
         name: (start[0] >> i & 1) | sum((b >> i & 1) << k + 1 for k, b in enumerate(basis))
         for i, name in enumerate(names)
     }
-    first.seen = frozenset.intersection(*(s.seen for s in states))
 
 
 def pauli(kinds: Iterable[str], qubits: Iterable[int], size: int) -> stim.PauliString:
@@ -294,14 +293,14 @@ def bits(form: int, flip: bool = False) -> Form:
 
 
 def joined(states: list[State]) -> list[State]:
-    """One state for all with the same generators."""
+    """One state for all with the same generators and the same observables."""
     if len(states) == 1:
         return states
     found: dict[Any, list[State]] = defaultdict(list)
     size = max(len(s.generators) for s in states)
     for s in states:
         s.grow(size)
-        found[s.key()].append(s)
+        found[s.key(), s.seen].append(s)
     for same in found.values():
         gather(same)
     return [same[0] for same in found.values()]

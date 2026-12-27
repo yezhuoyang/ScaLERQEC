@@ -401,7 +401,7 @@ def test_detectors_and_observables_in_the_text():
     reading = Reading(f)
     assert PathSum(reading).ler == pytest.approx(0)  # the detector says it
     first, second = (s for s in reading.start.piece.steps if s.kind == "detect")
-    assert first.what[2].startswith("'DETECTOR[a](1, 2) rec[-1] rec[-2]', line ")
+    assert first.what[2].startswith("'DETECTOR[a](1, 2) rec[-1] rec[-2]' in the text at line ")
     assert second.what[2].startswith("line ") and second.what[2].endswith("of test_program.py")
     assert first.what[:2] == second.what[:2] == ((1.0, 2.0), "a")
     assert first[2:] == second[2:] == (3, False)

@@ -1,6 +1,7 @@
 """A decoder for every path: what it sees, and what it gets wrong."""
 
 import random
+import warnings
 from collections import Counter
 from functools import reduce
 from itertools import pairwise
@@ -158,6 +159,33 @@ def test_only_the_last_decoders_are_kept(monkeypatch):
     assert Counting(adaptive, NoiseModel(0.01)).run(20_000, 1) == first
 
 
+@pytest.mark.parametrize("rounds, many", [(12, True), (3, False)])
+def test_many_paths_give_a_warning(rounds, many, monkeypatch):
+    """Of 4096 or 8 paths, all are about as likely."""
+    monkeypatch.setattr("scalerqec.feedback.fast.MANY", 500)
+
+    @dynamic
+    def f(c):
+        c("R 0 1")
+        for _ in range(rounds):
+            changed = c("X_ERROR(0.4) 0\nCX 0 1\nMR 1")
+            c.syndrome(changed)
+            if changed:
+                c("TICK")
+        c.observable(0, c("M 0"))
+
+    counting = Counting(f)
+    with warnings.catch_warnings(record=True) as found:
+        warnings.simplefilter("always")
+        counting.run(1200, 1)
+    assert len(found) == many
+    if many:
+        words = str(found[0].message).split()
+        assert int(words[0]) + int(words[words.index("about") + 1]) <= 1200
+        assert "decoder of its own" in str(found[0].message)
+    assert (len(counting.paths) > 500) == many
+
+
 def test_the_decoder_knows_the_answers():
     @dynamic
     def f(c):
@@ -238,7 +266,11 @@ def test_refused():
 
     for f, options, message in [
         (coin, {}, r"the detector in line \d+ of test_paths.py is random. A detector is a sum of"),
-        (text, {}, r"the detector in 'DETECTOR\(1\) rec\[-1\]', line \d+ of test_paths.py is rand"),
+        (
+            text,
+            {},
+            r"the detector in 'DETECTOR\(1\) rec\[-1\]' in the text at line \d+ of test_paths.py is rand",
+        ),
         (both, {}, "the decoder would see observable 0 itself"),
         (nothing, {}, "there is nothing to decode"),
         (rare, {}, "names a syndrome or a detector on a rare path"),

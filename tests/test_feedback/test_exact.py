@@ -274,6 +274,22 @@ def test_rare_instructions():
     assert sum(p for row, p in seen.items() if isinstance(row, tuple)) == pytest.approx(1)
 
 
+def test_an_observable_that_not_all_paths_have():
+    """It is refused, also if the paths join after it."""
+
+    @dynamic
+    def f(c):
+        c("R 0")
+        if c("MX 0"):
+            c.observable(0, c("X_ERROR(0.1) 1\nM 1"))
+        c("M 0")
+
+    with pytest.raises(
+        ValueError, match="observable 0 is measured on some paths and not on others"
+    ):
+        PathSum(f)
+
+
 def test_errors_of_the_program_itself():
     """What a program raises on a path arrives as it is."""
 

@@ -39,7 +39,7 @@ class Keys:
         self.known: dict[int, Any] = {}  # objects that count as the same as long as they are one
         self.copies: dict[bytes, Any] = {}
         self.functions: list[Any] = []
-        self.codes: dict[types.CodeType, int] = {}
+        self.codes: dict[Any, int] = {}
         self.numbers: dict[Any, int] = {}  # of the functions
         self.open: list[Any] = []  # functions whose key is not finished
 
@@ -79,7 +79,7 @@ class Keys:
         with the values of now.
         """
         inner = value.function if isinstance(value, Dynamic) else value
-        code = getattr(inner, "__code__", None)
+        code: Any = self.code(inner)
         if code is None:  # an object that can be called
             code = self.key(inner, how="call")
         self.open.append(inner)
@@ -98,6 +98,13 @@ class Keys:
             self.numbers[key] = len(self.functions)
             self.functions.append(self._with(value, inner, taken))
         return self.numbers[key]
+
+    def code(self, function: Any) -> tuple[types.CodeType, int] | None:
+        """The code of a function with its global variables: two texts can become the same code."""
+        if (code := getattr(function, "__code__", None)) is None:
+            return None
+        self.fix(function.__globals__)
+        return code, id(function.__globals__)
 
     def _with(self, value: Any, inner: Any, taken: bytes) -> Any:
         """A copy of a function that has its own variables from outside."""
@@ -178,7 +185,7 @@ class _Writer(pickle.Pickler):
             if self.how == "join" and hasattr(inner, "__code__"):
                 inside = [contents(c) for c in inner.__closure__ or ()]
                 kind = value.settings(-1, "", -1) if isinstance(value, Dynamic) else None
-                number = keys.codes.setdefault(inner.__code__, len(keys.codes))
+                number = keys.codes.setdefault(keys.code(inner), len(keys.codes))
                 state = inside, inner.__defaults__, inner.__kwdefaults__, kind
                 return _function, (number,), state, None, None, _nothing
             if inner in keys.open:

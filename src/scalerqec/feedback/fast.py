@@ -14,6 +14,8 @@ with these generators, and the sampler gets to know a piece when the first shot 
 
 from __future__ import annotations
 
+import time
+import warnings
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from functools import reduce
@@ -34,6 +36,7 @@ from .single import Shots, check, right_values
 FIRST, MOST = 256, 1 << 20  # shots at a time: few until the usual ways are known
 MOST_KEPT = 1 << 17  # with their results, for a decoder
 KEPT = 1000  # decoders
+MANY = 3000  # paths with a decoder: more of them in one run are worth a warning
 IDEAL = 2048  # shots without noise that tell the right values of the observables
 
 
@@ -293,6 +296,7 @@ class Counting:
         self.decoder = decoder
         self.judges: dict[bytes, Judge] = {}  # those used last
         self.paths: dict[bytes, tuple[int, int]] = {}  # the shots and detectors of each path
+        self.seconds = 0.0  # for making decoders
         self.inside: Judges | None = None  # the decoders, if the program asks them itself
         try:
             self.right, self.decodes = self._ideal(self.reading)
@@ -336,7 +340,7 @@ class Counting:
             return self._run(shots, seed, first, threads)
 
     def _run(self, shots: int, seed: int, first: int, threads: int) -> Shots:
-        visits, ends = np.zeros(0, np.uint64), Counter[str]()
+        visits, ends, warned = np.zeros(0, np.uint64), Counter[str](), False
         for run in self.sampler.batches(seed, first, shots, threads):
             visits = run.visits + np.pad(visits, (0, len(run.visits) - len(visits)))
             for how, clean, there, ones, number in run.outcomes:
@@ -354,6 +358,7 @@ class Counting:
                     self._decoded(bytes(answers), records, clean.astype(bool))
                     for answers, _, _, _, clean, records in run.paths
                 )
+                warned = warned or self._warned(shots - int(visits[0]))
             elif self.sampler.marked:
                 raise ValueError(
                     "the program names a syndrome or a detector on a rare path, and nothing on the "
@@ -362,12 +367,30 @@ class Counting:
         means = {k: v / max(shots, 1) for k, v in self.sampler.counts(visits).items()}
         return Shots(shots, ends["fail"], ends["wrong"], ends["discard"], ends["limit"], means)
 
+    def _warned(self, rest: int) -> bool:
+        """Warns if this run will need very many decoders."""
+        seen = [n for n, _ in self.paths.values()]
+        once = seen.count(1)
+        # a new shot takes a new path about as often as a path has only one shot (Good and Turing)
+        new = max(once - 3 * once**0.5, 0) / max(sum(seen), 1) * rest
+        if len(seen) + new < MANY:
+            return False
+        minutes = self.seconds / max(len(seen), 1) * new / 60
+        warnings.warn(
+            f"{sum(seen)} shots have taken {len(seen)} different paths, and this run will take about "
+            f"{new:.0f} more. Each needs a decoder of its own: {minutes:.1f} minutes for all of them",
+            stacklevel=2,
+        )
+        return True
+
     def judge(self, answers: bytes | Iterable[bool]) -> Judge:
         """The decoder for the path with these answers."""
         path = answers if isinstance(answers, bytes) else bytes(answers)
         judge = self.judges.pop(path, None)
         if judge is None:
+            start = time.perf_counter()
             judge = Judge(replayed(self.reading, map(bool, path)), self.decoder)
+            self.seconds += time.perf_counter() - start
             if len(self.judges) == KEPT:
                 del self.judges[next(iter(self.judges))]
         self.judges[path] = judge
