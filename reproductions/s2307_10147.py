@@ -2,7 +2,7 @@
 
 The paper is about patches with a gap between two rows of data qubits, and compares them with the
 usual rotated surface code of the same size. Here is only the latter. The rate is that of a failure
-in two rounds. The noise is the one of s2312_11605.
+in two rounds. The noise is the one of arXiv:2312.11605.
 
 The memory is one program in LogicalQ, with the gates CZ and H of the paper. The circuits of the authors
 are those of the library if the names X and Z are exchanged.
