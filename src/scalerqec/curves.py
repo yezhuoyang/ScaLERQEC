@@ -53,7 +53,7 @@ import stim
 from . import _engine
 from .auto import logical_error_rate
 from .decoding import Decoder
-from .inputs import _read, _with_noise
+from .inputs import _anyway, _doubtful, _read, _specified, _trial, _with_noise
 from .logical import Program
 from .pages import Shown, opened, version
 from .postselection import OBSERVABLE, Discard, listed
@@ -445,7 +445,7 @@ def sweep(
             ``lambda p: CustomNoiseModel(...)``. A `Program` needs it: what discards a shot belongs
             to the program and not to its circuit.
         decoder, postselect, rel_err, seconds, workers, options: As for `logical_error_rate`, for
-            every single point.
+            every single point, also with ``unproved=True``.
         rounds: A function of the size, such as ``lambda d: d``: then the logical error rates are
             those per round, see `per_round`. By default they are per shot.
         target: A logical error rate, per round with `rounds`: the summary then names the size that
@@ -586,7 +586,9 @@ class Plan:
                 f"a circuit, not {type(family).__name__}"
             )
         if noise is not None and (
-            not callable(noise) or hasattr(noise, "apply") and not isinstance(noise, type)
+            not callable(noise)
+            or hasattr(noise, "apply")
+            and not (isinstance(noise, type) or getattr(noise, "missing", None))
         ):
             raise TypeError(
                 "noise must be a function of p that returns a noise model, such as SD6NoiseModel, "
@@ -601,7 +603,10 @@ class Plan:
         self.sizes = {float(d): d for d in sizes}  # as they were given
         self.decoder = decoder
         # these change how long it takes, and not what comes out
-        self.options = {k: x for k, x in options.items() if k not in ("method", "check")}
+        self.options = {
+            k: x for k, x in options.items() if k not in ("method", "check", "unproved")
+        }
+        self.unproved = bool(options.get("unproved"))
         for size in sizes:  # all of them, before the long part begins
             self._length(size)
 
@@ -625,14 +630,25 @@ class Plan:
             text, count = source.text, source.decoder.num_observables
             what, decoder = source.postselect, source.decoder
         else:
-            circuit = _read(source if program is None else program.circuit())
+            trial = _trial(source, {}, self.unproved)
+            circuit = (
+                _read(source if program is None else program.circuit())
+                if trial is None
+                else stim.Circuit()
+            )
             if self.noise is not None:
+                noise = _anyway(self.noise(p)) if self.unproved else self.noise(p)
                 if not isinstance(circuit, stim.Circuit):
                     raise ValueError(
                         "noise needs a family of circuits that Stim can read, with S[T] for T: an "
                         "error model, or a circuit with leakage, must bring its noise"
                     )
-                circuit, _ = _with_noise(circuit, None, self.noise(p))
+                circuit, said = (
+                    _with_noise(circuit, None, noise)
+                    if trial is None
+                    else _specified(trial, None, noise)
+                )
+                _doubtful(said)
             elif isinstance(circuit, stim.Circuit) and circuit == circuit.without_noise():
                 raise ValueError(
                     "the family returns a circuit without noise: say which noise model it gets, "

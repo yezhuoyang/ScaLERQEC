@@ -204,6 +204,7 @@ def threshold(
     file: str | os.PathLike[str] | None = None,
     workers: int = 1,
     seed: int = 0,
+    unproved: bool = False,
 ) -> Threshold:
     """Measure the logical error rates of a family of circuits around its threshold, and fit it.
 
@@ -226,8 +227,11 @@ def threshold(
             family, noise and decoder, as for `sweep`, which says how this is checked.
         workers: Number of processes.
         seed: Starts the random numbers.
+        unproved: Whether a program, a noise model or a decoder is also used if its specification is
+            not proved.
 
     Raises:
+        Unproved: If a specification is not proved, except with ``unproved=True``.
         ValueError: For sizes, strengths, rounds or numbers of shots that make no sense, for a file
             with points of something else, and for circuits that `logical_error_rate` refuses.
     """
@@ -235,13 +239,19 @@ def threshold(
     for name, value in ("shots", shots), ("failures", failures):
         if value is not None and not (isinstance(value, Integral) and value >= 3):
             raise ValueError(f"{name} must be an integer, at least 3, not {value!r}")
-    plan = Plan(family, sizes, noise, decoder, postselect, rounds, {})
+    plan = Plan(family, sizes, noise, decoder, postselect, rounds, {"unproved": unproved})
     points, unit = plan.kept(file), plan.unit
     known = {(x.size, x.p) for x in points}
 
     def measure(size: Any, p: float, n: int) -> Point:
         case = plan(size, p)
-        e = experiment(case.source, decoder=decoder, postselect=case.postselect, workers=workers)
+        e = experiment(
+            case.source,
+            decoder=decoder,
+            postselect=case.postselect,
+            workers=workers,
+            unproved=unproved,
+        )
         try:
             found = monte_carlo(e, shots=n, failures=failures, seed=own_seed(seed, size, p, n))
             return plan.point(case, size, p, found, found.kept if e.postselect else None)

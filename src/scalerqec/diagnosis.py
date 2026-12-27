@@ -50,7 +50,7 @@ import numpy as np
 from scipy import sparse
 
 from .auto import Answer, logical_error_rate
-from .inputs import experiment
+from .inputs import _doubtful, experiment
 from .logical import Program, cost
 from .pages import Shown, opened, version
 from .places import Fault, Places
@@ -733,7 +733,7 @@ def diagnose(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to look at, as for
-            `logical_error_rate`.
+            `logical_error_rate`, also with ``unproved=True``.
         blocks: Names for groups of qubits, such as {"left": range(17)}: the report then says how
             much each of them matters. A `Program` brings its own.
         seconds: The time for all of it, about: a third for the logical error rate, a third for
@@ -748,6 +748,7 @@ def diagnose(
     e = experiment(
         source, p, noise=noise, decoder=decoder, postselect=postselect, workers=workers, **options
     )
+    _doubtful(getattr(e, "noise", ""))
     groups = (
         source.parts
         if blocks is None and isinstance(source, Program)

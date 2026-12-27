@@ -18,6 +18,7 @@ import stim
 
 from scalerqec.codes import surface_code
 from scalerqec.logicalq import noise
+from scalerqec.logicalq._walk import steps_on_purpose
 from scalerqec.QEC import (
     CustomNoiseModel,
     EM3NoiseModel,
@@ -404,7 +405,7 @@ def test_a_qubit_used_twice_in_a_time_step_gives_a_warning():
         "R 0 1\nTICK\nCX 0 1 1 2\nTICK\nM 0 1 2",
         "R 0 1\nTICK\nREPEAT 2 {\nH 0\n}\nTICK\nM 0 1",
         "R 0\nH 0\nM 0",  # no TICK at all
-        "R 0\nTICK\nH 0\nM 0",  # also in the last, open step
+        "R 0\nTICK\nM 0\nR 0",  # also in the last, open step
     ]:
         circuit = stim.Circuit(text)
         with pytest.warns(UserWarning, match="between two TICKs"):
@@ -877,17 +878,24 @@ def test_no_warning_for_qubits_that_have_no_noise_while_they_are_idle():
         model(p=0.01, data=[0, 1]).apply(circuit)
 
 
-def test_a_measurement_and_a_reset_are_one_operation():
-    """They may stand in one time step, as in MR. Nothing else may be there, too."""
-    noise = NoiseModel(0.001, p_idle=0.001)
-    with warnings.catch_warnings():
+def test_a_measurement_and_a_reset_in_one_time_step():
+    """In a circuit a TICK may be missing between them. A program of LogicalQ says what a time step is, so there they are one
+    operation, as in MR. Nothing else may be there, too.
+    """
+    noise, circuit = NoiseModel(0.001, p_idle=0.001), stim.Circuit("H 1\nTICK\nM 0\nR 0\nTICK\nH 0")
+    with pytest.warns(UserWarning, match="1 qubits .for example 0. have several"):
+        noise.apply(circuit)
+    with warnings.catch_warnings(), steps_on_purpose():
         warnings.simplefilter("error")
-        apart = noise.apply(stim.Circuit("H 1\nTICK\nM 0\nR 0\nTICK\nH 0"))
+        apart = noise.apply(circuit)
     once = noise.apply(stim.Circuit("H 1\nTICK\nMR 0\nTICK\nH 0"))
     assert apart == stim.Circuit(str(once).replace("MR 0", "M 0\nR 0"))
     assert str(apart).count("DEPOLARIZE1(0.001) 1") >= 2, "the other qubit waits"
     for more in ("M 0\nR 0\nR 0", "H 0\nM 0\nR 0", "R 0\nM 0", "M 0\nR 0\nH 0", "M 0\nM 0\nR 0"):
-        with pytest.warns(UserWarning, match="1 qubits .for example 0. have several"):
+        with (
+            pytest.warns(UserWarning, match="1 qubits .for example 0. have several"),
+            steps_on_purpose(),
+        ):
             noise.apply(stim.Circuit(f"H 1\nTICK\n{more}"))
 
 

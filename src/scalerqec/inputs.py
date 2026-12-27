@@ -25,6 +25,7 @@ from .logical import Program
 from .postselection import listed, renumbered
 from .rare.experiment import Experiment
 from .sampling import circuit_text, for_stim
+from .specified import Specified
 
 if TYPE_CHECKING:
     from .feedback.program import Dynamic
@@ -52,6 +53,7 @@ def experiment(
     decoder: Any = None,
     postselect: Any = (),
     workers: int = 1,
+    unproved: bool = False,
     **options: Any,
 ) -> Experiment:
     """A noisy circuit with a decoder, ready for every method of `scalerqec.rare`.
@@ -81,10 +83,16 @@ def experiment(
             is not sure enough. The logical error rate is that of the other shots, for the other
             observables, and `kept` in the answer is their share.
         workers: Number of processes; for a program with decisions, of threads.
+        unproved: A program of `scalerqec.logicalq`, a noise model or a decoder that has a specification
+            is refused if it is not proved. With True it is used in spite of this, and the answer says
+            so.
         options: For circuits with leakage or gates such as T: `transitions`, `leaked_one` and
             `max_active`, see `scalerqec.leakage.experiment`. For the text of a program with
-            decisions: `functions` and `wait`, see `scalerqec.dynamic`. For a program with a
-            specification: ``unproved=True`` if it is tested without a proof. Then the answer says so.
+            decisions: `functions` and `wait`, see `scalerqec.dynamic`.
+
+    Raises:
+        Unproved: If a program, its noise or its decoder has a specification that is not proved, except with
+            ``unproved=True``.
 
     The attribute `noise` of the result says which noise is simulated.
     """
@@ -109,8 +117,13 @@ def experiment(
                 "such as those of a block in the state 0 that is measured in the basis X"
             )
         postselect = program.selected(source, postselect)
-    if (trial := _trial(source, options)) is not None:
-        return _specified(trial, p, noise, decoder, postselect, workers)
+    if unproved:
+        noise, decoder = _anyway(noise), _anyway(decoder)
+    if (trial := _trial(source, options, unproved)) is not None:
+        circuit, said = _specified(trial, p, noise)
+        e = experiment(circuit, decoder=decoder, postselect=postselect, workers=workers)
+        e.noise = said
+        return e
     if (decides := _program(source, options)) is not None:
         return _decisions(decides, p, noise, decoder, postselect, workers)
     source, hint = _read(source), ""
@@ -232,40 +245,48 @@ def _program(source: Any, options: dict[str, Any]) -> Dynamic | None:
     return None
 
 
-def _trial(source: Any, options: dict[str, Any]) -> Trial | None:
+def _anyway(x: Any) -> Any:
+    """The same noise model or decoder, which is not refused if it has a specification without a proof."""
+    module = sys.modules.get("scalerqec.logicalq")
+    written = (Specified,) if module is None else (Specified, module.Noise)
+    return x.compile(unproved=True) if isinstance(x, written) else x
+
+
+def _doubtful(said: str) -> None:
+    """Warns if the noise has a specification without a proof, where no answer names the noise."""
+    if "NOT PROVED" in said:
+        warnings.warn(f"the noise is {said}", stacklevel=4)
+
+
+def _trial(source: Any, options: dict[str, Any], unproved: bool = False) -> Trial | None:
     """The experiment for a program with a specification, if this is one, or None."""
     logicalq = sys.modules.get("scalerqec.logicalq")
     if logicalq is None or not isinstance(source, (logicalq.Program, logicalq.Trial)):
         return None
-    if unknown := options.keys() - {"unproved"}:
-        raise TypeError(_unknown(min(unknown)))
+    if options:
+        raise TypeError(_unknown(min(options)))
     trial = source if isinstance(source, logicalq.Trial) else source.trial()
-    if options.get("unproved"):
+    if unproved:
         trial = logicalq.Trial(
             trial.program, trial.repeat, trial.observables, True, trial.detectors
         )
     return trial
 
 
-def _specified(
-    trial: Trial, p: float | None, noise: Any, decoder: Any, postselect: tuple, workers: int
-) -> Experiment:
-    """An experiment for a program with a specification: only the program has noise, and not what is around it."""
+def _specified(trial: Trial, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:
+    """The circuit for a program with a specification, and what its noise is. What is around the program has no noise."""
     if p is None and noise is None:
         raise ValueError(
             f"{trial.name} is a program without noise: give a noise model, such as "
             "noise=SI1000NoiseModel(0.001)"
         )
-    if trial.unproved and hasattr(noise, "compile"):
-        noise = noise.compile(unproved=True)
-    noise, said = _model(p, noise)
-    e = experiment(trial.circuit(noise), decoder=decoder, postselect=postselect, workers=workers)
-    e.noise = said
+    noise, said = _model(p, _anyway(noise) if trial.unproved else noise)
+    circuit = trial.circuit(noise)
     if trial.unproved and (why := trial.program.proof.missing):
         warnings.warn(
             f"THE SPECIFICATION OF {trial.program.name} IS NOT PROVED: {why}", stacklevel=3
         )
-    return e
+    return circuit, said
 
 
 def _decisions(
@@ -309,7 +330,7 @@ def _unknown(option: str) -> str:
     """What to say about an option that nothing knows: perhaps it is misspelt."""
     from .auto import logical_error_rate
 
-    names = [*inspect.signature(logical_error_rate).parameters][1:-1]
+    names = [*inspect.signature(logical_error_rate).parameters][1:-1] + ["unproved"]
     if close := difflib.get_close_matches(option, names, 1):
         return f"unknown option {option!r}: did you mean {close[0]}?"
     return (

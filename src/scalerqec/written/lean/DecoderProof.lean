@@ -39,6 +39,19 @@ import DecoderProof.Simulated
 import DecoderProof.Laid
 import DecoderProof.Promised
 import DecoderProof.Meant
+-- errors below half of the distance: lightest corrections, programs that have an answer, and union-find
+import DecoderProof.Below
+import DecoderProof.Sure
+import DecoderProof.Loops
+import DecoderProof.Clusters
+import DecoderProof.Forest
+import DecoderProof.Grown
+import DecoderProof.Netted
+import DecoderProof.UnionFindText
+import DecoderProof.UnionFindLoops
+import DecoderProof.UnionFindGrow
+import DecoderProof.UnionFindPeel
+import DecoderProof.UnionFind
 -- the text of a decoder that has its tables in the memory
 import DecoderProof.Memory
 -- Lean runs the machine code, for tests of other processors

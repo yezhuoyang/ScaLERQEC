@@ -380,7 +380,7 @@ def compare(
             `Diagnosis`, or a dictionary with the arguments of `diagnose`, such as {"source":
             circuit, "decoder": "bposd"}, for what differs between the designs.
         p, noise, decoder, postselect, workers, options: As for `diagnose`, for all designs that do
-            not say it themselves.
+            not say it themselves, also with ``unproved=True``.
         per: Into how many parts a shot is divided, by name: rounds or logical qubits, for example.
             Then the logical error rates are per part, see `scalerqec.curves.per_round`.
         seconds: For each design, about.

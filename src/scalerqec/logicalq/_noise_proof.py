@@ -301,14 +301,18 @@ def how_much(model: NoiseDef) -> list[str]:
             return ["These promises are upper bounds: they do not say that there is enough noise."]
         return ["These promises do not say how much noise there is."]
     out = [
-        "At every place with noise, a promise with = says how much there is, not more and not less."
+        "At every place with noise, a promise with = says how often something happens, not more and not less."
     ]
     if places := upper(model):
         only = (
             "Only an upper bound at" if is_bounded else "No promise says how much noise there is at"
         )
         out = [f"{only}: {', '.join(places)}."]
-    return [*out, "These promises do not say which error happens."]
+    return [
+        *out,
+        "These promises do not say which error happens: the rules say it.",
+        "Some errors change nothing, such as Z after R or before M.",
+    ]
 
 
 def _why(of: Expression | Ideal | Equal) -> str:

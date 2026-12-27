@@ -17,6 +17,7 @@
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
   No rule is missing: Lean has a proof that every true specification of a program without recursion can be proved with these rules. The page says what this needs.
   The package has the rules in Lean, too, and `scalerqec lean --build logicalq` compiles them, so that Lean can check programs of your own.
+  Without Lean you can use everything that has a record in the package: `recorded()` in `scalerqec.logicalq` prints these codes, rounds and experiments with their sizes.
   [docs/language.md](docs/language.md)
 - Rounds that measure all checks of a code, as programs of LogicalQ with a specification: `SurfaceRound`, `ToricRound`, `PlanarRound`, `bicycle_round` and `checks_round` in `scalerqec.logicalq.rounds`. `codes.surface_code`, `toric_code`, `planar_code` and `stability_patch` are made from these texts now. They give the same matrices, the same
   gates and the same circuits as before. `code.check_matrices(round)` does the same for a code of yours.
@@ -39,8 +40,8 @@
 - More rounds as programs: `SurfaceRectangleRoundCZ` and `bicycle_round(code, gates="CZ")` for machines with CZ and Hadamard gates, and `direct_round(code)`, which measures every check as one product, for noise on the qubits of the
   code alone. `memory_program(..., apart="start end")` prepares and measures these qubits in time steps of their own.
 - `Color`, the triangular color code with hexagons for every odd distance, and `ColorRound`, the round of seven steps of gates of arXiv:2404.07482. Each size has a proof of its own.
-- `python reproductions/circuits.py`: every published result that was measured again has a fingerprint of its circuit, and a test builds the circuits again and compares. So a script cannot silently build something else than what
-  was counted.
+- `python reproductions/circuits.py`: every published result that was measured again has a fingerprint of its circuit and of the errors that its decoder expects, and a test builds both again and compares. So a script
+  cannot silently build something else than what was counted.
 - `program.trial(observables=["L"])`: the lines about the result L are what can fail, also if L is known without noise, as in a stability experiment.
 - A program with many lines is checked at once: the circuit of a memory with d = 11 and 33 rounds is there after 8 seconds. When a program is called again, its ancillas are the same qubits.
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
@@ -49,9 +50,12 @@
   `model.on(circuit).outcomes` is the exact law of the reports, detectors and observables, as a table with a proof that starts from Born's rule.
   `erase(p)` and `{erased : p, others : q}` are errors that report themselves. Each report is one more result, with a detector that has the tag `herald`, and all other detectors look at the same results as before. In a program with
   decisions, the decoder of each path sees them, too. The promise `unreported ≤ e` bounds the errors that nobody sees. `gate₂ = p`, `measure = 5·p` or `idle and wait = …` are promises from both sides: at every such place, something happens with
-  exactly this probability, so a model with too little noise is refused. The page of a proof names the places for which there is only an upper bound. `SD6NoiseModel`, `SI1000NoiseModel`,
+  exactly this probability, so a model in which too little happens is refused. Which error it is, the rules say. The page of a proof names the places for which there is only an upper bound. `SD6NoiseModel`, `SI1000NoiseModel`,
   `EM3NoiseModel`, `SIDNoiseModel` and `NoiseModel` have such promises for all their places.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
+- `unproved=True` in every function that takes programs, codes or noise models with a specification: `logical_error_rate`, `diagnose`, `compare`, `sweep`, `threshold`, `same_experiment`, `Test` and
+  `code.check_matrices`. Without it they refuse what is not proved. With it, the result or a warning says what has no proof. `sweep` and `threshold` take functions that return programs of LogicalQ.
+  The names of earlier versions, such as `SD6NoiseModel(p)`, are not refused: for a p outside the range of their proof they run as before, and the results say `SPECIFICATION NOT PROVED`.
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
 - Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in. If none go in, they are the blocks that the program gives to its rounds.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
@@ -62,7 +66,17 @@
 - `decoder="certified"`: matching at minimum weight in which a proved program checks each answer before it counts. For errors that flip more than two detectors it is an exact search for the most likely errors,
   which needs `pip install "scalerqec[search]"`.
 - `scalerqec.decoder_language`: write a decoder as a text with promises, and every function takes it as `decoder=`. With invariants in the text, Lean proves for every graph that its answers explain the syndrome.
-  `corrects(t)` is tried for all sets of at most t errors, and a promise that is broken is refused with the errors that break it. Decoders from outside get a specification that is checked in every shot.
+  Decoders from outside get a specification that is checked in every shot.
+- A decoder can be a Python function: `@decoder("total, explains")` of `scalerqec.decoder_python` reads its source and makes the same program and the same proof from it as from a text. An error names the line of the function.
+  `greedy.python(graph, syndrome)` runs the function itself, with the same numbers, so a debugger helps to find a mistake.
+- `decoders.union_find()` promises `corrects T | 2·weight(T) < g.distance`: it is right for every set of edges that weighs less than half of the distance. Lean has proved this for every matching graph with at
+  most two detectors for an edge and weights below 2^31, about the machine code that runs. Every decoder can promise `corrects T | …`, and `corrects(t)` is short for `corrects T | |T| ≤ t`. If there is no
+  proof, all such sets are tried when the decoder is made for a circuit, up to 50,000 of them, and a promise that is broken is refused with the errors that break it. `scalerqec.corrects.distance` is the
+  weight of the lightest set of edges that flips an observable and no detector.
+- `decoding.EachObservable`: every observable is decoded by itself, with the checks that are near it. This is for circuits with transversal gates, in which many errors flip more than two detectors.
+- `scalerqec.windows`: `Windows(width=10, commit=5)` looks at a few rounds at a time, as a real quantum computer has to. `InSteps` takes some detectors first and then others, such as the Z checks and then the X checks.
+- `BpOsd(osd=...)`: the searches of publications and of the package ldpc, `"osd_0"`, `"osd_e"` and `"osd_cs"`. With `osd=None` belief propagation works alone.
+- `decoders.with_heralds(decoder)`: a decoder from a text uses the reports of a shot, such as those of erasures.
 - `scalerqec lean`: shows which proofs can be checked on this computer, and `scalerqec lean --build decoders` compiles the library for them.
 - `decoder="correlated_by_basis"`: matching in two passes, with errors split into parts of one basis. On the same shots of 90 circuits it fails clearly less often than `"correlated"` in 66 of them, by up to 56 %.
   `"correlated"` keeps its meaning and its numbers. If it decodes single errors wrongly that the new one corrects, a warning says how many. [Which decoder](docs/automatic.md#which-decoder)
@@ -83,9 +97,13 @@
 - On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
 - The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
 - Pictures of codes whose qubits have no coordinates: no qubit hides another one any more, such as the two checks of a face of a color code.
+- An error with probability 0 in the error model no longer stops the correlated decoders.
 - The table of published results was wrong about arXiv:2208.05601. It said that 11 pseudothresholds are reproduced. But the errors in this paper are no 95 % intervals: they are bounds for a Bayes
   factor of 1000, which are about twice as wide (3.7 standard errors). Read in this way, our pseudothresholds for d = 3 were too low, by 10 to 19 %. The paper does not say which checks are measured
   first, and we had the other order. Now 11 of the 12 pseudothresholds agree, and the one for d = 9 with the rule of Shor is 5 % higher than the published one. We do not know why.
+- The table of published results was wrong about arXiv:2308.08648, too. Our decoder did not know the data errors before each window of three cycles. All 8 rows are counted again with the repaired decoder. The
+  paper is "not reproduced" now, and before it was "within 25 %": one row, [[625,25,6]] at p = 0.004, has 1.6 times the published rate, and it had 1.5 times before. The mean of the 8 ratios is 0.97 (0.90 to 1.04).
+- arXiv:2403.18901 and arXiv:2406.18655: the circuits have the noise of the articles in every round now. 65 rows are counted again, and both papers are reproduced as before.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.2

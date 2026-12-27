@@ -45,6 +45,7 @@ from ._meaning import (
 from ._proof import Derivation, Tree, derive_all
 from ._repeat import Repeated, checks
 from ._syntax import Def, For
+from ._walk import steps_on_purpose
 
 if TYPE_CHECKING:
     from ._program import Program, Proof
@@ -65,10 +66,9 @@ class Writer:
     def measure(self, p: Word) -> Records:
         """The measurement of an operator, and its number."""
         targets: list[stim.GateTarget] = []
-        for q in range(p.qubits.bit_length()):
-            if p.qubits >> q & 1:
-                first = _minus(p) and not targets
-                targets += [stim.target_pauli(q, p.letter(q), first), stim.target_combiner()]
+        for q in bits(p.qubits):
+            first = _minus(p) and not targets
+            targets += [stim.target_pauli(q, p.letter(q), first), stim.target_combiner()]
         if len(targets) == 2:
             name = {"X": "MX", "Y": "MY", "Z": "M"}[targets[0].pauli_type]
             q = targets[0].value
@@ -305,12 +305,13 @@ class Trial(Shown):
                 perfect. Its rule ``at round`` is for the qubits that go into the program, once in every
                 round: in the time step in which the first other qubit is prepared, or before the first step if there
                 is no other qubit. If no qubits go in, it is for the blocks that the program gives to other
-                programs, such as those that measure the checks.
+                programs, such as those that measure the checks, and these have to prepare other qubits.
 
         Raises:
             Unproved: If the specification of the program or of the noise is not proved. With ``unproved=True``, only if a
                 line has no derivation.
-            ValueError: If the program decides something by its results, or cannot be repeated.
+            ValueError: If the program decides something by its results, or cannot be repeated. Or if the noise has a rule
+                ``at round``, and nothing says where the rounds begin.
         """
         of = self.program
         if of.missing:
@@ -332,7 +333,8 @@ class Trial(Shown):
         some = self.observables
         if self.named:
             some = [bool(used(f.after) & self.named) for f in of.instances]
-        return trial(made, of.flows, trees, ends, noise, self.repeat, some, self.detectors)
+        once = self._open and not self._rounds
+        return trial(made, of.flows, trees, ends, noise, self.repeat, some, self.detectors, once)
 
 
 def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
@@ -403,6 +405,7 @@ def trial(
     repeat: int,
     observables: Sequence[bool] | Sequence[int] | Sequence[str] | str | None,
     detectors: str | Sequence[int] = "XZ",
+    once: bool = True,
 ) -> stim.Circuit:
     """The circuit.
 
@@ -416,6 +419,7 @@ def trial(
         observables: Which lines about logical operators count: those about X̄ or Z̄, or their numbers among these
             lines. None is for all. Or for every line whether it is an observable.
         detectors: The letter of the checks that have detectors, or "XZ", or the numbers of these checks.
+        once: Whether the program is one round if it has no ancillas.
     """
     if any(not isinstance(t, Derivation) or t.wrong for t in (*trees, *ends)):
         raise ValueError("a line of the specification has no proof, or one that needs cases")
@@ -456,8 +460,8 @@ def trial(
     elif observables is not None:
         logical = [logical[int(i)] for i in observables]
     certain = [line for line in lines if not asked(line)]
-    told = [plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)]
-    have = promised(made.outputs)
+    told = {plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)}
+    have = {*promised(made.outputs)}
     # a check whose value goes in can have any value
     same = all(it in have or plain(it[0]) in told for it in promised(made.inputs))
     fits = before == after and same and not given
@@ -498,7 +502,12 @@ def trial(
             )
         done = commands(made.timed)
         if marks := all(c.qubit in data for c in done if isinstance(c, (Prepare, Plus))):
-            # There are no ancillas that say when a round begins: it begins with the program.
+            # There are no ancillas that say when a round begins: it begins with the program, if this is one round.
+            if not once:
+                raise ValueError(
+                    "the noise model has a rule 'at round', and nothing says where the rounds of this program begin: it prepares "
+                    "no qubits except those of the code. Use a round with ancillas, or .memory(rounds) of a program that is one round"
+                )
             alone.circuit.append("I_ERROR", data, tag="round")
     own = alone.run(commands(made.timed), made.known, given)
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
@@ -554,5 +563,6 @@ def trial(
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
     if noise is not None:
         ancillas = "round" in getattr(noise, "marks", ()) and not marks
-        body = noise.apply(body, data=data) if ancillas else noise.apply(body)
+        with steps_on_purpose():
+            body = noise.apply(body, data=data) if ancillas else noise.apply(body)
     return head.circuit + body + tail.circuit

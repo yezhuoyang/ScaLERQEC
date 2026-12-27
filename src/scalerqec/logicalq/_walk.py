@@ -7,7 +7,9 @@ are idle or wait in each step. What happens there is asked from the rules of a n
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from itertools import product
 from typing import TYPE_CHECKING, NamedTuple, TypeAlias
@@ -307,6 +309,23 @@ def write_uniform(
         noisy.append(stim.CircuitInstruction("MPP", targets, op.gate_args_copy(), tag=op.tag))
 
 
+_ON_PURPOSE = ContextVar("a measurement and a reset in one time step", default=False)
+
+
+@contextmanager
+def steps_on_purpose() -> Iterator[None]:
+    """Inside, a measurement and a reset after it in one time step are no reason for a warning, as with MR.
+
+    This is for programs of LogicalQ, which say with ``tick`` what a time step is. In other circuits a TICK may have been
+    forgotten there, and then the qubits have too little idle noise.
+    """
+    before = _ON_PURPOSE.set(True)
+    try:
+        yield
+    finally:
+        _ON_PURPOSE.reset(before)
+
+
 def walk(
     circuit: stim.Circuit,
     rules: Rules,
@@ -420,7 +439,7 @@ def walk(
                     continue
                 if not ideal:  # an ideal operation takes no time
                     again = now.timed.intersection(qubits)
-                    if kind == RESET:  # a measurement and then a reset are one operation, as in MR
+                    if kind == RESET and _ON_PURPOSE.get():
                         again -= now.read
                     reused.update(again)
                     now.read.difference_update(qubits)

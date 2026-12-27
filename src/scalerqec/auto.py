@@ -472,6 +472,7 @@ def logical_error_rate(
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to simulate, see `experiment`.
+            One of the options is ``unproved=True``, for what has a specification without a proof.
             p=0.001 is short for noise=SIDNoiseModel(0.001), uniform depolarizing noise.
             SD6NoiseModel is the usual, stronger one.
         rel_err: Stop when the relative standard error is this small. The 95 % interval is then

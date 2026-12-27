@@ -121,7 +121,7 @@ print(noise(text).proof)
 SI1000   ✗ NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
-A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `model.compile(unproved=True)` is a model that every function takes, and the results say that its specification is not proved:
+A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `logical_error_rate(circuit, noise=model, unproved=True)` and all other functions that take a noise model have the same flag. Or `model.compile(unproved=True)` is a model that every function takes without it. The results say that its specification is not proved:
 
 ```python
 from scalerqec import codes, logical_error_rate
@@ -295,8 +295,9 @@ SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (
   8  all other wait = 2·p                       this is the probability above, at every such place
   9  ideal if p = 0                             then all probabilities above are 0
 
-  At every place with noise, a promise with = says how much there is, not more and not less.
-  These promises do not say which error happens.
+  At every place with noise, a promise with = says how often something happens, not more and not less.
+  These promises do not say which error happens: the rules say it.
+  Some errors change nothing, such as Z after R or before M.
 ```
 
 - `idle` is about every qubit that rests, also while others are measured or reset. Such a qubit also has the noise of `wait`, so it needs an equation of its own: `idle and wait = …`.
@@ -307,7 +308,7 @@ SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (
 
 The models of this package have such promises for all their places: `print(SI1000NoiseModel(0.001).written)`.
 
-**What the numbers do not say.** `{Z : p}` and `depolarize(p)` have the same number, and are different noise. For this, read the rules, or [the table of a circuit](#what-the-noise-does-to-the-detectors). The number is for errors with and without a report together. `unreported ≤ e` is an upper bound for the second part.
+**What the numbers do not say.** `{Z : p}` and `depolarize(p)` have the same number, and are different noise. For example, `measure ↦ {Z : p} before` keeps `measure = p`, and no result of `M` is wrong because of it. Which error happens is in the rules, and what it does is in [the table of a circuit](#what-the-noise-does-to-the-detectors). The number is for errors with and without a report together. `unreported ≤ e` is an upper bound for the second part.
 
 Then read `review` for what is left open. It names the operations without a rule, and says what happens to qubits that rest. For `quiet` it says "A qubit without an operation has no noise."
 

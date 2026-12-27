@@ -195,7 +195,8 @@ every layer of simultaneous operations.
 * `apply(circuit, idle_qubits=range(code.n))` gives idle noise to these qubits only, for example if a paper lets only the data qubits
   wait with noise, or if a reference qubit is perfect.
 * If a qubit has two operations in one time step, there is too little idle noise, and you get the same warning. A measurement and a
-  reset after it are one operation here, as in `MR`.
+  reset after it count as two operations, because a TICK between them is often forgotten. `MR` is one, and so are both in a program
+  of LogicalQ, where `tick` says what a time step is.
 * A time step may cross the border of a `REPEAT` block. Loops stay loops, however long they are.
 
 `StabCode` and Stim's generated circuits have TICKs in the right places.

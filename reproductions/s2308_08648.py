@@ -155,6 +155,10 @@ study = Study(
     authors="Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou",
     journal="Nat. Phys. 20, 1084 (2024)",
     others=1,
+    notes="All 8 rows were counted again on 27 December 2026. In the first counts, the decoder did not know the data errors before each "
+    "window: our script put them in front of the preparation of the qubits, where they do nothing. The rates changed little by this. On "
+    "the same shots, the repaired decoder fails 1.10 ± 0.05 times as often at p = 0.004 with 12 cycles, and 1.02 ± 0.03 times as often "
+    "at p = 0.00553.",
     items=[
         Item(
             "Hypergraph product codes",

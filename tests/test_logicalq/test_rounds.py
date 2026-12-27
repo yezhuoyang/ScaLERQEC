@@ -40,7 +40,10 @@ from scalerqec.logicalq.rounds import (
 
 from . import old_families
 
-pytestmark = pytest.mark.usefixtures("without_lean")
+pytestmark = [
+    pytest.mark.usefixtures("without_lean"),
+    pytest.mark.filterwarnings("ignore:THE SPECIFICATION OF"),
+]
 
 FAMILIES = {
     "surface": (Surface, SurfaceRound, SurfaceRectangle, SurfaceRectangleRound),
@@ -189,9 +192,9 @@ def test_the_codes_and_the_gates_are_the_old_ones(name):
         old = getattr(old_families, name)(a, b)
         new = getattr(codes, NAMES[name])(a, b)
         assert new == old and np.array_equal(new.positions, old.positions)
-        assert family(a, b).check_matrices(family_round) == old
+        assert family(a, b).check_matrices(family_round, unproved=True) == old
         if a == b:
-            assert own(a).check_matrices(own_round) == old
+            assert own(a).check_matrices(own_round, unproved=True) == old
     assert getattr(codes, NAMES[name])(11) == getattr(old_families, name)(11, 11)
 
 
@@ -200,9 +203,11 @@ def test_large_codes_are_read_from_the_text(name):
     """This reads a loop in one step. The other way goes through every command, and compares it with the checks of the code."""
     own, own_round, family, family_round = FAMILIES[name]
     for d in range(2, 16):
-        assert measured(own_round(d)) == own(d).check_matrices(own_round)
+        assert measured(own_round(d)) == own(d).check_matrices(own_round, unproved=True)
     for a, b in ((2, 9), (9, 2), (5, 8), (8, 5)):
-        assert measured(family_round(a, b)) == family(a, b).check_matrices(family_round)
+        assert measured(family_round(a, b)) == family(a, b).check_matrices(
+            family_round, unproved=True
+        )
     assert getattr(codes, NAMES[name])(31) == getattr(old_families, name)(31, 31)
 
 
@@ -210,7 +215,7 @@ def test_other_rounds_can_be_read_like_this():
     q = bicycle_round("[[144,12,12]]")
     assert measured(q) == codes.bicycle_code("[[144,12,12]]")
     q = checks_round(Surface(3), None)
-    assert measured(q) == Surface(3).check_matrices(q)
+    assert measured(q) == Surface(3).check_matrices(q, unproved=True)
 
 
 @pytest.mark.parametrize(
@@ -240,7 +245,7 @@ def test_the_patch_without_a_logical_qubit():
     for a, b in itertools.product((2, 4, 6), repeat=2):
         old, new = old_families.stability(a, b), codes.stability_patch(a, b)
         assert new == old and np.array_equal(new.positions, old.positions)
-        assert StabilityPatch(a, b).check_matrices(StabilityPatchRound) == old
+        assert StabilityPatch(a, b).check_matrices(StabilityPatchRound, unproved=True) == old
         q = StabilityPatchRound(a, b)
         assert not q.proof._open and not q.proof.again
 
@@ -250,7 +255,7 @@ def test_the_triangular_color_code(d):
     """The hexagons are those of `codes.color_code`, in another order, and each row of qubits is read from the right to the
     left. There is an X check and a Z check on each of them.
     """
-    own, old = Color(d).check_matrices(ColorRound), codes.color_code(d)
+    own, old = Color(d).check_matrices(ColorRound, unproved=True), codes.color_code(d)
     rows = np.cumsum([0, *(d - 2 * (r // 3) - r % 3 for r in range(3 * (d // 2) + 1))])
     turned = np.concatenate([np.arange(i, j)[::-1] for i, j in itertools.pairwise(rows)])
     for new, matrix in ((own.hx, old.hx), (own.hz, old.hz)):
@@ -270,7 +275,7 @@ def test_the_triangular_color_code(d):
 @pytest.mark.parametrize("name", ["[[72,12,6]]", "[[90,8,10]]", "[[144,12,12]]", "[[288,12,18]]"])
 def test_bicycle_codes_have_the_published_gates(name):
     code = bicycle(name, d=2, name="Own")  # the distance does not matter here
-    assert code.check_matrices(bicycle_round(code)) == codes.bicycle_code(name)
+    assert code.check_matrices(bicycle_round(code), unproved=True) == codes.bicycle_code(name)
     assert bicycle_round(code).title == "OwnRound" and bicycle_round(code, "R").title == "R"
 
 
@@ -390,12 +395,12 @@ def test_a_wrong_order_of_the_gates_is_refused():
     q = program(swapped)(3)
     assert q.proof._open
     with pytest.raises(ValueError, match="random"):
-        Surface(3).check_matrices(q).memory(2)
+        Surface(3).check_matrices(q, unproved=True).memory(2)
     # and a gate that is missing
     q = program(text.replace(ranges[1], ranges[1].replace("{1..d}", "{2..d}")))(3)
     assert q.proof._open
     with pytest.raises(ValueError, match="does not measure the checks"):
-        Surface(3).check_matrices(q)
+        Surface(3).check_matrices(q, unproved=True)
 
 
 @pytest.mark.parametrize("name", FAMILIES)
@@ -417,7 +422,7 @@ def test_a_round_for_any_schedule(schedule):
     old = codes.surface_code(3)
     q = checks_round(Surface(3), old.schedule if schedule else None)
     assert not q.proof._open and not q.proof.again and q.title == "SurfaceRound"
-    made = Surface(3).check_matrices(q)
+    made = Surface(3).check_matrices(q, unproved=True)
     assert made == (old if schedule else codes.CheckMatrices(old.hx, old.hz, made.schedule))
     if schedule:
         assert steps(in_stim(q)) == steps(in_stim(SurfaceRound(3)))
@@ -429,8 +434,8 @@ def test_a_round_needs_checks_with_one_letter():
     with pytest.raises(ValueError, match="has X and Z: write its round as a text"):
         checks_round(XZZX(3), None)
     with pytest.raises(ValueError, match="has X and Z, so it is in none"):
-        XZZX(3).check_matrices()
-    assert Surface(3).check_matrices().schedule is None
+        XZZX(3).check_matrices(unproved=True)
+    assert Surface(3).check_matrices(unproved=True).schedule is None
 
 
 @pytest.mark.parametrize(
@@ -447,9 +452,9 @@ def test_programs_that_are_no_round(text, message):
         f"def B (q : Surface(3)) : (q : Surface(3)) ≔ skip def A (q : Surface(3)) : (q : Surface(3)) ≔ {text}"
     )
     with pytest.raises(ValueError, match=message):
-        Surface(3).check_matrices(q)
+        Surface(3).check_matrices(q, unproved=True)
     with pytest.raises(ValueError, match="one block with 16 qubits"):
-        Surface(4).check_matrices(q)
+        Surface(4).check_matrices(q, unproved=True)
 
 
 def test_the_status_of_a_family_of_programs():

@@ -91,6 +91,7 @@ from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._noise import Noise, Rate, depolarize, depolarize2, erase, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program
+from ._recorded import recorded
 from ._trial import Trial
 from .library import (
     XZZX,
@@ -158,6 +159,7 @@ __all__ = [
     "pauli",
     "product",
     "program",
+    "recorded",
     "rounds",
     "uniform",
 ]

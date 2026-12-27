@@ -48,6 +48,33 @@ def some_programs() -> list[ir.Block]:
     return [block(r, 3, n) for n in (1, 2, 3, 4, 5, 6) * 3] + [block(r, 2, 40)]
 
 
+def deep_programs() -> list[ir.Block]:
+    """Values that need about as many registers as there are, for all places of a value."""
+    out: list[ir.Block] = []
+    for last in ir.Var(1), ir.Num(0), ir.Num(4096), ir.At(ir.Var(1)):
+        for depth in 6, 7, 8, 9:
+            e: ir.Exp = last
+            for _ in range(depth):
+                e = ir.Op("xor", ir.Var(0), e)
+            for s in (
+                ir.Set(ir.ANSWER, e),
+                ir.Store(ir.Num(9), e),
+                ir.Store(ir.Op("and", e, ir.Num(7)), ir.Num(1)),
+                ir.If(e, (ir.Set(ir.ANSWER, ir.Num(1)),), ()),
+            ):
+                out.append((ir.Set(0, ir.Num(12345)), ir.Set(1, ir.Num(9)), s))
+    return out
+
+
+def machine_words(p: ir.Block) -> list[int] | None:
+    """The machine code, or None if a value is too deep."""
+    try:
+        return ir.compile_program(p).tolist()
+    except ValueError as error:
+        assert "too deep" in str(error)
+        return None
+
+
 def execute(p: ir.Block, memory: list[int], turns: int) -> int | None:
     """What a program means: its answer, or None. After so many turns there is none."""
     x, left = [0] * ir.VARIABLES, turns
@@ -135,11 +162,25 @@ def test_the_machine_code_does_what_the_program_means():
     assert answered > 60
 
 
+def test_values_have_eight_registers():
+    """The next register is the first variable, so a value that needs it has to be refused."""
+    refused = 0
+    for p in deep_programs():
+        code, memory = machine_words(p), list(range(12))
+        if code is None:
+            refused += 1
+            continue
+        registers, _ = riscv.run(np.array(code, np.uint32), mine := list(memory))
+        assert registers[24] == execute(p, memory, 1) and mine == memory
+    # a variable can stand in depth 8, everything else in depth 7, and one less if it is to be stored
+    assert refused == (1 + 2 + 1 + 1) + 3 * (2 + 3 + 2 + 2)
+
+
 def test_lean_has_the_same_compiler(library, tmp_path):
     """The text, the program with its checks, and the machine code of both, for the proved decoders
-    and for random programs.
+    and for random programs. Lean refuses the same programs.
     """
-    ours = some_programs()
+    ours = some_programs() + deep_programs()
     texts = ["Matching", "TwoPass", "Search", "BpOsd"]
     names = ["Checker.program", "Checker.twice", "Searched.program", "BpOsd.program"]
     text = """import DecoderProof.Text
@@ -163,7 +204,8 @@ def put (name : String) (p : Stmt) : IO Unit := do
         safe = ir.sandbox(p, 40, 3, 4)
         assert [ir.show(p), ir.show(safe)] == [parts[0], parts[2]]
         for q, words in ((p, parts[1]), (safe, parts[3])):
-            assert ir.compile_program(q).tolist() == [int(w) for w in words.split()]
+            theirs = None if words == "too far" else [int(w) for w in words.split()]
+            assert machine_words(q) == theirs
     for k, name in enumerate(texts):
         parts = (tmp_path / f"{k}.txt").read_text(encoding="utf-8").split("\n=====\n")
         assert np.array_equal(ir.compile_program(ir.parse(parts[0])), machine_code(name))

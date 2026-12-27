@@ -80,6 +80,14 @@ scalerqec.confidence
    :show-inheritance:
    :undoc-members:
 
+scalerqec.corrects
+------------------
+
+.. automodule:: scalerqec.corrects
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.curves
 ----------------
 
@@ -100,6 +108,14 @@ scalerqec.decoder\_language
 ---------------------------
 
 .. automodule:: scalerqec.decoder_language
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.decoder\_python
+-------------------------
+
+.. automodule:: scalerqec.decoder_python
    :members:
    :show-inheritance:
    :undoc-members:

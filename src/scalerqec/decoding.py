@@ -41,13 +41,14 @@ from .certified import (
     _OnProcessor,
 )
 from .confidence import Gap
-from .decoder_language import Graph, WrittenProgram
+from .corrects import Corrects, far
+from .decoder_language import Graph, HeraldedProgram, WrittenProgram
 from .decoders import OurDecoder, OutsideDecoder
 from .language.shown import Text, listed
-from .promised import Checks, count, try_few
+from .promised import Checks, Run, try_sets
 from .promises import MOST_SETS, Promise
 from .sampling import CircuitLike, circuit_text, clifford_circuit, unpack
-from .specified import EACH_GRAPH, EACH_SHOT, Specified
+from .specified import EACH_GRAPH, EACH_SHOT, EVERY_GRAPH, Specified
 
 MEMORY = 64_000_000  # bytes for remembered predictions
 # one shot is judged a second time for so many syndromes that were decoded, and for 16 times as many
@@ -337,8 +338,9 @@ class Decoder:
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
         single observable the result may also have the shape [shots]. If it has a method
         gap(bool[shots, detectors]) -> float[shots], too, this tells for `gap` how sure it is;
-      * a decoder with a specification: from `scalerqec.decoders` or `scalerqec.decoder_language`.
-        What it promises and nobody has proved is checked while it runs, see `review`.
+      * a decoder with a specification: from `scalerqec.decoders`, or a function of your own with
+        `scalerqec.decoder_python`. What it promises and nobody has proved is checked while it
+        runs, see `review`.
 
     Equal syndromes must get equal predictions. A decoder that guesses, because it has a time limit
     or a random schedule, for example, raises the error `Guesses` as soon as that is noticed. Only
@@ -436,6 +438,7 @@ class Decoder:
             raise ValueError(
                 f"{self.name} cannot decode even an empty syndrome: {error}"
             ) from error
+        self._tried: dict[Promise, str] = {}
         self._untried = self._try_few()
 
     def _checked(self) -> Checks | None:
@@ -464,10 +467,10 @@ class Decoder:
         return model
 
     def _try_few(self) -> dict[Promise, str]:
-        """Tries ``corrects(t)`` for this circuit.
+        """Tries ``corrects`` for this circuit.
 
         Returns:
-            The promises that were not tried, each with the reason.
+            The promises that say nothing here, and those that were not tried, each with the reason.
 
         Raises:
             PromiseBroken: if the decoder does not keep it.
@@ -478,21 +481,47 @@ class Decoder:
             return {p: why for d in self._decoder._decoders for p, why in d._untried.items()}
         left = {}
         for p in self.specified.promises:
-            if self.specified.way(p) != EACH_GRAPH:
+            tried = self.specified.way(p) == EACH_GRAPH
+            if p.name != "corrects" or not (tried or self.specified.way(p) == EVERY_GRAPH):
                 continue
-            most = int(p.number)
-            g = (
-                self._decoder.graph
-                if isinstance(self._decoder, WrittenProgram)
-                else Graph.of(self._its_model())
-            )
-            if (sets := count(len(g.edges), most)) > MOST_SETS:
+            which, g = Corrects(p, self.specified.graph_name), self._graph
+            if no := which.false(g):
+                left[p] = f"It says nothing for this circuit, because '{no}' is not true."
+                continue
+            if not tried:
+                continue
+            try:
+                sets = which.sets(g, MOST_SETS)
+            except ValueError as error:
+                left[p] = f"Nobody has tried it here: {error}."
+                continue
+            if sets is None:
                 left[p] = (
-                    f"Nobody has tried it here: there are {sets:,} sets of at most {most} edges."
+                    f"Nobody has tried it here: there are more than {MOST_SETS:,} such sets of edges."
                 )
                 continue
-            try_few(self.name, g, most, lambda det: (self._run(det), self._marked("silent", det)))
+            run: Run = lambda det: (self._run(det), self._marked("silent", det))
+            try_sets(self.name, str(p), g, sets, run)
+            self._tried[p] = which.tried(len(sets))
         return left
+
+    @property
+    def _graph(self) -> Graph:
+        """The graph that `corrects` is about: that of the program, or the one of the errors."""
+        if isinstance(self._decoder, WrittenProgram):
+            return self._decoder.graph
+        return Graph.of(self._its_model())
+
+    @property
+    def _far(self) -> str:
+        """The distance of the graph, if a promise is about it."""
+        if self.specified is None:
+            return ""
+        about = [p for p in self.specified.promises if p.errors and p not in self._untried]
+        which = [Corrects(p, self.specified.graph_name) for p in about]
+        if isinstance(self._decoder, HeraldedProgram) and any(w.times for w in which):
+            return "every shot has weights of its own here, and so a g.distance of its own"
+        return far(which, self._graph) if which else ""
 
     @property
     def promised(self) -> str:
@@ -507,11 +536,8 @@ class Decoder:
         """
         if self.specified is None:
             return Text("")
-        lines = [
-            f"{p}: true for all sets of at most {p.number} edges" if p.number else f"{p}: true"
-            for p in self.specified.promises
-            if self.specified.way(p) == EACH_GRAPH and p not in self._untried
-        ]
+        lines = [f"{p}: {said}" for p, said in self._tried.items()]
+        lines += [self._far] if self._far else []
         lines += self._checks.review if self._checks else ()
         if self._checks and (shots := self.counts["shots"]):
             lines.append(

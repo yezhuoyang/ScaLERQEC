@@ -9,8 +9,8 @@ correction behind it:
 * ``lightest`` and ``within k dB``: some set of errors with this effect weighs at most ``k`` dB more
   than the lightest one for the detectors. A proved program finds the lightest one. Only if its answer is
   another one, a search has to show that both have the same weight, or that they do not.
-* ``corrects(t)``: every set of at most ``t`` edges is tried once, when the decoder is made for a
-  circuit. If there are too many, a warning says that this was not done.
+* ``corrects(t)`` and ``corrects T | …``: every set of edges that satisfies the condition is tried once, when
+  the decoder is made for a circuit. If there are too many, a warning says that this was not done.
 """
 
 from __future__ import annotations
@@ -39,7 +39,11 @@ class PromiseBroken(RuntimeError):
     """A decoder does not correct some errors that it promises to correct. The message names them."""
 
 
-def sums(errors: Sequence[tuple[int, int]], most: int) -> Iterator[tuple[int, int, int]]:
+Sums = tuple[int, int, int]
+"""What a set of edges flips, detectors and observables, and the set itself, all as bits."""
+
+
+def sums(errors: Sequence[tuple[int, int]], most: int) -> Iterator[Sums]:
     """What each set of at most ``most`` errors flips, in the order of ``Tabled.sums`` in Lean, and
     the set as bits.
     """
@@ -66,7 +70,7 @@ def packed(numbers: Iterable[int], bits: int) -> np.ndarray:
 
 
 def try_few(name: str, g: Graph, most: int, run: Run) -> list[tuple[int, int]]:
-    """Runs a decoder on every set of at most ``most`` edges.
+    """Runs a decoder on every set of at most ``most`` edges, in the order of `sums`.
 
     Returns:
         The syndromes, each with the right answer.
@@ -76,6 +80,25 @@ def try_few(name: str, g: Graph, most: int, run: Run) -> list[tuple[int, int]]:
     """
     errors = [(sum(1 << d for d in ends), flips) for ends, flips, _ in g.edges]
     sets = list(sums(errors, most))
+    try_sets(name, f"corrects({most})", g, sets, run)
+    return [(d, right) for d, right, _ in sets]
+
+
+def try_sets(name: str, promise: str, g: Graph, sets: Sequence[Sums], run: Run) -> None:
+    """Runs a decoder on some sets of edges.
+
+    Args:
+        name: The decoder.
+        promise: What it promises.
+        g: The graph.
+        sets: What each set flips, and the set (`scalerqec.corrects.Corrects.sets`).
+        run: What runs it.
+
+    Raises:
+        PromiseBroken: if an answer is wrong.
+    """
+    if not sets:
+        return
     predicted, silent = run(packed((d for d, _, _ in sets), g.detectors))
     wrong = silent | (predicted != packed((f for _, f, _ in sets), g.observables)).any(axis=1)
     if wrong.any():
@@ -89,11 +112,10 @@ def try_few(name: str, g: Graph, most: int, run: Run) -> list[tuple[int, int]]:
         ]
         said = "has no answer" if silent[k] else f"answers {given}"
         raise PromiseBroken(
-            f"{name} promises corrects({most}), but it {said} for "
+            f"{name} promises {promise}, but it {said} for "
             + (f"the edges with the detectors {', '.join(some)}" if some else "no error at all")
             + (f", which flip the observables {right} (as bits)" if some else "")
         )
-    return [(d, right) for d, right, _ in sets]
 
 
 class Checks:

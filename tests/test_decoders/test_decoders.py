@@ -458,7 +458,7 @@ def test_when_the_check_of_explains_says_nothing():
 def test_few_errors_are_tried_once():
     circuit = surface(3, 1, 0.01)
     built = Decoder(circuit, outside("corrects(0), corrects(1)"))
-    assert "corrects(1): true for all sets of at most 1 edges" in built.review
+    assert "corrects(1): true for all sets of at most 1 edge" in built.review
     assert not built.warnings
     with pytest.raises(PromiseBroken, match=r"Theirs promises corrects\(2\), but it answers"):
         Decoder(circuit, outside("corrects(2)"))

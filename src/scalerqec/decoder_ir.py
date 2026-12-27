@@ -522,32 +522,50 @@ def instructions(p: Block) -> list[Ins]:
     return [*code, ("addi", 1, 0, 1), ("ebreak",), ("addi", 1, 0, 0), ("ebreak",)]
 
 
+def _registers(e: Exp) -> int:
+    """How many registers a value needs while it is computed: ``Exp.fits`` in Lean."""
+    if isinstance(e, Op):
+        return max(1, _registers(e.left), 1 + _registers(e.right))
+    if isinstance(e, At):
+        return max(1, _registers(e.address))
+    return 0 if isinstance(e, Var) else 1
+
+
+def too_deep(s: Stmt) -> bool:
+    """Whether the registers for values are not enough for this statement, without the blocks in it."""
+    if isinstance(s, Store):
+        return _registers(s.address) > 8 or _registers(s.value) > 7
+    return _registers(s.value if isinstance(s, Set) else s.condition) > 8
+
+
+TOO_DEEP = "an expression is too deep: give a part of it to a variable first"
+
+
 def _fits(p: Block) -> None:
     """Check what ``Stmt.fits`` in Lean checks: there are enough registers, and no jump is too long."""
 
-    def depth(e: Exp, t: int) -> None:
-        if isinstance(e, Var):
-            if not 0 <= e.number < VARIABLES:
-                raise ValueError(f"the variables are x0 to x{VARIABLES - 1}, not x{e.number}")
-        elif isinstance(e, Num) and not 0 <= e.value < SIZE:
+    def words(e: Exp) -> None:
+        if isinstance(e, Var) and not 0 <= e.number < VARIABLES:
+            raise ValueError(f"the variables are x0 to x{VARIABLES - 1}, not x{e.number}")
+        if isinstance(e, Num) and not 0 <= e.value < SIZE:
             raise ValueError(f"{e.value} is no word of 32 bits")
-        elif t >= 8:
-            raise ValueError("an expression is too deep: give a part of it to a variable first")
-        elif isinstance(e, At):
-            depth(e.address, t)
+        if isinstance(e, At):
+            words(e.address)
         elif isinstance(e, Op):
-            depth(e.left, t)
-            depth(e.right, t + 1)
+            words(e.left)
+            words(e.right)
 
     for s in p:
+        if too_deep(s):
+            raise ValueError(TOO_DEEP)
         if isinstance(s, Set):
-            depth(Var(s.variable), 0)
-            depth(s.value, 0)
+            words(Var(s.variable))
+            words(s.value)
         elif isinstance(s, Store):
-            depth(s.address, 0)
-            depth(s.value, 1)
+            words(s.address)
+            words(s.value)
         else:
-            depth(s.condition, 0)
+            words(s.condition)
             if isinstance(s, If):
                 _fits(s.then)
                 _fits(s.other)

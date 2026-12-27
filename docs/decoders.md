@@ -28,7 +28,7 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total, explains, two_passes` | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | `total, explains, lightest` | 476 |
 | `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
-| `union_find()` | clusters that grow, with weights | `total, explains, steps ≤ 300·(g.edges + g.detectors + 10)²` | 763 |
+| `union_find()` | clusters that grow, with weights | `total, explains, steps ≤ 300·(g.edges + g.detectors + 10)²`, and it [corrects all errors below half of the distance](#errors-below-half-of-the-distance) | 763 |
 
 ## What a promise means
 
@@ -42,7 +42,8 @@ A promise is a proposition in Lean about the runs of the program (`Promises.lean
 | `lightest` | No other such correction weighs less. |
 | `within k` | No other such correction is lighter by more than `k`. `within k dB` is the same in dB. |
 | `two_passes` | The correction is a lightest one for weights that another lightest correction has lowered. |
-| `corrects(t)` | If at most `t` edges have happened, there is an answer, and it is right. `corrects(0)`: it corrects nothing if nothing has fired. |
+| `corrects T \| …` | `T` is any set of edges. If it satisfies the condition behind the bar, and just these edges have happened, there is an answer, and it is right. |
+| `corrects(t)` | Short for `corrects T \| \|T\| ≤ t`: this is so for at most `t` edges. `corrects(0)`: it corrects nothing if nothing has fired. |
 
 Each promise says how it is known: *proved for every graph*, *checked once for each graph*, *checked in every shot*, or `ASSUMED`,
 if the word `assume` stands before it. It says "proved" only if Lean has accepted the proof on this computer or in a record that comes
@@ -50,6 +51,77 @@ with the package. Otherwise it says `NOT PROVED`, and why.
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
 nothing about how often the decoder fails for a circuit: that is measured, as for every other decoder.
+
+## Errors below half of the distance
+
+`union_find()` has a promise about what it achieves. It is proved for every graph, and about the instructions that run:
+
+```text
+corrects T | 2·weight(T) < g.distance ∧ g.edges + g.detectors < 65526 ∧ ∀ e < g.edges, |g.ends[e]| ≤ 2 ∧ g.weight[e] < 2³¹
+```
+
+- **`g.distance`** is the weight of the lightest set of edges that flips an observable and no detector. If there is no such set, every number
+  is below it. If all weights are equal, `2·weight(T) < g.distance` is the usual rule: fewer errors than half of the distance.
+- **The weights** are the whole numbers with which the decoder computes: `64·ln((1 − p)/p)` for an edge with probability `p`, rounded, and at
+  least 1. Both sides of `<` are sums of these numbers. So nothing is said about exact logarithms, and `g.distance` is no number of errors.
+- **The edges** are those of the graph. An error with several parts is several edges. An error that flips an observable and no detector is not
+  in the graph, because no decoder can do anything about it.
+- **The other conditions**: an edge has at most two detectors, twice a weight fits into a word, and the graph is not so large that the
+  number of turns is none.
+
+```python
+from scalerqec import Decoder
+from scalerqec.corrects import distance
+from scalerqec.decoder_language import Graph
+
+print(Decoder(circuit, decoders.union_find()).review)                   # with g.distance for this circuit
+print(distance(Graph.of(circuit.detector_error_model(decompose_errors=True))))
+```
+
+What this means in numbers: in a surface code with d = 5, 5 rounds and p = 0.001 for every operation, `g.distance` is 1,816, and the edges
+weigh up to 527. So the promise covers every single edge, and sets of up to three likely ones. With equal weights it covers every two edges.
+Many heavier errors are corrected, too, but the promise does not say which ones. It is not a logical error rate.
+
+Should you choose equal weights, to be certain of every (d − 1)/2 edges? If you want a low logical error rate, no: for the circuit above they
+double it.
+
+| Weights | Certainly corrected | Logical error rate, with its 95 % interval |
+| --- | --- | --- |
+| from the probabilities | every single edge, and up to three likely ones | 1.39 · 10⁻⁴ [1.33, 1.48] |
+| all equal | every two edges | 2.83 · 10⁻⁴ [2.75, 2.95] |
+
+If you need the certain number, for example because the probabilities are not known, this is how to get it:
+
+```python
+from scalerqec.decoder_language import WrittenProgram
+
+def equal(model):
+    g = Graph.of(model)
+    edges = [(ends, flips, 1) for ends, flips, _ in g.edges]
+    return WrittenProgram(decoders.union_find(), Graph(g.detectors, g.observables, edges))
+
+print(Decoder(circuit, equal).review)                                   # g.distance is 3 now
+print(logical_error_rate(circuit, decoder=equal))
+```
+
+Why it is true: think of each edge as shorter by what the clusters have filled of it. In a turn the edges around every odd cluster become
+shorter by the same length. An odd number of errors goes out of such a cluster, so for each odd cluster the errors together become shorter by
+at least this length. A set of edges that flips an observable and no detector can be chosen so that it goes into each cluster and out of it at
+most once, so it becomes shorter by at most twice as much. At the start it is more than twice as long as the errors, and so it is before every
+turn and at the end. The correction lies in edges that are full, so it has no length left. If it were wrong, it would be such a set together
+with the errors, but not longer than what is left of them.
+
+A decoder that promises `lightest` is right for these errors, too, if it gives an answer (`Decoder.Lightest.right` in `Below.lean`). `corrects`
+says also that there is one. `matching()` and `search()` do not promise this, because their programs refuse a proposal that is wrong.
+
+The proof also counts the turns of all loops, and says that the limits in the text are high enough. For the circuit above, 137,347 turns are
+proved to be enough. In 2,000 shots at most about 13,400 were used, and about 3,100 in half of them.
+
+Delfosse and Nickerson [proved the theorem](https://arxiv.org/abs/1709.06218) for equal weights and with erasures: `t` erasures and `s` errors with
+`t + 2s < d`. An erased edge is one with weight 0 here, so theirs follows from the case with the weights 0 and 1. The library
+[FTQCLean](https://github.com/LionSR/FTQCLean) has a machine-checked proof of their theorem for every graph, where the growth of the clusters is a
+mathematical function. What is new here is any weights, and that the theorem is about a program: with words of 32 bits, limits for its loops,
+and the instructions that run. We know of no earlier proof of this kind.
 
 ## A program that checks each answer
 
@@ -123,15 +195,70 @@ those around a cluster. And its instructions are executed one after the other, a
 
 ## A decoder of your own
 
-`scalerqec.decoder_language` has a small language for decoders. A decoder in it is translated to DecoderIR, a language with loops and
-memory whose meaning is defined in Lean, and compiled to machine code. All functions of ScaLERQEC take it. After its name there are the
-promises, which are what other people should read:
+Write a Python function with `@decoder` above it. In the parentheses there are the promises, which are what other people should read:
 
 ```python
-from scalerqec import logical_error_rate
-from scalerqec.decoder_language import decoder
+from scalerqec.decoder_python import at_most, decoder, require
 
-greedy = decoder("""
+@decoder("total, steps ≤ 100·g.edges²")
+def greedy(g, s):
+    out = left = 0
+    for d in range(g.detectors):
+        left += s[d]
+    while left > 0:
+        at_most(g.detectors)                    # one edge in each turn
+        best, pick = 0xffffffff, 0
+        for e in range(g.edges):
+            odd = 0
+            for d in g.ends[e]:
+                odd += s[d]
+            if odd > 0 and g.weight[e] < best:
+                best, pick = g.weight[e], e
+        require(best < 0xffffffff)              # otherwise there is no answer
+        for d in g.ends[pick]:
+            left = (left + 1) - 2 * s[d]
+            s[d] ^= 1
+        out ^= g.flips[pick]
+    return out
+
+print(logical_error_rate(circuit, decoder=greedy))
+```
+
+This function is not called. Its source is read when Python comes to it, and becomes a program in a small language with a meaning in Lean. The
+program is compiled to machine code, and all functions of ScaLERQEC take it. `print(greedy)` shows the program, `greedy.source` the function.
+
+- The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
+  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
+  each detector.
+- All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `signed(a) < signed(b)` compares them as numbers with a sign.
+- `parent = array(g.detectors + 1)` has a word for each entry and `seen = bits(g.edges)` a bit, all 0 at the start.
+- A `while` needs `at_most(n)` as its first line. After `n` turns there is no answer. `for … in range(…)` needs it only if its ends do not
+  follow from the graph.
+- A function with `@part` can be called, as in `x = least(a, b)`, or as `switch(g, s, e)` if it only changes an array.
+- Whole numbers from outside of the function can be used, with the value that they have when the function is read.
+- What the language does not have is an error with the line of your file and with what to write instead: `/`, lists, slices, `break`,
+  `continue`, other functions, a second name for an array.
+
+To look for a mistake, run the function in Python. The numbers and the limits are the same there, and so are the answers. Here `print` in the
+function and a debugger work. In the program `print` is left out.
+
+```python
+from scalerqec.decoder_language import Graph
+
+g = Graph.of(circuit.detector_error_model(decompose_errors=True))
+print(greedy.python(g, [1, 1] + [0] * (g.detectors - 2)))      # the observables that it flips, as bits, or None
+```
+
+Proofs are about the program, so it does not matter how it was written: the union-find decoder as a Python function
+(`tests/test_decoders/test_python.py`) gives the same text for Lean as the one in the package, and has the same proof.
+
+The source has to be in a file or a notebook. If a program writes your decoder, or if you want to have it as a text, write the language itself.
+This is the same decoder:
+
+```python
+from scalerqec import decoder_language
+
+greedy = decoder_language.decoder("""
 decoder Greedy (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
   out ← 0 ; left ← 0 ;
   for d < g.detectors { left ← left + s[d] } ;
@@ -157,19 +284,23 @@ print(logical_error_rate(circuit, decoder=greedy))
 
 `for d < g.detectors` goes through 0, 1, …, and the end is not one of the numbers. `for a ≤ i < b` begins with `a`, and `for d ∈ g.ends[e]`
 goes through a list. Every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The
-[reference](api/scalerqec.rst) has the whole language. An error in the text has a message with its line and column.
+[reference](api/scalerqec.rst) has the whole language, and how each part of it is written in Python. An error in the text has a message with
+its line and column.
 
 | Promise | What is proved | For which graphs and syndromes |
 | --- | --- | --- |
 | `total` | The machine code stops, with the answer of the program or without one. | all, for every program |
 | `steps ≤ n` | It stops after at most `K · T + a` instructions, where `T` is a number in its memory. | all. `T` is chosen so that this is at most `n`, and a program that would need more has no answer. |
 | `explains` | Every answer belongs to a correction that flips the detectors that fired. | all, if the text has [invariants](#invariants) for it. Otherwise it is checked in every shot. |
-| `corrects(t)` | The answer is right whenever at most `t` edges of the graph have happened. | the graph of one circuit |
+| `corrects T \| …` | The answer is right whenever a set of edges with this condition has happened. | all for `union_find()`, otherwise the graph of one circuit |
+| `corrects(t)` | The same for at most `t` edges. | the graph of one circuit |
 
-`corrects(t)` is tried once when the decoder is made for a circuit, for all sets of at most `t` edges. If it is not true, the error
-`PromiseBroken` names the edges. `Greedy` cannot promise `corrects(1)`: for distance 3 there is one error that it corrects wrongly. The
-union-find decoder can. For one circuit it can also be proved: Lean's kernel runs the decoder for all these sets, about 40,000
-instructions in a second.
+Your own decoder can promise `corrects T | 2·weight(T) < g.distance`, too. This is tried once when the decoder is made for a circuit, for all sets
+of edges with this condition. If it is not true, the error `PromiseBroken` names the edges. `Greedy` cannot even promise `corrects(1)`: for
+distance 3 there is one error that it corrects wrongly. For one circuit `corrects(t)` can also be proved: Lean's kernel runs the decoder for
+all these sets, about 40,000 instructions in a second. A condition has parts such as `3·weight(T) < g.distance`, `|T| ≤ 2`,
+`g.edges < 1000` and `∀ e < g.edges, |g.ends[e]| ≤ 2`, with `∧` between them. For a graph for which a part is false, nothing is promised, and a
+warning says so.
 
 ```python
 model = circuit.detector_error_model(decompose_errors=True)
@@ -187,23 +318,8 @@ print(here)
 The union-find decoder is in the package as an example, in `written/union_find.decoder`. In a turn all odd clusters grow by the same length,
 until the next edge is full. Only then do full edges join clusters, as in Algorithm 2 of
 [Delfosse and Nickerson](https://arxiv.org/abs/1709.06218). This order matters: if a full edge joined clusters at once, a single error in
-a repetition code of distance 7 could be corrected wrongly.
-
-**Which errors it corrects: checked with numbers, not proved.** In all tests on small graphs, 416,006 sets of errors, the decoder corrected
-every set with less than half the weight of the lightest logical error. A logical error is a set of edges that no detector sees and that flips
-an observable. Such an algorithm stands or falls with what is true before each turn of its main loop. We believe that these are the reasons.
-They held before all 58,894 turns in 20,000 random graphs:
-
-| | Before each turn |
-| --- | --- |
-| J1 | A cluster is odd if an odd number of its detectors fired. The cluster with the boundary is never odd. |
-| J2 | An edge between two clusters is filled as far as the clusters have grown out of its two ends: `R[u] + R[v]`. It is not full if one of the clusters is odd. |
-| J3 | All clusters together have not grown more than the errors are filled: `Σ Y[c]` over the clusters is at most the filled part of the edges that have happened. Here `Y[c]` is the length by which the cluster `c` and those that it has swallowed have grown. |
-| J4 | Two detectors `u` and `v` of a cluster `c` are joined by full edges that are together at most `2·Y[c] − R[u] − R[v]` long. |
-| J5 | The full edges over which clusters were joined have no cycles. |
-| J6 | In a cluster the numbers `R[v]` are all even or all odd, in units of half a weight. So the decoder never rounds. |
-
-From J3 and J4 it follows that a wrong correction would give a logical error with at most twice the weight of what has happened.
+a repetition code of distance 7 could be corrected wrongly. Now [every error below half of the distance](#errors-below-half-of-the-distance)
+is corrected.
 
 ### Invariants
 
@@ -226,6 +342,9 @@ for d < g.detectors
 } ;
 for d < g.detectors invariant ∀ v < d, s[v] = 0 { require ¬ s[d] } ;     -- nothing is left
 ```
+
+In a Python function this is `x = ghost(bits(g.edges))` and `x[e] ^= 1`, and `invariant("out = ⊕ e < g.edges, x[e]·g.flips[e]")` as the first
+line of a loop, or after `at_most`. The formula is a text.
 
 - An **invariant** is true before the loop and after each turn. A loop needs one only if it changes what the claim speaks of, and if what
   is known before it does not say enough. Growing the clusters changes neither `s` nor `out`, so nothing has to be said about it.
@@ -256,7 +375,8 @@ shots that it had to decode`.
 
 - `lightest` and `within k dB` are compared with the answer of `matching()`, whose proof does not depend on the other decoder. If the
   answers differ, an exact search decides whether both corrections have the same weight. If it takes too long, this is counted as well.
-- `corrects(t)` is tried once for each circuit. If there are more than 50,000 sets of edges, they are not tried, and a warning says so.
+- `corrects(t)` and `corrects T | …` are tried once for each circuit. If there are more than 50,000 sets of edges, they are not tried, and a
+  warning says so.
 - `explains`: an answer has only the observables, not the correction. If an undetected error can flip each observable, as in most
   codes, then every answer "explains" every possible syndrome. So for decoders from outside this check is cheap but weak, and
   `lightest` or `within k dB` is the one that says something. If the check says nothing for a circuit, a warning says this.

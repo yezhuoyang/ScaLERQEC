@@ -1,0 +1,77 @@
+"""What people can do without Lean, with the records of the package."""
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from scalerqec.logicalq import Surface, program, recorded
+from scalerqec.logicalq._lean import RULES
+from scalerqec.logicalq.rounds import SurfaceRound, memory_program
+
+FIRST = """
+from scalerqec import SI1000NoiseModel, logical_error_rate
+from scalerqec.logicalq.rounds import SurfaceRound
+
+print(SurfaceRound(5).proof.status)
+answer = logical_error_rate(SurfaceRound(5).memory(5), noise=SI1000NoiseModel(0.005), seconds=1)
+assert 0 < answer.ler < 0.5
+print(answer)
+"""
+
+
+def test_the_first_try(tmp_path):
+    """A new installation: no Lean, no proofs of its own, and none of our variables."""
+    new = {k: v for k, v in os.environ.items() if not k.startswith(("SCALERQEC", "FORCE", "NO_"))}
+    path = [f for f in new["PATH"].split(os.pathsep) if "elan" not in f.lower()]
+    new |= {"PATH": os.pathsep.join(path), "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    new |= {"PYTHONIOENCODING": "utf-8"}
+    (tmp_path / "first.py").write_text(FIRST, encoding="utf-8")
+    ran = subprocess.run(
+        [sys.executable, "first.py"], cwd=tmp_path, env=new, capture_output=True, encoding="utf-8"
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout.startswith("○ proof for d = 5 checked by Lean")
+    assert "not proved" not in ran.stdout.lower()
+
+
+@pytest.fixture
+def no_lean(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+
+
+def test_a_size_without_a_record_names_one_that_has_it(no_lean, monkeypatch):
+    said = Surface(12).proof.gap or Surface(12).proof.missing
+    assert said.endswith(
+        "no record that it was checked. The largest one with a record is Surface(9)"
+    )
+    assert "is not proved: " in (round_ := SurfaceRound(12).proof.missing)
+    assert round_.endswith("The largest one with a record is Surface(9)")
+    experiment = memory_program(SurfaceRound)(5, 2).proof.missing
+    assert experiment.endswith(
+        "The largest one with a record is memory_program(SurfaceRound)(7, 7)"
+    )
+    # how to get Lean, if nobody has switched it off
+    monkeypatch.delenv("SCALERQEC_LEAN")
+    monkeypatch.setattr("scalerqec.language.lean.tool", lambda name: None)
+    assert "'scalerqec lean' says how to get it" in Surface(12).proof.missing
+
+
+def test_a_program_of_somebody_else_with_the_same_name(no_lean):
+    text = "def SurfaceRound (d : ℕ) (q : 𝒬^d) : (q : 𝒬^d) ⊨ X(q[0]) ↦ −X(q[0]) ≔ Z(q[0])"
+    said = program(text)(3).proof.missing
+    assert said.endswith("there is no record that it was checked")
+
+
+def test_the_table():
+    rows = dict(
+        line.strip().split("   ", 1)
+        for line in recorded().text.splitlines()[2:]
+        if "   " in line.strip()
+    )
+    assert rows["Surface(d)"].strip() == "1 to 9"
+    assert rows["memory_program(SurfaceRound)(d, n)"].strip().startswith("(3, 1), (3, 2)")
+    assert '  bicycle("[[144,12,12]]")' in recorded().text.splitlines()
+    assert "Surface(5)" in RULES.names

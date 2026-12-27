@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 def review(of: Noise) -> Text:
     """The promises in words, which operations have no rule, and what no proof can say."""
     model = of.definition
-    out = [str(of.spec), str(of.proof.status), ""]
+    out = [of.spec.text, of.proof.status.text, ""]
     if within := ranges(model):
         out.append(f"• For all values ≥ 0 with {listed(within)}, every number is a probability.")
     reports = any(report_of(channel) for rule in model.rules for channel in rule.channels)

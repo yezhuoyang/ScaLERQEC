@@ -4,10 +4,11 @@ import random
 
 import pytest
 
+from scalerqec.language.checked import Unproved
 from scalerqec.logicalq import _proof, _quick, code, program
 from scalerqec.logicalq._algebra import Is, Word
 from scalerqec.logicalq._meaning import GATES, PAIRS, Tools, backwards, commands
-from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, memory_program
+from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, ToricRound, memory_program
 
 from .examples import RIGHT, WRONG
 
@@ -84,6 +85,34 @@ def test_rounds(round_):
     assert None not in found and any(found)
     whole = memory_program(round_)(3, 2)
     assert compared(whole.cases[0], whole.found._wanted) == [0] * (1 + 4 + 8 + 4)
+
+
+@pytest.mark.parametrize("round_, size", [(SurfaceRound, 15), (ToricRound, 14)])
+def test_one_wrong_gate_in_a_large_program(round_, size):
+    """Exactly the lines that this gate changes have no derivation. There is an example, and no circuit."""
+    text = str(round_.definition)
+    assert text.count("≔") == 1 == text.count("\n  return")
+    right = round_(size)
+    assert None not in _quick.used(right.cases[0], right.found._wanted)
+    n = right.cases[0].inputs["q"].code.n
+    assert n > 200
+    rng = random.Random(size)
+    for i in range(9):
+        letter, qubit = "XYZ"[i % 3], rng.randrange(n)
+        gate = f"{letter}(q[{qubit}])"
+        if i < 6:
+            q = program(text.replace("≔", f"≔\n  {gate} ;"))(size)
+        else:
+            q = program(text.replace("\n  return", f"\n  {gate} ;\n  return"))(size)
+        error = Word((letter == "Y"), (letter != "Z") << qubit, (letter != "X") << qubit)
+        lines = q.found._wanted
+        # a check of the result, 1 ↦ S, has the value that it had before
+        wrong = [not (a if i < 6 and a.qubits else b.word).commutes(error) for a, b in lines]
+        assert any(wrong), "every qubit is in a check"
+        assert [used is None for used in _quick.used(q.cases[0], lines)] == wrong
+        if i % 3 == 0:
+            with pytest.raises(Unproved, match="; for .*0: "):
+                q.trial(2).circuit()
 
 
 def test_a_right_line_whose_derivation_is_missing():

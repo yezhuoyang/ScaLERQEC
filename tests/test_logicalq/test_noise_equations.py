@@ -223,6 +223,10 @@ def test_an_equation_without_a_place_says_nothing():
 # What people read
 
 
+WHICH = """These promises do not say which error happens: the rules say it.
+Some errors change nothing, such as Z after R or before M."""
+
+
 @pytest.mark.parametrize(
     "promises, places",
     [
@@ -240,8 +244,20 @@ def test_the_places_without_an_equation(promises, places):
     assert upper(of.definition) == places
     line = f"Only an upper bound at: {', '.join(places)}."
     if not places:
-        line = "At every place with noise, a promise with = says how much there is, not more and not less."
-    assert f"\n{line}\nThese promises do not say which error happens.\n" in str(of.review)
+        line = "At every place with noise, a promise with = says how often something happens, not more and not less."
+    assert f"\n{line}\n{WHICH}\n" in str(of.review)
+
+
+def test_an_equation_does_not_say_which_error_happens():
+    """Not even that it changes a result. So the page and the review say this."""
+    circuit = stim.Circuit("R 0\nTICK\nM 0\nDETECTOR rec[-1]")
+    for error, wrong in ("{Z : p}", 0), ("flip(p)", 0.0198):
+        of = model("reset, measure = p", f"reset ↦ {error} after ; measure ↦ {error} before")
+        assert not of.proof.gap
+        assert of.proof.text.endswith("\n  " + WHICH.replace("\n", "\n  "))
+        assert f"\n{WHICH}\n" in str(of.review)
+        errors = of(p=0.01).apply(circuit, unproved=True).detector_error_model()
+        assert sum(e.args_copy()[0] for e in errors if e.type == "error") == pytest.approx(wrong)
 
 
 def test_places_with_marks_products_and_conditions():

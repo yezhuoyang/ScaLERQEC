@@ -34,7 +34,7 @@ from ..language.expressions import (
 from ..language.reader import BARS
 from ..language.source import LanguageError, Node, Place
 from . import _algebra as algebra
-from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Is, Not, Sum, Word
+from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Is, Not, Sum, Word, bits
 from ._syntax import Bind, Def, Each, For, If, Match, Return, Step, Stop, things
 
 MOST_STEPS = 200_000
@@ -257,7 +257,7 @@ class Line(Node):
 
 @dataclass(frozen=True)
 class Fork(Node):
-    """An ``if``."""
+    """An ``if``: the lines `yes` if the condition is true, and else the lines `no`. `first` is as for a line."""
 
     text: str
     condition: Condition
@@ -292,14 +292,6 @@ class Places:
         found = [some[k - 1] for some in lists if (k := bisect_left(some, end))]
         found += [i for r in bits(after.sign) if (i := self.results.get(r, -1)) < end]
         return max(found, default=-1)
-
-
-def bits(number: int) -> Iterator[int]:
-    """The places of the ones in a number, from the lowest to the highest."""
-    while number:
-        low = number & -number
-        yield low.bit_length() - 1
-        number ^= low
 
 
 def commands(rows: Iterable[Row]) -> tuple[Command, ...]:
@@ -649,10 +641,11 @@ def look(e: Name | Index, names: Mapping[str, Value]) -> Value:
             raise wrong(f"there is no {own} here", e)
     elif e.text in names:
         value = names[e.text]
-        for i in range(len(value) if isinstance(value, Qubits) else 0):
-            if isinstance(part := names.get(f"{e}[{i}]"), Lost):
-                value = part
-                break
+        if isinstance(value, Qubits) and any(
+            isinstance(v, Lost) and name.startswith(f"{e}[") for name, v in names.items()
+        ):
+            each = (names.get(f"{e}[{i}]") for i in range(len(value)))
+            value = next((part for part in each if isinstance(part, Lost)), value)
     else:
         parts: list[Value] = []
         while (more := _row(e.text, len(parts), names)) is not None:

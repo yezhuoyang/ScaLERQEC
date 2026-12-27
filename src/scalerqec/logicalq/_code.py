@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import textwrap
+import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -11,7 +12,7 @@ from typing import Any, TypeAlias
 
 import numpy as np
 
-from ..language.checked import Numbered
+from ..language.checked import Numbered, Unproved
 from ..language.expressions import Binary, Expression, Number, Type, Typed
 from ..language.shown import Text, listed, many, with_comment
 from ..language.source import LanguageError
@@ -361,7 +362,7 @@ class Code(Numbered):
         """The matrix whose rows are the X checks, and the one for Z, if the text has matrices."""
         return {letter: self.tables[letter] for letter in "XZ" if letter in self.tables}
 
-    def check_matrices(self, round: Any = None) -> CheckMatrices:
+    def check_matrices(self, round: Any = None, *, unproved: bool = False) -> CheckMatrices:
         """The same code for the rest of ScaLERQEC: its X checks and its Z checks as arrays, for memory circuits and decoders.
 
         .. code-block:: python
@@ -371,13 +372,21 @@ class Code(Numbered):
         Args:
             round: A program that measures all checks once, in their order, such as ``SurfaceRound``. Its time steps are the
                 `schedule`. If it needs numbers, it gets those of the code. Without it, there is no schedule.
+            unproved: Also if the specification of the code or of the round is not proved. Then there is a warning.
 
         Raises:
+            Unproved: If one of them is not proved.
             ValueError: If a check has X and Z, or if the program does not measure these checks with one ancilla for each.
         """
         if round is not None and round.missing:
             round = round(**{n: self.numbers[n] for n in round.missing if n in self.numbers})
-        return check_matrices(self.name, self.sheet.n, self.sheet.checks, round)
+        made = check_matrices(self.name, self.sheet.n, self.sheet.checks, round)
+        for one in (self,) if round is None else (self, round):
+            if why := one.proof.missing:
+                if not unproved:
+                    raise Unproved(one.name, why)
+                warnings.warn(f"THE SPECIFICATION OF {one.name} IS NOT PROVED: {why}", stacklevel=2)
+        return made
 
     @cached_property
     def claims(self) -> tuple[Claim, ...]:
@@ -636,11 +645,11 @@ def _sheet(n: int, k: int, given: Mapping[str, list[Operator] | None]) -> Sheet:
             parts = listed([_plain(n, q) for q in [*others, p]])
             wrong = f"the product of {parts} is −1, so there is no state that passes all checks"
     S = tuple(group.words)
+    crossings = algebra.Crossings(S)
     for i, p in enumerate(S):
-        for q in S[:i]:
-            if not p.commutes(q):
-                wrong, line = f"it does not commute with {_plain(n, q)}", _plain(n, p)
-                break
+        if earlier := crossings.of(p) & (1 << i) - 1:
+            q = S[next(algebra.bits(earlier))]
+            wrong, line = f"it does not commute with {_plain(n, q)}", _plain(n, p)
     if not wrong and len(S) != n - k:
         wrong = f"n − k is {n - k}, and there are {len(S)} independent checks"
     chosen = given["X"] is None or given["Z"] is None
@@ -675,14 +684,15 @@ def _pairs(
     n: int, k: int, checks: Sequence[Word], xs: Sequence[Word], zs: Sequence[Word]
 ) -> tuple[str, str]:
     """What is wrong with the logical operators, and which one."""
+    crossings = algebra.Crossings(checks)
     for bar, row in (("X̄", xs), ("Z̄", zs)):
         if len(row) != k:
             return f"k is {k}, and there are {len(row)} operators {bar}", ""
         for i, p in enumerate(row):
             name = f"{bar} = {_plain(n, p)}" if k == 1 else f"{bar}[{i}] = {_plain(n, p)}"
-            for s in checks:
-                if not p.commutes(s):
-                    return f"it does not commute with the check {_plain(n, s)}", name
+            if changed := crossings.of(p):
+                s = checks[next(algebra.bits(changed))]
+                return f"it does not commute with the check {_plain(n, s)}", name
             for j, q in enumerate(row[:i]):
                 if not p.commutes(q):
                     return f"it does not commute with {bar}[{j}]", name

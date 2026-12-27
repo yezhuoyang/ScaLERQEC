@@ -23,6 +23,7 @@ from . import decoder_ir as ir
 from . import decoder_names as names
 from . import decoder_proof, decoder_tree
 from .certified import CompiledBpOsd, CompiledDecoder, digest
+from .corrects import Corrects
 from .decoder_language import WrittenDecoder, WrittenProgram
 from .language.shown import Text
 from .promised import count, packed, try_few
@@ -73,7 +74,8 @@ def source(written: WrittenDecoder) -> str:
 
 def _whole(text: str, claims: Claims) -> str:
     """The text for Lean. At its end stand the axioms of each theorem."""
-    return "\n".join([f"{_HEAD}{text}", *(f"#print axioms {c}" for c in claims), ""])
+    more = "import DecoderProof.UnionFind\n" if "corrects_half" in claims else ""
+    return "\n".join([f"{more}{_HEAD}{text}", *(f"#print axioms {c}" for c in claims), ""])
 
 
 def _every_graph(written: WrittenDecoder) -> tuple[str, Claims]:
@@ -87,6 +89,7 @@ def _every_graph(written: WrittenDecoder) -> tuple[str, Claims]:
         f"steps is {pace.turn} for each turn of its loops, and {pace.first} others"
     )
     explained, more = _explained(written)
+    corrected, right = _corrected(written)
     named = f"def text : Named.Cmd :=\n{names.lean(written.named)}"
     if written.derivation is not None:
         named = f"def text : Named.Proof :=\n{decoder_proof.lean(written.derivation)}"
@@ -139,7 +142,7 @@ theorem promises (tables : List Nat) (detectors : Nat) (h : (with_tables tables 
 
 /-- This is its machine code. The compiler is proved. -/
 theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.code.tolist()))}] := by decide +kernel
-{explained}"""
+{explained}{corrected}"""
     return text, {
         "text_named": f"the text of {written.name} means the program that is proved here",
         "source_named": f"the names in {written.name} have registers and addresses, and the program does the same with them",
@@ -147,6 +150,7 @@ theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.
         "promises": f"{written.name} ⊨ total, with this limit, as `Promises.lean` defines it",
         "machine": f"the machine code of {written.name} is what the proved compiler makes",
         **more,
+        **right,
     }
 
 
@@ -161,7 +165,7 @@ theorem text_framed : text.framed (some [.var 0]) = true := by decide +kernel
 
 /-- Each invariant is true at the start of its loop, stays true in every turn, and is enough at the end. -/
 theorem text_right (B : Named.Board) [B.Good] (s : Nat) (_ : s < 2 ^ B.detectors) :
-    text.needs B (Named.start s) (Named.Explained B s) ∧ text.pre B (Named.start s) (Named.Explained B s) (Named.start s) := by
+    text.needs B false (Named.start s) (Named.Explained B s) ∧ text.pre B false (Named.start s) (Named.Explained B s) (Named.start s) := by
   turns text
   all_goals settle {written.correction}
 
@@ -171,6 +175,36 @@ theorem explains {{B : Named.Board}} [B.Good] {{turns : Nat}} (h : (with_tables 
   Named.explains source_named text_framed text_right (source_sound _ _) h
 """
     return text, {"explains": said}
+
+
+def _corrected(written: WrittenDecoder) -> tuple[str, Claims]:
+    """The proof of ``corrects T | 2·weight(T) < g.distance`` for every graph, if there is one."""
+    if written.half is None:
+        return "", {}
+    assert written.promised is not None
+    said = f"{written.name} ⊨ {written.half}, for every graph"
+    place = written.promises.index(written.half)
+    tables = "(with_tables (Named.tables plan B (limit B)) B.detectors)"
+    text = f"""
+/-- How many turns its loops may take for a graph: what their limits allow together, but not more than the promised steps do. -/
+def limit : Named.Board → Nat :=
+  Named.limit
+    {names.lean_size(written.turning)}
+    (some {names.lean_size(written.promised)}) {written.pace.turn} {written.pace.first}
+
+/-- What the condition of this promise says. It is read from the text, node by node: see `Value.holds` in `Meant.lean`. -/
+theorem corrected {{B : Named.Board}} {{T : Choice}} : written.corrected {place} B T ↔ Named.UnionFind.Few B T := by
+  simp only [Named.Meant.Decoder.corrected, written, List.getElem?_cons_succ, List.getElem?_cons_zero, Named.Meant.Value.holds, Named.Meant.Value.number?]
+  simp [Named.UnionFind.Few, Named.Meant.property, Named.Size.val, and_assoc]
+
+/-- {said}. -/
+theorem corrects_half {{B : Named.Board}} [B.Good] (h : {tables}.sized = true) :
+    {tables}.promising.Right B.graph (written.corrected {place} B) := by
+  have compiled := source_named
+  rw [show text.cmd = Named.UnionFind.cmd by decide +kernel] at compiled
+  exact fun T few => Named.UnionFind.corrects compiled (by decide) (by decide) (by decide) (source_sound _ _) h T (corrected.1 few)
+"""
+    return text, {"corrects_half": said}
 
 
 def _about(program: WrittenProgram) -> tuple[str, Claims]:
@@ -201,6 +235,17 @@ theorem program_explains : (program : Tabled).promising.Explains board.graph boa
   have sized := program_sized
   rw [program_tables] at sized ⊢
   exact explains sized
+"""
+    half = program.written.half
+    if half is not None and not Corrects(half, program.written.graph_name).false(g):
+        said = f"{name} corrects every set of these edges with less than half of the distance: 2·weight(T) < g.distance"
+        claims["program_corrects_half"] = said
+        text += f"""
+/-- {said}. -/
+theorem program_corrects_half : (program : Tabled).promising.Right board.graph fun T => board.graph.BelowDistance (2 * board.graph.weight T) := by
+  have sized := program_sized
+  rw [program_tables, show {turns} = limit board by decide +kernel] at sized ⊢
+  exact fun T far => corrects_half sized T (corrected.2 (Named.UnionFind.few_of far (by decide +kernel) (by decide +kernel)))
 """
     return text, claims
 
@@ -355,9 +400,11 @@ class CircuitProof(AboutDecoders):
         """The proof of ``corrects(t)``, or None if there is no such promise, or if it is too much for the kernel. Then `notes` says
         what is known instead.
         """
-        most, edges = built.written.corrects, built.graph.edges
-        if most is None:
+        edges = built.graph.edges
+        sizes = [int(w.promise.number) for w in built.written.corrects if not w.promise.errors]
+        if not sizes:
             return None
+        most = max(sizes)
         sets = count(len(edges), most)
         if sets > _MOST_SETS:
             self.notes.append(
