@@ -155,10 +155,17 @@ study = Study(
     authors="Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou",
     journal="Nat. Phys. 20, 1084 (2024)",
     others=1,
+    differs="[[625,25,6]] at p = 0.004 is not reproduced: 0.047 in each cycle, published 0.029.\n"
+    "We do not know why. After we had seen this, we looked at three things. First, four other random codes of the same kind have 0.040 to "
+    "0.047, so none of them explains it. Second, twice as many iterations do not explain it: they give 0.036 here, but at p = 0.00553, "
+    "which agrees now, they give 0.099 and not 0.129. Third, 12 cycles in place of 42 give 0.031, the published value within the errors. "
+    "The supplement says 42 cycles for p ≤ 0.004, the main text 42 below 0.004 and 12 above. In the figure of the main text this point is at "
+    "0.0036, so both texts say 42 for it.",
     notes="All 8 rows were counted again on 27 December 2026. In the first counts, the decoder did not know the data errors before each "
     "window: our script put them in front of the preparation of the qubits, where they do nothing. The rates changed little by this. On "
     "the same shots, the repaired decoder fails 1.10 ± 0.05 times as often at p = 0.004 with 12 cycles, and 1.02 ± 0.03 times as often "
-    "at p = 0.00553.",
+    "at p = 0.00553. Why one could think of twice as many iterations: the paper has n/R of them, with n for the size of the code. We take "
+    "the 625 data qubits, and with the ancillas there are 1225.",
     items=[
         Item(
             "Hypergraph product codes",
@@ -166,8 +173,10 @@ study = Study(
             noise=noise,
             decoder=windows,
             convert=per_cycle,
+            agrees=False,
             tolerance=0.25,
-            why="The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.",
+            why="The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d. "
+            "Four more of them were counted for [[625,25,6]] at p = 0.004 with 42 cycles: they have 0.040 to 0.047, and ours has 0.047.",
         ),
     ],
 )

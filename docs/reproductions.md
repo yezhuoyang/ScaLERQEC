@@ -1,6 +1,6 @@
 # Published results, measured again
 
-ScaLERQEC measures 1706 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
+ScaLERQEC measures 1698 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
 published the numbers.) Every paper has one script in [reproductions/](../reproductions). It builds the circuits, noise models
 and decoders with the public interface, so it also is an example of how to write them. The published numbers and where they are
 from are in [reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in
@@ -26,18 +26,18 @@ The table has only results of the first two kinds. In 10 of 106 rows with the ve
 is outside the 95 % interval of the ratio. Chance alone would lead to about 5. So some of our circuits or settings
 probably differ a little from those of the papers, although no single row proves it.
 
-**Not everything agrees.** In 71 other comparisons (single curves or tables), from 36 papers, ScaLERQEC and the paper do not
-agree so far. The average ratio is less than 10 % off in 31 of them (there the errors are small enough to see it, or single
+**Not everything agrees.** In 72 other comparisons (single curves or tables), from 36 papers, ScaLERQEC and the paper do not
+agree so far. The average ratio is less than 10 % off in 32 of them (there the errors are small enough to see it, or single
 points are further away), 10 to 35 % in 27, and more in 13, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
-detail of our circuits. These comparisons are not in the table until the reason is known. 10 of them are on the page of their
+detail of our circuits. These comparisons are not in the table until the reason is known. 11 of them are on the page of their
 paper, as REFUTED, with all their numbers.
 
 **Errors.** For every curve and table, [published/](../reproductions/published) says what the errors in the paper are, such as 95 %
 intervals or one standard deviation. Where a paper does not say what its error bars mean, we say what we assumed, and what would
 change.
 
-**A verdict is about the curve or table that its row names, not about the paper as a whole.** 47 of the comparisons that do not
+**A verdict is about the curve or table that its row names, not about the paper as a whole.** 48 of the comparisons that do not
 agree so far belong to 23 papers in the table. The line with the title of such a paper says how many.
 
 **Choices.** Some papers leave something open, such as a setting of the decoder. If we made such a choice after a look at the
@@ -129,8 +129,7 @@ This table is written by `python reproductions/run.py --report`.
 | | 32 patches of the planar honeycomb code, EM3 | 9 | 0.0023 to 0.58 | 1.029 (1.002 to 1.056) | reproduced |
 | **[2308.07915](../reproductions/s2308_07915.py)** | **High-threshold and low-overhead fault-tolerant quantum memory**, S. Bravyi, A. W. Cross, J. M. Gambetta, D. Maslov, P. Rall, T. J. Yoder, Nature 627, 778 (2024) | | | | |
 | | Four codes with 72 to 144 qubits | 24 | 3.1e-06 to 0.068 | 0.984 (0.936 to 1.034) | reproduced |
-| **[2308.08648](../reproductions/s2308_08648.py)** | **Constant-Overhead Fault-Tolerant Quantum Computation with Reconfigurable Atom Arrays**, Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou, Nat. Phys. 20, 1084 (2024). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
-| | Hypergraph product codes | 8 | 0.0043 to 0.13 | 0.969 (0.905 to 1.038) | not reproduced |
+| **[2308.08648](../reproductions/s2308_08648.py)** | **Constant-Overhead Fault-Tolerant Quantum Computation with Reconfigurable Atom Arrays**, Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou, Nat. Phys. 20, 1084 (2024). *Not here: 2 other curves or tables of this paper, which so far do not agree.* | | | | |
 | **[2312.04522](../reproductions/s2312_04522.py)** | **Yoked surface codes**, C. Gidney, M. Newman, P. Brooks, C. Jones, Nature Communications 16, 4498 (2025) | | | | |
 | | Patches with and without yokes, plain matching | 13 | 0.00028 to 0.068 | 0.994 (0.962 to 1.027) | reproduced |
 | | Logical errors of one patch, plain matching | 9 | 1.2e-05 to 0.0084 | 1.032 (1.005 to 1.060) | reproduced |
@@ -252,7 +251,7 @@ This table is written by `python reproductions/run.py --report`.
 
 **2305.00784.** The two others are protocols with flags for the code with 7 qubits: there, our pseudothresholds are 33 % higher. ScaLERQEC finds 3.22e-3 for the one that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks of weight 6, where it has 2.36e-3. In the figure of the paper, the logical error rate of the last one falls about like p at low noise. Ours falls like p^2. With perfect resets, the three pseudothresholds are 4 to 7 % larger.
 
-**2308.08648.** All 8 rows were counted again on 27 December 2026. In the first counts, the decoder did not know the data errors before each window: our script put them in front of the preparation of the qubits, where they do nothing. The rates changed little by this. On the same shots, the repaired decoder fails 1.10 ± 0.05 times as often at p = 0.004 with 12 cycles, and 1.02 ± 0.03 times as often at p = 0.00553. *Hypergraph product codes*: The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.
+**2308.08648.** [[625,25,6]] at p = 0.004 is not reproduced: 0.047 in each cycle, published 0.029. We do not know why. After we had seen this, we looked at three things. First, four other random codes of the same kind have 0.040 to 0.047, so none of them explains it. Second, twice as many iterations do not explain it: they give 0.036 here, but at p = 0.00553, which agrees now, they give 0.099 and not 0.129. Third, 12 cycles in place of 42 give 0.031, the published value within the errors. The supplement says 42 cycles for p ≤ 0.004, the main text 42 below 0.004 and 12 above. In the figure of the main text this point is at 0.0036, so both texts say 42 for it. All 8 rows were counted again on 27 December 2026. In the first counts, the decoder did not know the data errors before each window: our script put them in front of the preparation of the qubits, where they do nothing. The rates changed little by this. On the same shots, the repaired decoder fails 1.10 ± 0.05 times as often at p = 0.004 with 12 cycles, and 1.02 ± 0.03 times as often at p = 0.00553. Why one could think of twice as many iterations: the paper has n/R of them, with n for the size of the code. We take the 625 data qubits, and with the ancillas there are 1225.
 
 **2312.04522.** The paper leaves this open, and we chose after a look at its numbers: For one patch, a difference of up to 5 % is allowed. The published numbers have errors of 0.3 to 1.8 %. Nothing is chosen in the program: with 1 %, it only takes longer until a number is CONFIRMED. *Matching with correlations*: The paper used an early version of the matching with correlations that is now in PyMatching. For one patch at d=5, PyMatching 2.4 fails 10 % more often than published, also when it decodes the published circuit without ScaLERQEC.
 
