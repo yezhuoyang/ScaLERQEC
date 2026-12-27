@@ -135,10 +135,10 @@ class Page:
     def ended(self):
         self.button("Ask").wait_for()
 
-    def cells(self):
-        """What the cells show. A new cell has no text until JupyterLab has drawn it."""
+    def cells(self, new=-1):
+        """What the cells show. The new one has no text until JupyterLab has drawn it."""
         texts = "[...document.querySelectorAll('.jp-Notebook .jp-Cell')].map(x => x.innerText)"
-        self.page.wait_for_function(f"() => {texts}.at(-1).trim()")
+        self.page.wait_for_function(f"() => {texts}.at({new}).trim()")
         return self.page.evaluate(f"() => {texts}")
 
     def got(self):
@@ -182,7 +182,8 @@ def test_from_the_question_to_the_answer(browser, lab):
     here.open()
     here.says("with your rights")
     assert here.page.locator(".sq-wish:visible").count() == 0
-    here.page.locator(".jp-Notebook .jp-Cell").last.click()
+    # not the last cell: that can be another one while the page is still loading
+    here.page.locator(".jp-Notebook .jp-Cell", has_text="Claude answers: Once more.").click()
     here.ask(["add_cell", {"code": "found"}], ["answer", "The same."])
     here.ended()
     assert "21" in here.cells()[-2] and "--resume" in here.got()["words"]
@@ -299,7 +300,7 @@ def test_a_question_in_a_cell(browser, lab):
     here.run(1)
     here.says("1 cell")
     here.ended()
-    cells = here.cells()
+    cells = here.cells(3)
     assert "x = 5" in cells[2] and "It is five." in cells[3] and "the_last" in cells[4]
     here.run(1)
     here.says("this question has its answer below")
