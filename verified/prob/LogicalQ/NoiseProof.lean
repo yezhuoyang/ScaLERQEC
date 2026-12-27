@@ -1,0 +1,110 @@
+import LogicalQ.NoiseCases
+import Lean.Elab.Tactic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+/-!
+# The proof of a model
+
+`prove_noise` proves `M.Promised`: it lets Lean compute the cases of the model, and shows one inequality between real numbers for each case.
+Nothing here has to be trusted: Lean's kernel checks the proof that comes out.
+-/
+set_option linter.dupNamespace false
+namespace LogicalQ.Noise
+open Lean Elab Tactic Meta
+
+deriving instance ToExpr for Qubit
+deriving instance ToExpr for Rate
+deriving instance ToExpr for Cond
+deriving instance ToExpr for Hit
+deriving instance ToExpr for Numbers
+
+/-- The cases of a model, computed by Lean's evaluator.  The kernel computes them again. -/
+elab "numbered_cases" M:term : tactic => do
+  let e ← elabTerm M (mkConst ``Model)
+  let list := mkApp (mkConst ``Model.numbered) e
+  let type ← mkAppM ``List #[mkConst ``Numbers]
+  let found ← unsafe evalExpr (List Numbers) type list
+  replaceMainGoal (← (← getMainGoal).apply (← mkAppOptM ``Model.promised #[some e, some (toExpr found)]))
+
+/-- Entries of tables: what holds for all entries holds for those in the goal. -/
+elab "entries" : tactic => withMainContext do
+  let goal ← instantiateMVars (← getMainTarget)
+  let mut seen : Array Expr := #[]
+  let found := goal.foldConsts () fun _ _ => ()
+  let _ := found
+  let lists := (← IO.mkRef (#[] : Array Expr))
+  goal.forEach fun e => do
+    if e.isAppOfArity ``Values.table 3 && !(e.getArg! 2).hasLooseBVars then lists.modify (·.push (e.getArg! 2))
+  for l in ← lists.get do
+    unless seen.contains l do seen := seen.push l
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let type ← instantiateMVars d.type
+    if let .forallE _ t _ _ := type then
+      if t.isAppOfArity ``List 1 && (← isProp type) then
+        for l in seen do
+          liftMetaTactic1 fun g => do
+            let h := mkApp d.toExpr l
+            let (_, g) ← (← g.assert `entry (← instantiateForall type #[l]) h).intro1
+            return g
+
+/-- Everything but numbers disappears. -/
+macro "noise_simp" M:ident loc:(Parser.Tactic.location)? : tactic => `(tactic|
+  simp only [$M:ident, Model.numbers, Model.tables, Model.values, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.nil_append, List.cons_append,
+    List.foldl_cons, List.foldl_nil, reduceCtorEq, if_true, if_false, or_self, or_true, true_or, or_false, false_or, List.mem_cons, List.not_mem_nil,
+    forall_eq_or_imp, forall_eq, false_imp_iff, implies_true, forall_const, and_true, true_and, Rate.at, Cond.at, Qubit.at, Values.let_, Values.bind,
+    Sized, Holds, Bool.false_eq_true, false_and, Numbers.sum, Numbers.any, Hit.times, Hit.Valid, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    List.prod_cons, List.prod_nil, List.lookup, List.zip_cons_cons, List.zip_nil_left, Option.getD, iff_true, iff_false, ne_eq, not_not,
+    String.reduceEq, pow_zero, pow_one, div_one, one_mul, mul_one, add_zero, Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one] $[$loc]?)
+
+/-- An inequality or an equation between rates. -/
+macro "rates" : tactic => `(tactic| (entries; first | assumption | positivity | linarith | nlinarith | norm_num <;> linarith | (field_simp; nlinarith)))
+
+/-- One goal for each case. -/
+macro "each_case" M:ident : tactic => `(tactic|
+  ((repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.2 ⟨?_, ?_⟩)
+   all_goals
+    intro qs h
+    obtain ⟨hw, hk⟩ := h
+    try noise_simp $M at hw
+    try noise_simp $M at hk))
+
+/-- The numbers of a case, where the number of qubits is known. -/
+macro "case_simp" M:ident : tactic => `(tactic| (noise_simp $M; try simp only [*]; try noise_simp $M))
+
+macro "prove_noise" M:ident : tactic => `(tactic|
+  (numbered_cases $M
+   · decide +kernel
+   · intro V hV
+     obtain ⟨h₁, h₂, h₃⟩ := hV
+     noise_simp $M at h₁ h₂ h₃
+     each_case $M
+     all_goals (try case_simp $M)
+     all_goals (try (repeat' apply And.intro))
+     all_goals (try trivial)
+     all_goals (try rates)
+   · intro e he V hV
+     obtain ⟨h₁, h₂, h₃⟩ := hV
+     noise_simp $M at h₁ h₂ h₃
+     simp only [$M:ident, List.mem_cons, List.not_mem_nil, reduceCtorEq, or_false, false_or, Promise.each.injEq] at he
+     try (repeat' rcases he with rfl | he)
+     all_goals try subst he
+     all_goals (each_case $M)
+     all_goals first
+       | (refine .inl ⟨?_, ?_⟩
+          · case_simp $M; rates
+          · repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.2 ⟨⟨rfl, ?_⟩, ?_⟩
+            all_goals (case_simp $M; rates))
+       | (refine .inr ?_; case_simp $M; rates)
+   · intro zero hz V hV h₀
+     obtain ⟨h₁, h₂, h₃⟩ := hV
+     noise_simp $M at h₁ h₂ h₃
+     simp only [$M:ident, List.mem_cons, List.not_mem_nil, reduceCtorEq, or_false, false_or, Promise.ideal.injEq] at hz
+     try (repeat' rcases hz with rfl | hz)
+     all_goals try subst hz
+     all_goals noise_simp $M at h₀
+     all_goals (each_case $M)
+     all_goals (case_simp $M; try simp [h₀])
+   · intro e; simp [$M:ident]))
+
+end LogicalQ.Noise
