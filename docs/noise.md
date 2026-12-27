@@ -121,7 +121,7 @@ print(noise(text).proof)
 SI1000   ✗ NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
-A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `model.compile(unproved=True)` is a model that every function takes, and the results say that its specification is not proved:
+A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `logical_error_rate(circuit, noise=model, unproved=True)` and all other functions that take a noise model have the same flag. Or `model.compile(unproved=True)` is a model that every function takes without it. The results say that its specification is not proved:
 
 ```python
 from scalerqec import codes, logical_error_rate

@@ -869,7 +869,7 @@ Each size has a proof of its own. The proof looks at 64 lines of the specificati
 
 The order of the gates matters. With another one, the results can be random, and then there is no proof. An error on an ancilla spreads to those qubits of its check that come later. `SurfaceRound` has the order in which this does not make the distance of the circuit smaller. The specification does not say this: it is about circuits without noise.
 
-`check_matrices` gives the code to the rest of ScaLERQEC, with the time steps of the round. So this is a memory experiment, ready for a noise model:
+`check_matrices` gives the code to the rest of ScaLERQEC, with the time steps of the round. Both need a proof, or `unproved=True`. So this is a memory experiment, ready for a noise model:
 
 ```python
 circuit = Surface(5).check_matrices(SurfaceRound).memory(rounds=5, common_readout=True)
@@ -913,7 +913,9 @@ The coordinates of a detector are its number and its time. The rounds have the t
 
 If a program contains all rounds, a line such as `1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i])` says that the results of two rounds are equal. Then the perfect measurements at the end are compared with the last round.
 
-A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so.
+A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so. The same holds for its code and its noise, and in every function that takes programs: `diagnose`, `compare`, `sweep`, `threshold`, `same_experiment` and `Test`.
+
+`sweep` and `threshold` take a function that returns programs: `sweep(lambda d, p: SurfaceRound(d).memory(rounds=d), sizes=[3, 5, 7], ps=[0.002, 0.004], noise=SI1000NoiseModel)`.
 
 One proof is enough for every number of rounds. The rule is H-repeat: what every round gives back, up to a sign, all rounds together give back, with all these signs. So if one round is proved, any number of rounds meets the specification, with the results of all of them:
 

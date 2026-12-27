@@ -609,7 +609,8 @@ class Test(Shown):
         """Whether the program is used without a proof, and the logical error rate, if nothing is claimed about it."""
         claimed = any(claim.about == FAIL for claim in self.claims)
         more = [
-            "THE SPECIFICATION OF THE PROGRAM MAY HAVE NO PROOF: this was allowed with unproved=True"
+            "THE SPECIFICATION OF THE PROGRAM, ITS NOISE OR ITS DECODER MAY HAVE NO PROOF: this was allowed with "
+            "unproved=True"
         ]
         more *= bool(self.options.get("unproved"))
         return more + (
@@ -688,8 +689,8 @@ def test(text: str, *, unproved: bool = False, **names: Any) -> Test:
 
     Behind ``≔`` stand the program, its noise and its decoder, and perhaps ``discard if`` and a condition. The program is an
     expression with the functions of `scalerqec.codes`, or a circuit in braces. Everything else that has a name there is given
-    here: ``test(text, cat=cat)``. With ``unproved=True``, a program of `scalerqec.logicalq` is also tested if its
-    specification is not proved, and the review says so.
+    here: ``test(text, cat=cat)``. With ``unproved=True``, a program of `scalerqec.logicalq`, its noise and its decoder are
+    also used if their specifications are not proved, and the review says so.
 
     Every sign has a second spelling for a normal keyboard: ``|=`` is ⊨ and ``:=`` is ≔.
 

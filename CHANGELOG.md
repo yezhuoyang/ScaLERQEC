@@ -52,6 +52,8 @@
   exactly this probability, so a model in which too little happens is refused. Which error it is, the rules say. The page of a proof names the places for which there is only an upper bound. `SD6NoiseModel`, `SI1000NoiseModel`,
   `EM3NoiseModel`, `SIDNoiseModel` and `NoiseModel` have such promises for all their places.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
+- `unproved=True` in every function that takes programs, codes or noise models with a specification: `logical_error_rate`, `diagnose`, `compare`, `sweep`, `threshold`, `same_experiment`, `Test` and
+  `code.check_matrices`. Without it they refuse what is not proved. With it, the result or a warning says what has no proof. `sweep` and `threshold` take functions that return programs of LogicalQ.
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
 - Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in. If none go in, they are the blocks that the program gives to its rounds.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
