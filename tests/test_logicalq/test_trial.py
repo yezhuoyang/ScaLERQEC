@@ -10,7 +10,7 @@ import stim
 from scalerqec import NoiseModel, SI1000NoiseModel, codes
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import Unproved, code, noise, program
-from scalerqec.logicalq.library import LIBRARY
+from scalerqec.logicalq.library import LIBRARY, Surface
 from scalerqec.logicalq.rounds import (
     CHECKS,
     EVEN,
@@ -23,6 +23,7 @@ from scalerqec.logicalq.rounds import (
     ToricRound,
     bicycle_round,
     checks_round,
+    direct_round,
     memory_program,
 )
 
@@ -224,15 +225,30 @@ def test_noise_once_in_a_round():
     assert names == ["DEPOLARIZE1", "CX", "TICK"] * 2
 
 
+TWICE = program("""
+    def Look (q : Surface(3)) : (q : Surface(3), s : 𝔹^8) ⊨ S[i](q) ↦ (−1)^s[i] | i ∈ {0..7} ≔
+      for i ∈ {0..7} { s[i] ← M(S[i](q)) } ; return q, s
+    def Twice (q : Surface(3)) : (q : Surface(3), s : 𝔹^(2 × 8))
+      ⊨ S[i](q) ↦ (−1)^s[r, i] | r ∈ {0..1}, i ∈ {0..7} ≔
+      for r ∈ {0..1} { q, s[r] ← Look(q) } ; return q, s
+""")
+
+
 def test_noise_once_in_a_round_of_a_whole_memory():
     """No qubits go in. The data qubits are those of the blocks that the rounds take."""
     once = noise(
-        "noise Once (p : ℝ) ⊨ p ≤ 1/2 ≔ at round ↦ depolarize(p) ; gate₂, reset, measure ↦ nothing"
+        "noise Once (p : ℝ) ⊨ p ≤ 1/2 ≔ at round ↦ depolarize(p) ; gate₂, reset, measure, joint ↦ nothing"
     )
     once = once(p=0.01).compile(unproved=True)
     circuit = trial(memory_program(SurfaceRound)(3, 4), once).flattened()
     places = [[t.value for t in op.targets_copy()] for op in circuit if op.name == "DEPOLARIZE1"]
     assert places == [list(range(9))] * 4
+    # without ancillas nothing says where the rounds begin, and noise before the first one is not what the model says
+    direct = direct_round(Surface(3))
+    assert trial(direct, once, repeat=2).flattened()
+    for whole in (memory_program(direct)(4), TWICE):
+        with pytest.raises(ValueError, match="nothing says where the rounds of this program begin"):
+            trial(whole, once)
     bell = program("def A : (a b : 𝒬) ⊨ 1 ↦ XX(a, b), 1 ↦ ZZ(a, b) ≔ a ← |+⟩ ; b ← |0⟩ ; CX(a, b)")
     with pytest.raises(ValueError, match="no block of a code says which qubits are the data"):
         trial(bell, once)
