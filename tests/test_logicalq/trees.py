@@ -187,12 +187,12 @@ class Tree(meaning._Builder):
 
     def call(self, e, names, first, inside):
         got, self.inner = self.inside(lambda: super(Tree, self).call(e, names, first, inside))
-        self.own = self.ended
+        self.named = self.ended
         return got
 
     def found(self, call, before, targets, names) -> None:
         """A program with its own names. Which ones it gets, and what it gives back."""
-        definition, own = self.library[str(call.head)].definition, self.own
+        definition, own = self.library[str(call.head)].definition, self.named
         typed = [(name, t.type) for t in definition.parameters for name in t.names]
         given, new, labels = [], [], Labels(before)
         for (name, t), a in zip(typed, call.arguments):
