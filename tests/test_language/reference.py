@@ -117,7 +117,7 @@ class Build(lark.Transformer):
         return c.Let(named(parts[0]), parts[1])
 
     def decode(self, parts):
-        return c.Decode(parts[0], str(parts[1]), parts[2])
+        return c.Decode(parts[0], str(parts[1]), tuple(target(str(t)) for t in parts[2:]))
 
     def call(self, parts):
         return c.Call(parts[0], str(parts[1]), tuple(parts[2:]))

@@ -99,7 +99,8 @@ def _line(line: Line, now: _Now) -> tuple[_Now, int | None]:
             _different((line.name,), line.place)
             return now._replace(names=now.names | {line.name}), 0
         case Decode():
-            _whole(line.observable, 0, "the number of an observable", line.place)
+            for result in line.bits:
+                _read(result, now)
             if len(line.results) != 1:
                 raise LanguageError("DECODE gives one bit, so it needs one name", line.place)
             _different(line.results, line.place)

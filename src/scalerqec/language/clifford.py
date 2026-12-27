@@ -25,7 +25,7 @@ place in the text. A `Program` is a tuple of lines:
 `If`, `While`  decisions
 `Stop`         ``FAIL IF`` and ``DISCARD IF``
 `Let`          a classical bit
-`Decode`       what a decoder says now about an observable
+`Decode`       the sum of some results, corrected by a decoder
 `Call`         a function from bits to bits, see `tables`
 `Count`        how often a shot comes here
 `Syndrome`     results that a decoder may add up
@@ -252,14 +252,20 @@ class Let(Node):
 
 @dataclass(frozen=True)
 class Decode(Node):
-    """``name = DECODE decoder observable``."""
+    """``name = DECODE decoder rec[-1] a b``: the value that the sum of these results would have without
+    faults, as far as this decoder can tell now.
+
+    The sum may be random, also without faults. The decoder sees what the program has named until now on
+    the way that the shot took: the detectors, and all certain sums of results in SYNDROME lines. If it
+    believes that the faults have changed the sum, the answer is the other value.
+    """
 
     results: tuple[str, ...]
     decoder: str
-    observable: Whole
+    bits: tuple[Record | Variable, ...]
 
     def __str__(self) -> str:
-        return f"{_to(self.results)}DECODE {self.decoder} {self.observable}"
+        return " ".join([f"{_to(self.results)}DECODE {self.decoder}", *map(str, self.bits)])
 
 
 @dataclass(frozen=True)
@@ -570,8 +576,7 @@ class _Parser:
         self.space()
         if self.take("DECODE"):
             decoder = self.word("the name of a decoder")
-            observable = self.whole("the number of an observable")
-            line: Line = Decode(tuple(results), decoder, observable, place=place)
+            line: Line = Decode(tuple(results), decoder, self.checks(), place=place)
         elif self.take("CALL"):
             function, bits = self.word("the name of a function"), []
             while not self.ended():
@@ -879,6 +884,14 @@ def unrolled(program: Program, value: Callable[[str, Mapping[str, Any]], Any]) -
                     raise LanguageError(f"{splice} has the qubit {number}", splice.place)
                 yield replace(target, number=number)
 
+    def read(
+        bits: Iterable[Record | Variable], names: Mapping[str, Any]
+    ) -> tuple[Record | Variable, ...]:
+        return tuple(
+            replace(b, name=named(b.name, names, b.place)) if isinstance(b, Variable) else b
+            for b in bits
+        )
+
     def lines(body: Iterable[Line], names: Mapping[str, Any]) -> tuple[Line, ...]:
         found: list[Line] = []
         for line in body:
@@ -926,17 +939,11 @@ def unrolled(program: Program, value: Callable[[str, Mapping[str, Any]], Any]) -
                     name = named(line.name, names, line.place)
                     line = replace(line, name=name, value=condition(line.value, names))
                 case Decode():
-                    line = replace(line, observable=whole(line.observable, names))
+                    line = replace(line, bits=read(line.bits, names))
                 case Call():
                     line = replace(line, bits=tuple(condition(b, names) for b in line.bits))
                 case Syndrome():
-                    checks = tuple(
-                        replace(c, name=named(c.name, names, c.place))
-                        if isinstance(c, Variable)
-                        else c
-                        for c in line.checks
-                    )
-                    line = replace(line, checks=checks)
+                    line = replace(line, checks=read(line.checks, names))
             found.append(line)
         return tuple(found)
 
