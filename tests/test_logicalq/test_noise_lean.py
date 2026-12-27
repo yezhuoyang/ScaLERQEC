@@ -36,6 +36,32 @@ def changed(text, old, new):
     return noise(text.replace(old, new, 1))
 
 
+MORE = """
+    noise Relax (t T : ℝ) ⊨ t ≤ T/10, each ≤ t/T ≔ idle ↦ depolarize(3/4·(1 − exp(−t/T)))
+
+    noise Relax2 (t T1 T2 : ℝ) ⊨ t ≤ T1/10, t ≤ T2/10, T2 ≤ 2·T1 ≔
+      let x ≔ (1 − exp(−t/T1))/4 ; idle ↦ {X : x, Y : x, Z : (1 − exp(−t/T2))/2}
+
+    noise Root (p : ℝ) ⊨ p ≤ 1/4, each ≤ √(p), ideal if p = 0 ≔ measure ↦ flip(√(p)) before
+
+    noise Two (p q : ℝ) ⊨ p ≤ 1/2, q ≤ 1/2, each ≤ p + q, ideal if p = 0 ∧ q = 0 ≔
+      measure ↦ flip(p) before, wrong(q)
+
+    noise Large (p q : ℝ) ⊨ max(p, q) ≤ 1/2, each ≤ max(p, q) ≔ measure ↦ flip(min(p, q)) before
+
+    noise Square (p : ℝ) ⊨ p ≤ 1/2, each ≤ p^2 + p ≔ measure ↦ flip(p^2) before, wrong(p)
+"""
+"""Rates that are no sums: relaxation in the time t, roots, powers, and the larger of two numbers."""
+
+
+def test_rates_that_are_no_sums(folder):
+    models = [noise(f"noise {text}") for text in MORE.split("noise ")[1:]]
+    texts = {m.name: m.proof.lean for m in models}
+    wrong = changed(str(models[0].definition), "each ≤ t/T", "each ≤ 0.7·t/T")
+    texts["wrong"] = wrong.proof.lean
+    assert len(texts) == 7 and refused(texts, folder) == {"wrong"}
+
+
 def test_the_promises_of_all_models(folder):
     """They are right. If one is a bit too good, Lean refuses the proof and accepts the example against it."""
     texts = {name: noise(text).proof.lean for name, text in NOISES.items() if name not in HARD}

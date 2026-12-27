@@ -189,6 +189,8 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
 - a wrong promise has a small example: at most three lines and one resting qubit are enough (`Model.small`). So no promise is true for small circuits and wrong for large ones.
 
+There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. No function puts them together with the proof of `on` for your circuit yet.
+
 The model for Lean is written from the text, sign by sign: a rate such as `p·η/(1 + η)` gets there as it stands. Lean prints the model back, and compares it with the text that you see.
 
 To be trusted, because it is only tested:
@@ -201,4 +203,4 @@ To be trusted, because it is only tested:
 
 That a machine has this noise is an assumption. No proof is about that.
 
-**Which promises are found without help?** Lean finds the proof if the inequalities are about sums, products, quotients and powers of the parameters, and not too hard for its standard methods (`linarith`, `nlinarith`, `positivity`). If it finds none, and there is no example either, the status says so.
+**Which promises are found without help?** Lean finds the proof if the inequalities are about sums, products, quotients, powers and roots of the parameters, `exp`, `max` and `min`, and not too hard for its standard methods (`linarith`, `nlinarith`, `positivity`). For example, `depolarize(3/4·(1 − exp(−t/T)))` with the promise `each ≤ t/T` is no problem. If it finds none, and there is no example either, the status says so.

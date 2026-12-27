@@ -27,24 +27,45 @@ elab "numbered_cases" M:term : tactic => do
   let found ← unsafe evalExpr (List Numbers) type list
   replaceMainGoal (← (← getMainGoal).apply (← mkAppOptM ``Model.promised #[some e, some (toExpr found)]))
 
-/-- What is known about the parts of a goal: an entry of a table keeps to what holds for all entries, and `max a b` is not below `a` and `b`. -/
+theorem root_le {a : ℝ} (h : 0 ≤ a) : √a ≤ (1 + a) / 2 := by nlinarith [sq_nonneg (√a - 1), Real.sq_sqrt h]
+
+/-- What is known about the parts of a goal and of what is given: an entry of a table keeps to what holds for all entries, `max a b` is not below `a` and `b`, and
+there are some inequalities for `min`, roots and `exp`. -/
 elab "parts" : tactic => withMainContext do
   let goal ← instantiateMVars (← getMainTarget)
   let lists ← IO.mkRef (#[] : Array Expr)
-  let large ← IO.mkRef (#[] : Array (Expr × Expr))
-  goal.forEach fun e => do
+  let pairs ← IO.mkRef (#[] : Array (Lean.Name × Expr × Expr))
+  let roots ← IO.mkRef (#[] : Array Expr)
+  let powers ← IO.mkRef (#[] : Array Expr)
+  let mut all := #[goal]
+  for d in ← getLCtx do
+    unless d.isImplementationDetail do
+      let type ← instantiateMVars d.type
+      if ← isProp type then all := all.push type
+  for e in all do e.forEach fun e => do
     unless e.hasLooseBVars do
       if e.isAppOfArity ``Values.table 3 then lists.modify (·.push (e.getArg! 2))
-      if e.isAppOfArity ``Max.max 4 then large.modify (·.push (e.getArg! 2, e.getArg! 3))
+      if e.isAppOfArity ``Max.max 4 then pairs.modify (· ++ #[(``le_max_left, e.getArg! 2, e.getArg! 3), (``le_max_right, e.getArg! 2, e.getArg! 3)])
+      if e.isAppOfArity ``Min.min 4 then pairs.modify (· ++ #[(``min_le_left, e.getArg! 2, e.getArg! 3), (``min_le_right, e.getArg! 2, e.getArg! 3)])
+      if e.isAppOfArity ``Real.sqrt 1 then roots.modify (·.push (e.getArg! 0))
+      if e.isAppOfArity ``Real.exp 1 then powers.modify (·.push (e.getArg! 0))
   let mut seen : Array Expr := #[]
   for l in ← lists.get do
     unless seen.contains l do seen := seen.push l
-  for (a, b) in ← large.get do
-    for h in [``le_max_left, ``le_max_right] do
-      liftMetaTactic1 fun g => do
-        let h ← mkAppM h #[a, b]
-        let (_, g) ← (← g.assert `large (← inferType h) h).intro1
-        return g
+  for (h, a, b) in ← pairs.get do
+    liftMetaTactic1 fun g => do
+      let h ← mkAppM h #[a, b]
+      let (_, g) ← (← g.assert `pair (← inferType h) h).intro1
+      return g
+  for a in ← roots.get do
+    let a ← Term.exprToSyntax a
+    evalTactic (← `(tactic| try (have h : 0 ≤ $a := by positivity
+                                 have := Real.sqrt_nonneg $a; have := Real.sq_sqrt h; have := root_le h)))
+  for a in ← powers.get do
+    let a ← Term.exprToSyntax a
+    evalTactic (← `(tactic| (have := Real.exp_pos $a; have := Real.add_one_le_exp $a)))
+    evalTactic (← `(tactic| try (have h : 0 ≤ -$a := by (simp only [neg_div, neg_mul, neg_neg]; positivity)
+                                 have := Real.exp_le_one_iff.2 (neg_nonneg.1 h))))
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let type ← instantiateMVars d.type
@@ -63,7 +84,7 @@ macro "noise_simp" M:ident loc:(Parser.Tactic.location)? : tactic => `(tactic|
     forall_eq_or_imp, forall_eq, false_imp_iff, implies_true, forall_const, and_true, true_and, Rate.at, Cond.at, Qubit.at, Values.let_, Values.bind,
     Sized, Holds, Bool.false_eq_true, false_and, Numbers.sum, Numbers.any, Hit.times, Hit.Valid, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     List.prod_cons, List.prod_nil, List.lookup, List.zip_cons_cons, List.zip_nil_left, Option.getD, iff_true, iff_false, ne_eq, not_not,
-    String.reduceEq, pow_zero, pow_one, div_one, one_mul, mul_one, add_zero, Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one] $[$loc]?)
+    String.reduceEq, neg_div, neg_mul, pow_zero, pow_one, Real.rpow_ofNat, Real.rpow_one, div_one, one_mul, mul_one, add_zero, Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one] $[$loc]?)
 
 /-- An inequality or an equation between rates. -/
 macro "rates" : tactic => `(tactic| (
@@ -75,7 +96,7 @@ macro "rates" : tactic => `(tactic| (
     | nlinarith
     | norm_num <;> linarith
     | (field_simp; nlinarith)
-    | (simp only [max_def]; split_ifs <;> first | positivity | linarith | nlinarith | (field_simp; nlinarith))))
+    | (simp only [max_def, min_def]; split_ifs <;> first | positivity | linarith | nlinarith | (field_simp; nlinarith))))
 
 /-- One goal for each case. -/
 macro "each_case" M:ident : tactic => `(tactic|
@@ -125,7 +146,7 @@ macro "prove_noise" M:ident : tactic => `(tactic|
      all_goals try subst hz
      all_goals noise_simp $M at h₀
      all_goals (each_case $M)
-     all_goals (case_simp $M; try simp [h₀])
+     all_goals ((case_simp $M) <;> first | norm_num | norm_num [*] | rates)
    · intro e; simp [$M:ident]))
 
 end LogicalQ.Noise
