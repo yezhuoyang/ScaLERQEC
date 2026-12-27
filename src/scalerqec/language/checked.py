@@ -153,7 +153,17 @@ class Checked(Shown, ABC):
         """One line: is the specification proved?"""
         if self.missing:
             return Text(f"✗ NOT PROVED: {self.missing}")
-        return Text(f"{'✓' if self.answer and self.answer.here else '○'} {self._how()}")
+        sign = "✓" if self.answer and self.answer.here else "○"
+        note = f". ⚠ ASSUMED{self._why}: {listed(self.assumed)}" if self.assumed else ""
+        return Text(f"{sign} {self._how()}{note}")
+
+    @property
+    def assumed(self) -> tuple[str, ...]:
+        """Promises with the word ``assume``, here or in what is used. Nobody proves them."""
+        return ()
+
+    _why = ""
+    """What people should know about these promises."""
 
     @property
     def _numbers(self) -> str:

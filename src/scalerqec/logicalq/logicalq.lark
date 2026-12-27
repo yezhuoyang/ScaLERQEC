@@ -2,12 +2,15 @@
 // A text is a list of codes and programs. Every sign has a second spelling for a normal keyboard, see the end.
 file      : (code | program)+
 
-// ---- codes: checks and logical operators ----
-code      : "code" NAME given* ":" size _IS family (_logicals)?
-size      : _ll expr "," expr ("," expr)? _rr                      // ⟦n, k, d⟧ or ⟦n, k⟧
-_logicals : "," x "," z | "," z "," x
-x         : X_BAR _IS family
-z         : Z_BAR _IS family
+// ---- codes: the specification, and the checks ----
+code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS family
+size      : _ll expr "," expr ("," end? expr)? _rr                // ⟦n, k, d⟧; ⟦n, k, ≥ d⟧ says less, ⟦n, k⟧ nothing about d
+!end      : _AT_MOST | _AT_LEAST
+x         : X_BAR _EQUAL family                                    // X̄ = XXXXX. X̄ and Z̄ stand there once, or not at all
+z         : Z_BAR _EQUAL family
+promise   : ASSUME? NAME                                           // CSS
+          | ASSUME? NAME sign sum                                  // weight ≤ w, degree ≤ w, distance ≤ d, also with ≥ and =
+!sign     : _AT_MOST | _AT_LEAST | _EQUAL
 family    : single | _LEFT (each ("," each)*)? _RIGHT              // XZZXI or ⟨XZZXI, IXZZX⟩
 single    : expr
 each      : expr ("|" range ("," range)*)?                         // X[i]·X[i + 1] | i ∈ {0..3}: one operator for each i
@@ -41,7 +44,7 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
           | compared (_AND compared)+                              -> and_
           | compared (_XOR compared)+                              -> xor
 ?compared : sum                                                    // 0 ≤ i ≤ 5; for other signs: 0 ≤ i ∧ i ≠ 5
-          | sum ("=" sum)+                                         -> equal
+          | sum (_EQUAL sum)+                                      -> equal
           | sum (_DIFFERENT sum)+                                  -> different
           | sum (_AT_MOST sum)+                                    -> at_most
           | sum (_AT_LEAST sum)+                                   -> at_least
@@ -61,6 +64,7 @@ number    : ZERO | ONE | NUMBER                                    // at most 18
 
 // ---- words and signs ----
 STOP.2      : /(abort|skip)_END_/
+ASSUME.2    : /assume_END_/
 TYPE.2      : /𝒬|𝔹|ℕ|ℝ|(Qubit|Bit|Nat|Real)_END_/
 X_BAR.3     : /X\u0304|Xbar_END_/
 Y_BAR.3     : /Ȳ|Ybar_END_/
@@ -83,6 +87,7 @@ _AND.2      : /∧|and_END_/
 _XOR.2      : /⊕|xor_END_/
 NOT.2       : /¬|not_END_/
 _DIFFERENT  : "≠" | "!="
+_EQUAL      : "="
 _AT_MOST    : "≤" | "<="
 _AT_LEAST   : "≥" | ">="
 PLUS        : "+"

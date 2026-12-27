@@ -567,7 +567,7 @@ def of_block(e: Apply, name: str, names: Mapping[str, Value]) -> Word:
     if len(e.arguments) != 1 or not isinstance(block, Block):
         raise wrong(f"{e.head} is an operator of one block of a code", e)
     code = block.code
-    rows = {"X̄": code.X, "Z̄": code.Z, "Ȳ": code.X, "S": code.S}[name]
+    rows = {"X̄": code.X, "Z̄": code.Z, "Ȳ": code.X, "S": code.checks}[name]
     if isinstance(e.head, Index):
         i = whole(e.head.at, names)
     elif name == "S":
@@ -1058,12 +1058,12 @@ def _code(value: Value) -> Anything:
 
 
 def _checks(names: Mapping[str, Value]) -> list[tuple[str, Word]]:
-    """The checks of all blocks, with their names."""
+    """The checks of all blocks, with their names. Checks that are products of others are left out."""
     return [
-        (f"S[{i}]({name})", placed(p, block))
+        (f"S[{i}]({name})", placed(block.code.checks[i], block))
         for name, block in names.items()
         if isinstance(block, Block)
-        for i, p in enumerate(block.code.S)
+        for i in block.code.free
     ]
 
 

@@ -1,4 +1,4 @@
-import LogicalQ.Code
+import LogicalQ.library.Parts
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -20,7 +20,7 @@ variable {n k : ℕ} (T : Fin n → Bool)
 /-- What a Hadamard gate on each qubit of `T` does to a Pauli operator. -/
 def Pauli.swap (p : Pauli n) : Pauli n :=
   ⟨p.a + twice (∑ q, if T q then p.x q * p.z q else 0), fun q => if T q then p.z q else p.x q, fun q => if T q then p.x q else p.z q⟩
-def Code.swap (C : Code n k) : Code n k := ⟨fun i => (C.S i).swap T, fun j => (C.X j).swap T, fun j => (C.Z j).swap T⟩
+def Code.swap (C : Code n k) : Code n k := ⟨fun i => (C.S i).swap T, fun j => (C.X j).swap T, fun j => (C.Z j).swap T, C.T.map (·.swap T)⟩
 
 theorem same_iff (a b : ZMod 2) : a = b ↔ a + b = 0 := by revert a b; decide
 theorem Pauli.swap_comm (p q : Pauli n) : (p.swap T).comm (q.swap T) = p.comm q := by
@@ -47,8 +47,9 @@ theorem Pauli.swap_swap (p : Pauli n) : ∃ e : Pauli n, (∀ r : Pauli n, (r.sw
   rw [this]
 
 /-- The exchange changes no parameter of the code. -/
-theorem Code.Is.swap {C : Code n k} {d : ℕ} (h : C.Is d) : (C.swap T).Is d where
+theorem Code.Parts.swap {C : Code n k} {d : ℕ} (h : C.Parts d) : (C.swap T).Parts d where
   size := h.size
+  none := by simp [Code.swap, h.none]
   good := by simpa only [Code.swap, Pauli.swap_good] using h.good
   checks := by simpa only [Code.swap, Pauli.swap_comm] using h.checks
   logical := by simpa only [Code.swap, Pauli.swap_comm] using h.logical
@@ -66,16 +67,16 @@ end
 section
 variable {n k d : ℕ} {α : Type}
 
-def Code.list (S : List (Pauli n)) (X Z : Pauli n) : Code n k := ⟨fun i => S.getD i .one, fun _ => X, fun _ => Z⟩
+def Code.list (S : List (Pauli n)) (X Z : Pauli n) : Code n k := ⟨fun i => S.getD i .one, fun _ => X, fun _ => Z, []⟩
 
-theorem Code.Is.different {C : Code n k} (h : C.Is d) {i i' : Fin (n - k)} (e : C.S i = C.S i') : i = i' := by
+theorem Code.Parts.different {C : Code n k} (h : C.Parts d) {i i' : Fin (n - k)} (e : C.S i = C.S i') : i = i' := by
   obtain ⟨w, g⟩ := h.free i
   by_contra c; exact (g i).1 (e ▸ (g i').2 (Ne.symm c)) rfl
 
 /-- The same checks in another order.  `g i` is the place of check `i`, and `f` gives the check at a place. -/
-theorem Code.Is.listed {C : Code n k} (h : C.Is d) {X Z : Pauli n} (hX : ∀ j, C.X j = X) (hZ : ∀ j, C.Z j = Z) (P : List α) (f : α → Pauli n)
+theorem Code.Parts.listed {C : Code n k} (h : C.Parts d) {X Z : Pauli n} (hX : ∀ j, C.X j = X) (hZ : ∀ j, C.Z j = Z) (P : List α) (f : α → Pauli n)
     (g : Fin (n - k) → α) (one : P.Nodup) (all : ∀ p, p ∈ P ↔ ∃ i, g i = p) (e : ∀ i, C.S i = f (g i)) :
-    (Code.list (P.map f) X Z : Code n k).Is d := by
+    (Code.list (P.map f) X Z : Code n k).Parts d := by
   have inj : Function.Injective g := fun i i' q => h.different (by rw [e, e, q])
   have len : P.length = n - k := by
     rw [((List.perm_ext_iff_of_nodup one (List.nodup_ofFn.2 inj)).2 fun p => by rw [all, List.mem_ofFn]).length_eq, List.length_ofFn]
@@ -92,6 +93,7 @@ theorem Code.Is.listed {C : Code n k} (h : C.Is d) {X Z : Pauli n} (hX : ∀ j, 
   have onto : ∀ i, ∃ i', σ i' = i := Finite.surjective_of_injective (f := σ) fun i i' => (σi i i').1
   exact {
     size := h.size
+    none := rfl
     good := ⟨fun i => by rw [S]; exact h.good.1 _, fun j => by rw [X']; exact h.good.2.1 j, fun j => by rw [Z']; exact h.good.2.2 j⟩
     checks := fun i i' => by rw [S, S]; exact h.checks _ _
     logical := fun i j => by rw [S, X', Z']; exact h.logical _ j
@@ -293,8 +295,9 @@ theorem good_z (v : Fin (d * d) → ZMod 2) : (⟨0, 0, v⟩ : Pauli (d * d)).go
   have : v + v = 0 := funext fun _ => CharTwo.add_self_eq_zero _
   simp [Pauli.good, Pauli.mul, this, Pauli.one, twice]
 
-theorem square_valid (d : ℕ) (h : 0 < d) : (square d).Is d where
+theorem square_parts (d : ℕ) (h : 0 < d) : (square d).Parts d where
   size := Nat.mul_pos h h
+  none := rfl
   good := ⟨fun i => by dsimp only [square]; split; exacts [good_x _, good_z _], fun _ => good_x _, fun _ => good_z _⟩
   checks i i' := by
     have p := place h i; have p' := place h i'
@@ -374,19 +377,57 @@ theorem corner_place (h : 0 < d) (p : ℕ × ℕ) : Place d p ↔ ∃ i, corner 
     generalize i.val / (d + 1) = a at p q; generalize i.val % (d + 1) = b at p q
     split at q <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj q <;> simp only [Place] <;> omega
 
-theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := by
-  refine (square_valid d h).listed (fun _ => rfl) (fun _ => rfl) (places d) (face d) (corner d) ?_ (fun p => ?_) corner_right
+theorem parts' (d : ℕ) (h : 0 < d) : (code d).Parts d := by
+  refine (square_parts d h).listed (fun _ => rfl) (fun _ => rfl) (places d) (face d) (corner d) ?_ (fun p => ?_) corner_right
   · refine List.Nodup.append ((one_corners ..).filter _) ((one_corners ..).filter _) fun p x y => ?_
     simp only [List.mem_filter, decide_eq_true_eq] at x y; omega
   · rw [← corner_place h]; simp only [places, List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq, Place]; omega
 
-theorem xzzx_valid (d : ℕ) (h : 0 < d) : (xzzx d).Is d := by
-  refine ((square_valid d h).swap (odd d)).listed (fun _ => rfl) (fun _ => rfl) (places' d) _ (corner d) ?_ (fun p => ?_) fun i => by
+theorem xzzx_parts (d : ℕ) (h : 0 < d) : (xzzx d).Parts d := by
+  refine ((square_parts d h).swap (odd d)).listed (fun _ => rfl) (fun _ => rfl) (places' d) _ (corner d) ?_ (fun p => ?_) fun i => by
     rw [← corner_right]; rfl
   · refine List.Nodup.append (List.Nodup.append (List.Nodup.append (List.Nodup.append (one_corners ..) ((one_corners ..).filter _) ?_)
       ((one_corners ..).filter _) ?_) ((one_corners ..).filter _) ?_) ((one_corners ..).filter _) ?_ <;> intro p x y <;>
       simp only [List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq] at x y <;> omega
   · rw [← corner_place h]; simp only [places', List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq, Place]; omega
+
+/-! ### Weights -/
+
+/-- X̄ is one column. -/
+theorem column_weight (d : ℕ) : (⟨0, grid 1 (one 0), 0⟩ : Pauli (d * d)).weight ≤ d := by
+  refine (Pauli.weight_le ((List.range d).map (d * ·)) fun q k => ?_).trans (by simp)
+  have q' := q.isLt
+  have m : q.val % d = 0 := by
+    by_contra c; exact k.elim (fun k => k (by simp [grid, one, c])) fun k => k rfl
+  exact List.mem_map.2 ⟨q / d, List.mem_range.2 (Nat.div_lt_of_lt_mul q'), by have := Nat.div_add_mod q.val d; omega⟩
+
+theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := (parts' d h).is 0 (column_weight d)
+theorem xzzx_valid (d : ℕ) (h : 0 < d) : (xzzx d).Is d :=
+  (xzzx_parts d h).is 0 (by simp only [xzzx, Code.list, Pauli.swap_weight]; exact column_weight d)
+
+/-- A check is on two rows and two columns. -/
+theorem face_weight (p : ℕ × ℕ) : (face d p).weight ≤ 4 := by
+  obtain ⟨a, b⟩ := p
+  have on : ∀ q : Fin (d * d), (grid (two a) (two b) q ≠ 0) → q.val ∈ [d * a + b, d * a + (b - 1), d * (a - 1) + b, d * (a - 1) + (b - 1)] := by
+    intro q k
+    have e := Nat.div_add_mod q.val d
+    have r : q.val / d = a ∨ q.val / d + 1 = a := by by_contra c; exact k (by simp [grid, two, c])
+    have s : q.val % d = b ∨ q.val % d + 1 = b := by by_contra c; exact k (by simp [grid, two, c])
+    generalize q.val / d = u at e r; generalize q.val % d = v at e s
+    rw [← e]; rcases r with rfl | rfl <;> rcases s with rfl | rfl <;> simp
+  refine Pauli.weight_le [d * a + b, d * a + (b - 1), d * (a - 1) + b, d * (a - 1) + (b - 1)] fun q k => on q ?_
+  simp only [face] at k; split at k <;> simpa using k
+theorem getD_all {α : Type} {n : ℕ} {p : Pauli n → Prop} {l : List α} {f : α → Pauli n} (h : ∀ a, p (f a)) (o : p .one) (i : ℕ) : p ((l.map f).getD i .one) := by
+  by_cases k : i < (l.map f).length
+  · rw [List.getD_eq_getElem _ _ k, List.getElem_map]; exact h _
+  · rwa [List.getD_eq_default _ _ (Nat.le_of_not_lt k)]
+theorem weight_one {n : ℕ} : (Pauli.one : Pauli n).weight = 0 := by simp [Pauli.weight, Pauli.one]
+theorem weight (d : ℕ) : (code d).Weight 4 :=
+  Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) face_weight (weight_one.trans_le (by omega)) i
+theorem xzzx_weight (d : ℕ) : (xzzx d).Weight 4 :=
+  Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) (fun p => (Pauli.swap_weight (odd d) (face d p)).trans_le (face_weight p)) (weight_one.trans_le (by omega)) i
+theorem css (d : ℕ) : (code d).CSS :=
+  Code.every_all rfl fun i => getD_all (p := fun s => s.z = 0 ∨ s.x = 0) (fun p => by simp only [face]; split; exacts [.inl rfl, .inr rfl]) (.inl rfl) i
 
 end Surface
 end LogicalQ

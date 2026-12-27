@@ -149,16 +149,35 @@ class Build(lark.Transformer):
     single = each
 
     def x(self, parts):
-        return "x", parts[1]
+        return {"x": parts[1]}
 
     def z(self, parts):
-        return "z", parts[1]
+        return {"z": parts[1]}
+
+    def end(self, parts):
+        return sign(parts[0])
+
+    sign = end
+
+    def size(self, parts):
+        n, k, *last = parts
+        return s.Size(n, k, *last[::-1])
+
+    def promise(self, parts):
+        assumed = parts[0] == "assume"
+        name, *more = parts[assumed:]
+        of = s.Name(str(name))
+        signs = s.PROMISES[of.text]
+        assert more[0] in tuple(signs) if signs else not more
+        return s.Promise(s.Binary(more[0], (of, more[1])) if more else of, assumed)
 
     def code(self, parts):
-        name, *more = parts
-        logical = {}
-        while isinstance(more[-1][0], str):
-            key, row = more.pop()
-            logical[key] = row
-        *given, size, checks = more
-        return s.CodeDef(str(name), tuple(t for row in given for t in row), size, checks, **logical)
+        name, *more, checks = parts
+        given = [p for p in more if isinstance(p, tuple)]
+        size, *claims = more[len(given) :]
+        logical = [c for c in claims if isinstance(c, dict)]
+        rows = {key: row for c in logical for key, row in c.items()}
+        assert len(rows) == len(logical) in (0, 2)
+        promises = tuple(c for c in claims if isinstance(c, s.Promise))
+        given = tuple(t for row in given for t in row)
+        return s.CodeDef(str(name), given, s.Claims(size, promises=promises, **rows), checks)

@@ -6,7 +6,7 @@ import Mathlib.Data.List.GetD
 
 Python writes down a code and, beside it, what makes its proof short:
 
-* for every check an error that only this check sees, so no check is a product of others;
+* for every independent check an error that only this check sees, and for the others, of which checks they are the product;
 * for the distance `d` one of two things.
   A table: what the checks see, and what then happens to the logical qubits.  An error on fewer than `d` qubits is the product of two
   errors on about half as many qubits.  If no check sees it, then the checks see the same for both halves.  So, if the table is right for
@@ -14,7 +14,7 @@ Python writes down a code and, beside it, what makes its proof short:
   Or copies: every logical operator in many ways, each one times some checks.  An error that changes the logical qubit anticommutes with
   all of these copies, so it touches each of them; and if one qubit can touch at most `m` copies, then it needs more than `d - 1` qubits.
 
-Nobody has to read this file.  It ends with `Sheet.valid`, which speaks only of things from `Code.lean`.  The functions that Lean computes
+Nobody has to read this file.  It ends with one rule for each promise, and these speak only of things from `Code.lean`.  The functions that Lean computes
 are written with recursors, because its kernel is twice as fast with them.
 -/
 namespace LogicalQ
@@ -236,11 +236,15 @@ def rows : List (Word n) := c.S ++ c.logical
 /-- Two lists: number `i` and number `j` anticommute exactly if `i = j`. -/
 def dual (a b : List (Word n)) : Bool := a.zipIdx.all fun p => b.zipIdx.all fun q => p.1.comm q.1 == (p.2 != q.2)
 
-/-- Everything but the distance.  `E`: for every check an error that only this check sees. -/
-def ok (E : List (Word n)) : Bool :=
-  decide (k ≤ n) && c.S.length == n - k && c.X.length == k && c.Z.length == k && E.length == n - k &&
-  c.rows.all Word.good && c.S.all (fun s => c.rows.all s.comm) && c.X.all (fun p => c.X.all p.comm) && c.Z.all (fun p => c.Z.all p.comm) &&
-  dual c.X c.Z && dual c.S E
+/-- The checks are observables and commute. -/
+def commutes : Bool := c.S.all Word.good && c.S.all fun s => c.S.all s.comm
+/-- `E`: for every check an error that only this check sees.  `P`: for every further check, of which checks it is the product. -/
+def counts (E : List (Word n)) (P : List ℕ) : Bool :=
+  decide (k ≤ n) && c.S.length == n - k && E.length == n - k && dual c.S E && c.T == P.map (.span c.S)
+/-- X̄ and Z̄ are the operators of `k` qubits. -/
+def pairs : Bool :=
+  c.X.length == k && c.Z.length == k && c.logical.all Word.good && c.S.all (fun s => c.logical.all s.comm) &&
+  c.X.all (fun p => c.X.all p.comm) && c.Z.all (fun p => c.Z.all p.comm) && dual c.X c.Z
 
 def xs : List ℕ := c.rows.map (·.x.toNat)
 def zs : List ℕ := c.rows.map (·.z.toNat)
@@ -346,10 +350,8 @@ theorem busy_places {w : Word n} {b : ℕ → ℕ} (h : ∀ q, b q ≠ 0 → w.x
     busy b n ≤ w.pauli.weight := by
   rw [weight_eq]; exact busy_le fun q k => by simpa only [places, Finset.mem_filter, Finset.mem_univ, true_and] using h q k
 
-theorem Far.any : c.Far 0 := fun _ h => absurd h (Nat.not_lt_zero _)
-
-/-- With one table for all errors. -/
-theorem Far.search {d : ℕ} (t : Tree) (h₁ h₂ : ℕ) (o : List (List ℕ)) (l : (d ≤ h₁ + h₂ + 1 : Bool) = true)
+/-- C-search: with one table for all errors. -/
+theorem C_search {d : ℕ} (t : Tree) (h₁ h₂ : ℕ) (o : List (List ℕ)) (l : (d ≤ h₁ + h₂ + 1 : Bool) = true)
     (f : table (n := n) t (2 ^ c.S.length) h₁ h₂ o c.errors = true) : c.Far d := by
   intro w hw hs p hp
   simp only [table, Bool.and_eq_true, beq_iff_eq] at f
@@ -365,8 +367,8 @@ theorem Far.search {d : ℕ} (t : Tree) (h₁ h₂ : ℕ) (o : List (List ℕ)) 
   obtain ⟨i, e⟩ := index_of (List.mem_append_right c.S hp)
   have := row i; rw [z, e, Nat.zero_testBit] at this; simpa using this.symm
 
-/-- Every check has only X or only Z.  So the X part and the Z part of an error are looked at one after the other. -/
-theorem Far.halves {d : ℕ} (tx tz : Tree) (h₁ h₂ : ℕ) (x z : List (List ℕ)) (l : (d ≤ h₁ + h₂ + 1 : Bool) = true)
+/-- C-halves: every check has only X or only Z.  So the X part and the Z part of an error are looked at one after the other. -/
+theorem C_halves {d : ℕ} (tx tz : Tree) (h₁ h₂ : ℕ) (x z : List (List ℕ)) (l : (d ≤ h₁ + h₂ + 1 : Bool) = true)
     (pure : (c.S.all fun s => s.x == 0 || s.z == 0) = true)
     (fx : table (n := n) tx (2 ^ c.S.length) h₁ h₂ x (fun q => [column c.zs q]) = true)
     (fz : table (n := n) tz (2 ^ c.S.length) h₁ h₂ z (fun q => [column c.xs q]) = true) : c.Far d := by
@@ -391,8 +393,8 @@ theorem Far.halves {d : ℕ} (tx tz : Tree) (h₁ h₂ : ℕ) (x z : List (List 
   rw [zx, e, Nat.zero_testBit] at a; rw [zz, e, Nat.zero_testBit] at b
   rw [Word.comm, meet_swap w.z, ← a, ← b]; rfl
 
-/-- With copies of every logical operator: for each copy, which checks are in the product.  No qubit touches more than `m` of them. -/
-theorem Far.cover {d : ℕ} (m : ℕ) (l : List (List ℕ))
+/-- C-copies: with copies of every logical operator: for each copy, which checks are in the product.  No qubit touches more than `m` of them. -/
+theorem C_copies {d : ℕ} (m : ℕ) (l : List (List ℕ))
     (f : (c.logical.length == l.length && (c.logical.zip l).all fun p => c.covered m d p.1 p.2) = true) : c.Far d := by
   intro w hw hs p hp
   rw [weight_eq] at hw
@@ -410,33 +412,127 @@ theorem Far.cover {d : ℕ} (m : ℕ) (l : List (List ℕ))
   have : (places w).card * m ≤ m * (d - 1) := by rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ (by omega)
   omega
 
-/-- A code that is written down has the parameters `⟦n, k, d⟧`. -/
-theorem valid (c : Sheet n k) (E : List (Word n)) (d : ℕ) (h : c.ok E = true) (f : c.Far d) : c.code.Is d := by
-  simp only [ok, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨kn, ls⟩, lx⟩, lz⟩, le⟩, good⟩, checks⟩, xx⟩, zz⟩, pair⟩, free⟩ := h
-  have s : ∀ i : Fin (n - k), c.S.getD i ⟨0, 0, 0⟩ ∈ c.S := fun i => mem (by rw [ls]; exact i.isLt)
-  have x : ∀ j : Fin k, c.X.getD j ⟨0, 0, 0⟩ ∈ c.X := fun j => mem (by rw [lx]; exact j.isLt)
-  have z : ∀ j : Fin k, c.Z.getD j ⟨0, 0, 0⟩ ∈ c.Z := fun j => mem (by rw [lz]; exact j.isLt)
-  have rs : ∀ {p}, p ∈ c.S → p ∈ c.rows := fun m => List.mem_append_left _ m
-  have rx : ∀ {p}, p ∈ c.X → p ∈ c.rows := fun m => List.mem_append_right _ (List.mem_append_left _ m)
-  have rz : ∀ {p}, p ∈ c.Z → p ∈ c.rows := fun m => List.mem_append_right _ (List.mem_append_right _ m)
-  constructor
-  · exact kn
-  · simp only [code, Word.pauli_good]; exact ⟨fun i => good _ (rs (s i)), fun j => good _ (rx (x j)), fun j => good _ (rz (z j))⟩
-  · intro i i'; simp only [code, Word.pauli_comm]; exact checks _ (s i) _ (rs (s i'))
-  · intro i j; simp only [code, Word.pauli_comm]; exact ⟨checks _ (s i) _ (rx (x j)), checks _ (s i) _ (rz (z j))⟩
-  · intro j j'; simp only [code, Word.pauli_comm]
-    refine ⟨xx _ (x j) _ (x j'), zz _ (z j) _ (z j'), ?_⟩
-    rw [dual_right pair (by rw [lx]; exact j.isLt) (by rw [lz]; exact j'.isLt), ne_eq, ne_eq, Fin.ext_iff]
-  · intro i; refine ⟨(E.getD i ⟨0, 0, 0⟩).pauli, fun i' => ?_⟩; simp only [code, Word.pauli_comm]
+/-! ## The rules -/
+
+theorem getD_all {l : List (Word n)} {p : Word n → Prop} (h : ∀ s ∈ l, p s) (o : p ⟨0, 0, 0⟩) (i : ℕ) : p (l.getD i ⟨0, 0, 0⟩) := by
+  by_cases k : i < l.length
+  · exact h _ (mem k)
+  · rwa [List.getD_eq_default _ _ (Nat.le_of_not_lt k)]
+theorem comm_none (e : Word n) : e.comm ⟨0, 0, 0⟩ = true := by rw [Word.comm_swap]; exact Word.comm_one e
+theorem good_none : (⟨0, 0, 0⟩ : Word n).good = true := by
+  have m : meet (0 : BitVec n) 0 = false := meet_none 0
+  simp only [Word.good, Word.mul, Word.one, m]; simp
+
+/-- C-commute: every check is an observable, and all pairs commute. -/
+theorem C_commute (h : c.commutes = true) : c.code.Commute := by
+  simp only [commutes, Bool.and_eq_true, List.all_eq_true] at h
+  refine ⟨fun i => ?_, fun i i' => ?_⟩ <;> simp only [code, Word.pauli_good, Word.pauli_comm]
+  · exact getD_all h.1 good_none i
+  · exact getD_all (fun s m => getD_all (h.2 s m) (comm_none s) i') (Word.comm_one _) i
+
+/-- C-count: `n - k` checks, and for each one an error that only this one sees. -/
+theorem C_count (E : List (Word n)) (P : List ℕ) (h : c.counts E P = true) : c.code.Count := by
+  simp only [counts, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨kn, ls⟩, le⟩, free⟩, more⟩ := h
+  refine ⟨kn, fun i => ⟨(E.getD i ⟨0, 0, 0⟩).pauli, fun i' => ?_⟩, fun t m => ?_⟩
+  · simp only [code, Word.pauli_comm]
     rw [dual_right free (by rw [ls]; exact i'.isLt) (by rw [le]; exact i.isLt), ne_eq, ne_eq, Fin.ext_iff]
-  · intro e w hs j
-    obtain ⟨e, rfl⟩ := Word.all e
-    simp only [code, Word.pauli_comm] at hs ⊢
-    have hs' : ∀ p ∈ c.S, p.comm e = true := by
-      intro p m; obtain ⟨i, l, rfl⟩ := List.getElem_of_mem m
-      have := hs ⟨i, by omega⟩; rwa [List.getD_eq_getElem _ _ l] at this
-    exact ⟨f e w hs' _ (List.mem_append_left _ (x j)), f e w hs' _ (List.mem_append_right _ (z j))⟩
+  · simp only [code, more, List.map_map, List.mem_map, Function.comp] at m
+    obtain ⟨a, _, rfl⟩ := m
+    have g : ∀ (l : List (Word n)) (a : ℕ), ∃ r : List (Fin l.length), (Word.span l a).pauli = (r.map fun i => l[i].pauli).foldr Pauli.mul .one := by
+      intro l; induction l with
+      | nil => exact fun _ => ⟨[], Word.pauli_one⟩
+      | cons s l ih =>
+        intro a; obtain ⟨r, e⟩ := ih (a / 2)
+        have e' : (Word.span l (a / 2)).pauli = ((r.map Fin.succ).map fun i : Fin (s :: l).length => (s :: l)[i].pauli).foldr Pauli.mul .one := by
+          rw [e]; congr 1
+          exact (List.map_map (g := fun i : Fin (s :: l).length => (s :: l)[i].pauli) (f := Fin.succ) (l := r)).symm
+        rw [Word.span]; split
+        · exact ⟨⟨0, Nat.succ_pos _⟩ :: r.map Fin.succ, by rw [Word.pauli_mul, e', List.map_cons, List.foldr_cons]; rfl⟩
+        · exact ⟨_, e'⟩
+    obtain ⟨r, e⟩ := g c.S a
+    refine ⟨r.map (Fin.cast ls), ?_⟩
+    rw [e, List.map_map]; congr 1; refine List.map_congr_left fun i _ => ?_
+    simp only [code, Function.comp, Fin.val_cast]; rw [List.getD_eq_getElem _ _ i.isLt]; rfl
+
+/-- C-logical: X̄ and Z̄ commute with the checks, and only X̄ and Z̄ of the same number anticommute. -/
+theorem C_logical (h : c.pairs = true) : c.code.Logical := by
+  simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨⟨lx, lz⟩, good⟩, checks⟩, xx⟩, zz⟩, pair⟩ := h
+  have x : ∀ {p}, p ∈ c.X → p ∈ c.logical := fun m => List.mem_append_left _ m
+  have z : ∀ {p}, p ∈ c.Z → p ∈ c.logical := fun m => List.mem_append_right _ m
+  refine ⟨fun j => ?_, fun i j => ?_, fun j j' => ?_⟩ <;> simp only [code, Word.pauli_good, Word.pauli_comm]
+  · exact ⟨getD_all (fun p m => good p (x m)) good_none j, getD_all (fun p m => good p (z m)) good_none j⟩
+  · exact ⟨getD_all (fun s m => getD_all (fun p q => checks s m p (x q)) (comm_none s) j) (Word.comm_one _) i,
+      getD_all (fun s m => getD_all (fun p q => checks s m p (z q)) (comm_none s) j) (Word.comm_one _) i⟩
+  · refine ⟨getD_all (fun p m => getD_all (xx p m) (comm_none p) j') (Word.comm_one _) j,
+      getD_all (fun p m => getD_all (zz p m) (comm_none p) j') (Word.comm_one _) j, ?_⟩
+    rw [dual_right pair (by rw [lx]; exact j.isLt) (by rw [lz]; exact j'.isLt), ne_eq, ne_eq, Fin.ext_iff]
+
+theorem seen {w : Word n} (l : (c.S.length ≤ n - k : Bool) = true) (h : ∀ i, (c.code.S i).comm w.pauli) : ∀ s ∈ c.S, s.comm w = true := by
+  intro p m; obtain ⟨i, q, rfl⟩ := List.getElem_of_mem m
+  have := h ⟨i, by have := of_decide_eq_true l; omega⟩
+  simp only [code, Word.pauli_comm] at this; rwa [List.getD_eq_getElem _ _ q] at this
+
+/-- C-distance: the distance is at least `d`, by C-search, C-halves or C-copies. -/
+theorem C_distance {d : ℕ} (l : (c.S.length ≤ n - k : Bool) = true) (f : c.Far d) : c.code.AtLeast d := by
+  intro e w hs j
+  obtain ⟨e, rfl⟩ := Word.all e
+  have hs := seen l hs
+  simp only [code, Word.pauli_comm]
+  exact ⟨getD_all (fun p m => f e w hs p (List.mem_append_left _ m)) (Word.comm_one _) j,
+    getD_all (fun p m => f e w hs p (List.mem_append_right _ m)) (Word.comm_one _) j⟩
+
+/-- On how many qubits is a word? -/
+def size (w : Word n) : ℕ := (List.finRange n).countP fun q : Fin n => w.x.toNat.testBit q || w.z.toNat.testBit q
+theorem size_eq (w : Word n) : w.pauli.weight = size w := by
+  rw [weight_eq, size, places, List.countP_eq_length_filter, ← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _)]
+  congr 1; ext q; simp
+
+/-- C-operator: the distance is at most `d`, because of the operator `e`, which anticommutes with X̄ or Z̄ number `j`. -/
+theorem C_operator {d : ℕ} (e : Word n) (j : ℕ)
+    (h : (decide (j < k) && decide (size e ≤ d) && c.S.all (·.comm e) && !((c.X.getD j ⟨0, 0, 0⟩).comm e && (c.Z.getD j ⟨0, 0, 0⟩).comm e)) = true) :
+    c.code.AtMost d := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨hj, w⟩, s⟩, l⟩ := h
+  refine ⟨e.pauli, by rw [size_eq]; exact w, fun i => ?_, ⟨j, hj⟩, ?_⟩ <;> simp only [code, Word.pauli_comm]
+  · exact getD_all s (Word.comm_one _) i
+  · rw [← Bool.and_eq_true, l]; exact Bool.false_ne_true
+
+theorem every_all {p : Pauli n → Prop} (h : ∀ s ∈ c.S ++ c.T, p s.pauli) (o : p (⟨0, 0, 0⟩ : Word n).pauli) : ∀ s ∈ c.code.every, p s := by
+  intro s m
+  rcases List.mem_append.1 m with m | m
+  · obtain ⟨i, rfl⟩ := (List.mem_ofFn ..).1 m
+    exact getD_all (p := fun w => p w.pauli) (fun s q => h s (List.mem_append_left _ q)) o i
+  · obtain ⟨w, q, rfl⟩ := List.mem_map.1 m; exact h w (List.mem_append_right _ q)
+
+/-- C-weight: count the qubits of every check. -/
+theorem C_weight {w : ℕ} (h : ((c.S ++ c.T).all fun s => decide (size s ≤ w)) = true) : c.code.Weight w := by
+  simp only [List.all_eq_true, decide_eq_true_eq] at h
+  refine every_all (fun s m => by rw [size_eq]; exact h s m) ?_
+  rw [size_eq]; simp [size]
+
+/-- C-CSS: every check has only X or only Z. -/
+theorem C_css (h : ((c.S ++ c.T).all fun s => s.z == 0 || s.x == 0) = true) : c.code.CSS := by
+  simp only [List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+  have z : (bits (0 : BitVec n)) = 0 := funext fun q => by simp [bits]
+  refine every_all (fun s m => (h s m).imp (fun e => ?_) fun e => ?_) (.inl z) <;> simp only [Word.pauli, e] <;> exact z
+
+/-- C-degree: count the checks on every qubit. -/
+theorem C_degree {w : ℕ} (l : (c.S.length = n - k : Bool) = true)
+    (h : ((List.finRange n).all fun q : Fin n => decide ((c.S ++ c.T).countP (fun s => s.x.toNat.testBit q || s.z.toNat.testBit q) ≤ w)) = true) :
+    c.code.Degree w := by
+  intro q
+  simp only [List.all_eq_true, decide_eq_true_eq] at h
+  have l := of_decide_eq_true l
+  have e : c.code.every = (c.S ++ c.T).map Word.pauli := by
+    rw [Code.every, List.map_append]; congr 1
+    refine List.ext_getElem (by simp [l]) fun i a b => ?_
+    simp only [List.getElem_ofFn, List.getElem_map, code]; rw [List.getD_eq_getElem]
+  rw [e, List.countP_map]
+  refine le_trans (le_of_eq (List.countP_congr fun s _ => ?_)) (h q (List.mem_finRange q))
+  simp only [Function.comp, Word.pauli, bits]
+  by_cases a : s.x.toNat.testBit q <;> by_cases b : s.z.toNat.testBit q <;> simp [a, b]
 
 end Sheet
 end LogicalQ

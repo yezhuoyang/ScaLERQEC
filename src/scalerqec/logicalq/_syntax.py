@@ -9,7 +9,8 @@
       Z(b)^x ; X(b)^z ;
       return b
 
-    code Repetition (n : ℕ) : ⟦n, 1⟧ ≔ ⟨Z[i]·Z[i + 1] | i ∈ {0..n − 2}⟩, X̄ ≔ ∏ i ∈ {0..n − 1}, X[i], Z̄ ≔ Z[0]
+    code Repetition (n : ℕ) ⊨ ⟦n, 1, 1⟧, X̄ = ∏ i ∈ {0..n − 1}, X[i], Z̄ = Z[0], weight ≤ 2 ≔
+      ⟨Z[i]·Z[i + 1] | i ∈ {0..n − 2}⟩
 
 Every sign can also be typed with a normal keyboard: ``|->`` is ↦, ``:=`` is ≔, and so on (`ASCII`).
 
@@ -19,26 +20,32 @@ A `Def` has parameters, results, flows (the specification) and a body, which is 
 follow from the text alone; `scalerqec.logicalq._meaning` knows it. ``str`` prints every part, and the
 printed text gives the same tree again.
 
-A `CodeDef` has parameters, the numbers n, k and d, and lists of Pauli operators: the checks, and the logical
-operators X̄ and Z̄. In a code, ``X[3]`` is X on the qubit 3, and ``XZZXI`` has one letter for each qubit.
+A `CodeDef` has parameters, `Claims` (the specification) and the checks. The claims are ⟦n, k, d⟧, the logical
+operators X̄ and Z̄, and promises such as ``weight ≤ 4``. In a code, ``X[3]`` is X on the qubit 3, and ``XZZXI``
+has one letter for each qubit.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TypeAlias
 
 from ..language.expressions import (
+    Binary,
     Expression,
     Expressions,
     Index,
     Name,
+    Promise,
     Range,
     Typed,
 )
 from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
+
+WIDE = 100
+"""A specification that is longer has a line for each of its parts."""
 
 # The tree
 
@@ -204,13 +211,20 @@ class Def(Node):
 
     @property
     def specification(self) -> str:
-        space = " " * (len(self.name) + 1)
-        return self.signature + "".join(
-            f"\n{space}{',' if i else '⊨'} {flow}" for i, flow in enumerate(self.flows)
-        )
+        return behind(self.name, self.signature, list(map(str, self.flows)), wide=0)
 
     def __str__(self) -> str:
         return f"def {self.specification} ≔\n{_indented(_steps(self.body))}"
+
+
+def behind(name: str, head: str, parts: Sequence[str], wide: int = WIDE) -> str:
+    """``head ⊨ part, part``. If this is too long, every part has its own line."""
+    line = f"{head} ⊨ {', '.join(parts)}"
+    if len(line) <= wide and "\n" not in line:
+        return line
+    space = " " * (len(name) + 1)
+    rows = [p.replace("\n", f"\n{space}  ") for p in parts]
+    return head + "".join(f"\n{space}{',' if i else '⊨'} {p}" for i, p in enumerate(rows))
 
 
 def _headed(of: Def | CodeDef) -> str:
@@ -231,31 +245,63 @@ class Each(Node):
 
 
 @dataclass(frozen=True)
+class Size(Node):
+    """``⟦n, k, d⟧``. `sign` is ≥ or ≤ if only one end of the distance is claimed."""
+
+    n: Expression
+    k: Expression
+    d: Expression | None = None
+    sign: str = ""
+
+    def __str__(self) -> str:
+        last = f"{self.sign} {self.d}".lstrip()
+        return f"⟦{self.n}, {self.k}{f', {last}' if self.d else ''}⟧"
+
+
+def row(bar: str, given: Sequence[Each]) -> str:
+    """``X̄ = P`` or ``X̄ = ⟨P, Q⟩``."""
+    one = len(given) == 1 and not given[0].over
+    return f"{bar} = {given[0] if one else '⟨' + ', '.join(map(str, given)) + '⟩'}"
+
+
+@dataclass(frozen=True)
+class Claims(Node):
+    """What stands behind ⊨ in a code. If X̄ and Z̄ are not there, they are chosen later.
+
+    A promise is ``distance ≥ 12``, with ≥, ≤ or =, or ``weight ≤ 4``, ``degree ≤ 4`` or ``CSS``.
+    """
+
+    size: Size
+    x: tuple[Each, ...] | None = None
+    z: tuple[Each, ...] | None = None
+    promises: tuple[Promise, ...] = ()
+
+    @property
+    def parts(self) -> list[str]:
+        logical = [row(bar, r) for bar, r in (("X̄", self.x), ("Z̄", self.z)) if r is not None]
+        return [str(self.size), *logical, *map(str, self.promises)]
+
+    def __str__(self) -> str:
+        return ", ".join(self.parts)
+
+
+@dataclass(frozen=True)
 class CodeDef(Node):
-    """A stabilizer code. If X̄ and Z̄ are not given, they are chosen later."""
+    """A stabilizer code."""
 
     name: str
     parameters: tuple[Typed, ...]
-    size: tuple[Expression, ...]  # n, k, and perhaps d
+    claims: Claims
     checks: tuple[Each, ...]
-    x: tuple[Each, ...] | None = None
-    z: tuple[Each, ...] | None = None
 
     @property
     def specification(self) -> str:
-        return f"{_headed(self)} : ⟦{', '.join(map(str, self.size))}⟧"
+        return behind(self.name, _headed(self), self.claims.parts)
 
     @property
     def body(self) -> str:
         between = ",\n " if any(e.over for e in self.checks) else ", "
-        parts = [f"⟨{between.join(map(str, self.checks))}⟩"]
-        for bar, given in zip(("X̄", "Z̄"), (self.x, self.z)):
-            if given is not None:
-                one = len(given) == 1 and not given[0].over
-                parts.append(
-                    f"{bar} ≔ {given[0] if one else '⟨' + ', '.join(map(str, given)) + '⟩'}"
-                )
-        return ",\n".join(parts)
+        return f"⟨{between.join(map(str, self.checks))}⟩"
 
     def __str__(self) -> str:
         return f"code {self.specification} ≔\n{_indented(self.body)}"
@@ -290,12 +336,16 @@ def operator(text: str) -> Expression:
     return found
 
 
-def numbers(text: str) -> tuple[Expression, ...]:
-    """Reads ``⟦n, k, d⟧``."""
+def claims(text: str) -> Claims:
+    """Reads ``⟦n, k, d⟧, weight ≤ 4``: what stands behind ⊨ in a code."""
     reader = _Reader(text)
-    found = reader.numbers()
-    reader.end("⟦n, k, d⟧")
+    found = reader.claims()
+    reader.end("the specification")
     return found
+
+
+PROMISES = {"distance": "≥≤=", "weight": "≤", "degree": "≤", "CSS": ""}
+"""What a code can promise, and with which signs."""
 
 
 class _Reader(Expressions):
@@ -324,35 +374,70 @@ class _Reader(Expressions):
     def code(self, place: Place) -> CodeDef:
         name = self.kind("word", "the name of the code")
         parameters = self.parameters()
-        self.need(":", "and ⟦n, k, d⟧")
-        size = self.numbers()
-        self.need("≔", "and the checks")
+        self.need("⊨", "and ⟦n, k, d⟧")
+        claimed = self.claims()
+        self.need("≔", "and the checks, or ',' and the next promise")
         checks = self.family()
+        if self.now.text not in ("def", "code", ""):
+            raise self.expected("the end of the code")
+        return CodeDef(name, parameters, claimed, checks, place=place)
+
+    def claims(self) -> Claims:
+        """``⟦n, k, d⟧, X̄ = P, Z̄ = Q, weight ≤ 4``."""
+        place, size = self.now.place, self.size()
         given: dict[str, tuple[Each, ...]] = {}
+        promises: list[Promise] = []
         while self.take(","):
-            bar = self.kind("bar", "X̄ or Z̄")
+            if self.now.kind != "bar":
+                promises.append(self.promised())
+                continue
+            bar = self.kind("bar", "")
             if bar == "Ȳ" or bar in given:
                 raise LanguageError("X̄ and Z̄ are given, each one once", self.all[self.at - 1].place)
-            self.need("≔", "and the logical operators")
+            self.need("=", "and the logical operators")
             given[bar] = self.family()
         if len(given) == 1:
             raise self.expected(f"',' and {'Z̄' if 'X̄' in given else 'X̄'}, too")
-        if self.now.text not in ("def", "code", ""):
-            raise self.expected("the end of the code")
-        return CodeDef(name, parameters, size, checks, given.get("X̄"), given.get("Z̄"), place=place)
+        return Claims(size, given.get("X̄"), given.get("Z̄"), tuple(promises), place=place)
 
-    def numbers(self) -> tuple[Expression, ...]:
-        """``⟦n, k, d⟧`` or ``⟦n, k⟧``."""
+    def size(self) -> Size:
+        """``⟦n, k, d⟧``, ``⟦n, k, ≥ d⟧``, ``⟦n, k, ≤ d⟧`` or ``⟦n, k⟧``."""
+        place = self.now.place
         if not self.take("⟦") and not (self.take("[") and self.take("[")):
             raise self.expected("⟦n, k, d⟧")
-        found = self.many(self.expression)
+        n, d, sign = self.expression(), None, ""
+        self.need(",", "and k: a code has two or three numbers, ⟦n, k⟧ or ⟦n, k, d⟧")
+        k = self.expression()
+        if self.take(","):
+            if self.now.text in ("≥", "≤"):
+                sign = self.now.text
+                self.at += 1
+            d = self.expression()
         if not self.take("⟧") and not (self.take("]") and self.take("]")):
             raise self.expected("'⟧' after the numbers")
-        if len(found) not in (2, 3):
+        return Size(n, k, d, sign, place=place)
+
+    def promised(self) -> Promise:
+        """``weight ≤ 4``, perhaps with ``assume`` before it."""
+        place, assumed = self.now.place, self.take("assume")
+        if self.now.text in ("⟦", "["):
             raise LanguageError(
-                "a code has two or three numbers: ⟦n, k⟧ or ⟦n, k, d⟧", self.now.place
+                "⟦n, k, d⟧ stands first, and n and k are never assumed. Of the distance it can be said: "
+                "⟦n, k⟧, assume distance ≥ d",
+                self.now.place,
             )
-        return found
+        there, word = self.now.place, self.now.text
+        if word not in PROMISES:
+            raise self.expected("a promise: distance ≥ d, weight ≤ w, degree ≤ w or CSS")
+        self.at += 1
+        of: Expression = Name(word, place=there)
+        if signs := PROMISES[word]:
+            sign = self.now.text
+            if sign not in tuple(signs):
+                raise self.expected(f"{' or '.join(signs)} and a number after {word}")
+            self.at += 1
+            of = Binary(sign, (of, self.expression(5)), place=there)
+        return Promise(of, assumed, place=place)
 
     def family(self) -> tuple[Each, ...]:
         """One operator, or ``⟨ ... ⟩``."""

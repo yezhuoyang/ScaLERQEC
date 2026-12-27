@@ -34,8 +34,8 @@ class Compiled:
         program: The circuit.
         qubits: The numbers of the returned qubits, by name.
         bits: The returned bits, by name, as conditions on the results of the circuit.
-        mark: Empty if the specification is proved. If not, it stands above the printed circuit, and
-            everything that is made of the circuit has to carry it.
+        mark: Empty if the specification is proved, and nothing is assumed. If not, it stands above the
+            printed circuit, and everything that is made of the circuit has to carry it.
     """
 
     name: str

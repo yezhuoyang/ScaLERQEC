@@ -17,6 +17,7 @@ from scalerqec.logicalq import (
     Surface,
     _algebra,
     _code,
+    _code_proof,
     _distance,
     _proof,
     code,
@@ -39,8 +40,16 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-def check(texts, folder):
-    """The names of the texts that Lean refuses. All go through one run, because it takes long to start."""
+def check(texts, folder, most=30):
+    """The names of the texts that Lean refuses. Many go through one run, because it takes long to start. But
+    Lean stops after 100 errors."""
+    names, wrong = list(texts), set()
+    for i in range(0, len(names), most):
+        wrong |= checked({name: texts[name] for name in names[i : i + most]}, folder)
+    return wrong
+
+
+def checked(texts, folder):
     modules = ("Text", "Loop", "Block", "library.Surface", "library.Iceberg")
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
@@ -72,22 +81,37 @@ def test_codes_and_programs_between_codes(folder):
         spoilt[name] = text
 
     sheets = [code(text) for text in (test_codes.FIVE, test_codes.STEANE, test_codes.FOUR)]
+    more = "⟦4, 2, 2⟧, degree ≤ 3, assume distance ≥ 2 ≔ ⟨XXXX, YYYY, ZZZZ⟩"
+    sheets.append(code(f"code More ⊨ {more}"))
     for number in range(8):
         n = rng.randrange(4, 8)
         k = rng.randrange(1, 3)
         checks = test_codes.random_code(rng, n, k, css=number % 2 == 0)
         size = f"{n}, {k}, {test_codes.lightest(test_codes.code_of(n, k, checks))}"
         rows = ", ".join(_code._plain(n, s) for s in checks)
-        sheets.append(code(f"code Random{number} : ⟦{size}⟧ ≔ ⟨{rows}⟩"))
+        weight = max(map(_algebra.weight, checks))
+        degree = max(sum(s.qubits >> q & 1 for s in checks) for q in range(n))
+        claims = f"⟦{size}⟧, weight ≤ {weight}, degree ≤ {degree}"
+        sheets.append(code(f"code Random{number} ⊨ {claims} ≔ ⟨{rows}⟩"))
     for c in sheets:
-        text, d = c.proof.lean, c.sheet.d
+        text, d = c.proof.lean, c.proof.evidence.d
         texts[c.title] = text
         kinds.add(type(c.proof.evidence))
-        larger = [
-            (rf"Is {d} :=", f"Is {d + 1} :="),
-            (rf"errors {d} ", f"errors {d + 1} "),
-        ]
+        larger = [(rf"AtLeast {d} :=", f"AtLeast {d + 1} :=")]
         false(f"{c.title}, larger", text, *larger)
+        for claim in c.claims:  # one less is wrong
+            if claim.sign == "≤":
+                word = {"distance": "AtMost"}.get(claim.what, claim.what.capitalize())
+                old, new = f"{word} {claim.value} :=", f"{word} {claim.value - 1} :="
+                false(f"{c.title}, {claim}, but less", text, (old, new))
+        nothing = f"C_operator {_proof.word(Word(), c.sheet.n)}"
+        false(f"{c.title}, no operator", text, (r"C_operator ⟨.*?⟩", nothing))
+        one = _proof.word(c.sheet.S[0], c.sheet.n)
+        other = _proof.word(_algebra.witnesses(c.sheet.S, c.sheet.n)[0], c.sheet.n)
+        false(f"{c.title}, another check", text, (re.escape(one), other))
+        if any(s.x and s.z for s in c.sheet.S):
+            css = "theorem css : sheet.code.CSS := sheet.C_css (by decide +kernel)\n#print axioms css\n"
+            false(f"{c.title}, CSS", text, (r"(?=#print axioms commute)", css))
         if isinstance(c.proof.evidence, _distance.Copies):
             one = r"(copies : .*? := \[\[)(0x\w+)"
             false(f"{c.title}, one copy more", text, *larger, (one, r"\g<1>\g<2>, \g<2>"))
@@ -100,7 +124,7 @@ def test_codes_and_programs_between_codes(folder):
             false(f"{c.title}, no table", text, (r"def table0 : Tree := .*", leaf))
             false(f"{c.title}, a column", text, (r"def columns0 (.*?)0x", r"def columns0 \g<1>0x1"))
         if len(c.sheet.S) > 1:
-            errors = _code._list(_algebra.witnesses(c.sheet.S, c.sheet.n)[::-1], c.sheet.n)
+            errors = _code_proof._list(_algebra.witnesses(c.sheet.S, c.sheet.n)[::-1], c.sheet.n)
             false(
                 f"{c.title}, errors",
                 text,
@@ -113,19 +137,25 @@ def test_codes_and_programs_between_codes(folder):
         if q.cases[0].given:
             other = (r"0b(\d*)(\d) \(by decide", lambda m: f"0b{m[1]}{1 - int(m[2])} (by decide")
             false(f"{name}, other checks", right, other)
+    text = texts["More"]
+    false("More, another sign", text, (r"T := \[⟨0", "T := [⟨2"))
+    false("More, another product", text, (r"errors \[0x\d+", "errors [0x0"))
     refused = check({**texts, **spoilt}, folder)
     assert refused == set(spoilt)
-    assert len(spoilt) > 45 and len(kinds) == 2
+    assert len(spoilt) > 90 and len(kinds) == 2
 
 
 def test_the_library_is_what_lean_has_proved(folder):
-    codes = [Surface(1), Surface(3), Surface(4), XZZX(2), XZZX(5), Iceberg(0), Iceberg(3)]
+    codes = [Surface(1), Surface(3), Surface(4), XZZX(2), XZZX(5), Iceberg(1), Iceberg(3)]
     texts = {c.name: c.proof.lean for c in [Surface, XZZX, Iceberg, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
-        text, d = texts[c.name], c.sheet.d
-        spoilt[f"{c.name}, larger"] = text.replace(f"Is {d} :=", f"Is {d + 1} :=")
+        text, d = texts[c.name], c.claims[0].value
+        spoilt[f"{c.name}, larger"] = text.replace(f"AtLeast {d} :=", f"AtLeast {d + 1} :=")
+        spoilt[f"{c.name}, smaller"] = text.replace(f"AtMost {d} :=", f"AtMost {d - 1} :=")
+        if c.title != "Iceberg":
+            spoilt[f"{c.name}, lighter"] = text.replace("Weight 4 :=", "Weight 3 :=")
         if c.sheet.S:
             other = _algebra.plain(c.sheet.S[0] * c.sheet.S[1])
             old, new = (_proof.word(p, c.sheet.n) for p in (c.sheet.S[0], other))

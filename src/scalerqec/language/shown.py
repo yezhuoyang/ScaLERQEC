@@ -38,7 +38,7 @@ _KEYWORDS = (
     *("match", "abort", "skip", "with", "assume", "by"),
 )
 _OPERATOR = r"(?P<pauli>(?<!\w)(?:[XYZ]\u0304|Ȳ|[IXYZ]+)(?!\w))"
-_STATUS = r"(?P<good>[✓○][^\n]*)|(?P<bad>[✗⚠][^\n]*)|(?P<note>--(?! [✓○✗⚠])[^\n]*|─+)"
+_STATUS = r"(?P<good>[✓○][^\n⚠]*)|(?P<bad>[✗⚠][^\n]*)|(?P<note>--(?! [✓○✗⚠])[^\n]*|─+)"
 _CODE = (
     rf"{_STATUS}|(?P<keyword>(?<!\w)(?:{'|'.join(_KEYWORDS)})(?!\w))|(?P<rule>(?<!\w)[A-Z]-[a-z]+)"
     rf"|{_OPERATOR}|(?P<brace>[{{}}⟨⟩⟦⟧])"

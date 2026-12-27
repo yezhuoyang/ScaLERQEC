@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs/language.md"
 NOTEBOOKS = [ROOT / "tutorials/basics/15_programs_with_proofs.ipynb"]
-SIZES = {"Surface": range(1, 10), "XZZX": range(1, 10), "Iceberg": range(6)}
+SIZES = {"Surface": range(1, 10), "XZZX": range(1, 10), "Iceberg": range(1, 6)}
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
@@ -44,7 +44,7 @@ def answers() -> dict[str, dict[str, str]]:
         if not answer or not answer.good:
             raise SystemExit(f"Lean does not accept\n{text}\n{answer and answer.text}")
         found[fingerprint(text)] = {k: getattr(answer, k) for k in ("lean", "rules", "day")}
-        print(len(found), re.findall(r"/-[-!] (.*)", text)[0], flush=True)
+        print(len(found), re.findall(r"/-[-!]\s*(.*)", text)[0], flush=True)
         return answer
 
     Library.ask = asked

@@ -17,7 +17,7 @@ from ._compiled import Compiled, compiled
 from ._lean import Proved
 from ._meaning import Meaning, meaning, pauli, recursion
 from ._review import review
-from ._syntax import Def, numbers, parse
+from ._syntax import Def, claims, parse
 from .library import LIBRARY
 
 
@@ -129,7 +129,10 @@ class Program(Numbered):
         if why and not unproved:
             self.proof.complete()
             raise Unproved(self.name, why)
-        return compiled(self.name, self.cases[0], "SPECIFICATION NOT PROVED" if why else "")
+        mark = "SPECIFICATION NOT PROVED" if why else ""
+        if assumed := self.proof.assumed:
+            mark += f"{'. ' * bool(mark)}ASSUMED{self.proof._why}: {listed(assumed)}"
+        return compiled(self.name, self.cases[0], mark)
 
     @property
     def text(self) -> str:
@@ -173,6 +176,13 @@ class Proof(Proved):
     def theorems(self) -> int:
         return len(self.derivations) + len(self.checks)
 
+    @property
+    def assumed(self) -> tuple[str, ...]:
+        codes = self.of.cases[0].codes
+        return tuple(f"{p} of {name}" for name, c in codes.items() for p in c.proof.assumed)
+
+    _why = ", but this proof does not use it"
+
     @cached_property
     def empty(self) -> bool:
         """Whether the program discards every shot. Then it meets every specification."""
@@ -195,7 +205,7 @@ class Proof(Proved):
         checks = [(name, d) for name, case in zip(names, self.checks) for d in case]
         return next(((name, d) for name, d in [*flows, *checks] if d.wrong), None)
 
-    @cached_property
+    @property
     def gap(self) -> str:
         made = self.of.cases[0]
         if not self.of.definition.flows and not made.wanted:
@@ -291,14 +301,14 @@ def code(text: str, **library: Any) -> Any:
 
     .. code-block:: python
 
-        five = code("code Five : ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩, X̄ ≔ XXXXX, Z̄ ≔ ZZZZZ")
+        five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
 
-        @code("⟦n, 1, n⟧")
-        def Repetition(n): ...
+        @code("⟦n², 1, n⟧, weight ≤ 4")
+        def Planar(n): ...
     """
     if text.strip().startswith(("⟦", "[")):
-        size = numbers(text)
-        return lambda build: Code(build, size)
+        claimed = claims(text)
+        return lambda build: Code(build, claimed)
     found = _read(text, library)
     if not isinstance(found, Code):
         raise TypeError(f"{found.title} is a program: program(...) reads programs")

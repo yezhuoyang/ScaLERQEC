@@ -47,7 +47,7 @@ ASCII = {
     "|minus>": "|−⟩",
     "|-⟩": "|−⟩",
 }
-"""The second spelling of every sign. ``|->`` is ↦, so the state |−⟩ is ``|minus>``."""
+"""The second spelling of every sign. ``|->`` is ↦, so ``|minus>`` is the state ``|−⟩``."""
 
 KETS = ("|0⟩", "|1⟩", "|+⟩", "|−⟩")
 BARS = ("X̄", "Ȳ", "Z̄")
@@ -59,6 +59,7 @@ WORDS = (
 """Words that cannot be names, in no language."""
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 DEEPEST = 100  # parentheses or blocks inside of each other
 
 T = TypeVar("T")

@@ -17,7 +17,8 @@ namespace LogicalQ
 #audit Circuit.SQRT_X_is Circuit.SQRT_X_DAG_is Circuit.SQRT_Y_is Circuit.SQRT_Y_DAG_is Circuit.C_XYZ_is Circuit.C_ZYX_is
 #audit Circuit.fix_is Circuit.prepare_is
 #audit Turn.meets Example.loop_right
-#audit Iceberg.valid Surface.valid Surface.xzzx_valid
-#audit Sheet.valid Sheet.Far.search Sheet.Far.halves Sheet.Far.cover
+#audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
+#audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
+#audit Sheet.C_weight Sheet.C_degree Sheet.C_css
 #audit Meets.on Meets.whole On.free On.certain
 end LogicalQ
