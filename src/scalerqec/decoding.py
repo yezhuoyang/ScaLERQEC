@@ -36,6 +36,7 @@ from .certified import (
     CertifiedByBasis,
     CertifiedCorrelated,
     CertifiedMatching,
+    CompiledBpOsd,
     CompiledDecoder,
     _OnProcessor,
 )
@@ -600,11 +601,10 @@ class Decoder:
             Matching: "PyMatching",
             Correlated: "PyMatching with correlations",
             CorrelatedByBasis: "PyMatching with correlations",
-            BpOsd: "BP+OSD",
         }
         self.name: str = (
             decoder.name
-            if isinstance(decoder, (Apart, _OnProcessor))
+            if isinstance(decoder, (Apart, _OnProcessor, BpOsd))
             else ours.get(type(decoder), type(decoder).__name__)
         )
         if hasattr(decoder, "compile_decoder_for_dem"):
@@ -849,7 +849,7 @@ class Decoder:
     def _run(self, det: np.ndarray) -> np.ndarray:
         """The predictions, and marks for the syndromes with which something is the matter."""
         silent = np.zeros(len(det), bool)
-        if isinstance(self._decoder, WrittenProgram):
+        if getattr(self._decoder, "can_fail", False):
             predicted, silent = self._decoder.attempt(det)
             self._mark("silent", det[silent])
         else:
@@ -927,10 +927,19 @@ class Decoder:
         """
         return (det ^ self._always[0]) & self._always[2] if self._always else det
 
+    @property
+    def why_silent(self) -> str:
+        """Why it may have no answer for a shot."""
+        return (
+            "belief propagation finds no errors for some shots, and nothing comes after it"
+            if isinstance(self._decoder, (BpOsd, CompiledBpOsd))
+            else "a limit in its text, such as `max`, may be too small"
+        )
+
     def silent(self, det: np.ndarray) -> np.ndarray:
         """Which of these syndromes have no answer, of those that have been decoded. The predictions
-        for them mean nothing, and these shots count as wrong. Only decoders from a text have such
-        syndromes (see `scalerqec.decoder_language`).
+        for them mean nothing, and these shots count as wrong. Only decoders from a text (see
+        `scalerqec.decoder_language`) and belief propagation alone have such syndromes.
         """
         return self._marked("silent", self._shown(det))
 

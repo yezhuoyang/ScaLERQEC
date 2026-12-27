@@ -277,6 +277,33 @@ gates, the last three starts have twenty. This halves the failures of [[288,12,1
 errors, which saves another third of the failures (68 instead of 108 of 3,000 at p = 0.0055) for 1.5 times the time. `BpOsd(circuit.detector_error_model(), iterations=...)` of
 `scalerqec.bp_osd` is a decoder with other numbers.
 
+**The BP+OSD of a publication.** With one number as `scale` there is one start, and `osd` names what follows belief propagation, as in the
+package `ldpc`:
+
+```python
+from functools import partial
+from scalerqec import BpOsd, SD6NoiseModel, codes, logical_error_rate
+
+circuit = SD6NoiseModel(0.003).apply(codes.bicycle_code("[[72,12,6]]").memory(6, detectors="Z"))
+usual = partial(BpOsd, schedule="parallel", scale=0, iterations=30)  # min-sum; scale=0: 1 - 2^-k in iteration k
+combinations = partial(usual, osd="osd_cs", order=40)  # one change: one error more, or two of the first 40
+exhaustive = partial(usual, osd="osd_e", order=10)  # the best of 2^10 changes
+plain = partial(usual, osd="osd_0")  # no change
+alone = partial(usual, osd=None)  # belief propagation alone
+print(logical_error_rate(circuit, decoder=combinations))
+```
+
+Belief propagation alone finds nothing for some shots, and these count as wrong. Bit for bit the answers are not those of `ldpc`, because this
+decoder computes with integers. On the same shots both fail equally often, up to chance. Failures with 30 iterations of min-sum in the
+parallel schedule, `BpOsd` and then `ldpc`:
+
+| Circuit | Shots | `osd_0` | `osd_cs` 7 | `osd_cs` 40 | `osd_e` 10 | `None` | the default search |
+|---|---|---|---|---|---|---|---|
+| [[72,12,6]], 6 rounds, SD6, 0.005 | 3,000 | 704, 686 | 550, 548 | 518, 519 | 684, 662 | 1,398, 1,389 | 532 |
+| surface code d = 5, 3 rounds, 0.01 | 10,000 | 287, 281 | 197, 198 | 187, 187 | 279, 275 | 1,880, 1,873 | 189 |
+
+With its six starts, the decoder `"bposd"` fails in 308 and 139 of these shots.
+
 Where matching works, it is the fastest. Surface code with d = 7, 7 rounds, SD6, p = 0.005:
 
 | | PyMatching | PyMatching with correlations | BP+OSD of this package | `Greedy`, in Python |

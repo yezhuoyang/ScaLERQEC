@@ -78,6 +78,10 @@ lightest one.
 3. *Search.* Every other column that is a combination of these can be flipped together with its combination. The best
    such change is made as long as one makes the solution lighter; if none does, the best pair among the 20 best changes.
 
+**The variants of publications.** `Osd` in `bposd.hpp` replaces the search: `kCombinations` makes one change at most, the best
+one, and takes pairs among the first columns in the order of the beliefs (OSD-CS). `kExhaustive` tries all sets of these
+columns (OSD-E, and OSD-0 with order 0). With `kNone`, a syndrome that BP does not explain has no answer.
+
 **Several starts.** If BP finds a solution in the first start, it counts. The other syndromes go through more starts, with
 other factors (0.6, 1, 0.8, 0.6, 1, 0.8) and with the checks in other orders, until three of them have found the lightest
 solution, or one that is as light and flips the same observables. The weight alone would not do: if all errors are equally

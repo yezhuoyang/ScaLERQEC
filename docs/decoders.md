@@ -27,7 +27,7 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 | `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total, explains, lightest` | 208 |
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total, explains, two_passes` | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | `total, explains, lightest` | 476 |
-| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"` | `total` | 2,763 |
+| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
 | `union_find()` | clusters that grow, with weights | `total, explains, steps ≤ 300·(g.edges + g.detectors + 10)²` | 763 |
 
 ## What a promise means
@@ -86,10 +86,12 @@ flip more than two detectors, as in quantum LDPC codes and color codes, `decoder
 
 | code | rounds | p | instructions per shot | time per shot |
 |---|---|---|---|---|
-| surface, d = 5 | 5 | 0.001 | 7,500 | 0.06 ms |
-| surface, d = 7 | 7 | 0.001 | 116,000 | 0.6 ms |
-| [[72,12,6]] | 2 | 0.001 | 1.0 million | 4 ms |
-| [[72,12,6]] | 6 | 0.0005 | 1.7 million | 9 ms |
+| surface, d = 5 | 5 | 0.001 | 6,900 | 0.06 ms |
+| surface, d = 7 | 7 | 0.001 | 97,000 | 0.4 ms |
+| [[72,12,6]] | 2 | 0.001 | 1.4 million | 4 ms |
+| [[72,12,6]] | 6 | 0.0005 | 0.7 million | 4 ms |
+
+A few shots with many errors take most of this time.
 
 `two_passes()` matches as `"correlated"` does, and `two_passes(by_basis=True)` as `"correlated_by_basis"` ([the difference](automatic.md#which-decoder)). PyMatching does not tell its rules, so that these are the right ones is tested: for surface codes
 with distance 3 to 17 both decoders gave the same answer in 99.97 % of the shots or more. The others are ties.

@@ -327,14 +327,6 @@ class Doubt(str):
     """A warning about single shots: the decoder had no answer, or one that breaks a promise."""
 
 
-def no_answer(decoder: str, which: str) -> Doubt:
-    """So nobody takes a decoder that was stopped for one that decides wrongly."""
-    return Doubt(
-        f"{decoder} had no answer for {which}, and these count as wrong: a limit in its text, "
-        "such as `max`, may be too small"
-    )
-
-
 def doubts(
     decoder: Decoder, counts: Mapping[str, int], which: str, share: str = ""
 ) -> tuple[Doubt, ...]:
@@ -350,7 +342,13 @@ def doubts(
     said = []
     if n := counts["silent"]:
         together = f" (together with {share})" if share else ""
-        said.append(no_answer(decoder.name, f"{n:,} {which}{together}"))
+        # so nobody takes a decoder that was stopped for one that decides wrongly
+        said.append(
+            Doubt(
+                f"{decoder.name} had no answer for {n:,} {which}{together}, and these count as wrong: "
+                f"{decoder.why_silent}"
+            )
+        )
     if n := counts["nothing"]:
         said.append(
             Doubt(

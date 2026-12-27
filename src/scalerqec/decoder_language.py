@@ -1034,6 +1034,8 @@ class WrittenProgram(CompiledDecoder):
         graph: The graph.
     """
 
+    can_fail = True
+
     def __init__(self, written: WrittenDecoder, graph: Graph):
         """Fill the memory of the program with the tables of the graph."""
         self.written, self.graph = written, graph
@@ -1059,16 +1061,6 @@ class WrittenProgram(CompiledDecoder):
 
     def __reduce__(self) -> tuple:
         return type(self), (self.written, self.graph)
-
-    def attempt(self, det: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """The predictions for packed syndromes, packed, and which of them have no answer. Their
-        predictions are zero.
-        """
-        predicted, verdict, steps = self._run(det, 1)
-        self.shots += len(det)
-        self.steps += int(steps.sum())
-        predicted[verdict != 0] = 0
-        return predicted, verdict != 0
 
 
 class HeraldedProgram(WrittenProgram):

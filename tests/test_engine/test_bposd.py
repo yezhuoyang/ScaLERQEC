@@ -23,7 +23,7 @@ import stim
 from bposd_oracle import Oracle
 
 from scalerqec import Decoder, SD6NoiseModel, SI1000NoiseModel, _engine
-from scalerqec.bp_osd import BpOsd, by_detectors
+from scalerqec.bp_osd import OSD, BpOsd, by_detectors
 from scalerqec.QEC import bicycle_code, hypergraph_product, logical_operators
 
 SCALE = (0.6, 1.0, 0.8, 0.6, 1.0, 0.8)
@@ -45,6 +45,7 @@ def build(
     order=20,
     further=0,
     parallel=False,
+    osd=0,
     avx2=True,
 ):
     """The engine's decoder for bool[detectors, errors]; flips: bool[observables, errors], by
@@ -66,6 +67,7 @@ def build(
         order,
         further,
         parallel,
+        osd,
         avx2,
     )
 
@@ -145,6 +147,94 @@ def test_the_same_corrections_as_the_oracle(seed, parallel):
             parallel=parallel,
             **random_options(rng),
         )
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize("osd", ["osd_cs", "osd_e", "osd_0"])
+@pytest.mark.parametrize("seed", range(12))
+def test_osd_as_in_publications_against_the_oracle(seed, osd, parallel):
+    rng = np.random.default_rng(seed)
+    for _ in range(4):
+        checks, p = random_problem(rng, int(rng.integers(1, 20)), int(rng.integers(1, 50)))
+        options = random_options(rng)
+        options["order"] = 0 if osd == "osd_0" else min(options["order"], 6)
+        fired = random_syndromes(rng, checks, 40)
+        n = checks.shape[1]
+        assert_like_the_oracle(
+            checks, np.eye(n, dtype=bool), p, fired, parallel=parallel, osd=OSD[osd], **options
+        )
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+def test_belief_propagation_alone(parallel):
+    """A shot has an answer if belief propagation explains it. `Decoder` counts the others as wrong."""
+    dem = model("color 3")
+    checks, flips, p = matrices(dem)
+    fired = seen(checks, np.random.default_rng(4).choice(len(p), (150, 9)))
+    options = dict(iterations=[6, 9], scale=[0, 0.8], order=0, parallel=parallel, osd=3)
+    found = Oracle(checks, flips, p, **options).corrections(fired)
+    silent = fired.any(axis=1) & ~found.any(axis=1)
+    alone = BpOsd(
+        dem,
+        iterations=[6, 9],
+        scale=[0, 0.8],
+        order=0,
+        osd=None,
+        schedule="parallel" if parallel else "serial",
+    )
+    predicted, none = alone.attempt(packed(fired))
+    assert 0 < silent.sum() < 150 and (none == silent).all()
+    np.testing.assert_array_equal(
+        np.unpackbits(predicted, axis=1, count=len(flips), bitorder="little"),
+        found @ flips.T.astype(int) % 2,
+    )
+    with pytest.raises(ValueError, match="osd=None finds no errors for some shots"):
+        alone.gap(fired)
+    first = int(np.flatnonzero(silent)[0])
+    with pytest.raises(ValueError, match=f"belief propagation finds no .* of shot {first}$"):
+        alone.decode_batch(fired)
+    decoder = Decoder(dem, functools.partial(BpOsd, iterations=[6, 9], scale=[0, 0.8], osd=None))
+    right = decoder(packed(fired))
+    wrong = decoder.failures(packed(fired), right)
+    np.testing.assert_array_equal(wrong, decoder.silent(packed(fired)))
+    assert 0 < wrong.sum() < 150
+
+
+def test_osd_is_that_of_ldpc():
+    """The same shots and settings as with the package ldpc 2: as many failures, up to chance. (The
+    engine rounds to 1/64, and equal beliefs have another order.)
+    """
+    ldpc, shots = pytest.importorskip("ldpc"), 800
+    circuit = stim.Circuit.generated(
+        "surface_code:rotated_memory_z",
+        distance=5,
+        rounds=3,
+        after_clifford_depolarization=0.015,
+        before_measure_flip_probability=0.015,
+    )
+    det, obs = circuit.compile_detector_sampler(seed=10).sample(shots, separate_observables=True)
+    dem = circuit.detector_error_model()
+    checks, flips, p = matrices(dem)
+    options = dict(max_iter=30, bp_method="minimum_sum", ms_scaling_factor=0)
+    failures = {}
+    for osd, order in (("osd_0", 0), ("osd_cs", 10), ("osd_e", 8), (None, 0)):
+        ours = BpOsd(dem, iterations=30, scale=0, schedule="parallel", osd=osd, order=order)
+        predicted, silent = ours.attempt(packed(det))
+        mine = silent | (np.unpackbits(predicted, axis=1, count=1, bitorder="little") != obs)[:, 0]
+        kind = ldpc.BpOsdDecoder if osd else ldpc.BpDecoder
+        more = dict(osd_method=osd, osd_order=order) if osd else {}
+        other = kind(checks.astype(np.uint8), error_channel=list(p), **options, **more)
+        theirs = np.array(
+            [
+                (flips @ other.decode(fired) % 2 != expected).any()
+                or osd is None
+                and not other.converge
+                for fired, expected in zip(det.astype(np.uint8), obs)
+            ]
+        )
+        assert abs(int(mine.sum()) - int(theirs.sum())) < 4 * max((mine ^ theirs).sum(), 9) ** 0.5
+        failures[osd] = int(mine.sum())
+    assert failures["osd_cs"] < failures["osd_0"] < failures[None]
 
 
 def test_a_larger_problem_against_the_oracle():
@@ -800,7 +890,7 @@ def test_the_model_as_the_engine_sees_it(monkeypatch):
         2,
         [0, 2, 6, 8],
         [0, 2, 0, 1, 3, 4, 2, 3],
-        [[3], [0.7], 5, ALL, False],
+        [[3], [0.7], 5, ALL, False, 0],
     )
     assert probability == [0.1, 0.5, pytest.approx(0.2 * 0.7 + 0.3 * 0.8)]
 
@@ -844,6 +934,10 @@ def test_bad_options(bad):
         ValueError, match="""schedule must be "serial" or "parallel", not 'flooding'"""
     ):
         BpOsd(model("color 3"), schedule="flooding")
+    with pytest.raises(ValueError, match="osd must be .search., .* or None, not 'e'"):
+        BpOsd(model("color 3"), osd="e")
+    with pytest.raises(ValueError, match="order must be at most 20"):
+        BpOsd(model("color 3"), osd="osd_e", order=21)
     with pytest.raises(
         ValueError,
         match="at least one iteration and one start|every start needs a number of iterations|the scale of the messages must be between 0 and 1",
