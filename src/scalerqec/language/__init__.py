@@ -17,7 +17,7 @@ they run. Programs and codes are in `scalerqec.logicalq`.
 """
 
 from . import clifford, rules
-from .checked import Checked, Numbered, Unproved, Written
+from .checked import Checked, Numbered, Unproved, Written, check_all
 from .expressions import Expressions, Promise
 from .lean import Library
 from .reader import ASCII, Reader
@@ -39,6 +39,7 @@ __all__ = [
     "Text",
     "Unproved",
     "Written",
+    "check_all",
     "clifford",
     "rules",
 ]
