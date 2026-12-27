@@ -214,12 +214,10 @@ class CorrelatedByBasis(Correlated):
 
 def certified_search() -> type:
     """`scalerqec.searched.CertifiedHypergraph`. It is only loaded if somebody asks for it."""
-    try:
-        from .searched import CertifiedHypergraph
-    except ImportError as error:
-        raise ValueError(
-            'the search for errors that flip more than two detectors needs the package numba: pip install "scalerqec[search]"'
-        ) from error
+    from .hypergraph import needs_numba
+    from .searched import CertifiedHypergraph
+
+    needs_numba("the search for errors that flip more than two detectors")
     return CertifiedHypergraph
 
 
@@ -1258,7 +1256,7 @@ class _SingleErrors:
     def __init__(self, model: stim.DetectorErrorModel):
         # not a slice: that of Stim 1.15 loses the tags
         errors = ERROR.findall("\n".join(map(str, islice(model.flattened(), SINGLE))))
-        errors = [(p, targets) for p, targets in errors if float(p)]  # the others never occur
+        errors = [e for e in errors if float(e[0])]  # the others never happen
         self.targets = [targets for _, targets in errors]
         self.rates = np.array([float(p) for p, _ in errors])
         self.det = np.zeros((len(errors), model.num_detectors), bool)

@@ -115,8 +115,12 @@ class Checks:
         """
         self.promises = tuple(promises)
         self._model, self._g = model, g
-        limits = [self._limit(p) for p in self.promises if p.name != "explains"]
-        self._most = min(limits, default=None)
+        others = [p for p in self.promises if p.name != "explains"]
+        if others:
+            from .hypergraph import needs_numba
+
+            needs_numba(f"checking the promise `{others[0]}` in every shot")
+        self._most = min(map(self._limit, others), default=None)
 
     def _limit(self, p: Promise) -> int:
         """What a correction may weigh more than the lightest one."""
