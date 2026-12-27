@@ -102,9 +102,14 @@ class Page:
         self.page = browser.new_page(viewport={"width": 1100, "height": 900})
         self.page.set_default_timeout(30_000)
         self.wrong = []
-        self.page.on("pageerror", lambda error: self.wrong.append(str(error)))
+        self.page.on("pageerror", self.goes_wrong)
         self.address = f"{address}/doc/tree/{name}.ipynb?token={TOKEN}"
         self.open()
+
+    def goes_wrong(self, error):
+        # JupyterLab 4.1 itself looks at a cell one frame after it was deleted
+        if "_cellToolbarOverlapsContents" not in (error.stack or ""):
+            self.wrong.append(str(error))
 
     def open(self):
         self.page.goto(self.address)
