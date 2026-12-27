@@ -270,7 +270,7 @@ def test_sinter_gets_a_number_of_shots_that_does_not_depend_on_its_result(
     def collect(*, tasks, max_shots, **_):
         asked.append(max_shots)
         return [
-            SimpleNamespace(errors=int(rng.binomial(max_shots, exact)), shots=max_shots)
+            SimpleNamespace(errors=int(rng.binomial(max_shots, exact)), shots=max_shots, discards=0)
             for _ in tasks
         ]
 

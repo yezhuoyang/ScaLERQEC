@@ -9,6 +9,7 @@ without this if the decoder is asked only at the end.
 
 from __future__ import annotations
 
+from collections import Counter
 from copy import copy
 from functools import reduce
 from operator import xor
@@ -109,9 +110,19 @@ class Verdict:
 class Judges:
     """The decoders of a program that runs them itself."""
 
-    def __init__(self, noise: Any, decoder: Any, *, clean: bool = False):
-        """`clean`: only for shots without faults, which show whether detectors are certain."""
+    def __init__(
+        self,
+        noise: Any,
+        decoder: Any,
+        *,
+        clean: bool = False,
+        counts: Counter[str] | None = None,
+    ):
+        """`clean`: only for shots without faults, which show whether detectors are certain. `counts` is
+        for all of the decoders, see `Decoder.counts`.
+        """
         self.noise, self.decoder, self.clean = noise, decoder, clean
+        self.counts: Counter[str] = Counter() if counts is None else counts
         self.found: dict[Any, Verdict] = {}
 
     def of(self, trail: Trail, s: int | None = None, decoder: Any = None) -> Verdict:
@@ -125,7 +136,7 @@ class Judges:
             here = copy(trail)
             if middle := s is not None:
                 here.observables = {0: s}
-            judge = Judge(here, decoder or self.decoder, middle=middle)
+            judge = Judge(here, decoder or self.decoder, middle=middle, counts=self.counts)
             self.found[key] = Verdict(judge, middle, self.clean)
         return self.found[key]
 

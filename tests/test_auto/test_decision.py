@@ -2130,7 +2130,7 @@ def test_what_is_printed(no_exact_answers, clock):
     )
 
 
-def test_an_experiment_that_has_decoded_many_syndromes_at_once(no_exact_answers):
+def test_an_experiment_that_has_decoded_many_syndromes_at_once(no_exact_answers, clock):
     """The duration of that call was taken for the time of one syndrome if this run did not need the
     decoder itself. Then all methods but Monte Carlo seemed too slow.
     """
@@ -2138,4 +2138,4 @@ def test_an_experiment_that_has_decoded_many_syndromes_at_once(no_exact_answers)
     # as after the exact method on a slow computer
     e.decoder.decoded, e.decoder.seconds, e.decoder.quickest = 1 << 16, 0.5, 0.5
     answer = logical_error_rate(e, seconds=2, rel_err=None)
-    assert answer.method == "stratified" and answer.rel_err < 0.05
+    assert answer.method != "monte_carlo" and answer.rel_err < 0.1

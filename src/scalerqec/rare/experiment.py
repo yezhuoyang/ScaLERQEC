@@ -13,21 +13,21 @@ from __future__ import annotations
 
 import itertools
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from functools import cached_property
-from typing import Any
+from functools import cached_property, wraps
+from typing import Any, TypeVar, cast
 
 import numpy as np
 
 from .. import _engine
-from ..decoding import Decoder
+from ..decoding import MARKS, Decoder
 from ..postselection import resolved
 from ..sampling import CircuitLike, FaultModel, circuit_text
 from . import workers as processes
-from .estimate import Estimate
+from .estimate import Doubt, Estimate, doubts
 
 # what the methods keep with an experiment. It belongs to this one, not to its variants with other
 # rates
@@ -299,7 +299,9 @@ class Experiment:
         """
         rows = self._nonzero_rows(shots, seed, first, threads)
         quiet = shots - len(rows)
-        fails, stays = self._quiet if quiet else (False, False)
+        fails, stays, marks = self._quiet if quiet else (False, False, ())
+        if marks:  # such as no answer for a shot without detection events
+            self.decoder.counts.update(dict.fromkeys(("shots", *marks), quiet))
         failed, kept = self._verdicts(rows, may_guess=True)
         return int(failed.sum()) + quiet * fails, int(kept.sum()) + quiet * stays
 
@@ -325,13 +327,24 @@ class Experiment:
         return not any(discards(self._split(row)[0])[0] for discards in self._conditions)
 
     @cached_property
-    def _quiet(self) -> tuple[bool, bool]:
-        """The verdict if nothing happened.
+    def _quiet(self) -> tuple[bool, bool, tuple[str, ...]]:
+        """The verdict if nothing happened, and what is the matter with the answer of the decoder then:
+        some of the `MARKS`.
 
         There are no such shots if an error is certain, and the decoder may refuse to explain one.
         """
+        decoder = self.decoder
+        before = decoder.counts.copy()
         failed, kept = self._verdicts(np.zeros((1, self.words), np.uint64))
-        return bool(failed[0]), bool(kept[0])
+        marks = tuple(mark for mark in MARKS if decoder.counts[mark] > before[mark])
+        decoder.counts.clear()
+        decoder.counts.update(before)  # it is no shot
+        return bool(failed[0]), bool(kept[0]), marks
+
+    def _counted(self, before: Counter[str]) -> tuple[Counter[str], str]:
+        """What the decoder has counted since then, and of what."""
+        counts = self.decoder.counts - before
+        return counts, f"of the {counts['shots']:,} shots that it had to decode"
 
     @property
     def chunk_shots(self) -> int:
@@ -448,8 +461,9 @@ class Experiment:
 
         if self.workers <= 1:
             while not late() and (job := next(jobs, None)) is not None:
-                result, seconds = _timed(self, function, job)
-                count(seconds)
+                start = time.perf_counter()
+                result = function(self, *job)
+                count(time.perf_counter() - start)
                 yield result
             return
         pool = self._workers()
@@ -463,8 +477,9 @@ class Experiment:
                     running.append(pool.submit(processes.run, _run, function, job))
                 if not running:
                     return
-                result, seconds = running.popleft().result()
+                result, seconds, counts = running.popleft().result()
                 count(seconds)
+                self.decoder.counts.update(counts)
                 yield result
         except BrokenProcessPool:
             self.close()
@@ -574,13 +589,31 @@ def _set_up(experiment: Experiment) -> None:
     _experiment = experiment
 
 
-def _run(function: Callable, job: tuple) -> tuple[Any, float]:
-    return _timed(_experiment, function, job)
+def _run(function: Callable, job: tuple) -> tuple[Any, float, Counter[str]]:
+    """A result, the seconds that it took, and the counts of the decoder for these shots."""
+    decoder, start = _experiment.decoder, time.perf_counter()
+    before = decoder.counts.copy()
+    result = function(_experiment, *job)
+    return result, time.perf_counter() - start, decoder.counts - before
 
 
-def _timed(experiment: Experiment, function: Callable, job: tuple) -> tuple[Any, float]:
-    start = time.perf_counter()
-    return function(experiment, *job), time.perf_counter() - start
+Method = TypeVar("Method", bound=Callable[..., Estimate])
+
+
+def tells_doubts(method: Method) -> Method:
+    """A method that also says for how many shots the decoder had no answer or broke a promise."""
+
+    @wraps(method)
+    def told(experiment: Experiment, *args: Any, **options: Any) -> Estimate:
+        decoder = experiment.decoder
+        before = decoder.counts.copy()
+        result = method(experiment, *args, **options)
+        if said := doubts(decoder, *experiment._counted(before)):
+            for e in {id(e): e for e in (result, *result.curve)}.values():
+                e.warnings = (*(w for w in e.warnings if not isinstance(w, Doubt)), *said)
+        return result
+
+    return cast(Method, told)
 
 
 def random_words(seeds: np.ndarray, j: int) -> np.ndarray:

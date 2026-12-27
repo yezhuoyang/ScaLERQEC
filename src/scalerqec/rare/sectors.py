@@ -36,7 +36,7 @@ import numpy as np
 from .. import _engine
 from ..QEC.tracking import relations as _relations
 from .estimate import NOTHING_SEEN, Estimate, Share, divide, gamma_interval, sensible
-from .experiment import Experiment
+from .experiment import Experiment, tells_doubts
 from .orders import MOST, Plan, plan
 from .strata import TooLittleTime, imprecise
 
@@ -574,6 +574,7 @@ def suits(experiment: Experiment) -> bool:
     )
 
 
+@tells_doubts
 def sectors(
     experiment: Experiment,
     *,

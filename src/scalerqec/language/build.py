@@ -1,0 +1,187 @@
+"""Compiles the rules in Lean that a package from pip brings along: ``scalerqec lean``.
+
+Whoever writes a program of his own has no record of its proof, so Lean has to check it on this computer. For this, Lean has to be
+here, and the rules have to be compiled once. Nothing of this happens by itself: :func:`state` says what is here and what is
+missing, and :func:`build` compiles.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .lean import Library, builds, tool
+
+INSTALL = "https://lean-lang.org/install"
+OFF = "the variable SCALERQEC_LEAN is 'off', so Lean is never asked"
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What is known about compiling the rules of a library.
+
+    Attributes:
+        library: The rules.
+        disk: How much room the compiled rules take, in MB.
+        minutes: How long it takes on a usual computer.
+        download: What Lake downloads besides Lean itself, in words, or "".
+    """
+
+    library: Library
+    disk: int
+    minutes: int
+    download: str = ""
+
+
+@dataclass(frozen=True)
+class State:
+    """What is here of the rules of one library.
+
+    Attributes:
+        name: What to write after ``--build``.
+        library: The library in Lean.
+        lean: The version of Lean that it needs.
+        ready: Whether Lean can use it.
+        place: Its folder: where it is, or where it will be.
+        size: How many MB it takes there.
+        note: What is missing, and how long it would take.
+    """
+
+    name: str
+    library: str
+    lean: str
+    ready: bool
+    place: str
+    size: int
+    note: str
+
+
+def kinds() -> dict[str, Kind]:
+    """The libraries that this package can compile, by the names of the command."""
+    from ..specified import RULES as decoders
+
+    return {"decoders": Kind(decoders, disk=90, minutes=8)}
+
+
+def toolchain(library: Library) -> str:
+    """The version of Lean that a library needs, as its installer names it: ``leanprover/lean4:v4.33.1``."""
+    return library.texts["lean-toolchain"].decode().strip()
+
+
+def has_lean(needed: str) -> bool:
+    """Whether the installer of Lean, elan, has this version already."""
+    home = Path(os.environ.get("ELAN_HOME", Path.home() / ".elan"))
+    return (home / "toolchains" / needed.replace("/", "--").replace(":", "---")).exists()
+
+
+def size(folder: Path) -> int:
+    """How many MB are in a folder."""
+    return round(sum(p.stat().st_size for p in folder.rglob("*") if p.is_file()) / 1e6)
+
+
+def plan(kind: Kind) -> str:
+    """What :func:`build` would download, how much room it takes, and how long, in one sentence."""
+    needed = toolchain(kind.library)
+    parts = [kind.download] * bool(kind.download)
+    if not has_lean(needed):
+        parts.insert(0, f"Lean {needed.split(':v')[-1]} (about 600 MB, 3 GB on the disk)")
+    first = f"It downloads {' and '.join(parts)}. " if parts else "It downloads nothing. "
+    return f"{first}The compiled rules take about {kind.disk} MB, and this about {kind.minutes} minutes"
+
+
+def state(name: str) -> State:
+    """What is here of the rules of this name."""
+    kind = kinds()[name]
+    library = kind.library
+    found = library.find()
+    place = found.project if found else library.place
+    note = ""
+    if os.environ.get("SCALERQEC_LEAN") == "off":
+        note = OFF
+    elif not found:
+        note = f"not compiled: scalerqec lean --build {name}. {plan(kind)}"
+    needed = toolchain(library).split(":v")[-1]
+    taken = size(place) if place.exists() else 0
+    return State(name, library.name, needed, found is not None, str(place), taken, note)
+
+
+def report() -> dict[str, object]:
+    """What is here, for all libraries, and what is left of other versions of this package."""
+    used = {kind.library.place for kind in kinds().values()}
+    folder = builds()
+    old = [str(p) for p in folder.iterdir() if p not in used] if folder.exists() else []
+    states = [asdict(state(name)) for name in kinds()]
+    return {"lean": tool("lean"), "libraries": states, "old": sorted(old)}
+
+
+def shown(report: dict[str, object]) -> str:
+    """The report as text."""
+    lines = [f"Lean: {report['lean'] or f'not found. Install it from {INSTALL}'}"]
+    libraries: list[dict[str, object]] = report["libraries"]  # type: ignore[assignment]
+    for s in libraries:
+        about = f"compiled, {s['size']} MB in {s['place']}" if s["ready"] else s["note"]
+        lines.append(f"{s['name']} ({s['library']}, Lean {s['lean']}): {about}")
+    old: list[str] = report["old"]  # type: ignore[assignment]
+    if old:
+        lines += [
+            "From other versions of this package. They can be deleted:",
+            *(f"  {p}" for p in old),
+        ]
+    return "\n".join(lines)
+
+
+def build(name: str, tell: Callable[[str], None] = print) -> Path:
+    """Compiles the rules of this name, if they are not compiled yet.
+
+    Args:
+        name: One of `kinds`.
+        tell: Gets the plan before anything happens, and then what Lake says.
+
+    Returns:
+        The folder.
+
+    Raises:
+        ValueError: if there is no such library, or if Lean is not installed.
+        ChildProcessError: if it does not compile.
+    """
+    if name not in kinds():
+        raise ValueError(f"there are no rules {name!r}: the names are {', '.join(kinds())}")
+    if os.environ.get("SCALERQEC_LEAN") == "off":
+        raise ValueError(f"{OFF}: unset it to compile the rules")
+    kind = kinds()[name]
+    library = kind.library
+    if found := library.find():
+        tell(f"The rules for {name} are compiled already, in {found.project}")
+        return found.project
+    lake = tool("lake")
+    if lake is None:
+        raise ValueError(
+            f"there is no Lean on this computer. Install elan, which brings Lean, from {INSTALL}, and run this again"
+        )
+    folder = library.place
+    tell(f"Compiling the rules for {name} in {folder}. {plan(kind)}")
+    for file, text in library.texts.items():
+        to = folder / file
+        to.parent.mkdir(parents=True, exist_ok=True)
+        if not to.exists() or to.read_bytes() != text:
+            to.write_bytes(text)
+    with subprocess.Popen(
+        [lake, "build", library.name],
+        cwd=folder,
+        env={**os.environ, "ELAN_TOOLCHAIN": toolchain(library)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+    ) as running:
+        assert running.stdout
+        for line in running.stdout:
+            tell(line.rstrip())
+    if running.returncode:
+        raise ChildProcessError(
+            f"the rules for {name} are not compiled, see above. What is done stays in {folder}, and the same command goes on there"
+        )
+    return folder

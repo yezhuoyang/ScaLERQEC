@@ -16,12 +16,13 @@ are positive, and so the result is right to about 1e-13 of its value, however sm
 from __future__ import annotations
 
 import time
+from collections import Counter
 from collections.abc import Iterator
 
 import numpy as np
 
 from .elimination import Clock, Elimination, only_sums
-from .estimate import Estimate, sensible
+from .estimate import Estimate, doubts, sensible
 from .experiment import Experiment
 
 BLOCK = 1 << 15  # characters that `f` treats at a time
@@ -102,8 +103,10 @@ class Exact:
                 basis.append(column)
                 possible |= possible[syndromes ^ np.uint64(column)]
         predicted, kept = np.zeros(1 << detectors, np.uint64), np.zeros(1 << detectors, bool)
-        asked = []
-        for block in self._clock.blocks(np.flatnonzero(possible), 1 << 16):
+        silent = np.zeros(1 << detectors, bool)  # where the decoder has no answer
+        possible = np.flatnonzero(possible)
+        asked, self._marks = [], Counter[str]()
+        for block in self._clock.blocks(possible, 1 << 16):
             bits = np.zeros((len(block), table.detectors), np.uint8)
             bits[:, seen] = block[:, None] >> np.arange(detectors) & 1
             det = np.packbits(bits, axis=1, bitorder="little")
@@ -115,6 +118,8 @@ class Exact:
                 np.uint64(1) << np.arange(table.observables, dtype=np.uint64)
             )
             kept[block] = experiment._passes(det)
+            silent[block] = experiment.decoder.silent(shown)
+            self._marks.update(experiment.decoder.marks(shown))
         experiment.decoder.confirm(*max(asked, key=lambda pair: len(pair[0])), doubt)
         syndrome = self._x & np.uint64((1 << detectors) - 1)
         wrong, checks = (
@@ -122,7 +127,8 @@ class Exact:
             np.uint64(sum(1 << int(x[1:]) for x in experiment.postselect if isinstance(x, str))),
         )
         accepted, wrong = kept[syndrome] & (wrong & checks == 0), wrong & ~checks != 0
-        self._lost = wrong & accepted
+        self._lost = (wrong | silent[syndrome]) & accepted
+        self._unanswered, self._possible = silent[syndrome] & accepted, len(possible)
         self._failing = _walsh(self._lost.astype(float)) * fixed / len(fixed)
         self._accepted = (
             _walsh(accepted.astype(float)) * fixed / len(fixed) if experiment.postselect else None
@@ -144,6 +150,16 @@ class Exact:
     def acceptance(self, scale: float = 1.0) -> float:
         """Probability that a shot survives post-selection."""
         return 1.0 if self._accepted is None else float(self._accepted @ self._characters(scale))
+
+    def warnings(self) -> tuple[str, ...]:
+        """For how many syndromes the decoder has no answer or breaks a promise, if there are any."""
+        p = 0.0
+        if self._unanswered.any():
+            p = float(self._chances(1.0)[self._unanswered].sum()) / self.acceptance()
+        which = f"of the {self._possible:,} syndromes that can occur"
+        return doubts(
+            self._experiment.decoder, self._marks, which, f"probability {p:.2g} at noise scale 1"
+        )
 
     def ler(self, scale: float = 1.0) -> float:
         """The logical error rate of the kept shots when all rates are multiplied by `scale`."""
@@ -224,6 +240,7 @@ def exact(experiment: Experiment, *, seconds: float | None = None) -> Estimate:
         0.0,
         decodes=experiment.decoder.decoded - before,
         seconds=time.perf_counter() - start,
+        warnings=referee.warnings(),
         details=details,
     )
 

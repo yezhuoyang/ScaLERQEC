@@ -60,7 +60,7 @@ from scipy.special import stdtrit
 
 from .classes import by_classes, far_rarer, needed
 from .estimate import Estimate, divide, gamma_interval, poisson_weights
-from .experiment import Draws, Experiment
+from .experiment import Draws, Experiment, tells_doubts
 from .ladder import USUAL, resample
 from .strata import (
     Run,
@@ -101,6 +101,7 @@ SPARE = 1.1  # so many times the shots that should be enough are drawn at the fi
 EVENTS = 5_000_000  # in memory at a time: 100 MB
 
 
+@tells_doubts
 @by_classes
 def splitting(
     experiment: Experiment,

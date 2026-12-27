@@ -19,6 +19,7 @@
 #include <thread>
 
 #include "bposd.hpp"
+#include "checked.hpp"
 #include "compile.hpp"
 #include "leakage.hpp"
 #include "mixer.hpp"
@@ -809,10 +810,102 @@ void exercise_sector_sum() {
     require_refusal([&] { SectorSum(steps, still, rows); }, "does not exist");
 }
 
+// A small graph, for which all sets of edges can be tried.
+struct SmallGraph {
+    uint32_t detectors = static_cast<uint32_t>(1 + below(6));
+    std::vector<uint32_t> from, to, weight, flips;
+
+    SmallGraph() {
+        for (size_t i = 0, n = 1 + below(10); i < n; i++) {
+            from.push_back(static_cast<uint32_t>(below(detectors)));
+            to.push_back(static_cast<uint32_t>(below(detectors + 1)));
+            weight.push_back(static_cast<uint32_t>(1 + below(i % 3 ? 5 : 1000)));
+            flips.push_back(static_cast<uint32_t>(below(4)));
+            if (from.back() == to.back()) to.back() = detectors;
+        }
+    }
+    // The detectors that a set of edges flips, and what it weighs.
+    std::pair<uint32_t, uint64_t> flipped(uint64_t edges) const {
+        uint32_t fired = 0;
+        uint64_t sum = 0;
+        for (size_t e = 0; e < from.size(); e++) {
+            if (!(edges >> e & 1)) continue;
+            fired ^= 1u << from[e] ^ (to[e] < detectors ? 1u << to[e] : 0);
+            sum += weight[e];
+        }
+        return {fired, sum};
+    }
+    MatchingGraph graph() const { return {detectors, 2, from, to, weight, flips}; }
+};
+
+// The errors have minimum weight, and the hills prove it. The same working memory is used for all syndromes.
+void exercise_matching() {
+    const SmallGraph small;
+    std::vector<int64_t> twice;
+    for (uint32_t w : small.weight) twice.push_back(2 * int64_t{w});
+    std::vector<uint64_t> least(size_t{1} << small.detectors, UINT64_MAX);
+    for (uint64_t edges = 0; edges < uint64_t{1} << small.from.size(); edges++) {
+        const auto [fired, sum] = small.flipped(edges);
+        least[fired] = std::min(least[fired], sum);
+    }
+    const Matching matching(small.detectors, small.from, small.to, twice);
+    Matching::Work work(matching);
+    Matching::Answer answer;
+    for (size_t k = 0; k < 2 * least.size(); k++) {
+        const auto s = static_cast<uint32_t>(k < least.size() ? k : below(least.size()));
+        std::vector<uint32_t> fired;
+        for (uint32_t d = 0; d < small.detectors; d++) if (s >> d & 1) fired.push_back(d);
+        matching.solve(fired, work, answer);
+        require(answer.solved == (least[s] != UINT64_MAX), "matching: whether there is an explanation");
+        if (!answer.solved) continue;
+        uint64_t edges = 0;
+        for (uint32_t e : answer.edges) edges ^= uint64_t{1} << e;
+        const auto [explained, sum] = small.flipped(edges);
+        int64_t tops = 0;
+        for (int64_t top : answer.top) tops += top;
+        require(explained == s && sum == least[s], "matching: not the lightest errors");
+        require(tops == 2 * static_cast<int64_t>(sum), "matching: the hills prove another weight");
+        require(answer.start.size() == answer.top.size() + 1 && answer.start.back() == answer.place.size() && answer.place.size() == answer.height.size(),
+                "matching: hills without their detectors");
+    }
+}
+
+// Whatever the code is, a program reaches nothing but its memory, and it ends at the limit.
+void exercise_processor() {
+    std::vector<uint32_t> code(1 + below(40)), memory(below(64));
+    for (uint32_t& word : code) {
+        const uint32_t opcodes[] = {0x33, 0x13, 0x37, 0x03, 0x23, 0x63, 0x6f, 0x73};
+        word = (static_cast<uint32_t>(rng()) & ~0x7fu) | opcodes[below(8)];
+        if (below(2)) word &= 0x01fff07f;  // with a small constant, or an instruction that exists
+    }
+    for (uint32_t& word : memory) word = static_cast<uint32_t>(below(300));
+    require(Processor(code).run(memory, 5000).steps <= 5000, "processor: more instructions than the limit");
+}
+
+// The program accepts every proposal. The real one is tested in Python, where its text is.
+void exercise_checked_matching() {
+    const SmallGraph small;
+    const std::vector<uint32_t> code{0x00100093, 0x00100073};  // addi x1, x0, 1; ebreak
+    const CheckedMatching decoder(small.graph(), code);
+    const uint64_t shots = 1 + below(300);
+    const size_t bytes = (small.detectors + 7) / 8;
+    std::vector<uint8_t> det(shots * bytes), obs[2], verdict[2];
+    std::vector<uint64_t> steps[2];
+    for (uint8_t& b : det) b = static_cast<uint8_t>(below(uint64_t{1} << small.detectors));
+    for (unsigned k = 0; k < 2; k++) {
+        obs[k].resize(shots), verdict[k].resize(shots), steps[k].resize(shots);
+        decoder.decode(det.data(), obs[k].data(), verdict[k].data(), steps[k].data(), shots, k ? 4 : 1);
+    }
+    require(obs[0] == obs[1] && verdict[0] == verdict[1] && steps[0] == steps[1], "checked matching: the answers depend on the threads");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) try {
     exercise_parallel_for();
+    for (int i = 0; i < 300; i++) exercise_matching();
+    for (int i = 0; i < 2000; i++) exercise_processor();
+    for (int i = 0; i < 100; i++) exercise_checked_matching();
     for (int i = 0; i < 30; i++) exercise_bposd();
     refuse_bposd();
     for (int i = 0; i < 200; i++) exercise_walks();

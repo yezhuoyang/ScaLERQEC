@@ -50,6 +50,8 @@ These names come with `import scalerqec`. The modules below have everything else
    scalerqec.sampling.FaultModel
    scalerqec.bp_osd.BpOsd
    scalerqec.decoding
+   scalerqec.decoders
+   scalerqec.decoder_language
 ```
 
 ## All modules
