@@ -28,7 +28,8 @@ import LogicalQ.Text
 | `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that never happen |
 | `Many` | up to 64 lines of a specification go through a circuit together: for programs with many qubits and checks |
 | `Seen` | which signs fixed Pauli errors change: the same in every course of events, so a detector has one value. **To be read** up to `passes` |
-| `AllFlows` | every true specification of a program without recursion has a proof with these rules |
+| `AllFlows` | every true specification of a circuit has a proof with these rules |
+| `Source` | the same for programs as they are written: what their steps mean, and `Source.complete` |
 | `library` | codes with their proofs |
 | `library/Concatenated` | what a code inside a code is, and its distance, for all pairs of codes. **To be read** up to `code` |
 | `Noise` | what a noise model is, what each of its promises means, and what the rules of a text say. **To be read** |

@@ -212,10 +212,8 @@ def test_recursion_that_needs_a_number(case, message):
 
 def test_what_is_printed():
     q = program(TELEPORT)
-    assert str(q.spec).split() == [
-        *("Teleport", "(a", ":", "𝒬)", ":", "(b", ":", "𝒬)", "⊨", "X(a)", "↦", "X(b)"),
-        *(",", "Z(a)", "↦", "Z(b)"),
-    ]
+    lines = ["Teleport (a : 𝒬) : (b : 𝒬)", "         ⊨ X(a) ↦ X(b),", "           Z(a) ↦ Z(b)"]
+    assert q.spec.splitlines() == lines
     assert q.program.splitlines()[1] == "  x ← M(X(a)·X(b)) ;"
     assert str(q.proof).split("\n\n")[2].splitlines() == [
         "  Z(a) ↦ Z(b)",

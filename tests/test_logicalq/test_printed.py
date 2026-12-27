@@ -289,6 +289,16 @@ def test_the_page_and_the_formulas_of_a_code():
     page = c.proof._repr_html_()
     assert page.count("<table>") == 1 and page.count("ASSUMED") == 1
     assert '<span class="rule">C-count</span>' in page and "only S[0] sees the error" in page
+    # the reasons are sentences: they are broken where the window ends, and "for" is no command there
+    steane = CODES["Steane"]().proof
+    sentences = steane._repr_html_()
+    assert sentences.count("white-space:normal") == sum(bool(r.why) for r in steane.lines) > 1
+    # some of many reasons that are alike are printed, and the others can be seen
+    assert "and so on for 2 more checks. .whole shows them\n" in steane.text
+    assert steane.text.count("only S[") == 4 and steane.whole.count("only S[") == 6
+    assert "and so on" not in steane.whole
+    hidden = sentences.split("<details><summary>and so on for 2 more checks</summary>")[1]
+    assert hidden.split("</details>")[0].count("only S[") == 2
     assert c.proof.latex.count(r"\text{by}\ \text{C-") == len(c.proof.lines)
     wrong = code("code Five ⊨ ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXY⟩").proof
     assert wrong.lines == () and "<table>" not in wrong._repr_html_()

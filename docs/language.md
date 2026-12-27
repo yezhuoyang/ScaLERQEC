@@ -20,8 +20,8 @@ print(teleport.proof.status)
 
 ```text
 Teleport (a : 𝒬) : (b : 𝒬)
-         ⊨ X(a) ↦ X(b)
-         , Z(a) ↦ Z(b)
+         ⊨ X(a) ↦ X(b),
+           Z(a) ↦ Z(b)
 ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
 ```
 
@@ -49,8 +49,8 @@ print(teleport.review)
 
 ```text
 Teleport (a : 𝒬) : (b : 𝒬)
-         ⊨ X(a) ↦ X(b)
-         , Z(a) ↦ Z(b)
+         ⊨ X(a) ↦ X(b),
+           Z(a) ↦ Z(b)
 ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
 
 • X(a) ↦ X(b): at the end, X(b) has the value that X(a) had.
@@ -248,7 +248,7 @@ print(five.proof)
 ```text
 ```
 
-Here, too, everything that is shown was read in the text for Lean, `five.proof.lean`, and checked again in Python. `five.proof.rules` says what each rule needs. The second checker does not use the tables in the proof: it looks at the errors itself. If there are too many of them, the status says which promise was not checked again.
+Here, too, everything that is shown was read in the text for Lean, `five.proof.lean`, and checked again in Python. `five.proof.rules` says what each rule needs. A code with many checks has a line for each of them, and only some are printed: `proof.whole` shows them all, and in a notebook they unfold. The second checker does not use the tables in the proof: it looks at the errors itself. If there are too many of them, the status says which promise was not checked again.
 
 For the lower end of the distance there are three ways, and Python takes one that is short enough:
 
@@ -822,7 +822,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
-- no rule is missing: if a program without recursion meets its specification, then there is a proof with these rules (`complete`). So if a true specification stays open, then only the search has not found its proof. For a recursion this is not proved. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
+- no rule is missing (`Source.complete`): if a program meets its specification, then there is a proof with these rules that Lean accepts. This is said about programs as they are written, with `for`, `if`, `abort`, calls of other programs, and bits that go in. It needs three things: the text is allowed, so every name has a value where it is used; the specification is allowed, so different names are different qubits, and each left side is an observable that changes no check of a block that goes in; and the codes of the blocks that go in are proved. So if a true specification stays open, then only the search has not found its proof. A recursion for every number is not covered. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
 - fixed Pauli errors change the sign of a line in every course of events or in none, if every `if` asks for a parity of results and contains only Pauli operators;
 - every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
