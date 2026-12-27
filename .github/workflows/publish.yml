@@ -16,6 +16,8 @@ on:
 
 permissions:
   contents: read
+env:
+  SCALERQEC_TEST_CLOCK: '0.4'  # more time for tests with a limit in seconds: see tests/conftest.py
 
 jobs:
   verify:
