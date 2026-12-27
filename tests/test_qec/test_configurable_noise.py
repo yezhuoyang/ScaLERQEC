@@ -17,7 +17,7 @@ import pytest
 import stim
 
 from scalerqec.codes import surface_code
-from scalerqec.logicalq import Noise
+from scalerqec.logicalq import noise
 from scalerqec.QEC import (
     CustomNoiseModel,
     EM3NoiseModel,
@@ -861,9 +861,9 @@ def test_sid_puts_noise_in_front_of_every_gate_and_measurement():
 
 def test_no_warning_for_qubits_that_have_no_noise_while_they_are_idle():
     """Two operations in one time step matter only for a qubit with idle noise."""
-    model = Noise("""
+    model = noise("""
         noise SomeWait (p : ℝ) (data : Set 𝒬) ≔
-          gate ↦ depolarize(p) after ;
+          gate₁ ↦ depolarize(p) after ;
           reset ↦ nothing ;
           idle(q) if q ∈ data ↦ depolarize(p) ;
           idle ↦ nothing""")
@@ -871,7 +871,8 @@ def test_no_warning_for_qubits_that_have_no_noise_while_they_are_idle():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         noisy = model(p=0.01, data=[1]).apply(circuit)
-    assert str(noisy).count("DEPOLARIZE1(0.01) 1") == 2
+    noisy_steps = "R 0\nH 0\nDEPOLARIZE1(0.01) 0 1\nTICK\nH 1\nDEPOLARIZE1(0.01) 1"
+    assert noisy == stim.Circuit(noisy_steps)
     with pytest.warns(UserWarning, match="1 qubits .for example 0. have several"):
         model(p=0.01, data=[0, 1]).apply(circuit)
 
