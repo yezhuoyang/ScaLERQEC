@@ -9,15 +9,16 @@ A test tells when this has to run again.
 import json
 
 from scalerqec import decoders
+from scalerqec.language import check_all
 from scalerqec.language.lean import fingerprint
 from scalerqec.specified import RULES
 
 
 def main() -> None:
     """Writes ``proofs.json``."""
-    found, proved = [], {}
-    for x in decoders.ours():
-        x.check()
+    found, proved, ours = [], {}, decoders.ours()
+    check_all((x.proof for x in ours), again=True)
+    for x in ours:
         answer = x.proof.answer
         if answer is None or not answer.good or not answer.here:
             raise SystemExit(f"Lean does not accept {x.name}: {answer and answer.text}")

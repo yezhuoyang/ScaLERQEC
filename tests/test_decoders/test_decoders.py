@@ -23,7 +23,7 @@ from scalerqec.certified import (
 from scalerqec.curves import told
 from scalerqec.decoder_language import Graph, decoder
 from scalerqec.decoding import SeparateXZ
-from scalerqec.language.checked import Unproved
+from scalerqec.language.checked import Unproved, check_all
 from scalerqec.language.lean import Answer, Installation, fingerprint
 from scalerqec.language.source import LanguageError
 from scalerqec.Monte.monteLER import MonteLERcalc
@@ -218,8 +218,10 @@ def test_people_without_lean_have_a_record():
 def test_lean_checks_the_texts(library, monkeypatch):
     """Lean accepts what is written node by node from the texts, with the usual axioms only."""
     monkeypatch.setenv("SCALERQEC_LEAN", str(library.project))
-    for ours in decoders.ours():
-        assert ours.check().startswith("✓ proved for every graph"), ours.name
+    ours = decoders.ours()
+    check_all((x.proof for x in ours), again=True)
+    for x in ours:
+        assert x.proof.status.startswith("✓ proved for every graph"), x.name
 
 
 # ---------------------------------------------------------------- decoders from outside
