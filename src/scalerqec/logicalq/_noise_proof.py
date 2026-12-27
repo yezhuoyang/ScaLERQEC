@@ -27,6 +27,8 @@ LINE = "─" * 60
 class NoiseProof(Proved):
     """The proof that a noise model keeps its promises, for every circuit that it accepts."""
 
+    prose = True
+
     def __init__(self, of: Noise) -> None:
         self.of = of
 
