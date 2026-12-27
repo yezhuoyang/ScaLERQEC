@@ -1,12 +1,25 @@
 """Circuits whose detectors and observables are the lines of a specification."""
 
+import math
+from itertools import product
+
 import numpy as np
 import pytest
 import stim
 
 from scalerqec import SI1000NoiseModel, codes
+from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import Unproved, noise, program
-from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, ToricRound
+from scalerqec.logicalq.library import LIBRARY
+from scalerqec.logicalq.rounds import (
+    CHECKS,
+    StabilityPatchRound,
+    SurfaceRound,
+    SurfaceRoundCZ,
+    ToricRound,
+    bicycle_round,
+    memory_program,
+)
 
 from . import test_signs
 
@@ -249,6 +262,81 @@ def test_a_round_gives_the_same_circuit_with_the_types_of_its_results():
     for rounds in (1, 4):
         circuit = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=rounds)
         assert trial(program(other)(3), SI1000NoiseModel(0.001), repeat=rounds) == circuit
+
+
+def test_what_a_proof_is_about():
+    """The same words on every page."""
+    memory = memory_program(SurfaceRound)(3, 2)
+    bell = program("def Bell : (a b : 𝒬) ⊨ 1 ↦ Z(a)·Z(b) ≔ a ← |+⟩ ; b ← |0⟩ ; CX(a, b)")
+    coin = program(
+        "def Same : (m n : 𝔹) ⊨ 1 ↦ (−1)^(m ⊕ n) ≔ a ← |+⟩ ; m ← M(Z(a)) ; n ← M(Z(a)) ; return m, n"
+    )
+    for q, repeat, words in (
+        (SurfaceRound(3), 4, "every number of rounds, ends perfect"),
+        (SurfaceRound(3), 1, "one run, ends perfect"),
+        (bell, 1, "one run, ends perfect"),
+        (memory, 1, "this distance and this number of rounds, ends included"),
+        (coin, 1, "the whole program, ends included"),
+    ):
+        t = q.trial(repeat, unproved=True)
+        assert t.covers == words and f"\nabout {words}\n" in t.text
+        assert (", between perfect measurements" in t.text) == ("perfect" in words)
+
+
+@pytest.mark.parametrize("basis", "XZ")
+@pytest.mark.parametrize("d, rounds", [(3, 1), (3, 4), (5, 3)])
+def test_a_memory_as_one_program(d, rounds, basis):
+    """It has the errors of the circuit that is written in Python, also in its first and its last step."""
+    noise = SI1000NoiseModel(0.003)
+    new = memory_program(SurfaceRound, basis)(d, rounds).trial(unproved=True)
+    old = codes.surface_code(d).memory(rounds, basis, common_readout="two steps")
+    assert new.circuit().num_ticks == old.num_ticks + 1  # the last step ends, too
+    assert new.circuit().num_qubits == old.num_qubits
+    # The new order: the checks of the basis in the first round, all checks in every other one, and those at the end.
+    half, every = (d * d - 1) // 2, d * d - 1
+    here, place = errors(new.circuit(noise)), {}
+    for i, (check, round_, kind) in old.get_detector_coordinates().items():
+        own = int(check) + (half if kind else 0)
+        if round_ == 0:
+            place[i] = own % half
+        elif round_ == rounds:
+            place[i] = half + every * (rounds - 1) + own % half
+        else:
+            place[i] = int(half + every * (round_ - 1) + own)
+    assert sorted(place.values()) == list(range(new.circuit().num_detectors))
+    there = errors(noise.apply(old), place.get)
+    assert here.keys() == there.keys()
+    assert all(here[k] == pytest.approx(there[k], rel=1e-9) for k in here)
+
+
+@pytest.mark.parametrize("name", CHECKS)
+def test_the_number_of_checks_of_each_kind(name):
+    python = str.maketrans({"·": "*", "−": "-", "²": "**2"})
+    for size in product(range(2, 7), repeat=len(LIBRARY[name].missing)):
+        code = LIBRARY[name](*size)
+        of_x = [bool(w.x) for w in code.sheet.checks]
+        assert of_x == sorted(of_x, reverse=True)
+        found = [eval(e.translate(python), dict(code.numbers)) for e in CHECKS[name]]
+        if name.startswith("Surface") and not any(s % 2 for s in size):
+            found = [math.ceil(found[0]), math.floor(found[1])]  # and the program is refused
+        assert found == [sum(of_x), len(of_x) - sum(of_x)]
+
+
+def test_what_has_no_memory_program():
+    for q, why in (
+        (SurfaceRound(3), "give SurfaceRound without a size"),
+        (bicycle_round("[[72,12,6]]", steps=8), "it has to take one block"),
+        (
+            StabilityPatchRound,
+            "it is not known for every size which checks of StabilityPatch have X",
+        ),
+    ):
+        with pytest.raises(ValueError, match=why):
+            memory_program(q)
+    with pytest.raises(LanguageError, match=r"\(d² − 1\)/2 is not a whole number"):
+        assert memory_program(SurfaceRound)(4, 3).cases
+    with pytest.raises(ValueError, match="basis='Y': it is 'X' or 'Z'"):
+        memory_program(SurfaceRound, "Y")
 
 
 def test_what_has_no_trial():

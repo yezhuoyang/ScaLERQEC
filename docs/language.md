@@ -568,6 +568,22 @@ The first line of the specification is the purpose of the experiment: the result
 
 `logical_error_rate(memory(3).trial(), noise=…)` finds how often the first line fails under noise, [as for every program](#how-often-a-program-fails). There, x is 0.
 
+For the rounds of the library, `memory_program` writes this program:
+
+```python
+from scalerqec.logicalq.rounds import SurfaceRound, memory_program
+
+print(memory_program(SurfaceRound).text)
+```
+
+```text
+```
+
+It gives a program for every d and n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
+memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks.
+
+When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
+
 ### A program for every number
 
 A recursion over a number, `match n { 0 ⇒ … | n + 1 ⇒ … }`, has one proof for all numbers. So far this works for programs that call themselves in their last step, and that have no block of a code as input.
@@ -636,6 +652,13 @@ print(SurfaceRound(3).repeated)
 ```
 
 It does not matter how one round was proved. What stands around the rounds is not in this proof: before and after them, all checks are measured without noise, and X̄ and Z̄ together with qubits that have no noise.
+
+So there are two ways to test a memory, and every page says with the same words which one was taken:
+
+| | The proof is about | The noise is in |
+|---|---|---|
+| `SurfaceRound(3).memory(9)` | every number of rounds, ends perfect | the rounds |
+| `memory_program(SurfaceRound)(3, 9)` | this distance and this number of rounds, ends included | the rounds, the preparation and the last measurements |
 
 ## What a specification means
 

@@ -990,6 +990,29 @@ def columns(t: Type, names: Mapping[str, Value]) -> int:
     return n
 
 
+def _ends(body: Sequence[Command]) -> dict[int, int]:
+    """For each qubit, how many ticks come after its last operation, and one more if this is a measurement."""
+    found, ticks = dict[int, int](), 0
+    for c in reversed(body):
+        if isinstance(c, Tick):
+            ticks += 1
+        for q in _touched(c):
+            found.setdefault(q, ticks + isinstance(c, Measure))
+    return found
+
+
+def _touched(c: Command) -> Iterator[int]:
+    if isinstance(c, Gate):
+        yield from c.qubits
+    elif isinstance(c, (Prepare, Plus)):
+        yield c.qubit
+    elif isinstance(c, (Pauli, Measure)):
+        yield from bits(c.word.qubits)
+    elif isinstance(c, Decide):
+        for inner in (*c.yes, *c.no):
+            yield from _touched(inner)
+
+
 class _Builder:
     """Makes the lines of one program."""
 
@@ -998,6 +1021,11 @@ class _Builder:
         self.made = Meaning()
         self.steps = 0
         self.again: Def | None = None  # its recursion is not unrolled
+        self.ticks = 0  # the time step
+        self.deciding = 0  # how many decisions we are in
+        self.own: list[int] = []  # the qubits that this program has made
+        # The qubits that a program has left behind, with the first time step in which they are free.
+        self.left: dict[str, list[tuple[int, int]]] = {}
 
     # Names
 
@@ -1037,8 +1065,16 @@ class _Builder:
         return sheet.n, sheet
 
     def new(self, name: str) -> int:
-        self.made.qubits.append(name)
-        return len(self.made.qubits) - 1
+        """A new qubit. If a program is called again, its ancillas are the same qubits, unless they still have a gate in
+        this time step. A qubit can be measured and prepared again in the same step.
+        """
+        left = self.left.get(name, [])
+        if left and left[0][1] <= self.ticks and not self.deciding:
+            self.own.append(left.pop(0)[0])
+        else:
+            self.own.append(len(self.made.qubits))
+            self.made.qubits.append(name)
+        return self.own[-1]
 
     # Steps
 
@@ -1080,7 +1116,9 @@ class _Builder:
                 return
             text = f"if {settled(step.condition, names)}"
             yes, no = dict(names), dict(names)
+            self.deciding += 1
             made = self.body(step.yes, yes, first, inside), self.body(step.no, no, first, inside)
+            self.deciding -= 1
             names.clear()
             names.update(self.joined(condition, yes, no, step.condition))
             yield Fork(text, condition, made[0], made[1], first, place=place)
@@ -1098,6 +1136,7 @@ class _Builder:
             names[step.of] = n
         elif isinstance(step, Stop):
             does: dict[str, tuple[Command, ...]] = {"abort": (Abort(),), "tick": (Tick(),)}
+            self.ticks += step.word == "tick" and not self.deciding
             yield Line(step.word, does.get(step.word, ()), first, place=place)
         elif isinstance(step, Return):
             raise wrong("return stands at the end of the program, not in a block", step)
@@ -1371,6 +1410,7 @@ class _Builder:
                 for part in [n for n in names if n.startswith(f"{name}[")]:
                     del names[part]  # q[0], q[1], ... of a register that was made one by one
                 names[name] = Lost(f"{e.head} has taken it")
+        outside, self.own = self.own, []
         if self.again is definition:
             made: tuple[Command, ...] = (Again(),)
         else:
@@ -1380,6 +1420,15 @@ class _Builder:
         for t, (_, value) in zip(definition.outputs, self.returned(definition, own)):
             one = isinstance(value, Bits) and t.type.size is None  # a bit, and no list of one bit
             found.append(value[0] if one and isinstance(value, Bits) else value)
+        kept = {q for value in found if isinstance(value, Qubits) for q in value}
+        ends = _ends(made)
+        for q in self.own:
+            if q in kept:
+                outside.append(q)
+            elif not self.deciding:
+                free = self.ticks + 1 - ends.get(q, 1)
+                self.left.setdefault(self.made.qubits[q], []).append((q, free))
+        self.own = outside
         return made, found
 
     def given(self, definition: Def, values: Sequence[Value], where: Node) -> dict[str, Value]:

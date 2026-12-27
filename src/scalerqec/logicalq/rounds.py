@@ -8,10 +8,14 @@ of its own.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from itertools import groupby
 from typing import Any
 
 import numpy as np
 
+from ..language.expressions import Type, Typed
+from ..language.shown import listed
 from ..QEC.ldpc import BICYCLE_STEPS, _proven, _x_then_z
 from ._code import Code
 from ._matrices import Beside, Generators, Plus, Where, value
@@ -354,6 +358,187 @@ def checks_round(code: Code, schedule: Any, name: str = "") -> Program:
     )
 
 
+CHECKS = {
+    "Surface": ("(d² − 1)/2", "(d² − 1)/2"),
+    "SurfaceRectangle": ("(a − 1)·(b + 1)/2", "(a + 1)·(b − 1)/2"),
+    "Toric": ("d²", "d²"),
+    "ToricRectangle": ("a·b", "a·b"),
+    "Planar": ("d·(d − 1)", "d·(d − 1)"),
+    "PlanarRectangle": ("(a − 1)·b", "a·(b − 1)"),
+}
+"""The number of X checks and of Z checks of these codes, for every size. The X checks come first. A surface code with an even
+number of rows and of columns has one X check more than Z checks, and then these are no whole numbers.
+"""
+
+
+def memory_program(
+    round: Program, basis: str = "Z", *, name: str = "Memory", tick: bool = True
+) -> Program:
+    """A whole memory experiment as one program: all qubits are prepared, n rounds follow, and all qubits are measured.
+
+    .. code-block:: python
+
+        Memory = memory_program(SurfaceRound)
+        print(Memory.text)                # Memory (d n : ℕ) (x : 𝔹)
+        Memory(3, 9).trial()              # d = 3 and 9 rounds, for logical_error_rate and Test
+
+    A bit x goes into the code, and a bit L comes out. The first line of the specification says that they are equal:
+    ``(−1)^x ↦ (−1)^L``. With the basis Z, the qubits begin in |0⟩, X̄ is applied if x is 1, and L is the value of Z̄, from
+    the results of all qubits in the basis Z. With the basis X, the qubits begin in |+⟩, Z̄ is applied if x is 1, and L is the
+    value of X̄, from their results in the basis X. All other lines begin with ``1 ↦`` and are detectors. In the first
+    round, only the checks of the same basis have one, because the others are random.
+
+    The preparation and the last measurements are parts of the program. So they have noise, too, and the proof is about this
+    size and this number of rounds, ends included. `Program.memory` is the other way: every number of rounds, ends perfect.
+
+    Args:
+        round: A round that measures all checks of one block, such as `SurfaceRound`, without a value for its size. It gives the
+            block and then a bit for each check.
+        basis: "Z" or "X".
+        name: The name of the program.
+        tick: Whether the ancillas are prepared for the next round in a time step of its own. If not, they are measured and
+            prepared in one time step, as in the circuits that Stim makes.
+
+    Raises:
+        ValueError: If the round takes or gives more than this, if a check has X and Z, or if the size is open and nothing says
+            which checks have X for every size. The program for `SurfaceRound` is for odd d.
+    """
+    if basis not in ("X", "Z"):
+        raise ValueError(f"basis={basis!r}: it is 'X' or 'Z'")
+    of = round.definition
+    sizes = [n for t in of.parameters if t.type.name == "ℕ" for n in t.names]
+    blocks = [t for t in of.parameters if t.type.name != "ℕ"]
+    gives = [t.type for t in of.outputs]
+    checks = [f for f in of.flows if str(f).startswith("S[") and f.over]
+    if (
+        [len(t.names) for t in blocks] != [1]
+        or [gives[0], len(gives)] != [blocks[0].type, 2]
+        or gives[1].name != "𝔹"
+        or not checks
+    ):
+        raise ValueError(
+            f"{round.title} is no round for this: it has to take one block, and to give the block and a bit for each check"
+        )
+    if round.numbers:
+        raise ValueError(f"give {round.title} without a size: the program that you get takes it")
+    if both := {"n", "x"} & {*sizes}:
+        raise ValueError(f"{listed(sorted(both))} is a name of the memory, and not of a size")
+    block = blocks[0].type
+    code: Code = round.library[block.name]
+    n, k = (str(e) for e in (code.claimed.size.n, code.claimed.size.k))
+    runs = _runs(code, basis, str(checks[0].over[0].last), bool(sizes))
+
+    given = "".join(f"{s}, " for s in sizes)
+    head = f" ({' '.join(sizes)} : ℕ)" if sizes else ""
+    flip, bar, ket = ("X̄", "Z̄", "|0⟩") if basis == "Z" else ("Z̄", "X̄", "|+⟩")
+    one = k == "1"
+    a, several = ("", "") if one else ("[k]", f" | k ∈ {{0..{_less(k)}}}")
+    bits_ = "𝔹" if one else f"𝔹^{k}"
+    each = "{}" if one else f"for k ∈ {{{{0..{_less(k)}}}}} {{{{ {{}} }}}}"
+    number = gives[1].size
+    open_ = replace(
+        of,
+        name="Round",
+        parameters=tuple(
+            replace(t, type=replace(t.type, signs="?")) if t in blocks else t for t in of.parameters
+        ),
+        results=_with_signs(of.results, block, of.outputs[1].names[0]),
+    )
+    first = [f"S[i](q) | i ∈ {{{r.first}..{r.last}}}" for r in runs]
+    lines = [
+        f"(−1)^x{a} ↦ (−1)^L{a}{several}",
+        *(f"1 ↦ (−1)^s[0, i] | i ∈ {{{r.first}..{r.last}}}" for r in runs),
+        f"1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {{1..n − 1}}, i ∈ {{0..{checks[0].over[0].last}}}",
+        *(f"1 ↦ (−1)^e[i] | i ∈ {{{r.begin}..{r.end}}}" for r in runs),
+    ]
+    ends = [
+        f"for i ∈ {{{r.begin}..{r.end}}} {{ e[i] ← s[n − 1, i{r.shift}] ⊕ {block}.S[i{r.shift}](m) }} ;"
+        for r in runs
+    ]
+    between = "tick ; " if tick else ""
+    start = "Zero" if basis == "Z" else "Plus"
+    text = f"""
+{open_}
+
+def {start}{head} : (q : {replace(block, signs="?")})
+  ⊨ 1 ↦ {bar}{a}(q){several}, {", ".join(f"1 ↦ {s}" for s in first)} ≔
+  for j ∈ {{0..{_less(n)}}} {{ q[j] ← {ket} }} ; return q
+
+def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, s : 𝔹^(n × ({number})), e : 𝔹^({runs[-1].total}))
+  ⊨ {("," + chr(10) + "    ").join(lines)} ≔
+  q ← {start}{f"({', '.join(sizes)})" if sizes else ""} ;
+  {each.format(f"{flip}{a}(q)^x{a}")} ;
+  q, s[0] ← Round({given}q) ;
+  for r ∈ {{1..n − 1}} {{ {between}q, s[r] ← Round({given}q) }} ;
+  m ← ⟨M({basis}(q[j])) | j ∈ {{0..{_less(n)}}}⟩ ;
+  {(chr(10) + "  ").join(ends)}
+  {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
+  return L, s, e
+"""
+    return program(text, **{n: v for n, v in round.library.items() if n not in LIBRARY})
+
+
+@dataclass(frozen=True)
+class _Run:
+    """Checks of one kind that follow each other: those from `first` to `last`, which are `begin` to `end` among all of
+    their kind.
+    """
+
+    first: str
+    last: str
+    begin: str
+    end: str
+    shift: str  # from the second number to the first one
+    total: str  # how many of this kind there are up to here
+
+
+def _less(number: str) -> str:
+    """One less than a number that is a text."""
+    return str(int(number) - 1) if number.isdigit() else f"{number} − 1"
+
+
+def _runs(code: Code, basis: str, last: str, open_: bool) -> list[_Run]:
+    """The checks that have only the letter `basis`."""
+    if open_:
+        if code.title not in CHECKS:
+            raise ValueError(
+                f"it is not known for every size which checks of {code.title} have X: use a round for one size"
+            )
+        x, z = CHECKS[code.title]
+        if basis == "X":
+            return [_Run("0", f"{x} − 1", "0", f"{x} − 1", "", x)]
+        return [_Run(x, last, "0", f"{z} − 1", f" + {x}", z)]
+    words = code.sheet.checks
+    if any(w.x and w.z for w in words):
+        raise ValueError(f"a check of {code.name} has X and Z: write its memory as a text")
+    own = [i for i, w in enumerate(words) if (w.x if basis == "X" else w.z)]
+    found, done = list[_Run](), 0
+    for _, some in groupby(enumerate(own), lambda pair: pair[1] - pair[0]):
+        run = [i for _, i in some]
+        shift, end = run[0] - done, done + len(run)
+        found.append(
+            _Run(
+                first=str(run[0]),
+                last=str(run[-1]),
+                begin=str(done),
+                end=str(end - 1),
+                shift=f" + {shift}" if shift else "",
+                total=str(end),
+            )
+        )
+        done = end
+    if not found:
+        raise ValueError(f"{code.name} has no check with {basis}")
+    return found
+
+
+def _with_signs(results: tuple[Typed, ...], block: Type, signs: str) -> tuple[Typed, ...]:
+    """The results of a round, where the type of the block says what its checks are."""
+    return tuple(
+        replace(t, type=replace(block, signs=signs)) if t.type == block else t for t in results
+    )
+
+
 __all__ = [
     "PlanarRectangleRound",
     "PlanarRound",
@@ -365,4 +550,5 @@ __all__ = [
     "ToricRound",
     "bicycle_round",
     "checks_round",
+    "memory_program",
 ]

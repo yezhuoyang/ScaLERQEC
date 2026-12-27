@@ -452,7 +452,8 @@ class Proof(Proved):
         """The derivations that are found here, with the lines of `cases`."""
         facts = cached(lambda: proof_.facts(cases[0]))
         some = None if self.of.missing else facts
-        return [tuple(proof_.derive(m, a, b, some) for m in cases) for a, b in self._wanted]
+        wanted = self._wanted
+        return list(zip(*(proof_.derive_all(m, wanted, some) for m in cases)))
 
     @property
     def cases(self) -> tuple[Meaning, ...]:

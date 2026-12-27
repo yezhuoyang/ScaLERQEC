@@ -181,7 +181,8 @@ class Type(Node):
         given = f"({', '.join(map(str, self.arguments))})" if self.arguments else ""
         given += f"[{self.signs}]" * bool(self.signs)
         if self.columns:
-            return f"{self.name}{given}^({self.size} × {self.columns})"
+            rows, columns = (_in(e, LEVEL["·"]) for e in (self.size, self.columns) if e)
+            return f"{self.name}{given}^({rows} × {columns})"
         return self.name + given + (f"^{_in(self.size, 9)}" if self.size else "")
 
 

@@ -5,10 +5,11 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import TypeAlias, overload
 
 from . import _algebra as algebra
-from . import _compiled
+from . import _compiled, _quick
 from . import _many as many
 from ._algebra import ANY, Assertion, Choice, Condition, Group, Is, Not, Sum, When, Word
 from ._certain import certain
@@ -104,6 +105,40 @@ class Steps(Sequence[Step]):
         """The same with other words for what holds before the first line."""
         first = replace(self[0], before=before)
         return Steps(self.rows, {**self.kept, 0: first}, self.last)
+
+
+class Later(Sequence[Step]):
+    """The lines of a derivation that is known to be right. They are made when somebody asks for one."""
+
+    def __init__(self, made: Meaning, before: Word, after: Assertion, used: int) -> None:
+        self.of = made, before, after
+        self.used = used
+
+    @cached_property
+    def all(self) -> Sequence[Step]:
+        found = _derive(*self.of, MOST_TRIES)
+        if found.wrong or found.used != self.used:
+            made, before, after = self.of
+            raise RuntimeError(
+                f"{made.words(before)} ↦ {made.shown(after)} was right, and its derivation is not: {found.wrong}"
+            )
+        return found.steps
+
+    def __len__(self) -> int:
+        return len(self.of[0].rows)
+
+    @overload
+    def __getitem__(self, i: int) -> Step: ...
+    @overload
+    def __getitem__(self, i: slice) -> Sequence[Step]: ...
+    def __getitem__(self, i: int | slice) -> Step | Sequence[Step]:
+        return self.all[i]
+
+    def __eq__(self, other: object) -> bool:
+        return self.all == (other.all if isinstance(other, Later) else other)
+
+    def __hash__(self) -> int:
+        return hash(tuple(self))
 
 
 @dataclass(frozen=True)
@@ -211,6 +246,20 @@ def _certain(made: Meaning, of: int, value: bool, when: When, most: int) -> Neve
     """The proof that this sum always has this value, if `when` holds."""
     why = _derive(made, Word(2 * value), Is(Word(), of), most, when)
     return None if why.wrong else Never(of, value, why)
+
+
+def derive_all(
+    made: Meaning,
+    lines: Sequence[tuple[Word, Assertion]],
+    some: Callable[[], list[Never]] | None = None,
+) -> list[Tree]:
+    """The derivation of each line, as from `derive`."""
+    return [
+        derive(made, *line, some)
+        if used is None
+        else Derivation(*line, Later(made, *line, used), used=used)
+        for line, used in zip(lines, _quick.used(made, lines))
+    ]
 
 
 def derive(

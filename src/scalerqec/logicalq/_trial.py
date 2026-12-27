@@ -21,6 +21,7 @@ import stim
 from ..language.checked import Unproved
 from ..language.shown import Shown, listed, with_comment
 from ._algebra import FALSE, Assertion, Group, Is, Word, plain
+from ._built import used
 from ._compiled import results
 from ._course import holds
 from ._meaning import (
@@ -36,12 +37,14 @@ from ._meaning import (
     Qubits,
     Tick,
     Value,
+    bits,
     commands,
     placed,
     signed,
 )
-from ._proof import Derivation, Tree, derive
+from ._proof import Derivation, Tree, derive_all
 from ._repeat import Repeated, checks
+from ._syntax import Def, For
 
 if TYPE_CHECKING:
     from ._program import Program, Proof
@@ -116,7 +119,7 @@ def _sum(parts: Iterable[Records]) -> Records:
 
 def _told(results: Mapping[int, Records], sign: int) -> Records:
     """The sum of the results whose bits are set."""
-    return _sum(records for i, records in results.items() if sign >> i & 1)
+    return _sum(results.get(i, NONE) for i in bits(sign))
 
 
 def promised(side: Mapping[str, Value]) -> list[tuple[Word, Assertion]]:
@@ -204,14 +207,47 @@ class Trial(Shown):
         return self.program.repeated if self.repeat > 1 else self.program.proof
 
     @property
-    def text(self) -> str:
-        """The name, the specification, and whether it is proved."""
-        more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
+    def _open(self) -> bool:
+        """Whether qubits go in or come out. Then perfect measurements stand before and after the program."""
         side = self.program.cases[0]
-        qubits = any(isinstance(v, Qubits) for v in (*side.inputs.values(), *side.outputs.values()))
-        between = ", between perfect measurements" * qubits
-        head = f"{self.name}{between}{self._which}{self._given}"
-        return with_comment(f"{head}\n{self.program.spec}\n{self.proof.status}", more)
+        return any(isinstance(v, Qubits) for v in (*side.inputs.values(), *side.outputs.values()))
+
+    @property
+    def covers(self) -> str:
+        """What the proof is about. These are the words that every page uses.
+
+        - "every number of rounds, ends perfect": the rule H-repeat, see `Program.repeated`.
+        - "one run, ends perfect": the program once, such as a gate between blocks.
+        - "this distance and this number of rounds, ends included": nothing goes in, and the rounds stand in the
+          program, see `scalerqec.logicalq.rounds.memory_program`.
+        - "the whole program, ends included": the same without rounds.
+        """
+        if self.repeat > 1:
+            return "every number of rounds, ends perfect"
+        if self._open:
+            return "one run, ends perfect"
+        what = "this distance and this number of rounds" if self._rounds else "the whole program"
+        return f"{what}, ends included"
+
+    @property
+    def _rounds(self) -> bool:
+        """Whether another program is called in a loop."""
+        of = self.program
+        called = {n for s in of.definition.steps if isinstance(s, For) for n in used(s.body)}
+        return any(isinstance(getattr(of.library.get(n), "definition", None), Def) for n in called)
+
+    @property
+    def between(self) -> str:
+        """The name, and whether it stands between perfect measurements."""
+        return self.name + ", between perfect measurements" * self._open
+
+    @property
+    def text(self) -> str:
+        """The name, the specification, whether it is proved, and what the proof is about."""
+        more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
+        head = f"{self.between}{self._which}{self._given}"
+        status = f"{self.proof.status}\nabout {self.covers}"
+        return with_comment(f"{head}\n{self.program.spec}\n{status}", more)
 
     @property
     def _which(self) -> str:
@@ -255,7 +291,10 @@ class Trial(Shown):
             noise = noise.compile(unproved=True)
         made = of.found.cases[0]
         found = {c.word: trees[0] for c, trees in zip(made.wanted, of.found.checks)}
-        ends = [found.get(p) or derive(made, Word(), b) for p, b in promised(made.outputs)]
+        wanted = promised(made.outputs)
+        more = [(Word(), b) for p, b in wanted if p not in found]
+        others = iter(derive_all(made, more))
+        ends = [found.get(p) or next(others) for p, _ in wanted]
         trees = [d[0] for d in of.found.derivations]
         return trial(made, of.flows, trees, ends, noise, self.repeat, self.observables)
 
@@ -288,8 +327,8 @@ def trial(
     """
     if any(not isinstance(t, Derivation) or t.wrong for t in (*trees, *ends)):
         raise ValueError("a line of the specification has no proof, or one that needs cases")
-    used = [made.group.product(t.used) for t in (*trees, *ends) if isinstance(t, Derivation)]
-    lines = [(a, b, p) for (a, b), p in zip(flows, used) if isinstance(b, Is)]
+    needs = [made.group.product(t.used) for t in (*trees, *ends) if isinstance(t, Derivation)]
+    lines = [(a, b, p) for (a, b), p in zip(flows, needs) if isinstance(b, Is)]
     if len(lines) < len(flows):
         raise ValueError("the sign of a line depends on more than a sum of results")
     after, signs = list[Word](), list[int]()
@@ -342,7 +381,7 @@ def trial(
         both = ((plain(p * w), w) for w in (Word(), *before) if p.qubits)
         return next(((m, w) for m, w in both if m in kinds), None)
 
-    ends_ = [(c, p, measured_in(p)) for c, p in zip(after, used[len(flows) :])]
+    ends_ = [(c, p, measured_in(p)) for c, p in zip(after, needs[len(flows) :])]
     alone = Writer()
     data = sorted(q for v in made.inputs.values() if isinstance(v, Qubits) for q in v)
     if marks := "round" in getattr(noise, "marks", ()):
