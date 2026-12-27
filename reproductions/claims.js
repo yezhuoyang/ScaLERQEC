@@ -126,7 +126,14 @@ VIEWS.claims = (DATA, root) => {
     const card = (title, texts) => (texts.length ? h("div", { class: "card" }, h("h3", { text: title }), texts.map(paragraph)) : null), items = (texts) => texts.map((text) => `- ${text}`), from = Object.groupBy(Object.entries(DATA.sources), ([, text]) => text);
     return more(h("style", { text: ".texts{columns:340px;column-gap:16px;margin-top:12px}.texts>.card{break-inside:avoid;margin-bottom:16px}" }), h("div", { class: "texts" }, card("The circuits, the noise and the decoder", DATA.told), card("In words", [DATA.differs.replaceAll("\n", " "), ...items(DATA.limits), ...items(DATA.together)].filter(Boolean)), choices(),
       card("How it was measured", [...DATA.errors, ...Object.entries(from).map(([text, some]) => `${some.length > 3 ? `${some[0][0]}, and ${some.length - 1} others` : some.map(([name]) => name).join("; ")}: ${text}`), ...DATA.notes])),
-      h("div", { class: "card" }, table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))]))));
+      programs(), h("div", { class: "card" }, table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))]))));
+  }
+
+  /* What Lean says about the programs. A specification is written once for all sizes. */
+  function programs() {
+    const cell = (text, space = "normal") => h("td", { style: `text-align:left;vertical-align:top;white-space:${space}`, text }), said = (one, i) => (i && DATA.programs[i - 1].spec === one.spec ? "" : one.spec);
+    return DATA.programs.length ? h("div", { class: "card" }, h("details", {}, h("summary", { text: "Programs and proofs" }), h("p", { class: "soft", style: "margin:8px 0", text: "For each curve or table, the smallest and the largest size, and the largest one that Lean has checked." }),
+      h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["Program", "The proof is about", "State", "Specification"].map((text) => h("th", { style: "text-align:left", text })))), h("tbody", {}, DATA.programs.map((one, i) => h("tr", {}, cell(one.program, "nowrap"), cell(one.covers), cell(one.status), h("td", { class: "quote", style: "text-align:left;vertical-align:top;white-space:pre", text: said(one, i) })))))))) : null;
   }
 
   document.title = `${DATA.paper}: ${DATA.wholes}`;

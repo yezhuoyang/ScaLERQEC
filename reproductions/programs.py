@@ -27,9 +27,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from compare import PROGRAMS, Item, Study, call, labels, written
+from claims import valued
+from compare import PROGRAMS, Study, call, labels, script_of, written
 from run import load, studies
 
+from scalerqec import Test
 from scalerqec.language.checked import Checked, Unproved
 from scalerqec.language.lean import Library, fingerprint
 from scalerqec.language.shown import listed
@@ -40,30 +42,41 @@ TOO_LARGE = 40_000  # qubits times lines of the specification: Lean gets no larg
 UNWRITTEN = 50_000  # nor is the text for Lean written above this, because that can take hours
 
 
-def labelled(study: Study, item: Item) -> list[tuple[dict[str, Any], Trial]]:
-    """All different experiments of an item with the labels of their points, the smallest one first. There are none if it is not
-    written in LogicalQ."""
-    made = item.build or item.of
-    if made is None or written(study, item) != "program":
-        return []
-    names, found = inspect.signature(made).parameters, dict[str, tuple[dict[str, Any], Trial]]()
-    for point in study.published()[item.name]["points"]:
-        known = labels(point)
-        for name, p in names.items():
-            if p.default is p.empty:
-                known.setdefault(name, SMALL)
-        some = {name: known.get(name) for name in names}
-        if str(some) not in found:
-            found[str(some)] = some, call(made, **known)
+def experiments(study: Study, name: str) -> list[tuple[dict[str, Any], Trial]]:
+    """All different experiments of an item, or of a test in `claims.py`, with the labels of their points, the smallest one
+    first. There are none if it is not written in LogicalQ."""
+    found = dict[str, tuple[dict[str, Any], Trial]]()
+    for item in study.items:
+        made = item.build or item.of
+        if item.name != name or made is None or written(study, item) != "program":
+            continue
+        parameters = inspect.signature(made).parameters
+        for point in study.published()[name]["points"]:
+            known = labels(point)
+            for key, p in parameters.items():
+                if p.default is p.empty:
+                    known.setdefault(key, SMALL)
+            some = {key: known.get(key) for key in parameters}
+            if str(some) not in found:
+                found[str(some)] = some, call(made, **known)
+    for case in tests(study)[name].cases if name in tests(study) else ():
+        if not case.tree.names and isinstance(one := valued(case.tree.program, case.names), Trial):
+            found[case.numbers] = {"for": case.numbers}, one
     different = {
         f"{one.name}\n{one.program.definition}": (some, one) for some, one in found.values()
     }
     return sorted(different.values(), key=lambda pair: size(pair[1]))
 
 
-def experiments(study: Study, item: Item) -> list[Trial]:
-    """The same without the labels."""
-    return [one for _, one in labelled(study, item)]
+def tests(study: Study) -> dict[str, Test]:
+    """The tests of a paper that has some, by their names."""
+    paper = getattr(sys.modules[script_of(study.paper).stem], "paper", None)
+    return {test.name: test for test in paper.tests} if paper else {}
+
+
+def names(study: Study) -> list[str]:
+    """All items and tests."""
+    return [*(item.name for item in study.items), *tests(study)]
 
 
 def called(some: list[tuple[dict[str, Any], Trial]]) -> list[str]:
@@ -116,6 +129,7 @@ def entry(name: str, experiment: Trial) -> dict[str, Any]:
     said = status(experiment)
     return {
         "program": name,
+        "spec": str(experiment.program.spec),
         "covers": experiment.covers,
         "status": said,
         "checked": size(experiment) <= UNWRITTEN and not experiment.proof.missing,
@@ -123,9 +137,9 @@ def entry(name: str, experiment: Trial) -> dict[str, Any]:
     }
 
 
-def rows(study: Study, item: Item) -> list[dict[str, Any]]:
-    """The smallest and the largest size of an item, and the largest one that Lean has checked."""
-    every = labelled(study, item)
+def rows(study: Study, name: str) -> list[dict[str, Any]]:
+    """The smallest and the largest of these experiments, and the largest one that Lean has checked."""
+    every = experiments(study, name)
     small = [i for i, (_, x) in enumerate(every) if size(x) <= TOO_LARGE]
     best = next((i for i in reversed(small) if not every[i][1].proof.missing), 0)
     some = [every[i] for i in sorted({0, best, len(every) - 1})] if every else []
@@ -156,8 +170,8 @@ def check(papers: list[str], seconds: float) -> None:
     """Asks Lean about the experiments of these papers. For every item, the first proof that takes too long is the last one."""
     for paper in papers:
         study = load(paper)
-        for item in study.items:
-            for one in experiments(study, item):
+        for name in names(study):
+            for _, one in experiments(study, name):
                 if size(one) > TOO_LARGE:
                     print(f"{paper}: {one.name} is too large", flush=True)
                     break
@@ -179,7 +193,7 @@ def write(papers: list[str]) -> None:
     with noted() as (found, versions):
         for paper in papers:
             study = load(paper)
-            some = {item.name: r for item in study.items if (r := rows(study, item))}
+            some = {name: r for name in names(study) if (r := rows(study, name))}
             tables.pop(paper, None)
             tables |= {paper: some} if some else {}
     proved = {**old.get("proved", {}), **found} if len(papers) < len(studies()) else found

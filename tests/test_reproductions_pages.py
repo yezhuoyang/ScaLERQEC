@@ -20,7 +20,7 @@ import items  # noqa: E402
 import papers  # noqa: E402
 import run  # noqa: E402
 from claims import Paper, _sources, claimed  # noqa: E402
-from compare import WRITTEN, Choice, Item, Ours, Study  # noqa: E402
+from compare import WRITTEN, Choice, Item, Ours, Study, script_of  # noqa: E402
 
 import scalerqec  # noqa: E402
 from scalerqec import codes, test  # noqa: E402
@@ -616,4 +616,8 @@ def test_every_study_has_a_page(paper):
     # what everybody reads is short, and the rest is one click away
     assert all(len(text) < 90 for text in one.alerts) and len([*one.alerts]) < 5
     assert len(one.differs.split("\n")[0]) < 270
+    # "Specified" on the page of all papers, and the table of its programs with their proofs
+    whole = getattr(sys.modules[script_of(paper).stem], "paper", one)  # with its tests
+    assert bool(one.programs) == any(row.group.written == "program" for row in whole.rows)
+    assert len({x["program"] + x["spec"] for x in one.programs}) == len(one.programs)
     assert one.to_json()

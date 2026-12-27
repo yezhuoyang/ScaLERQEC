@@ -241,16 +241,17 @@ def written(study: Study, item: Item | None = None) -> str:
     return "noise" if study.paper in PAPERS else "python"
 
 
-def proofs(study: Study, item: Item) -> list[dict[str, Any]]:
-    """What is proved about the programs of an item, from the table that `programs.py` writes.
+def proofs(study: Study) -> dict[str, list[dict[str, Any]]]:
+    """What is proved about the programs of each item, and of each test in `claims.py`, from the table that `programs.py` writes.
 
-    Each entry has "program", its name with its numbers, "covers", what the proof is about, "status", what is known about the
-    proof as a sentence, "checked", whether Lean has accepted it, and "size", how much work that is, roughly. They are the
-    smallest and the largest size of the item, and between them the largest one that Lean has checked. The list is empty if
-    the item is not written in LogicalQ.
+    Each entry has "program", its name with its numbers, "spec", its specification, "covers", what the proof is about,
+    "status", what is known about the proof as a sentence, "checked", whether Lean has accepted it, and "size", how much work
+    that is, roughly. They are the smallest and the largest size, and between them the largest one that Lean has checked.
+    What is not written in LogicalQ is not there.
     """
-    table = json.loads(PROGRAMS.read_text(encoding="utf-8"))["papers"]
-    found: list[dict[str, Any]] = table.get(study.paper, {}).get(item.name, [])
+    found: dict[str, list[dict[str, Any]]] = json.loads(PROGRAMS.read_text(encoding="utf-8"))[
+        "papers"
+    ].get(study.paper, {})
     return found
 
 

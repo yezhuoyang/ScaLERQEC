@@ -44,6 +44,7 @@ from compare import (
     Study,
     errors_of,
     name_of,
+    proofs,
     script_of,
     written,
 )
@@ -510,6 +511,16 @@ class Paper(Shown):
                     return items.picture(case.code[1](), f"The code for {case.numbers}")
         return items.smallest(self.study)
 
+    @property
+    def programs(self) -> list[dict[str, Any]]:
+        """Its programs in LogicalQ, each one once, as `proofs` gives them, and in "of" the curves and tables that they are for."""
+        found: dict[tuple[str, str], dict[str, Any]] = {}
+        for name, some in proofs(self.study).items():
+            for one in some:
+                key = one["program"], one["spec"]
+                found.setdefault(key, {**one, "of": []})["of"].append(name)
+        return [*found.values()]
+
     def to_dict(self) -> dict[str, Any]:
         """Everything that the page shows, as numbers and text."""
         s, rows, pictures = self.study, self.rows, _Pictures()
@@ -535,6 +546,7 @@ class Paper(Shown):
             "together": self.together,
             "averages": [x.to_dict() for x in self.averages],
             "written": WRITTEN,
+            "programs": self.programs,
             "groups": [
                 {
                     "name": x.name,

@@ -32,22 +32,21 @@ def without_lean(monkeypatch, tmp_path):
 @pytest.mark.parametrize("paper", studies())
 def test_every_item_has_its_proofs(paper):
     study = load(paper)
-    for item in study.items:
-        found = proofs(study, item)
-        assert bool(found) == (written(study, item) == "program")
+    programs_of = [item.name for item in study.items if written(study, item) == "program"]
+    assert {*programs_of} <= proofs(study).keys()
+    for found in proofs(study).values():
         for row in found:
             assert row["checked"] == (not row["status"].startswith((UNKNOWN, "✗")))
         assert len({row["program"] for row in found}) == len(found), "two lines about one program"
-        assert not found or "✗" not in found[0]["status"]
+        assert "✗" not in found[0]["status"]
 
 
 def compared(paper, sizes, largest):
     """The programs of these sizes are made again. If Lean has not seen exactly this text, there is no record of it."""
     study = load(paper)
-    for item in study.items:
-        rows = proofs(study, item)
+    for name, rows in proofs(study).items():
         some = [row for row in rows if row["checked"] and row["size"] in sizes]
-        every = programs.labelled(study, item) if some and rows[-1]["size"] < largest else []
+        every = programs.experiments(study, name) if some and rows[-1]["size"] < largest else []
         for row in some if every else ():
             same = [one for _, one in every if programs.size(one) == row["size"]]
             assert row in [programs.entry(row["program"], x) for x in same]
