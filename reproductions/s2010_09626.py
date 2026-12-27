@@ -119,6 +119,11 @@ def any_of(value, copies):
     return 1 - (1 - value) ** copies
 
 
+def smallest(schedule, times):
+    """One of the circuits for the threshold."""
+    return repeated(26, schedule, times, 0.0060)
+
+
 def crossing(schedule, times):
     """The threshold, with the three smallest sizes of the paper.
 
@@ -167,6 +172,6 @@ study = Study(
             decoder="pymatching",
             quick={"L": 26, "schedule": "ZX"},
         ),
-        Item("Threshold of ZX", measure=crossing),
+        Item("Threshold of ZX", measure=crossing, counted=smallest),
     ],
 )

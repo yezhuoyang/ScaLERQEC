@@ -59,5 +59,12 @@ study = Study(
     title="Sparse Blossom: correcting a million errors per core second with minimum-weight matching",
     authors="O. Higgott, C. Gidney",
     journal="Quantum 9, 1600 (2025)",
-    items=[Item("Threshold", measure=crossing, of=memory)],
+    items=[
+        Item(
+            "Threshold",
+            measure=crossing,
+            of=memory,
+            counted=lambda: memory(DISTANCES[0]).circuit(noise(STRENGTHS[0])),
+        )
+    ],
 )

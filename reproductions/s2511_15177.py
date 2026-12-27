@@ -156,7 +156,7 @@ def spectrum(noise, kind, code, d, w, harmless=0, failures=10_000, shots=10**8, 
     failures of the decoder. Some more faults are `harmless`: nothing notices them, but they are
     drawn, too.
     """
-    errors, unit = model(noise, 1e-5, code=code, d=d), NOISES[noise][2]
+    errors, unit = faults(code, d, noise), NOISES[noise][2]
     checks, logicals, chances = columns(errors)
     copies = np.rint(chances / 1e-5 * unit).astype(int)  # so many faults do the same
     fault = np.append(np.repeat(np.arange(len(copies)), copies), np.full(harmless, -1))
@@ -256,10 +256,15 @@ def unavoidable(model, size, unit):
     return wrong
 
 
+def faults(code, d, noise):
+    """The circuit of `spectrum` and `half_distance`."""
+    return model(noise, 1e-5, code=code, d=d)
+
+
 def half_distance(code, d, noise):
     """Of all sets of d/2 faults, those that cannot be corrected."""
     start = time.perf_counter()
-    wrong = unavoidable(model(noise, 1e-5, code=code, d=d), d // 2, NOISES[noise][2])
+    wrong = unavoidable(faults(code, d, noise), d // 2, NOISES[noise][2])
     return Ours(wrong, wrong, wrong, "exact", time.perf_counter() - start)
 
 
@@ -294,6 +299,7 @@ study = Study(
             "Toric codes, bit flips, f(w)",
             measure=partial(spectrum, "bit flips", matching),
             of=bit_flips,
+            counted=partial(faults, noise="bit flips"),
             quick=dict(code="RT", d=6, w=4),
         ),
         Item(
@@ -309,6 +315,7 @@ study = Study(
             "Surface codes, circuit noise, f(w)",
             measure=partial(spectrum, "circuit noise", matching),
             of=circuit_noise,
+            counted=partial(faults, noise="circuit noise"),
             tolerance=0.15,
             why=MATCHING,
             quick=dict(code="RS", d=6, w=18),
@@ -317,6 +324,7 @@ study = Study(
             "Sets of d/2 faults that cannot be corrected",
             measure=half_distance,
             of=circuit_noise,
+            counted=faults,
             tolerance=0.06,
             quick=dict(code="UT", d=6, noise="bit flips"),
             why="The paper counts slightly more faults in the circuit of the surface code, 16556 instead of 16464 for d = 6.",
