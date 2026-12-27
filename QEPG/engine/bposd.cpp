@@ -69,6 +69,8 @@ BpOsd::BpOsd(uint32_t detectors, uint32_t observables, const BitSets& errors, st
         throw std::invalid_argument("every start needs a number of iterations and a scale");
     for (const double a : options_.scale)
         if (!(a >= 0 && a <= 1)) throw std::invalid_argument("the scale of the messages must be between 0 and 1");
+    if (options_.osd == Osd::kExhaustive && options_.order > 20)
+        throw std::invalid_argument("the exhaustive search tries 2^order sets of errors: order must be at most 20");
     options_.avx2 = options_.avx2 && has_avx2();
 
     column_start_.push_back(0);
@@ -400,6 +402,7 @@ struct BpOsd::Search {
     bool run(const uint8_t* det, const std::vector<Row>& sum, uint32_t lane) {
         if (!eliminate(det, sum, lane)) return false;
         find_candidates();
+        if (d.options_.osd != Osd::kSearch) arrange(sum, lane);
         improve();
         solution.clear();
         for (uint32_t r = 0; r < pivot.size(); r++)
@@ -552,8 +555,21 @@ struct BpOsd::Search {
         }
     }
 
-    // Makes the solution lighter as long as this works: by the best flip of one candidate, or else of two among the
-    // options_.order best ones.
+    // Puts the candidates in the order of the beliefs.
+    void arrange(const std::vector<Row>& sum, uint32_t lane) {
+        const size_t n = candidate.size(), width = used();
+        best.resize(n);
+        std::iota(best.begin(), best.end(), 0);
+        std::ranges::sort(best, {}, [&](uint32_t c) { return std::pair(sum[candidate[c]].v[lane], candidate[c]); });
+        const std::vector<uint32_t> columns_before = candidate;
+        const std::vector<uint64_t> before = combination;
+        for (size_t c = 0; c < n; c++) {
+            candidate[c] = columns_before[best[c]];
+            std::copy_n(&before[best[c] * width], width, &combination[c * width]);
+        }
+    }
+
+    // Makes the solution lighter, see `Osd`.
     void improve() {
         const uint32_t n = static_cast<uint32_t>(candidate.size());
         const size_t width = used();
@@ -599,26 +615,45 @@ struct BpOsd::Search {
             return g;
         };
         const auto better = [&](uint32_t a, uint32_t b) { return gain[a] != gain[b] ? gain[a] < gain[b] : a < b; };
+        const uint32_t few = std::min(n, d.options_.order);
+        if (d.options_.osd == Osd::kExhaustive) return try_all(few, flip);
+        const bool once = d.options_.osd == Osd::kCombinations;
+        best.resize(n);
+        std::iota(best.begin(), best.end(), 0);
         while (n) {
-            uint32_t a = 0, b = 0;
+            uint32_t a = 0, b = n;
             for (uint32_t c = 1; c < n; c++)
                 if (gain[c] < gain[a]) a = c;
-            if (gain[a] < 0) {
-                flip(a);
-                continue;
+            int64_t least = std::min<int64_t>(gain[a], 0);
+            if (least == 0 || once) {
+                if (!once) {
+                    std::iota(best.begin(), best.end(), 0);
+                    std::partial_sort(best.begin(), best.begin() + few, best.end(), better);
+                }
+                for (uint32_t i = 1; i < few; i++)
+                    for (uint32_t k = 0; k < i; k++)
+                        if (const int64_t g = flip_both(best[k], best[i]); g < least) least = g, a = best[k], b = best[i];
             }
-            best.resize(n);
-            std::iota(best.begin(), best.end(), 0);
-            const uint32_t few = std::min(n, d.options_.order);
-            std::partial_sort(best.begin(), best.begin() + few, best.end(), better);
-            int64_t least = 0;
-            for (uint32_t i = 1; i < few; i++)
-                for (uint32_t k = 0; k < i; k++)
-                    if (const int64_t g = flip_both(best[k], best[i]); g < least) least = g, a = best[k], b = best[i];
             if (least == 0) return;
             flip(a);
-            flip(b);
+            if (b < n) flip(b);
+            if (once) return;
         }
+    }
+
+    // All sets of the first `few` candidates, each with one flip more or less than the one before.
+    template <class F>
+    void try_all(uint32_t few, const F& flip) {
+        uint32_t set = 0, lightest = 0;
+        int64_t sum = 0, least = 0;
+        for (uint32_t k = 1; k < 1u << few; k++) {
+            const auto c = static_cast<uint32_t>(std::countr_zero(k));
+            sum += gain[c];
+            flip(c);
+            set ^= 1u << c;
+            if (sum < least) least = sum, lightest = set;
+        }
+        for (uint32_t left = set ^ lightest; left; left &= left - 1) flip(static_cast<uint32_t>(std::countr_zero(left)));
     }
 };
 
@@ -710,13 +745,17 @@ struct BpOsd::Worker {
                         found[l].clear();
                     } else if ((bad >> l & 1) && step[l] == last) {
                         active ^= 1u << l;
-                        if (!osd.run(det + shot[l] * det_bytes, d.options_.parallel ? bp.posterior : bp.sum, l)) failed = std::min<uint64_t>(failed, shot[l]);
+                        if (d.options_.osd == Osd::kNone) next.push_back(shot[l]);
+                        else if (!osd.run(det + shot[l] * det_bytes, d.options_.parallel ? bp.posterior : bp.sum, l)) failed = std::min<uint64_t>(failed, shot[l]);
                         else if (record(shot[l], osd.solution)) next.push_back(shot[l]);
                     }
                 }
             }
             std::swap(todo, next);
         }
+        if (d.options_.osd == Osd::kNone)
+            for (uint32_t i = 0; i < shots && failed == shots; i++)
+                if (weight[i] == kNone) failed = i;
         return failed;
     }
 };
@@ -734,7 +773,10 @@ void BpOsd::run(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threa
         }
     };
     parallel_for((shots + kChunk - 1) / kChunk, threads, [&] { return Worker<L>(*this); }, chunk);
-    if (failed < shots && !weight) throw std::invalid_argument("no errors of the model explain the detectors of shot " + std::to_string(failed));
+    if (failed < shots && !weight)
+        throw std::invalid_argument((options_.osd == Osd::kNone ? "belief propagation finds no errors that explain the detectors of shot "
+                                                                : "no errors of the model explain the detectors of shot ") +
+                                    std::to_string(failed));
 }
 
 void BpOsd::decode(const uint8_t* det, uint8_t* obs, uint64_t shots, unsigned threads, int64_t* weight) const {

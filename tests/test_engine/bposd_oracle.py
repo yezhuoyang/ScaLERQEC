@@ -22,10 +22,13 @@ def mix(z):
 
 class Oracle:
     """checks: bool[detectors, errors], flips: bool[observables, errors], p: the probability of
-    every error. `iterations` and `scale` have one number for every start.
+    every error. `iterations` and `scale` have one number for every start. `osd` is a number as in
+    scalerqec.bp_osd.OSD.
     """
 
-    def __init__(self, checks, flips, p, iterations, scale, order, further=0, parallel=False):
+    def __init__(
+        self, checks, flips, p, iterations, scale, order, further=0, parallel=False, osd=0
+    ):
         self.checks, self.flips, self.iterations, self.scale, self.order = (
             np.asarray(checks, bool),
             flips,
@@ -33,7 +36,7 @@ class Oracle:
             scale,
             order,
         )
-        self.further, self.parallel = further, parallel
+        self.further, self.parallel, self.osd = further, parallel, osd
         ratio = np.log1p(-np.asarray(p, float)) - np.log(p)
         self.prior, self.weight = np.minimum(RAREST, rounded(64 * ratio)), rounded(2**20 * ratio)
         # of a message to each error
@@ -128,6 +131,22 @@ class Oracle:
         ]
         for j, cycle in cycles:
             cycle[j] = True
+        if self.osd:
+            cycles.sort(key=lambda known: (total[known[0]], known[0]))
+            best, first = solution, [cycle for _, cycle in cycles[: self.order]]
+            if self.osd == 1:  # one change at most
+                others = [solution ^ cycle for _, cycle in cycles]
+                others += [
+                    solution ^ first[k] ^ first[i] for i in range(len(first)) for k in range(i)
+                ]
+            else:  # all sets of changes. One more or less than before at a time, for the ties
+                others = [solution]
+                for k in range(1, 2 ** len(first)):
+                    others.append(others[-1] ^ first[(k & -k).bit_length() - 1])
+            for other in others:  # the first one of the lightest
+                if self.weight[other].sum() < self.weight[best].sum():
+                    best = other
+            return np.flatnonzero(best)
         while cycles:
             cost = np.where(solution, -self.weight, self.weight)
             ranked = sorted(
@@ -163,6 +182,9 @@ class Oracle:
                 todo, self.propagate(fired[todo], start) if len(todo) else []
             ):
                 done = errors is not None and start == 0
+                if errors is None and self.osd == 3:  # belief propagation alone has no answer
+                    again.append(shot)
+                    continue
                 if errors is None:
                     errors = self.search(fired[shot], total)
                 found[shot].append(

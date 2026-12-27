@@ -12,12 +12,20 @@ namespace scaler {
 // the number of threads or the other shots.
 class BpOsd {
   public:
+    // What makes the first solution of ordered statistics decoding lighter:
+    //   kSearch: flips of one error, or of two among the best ones, as long as this works;
+    //   kCombinations: at most one such flip (OSD-CS). Two are taken among the first errors in the order of the beliefs;
+    //   kExhaustive: the best set of flips among the first errors in this order (OSD-E). With order = 0, it is OSD-0.
+    // kNone: there is no such decoding, and a shot that belief propagation does not explain has no answer.
+    enum class Osd : uint32_t { kSearch, kCombinations, kExhaustive, kNone };
+
     struct Options {
         std::vector<uint32_t> iterations;  // of belief propagation, at most, for each start
         std::vector<double> scale;         // factor of the messages, for each start; 0 means 1 - 2^-k in iteration k
         uint32_t order = 20;               // the search flips single errors, and pairs among so many
         uint32_t further = 0;              // pivots that are added after the syndrome is explained, at most; they make more errors candidates
         bool parallel = false;             // all checks send their messages at once, instead of one after another
+        Osd osd = Osd::kSearch;
         bool avx2 = true;                  // false: do without AVX2 even if the processor has it
     };
 

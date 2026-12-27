@@ -3,13 +3,15 @@ always ends. Lean makes the same machine code and the same memory.
 """
 
 import pickle
+from functools import partial
 
 import numpy as np
 import pytest
 import stim
 
-from scalerqec import BpOsd, SD6NoiseModel, codes
+from scalerqec import BpOsd, SD6NoiseModel, codes, decoders
 from scalerqec.certified import CompiledBpOsd, Refused
+from scalerqec.rare import Experiment, monte_carlo
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled, replay_tabled
 from tests.test_decoders.small import every_row, surface
@@ -39,11 +41,20 @@ def random_options(rng: np.random.Generator) -> dict:
     }
 
 
-@pytest.mark.parametrize("seed", range(40))
-def test_the_answers_of_the_engine(seed):
-    """Random models with random options. Half of the syndromes have few errors, and half have many."""
-    rng = np.random.default_rng(seed)
+KINDS = ("search", "osd_0", "osd_cs", "osd_e", None)
+
+
+@pytest.mark.parametrize("osd", KINDS)
+@pytest.mark.parametrize("seed", range(20))
+def test_the_answers_of_the_engine(seed, osd):
+    """Random models with random options. Half of the syndromes have few errors, and half have many.
+    Belief propagation alone has no answer for some.
+    """
+    rng = np.random.default_rng([seed, KINDS.index(osd)])
     model, options = random_model(rng), random_options(rng) if seed % 4 else {}
+    options["osd"] = osd
+    if osd == "osd_e":
+        options["order"] = min(options.get("order", 5), 7)
     few = model.compile_sampler(seed=seed).sample(20)[0]
     errors = [
         [t.val for t in e.targets_copy() if t.is_relative_detector_id()]
@@ -55,8 +66,11 @@ def test_the_answers_of_the_engine(seed):
         for e in np.flatnonzero(rng.random(len(errors)) < rng.uniform(0, 0.5)):
             row[errors[e]] ^= True
     det = np.vstack([few, many])
-    program = CompiledBpOsd(model, **options)
-    assert (program.decode_batch(det) == BpOsd(model, **options).decode_batch(det)).all()
+    program, engine = CompiledBpOsd(model, **options), BpOsd(model, **options)
+    det = np.packbits(det, axis=1, bitorder="little")
+    (answers, silent), (expected, none) = program.attempt(det), engine.attempt(det)
+    assert (answers == expected).all() and (silent == none).all()
+    assert osd is None or not silent.any()
 
 
 @pytest.mark.parametrize("options", [{}, {"schedule": "parallel", "scale": 0}], ids=str)
@@ -100,9 +114,10 @@ def test_it_always_ends():
 def test_the_program_is_the_one_in_lean(library, tmp_path):
     """The machine code, the memory at the start and the end of the program."""
     rng = np.random.default_rng(5)
-    for k in range(3):
+    for k, osd in enumerate(("search", "osd_cs", "osd_e", None)):
         model = random_model(rng)
-        program = CompiledBpOsd(model, **random_options(rng))
+        options = {**random_options(rng), "osd": osd, "order": 3}
+        program = CompiledBpOsd(model, **options)
         det = model.compile_sampler(seed=k).sample(4, bit_packed=True)[0]
         compiled(library, tmp_path, f"Model{k}", program.proof.lean)
         assert replay_tabled(library, program, det, tmp_path, f"Model{k}") >= 1
@@ -110,3 +125,22 @@ def test_the_program_is_the_one_in_lean(library, tmp_path):
     program.code[-5] ^= 1 << 20
     with pytest.raises(NotAccepted, match="other machine code|differs from the one"):
         replay_tabled(library, program, det, tmp_path, f"Model{k}")
+
+
+def test_belief_propagation_alone_counts_its_silence_as_wrong():
+    """The program and the engine: the same failures, the same warning, and names that say what
+    they are.
+    """
+    circuit = SD6NoiseModel(0.004).apply(codes.surface_code(3).memory(3, "Z"))
+    alone = {"schedule": "parallel", "scale": 0, "iterations": 10, "osd": None}
+    ours, engine = (
+        monte_carlo(Experiment(circuit, d), shots=2000, seed=3)
+        for d in (decoders.bp_osd(**alone), partial(BpOsd, **alone))
+    )
+    assert ours.ler == engine.ler > 0
+    for answer in (ours, engine):
+        (said,) = (w for w in answer.warnings if "count as wrong" in w)
+        assert said.startswith("BP alone had no answer for ") and "nothing comes after it" in said
+    dem = circuit.detector_error_model()
+    names = [BpOsd(dem, order=9, osd=osd).name for osd in KINDS]
+    assert names == ["BP+OSD", "BP+OSD-0", "BP+OSD-CS9", "BP+OSD-E9", "BP alone"]

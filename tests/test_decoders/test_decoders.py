@@ -44,7 +44,7 @@ FINGERPRINTS = {
     "Matching": "e42b070399cd1f9f376f471fa858a85c177ff384a24ca765091e96bcfdba35b3",
     "TwoPass": "8c2c685919bfa5778e8880b940aaeb93e17129db8cb16c89383d90a622e0f0fc",
     "Search": "fee5a512ad5d121146565c9d438a19d9c671884a224ba7df102c382421820a55",
-    "BpOsd": "eb2b70fcaa56ff6151e729fbc8918b12dc829ed3019d89bdd770ea79d8f2a8de",
+    "BpOsd": "57e10d9247adadc9c9d371c4b5ebfb01158992eba9545195ba2e2beb021f516a",
 }
 
 

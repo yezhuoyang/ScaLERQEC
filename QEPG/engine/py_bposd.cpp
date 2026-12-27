@@ -13,15 +13,17 @@ void bind_bposd(py::module_& m) {
     py::class_<BpOsd>(m, "BpOsd", "BP+OSD for bit-packed syndromes; see scalerqec.bp_osd")
         .def(py::init([](uint32_t detectors, uint32_t observables, const Array<uint64_t>& start, const Array<uint32_t>& bits,
                          const Array<double>& probability, std::vector<uint32_t> iterations, std::vector<double> scale, uint32_t order,
-                         uint32_t further, bool parallel, bool avx2) {
+                         uint32_t further, bool parallel, uint32_t osd, bool avx2) {
                  BitSets errors{to_vector(start), to_vector(bits)};
                  if (errors.start.empty() || errors.start.front() != 0 || errors.start.back() != errors.bits.size() ||
                      !std::is_sorted(errors.start.begin(), errors.start.end()))
                      throw std::invalid_argument("start must rise from 0 to the number of bits");
-                 return BpOsd(detectors, observables, errors, to_span(probability), {std::move(iterations), std::move(scale), order, further, parallel, avx2});
+                 if (osd > static_cast<uint32_t>(BpOsd::Osd::kNone)) throw std::invalid_argument("osd must be 0, 1, 2 or 3");
+                 return BpOsd(detectors, observables, errors, to_span(probability),
+                              {std::move(iterations), std::move(scale), order, further, parallel, static_cast<BpOsd::Osd>(osd), avx2});
              }),
              py::arg("detectors"), py::arg("observables"), py::arg("start"), py::arg("bits"), py::arg("probability"),
-             py::arg("iterations"), py::arg("scale"), py::arg("order"), py::arg("further") = 0, py::arg("parallel") = false, py::arg("avx2") = true)
+             py::arg("iterations"), py::arg("scale"), py::arg("order"), py::arg("further") = 0, py::arg("parallel") = false, py::arg("osd") = 0, py::arg("avx2") = true)
         .def(
             "decode",
             [](const BpOsd& self, const Array<uint8_t>& det, unsigned threads, bool weigh) -> py::object {

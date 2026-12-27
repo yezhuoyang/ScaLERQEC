@@ -86,6 +86,11 @@ class Control:
         return " and ".join(sorted({decoder.promised for decoder in self.all} - {""}))
 
     @property
+    def why_silent(self) -> str:
+        """Why decoders may have no answer for a shot."""
+        return ", or ".join(sorted({decoder.why_silent for decoder in self.all}))
+
+    @property
     def reason(self) -> str:
         """What was decoded."""
         return self.counting.decoding.removeprefix("no decoder: ")
