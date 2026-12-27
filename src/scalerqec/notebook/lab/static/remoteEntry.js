@@ -220,6 +220,11 @@
       // a kernel that hears this only after the cell must be interrupted from here
       await sleep(500);
       if (this.working && this.running) await this.kernel.interrupt();
+      // an interrupt that comes while the kernel reads the message makes it forget the message
+      while (this.working && this.stopped && !this.running) {
+        this.tell({ stop: true });
+        await sleep(500);
+      }
     }
 
     restart() {

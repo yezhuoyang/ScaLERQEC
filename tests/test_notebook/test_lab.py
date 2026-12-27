@@ -228,6 +228,15 @@ def test_the_person_decides(browser, lab):
     here.says("thinking · 0 cells")
     interrupt.click()
     here.says("stopped by you")
+    # an interrupt can make the kernel lose the message, as if this one had never come
+    deaf = """from scalerqec.notebook import session
+pages, lost = session().pages, []
+heard = pages.heard
+pages.heard = lambda data: heard(data) if "stop" not in data or lost else lost.append(data)"""
+    here.ask(["add_cell", {"code": deaf}], ["sleep", 60], ["answer", "never"])
+    here.says("thinking · 1 cell")
+    here.button("Stop").click()
+    here.says("stopped by you")
     assert "never" not in "".join(here.cells()).replace('"never"', "")
     here.ask(["add_cell", {"code": "n + 100"}], ["answer", "The kernel is free."])
     here.ended()
