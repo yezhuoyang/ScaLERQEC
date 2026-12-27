@@ -83,6 +83,8 @@ class Item:
         options: More arguments for `logical_error_rate`.
         quick: The labels of the point for the test suite. By default the one with the largest
             value.
+        agrees: False if it does not agree so far. Then `differs` of the study says what is known about
+            the reason.
     """
 
     name: str
@@ -97,6 +99,7 @@ class Item:
     why: str = ""
     options: dict[str, Any] = field(default_factory=dict)
     quick: dict[str, Any] | None = None
+    agrees: bool = True
 
     def __post_init__(self) -> None:
         if (self.build is None) == (self.measure is None):
@@ -158,7 +161,7 @@ class Study:
     others: int = 0  # so many other comparisons with this paper do not agree so far
     choices: Sequence[Choice] = ()  # what the paper leaves open
     differs: str = ""  # what does not agree, and what is known about the reason
-    errors: str = ""  # which errors the published numbers have, if the intervals do not say it
+    errors: str = ""  # what else there is to say about the errors in the paper than published/ does
 
     @property
     def said(self) -> str:
@@ -170,7 +173,11 @@ class Study:
         return " ".join(x for x in (*parts, self.differs, self.errors, self.notes) if x)
 
     def published(self) -> dict[str, dict[str, Any]]:
-        """The items of published/<paper>.json by name: {"source": ..., "points": [...]}."""
+        """The items of published/<paper>.json by name: {"source": ..., "errors": ..., "said": ..., "points": [...]}.
+
+        `errors` is what the errors of the paper are, and `said` is whether the paper says this. If not, it is assumed, and
+        `about` says what speaks for it, and which words would change.
+        """
         data = json.loads(
             (HERE / "published" / f"{name_of(self.paper)}.json").read_text(encoding="utf-8")
         )
@@ -180,27 +187,43 @@ class Study:
                 raise ValueError(
                     f"{self.paper} has no published item {item.name!r}, only {list(items)}"
                 )
+            if missing := {"errors", "said"} - {*items[item.name]}:
+                raise ValueError(
+                    f"{self.paper}, {item.name}: {' and '.join(sorted(missing))} missing"
+                )
+            if not items[item.name]["said"] and not items[item.name].get("about"):
+                raise ValueError(
+                    f"{self.paper}, {item.name}: say in 'about' what speaks for the errors that are assumed"
+                )
         return items
 
 
 WRITTEN = {
     "program": "The rounds, their noise and what they promise are texts in LogicalQ.",
-    "noise": "The noise is a text in LogicalQ. The circuit is written with the Python interface.",
+    "noise": "The noise has a text in LogicalQ, and a test compares it with the circuit, which is written with the Python "
+    "interface.",
     "python": "The circuit and its noise are written with the Python interface.",
 }
 
 
-def written(study: Study, item: Item) -> str:
-    """How an item is written: one of the keys of `WRITTEN`.
+def written(study: Study, item: Item | None = None) -> str:
+    """How an item is written, or else what is not one of them: one of the keys of `WRITTEN`.
 
     It is "program" if `build`, or `of`, says that it returns a `Trial`: a program in LogicalQ. The tests compare this with
     what it returns.
     """
     from noises import PAPERS
 
-    if inspect.signature(item.build or item.of or written).return_annotation is Trial:
+    made = item and (item.build or item.of)
+    if made and inspect.signature(made).return_annotation is Trial:
         return "program"
     return "noise" if study.paper in PAPERS else "python"
+
+
+def errors_of(published: dict[str, Any]) -> str:
+    """What the errors of an item are, and what is known about them: ``95 % intervals, ASSUMED. …``."""
+    assumed = "" if published["said"] else ", ASSUMED"
+    return f"{published['errors']}{assumed}. {published.get('about', '')}".strip()
 
 
 def name_of(paper: str) -> str:

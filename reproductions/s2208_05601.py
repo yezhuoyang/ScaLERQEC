@@ -1,8 +1,8 @@
 """Shor-style error correction that stops early (Tansuwannont, Pato and Brown, arXiv:2208.05601).
 
-Reproduced: the pseudothresholds of hexagonal color codes and the average number of rounds, for the
-usual rule of Shor and for the two adaptive ones of the paper. The pseudothreshold is the p at which
-the logical error rate is 2 p / 3.
+Measured: the pseudothresholds of hexagonal color codes, the average number of rounds, and the
+logical error rates of figure 3, for the usual rule of Shor and for the two adaptive ones of the
+paper. The pseudothreshold is the p at which the logical error rate is 2 p / 3.
 
 This is a dynamic circuit. One round measures all checks with cat states. After every round the rule
 looks at which syndromes differ from the one before, and says whether one of them can be trusted, or
@@ -10,8 +10,8 @@ another round is needed. So the number of rounds depends on the results.
 
 Every gate with two qubits is followed by one of its 15 errors with probability p, each qubit of a
 cat state has an X, Y or Z error with probability p, and every result is wrong with probability p.
-The Hadamard gates before the measurements have no errors, and the order of the checks matters: see
-the notes of the study.
+The Hadamard gates before the measurements have no errors. The order of the checks and what the
+decoder does after more than t errors matter: see the choices of the study, and what differs.
 """
 
 from functools import reduce
@@ -147,18 +147,18 @@ def differ(changes):
 
 def error_correction(d, rule, p, other=""):
     """One error correction of a logical zero, and then an ideal one. A shot fails if the logical
-    qubit is flipped. The Z checks, which see such errors, are measured after the X checks.
+    qubit is flipped. The Z checks, which see such errors, are measured before the X checks.
 
-    `other` is one of the ways that the paper does not exclude: "Z checks first", "both errors" (the
+    `other` is one of the ways that the paper does not exclude: "X checks first", "both errors" (the
     logical qubit is entangled with one that has no errors, and a wrong phase is a failure, too),
     "lightest" (see `Decoder`), or "noisy H" (before the measurements).
     """
     h, t = np.array(codes.color_code(d).hx), d // 2
     checks, n = h.shape
-    decoder, lines, order = Decoder(h, t, other == "lightest"), [], "XZ"
+    decoder, lines, order = Decoder(h, t, other == "lightest"), [], "ZX"
     data, both = "*".join(f"{{0}}{q}" for q in range(n)), other == "both errors"
-    if other == "Z checks first":
-        order = "ZX"
+    if other == "X checks first":
+        order = "XZ"
     groups = [(basis, np.flatnonzero(row).tolist()) for basis in order for row in h]
     for basis, face in groups:
         cat = range(n + both, n + both + len(face))
@@ -235,50 +235,65 @@ def rounds(d, rule, p, seconds, workers, seed):
     return Ours(float(found), found.low, found.high, "mean of ordinary shots")
 
 
+CURVES = "curves of figure 3"
+
 study = Study(
     paper="2208.05601",
     title="Adaptive syndrome measurements for Shor-style error correction",
     authors="T. Tansuwannont, B. Pato, K. R. Brown",
     journal="Quantum 7, 1075 (2023)",
-    others=1,
     choices=[
         Choice(
-            "The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the "
-            "same group.",
-            "They could also be the first ones.",
-            about=["pseudothresholds"],
+            "The checks that see the errors which count are measured first. This was chosen with figure 3 for d = 3, where "
+            "the decoder leaves nothing open: every syndrome is that of at most one error. So our rates are the published "
+            "ones, 1.00 ± 0.01 times for each of the three rules. The other way they are 1.15 to 1.22 times as large.",
+            "They could be the last ones, as in arXiv:2306.12862, a later paper of the same group. This was our choice before.",
+            looked=True,
+            about=["pseudothresholds", CURVES],
         ),
         Choice(
             "Only a flipped logical zero is a failure, as in that later paper.",
             "Logical errors of both kinds could count.",
             looked=True,
-            about=["pseudothresholds"],
+            about=["pseudothresholds", CURVES],
         ),
         Choice(
             "A syndrome that no t errors explain gets the canonical recovery operator of that later paper.",
             "It could get the lightest error.",
             looked=True,
-            about=["pseudothresholds"],
+            about=["pseudothresholds", CURVES],
         ),
         Choice(
             "The Hadamard gates before the measurements have no errors.",
             "They could have those of a gate with one qubit.",
             looked=True,
-            about=["pseudothresholds", "numbers of rounds"],
+            about=["pseudothresholds", "numbers of rounds", CURVES],
         ),
     ],
-    differs="The pseudothreshold for d = 9 with the rule of Shor is 3 % higher here than in the paper. We do not know why. The "
-    "other eleven agree, also those for d = 9 with the two other rules, which have the same circuit and the same decoder.",
-    errors="The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the "
-    "numbers of rounds, and does not say how many shots were averaged: so 1 % is allowed.",
+    differs="With the rule of Shor, our pseudothreshold for d = 9 is 4.8 ± 0.2 % higher than the published one. The other 11 agree. "
+    "In figure 3, the curves for d = 3 agree within 2 %, and those for d = 5, 7 and 9 differ by 5 to 18 %. A possible reason, "
+    "which is not proved: the paper does not say what its decoder does with a syndrome that no t errors explain, and for d = 3 "
+    "there is none. With eight other sets of fixed operators, chosen at random, our rate at the published pseudothreshold for d = 9 "
+    "with the rule of Shor was 0.91 to 1.13 times the published one, and with those that we use it is 0.82 times. So this choice "
+    "alone moves the rate by as much. This does not say which of the two results is right.",
     items=[
-        Item("Pseudothresholds", measure=pseudothreshold, quick={"d": 3, "rule": "adaptive weak"}),
+        Item(
+            "Pseudothresholds",
+            measure=pseudothreshold,
+            quick={"d": 3, "rule": "adaptive weak"},
+            agrees=False,
+        ),
         Item(
             "Average number of rounds",
             measure=rounds,
             tolerance=0.01,
             why="The paper gives no errors, and does not say how many shots were averaged.",
             quick={"d": 5, "rule": "adaptive strong", "p": 0.001},
+        ),
+        *(
+            Item(f"Figure 3, {rule}, d = {d}", build=error_correction, agrees=d == 3)
+            for rule in RULES
+            for d in (3, 5, 7, 9)
         ),
     ],
 )
@@ -288,7 +303,7 @@ study = Study(
 
 RULE = dict(Shor="Shor", adaptive_strong="adaptive strong", adaptive_weak="adaptive weak")
 OTHER = dict(
-    Z_checks_first="Z checks first",
+    X_checks_first="X checks first",
     both_errors="both errors",
     lightest="lightest",
     noisy_H="noisy H",
@@ -299,9 +314,8 @@ PSEUDO, ROUNDS = "pseudothresholds", "numbers of rounds"
 def table(other="", kinds=(PSEUDO, ROUNDS)):
     """Table I of the paper, as one test for each rule."""
     source = "by paper [2208.05601, Table I]"
-    where, rounds_ = (item["points"] for item in study.published().values())
-    # this one does not agree, so it is not among the reproduced ones
-    where = [*where, {"rule": "Shor", "d": 9, "value": 1.19e-4, "low": 1.18e-4, "high": 1.20e-4}]
+    published = study.published()
+    where, rounds_ = (published[item.name]["points"] for item in study.items[:2])
     for name, rule in RULE.items():
         claims = [
             f"P[fail] = 2/3*p at p = {claimed(x)} for d = {x['d']} {source}"
@@ -326,7 +340,6 @@ paper = Paper(
     tests=[*table()],
     instead_of=["Pseudothresholds", "Average number of rounds"],
     code=codes.color_code,
-    others=0,  # d = 9 with the rule of Shor is among the claims
     about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
     "at which the logical error rate is 2/3·p.",
     choices=[  # the same, each with tests of the other way

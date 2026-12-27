@@ -22,11 +22,12 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from claims import Paper
-from compare import HERE, name_of, script_of
-from report import OPEN as OTHERS
-from report import OPEN_PAPERS, SPREAD
+from compare import HERE, WRITTEN, name_of, script_of
+from report import OPEN, OPEN_PAPERS
+from report import counts as counted_all
 from rows import Average, Row, counted, wrapped
 
+from scalerqec.claims.words import REFUTED
 from scalerqec.language.shown import Text
 from scalerqec.pages import Shown, version
 
@@ -57,7 +58,7 @@ class Papers(Shown):
     @property
     def others(self) -> int:
         """So many curves and tables of these papers do not agree, and are not here."""
-        return sum(x.missing for x in self.papers)
+        return sum(x.study.others for x in self.papers)
 
     @property
     def further(self) -> tuple[int, int]:
@@ -65,7 +66,7 @@ class Papers(Shown):
         if not self.all:
             return 0, 0
         some = [x.study.others for x in self.papers if x.study.others]
-        return OTHERS - sum(some), OPEN_PAPERS - len(some)
+        return OPEN - sum(some), OPEN_PAPERS - len(some)
 
     @property
     def counts(self) -> str:
@@ -81,20 +82,26 @@ class Papers(Shown):
     def limits(self) -> Iterator[str]:
         """What a reader has to know about these words."""
         if self.others:
-            some = sum(x.missing > 0 for x in self.papers)
+            some = sum(x.study.others > 0 for x in self.papers)
             yield (
                 f"Not here: {self.others} other curves and tables of {some} of these papers do not agree with ScaLERQEC so far, and "
                 "we do not know why. So these pages show what agrees, and not how often a paper agrees."
             )
         comparisons, papers = self.further
         if papers:
-            near, far, most = SPREAD
-            here = OTHERS - comparisons - self.others
+            refuted = [
+                (x.study, some)
+                for x, _, averages in self._measured
+                if (some := [y.ratio for y in averages if y.word == REFUTED])
+            ]
+            n = counted_all(refuted)
+            here = (
+                f" and {n['refuted']} that {_is(n['refuted'])} here as REFUTED" if refuted else ""
+            )
             yield (
                 f"{papers} further papers have no page, because nothing of them agrees so far, in {comparisons} comparisons. With "
-                f"the {self.others} above{f' and {here} that {_is(here)} here as REFUTED' if here else ''}, these are {OTHERS} "
-                f"comparisons from {OPEN_PAPERS} papers that do not agree: {near} are on average less than 10 % off, {far} are 10 to 35 % off, and {most} "
-                "more."
+                f"the {self.others} above{here}, these are {n['open']} comparisons from {n['open_papers']} papers that do not agree: "
+                f"{n['near']} are on average less than 10 % off, {n['far']} are 10 to 35 % off, and {n['most']} more."
             )
         if looked := sum(x.looked for x in self.papers):
             unknown = sum(
@@ -104,6 +111,11 @@ class Papers(Shown):
             yield (
                 f"{looked} of the {len(self.papers)} papers leave something open that was chosen after a look at their numbers. "
                 f"Their words hold for this choice, and their pages say what it is.{more}"
+            )
+        if assumed := sum(bool(x.assumed) for x in self.papers):
+            yield (
+                "Where a paper does not say what its error bars mean, we say what we assumed, and what would change. This is so "
+                f"for {assumed} of the {len(self.papers)} papers."
             )
         yield (
             "If the errors in a paper are right, one of its numbers has a wrong word with a probability of about 0.001. OPEN is no "
@@ -136,6 +148,7 @@ class Papers(Shown):
             "others": self.others,
             "further": dict(zip(("comparisons", "papers"), self.further)),
             "limits": [*self.limits],
+            "written": WRITTEN,
             "papers": [
                 {
                     "paper": x.study.paper,
@@ -146,8 +159,10 @@ class Papers(Shown):
                     "measured": x.measured,
                     "words": Counter(row.outcome.word for row in rows),
                     "marked": sum(row.marked for row in rows),
-                    "others": x.missing,
+                    "others": x.study.others,
                     "looked": x.looked,
+                    "assumed": len(x.assumed),
+                    "specified": sum(y.what in _specified(rows) for y in averages),
                     "picture": x.picture,
                     "about": sorted({row.group.head for row in rows}),
                     "averages": [y.to_dict() for y in averages],
@@ -168,6 +183,11 @@ class Papers(Shown):
         path = self.pages(Path(tempfile.mkdtemp(prefix="scalerqec-")))
         webbrowser.open(path.as_uri())
         return path
+
+
+def _specified(rows: Sequence[Row]) -> set[str]:
+    """The curves and tables whose circuits and noise are programs with a specification."""
+    return {row.what for row in rows if row.group.written == "program"}
 
 
 def _is(n: int) -> str:

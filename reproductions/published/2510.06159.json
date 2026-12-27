@@ -1,5 +1,5 @@
 {"paper": "2510.06159", "items": [
-  {"name": "Self-dual codes [[42,6,6]] and [[66,6,8]]", "source": "Figure 3c, read from the vector graphics within 0.5 %. The numbers of shots and failures follow from the values and their error bars", "points": [
+  {"name": "Self-dual codes [[42,6,6]] and [[66,6,8]]", "source": "Figure 3c, read from the vector graphics within 0.5 %. The numbers of shots and failures follow from the values and their error bars", "errors": "one standard deviation", "said": true, "about": "The text has the formula.", "points": [
    {"code": "[[42,6,6]]", "p": 0.001, "value": 8.075e-05, "shots": 84000, "failures": 122, "cycles": 3, "m": 7},
    {"code": "[[42,6,6]]", "p": 0.001682, "value": 0.0003093, "shots": 19990, "failures": 111, "cycles": 3, "m": 7},
    {"code": "[[42,6,6]]", "p": 0.002828, "value": 0.001212, "shots": 7321, "failures": 158, "cycles": 3, "m": 7},

@@ -201,7 +201,8 @@ def test_published(paper, number, item):
     study = load(paper)
     points = study.published()[item.name]["points"]
     result, pairs = verdict(study, item)
-    assert len(pairs) == len(points) and result.good, result
+    assert len(pairs) == len(points) and result.good == item.agrees, result
+    assert item.agrees or study.differs
     quick = [x for x in points if item.quick is None or labels(x) == {**labels(x), **item.quick}]
     point = max(quick, key=lambda x: x["value"])
     try:

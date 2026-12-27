@@ -1,5 +1,5 @@
 {"paper": "2404.07482", "items": [
-  {"name": "Bit flips", "source": "Figure 3a and b, read from the vector graphics within 0.1 %. The 99 % intervals are 0.001 above p = 0.07, and 5 % of the value below, by the caption", "points": [
+  {"name": "Bit flips", "source": "Figure 3a and b, read from the vector graphics within 0.1 %. The 99 % intervals are 0.001 above p = 0.07, and 5 % of the value below, by the caption", "errors": "99 % intervals", "said": true, "about": "The caption says so.", "points": [
    {"d": 3, "p": 0.08, "value": 0.167, "low": 0.1662, "high": 0.1678},
    {"d": 9, "p": 0.08, "value": 0.1339, "low": 0.1331, "high": 0.1347},
    {"d": 17, "p": 0.076, "value": 0.1005, "low": 0.09974, "high": 0.1013},
@@ -16,7 +16,7 @@
    {"d": 31, "p": 0.032, "value": 8.311e-07, "low": 7.995e-07, "high": 8.627e-07},
    {"d": 31, "p": 0.05, "value": 0.0007459, "low": 0.0007175, "high": 0.0007743}
   ]},
-  {"name": "Circuit noise near the threshold", "source": "Figure 7a, read from the vector graphics within 0.1 %. The 99 % intervals are 0.001 by the caption", "points": [
+  {"name": "Circuit noise near the threshold", "source": "Figure 7a, read from the vector graphics within 0.1 %. The 99 % intervals are 0.001 by the caption", "errors": "99 % intervals", "said": true, "about": "The caption says so.", "points": [
    {"d": 3, "T": 1, "p": 0.0158, "value": 0.2872, "low": 0.2864, "high": 0.288},
    {"d": 9, "T": 1, "p": 0.0158, "value": 0.2429, "low": 0.2421, "high": 0.2437},
    {"d": 17, "T": 1, "p": 0.0158, "value": 0.2401, "low": 0.2393, "high": 0.2409},
@@ -30,11 +30,11 @@
    {"d": 3, "T": 32, "p": 0.0053, "value": 0.9059, "low": 0.9051, "high": 0.9067},
    {"d": 9, "T": 32, "p": 0.0053, "value": 0.8342, "low": 0.8334, "high": 0.835}
   ]},
-  {"name": "Circuit noise, seven rounds", "source": "Section on the best schedule: (7.19 +- 0.04) 1e-4 for both kinds, with 99 % confidence", "points": [
+  {"name": "Circuit noise, seven rounds", "source": "Section on the best schedule: (7.19 +- 0.04) 1e-4 for both kinds, with 99 % confidence", "errors": "99 % intervals", "said": true, "about": "The caption says so.", "points": [
    {"d": 7, "T": 7, "p": 0.001, "kind": "Z", "value": 0.000719, "low": 0.000716, "high": 0.000722},
    {"d": 7, "T": 7, "p": 0.001, "kind": "X", "value": 0.000719, "low": 0.000716, "high": 0.000722}
   ]},
-  {"name": "Circuit noise, 4 d rounds", "source": "Figure 16, read from the vector graphics within 0.2 %. The 99 % intervals are drawn if they are larger than 10 % of the value; 10 % is taken for the others", "points": [
+  {"name": "Circuit noise, 4 d rounds", "source": "Figure 16, read from the vector graphics within 0.2 %. The 99 % intervals are drawn if they are larger than 10 % of the value; 10 % is taken for the others", "errors": "99 % intervals", "said": true, "about": "The caption says so. Where a cross is drawn instead of a bar, it is said to be below 10 %, and 10 % is taken.", "points": [
    {"d": 3, "T": 12, "p": 0.0001, "kind": "Z", "value": 0.0002365, "low": 0.0002185, "high": 0.0002545},
    {"d": 3, "T": 12, "p": 0.001, "kind": "X", "value": 0.00326, "low": 0.003012, "high": 0.003508},
    {"d": 3, "T": 12, "p": 0.002, "kind": "Z", "value": 0.007894, "low": 0.007293, "high": 0.008495},

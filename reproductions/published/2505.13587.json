@@ -1,5 +1,5 @@
 {"paper": "2505.13587", "items": [
-  {"name": "Ten logical qubits, 14 layers of random gates", "source": "fast_decoding_3.pdf (b), depth 14, coordinates of the drawn points (1 %). The number of shots is not given, so 3 % is taken as the error", "points": [
+  {"name": "Ten logical qubits, 14 layers of random gates", "source": "fast_decoding_3.pdf (b), depth 14, coordinates of the drawn points (1 %). The number of shots is not given, so 3 % is taken as the error", "errors": "3 % of the value", "said": false, "about": "The paper gives neither bars nor the number of shots. With errors twice or half as large, no curve gets another word, and no number is REFUTED. If they are about four times smaller, the curves as a whole are REFUTED.", "points": [
    {"d": 5, "p": 0.001, "value": 0.00063, "reading": 0.03},
    {"d": 5, "p": 0.001585, "value": 0.00224, "reading": 0.03},
    {"d": 5, "p": 0.001995, "value": 0.00463, "reading": 0.03},

@@ -1,5 +1,5 @@
 {"paper": "2307.10147", "items": [
-  {"name": "Rotated surface code", "source": "Read from the vector graphics of the figure of the quantum memories (narrow, wide and square patches) in the arXiv source. The paper took at least P^-1.5 shots for a rate P; this number is used here.", "points": [
+  {"name": "Rotated surface code", "source": "Read from the vector graphics of the figure of the quantum memories (narrow, wide and square patches) in the arXiv source. The paper took at least P^-1.5 shots for a rate P; this number is used here.", "errors": "those of P^-1.5 shots for a rate P", "said": false, "about": "The paper says that it took at least so many. With four times more, the table keeps its word, and no number is REFUTED.", "points": [
    {"basis": "X", "h": 3, "w": 3, "p": 0.001, "value": 0.0003509, "shots": 152134, "failures": 53},
    {"basis": "X", "h": 5, "w": 3, "p": 0.001, "value": 9.51e-06, "shots": 34098025, "failures": 324},
    {"basis": "X", "h": 7, "w": 3, "p": 0.001, "value": 2.555e-07, "shots": 7743078163, "failures": 1978},

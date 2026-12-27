@@ -35,7 +35,18 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import items
-from compare import HERE, LEFT_OPEN, Choice, Item, Study, name_of, script_of
+from compare import (
+    HERE,
+    LEFT_OPEN,
+    WRITTEN,
+    Choice,
+    Item,
+    Study,
+    errors_of,
+    name_of,
+    script_of,
+    written,
+)
 from rows import (
     Average,
     Case,
@@ -57,6 +68,7 @@ from scalerqec.claims.syntax import FAIL, Claim, fraction
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED
 from scalerqec.language.expressions import Apply
 from scalerqec.language.shown import Text, listed
+from scalerqec.logicalq import Trial
 from scalerqec.pages import Shown, version
 from scalerqec.rare.estimate import Share
 
@@ -79,12 +91,8 @@ class Paper(Shown):
         instead_of: The names of those items of the study whose numbers are claims of the tests. The others stay, with the
             results of run.py.
         about: What is tested, and what the numbers are.
-        errors: Which errors the published numbers have, and why some may be farther away. By default that of the study, or
-            what follows from its numbers.
         choices: What it leaves open. By default those of the study. Here they can have tests.
         differs: What does not agree, and what is known about the reason. By default that of the study.
-        others: So many of the curves and tables that do not agree (`others` of the study) are not among the claims. By default
-            all of them.
         code: Gives the code for those of the numbers that it has as arguments, for a picture. A program such as
             ``memory(surface_code(d), d)`` needs no such function.
     """
@@ -92,10 +100,8 @@ class Paper(Shown):
     study: Study
     tests: Sequence[Test] = ()
     about: str = ""
-    errors: str = ""
     choices: Sequence[Choice] = ()
     differs: str = ""
-    others: int | None = None
     code: Callable[..., Any] | None = None
     instead_of: Sequence[str] = ()
 
@@ -109,7 +115,7 @@ class Paper(Shown):
             raise ValueError(f"the study has no item {wrong[0]!r}, only {listed(names)}")
         if self.instead_of and not self.tests:
             raise ValueError(f"{self.instead_of[0]!r} is to be replaced, but there are no tests")
-        for name in ("choices", "differs", "errors"):
+        for name in ("choices", "differs"):
             object.__setattr__(self, name, getattr(self, name) or getattr(self.study, name))
 
     @property
@@ -184,7 +190,8 @@ class Paper(Shown):
             places.setdefault(claim.about, set()).add(claim.source)
         made = []
         for test in self.tests:
-            of = Group(test.name, self.head(test), partial(_facts, test), partial(_sources, test))
+            facts, sources = partial(_facts, test), partial(_sources, test)
+            of = Group(test.name, self.head(test), facts, sources, written=self._written(test))
             for claim, outcome in zip(test.claims, test.outcomes):
                 pairs = zip(test.divided(claim), claim.cases or [{}])
                 cases = [_case(*one, _code(self.code, one[0], known)) for one, known in pairs]
@@ -197,6 +204,13 @@ class Paper(Shown):
             made += [row for row in items.rows(self.study, self.code) if row.curve in rest]
         return made
 
+    def _written(self, test: Test) -> str:
+        """One of the keys of `WRITTEN` in compare.py."""
+        for case in test.cases[:1]:
+            if not case.tree.names and isinstance(valued(case.tree.program, case.names), Trial):
+                return "program"
+        return written(self.study)
+
     @property
     def page(self) -> Text:
         """What the paper says, what ScaLERQEC finds, and how well they agree."""
@@ -204,7 +218,8 @@ class Paper(Shown):
         parts = [
             [f"{s.paper}  {s.title}", f"{s.authors}, {s.journal}"],
             [self.wholes, self.counts, *self.limits],
-            [x for x in (self.about, self.errors or items.errors(s)) if x],
+            [self.about] * bool(self.about),
+            items.errors(s),
         ]
         dates = self.dates
         for group in groups(rows):
@@ -249,9 +264,14 @@ class Paper(Shown):
         return f"{n} {one if n == 1 else many}, each as a whole: {counted(words)}"
 
     @property
-    def missing(self) -> int:
-        """So many curves and tables do not agree, and are not here."""
-        return self.study.others if self.others is None else self.others
+    def assumed(self) -> dict[str, str]:
+        """The curves and tables for which the paper does not say what their errors are, with what is assumed."""
+        published = self.study.published() if self.study.items else {}
+        return {
+            item.name: errors_of(published[item.name])
+            for item in self.study.items
+            if not published[item.name]["said"]
+        }
 
     @property
     def looked(self) -> bool:
@@ -261,7 +281,7 @@ class Paper(Shown):
     @property
     def limits(self) -> Iterator[str]:
         """What a reader has to know about these words."""
-        n, rows = self.missing, self.rows
+        n, rows = self.study.others, self.rows
         if n:
             some = "1 other curve or table" if n == 1 else f"{n} other curves or tables"
             yield (
@@ -283,6 +303,12 @@ class Paper(Shown):
                 f"For {len(missing)} of these choices, the other way is not measured yet, or not for all numbers."
             )
         yield from self._open
+        if self.assumed:
+            n, all_ = len(self.assumed), len(self.study.items)
+            some = "" if n == all_ else f" of {n} of the {all_} curves and tables"
+            yield (
+                f"The paper does not say what the errors{some} are. We say below what we assumed, and what would change."
+            )
         far = [row for row in rows if row.error > LARGE]
         if far:
             yield (
@@ -485,15 +511,23 @@ class Paper(Shown):
             "wholes": self.wholes,
             "limits": [*self.limits],
             "about": self.about,
-            "errors": self.errors or items.errors(s),
+            "errors": items.errors(s),
+            "assumed": self.assumed,
             "differs": self.differs,
             "told": self.told,
             "sources": self._from,
             "notes": [*self.notes],
             "together": self.together,
             "averages": [x.to_dict() for x in self.averages],
+            "written": WRITTEN,
             "groups": [
-                {"name": x.name, "head": x.head, "facts": x.facts(), "source": x.source()}
+                {
+                    "name": x.name,
+                    "head": x.head,
+                    "facts": x.facts(),
+                    "source": x.source(),
+                    "written": x.written,
+                }
                 for x in all_
             ],
             "rows": [row.to_dict(all_, self.choices, pictures.of) for row in rows],

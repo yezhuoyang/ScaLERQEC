@@ -19,7 +19,7 @@ import items  # noqa: E402
 import papers  # noqa: E402
 import run  # noqa: E402
 from claims import Paper, claimed  # noqa: E402
-from compare import Choice, Item, Ours, Study  # noqa: E402
+from compare import WRITTEN, Choice, Item, Ours, Study  # noqa: E402
 
 from scalerqec import codes, test  # noqa: E402
 from scalerqec.claims.syntax import Interval, read_claims  # noqa: E402
@@ -63,6 +63,9 @@ TABLE = [
     dict(code="[[5,1,3]]", value=0.2),
     dict(code="[[7,1,3]]", value=0.3, reading=0.01),
 ]
+KNOWN = {"errors": "95 % intervals", "said": True}
+KEYS = "errors", "said", "about"
+ASSUMED = "one standard deviation", False, "With this, all have 20 failures."
 NEVER = [{"d": 3, "p": 0.001, "value": 0.0, "failures": 0, "shots": 1000}]
 
 
@@ -76,14 +79,16 @@ def folder(tmp_path, monkeypatch):
 
 
 def study_of(folder, some, name=NAME, **more):
-    """A study with these items: (item, points, where they are from, our values)."""
+    """A study with these items: (item, points, where they are from, our values, and what else is published)."""
     published = [
-        dict(name=item.name, points=points, source=where) for item, points, where, _ in some
+        dict(name=item.name, points=points, source=where)
+        | (dict(zip(KEYS, more)) if more else KNOWN)
+        for item, points, where, _, *more in some
     ]
     data = json.dumps(dict(paper=name, items=published))
     (folder / "published" / f"{name}.json").write_text(data, encoding="utf-8")
     study = Study(name, "Coins", "A. Nobody", "Journal of Examples", [x[0] for x in some], **more)
-    for item, points, _, ours in some:
+    for item, points, _, ours, *_ in some:
         for one, x in zip(points, ours):
             if x is not None:
                 run.save(study, item, one, Ours(*x, how="direct, 100 shots", seconds=2), seed=7)
@@ -114,7 +119,7 @@ def study(folder):
                 "Fig. 5, read from the drawing. The shots are in the text",
                 near(CURVE, 1.02),
             ),
-            (table, TABLE, "Table II", [*near(TABLE[:1]), (0.25, 0.2499, 0.2501), None]),
+            (table, TABLE, "Table II", [*near(TABLE[:1]), (0.25, 0.2499, 0.2501), None], *ASSUMED),
         ],
         notes="Chosen after a look at the numbers: the coins are fair.",
         others=2,
@@ -153,9 +158,10 @@ def test_a_study_is_enough_for_a_page(study):
         "2 curves and tables, each as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN",
         "Not here: 2 other curves or tables of this paper, which do not agree with ScaLERQEC so far.",
         "we chose after a look at its numbers: the notes of the script below say what",
-        "The paper gives the number of failures for 12 of 15 numbers",
-        "For 1 of 15 numbers there is an interval of 95 %.",
-        "1 of 15 numbers was read from a drawing",
+        "The paper does not say what the errors of 1 of the 2 curves and tables are. We say below what",
+        "The errors in the paper: - A curve: 95 % intervals. - A table: one standard deviation, ASSUMED. With this, all have",
+        "20 failures. Here they are intervals of 95 %. 1 of 15 numbers was read from a drawing",
+        " 1234.56789, Table II, errors assumed ScaLERQEC ",
         "For 1 of 15 numbers no error is known: only ours is counted.",
         "- A curve: Fig. 5, read from the drawing. The shots are in the text",
         "A curve: An older decoder.",
@@ -171,9 +177,13 @@ def test_a_row_says_what_was_run(study):
     facts = dict(first["facts"])
     assert facts["Published in"] == "Fig. 5, read from the drawing. The shots are in the text"
     assert facts["The circuit"] == "A memory of the surface code."
+    assert facts["Its errors"] == "95 % intervals."
     assert facts["A difference"] == "An older decoder." and last["facts"][1:] == [
-        ["Published in", "Table II"]
+        ["Published in", "Table II"],
+        ["Its errors", "one standard deviation, ASSUMED. With this, all have 20 failures."],
+        ["How it is written", WRITTEN["python"]],
     ]
+    assert {*data["assumed"]} == {"A table"}
     assert last["head"] == "threshold(code)"  # and not how long it is measured
     assert data["rows"][0]["at"] == {"basis": "Z", "d": 3, "p": 0.1}
     assert [x["cases"][0]["picture"] for x in data["rows"][:6]] == [0, 0, 0, 1, 1, 1]
@@ -271,7 +281,7 @@ def test_tests_stand_instead_of_some_items(study):
     for case, x in zip(tested.cases, (0.1, 0.2)):
         case.found = {"ℙ[fail]": Share(x, 0.999 * x, 1.001 * x)}
         case.when = "2027-01-02 10:00, ScaLERQEC 1.5.0"
-    paper = Paper(study, tests=[tested], instead_of=["A table"], others=1)
+    paper = Paper(study, tests=[tested], instead_of=["A table"])
     assert [x.what for x in paper.rows] == [
         "ℙ[fail], Table II",
         "ℙ[fail], Fig. 7",
@@ -286,14 +296,14 @@ def test_tests_stand_instead_of_some_items(study):
     for part in (
         f"{alone.measured}. ",
         "- A curve: Fig. 5, read from the drawing.",
-        "Not here: 1 other curve or table",
+        "Not here: 2 other curves or tables",
         "all intervals of a test, and all of the other numbers, contain the truth",
         f"To measure the numbers without a test again: python reproductions/run.py {NAME} --again",
         f'--program "{tested.name}',
         "the coins are fair.",
     ):
         assert part in page
-    assert "- A table:" not in page and paper.to_dict()["dates"] == paper.dates
+    assert "- A table: Table II" not in page and paper.to_dict()["dates"] == paper.dates
     with pytest.raises(
         ValueError, match="the study has no item 'A tabel', only A curve and A table"
     ):
@@ -341,7 +351,39 @@ def kept(d, p, shots=100, seed=0, **_):
 def test_every_kind_of_program_has_a_text(item, head, title):
     """What only says how precisely it is measured is left out."""
     assert items._program(item) == head
-    assert dict(items._facts(item, "Text")).get("The decoder", "") == title
+    study = Study(NAME, "Coins", "A. Nobody", "Journal of Examples", [item])
+    facts = dict(items._facts(study, item, dict(source="Text", **KNOWN)))
+    assert facts.get("The decoder", "") == title
+
+
+def test_the_paper_must_say_what_its_errors_are_or_we_do(folder):
+    """`errors` and `said` for every item, and what speaks for it if it is assumed."""
+    item = Item("A table", measure=threshold)
+    for more, missing in (
+        (("95 % intervals",), "A table: said missing"),
+        (("95 % intervals", False), "A table: say in 'about' what speaks for the errors"),
+    ):
+        study = study_of(folder, [(item, TABLE[:1], "Text", [None], *KNOWN.values())])
+        file = folder / "published" / f"{NAME}.json"
+        data = json.loads(file.read_text(encoding="utf-8"))
+        for key in KEYS:
+            data["items"][0].pop(key, None)
+        data["items"][0] |= dict(zip(KEYS, more))
+        file.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(ValueError, match=missing):
+            study.published()
+
+
+def test_many_curves_with_the_same_errors_have_one_line(folder):
+    curves = [(Item(f"Curve {i}", measure=threshold), TABLE[:1], "Text", [None]) for i in range(6)]
+    exact = (Item("Sizes", measure=threshold), TABLE[1:2], "Text", [None], "none", True)
+    said = items.errors(study_of(folder, [*curves, exact]))
+    assert said == [
+        "The errors in the paper:",
+        "- Curve 0, and 5 others: 95 % intervals.",
+        "- Sizes: none.",
+        "Here they are intervals of 95 %.",
+    ]
 
 
 def test_the_source_of_a_script():
@@ -391,9 +433,9 @@ def many(study, folder):
     never = study_of(
         folder, [(Item("Rare", build=memory), NEVER, "Text", near(NEVER))], "quant-ph.1"
     )
-    tested = Study("2401.00001", "Tests", "B. Nobody", "J", [], others=1)  # it is among the claims
+    tested = Study("2401.00001", "Tests", "B. Nobody", "J", [])
     text = "test M |= P[fail] = 0.01 +- 1% by paper [A] := memory(surface_code(3), 3) | SD6(1/100) | pymatching"
-    return papers.Papers([Paper(study), Paper(never), Paper(tested, [test(text)], others=0)])
+    return papers.Papers([Paper(study), Paper(never), Paper(tested, [test(text)])])
 
 
 def test_the_page_of_all_papers(many):
@@ -411,20 +453,20 @@ def test_the_page_of_all_papers(many):
     assert "further papers" not in page
     # with all papers, those count that have no page, and the sum is what the report says
     every = papers.Papers(many.papers, all=True)
-    assert every.others == 2 and every.further == (papers.OTHERS - 3, papers.OPEN_PAPERS - 2)
+    assert every.others == 2 and every.further == (papers.OPEN - 2, papers.OPEN_PAPERS - 1)
     assert (
-        f"{papers.OPEN_PAPERS - 2} further papers have no page, because nothing of them agrees so far, in {papers.OTHERS - 3} "
+        f"{papers.OPEN_PAPERS - 1} further papers have no page, because nothing of them agrees so far, in {papers.OPEN - 2} "
         "comparisons. With the 2 above and 1 that is here as REFUTED, these are "
-        f"{papers.OTHERS} comparisons from {papers.OPEN_PAPERS} papers that do not agree"
+        f"{papers.OPEN + 1} comparisons from {papers.OPEN_PAPERS} papers that do not agree"
     ) in " ".join(every.limits)
+    assert "This is so for 1 of the 3 papers." in page
 
 
 def test_the_counts_of_the_real_papers():
     """All that does not agree is told: beside a paper, among its claims, or as a paper without a page."""
     every = papers.opened([])
     comparisons, others = every.further
-    here = sum(x.study.others - x.missing for x in every.papers)
-    assert every.others + here + comparisons == papers.OTHERS
+    assert every.others + comparisons == papers.OPEN
     assert sum(x.study.others > 0 for x in every.papers) + others == papers.OPEN_PAPERS
 
 

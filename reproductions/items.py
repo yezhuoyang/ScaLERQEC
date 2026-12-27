@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import stim
-from compare import HERE, Item, Study, labels
+from compare import HERE, WRITTEN, Item, Study, errors_of, labels, written
 from rows import Case, Group, Row, source
 from run import lines, results_of
 from scipy.special import gammaincinv
@@ -30,11 +30,13 @@ from scalerqec.claims.syntax import Claim, Error, Interval, Quantity, Values, nu
 from scalerqec.claims.words import SURE, judged, surely
 from scalerqec.inputs import experiment
 from scalerqec.language.expressions import Expression, Name
+from scalerqec.logicalq import Trial
 from scalerqec.places import Places, used_qubits
 from scalerqec.rare.estimate import Share
 
 Z95 = 1.959964
 OLD = "2026-12-26 or before"  # results without a date
+ERRORS = "The errors in the paper"
 DRAWN = 300  # qubits: more are only dots in a picture
 TEXTS = (str, bool, list)
 MEASURING = ("rel_err", "seconds", "workers", "seed", "shots", "failures")
@@ -76,14 +78,14 @@ def _all(study: Study, code: Callable[..., Any] | None) -> list[Row]:
     for item in study.items:
         some = [(point, line) for x, point, line in found if x is item]
         if some:
-            made += _rows(study, item, published[item.name]["source"], some, tail, code)
+            made += _rows(study, item, published[item.name], some, tail, code)
     return made
 
 
 def _rows(
     study: Study,
     item: Item,
-    where: str,
+    paper: dict[str, Any],
     found: Sequence[tuple[dict[str, Any], dict[str, Any]]],
     tail: float,
     code: Callable[..., Any] | None,
@@ -101,11 +103,12 @@ def _rows(
             groups[name] = Group(
                 name,
                 f"{name} ≔ {head}" if name else head,
-                lambda: _facts(item, where),
+                lambda: _facts(study, item, paper),
                 lambda: _source(item),
                 why,
+                written(study, item),
             )
-        claim, ours = _claim(study, item, of, where, point, share), line["ours"]
+        claim, ours = _claim(study, item, of, paper, point, share), line["ours"]
         value = Share(ours["value"], ours["low"], ours["high"])
         case = Case(
             found=value,
@@ -148,12 +151,13 @@ def _claim(
     study: Study,
     item: Item,
     of: Quantity,
-    where: str,
+    paper: dict[str, Any],
     point: dict[str, Any],
     share: bool,
 ) -> Claim:
     value, known = theirs(point), labels(point)
-    claim: dict[str, Any] = dict(by="paper", source=f"{study.paper}, {_short(where)}")
+    source = f"{study.paper}, {_short(paper['source'])}{', errors assumed' * (not paper['said'])}"
+    claim: dict[str, Any] = dict(by="paper", source=source)
     claim["over"] = tuple(Values(key, (_expression(x),)) for key, x in known.items())
     if item.tolerance:
         claim["within"] = Error(number(f"{100 * item.tolerance:g}"), percent=True)
@@ -260,15 +264,16 @@ def _unnamed(of: Any) -> ast.Lambda:
     )
 
 
-def _facts(item: Item, where: str) -> list[list[str]]:
-    facts = [["for", ""], ["Published in", where]]
+def _facts(study: Study, item: Item, paper: dict[str, Any]) -> list[list[str]]:
+    facts = [["for", ""], ["Published in", paper["source"]], ["Its errors", errors_of(paper)]]
     for title, of in (
-        ("The circuit", item.build),
+        ("The circuit", item.build or item.of),
         ("Measured by", item.measure),
         ("The decoder", item.decoder),
     ):
         if text := _doc(of):
             facts.append([title, text])
+    facts.append(["How it is written", WRITTEN[written(study, item)]])
     return [*facts, ["A difference", item.why]] if item.why else facts
 
 
@@ -284,7 +289,7 @@ def _doc(of: Any) -> str:
 def _source(item: Item) -> str:
     """The source of what the script defines."""
     parts = []
-    for of in (item.build, item.measure, item.convert, item.decoder):
+    for of in (item.build, item.of, item.measure, item.convert, item.decoder):
         of = of.func if isinstance(of, functools.partial) else of
         if of is None or isinstance(of, str):
             continue
@@ -318,45 +323,76 @@ def picture(source: Any, title: str) -> dict[str, Any]:
 
 
 def smallest(study: Study) -> dict[str, Any] | None:
-    """A picture of the first circuit of a paper that is not too large for one, at its smallest distance. None if none of
-    them has data qubits and gates between qubits, or if they need a package that is not here.
+    """A picture of the first circuit of a paper that is not too large for one, at its smallest distance. Of items with the
+    same labels, the smallest one comes first. None if none of them has data qubits and gates between qubits, or if they
+    need a package that is not here.
     """
+
+    def size(known: dict[str, Any]) -> int:
+        return sum(n for n in known.values() if isinstance(n, int))
+
     published = study.published() if study.items else {}
-    for item in study.items:
-        if item.build is None:
+    least = [
+        (item, min(map(labels, published[item.name]["points"]), key=size))
+        for item in study.items
+        if item.build is not None
+    ]
+    names = [[*known] for _, known in least]
+    out = list[
+        list[Any]
+    ]()  # labels, perhaps with the only function that they are meant for: larger ones are not tried
+    for item, known in sorted(least, key=lambda x: (names.index([*x[1]]), size(x[1]))):
+        if [*known] in out or [item.build, *known] in out:
             continue
-        points = [labels(x) for x in published[item.name]["points"]]
-        least = min(points, key=lambda x: sum(n for n in x.values() if isinstance(n, int)))
         try:
-            circuit = item.circuit(least)
+            made, _ = item.experiment(known)
+            few = not isinstance(made, Trial) or len(made.program.cases[0].qubits) <= DRAWN
+            circuit = item.circuit(known) if few else None
         except ImportError:
             continue
-        if isinstance(circuit, stim.Circuit) and used_qubits(circuit) <= DRAWN:
-            made = picture(circuit, f"{item.name}: a circuit for {_text(least)}")
-            if made["links"] and any(q["role"] == "data" for q in made["qubits"]):
-                return made
+        if not few:
+            out.append([*known])
+        elif not isinstance(circuit, stim.Circuit):
+            out.append([item.build, *known])
+        elif used_qubits(circuit) <= DRAWN:
+            shown = picture(circuit, f"{item.name}: a circuit for {_text(known)}")
+            if shown["links"] and any(q["role"] == "data" for q in shown["qubits"]):
+                return shown
     return None
 
 
-def errors(study: Study) -> str:
-    """Which errors the published numbers have."""
-    points = [x for item in study.items for x in study.published()[item.name]["points"]]
-    read = [x for x in points if x.get("reading")]
-    counted = [x for x in points if x.get("failures") is not None and x.get("shots")]
-    given = [
+def errors(study: Study) -> list[str]:
+    """What the errors in the paper are, whether the paper says it, and what else is in the intervals here."""
+    published, kinds = study.published() if study.items else {}, dict[str, list[str]]()
+    for item in study.items:
+        kinds.setdefault(errors_of(published[item.name]), []).append(item.name)
+    several = len(kinds) > 1
+    parts = [f"{_names(names) if several else ERRORS}: {x}" for x, names in kinds.items()]
+    points = [
         x
-        for x in points
-        if x not in counted and (x.get("low") or x["value"]) != (x.get("high") or x["value"])
+        for item in published.values()
+        if not item["errors"].startswith("none")
+        for x in item["points"]
     ]
+    read = [x for x in points if x.get("reading")]
     bare = [x for x in points if theirs(x) is None]
-    parts = [
-        f"The paper gives the number of failures for {_of(counted, points)}, and the interval of 95 % follows from it.",
-        f"For {_of(given, points)} there is an interval of 95 %.",
-        f"{_of(read, points).capitalize()} {'was' if len(read) == 1 else 'were'} read from a drawing or rounded in a text: "
-        "the interval contains this error.",
-        f"For {_of(bare, points)} no error is known: only ours is counted.",
+    more = ["Here they are intervals of 95 %."] if len(bare) < len(points) else []
+    if read:
+        was = "was" if len(read) == 1 else "were"
+        more.append(
+            f"{_of(read, points).capitalize()} {was} read from a drawing or rounded in a text: the interval contains this error."
+        )
+    if bare:
+        more.append(f"For {_of(bare, points)} no error is known: only ours is counted.")
+    return [
+        *[f"{ERRORS}:"] * several,
+        *(f"- {x}" if several else x for x in parts),
+        *[" ".join(x) for x in (more, [study.errors]) if x and x[0]],
     ]
-    return " ".join(x for x, some in zip(parts, (counted, given, read, bare)) if some)
+
+
+def _names(names: Sequence[str]) -> str:
+    return f"{names[0]}, and {len(names) - 1} others" if len(names) > 4 else "; ".join(names)
 
 
 def _of(some: Sequence[Any], all_: Sequence[Any]) -> str:

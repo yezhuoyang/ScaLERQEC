@@ -35,6 +35,7 @@ class Group(NamedTuple):
             which they were found.
         source: Gives the source of the program.
         why: Why a difference is allowed or expected.
+        written: How it is written, one of the keys of `WRITTEN` in compare.py.
     """
 
     name: str
@@ -42,6 +43,7 @@ class Group(NamedTuple):
     facts: Callable[[], list[list[str]]]
     source: Callable[[], str]
     why: str = ""
+    written: str = "python"
 
 
 class Case(NamedTuple):

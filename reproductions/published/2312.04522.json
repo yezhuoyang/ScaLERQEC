@@ -1,5 +1,5 @@
 {"paper": "2312.04522", "items": [
-  {"name": "Patches with and without yokes, plain matching", "source": "stats_check.csv at zenodo.org/records/10277397, decoder pymatching. Probabilities per shot", "points": [
+  {"name": "Patches with and without yokes, plain matching", "source": "stats_check.csv at zenodo.org/records/10277397, decoder pymatching. Probabilities per shot", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"patches": 4, "yokes": 0, "d": 5, "rounds": 20, "value": 0.03262407, "shots": 31112, "failures": 1015},
    {"patches": 4, "yokes": 0, "d": 5, "rounds": 40, "value": 0.06776006, "shots": 15304, "failures": 1037},
    {"patches": 4, "yokes": 0, "d": 7, "rounds": 28, "value": 0.009442028, "shots": 106439, "failures": 1005},
@@ -14,7 +14,7 @@
    {"patches": 6, "yokes": 2, "d": 7, "rounds": 28, "value": 0.0002790857, "shots": 3629709, "failures": 1013},
    {"patches": 6, "yokes": 2, "d": 7, "rounds": 56, "value": 0.00125, "shots": 86400, "failures": 108}
   ]},
-  {"name": "Logical errors of one patch, plain matching", "source": "stats_check.csv at zenodo.org/records/10277397, rows with collect=bias, decoder pymatching. Probabilities per shot. X and Z count the shots in which this logical operator is wrong, with or without the other", "points": [
+  {"name": "Logical errors of one patch, plain matching", "source": "stats_check.csv at zenodo.org/records/10277397, rows with collect=bias, decoder pymatching. Probabilities per shot. X and Z count the shots in which this logical operator is wrong, with or without the other", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"d": 5, "compare": "XZ", "value": 0.008414443, "shots": 19048439, "failures": 160282},
    {"d": 5, "compare": "X", "value": 0.004230058, "shots": 19048439, "failures": 80576},
    {"d": 5, "compare": "Z", "value": 0.004237145, "shots": 19048439, "failures": 80711},
@@ -25,7 +25,7 @@
    {"d": 13, "compare": "X", "value": 1.1753e-05, "shots": 1000000000, "failures": 11753},
    {"d": 13, "compare": "Z", "value": 1.1604e-05, "shots": 1000000000, "failures": 11604}
   ]},
-  {"name": "Matching with correlations", "source": "stats_check.csv at zenodo.org/records/10277397, decoder sparse_blossom_correlated. Probabilities per shot", "points": [
+  {"name": "Matching with correlations", "source": "stats_check.csv at zenodo.org/records/10277397, decoder sparse_blossom_correlated. Probabilities per shot", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"patches": 1, "yokes": 0, "d": 5, "rounds": 20, "value": 0.004157078, "shots": 41694190, "failures": 173326},
    {"patches": 1, "yokes": 0, "d": 9, "rounds": 36, "value": 9.8053e-05, "shots": 1000000000, "failures": 98053},
    {"patches": 4, "yokes": 0, "d": 5, "rounds": 20, "value": 0.01673471, "shots": 61728, "failures": 1033},

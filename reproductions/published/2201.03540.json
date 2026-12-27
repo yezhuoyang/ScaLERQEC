@@ -1,5 +1,5 @@
 {"paper": "2201.03540", "items": [
-  {"name": "Only erasures, d = 5", "source": "Fig. 4a, Re = 1, read from the drawing. It has no error bars. Those of Fig. 3a belong to about 1000 failures, or to at most 1e8 shots; the 95 % intervals here assume the same", "points": [
+  {"name": "Only erasures, d = 5", "source": "Fig. 4a, Re = 1, read from the drawing. It has no error bars. Those of Fig. 3a belong to about 1000 failures, or to at most 1e8 shots; the 95 % intervals here assume the same", "errors": "95 % intervals for 1,000 failures, or for 1e8 shots", "said": false, "about": "This figure has no bars. Those of figure 3a belong to so many failures, and are 95 % intervals. With errors twice or half as large, no curve gets another word, and no number is REFUTED.", "points": [
    {"d": 5, "p": 0.005511, "Re": 1.0, "value": 1.09e-06, "low": 9.03e-07, "high": 1.32e-06, "reading": 0.01},
    {"d": 5, "p": 0.006888, "Re": 1.0, "value": 4.19e-06, "low": 3.81e-06, "high": 4.61e-06, "reading": 0.01},
    {"d": 5, "p": 0.008611, "Re": 1.0, "value": 1.24e-05, "low": 1.17e-05, "high": 1.32e-05, "reading": 0.01},
@@ -13,7 +13,7 @@
    {"d": 5, "p": 0.05132, "Re": 1.0, "value": 0.13, "low": 0.123, "high": 0.138, "reading": 0.01},
    {"d": 5, "p": 0.06415, "Re": 1.0, "value": 0.299, "low": 0.284, "high": 0.315, "reading": 0.01}
   ]},
-  {"name": "98 % erasures", "source": "Fig. 3a, filled circles, read from the drawing", "points": [
+  {"name": "98 % erasures", "source": "Fig. 3a, filled circles, read from the drawing", "errors": "95 % intervals", "said": true, "about": "The caption says so.", "points": [
    {"d": 3, "p": 0.0005, "Re": 0.98, "value": 2.51e-06, "low": 2.21e-06, "high": 2.82e-06, "reading": 0.005},
    {"d": 3, "p": 0.001256, "Re": 0.98, "value": 1.66e-05, "low": 1.56e-05, "high": 1.76e-05, "reading": 0.005},
    {"d": 3, "p": 0.003155, "Re": 0.98, "value": 0.000119, "low": 0.000112, "high": 0.000127, "reading": 0.005},

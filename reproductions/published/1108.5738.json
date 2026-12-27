@@ -1,5 +1,5 @@
 {"paper": "1108.5738", "items": [
-  {"name": "Perfect syndromes, exact polynomials", "source": "The three polynomials in section IV A, computed for these p. 'reading' stands for the rounding here", "points": [
+  {"name": "Perfect syndromes, exact polynomials", "source": "The three polynomials in section IV A, computed for these p. 'reading' stands for the rounding here", "errors": "the rounding of the polynomials", "said": true, "points": [
    {"d": 3, "p": 0.001, "value": 2.090221e-05, "reading": 1e-06},
    {"d": 3, "p": 0.01, "value": 0.002004075, "reading": 1e-06},
    {"d": 3, "p": 0.02, "value": 0.0076488043, "reading": 1e-06},
@@ -25,12 +25,12 @@
    {"d": 7, "p": 0.1056, "value": 0.14180154, "reading": 1e-06},
    {"d": 7, "p": 0.12, "value": 0.18758969, "reading": 1e-06}
   ]},
-  {"name": "Perfect syndromes, d = 9", "source": "Fig. 10, read from the drawing with an error of 1 %; the text gives 100,000 shots", "points": [
+  {"name": "Perfect syndromes, d = 9", "source": "Fig. 10, read from the drawing with an error of 1 %; the text gives 100,000 shots", "errors": "one standard deviation", "said": true, "about": "It follows from the 100,000 shots of the text.", "points": [
    {"d": 9, "p": 0.101, "value": 0.1278, "low": 0.12573, "high": 0.12987, "reading": 0.01},
    {"d": 9, "p": 0.108, "value": 0.1524, "low": 0.15017, "high": 0.15463, "reading": 0.01},
    {"d": 9, "p": 0.111, "value": 0.1628, "low": 0.16051, "high": 0.16509, "reading": 0.01}
   ]},
-  {"name": "Noisy syndromes, d rounds", "source": "Fig. 12, from the coordinates in the drawing. The number of shots follows from the length of the error bars (one standard deviation), and the failures from both; they may be wrong by 0.3 %", "points": [
+  {"name": "Noisy syndromes, d rounds", "source": "Fig. 12, from the coordinates in the drawing. The number of shots follows from the length of the error bars (one standard deviation), and the failures from both; they may be wrong by 0.3 %", "errors": "one standard deviation", "said": true, "about": "Equation 32 has it, and with it the drawn bars give exactly 10,000 or 100,000 shots.", "points": [
    {"d": 5, "p": 0.024, "value": 0.06993, "shots": 100000, "failures": 6993},
    {"d": 5, "p": 0.028, "value": 0.09685, "shots": 100000, "failures": 9685},
    {"d": 5, "p": 0.032, "value": 0.1274, "shots": 100000, "failures": 12740},

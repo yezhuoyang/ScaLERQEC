@@ -1,5 +1,5 @@
 {"paper": "2204.13834", "items": [
-  {"name": "Memory experiment", "source": "Data of the figure of the thresholds, left side, collected-stats.csv at zenodo.org/records/6859486", "points": [
+  {"name": "Memory experiment", "source": "Data of the figure of the thresholds, left side, collected-stats.csv at zenodo.org/records/6859486", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"d": 3, "rounds": 2, "p": 0.001, "value": 0.003297661, "shots": 304155, "failures": 1003},
    {"d": 3, "rounds": 2, "p": 0.01, "value": 0.1865782, "shots": 5424, "failures": 1012},
    {"d": 3, "rounds": 5, "p": 0.001, "value": 0.009231505, "shots": 108758, "failures": 1004},
@@ -19,7 +19,7 @@
    {"d": 7, "rounds": 10, "p": 0.001, "value": 0.0005504023, "shots": 1889527, "failures": 1040},
    {"d": 7, "rounds": 10, "p": 0.005, "value": 0.2349603, "shots": 4405, "failures": 1035}
   ]},
-  {"name": "Different noise for measurements and gates", "source": "Data of the figure with separate strengths for measurements and gates, collected-stats.csv at zenodo.org/records/6859486", "points": [
+  {"name": "Different noise for measurements and gates", "source": "Data of the figure with separate strengths for measurements and gates, collected-stats.csv at zenodo.org/records/6859486", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.01, "pd": 0.001, "value": 0.008698596, "shots": 115191, "failures": 1002},
    {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.001, "pd": 0.01, "value": 0.2476352, "shots": 4123, "failures": 1021},
    {"experiment": "stability", "d": 4, "rounds": 5, "pm": 0.02, "pd": 0.005, "value": 0.1685166, "shots": 5946, "failures": 1002},

@@ -1,5 +1,5 @@
 {"paper": "quant-ph/0207088", "items": [
-  {"name": "Perfect syndromes, even L", "source": "Figure 7, read from the vector graphics within 6e-5; the errors follow from the 10^6 samples per point", "points": [
+  {"name": "Perfect syndromes, even L", "source": "Figure 7, read from the vector graphics within 6e-5; the errors follow from the 10^6 samples per point", "errors": "those of 1,000,000 shots", "said": true, "about": "The captions give this number.", "points": [
    {"L": 16, "p": 0.1, "value": 0.24142, "low": 0.24099, "high": 0.24185, "shots": 1000000},
    {"L": 16, "p": 0.103, "value": 0.27674, "low": 0.27629, "high": 0.27719, "shots": 1000000},
    {"L": 16, "p": 0.106, "value": 0.31178, "low": 0.31132, "high": 0.31224, "shots": 1000000},
@@ -19,7 +19,7 @@
    {"L": 36, "p": 0.103, "value": 0.27281, "low": 0.27236, "high": 0.27326, "shots": 1000000},
    {"L": 36, "p": 0.106, "value": 0.3361, "low": 0.33563, "high": 0.33657, "shots": 1000000}
   ]},
-  {"name": "Perfect syndromes, odd L", "source": "Figure 8, as above", "points": [
+  {"name": "Perfect syndromes, odd L", "source": "Figure 8, as above", "errors": "those of 1,000,000 shots", "said": true, "about": "The captions give this number.", "points": [
    {"L": 15, "p": 0.1, "value": 0.22042, "low": 0.22001, "high": 0.22083, "shots": 1000000},
    {"L": 15, "p": 0.103, "value": 0.25428, "low": 0.25384, "high": 0.25472, "shots": 1000000},
    {"L": 15, "p": 0.106, "value": 0.28926, "low": 0.28881, "high": 0.28971, "shots": 1000000},
@@ -39,7 +39,7 @@
    {"L": 35, "p": 0.103, "value": 0.25866, "low": 0.25822, "high": 0.2591, "shots": 1000000},
    {"L": 35, "p": 0.106, "value": 0.32172, "low": 0.32125, "high": 0.32219, "shots": 1000000}
   ]},
-  {"name": "Noisy syndromes, periodic time", "source": "Figure 10, as above", "points": [
+  {"name": "Noisy syndromes, periodic time", "source": "Figure 10, as above", "errors": "those of 1,000,000 shots", "said": true, "about": "The captions give this number.", "points": [
    {"L": 10, "p": 0.02805, "value": 0.12429, "low": 0.12396, "high": 0.12462, "shots": 1000000},
    {"L": 10, "p": 0.02925, "value": 0.16288, "low": 0.16251, "high": 0.16325, "shots": 1000000},
    {"L": 10, "p": 0.03005, "value": 0.19154, "low": 0.19115, "high": 0.19193, "shots": 1000000},

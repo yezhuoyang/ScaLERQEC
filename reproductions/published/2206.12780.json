@@ -1,5 +1,5 @@
 {"paper": "2206.12780", "items": [
-  {"name": "Pair measurements on pentagons, correlated matching", "source": "stats.csv of https://doi.org/10.5281/zenodo.6626417, rows c=pentagonal_sharp, converted from a shot of 3 d rounds to d rounds as in the paper", "points": [
+  {"name": "Pair measurements on pentagons, correlated matching", "source": "stats.csv of https://doi.org/10.5281/zenodo.6626417, rows c=pentagonal_sharp, converted from a shot of 3 d rounds to d rounds as in the paper", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"d": 5, "basis": "X", "p": 0.001, "value": 0.0016918, "low": 0.0016591, "high": 0.001725, "shots": 2017893, "failures": 10207},
    {"d": 5, "basis": "Z", "p": 0.001, "value": 0.0017085, "low": 0.0016753, "high": 0.0017423, "shots": 1974295, "failures": 10085},
    {"d": 5, "basis": "X", "p": 0.002, "value": 0.0099648, "low": 0.0097699, "high": 0.010163, "shots": 343007, "failures": 10051},

@@ -1,5 +1,5 @@
 {"paper": "2403.18901", "items": [
-  {"name": "Circuit noise, all rounds at once", "source": "Table in LER.tex (global BP+OSD): numbers of failures", "points": [
+  {"name": "Circuit noise, all rounds at once", "source": "Table in LER.tex (global BP+OSD): numbers of failures", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"code": 72, "rounds": 6, "p": 0.001, "value": 0.000119, "shots": 1000000, "failures": 119},
    {"code": 72, "rounds": 6, "p": 0.002, "value": 0.00156, "shots": 500000, "failures": 780},
    {"code": 72, "rounds": 6, "p": 0.003, "value": 0.00927, "shots": 100000, "failures": 927},
@@ -16,7 +16,7 @@
    {"code": 144, "rounds": 12, "p": 0.004, "value": 0.00885, "shots": 20000, "failures": 177},
    {"code": 144, "rounds": 12, "p": 0.005, "value": 0.0465, "shots": 10000, "failures": 465}
   ]},
-  {"name": "Circuit noise, sliding windows", "source": "Table in LER.tex ((3,1) windows, OSD): numbers of failures", "points": [
+  {"name": "Circuit noise, sliding windows", "source": "Table in LER.tex ((3,1) windows, OSD): numbers of failures", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"code": 72, "rounds": 6, "width": 3, "commit": 1, "p": 0.001, "value": 0.000142, "shots": 1000000, "failures": 142},
    {"code": 72, "rounds": 6, "width": 3, "commit": 1, "p": 0.002, "value": 0.00214, "shots": 50000, "failures": 107},
    {"code": 72, "rounds": 6, "width": 3, "commit": 1, "p": 0.003, "value": 0.0116, "shots": 10000, "failures": 116},
@@ -33,7 +33,7 @@
    {"code": 144, "rounds": 12, "width": 3, "commit": 1, "p": 0.004, "value": 0.0241, "shots": 10000, "failures": 241},
    {"code": 144, "rounds": 12, "width": 3, "commit": 1, "p": 0.005, "value": 0.1136, "shots": 5000, "failures": 568}
   ]},
-  {"name": "Errors of data qubits", "source": "Tables in data_noise.tex: numbers of failures. For [[72,12,6]], those at p = 0.01 and 0.02 have changed places here, because only then do they fit the rates in the same rows", "points": [
+  {"name": "Errors of data qubits", "source": "Tables in data_noise.tex: numbers of failures. For [[72,12,6]], those at p = 0.01 and 0.02 have changed places here, because only then do they fit the rates in the same rows", "errors": "those of the published numbers of failures and shots", "said": true, "about": "Two numbers have an interval instead, because their failures and shots do not fit together.", "points": [
    {"code": 72, "scale": 0.625, "order": 10, "p": 0.01, "value": 0.00131, "shots": 200000, "failures": 262},
    {"code": 72, "scale": 0.625, "order": 10, "p": 0.02, "value": 0.01135, "shots": 20000, "failures": 227},
    {"code": 72, "scale": 0.625, "order": 10, "p": 0.03, "value": 0.0373, "shots": 10000, "failures": 373},

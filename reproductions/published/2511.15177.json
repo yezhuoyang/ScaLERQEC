@@ -1,5 +1,5 @@
 {"paper": "2511.15177", "items": [
-  {"name": "Toric codes, bit flips, P(p)", "source": "Figure of the five-parameter ansatz, right panels, read from the vector graphics; the errors are those that are drawn", "points": [
+  {"name": "Toric codes, bit flips, P(p)", "source": "Figure of the five-parameter ansatz, right panels, read from the vector graphics; the errors are those that are drawn", "errors": "one standard deviation", "said": true, "about": "The text has the formula.", "points": [
    {"code": "RT", "d": 6, "p": 0.002, "value": 7.136e-06, "low": 5.537e-06, "high": 9.196e-06, "reading": 0.002},
    {"code": "RT", "d": 6, "p": 0.004, "value": 4.858e-05, "low": 4.052e-05, "high": 5.824e-05, "reading": 0.002},
    {"code": "RT", "d": 6, "p": 0.01, "value": 0.0007349, "low": 0.0006892, "high": 0.0007837, "reading": 0.002},
@@ -28,7 +28,7 @@
    {"code": "UT", "d": 18, "p": 0.08, "value": 0.05346, "low": 0.04942, "high": 0.05783, "reading": 0.002},
    {"code": "UT", "d": 18, "p": 0.12, "value": 0.5009, "low": 0.4916, "high": 0.5104, "reading": 0.002}
   ]},
-  {"name": "Toric codes, bit flips, f(w)", "source": "Figure of the five-parameter ansatz, left panels, read from the vector graphics; the errors are those that are drawn", "points": [
+  {"name": "Toric codes, bit flips, f(w)", "source": "Figure of the five-parameter ansatz, left panels, read from the vector graphics; the errors are those that are drawn", "errors": "one standard deviation", "said": true, "about": "The text has the formula.", "points": [
    {"code": "RT", "d": 6, "w": 3, "value": 0.1127, "low": 0.111, "high": 0.1144, "reading": 0.002},
    {"code": "RT", "d": 6, "w": 4, "value": 0.3342, "low": 0.3317, "high": 0.3368, "reading": 0.002},
    {"code": "RT", "d": 6, "w": 5, "value": 0.5567, "low": 0.5541, "high": 0.5594, "reading": 0.002},
@@ -57,7 +57,7 @@
    {"code": "UT", "d": 18, "w": 54, "value": 0.04736, "low": 0.04355, "high": 0.0515, "reading": 0.002},
    {"code": "UT", "d": 18, "w": 69, "value": 0.3121, "low": 0.3036, "high": 0.3208, "reading": 0.002}
   ]},
-  {"name": "Surface codes, circuit noise, P(p)", "source": "Figure Pp_RS_circuit, read from the vector graphics; the errors are those that are drawn", "points": [
+  {"name": "Surface codes, circuit noise, P(p)", "source": "Figure Pp_RS_circuit, read from the vector graphics; the errors are those that are drawn", "errors": "one standard deviation", "said": true, "about": "The text has the formula.", "points": [
    {"code": "RS", "d": 6, "p": 0.0004, "value": 9.568e-06, "low": 7.941e-06, "high": 1.153e-05, "reading": 0.002},
    {"code": "RS", "d": 6, "p": 0.001, "value": 0.0002056, "low": 0.000185, "high": 0.0002284, "reading": 0.002},
    {"code": "RS", "d": 6, "p": 0.002, "value": 0.00159, "low": 0.001475, "high": 0.001714, "reading": 0.002},
@@ -75,7 +75,7 @@
    {"code": "RS", "d": 18, "p": 0.006, "value": 0.05, "low": 0.04168, "high": 0.05999, "reading": 0.002},
    {"code": "RS", "d": 18, "p": 0.008, "value": 0.2667, "low": 0.2428, "high": 0.293, "reading": 0.002}
   ]},
-  {"name": "Surface codes, circuit noise, f(w)", "source": "Figure fw_RS_circuit, read from the vector graphics; the errors are those that are drawn", "points": [
+  {"name": "Surface codes, circuit noise, f(w)", "source": "Figure fw_RS_circuit, read from the vector graphics; the errors are those that are drawn", "errors": "one standard deviation", "said": true, "about": "The text has the formula.", "points": [
    {"code": "RS", "d": 6, "w": 3, "value": 0.0007724, "low": 0.0006317, "high": 0.0009445, "reading": 0.002},
    {"code": "RS", "d": 6, "w": 5, "value": 0.008748, "low": 0.008243, "high": 0.009284, "reading": 0.002},
    {"code": "RS", "d": 6, "w": 8, "value": 0.05569, "low": 0.05189, "high": 0.05977, "reading": 0.002},
@@ -95,7 +95,7 @@
    {"code": "RS", "d": 18, "w": 198, "value": 0.06714, "low": 0.06384, "high": 0.07061, "reading": 0.002},
    {"code": "RS", "d": 18, "w": 249, "value": 0.2607, "low": 0.2452, "high": 0.2772, "reading": 0.002}
   ]},
-  {"name": "Sets of d/2 faults that cannot be corrected", "source": "Table 2, last column (for the toric code d binomial(d, d/2)), and the table of the appendix for the surface code with d = 4", "points": [
+  {"name": "Sets of d/2 faults that cannot be corrected", "source": "Table 2, last column (for the toric code d binomial(d, d/2)), and the table of the appendix for the surface code with d = 4", "errors": "none, these are exact numbers", "said": true, "points": [
    {"code": "UT", "d": 4, "noise": "bit flips", "value": 24, "reading": 0.001},
    {"code": "UT", "d": 6, "noise": "bit flips", "value": 120, "reading": 0.001},
    {"code": "RS", "d": 4, "noise": "circuit noise", "value": 166000.0, "reading": 0.002},

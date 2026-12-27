@@ -11,9 +11,11 @@ results and says how to read the verdicts.
 ## How to add a paper
 
 1. `published/<arXiv number>.json` holds the numbers. Say for every item where they are from (`source`), and give the number of
-   shots and failures if they are known. If they were read from a figure, `reading` is the relative error of that.
+   shots and failures if they are known. If they were read from a figure, `reading` is the relative error of that. `low` and `high`
+   are always an interval of 95 %. `errors` says what the errors in the paper are, such as "one standard deviation", and `said`
+   whether the paper says so. If it does not, `about` says what speaks for it, and which words would change with another meaning.
 
-       {"paper": "2204.13834", "items": [{"name": "...", "source": "...", "points": [
+       {"paper": "2204.13834", "items": [{"name": "...", "source": "...", "errors": "...", "said": true, "points": [
            {"d": 4, "rounds": 5, "p": 0.01, "value": 0.418, "shots": 2400, "failures": 1003}]}]}
 
 2. `s<arXiv number>.py` defines `study = Study(...)`. The names of the items are those of the JSON file. All other entries of a

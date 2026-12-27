@@ -1,5 +1,5 @@
 {"paper": "2108.10457", "items": [
-  {"name": "Honeycomb code, EM3, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "points": [
+  {"name": "Honeycomb code, EM3, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "EM3", "d": 4, "basis": "H", "p": 0.0003, "value": 0.00092952, "low": 0.00087631, "high": 0.00098511, "shots": 409575, "failures": 1140},
    {"noise": "EM3", "d": 4, "basis": "V", "p": 0.0003, "value": 0.00047491, "low": 0.00044803, "high": 0.00050298, "shots": 819175, "failures": 1166},
    {"noise": "EM3", "d": 4, "basis": "H", "p": 0.003, "value": 0.011246, "low": 0.010713, "high": 0.011799, "shots": 51175, "failures": 1688},
@@ -19,7 +19,7 @@
    {"noise": "EM3", "d": 16, "basis": "H", "p": 0.007, "value": 0.00037545, "low": 0.0003585, "high": 0.00039299, "shots": 1638375, "failures": 1844},
    {"noise": "EM3", "d": 16, "basis": "V", "p": 0.007, "value": 0.00010446, "low": 9.8487e-05, "high": 0.00011071, "shots": 3638375, "failures": 1140}
   ]},
-  {"name": "Honeycomb code, SD6, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "points": [
+  {"name": "Honeycomb code, SD6, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "SD6", "d": 4, "basis": "H", "p": 0.0003, "value": 0.0015634, "low": 0.0014941, "high": 0.0016351, "shots": 409575, "failures": 1915},
    {"noise": "SD6", "d": 4, "basis": "V", "p": 0.0003, "value": 0.0009238, "low": 0.00087076, "high": 0.00097923, "shots": 409575, "failures": 1133},
    {"noise": "SD6", "d": 4, "basis": "H", "p": 0.001, "value": 0.017903, "low": 0.016942, "high": 0.018904, "shots": 25575, "failures": 1325},
@@ -37,7 +37,7 @@
    {"noise": "SD6", "d": 16, "basis": "H", "p": 0.0015, "value": 0.0047001, "low": 0.0044591, "high": 0.0049509, "shots": 102375, "failures": 1430},
    {"noise": "SD6", "d": 16, "basis": "V", "p": 0.0015, "value": 0.0020004, "low": 0.0018898, "high": 0.0021158, "shots": 204775, "failures": 1224}
   ]},
-  {"name": "Honeycomb code, SI1000, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "points": [
+  {"name": "Honeycomb code, SI1000, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "SI1000", "d": 4, "basis": "H", "p": 0.0002, "value": 0.003127, "low": 0.0029881, "high": 0.0032707, "shots": 204775, "failures": 1909},
    {"noise": "SI1000", "d": 4, "basis": "V", "p": 0.0002, "value": 0.0017298, "low": 0.0016271, "high": 0.0018373, "shots": 204775, "failures": 1059},
    {"noise": "SI1000", "d": 4, "basis": "H", "p": 0.0005, "value": 0.017441, "low": 0.016493, "high": 0.018429, "shots": 25575, "failures": 1292},
@@ -55,7 +55,7 @@
    {"noise": "SI1000", "d": 16, "basis": "H", "p": 0.0007, "value": 0.003416, "low": 0.0032114, "high": 0.0036303, "shots": 102375, "failures": 1042},
    {"noise": "SI1000", "d": 16, "basis": "V", "p": 0.0007, "value": 0.0014381, "low": 0.0013717, "high": 0.0015069, "shots": 409575, "failures": 1762}
   ]},
-  {"name": "Surface code, SD6 and SI1000, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "points": [
+  {"name": "Surface code, SD6 and SI1000, matching", "source": "honeycomb_memory_stats.csv, an ancillary file of arXiv:2108.10457, decoder 'internal': failures of one observable, as the rate of d rounds", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "SD6", "d": 3, "basis": "X", "p": 0.0003, "value": 0.00033328, "low": 0.00031732, "high": 0.00034982, "shots": 1638375, "failures": 1637},
    {"noise": "SD6", "d": 3, "basis": "Z", "p": 0.0003, "value": 0.00034041, "low": 0.00032428, "high": 0.00035713, "shots": 1638375, "failures": 1672},
    {"noise": "SD6", "d": 3, "basis": "X", "p": 0.002, "value": 0.012853, "low": 0.012281, "high": 0.013445, "shots": 51175, "failures": 1923},
