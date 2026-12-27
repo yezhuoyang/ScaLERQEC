@@ -22,13 +22,7 @@ from scipy import stats
 from scipy.sparse import coo_array
 from scipy.sparse.csgraph import connected_components
 
-from scalerqec import (
-    Program,
-    SD6NoiseModel,
-    codes,
-    decoding,
-    logical_error_rate,
-)
+from scalerqec import Program, SD6NoiseModel, codes, decoders, decoding, logical_error_rate
 from scalerqec.bp_osd import BpOsd
 from scalerqec.decoding import Decoder, Guesses
 from scalerqec.QEC.small import steaneCode
@@ -927,14 +921,13 @@ def test_matching_never_ignores_large_errors_silently(monkeypatch):
         # those who ask for PyMatching by name get what it does with Stim's parts, and hear what
         # this costs
         if why is alone:
-            assert (
-                Decoder(source, "pymatching")(np.array([[7]], np.uint8)) == 0
-                and usual(np.array([[7]], np.uint8)) == 1
-            )
-            assert (
-                "PyMatching decodes single errors wrongly that BP+OSD corrects"
-                in logical_error_rate(source, decoder="pymatching").warnings[0]
-            )
+            assert usual(np.array([[7]], np.uint8)) == 1
+            for matching in ("pymatching", decoders.matching()):
+                assert Decoder(source, matching)(np.array([[7]], np.uint8)) == 0
+                assert any(
+                    "decodes single errors wrongly that BP+OSD corrects" in warning
+                    for warning in logical_error_rate(source, decoder=matching).warnings
+                )
     assert abs(Exact(Experiment(HYPER)).ler()) < 1e-15  # the only error has a syndrome of its own
     monkeypatch.setitem(sys.modules, "stimbposd", None)  # as if it were not installed
     assert Decoder(HYPER).name == Decoder(HYPER, "bposd").name == "BP+OSD"

@@ -91,11 +91,12 @@ Lean check it, for every graph.
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import stim
@@ -103,6 +104,7 @@ import stim
 from . import decoder_ir as ir
 from . import decoder_names as names
 from . import decoder_tree as t
+from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
 from .certified import CompiledDecoder
 from .decoder_names import (
     ANSWER,
@@ -129,6 +131,8 @@ from .decoder_names import (
     Size,
     Stmt,
     Var,
+    parts_of,
+    weight_of,
 )
 from .decoder_proof import Proof, derive, shown
 from .language.shown import Text, many
@@ -993,6 +997,35 @@ class WrittenDecoder(Specified):
         return WrittenProgram(self, Graph.of(model))
 
 
+_HALF = 0.5 - 1e-9  # the most that the probability of an error counts
+_RARE = 2.0**-60  # and the least
+
+
+def _heralds(model: stim.DetectorErrorModel, chosen: Any) -> set[int]:
+    """The heralds that `HeraldedProgram` uses."""
+    if callable(chosen):
+        told = {d for d, at in model.get_detector_coordinates().items() if chosen(at)}
+    elif chosen is not None:
+        told = {*map(int, chosen)}
+    elif not (
+        told := {
+            t.val
+            for e in model.flattened()
+            if e.type == "detector" and e.tag == "herald"
+            for t in e.targets_copy()
+        }
+    ):
+        parts = [part for e in model.flattened() if e.type == "error" for part in parts_of(e)]
+        joined = {d for ends, flips in parts if flips or len(ends) > 1 for d in ends}
+        told = {*heralds(model, {*range(model.num_detectors)} - joined)}
+    if not told:
+        raise ValueError(
+            "no detector is a herald here. If there are some, give them the tag that says so, as in "
+            "DETECTOR[herald] rec[-1], or use with_heralds(decoder, heralds=...)"
+        )
+    return told
+
+
 class WrittenProgram(CompiledDecoder):
     """A decoder from a text, for one graph.
 
@@ -1036,6 +1069,132 @@ class WrittenProgram(CompiledDecoder):
         self.steps += int(steps.sum())
         predicted[verdict != 0] = 0
         return predicted, verdict != 0
+
+
+class HeraldedProgram(WrittenProgram):
+    """A decoder from a text that uses heralds: detectors that say where an error is likely, as after
+    an erasure (``HERALDED_ERASE`` in Stim).
+
+    Every shot has weights of its own. An error with a herald counts only in the shots in which the
+    herald fires, with its probability in these shots. After an erasure this is one half, so that
+    its edges have the least weight. The program is the same, and what is proved about it holds for
+    every graph, whatever the weights are. That the weights of a shot are the right ones is tested.
+    """
+
+    def __init__(
+        self, written: WrittenDecoder, model: stim.DetectorErrorModel, heralds: Any = None
+    ):
+        """Find the edges of every herald.
+
+        Args:
+            written: The decoder.
+            model: The errors.
+            heralds: Which detectors are heralds: their numbers, or a function that says it for the
+                coordinates of a detector. By default those with the tag ``herald``, or else those
+                that have no neighbour in the graph and come with some other error in at least 0.4
+                of the cases (`scalerqec.bp_osd.heralds`).
+
+        Raises:
+            ValueError: if there are none, or if an error cannot be split into edges.
+        """
+        self.model, self._asked = model, heralds
+        told = _heralds(model, heralds)
+        # without their heralds, errors are split as for matching
+        errors = [
+            (p, [d for d in ends if d in told], tuple(d for d in ends if d not in told), flips)
+            for ends, found in by_detectors(model).items()
+            for flips, p in found.items()
+        ]
+        others: dict[tuple[int, ...], dict[tuple[int, ...], float]] = {}
+        for p, _, ends, flips in errors:
+            add_error(others, ends, flips, p)
+        others.pop((), None)
+        split = split_by_basis(others, bases(others, model.num_detectors))
+        edges: dict[tuple[tuple[int, ...], int], float] = {}
+        rows = []
+        for p, mine, ends, flips in errors:
+            parts = split(ends, flips) or ((ends, flips),) * bool(ends)
+            if any(len(part) > 2 for part, _ in parts):
+                raise ValueError(
+                    f"the error with the detectors {ends} cannot be split into edges with at most two"
+                )
+            keys = [(part, sum(1 << k for k in some)) for part, some in parts]
+            keys += [((h,), 0) for h in mine]
+            for key in keys:
+                edges[key] = edges.get(key, 0.0) * (1 - 2 * p) + p
+            rows.append((p, mine, keys))
+        number = {key: i for i, key in enumerate(sorted(edges))}
+        graph = [(*key, weight_of(edges[key])) for key in number]
+        super().__init__(written, Graph(model.num_detectors, model.num_observables, graph))
+        self.heralds = np.array(sorted(told))
+        # log(1 - 2p) of every edge: for independent errors with this edge, these are added
+        self._usual = np.zeros(len(number))
+        # how often a herald fires, and how often together with an edge
+        fires = dict.fromkeys(told, 0.0)
+        both: dict[int, dict[int, float]] = {h: {} for h in told}
+        for p, mine, keys in rows:
+            here = [number[key] for key in keys]
+            if not mine:
+                self._usual[here] += math.log1p(-2 * min(p, _HALF))
+            for h in mine:
+                fires[h] += p - 2 * p * fires[h]
+                for e in here:
+                    both[h][e] = both[h].get(e, 0.0) * (1 - 2 * p) + p
+        self._more = {
+            h: (
+                np.array([*known], int),
+                np.log1p([-2 * min(p / fires[h], _HALF) for p in known.values()]),
+            )
+            for h, known in both.items()
+        }
+        self._place = self._start[written.plan.keys.index(("table", "weight"))]
+
+    @property
+    def proof(self) -> CircuitProof:
+        """There is none for one circuit, because every shot has weights of its own.
+
+        Raises:
+            ValueError: always.
+        """
+        raise ValueError(
+            "every shot has weights of its own: only what holds for every graph is proved"
+        )
+
+    def __reduce__(self) -> tuple:
+        return type(self), (self.written, self.model, self._asked)
+
+    def weights(self, fired: Iterable[int]) -> np.ndarray:
+        """The weights of all edges in a shot in which these heralds fire, as `Graph` has them."""
+        logs = self._usual.copy()
+        for h in fired:
+            edges, more = self._more[h]
+            logs[edges] += more
+        p = np.maximum(-np.expm1(logs) / 2, _RARE)
+        weights: np.ndarray = np.maximum(1, np.round(64 * (np.log1p(-p) - np.log(p))))
+        return weights.astype(np.uint32)
+
+    def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        h, count = self.heralds, self.num_observables
+        fires = det[:, h >> 3] >> (h & 7).astype(np.uint8) & 1
+        patterns, which = np.unique(fires, axis=0, return_inverse=True)
+        predicted = np.zeros((len(det), (count + 7) // 8), np.uint8)
+        verdict, steps = np.zeros(len(det), np.uint8), np.zeros(len(det), np.uint64)
+        order = np.argsort(which, axis=None, kind="stable")
+        rows = np.split(order, np.cumsum(np.bincount(which.ravel()))[:-1])
+        memory = self._start.copy()
+        for pattern, shots in zip(patterns, rows, strict=True):
+            weights = self.weights(h[pattern == 1].tolist())
+            memory[self._place : self._place + len(weights)] = weights
+            predicted[shots], verdict[shots], steps[shots] = self._processor.decode(
+                memory, len(self._tables), det[shots], count, threads
+            )
+        return predicted, verdict, steps
+
+    def _memory(self, det: np.ndarray) -> list[int]:
+        memory = super()._memory(det)
+        fired = [h for h in self.heralds.tolist() if det[h >> 3] >> (h & 7) & 1]
+        memory[self._place : self._place + len(self.graph.edges)] = self.weights(fired).tolist()
+        return memory
 
 
 def decoder(text: str) -> WrittenDecoder:

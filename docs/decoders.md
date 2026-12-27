@@ -106,6 +106,15 @@ decoder = CertifiedHypergraph(model, propose)     # propose: detection events ->
 `bp_osd()` and `union_find()` need no proposal: the program is the whole decoder. `bp_osd()` is there to be compared with. It computes with the
 same integers as `"bposd"` and gave the same answers in all 241,000 shots that were compared, but it is some hundred times slower.
 
+`with_heralds(union_find())` uses *heralds*, detectors that say where an error is likely, as after an erasure. What they say is in the
+weights, and every shot has weights of its own. The promises stay proved, because they hold for all weights. That the weights are the right
+ones is tested: in a surface code with d = 3 this decoder corrects every error on two erased qubits. The circuit says which detectors are
+heralds with a tag, as in `DETECTOR[herald] rec[-1]`. For a circuit without tags there is `heralds`:
+
+```py
+decoder = decoders.with_heralds(decoders.union_find(), heralds=lambda at: at[3] == 1)     # at: the coordinates of a detector
+```
+
 ## A decoder of your own
 
 `scalerqec.decoder_language` has a small language for decoders. A decoder in it is translated to DecoderIR, a language with loops and

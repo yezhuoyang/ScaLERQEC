@@ -8,8 +8,7 @@ import re
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable
-from functools import cache, cached_property
+from functools import cached_property
 from itertools import islice
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,18 @@ from scipy.sparse import coo_array, csr_array
 from scipy.sparse.csgraph import connected_components
 
 from . import _engine
-from .bp_osd import ERROR, BpOsd, by_detectors
+from .bp_osd import (
+    ERROR,
+    BpOsd,
+    Known,
+    Part,
+    add_error,
+    bases,
+    by_detectors,
+    connected,
+    heralds,
+    split_by_basis,
+)
 from .certified import (
     CertifiedByBasis,
     CertifiedCorrelated,
@@ -49,9 +59,6 @@ FULL = 1000
 # guesses in 1 of 10,000 cases is noticed then
 LOOKS = 1 << 16
 SWEEP = 1_000_000_000  # bytes for the table of stimbposd's sweep; one syndrome takes about 5 s then
-# a herald says that a certain other error has happened with this probability at least. Erasures:
-# 0.5, flags: 0.08 to 0.34, X checks that are alone by chance in short experiments: up to 0.26
-HERALD = 0.4
 # so many errors, the first ones, are tried one by one to see whether matching suits a circuit
 SINGLE = 5000
 # It does not if single errors that it decodes wrongly, and BP+OSD does not, are a larger part of
@@ -545,7 +552,12 @@ class Decoder:
                 f'unknown decoder "{decoder}": the names are "pymatching", "correlated", '
                 '"correlated_by_basis", "bposd", "separate_xz" and "certified"'
             )
-        automatic, wanted = decoder is None, isinstance(decoder, str) and decoder == "pymatching"
+        automatic = decoder is None
+        wanted = (
+            decoder is CertifiedMatching
+            if exactly
+            else isinstance(decoder, str) and decoder == "pymatching"
+        )
         if automatic or isinstance(decoder, str):
             decoder = names[decoder or "pymatching"]
         # the class of a sinter decoder, which wants no error model
@@ -796,22 +808,7 @@ class Decoder:
             nodes = {a, b} - {None} - boundary
             if len(nodes) == 2 or edge["fault_ids"]:
                 alone -= nodes
-        if not alone:
-            return []
-        fires, together = dict.fromkeys((f"D{d}" for d in alone), 0.0), {}
-        for probability, targets in ERROR.findall(str(self._model.flattened())):
-            parts = [part.strip() for part in targets.split("^")]
-            for herald in fires.keys() & parts:
-                fires[herald] += float(probability)
-                for part in parts:
-                    together[herald, part] = together.get((herald, part), 0.0) + float(probability)
-        return sorted(
-            {
-                int(herald[1:])
-                for (herald, part), p in together.items()
-                if part != herald and p >= HERALD * fires[herald]
-            }
-        )
+        return heralds(self._model, alone)
 
     @cached_property
     def _missed(self) -> float:
@@ -1282,17 +1279,17 @@ class EachObservable(Apart):
             here: Known = {}
             for detectors, found in errors.items():
                 for flips, p in found.items():
-                    _add(here, tuple(d for d in detectors if seen[d]), (k,) * (k in flips), p)
+                    add_error(here, tuple(d for d in detectors if seen[d]), (k,) * (k in flips), p)
             here.pop((), None)
-            smaller = _parts(here, _bases(here, self.num_detectors))
+            smaller = split_by_basis(here, bases(here, self.num_detectors))
             small: Known = {}
             for detectors, found in here.items():
                 for flips, p in found.items():
                     if len(detectors) <= 2:
-                        _add(small, detectors, flips, p)
+                        add_error(small, detectors, flips, p)
                     elif split:
                         for part in smaller(detectors, flips) or ():
-                            _add(small, *part, p)
+                            add_error(small, *part, p)
             lines = []
             for detectors, found in small.items():
                 without, flipped = found.get((), 0.0), found.get((k,), 0.0)
@@ -1425,81 +1422,6 @@ def _pairs_in_one_basis(circuit: stim.Circuit) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(pairs[0]), np.concatenate(pairs[1])
 
 
-# the detectors and the observables that an error flips, and the probabilities of all errors by both
-Part = tuple[tuple[int, ...], tuple[int, ...]]
-Known = dict[tuple[int, ...], dict[tuple[int, ...], float]]
-
-
-def _add(errors: Known, detectors: tuple[int, ...], observables: tuple[int, ...], p: float) -> None:
-    """One more error. It cancels an equal one."""
-    found = errors.setdefault(detectors, {})
-    q = found.get(observables, 0.0)
-    found[observables] = p + q - 2 * p * q
-
-
-def _bases(errors: Known, detectors: int) -> np.ndarray:
-    """A number for each detector of a model, the same for detectors of the same basis.
-
-    A basis is what is connected by errors with two detectors. Those that do the same as two smaller
-    errors do not count: a Y error in a corner flips one detector of each basis.
-    """
-    small = {d: {frozenset(o) for o in known} for d, known in errors.items() if len(d) in (1, 2)}
-    pairs = [
-        (a, b)
-        for a, b in (d for d in small if len(d) == 2)
-        if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())} >= small[a, b]
-    ]
-    return _connected(np.array(pairs, int).reshape(-1, 2), detectors)
-
-
-def _connected(pairs: np.ndarray, detectors: int) -> np.ndarray:
-    """A number for each detector, the same for those that these pairs connect."""
-    found: np.ndarray = connected_components(
-        coo_array((np.ones(len(pairs)), pairs.T), [detectors] * 2), directed=False
-    )[1]
-    return found
-
-
-def _parts(
-    errors: Known, basis: np.ndarray
-) -> Callable[[tuple[int, ...], Iterable[int]], tuple[Part, ...] | None]:
-    """A function that splits an error into parts that flip at most two detectors of one basis and also
-    happen alone. It gives None if an error has no such parts.
-
-    In a circuit, Stim sees which part of a Y error is X and which one is Z. In a model it does not,
-    and many of its parts join detectors of both bases: matching then failed 1.4 times as often
-    (surface codes d = 3 and 5, p = 0.001). Here the most likely parts are taken: 0 to 6 % fewer
-    failures than with Stim's parts of the circuit.
-    """
-    small = {
-        detectors: {frozenset(o): -np.log(p or 1e-300) for o, p in known.items()}
-        for detectors, known in errors.items()
-        if 0 < len(detectors) <= 2 and basis[detectors[0]] == basis[detectors[-1]]
-    }
-
-    @cache
-    def likeliest(
-        fired: tuple[int, ...], observables: frozenset[int]
-    ) -> tuple[float, tuple[Part, ...]] | None:
-        """The most likely parts, and minus the logarithm of their probability."""
-        if not fired:
-            return None if observables else (0.0, ())
-        first, *rest = fired
-        ways = []
-        for part in ((first,), *((first, other) for other in rest)):
-            for flips, cost in small.get(part, {}).items():
-                left = tuple(d for d in rest if d not in part)
-                if more := likeliest(left, observables ^ flips):
-                    ways.append((cost + more[0], ((part, tuple(sorted(flips))), *more[1])))
-        return min(ways, default=None)
-
-    def parts(fired: tuple[int, ...], observables: Iterable[int]) -> tuple[Part, ...] | None:
-        found = likeliest(fired, frozenset(observables)) if 0 < len(fired) <= 12 else None
-        return found and found[1]
-
-    return parts
-
-
 def _targets(part: Part) -> str:
     """As in an error model of Stim."""
     return " ".join([*(f"D{d}" for d in part[0]), *(f"L{k}" for k in part[1])])
@@ -1508,11 +1430,11 @@ def _targets(part: Part) -> str:
 def _by_basis(
     model: stim.DetectorErrorModel, circuit: stim.Circuit | None = None, *, two: bool = False
 ) -> stim.DetectorErrorModel | None:
-    """The error model with all errors split into `_parts`, or None if some errors have none. With
-    `two`, it is also None if the circuit shows that the code does not have two bases.
+    """The error model with all errors split by `split_by_basis`, or None if some errors have no
+    parts. With `two`, it is also None if the circuit shows that the code does not have two bases.
 
     The circuit tells which errors with two detectors are of two bases (`_pairs_in_one_basis`). In a
-    model they are those that do the same as two smaller errors (`_bases`).
+    model they are those that do the same as two smaller errors (`bases`).
 
     A surface code with a twist or a folded patch, as for a logical Y, does not have two bases, and
     these parts fail 6 to 13 % more often than Stim's. Then an error of two bases has both detectors
@@ -1520,13 +1442,13 @@ def _by_basis(
     """
     errors = by_detectors(model)
     if circuit is None:
-        basis = _bases(errors, model.num_detectors)
+        basis = bases(errors, model.num_detectors)
     else:
         pairs, across = _pairs_in_one_basis(circuit)
-        basis = _connected(pairs, model.num_detectors)
+        basis = connected(pairs, model.num_detectors)
         if two and (basis[across[:, 0]] == basis[across[:, 1]]).any():
             return None
-    parts = _parts(errors, basis)
+    parts = split_by_basis(errors, basis)
     lines = [str(line) for line in model.flattened() if line.type != "error"]
     for detectors, known in errors.items():
         for observables, p in known.items():

@@ -10,18 +10,23 @@ It is part of the C++ engine and decodes 16 shots at a time.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
-from functools import partial
+from collections.abc import Callable, Iterable, Sequence
+from functools import cache, partial
 from typing import Any
 
 import numpy as np
 import stim
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 
 from . import _engine
 from .confidence import DECIBEL
 
 ERROR = re.compile(r"(?m)^error(?:\[[^]]*\])?\(([^)]*)\)(.*)$")  # probability and targets
 MOST = 6  # observables whose outcomes `BpOsd.gap` tells apart: 64 decodings
+# a herald says that a certain other error has happened with this probability at least. Erasures:
+# 0.5, flags: 0.08 to 0.34, X checks that are alone by chance in short experiments: up to 0.26
+HERALD = 0.4
 
 
 def by_detectors(
@@ -50,6 +55,106 @@ def by_detectors(
         p, q = float(probability), patterns.get(observables, 0.0)
         patterns[observables] = p + q - 2 * p * q
     return found
+
+
+def heralds(model: stim.DetectorErrorModel, alone: Iterable[int]) -> list[int]:
+    """Which of these detectors say that some other error is likely, as in an erasure. In `model`,
+    they are parts of larger errors, and they have no neighbour in the graph for matching.
+    """
+    fires = dict.fromkeys((f"D{d}" for d in alone), 0.0)
+    together: dict[tuple[str, str], float] = {}
+    if not fires:
+        return []
+    for probability, targets in ERROR.findall(str(model.flattened())):
+        parts = [part.strip() for part in targets.split("^")]
+        for herald in fires.keys() & parts:
+            fires[herald] += float(probability)
+            for part in parts:
+                together[herald, part] = together.get((herald, part), 0.0) + float(probability)
+    return sorted(
+        {
+            int(herald[1:])
+            for (herald, part), p in together.items()
+            if part != herald and p >= HERALD * fires[herald]
+        }
+    )
+
+
+# the detectors and the observables that an error flips, and the probabilities of all errors by both
+Part = tuple[tuple[int, ...], tuple[int, ...]]
+Known = dict[tuple[int, ...], dict[tuple[int, ...], float]]
+
+
+def add_error(
+    errors: Known, detectors: tuple[int, ...], observables: tuple[int, ...], p: float
+) -> None:
+    """One more error. It cancels an equal one."""
+    found = errors.setdefault(detectors, {})
+    q = found.get(observables, 0.0)
+    found[observables] = p + q - 2 * p * q
+
+
+def bases(errors: Known, detectors: int) -> np.ndarray:
+    """A number for each detector of a model, the same for detectors of the same basis.
+
+    A basis is what is connected by errors with two detectors. Those that do the same as two smaller
+    errors do not count: a Y error in a corner flips one detector of each basis.
+    """
+    small = {d: {frozenset(o) for o in known} for d, known in errors.items() if len(d) in (1, 2)}
+    pairs = [
+        (a, b)
+        for a, b in (d for d in small if len(d) == 2)
+        if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())} >= small[a, b]
+    ]
+    return connected(np.array(pairs, int).reshape(-1, 2), detectors)
+
+
+def connected(pairs: np.ndarray, detectors: int) -> np.ndarray:
+    """A number for each detector, the same for those that these pairs connect."""
+    found: np.ndarray = connected_components(
+        coo_array((np.ones(len(pairs)), pairs.T), [detectors] * 2), directed=False
+    )[1]
+    return found
+
+
+def split_by_basis(
+    errors: Known, basis: np.ndarray
+) -> Callable[[tuple[int, ...], Iterable[int]], tuple[Part, ...] | None]:
+    """A function that splits an error into parts that flip at most two detectors of one basis and also
+    happen alone. It gives None if an error has no such parts.
+
+    In a circuit, Stim sees which part of a Y error is X and which one is Z. In a model it does not,
+    and many of its parts join detectors of both bases: matching then failed 1.4 times as often
+    (surface codes d = 3 and 5, p = 0.001). Here the most likely parts are taken: 0 to 6 % fewer
+    failures than with Stim's parts of the circuit.
+    """
+    small = {
+        detectors: {frozenset(o): -np.log(p or 1e-300) for o, p in known.items()}
+        for detectors, known in errors.items()
+        if 0 < len(detectors) <= 2 and basis[detectors[0]] == basis[detectors[-1]]
+    }
+
+    @cache
+    def likeliest(
+        fired: tuple[int, ...], observables: frozenset[int]
+    ) -> tuple[float, tuple[Part, ...]] | None:
+        """The most likely parts, and minus the logarithm of their probability."""
+        if not fired:
+            return None if observables else (0.0, ())
+        first, *rest = fired
+        ways = []
+        for part in ((first,), *((first, other) for other in rest)):
+            for flips, cost in small.get(part, {}).items():
+                left = tuple(d for d in rest if d not in part)
+                if more := likeliest(left, observables ^ flips):
+                    ways.append((cost + more[0], ((part, tuple(sorted(flips))), *more[1])))
+        return min(ways, default=None)
+
+    def parts(fired: tuple[int, ...], observables: Iterable[int]) -> tuple[Part, ...] | None:
+        found = likeliest(fired, frozenset(observables)) if 0 < len(fired) <= 12 else None
+        return found and found[1]
+
+    return parts
 
 
 class BpOsd:
