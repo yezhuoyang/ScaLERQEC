@@ -12,12 +12,13 @@ from scalerqec.logicalq.rounds import SurfaceRound, memory_program
 
 FIRST = """
 from scalerqec import SI1000NoiseModel, logical_error_rate
-from scalerqec.logicalq.rounds import SurfaceRound
+from scalerqec.logicalq.rounds import SurfaceRound, bicycle_round
 
 print(SurfaceRound(5).proof.status)
 answer = logical_error_rate(SurfaceRound(5).memory(5), noise=SI1000NoiseModel(0.005), seconds=1)
 assert 0 < answer.ler < 0.5
 print(answer)
+print(bicycle_round("[[144,12,12]]").memory(12).circuit(SI1000NoiseModel(0.003)).num_observables)
 """
 
 
@@ -33,7 +34,7 @@ def test_the_first_try(tmp_path):
     )
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout.startswith("○ proof for d = 5 checked by Lean")
-    assert "not proved" not in ran.stdout.lower()
+    assert "not proved" not in ran.stdout.lower() and ran.stdout.split()[-1] == "24"
 
 
 @pytest.fixture
