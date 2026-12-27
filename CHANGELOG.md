@@ -15,7 +15,6 @@
   are proved; rotated surface codes, XZZX codes and the Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
   [docs/language.md](docs/language.md)
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
-
 - A detector with the tag `herald`, such as `DETECTOR[herald] rec[-1]` behind a `HERALDED_ERASE`, only reports an error. `postselect="detectors"` does not count it, nor does `more_than` without a tag, and the answer says
   how many such detectors there are. `postselect="herald"` discards the shots with a report. If a noise model adds such detectors, the numbers in `postselect` are still those of the circuit without noise.
 
@@ -32,6 +31,7 @@
 - `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total
   probability above 1/2, if some of their outcomes do the same, or together are independent errors. They share the rate of their column now.
 - Pictures of codes whose qubits have no coordinates: no qubit hides another one any more, such as the two checks of a face of a color code.
+- Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.1
 

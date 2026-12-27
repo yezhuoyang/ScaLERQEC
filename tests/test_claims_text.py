@@ -5,6 +5,7 @@ import re
 import weakref
 from dataclasses import replace
 from fractions import Fraction
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -28,12 +29,12 @@ from scalerqec import (
     test,
 )
 from scalerqec.claims import CONFIRMED, OPEN, REFUTED, SURE
-from scalerqec.claims.parts import known, numeral
+from scalerqec.claims.parts import known, numeral, value
 from scalerqec.claims.syntax import Reader, fraction, read_claims
 from scalerqec.claims.words import judged
 from scalerqec.language import LanguageError
 from scalerqec.language.expressions import Name
-from scalerqec.rare.estimate import Share
+from scalerqec.rare.estimate import Share, binomial_interval
 from scalerqec.rare.experiment import Experiment
 
 from .fair import covers
@@ -469,6 +470,70 @@ def test_the_place_where_two_curves_meet():
     review = " ".join(str(family.review).split())
     assert f"{name} ≈ 0.01" in review and "The last rate on the way there, at p = 0.01" in review
     assert "measured with Monte Carlo" in review and "3. The noise SD6(p). Faults" in review
+
+
+@pytest.mark.parametrize(
+    "d, goal, start, precise",
+    [
+        (3, "2/3*p", 0.03, 0.05),
+        (3, "2*p", 0.02, 0.01),
+        (3, "3/10", 0.03, 0.01),
+        (5, "1/1000", 0.02, 0.05),
+    ],
+)
+def test_the_places_are_right_on_average(d, goal, start, precise):
+    """Curves that are steep, flat or bent where they meet the other one: 24 searches with their own random numbers each.
+
+    The mean of (found - true) / error is a normal number with the error 1 / 24^0.5, and about 23 of the 24 intervals
+    contain the truth. One search says little: with the same seed, it always finds nearly the same place.
+    """
+    value = eval(f"lambda p: {goal}")
+    truth = brentq(lambda p: exact(d, p) - value(p), 4e-3, 0.2 if goal == "3/10" else 0.1)
+    claims, off = f"P[fail] = {goal} at p = {start} +- 1% by measure", []
+    for seed in range(24):
+        test = Test("Bits (p : Real)", repetition(d), SD6NoiseModel, claims=claims)
+        test.measure(seconds=None, method="monte_carlo", rel_err=precise, seed=seed)
+        (found,) = test.cases[0].found.values()
+        off.append(3.92 * np.log(float(found) / truth) / np.log(found.high / found.low))
+    assert abs(np.mean(off)) < 4 / 24**0.5 and 0.5 < np.std(off) < 1.5
+    assert sum(abs(x) < 1.96 for x in off) >= 19 and max(map(abs, off)) < 4
+
+
+@pytest.mark.parametrize("asked", [{"rel_err": 0.03}, {"rel_err": 0.01}, {"seconds": 60}])
+@pytest.mark.parametrize(
+    "goal, start, rate",
+    [
+        ("2/3*p", 0.03, lambda p: 70 * p**2 / (1 + 20 * p)),
+        ("p/10", 0.001, lambda p: 3000 * p**3 / (1 + 20 * p) ** 2),
+        ("1/1000", 0.05, lambda p: 1e7 * p**5 / (1 + 50 * p) ** 2),  # steep
+        ("2*p", 0.02, lambda p: 70 * p**2 / (1 + 10 * p) ** 1.3),  # flat
+        ("3/10", 0.05, lambda p: (1 - np.exp(-6 * p)) / 2),  # bent
+    ],
+)
+def test_a_thousand_searches(goal, start, rate, asked, monkeypatch):
+    """The search alone: the failures are drawn, so that no circuit is needed. It has no bias, and its error is right."""
+    rng = np.random.default_rng(3)
+
+    def drawn(self, workers, seconds, rel_err=0.0, **options):
+        fails = rate(value(self.tree.program, self.names))
+        shots = int(min(1 / rel_err**2 / fails if rel_err else np.inf, (seconds or 1e9) * 1e6))
+        n = rng.binomial(shots, fails)
+        interval = binomial_interval(n, shots)
+        return SimpleNamespace(
+            method="monte_carlo", shots=shots, ler=n / shots, low=interval[0], high=interval[1]
+        )
+
+    monkeypatch.setattr(Test, "_rate", drawn)
+    monkeypatch.setattr(Test, "experiment", lambda *_: SimpleNamespace(close=lambda: None))
+    test = Test("T (p : Real)", lambda p: p, claims=f"P[fail] = {goal} at p = {start} +- 1%")
+    goal = eval(f"lambda p: {goal}")
+    truth = brentq(lambda p: rate(p) - goal(p), 2e-3, 0.4)
+    off = []
+    for _ in range(1000):
+        found = test._crossing(test.claims[0], **{"seconds": None, "seed": 0, "workers": 1} | asked)
+        off.append(3.92 * np.log(float(found) / truth) / np.log(found.high / found.low))
+    assert abs(np.mean(off)) < 0.1 and 0.9 < np.std(off) < 1.1  # 3 standard errors, and 4
+    assert 0.93 < np.mean(np.abs(off) < 1.96) < 0.98
 
 
 def test_the_memory_of_a_family(monkeypatch):
