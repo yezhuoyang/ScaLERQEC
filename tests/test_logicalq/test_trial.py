@@ -1,0 +1,203 @@
+"""Circuits whose detectors and observables are the lines of a specification."""
+
+import numpy as np
+import pytest
+import stim
+
+from scalerqec import SI1000NoiseModel, codes
+from scalerqec.logicalq import Unproved, noise, program
+from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, ToricRound
+
+pytestmark = pytest.mark.usefixtures("without_lean")
+
+SI1000 = noise("""
+    noise SI1000 (p : ℝ) ⊨ p ≤ 1/5 ≔
+      gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p/10) after ; reset ↦ flip(2·p) after ;
+      measure ↦ flip(5·p) before ; idle ↦ depolarize(p/10) ; wait ↦ depolarize(2·p)
+""")
+
+
+def trial(q, noise=None, **options):
+    return q.trial(noise, unproved=True, **options)
+
+
+def errors(circuit, name=lambda d: d):
+    """Which errors there are, and how likely."""
+    found = {}
+    for e in circuit.detector_error_model(flatten_loops=True):
+        if e.type == "error":
+            targets = e.targets_copy()
+            seen = frozenset(name(t.val) for t in targets if t.is_relative_detector_id())
+            flips = frozenset(t.val for t in targets if t.is_logical_observable_id())
+            assert (seen, flips) not in found
+            found[seen, flips] = e.args_copy()[0]
+    return found
+
+
+def yoked_surface_codes(d, rounds, p):
+    """One patch in the study of arXiv:2312.04522: this was written before there was a language."""
+    code = codes.surface_code(d)
+    steps, checks = np.vstack(code.schedule), len(code.hx) + len(code.hz)
+    of_x, data = np.arange(checks) < len(code.hx), steps.shape[1]
+    ancillas, reference = data + np.arange(checks), data + checks
+
+    def product(kind, qubits):
+        return "MPP " + "*".join(f"{kind}{q}" for q in qubits)
+
+    all_checks = stim.Circuit(
+        "\n".join(product("X" if x else "Z", np.flatnonzero(row)) for x, row in zip(of_x, steps))
+    )
+    logical = stim.Circuit(
+        "\n".join(
+            product(kind, [*np.flatnonzero(row), reference])
+            for kind, (row,) in zip("XZ", code.logicals)
+        )
+    )
+    unchanged = stim.Circuit(
+        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + checks}]" for i in range(checks, 0, -1))
+    )
+    one = stim.Circuit()
+    one.append("RX", ancillas[of_x])
+    one.append("R", ancillas[~of_x])
+    one.append("TICK")
+    for step in "waiting", 1, "waiting", 2, 3, "waiting", 4, "waiting":
+        for check, qubit in np.argwhere(steps == step) if step != "waiting" else ():
+            one.append("CX", [ancillas[check], qubit] if of_x[check] else [qubit, ancillas[check]])
+        one.append("TICK")
+    one.append("MX", ancillas[of_x])
+    one.append("M", ancillas[~of_x])
+    one += unchanged
+    one.append("TICK")
+    size = 2 * (checks + 2) + rounds * checks
+    end = stim.Circuit(
+        f"OBSERVABLE_INCLUDE(0) rec[-2] rec[-{size}]\nOBSERVABLE_INCLUDE(1) rec[-1] rec[-{size - 1}]"
+    )
+    noisy = SI1000NoiseModel(p).apply(one * rounds)
+    return logical + all_checks + noisy + all_checks + unchanged + logical + end
+
+
+@pytest.mark.parametrize("d, rounds", [(3, 1), (3, 6), (4, 3), (5, 5)])
+def test_a_patch_has_the_errors_of_the_paper(d, rounds):
+    """The round with CZ and H, as in the paper, has the same errors as one with CX and pauses for this noise."""
+    old = errors(yoked_surface_codes(d, rounds, 0.001))
+    new = trial(SurfaceRoundCZ(d), SI1000(p=0.001).compile(unproved=True), repeat=rounds)
+    assert errors(new) == pytest.approx(old, rel=1e-12)
+    assert errors(trial(SurfaceRoundCZ(d), SI1000NoiseModel(0.001), repeat=rounds)) == errors(new)
+    assert new.num_detectors == (rounds + 1) * (d**2 - 1) and new.num_observables == 2
+
+
+def test_the_round_with_cz_is_a_round():
+    for d in (2, 3, 4, 5):
+        q = SurfaceRoundCZ(d)
+        assert not q.proof._open and not q.proof.again
+        assert q.definition.flows == SurfaceRound.definition.flows
+    text = str(SurfaceRoundCZ(3).compile(unproved=True).program)
+    assert text.count("TICK") == 9 and "CX" not in text and "RX" not in text
+
+
+def test_how_it_looks():
+    q = program("""
+        code Pair ⊨ ⟦2, 1⟧, X̄ = XX, Z̄ = ZI ≔ ⟨ZZ⟩
+        def Look (q : Pair) : (q : Pair, s : 𝔹) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ −Z̄(q), S[0](q) ↦ (−1)^s ≔
+          a ← |0⟩ ; tick ; CX(q[0], a) ; tick ; CX(q[1], a) ; tick ; s ← M(Z(a)) ; X(q[0]) ; X(q[1]) ; return q, s
+    """)
+    assert not q.proof._open
+    assert (
+        str(trial(q))
+        == """\
+MPP X0*X1*X3 Z0*Z3 Z0*Z1
+R 2
+TICK
+CX 0 2
+TICK
+CX 1 2
+TICK
+M 2
+X 0 1
+DETECTOR(0, 0) rec[-2] rec[-1]
+SHIFT_COORDS(0, 1)
+TICK
+MPP Z0*Z1
+DETECTOR(0, 0) rec[-2] rec[-1]
+MPP X0*X1*X3
+OBSERVABLE_INCLUDE(0) rec[-6] rec[-1]
+MPP !Z0*Z3
+OBSERVABLE_INCLUDE(1) rec[-6] rec[-1]"""
+    )
+    # −Z̄ is measured at the end. So without noise no detector and no observable is ever 1, for any number of rounds.
+    for repeat in (1, 2, 3):
+        circuit = trial(q, repeat=repeat)
+        shots = circuit.compile_sampler().sample(50)
+        found = circuit.compile_m2d_converter().convert(measurements=shots, append_observables=True)
+        assert found.shape == (50, repeat + 1 + 2) and not found.any()
+
+
+def test_repeated_rounds_are_a_loop():
+    circuit = trial(SurfaceRound(3), repeat=100)
+    assert str(circuit).count("REPEAT 100 {") == 1 and circuit.num_ticks == 600
+    noisy = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=100)
+    assert noisy.num_detectors == 808 and "REPEAT" in str(noisy)
+    assert not str(noisy).split("\nR")[0].count("(0.0")  # the first measurements are perfect
+
+
+def test_checks_that_are_products_of_others():
+    circuit = trial(ToricRound(3), SI1000NoiseModel(0.001), repeat=2)
+    assert circuit.num_detectors == 3 * 18 and circuit.num_observables == 4
+    circuit.detector_error_model()
+
+
+def test_some_observables():
+    both = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=3)
+    x, z = (
+        trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=3, observables=[i]) for i in (0, 1)
+    )
+    assert x.num_observables == z.num_observables == 1
+    for one, number in ((x, 0), (z, 1)):
+        some = dict[object, float]()
+        for (seen, flips), p in errors(both).items():
+            key = seen, frozenset({0}) if number in flips else frozenset()
+            some[key] = p + some.get(key, 0) - 2 * p * some.get(key, 0)
+        assert errors(one) == pytest.approx(some)
+
+
+LINES = {
+    # measuring a logical operator, and nothing comes back
+    "def A (q : Surface(3)) : (m : 𝔹) ⊨ Z̄(q) ↦ (−1)^m ≔ m ← M(Z̄(q))": (0, 1),
+    # nothing goes in
+    "def A : (a b : 𝒬) ⊨ 1 ↦ XX(a, b), 1 ↦ ZZ(a, b) ≔ a ← |+⟩ ; b ← |0⟩ ; CX(a, b)": (2, 0),
+    # qubits without a code
+    "def A (a b : 𝒬) : (a b : 𝒬) ⊨ X(a) ↦ XX(a, b), Z(b) ↦ ZZ(a, b) ≔ CX(a, b)": (0, 2),
+    # something certain about results
+    "def A : (s t : 𝔹) ⊨ 1 ↦ (−1)^(s ⊕ t) ≔ a ← |+⟩ ; s ← M(Z(a)) ; t ← M(Z(a))": (1, 0),
+    # a line that uses a check that goes in
+    "def A (q : Surface(2)) : (q : Surface(2)) ⊨ X(q[0])·X(q[1]) ↦ X(q[2])·X(q[3]) ≔ skip": (
+        3 + 0,
+        1,
+    ),
+}
+
+
+@pytest.mark.parametrize("text", LINES)
+def test_detectors_and_observables(text):
+    q = program(text)
+    circuit = trial(q)
+    assert not q.proof._open
+    assert (circuit.num_detectors, circuit.num_observables) == LINES[text]
+    model = circuit.detector_error_model()  # it refuses a detector or an observable that is random
+    assert model.num_errors == 0
+
+
+def test_what_has_no_trial():
+    with pytest.raises(Unproved, match="there is no record"):
+        SurfaceRound(3).trial()
+    with pytest.raises(ValueError, match="needs a value for d"):
+        SurfaceRound.trial()
+    with pytest.raises(Unproved, match="it needs Z"):
+        trial(program("def A (a : 𝒬) : (a : 𝒬) ⊨ X(a) ↦ Z(a) ≔ skip"))
+    moves = "def A (a b : 𝒬) : (a b : 𝒬) ⊨ X(a) ↦ X(b) ≔ SWAP(a, b)"
+    assert trial(program(moves)).num_observables == 1
+    with pytest.raises(ValueError, match="gives back what it gets"):
+        trial(program(moves), repeat=2)
+    decides = "def A (a : 𝒬) : (a : 𝒬) ⊨ 1 ↦ Z(a) ≔ m ← M(Z(a)) ; if m { X(a) }"
+    with pytest.raises(ValueError, match="only for some results"):
+        trial(program(decides))

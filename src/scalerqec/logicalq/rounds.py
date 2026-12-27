@@ -44,6 +44,42 @@ def SurfaceRound (d : ℕ) (q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² −
        M(Z(z[r, c])) | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩ ;
   return q, s
 
+-- The same round for a machine that has CZ and H, as in arXiv:2312.04522. X = H Z H, and two H one after the other are left out, so there
+-- are four layers of H.
+
+def SurfaceRoundCZ (d : ℕ) (q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2} ≔
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { x[r, c] ← |0⟩ } ;
+  for r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { z[r, c] ← |0⟩ } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { H(x[r, c]) } ;
+  for r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { H(z[r, c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { H(q[d·r + c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { CZ(x[r, c], q[d·r + c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[d·r + c]) } ;
+  tick ;
+  H(q) ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { CZ(x[r, c], q[d·(r − 1) + c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[d·r + c − 1]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {1..d} with (r + c) % 2 = 1 { CZ(x[r, c], q[d·r + c − 1]) } ;
+  for r ∈ {1..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[d·(r − 1) + c]) } ;
+  tick ;
+  H(q) ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {1..d} with (r + c) % 2 = 1 { CZ(x[r, c], q[d·(r − 1) + c − 1]) } ;
+  for r ∈ {1..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CZ(z[r, c], q[d·(r − 1) + c − 1]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { H(x[r, c]) } ;
+  for r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { H(z[r, c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { H(q[d·r + c]) } ;
+  tick ;
+  s ← ⟨M(Z(x[r, c])) | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
+       M(Z(z[r, c])) | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩ ;
+  return q, s
+
 def SurfaceRectangleRound (a b : ℕ) (q : SurfaceRectangle(a, b)) : (q : SurfaceRectangle(a, b), s : 𝔹^(a·b − 1))
   ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..a·b − 2} ≔
   for r ∈ {1..a − 1}, c ∈ {0..b} with (r + c) % 2 = 1 { x[r, c] ← |+⟩ } ;
@@ -163,6 +199,7 @@ _ROUNDS = {p.title: p for p in (program(f"def {t}") for t in TEXT.split("\ndef "
 LIBRARY.update(_ROUNDS)
 
 SurfaceRound, SurfaceRectangleRound = _ROUNDS["SurfaceRound"], _ROUNDS["SurfaceRectangleRound"]
+SurfaceRoundCZ = _ROUNDS["SurfaceRoundCZ"]
 StabilityPatchRound = _ROUNDS["StabilityPatchRound"]
 ToricRound, ToricRectangleRound = _ROUNDS["ToricRound"], _ROUNDS["ToricRectangleRound"]
 PlanarRound, PlanarRectangleRound = _ROUNDS["PlanarRound"], _ROUNDS["PlanarRectangleRound"]
@@ -295,6 +332,7 @@ __all__ = [
     "StabilityPatchRound",
     "SurfaceRectangleRound",
     "SurfaceRound",
+    "SurfaceRoundCZ",
     "ToricRectangleRound",
     "ToricRound",
     "bicycle_round",

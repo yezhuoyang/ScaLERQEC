@@ -107,27 +107,28 @@ def measured(round_: Program) -> CheckMatrices:
             key = key << 20 | (0 if at is None else _value(at, own) + 1)
         return np.broadcast_to(key, turns)
 
-    now, gates, checks = 0, [], []
+    now, gates, checks = 0, list[tuple[np.ndarray, ...]](), list[tuple[np.ndarray, ...]]()
     for step in round_.definition.steps:
         body, over = (step.body, step.over) if isinstance(step, For) else ((step,), ())
         own, turns = _turns(over, numbers)
         for each in body:
             if isinstance(each, Stop) and each.word == "tick" and not over:
                 now += 1
-            elif isinstance(each, Do) and _calls(each.what, "CX", 2):
-                a, b = each.what.arguments
-                is_z = isinstance(a, Index) and str(a.of) == block
-                q, other = (a, b) if is_z else (b, a)
+            elif isinstance(each, Do) and (gate := _call(each.what, 2, "CX")):
+                a, b = gate.arguments
+                to_z = isinstance(a, Index) and str(a.of) == block
+                q, other = (a, b) if to_z else (b, a)
                 if not isinstance(q, Index) or str(q.of) != block or q.then:
                     raise ValueError(f"{each} is no CX between an ancilla and a data qubit")
                 at = np.broadcast_to(_value(q.at, own), turns)
                 gates.append(
-                    (np.full(turns, now), np.full(turns, is_z), ancilla(other, own, turns), at)
+                    (np.full(turns, now), np.full(turns, to_z), ancilla(other, own, turns), at)
                 )
             elif isinstance(each, Bind) and isinstance(each.value, tuple) and not over:
                 for m in each.value:
-                    p = m.of.arguments[0] if _calls(m.of, "M", 1) else None
-                    if not (_calls(p, "X", 1) or _calls(p, "Z", 1)):
+                    outer = _call(m.of, 1, "M")
+                    p = _call(outer.arguments[0], 1, "X", "Z") if outer else None
+                    if p is None:
                         raise ValueError(f"{m.of} does not measure X or Z of an ancilla")
                     inner, many = _turns(m.over, numbers)
                     key = ancilla(p.arguments[0], inner, many)
@@ -138,8 +139,8 @@ def measured(round_: Program) -> CheckMatrices:
                 raise ValueError(f"{each} cannot be read here: use check_matrices of the code")
     if not gates or not checks:
         raise ValueError(f"{round_.name} measures no check with an ancilla")
-    is_z, keys = map(np.concatenate, zip(*checks))
-    times, letter, key, at = map(np.concatenate, zip(*gates))
+    is_z, keys = (np.concatenate(some) for some in zip(*checks))
+    times, letter, key, at = (np.concatenate(some) for some in zip(*gates))
     order = np.argsort(keys)
     row = order[np.searchsorted(keys, key, sorter=order) % len(keys)]
     table = np.zeros((len(keys), n), np.int32)
@@ -150,12 +151,15 @@ def measured(round_: Program) -> CheckMatrices:
         table[row, at] = times - times.min() + 1
     if not right or np.count_nonzero(table) != len(row):
         raise ValueError(f"{round_.name} does not have one ancilla for each check")
-    halves = table[~is_z], table[is_z]
-    return CheckMatrices(*((h > 0).astype(np.uint8) for h in halves), halves)
+    x, z = table[~is_z], table[is_z]
+    return CheckMatrices((x > 0).astype(np.uint8), (z > 0).astype(np.uint8), (x, z))
 
 
-def _calls(e: Any, head: str, many: int) -> bool:
-    return isinstance(e, Apply) and str(e.head) == head and len(e.arguments) == many
+def _call(e: Expression, many: int, *heads: str) -> Apply | None:
+    """The expression, if it is one of these with so many arguments."""
+    if isinstance(e, Apply) and str(e.head) in heads and len(e.arguments) == many:
+        return e
+    return None
 
 
 def _value(e: Expression, names: Mapping[str, Values]) -> Values:

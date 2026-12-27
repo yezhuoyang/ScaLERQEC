@@ -1,5 +1,5 @@
-"""Families of codes. The parameters of most of them are proved in Lean for every size. For
-`SurfaceRectangle` and `StabilityPatch`, each size has a proof of its own.
+"""Families of codes. Their parameters are proved in Lean for every size. Only for `StabilityPatch`, which has no
+logical qubit, each size has a proof of its own.
 
 Every program can use them: ``def Wait (a : Surface(5)) : Surface(5) ⊨ ... ≔ ...``. For a given size, Lean compares
 the operators of the text below, one by one, with those of the family in the proof (``LogicalQ/library``).
@@ -119,6 +119,14 @@ _THEOREMS = {
         {"weight ≤ 4": "Surface.weight", "CSS": "Surface.css"},
         "Checks move X̄ to each of the d rows, and Z̄ to each of the d columns. So an error that changes the logical qubit "
         "touches every row or every column, and is on at least d qubits.",
+    ),
+    "SurfaceRectangle": Theorem(
+        "Surface.rectangle",
+        "Surface.rectangle_valid",
+        1,
+        {"weight ≤ 4": "Surface.rectangle_weight", "CSS": "Surface.rectangle_css"},
+        "Checks move X̄ to each of the a rows, and Z̄ to each of the b columns. So an error that changes the logical qubit "
+        "touches every row or every column, and is on at least a or at least b qubits.",
     ),
     "XZZX": Theorem(
         "Surface.xzzx",

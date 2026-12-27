@@ -364,10 +364,15 @@ class Group:
                 found *= word
         return found
 
+    def parts(self, word: Word) -> int | None:
+        """Of which words this one is the product, up to a factor."""
+        row, used = self._reduced(word)
+        return None if row else used
+
     def find(self, word: Word) -> int | None:
         """Whether this word is a product, with exactly this sign, and of which words."""
-        row, used = self._reduced(word)
-        return used if not row and self.product(used) == word else None
+        used = self.parts(word)
+        return used if used is not None and self.product(used) == word else None
 
 
 def _eliminated(words: Sequence[Word], n: int) -> list[tuple[int, int, int]]:

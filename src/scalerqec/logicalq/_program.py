@@ -5,11 +5,13 @@ from __future__ import annotations
 import html
 import re
 import textwrap
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import cache as cached
 from functools import cached_property
 from typing import Any
+
+import stim
 
 from ..language import hoare
 from ..language.checked import Numbered, Unproved
@@ -18,6 +20,7 @@ from ..language.shown import Text, listed, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
 from . import _proof as proof_
 from . import _proof_text as proof_text
+from . import _trial as trial_
 from ._algebra import FALSE, Assertion, Is, Word, branch
 from ._built import Builder, used
 from ._check import Goal, Refused, check
@@ -217,6 +220,45 @@ class Program(Builder, Numbered):
         if assumed := self.proof.assumed:
             mark += f"{'. ' * bool(mark)}ASSUMED{self.proof._why}: {listed(assumed)}"
         return compiled(self.name, self.cases[0], mark)
+
+    def trial(
+        self,
+        noise: Any = None,
+        *,
+        repeat: int = 1,
+        observables: Sequence[int] | None = None,
+        unproved: bool = False,
+    ) -> stim.Circuit:
+        """A circuit that tests the specification under noise, for every function of ScaLERQEC.
+
+        .. code-block:: python
+
+            circuit = SurfaceRound(5).trial(noise(p=0.001), repeat=20)
+            logical_error_rate(circuit)
+
+        The program runs between perfect measurements. The lines of the specification become the detectors and the
+        observables. A line about something that is known before, such as ``S[i](q) ↦ (−1)^s[i]`` for a block whose checks
+        have been measured, is a detector. A line about a logical operator is an observable. For this, the logical qubits
+        are entangled with qubits without noise, so X̄ and Z̄ are tested in the same shot.
+
+        Args:
+            noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after are perfect.
+            repeat: How often the program runs, one after the other. It has to give back what it gets.
+            observables: Which lines about logical operators are tested, by their numbers among these lines. By default all.
+            unproved: Also if the specification is not proved. The search has to find a derivation of every line.
+
+        Raises:
+            Unproved: If the specification is not proved.
+            ValueError: If the program decides something by its results, or cannot be repeated.
+        """
+        if self.missing:
+            raise ValueError(f"a circuit needs a value for {listed(self.missing)}")
+        if why := self.proof._open if unproved else self.proof.missing:
+            raise Unproved(self.name, why)
+        made = self.proof.cases[0]
+        ends = [proof_.derive(made, Word(), Is(p)) for p in trial_.checks(made.outputs)]
+        trees = [d[0] for d in self.proof.derivations]
+        return trial_.trial(made, self.flows, trees, ends, noise, repeat, observables)
 
     @property
     def _each(self) -> bool:
