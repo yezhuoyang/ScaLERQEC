@@ -28,6 +28,7 @@ from ._course import Counterexample, search
 from ._lean import Proved
 from ._meaning import Meaning, choices, meaning, pauli, recursion, settled
 from ._noise import Noise
+from ._repeat import Repeated
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
 from ._trial import Trial
@@ -119,7 +120,7 @@ class Program(Builder, Numbered):
     def _change(self, **parts: Any) -> None:
         made = {
             k: self.__dict__.pop(k)
-            for k in ("cases", "instances", "flows", "results", "found", "given")
+            for k in ("cases", "instances", "flows", "results", "found", "given", "repeated")
             if k in self.__dict__
         }
         if proof := made.get("found"):  # it stays the proof of what was there
@@ -223,6 +224,14 @@ class Program(Builder, Numbered):
     def proof(self) -> Proof:
         """The derivation, which Lean checks when it is printed or used."""
         return self.given or self.found  # type: ignore[return-value]  # `Given` has less
+
+    @cached_property
+    def repeated(self) -> Repeated:
+        """The proof that any number of rounds of this program meets its specification, with the results of all rounds.
+
+        It needs a program that gives back what it gets, and the proof for one round.
+        """
+        return Repeated(self)
 
     @cached_property
     def found(self) -> Proof:

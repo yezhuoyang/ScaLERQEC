@@ -54,7 +54,6 @@ theorem dot_self (K : Oper n) : ∃ r : ℝ, 0 ≤ r ∧ dot K K = r ∧ (r = 0 
 
 theorem sign_real (b : ZMod 2) : starRingEnd ℂ (sign b) = sign b := by unfold sign; split <;> simp
 theorem two_zero (v : Fin n → ZMod 2) : v + v = 0 := funext fun _ => CharTwo.add_self_eq_zero _
-theorem twice_add (a b : ZMod 2) : twice (a + b) = twice a + twice b := by revert a b; decide
 theorem twice_two (a : ZMod 2) : twice a + twice a = 0 := by revert a; decide
 
 /-- An observable can go to the other side. -/

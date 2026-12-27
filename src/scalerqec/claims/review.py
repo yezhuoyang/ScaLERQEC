@@ -272,8 +272,14 @@ class _Specified(_About):
         return [
             f"{self.trial.name}, between perfect measurements: {size}",
             f"{of.title} ⊨ {_promises(of.definition.named().specification)}",
-            _status(of.proof),
+            _status(self.trial.proof if self.repeated else of.proof),
         ]
+
+    @property
+    def repeated(self) -> bool:
+        """Whether there are several rounds, and it is known that they do what one round does."""
+        proof = self.trial.proof
+        return self.trial.repeat > 1 and not proof.gap and proof.recorded
 
     def codes(self) -> dict[str, Any]:
         """The codes of its blocks."""
@@ -305,16 +311,26 @@ class _Specified(_About):
         known = [name for name, proof in parts.items() if not proof.gap and proof.recorded]
         lost = [name for name in parts if name not in known]
         rows = super().trust()
-        repeat = self.trial.repeat
-        times = f"that {repeat} rounds do what one round does; " * (repeat > 1)
-        around = f"{times}the perfect measurements around the program"
+        repeat, some = self.trial.repeat, self.trial.observables
+        rounds = [f"that {repeat} rounds do what one round does"] * (repeat > 1)
+        bars = f"{some}̄" if isinstance(some, str) else "X̄ and Z̄"
+        around = (
+            f"what stands around {'the rounds' if repeat > 1 else 'the program'} and has no noise: "
+            f"the measurements of all checks, and of {bars} together with qubits without noise, "
+            "before and after"
+        )
         return {
             "Proved in Lean": [
                 *([f"what {listed(known)} promise{'s' * (len(known) == 1)}"] if known else []),
+                *(["that any number of rounds does what one round does"] * self.repeated),
                 *rows.pop("Proved in Lean", ()),
             ],
             "⚠ Not proved": [f"what {listed(lost)} promise{'s' * (len(lost) == 1)}"] * bool(lost),
-            "Only tested": [around, *rows.pop("Only tested", ())],
+            "Only tested": [
+                *rounds * (not self.repeated),
+                around,
+                *rows.pop("Only tested", ()),
+            ],
             **rows,
         }
 

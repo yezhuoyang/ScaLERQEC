@@ -36,9 +36,10 @@ from ._meaning import (
     placed,
 )
 from ._proof import Derivation, Tree, derive
+from ._repeat import Repeated, checks
 
 if TYPE_CHECKING:
-    from ._program import Program
+    from ._program import Program, Proof
 
 Records: TypeAlias = frozenset[int]
 """The numbers of some measurements of the circuit. Their sum is meant."""
@@ -108,12 +109,6 @@ def _told(results: Mapping[int, Records], sign: int) -> Records:
     return _sum(records for i, records in results.items() if sign >> i & 1)
 
 
-def checks(side: Mapping[str, Value]) -> list[Word]:
-    """All checks of the blocks on one side, also those that are products of others."""
-    blocks = [v for v in side.values() if isinstance(v, Block)]
-    return [placed(p, block) for block in blocks for p in block.code.checks]
-
-
 def _logical(side: Mapping[str, Value]) -> list[tuple[Word, Word]]:
     """X̄ and Z̄ of every logical qubit. A qubit that is in no block is one, too."""
     found: list[tuple[Word, Word]] = []
@@ -180,11 +175,16 @@ class Trial(Shown):
         return f"{self.repeat} times {self.program.name}" if self.repeat > 1 else self.program.name
 
     @property
+    def proof(self) -> Proof | Repeated:
+        """The proof that all rounds together meet the specification. For more than one round, it is one for every number."""
+        return self.program.repeated if self.repeat > 1 else self.program.proof
+
+    @property
     def text(self) -> str:
         """The name, the specification, and whether it is proved."""
         more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
         head = f"{self.name}, between perfect measurements{self._which}"
-        return with_comment(f"{head}\n{self.program.spec}\n{self.program.proof.status}", more)
+        return with_comment(f"{head}\n{self.program.spec}\n{self.proof.status}", more)
 
     @property
     def _which(self) -> str:
@@ -209,8 +209,8 @@ class Trial(Shown):
         if of.missing:
             raise ValueError(f"a circuit needs a value for {listed(of.missing)}")
         # The proof can be from outside, and then it says that the lines are true. How they are true is found here.
-        if why := "" if self.unproved else of.proof.missing:
-            raise Unproved(of.name, why)
+        if why := "" if self.unproved else of.proof.missing or self.proof.missing:
+            raise Unproved(of.name if of.proof.missing else self.name, why)
         if why := of.found._open:
             raise Unproved(of.name, why)
         made = of.found.cases[0]

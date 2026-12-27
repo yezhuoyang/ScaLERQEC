@@ -12,6 +12,7 @@ proof is a theorem here.  `Derivation.triple` says that the lines of a proof, wh
 | H-seq, H-if, H-weaken | `Triple.seq`, `.ite`, `.weaken` |
 | H-cases, H-never | `Triple.cases`, `.never`; with the checks of blocks `H_cases`, `H_never` in `Block.lean` |
 | H-rec | `Triple.again`; for a program as it is written `H_rec` in `Loop.lean` |
+| H-repeat | `Triple.repeat` in `Repeat.lean`; for a program with a specification `Program.Meets.repeat` |
 -/
 namespace LogicalQ
 variable {n N : ℕ}

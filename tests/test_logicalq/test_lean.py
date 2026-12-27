@@ -41,8 +41,9 @@ from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
+from scalerqec.logicalq.rounds import SurfaceRoundCZ
 
-from . import test_algebra, test_codes, test_many, test_matrices
+from . import test_algebra, test_codes, test_many, test_matrices, test_repeat
 from .changes import changes, harmless
 from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
@@ -662,6 +663,43 @@ def test_many_lines_together(folder, monkeypatch):
     spoilt["a wrong start"] = re.sub(r"last : (.*)\[some 0", r"last : \1[some 1", text)
     assert "Many" in text and text not in list(spoilt.values())
     assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_any_number_of_rounds(folder):
+    """One proof for all of them. It fails for other checks, other signs, and for what does not come back."""
+    signs = test_repeat.PAIR + (
+        "def Signs (q : Pair) : (q : Pair, s : 𝔹) ⊨ −S[0](q) ↦ −(−1)^s, −S[0](q) ↦ (−1)^(1 ⊕ s) ≔\n"
+        "  s ← M(S[0](q)) ; return q, s"
+    )
+    wide = (
+        "code Four ⊨ ⟦4, 1⟧, X̄ = XXII, Z̄ = ZIZI ≔ ⟨XXXX, ZZII, IIZZ⟩\n"
+        "def Wide (q : Four) : (q : Four, a : 𝔹, b : 𝔹) ⊨ X̄(q) ↦ (−1)^b·X̄(q), "
+        "ZZZZ(q) ↦ (−1)^(a ⊕ b), S[1](q) ↦ (−1)^a, S[2](q) ↦ (−1)^b ≔\n"
+        "  a ← M(S[1](q)) ; b ← M(S[2](q)) ; Z̄(q)^b ; return q, a, b"
+    )
+    rounds = {
+        "a check": program(test_repeat.LOOK),
+        "a sign for every round": program(test_repeat.COIN),
+        "signs in front": program(signs),
+        "a product of checks": program(wide),
+        "a round of a surface code": SurfaceRoundCZ(3),
+    }
+    texts, spoilt = {}, {}
+    for name, q in rounds.items():
+        assert proof_text(q)
+        texts[name] = str(q.repeated.lean)
+
+    def spoil(name, old, new):
+        assert texts[name].count(old) == 1, (name, old)
+        spoilt[f"{name}: {old}"] = texts[name].replace(old, new)
+
+    spoil("a check", "about : List ℕ := [0x0, 0x0, 0x1]", "about : List ℕ := [0x0, 0x0, 0x0]")
+    spoil("a check", '"S[0](q) ↦ (−1)^s[1]"', '"S[0](q) ↦ (−1)^s[0]"')
+    spoil("a check", "(k : ℕ) : (program.times k)", "(k : ℕ) : (program.times (k + 1))")
+    spoil("a sign for every round", "(−1)^m[1]·(−1)^m[0]·X̄(q)", "(−1)^m[1]·X̄(q)")
+    spoil("signs in front", "about : List ℕ := [0x1, 0x1]", "about : List ℕ := [0x1, 0x0]")
+    spoil("a product of checks", "[0x0, 0x6, 0x2, 0x4]", "[0x0, 0x7, 0x2, 0x4]")
+    assert checked({**texts, **spoilt}, folder, (*RULES_USED, "Repeat"), "Checked") == set(spoilt)
 
 
 def test_a_false_record_does_not_survive_a_check(folder):
