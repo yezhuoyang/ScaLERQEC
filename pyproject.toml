@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scalerqec"
-version = "1.4.1"
+version = "1.4.2"
 description = "Scalable, faster, and reliable testing of quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
@@ -48,7 +48,7 @@ ldpc = ["stimbposd", "ldpc<3"]
 qiskit = ["qiskit", "qiskit-aer"]
 mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
 notebook = ["ipykernel", "mcp>=2,<3; python_version >= '3.11'"]  # your own AI agent in your notebook: %%ask
-docs = ["ldpc<3", "sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
+docs = ["sphinx>=8", "furo", "myst-nb", "sphinx-design", "sphinx-copybutton", "mcp>=2,<3; python_version >= '3.11'"]
 dev = [
     "pytest",
     "pytest-cov",

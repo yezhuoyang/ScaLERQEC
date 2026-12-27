@@ -46,7 +46,7 @@ A budget belongs to one strength of the noise. What dominates at p = 0.003 need 
 ## What if
 
 `--what-if "CX=0.5,idle=0"` gives the LER if CX faults were half as frequent and idle ones gone. The decoder stays the one for the old noise; one that is made
-for the new noise is a little better. `noise=0.5` is all noise at once. If the answer has `"reliable": false`, run the changed noise itself. To decide which noise to improve first, take the effort
+for the new noise is a little better. The LER comes with its 95 % interval. The factor against now has an error of its own, which is often much smaller, because it does not depend on how well the LER is known now. `noise=0.5` is all noise at once. If the answer has `"reliable": false`, run the changed noise itself. To decide which noise to improve first, take the effort
 into account: ask for the improvement that is possible for each source, not for a factor of 2 for all.
 
 ## An example

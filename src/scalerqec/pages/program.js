@@ -93,7 +93,7 @@ VIEWS.program = (DATA, root) => {
   function tables() {
     const part = (x) => [percent(x.share), number(x.power, 3), number(x.error, 1), number(x.rate, 3), percent(x.in_cores)], head = ["Share", "Power", "Error", "Faults per shot", "In cores"];
     return [h("h2", { text: "All numbers" }), h("div", { class: "card" },
-      table("Kinds of noise", ["Noise", ...head, "LER without it", "if halved", "if doubled"], DATA.budget.map((b) => [b.name, ...part(b), ...["removed", "halved", "doubled"].map((k) => `${number(b.if[k].ler, 3)} ± ${percent(b.if[k].error)}`)])),
+      table("Kinds of noise", ["Noise", ...head, "LER without it", "if halved", "if doubled"], DATA.budget.map((b) => [b.name, ...part(b), ...["removed", "halved", "doubled"].map((k) => `${number(b.if[k].ler, 3)} (${between(changed(DATA.ler, b.if[k]))})`)])),
       table("Lines", ["Line", ...head], [...DATA.lines].sort((a, b) => b.power - a.power).map((x) => [x.name, ...part(x)])), table("Qubits", ["Qubit", ...head], [...DATA.qubits].sort((a, b) => b.power - a.power).map((x) => [x.name, ...part(x)])),
       DATA.decisions.length ? table("Decisions", ["Line", "Asked in a shot", "in a failing one", "Yes in a shot", "in a failing one", "Shots with a yes", "failing ones", "LER then"], DATA.decisions.map((d) => [d.name, ...[...d.asked, ...d.yes].map((x) => number(x, 3)), usual(d.some[0], d.ler), percent(d.some[1]), often(d.ler)])) : null,
       table("Kinds of cores", ["Faults", "Share", "Size", "Different sets"], DATA.patterns.map((p) => [mix(p.kinds), percent(p.share), p.size, p.distinct])))];

@@ -296,10 +296,13 @@ def test_the_page_divides_a_shot_as_python_does(tmp_path):
   all.value = 1.5;
   all.dispatchEvent(new Event("input"));"""
     page = seen(found, 1280, tmp_path, SEND % stronger)
-    best, other = re.search(r"is the best, with ([\d.]+); one: ([\d.]+)<", page).groups()
-    now = found.what_if(1.5)
-    assert float(best) == pytest.approx(now["many"].ler, rel=0.01)
-    assert float(other) == pytest.approx(now["one"].ler, rel=0.01)
+    number = r"([\d.]+) \(([\d.]+) to ([\d.]+)\)"
+    seen_now = re.search(rf"is the best, with {number}; one: {number}<", page).groups()
+    many, one = (found.what_if(1.5)[name] for name in ("many", "one"))
+    for text, wanted in zip(
+        seen_now, (many.ler, many.low, many.high, one.ler, one.low, one.high), strict=True
+    ):
+        assert float(text) == pytest.approx(wanted, rel=0.03)
 
 
 @needs_a_browser
