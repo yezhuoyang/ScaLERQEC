@@ -1,4 +1,5 @@
-import ScalerProb.Law
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import ScalerProb.Indep
 /-!
 # What a noise model means, and what its promises mean
 
