@@ -112,7 +112,7 @@ class Repeated(Proved):
     def lean(self) -> Text:
         if self.gap:
             raise Unproved(f"any number of rounds of {self.of.name}", self.gap)
-        one = str(self.of.proof.lean)
+        one = self.of.proof.lean.text
         assert one.endswith(_END)
         two = [f'"{x}"' for x in self._two]
         about = ", ".join(map(hex, self._found[0]))

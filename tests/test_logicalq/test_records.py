@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -53,14 +54,15 @@ def test_the_records_belong_to_these_rules(monkeypatch, records):
 
     with monkeypatch.context() as patch:
         patch.setattr(Library, "ask", ask)
+        patch.setenv("FORCE_COLOR", "1")  # Lean gets the same texts if people see colors
         records.visit()
     record = json.loads(RULES.records.read_text())
     assert (record["lean"], record["proved"]) == (lean.version, needed), AGAIN
-    status = str(Surface(5).proof.status)
-    assert (
-        status == f"○ proof recorded (Lean {lean.version[1:]}, {record['day']}), not checked here"
+    status = Surface(5).proof.status.text
+    assert status.startswith(
+        f"○ proof checked by Lean {lean.version[1:]} (recorded {record['day']}), and"
     )
-    assert Surface(5).proof.check() == status  # nobody can check it here
+    assert Surface(5).proof.check().text == status  # there is no Lean here that could check it
 
 
 def test_a_record_belongs_to_the_files_that_it_imports(tmp_path):
@@ -95,9 +97,11 @@ def test_a_record_belongs_to_the_files_that_it_imports(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["language.md", "noise.md"])
-def test_the_page_shows_what_is_printed(records, name):
+def test_the_page_shows_what_is_printed(records, name, monkeypatch):
+    """In a terminal and in a notebook the same is printed, with colors, and everything is proved there, too."""
+    monkeypatch.setenv("FORCE_COLOR", "1")
     (file,) = (page for page in records.PAGES if page.name == name)
     blocks = list(records.page(file.read_text(encoding="utf-8")))
-    assert len(blocks) > 5
+    assert len(blocks) > 5 and any("\x1b[" in printed for _, printed in blocks)
     for block, printed in blocks:
-        assert block[2] is None or block[2] == printed, AGAIN
+        assert block[2] is None or block[2] == re.sub(r"\x1b\[[\d;]*m", "", printed), AGAIN

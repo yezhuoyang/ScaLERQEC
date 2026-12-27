@@ -22,7 +22,7 @@ print(teleport.proof.status)
 Teleport (a : 𝒬) : (b : 𝒬)
          ⊨ X(a) ↦ X(b),
            Z(a) ↦ Z(b)
-○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
 The last line is the status. ○ says that Lean has accepted the proof of exactly this text, and that your computer has only the record of it. Here Python has checked every line again. If [Lean is on your computer](#with-and-without-lean), it checks the proof there, and you see ✓.
@@ -51,7 +51,7 @@ print(teleport.review)
 Teleport (a : 𝒬) : (b : 𝒬)
          ⊨ X(a) ↦ X(b),
            Z(a) ↦ Z(b)
-○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • X(a) ↦ X(b): at the end, X(b) has the value that X(a) had.
 • Z(a) ↦ Z(b): at the end, Z(b) has the value that Z(a) had.
@@ -83,6 +83,17 @@ print(t)
 ```
 
 ```text
+True
+def Teleport (a : 𝒬) : (b : 𝒬)
+         ⊨ X(a) ↦ X(b),
+           Z(a) ↦ Z(b) ≔
+  b ← |0⟩ ;
+  x ← M(X(a)·X(b)) ;
+  z ← M(Z(a)) ;
+  Z(b)^x ;
+  X(b)^z ;
+  return b
+-- ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
 `print` shows the text, and `program` reads it again. Both ways give the same tree, and the same proof. Every text has its method:
@@ -194,7 +205,7 @@ except Unproved as error:
 ```
 
 ```text
-RemoteCX, in the line 'm ← M(Z(a)·Z(e))': measuring Z(a)·Z(e) destroys X(a)·X(f)
+RemoteCX, in the line 'm ← M(Z(a)·Z(e))': measuring Z(a)·Z(e) destroys X(a)·X(f); for m = 0, n = 0: X(a) becomes X(a)·X(b)·X(e), not X(a)·X(b)
 ```
 
 It is the proof of the first flow that breaks. At the end X(a)·X(b) is wanted, so after the measurement of Z(a)·Z(e) it has to be X(a)·X(f), and this measurement makes X(a)·X(f) random. The counterexample says what X(a) really becomes: there is a factor X(e) in it, so `e` is still entangled with `a`. It has to be measured, too, and `a` corrected:
@@ -205,7 +216,7 @@ print(remote.proof.status)
 ```
 
 ```text
-○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 ```
 
 This is a real mistake, not one that was made for this page. It was in the first version of a program that was written to try LogicalQ. A table of zeros and ones does not show it, because the other three flows are right. On |0⟩ and |1⟩ the wrong program is a perfect CX.
@@ -224,6 +235,15 @@ print(five.review)
 ```
 
 ```text
+Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ, weight ≤ 4
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+This says
+• 4 checks are independent. All checks commute
+• X̄ and Z̄ commute with all checks, and they anticommute with each other
+• distance ≥ 3: an error on fewer than 3 qubits that no check sees changes no logical qubit
+• distance ≤ 3: there is an error on at most 3 qubits that no check sees and that changes a logical qubit
+• weight ≤ 4: every check is on at most 4 qubits
 ```
 
 This is what a specification can say:
@@ -246,6 +266,25 @@ print(five.proof)
 ```
 
 ```text
+Five   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+  1  S[i]·S[j] = S[j]·S[i]                                  by C-commute
+  2  4 checks are independent, n − k = 5 − 1                by C-count
+       only S[0] sees the error IXIII
+       only S[1] sees the error IXXII
+       only S[2] sees the error IXXXI
+       only S[3] sees the error IXXXX
+  3  X̄·S[i] = S[i]·X̄, Z̄·S[i] = S[i]·Z̄, X̄·Z̄ = −Z̄·X̄   by C-logical
+  4  distance ≥ 3                                           by C-distance, C-search
+       all 16 errors on up to 1 qubit are in a table. Those that look the same to the checks do
+       the same to the logical qubits. So the product of two such errors does nothing if no check
+       sees it, and every error on fewer than 3 qubits is such a product
+  5  distance ≤ 3                                           by C-operator
+       ZIXXI is on 3 qubits. It commutes with every check, and it anticommutes with X̄
+  6  weight ≤ 4                                             by C-weight
+
+  ∴  Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ, weight ≤ 4
+     by lines 1 to 6
 ```
 
 Here, too, everything that is shown was read in the text for Lean, `five.proof.lean`, and checked again in Python. `five.proof.rules` says what each rule needs. A code with many checks has a line for each of them, and only some are printed: `proof.whole` shows them all, and in a notebook they unfold. The second checker does not use the tables in the proof: it looks at the errors itself. If there are too many of them, the status says which promise was not checked again.
@@ -265,6 +304,7 @@ print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
 ```
 
 ```text
+the error IZZI is on 2 qubits, no check sees it, and it changes a logical qubit, so distance ≥ 3 is wrong
 ```
 
 For a large code, all of them can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
@@ -281,6 +321,9 @@ print(Large.proof.status)
 ```
 
 ```text
+Large ⊨ ⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 18
+  -- X̄ and Z̄ are not in the text. Chosen here: 24 operators, which .review shows
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python. ⚠ ASSUMED: distance ≥ 18
 ```
 
 Here a Python function gives the checks. They can also come as a dictionary, such as `{"S": ["XXXX", "ZZZZ"]}`. Without a function, a code is
@@ -293,6 +336,7 @@ print(again == five)
 ```
 
 ```text
+True
 ```
 
 with `css=True`, `degree=4`, `d="≤ 12"` and `assume=["distance ≥ 12"]` for the other promises.
@@ -308,6 +352,17 @@ print(Surface(3).program)
 ```
 
 ```text
+code Surface (d : ℕ)
+        ⊨ ⟦d², 1, d⟧,
+          X̄ = ∏ j ∈ {0..d − 1}, X[j],
+          Z̄ = ∏ i ∈ {0..d − 1}, Z[d·i],
+          weight ≤ 4,
+          CSS ≔
+  ⟨∏ i ∈ {r − 1..r}, ∏ j ∈ {c − 1..c} with 0 ≤ j ≤ d − 1, X[d·i + j] | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
+   ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, ∏ j ∈ {c − 1..c}, Z[d·i + j] | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩
+-- ○ proof for every d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
+Surface(d = 3) ⊨ ⟦9, 1, 3⟧, X̄ = XXXIIIIII, Z̄ = ZIIZIIZII, weight ≤ 4, CSS
+⟨XIIXIIIII, IXXIXXIII, IIIXXIXXI, IIIIIXIIX, IZZIIIIII, ZZIZZIIII, IIIIZZIZZ, IIIIIIZZI⟩
 ```
 
 ### A code inside a code
@@ -321,6 +376,42 @@ print(yoked(1, 3).proof)
 ```
 
 ```text
+Yoked   ○ proof for every m and d ≥ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  1  (2·m + 2)·d² qubits with 2·m logical qubits   by arithmetic
+  2  ⟦n, k⟧: the checks commute                    by C-inside, C-library (Iceberg.valid, Surface.valid)
+  3  ⟦n, k⟧: n − k checks are independent          by C-inside, C-library (Iceberg.valid, Surface.valid)
+  4  X̄ and Z̄ are logical operators               by C-inside, C-library (Iceberg.valid, Surface.valid)
+  5  distance ≥ 2·d                                by C-inside, C-library (Iceberg.valid, Surface.valid)
+  6  distance ≤ 2·d                                by C-inside, C-library (Iceberg.valid, Surface.valid, Iceberg.short, Surface.short)
+  7  CSS                                           by C-inside, C-library (Iceberg.css, Surface.css)
+
+  ∴  Yoked (m d : ℕ) ⊨ ⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS
+     by lines 1 to 7
+
+  C-inside: a theorem for all codes C ∘ D. Here these are Iceberg(m) and Surface(d), and
+  the library has theorems for every number about both of them.
+Yoked(m = 1, d = 3)   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+  1  S[i]·S[j] = S[j]·S[i]                                by C-inside
+  2  34 checks are independent, n − k = 36 − 2            by C-inside
+  3  X̄[i]·Z̄[i] = −Z̄[i]·X̄[i], and all others commute   by C-inside
+  4  distance ≥ 6                                         by C-inside
+       an error on fewer than 3 qubits of a block that no check sees does nothing to this block.
+       So an error on fewer than 2·3 qubits changes fewer than 2 qubits of the outer code, and
+       this does nothing, either
+  5  distance ≤ 6                                         by C-operator
+       X[0]·X[1]·X[2]·X[9]·X[10]·X[11] is on 6 qubits. It commutes with every check, and it
+       anticommutes with Z̄[0]
+  6  CSS                                                  by C-CSS
+
+  ∴  Yoked(m = 1, d = 3) ⊨ ⟦36, 2, 6⟧, CSS
+       -- X̄ and Z̄ are not in the text. They follow from Iceberg(1) and Surface(3):
+       -- 4 operators, which .review shows
+     by lines 1 to 6
+
+  C-inside: a theorem for all codes C ∘ D. Here these are Iceberg(m) and Surface(d), and
+  their proofs are in the same text for Lean.
 ```
 
 This is the yoked surface code of [Gidney and others](https://arxiv.org/abs/2312.04522): two checks over all patches double the distance. It is in the library as `YokedSurface(m, d)`. The reason is one theorem in Lean for all pairs of codes: with distances of at least c and d, `Outer ∘ Inner` has at least the distance c·d. This is only the lower end. The specification may say `⟦n, k, c·d⟧` if there is a logical operator on so few qubits, and otherwise it says `≥`:
@@ -343,6 +434,23 @@ print(levels.proof)
 ```
 
 ```text
+Three   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+  1  S[i]·S[j] = S[j]·S[i]                                  by C-inside
+  2  124 checks are independent, n − k = 125 − 1            by C-inside
+  3  X̄·S[i] = S[i]·X̄, Z̄·S[i] = S[i]·Z̄, X̄·Z̄ = −Z̄·X̄   by C-inside
+  4  distance ≥ 27                                          by C-inside
+       an error on fewer than 9 qubits of a block that no check sees does nothing to this block.
+       So an error on fewer than 3·9 qubits changes fewer than 3 qubits of the outer code, and
+       this does nothing, either
+
+  ∴  Three ⊨ ⟦125, 1, ≥ 27⟧
+       -- X̄ and Z̄ are not in the text. They follow from Five and Two:
+       -- 2 operators, which .review shows
+     by lines 1 to 4
+
+  C-inside: a theorem for all codes C ∘ D. Here these are Five and Two, and
+  their proofs are in the same text for Lean.
 ```
 
 In Python, `concatenated(Iceberg(1), Surface(3), "Yoked")` writes such a text and fills in the numbers.
@@ -362,6 +470,38 @@ print(mine.proof)
 ```
 
 ```text
+code Mine ⊨ ⟦30, 4, 3⟧, weight ≤ 6, CSS ≔
+  ⟨X: [h ⊗ 1[7] | 1[3] ⊗ gᵀ], Z: [1[3] ⊗ g | hᵀ ⊗ 1[3]]⟩
+  where h = [110, 011, 101],
+        g = [1010101, 0110011, 0001111]
+Mine   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+  1  the checks are the rows of the matrices              by C-rows
+  2  S[i]·S[j] = S[j]·S[i]                                by C-commute
+  3  26 checks are independent, n − k = 30 − 4            by C-count
+       only S[0] sees the error Z[9]·Z[11]·Z[13]·Z[16]·Z[18]·Z[20]·Z[21]
+       only S[1] sees the error Z[9]·Z[12]·Z[13]·Z[16]·Z[19]·Z[20]·Z[22]
+       only S[2] sees the error Z[9]·Z[16]
+       only S[3] sees the error Z[11]·Z[12]·Z[13]·Z[18]·Z[19]·Z[20]·Z[23]
+       and so on for 22 more checks. .whole shows them
+       S[16] = S[0]·S[1]·S[2]·S[7]·S[8]·S[9]·S[14]·S[15]
+       S[18] = S[0]·S[3]·S[4]·S[7]·S[10]·S[11]·S[14]·S[17]
+       S[19] = S[1]·S[3]·S[5]·S[8]·S[10]·S[12]·S[15]·S[17]
+       S[20] = S[0]·S[1]·S[3]·S[6]·S[7]·S[8]·S[10]·S[13]·S[14]·S[15]·S[17]
+  4  X̄[i]·Z̄[i] = −Z̄[i]·X̄[i], and all others commute   by C-logical
+  5  distance ≥ 3                                         by C-product
+       this is the hypergraph product of h and g. h has 1 word that is not 0, on at least 3 bits.
+       g has 15 words that are not 0, on at least 3 bits. hᵀ has 1 word that is not 0, on at
+       least 3 bits. gᵀ has no word but 0
+  6  distance ≤ 3                                         by C-operator
+       Z[0]·Z[7]·Z[14] is on 3 qubits. It commutes with every check, and it anticommutes with
+       X̄[0]
+  7  weight ≤ 6                                           by C-weight
+  8  CSS                                                  by C-CSS
+
+  ∴  Mine ⊨ ⟦30, 4, 3⟧, weight ≤ 6, CSS
+       -- X̄ and Z̄ are not in the text. Chosen here: 8 operators, which .review shows
+     by lines 1 to 8
 ```
 
 | In a matrix | Meaning |
@@ -392,6 +532,34 @@ print(gross.proof)
 ```
 
 ```text
+Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line but distance ≥ 12 checked again here by Python
+
+  1  the checks are the rows of the matrices              by C-rows
+  2  S[i]·S[j] = S[j]·S[i]                                by C-commute
+  3  132 checks are independent, n − k = 144 − 12         by C-count
+       only S[0] sees the error Z[65]·Z[84]·Z[90]·Z[96]·Z[99]·Z[102]·Z[111]·Z[120]·
+       Z[126]·Z[131]·Z[132]·Z[135]·Z[137]·Z[138]·Z[140]·Z[143]
+       and so on for 131 more checks. .whole shows them
+       S[64] = S[0]·S[1]·S[3]·S[4]·S[6]·S[7]·S[9]·S[10]·S[18]·S[19]·S[21]·S[22]·
+       S[24]·S[25]·S[27]·S[28]·S[36]·S[37]·S[39]·S[40]·S[42]·S[43]·S[45]·S[46]·S[54]·
+       S[55]·S[57]·S[58]·S[60]·S[61]·S[63]
+       and so on for 11 more products. .whole shows them
+  4  X̄[i]·Z̄[i] = −Z̄[i]·X̄[i], and all others commute   by C-logical
+  5  distance ≥ 12                                        by C-distance, C-branch
+       a search for a smallest error, X errors and Z errors apart. Z errors are the same as X
+       errors on other places. Some check is violated until the end, so one of its qubits is
+       needed, and 11 qubits are not enough: the search ends at all of its 223669 places. The
+       code has symmetries, so 2 of the qubits are enough for the first one.
+  6  distance ≤ 12                                        by C-operator
+       X[44]·X[53]·X[56]·X[59]·X[65]·X[71]·X[82]·X[83]·X[99]·X[116]·X[117]·X[133] is
+       on 12 qubits. It commutes with every check, and it anticommutes with Z̄[1]
+  7  weight ≤ 6                                           by C-weight
+  8  degree ≤ 6                                           by C-degree
+  9  CSS                                                  by C-CSS
+
+  ∴  Gross ⊨ ⟦144, 12, 12⟧, weight ≤ 6, degree ≤ 6, CSS
+       -- X̄ and Z̄ are not in the text. Chosen here: 24 operators, which .review shows
+     by lines 1 to 9
 ```
 
 ## Programs between codes
@@ -407,29 +575,24 @@ print(hadamard.proof.gap)
 ```
 
 ```text
-Turn   ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+Turn   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   X̄(a) ↦ Ȳ(a)
   that is XXXXX(a) ↦ YYYYY(a)
-  ────────────────────────────────────────
-  { XXXXX(a) }
-      C_XYZ(a)
-  { YYYYY(a) }
+  1  { XXXXX(a) }   C_XYZ(a)   { YYYYY(a) }   by H-gate
+  ∴  { X̄(a) } Turn { Ȳ(a) }   by H-seq, line 1
 
   Z̄(a) ↦ X̄(a)
   that is ZZZZZ(a) ↦ XXXXX(a)
-  ────────────────────────────────────────
-  { ZZZZZ(a) }
-      C_XYZ(a)
-  { XXXXX(a) }
+  1  { ZZZZZ(a) }   C_XYZ(a)   { XXXXX(a) }   by H-gate
+  ∴  { Z̄(a) } Turn { X̄(a) }   by H-seq, line 1
 
-  the checks of the result are 1
-  ────────────────────────────────────────
-  S[0](a)    comes from S[0](a)·S[2](a)·S[3](a)
-  S[1](a)    comes from S[0](a)·S[2](a)
-  S[2](a)    comes from S[1](a)·S[3](a)
-  S[3](a)    comes from S[0](a)·S[1](a)·S[3](a)
-the check S[0](a) of the result is not certain: it needs ZXXZI(a) = 1 at the beginning, and nothing says so
+  The checks of the result are 1
+  ∴  { 1 } Turn { S[0](a) }   by H-seq and H-weaken, S[0](a)·S[2](a)·S[3](a) = 1 for this input
+  ∴  { 1 } Turn { S[1](a) }   by H-seq and H-weaken, S[0](a)·S[2](a) = 1 for this input
+  ∴  { 1 } Turn { S[2](a) }   by H-seq and H-weaken, S[1](a)·S[3](a) = 1 for this input
+  ∴  { 1 } Turn { S[3](a) }   by H-seq and H-weaken, S[0](a)·S[1](a)·S[3](a) = 1 for this input
+the check S[0](a) of the result is not certain: it needs ZXXZI(a) = 1 at the beginning, and nothing says so; S[0](a) is not certain, it can be 1 or −1
 ```
 
 H on every qubit exchanges X̄ and Z̄ of this code. But it is no logical gate, because it leads out of the code. This is why the checks are always proved, without being asked for.
@@ -453,9 +616,9 @@ print(repair(q=0).compile())
 ```
 
 ```text
-○ proof for q = 0 recorded (Lean 4.29.1, 2026-12-26), not checked here
-○ proof for q = 1 recorded (Lean 4.29.1, 2026-12-26), not checked here
-○ proof for q = 2 recorded (Lean 4.29.1, 2026-12-26), not checked here
+○ proof for q = 0 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof for q = 1 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+○ proof for q = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 X 0
 correct_s = MPP Z0*Z1
 correct_t = MPP Z1*Z2
@@ -497,6 +660,16 @@ print(rounds.review)
 ```
 
 ```text
+Memory : (s t : 𝔹^2, m : 𝔹^3)
+       ⊨ 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1},
+         1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1}
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+• 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1}: s[i] ⊕ t[i] is always 0.
+• 1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1}: t[i] ⊕ m[i] ⊕ m[i + 1] is always 0.
+
+Nothing is open: the specification fixes what happens to every input.
+No shot is discarded.
 ```
 
 The first results `s` are random here, because the three qubits begin in |+⟩. Without noise, the second round has the same results. The specification of `Memory` says this, and its proof uses the types of `Measure`.
@@ -518,6 +691,18 @@ print(correct.review)
 ```
 
 ```text
+Correct (q : Bits[s], s : 𝔹^2) : (q : Bits)
+        ⊨ X̄(q) ↦ X̄(q)
+○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+• The check S[i](q) is at the beginning (−1)^s[i].
+• q is at the end a state of the code: all its checks are 1.
+• X̄(q) ↦ X̄(q): at the end, X̄(q) has the value that X̄(q) had.
+
+OPEN: 2 independent flows fix everything about 1 logical qubit before and 1 logical qubit after. Here is 1.
+    Not said, what becomes of: Z̄(q).
+    Not said, what these are at the end: Z̄(q).
+No shot is discarded.
 ```
 
 Another program can write `q, s ← Measure(q) ; q ← Correct(q, s)`. With other bits than those of the checks of `q`, this is refused. On the left side of a line, `(−1)^s[0]` is the bit that goes in, and on the right side stand only bits that come out. A program that takes the bits of checks has no circuit of its own, because they are known only after a measurement. Its proof begins with a measurement of these checks: the results are known then, and they are the bits.
@@ -557,6 +742,38 @@ print(memory(3).compile(x=1))
 ```
 
 ```text
+Memory (n : ℕ, x : 𝔹) : (L : 𝔹, d : 𝔹^(n × 2), e : 𝔹^2)
+       ⊨ (−1)^x ↦ (−1)^L,
+         1 ↦ (−1)^d[r, i] | r ∈ {0..n − 1}, i ∈ {0..1},
+         1 ↦ (−1)^e[i] | i ∈ {0..1}
+○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+• x is a bit that goes in: every line holds for both of its values.
+• (−1)^x ↦ (−1)^L: at the end, L = x.
+• 1 ↦ (−1)^d[r, i] | r ∈ {0..n − 1}, i ∈ {0..1}: d[r, i] is always 0.
+• 1 ↦ (−1)^e[i] | i ∈ {0..1}: e[i] is always 0.
+
+Nothing is open: the specification fixes what happens to every input.
+No shot is discarded.
+In an experiment, x is chosen, and set without noise.
+LET x = 1
+R 0
+R 1
+R 2
+IF x {
+    X 0
+    X 1
+    X 2
+}
+s_1_0 = MPP Z0*Z1
+s_1_1 = MPP Z1*Z2
+s_2_0 = MPP Z0*Z1
+s_2_1 = MPP Z1*Z2
+s_3_0 = MPP Z0*Z1
+s_3_1 = MPP Z1*Z2
+m[0] = M 0
+m[1] = M 1
+m[2] = M 2
 ```
 
 The first line of the specification is the purpose of the experiment: the result `L` is `x`. The others say which sums of results are always 0. So the lines that begin with `1 ↦` are the detectors, and the first line is the observable. Without noise, nothing is left to say about this circuit.
@@ -577,6 +794,23 @@ print(memory_program(SurfaceRound).text)
 ```
 
 ```text
+def Memory (d n : ℕ, x : 𝔹) : (L : 𝔹, s : 𝔹^(n × (d² − 1)), e : 𝔹^((d² − 1)/2))
+       ⊨ (−1)^x ↦ (−1)^L,
+         1 ↦ (−1)^s[0, i] | i ∈ {(d² − 1)/2..d² − 2},
+         1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {0..d² − 2},
+         1 ↦ (−1)^e[i] | i ∈ {0..(d² − 1)/2 − 1} ≔
+  q ← Zero(d) ;
+  X̄(q)^x ;
+  q, s[0] ← Round(d, q) ;
+  for r ∈ {1..n − 1} {
+    tick ;
+    q, s[r] ← Round(d, q)
+  } ;
+  m ← ⟨M(Z(q[j])) | j ∈ {0..d² − 1}⟩ ;
+  for i ∈ {0..(d² − 1)/2 − 1} { e[i] ← s[n − 1, i + (d² − 1)/2] ⊕ Surface(d).S[i + (d² − 1)/2](m) } ;
+  L ← Surface(d).Z̄(m) ;
+  return L, s, e
+-- each d and n has a proof of its own, such as Memory(d=3, n=3).proof
 ```
 
 It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
@@ -599,6 +833,29 @@ print(SurfaceRound)
 ```
 
 ```text
+def SurfaceRound (d : ℕ, q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))
+             ⊨ X̄(q) ↦ X̄(q),
+               Z̄(q) ↦ Z̄(q),
+               S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2} ≔
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { x[r, c] ← |+⟩ } ;
+  for r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { z[r, c] ← |0⟩ } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { CX(x[r, c], q[d·r + c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·r + c], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { CX(x[r, c], q[d·(r − 1) + c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·r + c − 1], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {1..d} with (r + c) % 2 = 1 { CX(x[r, c], q[d·r + c − 1]) } ;
+  for r ∈ {1..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·(r − 1) + c], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {1..d} with (r + c) % 2 = 1 { CX(x[r, c], q[d·(r − 1) + c − 1]) } ;
+  for r ∈ {1..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·(r − 1) + c − 1], z[r, c]) } ;
+  tick ;
+  s ← ⟨M(X(x[r, c])) | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
+       M(Z(z[r, c])) | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩ ;
+  return q, s
+-- each d has a proof of its own, such as SurfaceRound(d=3).proof
 ```
 
 The specification is one line for each logical operator, and one for each check: nothing happens to X̄ and Z̄, and the result `s[i]` is the value that the check `S[i]` had before. That all checks are 1 again at the end needs no line, because the round returns a block of the code.
@@ -620,6 +877,7 @@ print(circuit.num_detectors)
 ```
 
 ```text
+120
 ```
 
 `codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven steps of gates of the paper. With `steps=8` it is the whole cycle of the paper, in which the ancillas of the Z checks are prepared at the end of a round for the next one. `checks_round(code, schedule)` is the round for your own code.
@@ -664,6 +922,14 @@ print(SurfaceRound(3).repeated)
 ```
 
 ```text
+Any number of rounds of SurfaceRound(d = 3)   ○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+  X̄(q) ↦ X̄(q)
+  Z̄(q) ↦ Z̄(q)
+  S[i](q) ↦ (−1)^s[r, i] | r ∈ {0..rounds − 1}, i ∈ {0..d² − 2}
+
+  1  { P }   SurfaceRound   { P }   for every P that comes back, up to the sign of this round, and for every check
+  ∴  { P }   repeat rounds { SurfaceRound }   { P }   by H-repeat, line 1, with the signs of all rounds
 ```
 
 It does not matter how one round was proved. What stands around the rounds is not in this proof: before and after them, all checks are measured without noise, and X̄ and Z̄ together with qubits that have no noise.
@@ -735,6 +1001,13 @@ print(flip.prove(by_hand))
 ```
 
 ```text
+Flip   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
+
+  X(a) ↦ Z(b)
+  1  { X(a) }          b ← |0⟩            { X(a) }          by H-init
+  2  { X(a) }          m ← M(X(a)·Z(b))   { (−1)^m·Z(b) }   by H-meas, X(a)·Z(b) = (−1)^m
+  3  { (−1)^m·Z(b) }   X(b)^m             { Z(b) }          by H-pauli, X(b) anticommutes
+  ∴  { X(a) } Flip { Z(b) }   by H-seq, lines 1 to 3
 ```
 
 What `print(flip.proof)` shows can be read in the same way, with numbers, rules and all. You can leave out assertions, and also whole parts: they are looked for. A wrong assertion gets a reason:
@@ -744,6 +1017,11 @@ print(flip.prove(by_hand.replace("(−1)^m·", "")))
 ```
 
 ```text
+Flip   ✗ NOT PROVED: before it stands { Z(b) }, and it needs { (−1)^m·Z(b) }; but it is true in every course, only a derivation is missing
+
+  X(a) ↦ Z(b)
+  3  { ? }   X(b)^m   { Z(b) }   ✗ before it stands { Z(b) }, and it needs { (−1)^m·Z(b) }
+  ✗ but it is true in every course, only a derivation is missing
 ```
 
 The other way is Lean. `flip.goal` is what has to be proved, and it is always written by ScaLERQEC:
@@ -753,6 +1031,59 @@ print(flip.goal)
 ```
 
 ```text
+-- What has to be proved: Flip has this specification.
+Flip (a : 𝒬) : (b : 𝒬)
+     ⊨ X(a) ↦ Z(b)
+--
+-- For every state ψ with S·ψ = ψ for all checks S of the blocks that go in,
+-- and for every course of events, with the results t, in which the program does K to the state:
+--
+--     S·K·ψ = K·ψ           for all checks S of the blocks that come out
+--     B(t)·K·ψ = K·A·ψ      for every line A ↦ B
+--
+-- The same in Lean. A proof is a text with the theorem  proof : Goal
+
+import LogicalQ.Hoare
+import LogicalQ.Text
+set_option maxRecDepth 100000
+namespace LogicalQ.Checked
+open Circuit
+/-! Flip
+Flip (a : 𝒬) : (b : 𝒬)
+     ⊨ X(a) ↦ Z(b) -/
+
+def circuit : Circuit 2 :=
+  prepare 1 ;;
+  .meas ⟨0, 0x1#2, 0x2#2⟩ ;;
+  fix (.back 0) ⟨0, 0x2#2, 0x0#2⟩ ;;
+  .skip
+
+-- This circuit is the one that people get.
+#guard circuit.reads [(1, "m")] [
+  "R 1",
+  "m = MPP X0*Z1",
+  "IF m {",
+  "    X 1",
+  "}"]
+
+/-- The circuit, and what its names are. -/
+def program : Program 2 where
+  circuit := circuit
+  inputs := [{ name := "a", qubits := [0] }]
+  outputs := [{ name := "b", qubits := [1] }]
+
+-- The specification, part by part as it is written.
+def line1 : Term × Term := ((.on [.X] [.all 0]), (.on [.Z] [.all 0]))
+def spec : List (Term × Term) := [line1]
+
+-- Lean prints them. These are the names that people get, and the specification that they read.
+#guard program.names [(1, "m")] ["a = 0"] ["b = 1"]
+#guard program.says spec = [
+  "X(a) ↦ Z(b)"]
+
+/-- What has to be proved -/
+def Goal : Prop := program.Meets spec
+end LogicalQ.Checked
 ```
 
 A text in Lean stands behind this one and ends with `theorem proof : Goal := …`. If it begins with `by`, then this line is added. In Lean, qubits and results have numbers, and `goal` shows them: here `b` is qubit 1 and `m` is result 1, so (−1)^m·Z(b) is `.is (.Z 1) 0b10`.
@@ -769,6 +1100,7 @@ print(flip.prove("""
 ```
 
 ```text
+○ proof recorded (Lean 4.29.1, 2026-12-27), not checked here, with a proof from outside
 ```
 
 `goal` and `prove` are there for programs, codes and noise models. If the proof is right, then `flip.proof` is this one from now on. If not, everything stays as it was.

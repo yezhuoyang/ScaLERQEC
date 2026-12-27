@@ -441,7 +441,7 @@ class CodeProof(Proved):
             out += ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
         out += ["namespace LogicalQ.Checked", f"/-!\n{self.of.spec}\n-/", ""]
         if self.blocks:
-            own = inside.imports(["\n".join(out), *(str(p.lean) for p in self.blocks)])
+            own = inside.imports(["\n".join(out), *(p.lean.text for p in self.blocks)])
             out = [*(f"import {m}" for m in own), *(r for r in out if not r.startswith("import "))]
             out += [self._two, *statement.inside(self.of.sheet, " ∘ ".join(self._two_names))]
         elif not self.of.missing:
@@ -456,7 +456,7 @@ class CodeProof(Proved):
     def _two(self) -> str:
         """The proofs of the outer and of the inner code, for Lean."""
         return "\n\n".join(
-            f"/-! ## {name} -/\n{inside.nested(str(p.lean), part)}"
+            f"/-! ## {name} -/\n{inside.nested(p.lean.text, part)}"
             for part, name, p in zip(inside.PARTS, self._two_names, self.blocks)
         )
 
@@ -582,7 +582,7 @@ class CodeProof(Proved):
             Refused: If something is not right.
         """
         found, of = code_text.read(self.lean), self.of
-        self._same(found.title == str(of.spec))
+        self._same(found.title == of.spec.text)
         if isinstance(found, code_text.FamilyProof):
             return found, ()
         long, c = code_text.check(found), of.sheet
