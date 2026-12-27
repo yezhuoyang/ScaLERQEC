@@ -7,6 +7,7 @@ import math
 import re
 import shutil
 import subprocess
+import warnings
 from pathlib import Path
 
 import pytest
@@ -224,14 +225,22 @@ def seen(report, width, tmp_path, script=VISIT):
     path.write_text(text, encoding="utf-8")
     frame = tmp_path / "frame.html"
     frame.write_text(FRAME % width, encoding="utf-8")
-    browser = next(filter(None, map(shutil.which, BROWSERS)))
+    try:
+        return _dumped(frame, tmp_path / "profile")
+    except subprocess.TimeoutExpired:
+        # a page that never ends does this twice, and a busy machine does not
+        warnings.warn("the browser had to be started twice", stacklevel=2)
+        return _dumped(frame, tmp_path / "another profile")
+
+
+def _dumped(frame, profile):
     command = [
-        browser,
+        next(filter(None, map(shutil.which, BROWSERS))),
         "--headless=new",
         "--disable-gpu",
         "--no-first-run",
         "--no-sandbox",
-        f"--user-data-dir={tmp_path / 'profile'}",
+        f"--user-data-dir={profile}",
         "--window-size=1400,1300",
         "--virtual-time-budget=20000",
         "--dump-dom",

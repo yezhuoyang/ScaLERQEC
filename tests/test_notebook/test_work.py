@@ -231,16 +231,19 @@ def test_a_signal_when_the_wait_for_a_job_runs_out(person):
     book = inline.Inline(person.shell)
     before = signal.signal(signal.SIGUSR1, lambda *_: time.sleep(0.2))
     main = threading.main_thread().ident
-    threading.Timer(0.05, lambda: signal.pthread_kill(main, signal.SIGUSR1)).start()
+    kick = threading.Timer(0.05, lambda: signal.pthread_kill(main, signal.SIGUSR1))
+    kick.start()
     rescue = threading.Timer(10, lambda: book.jobs.put(inline._Job(lambda: None)))
     rescue.start()
     begin = time.monotonic()
     try:
         book._work()
+        took = time.monotonic() - begin
     finally:
         rescue.cancel()
+        kick.join()  # on a slow machine it comes late, and without our handler it would end Python
         signal.signal(signal.SIGUSR1, before)
-    assert time.monotonic() - begin < 5
+    assert took < 5
 
 
 def test_an_error_of_our_own_ends_the_agent(person, agent, monkeypatch):
