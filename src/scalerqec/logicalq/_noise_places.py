@@ -5,20 +5,20 @@ No proof depends on this. A promise that has an example against it is not proved
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from fractions import Fraction
 from itertools import islice, product
 from typing import Any, NamedTuple
 
-from ..language.expressions import Binary, Expression, Name, Number
+from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.shown import listed, many
-from ._noise_rules import Rules, cases, every_word, exact, names_of, number
-from ._noise_syntax import Channel, Happens, Ideal, NoiseDef, Rule, Where, others, paulis
+from ._noise_rules import CASES, Rules, every_word, exact, names_of, number, words
+from ._noise_syntax import Channel, Happens, Ideal, NoiseDef, Rule, others, paulis
 from ._walk import KINDS, MEASURE, MEASURE_RESET, PARITY, RESET
 
 MOST = {"depolarize": Fraction(3, 4), "depolarize₂": Fraction(15, 16)}
 """The largest probabilities that Stim allows, if they are not 1."""
-KNOWN = ("H", "CX", "R", "M")
+KNOWN = ("H", "CX", "M", "R")
 """Operations that everybody knows are better examples."""
 NEARLY = Fraction(1, 10**30)
 """Roots have 50 digits only, so a smaller difference is none."""
@@ -33,12 +33,14 @@ class Chance(NamedTuple):
     Attributes:
         each: Whether every qubit has such a channel for itself.
         some: This probability, for one of them.
+        total: The sum of all numbers, also of an outcome in which nothing happens.
         most: The largest that Stim allows.
         rates: The numbers of its outcomes.
     """
 
     each: bool
     some: Expression
+    total: Expression
     most: Fraction
     rates: tuple[Expression, ...]
 
@@ -51,20 +53,27 @@ def chance(channel: Happens, qubits: tuple[str, ...], size: int) -> Chance:
             every = 2 * 4**size
             some = Binary("·", (Binary("/", (Number(every - 1), Number(every))), some))
         each = channel.kind in ("depolarize", "flip")
-        return Chance(each, some, MOST.get(channel.kind, Fraction(1)), (channel.rate,))
+        return Chance(
+            each, some, channel.rate, MOST.get(channel.kind, Fraction(1)), (channel.rate,)
+        )
     names = names_of(channel, qubits)
     parts = [rate for of, rate in channel.parts if {*(paulis(of) or {}).values()} - {"I"}]
     rates = tuple(rate for _, rate in channel.parts)
+    left: list[Expression] = []
     if channel.others:
         count = len(others(channel, names))
-        parts.append(_times(count, channel.others))
-        rates += (channel.others,)
-    some = Number(0) if not parts else parts[0] if len(parts) == 1 else Binary("+", tuple(parts))
-    return Chance(names == ("",), some, Fraction(1), rates)
+        left = [_times(count, channel.others)] if count else []
+    given = (channel.others,) if channel.others and left else ()
+    some, total = _sum([*parts, *left]), _sum([*rates, *left])
+    return Chance(names == ("",), some, total, Fraction(1), rates + given)
 
 
 def _times(count: int, rate: Expression) -> Expression:
     return rate if count == 1 else Binary("·", (Number(count), rate))
+
+
+def _sum(parts: list[Expression]) -> Expression:
+    return Number(0) if not parts else parts[0] if len(parts) == 1 else Binary("+", tuple(parts))
 
 
 class Example(NamedTuple):
@@ -75,36 +84,48 @@ class Example(NamedTuple):
         where: The place, for people.
         qubits: Its qubits.
         during: What the operations of its time step are called.
+        resting: The qubits that have noise while they rest.
     """
 
     circuit: str
     where: str
     qubits: tuple[int, ...]
     during: frozenset[str] = frozenset()
+    resting: tuple[int, ...] = ()
 
 
 class Row(NamedTuple):
     """Places that are alike.
 
     Attributes:
-        name: What people call them.
-        rules: The rules that count there, each with those of its channels that do.
-        size: How many qubits there are, or 0 for any number from 3 on.
+        rules: The rules that count there, each with those of its channels that do. A qubit that rests has one or two.
+        size: How many qubits there are, or 0 for `least` and more.
+        least: The same, but never 0.
+        half: "measure" or "reset" if some channels of the rule belong to the other half of a measure-reset.
+        name: What people call these places.
         operation: The name of an operation of this kind, or the mark.
-        half: "measure" or "reset" for a half of a measure-reset.
+        halves: "measure" or "reset" if the operation is a measure-reset.
+        during: For a qubit that rests: operations of its time step, each with a number of qubits.
+        waits: Whether some of them measure or reset.
+        gate: An operation on one qubit that the model accepts, such as H.
     """
 
-    name: str
     rules: tuple[tuple[Rule, tuple[Happens, ...]], ...]
     size: int = 1
-    operation: str = ""
+    least: int = 1
     half: str = ""
+    name: str = ""
+    operation: str = ""
+    halves: str = ""
+    during: tuple[tuple[str, int], ...] = ()
+    waits: bool = False
+    gate: str = "H"
 
     @property
     def chances(self) -> list[tuple[Rule, Chance]]:
         """The numbers of all channels there."""
         return [
-            (rule, chance(channel, rule.where.qubits, self.size or 3))
+            (rule, chance(channel, rule.where.qubits, self.least))
             for rule, channels in self.rules
             for channel in channels
         ]
@@ -126,45 +147,37 @@ class Row(NamedTuple):
             )
         return Binary("−", (Number(1), left[0] if len(left) == 1 else Binary("·", tuple(left))))
 
-    def examples(self, first: int) -> Iterator[Example]:
-        """Circuits with such a place at the qubit `first`, and at those after it."""
-        kinds = [rule.where.kind for rule, _ in self.rules]
-        size = self.size or 3
-        qubits = tuple(range(first, first + size))
-        if kinds[0] == "operation":
+    def example(self, first: int) -> Example:
+        """A circuit with such a place at the qubit `first`, and at those after it."""
+        qubits = tuple(range(first, first + self.least))
+        kind = self.rules[0][0].where.kind
+        if kind == "operation":
             line = _line(self.operation, qubits)
-            yield Example(line, line, qubits)
-            return
-        if kinds[0] == "at":
-            line = (
-                f"{'II' if size == 2 else 'I'}_ERROR[{self.operation}] {' '.join(map(str, qubits))}"
-            )
-            yield Example(line, line, qubits)
-            return
-        own = [f"H {first}"] if kinds == ["wait"] else []
-        reads = "wait" in kinds
-        named = self.rules[0][0].where.names if kinds[0] == "idle" else ()
-        steps: list[list[tuple[str, int]]] = [[("H", 1)], []] if not named else []
-        steps += [[(name, least)] for _, name, least in cases(named)] if named else []
-        if reads:
-            steps = [s if any(map(_reads, s)) else [*s, ("M", 1)] for s in steps[::-1]]
-            steps += [[("R", 1)]]
-        for step in steps:
-            lines, at, during = list(own), first + 1, frozenset[str]()
-            for name, least in step:
-                lines.append(_line(name, tuple(range(at, at + least))))
-                at, during = at + least, during | every_word(name, least)
-            there = f"during {' and '.join(lines)}" if lines else "during an empty time step"
-            circuit = "\n".join([*lines, "TICK", f"H {first}"])
-            yield Example(circuit, f"qubit {first} {there}", qubits, during)
+            return Example(line, line, qubits)
+        if kind == "at":
+            pair = "II" if self.least == 2 else "I"
+            line = f"{pair}_ERROR[{self.operation}] {' '.join(map(str, qubits))}"
+            return Example(line, line, qubits)
+        own = [f"{self.gate} {first}"] if kind == "wait" else []
+        lines, at, during = list(own), first + 1, frozenset[str]()
+        for name, least in self.during:
+            lines.append(_line(name, tuple(range(at, at + least))))
+            at, during = at + least, during | every_word(name, least)
+        there = f"during {' and '.join(lines)}" if lines else "during an empty time step"
+        circuit = "\n".join([*lines, "TICK", f"{self.gate} {first}"])
+        return Example(circuit, f"qubit {first} {there}", qubits, during, qubits)
 
     def fits(self, rules: Rules, example: Example) -> bool:
-        """Whether these rules are the first ones that fit there."""
-        return all(
-            rules.rule(rule.where.kind, example.qubits, self.operation, self.half, example.during)
-            is rule
-            for rule, _ in self.rules
-        )
+        """Whether these rules, and no others, are the first ones that fit there."""
+        own = [rule for rule, _ in self.rules]
+        kinds = [own[0].where.kind]
+        if kinds[0] in ("idle", "wait"):
+            kinds = ["idle"] * (kinds[0] == "idle") + ["wait"] * self.waits
+        found = [
+            rules.rule(kind, example.qubits, self.operation, self.halves, example.during)
+            for kind in kinds
+        ]
+        return [r for r in found if r] == own
 
 
 def _line(name: str, qubits: tuple[int, ...]) -> str:
@@ -177,52 +190,129 @@ def _reads(operation: tuple[str, int]) -> bool:
     return KINDS[operation[0]] in (RESET, MEASURE, MEASURE_RESET, PARITY)
 
 
-def rows(model: NoiseDef) -> Iterator[Row]:
-    """All kinds of places that the rules know. A rule has several if they are not alike."""
+def rows(model: NoiseDef) -> list[Row]:
+    """All kinds of places where rules count, as ``Model.table`` in Lean finds them, in the order of the rules."""
+    many_ = max([2, *(len(r.where.qubits) for r in model.rules)]) + 1  # then all numbers are alike
+    found: dict[tuple[Any, ...], Row] = {}
+    for row in (*_operations(model, many_), *_marks(model), *_resting(model)):
+        found.setdefault((row.rules, row.size, row.half), row)
+    order = {id(rule): i for i, rule in enumerate(model.rules)}
+
+    def place(row: Row) -> tuple[Any, ...]:
+        waits = row.rules[0][0].where.kind == "wait"
+        first = 2 if waits else len(row.rules) - 1
+        return first, *(order[id(rule)] for rule, _ in row.rules), row.size or many_
+
+    every = [row._replace(name=_title(row)) for row in sorted(found.values(), key=place)]
+    texts = [(row.name, str(row.some)) for row in every]
+    for i, (name, some) in enumerate(texts):
+        if any(other == name and text != some for other, text in texts):
+            size = many(every[i].size, "qubit") if every[i].size else "w qubits"
+            every[i] = every[i]._replace(name=f"{name} on {size}")
+    return every
+
+
+def table(model: NoiseDef) -> list[tuple[str, str]]:
+    """What people read: each kind of place, and the probability that something happens there."""
+    return [*dict.fromkeys((row.name, str(row.some)) for row in rows(model))]
+
+
+def _title(row: Row) -> str:
+    half = {"measure": " (measurement)", "reset": " (reset)"}.get(row.half, "")
+    return " and ".join(str(rule.where) for rule, _ in row.rules) + half
+
+
+def _first(rules: Iterable[Rule]) -> Iterator[Rule | None]:
+    """The rules of one place that can be the first that fits. None: perhaps no rule fits."""
+    for rule in rules:
+        yield rule
+        if not rule.where.condition:
+            return
+    yield None
+
+
+def _operations(model: NoiseDef, many_: int) -> Iterator[Row]:
+    own = _own(model)
+    for name, least in _usual(model):
+        sizes = [(size, size) for size in range(3, many_)] + [(0, many_)] if least > 2 else []
+        for size, least_ in sizes or [(least, least)]:
+            for half in ("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",):
+                called = {*words(name, least, half)}
+                about = [
+                    r
+                    for r in own
+                    if called & {*r.where.names} and len(r.where.qubits) in (0, least_)
+                ]
+                for rule in _first(about):
+                    if rule is None:
+                        continue
+                    counts = _half(rule, name, half)
+                    if all(_possible(c, least_) for c in counts):
+                        shown = half if counts != rule.channels else ""
+                        yield Row(((rule, counts),), size, least_, shown, "", name, half)
+
+
+def _own(model: NoiseDef) -> list[Rule]:
+    return [r for r in model.rules if r.where.kind == "operation" and not r.where.beside]
+
+
+def _accepted(model: NoiseDef, name: str, size: int) -> bool:
+    """Whether there are rules for an operation, up to their conditions."""
+    halves = ("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",)
+    return all(
+        any({*words(name, size, half)} & {*r.where.names} for r in _own(model)) for half in halves
+    )
+
+
+def _usual(model: NoiseDef) -> list[tuple[str, int]]:
+    """All operations. The first ones are those that the model accepts, and that everybody knows."""
+    known = {name: i for i, name in enumerate(KNOWN)}
+    return sorted(CASES, key=lambda c: (not _accepted(model, *c), known.get(c[0], len(known))))
+
+
+def _marks(model: NoiseDef) -> Iterator[Row]:
+    own = [r for r in model.rules if r.where.kind == "at"]
+    for mark in dict.fromkeys(r.where.names[0] for r in own):
+        for size in 1, 2:
+            about = [
+                r for r in own if r.where.names[0] == mark and (len(r.where.qubits) or 1) == size
+            ]
+            for rule in _first(about):
+                if rule:
+                    yield Row(((rule, rule.channels),), size, size, operation=mark)
+
+
+def _resting(model: NoiseDef) -> Iterator[Row]:
+    """A qubit that rests, in a time step with at most one operation, or with one that measures or resets and one more."""
     idle = [r for r in model.rules if r.where.kind == "idle"]
     wait = [r for r in model.rules if r.where.kind == "wait"]
-    for rule in model.rules:
-        where = rule.where
-        if where.kind == "operation" and not where.beside:
-            yield from _operations(rule)
-        elif where.kind == "at":
-            yield Row(str(where), ((rule, rule.channels),), len(where.qubits) or 1, where.names[0])
-        elif where.kind == "idle" and not (
-            wait and where.names and all(map(_reads, _named(where)))
-        ):
-            yield Row(str(where), ((rule, rule.channels),))
-    for first, second in product(idle, wait):
-        both = (first, first.channels), (second, second.channels)
-        yield Row(f"{first.where} and {second.where}", both)
-    for rule in wait:
-        yield Row(str(rule.where), ((rule, rule.channels),))
+    gate = "H" if _accepted(model, "H", 1) else "H[ideal]"
+    alone = [(case,) for case in _usual(model)]
+    calm = [steps for steps in alone if not _reads(steps[0])]
+    loud = [steps for steps in alone if _reads(steps[0])]
 
+    def about(during: tuple[tuple[str, int], ...]) -> list[Rule]:
+        called = {word for case in during for word in every_word(*case)}
+        return [r for r in idle if not r.where.names or called & {*r.where.names}]
 
-def _named(where: Where) -> list[tuple[str, int]]:
-    return [(name, size) for _, name, size in cases(where.names)]
-
-
-def _operations(rule: Rule) -> Iterator[Row]:
-    """The kinds of operations of one rule. They differ if a channel belongs to one half of a measure-reset only, or
-    if the number of qubits matters.
-    """
-    given, found = len(rule.where.qubits), dict[tuple[Any, int], Row]()
-    every = sorted(cases(rule.where.names, given), key=lambda c: (c[2], c[1] not in KNOWN))
-    for half, name, least in every:
-        counts, size = _half(rule, name, half), given or (0 if least > 2 else least)
-        if all(_possible(c, size) for c in counts):
-            row = Row(str(rule.where), ((rule, counts),), size, name, half)
-            found.setdefault((counts, size), row)
-    for (counts, size), row in found.items():
-        alike = [other for (own, _), other in found.items() if own == counts]
-        title = row.name
-        if len(alike) < len(found) and counts != rule.channels:
-            title += f" ({'measurement' if row.half == 'measure' else row.half})"
-        if len({str(other.some) for other in alike}) > 1:
-            title += f" on {many(size, 'qubit') if size else 'w qubits'}"
-        elif row is not alike[0]:
+    for during in (*calm, ()):
+        for rule in _first(about(during)):
+            if rule:
+                yield Row(((rule, rule.channels),), during=during, gate=gate)
+    seen = set[tuple[int, ...]]()
+    for reads, more in product(loud, ((), *alone)):
+        during = reads + more
+        own = about(during)
+        if (key := tuple(map(id, own))) in seen:
             continue
-        yield row._replace(name=title)
+        seen.add(key)
+        for pair in product(_first(own), _first(wait)):
+            both = tuple((rule, rule.channels) for rule in pair if rule)
+            if both and both[0][0].where.kind == "idle":
+                yield Row(both, during=during, waits=True, gate=gate)
+    for rule in _first(wait):
+        if rule:
+            yield Row(((rule, rule.channels),), during=loud[0], waits=True, gate=gate)
 
 
 def _possible(channel: Happens, size: int) -> bool:
@@ -252,14 +342,22 @@ class Mistake(NamedTuple):
     Attributes:
         text: What is wrong, in words.
         values: The values of the parameters.
+        entries: The same, with one entry for each table: it has this number everywhere.
         circuit: A circuit.
+        resting: Its qubits that have noise while they rest.
         chance: The probability that something happens at its place, or -1 if a number is no probability.
+        found: What is wrong, its value, and what it should be at most: the promise, or a number that is no probability.
+        roots: The values of all roots that are fractions.
     """
 
     text: str
     values: dict[str, Any]
+    entries: dict[str, Fraction]
     circuit: str
+    resting: tuple[int, ...] = ()
     chance: Fraction = Fraction(-1)
+    found: tuple[str, Fraction, Fraction] = ("", Fraction(0), Fraction(0))
+    roots: tuple[Fraction, ...] = ()
 
 
 SAMPLES = [Fraction(1), Fraction(0), Fraction(1, 2), Fraction(1, 10), Fraction(1, 100)]
@@ -321,70 +419,109 @@ def within(of: Binary, values: Mapping[str, Any], entries: Mapping[str, Any]) ->
 
 def mistake(model: NoiseDef) -> Mistake | None:
     """An example that shows that a promise is wrong, or None. All numbers are exact fractions."""
-    every, first = [*rows(model)], sorted({0, *_numbers(model)})
+    every, first = rows(model), sorted({0, *_numbers(model)})
     found = False
     for values in samples(model):
         found = True
         try:
             rules = Rules(model, values)
-            checked = [_look(rules, row, first) for row in every]
+            looks = [_look(rules, row, first) for row in every]
         except (ZeroDivisionError, ValueError):
             continue  # a rate has no value here, such as 1/p for p = 0
         given = _given(model, values)
-        for example, some, wrong in checked:
-            if example is None:
-                continue
-            if wrong:
-                return Mistake(given + wrong + _hint(model, wrong), values, example.circuit)
-            for promise in model.promises:
-                if promise.assumed:
-                    continue
-                size = len(example.qubits)
-                if against := _against(promise.of, some, {**values, "w": Fraction(size)}):
+        for look in filter(None, looks):
+            size = Fraction(len(look.example.qubits))
+            text, wrong, some = f"{given}{look.wrong}{_hint(model)}", look.found, Fraction(-1)
+            if not wrong:
+                text, wrong, some = "", _against(model, look, {**values, "w": size}), look.some
+                if wrong and (promise := wrong[0]):
+                    should = "it should be 0"
+                    if promise.startswith("each"):
+                        should = f"{promise.removeprefix('each ≤ ')} is {_short(wrong[2])}"
                     text = (
                         f"{promise} is wrong: {given}something happens with probability {_short(some)} "
-                        f"at {example.where}{against}"
+                        f"at {look.example.where}, and {should}"
                     )
-                    return Mistake(text, values, example.circuit, some)
-    return None if found else Mistake("no value is in the range of the text", {}, "")
+            if wrong:
+                roots = tuple(_roots(model, {**rules.scope, "w": size}))
+                of, entries = look.example, _entries(model, values)
+                return Mistake(text, values, entries, of.circuit, of.resting, some, wrong, roots)
+    return None if found else Mistake("no value is in the range of the text", {}, {}, "")
 
 
-def _look(rules: Rules, row: Row, first: list[int]) -> tuple[Example | None, Fraction, str]:
-    """A place where these rules count, the probability that something happens there, and what is no probability."""
-    for example in (example for at in first for example in row.examples(at)):
-        if row.fits(rules, example):
-            break
-    else:
-        return None, Fraction(0), ""
+def _entries(model: NoiseDef, values: Mapping[str, Any]) -> dict[str, Fraction]:
+    """The numbers of all rates. A table has the same number everywhere."""
+    names = [n for t in model.parameters if t.type.name.endswith("ℝ") for n in t.names]
+    return {n: values[n](0, 1) if callable(values[n]) else values[n] for n in names}
+
+
+def _roots(model: NoiseDef, scope: Mapping[str, Any]) -> Iterator[Fraction]:
+    """The values of all roots in a model that are fractions."""
+    every: list[Expression] = [let.value for let in model.lets]
+    every += [p.of for p in model.promises if not isinstance(p.of, Ideal)]
+    for rule in model.rules:
+        every += [rule.where.condition] if rule.where.condition else []
+        for c in rule.channels:
+            every += [c.rate] if isinstance(c, Channel) else [rate for _, rate in c.parts]
+            every += [c.others] if not isinstance(c, Channel) and c.others else []
+    scope = {**dict.fromkeys((q for r in model.rules for q in r.where.qubits), 0), **scope}
+    found = set[Fraction]()
+    for of in (part for whole in every for part in nodes(whole)):
+        if isinstance(of, Apply) and str(of.head) == "√":
+            try:
+                value, root = number(of.arguments[0], scope), number(of, scope)
+            except (KeyError, ValueError, ZeroDivisionError):
+                continue
+            if root * root == value and root not in found:
+                found.add(root)
+                yield root
+
+
+class _Look(NamedTuple):
+    """A place with numbers: the probability that something happens there, or a number that is no probability."""
+
+    example: Example
+    some: Fraction = Fraction(0)
+    found: tuple[str, Fraction, Fraction] | None = None
+    wrong: str = ""
+
+
+def _look(rules: Rules, row: Row, first: list[int]) -> _Look | None:
+    """A place where these rules count, if there is one with these numbers."""
+    example = next((e for e in map(row.example, first) if row.fits(rules, e)), None)
+    if example is None:
+        return None
     left = Fraction(1)
     for rule, c in row.chances:
         scope = {**rules.scope, **dict(zip(rule.where.qubits, example.qubits))}
         for rate in c.rates:
             value = exact(number(rate, scope))
             if not -NEARLY <= value <= c.most + NEARLY:
-                return (
-                    example,
-                    value,
-                    (
-                        f"{rate} is {_short(value)} in '{rule}', and it has to be between 0 and {c.most}"
-                    ),
-                )
-        some = exact(number(c.some, scope))
-        if some > c.most + NEARLY:
-            return example, some, f"the probabilities in '{rule}' have the sum {_short(some)}"
-        left *= (1 - some) ** (len(example.qubits) if c.each else 1)
-    return example, 1 - left, ""
+                wrong = f"{rate} is {_short(value)} in '{rule}', and it has to be between 0 and {c.most}"
+                return _Look(example, found=(str(rate), value, c.most), wrong=wrong)
+        total = exact(number(c.total, scope))
+        if total > c.most + NEARLY:
+            wrong = f"the probabilities in '{rule}' have the sum {_short(total)}"
+            return _Look(example, found=(str(c.total), total, c.most), wrong=wrong)
+        left *= (1 - exact(number(c.some, scope))) ** (len(example.qubits) if c.each else 1)
+    return _Look(example, 1 - left)
 
 
-def _against(of: Expression | Ideal, some: Fraction, scope: Mapping[str, Any]) -> str:
-    """The rest of the sentence that says that a promise is wrong here."""
-    if isinstance(of, Ideal):
-        return ", and it should be 0" if some and not any(scope[name] for name in of.zero) else ""
-    if isinstance(of, Binary) and str(of.parts[0]) == "each":
-        bound = number(of.parts[1], scope)
-        if some > bound + NEARLY:
-            return f", and {of.parts[1]} is {_short(bound)}"
-    return ""
+def _against(
+    model: NoiseDef, look: _Look, scope: Mapping[str, Any]
+) -> tuple[str, Fraction, Fraction] | None:
+    """A promise that is wrong here, the probability that something happens, and what it should be at most."""
+    for promise in model.promises:
+        of, most = promise.of, None
+        if promise.assumed:
+            continue
+        if isinstance(of, Ideal) and not any(scope[name] for name in of.zero):
+            most = Fraction(0)
+        elif isinstance(of, Binary) and str(of.parts[0]) == "each":
+            most = exact(number(of.parts[1], scope))
+        if most is not None and look.some > most + NEARLY:
+            return str(promise), look.some, most
+    return None
 
 
 def _short(value: Fraction) -> str:
@@ -405,7 +542,7 @@ def _given(model: NoiseDef, values: Mapping[str, Any]) -> str:
     return f"for {listed(said)}, " if said else ""
 
 
-def _hint(model: NoiseDef, wrong: str) -> str:
+def _hint(model: NoiseDef) -> str:
     """What helps if a parameter has no largest value."""
     bounded = {str(of.parts[0]) for of in ranges(model)}
     names = [n for t in model.parameters if t.type.name.endswith("ℝ") for n in t.names]
@@ -435,4 +572,15 @@ def names(of: Expression) -> set[str]:
     return {part.text for part in nodes(of) if isinstance(part, Name)}
 
 
-__all__ = ["Mistake", "Row", "is_range", "mistake", "names", "ranges", "rows", "samples", "within"]
+__all__ = [
+    "Mistake",
+    "Row",
+    "is_range",
+    "mistake",
+    "names",
+    "ranges",
+    "rows",
+    "samples",
+    "table",
+    "within",
+]

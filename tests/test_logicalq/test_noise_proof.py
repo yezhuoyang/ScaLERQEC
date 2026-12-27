@@ -9,7 +9,7 @@ import stim
 
 from scalerqec.language.checked import Unproved
 from scalerqec.logicalq import noise
-from scalerqec.logicalq._noise_places import mistake, rows, samples
+from scalerqec.logicalq._noise_places import mistake, rows, samples, table
 from scalerqec.logicalq._noise_rules import Rules, exact, number
 from scalerqec.logicalq._walk import walk
 
@@ -19,6 +19,13 @@ from .noises import NOISES
 HARD = ("Crosstalk",)
 """Models that Lean cannot read yet."""
 SI1000 = NOISES["SI1000"]
+UNCHECKED = "✗ NOT PROVED: Python finds an example against it, and Lean has not checked it: "
+
+
+@pytest.fixture(autouse=True)
+def without_lean(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
 
 
 def quiet(circuit):
@@ -58,7 +65,7 @@ def places(model):
             continue  # a rate can have no value there
         rules = Rules(model.definition, values)
         for row in rows(model.definition):
-            found = [e for at in (0, 3, 4) for e in row.examples(at) if row.fits(rules, e)]
+            found = [e for e in map(row.example, (0, 3, 4)) if row.fits(rules, e)]
             if found:
                 scope = {**rules.scope, "w": Fraction(len(found[0].qubits))}
                 scope |= dict(zip(row.rules[0][0].where.qubits, found[0].qubits))
@@ -69,13 +76,13 @@ def places(model):
 def test_the_table_has_the_noise_of_the_circuit(name):
     model, seen = noise(NOISES[name]), set()
     for row, values, example, some in places(model):
-        if row.half or "uniform" in str(row.rules[0][0]):  # these have tests of their own
+        if row.halves or "uniform" in str(row.rules[0][0]):  # these have tests of their own
             continue
         found = happens(model, values, example)
         if found is not None:  # a number of a circuit is the double that is nearest
             seen.add(row.name)
             assert found == pytest.approx(some, abs=1e-15, rel=1e-13), (row.name, values)
-    own = {r.name for r in rows(model.definition) if not r.half}
+    own = {r.name for r in rows(model.definition) if not r.halves}
     assert seen >= {n for n in own if "joint on" not in n} - {
         "idle(q) if q ≠ 3 ∧ (q ∈ quiet ∨ p ≥ 0.001)"
     }
@@ -83,8 +90,7 @@ def test_the_table_has_the_noise_of_the_circuit(name):
 
 def test_a_name_of_a_measure_reset_has_two_lines():
     model = noise("noise A (p : ℝ) ⊨ p ≤ 1/3, each ≤ p ≔ MRX ↦ {Z : p} before, {Z : p/2} after")
-    table = {row.name: str(row.some) for row in rows(model.definition)}
-    assert table == {"MRX (measurement)": "p", "MRX (reset)": "p/2"}
+    assert table(model.definition) == [("MRX (measurement)", "p"), ("MRX (reset)", "p/2")]
     noisy = model(p=0.25).apply(stim.Circuit("MRX 0"), unproved=True)
     assert 1 - quiet(noisy) == 1 - Fraction(3, 4) * Fraction(7, 8)
 
@@ -145,7 +151,7 @@ def test_a_wrong_promise_has_an_example(promises, rules, wrong):
     model = noise(f"noise A (p : ℝ) ⊨ {promises} ≔ {rules}")
     found = mistake(model.definition)
     assert found.text == wrong
-    assert model.proof.status == f"✗ NOT PROVED: {wrong}"
+    assert model.proof.status == UNCHECKED + wrong
     if found.chance >= 0 and "during" not in wrong:  # the circuit has this noise
         noisy = model(**found.values).apply(stim.Circuit(found.circuit), unproved=True)
         assert 1 - quiet(noisy) == pytest.approx(found.chance)
@@ -156,10 +162,50 @@ def test_examples_have_tables_and_sets():
         "noise A (h : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ h ≤ 1/50, each ≤ 1/50 ≔ "
         "M(q) if q ∈ bad ↦ wrong(2·h(q)) ; M(q) ↦ wrong(h(q))"
     )
-    assert model.proof.gap == (
+    assert model.proof.mistake.text == (
         "each ≤ 1/50 is wrong: for h = 1/50 everywhere and bad = all, something happens with "
         "probability 1/25 at M 0, and 1/50 is 1/50"
     )
+    lean = model.proof.counterexample.lean
+    assert 'def values : Exact := .of [] [("h", 1/50)] ["bad"] []' in lean
+    assert '.contains ("each ≤ 1/50", 1/25, 1/50)' in lean
+
+
+def test_the_table_knows_which_rules_count_together():
+    model = noise(
+        "noise A (p : ℝ) (q : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ local ≔ "
+        "measure, joint ↦ wrong(q'), depolarize(p) after ; reset ↦ nothing ; gate₁(a) if a ∈ bad ↦ {X : p} after ; "
+        "gate₁ ↦ {X : p/2, Y : p, I : p} after ; gate₂(a, b) ↦ {X(a) : p, others : q(a)} after ; "
+        "idle during measure ↦ {Z : p} ; idle(a) if a ∈ bad ↦ {Z : q(a)} ; "
+        "wait(b) if b ∉ bad ↦ {X : q(b)} ; at round(a) ↦ {Z : p}; at round(a, b) ↦ {Z(a)·Z(b) : p}".replace(
+            "q'", "p²"
+        )
+    )
+    assert table(model.definition) == [
+        ("measure, joint on 1 qubit", "1 − (1 − p²)·(1 − p)"),
+        ("measure, joint on 2 qubits", "1 − (1 − p²)·(1 − p)²"),
+        ("measure, joint on w qubits", "1 − (1 − p²)·(1 − p)^w"),
+        ("reset", "0"),
+        ("gate₁(a) if a ∈ bad", "p"),
+        ("gate₁", "p/2 + p"),
+        ("gate₂(a, b)", "p + 14·q(a)"),
+        ("idle during measure", "p"),
+        ("idle(a) if a ∈ bad", "q(a)"),
+        ("at round(a)", "p"),
+        ("at round(a, b)", "p"),
+        ("idle during measure and wait(b) if b ∉ bad", "1 − (1 − p)·(1 − q(b))"),
+        ("idle(a) if a ∈ bad and wait(b) if b ∉ bad", "1 − (1 − q(a))·(1 − q(b))"),
+        ("wait(b) if b ∉ bad", "q(b)"),
+    ]
+
+
+def test_a_rule_without_names_is_about_marks_with_one_qubit():
+    model = noise(NOISES["CodeCapacity"])(p=0.1)
+    circuit = stim.Circuit("II_ERROR[round] 0 1")
+    with pytest.raises(
+        ValueError, match=r"for 1 qubit only.*A rule for 2 qubits is 'at round\(a, b\) ↦ …'"
+    ):
+        model.apply(circuit, unproved=True)
 
 
 @pytest.mark.parametrize("name", [n for n in NOISES if n not in HARD])
@@ -248,7 +294,7 @@ def test_the_text_says_whether_it_is_proved_and_can_be_read_again():
 
 def test_a_model_with_a_wrong_promise_is_refused():
     model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 4·p"))(p=0.01)
-    with pytest.raises(Unproved, match="each ≤ 4·p is wrong: for p = 1/5"):
+    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 4·p is wrong: for p = 1/5"):
         model.apply(stim.Circuit("M 0"))
     assert "X_ERROR(0.05) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
 

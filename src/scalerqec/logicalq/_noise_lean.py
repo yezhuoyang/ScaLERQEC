@@ -5,11 +5,16 @@ Nothing is simplified here. Lean prints the model again, and compares: see ``ver
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from fractions import Fraction
+
+import stim
 
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
+from ._noise_places import Mistake
 from ._noise_rules import QUBIT, type_of
 from ._noise_syntax import CLASSES, Channel, Happens, Ideal, NoiseDef, Pair, Rule, paulis
+from ._walk import is_ideal
 
 SIGNS = {"+": "add", "−": "sub", "·": "mul", "/": "div", "^": "pow"}
 RELATIONS = {"≤": "le", "≥": "ge", "=": "eq", "≠": "ne"}
@@ -184,4 +189,46 @@ def written(model: NoiseDef) -> str:
     )
 
 
-__all__ = ["CannotSay", "Writer", "row", "text", "written"]
+def example(model: NoiseDef, of: Mistake) -> Iterator[str]:
+    """The values and the circuit of an example against a promise."""
+    kinds = {name: t.type.name for t in model.parameters for name in t.names}
+
+    def values(kind: str) -> str:
+        found = ((n, of.entries[n]) for n, k in kinds.items() if k.endswith("ℝ") and (kind in k))
+        return row([f"({text(n)}, {_fraction(x)})" for n, x in found])
+
+    numbers = row(
+        [f"({text(n)}, {_fraction(of.entries[n])})" for n, k in kinds.items() if k == "ℝ"]
+    )
+    full = row([text(n) for n, k in kinds.items() if k.startswith("Set") and 0 in of.values[n]])
+    yield f"def values : Exact := .of {numbers} {values('→')} {full} {row([*map(_fraction, of.roots)])}"
+    yield f"def resting : List ℕ := {row([*map(str, of.resting)])}"
+    yield f"def circuit : List Line := {row([*_lines(stim.Circuit(of.circuit))])}"
+    name, *found = of.found
+    shown = ", ".join([text(name), *map(_fraction, found)])
+    yield "-- This is what is wrong, what its value is there, and what it should be at most."
+    yield f"#guard (model.findings values resting circuit).contains ({shown})"
+
+
+def _fraction(of: Fraction) -> str:
+    return str(of) if of.denominator == 1 else f"{of.numerator}/{of.denominator}"
+
+
+def _lines(circuit: stim.Circuit) -> Iterator[str]:
+    """A circuit without noise and without loops."""
+    for op in circuit:
+        if op.name == "TICK":
+            yield ".tick"
+            continue
+        if op.name in ("MPP", "SPP", "SPP_DAG"):
+            groups = [[t.value for t in g if not t.is_combiner] for g in op.target_groups()]
+        else:
+            groups = [[t.value for t in g] for g in op.target_groups()]
+        shown = row([row([*map(str, g)]) for g in groups])
+        if op.name in ("I_ERROR", "II_ERROR"):
+            yield f".mark {text(op.tag)} {shown}"
+        else:
+            yield f".op .{op.name} {shown}{' true' * is_ideal(op)}"
+
+
+__all__ = ["CannotSay", "Writer", "example", "row", "text", "written"]

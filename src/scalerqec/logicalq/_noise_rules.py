@@ -241,7 +241,9 @@ def _rule(rule: Rule, scope: Mapping[str, str]) -> None:
     inner = {**scope, **dict.fromkeys(qubits, QUBIT)}
     if where.condition:
         _need(where.condition, inner, TRUTH)
-    sizes = {len(where.qubits)} if where.qubits else {1, 2, 3}
+    sizes = {len(where.qubits) or 1}
+    if where.kind == "at" and len(where.qubits) > 2:
+        raise LanguageError("a mark has one or two qubits", where.place)
     if where.kind == "operation":
         named = [(where.names, where.qubits)]
         named += [((where.beside[0],), where.beside[1])] if where.beside else []
@@ -397,10 +399,7 @@ def _places(where: Where) -> list[tuple[str | int, ...]]:
             if not where.names or {*words(name, size)} & {*where.names}
         ]
         return [*during, *([] if where.names else [("idle", "", 0)])]
-    return [
-        (where.kind, *where.names, n)
-        for n in ([len(where.qubits)] if where.qubits else [1, 2] if where.kind == "at" else [1])
-    ]
+    return [(where.kind, *where.names, n) for n in [len(where.qubits) or 1]]
 
 
 # Numbers
@@ -792,6 +791,12 @@ class Rules:
         tags, size = op.tag.split(), 1 + (op.name == "II_ERROR")
         rules = self._marked(tags, size)
         if not rules:
+            if other := self._marked(tags, 3 - size):
+                mark = other[0].where.names[0]
+                raise ValueError(
+                    f"{self.model.name} has noise at the mark {mark} for {many(3 - size, 'qubit')} only, and there is "
+                    f"{op.name}[{mark}]. A rule for {many(size, 'qubit')} is 'at {mark}({'a, b' if size == 2 else 'a'}) ↦ …'"
+                )
             return None
         self.marks.update(tags)
         qubits, found = [t.value for t in op.targets_copy()], []
@@ -810,7 +815,7 @@ class Rules:
         return [
             r
             for r in self._by["at"]
-            if r.where.names[0] in tags and len(r.where.qubits) in (0, size)
+            if r.where.names[0] in tags and (len(r.where.qubits) or 1) == size
         ]
 
     def rule(

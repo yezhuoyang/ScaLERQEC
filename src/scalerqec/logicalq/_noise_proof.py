@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 from ..language.expressions import Expression
 from ..language.shown import Text, listed
 from ._lean import Proved
-from ._noise_lean import CannotSay, written
-from ._noise_places import Mistake, mistake, ranges, rows
+from ._noise_lean import CannotSay, example, text, written
+from ._noise_places import Mistake, mistake, ranges, table
 from ._noise_syntax import Ideal
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ LINE = "─" * 60
 class NoiseProof(Proved):
     """The proof that a noise model keeps its promises, for every circuit that it accepts."""
 
-    theorems = 1
+    theorems = 2
 
     def __init__(self, of: Noise) -> None:
         self.of = of
@@ -49,6 +49,13 @@ class NoiseProof(Proved):
         return mistake(self.of.definition)
 
     @cached_property
+    def counterexample(self) -> Counterexample | None:
+        """The proof that a promise is wrong, if `mistake` has an example that Lean can read."""
+        if self.mistake is None or not self.mistake.circuit or self._written[1]:
+            return None
+        return Counterexample(self.of, self.mistake)
+
+    @cached_property
     def gap(self) -> str:
         """Why there is no complete proof for Lean, or ""."""
         model = self.of.definition
@@ -62,7 +69,14 @@ class NoiseProof(Proved):
                 )
         if self._written[1]:
             return f"Lean does not know yet what this means: {self._written[1]}"
-        return self.mistake.text if self.mistake else ""
+        if self.mistake is None:
+            return ""
+        shown = self.counterexample
+        if shown and not shown.missing:
+            return f"{self.mistake.text}. This example is {shown.said}"
+        return (
+            f"Python finds an example against it, and Lean has not checked it: {self.mistake.text}"
+        )
 
     @property
     def missing(self) -> str:
@@ -77,6 +91,7 @@ class NoiseProof(Proved):
     @cached_property
     def lean(self) -> Text:
         """What Lean checks: these lines, and nothing else."""
+        parts = [f"({text(name)}, {text(some)})" for name, some in table(self.of.definition)]
         lines = [
             "import LogicalQ.NoiseProof",
             "import LogicalQ.NoiseText",
@@ -89,7 +104,13 @@ class NoiseProof(Proved):
             "/-- For every circuit that the model accepts, and all values in the range. -/",
             "theorem promised : model.Promised := by prove_noise model",
             "",
+            "/-- Every place is in a row of the table, and something happens there with the probability of this row. -/",
+            "theorem table_right := @Model.table_right model promised",
+            "-- This is the table.",
+            "#guard tableText model.table = [\n  " + ",\n  ".join(parts) + "]",
+            "",
             "#print axioms promised",
+            "#print axioms table_right",
             "end LogicalQ.Noise.Checked",
             "",
         ]
@@ -119,10 +140,12 @@ class NoiseProof(Proved):
         definition = self.of.definition
         if self.gap or not definition.promises:
             return out[0]
-        table = [(row.name, str(row.some)) for row in rows(definition)]
-        wide = max(len(name) for name, _ in table)
+        found = table(definition)
+        wide = max(len(name) for name, _ in found)
         out += ["", f"  {'at':{wide}}   something happens with probability", f"  {LINE}"]
-        out += [f"  {name:{wide}}   {some}" for name, some in table]
+        out += [f"  {name:{wide}}   {some}" for name, some in found]
+        lets = [f"{let.name} ≔ {let.value}" for let in definition.lets]
+        out += [f"  where {', '.join(lets)}"] if lets else []
         out.append(f"  {LINE}")
         promises = [p for p in definition.promises if not p.assumed]
         wide = max((len(str(p)) for p in definition.promises), default=0)
@@ -130,6 +153,48 @@ class NoiseProof(Proved):
             out.append(f"  {i}  {p!s:{wide}}   {_why(p.of)}")
         out += [f"  –  {a:{wide}}   ASSUMED" for a in self.assumed]
         return "\n".join(out)
+
+
+class Counterexample(Proved):
+    """The proof that a promise is wrong: Lean computes with the numbers of one example."""
+
+    theorems = 1
+    gap = ""
+
+    def __init__(self, of: Noise, mistake: Mistake) -> None:
+        self.of, self.mistake = of, mistake
+
+    @property
+    def said(self) -> str:
+        """Who has checked it."""
+        return self._how().removeprefix("proved, ").removeprefix("proof ")
+
+    @cached_property
+    def lean(self) -> Text:
+        """What Lean checks: these lines, and nothing else."""
+        lines = [
+            "import LogicalQ.NoiseText",
+            "set_option maxRecDepth 100000",
+            "namespace LogicalQ.Noise.Checked",
+            f"/-!\n{self.of.definition}\n\n{self.mistake.text}\n-/",
+            "",
+            written(self.of.definition),
+            "",
+            *example(self.of.definition, self.mistake),
+            "",
+            "/-- The model does not keep its promises. -/",
+            "theorem broken : ¬model.Promised := Model.wrong_right (E := values) (resting := resting) (c := circuit) (by decide +kernel)",
+            "",
+            "#print axioms broken",
+            "end LogicalQ.Noise.Checked",
+            "",
+        ]
+        return Text("\n".join(lines))
+
+    @property
+    def text(self) -> str:
+        """The example."""
+        return f"{self.mistake.text}\n{self.mistake.circuit}\n{self.status}"
 
 
 def _why(of: Expression | Ideal) -> str:
@@ -143,4 +208,4 @@ def _why(of: Expression | Ideal) -> str:
     }.get(str(of).split()[0], "then every number is a probability")
 
 
-__all__ = ["NoiseProof"]
+__all__ = ["Counterexample", "NoiseProof"]

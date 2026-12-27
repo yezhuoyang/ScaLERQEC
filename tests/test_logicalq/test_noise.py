@@ -55,7 +55,9 @@ def test_the_printed_text_gives_the_same_model(name):
     model = noise(NOISES[name])
     assert noise(str(model)) == model and noise(model.text) == model
     assert model.title == name and str(model).startswith(f"noise {model.spec} ≔\n")
-    assert "\n  ".join(["", *str(model.program).split("\n")]) == str(model).split("≔", 1)[1]
+    assert (
+        "\n  ".join(["", *str(model.program).split("\n")]) == str(model.definition).split("≔", 1)[1]
+    )
 
 
 def test_every_sign_can_be_typed():
