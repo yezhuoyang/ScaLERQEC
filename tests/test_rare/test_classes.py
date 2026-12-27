@@ -20,6 +20,7 @@ from scalerqec.rare.classes import (
 )
 from scalerqec.rare.estimate import Estimate, Spectrum
 from scalerqec.rare.strata import TooFewShots, acceptance, enumerate_strata
+from tests.fair import covers
 
 from .small import Quiet, RandomCase, SevenOrMost, burst, coin_toss, repetition, surface
 
@@ -84,7 +85,7 @@ def test_coins_and_post_selection(method):
         )
         for scale in (0.1, 0.01):
             here = result.at(scale)
-            assert here.low <= exact.ler(scale) <= here.high and here.ler == pytest.approx(
+            assert covers(here, exact.ler(scale)) and here.ler == pytest.approx(
                 exact.ler(scale), rel=0.4
             )
 
