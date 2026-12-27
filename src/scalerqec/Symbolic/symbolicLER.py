@@ -77,9 +77,10 @@ class SymbolicLERcalc:
         error_rate: The ``pvalue`` for calls of :meth:`calculate_LER_from_file` without one. 0 means
             the noise that is written in the file.
         decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD; the printed line
-            names it. Or one of the names "pymatching", "correlated", "bposd" and "certified", a
-            function that builds a decoder from a stim.DetectorErrorModel, a sinter.Decoder, or an
-            object with ``decode_batch``; see :class:`scalerqec.decoding.Decoder`.
+            names it. Or one of the names "pymatching", "correlated", "correlated_by_basis", "bposd"
+            and "certified", a function that builds a decoder from a stim.DetectorErrorModel, a
+            sinter.Decoder, or an object with ``decode_batch``; see
+            :class:`scalerqec.decoding.Decoder`.
     """
 
     def __init__(self, error_rate: float = 0, decoder: Any = None) -> None:

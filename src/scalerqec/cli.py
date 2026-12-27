@@ -308,7 +308,8 @@ def _parser() -> argparse.ArgumentParser:
         if decoder:
             to.add_argument(
                 "--decoder",
-                help="pymatching, correlated, bposd, separate_xz or certified (default: what suits the circuit)",
+                help="pymatching, correlated, correlated_by_basis, bposd, separate_xz or certified "
+                "(default: what suits the circuit)",
             )
             to.add_argument(
                 "--postselect",

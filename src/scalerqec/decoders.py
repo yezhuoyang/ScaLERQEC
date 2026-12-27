@@ -244,9 +244,12 @@ def matching() -> OurDecoder:
 
 
 @cache
-def two_passes() -> OurDecoder:
-    """Matching in two passes with a check of both."""
-    return OurDecoder("TwoPass", certified.CertifiedCorrelated)
+def two_passes(by_basis: bool = False) -> OurDecoder:
+    """Matching in two passes with a check of both. An error is split into the parts that Stim gives,
+    as for ``"correlated"``, or into parts of one basis, as for ``"correlated_by_basis"``.
+    """
+    given = certified.CertifiedByBasis if by_basis else certified.CertifiedCorrelated
+    return OurDecoder("TwoPass", given)
 
 
 def _search(model: stim.DetectorErrorModel) -> Any:

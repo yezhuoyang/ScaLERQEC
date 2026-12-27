@@ -16,12 +16,18 @@ from typing import Any
 import numpy as np
 import stim
 from pymatching import Matching
-from scipy.sparse import coo_array
+from scipy.sparse import coo_array, csr_array
 from scipy.sparse.csgraph import connected_components
 
 from . import _engine
 from .bp_osd import ERROR, BpOsd, by_detectors
-from .certified import CertifiedCorrelated, CertifiedMatching, CompiledDecoder, _OnProcessor
+from .certified import (
+    CertifiedByBasis,
+    CertifiedCorrelated,
+    CertifiedMatching,
+    CompiledDecoder,
+    _OnProcessor,
+)
 from .confidence import Gap
 from .decoder_language import Graph, WrittenProgram
 from .decoders import OurDecoder, OutsideDecoder
@@ -184,6 +190,7 @@ class Correlated:
     """
 
     use_correlated_decoding = True  # the same attributes as in sinter
+    by_basis = False  # the parts of an error are those that Stim gives
 
     def __init__(self, source: stim.DetectorErrorModel | Matching):
         self.matcher = (
@@ -195,6 +202,14 @@ class Correlated:
     def decode_batch(self, shots: np.ndarray, **packed: bool) -> np.ndarray:
         """The predictions of the matcher, with correlations."""
         return self.matcher.decode_batch(shots, enable_correlations=True, **packed)
+
+
+class CorrelatedByBasis(Correlated):
+    """The same. `Decoder` gives it a model in which each part of an error flips detectors of one
+    basis, if that is better.
+    """
+
+    by_basis = True
 
 
 def certified_search() -> type:
@@ -209,7 +224,8 @@ def certified_search() -> type:
 
 
 FAST = (Matching, Correlated, BpOsd, CertifiedMatching, CertifiedCorrelated)
-STEADY = (*FAST, CompiledDecoder, WrittenProgram)  # these always give the same answer
+# these always give the same answer
+STEADY = (*FAST, CorrelatedByBasis, CertifiedByBasis, CompiledDecoder, WrittenProgram)
 
 
 class _Files:
@@ -300,7 +316,9 @@ class Decoder:
       * "pymatching": minimum-weight matching. It treats the parts of an error as separate errors.
         So the herald of an erasure tells it nothing about the error that comes with it;
       * "correlated": PyMatching in two passes, of which the second one uses what the first one has
-        found;
+        found. An error is split into the parts that Stim gives, as with sinter;
+      * "correlated_by_basis": the same, but each part of an error flips detectors of one basis,
+        unless Stim's parts correct more single errors. It is often better (see `_parts`);
       * "bposd": belief propagation, then ordered statistics decoding (see `BpOsd`);
       * "separate_xz": the same for X checks and Z checks apart, as in many papers (see
         `SeparateXZ`);
@@ -350,6 +368,7 @@ class Decoder:
         self._always: tuple[np.ndarray, ...] | None = None
         self._gap: Gap | None = None  # made when it is needed
         self.reason = ""  # why it is not plain matching, if nobody asked for another decoder
+        self._split = ""  # into which parts the errors are split, for matching in two passes
 
         outside = decoder if isinstance(decoder, OutsideDecoder) else None
         if outside:
@@ -370,6 +389,7 @@ class Decoder:
             self._decoder, self._missed = self._build("bposd"), 0.0
         if isinstance(decoder, str) and decoder == "certified" and self._missed > MISSED:
             self._decoder, self._missed = self._build(certified_search()), 0.0
+        self.reason = "; ".join(filter(None, (self.reason, self._split)))
 
         # what it promises, if it has a specification
         self.specified: Specified | None = outside or getattr(self._decoder, "specified", None)
@@ -516,14 +536,15 @@ class Decoder:
         names = {
             "pymatching": Matching.from_detector_error_model,
             "correlated": Correlated,
+            "correlated_by_basis": CorrelatedByBasis,
             "bposd": BpOsd,
             "separate_xz": SeparateXZ,
             "certified": CertifiedMatching,
         }
         if isinstance(decoder, str) and decoder not in names:
             raise ValueError(
-                f'unknown decoder "{decoder}": the names are "pymatching", "correlated", "bposd", '
-                '"separate_xz" and "certified"'
+                f'unknown decoder "{decoder}": the names are "pymatching", "correlated", '
+                '"correlated_by_basis", "bposd", "separate_xz" and "certified"'
             )
         automatic, wanted = decoder is None, isinstance(decoder, str) and decoder == "pymatching"
         if automatic or isinstance(decoder, str):
@@ -545,8 +566,10 @@ class Decoder:
             model, problem = self._error_model(wanted)
             if automatic and problem:
                 decoder, self.reason = BpOsd, problem
-            if decoder is Correlated and problem:
+            if decoder in (Correlated, CorrelatedByBasis) and problem:
                 raise ValueError(f"{problem}: {ADVICE[problem]}")
+            if getattr(decoder, "by_basis", False) and not problem:
+                self._model = model = self._parts(model)
             if decoder is CertifiedMatching and problem:
                 if exactly:
                     raise ValueError(f"{problem}: use scalerqec.decoders.search()")
@@ -565,6 +588,7 @@ class Decoder:
         ours = {
             Matching: "PyMatching",
             Correlated: "PyMatching with correlations",
+            CorrelatedByBasis: "PyMatching with correlations",
             BpOsd: "BP+OSD",
         }
         self.name: str = (
@@ -626,6 +650,52 @@ class Decoder:
             model = self._usual(model)
         self._model = model
         return model, problem
+
+    def _parts(self, model: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
+        """The model for matching in two passes. The parts of an error say which edges come
+        together, so they matter more than for one pass.
+
+        Stim splits some errors into two edges to the boundary although one edge joins both
+        detectors. Then the first pass makes a wrong explanation cheap (PyMatching issue 193,
+        arXiv:2610.26785). With parts of one basis this is rare. They are taken if there are two
+        bases, unless more single errors are decoded wrongly with them, which happens for some
+        codes of distance 3.
+        """
+        other = self._other_parts(model)
+        self._split = "the parts of errors are Stim's: this circuit has none of one basis"
+        if other is None:
+            return model
+        errors = _SingleErrors(model)
+        if errors.part(Correlated(other)) > errors.part(Correlated(model)):
+            self._split = "the parts of errors are Stim's: they correct more single errors here"
+            return model
+        self._split = "the parts of errors are those of one basis"
+        return other
+
+    def _other_parts(self, model: stim.DetectorErrorModel) -> stim.DetectorErrorModel | None:
+        """The model with parts of one basis, if there are two bases."""
+        circuit = self._source if isinstance(self._source, stim.Circuit) else None
+        return _by_basis(model, circuit, two=True)
+
+    @cached_property
+    def _better_by_basis(self) -> str:
+        """What parts of one basis would change for matching in two passes, if they are better."""
+        ours = isinstance(self._decoder, CertifiedCorrelated)
+        if self._model is None or not (ours or type(self._decoder) is Correlated) or self._split:
+            return ""
+        errors = _SingleErrors(self._model)
+        now = errors.wrong(self._decoder)
+        other = self._other_parts(self._model) if now.any() else None
+        if other is None:
+            return ""
+        then = errors.wrong(Correlated(other))
+        if errors.rates[then].sum() >= errors.rates[now].sum():
+            return ""
+        name = "decoders.two_passes(by_basis=True)" if ours else '"correlated_by_basis"'
+        return (
+            f"{self.name} decodes {(now & ~then).sum()} of {len(now):,} single errors wrongly "
+            f"that it corrects if their parts are of one basis: decoder={name}"
+        )
 
     def _usual(self, model: stim.DetectorErrorModel) -> stim.DetectorErrorModel:
         """The model without errors that no detector sees, which some decoders refuse, and with
@@ -749,36 +819,15 @@ class Decoder:
         """The part of the noise that are single errors which BP+OSD corrects and matching does not.
 
         With many of them, a color code or a code with flags does not seem to correct errors at all.
-        This is measured with weak noise, where one error is always more likely than two. So the
-        strength of the noise makes no difference.
         """
         if self._model is None or not isinstance(
             getattr(self._decoder, "matcher", self._decoder), Matching
         ):
             return 0.0
-        # not a slice: that of Stim 1.15 loses the tags
-        errors = ERROR.findall("\n".join(map(str, islice(self._model.flattened(), SINGLE))))
-        rates = np.array([float(p) for p, _ in errors])
-        if not rates.any():
-            return 0.0
-        rates *= 1e-4 / rates.max()
-        model = stim.DetectorErrorModel(
-            "\n".join(f"error({p}){targets}" for p, (_, targets) in zip(rates, errors))
-        )
-        det, obs = (
-            np.zeros((len(errors), model.num_detectors), bool),
-            np.zeros((len(errors), model.num_observables), bool),
-        )
-        for i, (_, targets) in enumerate(errors):
-            # it may occur in several parts of the error; twice is not at all
-            for target in targets.replace("^", "").split():
-                (det if target[0] == "D" else obs)[i, int(target[1:])] ^= True
-        wrong = lambda decoder: (
-            rates[(decoder.decode_batch(det) != obs).any(axis=1)].sum() / rates.sum()
-        )
         matching = Matching.from_detector_error_model if self._matching else Correlated
-        missed = wrong(matching(model))
-        return float(missed - wrong(BpOsd(model))) if missed else 0.0
+        errors = _SingleErrors(self._model)
+        missed = errors.part(matching(errors.weak))
+        return missed - errors.part(BpOsd(errors.weak)) if missed else 0.0
 
     @cached_property
     def warnings(self) -> tuple[str, ...]:
@@ -788,6 +837,7 @@ class Decoder:
         if self.specified and (some := [p.of for p in self.specified.promises if p.assumed]):
             said.append(f"it is ASSUMED, and not proved, that {self.name} keeps {listed(some)}")
         said += self._checks.empty.values() if self._checks else ()
+        said.append(self._better_by_basis)
         if self._missed > 1e-9:
             said.append(
                 f"{self.name} decodes single errors wrongly that BP+OSD corrects "
@@ -1202,16 +1252,97 @@ def _split(circuit: stim.Circuit, matching: bool = False) -> tuple[stim.Detector
     raise ValueError(_random_bit(circuit) or str(reason).splitlines()[0]) from reason
 
 
-def _by_basis(model: stim.DetectorErrorModel) -> stim.DetectorErrorModel | None:
+class _SingleErrors:
+    """The first `SINGLE` errors of a model, each one alone."""
+
+    def __init__(self, model: stim.DetectorErrorModel):
+        # not a slice: that of Stim 1.15 loses the tags
+        errors = ERROR.findall("\n".join(map(str, islice(model.flattened(), SINGLE))))
+        self.targets = [targets for _, targets in errors]
+        self.rates = np.array([float(p) for p, _ in errors])
+        self.det = np.zeros((len(errors), model.num_detectors), bool)
+        self.obs = np.zeros((len(errors), model.num_observables), bool)
+        for det, obs, targets in zip(self.det, self.obs, self.targets):
+            # it may occur in several parts of the error; twice is not at all
+            for target in targets.replace("^", "").split():
+                (det if target[0] == "D" else obs)[int(target[1:])] ^= True
+
+    @property
+    def weak(self) -> stim.DetectorErrorModel:
+        """A model with these errors and weak noise, where one error is always more likely than two.
+        So the strength of the noise makes no difference.
+        """
+        rates = self.rates * (1e-4 / (self.rates.max(initial=0) or 1))
+        lines = [f"error({p}){targets}" for p, targets in zip(rates, self.targets)]
+        # the last ones may occur in none of these errors
+        detectors, observables = self.det.shape[1], self.obs.shape[1]
+        lines += [f"detector D{detectors - 1}"] * (detectors > 0)
+        lines += [f"logical_observable L{observables - 1}"] * (observables > 0)
+        return stim.DetectorErrorModel("\n".join(lines))
+
+    def wrong(self, decoder: Any) -> np.ndarray:
+        """Which of them the decoder decodes wrongly."""
+        found: np.ndarray = (decoder.decode_batch(self.det) != self.obs).any(axis=1)
+        return found
+
+    def part(self, decoder: Any) -> float:
+        """The part of the noise that these are."""
+        return float(self.rates[self.wrong(decoder)].sum() / (self.rates.sum() or 1))
+
+
+def _pairs_in_one_basis(circuit: stim.Circuit) -> tuple[np.ndarray, np.ndarray]:
+    """All pairs of detectors that one Pauli error after an operation or one wrong result flips.
+
+    First those in one basis, then those in two: there, the two other Pauli errors at the same place
+    flip one of the detectors each, so the error is both of them at the same time. In a CSS code
+    this is a Y error in a corner. In the XY code it is a Z error.
+    """
+    probe = stim.Circuit()
+    for step in circuit.without_noise().flattened():
+        probe.append(step)
+        qubits = [t.qubit_value for t in step.targets_copy() if t.qubit_value is not None]
+        if qubits:
+            probe.append("DEPOLARIZE1", qubits, 0.1)
+    found = _engine.sensitivities(str(probe))
+    outputs = circuit.num_detectors + circuit.num_observables
+    x, z, results = (
+        csr_array((np.ones(len(bits), np.int8), bits, start), shape=(len(start) - 1, outputs))[
+            :, : circuit.num_detectors
+        ]
+        for bits, start in ((found[k + "_bits"], found[k + "_start"]) for k in ("x", "z", "rec"))
+    )
+    y = x + z
+    y.data %= 2
+    y.eliminate_zeros()
+    pairs: tuple[list[np.ndarray], list[np.ndarray]] = [], []
+    for flips, *others in ((x, y, z), (y, x, z), (z, x, y), (results,)):
+        two = np.diff(flips.indptr) == 2
+        both = np.full(len(two), len(others) > 0)
+        for other in others:
+            both &= np.diff(other.indptr) == 1
+        for found_pairs, these in zip(pairs, (two & ~both, two & both)):
+            found_pairs.append(flips.indices[flips.indptr[:-1][these][:, None] + [0, 1]])
+    return np.concatenate(pairs[0]), np.concatenate(pairs[1])
+
+
+def _by_basis(
+    model: stim.DetectorErrorModel, circuit: stim.Circuit | None = None, *, two: bool = False
+) -> stim.DetectorErrorModel | None:
     """The error model with all errors split into parts that flip at most two detectors and also
-    happen alone, or None if some errors have no such parts.
+    happen alone, or None if some errors have no such parts. With `two`, it is also None if the
+    circuit shows that the code does not have two bases.
 
     In a circuit, Stim sees which part of a Y error is X and which one is Z. In a model it does not,
     and many of its parts join detectors of both bases: matching then failed 1.4 times as often
     (surface codes d = 3 and 5, p = 0.001). Here a basis is what is connected by errors with two
-    detectors. Those that do the same as two smaller errors do not count: a Y error in a corner
-    flips one detector of each basis. The most likely parts are taken: 0 to 6 % fewer failures than
-    with Stim's parts of the circuit.
+    detectors, but not by a Y error in a corner, which flips one detector of each basis. The circuit
+    tells which errors are such ones (`_pairs_in_one_basis`). In a model they are those that do the
+    same as two smaller errors. The most likely parts are taken: 0 to 6 % fewer failures than with
+    Stim's parts of the circuit.
+
+    A surface code with a twist or a folded patch, as for a logical Y, does not have two bases, and
+    these parts fail 6 to 13 % more often than Stim's. Then an error of two bases has both detectors
+    in one. A model does not show which errors these are.
     """
     errors = by_detectors(model)
     small = {
@@ -1219,16 +1350,22 @@ def _by_basis(model: stim.DetectorErrorModel) -> stim.DetectorErrorModel | None:
         for detectors, known in errors.items()
         if 0 < len(detectors) <= 2
     }
-    pairs = [
-        (a, b)
-        for a, b in (d for d in small if len(d) == 2)
-        if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())}
-        >= small[a, b].keys()
-    ]
-    a, b = np.array(pairs, int).reshape(-1, 2).T
+    if circuit is None:
+        alone = [
+            (a, b)
+            for a, b in (d for d in small if len(d) == 2)
+            if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())}
+            >= small[a, b].keys()
+        ]
+        pairs = np.array(alone, int).reshape(-1, 2)
+        across = pairs[:0]
+    else:
+        pairs, across = _pairs_in_one_basis(circuit)
     basis = connected_components(
-        coo_array((np.ones(len(a)), (a, b)), [model.num_detectors] * 2), directed=False
+        coo_array((np.ones(len(pairs)), pairs.T), [model.num_detectors] * 2), directed=False
     )[1]
+    if two and (basis[across[:, 0]] == basis[across[:, 1]]).any():
+        return None
     small = {d: known for d, known in small.items() if basis[d[0]] == basis[d[-1]]}
 
     @cache

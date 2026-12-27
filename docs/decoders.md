@@ -91,7 +91,7 @@ flip more than two detectors, as in quantum LDPC codes and color codes, `decoder
 | [[72,12,6]] | 2 | 0.001 | 1.0 million | 4 ms |
 | [[72,12,6]] | 6 | 0.0005 | 1.7 million | 9 ms |
 
-`two_passes()` matches as `"correlated"` does. PyMatching does not tell its rules, so that these are the right ones is tested: for surface codes
+`two_passes()` matches as `"correlated"` does, and `two_passes(by_basis=True)` as `"correlated_by_basis"` ([the difference](automatic.md#which-decoder)). PyMatching does not tell its rules, so that these are the right ones is tested: for surface codes
 with distance 3 to 17 both decoders gave the same answer in 99.97 % of the shots or more. The others are ties.
 
 The program can also check the answers of *your own search*, if it returns the edges that it has found. An answer of minimum weight is

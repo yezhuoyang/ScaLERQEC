@@ -174,7 +174,7 @@ void bind_compile(py::module_& m) {
           "noise of a measurement), record (the measurement result concerned, or -1), outcome, and qubit_start and qubit_bits.");
     m.def("sensitivities", &sensitivities, py::arg("text"),
           "The output bits that an X or a Z error on each qubit of each noise location flips, those that a flip of each measurement "
-          "result flips, and the coins. For tests.");
+          "result flips, and the coins.");
 }
 
 }  // namespace scaler

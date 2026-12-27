@@ -236,6 +236,7 @@ All three return a `CheckMatrices`: `code.hx`, `code.hz`, `code.schedule`, and `
 | nothing | the decoder that suits the circuit: PyMatching, with correlations if there are heralds of erasures, or else BP+OSD (see below) | all |
 | `"pymatching"` | minimum-weight matching | surface, toric and repetition codes |
 | `"correlated"` | PyMatching in two passes. Fewer failures, three times slower | the same |
+| `"correlated_by_basis"` | the same with better parts of errors: often fewer failures again, but not the numbers of sinter ([the difference](automatic.md#which-decoder)) | the same |
 | `"bposd"` | the BP+OSD of this package: belief propagation, then ordered statistics | all |
 | `"certified"` | minimum-weight matching in which a proved program checks every answer ([decoders.md](decoders.md)). 2 to 10 times slower than PyMatching, and more where over a hundred detectors fire in a shot. Where matching does not suit the circuit, an exact search, only for few qubits and little noise | all; those without matching need `pip install "scalerqec[search]"` |
 | a decoder of `scalerqec.decoders`, or one in the language for decoders | it says what it promises, and how this is known ([decoders.md](decoders.md)) | what the decoder can do |

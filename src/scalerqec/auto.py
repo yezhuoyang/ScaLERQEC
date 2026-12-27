@@ -271,7 +271,7 @@ class Answer(Estimate):
     plan: tuple[Candidate, ...] = ()  # all methods that were considered
     noise: str = ""  # what was simulated
     decoder: str = ""
-    decoder_reason: str = ""  # why it is not PyMatching, if nobody asked for another decoder
+    decoder_reason: str = ""  # why this one, or how it splits errors
     unscaled: str = ""  # noise that is the same at all scales
     # the detectors, observables and conditions that discard a shot
     postselect: tuple[int | str | Discard, ...] = ()
