@@ -112,6 +112,9 @@ class PathSampler {
     // Shots first .. first + shots - 1 of the stream `seed`. Every one depends only on the seed and its own number.
     class Run {
       public:
+        // What is written down about shots with given faults: nothing but their end; how many faults of each kind their path has
+        // passed; also all pieces on it, and what happened there.
+        enum Trace : uint8_t { kNothing, kPassed, kRoute };
         Run(uint64_t seed, uint64_t first, uint64_t shots, double scale = 1);  // with all rates times `scale`
         // One shot for every seed, with given faults: shot i has the next counts[i] of the `events`, in this order. Event e is the
         // fault number e - starts[k] of the kind k for which starts[k] <= e < starts[k + 1]. It does nothing on a path without so
@@ -119,7 +122,7 @@ class PathSampler {
         // times their rates. The first 64 coins of a shot are the bits of its seed, from the lowest on. So 2^n seeds have all
         // outcomes of n coins.
         Run(std::span<const uint64_t> seeds, std::span<const uint32_t> counts, std::span<const uint32_t> events,
-            std::span<const uint64_t> starts, double scale = 1, bool trace = false);
+            std::span<const uint64_t> starts, double scale = 1, Trace trace = kNothing);
         // Plays all shots until each has ended or waits.
         void go_on(const PathSampler& sampler, unsigned threads);
         std::vector<Question> questions(const PathSampler& sampler) const;
@@ -127,14 +130,13 @@ class PathSampler {
         const std::vector<uint64_t>& visits() const { return visits_; }  // of each piece
         const std::map<std::pair<size_t, Row>, Path>& paths() const { return paths_; }  // by the number of answers and their bits
         // Only if faults are given: how each shot has ended, how many coins it has used, and whether faults without a given number
-        // could happen. With `trace`, also how many faults of each kind its path has passed, and for each event the piece and the
-        // column there, or kNone.
+        // could happen. The route of a shot has three things for each piece: its number, how many faults have happened in it, and for
+        // each of these its column in the table that `define` got, and its place in `events`, or kNone if it happened by chance.
         struct Each {
             std::vector<uint8_t> ends, clean, late;
             std::vector<uint32_t> coins;
             std::vector<uint64_t> observables, values;
-            std::vector<std::vector<uint32_t>> passed;
-            std::vector<uint32_t> pieces, columns;
+            std::vector<std::vector<uint32_t>> passed, route;
         };
         const Each& each() const { return each_; }
 
@@ -154,6 +156,7 @@ class PathSampler {
             size_t recorded = 0, answered = 0;  // bits
             uint64_t event = 0, last = 0;       // of the given faults, those from `event` to before `last`
             std::vector<uint32_t> passed;       // faults of each kind on the path until now
+            std::vector<uint32_t> route;
             uint32_t coins = 0;                 // used until now
             bool late = false;                  // whether there were faults that cannot be given
         };
@@ -161,7 +164,8 @@ class PathSampler {
         uint64_t seed_ = 0, next_ = 0, last_;
         double mean_;  // distance between two faults, in units of 1 / rate
         // if faults are given: the seeds, where the events of each shot begin, all events, how many faults of each kind can be given
-        bool given_ = false, trace_ = false;
+        bool given_ = false;
+        Trace trace_ = kNothing;
         std::vector<uint64_t> seeds_, begins_, limits_;
         std::vector<Fault> faults_;
         Each each_;
@@ -181,6 +185,7 @@ class PathSampler {
         uint32_t coin_count = 0;
         Row constant;
         BitSets columns;            // of the faults, sorted by kind
+        std::vector<uint32_t> numbers;  // of these columns in the table
         struct Same {
             uint32_t kind, first, count;
         };

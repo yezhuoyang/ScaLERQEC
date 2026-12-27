@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 
@@ -29,6 +29,10 @@ from ..rare.strata import TooLittleTime
 from .exact import PathSum
 from .fast import DISCARDED, FAILED, LIMIT, MOST_KEPT, WRONG, Counting
 from .program import Decodes, Dynamic
+
+if TYPE_CHECKING:
+    from ..auto import Answer
+    from .diagnosis import ProgramDiagnosis
 
 NONE = np.zeros(0, np.uint32)
 USUAL, LOUD = 1 << 16, 1 << 14  # shots that tell how many places paths have
@@ -169,7 +173,7 @@ class ProgramExperiment(Experiment):
         """
         seeds = np.arange(shots, dtype=np.uint64) + np.uint64(seed << 32)
         counts = np.zeros(shots, np.uint32)
-        run, _ = self._play(NONE, counts, seeds, scale, trace=True, judged=False)
+        run, _ = self._play(NONE, counts, seeds, scale, passed=True, judged=False)
         self.kinds = self.counting.sampler.engine.kinds
         self._discards |= any(how.startswith("discard") for how, *_ in run.outcomes)
         self.coins = max(self.coins, int(run.extent[0].max()))
@@ -182,13 +186,14 @@ class ProgramExperiment(Experiment):
         seeds: np.ndarray,
         scale: float = 1.0,
         *,
-        trace: bool = False,
+        passed: bool = False,
+        route: bool = False,
         judged: bool = True,
     ) -> tuple[_engine.PathRun, np.ndarray]:
         """Plays shots with these faults. Returns the run, and how they end, if they shall be
         `judged`.
         """
-        run = _engine.PathRun.given(seeds, counts, events, self.starts, scale, trace)
+        run = _engine.PathRun.given(seeds, counts, events, self.starts, scale, passed, route)
         try:
             if judged:
                 return run, self.counting.ends(run, self.threads)
@@ -197,7 +202,7 @@ class ProgramExperiment(Experiment):
             self.counting._put_inside()
             for rate, grouped in self.kinds:  # the places keep their numbers
                 self.counting.sampler.engine.kind(rate, grouped)
-        return self._play(events, counts, seeds, scale, trace=trace, judged=judged)
+        return self._play(events, counts, seeds, scale, passed=passed, route=route, judged=judged)
 
     # What the methods ask for
 
@@ -309,6 +314,12 @@ class ProgramExperiment(Experiment):
         self.decoder.count(shots, start)
         self.failed.update({True: found.limit, False: found.failed + found.wrong - found.limit})
         return found
+
+    def examine(self, answer: Answer, seconds: float, seed: int) -> ProgramDiagnosis:
+        """Why it fails, for `scalerqec.diagnose`."""
+        from .diagnosis import examine
+
+        return examine(self, answer, seconds, seed)
 
     @property
     def remarks(self) -> tuple[str, ...]:

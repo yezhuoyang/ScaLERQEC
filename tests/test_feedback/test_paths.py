@@ -76,9 +76,7 @@ def test_detectors_like_those_written_by_hand(task, distance, rounds):
     assert one.run(20_000, 1).ler == other.run(20_000, 1).ler
     assert sorted(sums(other.judge(()).circuit)) == sorted(sums(circuit))
     number = circuit.num_detectors
-    assert other.decoding == (
-        f"a decoder of its own for each of 1 paths, with {number} to {number} detectors"
-    )
+    assert other.decoding == f"one decoder, with {number} detectors"
 
 
 def test_random_programs_have_the_exact_rate():
@@ -144,8 +142,8 @@ def test_no_detectors_on_a_path():
     assert shots.ler == pytest.approx(0.125 + 0.005, abs=0.02)
     none = next(shots for shots, detectors in counting.paths.values() if not detectors)
     assert counting.decoding == (
-        "a decoder of its own for each of 1 paths, with 1 to 1 detectors; 1 paths "
-        f"({none} shots) have no detectors, so there an observable counts as it is"
+        f"one decoder, with 1 detector; 1 path ({none} shots) without detectors, where an observable "
+        "counts as it is"
     )
 
 
@@ -399,10 +397,7 @@ def test_a_decoder_in_the_loop():
             assert scipy.stats.binomtest(shots.wrong, 200_000, exact.ler).pvalue > 1e-3
         one_by_one = run(f, 2000, None, Likely, seed=1)
         assert scipy.stats.binomtest(one_by_one.wrong, 2000, exact.ler).pvalue > 1e-3
-    assert counting.decoding == (
-        "the program asks a decoder (1 places); a decoder of its own for each of 1 paths, with 6 to 6 "
-        "detectors"
-    )
+    assert counting.decoding == ("1 decoder in the program; one decoder, with 6 detectors")
 
 
 def test_a_wrong_decision_stays_wrong():
@@ -447,7 +442,7 @@ def test_a_decoder_on_a_rare_path():
     shots = counting.run(100_000, 5)
     assert shots.failed == pytest.approx(50, abs=30)
     assert counting.inside is not None
-    assert counting.decoding.startswith("the program asks a decoder (1 places)")
+    assert counting.decoding.startswith("1 decoder in the program; ")
 
 
 def test_decode_without_a_syndrome():

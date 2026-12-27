@@ -60,12 +60,13 @@ void bind_paths(py::module_& m) {
         .def_static(
             "given",
             [](const Array<uint64_t>& seeds, const Array<uint32_t>& counts, const Array<uint32_t>& events, const Array<uint64_t>& starts,
-               double scale, bool trace) {
+               double scale, bool passed, bool route) {
+                const auto trace = route ? PathSampler::Run::kRoute : passed ? PathSampler::Run::kPassed : PathSampler::Run::kNothing;
                 return PathSampler::Run(to_span(seeds), to_span(counts), to_span(events), to_span(starts), scale, trace);
             },
-            "seeds"_a, "counts"_a, "events"_a, "starts"_a, "scale"_a = 1.0, "trace"_a = false,
+            "seeds"_a, "counts"_a, "events"_a, "starts"_a, "scale"_a = 1.0, "passed"_a = false, "route"_a = false,
             "One shot for every seed, with given faults: the next counts[i] of the events. The faults of kind k on the path have the numbers "
-            "from starts[k] on. Those that do not fit below starts[k + 1] happen by chance.")
+            "from starts[k] on. Those that do not fit below starts[k + 1] happen by chance. `passed` and `route` say what to write down.")
         .def("go_on", &PathSampler::Run::go_on, "sampler"_a, "threads"_a = 0, py::call_guard<py::gil_scoped_release>(),
              "Plays every shot until it has ended, or until the sampler does not know how it goes on.")
         .def(
@@ -109,9 +110,26 @@ void bind_paths(py::module_& m) {
                 }
                 return to_numpy(all, {static_cast<py::ssize_t>(run.each().passed.size()), static_cast<py::ssize_t>(kinds)});
             },
-            "With `trace`: how many faults of each kind there are on the path of each shot.")
-        .def_property_readonly("places", [](const PathSampler::Run& run) { return py::make_tuple(to_numpy(run.each().pieces), to_numpy(run.each().columns)); },
-                               "With `trace`: the piece in which every event has happened, and its column there, or 2^32 - 1 twice.")
+            "If it was asked for: how many faults of each kind there are on the path of each shot.")
+        .def_property_readonly(
+            "route",
+            [](const PathSampler::Run& run) {
+                std::vector<uint64_t> shots{0}, steps{0};
+                std::vector<uint32_t> pieces, columns, events;
+                for (const auto& row : run.each().route) {
+                    for (size_t i = 0; i < row.size();) {
+                        pieces.push_back(row[i]);
+                        const size_t end = i + 2 + 2 * size_t{row[i + 1]};
+                        for (i += 2; i < end; i += 2) columns.push_back(row[i]), events.push_back(row[i + 1]);
+                        steps.push_back(columns.size());
+                    }
+                    shots.push_back(pieces.size());
+                }
+                return py::make_tuple(to_numpy(shots), to_numpy(pieces), to_numpy(steps), to_numpy(columns), to_numpy(events));
+            },
+            "If it was asked for, the way of every shot: (shots, pieces, steps, columns, events). Shot i has passed pieces[shots[i] : shots[i + "
+            "1]]. In step j, one of these pieces, the faults steps[j] : steps[j + 1] have happened. Each has its column in the table of the "
+            "piece, and its number among the given events, or 2^32 - 1 if it happened by chance.")
         .def_property_readonly("visits", [](const PathSampler::Run& run) { return to_numpy(run.visits()); },
                                "How often shots have come to each piece.")
         .def_property_readonly(

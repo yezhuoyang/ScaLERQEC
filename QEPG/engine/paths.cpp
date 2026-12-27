@@ -165,6 +165,7 @@ void PathSampler::define(uint32_t number, const Piece& piece, const FaultTable& 
         if (p.same.empty() || p.same.back().kind != kind) p.same.push_back({kind, static_cast<uint32_t>(p.group.size()), 0});
         p.same.back().count++;
         copy(p.columns, c);
+        p.numbers.push_back(c);
         p.until.push_back(rate += table.rate[c]);
         p.group.push_back(table.group[c]);
     }
@@ -222,16 +223,21 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
         p.coins.add(part.coins.data(), row.data());
     }
     part.hits.clear();
-    const auto happens = [&](uint32_t column, bool in_order) {
+    const bool route = run.trace_ == Run::kRoute;
+    const size_t happened = shot.route.size() + 1;  // where the number of faults is
+    if (route) shot.route.insert(shot.route.end(), {shot.piece, 0});
+    // `event` is the place in the list if the fault is given, or kNone
+    const auto happens = [&](uint32_t column, uint32_t event) {
         const uint32_t group = p.group[column];
         shot.clean = false;
+        if (route) shot.route[happened]++, shot.route.insert(shot.route.end(), {p.numbers[column], event});
         if (group) {
             // Only the first event of a group counts. By chance they come in the order of their columns, and any of them can have
             // been the first one.
             const auto hit = std::find_if(part.hits.begin(), part.hits.end(), [&](const auto& h) { return h.group == group; });
             if (hit != part.hits.end()) {
                 hit->events++;
-                if (in_order || static_cast<double>(next_word(shot.random) >> 11) * 0x1p-53 * hit->events >= 1) return;
+                if (event != kNone || static_cast<double>(next_word(shot.random) >> 11) * 0x1p-53 * hit->events >= 1) return;
                 flip(row, p.columns, std::exchange(hit->column, column));
             } else {
                 part.hits.push_back({group, column, 1});
@@ -248,8 +254,7 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
                 // a smaller number has been passed already, and gives a large difference here
                 const uint32_t place = fault.number - shot.passed[s.kind];
                 if (fault.kind != s.kind || fault.number < shot.passed[s.kind] || place >= s.count) continue;
-                happens(s.first + place, true);
-                if (run.trace_) run.each_.pieces[e] = shot.piece, run.each_.columns[e] = s.first + place;
+                happens(s.first + place, static_cast<uint32_t>(e));
             }
         }
         for (const auto& s : p.same) {
@@ -257,7 +262,7 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
             const uint64_t beyond = end - std::clamp<uint64_t>(limit, shot.passed[s.kind], end);
             const double one = kinds_[s.kind].rate, rate = one * static_cast<double>(beyond);
             for (; at < rate; at += run.mean_ * distance(shot.random))
-                happens(s.first + s.count - static_cast<uint32_t>(beyond - std::min<uint64_t>(beyond - 1, static_cast<uint64_t>(at / one))), false);
+                happens(s.first + s.count - static_cast<uint32_t>(beyond - std::min<uint64_t>(beyond - 1, static_cast<uint64_t>(at / one))), kNone);
             at -= rate;
             shot.late |= beyond > 0;
             shot.passed[s.kind] = static_cast<uint32_t>(end);
@@ -266,7 +271,7 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
     } else {
         const double rate = p.until.empty() ? 0 : p.until.back();
         for (; at < rate; at += run.mean_ * distance(shot.random))
-            happens(static_cast<uint32_t>(std::upper_bound(p.until.begin(), p.until.end(), at) - p.until.begin()), false);
+            happens(static_cast<uint32_t>(std::upper_bound(p.until.begin(), p.until.end(), at) - p.until.begin()), kNone);
         shot.quiet = at - rate;
     }
     shot.clean &= !p.loud;
@@ -338,6 +343,7 @@ void PathSampler::follow(Run::Shot& shot, Run::Part& part) const {
                 each.observables[shot.number] = shot.observables, each.values[shot.number] = shot.values;
                 each.coins[shot.number] = shot.coins, each.late[shot.number] = shot.late;
                 if (part.run->trace_) each.passed[shot.number] = std::move(shot.passed);
+                if (part.run->trace_ == Run::kRoute) each.route[shot.number] = std::move(shot.route);
             }
             if (!keep_ || p.end != Piece::kReturn) return;
             Path& path = part.paths[{shot.answered, shot.answers}];
@@ -359,7 +365,7 @@ PathSampler::Run::Run(uint64_t seed, uint64_t first, uint64_t shots, double scal
 }
 
 PathSampler::Run::Run(std::span<const uint64_t> seeds, std::span<const uint32_t> counts, std::span<const uint32_t> events,
-                      std::span<const uint64_t> starts, double scale, bool trace)
+                      std::span<const uint64_t> starts, double scale, Trace trace)
     : Run(0, 0, seeds.size(), scale) {
     given_ = true, trace_ = trace;
     seeds_.assign(seeds.begin(), seeds.end());
@@ -376,7 +382,8 @@ PathSampler::Run::Run(std::span<const uint64_t> seeds, std::span<const uint32_t>
     }
     each_.ends.resize(last_), each_.clean.resize(last_), each_.observables.resize(last_), each_.values.resize(last_);
     each_.coins.resize(last_), each_.late.resize(last_);
-    if (trace) each_.passed.resize(last_), each_.pieces.assign(events.size(), kNone), each_.columns.assign(events.size(), kNone);
+    if (trace) each_.passed.resize(last_);
+    if (trace == kRoute) each_.route.resize(last_);
 }
 
 void PathSampler::Run::go_on(const PathSampler& sampler, unsigned threads) {

@@ -88,6 +88,20 @@ class Verdict:
             return self.judge.flipped(bits)
         return self.judge.wrong(bits, np.full(len(bits), self.clean), may_guess=True)
 
+    def missed(self, flips: list[int]) -> list[bool]:
+        """In which shots the decoder is wrong in the middle. An integer says what the faults of a shot
+        have flipped: a bit for each detector, and then the value that the decoder is asked for.
+        """
+        size = len(self.judge.detectors)
+        truth = [f >> size & 1 for f in flips]
+        if self.judge.told is not None:
+            return [False] * len(flips)
+        if not self.judge.decoder:
+            return [bool(x) for x in truth]
+        rows = b"".join((f & (1 << size) - 1).to_bytes((size + 7) // 8, "little") for f in flips)
+        said = self.judge.decoder(np.frombuffer(rows, np.uint8).reshape(len(flips), -1))
+        return [bool(x & 1) != bool(y) for x, y in zip(said[:, 0].tolist(), truth)]
+
     def __reduce__(self) -> Any:
         raise TypeError("a decoder of a path is not copied")
 

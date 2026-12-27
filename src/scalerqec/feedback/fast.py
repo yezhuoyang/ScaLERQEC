@@ -49,6 +49,20 @@ MANY = 3000  # paths with a decoder: more of them in one run are worth a warning
 IDEAL = 2048  # shots without noise that tell the right values of the observables
 
 
+class Written(NamedTuple):
+    """The circuit that tells the engine what a piece does."""
+
+    text: str
+    begins: tuple[int, ...]  # how many lines are before each step of the node
+    given: int  # bits that come from the node before, without the signs
+    after: State  # the generators at the end
+    carried: int  # bits that go on, with the signs
+    key: int  # bits that are asked for
+    observables: tuple[int, ...]
+    recorded: int
+    constant: list[int]
+
+
 class State(NamedTuple):
     """What the generators of a state are, without their signs."""
 
@@ -181,8 +195,8 @@ class Sampler:
             self.texts[id(circuit)] = str(circuit.without_noise() if self.ideal else circuit)
         return self.texts[id(circuit)]
 
-    def _define(self, number: int) -> None:
-        """Tells the engine what a node does with a state."""
+    def written(self, number: int) -> Written:
+        """What a node does with a state, as a circuit."""
         node, state = self.pieces[number]
         piece = self.reading.expand(node)
         given, slots = brought(node)
@@ -203,7 +217,11 @@ class Sampler:
         if given:
             lines.insert(0, "MPAD(0.25)" + " 0" * given)
         observables: dict[int, tuple[int, bool]] = {}
+        begins: list[int] = []
+        counted = height = 0  # the lines of the first `counted` parts
         for step in piece.steps:
+            height += sum(part.count("\n") + 1 for part in lines[counted:])
+            begins, counted = [*begins, height], len(lines)
             self.marked |= step.kind in FOR_DECODERS
             what, form = step.what, results(step.form)
             if step.kind == "text":
@@ -244,7 +262,15 @@ class Sampler:
             lines.append(f"OBSERVABLE_INCLUDE({i}) {paulis}")
             constant += [i] * (g.sign == -1)
         lines += [included(bit, f) for bit, f, _ in outputs if f]
-        table, sites = _engine.compile_sites("\n".join(lines))
+        ends = after, size, len(key), tuple(observables), kept, constant
+        return Written("\n".join(lines), tuple(begins), given, *ends)
+
+    def _define(self, number: int) -> None:
+        """Tells the engine what a node does with a state."""
+        (node, state), w = self.pieces[number], self.written(number)
+        given, after = w.given, w.after
+        assert node.piece is not None
+        table, sites = _engine.compile_sites(w.text)
         inputs = np.full(state.qubits + given, 0xFFFFFFFF, np.uint32)
         atom, measured = sites["atom"], sites["record"]
         for column in np.flatnonzero((0 <= atom) & (atom < state.qubits)).tolist():
@@ -255,13 +281,13 @@ class Sampler:
             number,
             table,
             inputs,
-            np.array(constant, np.uint32),
+            np.array(w.constant, np.uint32),
             signs=after.qubits,
-            carried=size,
-            key=len(key),
-            observables=sum(1 << k for k in observables),
-            outputs=piece.outputs,
-            recorded=kept,
+            carried=w.carried,
+            key=w.key,
+            observables=sum(1 << k for k in w.observables),
+            outputs=node.piece.outputs,
+            recorded=w.recorded,
             loud=len(table.constant) > 0,
             **self._end(node, after),
         )
@@ -311,9 +337,12 @@ class Counting:
         self.paths: dict[bytes, tuple[int, int]] = {}  # the shots and detectors of each path
         self.seconds = 0.0  # for making decoders
         self.inside: Judges | None = None  # the decoders, if the program asks them itself
+        asks = False
         try:
             self.right, self.decodes = self._ideal(self.reading)
         except Decodes:
+            asks = True
+        if asks:
             self._put_inside()
         else:
             self.sampler = Sampler(self.reading, keep=self.decodes)
@@ -457,25 +486,32 @@ class Counting:
     @property
     def decoding(self) -> str:
         """What was done with the shots until now, for the report."""
-        text = shots = ""
+        parts, shots = [], ""
         if self.inside:
             ends = [v for v in self.inside.found.values() if not v.middle]
             detectors = [len(v.judge.detectors) for v in ends]
-            text = f"the program asks a decoder ({len(self.inside.found) - len(ends)} places); "
+            parts.append(f"{_many(len(self.inside.found) - len(ends), 'decoder')} in the program")
         elif self.decodes:
             detectors = [n for _, n in self.paths.values()]
-            shots = f" ({sum(shots for shots, n in self.paths.values() if not n)} shots)"
+            shots = f" ({_many(sum(shots for shots, n in self.paths.values() if not n), 'shot')})"
         else:
             return "no decoder: the program corrects itself"
         found = sorted(n for n in detectors if n)
-        text += f"a decoder of its own for each of {len(found)} paths"
         if found:
-            text += f", with {found[0]} to {found[-1]} detectors"
-        if alone := len(detectors) - len(found):
-            text += (
-                f"; {alone} paths{shots} have no detectors, so there an observable counts as it is"
+            least = f"{found[0]} to " if found[0] < found[-1] else ""
+            each = f"a decoder of its own for each of {len(found)} paths"
+            parts.append(
+                f"{each if len(found) > 1 else 'one decoder'}, with {least}{_many(found[-1], 'detector')}"
             )
-        return text
+        if alone := len(detectors) - len(found):
+            parts.append(
+                f"{_many(alone, 'path')}{shots} without detectors, where an observable counts as it is"
+            )
+        return "; ".join(parts)
+
+
+def _many(number: int, what: str) -> str:
+    return f"{number} {what}{'s' * (number != 1)}"
 
 
 def values(there: int, ones: int) -> dict[int, int]:

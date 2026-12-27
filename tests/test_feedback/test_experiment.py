@@ -31,7 +31,7 @@ def given(f, seed, shots=100_000):
     rng, sampler = np.random.default_rng(seed), Sampler(Reading(f))
     seeds = rng.integers(0, 2**64, shots, np.uint64)
     few = seeds[:5000], np.zeros(5000, np.uint32), NONE, [0]
-    passed = sampler.play(_engine.PathRun.given(*few, trace=True)).passed
+    passed = sampler.play(_engine.PathRun.given(*few, passed=True)).passed
     most = [int(rng.integers(0, n + 3)) for n in passed.max(axis=0, initial=0)]
     rates = np.repeat([rate for rate, _ in sampler.engine.kinds[: len(most)]], most)
     counts = rng.poisson(rates.sum(), shots)
