@@ -82,6 +82,28 @@ What this means in numbers: in a surface code with d = 5, 5 rounds and p = 0.001
 weigh up to 527. So the promise covers every single edge, and sets of up to three likely ones. With equal weights it covers every two edges.
 Many heavier errors are corrected, too, but the promise does not say which ones. It is not a logical error rate.
 
+Should you choose equal weights, to be certain of every (d − 1)/2 edges? If you want a low logical error rate, no: for the circuit above they
+double it.
+
+| Weights | Certainly corrected | Logical error rate, with its 95 % interval |
+| --- | --- | --- |
+| from the probabilities | every single edge, and up to three likely ones | 1.39 · 10⁻⁴ [1.33, 1.48] |
+| all equal | every two edges | 2.83 · 10⁻⁴ [2.75, 2.95] |
+
+If you need the certain number, for example because the probabilities are not known, this is how to get it:
+
+```python
+from scalerqec.decoder_language import WrittenProgram
+
+def equal(model):
+    g = Graph.of(model)
+    edges = [(ends, flips, 1) for ends, flips, _ in g.edges]
+    return WrittenProgram(decoders.union_find(), Graph(g.detectors, g.observables, edges))
+
+print(Decoder(circuit, equal).review)                                   # g.distance is 3 now
+print(logical_error_rate(circuit, decoder=equal))
+```
+
 Why it is true: think of each edge as shorter by what the clusters have filled of it. In a turn the edges around every odd cluster become
 shorter by the same length. An odd number of errors goes out of such a cluster, so for each odd cluster the errors together become shorter by
 at least this length. A set of edges that flips an observable and no detector can be chosen so that it goes into each cluster and out of it at
