@@ -25,7 +25,12 @@ scalerqec ler "surface_code(3)" --rounds 3 --noise SD6 --p 0.001
 |-------|-----|
 | `pip install "scalerqec[ldpc]"` | the decoders of the packages `ldpc` and `stimbposd`, to compare with the BP+OSD that is built in |
 | `pip install "scalerqec[qiskit]"` | export to Qiskit |
+| `pip install "scalerqec[search]"` | the decoder [`decoders.search()`](decoders.md#a-program-that-checks-each-answer), an exact search for errors that flip more than two detectors |
 | `pip install "scalerqec[mcp]"` | the MCP server for AI agents (Python 3.11 or newer) |
+
+The proofs of decoders come with a record, so nothing more is needed to use them. To check them on your computer, or to prove a decoder of your
+own, install [Lean 4](https://lean-lang.org/install) and call `scalerqec lean`. It says what is there, what is missing and how large it is, and it
+downloads nothing.
 
 ## From source
 

@@ -47,6 +47,7 @@ from .. import qepg
 from ..decoding import Decoder
 from ..Monte.monteLER import with_noise
 from ..QEC.noisemodel import said
+from ..rare.estimate import doubts
 from ..sampling import CircuitLike, circuit_text, clifford_circuit
 
 if TYPE_CHECKING:
@@ -76,9 +77,9 @@ class SymbolicLERcalc:
         error_rate: The ``pvalue`` for calls of :meth:`calculate_LER_from_file` without one. 0 means
             the noise that is written in the file.
         decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD; the printed line
-            names it. Or one of the names "pymatching", "correlated" and "bposd", a function that
-            builds a decoder from a stim.DetectorErrorModel, a sinter.Decoder, or an object with
-            ``decode_batch``; see :class:`scalerqec.decoding.Decoder`.
+            names it. Or one of the names "pymatching", "correlated", "bposd" and "certified", a
+            function that builds a decoder from a stim.DetectorErrorModel, a sinter.Decoder, or an
+            object with ``decode_batch``; see :class:`scalerqec.decoding.Decoder`.
     """
 
     def __init__(self, error_rate: float = 0, decoder: Any = None) -> None:
@@ -138,6 +139,8 @@ class SymbolicLERcalc:
             f"Exact LER = {ler:.10g} for {noise}: {len(case.channels)} noise channels, "
             f"{len(case.seen)} detectors in use, decoder {case.decoder.name}"
         )
+        for warning in case.warnings:
+            print(f"  warning: {warning}")
         return ler
 
     @property
@@ -240,6 +243,7 @@ class _Case:
             )
             channel[pattern] = channel.get(pattern, 0.0) + p
         self.channels = list(channels.values())
+        self.warnings: tuple[str, ...] = ()  # after `ler`
 
     def ler(self) -> float:
         """The logical error rate, by the recursion at the top of this module.
@@ -253,7 +257,13 @@ class _Case:
             table = quiet * table + sum(
                 p * table[index ^ pattern] for pattern, p in channel.items()
             )
-        return float(table[self._wrong(table > 0)].sum())
+        wrong = self._wrong(table > 0)
+        each = table.reshape(-1, len(self._silent)).sum(axis=0)  # of every syndrome
+        which = f"of the {np.count_nonzero(each):,} syndromes that can occur"
+        self.warnings = doubts(
+            self.decoder, self._marks, which, f"probability {each[self._silent].sum():.2g}"
+        )
+        return float(table[wrong].sum())
 
     @cached_property
     def counts(self) -> tuple[int, list[int]]:
@@ -343,15 +353,21 @@ class _Case:
         For others the answer means nothing.
         """
         size, observables = 1 << len(self.seen), self.decoder.num_observables
-        predicted = np.zeros(size, np.int64)
+        predicted, self._silent = np.zeros(size, np.int64), np.zeros(size, bool)
         # PyMatching refuses some impossible ones
         syndromes = np.flatnonzero(possible.reshape(-1, size).any(axis=0))
+        self._marks: Counter[str] = Counter()
         for block in np.array_split(syndromes, len(syndromes) // self.decoder.batch + 1):
             det = np.zeros((len(block), self.decoder.num_detectors), np.uint8)
             det[:, self.seen] = block[:, None] >> np.arange(len(self.seen)) & 1
-            answer = self.decoder(np.packbits(det, axis=1, bitorder="little"))
-            answer = np.unpackbits(answer, axis=1, count=observables, bitorder="little")
+            packed = np.packbits(det, axis=1, bitorder="little")
+            answer = np.unpackbits(
+                self.decoder(packed), axis=1, count=observables, bitorder="little"
+            )
             predicted[block] = answer @ (1 << np.arange(observables))
+            self._silent[block] = self.decoder.silent(packed)
+            self._marks.update(self.decoder.marks(packed))
+        predicted[self._silent] = -1  # no answer is wrong
         pattern = np.arange(len(possible))
         wrong: np.ndarray = predicted[pattern % size] != pattern // size
         return wrong

@@ -1,0 +1,130 @@
+names p = x0, left = x1, h = x2, c = x3, top = x4, odd = x5, i = x6, v = x7, z = x8, e = x9, j = x10, r = x11, y = x12, lo = x13, hi = x14, obs = x15, n = x16, fired = x17, height = x18, table = x19, lists = x20, x = x21, count = x22, base = x21, here = x3, many = x4, low = x5 ;
+
+-- Write the syndrome into the table.
+def mark ≔ {
+  while i { mem[fired + mem[p]] ← 1 ; p ← p + 1 ; i ← i - 1 }
+}
+
+-- The heights of one hill: each detector once, at most as high as the top, and exactly so if it
+-- fired.
+def raise ≔ {
+  i ← c ;
+  while i {
+    v ← mem[p] ; z ← mem[p + 1] ;
+    require v < n ; require z ; require top ≥ z ; require mem[height + v] = 0 ;
+    y ← mem[fired + v] ; require (y = 0) | (z = top) ; odd ← odd ⊕ y ;
+    mem[height + v] ← z ; p ← p + 2 ; i ← i - 1
+  }
+}
+
+-- Along each edge from a detector with the height z to a lower one, take the difference from
+-- what is left of the weight.
+def around ≔ {
+  while j {
+    y ← mem[height + mem[e]] ;
+    if y < z {
+      y ← z - y ; r ← mem[e + 1] ; x ← mem[r] ;
+      require x ≥ y ; mem[r] ← x - y
+    } ;
+    e ← e + 2 ; j ← j - 1
+  }
+}
+
+-- Do this for all detectors of the hill.
+def slopes ≔ {
+  p ← p - (c + c) ; i ← c ;
+  while i {
+    v ← mem[p] ; z ← mem[height + v] ;
+    e ← mem[lists + (v + v)] ; j ← mem[lists + (v + v) + 1] ; around ;
+    p ← p + 2 ; i ← i - 1
+  }
+}
+
+-- Clear the heights.
+def lower ≔ {
+  p ← p - (c + c) ; i ← c ; while i { mem[height + mem[p]] ← 0 ; p ← p + 2 ; i ← i - 1 }
+}
+
+-- All hills. The sum of their tops is hi * 2^32 + lo.
+def hills ≔ {
+  while h {
+    require 1 < left ; c ← mem[p] ; top ← mem[p + 1] ; p ← p + 2 ; left ← left - 2 ;
+    require (left >> 1) ≥ c ; left ← left - (c + c) ;
+    odd ← 0 ; raise ; require odd ; slopes ; lower ;
+    lo ← lo + top ; hi ← hi + (lo < top) ; h ← h - 1
+  }
+}
+
+-- Turn the detector v.
+def flip ≔ {
+  y ← mem[fired + v] ; z ← y ⊕ 1 ; mem[fired + v] ← z ; count ← (count + z) - y
+}
+
+-- Take twice the weight of the edge at e from the sum of the tops.
+def pay ≔ {
+  y ← mem[e + 2] ; z ← lo < y ; require hi ≥ z ; lo ← lo - y ; hi ← hi - z
+}
+
+-- The edges of the correction.
+def answer ≔ {
+  while i {
+    v ← mem[p] ; require v < mem[7] ; e ← table + (v << 2) ;
+    v ← mem[e] ; flip ; v ← mem[e + 1] ; flip ; pay ;
+    obs ← obs ⊕ mem[e + 3] ; p ← p + 1 ; i ← i - 1
+  }
+}
+
+-- The syndrome, the hills, and the correction, which last reads.
+def judge(last) ≔ {
+  lo ← 0 ; hi ← 0 ; obs ← 0 ; count ← mem[p] ; i ← count ; p ← p + 1 ; mark ;
+  require left ; h ← mem[p] ; p ← p + 1 ; left ← left - 1 ; hills ;
+  require left ; i ← mem[p] ; p ← p + 1 ; left ← left - 1 ; require left ≥ i ; last ;
+  require count = mem[fired + n]
+}
+
+-- Remember where the edges are, and read them.
+def noted ≔ {
+  here ← p ; many ← i ; answer
+}
+
+-- One pass: the words from base on say where the tables are.
+def pass(last) ≔ {
+  n ← mem[base] ; fired ← mem[base + 1] ; height ← mem[base + 2] ; p ← mem[base + 3] ;
+  left ← mem[base + 4] ;
+  table ← mem[base + 5] ; lists ← mem[base + 6] ; judge({ last })
+}
+
+-- The rules for one edge. An entry has the two addresses at which the weight of an edge is in
+-- the tables of the second pass, and twice the new weight.
+def apply ≔ {
+  while j {
+    y ← mem[e + 2] ; z ← mem[e] ;
+    if y < mem[z] { mem[z] ← y ; mem[mem[e + 1]] ← y } ;
+    e ← e + 3 ; j ← j - 1
+  }
+}
+
+-- Go through the edges of the first correction, which have to be in ascending order, and lower
+-- the weights by the rules for them.
+def reweigh ≔ {
+  low ← 0 ;
+  while many {
+    v ← mem[here] ; require v ≥ low ; low ← v + 1 ;
+    e ← mem[v + v + 8] ; j ← mem[v + v + 9] ; apply ;
+    here ← here + 1 ; many ← many - 1
+  }
+}
+
+decoder Matching (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, lightest ≔ {
+  n ← mem[0] ; fired ← mem[1] ; height ← mem[2] ; p ← mem[3] ; left ← mem[4] ; table ← mem[5] ;
+  lists ← mem[6] ;
+  judge({ answer }) ;
+  return obs
+}
+
+-- Two passes, with new weights for the second one.
+decoder TwoPass (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, two_passes ≔ {
+  base ← mem[0] ; pass({ noted }) ; reweigh ;
+  base ← mem[1] ; pass({ answer }) ;
+  return obs
+}

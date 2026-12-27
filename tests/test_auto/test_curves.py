@@ -399,11 +399,15 @@ def test_everything_that_has_a_logical_error_rate_can_be_a_family(kind, tmp_path
             "model": coin(1, p).detector_error_model(),
         }[kind]
 
-    options = dict(rounds=lambda d: 2, seconds=1, file=tmp_path / "points.json")
+    # No limit in seconds: a busy computer would stop after a few shots, and [0, 0.3] fits all.
+    options = dict(rounds=lambda d: 2, seconds=None, rel_err=0.05, file=tmp_path / "points.json")
     found = sweep(family, (1,), (0.004, 0.008), **options)
+    assert len(found.points) == 2
     for x in found.points:
-        right = logical_error_rate(family(1, x.p), seconds=1, rel_err=0.1)
-        assert x.ler == pytest.approx(right.ler / 2, rel=0.5)
+        right = logical_error_rate(family(1, x.p), seconds=None, rel_err=0.05)
+        assert x.low <= per_round(right.high, 2) and per_round(right.low, 2) <= x.high
+        for low, high in (x.low, x.high), (right.low, right.high):
+            assert 0 < low <= high < 1.3 * low
     assert sweep(family, (1,), (0.004, 0.008), **options) == found
 
 

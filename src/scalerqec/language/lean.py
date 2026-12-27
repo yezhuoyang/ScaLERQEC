@@ -1,8 +1,13 @@
 """Asks Lean, and keeps its answers.
 
-Lean and the rules are in the repository of ScaLERQEC, in ``verified`` (after ``lake build`` there). They are used if this package
-runs from a checkout, or if the environment variable ``SCALERQEC_LEAN`` has the path of the folder of the project,
-such as ``verified/prob``. With ``SCALERQEC_LEAN=off``, Lean is never started.
+The rules are projects in Lean, one for each `Library`. They have to be compiled once, and the first of these places counts where
+they are:
+
+1. the folder in the environment variable ``SCALERQEC_LEAN``, such as ``verified/prob`` in a checkout. With
+   ``SCALERQEC_LEAN=off``, Lean is never started;
+2. their folder in the checkout from which this package runs, after ``lake build`` there;
+3. ``.scalerqec/lean`` in the home directory, after ``scalerqec lean --build``: see `scalerqec.language.build`. The name of the
+   folder there has a fingerprint of the files, so the rules of another version are never used.
 
 A proof that Lean has accepted is kept in a folder: the one in ``SCALERQEC_PROOFS``, or one in the home directory. Whoever has this
 folder, but not Lean, sees "proof recorded, not checked here". For the programs of the documentation, and for small
@@ -33,6 +38,7 @@ ABSENT = "there is no Lean here to check it"
 FROM_OUTSIDE = "-- From here on, this text is not from ScaLERQEC."
 """After this line stands a proof that somebody else has written. ``Given.lean`` reads such a text."""
 
+_ELSEWHERE = "'scalerqec lean' says how to get it"
 _PATH = re.compile(r"(?:[A-Za-z]:|(?<![\w.]))[\\/](?:[^\\/\s'\"]+[\\/]+)+")
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _TOO_MUCH = re.compile(
@@ -72,34 +78,72 @@ class Library:
         files: The files that a text can depend on, without ``.lean``.
         records: Fingerprints of texts that are proved, and of what they import, for people without Lean.
         project: Its folder in the repository.
+        sources: Its folder in the package, if the package brings the files along.
+        memory: How much of it Lean may use for one text, in MB.
+        more: Further files of records, such as one for the texts of an example. A script that has
+            such a file adds it with ``dataclasses.replace(library, more=(file,))``.
     """
 
     name: str
     files: tuple[str, ...]
     records: Path
     project: str = "verified/prob"
+    sources: Path | None = None
+    memory: int = 3500
+    more: tuple[Path, ...] = ()
 
     def look(self) -> Installation | str:
         """Lean with these rules, or why it cannot be used."""
         named = os.environ.get("SCALERQEC_LEAN")
         if named == "off":
             return ABSENT
-        project = Path(named) if named else Path(__file__).parents[3] / self.project
-        built = project / ".lake/build/lib/lean" / self.name
-        missing = [f for f in self.files if not (built / f"{f}.olean").exists()]
-        if named and len(missing) == len(self.files):
+        places = [Path(__file__).parents[3] / self.project]
+        if named and ((Path(named) / f"{self.name}.lean").exists() or not _project(Path(named))):
+            places = [Path(named)]  # otherwise it is the folder of another library
+        elif self.sources:
+            places.append(self.place)
+        found = {p: self._missing(p) for p in places}
+        if named and places == [Path(named)] and len(found[places[0]]) == len(self.files):
             raise FileNotFoundError(
                 f"SCALERQEC_LEAN is {named}, but the rules of {self.name} are not compiled there. "
                 f"Run 'lake build {self.name}' in {self.project}, and give the path of this folder"
             )
-        if len(missing) == len(self.files) or shutil.which("lean") is None:
-            return ABSENT
-        if missing:
-            return (
-                f"the rules are compiled only in part, so Lean cannot check it before 'lake build {self.name}' "
-                f"has run in {self.project}"
-            )
-        return Installation(project, self)
+        if tool("lean") is None:
+            return f"{ABSENT} ({_ELSEWHERE})"
+        for place, missing in found.items():
+            if not missing:
+                return Installation(place, self)
+        for place, missing in found.items():
+            if len(missing) < len(self.files):
+                how = f"'lake build {self.name}' in {self.project} goes on"
+                if place != places[0]:
+                    how = "'scalerqec lean' says how to go on"
+                return f"the rules are compiled only in part, so Lean cannot check it: {how}"
+        return f"{ABSENT} ({_ELSEWHERE})"
+
+    def _missing(self, project: Path) -> list[str]:
+        """The files that are not compiled there."""
+        built = project / ".lake/build/lib/lean" / self.name
+        return [f for f in self.files if not (built / f"{f}.olean").exists()]
+
+    @cached_property
+    def texts(self) -> dict[str, bytes]:
+        """The files of the project in the package, by their names there, without what Lean makes of them."""
+        if self.sources is None:
+            return {}
+        names = ("lean-toolchain", "lakefile.toml", "lake-manifest.json", f"{self.name}.lean")
+        files = [self.sources / name for name in names]
+        files += sorted((self.sources / self.name).rglob("*.lean"))
+        return {
+            p.relative_to(self.sources).as_posix(): p.read_bytes().replace(b"\r\n", b"\n")
+            for p in files
+        }
+
+    @property
+    def place(self) -> Path:
+        """Where the project is compiled for this version of the package, outside a checkout."""
+        seen = hashlib.sha256(b"\0".join(k.encode() + b"\0" + v for k, v in self.texts.items()))
+        return builds() / f"{self.name}-{seen.hexdigest()[:12]}"
 
     def find(self) -> Installation | None:
         """Lean with these rules, if it is here."""
@@ -145,10 +189,11 @@ class Library:
                     return old
         except (OSError, ValueError, TypeError):
             pass  # there is none, or it is damaged
-        given = json.loads(self.records.read_text(encoding="utf-8"))
-        if place.name not in given["proved"]:
-            return None
-        return Answer(True, "", False, given["lean"], given["proved"][place.name], given["day"])
+        for file in (self.records, *self.more):
+            given = json.loads(file.read_text(encoding="utf-8"))
+            if rules := given["proved"].get(place.name):
+                return Answer(True, "", False, given["lean"], rules, given["day"])
+        return None
 
 
 @dataclass(frozen=True)
@@ -209,7 +254,10 @@ class Installation:
         path = os.pathsep.join(str(p / ".lake/build/lib/lean") for p in places)
         judge = ["--run", str((self.project / self.library.name / "Given.lean").resolve())]
         return subprocess.run(
-            ["lean", "-j1", "-M3500", *judge * outside, *(f.name for f in files)],
+            [
+                *(tool("lean") or "lean", "-j1", f"-M{self.library.memory}"),
+                *(*judge * outside, *(f.name for f in files)),
+            ],
             cwd=files[0].parent,
             env={**os.environ, "LEAN_PATH": path, "ELAN_TOOLCHAIN": self.toolchain},
             capture_output=True,
@@ -246,6 +294,21 @@ class Installation:
 
     def _answer(self, good: bool, text: str = "", *, rules: str = "", ran: bool = True) -> Answer:
         return Answer(good, text, True, self.version, rules, str(date.today()), ran)
+
+
+def _project(folder: Path) -> bool:
+    """Whether this is the folder of a project in Lean."""
+    return any((folder / f"lakefile.{end}").exists() for end in ("toml", "lean"))
+
+
+def tool(name: str) -> str | None:
+    """The path of ``lean`` or ``lake``, also if its installer is not in the path of this shell."""
+    return shutil.which(name) or shutil.which(name, path=str(Path.home() / ".elan" / "bin"))
+
+
+def builds() -> Path:
+    """Where ``scalerqec lean --build`` compiles the rules."""
+    return Path.home() / ".scalerqec" / "lean"
 
 
 def folder() -> Path:

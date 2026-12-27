@@ -59,6 +59,7 @@ from .pages import Shown, opened, version
 from .postselection import OBSERVABLE, Discard, listed
 from .rare.estimate import Z95, Estimate
 from .rare.experiment import Experiment
+from .specified import Specified
 
 __all__ = ["Curves", "Needed", "Point", "Trend", "sweep"]
 
@@ -707,6 +708,8 @@ def told(x: Any) -> str:
     """
     if isinstance(x, Decoder):
         return told(x._arguments[1])
+    if isinstance(x, Specified):  # its text, and what builds it. Its status can change
+        return f"{x.program} {told(x.given)}"
     if isinstance(x, partial):
         named = (f"{k}={told(v)}" for k, v in sorted(x.keywords.items()))
         return f"{told(x.func)}({', '.join([*map(told, x.args), *named])})"

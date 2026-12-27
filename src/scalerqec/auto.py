@@ -728,8 +728,11 @@ class _Decision:
             raise ValueError(
                 "the post-selection discards (nearly) every shot, so there is no logical error rate"
             )
+        unanswered = referee.warnings()
         curve = tuple(
-            Estimate(v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales))
+            Estimate(
+                v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales), warnings=unanswered
+            )
             for v, s in zip(values, self.scales)
         )
         for r in curve:

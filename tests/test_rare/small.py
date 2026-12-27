@@ -344,7 +344,7 @@ class _Outcome:
         self.team.now = max(self.team.now, self.ended)
         if isinstance(self.outcome, TooLittleTime):
             raise self.outcome
-        return self.outcome, self.seconds
+        return self.outcome, self.seconds, {}  # this process has counted the shots itself
 
     def cancel(self):
         pass

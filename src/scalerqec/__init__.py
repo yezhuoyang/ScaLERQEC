@@ -40,6 +40,9 @@ rare to simulate.
   a published one
 * :class:`StabCode`, :class:`SurfaceCode`, ...: codes that are given by their stabilizers
 * :class:`BpOsd`: a fast decoder for quantum LDPC codes and color codes
+* :class:`CertifiedMatching`: matching in which a proved program checks every answer, and
+  :class:`CertifiedCorrelated` for matching in two passes, which uses that Y errors are seen by both
+  kinds of checks
 * :class:`Scaler`: the ScaLER algorithm, which measures failure rates by the number of faults
 * :class:`MonteLERcalc`: plain Monte Carlo
 * :class:`SymbolicLERcalc`: the exact error rate of a small circuit as a polynomial in p
@@ -87,6 +90,7 @@ if TYPE_CHECKING:
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
+    from .certified import CertifiedCorrelated, CertifiedMatching
     from .claims import Test, test
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .comparison import Comparison, compare
@@ -164,6 +168,7 @@ _HOME = {
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
+        "certified": "CertifiedCorrelated CertifiedMatching",
         "claims": "Test test",
         "comparison": "Comparison compare",
         "curves": "Curves sweep",
@@ -238,6 +243,8 @@ __all__ = [
     "Answer",
     "BpOsd",
     "CategoryReport",
+    "CertifiedCorrelated",
+    "CertifiedMatching",
     "Clifford",
     "CliffordCircuit",
     "Comparison",

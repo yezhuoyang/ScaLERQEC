@@ -69,7 +69,7 @@ from .estimate import (
     poisson_weights,
     sensible,
 )
-from .experiment import Experiment
+from .experiment import Experiment, tells_doubts
 from .strata import NEGLIGIBLE, Run, TooLittleTime, imprecise, longest, not_too_many
 
 ORDINARY = 0.1  # share of ordinary shots among those that are decoded, at least
@@ -121,6 +121,7 @@ JUDGED = 3  # typical relative variance of what comes out of shots around the sa
 POWER = 0.045, 0.45
 
 
+@tells_doubts
 def min_weight(
     experiment: Experiment,
     *,

@@ -111,7 +111,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             return _serve(**options)
         if command == "skill":
             return _skill(**options)
-        result = _run(command, options)
+        result = _lean(**options) if command == "lean" else _run(command, options)
     except (ValueError, OSError) as error:
         result = {"error": " ".join(str(error).split()), "too_little_time": False}
     if "error" in result:
@@ -308,7 +308,7 @@ def _parser() -> argparse.ArgumentParser:
         if decoder:
             to.add_argument(
                 "--decoder",
-                help="pymatching, correlated, bposd or separate_xz (default: what suits the circuit)",
+                help="pymatching, correlated, bposd, separate_xz or certified (default: what suits the circuit)",
             )
             to.add_argument(
                 "--postselect",
@@ -539,6 +539,17 @@ def _parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="copy it into this folder, such as .claude/skills",
     )
+
+    to = command(
+        "lean",
+        "whether Lean can check proofs here, and what it needs for this",
+        "Nothing is downloaded or compiled without --build.",
+    )
+    to.add_argument(
+        "--build",
+        metavar="RULES",
+        help="compile these rules once, such as decoders. It says first what it downloads and how much room it takes",
+    )
     return parser
 
 
@@ -565,6 +576,15 @@ def _skill(topic: str | None, install: Path | None) -> int:
     shutil.copytree(SKILL, target, dirs_exist_ok=True)
     print(f"wrote {target}")
     return OK
+
+
+def _lean(build: str | None) -> dict[str, Any]:
+    from .language import build as rules
+
+    if build:
+        rules.build(build, lambda line: print(line, file=sys.stderr))
+    found = rules.report()
+    return {"text": rules.shown(found), **found}
 
 
 def _serve(folder: Path | None, wait: float) -> int:
