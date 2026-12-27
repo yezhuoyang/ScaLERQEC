@@ -307,6 +307,43 @@ print(Surface(3).program)
 ```text
 ```
 
+### A code inside a code
+
+`Outer ∘ Inner`, or `Outer <o> Inner`, is a concatenated code: a block of the inner code is in the place of every qubit of the outer code. Its checks are those of the inner code in every block, and then those of the outer code with X̄ and Z̄ of the blocks in the place of X and Z. X̄ and Z̄ are made in the same way, so they are not in the text. The inner code has one logical qubit.
+
+```python
+yoked = code("code Yoked (m d : ℕ) ⊨ ⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS ≔ Iceberg(m) ∘ Surface(d)")
+print(yoked.proof)
+print(yoked(1, 3).proof)
+```
+
+```text
+```
+
+This is the yoked surface code of [Gidney and others](https://arxiv.org/abs/2312.04522): two checks over all patches double the distance. It is in the library as `YokedSurface(m, d)`. The reason is one theorem in Lean for all pairs of codes: with distances of at least c and d, `Outer ∘ Inner` has at least the distance c·d. This is only the lower end. The specification may say `⟦n, k, c·d⟧` if there is a logical operator on so few qubits, and otherwise it says `≥`:
+
+| In the library | Specification | What it is |
+|---|---|---|
+| `SurfacePatches(k, d)` | `⟦k·d², k, d⟧, weight ≤ 4, CSS` | `Qubits(k) ∘ Surface(d)`: k patches side by side |
+| `YokedSurface(m, d)` | `⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS` | `Iceberg(m) ∘ Surface(d)`: one X check and one Z check over all patches |
+| `YokedSurfaceY(k, d)` | `⟦(k + 1)·d², k, ≥ d⟧` | `ParityY(k) ∘ Surface(d)`: one Y check over all patches |
+
+Both parts can be codes of yours, with or without numbers. A family has a proof for every size if both parts have one; else each size has its own proof, with the proofs of the two parts inside. A concatenated code can be a part again, under its own name:
+
+```python
+levels = code("""
+code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩
+code Two ⊨ ⟦25, 1, ≥ 9⟧ ≔ Five ∘ Five
+code Three ⊨ ⟦125, 1, ≥ 27⟧ ≔ Five ∘ Two
+""")
+print(levels.proof)
+```
+
+```text
+```
+
+In Python, `concatenated(Iceberg(1), Surface(3), "Yoked")` writes such a text and fills in the numbers.
+
 ### Checks that are the rows of a matrix
 
 The checks can be given by two matrices of bits, one for X and one for Z. Every row is one check: the product of X, or of Z, on the qubits where the row has a 1. `product` writes such a text for two matrices of yours. Here one is the check matrix of the Hamming code, and one compares the neighbors on a ring of three bits:

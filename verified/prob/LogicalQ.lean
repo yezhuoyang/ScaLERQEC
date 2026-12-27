@@ -29,6 +29,7 @@ import LogicalQ.Text
 | `Many` | up to 64 lines of a specification go through a circuit together: for programs with many qubits and checks |
 | `AllFlows` | every true specification of a program without recursion has a proof with these rules |
 | `library` | codes with their proofs |
+| `library/Concatenated` | what a code inside a code is, and its distance, for all pairs of codes. **To be read** up to `code` |
 | `Noise` | what a noise model is, what each of its promises means, and what the rules of a text say. **To be read** |
 | `NoiseLaw`, `NoiseRules`, `NoiseCases`, `NoiseProof` | the promises for every circuit follow from finitely many inequalities, and how these are proved |
 | `NoiseTable`, `NoiseShort`, `NoiseWrong`, `NoiseSmall` | the table of a model is right, also in its short forms; examples against wrong promises; three lines are enough for them |

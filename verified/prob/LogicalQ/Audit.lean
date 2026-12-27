@@ -15,8 +15,10 @@ import LogicalQ.NoiseSmall
 import LogicalQ.NoiseTable
 import LogicalQ.Repeat
 import LogicalQ.TableProof
+import LogicalQ.library.Concatenated
 import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
+import LogicalQ.library.ParityY
 import LogicalQ.library.Planar
 import LogicalQ.library.Surface
 import LogicalQ.library.Toric
@@ -42,6 +44,9 @@ namespace LogicalQ
 #audit product_distance Solved.Lists.count Solved.Lists.logical Solved.Lists.lower
 #audit Toric.valid Toric.weight Toric.css Toric.rectangle_valid Toric.rectangle_weight Toric.rectangle_css
 #audit Planar.valid Planar.weight Planar.css Planar.rectangle_valid Planar.rectangle_weight Planar.rectangle_css
+#audit Concatenated.sound Concatenated.lower Concatenated.upper Concatenated.weight Concatenated.css
+#audit Sheet.C_inside Code.AtLeast.inside Code.AtMost.inside
+#audit Qubits.valid Qubits.short Qubits.weight Qubits.css ParityY.valid Surface.short Iceberg.short
 #audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
 #audit Sheet.C_weight Sheet.C_degree Sheet.C_css Sheet.C_branch Branch.Tight.parts Branch.Tight.move
 #audit Sheet.C_values Table.C_one Table.C_shift Table.C_transposed Table.C_plus Table.C_beside Table.C_above Table.C_kron Table.C_times Table.C_none Table.C_power

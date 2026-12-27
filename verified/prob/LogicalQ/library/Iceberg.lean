@@ -74,11 +74,14 @@ theorem parts (m : ℕ) : (code m).Parts 2 where
     have b : e.z = 0 := alone (fun r k => (out r k).2) (by simpa using hx.symm)
     simp [code, Pauli.comm, x, z, a, b]
 
-theorem valid (m : ℕ) (h : 0 < m) : (code m).Is 2 := by
-  refine (parts m).is ⟨0, by omega⟩ (Pauli.weight_le [0, 1] fun q k => ?_)
+theorem short (m : ℕ) (h : 0 < m) : (code m).Short 2 := by
+  refine ⟨⟨0, by omega⟩, rfl, Pauli.weight_le [0, 1] fun q k => ?_⟩
   simp only [code, x, two, at', Pi.add_apply, Pi.single_apply, Pi.zero_apply, ne_eq, not_true, or_false, Fin.ext_iff, Fin.val_zero] at k
   by_contra c; simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at c
   exact k (by rw [if_neg c.1, if_neg (by omega)]; rfl)
+
+theorem valid (m : ℕ) (h : 0 < m) : (code m).Is 2 := by
+  obtain ⟨j, -, w⟩ := short m h; exact (parts m).is j w
 
 theorem css (m : ℕ) : (code m).CSS := Code.every_all rfl fun i => by
   dsimp only [code]; split; exacts [.inl rfl, .inr rfl]

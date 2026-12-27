@@ -19,9 +19,12 @@ from scalerqec.logicalq import (
     Planar,
     PlanarRectangle,
     Surface,
+    SurfacePatches,
     SurfaceRectangle,
     Toric,
     ToricRectangle,
+    YokedSurface,
+    YokedSurfaceY,
     _algebra,
     _branch,
     _check,
@@ -34,6 +37,7 @@ from scalerqec.logicalq import (
     _statement,
     bicycle,
     code,
+    concatenated,
     product,
     program,
 )
@@ -61,6 +65,7 @@ def folder(monkeypatch, tmp_path):
 RULES_USED = (
     *("Text", "Loop", "Many", "Certificate", "Branch", "TableProof", "library.Surface"),
     *("library.Iceberg", "library.Toric", "library.Planar", "library.Hypergraph"),
+    *("library.Qubits", "library.ParityY", "library.Concatenated"),
 )
 
 
@@ -75,7 +80,7 @@ def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
     accepted = wrong - refused(texts)
     assert not any("def program" in texts[name] for name in accepted)
     promises = [
-        promised(text) for name, text in texts.items() if name not in wrong and "def code" in text
+        promised(text) for name, text in texts.items() if name not in wrong and "def code :" in text
     ]
     assert all(promised(texts[name]) in promises for name in accepted)
     return wrong
@@ -97,8 +102,8 @@ def refused(texts):
         try:
             if "def code " not in text:
                 _check.check(_proof_text.read(text))
-            elif isinstance(found := _code_text.read(text), _code_text.CodeProof):
-                _code_text.check(found)
+            elif isinstance(p := _code_text.read(text), _code_text.CodeProof):
+                _code_text.check(p)
         except (Unread, _check.Refused):
             found.add(name)
     return found
@@ -258,7 +263,10 @@ def test_the_library_is_what_lean_has_proved(folder):
         PlanarRectangle(3, 4),
         SurfaceRectangle(2, 5),
     ]
-    texts = {c.name: c.proof.lean for c in [*LIBRARY.values(), *codes]}
+    families = [c for c in LIBRARY.values() if isinstance(c, Code)]
+    assert [c.name for c in families if c.proof.gap] == ["StabilityPatch"]
+    proved = [c for c in families if not c.proof.gap]
+    texts = {c.name: c.proof.lean for c in [*proved, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
@@ -275,6 +283,43 @@ def test_the_library_is_what_lean_has_proved(folder):
     text = texts["nine copies"]
     copies = re.search(r"copies : .*? := \[\[(0x\w+), (0x\w+)", text)
     spoilt["a copy twice"] = text.replace(copies[2], copies[1], 1)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_a_code_inside_a_code(folder):
+    """The theorem for all codes, used for codes of the library and for others."""
+    levels = f"""{test_codes.FIVE}
+code Two ⊨ ⟦25, 1, ≥ 9⟧ ≔ Five ∘ Five
+code Three ⊨ ⟦125, 1, ≥ 27⟧ ≔ Five ∘ Two"""
+    mixed = (
+        f"{test_codes.FIVE}code Mixed (d : ℕ) ⊨ ⟦5·d², 1, ≥ 3·d⟧, weight ≤ 12 ≔ Five ∘ Surface(d)"
+    )
+    found = [
+        *(YokedSurface(1, 3), YokedSurface(2, 2), SurfacePatches(3, 2), YokedSurfaceY(2, 3)),
+        *(code(levels), code(mixed)(3)),
+        concatenated(Surface(2), product([[1, 1, 0], [0, 1, 1]], [[1, 1]]), "Other"),
+    ]
+    texts = {c.name: c.proof.lean for c in found}
+    spoilt = {}
+    for c in (c for c in found if c.sheet.n <= 36):  # the large ones take long
+        text, d = texts[c.name], c.claims[0].value
+        spoilt[f"{c.name}, larger"] = claimed(text, f"distance ≥ {d}", f"distance ≥ {d + 1}")
+        # the last operator of this kind belongs to the code itself, and not to a part
+        for p in (c.sheet.S[0], c.sheet.S[-1], c.sheet.X[0], c.sheet.Z[-1]):
+            old, new = (
+                _proof.word(q, c.sheet.n) for q in (p, _algebra.plain(p * Word(0, 0b11, 0)))
+            )
+            assert text.count(old) >= 2
+            spoilt[f"{c.name}, another {old}"] = text.replace(old, new)
+    text = texts[found[0].name]
+    for old, new in (
+        ("Outer.lower Inner.lower", "Outer.lower Outer.lower"),
+        ("Outer.rows.over Inner.rows", "Inner.rows.over Outer.rows"),
+        ("sound.2.1", "sound.2.2"),
+        ("namespace Inner", "namespace Other"),
+    ):
+        assert old in text
+        spoilt[f"{old} is {new}"] = text.replace(old, new)
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 

@@ -59,6 +59,8 @@ every block that it returns, it is proved that the checks are 1 again.
 `Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
 ``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
 of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
+``Iceberg(m) ∘ Surface(d)`` is a code inside a code: a block of the second one is in the place of every qubit of the
+first one. `YokedSurface`, `YokedSurfaceY` and `SurfacePatches` are such families, and `concatenated` makes one in Python.
 `scalerqec.logicalq.rounds` has programs that measure all checks of these codes.
 
 A noise model is a list of rules. The first rule that fits an operation counts.
@@ -92,14 +94,20 @@ from ._trial import Trial
 from .library import (
     XZZX,
     Iceberg,
+    ParityY,
     Planar,
     PlanarRectangle,
+    Qubits,
     StabilityPatch,
     Surface,
+    SurfacePatches,
     SurfaceRectangle,
     Toric,
     ToricRectangle,
+    YokedSurface,
+    YokedSurfaceY,
     bicycle,
+    concatenated,
     product,
 )
 
@@ -111,14 +119,17 @@ __all__ = [
     "Iceberg",
     "Letters",
     "Noise",
+    "ParityY",
     "Planar",
     "PlanarRectangle",
     "Program",
     "Proof",
+    "Qubits",
     "Rate",
     "S",
     "StabilityPatch",
     "Surface",
+    "SurfacePatches",
     "SurfaceRectangle",
     "Toric",
     "ToricRectangle",
@@ -129,10 +140,13 @@ __all__ = [
     "Xbar",
     "Y",
     "Ybar",
+    "YokedSurface",
+    "YokedSurfaceY",
     "Z",
     "Zbar",
     "bicycle",
     "code",
+    "concatenated",
     "depolarize",
     "depolarize2",
     "flip",
