@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 
 from scalerqec.language import LanguageError, clifford, lean, rules
-from scalerqec.logicalq import Code, Surface, Unproved, program
+from scalerqec.logicalq import Code, Surface, Unproved, _proof, program
 from scalerqec.logicalq._algebra import Word
 from scalerqec.logicalq._lean import RULES
 
-from .examples import FAULT, RIGHT, TELEPORT, TRY, WRONG
+from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO, WRONG
 from .reference import agrees, holds
 
 pytestmark = pytest.mark.usefixtures("without_lean")
@@ -44,6 +44,17 @@ def test_the_specification_holds_in_every_shot(name):
     q = q(n=4) if q.missing else q
     rules.check(q.compile(unproved=True).program)
     holds(q, 60)
+
+
+def test_a_proof_by_cases(monkeypatch):
+    """No line has one operator that is right for both results. For each result alone there is a derivation."""
+    proof = program(TWO).proof
+    assert not proof.wrong and "for m = 1:" in proof.text and "for m = 0:" in proof.text
+    monkeypatch.setattr(_proof, "MOST_CASES", 1)
+    assert program(TWO).proof.gap.endswith(
+        "but it is true in every course, only a derivation is missing. "
+        "The search was given up: a proof needs more than 1 cases"
+    )
 
 
 def test_a_flag_is_certain_exactly_for_the_dangerous_faults():
@@ -110,9 +121,14 @@ def test_programs_without_a_meaning(body, message):
         ("def A (a : 𝒬) : (a : 𝒬^2) ≔ return a", "is not of the type 𝒬^2"),
         ("def A (a : 𝒬) : 𝔹 ≔ return a", "is not of the type 𝔹"),
         ("def A (a : Foo) : 𝒬 ≔ return a", "Foo is not a type"),
-        ("def A (x : 𝔹) : 𝔹 ≔ return x", "can only be used inside of another program"),
-        ("def A (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(a) ≔ b ← |0⟩", "there is no a here"),
-        ("def A (a : 𝒬) : (b : 𝒬) ⊨ X(b) ↦ X(b) ≔ b ← |0⟩", "there is no b here"),
+        (
+            "def A (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(a) ≔ b ← |0⟩",
+            "a cannot be used here: it goes in, so it can stand only before ↦",
+        ),
+        (
+            "def A (a : 𝒬) : (b : 𝒬) ⊨ X(b) ↦ X(b) ≔ b ← |0⟩",
+            "b cannot be used here: it comes out, so it can stand only after ↦",
+        ),
         ("def A (a : 𝒬) : 𝒬 ⊨ X(a) ↦ (−1)^m·X(a) ≔ m ← M(X(a)) ; return a", "there is no m here"),
         ("def A (a : 𝒬) : (a : 𝒬) ⊨ X(a)·Z(a) ↦ X(a) ≔ skip", "its square is −1"),
         # a qubit that was given away
@@ -201,18 +217,14 @@ def test_what_is_printed():
         *(",", "Z(a)", "↦", "Z(b)"),
     ]
     assert q.program.splitlines()[1] == "  x ← M(X(a)·X(b)) ;"
-    assert str(q.proof).split("─\n")[2].splitlines() == [
-        "  { Z(a) }",
-        "      b ← |0⟩             b is new",
-        "  { Z(a)·Z(b) }",
-        "      x ← M(X(a)·X(b))    commutes",
-        "  { Z(a)·Z(b) }",
-        "      z ← M(Z(a))         Z(a) = (−1)^z",
-        "  { (−1)^z·Z(b) }",
-        "      Z(b)^x              commutes",
-        "  { (−1)^z·Z(b) }",
-        "      X(b)^z              anticommutes with X(b)",
-        "  { Z(b) }",
+    assert str(q.proof).split("\n\n")[2].splitlines() == [
+        "  Z(a) ↦ Z(b)",
+        "  1  { Z(a) }          b ← |0⟩            { Z(a)·Z(b) }     by H-init",
+        "  2  { Z(a)·Z(b) }     x ← M(X(a)·X(b))   { Z(a)·Z(b) }     by H-meas, X(a)·X(b) commutes",
+        "  3  { Z(a)·Z(b) }     z ← M(Z(a))        { (−1)^z·Z(b) }   by H-meas, Z(a) = (−1)^z",
+        "  4  { (−1)^z·Z(b) }   Z(b)^x             { (−1)^z·Z(b) }   by H-pauli, Z(b) commutes",
+        "  5  { (−1)^z·Z(b) }   X(b)^z             { Z(b) }          by H-pauli, X(b) anticommutes",
+        "  ∴  { Z(a) } Teleport { Z(b) }   by H-seq, lines 1 to 5",
     ]
 
 
@@ -221,13 +233,10 @@ def test_the_line_that_is_wrong():
     with pytest.raises(Unproved) as error:
         q.compile()
     assert error.value.line == "x ← M(XX(a, b))"
-    assert str(q.proof).split("─\n")[1].splitlines() == [
-        "  { ? }",
-        "      x ← M(XX(a, b))    ✗ measuring X(a)·X(b) destroys Z(b)",
-        "  { Z(b) }",
-        "      z ← M(Z(a))        commutes",
-        "  { Z(b) }",
-        "",
+    assert str(q.proof).split("\n\n")[1].splitlines() == [
+        "  Z(a) ↦ Z(b)",
+        "  2  { ? }      x ← M(XX(a, b))   { Z(b) }   ✗ measuring X(a)·X(b) destroys Z(b)",
+        "  3  { Z(b) }   z ← M(Z(a))       { Z(b) }   by H-meas, Z(a) commutes",
         "  ✗ for x = 0, z = 1: Z(a) becomes −Z(b)",
     ]
 
@@ -302,7 +311,9 @@ def test_a_record_is_no_check(without_lean):
     q = program(TELEPORT)
     assert "no record" in q.proof.status
     record(without_lean, q, here=True)  # it arrives later, and the same object finds it
-    assert str(q.proof.status) == ("○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here")
+    assert str(q.proof.status) == (
+        "○ proof checked by Lean 4.29.1 (recorded 2026-12-26), and every line checked again here by Python"
+    )
     assert q.compile().mark == ""
     assert q.proof.check() == q.proof.status  # without Lean, nothing changes
     assert "no record" in program(TRY)(n=2).proof.check()
@@ -391,5 +402,8 @@ def test_a_notebook_shows_the_same_text():
     ):
         text = shown._repr_html_()
         text = re.sub(r"<style>.*</style>|<[^<>]+>", "", text)
-        assert html.unescape(text) == shown.text == str(shown)
+        text, plain = html.unescape(text), shown.brief
+        if shown in (q.proof, wrong.proof, five.proof):  # a table
+            text, plain = ("".join(x.split()) for x in (text, plain))
+        assert text == plain and str(shown) == shown.text
     assert '<span class="result">m</span>' in q.proof._repr_html_()

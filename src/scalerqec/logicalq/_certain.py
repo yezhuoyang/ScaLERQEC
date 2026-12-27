@@ -92,8 +92,10 @@ def _turned(p: Word, r: Is) -> Is:
     return found
 
 
-def certain(qubits: int, given: Iterable[Word], body: Iterable[Command]) -> list[tuple[int, bool]]:
-    """Sums of results, as the bits of a number, and the value of each one."""
+def certain(
+    qubits: int, given: Iterable[Word], body: Iterable[Command], first: int = 0
+) -> list[tuple[int, bool]]:
+    """Sums of results, as the bits of a number, and the value of each one. `first` is the number of the first result."""
     known = _Known(qubits, given)
-    known.run(body, 0)
+    known.run(body, first)
     return known.certain

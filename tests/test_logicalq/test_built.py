@@ -28,7 +28,7 @@ from scalerqec.logicalq import (
     code,
     program,
 )
-from scalerqec.logicalq._meaning import settled, span
+from scalerqec.logicalq._meaning import choices, settled
 from scalerqec.logicalq._statement import written
 from scalerqec.logicalq._syntax import Bind, Do, For, If, Return, Stop
 from scalerqec.logicalq.library import LIBRARY
@@ -51,7 +51,7 @@ def value(t, e):
     if isinstance(e, Name):
         return t[e.text]
     if isinstance(e, Index):
-        return t[e.of.text][e.at.value]
+        return t[e.of.text][(e.at.value, e.then.value) if e.then else e.at.value]
     if isinstance(e, Apply):
         head = (
             Letters(e.head.text)
@@ -71,8 +71,8 @@ def add(t, steps, q, numbers):
     """The steps with the methods of a builder. Loops are written out."""
     for step in steps:
         if isinstance(step, For):
-            for i in span(step.over, numbers):
-                add(t, step.body, q, {**numbers, step.over.name: i})
+            for own in choices(step.over, numbers):
+                add(t, step.body, q, own)
             continue
         if isinstance(step, If):
             e = settled(step.condition, numbers)
@@ -113,8 +113,8 @@ def add(t, steps, q, numbers):
             else:
                 t.apply(value(t, what))
         elif isinstance(step, Stop):
-            if step.word == "abort":
-                t.abort()
+            if step.word != "skip":
+                getattr(t, step.word)()
         else:
             assert isinstance(step, Return)
 

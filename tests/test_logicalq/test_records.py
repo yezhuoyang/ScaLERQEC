@@ -1,4 +1,4 @@
-"""The records of proofs that the package brings along, and the page docs/language.md."""
+"""The records of proofs that the package brings along, and the pages docs/language.md and docs/noise.md."""
 
 import importlib.util
 import json
@@ -33,7 +33,7 @@ def records():
     spec = importlib.util.spec_from_file_location("records", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if not module.PAGE.exists():
+    if not all(page.exists() for page in module.PAGES):
         pytest.skip("the documentation is not part of this copy")
     return module
 
@@ -94,8 +94,10 @@ def test_a_record_belongs_to_the_files_that_it_imports(tmp_path):
     assert changed("Kernel.lean") == set(texts)
 
 
-def test_the_page_shows_what_is_printed(records):
-    blocks = list(records.page(records.PAGE.read_text(encoding="utf-8")))
+@pytest.mark.parametrize("name", ["language.md", "noise.md"])
+def test_the_page_shows_what_is_printed(records, name):
+    (file,) = (page for page in records.PAGES if page.name == name)
+    blocks = list(records.page(file.read_text(encoding="utf-8")))
     assert len(blocks) > 5
     for block, printed in blocks:
         assert block[2] is None or block[2] == printed, AGAIN

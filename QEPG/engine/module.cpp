@@ -208,6 +208,7 @@ PYBIND11_MODULE(_engine, m) {
     bind_leakage(m);
     bind_nearclifford(m);
     bind_bposd(m);
+    bind_checked(m);
     bind_walks(m);
     bind_mixer(m);
     bind_sectors(m);

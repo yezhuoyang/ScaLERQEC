@@ -35,7 +35,7 @@ from ..places import SILENT
 from .program import FEEDBACK, Dynamic, Stop
 from .source import LAST, last_lines
 
-DECODERS = {name: name for name in ("pymatching", "correlated", "bposd")}
+DECODERS = {name: name for name in ("pymatching", "correlated", "correlated_by_basis", "bposd")}
 ENDS = {"FAIL": "fail", "DISCARD": "discard"}
 UNLIMITED = 10**18  # every WHILE has its own maximum
 FILES: Counter[str] = Counter()  # the names of texts, and how many programs have them
@@ -54,7 +54,7 @@ def from_text(
         program: The text, or its tree without ``FOR`` and ``$``.
         functions: What the names after ``CALL`` and ``DECODE`` mean: a `Table` of
             `scalerqec.language.tables`, or anything else that `Machine.compute` takes, and decoders as for `logical_error_rate`. The decoders "pymatching",
-            "correlated" and "bposd" are known.
+            "correlated", "correlated_by_basis" and "bposd" are known.
         wait: The time steps that every ``IF`` and ``WHILE`` takes, as in `dynamic`.
         name: The name of the program in messages.
 

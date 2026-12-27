@@ -29,6 +29,7 @@ import stim
 from numpy.typing import NDArray
 from scipy.sparse import csr_array, issparse
 
+from ..logicalq._walk import marked
 from .gadgets import BARE, Cycle, Gadgets, Round, placed
 from .groups import Group, Sum, cyclic
 from .layout import beside, tiles
@@ -38,7 +39,7 @@ Matrix = NDArray[Any]
 Schedule = tuple[Matrix, Matrix]
 
 # Table 3 of arXiv:2308.07915. The distances of the last two codes are upper bounds.
-_BICYCLES = {
+BICYCLES = {
     "[[72,12,6]]": (6, 6, "x^3 + y + y^2", "y^3 + x + x^2"),
     "[[90,8,10]]": (15, 3, "x^9 + y + y^2", "1 + x^2 + x^7"),
     "[[108,8,10]]": (9, 6, "x^3 + y + y^2", "y^3 + x + x^2"),
@@ -48,7 +49,7 @@ _BICYCLES = {
     "[[756,16,34]]": (21, 18, "x^3 + y^10 + y^17", "y^5 + x^3 + x^19"),
 }
 # Table 5: the steps in which X and Z checks use the terms A1, A2, A3 and B1, B2, B3.
-_BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
+BICYCLE_STEPS = ((6, 1), (2, 6), (7, 2)), ((4, 3), (3, 4), (5, 5))
 
 
 class _Fields(NamedTuple):
@@ -183,6 +184,7 @@ def css_memory(
     ideal: str = "",
     positions: Any = None,
     scheme: Any = "standard",
+    marks: bool = False,
 ) -> stim.Circuit:
     """A memory experiment for any CSS code, without noise.
 
@@ -237,14 +239,19 @@ def css_memory(
             outcomes that are certain, such as those of flags, are detectors with the tag
             "flag" and the coordinates (row of the check, round, kind, number), numbered 0,
             1, ... in every gadget. They follow the detectors of the checks of the same round.
+        marks: Whether every round has the mark ``I_ERROR[round]`` on the data qubits. It does
+            nothing. Noise models with the rule ``at round`` put their noise there, see
+            `scalerqec.logicalq.noise`. It stands at the end of the time step that resets the
+            first ancilla.
 
     Raises:
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
             the schedule does not measure its checks.
     """
-    return _experiment(
+    circuit = _experiment(
         hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal, positions, scheme
     )
+    return marked(circuit, range(_checked(hx, hz)[0].shape[1])) if marks else circuit
 
 
 def css_stability(
@@ -259,6 +266,7 @@ def css_stability(
     ideal: str = "",
     positions: Any = None,
     scheme: Any = "standard",
+    marks: bool = False,
 ) -> stim.Circuit:
     """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without
     noise.
@@ -273,7 +281,7 @@ def css_stability(
     checks in the first round.
 
     Args:
-        hx, hz, rounds, schedule, common_readout, ideal, positions, scheme: As for
+        hx, hz, rounds, schedule, common_readout, ideal, positions, scheme, marks: As for
             :func:`css_memory`.
         basis: The type of the checks whose product is measured. The data qubits begin and end in
             the other basis.
@@ -282,9 +290,10 @@ def css_stability(
     Raises:
         ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.
     """
-    return _experiment(
+    circuit = _experiment(
         hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal, positions, scheme
     )
+    return marked(circuit, range(_checked(hx, hz)[0].shape[1])) if marks else circuit
 
 
 def _experiment(
@@ -675,11 +684,14 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
     hx = [A | B] and hz = [B^T | A^T]. If A and B have three terms each, the code has the
     published schedule: 7 steps with gates, 8 for a round. It depends on the order in
     which the terms are written.
+
+    ``bicycle`` and ``bicycle_round`` of `scalerqec.logicalq` give the same code and the same
+    gates as texts with a specification.
     """
     if isinstance(l, str):
-        if (name := l.replace(" ", "")) not in _BICYCLES:
-            raise ValueError(f"{l!r} is unknown: the names are {', '.join(_BICYCLES)}")
-        return bicycle_code(*_BICYCLES[name])
+        if (name := l.replace(" ", "")) not in BICYCLES:
+            raise ValueError(f"{l!r} is unknown: the names are {', '.join(BICYCLES)}")
+        return bicycle_code(*BICYCLES[name])
     for size in l, m:
         if not isinstance(size, Integral) or isinstance(size, bool) or size < 1:
             raise ValueError(f"l and m must be positive integers, not {size!r}")
@@ -688,7 +700,7 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
     half = l * m
     codes, steps = np.zeros((2, 2, half, 2 * half), np.uint8)
     row = np.arange(half)
-    for polynomial, times, side in zip(terms, _BICYCLE_STEPS, (0, half)):
+    for polynomial, times, side in zip(terms, BICYCLE_STEPS, (0, half)):
         for i, (dx, dy) in enumerate(polynomial):
             column = (row // m + dx) % l * m + (row % m + dy) % m
             x, z = (0, row, side + column), (1, column, half - side + row)

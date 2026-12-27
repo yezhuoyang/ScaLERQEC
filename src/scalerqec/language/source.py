@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import inspect
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
+
+T = TypeVar("T")
 
 PACKAGE = str(Path(__file__).resolve().parents[1])
 
@@ -66,3 +68,13 @@ class Node:
     """A part of a program. Two parts are equal if they say the same, wherever they stand."""
 
     place: Place = field(default=NOWHERE, kw_only=True, compare=False, repr=False)
+
+
+def placed(part: T, place: Place) -> T:
+    """The same part of a tree at another place."""
+    if isinstance(part, tuple):
+        return tuple(placed(inner, place) for inner in part)  # type: ignore[return-value]
+    if not isinstance(part, Node):
+        return part
+    inside = {f.name: placed(getattr(part, f.name), place) for f in fields(part)}
+    return replace(part, **{**inside, "place": place})

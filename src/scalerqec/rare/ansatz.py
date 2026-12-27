@@ -32,7 +32,7 @@ from scipy.special import chdtrc, xlogy
 
 from .classes import part_of
 from .estimate import Estimate, Stratum, binomial_interval, poisson_weights, sensible
-from .experiment import Experiment
+from .experiment import Experiment, tells_doubts
 from .strata import Run, TooLittleTime, longest
 
 FORMS = ("f2", "f3", "f5")
@@ -166,6 +166,7 @@ def _maximize(
     return beta
 
 
+@tells_doubts
 def ansatz(
     experiment: Experiment,
     *,

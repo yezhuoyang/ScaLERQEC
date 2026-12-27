@@ -95,7 +95,8 @@ def measure(
         "seed": seed,
         **item.options,
     }
-    answer = logical_error_rate(call(item.build, **known), decoder=decoder, **options)
+    made, noise = item.experiment(known)
+    answer = logical_error_rate(made, noise=noise, decoder=decoder, **options)
     values = answer.ler, answer.low, answer.high
     if item.convert is not None:
         values = tuple(call(item.convert, x, **known) for x in values)

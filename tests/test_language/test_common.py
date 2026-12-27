@@ -5,7 +5,7 @@ import io
 import json
 import re
 import subprocess
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +13,7 @@ import pytest
 from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, hoare, shown
 from scalerqec.language.checked import Checked, brief
 from scalerqec.language.hoare import RULES, TABLE
-from scalerqec.language.lean import Installation, fingerprint
+from scalerqec.language.lean import FROM_OUTSIDE, Installation, fingerprint
 from scalerqec.language.reader import Reader, Signs
 from scalerqec.language.shown import (
     PALETTE,
@@ -222,7 +222,7 @@ def library(monkeypatch, tmp_path):
 def says(monkeypatch, text, code=0):
     asked = []
 
-    def run(self, file):
+    def run(self, file, outside=False):
         asked.append(file)
         return subprocess.CompletedProcess([], code, text, "")
 
@@ -243,6 +243,7 @@ CANNOT = [
     "Proof.lean:7:0: error: (deterministic) timeout at `whnf`, maximum number of heartbeats",
     "Proof.lean:7:0: error: maximum recursion depth has been reached",
     "/home/me/lean/bin/lean: out of memory",
+    "Proof.lean:7:0: error: Tactic `decide` failed for proposition\n  f 3 = true\nbecause its `Decidable` instance",
     "",
 ]
 
@@ -289,6 +290,26 @@ def test_a_refusal_is_one_and_is_not_kept(library, monkeypatch):
     assert Claim(library).status.startswith("✓") and not asked
 
 
+@pytest.mark.parametrize(
+    ("said", "code", "good", "why"),
+    [
+        ("accepted\n", 0, True, ""),
+        ("refused: line 1: no\nline 2: no\n", 1, False, "Lean refuses the proof: line 1: no"),
+        # what stands there without the word of the judge is no answer
+        (GOOD, 0, False, "Lean could not check the proof"),
+        ("accepted\n", 1, False, "Lean could not check the proof"),
+        ("accepted\nand more\n", 0, False, "Lean could not check the proof"),
+        ("", 1, False, "Lean could not check the proof"),
+    ],
+)
+def test_a_text_with_a_part_from_outside(library, monkeypatch, said, code, good, why):
+    monkeypatch.setattr(Claim, "lean", Text(f"theorem\n{FROM_OUTSIDE}\ntheorem"))
+    says(monkeypatch, said, code)
+    claim = Claim(library)
+    assert claim.answer.good == good and why in claim.status
+    assert claim.answer.ran == (good or said.startswith("refused"))
+
+
 @pytest.mark.parametrize("missing", [["B"], ["A", "B"]])
 def test_rules_that_are_not_compiled(library, monkeypatch, missing):
     asked = says(monkeypatch, GOOD)
@@ -306,6 +327,22 @@ def test_rules_that_are_not_compiled(library, monkeypatch, missing):
     given = {"lean": "v4.29.1", "day": "2026-12-26"}
     library.records.write_text(json.dumps({"proved": {fingerprint("theorem"): "1"}, **given}))
     assert Claim(library).status.startswith("○ proof recorded")
+
+
+def test_several_files_of_records(library, monkeypatch, tmp_path):
+    """Such as one of the package and one of an example. A record counts the same in all of them."""
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    files = tmp_path / "package.json", tmp_path / "example.json"
+    for file, lean, texts in zip(files, ("v1", "v2"), (["one", "both"], ["two", "both"])):
+        proved = {fingerprint(text): f"rules of {lean}" for text in texts}
+        file.write_text(json.dumps({"lean": lean, "day": "2026-12-27", "proved": proved}))
+    alone = replace(library, records=files[0])
+    more = replace(alone, more=files[1:])
+    assert alone.ask("two", 1) is None and more.ask("none", 1) is None
+    for text, lean in ("one", "v1"), ("two", "v2"), ("both", "v1"):
+        answer = more.ask(text, 1)
+        assert (answer.good, answer.here, answer.lean) == (True, False, lean)
+        assert (answer.rules, answer.day) == (f"rules of {lean}", "2026-12-27")
 
 
 def test_a_record_belongs_to_what_its_text_imports(library, monkeypatch):

@@ -21,8 +21,8 @@ to this module. In Python, the functions of the package itself are the better ch
   together, in a time step in which no other qubit has a gate. Noise in which the readout takes
   long, such as SI1000, needs it.
 * noise, p: a noise model and its strength, instead of the noise in the circuit.
-* decoder: "pymatching", "correlated", "bposd" or "separate_xz". By default the one that suits the
-  circuit.
+* decoder: "pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz" or
+  "certified". By default the one that suits the circuit.
 * postselect: numbers or tags of detectors that discard a shot when they fire ("detectors" means
   all), and names of observables, such as "L2", that discard it when they are wrong.
 
@@ -98,9 +98,13 @@ DECODERS = {
     "pymatching": "minimum-weight matching, the default if every error flips at most two detectors",
     "correlated": "matching in two passes, which uses that Y errors are seen by both kinds of "
     "checks: better and slower",
+    "correlated_by_basis": "the same, but every part of an error is seen by one kind of checks: "
+    "often better. It does not give the same numbers as sinter",
     "bposd": "belief propagation and ordered statistics, the default for color codes and quantum "
     "LDPC codes",
     "separate_xz": "BP+OSD on X checks and Z checks apart, as in many papers on quantum LDPC codes",
+    "certified": "a proved program checks that every answer has minimum weight: 2 to 10 times slower "
+    "than pymatching. For quantum LDPC codes an exact search, only for few qubits and little noise",
 }
 PER = ("auto", "shot", "round", "observable")
 OF_CODES = ("rounds", "basis", "common_readout")  # settings that a complete circuit cannot have

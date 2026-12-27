@@ -3,12 +3,12 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Logic.Equiv.Fin.Basic
 /-!
-# The surface codes `⟦d², 1, d⟧` and their XZZX form, for every `d`
+# The surface codes `⟦a·b, 1, min a b⟧`, for all `a` and `b`, and their XZZX form `⟦d², 1, d⟧`, for every `d`
 
 Written by an AI agent.  Nobody has to read the proofs below: Lean has checked them.  What has to be read is `Code.lean`.
 
-The proof for the distance: `d` rows with Z are the same logical operator, up to checks.  An error that changes it has to touch each
-row, so it is on at least `d` qubits.  In the same way for the columns with X.
+The proof for the distance: each of the `a` rows with X is the same logical operator, up to checks.  An error that changes it has to touch
+each row, so it is on at least `a` qubits.  In the same way for the `b` columns with Z.
 -/
 namespace LogicalQ
 open Finset
@@ -79,6 +79,14 @@ theorem Code.Parts.dual {n k d : ℕ} {C : Code n k} (h : C.Parts d) : C.dual.Pa
   free := h.free
   distance e w s j := (h.distance e w s j).symm
 
+/-- With Z̄ on at most `d` qubits, the distance is `d`. -/
+theorem Code.Parts.is' {n k d : ℕ} {C : Code n k} (h : C.Parts d) (j : Fin k) (w : (C.Z j).weight ≤ d) : C.Is d where
+  commute := ⟨h.good.1, h.checks⟩
+  count := ⟨h.size, h.free, by simp [h.none]⟩
+  logical := ⟨fun j => ⟨h.good.2.1 j, h.good.2.2 j⟩, h.logical, h.pairs⟩
+  lower := h.distance
+  upper := ⟨C.Z j, w, fun i => (h.logical i j).2, j, fun q => (h.pairs j j).2.2.1 q.1 rfl⟩
+
 /-! ## A code whose checks are a list -/
 section
 variable {n k d : ℕ} {α : Type}
@@ -119,14 +127,43 @@ theorem Code.Parts.listed {C : Code n k} (h : C.Parts d) {X Z : Pauli n} (hX : �
       exact ⟨w, fun i' => by rw [S, q, ne_eq, ne_eq, σi]⟩
     distance := fun w l s j => by
       rw [X', Z']; exact h.distance w l (fun i => by obtain ⟨i', rfl⟩ := onto i; rw [← S]; exact s i') j }
+
+theorem Pauli.comm_self (p : Pauli n) : p.comm p := by simp [Pauli.comm, dotProduct_comm]
+
+/-- What has to be shown for a code with one logical qubit whose checks are a list. -/
+theorem Code.Parts.of_list {P : List α} {f : α → Pauli n} {X Z : Pauli n} (size : 1 ≤ n) (len : P.length = n - 1) (one : P.Nodup)
+    (good : ∀ p, (f p).good) (good' : X.good ∧ Z.good) (checks : ∀ p ∈ P, ∀ p' ∈ P, (f p).comm (f p'))
+    (logical : ∀ p ∈ P, (f p).comm X ∧ (f p).comm Z) (pair : ¬ X.comm Z) (free : ∀ p ∈ P, ∃ e, ∀ p' ∈ P, (f p').comm e ↔ p' ≠ p)
+    (distance : ∀ e : Pauli n, e.weight < d → (∀ p ∈ P, (f p).comm e) → X.comm e ∧ Z.comm e) : (Code.list (P.map f) X Z : Code n 1).Parts d := by
+  have at_ : ∀ i : Fin (n - 1), i.val < P.length := fun i => by rw [len]; exact i.isLt
+  have S : ∀ i, (Code.list (P.map f) X Z : Code n 1).S i = f (P[i.val]'(at_ i)) := by
+    intro i; simp only [Code.list]
+    rw [List.getD_eq_getElem _ _ (by rw [List.length_map]; exact at_ i), List.getElem_map]
+  have mem : ∀ i : Fin (n - 1), P[i.val]'(at_ i) ∈ P := fun i => List.getElem_mem _
+  exact {
+    size := size
+    none := rfl
+    good := ⟨fun i => by rw [S]; exact good _, fun _ => good'.1, fun _ => good'.2⟩
+    checks := fun i i' => by rw [S, S]; exact checks _ (mem i) _ (mem i')
+    logical := fun i _ => by rw [S]; exact logical _ (mem i)
+    pairs := fun j j' => by
+      have : j = j' := Subsingleton.elim _ _
+      exact ⟨X.comm_self, Z.comm_self, ⟨fun h => absurd h pair, fun h => absurd this h⟩⟩
+    free := fun i => by
+      obtain ⟨e, h⟩ := free _ (mem i)
+      exact ⟨e, fun i' => by rw [S, h _ (mem i'), ne_eq, ne_eq, List.Nodup.getElem_inj_iff one, Fin.ext_iff]⟩
+    distance := fun e w s _ => distance e w fun p m => by
+      obtain ⟨i, l, rfl⟩ := List.getElem_of_mem m
+      have := s ⟨i, by rw [← len]; exact l⟩
+      rwa [S] at this }
 end
 
 /-! ## The surface code -/
 namespace Surface
-variable {d : ℕ}
+variable {a b d : ℕ}
 
-/-- A pattern on `d × d` qubits.  Qubit `d·i + j` is in row `i` and in column `j`. -/
-def grid (u v : ℕ → ZMod 2) : Fin (d * d) → ZMod 2 := fun q => u (q / d) * v (q % d)
+/-- A pattern on `a` rows and `b` columns.  Qubit `b·i + j` is in row `i` and in column `j`. -/
+def grid (a b : ℕ) (u v : ℕ → ZMod 2) : Fin (a * b) → ZMod 2 := fun q => u (q / b) * v (q % b)
 /-- number `r` only -/
 def one (r : ℕ) : ℕ → ZMod 2 := fun i => if i = r then 1 else 0
 /-- number `r - 1` and number `r` -/
@@ -134,41 +171,28 @@ def two (r : ℕ) : ℕ → ZMod 2 := fun i => if i = r ∨ i + 1 = r then 1 els
 
 /-- The check at the corner between the rows `r - 1` and `r` and the columns `c - 1` and `c`: X if `r + c` is odd, else Z.  At the
 border it is on two qubits. -/
-def tile (d : ℕ) (p : ℕ × ℕ) : Pauli (d * d) :=
-  if (p.1 + p.2) % 2 = 1 then ⟨0, grid (two p.1) (two p.2), 0⟩ else ⟨0, 0, grid (two p.1) (two p.2)⟩
-/-- The same with X and Z exchanged. -/
-def face (d : ℕ) (p : ℕ × ℕ) : Pauli (d * d) :=
-  if (p.1 + p.2) % 2 = 0 then ⟨0, grid (two p.1) (two p.2), 0⟩ else ⟨0, 0, grid (two p.1) (two p.2)⟩
+def tile (a b : ℕ) (p : ℕ × ℕ) : Pauli (a * b) :=
+  if (p.1 + p.2) % 2 = 1 then ⟨0, grid a b (two p.1) (two p.2), 0⟩ else ⟨0, 0, grid a b (two p.1) (two p.2)⟩
 /-- rows from `a` to `b` and columns from `a'` to `b'`, one after the other -/
 def corners (a b a' b' : ℕ) : List (ℕ × ℕ) := (List.range' a (b + 1 - a)).flatMap fun r => (List.range' a' (b' + 1 - a')).map fun c => (r, c)
 
 /-- First the checks with X, then those with Z. -/
-def places (d : ℕ) : List (ℕ × ℕ) :=
-  (corners 1 (d - 1) 0 d).filter (fun p => (p.1 + p.2) % 2 = 1) ++ (corners 0 d 1 (d - 1)).filter fun p => (p.1 + p.2) % 2 = 0
+def places (a b : ℕ) : List (ℕ × ℕ) :=
+  (corners 1 (a - 1) 0 b).filter (fun p => (p.1 + p.2) % 2 = 1) ++ (corners 0 a 1 (b - 1)).filter fun p => (p.1 + p.2) % 2 = 0
 /-- X̄ is the first row, and Z̄ is the first column. -/
-def code (d : ℕ) : Code (d * d) 1 := .list ((places d).map (tile d)) ⟨0, grid (one 0) 1, 0⟩ ⟨0, 0, grid 1 (one 0)⟩
+def rectangle (a b : ℕ) : Code (a * b) 1 := .list ((places a b).map (tile a b)) ⟨0, grid a b (one 0) 1, 0⟩ ⟨0, 0, grid a b 1 (one 0)⟩
+def code (d : ℕ) : Code (d * d) 1 := rectangle d d
 
 /-- every second qubit -/
-def odd (d : ℕ) (q : Fin (d * d)) : Bool := (q.val / d + q.val % d) % 2 = 1
+def second (d : ℕ) (q : Fin (d * d)) : Bool := (q.val / d + q.val % d) % 2 = 0
 /-- First the checks inside, then the upper, the lower, the left and the right border. -/
 def places' (d : ℕ) : List (ℕ × ℕ) :=
   corners 1 (d - 1) 1 (d - 1) ++ (corners 0 0 1 (d - 1)).filter (fun p => p.2 % 2 = 0) ++ (corners d d 1 (d - 1)).filter (fun p => (d + p.2) % 2 = 0) ++
     (corners 1 (d - 1) 0 0).filter (fun p => p.1 % 2 = 1) ++ (corners 1 (d - 1) d d).filter fun p => (p.1 + d) % 2 = 1
-/-- The surface code with X and Z exchanged on every second qubit, those where row + column is even.  So every check inside is XZZX.
-(`face` has X and Z exchanged on all qubits, so here it is changed on the others.) -/
+/-- The surface code with X and Z exchanged on every second qubit, those where row + column is even.  So every check inside is XZZX, and
+X̄ is a column. -/
 def xzzx (d : ℕ) : Code (d * d) 1 :=
-  .list ((places' d).map fun p => (face d p).swap (odd d)) (.swap (odd d) ⟨0, grid 1 (one 0), 0⟩) (.swap (odd d) ⟨0, 0, grid (one 0) 1⟩)
-
-/-- The code with the checks `face`, and here number `i` has a simple formula.  There is a check for every `a` from 1 to `d - 1` and `b`
-from 0 to `d`. -/
-def square (d : ℕ) : Code (d * d) 1 where
-  S i :=
-    let a := i / (d + 1) + 1; let b := i % (d + 1)
-    if (a + b) % 2 = 0 then ⟨0, grid (two b) (two a), 0⟩ else ⟨0, 0, grid (two a) (two b)⟩
-  X _ := ⟨0, grid 1 (one 0), 0⟩
-  Z _ := ⟨0, 0, grid (one 0) 1⟩
-def corner (d : ℕ) (i : Fin (d * d - 1)) : ℕ × ℕ :=
-  let a := i / (d + 1) + 1; let b := i % (d + 1); if (a + b) % 2 = 0 then (b, a) else (a, b)
+  .list ((places' d).map fun p => (tile d d p).swap (second d)) (.swap (second d) ⟨0, 0, grid d d 1 (one 0)⟩) (.swap (second d) ⟨0, grid d d (one 0) 1, 0⟩)
 
 /-! ### Numbers of common qubits -/
 
@@ -190,6 +214,7 @@ theorem line_two {r : ℕ} (h : 0 < r) (h' : r < d) (v) : line d (two r) v = v r
   rw [two_succ, line_add, line_one h', line_one (by omega)]; rfl
 theorem twice_one : (1 : ZMod 2) + 1 = 0 := rfl
 theorem line_two_one {r : ℕ} (h : 0 < r) (h' : r < d) : line d (two r) 1 = 0 := by rw [line_two h h']; rfl
+theorem line_one_two {r : ℕ} (h : 0 < r) (h' : r < d) : line d 1 (two r) = 0 := by rw [line_comm, line_two_one h h']
 theorem line_two_two {r s : ℕ} (h : 0 < r) (h' : r < d) : line d (two r) (two s) = if s = r + 1 ∨ s + 1 = r then 1 else 0 := by
   rw [line_two h h']; simp only [two]
   by_cases a : s = r
@@ -206,47 +231,48 @@ theorem line_two_two {r s : ℕ} (h : 0 < r) (h' : r < d) : line d (two r) (two 
         have v : ¬ (r - 1 = s ∨ r - 1 + 1 = s) := by omega
         simp only [u, v, b, c, or_self, if_false, add_zero]
 
-theorem grid_dot (u v u' v' : ℕ → ZMod 2) : (grid u v : Fin (d * d) → ZMod 2) ⬝ᵥ grid u' v' = line d u u' * line d v v' := by
+theorem grid_dot (u v u' v' : ℕ → ZMod 2) : grid a b u v ⬝ᵥ grid a b u' v' = line a u u' * line b v v' := by
   simp only [dotProduct, grid, line, ← Fin.sum_univ_eq_sum_range (fun i => _ * _)]
   rw [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type, sum_mul_sum]
   refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-  have p : 0 < d := j.pos
+  have p : 0 < b := j.pos
   simp only [finProdFinEquiv_apply_val]
   rw [Nat.add_mul_div_left _ _ p, Nat.div_eq_of_lt j.isLt, Nat.zero_add, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt j.isLt]
   ring
 
-/-! ### Rows -/
+/-! ### Rows and columns -/
 
-theorem parts (p : ℕ) {j : ℕ} (h : j < d) : ∑ b ∈ (range (d + 1)).filter (fun b => b % 2 = p % 2), two b j = 1 := by
-  have : ∀ b ∈ (range (d + 1)).filter (fun b => b % 2 = p % 2), two b j = if b = j + (j + p) % 2 then 1 else 0 := by
-    intro b m; simp only [mem_filter] at m; simp only [two]; congr 1; rw [eq_iff_iff]; omega
+theorem all_columns (p : ℕ) {j : ℕ} (h : j < b) : ∑ c ∈ (range (b + 1)).filter (fun c => c % 2 = p % 2), two c j = 1 := by
+  have : ∀ c ∈ (range (b + 1)).filter (fun c => c % 2 = p % 2), two c j = if c = j + (j + p) % 2 then 1 else 0 := by
+    intro c m; simp only [mem_filter] at m; simp only [two]; congr 1; rw [eq_iff_iff]; omega
   rw [sum_congr rfl this, sum_ite_eq', if_pos (by simp only [mem_filter, mem_range]; omega)]
 
 /-- If `f` meets no check in two rows, then it meets both rows in the same way. -/
-theorem next {f : Fin (d * d) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ a b, 0 < a → a < d → b ≤ d → (a + b) % 2 = p → grid (two a) (two b) ⬝ᵥ f = 0)
-    {i : ℕ} (l : i + 1 < d) : grid (one (i + 1)) 1 ⬝ᵥ f = grid (one i) 1 ⬝ᵥ f := by
-  have all : (grid (two (i + 1)) 1 : Fin (d * d) → ZMod 2) =
-      ∑ b ∈ (range (d + 1)).filter (fun b => b % 2 = (i + 1 + p) % 2), grid (two (i + 1)) (two b) := by
+theorem next {f : Fin (a * b) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ r c, 0 < r → r < a → c ≤ b → (r + c) % 2 = p → grid a b (two r) (two c) ⬝ᵥ f = 0)
+    {i : ℕ} (l : i + 1 < a) : grid a b (one (i + 1)) 1 ⬝ᵥ f = grid a b (one i) 1 ⬝ᵥ f := by
+  have all : grid a b (two (i + 1)) 1 = ∑ c ∈ (range (b + 1)).filter (fun c => c % 2 = (i + 1 + p) % 2), grid a b (two (i + 1)) (two c) := by
     funext q
-    have : q.val % d < d := Nat.mod_lt _ (by omega)
-    rw [sum_apply]; simp only [grid, ← mul_sum]; rw [parts _ this]; rfl
-  have zero : (grid (two (i + 1)) 1 : Fin (d * d) → ZMod 2) ⬝ᵥ f = 0 := by
-    rw [all, sum_dotProduct]; refine sum_eq_zero fun b m => ?_
+    have pos : 0 < b := Nat.pos_of_ne_zero fun z => by have := q.isLt; simp [z] at this
+    have : q.val % b < b := Nat.mod_lt _ pos
+    rw [sum_apply]; simp only [grid, ← mul_sum]; rw [all_columns _ this]; rfl
+  have zero : grid a b (two (i + 1)) 1 ⬝ᵥ f = 0 := by
+    rw [all, sum_dotProduct]; refine sum_eq_zero fun c m => ?_
     simp only [mem_filter, mem_range] at m
     exact h _ _ (by omega) l (by omega) (by omega)
   rw [same_iff, ← add_dotProduct, ← zero]; congr 1; funext q
   simp only [grid, two_succ, Pi.add_apply, add_mul]
 
-theorem row {f : Fin (d * d) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ a b, 0 < a → a < d → b ≤ d → (a + b) % 2 = p → grid (two a) (two b) ⬝ᵥ f = 0)
-    (w : (univ.filter fun q => f q ≠ 0).card < d) : grid (one 0) 1 ⬝ᵥ f = 0 := by
+/-- An error on fewer than `a` qubits misses a row. -/
+theorem row {f : Fin (a * b) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ r c, 0 < r → r < a → c ≤ b → (r + c) % 2 = p → grid a b (two r) (two c) ⬝ᵥ f = 0)
+    (w : (univ.filter fun q => f q ≠ 0).card < a) : grid a b (one 0) 1 ⬝ᵥ f = 0 := by
   by_contra k
-  have all : ∀ i < d, grid (one i) 1 ⬝ᵥ f ≠ 0 := by
+  have all : ∀ i < a, grid a b (one i) 1 ⬝ᵥ f ≠ 0 := by
     intro i; induction i with
     | zero => exact fun _ => k
     | succ i ih => intro l; rw [next o h l]; exact ih (by omega)
   refine absurd w (not_lt.2 ?_)
-  calc d = (range d).card := (card_range d).symm
-    _ ≤ ((univ.filter fun q => f q ≠ 0).image fun q : Fin (d * d) => q.val / d).card := card_le_card fun i m => by
+  calc a = (range a).card := (card_range a).symm
+    _ ≤ ((univ.filter fun q => f q ≠ 0).image fun q : Fin (a * b) => q.val / b).card := card_le_card fun i m => by
         obtain ⟨q, _, hq⟩ := exists_ne_zero_of_sum_ne_zero (all i (mem_range.1 m))
         simp only [mem_image, mem_filter, mem_univ, true_and]
         refine ⟨q, right_ne_zero_of_mul hq, ?_⟩
@@ -254,123 +280,25 @@ theorem row {f : Fin (d * d) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ a b, 0 <
     _ ≤ _ := card_image_le
 
 /-- Rows become columns. -/
-def turn (d : ℕ) : Fin (d * d) ≃ Fin (d * d) := finProdFinEquiv.symm.trans ((Equiv.prodComm _ _).trans finProdFinEquiv)
-theorem grid_turn (u v : ℕ → ZMod 2) (q : Fin (d * d)) : grid u v (turn d q) = grid v u q := by
+def turn (a b : ℕ) : Fin (a * b) ≃ Fin (b * a) := finProdFinEquiv.symm.trans ((Equiv.prodComm _ _).trans finProdFinEquiv)
+theorem grid_turn (u v : ℕ → ZMod 2) (q : Fin (a * b)) : grid b a u v (turn a b q) = grid a b v u q := by
   obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective q
-  have p : 0 < d := j.pos
+  have p : 0 < a := i.pos
+  have p' : 0 < b := j.pos
   simp only [turn, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.prodComm_apply, Prod.swap, grid, finProdFinEquiv_apply_val]
-  rw [Nat.add_mul_div_left _ _ p, Nat.add_mul_div_left _ _ p, Nat.div_eq_of_lt j.isLt, Nat.div_eq_of_lt i.isLt, Nat.add_mul_mod_self_left,
+  rw [Nat.add_mul_div_left _ _ p, Nat.add_mul_div_left _ _ p', Nat.div_eq_of_lt j.isLt, Nat.div_eq_of_lt i.isLt, Nat.add_mul_mod_self_left,
     Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt j.isLt, Nat.mod_eq_of_lt i.isLt, Nat.zero_add, Nat.zero_add, mul_comm]
-theorem dot_turn (u v : ℕ → ZMod 2) (f : Fin (d * d) → ZMod 2) : grid u v ⬝ᵥ (f ∘ turn d) = grid v u ⬝ᵥ f := by
-  simp only [dotProduct]; rw [← (turn d).sum_comp fun q => grid v u q * f q]
-  exact sum_congr rfl fun q _ => by rw [grid_turn]; rfl
-theorem column {f : Fin (d * d) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ a b, 0 < a → a < d → b ≤ d → (a + b) % 2 = p → grid (two b) (two a) ⬝ᵥ f = 0)
-    (w : (univ.filter fun q => f q ≠ 0).card < d) : grid 1 (one 0) ⬝ᵥ f = 0 := by
+theorem dot_turn (u v : ℕ → ZMod 2) (f : Fin (a * b) → ZMod 2) : grid b a u v ⬝ᵥ (f ∘ (turn a b).symm) = grid a b v u ⬝ᵥ f := by
+  simp only [dotProduct]; rw [← (turn a b).sum_comp]
+  exact sum_congr rfl fun q _ => by rw [grid_turn, Function.comp_apply, Equiv.symm_apply_apply]
+theorem column {f : Fin (a * b) → ZMod 2} {p : ℕ} (o : p < 2) (h : ∀ c r, 0 < c → c < b → r ≤ a → (c + r) % 2 = p → grid a b (two r) (two c) ⬝ᵥ f = 0)
+    (w : (univ.filter fun q => f q ≠ 0).card < b) : grid a b 1 (one 0) ⬝ᵥ f = 0 := by
   rw [← dot_turn]
-  refine row o (fun a b x y z t => by rw [dot_turn]; exact h a b x y z t) (lt_of_le_of_lt (le_of_eq ?_) w)
-  exact card_bij (fun q _ => turn d q) (by simp) (fun _ _ _ _ e => (turn d).injective e) fun q m => ⟨(turn d).symm q, by simpa using m, by simp⟩
+  refine row o (fun c r x y z t => by rw [dot_turn]; exact h c r x y z t) (lt_of_le_of_lt (le_of_eq ?_) w)
+  exact card_bij (fun q _ => (turn a b).symm q) (by simp) (fun _ _ _ _ e => (turn a b).symm.injective e) fun q m => ⟨turn a b q, by simpa using m, by simp⟩
 
-/-! ### All parameters -/
+/-! ### The places of the checks -/
 
-/-- Number `i` is the check for `a` and `b`. -/
-theorem place (h : 0 < d) (i : Fin (d * d - 1)) : i.val / (d + 1) + 1 < d ∧ i.val % (d + 1) ≤ d := by
-  have l := i.isLt
-  have e : d * d - 1 = (d - 1) * (d + 1) := by obtain ⟨m, rfl⟩ : ∃ m, d = m + 1 := ⟨d - 1, by omega⟩; simp; ring_nf; omega
-  exact ⟨by have := (Nat.div_lt_iff_lt_mul (by omega : 0 < d + 1)).2 (lt_of_lt_of_eq l e); omega, Nat.lt_succ_iff.1 (Nat.mod_lt _ (by omega))⟩
-theorem number (h : 0 < d) {a b : ℕ} (x : 0 < a) (y : a < d) (z : b ≤ d) :
-    ∃ i : Fin (d * d - 1), i.val / (d + 1) + 1 = a ∧ i.val % (d + 1) = b := by
-  obtain ⟨a, rfl⟩ : ∃ m, a = m + 1 := ⟨a - 1, by omega⟩
-  have e : d * d - 1 = (d - 1) * (d + 1) := by obtain ⟨m, rfl⟩ : ∃ m, d = m + 1 := ⟨d - 1, by omega⟩; simp; ring_nf; omega
-  have l : b + (d + 1) * a < d * d - 1 := by
-    rw [e]; calc b + (d + 1) * a < (d + 1) + (d + 1) * a := by omega
-      _ = (a + 1) * (d + 1) := by ring
-      _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-  refine ⟨⟨_, l⟩, ?_, ?_⟩
-  · simp only; rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
-  · simp only; rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-theorem check_ext {i i' : Fin (d * d - 1)} : i' = i ↔ i'.val / (d + 1) = i.val / (d + 1) ∧ i'.val % (d + 1) = i.val % (d + 1) := by
-  refine ⟨fun h => h ▸ ⟨rfl, rfl⟩, fun h => Fin.ext ?_⟩
-  rw [← Nat.div_add_mod i'.val (d + 1), h.1, h.2, Nat.div_add_mod]
-
-/-- An X check and a Z check have no qubit in common, or two. -/
-theorem even {a b a' b' : ℕ} (x : 0 < a) (y : a < d) (x' : 0 < a') (y' : a' < d) (e : (a + b) % 2 = 0) (o : (a' + b') % 2 ≠ 0) :
-    (grid (two a') (two b') : Fin (d * d) → ZMod 2) ⬝ᵥ grid (two b) (two a) = 0 := by
-  rw [grid_dot, line_two_two x' y', line_comm, line_two_two x y]
-  split <;> split <;> first | rfl | (exfalso; omega)
-
-/-- rows (or columns) from `a` on -/
-def from' (a : ℕ) : ℕ → ZMod 2 := fun i => if a ≤ i then 1 else 0
-theorem string {a b a' b' p : ℕ} (x' : 0 < a') (y' : a' < d) (z : b ≤ d) (e : (a + b) % 2 = p) (e' : (a' + b') % 2 = p) :
-    line d (two a') (from' a) * line d (two b') (one (min b (d - 1))) = if a' = a ∧ b' = b then 1 else 0 := by
-  rw [line_two x' y', line_comm (two b'), line_one (by omega)]; simp only [from', two]
-  by_cases h : a' = a
-  · subst h
-    have : ¬ a' ≤ a' - 1 := by omega
-    simp only [le_refl, this, if_true, if_false, add_zero, one_mul, true_and]; congr 1; rw [eq_iff_iff]; omega
-  · have : (a ≤ a') ↔ a ≤ a' - 1 := by omega
-    simp only [this, h, false_and, if_false]; split <;> simp [twice_one]
-
-theorem good_x (v : Fin (d * d) → ZMod 2) : (⟨0, v, 0⟩ : Pauli (d * d)).good := by
-  have : v + v = 0 := funext fun _ => CharTwo.add_self_eq_zero _
-  simp [Pauli.good, Pauli.mul, this, Pauli.one, twice]
-theorem good_z (v : Fin (d * d) → ZMod 2) : (⟨0, 0, v⟩ : Pauli (d * d)).good := by
-  have : v + v = 0 := funext fun _ => CharTwo.add_self_eq_zero _
-  simp [Pauli.good, Pauli.mul, this, Pauli.one, twice]
-
-theorem square_parts (d : ℕ) (h : 0 < d) : (square d).Parts d where
-  size := Nat.mul_pos h h
-  none := rfl
-  good := ⟨fun i => by dsimp only [square]; split; exacts [good_x _, good_z _], fun _ => good_x _, fun _ => good_z _⟩
-  checks i i' := by
-    have p := place h i; have p' := place h i'
-    dsimp only [square]; split <;> split <;> rename_i a b <;> simp only [Pauli.comm, dotProduct_zero, zero_dotProduct, decide_eq_true_eq]
-    · rw [even (Nat.succ_pos _) p.1 (Nat.succ_pos _) p'.1 a b]
-    · rw [even (Nat.succ_pos _) p'.1 (Nat.succ_pos _) p.1 b a]
-  logical i j := by
-    have p := place h i
-    dsimp only [square]; split <;> simp only [Pauli.comm, dotProduct_zero, zero_dotProduct, decide_eq_true_eq, true_and, and_true]
-    · rw [grid_dot, line_comm 1, line_two_one (Nat.succ_pos _) p.1, mul_zero]
-    · rw [grid_dot, line_two_one (Nat.succ_pos _) p.1, zero_mul]
-  pairs j j' := by
-    have : j = j' := Subsingleton.elim _ _
-    subst this
-    simp only [square, Pauli.comm, dotProduct_zero, zero_dotProduct, decide_true, true_and, ne_eq, not_true, iff_false, decide_eq_true_eq]
-    rw [grid_dot, line_one h, line_comm, line_one h]; decide
-  free i := by
-    have p := place h i
-    by_cases t : (i.val / (d + 1) + 1 + i.val % (d + 1)) % 2 = 0
-    · refine ⟨⟨0, 0, grid (one (min (i.val % (d + 1)) (d - 1))) (from' (i.val / (d + 1) + 1))⟩, fun i' => ?_⟩
-      have p' := place h i'
-      dsimp only [square]; split <;> rename_i t' <;> simp only [Pauli.comm, dotProduct_zero, decide_eq_true_eq]
-      · rw [grid_dot, mul_comm, line_comm, line_comm (one _), string (Nat.succ_pos _) p'.1 p.2 t t', ne_eq, check_ext]
-        split <;> rename_i q <;> simp <;> omega
-      · simp only [true_iff, ne_eq]; rintro rfl; exact t' t
-    · refine ⟨⟨0, grid (from' (i.val / (d + 1) + 1)) (one (min (i.val % (d + 1)) (d - 1))), 0⟩, fun i' => ?_⟩
-      have p' := place h i'
-      dsimp only [square]; split <;> rename_i t' <;> simp only [Pauli.comm, dotProduct_zero, zero_dotProduct, decide_eq_true_eq]
-      · simp only [true_iff, ne_eq]; rintro rfl; exact t t'
-      · rw [grid_dot, string (Nat.succ_pos _) p'.1 p.2 (Nat.mod_two_ne_zero.1 t) (Nat.mod_two_ne_zero.1 t'), ne_eq, check_ext]
-        split <;> rename_i q <;> simp <;> omega
-  distance e w s j := by
-    have wx : (univ.filter fun q => e.x q ≠ 0).card < d := lt_of_le_of_lt (card_le_card fun q m => by simp at m ⊢; exact .inl m) w
-    have wz : (univ.filter fun q => e.z q ≠ 0).card < d := lt_of_le_of_lt (card_le_card fun q m => by simp at m ⊢; exact .inr m) w
-    simp only [square, Pauli.comm, zero_dotProduct, dotProduct_zero, decide_eq_true_eq]
-    constructor
-    · rw [dotProduct_comm, column (p := 0) (by omega) _ wz]
-      intro a b x y z t
-      obtain ⟨i, rfl, rfl⟩ := number h x y z
-      have := s i; simp only [square, t, if_true, Pauli.comm, zero_dotProduct, decide_eq_true_eq] at this
-      rw [dotProduct_comm]; exact this.symm
-    · rw [row (p := 1) (by omega) _ wx]
-      intro a b x y z t
-      obtain ⟨i, rfl, rfl⟩ := number h x y z
-      have := s i; simp only [square, t, one_ne_zero, if_false, Pauli.comm, dotProduct_zero, decide_eq_true_eq] at this
-      exact this
-
-theorem corner_right (i : Fin (d * d - 1)) : (square d).S i = face d (corner d i) := by
-  simp only [square, corner, face]; split <;> rename_i h
-  · rw [if_pos (by rw [Nat.add_comm]; exact h)]
-  · rfl
 theorem mem_corners {a b a' b' : ℕ} {p : ℕ × ℕ} : p ∈ corners a b a' b' ↔ (a ≤ p.1 ∧ p.1 ≤ b) ∧ a' ≤ p.2 ∧ p.2 ≤ b' := by
   obtain ⟨r, c⟩ := p
   simp only [corners, List.mem_flatMap, List.mem_map, List.mem_range'_1, Prod.mk.injEq]
@@ -382,93 +310,194 @@ theorem one_corners (a b a' b' : ℕ) : (corners a b a' b').Nodup := by
   refine (List.nodup_range' ..).imp fun {r r'} n => ?_
   intro p x y; simp only [List.mem_map] at x y
   obtain ⟨_, _, rfl⟩ := x; obtain ⟨_, _, h⟩ := y; exact n (Prod.mk.inj h).1.symm
-/-- The places of all checks. -/
-def Place (d : ℕ) (p : ℕ × ℕ) : Prop :=
-  p.1 ≤ d ∧ p.2 ≤ d ∧ ((p.1 + p.2) % 2 = 0 ∧ 0 < p.2 ∧ p.2 < d ∨ (p.1 + p.2) % 2 = 1 ∧ 0 < p.1 ∧ p.1 < d)
-theorem corner_place (h : 0 < d) (p : ℕ × ℕ) : Place d p ↔ ∃ i, corner d i = p := by
-  obtain ⟨r, c⟩ := p
-  constructor
-  · rintro ⟨x, y, ⟨z, u, v⟩ | ⟨z, u, v⟩⟩ <;> simp only at x y z u v
-    · obtain ⟨i, hi, hi'⟩ := number h u v x
-      exact ⟨i, by simp only [corner, hi, hi']; rw [if_pos (by omega)]⟩
-    · obtain ⟨i, hi, hi'⟩ := number h u v y
-      exact ⟨i, by simp only [corner, hi, hi']; rw [if_neg (by omega)]⟩
-  · rintro ⟨i, q⟩
-    have p := place h i
-    simp only [corner] at q
-    generalize i.val / (d + 1) = a at p q; generalize i.val % (d + 1) = b at p q
-    split at q <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj q <;> simp only [Place] <;> omega
+theorem mem_places {p : ℕ × ℕ} (ha : 0 < a) (hb : 0 < b) : p ∈ places a b ↔
+    (p.1 + p.2) % 2 = 1 ∧ (0 < p.1 ∧ p.1 < a ∧ p.2 ≤ b) ∨ (p.1 + p.2) % 2 = 0 ∧ (0 < p.2 ∧ p.2 < b ∧ p.1 ≤ a) := by
+  simp only [places, List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq]; omega
+theorem one_places : (places a b).Nodup := by
+  refine List.Nodup.append ((one_corners ..).filter _) ((one_corners ..).filter _) fun p x y => ?_
+  simp only [List.mem_filter, decide_eq_true_eq] at x y; omega
 
-theorem swap_x (v : Fin (d * d) → ZMod 2) : (⟨0, v, 0⟩ : Pauli (d * d)).swap (fun _ => true) = ⟨0, 0, v⟩ := by
-  simp [Pauli.swap, twice]; rfl
-theorem swap_z (v : Fin (d * d) → ZMod 2) : (⟨0, 0, v⟩ : Pauli (d * d)).swap (fun _ => true) = ⟨0, v, 0⟩ := by
-  simp [Pauli.swap, twice]; rfl
-theorem face_swap (p : ℕ × ℕ) : (face d p).swap (fun _ => true) = tile d p := by
-  simp only [face, tile]; split <;> rename_i h
-  · rw [swap_x, if_neg (by omega)]
-  · rw [swap_z, if_pos (by omega)]
+theorem odd_row (r m : ℕ) : (((List.range' 0 (m + 1)).map fun c => (r, c)).filter fun p : ℕ × ℕ => (p.1 + p.2) % 2 = 1).length = (m + 1 + r % 2) / 2 := by
+  induction m with
+  | zero => rcases Nat.mod_two_eq_zero_or_one r with h | h <;> simp [h]
+  | succ m ih =>
+    rw [List.range'_concat, List.map_append, List.filter_append, List.length_append, ih]
+    rcases Nat.mod_two_eq_zero_or_one (r + (m + 1)) with h | h <;> simp [h] <;> omega
+theorem even_row (r m : ℕ) : (((List.range' 1 m).map fun c => (r, c)).filter fun p : ℕ × ℕ => (p.1 + p.2) % 2 = 0).length = (m + r % 2) / 2 := by
+  induction m with
+  | zero => rcases Nat.mod_two_eq_zero_or_one r with h | h <;> simp [h]
+  | succ m ih =>
+    rw [List.range'_concat, List.map_append, List.filter_append, List.length_append, ih]
+    rcases Nat.mod_two_eq_zero_or_one (r + (1 + m)) with h | h <;> simp [h] <;> omega
+/-- There are as many checks as there have to be. -/
+theorem length_places (ha : 0 < a) (hb : 0 < b) : (places a b).length = a * b - 1 := by
+  obtain ⟨m, rfl⟩ : ∃ m, a = m + 1 := ⟨a - 1, by omega⟩
+  obtain ⟨l, rfl⟩ : ∃ l, b = l + 1 := ⟨b - 1, by omega⟩
+  have key : (((List.range' 1 m).flatMap fun r => (List.range' 0 (l + 1 + 1)).map fun c => (r, c)).filter fun p : ℕ × ℕ => (p.1 + p.2) % 2 = 1).length +
+      (((List.range' 0 (m + 2)).flatMap fun r => (List.range' 1 l).map fun c => (r, c)).filter fun p : ℕ × ℕ => (p.1 + p.2) % 2 = 0).length + 1 =
+      (m + 1) * (l + 1) := by
+    clear ha hb
+    induction m with
+    | zero =>
+      have e := even_row 0 l
+      have e' := even_row 1 l
+      rw [show List.range' 0 (0 + 2) = [0, 1] from rfl, List.flatMap_cons, List.flatMap_cons, List.filter_append, List.filter_append, List.length_append,
+        List.length_append, e, e']
+      simp; omega
+    | succ m ih =>
+      have e := odd_row (1 + 1 * m) (l + 1)
+      have e' := even_row (0 + 1 * (m + 2)) l
+      rw [List.range'_concat (n := m), List.range'_concat (n := m + 2), List.flatMap_append, List.flatMap_append, List.filter_append, List.filter_append,
+        List.length_append, List.length_append, List.flatMap_singleton, List.flatMap_singleton, e, e', add_mul (m + 1) 1, ← ih]
+      omega
+  simp only [places, corners, List.length_append, Nat.add_sub_cancel, Nat.sub_zero]
+  exact Nat.eq_sub_of_add_eq key
 
-theorem parts' (d : ℕ) (h : 0 < d) : (code d).Parts d := by
-  refine ((square_parts d h).swap fun _ => true).dual.listed (fun _ => swap_z _) (fun _ => swap_x _) (places d) (tile d) (corner d) ?_ (fun p => ?_)
-    fun i => by rw [← face_swap, ← corner_right]; rfl
-  · refine List.Nodup.append ((one_corners ..).filter _) ((one_corners ..).filter _) fun p x y => ?_
-    simp only [List.mem_filter, decide_eq_true_eq] at x y; omega
-  · rw [← corner_place h]; simp only [places, List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq, Place]; omega
+/-! ### All parameters -/
+
+/-- An X check and a Z check have no qubit in common, or two. -/
+theorem even {r c r' c' : ℕ} (x : 0 < r) (y : r < a) (x' : 0 < c') (y' : c' < b) (o : (r + c) % 2 = 1) (e : (r' + c') % 2 = 0) :
+    grid a b (two r) (two c) ⬝ᵥ grid a b (two r') (two c') = 0 := by
+  rw [grid_dot, line_two_two x y, line_comm, line_two_two x' y']
+  split <;> split <;> first | rfl | (exfalso; omega)
+
+/-- rows (or columns) from `r` on -/
+def from' (r : ℕ) : ℕ → ZMod 2 := fun i => if r ≤ i then 1 else 0
+theorem string {r c r' c' p : ℕ} (x' : 0 < r') (y' : r' < a) (z : c ≤ b) (pos : 0 < b) (e : (r + c) % 2 = p) (e' : (r' + c') % 2 = p) :
+    line a (two r') (from' r) * line b (two c') (one (min c (b - 1))) = if r' = r ∧ c' = c then 1 else 0 := by
+  rw [line_two x' y', line_comm (two c'), line_one (by omega)]; simp only [from', two]
+  by_cases h : r' = r
+  · subst h
+    have : ¬ r' ≤ r' - 1 := by omega
+    simp only [le_refl, this, if_true, if_false, add_zero, one_mul, true_and]; congr 1; rw [eq_iff_iff]; omega
+  · have : (r ≤ r') ↔ r ≤ r' - 1 := by omega
+    simp only [this, h, false_and, if_false]; split <;> simp [twice_one]
+
+theorem good_x {n : ℕ} (v : Fin n → ZMod 2) : (⟨0, v, 0⟩ : Pauli n).good := by
+  have : v + v = 0 := funext fun _ => CharTwo.add_self_eq_zero _
+  simp [Pauli.good, Pauli.mul, this, Pauli.one, twice]
+theorem good_z {n : ℕ} (v : Fin n → ZMod 2) : (⟨0, 0, v⟩ : Pauli n).good := by
+  have : v + v = 0 := funext fun _ => CharTwo.add_self_eq_zero _
+  simp [Pauli.good, Pauli.mul, this, Pauli.one, twice]
+theorem tile_x {p : ℕ × ℕ} (o : (p.1 + p.2) % 2 = 1) : tile a b p = ⟨0, grid a b (two p.1) (two p.2), 0⟩ := if_pos o
+theorem tile_z {p : ℕ × ℕ} (e : (p.1 + p.2) % 2 = 0) : tile a b p = ⟨0, 0, grid a b (two p.1) (two p.2)⟩ := if_neg (by omega)
+
+theorem parts (ha : 0 < a) (hb : 0 < b) : (rectangle a b).Parts (min a b) := by
+  have zero : (1 : ZMod 2) ≠ 0 := by decide
+  refine .of_list (Nat.mul_pos ha hb) (length_places ha hb) one_places (fun p => ?_) ⟨good_x _, good_z _⟩ (fun p m p' m' => ?_) (fun p m => ?_) ?_
+    (fun p m => ?_) fun e w s => ?_
+  · rw [tile]; split; exacts [good_x _, good_z _]
+  · rcases (mem_places ha hb).1 m with ⟨o, h⟩ | ⟨o, h⟩ <;> rcases (mem_places ha hb).1 m' with ⟨o', h'⟩ | ⟨o', h'⟩
+    · simp [tile_x o, tile_x o', Pauli.comm]
+    · simp [tile_x o, tile_z o', Pauli.comm, dotProduct_comm (grid a b (two p'.1) (two p'.2)), even h.1 h.2.1 h'.1 h'.2.1 o o']
+    · simp [tile_z o, tile_x o', Pauli.comm, dotProduct_comm (grid a b (two p.1) (two p.2)), even h'.1 h'.2.1 h.1 h.2.1 o' o]
+    · simp [tile_z o, tile_z o', Pauli.comm]
+  · rcases (mem_places ha hb).1 m with ⟨o, h⟩ | ⟨o, h⟩
+    · simp [tile_x o, Pauli.comm, grid_dot, line_one_two h.1 h.2.1]
+    · simp [tile_z o, Pauli.comm, grid_dot, line_two_one h.1 h.2.1]
+  · simp only [Pauli.comm, dotProduct_zero, decide_eq_true_eq]
+    rw [grid_dot, line_comm 1, line_one ha, line_one hb]; exact fun k => zero k.symm
+  · rcases (mem_places ha hb).1 m with ⟨o, h⟩ | ⟨o, h⟩
+    · refine ⟨⟨0, 0, grid a b (from' p.1) (one (min p.2 (b - 1)))⟩, fun p' m' => ?_⟩
+      rcases (mem_places ha hb).1 m' with ⟨o', h'⟩ | ⟨o', h'⟩
+      · simp only [tile_x o', Pauli.comm, dotProduct_zero, decide_eq_true_eq]
+        rw [grid_dot, line_comm (from' _), line_comm (one _), string h'.1 h'.2.1 h.2.2 hb o o', ne_eq, Prod.ext_iff]
+        split <;> rename_i q <;> simp [q]
+      · simp only [tile_z o', Pauli.comm, dotProduct_zero, decide_true, true_iff]
+        rintro rfl; omega
+    · refine ⟨⟨0, grid a b (one (min p.1 (a - 1))) (from' p.2), 0⟩, fun p' m' => ?_⟩
+      rcases (mem_places ha hb).1 m' with ⟨o', h'⟩ | ⟨o', h'⟩
+      · simp only [tile_x o', Pauli.comm, zero_dotProduct, decide_true, true_iff]
+        rintro rfl; omega
+      · simp only [tile_z o', Pauli.comm, zero_dotProduct, decide_eq_true_eq]
+        rw [grid_dot, mul_comm, string (p := 0) h'.1 h'.2.1 h.2.2 ha (by rw [Nat.add_comm]; exact o) (by rw [Nat.add_comm]; exact o'), ne_eq,
+          Prod.ext_iff]
+        split <;> rename_i q <;> simp <;> tauto
+  · have wx : (univ.filter fun q => e.x q ≠ 0).card < b :=
+      lt_of_le_of_lt (card_le_card fun q m => by simp at m ⊢; exact .inl m) (lt_of_lt_of_le w (min_le_right _ _))
+    have wz : (univ.filter fun q => e.z q ≠ 0).card < a :=
+      lt_of_le_of_lt (card_le_card fun q m => by simp at m ⊢; exact .inr m) (lt_of_lt_of_le w (min_le_left _ _))
+    simp only [Pauli.comm, zero_dotProduct, decide_eq_true_eq]
+    constructor
+    · rw [dotProduct_comm]
+      refine (row (p := 1) (by omega) (fun r c x y z t => ?_) wz).symm
+      have := s (r, c) ((mem_places ha hb).2 (.inl ⟨t, x, y, z⟩))
+      simp only [tile_x (p := (r, c)) t, Pauli.comm, zero_dotProduct, decide_eq_true_eq] at this
+      rw [dotProduct_comm]; exact this.symm
+    · rw [dotProduct_zero]
+      refine column (p := 0) (by omega) (fun c r x y z t => ?_) wx
+      have t' : (r + c) % 2 = 0 := by rw [Nat.add_comm]; exact t
+      have := s (r, c) ((mem_places ha hb).2 (.inr ⟨t', x, y, z⟩))
+      simpa only [tile_z (p := (r, c)) t', Pauli.comm, dotProduct_zero, decide_eq_true_eq] using this
 
 theorem xzzx_parts (d : ℕ) (h : 0 < d) : (xzzx d).Parts d := by
-  refine ((square_parts d h).swap (odd d)).listed (fun _ => rfl) (fun _ => rfl) (places' d) _ (corner d) ?_ (fun p => ?_) fun i => by
-    rw [← corner_right]; rfl
+  have p := (parts h h).swap (second d)
+  rw [min_self] at p
+  have at_ : ∀ i : Fin (d * d - 1), i.val < (places d d).length := fun i => by rw [length_places h h]; exact i.isLt
+  refine p.dual.listed (fun _ => rfl) (fun _ => rfl) (places' d) _ (fun i => (places d d)[i.val]'(at_ i)) ?_ (fun q => ?_) fun i => ?_
   · refine List.Nodup.append (List.Nodup.append (List.Nodup.append (List.Nodup.append (one_corners ..) ((one_corners ..).filter _) ?_)
       ((one_corners ..).filter _) ?_) ((one_corners ..).filter _) ?_) ((one_corners ..).filter _) ?_ <;> intro p x y <;>
       simp only [List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq] at x y <;> omega
-  · rw [← corner_place h]; simp only [places', List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq, Place]; omega
+  · have : (∃ i : Fin (d * d - 1), (places d d)[i.val]'(at_ i) = q) ↔ q ∈ places d d := by
+      rw [List.mem_iff_getElem]
+      exact ⟨fun ⟨i, e⟩ => ⟨i, at_ i, e⟩, fun ⟨i, l, e⟩ => ⟨⟨i, by rw [← length_places h h]; exact l⟩, e⟩⟩
+    rw [this, mem_places h h]
+    simp only [places', List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq]; omega
+  · simp only [Code.dual, Code.swap, rectangle, Code.list]
+    rw [List.getD_eq_getElem _ _ (by rw [List.length_map]; exact at_ i), List.getElem_map]
 
 /-! ### Weights -/
 
-/-- X̄ of `square` is one column. -/
-theorem column_weight (d : ℕ) : (⟨0, grid 1 (one 0), 0⟩ : Pauli (d * d)).weight ≤ d := by
-  refine (Pauli.weight_le ((List.range d).map (d * ·)) fun q k => ?_).trans (by simp)
-  have q' := q.isLt
-  have m : q.val % d = 0 := by
-    by_contra c; exact k.elim (fun k => k (by simp [grid, one, c])) fun k => k rfl
-  exact List.mem_map.2 ⟨q / d, List.mem_range.2 (Nat.div_lt_of_lt_mul q'), by have := Nat.div_add_mod q.val d; omega⟩
-
+/-- Z̄ is one column. -/
+theorem column_weight (a b : ℕ) : (⟨0, 0, grid a b 1 (one 0)⟩ : Pauli (a * b)).weight ≤ a := by
+  refine (Pauli.weight_le ((List.range a).map (b * ·)) fun q k => ?_).trans (by simp)
+  have m : q.val % b = 0 := by
+    by_contra c; exact k.elim (fun k => k rfl) fun k => k (by simp [grid, one, c])
+  exact List.mem_map.2 ⟨q / b, List.mem_range.2 (Nat.div_lt_of_lt_mul (lt_of_lt_of_eq q.isLt (Nat.mul_comm a b))), by have := Nat.div_add_mod q.val b; omega⟩
 /-- X̄ is one row. -/
-theorem row_weight (d : ℕ) : (⟨0, grid (one 0) 1, 0⟩ : Pauli (d * d)).weight ≤ d := by
-  refine (Pauli.weight_le (List.range d) fun q k => ?_).trans (by simp)
-  have m : q.val / d = 0 := by
+theorem row_weight (a b : ℕ) : (⟨0, grid a b (one 0) 1, 0⟩ : Pauli (a * b)).weight ≤ b := by
+  refine (Pauli.weight_le (List.range b) fun q k => ?_).trans (by simp)
+  have m : q.val / b = 0 := by
     by_contra c; exact k.elim (fun k => k (by simp [grid, one, c])) fun k => k rfl
-  have pos : 0 < d := Nat.pos_of_ne_zero fun z => by have := q.isLt; simp [z] at this
+  have pos : 0 < b := Nat.pos_of_ne_zero fun z => by have := q.isLt; simp [z] at this
   exact List.mem_range.2 ((Nat.div_eq_zero_iff_lt pos).1 m)
 
-theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := (parts' d h).is 0 (row_weight d)
+/-- **The surface code on `a` rows and `b` columns has the distance of its shorter side.** -/
+theorem rectangle_valid (a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (rectangle a b).Is (min a b) := by
+  rcases le_total a b with h | h
+  · exact (parts ha hb).is' 0 (by rw [min_eq_left h]; exact column_weight a b)
+  · exact (parts ha hb).is 0 (by rw [min_eq_right h]; exact row_weight a b)
+theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := by have := rectangle_valid d d h h; rwa [min_self] at this
+theorem short (d : ℕ) : (code d).Short d := ⟨0, rfl, row_weight d d⟩
 theorem xzzx_valid (d : ℕ) (h : 0 < d) : (xzzx d).Is d :=
-  (xzzx_parts d h).is 0 (by simp only [xzzx, Code.list, Pauli.swap_weight]; exact column_weight d)
+  (xzzx_parts d h).is 0 (by simp only [xzzx, Code.list, Pauli.swap_weight]; exact column_weight d d)
 
 /-- A check is on two rows and two columns. -/
-theorem face_weight (p : ℕ × ℕ) : (face d p).weight ≤ 4 := by
-  obtain ⟨a, b⟩ := p
-  have on : ∀ q : Fin (d * d), (grid (two a) (two b) q ≠ 0) → q.val ∈ [d * a + b, d * a + (b - 1), d * (a - 1) + b, d * (a - 1) + (b - 1)] := by
+theorem tile_weight (p : ℕ × ℕ) : (tile a b p).weight ≤ 4 := by
+  obtain ⟨r, c⟩ := p
+  have on : ∀ q : Fin (a * b), (grid a b (two r) (two c) q ≠ 0) → q.val ∈ [b * r + c, b * r + (c - 1), b * (r - 1) + c, b * (r - 1) + (c - 1)] := by
     intro q k
-    have e := Nat.div_add_mod q.val d
-    have r : q.val / d = a ∨ q.val / d + 1 = a := by by_contra c; exact k (by simp [grid, two, c])
-    have s : q.val % d = b ∨ q.val % d + 1 = b := by by_contra c; exact k (by simp [grid, two, c])
-    generalize q.val / d = u at e r; generalize q.val % d = v at e s
-    rw [← e]; rcases r with rfl | rfl <;> rcases s with rfl | rfl <;> simp
-  refine Pauli.weight_le [d * a + b, d * a + (b - 1), d * (a - 1) + b, d * (a - 1) + (b - 1)] fun q k => on q ?_
-  simp only [face] at k; split at k <;> simpa using k
-theorem tile_weight (p : ℕ × ℕ) : (tile d p).weight ≤ 4 := by rw [← face_swap, Pauli.swap_weight]; exact face_weight p
+    have e := Nat.div_add_mod q.val b
+    have u : q.val / b = r ∨ q.val / b + 1 = r := by by_contra c; exact k (by simp [grid, two, c])
+    have v : q.val % b = c ∨ q.val % b + 1 = c := by by_contra c; exact k (by simp [grid, two, c])
+    generalize q.val / b = i at e u; generalize q.val % b = j at e v
+    rw [← e]; rcases u with rfl | rfl <;> rcases v with rfl | rfl <;> simp
+  refine Pauli.weight_le [b * r + c, b * r + (c - 1), b * (r - 1) + c, b * (r - 1) + (c - 1)] fun q k => on q ?_
+  simp only [tile] at k; split at k <;> simpa using k
 theorem getD_all {α : Type} {n : ℕ} {p : Pauli n → Prop} {l : List α} {f : α → Pauli n} (h : ∀ a, p (f a)) (o : p .one) (i : ℕ) : p ((l.map f).getD i .one) := by
   by_cases k : i < (l.map f).length
   · rw [List.getD_eq_getElem _ _ k, List.getElem_map]; exact h _
   · rwa [List.getD_eq_default _ _ (Nat.le_of_not_lt k)]
 theorem weight_one {n : ℕ} : (Pauli.one : Pauli n).weight = 0 := by simp [Pauli.weight, Pauli.one]
-theorem weight (d : ℕ) : (code d).Weight 4 :=
+theorem rectangle_weight (a b : ℕ) : (rectangle a b).Weight 4 :=
   Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) tile_weight (weight_one.trans_le (by omega)) i
+theorem weight (d : ℕ) : (code d).Weight 4 := rectangle_weight d d
 theorem xzzx_weight (d : ℕ) : (xzzx d).Weight 4 :=
-  Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) (fun p => (Pauli.swap_weight (odd d) (face d p)).trans_le (face_weight p)) (weight_one.trans_le (by omega)) i
-theorem css (d : ℕ) : (code d).CSS :=
+  Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) (fun p => (Pauli.swap_weight (second d) (tile d d p)).trans_le (tile_weight p))
+    (weight_one.trans_le (by omega)) i
+theorem rectangle_css (a b : ℕ) : (rectangle a b).CSS :=
   Code.every_all rfl fun i => getD_all (p := fun s => s.z = 0 ∨ s.x = 0) (fun p => by simp only [tile]; split; exacts [.inl rfl, .inr rfl]) (.inl rfl) i
+theorem css (d : ℕ) : (code d).CSS := rectangle_css d d
 
 end Surface
 end LogicalQ

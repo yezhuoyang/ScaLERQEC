@@ -1,6 +1,6 @@
 """Looks for a course of a program in which its specification is not true.
 
-A course is one sequence of results. The program runs forwards, for one course after the other, and it is written down
+A course is one sequence of results, and of the bits that go in. The program runs forwards, for one course after the other, and it is written down
 what the operators of the specification become. So people do not only read that no proof was found, but also
 ``for x = 1, z = 0: X(a) becomes −X(b)``.
 
@@ -72,16 +72,16 @@ class Course:
         lost: The line where it was lost.
         fixed: Independent operators that have the value 1.
         others: For each of them an operator that anticommutes with this one, and with no other one of them.
-        results: The results, as the bits of a number.
-        there: The numbers of the results that were really measured.
+        results: The bits that go in and the results, as the bits of a number.
+        there: The numbers of these bits, and of the results that were really measured.
     """
 
     def __init__(self, made: Meaning, before: Word, wish: int) -> None:
         """Runs the program. `wish` are the results. If one of them cannot happen, the other one is taken."""
         self.now: Word | None = before
-        self.lost, self.wish, self.results = "", wish, 0
+        self.lost, self.wish, self.results = "", wish, wish & (1 << made.free) - 1
         self.fixed, self.others = list[Word](), list[Word]()
-        self.there = list[int]()
+        self.there = list(range(made.free))
         for p in made.group.words:
             self._measure(p, False)
         self._rows(made.rows)
@@ -182,14 +182,15 @@ class Counterexample:
 
 
 def search(
-    made: Meaning, before: Word, after: Assertion, names: tuple[str, str]
+    made: Meaning, before: Word, after: Assertion, names: tuple[str, str] = ("", "")
 ) -> Counterexample | int:
     """A course in which ``before ↦ after`` is not true. If there is none, how many there are, or 0 if some were not tried.
 
     Args:
         names: Both operators as they stand in the text.
     """
-    if not all(before.commutes(p) for _, p in made.given):
+    begin = [c.word for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)]
+    if not all(before.commutes(p) for p in (*(p for _, p in made.given), *begin)):
         return 0
 
     def wrong(wish: int) -> Course | None:
@@ -200,7 +201,7 @@ def search(
         return None if course.right(said(after, course.results)) else course
 
     body = commands(made.rows)
-    total = size(body)
+    total = made.free + size(body)
     most = min(MOST_COURSES, max(8, MOST_WORK // (1 + _length(body) * len(made.qubits))))
     every = total < 64 and 1 << total <= most
     for wish in _few_ones(total) if every else _some(total, most):

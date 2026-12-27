@@ -43,6 +43,7 @@ myst_heading_anchors = 4
 nb_execution_mode = "off"  # the notebooks are stored with their results
 nb_merge_streams = True
 suppress_warnings = ["ref.python"]  # short names in docstrings that two modules have
+autodoc_mock_imports = ["numba"]  # an extra, which the site does not need
 
 html_theme = "furo"
 html_title = f"ScaLERQEC {release}"

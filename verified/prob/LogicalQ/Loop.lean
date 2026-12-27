@@ -3,7 +3,7 @@ import LogicalQ.Block
 # Recursion
 
 `f 0 = base` and `f (k + 1) = first ;; if e { more ;; f k } else { rest }`.  One turn has lines like every other circuit, and `f k`
-counts as the line `{ A } f k { B }`.  If all of them are right, then `f k` meets `A ↦ B` for every `k` (`Turn.meets`).
+counts as the line `{ A } f k { B }`.  If all of them are right, then `f k` meets `A ↦ B` for every `k` (`H_rec`).
 
 `first`, `more` and `rest` may only use results of the same turn, because nobody knows how many others are there.
 -/
@@ -94,9 +94,11 @@ def again (base : Circuit n) (t : Turn n) : ℕ → Circuit n
 /-- Is every line of the turn right?  The last line of `more` has to give `{ A }`, and after the recursion comes `{ B }`. -/
 def ok (t : Turn n) (A B : Word n) : Bool :=
   let N := t.first.circuit.size
+  let again : Assertion n := .only N t.e (.is A 0)
+  let last : Assertion n := .only N (.not t.e) (.is B 0)
   t.first.first t.middle = .is A 0 && t.first.ok 0 t.middle && t.first.circuit.own 0 &&
-  t.middle.both (fun a b => a = b) (.branch N t.e (t.more.first (.is A 0)) (t.rest.first (.is B 0))) && t.e.own N &&
-  t.more.ok N (.is A 0) && t.more.circuit.own N && t.rest.ok N (.is B 0) && t.rest.circuit.own N
+  t.middle.both (fun a b => a = b) (.branch N t.e (t.more.first again) (t.rest.first last)) && t.e.own N &&
+  t.more.ok N again && t.more.circuit.own N && t.rest.ok N last && t.rest.circuit.own N
 
 open Circuit in
 theorem right {t : Turn n} {base : Derivation n} {A B : Word n} (h : t.ok A B = true) (start : base.first (.is B 0) = .is A 0)
@@ -126,48 +128,49 @@ theorem right {t : Turn n} {base : Derivation n} {A B : Word n} (h : t.ok A B = 
     | yes x q =>
       rw [t.e.own_right s (by rw [l]; exact h5)] at x
       rw [if_pos x]
-      have := padded (w := .is B 0) (x := (t.more.first (.is A 0)).at v) rfl ?_ q
+      have := padded (w := .is B 0) (x := (t.more.first (.only t.first.circuit.size t.e (.is A 0))).at v) rfl ?_ q
       · rwa [plain] at this
       intro w K q; rw [unpad_plain, plain]
       cases q with | seq q p =>
       obtain ⟨w', rfl, q'⟩ := Circuit.own_right (s := s) (u := v) _ (by rw [l]; exact h7) q
-      have := t.more.right h6 l q'
+      have := taken l x q' (t.more.right h6 l q')
       rw [plain] at this
       exact this.trans (ih p)
     | no x q =>
       rw [t.e.own_right s (by rw [l]; exact h5)] at x
       rw [if_neg (by simp [x])]
-      have := padded (w := .is B 0) (x := (t.rest.first (.is B 0)).at v) rfl ?_ q
+      have := padded (w := .is B 0) (x := (t.rest.first (.only t.first.circuit.size (.not t.e) (.is B 0))).at v) rfl ?_ q
       · rwa [plain] at this
       intro w K q; rw [unpad_plain, plain]
       obtain ⟨w', rfl, q'⟩ := Circuit.own_right (s := s) (u := v) _ (by rw [l]; exact h9) q
-      have := t.rest.right h8 l q'
+      have := taken l (e := .not t.e) (by simp [Cond.at, x]) q' (t.rest.right h8 l q')
       rwa [plain] at this
 
-/-- **If every line of the last turn and of one other turn is right, the circuit meets the specification, whatever `k` is.** -/
-theorem meets (t : Turn n) (base : Derivation n) (A B : Word n) (start : base.first (.is B 0) = .is A 0)
+end Turn
+
+/-- **H-rec: if every line of the last turn and of one other turn is right, the circuit meets the specification, whatever `k` is.** -/
+theorem H_rec (t : Turn n) (base : Derivation n) (A B : Word n) (start : base.first (.is B 0) = .is A 0)
     (hb : base.ok 0 (.is B 0) = true) (own : base.circuit.own 0 = true) (h : t.ok A B = true) (k : ℕ) :
-    Meets (again base.circuit t k) A (.is B 0) := by
+    Meets (t.again base.circuit k) A (.is B 0) := by
   intro u K r
   refine ⟨B.pauli, by simp [Assertion.at, value_zero, Pauli.sg], ?_⟩
   rcases t.right h start hb own k r with rfl | x | ⟨b, x, e⟩
   · simp
   · cases x
   · cases x; exact e
-end Turn
 
 /-- From such a flow to a line of the specification.  Its sign uses no result, so it is the same for every `k`. -/
 theorem Meets.every {S : List (Word n)} {p : Program n} {f : Term × Term} {A B : Word n} (h : Meets p.circuit A (.is B 0)) (a : p.before f = A)
-    (own : (f.2.cond p.outputs).own 0 = true) (b : (f.2.word p.outputs).sg ((f.2.cond p.outputs).at []) = B) :
+    (own : (f.2.cond p.outputs).own 0 = true) (b : (f.2.word p.outputs).sg ((f.2.cond p.outputs).at []) = B) (none : p.known = 0 := by rfl) :
     On S p.circuit (p.before f) (p.after f) := by
   subst a b
-  intro ψ _ t K r
+  refine .zero fun ψ _ t K r => ?_
   obtain ⟨b, e, k⟩ := h t K r
   refine ⟨b, ?_, congrArg (· ψ) k⟩
   have same : (f.2.cond p.outputs).at t = (f.2.cond p.outputs).at [] := by simpa using Cond.own_right (u := []) t _ own
-  rw [Program.after, Assertion.at_branch _ (by simpa using Circuit.size_right _ r), same, ← e]
-  simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false, Word.sg]
-  split <;> rfl
+  have size : t.length = p.size := by rw [Program.size, none]; simpa using Circuit.size_right _ r
+  rw [Program.after_at _ size, Program.sign, if_pos none, same, ← e]
+  simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false, Word.pauli_sg]
 
 /-! ## An example: again until it works, at most `k` times -/
 namespace Example
@@ -183,7 +186,7 @@ theorem same : ∀ k, loop k = Turn.again last.circuit (turn (.back 0) 2) k
   | 0 => rfl
   | k + 1 => by rw [loop, same k]; rfl
 theorem loop_right (k : ℕ) : Meets (loop k) .one (.is ((Word.Z 0).mul (.Z 1)) 0) := by
-  rw [same]; exact Turn.meets _ _ _ _ rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) k
+  rw [same]; exact H_rec _ _ _ _ rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) k
 /-! The wrong result, a result from an earlier turn, and a wrong sign -/
 example : ¬(turn (.back 1) 1).ok .one ((Word.Z 0).mul (.Z 1)) := by decide +kernel
 example : ¬(turn (.back 2) 2).ok .one ((Word.Z 0).mul (.Z 1)) := by decide +kernel

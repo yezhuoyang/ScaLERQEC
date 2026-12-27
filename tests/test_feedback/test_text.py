@@ -402,7 +402,7 @@ def test_tables():
         (
             "M 0\na = DECODE[best] rec[-1]",
             (2, 1),
-            "best: known are pymatching, correlated, bposd, g",
+            "best: known are pymatching, correlated, correlated_by_basis, bposd, g",
         ),
         ("a = DECODE 0", (1, 12), "expected a result"),
         ("M 0\n\na, b = CALL g rec[-1]", (3, 1), "g gives 1 bits, but there are 2 names"),
@@ -438,6 +438,7 @@ def test_names_of_texts():
     def name(program):
         return program.function.__code__.co_filename
 
+    gc.collect()  # other tests may have left programs whose names would become free in between
     text = "R 0\nTICK 9"
     a, b, c = (dynamic(text.replace("9", x)) for x in ("", "# one", ""))
     assert name(a) == name(c) != name(b)

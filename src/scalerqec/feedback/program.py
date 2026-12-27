@@ -229,11 +229,11 @@ def _qubits(circuit: stim.Circuit) -> frozenset[int]:
 
 
 def _with_noise(plain: stim.Circuit, noise: Any, used: Used) -> tuple[stim.Circuit, Used]:
-    from ..QEC.noisemodel import _operands
+    from ..logicalq._walk import operands
 
     plain = plain.without_noise()
     touched = _qubits(plain)
-    busy = used.busy | _operands(plain)
+    busy = used.busy | operands(plain)
     after = Used(busy, (used.ideal | touched) - busy)
     if len(plain) and plain[-1].name != "TICK":
         plain.append("TICK", [])

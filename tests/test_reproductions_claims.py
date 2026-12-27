@@ -319,7 +319,7 @@ def test_the_programs_of_a_paper(paper):
 def test_a_program_of_the_library_is_shown_as_a_circuit(paper):
     text = "test M |= P[fail] = 0.01 +- 1% by paper [A] := memory(surface_code(3), 3) | SD6(1/100) | pymatching"
     shown = str(Paper(paper.study, [test(text)], "", "").program("M"))
-    assert "3. The noise        SD6NoiseModel" in shown and "\nDETECTOR" in shown
+    assert "3. The noise        SD6(p = 0.01) ⊨ p ≤ 3/4" in shown and "\nDETECTOR" in shown
 
 
 @pytest.mark.parametrize(

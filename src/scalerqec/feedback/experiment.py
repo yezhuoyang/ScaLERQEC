@@ -23,7 +23,7 @@ import numpy as np
 
 from .. import _engine
 from ..postselection import Discard
-from ..rare.estimate import Estimate, Share, binomial_interval, student
+from ..rare.estimate import Estimate, Share, binomial_interval, doubts, student
 from ..rare.experiment import Draws, Experiment
 from ..rare.strata import TooLittleTime
 from .exact import PathSum
@@ -32,6 +32,7 @@ from .program import Decodes, Dynamic
 
 if TYPE_CHECKING:
     from ..auto import Answer
+    from ..decoding import Decoder
     from .diagnosis import ProgramDiagnosis
 
 NONE = np.zeros(0, np.uint32)
@@ -56,7 +57,7 @@ class Control:
     _decoder = None  # there is no decoding graph
 
     def __init__(self, counting: Counting):
-        self.counting = counting
+        self.counting, self.counts = counting, counting.counts
         self.decoded, self.seconds, self.quickest = 0, 0.0, np.inf
         self.batch = 20_000  # shots after which a method looks at the clock
 
@@ -67,12 +68,22 @@ class Control:
         self.quickest = min(self.quickest, took)
 
     @property
-    def name(self) -> str:
-        """Of the decoders of all paths."""
+    def all(self) -> list[Decoder]:
+        """The decoders of all paths."""
         c = self.counting
         judges = [v.judge for v in c.inside.found.values()] if c.inside else c.judges.values()
-        names = Counter(j.decoder.name for j in judges if j.decoder)
+        return [j.decoder for j in judges if j.decoder]
+
+    @property
+    def name(self) -> str:
+        """Of the decoders of all paths."""
+        names = Counter(decoder.name for decoder in self.all)
         return " and ".join(name for name, _ in names.most_common()) or "none"
+
+    @property
+    def promised(self) -> str:
+        """What they promise."""
+        return " and ".join(sorted({decoder.promised for decoder in self.all} - {""}))
 
     @property
     def reason(self) -> str:
@@ -271,6 +282,15 @@ class ProgramExperiment(Experiment):
     def _kept(self, rows: np.ndarray) -> np.ndarray:
         return self._verdicts(rows)[1]
 
+    def _counted(self, before: Counter[str]) -> tuple[Counter[str], str]:
+        """A decoder inside of the program is asked once for each syndrome, for some of them before the
+        first shot.
+        """
+        if not self.counting.inside:
+            return super()._counted(before)
+        counts = self.decoder.counts
+        return counts, f"of the {counts['shots']:,} syndromes that it was asked for"
+
     @property
     def keeps_quiet(self) -> bool:
         """Yes: a program that discards such a shot does so on purpose."""
@@ -305,7 +325,11 @@ class ProgramExperiment(Experiment):
             },
         }
         spent = time.perf_counter() - start
-        result = Estimate(ler, ler, ler, "exact", 0.0, seconds=spent, details=details)
+        counts = found.judges.counts if found.judges else self.decoder.counts
+        said = doubts(self.decoder, counts, f"of the {counts['shots']:,} syndromes at the end")
+        result = Estimate(
+            ler, ler, ler, "exact", 0.0, seconds=spent, warnings=said, details=details
+        )
         reason = (
             "The probabilities of all paths, results and faults were added up: there is no statistical "
             "error."

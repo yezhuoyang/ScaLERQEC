@@ -23,6 +23,7 @@ from ..feedback.program import Dynamic
 from ..inputs import experiment
 from ..language.expressions import Name, Range
 from ..language.shown import Shown, Text, listed
+from ..logicalq import Trial
 from ..pages import version
 from ..rare.estimate import Share
 from ..rare.experiment import Experiment
@@ -106,6 +107,8 @@ class Test(Shown):
             parts.decoder(decoder),
             parts.discard(postselect),
         )
+        if isinstance(program, Trial) and program.unproved:
+            options.setdefault("unproved", True)
         self._set(tree, parts.names, options)
 
     @classmethod
@@ -560,9 +563,15 @@ class Test(Shown):
 
     @property
     def _more(self) -> list[str]:
-        """The logical error rate, if nothing is claimed about it."""
+        """Whether the program is used without a proof, and the logical error rate, if nothing is claimed about it."""
         claimed = any(claim.about == FAIL for claim in self.claims)
-        return [f"{FAIL} {number(self.found[FAIL])}"] if FAIL in self.found and not claimed else []
+        more = [
+            "THE SPECIFICATION OF THE PROGRAM MAY HAVE NO PROOF: this was allowed with unproved=True"
+        ]
+        more *= bool(self.options.get("unproved"))
+        return more + (
+            [f"{FAIL} {number(self.found[FAIL])}"] if FAIL in self.found and not claimed else []
+        )
 
     @property
     def review(self) -> Text:
@@ -595,6 +604,8 @@ def _source(of: Any) -> str:
     """The text of something that has only a name in the text of a test."""
     if isinstance(of, Dynamic):
         return of.source
+    if isinstance(of, Shown):
+        return of.text
     try:
         return textwrap.dedent(inspect.getsource(of)).rstrip()
     except (OSError, TypeError):  # Python cannot find it, or it is no function
@@ -626,7 +637,7 @@ def _exact(details: dict[str, Any]) -> dict[str, Share]:
     return {ACCEPT: details["kept"], GIVEN_UP: Share(limit, limit, limit), **means}
 
 
-def test(text: str, **names: Any) -> Test:
+def test(text: str, *, unproved: bool = False, **names: Any) -> Test:
     """Reads a test::
 
         test Memory (d : ℕ) (p : ℝ) ⊨ ℙ[fail] ≤ 1/100 for d ∈ {3, 5}, p = 1/1000 by measure ≔
@@ -634,14 +645,15 @@ def test(text: str, **names: Any) -> Test:
 
     Behind ``≔`` stand the program, its noise and its decoder, and perhaps ``discard if`` and a condition. The program is an
     expression with the functions of `scalerqec.codes`, or a circuit in braces. Everything else that has a name there is given
-    here: ``test(text, cat=cat)``.
+    here: ``test(text, cat=cat)``. With ``unproved=True``, a program of `scalerqec.logicalq` is also tested if its
+    specification is not proved, and the review says so.
 
     Every sign has a second spelling for a normal keyboard: ``|=`` is ⊨ and ``:=`` is ≔.
 
     Raises:
         LanguageError: If the text is wrong. The message begins with the place.
     """
-    return Test.read(text, names)
+    return Test.read(text, names, **({"unproved": True} if unproved else {}))
 
 
 test.__test__ = False  # type: ignore[attr-defined]

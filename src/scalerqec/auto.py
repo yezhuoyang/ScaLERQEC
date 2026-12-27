@@ -271,7 +271,7 @@ class Answer(Estimate):
     plan: tuple[Candidate, ...] = ()  # all methods that were considered
     noise: str = ""  # what was simulated
     decoder: str = ""
-    decoder_reason: str = ""  # why it is not PyMatching, if nobody asked for another decoder
+    decoder_reason: str = ""  # why this one, or how it splits errors
     unscaled: str = ""  # noise that is the same at all scales
     # the detectors, observables and conditions that discard a shot
     postselect: tuple[int | str | Discard, ...] = ()
@@ -730,8 +730,11 @@ class _Decision:
             raise ValueError(
                 "the post-selection discards (nearly) every shot, so there is no logical error rate"
             )
+        unanswered = referee.warnings()
         curve = tuple(
-            Estimate(v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales))
+            Estimate(
+                v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales), warnings=unanswered
+            )
             for v, s in zip(values, self.scales)
         )
         for r in curve:

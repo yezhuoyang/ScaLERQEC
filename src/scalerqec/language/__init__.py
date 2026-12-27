@@ -5,6 +5,8 @@
 `reader`        signs and their second spelling, tokens
 `expressions`   numbers, names, sums, products, parameters and promises
 `shown`         colors in a terminal and in a notebook
+`latex`         the same for a paper
+`forms`         texts with a fixed form, which are written and read back by one description
 `checked`       specification, program, proof and status: the interface of everything
 `lean`          asking Lean, and records of proofs
 `hoare`         the rules of Hoare logic, for programs and for decoders
@@ -15,7 +17,7 @@ they run. Programs and codes are in `scalerqec.logicalq`.
 """
 
 from . import clifford, rules
-from .checked import Checked, Numbered, Unproved, Written
+from .checked import Checked, Numbered, Unproved, Written, check_all
 from .expressions import Expressions, Promise
 from .lean import Library
 from .reader import ASCII, Reader
@@ -37,6 +39,7 @@ __all__ = [
     "Text",
     "Unproved",
     "Written",
+    "check_all",
     "clifford",
     "rules",
 ]

@@ -1,11 +1,13 @@
 """Counterexamples: courses of a program in which the specification is not true."""
 
 import re
+from collections import Counter
 
 import numpy as np
 import pytest
 
 from scalerqec.logicalq import Program, X, Z, code, program
+from scalerqec.logicalq import _algebra as algebra
 from scalerqec.logicalq._algebra import Is, Word
 from scalerqec.logicalq._course import Counterexample, Course, Discarded, holds, said, search
 from scalerqec.logicalq._meaning import (
@@ -19,10 +21,11 @@ from scalerqec.logicalq._meaning import (
     commands,
     size,
 )
-from scalerqec.logicalq._proof import derive
+from scalerqec.logicalq._proof import derive, facts
 
 from .reference import Random
 
+FOUR = code("code Four ⊨ ⟦4, 2, 2⟧, X̄ = ⟨XXII, XIXI⟩, Z̄ = ⟨ZIZI, ZZII⟩ ≔ ⟨XXXX, ZZZZ⟩")
 PAULI = {1: np.array([[0, 1], [1, 0]]), 2: np.diag([1, -1])}
 
 
@@ -99,7 +102,7 @@ def test_every_course_against_matrices():
 
 def test_a_counterexample_is_found_exactly_if_there_is_one():
     rng = np.random.default_rng(4)
-    count = {"proved": 0, "wrong": 0, "only a derivation is missing": 0}
+    count = {True: 0, False: 0}
     for _ in range(300):
         text, _ = Random(rng).program(int(rng.integers(2, 7)))
         made = program(text).cases[0]
@@ -119,11 +122,52 @@ def test_a_counterexample_is_found_exactly_if_there_is_one():
             for t, k in true.items()
         ]
         assert isinstance(found, Counterexample) != all(good), text
-        proved = not derive(made, before, after).wrong
+        proved = not derive(made, before, after, lambda: facts(made)).wrong
         assert not (proved and isinstance(found, Counterexample))
-        kind = "proved" if proved else "wrong" if not all(good) else "only a derivation is missing"
-        count[kind] += 1
-    assert count["proved"] > 25 and count["wrong"] > 25
+        assert proved == all(good), text  # nothing that is true is refused
+        count[proved] += 1
+    assert min(count.values()) > 25
+
+
+@pytest.mark.parametrize("block", ["Four", "Four[?]", "Four[s]"])
+def test_what_is_true_about_a_block_is_proved(block):
+    """Every line with a sum of results as its sign: it is proved exactly if the matrices say that it is true."""
+    rng, count = np.random.default_rng(len(block)), Counter()
+    checks = ["S[0](q)", "S[1](q)", "X̄₀(q)", "Z̄₁(q)", "S[0](q)·X(c)", "Z̄₀(q)·Z(c)"]
+    for _ in range(90):
+        text, _ = Random(rng, block, 4, checks).program(int(rng.integers(3, 8)))
+        made = program(text, Four=FOUR).cases[0]
+        n, body = 5, commands(made.rows)
+        if size(body) > 5:
+            continue
+        start = np.eye(2**n)
+        for _, p in made.given:
+            start = start @ (np.eye(2**n) + matrix(p, n)) / 2
+        true = courses(body, 0, n, {0: start})
+        keep = [p for _, p in made.given] + [c.word for c in commands(made.rows[: made.begin])]
+        some = [Word(0, int(x), int(z)) for x, z in rng.integers(0, 16, (60, 2))]
+        some = [algebra.plain(p) for p in some if all(p.commutes(c) for c in keep)]
+        for before in [Word(), *some[:2]]:
+            course = None
+            for wish in map(int, rng.integers(0, 2 ** size(body), 12)):
+                try:
+                    course = Course(made, before, wish)
+                except Discarded:
+                    continue
+            if course is None or not course.now:
+                continue
+            ends = {t: (matrix(course.now, n) @ k, k @ matrix(before, n)) for t, k in true.items()}
+            for sign in range(2 ** size(body)):
+                minus = (course.results & sign).bit_count() % 2
+                after = Is(-course.now if minus else course.now, sign)
+                good = all(
+                    np.allclose((-1) ** ((t & sign).bit_count() + minus) * a, b)
+                    for t, (a, b) in ends.items()
+                )
+                proved = not derive(made, before, after, lambda made=made: facts(made)).wrong
+                assert proved == good, (text, before, after)
+                count[proved] += 1
+    assert count[True] > 40 and count[False] > 100
 
 
 TELEPORT = """

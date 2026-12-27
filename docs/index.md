@@ -85,6 +85,7 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | a logical circuit | {class}`~scalerqec.logical.Program` |
 | a circuit with `if` and `while` | {func}`~scalerqec.feedback.program.dynamic` |
 | a circuit, and what it has to do | {func}`~scalerqec.logicalq.program`, which proves it |
+| a decoder, and what it promises | {func}`~scalerqec.decoder_language.decoder`, which proves it for every graph |
 | only the wish for samples | {class}`~scalerqec.sampling.CompiledDetectorSampler`, as in Stim |
 
 ```{toctree}
@@ -118,6 +119,8 @@ schemes
 dynamic
 logical
 language
+noise
+decoders
 cultivation
 qstabir_noise_and_schemes
 ```

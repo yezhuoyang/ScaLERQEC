@@ -16,11 +16,12 @@ Every sign can also be typed with a normal keyboard: ``|->`` is ↦, ``:=`` is �
 
 A `Def` has parameters, results, flows (the specification) and a body, which is a tuple of steps: `Bind`,
 `Do`, `If`, `For`, `Match`, `Return` and `Stop`. Expressions are `Number`, `Name`, `Index`, `Apply`,
-`Unary`, `Binary` and `Product`. What an expression is, a number, a bit or a Pauli operator, does not
+`Within`, `Unary`, `Binary` and `Product`. What an expression is, a number, a bit or a Pauli operator, does not
 follow from the text alone; `scalerqec.logicalq._meaning` knows it. ``str`` prints every part, and the
 printed text gives the same tree again.
 
-A `CodeDef` has parameters, `Claims` (the specification) and the checks. The claims are ⟦n, k, d⟧, the logical
+A `CodeDef` has parameters, `Claims` (the specification) and the checks, which are operators or the rows of
+matrices (`scalerqec.logicalq._matrices`). The claims are ⟦n, k, d⟧, the logical
 operators X̄ and Z̄, and promises such as ``weight ≤ 4``. In a code, ``X[3]`` is X on the qubit 3, and ``XZZXI``
 has one letter for each qubit.
 """
@@ -39,10 +40,27 @@ from ..language.expressions import (
     Name,
     Promise,
     Range,
+    Type,
     Typed,
 )
 from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
+from ._matrices import (
+    Above,
+    Beside,
+    Bits,
+    Generators,
+    Kron,
+    Matrix,
+    One,
+    Plus,
+    Power,
+    Rows,
+    Times,
+    Turned,
+    Where,
+)
+from ._noise_syntax import NoiseDef, NoiseReader
 
 WIDE = 100
 """A specification that is longer has a line for each of its parts."""
@@ -52,13 +70,15 @@ WIDE = 100
 
 @dataclass(frozen=True)
 class Bind(Node):
-    """``b ← |0⟩``, ``m ← M(P)``, ``x, y ← Other(a)``."""
+    """``b ← |0⟩``, ``m ← M(P)``, ``x, y ← Other(a)``, or ``s ← ⟨M(P) | i ∈ {0..3}⟩``, which gives s[0], s[1], ..."""
 
     names: tuple[Name | Index, ...]
-    value: Expression | str  # a state is one of KETS
+    value: Expression | str | tuple[Each, ...]  # a state is one of KETS
 
     def __str__(self) -> str:
-        return f"{', '.join(map(str, self.names))} ← {self.value}"
+        names = f"{', '.join(map(str, self.names))} ← "
+        value = listing(self.value) if isinstance(self.value, tuple) else str(self.value)
+        return names + value.replace("\n", "\n" + " " * len(names))
 
 
 @dataclass(frozen=True)
@@ -84,13 +104,13 @@ class If(Node):
 
 @dataclass(frozen=True)
 class For(Node):
-    """The same steps for every number in a range."""
+    """The same steps for every number in a range. If there are several ranges, then the last one goes fastest."""
 
-    over: Range
+    over: tuple[Range, ...]
     body: tuple[Step, ...]
 
     def __str__(self) -> str:
-        return f"for {self.over} {_block(self.body)}"
+        return f"for {', '.join(map(str, self.over))} {_block(self.body)}"
 
 
 @dataclass(frozen=True)
@@ -116,7 +136,7 @@ class Return(Node):
 
 @dataclass(frozen=True)
 class Stop(Node):
-    """``abort`` discards the shot, ``skip`` does nothing."""
+    """``abort`` discards the shot, ``skip`` does nothing. With ``tick``, a time step is over."""
 
     word: str
 
@@ -149,13 +169,14 @@ def _block(steps: tuple[Step, ...]) -> str:
 
 @dataclass(frozen=True)
 class Flow(Node):
-    """``P ↦ Q``: to measure Q afterwards is the same as to measure P before."""
+    """``P ↦ Q``: to measure Q afterwards is the same as to measure P before. There can be one for every i in a range."""
 
     before: Expression
     after: Expression
+    over: tuple[Range, ...] = ()
 
     def __str__(self) -> str:
-        return f"{self.before} ↦ {self.after}"
+        return f"{self.before} ↦ {self.after}{_over(self.over)}"
 
 
 @dataclass(frozen=True)
@@ -246,7 +267,17 @@ class Each(Node):
     over: tuple[Range, ...] = ()
 
     def __str__(self) -> str:
-        return f"{self.of} | {', '.join(map(str, self.over))}" if self.over else str(self.of)
+        return f"{self.of}{_over(self.over)}"
+
+
+def _over(ranges: Sequence[Range]) -> str:
+    return f" | {', '.join(map(str, ranges))}" if ranges else ""
+
+
+def listing(given: Sequence[Each]) -> str:
+    """``⟨P, Q | i ∈ {0..3}⟩``. With ranges, every part has a line of its own."""
+    between = ",\n " if any(e.over for e in given) else ", "
+    return f"⟨{between.join(map(str, given))}⟩"
 
 
 @dataclass(frozen=True)
@@ -291,13 +322,36 @@ class Claims(Node):
 
 
 @dataclass(frozen=True)
+class Inside(Node):
+    """``Iceberg(m) ∘ Surface(d)``: a block of the second code is in the place of every qubit of the first one."""
+
+    outer: Type
+    inner: Type
+
+    def __str__(self) -> str:
+        return f"{self.outer} ∘ {self.inner}"
+
+
+@dataclass(frozen=True)
 class CodeDef(Node):
-    """A stabilizer code."""
+    """A stabilizer code. Its checks are operators, or the rows of one matrix for X and of one for Z, or the code is made of
+    two others.
+
+    `where` has the names of matrices.
+    """
 
     name: str
     parameters: tuple[Typed, ...]
     claims: Claims
-    checks: tuple[Each, ...]
+    checks: tuple[Each, ...] | tuple[Rows, ...] | Inside
+    where: tuple[Where | Generators, ...] = ()
+
+    @property
+    def matrices(self) -> tuple[Rows, ...]:
+        """The checks, if they are given by matrices."""
+        if isinstance(self.checks, Inside):
+            return ()
+        return tuple(c for c in self.checks if isinstance(c, Rows))
 
     @property
     def specification(self) -> str:
@@ -305,8 +359,13 @@ class CodeDef(Node):
 
     @property
     def body(self) -> str:
-        between = ",\n " if any(e.over for e in self.checks) else ", "
-        return f"⟨{between.join(map(str, self.checks))}⟩"
+        if isinstance(self.checks, Inside):
+            return str(self.checks)
+        given = [e for e in self.checks if isinstance(e, Each)]
+        text = listing(given) if given else f"⟨{', '.join(map(str, self.checks))}⟩"
+        if self.where:
+            text += f"\nwhere {f',{chr(10)}      '.join(map(str, self.where))}"
+        return text
 
     def __str__(self) -> str:
         return f"code {self.specification} ≔\n{_indented(self.body)}"
@@ -314,21 +373,30 @@ class CodeDef(Node):
 
 # The parser
 
+STARTS = ("def", "code", "noise", "")
+"""With these words the next definition begins, or the text is over."""
 
-def parse(text: str) -> tuple[Def | CodeDef, ...]:
-    """Reads the programs and the codes in a text.
+
+def parse(text: str) -> tuple[Def | CodeDef | NoiseDef, ...]:
+    """Reads the programs, the codes and the noise models in a text.
 
     Raises:
         LanguageError: With the line, the column, and what should stand there.
     """
     reader = _Reader(text)
-    found: list[Def | CodeDef] = []
+    found: list[Def | CodeDef | NoiseDef] = []
     while reader.now.kind != "end":
         place = reader.now.place
-        found.append(reader.code(place) if reader.take("code") else reader.definition())
+        if reader.take("noise"):
+            inner = NoiseReader(reader)
+            found.append(inner.noise(place))
+            reader.at = inner.at
+        else:
+            found.append(reader.code(place) if reader.take("code") else reader.definition())
     if not found:
         raise LanguageError(
-            "there is nothing: a program begins with def, a code with code", Place(1, 1)
+            "there is nothing: a program begins with def, a code with code, a noise model with noise",
+            Place(1, 1),
         )
     return tuple(found)
 
@@ -356,6 +424,8 @@ PROMISES = {"distance": "≥≤=", "weight": "≤", "degree": "≤", "CSS": ""}
 class _Reader(Expressions):
     """Reads the parts of a program, each by its own method."""
 
+    codes = True
+
     # Definitions
 
     def definition(self) -> Def:
@@ -372,7 +442,7 @@ class _Reader(Expressions):
         flows = self.many(self.flow) if self.take("⊨") else ()
         self.need("≔", "and the steps of the program")
         body = self.steps()
-        if self.now.text not in ("def", "code", ""):
+        if self.now.text not in STARTS:
             raise self.expected("';' and the next step")
         return Def(name, parameters, results, flows, body, place=place)
 
@@ -382,10 +452,14 @@ class _Reader(Expressions):
         self.need("⊨", "and ⟦n, k, d⟧")
         claimed = self.claims()
         self.need("≔", "and the checks, or ',' and the next promise")
-        checks = self.family()
-        if self.now.text not in ("def", "code", ""):
+        rows = self.all[self.at + 2].text == ":" if self.now.text == "⟨" else False
+        checks = self.inside() or (self.rows() if rows else self.family())
+        where = (
+            self.many(self.where) if not isinstance(checks, Inside) and self.take("where") else ()
+        )
+        if self.now.text not in STARTS:
             raise self.expected("the end of the code")
-        return CodeDef(name, parameters, claimed, checks, place=place)
+        return CodeDef(name, parameters, claimed, checks, where, place=place)
 
     def claims(self) -> Claims:
         """``⟦n, k, d⟧, X̄ = P, Z̄ = Q, weight ≤ 4``."""
@@ -444,6 +518,26 @@ class _Reader(Expressions):
             of = Binary(sign, (of, self.expression(5)), place=there)
         return Promise(of, assumed, place=place)
 
+    def inside(self) -> Inside | None:
+        """``A(m) ∘ B(d)``, or None if something else stands there."""
+        place, after, deep = self.now.place, self.at + 1, 0
+        while self.now.kind == "word" and (deep or self.all[after].text == "("):
+            deep += {"(": 1, ")": -1}.get(self.all[after].text, 0)
+            after += 1
+            if not deep or self.all[after].text in STARTS:
+                break
+        if self.now.kind != "word" or self.all[after].text != "∘":
+            return None
+        outer = self.type()
+        self.need("∘", "")
+        found = Inside(outer, self.type(), place=place)
+        if self.now.text == "∘":
+            raise LanguageError(
+                "A ∘ B ∘ C needs a name for one part: code D ⊨ … ≔ B ∘ C, and then A ∘ D",
+                self.now.place,
+            )
+        return found
+
     def family(self) -> tuple[Each, ...]:
         """One operator, or ``⟨ ... ⟩``."""
         if not self.take("⟨"):
@@ -453,26 +547,140 @@ class _Reader(Expressions):
         self.need("⟩", "after the operators")
         return found
 
+    # Matrices
+
+    def rows(self) -> tuple[Rows, ...]:
+        """``⟨X: A, Z: B⟩``. One of them can be missing."""
+        self.need("⟨", "")
+        found = self.many(self.letter)
+        if [r.letter for r in found] not in (["X"], ["Z"], ["X", "Z"]):
+            raise LanguageError(
+                "matrices are given as ⟨X: A, Z: B⟩, each one once", found[-1].place
+            )
+        self.need("⟩", "after the matrices")
+        return found
+
+    def letter(self) -> Rows:
+        place, letter = self.now.place, self.kind("word", "X: and a matrix, or Z: and a matrix")
+        self.need(":", "and a matrix. Matrices and operators cannot be mixed")
+        return Rows(letter, self.matrix(), place=place)
+
+    def where(self) -> Where | Generators:
+        """``h = [101, 011]`` or ``x, y ∈ ℤ₁₂ × ℤ₆``."""
+        place, name = self.now.place, self.kind("word", "the name of a matrix")
+        if self.now.text not in (",", "∈"):
+            self.need("=", "and the matrix")
+            return Where(name, self.matrix(), place=place)
+        names = [name]
+        while self.take(","):
+            names.append(self.kind("word", "the name of a generator"))
+        self.need("∈", "and a group, such as ℤ₁₂ × ℤ₆")
+        sizes = [self.cyclic()]
+        while self.take("×") or self.take("·"):
+            sizes.append(self.cyclic())
+        return Generators(tuple(names), tuple(sizes), place=place)
+
+    def cyclic(self) -> Expression:
+        """The n of ``ℤₙ``, which can be written ``ℤ[n]``."""
+        self.need("ℤ", "and the size of the group: ℤ₁₂ or ℤ[n]")
+        return self.index("and the number of its elements: ℤ[n]")
+
+    def index(self, what: str) -> Expression:
+        """A subscript, or ``[n]``."""
+        if self.now.kind == "subscript":
+            return self.lowered()
+        self.need("[", what)
+        size = self.expression()
+        self.need("]", "after the number")
+        return size
+
+    def matrix(self) -> Matrix:
+        """``A + B``, where A and B can be products ``A ⊗ B`` or ``A·B``."""
+        place = self.now.place
+        parts = self.nested(lambda: self.many(self.product, "+"))
+        return Plus(parts, place=place) if len(parts) > 1 else parts[0]
+
+    def product(self) -> Matrix:
+        place, sign = self.now.place, ""
+        parts = [self.raised()]
+        while self.now.text in ("⊗", "·"):
+            if sign not in ("", self.now.text):
+                raise LanguageError("⊗ and · need parentheses", self.now.place)
+            sign = self.now.text
+            self.at += 1
+            parts.append(self.raised())
+        if not sign:
+            return parts[0]
+        return (Kron if sign == "⊗" else Times)(tuple(parts), place=place)
+
+    def raised(self) -> Matrix:
+        """A matrix, perhaps with ᵀ, which can be written ^T, or with a power."""
+        place, found = self.now.place, self.one_matrix()
+        while self.now.text in ("ᵀ", "^"):
+            if self.take("ᵀ"):
+                found = Turned(found, place=place)
+                continue
+            self.at += 1
+            if self.take("T"):
+                found = Turned(found, place=place)
+            elif self.now.kind in ("number", "word") or self.now.text == "(":
+                found = Power(found, self.part(), place=place)
+            else:
+                raise self.expected("T or a number: A^T is the matrix turned around, and A² is A·A")
+        return found
+
+    def one_matrix(self) -> Matrix:
+        place = self.now.place
+        if self.take("("):
+            inside = self.matrix()
+            self.need(")", "that closes the parenthesis")
+            return inside
+        if self.take("["):
+            bits = self.now.kind == "number" and self.all[self.at + 1].text in (",", "]")
+            if bits:
+                rows = self.many(self.bits)
+                self.need("]", "after the rows")
+                return Bits(rows, place=place)
+            parts = self.many(self.side_by_side)
+            if len(parts) == 1 and not isinstance(parts[0], Beside):
+                raise self.expected("'|' and the matrix at the right side: [A | B]")
+            self.need("]", "after the matrix")
+            return Above(parts, place=place) if len(parts) > 1 else parts[0]
+        if self.now.kind == "word":
+            return self.name()
+        if self.kind("number", "a matrix: a name, 1[n] or [101, 011]") != "1":
+            raise LanguageError("a matrix is a name, 1[n] or [101, 011]", place)
+        if self.now.kind != "subscript" and self.now.text != "[":
+            return One(None, place=place)
+        return One(self.index("and the number of its rows: 1[n]"), place=place)
+
+    def side_by_side(self) -> Matrix:
+        place, parts = self.now.place, self.many(self.matrix, "|")
+        return Beside(parts, place=place) if len(parts) > 1 else parts[0]
+
+    def bits(self) -> str:
+        place, row = self.now.place, self.kind("number", "a row, such as 1010")
+        if set(row) - {"0", "1"}:
+            raise LanguageError(f"{row} is not a row of 0 and 1", place)
+        return row
+
     def each(self) -> Each:
         place, of = self.now.place, self.expression()
         if not self.take("|"):
             return Each(of, place=place)
-        over = [self.range()]
-        while self.now.text == "," and self.all[self.at + 2].text == "∈":
-            self.at += 1
-            over.append(self.range())
-        return Each(of, tuple(over), place=place)
+        return Each(of, self.ranges(), place=place)
 
     def flow(self) -> Flow:
         place, before = self.now.place, self.expression()
         self.need("↦", "and what it becomes")
-        return Flow(before, self.expression(), place=place)
+        after = self.expression()
+        return Flow(before, after, self.ranges() if self.take("|") else (), place=place)
 
     # Steps
 
     def steps(self) -> tuple[Step, ...]:
         found: list[Step] = []
-        while self.now.text not in ("}", "|", "def", "code", ""):
+        while self.now.text not in ("}", "|", *STARTS):
             if found and isinstance(found[-1], Return):
                 raise LanguageError("nothing can stand after return", self.now.place)
             found.append(self.step())
@@ -490,7 +698,7 @@ class _Reader(Expressions):
         place = self.now.place
         if self.take("return"):
             return Return(self.many(self.name), place=place)
-        if self.now.text in ("abort", "skip"):
+        if self.now.text in ("abort", "skip", "tick"):
             self.at += 1
             return Stop(self.all[self.at - 1].text, place=place)
         if self.take("if"):
@@ -500,7 +708,7 @@ class _Reader(Expressions):
             inner = self.now.text == "if"
             return If(condition, yes, (self.step(),) if inner else self.block(), place=place)
         if self.take("for"):
-            return For(self.range(), self.block(), place=place)
+            return For(self.ranges(), self.block(), place=place)
         if self.take("match"):
             return self.match(place)
         start, first = self.at, self.expression()
@@ -511,6 +719,8 @@ class _Reader(Expressions):
         self.need("←", "after the names")
         if self.now.kind == "ket":
             return Bind(targets, self.kind("ket", ""), place=place)
+        if self.now.text == "⟨":
+            return Bind(targets, self.family(), place=place)
         return Bind(targets, self.expression(), place=place)
 
     def target(self) -> Name | Index:

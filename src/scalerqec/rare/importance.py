@@ -36,7 +36,7 @@ import numpy as np
 
 from .classes import by_classes
 from .estimate import Estimate, gamma_interval, not_met
-from .experiment import Draws, Experiment
+from .experiment import Draws, Experiment, tells_doubts
 from .strata import Run, TooLittleTime, acceptance, frequent_failures, imprecise
 
 EASY = 0.03  # failure rate at which the learning starts, at least
@@ -45,6 +45,7 @@ MANY = 1e7  # the learning draws at most so many faults at once, which takes 120
 FEW = 20
 
 
+@tells_doubts
 @by_classes
 def importance(
     experiment: Experiment,

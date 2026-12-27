@@ -48,6 +48,8 @@ Compared            every answer of the decoder with the true values: it needs n
 Assumed             a machine has this noise
 ```
 
+If the program is one of [LogicalQ](language.md), the review shows its specification and that of its code, and whether each is proved. Then line 5 is no opinion: a failure is a line of the specification that is not true at the end.
+
 The last lines depend on the method and on the kind of program: they say which part of [what is verified](how_it_works.md#what-is-proved-and-what-is-only-tested)
 this number rests on. If shots are discarded, line 6 says how many are kept with the noise and without it: a test that discards everything can claim anything.
 
@@ -107,7 +109,7 @@ What is behind `--` is no part of the test: it is what was found. The four parts
 
 | Part | What can stand there |
 |---|---|
-| the program | `memory(surface_code(d), d)` and every other name of [codes](codes.md); a circuit in Stim's language in braces, also with [`IF` and `WHILE`](dynamic.md); or a name of yours |
+| the program | `memory(surface_code(d), d)` and every other name of [codes](codes.md); a program with a specification, such as `memory(SurfaceRound(d), d)`, see [LogicalQ](language.md#how-often-a-program-fails); a circuit in Stim's language in braces, also with [`IF` and `WHILE`](dynamic.md); or a name of yours |
 | the noise | `SD6(p)`, `SI1000(p)`, `EM3(p)`, or `own noise`: the circuit has its errors already |
 | the decoder | `pymatching`, `bposd` and the other names of [the decoders](automatic.md), or `no decoder`. Without this part it is chosen for the circuit |
 | `discard if …` | the [condition for discarded shots](automatic.md), such as `discard if D0 or gap_below(6)` |

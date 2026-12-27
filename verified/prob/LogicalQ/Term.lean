@@ -1,5 +1,6 @@
 import LogicalQ.Derivation
 import LogicalQ.Spec
+import Mathlib.Tactic.Ring
 /-!
 # One operator for a term
 
@@ -13,6 +14,18 @@ variable {n : ℕ}
 def Word.span : List (Word n) → ℕ → Word n
   | [], _ => one
   | s :: l, m => if m.testBit 0 then s.mul (span l (m / 2)) else span l (m / 2)
+
+theorem twice_add (a b : ZMod 2) : twice (a + b) = twice a + twice b := by revert a b; decide
+protected theorem Pauli.one_mul (p : Pauli n) : Pauli.one.mul p = p := by ext <;> simp [Pauli.mul, Pauli.one, twice]
+protected theorem Pauli.mul_one (p : Pauli n) : p.mul .one = p := by ext <;> simp [Pauli.mul, Pauli.one, twice]
+protected theorem Pauli.mul_assoc (p q r : Pauli n) : (p.mul q).mul r = p.mul (q.mul r) := by
+  simp only [Pauli.mul, Pauli.mk.injEq, add_dotProduct, dotProduct_add, twice_add, add_assoc, and_true]; ring
+theorem Pauli.mul_comm_of {p q : Pauli n} (h : p.comm q = true) : p.mul q = q.mul p := by
+  simp only [Pauli.comm, decide_eq_true_eq] at h
+  simp only [Pauli.mul, h, add_comm p.a, add_comm p.x, add_comm p.z]
+protected theorem Word.one_mul (p : Word n) : Word.one.mul p = p := inj (by rw [pauli_mul, pauli_one, Pauli.one_mul])
+protected theorem Word.mul_one (p : Word n) : p.mul .one = p := inj (by rw [pauli_mul, pauli_one, Pauli.mul_one])
+protected theorem Word.mul_assoc (p q r : Word n) : (p.mul q).mul r = p.mul (q.mul r) := inj (by simp only [pauli_mul, Pauli.mul_assoc])
 
 section Terms
 variable (ports : List (Port n))

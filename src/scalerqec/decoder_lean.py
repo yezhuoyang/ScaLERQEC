@@ -1,0 +1,399 @@
+"""What Lean proves about decoders from a text, and about BP+OSD, which is one program with tables too.
+
+:func:`source` is the text for a decoder, for every graph, and :class:`CircuitProof` is about the decoder for one circuit. The
+theorems are in ``Tabled.lean`` and ``Settled.lean``:
+
+* the machine code stops for every syndrome with the answer of the program, and for decoders from a text it is known after how
+  many instructions;
+* the text of a decoder means this program, and Lean prints the text again;
+* ``explains`` holds for every graph, if the text has the invariants for it;
+* Lean's kernel can run the program, about 40,000 instructions in a second. So the answers for some syndromes are theorems. With
+  those for all sets of few errors, the decoder is proved to correct them.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Sequence
+from functools import cached_property
+
+import numpy as np
+
+from . import decoder_ir as ir
+from . import decoder_names as names
+from . import decoder_proof, decoder_tree
+from .certified import CompiledBpOsd, CompiledDecoder, digest
+from .decoder_language import WrittenDecoder, WrittenProgram
+from .language.shown import Text
+from .promised import count, packed, try_few
+from .specified import AboutDecoders
+
+KERNEL_STEPS = 5_000_000
+"""How many instructions the kernel runs at most. It needs about two minutes for them."""
+_PART = 300_000  # instructions in one theorem
+_MOST_SETS = 2_000_000  # sets of errors that the engine tries
+_HEAD = """import DecoderProof.Settled
+import DecoderProof.Meant
+import DecoderProof.LoadQuick
+set_option autoImplicit false
+set_option Elab.async false
+set_option maxRecDepth 100000
+open DecoderProof DecoderProof.IR DecoderProof.Load
+"""
+Claims = dict[str, str]
+"""What theorems say, in words, by their names."""
+
+
+def answers(decoder: CompiledDecoder, det: np.ndarray) -> tuple[list[int], np.ndarray]:
+    """What the C++ engine finds for packed syndromes: the answers as numbers, where ``2^32`` is
+    none, and how many instructions each one takes.
+    """
+    found, verdict, steps = decoder._run(det, 1)
+    rows = (int.from_bytes(row.tobytes(), "little") for row in found)
+    return [ir.SIZE if none else row for row, none in zip(rows, verdict, strict=True)], steps
+
+
+# ---------------------------------------------------------------- the program in Lean
+
+
+def _stops(steps: str, theorem: str, before: str, L: str = "program") -> str:
+    """The statement that a program stops, with a bound ``steps`` or without one."""
+    return (
+        f"theorem {theorem} {before}(s : Nat) :\n"
+        f"    ∃ {'' if steps else 'k '}c, Machine.run {L}.whole.words ({L}.image s).length {steps or 'k'} "
+        f"(Machine.boot ({L}.image s)) = some c ∧\n"
+        f"      (c.reg 1 = 1 ∧ {L}.decoder s = some (c.reg 24) ∨ c.reg 1 = 0 ∧ {L}.decoder s = none)"
+    )
+
+
+def source(written: WrittenDecoder) -> str:
+    """What Lean checks about the program of a decoder from a text, for every graph."""
+    return _whole(*_every_graph(written))
+
+
+def _whole(text: str, claims: Claims) -> str:
+    """The text for Lean. At its end stand the axioms of each theorem."""
+    return "\n".join([f"{_HEAD}{text}", *(f"#print axioms {c}" for c in claims), ""])
+
+
+def _every_graph(written: WrittenDecoder) -> tuple[str, Claims]:
+    """The program of a decoder from a text, and what is true for every graph."""
+    pace = written.pace
+    words = f"{written.name}, compiled to RV32IM, stops for every graph and every syndrome"
+    limit = f"{pace.turn} * tables.getD {written.TURNS} 0 + {pace.first}"
+    paces = sum((2 * n + left) << 32 * h for h, (n, left) in enumerate(pace.list))
+    said = (
+        f"{words}, with the answer of the program or without one if it has none. The limit for the "
+        f"steps is {pace.turn} for each turn of its loops, and {pace.first} others"
+    )
+    explained, more = _explained(written)
+    named = f"def text : Named.Cmd :=\n{names.lean(written.named)}"
+    if written.derivation is not None:
+        named = f"def text : Named.Proof :=\n{decoder_proof.lean(written.derivation)}"
+    of = ".cmd" * (written.derivation is not None)
+    text = f"""
+/-- The text of {written.name}, node by node. -/
+def written : Named.Meant.Decoder := {decoder_tree.lean(written.tree)}
+
+-- This is the text.
+#guard written.text = "{written.tree}"
+
+/-- The program {written.name} with a number for each name, and with the invariants of its loops if something is proved with them. -/
+{named}
+
+/-- The places for its names: what the cells at the start of the memory are for, the arrays, and the variables. -/
+def plan : Named.Plan := {names.lean_plan(written.plan)}
+
+/-- It is what the text means. -/
+theorem text_named : written.named = some (text{of}.plain, plan.arrays) := by decide +kernel
+
+/-- The program {written.name} in DecoderIR. -/
+def source : Stmt :=
+{ir.lean(written.ir)}
+
+/-- It is the program with names, with these places. -/
+theorem source_named : Named.Compiles plan text{of} 0 source := by constructor <;> decide +kernel
+
+/-- The program with a memory. The first number in it says how many turns its loops may take together. -/
+def with_tables (tables : List Nat) (detectors : Nat) : Tabled :=
+  ⟨source, {written.addresses}, {written.TURNS}, {written.TOTAL}, tables, detectors⟩
+
+theorem source_sound (tables : List Nat) (detectors : Nat) : (with_tables tables detectors).sound = true := by
+  have h : (with_tables [] 0).sound = true := by decide +kernel
+  exact h
+
+/-- How many instructions follow each one, up to the end or the next turn, and where turns are known to be left. -/
+def paces : Paces := 0x{paces:x}
+
+theorem paces_right : paces.paced {pace.turn} ((with_tables [] 0).whole.instructions.drop 1) 1 = true := by
+  decide +kernel
+
+/-- {said}. -/
+{_stops(f"({limit})", "program_always", "(tables : List Nat) (detectors : Nat) (h : (with_tables tables detectors).sized = true) ", "(with_tables tables detectors)")} :=
+  Tabled.in_time (source_sound tables detectors) h paces {pace.turn} paces_right (by decide +kernel) rfl s
+
+/-- `total`, and the limit for the steps, in the words of `Promises.lean`. -/
+theorem promises (tables : List Nat) (detectors : Nat) (h : (with_tables tables detectors).sized = true) :
+    (with_tables tables detectors).promising.Total detectors ∧ (with_tables tables detectors).Stops ({limit}) :=
+  ⟨Tabled.always (source_sound tables detectors) h detectors, fun s => (program_always tables detectors h s).imp fun _ c => c.1⟩
+
+/-- This is its machine code. The compiler is proved. -/
+theorem machine : (with_tables [] 0).whole.words = [{", ".join(map(str, written.code.tolist()))}] := by decide +kernel
+{explained}"""
+    return text, {
+        "text_named": f"the text of {written.name} means the program that is proved here",
+        "source_named": f"the names in {written.name} have registers and addresses, and the program does the same with them",
+        "program_always": said,
+        "promises": f"{written.name} ⊨ total, with this limit, as `Promises.lean` defines it",
+        "machine": f"the machine code of {written.name} is what the proved compiler makes",
+        **more,
+    }
+
+
+def _explained(written: WrittenDecoder) -> tuple[str, Claims]:
+    """The proof of ``explains`` for every graph, if the text has one."""
+    if written.derivation is None:
+        return "", {}
+    said = f"{written.name} ⊨ explains, for every graph, as `Promises.lean` defines it"
+    text = f"""
+/-- What a part of the derivation leaves alone is not read after it. -/
+theorem text_framed : text.framed (some [.var 0]) = true := by decide +kernel
+
+/-- Each invariant is true at the start of its loop, stays true in every turn, and is enough at the end. -/
+theorem text_right (B : Named.Board) [B.Good] (s : Nat) (_ : s < 2 ^ B.detectors) :
+    text.needs B (Named.start s) (Named.Explained B s) ∧ text.pre B (Named.start s) (Named.Explained B s) (Named.start s) := by
+  turns text
+  all_goals settle {written.correction}
+
+/-- {said}. -/
+theorem explains {{B : Named.Board}} [B.Good] {{turns : Nat}} (h : (with_tables (Named.tables plan B turns) B.detectors).sized = true) :
+    (with_tables (Named.tables plan B turns) B.detectors).promising.Explains B.graph B.detectors :=
+  Named.explains source_named text_framed text_right (source_sound _ _) h
+"""
+    return text, {"explains": said}
+
+
+def _about(program: WrittenProgram) -> tuple[str, Claims]:
+    """The tables of a decoder from a text are those of its graph, and so what is proved for every graph
+    is true for this one.
+    """
+    g, name = program.graph, program.written.name
+    turns = program.written.turns(g)
+    said = f"the tables of {name} are those of the graph with these {len(g.edges)} edges"
+    claims = {"program_tables": said}
+    text = f"""
+/-- The graph: for each edge its weight, its detectors and its observables, and how many of them there are. -/
+def board : Named.Board := {names.lean_board(g)}
+
+/-- {said}. -/
+theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board {turns}) board.detectors := by
+  have same : Named.tables plan board {turns} = (program : Tabled).tables := by decide +kernel
+  rw [same]; rfl
+"""
+    if program.written.derivation is not None:
+        said = f"every answer of {name} for this circuit belongs to a set of these edges that flips the detectors that fired"
+        claims["program_explains"] = said
+        text += f"""
+instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
+
+/-- {said}. -/
+theorem program_explains : (program : Tabled).promising.Explains board.graph board.detectors := by
+  have sized := program_sized
+  rw [program_tables] at sized ⊢
+  exact explains sized
+"""
+    return text, claims
+
+
+def _one_circuit(decoder: CompiledDecoder) -> tuple[str, Claims]:
+    """The decoder for one circuit as ``program`` in Lean, with what is proved about its machine code for every syndrome."""
+    if isinstance(decoder, CompiledBpOsd):
+        said = (
+            "BP+OSD, compiled to RV32IM, stops for every syndrome, with the answer of the program or "
+            "without one if it has none"
+        )
+        text = f"""
+/-- BP+OSD for this circuit: the whole numbers with which it computes. -/
+def bposd : BpOsd.Model := {decoder.model.text()}
+
+/-- BP+OSD as a program in DecoderIR, with its tables. -/
+def program : Tabled := bposd.loaded
+
+theorem program_sound : program.sound = true := bposd.sound
+
+theorem program_sized : program.sized = true := by decide +kernel
+
+/-- {said}. -/
+{_stops("", "program_runs", "")} :=
+  Tabled.runs program_sound program_sized s
+"""
+        claims = {"program_runs": said}
+    elif isinstance(decoder, WrittenProgram):
+        written, g = decoder.written, decoder.graph
+        text, claims = _every_graph(written)
+        most = written.steps(g)
+        said = f"{written.name} for this circuit stops after at most {most} instructions for every syndrome"
+        text += f"""
+/-- The program with the tables for this circuit. -/
+def program : Tabled := with_tables {decoder._tables.tolist()} {g.detectors}
+
+theorem program_sound : program.sound = true := source_sound _ _
+
+theorem program_sized : program.sized = true := by decide +kernel
+
+/-- {said}. -/
+{_stops(str(most), "program_in_time", "")} :=
+  Tabled.in_time program_sound program_sized paces {written.pace.turn} paces_right (by decide +kernel) (by decide +kernel) s
+"""
+        claims["program_in_time"] = said
+        about, more = _about(decoder)
+        text, claims = text + about, {**claims, **more}
+    else:
+        raise TypeError(f"{decoder.name} is no program that Lean knows")
+    return text, claims
+
+
+def _answers(decoder: CompiledDecoder, rows: Sequence[tuple[int, int]], steps: np.ndarray) -> str:
+    """The kernel runs ``program``, and this proves ``answers_right``: for each pair of a syndrome and a number in ``answers``, the
+    program gives this number, where ``2^32`` means that it has no answer.
+
+    Args:
+        decoder: The decoder.
+        rows: The pairs.
+        steps: How many instructions each of them takes.
+    """
+    text, code = "", "BpOsd.code"
+    if not isinstance(decoder, CompiledBpOsd):
+        text, code = "\nquick_code program_code : program.whole\n", "program_code"
+    tables = decoder._tables.astype("<u4").tobytes()
+    text += f"""
+/-- The tables as one number, as the kernel uses them. -/
+def program_memory : Nat := 0x{int.from_bytes(bytes(8) + tables, "little"):x}
+
+theorem program_memory_right : Nat.beq (Nat.shiftLeft (pack program.tables) 64) program_memory = true := by
+  decide +kernel
+"""
+    part = (np.cumsum(steps) - steps) // _PART
+    ends = [*np.flatnonzero(np.diff(part, prepend=-1)).tolist(), len(rows)]
+    for k, (start, end) in enumerate(itertools.pairwise(ends)):
+        some = ", ".join(f"({s}, {a})" for s, a in rows[start:end])
+        text += f"""
+def answers_{k} : List (Nat × Nat) := [{some}]
+
+theorem answers_{k}_right : ∀ r ∈ answers_{k}, program.decoder r.1 = Tabled.reading r.2 :=
+  Tabled.answers program_sound program_sized {code}_eq program_memory_right (K := {64 + 32 * len(decoder._tables)})
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+"""
+    lists, proof = "[]", "nofun"
+    for k in reversed(range(len(ends) - 1)):
+        lists = f"answers_{k} ++ ({lists})"
+        proof = f"List.forall_mem_append.2 ⟨answers_{k}_right, {proof}⟩"
+    return f"""{text}
+/-- Syndromes, and what the program answers. -/
+abbrev answers : List (Nat × Nat) := {lists}
+
+theorem answers_right : ∀ r ∈ answers, program.decoder r.1 = Tabled.reading r.2 :=
+  {proof}
+"""
+
+
+class CircuitProof(AboutDecoders):
+    """What is proved about a decoder for one circuit: ``decoder(model).proof``.
+
+    * All that is proved for every graph is in it, and that the tables in the memory are those of the graph with these edges.
+    * ``corrects(t)`` is proved if the kernel can run the decoder for all sets of at most ``t`` edges with ``kernel_steps``
+      instructions. Otherwise the C++ engine runs it, and a note says that this is no proof.
+
+    That these edges are the errors of the circuit is computed by Stim, not proved: they are listed in the text for Lean.
+
+    Attributes:
+        of: The program with its tables.
+        kernel_steps: See above. The kernel runs about 40,000 instructions in a second.
+        notes: What is not proved, and why.
+    """
+
+    closed = "this is about one program with its tables, and nothing is left open"
+    _numbers = " for this circuit"
+
+    def __init__(self, of: CompiledDecoder, kernel_steps: int = KERNEL_STEPS) -> None:
+        self.of, self.kernel_steps = of, kernel_steps
+        self.notes: list[str] = []
+
+    @cached_property
+    def _found(self) -> tuple[str, Claims]:
+        """The text without its first and last lines, and what the theorems say.
+
+        Raises:
+            PromiseBroken: if the decoder does not correct some ``t`` edges.
+        """
+        text, claims = _one_circuit(self.of)
+        if isinstance(self.of, WrittenProgram) and (few := self._few(self.of)):
+            text, claims = text + few[0], {**claims, **few[1]}
+        return text, claims
+
+    @property
+    def claims(self) -> Claims:
+        """What the theorems say, in words, by their names."""
+        return self._found[1]
+
+    @cached_property
+    def lean(self) -> Text:
+        """What Lean checks: these lines, and nothing else."""
+        return Text(_whole(*self._found))
+
+    @property
+    def theorems(self) -> int:
+        """How many theorems are in this text."""
+        return len(self.claims)
+
+    @property
+    def gap(self) -> str:
+        """Nothing: a promise that is not proved for this circuit is in `notes`."""
+        return ""
+
+    def _few(self, built: WrittenProgram) -> tuple[str, Claims] | None:
+        """The proof of ``corrects(t)``, or None if there is no such promise, or if it is too much for the kernel. Then `notes` says
+        what is known instead.
+        """
+        most, edges = built.written.corrects, built.graph.edges
+        if most is None:
+            return None
+        sets = count(len(edges), most)
+        if sets > _MOST_SETS:
+            self.notes.append(
+                f"corrects({most}) is neither proved nor tested: there are {sets} sets of edges"
+            )
+            return None
+        rows = try_few(built.name, built.graph, most, built.attempt)
+        steps = answers(built, packed((d for d, _ in rows), built.graph.detectors))[1]
+        if (total := int(steps.sum())) > self.kernel_steps:
+            self.notes.append(
+                f"corrects({most}) is computed, not proved: the C++ engine ran the program for all {sets} sets of edges. For a proof "
+                f"the kernel has to run {total} instructions: CircuitProof(decoder, kernel_steps={total})"
+            )
+            return None
+        said = f"{built.name} corrects every set of at most {most} of the {len(edges)} edges of its graph for this circuit"
+        errors = ", ".join(f"({sum(1 << d for d in ends)}, {flips})" for ends, flips, _ in edges)
+        text = f"""{_answers(built, rows, steps)}
+/-- The edges: which detectors and which observables each one flips, as bits. -/
+def edges : List (Nat × Nat) := [{errors}]
+
+/-- {said}. -/
+theorem program_corrects : program.corrects edges {most} :=
+  Tabled.corrects_of answers_right (by decide +kernel) (by decide +kernel)
+"""
+        return text, {"program_corrects": said}
+
+    @property
+    def text(self) -> str:
+        """What is proved, one line for each theorem, and what is not."""
+        lines = [f"{self.of.name}   {self.status}", ""]
+        lines += [f"  {name}: {said}" for name, said in self.claims.items()]
+        lines += [f"  Not proved: {note}" for note in self.notes]
+        return "\n".join(
+            [
+                *lines,
+                "",
+                f"The machine code has the SHA-256 {digest(self.of.code)}. .lean is the text for Lean",
+            ]
+        )

@@ -1,8 +1,8 @@
-"""Asks Lean about the programs in the documentation and about small codes of the library, and writes the answers into the package,
-for people who do not have Lean. Then it writes what these programs print into docs/language.md.
+"""Asks Lean about the programs in the documentation, the published noise models and small codes of the library, and writes the answers into the package,
+for people who do not have Lean. Then it writes what these programs print into the pages of the documentation.
 
-    python verified/prob/records.py        after `lake build LogicalQ`; about 20 seconds for every text that is new,
-                                           or that imports a file that has changed
+    python verified/prob/records.py        after `lake build LogicalQ`; a few minutes if a file has changed that all of
+                                           the texts import
 
 A test tells when this has to run again.
 """
@@ -17,10 +17,19 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
+from scalerqec.language.lean import Answer, Library
+from scalerqec.logicalq._lean import RULES
+
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs/language.md"
+PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
 NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
-SIZES = {"Surface": range(1, 10), "XZZX": range(1, 10), "Iceberg": range(1, 6)}
+SIZES = {
+    "Surface": range(1, 10),
+    "XZZX": range(1, 10),
+    "Iceberg": range(1, 6),
+    "Toric": range(1, 8),
+    "Planar": range(1, 8),
+}
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
@@ -29,38 +38,37 @@ def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
     names: dict[str, object] = {"__name__": "page"}
     for block in BLOCK.finditer(text):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            exec(compile(block[1], PAGE.name, "exec"), names)
+            exec(compile(block[1], "page", "exec"), names)
         yield block, printed.getvalue()
 
 
-def answers() -> dict[str, dict[str, str]]:
+def answers() -> dict[str, Answer | None]:
     """What Lean says about every text that the documentation and the library need."""
-    from scalerqec.language.lean import Answer, Library, fingerprint
+    ask, texts = Library.ask, {}
 
-    ask, found = Library.ask, {}
+    def later(self: Library, text: str, theorems: int, *, again: bool = False) -> Answer:
+        texts[text] = theorems
+        return Answer(True)  # so that nothing else is tried in its place
 
-    def asked(self: Library, text: str, theorems: int, *, again: bool = False) -> Answer | None:
-        answer = ask(self, text, theorems, again=again)
-        if not answer or not answer.good:
-            raise SystemExit(f"Lean does not accept\n{text}\n{answer and answer.text}")
-        found[fingerprint(text)] = {k: getattr(answer, k) for k in ("lean", "rules", "day")}
-        print(len(found), re.findall(r"/-[-!]\s*(.*)", text)[0], flush=True)
-        return answer
-
-    Library.ask = asked
+    Library.ask = later  # only collect them: Lean is faster if it gets all of them at once
     visit()
     Library.ask = ask
-    return found
+    print(len(texts), "texts", flush=True)
+    return dict(zip(texts, RULES.ask_all(list(texts.items())), strict=True))
 
 
 def visit() -> None:
-    """Look at every proof that the documentation and the library need."""
+    """Look at every proof that the documentation, the noise models with a name and the library need."""
+    from scalerqec import EM3NoiseModel, NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
     from scalerqec.logicalq.library import LIBRARY
 
+    for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
+        print(model(0.001).written.proof.status)
     for name, family in LIBRARY.items():
-        for c in (family, *map(family, SIZES[name])):
+        sizes = SIZES.get(name, ())
+        for c in (*[family] * (not getattr(family, "_each", False)), *map(family, sizes)):
             print(c.proof.status)
-    for text in (PAGE.read_text(encoding="utf-8"), *map(code, NOTEBOOKS)):
+    for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
 
@@ -75,26 +83,19 @@ def code(path: Path) -> str:
 
 
 def show() -> None:
-    """Write into the page what its programs print."""
-    old, new, at = PAGE.read_text(encoding="utf-8"), "", 0
-    for block, printed in page(old):
-        if block[2] is not None:
-            new += old[at : block.start(2)] + printed
-            at = block.end(2)
-    PAGE.write_text(new + old[at:], encoding="utf-8", newline="\n")
+    """Write into the pages what their programs print."""
+    for file in PAGES:
+        old, new, at = file.read_text(encoding="utf-8"), "", 0
+        for block, printed in page(old):
+            if block[2] is not None:
+                new += old[at : block.start(2)] + printed
+                at = block.end(2)
+        file.write_text(new + old[at:], encoding="utf-8", newline="\n")
 
 
 def main() -> None:
-    from scalerqec.logicalq._lean import RULES
-
-    found = answers()
-    whole = {k: max(a[k] for a in found.values()) for k in ("lean", "day")}
-    assert all(a["lean"] == whole["lean"] for a in found.values())
-    proved = {name: found[name]["rules"] for name in sorted(found)}
-    text = json.dumps({**whole, "proved": proved}, indent=1)
-    RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
-    print(len(found), "texts are proved")
-    # the page shows what people see who do not have Lean
+    RULES.write(RULES.records, answers())
+    # the pages show what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}
     subprocess.run([sys.executable, __file__, "show"], env={**os.environ, **alone}, check=True)
 

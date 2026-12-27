@@ -329,7 +329,9 @@ def _exact(experiment: Experiment, scales: tuple[float, ...], seconds: float) ->
     start, before = time.perf_counter(), experiment.decoder.decoded
     referee = Exact(experiment, seconds=seconds)
     curve = [
-        Estimate(ler, ler, ler, "exact", 0.0, scale=s) for s in scales for ler in [referee.ler(s)]
+        Estimate(ler, ler, ler, "exact", 0.0, scale=s, warnings=referee.warnings())
+        for s in scales
+        for ler in [referee.ler(s)]
     ]
     curve[0].curve, curve[0].decodes, curve[0].seconds = (
         tuple(curve),

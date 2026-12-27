@@ -1,4 +1,5 @@
-"""Any input: a file, a circuit, an error model, a code, with noise of its own or of a noise model.
+"""Any input: a file, a circuit, an error model, a code, a program with a specification, with noise of its own or of a
+noise model.
 
 `experiment` turns it into something that all methods of `scalerqec.rare` can work on, or refuses it
 with a sentence that says what to do.
@@ -27,6 +28,7 @@ from .sampling import circuit_text, for_stim
 
 if TYPE_CHECKING:
     from .feedback.program import Dynamic
+    from .logicalq import Trial
 
 LARGEST = 2e7  # operations: 200 bytes each, so 4 GB, and 5 microseconds, so 100 s
 FEWER = (
@@ -34,7 +36,8 @@ FEWER = (
 )
 # What other simulators take for leakage or rotations, and Stim for nothing. (S[T] is a T gate here,
 # too.)
-TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
+# I_ERROR[round] is a mark for noise models, and nobody expects noise there
+TAGGED = re.compile(r"(?mi)^\s*(?!I_ERROR\[round\])(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
 # what only a program with decisions has, see `scalerqec.language.clifford`
 DECIDES = re.compile(
     r"(?m)^\s*((IF|WHILE|LET|DECODE|CALL|COUNT|SYNDROME|FAIL|DISCARD)\b|[a-z_]\w*(\[[^]]*\])?\s*=\s*[A-Z])"
@@ -56,8 +59,9 @@ def experiment(
     Args:
         source: A file (.stim, .dem or any other name), the text of a circuit or of an error model,
             a stim.Circuit, a stim.DetectorErrorModel, a StabCode, a program with decisions (made by
-            `scalerqec.dynamic`, or its text with IF and WHILE), or an Experiment, which is returned
-            as it is.
+            `scalerqec.dynamic`, or its text with IF and WHILE), a program of `scalerqec.logicalq` with a
+            specification, or such a program that runs many times, as in ``program.memory(rounds=20)``,
+            or an Experiment, which is returned as it is.
         p: Short for noise=SIDNoiseModel(p), uniform depolarizing noise: DEPOLARIZE1(p) on every
             qubit of a gate or measurement, before it, and none for resets and idle qubits. The
             usual circuit-level noise of strength p is more than that: with SD6NoiseModel(0.001), a
@@ -79,7 +83,8 @@ def experiment(
         workers: Number of processes; for a program with decisions, of threads.
         options: For circuits with leakage or gates such as T: `transitions`, `leaked_one` and
             `max_active`, see `scalerqec.leakage.experiment`. For the text of a program with
-            decisions: `functions` and `wait`, see `scalerqec.dynamic`.
+            decisions: `functions` and `wait`, see `scalerqec.dynamic`. For a program with a
+            specification: ``unproved=True`` if it is tested without a proof. Then the answer says so.
 
     The attribute `noise` of the result says which noise is simulated.
     """
@@ -104,6 +109,8 @@ def experiment(
                 "such as those of a block in the state 0 that is measured in the basis X"
             )
         postselect = program.selected(source, postselect)
+    if (trial := _trial(source, options)) is not None:
+        return _specified(trial, p, noise, decoder, postselect, workers)
     if (decides := _program(source, options)) is not None:
         return _decisions(decides, p, noise, decoder, postselect, workers)
     source, hint = _read(source), ""
@@ -223,6 +230,40 @@ def _program(source: Any, options: dict[str, Any]) -> Dynamic | None:
                 raise TypeError(_unknown(min(unknown)))
             return dynamic(text, **options)
     return None
+
+
+def _trial(source: Any, options: dict[str, Any]) -> Trial | None:
+    """The experiment for a program with a specification, if this is one, or None."""
+    logicalq = sys.modules.get("scalerqec.logicalq")
+    if logicalq is None or not isinstance(source, (logicalq.Program, logicalq.Trial)):
+        return None
+    if unknown := options.keys() - {"unproved"}:
+        raise TypeError(_unknown(min(unknown)))
+    trial = source if isinstance(source, logicalq.Trial) else source.trial()
+    if options.get("unproved"):
+        trial = logicalq.Trial(trial.program, trial.repeat, trial.observables, True)
+    return trial
+
+
+def _specified(
+    trial: Trial, p: float | None, noise: Any, decoder: Any, postselect: tuple, workers: int
+) -> Experiment:
+    """An experiment for a program with a specification: only the program has noise, and not what is around it."""
+    if p is None and noise is None:
+        raise ValueError(
+            f"{trial.name} is a program without noise: give a noise model, such as "
+            "noise=SI1000NoiseModel(0.001)"
+        )
+    if trial.unproved and hasattr(noise, "compile"):
+        noise = noise.compile(unproved=True)
+    noise, said = _model(p, noise)
+    e = experiment(trial.circuit(noise), decoder=decoder, postselect=postselect, workers=workers)
+    e.noise = said
+    if trial.unproved and (why := trial.program.proof.missing):
+        warnings.warn(
+            f"THE SPECIFICATION OF {trial.program.name} IS NOT PROVED: {why}", stacklevel=3
+        )
+    return e
 
 
 def _decisions(
@@ -389,7 +430,7 @@ def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[sti
 
 def _model(p: float | None, noise: Any) -> tuple[Any, str]:
     """The noise model that was asked for, and its name for the answer."""
-    from .QEC.noisemodel import SIDNoiseModel
+    from .QEC.noisemodel import SIDNoiseModel, said
 
     noise = SIDNoiseModel if noise is None else noise
     if isinstance(noise, type) and p is not None:
@@ -401,9 +442,7 @@ def _model(p: float | None, noise: Any) -> tuple[Any, str]:
             "noise must be a noise model, such as SI1000NoiseModel(0.001), not "
             f"{getattr(noise, '__name__', type(noise).__name__)}"
         )
-    # an object of the user may have none
-    strength = f", p = {noise.error_rate:g}" if hasattr(noise, "error_rate") else ""
-    return noise, f"{type(noise).__name__}{strength}"
+    return noise, said(noise)
 
 
 def _duration(seconds: float) -> str:

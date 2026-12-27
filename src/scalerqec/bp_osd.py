@@ -147,9 +147,11 @@ class BpOsd:
         further = 2**32 - 1 if len(scales) == 1 else size // 10 if size > 800 else 0
         counts = np.atleast_1d(iterations).tolist()
         counts *= len(scales) if len(counts) == 1 else 1
-        self._settings = counts, scales, order, further, schedule == "parallel"
+        # as the engine gets them; `CompiledBpOsd` makes the tables of its program from them
+        self.settings = counts, scales, order, further, schedule == "parallel"
+        self.errors = start, bits, probability
         self._engine = _engine.BpOsd(
-            self.num_detectors, self.num_observables, start, bits, probability, *self._settings
+            self.num_detectors, self.num_observables, *self.errors, *self.settings
         )
         self._outcomes: _engine.BpOsd | None = None
 
@@ -176,7 +178,7 @@ class BpOsd:
             start,
             [b for flipped, _ in errors for b in flipped],
             [p for _, p in errors],
-            *self._settings,
+            *self.settings,
         )
 
     def decode_batch(

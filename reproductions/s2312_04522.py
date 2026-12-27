@@ -9,61 +9,34 @@ wrong one. A single yoke is the product of all logical Y. A shot fails if any lo
 predicted wrongly.
 
 The noise is SI1000 for p = 0.001. The circuits of the paper have CZ gates and four layers of
-Hadamard gates in each round. In this noise model a Hadamard gate fails like a qubit that waits. So
-a circuit with CX gates, and with time steps in which nothing happens instead of the Hadamard gates,
-has the same errors, and this is what is built here.
+Hadamard gates in each round. This round is a program of LogicalQ with a proof,
+`scalerqec.logicalq.rounds.SurfaceRoundCZ`: it gives the checks and leaves X̄ and Z̄ as they are, for
+any number of rounds. The patches of a yoked code never meet. So their circuit is that of one patch,
+several times, and the products of their logical operators are written with Stim.
 """
 
-import numpy as np
-import stim
-from compare import Item, Study
+from functools import lru_cache
 
-from scalerqec import SI1000NoiseModel, codes
+import stim
+from claims import Paper, claimed
+from compare import Choice, Item, Study
+from noises import noise_of
+
+from scalerqec import codes, test
+from scalerqec.logicalq.rounds import SurfaceRoundCZ
+
+PAPER = "2312.04522"
+
+one_round = lru_cache(maxsize=4)(SurfaceRoundCZ)
 
 
 def patch(d, rounds, p):
-    """One patch. The first two and the last two of its measurements are logical X and Z."""
-    code = codes.surface_code(d)
-    steps, checks = np.vstack(code.schedule), len(code.hx) + len(code.hz)
-    of_x, data = np.arange(checks) < len(code.hx), steps.shape[1]
-    ancillas, reference = data + np.arange(checks), data + checks
-
-    def product(kind, qubits):
-        return "MPP " + "*".join(f"{kind}{q}" for q in qubits)
-
-    all_checks = stim.Circuit(
-        "\n".join(product("X" if x else "Z", np.flatnonzero(row)) for x, row in zip(of_x, steps))
-    )
-    logical = stim.Circuit(
-        "\n".join(
-            product(kind, [*np.flatnonzero(row), reference])
-            for kind, (row,) in zip("XZ", code.logicals)
-        )
-    )
-    unchanged = stim.Circuit(
-        "\n".join(f"DETECTOR rec[-{i}] rec[-{i + checks}]" for i in range(1, checks + 1))
-    )
-
-    one = stim.Circuit()
-    one.append("RX", ancillas[of_x])
-    one.append("R", ancillas[~of_x])
-    one.append("TICK")
-    for step in "waiting", 1, "waiting", 2, 3, "waiting", 4, "waiting":
-        for check, qubit in np.argwhere(steps == step) if step != "waiting" else ():
-            one.append("CX", [ancillas[check], qubit] if of_x[check] else [qubit, ancillas[check]])
-        one.append("TICK")
-    one.append("MX", ancillas[of_x])
-    one.append("M", ancillas[~of_x])
-    one += unchanged
-    one.append("TICK")
-    return (
-        logical
-        + all_checks
-        + SI1000NoiseModel(p).apply(one * rounds)
-        + all_checks
-        + unchanged
-        + logical
-    )
+    """One patch, between perfect measurements. The first two and the last two of its measurements are logical X and Z."""
+    circuit = stim.Circuit()
+    for step in one_round(d).memory(rounds, unproved=True).circuit(noise_of(PAPER)(p=p)):
+        if step.name != "OBSERVABLE_INCLUDE":
+            circuit.append(step)
+    return circuit
 
 
 def yoked(patches, yokes, d, rounds, compare="XZ"):
@@ -97,7 +70,7 @@ def single(d, compare):
 
 
 study = Study(
-    paper="2312.04522",
+    paper=PAPER,
     title="Yoked surface codes",
     authors="C. Gidney, M. Newman, P. Brooks, C. Jones",
     journal="Nature Communications 16, 4498 (2025)",
@@ -114,4 +87,46 @@ study = Study(
             "published circuit without ScaLERQEC.",
         ),
     ],
+    choices=[
+        Choice(
+            "For one patch, a difference of up to 5 % is allowed.",
+            "The published numbers have errors of 0.3 to 1.8 %. Nothing is chosen in the program: with 1 %, it only takes longer "
+            "until a number is CONFIRMED.",
+            looked=True,
+        ),
+    ],
+)
+
+
+# One patch as claims
+
+ONE = "Logical errors of one patch, plain matching"
+ONE_PATCH = {"One patch": "XZ", "Logical X": "X", "Logical Z": "Z"}
+
+
+def one_patch():
+    """The published numbers for one patch: one test for both logical operators, and one for each."""
+    points = study.published()[ONE]["points"]
+    for name, letters in ONE_PATCH.items():
+        claims = [
+            f"P[fail] = {claimed(x)} for d = {x['d']}, p = 1/1000 by paper [2312.04522, stats_check.csv] within 5 %"
+            for x in points
+            if x["compare"] == letters
+        ]
+        only = "" if letters == "XZ" else f", {letters}"
+        yield test(
+            f"test {name} (d : Nat) (p : Real) |= {', '.join(claims)} := "
+            f"memory(SurfaceRoundCZ(d), 4*d{only}) | SI1000M(p) | pymatching",
+            SI1000M=noise_of(PAPER).noise,
+        )
+
+
+paper = Paper(
+    study,
+    tests=[*one_patch()],
+    instead_of=[ONE],
+    code=codes.surface_code,
+    about="One patch of the surface code stores a logical qubit for 4·d rounds between perfect measurements. In one test, a "
+    "shot fails if X̄ or Z̄ is wrong, in the others only if this one is wrong. All three are measured: the rates of X̄ and Z̄ "
+    "alone only say that both together are between the larger one and their sum.",
 )

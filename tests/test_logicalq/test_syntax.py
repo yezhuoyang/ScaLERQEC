@@ -1,4 +1,5 @@
 import random
+from itertools import pairwise
 
 import numpy as np
 import pytest
@@ -10,9 +11,20 @@ from scalerqec.logicalq import library
 from scalerqec.logicalq._syntax import parse
 
 from .examples import RIGHT, WRONG
+from .noises import NOISES
 from .reference import Random
 
 TEXTS = {**RIGHT, **{k: t for k, (t, _) in WRONG.items()}, "library": library.TEXT}
+MATRICES = {
+    "product": "code A ⊨ ⟦13, 1, 3⟧ ≔ ⟨X: [h ⊗ 1[3] | 1₂ ⊗ hᵀ], Z: [1[3] ⊗ h | h^T ⊗ 1[2]]⟩ where h = [110, 011]",
+    "names": "code A (n : ℕ) ⊨ ⟦n, 1⟧ ≔ ⟨Z: a⟩ where a = (b + 1[n − 1] ⊗ [1])ᵀ, b = [1], c = [a | (b + a) | bᵀ]",
+    "group": "code A (l m : ℕ) ⊨ ⟦2l·m, 8⟧ ≔ ⟨X: [a | b], Z: [bᵀ | a^T]⟩ where x, y ∈ ℤ[l] × ℤ₅, a = x⁹ + 1·y·y² + 1, "
+    "b = (1 + x^2)^(l − 1)·x^l + (x²)³ᵀ",
+    "groups": "code A |= [[36, 4]] := <X: x^2*y + 1> where x, y in Int[12] * Int[3], z = [111]²",
+    "blocks": "code A ⊨ ⟦n, 1⟧ ≔ ⟨X: [a | b, bᵀ | 1[2] + a]⟩ where x ∈ ℤ₃, a = [1 | x, x² | 1 + x, x·x | 1], b = [a, (a), [a | a]]",
+    "nested": "code A ⊨ ⟦4, 2⟧ := <X: ([1] (*) [01, 10]) (*) [1]ᵀᵀ>\ncode B ⊨ ⟦4, 2⟧ ≔ ⟨X: a ⊗ (b ⊗ c)⟩",
+}
+TEXTS |= MATRICES
 
 
 @pytest.mark.parametrize("name", TEXTS)
@@ -55,6 +67,7 @@ def test_every_sign_has_a_second_spelling():
         ("2m·k", "(2·m)·k"),
         ("1 + ∏ i ∈ {0..2}, a·b = c", "(1 + (∏ i ∈ {0..2}, (a·b))) = c"),
         ("∏ i ∈ {0..2}, ∏ j ∈ {0..2}, a + b", "(∏ i ∈ {0..2}, (∏ j ∈ {0..2}, a)) + b"),
+        ("¬A(d).S₀(m) ⊕ B.Z̄(m)", "(¬(A(d).S[0](m))) ⊕ (B.Z̄(m))"),
     ],
 )
 def test_what_belongs_together(text, same):
@@ -83,6 +96,15 @@ def test_signs_without_parentheses_stay_together():
         ("def A : () ≔ match n { 1 ⇒ skip }", "expected '0'"),
         ("def A : () ≔ return a ; skip", "nothing can stand after return"),
         ("def A : () ≔ x ←", "the end of the text"),
+        ("def A : () ≔ tick ← |0⟩", "expected ';' and the next step"),
+        ("def A : () ≔ H(a[1, 2, 3])", "expected ']' after the index"),
+        ("def A : () ≔ s ← ⟨M(X(a)) | 3⟩", "expected the name of the variable"),
+        ("def A : () ≔ s ← B(3).m", "after 'B(3).' stands an operator, such as S[0](m)"),
+        ("def A : () ≔ s ← B.(m)", "after 'B.' stands an operator, such as S[0](m)"),
+        ("def A : () ≔ s ← m[0].Z̄(m)", "expected ';' and the next step"),
+        ("def A (m : 𝔹^(2 × 3 × 4)) : () ≔ skip", "expected ')' that closes the parenthesis"),
+        ("def A (m : 𝔹^2 × 3) : () ≔ skip", "expected ')' after the parameters"),
+        ("def A : () ⊨ 1 ↦ X(a) | i ≔ skip", "expected '∈' after the name"),
         ("def A : () ≔ #", "'#' is not a sign of this language"),
         ("def A : () ≔ if a { H(a)", "expected '}'"),
         ("def A : () ≔ H(a) ← M(X(a))", "before ← stand names"),
@@ -102,6 +124,28 @@ def test_signs_without_parentheses_stay_together():
         ("code A ⊨ ⟦2, 1⟧, X̄ = XX, X̄ = XX ≔ ⟨XX⟩", "X̄ and Z̄ are given, each one once"),
         ("code A ⊨ ⟦2, 1⟧, X̄ ≔ XX, Z̄ ≔ ZI ≔ ⟨XX⟩", "expected '=' and the logical operators"),
         ("code A ⊨ ⟦2, 1⟧ ≔ ⟨XX⟩, X̄ = XX, Z̄ = ZI", "expected the end of the code"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨Z: a, X: b⟩", "matrices are given as ⟨X: A, Z: B⟩, each one once"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨Y: a⟩", "matrices are given as ⟨X: A, Z: B⟩, each one once"),
+        (
+            "code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a, ZZ⟩",
+            "expected ':' and a matrix. Matrices and operators cannot",
+        ),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 2⟩", "a matrix is a name, 1[n] or [101, 011]"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 1[2⟩", "expected ']' after the number"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: [12]⟩", "12 is not a row of 0 and 1"),
+        (
+            "code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a^+⟩",
+            "expected T or a number: A^T is the matrix turned around, and A²",
+        ),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: [a]⟩", "expected '|' and the matrix at the right side: [A | B]"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a ⊗ b·c⟩", "⊗ and · need parentheses"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a, b = [1]", "expected '∈' and a group, such as ℤ₁₂ × ℤ₆"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ∈ {0..1}", "expected 'ℤ' and the size of the group"),
+        (
+            "code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ∈ ℤ × ℤ₃",
+            "expected '[' and the number of its elements",
+        ),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ≔ [11]", "expected '=' and the matrix"),
     ],
 )
 def test_errors_have_a_place_and_say_what_is_missing(text, message):
@@ -111,24 +155,45 @@ def test_errors_have_a_place_and_say_what_is_missing(text, message):
     assert error.value.place.line
 
 
-def test_the_parser_is_the_one_of_the_grammar():
-    """Also for texts with one or two mistakes, and there the grammar has never two ways to read a text."""
-    from . import grammar
+def programs():
     from .test_codes import RIGHT as CODES
 
-    whole = [*TEXTS.values(), *CODES.values()]
-    whole += [
+    return [
+        *TEXTS.values(),
+        *CODES.values(),
         "code A (m : Nat) |= [[2m + 2, 2m²]] := <X[2m]>",
         "code A |= [[4, 2, >= 2]], assume CSS, Zbar = <ZZII, ZIZI>, weight <= 2·2 + 1, Xbar = <XIXI, XXII> := ZZZZ",
         "code A (d n : ℕ) (m : ℕ) ⊨ ⟦n, 1, ≤ d − 1⟧, assume distance = 2d, degree ≤ d² ≔ ⟨⟩",
         "def A : 𝒬² := x₃, y[2m] <- a₂^m ; return x",
+        "def A : () |= X(a[i, j]) |-> 1 | i in {0..1}, j in {0..i} with i = j, Z(a) |-> 1 := tick",
+        "def A : () ≔ for r ∈ {0..2} with r ≠ 1, c ∈ {0..r} { q[r, 2c] <- |0> ; tick } ; s ← ⟨⟩",
+        "def A : 𝔹^4 ≔ s ← ⟨M(X(q[i, 0])) | i ∈ {0..1}, M(Y(q)), M(Z(q₀)) | i ∈ {0..2} with i % 2 = 0⟩",
+        "def A (n : ℕ) (s : 𝔹^(n × 2n + 1)) : 𝔹^(n − 1) ≔ q <- B ; s₀, L ← C(q) ; m ← B.X̄[1](s₀) xor A(n, 2).S₂(L)",
     ]
+
+
+def noises():
+    """Two noise models each, and one behind a program."""
+    texts = [
+        *NOISES.values(),
+        "noise A (T₁ t1 : ℝ) (g2 : 𝒬 → ℝ) ⊨ t₁ ≤ T1, ideal if t₁ = 0 ≔ "
+        "let x2 ≔ t1/T₁ ; idle(q₀) if q0 ≠ 3 ↦ depolarize(x₂·g₂(q0)) ; gate1 ↦ nothing",
+    ]
+    return [*texts, *map("\n".join, pairwise(texts)), f"def A : () ≔ skip {texts[0]}"]
+
+
+@pytest.mark.parametrize("texts, tries", [(programs, 150), (noises, 300)])
+def test_the_parser_is_the_one_of_the_grammar(texts, tries):
+    """Also for texts with one or two mistakes, and there the grammar has never two ways to read a text."""
+    from . import grammar
+
+    whole = texts()
     for text in whole:
         assert grammar.read(text) == parse(text), text
-    texts = [[m[0] for m in _TOKEN.finditer(text)] for text in whole if len(text) < 500]
+    texts = [[m[0] for m in _TOKEN.finditer(text)] for text in whole if len(text) < 600]
     every = [piece for text in texts for piece in text if not piece.isspace()]
     rng, right = random.Random(4), 0
-    for _ in range(150):
+    for _ in range(tries):
         text = list(rng.choice(texts))
         for _ in range(rng.choice((1, 1, 2))):
             at = rng.randrange(len(text))
@@ -142,4 +207,4 @@ def test_the_parser_is_the_one_of_the_grammar():
         if tree:
             all_ = grammar.parser(ambiguity="explicit").parse("".join(text))
             assert not list(all_.find_data("_ambig")), "".join(text)
-    assert 20 < right < 130
+    assert tries / 10 < right < 0.9 * tries

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ..language import clifford
@@ -18,8 +18,11 @@ from ._meaning import (
     Meaning,
     Measure,
     Pauli,
+    Plus,
     Prepare,
     Qubits,
+    Row,
+    Tick,
     commands,
     size,
 )
@@ -37,6 +40,7 @@ class Compiled:
         mark: Empty if the specification is proved, and nothing is assumed. If not, it stands above the
             printed circuit, and everything that is made of the circuit has to carry it.
         inputs: The numbers of the qubits that go in, by name.
+        told: The bits that go in, by name. The circuit begins with their values.
     """
 
     name: str
@@ -45,24 +49,24 @@ class Compiled:
     bits: dict[str, tuple[clifford.Condition, ...]]
     mark: str = ""
     inputs: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    told: dict[str, tuple[clifford.Condition, ...]] = field(default_factory=dict)
 
     def __str__(self) -> str:
         return (f"# {self.name}: {self.mark}\n" if self.mark else "") + str(self.program)
 
 
-def compiled(name: str, made: Meaning, mark: str) -> Compiled:
+def compiled(name: str, made: Meaning, mark: str, given: Sequence[int] = ()) -> Compiled:
+    """The circuit with its time steps. `given` are the bits that go in."""
     writer = Writer(names(made))
+    sets = (clifford.Let(writer.names[i], clifford.Bit(int(b))) for i, b in enumerate(given))
     return Compiled(
         name,
-        writer.program(made),
+        clifford.Program((*sets, *writer.program(made.timed, made.known).lines)),
         _qubits(made.outputs),
-        {
-            n: tuple(writer.condition(b) for b in v)
-            for n, v in made.outputs.items()
-            if isinstance(v, Bits)
-        },
+        _bits(made.outputs, writer),
         mark,
         _qubits(made.inputs),
+        _bits(made.inputs, writer),
     )
 
 
@@ -70,33 +74,43 @@ def _qubits(side: Mapping[str, object]) -> dict[str, tuple[int, ...]]:
     return {n: tuple(v) for n, v in side.items() if isinstance(v, Qubits)}
 
 
-def _results(e: Condition) -> int:
+def _bits(side: Mapping[str, object], writer: Writer) -> dict[str, tuple[clifford.Condition, ...]]:
+    return {n: tuple(map(writer.condition, v)) for n, v in side.items() if isinstance(v, Bits)}
+
+
+def results(e: Condition) -> int:
     """The results that a condition reads, as the bits of a number."""
     if isinstance(e, Sum):
         return e.of
-    return _results(e.of) if isinstance(e, Not) else _results(e.left) | _results(e.right)
+    return results(e.of) if isinstance(e, Not) else results(e.left) | results(e.right)
 
 
 def _read(body: Iterable[Command]) -> int:
     used = 0
     for c in body:
         if isinstance(c, (Pauli, Decide)):
-            used |= _results(c.condition)
+            used |= results(c.condition)
         if isinstance(c, Decide):
             used |= _read(c.yes) | _read(c.no)
     return used
 
 
+def without_time(made: Meaning) -> list[str]:
+    """The lines of the circuit without its time steps, and with R and H for RX: this is what Lean compares."""
+    return str(Writer(names(made)).program(made.own, made.known)).splitlines()
+
+
 def names(made: Meaning) -> dict[int, str]:
     """A name for every result that is read. The name in the program, if the circuit allows it."""
-    used = _read(commands(made.rows))
+    used = _read(commands(made.rows)) | (1 << made.known) - 1
     for v in made.outputs.values():
         for b in v if isinstance(v, Bits) else ():
-            used |= _results(b)
+            used |= results(b)
     found: dict[int, str] = {}
     for i in range(used.bit_length()):
         if used >> i & 1:
-            own = re.sub(r"[^\w\[\]]", "_", made.results[i].split("/")[0])
+            own = re.sub(r"\[(\d+), (\d+)\]", r"_\1_\2", made.results[i].split("/")[0])
+            own = re.sub(r"[^\w\[\]]", "_", own)
             own = own[:1].lower() + own[1:]
             good = re.fullmatch(r"[a-z_][a-zA-Z0-9_]*(\[\d+\])?", own)
             reserved = re.match(r"([xyz]\d+|rec|sweep)(?!\w)", own)
@@ -110,8 +124,8 @@ class Writer:
     def __init__(self, names: dict[int, str]) -> None:
         self.names = names
 
-    def program(self, made: Meaning) -> clifford.Program:
-        return clifford.Program(tuple(self.lines(commands(made.rows), 0)))
+    def program(self, rows: Iterable[Row], first: int = 0) -> clifford.Program:
+        return clifford.Program(tuple(self.lines(commands(rows), first)))
 
     def lines(self, body: Iterable[Command], first: int) -> Iterator[clifford.Line]:
         for c in body:
@@ -139,6 +153,10 @@ class Writer:
             yield clifford.If(((self.condition(c.condition), branches[0]),), branches[1] or None)
         elif isinstance(c, Abort):
             yield clifford.Stop("DISCARD", clifford.Bit(1))
+        elif isinstance(c, Tick):
+            yield clifford.Operation("TICK", ())
+        elif isinstance(c, Plus):
+            yield clifford.Operation("RX", (clifford.Qubit(c.qubit),))
         else:
             assert isinstance(c, Again)
             raise ValueError("a circuit needs a number for the recursion")

@@ -54,22 +54,63 @@ the program is the list of its checks.
 ``five.review`` says what this means. Other promises are ``distance ≥ 12``, ``weight ≤ 4``, ``degree ≤ 4`` and
 ``CSS``. With ``assume`` before it, a promise is not proved, and it is printed wherever the code is used. If X̄ and Z̄ are not in the text, it also says which operators were
 chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
-every block that it returns, it is proved that the checks are 1 again.
+every block that it returns, it is proved that the checks are 1 again. After a measurement of the checks they have other
+values: the type ``Five[s]`` of a result says that check i is ``(−1)^s[i]``, and ``Five[?]`` says nothing about them.
 
-`Surface`, `XZZX` and `Iceberg` are families of codes that every program can use, as in ``a : Surface(5)``.
-Their parameters are proved for every size.
+`Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
+``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
+of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
+``Iceberg(m) ∘ Surface(d)`` is a code inside a code: a block of the second one is in the place of every qubit of the
+first one. `YokedSurface`, `YokedSurfaceY` and `SurfacePatches` are such families, and `concatenated` makes one in Python.
+`scalerqec.logicalq.rounds` has programs that measure all checks of these codes.
+
+A noise model is a list of rules. The first rule that fits an operation counts.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import noise
+
+    model = noise('''
+        noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
+          gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p) after ;
+          reset ↦ flip(p) after ; measure ↦ flip(p) before ; idle ↦ depolarize(p)
+    ''')
+    noisy = model(p=0.001).apply(circuit)
+
+`Noise` builds the same in Python.
 
 Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
 ←, ``Qubit`` for 𝒬.
 """
 
 from ..language.checked import Unproved
+from . import rounds
 from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
 from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
-from ._program import Program, Proof, code, program
-from .library import XZZX, Iceberg, Surface
+from ._noise import Noise, Rate, depolarize, depolarize2, erase, flip, pauli, uniform
+from ._program import Program, Proof, code, noise, program
+from ._trial import Trial
+from .library import (
+    XZZX,
+    Iceberg,
+    ParityY,
+    Planar,
+    PlanarRectangle,
+    Qubits,
+    StabilityPatch,
+    Surface,
+    SurfacePatches,
+    SurfaceRectangle,
+    Toric,
+    ToricRectangle,
+    YokedSurface,
+    YokedSurfaceY,
+    bicycle,
+    concatenated,
+    product,
+)
 
 __all__ = [
     "XZZX",
@@ -78,18 +119,43 @@ __all__ = [
     "Compiled",
     "Iceberg",
     "Letters",
+    "Noise",
+    "ParityY",
+    "Planar",
+    "PlanarRectangle",
     "Program",
     "Proof",
+    "Qubits",
+    "Rate",
     "S",
+    "StabilityPatch",
     "Surface",
+    "SurfacePatches",
+    "SurfaceRectangle",
+    "Toric",
+    "ToricRectangle",
+    "Trial",
     "Unproved",
     "Value",
     "X",
     "Xbar",
     "Y",
     "Ybar",
+    "YokedSurface",
+    "YokedSurfaceY",
     "Z",
     "Zbar",
+    "bicycle",
     "code",
+    "concatenated",
+    "depolarize",
+    "depolarize2",
+    "erase",
+    "flip",
+    "noise",
+    "pauli",
+    "product",
     "program",
+    "rounds",
+    "uniform",
 ]
