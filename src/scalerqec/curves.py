@@ -57,7 +57,7 @@ from .inputs import _anyway, _doubtful, _read, _specified, _trial, _with_noise
 from .logical import Program
 from .pages import Shown, opened, version
 from .postselection import OBSERVABLE, Discard, listed
-from .rare.estimate import Z95, Estimate
+from .rare.estimate import Z95, Estimate, not_proved
 from .rare.experiment import Experiment
 from .specified import Specified
 
@@ -80,7 +80,8 @@ class Point:
     method: str = "monte_carlo"
     kept: float | None = None  # with post-selection, the share of the shots that are kept
     # What was simulated, in short texts: a checksum of the noisy circuit, the decoder, and what else
-    # makes a difference. None if nobody noted it, as in the files of older versions.
+    # makes a difference. None if nobody noted it, as in the files of older versions. If the decoder
+    # was not proved then, "unproved" says so.
     origin: dict[str, str] | None = field(default=None, compare=False, repr=False)
 
     @property
@@ -271,6 +272,14 @@ class Curves(Shown):
         """The measured strengths of the noise."""
         return sorted({x.p for x in self.points})
 
+    @property
+    def warnings(self) -> tuple[str, ...]:
+        """That the decoder is not proved. They are the last of the `findings`."""
+        said = (
+            origin["unproved"] for x in self.points if (origin := x.origin or {}).get("unproved")
+        )
+        return tuple(dict.fromkeys(said))
+
     def trend(self, p: float) -> Trend:
         """The line through ln(LER) against the size, at a strength of the noise that was measured."""
         mine = [
@@ -339,7 +348,7 @@ class Curves(Shown):
                 f"{len(none)} of the {len(self.points)} points saw no failure: they are only upper "
                 "limits."
             )
-        return tuple(said)
+        return (*said, *self.warnings)
 
     def to_dict(self) -> dict[str, Any]:
         """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
@@ -680,7 +689,9 @@ class Plan:
         n = self._length(size)
         ler, low, high = (per_round(x, n, case.observables) for x in (a.ler, a.low, a.high))
         kept = None if kept is None else float(kept)
-        return Point(float(size), p, shots, failures, ler, low, high, a.method, kept, case.origin)
+        origin = {**case.origin, "unproved": " ".join(not_proved([a]))}
+        origin = {k: x for k, x in origin.items() if x}
+        return Point(float(size), p, shots, failures, ler, low, high, a.method, kept, origin)
 
     def kept(self, file: str | os.PathLike[str] | None) -> list[Point]:
         """The points of an earlier run, if they belong to this family."""
@@ -698,7 +709,9 @@ class Plan:
             size = self.sizes.get(x.size, int(x.size) if x.size.is_integer() else x.size)
             now = self(size, x.p).origin
             if other := [
-                WHAT.get(k, k) for k in {**now, **x.origin} if now.get(k) != x.origin.get(k)
+                WHAT.get(k, k)
+                for k in {**now, **x.origin}
+                if k != "unproved" and now.get(k) != x.origin.get(k)
             ]:
                 raise ValueError(
                     f"{name} holds the point size {x.size:g}, p = {x.p:g} of another "

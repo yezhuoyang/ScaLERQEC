@@ -16,7 +16,8 @@ from scalerqec import (
     tasks,
     test,
 )
-from scalerqec.curves import sweep
+from scalerqec.curves import Curves, sweep
+from scalerqec.decoder_language import decoder
 from scalerqec.inputs import experiment
 from scalerqec.language.checked import Checked
 from scalerqec.language.lean import Answer
@@ -25,6 +26,8 @@ from scalerqec.logicalq._code_proof import CodeProof
 from scalerqec.logicalq._noise_proof import NoiseProof
 from scalerqec.logicalq._program import Proof
 from scalerqec.logicalq._repeat import Repeated
+from scalerqec.rare.experiment import Experiment
+from scalerqec.specified import DecoderProof
 from scalerqec.thresholds import threshold
 
 PAIR = "code Pair ⊨ ⟦2, 1⟧, X̄ = XX, Z̄ = ZI ≔ ⟨ZZ⟩\n"
@@ -47,6 +50,9 @@ IF s {
 M 0
 OBSERVABLE_INCLUDE(0) rec[-1]
 """
+GUESS = decoder(
+    "decoder Guess (g : Graph, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
+)
 FUNCTIONS = {
     "experiment": experiment,
     "logical_error_rate": lambda source, **more: logical_error_rate(source, seconds=0.3, **more),
@@ -60,8 +66,12 @@ FUNCTIONS = {
     ),
     "same_experiment": lambda source, **more: same_experiment(source, source, **more),
     "Test": lambda source, noise, **more: Test("T", source, noise, **more).measure(seconds=0.3),
-    "test": lambda source, noise, **more: test(
-        "test T ≔ Source | Errors", Source=source, Errors=noise, **more
+    "test": lambda source, noise, decoder=None, **more: test(
+        f"test T ≔ Source | Errors{' | Decoder' * (decoder is not None)}",
+        Source=source,
+        Errors=noise,
+        **({} if decoder is None else {"Decoder": decoder}),
+        **more,
     ).measure(seconds=0.3),
 }
 """Everything that takes programs and noise models. Such a function calls `experiment` or `Plan`"""
@@ -71,6 +81,7 @@ UNPROVED = {
     "a code": ((CodeProof,), "Pair", LOOK.memory(2), dict(noise=SD6NoiseModel(0.01))),
     "a noise model": ((NoiseProof,), "Flips", MEMORY, dict(noise=FLIPS(p=0.01))),
     "the noise of a program": ((NoiseProof,), "Flips", LOOK.memory(2), dict(noise=FLIPS(p=0.01))),
+    "a decoder": ((DecoderProof,), "Guess", MEMORY, dict(noise=SD6NoiseModel(0.01), decoder=GUESS)),
 }
 
 
@@ -94,11 +105,20 @@ def ran(function, *given, **more):
         warnings.simplefilter("always")
         found = function(*given, **more)
     of = getattr(found, "answer", found)
+    if isinstance(found, Experiment):  # what it says when it is used
+        found = found.decoder.warnings
     return " ".join([*(str(w.message) for w in heard), str(found), str(getattr(of, "noise", ""))])
 
 
-@pytest.mark.parametrize("kind", UNPROVED)
-@pytest.mark.parametrize("name", FUNCTIONS)
+EVERY = [
+    (name, kind)
+    for name in FUNCTIONS
+    for kind in UNPROVED
+    if (name, kind) != ("same_experiment", "a decoder")  # it decodes nothing
+]
+
+
+@pytest.mark.parametrize("name, kind", EVERY)
 def test_it_runs_only_with_the_flag(accepts, name, kind):
     missing, called, source, more = UNPROVED[kind]
     accepts(*missing)
@@ -108,8 +128,7 @@ def test_it_runs_only_with_the_flag(accepts, name, kind):
     assert "NOT PROVED" in said and called in said
 
 
-@pytest.mark.parametrize("kind", UNPROVED)
-@pytest.mark.parametrize("name", FUNCTIONS)
+@pytest.mark.parametrize("name, kind", EVERY)
 def test_what_is_proved_needs_no_flag(accepts, name, kind):
     _, _, source, more = UNPROVED[kind]
     accepts()
@@ -124,6 +143,37 @@ def test_a_program_with_decisions(accepts):
         with pytest.raises(Unproved, match="Flips"):
             function(program, noise=FLIPS(p=0.1))
         assert "NOT PROVED" in ran(function, program, noise=FLIPS(p=0.1), unproved=True)
+
+
+def test_a_decoder_without_a_proof_is_named_by_every_result(accepts, tmp_path):
+    """Once in the text, and as a warning of the object, also if a file keeps the points."""
+    accepts(DecoderProof)
+    guess, noise = GUESS.compile(unproved=True), SD6NoiseModel(0.01)
+    file = tmp_path / "points.json"
+
+    def swept(decoder=guess, **more):
+        return sweep(
+            lambda d, p: MEMORY, [3], [0.01, 0.02], noise=SD6NoiseModel, decoder=decoder, **more
+        )
+
+    found = [
+        logical_error_rate(MEMORY, noise=noise, decoder=guess, seconds=0.3),
+        diagnose(MEMORY, noise=noise, decoder=guess, seconds=1),
+        compare({"A": MEMORY, "B": MEMORY}, noise=noise, decoder=guess, seconds=1),
+        swept(seconds=0.3, file=file),
+        swept(seconds=0.3, file=file),
+        Curves.load(file),
+        threshold(
+            lambda d, p: MEMORY, [3, 5], [0.01, 0.02], noise=SD6NoiseModel, decoder=guess, shots=99
+        ),
+    ]
+    sentence = "Guess is NOT PROVED. Lean has not checked that the machine code is this program"
+    for result in found:
+        assert str(result).count("NOT PROVED") == str(result).count(sentence) == 1
+    assert len({w for x in found[3:] for w in x.warnings}) == 1
+    accepts()  # Lean has accepted it in the meantime. The points in the file are from before
+    assert "NOT PROVED" in str(swept(GUESS, file=file))
+    assert "NOT PROVED" not in str(swept(GUESS, seconds=0.3))
 
 
 def test_the_matrices_of_a_code(accepts):

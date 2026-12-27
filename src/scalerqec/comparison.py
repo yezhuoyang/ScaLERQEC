@@ -44,7 +44,7 @@ from .auto import Answer
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
 from .pages import Shown, opened, version
-from .rare.estimate import Z95
+from .rare.estimate import Z95, not_proved
 
 STRENGTHS = np.geomspace(0.1, 10, 81)  # factors for the noise, for `changes`
 FORMAT = "scalerqec comparison 1"
@@ -216,7 +216,7 @@ class Comparison(Shown):
             said.append(
                 f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
             )
-        return tuple(said)
+        return (*said, *not_proved(d.answer for d in self.designs.values()))
 
     def _cause(self, first: str, second: str) -> list[str]:
         """The kinds of noise to which most of the difference of two logical error rates belongs."""

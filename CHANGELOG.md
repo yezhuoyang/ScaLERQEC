@@ -55,6 +55,7 @@
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
 - `unproved=True` in every function that takes programs, codes or noise models with a specification: `logical_error_rate`, `diagnose`, `compare`, `sweep`, `threshold`, `same_experiment`, `Test` and
   `code.check_matrices`. Without it they refuse what is not proved. With it, the result or a warning says what has no proof. `sweep` and `threshold` take functions that return programs of LogicalQ.
+  The names of earlier versions, such as `SD6NoiseModel(p)`, are not refused: for a p outside the range of their proof they run as before, and the results say `SPECIFICATION NOT PROVED`.
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
 - Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in. If none go in, they are the blocks that the program gives to its rounds.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
@@ -66,8 +67,8 @@
   which needs `pip install "scalerqec[search]"`.
 - `scalerqec.decoder_language`: write a decoder as a text with promises, and every function takes it as `decoder=`. With invariants in the text, Lean proves for every graph that its answers explain the syndrome.
   Decoders from outside get a specification that is checked in every shot.
-- A decoder can be a Python function: `@decoder("total, explains")` of `scalerqec.decoder_python` reads its source and makes the same program and the same proof from it as from a text. An error names the line of the function.
-  `greedy.python(graph, syndrome)` runs the function itself, with the same numbers, so a debugger helps to find a mistake.
+- A decoder that Lean has not checked is refused, as programs, codes and noise models are. `greedy.compile(unproved=True)` is the same decoder for the time while you work on it, and every result says that it is not proved.
+  The decoders of the package and the example in [docs/decoders.md](docs/decoders.md) have a record, so they need no Lean.
 - `decoders.union_find()` promises `corrects T | 2·weight(T) < g.distance`: it is right for every set of edges that weighs less than half of the distance. Lean has proved this for every matching graph with at
   most two detectors for an edge and weights below 2^31, about the machine code that runs. Every decoder can promise `corrects T | …`, and `corrects(t)` is short for `corrects T | |T| ≤ t`. If there is no
   proof, all such sets are tried when the decoder is made for a circuit, up to 50,000 of them, and a promise that is broken is refused with the errors that break it. `scalerqec.corrects.distance` is the
@@ -102,6 +103,11 @@
 - The table of published results was wrong about arXiv:2208.05601. It said that 11 pseudothresholds are reproduced. But the errors in this paper are no 95 % intervals: they are bounds for a Bayes
   factor of 1000, which are about twice as wide (3.7 standard errors). Read in this way, our pseudothresholds for d = 3 were too low, by 10 to 19 %. The paper does not say which checks are measured
   first, and we had the other order. Now 11 of the 12 pseudothresholds agree, and the one for d = 9 with the rule of Shor is 5 % higher than the published one. We do not know why.
+  The page of this paper also has the 12 curves of its figure 3: those for d = 3 agree, and those for d = 5, 7 and 9 differ by 4 to 17 %.
+- The table of published results was wrong about arXiv:2308.08648, too. Our decoder did not know the data errors before each window of three cycles. All 8 rows are counted again with the repaired decoder. The
+  paper is "not reproduced" now, and before it was "within 25 %": one row, [[625,25,6]] at p = 0.004, has 1.6 times the published rate, and it had 1.5 times before. The mean of the 8 ratios is 0.97 (0.90 to 1.04).
+- arXiv:2403.18901 and arXiv:2406.18655: the circuits have the noise of the articles in every round now. 65 rows are counted again, and both papers are reproduced as before.
+- Pages with plots: an axis with a few whole numbers, such as distances 3, 5, 7 and 9, is labelled with these numbers, and no longer with 4, 6 and 8.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.2

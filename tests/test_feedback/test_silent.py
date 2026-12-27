@@ -5,6 +5,7 @@ import pytest
 from scalerqec import logical_error_rate
 from scalerqec.decoder_language import decoder
 from scalerqec.feedback import dynamic
+from scalerqec.language import Unproved
 
 ONE = decoder("""
 decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
@@ -13,7 +14,7 @@ decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
   require n < 2 ;
   return 0
 }
-""")
+""").compile(unproved=True)
 P = 0.1
 SILENT = P * (1 - P) ** 2 + P**2 * (1 - P)  # b alone, or a and d
 WRONG = SILENT + P**3  # an answer, and a has flipped: a alone, a and b, or all three
@@ -43,7 +44,10 @@ def in_the_middle(c):
 
 @pytest.mark.parametrize("method", ["exact", "monte_carlo"])
 def test_no_answer_at_the_end_counts_as_wrong(method):
+    with pytest.raises(Unproved, match="AtMostOne: NOT PROVED"):
+        logical_error_rate(at_the_end, decoder=decoder(str(ONE.program)), method=method)
     found = logical_error_rate(at_the_end, decoder=ONE, method=method, seconds=5)
+    assert str(found).count("AtMostOne is NOT PROVED. Lean has not checked") == 1
     assert found.ler == pytest.approx(SILENT + WRONG, rel=1e-9 if method == "exact" else 0.1)
     assert any("AtMostOne had no answer for" in w and "count as wrong" in w for w in found.warnings)
     fine = logical_error_rate(at_the_end, method=method, seconds=5)

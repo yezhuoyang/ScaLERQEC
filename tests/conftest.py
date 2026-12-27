@@ -8,6 +8,10 @@ import pytest
 
 matplotlib.use("Agg")  # figures without a window
 
+# The tests compare what is printed without colors. Machines that build packages often ask for them.
+for name in "FORCE_COLOR", "NO_COLOR":
+    os.environ.pop(name, None)
+
 
 def _at_speed(clock, speed):
     start = clock()

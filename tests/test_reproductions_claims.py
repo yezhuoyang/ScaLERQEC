@@ -353,7 +353,7 @@ def test_the_command(monkeypatch, capsys, tmp_path):
         sys, "argv", ["claims.py", "2208.05601", "--program", "Adaptive weak d = 5"]
     )
     claims.main()
-    assert capsys.readouterr().out.startswith("Adaptive weak, d = 5, p = 0.000548: ")
+    assert capsys.readouterr().out.startswith("Adaptive weak, d = 5, p = 0.0005477: ")
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
     file = tmp_path / "page.json"

@@ -51,8 +51,6 @@ NAMES = [
     ),
 ]
 """What people can use without Lean, as they write it in Python."""
-TOO_LARGE = 'bicycle_round("[[144,12,12]]")'
-"""For any number of rounds of this one, Lean stops at its limit of time."""
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
@@ -98,7 +96,7 @@ def visit() -> None:
     families = [f for f in LIBRARY.values() if not getattr(f, "_each", False)]
     for c in (*families, *map(named, NAMES)):
         print(c.proof.status)
-        if isinstance(c, Program) and not c.repeated.gap and c is not named(TOO_LARGE):
+        if isinstance(c, Program) and not c.repeated.gap:
             print(c.repeated.status)
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):

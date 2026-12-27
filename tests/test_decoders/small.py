@@ -3,8 +3,15 @@
 import numpy as np
 import stim
 
+from scalerqec.decoder_language import WrittenDecoder, decoder
+
 HAMMING = np.array([[k >> i & 1 for k in range(1, 8)] for i in range(3)], dtype=np.uint8)
 """The checks of Steane's code: an error flips up to three of them."""
+
+
+def tried(text: str) -> WrittenDecoder:
+    """A decoder that can be used, although Lean has not checked it."""
+    return decoder(text).compile(unproved=True)
 
 
 def surface(distance: int, rounds: int, p: float, **more: float) -> stim.Circuit:

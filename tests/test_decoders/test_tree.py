@@ -7,13 +7,13 @@ import pytest
 from scalerqec import decoder_tree as t
 from scalerqec.decoder_language import decoder, union_find
 from scalerqec.language.source import LanguageError
-from tests.test_decoders.test_language import GREEDY, Writer, program
+from tests.test_decoders.test_language import GREEDY, PARTS, Writer, program
 
 
 @pytest.mark.parametrize("seed", range(30))
 def test_a_printed_program_is_the_same_program(seed):
     texts, _ = Writer(seed).block(3, "")
-    one = decoder(program(" ; ".join(texts) + " ; return a ⊕ b"))
+    one = decoder(program(" ; ".join(texts) + " ; return a ⊕ b", PARTS))
     again = decoder(str(one.tree))
     assert again.tree == one.tree and str(again.tree) == str(one.tree)
     assert (again.code == one.code).all()

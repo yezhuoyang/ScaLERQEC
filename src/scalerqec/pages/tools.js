@@ -135,7 +135,8 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
     if (yname) svg.append(s("text", { x: 0, y: 11, text: yname }));
     for (const [y, text] of up) svg.append(s("line", { x1: L, x2: right, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text }));
     svg.append(s("line", { x1: L, x2: right, y1: B, y2: B, stroke: "var(--axis)" }));
-    for (const x of ticks(xa, xb, xlog, Math.min(8, Math.floor((right - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: (xtext === plain ? exactly : xtext)(x) }));
+    const own = [...stops].sort((a, b) => a - b), few = own.length > 2 && own.length < 9 && own.every((x, i) => Number.isInteger(x) && (!i || X(x) - X(own[i - 1]) > wide(exactly(x)) + 8));
+    for (const x of few ? own : ticks(xa, xb, xlog, Math.min(8, Math.floor((right - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: (xtext === plain ? exactly : xtext)(x) }));
     if (xname) svg.append(s("text", { x: (L + right) / 2, y: tall - 3, "text-anchor": "middle", text: xname }));
     for (const m of marks) {
       if (m.wide) svg.append(s("rect", { x: X(Math.max(xa, m.x - m.wide)), width: Math.max(1, X(Math.min(xb, m.x + m.wide)) - X(Math.max(xa, m.x - m.wide))), y: T, height: B - T, fill: "var(--wash)" }));

@@ -23,6 +23,7 @@ from ._algebra import Assertion, Cases, Group, Is, Word, plain
 from ._lean import Proved
 from ._meaning import Block, Value, choices, placed
 from ._proof_text import Op
+from ._statement import words
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -33,10 +34,10 @@ _END = "\n#print axioms meets\nend LogicalQ.Checked\n"
 _MORE = """
 /-- For every line of the specification: which checks of the input it is about, or 0 if something comes back -/
 def about : List ℕ := [{about}]
-
+{all}
 /-- **Any number of rounds meets the specification**, with the results of all rounds. -/
 theorem rounds_meet (k : ℕ) : (program.times k).Meets (spec.flatMap (repeated program.outputs k)) :=
-  meets.repeat about (by decide +kernel) k
+  {proof} k
 
 -- For two rounds, Lean prints it.
 #guard (program.times 2).says (spec.flatMap (repeated program.outputs 2)) = [
@@ -46,6 +47,18 @@ theorem rounds_meet (k : ℕ) : (program.times k).Meets (spec.flatMap (repeated 
 #print axioms rounds_meet
 end LogicalQ.Checked
 """
+
+_ALL = """
+/-- All checks of the blocks, before a round and after it -/
+def all : List (Word {n}) := {checks}
+"""
+_LARGE = """\
+Many.repeat meets (S := all) (used := about) {bits} rfl
+    first last (Nat.le_of_ble_eq_true rfl) (Nat.le_of_ble_eq_true rfl)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)"""
+_TOGETHER = "\ndef first : "  # the lines go through the circuit together, see `_proof_text.shared`
+LARGE = 100
+"""With more checks than this, all of them are written down once, because Lean needs too long to make them again for every line."""
 
 
 def _known(v: Value) -> bool:
@@ -116,8 +129,13 @@ class Repeated(Proved):
         assert one.endswith(_END)
         two = [f'"{x}"' for x in self._two]
         about = ", ".join(map(hex, self._found[0]))
-        more = _MORE.format(about=about, two=",\n  ".join(two))
-        return Text(f"import LogicalQ.Repeat\n{one[: -len(_END)]}\n{more.lstrip(chr(10))}")
+        made, n = self.of.cases[0], len(self.of.cases[0].qubits)
+        file, all_, proof = "Repeat", "", "meets.repeat about (by decide +kernel)"
+        if len(b := checks(made.inputs)) > LARGE and b == checks(made.outputs) and _TOGETHER in one:
+            file, all_ = "Rounds", _ALL.format(n=n, checks=words(b, n))
+            proof = _LARGE.format(bits=n.bit_length())
+        more = _MORE.format(about=about, all=all_, proof=proof, two=",\n  ".join(two))
+        return Text(f"import LogicalQ.{file}\n{one[: -len(_END)]}\n{more.lstrip(chr(10))}")
 
     @property
     def _two(self) -> Iterator[str]:

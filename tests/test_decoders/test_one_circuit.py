@@ -13,7 +13,7 @@ from scalerqec.decoder_lean import CircuitProof
 from scalerqec.promised import PromiseBroken
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import surface
+from tests.test_decoders.small import surface, tried
 
 NEAREST = """decoder Nearest (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·(g.edges + 9)², corrects(1) ≔ {
   out ← 0 ; best ← 0xffffffff ;                 -- the lightest edge that explains all, or two
@@ -45,7 +45,7 @@ def without(monkeypatch, tmp_path):
 
 
 def test_what_is_stated(without):
-    proof = decoder(NEAREST)(model()).proof
+    proof = tried(NEAREST)(model()).proof
     assert [*proof.claims] == [*ALWAYS, "program_in_time", "program_tables", "program_corrects"]
     assert proof.lean.count("#print axioms") == proof.theorems == len(proof.claims)
     assert proof.status.startswith("✗ NOT PROVED: the proof is written down, but there is no Lean")
@@ -60,7 +60,7 @@ def test_lean_accepts_it_and_nothing_wrong(library, monkeypatch, tmp_path):
     """No wrong answer, no wrong list of edges, and no smaller limit for the steps."""
     monkeypatch.setenv("SCALERQEC_LEAN", str(library.project))
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
-    proof = decoder(NEAREST)(model()).proof
+    proof = tried(NEAREST)(model()).proof
     assert proof.check().startswith("✓ proved for this circuit, checked by Lean")
     for old, new in [
         ("(0, 0)", "(0, 1)"),
@@ -81,17 +81,17 @@ def test_bp_osd(library, monkeypatch, tmp_path):
 
 
 def test_a_broken_promise(without):
-    two = decoder(NEAREST.replace("corrects(1)", "corrects(2)"))
+    two = tried(NEAREST.replace("corrects(1)", "corrects(2)"))
     with pytest.raises(PromiseBroken, match=r"promises corrects\(2\), but it .* detectors {D\d"):
         _ = two(model()).proof.claims
-    silent = decoder(NEAREST.replace("return out", "require out = 0 ; return out"))
+    silent = tried(NEAREST.replace("return out", "require out = 0 ; return out"))
     with pytest.raises(PromiseBroken, match="has no answer"):
         _ = silent(model()).proof.claims
 
 
 def test_what_is_only_computed(without):
     """If the kernel would need too long, the text says what is known instead."""
-    proof = CircuitProof(decoder(NEAREST)(model()), kernel_steps=100)
+    proof = CircuitProof(tried(NEAREST)(model()), kernel_steps=100)
     assert "program_corrects" not in proof.claims
     (note,) = proof.notes
     assert note.startswith("corrects(1) is computed, not proved") and note in proof.text
