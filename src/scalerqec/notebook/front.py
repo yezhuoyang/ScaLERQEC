@@ -14,7 +14,7 @@ import shutil
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
-from queue import Empty, SimpleQueue
+from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Any
 
@@ -35,7 +35,7 @@ class Pages:
 
         self.heard = heard
         self.known: set[str] = set()
-        self.waiting: dict[int, SimpleQueue[dict[str, Any]]] = {}
+        self.waiting: dict[int, Queue[dict[str, Any]]] = {}
         self.numbers = itertools.count(1)
         self.comm = create_comm(target_name=TARGET, data={})
         self.comm.on_msg(self._got)
@@ -51,7 +51,7 @@ class Pages:
             ConnectionError: If there is no answer in this time, or `given_up` is set.
             RuntimeError: If the page cannot do it.
         """
-        number, box = next(self.numbers), SimpleQueue[dict[str, Any]]()
+        number, box = next(self.numbers), Queue[dict[str, Any]]()
         self.waiting[number] = box
         self.send(page, do, number=number, **what)
         try:

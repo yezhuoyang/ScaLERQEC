@@ -1,5 +1,13 @@
 # Changelog
 
+## Next version
+
+### Repaired
+
+- Notebook agent on macOS and Linux: if you stopped it in the moment in which a short wait ran out, the cell could stay busy until the kernel was started again. `queue.SimpleQueue` of Python waits for ever
+  then, and is not used here any more.
+- The line about an agent at work is there at once, also for agents other than Claude and Codex.
+
 ## 1.4.0
 
 Circuits decide with `if` and `while` on their own measurement results.
