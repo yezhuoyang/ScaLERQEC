@@ -20,10 +20,12 @@ from scalerqec.logicalq import (
     Toric,
     ToricRectangle,
     _algebra,
+    _branch,
     _code,
     _code_proof,
     _distance,
     _proof,
+    bicycle,
     code,
     product,
     program,
@@ -56,7 +58,15 @@ def check(texts, folder, most=30):
 
 
 def checked(texts, folder):
-    modules = ("Text", "Loop", "Block", "library.Surface", "library.Iceberg")
+    modules = (
+        "Text",
+        "Loop",
+        "Block",
+        "Branch",
+        "TableProof",
+        "library.Surface",
+        "library.Iceberg",
+    )
     modules += ("library.Toric", "library.Planar", "library.Hypergraph")
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
@@ -199,6 +209,65 @@ def test_codes_from_matrices(folder):
     false("another word", text, r"C_word \[\(0x7", "C_word [(0x3")
     false("another sum", text, r"(C_word \[\(0x7, \d+\)\]) \[0x\w+", r"\1 [0x4")
     false("other matrices", text, r"\(A := Given.h\)", "(A := Given.g)")
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def small(n, k, d, checks):
+    @code(f"⟦{n}, {k}, {d}⟧")
+    def Small():
+        return {"S": [_code._plain(n, p) for p in checks]}
+
+    return Small
+
+
+def test_codes_found_by_the_search(folder, monkeypatch):
+    """Lean proves a bicycle code from its polynomials, and refuses a search that leaves something out."""
+    texts, spoilt = {"[[72,12,6]]": bicycle("[[72,12,6]]").proof.lean}, {}
+    assert (
+        "C_branch" in texts["[[72,12,6]]"] and "Table.generator Given.«ℤ» 0" in texts["[[72,12,6]]"]
+    )
+    # small codes have a table that is shorter; without it they are searched, too
+    monkeypatch.setattr(_distance, "evidence", lambda *_: None)
+    rng = random.Random(3)
+    while len(texts) < 12:
+        n, k = rng.randrange(5, 10), rng.randrange(1, 3)
+        checks = test_codes.random_code(rng, n, k, css=True)
+        d = test_codes.lightest(test_codes.code_of(n, k, checks))
+        c = small(n, k, d, checks)
+        if isinstance(c.proof.evidence, _branch.Branches):
+            texts[f"code {len(texts)}"] = c.proof.lean
+    text = texts["[[18,4,4]]"] = bicycle(3, 3, "1 + x + y", "1 + x² + y²").proof.lean
+
+    def false(name, *changes):
+        new = text
+        for old, by in changes:
+            assert re.search(old, new), (name, old)
+            new = re.sub(old, by, new)
+        spoilt[name] = new
+
+    false("another distance", ("AtLeast 4 :=", "AtLeast 5 :="))
+    false(
+        "a larger distance everywhere",
+        ("AtLeast 4 :=", "AtLeast 5 :="),
+        (r"length 4 :=", "length 5 :="),
+        (r"\(4 - 2\)", "(5 - 2)"),
+    )
+    false("an orbit is left out", (r"\[\(0, 0x1\), \(9, 0x3ff\)\]", "[(0, 0x1)]"))
+    false(
+        "one orbit instead of two",
+        (r"\[\(0, 0x1\), \(9, 0x3ff\)\]", "[(0, 0x1)]"),
+        ("(orbit0 .*:= ).*", r"\1" + str([0] * 18)),
+    )
+    false("too many qubits forbidden", (r"\(0, 0x1\)", "(0, 0x3ffff)"))
+    false("part of the search is left out", (r"take 2\)", "take 1)"), ("cut 0 2 2", "cut 0 1 2"))
+    false("a move to another place", (r"⟨\[6, 7, 8,", "⟨[7, 6, 8,"))
+    false("no symmetry of the checks", (r"\[0x80c, 0x1416", "[0x80d, 0x1416"))
+    false("not the same as Z errors", (r"\[0x901, 0x83", "[0x900, 0x83"))
+    false("other columns", (r"cols := nat_lit \d", "cols := nat_lit 2"))
+    false("other qubits in a check", (r"adj := nat_lit (\d+)\d\n", r"adj := nat_lit \g<1>1\n"))
+    false("a qubit in fewer checks", ("c := nat_lit 3", "c := nat_lit 2"))
+    false("another product", (r"products0 (.*)\[0x3980", r"products0 \1[0x3981"))
+    false("a logical operator is missing", (r"logical0 (.*)\[0x60c0, ", r"logical0 \1["))
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 

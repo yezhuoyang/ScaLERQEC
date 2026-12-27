@@ -19,13 +19,17 @@ each      : expr ("|" range ("," range)*)?                         // X[i]·X[i 
 rows      : _LEFT letter ("," letter)* _RIGHT                      // ⟨X: A, Z: B⟩, each one once
 letter    : NAME ":" matrix
 where     : NAME _EQUAL matrix                                     // h = [101, 011]
-?matrix   : kron | kron (PLUS kron)+                               -> plus
-?kron     : turned | turned (_TENSOR turned)+                      // A ⊗ B
-?turned   : one_matrix | turned (_TURNED | "^" NAME)               -> turned    // Aᵀ, or A^T
+          | NAME ("," NAME)* _IN cyclic ((_CROSS | TIMES) cyclic)* -> generators  // x, y ∈ ℤ₁₂ × ℤ₆
+cyclic    : _INTEGERS index
+?matrix   : both | both (PLUS both)+                               -> plus
+?both     : raised | raised (_TENSOR raised)+                      -> kron      // A ⊗ B
+          | raised (TIMES raised)+                                 -> times     // A·B; with ⊗ it needs parentheses
+?raised   : one_matrix | raised _TURNED                            -> turned    // Aᵀ, or A^T
+          | raised ("^" part | SUPERSCRIPT)                        -> raised    // A³
 ?one_matrix : "(" matrix ")" | NAME                                -> named_matrix
-          | ONE index                                              -> one       // 1[n]
+          | ONE index?                                             -> one       // 1[n]; the 1 of a group is 1
           | "[" (ZERO | ONE | NUMBER) ("," (ZERO | ONE | NUMBER))* "]" -> bits  // the rows
-          | "[" matrix ("|" matrix)* "]"                           -> beside
+          | "[" matrix ("|" matrix)+ "]"                           -> beside  // [A | B]
 
 // ---- programs ----
 program   : "def" NAME given* ":" results (_MEETS flow ("," flow)*)? _IS steps
@@ -90,6 +94,8 @@ _GETS       : "←" | "<-"
 _THEN       : "⇒" | "=>"
 _TENSOR     : "⊗" | "(*)"
 _TURNED     : "ᵀ"
+_CROSS      : "×"
+_INTEGERS.2 : /ℤ|Int_END_/
 _LEFT       : "⟨" | "<"
 _RIGHT      : "⟩" | ">"
 _ll         : "⟦" | "[" "["

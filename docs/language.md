@@ -177,7 +177,14 @@ print(five.proof)
 ```text
 ```
 
-For the lower end of the distance there are two ways. A complete search looks at all errors up to half of the distance. For larger codes, d copies of every logical operator that have no qubit in common are enough: an error on fewer than d qubits misses one of them. The upper end needs only one operator.
+For the lower end of the distance there are three ways, and Python takes one that is short enough:
+
+- a complete table of all errors up to half of the distance;
+- d copies of every logical operator that have no qubit in common: an error on fewer than d qubits misses one of them;
+- if each check has only X or only Z, a search for a smallest error, one qubit after the other. Until the end some check is violated, so one of its few qubits has to be next. The search turns back as soon as more checks are violated than the remaining qubits can repair. If shifts of the qubits do not change the code, a few first qubits are enough.
+
+The upper end needs only one operator.
+
 A promise that is wrong is refused, if possible with an error that shows it:
 
 ```python
@@ -187,16 +194,16 @@ print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
 ```text
 ```
 
-For a large code, both ways can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
+For a large code, all of them can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
 
 ```python
 from scalerqec import codes
 
-@code("⟦144, 12, ≤ 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 12")
-def Gross():
-    return codes.bicycle_code("[[144,12,12]]")
+@code("⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 18")
+def Large():
+    return codes.bicycle_code("[[288,12,18]]")
 
-print(Gross)
+print(Large)
 ```
 
 ```text
@@ -240,10 +247,28 @@ print(mine.proof)
 | `1[n]` | n rows and n columns, with a 1 in the diagonal |
 | `Aᵀ`, or `A^T` | rows and columns exchanged |
 | `A ⊗ B` | the matrix B in the place of every 1 of A |
-| `A + B` | the sum modulo 2 |
+| `A + B`, `A·B` | the sum and the product modulo 2 |
+| `A²`, or `A^2` | A·A, and so on |
 | `[A \| B]` | B at the right side of A |
+| `x, y ∈ ℤ₁₂ × ℤ₆`, or `x, y in Int[12] * Int[6]` | x and y are the shifts by one step in the first and in the second direction, as matrices with 12·6 rows. Here `1` is the matrix without a shift |
 
 This code is a hypergraph product, and for these there is a theorem in the library, for all pairs of matrices: the distance is at least that of the four classical codes with the check matrices h, g, hᵀ and gᵀ. A classical code of this size has few words, so the proof counts all of them. The formula for the checks is part of what is proved: Lean gets the matrices as they stand in the text, computes the rows itself, and compares them with the checks that programs use.
+
+A polynomial in shifts is a matrix, too. So bicycle codes look as in the paper of [Bravyi and others](https://arxiv.org/abs/2308.07915). The search from above proves their distance. `bicycle(12, 6, "x³ + y + y²", "y³ + x + x²")` writes such a text and looks for the numbers, and `bicycle("[[144,12,12]]")` knows the codes of the paper:
+
+```python
+gross = code("""
+code Gross ⊨ ⟦144, 12, 12⟧, weight ≤ 6, degree ≤ 6, CSS ≔
+  ⟨X: [a | b], Z: [bᵀ | aᵀ]⟩
+  where x, y ∈ ℤ₁₂ × ℤ₆,
+        a = x³ + y + y²,
+        b = y³ + x + x²
+""")
+print(gross.proof)
+```
+
+```text
+```
 
 ## Programs between codes
 
@@ -352,6 +377,7 @@ expr    ::=  numbers with + − · / %, comparisons = ≠ ≤ ≥, bits with ∧
 | Sign | Keyboard | Sign | Keyboard | Sign | Keyboard |
 |---|---|---|---|---|---|
 | ↦ | `\|->` | 𝒬 | `Qubit` | ∧ | `and` |
+| ℤ | `Int` | × | `*` | | |
 | ⊨ | `\|=` | 𝔹 | `Bit` | ∨ | `or` |
 | ≔ | `:=` | ℕ | `Nat` | ¬ | `not` |
 | ← | `<-` | X̄, Ȳ, Z̄ | `Xbar`, `Ybar`, `Zbar` | ⊕ | `xor` |

@@ -154,7 +154,7 @@ def product(h1: Any, h2: Any, name: str = "Product") -> CodeDef:
     a, b = (Table.of(np.atleast_2d(np.asarray(h)).tolist()) for h in (h1, h2))
     found = [words(h) for h in (a, b, a.turned, b.turned)]
     (r1, n1), (r2, n2) = a.shape, b.shape
-    n, one, two = n1 * n2 + r1 * r2, _rank(a), _rank(b)
+    n, one, two = n1 * n2 + r1 * r2, a.rank, b.rank
     k = (n1 - one) * (n2 - two) + (r1 - one) * (r2 - two)
     h, g = Name("h"), Name("h" if a == b else "g")
 
@@ -174,10 +174,10 @@ def product(h1: Any, h2: Any, name: str = "Product") -> CodeDef:
         most = min(w.qubits.bit_count() for w in operators(a, b))
         d = Number(least) if least == most else None
         if d is None:
-            promises += [_promise("distance", "≥", least), _promise("distance", "≤", most)]
+            promises += [promise("distance", "≥", least), promise("distance", "≤", most)]
     ones = [max(r.bit_count() for r in t.rows) for t in (a, b.turned, b, a.turned)]
     promises += [
-        _promise("weight", "≤", max(ones[0] + ones[1], ones[2] + ones[3])),
+        promise("weight", "≤", max(ones[0] + ones[1], ones[2] + ones[3])),
         Promise(Name("CSS")),
     ]
     size = Size(Number(n), Number(k), d)
@@ -192,14 +192,6 @@ def _bits(h: Table) -> Bits:
     return Bits(tuple("".join(str(r >> j & 1) for j in range(h.cols)) for r in h.rows))
 
 
-def _promise(what: str, sign: str, value: int) -> Promise:
+def promise(what: str, sign: str, value: int) -> Promise:
+    """``weight ≤ 6``, for example."""
     return Promise(Binary(sign, (Name(what), Number(value))))
-
-
-def _rank(h: Table) -> int:
-    rows, rank = list(h.rows), 0
-    while rows:
-        if last := rows.pop():
-            rank += 1
-            rows = [r ^ last if r & last & -last else r for r in rows]
-    return rank

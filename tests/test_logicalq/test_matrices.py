@@ -41,7 +41,13 @@ def test_the_signs_mean_what_they_mean_in_numpy():
         assert (array(A.kron(B)) == np.kron(a, b)).all()
         assert (array(A.plus(C)) == (a + c) % 2).all()
         assert (array(A.beside(D)) == np.hstack([a, d])).all()
+        assert (array(A.turned.times(D)) == a.T @ d % 2).all()
+        n = int(rng.integers(6))
+        assert (
+            array(D.times(D.turned).power(n)) == np.linalg.matrix_power(d @ d.T % 2, n) % 2
+        ).all()
     assert (array(Table.one(4)) == np.eye(4)).all()
+    assert (array(Table.shift(4)) == np.roll(np.eye(4), 1, axis=1)).all()
     with pytest.raises(ValueError, match="rows of the same length, with 0 and 1"):
         Table.of([[0, 1], [2, 0]])
 
@@ -55,6 +61,31 @@ def test_the_text_of_a_product():
     # one name if both are the same
     assert "where h = [110, 011, 101]" in str(product(RING, RING).definition)
     assert "g" not in str(product(RING, RING).definition.where)
+
+
+def test_polynomials_are_those_of_the_circuits():
+    """The rows are the ones of codes.bicycle_code, one by one, for the codes of Bravyi et al. (2024)."""
+    for (l, m, a, b), size in [
+        ((6, 6, "x³ + y + y²", "y³ + x + x²"), (72, 12, 6)),
+        ((15, 3, "x⁹ + y + y²", "1 + x² + x⁷"), (90, 8, 10)),
+        ((12, 6, "x³ + y + y²", "y³ + x + x²"), (144, 12, 12)),
+    ]:
+        n, k, d = size
+        text = f"""code Bicycle ⊨ ⟦{n}, {k}, {d}⟧, weight ≤ 6, degree ≤ 6, CSS ≔
+          ⟨X: [a | b], Z: [bᵀ | aᵀ]⟩ where x, y ∈ ℤ[{l}] × ℤ[{m}], a = {a}, b = {b}"""
+        new, old = code(text), codes.bicycle_code(f"[[{n},{k},{d}]]")
+        assert (array(new.matrices["X"]) == old.hx).all()
+        assert (array(new.matrices["Z"]) == old.hz).all()
+        assert not new.proof.gap and "C-branch" in new.proof.text
+
+
+def test_the_generators_commute_and_have_their_order():
+    x, y, z = (Table.generator((4, 3, 2), i) for i in range(3))
+    assert x.times(y) == y.times(x) and x.times(z) == z.times(x) and y.times(z) == z.times(y)
+    one = Table.one(24)
+    assert x.power(4) == y.power(3) == z.power(2) == one
+    assert len({x.power(i).times(y.power(j)).rows for i in range(4) for j in range(3)}) == 12
+    assert x.turned.times(x) == one
 
 
 def test_products_are_those_of_the_circuits():
@@ -134,7 +165,7 @@ def test_the_text_for_lean():
         "code Pair (n : ℕ) ⊨ ⟦n, 0⟧ ≔ ⟨X: [11], Z: a + b⟩ where a = [10], b = [[0] | 1[n − 1]]"
     )
     text = other(2).proof.lean
-    assert "import LogicalQ.Tables" in text and "def Given.n : ℕ := 2" in text
+    assert "import LogicalQ.TableProof" in text and "def Given.n : ℕ := 2" in text
     assert "(Given.a.plus Given.b)" in text and "(Table.one (Given.n - 1))" in text
     assert other(2).sheet.checks == code("code P ⊨ ⟦2, 0⟧ ≔ ⟨XX, ZZ⟩").sheet.checks
 
@@ -146,10 +177,19 @@ def test_the_text_for_lean():
         ("⟨X: a⟩ where a = b, b = [111]", "no matrix b is known here"),
         ("⟨X: a⟩ where a = [111], a = [110]", "a has a meaning already"),
         ("⟨X: a⟩ where a = [111, 10]", "the rows of [111, 10] have different lengths"),
-        ("⟨X: [111] + [11]⟩", "[111] has 1 rows and 3 columns and [11] has 1 rows and 2 columns"),
-        ("⟨X: [[1] | 1[2]]⟩", "[1] has 1 rows and 1 columns and 1[2] has 2 rows and 2 columns"),
+        ("⟨X: [111] + [11]⟩", "[111] has 1 row and 3 columns and [11] has 1 row and 2 columns"),
+        ("⟨X: [[1] | 1[2]]⟩", "[1] has 1 row and 1 column and 1[2] has 2 rows and 2 columns"),
         ("⟨X: [11]⟩", "n is 3, and the matrix for X has 2 columns"),
         ("⟨X: 1[2 − 3]⟩", "1[-1] is no matrix"),
+        ("⟨X: 1⟩", "1 needs its number of rows here: 1[n]"),
+        ("⟨X: [110]²⟩", "[110]² needs as many rows as columns: [110] has 1 row and 3 columns"),
+        ("⟨X: 1[3]^(1 − 2)⟩", "a power is a number from 0 to 10000"),
+        ("⟨X: a·a⟩ where a = [110]", "a has 1 row and 3 columns and a has 1 row and 3 columns"),
+        ("⟨X: x⟩ where x, y ∈ ℤ₃", "one name for each cyclic group, and one group"),
+        ("⟨X: x⟩ where x, x ∈ ℤ₃ × ℤ₁", "one name for each cyclic group, and one group"),
+        ("⟨X: x⟩ where x ∈ ℤ₃, y ∈ ℤ₂", "one name for each cyclic group, and one group"),
+        ("⟨X: x⟩ where x ∈ ℤ₀", "a group has at least one element"),
+        ("⟨X: x⟩ where x ∈ ℤ₃, x = [110]", "x has a meaning already"),
     ],
 )
 def test_mistakes_in_matrices(checks, message):

@@ -22,7 +22,7 @@ from ._matrices import Rows, Table, tables
 from ._meaning import WIDTH, pauli, span, whole
 from ._syntax import WIDE, Claims, CodeDef, Each, behind, operator
 
-LETTERS = 64
+LETTERS = 16
 """Operators on more qubits are printed as X[3]·Z[7]."""
 
 
@@ -75,10 +75,13 @@ class Sheet:
         """The numbers of the checks that are products of these."""
         return tuple(i for i in range(len(self.checks)) if i not in self.free)
 
-    def text(self, p: Word) -> str:
-        """An operator as people read it."""
+    def text(self, p: Word, letters: bool = False) -> str:
+        """An operator as people read it: ``XZZXI`` for a small code, and ``X[0]·Z[7]`` for a larger one.
+
+        `letters` asks for one letter for each qubit, whatever the size.
+        """
         minus = "−" if (p.a - (p.x & p.z).bit_count()) % 4 else ""
-        if self.n <= LETTERS:
+        if letters or self.n <= LETTERS:
             return minus + "".join(p.letter(q) for q in range(self.n))
         parts = [f"{p.letter(q)}[{q}]" for q in range(self.n) if p.qubits >> q & 1]
         return minus + ("·".join(parts) or "1")
@@ -246,6 +249,21 @@ class Code(Numbered):
             return Text(self.definition.body)
         return Text(family([self.sheet.text(p) for p in self.sheet.checks]))
 
+    @property
+    def letters(self) -> Text:
+        """The checks, X̄ and Z̄ with one letter for each qubit, also for a large code."""
+        if self.missing:
+            return self.program
+        c = self.sheet
+        rows = [(f"S[{i}]", p) for i, p in enumerate(c.checks)]
+        for bar, row in (("X̄", c.X), ("Z̄", c.Z)):
+            rows += [(f"{bar}{f'[{j}]' * (c.k > 1)}", p) for j, p in enumerate(row)]
+        wide = max(len(name.replace("\u0304", "")) for name, _ in rows)
+        gaps = [" " * (wide - len(name.replace("\u0304", ""))) for name, _ in rows]
+        return Text(
+            "\n".join(f"{n}{g} = {c.text(p, letters=True)}" for (n, p), g in zip(rows, gaps))
+        )
+
     @cached_property
     def proof(self) -> CodeProof:
         """The proof of the specification, which Lean checks when it is printed or used."""
@@ -255,8 +273,9 @@ class Code(Numbered):
     def review(self) -> Text:
         """What the specification says in words, whether it is proved, and what was chosen here."""
         if self.missing:
+            why = f"{self.theorem.why}\n" if self.theorem else ""
             return Text(
-                f"{self.text}\n\nThis is a family. {self.title}(3) is one code, and its review says more.",
+                f"{self.text}\n\n{why}This is a family. {self.title}(3) is one code, and its review says more.",
                 prose=True,
             )
         c = self.sheet
@@ -269,6 +288,8 @@ class Code(Numbered):
             for bar, row in (("X̄", c.X), ("Z̄", c.Z)):
                 out += [f"    {bar}{f'[{j}]' * (c.k > 1)} = {c.text(p)}" for j, p in enumerate(row)]
             out.append("")
+        if self.theorem and self.theorem.why:
+            out.append(f"One proof is for every size. {self.theorem.why}")
         if not c.wrong:
             out += self._open()
         return Text("\n".join(out).rstrip(), prose=True)

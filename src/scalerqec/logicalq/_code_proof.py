@@ -14,6 +14,7 @@ from ..language.expressions import Binary, Expression
 from ..language.reader import SUPERSCRIPTS
 from ..language.shown import Text, listed, many
 from . import _algebra as algebra
+from . import _branch as branch
 from . import _distance as distance
 from . import _matrices as matrices
 from . import _product as product
@@ -50,12 +51,14 @@ class Theorem:
         name: The theorem for ⟦n, k, d⟧ with X̄ and Z̄.
         first: It holds if every number is at least this one: 0 or 1.
         more: Theorems for other promises, which hold for all numbers.
+        why: The idea of the proof, in a few sentences for people.
     """
 
     family: str
     name: str
     first: int = 0
     more: Mapping[str, str] = field(default_factory=dict)
+    why: str = ""
 
     @property
     def module(self) -> str:
@@ -126,7 +129,7 @@ class CodeProof(Proved):
         return a, b
 
     @cached_property
-    def evidence(self) -> distance.Evidence | product.Product | Word | None:
+    def evidence(self) -> distance.Evidence | product.Product | branch.Branches | Word | None:
         """Why the distance is large enough, or an error that shows that it is not. None if nothing was found."""
         c, d = self.of.sheet, self._distance("≥")
         if self.factors and self._pair:
@@ -134,7 +137,8 @@ class CodeProof(Proved):
             names = (str(a), str(b)), (self._matrix(a), self._matrix(b))
             if found := product.certificate(*self._pair, d, *names):
                 return found
-        return distance.evidence(c.n, d, c.S, c.X, c.Z)
+        known = distance.evidence(c.n, d, c.S, c.X, c.Z)
+        return known or branch.branches(c.n, d, c.S, (*c.X, *c.Z))
 
     @cached_property
     def lightest(self) -> Word | None:
@@ -252,7 +256,8 @@ class CodeProof(Proved):
             free = ", ".join(
                 str(i in self.of.sheet.free).lower() for i in range(len(self.of.sheet.checks))
             )
-            term = f"sheet.C_rows rowsX rowsZ [{free}] {KERNEL}"
+            values = f"{matrices.is_('X')} {matrices.is_('Z')}"
+            term = f"sheet.C_values {values} [{free}] {KERNEL}"
             yield Step(
                 "the checks are the rows of the matrices",
                 "C-rows",
@@ -277,7 +282,7 @@ class CodeProof(Proved):
             why, term = str(self.evidence), self.evidence.term(KERNEL)
             return replace(step, rules=self.evidence.rule, term=term, why=(why,))
         if claim.sign == "≥":
-            assert isinstance(self.evidence, distance.Evidence)
+            assert isinstance(self.evidence, distance.Evidence | branch.Branches)
             given, term = self.evidence.lean()
             return replace(
                 step,
@@ -353,8 +358,13 @@ class CodeProof(Proved):
     @cached_property
     def lean(self) -> Text:
         steps, theorem = self.steps, self.of.theorem
-        module = theorem.module if theorem else self._module
-        out = [f"import {module}", "namespace LogicalQ.Checked", f"/-!\n{self.of.spec}\n-/", ""]
+        modules = [theorem.module] if theorem else self._modules
+        out = [
+            *(f"import {m}" for m in modules),
+            "namespace LogicalQ.Checked",
+            f"/-!\n{self.of.spec}\n-/",
+            "",
+        ]
         about, given = "sheet.code", ""
         if self.of.missing:
             assert theorem
@@ -366,7 +376,10 @@ class CodeProof(Proved):
             c = self.of.sheet
             others = tuple(c.checks[i] for i in c.others)
             rows = {"S": c.S, "X": c.X, "Z": c.Z, **({"T": others} if others else {})}
-            out[1:1] = ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
+            out[len(modules) : len(modules)] = [
+                "set_option maxRecDepth 100000",
+                "set_option maxHeartbeats 0",
+            ]
             out += [
                 f"def sheet : Sheet {c.n} {c.k} where",
                 *(f"  {key} := {_list(row, c.n)}" for key, row in rows.items()),
@@ -382,12 +395,15 @@ class CodeProof(Proved):
         return Text("\n".join(out))
 
     @property
-    def _module(self) -> str:
-        """The file with the rules, for a code that is not in the library."""
+    def _modules(self) -> list[str]:
+        """The files with the rules, for a code that is not in the library."""
+        found = ["LogicalQ.TableProof"] if self.of.rows else []
         ends = {c.sign for c in self.of.claims if c.what == "distance" and not c.assumed}
         if "≥" in ends and isinstance(self.evidence, product.Product):
-            return self.evidence.module
-        return "LogicalQ.Tables" if self.of.rows else "LogicalQ.Certificate"
+            return [*found, self.evidence.module]
+        if "≥" in ends and isinstance(self.evidence, branch.Branches):
+            found.append(self.evidence.module)
+        return found or ["LogicalQ.Certificate"]
 
     def _matrix(self, e: matrices.Matrix) -> str:
         """A matrix for Lean, as it stands in the text."""
@@ -407,11 +423,15 @@ class CodeProof(Proved):
         for name, number in self.of.numbers.items():
             yield f"def {matrices.own(name)} : ℕ := {number}"
         for w in definition.where:
-            yield f"/-- {w} -/\ndef {matrices.own(w.name)} : Table := {self._matrix(w.of)}"
+            yield from matrices.given(w, self._size)
+            yield from matrices.values(w, self.of.tables, self.of.number, self._size)
         for letter in "XZ":
             of = next((r.of for r in self.of.rows if r.letter == letter), None)
             term = self._matrix(of) if of else f"⟨{self.of.sheet.n}, []⟩"
             yield f"/-- {letter}: {of or 'no row'} -/\ndef rows{letter} : Table := {term}"
+            empty = matrices.Known(matrices.Table(self.of.sheet.n, ()), "rfl")
+            value = matrices.why(of, self.of.tables, self.of.number, self._size) if of else empty
+            yield matrices.theorem(matrices.is_(letter), f"rows{letter}", value)
 
     # The text for people
 
@@ -441,6 +461,7 @@ class CodeProof(Proved):
                 "",
                 f"  C-library: a theorem for every number, about {theorem.family} in the library.",
             ]
+            out += textwrap.wrap(theorem.why, WIDE, initial_indent="  ", subsequent_indent="  ")
             out.append(
                 f"  For {these}, Lean compares the operators of the text with it, one by one."
             )

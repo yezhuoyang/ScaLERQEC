@@ -44,7 +44,20 @@ from ..language.expressions import (
 )
 from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
-from ._matrices import Beside, Bits, Kron, Matrix, One, Plus, Rows, Turned, Where
+from ._matrices import (
+    Beside,
+    Bits,
+    Generators,
+    Kron,
+    Matrix,
+    One,
+    Plus,
+    Power,
+    Rows,
+    Times,
+    Turned,
+    Where,
+)
 
 WIDE = 100
 """A specification that is longer has a line for each of its parts."""
@@ -298,7 +311,7 @@ class CodeDef(Node):
     parameters: tuple[Typed, ...]
     claims: Claims
     checks: tuple[Each, ...] | tuple[Rows, ...]
-    where: tuple[Where, ...] = ()
+    where: tuple[Where | Generators, ...] = ()
 
     @property
     def matrices(self) -> tuple[Rows, ...]:
@@ -482,30 +495,68 @@ class _Reader(Expressions):
         self.need(":", "and a matrix. Matrices and operators cannot be mixed")
         return Rows(letter, self.matrix(), place=place)
 
-    def where(self) -> Where:
-        """``h = [101, 011]``."""
+    def where(self) -> Where | Generators:
+        """``h = [101, 011]`` or ``x, y ∈ ℤ₁₂ × ℤ₆``."""
         place, name = self.now.place, self.kind("word", "the name of a matrix")
-        self.need("=", "and the matrix")
-        return Where(name, self.matrix(), place=place)
+        if self.now.text not in (",", "∈"):
+            self.need("=", "and the matrix")
+            return Where(name, self.matrix(), place=place)
+        names = [name]
+        while self.take(","):
+            names.append(self.kind("word", "the name of a generator"))
+        self.need("∈", "and a group, such as ℤ₁₂ × ℤ₆")
+        sizes = [self.cyclic()]
+        while self.take("×") or self.take("·"):
+            sizes.append(self.cyclic())
+        return Generators(tuple(names), tuple(sizes), place=place)
+
+    def cyclic(self) -> Expression:
+        """The n of ``ℤₙ``, which can be written ``ℤ[n]``."""
+        self.need("ℤ", "and the size of the group: ℤ₁₂ or ℤ[n]")
+        return self.index("and the number of its elements: ℤ[n]")
+
+    def index(self, what: str) -> Expression:
+        """A subscript, or ``[n]``."""
+        if self.now.kind == "subscript":
+            return self.lowered()
+        self.need("[", what)
+        size = self.expression()
+        self.need("]", "after the number")
+        return size
 
     def matrix(self) -> Matrix:
-        """``A + B``, where A and B can be products ``A ⊗ B``."""
+        """``A + B``, where A and B can be products ``A ⊗ B`` or ``A·B``."""
         place = self.now.place
-        parts = self.nested(lambda: self.many(self.kron, "+"))
+        parts = self.nested(lambda: self.many(self.product, "+"))
         return Plus(parts, place=place) if len(parts) > 1 else parts[0]
 
-    def kron(self) -> Matrix:
-        place, parts = self.now.place, self.many(self.turned, "⊗")
-        return Kron(parts, place=place) if len(parts) > 1 else parts[0]
+    def product(self) -> Matrix:
+        place, sign = self.now.place, ""
+        parts = [self.raised()]
+        while self.now.text in ("⊗", "·"):
+            if sign not in ("", self.now.text):
+                raise LanguageError("⊗ and · need parentheses", self.now.place)
+            sign = self.now.text
+            self.at += 1
+            parts.append(self.raised())
+        if not sign:
+            return parts[0]
+        return (Kron if sign == "⊗" else Times)(tuple(parts), place=place)
 
-    def turned(self) -> Matrix:
-        """A matrix, perhaps with ᵀ, which can be written ^T."""
+    def raised(self) -> Matrix:
+        """A matrix, perhaps with ᵀ, which can be written ^T, or with a power."""
         place, found = self.now.place, self.one_matrix()
         while self.now.text in ("ᵀ", "^"):
-            if self.take("^") and self.now.text != "T":
-                raise self.expected("T: A^T is the matrix turned around")
+            if self.take("ᵀ"):
+                found = Turned(found, place=place)
+                continue
             self.at += 1
-            found = Turned(found, place=place)
+            if self.take("T"):
+                found = Turned(found, place=place)
+            elif self.now.kind in ("number", "word") or self.now.text == "(":
+                found = Power(found, self.part(), place=place)
+            else:
+                raise self.expected("T or a number: A^T is the matrix turned around, and A² is A·A")
         return found
 
     def one_matrix(self) -> Matrix:
@@ -516,20 +567,22 @@ class _Reader(Expressions):
             return inside
         if self.take("["):
             bits = self.now.kind == "number" and self.all[self.at + 1].text in (",", "]")
-            rows = self.many(self.bits) if bits else ()
-            parts = () if bits else self.many(self.matrix, "|")
+            if bits:
+                rows = self.many(self.bits)
+                self.need("]", "after the rows")
+                return Bits(rows, place=place)
+            left = self.matrix()
+            self.need("|", "and the matrix at the right side: [A | B]")
+            parts = (left, *self.many(self.matrix, "|"))
             self.need("]", "after the matrix")
-            return Bits(rows, place=place) if bits else Beside(parts, place=place)
+            return Beside(parts, place=place)
         if self.now.kind == "word":
             return self.name()
         if self.kind("number", "a matrix: a name, 1[n] or [101, 011]") != "1":
             raise LanguageError("a matrix is a name, 1[n] or [101, 011]", place)
-        if self.now.kind == "subscript":
-            return One(self.lowered(), place=place)
-        self.need("[", "and the number of its rows: 1[n]")
-        size = self.expression()
-        self.need("]", "after the number of rows")
-        return One(size, place=place)
+        if self.now.kind != "subscript" and self.now.text != "[":
+            return One(None, place=place)
+        return One(self.index("and the number of its rows: 1[n]"), place=place)
 
     def bits(self) -> str:
         place, row = self.now.place, self.kind("number", "a row, such as 1010")

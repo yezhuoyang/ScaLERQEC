@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import _bicycle as shifts
 from . import _product as hypergraph
 from ._code import Code
 from ._code_proof import Theorem
@@ -80,23 +81,44 @@ code Iceberg (m : ℕ)
 """
 
 
-def _product(family: str, part: str = "") -> Theorem:
+def _product(family: str, part: str, of: str) -> Theorem:
     """A family whose proof uses the theorem about hypergraph products."""
+    why = (
+        f"It is the hypergraph product of two {of}. Each check of these compares two neighbors, so a word that they do "
+        f"not see is 0 or has a 1 at every bit. The rest is a theorem about all hypergraph products."
+    )
     name = f"{family}.{part}_" if part else f"{family}."
     more = {"weight ≤ 4": f"{name}weight", "CSS": f"{name}css"}
-    return Theorem(f"{family}.{part or 'code'}", f"{name}valid", 1, more)
+    return Theorem(f"{family}.{part or 'code'}", f"{name}valid", 1, more, why)
 
 
 _THEOREMS = {
     "Surface": Theorem(
-        "Surface.code", "Surface.valid", 1, {"weight ≤ 4": "Surface.weight", "CSS": "Surface.css"}
+        "Surface.code",
+        "Surface.valid",
+        1,
+        {"weight ≤ 4": "Surface.weight", "CSS": "Surface.css"},
+        "Checks move X̄ to each of the d rows, and Z̄ to each of the d columns. So an error that changes the logical qubit "
+        "touches every row or every column, and is on at least d qubits.",
     ),
-    "XZZX": Theorem("Surface.xzzx", "Surface.xzzx_valid", 1, {"weight ≤ 4": "Surface.xzzx_weight"}),
-    "ToricRectangle": _product("Toric", "rectangle"),
-    "Toric": _product("Toric"),
-    "PlanarRectangle": _product("Planar", "rectangle"),
-    "Planar": _product("Planar"),
-    "Iceberg": Theorem("Iceberg.code", "Iceberg.valid", 1, {"CSS": "Iceberg.css"}),
+    "XZZX": Theorem(
+        "Surface.xzzx",
+        "Surface.xzzx_valid",
+        1,
+        {"weight ≤ 4": "Surface.xzzx_weight"},
+        "It is Surface with X and Z exchanged on every second qubit. This changes no weight, so the distance is the same.",
+    ),
+    "ToricRectangle": _product("Toric", "rectangle", "rings of a and b bits"),
+    "Toric": _product("Toric", "", "rings of d bits"),
+    "PlanarRectangle": _product("Planar", "rectangle", "repetition codes with a and b bits"),
+    "Planar": _product("Planar", "", "repetition codes with d bits"),
+    "Iceberg": Theorem(
+        "Iceberg.code",
+        "Iceberg.valid",
+        1,
+        {"CSS": "Iceberg.css"},
+        "Each error on one qubit is seen by at least one of the two checks, and X[0]·X[1] is a logical operator.",
+    ),
 }
 LIBRARY = {
     c.name: Code(c, theorem=_THEOREMS[c.name]) for c in parse(TEXT) if isinstance(c, CodeDef)
@@ -126,6 +148,29 @@ def product(h1: Any, h2: Any, name: str = "Product") -> Code:
     return Code(hypergraph.product(h1, h2, name))
 
 
+def bicycle(
+    l: int | str, m: int = 0, a: str = "", b: str = "", d: int | None = None, name: str = "Bicycle"
+) -> Code:
+    """A bivariate bicycle code (Bravyi and others, arXiv:2308.07915), as a code with a proof.
+
+    .. code-block:: python
+
+        bicycle("[[144,12,12]]")  # a code of the paper
+        bicycle(12, 6, "x³ + y + y²", "y³ + x + x²")  # the same code by its definition
+
+    It is ``scalerqec.codes.bicycle_code`` with a specification. The names are the same. If `d` is not given, the distance
+    is looked for, and it is exact. For more than about 150 qubits this takes too long. Then the text says nothing about
+    the distance, or, for a code of the paper, what the paper says, as an assumption.
+
+    Args:
+        l, m: The sizes of the two cyclic groups, for 2·l·m qubits. Or the name of a code of the paper.
+        a, b: Polynomials in x and y.
+        d: The distance, if it is known.
+        name: The name of the code.
+    """
+    return Code(shifts.bicycle(l, m, a, b, d, name))
+
+
 __all__ = [
     "XZZX",
     "Iceberg",
@@ -134,5 +179,6 @@ __all__ = [
     "Surface",
     "Toric",
     "ToricRectangle",
+    "bicycle",
     "product",
 ]

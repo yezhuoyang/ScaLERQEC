@@ -16,6 +16,9 @@ TEXTS = {**RIGHT, **{k: t for k, (t, _) in WRONG.items()}, "library": library.TE
 MATRICES = {
     "product": "code A ⊨ ⟦13, 1, 3⟧ ≔ ⟨X: [h ⊗ 1[3] | 1₂ ⊗ hᵀ], Z: [1[3] ⊗ h | h^T ⊗ 1[2]]⟩ where h = [110, 011]",
     "names": "code A (n : ℕ) ⊨ ⟦n, 1⟧ ≔ ⟨Z: a⟩ where a = (b + 1[n − 1] ⊗ [1])ᵀ, b = [1], c = [a | (b + a) | bᵀ]",
+    "group": "code A (l m : ℕ) ⊨ ⟦2l·m, 8⟧ ≔ ⟨X: [a | b], Z: [bᵀ | a^T]⟩ where x, y ∈ ℤ[l] × ℤ₅, a = x⁹ + 1·y·y² + 1, "
+    "b = (1 + x^2)^(l − 1)·x^l + (x²)³ᵀ",
+    "groups": "code A |= [[36, 4]] := <X: x^2*y + 1> where x, y in Int[12] * Int[3], z = [111]²",
     "nested": "code A ⊨ ⟦4, 2⟧ := <X: ([1] (*) [01, 10]) (*) [1]ᵀᵀ>\ncode B ⊨ ⟦4, 2⟧ ≔ ⟨X: a ⊗ (b ⊗ c)⟩",
 }
 TEXTS |= MATRICES
@@ -115,9 +118,20 @@ def test_signs_without_parentheses_stay_together():
             "expected ':' and a matrix. Matrices and operators cannot",
         ),
         ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 2⟩", "a matrix is a name, 1[n] or [101, 011]"),
-        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 1⟩", "expected '[' and the number of its rows: 1[n]"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 1[2⟩", "expected ']' after the number"),
         ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: [12]⟩", "12 is not a row of 0 and 1"),
-        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a^2⟩", "expected T: A^T is the matrix turned around"),
+        (
+            "code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a^+⟩",
+            "expected T or a number: A^T is the matrix turned around, and A²",
+        ),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: [a]⟩", "expected '|' and the matrix at the right side: [A | B]"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a ⊗ b·c⟩", "⊗ and · need parentheses"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a, b = [1]", "expected '∈' and a group, such as ℤ₁₂ × ℤ₆"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ∈ {0..1}", "expected 'ℤ' and the size of the group"),
+        (
+            "code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ∈ ℤ × ℤ₃",
+            "expected '[' and the number of its elements",
+        ),
         ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ≔ [11]", "expected '=' and the matrix"),
     ],
 )

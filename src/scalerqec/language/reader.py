@@ -33,6 +33,7 @@ ASCII = {
     "Bit": "𝔹",
     "Nat": "ℕ",
     "Real": "ℝ",
+    "Int": "ℤ",
     "Xbar": "X̄",
     "Ybar": "Ȳ",
     "Zbar": "Z̄",
@@ -58,6 +59,7 @@ WORDS = (
 )
 """Words that cannot be names, in no language."""
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+LOWERED = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 DEEPEST = 100  # parentheses or blocks inside of each other
@@ -70,7 +72,7 @@ _TOKEN = re.compile(
     r"|(?P<ket>\|(?:[01+−-]⟩|[01+]>|minus>))"
     r"|(?P<bar>[XZ]\u0304|Ȳ)"
     r"|(?P<sign>\|->|:=|\|=|<-|<=|>=|=>|!=|\(\*\)|\.\."
-    r"|[↦≔⊨←⇒⊗⊕∧∨¬∈∏𝒬𝔹ℕℝᵀ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
+    r"|[↦≔⊨←⇒⊗⊕∧∨¬∈∏×𝒬𝔹ℕℝℤᵀ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
     r"|(?P<number>[0-9]+(?:\.[0-9]+)?)"
     r"|(?P<subscript>[₀-₉]+)"
     r"|(?P<superscript>[⁰¹²³⁴-⁹]+)"

@@ -43,7 +43,7 @@ every block that it returns, it is proved that the checks are 1 again.
 
 `Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
 ``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
-of them are proved for every size. `product` makes a code of two matrices.
+of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
 
 Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
 ←, ``Qubit`` for 𝒬.
@@ -54,7 +54,17 @@ from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._program import Program, Proof, code, program
-from .library import XZZX, Iceberg, Planar, PlanarRectangle, Surface, Toric, ToricRectangle, product
+from .library import (
+    XZZX,
+    Iceberg,
+    Planar,
+    PlanarRectangle,
+    Surface,
+    Toric,
+    ToricRectangle,
+    bicycle,
+    product,
+)
 
 __all__ = [
     "XZZX",
@@ -70,6 +80,7 @@ __all__ = [
     "Toric",
     "ToricRectangle",
     "Unproved",
+    "bicycle",
     "code",
     "product",
     "program",

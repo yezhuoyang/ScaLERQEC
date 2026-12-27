@@ -533,6 +533,30 @@ def _exchanged(p, qubits):
     return p.x & ~qubits | p.z & qubits, p.z & ~qubits | p.x & qubits
 
 
+def test_operators_are_letters_or_positions():
+    """A long row of letters cannot be read. It is there if somebody asks for it."""
+    assert "X̄ = XXXXIIIIIIIIIIII, " in Surface(4).spec
+    assert "X̄ = X[0]·X[1]·X[2]·X[3]·X[4]\n" in Surface(5).spec
+    assert "Z̄ = Z[0]·Z[5]·Z[10]·Z[15]·Z[20]\n" in Surface(5).spec
+    rows = Toric(3).letters.splitlines()
+    assert len(rows) == 18 + 4 and rows[0] == "S[0]  = XIIXIIIIIXIXIIIIII"
+    assert rows[-4] == "X̄[0]  = XXXIIIIIIIIIIIIIII"
+    five = code("code Five ⊨ ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+    assert five.letters.splitlines()[0] == "S[0] = XZZXI"
+    assert Surface.letters == Surface.program
+
+
+def test_the_library_says_how_each_family_is_proved():
+    for family in LIBRARY.values():
+        why = family.theorem.why
+        assert why.endswith(".") and why in family.review
+        numbers = [3] * len(family.missing)
+        assert f"One proof is for every size. {why}" in family(*numbers).review
+        assert why.split(".")[0][:60] in family.proof.text
+    assert "the hypergraph product of two rings of d bits" in Toric.review
+    assert "One proof" not in code("code Two ⊨ ⟦2, 1⟧ ≔ ⟨ZZ⟩").review
+
+
 def test_a_family_is_proved_for_every_number():
     lean = Surface.proof.lean
     assert "theorem lower (d : ℕ) (h : 0 < d) : (Surface.code d).AtLeast (d) :=" in lean
