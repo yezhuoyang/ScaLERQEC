@@ -130,6 +130,110 @@ print(logical_error_rate(memory, noise=doubtful).noise)
 SI1000(p = 0.001), SPECIFICATION NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
+## Check a model that an agent wrote
+
+An AI agent, or a colleague, can write a noise model for you. You do not have to trust the author. Read three things, in this order:
+
+1. **The line after `⊨`.** Is it what you asked for? An author who cannot keep a promise may write a weaker one, such as `each ≤ 5·p` in place of `each ≤ p`, or leave it out. No proof notices that.
+2. **The status.** `✓` and `○` stand for a proof for every circuit. A sentence with the word `ASSUMED` is not proved.
+3. **The table of `proof`.** The promises say "at most". The table says how much it is.
+
+Each sentence excludes one kind of mistake:
+
+| Sentence | What it excludes | A mistake of this kind |
+|---|---|---|
+| `p ≤ 1/2` | numbers that are no probabilities | `{X : p, Y : p, Z : p}`, where each should be p/3 |
+| `each ≤ p` | more noise at one place than promised | `depolarize(p)` for a gate on two qubits. It acts on each of them, and `depolarize₂(p)` was meant |
+| `unreported ≤ (1 − R)·p` | more errors without a report than promised | R and 1 − R are exchanged |
+| `ideal if p = 0` | noise that stays if p is 0 | a fixed number, such as 1/1000 |
+| `independent` | errors that depend on what happens at another place, or on a result | crosstalk between two gates |
+| `local` | errors on qubits of another operation | an error on a neighbour |
+| `Pauli` | rotations by a small angle, and leakage | `rotate(p)` |
+
+The first four are refused, each with an example. Python finds it, and Lean checks that it breaks the promise:
+
+```python
+def answer(promises, rules):
+    print(noise(f"noise Ours {promises} ≔ {rules}").proof.status, end="\n\n")
+
+answer("(p : ℝ) ⊨ p ≤ 1/2", "gate₁ ↦ {X : p, Y : p, Z : p} after")
+answer("(p : ℝ) ⊨ p ≤ 1/2, each ≤ p", "gate₂ ↦ depolarize(p) after")
+answer("(p R : ℝ) ⊨ p ≤ 1, R ≤ 1, each ≤ p, unreported ≤ (1 − R)·p",
+       "gate₁ ↦ {erased : (1 − R)·p, others : R·p/3} after")
+answer("(p : ℝ) ⊨ p ≤ 1/2, each ≤ p + 1/100, ideal if p = 0",
+       "gate₁ ↦ depolarize(p) after ; idle ↦ depolarize(1/1000)")
+```
+
+```text
+✗ NOT PROVED: for p = 1/2, the probabilities in 'gate₁ ↦ {X : p, Y : p, Z : p} after' have the sum 3/2. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+✗ NOT PROVED: each ≤ p is wrong: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+✗ NOT PROVED: unreported ≤ (1 − R)·p is wrong: for p = 1 and R = 1, something happens without a report with probability 1 at H 0, and (1 − R)·p is 0. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+✗ NOT PROVED: ideal if p = 0 is wrong: for p = 0, something happens with probability 1/1000 at qubit 0 during H 1, and it should be 0. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+```
+
+`each ≤ p` already contains `ideal if p = 0`. The second sentence only says something new if the bound is not 0 there, as in the last example.
+
+Lean never refuses `independent`, `local` and `Pauli`. In this language, a rule is about one place, and it can only name errors on the qubits of this place. So every model that Lean can read has these three properties. Other models get their answer earlier. Lean has no meaning for them yet, or the text cannot be read:
+
+```python
+answer("(p : ℝ) ⊨ p ≤ 1/2, independent", "gate₂(a, b) with gate₂(c, d) ↦ {Z(b)·Z(c) : p}")
+for rule in "gate₂(a, b) ↦ {Z(c) : p} after", "gate₁ ↦ rotate(p) after":
+    try:
+        answer("(p : ℝ) ⊨ p ≤ 1/2, local, Pauli", rule)
+    except ValueError as error:
+        print(error, end="\n\n")
+```
+
+```text
+✗ NOT PROVED: Lean does not know yet what this means: rules for two operations of one time step, with the word 'with'
+
+line 1, column 61: 'Z(c)' names c, and the rule does not
+
+line 1, column 54: a coherent rotation is no channel of Stim. scalerqec.leakage simulates R_X(a) in a circuit
+
+```
+
+The three sentences still tell a reader what is not in the model: no crosstalk, no small rotations and no leakage. If your machine has them, the model does not describe it. No proof can say that.
+
+**No sentence says that there is enough noise.** A model in which nothing ever happens keeps all these promises. With too little noise, a logical error rate looks better than it is. So read the table. It is proved, too: every operation with a rule is in it, and its number is exactly the probability that something happens. Somebody asked for the probability p at every operation, and got this:
+
+```python
+quiet = noise("""
+    noise Quiet (p : ℝ) ⊨ p ≤ 1/2, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
+      CX ↦ nothing ;
+      gate₂ ↦ depolarize₂(p) after ;
+      gate₁ ↦ {Z : p} after ;
+      reset ↦ flip(p) after ;
+      measure ↦ flip(p/10) before
+""")
+print(quiet.proof)
+```
+
+```text
+Quiet   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/2 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  at                    something happens with probability
+  ────────────────────────────────────────────────────────────
+  CX                    0
+  gate₂, gate₁, reset   p
+  measure               p/10
+  ────────────────────────────────────────────────────────────
+  1  p ≤ 1/2          then every number is a probability
+  2  independent      every channel belongs to one place, and no rule asks for results
+  3  local            every channel acts on qubits of its place only
+  4  each ≤ p         none of the probabilities above is larger
+  5  Pauli            every channel is made of Pauli operators, wrong results and reports
+  6  ideal if p = 0   then all probabilities above are 0
+```
+
+All promises are kept, and two rows are not what was asked for. The first rule that fits counts, so `CX` has no noise. The measurement has p/10. The table does not say which errors happen: `{Z : p}` and `depolarize(p)` have the same number. For this, read the rules, or [the table of a circuit](#what-the-noise-does-to-the-detectors).
+
+Then read `review` for what is left open. It names the operations without a rule, and says what happens to qubits that rest. For `quiet` it says "A qubit without an operation has no noise."
+
 ## The rules
 
 The first rule that fits an operation counts, so special rules come before general ones. An operation without a rule is refused, so that none is forgotten. `nothing` is a rule for operations without noise.
@@ -408,7 +512,7 @@ HERALDED_ERASE 0 1   R·p/16 each: R0 (×4), R0 D0 (×4), R0 D1 (×4), R0 D0 D1 
 
 `R0` is the first report. After it, the four values of the two detectors are equally likely. `D0` and `D1` have the numbers of your circuit. In the circuit for Stim, the reports are detectors as well: `R0` is the first one with the tag `herald`.
 
-Not every circuit has such a table yet. If a detector is random without noise, there is none. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
+Not every circuit has such a table yet. If a detector or an observable is random without noise, there is none, and the status names it, such as `D3 is random without noise`. This can be a mistake in the circuit. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
 
 ## What is proved, and what you have to trust
 
