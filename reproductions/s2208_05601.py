@@ -245,8 +245,8 @@ study = Study(
     choices=[
         Choice(
             "The checks that see the errors which count are measured first. This was chosen with figure 3 for d = 3, where "
-            "the decoder leaves nothing open: every syndrome is that of at most one error. So our rates are the published "
-            "ones, 1.00 ± 0.01 times for each of the three rules. The other way they are 1.15 to 1.22 times as large.",
+            "the decoder leaves nothing open: every syndrome is that of at most one error. For the three rules, our "
+            "rates are 1.01 ± 0.01, 1.01 ± 0.01 and 1.02 ± 0.02 times the published ones. The other way it is 1.15 to 1.22 times.",
             "They could be the last ones, as in arXiv:2306.12862, a later paper of the same group. This was our choice before.",
             looked=True,
             about=["pseudothresholds", CURVES],
@@ -270,8 +270,8 @@ study = Study(
             about=["pseudothresholds", "numbers of rounds", CURVES],
         ),
     ],
-    differs="With the rule of Shor, our pseudothreshold for d = 9 is 4.8 ± 0.2 % higher than the published one. The other 11 agree. "
-    "In figure 3, the curves for d = 3 agree within 2 %, and those for d = 5, 7 and 9 differ by 5 to 18 %. A possible reason, "
+    differs="With the rule of Shor, our pseudothreshold for d = 9 is 4.7 ± 0.3 % higher than the published one. The other 11 agree. "
+    "In figure 3, the curves for d = 3 agree within 2 %, and those for d = 5, 7 and 9 differ by 4 to 17 %. A possible reason, "
     "which is not proved: the paper does not say what its decoder does with a syndrome that no t errors explain, and for d = 3 "
     "there is none. With eight other sets of fixed operators, chosen at random, our rate at the published pseudothreshold for d = 9 "
     "with the rule of Shor was 0.91 to 1.13 times the published one, and with those that we use it is 0.82 times. So this choice "
