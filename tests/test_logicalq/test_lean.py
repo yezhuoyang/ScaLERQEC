@@ -363,7 +363,8 @@ def restated(q, *flows):
     """The proof of a program, with another specification in the place of its own."""
     p = q.proof
     found, checks = ([d for (d,) in each] for each in (p.derivations, p.checks))
-    return _proof.lean(q.cases[0], flows, found, checks, q.name)
+    (made,), wanted = q.cases, p._wanted
+    return _proof.lean(made, flows, wanted, [*found, *checks], q.name)
 
 
 def proof_text(q):
@@ -542,31 +543,36 @@ def random_proofs(rng, count):
         if not after.word.observable:
             continue
         failed = {}
-        steps, first = _proof._steps(made.rows, after, _proof.Tools(made.words), failed)
+        steps, first = _proof._steps(made, made.rows, after, _proof.Tools(made.words), failed)
         if failed or first == ANY or first.word.qubits >> 2:
             continue
         found = _proof.derive(made, first.word, after)
         assert not found.wrong
         name = f"program {number}"
-        line = flow(f"{made.words(first.word)} ↦ {made.words(after.word)}")
+        line, ends = (
+            flow(f"{made.words(first.word)} ↦ {made.words(after.word)}"),
+            (first.word, after),
+        )
         # and once more with cases, also if they are not needed
         derived = [found]
         if tree := _proof._Cases(made, first.word, after).split(()):
             uses += 1
             derived.append(tree)
             spoilt[f"{name}, a case is wrong"] = _proof.lean(
-                made, [line], [spoil(tree, rng)], [], name
+                made, [line], [ends], [spoil(tree, rng)], name
             )
-        texts[name] = _proof.lean(made, [line] * len(derived), derived, [], name)
+        k = len(derived)
+        texts[name] = _proof.lean(made, [line] * k, [ends] * k, derived, name)
         wrong = flow(f"{made.words(first.word)} ↦ {made.words(-after.word)}")
-        spoilt[f"{name}, the other sign"] = _proof.lean(made, [wrong], [found], [], name)
+        other = first.word, Is(-after.word)
+        spoilt[f"{name}, the other sign"] = _proof.lean(made, [wrong], [other], [found], name)
         k = int(rng.integers(len(steps)))
         if isinstance(steps[k].before, Is) and not isinstance(steps[k].before, Fail):
             bad = Is(-steps[k].before.word, steps[k].before.sign)
             other = dataclasses.replace(found.steps[k], before=bad)
             lines = (*found.steps[:k], other, *found.steps[k + 1 :])
             spoilt[f"{name}, spoilt"] = _proof.lean(
-                made, [line], [dataclasses.replace(found, steps=lines)], [], name
+                made, [line], [ends], [dataclasses.replace(found, steps=lines)], name
             )
     return texts, spoilt, uses
 

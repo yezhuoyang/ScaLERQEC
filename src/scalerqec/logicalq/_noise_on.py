@@ -622,7 +622,7 @@ class CircuitProof(Proved):
         """Why there is no proof, or ""."""
         if self.of.why:
             return f"Lean does not know yet what this means: {self.of.why}"
-        return self.of.noise.proof._written[1]
+        return self.of.noise.found._written[1]
 
     @cached_property
     def lean(self) -> Text:
@@ -671,7 +671,7 @@ class CircuitProof(Proved):
     @property
     def _numbers(self) -> str:
         names = [n for n, kind in self.of.noise.types.items() if kind.endswith("ℝ")]
-        return f" for every {listed(names)}{self.of.noise.proof.within}" if names else ""
+        return f" for every {listed(names)}{self.of.noise.found.within}" if names else ""
 
     @property
     def text(self) -> str:

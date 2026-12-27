@@ -5,6 +5,7 @@
 ### New
 
 - LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes have a specification, too: ⟦n, k, d⟧, the logical operators, and promises about the checks. All of them
+- `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
   are proved; rotated surface codes, XZZX codes and the Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
   [docs/language.md](docs/language.md)

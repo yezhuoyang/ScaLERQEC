@@ -2,15 +2,25 @@
 
 Each one is `Written`: it has a specification, a program and a proof. The proof is `Checked`: Lean reads
 its text, and the status says in one line what Lean has said.
+
+A proof can also be `Given`: a person or a machine has written it. ``x.goal`` is what has to be proved, and ``x.prove(text)``
+takes the proof. It counts exactly like one that was found here, and nobody has to trust its author:
+
+- The statement is written by ScaLERQEC, from the text of the program. The proof stands behind it, and cannot change it.
+- ``Given.lean``, in the folder of the rules, reads the proof. It can define things and prove theorems. It cannot run a program,
+  switch off a check, or bring a new notation.
+- The kernel of Lean checks all of it once more, and that ``proof`` proves this statement with the three standard axioms.
 """
 
 from __future__ import annotations
 
+import re
+import textwrap
 from abc import ABC, abstractmethod
 from typing import Any, Protocol, TypeVar
 
 from .expressions import Typed
-from .lean import ABSENT, Answer, Library
+from .lean import ABSENT, FROM_OUTSIDE, Answer, Library
 from .shown import Shown, Text, listed, with_comment
 from .source import NOWHERE, LanguageError, Place, PythonPlace
 
@@ -52,6 +62,13 @@ class Written(Protocol):
     @property
     def proof(self) -> Checked:
         """The derivation, with its status."""
+
+    @property
+    def goal(self) -> Text | Shown:
+        """What has to be proved, in mathematical form and in Lean."""
+
+    def prove(self, text: str) -> Checked:
+        """Takes a proof that somebody else has written."""
 
     def compile(self, *, unproved: bool = False) -> Any:
         """What can be used. Without a proof this raises `Unproved`, except with ``unproved=True``."""
@@ -107,6 +124,31 @@ class Numbered(Shown, ABC):
         names = [n for t in self.parameters if t.type.name in ("ℕ", "ℝ") for n in t.names]
         return [n for n in names if n not in self.numbers]
 
+    given: Checked | None = None
+    """A proof from outside, if there is one: see `prove`."""
+
+    @property
+    def means(self) -> str:
+        """What the statement in Lean says, for people who read it for the first time."""
+        return ""
+
+    @property
+    def goal(self) -> Shown:
+        """What has to be proved, in mathematical form and in Lean."""
+        lean = self.proof.own.statement  # type: ignore[attr-defined]
+        return Goal(self.name, self.spec, self.means, lean)  # type: ignore[attr-defined]
+
+    def prove(self, text: str) -> Checked:
+        """A proof that a person or a machine has written, in Lean. It ends with ``theorem proof : Goal := …``.
+
+        `goal` prints what `Goal` is. The proof counts exactly like one that is found here: Lean checks it, and nobody has to
+        trust its author. If it is right, it is the `proof` from now on. If not, its status says what is wrong.
+        """
+        found = Given(self.proof.own, text)  # type: ignore[attr-defined]
+        if not found.missing:
+            self.given = found
+        return found
+
     def __call__(self: Own, *values: Any, **numbers: Any) -> Own:
         """The same with values for some parameters."""
         if len(values) > len(self.missing):
@@ -136,6 +178,26 @@ class Checked(Shown, ABC):
     @abstractmethod
     def theorems(self) -> int:
         """How many theorems are in this text."""
+
+    @property
+    def statement(self) -> str:
+        """The beginning of a text for Lean: what the proof is about, and ``Goal``, which has to be proved."""
+        raise LanguageError(self.closed or "this has no statement in Lean yet")
+
+    @property
+    def closed(self) -> str:
+        """Why no proof from outside can help, or ""."""
+        return ""
+
+    @property
+    def own(self) -> Checked:
+        """What was found here, also if there is a proof from outside."""
+        return self
+
+    @property
+    def warning(self) -> str:
+        """Why the specification says nothing, though it is proved, or ""."""
+        return ""
 
     @property
     @abstractmethod
@@ -201,6 +263,8 @@ class Checked(Shown, ABC):
         """One line: is the specification proved?"""
         if self.missing:
             return Text(f"✗ NOT PROVED: {self.missing}")
+        if self.warning:
+            return Text(f"⚠ {self.warning} ({self._how()})")
         sign = "✓" if self.answer and self.answer.here else "○"
         note = f". ⚠ ASSUMED{self._why}: {listed(self.assumed)}" if self.assumed else ""
         return Text(f"{sign} {self._how()}{note}")
@@ -239,4 +303,81 @@ class Checked(Shown, ABC):
         )
 
 
-__all__ = ["Checked", "Numbered", "Unproved", "Written", "brief", "listed"]
+class Goal(Shown):
+    """What has to be proved.
+
+    Attributes:
+        spec: The specification.
+        lean: The same in Lean. The last definition, ``Goal``, is what the theorem ``proof`` has to prove.
+    """
+
+    def __init__(self, name: str, spec: Text, means: str, lean: str) -> None:
+        self.name, self.spec, self.means, self.lean = name, spec, means, Text(lean)
+
+    @property
+    def text(self) -> str:
+        """The statement in mathematical form, and then in Lean."""
+        head = f"What has to be proved: {self.name} has this specification."
+        notes = "The same in Lean. A proof is a text with the theorem  proof : Goal"
+        notes = f"{self.means}\n\n{notes}" if self.means else notes
+        notes = "\n".join(f"-- {row}".rstrip() for row in notes.splitlines())
+        return f"-- {head}\n{self.spec}\n{notes}\n\n{self.lean}"
+
+
+class Given(Checked):
+    """A proof in Lean from outside.
+
+    Attributes:
+        given: The text from outside.
+    """
+
+    theorems = 1
+
+    def __init__(self, own: Checked, text: str) -> None:
+        text = textwrap.dedent(text).strip()
+        if re.match(r"by\b", text):
+            text = f"theorem proof : Goal := {text}"
+        self._own, self.library, self.given = own, own.library, Text(text)
+
+    @property
+    def own(self) -> Checked:
+        """What was found here. Its statement is the one that is proved."""
+        return self._own
+
+    @property
+    def lean(self) -> Text:
+        """The statement, which is from here, and behind it the text from outside."""
+        start = self.own.statement
+        space = re.findall(r"^end (\S+)$", start, re.MULTILINE)[-1]
+        names = f"open {self.library.name} {space}"
+        return Text(f"{start}\n{FROM_OUTSIDE}\n{names}\n{self.given}\n")
+
+    @property
+    def gap(self) -> str:
+        """Why no proof can help, or ""."""
+        return self.own.closed
+
+    @property
+    def assumed(self) -> tuple[str, ...]:
+        """The promises that nobody proves."""
+        return self.own.assumed
+
+    @property
+    def warning(self) -> str:
+        """Why the specification says nothing, though it is proved, or ""."""
+        return self.own.warning
+
+    @property
+    def _numbers(self) -> str:
+        return self.own._numbers
+
+    def _how(self) -> str:
+        return f"{super()._how()}, with a proof from outside"
+
+    @property
+    def text(self) -> str:
+        """The status and the proof."""
+        return f"{self.status}\n\n{self.given}"
+
+
+__all__ = ["Checked", "Given", "Goal", "Numbered", "Unproved", "Written", "brief", "listed"]

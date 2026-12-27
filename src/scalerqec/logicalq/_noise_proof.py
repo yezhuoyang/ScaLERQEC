@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..language.expressions import Expression
 from ..language.shown import Text, listed
+from ..language.source import LanguageError
 from ._lean import Proved
 from ._noise_lean import CannotSay, example, text, written
 from ._noise_places import Mistake, mistake, ranges, table
@@ -93,14 +94,7 @@ class NoiseProof(Proved):
         """What Lean checks: these lines, and nothing else."""
         parts = [f"({text(name)}, {text(some)})" for name, some in table(self.of.definition)]
         lines = [
-            "import LogicalQ.NoiseProof",
-            "import LogicalQ.NoiseText",
-            "set_option maxRecDepth 100000",
-            "namespace LogicalQ.Noise.Checked",
-            f"/-!\n{self.of.definition}\n-/",
-            "",
-            self._written[0],
-            "",
+            *self._head("LogicalQ.Noise.Checked"),
             "/-- For every circuit that the model accepts, and all values in the range. -/",
             "theorem promised : model.Promised := by prove_noise model",
             "",
@@ -115,6 +109,34 @@ class NoiseProof(Proved):
             "",
         ]
         return Text("\n".join(lines))
+
+    def _head(self, *space: str) -> list[str]:
+        """The beginning of a text for Lean: the model as it is written."""
+        return [
+            "import LogicalQ.NoiseProof",
+            "import LogicalQ.NoiseText",
+            "set_option maxRecDepth 100000",
+            f"namespace {space[0]}",
+            *space[1:],
+            f"/-!\n{self.of.definition}\n-/",
+            "",
+            self._written[0],
+            "",
+        ]
+
+    @cached_property
+    def statement(self) -> str:
+        """The model, and ``Goal``: it keeps its promises. A person or a machine can prove it."""
+        if self.closed:
+            raise LanguageError(self.closed)
+        says = f"/-- What has to be proved{self._numbers}: the promises that are not assumed. -/"
+        end = [says, "def Goal : Prop := model.Promised", "end LogicalQ.Checked"]
+        return "\n".join([*self._head("LogicalQ.Checked", "open Noise"), *end])
+
+    @property
+    def closed(self) -> str:
+        """Why no proof from outside can help, or ""."""
+        return self.gap
 
     @property
     def _numbers(self) -> str:

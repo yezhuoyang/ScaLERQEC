@@ -109,13 +109,11 @@ class View:
                     k = rules.results(items)
                     here = rules.only(N, r.on if value else text.Negated(r.on), next_)
                     wanted = rules.padded(here, N + k, wide - k)
-                    words = (
-                        ""
-                        if easy
-                        else f"{then} where ({row.text.partition('if ')[2]}) = {int(value)}"
+                    own_words = (
+                        "" if easy else also(then, f"({row.text.partition('if ')[2]})", value)
                     )
                     yield from self.rows(
-                        branch, inside, N, wanted, f"{number}.", depth + 1, start, words
+                        branch, inside, N, wanted, f"{number}.", depth + 1, start, own_words
                     )
                     start += len(branch)
                 yield Shown("", "", "}", "", "", depth)
@@ -214,6 +212,13 @@ NAMES = {
 """The rules, and those that belong to the commands inside of H-seq."""
 
 
+def also(says: str, condition: str, value: bool) -> str:
+    """An assertion where in addition this condition has this value."""
+    two = says.startswith("if ")
+    more = ", " if " where " in says and not two else " where "
+    return f"{f'({says})' if two else says}{more}{condition} = {int(value)}"
+
+
 def leaves(
     t: text.Tree, when: tuple[text.Known, ...]
 ) -> Iterator[tuple[text.Tree, tuple[text.Known, ...]]]:
@@ -237,7 +242,7 @@ def _assertion(a: text.Assertion) -> algebra.Assertion:
     if isinstance(a, text.Is):
         return algebra.Is(_word(a.op), a.sign)
     if isinstance(a, text.Cases):
-        return algebra.Cases(a.of, _assertion(a.yes), _assertion(a.no))
+        return algebra.split(a.of, _assertion(a.yes), _assertion(a.no))
     return algebra.ANY if isinstance(a, text.Anything) else algebra.Fail("")
 
 

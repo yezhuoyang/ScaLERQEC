@@ -462,6 +462,66 @@ theorem meets : program.Meets spec
 
 and `Program.Meets` is the definition above. It stands in [`Spec.lean`](../verified/prob/LogicalQ/Spec.lean), one page that people have to read.
 
+## Write a proof yourself
+
+If the search finds no proof, or if you want another one, then write it: you, a colleague or an AI agent. It counts exactly like one of ours, and nobody has to trust its author.
+
+The easy way is the notation in which proofs are printed. Every part begins with a line of the specification. Below it stand the lines of the program, each with what holds before it:
+
+```python
+flip = program("def Flip (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ Z(b) ≔ b ← |0⟩ ; m ← M(X(a)·Z(b)) ; X(b)^m")
+by_hand = """
+X(a) ↦ Z(b)
+  { X(a) }         b ← |0⟩
+  { X(a) }         m ← M(X(a)·Z(b))
+  { (−1)^m·Z(b) }  X(b)^m
+"""
+print(flip.prove(by_hand))
+```
+
+```text
+```
+
+What `print(flip.proof)` shows can be read in the same way, with numbers, rules and all. You can leave out assertions, and also whole parts: they are looked for. A wrong assertion gets a reason:
+
+```python
+print(flip.prove(by_hand.replace("(−1)^m·", "")))
+```
+
+```text
+```
+
+The other way is Lean. `flip.goal` is what has to be proved, and it is always written by ScaLERQEC:
+
+```python
+print(flip.goal)
+```
+
+```text
+```
+
+A text in Lean stands behind this one and ends with `theorem proof : Goal := …`. If it begins with `by`, then this line is added.
+
+```python
+print(flip.prove("""
+    by
+      refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) ?_
+      let lines : Derivation 2 :=
+        H_init (.is (.X 0) 0) 1 <| H_meas (.is (.X 0) 0) (.X 0 * .Z 1) <| H_pauli (.is (.Z 1) 1) (.back 0) (.X 1) .done
+      have right : On [] circuit (.X 0) (.is (.Z 1) 0) := .all (H_lines lines 0 (by decide +kernel) (by decide +kernel))
+      simpa [spec] using (right : On [] program.circuit (program.before line1) (program.after line1))
+    """).status)
+```
+
+```text
+```
+
+`goal` and `prove` are there for programs, codes and noise models. If the proof is right, then `flip.proof` is this one from now on. If not, everything stays as it was.
+
+The text can define things and prove theorems. It cannot run a program, use `sorry` or a new axiom, switch off a check, bring a new notation, or import a file. When Lean has read it, the kernel of Lean checks all of it once more, on top of the statement as it was before, and that `proof` proves `Goal` with the three standard axioms. [`Given.lean`](../verified/prob/LogicalQ/Given.lean) does this. The tests have more than thirty texts that try to prove something false.
+
+A family of codes with an open number has no statement for proofs from outside yet: give the number a value.
+
 ## The syntax
 
 There are two layers. LogicalQ is the upper one. It is translated to the Clifford layer, which is Stim's language with names for results and with decisions.
@@ -508,7 +568,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
-- no rule is missing: if a program without recursion meets its specification, then there is a proof with these rules (`complete`). So if a true specification stays open, then only the search has not found its proof;
+- no rule is missing: if a program without recursion meets its specification, then there is a proof with these rules (`complete`). So if a true specification stays open, then only the search has not found its proof. For a recursion this is not proved. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
 - every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:
@@ -519,6 +579,7 @@ To be trusted, because it is only tested:
 - **What Lean prints.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line, and also which qubits and bits have which name (`compile().inputs`, `.qubits` and `.bits`). How a line such as `x = MPP X0*Z1` is printed stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read. The tests run circuits with Stim on random states, and compare every line of the specification.
 - **The second checker, if you have no Lean.** It is a small part of Python that knows only products of Pauli operators and the rules, and it uses nothing of the search. The tests change signs, letters, names and lines of proofs one by one: whatever Lean refuses, it refuses, too. For a code with given numbers it looks at every promise itself, and the status names those that would take too long. A theorem for every size of a family cannot be checked in this way. ○ stands for a record and this checker, and only ✓ for Lean on your computer.
 - "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.
+- For a proof from outside in Lean: the program [`Given.lean`](../verified/prob/LogicalQ/Given.lean), which reads it. Without Lean, such a proof counts only if there is a record. The second checker cannot read it.
 - A proof of a program is about circuits without noise. [Noise models](noise.md) have proofs of their own. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
 
 ## With and without Lean

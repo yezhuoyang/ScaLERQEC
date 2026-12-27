@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TypeAlias
 
 from . import _algebra as algebra
 from . import _compiled
-from ._algebra import ANY, Assertion, Condition, Group, Is, Not, Sum, When, Word
+from ._algebra import ANY, Assertion, Choice, Condition, Group, Is, Not, Sum, When, Word
 from ._certain import certain
 from ._course import Counterexample, search
 from ._meaning import (
@@ -176,6 +176,63 @@ def derive(
     return cases.found(some()) or replace(first, stopped=cases.stopped)
 
 
+def follow(
+    made: Meaning, before: Word, after: Assertion, given: Mapping[int, Assertion], when: When
+) -> Derivation:
+    """The derivation with the assertions that somebody has written, see `Tools.given`. All others are looked for."""
+    found = []
+    for strict in (False, True):
+        tools = Tools(made.words, _no, (Is(before), after), strict, given)
+        found.append(replace(_tried(made, before, after, tools, when), when=when, chosen=True))
+    return next((d for d in found if not d.wrong), found[0])
+
+
+def never(made: Meaning, when: When) -> Never | None:
+    """The proof that these results never happen together."""
+    ways = ((of, value, rest) for of, value in when for rest in ((), when))
+    tried = (
+        _certain(made, of, not value, tuple(w for w in rest if w != (of, value)), FEW_TRIES)
+        for of, value, rest in ways
+    )
+    return next((n for n in tried if n), None)
+
+
+def implies(a: Assertion, b: Assertion) -> bool:
+    """Whether `b` holds where `a` holds."""
+    if b == ANY or a == b:
+        return True
+    of = next((x.of for x in (b, a) if isinstance(x, algebra.Cases)), 0)
+    if not of:
+        return False
+    return all(implies(algebra.known(a, of, v), algebra.known(b, of, v)) for v in (True, False))
+
+
+def same(a: Assertion, b: Assertion) -> bool:
+    """Whether they say the same."""
+    return implies(a, b) and implies(b, a)
+
+
+def _no() -> bool:
+    return False
+
+
+def _followed(
+    made: Meaning, row: Row, need: Callable[[Choice], Assertion], tools: Tools
+) -> Assertion:
+    """What has to hold before a line: as it is written, if somebody has written it."""
+    if (given := tools.given.get(id(row))) is None:
+        return need(tools.choice)
+    ways, choices = list[Assertion](), _Choices()
+    while len(ways) < FEW_TRIES and (not ways or choices.next()):
+        ways.append(need(choices))
+    good = [w for w in ways if implies(given, w)]
+    if good:
+        return next((w for w in good if implies(w, given)), good[0])
+    return algebra.Fail(
+        f"before it stands {{ {made.shown(given)} }}, and it needs {{ {made.shown(ways[0])} }}"
+    )
+
+
 class _Cases:
     """Looks for a proof of a flow with cases: as few as possible, and a proof that these results never happen is
     better than a derivation.
@@ -296,7 +353,7 @@ def _derive(
 
 def _tried(made: Meaning, before: Word, after: Assertion, tools: Tools, when: When) -> Derivation:
     failed: dict[str, Row] = {}
-    steps, start = _steps(made.rows, algebra.within(after, when), tools, failed)
+    steps, start = _steps(made, made.rows, algebra.within(after, when), tools, failed)
     if failed:  # also if it is in a branch that is never taken: every line has to be right
         why, row = next(iter(failed.items()))
         return Derivation(before, after, steps, why, row)
@@ -327,15 +384,22 @@ def _tried(made: Meaning, before: Word, after: Assertion, tools: Tools, when: Wh
 
 
 def _steps(
-    rows: Sequence[Row], after: Assertion, tools: Tools, failed: dict[str, Row]
+    made: Meaning, rows: Sequence[Row], after: Assertion, tools: Tools, failed: dict[str, Row]
 ) -> tuple[tuple[Step, ...], Assertion]:
     found: list[Step] = []
+    if rows and not implies(after, end := tools.given.get(id(rows), ANY)):
+        text = f"behind it stands {{ {made.shown(end)} }}, and only {{ {made.shown(after)} }} is proved"
+        failed.setdefault(text, rows[-1])
     for row in reversed(rows):
         if isinstance(row, Line):
             # H-meas can use a discarded shot in two ways, H-seq and H-init only in the first one
             alone = len(row.commands) == 1 and isinstance(row.commands[0], Measure)
-            own_tools = tools if alone else replace(tools, choice=lambda: False)
-            after = backwards(row.commands, row.first, after, own_tools)
+
+            def need(choice: Choice, row: Line = row, wanted: Assertion = after) -> Assertion:
+                own = replace(tools, choice=choice)
+                return backwards(row.commands, row.first, wanted, own)
+
+            after = _followed(made, row, need, tools if alone else replace(tools, choice=_no))
             found.append(Step(after, row))
         else:
             sizes = [size(commands(r)) for r in (row.yes, row.no)]
@@ -344,9 +408,15 @@ def _steps(
             for branch, own, taken in zip((row.yes, row.no), sizes, conditions):
                 wanted = algebra.taken(taken, after, tools.strict)
                 wanted = algebra.without(wanted, row.first + own, row.first + max(sizes))
-                inner.append(_steps(branch, wanted, tools, failed))
+                inner.append(_steps(made, branch, wanted, tools, failed))
             (yes, a), (no, b) = inner
-            after = algebra.branch(row.condition, a, b)
+
+            joined = algebra.branch(row.condition, a, b)
+
+            def whole(_: Choice, held: Assertion = joined) -> Assertion:
+                return held
+
+            after = _followed(made, row, whole, tools)
             found.append(Step(after, row, yes, no))
         for reason in _reasons(after):
             failed.setdefault(reason, row)
@@ -424,23 +494,12 @@ def recursive(
     """The file that Lean checks for a program that calls itself: a proof for every number."""
     zero, more = cases
     n = len(zero.qubits)
-    first, holds, inner, rest = turned(more.rows, more.rows[-1])
+    first, holds, _, _ = turned(more.rows, more.rows[-1])
     start = size(commands(first))
     e = condition(holds, start)
     out = [
-        "import LogicalQ.Loop",
-        "import LogicalQ.Block",
-        "import LogicalQ.Text",
-        "namespace LogicalQ.Checked",
-        "open Circuit",
-        f"/-! {title} -/",
-        *codes(zero),
-        "",
-        f"def circuit : ℕ → Circuit {n}",
-        f"  | 0 => {circuit(zero.rows, 0, n)}",
-        f"  | k + 1 => ({circuit(first, 0, n)}) ;;",
-        f"  .ite {e} (({circuit(inner, start, n)}) ;; circuit k) ({circuit(rest, start, n)})",
-        *statement(zero, flows, every=True),
+        *("import LogicalQ.Loop", "import LogicalQ.Block"),
+        *stated(cases, flows, title),
         "",
         _words("given", (), n),
     ]
@@ -482,6 +541,46 @@ def recursive(
     return "\n".join(
         [*out, *_together(zero, proofs[len(flows) :], proofs[: len(flows)], every=True)]
     )
+
+
+def stated(cases: Sequence[Meaning], flows: Sequence[Flow], title: str) -> list[str]:
+    """The program and its specification, for Lean. A program that calls itself has two cases."""
+    made, n = cases[0], len(cases[0].qubits)
+    out = ["import LogicalQ.Text", "namespace LogicalQ.Checked", "open Circuit"]
+    out += [f"/-! {title} -/", *codes(made), ""]
+    if len(cases) == 1:
+        lines = str(_compiled.compiled("", made, "").program).splitlines()
+        names = _compiled.names(made).items()
+        out += [
+            f"def circuit : Circuit {n} :=\n  {circuit(made.rows, 0, n)}",
+            "",
+            "-- This circuit is the one that people get.",
+            f"#guard circuit.reads [{', '.join(f'({i}, {quoted(name)})' for i, name in names)}] "
+            + column(map(quoted, lines)),
+        ]
+        return [*out, *statement(made, flows)]
+    more = cases[1]
+    first, holds, inner, rest = turned(more.rows, more.rows[-1])
+    start = size(commands(first))
+    out += [
+        f"def circuit : ℕ → Circuit {n}",
+        f"  | 0 => {circuit(made.rows, 0, n)}",
+        f"  | k + 1 => ({circuit(first, 0, n)}) ;;",
+        f"  .ite {condition(holds, start)} (({circuit(inner, start, n)}) ;; circuit k) ({circuit(rest, start, n)})",
+    ]
+    return [*out, *statement(made, flows, every=True)]
+
+
+def goal(cases: Sequence[Meaning], flows: Sequence[Flow], title: str) -> str:
+    """The same for a proof from outside: with all rules, and with what has to be proved."""
+    meets = "program.Meets spec" if len(cases) == 1 else "∀ k, (program k).Meets spec"
+    end = [
+        "",
+        "/-- What has to be proved -/",
+        f"def Goal : Prop := {meets}",
+        "end LogicalQ.Checked",
+    ]
+    return "\n".join(["import LogicalQ.Hoare", *stated(cases, flows, title), *end])
 
 
 def _words(name: str, row: Iterable[tuple[str, Word]], n: int) -> str:
@@ -532,34 +631,24 @@ def used(trees: Iterable[Tree]) -> list[Never]:
 def lean(
     made: Meaning,
     flows: Sequence[Flow],
-    derivations: Sequence[Tree],
-    checks: Sequence[Tree],
+    wanted: Sequence[tuple[Word, Assertion]],
+    trees: Sequence[Tree],
     title: str,
 ) -> str:
-    """The file that Lean checks: the program, its specification, and a theorem for each flow and each check of the result."""
+    """The file that Lean checks: the program, its specification, and a theorem for each flow and each check of the result.
+
+    `wanted` has what is proved: first the flows, and then ``1 ↦ S`` for each check of the result. `trees` are their proofs.
+    """
     n = len(made.qubits)
-    results = _compiled.names(made)
-    circuit_lines = str(_compiled.compiled("", made, "").program).splitlines()
     out = [
         "import LogicalQ.Block",
-        "import LogicalQ.Text",
-        "namespace LogicalQ.Checked",
-        "open Circuit",
-        f"/-! {title} -/",
-        *codes(made),
-        "",
-        f"def circuit : Circuit {n} :=\n  {circuit(made.rows, 0, n)}",
-        "",
-        "-- This circuit is the one that people get.",
-        f"#guard circuit.reads [{', '.join(f'({i}, {quoted(name)})' for i, name in results.items())}] "
-        + column(map(quoted, circuit_lines)),
-        *statement(made, flows),
+        *stated([made], flows, title),
         "",
         "/-- Checks of the blocks at the beginning. All others are products of these. -/",
         _words("given", made.given, n),
     ]
 
-    own, some = "(by decide +kernel)", used([*derivations, *checks])
+    own, some = "(by decide +kernel)", used(trees)
 
     def by(d: Derivation, name: str, short: bool) -> str:
         """The proof of one case. If it needs its lines, they are written down before."""
@@ -590,17 +679,16 @@ def lean(
         ]
         out += [f"  {term}"]
 
-    def proved(name: str, tree: Tree, ends: str, short: bool) -> None:
-        """A theorem for one flow."""
-        d = next(d for _, d in leaves(tree) if isinstance(d, Derivation))
-        term = proof(tree, f"{name}_lines", short)
-        out.extend(["", f"/-- {made.words(d.before)} ↦ {made.shown(d.after)} -/"])
-        out.extend([f"theorem {name} : On given circuit {ends} :=", f"  .all <| {term}"])
-
-    for k, d in enumerate(checks, 1):
-        ends = next(d for _, d in leaves(d) if isinstance(d, Derivation)).after
-        proved(f"check{k}", d, f".one {assertion(ends, n)}", True)
-    for k, d in enumerate(derivations, 1):
-        proved(f"flow{k}", d, f"(program.before line{k}) (program.after line{k})", False)
-    proofs = [f"check{k + 1}" for k in range(len(checks))]
-    return "\n".join([*out, *_together(made, proofs, [f"flow{k + 1}" for k in range(len(flows))])])
+    every = [(before, after, tree) for (before, after), tree in zip(wanted, trees, strict=True)]
+    names = [f"flow{k}" for k in range(1, len(flows) + 1)]
+    names += [f"check{k}" for k in range(1, len(every) - len(flows) + 1)]
+    own_side = "(program.before line{0}) (program.after line{0})"
+    # the checks stand first
+    for i in (*range(len(flows), len(every)), *range(len(flows))):
+        (before, after, tree), name = every[i], names[i]
+        flow = i < len(flows)
+        ends = own_side.format(i + 1) if flow else f".one {assertion(after, n)}"
+        term = proof(tree, f"{name}_lines", not flow)
+        out += ["", f"/-- {made.words(before)} ↦ {made.shown(after)} -/"]
+        out += [f"theorem {name} : On given circuit {ends} :=", f"  .all <| {term}"]
+    return "\n".join([*out, *_together(made, names[len(flows) :], names[: len(flows)])])

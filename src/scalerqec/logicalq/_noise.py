@@ -210,7 +210,7 @@ class Noise(Numbered):
     def _set(self, definition: NoiseDef, numbers: dict[str, Any]) -> None:
         self.definition, self.numbers = definition, numbers
         self.title, self.parameters = definition.name, definition.parameters
-        for name in "rules", "proof":
+        for name in "rules", "found", "given":
             self.__dict__.pop(name, None)
 
     @classmethod
@@ -300,7 +300,7 @@ class Noise(Numbered):
 
     def _with(self, numbers: dict[str, Any]) -> Noise:
         made = Noise.of(self.definition, numbers)
-        made.__dict__["proof"] = self.proof  # it is about all values
+        made.found, made.given = self.found, self.given  # they are about all values
         made._anyway = self._anyway
         return made
 
@@ -372,9 +372,14 @@ class Noise(Numbered):
         """The rules."""
         return Text(self.definition.body)
 
-    @cached_property
+    @property
     def proof(self) -> NoiseProof:
         """The proof of the promises, for all circuits. Lean checks it when it is printed or used."""
+        return self.given or self.found  # type: ignore[return-value]  # `Given` has less
+
+    @cached_property
+    def found(self) -> NoiseProof:
+        """The proof that was found here."""
         return NoiseProof(self)
 
     @property

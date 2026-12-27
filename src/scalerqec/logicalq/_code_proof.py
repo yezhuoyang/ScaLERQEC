@@ -15,6 +15,7 @@ from ..language.expressions import Binary, Expression
 from ..language.forms import Unread
 from ..language.reader import SUPERSCRIPTS
 from ..language.shown import Text, listed, many, page, pieces, spans
+from ..language.source import LanguageError
 from . import _algebra as algebra
 from . import _branch as branch
 from . import _code_text as code_text
@@ -356,13 +357,7 @@ class CodeProof(Proved):
     @cached_property
     def lean(self) -> Text:
         steps, theorem = self.steps, self.of.theorem
-        modules = ["LogicalQ.Text", *([theorem.module] if theorem else self._modules)]
-        out = [
-            *(f"import {m}" for m in modules),
-            "namespace LogicalQ.Checked",
-            f"/-!\n{self.of.spec}\n-/",
-            "",
-        ]
+        out = self._head([theorem.module] if theorem else self._modules)
         about, given = "code", ""
         if self.of.missing:
             assert theorem
@@ -374,11 +369,7 @@ class CodeProof(Proved):
             c = self.of.sheet
             others = tuple(c.checks[i] for i in c.others)
             rows = {"S": c.S, "X": c.X, "Z": c.Z, **({"T": others} if others else {})}
-            options = ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
-            out[len(modules) : len(modules)] = options
             out += [
-                *self._given_matrices(),
-                *statement.code(c, self._values),
                 "",
                 "/-- The independent checks, and then the others -/",
                 f"def sheet : Sheet {c.n} {c.k} where",
@@ -396,6 +387,36 @@ class CodeProof(Proved):
         names = ["rows_right"] * (not self.of.missing) + ["given"] * bool(self.of.rows) + ["meets"]
         out += ["", *(f"#print axioms {name}" for name in names), "end LogicalQ.Checked", ""]
         return Text("\n".join(out))
+
+    def _head(self, modules: Sequence[str]) -> list[str]:
+        """The beginning of a text for Lean, with the operators as they are written if the numbers are given."""
+        out = [*(f"import {m}" for m in ("LogicalQ.Text", *modules))]
+        if not self.of.missing:
+            out += ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
+        out += ["namespace LogicalQ.Checked", f"/-!\n{self.of.spec}\n-/", ""]
+        if not self.of.missing:
+            out += [*self._given_matrices(), *statement.code(self.of.sheet, self._values)]
+        return out
+
+    @cached_property
+    def statement(self) -> str:
+        if self.closed:
+            raise LanguageError(self.closed)
+        own = [c for c in self.of.claims if not c.assumed]
+        claims = [f".{MEANS[c.what + c.sign][2]} {c.value if c.sign else ''}".rstrip() for c in own]
+        modules = ["LogicalQ.Complete", "LogicalQ.Branch", "LogicalQ.library.Hypergraph"]
+        end = ["/-- What has to be proved -/", "def Goal : Prop := ∀ c ∈ spec, code.Has c"]
+        out = [*self._head(modules), *self._spec(claims), "", *end]
+        return "\n".join([*out, "end LogicalQ.Checked"])
+
+    @property
+    def closed(self) -> str:
+        if self.of.missing:
+            return f"a statement in Lean needs a value for {listed(self.of.missing)}"
+        c = self.of.sheet
+        if c.wrong:
+            return f"{c.line}: {c.wrong}" if c.line else c.wrong
+        return next((why for x in self.of.claims if x.assumed and (why := self._false(c, x))), "")
 
     @property
     def _values(self) -> tuple[str, str] | None:
@@ -452,23 +473,27 @@ class CodeProof(Proved):
         number = "".join(f" {name}" for name in names)
         used = number + "".join(f" {h}" for h in theorem.reasons(names)) if theorem else ""
         proofs = [f"⟨{', '.join(name + used for name in SIZE)}⟩", *(s.name + used for s in more)]
+        return [
+            *self._spec(claims, given.split(" (h", maxsplit=1)[0]),
+            "",
+            "/-- **The code meets its specification.** -/",
+            f"theorem meets{given} : ∀ c ∈ spec{number}, {about}.Has c :=",
+            f"  {statement.members(proofs)}",
+        ]
+
+    def _spec(self, claims: Sequence[str], given: str = "") -> list[str]:
+        """The specification for Lean. If the numbers are given, Lean prints it."""
         out = [
             "",
             "/-- The specification. What is only assumed is not there. -/",
-            f"def spec{given.split(' (h', maxsplit=1)[0]} : List Promise := [{', '.join(['.size', *claims])}]",
+            f"def spec{given} : List Promise := [{', '.join(['.size', *claims])}]",
         ]
         if not self.of.missing:
             c = self.of.sheet
             texts = [f"⟦{c.n}, {c.k}⟧", *(str(x) for x in self.of.claims if not x.assumed)]
             says = ", ".join(map(statement.quoted, texts))
             out.append(f"#guard spec.map (·.text {c.n} {c.k}) = [{says}]")
-        return [
-            *out,
-            "",
-            "/-- **The code meets its specification.** -/",
-            f"theorem meets{given} : ∀ c ∈ spec{number}, {about}.Has c :=",
-            f"  {statement.members(proofs)}",
-        ]
+        return out
 
     # The text for people
 
