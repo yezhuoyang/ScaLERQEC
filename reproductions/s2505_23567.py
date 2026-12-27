@@ -150,7 +150,7 @@ def deep(rounds, d, p):
 
 
 class ObservableMatching:
-    """Matching for each observable alone, as in s2505_13599.py, where errors with more than two of
+    """Matching for each observable alone, as in arXiv:2505.13599, where errors with more than two of
     the detectors are left out. Here Stim divides them into parts, as in the program with which
     these circuits were decoded. This needs the circuit.
     """

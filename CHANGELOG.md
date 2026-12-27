@@ -78,6 +78,8 @@
 
 ### Repaired
 
+- The pictures of `diagnose` call a qubit "X check" or "Z check" by what it measures. Before, it was the order of the two qubits in its gates, which says nothing for CZ gates: there, all checks of a surface code were X checks.
+  And a data qubit whose errors are reported (`HERALDED_ERASE`) was shown as a check, and this noise as a readout. It is called "erasure" now.
 - On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
 - The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
 - Pictures of codes whose qubits have no coordinates: no qubit hides another one any more, such as the two checks of a face of a color code.
