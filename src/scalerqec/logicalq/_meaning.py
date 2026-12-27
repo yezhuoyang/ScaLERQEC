@@ -257,7 +257,7 @@ class Line(Node):
 
 @dataclass(frozen=True)
 class Fork(Node):
-    """An ``if``."""
+    """An ``if``: the lines `yes` if the condition is true, and else the lines `no`. `first` is as for a line."""
 
     text: str
     condition: Condition

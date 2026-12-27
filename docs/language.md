@@ -169,7 +169,7 @@ What commutes with P stays. Afterwards P is (−1)^m, so it can be added with th
 | H-rec | a program that calls itself |
 | H-repeat | any number of rounds of the same program |
 
-Decoders have rules of the same family. Each rule for programs is a theorem in [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean).
+Decoders have rules of the same family. Each rule for programs is a theorem. The table at the top of [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean) says which one.
 
 **What is printed is what Lean checks.** `teleport.proof.lean` is the text that Lean reads, and it has the same lines with the same rules. The printed proof is made from this text, and not from what the search for the proof has found. Before it is printed, Python reads the text for Lean, checks every line again with a second checker, and compares it with the program and with the specification. So a computer without Lean has checked the lines, too.
 
@@ -663,6 +663,9 @@ One proof is enough for every number of rounds. The rule is H-repeat: what every
 print(SurfaceRound(3).repeated)
 ```
 
+```text
+```
+
 It does not matter how one round was proved. What stands around the rounds is not in this proof: before and after them, all checks are measured without noise, and X̄ and Z̄ together with qubits that have no noise.
 
 So there are two ways to test a memory, and every page says with the same words which one was taken:
@@ -752,15 +755,15 @@ print(flip.goal)
 ```text
 ```
 
-A text in Lean stands behind this one and ends with `theorem proof : Goal := …`. If it begins with `by`, then this line is added.
+A text in Lean stands behind this one and ends with `theorem proof : Goal := …`. If it begins with `by`, then this line is added. In Lean, qubits and results have numbers, and `goal` shows them: here `b` is qubit 1 and `m` is result 1, so (−1)^m·Z(b) is `.is (.Z 1) 0b10`.
 
 ```python
 print(flip.prove("""
     by
       refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) ?_
       let lines : Derivation 2 :=
-        H_init (.is (.X 0) 0) 1 <| H_meas (.is (.X 0) 0) (.X 0 * .Z 1) <| H_pauli (.is (.Z 1) 1) (.back 0) (.X 1) .done
-      have right : On [] circuit (.X 0) (.is (.Z 1) 0) := .all (H_lines lines 0 (by decide +kernel) (by decide +kernel))
+        H_init (.is (.X 0) 0) 1 <| H_meas (.is (.X 0) 0) (.mul (.X 0) (.Z 1)) <| H_pauli (.is (.Z 1) 0b10) (.back 0) (.X 1) .done
+      have right : On [] circuit (.X 0) (.is (.Z 1) 0) := .all (H_lines lines (A' := .X 0) 0 (by decide +kernel) (by decide +kernel))
       simpa [spec] using (right : On [] program.circuit (program.before line1) (program.after line1))
     """).status)
 ```
@@ -781,7 +784,8 @@ There are two layers. LogicalQ is the upper one. It is translated to the Cliffor
 
 ```text
 file    ::=  (code | program)+
-code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] expr] "⟧" ("," promise)* "≔" family
+code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] expr] "⟧" ("," promise)* "≔" checks
+checks  ::=  family  |  type "∘" type  |  "⟨" "X:" matrix "," "Z:" matrix "⟩" ["where" name "=" matrix "," …]
 promise ::=  "X̄" "=" family  |  "Z̄" "=" family  |  ["assume"] (("distance" | "weight" | "degree") ("≤" | "≥" | "=") expr | "CSS")
 family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
 program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
@@ -805,7 +809,7 @@ expr    ::=  numbers with + − · / %, comparisons = ≠ ≤ ≥, bits with ∧
 | Sign | Keyboard | Sign | Keyboard | Sign | Keyboard |
 |---|---|---|---|---|---|
 | ↦ | `\|->` | 𝒬 | `Qubit` | ∧ | `and` |
-| ℤ | `Int` | × | `*` | | |
+| ℤ | `Int` | × | `*` | ∘ | `<o>` |
 | ⊨ | `\|=` | 𝔹 | `Bit` | ∨ | `or` |
 | ≔ | `:=` | ℕ | `Nat` | ¬ | `not` |
 | ← | `<-` | X̄, Ȳ, Z̄ | `Xbar`, `Ybar`, `Zbar` | ⊕ | `xor` |
