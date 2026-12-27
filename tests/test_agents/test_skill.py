@@ -87,6 +87,9 @@ def keys(x):
                 "operations",
                 "sections",
                 "decoders",
+                "counts",
+                "ends",
+                "mistakes",
             ):
                 yield from keys(value)
     elif isinstance(x, list):
@@ -100,7 +103,8 @@ def test_every_field_is_described(tmp_path):
         for text in re.findall(r"`([^`]+)`", cli.guide("fields"))
         for name in re.findall(r"\w+", text)
     } | {"format", "id"}
-    report, both = str(tmp_path / "a.json"), str(tmp_path / "b.json")
+    report, both, third = (str(tmp_path / name) for name in ("a.json", "b.json", "c.json"))
+    program = (Path(__file__).parent / "zero.txt").read_text(encoding="utf-8")
     ask = dict(rounds=3, noise="SD6", p=0.002, seconds=3)
     results = [
         tasks.ler("surface_code(3)", scales=[1, 0.5], below=0.1, postselect=[0], **ask),
@@ -109,7 +113,9 @@ def test_every_field_is_described(tmp_path):
             "surface_code(3)", save=report, page=str(tmp_path / "a.html"), postselect=[0], **ask
         ),
         tasks.report(report, what_if={"CX": 0.5}),
-        *(tasks.report(report, section=section) for section in tasks.SECTIONS),
+        tasks.ler(program, noise="SD6", p=0.01, seconds=3),
+        tasks.diagnose(program, noise="SD6", p=0.01, seconds=6, save=third),
+        *(tasks.report(file, section=x) for file in (report, third) for x in tasks.SECTIONS),
         tasks.compare([{"source": "surface_code(3)"}, {"noise": "SI1000"}], save=both, **ask),
         tasks.report(both),
         tasks.report(both, what_if={"CX": 2}),

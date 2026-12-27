@@ -21,13 +21,15 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `checks` | comparisons with other methods: `passed`, and `text` |
 | `warnings` | sentences about this circuit |
 | `experiment` | `source`, `rounds`, `common_readout`, `qubits` (all that have a gate, a reset or a measurement; some may be free while others are in use: `diagnose` also gives `qubits_at_once`), `detectors`, `observables`, `noise`, `decoder`, `decoder_reason`, `postselect` |
+| `program` | for a circuit with `IF` and `WHILE`: `counts`, the means of what it counts, and `ends`: which part of the shots ended by `fail`, with a `wrong` observable, by `discard`, or at the `limit` of a loop. `detectors` and `observables` are null, because they depend on the path |
 | `scales` | with `--scales`: `scale`, `ler`, `low`, `high` for each of them |
 | `below` | with `--below`: `limit`, and `holds`: true, false, or null if it is not decided |
 | `seconds`, `seed` | the time that it took, and the start of the random numbers |
 
 ## `scalerqec diagnose`: "scalerqec diagnosis summary 1"
 
-`ler`, `low`, `high`, `method`, `kept`, `checks`, `warnings`, `trust`, `experiment` and `seed` are as above, but `checks` are only texts; `experiment` also has `faults_per_shot`, how many faults a shot has on average.
+`ler`, `low`, `high`, `method`, `kept`, `checks`, `warnings`, `trust`, `experiment` and `seed` are as above, but `checks` are only texts; `experiment` also has `faults_per_shot`, how many faults a shot has on average, and for a circuit with `IF` and `WHILE` `decoding` (what was decoded) and
+`paths` (how many different ones were seen among ordinary shots and among failing ones).
 
 | Field | Meaning |
 |---|---|
@@ -39,6 +41,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `steps`, `qubits`, `blocks` | the first rows of these sections: `name` or `id`, and the numbers as in `budget`. Qubits also have a place `x`, `y` and a `role` |
 | `observables` | with several of them: in which part of the failures each is wrong |
 | `selection` | with post-selection: d ln(kept) / d ln(rate) for every kind of noise |
+| `lines`, `decisions`, `ways` | for a circuit with `IF` and `WHILE`, the first rows of these sections; `ends` and `mistakes` are complete |
 | `sample` | `failures` (failing shots), `effective` (so many independent ones they are worth; below 100 all numbers here are rough), `method`, `cores` (how many were taken apart), `seconds` |
 | `sections` | all sections of the file with their numbers of rows |
 | `report`, `page` | the files that were written |
@@ -54,7 +57,10 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `cells` | `qubit`, `round`, `in_cores` |
 | `detectors` | `id`, `coordinates`, `qubits`, `round`, `rate` (how often it fires), `in_failures` (how often in failing shots) |
 | `observables` | `observable`, `wrong` |
-| `sizes`, `selection` | `name`, `value` |
+| `sizes`, `selection`, `ends`, `mistakes` | `name`, `value` |
+| `lines` | `name` (the number of the line), and the numbers as in `budget` |
+| `decisions` | `name`, `text`, and pairs [all shots, failing shots]: `asked`, `yes` (how often in a shot), `some` (part of the shots with a yes), `turns` (parts of the shots that said yes 0, 1, 2, ... times); `ler` after a yes, or null if too few shots had one |
+| `ways` | `answers`: a list of [line, 0 or 1]; `share` in all and in failing shots; `ler` |
 | `smallest` | the faults of the smallest logical error that no detector notices: `text`, `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit |
 
 "scalerqec what if 1": `what_if` (the factors), `ler`, `factor` (against now), `rel_err` (of the factor), `kept`, `reliable`, `report`. For a comparison, `designs` has these fields

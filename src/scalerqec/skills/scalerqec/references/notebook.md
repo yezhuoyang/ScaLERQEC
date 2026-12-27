@@ -125,6 +125,22 @@ print("kept:", answer.kept)
 Always report the rate together with the part that is kept. `distill(p, "15-to-1", codes.surface_code(3), rounds=3)` is a factory by lattice surgery; it needs about a minute.
 A program with T gates has a rate but no diagnosis: `cultivate(p, (3,), "S")` has one.
 
+## Decisions in the circuit
+
+A function with `@dynamic` runs pieces of a circuit and uses the results in `if` and `while`. `logical_error_rate` and `diagnose` take it. The topic "dynamic" has the rules and more examples.
+
+```python
+from scalerqec import dynamic
+
+@dynamic(most=20)
+def bell(c):
+    while c("R 0 1 2\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nCX 0 2\nTICK\nCX 1 2\nTICK\nM 2"):   # again until the check gives 0
+        c.count("again")
+    c.fail(when=c("MPP[ideal] Z0*Z1"))
+
+print(logical_error_rate(bell, noise=SD6NoiseModel(0.001), seconds=5))
+```
+
 ## How the checks are measured
 
 ```python

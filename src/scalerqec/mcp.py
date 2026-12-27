@@ -48,6 +48,7 @@ The loop: check_circuit (is it the right experiment?) -> diagnose (what causes t
 the post-selection -> compare old and new -> repeat. Use logical_error_rate if only the number matters.
 
 - A source is the path of a .stim or .dem file, the text of a circuit, or an expression such as surface_code(5) with rounds=5. list_codes shows what there is.
+- A circuit can use its measurement results, with IF and WHILE: guide(topic="dynamic").
 - Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts. With SI1000 set common_readout=true for a code.
 - sweep says how large a code must be for a target, threshold below which noise larger codes help.
 - Two numbers whose intervals overlap are not a ranking. compare does the test and says whether a difference is proved.

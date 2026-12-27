@@ -57,6 +57,11 @@ SECTIONS = (
     "sizes",
     "smallest",
     "selection",
+    "lines",
+    "decisions",
+    "ways",
+    "ends",
+    "mistakes",
 )
 METHODS = (
     "exact",
@@ -72,7 +77,8 @@ METHODS = (
 
 SOURCE = (
     "a .stim or .dem file, - for a circuit from the standard input, or a code such as "
-    "surface_code(5) (see: scalerqec codes)"
+    "surface_code(5) (see: scalerqec codes). ler, diagnose and compare also take a circuit that "
+    "decides with IF and WHILE (see: scalerqec skill dynamic)"
 )
 EPILOG = """examples:
   scalerqec ler "surface_code(5)" --rounds 5 --noise SD6 --p 0.001

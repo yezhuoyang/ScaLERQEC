@@ -15,7 +15,8 @@ to this module. In Python, the functions of the package itself are the better ch
 **What an experiment is.** These arguments are the same everywhere:
 
 * source: the path of a .stim or .dem file, the text of a circuit, or a code, a circuit or a logical
-  program as an expression (see `scalerqec.expressions`).
+  program as an expression (see `scalerqec.expressions`). A circuit can decide with IF and WHILE on
+  its own results (see docs/dynamic.md): `ler`, `diagnose` and `compare` take it.
 * rounds, basis, common_readout: for a source that is a code. common_readout measures all ancillas
   together, in a time step in which no other qubit has a gate. Noise in which the readout takes
   long, such as SI1000, needs it.
@@ -46,7 +47,7 @@ from dataclasses import dataclass, field, replace
 from itertools import combinations
 from pathlib import Path
 from threading import Thread
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import stim
@@ -61,7 +62,7 @@ from .comparison import compare as _explained
 from .curves import Curves, per_round
 from .curves import sweep as _sweep
 from .decoding import SeparateXZ
-from .diagnosis import Change, Diagnosis, _reweighted, _short
+from .diagnosis import Change, Diagnosis, Report, _reweighted, _short
 from .equivalence import Verdict, protects, same_experiment
 from .expressions import (
     MODELS,
@@ -75,7 +76,7 @@ from .expressions import (
     read_noise,
     signature,
 )
-from .inputs import _duration, _read, experiment
+from .inputs import _duration, _program, _read, experiment
 from .logical import Program, cost
 from .missing import missing_detectors
 from .pages import Shown
@@ -88,6 +89,9 @@ from .rare.strata import TooLittleTime
 from .sampling import circuit_text, for_stim
 from .thresholds import Threshold
 from .thresholds import threshold as _threshold
+
+if TYPE_CHECKING:
+    from .feedback.program import Dynamic
 
 DECODERS = {
     "pymatching": "minimum-weight matching, the default if every error flips at most two detectors",
@@ -127,6 +131,12 @@ SECTIONS = {
     "sizes": "how many faults the failures need",
     "smallest": "the faults of the smallest logical error that no detector notices",
     "selection": "how the post-selection follows every kind of noise",
+    "lines": "for a program with IF and WHILE: its lines, those that matter most first",
+    "decisions": "for such a program: what it asks, and how often all shots and failing shots get "
+    "a yes",
+    "ways": "for such a program: the answers on the paths that failing shots take most often",
+    "ends": "for such a program: how failing shots end",
+    "mistakes": "for a program that asks a decoder: where the decoder was wrong in failing shots",
 }
 
 
@@ -134,11 +144,12 @@ SECTIONS = {
 class _Case:
     """An experiment as `logical_error_rate` wants it, and what is known about it."""
 
-    circuit: stim.Circuit | stim.DetectorErrorModel | str
+    circuit: stim.Circuit | stim.DetectorErrorModel | str | Dynamic
     options: dict[str, Any]  # noise, decoder and post-selection
     facts: dict[str, Any]
     code: CheckMatrices | None = None
     blocks: Mapping[str, list[int]] | None = None
+    decides: bool = False  # it is a program with IF or WHILE
 
     @property
     def rounds(self) -> int | None:
@@ -168,8 +179,9 @@ def _load(
     postselect: Iterable[int | str] | None = (),
     common_readout: bool = False,
     needs_noise: bool = True,
+    programs: bool = False,
 ) -> _Case:
-    """Reads the arguments that say what the experiment is."""
+    """Reads the arguments that say what the experiment is. `programs`: it may decide with IF."""
     if not isinstance(source, str) or not source.strip():
         raise ValueError(
             "say what to simulate: the path of a .stim or .dem file, the text of a circuit, or a "
@@ -182,7 +194,7 @@ def _load(
         )
     chosen = _decoder(decoder)
     here, name = os.path.isfile(source), source.strip()
-    code = blocks = None
+    code = blocks = program = None
     if (here and source.endswith(".py")) or (not here and is_expression(source)):
         circuit, rounds, what = read_circuit(
             Path(source).read_text(encoding="utf-8") if here else source,
@@ -196,7 +208,12 @@ def _load(
     else:
         if not here and "\n" not in name and name.lower().endswith((".stim", ".dem", ".py")):
             raise FileNotFoundError(f"there is no file {os.path.abspath(name)}")
-        circuit = _read(source)
+        if (program := _program(source, {})) is not None and not programs:
+            raise ValueError(
+                "this circuit decides with IF or WHILE, so it is a program with many circuits: ask "
+                "for its logical error rate, compare it, or diagnose it"
+            )
+        circuit = _read(source) if program is None else program
         if rounds is not None or basis is not None or common_readout:
             raise CompleteError(
                 "rounds, basis and common_readout are for a code, such as surface_code(5): a "
@@ -204,7 +221,7 @@ def _load(
             )
     model = None
     if noise is not None:
-        if not isinstance(circuit, stim.Circuit):
+        if program is None and not isinstance(circuit, stim.Circuit):
             raise ValueError(
                 "a noise model needs a circuit that Stim can read: an error model, or a circuit "
                 "with leakage or T gates, must bring its noise"
@@ -220,7 +237,14 @@ def _load(
     shown = os.path.abspath(source) if here else "a circuit as text"
     if not here and is_expression(name):
         shown = " ".join(name.split()) if len(name) < 200 else "a program"
-    if isinstance(circuit, str):  # Stim cannot read it
+    detectors: int | None
+    observables: int | None
+    if program is not None:
+        from .feedback.text import used_qubits as count
+
+        # the others are not the same on every path
+        qubits, detectors, observables = count(circuit_text(source)), None, None
+    elif isinstance(circuit, str):  # Stim cannot read it
         info = _engine.circuit_info(circuit)
         qubits, detectors, observables = (
             info[name] for name in ("qubits", "detectors", "observables")
@@ -239,7 +263,7 @@ def _load(
         "observables": observables,
     }
     options = {"noise": model, "decoder": chosen, "postselect": listed(postselect)}
-    return _Case(circuit, options, facts, code, blocks)
+    return _Case(circuit, options, facts, code, blocks, program is not None)
 
 
 def _told(answer: Answer, case: _Case) -> dict[str, Any]:
@@ -272,6 +296,11 @@ def _told(answer: Answer, case: _Case) -> dict[str, Any]:
             "postselect": _some(chosen),
         },
     }
+    if case.decides:
+        found = answer.details["program"]
+        said["program"] = {
+            name: {key: _short(x) for key, x in found[name].items()} for name in ("counts", "ends")
+        }
     return said
 
 
@@ -334,7 +363,9 @@ def ler(
     """
     if below is not None and not 0 < below < 1:
         raise ValueError(f"below must be a logical error rate between 0 and 1, not {below!r}")
-    case = _load(source, rounds, basis, noise, p, decoder, postselect, common_readout)
+    case = _load(
+        source, rounds, basis, noise, p, decoder, postselect, common_readout, programs=True
+    )
     answer = logical_error_rate(
         case.circuit,
         **case.options,
@@ -407,7 +438,9 @@ def diagnose(
     for name, kind in ((save, ".json"), (page, ".html")):
         if name is not None:
             _writable(name, kind)
-    case = _load(source, rounds, basis, noise, p, decoder, postselect, common_readout)
+    case = _load(
+        source, rounds, basis, noise, p, decoder, postselect, common_readout, programs=True
+    )
     found, warned = _diagnosed(case, seconds, workers, seed)
     full = _full(found, warned)
     files = _files(found, full, save, page)
@@ -425,7 +458,7 @@ def diagnose(
     }
 
 
-def _diagnosed(case: _Case, seconds: float, workers: int, seed: int) -> tuple[Diagnosis, list[str]]:
+def _diagnosed(case: _Case, seconds: float, workers: int, seed: int) -> tuple[Report, list[str]]:
     """A diagnosis, and the warnings on the way."""
     with warnings.catch_warnings(record=True) as heard:
         warnings.simplefilter("always", UserWarning)
@@ -447,12 +480,13 @@ def _said_by(heard: Iterable[warnings.WarningMessage]) -> list[str]:
 
 
 def _full(
-    found: Diagnosis, warned: Iterable[str], full: dict[str, Any] | None = None
+    found: Report, warned: Iterable[str], full: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """All details of a diagnosis, with the warnings and the order of the gates of every ancilla."""
     full = full or found.to_dict()
     full["ler"]["warnings"] = [*dict.fromkeys([*full["ler"]["warnings"], *warned])]
-    full["checks"] = _checks(found.places, full["qubits"])
+    if isinstance(found, Diagnosis):
+        full["checks"] = _checks(found.places, full["qubits"])
     return full
 
 
@@ -520,8 +554,12 @@ def _summary(full: Mapping[str, Any], file: str | None) -> dict[str, Any]:
     """The most important parts of a diagnosis, in a few kB."""
     patterns = [{**row, "examples": row["examples"][:1]} for row in _rows(full, "patterns")[:SHOWN]]
     tables = {
-        name: _rows(full, name)[:SHOWN] for name in ("steps", "qubits", "blocks") if full[name]
+        name: _rows(full, name)[:SHOWN]
+        for name in ("steps", "qubits", "blocks", "lines", "decisions", "ways")
+        if full.get(name)
     }
+    tables |= {name: full[name] for name in ("ends", "mistakes") if full.get(name)}
+    wrong = full.get("observables", [])
     more = {name: len(_rows(full, name)) for name in SECTIONS if full.get(name)}
     return {
         "format": "scalerqec diagnosis summary 1",
@@ -537,7 +575,7 @@ def _summary(full: Mapping[str, Any], file: str | None) -> dict[str, Any]:
         "sizes": full["sizes"],
         "patterns": patterns,
         **tables,
-        **({"observables": full["observables"]} if 1 < len(full["observables"]) <= 12 else {}),
+        **({"observables": wrong} if 1 < len(wrong) <= 12 else {}),
         **({"selection": full["selection"]} if full["selection"] else {}),
         "sections": more,
         "report": file,
@@ -556,7 +594,7 @@ def _rows(full: Mapping[str, Any], section: str) -> list[dict[str, Any]]:
             }
             for row in rows
         ]
-    if section in ("steps", "qubits", "couplers", "blocks", "checks"):
+    if section in ("steps", "qubits", "couplers", "blocks", "checks", "lines"):
         return sorted(rows, key=lambda row: -(row["power"] or 0))
     if section == "patterns":
         return [
@@ -661,7 +699,11 @@ def _opened(file: str) -> dict[str, Any]:
     """What `diagnose` or `compare` has saved."""
     try:
         full = json.loads(Path(file).read_text(encoding="utf-8"))
-        if full["format"] in ("scalerqec diagnosis 1", "scalerqec comparison 1"):
+        if full["format"] in (
+            "scalerqec diagnosis 1",
+            "scalerqec comparison 1",
+            "scalerqec program diagnosis 1",
+        ):
             return full
     except (ValueError, KeyError, TypeError):
         pass
@@ -777,6 +819,12 @@ def _changed(full: Mapping[str, Any], noise: Mapping[str, float]) -> Change:
         )
     if not all(isinstance(a, (int, float)) and 0 <= a < np.inf for a in noise.values()):
         raise ValueError("the factors for the noise must be numbers that are not negative")
+    if full["format"].startswith("scalerqec program"):  # every shot has passed other faults
+        from .feedback.diagnosis import ProgramDiagnosis
+
+        return ProgramDiagnosis.from_dict(full).what_if(
+            {name: noise.get(name, noise.get(ALL, 1.0)) for name in kinds}
+        )
     factor = np.array(data["mixtures"]) @ np.array(
         [float(noise.get(name, noise.get(ALL, 1.0))) for name in kinds]
     )
@@ -896,13 +944,19 @@ def compare(
     for name, own, v in zip(names, settings, variants):
         with _blaming(name):
             try:
-                cases.append(_load(**own))
+                cases.append(_load(**own, programs=True))
             except CompleteError:  # the rounds for all variants are for those that are codes
                 if any(v.get(key) for key in OF_CODES):
                     raise
-                cases.append(_load(**{key: x for key, x in own.items() if key not in OF_CODES}))
+                rest = {key: x for key, x in own.items() if key not in OF_CODES}
+                cases.append(_load(**rest, programs=True))
                 if own.get("common_readout"):
                     complete.append(name)
+    if why and any(c.decides for c in cases):
+        raise ValueError(
+            "why it is so can only be compared for circuits without IF and WHILE: diagnose each "
+            "of the programs"
+        )
     if per == "auto":
         alike = len({(c.rounds, c.facts["observables"]) for c in cases}) == 1
         per = "shot" if alike or not all(c.rounds for c in cases) else "observable"
@@ -1197,6 +1251,8 @@ def _notes(found: Sequence[_Variant], per: str) -> list[str]:
         )
     seen: dict[tuple, str] = {}
     for v in found:
+        if v.case.decides:
+            continue
         key = str(v.case.noisy()), str(v.case.options["decoder"]), v.case.options["postselect"]
         if key in seen:
             notes.append(

@@ -31,6 +31,7 @@ from ..language import clifford as layer
 from ..language.rules import _results, check
 from ..language.source import LanguageError, Node, Place
 from ..language.tables import Table
+from ..places import SILENT
 from .program import FEEDBACK, Dynamic, Stop
 
 DECODERS = {"matching": "pymatching", "correlated": "correlated", "bposd": "bposd"}
@@ -84,6 +85,21 @@ def from_text(
     FILES[file] += 1
     weakref.finalize(made, _forget, file)
     return made
+
+
+def used_qubits(program: str) -> int:
+    """How many qubits have a gate, a reset or a measurement somewhere in a program."""
+    found: set[int] = set()
+    for n in _nodes(layer.parse(program)):
+        if isinstance(n, layer.Operation) and n.name not in SILENT | {"TICK"}:
+            data = stim.gate_data(n.name)
+            if data.produces_measurements or not data.is_noisy_gate:
+                found |= {
+                    t.number
+                    for t in n.targets
+                    if isinstance(t, layer.Qubit) and isinstance(t.number, int)
+                }
+    return len(found)
 
 
 def _file(name: str, program: str | layer.Program) -> str:
