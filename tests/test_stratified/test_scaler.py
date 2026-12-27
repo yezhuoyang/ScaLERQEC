@@ -50,6 +50,7 @@ from scalerqec.Stratified import (
 from scalerqec.Stratified.figures import draw_scurve
 from scalerqec.Stratified.fitting import Strata, mean_of, sample_strata
 from scalerqec.Stratified.scurve import ScurveModel
+from tests.fair import covers
 
 from ..test_rare.small import Quiet, burst, coin_toss, exclusive, repetition, surface
 from .scurves import CASES
@@ -206,7 +207,7 @@ def test_every_kind_of_noise(clock, no_exact_answers):
             )
             found[name, seed] = (
                 z(scaler.estimate, truth),
-                scaler.estimate.low <= truth <= scaler.estimate.high,
+                covers(scaler.estimate, truth),
             )
     deviation, inside = np.array(list(found.values())).T
     assert (
@@ -350,7 +351,7 @@ def test_circuits_that_never_fail_or_only_guess(clock, capsys):
     assert scaler.calculate_LER_from_file(CODES / "surface/surface3", 0.3) == pytest.approx(
         0.5, abs=0.05
     )
-    assert scaler.estimate.low < 0.5 < scaler.estimate.high
+    assert covers(scaler.estimate, 0.5)
 
 
 def test_no_time_for_strata(clock, no_exact_answers, capsys):
@@ -501,10 +502,7 @@ def test_what_a_result_is_worth_is_said(clock, no_exact_answers, capsys):
     ):
         scaler = Scaler(time_budget=budget, seed=1)
         scaler.calculate_LER_from_file(circuit)
-        assert (
-            scaler.estimate.low < truth < scaler.estimate.high
-            and scaler.estimate.high > 3 * scaler.estimate.low
-        )
+        assert covers(scaler.estimate, truth) and scaler.estimate.high > 3 * scaler.estimate.low
         assert re.match(
             r"LER = \d\.\d+e[-+]\d\d, 95 % interval \[(0|\d\.\d+e[-+]\d\d), \d\.\d+e[-+]\d\d\]\n  warning: "
             + warning,
@@ -893,7 +891,7 @@ def test_a_curve_if_all_failing_strata_are_frequent():
     assert (
         scaler._start() == 2
         and scaler.get_model().is_fitted
-        and scaler.extrapolation.low < scaler.estimate.ler < scaler.extrapolation.high
+        and covers(scaler.extrapolation, scaler.estimate.ler)
     )
 
 
@@ -932,7 +930,7 @@ def test_where_failures_begin_is_not_guessed(clock, no_exact_answers, monkeypatc
             scaler._onsets,
         )
         assert " are possible), sweet spot" in capsys.readouterr().out
-        assert scaler.extrapolation.low < truth.ler(1) < scaler.extrapolation.high
+        assert covers(scaler.extrapolation, truth.ler(1))
         profile, right = scaler.get_profile().curve(scale=[1, 0.5]), [truth.ler(1), truth.ler(0.5)]
         assert (profile.low < right).all() and (profile.high > right).all()
     assert max(found) > 3
@@ -947,7 +945,7 @@ def test_an_extrapolation_that_is_wrong_is_called_so(clock, capsys, monkeypatch)
     ler = scaler.calculate_LER_from_file(repetition(5, 3, 1e-3))
     assert (
         scaler.estimate.method == "exact"
-        and scaler.extrapolation.low < ler < scaler.extrapolation.high
+        and covers(scaler.extrapolation, ler)
         and scaler.extrapolation.ler == pytest.approx(ler, rel=0.1)
         and "NOT" not in capsys.readouterr().out
     )
@@ -1441,7 +1439,7 @@ def test_a_profile_without_a_ladder(clock, monkeypatch):
     profile = Scaler(time_budget=10, seed=1).profile_from_file(PLAIN, decoder_reference_p=2e-3)
     assert tried == ["ladder", "stratified"] and profile.metadata["method"] == "stratified"
     curve = profile.curve(2e-3)
-    assert curve.low < Exact(Experiment(SIDNoiseModel(2e-3).apply(PLAIN))).ler() < curve.high
+    assert covers(curve, Exact(Experiment(SIDNoiseModel(2e-3).apply(PLAIN))).ler())
 
 
 def test_a_profile_needs_time(clock, monkeypatch):

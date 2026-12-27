@@ -23,6 +23,7 @@ from scalerqec.QEC.magic import MGDDistillation
 from scalerqec.rare import importance, ladder, monte_carlo, splitting, stratified
 from scalerqec.rare.strata import Run
 from scalerqec.sampling import unpack
+from tests.fair import covers
 
 from ..test_rare.small import Lookup
 from .small import near_clifford_law, rates, scaled
@@ -69,7 +70,7 @@ def test_factory_by_rare_event_methods(method, shots, close):
     result = method(e, shots=shots, seed=2)
     truth = closed_form(1e-3)[1]
     agrees(result, truth)
-    assert result.low <= truth <= result.high and abs(result.ler / truth - 1) < close
+    assert covers(result, truth) and abs(result.ler / truth - 1) < close
     if method is stratified:
         agrees(
             stratified(e, shots=1_000_000, scales=(1.0, 0.1), seed=3).at(0.1),
@@ -266,7 +267,7 @@ def test_failures_without_any_fault():
     # At a thousandth of the noise, nothing else is left. The upper limits must know that.
     for method in (stratified, ladder):
         result = method(e, shots=100_000, scales=(1.0, 1e-3), seed=7).at(1e-3)
-        assert result.low <= truth <= result.high * 1.01
+        assert covers(result, truth)
 
 
 def test_rare_failures_without_any_fault(monkeypatch):

@@ -18,6 +18,7 @@ from scalerqec import NoiseModel, Program, SD6NoiseModel, auto, codes, distill, 
 from scalerqec.rare import Elimination, Exact, Experiment, exact, monte_carlo, orders
 from scalerqec.rare.orders import good_order
 from scalerqec.rare.strata import TooLittleTime
+from tests.fair import covers
 
 from .small import Quiet, RandomCase, coin_toss, repetition, surface
 
@@ -139,7 +140,7 @@ def test_many_rounds_do_not_need_more_memory():
         assert referee.seconds < 5
     assert widths[10] == widths[100] < 12
     sampled = monte_carlo(experiment, shots=200_000, seed=1)
-    assert sampled.low < referee.ler() < sampled.high
+    assert covers(sampled, referee.ler())
     assert referee.acceptance() == pytest.approx(monte_carlo_kept(experiment), abs=0.005)
 
 

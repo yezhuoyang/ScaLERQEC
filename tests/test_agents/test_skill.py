@@ -36,7 +36,7 @@ def test_all_examples_run(file, tmp_path, monkeypatch, capsys):
                 assert code == 0, (line, capsys.readouterr())
             else:
                 assert not words or words[0] in ("pip", "claude", "codex"), line
-    assert commands or file.stem == "fields"
+    assert commands or file.stem in ("fields", "notebook")
 
 
 def test_the_front_matter_is_what_agents_need():

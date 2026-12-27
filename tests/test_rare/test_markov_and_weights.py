@@ -21,6 +21,7 @@ from scalerqec.rare import (
 )
 from scalerqec.rare.estimate import poisson_weights
 from scalerqec.rare.strata import TooLittleTime
+from tests.fair import covers
 
 from .small import (
     ORDER,
@@ -442,7 +443,7 @@ def test_splitting_tells_what_failures_of_fewer_faults_could_add(monkeypatch):
         assert f"({fewest} or more)" in said and float(re.search(r"up to (\S+),", said)[1]) > 1e-16
         assert result.high < 1e-30 if fewest == 13 else result.high > 1e-22
     result = splitting(experiment, shots=1_000_000, seed=2)
-    assert result.low <= 1e-21 <= result.high and result.ler == pytest.approx(1e-21, rel=0.6)
+    assert covers(result, 1e-21) and result.ler == pytest.approx(1e-21, rel=0.6)
 
 
 def test_what_one_more_list_could_add():
@@ -515,7 +516,7 @@ def test_splitting_when_a_seed_decides_more_than_coins():
     assert (
         low.ler == pytest.approx(exact.ler(0.03), rel=0.3)
         and low.std_err < 0.1 * low.ler
-        and low.low < exact.ler(0.03) < low.high
+        and covers(low, exact.ler(0.03))
     )
     assert result.details["fewest faults"] == 3 and not result.warnings
     (said,) = low.warnings
@@ -608,7 +609,7 @@ def test_failures_without_any_fault_get_a_weight():
         Quiet(),
     )
     result = importance(experiment, shots=20_000)
-    assert result.low <= 0.9 <= result.high and result.rel_err < 0.05
+    assert covers(result, 0.9) and result.rel_err < 0.05
 
 
 def test_too_little_time_or_too_few_failures_are_refused():
@@ -630,7 +631,7 @@ def test_methods_use_their_time_and_keep_to_it(method, monkeypatch):
     # nobody reaches the last precision in this time
     for limit, rel_err in ((30, None), (60, None), (30, 1e-5)):
         result, used = computer.seconds(method, seconds=limit, rel_err=rel_err)
-        assert 0.7 * limit < used < 1.1 * limit and result.low < 7.542e-5 < result.high
+        assert 0.7 * limit < used < 1.1 * limit and covers(result, 7.542e-5)
 
 
 def test_refusals_tell_the_time_that_is_needed(monkeypatch):
@@ -661,7 +662,7 @@ def test_the_ladder_keeps_to_its_time_if_most_shots_are_discarded(monkeypatch):
     for limit in (3, 30, 90):
         result, used = computer.seconds(ladder, seconds=limit)
         assert used < 1.1 * limit and (
-            limit < 30 and isinstance(result, TooLittleTime) or result.low < exact < result.high
+            limit < 30 and isinstance(result, TooLittleTime) or covers(result, exact)
         )
 
 
@@ -813,7 +814,7 @@ def test_splitting_with_little_time_or_a_precision(monkeypatch):
         min(x.details["families"] for x in short) >= 8
         and max(x.details["lists"] for x in short) < 16 <= enough.details["lists"]
     )
-    assert sum(x.low < exact < x.high for x in short) >= 8 and enough.low < exact < enough.high
+    assert sum(x.low < exact < x.high for x in short) >= 8 and covers(enough, exact)
     # so that the first families are not enough
     monkeypatch.setattr(splitting_module, "LISTS", (8, 8))
     for rel_err in (0.2, 0.05):
@@ -821,7 +822,7 @@ def test_splitting_with_little_time_or_a_precision(monkeypatch):
         assert (
             0.4 * rel_err < result.rel_err < 1.1 * rel_err
             and not result.warnings
-            and result.low < exact < result.high
+            and covers(result, exact)
         )
     assert result.details["families"] > 50
     result = splitting(computer.experiment, rel_err=0.01, shots=100_000)
@@ -881,9 +882,7 @@ def test_the_computer_becomes_slow(delay, families, monkeypatch):
     monkeypatch.setattr(computer.experiment, "map", slow)
     computer.patience = 1000
     result, used = computer.seconds(splitting, seconds=20)
-    assert (
-        families[0] <= result.details["families"] < families[1] and result.low < exact < result.high
-    )
+    assert families[0] <= result.details["families"] < families[1] and covers(result, exact)
     assert used < 22 + 11 * delay
 
 
@@ -947,7 +946,7 @@ def test_weights_whose_squares_vanish():
     experiment = Experiment(repetition(3, 2, 1e-90))
     try:
         result = importance(experiment, shots=20_000)
-        assert result.low < Exact(experiment).ler() < result.high
+        assert covers(result, Exact(experiment).ler())
     except ValueError as error:
         assert "effective failures" in str(error)
 

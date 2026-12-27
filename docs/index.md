@@ -32,7 +32,7 @@ result.diagnose()     # why it fails: an interactive page in a notebook
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Thirteen short notebooks with pictures, from one surface code to a magic state factory.
+Fourteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
@@ -57,6 +57,12 @@ What works at which size, how long it takes, and what sets the limits.
 :link: logical
 :link-type: doc
 Lattice surgery, transversal gates and factories, and a check that the circuit does what the program says.
+:::
+
+:::{grid-item-card} Ask your own AI agent
+:link: notebook_agent
+:link-type: doc
+Type a wish in your notebook. Your Claude Code or Codex writes the cells, runs them, and explains the results.
 :::
 
 :::{grid-item-card} For AI agents
@@ -115,6 +121,7 @@ qstabir_noise_and_schemes
 :caption: Understand and improve
 
 diagnosis
+notebook_agent
 agents
 ```
 

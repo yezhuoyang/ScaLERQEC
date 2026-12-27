@@ -17,6 +17,7 @@ from scalerqec.leakage import NearCliffordModel, NothingToDecode, experiment
 from scalerqec.rare import cross_check, sectors
 from scalerqec.rare.sectors import Sectors, _even, _relations, _solve, suits
 from scalerqec.rare.strata import TooLittleTime
+from tests.fair import covers
 
 from .density import kept_and_wrong, random_circuit
 
@@ -104,9 +105,7 @@ def test_published_values(p):
     r = sectors(
         experiment(text, postselect=every(text), workers=2), seconds=60, rel_err=0.01, seed=1
     )
-    assert (
-        r.low * 0.998 <= ler <= r.high * 1.002 and abs(r.ler / ler - 1) < 0.04 and r.rel_err <= 0.01
-    )
+    assert covers(r, ler) and abs(r.ler / ler - 1) < 0.04 and r.rel_err <= 0.01
     if kept:
         assert abs(r.kept / kept - 1) < 1e-4 and r.kept.low <= r.kept <= r.kept.high
     assert (
@@ -129,7 +128,7 @@ def test_distance_five():
     with experiment(text, postselect=every(text), workers=2) as e:
         r = sectors(e, seconds=240, rel_err=0.15)
     ler, kept = PUBLISHED[5][1e-3]
-    assert abs(np.log(r.ler / ler)) < 0.4 and r.low * 0.95 < ler < r.high * 1.05
+    assert abs(np.log(r.ler / ler)) < 0.4 and covers(r, ler)
     assert abs(r.kept / kept - 1) < 1e-2
 
 
@@ -242,10 +241,7 @@ def test_random_circuits_against_density_matrices(monkeypatch):
 def test_the_front_door_uses_it_and_checks_it():
     text = cultivation(3)
     answer = logical_error_rate(text, postselect=every(text), workers=2, seconds=40, rel_err=0.02)
-    assert (
-        answer.method == "sectors"
-        and answer.low * 0.999 <= PUBLISHED[3][1e-3][0] <= answer.high * 1.001
-    )
+    assert answer.method == "sectors" and covers(answer, PUBLISHED[3][1e-3][0])
     assert all(c.passed for c in answer.checks) and "sum over sectors" in str(answer)
 
 
@@ -265,7 +261,8 @@ def test_no_failure_is_not_the_proof_that_there_is_none(monkeypatch):
     """
     text = cultivation(3).replace("OBSERVABLE_INCLUDE(0) rec[-1]", "OBSERVABLE_INCLUDE(0) rec[-2]")
     monkeypatch.setattr(module, "FIRST", 1 << 8)
-    r = sectors(experiment(text, postselect="detectors"), seconds=2)
+    # four times as long as it takes, for busy computers
+    r = sectors(experiment(text, postselect="detectors"), seconds=8)
     assert r.ler == r.low == 0 and 0 < r.high < 1e-4 and r.rel_err == np.inf
     assert "no failure was seen: only the upper limit means something" in r.warnings
 

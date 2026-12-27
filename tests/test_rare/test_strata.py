@@ -34,6 +34,7 @@ from scalerqec.rare.strata import (
     shrunk,
     unmeasured,
 )
+from tests.fair import covers
 
 from .small import (
     ORDER,
@@ -124,7 +125,7 @@ def test_the_ladder_reaches_the_precision_that_was_asked_for(monkeypatch):
             0.1 < result.rel_err < 0.28
             and "failures with fewer faults than those that were met (4 or more)"
             in result.warnings[0]
-            and result.low < Exact(experiment).ler(scale) < result.high
+            and covers(result, Exact(experiment).ler(scale))
         )
 
 
@@ -173,10 +174,7 @@ def test_the_ladder_tells_what_failures_of_fewer_faults_could_add():
     right, lost, truth = 0, 0, factorial(7) / 25**7
     for seed in range(12):
         result = ladder(experiment, shots=30_000, seed=seed)
-        right += (
-            result.low <= 1e-21 <= result.high
-            and result.strata[7].low <= truth <= result.strata[7].high
-        )
+        right += covers(result, 1e-21) and covers(result.strata[7], truth)
         lost += result.rel_err > 0.8
         (said,) = (w for w in result.warnings if "nothing excludes" in w)
         assert (
@@ -187,7 +185,7 @@ def test_the_ladder_tells_what_failures_of_fewer_faults_could_add():
         assert float(re.search(r"up to (\S+),", said)[1]) > 1e3 * result.high
     assert right >= 11 and lost > 1
     result = ladder(experiment, shots=300_000)
-    assert result.low <= 1e-21 <= result.high and result.ler == pytest.approx(1e-21, rel=0.5)
+    assert covers(result, 1e-21) and result.ler == pytest.approx(1e-21, rel=0.5)
 
 
 @pytest.mark.parametrize(
@@ -306,9 +304,7 @@ def test_the_ladder_does_not_lose_its_way_if_shots_are_discarded():
     for seed in range(runs):
         result = ladder(experiment, shots=100_000, scales=(1.0, 0.1), seed=seed)
         ratios.append([result.at(s).ler / truth for s, truth in zip((1.0, 0.1), exact)])
-        inside += sum(
-            result.at(s).low < truth < result.at(s).high for s, truth in zip((1.0, 0.1), exact)
-        )
+        inside += sum(covers(result.at(s), truth) for s, truth in zip((1.0, 0.1), exact))
         assert result.rel_err < 0.3
     assert (
         inside >= 2 * runs - 2
@@ -320,7 +316,12 @@ def test_the_ladder_does_not_lose_its_way_if_shots_are_discarded():
 def test_ladder_reaches_rates_that_no_direct_sampling_can():
     experiment = Experiment(repetition(9, 1, 1e-3))
     result, exact = ladder(experiment, shots=150_000, seed=2), Exact(experiment).ler()
-    assert exact < 1e-10 and result.low < exact < result.high < 2 * exact and result.rel_err < 0.15
+    assert (
+        exact < 1e-10
+        and covers(result, exact)
+        and result.high < 2 * exact
+        and result.rel_err < 0.15
+    )
     assert all(s.f == 0 for s in result.strata if s.n < 5)  # matching corrects four faults
 
 
@@ -367,7 +368,7 @@ def test_precision(method):
     assert (
         0.002 < result.rel_err < 0.03
         and result.shots < 150_000
-        and result.low < Exact(experiment).ler() < result.high
+        and covers(result, Exact(experiment).ler())
     )
 
 
@@ -688,7 +689,8 @@ def test_the_interval_knows_whether_failures_need_rare_faults(method, monkeypatc
     experiment = Experiment(faulty_checks(3, 8, 1e-4, 1e-2))
     result = method(experiment, shots=60_000 if method is ladder else 200_000)
     assert (
-        result.low < Exact(experiment).ler() < result.high < 5 * result.ler
+        covers(result, Exact(experiment).ler())
+        and result.high < 5 * result.ler
         and answers
         and np.mean(answers) > 0.7
     )
@@ -1212,10 +1214,7 @@ def test_lengths_that_do_not_matter_take_few_lists(scales, monkeypatch):
     assert poisson_weights(experiment.total_rate, top)[rough] @ f[rough] < 1e-3 * exact.ler()
     assert all(s.f == pytest.approx(f[s.n], rel=0.3) for s in result.strata)
     for scale in scales:
-        assert (
-            result.at(scale).low < exact.ler(scale) < result.at(scale).high
-            and result.at(scale).rel_err < 0.03
-        )
+        assert covers(result.at(scale), exact.ler(scale)) and result.at(scale).rel_err < 0.03
 
 
 @pytest.mark.parametrize(

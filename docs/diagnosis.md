@@ -95,8 +95,11 @@ result.changes                  # the strengths of the noise at which another de
 ```
 
 What is given to `compare` holds for all designs; a dictionary holds for one. `per={"A": 5, "B": 7}` divides the shots into rounds, logical qubits or whatever is the fair unit. If two designs
-cannot be told apart, the first finding says so. If they can, the next one names the noise that comes with most of the additional failures: the kind whose part of the logical error rate, share ×
+cannot be told apart, the first finding says so, and `result.clear` is false. If they can, the next one names the noise that comes with most of the additional failures: the kind whose part of the logical error rate, share ×
 LER, differs most. The powers would not tell this, because a better code often follows every noise more steeply.
+
+Without `decoder=`, ScaLERQEC chooses the decoder for each circuit, see [automatic.md](automatic.md#which-decoder). If the designs get different ones, a finding says so: then a part of the difference may
+come from the decoders. Name one decoder for all to compare only the circuits.
 
 ## Curves and the size for a target
 
@@ -147,7 +150,7 @@ ScaLERQEC that wrote it.
 
 ### `"format": "scalerqec comparison 1"`
 
-`text`, the summary; `findings`; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
+`text`, the summary; `clear`, whether the best design is better than the next one by more than chance; `findings`; `kinds` of noise; `changes`, a list with `noise`, `factor` and the `best` design from this strength on; and `designs`, the best first, each with `name`, `per`, `ler` (value, low and high in the
 unit of the comparison) and its whole `diagnosis`.
 
 ### `"format": "scalerqec curves 1"`

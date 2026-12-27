@@ -16,6 +16,7 @@ from scalerqec.QEC.ldpc import bicycle_code
 from scalerqec.rare import Exact, Experiment, ansatz, min_weight
 from scalerqec.rare.ansatz import FORMS, Fit, fit
 from scalerqec.rare.strata import Run
+from tests.fair import covers
 
 from .small import Quiet, SlowComputer, generated, repetition, surface
 
@@ -78,9 +79,7 @@ def test_the_result_and_the_published_forms():
         and result.spectrum is None
     )
     # from the other methods
-    assert (
-        result.low < 1.32e-4 < result.high and result.at(0.1).low < 1.358e-7 < result.at(0.1).high
-    )
+    assert covers(result, 1.32e-4) and covers(result.at(0.1), 1.358e-7)
     assert result.details["forms"]["onset"] == [
         (scale, *[getattr(result.at(scale), x) for x in ("ler", "low", "high")])
         for scale in (1.0, 0.1)
@@ -113,9 +112,7 @@ def test_the_curve_is_right_about_strata_that_it_does_not_see(circuit, truth, ha
     onset. For a bicycle code it gave 0.05 times the truth, with an interval of 8 %.)
     """
     result = ansatz(Experiment(circuit()), shots=100_000, scales=(1.0, 0.1), seed=2)
-    assert all(
-        result.at(scale).low < x < result.at(scale).high for scale, x in zip((1.0, 0.1), truth)
-    )
+    assert all(covers(result.at(scale), x) for scale, x in zip((1.0, 0.1), truth))
     assert 0.5 < result.ler / truth[0] < 2 and result.high < 4 * result.low
     assert all("this is an extrapolation" in result.at(scale).warnings[0] for scale in (1.0, 0.1))
     assert result.details["onset"] == (half or result.details["onset"]) and bool(
@@ -142,7 +139,7 @@ def test_the_first_strata_of_codes_with_few_shortest_chains(circuit):
     truth = min_weight(experiment, shots=20_000, scales=scales, seed=1)
     for scale in scales:
         here, right = result.at(scale), truth.at(scale).ler
-        assert here.low < right < here.high and 0.4 < here.ler / right < 2.5
+        assert covers(here, right) and 0.4 < here.ler / right < 2.5
     assert not any("were not counted" in w for w in result.warnings)
 
 
@@ -165,7 +162,11 @@ def test_failures_before_the_curve_begins():
     result, exact = ansatz(experiment, shots=100_000, scales=(1.0, 0.1), seed=1), Exact(experiment)
     assert result.details["onset"] == 2 and result.strata[0].n == 1 and result.strata[0].f > 0
     for at, truth in ((result.at(s), exact.ler(s)) for s in (1.0, 0.1)):
-        assert at.low < truth < at.high < 1.2 * at.ler and at.ler == pytest.approx(truth, rel=0.05)
+        assert (
+            covers(at, truth)
+            and at.high < 1.2 * at.ler
+            and at.ler == pytest.approx(truth, rel=0.05)
+        )
 
 
 def test_pairs_of_faults_that_correlated_matching_gets_wrong():
@@ -179,7 +180,7 @@ def test_pairs_of_faults_that_correlated_matching_gets_wrong():
     # `ladder`, within 2, 10 and 20 %
     for scale, truth in ((1.0, 3.38e-4), (0.1, 6.48e-7), (0.01, 3.88e-9)):
         here = result.at(scale)
-        assert here.low < truth < here.high
+        assert covers(here, truth)
         assert "Failures of 2 faults were not looked for" in here.warnings[0]
         assert "all numbers of faults that matter" not in here.warnings[0]
 
@@ -212,10 +213,7 @@ def test_a_rare_fault_does_not_tell_where_the_curve_begins():
             else "fitted to 4 faults and more. Failures of 2 to 3 faults were not looked for"
         ) in result.warnings[0]
         # `ladder`
-        assert (
-            result.low < 1.87e-5 < result.high
-            and result.at(0.1).low < 1.017e-7 < result.at(0.1).high
-        )
+        assert covers(result, 1.87e-5) and covers(result.at(0.1), 1.017e-7)
 
 
 def test_a_code_that_leaks():
@@ -237,7 +235,11 @@ def test_a_code_that_leaks():
     )
     # `stratified`, 0.3 %
     for at, truth in ((result.at(1.0), 1.523e-3), (result.at(0.3), 2.699e-4)):
-        assert at.low < truth < at.high < 1.2 * at.ler and at.ler == pytest.approx(truth, rel=0.08)
+        assert (
+            covers(at, truth)
+            and at.high < 1.2 * at.ler
+            and at.ler == pytest.approx(truth, rel=0.08)
+        )
 
 
 def test_most_of_the_time_goes_into_the_final_shots(monkeypatch):
@@ -286,7 +288,7 @@ def test_a_decoder_that_fails_without_any_help():
     )
     row = 10 * p**3 * (1 - p) ** 2 + 5 * p**4 * (1 - p) + p**5
     result = ansatz(Experiment(circuit, ThreeOfFive()), shots=20_000, seed=1)
-    assert result.low <= 1 - (1 - row) ** 9 <= result.high
+    assert covers(result, 1 - (1 - row) ** 9)
 
 
 def test_what_the_ansatz_refuses():
@@ -324,7 +326,7 @@ def test_the_curve_of_a_small_code():
     result, exact = ansatz(experiment, shots=60_000, scales=(1.0, 0.1), seed=3), Exact(experiment)
     for scale in (1.0, 0.1):
         here, truth = result.at(scale), exact.ler(scale)
-        assert here.low < truth < here.high and here.ler == pytest.approx(truth, rel=0.06)
+        assert covers(here, truth) and here.ler == pytest.approx(truth, rel=0.06)
         assert not any("does not describe the data" in warning for warning in here.warnings)
 
 

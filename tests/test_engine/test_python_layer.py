@@ -36,6 +36,7 @@ from scalerqec.rare import (
 )
 from scalerqec.rare.chains import chains_of
 from scalerqec.sampling import CompiledDetectorSampler, FaultModel, circuit_text, unpack
+from tests.fair import covers
 
 LAYOUT = ("prepend_observables", "append_observables", "separate_observables", "bit_packed")
 OPTIONS = [dict(zip(LAYOUT, chosen)) for chosen in itertools.product((False, True), repeat=4)]
@@ -726,7 +727,7 @@ def test_a_decoder_that_guesses_is_refused():
         0.9 * ler(0) + 0.1 * ler(1),
         monte_carlo(Experiment(c, Decoder(c, GivesUp, remember=False)), shots=1_000_000),
     )
-    assert alone.low < truth < alone.high
+    assert covers(alone, truth)
     decoder = Decoder(c, remember=True)
     decoder.forget()
     # also in the processes that get it

@@ -9,6 +9,7 @@ import pytest
 
 from scalerqec.rare import Exact, Experiment, cross_check, monte_carlo
 from scalerqec.rare.cross_check import METHODS
+from tests.fair import covers
 
 from .small import Quiet, repetition
 
@@ -129,7 +130,7 @@ def test_a_slow_decoder_keeps_the_time_limit_and_gets_enough_work(
     now, calls = 0.0, 0
     result = monte_carlo(experiment, seconds=seconds)
     assert seconds <= now < 1.05 * seconds + 1.5 * each + 2 * call and least <= result.decodes
-    assert result.low <= Exact(experiment).ler() <= result.high
+    assert covers(result, Exact(experiment).ler())
 
 
 @pytest.mark.parametrize("seconds, first", [(0.5, 0.0), (5.0, 0.0), (5.0, 2.0)])
@@ -161,7 +162,8 @@ def test_every_shot_fails():
     )
     assert (
         result.details["stopped_at"] == 3
-        and result.low < 0.99 < result.high == 1
+        and covers(result, 0.99)
+        and result.high == 1
         and result.std_err > 0
     )
 
