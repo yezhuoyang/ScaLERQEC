@@ -22,7 +22,9 @@
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
+  `model.on(circuit).outcomes` is the exact law of the detectors and observables, as a table with a proof that starts from Born's rule.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
+- `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
 

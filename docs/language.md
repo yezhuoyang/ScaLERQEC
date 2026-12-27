@@ -651,7 +651,7 @@ To be trusted, because it is only tested:
 
 ## With and without Lean
 
-**With Lean.** If you run ScaLERQEC from a checkout, and have called `lake build LogicalQ` in `verified/prob`, Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. `proof.check()` asks Lean again, and believes no record.
+**With Lean.** If you run ScaLERQEC from a checkout, and have called `lake build LogicalQ` in `verified/prob`, Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. `proof.check()` asks Lean again, and believes no record. Most of the 20 seconds are for loading the rules, so several proofs together are much faster: `check_all(p.proof for p in programs)`, from `scalerqec.language`.
 
 **Without Lean.** The package has records for the programs on this page and in the [tutorial](../tutorials/basics/16_programs_with_proofs.ipynb), for Surface(d) and XZZX(d) up to d = 9, for Toric(d) and Planar(d) up to d = 7, and for Iceberg(m) up to m = 5. Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.
 For all other texts the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`.

@@ -7,10 +7,11 @@ import random
 import pytest
 import stim
 
+from scalerqec.language import check_all
 from scalerqec.language.expressions import Number
 from scalerqec.logicalq import noise
 from scalerqec.logicalq._lean import RULES
-from scalerqec.logicalq._noise_outcomes import Outcomes, Share
+from scalerqec.logicalq._noise_outcomes import Fault, Outcomes, Share
 from scalerqec.logicalq._noise_rules import number
 
 from .noises import NOISES
@@ -164,23 +165,52 @@ def test_what_has_no_table_yet(circuit, why):
     assert not made.proof.gap
 
 
-@pytest.mark.skipif(RULES.find() is None, reason="Lean is not here")
-@pytest.mark.parametrize(("name", "circuit"), [("Every", EVERY_LINE), ("EM3", PAIRS)])
-def test_lean_proves_the_law(name, circuit, monkeypatch, tmp_path):
-    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
-    made = noise(MODELS[name]).on(stim.Circuit(circuit))
-    status = str(made.outcomes.proof.status)
-    assert status.startswith("✓ proved for every p"), status
+def wrong_rows() -> dict[str, list[Fault]]:
+    """Changes of the table of EVERY_LINE that make it wrong."""
+    rows = noise(EVERY_CHANNEL).on(stim.Circuit(EVERY_LINE)).outcomes.rows
+    k = next(k for k, r in enumerate(rows) if len(r.sets) > 2)
+    (v, p), *others = rows[k].sets
+    changed = {
+        "another set": ((v ^ 1, p), *others),
+        "another rate": ((v, Share(p.of, p.parts + 1)), *others),
+        "one error is missing": tuple(others),
+    }
+    return {
+        **{
+            why: [*rows[:k], rows[k]._replace(sets=s), *rows[k + 1 :]] for why, s in changed.items()
+        },
+        "one row is missing": [*rows[:k], *rows[k + 1 :]],
+        "one row too many": [*rows, rows[k]],
+    }
 
 
 @pytest.mark.skipif(RULES.find() is None, reason="Lean is not here")
-def test_lean_refuses_a_wrong_table(monkeypatch, tmp_path):
-    """One set that is not right, in one row."""
+def test_lean_proves_the_law_and_refuses_wrong_tables(monkeypatch, tmp_path):
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
-    made = noise(EVERY_CHANNEL).on(stim.Circuit(EVERY_LINE))
-    outcomes = made.outcomes
-    row = outcomes.rows[3]
-    (v, p), *others = row.sets
-    outcomes.rows[3] = row._replace(sets=((v ^ 1, p), *others))
-    status = str(outcomes.proof.status)
-    assert status.startswith("✗ NOT PROVED: Lean refuses the proof"), status
+    every = noise(EVERY_CHANNEL).on(stim.Circuit(EVERY_LINE)).outcomes
+    good = [
+        every,
+        noise(NOISES["EM3"]).on(stim.Circuit(PAIRS)).outcomes,
+        noise(NOISES["SI1000"]).on(surface(3, 3)).outcomes,
+    ]
+    wrong = {}
+    for why, rows in wrong_rows().items():
+        outcomes = noise(EVERY_CHANNEL).on(stim.Circuit(EVERY_LINE)).outcomes
+        outcomes.rows[:] = rows
+        wrong[why] = str(outcomes.proof.lean)
+    wrong["no place for all outputs"] = str(every.proof.lean).replace("(w := 5)", "(w := 4)")
+    # Python would not even ask about these: a result is random, and a qubit is random at the start
+    for basis in "X", "Y":
+        circuit = stim.Circuit(f"M{basis} 0\nDETECTOR rec[-1]")
+        wrong[f"random result in {basis}"] = str(
+            noise(NOISES["SD6"]).on(circuit).outcomes.proof.lean
+        )
+    check_all([o.proof for o in good])
+    assert all(str(o.proof.status).startswith("✓ proved for every p") for o in good)
+    answers = RULES.ask_all([(text, 3) for text in wrong.values()])
+    found = {
+        why: (a.good, a.ran, "isTable" in a.text and "is false" in a.text)
+        for why, a in zip(wrong, answers)
+        if a
+    }
+    assert found == dict.fromkeys(wrong, (False, True, True))

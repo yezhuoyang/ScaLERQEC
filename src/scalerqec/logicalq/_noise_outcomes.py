@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
 PARTS = {"X": "true, false", "Y": "true, true", "Z": "false, true"}
 CONTROLLED = {"CX": "X.", "CY": "Y.", "CZ": "ZZ", "XCZ": ".X", "YCZ": ".Y"}
+_AT_ONCE = 1000
+"""So many rows of a table are one list in Lean."""
 """The Pauli operator that a result controls, for each side of the gate that may be the result."""
 
 
@@ -357,20 +359,34 @@ class OutcomesProof(Proved):
             return of if p.parts == 1 else f".div {of} (.num {p.parts} 0)"
 
         rows = [f"⟨{row([f'({v}, {names[p]})' for v, p in r.sets])}, {r.most}⟩" for r in own.rows]
+        tables = [("table", rows)]
+        if len(rows) > _AT_ONCE:  # one list with all of them takes Lean too long
+            tables = [
+                (f"rows{k}", rows[i : i + _AT_ONCE])
+                for k, i in enumerate(range(0, len(rows), _AT_ONCE))
+            ]
         clean = [(n, [row(says) for line, says in x if not line.source]) for n, x in own.given]
         notes = ",\n  ".join(f"({times}, {row(says)})" for times, says in clean)
         n = own.of.without.num_qubits
+        width = own.of.without.num_detectors + own.of.without.num_observables
         parts = [
-            "import LogicalQ.NoiseResults",
+            "import LogicalQ.NoiseFast",
             head,
             "/-- For every line without the noise: detectors and observables, gates that results control, and the operators of products. -/",
             f"def given : List (List ScalerCore.Clifford.Op) := unrolled [\n  {notes}]",
             *(f"def {name} : Rate := {share(p)}" for p, name in names.items()),
             "/-- The sources of errors.  Each flips at most one of its sets of outputs. -/",
-            f"def table : List Fault := [\n  {(',' + chr(10) + '  ').join(rows)}]",
+            *(
+                f"def {name} : List Fault := [\n  {(',' + chr(10) + '  ').join(some)}]"
+                for name, some in tables
+            ),
+            *(
+                [f"def table : List Fault := {' ++ '.join(name for name, _ in tables)}"]
+                * (len(tables) > 1)
+            ),
             "",
             "/-- This is the table of the circuit. -/",
-            f"theorem has_table : tableOf {n} given (unroll circuit) = some table := by decide +kernel",
+            f"theorem has_table : tableOf {n} given (unroll circuit) = some table := isTable_right (w := {width}) (by decide +kernel)",
             "/-- Quantum mechanics gives the detectors and observables the law of this table. -/",
             f"theorem sees : model.Sees data resting {n} given (unroll circuit) table := fits.sees has_table",
             "",

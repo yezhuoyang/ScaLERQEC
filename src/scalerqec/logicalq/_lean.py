@@ -17,7 +17,7 @@ RULES = Library(
         *("library/Hypergraph", "library/Toric", "library/Planar"),
         *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
         *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
-        "NoiseResults",
+        *("NoiseResults", "NoiseFast"),
     ),
     records=Path(__file__).with_name("proofs.json"),
 )

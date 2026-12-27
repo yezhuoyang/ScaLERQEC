@@ -6,11 +6,18 @@
 
 For every model, this file says where the paper defines it, and quotes the sentence that decides. If
 the paper leaves something open, `open` says what, and how it was chosen.
+
+All specifications are proved. `python reproductions/noises.py` lets Lean check them, and writes the
+records for people who do not have Lean.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 
+from scalerqec.language import check_all
 from scalerqec.logicalq import Noise, noise
+
+RECORDS = Path(__file__).with_name("proofs.json")
 
 TEXTS = {
     # the three models of Gidney, Newman, Fowler and Broughton, and close relatives
@@ -207,6 +214,13 @@ TEXTS = {
 }
 
 
+def written(name: str) -> Noise:
+    """The model with this name in `TEXTS`. Its proof has a record beside this file."""
+    model = noise(TEXTS[name])
+    model.proof.library = replace(model.proof.library, more=(RECORDS,))
+    return model
+
+
 @dataclass(frozen=True)
 class Source:
     """Where a paper defines a noise model.
@@ -230,7 +244,7 @@ class Source:
     @property
     def noise(self) -> Noise:
         """The model as a program with a specification."""
-        return noise(TEXTS[self.model])
+        return written(self.model)
 
     def __str__(self) -> str:
         lines = [str(self.noise), ""]
@@ -736,3 +750,14 @@ def noise_of(paper: str, name: str | None = None) -> Source:
     if name is None and len(found) > 1:
         raise KeyError(f"{paper} has several noise models: {', '.join(found)}")
     return found[name or next(iter(found))]
+
+
+def main() -> None:
+    proofs = [written(name).proof for name in TEXTS]
+    check_all(proofs)
+    proofs[0].library.write(RECORDS, {p.lean: p.answer for p in proofs})
+    print(len(proofs), "noise models are proved")
+
+
+if __name__ == "__main__":
+    main()

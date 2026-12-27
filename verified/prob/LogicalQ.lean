@@ -36,6 +36,7 @@ import LogicalQ.Text
 | `NoiseText` | the text of a model, of its table and of a circuit with noise, which is compared with what people see. **To be read** |
 | `NoiseFits`, `NoiseLoops` | a checker for circuits with noise, which looks at every loop once |
 | `NoiseResults` | the detectors and observables of such a circuit, and how likely each outcome is for quantum mechanics. **To be read** |
+| `NoiseFast` | a check for the same that is fast in the kernel |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
 | `Audit` | the axioms of the theorems |

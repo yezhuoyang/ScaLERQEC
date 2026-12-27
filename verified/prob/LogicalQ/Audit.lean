@@ -9,9 +9,9 @@ import LogicalQ.Loop
 import LogicalQ.Many
 import LogicalQ.Matrices
 import LogicalQ.NoiseExample
+import LogicalQ.NoiseFast
 import LogicalQ.NoiseLoops
 import LogicalQ.NoiseOutputs
-import LogicalQ.NoiseResults
 import LogicalQ.NoiseSmall
 import LogicalQ.NoiseTable
 import LogicalQ.Repeat
@@ -51,6 +51,6 @@ namespace LogicalQ
 #audit Many.meets Many.program
 #audit Term.word_right Term.plain_right Program.meets Meets.every On.all H_lines H_short H_cases H_never
 #audit Noise.Model.promised Noise.Model.table_right Noise.Model.short_right Noise.Model.wrong_right Noise.Model.small
-#audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread Noise.Model.IsNoiseOf.sees
+#audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread Noise.Model.IsNoiseOf.sees Noise.isTable_right
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right
 end LogicalQ
