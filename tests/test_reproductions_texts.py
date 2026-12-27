@@ -346,6 +346,7 @@ CASES = [
         for code in (9, "[[400,16,6]]", "g=1", "g=2")
     ),
     ("2005.07016", 4, dict(code="[[400,16,6]]", p=0.06), "x_errors_and_flag", lambda c: int),
+    ("2308.08648", 0, dict(code="[[625,25,6]]", cycles=2, p=0.004), "memory", lambda c: int),
     *(
         ("1904.02703", 0, dict(code=code, p=0.06), "depolarized", lambda c: int)
         for code in ("A2 [[126,28,8]]", "A5 [[180,10]]", "B1 [[882,24]]", "B2 [[882,48,16]]")
