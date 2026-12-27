@@ -59,6 +59,9 @@ The modules:
 * `inside`: programs that ask a decoder themselves, with `anchor` for logical values that are random
 * `fast`: many shots, played by the C++ engine
 * `single`: one shot after the other, with real results. Slow, and simple enough to be the referee
+* `experiment`: the same shots for the methods of `scalerqec.rare`, and with them for
+  `logical_error_rate`
+* `diagnosis`: what `scalerqec.diagnose` says about a program
 * `exact`: the exact logical error rate of small programs, as a sum over all paths, results and faults
 """
 

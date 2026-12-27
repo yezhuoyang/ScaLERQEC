@@ -33,6 +33,8 @@ These names come with `import scalerqec`. The modules below have everything else
    scalerqec.codes
    scalerqec.QEC.noisemodel
    scalerqec.logical.Program
+   scalerqec.feedback.program.dynamic
+   scalerqec.feedback.program.Machine
    scalerqec.factories.distill
    scalerqec.schemes
    scalerqec.postselection

@@ -1,7 +1,230 @@
 # Dynamic circuits
 
-A dynamic circuit decides with `if` and `while` on its own measurement results. `scalerqec.feedback` has the language
-and all ways to compute its logical error rate.
+A dynamic circuit decides with `if` and `while` on its own measurement results: it repeats a preparation until a check passes, measures
+again after a flag, or applies a gate that a decoder asks for. In ScaLERQEC it is a Python function. `logical_error_rate` and `diagnose`
+take it like any other circuit.
+
+```python
+from itertools import product
+from scalerqec import SD6NoiseModel, dynamic, logical_error_rate
+
+# whether two of the four qubits have an X error, from the parities of neighbours
+TWO_ERRORS = {(a, b, d): sum((a, a ^ b, a ^ b ^ d)) == 2 for a, b, d in product((0, 1), repeat=3)}
+
+@dynamic(most=20)
+def cat(c):
+    """A cat state of four qubits, prepared again until its check passes."""
+    bad = True
+    while bad:
+        c.count("attempts")
+        c("""
+            R 0 1 2 3 4
+            TICK
+            H 0
+            TICK
+            CX 0 1
+            TICK
+            CX 1 2
+            TICK
+            CX 2 3 0 4
+            TICK
+            CX 3 4
+        """)
+        bad = c("M 4")
+    parities = c("MPP[ideal] Z0*Z1 Z1*Z2 Z2*Z3")
+    c.fail(when=c.compute(TWO_ERRORS, *parities))
+
+answer = logical_error_rate(cat, noise=SD6NoiseModel(1e-3))
+print(answer)
+answer.details["program"]["counts"]["attempts"]     # 1.014 on average
+```
+
+```text
+LER = 3.997e-05, 95 % interval [3.997e-05, 3.997e-05]
+  method: exact. The probabilities of all paths, results and faults were added up: there is no statistical error.
+  noise: SD6NoiseModel, p = 0.001; decoder: none (the program corrects itself); 0.2 s
+```
+
+**The function runs once for each path that shots can take, not once for each shot.** So it must do nothing but describe the circuit: no
+`print`, no random numbers, no change of a list or of anything else outside of it. What can be noticed of this is refused with a sentence.
+
+## What a program can do
+
+Its first argument, here `c`, runs pieces of a circuit in Stim's language and returns their results.
+
+| Call | Meaning |
+|---|---|
+| `a = c("M 4")`, `a, b = c("M 4 5")` | runs a text, or a `stim.Circuit`, and returns its results |
+| `if a:`, `while a ^ b:`, `a and b`, `table[a, b]` | a decision: the program goes on in one way for 0, and in another one for 1 |
+| `a ^ b`, `a & b`, `a \| b`, `~a`, `a == b` | a new bit, without a decision |
+| `c.compute(f, a, b, d)` | any function of bits, without a decision: a dict, an array, or a Python function for many shots at once |
+| `c.x(3, when=a)`, `c.y`, `c.z` | a Pauli operator if `a` is 1. This changes the Pauli frame: it takes no time and has no noise. For a real gate, write `if a: c("X 3")` |
+| `c.syndrome(a, b)` | results that the decoder may see |
+| `c.detector(a, b)` | the same, but as a detector that you have found yourself |
+| `c.decode(a, b)` | what the sum of these results would be without errors, as far as the decoder can tell now |
+| `c.observable(0, a, b)` | adds results to a logical observable |
+| `c.fail(when=a)`, `c.discard(when=a)` | ends the shot, as a failure or as one that does not count |
+| `c.count("rounds")` | counts something: the answer has its mean over the shots |
+
+A program can call another one with `other(c, ...)`. Loops with `for`, lists, classes and the rest of Python work as always, because Python
+runs them. {class}`~scalerqec.feedback.program.Machine` has the details of all methods.
+
+**Prefer bits to decisions.** Every decision can double the number of paths. A correction from a table needs none:
+`c.x(range(5), when=c.compute(table, *syndrome))`.
+
+**Loops end.** `most` in `@dynamic(most=20)` is how often a `while` may run its body, counted anew each time that the program comes to
+it. The default is 100. A shot that needs more is a failure, or is discarded with `then="discard"`. `answer.details["program"]["ends"]`
+says how often this happened, and the answer has a warning if it is more than a tenth of the logical error rate.
+
+**Decisions take no time**, unless you write `@dynamic(wait=2)`: then all qubits wait for two time steps at every decision, with the idle
+noise of the noise model. A noise model treats every text as at least one time step of its own.
+
+**Noise** is in the texts, or comes from `noise=`, as for every circuit. Operations with the tag `[ideal]` have none.
+
+## Who corrects the errors?
+
+There are three ways, and the answer says after `decoder:` which one it was.
+
+**The program itself.** If it names no syndrome, its observables count as they are. It can correct with tables, such as the code of five
+qubits with flags does:
+
+```python
+@dynamic
+def correct(c):
+    """One round of error correction for the [[5,1,3]] code, with one flag qubit."""
+    for k in range(4):
+        fired, flag = c(check(k, flagged=True))
+        if fired | flag:                                   # then measure everything, without flags
+            syndrome = [c(check(j, flagged=False)) for j in range(4)]
+            c.x(range(5), when=c.compute(TABLE_X[k], flag, *syndrome))
+            c.z(range(5), when=c.compute(TABLE_Z[k], flag, *syndrome))
+            return
+```
+
+**A decoder at the end.** `c.syndrome(...)` names the results of checks. Each of them can be random. What the decoder gets are the sums
+that are always 0 or always 1 on this path if there are no errors, such as the sum of one check in two rounds. ScaLERQEC finds them, and
+every path gets a decoder of its own. `decoder=` is as for circuits: PyMatching if it suits the path, otherwise BP+OSD, or your own.
+
+**A decoder in the loop.** `c.decode(...)` asks the decoder in the middle of the program, and the program can act on the answer:
+
+```python
+ROUND = "R 3 4 5\nTICK\nCX 0 3 1 4\nTICK\nCX 1 3 2 4 0 5\nTICK\nM 3 4 5"      # Z0*Z1, Z1*Z2 and the logical operator Z0
+
+@dynamic
+def zero(c):
+    """A logical 0 of the repetition code, by a logical measurement and a gate that depends on it."""
+    c("RX 0 1 2")
+    for _ in range(3):
+        *checks, z = c(ROUND)
+        c.syndrome(*checks, z)
+    if c.decode(z):                     # 0 or 1 by chance
+        c("X 0 1 2")                    # a real gate, with its noise
+    for _ in range(3):
+        c.syndrome(*c(ROUND))
+    data = c("M 0 1 2")
+    c.syndrome(data[0] ^ data[1], data[1] ^ data[2])
+    c.observable(0, data[0])
+```
+
+```text
+LER = 5.144e-05, 95 % interval [4.71e-05, 5.62e-05]
+  decoder: PyMatching (1 decoder in the program; a decoder of its own for each of 2 paths, with 17 detectors)
+```
+
+A wrong decision of the decoder counts as a failure, even if a later one would have undone it by chance. So the result is the pessimistic
+one. The report below counts these shots apart.
+
+## As text
+
+The same in Stim's language, with `IF`, `WHILE` and names for results. {mod}`scalerqec.language.clifford` has all of it.
+
+```python
+cat = dynamic("""
+    LET bad = 1
+    WHILE bad MAX 20 THEN FAIL {
+        R 0 1 2 3 4
+        TICK
+        H 0
+        TICK
+        CX 0 1
+        TICK
+        CX 1 2
+        TICK
+        CX 2 3 0 4
+        TICK
+        CX 3 4
+        bad = M 4
+    }
+    MPP[ideal] Z0*Z1 Z1*Z2 Z2*Z3
+    two = CALL two_errors rec[-3] rec[-2] rec[-1]
+    FAIL IF two
+""", functions={"two_errors": TWO_ERRORS})
+```
+
+`c.decode` is `value = DECODE matching rec[-1] a b`, and `c.syndrome` is `SYNDROME a b`. `logical_error_rate` and `diagnose` also take the
+text itself, or a file with it.
+
+## How it is computed
+
+The function runs once for every path, and leaves a graph: pieces of the circuit without decisions, and what comes next for each answer.
+Paths join again as soon as nothing that the program still reads differs. So a hundred rounds, each with an `if`, are not 2¹⁰⁰ paths, but
+a hundred pieces, unless a decoder needs to know the whole path. The C++ engine plays the shots piece by piece with Pauli frames.
+
+| Method | When |
+|---|---|
+| `exact` | the sum over all paths, results and faults, for small programs: no statistical error |
+| `monte_carlo` | ordinary shots |
+| `stratified`, `importance`, `ladder`, `splitting` | rare failures, as for circuits ([rare_events.md](rare_events.md)) |
+
+`logical_error_rate` chooses between them and checks the result with a second one, as for circuits ([automatic.md](automatic.md)).
+
+**What a decoder costs.** To make one takes some milliseconds for a small path, and about 35 ms for one with 150 results. With n decisions
+there are up to 2ⁿ paths, each with a decoder of its own. Only those count that shots take, and at low noise these are few. A run warns
+if it needs thousands of them. A program that corrects itself does not have this cost.
+
+**What does not work yet**: T gates and leakage in a program, and the methods `min_weight` and `sectors`, which need a fixed list of
+faults.
+
+## Why does it fail?
+
+`diagnose(program, noise=...)`, or `answer.diagnose()`, explains a program with the same words as a circuit ([diagnosis.md](diagnosis.md)),
+and instead of a map of qubits it has the source:
+
+```python
+from scalerqec import diagnose
+
+report = diagnose(cat, noise=SD6NoiseModel(1e-3), seconds=20)
+print(report)
+report.save("report.html")
+report.what_if({"idle": 0.5})
+```
+
+* **The error budget** by kinds of noise, by lines of the source, and by qubits. All parts are derivatives of the logical error rate, as for
+  circuits. The page has sliders for other strengths of the noise.
+* **The decisions**: how often every `if` and `while` was answered with yes, in all shots and in the failing ones, and the logical error
+  rate after a yes.
+* **The paths** that failing shots take.
+* **How failing shots end**: a wrong observable, `c.fail()`, or a loop that went on for too long. With `c.decode`, also in how many of them
+  the decoder in the program was wrong, and where.
+* **How it fails**: the smallest sets of faults, each with its line and the turn of the loop ("time 2").
+
+`diagnose` can also tell if a program is not fault-tolerant: "One fault alone can cause a logical error", with an example.
+
+The page is one file that needs nothing else. The JSON file has the format `"scalerqec program diagnosis 1"`. `ler`, `sample`, `findings`,
+`power`, `budget`, `selection`, `sizes`, `patterns` and `reweight` are as in [a diagnosis](diagnosis.md#the-json-files), and:
+
+| Key | Content |
+|---|---|
+| `experiment` | `noise`, `decoder`, `decoding` (what was decoded), `postselect` (empty), `paths` (how many different ones were seen among ordinary and among failing shots) and `faults_per_shot` |
+| `lines` | the error budget by lines: `name` ("12", or "12-15" for an expression with several lines, or "f.py:12" if there are several files), and the numbers of a part as in `budget` |
+| `qubits` | the same for the qubits |
+| `decisions` | for each line that asks: `name`, `text`, and pairs [all shots, failing shots]: `asked` and `yes`, how often in a shot it was asked and answered with yes; `some`, the part of the shots with at least one yes; `turns`, a list with the parts of the shots that said yes 0, 1, 2, … times (the last one: 12 or more); and `ler`, the logical error rate after a yes, or null if too few ordinary shots had one |
+| `ways` | the paths that failing shots take most often: `answers`, a list of [line, 0 or 1], `share` in all and in failing shots, and `ler` |
+| `ends` | how failing shots end, each with its share |
+| `mistakes` | with `c.decode`: in which part of the failing shots a decoder was wrong at each line, and in which part it never was |
+| `source` | for each file its name and its `lines`, each with `name` and `text` |
+
+`ProgramDiagnosis.load("x.json")` in {mod}`scalerqec.feedback.diagnosis` reads the file again.
 
 ## Why the methods for rare failures stay right
 
