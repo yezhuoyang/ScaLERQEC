@@ -245,7 +245,7 @@ def replayed(reading: Reading, answers: Iterable[bool]) -> Trail:
                     trail.flip(pauli, qubit, value)
                 case "observe":
                     trail.observe(step.what, value)
-                case "detect":
+                case "detect" | "report":
                     trail.marks.append(Mark(value, *step.what))
                 case "syndrome":
                     trail.syndrome.append(value)

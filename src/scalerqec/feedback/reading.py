@@ -37,6 +37,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from ..postselection import REPORT
 from ..QEC.tracking import Span
 from .keys import Hidden, Keys, contents
 from .program import DEFAULTS, Bit, Dynamic, Machine, Stop, Text, Used, Where, where
@@ -61,7 +62,7 @@ class Step(NamedTuple):
 
     kind: str
     what: Any  # "text": the Text. "flip": (Pauli, qubit). "observe": the number of the observable.
-    # "detect": (coordinates, tag, line of the program). "count": (name, amount)
+    # "detect": (coordinates, tag, line of the program). "report": the same. "count": (name, amount)
     form: int = 0
     flip: bool = False
 
@@ -240,6 +241,10 @@ class Recorder(Machine):
     def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str, where: str) -> None:
         self._begin()
         self.steps.append(Step("detect", (coordinates, tag, where), bit.form, bit.flip))
+
+    def _report(self, bit: Bit, where: str) -> None:
+        self._begin()
+        self.steps.append(Step("report", ((), REPORT, where), bit.form, bit.flip))
 
     def _syndrome(self, bit: Bit) -> None:
         self._begin()

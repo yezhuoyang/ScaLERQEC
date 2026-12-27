@@ -457,7 +457,10 @@ class Walk:
     def _play(self, state: State, node: Node, piece: Piece) -> None:
         """What happens in the node."""
         needed, first = node.alive, node.slots
-        for used, _ in [*piece.forms, *(s[2:] for s in piece.steps if s.kind != "detect")]:
+        for used, _ in [
+            *piece.forms,
+            *(s[2:] for s in piece.steps if s.kind not in ("detect", "report")),
+        ]:
             needed |= used
         for step in piece.steps:
             what, form = step.what, bits(step.form, step.flip)

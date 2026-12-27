@@ -45,8 +45,8 @@
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
   `model.on(circuit).outcomes` is the exact law of the reports, detectors and observables, as a table with a proof that starts from Born's rule.
-  `erase(p)` and `{erased : p, others : q}` are errors that report themselves. Each report is one more result, with a detector that has the tag `herald`, and all other detectors look at the same results as before. The promise
-  `unreported ≤ e` bounds the errors that nobody sees. `gate₂ = p`, `measure = 5·p` or `idle and wait = …` are promises from both sides: at every such place, something happens with
+  `erase(p)` and `{erased : p, others : q}` are errors that report themselves. Each report is one more result, with a detector that has the tag `herald`, and all other detectors look at the same results as before. In a program with
+  decisions, the decoder of each path sees them, too. The promise `unreported ≤ e` bounds the errors that nobody sees. `gate₂ = p`, `measure = 5·p` or `idle and wait = …` are promises from both sides: at every such place, something happens with
   exactly this probability, so a model with too little noise is refused. The page of a proof names the places for which there is only an upper bound. `SD6NoiseModel`, `SI1000NoiseModel`,
   `EM3NoiseModel`, `SIDNoiseModel` and `NoiseModel` have such promises for all their places.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
