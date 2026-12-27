@@ -101,27 +101,28 @@ def flipsFlat (w : ℕ) (s : Flat) (word : List Letter) (qs : List ℕ) : ℕ :=
   | .Z => got w s.z x.2 ^^^ v
   | .Y => got w s.x x.2 ^^^ (got w s.z x.2 ^^^ v)) 0
 
-def Source.found (w : ℕ) (l : List Found) : Source → Fault
-  | .fault gap qs most outcomes => ⟨outcomes.map fun x => (flipsFlat w (Found.at l gap) x.1 qs, x.2), most⟩
-  | .wrong i k p => ⟨[(Found.result l i k, p)], (1, 1)⟩
-  | .pair gap qs i k p => ⟨(letters qs.length).map (fun e => (flipsFlat w (Found.at l gap) e qs, .div p (.num (2 * 4 ^ qs.length) 0))) ++
-      (letters qs.length).map (fun e => (Found.result l i k ^^^ flipsFlat w (Found.at l gap) e qs, .div p (.num (2 * 4 ^ qs.length) 0))), (1, 1)⟩
-  | .erased .. => ⟨[], (1, 1)⟩
+def Source.found (w : ℕ) (l : List Found) (m r : ℕ) : Source → Fault
+  | .fault gap qs most outcomes => ⟨outcomes.map fun x => (flipsFlat w (Found.at l gap) x.1 qs <<< m, x.2), most⟩
+  | .wrong i k p => ⟨[(Found.result l i k <<< m, p)], (1, 1)⟩
+  | .pair gap qs i k p => ⟨(letters qs.length).map (fun e => (flipsFlat w (Found.at l gap) e qs <<< m, .div p (.num (2 * 4 ^ qs.length) 0))) ++
+      (letters qs.length).map (fun e => ((Found.result l i k ^^^ flipsFlat w (Found.at l gap) e qs) <<< m, .div p (.num (2 * 4 ^ qs.length) 0))), (1, 1)⟩
+  | .erased gap qs p outcomes => ⟨(letters qs.length).map (fun e => (1 <<< r ^^^ flipsFlat w (Found.at l gap) e qs <<< m, .div p (.num (4 ^ qs.length) 0))) ++
+      outcomes.map (fun x => (flipsFlat w (Found.at l gap) x.1 qs <<< m, x.2)), (1, 1)⟩
 
-/-- Compare row by row. -/
-def rowsAre (w n : ℕ) (l : List Found) : List Source → List Fault → Bool
-  | [], [] => true
-  | s :: S, f :: T => bif s.below n && decide (s.found w l = f) then rowsAre w n l S T else false
-  | _, _ => false
+/-- Compare row by row.  The kernel computes the number `r` of the next report in every row, so it does not get deep. -/
+def rowsAre (w n : ℕ) (l : List Found) (m : ℕ) : List Source → ℕ → List Fault → Bool
+  | [], _, [] => true
+  | s :: S, r, f :: T => bif Nat.beq r r && (s.below n && decide (s.found w l m r = f)) then rowsAre w n l m S (s.next r) T else false
+  | _, _, _ => false
 
-/-- `T` is the table of the circuit, which has at most `w` detectors and observables. -/
-def isTable (n w : ℕ) (given : List (List Op)) (circuit : List Noisy) (T : List Fault) : Bool := match steps given (clean circuit) with
+/-- `T` is the table of the circuit, which has at most `w` detectors and observables, and `m` reports. -/
+def isTable (n w m : ℕ) (given : List (List Op)) (circuit : List Noisy) (T : List Fault) : Bool := match steps given (clean circuit) with
   | none => false
   | some c => match places c {} [] with
     | (r, last) => bif wellFormed (allOps c) {} && decide (∀ op ∈ allOps c, op.physical n) then
         match walk w last.dets r [{}] with
         | none => false
-        | some l => Nat.beq (l.headD {}).before.z 0 && rowsAre w n l (sources circuit) T
+        | some l => Nat.beq (l.headD {}).before.z 0 && (Nat.beq (reports circuit).length m && rowsAre w n l m (sources circuit) 0 T)
       else false
 
 /-! ## It finds the same -/
@@ -306,15 +307,15 @@ theorem getD_shows {m : List Found} {l : List Seen} (h : List.Forall₂ (Found.S
 theorem flipsFlat_eq (h : f.Shows w s) (word : List Letter) (qs : List ℕ) : flipsFlat w f word qs = flipsOf s word qs := by
   simp only [flipsFlat, flipsOf, h.x _, h.z _]; rfl
 
-theorem found_eq {m : List Found} {l : List Seen} (h : List.Forall₂ (Found.Shows w) m l) (s : Source) : s.found w m = s.seen l := by
+theorem found_eq {m : List Found} {l : List Seen} (h : List.Forall₂ (Found.Shows w) m l) (s : Source) (k r : ℕ) : s.found w m k r = s.seen l k r := by
   have at' (gap : Gap) : (Found.at m gap).Shows w (Seen.at l gap) := by
     simp only [Found.at, Seen.at]; split_ifs; exacts [(getD_shows h _).inside, (getD_shows h _).before]
   have result (i k : ℕ) : Found.result m i k = Seen.result l i k := by rw [Found.result, Seen.result, (getD_shows h i).results]
   cases s <;> simp only [Source.found, Source.seen, flipsFlat_eq (at' _), result]
 
-theorem rowsAre_right {n : ℕ} {l : List Found} {S : List Source} {T : List Fault} (h : rowsAre w n l S T = true) :
-    S.all (·.below n) = true ∧ S.map (·.found w l) = T := by
-  induction S generalizing T with
+theorem rowsAre_right {n k r : ℕ} {l : List Found} {L : List Seen} (hl : List.Forall₂ (Found.Shows w) l L) {S : List Source} {T : List Fault}
+    (h : rowsAre w n l k S r T = true) : S.all (·.below n) = true ∧ rowsOf L k S r = T := by
+  induction S generalizing T r with
   | nil => cases T with
     | nil => exact ⟨rfl, rfl⟩
     | cons _ _ => cases h
@@ -325,7 +326,7 @@ theorem rowsAre_right {n : ℕ} {l : List Found} {S : List Source} {T : List Fau
       split_ifs at h with ok
       simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
       obtain ⟨h1, h2⟩ := ih h
-      exact ⟨by simp [ok.1, h1], by rw [List.map_cons, ok.2, h2]⟩
+      exact ⟨by simp [ok.2.1, h1], by rw [rowsOf, ← found_eq hl, ok.2.2, h2]⟩
 
 /-- If no output is random without noise, a certificate without claims is accepted. -/
 theorem check_ops {c : List Op} (h : wellFormed c {} = true) (g : gaugesOf (after c).dets c {} = [])
@@ -349,7 +350,7 @@ theorem check_ops {c : List Op} (h : wellFormed c {} = true) (g : gaugesOf (afte
 end
 
 /-- **`isTable` finds the same as `tableOf`.** -/
-theorem isTable_right {n w : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault} (h : isTable n w given circuit T = true) :
+theorem isTable_right {n w k : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault} (h : isTable n w k given circuit T = true) :
     tableOf n given circuit = some T := by
   unfold isTable at h
   split at h
@@ -368,12 +369,11 @@ theorem isTable_right {n w : ℕ} {given : List (List Op)} {circuit : List Noisy
   rw [show r = (places c {} []).1 by rw [hr]] at hl
   obtain ⟨m, hm, hg, e⟩ := walk_right hl
   obtain rfl : m = l := Option.some.inj e
-  obtain ⟨h1, h2⟩ := rowsAre_right h.2
+  obtain ⟨h1, h2⟩ := rowsAre_right hm h.2.2
   have hz : ∀ q, (sens (after (allOps c)).dets (allOps c) {}).z.get q = 0 := fun q => by
     rw [← look_sens, ← (head_shows hm).z q, h.1]; simp [got]
   rw [tableOf, hc]
   simp only [Option.bind_some]
-  rw [if_pos ⟨check_ops ok.1 hg hz, ok.2, h1⟩, ← h2]
-  exact congrArg some (List.map_congr_left fun s _ => (found_eq hm s).symm)
+  rw [if_pos ⟨check_ops ok.1 hg hz, ok.2, h1⟩, h.2.1, h2]
 
 end LogicalQ.Noise

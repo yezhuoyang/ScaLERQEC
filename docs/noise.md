@@ -387,7 +387,28 @@ The proof starts from quantum mechanics. One side of Lean's statement (`Model.Se
 
 For a rotated surface code with d = 3 and 3 rounds, the table has 344 rows, and Lean needs about 45 seconds. For d = 5 and 5 rounds it has 1584 rows, and Lean needs about 80 seconds. 35 seconds of both are for loading the rules. For d = 7 and 7 rounds, the 3.5 GB of memory that Lean may use are not enough. The table is printed, and its status says that it is not proved. The proof of `on` needs much less: about 40 seconds for d = 7.
 
-Not every circuit has such a table yet. If a detector is random without noise, there is none. Erasures, inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
+Reports of erasures are outputs, too. This is the law of the reports and of the detectors together, so it also says how likely an error is after a report:
+
+```python
+bell = stim.Circuit("""
+    R 0 1
+    TICK
+    CX 0 1
+    TICK
+    M 0 1
+    DETECTOR rec[-1]
+    DETECTOR rec[-2]
+""")
+print(lossy.on(bell).outcomes.table)
+```
+
+```text
+HERALDED_ERASE 0 1   R·p/16 each: R0 (×4), R0 D0 (×4), R0 D1 (×4), R0 D0 D1 (×4); (1 − R)·p/15 each: D0 (×4), nothing (×3), D1 (×4), D0 D1 (×4)
+```
+
+`R0` is the first report. After it, the four values of the two detectors are equally likely. `D0` and `D1` have the numbers of your circuit. In the circuit for Stim, the reports are detectors as well: `R0` is the first one with the tag `herald`.
+
+Not every circuit has such a table yet. If a detector is random without noise, there is none. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
 
 ## What is proved, and what you have to trust
 
@@ -398,6 +419,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - that a promise is wrong, if the status shows an example that Lean has checked;
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
 - that every report of an erasure in a circuit from `on` has exactly one detector with the tag `herald`: none is missing, none is there twice, and no two reports are for the same place (`Reported`);
+- the law of the reports, detectors and observables of a circuit, if `on(circuit).outcomes` has a table: Born's rule on one side, the table on the other (`Model.Sees`);
 - a wrong promise has a small example: three lines and one resting qubit are enough (`Model.small`). So none of these promises is true for small circuits and wrong for large ones. Only `total` is about the size of a circuit, and it is never proved.
 
 There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. For your circuit, `on(circuit).outcomes` has such a table with its proof. What it says stands in [`NoiseResults.lean`](../verified/prob/LogicalQ/NoiseResults.lean), up to `Model.Sees`: the third page that people have to read.
@@ -410,6 +432,7 @@ To be trusted, because it is only tested:
 - **`apply`.** Its engine is the one that writes the lines for `on`. The tests compare it with a second program that does not use this package.
 - **Numbers.** The circuit has the double that is nearest to the exact number.
 - **One more qubit for a report.** Lean knows the line `HERALDED_ERASE2[others : q](p) 0 1`. That the lines for Stim have the same law is tested, for one qubit also against Stim's own instruction.
+- **Which detector is which report.** The table says `R0`, `R1`, …. That these are the detectors with the tag `herald`, in the same order, is tested with samples of Stim.
 - **The numbers of other results** behind a report, such as `rec[-3]`. Python counts them again. The tests compare every line with the circuit without noise, for random circuits with loops in loops.
 - **Models that have no proof yet**: rules for two operations of one time step (`gate₂(a, b) with gate₂(c, d) …`).
 - **One more qubit for `uniform`.** Stim has no instruction for an error that comes together with a wrong result. Lean knows the line `MXX[uniform(p)] 0 1`. In Stim, the circuit measures one more qubit with the others. Lean proves that independent errors can have this law, with which rates (`uniform_spread`). That Python writes these errors is tested.

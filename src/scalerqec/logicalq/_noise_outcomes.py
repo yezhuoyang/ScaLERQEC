@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator
 from functools import cached_property, reduce
-from itertools import pairwise, product
+from itertools import count, pairwise, product
 from operator import xor
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -27,9 +27,9 @@ if TYPE_CHECKING:
 
 PARTS = {"X": "true, false", "Y": "true, true", "Z": "false, true"}
 CONTROLLED = {"CX": "X.", "CY": "Y.", "CZ": "ZZ", "XCZ": ".X", "YCZ": ".Y"}
+"""The Pauli operator that a result controls, for each side of the gate that may be the result."""
 _AT_ONCE = 1000
 """So many rows of a table are one list in Lean."""
-"""The Pauli operator that a result controls, for each side of the gate that may be the result."""
 
 
 class Share(NamedTuple):
@@ -46,7 +46,8 @@ class Fault(NamedTuple):
     """One source of errors. At most one of its sets of outputs is flipped.
 
     Attributes:
-        sets: The sets, each as a number, and their probabilities. Output ``i`` is in the set if the bit ``i`` is 1.
+        sets: The sets, each as a number, and their probabilities. Output ``i`` is in the set if the bit ``i`` is 1. The
+            outputs are the reports of erasures, then the detectors, and then the observables.
         most: The largest probability that Stim allows for all of them together.
         place: The channel and its qubits.
     """
@@ -125,6 +126,8 @@ def channel(line: Line) -> tuple[list[tuple[str, Share]], tuple[int, int]]:
     """The operators that a line with noise can put on a group of qubits, and the largest probability for Stim."""
     source = line.source
     assert source
+    if source.reports:  # these have no report
+        return [(word, Share(rate)) for word, rate in source.words], (1, 1)
     if source.name == "E":
         return [(source.letters, Share(source.rates[0]))], (1, 1)
     if source.name.startswith("PAULI"):
@@ -149,8 +152,6 @@ class Outcomes(Shown):
         self.of = of
         self.why = of.why
         self.given: list[tuple[int, list[tuple[Line, list[str]]]]] = []
-        if of.reports:
-            self.why = "an erasure, which has a report"
         if self.why:
             return
         try:
@@ -170,9 +171,12 @@ class Outcomes(Shown):
     def spec(self) -> Text:
         """What is promised."""
         circuit, noise = self.of.without, self.of.noise.definition
-        outputs = [many(circuit.num_detectors, "detector")] * (circuit.num_detectors > 0)
-        outputs += [many(circuit.num_observables, "observable")] * (circuit.num_observables > 0)
-        what = listed(outputs) or "no outputs"
+        counts = {
+            "report": self.of.reports,
+            "detector": circuit.num_detectors,
+            "observable": circuit.num_observables,
+        }
+        what = listed([many(k, name) for name, k in counts.items() if k]) or "no outputs"
         used = many(len(operands(circuit)), "qubit")
         rows = "a table" if self.why else many(len(self.rows), "row")
         return Text(f"{what} of a circuit on {used} ⊨ law = {rows} of {noise.signature}")
@@ -198,13 +202,23 @@ class Outcomes(Shown):
 
     @property
     def table(self) -> Text:
-        """The rows. ``D0 D3 L0`` is a set of outputs that are flipped together."""
-        detectors = self.of.without.num_detectors
+        """The rows. ``D0 D3 L0`` is a set of outputs that are flipped together. ``R2`` is a report.
+
+        The numbers are those of the circuit without noise. ``R2`` is the third report. In `NoisyCircuit.circuit`, it is
+        the third detector with the tag ``herald``.
+        """
+        reports, detectors = self.of.reports, self.of.without.num_detectors
+
+        def output(i: int) -> str:
+            if i < reports:
+                return f"R{i}"
+            i -= reports
+            return f"D{i}" if i < detectors else f"L{i - detectors}"
 
         def name(mask: int) -> str:
-            on = [i for i in range(mask.bit_length()) if mask >> i & 1]
-            shown = [f"D{i}" if i < detectors else f"L{i - detectors}" for i in on]
-            return " ".join(shown) or "nothing"
+            return (
+                " ".join(output(i) for i in range(mask.bit_length()) if mask >> i & 1) or "nothing"
+            )
 
         wide = max((len(r.place) for r in self.rows), default=0)
         out = []
@@ -226,18 +240,25 @@ class Outcomes(Shown):
     @property
     def review(self) -> Text:
         """What is proved, and what is not."""
-        name = self.of.noise.title
+        name, reports = self.of.noise.title, self.of.reports > 0
+        together = "the reports, detectors and observables together" if reports else "them"
         out = [
             f"{self.spec}\n{self.proof.status}",
             "",
-            "• Without noise, every detector and observable has one certain value.",
-            f"• With the noise {name}, quantum mechanics (Born's rule) gives them this law: every row picks at most one of its "
-            "sets, with the probability that stands there, and no row knows of the others. An output differs from its "
+            "• Without noise, every detector and observable has one certain value"
+            f"{', and there is no report' * reports}.",
+            f"• With the noise {name}, quantum mechanics (Born's rule) gives {together} this law: every row picks at most one of "
+            "its sets, with the probability that stands there, and no row knows of the others. An output differs from its "
             "value without noise if an odd number of the picked sets contain it.",
             f"• The rows follow from the rules of {name}: {self.of.proof.status}",
             f"• {name} itself: {self.of.noise.proof.status}",
             "",
             "That each detector and observable has a certain value without noise is proved. Which value it is, is taken from Stim.",
+            *[
+                "R0, R1, … are the reports, in the order of the circuit. In the circuit for Stim they are the detectors with the tag "
+                "herald, in the same order. That Python writes them so is tested, and not proved."
+            ]
+            * reports,
             "All qubits start in the state 0. The definitions are in NoiseResults.lean: Model.Sees says what is proved.",
             "That a machine has this noise is an assumption. No proof is about that.",
         ]
@@ -282,8 +303,10 @@ def _rows(of: Outcomes) -> Iterator[Fault]:
     def masks(name: str) -> Iterator[int]:
         start, bits = claims[f"{name}_start"].tolist(), claims[f"{name}_bits"].tolist()
         for a, b in pairwise(start):
-            yield sum(1 << i for i in bits[a:b])
+            yield sum(1 << i + reports for i in bits[a:b])
 
+    reports = of.of.reports  # the first outputs
+    report = count()
     x, z, results = masks("x"), masks("z"), masks("rec")
     of._random = len(claims["coin_start"]) > 1
 
@@ -292,8 +315,12 @@ def _rows(of: Outcomes) -> Iterator[Fault]:
         name = line.name
         for group in line.groups:
             single = [(next(x), next(z)) for _ in group]
-            sets = tuple((flips(word, single), rate) for word, rate in found)
-            yield Fault(sets, most, f"{name} {' '.join(map(str, group))}")
+            sets = [(flips(word, single), rate) for word, rate in found]
+            if line.source and line.source.reports:
+                own = 1 << next(report)
+                rate = Share(line.source.rates[0], 4 ** len(group))
+                sets = [(own ^ flips(word, single), rate) for word in words(len(group))] + sets
+            yield Fault(tuple(sets), most, f"{name} {' '.join(map(str, group))}")
 
     for line in lines:
         if line.source:
@@ -371,6 +398,7 @@ class OutcomesProof(Proved):
         notes = ",\n  ".join(f"({times}, {row(says)})" for times, says in clean)
         n = own.of.without.num_qubits
         width = own.of.without.num_detectors + own.of.without.num_observables
+        sizes = f"(w := {width}) (k := {own.of.reports})"
         parts = [
             "import LogicalQ.NoiseFast",
             head,
@@ -388,8 +416,8 @@ class OutcomesProof(Proved):
             ),
             "",
             "/-- This is the table of the circuit. -/",
-            f"theorem has_table : tableOf {n} given (unroll circuit) = some table := isTable_right (w := {width}) (by decide +kernel)",
-            "/-- Quantum mechanics gives the detectors and observables the law of this table. -/",
+            f"theorem has_table : tableOf {n} given (unroll circuit) = some table := isTable_right {sizes} (by decide +kernel)",
+            f"/-- Quantum mechanics gives the {'reports, ' * (own.of.reports > 0)}detectors and observables the law of this table. -/",
             f"theorem sees : model.Sees data resting {n} given (unroll circuit) table := fits.sees has_table",
             "",
             "#print axioms has_table",

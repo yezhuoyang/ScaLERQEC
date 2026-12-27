@@ -3,13 +3,14 @@ import ScalerCore.FrameSampler
 /-!
 # Detectors and observables of a circuit with noise
 
-`Model.IsNoiseOf` is about the errors between the operations of a circuit.  This page is about what an experiment sees: which detectors and
-observables are 1, and how likely that is, as quantum mechanics predicts it.
+`Model.IsNoiseOf` is about the errors between the operations of a circuit.  This page is about what an experiment sees: which errors have a report,
+which detectors and observables are 1, and how likely that is, as quantum mechanics predicts it.
 
 The first part has to be read.  It says what a circuit with noise does (`outcomes`), and what a table of errors is (`Fault`, `chances`).  The second
 part has a check, `tableOf`, and the proof that the outcomes have exactly the law of the table, if it accepts the circuit (`Model.IsNoiseOf.sees`).
 
 The outcomes are compared with the circuit without noise, as Stim does it: "output 3 is flipped" says that it is not what it is without noise.
+Without noise, there is no report.
 The check accepts only circuits in which every detector and observable has one value without noise.  It does not find this value.
 -/
 set_option linter.dupNamespace false
@@ -106,11 +107,18 @@ def withErrors (n : ℕ) (E : Errors) (i : ℕ) : List Step → List Op
   | [] => errorsAt E ⟨i, false⟩ n
   | s :: c => errorsAt E ⟨i, false⟩ n ++ (misread E i 0 s.first ++ (errorsAt E ⟨i, true⟩ n ++ (s.second ++ withErrors n E (i + 1) c)))
 
-/-- **The outcomes of a circuit with noise**: the probability that its first `N` outputs are `y`.  The outputs are the detectors and then the
-observables.  The errors have the law `μ`.  With these errors, the circuit runs on `n` qubits that start as `|0…0⟩`, and its measurements obey
+/-- Where the reports of a circuit are, in its order. -/
+def reports (circuit : List Noisy) : List (Gap × ℕ) := (sources circuit).filterMap Source.report
+
+/-- What an experiment sees if the errors are `E`, and the detectors and observables are `o`: first the reports, 1 if there is one, and then `o`. -/
+def observed (reports : List (Gap × ℕ)) (E : Errors) (o : ℕ → Bool) (i : ℕ) : Bool :=
+  if h : i < reports.length then E (.report reports[i].1 reports[i].2) = 1 else o (i - reports.length)
+
+/-- **The outcomes of a circuit with noise**: the probability that its first `N` outputs are `y`.  The outputs are the reports, then the detectors, and
+then the observables.  The errors have the law `μ`.  With these errors, the circuit runs on `n` qubits that start as `|0…0⟩`, and its measurements obey
 Born's rule. -/
-noncomputable def outcomes (n : ℕ) {N : ℕ} (c : List Step) (μ : PMF Errors) (y : Fin N → Bool) : ℝ :=
-  ∑' E, (μ E).toReal * ((mean n (withErrors n E 0 c) (zeros n) fun _ o => if ∀ i : Fin N, o i = y i then 1 else 0 : ℚ) : ℝ)
+noncomputable def outcomes (n : ℕ) {N : ℕ} (c : List Step) (reports : List (Gap × ℕ)) (μ : PMF Errors) (y : Fin N → Bool) : ℝ :=
+  ∑' E, (μ E).toReal * ((mean n (withErrors n E 0 c) (zeros n) fun _ o => if ∀ i : Fin N, observed reports E o i = y i then 1 else 0 : ℚ) : ℝ)
 
 /-! ## Tables of errors -/
 
@@ -146,9 +154,9 @@ outputs `y` have the probability that the rows of the table `T` flip just those 
 outputs, for all values of the parameters, and whatever the results are that the noise can depend on. -/
 def Model.Sees (M : Model) (D : Data) (resting : List ℕ) (n : ℕ) (given : List (List Op)) (circuit : List Noisy) (T : List Fault) : Prop :=
   ∃ c, steps given (clean circuit) = some c ∧ ∃ o : ℕ → Bool, ∀ N : ℕ,
-    (∀ y : Fin N → Bool, outcomes n c (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
+    (∀ y : Fin N → Bool, outcomes n c (reports circuit) (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
     ∀ V, D.Fits V → let S := placed resting (clean circuit)
-      ∀ results (y : Fin N → Bool), outcomes n c ((M.noise V (Placed.sites S) results).map (Placed.all S)) y =
+      ∀ results (y : Fin N → Bool), outcomes n c (reports circuit) ((M.noise V (Placed.sites S) results).map (Placed.all S)) y =
         (chances (M.values V) N T fun i => y i ^^ o i).toReal
 
 /-- `n` times the same, one after the other, as in `unroll`. -/
@@ -187,19 +195,29 @@ def flipsOf (s : Sens) (word : List Letter) (qs : List ℕ) : ℕ := (word.zip q
   | .Z => s.z.get x.2 ^^^ v
   | .Y => s.x.get x.2 ^^^ (s.z.get x.2 ^^^ v)) 0
 
-/-- What a source of errors flips. -/
-def Source.seen (l : List Seen) : Source → Fault
-  | .fault gap qs most outcomes => ⟨outcomes.map fun x => (flipsOf (Seen.at l gap) x.1 qs, x.2), most⟩
-  | .wrong i k p => ⟨[(Seen.result l i k, p)], (1, 1)⟩
-  | .pair gap qs i k p => ⟨(letters qs.length).map (fun w => (flipsOf (Seen.at l gap) w qs, .div p (.num (2 * 4 ^ qs.length) 0))) ++
-      (letters qs.length).map (fun w => (Seen.result l i k ^^^ flipsOf (Seen.at l gap) w qs, .div p (.num (2 * 4 ^ qs.length) 0))), (1, 1)⟩
-  | .erased .. => ⟨[], (1, 1)⟩  -- `below` refuses it
+/-- What a source of errors flips.  There are `m` reports, and they are the first outputs.  If this source has one, it is the number `r`. -/
+def Source.seen (l : List Seen) (m r : ℕ) : Source → Fault
+  | .fault gap qs most outcomes => ⟨outcomes.map fun x => (flipsOf (Seen.at l gap) x.1 qs <<< m, x.2), most⟩
+  | .wrong i k p => ⟨[(Seen.result l i k <<< m, p)], (1, 1)⟩
+  | .pair gap qs i k p => ⟨(letters qs.length).map (fun w => (flipsOf (Seen.at l gap) w qs <<< m, .div p (.num (2 * 4 ^ qs.length) 0))) ++
+      (letters qs.length).map (fun w => ((Seen.result l i k ^^^ flipsOf (Seen.at l gap) w qs) <<< m, .div p (.num (2 * 4 ^ qs.length) 0))), (1, 1)⟩
+  | .erased gap qs p outcomes => ⟨(letters qs.length).map (fun w => (1 <<< r ^^^ flipsOf (Seen.at l gap) w qs <<< m, .div p (.num (4 ^ qs.length) 0))) ++
+      outcomes.map (fun x => (flipsOf (Seen.at l gap) x.1 qs <<< m, x.2)), (1, 1)⟩
 
-/-- The qubits of a source are below `n`.  A source with a report is refused: the reports are no part of this table yet. -/
+/-- The number of the next report, if that of this source is `r`. -/
+def Source.next (r : ℕ) : Source → ℕ
+  | .erased .. => r + 1
+  | _ => r
+
+/-- What all sources flip. -/
+def rowsOf (l : List Seen) (m : ℕ) : List Source → ℕ → List Fault
+  | [], _ => []
+  | s :: S, r => s.seen l m r :: rowsOf l m S (s.next r)
+
+/-- The qubits of a source are below `n`. -/
 def Source.below (n : ℕ) : Source → Bool
-  | .fault _ qs .. | .pair _ qs .. => qs.all (· < n)
+  | .fault _ qs .. | .pair _ qs .. | .erased _ qs .. => qs.all (· < n)
   | .wrong .. => true
-  | .erased .. => false
 
 def allOps (c : List Step) : List Op := c.flatMap fun s => s.first ++ s.second
 
@@ -208,7 +226,7 @@ def tableOf (n : ℕ) (given : List (List Op)) (circuit : List Noisy) : Option (
   let ops := allOps c
   if check (ops.map .op) = none ∧ (∀ op ∈ ops, op.physical n) ∧ (sources circuit).all (·.below n) then
     let l := look (after ops).dets c {}
-    some ((sources circuit).map (·.seen l))
+    some (rowsOf l (reports circuit).length (sources circuit) 0)
   else none
 
 /-! ## The proof
@@ -548,31 +566,108 @@ end AtMostOne
 
 theorem Placed.errors_wrong (s : Placed) (e : Event) : s.errors (.wrong :: e) = Pi.single s.result 1 + s.errors e := s.errors_cons .wrong e
 
+/-! ### Reports
+
+They are the first outputs.  An error flips only the others, so its set moves by the number of reports. -/
+
+section Reports
+variable (n : ℕ) (l : List Seen) (R : List (Gap × ℕ)) (N : ℕ)
+
+/-- What all errors flip and report, as a linear map. -/
+def noted : Errors →+ (Fin N → ZMod 2) := AddMonoidHom.mk'
+  (fun E i => if h : i.1 < R.length then E (.report R[i.1].1 R[i.1].2) else effects n l N E ⟨i - R.length, by omega⟩) fun E E' => by
+    funext i
+    simp only [map_add, Pi.add_apply]
+    split_ifs <;> rfl
+
+theorem noted_apply (E : Errors) (i : Fin N) : noted n l R N E i =
+    if h : i.1 < R.length then E (.report R[i.1].1 R[i.1].2) else effects n l N E ⟨i - R.length, by omega⟩ := rfl
+
+theorem noted_silent {E : Errors} {v : ℕ} (h : ∀ gap q, E (.report gap q) = 0) (h' : effects n l N E = bits N v) :
+    noted n l R N E = bits N (v <<< R.length) := by
+  funext i
+  rw [noted_apply, h']
+  simp only [bits, Nat.testBit_shiftLeft]
+  split_ifs with hi
+  · simp [h, show ¬ R.length ≤ i.1 by omega]
+  · simp [Nat.not_lt.1 hi]
+
+theorem wordErrors_report (gap : Gap) (w : List Letter) (qs : List ℕ) (gap' : Gap) (q : ℕ) : wordErrors gap w qs (.report gap' q) = 0 := by
+  induction w generalizing qs with
+  | nil => simp [wordErrors]
+  | cons p w ih => cases qs with
+    | nil => simp [wordErrors]
+    | cons a qs =>
+      have := ih qs
+      simp only [wordErrors, List.zip_cons_cons, List.map_cons, List.sum_cons, Pi.add_apply] at this ⊢
+      rw [this]
+      cases p <;> simp [Letter.errors]
+
+theorem noted_word (gap : Gap) (w : List Letter) {qs : List ℕ} (h : ∀ q ∈ qs, q < n) :
+    noted n l R N (wordErrors gap w qs) = bits N (flipsOf (Seen.at l gap) w qs <<< R.length) :=
+  noted_silent n l R N (wordErrors_report gap w qs) (effects_word n l N gap w h)
+
+theorem noted_result (i k : ℕ) : noted n l R N (Pi.single (.result i k) 1) = bits N (Seen.result l i k <<< R.length) :=
+  noted_silent n l R N (fun _ _ => by simp) (effects_result n l N i k)
+
+variable {R} in
+theorem noted_report (hR : R.Nodup) {gap : Gap} {q r : ℕ} (h : R[r]? = some (gap, q)) : noted n l R N (Pi.single (.report gap q) 1) = bits N (1 <<< r) := by
+  obtain ⟨hr, h⟩ := List.getElem?_eq_some_iff.1 h
+  funext i
+  have one : ∀ j, Nat.testBit 1 j = decide (j = 0) := fun j => by rw [show 1 = 2 ^ 0 from rfl, Nat.testBit_two_pow]; simp [eq_comm]
+  rw [noted_apply, bits, Nat.testBit_shiftLeft, one]
+  split_ifs with hi
+  · by_cases e : i.1 = r
+    · have : R[i.1] = (gap, q) := by simp only [e, h]
+      rw [this, Pi.single_eq_same]
+      simp [e, bit]
+    · have : (Bit.report R[i.1].1 R[i.1].2) ≠ .report gap q := fun h' => e ((List.Nodup.getElem_inj_iff hR).1 (by
+        rw [h]; exact Prod.ext (Bit.report.inj h').1 (Bit.report.inj h').2))
+      rw [Pi.single_eq_of_ne this]
+      by_cases e' : r ≤ i.1
+      · simp [show ¬ i.1 - r = 0 by omega]
+      · simp [e']
+  · show effect n _ 0 l _ = _
+    simp [effect, ofLine, ofGap, ofResults, show ¬ i.1 - r = 0 by omega]
+end Reports
+
 /-- Each row has the law of its source. -/
-theorem Source.fault_law (V : Values) {n : ℕ} (l : List Seen) (N : ℕ) {s : Source} (h : s.below n = true) :
-    (s.law V).map (effects n l N) = ((s.seen l).law V).map (bits N) := by
+theorem Source.fault_law (V : Values) {n : ℕ} (l : List Seen) {R : List (Gap × ℕ)} (hR : R.Nodup) (N : ℕ) {s : Source} (h : s.below n = true) {r : ℕ}
+    (hr : ∀ x, s.report = some x → R[r]? = some x) : (s.law V).map (noted n l R N) = ((s.seen l R.length r).law V).map (bits N) := by
   cases s with
   | fault gap qs most ws =>
     have hq : ∀ q ∈ qs, q < n := by simpa [below] using h
     rw [law, PMF.map_comp, Choice.law_eq, atMostOne_map, seen, Fault.law, atMostOne_map]
     simp only [List.map_map, Function.comp_def, Placed.errors_put, Placed.errors_nil, map_zero, bits_zero]
     congr 1
-    exact List.map_congr_left fun x _ => by rw [← effects_word n l N gap x.1 hq]; rfl
+    exact List.map_congr_left fun x _ => by rw [← noted_word n l R N gap x.1 hq]; rfl
   | wrong i k p =>
     rw [law, PMF.map_comp, Choice.law_eq, atMostOne_map, seen, Fault.law, atMostOne_map]
-    simp [Placed.errors_wrong, effects_result]
+    simp [Placed.errors_wrong, noted_result]
   | pair gap qs i k p =>
     have hq : ∀ q ∈ qs, q < n := by simpa [below] using h
     rw [law, PMF.map_comp, Choice.law_eq, atMostOne_map, seen, Fault.law, atMostOne_map]
     simp only [List.map_append, List.map_map, Function.comp_def, Placed.errors_put, Placed.errors_wrong, Placed.errors_nil, map_zero, bits_zero, map_add,
-      effects_result, bits_xor, Rate.at]
-    have hw : ∀ w, effects n l N (wordErrors gap w qs) = bits N (flipsOf (Seen.at l gap) w qs) := fun w => effects_word n l N gap w hq
+      noted_result, Nat.shiftLeft_xor_distrib, bits_xor, Rate.at]
+    have hw : ∀ w, noted n l R N (wordErrors gap w qs) = bits N (flipsOf (Seen.at l gap) w qs <<< R.length) := fun w => noted_word n l R N gap w hq
     congr 1
     · congr 1 <;> refine List.map_congr_left fun w _ => ?_
       · refine Prod.ext (hw w) ?_; simp
-      · refine Prod.ext (congrArg (bits N (Seen.result l i k) + ·) (hw w)) ?_; simp
+      · refine Prod.ext (congrArg (bits N (Seen.result l i k <<< R.length) + ·) (hw w)) ?_; simp
     · simp
-  | erased gap qs p ws => cases h
+  | erased gap qs p ws =>
+    have hq : ∀ q ∈ qs, q < n := by simpa [below] using h
+    rw [law, PMF.map_comp, Choice.law_eq, atMostOne_map, seen, Fault.law, atMostOne_map]
+    have hw : ∀ w, noted n l R N (wordErrors gap w qs) = bits N (flipsOf (Seen.at l gap) w qs <<< R.length) := fun w => noted_word n l R N gap w hq
+    have he : ∀ w, Placed.errors ⟨⟨[], qs⟩, gap, gap, .result 0 0⟩ (put .there w qs ++ [.report .there]) =
+        wordErrors gap w qs + Pi.single (.report gap (qs.headD 0)) 1 := fun w => Placed.errors_mixed _ .there w qs
+    simp only [mixed, List.map_append, List.map_map, Function.comp_def, he, Placed.errors_put, Placed.errors_nil, map_zero, bits_zero, map_add,
+      noted_report n l N hR (hr _ rfl), bits_xor, Rate.at]
+    congr 1
+    · congr 1 <;> refine List.map_congr_left fun w _ => ?_
+      · refine Prod.ext ((add_comm _ _).trans (congrArg (bits N (1 <<< r) + ·) (hw _))) ?_; simp
+      · exact Prod.ext (hw _) rfl
+    · simp
 
 theorem total_map {A B : Type*} [AddCommMonoid A] [AddCommMonoid B] (φ : A →+ B) (l : List (PMF A)) : (total l).map φ = total (l.map (·.map φ)) := by
   induction l with
@@ -600,12 +695,29 @@ theorem chances_eq (V : Values) (N : ℕ) (T : List Fault) : chances V N T = (to
   congr 2
   apply List.ext_getElem <;> simp
 
-/-- What the errors of a circuit flip has the law of its table. -/
-theorem flipped_law (V : Values) {n : ℕ} (l : List Seen) (N : ℕ) {circuit : List Noisy} (h : ∀ s ∈ sources circuit, s.below n = true) :
-    (stim V circuit).map (fun E => odd (effects n l N E)) = chances V N ((sources circuit).map (·.seen l)) := by
-  rw [show (fun E => odd (effects n l N E)) = odd ∘ effects n l N from rfl, ← PMF.map_comp, stim_eq, total_map, chances_eq, List.map_map, List.map_map]
+theorem rows_law (V : Values) {n : ℕ} (l : List Seen) {R : List (Gap × ℕ)} (hR : R.Nodup) (N : ℕ) {S : List Source} (h : ∀ s ∈ S, s.below n = true)
+    {R' : List (Gap × ℕ)} (e : R = R' ++ S.filterMap Source.report) :
+    S.map (fun s => (s.law V).map (noted n l R N)) = (rowsOf l R.length S R'.length).map fun f => (f.law V).map (bits N) := by
+  induction S generalizing R' with
+  | nil => rfl
+  | cons s S ih =>
+    simp only [List.mem_cons, forall_eq_or_imp] at h
+    have here : ∀ x, s.report = some x → R[R'.length]? = some x := fun x hx => by rw [e, List.filterMap_cons, hx]; simp
+    rw [List.map_cons, rowsOf, List.map_cons, Source.fault_law V l hR N h.1 here]
+    congr 1
+    cases s with
+    | erased gap qs p ws =>
+      rw [ih h.2 (R' := R' ++ [(gap, qs.headD 0)]) (by rw [e]; simp [Source.report]), List.length_append]; rfl
+    | _ => exact ih h.2 e
+
+/-- What the errors of a circuit flip and report has the law of its table. -/
+theorem flipped_law (V : Values) {n : ℕ} (l : List Seen) (N : ℕ) {circuit : List Noisy} (hR : (reports circuit).Nodup)
+    (h : ∀ s ∈ sources circuit, s.below n = true) :
+    (stim V circuit).map (fun E => odd (noted n l (reports circuit) N E)) = chances V N (rowsOf l (reports circuit).length (sources circuit) 0) := by
+  rw [show (fun E => odd (noted n l (reports circuit) N E)) = odd ∘ noted n l (reports circuit) N from rfl, ← PMF.map_comp, stim_eq, total_map, chances_eq,
+    List.map_map]
   congr 2
-  exact List.map_congr_left fun s hs => Source.fault_law V l N (h s hs)
+  exact rows_law V l hR N h (R' := []) rfl
 
 theorem sum_law {A B : Type*} [DecidableEq B] (P : PMF A) (F : A → B) (z : B) : ∑' a, (P a).toReal * (if F a = z then 1 else 0) = (P.map F z).toReal := by
   classical
@@ -627,10 +739,11 @@ theorem coinsOf_ops (c : List Op) : coinsOf (c.map .op) = [] := by
 
 /-- **The outcomes of a circuit with noise have the law of its table.**  `o` are the outcomes without noise: the first part says that they are certain.
 An outcome `y` has the probability that the table flips just those outputs in which `y` and `o` differ. -/
-theorem outcomes_right {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault} (h : tableOf n given circuit = some T) :
+theorem outcomes_right {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault} (hR : (reports circuit).Nodup)
+    (h : tableOf n given circuit = some T) :
     ∃ c, steps given (clean circuit) = some c ∧ ∃ o : ℕ → Bool, ∀ N : ℕ,
-      (∀ y : Fin N → Bool, outcomes n c (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
-      ∀ (V : Values) (y : Fin N → Bool), outcomes n c (stim V circuit) y = (chances V N T fun i => y i ^^ o i).toReal := by
+      (∀ y : Fin N → Bool, outcomes n c (reports circuit) (PMF.pure 0) y = if ∀ i, y i = o i then 1 else 0) ∧
+      ∀ (V : Values) (y : Fin N → Bool), outcomes n c (reports circuit) (stim V circuit) y = (chances V N T fun i => y i ^^ o i).toReal := by
   unfold tableOf at h
   obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 h
   refine ⟨c, hc, ?_⟩
@@ -643,40 +756,46 @@ theorem outcomes_right {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
   rw [circuitOf_ops] at hw
   obtain ⟨hi, hp⟩ := wellFormed_ideal hw
   obtain ⟨o, ho⟩ := exists_possible h2
-  have key : ∀ (N : ℕ) (E : Errors) (y : Fin N → Bool), mean n (withErrors n E 0 c) (zeros n) (fun _ o' => if ∀ i : Fin N, o' i = y i then 1 else 0) =
-      if odd (effects n (look (after (allOps c)).dets c {}) N E) = (fun i => y i ^^ o i) then 1 else 0 := fun N E y => by
+  set l := look (after (allOps c)).dets c {} with hl
+  set R := reports circuit with hR'
+  have key : ∀ (N : ℕ) (E : Errors) (y : Fin N → Bool),
+      mean n (withErrors n E 0 c) (zeros n) (fun _ o' => if ∀ i : Fin N, observed R E o' i = y i then 1 else 0) =
+      if odd (noted n l R N E) = (fun i => y i ^^ observed R 0 o i) then 1 else 0 := fun N E y => by
     have hd : ideal (withErrors n E 0 c) = allOps c := ideal_withErrors hi E 0
     rw [sampler_law (cert := (allOps c).map .op) h1 (by rw [circuitOf_ops, hd])
-      (fun op hop => (withErrors_mem hop).elim (h2 op) id) (o := o) (by rw [hd]; exact ho) fun o' => if ∀ i : Fin N, o' i = y i then 1 else 0]
+      (fun op hop => (withErrors_mem hop).elim (h2 op) id) (o := o) (by rw [hd]; exact ho) fun o' => if ∀ i : Fin N, observed R E o' i = y i then 1 else 0]
     rw [coinsOf_ops]
-    have e : ∀ i : Fin N, outputs (withErrors n E 0 c) i = odd (effects n (look (after (allOps c)).dets c {}) N E) i := fun i => by
-      rw [outputs, flips, ← after_ideal, hd, odd]
-      show _ = decide (effect n E 0 _ i = 1)
-      rw [← (look_right hi hp E 0 i {}).2, bit_one]
+    have e : ∀ j, outputs (withErrors n E 0 c) j = decide (effect n E 0 l j = 1) := fun j => by
+      rw [outputs, flips, ← after_ideal, hd, ← (look_right hi hp E 0 j {}).2, bit_one]
     simp only [sumCoins, List.length_nil, pow_zero, e, funext_iff]
-    have e' : (∀ i : Fin N, (o i ^^ odd (effects n (look (after (allOps c)).dets c {}) N E) i) = y i) ↔
-        ∀ i : Fin N, odd (effects n (look (after (allOps c)).dets c {}) N E) i = (y i ^^ o i) :=
-      forall_congr' fun i => by generalize odd _ i = a; generalize o i = b; generalize y i = d; revert a b d; decide
+    have e' : (∀ i : Fin N, observed R E (fun j => o j ^^ decide (effect n E 0 l j = 1)) i = y i) ↔
+        ∀ i : Fin N, odd (noted n l R N E) i = (y i ^^ observed R 0 o i) :=
+      forall_congr' fun i => by
+        rw [odd, noted_apply, observed, observed]
+        split_ifs with hi
+        · simp [eq_comm]
+        · show _ ↔ decide (effect n E 0 l (i - R.length) = 1) = _
+          generalize decide (effect n E 0 l (i - R.length) = 1) = a; generalize o _ = b; generalize y i = d; revert a b d; decide
     simp only [e']
     split_ifs <;> simp
-  have all : ∀ (N : ℕ) (μ : PMF Errors) (y : Fin N → Bool), outcomes n c μ y =
-      (μ.map (fun E => odd (effects n (look (after (allOps c)).dets c {}) N E)) fun i => y i ^^ o i).toReal := fun N μ y => by
+  have all : ∀ (N : ℕ) (μ : PMF Errors) (y : Fin N → Bool), outcomes n c R μ y =
+      (μ.map (fun E => odd (noted n l R N E)) fun i => y i ^^ observed R 0 o i).toReal := fun N μ y => by
     rw [outcomes, ← sum_law]
     refine tsum_congr fun E => ?_
     rw [key]
     split_ifs <;> simp
-  refine ⟨o, fun N => ⟨fun y => ?_, fun V y => ?_⟩⟩
+  refine ⟨observed R 0 o, fun N => ⟨fun y => ?_, fun V y => ?_⟩⟩
   · rw [all, PMF.pure_map, map_zero, PMF.pure_apply]
-    have : (fun i => y i ^^ o i) = odd (0 : Fin N → ZMod 2) ↔ ∀ i : Fin N, y i = o i := by
+    have : (fun i => y i ^^ observed R 0 o i) = odd (0 : Fin N → ZMod 2) ↔ ∀ i : Fin N, y i = observed R 0 o i := by
       rw [funext_iff]; exact forall_congr' fun i => by simp [odd]
     simp only [this]
     split_ifs <;> simp
-  · rw [all, flipped_law V _ N fun s hs => List.all_eq_true.1 h3 s hs, h]
+  · rw [all, flipped_law V _ N hR fun s hs => List.all_eq_true.1 h3 s hs, h]
 
 /-- **From the text of the model to what an experiment sees.** -/
 theorem Model.IsNoiseOf.sees {M : Model} {D : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {T : List Fault}
     (hM : M.IsNoiseOf D resting circuit) (h : tableOf n given circuit = some T) : M.Sees D resting n given circuit T := by
-  obtain ⟨c, hc, o, ho⟩ := outcomes_right h
+  obtain ⟨c, hc, o, ho⟩ := outcomes_right hM.1.2.2 h
   refine ⟨c, hc, o, fun N => ⟨(ho N).1, fun V hV => ?_⟩⟩
   intro S results y
   rw [← (ho N).2, (hM.2 V hV).2 results]

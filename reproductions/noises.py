@@ -367,9 +367,6 @@ PAPERS: dict[str, dict[str, Source]] = {
             "with probability p.",
         ),
     },
-    "2202.11845": {
-        "EM3": Source("EM3", "Appendix A, Table 3", "Entangling Measurements"),
-    },
     "2201.03540": {
         "circuit": Source(
             "Erasures",
@@ -378,6 +375,9 @@ PAPERS: dict[str, dict[str, Source]] = {
             "{I,X,Y,Z}⊗2.",
             "R = 1 and R = 0.98, which is called R_e in the paper",
         ),
+    },
+    "2202.11845": {
+        "EM3": Source("EM3", "Appendix A, Table 3", "Entangling Measurements"),
     },
     "2203.04948": {
         "circuit": Source(
