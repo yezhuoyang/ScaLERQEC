@@ -107,6 +107,8 @@
 - arXiv:2403.18901 and arXiv:2406.18655: the circuits have the noise of the articles in every round now. 65 rows are counted again, and both papers are reproduced as before.
 - Pages with plots: an axis with a few whole numbers, such as distances 3, 5, 7 and 9, is labelled with these numbers, and no longer with 4, 6 and 8.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
+- Texts with `IF` and `WHILE`: `CX 1 a` has no meaning, because it would change the bit `a`. After a decision it was accepted since 1.4.0, and ran as `CX a 1`. The same was so for `CY`, and for `XCZ` and `YCZ` with the
+  bit in the first place. Such a line is refused now. Programs that have a meaning always had the right results.
 
 ## 1.4.2
 
