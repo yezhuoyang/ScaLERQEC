@@ -45,6 +45,7 @@ from ._meaning import (
 from ._proof import Derivation, Tree, derive_all
 from ._repeat import Repeated, checks
 from ._syntax import Def, For
+from ._walk import steps_on_purpose
 
 if TYPE_CHECKING:
     from ._program import Program, Proof
@@ -552,5 +553,6 @@ def trial(
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
     if noise is not None:
         ancillas = "round" in getattr(noise, "marks", ()) and not marks
-        body = noise.apply(body, data=data) if ancillas else noise.apply(body)
+        with steps_on_purpose():
+            body = noise.apply(body, data=data) if ancillas else noise.apply(body)
     return head.circuit + body + tail.circuit
