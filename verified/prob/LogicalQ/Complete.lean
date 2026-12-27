@@ -277,13 +277,14 @@ theorem lower_iff {d : ℕ} (s : c.sized = true) : c.code.AtLeast d ↔ ∃ (t :
       rw [this]
 
 /-- C-operator is complete. -/
-theorem upper_iff {d : ℕ} (s : c.sized = true) : c.code.AtMost d ↔ ∃ (e : Word n) (j : ℕ), (decide (j < k) && decide (size' e ≤ d) && c.S.all (·.comm e) &&
+theorem upper_iff {d : ℕ} (s : c.sized = true) : c.code.AtMost d ↔ ∃ (e : Word n) (j : ℕ), (decide (j < k) && decide (size' e ≤ d) && together [e] c.S &&
     !((c.X.getD j ⟨0, 0, 0⟩).comm e && (c.Z.getD j ⟨0, 0, 0⟩).comm e)) = true := by
   refine ⟨fun ⟨e, w, h, j, l⟩ => ?_, fun ⟨e, j, h⟩ => C_operator e j h⟩
   obtain ⟨e, rfl⟩ := Word.all e
   refine ⟨e, j, ?_⟩
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-  refine ⟨⟨⟨j.isLt, by rwa [size_eq', ← size_eq]⟩, seen (by simp [(parts_of s).1]) h⟩, ?_⟩
+  simp only [Bool.and_eq_true, decide_eq_true_eq, together_iff]
+  refine ⟨⟨⟨j.isLt, by rwa [size_eq', ← size_eq]⟩, fun p a q b => ?_⟩, ?_⟩
+  · rw [List.mem_singleton.1 a, Word.comm_swap]; exact seen (by simp [(parts_of s).1]) h q b
   have l : ¬((c.X.getD j ⟨0, 0, 0⟩).comm e = true ∧ (c.Z.getD j ⟨0, 0, 0⟩).comm e = true) := by simpa only [code, Word.pauli_comm] using l
   rw [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, Bool.and_eq_true]; exact l
 

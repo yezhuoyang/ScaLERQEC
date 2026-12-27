@@ -255,6 +255,10 @@ def codes(made: Meaning) -> list[str]:
     return out
 
 
+SAME = "rows.right (by decide +kernel)"
+"""Two lists of operators are the same: Lean compares numbers."""
+
+
 class _Numbered(_Tree):
     """In a code, qubits have only numbers: ``XZZXI`` or ``X[3]``."""
 
@@ -268,6 +272,25 @@ class _Numbered(_Tree):
             )
             return f"(.on [{', '.join(f'.{p}' for p in letters)}] [{at}])"
         return super().term(e)
+
+
+def _multiplied(c: Sheet, what: str, given: str, why: str) -> list[str]:
+    """The operators of a code once more, multiplied out, and the code itself."""
+    return [
+        "",
+        f"/-- {what} multiplied out, for programs that use the code. -/",
+        f"def rows : {rows(c)}",
+        f"theorem rows_right : {given} = rows.words := {why}",
+        "",
+        "/-- The code with these operators -/",
+        f"def code : Code {c.n} {c.k} := (Sheet.of ({given}) {c.k} {list(c.free)}).code",
+    ]
+
+
+def inside(c: Sheet, title: str) -> list[str]:
+    """A code that is made of two others, ``Outer`` and ``Inner``, which stand before it."""
+    what = f"The checks, X̄ and Z̄ of {title},"
+    return _multiplied(c, what, "Outer.rows.over Inner.rows", SAME)
 
 
 def code(c: Sheet, values: tuple[str, str] | None = None) -> list[str]:
@@ -288,22 +311,16 @@ def code(c: Sheet, values: tuple[str, str] | None = None) -> list[str]:
     for key, row in zip("SXZ", as_written):
         out.append(f"  {key} := [{f',{chr(10)}    '.join(map(numbered.term, row))}]")
     texts = ",\n  ".join(f"[{', '.join(quoted(str(e)) for e in row)}]" for row in as_written)
-    given, why = f"listed.words {c.n}", "by decide +kernel"
+    given, why = f"listed.words {c.n}", SAME
     if values:
         given = f"listed.withRows rowsX rowsZ {c.n}"
-        why = f"Listed.withRows_eq {' '.join(values)} (by decide +kernel)"
+        why = f"Listed.withRows_eq {' '.join(values)} ({SAME})"
     return [
         *out,
         "",
         "-- Lean prints them.",
         f"#guard listed.says {c.n} = [\n  {texts}]",
-        "",
-        "/-- The same multiplied out, for programs that use the code. -/",
-        f"def rows : {rows(c)}",
-        f"theorem rows_right : {given} = rows.words := {why}",
-        "",
-        "/-- The code with these operators -/",
-        f"def code : Code {c.n} {c.k} := (Sheet.of ({given}) {c.k} {list(c.free)}).code",
+        *_multiplied(c, "The same", given, why),
     ]
 
 

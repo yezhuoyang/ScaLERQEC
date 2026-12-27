@@ -3,7 +3,7 @@
 file      : (code | program | noise)+
 
 // ---- codes: the specification, and the checks ----
-code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS (family | rows) (_WHERE matrix_is ("," matrix_is)*)?
+code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS (inside | (family | rows) (_WHERE matrix_is ("," matrix_is)*)?)
 size      : _ll expr "," expr ("," end? expr)? _rr                // ⟦n, k, d⟧; ⟦n, k, ≥ d⟧ says less, ⟦n, k⟧ nothing about d
 !end      : _AT_MOST | _AT_LEAST
 x         : X_BAR _EQUAL family                                    // X̄ = XXXXX. X̄ and Z̄ stand there once, or not at all
@@ -11,6 +11,7 @@ z         : Z_BAR _EQUAL family
 promise   : ASSUME? NAME                                           // CSS
           | ASSUME? NAME sign sum                                  // weight ≤ w, degree ≤ w, distance ≤ d, also with ≥ and =
 !sign     : _AT_MOST | _AT_LEAST | _EQUAL
+inside    : type _INSIDE type                                      // Iceberg(m) ∘ Surface(d): a block in the place of every qubit
 family    : single | _LEFT (each ("," each)*)? _RIGHT              // XZZXI or ⟨XZZXI, IXZZX⟩
 single    : expr
 each      : expr ("|" ranges)?                                     // X[i]·X[i + 1] | i ∈ {0..3}: one operator for each i
@@ -136,6 +137,7 @@ _MAPS       : "↦" | "|->"
 _GETS       : "←" | "<-"
 _THEN       : "⇒" | "=>"
 _TENSOR     : "⊗" | "(*)"
+_INSIDE     : "∘" | "<o>"
 _TURNED     : "ᵀ"
 _INTEGERS.2 : /ℤ|Int_END_/
 _LEFT       : "⟨" | "<"

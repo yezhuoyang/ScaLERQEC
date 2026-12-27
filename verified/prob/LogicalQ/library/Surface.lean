@@ -468,6 +468,7 @@ theorem rectangle_valid (a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (rectangle a b).
   · exact (parts ha hb).is' 0 (by rw [min_eq_left h]; exact column_weight a b)
   · exact (parts ha hb).is 0 (by rw [min_eq_right h]; exact row_weight a b)
 theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := by have := rectangle_valid d d h h; rwa [min_self] at this
+theorem short (d : ℕ) : (code d).Short d := ⟨0, rfl, row_weight d d⟩
 theorem xzzx_valid (d : ℕ) (h : 0 < d) : (xzzx d).Is d :=
   (xzzx_parts d h).is 0 (by simp only [xzzx, Code.list, Pauli.swap_weight]; exact column_weight d d)
 

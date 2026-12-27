@@ -18,6 +18,12 @@ structure Code.Parts (C : Code n k) (d : ℕ) : Prop where
   free : ∀ i, ∃ e : Pauli n, ∀ i', (C.S i').comm e ↔ i' ≠ i
   distance : ∀ e : Pauli n, e.weight < d → (∀ i, (C.S i).comm e) → ∀ j, (C.X j).comm e ∧ (C.Z j).comm e
 
+/-- `C` has `a` qubits, and `b` of them are logical. -/
+def Code.Size (_ : Code n k) (a b : ℕ) : Prop := n = a ∧ k = b
+
+/-- There is an X̄ with only X, on at most `d` qubits. -/
+def Code.Short (C : Code n k) (d : ℕ) : Prop := ∃ j, (C.X j).z = 0 ∧ (C.X j).weight ≤ d
+
 theorem Pauli.comm_swap (p q : Pauli n) : p.comm q = q.comm p := by simp only [Pauli.comm, eq_comm]
 
 /-- With a logical operator on at most `d` qubits, the distance is `d`. -/

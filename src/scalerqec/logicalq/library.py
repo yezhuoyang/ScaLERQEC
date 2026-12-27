@@ -9,10 +9,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..language.shown import listed
 from . import _bicycle as shifts
 from . import _product as hypergraph
+from ._algebra import weight
 from ._code import Code
 from ._code_proof import Theorem
+from ._inside import Blocks
 from ._syntax import CodeDef, parse
 
 TEXT = """
@@ -26,6 +29,14 @@ code Surface (d : ℕ)
      | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
    ∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, ∏ j ∈ {c − 1..c}, Z[d·i + j]
      | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩
+
+-- Codes for the outer place of Outer ∘ Inner, where every qubit is a block of the inner code. Qubits(k) has no check: it is k blocks side by side.
+-- ParityY(k) has one check, Y on all qubits.
+
+code Qubits (k : ℕ) ⊨ ⟦k, k, 1⟧, X̄ = ⟨X[j] | j ∈ {0..k − 1}⟩, Z̄ = ⟨Z[j] | j ∈ {0..k − 1}⟩, weight ≤ 0, CSS ≔ ⟨⟩
+
+code ParityY (k : ℕ)
+  ⊨ ⟦k + 1, k, 1⟧, X̄ = ⟨X[j]·X[k] | j ∈ {0..k − 1}⟩, Z̄ = ⟨Y[j] | j ∈ {0..k − 1}⟩ ≔ ⟨∏ i ∈ {0..k}, Y[i]⟩
 
 -- The same on a rows and b columns: surface_code(a, b).
 
@@ -97,6 +108,14 @@ code Iceberg (m : ℕ)
     Z̄ = ⟨Z[j + 1]·Z[2·m + 1] | j ∈ {0..2·m − 1}⟩,
     CSS ≔
   ⟨∏ i ∈ {0..2·m + 1}, X[i], ∏ i ∈ {0..2·m + 1}, Z[i]⟩
+
+-- Patches of the surface code side by side, and with one or two more checks over all patches: yoked surface codes, as in arXiv:2312.04522.
+
+code SurfacePatches (k d : ℕ) ⊨ ⟦k·d², k, d⟧, weight ≤ 4, CSS ≔ Qubits(k) ∘ Surface(d)
+
+code YokedSurface (m d : ℕ) ⊨ ⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS ≔ Iceberg(m) ∘ Surface(d)
+
+code YokedSurfaceY (k d : ℕ) ⊨ ⟦(k + 1)·d², k, ≥ d⟧ ≔ ParityY(k) ∘ Surface(d)
 """
 
 
@@ -119,6 +138,22 @@ _THEOREMS = {
         {"weight ≤ 4": "Surface.weight", "CSS": "Surface.css"},
         "Checks move X̄ to each of the d rows, and Z̄ to each of the d columns. So an error that changes the logical qubit "
         "touches every row or every column, and is on at least d qubits.",
+        short="Surface.short",
+    ),
+    "Qubits": Theorem(
+        "Qubits.code",
+        "Qubits.valid",
+        1,
+        {"weight ≤ 0": "Qubits.weight", "CSS": "Qubits.css"},
+        "There is no check, so an error on one qubit is not seen.",
+        short="Qubits.short",
+        empty="Qubits.every",
+    ),
+    "ParityY": Theorem(
+        "ParityY.code",
+        "ParityY.valid",
+        1,
+        why="Y on one qubit commutes with the check, and it is a logical operator.",
     ),
     "SurfaceRectangle": Theorem(
         "Surface.rectangle",
@@ -145,17 +180,22 @@ _THEOREMS = {
         1,
         {"CSS": "Iceberg.css"},
         "Each error on one qubit is seen by at least one of the two checks, and X[0]·X[1] is a logical operator.",
+        short="Iceberg.short",
     ),
 }
-LIBRARY: dict[str, Any] = {
-    c.name: Code(c, theorem=_THEOREMS.get(c.name)) for c in parse(TEXT) if isinstance(c, CodeDef)
-}
+LIBRARY: dict[str, Any] = {}
+for _c in parse(TEXT):
+    assert isinstance(_c, CodeDef)
+    LIBRARY[_c.name] = Code(_c, theorem=_THEOREMS.get(_c.name), library=LIBRARY)
 
 Surface, SurfaceRectangle = LIBRARY["Surface"], LIBRARY["SurfaceRectangle"]
 StabilityPatch = LIBRARY["StabilityPatch"]
 XZZX, Iceberg = LIBRARY["XZZX"], LIBRARY["Iceberg"]
 Toric, ToricRectangle = LIBRARY["Toric"], LIBRARY["ToricRectangle"]
 Planar, PlanarRectangle = LIBRARY["Planar"], LIBRARY["PlanarRectangle"]
+Qubits, ParityY = LIBRARY["Qubits"], LIBRARY["ParityY"]
+SurfacePatches = LIBRARY["SurfacePatches"]
+YokedSurface, YokedSurfaceY = LIBRARY["YokedSurface"], LIBRARY["YokedSurfaceY"]
 
 
 def product(h1: Any, h2: Any, name: str = "Product") -> Code:
@@ -200,16 +240,64 @@ def bicycle(
     return Code(shifts.bicycle(l, m, a, b, d, name))
 
 
+def concatenated(outer: Code, inner: Code, name: str = "Concatenated") -> Code:
+    """A code inside a code, with a proof: a block of `inner` is in the place of every qubit of `outer`.
+
+    .. code-block:: python
+
+        concatenated(Iceberg(1), Surface(3), "Yoked")  # ⟦36, 2, 6⟧
+
+    The text says ``code Yoked ⊨ ⟦36, 2, 6⟧, CSS ≔ Iceberg(1) ∘ Surface(3)``. The distance is at least the product of the
+    two distances. The text says ``≥`` if no logical operator among X̄ and Z̄ is as short as this.
+
+    Args:
+        outer: A code with a value for each of its numbers.
+        inner: Such a code with one logical qubit.
+        name: The name of the new code.
+
+    Raises:
+        Unproved: If one of the two codes does not meet its specification.
+    """
+    for c in (outer, inner):
+        if c.missing:
+            raise ValueError(f"{c.title} needs a value for {listed(c.missing)}")
+    n, k = outer.sheet.n * inner.sheet.n, outer.sheet.k
+    d = Blocks.of(outer.proof, inner.proof).distance
+    known = {
+        c.title: Code(c.definition, c.claimed, theorem=c.theorem, library=c.library)
+        for c in (outer, inner)
+    }
+    css = ", CSS" * all(any(x.what == "CSS" for x in c.claims) for c in (outer, inner))
+
+    def made(size: str) -> Code:
+        text = f"code {name} ⊨ ⟦{size}⟧{css} ≔ {outer.type} ∘ {inner.type}"
+        (definition,) = parse(text)
+        assert isinstance(definition, CodeDef)
+        return Code(definition, library=known)
+
+    if not (k and d):
+        return made(f"{n}, {k}")
+    found = made(f"{n}, {k}, {d}")
+    short = any(weight(p) <= d for p in (*found.sheet.X, *found.sheet.Z))
+    return found if short else made(f"{n}, {k}, ≥ {d}")
+
+
 __all__ = [
     "XZZX",
     "Iceberg",
+    "ParityY",
     "Planar",
     "PlanarRectangle",
+    "Qubits",
     "StabilityPatch",
     "Surface",
+    "SurfacePatches",
     "SurfaceRectangle",
     "Toric",
     "ToricRectangle",
+    "YokedSurface",
+    "YokedSurfaceY",
     "bicycle",
+    "concatenated",
     "product",
 ]

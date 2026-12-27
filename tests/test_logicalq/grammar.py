@@ -278,6 +278,9 @@ class Build(lark.Transformer):
         n, k, *last = parts
         return s.Size(n, k, *last[::-1])
 
+    def inside(self, parts):
+        return s.Inside(*parts)
+
     def promise(self, parts):
         assumed = parts[0] == "assume"
         name, *more = parts[assumed:]

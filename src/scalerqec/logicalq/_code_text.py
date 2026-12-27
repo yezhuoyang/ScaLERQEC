@@ -7,9 +7,9 @@ every text with another form. `check` multiplies and counts again, with nothing 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from itertools import combinations
 from math import comb
 from typing import TypeAlias
@@ -110,8 +110,31 @@ class Library:
     theorem: str
 
 
+@dataclass(frozen=True)
+class Inside:
+    """C-inside: a block of a code is in the place of every qubit of another one. `part` says which third of ⟦n, k⟧ this is."""
+
+    part: str
+
+
+@dataclass(frozen=True)
+class InsideDistance:
+    """C-inside: the distance is at least the product."""
+
+
 Reason: TypeAlias = (
-    Direct | Count | Operator | Values | Search | Halves | Copies | Branches | Product | Library
+    Direct
+    | Count
+    | Operator
+    | Values
+    | Search
+    | Halves
+    | Copies
+    | Branches
+    | Product
+    | Library
+    | Inside
+    | InsideDistance
 )
 
 
@@ -127,6 +150,15 @@ class CopiesOf:
     """For every logical operator, and for each copy of it, which checks are in the product."""
 
     of: tuple[tuple[int, ...], ...]
+
+
+@dataclass(frozen=True)
+class Blocks:
+    """The distance d follows from two theorems about the outer and the inner code."""
+
+    d: int
+    outer: str
+    inner: str
 
 
 @dataclass(frozen=True)
@@ -149,7 +181,7 @@ class Theorem:
         by: The proof.
     """
 
-    given: Errors | CopiesOf | Tables
+    given: Errors | CopiesOf | Blocks | Tables
     says: str
     name: str
     of: str
@@ -162,9 +194,10 @@ class CodeProof:
     """The whole text for a code with given numbers.
 
     Attributes:
-        given: The matrices, with their values.
+        given: The matrices, with their values. Or the proofs of the two parts of ``Outer ∘ Inner``.
         S, X, Z: The operators as they are written. Without the checks, if there are matrices.
         checks, xs, zs: The same for people.
+        inside: Such as ``Iceberg(1) ∘ Surface(3)``. Then `S`, `X` and `Z` are empty.
         member: The code of the library that this one is.
     """
 
@@ -193,6 +226,7 @@ class CodeProof:
     spec: tuple[str, ...]
     promises: tuple[str, ...]
     proofs: tuple[str, ...]
+    inside: str = ""
 
 
 @dataclass(frozen=True)
@@ -201,6 +235,7 @@ class FamilyProof:
 
     imports: str
     title: str
+    code: str
     theorems: tuple[Theorem, ...]
     names: str
     spec: tuple[str, ...]
@@ -210,7 +245,7 @@ class FamilyProof:
 
 # How it is written
 
-_FILE = """\
+_HEAD = """\
 ‹imports›set_option maxRecDepth 100000
 set_option maxHeartbeats 0
 namespace LogicalQ.Checked
@@ -218,7 +253,8 @@ namespace LogicalQ.Checked
 ‹title›
 -/
 
-‹given›
+‹given›"""
+_FILE = """
 /-- The operators, part by part as they are written. -/
 def listed : Listed where
   S := ‹S›
@@ -232,6 +268,11 @@ def listed : Listed where
   ‹zs›]
 
 /-- The same multiplied out, for programs that use the code. -/
+"""
+_INSIDE = """
+/-- The checks, X̄ and Z̄ of ‹inside›, multiplied out, for programs that use the code. -/
+"""
+_REST = """\
 def rows : Rows where
   name := ‹name›
   k := #n
@@ -263,26 +304,35 @@ end LogicalQ.Checked
 """
 _MATRICES = {
     "#given": "listed.withRows rowsX rowsZ #n",
-    "#why": "Listed.withRows_eq Given.«X is» Given.«Z is» (by decide +kernel)",
+    "#why": f"Listed.withRows_eq Given.«X is» Given.«Z is» (rows.right {KERNEL})",
     "#prints": "#print axioms given\n",
 }
-_OPERATORS = {"#given": "listed.words #n", "#why": "by decide +kernel", "#prints": ""}
+_OPERATORS = {"#given": "listed.words #n", "#why": f"rows.right {KERNEL}", "#prints": ""}
+_BLOCKS = {**_OPERATORS, "#given": "Outer.rows.over Inner.rows"}
+_TWO = """\
+theorem inside : sheet.code = Concatenated.code Outer.code Inner.code (by decide) :=
+  (Sheet.C_inside (m := ‹n›) (n := ‹n›) (outer := Outer.sheet) (inner := Inner.sheet) (by decide +kernel) _).trans
+    (by rw [Outer.same, Inner.same])
+theorem sound : Concatenated.Sound code :=
+  same ▸ inside ▸ Concatenated.sound ⟨Outer.commute, Outer.count, Outer.logical⟩ ⟨Inner.commute, Inner.count, Inner.logical⟩ _
+"""
 _FAMILY = """\
 ‹imports›namespace LogicalQ.Checked
 /-!
 ‹title›
 -/
 
-‹theorems› What is only assumed is not there. -/
+‹code›‹theorems› What is only assumed is not there. -/
 def spec‹names› : List Promise := ‹spec›
 
 /-- **The code meets its specification.** -/
 theorem meets‹meets›
   ‹proofs›
 
-#print axioms meets
+#numbers#print axioms meets
 end LogicalQ.Checked
 """
+_NUMBERS = "#print axioms numbers\n"
 _THEOREM = "‹given›\n/-- ‹says› -/\ntheorem ‹name› : ‹of›.‹means› :=\n  ‹by›\n"
 _ERRORS = """
 /-- For every check in `S` an error that only this check sees. -/
@@ -291,6 +341,11 @@ def errors : List (Word #n) := ‹of›
 _COPIES = """
 /-- For every logical operator, and for each copy of it, which checks are in the product. -/
 def copies : List (List ℕ) := ‹of›
+"""
+_FAR_APART = """
+/-- The blocks one by one, and then the outer code -/
+theorem far : code.AtLeast ‹d› :=
+  same ▸ inside ▸ Code.AtLeast.inside Outer.‹outer› Inner.‹inner› (by decide) _
 """
 _FAR = f"same ▸ sheet.C_distance {KERNEL} (Sheet."
 _MATRIX = "(A := ‹a›) (B := ‹b›) given count logical\n    ‹words›"
@@ -303,6 +358,7 @@ _rule = leaf(
 )
 _tables = leaf("(?:\n[^/\n][^\n]*(?:\n[^\n]+)*\n)?", Tables, lambda v: v.lines)
 _numbers = leaf("(?: [(][^)]*[)])*", str, str)
+_word = leaf("[a-z0-9]+", str, str)
 _named = leaf("[a-z0-9]+(?: [(][^)]*[)])*", str, str)
 _of = leaf("code|[(][^)]*[)]", str, str)
 _members = members(leaf("⟨[^⟩]*⟩|[^,⟨]+", str, str))
@@ -329,13 +385,16 @@ def _theorems(n: int) -> Form:
                 (Copies, f"{_FAR}C_copies 1 copies {KERNEL})", {}),
                 (Branches, f"{_FAR}C_branch {_BRANCH}", {}),
                 (Product, f"Code.C_product {_MATRIX}", {"a": _until(") (B"), "b": _until(") given"), "words": _until("\n\n")}),
-                (Library, "‹theorem›", {"theorem": leaf("(same ▸ member ▸ )?[(]?[A-Z][^\n]*", str, str)}),
+                (Inside, "sound.‹part›", {"part": leaf("1|2[.]1|2[.]2", str, str)}),
+                (InsideDistance, "far", {}),
+                (Library, "‹theorem›", {"theorem": leaf("(same ▸ member ▸ )?[(]?[A-Z][^\n]*|⟨by ring, by ring⟩", str, str)}),
             )
         }
     )  # fmt: skip
     given = {
         Errors: form(Errors, _ERRORS.replace("#n", str(n)), of=row(word, ",\n    ")),
         CopiesOf: form(CopiesOf, _COPIES, of=row(row(hexadecimal), ",\n    ")),
+        Blocks: form(Blocks, _FAR_APART, d=number, outer=_word, inner=_word),
         Tables: _tables,
     }
     parts = {"says": note, "name": _named, "of": _of, "means": _until(" :="), "by": reasons}
@@ -349,28 +408,50 @@ _imports = leaf("(?:import [^\n]*\n)*", str, str)
 
 
 @cache
-def file(n: int, matrices: bool) -> Form:
-    """The form of the whole text for a code on n qubits."""
-    template = _FILE
-    for sign, text in {**(_MATRICES if matrices else _OPERATORS), "#n": str(n)}.items():
+def file(n: int, kind: str) -> Form:
+    """The form of the whole text for a code on n qubits. `kind` is matrices, operators or blocks."""
+    template = _HEAD + (_INSIDE if kind == "blocks" else _FILE) + _REST
+    signs = {"matrices": _MATRICES, "operators": _OPERATORS, "blocks": _BLOCKS}[kind]
+    for sign, text in {**signs, "#n": str(n)}.items():
         template = template.replace(sign, text)
     operators = row(forms(n).word, ",\n    ")
     others = one_of({tuple: form(None, "  T := ‹of›\n", of=operators), str: leaf("", str, str)})
+    given = _until("\n/-- The operators, part by part")
+    member = leaf("(?:theorem member : sheet[.]code = [^\n]* := by decide [+]kernel\n)?", str, str)
+    make: Callable[..., CodeProof] = CodeProof
+    if kind == "blocks":
+        member = leaf(re.escape(_TWO).replace("‹n›", "[0-9]+"), str, str)
+        given = leaf("(?s:.*)(?=\n/-- The checks, X̄ and Z̄ of )", str, str)
+        make = partial(CodeProof, S=(), X=(), Z=(), checks=(), xs=(), zs=())
     return form(
-        CodeProof, template,
-        imports=_imports, title=_until("\n-/"), given=_until("\n/-- The operators, part by part"),
+        make, template, inside=_until(", multiplied out"),
+        imports=_imports, title=_until("\n-/"), given=given,
         **{key: row(operator, ",\n    ") for key in "SXZ"},
         **{key: row(quoted) for key in ("checks", "xs", "zs")},
         **{f"{of}_{key}": operators for of in ("rows", "own") for key in "SXZ"},
-        name=quoted, n=number, k=number, free=row(number), own_T=others, member=_until("\n/--"),
+        name=quoted, n=number, k=number, free=row(number), own_T=others, member=member,
         theorems=_theorems(n), spec=_SPEC, promises=row(quoted), proofs=_members,
     )  # fmt: skip
 
 
-_EVERY = form(
-    FamilyProof, _FAMILY, imports=_imports, title=_until("\n-/"), theorems=_theorems(0), names=_numbers,
-    spec=_SPEC, meets=leaf("[^\n]+", str, str), proofs=_members,
-)  # fmt: skip
+def _every(numbers: str) -> Form:
+    return form(
+        FamilyProof, _FAMILY.replace("#numbers", numbers),
+        imports=_imports, title=_until("\n-/"), code=leaf("(?:/-- .* -/\nabbrev code .*\n  .*\n)?", str, str),
+        theorems=_theorems(0), names=_numbers, spec=_SPEC, meets=leaf("[^\n]+", str, str), proofs=_members,
+    )  # fmt: skip
+
+
+_EVERY, _EVERY_INSIDE = _every(""), _every(_NUMBERS)
+
+
+def form_of(text: str) -> Form:
+    """The form that a text for Lean about a code should have."""
+    # the proofs of the parts of Outer ∘ Inner stand before the code itself
+    if found := re.findall("^def code : Code ([0-9]+) ", text, re.MULTILINE):
+        matrices = "matrices" if "\ndef rowsX : " in text else "operators"
+        return file(int(found[-1]), "blocks" if "\nnamespace Outer\n" in text else matrices)
+    return _EVERY_INSIDE if _NUMBERS in text else _EVERY
 
 
 def read(text: str) -> CodeProof | FamilyProof:
@@ -379,9 +460,66 @@ def read(text: str) -> CodeProof | FamilyProof:
     Raises:
         Unread: If it has another form.
     """
-    if found := re.search("^def code : Code ([0-9]+) ", text, re.MULTILINE):
-        return file(int(found[1]), "\ndef rowsX : " in text).read(text)
-    return _EVERY.read(text)
+    return form_of(text).read(text)
+
+
+def parts(given: str) -> list[str]:
+    """The texts of the proofs for the outer and for the inner code, as if they stood alone.
+
+    Raises:
+        Refused: If something else is there.
+    """
+    found, rows, names = list[str](), list[str](), list[str]()
+    for line in given.splitlines():
+        if line.startswith("end ") and [line[4:]] == names[-1:]:
+            names.pop()
+            if not names:
+                body = "\n".join([*rows, ""])
+                prints = [
+                    "rows_right",
+                    *["given"] * ("\ndef rowsX : " in body and "\nnamespace Outer\n" not in body),
+                    "meets",
+                ]
+                ends = "".join(f"#print axioms {name}\n" for name in prints)
+                found.append(
+                    "set_option maxRecDepth 100000\nset_option maxHeartbeats 0\nnamespace LogicalQ.Checked\n"
+                    f"{body}\n{ends}end LogicalQ.Checked\n"
+                )
+                rows = []
+                continue
+        elif line.startswith("namespace "):
+            names.append(line[10:])
+            if len(names) == 1:
+                continue
+        if names:
+            rows.append(line)
+        elif line and not re.fullmatch("/-! ## .* -/", line):
+            raise Refused(f"this does not belong to one of the two parts: {line}")
+    if len(found) != 2 or names:
+        raise Refused("there are not two parts")
+    return found
+
+
+def over(outer: CodeProof, inner: CodeProof) -> list[tuple[Op, ...]]:
+    """The checks, X̄ and Z̄ of ``Outer ∘ Inner``, multiplied from the operators of the two texts."""
+    n = inner.n
+
+    def at(b: int, p: Op) -> Op:
+        return Op(p.a, p.x << n * b, p.z << n * b)
+
+    def up(p: Op) -> Op:
+        made = Op(p.a, 0, 0)
+        for b in range(outer.n):
+            for part, letter in ((p.x, inner.rows_X[0]), (p.z, inner.rows_Z[0])):
+                made = rules.mul(made, at(b, letter)) if part >> b & 1 else made
+        return made
+
+    blocks = tuple(at(b, p) for b in range(outer.n) for p in inner.rows_S)
+    return [
+        (*blocks, *map(up, outer.rows_S)),
+        tuple(map(up, outer.rows_X)),
+        tuple(map(up, outer.rows_Z)),
+    ]
 
 
 # The check
@@ -505,6 +643,7 @@ class Checker:
 
 
 _SIZE = {"commute": "Commute", "count": "Count", "logical": "Logical"}
+_PART = {"Commute": "1", "Count": "2.1", "Logical": "2.2"}
 
 
 def check(p: CodeProof) -> tuple[str, ...]:
@@ -529,7 +668,18 @@ def _check(p: CodeProof) -> tuple[str, ...]:
         if not right:
             raise Refused(what)
 
-    checker, long = Checker(p), list[str]()
+    checker, long, least = Checker(p), list[str](), dict[str, int]()
+    if p.inside:
+        outer, inner = (
+            file_ for file_ in map(read, parts(p.given)) if isinstance(file_, CodeProof)
+        )
+        for name, of in (("Outer", outer), ("Inner", inner)):
+            long += [f"{of.name}: {line}" for line in check(of)]
+            ends = (t for t in of.theorems if t.means.startswith("AtLeast "))
+            least |= {f"{name}.{t.name}": int(t.means.split()[1]) for t in ends}
+        ask(p.inside == f"{outer.name} ∘ {inner.name}", "a part has another name")
+        ask((outer.n * inner.n, outer.k, inner.k) == (p.n, p.k, 1), "the parts do not fit")
+        ask(over(outer, inner) == [p.rows_S, p.rows_X, p.rows_Z], "an operator is another one")
     ask(
         all((q.x | q.z) >> p.n == 0 for q in (*checker.every, *checker.logical)),
         "a qubit is not there",
@@ -541,9 +691,9 @@ def _check(p: CodeProof) -> tuple[str, ...]:
     )
     for terms, printed, rows in zip((p.S, p.X, p.Z), texts, (p.rows_S, p.rows_X, p.rows_Z)):
         ask(tuple(map(_plain, terms)) == printed, "Lean would print the operators in another way")
-        if not (p.given and printed is p.checks):
+        if not p.inside and not (p.given and printed is p.checks):
             ask(tuple(meaning.term(e)[0] for e in terms) == rows, "an operator is another one")
-    if p.given:
+    if p.given and not p.inside:
         x, z = (_values(p.given, letter) for letter in "XZ")
         made = (*(Op(0, r, 0) for r in x), *(Op(0, 0, r) for r in z))
         ask(not p.S and made == p.rows_S, "a check is no row of the matrices")
@@ -562,7 +712,7 @@ def _check(p: CodeProof) -> tuple[str, ...]:
         ask(t.of == "code" and t.name not in proved, "a line is about something else")
         ask(t.says == says(t.means, p.n, p.k, len(checker.S)), "a line has another comment")
         proved[t.name] = t.means
-        right = _holds(p, checker, t)
+        right = _holds(p, checker, t, least)
         ask(right is not False, f"{t.says}: this is not right")
         if right is None:
             long.append(t.says)
@@ -572,7 +722,7 @@ def _check(p: CodeProof) -> tuple[str, ...]:
     )
     ask(all(proved.get(name) == means for name, means in _SIZE.items()), "⟦n, k⟧ is missing")
     ask(
-        proved.get("given") == ("Rows rowsX rowsZ" if p.given else None),
+        proved.get("given") == ("Rows rowsX rowsZ" if p.given and not p.inside else None),
         "it is missing that the checks are the rows of the matrices",
     )
     ask(len(p.spec) == len(p.proofs) == len(p.promises), "a promise is missing")
@@ -606,10 +756,21 @@ def says(means: str, n: int, k: int, m: int) -> str:
     return f"{words} {value}".strip()
 
 
-def _holds(p: CodeProof, c: Checker, t: Theorem) -> bool | None:
-    """Whether this line is right. None if it takes too long. For a theorem of the library, the promise itself is checked."""
+def _holds(p: CodeProof, c: Checker, t: Theorem, least: Mapping[str, int]) -> bool | None:
+    """Whether this line is right. None if it takes too long. For a theorem of the library, the promise itself is checked.
+
+    `least` has the lower ends of the distance of the two parts, by the names of their theorems.
+    """
     r, (what, _, value) = t.by, t.means.partition(" ")
     most, library = int(value) if value.isdigit() else 0, isinstance(r, Library)
+    if isinstance(r, Inside):
+        library = bool(p.inside) and r.part == _PART.get(what)
+    if isinstance(r, InsideDistance):
+        two = t.given
+        if not isinstance(two, Blocks) or what != "AtLeast" or most != two.d:
+            return False
+        first, second = least[f"Outer.{two.outer}"], least[f"Inner.{two.inner}"]
+        return most <= first * second and c.far(most) is not False
     direct = {
         "Commute": c.commute,
         "Logical": c.pairs,
@@ -657,4 +818,4 @@ def _plain(e: Term) -> str:
     return re.sub(r"\((\[[0-9]+\])\)", r"\1", rules.spelled(e, [""])[0]).replace("()", "")
 
 
-__all__ = ["CodeProof", "FamilyProof", "check", "file", "read", "says"]
+__all__ = ["CodeProof", "FamilyProof", "check", "file", "over", "parts", "read", "says"]

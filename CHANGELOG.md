@@ -17,6 +17,8 @@
   [docs/language.md](docs/language.md)
 - Rounds that measure all checks of a code, as programs of LogicalQ with a specification: `SurfaceRound`, `ToricRound`, `PlanarRound`, `bicycle_round` and `checks_round` in `scalerqec.logicalq.rounds`. `codes.surface_code`, `toric_code`, `planar_code` and `stability_patch` are made from these texts now. They give the same matrices, the same
   gates and the same circuits as before. `code.check_matrices(round)` does the same for a code of yours.
+- `Outer ∘ Inner`, a code inside a code: `code Yoked (m d : ℕ) ⊨ ⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS ≔ Iceberg(m) ∘ Surface(d)`. Lean has proved for all pairs of codes that the distance is at least the product of
+  the two distances. New in the library: `SurfacePatches`, `YokedSurface` and `YokedSurfaceY`, proved for every size, and `Qubits` and `ParityY` as outer codes. `concatenated` makes such a code in Python.
 - `program.repeated`: one proof that any number of rounds of a program meets its specification, with the results of every round. The rule is H-repeat, and Lean has proved it for every program that gives back
   what it gets. `memory(...)` and `trial(...)` of a program with a proof need no `unproved=True` any more. What stands before and after the rounds is not in this proof; the review of a `Test` says so.
 - `logical_error_rate` and `Test` take programs of LogicalQ: `logical_error_rate(SurfaceRound(5).memory(rounds=20), noise=SI1000NoiseModel(0.001))`. The detectors and the observables are the lines of the specification, so a failure is a line that is not true at the end. The review of a `Test` shows the

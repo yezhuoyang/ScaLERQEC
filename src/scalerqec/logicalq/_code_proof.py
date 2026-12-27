@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from ..language.checked import Unproved
 from ..language.expressions import Binary, Expression
 from ..language.forms import Unread
-from ..language.reader import SUPERSCRIPTS
 from ..language.shown import Text, listed, many, page, pieces, spans
 from ..language.source import LanguageError
 from . import _algebra as algebra
@@ -21,6 +20,7 @@ from . import _branch as branch
 from . import _code_text as code_text
 from . import _code_view as code_view
 from . import _distance as distance
+from . import _inside as inside
 from . import _matrices as matrices
 from . import _product as product
 from . import _statement as statement
@@ -59,6 +59,8 @@ class Theorem:
         first: It holds if every number is at least this one: 0 or 1.
         more: Theorems for other promises, which hold for all numbers.
         why: The idea of the proof, in a few sentences for people.
+        short: The theorem that an operator X̄ has only X and is on at most d qubits, for a code with this one inside.
+        empty: If the family has no checks: the theorem that everything is right for all of its checks.
     """
 
     family: str
@@ -66,6 +68,8 @@ class Theorem:
     first: int = 0
     more: Mapping[str, str] = field(default_factory=dict)
     why: str = ""
+    short: str = ""
+    empty: str = ""
 
     @property
     def module(self) -> str:
@@ -104,7 +108,9 @@ class CodeProof(Proved):
     @property
     def theorems(self) -> int:
         # all promises, that the operators are the written ones, and that the matrices fit
-        return 1 if self.of.missing else 3 if self.of.rows else 2
+        if self.of.missing:
+            return 2 if self.of.inside else 1
+        return 3 if self.of.rows else 2
 
     @property
     def assumed(self) -> tuple[str, ...]:
@@ -133,9 +139,18 @@ class CodeProof(Proved):
         return a, b
 
     @cached_property
-    def evidence(self) -> distance.Evidence | product.Product | branch.Branches | Word | None:
+    def blocks(self) -> tuple[CodeProof, ...]:
+        """The proofs of the outer code and of the inner code, if the text says ``Outer ∘ Inner``."""
+        return () if self.of.missing else tuple(p.found for p in self.of.parts)
+
+    @cached_property
+    def evidence(
+        self,
+    ) -> distance.Evidence | product.Product | branch.Branches | inside.Blocks | Word | None:
         """Why the distance is large enough, or an error that shows that it is not. None if nothing was found."""
         c, d = self.of.sheet, self._distance("≥")
+        if self.blocks and (blocks := inside.Blocks.of(*self.blocks)).distance >= d:
+            return blocks
         if self.factors and self._pair:
             a, b = self.factors
             names = (str(a), str(b)), (self._matrix(a), self._matrix(b))
@@ -167,6 +182,9 @@ class CodeProof(Proved):
         c = self.of.sheet
         if c.wrong:
             return (f"{c.line}: {c.wrong}" if c.line else c.wrong), c.line
+        for part in self.blocks:
+            if part.gap:
+                return f"{part.of.name} is not proved: {part.gap}", ""
         ends = [x for x in self.of.claims if x.what == "distance"]
         for x in ends:
             for y in ends:
@@ -180,6 +198,8 @@ class CodeProof(Proved):
     def _open(self) -> str:
         """The same for a family without a number."""
         theorem, names = self.of.theorem, listed(self.of.missing)
+        if self.of.inside:
+            return inside.Every(self.of).gap
         if not theorem:
             return f"it needs a value for {names}"
         for p in self.of.claimed.promises:
@@ -219,6 +239,11 @@ class CodeProof(Proved):
     def _too_close(self, c: Sheet, claim: Claim) -> str:
         if self.of.theorem and not claim.assumed:
             return ""
+        if self.blocks and not claim.assumed and self.evidence is None:
+            return (
+                f"no proof was found that the distance is at least {claim.value}. From {self.of.inside} follows "
+                f"distance ≥ {inside.Blocks.of(*self.blocks).distance}"
+            )
         found = (
             distance.light(c.n, claim.value - 1, c.S, c.X, c.Z, SHORT)
             if claim.assumed
@@ -276,6 +301,14 @@ class CodeProof(Proved):
     def _sizes(self) -> Iterator[Step]:
         """The lines for ⟦n, k⟧ with X̄ and Z̄."""
         c, products = self.of.sheet, ", ".join(map(hex, self.of.sheet.products))
+        if self.blocks:
+            for name, means, part in (
+                ("commute", "Commute", "1"),
+                ("count", "Count", "2.1"),
+                ("logical", "Logical", "2.2"),
+            ):
+                yield self._step(name, means, f"sound.{part}")
+            return
         errors = (
             "/-- For every check in `S` an error that only this check sees. -/",
             f"def errors : List (Word {c.n}) := {statement.words(algebra.witnesses(c.S, c.n), c.n)}",
@@ -293,6 +326,8 @@ class CodeProof(Proved):
             return replace(step, term=f"{step.term} {KERNEL}")
         if claim.what != "distance" or self.of.theorem:
             return step
+        if claim.sign == "≥" and isinstance(self.evidence, inside.Blocks):
+            return replace(step, term="far", given=self.evidence.lean(claim.value))
         if claim.sign == "≥" and isinstance(self.evidence, product.Product):
             return replace(step, term=self.evidence.term(KERNEL))
         if claim.sign == "≥":
@@ -325,6 +360,9 @@ class CodeProof(Proved):
     def _every(self) -> Iterator[Step]:
         """The lines for a family of the library, for every number."""
         theorem, names = self.of.theorem, self.of.missing
+        if self.of.inside:
+            yield from (Step(*s) for s in inside.Every(self.of).steps)
+            return
         assert theorem
         has = " ".join([theorem.name, *names, *theorem.reasons(names)])
         parts = [("⟦n, k⟧: the checks commute", "commute", "Commute")]
@@ -334,7 +372,7 @@ class CodeProof(Proved):
         for sign in (size.sign or "≥≤") * (size.d is not None):
             part, means, _ = MEANS["distance" + sign]
             assert size.d
-            parts.append((f"distance {sign} {size.d}", part, f"{means} {_in_lean(size.d)}"))
+            parts.append((f"distance {sign} {size.d}", part, f"{means} {inside.in_lean(size.d)}"))
         for says, part, means in parts:
             yield Step(says, part, means, f"({has}).{part}")
         for p in self.of.claimed.promises:
@@ -344,7 +382,7 @@ class CodeProof(Proved):
             what = str(p.of.parts[0] if isinstance(p.of, Binary) else p.of)
             part, means, _ = MEANS[what + sign]
             proof = theorem.more[str(p.of)]
-            means += f" {_in_lean(value)}" if value else ""
+            means += f" {inside.in_lean(value)}" if value else ""
             yield Step(str(p.of), part, means, " ".join([proof, *names]))
 
     # The text for Lean
@@ -359,7 +397,11 @@ class CodeProof(Proved):
         steps, theorem = self.steps, self.of.theorem
         out = self._head([theorem.module] if theorem else self._modules)
         about, given = "code", ""
-        if self.of.missing:
+        if self.of.missing and self.of.inside:
+            every = inside.Every(self.of)
+            out += every.definition
+            about, given = every.about, every.given
+        elif self.of.missing:
             assert theorem
             names = self.of.missing
             about = f"({' '.join([theorem.family, *names])})"
@@ -379,12 +421,16 @@ class CodeProof(Proved):
             if theorem:
                 family = " ".join([theorem.family, *self._given])
                 out.append(f"theorem member : sheet.code = {family} := {KERNEL[1:-1]}")
+            if self.blocks:
+                out += inside.member(*(p.of.sheet for p in self.blocks))
         for s in steps:
             out += s.given and ["", *s.given]
             out += ["", f"/-- {s.says} -/"]
             out += [f"theorem {s.name}{given} : {about}.{s.means} :=", f"  {s.term}"]
         out += self._together(about, given)
         names = ["rows_right"] * (not self.of.missing) + ["given"] * bool(self.of.rows) + ["meets"]
+        if self.of.missing and self.of.inside:
+            names = ["numbers", *names]
         out += ["", *(f"#print axioms {name}" for name in names), "end LogicalQ.Checked", ""]
         return Text("\n".join(out))
 
@@ -394,9 +440,25 @@ class CodeProof(Proved):
         if not self.of.missing:
             out += ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
         out += ["namespace LogicalQ.Checked", f"/-!\n{self.of.spec}\n-/", ""]
-        if not self.of.missing:
+        if self.blocks:
+            own = inside.imports(["\n".join(out), *(str(p.lean) for p in self.blocks)])
+            out = [*(f"import {m}" for m in own), *(r for r in out if not r.startswith("import "))]
+            out += [self._two, *statement.inside(self.of.sheet, " ∘ ".join(self._two_names))]
+        elif not self.of.missing:
             out += [*self._given_matrices(), *statement.code(self.of.sheet, self._values)]
         return out
+
+    @property
+    def _two_names(self) -> list[str]:
+        return [str(p.of.type) for p in self.blocks]
+
+    @property
+    def _two(self) -> str:
+        """The proofs of the outer and of the inner code, for Lean."""
+        return "\n\n".join(
+            f"/-! ## {name} -/\n{inside.nested(str(p.lean), part)}"
+            for part, name, p in zip(inside.PARTS, self._two_names, self.blocks)
+        )
 
     @cached_property
     def statement(self) -> str:
@@ -426,6 +488,8 @@ class CodeProof(Proved):
     @property
     def _modules(self) -> list[str]:
         """The files with the rules, for a code that is not in the library."""
+        if self.of.inside:
+            return inside.modules(self.of)
         found = ["LogicalQ.TableProof"] if self.of.rows else []
         ends = {c.sign for c in self.of.claims if c.what == "distance" and not c.assumed}
         if "≥" in ends and isinstance(self.evidence, product.Product):
@@ -440,7 +504,7 @@ class CodeProof(Proved):
 
     def _size(self, e: Expression) -> str:
         """The size of a matrix for Lean, as it stands in the text."""
-        text = _in_lean(e)
+        text = inside.in_lean(e)
         for name in self.of.numbers:
             text = re.sub(rf"\b{re.escape(name)}\b", matrices.own(name), text)
         return text
@@ -464,14 +528,17 @@ class CodeProof(Proved):
 
     def _together(self, about: str, given: str) -> list[str]:
         """The specification, and the theorem that the code has all of it."""
-        more = [s for s in self.steps if s.name not in (*SIZE, "given")]
+        more = [s for s in self.steps if s.name not in (*SIZE, "given", "numbers")]
         head = {means: claim for _, means, claim in MEANS.values()}
         claims = [
             f".{head[(w := s.means.split(' ', 1))[0]]} {' '.join(w[1:])}".rstrip() for s in more
         ]
         theorem, names = self.of.theorem, self.of.missing
         number = "".join(f" {name}" for name in names)
-        used = number + "".join(f" {h}" for h in theorem.reasons(names)) if theorem else ""
+        reasons = theorem.reasons(names) if theorem else []
+        if names and self.of.inside:
+            reasons = inside.Every(self.of).reasons
+        used = number + "".join(f" {h}" for h in reasons)
         proofs = [f"⟨{', '.join(name + used for name in SIZE)}⟩", *(s.name + used for s in more)]
         return [
             *self._spec(claims, given.split(" (h", maxsplit=1)[0]),
@@ -499,6 +566,8 @@ class CodeProof(Proved):
 
     @property
     def _numbers(self) -> str:
+        if self.of.missing and self.of.inside:
+            return f" for every {' and '.join(self.of.missing)} ≥ 1"
         if self.of.missing and self.of.theorem:
             return f" for every {' and '.join(self.of.missing)} ≥ {self.of.theorem.first}"
         return ""
@@ -517,12 +586,13 @@ class CodeProof(Proved):
         if isinstance(found, code_text.FamilyProof):
             return found, ()
         long, c = code_text.check(found), of.sheet
-        own = ((), *c.written[1:]) if of.rows else c.written
+        own = ((), *c.written[1:]) if of.rows else ((), (), ()) if of.inside else c.written
         self._same((found.checks, found.xs, found.zs) == tuple(tuple(map(str, row)) for row in own))
         for rows, some in ((found.rows_S, c.checks), (found.rows_X, c.X), (found.rows_Z, c.Z)):
             self._same([(p.a, p.x, p.z) for p in rows] == [(p.a, p.x, p.z) for p in some])
         self._same((found.name, found.n, found.k) == (c.name, c.n, c.k))
-        self._same(found.given == "".join(f"{row}\n" for row in self._given_matrices()))
+        given = [self._two] if of.inside else self._given_matrices()
+        self._same(found.given == "".join(f"{row}\n" for row in given))
         self._same(found.promises[1:] == tuple(str(x) for x in of.claims if not x.assumed))
         return found, long
 
@@ -563,6 +633,16 @@ class CodeProof(Proved):
         spec = textwrap.indent(self.of.spec.text, "     ").strip()
         last = f"lines 1 to {len(self.lines)}" + ", and what is assumed" * bool(self.assumed)
         out = [f"  ∴  {spec}", f"     by {last}"]
+        if self.of.inside:
+            these = "the library has theorems for every number about both of them"
+            if self.blocks:
+                these = "their proofs are in the same text for Lean"
+            two = f"{self.of.inside.outer} and {self.of.inside.inner}"
+            out += [
+                "",
+                f"  C-inside: a theorem for all codes C ∘ D. Here these are {two}, and",
+                f"  {these}.",
+            ]
         if theorem := self.of.theorem:
             these = "each number that is used" if self.of.missing else "this number"
             about = f"a theorem for every number, about {theorem.family} in the library."
@@ -606,9 +686,3 @@ class CodeProof(Proved):
 def _wrapped(text: str) -> list[str]:
     """Lines that are not too long. A product is only broken after one of its signs."""
     return [row.replace("· ", "·") for row in textwrap.wrap(text.replace("·", "· "), WIDE - 10)]
-
-
-def _in_lean(e: Expression) -> str:
-    text = str(e).replace("·", " * ").replace("−", "-").replace(", ", " ")
-    text = re.sub(r"\b(min|max)\(", r"(\1 ", text)
-    return "(" + re.sub("[⁰¹²³⁴-⁹]+", lambda m: f"^{m[0].translate(SUPERSCRIPTS)}", text) + ")"

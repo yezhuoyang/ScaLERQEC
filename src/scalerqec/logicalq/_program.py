@@ -647,7 +647,7 @@ def _read(text: str, library: Mapping[str, Any]) -> Any:
         if isinstance(definition, Def):
             found = Program(definition, known)
         elif isinstance(definition, CodeDef):
-            found = Code(definition)
+            found = Code(definition, library=known)
         else:
             found = Noise.of(definition)
         known[definition.name] = found
