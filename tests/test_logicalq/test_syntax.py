@@ -167,7 +167,11 @@ def programs():
 
 def noises():
     """Two noise models each, and one behind a program."""
-    texts = list(NOISES.values())
+    texts = [
+        *NOISES.values(),
+        "noise A (T₁ t1 : ℝ) (g2 : 𝒬 → ℝ) ⊨ t₁ ≤ T1, ideal if t₁ = 0 ≔ "
+        "let x2 ≔ t1/T₁ ; idle(q₀) if q0 ≠ 3 ↦ depolarize(x₂·g₂(q0)) ; gate1 ↦ nothing",
+    ]
     return [*texts, *map("\n".join, pairwise(texts)), f"def A : () ≔ skip {texts[0]}"]
 
 

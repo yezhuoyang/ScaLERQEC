@@ -153,7 +153,7 @@ The first rule that fits an operation counts, so special rules come before gener
 | `uniform(p)` | for `joint`: one of all pairs of an error and a right or wrong result, all equally likely |
 | `{X : p, Z : 2·p}` | at most one of these operators happens. `others : q` is for each of the operators that are not in the list |
 
-Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
+Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. A name can have a subscript, such as `T₁`. You can also type `T1`: both are the same name. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
 
 A rate can be another one for every qubit and every pair. Then the parameter is a table, and the promises hold for all tables in the range:
 

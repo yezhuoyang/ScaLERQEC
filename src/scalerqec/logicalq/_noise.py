@@ -32,6 +32,7 @@ from ._noise_syntax import (
     NoiseReader,
     Rule,
     paulis,
+    with_subscript,
 )
 from ._walk import marked, walk
 
@@ -287,6 +288,7 @@ class Noise(Numbered):
 
     def let(self, name: str, value: Any) -> Rate:
         """An abbreviation, for the rules that come later."""
+        name = with_subscript(name)
         new = Let(name, placed(_expression(value), here()), place=here())
         self._change(lets=(*self.definition.lets, new))
         return Rate(name)
@@ -297,6 +299,10 @@ class Noise(Numbered):
         self._change(promises=(*self.definition.promises, *found))
 
     # Values of the parameters
+
+    def __call__(self, *values: Any, **numbers: Any) -> Noise:
+        """The same with values for some parameters. ``T1=30`` is the value of T₁."""
+        return super().__call__(*values, **{with_subscript(k): v for k, v in numbers.items()})
 
     def _with(self, numbers: dict[str, Any]) -> Noise:
         made = Noise.of(self.definition, numbers)

@@ -20,6 +20,7 @@ from scalerqec import (
 )
 from scalerqec.language import LanguageError
 from scalerqec.language.lean import Library
+from scalerqec.language.reader import SUBSCRIPTS
 from scalerqec.leakage import LeakageExperiment
 from scalerqec.logicalq import (
     Noise,
@@ -74,6 +75,36 @@ def test_every_sign_can_be_typed():
         "let z ≔ √(p) ; gate₂(a, b) if (a, b) ∉ S ↦ depolarize₂(z) after ; gate₁ ↦ nothing ; "
         "gate₂(a, b) ↦ {X(a) : p} after ; measure ↦ nothing"
     )
+
+
+def test_names_can_have_a_subscript():
+    """T1 and T₁ are the same name, in a text and in Python."""
+    text = (
+        "noise A (T₁ t₁ : ℝ) ⊨ t₁/T₁ ≤ 3/4, independent, local ≔ let x₂ ≔ t₁/T₁ ; "
+        "idle(q₁) if q₁ ≠ 3 ↦ depolarize(x₂) ; gate₁, gate₂, reset, measure ↦ nothing"
+    )
+    model = noise(text)
+    assert noise(text.translate(SUBSCRIPTS)) == model
+    assert "(T₁ t₁ : ℝ)" in str(model) and "idle(q₁) if q₁ ≠ 3" in str(model)
+
+    time, t = Rate("T1"), Rate("t₁")
+    built = Noise("A", time, t)
+    x = built.let("x2", t / time)
+    built.idle(depolarize(x), where="idle(q1) if q1 ≠ 3")
+    built.none("gate1, gate2, reset, measure")
+    built.promise("t1/T1 <= 3/4", "independent", "local")
+    assert built == model
+
+    noisy = model(T1=30, t1=0.3).compile(unproved=True).apply(stim.Circuit("H 0\nTICK\nM 0 1 3"))
+    assert str(noisy) == "H 0\nDEPOLARIZE1(0.01) 1\nTICK\nM 0 1 3"
+    with pytest.raises(TypeError, match="no open number T₂"):
+        model(T2=3)
+    with pytest.raises(LanguageError, match="there is no name T₂|T₂"):
+        noise(text.replace("≔ t₁/T₁", "≔ t₁/T₂"))
+    marks = noise(
+        "noise A (p : ℝ) ≔ at round1 ↦ depolarize(p)"
+    )  # a mark has the name of the circuit
+    assert "at round1 ↦" in str(marks)
 
 
 def test_a_model_that_is_built_is_the_one_that_is_written():
