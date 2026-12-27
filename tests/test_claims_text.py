@@ -1,5 +1,7 @@
 """The text of a test: it is printed as it is read, names have a meaning, and families are measured case by case."""
 
+import gc
+import weakref
 from fractions import Fraction
 
 import numpy as np
@@ -29,6 +31,7 @@ from scalerqec.claims.words import judged
 from scalerqec.language import LanguageError
 from scalerqec.language.expressions import Name
 from scalerqec.rare.estimate import Share
+from scalerqec.rare.experiment import Experiment
 
 from .fair import covers
 
@@ -462,6 +465,36 @@ def test_the_place_where_two_curves_meet():
     review = " ".join(str(family.review).split())
     assert f"{name} ≈ 0.01" in review and "The last rate on the way there, at p = 0.01" in review
     assert "measured with Monte Carlo" in review and "3. The noise SD6(p). Faults" in review
+
+
+def test_the_memory_of_a_family(monkeypatch):
+    """An experiment needs much memory. A family has one at a time, and each answer can still say why the program fails."""
+    alive, most = weakref.WeakSet(), []
+    begin = Experiment.__init__
+
+    def note(self, *args, **options):
+        begin(self, *args, **options)
+        alive.add(self)
+        most.append(len(alive))
+
+    monkeypatch.setattr(Experiment, "__init__", note)
+    gc.disable()  # what is freed only when Python looks for it does not count
+    try:
+        claims = [
+            "P[fail] <= 1/2 for p in {1/10, 1/20, 1/30} by measure",
+            "P[fail] = 2/3*p at p = 0.01 +- 1% by measure",
+        ]
+        for claim in claims:
+            family = Test("Bits (p : Real)", repetition(3), SD6NoiseModel, claims=claim)
+            family.measure(seconds=10)
+            assert "ScaLERQEC" in str(family.review)
+            case = family.cases[0]
+            assert case.answer.diagnose(seconds=1).answer.ler == case.answer.ler
+            del family, case
+    finally:
+        gc.enable()
+    # the new one is made before the old one goes; the family itself is found by `gc`
+    assert max(most) <= 4
 
 
 def test_no_such_place():
