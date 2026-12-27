@@ -18,6 +18,12 @@
 
 ### Repaired
 
+- What-ifs stated an error that was too small for the new logical error rate. `report.what_if(...)` finds a factor, and multiplies the rate of now by it. Only the error of the factor was given: on the
+  command line, in the answers for AI agents and in the tables of the pages it stood beside the new rate, as `rel_err` or "±", though the rate of now has an error, too. With the usual 3 % for it, and a factor
+  known to 0.5 to 1 %, the error of the new rate is 3 to 6 times as large as it was printed. The rates and the factors themselves were right. Now the new rate has a 95 % interval with both errors in it, `change.low`
+  to `change.high`, and `change.rel_err`. The factor keeps its own error: `change.error`, and `factor_rel_err` in the answers of `scalerqec report --what-if`. Tests count over many runs how often the
+  interval contains the exact rate, for circuits, with post-selection, and for programs with decisions. This was wrong since 1.2.0, for programs since 1.4.0.
+- For rare failures, the shots of a diagnosis no longer follow the same random numbers as those of the answer with the same seed. Their errors were correlated (0.4 in our test).
 - On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
 - The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
 - `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total

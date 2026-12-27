@@ -44,6 +44,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
+from functools import partial
 from itertools import combinations
 from pathlib import Path
 from threading import Thread
@@ -754,8 +755,9 @@ def _of_all(
         )
         about = row["diagnosis"]["experiment"]
         many = _can_fail(about["observables"], about["postselect"])
-        ler = per_round(min(change.ler, 1.0), row["per"], many)
-        found[row["name"]] = replace(change, ler=ler, factor=ler / now)
+        found[row["name"]] = change.part(
+            partial(per_round, rounds=row["per"], observables=many), now
+        )
     return {
         "format": "scalerqec what if 1",
         "what_if": dict(what_if),
@@ -786,8 +788,11 @@ def _row(change: Change) -> dict[str, Any]:
             key: _short(x)
             for key, x in (
                 ("ler", change.ler),
+                ("low", change.low),
+                ("high", change.high),
+                ("rel_err", change.rel_err),
                 ("factor", change.factor),
-                ("rel_err", change.error),
+                ("factor_rel_err", change.error),
                 ("kept", change.kept),
             )
         },
@@ -803,8 +808,8 @@ def _said(change: Change) -> str:
         else ". This is not reliable, because the sample tells too little about such noise: run it with this noise"
     )
     return (
-        f"{change.ler:.3g}: {change.factor:.3g} times as much as now, +- {100 * change.error:.0f} "
-        f"%{kept}{doubt}"
+        f"{change.ler:.3g} [{change.low:.2g}, {change.high:.2g}]: {change.factor:.3g} times as much as "
+        f"now, +- {100 * change.error:.2g} %{kept}{doubt}"
     )
 
 
@@ -854,9 +859,8 @@ def _changed(full: Mapping[str, Any], noise: Mapping[str, float]) -> Change:
         stays, more = weight(data["kept"])
         kept = min(1.0, kept * stays * np.exp(-less))
         ratio, error = ratio / stays, float(np.hypot(error, more))
-    return Change(
-        before["value"] * float(ratio), float(ratio), error, None if kept is None else float(kept)
-    )
+    now = before["value"], before["low"], before["high"]
+    return Change.of(now, float(ratio), error, None if kept is None else float(kept))
 
 
 def _lines(result: Mapping[str, Any]) -> str:

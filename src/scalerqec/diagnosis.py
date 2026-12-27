@@ -36,10 +36,11 @@ together.
 from __future__ import annotations
 
 import copy
+import math
 import os
 import time
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from numbers import Real
@@ -144,14 +145,58 @@ class Pattern:
 class Change:
     """The logical error rate after a change of the noise, and by which factor it differs from the
     one before.
+
+    Attributes:
+        ler: The logical error rate.
+        factor: How many times as high it is as before.
+        error: The relative standard error of `factor` alone, with an allowance for shots that have
+            more faults than all in the sample. That of `ler` is `rel_err`.
+        kept: The share of the shots that the post-selection keeps.
+        low, high: The 95 % interval of `ler`. It contains the error of `factor`, and that of the
+            logical error rate before the change.
     """
 
     ler: float
     factor: float
-    # the relative standard error of `factor`, with an allowance for shots that have more faults
-    # than all in the sample
     error: float
-    kept: float | None = None  # the share of the shots that the post-selection keeps
+    kept: float | None = None
+    low: float = 0.0
+    high: float = 1.0
+
+    @classmethod
+    def of(
+        cls, before: tuple[float, float, float], factor: float, error: float, kept: float | None
+    ) -> Change:
+        """A change of a logical error rate that is given with its 95 % interval.
+
+        `diagnose` finds the factor with shots of its own. So the two errors are independent, and
+        the squares of the errors of the logarithms add up.
+        """
+        value, low, high = before
+        ler = value * factor
+        if not (ler > 0 and error < np.inf):  # nobody knows
+            return cls(ler, factor, error, kept)
+        down, up = (
+            math.exp(math.hypot(math.log(x), Z95 * error))
+            for x in (value / low if low > 0 else math.inf, high / value)
+        )
+        return cls(ler, factor, error, kept, ler / down, min(ler * up, max(ler, 1.0)))
+
+    def part(self, of: Callable[[float], float], before: float) -> Change:
+        """The same for a part of a shot, such as a round: of(ler) is its logical error rate, and
+        `before` is what it was.
+        """
+        ler, low, high = (of(min(x, 1.0)) for x in (self.ler, self.low, self.high))
+        # near 1/2 the rate of a round changes faster than that of a shot
+        more = of(min(self.ler * (1 + self.error), 1.0)) / ler - 1 if ler > 0 else 0.0
+        return Change(ler, ler / before, max(self.error, more), self.kept, low, high)
+
+    @property
+    def rel_err(self) -> float:
+        """The relative standard error of `ler`, that of the longer side of its interval."""
+        if not self.low > 0:
+            return math.inf
+        return math.log(max(self.high / self.ler, self.ler / self.low)) / Z95
 
     @property
     def reliable(self) -> bool:
@@ -168,7 +213,10 @@ class Change:
             if self.reliable
             else ". This change is too large for the sample: run the changed noise itself"
         )
-        return f"{self.ler:.3g} (times {self.factor:.3g}, +- {_percent(self.error)} %){kept}{doubt}"
+        return (
+            f"{self.ler:.3g} [{self.low:.2g}, {self.high:.2g}] (times {self.factor:.3g}, +- "
+            f"{_percent(self.error)} %){kept}{doubt}"
+        )
 
     def __repr__(self) -> str:
         return str(self)
@@ -216,13 +264,9 @@ class Report(Shown):
             )
         if not all(isinstance(a, Real) and 0 <= a < np.inf for a in factors.values()):
             raise ValueError("the factors for the noise must be numbers that are not negative")
-        ratio, error, kept = self._changed(factors)
-        return Change(
-            float(self.answer.ler * ratio),
-            float(ratio),
-            float(error),
-            None if kept is None else float(kept),
-        )
+        (ratio, error, kept), a = self._changed(factors), self.answer
+        before = float(a.ler), float(a.low), float(a.high)
+        return Change.of(before, float(ratio), float(error), None if kept is None else float(kept))
 
     def _changed(self, factors: Mapping[str, float]) -> tuple[float, float, float | None]:
         """The factor of the logical error rate, its relative error, and what is kept."""
@@ -285,7 +329,10 @@ class Report(Shown):
             "name": part.name,
             **_numbers(part),
             "if": {
-                name: {"factor": _short(c.factor), "error": _short(c.error), "ler": _short(c.ler)}
+                name: {
+                    key: _short(getattr(c, key))
+                    for key in ("factor", "error", "ler", "low", "high")
+                }
                 for name, c in changes.items()
             },
         }

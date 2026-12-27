@@ -128,11 +128,14 @@ def failing_shots(
     if _ordinary(experiment, "fails", size, 0.9 * seconds, seed, found, 0.15 * seconds):
         return _joined(found)
     kept: list[tuple] = []
+    # not the random numbers of `splitting` for the logical error rate with this seed: then the errors
+    # of both would not be independent
+    own = int(np.random.default_rng([seed, 0xFA11]).integers(2**31))
     try:
         splitting.__wrapped__(
             experiment,
             seconds=max(1.0, seconds - (time.perf_counter() - start)),
-            seed=seed,
+            seed=own,
             keep=kept,
         )
     except TooLittleTime as error:  # then ordinary shots must do
