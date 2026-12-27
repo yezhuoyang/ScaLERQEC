@@ -15,7 +15,8 @@ def Word.Z (q : ℕ) (_ : q < n := by decide) : Word n := ⟨0, 0, .twoPow n q�
 def Word.Y (q : ℕ) (_ : q < n := by decide) : Word n := ⟨1, .twoPow n q, .twoPow n q⟩
 
 namespace Circuit
-infixr:60 " ;; " => Circuit.seq
+/-- `Kernel` has the same sign for `Prog.seq`.  Without a priority Lean would try both, for every `;;` of a text. -/
+infixr:60 (priority := high) " ;; " => Circuit.seq
 
 section One
 variable (q : ℕ) (h : q < n := by decide)

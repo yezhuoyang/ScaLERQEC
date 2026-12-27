@@ -260,47 +260,97 @@ theorem at_rotated (p : Word n) (w : Assertion n) (s : Record) : (w.map (rotated
 
 /-! ### Two assertions at the same place -/
 
+/-- `l` says what is known about some sums, the newest first.  With it, the sum `m` becomes a constant and a sum that `l` says nothing
+about. -/
+def reduce : List (ℕ × Bool) → ℕ → Bool × ℕ
+  | [], m => (false, m)
+  | (k, v) :: l, m => match reduce l m with
+    | (f, j) => if j.testBit k.log2 then (f ^^ v, j ^^^ k) else (f, j)
+
+theorem reduce_right {s : Record} {l : List (ℕ × Bool)} (h : ∀ e ∈ l, value e.1 s = e.2) (m : ℕ) :
+    value m s = ((reduce l m).1 ^^ value (reduce l m).2 s) := by
+  induction l with
+  | nil => simp [reduce]
+  | cons e l ih =>
+    have := ih fun e k => h e (List.mem_cons_of_mem _ k)
+    have x := h e List.mem_cons_self
+    obtain ⟨k, v⟩ := e; simp only [reduce]; dsimp only at x
+    split_ifs
+    · rw [this, value_xor, x]; cases (reduce l m).1 <;> cases value (reduce l m).2 s <;> cases v <;> rfl
+    · exact this
+
 /-- Is `R p q` true, whatever the results are, for the operator `p` of the first one and the operator `q` of the second one, both with
-the same sign?  Where the second one is `any` nothing is asked. -/
-def both (R : Word n → Word n → Bool) : Assertion n → Assertion n → Bool
-  | cases m a b, w => both R a (w.known m true) && both R b (w.known m false)
-  | a, w => leaf a w
+the same sign?  Where the second one is `any` nothing is asked.  On the way to the operators, `l` collects what is known there. -/
+def both (R : Word n → Word n → Bool) (a w : Assertion n) : Bool := from_ a [] w
 where
-  leaf (a : Assertion n) : Assertion n → Bool
-    | cases m u v => leaf (a.known m true) u && leaf (a.known m false) v
-    | any => true
-    | is q l => match a with | is p k => k = l && R p q | _ => false
-    | fail => false
+  from_ : Assertion n → List (ℕ × Bool) → Assertion n → Bool
+    | cases m a b, l, w => match reduce l m with
+      | (true, 0) => from_ a l w
+      | (false, 0) => from_ b l w
+      | (f, k) => from_ a ((k, !f) :: l) w && from_ b ((k, f) :: l) w
+    | a, l, w => leaf a w l
+  leaf (a : Assertion n) : Assertion n → List (ℕ × Bool) → Bool
+    | cases m u v, l => match reduce l m with
+      | (true, 0) => leaf a u l
+      | (false, 0) => leaf a v l
+      | (f, k) => leaf a u ((k, !f) :: l) && leaf a v ((k, f) :: l)
+    | any, _ => true
+    | is q j, l => match a with
+      | is p i => match reduce l i, reduce l j with
+        | (f, i), (g, j) => i = j && R (p.sg f) (q.sg g)
+      | _ => false
+    | fail, _ => false
 
 /-- What `both` says about one record. -/
 def Pair (R : Word n → Word n → Bool) (v w : Want n) : Prop :=
   w = .any ∨ ∃ p q b, R p q = true ∧ v = .is (p.pauli.sg b) ∧ w = .is (q.pauli.sg b)
 
-theorem leaf_right {R : Word n → Word n → Bool} {s : Record} (w : Assertion n) : ∀ {a}, both.leaf R a w = true →
-    Pair R (a.at s) (w.at s) := by
-  induction w with
-  | any => exact fun _ => .inl rfl
-  | fail => intro a h; simp [both.leaf] at h
-  | is q l =>
-    intro a h; cases a <;> simp only [both.leaf, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨rfl, h⟩ := h; exact .inr ⟨_, _, _, h, rfl, rfl⟩
-  | cases m u v hu hv =>
-    intro a h; simp only [both.leaf, Bool.and_eq_true] at h
-    simp only [Assertion.at]
-    cases e : value m s
-    · simpa [at_known e] using hv h.2
-    · simpa [at_known e] using hu h.1
+/-- One of two branches, and what is known there. -/
+theorem known_right {s : Record} {l : List (ℕ × Bool)} (h : ∀ e ∈ l, value e.1 s = e.2) {m : ℕ} {f : Bool} {k : ℕ}
+    (e : reduce l m = (f, k)) {b : Bool} (x : value m s = b) : ∀ e ∈ (k, b ^^ f) :: l, value e.1 s = e.2 := by
+  have := reduce_right h m
+  rw [e, x] at this
+  rintro _ (_ | ⟨_, i⟩)
+  · simp only [this]; cases f <;> cases value k s <;> rfl
+  · exact h _ i
 
-theorem both_right {R : Word n → Word n → Bool} {s : Record} (a : Assertion n) : ∀ {w}, both R a w = true →
-    Pair R (a.at s) (w.at s) := by
+theorem leaf_right {R : Word n → Word n → Bool} {s : Record} {a : Assertion n} (w : Assertion n) : ∀ {l : List (ℕ × Bool)},
+    (∀ e ∈ l, value e.1 s = e.2) → both.leaf R a w l = true → Pair R (a.at s) (w.at s) := by
+  induction w with
+  | any => exact fun _ _ => .inl rfl
+  | fail => intro l _ h; simp [both.leaf] at h
+  | is q j =>
+    intro l k h; cases a <;> simp only [both.leaf, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    rename_i p i
+    refine .inr ⟨_, _, value (reduce l i).2 s, h.2, ?_, ?_⟩ <;> simp only [Assertion.at, Word.pauli_sg, Pauli.sg_sg]
+    · rw [reduce_right k i]
+    · rw [reduce_right k j, h.1]
+  | cases m u v hu hv =>
+    intro l k h; simp only [both.leaf] at h; simp only [Assertion.at]
+    split at h
+    · rename_i e; have := reduce_right k m; rw [e, value_zero] at this; rw [this]; exact hu k h
+    · rename_i e; have := reduce_right k m; rw [e, value_zero] at this; rw [this]; exact hv k h
+    · rename_i e; rw [Bool.and_eq_true] at h
+      cases x : value m s
+      · exact hv (by simpa using known_right k e x) h.2
+      · exact hu (by simpa using known_right k e x) h.1
+
+theorem from_right {R : Word n → Word n → Bool} {s : Record} {w : Assertion n} (a : Assertion n) : ∀ {l : List (ℕ × Bool)},
+    (∀ e ∈ l, value e.1 s = e.2) → both.from_ R a l w = true → Pair R (a.at s) (w.at s) := by
   induction a with
   | cases m a b ha hb =>
-    intro w h; simp only [both, Bool.and_eq_true] at h
-    simp only [Assertion.at]
-    cases e : value m s
-    · simpa [at_known e] using hb h.2
-    · simpa [at_known e] using ha h.1
-  | _ => intro w h; exact leaf_right w (by simpa only [both] using h)
+    intro l k h; simp only [both.from_] at h; simp only [Assertion.at]
+    split at h
+    · rename_i e; have := reduce_right k m; rw [e, value_zero] at this; rw [this]; exact ha k h
+    · rename_i e; have := reduce_right k m; rw [e, value_zero] at this; rw [this]; exact hb k h
+    · rename_i e; rw [Bool.and_eq_true] at h
+      cases x : value m s
+      · exact hb (by simpa using known_right k e x) h.2
+      · exact ha (by simpa using known_right k e x) h.1
+  | _ => intro l k h; exact leaf_right w k (by simpa only [both.from_] using h)
+
+theorem both_right {R : Word n → Word n → Bool} {s : Record} (a : Assertion n) {w} (h : both R a w = true) :
+    Pair R (a.at s) (w.at s) := from_right a (by simp) h
 
 /-- `p` is measured with the result `v`: is `b` afterwards the same as `a` before? -/
 def seen (p : Word n) (v : Bool) (a b : Word n) : Bool := p.comm a && (b = a || b = (p.mul a).sg v)
