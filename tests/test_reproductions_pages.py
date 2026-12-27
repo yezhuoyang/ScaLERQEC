@@ -39,6 +39,12 @@ def memory(d, p, basis="Z"):
     return codes.surface_code(d), p, basis
 
 
+def noisy(d, p):
+    return stim.Circuit.generated(
+        "surface_code:rotated_memory_z", distance=d, rounds=d, after_clifford_depolarization=p
+    )
+
+
 def per_round(rate, d):
     return rate / d
 
@@ -405,6 +411,56 @@ def test_the_source_of_a_script():
     assert noise.startswith("noise SI1000M (p : ℝ)") and "measure ↦ wrong(5·p)" in noise
 
 
+def found(p, rel_err, seconds, workers, seed):
+    return Ours(p, 0.9 * p, 1.1 * p, "a formula")
+
+
+def test_the_points_are_measured_and_kept(folder, monkeypatch, capsys):
+    """What `run.py` does: it measures what has no result, compares, and writes the table."""
+    points = [dict(d=3, p=p, value=v) for p, v in ((0.02, 0.0022), (0.03, 0.0066))]
+    circuit = Item("A circuit", build=noisy, decoder="pymatching", convert=per_round)
+    formula = Item("A formula", measure=found, agrees=False)
+    study = study_of(
+        folder,
+        [
+            (circuit, points, "Fig. 1", [None, None]),
+            (formula, [dict(p=0.2, value=0.1)], "Text", [None]),
+        ],
+    )
+    monkeypatch.setattr(run, "studies", lambda: {NAME: folder})
+    monkeypatch.setattr(run, "load", lambda _: study)
+    monkeypatch.setattr("report.DOCUMENT", folder / "table.md")
+
+    def says(*words):
+        monkeypatch.setattr(sys, "argv", ["run.py", *words])
+        run.main()
+        return capsys.readouterr().out
+
+    first = says(NAME, "--item", "0", "--rel-err", "0.1", "--seconds", "5", "--workers", "1")
+    assert "A circuit" in first and "2 of 2 points" in first and "A formula" not in first
+    kept = run.results_of(study).read_text(encoding="utf-8")
+    assert kept.count("\n") == 2 and '"scalerqec": ' in kept and '"circuits": ' in kept
+    assert first == says(NAME, "--item", "0")  # nothing is measured twice
+    assert "not reproduced: 1 of 1 points, ours / published = 2.000" in says(NAME)
+    assert run.results_of(study).read_text(encoding="utf-8").startswith(kept)
+    before = len(run.results_of(study).read_text(encoding="utf-8"))
+    says(NAME, "--show")
+    assert len(run.results_of(study).read_text(encoding="utf-8")) == before
+    assert f"{NAME}         Coins (A. Nobody): " in says()
+    assert "table.md: 1 papers" in says("--report")
+    table = (folder / "table.md").read_text(encoding="utf-8")
+    assert "| | A circuit | 2 |" in table and "| | A formula |" not in table
+
+
+def test_an_item_must_be_published(folder):
+    study = study_of(folder, [(Item("A table", measure=threshold), TABLE[:1], "Text", [None])])
+    study.items.append(Item("Another one", measure=threshold))
+    with pytest.raises(
+        ValueError, match="has no published item 'Another one', only \\['A table'\\]"
+    ):
+        study.published()
+
+
 def needs_more(d):
     raise ImportError("a package that is not here")
 
@@ -525,8 +581,13 @@ def test_every_study_has_a_page(paper):
     study = run.load(paper)
     one = Paper(study)
     assert len(one.rows) == sum(len(run.verdict(study, item)[1]) for item in study.items)
-    assert {x.word for x in one.averages} == {CONFIRMED}
-    assert {x.outcome.word for x in one.rows} <= {CONFIRMED, OPEN}
+    words = [x.word for x in one.averages]
+    assert words.count(REFUTED) == sum(not item.agrees for item in study.items)
+    assert set(words) <= {CONFIRMED, REFUTED}
+    if REFUTED in words:
+        assert one.differs  # what is known about the reason
+    else:
+        assert {x.outcome.word for x in one.rows} <= {CONFIRMED, OPEN}
     for group in {id(row.group): row.group for row in one.rows}.values():
         assert group.facts() and len(group.source()) > 50 and "object at 0x" not in group.head
     assert one.to_json()
