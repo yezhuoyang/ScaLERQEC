@@ -115,7 +115,7 @@ def Teleport (a : 𝒬) : (b : 𝒬)
 | `Surface(3).Zbar(m)`, `Surface(3).S[0](m)` | `Surface(3).Z̄(m)`, `Surface(3).S[0](m)`: [a sum of the bits m](#a-whole-experiment-as-one-program) |
 | `(-1)**x * Z(b)`, `1 >> Z(b)` | `(−1)^x·Z(b)`, `1 ↦ Z(b)` |
 
-An operator, a type or a line of the specification can also be a text, such as `t.measure("X(a)·X(b)")`, and `t.append("Z(b)^x ; X(b)^z")` adds steps as text. `t["x"]` is what has the name x.
+An operator, a type or a line of the specification can also be a text, such as `t.measure("X(a)·X(b)")`, and `t.append("Z(b)^x ; X(b)^z")` adds steps as text. `t["x"]` is what has the name x. If `m` is a bit that Python has already, then `t.append("m ← m ⊕ 1")` is an error, because `m` would mean something else from there on: take a new name.
 After every change the proof is made again when it is needed. A mistake names the line of your Python file. There is no method for `for` and for recursion: a loop of Python writes the steps one by one, and what is proved for every number has to be a text.
 
 `scalerqec.logical.Program` is something else: it puts ready-made logical operations on blocks of codes together to a circuit with detectors, whose logical error rate is then measured. It has no specification, and nothing is proved about it.
