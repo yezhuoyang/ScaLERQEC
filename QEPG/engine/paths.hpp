@@ -17,6 +17,7 @@
 #include <compare>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -78,6 +79,9 @@ class PathSampler {
     static constexpr uint32_t kNone = UINT32_MAX;
     void define(uint32_t number, const Piece& piece, const FaultTable& table, std::span<const uint32_t> inputs,
                 std::span<const uint32_t> constant);
+    // It does the same as the piece `like`. This needs nearly no memory: the same round of checks is often on many paths.
+    void define(uint32_t number, const Piece& piece, uint32_t like);
+    const Piece& piece(uint32_t number) const { return pieces_.at(number); }
     void learn(uint32_t number, std::span<const uint64_t> key, std::span<const uint64_t> outputs);  // for kCompute
     void link(uint32_t call, uint32_t value, uint32_t next);  // for kCall: where to go on after this value
 
@@ -179,8 +183,7 @@ class PathSampler {
     struct Hash {
         size_t operator()(const Row& row) const;
     };
-    struct Definition : Piece {
-        bool known = false;
+    struct Map {
         BitMap bits, coins;
         uint32_t coin_count = 0;
         Row constant;
@@ -192,10 +195,14 @@ class PathSampler {
         std::vector<Same> same;     // the columns of each kind
         std::vector<double> until;  // sums of the rates of the columns up to each
         std::vector<uint32_t> group;
+    };
+    struct Definition : Piece {
+        std::shared_ptr<const Map> map;  // none: it is not known yet
         std::unordered_map<Row, Row, Hash> table;
         std::unordered_map<uint32_t, uint32_t> links;
     };
     Definition& at(uint32_t number);
+    void define(uint32_t number, const Piece& piece, std::shared_ptr<const Map> map);
     void play(const Definition& piece, Run::Shot& shot, Run::Part& part) const;
     bool leave(const Definition& piece, Run::Shot& shot, Run::Part& part) const;
     void follow(Run::Shot& shot, Run::Part& part) const;

@@ -155,7 +155,7 @@ class Absent(Machine):
     _run = _count = _bit  # type: ignore[assignment]
 
 
-MEANINGS = (_bit, _machine, _module, _known, _function, _itself, _nothing)
+MEANINGS = {*map(id, (_bit, _machine, _module, _known, _function, _itself, _nothing))}
 
 
 class _Writer(pickle.Pickler):
@@ -165,13 +165,13 @@ class _Writer(pickle.Pickler):
 
     def reducer_override(self, value: Any) -> Any:  # for all but numbers, text, lists and the like
         keys = self.keys
-        if any(value is x for x in MEANINGS):
-            return NotImplemented
         if isinstance(value, Bit):
             if self.bits is None:
                 raise ValueError(FOREIGN)
             self.bits.append(value)
             return _bit, (len(self.bits) - 1,)
+        if id(value) in MEANINGS:
+            return NotImplemented
         if isinstance(value, Machine):
             return _machine, ()
         if isinstance(value, Places):  # it only counts the turns of loops

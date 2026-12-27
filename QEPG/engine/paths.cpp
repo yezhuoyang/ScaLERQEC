@@ -123,21 +123,32 @@ uint32_t PathSampler::kind(double rate, bool grouped) {
     return found->second;
 }
 
+void PathSampler::define(uint32_t number, const Piece& piece, std::shared_ptr<const Map> map) {
+    Definition& p = at(number);
+    if (p.map) throw std::invalid_argument("this piece is defined already");
+    if (map->constant.size() != std::max<size_t>(1, piece.words())) throw std::invalid_argument("this piece has other rows");
+    if (piece.signs > piece.carried || (piece.end == Piece::kAsk && piece.key != 1)) throw std::invalid_argument("impossible piece");
+    for (uint32_t next : piece.next)
+        if (next >= pieces_.size()) throw std::invalid_argument("the next piece does not exist");
+    static_cast<Piece&>(p) = piece;
+    p.map = std::move(map);
+}
+
+void PathSampler::define(uint32_t number, const Piece& piece, uint32_t like) {
+    if (!at(like).map) throw std::invalid_argument("the other piece is not defined yet");
+    define(number, piece, at(like).map);
+}
+
 void PathSampler::define(uint32_t number, const Piece& piece, const FaultTable& table, std::span<const uint32_t> inputs,
                          std::span<const uint32_t> constant) {
-    Definition& p = at(number);
-    if (p.known) throw std::invalid_argument("this piece is defined already");
+    auto map = std::make_shared<Map>();
+    Map& p = *map;
     const size_t words = std::max<size_t>(1, piece.words()), columns = table.columns.size();
     const auto check = [&](std::span<const uint32_t> bits) {
         for (uint32_t b : bits)
             if (b >= 64 * words) throw std::invalid_argument("a bit is not in the row");
     };
     check(table.columns.bits), check(table.coins.bits), check(table.constant), check(constant);
-    if (piece.signs > piece.carried || (piece.end == Piece::kAsk && piece.key != 1)) throw std::invalid_argument("impossible piece");
-    for (uint32_t next : piece.next)
-        if (next >= pieces_.size()) throw std::invalid_argument("the next piece does not exist");
-
-    static_cast<Piece&>(p) = piece;
     p.constant.assign(words, 0);
     for (std::span<const uint32_t> bits : {std::span<const uint32_t>(table.constant), constant})
         for (uint32_t b : bits) p.constant[b / 64] ^= uint64_t{1} << b % 64;
@@ -172,19 +183,19 @@ void PathSampler::define(uint32_t number, const Piece& piece, const FaultTable& 
     p.bits = BitMap(given, words);
     p.coins = BitMap(table.coins, words);
     p.coin_count = static_cast<uint32_t>(table.coins.size());
-    p.known = true;
+    define(number, piece, std::move(map));
 }
 
 void PathSampler::learn(uint32_t number, std::span<const uint64_t> key, std::span<const uint64_t> outputs) {
     Definition& p = at(number);
-    if (!p.known || p.end != Piece::kCompute || key.size() != words_for(p.key) || outputs.size() != words_for(p.outputs))
+    if (!p.map || p.end != Piece::kCompute || key.size() != words_for(p.key) || outputs.size() != words_for(p.outputs))
         throw std::invalid_argument("this is no entry for the table of the piece");
     p.table.insert_or_assign(Row(key.begin(), key.end()), Row(outputs.begin(), outputs.end()));
 }
 
 void PathSampler::link(uint32_t call, uint32_t value, uint32_t next) {
     Definition& p = at(call);
-    if (!p.known || p.end != Piece::kCall || next >= pieces_.size()) throw std::invalid_argument("this is no way back to a caller");
+    if (!p.map || p.end != Piece::kCall || next >= pieces_.size()) throw std::invalid_argument("this is no way back to a caller");
     p.links.insert_or_assign(value, next);
 }
 
@@ -205,7 +216,8 @@ struct PathSampler::Run::Part {
 };
 
 // Makes the row at the end of a piece out of the bits at its start.
-void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) const {
+void PathSampler::play(const Definition& piece, Run::Shot& shot, Run::Part& part) const {
+    const Map& p = *piece.map;
     Row& row = part.row;
     Run& run = *part.run;
     row.assign(p.constant.begin(), p.constant.end());
@@ -274,14 +286,14 @@ void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) co
             happens(static_cast<uint32_t>(std::upper_bound(p.until.begin(), p.until.end(), at) - p.until.begin()), kNone);
         shot.quiet = at - rate;
     }
-    shot.clean &= !p.loud;
-    if (p.observables) {
-        shot.observables |= p.observables;
-        shot.values ^= row[p.observables_at()];
+    shot.clean &= !piece.loud;
+    if (piece.observables) {
+        shot.observables |= piece.observables;
+        shot.values ^= row[piece.observables_at()];
     }
-    if (p.recorded) {
-        append(shot.record, shot.recorded, row.data() + p.record_at(), p.recorded);
-        shot.recorded += p.recorded;
+    if (piece.recorded) {
+        append(shot.record, shot.recorded, row.data() + piece.record_at(), piece.recorded);
+        shot.recorded += piece.recorded;
     }
     shot.bits.swap(row);
 }
@@ -330,7 +342,7 @@ void PathSampler::follow(Run::Shot& shot, Run::Part& part) const {
     for (;; shot.played = false) {
         const Definition& p = pieces_[shot.piece];
         if (!shot.played) {
-            if (!p.known) break;
+            if (!p.map) break;
             part.visits[shot.piece]++;
             play(p, shot, part);
             shot.played = true;

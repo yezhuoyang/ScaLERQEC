@@ -117,6 +117,9 @@ class Sampler:
         self.returned: dict[tuple[Any, int], int] = {}  # numbers of what called programs return
         self.returns: list[tuple[Any, State]] = []
         self.texts: dict[int, str] = {}
+        # the same round of checks can be on very many paths
+        self.known: dict[tuple[Any, ...], Written] = {}
+        self.first: dict[int, int] = {}  # the first piece that does each of them
         self.number(reading.start, self.state([]))
         self.played = 0  # shots until now
         self.marked = False  # whether the program has named something for a decoder
@@ -206,10 +209,6 @@ class Sampler:
             low = (slots[v] for v in numbers(form & (1 << node.slots) - 1))
             return reduce(xor, low, form >> node.slots << given)
 
-        def included(bit: int, form: int) -> str:
-            targets = " ".join(f"rec[{r - done}]" for r in numbers(form))
-            return f"OBSERVABLE_INCLUDE({bit}) {targets}"
-
         # every bit that a shot brings with it is a fault here
         lines, done = [state.circuit], given
         if state.qubits:
@@ -234,42 +233,69 @@ class Sampler:
                 old, flip = observables.get(what, (0, False))
                 observables[what] = old ^ form, flip ^ step.flip
 
+        # the bits at the end: those that the shot takes along, and those that are asked for
+        held = [(1 << v, False) for v in carried(node)]
+        rows = {"join": (piece.forms, []), "return": (piece.forms, []), "call": (piece.forms, held)}
+        bits, key = rows.get(piece.kind, (held, piece.forms))
+        if piece.kind == "stop":
+            bits = key = []
+        outputs = tuple(tuple((results(f), flip) for f, flip in part) for part in (bits, key))
+        about: Any = tuple(begins), given, done, *outputs, tuple(observables.items())
+        what = state.number, "\n".join(lines), about
+        if what not in self.known:
+            self.known[what] = self._finished(state, what[1], *about)
+        return self.known[what]
+
+    def _finished(
+        self,
+        state: State,
+        text: str,
+        begins: tuple[int, ...],
+        given: int,
+        done: int,
+        bits: tuple[tuple[int, bool], ...],
+        key: tuple[tuple[int, bool], ...],
+        observables: tuple[tuple[int, tuple[int, bool]], ...],
+    ) -> Written:
+        """With the generators that the state has at the end, and with the sums of results that make
+        the row of a shot.
+        """
         simulator = stim.TableauSimulator(seed=0)
-        simulator.do(stim.Circuit("\n".join(lines)).without_noise())
+        simulator.do(stim.Circuit(text).without_noise())
         simulator.set_num_qubits(max(simulator.num_qubits, state.qubits))
         generators = simulator.canonical_stabilizers()
         record = sum(1 << i for i, r in enumerate(simulator.current_measurement_record()) if r)
         after = self.state(generators)
 
-        # the row of bits at the end
-        held = [(1 << v, False) for v in carried(node)]
-        forms = [(f, flip) for f, flip in piece.forms]
-        rows = {"join": (forms, []), "return": (forms, []), "call": (forms, held)}
-        bits, key = rows.get(piece.kind, (held, forms))
-        if piece.kind == "stop":
-            bits = key = []
         size = after.qubits + len(bits)
         key_at = 64 * words(size)
         table_at = key_at + 64 * words(len(key))
-        outputs = [(after.qubits + i, results(f), flip) for i, (f, flip) in enumerate(bits)]
-        outputs += [(key_at + i, results(f), flip) for i, (f, flip) in enumerate(key)]
-        outputs += [(table_at + k, f, flip) for k, (f, flip) in observables.items()]
+        outputs = [(after.qubits + i, f, flip) for i, (f, flip) in enumerate(bits)]
+        outputs += [(key_at + i, f, flip) for i, (f, flip) in enumerate(key)]
+        outputs += [(table_at + k, f, flip) for k, (f, flip) in observables]
         record_at, kept = table_at + 64 * bool(observables), (done - given) * self.keep
         outputs += [(record_at + r, 1 << given + r, False) for r in range(kept)]
         constant = [bit for bit, f, flip in outputs if (f & record).bit_count() & 1 != flip]
+        lines = [text]
         for i, g in enumerate(generators):
             paulis = " ".join("IXYZ"[g[q]] + str(q) for q in g.pauli_indices())
             lines.append(f"OBSERVABLE_INCLUDE({i}) {paulis}")
             constant += [i] * (g.sign == -1)
-        lines += [included(bit, f) for bit, f, _ in outputs if f]
-        ends = after, size, len(key), tuple(observables), kept, constant
-        return Written("\n".join(lines), tuple(begins), given, *ends)
+        for bit, f, _ in outputs:
+            if f:
+                targets = " ".join(f"rec[{r - done}]" for r in numbers(f))
+                lines.append(f"OBSERVABLE_INCLUDE({bit}) {targets}")
+        ends = after, size, len(key), tuple(k for k, _ in observables), kept, constant
+        return Written("\n".join(lines), begins, given, *ends)
 
     def _define(self, number: int) -> None:
         """Tells the engine what a node does with a state."""
         (node, state), w = self.pieces[number], self.written(number)
-        given, after = w.given, w.after
-        assert node.piece is not None
+        given, end = w.given, self._end(node, w.after)
+        first = self.first.setdefault(id(w), number)
+        if first != number:
+            self.engine.repeat(number, first, **end)
+            return
         table, sites = _engine.compile_sites(w.text)
         inputs = np.full(state.qubits + given, 0xFFFFFFFF, np.uint32)
         atom, measured = sites["atom"], sites["record"]
@@ -282,14 +308,13 @@ class Sampler:
             table,
             inputs,
             np.array(w.constant, np.uint32),
-            signs=after.qubits,
+            signs=w.after.qubits,
             carried=w.carried,
             key=w.key,
             observables=sum(1 << k for k in w.observables),
-            outputs=node.piece.outputs,
             recorded=w.recorded,
             loud=len(table.constant) > 0,
-            **self._end(node, after),
+            **end,
         )
 
     def _end(self, node: Node, state: State) -> dict[str, Any]:
@@ -310,7 +335,7 @@ class Sampler:
             return {"end": "ask", "next": ways}
         after = piece.what.start if piece.kind == "call" else node.after(None)
         kind = "next" if piece.kind == "join" else piece.kind
-        return {"end": kind, "next": [self.number(after, state)] * 2}
+        return {"end": kind, "next": [self.number(after, state)] * 2, "outputs": piece.outputs}
 
 
 class Counting:

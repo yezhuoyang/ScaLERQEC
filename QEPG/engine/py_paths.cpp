@@ -38,6 +38,16 @@ void bind_paths(py::module_& m) {
             "number"_a, "table"_a, "inputs"_a, "constant"_a, "end"_a, "signs"_a, "carried"_a, "key"_a = 0, "observables"_a = 0,
             "next"_a = std::array<uint32_t, 2>{}, "value"_a = 0, "outputs"_a = 0, "recorded"_a = 0, "loud"_a = false)
         .def(
+            "repeat",
+            [](PathSampler& s, uint32_t number, uint32_t like, const std::string& end, std::array<uint32_t, 2> next, uint32_t value,
+               uint32_t outputs) {
+                Piece p = s.piece(like);
+                p.end = end_from(end), p.next = next, p.value = value, p.outputs = outputs;
+                s.define(number, p, like);
+            },
+            "number"_a, "like"_a, "end"_a, "next"_a = std::array<uint32_t, 2>{}, "value"_a = 0, "outputs"_a = 0,
+            "Defines a piece that does the same as the piece `like`, but goes on in its own way. It needs nearly no memory.")
+        .def(
             "learn",
             [](PathSampler& s, uint32_t number, const Array<uint64_t>& key, const Array<uint64_t>& outputs) {
                 s.learn(number, to_span(key), to_span(outputs));

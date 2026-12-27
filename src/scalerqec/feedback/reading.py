@@ -32,6 +32,7 @@ import weakref
 from collections import deque
 from collections.abc import Iterable
 from contextlib import suppress
+from functools import lru_cache
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -85,7 +86,7 @@ class Node:
         self.when: tuple = ()  # grows with the time in the program
         self.slots = slots  # the bits that come from the node before
         self.kept: list[int] = []  # their forms there
-        self.span: Span | None = None  # the same for elimination; None until something happens here
+        self.begun = False  # whether anything has happened here
         self.piece: Piece | None = None  # None until the function has been here
         self.results = 0
         self.alive = 0  # the variables that are needed after it, as a sum of 1 << number
@@ -167,8 +168,8 @@ class Recorder(Machine):
             for b in alive:
                 if b.form >> top & 1:
                     b.form, b.flip = b.form ^ form, b.flip ^ value
-        first = node.span is None
-        span = node.span = node.span or Span()
+        first, node.begun = not node.begun, True
+        span = Span() if first else self.reading.span(node)
         for b in alive:
             rest, used = span.reduce(b.form)
             if rest and first:
@@ -214,7 +215,7 @@ class Recorder(Machine):
         return self.answers.popleft()
 
     def _go(self, node: Node) -> None:
-        if node.span is None and not node.when:
+        if not node.begun and not node.when:
             node.when = self.when
         self.node, self.fresh = node, True
 
@@ -332,6 +333,8 @@ class Reading:
         self.texts: dict[Any, Text] = {}
         self.activations: dict[Any, Activation] = {}
         self.runs = 0
+        # for elimination; to keep all of them would need more memory than everything else
+        self.span = lru_cache(256)(lambda node: Span(node.kept))
         shape = self.keys.key(((), {}))
         self.start = self.activation(program, shape, 0, Used(), program.settings(*DEFAULTS)).start
 

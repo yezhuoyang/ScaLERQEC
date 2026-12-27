@@ -155,6 +155,26 @@ def test_long_rows():
     assert found.counts["extra"] == pytest.approx(0.5, abs=0.02)
 
 
+def test_same_round_on_many_paths():
+    """The engine has it only once, and goes on in the right way after each."""
+
+    @dynamic
+    def f(c):
+        kept = []  # makes all paths different
+        for k in range(6):
+            fired = c("R 1\nDEPOLARIZE1(0.3) 0\nCX 0 1\nM(0.1) 1")
+            kept.append(bool(fired))
+            c.x(0, when=fired)
+            if len(kept) > 2 and all(kept[-3:]):
+                c.fail()
+        c.observable(0, c("M 0"))
+
+    assert misfit(f) > 1e-5
+    counting = Counting(f)
+    counting.run(100_000)
+    assert len(counting.sampler.pieces) > 80 > 40 > len(counting.sampler.known)
+
+
 def test_observables_that_are_not_always_right():
     """Shots without faults tell this, however rare it is."""
 
@@ -192,6 +212,10 @@ def test_engine_refuses_nonsense():
     engine.define(number=first, next=[second, second], **given)
     with pytest.raises(ValueError, match="defined already"):
         engine.define(number=first, **given)
+    with pytest.raises(ValueError, match="defined already"):
+        engine.repeat(first, first, "next")
+    with pytest.raises(ValueError, match="the other piece is not defined yet"):
+        engine.repeat(second, second, "next")
     with pytest.raises(ValueError, match="no entry for the table"):
         engine.learn(first, [0], [0])
     with pytest.raises(ValueError, match="no way back to a caller"):
@@ -199,3 +223,6 @@ def test_engine_refuses_nonsense():
     run.go_on(engine)
     ((piece, row),) = run.questions(engine)
     assert piece == second and not len(row) and not run.outcomes
+    engine.repeat(second, first, "fail")
+    run.go_on(engine)
+    assert {end for end, *_ in run.outcomes} == {"fail"} and sum(x[-1] for x in run.outcomes) == 10
