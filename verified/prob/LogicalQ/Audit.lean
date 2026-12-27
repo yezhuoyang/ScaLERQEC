@@ -2,8 +2,11 @@ import LogicalQ.Block
 import LogicalQ.Example
 import LogicalQ.Loop
 import LogicalQ.Matrices
+import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
+import LogicalQ.library.Planar
 import LogicalQ.library.Surface
+import LogicalQ.library.Toric
 import ScalerCore.Audit
 /-!
 # The axioms behind LogicalQ
@@ -18,6 +21,10 @@ namespace LogicalQ
 #audit Circuit.fix_is Circuit.prepare_is
 #audit Turn.meets Example.loop_right
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
+#audit Sheet.C_rows Code.C_product Table.C_word Table.C_turned
+#audit product_distance Solved.Lists.count Solved.Lists.logical Solved.Lists.lower
+#audit Toric.valid Toric.weight Toric.css Toric.rectangle_valid Toric.rectangle_weight Toric.rectangle_css
+#audit Planar.valid Planar.weight Planar.css Planar.rectangle_valid Planar.rectangle_weight Planar.rectangle_css
 #audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
 #audit Sheet.C_weight Sheet.C_degree Sheet.C_css
 #audit Meets.on Meets.whole On.free On.certain
