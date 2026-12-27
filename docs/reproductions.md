@@ -23,9 +23,9 @@ The table has only results of the first two kinds. In 10 of 107 rows with the ve
 is outside the 95 % interval of the ratio. Chance alone would lead to about 5. So some of our circuits or settings
 probably differ a little from those of the papers, although no single row proves it.
 
-**Not everything agrees.** In 60 other comparisons (single curves or tables), from 35 papers, ScaLERQEC and the paper do not
+**Not everything agrees.** In 62 other comparisons (single curves or tables), from 36 papers, ScaLERQEC and the paper do not
 agree so far. The average ratio is less than 10 % off in 26 of them (there the errors are small enough to see it, or single
-points are further away), 10 to 35 % in 22, and more in 12, up to a factor of 6 or more. Such a difference has many
+points are further away), 10 to 35 % in 23, and more in 13, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
 detail of our circuits. These comparisons are not in the table until the reason is known.
 
