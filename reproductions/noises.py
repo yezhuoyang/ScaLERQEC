@@ -295,6 +295,10 @@ class Source:
         return "\n".join(lines)
 
 
+LAST_IDLE = (
+    "This changes little: for [[72,12,6]] with 6 rounds at p = 0.005, decoded with BP+OSD, there are 1.014 ± 0.012 "
+    "times as many failures."
+)
 SAME_AFTER_RESET = (
     "The paper has a wrong result and then a depolarized qubit. Every measured qubit is reset or not "
     "used again, so a flip before the measurement does the same."
@@ -581,7 +585,7 @@ PAPERS: dict[str, dict[str, Source]] = {
             open="In the program of the authors a data qubit is idle only once in a round, not while the "
             "ancillas are measured, and the data qubits are measured without errors at the end. This is so "
             "here, too. The program leaves out the idle noise of the last step of gates in the last round. Here "
-            "it is in every round.",
+            "it is in every round, as the article says. " + LAST_IDLE,
         ),
         "data qubits": Source("BitFlips", "Appendix A", "data qubit X-noise p_d", "q = 0"),
     },
@@ -613,7 +617,9 @@ PAPERS: dict[str, dict[str, Source]] = {
             "IdleOnce",
             "Section 4.3",
             "Idle qubits are subject to depolarizing errors with probability p.",
-            open="The circuit is that of arXiv:2403.18901, in which a data qubit is idle only once in a round.",
+            open="The circuit is that of arXiv:2403.18901, in which a data qubit is idle only once in a round. The "
+            "program of its authors leaves out the idle noise of the last step of gates in the last round. Here it "
+            "is in every round. " + LAST_IDLE,
         ),
         "surface codes": Source(
             "FourRates",

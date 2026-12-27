@@ -88,6 +88,18 @@ def test_what_a_fingerprint_does_not_depend_on():
     assert fingerprint(once) != fingerprint(stim.DetectorErrorModel("error(0.1) D0 L0") + twice)
 
 
+def test_a_circuit_with_t_gates():
+    """It is a text. Its remarks do not matter, but its gates and its rates do."""
+    text = "# of somebody\nR 0 1\nT 0  # here\nDEPOLARIZE2(0.01) 0 1\nT_DAG 0\nM(0.02) 0 1\nDETECTOR rec[-1]"
+    one = fingerprint(text)
+    assert {k: v for k, v in one.items() if k != "hash"} == dict(
+        qubits=2, detectors=1, observables=0, errors=3
+    )
+    assert one == fingerprint(text.replace("  # here", ""))
+    for other in (text.replace("T 0", "S 0"), text.replace("0.01", "0.03")):
+        assert one["hash"] != fingerprint(other)["hash"]
+
+
 class Expects:
     """A decoder of a script that expects errors with the probability `prior`."""
 
