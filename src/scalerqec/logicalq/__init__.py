@@ -56,8 +56,9 @@ the program is the list of its checks.
 chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
 every block that it returns, it is proved that the checks are 1 again.
 
-`Surface`, `XZZX` and `Iceberg` are families of codes that every program can use, as in ``a : Surface(5)``.
-Their parameters are proved for every size.
+`Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
+``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
+of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
 
 Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
 ←, ``Qubit`` for 𝒬.
@@ -69,7 +70,17 @@ from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._program import Program, Proof, code, program
-from .library import XZZX, Iceberg, Surface
+from .library import (
+    XZZX,
+    Iceberg,
+    Planar,
+    PlanarRectangle,
+    Surface,
+    Toric,
+    ToricRectangle,
+    bicycle,
+    product,
+)
 
 __all__ = [
     "XZZX",
@@ -78,10 +89,14 @@ __all__ = [
     "Compiled",
     "Iceberg",
     "Letters",
+    "Planar",
+    "PlanarRectangle",
     "Program",
     "Proof",
     "S",
     "Surface",
+    "Toric",
+    "ToricRectangle",
     "Unproved",
     "Value",
     "X",
@@ -90,6 +105,8 @@ __all__ = [
     "Ybar",
     "Z",
     "Zbar",
+    "bicycle",
     "code",
+    "product",
     "program",
 ]

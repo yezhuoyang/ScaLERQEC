@@ -20,7 +20,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs/language.md"
 NOTEBOOKS = [ROOT / "tutorials/basics/15_programs_with_proofs.ipynb"]
-SIZES = {"Surface": range(1, 10), "XZZX": range(1, 10), "Iceberg": range(1, 6)}
+SIZES = {
+    "Surface": range(1, 10),
+    "XZZX": range(1, 10),
+    "Iceberg": range(1, 6),
+    "Toric": range(1, 8),
+    "Planar": range(1, 8),
+}
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
@@ -58,7 +64,7 @@ def visit() -> None:
     from scalerqec.logicalq.library import LIBRARY
 
     for name, family in LIBRARY.items():
-        for c in (family, *map(family, SIZES[name])):
+        for c in (family, *map(family, SIZES.get(name, ()))):
             print(c.proof.status)
     for text in (PAGE.read_text(encoding="utf-8"), *map(code, NOTEBOOKS)):
         for _ in page(text):

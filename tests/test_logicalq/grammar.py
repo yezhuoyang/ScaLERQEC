@@ -8,9 +8,9 @@ import pytest
 
 import scalerqec.logicalq
 from scalerqec.language import expressions, reader
-from scalerqec.logicalq import _syntax
+from scalerqec.logicalq import _matrices, _syntax
 
-s = SimpleNamespace(**{**vars(reader), **vars(expressions), **vars(_syntax)})
+s = SimpleNamespace(**{**vars(reader), **vars(expressions), **vars(_matrices), **vars(_syntax)})
 
 lark = pytest.importorskip("lark")
 GRAMMAR = Path(scalerqec.logicalq.__file__).parent / "logicalq.lark"
@@ -148,6 +148,61 @@ class Build(lark.Transformer):
 
     single = each
 
+    # Matrices
+
+    def letter(self, parts):
+        return s.Rows(str(parts[0]), parts[1])
+
+    def rows(self, parts):
+        assert [p.letter for p in parts] in (["X"], ["Z"], ["X", "Z"])
+        return tuple(parts)
+
+    def where(self, parts):
+        return s.Where(str(parts[0]), parts[1])
+
+    def plus(self, parts):
+        return s.Plus(tuple(parts[::2]))
+
+    def generators(self, parts):
+        sizes = [p for p in parts if isinstance(p, s.Node)]
+        names = [str(p) for p in parts if isinstance(p, lark.Token) and p.type == "NAME"]
+        return s.Generators(tuple(names), tuple(sizes))
+
+    def cyclic(self, parts):
+        (size,) = parts
+        return size
+
+    def kron(self, parts):
+        return s.Kron(tuple(parts))
+
+    def times(self, parts):
+        return s.Times(tuple(parts[::2]))
+
+    def turned(self, parts):
+        return s.Turned(parts[0])
+
+    def raised(self, parts):
+        of, n = parts
+        if n == s.Name("T"):
+            return s.Turned(of)
+        if isinstance(n, lark.Token):
+            n = s.Number(int(n.translate(s.SUPERSCRIPTS)))
+        return s.Power(of, n)
+
+    def named_matrix(self, parts):
+        (of,) = parts
+        return s.Name(str(of)) if isinstance(of, lark.Token) else of
+
+    def one(self, parts):
+        return s.One(parts[1] if parts[1:] else None)
+
+    def bits(self, parts):
+        assert not set("".join(parts)) - {"0", "1"}
+        return s.Bits(tuple(map(str, parts)))
+
+    def beside(self, parts):
+        return s.Beside(tuple(parts))
+
     def x(self, parts):
         return {"x": parts[1]}
 
@@ -172,7 +227,8 @@ class Build(lark.Transformer):
         return s.Promise(s.Binary(more[0], (of, more[1])) if more else of, assumed)
 
     def code(self, parts):
-        name, *more, checks = parts
+        names = [p for p in parts if isinstance(p, s.Where | s.Generators)]
+        name, *more, checks = parts[: len(parts) - len(names)]
         given = [p for p in more if isinstance(p, tuple)]
         size, *claims = more[len(given) :]
         logical = [c for c in claims if isinstance(c, dict)]
@@ -180,4 +236,6 @@ class Build(lark.Transformer):
         assert len(rows) == len(logical) in (0, 2)
         promises = tuple(c for c in claims if isinstance(c, s.Promise))
         given = tuple(t for row in given for t in row)
-        return s.CodeDef(str(name), given, s.Claims(size, promises=promises, **rows), checks)
+        return s.CodeDef(
+            str(name), given, s.Claims(size, promises=promises, **rows), checks, tuple(names)
+        )

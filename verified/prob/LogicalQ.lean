@@ -19,6 +19,10 @@ import LogicalQ.Text
 | `Example` | right and wrong derivations |
 | `Code` | what each promise of a code means: `⟦n, k, d⟧`, X̄ and Z̄, `weight ≤ w`, … **To be read** |
 | `Certificate` | one rule for each of these promises, for a code that is written down |
+| `Branch` | the distance of larger codes: a search with symmetries that ends early |
+| `Complete` | every true promise about a code has a certificate that these rules accept |
+| `Tables` | checks that are given by matrices: what each sign means. **To be read** |
+| `TableProof`, `Numbers` | the same matrices, computed quickly |
 | `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that are certain |
 | `library` | codes with their proofs |
 | `Audit` | the axioms of the theorems |

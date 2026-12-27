@@ -270,8 +270,12 @@ class _Numbered(_Tree):
         return super().term(e)
 
 
-def code(c: Sheet) -> list[str]:
-    """A code as it is written."""
+def code(c: Sheet, values: tuple[str, str] | None = None) -> list[str]:
+    """A code as it is written.
+
+    If its checks are the rows of the matrices ``rowsX`` and ``rowsZ``, then `values` are the theorems with the values of
+    these two.
+    """
     out, numbered = (
         [
             "",
@@ -280,9 +284,14 @@ def code(c: Sheet) -> list[str]:
         ],
         _Numbered(),
     )
-    for key, row in zip("SXZ", c.written):
+    as_written = c.written if values is None else ((), *c.written[1:])
+    for key, row in zip("SXZ", as_written):
         out.append(f"  {key} := [{f',{chr(10)}    '.join(map(numbered.term, row))}]")
-    texts = ",\n  ".join(f"[{', '.join(quoted(str(e)) for e in row)}]" for row in c.written)
+    texts = ",\n  ".join(f"[{', '.join(quoted(str(e)) for e in row)}]" for row in as_written)
+    given, why = f"listed.words {c.n}", "by decide +kernel"
+    if values:
+        given = f"listed.withRows rowsX rowsZ {c.n}"
+        why = f"Listed.withRows_eq {' '.join(values)} (by decide +kernel)"
     return [
         *out,
         "",
@@ -291,10 +300,10 @@ def code(c: Sheet) -> list[str]:
         "",
         "/-- The same multiplied out, for programs that use the code. -/",
         f"def rows : {rows(c)}",
-        f"theorem rows_right : listed.words {c.n} = rows.words := by decide +kernel",
+        f"theorem rows_right : {given} = rows.words := {why}",
         "",
         "/-- The code with these operators -/",
-        f"def code : Code {c.n} {c.k} := (Sheet.of (listed.words {c.n}) {c.k} {list(c.free)}).code",
+        f"def code : Code {c.n} {c.k} := (Sheet.of ({given}) {c.k} {list(c.free)}).code",
     ]
 
 

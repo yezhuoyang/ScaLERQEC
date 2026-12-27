@@ -16,22 +16,30 @@ from scalerqec.logicalq import (
     Code,
     CodeProof,
     Iceberg,
+    Planar,
+    PlanarRectangle,
     Surface,
+    Toric,
+    ToricRectangle,
     _algebra,
+    _branch,
     _check,
     _code,
     _distance,
     _proof,
     _proof_text,
     _statement,
+    bicycle,
     code,
+    product,
     program,
 )
 from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
+from scalerqec.logicalq.library import LIBRARY
 
-from . import test_algebra, test_codes
+from . import test_algebra, test_codes, test_matrices
 from .changes import changes, harmless
 from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
@@ -68,7 +76,9 @@ def refused(texts):
 
 
 def checked(texts, folder):
-    modules = ("Text", "Loop", "Block", "Certificate", "library.Surface", "library.Iceberg")
+    modules = ("Text", "Loop", "Block", "Certificate", "Branch", "TableProof")
+    modules += ("library.Surface", "library.Iceberg", "library.Toric", "library.Planar")
+    modules += ("library.Hypergraph",)
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
         part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
@@ -215,7 +225,8 @@ def test_codes_and_programs_between_codes(folder):
 
 def test_the_library_is_what_lean_has_proved(folder):
     codes = [Surface(1), Surface(3), Surface(4), XZZX(2), XZZX(5), Iceberg(1), Iceberg(3)]
-    texts = {c.name: c.proof.lean for c in [Surface, XZZX, Iceberg, *codes]}
+    codes += [Toric(3), ToricRectangle(2, 3), Planar(3), PlanarRectangle(3, 4)]
+    texts = {c.name: c.proof.lean for c in [*LIBRARY.values(), *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
@@ -232,6 +243,90 @@ def test_the_library_is_what_lean_has_proved(folder):
     text = texts["nine copies"]
     copies = re.search(r"copies : .*? := \[\[(0x\w+), (0x\w+)", text)
     spoilt["a copy twice"] = text.replace(copies[2], copies[1], 1)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_codes_from_matrices(folder):
+    rng, texts, spoilt = np.random.default_rng(9), {}, {}
+    given = [(test_matrices.RING, test_matrices.HAMMING), (test_matrices.PATH, test_matrices.RING)]
+    given += [[test_matrices.random_matrix(rng, 4) for _ in "ab"] for _ in range(6)]
+    for i, (a, b) in enumerate(given):
+        texts[f"product {i}"] = product(a, b).proof.lean
+    signs = """code Signs (n : ℕ) ⊨ ⟦2·n, 0⟧ ≔ ⟨X: [a | b], Z: [bᵀ | (1[n] + b)ᵀ]⟩
+      where b = [01, 00] ⊗ 1[n/2], a = b + 1[n]ᵀ"""
+    texts["signs"] = code(signs)(4).proof.lean
+
+    def false(name, text, old, new):
+        assert re.search(old, text), (name, old)
+        spoilt[name] = re.sub(old, new, text, count=1)
+
+    text = texts["product 0"]
+    false("another matrix", text, r"\[0x3, 0x6, 0x5\]", "[0x3, 0x6, 0x6]")
+    false("a wider matrix", text, r"⟨3, \[0x3", "⟨4, [0x3")
+    false("not turned", text, r"\(Given.g.turned\)", "Given.g")
+    false("another check is left out", text, r"\[true, true", "[false, true")
+    spoilt["a larger distance"] = claimed(text, "distance ≥ 3", "distance ≥ 4")
+    false("a word is missing", text, r"C_word \[\(0x\w+, \d+\)\]", "C_word []")
+    false("another word", text, r"C_word \[\(0x7", "C_word [(0x3")
+    false("another sum", text, r"(C_word \[\(0x7, \d+\)\]) \[0x\w+", r"\1 [0x4")
+    false("other matrices", text, r"\(A := Given.h\)", "(A := Given.g)")
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def small(n, k, d, checks):
+    @code(f"⟦{n}, {k}, {d}⟧")
+    def Small():
+        return {"S": [_code._plain(n, p) for p in checks]}
+
+    return Small
+
+
+def test_codes_found_by_the_search(folder, monkeypatch):
+    """Lean proves a bicycle code from its polynomials, and refuses a search that leaves something out."""
+    texts, spoilt = {"[[72,12,6]]": bicycle("[[72,12,6]]").proof.lean}, {}
+    assert (
+        "C_branch" in texts["[[72,12,6]]"] and "Table.generator Given.«ℤ» 0" in texts["[[72,12,6]]"]
+    )
+    # small codes have a table that is shorter; without it they are searched, too
+    monkeypatch.setattr(_distance, "evidence", lambda *_: None)
+    rng = random.Random(3)
+    while len(texts) < 12:
+        n, k = rng.randrange(5, 10), rng.randrange(1, 3)
+        checks = test_codes.random_code(rng, n, k, css=True)
+        d = test_codes.lightest(test_codes.code_of(n, k, checks))
+        c = small(n, k, d, checks)
+        if isinstance(c.proof.evidence, _branch.Branches):
+            texts[f"code {len(texts)}"] = c.proof.lean
+    text = texts["[[18,4,4]]"] = bicycle(3, 3, "1 + x + y", "1 + x² + y²").proof.lean
+
+    def false(name, *changes, of=text):
+        for old, by in changes:
+            assert re.search(old, of), (name, old)
+            of = re.sub(old, by, of)
+        spoilt[name] = of
+
+    false("another distance in one place", ("AtLeast 4 :=", "AtLeast 5 :="))
+    larger = claimed(text, "distance ≥ 4", "distance ≥ 5")
+    false("another distance", of=larger)
+    pairs = ("length 4 :=", "length 5 :="), (r"\(4 - 2\)", "(5 - 2)")
+    false("a larger distance everywhere", *pairs, of=larger)
+    false("an orbit is left out", (r"\[\(0, 0x1\), \(9, 0x3ff\)\]", "[(0, 0x1)]"))
+    false(
+        "one orbit instead of two",
+        (r"\[\(0, 0x1\), \(9, 0x3ff\)\]", "[(0, 0x1)]"),
+        ("(orbit0 .*:= ).*", r"\1" + str([0] * 18)),
+    )
+    false("too many qubits forbidden", (r"\(0, 0x1\)", "(0, 0x3ffff)"))
+    false("part of the search is left out", (r"take 2\)", "take 1)"), ("cut 0 2 2", "cut 0 1 2"))
+    false("a move to another place", (r"⟨\[6, 7, 8,", "⟨[7, 6, 8,"))
+    false("no symmetry of the checks", (r"\[0x80c, 0x1416", "[0x80d, 0x1416"))
+    false("not the same as Z errors", (r"\[0x901, 0x83", "[0x900, 0x83"))
+    false("other columns", (r"cols := nat_lit \d", "cols := nat_lit 2"))
+    false("other qubits in a check", (r"adj := nat_lit (\d+)\d\n", r"adj := nat_lit \g<1>1\n"))
+    false("a qubit in fewer checks", ("c := nat_lit 3", "c := nat_lit 2"))
+    # without its check S[7]. An X check more would change nothing here: these rows are about Z
+    false("another product", (r"products0 (.*)\[0x3980", r"products0 \1[0x3900"))
+    false("a logical operator is missing", (r"logical0 (.*)\[0x60c0, ", r"logical0 \1["))
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 
