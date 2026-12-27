@@ -195,7 +195,12 @@ def test_random_lengths():
         c.observable(0, c("M 1"))
 
     e = ProgramExperiment(f)
-    assert not e.sets and len(e.rates) > 60
+    # there is noise in the turn n if the n turns until then have failed, each with the chance 3/4
+    turns = 0.75 ** np.arange(1, 61)
+    places, clean = e._passed(1 << 14, 5, 1.0)
+    assert abs(places.mean() - turns.sum()) < 4.5 * 12**0.5 / 128 and clean.mean() > 0.99
+    # twice as many places as on the longest of 2^16 paths, and about 49 of them have 25 turns or more
+    assert not e.sets and 50 <= len(e.rates) <= 120
     seeds, weights = e.worlds(100)
     assert len(seeds) == 1 and weights == [1]
     answer = ladder(e, seconds=5)

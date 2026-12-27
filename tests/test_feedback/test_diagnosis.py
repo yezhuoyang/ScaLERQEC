@@ -186,6 +186,100 @@ def test_the_ends_of_failing_shots():
     )
 
 
+def test_a_line_that_only_failing_shots_say_yes_to():
+    """If c.fail is the only way to fail, its line says yes exactly as often as a shot fails, although
+    ordinary shots hardly know it. The other lines agree with what is known.
+    """
+
+    @dynamic(most=20)
+    def f(c):
+        while c("R 0\nX_ERROR(0.02) 0\nM 0"):
+            pass
+        a, b = c("R 1 2\nX_ERROR(0.02) 1 2\nM 1 2")
+        c.fail(when=a & b)
+
+    d = logical_error_rate(f, seconds=100).diagnose(seconds=10, seed=4)
+    loop, fail = d.decisions
+    assert d.answer.ler == pytest.approx(0.02**2) and d.shots >= 1 << 13
+    assert fail.some == pytest.approx((d.answer.ler, 1), rel=1e-9) and fail.ler == pytest.approx(1)
+    assert fail.turns == (pytest.approx((1 - d.answer.ler, 0)), pytest.approx((d.answer.ler, 1)))
+    assert abs(loop.some[0] - 0.02) < 4.5 * np.sqrt(0.02 / d.shots) + 0.02 * d.answer.ler
+    assert loop.ler == pytest.approx(d.answer.ler * loop.some[1] / loop.some[0])
+    (way, *_) = d.ways
+    assert way.answers == ((loop.name, 0), (fail.name, 1)) and way.ler == pytest.approx(1)
+    assert way.share == pytest.approx((d.answer.ler * way.share[1], 0.98), rel=0.05)
+
+
+def test_what_ordinary_shots_never_see(monkeypatch):
+    """The share of such a yes is only known to be small, but that of the line that fails is known."""
+    monkeypatch.setattr(module, "ORDINARY", 1 << 13)
+
+    @dynamic
+    def f(c):
+        a, b, coin = c("R 0 1\nX_ERROR(0.004) 0 1\nH 2\nM 0 1 2")
+        if a & b:
+            c.fail(when=coin)
+
+    d = logical_error_rate(f, seconds=100).diagnose(seconds=15)
+    rare, fail = d.decisions
+    assert d.answer.ler == pytest.approx(0.004**2 / 2) and d.shots == 1 << 13
+    assert np.isnan(rare.ler) and rare.some[1] == pytest.approx(1)
+    assert fail.some == pytest.approx((d.answer.ler, 1), rel=1e-9) and fail.ler == pytest.approx(1)
+    (line, other) = (x for x in str(d).splitlines() if x.endswith(("if a & b:", "when=coin)")))
+    assert "< 0.06 %" in line and "<" not in other and other.split()[-2] == "1"
+
+
+def test_shares_if_a_decoder_has_the_last_word():
+    """Then only the shots that have given up are known to fail, and the shares are right, too."""
+
+    @dynamic
+    def f(c):
+        c.fail(when=c("R 5\nX_ERROR(0.002) 5\nM 5"))
+        a, b = c("R 0 1 2 3 4\nX_ERROR(0.1) 0 1 2\nCX 0 3 1 3 1 4 2 4\nM 3 4")
+        c.syndrome(a, b)
+        if a ^ b:
+            c("X 6")
+        c.observable(0, c("M 0"))
+
+    d = diagnose(f, seconds=6, seed=5)
+    fail, ask = d.decisions
+    wrong = 3 * 0.1**2 * 0.9 + 0.1**3
+    assert d.answer.ler == pytest.approx(0.002 + 0.998 * wrong, rel=0.1)
+    stopped = d.ends[f"c.fail(), line {fail.name}"]
+    assert fail.some == pytest.approx((d.answer.ler * stopped, stopped), rel=1e-9)
+    assert fail.ler == pytest.approx(1) and fail.some[0] == pytest.approx(0.002, rel=0.3)
+    # a and b differ if one of the outer qubits is wrong, or if the other two are
+    odd, both = 2 * 0.1 * 0.9, 2 * 0.1**2 * 0.9
+    assert ask.some[0] == pytest.approx(0.998 * odd, abs=0.02)
+    assert ask.ler == pytest.approx(both / odd, rel=0.15)
+    assert sum(x for x, _ in ask.turns) == pytest.approx(1)
+
+
+def test_ordinary_shots_have_random_results():
+    """Also after very many of them: here a turn of the loop has 13, and goes on after half of them."""
+
+    @dynamic(most=40)
+    def f(c):
+        again = True
+        while again:
+            again, *_ = c("RX 0 1 2 3 4 5 6 7 8 9 10 11 12\nM 12 0 1 2 3 4 5 6 7 8 9 10 11")
+        c.fail(when=c("X_ERROR(0.1) 13\nM 13"))
+
+    d = diagnose(f, seconds=4)
+    loop, fail = d.decisions
+    for n, (all_, failing) in enumerate(loop.turns[:8]):
+        right = 0.5 ** (n + 1)
+        assert abs(all_ - right) < 4.5 * right**0.5 * (d.shots**-0.5 + 0.1 * 5000**-0.5)
+        assert abs(failing - right) < 0.06
+    assert fail.some == pytest.approx((d.answer.ler, 1))
+
+
+def test_all_shots_fail():
+    """Nothing is left for the ordinary shots."""
+    weights = module._together(np.ones(4, bool), np.array([0.5, 0.5]), 0.9)
+    assert [w.tolist() for w in weights] == [[0] * 4, [0.5, 0.5]]
+
+
 def test_wrong_decisions_of_a_decoder():
     """In how many failing shots the decoder in the program was wrong: the program itself can tell,
     because it has a second copy of the value that has no noise.
@@ -288,7 +382,7 @@ def test_rare_failures():
     (asked,) = d.decisions
     # by the exact sum for this program, and for one that discards the shots with a yes
     assert asked.some[1] == pytest.approx(0.9845, abs=0.015) and "five.py" in d.source[0][0]
-    # with 10 ordinary shots it is known how often a shot fails after a yes, and otherwise not
+    # with 100 ordinary shots it is known how often a shot fails after a yes, and otherwise not
     assert np.isnan(asked.ler) or asked.ler < 1e-3
 
 

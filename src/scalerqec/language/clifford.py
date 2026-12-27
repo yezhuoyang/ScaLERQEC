@@ -1,5 +1,7 @@
 """The Clifford layer: circuits of Stim, with results that have names, and decisions on them.
 
+.. code-block:: python
+
     program = parse('''
         LET bad = 1
         WHILE bad MAX 10 THEN DISCARD {

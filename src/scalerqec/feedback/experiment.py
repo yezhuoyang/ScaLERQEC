@@ -184,7 +184,7 @@ class ProgramExperiment(Experiment):
         """How many faults of each kind there are on the paths of some shots, and which of these had
         none. All faults happen by chance.
         """
-        seeds = np.arange(shots, dtype=np.uint64) + np.uint64(seed << 32)
+        seeds = random_seeds(shots, seed)
         counts = np.zeros(shots, np.uint32)
         run, _ = self._play(NONE, counts, seeds, scale, passed=True, judged=False)
         self.kinds = self.counting.sampler.engine.kinds
@@ -359,6 +359,13 @@ class ProgramExperiment(Experiment):
 
     def __reduce__(self) -> Any:
         raise TypeError("a program stays in its process, where it has threads")
+
+
+def random_seeds(shots: int, *stream: int) -> np.ndarray:
+    """Seeds for ordinary shots. They have to be random numbers, not 0, 1, 2, ...: the bits of a seed are
+    the first random results of its shot.
+    """
+    return np.random.default_rng(stream).integers(0, 2**64, shots, np.uint64)
 
 
 def _never(events: np.ndarray) -> np.ndarray:

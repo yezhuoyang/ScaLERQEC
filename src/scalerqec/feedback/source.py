@@ -16,6 +16,7 @@ from __future__ import annotations
 import ast
 import inspect
 import itertools
+import linecache
 import operator
 import textwrap
 import types
@@ -35,6 +36,7 @@ POOLS = (  # these have read all that they need before the loop begins
 )
 PLAIN = (range, list, tuple, str, bytes, dict, set, frozenset)
 Names = frozenset[str]
+LAST: dict[str, dict[int, int]] = {}  # what `last_line` knows, by the name of the file
 
 
 class Place(NamedTuple):
@@ -180,6 +182,34 @@ class Live:
                 self.after[id(body)] = every
                 self.before |= {id(inner): every for inner in body}
         return every
+
+
+def last_line(file: str, line: int) -> int:
+    """Where an expression ends that begins in this line. Before Python 3.11 the code does not say it.
+
+    If several ones begin there, it is the shortest call, or else the longest of the others.
+    """
+    if file not in LAST:
+        try:
+            tree = ast.parse("".join(linecache.getlines(file)))
+        except (SyntaxError, ValueError):
+            tree = ast.Module([], [])
+        LAST[file] = last_lines(tree)
+    return LAST[file].get(line, line)
+
+
+def last_lines(tree: ast.AST) -> dict[int, int]:
+    """The same for all lines in which an expression begins."""
+    calls: dict[int, int] = {}
+    others: dict[int, int] = {}
+    for part in ast.walk(tree):
+        if isinstance(part, ast.expr):
+            line, last = part.lineno, part.end_lineno or part.lineno
+            if isinstance(part, ast.Call):
+                calls[line] = min(calls.get(line, last), last)
+            else:
+                others[line] = max(others.get(line, last), last)
+    return others | calls
 
 
 def names(parts: Iterable[ast.AST], kinds: tuple[type, ...]) -> Names:

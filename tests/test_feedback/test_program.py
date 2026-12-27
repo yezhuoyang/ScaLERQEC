@@ -1,5 +1,6 @@
 """What programs may do, what is refused, and what the messages say."""
 
+import linecache
 import random
 import threading
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from scalerqec import EM3NoiseModel, NoiseModel
 from scalerqec.feedback import PathSum, dynamic, run
 from scalerqec.feedback.program import MOST_ASKED, Used, read
 from scalerqec.feedback.reading import Reading
+from scalerqec.feedback.source import LAST, last_line
 
 COIN = "RX 0\nM 0"
 OUTSIDE = []
@@ -406,6 +408,49 @@ def test_detectors_and_observables_in_the_text():
     assert first.what[:2] == second.what[:2] == ((1.0, 2.0), "a")
     assert first[2:] == second[2:] == (3, False)
     assert run(f, 400, seed=1).ler == 0
+
+
+# in lines of their own, so that ruff leaves them as they are
+RANGES = """
+def f(c):
+    a = c(
+        "R 0"
+    )
+    a, b = c("X_ERROR(0.1) 0"
+             "\\nM 0 1")
+    c("S 0"); c("S 1")
+    if (a
+            ^ b):
+        c.x(0, when=a)
+        c("X 0"
+          "\\nX 0")
+    c.observable(0, c("M 0"),
+                 c("M 1"))
+    c.fail(when=a
+           & b)
+"""
+
+
+def test_expressions_with_several_lines():
+    """The messages and the report name all their lines, with every version of Python."""
+    code, given = compile(RANGES, "<ranges>", "exec"), {}
+    linecache.cache["<ranges>"] = len(RANGES), None, RANGES.splitlines(keepends=True), "<ranges>"
+    exec(code, given)
+    reading = Reading(dynamic(given["f"]))
+    PathSum(reading)
+    found, todo = set(), [reading.start]
+    while todo:
+        node = todo.pop()
+        found |= {(w.line, w.last) for w in node.lines if w.file == "<ranges>"}
+        todo += node.next.values()
+    found -= {(9, 9)}  # before the `if` paths can join, and this place has one line
+    assert found == {(3, 5), (6, 7), (8, 8), (9, 10), (12, 13), (14, 14), (15, 15), (16, 17)}
+    assert {line: last_line("<ranges>", line) for line, _ in found} == dict(found)
+    linecache.cache.pop("<ranges>"), LAST.pop("<ranges>")
+    assert last_line("<nowhere>", 3) == 3
+    linecache.cache["<no Python>"] = 3, None, ["IF"], "<no Python>"
+    assert last_line("<no Python>", 1) == 1
+    linecache.cache.pop("<no Python>"), LAST.pop("<no Python>"), LAST.pop("<nowhere>")
 
 
 def test_what_cannot_be_compared():

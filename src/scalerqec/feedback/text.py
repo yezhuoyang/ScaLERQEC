@@ -33,6 +33,7 @@ from ..language.source import LanguageError, Node, Place
 from ..language.tables import Table
 from ..places import SILENT
 from .program import FEEDBACK, Dynamic, Stop
+from .source import LAST, last_lines
 
 DECODERS = {name: name for name in ("pymatching", "correlated", "bposd")}
 ENDS = {"FAIL": "fail", "DISCARD": "discard"}
@@ -76,6 +77,7 @@ def from_text(
                 node.lineno, node.end_lineno = writer.places[node.lineno - 1]
                 node.col_offset = node.end_col_offset = 0
         file = _file(name, program)
+        LAST[file] = last_lines(module)
         exec(compile(module, file, "exec"), writer.values)
     except (SyntaxError, RecursionError) as error:
         raise LanguageError(f"too many blocks are inside of each other: {error.args[0]}") from None
@@ -120,6 +122,7 @@ def _forget(file: str) -> None:
     FILES[file] -= 1
     if not FILES[file]:
         linecache.cache.pop(file, None)
+        LAST.pop(file, None)
 
 
 class _Result:

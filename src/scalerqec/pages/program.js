@@ -8,6 +8,8 @@ VIEWS.program = (DATA, root) => {
   const LINES = DATA.source.flatMap((file) => file.lines), textOf = new Map(LINES.map((x) => [x.name, x.text])), saysOf = (name) => (textOf.get(covers(name)[0]) || "").trim();
   const budgetOf = new Map(DATA.lines.flatMap((part) => covers(part.name).map((name, i) => [name, [part, i]]))), askOf = new Map(DATA.decisions.map((d) => [covers(d.name)[0], d]));
   const called = (name) => `${/-\d+$/.test(name) ? "Lines" : "Line"} ${name}`, often = (ler) => (ler === null ? "too few ordinary shots to tell" : number(ler, 2));
+  /* A part of all shots. If at most one ordinary shot is there, the true average is hardly more than five */
+  const N = DATA.experiment.shots, usual = (x, ler) => (ler === null && x * N < 1.5 ? `< ${percent(5 / N)}` : percent(x));
 
   function header() {
     const e = DATA.experiment, l = DATA.ler, sizes = Object.entries(DATA.sizes), typical = sizes.reduce((a, b) => (b[1] > a[1] ? b : a)), least = sizes[0];
@@ -37,9 +39,9 @@ VIEWS.program = (DATA, root) => {
       const [part, i] = budgetOf.get(name) || [], ask = askOf.get(name), x = part ? value(part) / top : 0, open = part || ask, on = state.line === name;
       const gap = at && Number(/\d+$/.exec(name)[0]) > Number(/\d+$/.exec(all[at - 1].name)[0]) + 1; // another function begins
       return h(open ? "button" : "div", { class: gap ? "line gap" : "line", "aria-pressed": open ? String(on) : null, onclick: open ? () => again({ line: on ? null : name }) : null,
-        ...(open ? hover(() => [part ? `${percent(value(part))} ${state.measure === "share" ? "of the error budget" : "of the faults in cores"}` : `true in ${percent(ask.some[1])} of the failing shots`, part ? called(part.name) : called(ask.name), part && ask ? `true in ${percent(ask.some[0])} of all shots, and in ${percent(ask.some[1])} of the failing ones` : null, "select to see more"]) : {}) },
+        ...(open ? hover(() => [part ? `${percent(value(part))} ${state.measure === "share" ? "of the error budget" : "of the faults in cores"}` : `true in ${percent(ask.some[1])} of the failing shots`, part ? called(part.name) : called(ask.name), part && ask ? `true in ${usual(ask.some[0], ask.ler)} of all shots, and in ${percent(ask.some[1])} of the failing ones` : null, "select to see more"]) : {}) },
         h("span", { class: "at", text: /\d+$/.exec(name)[0] }), h("span", { class: "heat", style: part ? `background:${shade(x)};color:${x > 0.02 ? onShade(x) : "var(--soft)"}` : null, text: part && i === 0 ? percent(value(part)) : "" }), h("span", { class: "says", text: text || " " }),
-        ask ? h("span", { class: "ask", text: `true in ${percent(ask.some[0])} → ${percent(ask.some[1])}` }) : null);
+        ask ? h("span", { class: "ask", text: `true in ${usual(ask.some[0], ask.ler)} → ${percent(ask.some[1])}` }) : null);
     };
     const listing = DATA.source.map((file) => h("div", { class: "card" }, h("div", { class: "bar" }, h("h3", { style: "margin:0;flex:1", text: file.file.split(/[\\/]/).pop() }), file === DATA.source[0] ? choice("What the colours show", Object.fromEntries(Object.entries(MEASURES).map(([name, [title]]) => [name, title])), state.measure, (name) => again({ measure: name })) : null),
       h("div", { class: "code" }, file.lines.map(row)), DATA.decisions.length ? h("p", { class: "soft", style: "margin-top:10px;font-size:12.5px", text: "→: in how many of all shots a question is answered with yes, and in how many of the failing ones." }) : null));
@@ -60,7 +62,7 @@ VIEWS.program = (DATA, root) => {
     const close = h("button", { class: "plain", text: "Close", onclick: () => again({ line: null }) });
     return [
       part ? h("div", { class: "card" }, h("div", { class: "bar" }, h("h3", { style: "margin:0;flex:1", text: `${called(part.name)}: its noise` }), d ? null : close), h("table", {}, h("tbody", {}, fact("Share of the error budget", percent(part.share)), fact("Power", `${number(part.power, 3)} ± ${number(part.error, 1)}`), fact("Faults per shot", number(part.rate, 3)), fact("Share of the faults in cores", percent(part.in_cores))))) : null,
-      d ? h("div", { class: "card" }, h("div", { class: "bar" }, h("h3", { style: "margin:0;flex:1", text: `${called(d.name)}: its answers` }), close), pairs([{ name: "ever yes", pair: d.some }], () => [`${percent(d.some[0])} of all shots`, `${percent(d.some[1])} of the failing ones`]),
+      d ? h("div", { class: "card" }, h("div", { class: "bar" }, h("h3", { style: "margin:0;flex:1", text: `${called(d.name)}: its answers` }), close), pairs([{ name: "ever yes", pair: d.some }], () => [`${usual(d.some[0], d.ler)} of all shots`, `${percent(d.some[1])} of the failing ones`]),
         h("table", { style: "margin-top:10px" }, h("tbody", {}, fact("LER after a yes", often(d.ler)), fact("Asked in a shot", `${number(d.asked[0], 3)} times`), fact("Asked in a failing one", `${number(d.asked[1], 3)} times`), fact("Yes in a shot", `${number(d.yes[0], 3)} times`), fact("Yes in a failing one", `${number(d.yes[1], 3)} times`))),
         d.turns.length > 2 ? h("div", { style: "margin-top:14px" }, h("h3", { text: "How often in one shot the answer is yes" }), pairs(d.turns.map((pair, i) => ({ name: i === 12 ? "12 or more" : i, pair })), (r) => [`${percent(r.pair[0])} of all shots`, `${percent(r.pair[1])} of the failing ones`, `yes ${r.name} times`])) : null) : null];
   }
@@ -73,7 +75,7 @@ VIEWS.program = (DATA, root) => {
       return shown.map((one) => (one ? h("span", { class: `chip mark${one[1] ? " yes" : ""}`, tabindex: 0, ...hover(() => [one[1] ? "yes" : "no", saysOf(one[0]) || called(one[0]), one[2] > 1 ? `${one[2]} times in a row` : null]), text: `${one[0]} ${one[1] ? "yes" : "no"}${one[2] > 1 ? ` × ${one[2]}` : ""}` }) : h("span", { text: "…" })));
     };
     return [h("h2", { text: "Which way failing shots take" }), h("p", { class: "lead", text: `The answers of the most frequent paths, each with its line. These are ${percent(sum(DATA.ways.map((w) => w.share[1])))} of the failing shots.` }),
-      h("div", { class: "card" }, h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["Answers", "Failing shots", "All shots", "LER on this path"].map((text) => h("th", { text })))), h("tbody", {}, DATA.ways.map((w) => h("tr", {}, h("td", {}, h("div", { class: "chips" }, w.answers.length ? chips(w.answers) : "no question")), h("td", { text: percent(w.share[1]) }), h("td", { text: percent(w.share[0]) }), h("td", { text: w.ler === null ? "–" : number(w.ler, 2) })))))))];
+      h("div", { class: "card" }, h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["Answers", "Failing shots", "All shots", "LER on this path"].map((text) => h("th", { text })))), h("tbody", {}, DATA.ways.map((w) => h("tr", {}, h("td", {}, h("div", { class: "chips" }, w.answers.length ? chips(w.answers) : "no question")), h("td", { text: percent(w.share[1]) }), h("td", { text: usual(w.share[0], w.ler) }), h("td", { text: w.ler === null ? "–" : number(w.ler, 2) })))))))];
   }
 
   function how() {
@@ -93,7 +95,7 @@ VIEWS.program = (DATA, root) => {
     return [h("h2", { text: "All numbers" }), h("div", { class: "card" },
       table("Kinds of noise", ["Noise", ...head, "LER without it", "if halved", "if doubled"], DATA.budget.map((b) => [b.name, ...part(b), ...["removed", "halved", "doubled"].map((k) => `${number(b.if[k].ler, 3)} ± ${percent(b.if[k].error)}`)])),
       table("Lines", ["Line", ...head], [...DATA.lines].sort((a, b) => b.power - a.power).map((x) => [x.name, ...part(x)])), table("Qubits", ["Qubit", ...head], [...DATA.qubits].sort((a, b) => b.power - a.power).map((x) => [x.name, ...part(x)])),
-      DATA.decisions.length ? table("Decisions", ["Line", "Asked in a shot", "in a failing one", "Yes in a shot", "in a failing one", "Shots with a yes", "failing ones", "LER then"], DATA.decisions.map((d) => [d.name, ...[...d.asked, ...d.yes].map((x) => number(x, 3)), ...d.some.map(percent), often(d.ler)])) : null,
+      DATA.decisions.length ? table("Decisions", ["Line", "Asked in a shot", "in a failing one", "Yes in a shot", "in a failing one", "Shots with a yes", "failing ones", "LER then"], DATA.decisions.map((d) => [d.name, ...[...d.asked, ...d.yes].map((x) => number(x, 3)), usual(d.some[0], d.ler), percent(d.some[1]), often(d.ler)])) : null,
       table("Kinds of cores", ["Faults", "Share", "Size", "Different sets"], DATA.patterns.map((p) => [mix(p.kinds), percent(p.share), p.size, p.distinct])))];
   }
 

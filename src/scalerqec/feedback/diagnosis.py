@@ -62,14 +62,15 @@ from ..diagnosis import (
 from ..pages import opened
 from ..places import Fault, Places
 from ..rare.failures import Sample
-from .experiment import NONE, ProgramExperiment
-from .fast import CODES, DISCARDED, LIMIT, WRONG, Sampler
+from .experiment import NONE, ProgramExperiment, random_seeds
+from .fast import CODES, LIMIT, WRONG, Sampler
 from .inside import Verdict
 from .paths import Judge
 from .program import Where
 
 if TYPE_CHECKING:
     from ..auto import Answer
+    from .reading import Node
 
 FORMAT = "scalerqec program diagnosis 1"
 ORDINARY = 1 << 18  # shots that show what usually happens, at most
@@ -81,7 +82,7 @@ OFTEN, MUCH = (
     0.1,
 )  # a decision is in the findings if failures are so many times as frequent after
 # a yes, and if so many of them have one
-SEEN = 100  # ordinary shots are enough for the logical error rate of a part of them, to 10 %
+CLOSE = 0.1  # the logical error rate of a part of the shots is told if this part is known so well
 AT_THE_END = "an observable is wrong at the end"
 NOWHERE = "every answer was right"
 CELL = re.compile(r"[\\/]ipykernel_\d+[\\/]\d+\.py$")  # where the text of a cell in a notebook is
@@ -100,7 +101,8 @@ class Decision:
         text: The line.
         asked: How often it is asked in a shot, on average.
         yes: How often the answer is 1.
-        some: Which part of the shots gets a 1 there at least once.
+        some: Which part of the shots gets a 1 there at least once. If too few ordinary shots do (then
+            `ler` is nan), the first number may be too small.
         turns: Which part of the shots gets 0, 1, 2, ... times a 1. The last pair is for all larger
             numbers.
         ler: The logical error rate of the shots that get a 1 there, or nan if too few ordinary shots
@@ -146,6 +148,7 @@ class ProgramDiagnosis(Report):
         decisions: What the program asks, and which answers failing shots get.
         ways: The paths of the failing shots, the most frequent first.
         paths: How many different paths were seen among the ordinary shots, and among the failing ones.
+        shots: How many ordinary shots that count were looked at.
         ends: How failing shots end: which part of them has a wrong observable at the end, and which
             parts have given up, with the line of the program.
         mistakes: If the program asks a decoder: for each line that does, in which part of the failing
@@ -168,6 +171,7 @@ class ProgramDiagnosis(Report):
     decisions: tuple[Decision, ...]
     ways: tuple[Way, ...]
     paths: tuple[int, int]
+    shots: int
     ends: dict[str, float]
     mistakes: dict[str, float]
     sizes: dict[int, float]
@@ -212,9 +216,12 @@ class ProgramDiagnosis(Report):
         if self.decisions:
             out += ["", f"{'line':>{width}}  true in all shots  in failing ones  LER then"]
             for d in self.decisions[:12]:
-                ler = "" if np.isnan(d.ler) else f"{d.ler:.2g}"
+                ler = "" if (unknown := np.isnan(d.ler)) else f"{d.ler:.2g}"
+                # if at most one of the shots is there, the true average is hardly more than five
+                few = unknown and d.some[0] * self.shots < 1.5
+                usual = f"< {_part(5 / self.shots)}" if few else _part(d.some[0])
                 out.append(
-                    f"{d.name:>{width}}  {_part(d.some[0]):>15} %  {_part(d.some[1]):>13} %  {ler:>8}  "
+                    f"{d.name:>{width}}  {usual:>15} %  {_part(d.some[1]):>13} %  {ler:>8}  "
                     f"{_cut(d.text, 50)}".rstrip()
                 )
         return "\n".join([*out, *self._end()])
@@ -239,6 +246,7 @@ class ProgramDiagnosis(Report):
                 "decoding": a.decoder_reason,
                 "postselect": [*map(str, a.postselect)],
                 "paths": [*self.paths],
+                "shots": self.shots,
                 "faults_per_shot": _short(sum(part.rate for part in self.budget)),
             },
             "selection": {name: _short(x) for name, x in self.selection.items()},
@@ -316,6 +324,7 @@ class ProgramDiagnosis(Report):
                 for w in data["ways"]
             ),
             paths=tuple(data["experiment"]["paths"]),
+            shots=data["experiment"]["shots"],
             ends=data["ends"],
             mistakes=data["mistakes"],
             source=tuple(
@@ -439,6 +448,7 @@ class Atlas:
         sizes: How many noise locations and how many results every piece has.
         asks, ask: The lines of the program that ask, and which of them every piece has, or -1.
         yes: The piece that comes after the answer 1.
+        sure: Whether every shot with this answer has given up.
     """
 
     def __init__(self, sampler: Sampler, pieces: Iterable[int]):
@@ -453,6 +463,7 @@ class Atlas:
         begin, rates, origins, places = [0], [np.zeros(0)], [np.zeros(0, int)], [np.zeros(0, int)]
         noise, self.sizes = [np.zeros((0, 2), int)], np.zeros((len(self.pieces), 2), int)
         self.ask, self.yes = np.full((2, len(self.pieces)), -1)
+        self.sure = np.ones(len(self.pieces), bool)
         for i, (number, node) in enumerate(zip(self.pieces.tolist(), self.nodes)):
             written = sampler.written(number)
             table, sites = _engine.compile_sites(written.text)
@@ -497,6 +508,7 @@ class Atlas:
             if node.piece.kind == "ask":
                 self.ask[i] = _number(self.asks, node.lines[-1])
                 self.yes[i] = sampler.number(node.after(True), written.after)
+                self.sure[i] = _gives_up(node.after(True))
         self.begin = np.array(begin)
         self.rate, self.noise = np.concatenate(rates), np.concatenate(noise)
         self.origin, self.place = np.concatenate(origins), np.concatenate(places)
@@ -593,13 +605,41 @@ class Shots:
         return averages(values, self.weights, self.family)
 
 
+@dataclass(eq=False, repr=False)
+class Both:
+    """Two samples: ordinary shots that count, and failing ones.
+
+    Attributes:
+        weights: With these weights, the shots of both samples together stand for all shots that count,
+            see `_together`.
+    """
+
+    ordinary: Shots
+    failing: Shots
+    weights: tuple[np.ndarray, np.ndarray]
+
+    def means(self, usual: np.ndarray, failing: np.ndarray) -> tuple[float, float]:
+        """The mean over all shots, and over the failing ones, from the values in both samples."""
+        a, b = self.weights
+        return float(a @ usual + b @ failing), float(self.failing.weights @ failing)
+
+    def ler(self, share: tuple[float, float], shots: int, sure: bool, answer: Answer) -> float:
+        """The logical error rate of a part of the shots, from its share in all and in the failing ones.
+        nan if so few of these `shots` are ordinary ones that nobody knows how many do not fail,
+        unless it is `sure` that all fail.
+        """
+        there, failing = share
+        error = 0.0 if sure else np.sqrt(shots + 1) * np.max(self.weights[0], initial=0)
+        return min(1.0, failing * answer.ler / there) if there * CLOSE > error else np.nan
+
+
 def examine(
     e: ProgramExperiment, answer: Answer, seconds: float, seed: int = 0
 ) -> ProgramDiagnosis:
     """The diagnosis of a program whose logical error rate is known."""
     start, rng = time.perf_counter(), np.random.default_rng([seed, 0xD1A6])
     sample = _failing(e, 0.5 * seconds, seed)
-    ordinary, discards = _ordinary(e, seed, 0.1 * seconds)
+    ordinary, discards, failed = _ordinary(e, seed, 0.1 * seconds)
     cores = _cores(e, sample, max(0.1 * seconds, seconds - (time.perf_counter() - start)), rng)
     failing = Shots(_course(e, sample), sample.weights, sample.family)
     inside = Shots(_course(e, cores), cores.weights, cores.family)
@@ -609,6 +649,9 @@ def examine(
     counts = [atlas.counts(x.course) for x in all_]
     stops = {n.lines[-1] for n in atlas.nodes if n.piece and n.piece.kind == "stop"}
     source = _source({*atlas.places, *atlas.asks, *stops})
+    codes = e._render(sample.events, sample.counts, sample.seeds)
+    known = codes != WRONG if e.counting.decodes else np.ones(len(codes), bool)
+    both = Both(ordinary, failing, _together(failed, failing.weights * known, answer.ler))
 
     def per_shot(labels: sparse.csr_array) -> list[tuple[np.ndarray, np.ndarray]]:
         """N and R of every label, for the shots of all three sorts."""
@@ -647,10 +690,11 @@ def examine(
         budget=tuple(budget[k] for k in order),
         lines=parts([names[i] for i in loud], atlas.label(atlas.place, len(names))[:, loud]),
         qubits=parts([*map(str, used.tolist())], atlas.by_qubit[:, used]),
-        decisions=_decisions(atlas, ordinary, failing, answer, source),
+        decisions=_decisions(atlas, both, answer, source),
         ways=(),
         paths=(0, 0),
-        ends=_ends(e, atlas, sample, failing, source),
+        shots=len(ordinary.course),
+        ends=_ends(atlas, codes, failing, source),
         mistakes=_mistakes(e, atlas, failing, source),
         sizes={
             int(n): float(x)
@@ -667,7 +711,7 @@ def examine(
         cores=len(cores),
         sample=sample,
     )
-    d.ways, d.paths = _ways(atlas, ordinary, failing, answer, source)
+    d.ways, d.paths = _ways(atlas, both, answer, source)
     d.findings = tuple(_findings(d))
     d.seconds = time.perf_counter() - start
     return d
@@ -684,27 +728,46 @@ def _course(e: ProgramExperiment, sample: Sample) -> Course:
     )
 
 
-def _ordinary(e: ProgramExperiment, seed: int, seconds: float) -> tuple[Shots, bool]:
-    """Ordinary shots that count, and whether others were discarded. As many as fit into the time."""
-    start, found, shots, kept = time.perf_counter(), [], 1 << 13, []
-    first = np.uint64(seed) << np.uint64(32) ^ np.uint64(0xD1A6 << 48)
+def _ordinary(e: ProgramExperiment, seed: int, seconds: float) -> tuple[Shots, bool, np.ndarray]:
+    """Ordinary shots that count, whether others were discarded, and which of them are known to fail.
+    As many as fit into the time.
+
+    If a decoder has the last word, it would need too long for all of them. Then only the shots that
+    have given up are known to fail.
+    """
+    start, found, shots, codes = time.perf_counter(), [], 1 << 13, []
     played = steps = 0
     while played < ORDINARY and steps < STEPS:
-        seeds = np.arange(played, played + shots, dtype=np.uint64) + first
-        run = _engine.PathRun.given(
-            seeds, np.zeros(shots, np.uint32), NONE, np.zeros(1, np.uint64), route=True
-        )
-        e.counting.sampler.play(run, e.threads)
+        seeds, none = random_seeds(shots, seed, 0xD1A6, played), np.zeros(shots, np.uint32)
+        run = _engine.PathRun.given(seeds, none, NONE, np.zeros(1, np.uint64), route=True)
+        if e.counting.decodes:
+            codes.append(CODES[e.counting.sampler.play(run, e.threads).each[0]])
+        else:
+            codes.append(e.counting.ends(run, e.threads))
         found.append(Course(*run.route))
-        kept.append(CODES[run.each[0]] % LIMIT != DISCARDED)
         played, steps = played + shots, steps + len(found[-1].pieces)
         if time.perf_counter() - start > seconds / 2:
             break
         shots = min(2 * shots, ORDINARY - played)
-    stays = np.concatenate(kept)
+    failed, stays = e._verdicts(np.concatenate(codes))
     course = _some(_joined(found), np.flatnonzero(stays))
     size = len(course)
-    return Shots(course, np.full(size, 1 / size), np.arange(size) * 32 // size), not stays.all()
+    usual = Shots(course, np.full(size, 1 / size), np.arange(size) * 32 // size)
+    return usual, not stays.all(), failed[stays]
+
+
+def _together(failed: np.ndarray, known: np.ndarray, ler: float) -> tuple[np.ndarray, np.ndarray]:
+    """Weights with which ordinary and failing shots together stand for all shots that count.
+
+    Among the ordinary shots there may be few failing ones, or none. So they stand only for the shots
+    that are not known to fail. The others come from the sample of failing shots, where they have the
+    weights `known`: their probability is the logical error rate times their share there. So what is
+    true exactly in the shots that fail has exactly the logical error rate.
+    """
+    usual, rare = np.where(failed, 0.0, 1.0), ler * known
+    usual *= (1 - rare.sum()) / max(usual.sum(), 1.0)
+    whole = usual.sum() + rare.sum()  # less than 1 if all ordinary shots fail
+    return usual / whole, rare / whole
 
 
 def _joined(parts: list[Course]) -> Course:
@@ -750,15 +813,18 @@ def _answers(atlas: Atlas, course: Course) -> tuple[np.ndarray, np.ndarray, np.n
     )
 
 
-def _decisions(
-    atlas: Atlas, ordinary: Shots, failing: Shots, answer: Answer, source: Any
-) -> tuple[Decision, ...]:
+def _gives_up(node: Node) -> bool:
+    """Whether a shot that comes here fails. No shot has come if nobody knows how it goes on."""
+    return node.piece is None or node.piece.kind == "stop" and node.piece.what[0] == "fail"
+
+
+def _decisions(atlas: Atlas, both: Both, answer: Answer, source: Any) -> tuple[Decision, ...]:
     """What happens at every line that asks, in the order of the program."""
     size, found = len(atlas.asks), []
     if not size:
         return ()
     each = []  # for ordinary and failing shots: [shots, lines] for questions and for ones
-    for shots in (ordinary, failing):
+    for shots in (both.ordinary, both.failing):
         rows, line, ones = _answers(atlas, shots.course)
         each.append(
             [
@@ -768,24 +834,20 @@ def _decisions(
                 for of in (slice(None), ones)
             ]
         )
-    weights = ordinary.weights, failing.weights
     texts = {(file, n): text for file, lines in source for n, text in lines.items()}
     for k in sorted(range(size), key=lambda k: atlas.asks[k]):
         asked, yes, some = (
-            (float(weights[0] @ a), float(weights[1] @ b))
+            both.means(a, b)
             for a, b in (
                 (each[0][0][:, k], each[1][0][:, k]),
                 (each[0][1][:, k], each[1][1][:, k]),
                 (each[0][1][:, k] > 0, each[1][1][:, k] > 0),
             )
         )
-        turns = np.stack(
-            [
-                np.bincount(np.minimum(x[1][:, k], TURNS), w, TURNS + 1)
-                for w, x in zip(weights, each)
-            ]
-        )
-        most = int(np.flatnonzero(turns.any(axis=0))[-1])
+        often = [np.minimum(x[1][:, k], TURNS) for x in each]
+        turns = [both.means(*(x == n for x in often)) for n in range(TURNS + 1)]
+        most = max(n for n, pair in enumerate(turns) if any(pair))
+        lone = int(np.count_nonzero(each[0][1][both.weights[0] > 0, k]))
         where = atlas.asks[k]
         found.append(
             Decision(
@@ -794,75 +856,69 @@ def _decisions(
                 asked,
                 yes,
                 some,
-                tuple((float(a), float(b)) for a, b in turns.T)[: most + 1],
-                _ler(some, len(ordinary.weights), answer),
+                tuple(turns[: most + 1]),
+                both.ler(some, lone, bool(atlas.sure[atlas.ask == k].all()), answer),
             )
         )
     return tuple(found)
 
 
 def _ways(
-    atlas: Atlas, ordinary: Shots, failing: Shots, answer: Answer, source: Any
+    atlas: Atlas, both: Both, answer: Answer, source: Any
 ) -> tuple[tuple[Way, ...], tuple[int, int]]:
     """The most frequent paths of the failing shots, and how many there were."""
     names = [_called(source, w) for w in atlas.asks]
-    random, both = np.random.default_rng(0), []
+    random, samples = np.random.default_rng(0), (both.ordinary, both.failing)
+    found: list[Any] = []
     codes = random.integers(1 << 64, size=2 * max(len(names), 1), dtype=np.uint64) | np.uint64(1)
-    asked = [_answers(atlas, shots.course) for shots in (ordinary, failing)]
+    asked = [_answers(atlas, shots.course) for shots in samples]
     longest = max(int(np.max(np.bincount(rows, minlength=1))) for rows, _, _ in asked)
     places = random.integers(1 << 64, size=longest + 1, dtype=np.uint64) | np.uint64(1)
-    for shots, (rows, line, yes) in zip((ordinary, failing), asked):
+    for shots, (rows, line, yes) in zip(samples, asked):
         # equal sums belong to equal lists, but for a chance of about 2^-40
         first = np.searchsorted(rows, np.arange(len(shots.weights)))
         total = np.zeros(len(shots.weights), np.uint64)
         np.add.at(total, rows, places[np.arange(len(rows)) - first[rows]] * codes[2 * line + yes])
         keys, one, which = np.unique(total, return_index=True, return_inverse=True)
-        both.append((keys, first[one], np.bincount(which.ravel(), shots.weights)))
-    (all_keys, _, usual), (keys, begin, share) = both
-    share_of = dict(zip(all_keys.tolist(), usual.tolist()))
+        found.append((keys, one, first[one], which.ravel()))
+    (all_keys, *_, usual), (keys, one, begin, which) = found
+    number = dict(zip(all_keys.tolist(), itertools.count()))
+    share = np.bincount(which, both.failing.weights)
     rows, line, yes = asked[1]
-    found = []
+    ways = []
     for i in np.argsort(-share, kind="stable")[:WAYS].tolist():
         end = begin[i]
         while end < len(rows) and rows[end] == rows[begin[i]]:
             end += 1
-        there = share_of.get(int(keys[i]), 0.0)
+        there = usual == number.get(int(keys[i]), -1)
+        shares = both.means(there, which == i)
         # a shot without any question begins where the next one does
         mine = range(begin[i], end) if keys[i] else ()
-        found.append(
+        lone = int(np.count_nonzero(both.weights[0][there]))
+        sure = _gives_up(_end_of(atlas, both.failing.course.last[one[i]]))
+        ways.append(
             Way(
                 tuple((names[line[j]], int(yes[j])) for j in mine),
-                (there, float(share[i])),
-                _ler((there, float(share[i])), len(ordinary.weights), answer),
+                shares,
+                both.ler(shares, lone, sure, answer),
             )
         )
-    return tuple(found), (len(all_keys), len(keys))
+    return tuple(ways), (len(all_keys), len(keys))
 
 
-def _ler(share: tuple[float, float], shots: int, answer: Answer) -> float:
-    """The logical error rate of a part of the shots, from its share in all of them and in the
-    failing ones. nan if fewer than SEEN of these ordinary shots are in it.
-    """
-    there, failing = share
-    return min(1.0, failing * answer.ler / there) if there * shots > SEEN - 0.5 else np.nan
+def _end_of(atlas: Atlas, piece: int) -> Node:
+    """What the program does last if it ends with this piece."""
+    return atlas.nodes[int(atlas.index(np.array([piece]))[0])]
 
 
-def _end_of(atlas: Atlas, piece: int) -> Where:
-    """Where the program ends with this piece."""
-    return atlas.nodes[int(atlas.index(np.array([piece]))[0])].lines[-1]
-
-
-def _ends(
-    e: ProgramExperiment, atlas: Atlas, sample: Sample, failing: Shots, source: Any
-) -> dict[str, float]:
+def _ends(atlas: Atlas, codes: np.ndarray, failing: Shots, source: Any) -> dict[str, float]:
     """How the failing shots end."""
     found: Counter[str] = Counter()
-    codes = e._render(sample.events, sample.counts, sample.seeds)
-    for code, piece, weight in zip(codes.tolist(), failing.course.last, sample.weights.tolist()):
+    for code, piece, weight in zip(codes.tolist(), failing.course.last, failing.weights.tolist()):
         if code == WRONG:
             found[AT_THE_END] += weight
             continue
-        where = _end_of(atlas, piece)
+        where = _end_of(atlas, piece).lines[-1]
         line = _line(_called(source, where))
         found[f"a loop goes on for too long, {line}" if code >= LIMIT else f"c.fail(), {line}"] += (
             weight

@@ -14,6 +14,7 @@ import stim
 
 from scalerqec import Program, SD6NoiseModel, Threshold, codes, compare, diagnose
 from scalerqec.curves import Curves, Point
+from scalerqec.feedback.diagnosis import ProgramDiagnosis
 from tests.test_feedback.five import memory
 from tests.test_rare.small import repetition
 
@@ -238,6 +239,18 @@ def seen(report, width, tmp_path, script=VISIT):
     ]
     out = subprocess.run(command, capture_output=True, timeout=100, stdin=subprocess.DEVNULL)
     return html.unescape(out.stdout.decode("utf-8", "replace"))
+
+
+@needs_a_browser
+def test_shares_that_ordinary_shots_do_not_know(reports, tmp_path):
+    """Too few of them have a yes at the first line, and the second one is known from failing shots."""
+    data = reports["a program as text"].to_dict()
+    shots, (first, second) = data["experiment"]["shots"], data["decisions"][:2]
+    first |= {"some": [1 / shots, 0.31], "ler": None}
+    second |= {"some": [4.7e-08, 1], "ler": 1}
+    page = seen(ProgramDiagnosis.from_dict(data), 1280, tmp_path, SEND % "")
+    page = html.unescape(page).replace("\u00a0", " ")
+    assert f"true in < {5e2 / shots:.1g} % → 31 %" in page and "true in 0.000005 % → 100 %" in page
 
 
 @needs_a_browser

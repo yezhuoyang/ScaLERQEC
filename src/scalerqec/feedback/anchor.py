@@ -17,7 +17,7 @@ def anchored(circuit: stim.Circuit, number: int, s: int) -> stim.Circuit:
     measurement. The factor that is to blame becomes a part of the observable there, and the rest
     goes on. So the value is compared with what it was when it became random.
 
-    This is a little too strict. If data qubits begin in |+>, an X error on one of them before the
+    This is a little too strict. If data qubits begin in ``|+>``, an X error on one of them before the
     first round of checks changes nothing, but counts as one that flips a logical Z. No decoder can
     see it, and none is worse for it, because the program goes on in the same way with either value.
     Only the diagnosis, which says how often the decoder was wrong, says so a little too often.

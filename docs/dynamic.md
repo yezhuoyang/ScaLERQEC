@@ -251,10 +251,10 @@ The page is one file that needs nothing else. The JSON file has the format `"sca
 
 | Key | Content |
 |---|---|
-| `experiment` | `noise`, `decoder`, `decoding` (what was decoded), `postselect` (empty), `paths` (how many different ones were seen among ordinary and among failing shots) and `faults_per_shot` |
+| `experiment` | `noise`, `decoder`, `decoding` (what was decoded), `postselect` (empty), `paths` (how many different ones were seen among ordinary and among failing shots), `shots` (how many ordinary shots that count were looked at) and `faults_per_shot` |
 | `lines` | the error budget by lines: `name` ("12", or "12-15" for an expression with several lines, or "f.py:12" if there are several files), and the numbers of a part as in `budget` |
 | `qubits` | the same for the qubits |
-| `decisions` | for each line that asks: `name`, `text`, and pairs [all shots, failing shots]: `asked` and `yes`, how often in a shot it was asked and answered with yes; `some`, the part of the shots with at least one yes; `turns`, a list with the parts of the shots that said yes 0, 1, 2, … times (the last one: 12 or more); and `ler`, the logical error rate after a yes, or null if too few ordinary shots had one |
+| `decisions` | for each line that asks: `name`, `text`, and pairs [all shots, failing shots]: `asked` and `yes`, how often in a shot it was asked and answered with yes; `some`, the part of the shots with at least one yes; `turns`, a list with the parts of the shots that said yes 0, 1, 2, … times (the last one: 12 or more); and `ler`, the logical error rate after a yes, or null if too few ordinary shots had one (then the first number of `some` may be too small) |
 | `ways` | the paths that failing shots take most often: `answers`, a list of [line, 0 or 1], `share` in all and in failing shots, and `ler` |
 | `ends` | how failing shots end, each with its share |
 | `mistakes` | with `c.decode`: in which part of the failing shots a decoder was wrong at each line, and in which part it never was |

@@ -22,7 +22,7 @@ import stim
 
 from ..language.clifford import Program
 from ..sampling import CircuitLike, circuit_text, clifford_circuit
-from .source import Call, Places, placed
+from .source import Call, Places, last_line, placed
 
 LONGEST = 10_000_000  # operations in one text without its loops
 MOST_ASKED = 10_000  # decisions on one path
@@ -474,11 +474,13 @@ def where(error: BaseException | None = None) -> Where:
     )
     for frame, line, at in frames:
         if not str(frame.f_globals.get("__name__")).startswith(__package__):
-            code, last = frame.f_code, line
+            code = frame.f_code
             if hasattr(code, "co_positions"):  # Python 3.11
                 here = next(islice(code.co_positions(), (at or frame.f_lasti) // 2, None))
-                last = max(line, here[1] or 0)
-            return Where(code.co_filename, code.co_firstlineno, line, last)
+                last = here[1] or 0
+            else:
+                last = last_line(code.co_filename, line)
+            return Where(code.co_filename, code.co_firstlineno, line, max(line, last))
     raise AssertionError("a program was called by nobody")
 
 

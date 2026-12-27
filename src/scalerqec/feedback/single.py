@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from itertools import islice
 from typing import Any, NamedTuple
 
+import numpy as np
 import stim
 
 from .inside import Judges, decoded
@@ -24,7 +25,7 @@ MOST = 1000  # out of so many, if some do not come to the end
 class Single(Machine):
     """Runs a program for one shot. All bits are known at once."""
 
-    def __init__(self, noise: Any, texts: dict[Any, Text], seed: int | None, ideal: bool):
+    def __init__(self, noise: Any, texts: dict[Any, Text], seed: int, ideal: bool):
         super().__init__(noise, texts)
         self.simulator, self.ideal = stim.TableauSimulator(seed=seed), ideal
         self.values: Counter[int] = Counter()  # of the observables, as sums
@@ -92,9 +93,12 @@ def _run(program: Dynamic, clean: Dynamic, shots: int, noise: Any, seed: int | N
     the observables are those that are wrong.
     """
     texts: dict[Any, Text] = {}
+    seeds = np.random.default_rng(
+        seed
+    )  # not seed, seed + 1, ...: these are shots of the next seeds
 
-    def shot(number: int, ideal: bool) -> tuple[str, bool, dict[int, int], Counter[str]]:
-        m = Single(noise, texts, None if seed is None else seed + number, ideal)
+    def shot(ideal: bool) -> tuple[str, bool, dict[int, int], Counter[str]]:
+        m = Single(noise, texts, int(seeds.integers(0, 2**64, dtype=np.uint64)), ideal)
         end = "end", False
         try:
             (clean if ideal else program)(m)
@@ -102,14 +106,14 @@ def _run(program: Dynamic, clean: Dynamic, shots: int, noise: Any, seed: int | N
             end = stop.how, stop.limit
         return *end, {k: v % 2 for k, v in m.values.items()}, m.counts
 
-    ideal = (shot(i, True) for i in range(MOST))
+    ideal = (shot(True) for _ in range(MOST))
     right = right_values(islice((values for how, _, values, _ in ideal if how == "end"), CHECKS))
     if clean is not program and right:
         right = dict.fromkeys(right, 0)
     ends: Counter[str] = Counter()
     counts: Counter[str] = Counter()
-    for i in range(shots):
-        how, limit, values, counted = shot(MOST + i, False)
+    for _ in range(shots):
+        how, limit, values, counted = shot(False)
         if how == "end":
             how = "wrong" if check(values, right) else "good"
         ends[how] += 1
