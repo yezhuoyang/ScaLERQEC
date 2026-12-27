@@ -196,6 +196,52 @@ def test_noise_once_in_a_round():
     assert names == ["DEPOLARIZE1", "CX", "TICK"] * 2
 
 
+def test_noise_once_in_a_round_of_a_whole_memory():
+    """No qubits go in. The data qubits are those of the blocks that the rounds take."""
+    once = noise(
+        "noise Once (p : ℝ) ⊨ p ≤ 1/2 ≔ at round ↦ depolarize(p) ; gate₂, reset, measure ↦ nothing"
+    )
+    once = once(p=0.01).compile(unproved=True)
+    circuit = trial(memory_program(SurfaceRound)(3, 4), once).flattened()
+    places = [[t.value for t in op.targets_copy()] for op in circuit if op.name == "DEPOLARIZE1"]
+    assert places == [list(range(9))] * 4
+    bell = program("def A : (a b : 𝒬) ⊨ 1 ↦ XX(a, b), 1 ↦ ZZ(a, b) ≔ a ← |+⟩ ; b ← |0⟩ ; CX(a, b)")
+    with pytest.raises(ValueError, match="no block of a code says which qubits are the data"):
+        trial(bell, once)
+
+
+def test_the_last_results_are_compared_with_the_end():
+    """All rounds are one program. A line says that the results of two rounds are equal, so the later ones are compared."""
+    text = program("""
+        code Pair ⊨ ⟦2, 1⟧, X̄ = XX, Z̄ = ZI ≔ ⟨ZZ⟩
+        def A (n : ℕ) (q : Pair) : (q : Pair, s : 𝔹^n)
+          ⊨ S[0](q) ↦ (−1)^s[0], 1 ↦ (−1)^(s[r − 1] ⊕ s[r]) | r ∈ {1..n − 1} ≔
+          for r ∈ {0..n − 1} { s[r] ← M(S[0](q)) } ; return q, s
+    """)
+    detectors, records = set(), 0
+    for op in trial(text(4)).flattened():
+        if op.name == "DETECTOR":
+            detectors.add(frozenset(records + t.value for t in op.targets_copy()))
+        records += op.num_measurements
+    # record 0 is ZZ before the rounds, 1 to 4 are the rounds, and 5 is ZZ after them
+    assert detectors == {frozenset({r, r + 1}) for r in range(5)}
+
+
+def test_lines_about_a_result_as_observables():
+    """The sum of the results is known before. It is still what the experiment asks for."""
+    q = program("""
+        def A : (L : 𝔹, s : 𝔹^2) ⊨ 1 ↦ (−1)^L, 1 ↦ (−1)^(s[0] ⊕ s[1]) ≔
+          a ← |0⟩ ; b ← |+⟩ ; m ← M(Z(a)) ; s[0] ← M(Z(b)) ; s[1] ← M(Z(b)) ; return m, s
+    """)
+    assert (trial(q).num_detectors, trial(q).num_observables) == (2, 0)
+    named = q.trial(observables=["L"], unproved=True)
+    circuit = named.circuit()
+    assert (circuit.num_detectors, circuit.num_observables) == (1, 1)
+    assert "The lines about L are tested" in named.text
+    with pytest.raises(ValueError, match="A has no result with the name K"):
+        q.trial(observables=["K"])
+
+
 def test_some_observables():
     both = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=3)
     x, z = (

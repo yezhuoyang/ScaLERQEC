@@ -130,6 +130,19 @@ def blocks(size, order):
     return lambda d: order[d // size] * size + d % size
 
 
+def turned(size):
+    """The old circuit has the patch turned by 90°: its qubit (r, c) is the qubit (c, d − 1 − r) of the new one."""
+
+    def supports(checks, move=lambda q: q):
+        return [frozenset(move(int(q)) for q in np.flatnonzero(row)) for row in checks]
+
+    x, z = codes.surface_code(size).schedule
+    old = supports([*z, *x], lambda q: q % size * size + size - 1 - q // size)
+    new = supports([*x, *z])
+    order = [old.index(check) for check in new]
+    return lambda d: d // len(order) * len(order) + order[d % len(order)]
+
+
 CASES = [
     ("2105.13082", 0, dict(L=4, p=0.1), "perfect_syndromes", lambda c: only_z(32)),
     ("2105.13082", 0, dict(L=5, p=0.1), "perfect_syndromes", lambda c: only_z(50)),
@@ -154,6 +167,19 @@ CASES = [
     ),
     ("2403.03272", 0, dict(d=3, p=0.06), "bell_pair", lambda c: blocks(4, [2, 0, 3, 1])),
     ("2403.03272", 0, dict(d=5, p=0.06), "bell_pair", lambda c: blocks(12, [2, 0, 3, 1])),
+    ("2204.13834", 0, dict(d=3, rounds=2, p=0.005), "memory", lambda c: int),
+    ("2204.13834", 0, dict(d=5, rounds=5, p=0.005), "memory", lambda c: int),
+    *(
+        (
+            "2204.13834",
+            1,
+            dict(experiment=name, d=d, rounds=5, pm=pm, pd=0.005),
+            "build",
+            lambda c: int,
+        )
+        for name, d, pm in (("memory", 5, 0.02), ("stability", 4, 0.005), ("stability", 4, 0.02))
+    ),
+    *(("2203.04948", 0, dict(d=d, p=0.007), "memory", lambda c, d=d: turned(d)) for d in (3, 5)),
 ]
 
 

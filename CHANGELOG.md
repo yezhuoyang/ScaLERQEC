@@ -31,6 +31,7 @@
   goes; and `Surface(3).Z̄(m)` for the value of an operator of a code, from the results `m` of its qubits. The review says which bits no line is about.
 - `memory_program(round)` in `scalerqec.logicalq.rounds` writes a whole memory experiment as one program for a round of the library, with noise in its first and its last step: `memory_program(SurfaceRound, "X")(5, 15)`. `trial.covers` says what a proof is about, in
   the words of every page: "every number of rounds, ends perfect" or "this distance and this number of rounds, ends included".
+- `program.trial(observables=["L"])`: the lines about the result L are what can fail, also if L is known without noise, as in a stability experiment.
 - A program with many lines is checked at once: the circuit of a memory with d = 11 and 33 rounds is there after 8 seconds. When a program is called again, its ancillas are the same qubits.
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
@@ -40,7 +41,7 @@
   `unreported ≤ e` bounds the errors that nobody sees.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
-- Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in.
+- Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in. If none go in, they are the blocks that the program gives to its rounds.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
 - Decoders with a specification. `scalerqec.decoders` has five: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()`. Each one is a text with what it promises and the whole program, for example
   `decoder Matching (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, lightest`. Lean has proved these promises for every graph and every syndrome, down to the machine code that a small processor in the

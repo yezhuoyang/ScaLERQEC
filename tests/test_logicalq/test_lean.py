@@ -81,7 +81,9 @@ def checked(texts, folder):
         file.write_text(text, encoding="utf-8", newline="\n")
         files[file] = text.count("#print axioms")
     said = dict(LEAN.judge_all(files))
-    assert all(answer.ran for answer in said.values()), [a.text for a in said.values() if not a.ran]
+    # An error whose words are too long for Lean is an error, too. For users it counts as no answer.
+    ran = [a.ran or "error: [Error pretty printing" in a.text for a in said.values()]
+    assert all(ran), [a.text for a in said.values() if not a.ran]
     return {name for name, file in zip(texts, files) if not said[file].good}
 
 

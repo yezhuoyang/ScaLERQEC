@@ -340,7 +340,7 @@ class Program(Builder, Numbered):
         self,
         repeat: int = 1,
         *,
-        observables: Sequence[int] | str | None = None,
+        observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
     ) -> Trial:
         """An experiment that tests the specification under noise, for every function of ScaLERQEC.

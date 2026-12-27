@@ -50,6 +50,10 @@ def studies() -> dict[str, Path]:
 
 def load(paper: str) -> Study:
     path = studies()[paper]
+    known = sys.modules.get(path.stem)
+    if known and getattr(known, "__file__", None) == str(path):
+        study: Study = known.study  # some scripts use others, and there must not be two of one
+        return study
     spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[path.stem] = module  # so that worker processes find its classes

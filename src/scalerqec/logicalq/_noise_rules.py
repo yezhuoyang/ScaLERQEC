@@ -853,6 +853,11 @@ class Rules:
         """The noise of qubits without an operation in a time step with these operations."""
         return self._alone(self._during(names), qubits)
 
+    def rests(self, qubit: int) -> bool:
+        """Whether there is noise for this qubit while it is idle or waits."""
+        rules = (r for r in (*self._by["idle"], *self._by["wait"]) if r.channels)
+        return any(self._first([r], (qubit,)) is not None for r in rules)
+
     def _during(self, names: set[str]) -> list[Rule]:
         return [r for r in self._by["idle"] if not r.where.names or names & {*r.where.names}]
 

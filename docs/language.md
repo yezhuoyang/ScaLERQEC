@@ -645,6 +645,10 @@ With fixed Pauli errors, every line of the specification is still true in every 
 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
 
+A result can be known before and still be what the experiment asks for. In a stability experiment, the product of all Z checks is 1, so the line `1 ↦ (−1)^L` about the sum L of their results is certain without noise. `trial(observables=["L"])` makes the lines about L observables, and all other lines stay detectors.
+
+If a program contains all rounds, a line such as `1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i])` says that the results of two rounds are equal. Then the perfect measurements at the end are compared with the last round.
+
 A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so.
 
 One proof is enough for every number of rounds. The rule is H-repeat: what every round gives back, up to a sign, all rounds together give back, with all these signs. So if one round is proved, any number of rounds meets the specification, with the results of all of them:

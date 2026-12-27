@@ -221,7 +221,7 @@ class Walked(NamedTuple):
 
     circuit: stim.Circuit
     reused: set[int]
-    """Qubits with several operations in one time step."""
+    """Qubits with several operations in one time step, if they can have noise while they are idle."""
     disturbed: set[int]
     """Qubits that wait for the measurement of others and have a gate in the same step."""
 
@@ -436,7 +436,7 @@ def walk(
     crosstalk(noisy)
     if rules.reports:
         noisy = counted(noisy)
-    return Walked(noisy, reused if resting else set(), disturbed)
+    return Walked(noisy, {q for q in reused if resting and rules.rests(q)}, disturbed)
 
 
 def marked(circuit: stim.Circuit, data: Iterable[int], mark: str = "round") -> stim.Circuit:

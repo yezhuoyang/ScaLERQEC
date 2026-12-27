@@ -177,8 +177,9 @@ class Trial(Shown):
     Attributes:
         program: What is tested.
         repeat: How often it runs, one after the other.
-        observables: Which lines about logical operators can fail: "X" or "Z" for those about X̄ or Z̄, or their numbers.
-            None is for all.
+        observables: Which lines can fail: "X" or "Z" for those about X̄ or Z̄, or numbers among the lines about logical
+            operators, or the names of results, such as ["L"] for the lines that say something about L. None is for all lines
+            about logical operators.
         unproved: Whether the program is also used without a proof of its specification.
     """
 
@@ -186,14 +187,20 @@ class Trial(Shown):
         self,
         program: Program,
         repeat: int = 1,
-        observables: Sequence[int] | str | None = None,
+        observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
     ) -> None:
         if type(repeat) is not int or repeat < 1:
             raise ValueError(f"a program runs 1, 2, 3, ... times, not {repeat!r}")
         if isinstance(observables, str) and observables not in ("X", "Z", "XZ"):
             raise ValueError(f"observables={observables!r}: there are 'X', 'Z' and 'XZ'")
+        named = {n for n in observables or () if isinstance(n, str)} - {"X", "Z"}
+        if missing := named - {n for t in program.definition.outputs for n in t.names}:
+            raise ValueError(
+                f"{program.title} has no result with the name {listed(sorted(missing))}"
+            )
         self.program, self.repeat, self.unproved = program, repeat, unproved
+        self.named = named
         self.observables = None if observables == "XZ" else observables
 
     @property
@@ -218,16 +225,17 @@ class Trial(Shown):
 
         - "every number of rounds, ends perfect": the rule H-repeat, see `Program.repeated`.
         - "one run, ends perfect": the program once, such as a gate between blocks.
+        - "this distance and this number of rounds, ends perfect": the program once, and it calls the rounds in a loop.
         - "this distance and this number of rounds, ends included": nothing goes in, and the rounds stand in the
           program, see `scalerqec.logicalq.rounds.memory_program`.
         - "the whole program, ends included": the same without rounds.
         """
         if self.repeat > 1:
             return "every number of rounds, ends perfect"
-        if self._open:
-            return "one run, ends perfect"
-        what = "this distance and this number of rounds" if self._rounds else "the whole program"
-        return f"{what}, ends included"
+        ends = "perfect" if self._open else "included"
+        once = "one run" if self._open else "the whole program"
+        what = "this distance and this number of rounds" if self._rounds else once
+        return f"{what}, ends {ends}"
 
     @property
     def _rounds(self) -> bool:
@@ -254,6 +262,8 @@ class Trial(Shown):
         some = self.observables
         if some is None:
             return ""
+        if self.named:
+            return f". The lines about {listed(sorted(self.named))} are tested"
         lines = f"those about {some}̄" if isinstance(some, str) else f"{listed(map(str, some))}"
         return f". Of the lines about logical operators, only {lines} are tested"
 
@@ -272,7 +282,8 @@ class Trial(Shown):
             noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after it are
                 perfect. Its rule ``at round`` is for the qubits that go into the program, once in every
                 round: in the time step in which the first other qubit is prepared, or before the first step if there
-                is no other qubit.
+                is no other qubit. If no qubits go in, it is for the blocks that the program gives to other
+                programs, such as those that measure the checks.
 
         Raises:
             Unproved: If the specification of the program or of the noise is not proved. With ``unproved=True``, only if a
@@ -296,12 +307,37 @@ class Trial(Shown):
         others = iter(derive_all(made, more))
         ends = [found.get(p) or next(others) for p, _ in wanted]
         trees = [d[0] for d in of.found.derivations]
-        return trial(made, of.flows, trees, ends, noise, self.repeat, self.observables)
+        some = self.observables
+        if self.named:
+            some = [bool(used(f.after) & self.named) for f in of.instances]
+        return trial(made, of.flows, trees, ends, noise, self.repeat, some)
 
 
 def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
     """Whether an operator is a product of X̄, or of Z̄, and of checks."""
     return all(p.commutes(x if letter == "X" else z) for x, z in _logical(side))
+
+
+def _latest(value: Records, equal: Mapping[int, Sequence[Records]]) -> Records:
+    """The latest results that are equal to these.
+
+    A line ``1 ↦ (−1)^(a ⊕ b)`` says that the results a and b are equal. What comes after the program is compared with
+    the later one, because there are fewer errors between them.
+
+    Args:
+        value: Some results.
+        equal: The results of these lines, by the first of them.
+    """
+    while value:
+        rest = [
+            line - value
+            for line in equal.get(min(value), ())
+            if value < line and len(line) == 2 * len(value) and min(line - value) > max(value)
+        ]
+        if not rest:
+            break
+        value = max(rest, key=min)
+    return value
 
 
 def trial(
@@ -311,7 +347,7 @@ def trial(
     ends: Sequence[Tree],
     noise: Any,
     repeat: int,
-    observables: Sequence[int] | str | None,
+    observables: Sequence[bool] | Sequence[int] | Sequence[str] | str | None,
 ) -> stim.Circuit:
     """The circuit.
 
@@ -323,7 +359,7 @@ def trial(
         noise: What has `apply`, or None.
         repeat: How often the program runs, one after the other.
         observables: Which lines about logical operators count: those about X̄ or Z̄, or their numbers among these
-            lines. None is for all.
+            lines. None is for all. Or for every line whether it is an observable.
     """
     if any(not isinstance(t, Derivation) or t.wrong for t in (*trees, *ends)):
         raise ValueError("a line of the specification has no proof, or one that needs cases")
@@ -344,11 +380,16 @@ def trial(
         """Whether the line can fail. If not, it is about something that is known."""
         return line[0] not in known or line[1].sign & given != 0
 
-    logical = [line for line in lines if asked(line)]
+    if observables and isinstance(observables[0], bool):
+        logical = [line for line, own in zip(lines, observables) if own]
+        lines = [line for line, own in zip(lines, observables) if not own]
+        observables = None
+    else:
+        logical = [line for line in lines if asked(line)]
     if isinstance(observables, str):
         logical = [line for line in logical if _about(observables, line[0], made.inputs)]
     elif observables is not None:
-        logical = [logical[i] for i in observables]
+        logical = [logical[int(i)] for i in observables]
     certain = [line for line in lines if not asked(line)]
     told = [plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)]
     have = promised(made.outputs)
@@ -384,7 +425,12 @@ def trial(
     ends_ = [(c, p, measured_in(p)) for c, p in zip(after, needs[len(flows) :])]
     alone = Writer()
     data = sorted(q for v in made.inputs.values() if isinstance(v, Qubits) for q in v)
+    data = data or sorted(made.data)
     if marks := "round" in getattr(noise, "marks", ()):
+        if not data:
+            raise ValueError(
+                "the noise model has a rule 'at round', and no block of a code says which qubits are the data qubits"
+            )
         done = commands(made.timed)
         if marks := all(c.qubit in data for c in done if isinstance(c, (Prepare, Plus))):
             # There are no ancillas that say when a round begins: it begins with the program.
@@ -397,7 +443,7 @@ def trial(
         results = {i: frozenset(count + r for r in records) for i, records in own.items()}
         results |= {i: known.of(p) for i, p in enumerate(told)}
 
-        measured, number = dict[Word, Records](), 0
+        measured, number, equal = dict[Word, Records](), 0, dict[int, list[Records]]()
         for a, b, p in certain:
             value = _told(results, b.sign)
             if b.word.qubits:
@@ -407,12 +453,14 @@ def trial(
             number += 1
             if (a * p).qubits:
                 measured[plain(a * p)] = value
+            elif value:
+                equal.setdefault(min(value), []).append(value)
         sums = [s ^ _told(results, b.sign) ^ known.of(p) for s, (_, b, p) in zip(sums, logical)]
         known = Known(
             n,
             {
                 c: _told(results, sign)
-                ^ (measured[now[0]] ^ known.of(now[1]) if now else known.of(p))
+                ^ (_latest(measured[now[0]], equal) ^ known.of(now[1]) if now else known.of(p))
                 for (c, p, now), sign in zip(ends_, signs, strict=True)
             },
         )
@@ -421,8 +469,8 @@ def trial(
         rounds.append(w.circuit)
         count = w.count
     body = stim.Circuit()
-    for _, equal in groupby(rounds):
-        one, *others = equal
+    for _, copies in groupby(rounds):
+        one, *others = copies
         body += one * (1 + len(others))
 
     tail = Writer(count)
