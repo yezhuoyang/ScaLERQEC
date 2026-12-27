@@ -80,6 +80,14 @@ scalerqec.confidence
    :show-inheritance:
    :undoc-members:
 
+scalerqec.corrects
+------------------
+
+.. automodule:: scalerqec.corrects
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.curves
 ----------------
 
