@@ -11,6 +11,7 @@ import subprocess
 import sys
 import textwrap
 import warnings
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -144,6 +145,10 @@ def run(blocks: list[str], folder: Path) -> None:
                 except TooLittleTime:
                     if seconds == 20:
                         raise
+                except ValueError as error:
+                    if "needs the package numba" in str(error) and find_spec("numba") is None:
+                        pytest.skip(str(error))
+                    raise
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):
