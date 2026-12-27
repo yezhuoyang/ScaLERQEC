@@ -7,13 +7,12 @@ from dataclasses import dataclass, replace
 
 from . import _algebra as algebra
 from . import _compiled
-from ._algebra import ANY, Assertion, Condition, Is, Not, Sum, Word
+from ._algebra import ANY, Assertion, Is, Not, Sum, Word
 from ._certain import certain
 from ._meaning import (
     Abort,
     Again,
-    Command,
-    Decide,
+    Block,
     Fork,
     Gate,
     Line,
@@ -28,6 +27,8 @@ from ._meaning import (
     size,
     turned,
 )
+from ._statement import body, circuit, codes, condition, members, quoted, statement, word
+from ._syntax import Flow
 
 MOST_TRIES = 256
 """After a discarded branch, two assertions can be right. So many combinations are tried at most."""
@@ -336,71 +337,6 @@ def reason(made: Meaning, s: Step, after: Assertion) -> str:
 # As Lean reads it
 
 
-def word(p: Word, qubits: int) -> str:
-    return f"⟨{p.a}, 0x{p.x:x}#{qubits}, 0x{p.z:x}#{qubits}⟩"
-
-
-def condition(e: Condition, first: int | None) -> str:
-    """A condition where `first` results are there. Results are counted from the last one, or, if `first` is
-    None, from the first one.
-    """
-    if isinstance(e, Sum) and first is None:
-        return f"(.sum 0b{e.of:b})"
-    if isinstance(e, Sum):
-        assert first is not None
-        bits = [f"(.back {first - 1 - i})" for i in range(e.of.bit_length()) if e.of >> i & 1]
-        text = bits[-1] if bits else "(.sum 0)"
-        for b in reversed(bits[:-1]):
-            text = f"(.xor {b} {text})"
-        return text
-    if isinstance(e, Not):
-        return f"(.not {condition(e.of, first)})"
-    name = {"∧": "and", "∨": "or", "⊕": "xor"}[e.sign]
-    return f"(.{name} {condition(e.left, first)} {condition(e.right, first)})"
-
-
-def command(c: Command, first: int, n: int) -> str:
-    if isinstance(c, Gate):
-        return " ".join([c.name, *map(str, c.qubits)])
-    if isinstance(c, Pauli):
-        if c.condition == algebra.TRUE:
-            return f"pauli {word(c.word, n)}"
-        return f"fix {condition(c.condition, first)} {word(c.word, n)}"
-    if isinstance(c, Prepare):
-        return f"prepare {c.qubit}"
-    if isinstance(c, Measure):
-        return f".meas {word(c.word, n)}"
-    if isinstance(c, Decide):
-        return f".ite {condition(c.condition, first)} ({body(c.yes, first, n)}) ({body(c.no, first, n)})"
-    if isinstance(c, Again):
-        raise TypeError("a recursion has its own form")
-    assert isinstance(c, Abort)
-    return ".abort"
-
-
-def body(of: Iterable[Command], first: int, n: int) -> str:
-    parts = []
-    for c in of:
-        parts.append(command(c, first, n))
-        first += c.size
-    # with this end, no two commands together look like another one
-    return " ;; ".join([*parts, ".skip"]) if len(parts) != 1 else parts[0]
-
-
-def circuit(rows: Sequence[Row], first: int, n: int) -> str:
-    """The circuit of some lines, in the form that `Derivation.circuit` gives."""
-    parts = []
-    for row in rows:
-        if isinstance(row, Line):
-            text = body(row.commands, first, n)
-            parts.append(f"({text})" if " ;; " in text else text)
-        else:
-            yes, no = circuit(row.yes, first, n), circuit(row.no, first, n)
-            parts.append(f".ite {condition(row.condition, first)} ({yes}) ({no})")
-        first += size(commands([row]))
-    return " ;;\n  ".join([*parts, ".skip"])
-
-
 def assertion(a: Assertion, n: int) -> str:
     if isinstance(a, Is):
         return f"(.is {word(a.word, n)} 0b{a.sign:b})"
@@ -424,7 +360,12 @@ def lines(made: Meaning, steps: Sequence[Step], first: int) -> str:
     return "\n".join([*out, "  .done"])
 
 
-def recursive(cases: Sequence[Meaning], flows: Sequence[Sequence[Derivation]], title: str) -> str:
+def recursive(
+    cases: Sequence[Meaning],
+    flows: Sequence[Flow],
+    derivations: Sequence[Sequence[Derivation]],
+    title: str,
+) -> str:
     """The file that Lean checks for a program that calls itself: a proof for every number."""
     zero, more = cases
     n = len(zero.qubits)
@@ -433,6 +374,8 @@ def recursive(cases: Sequence[Meaning], flows: Sequence[Sequence[Derivation]], t
     e = condition(holds, start)
     out = [
         "import LogicalQ.Loop",
+        "import LogicalQ.Block",
+        "import LogicalQ.Text",
         "namespace LogicalQ.Checked",
         "open Circuit",
         f"/-! {title} -/",
@@ -441,8 +384,11 @@ def recursive(cases: Sequence[Meaning], flows: Sequence[Sequence[Derivation]], t
         f"  | 0 => {circuit(zero.rows, 0, n)}",
         f"  | k + 1 => ({circuit(first, 0, n)}) ;;",
         f"  .ite {e} (({circuit(inner, start, n)}) ;; circuit k) ({circuit(rest, start, n)})",
+        *statement(zero, flows, every=True),
+        "",
+        _words("given", (), n),
     ]
-    for k, (base, turn) in enumerate(flows, 1):
+    for k, (base, turn) in enumerate(derivations, 1):
         last = turn.steps[-1]
         with_, without = tuple[Step, ...](), tuple[Step, ...]()
         if isinstance(last.row, Fork):
@@ -468,99 +414,125 @@ def recursive(cases: Sequence[Meaning], flows: Sequence[Sequence[Derivation]], t
             f"  rw [same{k}]",
             "  exact Turn.meets _ _ _ _ rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) k",
         ]
-    out += ["", *(f"#print axioms flow{k + 1}" for k in range(len(flows)))]
-    return "\n".join([*out, "end LogicalQ.Checked", ""])
+    # the flows of the lines, and then those of the checks of the result
+    some = "(program 0)"
+    proofs = [
+        f"(flow{k} k).every (p := program k) (f := line{k}) (by decide +kernel : {some}.before line{k} = _)\n"
+        f"      (by decide +kernel : (line{k}.2.cond {some}.outputs).own 0 = true) (by decide +kernel :\n"
+        f"        (line{k}.2.word {some}.outputs).sg ((line{k}.2.cond {some}.outputs).at []) = _)"
+        for k in range(1, len(flows) + 1)
+    ]
+    proofs += [f"(flow{k} k).free" for k in range(len(flows) + 1, len(derivations) + 1)]
+    return "\n".join(
+        [*out, *_together(zero, proofs[len(flows) :], proofs[: len(flows)], every=True)]
+    )
 
 
-def _words(row: Iterable[tuple[str, Word]], n: int) -> str:
-    return ",\n  ".join(word(p, n) for _, p in row)
+def _words(name: str, row: Iterable[tuple[str, Word]], n: int) -> str:
+    rows = ",\n  ".join(word(p, n) for _, p in row)
+    return f"def {name} : List (Word {n}) := " + (f"[\n  {rows}]" if rows else "[]")
 
 
-def _quoted(text: str) -> str:
-    assert not set(text) & set('"\\')
-    return f'"{text}"'
-
-
-def _every(name: str, proofs: Sequence[str]) -> list[str]:
-    """The theorem `name` for all members of a list, one by one."""
-    out = [f"theorem {name} :="]
-    out += [f"  List.forall_mem_cons.2 ⟨{proof}," for proof in proofs]
-    return [*out, f"  List.forall_mem_nil _{'⟩' * len(proofs)}"]
+def _together(
+    made: Meaning, checks: Sequence[str], flows: Sequence[str], every: bool = False
+) -> list[str]:
+    """The theorem about the program, from the proofs of its parts. With `every` for every number k."""
+    n, products, before = len(made.qubits), list[int](), 0
+    for block in (v for v in made.outputs.values() if isinstance(v, Block)):
+        code = block.code
+        some = iter(code.products)
+        products += [
+            (1 << code.free.index(i) if i in code.free else next(some)) << before
+            for i in range(len(code.checks))
+        ]
+        before += len(code.free)
+    parts = [members(proofs) for proofs in (checks, flows)]
+    own = "(by decide +kernel)"
+    given, applied, first, last = "", "program", own, own
+    if every:  # the names are the same for all numbers
+        given, applied, first = " (k : ℕ)", "(program k)", "(List.nil_sublist _)"
+        last = "(by decide +kernel : checks (program 0).outputs = _)"
+    return [
+        "",
+        "/-- Checks of the blocks at the end. All others are products of these. -/",
+        _words("wanted", made.wanted, n),
+        "",
+        "/-- **The program meets its specification.** -/",
+        f"theorem meets{given} : {applied}.Meets spec :=",
+        f"  Program.meets (S := given) (W := wanted) (products := {products}) {first} {last}",
+        f"    ({parts[0]})",
+        f"    ({parts[1]})",
+        "",
+        "#print axioms meets",
+        "end LogicalQ.Checked",
+        "",
+    ]
 
 
 def lean(
     made: Meaning,
+    flows: Sequence[Flow],
     derivations: Sequence[Derivation],
     checks: Sequence[Derivation],
     title: str,
     some: Sequence[Fact] = (),
 ) -> str:
-    """The file that Lean checks: a theorem for every flow, and one for every check of the result."""
+    """The file that Lean checks: the program, its specification, and a theorem for each flow and each check of the result."""
     n = len(made.qubits)
-    results, circuit_lines = _compiled.text(made)
+    results = _compiled.names(made)
+    circuit_lines = str(_compiled.compiled("", made, "").program).splitlines()
     out = [
+        "import LogicalQ.Block",
         "import LogicalQ.Text",
-        *(["import LogicalQ.Block"] if made.given or checks or some else []),
         "namespace LogicalQ.Checked",
         "open Circuit",
         f"/-! {title} -/",
+        *codes(made),
         "",
         f"def circuit : Circuit {n} :=\n  {circuit(made.rows, 0, n)}",
         "",
         "-- This circuit is the one that people get.",
-        f"#guard circuit.reads [{', '.join(f'({i}, {_quoted(name)})' for i, name in results.items())}] [",
-        ",\n".join(f"  {_quoted(line)}" for line in circuit_lines) + "]",
+        f"#guard circuit.reads [{', '.join(f'({i}, {quoted(name)})' for i, name in results.items())}] [",
+        ",\n".join(f"  {quoted(line)}" for line in circuit_lines) + "]",
+        *statement(made, flows),
+        "",
+        "/-- Checks of the blocks at the beginning. All others are products of these. -/",
+        _words("given", made.given, n),
     ]
-    if made.given or some:
-        out += [
-            "",
-            "/-- The checks of the blocks at the beginning. -/",
-            f"def given : List (Word {n}) := [\n  {_words(made.given, n)}]",
-        ]
 
     def on(d: Derivation, proof: str) -> str:
         """`proof` is right for what the first line needs, and that is `before` times some checks."""
         start = word(d.start(made), n)
         return f"Meets.on (A' := {start}) ({proof}) 0b{d.used:b} (by decide +kernel)"
 
-    def theorem(name: str, d: Derivation, proof: str) -> list[str]:
-        ends = f"{word(d.before, n)} {assertion(d.after, n)}"
-        if d.certain or made.given:
-            proof = on(d, proof)
-        if d.certain:
-            proof = f"On.certain certain known (by decide +kernel) rfl\n    ({proof})"
-        if d.certain and not made.given:
-            proof = f"On.free rfl ({proof})"
-        return [
-            f"theorem {name} : {'On given' if made.given else 'Meets'} circuit {ends} :=",
-            f"  {proof}",
-        ]
-
     if some:
         rows = ", ".join(f"(0b{f.sum:b}, {str(f.value).lower()})" for f in some)
+        proofs = [on(f.why, "Meets.whole (by decide +kernel)") for f in some]
         out += [
             "",
             "/-- Sums of results that are certain. -/",
             f"def certain : List (ℕ × Bool) := [{rows}]",
-            *_every(
-                "known : ∀ f ∈ certain, On given circuit (Word.one.sg f.2) (.is .one f.1)",
-                [on(f.why, "Meets.whole (by decide +kernel)") for f in some],
-            ),
+            "theorem known : ∀ f ∈ certain, On given circuit (Word.one.sg f.2) (.is .one f.1) :=",
+            f"  {members(proofs)}",
         ]
 
-    def proved(name: str, d: Derivation, short: bool) -> list[str]:
-        out = ["", f"/-- {made.words(d.before)} ↦ {made.shown(d.after)} -/"]
-        if short and not d.chosen and not d.certain:
-            return [*out, *theorem(name, d, "Meets.whole (by decide +kernel)")]
-        given = f"def {name}_lines : Derivation {n} :=\n{lines(made, d.steps, 0)}"
-        proof = f"{name}_lines.meets _ _ rfl rfl (by decide +kernel)"
-        return ["", given, *out[1:], *theorem(name, d, proof)]
+    def proved(name: str, d: Derivation, ends: str, short: bool) -> list[str]:
+        """A theorem for one flow."""
+        own = "(by decide +kernel)"
+        about = ["", f"/-- {made.words(d.before)} ↦ {made.shown(d.after)} -/"]
+        proof, head = f"Meets.whole {own}", list[str]()
+        if not short or d.chosen or d.certain:
+            head = ["", f"def {name}_lines : Derivation {n} :=\n{lines(made, d.steps, 0)}"]
+            proof = f"{name}_lines.meets _ _ {own} {own} {own}"
+        proof = on(d, proof)
+        if d.certain:
+            proof = f"On.certain certain known {own} {own}\n    ({proof})"
+        return [*head, *about, f"theorem {name} : On given circuit {ends} :=", f"  {proof}"]
 
     for k, d in enumerate(checks, 1):
-        out += proved(f"check{k}", d, True)
+        out += proved(f"check{k}", d, f".one {assertion(d.after, n)}", True)
     for k, d in enumerate(derivations, 1):
-        out += proved(f"flow{k}", d, False)
-    names = [*(f"flow{k + 1}" for k in range(len(derivations)))]
-    names += [f"check{k + 1}" for k in range(len(checks))]
-    out += ["", *(f"#print axioms {name}" for name in names)]
-    return "\n".join([*out, "end LogicalQ.Checked", ""])
+        ends = f"(program.before line{k}) (program.after line{k})"
+        out += proved(f"flow{k}", d, ends, False)
+    proofs = [f"check{k + 1}" for k in range(len(checks))]
+    return "\n".join([*out, *_together(made, proofs, [f"flow{k + 1}" for k in range(len(flows))])])

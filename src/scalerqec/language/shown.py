@@ -1,5 +1,8 @@
 """How programs, specifications and proofs look: in a terminal, in a notebook and in a file.
 
+``print(x)`` shows ``x.text``. If people only type the name, Python and Jupyter show ``x.brief``, which is
+shorter if the text is long.
+
 ``x.text`` is always plain, for files. ``print(x)`` has colors if it goes to a terminal or a notebook. The variables
 ``NO_COLOR`` and ``FORCE_COLOR`` decide otherwise. If the text itself is read again, its colors are ignored.
 
@@ -145,19 +148,28 @@ class Shown:
         """The names of results of measurements in the text."""
         return ()
 
-    def _pieces(self) -> Iterator[tuple[str, str]]:
-        return pieces(self.text, self.results, prose=self.prose)
+    @property
+    def brief(self) -> str:
+        """What people see if they only type the name. A long text has a shorter one here."""
+        return self.text
+
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        return pieces(text, self.results, prose=self.prose)
+
+    def _colored(self, text: str) -> str:
+        return ansi(self._pieces(text)) if colorful() else text
 
     def __str__(self) -> str:
-        return ansi(self._pieces()) if colorful() else self.text
+        return self._colored(self.text)
 
-    __repr__ = __str__
+    def __repr__(self) -> str:
+        return self._colored(self.brief)
 
     def __format__(self, spec: str) -> str:
         return format(self.text, spec)
 
     def _repr_html_(self) -> str:
-        return page(f"<pre>{spans(self._pieces())}</pre>")
+        return page(f"<pre>{spans(self._pieces(self.brief))}</pre>")
 
 
 class Text(Shown, str):
@@ -175,6 +187,11 @@ class Text(Shown, str):
     def text(self) -> str:
         """The string itself."""
         return str.__str__(self)
+
+
+def with_comment(text: str, comment: str) -> str:
+    """The text, and behind it a comment."""
+    return "\n".join([text, *(f"-- {line}" for line in comment.split("\n"))])
 
 
 def many(n: int, what: str) -> str:

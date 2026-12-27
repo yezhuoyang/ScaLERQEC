@@ -1,4 +1,5 @@
 import LogicalQ.Block
+import LogicalQ.Certificate
 import LogicalQ.Example
 import LogicalQ.Loop
 import LogicalQ.Matrices
@@ -25,7 +26,7 @@ namespace LogicalQ
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
 #audit Sheet.C_weight Sheet.C_degree Sheet.C_css
-#audit Meets.on Meets.whole On.free On.certain
+#audit Term.word_right Term.plain_right Program.meets Meets.every Meets.on Meets.whole On.free On.certain
 #audit Noise.Model.promised Noise.Model.table_right Noise.Model.wrong_right Noise.Model.small
 #audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread
 #audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right

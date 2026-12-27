@@ -1,11 +1,12 @@
-import LogicalQ.Gates
+import LogicalQ.Code
 /-!
-# The text of a circuit
+# The text of a circuit, and of a specification
 
 `Circuit.lines` prints a circuit in the language of Stim, with names for results and with decisions.  Lean compares these lines with
-the circuit that people get.  So nobody has to trust the program that wrote it, but this page.  It has to be read.
+the circuit that people get.  `Program.says` prints a specification as people read it, and Lean compares this, too.  So nobody has to
+trust the program that wrote them, but this page.  It has to be read.
 
-A `?` stands for something that has no text.  No circuit that people get has one, so it is refused.
+A `?` stands for something that has no text.  Nothing that people get has one, so it is refused.
 -/
 namespace LogicalQ
 open Circuit
@@ -13,7 +14,10 @@ variable {n : ℕ}
 
 /-- A condition, where `first` results are there, and the sign between its parts.  Parentheses stand only between different signs. -/
 def Cond.text (name : ℕ → String) (first : ℕ) : Cond → String × String
-  | sum m => (if m = 0 then "0" else "?", "")
+  | sum m => match (List.range (m.log2 + 1)).filter m.testBit with
+    | [] => ("0", "")
+    | [i] => (name i, "")
+    | l => (" ^ ".intercalate (l.map name), "^")
   | back k => (if k < first then name (first - 1 - k) else "?", "")
   | not e => ("!" ++ side "" (e.text name first), "")
   | and e f => both "&" (e.text name first) (f.text name first)
@@ -95,6 +99,85 @@ def Circuit.lines (names : List (ℕ × String)) : Circuit n → ℕ → List St
 def Circuit.reads (c : Circuit n) (names : List (ℕ × String)) (lines : List String) : Bool :=
   (names.map (·.2)).Nodup ∧ c.lines names 0 = lines
 
+/-! ## The text of a specification -/
+
+/-- A printed part: its text, the sign between its parts, and how strongly this sign binds. -/
+structure Printed where
+  text : String
+  sign : String := ""
+  level : ℕ := 9
+namespace Printed
+/-- In parentheses, if it would be read in another way without them. -/
+def within (p : Printed) (level : ℕ) : String := if p.level < level then s!"({p.text})" else p.text
+/-- `a ∧ b ∧ c`: no parentheses between the same signs.  Different signs of the levels 2 and 4 need them. -/
+def join (sign : String) (level : ℕ) (a b : Printed) : Printed :=
+  let left := if a.sign = sign then a.text else a.within (if level = 6 then 6 else level + 1)
+  { text := left ++ sign ++ b.within (level + 1), sign, level }
+end Printed
+
+section
+variable (ports : List (Port n))
+def Place.text : Place → String
+  | all p => (port ports p).name
+  | part p i => s!"{(port ports p).name}[{i}]"
+def Bit.text : Bit → Printed
+  | const b => { text := if b then "1" else "0" }
+  | is p => { text := p.text ports }
+  | not e => { text := "¬" ++ e.text.within 7, level := 7 }
+  | and e f => .join " ∧ " 2 e.text f.text
+  | or e f => .join " ∨ " 2 e.text f.text
+  | xor e f => .join " ⊕ " 2 e.text f.text
+  | eq e f => .join " = " 4 e.text f.text
+  | ne e f => .join " ≠ " 4 e.text f.text
+def Letter.text : Letter → String
+  | I => "I" | X => "X" | Y => "Y" | Z => "Z"
+def Term.text : Term → Printed
+  | one => { text := "1" }
+  | on letters places =>
+    let front := String.join (letters.map Letter.text)
+    let back := places.map (·.text ports)
+    -- in a code, the qubits have only numbers: `XZZXI`, `X[3]`
+    { text := if ports.map (·.name) = [""] then front ++ String.join back else s!"{front}({", ".intercalate back})" }
+  | xbar i p => bar "X̄" i p
+  | ybar i p => bar "Ȳ" i p
+  | zbar i p => bar "Z̄" i p
+  | check i p => bar "S" (some i) p
+  | neg t => { text := "−" ++ t.text.within 7, level := 7 }
+  | mul s t => .join "·" 6 s.text t.text
+  | sign (.const b) => { text := if b then "(−1)¹" else "(−1)⁰", level := 8 }
+  | sign e => { text := "(−1)^" ++ (e.text ports).within 9, level := 8 }
+where
+  bar (name : String) (i : Option ℕ) (p : ℕ) : Printed :=
+    { text := s!"{name}{(i.map fun i => s!"[{i}]").getD ""}({(port ports p).name})" }
+end
+
+/-- **The specification that people read**: one text for every line `A ↦ B`. -/
+def Program.says (p : Program n) (spec : List (Term × Term)) : List String :=
+  spec.map fun f => s!"{(f.1.text p.inputs).text} ↦ {(f.2.text p.outputs).text}"
+
+/-- **The operators of a code that people read.** -/
+def Listed.says (c : Listed) (n : ℕ) : List (List String) := [c.S, c.X, c.Z].map (·.map fun t => (t.text (ports n)).text)
+
+/-- **The promises that people read.** -/
+def Promise.text (n k : ℕ) : Promise → String
+  | size => s!"⟦{n}, {k}⟧"
+  | atLeast d => s!"distance ≥ {d}"
+  | atMost d => s!"distance ≤ {d}"
+  | weight w => s!"weight ≤ {w}"
+  | degree w => s!"degree ≤ {w}"
+  | css => "CSS"
+
+/-- What a name is: `b = 1` is the qubit 1, `c : Five = 2, 3, 4, 5, 6` is a block, and `x = m0 ^ m1` is a bit. -/
+def Port.text (names : List (ℕ × String)) (p : Port n) : String :=
+  let bits := p.bits.map fun e => (e.text (fun i => (names.lookup i).getD "?") 0).1
+  let kind := (p.code.map (" : " ++ ·.name)).getD ""
+  s!"{p.name}{kind} = {", ".intercalate (p.qubits.map (s!"{·}") ++ bits)}"
+
+/-- **What the names of the circuit are.**  No qubit goes in or comes out twice. -/
+def Program.names (p : Program n) (names : List (ℕ × String)) (inputs outputs : List String) : Bool :=
+  p.inputs.map (·.text names) = inputs ∧ p.outputs.map (·.text names) = outputs ∧
+    (p.inputs.flatMap (·.qubits)).Nodup ∧ (p.outputs.flatMap (·.qubits)).Nodup
+
 /-! ## Examples -/
 section
 def example1 : Circuit 3 :=
@@ -110,5 +193,17 @@ def example1 : Circuit 3 :=
 /-- What a program has measured and corrected is no `R`: the result has a name. -/
 def example2 : Circuit 1 := prepare 0
 #guard example2.reads [(0, "a")] ["a = M 0", "IF a {", "    X 0", "}"]
+def example3 : Program 3 where
+  circuit := example1
+  inputs := [{ name := "p", qubits := [0, 1, 2] }]
+  outputs := [{ name := "q", qubits := [2, 0] }, { name := "s", bits := [.sum 4, .xor (.sum 24) (.not (.sum 4))] }, { name := "r", qubits := [1] }]
+#guard example3.names [(2, "a"), (3, "b"), (4, "c")] ["p = 0, 1, 2"] ["q = 2, 0", "s = a, b ^ c ^ !a", "r = 1"]
+#guard example3.says [
+  (.neg (.on [.X, .I, .Z] [.all 0]), .mul (.mul (.sign (.is (.part 1 0))) (.on [.X, .Y] [.part 0 1, .all 2])) (.neg (.on [.Z] [.part 0 0]))),
+  (.one, .mul (.sign (.and (.and (.is (.part 1 0)) (.xor (.is (.part 1 1)) (.const true))) (.not (.eq (.is (.part 1 0)) (.const false)))))
+    (.neg (.mul (.one) (.on [.X] [.part 0 0]))))] =
+  ["−XIZ(p) ↦ (−1)^s[0]·XY(q[1], r)·−Z(q[0])", "1 ↦ (−1)^(s[0] ∧ (s[1] ⊕ 1) ∧ ¬(s[0] = 0))·−(1·X(q[0]))"]
+#guard (Listed.mk [.on [.X, .Z] [.all 0], .mul (.on [.X] [.part 0 1]) (.neg (.on [.Z] [.part 0 0]))] [.one] []).says 2 =
+  [["XZ", "X[1]·−Z[0]"], ["1"], []]
 end
 end LogicalQ

@@ -7,7 +7,7 @@ lines of the derivation: a `Line` is one step as people read it, with its comman
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, reduce
 from itertools import pairwise
@@ -509,7 +509,8 @@ def pauli(e: Expression, names: Mapping[str, Value]) -> tuple[Word, Condition]:
             word, sign = word * w, algebra.xor(sign, s)
         return word, sign
     if isinstance(e, Binary) and e.sign == "^" and e.parts[0] == Unary("−", Number(1)):
-        return Word(), bit(Binary("^", e.parts[1:]) if len(e.parts) > 2 else e.parts[1], names)
+        sign = bit(Binary("^", e.parts[1:]) if len(e.parts) > 2 else e.parts[1], names)
+        return (-Word(), FALSE) if sign == TRUE else (Word(), sign)
     if isinstance(e, Product):
         word, sign = Word(), FALSE
         for i in span(e.over, names):
@@ -587,6 +588,23 @@ def placed(p: Word, qubits: Sequence[int]) -> Word:
     x = sum(1 << q for i, q in enumerate(qubits) if p.x >> i & 1)
     z = sum(1 << q for i, q in enumerate(qubits) if p.z >> i & 1)
     return Word(p.a, x, z)
+
+
+def operators(made: Meaning, names: Mapping[str, Value]) -> list[tuple[str, Word]]:
+    """X and Z of every qubit, and X̄ and Z̄ of every logical qubit of the blocks: in turn one of each."""
+    found: list[tuple[str, Word]] = []
+    for name, value in names.items():
+        if isinstance(value, Block):
+            code = value.code
+            for i, (x, z) in enumerate(zip(code.X, code.Z)):
+                index = f"[{i}]" if code.k > 1 else ""
+                found.append((f"X̄{index}({name})", placed(x, value)))
+                found.append((f"Z̄{index}({name})", placed(z, value)))
+        elif isinstance(value, Qubits):
+            for i, q in enumerate(value):
+                own = f"{name}[{i}]" if len(value) > 1 else name
+                found += [(f"X({own})", at(X, q)), (f"Z({own})", at(Z, q))]
+    return found
 
 
 def is_pauli(e: Expression) -> bool:
@@ -1072,6 +1090,20 @@ def meaning(
 ) -> Meaning:
     builder = _Builder(library)
     return builder.program(definition, definition.steps, builder.parameters(definition, numbers))
+
+
+def types(definition: Def, library: Mapping[str, Anything], names: Iterable[Name]) -> Iterator[str]:
+    """What these names are after the steps, as types."""
+    builder = _Builder(library)
+    own = builder.parameters(definition, {})
+    builder.body(definition.steps, own, 0, "")
+    for name in names:
+        value = look(name, own)
+        if isinstance(value, Block):
+            yield next(k for k, c in builder.made.codes.items() if c.sheet is value.code)
+        else:
+            n = len(value) if isinstance(value, (Qubits, Bits)) else 1
+            yield ("𝒬" if isinstance(value, Qubits) else "𝔹") + (f"^{n}" if n > 1 else "")
 
 
 def recursion(

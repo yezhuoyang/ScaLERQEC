@@ -79,14 +79,14 @@ class NoiseProof(Proved):
         )
 
     @property
-    def missing(self) -> str:
-        """Why the promises are not proved, or ""."""
-        if not self.gap and self.answer and self.answer.ran and not self.answer.good:
+    def _refused(self) -> str:
+        """Why Lean has not accepted this text, or ""."""
+        if self.answer and self.answer.ran and not self.answer.good:
             return (
                 "Lean finds no proof of a promise, and there is no simple example against it. "
                 f"Lean says: {self.answer.text}"
             )
-        return super().missing
+        return super()._refused
 
     @cached_property
     def lean(self) -> Text:

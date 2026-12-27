@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from ..language.shown import Text, listed, many
@@ -13,13 +13,8 @@ from ._meaning import (
     Command,
     Decide,
     Meaning,
-    Qubits,
-    Value,
-    X,
-    Z,
-    at,
     commands,
-    placed,
+    operators,
 )
 
 if TYPE_CHECKING:
@@ -29,7 +24,7 @@ if TYPE_CHECKING:
 def review(program: Program) -> Text:
     """The specification in words, what it does not fix, and whether any program can meet it."""
     made = program.cases[0]
-    out = [program.text, ""]
+    out = [f"{program.spec.text}\n{program.proof.status.text}", ""]
     flows = program.flows
     for names, text in (
         (made.inputs, "{} is at the beginning a state of the code: all its checks are 1."),
@@ -37,9 +32,11 @@ def review(program: Program) -> Text:
     ):
         blocks = [name for name, v in names.items() if isinstance(v, Block)]
         out += [f"• {text.format(name)}" for name in blocks]
-    for flow in program.definition.flows:
+    for i, flow in enumerate(program.definition.flows):
         had = f"the value that {flow.before} had" if str(flow.before) != "1" else "the value 1"
         out.append(f"• {flow}: at the end, {flow.after} has {had}.")
+        if found := program.proof.against(i):
+            out.append(f"  ✗ {found}")
     out += ["", *(_impossible(program, flows) or _open(made, flows)), *_discards(program)]
     return Text("\n".join(out), program.results, prose=True)
 
@@ -100,7 +97,7 @@ def _both(a: Word, b: Word, n: int) -> Word:
 def _open(made: Meaning, flows: Sequence[tuple[Word, Assertion]]) -> list[str]:
     """How many independent statements are missing, and examples."""
     n = len(made.qubits)
-    before, after = _operators(made, made.inputs), _operators(made, made.outputs)
+    before, after = operators(made, made.inputs), operators(made, made.outputs)
     group = Group(2 * n)
     for _, p in made.given:
         group.add(_both(p, Word(), n))
@@ -127,30 +124,13 @@ def _open(made: Meaning, flows: Sequence[tuple[Word, Assertion]]) -> list[str]:
             [b for _, _, b, _ in plain],
         ),
     )
-    for text, operators, own, words in sides:
+    for text, some, own, words in sides:
         known = Group(n, [*(p for _, p in own), *words])
-        free = [name for name, p in operators if known.add(p) is None]
+        free = [name for name, p in some if known.add(p) is None]
         if free:
-            some = free[:4] + [f"{len(free) - 4} more"] * (len(free) > 4)
-            out.append("    " + text.format(", ".join(some)))
+            first = free[:4] + [f"{len(free) - 4} more"] * (len(free) > 4)
+            out.append("    " + text.format(", ".join(first)))
     return out
-
-
-def _operators(made: Meaning, names: Mapping[str, Value]) -> list[tuple[str, Word]]:
-    """X and Z of every qubit, and X̄ and Z̄ of every logical qubit of the blocks."""
-    found: list[tuple[str, Word]] = []
-    for name, value in names.items():
-        if isinstance(value, Block):
-            code = value.code
-            for i, (x, z) in enumerate(zip(code.X, code.Z)):
-                index = f"[{i}]" if code.k > 1 else ""
-                found.append((f"X̄{index}({name})", placed(x, value)))
-                found.append((f"Z̄{index}({name})", placed(z, value)))
-        elif isinstance(value, Qubits):
-            for i, q in enumerate(value):
-                own = f"{name}[{i}]" if len(value) > 1 else name
-                found += [(f"X({own})", at(X, q)), (f"Z({own})", at(Z, q))]
-    return found
 
 
 def _discards(program: Program) -> list[str]:

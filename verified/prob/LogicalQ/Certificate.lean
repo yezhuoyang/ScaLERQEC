@@ -36,11 +36,6 @@ theorem mul_comm' (p q e : Word n) : (p.mul q).comm e = (p.comm e == q.comm e) :
   simp only [comm, mul, meet_xor, meet_swap e.z (p.x ^^^ q.x), meet_swap e.z p.x, meet_swap e.z q.x]
   cases meet p.z e.x <;> cases meet q.z e.x <;> cases meet p.x e.z <;> cases meet q.x e.z <;> rfl
 
-/-- The product of the words whose bit is set in `m`. -/
-def span : List (Word n) → ℕ → Word n
-  | [], _ => one
-  | s :: l, m => if m.testBit 0 then s.mul (span l (m / 2)) else span l (m / 2)
-
 theorem span_comm {e : Word n} : ∀ {l : List (Word n)}, (∀ s ∈ l, s.comm e = true) → ∀ m, (span l m).comm e = true
   | [], _, _ => comm_one e
   | s :: l, h, m => by
@@ -60,6 +55,125 @@ theorem all (e : Pauli n) : ∃ w : Word n, w.pauli = e := by
   obtain ⟨x, hx⟩ := h e.x; obtain ⟨z, hz⟩ := h e.z
   exact ⟨⟨e.a, x, z⟩, by simp only [pauli, hx, hz]⟩
 end Word
+
+/-! ## All pairs at once
+
+To compare every word of a list with every word of another one takes `m²` steps, and for a hundred words the kernel needs gigabytes for them.  So one
+list is written into one long number, and the kernel compares a word with all of them in one step. -/
+
+/-- Numbers of `2 ^ j` bits side by side in one number, the first one at the lowest bits. -/
+def pack (j : ℕ) : List ℕ → ℕ
+  | [] => 0
+  | a :: l => 2 ^ 2 ^ j * pack j l + a
+/-- In the place of every bit, the sum of the `2 ^ j` bits from this one on. -/
+def fold : ℕ → ℕ → ℕ
+  | 0, v => v
+  | j + 1, v => fold j (v ^^^ v >>> 2 ^ j)
+
+theorem fold_bit (j : ℕ) : ∀ v i, (fold j v).testBit i = odd (2 ^ j) (v >>> i) := by
+  induction j with
+  | zero => intro v i; simp [fold, odd]
+  | succ j ih =>
+    intro v i
+    rw [fold, ih, Nat.shiftRight_xor_distrib, odd_xor, pow_succ, mul_two, odd_add, ← Nat.shiftRight_add, ← Nat.shiftRight_add, Nat.add_comm i]
+theorem pack_part {j : ℕ} : ∀ {l : List ℕ}, (∀ a ∈ l, a < 2 ^ 2 ^ j) → ∀ {i}, i < l.length → ∀ b < 2 ^ j,
+    (pack j l >>> (i * 2 ^ j)).testBit b = (l.getD i 0).testBit b
+  | [], _, _, h, _, _ => absurd h (Nat.not_lt_zero _)
+  | a :: l, small, 0, _, b, hb => by
+    rw [pack, Nat.zero_mul, Nat.shiftRight_zero, Nat.testBit_two_pow_mul_add _ (small a (List.mem_cons_self ..)), if_pos hb]; rfl
+  | a :: l, small, i + 1, h, b, hb => by
+    have := pack_part (fun x m => small x (List.mem_cons_of_mem _ m)) (Nat.lt_of_succ_lt_succ h) b hb
+    rw [Nat.testBit_shiftRight] at this ⊢
+    rw [pack, Nat.testBit_two_pow_mul_add _ (small a (List.mem_cons_self ..)), if_neg (by rw [Nat.succ_mul]; omega), List.getD_cons_succ, ← this]
+    congr 1; rw [Nat.succ_mul]; omega
+theorem pack_mul (j a : ℕ) {α : Type} (l : List α) : pack j (l.map fun _ => 1) * a = pack j (l.map fun _ => a) := by
+  induction l with
+  | nil => simp [pack]
+  | cons x l ih => simp only [List.map_cons, pack, ← ih]; ring
+theorem odd_same {u v : ℕ} : ∀ {k : ℕ}, (∀ b < k, u.testBit b = v.testBit b) → odd k u = odd k v
+  | 0, _ => rfl
+  | k + 1, h => by rw [odd, odd, h k (Nat.lt_succ_self k), odd_same fun b l => h b (Nat.lt_succ_of_lt l)]
+
+/-- For one word all of a list: bit `i · 2 ^ j` says whether it anticommutes with number `i`.  `ones`, `xs` and `zs` are the list. -/
+def against (j ones xs zs : ℕ) (p : Word n) : ℕ := fold j ((ones * p.z.toNat &&& xs) ^^^ (ones * p.x.toNat &&& zs)) &&& ones
+/-- Which words of the second list does each word of the first list anticommute with?  Bits as in `against`. -/
+def pairwise (a b : List (Word n)) (which : ℕ → ℕ) : Bool :=
+  let j := n.log2 + 1
+  let test := against (n := n) j (pack j (b.map fun _ => 1)) (pack j (b.map (·.x.toNat))) (pack j (b.map (·.z.toNat)))
+  a.zipIdx.all fun p => (test p.1).beq (which p.2)
+
+theorem against_right (b : List (Word n)) (p : Word n) {i : ℕ} (h : i < b.length) :
+    let j := n.log2 + 1
+    (against j (pack j (b.map fun _ => 1)) (pack j (b.map (·.x.toNat))) (pack j (b.map (·.z.toNat))) p).testBit (i * 2 ^ j) = !p.comm b[i] := by
+  intro j
+  have w : n ≤ 2 ^ j := Nat.lt_log2_self.le
+  have small (v : BitVec n) : v.toNat < 2 ^ 2 ^ j := v.isLt.trans_le (Nat.pow_le_pow_right two_pos w)
+  have one : 1 < 2 ^ 2 ^ j := Nat.one_lt_two_pow (by positivity)
+  have get (f : Word n → ℕ) (s : ∀ w, f w < 2 ^ 2 ^ j) (k : ℕ) (hk : k < 2 ^ j) :
+      (pack j (b.map f) >>> (i * 2 ^ j)).testBit k = (f b[i]).testBit k := by
+    rw [pack_part (by simpa using fun w _ => s w) (by simpa using h) k hk]; simp [h]
+  have half (u v : BitVec n) : odd (2 ^ j) (u.toNat &&& v.toNat) = meet u v := by
+    rw [meet_eq]; obtain ⟨m, e⟩ := Nat.exists_eq_add_of_le w
+    rw [e, BitVec.toNat_and, odd_more (Nat.and_lt_two_pow _ v.isLt)]
+  have e : ((pack j (b.map fun _ => 1)).testBit (i * 2 ^ j)) = true := by
+    have := get (fun _ => 1) (fun _ => one) 0 (by positivity)
+    simpa [Nat.testBit_shiftRight] using this
+  rw [against, Nat.testBit_and, e, Bool.and_true, fold_bit, Nat.shiftRight_xor_distrib, odd_xor, pack_mul, pack_mul,
+    odd_same (v := p.z.toNat &&& b[i].x.toNat) (fun k hk => by
+      rw [Nat.testBit_shiftRight, Nat.testBit_and, ← Nat.testBit_shiftRight, ← Nat.testBit_shiftRight, get _ (fun _ => small _) k hk, get _ (fun _ => small _) k hk, Nat.testBit_and]),
+    odd_same (u := (_ &&& pack j (b.map (·.z.toNat))) >>> _) (v := p.x.toNat &&& b[i].z.toNat) (fun k hk => by
+      rw [Nat.testBit_shiftRight, Nat.testBit_and, ← Nat.testBit_shiftRight, ← Nat.testBit_shiftRight, get _ (fun _ => small _) k hk, get _ (fun _ => small _) k hk, Nat.testBit_and]),
+    half, half, Word.comm, meet_swap b[i].z]
+  cases meet p.z b[i].x <;> cases meet p.x b[i].z <;> rfl
+
+theorem pairwise_right {a b : List (Word n)} {which : ℕ → ℕ} (h : pairwise a b which = true) {i j : ℕ} (hi : i < a.length) (hj : j < b.length) :
+    a[i].comm b[j] = !(which i).testBit (j * 2 ^ (n.log2 + 1)) := by
+  have := List.all_eq_true.1 h (a[i], i) (List.mk_mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hi))
+  rw [← Nat.eq_of_beq_eq_true this, against_right b a[i] hj, Bool.not_not]
+theorem ones_bit {j k : ℕ} {α : Type} : ∀ {l : List α}, (pack j (l.map fun _ => 1)).testBit k = true → ∃ i < l.length, k = i * 2 ^ j
+  | [], h => by simp [pack] at h
+  | _ :: l, h => by
+    rw [List.map_cons, pack, Nat.testBit_two_pow_mul_add _ (Nat.one_lt_two_pow (by positivity))] at h
+    split at h
+    · have : k = 0 := by by_contra x; rw [Nat.testBit_lt_two_pow (Nat.one_lt_two_pow x)] at h; cases h
+      exact ⟨0, Nat.succ_pos _, by omega⟩
+    · obtain ⟨i, l, e⟩ := ones_bit h
+      exact ⟨i + 1, Nat.succ_lt_succ l, by rw [Nat.succ_mul]; omega⟩
+theorem pairwise_iff {a b : List (Word n)} {which : ℕ → ℕ}
+    (w : ∀ i < a.length, ∀ k, (which i).testBit k = true → ∃ j < b.length, k = j * 2 ^ (n.log2 + 1)) : pairwise a b which = true ↔
+    ∀ i j (hi : i < a.length) (hj : j < b.length), a[i].comm b[j] = !(which i).testBit (j * 2 ^ (n.log2 + 1)) := by
+  refine ⟨fun h _ _ => pairwise_right h, fun h => List.all_eq_true.2 fun p m => ?_⟩
+  obtain ⟨p, i⟩ := p
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 m)
+  refine (fun e => by rw [e]; exact Nat.beq_refl _ : ∀ {x y : ℕ}, x = y → x.beq y = true) (Nat.eq_of_testBit_eq fun k => ?_)
+  by_cases x : ∃ j < b.length, k = j * 2 ^ (n.log2 + 1)
+  · obtain ⟨j, hj, rfl⟩ := x
+    rw [against_right b a[i] hj, h i j hi hj, Bool.not_not]
+  · rw [Bool.eq_false_iff.2 fun e => x (w i hi k e), against, Nat.testBit_and, Bool.eq_false_iff.2 fun e => x (ones_bit e), Bool.and_false]
+
+/-- All words of the two lists commute. -/
+def together (a b : List (Word n)) : Bool := pairwise a b fun _ => 0
+theorem together_right {a b : List (Word n)} (h : together a b = true) {p q : Word n} (hp : p ∈ a) (hq : q ∈ b) : p.comm q = true := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hp; obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hq
+  rw [pairwise_right h hi hj, Nat.zero_testBit]; rfl
+theorem together_iff {a b : List (Word n)} : together a b = true ↔ ∀ p ∈ a, ∀ q ∈ b, p.comm q = true :=
+  ⟨fun h _ hp _ hq => together_right h hp hq, fun h => (pairwise_iff fun i _ k e => by simp at e).2 fun i j hi hj => by
+    rw [h _ (List.getElem_mem hi) _ (List.getElem_mem hj), Nat.zero_testBit]; rfl⟩
+/-- Number `i` of the first list and number `j` of the second one anticommute exactly if `i = j`. -/
+def dual (a b : List (Word n)) : Bool := pairwise a b fun i => 2 ^ (i * 2 ^ (n.log2 + 1))
+theorem dual_right {a b : List (Word n)} (h : dual a b = true) {i j : ℕ} (hi : i < a.length) (hj : j < b.length) :
+    (a.getD i ⟨0, 0, 0⟩).comm (b.getD j ⟨0, 0, 0⟩) = true ↔ i ≠ j := by
+  rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj, pairwise_right h hi hj, Nat.testBit_two_pow]
+  have : i * 2 ^ (n.log2 + 1) = j * 2 ^ (n.log2 + 1) ↔ i = j := Nat.mul_left_inj (by positivity)
+  simp [this]
+theorem dual_iff {a b : List (Word n)} (s : a.length ≤ b.length) :
+    dual a b = true ↔ ∀ i j (hi : i < a.length) (hj : j < b.length), a[i].comm b[j] = true ↔ i ≠ j := by
+  refine ⟨fun h i j hi hj => ?_, fun h => (pairwise_iff fun i hi k e => ⟨i, hi.trans_le s, ?_⟩).2 fun i j hi hj => ?_⟩
+  · have := dual_right h hi hj; rwa [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj] at this
+  · rw [Nat.testBit_two_pow] at e; exact (of_decide_eq_true e).symm
+  · rw [Bool.eq_iff_iff, h i j hi hj, Nat.testBit_two_pow]
+    have : i * 2 ^ (n.log2 + 1) = j * 2 ^ (n.log2 + 1) ↔ i = j := Nat.mul_left_inj (by positivity)
+    simp [this]
 
 /-! ## Errors, all of them -/
 
@@ -233,11 +347,9 @@ variable (c : Sheet n k)
 
 def logical : List (Word n) := c.X ++ c.Z
 def rows : List (Word n) := c.S ++ c.logical
-/-- Two lists: number `i` and number `j` anticommute exactly if `i = j`. -/
-def dual (a b : List (Word n)) : Bool := a.zipIdx.all fun p => b.zipIdx.all fun q => p.1.comm q.1 == (p.2 != q.2)
 
 /-- The checks are observables and commute. -/
-def commutes : Bool := c.S.all Word.good && c.S.all fun s => c.S.all s.comm
+def commutes : Bool := c.S.all Word.good && together c.S c.S
 /-- `E`: for every check an error that only this check sees.  `P`: for every further check, of which checks it is the product. -/
 def counts (E : List (Word n)) (P : List ℕ) : Bool :=
   decide (k ≤ n) && c.S.length == n - k && E.length == n - k && dual c.S E && c.T == P.map (.span c.S)
@@ -270,12 +382,6 @@ noncomputable def table (t : Tree) (m h₁ h₂ : ℕ) (o : List (List ℕ)) (ow
 
 theorem mem {l : List (Word n)} {i : ℕ} (h : i < l.length) : l.getD i ⟨0, 0, 0⟩ ∈ l := by
   rw [List.getD_eq_getElem _ _ h]; exact List.getElem_mem h
-theorem dual_right {a b : List (Word n)} (h : dual a b = true) {i j : ℕ} (hi : i < a.length) (hj : j < b.length) :
-    (a.getD i ⟨0, 0, 0⟩).comm (b.getD j ⟨0, 0, 0⟩) = true ↔ i ≠ j := by
-  simp only [dual, List.all_eq_true] at h
-  have := h (a[i], i) (List.mk_mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hi)) (b[j], j)
-    (List.mk_mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hj))
-  rw [List.getD_eq_getElem _ _ hi, List.getD_eq_getElem _ _ hj, beq_iff_eq.1 this]; simp
 
 variable {c}
 
@@ -428,7 +534,7 @@ theorem C_commute (h : c.commutes = true) : c.code.Commute := by
   simp only [commutes, Bool.and_eq_true, List.all_eq_true] at h
   refine ⟨fun i => ?_, fun i i' => ?_⟩ <;> simp only [code, Word.pauli_good, Word.pauli_comm]
   · exact getD_all h.1 good_none i
-  · exact getD_all (fun s m => getD_all (h.2 s m) (comm_none s) i') (Word.comm_one _) i
+  · exact getD_all (fun s m => getD_all (fun _ => together_right h.2 m) (comm_none s) i') (Word.comm_one _) i
 
 /-- C-count: `n - k` checks, and for each one an error that only this one sees. -/
 theorem C_count (E : List (Word n)) (P : List ℕ) (h : c.counts E P = true) : c.code.Count := by

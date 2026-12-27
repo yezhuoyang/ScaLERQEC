@@ -227,6 +227,8 @@ def test_the_line_that_is_wrong():
         "  { Z(b) }",
         "      z ← M(Z(a))        commutes",
         "  { Z(b) }",
+        "",
+        "  ✗ for x = 0, z = 1: Z(a) becomes −Z(b)",
     ]
 
 

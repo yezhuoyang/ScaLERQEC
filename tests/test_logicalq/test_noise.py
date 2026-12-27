@@ -642,6 +642,23 @@ def test_promises_without_a_proof_stop_a_model():
     with pytest.raises(Unproved):
         model.apply(stim.Circuit("M 0"))
     assert "X_ERROR(0.2) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
+    with pytest.raises(Unproved, match="for p = "):
+        model.compile()
+    anyway = model.compile(unproved=True)
+    assert anyway == model and model.said == "A(p = 0.1)"
+    circuit = stim.Circuit(
+        "M 0\nDETECTOR rec[-1]\nM 1\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    )
+    answer = str(logical_error_rate(circuit, noise=anyway, seconds=0.5))
+    assert f"noise: A(p = 0.1), SPECIFICATION NOT PROVED: {model.unproved}; decoder" in answer
+    promises_nothing = noise("noise A ≔ measure ↦ nothing").compile()
+    assert promises_nothing.said == promises_nothing.compile(unproved=True).said == "A"
+
+
+def test_a_name_alone_shows_the_specification():
+    model = noise(NOISES["Phenomenological"])
+    assert repr(model).startswith(f"{model.spec.text}\n{model.proof.status.text}\n-- print(")
+    assert "↦" not in repr(model) and "↦" in str(model)
 
 
 def test_the_readers_say_what_they_read():

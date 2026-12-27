@@ -13,9 +13,9 @@ from typing import Any, TypeVar
 import numpy as np
 import stim
 
-from ..language.checked import Numbered, Unproved
+from ..language.checked import Numbered, Unproved, brief
 from ..language.expressions import Binary, Expression, Name, Number, Type, Typed, Unary
-from ..language.shown import Text, listed
+from ..language.shown import Text, listed, with_comment
 from ..language.source import LanguageError, Node, Place, here
 from ._noise_on import NoisyCircuit
 from ._noise_places import names, ranges, within
@@ -221,6 +221,8 @@ class Noise(Numbered):
                 typed.append(new)
         self._set(NoiseDef(name, tuple(typed), place=here()), {})
 
+    _anyway = False  # if `compile` was called with unproved=True
+
     def _set(self, definition: NoiseDef, numbers: dict[str, Any]) -> None:
         self.definition, self.numbers = definition, numbers
         self.title, self.parameters = definition.name, definition.parameters
@@ -315,6 +317,7 @@ class Noise(Numbered):
     def _with(self, numbers: dict[str, Any]) -> Noise:
         made = Noise.of(self.definition, numbers)
         made.__dict__["proof"] = self.proof  # it is about all values
+        made._anyway = self._anyway
         return made
 
     @property
@@ -362,8 +365,9 @@ class Noise(Numbered):
 
     @property
     def said(self) -> str:
-        """How results name this noise."""
-        return self.name
+        """How results name this noise. They say so if a promise is not proved."""
+        why = self.unproved if self._anyway else ""
+        return self.name + (f", SPECIFICATION NOT PROVED: {why}" if why else "")
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Noise):
@@ -397,9 +401,27 @@ class Noise(Numbered):
     @property
     def text(self) -> str:
         """The whole model, and in a comment whether it is proved. `noise` reads it again."""
-        return f"{self.definition}\n-- " + str(self.proof.status.text).replace("\n", "\n-- ")
+        return with_comment(str(self.definition), self.proof.status.text)
+
+    @property
+    def brief(self) -> str:
+        """The specification, its status, and where the rest is. This is what people see if they type the name."""
+        return brief(self)
 
     # Use
+
+    def compile(self, *, unproved: bool = False) -> Noise:
+        """The same model, after a look at its proof. Without a proof this raises `Unproved`.
+
+        Args:
+            unproved: Also if a promise is not proved. Then `apply` does not refuse, and every result says after the
+                name of the model that its specification is not proved.
+        """
+        if (why := self.unproved) and not unproved:
+            raise Unproved(self.name, why)
+        made = self._with(self.numbers)
+        made._anyway = unproved
+        return made
 
     @cached_property
     def rules(self) -> Rules:
@@ -438,9 +460,8 @@ class Noise(Numbered):
         """
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("a noise model is for a stim.Circuit")
-        rules = self.rules
-        why = self.unproved
-        if why and not unproved:
+        rules, unproved = self.rules, unproved or self._anyway
+        if not unproved and (why := self.unproved):
             raise Unproved(self.name, why)
         marks = [r.where.names[0] for r in self.definition.rules if r.where.kind == "at"]
         if data is not None:

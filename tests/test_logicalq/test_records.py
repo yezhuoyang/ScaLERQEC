@@ -90,7 +90,7 @@ def test_a_record_belongs_to_the_files_that_it_imports(tmp_path):
     assert changed("library/Surface.lean") == {"surface"}
     assert changed("library/Iceberg.lean") == {"iceberg"}
     assert changed("Certificate.lean") == {"code"}
-    assert changed("Gates.lean") == {"program"}
+    assert changed("Block.lean") == {"program"}
     assert changed("Kernel.lean") == set(texts)
 
 

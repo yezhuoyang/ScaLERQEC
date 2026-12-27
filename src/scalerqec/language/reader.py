@@ -81,6 +81,21 @@ _TOKEN = re.compile(
 )
 
 
+class Signs(NamedTuple):
+    """What the tokens of a language look like.
+
+    The groups of `pattern` have the names of the kinds: space, sign, word, number, and others.
+    """
+
+    pattern: re.Pattern[str]
+    ascii: dict[str, str]
+    words: tuple[str, ...]
+
+
+COMMON = Signs(_TOKEN, ASCII, WORDS)
+"""The signs of all languages but DecoderIR, in which ``<`` compares two numbers."""
+
+
 class Token(NamedTuple):
     """A sign, a word or a number, and its place."""
 
@@ -89,7 +104,7 @@ class Token(NamedTuple):
     place: Place
 
 
-def tokens(text: str) -> list[Token]:
+def tokens(text: str, signs: Signs = COMMON) -> list[Token]:
     """The tokens of a text, each sign in its first spelling. Colors of a terminal are no part of it."""
     text = unicodedata.normalize("NFC", _COLORS.sub("", text))
     starts, found = [0, *(m.end() for m in re.finditer("\n", text))], []
@@ -101,14 +116,14 @@ def tokens(text: str) -> list[Token]:
     at = end = 0
     while at < len(text):
         start = at
-        m = _TOKEN.match(text, at)
+        m = signs.pattern.match(text, at)
         if not m:
             raise LanguageError(f"'{text[at]}' is not a sign of this language", place(at))
         at, kind = m.end(), str(m.lastgroup)
-        word = ASCII.get(m[0], m[0])
+        word = signs.ascii.get(m[0], m[0])
         if kind == "word" and word != m[0]:
             kind = "bar" if word in BARS else "sign"
-        if kind == "word" and word in WORDS:
+        if kind == "word" and word in signs.words:
             kind = "sign"
         if kind == "sign" and word in TYPES:
             kind = "type"
@@ -124,8 +139,10 @@ def tokens(text: str) -> list[Token]:
 class Reader:
     """Takes one token after the other. A language has a subclass with a method for each of its parts."""
 
+    signs = COMMON
+
     def __init__(self, text: str) -> None:
-        self.all, self.at, self.depth = tokens(text), 0, 0
+        self.all, self.at, self.depth = tokens(text, self.signs), 0, 0
 
     @property
     def now(self) -> Token:
