@@ -299,6 +299,10 @@ def test_a_paper_that_never_saw_a_failure(folder):
         (folder / "results" / f"{NAME}.jsonl").unlink()
 
 
+def kept(d, p, shots=100, seed=0, **_):
+    return Ours(0.5, 0.4, 0.6)
+
+
 @pytest.mark.parametrize(
     "item, head, title",
     [
@@ -315,12 +319,14 @@ def test_a_paper_that_never_saw_a_failure(folder):
                 decoder=Decoder(),
                 options={"method": "splitting"},
             ),
-            "memory(3, …)  |  Decoder  |  method = splitting",
+            "memory(3, p, basis)  |  Decoder  |  method = splitting",
             "The one of the paper.",
         ),
+        (Item("A", measure=kept), "kept(d, p)", ""),
     ],
 )
 def test_every_kind_of_program_has_a_text(item, head, title):
+    """What only says how precisely it is measured is left out."""
     assert items._program(item) == head
     assert dict(items._facts(item, "Text")).get("The decoder", "") == title
 

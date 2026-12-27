@@ -119,7 +119,8 @@ def judged(claim: Claim, found: Share, tail: float, df: float = np.inf) -> Outco
         more += "the number in the paper is not exact enough"
     else:  # the next run must be surer
         times = (min(ratio, 1e9) * ndtri(1 - tail / 3) / ndtri(1 - tail)) ** 2
-        more += f"{f'about {times:.2g}' if times < 1000 else 'more than 1000'} times more shots can decide it"
+        many = f"about {float(f'{times:.2g}'):g}" if times < 1000 else "more than 1000"
+        more += f"{many} times more shots can decide it"
     return Outcome(
         claim, OPEN, f"{why}. {more[0].upper()}{more[1:]}", f"{more[0].upper()}{more[1:]}"
     )

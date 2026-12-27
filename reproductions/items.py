@@ -37,7 +37,7 @@ Z95 = 1.959964
 OLD = "2026-12-26 or before"  # results without a date
 DRAWN = 300  # qubits: more are only dots in a picture
 TEXTS = (str, bool, list)
-MEASURING = ("rel_err", "seconds", "workers", "seed")
+MEASURING = ("rel_err", "seconds", "workers", "seed", "shots", "failures")
 
 
 @dataclass(frozen=True)
@@ -235,15 +235,18 @@ def _called(of: Any) -> str:
         return of
     if isinstance(of, type):
         return of.__name__
-    if isinstance(of, functools.partial):
-        given = ", ".join(getattr(x, "__name__", str(x)) for x in of.args)
-        return f"{of.func.__name__}({given}, …)"
-    if not hasattr(of, "__name__"):
+    bound = isinstance(of, functools.partial)
+    if not bound and not hasattr(of, "__name__"):
         return type(of).__name__
-    if of.__name__ == "<lambda>":
+    if not bound and of.__name__ == "<lambda>":
         return ast.unparse(_unnamed(of).body)
-    names = [x for x in inspect.signature(of).parameters if x not in MEASURING]
-    return f"{of.__name__}({', '.join(names)})"
+    names = [getattr(x, "__name__", str(x)) for x in of.args] if bound else []
+    names += [
+        name
+        for name, x in inspect.signature(of).parameters.items()
+        if name not in MEASURING and x.kind is not x.VAR_KEYWORD
+    ]
+    return f"{(of.func if bound else of).__name__}({', '.join(names)})"
 
 
 def _unnamed(of: Any) -> ast.Lambda:
