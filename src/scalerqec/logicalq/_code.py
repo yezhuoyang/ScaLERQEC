@@ -21,10 +21,11 @@ from ._algebra import FALSE, Group, Word
 from ._built import OfCode, code_of
 from ._code_proof import CodeProof, Theorem
 from ._css import check_matrices
+from ._inside import over
 from ._matrices import Rows, Table, tables
 from ._meaning import WIDTH, choices, pauli, whole
 from ._statement import written
-from ._syntax import WIDE, Claims, CodeDef, Each, behind, operator
+from ._syntax import WIDE, Claims, CodeDef, Each, Inside, behind, operator
 
 LETTERS = 16
 """Operators on more qubits are printed as X[3]·Z[7]."""
@@ -139,6 +140,7 @@ class Code(Numbered):
         degree: Every qubit is in at most so many checks.
         css: Every check has only X or only Z.
         assume: Promises that are not proved, such as ``["distance ≥ 12"]``.
+        library: Other codes, by name, for ``Outer ∘ Inner``.
     """
 
     def __init__(
@@ -158,6 +160,7 @@ class Code(Numbered):
         degree: int | None = None,
         css: bool = False,
         assume: Sequence[str] = (),
+        library: Mapping[str, Any] | None = None,
     ) -> None:
         if isinstance(definition, str):
             promises = [
@@ -166,6 +169,7 @@ class Code(Numbered):
             promises += ["CSS"] * css + [f"assume {p}" for p in assume]
             definition = code_of(definition, n, k, d, checks, x, z, promises)
         self.definition, self.numbers, self.theorem = definition, dict(numbers or {}), theorem
+        self.library: Mapping[str, Any] = {} if library is None else library
         if isinstance(definition, CodeDef):
             self.title, self.claimed = definition.name, definition.claims
             self.parameters = definition.parameters
@@ -179,13 +183,16 @@ class Code(Numbered):
             self.parameters = (Typed(names, Type("ℕ")),) if names else ()
 
     def _with(self, numbers: dict[str, int]) -> Code:
-        return Code(self.definition, self.claimed, numbers, self.theorem)
+        return Code(self.definition, self.claimed, numbers, self.theorem, library=self.library)
 
     def __eq__(self, other: object) -> bool:
         """Whether both have the same tree and the same numbers. A Python function is the same only as itself."""
         if not isinstance(other, Code):
             return NotImplemented
-        mine, its = ((c.definition, c.title, c.claimed, c.numbers) for c in (self, other))
+        mine, its = (
+            (c.definition, c.title, c.claimed, c.numbers, *map(c.library.get, c._names))
+            for c in (self, other)
+        )
         return mine == its
 
     __hash__ = None  # type: ignore[assignment]
@@ -195,6 +202,74 @@ class Code(Numbered):
         """The type of a block, such as ``Surface(3)``."""
         values = [Number(self.numbers[n]) for t in self.parameters for n in t.names]
         return Type(self.title, None, tuple(values))
+
+    # A code inside a code
+
+    @property
+    def inside(self) -> Inside | None:
+        """``Outer ∘ Inner``, if the text says this."""
+        checks = self.definition.checks if isinstance(self.definition, CodeDef) else None
+        return checks if isinstance(checks, Inside) else None
+
+    @property
+    def _names(self) -> tuple[str, ...]:
+        return (self.inside.outer.name, self.inside.inner.name) if self.inside else ()
+
+    @cached_property
+    def families(self) -> tuple[Code, ...]:
+        """The outer code and the inner code, without their numbers. Nothing if the text gives the checks.
+
+        Raises:
+            LanguageError: If one of them is not known.
+        """
+        if not (inside := self.inside):
+            return ()
+        found = list[Code]()
+        for t in (inside.outer, inside.inner):
+            code = self.library.get(t.name)
+            if not isinstance(code, Code):
+                raise LanguageError(f"{t.name} is no code that is known here", t.place)
+            if t.size or len(t.arguments) != len(code.missing):
+                numbers = f" needs {many(len(code.missing), 'number')}, for {listed(code.missing)}"
+                raise LanguageError(
+                    code.title + (numbers if code.missing else " has no numbers"), t.place
+                )
+            found.append(code)
+        if self.claimed.x or self.claimed.z:
+            outer, inner = (c.title for c in found)
+            raise LanguageError(
+                f"X̄ and Z̄ of {inside} are those of {outer}, with X̄ and Z̄ of {inner} in the place of X and Z. "
+                "So they are not in the text",
+                self.claimed.place,
+            )
+        return tuple(found)
+
+    @cached_property
+    def parts(self) -> tuple[Code, ...]:
+        """The outer code and the inner code, for the given numbers."""
+        if not (inside := self.inside):
+            return ()
+        found = [
+            code(*map(self.number, t.arguments)) if t.arguments else code
+            for code, t in zip(self.families, (inside.outer, inside.inner))
+        ]
+        if (k := found[1].sheet.k) != 1:
+            raise LanguageError(
+                f"{found[1].type} has {many(k, 'logical qubit')}. A code that stands behind ∘ has one",
+                inside.inner.place,
+            )
+        return tuple(found)
+
+    def _over(self, n: int) -> dict[str, list[Operator] | None]:
+        """The operators of ``Outer ∘ Inner``."""
+        outer, inner = self.parts
+        if n != outer.sheet.n * inner.sheet.n:
+            raise LanguageError(
+                f"n is {n}, and {outer.type} ∘ {inner.type} has {many(outer.sheet.n, 'block')} of "
+                f"{many(inner.sheet.n, 'qubit')}",
+                self.claimed.size.place,
+            )
+        return {b: [(p, None) for p in row] for b, row in over(outer.sheet, inner.sheet).items()}
 
     def __getitem__(self, signs: Any) -> Signed:
         """The type of a block whose check i has the value ``(−1)^s[i]``: ``Surface(3)[s]`` for a program that is built.
@@ -237,6 +312,12 @@ class Code(Numbered):
         names = {**self.numbers, WIDTH: n}
         rows = {"S": self._operators, "X": self.claimed.x, "Z": self.claimed.z}
         given = {b: None if r is None else list(_operators(r, names)) for b, r in rows.items()}
+        if self.inside:
+            given = self._over(n)
+            if wrong := next(
+                (f"{c.name}: {c.sheet.wrong}" for c in self.parts if c.sheet.wrong), ""
+            ):
+                return Sheet(n, k, (), (), (), wrong=wrong, name=str(self.type))
         for letter, matrix in self.matrices.items():
             if matrix.cols != n:
                 raise LanguageError(
@@ -266,9 +347,10 @@ class Code(Numbered):
     @property
     def _operators(self) -> tuple[Each, ...] | None:
         """The checks, if the text has operators."""
-        if not isinstance(self.definition, CodeDef) or self.rows:
+        checks = self.definition.checks if isinstance(self.definition, CodeDef) else None
+        if checks is None or self.rows or isinstance(checks, Inside):
             return None
-        return tuple(c for c in self.definition.checks if isinstance(c, Each))
+        return tuple(c for c in checks if isinstance(c, Each))
 
     def number(self, e: Expression) -> int:
         """The value of an expression, for the given numbers."""
@@ -327,7 +409,8 @@ class Code(Numbered):
             return Text(behind(self.name, head, self.claimed.parts))
         c, size = self.sheet, self.claimed.size
         last = f", {size.sign} {whole(size.d, self.numbers)}".replace(",  ", ", ") if size.d else ""
-        rows = [c.row(bar) for bar in ("X̄", "Z̄") if c.k and not c.chosen]
+        from_ = self._from
+        rows = [c.row(bar) for bar in ("X̄", "Z̄") if c.k and not from_]
         parts = [f"⟦{c.n}, {c.k}{last}⟧", *rows]
         for p in self.claimed.promises:
             value = (
@@ -338,12 +421,20 @@ class Code(Numbered):
             what = p.of.parts[0] if isinstance(p.of, Binary) else p.of
             parts.append(f"{'assume ' * p.assumed}{what}{value}")
         text = behind(self.name, self.name, parts)
-        if c.chosen and not c.wrong:
+        if from_ and c.k and not c.wrong:
             line = f"{c.row('X̄')}, {c.row('Z̄')}"
             if "\n" in line or len(line) > WIDE - 40:
                 line = f"{many(2 * c.k, 'operator')}, which .review shows"
-            text += f"\n  -- X̄ and Z̄ are not in the text. Chosen here: {line}"
+            gap = "\n  -- " if self.inside else " "
+            text += f"\n  -- X̄ and Z̄ are not in the text. {from_}:{gap}{line}"
         return Text(text)
+
+    @property
+    def _from(self) -> str:
+        """Where X̄ and Z̄ come from, if they are not in the text."""
+        if self.inside:
+            return f"They follow from {' and '.join(str(p.type) for p in self.parts)}"
+        return "Chosen here" if self.sheet.chosen else ""
 
     @property
     def program(self) -> Text:
@@ -352,8 +443,7 @@ class Code(Numbered):
             if isinstance(self.definition, CodeDef):
                 return Text(self.definition.body)
             return Text(textwrap.dedent(inspect.getsource(self.definition)))
-        if self.matrices:
-            assert isinstance(self.definition, CodeDef)
+        if isinstance(self.definition, CodeDef) and (self.rows or self.inside):
             return Text(self.definition.body)
         return Text(family([self.sheet.text(p) for p in self.sheet.checks]))
 
@@ -392,10 +482,15 @@ class Code(Numbered):
     def review(self) -> Text:
         """What the specification says in words, whether it is proved, and what was chosen here."""
         head = self.spec.text
-        if self.theorem or not self.missing:
+        if self._every or not self.missing:
             head += f"\n{self.proof.status.text}"
         if self.missing:
             why = f"{self.theorem.why}\n" if self.theorem else ""
+            if self.inside:
+                two = str(self.inside.outer), str(self.inside.inner)
+                why = "\n".join(["This says", *self._blocks(*two), "", ""])
+                if self._every:
+                    why += f"One proof is for every size. It uses the proofs of {' and '.join(two)}, which are for every size, too.\n"
             return Text(
                 f"{head}\n\n{why}This is a family. {self.title}({', '.join('3' * len(self.missing))}) is one code, and its review says more.",
                 prose=True,
@@ -405,8 +500,10 @@ class Code(Numbered):
         if self.rows:
             rows = listed([f"every row of {r.of} is a product of {r.letter}" for r in self.rows])
             out[3:3] = [f"• the checks are given by matrices: {rows}"]
-        if c.chosen and not c.wrong:
-            out.append("X̄ and Z̄ are not in the text, so they were chosen here:")
+        if self.inside:
+            out[3:3] = self._blocks(*(str(p.type) for p in self.parts))
+        if self._from and c.k and not c.wrong:
+            out.append(f"X̄ and Z̄ are not in the text. {self._from}:")
             for bar, row in (("X̄", c.X), ("Z̄", c.Z)):
                 out += [f"    {bar}{f'[{j}]' * (c.k > 1)} = {c.text(p)}" for j, p in enumerate(row)]
             out.append("")
@@ -415,6 +512,18 @@ class Code(Numbered):
         if not c.wrong:
             out += self._open()
         return Text("\n".join(out).rstrip(), prose=True)
+
+    @property
+    def _every(self) -> bool:
+        """Whether one proof is for every number."""
+        return bool(self.theorem or self.inside and self.missing and not self.proof.gap)
+
+    def _blocks(self, outer: str, inner: str) -> list[str]:
+        """What ``outer ∘ inner`` is, in words."""
+        return [
+            f"• in the place of every qubit of {outer} is a block of {inner}. Every block has the checks of {inner}",
+            f"• the checks, X̄ and Z̄ of {outer} are there, too, with X̄ and Z̄ of a block in the place of X and Z",
+        ]
 
     def _open(self) -> list[str]:
         """What the specification does not say, and what nobody proves."""
@@ -440,7 +549,7 @@ class Code(Numbered):
             except LanguageError:
                 claims = behind(self.name, self.name, self.claimed.parts)
                 return with_comment(claims, self._status)
-        if self.missing and not self.theorem:
+        if self.missing and not self._every:
             return with_comment(
                 str(tree), f"to be proved, it needs a value for {listed(self.missing)}"
             )

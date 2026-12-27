@@ -15,6 +15,7 @@ from scalerqec.logicalq._noise_on import CircuitProof, NoisyCircuit, Part
 
 from .noises import NOISES
 from .test_lean import LEAN, check
+from .test_noise_equations import EXACT, with_equations
 from .test_noise_proof import HARD, SI1000, given
 
 pytestmark = pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules")
@@ -58,8 +59,9 @@ def test_rates_that_are_no_sums(folder):
 
 
 def test_the_promises_of_all_models(folder):
-    """They are right. If one is a bit too good, Lean refuses the proof and accepts the example against it."""
-    texts = {name: noise(text).proof.lean for name, text in NOISES.items() if name not in HARD}
+    """They are right, also from both sides. If one is a bit too good, Lean refuses the proof and accepts the example against it."""
+    right = {**NOISES, **{name: with_equations(name) for name in EXACT}}
+    texts = {name: noise(text).proof.lean for name, text in right.items() if name not in HARD}
     wrong = {
         "each": changed(SI1000, "each ≤ 5·p", "each ≤ 4.99·p"),
         "each in one step": changed(NOISES["SD6"], "p ≤ 3/4", "p ≤ 4/5"),
@@ -68,6 +70,7 @@ def test_the_promises_of_all_models(folder):
         "each with w": changed(NOISES["SID"], "each ≤ w·p", "each ≤ p"),
         "ideal": changed(NOISES["Phenomenological"], "ideal if p = 0 ∧ q = 0", "ideal if p = 0"),
         "each in two rules": changed(NOISES["Uniform"], "each ≤ 2·p", "each ≤ 1.9·p"),
+        "unreported": changed(NOISES["Lossy"], "(1 − R)·p, Pauli", "(1 − R)·p·0.99, Pauli"),
     }
     for name, model in wrong.items():
         texts[name] = model.proof.lean
@@ -81,6 +84,33 @@ def test_the_promises_of_all_models(folder):
     assert table.count(row) == 1
     texts["another table"] = table.replace(row, '("reset, wait", "p")')
     assert check(texts, folder) == {*wrong, "no example", "another table"}
+
+
+def test_wrong_equations(folder):
+    """If one says a bit more or less, Lean refuses the proof and accepts the example against it."""
+    si1000, texts = with_equations("SI1000"), {}
+    wrong = {
+        "more": changed(si1000, "measure = 5·p", "measure = 5.01·p"),
+        "less": changed(si1000, "measure = 5·p", "measure = 4.99·p"),
+        "no noise": changed(si1000, "gate₂ ↦ depolarize₂(p) after", "gate₂ ↦ nothing"),
+        "a qubit that waits": changed(si1000, "idle and wait = 1 − (1 − p/10)·(1 − 2·p), ", ""),
+        "more qubits": changed(with_equations("SID"), "1 − (1 − p)^w", "p"),
+    }
+    for name, model in wrong.items():
+        texts[name] = str(model.proof.lean)
+        texts[f"example: {name}"] = str(model.proof.counterexample.lean)
+    spoilt = {
+        "no example": ("example: less", '("p", 1/', '("p", 0/'),
+        "other places": ("more", "model.upper equations = []", 'model.upper equations = ["idle"]'),
+        "other numbers": ("example: more", "(.num 501 2)", "(.num 502 2)"),
+    }
+    for name, (of, old, new) in spoilt.items():
+        assert texts[of].count(old) == 1, name
+        texts[name] = texts[of].replace(old, new)
+    turned = changed(with_equations("Calibrated"), "= g(a, b)", "= g(b, a)")
+    assert not turned.proof.gap  # Python tries tables with one number only
+    texts["the other order"] = str(turned.proof.lean)
+    assert check(texts, folder) == {*wrong, *spoilt, "the other order"}
 
 
 def spoil(made, rng):
@@ -128,7 +158,8 @@ def test_circuits_with_noise(folder):
     texts, wrong, ways = {}, set(), set()
     rng = random.Random(5)
     tick = stim.Circuit("TICK")
-    for name in "SI1000", "SID", "Phenomenological", "Biased", "Calibrated", "Uniform":
+    names = "SI1000", "SID", "Phenomenological", "Biased", "Calibrated", "Uniform", "Lossy"
+    for name in names:
         model, circuits = given(name)
         a, b, c = (x.flattened()[:12] for x in circuits[:3])
         if model.definition.parameters[0].type.name == "ℝ":
@@ -167,6 +198,27 @@ def test_an_error_together_with_a_wrong_result(folder):
     assert bare != texts["right"]
     texts["no error"] = bare
     assert check(texts, folder) == {*texts} - {"right"}
+
+
+def test_every_report_has_one_detector(folder):
+    """One that is missing, one that is there twice, and one for a result that is not there: Lean refuses the circuit."""
+    made = noise(NOISES["Lossy"]).on(stim.Circuit("CZ 0 1 2 3\nH 4"))
+    right = made.proof.lean
+    old, line = "[[0, 1], [2, 3]] [{}]", '  "DETECTOR[herald] rec[-{}]",\n'
+    before, shown = old.format("0, 1"), line.format(2) + line.format(1)
+    assert right.count(before) == 1 and right.count(shown) == 1
+    texts = {"right": right}
+    for name, heralds in {
+        "right, in another order": [1, 0],
+        "one is missing": [0],
+        "one is there twice": [0, 0],
+        "one more": [0, 1, 1],
+        "a result that is not there": [0, 2],
+    }.items():
+        text = right.replace(before, old.format(", ".join(map(str, heralds))))
+        # the lines that Lean prints are changed, too, so that only the proof can notice it
+        texts[name] = text.replace(shown, "".join(line.format(2 - k) for k in heralds))
+    assert check(texts, folder) == {n for n in texts if not n.startswith("right")}
 
 
 def with_parts(made, parts):

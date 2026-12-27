@@ -1,12 +1,16 @@
 """The text of a test: it is printed as it is read, names have a meaning, and families are measured case by case."""
 
 import gc
+import re
 import weakref
+from dataclasses import replace
 from fractions import Fraction
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import stim
+from scipy import special, stats
 from scipy.optimize import brentq
 
 from scalerqec import (
@@ -25,12 +29,12 @@ from scalerqec import (
     test,
 )
 from scalerqec.claims import CONFIRMED, OPEN, REFUTED, SURE
-from scalerqec.claims.parts import known, numeral
+from scalerqec.claims.parts import known, numeral, value
 from scalerqec.claims.syntax import Reader, fraction, read_claims
 from scalerqec.claims.words import judged
 from scalerqec.language import LanguageError
 from scalerqec.language.expressions import Name
-from scalerqec.rare.estimate import Share
+from scalerqec.rare.estimate import Share, binomial_interval
 from scalerqec.rare.experiment import Experiment
 
 from .fair import covers
@@ -460,11 +464,76 @@ def test_the_place_where_two_curves_meet():
     )
     assert "p = 0.0112" in family.outcomes[0].why
     family.measure(seconds=30, method="monte_carlo", rel_err=0.03)
-    assert covers(case.found[name], truth) and 0.02 < np.log(case.found[name].high / truth) < 0.5
+    found = case.found[name]
+    assert covers(found, truth) and 0.02 < np.log(found.high / found) < 0.5
     assert [x.word for x in family.outcomes] == [OPEN, REFUTED, REFUTED]
     review = " ".join(str(family.review).split())
     assert f"{name} ≈ 0.01" in review and "The last rate on the way there, at p = 0.01" in review
     assert "measured with Monte Carlo" in review and "3. The noise SD6(p) ⊨ p ≤ 3/4" in review
+
+
+@pytest.mark.parametrize(
+    "d, goal, start, precise",
+    [
+        (3, "2/3*p", 0.03, 0.05),
+        (3, "2*p", 0.02, 0.01),
+        (3, "3/10", 0.03, 0.01),
+        (5, "1/1000", 0.02, 0.05),
+    ],
+)
+def test_the_places_are_right_on_average(d, goal, start, precise):
+    """Curves that are steep, flat or bent where they meet the other one: 24 searches with their own random numbers each.
+
+    The mean of (found - true) / error is a normal number with the error 1 / 24^0.5, and about 23 of the 24 intervals
+    contain the truth. One search says little: with the same seed, it always finds nearly the same place.
+    """
+    value = eval(f"lambda p: {goal}")
+    truth = brentq(lambda p: exact(d, p) - value(p), 4e-3, 0.2 if goal == "3/10" else 0.1)
+    claims, off = f"P[fail] = {goal} at p = {start} +- 1% by measure", []
+    for seed in range(24):
+        test = Test("Bits (p : Real)", repetition(d), SD6NoiseModel, claims=claims)
+        test.measure(seconds=None, method="monte_carlo", rel_err=precise, seed=seed)
+        (found,) = test.cases[0].found.values()
+        off.append(3.92 * np.log(float(found) / truth) / np.log(found.high / found.low))
+    assert abs(np.mean(off)) < 4 / 24**0.5 and 0.5 < np.std(off) < 1.5
+    assert sum(abs(x) < 1.96 for x in off) >= 19 and max(map(abs, off)) < 4
+
+
+@pytest.mark.parametrize("asked", [{"rel_err": 0.03}, {"rel_err": 0.01}, {"seconds": 60}])
+@pytest.mark.parametrize(
+    "goal, start, rate",
+    [
+        ("2/3*p", 0.03, lambda p: 70 * p**2 / (1 + 20 * p)),
+        ("p/10", 0.001, lambda p: 3000 * p**3 / (1 + 20 * p) ** 2),
+        ("1/1000", 0.05, lambda p: 1e7 * p**5 / (1 + 50 * p) ** 2),  # steep
+        ("2*p", 0.02, lambda p: 70 * p**2 / (1 + 10 * p) ** 1.3),  # flat
+        ("3/10", 0.05, lambda p: (1 - np.exp(-6 * p)) / 2),  # bent
+    ],
+)
+def test_a_thousand_searches(goal, start, rate, asked, monkeypatch):
+    """The search alone: the failures are drawn, so that no circuit is needed. It has no bias, and its error is right."""
+    rng = np.random.default_rng(3)
+
+    def drawn(self, workers, seconds, rel_err=0.0, **options):
+        fails = rate(value(self.tree.program, self.names))
+        shots = int(min(1 / rel_err**2 / fails if rel_err else np.inf, (seconds or 1e9) * 1e6))
+        n = rng.binomial(shots, fails)
+        interval = binomial_interval(n, shots)
+        return SimpleNamespace(
+            method="monte_carlo", shots=shots, ler=n / shots, low=interval[0], high=interval[1]
+        )
+
+    monkeypatch.setattr(Test, "_rate", drawn)
+    monkeypatch.setattr(Test, "experiment", lambda *_: SimpleNamespace(close=lambda: None))
+    test = Test("T (p : Real)", lambda p: p, claims=f"P[fail] = {goal} at p = {start} +- 1%")
+    goal = eval(f"lambda p: {goal}")
+    truth = brentq(lambda p: rate(p) - goal(p), 2e-3, 0.4)
+    off = []
+    for _ in range(1000):
+        found = test._crossing(test.claims[0], **{"seconds": None, "seed": 0, "workers": 1} | asked)
+        off.append(3.92 * np.log(float(found) / truth) / np.log(found.high / found.low))
+    assert abs(np.mean(off)) < 0.1 and 0.9 < np.std(off) < 1.1  # 3 standard errors, and 4
+    assert 0.93 < np.mean(np.abs(off) < 1.96) < 0.98
 
 
 def test_the_memory_of_a_family(monkeypatch):
@@ -510,6 +579,35 @@ def test_no_such_place():
     always = Test("Always (p : Real)", never, claims="P[fail] = p/10 at p = 1/100 +- 1% by measure")
     with pytest.raises(ValueError, match="does not grow surely faster than p/10 near p = 0.01"):
         always.measure(seconds=5)
+
+
+def test_a_search_without_failures(monkeypatch):
+    """A run without a failure gives only an upper limit. If the rate that is wanted is above it, the search goes on from
+    there, and else the next run gets more time.
+    """
+    runs, rate = [], Test._rate
+
+    def without(self, *args, seconds, **options):
+        answer = rate(self, *args, seconds=seconds, **options)
+        runs.append(seconds)
+        high = limit(seconds, answer.ler)
+        return answer if high is None else replace(answer, ler=0.0, low=0.0, high=high)
+
+    def near(p):
+        claim = f"P[fail] = 2/3*p at p = {p} +- 1% by measure"
+        family = Test("Bits (p : Real)", repetition(3), SD6NoiseModel, claims=claim)
+        return family.measure(seconds=10).cases[0].found["p where ℙ[fail] = 2/3·p"]
+
+    limit = lambda seconds, ler: None
+    truth = near(0.01)
+    monkeypatch.setattr(Test, "_rate", without)
+    limit = lambda seconds, ler: None if seconds >= 1 else 0.5
+    assert near(0.01) == pytest.approx(truth) and runs[:2] == [0.5, 1]
+    limit = lambda seconds, ler: None if ler > 0.001 else 0.001
+    assert near(0.002) == pytest.approx(truth)
+    limit = lambda seconds, ler: 0.5
+    with pytest.raises(ValueError, match="no failure was seen at p = 0.01: take more seconds"):
+        near(0.01)
 
 
 @dynamic(most=3)
@@ -588,11 +686,11 @@ def test_what_is_said_about_a_published_number():
     "found, error, word, why",
     [
         (1.02, 0.001, CONFIRMED, ""),
-        (1.02, 0.02, OPEN, "a longer run can"),
+        (1.02, 0.02, OPEN, "times more shots can decide it"),
         (1.064, 0.001, CONFIRMED, ""),
         (1.09, 0.001, OPEN, "the number in the paper is not exact enough"),
         (1.13, 0.001, REFUTED, ""),
-        (1.13, 0.05, OPEN, "a longer run can"),
+        (1.13, 0.05, OPEN, "times more shots can decide it"),
         (0.87, 0.001, REFUTED, ""),
     ],
 )
@@ -602,6 +700,99 @@ def test_the_error_in_a_paper(found, error, word, why):
     share = Share(*(np.array([found, found - error, found + error]) / 1000))
     outcome = judged(claim, share, SURE / 1000)
     assert outcome.word == word and outcome.why.endswith(why)
+
+
+@pytest.mark.parametrize(
+    "claim, found",
+    [
+        ("P[fail] <= 1.2e-3 by measure", 1.0),
+        ("P[fail] <= 0.8e-3 by measure", 1.0),
+        ("P[fail] >= 0.8e-3 by measure", 1.0),
+        ("P[fail] >= 1.2e-3 by measure", 1.0),
+        ("0.9e-3 <= P[fail] <= 1.2e-3 by measure", 1.0),
+        ("P[fail] = 1e-3 +- 10% by paper [A]", 1.02),
+        ("P[fail] = 1e-3 +- 2% by paper [A]", 1.1),
+        ("P[fail] = 1e-3 +- 2% by paper [A]", 0.9),
+        ("P[fail] = 1e-3 by paper [A] within 5 %", 0.98),
+    ],
+)
+def test_how_many_more_shots_an_open_claim_needs(claim, found):
+    """With a few more than that the next run has a word, and with a few less it has none."""
+    (claim,) = read_claims(claim)
+
+    def outcome(half, tail):
+        ends = np.array([found, found - half, found + half])
+        return judged(claim, Share(*(ends / 1000)), tail)
+
+    now = outcome(0.15, SURE / 2)
+    assert now.word == OPEN and now.why.endswith(now.more)
+    assert now.more.startswith("The interval that decides is wider, (")
+    times = float(re.search(r"about ([\d.e+]+) times", now.more)[1])
+    assert outcome(0.15 / (1.15 * times) ** 0.5, SURE / 6).word in (CONFIRMED, REFUTED)
+    assert outcome(0.15 / (0.85 * times) ** 0.5, SURE / 6).word == OPEN
+
+
+def test_a_limit_that_is_the_truth():
+    (claim,) = read_claims("P[fail] <= 1/1000 by measure")
+    now = judged(claim, Share(1 / 1000, 0.99 / 1000, 1.01 / 1000), SURE / 2)
+    assert now.more.endswith(": more than 1000 times more shots can decide it")
+    computed = Share(*[1.09 / 1000] * 3)
+    (claim,) = read_claims("P[fail] = 1/1000 +- 4% by paper [A]")
+    assert (
+        judged(claim, computed, SURE / 1000).more == "The number in the paper is not exact enough"
+    )
+
+
+COUNTS = "P[fail] = 3e-5 (0.62e-5 to 8.77e-5) for d = 3 by paper [A, Fig. 1]"
+
+
+def test_a_published_number_with_an_interval():
+    """Three failures in 100000 shots have no ±: the interval is longer above."""
+    (claim,) = read_claims(COUNTS)
+    text = "ℙ[fail] = 3·10⁻⁵ (0.62·10⁻⁵ to 8.77·10⁻⁵) for d = 3 by paper [A, Fig. 1]"
+    assert str(claim) == text and read_claims(text) == (claim,)
+    assert (float(claim.theirs), claim.theirs.low, claim.theirs.high) == (3e-5, 0.62e-5, 8.77e-5)
+    # the interval of 99.9 % is that of three counts, too
+    three = [1e-5 * special.gammaincinv(n, x) for n, x in ((3, SURE / 2), (4, 1 - SURE / 2))]
+    assert claim.limits == pytest.approx(three, rel=0.01)
+    wider = read_claims(f"{COUNTS} within 10 %")[0].limits
+    assert wider == pytest.approx((three[0] - 3e-6, three[1] + 3e-6), rel=0.01)
+    place = "P[fail] = 2/3*p at p = 4e-4 (3e-4 to 6e-4) by paper [A]"
+    assert "at p = 4·10⁻⁴ (3·10⁻⁴ to 6·10⁻⁴) by" in str(read_claims(place)[0])
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("P[fail] = 3e-5 (1e-5 to 9e-5) by measure", "only a published number has an interval"),
+        (
+            "P[fail] = 3e-5 (1e-5, 9e-5) by paper [A]",
+            "expected 'to' and the end of the interval, but",
+        ),
+        ("P[fail] = 3e-5 (1e-5 to 9e-5 by paper [A]", r"expected '\)' after the interval"),
+        ("P[fail] = 3e-5 (4e-5 to 9e-5) by paper [A]", r"3·10⁻⁵ is not in \(4·10⁻⁵ to 9·10⁻⁵\)"),
+    ],
+)
+def test_an_interval_that_is_none(text, message):
+    with pytest.raises(LanguageError, match=message):
+        Test("T", None, claims=text)
+
+
+@pytest.mark.parametrize("theirs, ours", [(3, 40), (12, 12), (60, 15)])
+def test_two_counts_of_the_same_rate_are_hardly_ever_refuted(theirs, ours):
+    """The paper has seen about so many failures, and we too. Added up over all counts, not sampled."""
+    ks, ms = (np.arange(int(stats.poisson.isf(1e-7, x)) + 1) for x in (theirs, ours))
+    wrong = 0.0
+    for k in ks[1:]:  # without a failure the paper has no number
+        low, high = special.gammaincinv([k, k + 1], [0.025, 0.975]) / theirs
+        text = f"P[fail] = {k / theirs / 1e3:.12g} ({low / 1e3:.12g} to {high / 1e3:.12g}) by paper [A]"
+        (claim,) = read_claims(text)
+        for m in ms:
+            low, high = special.gammaincinv([max(m, 1e-9), m + 1], [0.025, 0.975]) / ours
+            found = Share(m / ours / 1e3, low / 1e3, high / 1e3)
+            if judged(claim, found, SURE / 2).word == REFUTED:
+                wrong += stats.poisson.pmf(k, theirs) * stats.poisson.pmf(m, ours)
+    assert wrong < SURE
 
 
 def test_within():

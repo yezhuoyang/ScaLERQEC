@@ -19,8 +19,10 @@ import pytest
 import sinter
 import stim
 from scipy import stats
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 
-from scalerqec import SD6NoiseModel, codes, decoding, logical_error_rate
+from scalerqec import Program, SD6NoiseModel, codes, decoders, decoding, logical_error_rate
 from scalerqec.bp_osd import BpOsd
 from scalerqec.decoding import Decoder, Guesses
 from scalerqec.QEC.small import steaneCode
@@ -919,19 +921,18 @@ def test_matching_never_ignores_large_errors_silently(monkeypatch):
         # those who ask for PyMatching by name get what it does with Stim's parts, and hear what
         # this costs
         if why is alone:
-            assert (
-                Decoder(source, "pymatching")(np.array([[7]], np.uint8)) == 0
-                and usual(np.array([[7]], np.uint8)) == 1
-            )
-            assert (
-                "PyMatching decodes single errors wrongly that BP+OSD corrects"
-                in logical_error_rate(source, decoder="pymatching").warnings[0]
-            )
+            assert usual(np.array([[7]], np.uint8)) == 1
+            for matching in ("pymatching", decoders.matching()):
+                assert Decoder(source, matching)(np.array([[7]], np.uint8)) == 0
+                assert any(
+                    "decodes single errors wrongly that BP+OSD corrects" in warning
+                    for warning in logical_error_rate(source, decoder=matching).warnings
+                )
     assert abs(Exact(Experiment(HYPER)).ler()) < 1e-15  # the only error has a syndrome of its own
     monkeypatch.setitem(sys.modules, "stimbposd", None)  # as if it were not installed
     assert Decoder(HYPER).name == Decoder(HYPER, "bposd").name == "BP+OSD"
     with pytest.raises(
-        ImportError, match="decoding.bposd needs the package stimbposd: pip install stimbposd"
+        ImportError, match='needs the package stimbposd.* pip install stimbposd "ldpc<3"'
     ):
         Decoder(HYPER, decoding.bposd)
 
@@ -1234,6 +1235,7 @@ def test_a_matching_that_knows_correlations_uses_them():
             ),
         ),
         ("correlated", "correlated"),
+        ("by_basis", "correlated_by_basis"),
         ("plain", matching_from),
         ("own", matching_from(model)),
     ):
@@ -1249,6 +1251,144 @@ def test_a_matching_that_knows_correlations_uses_them():
         < 0.92 * failures["plain"]
         and failures["plain"] == failures["own"] > 1000
     )
+    assert failures["by_basis"] < failures["correlated"]
+
+
+@pytest.mark.parametrize("basis", ["x", "z"])
+def test_single_errors_in_two_passes(basis):
+    """Stim splits some errors into two edges to the boundary although one edge joins the two
+    detectors. Matching in two passes then decodes single errors wrongly. With parts of one basis it
+    corrects all of them, also if the error model comes with the parts of Stim.
+    """
+    c = generated(f"surface_code:rotated_memory_{basis}", 3, 3, 0.001)
+    split = c.detector_error_model(decompose_errors=True)
+    det, obs = every_single_error(split)
+    for source in (c, split, c.detector_error_model()):
+        both = Decoder(source, "correlated_by_basis")
+        assert not both.failures(det, obs).any() and not both.warnings
+    old = Decoder(c, "correlated")
+    wrong = old.failures(det, obs).sum()
+    assert wrong and f"decodes {wrong} of {len(det)} single errors wrongly" in old.warnings[0]
+    assert 'decoder="correlated_by_basis"' in old.warnings[0]
+    assert 'decoder="bposd"' in old.warnings[1]
+
+
+def with_crosstalk(circuit, p):
+    """Neighbours in a layer of gates CX also have a common error XXXX or ZZZZ."""
+    out = stim.Circuit()
+    for step in circuit.flattened():
+        out.append(step)
+        if step.name == "CX":
+            qubits = [t.value for t in step.targets_copy()]
+            for i in range(0, len(qubits) - 3, 4):
+                for kind, q in ("X", p), ("Z", p / 2):
+                    out.append_from_stim_program_text(
+                        f"E({q}) " + " ".join(f"{kind}{a}" for a in qubits[i : i + 4])
+                    )
+    return out
+
+
+def test_the_circuit_tells_the_bases():
+    """With crosstalk at distance 3, nearly every pair of detectors does the same as two smaller
+    errors. The circuit still knows which pairs belong to one basis, and none is lost.
+    """
+    circuit = with_crosstalk(generated("surface_code:rotated_memory_z", 3, 3, 0.003), 0.0004)
+    det, obs = circuit.compile_detector_sampler(seed=4).sample(
+        100_000, separate_observables=True, bit_packed=True
+    )
+    new, old, plain = (
+        Decoder(circuit, x) for x in ("correlated_by_basis", "correlated", "pymatching")
+    )
+    failures = [x.failures(det, obs).sum() for x in (new, old, plain)]
+    assert failures[0] < 0.95 * failures[1] and failures[0] < 1.02 * failures[2]
+    # a model alone does not tell it: then the parts of Stim are better, and they are taken
+    given = Decoder(circuit.detector_error_model(decompose_errors=True), "correlated_by_basis")
+    assert given.failures(det, obs).sum() == failures[1]
+
+
+def test_bases_in_another_frame():
+    """Which Pauli error flips detectors of both bases depends on the frame: Y in the usual circuits,
+    Z in the XY code. The bases do not depend on it, and neither do the failures.
+    """
+    plain = generated("surface_code:rotated_memory_z", 3, 3, 0.004)
+    usual, _ = decoding._pairs_in_one_basis(plain)
+    det, obs = plain.compile_detector_sampler(seed=6).sample(
+        50_000, separate_observables=True, bit_packed=True
+    )
+    failures = Decoder(plain, "correlated_by_basis").failures(det, obs).sum()
+    for turn, back in (("C_XYZ", "C_ZYX"), ("H_YZ", "H_YZ"), ("H", "H")):
+        turned = stim.Circuit("HERALDED_ERASE(0.1) 0\nMPAD 0")
+        for step in plain.flattened():
+            qubits = [t.value for t in step.targets_copy() if t.is_qubit_target]
+            if qubits:
+                turned.append(back, qubits)
+                turned.append(step)
+                turned.append(turn, qubits)
+            else:
+                turned.append(step)
+        found, _ = decoding._pairs_in_one_basis(turned)
+        assert {(*x,) for x in found.tolist()} == {(*x,) for x in usual.tolist()}
+        ends = coo_array((np.ones(len(found)), found.T), [plain.num_detectors] * 2)
+        assert connected_components(ends)[0] == 2
+        assert Decoder(turned, "correlated_by_basis").failures(det, obs).sum() == failures
+
+
+def test_a_folded_patch_does_not_have_two_bases():
+    """A gate S on the whole patch makes a Z check out of an X check and a Z check. So there are no
+    parts of one basis, and Stim's are kept: with others, matching failed 6 to 13 % more often.
+    """
+    p = Program()
+    a = p.block(codes.planar_code(3), "+")
+    for gate in (p.s, p.s, None):
+        p.idle(2)
+        if gate:
+            gate(a)
+    p.measure(a, "X")
+    circuit = stim.Circuit()  # only detectors: the observables need BP+OSD
+    for step in SD6NoiseModel(0.001).apply(p.circuit()).flattened():
+        if step.name != "OBSERVABLE_INCLUDE":
+            circuit.append(step)
+    model = circuit.detector_error_model(decompose_errors=True)
+    assert decoding._by_basis(model, circuit) is not None
+    assert decoding._by_basis(model, circuit, two=True) is None
+    folded = Decoder(circuit, "correlated_by_basis")
+    assert folded._model == Decoder(circuit, "correlated")._model
+    assert folded.reason == "the parts of errors are Stim's: this circuit has none of one basis"
+    usual = generated("surface_code:rotated_memory_z", 3, 3, 0.001)
+    model = usual.detector_error_model(decompose_errors=True)
+    assert decoding._by_basis(model, usual, two=True) == decoding._by_basis(model, usual)
+    for name, why in (
+        ("correlated_by_basis", "the parts of errors are those of one basis"),
+        ("correlated", ""),
+        ("pymatching", ""),
+    ):
+        assert Decoder(usual, name).reason == why
+    answer = logical_error_rate(usual, decoder="correlated_by_basis", seconds=1)
+    assert f"PyMatching with correlations ({answer.decoder_reason})" in str(answer)
+
+
+def every_single_error(model):
+    """The detectors and the observables that each error of a model flips, in packed rows."""
+    errors = [error for error in model.flattened() if error.type == "error"]
+    det, obs = (
+        np.zeros((len(errors), size), bool) for size in (model.num_detectors, model.num_observables)
+    )
+    for i, error in enumerate(errors):
+        for t in error.targets_copy():
+            if not t.is_separator():
+                (det if t.is_relative_detector_id() else obs)[i, t.val] ^= True
+    return tuple(np.packbits(x, axis=1, bitorder="little") for x in (det, obs))
+
+
+def test_parts_that_never_happen_alone():
+    """Here D1 looks like a herald. But D0 and D1 only flip together, so they are one edge, and
+    matching with correlations corrects both errors. Two parts would mislead it.
+    """
+    model = stim.DetectorErrorModel("error(0.1) D1 ^ D0 L0\nerror(0.1) D0 L1")
+    det, obs = every_single_error(model)
+    assert not Decoder(model, "correlated_by_basis").failures(det, obs).any()
+    for name in ("pymatching", "correlated"):
+        assert Decoder(model, name).failures(det, obs).tolist() == [False, True]
 
 
 def test_heralds_are_used():

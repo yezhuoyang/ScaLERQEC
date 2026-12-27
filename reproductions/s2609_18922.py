@@ -37,5 +37,6 @@ study = Study(
         )
         for d in (3, 5)
     ],
-    notes="The published values are exact, so the whole error is ours.",
+    errors="The published values are exact, so the whole error is ours. No interval fits into an exact number: so each one alone "
+    "stays OPEN, however close ours is.",
 )

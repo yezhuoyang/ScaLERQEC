@@ -12,7 +12,8 @@ in the memory (`Model.tables`).
 * `arrange`, `eliminate`, `improve`: otherwise ordered statistics decoding.  The columns are sorted by their beliefs.  The first
   ones that are independent are the pivots, until they explain the syndrome.  Columns that the pivots span can be flipped
   together with the pivots in their combination: the program does so with one of them, or with two among the best ones, as long
-  as the solution becomes lighter.
+  as the solution becomes lighter.  `Model.kind` has the other ways of publications: at most one such change (1, OSD-CS), the best
+  of all sets among the first columns (2, OSD-E and OSD-0), or no ordered statistics decoding at all (3).
 * `record`: keep the lightest solution.  Several starts take the checks in other orders, until three have found the same.
 
 The program refuses a syndrome that no errors explain.  It checks all addresses and counts its turns (`DecoderProof.Safe`), so it always
@@ -91,6 +92,9 @@ abbrev first : Exp := .at 58
 abbrev second : Exp := .at 59
 abbrev leastLow : Exp := .at 60
 abbrev leastHigh : Exp := .at 61
+/-! Two options more: the kind of ordered statistics decoding, and how many columns are in its sets. -/
+abbrev kind : Exp := .at 62
+abbrev wide : Exp := .at 63
 end At
 
 namespace Var
@@ -240,19 +244,20 @@ def eliminate : Stmt :=
     .ite ((open_ <' 1) &&& ((x <' 1) ||| (At.more <' 1))) (go ::= 0)
       (.ite (p <' At.columns) (j ::= .at (At.sorted + p) ;; p ::= p + 1 ;; join) (.check (open_ <' 1) ;; go ::= 0)))
 
-/-- The columns that the pivots span, and what it costs to flip the pivot of each row. -/
+/-- The columns that the pivots span, and what it costs to flip the pivot of each row.  `search` takes the columns by number, and the
+other kinds of ordered statistics decoding by their beliefs. -/
 def prepare : Stmt :=
   each i rows (
     e ::= i - 1 ;; v ::= .at (At.pivot + e) ;;
     when v (y ::= 0 - ((.at (At.on + e >>' 5) >>' e) &&& 1) ;; .store (At.cost + e) ((.at (At.weight + v - 1) ^^^ y) - y))) ;;
-  n ::= 0 ;; j ::= 0 ;; .loop (j <' At.columns) (
-    x ::= .at (At.isPivot + j) <' 1 ;; e ::= .at (At.firstCheck + j) ;; k ::= .at (At.firstCheck + j + 1) ;;
+  n ::= 0 ;; p ::= 0 ;; .loop (p <' At.columns) (
+    j ::= p ;; when At.kind (j ::= .at (At.sorted + p)) ;; x ::= .at (At.isPivot + j) <' 1 ;; e ::= .at (At.firstCheck + j) ;; k ::= .at (At.firstCheck + j + 1) ;;
     .loop (e <' k) (when (.at (At.row + .at (At.checksOf + e)) <' 1) (x ::= 0) ;; e ::= e + 1) ;;
     when x (
       combine At.comb ;; x ::= 0 ;;
       each i used (x ::= x ||| (.at (At.comb + (i - 1)) &&& .at (At.isOpen + (i - 1)))) ;;
       when (x <' 1) (.store (At.candidate + n) j ;; n ::= n + 1)) ;;
-    j ::= j + 1)
+    p ::= p + 1)
 
 /-- Add a number with a sign to `hi * 2^32 + lo`. -/
 def plus (d : Exp) : Stmt := lo ::= lo + d ;; hi ::= hi + (lo <' d) + .op .sra d 31
@@ -272,9 +277,9 @@ def gains : Stmt :=
       .ite (lessThan (.at (At.gainLow + v)) (.at (At.gainHigh + v))) (.store (At.best + p) v ;; p ::= p - 1 ;; i ::= p) (i ::= 0)) ;;
     .store (At.best + p) c ;; m ::= m + (m <' At.order) ;; c ::= c + 1)
 
-/-- The best two candidates to flip together, if this makes the solution lighter.  Pivots in both combinations stay as they are. -/
+/-- The best two candidates in the list to flip together, if this changes the weight by less than `least`.  Pivots in both combinations
+stay as they are. -/
 def pair : Stmt :=
-  At.leastLow ::= 0 ;; At.leastHigh ::= 0 ;;
   q ::= 0 ;; .loop (q <' m) (
     c ::= .at (At.best + q) ;; j ::= .at (At.candidate + c) ;; go ::= At.pairs + q * At.stride ;; combine go ;;
     p ::= 0 ;; .loop (p <' q) (
@@ -289,20 +294,45 @@ def pair : Stmt :=
       p ::= p + 1) ;;
     q ::= q + 1)
 
-/-- Flip a candidate and the pivots in its combination. -/
+/-- Flip column `j` and the pivots in its combination, and add to `hi * 2^32 + lo` what it changes. -/
 def flip : Stmt :=
-  j ::= At.first - 1 ;; At.first ::= At.second ;; At.second ::= 0 ;;
-  combine At.comb ;; addTo At.on At.comb ;; .store (At.chosen + j) (.at (At.chosen + j) ^^^ 1) ;;
-  each a used (y ::= .at (At.comb + (a - 1)) ;; eachBit (v ::= At.cost + rowOf (a - 1) b ;; .store v (0 - .at v)))
+  combine At.comb ;; addTo At.on At.comb ;;
+  v ::= .at (At.weight + j) ;; when (.at (At.chosen + j)) (v ::= 0 - v) ;; plus v ;;
+  .store (At.chosen + j) (.at (At.chosen + j) ^^^ 1) ;;
+  each a used (
+    y ::= .at (At.comb + (a - 1)) ;;
+    eachBit (x ::= At.cost + rowOf (a - 1) b ;; v ::= .at x ;; plus v ;; .store x (0 - v)))
 
-/-- Make the solution lighter, as long as this works, and mark its columns. -/
-def improve : Stmt :=
+/-- One change that makes the solution lighter, as long as there is one: the best flip of one candidate, or else of two among the best
+ones.  For `osd_cs` there is only one change, the best one of both kinds, with two among the first candidates. -/
+def change : Stmt :=
   go ::= 1 ;; .loop go (
-    gains ;; At.first ::= 0 ;; At.second ::= 0 ;;
+    gains ;; At.first ::= 0 ;; At.second ::= 0 ;; At.leastLow ::= 0 ;; At.leastHigh ::= 0 ;;
     when n (
       v ::= .at At.best ;;
-      .ite (.at (At.gainHigh + v) <± 0) (At.first ::= .at (At.candidate + v) + 1) pair) ;;
-    go ::= At.first ;; .loop At.first flip) ;;
+      when (.at (At.gainHigh + v) <± 0) (
+        At.first ::= .at (At.candidate + v) + 1 ;; At.leastLow ::= .at (At.gainLow + v) ;; At.leastHigh ::= .at (At.gainHigh + v)) ;;
+      when At.kind (each i m (.store (At.best + (i - 1)) (i - 1))) ;;
+      when (At.kind ||| (At.first <' 1)) pair) ;;
+    go ::= At.first ;; when At.kind (go ::= 0) ;;
+    .loop At.first (j ::= At.first - 1 ;; At.first ::= At.second ;; At.second ::= 0 ;; flip))
+
+/-- Flip the candidate with the number of the lowest bit in the word `w`. -/
+def flipLowest (w : Exp) : Stmt := b ::= w &&& (0 - w) ;; q ::= q ^^^ b ;; j ::= .at (At.candidate + rowOf 0 b) ;; flip
+
+/-- For `osd_e` and `osd_0`: the best set `q` of flips among the first candidates.  Each set differs from the one before by one flip,
+and the best one is kept in `m`. -/
+def every : Stmt :=
+  lo ::= 0 ;; hi ::= 0 ;; At.leastLow ::= 0 ;; At.leastHigh ::= 0 ;; m ::= 0 ;; q ::= 0 ;; p ::= 1 ;;
+  v ::= At.wide ;; when (n <' v) (v ::= n) ;; go ::= .op .sll 1 v ;;
+  .loop (p <' go) (
+    flipLowest p ;; p ::= p + 1 ;;
+    when (lessThan At.leastLow At.leastHigh) (At.leastLow ::= lo ;; At.leastHigh ::= hi ;; m ::= q)) ;;
+  p ::= q ^^^ m ;; .loop p (flipLowest p ;; p ::= q ^^^ m)
+
+/-- Make the solution lighter, and mark its columns. -/
+def improve : Stmt :=
+  .ite ((At.kind ^^^ 2) <' 1) every change ;;
   each i rows (
     e ::= i - 1 ;; v ::= .at (At.pivot + e) ;;
     when v (.store (At.chosen + v - 1) ((.at (At.on + e >>' 5) >>' e) &&& 1)))
@@ -323,21 +353,22 @@ def record : Stmt :=
   when (lessThan At.low At.high) (At.low ::= lo ;; At.high ::= hi ;; At.answer ::= obs ;; At.agreed ::= 0) ;;
   At.agreed ::= At.agreed + (((lo ^^^ At.low) ||| (hi ^^^ At.high) ||| (obs ^^^ At.answer)) <' 1)
 
-/-- One start. -/
+/-- One start.  Belief propagation alone (kind 3) may have no solution to record. -/
 def trial : Stmt :=
   y ::= At.message ;; each i At.dirty (.store y 0 ;; y ::= y + 1) ;;
   post ::= At.belief ;; updated ::= At.newBelief ;; copyPriors post ;; t ::= .at At.start ;; At.half ::= .at (At.start + 2) ;;
   .loop t (sweep ;; look ;; .ite found (t ::= 0) (t ::= t - 1)) ;;
   .ite found (each i At.columns (v ::= i - 1 ;; .store (At.chosen + v) (.at (post + v) >>' 31)))
-    (arrange ;; eliminate ;; prepare ;; improve ;; found ::= 0) ;;
-  record ;;
+    (when (At.kind <' 3) (arrange ;; eliminate ;; prepare ;; improve) ;; found ::= 0) ;;
+  when (found ||| (At.kind <' 3)) record ;;
   .ite ((At.agreed <' 3) &&& ((found &&& ((At.left ^^^ At.starts) <' 1)) ^^^ 1))
     (At.left ::= At.left - 1 ;; At.start ::= At.start + 4) (At.left ::= 0)
 
 /-- The decoder without checks.  The answer is in the variable `obs`. -/
 def steps : Stmt :=
   unpack ;; At.answer ::= 0 ;; At.low ::= 4294967295 ;; At.high ::= 2147483647 ;; At.agreed ::= 0 ;;
-  At.start ::= At.firstStart ;; when At.size (At.left ::= At.starts ;; .loop At.left trial) ;; obs ::= At.answer
+  At.start ::= At.firstStart ;; when At.size (At.left ::= At.starts ;; .loop At.left trial ;; .check (At.high <' 2147483647)) ;;
+  obs ::= At.answer
 
 /-- **The decoder.** -/
 def program : Stmt := steps.sandbox 64 43 44
@@ -369,6 +400,7 @@ structure Model where
   order : Nat
   further : Nat
   parallel : Bool
+  kind : Nat := 0
 
 /-- Where each of some lists of these lengths starts, and where the last one ends. -/
 def heads (at_ : Nat) : List Nat → List Nat
@@ -400,14 +432,14 @@ def Model.tables (M : Model) : List Nat :=
   let header := [D, N, S, max M.order 1, M.further, M.parallel.toNat, (near.filter (· ≠ [])).length, (D + 31) / 32,
     place 0, place 1, place 2, place 3, place 4, place 5, place 6, place 7, place 8, place 34, place 10, place 11, place 12, place 13,
     place 14, entries + 3 * N + 2 * D] ++ ((List.range 19).map fun k => place (15 + k)) ++ [IR.size - 1, place 34 + (D + 31) / 32]
-  header ++ List.replicate (64 - header.length) 0 ++ heads 0 (near.map (·.length)) ++ near.flatten ++
+  header ++ List.replicate (62 - header.length) 0 ++ [M.kind, M.order] ++ heads 0 (near.map (·.length)) ++ near.flatten ++
     heads 0 (M.columns.map (·.checks.length)) ++ M.columns.flatMap (·.checks) ++ M.columns.map (·.prior) ++ M.columns.map (·.limit) ++
     M.columns.map (·.weight) ++ M.columns.map (·.flips) ++
     (M.starts.zipIdx.flatMap fun s => [s.1.iterations, s.1.scale, s.1.short, place 9 + s.2 * D]) ++ M.starts.flatMap (·.order) ++
     (List.range 32).map placeOf ++ List.replicate (place 34 - place 11) 0
 
 /-- **The decoder BP+OSD**: `M.loaded.decoder s` is its answer for the syndrome `s`.  It has none for a syndrome that no errors explain, or
-after `2^32 - 1` turns. -/
+after `2^32 - 1` turns, and belief propagation alone has none if it finds no solution. -/
 def Model.loaded (M : Model) : Tabled := ⟨steps, 64, 43, 44, M.tables, M.checks⟩
 
 /-- The code does not depend on the errors.  So `Tabled.runs` holds for every circuit: the machine code is the decoder. -/

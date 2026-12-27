@@ -8,14 +8,13 @@ its value from before. This is "gauge fixing": it gives more and smaller detecto
 
 The layers overlap in time: in the middle of the experiment every data qubit has a CX gate in every
 step. So this script writes the steps itself. Only the X triangles are decoded, and a failure is a Z
-error of any of the two logical qubits. The paper does not say how an experiment begins and ends.
-Here the preparation and the last measurement of the data qubits have no noise.
+error of any of the two logical qubits.
 """
 
 from pathlib import Path
 
 import stim
-from compare import Item, Ours, Study
+from compare import Choice, Item, Ours, Study
 
 from scalerqec import CustomNoiseModel, threshold
 
@@ -151,6 +150,13 @@ study = Study(
     title="Subsystem codes with high thresholds by gauge fixing and reduced qubit overhead",
     authors="O. Higgott, N. P. Breuckmann",
     journal="Phys. Rev. X 11, 031039 (2021)",
+    choices=[
+        Choice(
+            "The preparation and the last measurement of the data qubits have no noise.",
+            "The paper does not say how an experiment begins and ends. We have no numbers for another way.",
+            looked=None,
+        )
+    ],
     items=[
         Item(
             "Small toric codes, many copies", build=repeated, decoder="pymatching", convert=any_of

@@ -22,7 +22,7 @@ import stim
 from . import _engine
 from .decoding import Decoder, error_model_circuit
 from .logical import Program
-from .postselection import listed
+from .postselection import listed, renumbered
 from .rare.experiment import Experiment
 from .sampling import circuit_text, for_stim
 
@@ -73,7 +73,8 @@ def experiment(
             qLDPC codes.
         postselect: What discards a shot, one of these or a list: the number of a detector (in a
             list), if it fires; the tag of some detectors, such as "flag", if any of them fires;
-            "detectors" for all of them; the name of an observable, such as "L2", if the decoder
+            "detectors" for all of them (but those with the tag "herald", which only report an
+            error); the name of an observable, such as "L2", if the decoder
             predicts it wrongly; a function of the detection events (bool array shots x detectors)
             that returns one bool for every shot, if it is True; or a condition of
             `scalerqec.postselection`, such as more_than(1, "flag") or gap_below(10), if the decoder
@@ -138,7 +139,10 @@ def experiment(
     else:
         said = "the noise in the circuit"
         if isinstance(source, stim.Circuit):
-            source, said = _with_noise(source, p, noise)
+            plain = source
+            source, said = _with_noise(plain, p, noise)
+            if source.num_detectors != plain.num_detectors:  # the noise reports some of its errors
+                postselect = renumbered(postselect, str(plain), str(source))
         text = circuit_text(source)
         try:
             info = _engine.circuit_info(text)
@@ -237,7 +241,9 @@ def _trial(source: Any, options: dict[str, Any]) -> Trial | None:
         raise TypeError(_unknown(min(unknown)))
     trial = source if isinstance(source, logicalq.Trial) else source.trial()
     if options.get("unproved"):
-        trial = logicalq.Trial(trial.program, trial.repeat, trial.observables, True)
+        trial = logicalq.Trial(
+            trial.program, trial.repeat, trial.observables, True, trial.detectors
+        )
     return trial
 
 

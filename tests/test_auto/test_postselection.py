@@ -21,7 +21,16 @@ from scalerqec import BpOsd, Program, SD6NoiseModel, codes, leakage, logical_err
 from scalerqec.auto import experiment
 from scalerqec.confidence import DECIBEL, Gap
 from scalerqec.decoding import Decoder, SeparateXZ
-from scalerqec.postselection import Discard, detectors_with, gap_below, listed, more_than, resolved
+from scalerqec.postselection import (
+    Discard,
+    detectors_with,
+    gap_below,
+    listed,
+    more_than,
+    only_reports,
+    renumbered,
+    resolved,
+)
 from scalerqec.rare import (
     Exact,
     Experiment,
@@ -813,3 +822,106 @@ def test_a_slow_decoder_does_not_break_the_time_limit():
     with pytest.raises(TooLittleTime, match="the exact method needs about"):
         logical_error_rate(circuit, decoder=Slow(), postselect=range(8), seconds=1, method="exact")
     assert time.process_time() - start < 4
+
+
+# A lost atom that is noticed: its report is a detector, but no check is violated
+LOST = """R 0 1
+HERALDED_ERASE(0.1) 0
+DETECTOR[herald] rec[-1]
+X_ERROR(0.1) 1
+M 0 1
+DETECTOR rec[-1]
+OBSERVABLE_INCLUDE(0) rec[-2]"""
+
+
+def test_the_report_of_an_error_discards_nothing():
+    """0.9 of the shots have a quiet check, and 0.81 no report. A lost qubit is flipped in half of the shots."""
+    for entries, kept, ler, reports in (
+        ("detectors", 0.9, 0.05, True),
+        (more_than(0), 0.9, 0.05, True),
+        (["detectors", "herald"], 0.81, 0, False),
+        ("herald", 0.9, 0, False),
+        ([1], 0.9, 0.05, True),
+        ([1, 0], 0.81, 0, False),
+        (more_than(0, "herald"), 0.9, 0, False),
+        (Discard(lambda events: events.any(axis=1)), 0.81, 0, False),  # it sees all of them
+    ):
+        answer = logical_error_rate(LOST, postselect=entries, seconds=5)
+        assert answer.kept == pytest.approx(kept) and answer.ler == pytest.approx(ler)
+        said = "(1 detector that is only a report does not count), which keeps" in str(answer)
+        assert said == reports == (answer.details.get("reports") == 1)
+
+
+def test_reports_are_found_by_their_tag():
+    loop = "REPEAT 3 {\nDETECTOR[herald] rec[-1]\nDETECTOR[flag] rec[-2]\nDETECTOR[lost herald] rec[-2]\n}\nDETECTOR[heralds] rec[-1]"
+    assert detectors_with(loop, "detectors") == [1, 4, 7, 9]
+    assert detectors_with(loop, "herald") == [0, 2, 3, 5, 6, 8]
+    assert only_reports([1, 4, 7, 9], loop) == 6 and only_reports([1, 4, 7], loop) == 0
+    assert only_reports(["L0"], loop) == only_reports(["L0"], "DETECTOR[herald] rec[-1]") == 0
+    assert str(more_than(1)) == "more than 1 of the detectors"
+
+
+class Reports:
+    """A noise model that reports its errors: every reset can lose the qubit."""
+
+    def __init__(self, tag="herald"):
+        self.tag = tag
+
+    def apply(self, circuit):
+        noisy = stim.Circuit()
+        for line in circuit:
+            if isinstance(line, stim.CircuitRepeatBlock):
+                noisy.append(
+                    stim.CircuitRepeatBlock(line.repeat_count, self.apply(line.body_copy()))
+                )
+                continue
+            noisy.append(line)
+            if line.name == "R":
+                for target in line.targets_copy():
+                    noisy.append("HERALDED_ERASE", [target], 0.05)
+                    noisy.append("DETECTOR", [stim.target_rec(-1)], tag=self.tag)
+        return noisy
+
+
+def test_a_noise_model_that_reports_its_errors():
+    """The numbers of detectors and what a function sees are those of the circuit without the noise."""
+    plain = "R 0 1\nREPEAT 2 {\nR 2\nCX 0 2 1 2\nM 2\nDETECTOR rec[-1]\n}\nM 0 1\nDETECTOR[last] rec[-1] rec[-2]\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    seen = []
+
+    def last(events):
+        seen.append(events.shape[1])
+        return events[:, 2]
+
+    def ask(postselect):
+        return experiment(plain, noise=Reports(), postselect=postselect)
+
+    assert ask([2, 0]).postselect == (6, 3)
+    assert ask("detectors").postselect == (3, 5, 6) and ask("herald").postselect == (0, 1, 2, 4)
+    assert ask("last").postselect == (6,)
+    assert ask(more_than(0, [0, 1])).postselect[0].detectors == (3, 5)
+    kept = {logical_error_rate(ask(x), method="exact").kept for x in ([2], last, "last")}
+    assert max(kept) == pytest.approx(min(kept)) and set(seen) == {3}
+    assert "4 detectors that are only reports do not count" in str(
+        logical_error_rate(plain, noise=Reports(), postselect="detectors", seconds=5)
+    )
+    assert renumbered((gap_below(3), "L0"), plain, plain)[1] == "L0"
+    with pytest.raises(ValueError, match="names the detector 3, which does not exist or is only"):
+        ask([3])
+    with pytest.raises(ValueError, match="adds detectors without the tag 'herald'"):
+        experiment(plain, noise=Reports("lost"), postselect=[0])
+
+
+def test_reports_in_programs_and_circuits_with_t():
+    p = Program()
+    p.measure(p.block(codes.surface_code(3), "0"), "Z")
+    p.postselect("detectors")
+    size = p.circuit().num_detectors
+    e = experiment(p, noise=Reports())
+    assert len(e.postselect) == size < e.model.num_detectors
+    assert set(e.postselect) == set(detectors_with(e.text, "detectors"))
+    turned = LOST.replace("X_ERROR", "S_DAG 1\nT 1\nT 1\nX_ERROR")
+    answer = logical_error_rate(turned, postselect="detectors", seconds=5, method="monte_carlo")
+    assert covers(answer.kept, 0.9) and covers(answer, 0.05)
+    # what a report says of an error is of use to a decoder, but not behind a T gate
+    for text, decoder in ((turned, "NothingToDecode"), (LOST, "PyMatching")):
+        assert leakage.experiment(text, postselect="detectors").decoder.name == decoder

@@ -13,6 +13,7 @@ from scalerqec.logicalq import Program, Surface, X, Z, _proof, code, noise, prog
 from scalerqec.logicalq._algebra import ANY, Is, Word
 from scalerqec.logicalq._by_hand import looks
 from scalerqec.logicalq._lean import RULES
+from scalerqec.logicalq._meaning import Tools
 from scalerqec.logicalq._proof import implies, same
 
 from . import given
@@ -65,6 +66,34 @@ def test_the_same_for_random_programs():
         if not q.proof.gap:
             assert q.prove(q.proof.text).lean == q.proof.lean
             same_ += 1
+
+
+def test_a_derivation_looks_only_at_lines_that_matter():
+    """It jumps to the last line that has the same qubits or results. The lines are those of a look at every single one."""
+    rng, jumped = np.random.default_rng(5), 0
+    for _ in range(300):
+        text, bits = Random(rng).program(int(rng.integers(4, 12)))
+        made = program(text).cases[0]
+        x, z = (int(v) for v in rng.integers(0, 4, 2))
+        wanted = Is(
+            Word((x & z).bit_count(), x, z),
+            sum(1 << i for i in range(len(bits)) if rng.random() < 0.3),
+        )
+        jumps, walks = (
+            _proof._tried(made, Word(), wanted, Tools(made.words, given=given), ())
+            for given in (
+                {},
+                {-1: ANY},
+            )  # nobody has written something about these lines, but this could be
+        )
+        assert jumps == walks and len(jumps.steps) == len(made.rows)
+        assert [s.row for s in jumps.steps] == list(made.rows)
+        assert (
+            jumps.steps[-1] == jumps.steps[len(made.rows) - 1]
+            and jumps.steps[1:3] == tuple(jumps.steps)[1:3]
+        )
+        jumped += len(jumps.steps.kept) < len(made.rows)
+    assert jumped > 100
 
 
 @pytest.mark.usefixtures("without_lean")

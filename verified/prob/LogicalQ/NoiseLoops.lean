@@ -17,10 +17,12 @@ def Source.later (k : ℕ) : Source → Source
   | fault gap qs most outcomes => fault (gap.later k) qs most outcomes
   | wrong line group p => wrong (line + k) group p
   | pair gap qs line group p => pair (gap.later k) qs (line + k) group p
+  | erased gap qs p outcomes => erased (gap.later k) qs p outcomes
 def Bit.later (k : ℕ) : Bit → Bit
   | x gap q => x (gap.later k) q
   | z gap q => z (gap.later k) q
   | result line group => result (line + k) group
+  | report gap q => report (gap.later k) q
 def Placed.later (k : ℕ) (s : Placed) : Placed := ⟨s.site, s.before.later k, s.after.later k, s.result.later k⟩
 
 theorem Instruction.sources_later (k : ℕ) (gap : Gap) (what : Instruction) (groups : List (List ℕ)) :
@@ -47,6 +49,9 @@ theorem sources_later (k : ℕ) (c : List Noisy) (i : ℕ) : sources c (i + k) =
     | uniform p g groups =>
       have e : i + k + 1 = i + 1 + k := by omega
       simp only [sources, List.map_append, ← ih, e, List.map_map]
+      rfl
+    | erase p parts others groups heralds =>
+      simp only [sources, List.map_append, ← ih, List.map_map]
       rfl
 
 theorem Line.placed_later (k : ℕ) (l : Line) (i : ℕ) : l.placed (i + k) = (l.placed i).map (·.later k) := by
@@ -161,6 +166,71 @@ theorem sources_append (a b : List Noisy) (i : ℕ) : sources (a ++ b) i = sourc
     have e : i + ((clean a).length + 1) = i + 1 + (clean a).length := by omega
     cases l <;> simp only [List.cons_append, sources, clean, ih, List.length_cons, List.append_assoc, e]
 
+/-- A report is not later than its step. -/
+theorem report_le {c : List Noisy} {i : ℕ} {x : Gap × ℕ} (h : x ∈ (sources c i).filterMap Source.report) : x.1.line ≤ i + (clean c).length := by
+  have no : ∀ {l : List Source}, (∀ s ∈ l, s.report = none) → x ∉ l.filterMap Source.report := fun hl hx => by
+    obtain ⟨s, hs, h1⟩ := List.mem_filterMap.1 hx
+    rw [hl s hs] at h1; cases h1
+  have fault : ∀ (gap : Gap) (what : Instruction) groups, ∀ s ∈ what.sources gap groups, s.report = none := fun gap what groups s hs => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.1 hs; rfl
+  induction c generalizing i with
+  | nil => simp [sources] at h
+  | cons l c ih =>
+    cases l with
+    | line l => have := ih h; simp only [clean, List.length_cons]; omega
+    | noise what groups =>
+      rw [sources, List.filterMap_append] at h
+      exact ih ((List.mem_append.1 h).resolve_left (no (fault _ _ _)))
+    | reads p g groups inside =>
+      rw [sources, List.filterMap_append, List.filterMap_append] at h
+      have := ih ((List.mem_append.1 h).resolve_left fun h => (List.mem_append.1 h).elim
+        (no fun s hs => by
+          obtain ⟨_, _, hs⟩ := List.mem_flatMap.1 hs
+          obtain ⟨_, _, rfl⟩ := List.mem_map.1 hs; rfl)
+        (no fun s hs => by
+          obtain ⟨x, _, hs⟩ := List.mem_flatMap.1 hs
+          exact fault _ _ _ s hs))
+      simp only [clean, List.length_cons]; omega
+    | uniform p g groups =>
+      rw [sources, List.filterMap_append] at h
+      have := ih ((List.mem_append.1 h).resolve_left (no fun s hs => by obtain ⟨_, _, rfl⟩ := List.mem_map.1 hs; rfl))
+      simp only [clean, List.length_cons]; omega
+    | erase p parts others groups heralds =>
+      rw [sources, List.filterMap_append] at h
+      rcases List.mem_append.1 h with h | h
+      · obtain ⟨s, hs, h1⟩ := List.mem_filterMap.1 h
+        obtain ⟨_, _, rfl⟩ := List.mem_map.1 hs
+        cases h1
+        exact Nat.le_add_right _ _
+      · exact ih h
+
+/-- Reports of different steps are different. -/
+theorem reported_append {a b : List Noisy} (h : Reported (a ++ [.line .tick])) (h' : Reported b) : Reported (a ++ .line .tick :: b) := by
+  have e : a ++ .line .tick :: b = (a ++ [.line .tick]) ++ b := by simp
+  have e1 : clean (a ++ [Noisy.line .tick]) = clean a ++ [.tick] := clean_append ..
+  refine ⟨fun l hl => ?_, ?_⟩
+  · rw [e] at hl
+    exact (List.mem_append.1 hl).elim (h.1 l) (h'.1 l)
+  · have later : (sources b (0 + (clean (a ++ [Noisy.line .tick])).length)).filterMap Source.report =
+        ((sources b).filterMap Source.report).map fun x => (x.1.later (clean (a ++ [Noisy.line .tick])).length, x.2) := by
+      rw [sources_later, List.filterMap_map, List.map_filterMap]
+      congr 1
+      funext s
+      cases s <;> rfl
+    rw [e, sources_append, List.filterMap_append, later]
+    refine List.Nodup.append h.2 (h'.2.map fun x y h => ?_) fun x hx hy => ?_
+    · obtain ⟨⟨l, i⟩, q⟩ := x
+      obtain ⟨⟨l', i'⟩, q'⟩ := y
+      simp only [Gap.later, Prod.mk.injEq, Gap.mk.injEq] at h ⊢
+      exact ⟨⟨by omega, h.1.2⟩, h.2⟩
+    · obtain ⟨y, _, rfl⟩ := List.mem_map.1 hy
+      have h1 : sources (a ++ [Noisy.line .tick]) = sources a := by rw [sources_append]; simp [sources]
+      rw [h1] at hx
+      have := report_le hx
+      rw [e1] at this
+      simp only [Gap.later, List.length_append, List.length_singleton] at this
+      omega
+
 theorem placed_append (resting : List ℕ) (a b step : List Line) (i : ℕ) :
     placed resting (a ++ .tick :: b) step i = placed resting (a ++ [.tick]) step i ++ placed resting b [] (i + (a.length + 1)) := by
   induction a generalizing step i with
@@ -178,7 +248,8 @@ theorem Model.fits_append {M : Model} {D : Data} {resting : List ℕ} {a b : Lis
   rw [Bool.and_eq_true] at h h' ⊢
   obtain ⟨h1, h2⟩ := h
   obtain ⟨h3, h4⟩ := h'
-  refine ⟨by rw [e, clean_append, List.all_append, h1, h3]; rfl, ?_⟩
+  rw [Bool.and_eq_true] at h1 h3 ⊢
+  refine ⟨⟨by rw [e, clean_append, List.all_append, h1.1, h3.1]; rfl, decide_eq_true (reported_append (of_decide_eq_true h1.2) (of_decide_eq_true h3.2))⟩, ?_⟩
   split at h2
   · rename_i x hx
     split at h4

@@ -6,6 +6,7 @@ results and says how to read the verdicts.
 
     python reproductions/run.py                                   # all papers
     python reproductions/run.py 2204.13834 --seconds 30           # one paper
+    python reproductions/papers.py --show                         # all papers as pages with plots, in the browser
 
 ## How to add a paper
 
@@ -32,15 +33,39 @@ results and says how to read the verdicts.
 
 6. Write the page with `python reproductions/run.py --report`.
 
-## A paper as claims
+## The page of a paper
 
 `claims.py` shows a paper as [claims](../docs/claims.md). Every published number is one, with its source and its error, and gets one of the
-words CONFIRMED, REFUTED and OPEN. The first paper with this is 2208.05601.
+words CONFIRMED, REFUTED and OPEN. Every study has such a page without more work: its numbers and the results of `run.py` become
+claims by themselves.
 
-    python reproductions/claims.py 2208.05601                # the page, with what was measured so far
+    python reproductions/claims.py 2204.13834                    # as a text
+    python reproductions/claims.py 2204.13834 --show             # a page with plots, in the browser
+    python reproductions/claims.py 2204.13834 --save page.html   # the same as a file; also .json and .txt
+    python reproductions/papers.py --save folder                 # the pages of all papers, and one over all of them
+
+The page has the published curves with our points, and every number, ours divided by the published one, with both errors. A row opens
+to its program, its decoder, the shots, the seed and the time. It is one file, which needs no network. In Python and in notebooks it is
+`Paper(study).show()`.
+
+A single number gets its word alone, with its error and ours: often it is OPEN, because one of them is not exact enough. All numbers of a
+curve or a table together get a word, too, by the rules of [compare.py](compare.py). This is the sharper test.
+
+## A paper as claims
+
+A paper can say more about itself: what it leaves open, what the other choices give, and what does not agree. The first paper with this
+is 2208.05601.
+
     python reproductions/claims.py 2208.05601 --seconds 300  # measure what is missing, for so long each
+    python reproductions/claims.py 2208.05601 --program "Shor d = 3"  # one program, with its noise and its source
 
-The script of the paper defines `paper = Paper(...)` for it: the tests with their claims, what the paper leaves open, and what the other
-choice gives. Here a number that does not agree stays on the page, as REFUTED, and `differs` says what is known about the reason.
+The script of the paper defines `paper = Paper(study, ...)` for it:
+
+- Its `tests` have the published numbers as claims. A number that does not agree stays on the page, as REFUTED, and `differs` says what
+  is known about the reason.
+- Each `Choice` is something that the paper leaves open. If you chose after a look at the published numbers, say `looked=True`: the page
+  tells it at the top, with the numbers that depend on it (`about`).
+- Give such a choice `tests` with the same names and claims, but with the other way. They are measured, too, and a number that is
+  CONFIRMED only with your choice gets the mark `*`.
 
 Authors' files stay out of the repository. The numbers in `published/` are cited facts.

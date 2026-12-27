@@ -314,6 +314,35 @@ theorem Hit.invalid_right {h : Hit} (hi : h.invalid E = true) : ¬h.Valid E.valu
 def anyExact (W : Exact) (qs : List ℕ) (hs : List Hit) : Option ℚ :=
   (hs.mapM fun h : Hit => (h.some.exact (W.bind h.names qs)).map fun x => (1 - x) ^ h.times qs.length).map fun l => 1 - l.prod
 
+/-- The probability that something happens, and that nobody gets a report. -/
+def silentExact (W : Exact) (qs : List ℕ) (hs : List Hit) : Option ℚ :=
+  (hs.mapM fun h : Hit => (h.loud.exact (W.bind h.names qs)).bind fun x => (h.some.exact (W.bind h.names qs)).map fun y =>
+    ((1 - x) ^ h.times qs.length, (1 - y) ^ h.times qs.length)).map fun l => (l.map (·.1)).prod - (l.map (·.2)).prod
+
+theorem silentExact_right {W : Exact} {qs : List ℕ} {hs : List Hit} {x : ℚ} (h : silentExact W qs hs = some x) (size : ℕ) (more : Bool) (known : Known) :
+    (⟨size, more, known, hs⟩ : Numbers).silent W.values qs = x := by
+  unfold silentExact at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨l, h1, rfl⟩ := h
+  have h2 := Model.mapM_right h1
+  unfold Numbers.silent
+  suffices (hs.map fun h => (1 - h.loud.at (W.values.bind h.names qs)) ^ h.times qs.length).prod = (((l.map (·.1)).prod : ℚ) : ℝ) ∧
+      (hs.map fun h => (1 - h.some.at (W.values.bind h.names qs)) ^ h.times qs.length).prod = (((l.map (·.2)).prod : ℚ) : ℝ) by
+    dsimp only; rw [this.1, this.2, Rat.cast_sub]
+  clear h1
+  induction hs generalizing l with
+  | nil => cases l <;> simp_all
+  | cons h hs ih =>
+    cases l with
+    | nil => simp at h2
+    | cons y l =>
+      simp only [List.map_cons, List.cons.injEq, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h2
+      obtain ⟨⟨u, h3, v, h4, rfl⟩, h5⟩ := h2
+      obtain ⟨h6, h7⟩ := ih l h5
+      constructor
+      · rw [List.map_cons, List.prod_cons, h6, ← Exact.values_bind, h.loud.exact_right h3, List.map_cons, List.prod_cons]; push_cast; rfl
+      · rw [List.map_cons, List.prod_cons, h7, ← Exact.values_bind, h.some.exact_right h4, List.map_cons, List.prod_cons]; push_cast; rfl
+
 theorem anyExact_right {W : Exact} {qs : List ℕ} {hs : List Hit} {x : ℚ} (h : anyExact W qs hs = some x) (size : ℕ) (more : Bool) (known : Known) :
     (⟨size, more, known, hs⟩ : Numbers).any W.values qs = x := by
   unfold anyExact at h
@@ -341,11 +370,15 @@ variable {M : Model}
 
 /-- Is something wrong at a place with these channels? -/
 def bad (M : Model) (E W : Exact) (qs : List ℕ) (hs : List Hit) : Bool :=
-  hs.any (fun h => h.invalid (W.bind h.names qs)) || match anyExact W qs hs with
+  hs.any (fun h => h.invalid (W.bind h.names qs)) || (match anyExact W qs hs with
     | none => false
     | some x => M.promises.any fun
       | .each e => match e.exact (E.let_ "w" qs.length) with | some y => y < x | none => false
       | .ideal zero => zero.all (fun y => E.number y = 0) && x ≠ 0
+      | _ => false) || match silentExact W qs hs with
+    | none => false
+    | some x => M.promises.any fun
+      | .unreported e => match e.exact (E.let_ "w" qs.length) with | some y => y < x | none => false
       | _ => false
 
 /-- **Does this example show that a promise is wrong?**  The values have to be in the range, and the model has to accept the circuit. -/
@@ -377,7 +410,10 @@ theorem wrong_right {resting : List ℕ} {c : List Line} (h : M.wrong E resting 
   obtain ⟨_, hds⟩ := siteExact_right hW hds
   obtain ⟨hv, hp⟩ := hM E.values hV resting c hA
   have hw := any_found hA hs
+  have hr := silent_found hA hs
+  have hv' : ∀ i : Fin (sites resting c).length, ∀ d ∈ M.choices E.values (sites resting c)[i], d.Valid := fun i => hv _ (List.getElem_mem i.2)
   unfold bad at h2
+  rcases (Bool.or_eq_true _ _).mp h2 with h2 | h2
   rcases (Bool.or_eq_true _ _).mp h2 with h2 | h2
   · obtain ⟨h, hh, h3⟩ := List.any_eq_true.1 h2
     obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hh
@@ -397,7 +433,6 @@ theorem wrong_right {resting : List ℕ} {c : List Line} (h : M.wrong E resting 
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hs
     obtain ⟨p, hp', h4⟩ := List.any_eq_true.1 h2
     have h5 := hp p hp'
-    have hv' : ∀ i : Fin (sites resting c).length, ∀ d ∈ M.choices E.values (sites resting c)[i], d.Valid := fun i => hv _ (List.getElem_mem i.2)
     split at h4
     · rename_i e
       split at h4
@@ -417,6 +452,28 @@ theorem wrong_right {resting : List ℕ} {c : List Line} (h : M.wrong E resting 
       have h7 : any (M.choices E.values (sites resting c)[i]) = 0 := h6
       rw [h3] at h7
       exact h4.2 (by exact_mod_cast h7)
+    · cases h4
+  · split at h2
+    · cases h2
+    rename_i x hx
+    have h3 : silent (M.choices E.values s) = x := by
+      rw [hr, hW]; unfold found; rw [hds]; exact silentExact_right hx _ _ _
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hs
+    obtain ⟨p, hp', h4⟩ := List.any_eq_true.1 h2
+    have h5 := hp p hp'
+    split at h4
+    · rename_i e
+      split at h4
+      · rename_i y hy
+        have h7 : (y : ℝ) < x := by exact_mod_cast of_decide_eq_true h4
+        have h8 := e.exact_right hy
+        rw [Exact.values_let] at h8
+        push_cast at h8
+        have h9 : silent (M.choices E.values (sites resting c)[i]) ≤ e.at (E.values.let_ "w" ((sites resting c)[i].qubits.length : ℕ)) :=
+          (unreported_iff hv' fun w => e.at (E.values.let_ "w" w)).1 h5 ⟨i, hi⟩
+        rw [h3, h8] at h9
+        linarith
+      · cases h4
     · cases h4
 end Model
 end LogicalQ.Noise

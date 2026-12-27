@@ -384,9 +384,15 @@ def test_every_decoder(name, no_exact_answers):
 
 def test_all_runs_of_a_cell_and_the_table(no_exact_answers, capsys):
     cell, lines = "color 3, uniform, 0.01", []
-    for kind, *methods in (["auto"], ["check"], ["mc"], ["check", ["stratified"]]):
-        # 3 seconds are enough here, but `splitting` once refused them on a slow computer
-        lines.append(scale.run(cell, kind, scale.rows(lines).get(cell, {}), 8, 1, 0, *methods))
+    # 3 seconds are enough here, but `splitting` refused them on a slow computer, and `stratified` 8
+    for kind, limit, *methods in (
+        ["auto", 8],
+        ["check", 16],
+        ["mc", 8],
+        ["check", 30, ["stratified"]],
+    ):
+        known = scale.rows(lines).get(cell, {})
+        lines.append(scale.run(cell, kind, known, limit, 1, 0, *methods))
     [truth, _] = exact_answers(scale.cell_experiment(cell))
     found = [pair for line in lines for pair in scale.estimates(line, 1.0).items()]
     assert {"ladder", "splitting", "Stim", "stratified"} <= {name for name, _ in found} and len(

@@ -18,6 +18,7 @@ import json
 import sys
 import time
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,10 @@ def studies() -> dict[str, Path]:
 
 def load(paper: str) -> Study:
     path = studies()[paper]
+    known = sys.modules.get(path.stem)
+    if known and getattr(known, "__file__", None) == str(path):
+        study: Study = known.study  # some scripts use others, and there must not be two of one
+        return study
     spec = importlib.util.spec_from_file_location(path.stem, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[path.stem] = module  # so that worker processes find its classes
@@ -94,32 +99,40 @@ def measure(
         "seed": seed,
         **item.options,
     }
-    answer = logical_error_rate(call(item.build, **known), decoder=decoder, **options)
+    made, noise = item.experiment(known)
+    answer = logical_error_rate(made, noise=noise, decoder=decoder, **options)
     values = answer.ler, answer.low, answer.high
     if item.convert is not None:
         values = tuple(call(item.convert, x, **known) for x in values)
     return Ours(*map(float, values), answer.method, time.perf_counter() - start)
 
 
-def _file(study: Study) -> Path:
+def results_of(study: Study) -> Path:
+    """The file with the results of a study."""
     return HERE / "results" / f"{name_of(study.paper)}.jsonl"
 
 
-def results(study: Study, item: Item) -> list[tuple[dict[str, Any], Ours]]:
-    """The labels and the results of the points that were measured.
-
-    A later line replaces an earlier one of the same point.
-    """
-    lines = _file(study).read_text(encoding="utf-8").splitlines() if _file(study).exists() else []
-    found = {}
-    for line in lines:
-        x = json.loads(line)
-        if x["item"] == item.name:
-            found[json.dumps(x["labels"], sort_keys=True)] = x["labels"], Ours(**x["ours"])
+def lines(study: Study, item: Item) -> list[dict[str, Any]]:
+    """The results of an item. A later line replaces an earlier one of the same point."""
+    all_ = (
+        results_of(study).read_text(encoding="utf-8").splitlines()
+        if results_of(study).exists()
+        else []
+    )
+    found = {
+        json.dumps(x["labels"], sort_keys=True): x
+        for x in map(json.loads, all_)
+        if x["item"] == item.name
+    }
     return list(found.values())
 
 
-def save(study: Study, item: Item, point: dict[str, Any], ours: Ours) -> None:
+def results(study: Study, item: Item) -> list[tuple[dict[str, Any], Ours]]:
+    """The labels and the results of the points that were measured."""
+    return [(x["labels"], Ours(**x["ours"])) for x in lines(study, item)]
+
+
+def save(study: Study, item: Item, point: dict[str, Any], ours: Ours, seed: int = 0) -> None:
     """Add a line. Several processes may do so at the same time."""
     versions = {
         name: metadata.version(name)
@@ -131,8 +144,10 @@ def save(study: Study, item: Item, point: dict[str, Any], ours: Ours) -> None:
         "labels": labels(point),
         "ours": {**asdict(ours), "seconds": round(ours.seconds, 1)},
         "versions": versions,
+        "seed": seed,
+        "when": f"{datetime.now():%Y-%m-%d %H:%M}",
     }
-    with open(_file(study), "a", encoding="utf-8", newline="\n") as file:
+    with open(results_of(study), "a", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps(line) + "\n")
 
 
@@ -224,6 +239,7 @@ def main() -> None:
                             workers=options.workers,
                             seed=options.seed,
                         ),
+                        options.seed,
                     )
             show(study, item)
     return None

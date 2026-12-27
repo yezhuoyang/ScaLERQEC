@@ -2,10 +2,10 @@
  "lean": "v4.33.1",
  "day": "2026-12-27",
  "proved": {
-  "36c4977543da80ce3bab9638": "40e68c3766bf20fb",
-  "5379273d4aa68ef8b8b3968a": "9ec0f646afc4ce66",
-  "8233937bd0be9e5d7f61b9ca": "40e68c3766bf20fb",
-  "b15a461b64fd562191902551": "40e68c3766bf20fb",
-  "cedba4747132ef8f215ff83c": "40e68c3766bf20fb"
+  "5379273d4aa68ef8b8b3968a": "71965536a4804852",
+  "8233937bd0be9e5d7f61b9ca": "cc2fad649e31e3a4",
+  "9fa0bc48ea1ba46deabd662d": "cc2fad649e31e3a4",
+  "b15a461b64fd562191902551": "cc2fad649e31e3a4",
+  "cedba4747132ef8f215ff83c": "cc2fad649e31e3a4"
  }
 }

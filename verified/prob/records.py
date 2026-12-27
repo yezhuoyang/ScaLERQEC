@@ -1,8 +1,8 @@
 """Asks Lean about the programs in the documentation, the published noise models and small codes of the library, and writes the answers into the package,
 for people who do not have Lean. Then it writes what these programs print into the pages of the documentation.
 
-    python verified/prob/records.py        after `lake build LogicalQ`; about 20 seconds for every text that is new,
-                                           or that imports a file that has changed
+    python verified/prob/records.py        after `lake build LogicalQ`; a few minutes if a file has changed that all of
+                                           the texts import
 
 A test tells when this has to run again.
 """
@@ -16,6 +16,9 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+
+from scalerqec.language.lean import Answer, Library
+from scalerqec.logicalq._lean import RULES
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
@@ -39,24 +42,19 @@ def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
         yield block, printed.getvalue()
 
 
-def answers() -> dict[str, dict[str, str]]:
+def answers() -> dict[str, Answer | None]:
     """What Lean says about every text that the documentation and the library need."""
-    from scalerqec.language.lean import Answer, Library, fingerprint
+    ask, texts = Library.ask, {}
 
-    ask, found = Library.ask, {}
+    def later(self: Library, text: str, theorems: int, *, again: bool = False) -> Answer:
+        texts[text] = theorems
+        return Answer(True)  # so that nothing else is tried in its place
 
-    def asked(self: Library, text: str, theorems: int, *, again: bool = False) -> Answer | None:
-        answer = ask(self, text, theorems, again=again)
-        if not answer or not answer.good:
-            raise SystemExit(f"Lean does not accept\n{text}\n{answer and answer.text}")
-        found[fingerprint(text)] = {k: getattr(answer, k) for k in ("lean", "rules", "day")}
-        print(len(found), re.findall(r"/-[-!]\s*(.*)", text)[0], flush=True)
-        return answer
-
-    Library.ask = asked
+    Library.ask = later  # only collect them: Lean is faster if it gets all of them at once
     visit()
     Library.ask = ask
-    return found
+    print(len(texts), "texts", flush=True)
+    return dict(zip(texts, RULES.ask_all(list(texts.items())), strict=True))
 
 
 def visit() -> None:
@@ -96,15 +94,7 @@ def show() -> None:
 
 
 def main() -> None:
-    from scalerqec.logicalq._lean import RULES
-
-    found = answers()
-    whole = {k: max(a[k] for a in found.values()) for k in ("lean", "day")}
-    assert all(a["lean"] == whole["lean"] for a in found.values())
-    proved = {name: found[name]["rules"] for name in sorted(found)}
-    text = json.dumps({**whole, "proved": proved}, indent=1)
-    RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
-    print(len(found), "texts are proved")
+    RULES.write(RULES.records, answers())
     # the pages show what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}
     subprocess.run([sys.executable, __file__, "show"], env={**os.environ, **alone}, check=True)

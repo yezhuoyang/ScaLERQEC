@@ -34,10 +34,12 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from scipy import stats
+
+from scalerqec.logicalq import Trial
 
 HERE = Path(__file__).parent
 Z95 = 1.959964
@@ -64,11 +66,18 @@ class Item:
     Args:
         name: As in published/<paper>.json, where its points are.
         build: From the labels of a point to its noisy circuit, or to anything else that
-            `logical_error_rate` takes.
+            `logical_error_rate` takes, such as a program in LogicalQ between perfect measurements.
+        noise: From the labels of a point to its noise model, if `build` gives something without
+            noise. If both are texts in LogicalQ, their specifications say what the circuit and the
+            noise do.
         decoder: For `logical_error_rate`, or a function of the labels that returns one.
         convert: From the logical error rate per shot and the labels to the quantity of the paper.
         measure: Instead of `build`: a function of the labels that returns `Ours`, such as for a
             threshold.
+        of: With `measure`: the function that builds the experiment without noise, such as the memory
+            of which the threshold is measured.
+        counted: With `measure`: the function that builds the noisy circuit that is counted, or
+            several. If there are many, one of them is enough. See `circuits.py`.
         tolerance: The difference that is expected, relative to the value. It needs a reason.
         why: The reason for the tolerance, or for a difference that remains.
         options: More arguments for `logical_error_rate`.
@@ -78,9 +87,12 @@ class Item:
 
     name: str
     build: Callable[..., Any] | None = None
+    noise: Callable[..., Any] | None = None
     decoder: Any = None
     convert: Callable[..., float] | None = None
     measure: Callable[..., Ours] | None = None
+    of: Callable[..., Any] | None = None
+    counted: Callable[..., Any] | None = None
     tolerance: float = 0.0
     why: str = ""
     options: dict[str, Any] = field(default_factory=dict)
@@ -89,8 +101,48 @@ class Item:
     def __post_init__(self) -> None:
         if (self.build is None) == (self.measure is None):
             raise ValueError(f"{self.name}: give either build or measure")
+        if self.measure is None and (self.of is not None or self.counted is not None):
+            raise ValueError(f"{self.name}: `of` and `counted` are only for `measure`")
+        if self.noise is not None and self.build is None:
+            raise ValueError(f"{self.name}: only with build there is a noise model")
         if not 0 <= self.tolerance <= 0.25 or (self.tolerance and not self.why):
             raise ValueError(f"{self.name}: a tolerance is at most 0.25 and needs a reason")
+
+    def experiment(self, known: dict[str, Any]) -> tuple[Any, Any]:
+        """What is measured for the point with these labels, and its noise model or None."""
+        assert self.build is not None
+        return call(self.build, **known), None if self.noise is None else call(self.noise, **known)
+
+    def circuit(self, known: dict[str, Any]) -> Any:
+        """The noisy circuit for the point with these labels, or what `build` gives if it has no noise model."""
+        made, noise = self.experiment(known)
+        return made if noise is None else made.circuit(noise)
+
+
+class Choice(NamedTuple):
+    """Something that a paper leaves open.
+
+    Attributes:
+        what: What is done here.
+        other: What could be done instead. If no `tests` measure it, also what this gives.
+        looked: Whether it was chosen after a look at the published numbers. None if nobody has written it down.
+        about: Which numbers depend on it, such as "pseudothresholds".
+        tests: Tests of the paper with the other choice, with the same names and claims.
+    """
+
+    what: str
+    other: str
+    looked: bool | None = False
+    about: Sequence[str] = ()
+    tests: Sequence[Any] = ()
+
+
+# above the choices, for each value of `looked`
+LEFT_OPEN = {
+    False: "The paper leaves this open:",
+    True: "The paper leaves this open, and we chose after a look at its numbers:",
+    None: "The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers:",
+}
 
 
 @dataclass(frozen=True)
@@ -102,8 +154,20 @@ class Study:
     authors: str
     journal: str
     items: Sequence[Item]
-    notes: str = ""  # for the page in the documentation, also choices after a look at the numbers
+    notes: str = ""  # what else a reader has to know
     others: int = 0  # so many other comparisons with this paper do not agree so far
+    choices: Sequence[Choice] = ()  # what the paper leaves open
+    differs: str = ""  # what does not agree, and what is known about the reason
+    errors: str = ""  # which errors the published numbers have, if the intervals do not say it
+
+    @property
+    def said(self) -> str:
+        """The choices, the differences, the errors and the notes as one text."""
+        parts = []
+        for looked, title in LEFT_OPEN.items():
+            some = [f"{c.what} {c.other}" for c in self.choices if c.looked is looked]
+            parts += [title, *some] if some else []
+        return " ".join(x for x in (*parts, self.differs, self.errors, self.notes) if x)
 
     def published(self) -> dict[str, dict[str, Any]]:
         """The items of published/<paper>.json by name: {"source": ..., "points": [...]}."""
@@ -117,6 +181,26 @@ class Study:
                     f"{self.paper} has no published item {item.name!r}, only {list(items)}"
                 )
         return items
+
+
+WRITTEN = {
+    "program": "The rounds, their noise and what they promise are texts in LogicalQ.",
+    "noise": "The noise is a text in LogicalQ. The circuit is written with the Python interface.",
+    "python": "The circuit and its noise are written with the Python interface.",
+}
+
+
+def written(study: Study, item: Item) -> str:
+    """How an item is written: one of the keys of `WRITTEN`.
+
+    It is "program" if `build`, or `of`, says that it returns a `Trial`: a program in LogicalQ. The tests compare this with
+    what it returns.
+    """
+    from noises import PAPERS
+
+    if inspect.signature(item.build or item.of or written).return_annotation is Trial:
+        return "program"
+    return "noise" if study.paper in PAPERS else "python"
 
 
 def name_of(paper: str) -> str:
@@ -181,9 +265,10 @@ def deviation(point: dict[str, Any], ours: Ours) -> float:
         _log_error(point.get("low"), point.get("high"), point["value"]),
         point.get("reading") or 0.0,
     )
-    return (
-        math.log(ours.value / point["value"]) / error if ours.value > 0 and error > 0 else math.nan
-    )
+    if ours.value <= 0:
+        return math.nan
+    apart = math.log(ours.value / point["value"])
+    return apart / error if error > 0 else math.copysign(math.inf, apart) if apart else 0.0
 
 
 def _log_error(low: float | None, high: float | None, value: float) -> float:
@@ -235,7 +320,7 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
                     1e-9,
                 )
             )
-    z = z[np.isfinite(z)]
+    z = z[~np.isnan(z)]
     worst = float(z[abs(z).argmax()]) if len(z) else math.nan
     chance = float(stats.chi2.sf((z**2).sum(), len(z))) if len(z) else 0.0
     single = 1 - (1 - 2 * stats.norm.sf(abs(worst))) ** len(z) if len(z) else 0.0

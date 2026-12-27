@@ -184,6 +184,119 @@ theorem law_of_zero {cs : List Choice} (h : ∀ c ∈ cs, c.Valid) (h0 : ∀ c �
 /-- The probability that something happens, if these are the channels. -/
 noncomputable def any (cs : List Choice) : ℝ := 1 - (cs.map fun c => 1 - c.some).prod
 
+/-! ## Reports -/
+
+section Reports
+open Classical
+
+instance (e : Event) : Decidable (Quiet e) := by unfold Quiet; infer_instance
+
+theorem prob_add (P : PMF Event) (A : Set Event) : prob P A + prob P Aᶜ = 1 := by
+  have h : P.toOuterMeasure A + P.toOuterMeasure Aᶜ = 1 := by
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_add, ← P.tsum_coe]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ A <;> simp [hx]
+  have := congrArg ENNReal.toReal h
+  rwa [ENNReal.toReal_add (prob_ne_top _ _) (prob_ne_top _ _), ENNReal.toReal_one] at this
+
+/-- The probability that there is a report. -/
+noncomputable def Choice.loud (c : Choice) : ℝ := (c.outcomes.map fun o => if Quiet o.1 then 0 else o.2).sum
+
+theorem Choice.loud_nonneg {c : Choice} (h : c.Valid) : 0 ≤ c.loud :=
+  List.sum_nonneg fun x hx => by
+    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx
+    split_ifs; exacts [le_rfl, h.1 o ho]
+
+theorem quiet_nil : Quiet [] := fun a ha => by cases ha
+
+theorem Choice.loud_le_some {c : Choice} (h : c.Valid) : c.loud ≤ c.some :=
+  List.sum_le_sum fun o ho => by
+    by_cases h1 : o.1 = []
+    · simp [h1, quiet_nil]
+    · rw [if_neg h1]; split_ifs; exacts [h.1 o ho, le_rfl]
+
+theorem Choice.prob_quiet {c : Choice} (h : c.Valid) : prob c.law {e | Quiet e} = 1 - c.loud := by
+  have h1 : prob c.law {e | Quiet e}ᶜ = c.loud := by
+    have h0 : ∀ i ∈ Finset.univ, (0 : ℝ) ≤ if Quiet c.outcomes[(i : Fin c.outcomes.length)].1 then 0 else c.outcomes[i].2 := fun i _ => by
+      split_ifs; exacts [le_rfl, h.1 _ (List.getElem_mem _)]
+    have hs : ∑ i : Fin c.outcomes.length, (if Quiet c.outcomes[i].1 then 0 else c.outcomes[i].2) = c.loud :=
+      Fin.sum_univ_fun_getElem c.outcomes fun o => if Quiet o.1 then 0 else o.2
+    unfold prob
+    rw [law_of h, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_fintype, Fintype.sum_option, ← hs,
+      ← ENNReal.toReal_ofReal (Finset.sum_nonneg h0), ENNReal.ofReal_sum_of_nonneg h0]
+    congr 1
+    simp only [Set.indicator, PMF.ofFintype_apply]
+    simp only [Set.mem_preimage, Option.elim, Set.mem_compl_iff, Set.mem_setOf_eq, quiet_nil, not_true_eq_false, if_false, zero_add]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    by_cases hi : Quiet c.outcomes[(i : ℕ)].1 <;> simp [hi]
+  linarith [prob_add c.law {e | Quiet e}]
+
+theorem quiet_append {a b : Event} : Quiet (a ++ b) ↔ Quiet a ∧ Quiet b := by
+  simp only [Quiet, List.mem_append, or_imp, forall_and]
+
+/-- There is no report if none of the channels has one. -/
+theorem prob_quiet {cs : List Choice} (h : ∀ c ∈ cs, c.Valid) : prob (law cs) {e | Quiet e} = (cs.map fun c => 1 - c.loud).prod := by
+  induction cs with
+  | nil =>
+    unfold prob
+    rw [law, PMF.toOuterMeasure_pure_apply, if_pos (show [] ∈ {e | Quiet e} from quiet_nil)]
+    simp
+  | cons c cs ih =>
+    have h1 : (law (c :: cs)).toOuterMeasure {e | Quiet e} = c.law.toOuterMeasure {e | Quiet e} * (law cs).toOuterMeasure {e | Quiet e} := by
+      rw [law, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_right]
+      refine tsum_congr fun a => ?_
+      rw [PMF.toOuterMeasure_map_apply]
+      by_cases ha : Quiet a
+      · rw [Set.indicator_of_mem (by exact ha)]
+        congr 2
+        ext b
+        simp [quiet_append, ha]
+      · rw [Set.indicator_of_notMem (by exact ha), zero_mul]
+        have : (a ++ ·) ⁻¹' {e : Event | Quiet e} = ∅ := by
+          ext b
+          simp [quiet_append, ha]
+        rw [this]; simp
+    have h2 : prob (law (c :: cs)) {e | Quiet e} = prob c.law {e | Quiet e} * prob (law cs) {e | Quiet e} := by
+      unfold prob; rw [h1, ENNReal.toReal_mul]
+    rw [h2, Choice.prob_quiet (h c List.mem_cons_self), ih fun d hd => h d (List.mem_cons_of_mem c hd), List.map_cons, List.prod_cons]
+
+/-- The probability that something happens, and that nobody gets a report, if these are the channels. -/
+noncomputable def silent (cs : List Choice) : ℝ := (cs.map fun c => 1 - c.loud).prod - (cs.map fun c => 1 - c.some).prod
+
+theorem prob_silent {cs : List Choice} (h : ∀ c ∈ cs, c.Valid) : prob (law cs) {e | e ≠ [] ∧ Quiet e} = silent cs := by
+  have h1 : (law cs).toOuterMeasure {e | e ≠ [] ∧ Quiet e} + law cs [] = (law cs).toOuterMeasure {e | Quiet e} := by
+    rw [← (law cs).toOuterMeasure_apply_singleton [], PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_add]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x = []
+    · simp [hx, quiet_nil]
+    · by_cases hq : Quiet x <;> simp [hx, hq]
+  have h2 := congrArg ENNReal.toReal h1
+  rw [ENNReal.toReal_add (prob_ne_top _ _) (PMF.apply_ne_top _ _), law_nil h] at h2
+  have h3 := prob_quiet h
+  unfold silent
+  unfold prob at h3 ⊢
+  linarith
+
+/-- The sum of the numbers without a report is large enough. -/
+theorem silent_le_sum {cs : List Choice} (h : ∀ c ∈ cs, c.Valid) : silent cs ≤ (cs.map fun c => c.some - c.loud).sum := by
+  unfold silent
+  suffices 0 ≤ (cs.map fun c => 1 - c.some).prod ∧ (cs.map fun c => 1 - c.some).prod ≤ (cs.map fun c => 1 - c.loud).prod ∧ (cs.map fun c => 1 - c.loud).prod ≤ 1 ∧
+      (cs.map fun c => 1 - c.loud).prod - (cs.map fun c => 1 - c.some).prod ≤ (cs.map fun c => c.some - c.loud).sum from this.2.2.2
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    obtain ⟨h1, h2, h3, h4⟩ := ih fun d hd => h d (List.mem_cons_of_mem c hd)
+    have h5 := Choice.loud_nonneg (h c List.mem_cons_self)
+    have h6 := Choice.loud_le_some (h c List.mem_cons_self)
+    have h7 := Choice.some_le_one (h c List.mem_cons_self)
+    simp only [List.map_cons, List.prod_cons, List.sum_cons]
+    generalize (cs.map fun c => 1 - c.some).prod = x at *
+    generalize (cs.map fun c => 1 - c.loud).prod = y at *
+    refine ⟨mul_nonneg (by linarith) h1, mul_le_mul (by linarith) h2 h1 (by linarith), mul_le_one₀ (by linarith) (h1.trans h2) h3, ?_⟩
+    nlinarith [mul_nonneg h5 (sub_nonneg.2 h2), mul_nonneg (sub_nonneg.2 h6) (h1.trans h2), mul_nonneg (sub_nonneg.2 h6) (sub_nonneg.2 (h2.trans h3)),
+      mul_nonneg h5 (sub_nonneg.2 h4), mul_nonneg (h5.trans h6) (sub_nonneg.2 h2)]
+end Reports
+
 /-! ## A product, and a sum that is a little larger -/
 
 theorem any_cons (c : Choice) (cs : List Choice) : any (c :: cs) = c.some + (1 - c.some) * any cs := by
@@ -238,6 +351,15 @@ theorem each_iff (h : ∀ i, ∀ c ∈ cs i, c.Valid) (e : ℕ → ℝ) :
   constructor
   · intro H i; rw [← prob_any h]; exact H [] i
   · intro H _ i; rw [prob_any h]; exact H i
+
+/-- `unreported ≤ e` is one inequality for each place, too. -/
+theorem unreported_iff (h : ∀ i, ∀ c ∈ cs i, c.Valid) (e : ℕ → ℝ) :
+    Noise.Unreported (S := S) (fun _ => indep fun i => law (cs i)) e ↔ ∀ i, silent (cs i) ≤ e S[i].qubits.length := by
+  have key : ∀ i : Fin S.length, prob (indep fun i => law (cs i)) {f | f i ≠ [] ∧ Quiet (f i)} = silent (cs i) := fun i => by
+    rw [show {f : Fin S.length → Event | f i ≠ [] ∧ Quiet (f i)} = {f | f i ∈ ({e | e ≠ [] ∧ Quiet e} : Set Event)} from rfl, prob_indep, prob_silent (h i)]
+  constructor
+  · intro H i; rw [← key]; exact H [] i
+  · intro H _ i; rw [key]; exact H i
 
 /-- `total ≤ e` is one inequality for the circuit. -/
 theorem total_iff (h : ∀ i, ∀ c ∈ cs i, c.Valid) (e : ℝ) :

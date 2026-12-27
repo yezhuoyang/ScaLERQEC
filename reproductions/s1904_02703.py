@@ -6,23 +6,10 @@ is an error of any logical qubit, X or Z. The decoder of the paper is not public
 follows its description: belief propagation with the Pauli errors I, X, Y, Z of a qubit as one
 variable (normalized min-sum with the factor 0.625, check by check, at most 32 iterations) and, if
 that does not end with the right syndrome, ordered statistics decoding with order w.
-
-Three things are open in the text.
-
-* We read "min-sum" so that the smaller one of two weights also stands for "one of two errors". The
-  exact sum fails about 5 % less often.
-* The schedule is "layered (serial)". We update the checks in the order of the matrix, first those
-  of X and then those of Z. Other orders change the rate of belief propagation alone by up to 50 %.
-* The paper mentions no limit for the messages, and here it is 50. Without one, the messages grow in
-  every iteration if belief propagation does not converge, and after 32 iterations they say little
-  about the qubits. The post-processing suffers from this: for the code with 1024 qubits and p =
-  0.1, BP-OSD-0 then fails 3 to 12 times as often, depending on the order of the checks. The value
-  does not matter: with limits from 5 to 200 the rate is the same. We added the limit when the first
-  comparison, without one, had failed, and then measured all points again.
 """
 
 import numpy as np
-from compare import Item, Study
+from compare import Choice, Item, Study
 
 from scalerqec import codes
 
@@ -256,10 +243,26 @@ study = Study(
     authors="P. Panteleev, G. Kalachev",
     journal="Quantum 5, 585 (2021)",
     others=1,
-    notes="Chosen after a look at the numbers: the messages of belief propagation are limited to 50. "
-    "The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code "
-    "with 1024 qubits at p = 0.1. The order in which the checks are updated is open, too: other "
-    "orders than ours change the rates of BP alone by up to 50 %.",
+    choices=[
+        Choice(
+            'We read "min-sum" so that the smaller one of two weights also stands for "one of two errors".',
+            "The exact sum fails about 5 % less often.",
+        ),
+        Choice(
+            'The schedule is "layered (serial)": the checks are updated in the order of the matrix, first those of X and then '
+            "those of Z.",
+            "Other orders change the rates of BP alone by up to 50 %.",
+        ),
+        Choice(
+            "The messages of belief propagation are limited to 50. The paper mentions no limit.",
+            "Without one, they grow in every iteration if belief propagation does not converge, and after 32 iterations they "
+            "say little about the qubits. Then BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1, "
+            "depending on the order of the checks. With limits from 5 to 200 the rate is the same. The limit came when the "
+            "first comparison, without one, had failed, and then all points were measured again.",
+            looked=True,
+            about=["rates with OSD"],
+        ),
+    ],
     items=[
         Item("BP alone", build=depolarized, decoder=decoder),
         Item("BP-OSD-0", build=depolarized, decoder=decoder),

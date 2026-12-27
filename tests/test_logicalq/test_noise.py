@@ -20,6 +20,7 @@ from scalerqec import (
 )
 from scalerqec.language import LanguageError
 from scalerqec.language.lean import Library
+from scalerqec.language.reader import SUBSCRIPTS
 from scalerqec.leakage import LeakageExperiment
 from scalerqec.logicalq import (
     Noise,
@@ -74,6 +75,36 @@ def test_every_sign_can_be_typed():
         "let z ≔ √(p) ; gate₂(a, b) if (a, b) ∉ S ↦ depolarize₂(z) after ; gate₁ ↦ nothing ; "
         "gate₂(a, b) ↦ {X(a) : p} after ; measure ↦ nothing"
     )
+
+
+def test_names_can_have_a_subscript():
+    """T1 and T₁ are the same name, in a text and in Python."""
+    text = (
+        "noise A (T₁ t₁ : ℝ) ⊨ t₁/T₁ ≤ 3/4, independent, local ≔ let x₂ ≔ t₁/T₁ ; "
+        "idle(q₁) if q₁ ≠ 3 ↦ depolarize(x₂) ; gate₁, gate₂, reset, measure ↦ nothing"
+    )
+    model = noise(text)
+    assert noise(text.translate(SUBSCRIPTS)) == model
+    assert "(T₁ t₁ : ℝ)" in str(model) and "idle(q₁) if q₁ ≠ 3" in str(model)
+
+    time, t = Rate("T1"), Rate("t₁")
+    built = Noise("A", time, t)
+    x = built.let("x2", t / time)
+    built.idle(depolarize(x), where="idle(q1) if q1 ≠ 3")
+    built.none("gate1, gate2, reset, measure")
+    built.promise("t1/T1 <= 3/4", "independent", "local")
+    assert built == model
+
+    noisy = model(T1=30, t1=0.3).compile(unproved=True).apply(stim.Circuit("H 0\nTICK\nM 0 1 3"))
+    assert str(noisy) == "H 0\nDEPOLARIZE1(0.01) 1\nTICK\nM 0 1 3"
+    with pytest.raises(TypeError, match="no open number T₂"):
+        model(T2=3)
+    with pytest.raises(LanguageError, match="there is no name T₂|T₂"):
+        noise(text.replace("≔ t₁/T₁", "≔ t₁/T₂"))
+    marks = noise(
+        "noise A (p : ℝ) ≔ at round1 ↦ depolarize(p)"
+    )  # a mark has the name of the circuit
+    assert "at round1 ↦" in str(marks)
 
 
 def test_a_model_that_is_built_is_the_one_that_is_written():
@@ -278,7 +309,7 @@ def test_the_published_models_are_proved(monkeypatch, tmp_path):
     models = SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel
     for model in models:
         assert model(0.01).said == f"{model.__name__}, p = 0.01", "run verified/prob/records.py"
-        assert len(model(0.01).written.definition.promises) == 6
+        assert len(model(0.01).written.definition.promises) > 6  # six and the equations
 
 
 def test_the_error_model_is_the_same_as_before():
@@ -477,7 +508,7 @@ def test_every_round_has_one_mark(options, rounds):
         ("noise A ≔", "line 1, column 1: A has no rule"),
         ("noise A gate₁ ↦ nothing", "line 1, column 9: expected '≔' and the rules"),
         ("noise A ≔ gate₁", "line 1, column 16: expected '↦' and what happens there"),
-        ("noise A ≔ gate₁ ↦", "expected a channel: depolarize, depolarize₂, flip, wrong, uniform or {X : p, ...}"),
+        ("noise A ≔ gate₁ ↦", "expected a channel: depolarize, depolarize₂, flip, wrong, uniform, erase or {X : p, ...}"),
         ("noise A ≔\n gate₁ ↦ nothing\n gate₂ ↦ nothing", "line 3, column 2: expected ';' and the next rule"),
         ("noise A ≔ measurement ↦ nothing", "line 1, column 11: there is no operation 'measurement'; is it measure?"),
         ("noise A ≔ TICK ↦ nothing", "there is no operation 'TICK': write gate₁, gate₂"),
@@ -527,7 +558,7 @@ def test_every_round_has_one_mark(options, rounds):
         ("noise A (p : ℝ) ⊨ assume p ≤ 1 ≔ gate₁ ↦ nothing", "a range is what the other promises are about"),
         ("noise A ⊨ each ≤ p ≔ gate₁ ↦ nothing", "there is no p here"),
         ("noise A ≔ gate₁ ↦ leak(0.1) after", "leakage has no rules here yet"),
-        ("noise A ≔ gate₁ ↦ herald_erase(0.1) after", "an erasure adds a result to the circuit"),
+        ("noise A ≔ gate₁ ↦ herald_erase(0.1) after", "an error that is reported is erase(p). If only some are, write {erased : p, Z : q}"),
         ("noise A ≔ gate₁ ↦ rotate(0.1) after", "a coherent rotation is no channel of Stim"),
         ("noise A ≔ gate₁ ↦ damping(0.1) after", "amplitude damping depends on the state"),
     ],

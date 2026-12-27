@@ -587,12 +587,12 @@ theorem size_eq' (w : Word n) : size' w = size w := by
 
 /-- C-operator: the distance is at most `d`, because of the operator `e`, which anticommutes with X̄ or Z̄ number `j`. -/
 theorem C_operator {d : ℕ} (e : Word n) (j : ℕ)
-    (h : (decide (j < k) && decide (size' e ≤ d) && c.S.all (·.comm e) && !((c.X.getD j ⟨0, 0, 0⟩).comm e && (c.Z.getD j ⟨0, 0, 0⟩).comm e)) = true) :
+    (h : (decide (j < k) && decide (size' e ≤ d) && together [e] c.S && !((c.X.getD j ⟨0, 0, 0⟩).comm e && (c.Z.getD j ⟨0, 0, 0⟩).comm e)) = true) :
     c.code.AtMost d := by
-  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true'] at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at h
   obtain ⟨⟨⟨hj, w⟩, s⟩, l⟩ := h
   refine ⟨e.pauli, by rw [size_eq, ← size_eq']; exact w, fun i => ?_, ⟨j, hj⟩, ?_⟩ <;> simp only [code, Word.pauli_comm]
-  · exact getD_all s (Word.comm_one _) i
+  · exact getD_all (p := (·.comm e)) (fun q m => (Word.comm_swap q e).trans (together_right s (List.mem_singleton_self e) m)) (Word.comm_one _) i
   · rw [← Bool.and_eq_true, l]; exact Bool.false_ne_true
 
 theorem every_all {p : Pauli n → Prop} (h : ∀ s ∈ c.S ++ c.T, p s.pauli) (o : p (⟨0, 0, 0⟩ : Word n).pauli) : ∀ s ∈ c.code.every, p s := by

@@ -10,7 +10,7 @@ from scipy.special import gammaincinv, ndtri, stdtrit
 
 from ..language.reader import RAISED
 from ..rare.estimate import Share
-from .syntax import STATISTICS, Claim, fraction
+from .syntax import Claim, Interval, fraction
 
 CONFIRMED, REFUTED, OPEN = "CONFIRMED", "REFUTED", "OPEN"
 """What a claim about numbers is. The signs ✓, ○ and ✗ are for proofs."""
@@ -18,6 +18,7 @@ SURE = 0.001
 """A claim that is true, or whose limit is just the truth, gets the wrong word with a smaller probability, however many
 numbers a test has, and however often it is measured again.
 """
+TINY = 1e-300  # instead of a distance that is 0
 
 
 def surely(
@@ -73,6 +74,7 @@ class Outcome:
     claim: Claim
     word: str
     why: str
+    more: str = ""  # the last part of it: what an open claim needs
 
     def __str__(self) -> str:
         return f"{self.claim}   {self.word}: {self.why}"
@@ -88,44 +90,65 @@ def judged(claim: Claim, found: Share, tail: float, df: float = np.inf) -> Outco
         found: What was found.
         tail, df: See `surely`.
     """
-    low, high = claim.limits
-    least, most = surely(found, tail, df, share=claim.of.sign == "ℙ" or bool(claim.at))
+    value, (low, high) = float(found), claim.limits
+    least, most = surely(found, tail, df, share=claim.share)
     why = f"{claim.at} {number(found)}".strip()
     if least == most:  # computed: only floating-point numbers can be wrong
         low, high = low - 1e-9 * abs(least), high + 1e-9 * abs(least)
-    if claim.published:
-        far, decided = _apart(claim, float(found), (least, most), tail)
-        if far:
-            return Outcome(claim, REFUTED, why)
-        more = "a longer run can" if decided else "the number in the paper is not exact enough"
-    else:
-        if most < low or least > high:
-            return Outcome(claim, REFUTED, why)
-        more = "a longer run can"
+    center, beyond, theirs = _published(claim, tail, value)
+    far = abs(value - center) - beyond  # how far it is outside, and how far that must be
+    own = value - least if value > center else most - value
+    if far > np.hypot(own, theirs) if claim.published else most < low or least > high:
+        return Outcome(claim, REFUTED, why)
     if not claim.by:
         why += ", which is no proof, and the claim does not say 'by measure'"
-    elif low <= least and most <= high:
+        return Outcome(claim, OPEN, why)
+    if low <= least and most <= high:
         return Outcome(claim, CONFIRMED, why)
+    # how much smaller must our error be?
+    if low <= value <= high:
+        ratio = max(
+            (value - least) / (value - low or TINY), (most - value) / (high - value or TINY)
+        )
+    elif claim.published:
+        ratio = own / max(far**2 - theirs**2, 0) ** 0.5 if far > theirs else np.inf
     else:
-        why += f". This does not decide it: {more}"
-    return Outcome(claim, OPEN, why)
+        ratio = (most - value) / (low - value) if value < low else (value - least) / (value - high)
+    more = _wider(found, least, most) if least < most else ""
+    if np.isinf(ratio):
+        more += "the number in the paper is not exact enough"
+    else:  # the next run must be surer
+        times = (min(ratio, 1e9) * ndtri(1 - tail / 3) / ndtri(1 - tail)) ** 2
+        many = f"about {float(f'{times:.2g}'):g}" if times < 1000 else "more than 1000"
+        more += f"{many} times more shots can decide it"
+    return Outcome(
+        claim, OPEN, f"{why}. {more[0].upper()}{more[1:]}", f"{more[0].upper()}{more[1:]}"
+    )
 
 
-def _apart(claim: Claim, found: float, sure: tuple[float, float], tail: float) -> tuple[bool, bool]:
-    """Whether a published number is farther from ours than both errors explain, and whether a longer run can decide it."""
-    assert claim.value
-    value = fraction(claim.value)
-    within = float(claim.within.of(value)) if claim.within else 0.0
-    error = float(claim.error.of(value)) if claim.error else 0.0  # of 95 %
-    beyond = abs(found - float(value)) - within
-    own = found - sure[0] if found > value else sure[1] - found
-    theirs = error * ndtri(1 - tail) / ndtri(0.975)
-    return beyond > np.hypot(own, theirs), not STATISTICS * error < beyond <= theirs
+def _published(claim: Claim, tail: float, ours: float) -> tuple[float, float, float]:
+    """A number of a paper, the difference that is allowed besides, and its error for this tail, on the side of ours."""
+    if not claim.published or not claim.value:
+        return 0.0, 0.0, 0.0
+    theirs = claim.theirs
+    within = float(claim.within.of(fraction(claim.value))) if claim.within else 0.0
+    if isinstance(claim.error, Interval):
+        low, high = surely(theirs, tail, share=claim.share)
+        return float(theirs), within, high - theirs if ours > theirs else theirs - low
+    return float(theirs), within, (theirs.high - theirs) * float(ndtri(1 - tail) / ndtri(0.975))
+
+
+def _wider(found: Share, least: float, most: float) -> str:
+    """The interval that decides, for a claim that is open though the one of 95 % may look good."""
+    ends = number(Share(float(found), least, most)).partition("(")[2]
+    return f"the interval that decides is wider, ({ends}: " if ends else ""
 
 
 def number(found: Share) -> str:
-    """``= 7.89·10⁻³`` if it was computed, ``≈ 7.92·10⁻³ (7.84 to 8.00)`` if it was measured."""
+    """``= 7.89·10⁻³`` or ``= 3`` if it was computed, ``≈ 7.92·10⁻³ (7.84 to 8.00)`` if it was measured."""
     value, low, high = float(found), found.low, found.high
+    if low == high == value < 1e6 and value == round(value):  # such as a distance
+        return f"= {value:.0f}"
     if value == 0 and high >= 1:
         return "is unknown: no shot was kept"
     if value == 0 < high:

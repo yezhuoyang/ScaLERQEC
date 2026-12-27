@@ -10,8 +10,10 @@ from collections.abc import Iterable, Sequence
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import shortest_path
+from scipy.spatial import KDTree
 
 STRESSED = 1500  # vertices that are drawn with care
+NEAREST = 0.45  # to each other, if an edge has the length 1: then all of them can be seen
 
 
 def tiles(where: np.ndarray, a: tuple[int, int], b: tuple[int, int]) -> np.ndarray:
@@ -100,6 +102,20 @@ def draw(size: int, links: np.ndarray, used: list[int]) -> np.ndarray:
     return where
 
 
+def _part(xy: np.ndarray) -> None:
+    """Moves points away from each other that are too near, such as two checks of the same qubits."""
+    for _ in range(50):
+        pairs = KDTree(xy).query_pairs(NEAREST, output_type="ndarray")
+        if not len(pairs):
+            break
+        a, b = pairs.T
+        step = xy[a] - xy[b]
+        length = np.linalg.norm(step, axis=1)[:, None] + 1e-9
+        push = 0.505 * (NEAREST - length) * step / length  # each of the two goes half of the way
+        np.add.at(xy, a, push)
+        np.add.at(xy, b, -push)
+
+
 def _plane(graph: sparse.csr_array) -> np.ndarray:
     """One connected graph: classical scaling with some landmarks, then stress majorization
     (Gansner, Koren and North, 2004) if it is not too large.
@@ -124,5 +140,6 @@ def _plane(graph: sparse.csr_array) -> np.ndarray:
             xy = (
                 (weight[:, :, None] * (xy[None] + step * (far / length)[:, :, None])).sum(axis=1)
             ) / weight.sum(axis=1)[:, None]
+        _part(xy)
     turn = np.linalg.svd(xy - xy.mean(axis=0), full_matrices=False)[2]
     return (xy - xy.mean(axis=0)) @ turn.T

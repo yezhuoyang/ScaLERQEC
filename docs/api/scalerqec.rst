@@ -359,3 +359,11 @@ scalerqec.thresholds
    :members:
    :show-inheritance:
    :undoc-members:
+
+scalerqec.windows
+-----------------
+
+.. automodule:: scalerqec.windows
+   :members:
+   :show-inheritance:
+   :undoc-members:

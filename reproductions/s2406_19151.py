@@ -1,18 +1,15 @@
 """Multivariate bicycle codes (Voss, Sim, Haug and Bharti, arXiv:2406.19151).
 
 Reproduced: the logical error rates of seven codes with errors of the data qubits, and the
-pseudo-thresholds of all 14 codes in the table. The pseudo-threshold is the noise p at which the
-logical error rate is p, as in the paper's curves.
+pseudo-thresholds of all 14 codes in the table.
 
 A code counts as failed if any logical X or Z operator is wrong. The depolarizing noise p is an X, Y
-or Z error, each with p/3. The paper does not state the settings of its decoder, BP+OSD for X and Z
-errors separately. Here they are those in the program of Bravyi et al. (arXiv:2308.07915), whose
-method the authors follow: min-sum with the parallel schedule, at most 10,000 iterations, the factor
-1 - 2^-k in iteration k, and a combination sweep of order 7.
+or Z error, each with p/3. The decoder is BP+OSD for X and Z errors separately.
 """
 
+import numpy as np
 import stim
-from compare import Item, Study
+from compare import Choice, Item, Study
 from s2308_07915 import SeparateBpOsd
 
 from scalerqec import codes
@@ -41,11 +38,21 @@ def one_layer(code, p):
     return code.code_capacity(f"DEPOLARIZE1({p})", basis="XZ")
 
 
+def of_x_checks(model):
+    """Which detectors belong to X checks, and which ones to Z checks: the third coordinate says it."""
+    is_x = np.array(
+        [place[2] == 0 for _, place in sorted(model.get_detector_coordinates().items())]
+    )
+    return is_x, ~is_x
+
+
 class PauliBpOsd(SeparateBpOsd):
     """BP+OSD for X and Z errors separately.
 
     The library may hand over a Y error as two parts, X ^ Z; here they are one error again.
     """
+
+    kinds = staticmethod(of_x_checks)
 
     def __init__(self, model):
         whole = stim.DetectorErrorModel()
@@ -67,10 +74,20 @@ study = Study(
     authors="L. Voss, S. J. Xian, T. Haug, K. Bharti",
     journal="Phys. Rev. A 111 (2025)",
     others=2,
-    notes="The paper does not state the settings of its decoder; ours are those of arXiv:2308.07915. "
-    "Chosen after a look at the numbers: the pseudo-threshold is the p at which the logical error "
-    "rate is p. Another usual definition compares with the rate of k qubits without a code, and "
-    "gives larger values.",
+    choices=[
+        Choice(
+            "The decoder has the settings in the program of Bravyi et al. (arXiv:2308.07915), whose method the authors follow: "
+            "min-sum with the parallel schedule, at most 10,000 iterations, the factor 1 - 2^-k in iteration k, and a "
+            "combination sweep of order 7.",
+            "The paper does not state its settings.",
+        ),
+        Choice(
+            "The pseudo-threshold is the p at which the logical error rate is p, as in the paper's curves.",
+            "Another usual definition compares with the rate of k qubits without a code, and gives larger values.",
+            looked=True,
+            about=["pseudo-thresholds"],
+        ),
+    ],
     items=[
         Item("Seven codes, errors of data qubits", build=one_layer, decoder=PauliBpOsd),
         Item("Pseudo-thresholds of 14 codes", build=one_layer, decoder=PauliBpOsd),

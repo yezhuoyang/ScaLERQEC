@@ -1,5 +1,6 @@
 """LogicalQ, read by Lark from `logicalq.lark`: a second parser to compare with."""
 
+from dataclasses import replace
 from fractions import Fraction
 from functools import cache
 from pathlib import Path
@@ -66,6 +67,19 @@ def sign(token):
 def number(token):
     """The number of a subscript or a superscript."""
     return s.Number(int(token.translate(s.SUBSCRIPTS).translate(s.SUPERSCRIPTS)))
+
+
+def named(part):
+    """In a noise model, T₁ and T1 are one name. It is no entry of a table."""
+    if isinstance(part, tuple):
+        return tuple(map(named, part))
+    if isinstance(part, s.Index) and isinstance(part.at, s.Number) and part.then is None:
+        part = s.Name(f"{part.of}{part.at}")
+    if isinstance(part, s.Name):
+        return s.Name(n.with_subscript(part.text))
+    if not hasattr(part, "__dataclass_fields__"):
+        return part
+    return replace(part, **{k: named(v) for k, v in vars(part).items() if k != "place"})
 
 
 def chain(of):
@@ -280,6 +294,9 @@ class Build(lark.Transformer):
         n, k, *last = parts
         return s.Size(n, k, *last[::-1])
 
+    def inside(self, parts):
+        return s.Inside(*parts)
+
     def promise(self, parts):
         assumed = parts[0] == "assume"
         name, *more = parts[assumed:]
@@ -323,6 +340,10 @@ class Build(lark.Transformer):
         assert not {*names} & {*n.WORDS}
         return tuple(map(str, names))
 
+    def short(self, parts):
+        self.own(parts[0])
+        return n.with_subscript("".join(parts).translate(s.SUBSCRIPTS))
+
     def values(self, parts):
         *names, type_ = parts
         return s.Typed(self.own(*names), type_)
@@ -335,15 +356,21 @@ class Build(lark.Transformer):
         return s.Promise(of, parts[0] == "assume")
 
     def ideal(self, parts):
-        when = parts[-1]
+        when = named(parts[-1])
         for part in when.parts if getattr(when, "sign", "") == "∧" else (when,):
             name, zero = part.parts
             assert part.sign == "=" and isinstance(name, s.Name) and zero == s.Number(0)
         return s.Promise(n.Ideal(when), parts[0] == "assume")
 
     def bound(self, parts):
-        assert parts[0].sign == "≤" and len(parts[0].parts) == 2
-        return s.Promise(parts[0])
+        return s.Promise(s.Binary("≤", tuple(parts)))
+
+    def exactly(self, parts):
+        places, right = parts
+        return s.Promise(n.Equal(places if isinstance(places, tuple) else (places,), right))
+
+    def both(self, parts):
+        return tuple(self.alone([kind, *parts[2:]]) for kind in parts[:2])
 
     def let(self, parts):
         return n.Let(*self.own(parts[0]), parts[1])
@@ -416,8 +443,11 @@ class Build(lark.Transformer):
     def others(self, parts):
         return "others", parts[1]
 
+    def erased(self, parts):
+        return "erased", parts[1]
+
     def choice(self, parts):
-        words = ("side", "others", "tag")
+        words = ("side", "others", "erased", "tag")
         named = dict(p for p in parts if p[0] in words)
         return n.Choice(tuple(p for p in parts if p[0] not in words), **named)
 
@@ -432,4 +462,4 @@ class Build(lark.Transformer):
         promises = tuple(p for p in more if isinstance(p, s.Promise))
         lets = tuple(p for p in body if isinstance(p, n.Let))
         rules = tuple(p for p in body if isinstance(p, n.Rule))
-        return n.NoiseDef(*self.own(name), given, promises, lets, rules)
+        return n.NoiseDef(*self.own(name), given, *named((promises, lets, rules)))

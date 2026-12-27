@@ -60,6 +60,8 @@ values: the type ``Five[s]`` of a result says that check i is ``(−1)^s[i]``, a
 `Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
 ``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
 of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
+``Iceberg(m) ∘ Surface(d)`` is a code inside a code: a block of the second one is in the place of every qubit of the
+first one. `YokedSurface`, `YokedSurfaceY` and `SurfacePatches` are such families, and `concatenated` makes one in Python.
 `scalerqec.logicalq.rounds` has programs that measure all checks of these codes.
 
 A noise model is a list of rules. The first rule that fits an operation counts.
@@ -87,20 +89,27 @@ from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
 from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
-from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
+from ._noise import Noise, Rate, depolarize, depolarize2, erase, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program
 from ._trial import Trial
 from .library import (
     XZZX,
+    Color,
     Iceberg,
+    ParityY,
     Planar,
     PlanarRectangle,
+    Qubits,
     StabilityPatch,
     Surface,
+    SurfacePatches,
     SurfaceRectangle,
     Toric,
     ToricRectangle,
+    YokedSurface,
+    YokedSurfaceY,
     bicycle,
+    concatenated,
     product,
 )
 
@@ -108,18 +117,22 @@ __all__ = [
     "XZZX",
     "Code",
     "CodeProof",
+    "Color",
     "Compiled",
     "Iceberg",
     "Letters",
     "Noise",
+    "ParityY",
     "Planar",
     "PlanarRectangle",
     "Program",
     "Proof",
+    "Qubits",
     "Rate",
     "S",
     "StabilityPatch",
     "Surface",
+    "SurfacePatches",
     "SurfaceRectangle",
     "Toric",
     "ToricRectangle",
@@ -130,12 +143,16 @@ __all__ = [
     "Xbar",
     "Y",
     "Ybar",
+    "YokedSurface",
+    "YokedSurfaceY",
     "Z",
     "Zbar",
     "bicycle",
     "code",
+    "concatenated",
     "depolarize",
     "depolarize2",
+    "erase",
     "flip",
     "noise",
     "pauli",

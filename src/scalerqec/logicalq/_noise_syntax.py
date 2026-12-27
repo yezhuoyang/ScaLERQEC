@@ -28,24 +28,39 @@ from ..language.expressions import (
     Binary,
     Expression,
     Expressions,
+    Index,
     Name,
     Number,
     Promise,
     Type,
     Typed,
 )
-from ..language.reader import SUBSCRIPTS, Reader
+from ..language.reader import LOWERED, SUBSCRIPTS, Reader
 from ..language.source import LanguageError, Node, Place
 
 GATE1, GATE2, RESET, MEASURE, JOINT = CLASSES = ("gate₁", "gate₂", "reset", "measure", "joint")
 """The classes of operations. ``joint`` is a measurement of a product: MPP, MXX, MYY and MZZ."""
-CHANNELS = ("depolarize", "depolarize₂", "flip", "wrong", "uniform")
+CHANNELS = ("depolarize", "depolarize₂", "flip", "wrong", "uniform", "erase")
 PROMISES = ("independent", "local", "Pauli")
+BOUNDS = ("each", "unreported", "total")
+"""The promises with a largest number, such as ``each ≤ 5·p``."""
+_NEVER = {
+    "each": "'each' is about all places, also about those without noise, such as a qubit that rests while others are "
+    "measured. Write what happens at each kind of place, such as gate₂ = p, gate₁ = p/10",
+    "unreported": "an equation is about all that happens at a place, with and without a report. "
+    "For the part without a report, write 'unreported ≤ ...'",
+    "total": "how much happens in a whole circuit depends on the circuit. Write 'assume total ≤ ...'",
+}
+"""Why these words have no equation."""
+_SOME = (
+    "an equation is about all places of a kind, so it has no 'if' and no 'during'. "
+    "Its value can depend on the qubits, as in CX(a, b) = g(a, b)"
+)
 TYPES = ("ℝ", "𝒬 → ℝ", "𝒬 × 𝒬 → ℝ", "𝒬 → 𝒬", "Set 𝒬", "Set (𝒬 × 𝒬)")
 """The types of parameters: numbers, tables, partners of qubits, sets of qubits and of pairs."""
 SIGNS = (
-    *("idle", "wait", "at", "during", "before", "after", "nothing", "others", "Set"),
-    *("each", "total", "ideal", *PROMISES),
+    *("idle", "wait", "at", "during", "before", "after", "nothing", "others", "erased", "Set"),
+    *(*BOUNDS, "ideal", *PROMISES),
 )
 """Words that stand between the parts of a noise model."""
 WORDS = (
@@ -54,10 +69,7 @@ WORDS = (
     *("exp", "max", "min", "w"),
 )
 """Words that cannot be names in a noise model. ``w`` is the number of qubits of a place."""
-_HERALD = (
-    "an erasure adds a result to the circuit, and then the detectors would point to other results. "
-    "docs/noise_models.md says how to write it into the circuit"
-)
+_HERALD = "an error that is reported is erase(p). If only some are, write {erased : p, Z : q}"
 LATER = {
     "leak": "leakage has no rules here yet, because it changes what later gates do. "
     "scalerqec.leakage simulates circuits with leakage",
@@ -130,6 +142,39 @@ class Where(Node):
 
 
 @dataclass(frozen=True)
+class Equal(Node):
+    """``gate₂ = p``: at every such place, something happens with this probability, not more and not less.
+
+    If several equations are about a place, the first one counts, as for rules.
+
+    Attributes:
+        parts: The places. ``idle and wait`` has two parts: a place has to be of both kinds.
+        right: The probability. ``w`` is the number of qubits.
+    """
+
+    parts: tuple[Where, ...]
+    right: Expression
+
+    @property
+    def left(self) -> str:
+        """The places, as they are written."""
+        return " and ".join([*(p.kind for p in self.parts[:-1]), str(self.parts[-1])])
+
+    @property
+    def qubits(self) -> tuple[str, ...]:
+        """The names of the qubits. All parts have the same."""
+        return self.parts[-1].qubits
+
+    @property
+    def kinds(self) -> tuple[str, ...]:
+        """What the parts are: "operation", "at", "idle", "wait", or "idle" and "wait"."""
+        return tuple(p.kind for p in self.parts)
+
+    def __str__(self) -> str:
+        return f"{self.left} = {self.right}"
+
+
+@dataclass(frozen=True)
 class Channel(Node):
     """``depolarize(p/10) after``, ``flip(p) before`` or ``wrong(p)``. An idle qubit has no before and after.
 
@@ -147,15 +192,21 @@ class Channel(Node):
 
 @dataclass(frozen=True)
 class Choice(Node):
-    """``{Z(a) : p, Z(a)·Z(b) : p/2, others : p/100} after``: at most one of these operators happens."""
+    """``{Z(a) : p, Z(a)·Z(b) : p/2, others : p/100} after``: at most one of these operators happens.
+
+    In ``{erased : r, others : p/15}``, one of the events is an erasure: all qubits of the operation become completely
+    mixed, and there is one report for them. The other events have none.
+    """
 
     parts: tuple[tuple[Expression, Expression], ...]
     others: Expression | None = None
     side: str = ""
     tag: str = ""
+    erased: Expression | None = None
 
     def __str__(self) -> str:
-        parts = [f"{operator} : {rate}" for operator, rate in self.parts]
+        parts = [f"erased : {self.erased}"] if self.erased else []
+        parts += [f"{operator} : {rate}" for operator, rate in self.parts]
         parts += [f"others : {self.others}"] if self.others else []
         return f"{{{', '.join(parts)}}}{_tag(self.tag)}" + (f" {self.side}" if self.side else "")
 
@@ -165,6 +216,15 @@ def _tag(tag: str) -> str:
 
 
 Happens: TypeAlias = Channel | Choice
+
+
+def report_of(channel: Happens) -> Choice | None:
+    """A channel that reports some of its errors, as a choice: ``erase(p)`` is ``{erased : p}``. None if it has no report."""
+    if isinstance(channel, Choice):
+        return channel if channel.erased else None
+    if channel.kind != "erase":
+        return None
+    return Choice((), None, channel.side, channel.tag, channel.rate, place=channel.place)
 
 
 @dataclass(frozen=True)
@@ -266,6 +326,14 @@ def _aliases() -> dict[str, str]:
     return {alias: name for name, gate in stim.gate_data().items() for alias in gate.aliases}
 
 
+def with_subscript(name: str) -> str:
+    """``T₁`` for ``T1``: both are the same name of a parameter, an abbreviation or a qubit."""
+    letters = name.rstrip("0123456789")
+    if letters[-1:].isalpha():
+        return letters + name[len(letters) :].translate(LOWERED)
+    return name
+
+
 def operation(name: str) -> str | None:
     """The first spelling of a class or of a name of Stim, such as ``gate₂`` for ``gate2`` and ``CX`` for ``CNOT``."""
     if name in ("gate1", "gate2"):
@@ -319,11 +387,18 @@ class NoiseReader(Expressions):
             )
         return self.kind("word", what)
 
+    def short(self, what: str) -> str:
+        """A name in formulas, such as ``p``, ``T₁`` or ``T1``. The last two are the same."""
+        name = self.name(what)
+        if self.now.kind == "subscript":
+            name += self.kind("subscript", "").translate(SUBSCRIPTS)
+        return with_subscript(name)
+
     def typed(self) -> Typed:
         """``g h : 𝒬 → ℝ``."""
-        place, names = self.now.place, [self.name("a name")]
+        place, names = self.now.place, [self.short("a name")]
         while self.now.kind == "word":
-            names.append(self.name("a name"))
+            names.append(self.short("a name"))
         self.need(":", "and a type")
         return Typed(tuple(names), self.type(), place=place)
 
@@ -354,11 +429,18 @@ class NoiseReader(Expressions):
         return "𝒬 × 𝒬"
 
     def promise(self) -> Promise:
-        """``each ≤ 5·p``, ``local``, ``ideal if p = 0``, or a range such as ``p ≤ 1/5``.
+        """``each ≤ 5·p``, ``gate₂ = p``, ``local``, ``ideal if p = 0``, or a range such as ``p ≤ 1/5``.
 
-        All but a range can have ``assume`` before them.
+        All but a range and an equation can have ``assume`` before them.
         """
         place, assumed = self.now.place, self.take("assume")
+        if equation := self.equation(place):
+            if assumed:
+                raise LanguageError(
+                    f"'{equation}' is about the numbers in this text: it is right or wrong, and needs no 'assume'",
+                    place,
+                )
+            return Promise(equation, place=place)  # type: ignore[arg-type]
         if self.take("ideal"):
             self.need("if", "and when it is ideal, such as p = 0")
             when = self.expression()
@@ -375,9 +457,11 @@ class NoiseReader(Expressions):
         if self.now.text in PROMISES:
             self.at += 1
             return Promise(Name(self.all[self.at - 1].text, place=place), assumed, place=place)
-        if self.now.text in ("each", "total"):
+        if self.now.text in BOUNDS:
             self.at += 1
             left: Expression = Name(self.all[self.at - 1].text, place=place)
+            if self.now.text == "=":
+                raise LanguageError(_NEVER[str(left)], place)
             self.need("≤", "and the largest value")
             of = Binary("≤", (left, self.expression(5)), place=place)
             return Promise(of, assumed, place=place)
@@ -388,17 +472,58 @@ class NoiseReader(Expressions):
             )
         if not (isinstance(found, Binary) and found.sign == "≤" and len(found.parts) == 2):
             raise LanguageError(
-                f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'total ≤ ...', 'ideal if p = 0' "
-                f"and a range such as 'p ≤ 3/4', but not '{found}'",
+                f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'unreported ≤ ...', 'total ≤ ...', 'gate₂ = ...', "
+                f"'ideal if p = 0' and a range such as 'p ≤ 3/4', but not '{found}'",
                 place,
             )
         return Promise(found, place=place)
+
+    def equation(self, place: Place) -> Equal | None:
+        """``gate₂ = p``, ``gate₁, reset = p/10``, ``CX(a, b) = g(a, b)``, ``idle and wait = q``. None if something else stands here."""
+        start, rests = self.at, self.now.text in ("idle", "wait", "at")
+        if not rests:  # a parameter can have the name of an operation, as in R ≤ 1
+            try:
+                left = self.where()
+            except LanguageError as error:
+                read = [token.text for token in self.all[start : self.at]]
+                if read[1:] and "if" in read:
+                    raise LanguageError(_SOME, place) from error
+                if read[:1] == ["gate"] or {*read[:1]} & {*CLASSES}:
+                    raise
+                self.at = start
+                return None
+            if self.now.text != "=" and not (left.condition or {*left.names} & {*CLASSES}):
+                self.at = start
+                return None
+            parts: tuple[Where, ...] = (left,)
+        elif self.all[self.at + 1].text == "∧":  # this is how 'and' is read
+            self.at += 2
+            if [self.all[start].text, self.now.text] != ["idle", "wait"]:
+                raise LanguageError(
+                    "only 'idle and wait' is a place of two kinds: a qubit that rests while others are measured or reset",
+                    place,
+                )
+            self.at += 1
+            qubits = self.qubits(1)
+            parts = tuple(Where(kind, qubits=qubits, place=place) for kind in ("idle", "wait"))
+        else:
+            parts = (self.where(),)
+        left = parts[-1]
+        if left.condition or left.beside or left.kind == "idle" and left.names:
+            raise LanguageError(_SOME, place)
+        if self.now.text == "≤":
+            raise LanguageError(
+                f"for the largest value write 'each ≤ ...', which is about all places, and '{left} = ...' if it is exact",
+                place,
+            )
+        self.need("=", "and the probability that something happens there")
+        return Equal(parts, self.expression(5), place=place)
 
     def let(self) -> Let:
         """``let z ≔ p·η/(1 + η)``."""
         place = self.now.place
         self.need("let", "")
-        name = self.name("the name of the abbreviation")
+        name = self.short("the name of the abbreviation")
         self.need("≔", "and its value")
         return Let(name, self.expression(), place=place)
 
@@ -460,7 +585,7 @@ class NoiseReader(Expressions):
         place = self.now.place
         if not self.take("("):
             return ()
-        names = self.many(lambda: self.name("the name of a qubit"))
+        names = self.many(lambda: self.short("the name of a qubit"))
         self.need(")", "after the names of the qubits")
         if len({*names}) < len(names):
             raise LanguageError("two qubits have the same name", place)
@@ -479,7 +604,7 @@ class NoiseReader(Expressions):
                 kind += self.kind("subscript", "").translate(SUBSCRIPTS)
             kind = {"depolarize1": "depolarize", "depolarize2": "depolarize₂"}.get(kind, kind)
             for word, why in LATER.items():
-                if kind.lower().startswith(word):
+                if kind not in CHANNELS and kind.lower().startswith(word):
                     raise LanguageError(why, place)
             if kind not in CHANNELS:
                 raise LanguageError(
@@ -498,8 +623,15 @@ class NoiseReader(Expressions):
 
     def choice(self, place: Place) -> Choice:
         """What stands after ``{``."""
-        parts, rest = list[tuple[Expression, Expression]](), None
+        parts, rest, erased = list[tuple[Expression, Expression]](), None, None
+        if self.take("erased"):
+            self.need(":", "and its probability")
+            erased = self.expression()
+            if not self.take(","):
+                raise LanguageError(f"without other errors, write erase({erased})", place)
         while rest is None:
+            if self.now.text == "erased":
+                raise LanguageError("'erased' stands before the operators", self.now.place)
             if self.take("others"):
                 self.need(":", "and the probability of each of them")
                 rest = self.expression()
@@ -515,7 +647,7 @@ class NoiseReader(Expressions):
             if not self.take(","):
                 break
         self.need("}", "or ',' and the next operator")
-        return Choice(tuple(parts), rest, tag=self.tag(), place=place)
+        return Choice(tuple(parts), rest, tag=self.tag(), erased=erased, place=place)
 
     def tag(self) -> str:
         """``[gates]``, or nothing."""
@@ -553,7 +685,29 @@ class NoiseReader(Expressions):
             )
         ):
             raise LanguageError("write a small number as 0.001, 1/1000 or 10^(−3)", place)
+        if isinstance(found, Apply):
+            return replace(found, head=self._named(found.head))
+        return self._named(found) if isinstance(found, (Name, Index)) else found
+
+    def _named(self, found: Name | Index) -> Name | Index:
+        """A name with a subscript is one name, and no entry of a table: those are ``g(a)``."""
+        if isinstance(found, Name):
+            return replace(found, text=with_subscript(found.text))
+        if isinstance(found.at, Number) and found.then is None and isinstance(found.at.value, int):
+            return Name(with_subscript(f"{found.of}{found.at.value}"), place=found.place)
         return found
 
 
-__all__ = ["Channel", "Choice", "Ideal", "Let", "NoiseDef", "NoiseReader", "Rule", "Where"]
+__all__ = [
+    "BOUNDS",
+    "Channel",
+    "Choice",
+    "Equal",
+    "Ideal",
+    "Let",
+    "NoiseDef",
+    "NoiseReader",
+    "Rule",
+    "Where",
+    "report_of",
+]

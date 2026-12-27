@@ -80,8 +80,8 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         for name, x in test.found.items():
             last = f"The last rate on the way there, at {test.where}, is {_fail(test)[0]}"
             rows[name] = [number(x), last]
-        return rows, _joint(_about(test, near.experiment()))
-    about = _about(test, test.experiment())
+        return rows, _joint(_about(test, near))
+    about = _about(test, test)
     rows = {
         "The program": about.program(),
         "The code": about.code(),
@@ -90,19 +90,27 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         "A failure is": about.failure(),
         ACCEPT: about.accept(),
         **({FAIL: _fail(test)} if test.answer or not test.found else {}),
-        **{name: [number(x)] for name, x in test.found.items() if name not in (FAIL, ACCEPT)},
+        **{
+            name: [", ".join(filter(None, (number(x), test.how.get(name))))]
+            for name, x in test.found.items()
+            if name != ACCEPT and not (name == FAIL and test.answer)
+        },
     }
     return rows, _joint(about)
 
 
-def _about(test: Test, e: Any) -> _About:
+def _about(test: Test, case: Test) -> _About:
+    """What the review says about a test, with the numbers of one case."""
+    e = case.experiment()
     if isinstance(e, ProgramExperiment):
-        return _Program(test, e)
-    program = test.tree.program
-    source = None if isinstance(program, Block) else value(program, test.names)
+        return _Program(test, e, case)
+    program = case.tree.program
+    source = None if isinstance(program, Block) else value(program, case.names)
     if isinstance(source, Specified):
         source = source.trial()
-    return _Specified(test, e, source) if isinstance(source, Trial) else _About(test, e)
+    if isinstance(source, Trial):
+        return _Specified(test, e, case, source)
+    return _About(test, e, case)
 
 
 def _joint(about: _About) -> Rows:
@@ -151,7 +159,7 @@ def _fail(test: Test) -> list[str]:
     value = number(Share(a.ler, a.low, a.high))
     note = f"⚠ {many(len(a.warnings), 'remark')} at the end of this page" if a.warnings else ""
     if a.method == "exact":
-        return [f"{value}, computed on {test.when}", a.reason, note]
+        return [f"{value}, computed {test.when}", a.reason, note]
     return [
         f"{value}, measured with {NAMES.get(a.method, a.method)}: {a.shots:,} shots, seed {test.seed}, {test.when}",
         *map(_checked, a.checks),
@@ -163,8 +171,8 @@ def _fail(test: Test) -> list[str]:
 class _About:
     """What the review says about a circuit."""
 
-    def __init__(self, test: Test, experiment: Any) -> None:
-        self.test, self.of = test, experiment
+    def __init__(self, test: Test, experiment: Any, case: Test) -> None:
+        self.test, self.of, self.case = test, experiment, case
 
     def program(self) -> list[str]:
         """What it is."""
@@ -191,10 +199,10 @@ class _About:
 
     def model(self) -> Noise | None:
         """The noise model, if it has a specification."""
-        tree = self.test.tree.noise
+        tree = self.case.tree.noise
         if tree is None:
             return None
-        model = value(tree, self.test.names)
+        model = value(tree, self.case.names)
         model = model if isinstance(model, Noise) else getattr(model, "written", None)
         return model if isinstance(model, Noise) and model.definition.promises else None
 
@@ -243,7 +251,8 @@ class _About:
 
     def proved(self, answer: Answer | None) -> tuple[Iterable[str], list[str]]:
         """What the README calls verified, and the rest."""
-        assert answer
+        if answer is None:
+            return (), ["the whole way to the numbers, which are from a file"]
         if type(self.of) is not Experiment:
             return (), [
                 "the rules for leakage, T gates and other rotations",
@@ -262,18 +271,25 @@ class _About:
 class _Specified(_About):
     """What the review says about a program whose detectors and observables are the lines of its specification."""
 
-    def __init__(self, test: Test, experiment: Any, trial: Trial) -> None:
-        super().__init__(test, experiment)
+    def __init__(self, test: Test, experiment: Any, case: Test, trial: Trial) -> None:
+        super().__init__(test, experiment, case)
         self.trial = trial
 
     def program(self) -> list[str]:
         of, m = self.trial.program, self.of.model
         size = f"{many(m.num_detectors, 'detector')} and {many(m.num_observables, 'observable')}"
         return [
-            f"{self.trial.name}, between perfect measurements: {size}",
+            f"{self.trial.between}: {size}",
             f"{of.title} ⊨ {_promises(of.definition.named().specification)}",
-            _status(of.proof),
+            _status(self.trial.proof if self.repeated else of.proof)
+            + f", about {self.trial.covers if self.repeated or self.trial.repeat == 1 else 'one run, ends perfect'}",
         ]
+
+    @property
+    def repeated(self) -> bool:
+        """Whether there are several rounds, and it is known that they do what one round does."""
+        proof = self.trial.proof
+        return self.trial.repeat > 1 and not proof.gap and proof.recorded
 
     def codes(self) -> dict[str, Any]:
         """The codes of its blocks."""
@@ -291,6 +307,8 @@ class _Specified(_About):
         """Which lines of the specification can be wrong."""
         some = self.trial.observables
         lines = f"about {some}̄" if isinstance(some, str) else "about a logical operator"
+        if self.trial.named:
+            lines = f"about {listed(sorted(self.trial.named))}"
         return [
             f"a line of the specification {lines} that is not true at the end, after the correction",
             "This is what the program is for: the detectors and the observables are the lines of its specification",
@@ -305,16 +323,26 @@ class _Specified(_About):
         known = [name for name, proof in parts.items() if not proof.gap and proof.recorded]
         lost = [name for name in parts if name not in known]
         rows = super().trust()
-        repeat = self.trial.repeat
-        times = f"that {repeat} rounds do what one round does; " * (repeat > 1)
-        around = f"{times}the perfect measurements around the program"
+        repeat, some = self.trial.repeat, self.trial.observables
+        rounds = [f"that {repeat} rounds do what one round does"] * (repeat > 1)
+        bars = f"{some}̄" if isinstance(some, str) else "X̄ and Z̄"
+        around = (
+            f"what stands around {'the rounds' if repeat > 1 else 'the program'} and has no noise: "
+            f"the measurements of all checks, and of {bars} together with qubits without noise, "
+            "before and after"
+        )
         return {
             "Proved in Lean": [
                 *([f"what {listed(known)} promise{'s' * (len(known) == 1)}"] if known else []),
+                *(["that any number of rounds does what one round does"] * self.repeated),
                 *rows.pop("Proved in Lean", ()),
             ],
             "⚠ Not proved": [f"what {listed(lost)} promise{'s' * (len(lost) == 1)}"] * bool(lost),
-            "Only tested": [around, *rows.pop("Only tested", ())],
+            "Only tested": [
+                *rounds * (not self.repeated),
+                around,
+                *rows.pop("Only tested", ()),
+            ],
             **rows,
         }
 

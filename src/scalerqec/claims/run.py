@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import inspect
 import textwrap
+import time
 import warnings
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
-from datetime import date
+from datetime import datetime
 from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
 import stim
 
-from ..auto import Answer, logical_error_rate
+from ..auto import NAMES, Answer, logical_error_rate
+from ..curves import own_seed
 from ..feedback.experiment import GROUPS, ProgramExperiment
 from ..feedback.program import Dynamic
 from ..inputs import experiment
@@ -143,7 +145,9 @@ class Test(Shown):
         """The numbers that it has found: "ℙ[fail]", "ℙ[accept]", and so on. Empty for a family."""
         self.runs = 0
         """How often it was measured. The more often, the surer a claim must be before it gets its word."""
-        self.seed, self.when = 0, ""
+        self.how: dict[str, str] = {}
+        """The method and the number of shots for each of them."""
+        self.seed, self.seconds, self.when = 0, 0.0, ""
         self.where = ""
         """The place next to a crossing for which `answer` is."""
         self.df: dict[str, float] = {}
@@ -288,7 +292,7 @@ class Test(Shown):
         self, seconds: float | None, seed: int, workers: int, options: dict[str, Any]
     ) -> None:
         crossings = {claim.about: claim for claim in self.claims if claim.at}
-        self.df, self.seed = {}, seed
+        self.df, self.how, self.seed, start = {}, {}, seed, time.perf_counter()
         if self.tree.parameters:
             each = None if seconds is None else seconds / len(crossings)
             self.found = {
@@ -298,102 +302,131 @@ class Test(Shown):
             self.runs += 1
         else:
             self._rates(seconds, seed, workers, options)
-        self.when = f"{date.today()}, ScaLERQEC {version()}"
+        self.seconds = time.perf_counter() - start
+        self.when = f"{datetime.now():%Y-%m-%d %H:%M}, ScaLERQEC {version()}"
 
     def _rates(
         self, seconds: float | None, seed: int, workers: int, options: dict[str, Any]
     ) -> None:
         """Finds ℙ[fail], and for a program with decisions the other numbers. In a family, only those that are claimed."""
         e = self.experiment(workers)
-        program = isinstance(e, ProgramExperiment)
+        program = e if isinstance(e, ProgramExperiment) else None
         asked = {str(claim.of) for claim in self.claims}
         self.answer, found = None, {}
         try:
             if self._whole is self or not program or FAIL in asked:
                 answer = self._rate(workers, seconds=seconds, seed=seed, **options)
                 found[FAIL], self.answer = Share(answer.ler, answer.low, answer.high), answer
-                self.df[FAIL] = _freedom(answer)
+                self.df[FAIL], self.how[FAIL] = _freedom(answer), _how(answer)
                 exact = answer.method == "exact"
-                if isinstance(e, ProgramExperiment):
+                if program:
                     found |= (
                         exact
                         and _exact(answer.details)
-                        or e.means((seconds or answer.seconds) / 10, seed)
+                        or program.means((seconds or answer.seconds) / 10, seed)
                     )
                 elif answer.kept is not None:
                     found[ACCEPT] = answer.kept
             else:
-                assert isinstance(e, ProgramExperiment)
-                all_ = e.exact((seconds or 60.0) / 10, False)
+                all_ = program.exact((seconds or 60.0) / 10, False)
                 exact = all_ is not None
-                found = _exact(all_[0].details) if all_ else e.means(seconds or 60.0, seed)
+                found = _exact(all_[0].details) if all_ else program.means(seconds or 60.0, seed)
         finally:
             e.close()
         self.found = found
         self.runs += not exact
         self.df |= {name: GROUPS - 1.0 for name in found if name[0] == "𝔼"}
+        other = f"{program.used:,} ordinary shots" if program and not exact else _how(self.answer)
+        self.how = dict.fromkeys(found, other) | self.how
 
     def _crossing(self, claim: Claim, seconds: float | None, **options: Any) -> Share:
         """The value of a parameter at which ℙ[fail] is what the claim says.
 
         Newton's method for the logarithm of the ratio of the two, as a function of the logarithm of the parameter. When it
-        is near, two rates at both sides tell the slope and a better place. The last rate, for which most of the time is,
-        is measured there, and tells how far away the crossing is.
+        is near, a parabola through the rates there and at both sides tells the slope and a better place. The last rate, for
+        which most of the time is, is measured there, and tells how far away the crossing is.
         """
         assert claim.crosses and claim.value
         wanted, where = claim.crosses, claim.at
 
         def ratio(x: float, part: float, **more: Any) -> tuple[float, float]:
-            """The logarithm of the ratio, and its standard error."""
+            """The logarithm of the ratio, and its standard error. Without a failure, it is an upper limit, and the error is
+            infinite.
+            """
             here = {where: numeral(float(np.exp(x)))}
             one = Test._of(self.tree.filled(here, ()), self.names, self.options)
             e = one.experiment(options["workers"])
             try:
-                self.answer = one._rate(seconds=seconds and part * seconds, **options | more)
+                # other random numbers at every place, so that the errors of the rates have nothing to do with each other
+                own = {"seed": own_seed(options["seed"], len(shots), float(np.exp(x)))}
+                self.answer = one._rate(seconds=seconds and part * seconds, **options | more | own)
             finally:
                 e.close()
             a, goal = self.answer, float(fraction(filled(wanted, here)))
+            shots.append(a.shots)
             if not a.ler:
-                return -np.inf, np.inf
+                return float(np.log(a.high / goal)), np.inf
             return float(np.log(a.ler / goal)), float(
                 np.log(a.high / max(a.low, a.ler / 100))
             ) / 3.92
 
+        shots: list[int] = []
         quick = {"rel_err": 0.1, "check": False}
-        x, slope = float(np.log(float(fraction(claim.value)))), 1.0
+        x, slope, part = float(np.log(float(fraction(claim.value)))), 1.0, 0.05
         at, now = x, np.inf
         for _ in range(SEARCH):
-            before, (new, _) = now, ratio(x, 0.05, **quick)
-            if np.isfinite([new, before]).all() and abs(x - at) > 0.05:
+            before, (new, error) = now, ratio(x, part, **quick)
+            if new >= 0 and error == np.inf:  # no failure, and the time was too short to say more
+                part = min(2 * part, 0.4)
+                continue
+            if (
+                np.isfinite(before) and abs(x - at) > 0.3
+            ):  # nearer, two rates known to 10 % say little about it
                 slope = float(np.clip((new - before) / (x - at), 0.3, 30))
             at, now = x, new
             x = float(min(x - np.clip(now / slope, -1.5, 1.5), -1e-9))
             if abs(now) < 0.2:
                 break
         else:
+            if now == np.inf:
+                raise ValueError(
+                    f"no failure was seen at {where} = {np.exp(x):.3g}: take more seconds"
+                )
             raise ValueError(
                 f"no {where} with {claim.of} = {wanted} was found near {claim.value}: at {where} = {np.exp(at):.3g} "
                 f"their ratio is {np.exp(now):.3g}"
             )
-        (below, low), (above, high) = (ratio(x + side, 0.1, check=False) for side in (-SIDE, SIDE))
-        slope, unsure = (above - below) / (2 * SIDE), np.hypot(low, high) / (2 * SIDE)
-        if not slope > 3 * unsure + 1e-6:
-            raise ValueError(
-                f"{claim.of} does not grow surely faster than {wanted} near {where} = {np.exp(x):.3g}: take more seconds"
+        part = 0.6
+        for _ in range(3):  # until the crossing is well inside the two places
+            part -= 0.1
+            (below, low), (middle, _), (above, high) = (
+                ratio(x + side, 0.1, check=False) for side in (-SIDE, 0.0, SIDE)
             )
-        far = -(above + below) / 2 / slope  # the line through both is 0 there
-        x += float(np.clip(far, -SIDE, SIDE))
-        here, error = ratio(x, 0.6)
+            slope, unsure = (above - below) / (2 * SIDE), np.hypot(low, high) / (2 * SIDE)
+            if not slope > 3 * unsure + 1e-6:
+                raise ValueError(
+                    f"{claim.of} does not grow surely faster than {wanted} near {where} = {np.exp(x):.3g}: take more seconds"
+                )
+            bend = ((above + below) / 2 - middle) / SIDE**2
+            root = np.sqrt(max(slope**2 - 4 * bend * middle, slope**2 / 4))
+            step = float(np.clip(-2 * middle / (slope + root), -SIDE, SIDE))
+            x += step
+            if abs(step) < SIDE / 2:
+                break
+        here, error = ratio(x, part)
         self.where = f"{where} {number(Share(*[float(np.exp(x))] * 3))}"
+        self.how[claim.about] = _how(self.answer)
+        if error:
+            self.how[claim.about] += f" at the last of {len(shots)} places, {sum(shots):,} at all"
+        steep = float(np.clip(slope + 2 * bend * step, slope / 2, 2 * slope))
         if not error:  # it was computed, so more steps are exact, too
             while abs(here) > 1e-9:
-                x -= here / slope
+                x -= here / steep
                 here, _ = ratio(x, 0.1)
             return Share(*[float(np.exp(x))] * 3)
-        half = 1.96 * np.hypot(error, here * unsure / slope) / slope
-        line = here - slope * far  # what `here` were, if the three rates were on a line
-        half += abs(above + below - 2 * line) * (here / slope / SIDE) ** 2 / (2 * slope)
-        middle = x - here / slope
+        half = 1.96 * np.hypot(error, here * unsure / slope) / steep
+        half += abs(bend) * (here / steep) ** 2 / steep
+        middle = x - here / steep
         return Share(*np.exp([middle, middle - half, middle + half]).tolist())
 
     # The claims
@@ -439,7 +472,7 @@ class Test(Shown):
         word = next(w for w in (REFUTED, OPEN, CONFIRMED) if w in words)
         some = {case.numbers: x.why for (case, _), x in zip(cases, found) if x.word == word}
         if len({*some.values()}) == 1 and (len(cases) == 1 or len(some) == len(cases)):
-            return Outcome(claim, word, found[0].why)
+            return replace(found[0], claim=claim)
         return Outcome(claim, word, "; ".join(f"for {n}: {why}" for n, why in some.items()))
 
     def _judged(self, claim: Claim) -> Outcome:
@@ -578,6 +611,13 @@ def _source(of: Any) -> str:
     except (OSError, TypeError):  # Python cannot find it, or it is no function
         shown = repr(of)
         return f"an object of the class {type(of).__name__}" if " at 0x" in shown else shown
+
+
+def _how(answer: Answer | None) -> str:
+    """Such as ``stratified sampling, 116,593 shots``. None is the exact sum for a program without its answer."""
+    if answer is None or answer.method == "exact":
+        return "computed"
+    return f"{NAMES.get(answer.method, answer.method)}, {answer.shots:,} shots"
 
 
 def _freedom(answer: Answer) -> float:

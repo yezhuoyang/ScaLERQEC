@@ -7,6 +7,8 @@ lines of the derivation: a `Line` is one step as people read it, with its comman
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, reduce
@@ -267,6 +269,39 @@ class Fork(Node):
 Row: TypeAlias = Line | Fork
 
 
+class Places:
+    """In which lines the qubits and the results are. A line that does more than gates and measurements is in all lists."""
+
+    def __init__(self, rows: Sequence[Row]) -> None:
+        self.rows = rows
+        self.always, self.results = list[int](), dict[int, int]()
+        self.qubits = defaultdict[int, list[int]](list)
+        for i, row in enumerate(rows):
+            if isinstance(row, Fork) or row.qubits < 0:
+                self.always.append(i)
+                continue
+            for q in bits(row.qubits):
+                self.qubits[q].append(i)
+            self.results |= dict.fromkeys(bits(row.results), i)
+
+    def last(self, end: int, after: Assertion) -> int:
+        """The last line before number `end` that can change this assertion. −1 if there is none."""
+        if not isinstance(after, Is):
+            return end - 1
+        lists = [self.always, *(self.qubits.get(q, ()) for q in bits(after.word.qubits))]
+        found = [some[k - 1] for some in lists if (k := bisect_left(some, end))]
+        found += [i for r in bits(after.sign) if (i := self.results.get(r, -1)) < end]
+        return max(found, default=-1)
+
+
+def bits(number: int) -> Iterator[int]:
+    """The places of the ones in a number, from the lowest to the highest."""
+    while number:
+        low = number & -number
+        yield low.bit_length() - 1
+        number ^= low
+
+
 def commands(rows: Iterable[Row]) -> tuple[Command, ...]:
     found: list[Command] = []
     for row in rows:
@@ -394,6 +429,7 @@ class Meaning:
         given: The checks of the blocks at the beginning that have the value 1, with their names.
         wanted: The checks of the blocks at the end. Their types say what values they have: first those that are 1.
         codes: The codes of these blocks.
+        data: The qubits of all blocks that other programs take.
     """
 
     rows: tuple[Row, ...] = ()
@@ -408,6 +444,7 @@ class Meaning:
     given: list[tuple[str, Word]] = field(default_factory=list)
     wanted: list[Check] = field(default_factory=list)
     codes: dict[str, Anything] = field(default_factory=dict)
+    data: set[int] = field(default_factory=set)
 
     @property
     def own(self) -> tuple[Row, ...]:
@@ -423,6 +460,16 @@ class Meaning:
     def group(self) -> algebra.Group:
         """The products of the checks at the beginning."""
         return algebra.Group(len(self.qubits), [p for _, p in self.given])
+
+    @cached_property
+    def _places(self) -> dict[int, Places]:
+        return {}
+
+    def places(self, rows: Sequence[Row]) -> Places:
+        """In which of these lines the qubits and the results are. `rows` are all lines, or those of a branch."""
+        if (found := self._places.get(id(rows))) is None:
+            found = self._places[id(rows)] = Places(rows)
+        return found
 
     def words(self, p: Word) -> str:
         """A Pauli operator as people read it."""
@@ -945,6 +992,29 @@ def columns(t: Type, names: Mapping[str, Value]) -> int:
     return n
 
 
+def _ends(body: Sequence[Command]) -> dict[int, int]:
+    """For each qubit, how many ticks come after its last operation, and one more if this is a measurement."""
+    found, ticks = dict[int, int](), 0
+    for c in reversed(body):
+        if isinstance(c, Tick):
+            ticks += 1
+        for q in _touched(c):
+            found.setdefault(q, ticks + isinstance(c, Measure))
+    return found
+
+
+def _touched(c: Command) -> Iterator[int]:
+    if isinstance(c, Gate):
+        yield from c.qubits
+    elif isinstance(c, (Prepare, Plus)):
+        yield c.qubit
+    elif isinstance(c, (Pauli, Measure)):
+        yield from bits(c.word.qubits)
+    elif isinstance(c, Decide):
+        for inner in (*c.yes, *c.no):
+            yield from _touched(inner)
+
+
 class _Builder:
     """Makes the lines of one program."""
 
@@ -953,6 +1023,11 @@ class _Builder:
         self.made = Meaning()
         self.steps = 0
         self.again: Def | None = None  # its recursion is not unrolled
+        self.ticks = 0  # the time step
+        self.deciding = 0  # how many decisions we are in
+        self.own: list[int] = []  # the qubits that this program has made
+        # The qubits that a program has left behind, with the first time step in which they are free.
+        self.left: dict[str, list[tuple[int, int]]] = {}
 
     # Names
 
@@ -992,8 +1067,16 @@ class _Builder:
         return sheet.n, sheet
 
     def new(self, name: str) -> int:
-        self.made.qubits.append(name)
-        return len(self.made.qubits) - 1
+        """A new qubit. If a program is called again, its ancillas are the same qubits, unless they still have a gate in
+        this time step. A qubit can be measured and prepared again in the same step.
+        """
+        left = self.left.get(name, [])
+        if left and left[0][1] <= self.ticks and not self.deciding:
+            self.own.append(left.pop(0)[0])
+        else:
+            self.own.append(len(self.made.qubits))
+            self.made.qubits.append(name)
+        return self.own[-1]
 
     # Steps
 
@@ -1035,7 +1118,9 @@ class _Builder:
                 return
             text = f"if {settled(step.condition, names)}"
             yes, no = dict(names), dict(names)
+            self.deciding += 1
             made = self.body(step.yes, yes, first, inside), self.body(step.no, no, first, inside)
+            self.deciding -= 1
             names.clear()
             names.update(self.joined(condition, yes, no, step.condition))
             yield Fork(text, condition, made[0], made[1], first, place=place)
@@ -1053,6 +1138,7 @@ class _Builder:
             names[step.of] = n
         elif isinstance(step, Stop):
             does: dict[str, tuple[Command, ...]] = {"abort": (Abort(),), "tick": (Tick(),)}
+            self.ticks += step.word == "tick" and not self.deciding
             yield Line(step.word, does.get(step.word, ()), first, place=place)
         elif isinstance(step, Return):
             raise wrong("return stands at the end of the program, not in a block", step)
@@ -1326,6 +1412,7 @@ class _Builder:
                 for part in [n for n in names if n.startswith(f"{name}[")]:
                     del names[part]  # q[0], q[1], ... of a register that was made one by one
                 names[name] = Lost(f"{e.head} has taken it")
+        outside, self.own = self.own, []
         if self.again is definition:
             made: tuple[Command, ...] = (Again(),)
         else:
@@ -1335,6 +1422,15 @@ class _Builder:
         for t, (_, value) in zip(definition.outputs, self.returned(definition, own)):
             one = isinstance(value, Bits) and t.type.size is None  # a bit, and no list of one bit
             found.append(value[0] if one and isinstance(value, Bits) else value)
+        kept = {q for value in found if isinstance(value, Qubits) for q in value}
+        ends = _ends(made)
+        for q in self.own:
+            if q in kept:
+                outside.append(q)
+            elif not self.deciding:
+                free = self.ticks + 1 - ends.get(q, 1)
+                self.left.setdefault(self.made.qubits[q], []).append((q, free))
+        self.own = outside
         return made, found
 
     def given(self, definition: Def, values: Sequence[Value], where: Node) -> dict[str, Value]:
@@ -1360,6 +1456,7 @@ class _Builder:
                 ):
                     raise wrong(f"{name} has to be of the type {t}", where)
                 if isinstance(value, Qubits) and code is not None:
+                    self.made.data |= set(value)
                     blocks.append((name, t, value))
                     value = Block(value, code, t.signs)
                 elif isinstance(value, Qubits):

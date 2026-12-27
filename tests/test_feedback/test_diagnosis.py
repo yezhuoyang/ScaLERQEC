@@ -104,8 +104,7 @@ def test_other_strengths(discarding):
         these = {"reset": ["first"], "readout": ["readout", "last"]}[name]
         other = STRENGTHS | {x: changed(STRENGTHS[x], factor) for x in these}
         right, found = PathSum(cat(**other)), d.what_if({name: factor})
-        error = np.hypot(found.error, d.answer.std_err / d.answer.ler)
-        assert found.reliable and abs(found.ler / right.ler - 1) < 4.5 * error
+        assert found.reliable and abs(found.ler / right.ler - 1) < 4.5 * found.rel_err
         assert found.kept == pytest.approx(1 - right.discarded, abs=0.015)
     assert float(d.what_if(1)) == d.answer.ler and d.what_if({}).error == 0
     assert "times" in str(d.what_if(0.9)) and d.what_if(0.0).ler == 0
@@ -113,6 +112,21 @@ def test_other_strengths(discarding):
         d.what_if({"CZ": 2})
     with pytest.raises(TypeError, match="is a number, or factors"):
         d.what_if("CX")
+
+
+def test_the_interval_for_other_strengths_is_fair():
+    """Over many runs. The error of the factor alone would be too small: most of it is that of the logical error rate."""
+    program = cat(**STRENGTHS)
+    weaker = STRENGTHS | {
+        name: float(-np.expm1(-rate(STRENGTHS[name])) / 2) for name in ("readout", "last")
+    }
+    truth, runs, hits, alone = PathSum(cat(**weaker)).ler, 40, 0, 0
+    for seed in range(runs):
+        answer = logical_error_rate(program, method="monte_carlo", rel_err=0.1, seed=seed)
+        change = diagnose(program, answer=answer, seconds=0.2, seed=seed).what_if({"readout": 0.5})
+        hits += change.low <= truth <= change.high
+        alone += abs(np.log(change.ler / truth)) < 1.96 * change.error
+    assert hits >= 34 and alone < 0.7 * runs
 
 
 def test_lines_and_decisions(discarding):

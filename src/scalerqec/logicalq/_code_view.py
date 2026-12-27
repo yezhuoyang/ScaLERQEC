@@ -65,6 +65,9 @@ RULES = tuple(
          "distance ≥ d", "A violated check needs one more error on one of its qubits, so only these are tried."),
         ("C-product", ("every w ≠ 0 with A·w = 0 has at least d ones", "the same for B, Aᵀ and Bᵀ"), "distance ≥ d",
          "This is for the hypergraph product of A and B, by a theorem in Lean (Tillich and Zémor)."),
+        ("C-inside", ("the operators are those of C ∘ D", "distance of C ≥ c, distance of D ≥ d"), "distance ≥ c·d",
+         "Every qubit of C is a block of D. A theorem in Lean says for all C and D that this is a code with the logical qubits of C. An error on fewer "
+         "than d qubits of a block that no check sees does nothing to this block, so an error on fewer than c·d qubits changes fewer than c qubits of C."),
         ("C-weight", (), "weight ≤ w", "The qubits of every check are counted."),
         ("C-degree", (), "degree ≤ w", "The checks on every qubit are counted."),
         ("C-CSS", (), "CSS", "Every check has only X or only Z."),
@@ -85,6 +88,13 @@ def lines(
         known: Why the distance is large enough, if only Lean uses the tables with the reason.
     """
     for t in p.theorems:
+        if isinstance(t.by, text.Library) and isinstance(p, text.FamilyProof) and p.code:
+            names = dict.fromkeys(
+                re.findall(r"(?<![.\w])(?!Concatenated|Code)[A-Z]\w*[.]\w+", t.by.theorem)
+            )
+            by = f"C-inside, C-library ({', '.join(names)})" if names else "arithmetic"
+            yield Shown(t.says, by)
+            continue
         if isinstance(t.by, text.Library):
             yield Shown(t.says, f"C-library ({_name(t.by.theorem)})")
             continue
@@ -108,6 +118,10 @@ def _by(
         return f"C-{ {'css': 'CSS'}.get(r.rule, r.rule) }", ()
     if isinstance(r, text.Values):
         return "C-rows", ()
+    if isinstance(r, text.Inside):
+        return "C-inside", ()
+    if isinstance(r, text.InsideDistance):
+        return "C-inside", (known,)
     if isinstance(r, text.Count):
         assert isinstance(t.given, text.Errors)
         return "C-count", _count(p, t.given.of, r.products, op)

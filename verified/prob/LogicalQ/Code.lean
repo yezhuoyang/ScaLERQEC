@@ -139,6 +139,130 @@ def Sheet.of {n : ℕ} (words : List (List (Word n))) (k : ℕ) (free : List ℕ
     Z := words.getD 2 []
     T := (checks.zipIdx.filter fun x => x.2 ∉ free).map (·.1) }
 
-theorem Sheet.of_right {n k : ℕ} {given rows : List (List (Word n))} {free : List ℕ} {c : Sheet n k} (h : given = rows) (e : Sheet.of rows k free = c) :
-    (Sheet.of given k free).code = c.code := by rw [h, e]
+/-! ## The same, computed quickly
+
+Nobody has to read this part: it is only for proofs. -/
+
+namespace Sheet
+/-- Whether these are the same words: numbers are compared, not bits. -/
+def same : List (Word n) → List (Word n) → Bool
+  | [], [] => true
+  | p :: l, q :: r => p.a.val.beq q.a.val && p.x.toNat.beq q.x.toNat && p.z.toNat.beq q.z.toNat && same l r
+  | _, _ => false
+theorem same_right : ∀ {l r : List (Word n)}, same l r = true → l = r
+  | [], [], _ => rfl
+  | p :: l, q :: r, h => by
+    simp only [same, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨a, x⟩, z⟩, t⟩ := h
+    have a := ZMod.val_injective 4 (Nat.eq_of_beq_eq_true a)
+    have x := BitVec.eq_of_toNat_eq (Nat.eq_of_beq_eq_true x)
+    have z := BitVec.eq_of_toNat_eq (Nat.eq_of_beq_eq_true z)
+    rw [same_right t]; cases p; cases q; simp_all
+  | [], _ :: _, h => by simp [same] at h
+  | _ :: _, [], h => by simp [same] at h
+
+/-- The checks with the numbers `free`, and the others, in one turn.  `i` is the number of the first check, and the numbers go up. -/
+def split : List (Word n) → ℕ → List ℕ → List (Word n) × List (Word n)
+  | [], _, _ => ([], [])
+  | l, _, [] => ([], l)
+  | p :: l, i, f :: free => match i.beq f with
+    | true => let r := split l (i + 1) free; (p :: r.1, r.2)
+    | false => let r := split l (i + 1) (f :: free); (r.1, p :: r.2)
+/-- Whether the numbers go up, from `i` on, and end before `m`. -/
+def up (m : ℕ) : ℕ → List ℕ → Bool
+  | _, [] => true
+  | i, f :: free => i.ble f && f.blt m && up m (f + 1) free
+
+theorem up_right (m : ℕ) : ∀ {i : ℕ} {free : List ℕ}, up m i free = true → ∀ f ∈ free, i ≤ f ∧ f < m
+  | i, g :: free, h, f, w => by
+    simp only [up, Bool.and_eq_true, Nat.blt_eq] at h
+    have a := Nat.le_of_ble_eq_true h.1.1
+    rcases List.mem_cons.1 w with rfl | w
+    · exact ⟨a, h.1.2⟩
+    · have := up_right m h.2 f w; omega
+theorem up_more (m : ℕ) {i : ℕ} {f : ℕ} {free : List ℕ} (h : up m i (f :: free) = true) (ne : i ≠ f) : up m (i + 1) (f :: free) = true := by
+  simp only [up, Bool.and_eq_true] at h ⊢
+  have a := Nat.le_of_ble_eq_true h.1.1
+  exact ⟨⟨Nat.ble_eq_true_of_le (by omega), h.1.2⟩, h.2⟩
+
+theorem split_right : ∀ {l : List (Word n)} {i : ℕ} {free : List ℕ}, up (i + l.length) i free = true →
+    split l i free = (free.map fun j => l.getD (j - i) ⟨0, 0, 0⟩, ((l.zipIdx i).filter fun x => x.2 ∉ free).map (·.1))
+  | [], i, [], _ => rfl
+  | [], i, f :: free, h => absurd (up_right _ h f (by simp)) (by simp)
+  | p :: l, i, [], _ => by
+    have e : split (p :: l) i [] = ([], p :: l) := rfl
+    rw [e]; simp
+  | p :: l, i, f :: free, h => by
+    have len : i + (p :: l).length = i + 1 + l.length := by simp; omega
+    rw [len] at h
+    by_cases e : i = f
+    · subst e
+      have u : up (i + 1 + l.length) (i + 1) free = true := by simp only [up, Bool.and_eq_true] at h; exact h.2
+      have later := up_right _ u
+      have s : split (p :: l) i (i :: free) = (p :: (split l (i + 1) free).1, (split l (i + 1) free).2) := by
+        rw [split]; rw [show i.beq i = true from Nat.beq_refl i]
+      rw [s, split_right u]
+      refine Prod.ext ?_ ?_
+      · simp only [List.map_cons, Nat.sub_self, List.getD_cons_zero, List.cons.injEq, true_and]
+        refine List.map_congr_left fun j w => ?_
+        have := later j w
+        rw [show j - i = (j - (i + 1)) + 1 by omega, List.getD_cons_succ]
+      · simp only [List.zipIdx_cons, List.mem_cons, not_or]
+        rw [List.filter_cons_of_neg (by simp)]
+        congr 1
+        refine List.filter_congr fun x w => ?_
+        have := List.le_snd_of_mem_zipIdx w
+        have : x.2 ≠ i := by omega
+        simp [this]
+    · have u := up_more _ h e
+      have later := up_right _ u
+      have s : split (p :: l) i (f :: free) = ((split l (i + 1) (f :: free)).1, p :: (split l (i + 1) (f :: free)).2) := by
+        rw [split]; rw [show i.beq f = false from Bool.eq_false_iff.2 fun w => e (Nat.eq_of_beq_eq_true w)]
+      rw [s, split_right u]
+      have no : i ∉ f :: free := fun w => by have := later i w; omega
+      refine Prod.ext ?_ ?_
+      · dsimp only; refine List.map_congr_left (l := f :: free) fun j w => ?_
+        have := later j w
+        show l.getD (j - (i + 1)) _ = _
+        rw [show j - i = (j - (i + 1)) + 1 by omega, List.getD_cons_succ]
+      · rw [List.zipIdx_cons, List.filter_cons_of_pos (by simpa using no)]; rfl
+
+/-- Whether `Sheet.of rows k free` is this sheet. -/
+def fits (rows : List (List (Word n))) (k : ℕ) (free : List ℕ) (c : Sheet n k) : Bool :=
+  let l := rows.getD 0 []
+  let r := split l 0 free
+  up l.length 0 free && free.length.ble (n - k) && same r.1 c.S && same r.2 c.T && same (rows.getD 1 []) c.X && same (rows.getD 2 []) c.Z
+theorem fits_right {rows : List (List (Word n))} {free : List ℕ} {c : Sheet n k} (h : fits rows k free c = true) : Sheet.of rows k free = c := by
+  simp only [fits, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨u, s⟩, S⟩, T⟩, X⟩, Z⟩ := h
+  have e := split_right (i := 0) (free := free) (by rw [Nat.zero_add]; exact u)
+  have S := same_right S; have T := same_right T
+  rw [e] at S T
+  have t := List.take_of_length_le (Nat.le_of_ble_eq_true s)
+  cases c
+  simp only [Sheet.of, t, Sheet.mk.injEq]
+  exact ⟨by simpa using S, same_right X, same_right Z, by simpa using T⟩
+
+/-- Whether two sheets are the same. -/
+def equal (c d : Sheet n k) : Bool := same c.S d.S && same c.X d.X && same c.Z d.Z && same c.T d.T
+theorem equal_right {c d : Sheet n k} (h : equal c d = true) : c = d := by
+  simp only [equal, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨S, X⟩, Z⟩, T⟩ := h
+  have S := same_right S; have X := same_right X; have Z := same_right Z; have T := same_right T
+  cases c; cases d; simp_all
+end Sheet
+namespace Rows
+/-- Whether these are the three lists of operators of a text. -/
+def equal (given : List (List (Word n))) (S X Z : List (Word n)) : Bool := match given with
+  | [S', X', Z'] => Sheet.same S' S && Sheet.same X' X && Sheet.same Z' Z
+  | _ => false
+theorem right (c : Rows) {given : List (List (Word c.k))} (h : equal given c.S c.X c.Z = true) : given = c.words := by
+  unfold equal at h; split at h
+  · simp only [Bool.and_eq_true] at h; obtain ⟨⟨a, b⟩, c⟩ := h
+    rw [Sheet.same_right a, Sheet.same_right b, Sheet.same_right c]; rfl
+  · cases h
+end Rows
+/-- The code of a text is the code of this sheet. -/
+theorem Sheet.of_right {n k : ℕ} {given rows : List (List (Word n))} {free : List ℕ} {c : Sheet n k} (h : given = rows) (e : Sheet.fits rows k free c = true) :
+    (Sheet.of given k free).code = c.code := by rw [h, Sheet.fits_right e]
 end LogicalQ

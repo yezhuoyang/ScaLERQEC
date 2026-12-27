@@ -32,6 +32,7 @@ from ._noise_syntax import (
     NoiseReader,
     Rule,
     paulis,
+    with_subscript,
 )
 from ._walk import marked, walk
 
@@ -136,17 +137,40 @@ def uniform(p: Any) -> Channel:
     return Channel("uniform", _expression(p))
 
 
+def erase(p: Any, *, tag: str = "") -> Channel:
+    """With probability p, all qubits of the operation become completely mixed, and there is one report for them.
+
+    The report is one more result in the circuit, with a detector that has the tag "herald". If there are other errors
+    without a report, write ``pauli({"Z(a)": q}, erased=p)``.
+    """
+    return Channel("erase", _expression(p), tag=tag)
+
+
 def pauli(
-    rates: Mapping[str, Any] | None = None, *, others: Any = None, tag: str = "", **letters: Any
+    rates: Mapping[str, Any] | None = None,
+    *,
+    others: Any = None,
+    erased: Any = None,
+    tag: str = "",
+    **letters: Any,
 ) -> Choice:
-    """At most one of these operators happens: ``pauli(X=p, Z=10 * p)`` or ``pauli({"Z(a)·Z(b)": p}, others=q)``."""
+    """At most one of these operators happens: ``pauli(X=p, Z=10 * p)`` or ``pauli({"Z(a)·Z(b)": p}, others=q)``.
+
+    With `erased`, one of the events is an erasure with a report, as in `erase`.
+    """
     parts = [(_expression(k), _expression(v)) for k, v in {**(rates or {}), **letters}.items()]
     for operator, _ in parts:
         if paulis(operator) is None:
             raise LanguageError(
                 f"'{operator}' should be a Pauli operator such as Z, or Z(a)·Z(b)", here()
             )
-    return Choice(tuple(parts), None if others is None else _expression(others), tag=tag)
+    if not parts and others is None:
+        raise LanguageError(
+            "there is no operator" if erased is None else f"write erase({_expression(erased)})",
+            here(),
+        )
+    rest, lost = (None if x is None else _expression(x) for x in (others, erased))
+    return Choice(tuple(parts), rest, tag=tag, erased=lost)
 
 
 class _Entries(dict[Any, Any]):
@@ -287,16 +311,21 @@ class Noise(Numbered):
 
     def let(self, name: str, value: Any) -> Rate:
         """An abbreviation, for the rules that come later."""
+        name = with_subscript(name)
         new = Let(name, placed(_expression(value), here()), place=here())
         self._change(lets=(*self.definition.lets, new))
         return Rate(name)
 
     def promise(self, *promises: str) -> None:
-        """What is proved about the model: ``"p <= 1/5"``, ``"independent"``, ``"each <= 5*p"``."""
+        """What is proved about the model: ``"p <= 1/5"``, ``"independent"``, ``"each <= 5*p"``, ``"gate2 = p"``."""
         found = [_read(text, NoiseReader.promise, "the promise") for text in promises]
         self._change(promises=(*self.definition.promises, *found))
 
     # Values of the parameters
+
+    def __call__(self, *values: Any, **numbers: Any) -> Noise:
+        """The same with values for some parameters. ``T1=30`` is the value of T₁."""
+        return super().__call__(*values, **{with_subscript(k): v for k, v in numbers.items()})
 
     def _with(self, numbers: dict[str, Any]) -> Noise:
         made = Noise.of(self.definition, numbers)
@@ -449,7 +478,7 @@ class Noise(Numbered):
         rules, unproved = self.rules, unproved or self._anyway
         if not unproved and (why := self.unproved):
             raise Unproved(self.name, why)
-        marks = [r.where.names[0] for r in self.definition.rules if r.where.kind == "at"]
+        marks = self.marks
         if data is not None:
             if "round" not in marks:
                 raise ValueError(
@@ -489,6 +518,11 @@ class Noise(Numbered):
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("a noise model is for a stim.Circuit")
         return NoisyCircuit(self, circuit if data is None else marked(circuit, data), idle_qubits)
+
+    @property
+    def marks(self) -> list[str]:
+        """The names of the marks at which this model has noise, such as "round" for ``at round``."""
+        return [r.where.names[0] for r in self.definition.rules if r.where.kind == "at"]
 
     @property
     def unproved(self) -> str:
@@ -532,4 +566,4 @@ def warn(reused: set[int]) -> None:
         )
 
 
-__all__ = ["Noise", "Rate", "depolarize", "depolarize2", "flip", "pauli", "uniform"]
+__all__ = ["Noise", "Rate", "depolarize", "depolarize2", "erase", "flip", "pauli", "uniform"]

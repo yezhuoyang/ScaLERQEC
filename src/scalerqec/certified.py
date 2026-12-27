@@ -194,7 +194,12 @@ class CompiledDecoder(_OnProcessor):
 
     The memory has the tables of the program first, and then the syndrome, packed into 32-bit words.
     The program puts its answer into the register ``x24``.
+
+    Attributes:
+        can_fail: Whether a shot without an answer counts as wrong, instead of being an error.
     """
+
+    can_fail = False
 
     def __init__(
         self,
@@ -229,6 +234,16 @@ class CompiledDecoder(_OnProcessor):
     def _run(self, det: np.ndarray, threads: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         place, count = len(self._tables), self.num_observables
         return self._processor.decode(self._start, place, det, count, threads)
+
+    def attempt(self, det: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The predictions for packed syndromes, packed, and which of them have no answer. Their
+        predictions are zero.
+        """
+        predicted, verdict, steps = self._run(det, 1)
+        self.shots += len(det)
+        self.steps += int(steps.sum())
+        predicted[verdict != 0] = 0
+        return predicted, verdict != 0
 
     def _memory(self, det: np.ndarray) -> list[int]:
         syndrome = sum(1 << d for d in _fired(det))
@@ -269,9 +284,10 @@ class BpOsdModel:
             weight and the largest message to it.
         starts: For each start the number of iterations, the factor of the messages, what the first
             factor is short of it, and the order of the detectors.
-        order: How many columns are flipped in pairs.
+        order: How many columns are flipped in pairs, or are in the sets of ``osd_e``.
         further: How many pivots there are beyond those that explain the syndrome.
         parallel: Whether all checks send their messages at once.
+        kind: The number of the kind of ordered statistics decoding in ``bp_osd.OSD``.
     """
 
     checks: int
@@ -280,6 +296,7 @@ class BpOsdModel:
     order: int
     further: int
     parallel: bool
+    kind: int
 
     @classmethod
     def of(cls, decoder: BpOsd) -> BpOsdModel:
@@ -291,13 +308,13 @@ class BpOsdModel:
             flips = sum(1 << b - d for b in bits[i:j] if b >= d)
             prior, weight = min(16383, _rounded(64 * odds)), _rounded(2**20 * odds)
             columns.append((checks, flips, prior, weight, (32767 - prior) // len(checks)))
-        iterations, scales, order, further, parallel = decoder.settings
+        iterations, scales, order, further, parallel, kind = decoder.settings
         starts = []
         for s, (most, scale) in enumerate(zip(iterations, scales, strict=True)):
             keys = [_mix((s << 32 | c) + _GOLDEN) if s else c for c in range(d)]
             turns = sorted(range(d), key=keys.__getitem__)
             starts.append((most, _rounded(32768 * (scale or 1)), 0 if scale else 32768, turns))
-        return cls(d, columns, starts, order, further, parallel)
+        return cls(d, columns, starts, order, further, parallel, kind)
 
     def tables(self) -> list[int]:
         """The memory of the program before the syndrome: ``Model.tables``."""
@@ -318,7 +335,7 @@ class BpOsdModel:
         # the place of a bit, by the first five bits of its product with a constant
         places = sorted(range(32), key=lambda k: (0x077CB531 << k & 0xFFFFFFFF) >> 27)
         return [
-            *(header + [0] * (_CELLS - len(header))),
+            *(header + [0] * (_CELLS - 2 - len(header)) + [self.kind, self.order]),
             *itertools.accumulate(map(len, near), initial=0),
             *itertools.chain(*near),
             *itertools.accumulate(map(len, checks), initial=0),
@@ -338,7 +355,7 @@ class BpOsdModel:
         starts = ",\n    ".join(str(s).replace("(", "⟨").replace(")", "⟩") for s in self.starts)
         return (
             f"⟨{self.checks}, [\n    {columns}], [\n    {starts}],\n"
-            f"  {self.order}, {self.further}, {str(self.parallel).lower()}⟩"
+            f"  {self.order}, {self.further}, {str(self.parallel).lower()}, {self.kind}⟩"
         )
 
 
@@ -362,14 +379,15 @@ class CompiledBpOsd(CompiledDecoder):
             model: Every error may flip any number of detectors.
             options: Those of :class:`scalerqec.bp_osd.BpOsd`.
         """
-        self._made = model, options
-        self.model = BpOsdModel.of(BpOsd(model, **options))
+        engine = BpOsd(model, **options)
+        self._made, self.can_fail = (model, options), engine.can_fail
+        self.model = BpOsdModel.of(engine)
         super().__init__(
             machine_code("BpOsd"),
             model.num_detectors,
             model.num_observables,
             tables=self.model.tables(),
-            name="BP+OSD",
+            name=engine.name,
         )
 
     @property
@@ -550,6 +568,7 @@ class CertifiedCorrelated(_Proposed):
     name = "certified correlated matching"
     _ours = "two_passes"
     use_correlated_decoding = True  # the same attribute as in sinter
+    by_basis = False
 
     def __init__(
         self,
@@ -610,3 +629,18 @@ class CertifiedCorrelated(_Proposed):
                 entries += [again + 8 + 4 * r.edge + 2, rooms + r.edge, 2 * r.weight]
         fill = [0] * (again - start - len(one))
         return [start, again, 0, 0, 0, 0, 0, m, *heads, *entries, *one, *fill, *two]
+
+
+class CertifiedByBasis(CertifiedCorrelated):
+    """The same. `scalerqec.decoding.Decoder` gives it a model in which each part of an error flips
+    detectors of one basis, if that is better.
+    """
+
+    by_basis = True
+
+    @property
+    def specified(self) -> Specified:
+        """What it promises."""
+        from . import decoders
+
+        return decoders.two_passes(by_basis=True)

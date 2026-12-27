@@ -256,6 +256,8 @@ class NoiseModel(_Model):
     _title = "NoiseModel"
     _most, _each = Fraction(3, 4), "p"
     """Up to this p, every number of the model is a probability, and something happens at a place with this probability at most."""
+    _exactly = "gate₁, gate₂, reset, measure, joint = p"
+    """How likely it is that something happens at each kind of place: exactly, so that a rule with too little noise is found."""
 
     @property
     def doubt(self) -> str:
@@ -291,7 +293,10 @@ class NoiseModel(_Model):
         given = {n: values.get(n, exact(self._error_rate)) for n in names}
         head = f" ({' '.join(names)} : ℝ)" if names else ""
         if not own and not self._disabled and 0 < self._error_rate <= self._most:
-            head += f" ⊨ p ≤ {self._most}, independent, local, each ≤ {self._each}, Pauli, ideal if p = 0"
+            head += (
+                f" ⊨ p ≤ {self._most}, independent, local, each ≤ {self._each}, "
+                f"Pauli, ideal if p = 0, {self._exactly}"
+            )
         return _model(f"noise {self._title}{head} ≔ {' ; '.join(rules)}")(**given)
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
@@ -416,6 +421,7 @@ class SD6NoiseModel(NoiseModel):
         return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=p, p_idle=p, p_resonator_idle=0)
 
     _title = "SD6"
+    _exactly = "gate₁, gate₂, reset, measure = p, idle = p"
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
         return [line for line in super()._lines(p, values) if not line.startswith("joint")]
@@ -478,6 +484,10 @@ class SI1000NoiseModel(NoiseModel):
 
     _title = "SI1000"
     _most, _each = Fraction(1, 5), "5·p"
+    _exactly = (
+        "gate₂ = p, gate₁ = p/10, reset = 2·p, measure = 5·p, "
+        "idle and wait = 1 − (1 − p/10)·(1 − 2·p), idle = p/10, wait = 2·p"
+    )
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
         lines = super()._lines(p, values)
@@ -526,6 +536,7 @@ class EM3NoiseModel(NoiseModel):
         )
 
     _title = "EM3"
+    _exactly = "joint(a) = 7/8·p, joint(a, b) = 31/32·p, gate₁, reset, measure = p, idle = p"
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
         lines = super()._lines(p, values)
@@ -562,6 +573,7 @@ class SIDNoiseModel(NoiseModel):
 
     _title = "SID"
     _each = "w·p"
+    _exactly = "SPP, SPP_DAG, gate₁, gate₂, measure, joint = 1 − (1 − p)^w, reset = 0"
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
         gates, measured = (_put("depolarize", p[name], "before") for name in ("p_1q", "p_meas"))
@@ -684,8 +696,8 @@ class CustomNoiseModel(_Model):
                 if stim.gate_data(op.name).produces_measurements:
                     raise ValueError(
                         f"{op.name} adds results of its own, and then the detectors of the circuit "
-                        "would point to other measurements. Write such noise into the circuit, as "
-                        "for the erasures in docs/noise_models.md"
+                        "would point to other measurements. Write it as a text with erase(p), which "
+                        "counts them again: docs/noise.md"
                     )
                 if _CLASS.get(op.name) == NOISE and len(op.targets_copy()) == size:
                     result.append((text, size))

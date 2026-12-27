@@ -18,6 +18,7 @@ from scalerqec.logicalq import (
     Program,
     Surface,
     Toric,
+    YokedSurface,
     _code_text,
     _code_view,
     _proof_text,
@@ -28,6 +29,7 @@ from scalerqec.logicalq import (
     program,
 )
 from scalerqec.logicalq._check import Refused, check
+from scalerqec.logicalq.rounds import SurfaceRound
 
 from . import test_codes, test_inputs, test_lean, test_matrices, test_signs
 from .changes import changes, harmless
@@ -166,6 +168,7 @@ def test_the_rules_are_in_the_table():
             names <= set(re.findall("─ (H-[a-z]+)", shown)) == {n for n in TABLE if n in proof.text}
         )
         seen |= names
+    seen |= set(re.findall("H-[a-z]+", SurfaceRound(3).repeated.text))
     assert seen == {n for n, rule in TABLE.items() if "LogicalQ" in rule.kinds}
     assert "\nP·A = A·P\n─" in program(TELEPORT).proof.rules
 
@@ -218,6 +221,7 @@ CODES = {
     "Iceberg(2)": lambda: Iceberg(2),
     "Product": matrices,
     "[[18,4,4]]": lambda: bicycle(3, 3, "1 + x + y", "1 + x² + y²"),
+    "Inside": lambda: YokedSurface(1, 2),
 }
 
 
@@ -238,7 +242,7 @@ def test_a_changed_proof_of_a_code_says_nothing_else(name, monkeypatch):
     """With another number, letter or line the text is refused, or it is another proof of the same."""
     c = CODES[name]()
     right = _code_text.read(c.proof.lean)
-    form = _code_text.file(right.n, bool(right.given))
+    form = _code_text.form_of(c.proof.lean)
     refused = 0
 
     def promised(p):

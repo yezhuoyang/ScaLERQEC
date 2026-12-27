@@ -200,6 +200,7 @@ const char* kCircuits[] = {
     "HERALDED_ERASE(0.3) 0 1\nHERALDED_PAULI_CHANNEL_1(0.1, 0.1, 0.1, 0.1) 1\nMPAD(0.2) 0 1\nM 0\nDETECTOR rec[-1] rec[-6]\nDETECTOR rec[-2]\nDETECTOR rec[-4]",
     "R 0\nREPEAT 5 {\n  X_ERROR(0.01) 0\n  REPEAT 3 {\n    S 0\n    MR(0.02) 0\n    CX rec[-1] 0\n  }\n  DETECTOR rec[-1] rec[-2]\n  SHIFT_COORDS(0, 1)\n}\nOBSERVABLE_INCLUDE(0) rec[-1]",
     "RX 0\nRY 1\nZ_ERROR(0.5) 0\nY_ERROR(0.75) 1\nMX 0\nMY !1\nMRX 0\nMRY 1\nDETECTOR rec[-3]\nDETECTOR rec[-4]\nOBSERVABLE_INCLUDE(0) X0 Z1",
+    "DEPOLARIZE1(0) 0\nX_ERROR(0) 1\nPAULI_CHANNEL_1(0, 0, 0) 0\nPAULI_CHANNEL_1(0.1, 0, 0) 1\nPAULI_CHANNEL_1(0.2, 0, 0.3) 0\nDEPOLARIZE2(0) 0 1\nDEPOLARIZE1(0.75) 0\nM(0) 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]",
 };
 
 // Circuits with leakage. Both of the samplers below accept them.
@@ -292,8 +293,16 @@ void run_circuit(const std::string& text) {
     const std::vector<Instruction> circuit = parse_circuit(text);
     const FaultTable merged = compile(circuit);
     Sites sites;
-    const FaultTable single = compile(circuit, false, &sites);
+    const FaultTable single = compile(circuit, Columns::kOutcomes, &sites);
     require(sites.line.size() == single.rate.size() && sites.qubits.size() == single.rate.size(), "sites");
+    // The same faults as in `merged`, and no less of any, also where a channel has outcomes that never happen.
+    Sites origins;
+    const FaultTable shares = compile(circuit, Columns::kShares, &origins);
+    require(origins.line.size() == shares.rate.size() && origins.qubits.size() == shares.rate.size(), "sites of shares");
+    double all = 0, sum = 0;
+    for (double rate : merged.rate) all += rate;
+    for (double rate : shares.rate) require(std::isfinite(rate) && rate > 0, "a share is a rate"), sum += rate;
+    require(std::abs(all - sum) <= 1e-9 * all, "the shares add up");
     exercise(merged);
     exercise(single);
 }
@@ -359,6 +368,8 @@ void exercise_bposd() {
         p.push_back(below(5) ? 0.01 : static_cast<double>(1 + below(500)) / 1000);
     }
     BpOsd::Options options{{}, {}, static_cast<uint32_t>(below(30))};
+    options.osd = static_cast<BpOsd::Osd>(below(3));
+    if (options.osd == BpOsd::Osd::kExhaustive) options.order %= 8;
     for (uint64_t k = 0; k <= below(5); k++) {
         options.iterations.push_back(static_cast<uint32_t>(1 + below(20)));
         options.scale.push_back(static_cast<double>(below(11)) / 10);
@@ -391,12 +402,16 @@ void exercise_bposd() {
         decoder.decode(det.data() + i * det_bytes, again.data() + i * obs_bytes, 1, 0);
         require(std::equal(obs.data() + i * obs_bytes, obs.data() + (i + 1) * obs_bytes, again.data() + i * obs_bytes), "bposd: the other shots change a prediction");
     }
-    for (uint64_t i = 0; i < shots; i++) {
+    const auto explains = [&](const std::vector<uint8_t>& found, uint64_t i) {
         std::vector<uint8_t> rest(det.begin() + static_cast<std::ptrdiff_t>(i * det_bytes), det.begin() + static_cast<std::ptrdiff_t>((i + 1) * det_bytes));
         for (uint32_t j = 0; j < errors; j++)
-            if (obs[i * obs_bytes + j / 8] >> (j % 8) & 1) flip(rest.data(), j);
-        require(std::all_of(rest.begin(), rest.end(), [](uint8_t b) { return b == 0; }), "bposd: a correction does not explain its syndrome");
-    }
+            if (found[i * obs_bytes + j / 8] >> (j % 8) & 1) flip(rest.data(), j);
+        return std::all_of(rest.begin(), rest.end(), [](uint8_t b) { return b == 0; });
+    };
+    for (uint64_t i = 0; i < shots; i++) require(explains(obs, i), "bposd: a correction does not explain its syndrome");
+    options.osd = BpOsd::Osd::kNone;
+    BpOsd(detectors, errors, sets, p, options).decode(det.data(), again.data(), shots, 1, weight.data());
+    for (uint64_t i = 0; i < shots; i++) require(explains(again, i) == (weight[i] >= 0), "bposd: belief propagation alone must say when it has no solution");
     if (detectors % 8 && shots) {
         det.back() |= 0x80;
         require_refusal([&] { decoder.decode(det.data(), obs.data(), shots, 1); }, "shot " + std::to_string(shots - 1) + " has bits after the last detector");
@@ -427,6 +442,7 @@ void refuse_bposd() {
     require_refusal([&] { build({1}, {0, 1}, {0.1}, {{8}, {0.8, 1}, 20}); }, "every start needs");
     require_refusal([&] { build({1}, {0, 1}, {0.1}, {{}, {}, 20}); }, "one start");
     for (const double a : {-0.1, 1.1, std::nan("")}) require_refusal([&] { build({1}, {0, 1}, {0.1}, {{8}, {a}, 20}); }, "scale");
+    require_refusal([&] { build({1}, {0, 1}, {0.1}, {{8}, {0.8}, 21, 0, false, BpOsd::Osd::kExhaustive}); }, "at most 20");
 }
 
 // Tables of chains for a random graph. The threads must not change them, whoever gets their memory must draw the same chains, and

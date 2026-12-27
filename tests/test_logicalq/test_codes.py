@@ -422,7 +422,7 @@ def test_codes_from_python():
     three = Surface(3)
     first, note = three.spec.split("\n")
     assert first == "Surface(d = 3) ⊨ ⟦9, 1, 3⟧" and not three.proof.gap
-    assert three.sheet.chosen and "were chosen here" in three.review
+    assert three.sheet.chosen and "not in the text. Chosen here:\n" in three.review
     assert note.startswith("  -- X̄ and Z̄ are not in the text. Chosen here: X̄ = ")
     assert "distance ≤ 3: there is an error on at most 3 qubits" in three.review
     q = program(
@@ -574,14 +574,18 @@ def test_operators_are_letters_or_positions():
 
 def test_the_library_says_how_each_family_is_proved():
     families = [c for c in LIBRARY.values() if isinstance(c, Code)]  # there are programs, too
-    each = {c.title for c in families if not c.theorem}  # every size has a proof of its own
-    assert each == {"StabilityPatch"} and len(families) > 8
+    # every size has a proof of its own, or the proof is from the proofs of two codes
+    each = {c.title for c in families if not c.theorem and not c.inside}
+    assert each == {"StabilityPatch", "Color"} and len(families) > 8
     for family in (c for c in families if c.theorem):
         why = family.theorem.why
         assert why.endswith(".") and why in family.review
         numbers = [3] * len(family.missing)
         assert f"One proof is for every size. {why}" in family(*numbers).review
         assert why.split(".")[0][:60] in family.proof.text
+    for family in (c for c in families if c.inside):
+        two = f"{family.inside.outer} and {family.inside.inner}"
+        assert f"One proof is for every size. It uses the proofs of {two}," in family.review
     assert "the hypergraph product of two rings of d bits" in Toric.review
     assert "One proof" not in code("code Two ⊨ ⟦2, 1⟧ ≔ ⟨ZZ⟩").review
 

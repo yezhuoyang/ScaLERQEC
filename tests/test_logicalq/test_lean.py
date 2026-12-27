@@ -16,14 +16,18 @@ from scalerqec.logicalq import (
     XZZX,
     Code,
     CodeProof,
+    Color,
     Iceberg,
     Planar,
     PlanarRectangle,
     StabilityPatch,
     Surface,
+    SurfacePatches,
     SurfaceRectangle,
     Toric,
     ToricRectangle,
+    YokedSurface,
+    YokedSurfaceY,
     _algebra,
     _branch,
     _check,
@@ -36,6 +40,7 @@ from scalerqec.logicalq import (
     _statement,
     bicycle,
     code,
+    concatenated,
     product,
     program,
 )
@@ -43,6 +48,7 @@ from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
+from scalerqec.logicalq.rounds import SurfaceRoundCZ
 
 from . import (
     test_algebra,
@@ -50,6 +56,7 @@ from . import (
     test_inputs,
     test_many,
     test_matrices,
+    test_repeat,
     test_signs,
 )
 from .changes import changes, harmless
@@ -67,8 +74,8 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-def check(texts, folder):
-    """The names of the texts that Lean refuses. What Lean refuses, the second checker in Python refuses, too."""
+def checked(texts, folder):
+    """The names of the texts that Lean refuses."""
     files = {}
     for i, text in enumerate(texts.values()):
         (folder / f"text{i}").mkdir(exist_ok=True)
@@ -76,13 +83,20 @@ def check(texts, folder):
         file.write_text(text, encoding="utf-8", newline="\n")
         files[file] = text.count("#print axioms")
     said = dict(LEAN.judge_all(files))
-    assert all(answer.ran for answer in said.values()), [a.text for a in said.values() if not a.ran]
-    wrong = {name for name, file in zip(texts, files) if not said[file].good}
+    # An error whose words are too long for Lean is an error, too. For users it counts as no answer.
+    ran = [a.ran or "error: [Error pretty printing" in a.text for a in said.values()]
+    assert all(ran), [a.text for a in said.values() if not a.ran]
+    return {name for name, file in zip(texts, files) if not said[file].good}
+
+
+def check(texts, folder):
+    """The names of the texts that Lean refuses. What Lean refuses, the second checker in Python refuses, too."""
+    wrong = checked(texts, folder)
     # the second checker looks at the promises of a code itself, so it accepts other tables and matrices for Lean
     accepted = wrong - refused(texts)
     assert not any("def program" in texts[name] for name in accepted)
     promises = [
-        promised(text) for name, text in texts.items() if name not in wrong and "def code " in text
+        promised(text) for name, text in texts.items() if name not in wrong and "def code :" in text
     ]
     assert all(promised(texts[name]) in promises for name in accepted)
     return wrong
@@ -104,8 +118,8 @@ def refused(texts):
         try:
             if "def code " not in text:
                 _check.check(_proof_text.read(text))
-            elif isinstance(code := _code_text.read(text), _code_text.CodeProof):
-                _code_text.check(code)
+            elif isinstance(p := _code_text.read(text), _code_text.CodeProof):
+                _code_text.check(p)
         except (Unread, _check.Refused):
             found.add(name)
     return found
@@ -244,9 +258,12 @@ def test_the_library_is_what_lean_has_proved(folder):
         PlanarRectangle(3, 4),
         SurfaceRectangle(2, 5),
     ]
-    families = [c for c in LIBRARY.values() if isinstance(c, Code) and c.theorem]
-    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3)]  # each size has a proof of its own
-    texts = {c.name: c.proof.lean for c in [*families, *patches, *codes]}
+    families = [c for c in LIBRARY.values() if isinstance(c, Code)]
+    assert [c.name for c in families if c.proof.gap] == ["StabilityPatch", "Color"]
+    proved = [c for c in families if not c.proof.gap]
+    # each size has a proof of its own
+    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3), Color(3), Color(5)]
+    texts = {c.name: c.proof.lean for c in [*proved, *patches, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
@@ -263,6 +280,43 @@ def test_the_library_is_what_lean_has_proved(folder):
     text = texts["nine copies"]
     copies = re.search(r"copies : .*? := \[\[(0x\w+), (0x\w+)", text)
     spoilt["a copy twice"] = text.replace(copies[2], copies[1], 1)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_a_code_inside_a_code(folder):
+    """The theorem for all codes, used for codes of the library and for others."""
+    levels = f"""{test_codes.FIVE}
+code Two ⊨ ⟦25, 1, ≥ 9⟧ ≔ Five ∘ Five
+code Three ⊨ ⟦125, 1, ≥ 27⟧ ≔ Five ∘ Two"""
+    mixed = (
+        f"{test_codes.FIVE}code Mixed (d : ℕ) ⊨ ⟦5·d², 1, ≥ 3·d⟧, weight ≤ 12 ≔ Five ∘ Surface(d)"
+    )
+    found = [
+        *(YokedSurface(1, 3), YokedSurface(2, 2), SurfacePatches(3, 2), YokedSurfaceY(2, 3)),
+        *(code(levels), code(mixed)(3)),
+        concatenated(Surface(2), product([[1, 1, 0], [0, 1, 1]], [[1, 1]]), "Other"),
+    ]
+    texts = {c.name: c.proof.lean for c in found}
+    spoilt = {}
+    for c in (c for c in found if c.sheet.n <= 36):  # the large ones take long
+        text, d = texts[c.name], c.claims[0].value
+        spoilt[f"{c.name}, larger"] = claimed(text, f"distance ≥ {d}", f"distance ≥ {d + 1}")
+        # the last operator of this kind belongs to the code itself, and not to a part
+        for p in (c.sheet.S[0], c.sheet.S[-1], c.sheet.X[0], c.sheet.Z[-1]):
+            old, new = (
+                _proof.word(q, c.sheet.n) for q in (p, _algebra.plain(p * Word(0, 0b11, 0)))
+            )
+            assert text.count(old) >= 2
+            spoilt[f"{c.name}, another {old}"] = text.replace(old, new)
+    text = texts[found[0].name]
+    for old, new in (
+        ("Outer.lower Inner.lower", "Outer.lower Outer.lower"),
+        ("Outer.rows.over Inner.rows", "Inner.rows.over Outer.rows"),
+        ("sound.2.1", "sound.2.2"),
+        ("namespace Inner", "namespace Other"),
+    ):
+        assert old in text
+        spoilt[f"{old} is {new}"] = text.replace(old, new)
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 
@@ -703,6 +757,43 @@ def test_many_lines_together(folder, monkeypatch):
     spoilt["a wrong start"] = re.sub(r"last : (.*)\[some 0", r"last : \1[some 1", text)
     assert "Many" in text and text not in list(spoilt.values())
     assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_any_number_of_rounds(folder):
+    """One proof for all of them. It fails for other checks, other signs, and for what does not come back."""
+    signs = test_repeat.PAIR + (
+        "def Signs (q : Pair) : (q : Pair, s : 𝔹) ⊨ −S[0](q) ↦ −(−1)^s, −S[0](q) ↦ (−1)^(1 ⊕ s) ≔\n"
+        "  s ← M(S[0](q)) ; return q, s"
+    )
+    wide = (
+        "code Four ⊨ ⟦4, 1⟧, X̄ = XXII, Z̄ = ZIZI ≔ ⟨XXXX, ZZII, IIZZ⟩\n"
+        "def Wide (q : Four) : (q : Four, a : 𝔹, b : 𝔹) ⊨ X̄(q) ↦ (−1)^b·X̄(q), "
+        "ZZZZ(q) ↦ (−1)^(a ⊕ b), S[1](q) ↦ (−1)^a, S[2](q) ↦ (−1)^b ≔\n"
+        "  a ← M(S[1](q)) ; b ← M(S[2](q)) ; Z̄(q)^b ; return q, a, b"
+    )
+    rounds = {
+        "a check": program(test_repeat.LOOK),
+        "a sign for every round": program(test_repeat.COIN),
+        "signs in front": program(signs),
+        "a product of checks": program(wide),
+        "a round of a surface code": SurfaceRoundCZ(3),
+    }
+    texts, spoilt = {}, {}
+    for name, q in rounds.items():
+        assert proof_text(q)
+        texts[name] = str(q.repeated.lean)
+
+    def spoil(name, old, new):
+        assert texts[name].count(old) == 1, (name, old)
+        spoilt[f"{name}: {old}"] = texts[name].replace(old, new)
+
+    spoil("a check", "about : List ℕ := [0x0, 0x0, 0x1]", "about : List ℕ := [0x0, 0x0, 0x0]")
+    spoil("a check", '"S[0](q) ↦ (−1)^s[1]"', '"S[0](q) ↦ (−1)^s[0]"')
+    spoil("a check", "(k : ℕ) : (program.times k)", "(k : ℕ) : (program.times (k + 1))")
+    spoil("a sign for every round", "(−1)^m[1]·(−1)^m[0]·X̄(q)", "(−1)^m[1]·X̄(q)")
+    spoil("signs in front", "about : List ℕ := [0x1, 0x1]", "about : List ℕ := [0x1, 0x0]")
+    spoil("a product of checks", "[0x0, 0x6, 0x2, 0x4]", "[0x0, 0x7, 0x2, 0x4]")
+    assert checked({**texts, **spoilt}, folder) == set(spoilt)
 
 
 def test_a_false_record_does_not_survive_a_check(folder):

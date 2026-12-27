@@ -42,6 +42,7 @@ from ._meaning import (
     signed,
 )
 from ._noise import Noise
+from ._repeat import Repeated
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
 from ._trial import Trial
@@ -142,7 +143,7 @@ class Program(Builder, Numbered):
     def _change(self, **parts: Any) -> None:
         made = {
             k: self.__dict__.pop(k)
-            for k in ("cases", "instances", "flows", "results", "found", "given")
+            for k in ("cases", "instances", "flows", "results", "found", "given", "repeated")
             if k in self.__dict__
         }
         if proof := made.get("found"):  # it stays the proof of what was there
@@ -263,6 +264,14 @@ class Program(Builder, Numbered):
         return self.given or self.found  # type: ignore[return-value]  # `Given` has less
 
     @cached_property
+    def repeated(self) -> Repeated:
+        """The proof that any number of rounds of this program meets its specification, with the results of all rounds.
+
+        It needs a program that gives back what it gets, and the proof for one round.
+        """
+        return Repeated(self)
+
+    @cached_property
     def found(self) -> Proof:
         """The derivation that was found here."""
         return Proof(self)
@@ -331,8 +340,9 @@ class Program(Builder, Numbered):
         self,
         repeat: int = 1,
         *,
-        observables: Sequence[int] | str | None = None,
+        observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
+        detectors: str = "XZ",
     ) -> Trial:
         """An experiment that tests the specification under noise, for every function of ScaLERQEC.
 
@@ -350,21 +360,25 @@ class Program(Builder, Numbered):
         Args:
             repeat: How often the program runs, one after the other. It has to give back what it gets.
             observables: Which lines about logical operators can fail: "X" or "Z" for those about X̄ or Z̄, or their
-                numbers among these lines. By default all.
+                numbers among these lines. By default all. ``["L"]`` is for the lines about the result L, also if L is known
+                without noise.
             unproved: Also if the specification is not proved. Then every result says so. The search has to find a
                 derivation of every line.
+            detectors: "X" or "Z" if the decoder sees only these checks.
         """
-        return Trial(self, repeat, observables, unproved)
+        return Trial(self, repeat, observables, unproved, detectors)
 
-    def memory(self, rounds: int, basis: str = "XZ", *, unproved: bool = False) -> Trial:
+    def memory(
+        self, rounds: int, basis: str = "XZ", *, unproved: bool = False, detectors: str = "XZ"
+    ) -> Trial:
         """The memory experiment in which this program is one round. It is ``trial(rounds, observables=basis)``.
 
         Args:
             rounds: The number of rounds.
             basis: "X" or "Z" if only this logical operator can fail, "XZ" for both in the same shot.
-            unproved: See `trial`.
+            unproved, detectors: See `trial`.
         """
-        return self.trial(rounds, observables=basis, unproved=unproved)
+        return self.trial(rounds, observables=basis, unproved=unproved, detectors=detectors)
 
     @property
     def _each(self) -> bool:
@@ -443,7 +457,8 @@ class Proof(Proved):
         """The derivations that are found here, with the lines of `cases`."""
         facts = cached(lambda: proof_.facts(cases[0]))
         some = None if self.of.missing else facts
-        return [tuple(proof_.derive(m, a, b, some) for m in cases) for a, b in self._wanted]
+        wanted = self._wanted
+        return list(zip(*(proof_.derive_all(m, wanted, some) for m in cases)))
 
     @property
     def cases(self) -> tuple[Meaning, ...]:
@@ -711,7 +726,7 @@ def _read(text: str, library: Mapping[str, Any]) -> Any:
         if isinstance(definition, Def):
             found = Program(definition, known)
         elif isinstance(definition, CodeDef):
-            found = Code(definition)
+            found = Code(definition, library=known)
         else:
             found = Noise.of(definition)
         known[definition.name] = found

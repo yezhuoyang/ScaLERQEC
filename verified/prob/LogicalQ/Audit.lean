@@ -7,14 +7,20 @@ import LogicalQ.Hoare
 import LogicalQ.Loop
 import LogicalQ.Many
 import LogicalQ.Matrices
+import LogicalQ.NoiseEquations
 import LogicalQ.NoiseExample
+import LogicalQ.NoiseFast
 import LogicalQ.NoiseLoops
 import LogicalQ.NoiseOutputs
 import LogicalQ.NoiseSmall
 import LogicalQ.NoiseTable
+import LogicalQ.Repeat
 import LogicalQ.TableProof
+import LogicalQ.Seen
+import LogicalQ.library.Concatenated
 import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
+import LogicalQ.library.ParityY
 import LogicalQ.library.Planar
 import LogicalQ.library.Surface
 import LogicalQ.library.Toric
@@ -33,7 +39,7 @@ namespace LogicalQ
 #audit Circuit.fix_is Circuit.prepare_is
 #audit H_rec Example.loop_right
 #audit Derivation.triple Triple.init Triple.meas Triple.pauli Triple.gate Triple.abort Triple.skip Triple.seq Triple.ite Triple.weaken
-#audit Triple.cases Triple.never Triple.again
+#audit Triple.cases Triple.never Triple.again Triple.repeat Program.Meets.repeat
 #audit Derived.right complete Program.complete Source.complete
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Surface.rectangle_valid Surface.rectangle_weight Surface.rectangle_css
@@ -41,6 +47,10 @@ namespace LogicalQ
 #audit product_distance Solved.Lists.count Solved.Lists.logical Solved.Lists.lower
 #audit Toric.valid Toric.weight Toric.css Toric.rectangle_valid Toric.rectangle_weight Toric.rectangle_css
 #audit Planar.valid Planar.weight Planar.css Planar.rectangle_valid Planar.rectangle_weight Planar.rectangle_css
+#audit Circuit.seen Circuit.discarded Circuit.detector Circuit.flips_mul Circuit.flips_all Meets.seen Program.Meets.seen
+#audit Concatenated.sound Concatenated.lower Concatenated.upper Concatenated.weight Concatenated.css
+#audit Sheet.C_inside Code.AtLeast.inside Code.AtMost.inside
+#audit Qubits.valid Qubits.short Qubits.weight Qubits.css ParityY.valid Surface.short Iceberg.short
 #audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
 #audit Sheet.C_weight Sheet.C_degree Sheet.C_css Sheet.C_branch Branch.Tight.parts Branch.Tight.move
 #audit Sheet.C_values Table.C_one Table.C_shift Table.C_transposed Table.C_plus Table.C_beside Table.C_above Table.C_kron Table.C_times Table.C_none Table.C_power
@@ -49,6 +59,8 @@ namespace LogicalQ
 #audit Many.meets Many.program
 #audit Term.word_right Term.plain_right Program.meets Meets.every On.all H_lines H_short H_cases H_never
 #audit Noise.Model.promised Noise.Model.table_right Noise.Model.short_right Noise.Model.wrong_right Noise.Model.small
-#audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread
-#audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right
+#audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread Noise.Model.IsNoiseOf.sees Noise.isTable_right
+#audit Noise.unreported_iff Noise.Does.loud_right
+#audit Noise.Model.equal_right Noise.Model.unequal_right Noise.Model.loose_right
+#audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken Noise.Example.right_equal Noise.Example.wrong_equal
 end LogicalQ

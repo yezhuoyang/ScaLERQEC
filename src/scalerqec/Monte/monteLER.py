@@ -103,9 +103,9 @@ class MonteLERcalc:
         samplebudget: Largest number of shots in one run.
         MIN_NUM_LE_EVENT: A run stops at this logical error; at least 3.
         decoder: By default PyMatching if it suits the circuit, otherwise BP+OSD. Or one of the
-            names "pymatching", "correlated", "bposd" and "certified", a function that builds a decoder
-            from a stim.DetectorErrorModel, a sinter.Decoder, or an object with ``decode_batch``; see
-            :class:`scalerqec.decoding.Decoder`.
+            names "pymatching", "correlated", "correlated_by_basis", "bposd" and "certified", a
+            function that builds a decoder from a stim.DetectorErrorModel, a sinter.Decoder, or an
+            object with ``decode_batch``; see :class:`scalerqec.decoding.Decoder`.
         seed: Makes every call reproducible. Calls with the same seed use the same random numbers,
             so their errors are not independent: a curve of points with one seed can lie too high or
             too low as a whole.

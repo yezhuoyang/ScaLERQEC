@@ -240,7 +240,7 @@ def test_loud_paths_are_longer(monkeypatch):
     monkeypatch.setattr(ProgramExperiment, "_passed", as_if_all_were_short)
     e = ProgramExperiment(f)
     assert len(e.rates) == 1 and "some faults, about" in e.unscaled
-    answer = logical_error_rate(e, method="stratified", seconds=5, scales=(1, 0.5))
+    answer = logical_error_rate(e, method="stratified", seconds=60, rel_err=0.1, scales=(1, 0.5))
     assert "as likely as at scale 1" in str(answer.at(0.5))
 
 

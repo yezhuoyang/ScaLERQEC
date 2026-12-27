@@ -15,6 +15,7 @@
     claim    ::= what ["for" range, …] ["by measure" | "by paper [" source "]" ["within" error]]
     what     ::= quantity ("≤" | "≥") number | number "≤" quantity "≤" number | quantity "=" number ["±" error]
                | quantity "=" number "at" name "=" number ["±" error]
+    number   ::= also, for a paper, a number with its interval: number "(" number "to" number ")"
     quantity ::= "ℙ[fail]" | "ℙ[accept]" | "ℙ[given up]" | "𝔼[" counter "]"
     error    ::= number ["%"]
     range    ::= name "=" number | name "∈" "{" number, … "}" | name "∈" "{" number ".." number "}" | inequality
@@ -50,6 +51,7 @@ from ..language.expressions import (
 from ..language.reader import _COLORS, _TOKEN, COMMON, WORDS
 from ..language.shown import listed
 from ..language.source import LanguageError, Node, Place
+from ..rare.estimate import Share
 
 WIDTH = 116
 FAIL, ACCEPT, GIVEN_UP = "ℙ[fail]", "ℙ[accept]", "ℙ[given up]"
@@ -68,7 +70,7 @@ SIGNS = COMMON._replace(
         r"|(?P<float>[0-9]+(?:\.[0-9]+)?[eE][+-]?[0-9]+(?!\w))"  # 4e-05, as Python prints it
         f"|{_TOKEN.pattern}"
     ),
-    words=(*WORDS, "by", "at", "within"),
+    words=(*WORDS, "by", "at", "within", "to"),
 )
 
 Numbers: TypeAlias = Mapping[str, Expression]
@@ -139,6 +141,17 @@ class Error(Node):
 
 
 @dataclass(frozen=True)
+class Interval(Node):
+    """``(3.0·10⁻⁵ to 4.1·10⁻⁵)``: the interval of 95 % that a paper gives."""
+
+    low: Expression
+    high: Expression
+
+    def __str__(self) -> str:
+        return f"({self.low} to {self.high})"
+
+
+@dataclass(frozen=True)
 class Values(Node):
     """``d = 3``, or ``p ∈ {1/1000, 1/2000}``."""
 
@@ -158,7 +171,8 @@ class Claim(Node):
     Attributes:
         of: The number.
         low, high: It is between these.
-        value, error: It is this value, and not farther from it than the error.
+        value, error: It is this value, and not farther from it than the error. A published number can have an
+            `Interval` instead.
         at, crosses: With ``at p = value ± error``, the value is that of p, and there `of` is equal to `crosses`.
         over: For which parameters: `Values`, a `Range`, or an inequality.
         by: "measure" if a measurement is enough, "paper" if it is a published number that shall be measured
@@ -171,7 +185,7 @@ class Claim(Node):
     low: Expression | None = None
     high: Expression | None = None
     value: Expression | None = None
-    error: Error | None = None
+    error: Error | Interval | None = None
     at: str = ""
     crosses: Expression | None = None
     over: tuple[Values | Range | Expression, ...] = ()
@@ -180,7 +194,8 @@ class Claim(Node):
     within: Error | None = None
 
     def __str__(self) -> str:
-        of, error = str(self.of), f" ± {self.error}" if self.error else ""
+        of, error = str(self.of), f" {self.error}" if self.error else ""
+        error = error.replace(" ", " ± ", 1) if isinstance(self.error, Error) else error
         if self.at:
             text = f"{of} = {self.crosses} at {self.at} = {self.value}{error}"
         elif self.value:
@@ -205,6 +220,20 @@ class Claim(Node):
         return self.by == "paper" and self.value is not None
 
     @property
+    def share(self) -> bool:
+        """Whether its error is that of a share or of a rate, and not that of a mean."""
+        return self.of.sign == "ℙ" or bool(self.at)
+
+    @property
+    def theirs(self) -> Share:
+        """A published number with its interval of 95 %."""
+        value = fraction(self.value) if self.value else Fraction(0)
+        if isinstance(self.error, Interval):
+            return Share(*map(float, (value, fraction(self.error.low), fraction(self.error.high))))
+        error = self.error.of(value) if self.error else 0
+        return Share(*map(float, (value, value - error, value + error)))
+
+    @property
     def limits(self) -> tuple[float, float]:
         """Between these numbers the truth is, if the claim is true.
 
@@ -213,6 +242,12 @@ class Claim(Node):
         """
         if self.value:
             value = fraction(self.value)
+            if isinstance(self.error, Interval):
+                from .words import SURE, surely
+
+                far = float(self.within.of(value)) if self.within else 0.0
+                low, high = surely(self.theirs, SURE / 2, share=self.share)
+                return low - far, high + far
             error = self.error.of(value) if self.error else Fraction(0)
             error *= Fraction(STATISTICS) if self.published else 1
             error += self.within.of(value) if self.within else 0
@@ -288,7 +323,14 @@ class Written(Node):
         if widest + max(map(len, behind)) + 2 <= WIDTH:
             lines = [f"  {claim:<{widest}}{note}".rstrip() for claim, note in zip(claims, behind)]
         else:
-            lines = [f"  {claim}" + f"\n   {x}" * bool(x) for claim, x in zip(claims, behind)]
+            wrap = textwrap.TextWrapper(
+                WIDTH,
+                initial_indent="      -- ",
+                subsequent_indent="      --   ",
+                break_on_hyphens=False,
+            )
+            notes = [f"\n{wrap.fill(note)}" for note in notes] or [""] * len(claims)
+            lines = [f"  {claim}{note}" for claim, note in zip(claims, notes)]
         return "\n".join([f"{text} ⊨", *lines])
 
     @property
@@ -428,6 +470,8 @@ class Reader(Expressions):
                 raise LanguageError("only 'by measure' or 'by paper [...]' can stand here", place)
             what["by"] = "measure"
         found = Claim(of, **what, place=place)
+        if isinstance(found.error, Interval) and found.by != "paper":
+            raise LanguageError("only a published number has an interval: write ± instead", place)
         if found.value and not (found.error or found.within):
             how = " or, if the paper gives no error, 'within 1 %'" if found.by == "paper" else ""
             raise self.expected(f"'±' and how far from it the truth may be, such as ± 5 %{how}")
@@ -442,7 +486,14 @@ class Reader(Expressions):
             what = {"crosses": what["value"], "at": self.kind("word", "the name of a parameter")}
             self.need("=", "and its value")
             what["value"] = self.expression(5)
-        return what | {"error": self.error() if self.take("±") else None}
+        if self.take("("):
+            low = self.expression(5)
+            self.need("to", "and the end of the interval")
+            what["error"] = Interval(low, self.expression(5), place=low.place)
+            self.need(")", "after the interval")
+        elif self.take("±"):
+            what["error"] = self.error()
+        return what
 
     def error(self) -> Error:
         """``5 %``, or a number."""
@@ -559,7 +610,11 @@ def check(claims: Sequence[Claim], parameters: Sequence[Typed] = ()) -> None:
             for name, x in case.items():
                 if types[name].name == "ℕ" and (fraction(x).denominator > 1 or fraction(x) < 0):
                     raise LanguageError(f"{name} is a whole number, not {x}", claim.place)
-            least, most = resolved(claim, case).limits  # a mistake in the numbers is found here
+            one = resolved(claim, case)  # a mistake in the numbers is found here
+            theirs, inside = one.theirs, isinstance(one.error, Interval)
+            if inside and not theirs.low <= theirs <= theirs.high:
+                raise LanguageError(f"{claim.value} is not in {claim.error}", claim.place)
+            least, most = one.limits
             if least > most:
                 raise LanguageError(f"no number is between the limits of '{claim}'", claim.place)
 

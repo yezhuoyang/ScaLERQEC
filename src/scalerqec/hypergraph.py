@@ -24,14 +24,30 @@ import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from importlib.util import find_spec
 from typing import Any, NamedTuple
 
 import numpy as np
 import stim
-from numba import njit
 from scipy.sparse import csr_array, issparse
 
 from .bp_osd import BpOsd
+
+
+def needs_numba(what: str) -> None:
+    """Only the search needs numba. Without this package an error says what to install."""
+    if find_spec("numba") is None:
+        raise ValueError(f'{what} needs the package numba: pip install "scalerqec[search]"')
+
+
+if find_spec("numba"):
+    from numba import njit
+else:
+
+    def njit(**_: Any) -> Callable[[Callable], Callable]:  # type: ignore[no-redef]
+        """What stands in for a compiled function."""
+        return lambda _: lambda *_: needs_numba("the search for the lightest errors")
+
 
 Proposer = Callable[[np.ndarray], np.ndarray]
 """Maps detection events, one row per shot, to sets of edges, one row of zeros and ones per shot."""

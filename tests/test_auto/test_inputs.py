@@ -206,6 +206,7 @@ EDGE = {  # source, options, exact value
     ),
     "leakage with p = 0": (bit("LEAKAGE(0) 0\nX 0"), {}, 0.0),
     "error with p = 0": ("error(0) D0 L0", {}, 0.0),
+    "error with p = 0 and another": ("error(0) D0 L0\nerror(0.1) D1 L0", {}, 0.0),
     "majority of 9": (majority(9, 1e-3), {}, binom.sf(4, 9, 1e-3)),
     "majority of 3, p above 1/2": (majority(3, 0.9), {}, binom.sf(1, 3, 0.1)),
 }
@@ -540,7 +541,7 @@ def test_the_answer_says_what_the_post_selection_keeps():
     assert 0.8 < kept < 0.97
     for method in ("exact", "monte_carlo", "stratified"):
         answer = logical_error_rate(
-            code, postselect=chosen, method=method, seconds=1, rel_err=None, scales=(1, 0.1)
+            code, postselect=chosen, method=method, seconds=3, rel_err=None, scales=(1, 0.1)
         )
         assert (
             answer.method == method

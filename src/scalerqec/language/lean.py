@@ -27,7 +27,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
 from functools import cached_property
@@ -44,6 +44,7 @@ _PATH = re.compile(r"(?:[A-Za-z]:|(?<![\w.]))[\\/](?:[^\\/\s'\"]+[\\/]+)+")
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _TOO_MUCH = re.compile(
     "object file|unknown module|maximum recursion|stack overflow|out of memory|excessive memory|timeout"
+    "|`decide` failed for"  # if a statement is wrong, it says "`decide` proved that the proposition ... is false"
 )
 _SEVERAL = Path(__file__).with_name("Several.lean")
 _AT_ONCE = 100
@@ -222,6 +223,26 @@ class Library:
             if rules := given["proved"].get(place.name):
                 return Answer(True, "", False, given["lean"], rules, given["day"])
         return None
+
+    def write(self, file: Path, answers: Mapping[str, Answer | None]) -> None:
+        """Writes a file of records for people without Lean: `records`, or one of `more`.
+
+        Args:
+            file: It is replaced.
+            answers: What Lean says about each text. It must accept all of them, on this computer.
+        """
+        proved, versions, day = {}, set(), ""
+        for text, answer in answers.items():
+            if answer is None or not (answer.good and answer.here):
+                raise ValueError(
+                    f"Lean does not accept\n{text}\n{answer.text if answer else ABSENT}"
+                )
+            proved[fingerprint(text)] = answer.rules
+            versions.add(answer.lean)
+            day = max(day, answer.day)
+        (version,) = versions
+        whole = {"lean": version, "day": day, "proved": dict(sorted(proved.items()))}
+        file.write_text(json.dumps(whole, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 @dataclass(frozen=True)

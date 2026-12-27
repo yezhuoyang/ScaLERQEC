@@ -24,10 +24,13 @@ import stim
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
 from ..language.shown import listed, many
 from ..language.source import LanguageError, Place
+from ._noise_records import ADDED
 from ._noise_syntax import (
+    BOUNDS,
     PROMISES,
     Channel,
     Choice,
+    Equal,
     Happens,
     Ideal,
     NoiseDef,
@@ -36,6 +39,7 @@ from ._noise_syntax import (
     Where,
     others,
     paulis,
+    report_of,
 )
 from ._walk import CLASSES as WORDS
 from ._walk import (
@@ -49,6 +53,7 @@ from ._walk import (
     PARITY,
     RESET,
     ROTATION,
+    SPARE,
 )
 
 NUMBER, QUBIT, TRUTH, PAIR = "ℝ", "𝒬", "𝔹", "𝒬 × 𝒬"
@@ -118,6 +123,7 @@ def check(model: NoiseDef) -> None:
     for rule in model.rules:
         _rule(rule, scope)
     _order(model.rules)
+    _turns([p.of for p in model.promises if isinstance(p.of, Equal)])
 
 
 def _new(name: str, scope: Mapping[str, str], place: Place) -> None:
@@ -128,11 +134,15 @@ def _new(name: str, scope: Mapping[str, str], place: Place) -> None:
 def _promise(of: Expression | Ideal, scope: Mapping[str, str]) -> None:
     if isinstance(of, Ideal):
         _need(of.when, scope, TRUTH)
+    elif isinstance(of, Equal):
+        for part in of.parts:
+            _rule(Rule(part), scope)
+        _need(of.right, {**scope, "w": NUMBER, **dict.fromkeys(of.qubits, QUBIT)}, NUMBER)
     elif isinstance(of, Binary):
         left, right = of.parts
         named = left.text if isinstance(left, Name) else ""
-        if named in ("each", "total"):
-            _need(right, {**scope, "w": NUMBER} if named == "each" else scope, NUMBER)
+        if named in BOUNDS:
+            _need(right, scope if named == "total" else {**scope, "w": NUMBER}, NUMBER)
         else:  # a range. A table is meant with all of its entries
             tables = {n: NUMBER if t.endswith("→ ℝ") else t for n, t in scope.items()}
             _need(left, tables, NUMBER)
@@ -301,6 +311,16 @@ def _channel(
     if isinstance(channel, Channel):
         _need(channel.rate, scope, NUMBER)
         return
+    if channel.erased:
+        _need(channel.erased, scope, NUMBER)
+        if where.beside:
+            raise LanguageError("an erasure belongs to one operation", channel.place)
+        if names_of(channel, where.qubits) == ("",) and sizes != {1}:
+            raise LanguageError(
+                "there is one report for all qubits of an operation, so the other errors need their names, "
+                "as in gate₂(a, b) ↦ {erased : p, Z(a) : q} after",
+                channel.place,
+            )
     seen: list[dict[str, str]] = []
     alone = bool(channel.parts) and "" in (paulis(channel.parts[0][0]) or {})
     for operator, rate in channel.parts:
@@ -373,6 +393,43 @@ def _order(rules: Sequence[Rule]) -> None:
         if not where.condition:
             for case in own:
                 has.setdefault(case, rule)
+
+
+def _turns(equations: Sequence[Equal]) -> None:
+    """Finds an equation that never counts, because others before it have all of its places."""
+    for i, late in enumerate(equations):
+        own = places_of(late)
+        first = [e for e in equations[:i] if any(alike(a, b) for a in places_of(e) for b in own)]
+        if not all(any(b in (a, _more(a)) for e in first for b in places_of(e)) for a in own):
+            continue
+        said = listed(f"'{e}'" for e in first)
+        if len(first) == 1 and {*places_of(first[0])} == {*own}:
+            raise LanguageError(
+                f"{said} and '{late}' are about the same places, and only the first one counts. Write one of them",
+                late.place,
+            )
+        order = ", ".join(map(str, (late, *first)))
+        come = "comes first and is" if len(first) == 1 else "come first and are"
+        raise LanguageError(
+            f"'{late}' never counts: {said} {come} about all of its places, and the first equation that is "
+            f"about a place counts. Put the special one before the general one: {order}",
+            late.place,
+        )
+
+
+def places_of(of: Equal) -> list[tuple[str | int, ...]]:
+    """All places that an equation is about, as in `_places`. A qubit that rests can also wait."""
+    kinds = {"idle": ["idle", "idle and wait"], "wait": ["wait", "idle and wait"]}
+    if len(of.parts) > 1:
+        return [("idle and wait", 1)]
+    if own := kinds.get(of.kinds[0]):
+        return [(kind, 1) for kind in own]
+    return _places(of.parts[0])
+
+
+def alike(a: tuple[str | int, ...], b: tuple[str | int, ...]) -> bool:
+    """Whether some places are in both."""
+    return a in (b, _more(b)) or b == _more(a)
 
 
 MORE = -1
@@ -505,11 +562,16 @@ def entry(name: str, table: Any, at: list[int]) -> Any:
 
 
 class Put(NamedTuple):
-    """A channel with its numbers: an instruction for all qubits, or a chain of operators for each group."""
+    """A channel with its numbers: an instruction for all qubits, or a chain of operators for each group.
+
+    With `reports`, each group has a report: a result, and a detector for it. In a chain, it is an X on one more qubit,
+    which has the number `SPARE` there.
+    """
 
     text: str
     tag: str = ""
     chain: tuple[tuple[float, tuple[tuple[str, int], ...]], ...] = ()
+    reports: bool = False
 
 
 class Plan(NamedTuple):
@@ -520,6 +582,53 @@ class Plan(NamedTuple):
     uniform: Uniform | None = None
     between: tuple[Put, ...] = ()  # after the measurement and before the reset of a measure-reset
     after: tuple[Put, ...] = ()
+
+
+def chosen(operators: Mapping[str, Fraction], tag: str = "") -> Put | None:
+    """At most one of these operators happens, such as ``XZ`` for two qubits. None if all have the probability 0."""
+    if not any(operators.values()):
+        return None
+    size, name = len(next(iter(operators))), f"[{tag}]" if tag else ""
+    if size == 1 and len(operators) == 1:
+        ((letter, p),) = operators.items()
+        return Put(f"{letter}_ERROR{name}({float(p)})")
+    if size <= 2 and len(operators) > 1:
+        every = ["".join(letters) for letters in product("IXYZ", repeat=size)][1:]
+        numbers = ", ".join(str(float(operators.get(x, 0))) for x in every)
+        return Put(f"PAULI_CHANNEL_{size}{name}({numbers})")
+    chain = _chain((p, _letters(word)) for word, p in operators.items() if word.strip("I"))
+    return Put("", name, chain) if chain else None
+
+
+def erasure(p: Fraction, operators: Mapping[str, Fraction], size: int, tag: str = "") -> Put | None:
+    """An erasure of `size` qubits with a report, or one of the other errors, without a report.
+
+    Stim can say this for one qubit. For more, or with other errors, there is one event for each operator.
+    """
+    if not p:
+        return chosen(operators, tag)
+    if size == 1 and not any(operators.values()):
+        return Put(f"HERALDED_ERASE[{ADDED}{tag}]({float(p)})", reports=True)
+    words = ("".join(letters) for letters in product("IXYZ", repeat=size))
+    events = [(p / 4**size, (*_letters(word), ("X", SPARE))) for word in words]
+    events += [(q, _letters(word)) for word, q in operators.items() if word.strip("I")]
+    return Put("", f"[{tag}]" if tag else "", _chain(events), reports=True)
+
+
+def _letters(word: str) -> tuple[tuple[str, int], ...]:
+    return tuple((x, i) for i, x in enumerate(word) if x != "I")
+
+
+def _chain(
+    events: Iterable[tuple[Fraction, tuple[tuple[str, int], ...]]],
+) -> tuple[tuple[float, tuple[tuple[str, int], ...]], ...]:
+    """Events of which at most one happens. Stim wants the probability of each if none before it has happened."""
+    left, chain = Fraction(1), []
+    for p, letters in events:
+        if p:
+            chain.append((float(p / left), letters))
+            left -= p
+    return tuple(chain)
 
 
 class NoRule(ValueError):
@@ -569,6 +678,11 @@ class Rules:
             not self._constant(rule) or self._puts(rule, rule.channels, ())
             for rule in (*self._by["idle"], *self._by["wait"])
         )
+
+    @cached_property
+    def reports(self) -> bool:
+        """Whether some errors are reported. Then the noise adds results to the circuit."""
+        return any(report_of(c) for rule in self.model.rules for c in rule.channels)
 
     @property
     def crosstalk(self) -> bool:
@@ -699,7 +813,10 @@ class Rules:
         scope, found = self._scope(rule, qubits), []
         for channel in channels:
             tag = f"[{channel.tag}]" if channel.tag else ""
-            if isinstance(channel, Choice):
+            put: Put | None
+            if report := report_of(channel):
+                put = self._erase(report, rule, scope, len(qubits) or 1, name)
+            elif isinstance(channel, Choice):
                 put = self._choice(channel, rule, scope)
             elif channel.kind == "flip":
                 p = self._rate(channel.rate, rule, scope)
@@ -717,7 +834,10 @@ class Rules:
             found += [put] if put else []
         return tuple(found)
 
-    def _choice(self, choice: Choice, rule: Rule, scope: Mapping[str, Any]) -> Put | None:
+    def _operators(
+        self, choice: Choice, rule: Rule, scope: Mapping[str, Any], erased: Fraction = Fraction(0)
+    ) -> dict[str, Fraction]:
+        """The words of a choice with their numbers. `erased` counts for their sum."""
         where = rule.where
         names = names_of(choice, where.qubits + (where.beside[1] if where.beside else ()))
         rates = [
@@ -727,28 +847,25 @@ class Rules:
         if choice.others:
             rest = self._rate(choice.others, rule, scope)
             rates += [(letters, rest) for letters in others(choice, names)]
-        if sum(p for _, p in rates) > 1:
+        if erased + sum(p for _, p in rates) > 1:
             raise ValueError(
                 f"{self.model.name}: in '{rule}', the probabilities have a sum above 1"
             )
-        if not any(p for _, p in rates):
-            return None
-        tag = f"[{choice.tag}]" if choice.tag else ""
-        operators = {"".join(letters.get(q, "I") for q in names): p for letters, p in rates}
-        if len(names) == 1 and len(operators) == 1:
-            ((letter, p),) = operators.items()
-            return Put(f"{letter}_ERROR{tag}({float(p)})")
-        if len(names) <= 2 and len(operators) > 1:
-            every = ["".join(letters) for letters in product("IXYZ", repeat=len(names))][1:]
-            numbers = ", ".join(str(float(operators.get(x, 0))) for x in every)
-            return Put(f"PAULI_CHANNEL_{len(names)}{tag}({numbers})")
-        left, chain = Fraction(1), []
-        for operator, p in operators.items():
-            if p and operator.strip("I"):
-                letters = tuple((x, i) for i, x in enumerate(operator) if x != "I")
-                chain.append((float(p / left), letters))
-                left -= p
-        return Put("", tag, tuple(chain)) if chain else None
+        return {"".join(letters.get(q, "I") for q in names): p for letters, p in rates}
+
+    def _choice(self, choice: Choice, rule: Rule, scope: Mapping[str, Any]) -> Put | None:
+        return chosen(self._operators(choice, rule, scope), choice.tag)
+
+    def _erase(
+        self, choice: Choice, rule: Rule, scope: Mapping[str, Any], size: int, name: str
+    ) -> Put | None:
+        assert choice.erased
+        p = self._rate(choice.erased, rule, scope)
+        if p and size > 4:
+            raise ValueError(
+                f"{self.model.name}: an erasure of {size} qubits would need {4**size} lines, and {name} has so many"
+            )
+        return erasure(p, self._operators(choice, rule, scope, p), size, choice.tag)
 
     # Places without an operation
 
@@ -778,6 +895,11 @@ class Rules:
     ) -> Iterator[tuple[tuple[Put, ...], list[int]]]:
         """The noise of qubits without an operation in a time step with these operations."""
         return self._alone(self._during(names), qubits)
+
+    def rests(self, qubit: int) -> bool:
+        """Whether there is noise for this qubit while it is idle or waits."""
+        rules = (r for r in (*self._by["idle"], *self._by["wait"]) if r.channels)
+        return any(self._first([r], (qubit,)) is not None for r in rules)
 
     def _during(self, names: set[str]) -> list[Rule]:
         return [r for r in self._by["idle"] if not r.where.names or names & {*r.where.names}]

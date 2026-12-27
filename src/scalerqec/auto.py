@@ -36,7 +36,7 @@ from scipy.special import ndtri
 from .decoding import Guesses
 from .inputs import _duration, experiment
 from .pages import opened, version, written
-from .postselection import OBSERVABLE, Discard
+from .postselection import OBSERVABLE, Discard, only_reports
 from .rare.chains import chains_of
 from .rare.cross_check import METHODS, _distance
 from .rare.elimination import Elimination
@@ -271,7 +271,7 @@ class Answer(Estimate):
     plan: tuple[Candidate, ...] = ()  # all methods that were considered
     noise: str = ""  # what was simulated
     decoder: str = ""
-    decoder_reason: str = ""  # why it is not PyMatching, if nobody asked for another decoder
+    decoder_reason: str = ""  # why this one, or how it splits errors
     unscaled: str = ""  # noise that is the same at all scales
     # the detectors, observables and conditions that discard a shot
     postselect: tuple[int | str | Discard, ...] = ()
@@ -423,6 +423,8 @@ class Answer(Estimate):
             "post-selection on " + " and ".join(filter(None, [", ".join(what[:-1]), what[-1]])),
             self.kept,
         )
+        if n := self.details.get("reports"):
+            text += f" ({n} detector{'s that are only reports do' if n > 1 else ' that is only a report does'} not count)"
         return text if kept is None else f"{text}, which keeps {kept.text(100, ' %')} of the shots"
 
     __repr__ = __str__
@@ -1768,6 +1770,8 @@ class _Decision:
             "unscaled": getattr(e, "unscaled", ""),
         }
         said["noise"] = getattr(e, "noise", "that of the experiment")
+        if e.postselect and (reports := only_reports(e.postselect, e.text)):
+            values["details"]["reports"] = reports
         if 0 < e.model.num_detectors == sum(isinstance(x, int) for x in e.postselect):
             said["decoder_reason"] = "with nothing to decode: every detector discards"
         return Answer(

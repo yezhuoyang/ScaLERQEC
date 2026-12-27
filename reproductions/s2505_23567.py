@@ -217,5 +217,6 @@ study = Study(
     authors="M. L. Turner, E. T. Campbell, O. Crawford, N. I. Gillespie, J. Camps",
     journal="arXiv (2025)",
     items=[Item("32 layers of random Clifford gates on four blocks", build=deep, decoder=matching)],
-    notes="Decoded as in arXiv:2505.13599, whose authors have published these numbers.",
+    errors="These are not the numbers of the paper itself, whose decoder is not public. The authors of arXiv:2505.13599 have "
+    "decoded its circuits with matching for each observable alone, and published the numbers of failures.",
 )

@@ -40,6 +40,7 @@ from ..language.expressions import (
     Name,
     Promise,
     Range,
+    Type,
     Typed,
 )
 from ..language.shown import many
@@ -323,8 +324,20 @@ class Claims(Node):
 
 
 @dataclass(frozen=True)
+class Inside(Node):
+    """``Iceberg(m) ∘ Surface(d)``: a block of the second code is in the place of every qubit of the first one."""
+
+    outer: Type
+    inner: Type
+
+    def __str__(self) -> str:
+        return f"{self.outer} ∘ {self.inner}"
+
+
+@dataclass(frozen=True)
 class CodeDef(Node):
-    """A stabilizer code. Its checks are operators, or the rows of one matrix for X and of one for Z.
+    """A stabilizer code. Its checks are operators, or the rows of one matrix for X and of one for Z, or the code is made of
+    two others.
 
     `where` has the names of matrices.
     """
@@ -332,12 +345,14 @@ class CodeDef(Node):
     name: str
     parameters: tuple[Typed, ...]
     claims: Claims
-    checks: tuple[Each, ...] | tuple[Rows, ...]
+    checks: tuple[Each, ...] | tuple[Rows, ...] | Inside
     where: tuple[Where | Generators, ...] = ()
 
     @property
     def matrices(self) -> tuple[Rows, ...]:
         """The checks, if they are given by matrices."""
+        if isinstance(self.checks, Inside):
+            return ()
         return tuple(c for c in self.checks if isinstance(c, Rows))
 
     @property
@@ -346,6 +361,8 @@ class CodeDef(Node):
 
     @property
     def body(self) -> str:
+        if isinstance(self.checks, Inside):
+            return str(self.checks)
         given = [e for e in self.checks if isinstance(e, Each)]
         text = listing(given) if given else f"⟨{', '.join(map(str, self.checks))}⟩"
         if self.where:
@@ -438,8 +455,10 @@ class _Reader(Expressions):
         claimed = self.claims()
         self.need("≔", "and the checks, or ',' and the next promise")
         rows = self.all[self.at + 2].text == ":" if self.now.text == "⟨" else False
-        checks = self.rows() if rows else self.family()
-        where = self.many(self.where) if self.take("where") else ()
+        checks = self.inside() or (self.rows() if rows else self.family())
+        where = (
+            self.many(self.where) if not isinstance(checks, Inside) and self.take("where") else ()
+        )
         if self.now.text not in STARTS:
             raise self.expected("the end of the code")
         return CodeDef(name, parameters, claimed, checks, where, place=place)
@@ -500,6 +519,26 @@ class _Reader(Expressions):
             self.at += 1
             of = Binary(sign, (of, self.expression(5)), place=there)
         return Promise(of, assumed, place=place)
+
+    def inside(self) -> Inside | None:
+        """``A(m) ∘ B(d)``, or None if something else stands there."""
+        place, after, deep = self.now.place, self.at + 1, 0
+        while self.now.kind == "word" and (deep or self.all[after].text == "("):
+            deep += {"(": 1, ")": -1}.get(self.all[after].text, 0)
+            after += 1
+            if not deep or self.all[after].text in STARTS:
+                break
+        if self.now.kind != "word" or self.all[after].text != "∘":
+            return None
+        outer = self.type()
+        self.need("∘", "")
+        found = Inside(outer, self.type(), place=place)
+        if self.now.text == "∘":
+            raise LanguageError(
+                "A ∘ B ∘ C needs a name for one part: code D ⊨ … ≔ B ∘ C, and then A ∘ D",
+                self.now.place,
+            )
+        return found
 
     def family(self) -> tuple[Each, ...]:
         """One operator, or ``⟨ ... ⟩``."""

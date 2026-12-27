@@ -1,5 +1,5 @@
 names i = x0, j = x1, k = x2, e = x3, v = x4, x = x5, y = x6, a = x7, b = x8, c = x9, found = x14, post = x10, updated = x11, t = x12, scale = x13, sign = x16, least = x17, other = x18, u = x19, o = x20, rows = x10, fresh = x11, used = x12, n = x13, m = x14, obs = x15, lo = x16, hi = x17, p = x18, q = x19, open = x20, go = x15 ;
-words checks = 0, columns = 1, starts = 2, order = 3, further = 4, parallel = 5, reached = 6, stride = 7, firstColumn = 8, columnsOf = 9, firstCheck = 10, checksOf = 11, prior = 12, limit = 13, weight = 14, flips = 15, firstStart = 16, syndrome = 17, places = 18, belief = 19, newBelief = 20, others = 21, fired = 22, dirty = 23, message = 24, sum = 25, row = 26, pivot = 27, chosen = 28, isPivot = 29, sorted = 30, spare = 31, count = 32, turn = 33, isOpen = 34, on = 35, comb = 36, cost = 37, candidate = 38, gainLow = 39, gainHigh = 40, best = 41, pairs = 42, size = 48, left = 49, start = 50, answer = 51, low = 52, high = 53, agreed = 54, waiting = 55, more = 56, half = 57, first = 58, second = 59, leastLow = 60, leastHigh = 61 ;
+words checks = 0, columns = 1, starts = 2, order = 3, further = 4, parallel = 5, reached = 6, stride = 7, firstColumn = 8, columnsOf = 9, firstCheck = 10, checksOf = 11, prior = 12, limit = 13, weight = 14, flips = 15, firstStart = 16, syndrome = 17, places = 18, belief = 19, newBelief = 20, others = 21, fired = 22, dirty = 23, message = 24, sum = 25, row = 26, pivot = 27, chosen = 28, isPivot = 29, sorted = 30, spare = 31, count = 32, turn = 33, isOpen = 34, on = 35, comb = 36, cost = 37, candidate = 38, gainLow = 39, gainHigh = 40, best = 41, pairs = 42, size = 48, left = 49, start = 50, answer = 51, low = 52, high = 53, agreed = 54, waiting = 55, more = 56, half = 57, first = 58, second = 59, leastLow = 60, leastHigh = 61, kind = 62, wide = 63 ;
 sandbox low = 64, turns = 43, room = 44 ;
 
 -- The absolute value.
@@ -139,7 +139,8 @@ def eliminate ≔ {
   }
 }
 
--- The columns that the pivots span, and what it costs to flip the pivot of each row.
+-- The columns that the pivots span, and what it costs to flip the pivot of each row. `search` takes
+-- the columns by number, and the other kinds of ordered statistics decoding by their beliefs.
 def prepare ≔ {
   for i ← rows down to 1 {
     e ← i - 1 ; v ← mem[pivot + e] ;
@@ -147,16 +148,16 @@ def prepare ≔ {
       y ← 0 - ((mem[on + (e >> 5)] >> e) & 1) ; mem[cost + e] ← (mem[(weight + v) - 1] ⊕ y) - y
     }
   } ;
-  n ← 0 ; j ← 0 ;
-  while j < columns {
-    x ← mem[isPivot + j] = 0 ; e ← mem[firstCheck + j] ; k ← mem[firstCheck + j + 1] ;
+  n ← 0 ; p ← 0 ;
+  while p < columns {
+    j ← p ; if kind { j ← mem[sorted + p] } ; x ← mem[isPivot + j] = 0 ; e ← mem[firstCheck + j] ; k ← mem[firstCheck + j + 1] ;
     while e < k { if mem[row + mem[checksOf + e]] = 0 { x ← 0 } ; e ← e + 1 } ;
     if x {
       combine(comb) ; x ← 0 ;
       for i ← used down to 1 { x ← x | (mem[comb + (i - 1)] & mem[isOpen + (i - 1)]) } ;
       if x = 0 { mem[candidate + n] ← j ; n ← n + 1 }
     } ;
-    j ← j + 1
+    p ← p + 1
   }
 }
 
@@ -189,10 +190,9 @@ def gains ≔ {
   }
 }
 
--- The best two candidates to flip together, if this makes the solution lighter. Pivots in both
--- combinations stay as they are.
+-- The best two candidates in the list to flip together, if this changes the weight by less than
+-- `least`. Pivots in both combinations stay as they are.
 def pair ≔ {
-  leastLow ← 0 ; leastHigh ← 0 ;
   q ← 0 ;
   while q < m {
     c ← mem[best + q] ; j ← mem[candidate + c] ; go ← pairs + (q * stride) ; combine(go) ;
@@ -214,26 +214,57 @@ def pair ≔ {
   }
 }
 
--- Flip a candidate and the pivots in its combination.
+-- Flip column j and the pivots in its combination, and add to hi * 2^32 + lo what it changes.
 def flip ≔ {
-  j ← first - 1 ; first ← second ; second ← 0 ;
-  combine(comb) ; addTo(on, comb) ; mem[chosen + j] ← mem[chosen + j] ⊕ 1 ;
+  combine(comb) ; addTo(on, comb) ;
+  v ← mem[weight + j] ; if mem[chosen + j] { v ← 0 - v } ; plus(v) ;
+  mem[chosen + j] ← mem[chosen + j] ⊕ 1 ;
   for a ← used down to 1 {
-    y ← mem[comb + (a - 1)] ; eachBit({ v ← cost + rowOf(a - 1, b) ; mem[v] ← 0 - mem[v] })
+    y ← mem[comb + (a - 1)] ;
+    eachBit({ x ← cost + rowOf(a - 1, b) ; v ← mem[x] ; plus(v) ; mem[x] ← 0 - v })
   }
 }
 
--- Make the solution lighter, as long as this works, and mark its columns.
-def improve ≔ {
+-- One change that makes the solution lighter, as long as there is one: the best flip of one
+-- candidate, or else of two among the best ones. For `osd_cs` there is only one change, the best one
+-- of both kinds, with two among the first candidates.
+def change ≔ {
   go ← 1 ;
   while go {
-    gains ; first ← 0 ; second ← 0 ;
+    gains ; first ← 0 ; second ← 0 ; leastLow ← 0 ; leastHigh ← 0 ;
     if n {
       v ← mem[best] ;
-      if mem[gainHigh + v] <± 0 { first ← mem[candidate + v] + 1 } else { pair }
+      if mem[gainHigh + v] <± 0 {
+        first ← mem[candidate + v] + 1 ; leastLow ← mem[gainLow + v] ; leastHigh ← mem[gainHigh + v]
+      } ;
+      if kind { for i ← m down to 1 { mem[best + (i - 1)] ← i - 1 } } ;
+      if kind | (first = 0) { pair }
     } ;
-    go ← first ; while first { flip }
+    go ← first ; if kind { go ← 0 } ;
+    while first { j ← first - 1 ; first ← second ; second ← 0 ; flip }
+  }
+}
+
+-- Flip the candidate with the number of the lowest bit in the word y.
+def flipLowest(y) ≔ {
+  b ← y & (0 - y) ; q ← q ⊕ b ; j ← mem[candidate + rowOf(0, b)] ; flip
+}
+
+-- For `osd_e` and `osd_0`: the best set q of flips among the first candidates. Each set differs from
+-- the one before by one flip, and the best one is kept in m.
+def every ≔ {
+  lo ← 0 ; hi ← 0 ; leastLow ← 0 ; leastHigh ← 0 ; m ← 0 ; q ← 0 ; p ← 1 ;
+  v ← wide ; if n < v { v ← n } ; go ← 1 << v ;
+  while p < go {
+    flipLowest(p) ; p ← p + 1 ;
+    if lessThan(leastLow, leastHigh) { leastLow ← lo ; leastHigh ← hi ; m ← q }
   } ;
+  p ← q ⊕ m ; while p { flipLowest(p) ; p ← q ⊕ m }
+}
+
+-- Make the solution lighter, and mark its columns.
+def improve ≔ {
+  if kind = 2 { every } else { change } ;
   for i ← rows down to 1 {
     e ← i - 1 ; v ← mem[pivot + e] ;
     if v { mem[(chosen + v) - 1] ← (mem[on + (e >> 5)] >> e) & 1 }
@@ -259,15 +290,15 @@ def record ≔ {
   agreed ← agreed + (((lo ⊕ low) | (hi ⊕ high) | (obs ⊕ answer)) = 0)
 }
 
--- One start.
+-- One start. Belief propagation alone (kind 3) may have no solution to record.
 def trial ≔ {
   y ← message ; for i ← dirty down to 1 { mem[y] ← 0 ; y ← y + 1 } ;
   post ← belief ; updated ← newBelief ; copyPriors(post) ; t ← mem[start] ; half ← mem[start + 2] ;
   while t { sweep ; look ; if found { t ← 0 } else { t ← t - 1 } } ;
   if found {
     for i ← columns down to 1 { v ← i - 1 ; mem[chosen + v] ← mem[post + v] >> 31 }
-  } else { arrange ; eliminate ; prepare ; improve ; found ← 0 } ;
-  record ;
+  } else { if kind < 3 { arrange ; eliminate ; prepare ; improve } ; found ← 0 } ;
+  if found | (kind < 3) { record } ;
   if (agreed < 3) & ((found & (left = starts)) ⊕ 1) {
     left ← left - 1 ; start ← start + 4
   } else { left ← 0 }
@@ -275,6 +306,7 @@ def trial ≔ {
 
 decoder BpOsd (g : Graph, s : Syndrome, mem : Memory) ⊨ total ≔ {
   unpack ; answer ← 0 ; low ← 4294967295 ; high ← 2147483647 ; agreed ← 0 ;
-  start ← firstStart ; if size { left ← starts ; while left { trial } } ; obs ← answer ;
+  start ← firstStart ; if size { left ← starts ; while left { trial } ; require high < 2147483647 } ;
+  obs ← answer ;
   return obs
 }

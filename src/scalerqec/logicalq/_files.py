@@ -12,11 +12,14 @@ from pathlib import Path
 
 FILES = (
     *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
+    *("Hoare", "Repeat"),
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
     *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
+    *("library/ParityY", "library/Concatenated"),
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
+    *("NoiseEquations", "NoiseResults", "NoiseFast"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 

@@ -26,6 +26,9 @@ from are in [reproductions/published/](../reproductions/published), and what Sca
     python reproductions/run.py                 # all papers and their verdicts
     python reproductions/run.py 2204.13834      # measure what has no result yet, and compare
 
+**[Every paper has a page with plots](https://yezhuoyang.github.io/ScaLERQEC/papers/)**: its curves with our points, every number with both errors, and the program that was
+run for it. `python reproductions/papers.py --show` opens the same pages from here.
+
 **The verdicts follow from the numbers** ([compare.py](../reproductions/compare.py)):
 
 * **reproduced**: the differences are no larger than chance explains. Neither their sum of squares, nor the largest one, nor the
@@ -98,8 +101,8 @@ def page(studies: dict[str, Study]) -> str:
             if item.why:
                 reasons.setdefault(item.why.strip(), []).append(item.name)
         text = [f"*{'*, *'.join(names)}*: {why}" for why, names in reasons.items()]
-        if study.notes or text:
-            notes.append(f"**{paper}.** {' '.join([study.notes.strip(), *text]).strip()}\n")
+        if study.said or text:
+            notes.append(f"**{paper}.** {' '.join([study.said, *text]).strip()}\n")
     table = [
         "| paper | curve or table | points | published values | ours / published, with 95 % "
         "interval | verdict |",
