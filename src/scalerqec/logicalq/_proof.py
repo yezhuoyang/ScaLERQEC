@@ -428,9 +428,14 @@ def _steps(
 
 
 def _passes(row: Line, after: Assertion) -> bool:
-    """Whether the line has nothing to do with this operator and its sign, so that both are the same before it."""
-    return isinstance(after, Is) and not (
-        row.qubits & after.word.qubits or row.results & after.sign
+    """Whether the line has nothing to do with this operator and its sign, so that both are the same before it.
+
+    Only for gates and measurements: if a line can discard the shot, more is true before it.
+    """
+    return (
+        row.qubits >= 0
+        and isinstance(after, Is)
+        and not (row.qubits & after.word.qubits or row.results & after.sign)
     )
 
 
