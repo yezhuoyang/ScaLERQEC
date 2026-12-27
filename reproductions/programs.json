@@ -1,0 +1,1090 @@
+{
+ "lean": "v4.29.1",
+ "day": "2026-12-27",
+ "proved": {
+  "035e8d83b05d7f232ec59ded": "66a7ded286cd5b73",
+  "082ed158dbd525fa70f42aa3": "bccb6823f710a178",
+  "0b76d2144c0adbae0d34fb7a": "c4a678ef7d78c598",
+  "12705d7d59dccada6d0e0743": "09bd690483cc5b5c",
+  "147a174c0083d00922a61b35": "66a7ded286cd5b73",
+  "164882b3f439ebda9e40a815": "8960d18a743041c9",
+  "1baa063f68147e72c83652b1": "66a7ded286cd5b73",
+  "1c12100031dab439ddd85e02": "d58b5a1d1ba9a436",
+  "1e808831d2706b55a643ec83": "66a7ded286cd5b73",
+  "1f40a7f4efa08981acc48711": "d58b5a1d1ba9a436",
+  "213bb8650a010a15d03aeee2": "66a7ded286cd5b73",
+  "2588cc79c7f7a2e6dd7b5eef": "c4a678ef7d78c598",
+  "2617ed346134985dfaa2bbed": "eab891761af8cbc2",
+  "28a44916c55dac6b921635e7": "dbde101b194e172e",
+  "29f1bb9e1c50a4945740222d": "0cfedbd96d48b5f8",
+  "2b55e8070829b7477bf16a60": "66a7ded286cd5b73",
+  "2c78f77200fa8bf31c88a82e": "09bd690483cc5b5c",
+  "32b7c92af16ee739103e6407": "dbde101b194e172e",
+  "34bfd793af771312c570b7d4": "d58b5a1d1ba9a436",
+  "368767e468f342d79068d0b6": "66a7ded286cd5b73",
+  "36bc2f2e9e47b4e199b10f8f": "0cfedbd96d48b5f8",
+  "3e37f2d9ce7ffbe00f093d46": "66a7ded286cd5b73",
+  "46be2010b4dc10aef7a8705d": "9643ca560a3d5155",
+  "4a3fe95b1e514354e8c08d93": "66a7ded286cd5b73",
+  "4ca22b0d981fc9143dac3356": "66a7ded286cd5b73",
+  "4e088a454602eba54f5e6b32": "dbde101b194e172e",
+  "502a65ac86545788a989e682": "66a7ded286cd5b73",
+  "50658bf947ecc1e603858776": "66a7ded286cd5b73",
+  "5515f4bc0f54acbfea74269c": "66a7ded286cd5b73",
+  "592ed92f053f833046c8384f": "dbde101b194e172e",
+  "5b60bba009139f5b57432666": "c4a678ef7d78c598",
+  "5cc47e608b0698c01d3a1d09": "66a7ded286cd5b73",
+  "5f86216f1365914b1e44ab2d": "9e15b442d103f19c",
+  "61e8c76b569d5c98b4f8b9da": "66a7ded286cd5b73",
+  "6982fcf9d0670ba02e65257b": "9643ca560a3d5155",
+  "6c556e2787779da1eb279d27": "66a7ded286cd5b73",
+  "6fbabba4ab01fd635b1838b5": "d58b5a1d1ba9a436",
+  "7436c6284f1b14f2ec19f2fb": "dbde101b194e172e",
+  "75a2ba656eaa10e09b2be5a1": "9643ca560a3d5155",
+  "7acae1173c90c0a88faffb56": "66a7ded286cd5b73",
+  "7bd34a19beb837690291c3bd": "bccb6823f710a178",
+  "7fa3395a3e8012415eaa0b25": "c4a678ef7d78c598",
+  "810fcd625e854b7a8f2166b1": "66a7ded286cd5b73",
+  "8117f89c263bbedef7cdce76": "c4a678ef7d78c598",
+  "8b6eb7907f3db642fce6055d": "bccb6823f710a178",
+  "8e0a4726f8c50fd59cc03226": "dbde101b194e172e",
+  "8edbd6d7a047f4ef46a8264f": "66a7ded286cd5b73",
+  "8efe82d66a1b3a7d9102327f": "66a7ded286cd5b73",
+  "8f4708185e27448410b6c490": "dbde101b194e172e",
+  "9402bae91f999ea36cdcb7ae": "c4a678ef7d78c598",
+  "952dc5908b03cc4b8632bb9b": "d58b5a1d1ba9a436",
+  "99b357f6a51e83c86a23a1db": "dbde101b194e172e",
+  "9b10bf567cd12b47beabc255": "66a7ded286cd5b73",
+  "9d07bc73d48b3c82b81347b3": "66a7ded286cd5b73",
+  "9fedb4278607516a8633c60b": "bccb6823f710a178",
+  "a92e724c49481d45245944b0": "eab891761af8cbc2",
+  "aeb4f1ca2f1e571e43810a4b": "c4a678ef7d78c598",
+  "af504b24e27b0b1c75bf7452": "66a7ded286cd5b73",
+  "af831aafccfc888103ac2ef7": "dbde101b194e172e",
+  "b2d3d77e69d521a5aa4ffb46": "dbde101b194e172e",
+  "b7284cd4856aabfb4070afc0": "eab891761af8cbc2",
+  "b82601a56646bfcccc991024": "c4a678ef7d78c598",
+  "bacd2d0054b4bef888be312e": "66a7ded286cd5b73",
+  "bb3bfc64ba6d43bf3b155752": "66a7ded286cd5b73",
+  "bedc0485c00a9cf034e60073": "66a7ded286cd5b73",
+  "bee84a50eb7d13b98d752884": "334947021df413c7",
+  "c742d2affafe09115a0d3979": "66a7ded286cd5b73",
+  "cafaf61a1ad2bae79c0ef68d": "66a7ded286cd5b73",
+  "d2f0fa5bb5d990938f77d1b0": "9e15b442d103f19c",
+  "d597e8e427046b9a938e5815": "66a7ded286cd5b73",
+  "d945ea57bd0ce1369919da22": "bccb6823f710a178",
+  "da0ce87c4aa9f1b427faa985": "09bd690483cc5b5c",
+  "db6a81a3bbcfa63b2afcc231": "dbde101b194e172e",
+  "dbbb68a9d65a34848013dd52": "66a7ded286cd5b73",
+  "dd341d854ffdf46da185a42d": "dbde101b194e172e",
+  "df6e16591086f39d506d2992": "0cfedbd96d48b5f8",
+  "e2a92f2931a45013212d3243": "dbde101b194e172e",
+  "e3a96cfec7be9f9026c594c2": "66a7ded286cd5b73",
+  "e7a32fc69549707b1d3a4b86": "dbde101b194e172e",
+  "ebf466766d409cfc1bb158ae": "0cfedbd96d48b5f8",
+  "f15ee4aa8bb0cb0bae0f2e01": "66a7ded286cd5b73",
+  "f187e3ffee430207ba5c5b23": "8960d18a743041c9",
+  "f71eef96a0c829df18bdae3e": "66a7ded286cd5b73",
+  "f9404509083a156abce547e3": "66a7ded286cd5b73",
+  "fd8cbd1cbc167c57e48435d2": "66a7ded286cd5b73",
+  "ff49f2ce397350541ee5b566": "66a7ded286cd5b73"
+ },
+ "papers": {
+  "1108.5738": {
+   "Perfect syndromes, exact polynomials": [
+    {
+     "program": "SquareOctagonChecks, d = 3",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 56
+    },
+    {
+     "program": "SquareOctagonChecks, d = 7",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 992
+    }
+   ],
+   "Perfect syndromes, d = 9": [
+    {
+     "program": "SquareOctagonChecks",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 2450
+    }
+   ],
+   "Noisy syndromes, d rounds": [
+    {
+     "program": "5 times SquareOctagonChecks",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 612
+    },
+    {
+     "program": "9 times SquareOctagonChecks",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 4900
+    }
+   ]
+  },
+  "1904.02703": {
+   "BP alone": [
+    {
+     "program": "A2Checks, code A2 [[126,28,8]]",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 22932
+    },
+    {
+     "program": "C2Checks, code C2 [[1922,50,16]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 3886284
+    }
+   ],
+   "BP-OSD-0": [
+    {
+     "program": "A1Checks, code A1 [[254,28]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 78740
+    },
+    {
+     "program": "DChecks, code D [[1024,30]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1110016
+    }
+   ],
+   "[[882,48,16]], order of the OSD": [
+    {
+     "program": "B2Checks, code B2 [[882,48,16]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 862596
+    }
+   ],
+   "Codes with 180, 900 and 1922 qubits, BP-OSD-10": [
+    {
+     "program": "A5Checks, code A5 [[180,10]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 36000
+    },
+    {
+     "program": "C2Checks, code C2 [[1922,50,16]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 3886284
+    }
+   ]
+  },
+  "2005.07016": {
+   "Toric codes, BP+OSD-CS": [
+    {
+     "program": "ToricChecks(d = 9)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 26892
+    },
+    {
+     "program": "ToricChecks(d = 15)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 204300
+    }
+   ],
+   "Random codes, BP+OSD-CS": [
+    {
+     "program": "RandomChecks, code [[400,16,6]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 166400
+    },
+    {
+     "program": "RandomChecks, code [[900,36,10]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 842400
+    }
+   ],
+   "Semi-topological codes, BP+OSD-CS": [
+    {
+     "program": "SemiTopologicalChecks, code g=1",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 22330
+    },
+    {
+     "program": "SemiTopologicalChecks, code g=4",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1986670
+    }
+   ],
+   "Toric code, BP+OSD-E": [
+    {
+     "program": "ToricChecks(d = 15)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 204300
+    }
+   ],
+   "BP alone": [
+    {
+     "program": "SemiTopologicalChecks, code g=1",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 22330
+    },
+    {
+     "program": "RandomChecks, code [[900,36,10]]",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 842400
+    }
+   ]
+  },
+  "2105.13082": {
+   "Failures, perfect syndromes": [
+    {
+     "program": "ToricRound(d = 60)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 103737600
+    }
+   ],
+   "Failures, noisy syndromes": [
+    {
+     "program": "20 times ToricRound(d = 20)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 2572800
+    }
+   ],
+   "Threshold, perfect syndromes": [
+    {
+     "program": "ToricRound(d = 3)",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 792
+    }
+   ],
+   "Threshold, noisy syndromes": [
+    {
+     "program": "3 times ToricRound(d = 3)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1584
+    }
+   ]
+  },
+  "2203.04948": {
+   "Surface code, matching": [
+    {
+     "program": "Rounds(d = 5, n = 5)",
+     "covers": "this distance and this number of rounds, ends perfect",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 5978
+    },
+    {
+     "program": "Rounds(d = 17, n = 17)",
+     "covers": "this distance and this number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 2826146
+    }
+   ]
+  },
+  "2204.13834": {
+   "Memory experiment": [
+    {
+     "program": "Memory(d = 3, n = 2)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 289
+    },
+    {
+     "program": "Memory(d = 7, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 23377
+    },
+    {
+     "program": "Memory(d = 7, n = 10)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and n = 10 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 46657
+    }
+   ],
+   "Different noise for measurements and gates": [
+    {
+     "program": "Stability(d = 4, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 4 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 2607
+    },
+    {
+     "program": "Memory(d = 7, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 23377
+    }
+   ]
+  },
+  "2303.15933": {
+   "Threshold": [
+    {
+     "program": "Memory(d = 3, n = 3)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 425
+    }
+   ]
+  },
+  "2307.10147": {
+   "Rotated surface code": [
+    {
+     "program": "Memory(a = 3, b = 3, n = 2)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for a = 3, b = 3 and n = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 289
+    },
+    {
+     "program": "Memory(a = 7, b = 7, n = 2)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for a = 7, b = 7 and n = 2 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 9409
+    }
+   ]
+  },
+  "2308.07915": {
+   "Four codes with 72 to 144 qubits": [
+    {
+     "program": "6 times Cycle, code [[72,12,6]]",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 27648
+    },
+    {
+     "program": "12 times Cycle, code [[144,12,12]]",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 96768
+    }
+   ]
+  },
+  "2308.08648": {
+   "Hypergraph product codes": [
+    {
+     "program": "42 times ProductRound, code [[625,25,6]]",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1592500
+    },
+    {
+     "program": "12 times ProductRound, code [[1225,49,8]]",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 6117748
+    }
+   ]
+  },
+  "2312.08813": {
+   "Surface code with circuit noise, plain matching": [
+    {
+     "program": "Memory(d = 3, n = 12)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1649
+    },
+    {
+     "program": "Memory(d = 5, n = 20)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 20 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 23569
+    },
+    {
+     "program": "Memory(d = 11, n = 44)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1272721
+    }
+   ],
+   "Surface code with circuit noise, matching with correlations": [
+    {
+     "program": "Memory(d = 3, n = 12)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1649
+    },
+    {
+     "program": "Memory(d = 5, n = 20)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 20 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 23569
+    },
+    {
+     "program": "Memory(d = 9, n = 36)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 463841
+    }
+   ],
+   "Surface code and repetition code with noisy checks": [
+    {
+     "program": "12 times RepetitionChecks, code repetition",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 24
+    },
+    {
+     "program": "36 times SurfaceChecks, code surface",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 13284
+    },
+    {
+     "program": "44 times SurfaceChecks, code surface",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 29524
+    }
+   ],
+   "Toric color code with fewer checks, plain matching": [
+    {
+     "program": "24 times Thinned(d = 6)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 6 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1152
+    },
+    {
+     "program": "48 times Thinned(d = 12)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 12 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 13824
+    },
+    {
+     "program": "72 times Thinned(d = 18)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "✗ NOT PROVED: the code ToricColor(18) is not proved: no proof was found that the distance is at least 12, and there are too many errors to look at all of them",
+     "checked": false,
+     "size": 65664
+    }
+   ]
+  },
+  "2403.03272": {
+   "A CNOT, each block decoded by itself": [
+    {
+     "program": "CNOT(d = 11)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 968
+    },
+    {
+     "program": "CNOT(d = 25)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 5000
+    }
+   ],
+   "A CNOT, the most likely errors of both blocks": [
+    {
+     "program": "CNOT(d = 11)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 968
+    },
+    {
+     "program": "CNOT(d = 25)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 5000
+    }
+   ]
+  },
+  "2403.18901": {
+   "Circuit noise, all rounds at once": [
+    {
+     "program": "Memory(n = 6), code 72",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 38016
+    },
+    {
+     "program": "Memory(n = 12), code 144",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 273024
+    }
+   ],
+   "Circuit noise, sliding windows": [
+    {
+     "program": "Memory(n = 6), code 72",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 38016
+    },
+    {
+     "program": "Memory(n = 12), code 144",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 273024
+    }
+   ],
+   "Errors of data qubits": [
+    {
+     "program": "BicycleChecks, code 72",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 6912
+    },
+    {
+     "program": "BicycleChecks, code 144",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 24192
+    },
+    {
+     "program": "BicycleChecks, code 288",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size. ASSUMED: distance ≥ 18 of Bicycle and distance ≤ 18 of Bicycle",
+     "checked": false,
+     "size": 89856
+    }
+   ]
+  },
+  "2404.07482": {
+   "Bit flips": [
+    {
+     "program": "2 times ColorChecks(d = 3)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 3 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 112
+    },
+    {
+     "program": "2 times ColorChecks(d = 9)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "○ proof for d = 9 and any number of rounds checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 7564
+    },
+    {
+     "program": "2 times ColorChecks(d = 31)",
+     "covers": "every number of rounds, ends perfect",
+     "status": "✗ NOT PROVED: the code Color(31) is not proved: no proof was found that the distance is at least 31, and there are too many errors to look at all of them",
+     "checked": false,
+     "size": 1041124
+    }
+   ],
+   "Circuit noise near the threshold": [
+    {
+     "program": "Memory(d = 3, n = 1)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 1 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 91
+    },
+    {
+     "program": "Memory(d = 5, n = 16)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 16 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 10693
+    },
+    {
+     "program": "Memory(d = 29, n = 1)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "✗ NOT PROVED: the code Color(29) is not proved: no proof was found that the distance is at least 29, and there are too many errors to look at all of them",
+     "checked": false,
+     "size": 795691
+    }
+   ],
+   "Circuit noise, seven rounds": [
+    {
+     "program": "Memory(d = 7, n = 7), kind = Z",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and n = 7 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 18469
+    },
+    {
+     "program": "Memory(d = 7, n = 7), kind = X",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 18469
+    }
+   ],
+   "Circuit noise, 4 d rounds": [
+    {
+     "program": "Memory(d = 3, n = 12)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 949
+    },
+    {
+     "program": "Memory(d = 5, n = 20)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 20 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 13357
+    },
+    {
+     "program": "Memory(d = 21, n = 84)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "✗ NOT PROVED: the code Color(21) is not proved: no proof was found that the distance is at least 21, and there are too many errors to look at all of them",
+     "checked": false,
+     "size": 18323581
+    }
+   ]
+  },
+  "2406.18655": {
+   "Bicycle codes, BP+LSD, main figure": [
+    {
+     "program": "Memory(n = 6), code 72",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 38016
+    },
+    {
+     "program": "Memory(n = 12), code 144",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 273024
+    }
+   ],
+   "Bicycle codes, BP+LSD, 30 iterations": [
+    {
+     "program": "Memory(n = 6), code 72",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 38016
+    },
+    {
+     "program": "Memory(n = 12), code 144",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 273024
+    }
+   ],
+   "Surface code, BP+OSD": [
+    {
+     "program": "Memory(d = 5, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 5929
+    },
+    {
+     "program": "Memory(d = 7, n = 7)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and n = 7 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 32689
+    },
+    {
+     "program": "Memory(d = 13, n = 13)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 736345
+    }
+   ],
+   "Surface code, BP+LSD": [
+    {
+     "program": "Memory(d = 5, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 5929
+    },
+    {
+     "program": "Memory(d = 7, n = 7)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 7 and n = 7 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 32689
+    },
+    {
+     "program": "Memory(d = 13, n = 13)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 736345
+    }
+   ]
+  },
+  "2406.19151": {
+   "Seven codes, errors of data qubits": [
+    {
+     "program": "BicycleChecks, code [[30,4,5]] w7",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1140
+    },
+    {
+     "program": "BicycleChecks, code [[112,8,5]] w4",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 14336
+    },
+    {
+     "program": "BicycleChecks, code [[144,2,12]] w4",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 21312
+    }
+   ],
+   "Pseudo-thresholds of 14 codes": [
+    {
+     "program": "BicycleChecks, code [[30,4,5]] w7",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1140
+    },
+    {
+     "program": "BicycleChecks, code [[112,8,5]] w4",
+     "covers": "one run, ends perfect",
+     "status": "○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 14336
+    },
+    {
+     "program": "BicycleChecks, code [[144,2,12]] w4",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 21312
+    }
+   ]
+  },
+  "2407.13826": {
+   "Stability, noisy measurements": [
+    {
+     "program": "WithOne(d = 4, n = 4)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 2046
+    },
+    {
+     "program": "WithTwo(d = 4, n = 4)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 6630
+    },
+    {
+     "program": "WithTwo(d = 12, n = 12)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1504230
+    }
+   ],
+   "SI1000 noise": [
+    {
+     "program": "WithOne(d = 4, n = 4)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 4 and n = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 2046
+    },
+    {
+     "program": "WithTwo(d = 5, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 17834
+    },
+    {
+     "program": "WithTwo(d = 13, n = 13)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 2210714
+    }
+   ]
+  },
+  "2502.07150": {
+   "Nine surface codes of distance 3": [
+    {
+     "program": "Memory(d = 3, n = 3)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 425
+    }
+   ]
+  },
+  "2503.10988": {
+   "Bicycle codes, BP+OSD": [
+    {
+     "program": "Memory(n = 6), code [[72,12,6]]",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 38016
+    },
+    {
+     "program": "Memory(n = 12), code [[144,12,12]]",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 273024
+    }
+   ]
+  },
+  "2510.06159": {
+   "Self-dual codes [[42,6,6]] and [[66,6,8]]": [
+    {
+     "program": "Memory(n = 3), m = 7",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 7560
+    },
+    {
+     "program": "Memory(n = 3), m = 11",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 18216
+    }
+   ]
+  },
+  "2511.15177": {
+   "Toric codes, bit flips, P(p)": [
+    {
+     "program": "RT(d = 6)",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1440
+    },
+    {
+     "program": "RT(d = 12)",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 21312
+    },
+    {
+     "program": "UT(d = 18)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 422496
+    }
+   ],
+   "Toric codes, bit flips, f(w)": [
+    {
+     "program": "RT(d = 6)",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1440
+    },
+    {
+     "program": "RT(d = 12)",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 12 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 21312
+    },
+    {
+     "program": "UT(d = 18)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 422496
+    }
+   ],
+   "Surface codes, circuit noise, P(p)": [
+    {
+     "program": "Memory(d = 6, n = 6), code RS",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 6 and n = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 9017
+    },
+    {
+     "program": "Memory(d = 18, n = 18), code RS",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1992113
+    }
+   ],
+   "Surface codes, circuit noise, f(w)": [
+    {
+     "program": "Memory(d = 6, n = 6), code RS",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 6 and n = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 9017
+    },
+    {
+     "program": "Memory(d = 18, n = 18), code RS",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 1992113
+    }
+   ],
+   "Sets of d/2 faults that cannot be corrected": [
+    {
+     "program": "UT(d = 4)",
+     "covers": "one run, ends perfect",
+     "status": "○ proof for d = 4 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 1152
+    },
+    {
+     "program": "Memory(d = 6, n = 6), code RS",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 6 and n = 6 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 9017
+    },
+    {
+     "program": "6 times BicycleRound, code BB",
+     "covers": "every number of rounds, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 27648
+    }
+   ]
+  },
+  "2604.21472": {
+   "Memory of the surface code that is not rotated": [
+    {
+     "program": "Memory(d = 3, n = 3)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 3 and n = 3 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 925
+    },
+    {
+     "program": "Memory(d = 5, n = 5)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "○ proof for d = 5 and n = 5 checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python",
+     "checked": true,
+     "size": 16281
+    },
+    {
+     "program": "Memory(d = 7, n = 7)",
+     "covers": "this distance and this number of rounds, ends included",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 99541
+    }
+   ]
+  },
+  "quant-ph/0207088": {
+   "Perfect syndromes, even L": [
+    {
+     "program": "ToricRound(d = 16)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 528384
+    },
+    {
+     "program": "ToricRound(d = 36)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 13457664
+    }
+   ],
+   "Perfect syndromes, odd L": [
+    {
+     "program": "ToricRound(d = 15)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 408600
+    },
+    {
+     "program": "ToricRound(d = 35)",
+     "covers": "one run, ends perfect",
+     "status": "ScaLERQEC has found a proof of every line. Lean has not checked it for this size",
+     "checked": false,
+     "size": 12024600
+    }
+   ]
+  }
+ }
+}

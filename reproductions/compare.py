@@ -32,7 +32,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -40,8 +40,12 @@ import numpy as np
 from scipy import stats
 
 from scalerqec.logicalq import Trial
+from scalerqec.logicalq._lean import Proved
 
 HERE = Path(__file__).parent
+PROGRAMS = HERE / "programs.json"  # what Lean says about the programs: see `programs.py`
+if PROGRAMS.exists():
+    Proved.library = replace(Proved.library, more=(PROGRAMS,))
 Z95 = 1.959964
 SURE = 0.001  # a smaller probability is no chance
 BEYOND = 0.01  # the same for what is beyond a tolerance: it already allows for a difference
@@ -231,6 +235,19 @@ def written(study: Study, item: Item | None = None) -> str:
     if made and inspect.signature(made).return_annotation is Trial:
         return "program"
     return "noise" if study.paper in PAPERS else "python"
+
+
+def proofs(study: Study, item: Item) -> list[dict[str, Any]]:
+    """What is proved about the programs of an item, from the table that `programs.py` writes.
+
+    Each entry has "program", its name with its numbers, "covers", what the proof is about, "status", what is known about the
+    proof as a sentence, "checked", whether Lean has accepted it, and "size", how much work that is, roughly. They are the
+    smallest and the largest size of the item, and between them the largest one that Lean has checked. The list is empty if
+    the item is not written in LogicalQ.
+    """
+    table = json.loads(PROGRAMS.read_text(encoding="utf-8"))["papers"]
+    found: list[dict[str, Any]] = table.get(study.paper, {}).get(item.name, [])
+    return found
 
 
 def errors_of(published: dict[str, Any]) -> str:

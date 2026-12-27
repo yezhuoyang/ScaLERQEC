@@ -52,6 +52,16 @@ Results from before 27 December 2026 got their fingerprint later, on the day in 
 those of the script that had counted them, and both were built by the ScaLERQEC of this day. The fingerprint of their decoder is only
 from this day. A script that counts by itself (`measure`) tells with `counted` which circuits these are.
 
+## What has Lean checked?
+
+Many scripts build their experiments as programs of [LogicalQ](../docs/language.md). `programs.json` says for each of them what the
+proof is about, and which sizes Lean has checked. It also has the records of these proofs, so nobody needs Lean to read them.
+
+    python reproductions/programs.py                        # show the table
+    python reproductions/programs.py --check 60 --table     # with Lean, after a program was changed
+
+A test fails if a program is not the one that Lean has checked.
+
 ## The page of a paper
 
 `claims.py` shows a paper as [claims](../docs/claims.md). Every published number is one, with its source and its error, and gets one of the

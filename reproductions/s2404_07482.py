@@ -39,7 +39,7 @@ MEMORY = {
 }
 
 
-def memory(d, T, kind) -> Trial:
+def memory(d, T, kind="Z") -> Trial:
     return MEMORY[kind](d, T).trial(unproved=True)
 
 
