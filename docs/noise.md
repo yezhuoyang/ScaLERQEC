@@ -97,7 +97,7 @@ SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (
   2  independent      every channel belongs to one place, and no rule asks for results
   3  local            every channel acts on qubits of its place only
   4  each ≤ 5·p       none of the probabilities above is larger
-  5  Pauli            every channel is made of Pauli operators and wrong results
+  5  Pauli            every channel is made of Pauli operators, wrong results and reports
   6  ideal if p = 0   then all probabilities above are 0
 ```
 
@@ -224,6 +224,30 @@ print(lossy.review)
 ```
 
 ```text
+Lossy (p R : ℝ)
+      ⊨ p ≤ 1
+      , R ≤ 1
+      , independent
+      , local
+      , each ≤ p
+      , unreported ≤ (1 − R)·p
+      , Pauli
+      , ideal if p = 0
+○ proof for every circuit and every p and R with 0 ≤ p ≤ 1 and 0 ≤ R ≤ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+• For all values ≥ 0 with p ≤ 1 and R ≤ 1, every number is a probability.
+• independent: what happens at one place says nothing about the others, and does not depend on results.
+• local: what happens at a place acts only on the qubits of its operation.
+• each ≤ p: at each operation, and at each qubit that rests in a time step, something happens with probability p at most. An erasure counts as one event.
+• unreported ≤ (1 − R)·p: at each operation, and at each qubit that rests in a time step, something happens without a report with probability (1 − R)·p at most.
+• Pauli: whatever happens is a Pauli operator or a wrong result, and there can be a report.
+• ideal if p = 0: then nothing happens anywhere.
+
+An erasure leaves all qubits of its operation completely mixed, and there is one report for them. The report is one more result of the circuit, with a detector that has the tag 'herald'.
+No rule: joint (MPP, MXX, MYY, MZZ). A circuit with one of them is refused.
+A qubit without an operation has no noise.
+A measurement that also resets counts as two operations.
+That a machine has this noise is an assumption. No proof is about that.
 ```
 
 `unreported ≤ e` bounds what nobody sees: at most the probability e for each operation. It is not a share of the errors. If a model with reports does not promise it, the review says so.
@@ -240,6 +264,17 @@ print(lossy.on(copies).program)
 ```
 
 ```text
+R 0 1 2
+CX 0 1
+HERALDED_ERASE2[others : (1 − R)·p/15](R·p) 0 1
+DETECTOR[herald] rec[-1]
+M 1
+CX 0 2
+HERALDED_ERASE2[others : (1 − R)·p/15](R·p) 0 2
+DETECTOR[herald] rec[-1]
+M 2
+DETECTOR rec[-1]
+DETECTOR rec[-3]
 ```
 
 `DETECTOR rec[-2]` has become `rec[-3]`, because the report of the second gate is between the two measurements. Stim has no line such as `HERALDED_ERASE2`. In the circuit that you get, one more qubit is flipped together with the errors that are reported, and measured. A detector that is only a report does not count for "discard the shot if any detector fires".
@@ -319,6 +354,13 @@ print(made.outcomes.table)
 ```
 
 ```text
+X_ERROR 0         2·p: nothing
+X_ERROR 1         2·p: D0
+DEPOLARIZE1 0     (p/10)/3 each: nothing (×3)
+DEPOLARIZE1 1     (p/10)/3 each: D0 (×2), nothing
+DEPOLARIZE2 0 1   p/15 each: D0 (×8), nothing (×7)
+X_ERROR 0         5·p: D0
+X_ERROR 1         5·p: D0
 ```
 
 One row is one line of noise at one place. It picks at most one of its sets: `D0 (×8)` are eight different errors that flip the detector 0, each with the probability p/15. The rows are independent. A detector differs from its value without noise if an odd number of the picked sets contain it. A decoder and a sampler need no more than this.
@@ -328,6 +370,17 @@ print(made.outcomes.review)
 ```
 
 ```text
+1 detector of a circuit on 2 qubits ⊨ law = 7 rows of SI1000 (p : ℝ)
+○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+• Without noise, every detector and observable has one certain value.
+• With the noise SI1000, quantum mechanics (Born's rule) gives them this law: every row picks at most one of its sets, with the probability that stands there, and no row knows of the others. An output differs from its value without noise if an odd number of the picked sets contain it.
+• The rows follow from the rules of SI1000: ○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+• SI1000 itself: ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+That each detector and observable has a certain value without noise is proved. Which value it is, is taken from Stim.
+All qubits start in the state 0. The definitions are in NoiseResults.lean: Model.Sees says what is proved.
+That a machine has this noise is an assumption. No proof is about that.
 ```
 
 The proof starts from quantum mechanics. One side of Lean's statement (`Model.Sees`) has the probabilities of Born's rule, for the circuit with every error that the model allows. The other side has the table.
