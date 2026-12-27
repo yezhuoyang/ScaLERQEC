@@ -5,7 +5,6 @@ what makes `scalerqec.feedback.text` difficult: there is no source, and nothing 
 """
 
 import random
-from collections import Counter
 from dataclasses import replace
 
 import numpy as np
@@ -35,7 +34,6 @@ class Interpreter:
 
     def __call__(self, machine):
         self.c, self.names, self.record, self.at = machine, {}, [], []
-        self.sums = Counter()
         self.lines(self.tree.lines)
 
     def value(self, bit):
@@ -92,8 +90,8 @@ class Interpreter:
                     found = found if isinstance(found, tuple) else (found,)
                     self.names.update(zip(line.results, found, strict=True))
                 case c.Decode():
-                    now = self.sums[line.observable]
-                    self.names[line.results[0]] = self.c.decode(now, decoder=line.decoder) ^ now
+                    bits = map(self.value, line.bits)
+                    self.names[line.results[0]] = self.c.decode(*bits, decoder=line.decoder)
 
     def operation(self, line):
         values = [None if isinstance(t, (c.Qubit, c.Star)) else self.value(t) for t in line.targets]
@@ -106,8 +104,6 @@ class Interpreter:
             self.c.detector(*values, coordinates=at, tag=line.tag)
         elif line.name == "OBSERVABLE_INCLUDE":
             self.c.observable(int(line.arguments[0]), *values)
-            for v in values:
-                self.sums[line.arguments[0]] = self.sums[line.arguments[0]] ^ v
         elif any(v is not None for v in values):
             for i in range(0, len(values), 2):
                 pair, bits = line.targets[i : i + 2], values[i : i + 2]
@@ -221,9 +217,9 @@ class Maker:
                 out = [f"SYNDROME {some}"]
             case "shift":
                 out = [f"SHIFT_COORDS{r.choice(['(1)', '(0, 0.5)', '(0, 0, 1)'])}"]
-            case "decode":
+            case "decode" if some:
                 name = r.choice(NAMES)
-                out = [f"{name} = DECODE matching {r.randint(0, 1)}"]
+                out = [f"{name} = DECODE matching {some}"]
                 names |= {name}
             case "if":
                 return self.decision(names, back, depth)

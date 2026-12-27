@@ -266,29 +266,36 @@ def test_most_turns(then):
 
 
 def test_a_decoder_in_the_loop():
-    """It says whether errors have changed the observable, as far as it can know then."""
+    """It says what a random result would be without errors, as far as it can know then."""
     text = """
-        R 0 1 2 3 4
+        RX 0
+        R 1 2 3 4 5
+        CX 0 1 1 2 0 5
         X_ERROR(0.1) 0 1 2
         CX 0 3 1 3 1 4 2 4
         M 3 4
-        DETECTOR(1) rec[-1]
-        DETECTOR(2) rec[-2]
-        M 0
-        OBSERVABLE_INCLUDE(0) rec[-1]
-        wrong = DECODE NAME 0
+        CHECKS
+        a = M 0
+        v = DECODE NAME BITS
+        CX v 5
+        LET wrong = v ^ a
         IF wrong {
             COUNT flips
         }
+        M 5
+        OBSERVABLE_INCLUDE(0) rec[-1]
     """
-    for name, functions in (("matching", None), ("mine", {"mine": "bposd"})):
-        p = dynamic(text.replace("NAME", name), functions=functions)
+    text = text.replace("CHECKS", "DETECTOR(1) rec[-1]\nDETECTOR(2) rec[-2]")
+    for name, functions, bits in (
+        ("matching", None, "a"),
+        ("mine", {"mine": "bposd"}, "rec[-1]"),
+        ("matching", None, "a rec[-2] rec[-2]"),
+    ):
+        p = dynamic(text.replace("NAME", name).replace("BITS", bits), functions=functions)
         found = PathSum(p)
         assert found.ler == pytest.approx(3 * 0.1**2 * 0.9 + 0.1**3, rel=1e-9)
         assert found.counts["flips"] == pytest.approx(0.1 * 0.9**2 + 0.9 * 0.1**2, rel=1e-9)
     assert run(p, 200, seed=1).ler == pytest.approx(0.028, abs=0.04)
-    with pytest.raises(ValueError, match="the decoder would see observable 0 itself"):
-        PathSum(dynamic(text.replace("NAME", "matching").replace("IF wrong", "IF wrong ^ rec[-1]")))
 
 
 def test_the_same_text_with_other_functions():
@@ -373,7 +380,8 @@ def test_tables():
         ("REPEAT 2 {\nOBSERVABLE_INCLUDE(0) Z1\n}", (2, 23), "consists of results"),
         ("M 0\na = CALL f rec[-1]", (2, 1), "has the name f: none are given"),
         ("M 0\na = CALL f 1", (2, 1), "has the name f: known are g"),
-        ("a = DECODE best 0", (1, 1), "best: known are matching, correlated, bposd, g"),
+        ("M 0\na = DECODE best rec[-1]", (2, 1), "best: known are matching, correlated, bposd, g"),
+        ("a = DECODE matching 0", (1, 21), "expected a result"),
         ("M 0\n\na, b = CALL g rec[-1]", (3, 1), "g gives 1 bits, but there are 2 names"),
         ("M 0\nb = CALL g rec[-1] 0 0", None, "g gives 2 bits|shape"),
         ("FOR a in 0..3 {\n}", (1, 1), "FOR has to be unrolled first"),

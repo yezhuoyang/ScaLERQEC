@@ -127,14 +127,11 @@ class _Writer:
         self.local: dict[str, list[int]] = {}  # names that are sums of its results
         self.waiting: list[Written] = []  # what comes after it
         nodes = list(_nodes(tree))
-        self.asked = {n.observable for n in nodes if isinstance(n, layer.Decode)}
         self.furthest = max((n.back for n in nodes if isinstance(n, layer.Record)), default=0)
         self.moves = any(isinstance(n, layer.Operation) and n.name == "SHIFT_COORDS" for n in nodes)
 
     def source(self) -> str:
         """The function. After this, `places` has the line of the user for every line of it."""
-        for k in self.asked:
-            self.write(f"o{k} = False")
         if self.moves:
             self.write("at = ()")
         self.body(self.tree.lines)
@@ -238,11 +235,10 @@ class _Writer:
                 for name in line.results:
                     self.know(name, None)
             case layer.Decode():
-                self.finish()
                 decoder = self.outside(line.decoder, line.place, DECODERS)
-                k = line.observable
-                name = self.name(line.results[0])
-                self.write(f"{name} = o{k} ^ c.decode(o{k}, decoder={decoder})")
+                asked = f"c.decode({self.bits(line.bits)}, decoder={decoder})"
+                self.finish()  # the decoder sees nothing that comes later
+                self.write(f"{self.name(line.results[0])} = {asked}")
         return 0
 
     def know(self, name: str, results: list[int] | None) -> None:
@@ -323,8 +319,6 @@ class _Writer:
             case "OBSERVABLE_INCLUDE":
                 targets = self.inside(line)
                 k = int(line.arguments[0])  # type: ignore[arg-type]
-                if k in self.asked and line.targets:
-                    self.later(f"o{k} = {' ^ '.join([f'o{k}', *map(self.bit, line.targets)])}")
                 if targets is None:
                     self.later(f"c.observable({k}, {self.bits(line.targets)})")
                     return 0
@@ -456,9 +450,7 @@ class _Writer:
             if not isinstance(line, layer.Operation) or line.results:
                 return None
             sums = line.name == "OBSERVABLE_INCLUDE"
-            if sums and not (
-                line.arguments[0] not in self.asked and all(map(_result, line.targets))
-            ):
+            if sums and not all(map(_result, line.targets)):
                 return None
             for t in line.targets:
                 if isinstance(t, (layer.Variable, layer.Sweep)):
