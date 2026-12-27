@@ -185,19 +185,38 @@ class Build(lark.Transformer):
     single = each
 
     def x(self, parts):
-        return "x", parts[1]
+        return {"x": parts[1]}
 
     def z(self, parts):
-        return "z", parts[1]
+        return {"z": parts[1]}
+
+    def end(self, parts):
+        return sign(parts[0])
+
+    sign = end
+
+    def size(self, parts):
+        n, k, *last = parts
+        return s.Size(n, k, *last[::-1])
+
+    def promise(self, parts):
+        assumed = parts[0] == "assume"
+        name, *more = parts[assumed:]
+        of = s.Name(str(name))
+        signs = s.PROMISES[of.text]
+        assert more[0] in tuple(signs) if signs else not more
+        return s.Promise(s.Binary(more[0], (of, more[1])) if more else of, assumed)
 
     def code(self, parts):
-        name, *more = parts
-        logical = {}
-        while isinstance(more[-1][0], str):
-            key, row = more.pop()
-            logical[key] = row
-        *given, size, checks = more
-        return s.CodeDef(str(name), tuple(t for row in given for t in row), size, checks, **logical)
+        name, *more, checks = parts
+        given = [p for p in more if isinstance(p, tuple)]
+        size, *claims = more[len(given) :]
+        logical = [c for c in claims if isinstance(c, dict)]
+        rows = {key: row for c in logical for key, row in c.items()}
+        assert len(rows) == len(logical) in (0, 2)
+        promises = tuple(c for c in claims if isinstance(c, s.Promise))
+        given = tuple(t for row in given for t in row)
+        return s.CodeDef(str(name), given, s.Claims(size, promises=promises, **rows), checks)
 
     # Noise models
 
@@ -225,17 +244,18 @@ class Build(lark.Transformer):
         return s.Typed(self.own(*names), type_)
 
     def law(self, parts):
-        return s.Promise(s.Name(str(parts[0])))
+        return s.Promise(s.Name(str(parts[-1])), parts[0] == "assume")
 
     def at_most_e(self, parts):
-        return s.Promise(s.Binary("≤", (s.Name(str(parts[0])), parts[1])))
+        of = s.Binary("≤", (s.Name(str(parts[-2])), parts[-1]))
+        return s.Promise(of, parts[0] == "assume")
 
     def ideal(self, parts):
-        when = parts[1]
+        when = parts[-1]
         for part in when.parts if getattr(when, "sign", "") == "∧" else (when,):
             name, zero = part.parts
             assert part.sign == "=" and isinstance(name, s.Name) and zero == s.Number(0)
-        return s.Promise(n.Ideal(when))
+        return s.Promise(n.Ideal(when), parts[0] == "assume")
 
     def bound(self, parts):
         assert parts[0].sign == "≤" and len(parts[0].parts) == 2

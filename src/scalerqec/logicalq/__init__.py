@@ -26,17 +26,18 @@ end what a was at the beginning.
   is not proved raises `Unproved`, which names the wrong step. ``compile(unproved=True)`` gives the circuit
   in spite of this, with a mark that is printed above it.
 
-A stabilizer code is written in the same way. Its checks come first, and what stands behind the name is a
-claim, which is proved.
+A stabilizer code is written in the same way: what stands after ⊨ is its specification, which is proved, and
+the program is the list of its checks.
 
 .. code-block:: python
 
     from scalerqec.logicalq import code
 
-    five = code("code Five : ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩, X̄ ≔ XXXXX, Z̄ ≔ ZZZZZ")
+    five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
     rotate = program("def Rotate (a : Five) : (a : Five) ⊨ X̄(a) ↦ Ȳ(a), Z̄(a) ↦ X̄(a) ≔ C_XYZ(a)", Five=five)
 
-``five.review`` says what the claim means. If X̄ and Z̄ are not in the text, it also says which operators were
+``five.review`` says what this means. Other promises are ``distance ≥ 12``, ``weight ≤ 4``, ``degree ≤ 4`` and
+``CSS``. With ``assume`` before it, a promise is not proved, and it is printed wherever the code is used. If X̄ and Z̄ are not in the text, it also says which operators were
 chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
 every block that it returns, it is proved that the checks are 1 again.
 
@@ -63,7 +64,8 @@ Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for
 """
 
 from ..language.checked import Unproved
-from ._code import Code, CodeProof
+from ._code import Code
+from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program

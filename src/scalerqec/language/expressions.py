@@ -14,7 +14,7 @@ from fractions import Fraction
 from itertools import count
 from typing import TypeAlias
 
-from .reader import SUBSCRIPTS, Reader
+from .reader import RAISED, SUBSCRIPTS, Reader
 from .source import LanguageError, Node
 
 
@@ -84,8 +84,10 @@ class Binary(Node):
 
     def __str__(self) -> str:
         level, space = LEVEL[self.sign], "" if self.sign in "·/^" else " "
-        first = self.parts[0]
+        first, last = self.parts[0], self.parts[-1]
         inner = first.sign if isinstance(first, Binary) else ""
+        if self.sign == "^" and isinstance(last, Number) and last.value >= 0:
+            return _in(first, level + (inner == "^")) + str(last).translate(RAISED)  # d²
         apart = inner == self.sign or level in APART and LEVEL.get(inner) == level
         return f"{space}{self.sign}{space}".join(
             [_in(first, level + apart), *(_in(p, level + 1) for p in self.parts[1:])]

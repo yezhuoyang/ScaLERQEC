@@ -2,12 +2,15 @@
 // A text is a list of codes, programs and noise models. Every sign has a second spelling for a normal keyboard, see the end.
 file      : (code | program | noise)+
 
-// ---- codes: checks and logical operators ----
-code      : "code" NAME given* ":" size _IS family (_logicals)?
-size      : _ll expr "," expr ("," expr)? _rr                      // ⟦n, k, d⟧ or ⟦n, k⟧
-_logicals : "," x "," z | "," z "," x
-x         : X_BAR _IS family
-z         : Z_BAR _IS family
+// ---- codes: the specification, and the checks ----
+code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS family
+size      : _ll expr "," expr ("," end? expr)? _rr                // ⟦n, k, d⟧; ⟦n, k, ≥ d⟧ says less, ⟦n, k⟧ nothing about d
+!end      : _AT_MOST | _AT_LEAST
+x         : X_BAR _EQUAL family                                    // X̄ = XXXXX. X̄ and Z̄ stand there once, or not at all
+z         : Z_BAR _EQUAL family
+promise   : ASSUME? NAME                                           // CSS
+          | ASSUME? NAME sign sum                                  // weight ≤ w, degree ≤ w, distance ≤ d, also with ≥ and =
+!sign     : _AT_MOST | _AT_LEAST | _EQUAL
 family    : single | _LEFT (each ("," each)*)? _RIGHT              // XZZXI or ⟨XZZXI, IXZZX⟩
 single    : expr
 each      : expr ("|" range ("," range)*)?                         // X[i]·X[i + 1] | i ∈ {0..3}: one operator for each i
@@ -37,15 +40,15 @@ target    : NAME index?
 // ---- noise models ----
 // What stands here in capital letters without a definition below is the same word in small letters, such as AFTER.
 // These words are no names in a noise model, and neither are those in _noise_syntax.WORDS.
-noise     : "noise" NAME parameters* (_MEETS promise ("," promise)*)? _IS body
+noise     : "noise" NAME parameters* (_MEETS vow ("," vow)*)? _IS body
 body      : (let ";")* (let | rule (";" rule)* ";"?)?
 parameters: "(" values ("," values)* ")"
 values    : NAME+ ":" values_type
 values_type : TYPE | _qubits _TO TYPE | SET _qubits | SET "(" _qubits ")"       // one of _noise_syntax.TYPES
 _qubits   : TYPE ((TIMES | CROSS) TYPE)?
-promise   : (INDEPENDENT | LOCAL | PAULI)                          -> law
-          | (EACH | TOTAL) _AT_MOST sum                            -> at_most_e
-          | IDEAL "if" expr                                        -> ideal      // p = 0, or p = 0 ∧ q = 0
+vow       : ASSUME? (INDEPENDENT | LOCAL | PAULI)                  -> law
+          | ASSUME? (EACH | TOTAL) _AT_MOST sum                    -> at_most_e
+          | ASSUME? IDEAL "if" expr                                -> ideal      // p = 0, or p = 0 ∧ q = 0
           | expr                                                   -> bound      // p ≤ 3/4
 let       : "let" NAME _IS expr
 rule      : where _MAPS (NOTHING | happens ("," happens)*)
@@ -75,7 +78,7 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
           | compared (_AND compared)+                              -> and_
           | compared (_XOR compared)+                              -> xor
 ?compared : sum                                                    // 0 ≤ i ≤ 5; for other signs: 0 ≤ i ∧ i ≠ 5
-          | sum ("=" sum)+                                         -> equal
+          | sum (_EQUAL sum)+                                      -> equal
           | sum (_DIFFERENT sum)+                                  -> different
           | sum (_AT_MOST sum)+                                    -> at_most
           | sum (_AT_LEAST sum)+                                   -> at_least
@@ -99,6 +102,7 @@ number    : ZERO | ONE | NUMBER                                    // at most 18
 
 // ---- words and signs ----
 STOP.2      : /(abort|skip)_END_/
+ASSUME.2    : /assume_END_/
 TYPE.2      : /𝒬|𝔹|ℕ|ℝ|(Qubit|Bit|Nat|Real)_END_/
 X_BAR.3     : /X\u0304|Xbar_END_/
 Y_BAR.3     : /Ȳ|Ybar_END_/
@@ -125,6 +129,7 @@ _AND.2      : /∧|and_END_/
 _XOR.2      : /⊕|xor_END_/
 NOT.2       : /¬|not_END_/
 _DIFFERENT  : "≠" | "!="
+_EQUAL      : "="
 _AT_MOST    : "≤" | "<="
 _AT_LEAST   : "≥" | ">="
 PLUS        : "+"

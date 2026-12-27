@@ -143,69 +143,78 @@ This is a real mistake, not one that was made for this page. It was in the first
 
 ## Codes
 
-A stabilizer code is its list of checks. What stands behind the name is a claim, and it is proved, too.
+A stabilizer code has the same shape as a program. After ⊨ stands its specification, which is proved, and after ≔ stands the list of its checks.
 
 ```python
 from scalerqec.logicalq import code
 
-five = code("code Five : ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩, X̄ ≔ XXXXX, Z̄ ≔ ZZZZZ")
+five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ, weight ≤ 4 ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
 print(five.review)
 ```
 
 ```text
-Five : ⟦5, 1, 3⟧
-○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
-
-⟦5, 1, 3⟧ says
-• there are 4 checks. They commute, and none is a product of the others
-• X̄ and Z̄ commute with all checks, and they anticommute with each other
-• an error on fewer than 3 qubits that no check sees changes no logical qubit
-
-The distance is not larger than 3: ZIXXI is on 3 qubits, no check sees it, and it changes a logical qubit.
 ```
 
-The distance is proved in one of two ways. A complete search looks at all errors up to half of the distance. For larger codes, d copies of every logical operator that have no qubit in common are enough: an error on fewer than d qubits misses one of them.
-If neither works, the claim is refused, and you can write `⟦n, k⟧` without a distance. A distance that is too large is always refused, if possible with an error that shows it:
+This is what a specification can say:
+
+| Promise | Meaning |
+|---|---|
+| `⟦n, k⟧` | n qubits, k logical qubits, and n − k independent checks. This stands first |
+| `X̄ = …`, `Z̄ = …` | the logical operators, `⟨…, …⟩` for more than one. If they are not there, they are chosen for you, and the printed specification shows them |
+| `⟦n, k, d⟧` | the distance is d, not less and not more |
+| `⟦n, k, ≥ d⟧`, `⟦n, k, ≤ d⟧` | only one end of the distance |
+| `distance ≥ d` | the same as a promise of its own, also with ≤ and = |
+| `weight ≤ w` | every check is on at most w qubits |
+| `degree ≤ w` | every qubit is in at most w checks |
+| `CSS` | every check has only X or only Z |
+
+The proof has one line and one rule for each of them:
 
 ```python
-print(code("code Four : ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
+print(five.proof)
 ```
 
 ```text
-the error IZZI is on 2 qubits, no check sees it, and it changes a logical qubit. So the distance is not 3
 ```
 
-A code can depend on numbers. `Surface`, `XZZX` and `Iceberg` are in the library: their parameters are proved for every size. A Python function can also give the operators, or a code of [`scalerqec.codes`](codes.md):
+For the lower end of the distance there are two ways. A complete search looks at all errors up to half of the distance. For larger codes, d copies of every logical operator that have no qubit in common are enough: an error on fewer than d qubits misses one of them. The upper end needs only one operator.
+A promise that is wrong is refused, if possible with an error that shows it:
+
+```python
+print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
+```
+
+```text
+```
+
+For a large code, both ways can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
 
 ```python
 from scalerqec import codes
-from scalerqec.logicalq import Surface
 
-print(Surface)
-print(Surface(3).program)
+@code("⟦144, 12, ≤ 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 12")
+def Gross():
+    return codes.bicycle_code("[[144,12,12]]")
 
-@code("⟦n², 1, n⟧")
-def Planar(n):
-    return codes.surface_code(n)
-
-print(Planar(5))
+print(Gross)
 ```
 
 ```text
-Surface (d : ℕ) : ⟦d^2, 1, d⟧
-○ proof for every d ≥ 1 recorded (Lean 4.29.1, 2026-12-26), not checked here
-⟨IXXIIIIII,
- XXIXXIIII,
- IIIIXXIXX,
- IIIIIIXXI,
- ZIIZIIIII,
- IZZIZZIII,
- IIIZZIZZI,
- IIIIIZIIZ⟩,
-X̄ ≔ XIIXIIXII,
-Z̄ ≔ ZZZIIIIII
-Planar(n = 5) : ⟦25, 1, 5⟧
-○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+```
+
+Here a Python function gives the checks. They can also come as a dictionary, such as `{"S": ["XXXX", "ZZZZ"]}`.
+
+A code can depend on numbers. `Surface`, `XZZX` and `Iceberg` are in the library: their promises are proved for every size.
+
+```python
+from scalerqec.logicalq import Surface
+
+print(Surface)
+print(Surface(3))
+print(Surface(3).program)
+```
+
+```text
 ```
 
 ## Programs between codes
@@ -252,7 +261,7 @@ Programs can use each other. They can have numbers as parameters, and each numbe
 
 ```python
 repair = program("""
-    code Bits : ⟦3, 1⟧ ≔ ⟨ZZI, IZZ⟩, X̄ ≔ XXX, Z̄ ≔ ZII
+    code Bits ⊨ ⟦3, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
 
     def Correct (a : 𝒬^3) : (a : Bits) ≔
       s ← M(Z(a[0])·Z(a[1])) ; t ← M(Z(a[1])·Z(a[2])) ;
@@ -293,7 +302,8 @@ There are two layers. LogicalQ is the upper one. It is translated to the Cliffor
 
 ```text
 file    ::=  (code | program)+
-code    ::=  "code" name params ":" "⟦" expr "," expr ["," expr] "⟧" "≔" family ["," "X̄" "≔" family "," "Z̄" "≔" family]
+code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] expr] "⟧" ("," promise)* "≔" family
+promise ::=  "X̄" "=" family  |  "Z̄" "=" family  |  ["assume"] (("distance" | "weight" | "degree") ("≤" | "≥" | "=") expr | "CSS")
 family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
 program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
 params  ::=  ("(" name … ":" type "," … ")")*
@@ -307,7 +317,7 @@ step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr)
           |  "match" name "{" "0" "⇒" steps "|" name "+ 1" "⇒" steps "}"
           |  "return" name "," …  |  "abort"  |  "skip"
 range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]
-expr    ::=  numbers with + − · / %, comparisons = ≠ ≤, bits with ∧ ∨ ⊕ ¬, Pauli operators with ·, powers with ^,
+expr    ::=  numbers with + − · / %, comparisons = ≠ ≤ ≥, bits with ∧ ∨ ⊕ ¬, Pauli operators with ·, powers with ^,
              "∏" range "," expr, and "M(" expr ")", which measures a Pauli operator
 ```
 
@@ -319,7 +329,7 @@ expr    ::=  numbers with + − · / %, comparisons = ≠ ≤, bits with ∧ ∨
 | ← | `<-` | X̄, Ȳ, Z̄ | `Xbar`, `Ybar`, `Zbar` | ⊕ | `xor` |
 | ⇒ | `=>` | ⟨ ⟩ | `< >` | ∏ | `prod` |
 | ⊗ | `(*)` | ⟦ ⟧ | `[[ ]]` | ∈ | `in` |
-| · | `*` | \|0⟩ | `\|0>` | ≤ | `<=` |
+| · | `*` | \|0⟩ | `\|0>` | ≤, ≥ | `<=`, `>=` |
 | − | `-` | \|−⟩ | `\|minus>` | ≠ | `!=` |
 
 ## What is proved, and what you have to trust
@@ -329,11 +339,12 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the rules for the six commands of which every program is made, from what these commands do to a state;
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
-- what ⟦n, k, d⟧ says about a code, for every code that is accepted, and for the library at every size.
+- every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:
 
 - **Python reads the text.** It translates program, specification and checks to the commands and operators in the text for Lean, and prints them.
+- **A family for every size.** The library has a family in Lean, and its text in LogicalQ. For each size that is used, Lean compares the operators of the two. For all sizes at once, nobody compares them.
 - **The text of a circuit.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line. What a line such as `x = MPP X0*Z1` means stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read.
   Which qubits and bits of the circuit are the results of the program (`compile().qubits` and `.bits`) comes from Python. The tests run circuits with Stim on random states, and compare every flow.
 - "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.

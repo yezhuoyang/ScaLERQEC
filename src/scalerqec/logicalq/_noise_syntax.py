@@ -200,18 +200,21 @@ class NoiseDef(Node):
 
     @property
     def specification(self) -> str:
+        """The name with its parameters, and what is promised."""
+        from ._syntax import behind
+
         if not self.promises:
             return self.signature
-        space = " " * (len(self.name) + 1)
-        return f"{self.signature}\n{space}⊨ {', '.join(map(str, self.promises))}"
+        return behind(self.name, self.signature, list(map(str, self.promises)))
 
     @property
     def body(self) -> str:
         return " ;\n".join(map(str, [*self.lets, *self.rules]))
 
     def __str__(self) -> str:
-        head = self.specification.replace("\n", "\n      ")
-        return f"noise {head} ≔\n" + "\n".join("  " + line for line in self.body.split("\n"))
+        return f"noise {self.specification} ≔\n" + "\n".join(
+            "  " + line for line in self.body.split("\n")
+        )
 
 
 def paulis(of: Expression) -> dict[str, str] | None:
@@ -344,8 +347,11 @@ class NoiseReader(Expressions):
         return "𝒬 × 𝒬"
 
     def promise(self) -> Promise:
-        """``each ≤ 5·p``, ``local``, ``ideal if p = 0``, or a range such as ``p ≤ 1/5``."""
-        place = self.now.place
+        """``each ≤ 5·p``, ``local``, ``ideal if p = 0``, or a range such as ``p ≤ 1/5``.
+
+        All but a range can have ``assume`` before them.
+        """
+        place, assumed = self.now.place, self.take("assume")
         if self.take("ideal"):
             self.need("if", "and when it is ideal, such as p = 0")
             when = self.expression()
@@ -358,22 +364,21 @@ class NoiseReader(Expressions):
                     and part.parts[1] == Number(0)
                 ):
                     raise LanguageError("after 'ideal if' stands p = 0, or p = 0 ∧ q = 0", place)
-            return Promise(Ideal(when, place=place), place=place)  # type: ignore[arg-type]
+            return Promise(Ideal(when, place=place), assumed, place=place)  # type: ignore[arg-type]
         if self.now.text in PROMISES:
             self.at += 1
-            return Promise(Name(self.all[self.at - 1].text, place=place), place=place)
-        if self.now.text == "assume":
-            raise LanguageError(
-                "a promise of a noise model is proved, not assumed. That a machine has this noise is always "
-                "assumed, and needs no word",
-                place,
-            )
+            return Promise(Name(self.all[self.at - 1].text, place=place), assumed, place=place)
         if self.now.text in ("each", "total"):
             self.at += 1
             left: Expression = Name(self.all[self.at - 1].text, place=place)
             self.need("≤", "and the largest value")
-            return Promise(Binary("≤", (left, self.expression(5)), place=place), place=place)
+            of = Binary("≤", (left, self.expression(5)), place=place)
+            return Promise(of, assumed, place=place)
         found = self.expression()
+        if assumed:
+            raise LanguageError(
+                "a range is what the other promises are about: it needs no 'assume'", place
+            )
         if not (isinstance(found, Binary) and found.sign == "≤" and len(found.parts) == 2):
             raise LanguageError(
                 f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'total ≤ ...', 'ideal if p = 0' "

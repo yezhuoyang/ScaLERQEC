@@ -49,7 +49,7 @@ NOISES = {
           idle(q) if ¬q = 3 ∧ (q ∈ quiet ∨ p ≥ 0.001) ↦ depolarize(p^2) ; idle ↦ depolarize[idle in_quiet_steps](0.0001)
         """.replace("(p T : ℝ)", "(p T : ℝ, quiet : Set 𝒬)").replace("¬q = 3 ∧ ", ""),
     "Crosstalk": """
-        noise Crosstalk (p : ℝ) (near : Set (𝒬 × 𝒬)) (twin : 𝒬 → 𝒬) ⊨ total ≤ 100·p ≔
+        noise Crosstalk (p : ℝ) (near : Set (𝒬 × 𝒬)) (twin : 𝒬 → 𝒬) ⊨ assume total ≤ 100·p, local ≔
           gate₂ ↦ depolarize₂(p) after ; gate₁, reset, measure ↦ nothing ;
           gate₂(a, b) with gate₂(c, d) if (b, c) ∈ near ↦ {Z(b)·Z(c) : p/10, X(b)·X(c) : p/20}[crosstalk] ;
           gate₁(a) with M(c) if c = twin(a) ↦ {Z(a) : p}""",

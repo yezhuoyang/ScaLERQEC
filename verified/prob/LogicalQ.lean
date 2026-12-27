@@ -13,8 +13,8 @@ import LogicalQ.Text
 | `Matrices` | each gate is its usual matrix, up to a phase |
 | `Loop` | programs that call themselves: a proof for every number of turns |
 | `Example` | right and wrong derivations |
-| `Code` | what `⟦n, k, d⟧` means. **To be read** |
-| `Certificate` | a checker for a code that is written down, with three ways to show its distance |
+| `Code` | what each promise of a code means: `⟦n, k, d⟧`, X̄ and Z̄, `weight ≤ w`, … **To be read** |
+| `Certificate` | one rule for each of these promises, for a code that is written down |
 | `Block` | what a flow means if the inputs are blocks of a code, and results that are certain. **To be read** |
 | `library` | codes with their proofs |
 | `Audit` | the axioms of the theorems |

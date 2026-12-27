@@ -58,13 +58,13 @@ from ..logicalq._walk import (
     MEASURE,
     MEASURE_RESET,
     NOISE,
+    NOTE,  # noqa: F401 - for those who look at _CLASS
     PARITY,
     RESET,
     ROTATION,
     walk,
 )
 from ..logicalq._walk import KINDS as _CLASS
-from ..logicalq._walk import NOTE  # noqa: F401
 from ..sampling import closed
 
 # What disable_error accepts besides MEASUREMENT and RESET, and the gates it stands for.

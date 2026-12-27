@@ -93,6 +93,17 @@ def test_signs_without_parentheses_stay_together():
         ("def A (a) : () ≔ skip", "expected ':' and a type"),
         ("def A : () ⊨ X(a) ≔ skip", "expected '↦'"),
         ("def A :\n  () ≔\n  H(a", "line 3, column 6: expected ')'"),
+        ("code A : ⟦2, 1⟧ ≔ ⟨XX⟩", "expected '⊨' and ⟦n, k, d⟧"),
+        ("code A ⊨ ⟦2⟧ ≔ ⟨XX⟩", "expected ',' and k: a code has two or three numbers"),
+        ("code A ⊨ ⟦2, 1, 1, 1⟧ ≔ ⟨XX⟩", "expected '⟧'"),
+        ("code A ⊨ weight ≤ 2, ⟦2, 1⟧ ≔ ⟨XX⟩", "expected ⟦n, k, d⟧, but there is 'weight'"),
+        ("code A ⊨ ⟦2, 1⟧, assume ⟦2, 1, 1⟧ ≔ ⟨XX⟩", "n and k are never assumed"),
+        ("code A ⊨ ⟦2, 1⟧, d ≥ 2 ≔ ⟨XX⟩", "expected a promise: distance ≥ d, weight ≤ w"),
+        ("code A ⊨ ⟦2, 1⟧, weight ≥ 2 ≔ ⟨XX⟩", "expected ≤ and a number after weight"),
+        ("code A ⊨ ⟦2, 1⟧, X̄ = XX ≔ ⟨XX⟩", "expected ',' and Z̄, too"),
+        ("code A ⊨ ⟦2, 1⟧, X̄ = XX, X̄ = XX ≔ ⟨XX⟩", "X̄ and Z̄ are given, each one once"),
+        ("code A ⊨ ⟦2, 1⟧, X̄ ≔ XX, Z̄ ≔ ZI ≔ ⟨XX⟩", "expected '=' and the logical operators"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨XX⟩, X̄ = XX, Z̄ = ZI", "expected the end of the code"),
     ],
 )
 def test_errors_have_a_place_and_say_what_is_missing(text, message):
@@ -108,7 +119,9 @@ def programs():
     return [
         *TEXTS.values(),
         *CODES.values(),
-        "code A (m : Nat) : [[2m + 2, 2m²]] := <X[2m]>",
+        "code A (m : Nat) |= [[2m + 2, 2m²]] := <X[2m]>",
+        "code A |= [[4, 2, >= 2]], assume CSS, Zbar = <ZZII, ZIZI>, weight <= 2·2 + 1, Xbar = <XIXI, XXII> := ZZZZ",
+        "code A (d n : ℕ) (m : ℕ) ⊨ ⟦n, 1, ≤ d − 1⟧, assume distance = 2d, degree ≤ d² ≔ ⟨⟩",
         "def A : 𝒬² := x₃, y[2m] <- a₂^m ; return x",
     ]
 

@@ -11,7 +11,7 @@ RULES = Library(
     "LogicalQ",
     (
         *("Kernel", "Circuit", "Derivation", "Gates", "Text", "Loop", "Code", "Certificate"),
-        *("Block", "library/Surface", "library/Iceberg"),
+        *("Block", "library/Parts", "library/Surface", "library/Iceberg"),
     ),
     records=Path(__file__).with_name("proofs.json"),
 )

@@ -1,4 +1,7 @@
-"""Finds a certificate for the distance of a code, or an error that shows that it is smaller."""
+"""Finds a certificate for the distance of a code, or an error that shows that it is smaller.
+
+`evidence` is for the lower end, and `light` for the upper end.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +10,7 @@ from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import combinations, product
 from math import comb
+from random import Random
 from typing import TypeAlias
 
 from ._algebra import Group, Word, plain, weight
@@ -15,6 +19,8 @@ MOST = 25_000
 """A table has at most so many errors. Lean computes with each of them, and needs about 100 kB for one."""
 ROUNDS = 40
 """How often the copies of a logical operator may move to get out of each other's way."""
+WORK = 30_000_000
+"""The search for a light operator adds about so many rows. This takes some seconds."""
 
 
 @dataclass(frozen=True)
@@ -39,6 +45,10 @@ class Tables:
     checks: int
     number: int
 
+    @property
+    def rule(self) -> str:
+        return "C-halves" if len(self.parts) == 2 else "C-search"
+
     def lean(self) -> tuple[list[str], str]:
         """Definitions, and then the proof."""
         out, steps = [], []
@@ -52,7 +62,7 @@ class Tables:
         tables, columns_ = (" ".join(f"{name}{i}" for i in count) for name in ("table", "columns"))
         steps = ["(by decide +kernel)"] * (4 if len(self.parts) == 2 else 2)
         kind = "halves" if len(self.parts) == 2 else "search"
-        proof = f"Sheet.Far.{kind} {tables} {self.inner} {self.outer} {columns_} {' '.join(steps)}"
+        proof = f"Sheet.C_{kind} {tables} {self.inner} {self.outer} {columns_} {' '.join(steps)}"
         return out, proof
 
     def __str__(self) -> str:
@@ -76,6 +86,7 @@ class Copies:
 
     d: int
     of: tuple[tuple[int, ...], ...]
+    rule = "C-copies"
 
     def lean(self) -> tuple[list[str], str]:
         """Definitions, and then the proof."""
@@ -84,7 +95,7 @@ class Copies:
             "/-- For every logical operator, and for each copy of it, which checks are in the product. -/",
             f"def copies : List (List ℕ) := [{rows}]",
         ]
-        return given, "Sheet.Far.cover 1 copies (by decide +kernel)"
+        return given, "Sheet.C_copies 1 copies (by decide +kernel)"
 
     def __str__(self) -> str:
         return (
@@ -279,3 +290,69 @@ def evidence(
 ) -> Evidence | Word | None:
     """A certificate for the distance d, or an error that shows that it is smaller, or None."""
     return copies(n, d, checks, xs, zs) or tables(n, d, checks, [*xs, *zs])
+
+
+def light(
+    n: int,
+    d: int,
+    checks: Sequence[Word],
+    xs: Sequence[Word],
+    zs: Sequence[Word],
+    most: int = MOST,
+) -> Word | None:
+    """An operator on at most d qubits that no check sees and that changes a logical qubit, if one is found.
+
+    X̄ and Z̄ are the first ones to look at. The others are looked for in random order: each qubit is taken away
+    from all operators but one, as long as this is possible, and what is left is on few qubits. This is done at
+    most `most` times.
+    """
+    logical = [*xs, *zs]
+    best = min(logical, key=weight, default=None)
+    if best is None or weight(best) <= d:
+        return best
+    if sure := evidence(n, d + 1, checks, xs, zs):
+        return sure if isinstance(sure, Word) else None
+    rows = [[p.x | p.z << n for p in (*checks, *logical)]]
+    if separate(
+        checks
+    ):  # the X part and the Z part of such an operator are operators of this kind, too
+        rows = [[r & (1 << n) - 1 for r in rows[0]], [r >> n << n for r in rows[0]]]
+    rng, order = Random(1), list(range(n))
+    rows = [_free(r) for r in rows]
+    for _ in range(min(most, max(10, WORK // sum(len(r) ** 2 for r in rows)))):
+        rng.shuffle(order)
+        for some in rows:
+            _clear(some, [b for q in order for b in (q, q + n)])
+            for row in some:
+                p = plain(Word(0, row & (1 << n) - 1, row >> n))
+                if weight(p) <= d and not all(p.commutes(q) for q in logical):
+                    return p
+    return None
+
+
+def _free(rows: Sequence[int]) -> list[int]:
+    """Independent rows with the same sums."""
+    found: list[int] = []
+    for row in rows:
+        for other in found:
+            row = min(row, row ^ other)
+        if row:
+            found.append(row)
+    return found
+
+
+def _clear(rows: list[int], bits: Sequence[int]) -> None:
+    """Gauss and Jordan: each of these bits stays in only one row, as long as there are rows."""
+    done = 0
+    for b in bits:
+        i = next((i for i in range(done, len(rows)) if rows[i] >> b & 1), None)
+        if i is None:
+            continue
+        own = rows[i]
+        rows[i], rows[done] = rows[done], own
+        for j, row in enumerate(rows):
+            if row >> b & 1 and j != done:
+                rows[j] = row ^ own
+        done += 1
+        if done == len(rows):
+            return
