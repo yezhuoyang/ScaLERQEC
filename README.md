@@ -128,7 +128,7 @@ Write after `⊨` what the program has to do. If it does something else, you see
 | [a code](docs/language.md#codes) | ⟦n, k, d⟧, its logical operators, the weight of its checks | surface, XZZX, toric and planar codes, for every size |
 | [a program](docs/language.md) | what happens to every Pauli operator | rounds of checks and whole memories |
 | [a noise model](docs/noise.md) | how large every probability is, and what is independent | SD6, SI1000 and the others |
-| [a decoder](docs/decoders.md) | it stops, its correction explains the syndrome, and none weighs less | matching, union-find, BP+OSD |
+| [a decoder](docs/decoders.md) | it always stops; its correction explains the syndrome; no other one weighs less | BP+OSD: the first; union-find: two; matching: all three |
 
 You can also build all of them step by step in Python, as in Stim.
 
