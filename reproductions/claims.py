@@ -33,14 +33,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
-from compare import HERE, Ours, Study, compare, name_of, script_of
+from compare import HERE, Ours, Study, call, compare, name_of, script_of
 
-from scalerqec import Test
+from scalerqec import SD6NoiseModel, Test
+from scalerqec.claims.parts import value as valued
 from scalerqec.claims.review import INDENT
 from scalerqec.claims.syntax import FAIL, WIDTH, Claim, fraction
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED, Outcome, number
+from scalerqec.inputs import experiment
+from scalerqec.language.expressions import Apply
 from scalerqec.language.shown import Text, listed
 from scalerqec.pages import Shown, version
+from scalerqec.places import Places
 from scalerqec.rare.estimate import Share
 
 MEANS = 30  # a mean needs so many times less than a logical error rate
@@ -151,6 +155,8 @@ class Paper(Shown):
         errors: Which errors the published numbers have, and why some may be farther away.
         choices: What it leaves open.
         differs: What does not agree, and what is known about the reason.
+        code: Gives the code for those of the numbers that it has as arguments, for a picture. A program such as
+            ``memory(surface_code(d), d)`` needs no such function.
     """
 
     study: Study
@@ -159,6 +165,7 @@ class Paper(Shown):
     errors: str
     choices: Sequence[Choice] = ()
     differs: str = ""
+    code: Callable[..., Any] | None = None
 
     _view: ClassVar[str] = str(Path(__file__).with_suffix(""))
     _title: ClassVar[str] = "A paper, measured again"
@@ -298,10 +305,9 @@ class Paper(Shown):
 
     def head(self, test: Test) -> str:
         """The program of a test, its noise and its decoder in one line."""
-        body = test.tree.body.strip().split("  |  ")
-        own = "; the noise is written in the circuit" if OWN in body else ""
-        left = "  |  ".join(x for x in body if x != OWN)
-        return f"{test.tree.head().split(' ⊨')[0]} ≔ {left}{own}"
+        body, own = _body(test)
+        noise = "; the noise is written in the circuit" if own else ""
+        return f"{test.tree.head().split(' ⊨')[0]} ≔ {body}{noise}"
 
     @property
     def averages(self) -> list[Average]:
@@ -384,6 +390,7 @@ class Paper(Shown):
     def to_dict(self) -> dict[str, Any]:
         """Everything that the page shows, as numbers and text."""
         s, places = self.study, {id(c): i for i, c in enumerate(self.choices)}
+        rows, pictures = self.rows, _Pictures(self.code)
         about = dict(paper=s.paper, title=s.title, authors=s.authors, journal=s.journal)
         return {
             "format": FORMAT,
@@ -414,10 +421,11 @@ class Paper(Shown):
                     "more": row.outcome.more,
                     "cases": [
                         _numbers(case.found.get(one.about))
-                        | dict(program=case.tree.body.strip(), numbers=case.numbers)
+                        | dict(program=_body(case)[0], numbers=case.numbers)
                         | dict(how=case.how.get(one.about, ""), seconds=round(case.seconds, 1))
                         | dict(seed=case.seed, runs=case.runs, when=case.when)
-                        for case, one in row.cases
+                        | dict(picture=pictures.of(case, known))
+                        for (case, one), known in zip(row.cases, row.claim.cases or [{}])
                     ],
                     "others": [
                         {
@@ -428,8 +436,9 @@ class Paper(Shown):
                         for x in row.others
                     ],
                 }
-                for row in self.rows
+                for row in rows
             ],
+            "pictures": pictures.made,
             "choices": [
                 {
                     "text": self.instead(c),
@@ -546,6 +555,55 @@ def claimed(point: dict[str, float]) -> str:
 
 def _label(test: Test, case: Test) -> tuple[str, str, str]:
     return test.name, case.numbers, case.tree.body.strip()
+
+
+def _body(test: Test) -> tuple[str, bool]:
+    """The program with its noise and its decoder, and whether the noise is in the program."""
+    parts = test.tree.body.strip().split("  |  ")
+    return "  |  ".join(x for x in parts if x != OWN), OWN in parts
+
+
+class _Pictures:
+    """The codes of the cases, each only once: their qubits and checks where they are, and which of them interact."""
+
+    def __init__(self, code: Callable[..., Any] | None) -> None:
+        self.code = code
+        self.made: list[dict[str, Any]] = []
+        self.places: dict[str, int] = {}
+
+    def of(self, case: Test, numbers: dict[str, Any]) -> int | None:
+        """The number of the picture for this case. None if nobody says which code it is."""
+        program = case.tree.program
+        if self.code:
+            wanted = {x: fraction(numbers[x]) for x in inspect.signature(self.code).parameters}
+            known = {name: int(x) if x.denominator == 1 else float(x) for name, x in wanted.items()}
+            name, code = str(known), lambda: call(self.code, **known)
+        elif isinstance(program, Apply) and str(program.head) == "memory":
+            first = program.arguments[0]
+            name, code = str(first), lambda: valued(first, case.names)
+        else:
+            return None
+        if name not in self.places:
+            self.places[name] = len(self.made)
+            self.made.append(_picture(code()))
+        return self.places[name]
+
+
+def _picture(code: Any) -> dict[str, Any]:
+    e = experiment(
+        source=code.memory(2),
+        noise=SD6NoiseModel(0.001),
+        decoder=None,
+        postselect=[],
+        workers=1,
+    )
+    places = Places(e)
+    qubits = [
+        dict(id=q, x=round(float(x), 3), y=round(float(y), 3), role=role)
+        for q, (role, (x, y)) in enumerate(zip(places.roles, places.positions))
+        if role != "unused"
+    ]
+    return dict(qubits=qubits, links=[list(map(int, pair)) for pair in places.links])
 
 
 def _relative(claim: Claim) -> float:

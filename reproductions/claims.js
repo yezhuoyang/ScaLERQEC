@@ -102,18 +102,26 @@ VIEWS.claims = (DATA, root) => {
     });
   }
 
+  /* The code with its checks, as on the page of a diagnosis */
+  function picture(code) {
+    const paint = (role) => ({ "X check": "var(--seven)", "Z check": "var(--six)", check: "var(--seven)" })[role], map = lattice(code), n = (what) => code.qubits.filter((q) => q.role === what).length;
+    return h("div", {}, h("h3", { text: `The code: ${plural(n("data"), "qubit")}, ${plural(code.qubits.length - n("data"), "check")}` }), map.qubitMap({ values: () => null, paint: (q) => paint(q.role), tipOf: (q) => [`${q.role} ${q.id}`], tall: 300 })[0],
+      h("div", { class: "key" }, map.roleKey((role) => ({ fill: paint(role) || "var(--empty)", stroke: "var(--axis)", "stroke-width": 0.12 }))));
+  }
+
   /* What was run for one number */
   function inside(r) {
-    const list = (some) => h("div", { style: "display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr);gap:7px 16px;font-size:13px" }, some.filter((x) => x && x[1]).map(([title, text]) => [h("span", { class: "soft", text: title }), h("span", { style: "overflow-wrap:anywhere" }, text)]));
+    const list = (some) => h("div", { style: "display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr);gap:7px 16px;align-content:start;font-size:13px" }, some.filter((x) => x && x[1]).map(([title, text]) => [h("span", { class: "soft", text: title }), h("span", { style: "overflow-wrap:anywhere" }, text)]));
     const about = Object.fromEntries(r.test.facts), each = r.cases.length > 1, time = (c) => (c.seconds >= 1 ? `, ${c.seconds < 100 ? plain(c.seconds) : c.seconds.toFixed(0)} seconds` : ""), run = (c) => (c.when ? `${c.how || "The number of shots was not recorded"}${time(c)}, seed ${c.seed}, ${c.when}${c.runs > 1 ? `. This is run ${c.runs}` : ""}` : "not measured yet");
     const seen = state.source.has(r.i), measured = r.others.filter((x) => x.cases.some((c) => c.value !== null)), alike = r.test.facts.length > 1 && about.for && r.cases.some((c) => c.numbers !== about.for);
     const bars = [{ name: "in the paper", ...r.published, y: r.published.value, colour: "var(--soft)" }, ...r.cases.map((c) => ({ name: each ? `ours, ${c.numbers}` : "ScaLERQEC", ...c, y: c.value, colour: INK[r.word] })), ...measured.flatMap((x) => x.cases.map((c) => ({ name: `choice ${x.choice + 1}`, ...c, y: c.value, colour: INK[x.word] })))].filter((x) => x.y > 0);
+    const button = h("button", { class: "plain", style: "margin-top:14px", "aria-expanded": String(seen), text: seen ? "Hide the source" : "Show the source", onclick: () => { seen ? state.source.delete(r.i) : state.source.add(r.i); draw("numbers"); } });
     return h("div", { style: "border-left:2px solid var(--one);margin:4px 0 14px;padding:10px 0 6px 16px" }, h("div", { class: "row where" },
-      list([["The claim", r.claim], ["Its word", h("b", {}, icon(r.word), r.says)], r.more ? ["What it needs", r.more] : null, r.marked ? ["The mark *", `REFUTED with choice ${r.others.filter((x) => x.word === "REFUTED" && DATA.choices[x.choice].looked).map((x) => x.choice + 1).join(" and ")}, see below`] : null,
+      h("div", {}, list([["The claim", r.claim], ["Its word", h("b", {}, icon(r.word), r.says)], r.more ? ["What it needs", r.more] : null, r.marked ? ["The mark *", `REFUTED with choice ${r.others.filter((x) => x.word === "REFUTED" && DATA.choices[x.choice].looked).map((x) => x.choice + 1).join(" and ")}, see below`] : null,
         ...measured.map((x) => [`Choice ${x.choice + 1}`, [icon(x.word), `${x.word}: ${x.cases.map((c) => c.text).join("; ")}`]]),
-        ...r.cases.flatMap((c) => [[each ? `Program, ${c.numbers}` : "The program", h("span", { class: "quote", style: "color:var(--ink)", text: c.program })], ["Measured", run(c)]]), ...r.test.facts.slice(1), alike ? ["", h("span", { class: "soft", text: `The last ${r.test.facts.length - 1} lines are those for ${about.for}. For the other numbers of this test they are alike.` })] : null]),
-      bars.length > 1 ? h("div", {}, h("h3", { text: measured.length ? "This number, also with the other choices" : "This number" }), dots(bars, 1.02)) : null),
-      r.test.source ? h("div", { style: "margin-top:12px" }, h("button", { class: "plain", "aria-expanded": String(seen), text: seen ? "Hide the source" : "Show the source", onclick: () => { seen ? state.source.delete(r.i) : state.source.add(r.i); draw("numbers"); } }), seen ? h("pre", { class: "code", style: "max-height:480px;overflow:auto;margin:10px 0 0", text: r.test.source }) : null) : null);
+        ...r.cases.flatMap((c) => [[each ? `Program, ${c.numbers}` : "The program", h("span", { class: "quote", style: "color:var(--ink)", text: c.program })], ["Measured", run(c)]]), ...r.test.facts.slice(1), alike ? ["", h("span", { class: "soft", text: `The last ${r.test.facts.length - 1} lines are those for ${about.for}. For the other numbers of this test they are alike.` })] : null]), r.test.source ? button : null),
+      h("div", { class: "stack" }, bars.length > 1 ? h("div", {}, h("h3", { text: measured.length ? "This number, also with the other choices" : "This number" }), dots(bars, 1.02)) : null, [...new Set(r.cases.map((c) => c.picture))].filter((x) => x !== null).map((x) => picture(DATA.pictures[x])))),
+      seen ? h("pre", { class: "code", style: "max-height:480px;overflow:auto;margin:14px 0 0", text: r.test.source }) : null);
   }
 
   function numbers() {

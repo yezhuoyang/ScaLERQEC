@@ -295,6 +295,7 @@ def table(other="", kinds=(PSEUDO, ROUNDS)):
 paper = Paper(
     study,
     tests=[*table()],
+    code=codes.color_code,
     about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
     "at which the logical error rate is 2/3·p.",
     errors="The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the "

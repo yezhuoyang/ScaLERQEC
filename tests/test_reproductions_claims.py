@@ -18,13 +18,17 @@ from claims import Choice, Paper, claimed  # noqa: E402
 from compare import Study  # noqa: E402
 from run import load  # noqa: E402
 
-from scalerqec import Test, test  # noqa: E402
+from scalerqec import Test, codes, test  # noqa: E402
 from scalerqec.claims.syntax import read_claims  # noqa: E402
 from scalerqec.claims.words import CONFIRMED, REFUTED  # noqa: E402
 from scalerqec.rare.estimate import Share  # noqa: E402
 from tests.test_diagnosis.test_page import SEND, needs_a_browser, seen  # noqa: E402
 
 FACTOR = 1
+CODES = [
+    f"P[fail] = 0.1 for d = {d}, p = {p} by paper [A] within 1 %"
+    for d, p in ((3, 0.1), (3, 0.2), (5, 0.1))
+]
 
 
 def coin(p):
@@ -131,7 +135,7 @@ def test_the_numbers_of_the_page(paper):
     (case,) = first["cases"]
     assert (case["value"], case["program"], case["numbers"]) == (
         pytest.approx(0.1),
-        "coin(1/10)  |  own noise",
+        "coin(1/10)",
         "p = 1/10",
     )
     assert (case["how"], case["seed"], case["runs"]) == ("computed", 3, 0) and case["when"]
@@ -163,6 +167,20 @@ def test_a_page_of_claims_of_every_kind(paper):
     assert (two["published"]["low"], two["published"]["high"]) == (pytest.approx(1 / 9), None)
     assert [x["numbers"] for x in one["cases"]] == ["d = 3", "d = 5"]
     assert data["tests"][0]["source"] == "" and data["averages"] == []
+    # its code is in the program, and each is drawn once
+    assert [x["picture"] for x in (*one["cases"], *two["cases"])] == [0, 1, 0]
+    small, large = data["pictures"]
+    roles = [x["role"] for x in small["qubits"]]
+    assert [roles.count(x) for x in ("data", "X check", "Z check")] == [9, 4, 4]
+    assert len(large["qubits"]) == 49 and len(small["links"]) == 24
+
+
+def test_a_paper_can_name_its_code(paper):
+    """Then a program that nobody can look into has a picture, too: one for each code."""
+    three = Test("T (d : Nat) (p : Real)", lambda d, p: coin(p), claims=CODES)
+    data = Paper(paper.study, [three], "", "", code=codes.color_code).to_dict()
+    assert [x["cases"][0]["picture"] for x in data["rows"]] == [0, 0, 1]
+    assert [len(x["qubits"]) for x in data["pictures"]] == [13, 37]
 
 
 @needs_a_browser
@@ -186,7 +204,7 @@ def test_a_row_opens_to_what_was_run(paper, tmp_path):
     page = seen(paper, 1280, tmp_path, SEND % press)
     page = re.sub(r"<[^>]*>", "|", page.split("Every number<")[1].split("What the paper leaves")[0])
     for text in (
-        "coin(1/10)  |  own noise",
+        "|coin(1/10)|",
         "computed, seed 0, 20",
         "the noise in the circuit. Faults",
         "def coin(p):",
