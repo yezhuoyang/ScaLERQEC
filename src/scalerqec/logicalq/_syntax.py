@@ -244,12 +244,14 @@ def grouped(typed: Iterable[Typed]) -> tuple[Typed, ...]:
 
 def behind(name: str, head: str, parts: Sequence[str], wide: int = WIDE) -> str:
     """``head ⊨ part, part``. If this is too long, every part has its own line."""
+    if not parts:
+        return head
     line = f"{head} ⊨ {', '.join(parts)}"
     if len(line) <= wide and "\n" not in line:
         return line
     space = " " * (len(name) + 1)
-    rows = [p.replace("\n", f"\n{space}  ") for p in parts]
-    return head + "".join(f"\n{space}{',' if i else '⊨'} {p}" for i, p in enumerate(rows))
+    rows = ",\n".join(parts).replace("\n", f"\n{space}  ")
+    return f"{head}\n{space}⊨ {rows}"
 
 
 def _headed(of: Def | CodeDef) -> str:

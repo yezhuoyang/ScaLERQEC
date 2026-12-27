@@ -289,7 +289,12 @@ def test_the_page_and_the_formulas_of_a_code():
     steane = CODES["Steane"]().proof
     sentences = steane._repr_html_()
     assert sentences.count("white-space:normal") == sum(bool(r.why) for r in steane.lines) > 1
-    assert "and so on for 2 more" in sentences
+    # some of many reasons that are alike are printed, and the others can be seen
+    assert "and so on for 2 more checks. .whole shows them\n" in steane.text
+    assert steane.text.count("only S[") == 4 and steane.whole.count("only S[") == 6
+    assert "and so on" not in steane.whole
+    hidden = sentences.split("<details><summary>and so on for 2 more checks</summary>")[1]
+    assert hidden.split("</details>")[0].count("only S[") == 2
     assert c.proof.latex.count(r"\text{by}\ \text{C-") == len(c.proof.lines)
     wrong = code("code Five ⊨ ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXY⟩").proof
     assert wrong.lines == () and "<table>" not in wrong._repr_html_()

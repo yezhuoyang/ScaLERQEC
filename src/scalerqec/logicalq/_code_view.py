@@ -28,7 +28,15 @@ class Shown:
 
     says: str
     by: str
-    why: tuple[str, ...] = ()
+    why: tuple[str | Rest, ...] = ()
+
+
+@dataclass(frozen=True)
+class Rest:
+    """Reasons that are like those before them: a short text for them, and they themselves."""
+
+    says: str
+    rows: tuple[str, ...]
 
 
 RULES = tuple(
@@ -94,7 +102,7 @@ def _name(theorem: str) -> str:
 
 def _by(
     p: text.CodeProof, t: text.Theorem, op: Callable[[text.Op], str], known: str
-) -> tuple[str, Iterable[str]]:
+) -> tuple[str, Iterable[str | Rest]]:
     r = t.by
     if isinstance(r, text.Direct):
         return f"C-{ {'css': 'CSS'}.get(r.rule, r.rule) }", ()
@@ -136,16 +144,18 @@ def _count(
     errors: Sequence[text.Op],
     products: Sequence[int],
     op: Callable[[text.Op], str],
-) -> Iterator[str]:
+) -> Iterator[str | Rest]:
     names, few = [f"S[{i}]" for i in p.free], FEW if p.n <= 49 else 1
-    yield from (f"only {name} sees the error {op(e)}" for name, e in list(zip(names, errors))[:few])
-    if len(names) > few:
-        yield f"and so on for {many(len(names) - few, 'more check')}"
     others = [i for i in range(len(p.rows_S)) if i not in p.free]
-    for i, m in list(zip(others, products))[:few]:
-        yield f"S[{i}] = {'·'.join(n for a, n in enumerate(names) if m >> a & 1) or '1'}"
-    if len(products) > few:
-        yield f"and so on for {many(len(products) - few, 'more product')}"
+    seen = [f"only {name} sees the error {op(e)}" for name, e in zip(names, errors)]
+    made = [
+        f"S[{i}] = {'·'.join(n for a, n in enumerate(names) if m >> a & 1) or '1'}"
+        for i, m in zip(others, products)
+    ]
+    for what, rows in (("check", seen), ("product", made)):
+        yield from rows[:few]
+        if rest := tuple(rows[few:]):
+            yield Rest(f"and so on for {many(len(rest), f'more {what}')}", rest)
 
 
 def page(rows: Sequence[Shown], assumed: Sequence[Shown] = ()) -> str:
@@ -159,11 +169,17 @@ def page(rows: Sequence[Shown], assumed: Sequence[Shown] = ()) -> str:
     for i, r in enumerate(rows, 1):
         out.append(row(i, Shown(r.says, f"by {r.by}")))
         if r.why:
-            why = "".join(f"<div>{spans(pieces(w, prose=True))}</div>" for w in r.why)
+            why = "".join(map(_reason, r.why))
             style = "white-space:normal;overflow-wrap:anywhere;max-width:80ch"
             out.append(f'<tr><td></td><td colspan="2" style="{style}">{why}</td></tr>')
     out += [row("–", r) for r in assumed]
     return f"<table>{''.join(out)}</table>"
+
+
+def _reason(w: str | Rest) -> str:
+    if isinstance(w, str):
+        return f"<div>{spans(pieces(w, prose=True))}</div>"
+    return f"<details><summary>{w.says}</summary>{''.join(map(_reason, w.rows))}</details>"
 
 
 def latex(rows: Sequence[Shown]) -> str:
@@ -174,4 +190,4 @@ def latex(rows: Sequence[Shown]) -> str:
     return f"\\[\\begin{{array}}{{rll}}\n{table}\n\\end{{array}}\\]"
 
 
-__all__ = ["RULES", "Shown", "latex", "lines", "page"]
+__all__ = ["RULES", "Rest", "Shown", "latex", "lines", "page"]

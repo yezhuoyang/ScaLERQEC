@@ -562,8 +562,8 @@ def _exchanged(p, qubits):
 def test_operators_are_letters_or_positions():
     """A long row of letters cannot be read. It is there if somebody asks for it."""
     assert "X̄ = XXXXIIIIIIIIIIII, " in Surface(4).spec
-    assert "X̄ = X[0]·X[1]·X[2]·X[3]·X[4]\n" in Surface(5).spec
-    assert "Z̄ = Z[0]·Z[5]·Z[10]·Z[15]·Z[20]\n" in Surface(5).spec
+    assert "X̄ = X[0]·X[1]·X[2]·X[3]·X[4],\n" in Surface(5).spec
+    assert "Z̄ = Z[0]·Z[5]·Z[10]·Z[15]·Z[20],\n" in Surface(5).spec
     rows = Toric(3).letters.splitlines()
     assert len(rows) == 18 + 4 and rows[0] == "S[0]  = XIIXIIIIIXIXIIIIII"
     assert rows[-4] == "X̄[0]  = XXXIIIIIIIIIIIIIII"
