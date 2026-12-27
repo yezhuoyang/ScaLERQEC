@@ -46,6 +46,7 @@ CODES[[_engine.ENDS.index(f"{end} at limit") for end in ("fail", "discard")]] = 
     DISCARDED + LIMIT,
 )
 MANY = 3000  # paths with a decoder: more of them in one run are worth a warning
+PIECES = 5000  # the same for the pieces of a program
 IDEAL = 2048  # shots without noise that tell the right values of the observables
 
 
@@ -122,6 +123,7 @@ class Sampler:
         self.first: dict[int, int] = {}  # the first piece that does each of them
         self.number(reading.start, self.state([]))
         self.played = 0  # shots until now
+        self.warned = False
         self.marked = False  # whether the program has named something for a decoder
 
     def state(self, generators: Iterable[stim.PauliString]) -> State:
@@ -159,6 +161,14 @@ class Sampler:
                     self.engine.link(number, int(row[0]), self.number(node.after(end), state))
             for number, rows in keys.items():
                 self._learn(number, np.array(rows))
+            if len(self.pieces) > PIECES and not self.warned:
+                self.warned = True
+                warnings.warn(
+                    f"the paths of this program are at more than {PIECES} different places, and for each "
+                    "of them its function runs once. Paths join where all variables are the same. So "
+                    "keep in lists only what the program still needs",
+                    stacklevel=2,
+                )
 
     def batches(
         self, seed: int, first: int, shots: int, threads: int = 0, scale: float = 1.0

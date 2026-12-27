@@ -40,6 +40,7 @@ FAULTS = 3  # on average in each loud one
 LONGER = 1e-4  # so many of the faults may have no column before the answer says it
 COINS = 6  # if there are no more in a shot, the methods can try all their outcomes
 SOME = 256  # shots at first: most of them wait until the usual ways are known
+PIECES = 2000  # if the program has more, fewer shots must do
 
 
 class Control:
@@ -114,15 +115,13 @@ class ProgramExperiment(Experiment):
         self.kinds: list[tuple[float, bool]] = []
         self.starts = np.zeros(1, np.uint64)
         self._discards, self.coins = False, 0
-        self._passed(SOME, 0, 1.0)
-        usual, clean = self._passed(USUAL, 0, 1.0)
+        usual, clean = self._explored(USUAL, 0, 1.0)
         mean = float(self._rates @ usual.mean(axis=0)) if len(self.kinds) else 0.0
         most = usual.max(axis=0)
         if mean:
             # with a few faults, as in shots that fail
             scale = max(1.0, FAULTS / mean)
-            self._passed(SOME, 1, scale)
-            loud, _ = self._passed(LOUD, 1, scale)
+            loud, _ = self._explored(LOUD, 1, scale)
             most = np.maximum(np.pad(most, (0, loud.shape[1] - len(most))), loud.max(axis=0))
             # if the path is random even without faults, longer ones than all these are not so rare
             calm = usual[clean]
@@ -130,7 +129,7 @@ class ProgramExperiment(Experiment):
                 most[: calm.shape[1]] = np.maximum(most[: calm.shape[1]], 2 * calm.max(axis=0))
         self.unscaled = ""
         if mean:  # how many faults have no column?
-            again, _ = self._passed(LOUD, 2, scale)
+            again, _ = self._explored(LOUD, 2, scale)
             again = np.pad(again, ((0, 0), (0, len(self.kinds) - again.shape[1])))
             limits = np.pad(most, (0, len(self.kinds) - len(most)))
             beyond = np.maximum(again.astype(np.int64) - limits, 0).mean(axis=0) @ self._rates
@@ -166,6 +165,14 @@ class ProgramExperiment(Experiment):
     def _rates(self) -> np.ndarray:
         """The rate of each kind."""
         return np.array([rate for rate, _ in self.kinds], float)
+
+    def _explored(self, shots: int, seed: int, scale: float) -> tuple[np.ndarray, np.ndarray]:
+        """The same as `_passed`, but with fewer shots if they come to very many places."""
+        some = SOME
+        while some < shots and len(self.counting.sampler.pieces) < PIECES:
+            self._passed(some, seed, scale)
+            some *= 4
+        return self._passed(min(some, shots), seed, scale)
 
     def _passed(self, shots: int, seed: int, scale: float) -> tuple[np.ndarray, np.ndarray]:
         """How many faults of each kind there are on the paths of some shots, and which of these had

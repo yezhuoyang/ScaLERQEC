@@ -238,6 +238,24 @@ def test_loud_paths_are_longer(monkeypatch):
     assert "as likely as at scale 1" in str(answer.at(0.5))
 
 
+@pytest.mark.parametrize("method", [ladder, importance])
+def test_few_shots_tell_how_many_faults_there_are(method, monkeypatch):
+    """If there are very many places, fewer shots look for the longest path. The result stays right."""
+    exact = PathSum(cat(0.002)).ler
+    monkeypatch.setattr("scalerqec.feedback.experiment.PIECES", 1)
+    passed, shots = ProgramExperiment._passed, []
+
+    def counted(self, number, *rest):
+        shots.append(number)
+        return passed(self, number, *rest)
+
+    monkeypatch.setattr(ProgramExperiment, "_passed", counted)
+    e = ProgramExperiment(cat(0.002))
+    assert sum(shots) < 1000
+    found = method(e, seconds=5, seed=2)
+    assert abs(found.ler - exact) < 4.5 * found.std_err
+
+
 def lookup(c, decoder=None):
     """The bit flip code: two rounds of checks, and a decoder at the end."""
     c("R 0 1 2")

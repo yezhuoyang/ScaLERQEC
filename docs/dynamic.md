@@ -72,6 +72,10 @@ runs them. {class}`~scalerqec.feedback.program.Machine` has the details of all m
 **Prefer bits to decisions.** Every decision can double the number of paths. A correction from a table needs none:
 `c.x(range(5), when=c.compute(table, *syndrome))`.
 
+**Keep only what you still need.** Paths join again where all variables of the program are the same. A list that remembers all answers
+keeps them apart, and the function runs once for every place that some path comes to. If only the last two answers matter, write
+`answers = answers[-2:]`. Lists of results are no problem: they differ from shot to shot, and not from path to path.
+
 **Loops end.** `most` in `@dynamic(most=20)` is how often a `while` may run its body, counted anew each time that the program comes to
 it. The default is 100. A shot that needs more is a failure, or is discarded with `then="discard"`. `answer.details["program"]["ends"]`
 says how often this happened, and the answer has a warning if it is more than a tenth of the logical error rate.
@@ -383,3 +387,22 @@ the exact sum over all paths, results and faults, which has none of this:
 
 80 of the programs and all 8 kinds of noise are in `tests/test_feedback/test_experiment.py`. The same file compares
 every method with the exact sum for a program with a loop, once with discarded shots and once without.
+
+**`splitting`** is the method whose error is hardest to know, because its shots have common ancestors. Its intervals were compared with exact
+values in 1000 runs of 2 s, each with a seed of its own. In a perfect method, z = (result − exact) / error has the standard deviation 1.07
+here, because the errors come from 16 families of shots, and 95 % of the intervals contain the exact value.
+
+| Program | Exact LER | Runs | Mean result / exact | Standard deviation of z | In the interval |
+|---|---|---|---|---|---|
+| cat state, prepared until its check passes, p = 1e-5 | 5.0e-5 | 500 | 1.0006 ± 0.0008 | 1.03 | 97 % |
+| the same with p = 0.002 | 0.00998 | 100 | 0.9975 ± 0.0016 | 1.02 | 97 % |
+| the same, but a fifth attempt is a failure, p = 1e-4 | 5.0e-4 | 100 | 0.9993 ± 0.0015 | 0.93 | 98 % |
+| the same with p = 1e-5 | 5.0e-5 | 100 | 1.0019 ± 0.0015 | 0.87 | 96 % |
+| [[5,1,3]] code with flags, p = 1e-5 | 3.99e-8 | 100 | 1.0007 ± 0.0018 | 0.95 | 98 % |
+| the same with p = 0.001 | 3.87e-4 | 100 | 1.0002 ± 0.0019 | 1.04 | 94 % |
+
+**Published numbers.** The rules that stop the rounds of Shor-style error correction early (arXiv:2208.05601) are such programs, with up to
+25 rounds for d = 9. [reproductions.md](reproductions.md) compares their pseudothresholds and average numbers of rounds.
+
+**Diagnosis.** The budget was compared with derivatives of the exact sum, for the kinds of noise and with discarded shots, and what-ifs with the exact
+sum for the other noise. `tests/test_feedback/test_diagnosis.py` repeats this.

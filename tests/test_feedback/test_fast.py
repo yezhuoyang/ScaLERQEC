@@ -1,5 +1,6 @@
 """The fast engine against the exact sum."""
 
+import warnings
 from collections import Counter
 
 import numpy as np
@@ -161,7 +162,7 @@ def test_same_round_on_many_paths():
     @dynamic
     def f(c):
         kept = []  # makes all paths different
-        for k in range(6):
+        for _ in range(6):
             fired = c("R 1\nDEPOLARIZE1(0.3) 0\nCX 0 1\nM(0.1) 1")
             kept.append(bool(fired))
             c.x(0, when=fired)
@@ -173,6 +174,27 @@ def test_same_round_on_many_paths():
     counting = Counting(f)
     counting.run(100_000)
     assert len(counting.sampler.pieces) > 80 > 40 > len(counting.sampler.known)
+
+
+def test_many_places(monkeypatch):
+    """A list that grows keeps all paths apart, and there is a hint."""
+    monkeypatch.setattr("scalerqec.feedback.fast.PIECES", 100)
+
+    def remembers(last):
+        @dynamic
+        def f(c):
+            answers = []
+            for _ in range(8):
+                answers = [*answers, bool(c("R 0\nX_ERROR(0.3) 0\nM 0"))][-last:]
+            c.fail(when=all(answers[-2:]))
+
+        return f
+
+    with pytest.warns(UserWarning, match="more than 100 different places"):
+        long = Counting(remembers(8)).run(20_000)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert Counting(remembers(2)).run(20_000) == long
 
 
 def test_observables_that_are_not_always_right():
