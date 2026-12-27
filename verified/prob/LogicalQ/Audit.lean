@@ -1,3 +1,4 @@
+import LogicalQ.AllFlows
 import LogicalQ.Block
 import LogicalQ.Branch
 import LogicalQ.Complete
@@ -32,6 +33,7 @@ namespace LogicalQ
 #audit H_rec Example.loop_right
 #audit Derivation.triple Triple.init Triple.meas Triple.pauli Triple.gate Triple.abort Triple.skip Triple.seq Triple.ite Triple.weaken
 #audit Triple.cases Triple.never Triple.again
+#audit Derived.right complete Program.complete Program.simple_complete
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Sheet.C_rows Code.C_product Table.C_word Table.C_turned
 #audit product_distance Solved.Lists.count Solved.Lists.logical Solved.Lists.lower

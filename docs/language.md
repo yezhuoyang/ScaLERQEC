@@ -508,6 +508,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
+- no rule is missing: if a program without recursion meets its specification, then there is a proof with these rules (`complete`). So if a true specification stays open, then only the search has not found its proof;
 - every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:

@@ -24,7 +24,8 @@ import LogicalQ.Text
 | `Complete` | every true promise about a code has a certificate that these rules accept |
 | `Tables` | checks that are given by matrices: what each sign means. **To be read** |
 | `TableProof`, `Numbers` | the same matrices, computed quickly |
-| `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that are certain |
+| `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that never happen |
+| `AllFlows` | every true specification of a program without recursion has a proof with these rules |
 | `library` | codes with their proofs |
 | `Noise` | what a noise model is, what each of its promises means, and what the rules of a text say. **To be read** |
 | `NoiseLaw`, `NoiseRules`, `NoiseCases`, `NoiseProof` | the promises for every circuit follow from finitely many inequalities, and how these are proved |
