@@ -15,7 +15,7 @@ block     : _block
 while_    : _WHILE condition _MAX number (_THEN END)? _block       // after MAX turns the shot fails (FAIL, if nothing is said) or is discarded
 stop      : END _IF condition _NL
 let       : _LET TO "=" condition _NL                              // a classical bit
-decode    : names "=" _DECODE WORD number _NL                      // what a decoder says now about an observable
+decode    : names "=" _DECODE WORD RESULT+ _NL                     // the value that the sum of these results would have without faults
 call      : names "=" _CALL WORD bit* _NL                          // a function of the layer above, from bits to bits
 count     : _COUNT PLAIN _NL                                       // how often a shot comes here, for the report
 syndrome  : _SYNDROME RESULT+ _NL                                  // each is the result of a check; the decoder may use their certain sums
