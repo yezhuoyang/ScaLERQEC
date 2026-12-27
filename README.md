@@ -75,7 +75,7 @@ tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) a
 | ✅ Our own decoders | What each one promises, for every graph that it takes, down to the machine code. `decoders.matching()` always finds a lightest correction. |
 
 **Tested, not proved:** PyMatching and all other decoders from outside; how often a decoder fails, and so the logical error rates themselves; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
-T gates. For these there are more than 5,000 tests and 1,675 published results. [All theorems, and what each of them assumes](verified/README.md)
+T gates. For these there are more than 5,000 tests and 1,698 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
 
@@ -304,7 +304,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results come out again.** [1,675 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
+* **Published results come out again.** [1,698 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. [Every paper has a page with its curves and our points](https://yezhuoyang.github.io/ScaLERQEC/papers/). Not every curve of these papers agrees yet, and the pages say how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** More than 5,000 of them compare with exact sums, closed forms, Stim and Clifft, and cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
