@@ -356,6 +356,8 @@ def test_a_run_ends_with_its_server(runs):
 
 def test_progress_is_reported(runs, monkeypatch):
     heard = []
+    # the run is another process, whose clock goes as usual: see tests/conftest.py
+    seconds = 9 / float(os.environ.get("SCALERQEC_TEST_CLOCK", "1"))
 
     async def talk():
         async def progress(now, total, message):
@@ -369,14 +371,15 @@ def test_progress_is_reported(runs, monkeypatch):
                     "rounds": 7,
                     "noise": "SD6",
                     "p": 0.001,
-                    "seconds": 9,
+                    "seconds": seconds,
                     "rel_err": 0.0001,
                 },
                 progress_callback=progress,
             )
 
     anyio.run(talk)
-    assert heard and 5 <= heard[0][0] < 9 and heard[0][1] == 9 and heard[0][2].startswith("ler: ")
+    assert heard and 5 <= heard[0][0] < 9 and heard[0][1] == max(seconds, heard[0][0])
+    assert heard[0][2].startswith("ler: ")
 
 
 def test_a_call_that_is_cancelled_stops_its_run(runs):
