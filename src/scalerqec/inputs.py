@@ -10,10 +10,11 @@ import difflib
 import inspect
 import os
 import re
+import sys
 import warnings
 from collections import Counter
 from numbers import Real
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import stim
 
@@ -24,6 +25,9 @@ from .postselection import listed
 from .rare.experiment import Experiment
 from .sampling import circuit_text, for_stim
 
+if TYPE_CHECKING:
+    from .feedback.program import Dynamic
+
 LARGEST = 2e7  # operations: 200 bytes each, so 4 GB, and 5 microseconds, so 100 s
 FEWER = (
     "Use fewer rounds: the logical error rate per round does not change after a few times d of them"
@@ -31,6 +35,10 @@ FEWER = (
 # What other simulators take for leakage or rotations, and Stim for nothing. (S[T] is a T gate here,
 # too.)
 TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
+# what only a program with decisions has, see `scalerqec.language.clifford`
+DECIDES = re.compile(
+    r"(?m)^\s*((IF|WHILE|LET|DECODE|CALL|COUNT|SYNDROME|FAIL|DISCARD)\b|[a-z_]\w*(\[[^]]*\])?\s*=\s*[A-Z])"
+)
 
 
 def experiment(
@@ -47,8 +55,9 @@ def experiment(
 
     Args:
         source: A file (.stim, .dem or any other name), the text of a circuit or of an error model,
-            a stim.Circuit, a stim.DetectorErrorModel, a StabCode, or an Experiment, which is
-            returned as it is.
+            a stim.Circuit, a stim.DetectorErrorModel, a StabCode, a program with decisions (made by
+            `scalerqec.dynamic`, or its text with IF and WHILE), or an Experiment, which is returned
+            as it is.
         p: Short for noise=SIDNoiseModel(p), uniform depolarizing noise: DEPOLARIZE1(p) on every
             qubit of a gate or measurement, before it, and none for resets and idle qubits. The
             usual circuit-level noise of strength p is more than that: with SD6NoiseModel(0.001), a
@@ -66,9 +75,10 @@ def experiment(
             `scalerqec.postselection`, such as more_than(1, "flag") or gap_below(10), if the decoder
             is not sure enough. The logical error rate is that of the other shots, for the other
             observables, and `kept` in the answer is their share.
-        workers: Number of processes.
+        workers: Number of processes; for a program with decisions, of threads.
         options: For circuits with leakage or gates such as T: `transitions`, `leaked_one` and
-            `max_active`, see `scalerqec.leakage.experiment`.
+            `max_active`, see `scalerqec.leakage.experiment`. For the text of a program with
+            decisions: `functions` and `wait`, see `scalerqec.dynamic`.
 
     The attribute `noise` of the result says which noise is simulated.
     """
@@ -93,6 +103,8 @@ def experiment(
                 "such as those of a block in the state 0 that is measured in the basis X"
             )
         postselect = program.selected(source, postselect)
+    if (decides := _program(source, options)) is not None:
+        return _decisions(decides, p, noise, decoder, postselect, workers)
     source, hint = _read(source), ""
     model = isinstance(source, stim.DetectorErrorModel)
     if p is not None or noise is not None:
@@ -187,6 +199,55 @@ def experiment(
     return e
 
 
+def _program(source: Any, options: dict[str, Any]) -> Dynamic | None:
+    """The program, if this is one with decisions, or None."""
+    if (module := sys.modules.get("scalerqec.feedback.program")) and isinstance(
+        source, module.Dynamic
+    ):
+        if options:
+            raise TypeError(_unknown(next(iter(options))))
+        return source
+    if isinstance(source, (str, os.PathLike)):
+        try:
+            text = circuit_text(source)
+        except (OSError, ValueError):
+            return None  # `_read` says what is wrong
+        if DECIDES.search(text):
+            from .feedback import dynamic
+
+            if unknown := options.keys() - {"functions", "wait"}:
+                raise TypeError(_unknown(min(unknown)))
+            return dynamic(text, **options)
+    return None
+
+
+def _decisions(
+    program: Dynamic, p: float | None, noise: Any, decoder: Any, postselect: tuple, workers: int
+) -> Experiment:
+    """An experiment for a program with decisions."""
+    from .feedback.experiment import ProgramExperiment
+
+    if postselect:
+        raise ValueError(
+            "a program with decisions says itself which shots do not count, with c.discard(when=...), "
+            "or DISCARD IF in a text"
+        )
+    said = "the noise in the program"
+    if p is not None or noise is not None:
+        noise, said = _model(p, noise)
+    e = ProgramExperiment(program, noise, decoder, threads=workers)
+    texts = e.counting.reading.texts.values()
+    if noise is not None and any(text.replaced for text in texts):
+        said += ", INSTEAD of the noise in the program"
+    if not e.total_rate and not any(text.noisy for text in texts):
+        raise ValueError(
+            "the program contains no noise: give p=0.001 for DEPOLARIZE1(0.001) before every gate and "
+            "measurement, or a noise model, such as noise=SI1000NoiseModel(0.001)"
+        )
+    e.noise = said
+    return e
+
+
 def _length(model: stim.DetectorErrorModel) -> int:
     """The number of instructions without loops."""
     return sum(
@@ -204,7 +265,10 @@ def _unknown(option: str) -> str:
     names = [*inspect.signature(logical_error_rate).parameters][1:-1]
     if close := difflib.get_close_matches(option, names, 1):
         return f"unknown option {option!r}: did you mean {close[0]}?"
-    return f"unknown option {option!r}: options are for circuits with leakage or non-Clifford gates"
+    return (
+        f"unknown option {option!r}: options are for circuits with leakage or non-Clifford gates, and "
+        "for texts with decisions"
+    )
 
 
 def _extended(
@@ -307,8 +371,6 @@ def _read(source: Any) -> stim.Circuit | stim.DetectorErrorModel | str:
 
 def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:
     """The circuit with the noise that was asked for, exactly once, and a description of it."""
-    from .QEC.noisemodel import SIDNoiseModel
-
     ideal = circuit.without_noise()
     if noise is None and p is None:
         if circuit == ideal:
@@ -317,6 +379,14 @@ def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[sti
                 "gate and measurement, or a noise model, such as noise=SI1000NoiseModel(0.001)"
             )
         return circuit, "the noise in the circuit"
+    noise, said = _model(p, noise)
+    return noise.apply(ideal), said + ", INSTEAD of the noise in the circuit" * (ideal != circuit)
+
+
+def _model(p: float | None, noise: Any) -> tuple[Any, str]:
+    """The noise model that was asked for, and its name for the answer."""
+    from .QEC.noisemodel import SIDNoiseModel
+
     noise = SIDNoiseModel if noise is None else noise
     if isinstance(noise, type) and p is not None:
         noise, p = noise(p), None
@@ -329,8 +399,7 @@ def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[sti
         )
     # an object of the user may have none
     strength = f", p = {noise.error_rate:g}" if hasattr(noise, "error_rate") else ""
-    instead = "" if ideal == circuit else ", INSTEAD of the noise in the circuit"
-    return noise.apply(ideal), f"{type(noise).__name__}{strength}{instead}"
+    return noise, f"{type(noise).__name__}{strength}"
 
 
 def _duration(seconds: float) -> str:

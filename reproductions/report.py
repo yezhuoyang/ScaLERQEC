@@ -13,7 +13,7 @@ DOCUMENT = HERE.parent / "docs" / "reproductions.md"
 # What is not in the table. These results are not in the repository, so they are counted by hand: how
 # many comparisons, from how many papers, and in how many of them the average ratio is less than 10 %
 # off, 10 to 35 % off, and more.
-OPEN, OPEN_PAPERS, SPREAD = 56, 32, (25, 20, 11)
+OPEN, OPEN_PAPERS, SPREAD = 62, 36, (26, 23, 13)
 
 HEAD = f"""# Published results, measured again
 

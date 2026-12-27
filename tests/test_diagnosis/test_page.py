@@ -14,6 +14,8 @@ import stim
 
 from scalerqec import Program, SD6NoiseModel, Threshold, codes, compare, diagnose
 from scalerqec.curves import Curves, Point
+from scalerqec.feedback.diagnosis import ProgramDiagnosis
+from tests.test_feedback.five import memory
 from tests.test_rare.small import repetition
 
 BROWSERS = [
@@ -67,6 +69,23 @@ SEND = """<script>addEventListener("load", () => {%s
 FRAME = """<!doctype html><iframe src="report.html" style="width:%dpx;height:1200px"></iframe><pre></pre>
 <script>addEventListener("message", (e) => { document.querySelector("pre").textContent = e.data; });
 </script>"""
+
+
+PROGRAM = """R 0 1
+X_ERROR(0.02) 0 1
+b = M(0.01) 0
+c = DECODE b
+x = MX 2
+WHILE x MAX 9 {
+  X_ERROR(0.01) 0
+  R 2
+  x = MX 2
+}
+y = M(0.01) 1
+DISCARD IF y
+z = M(0.01) 0
+OBSERVABLE_INCLUDE(0) c z
+"""
 
 
 @pytest.fixture(scope="module")
@@ -123,6 +142,11 @@ def reports():
             p, noise=SD6NoiseModel(0.01), postselect=[], seconds=3
         ),
         "an error model": diagnose(repetition(3, 2, 0.02).detector_error_model(), seconds=1),
+        "a program that decides": diagnose(memory(1), noise=SD6NoiseModel(0.002), seconds=3),
+        "a program as text": diagnose(PROGRAM, seconds=1),
+        "a program without questions": diagnose(
+            "X_ERROR(0.1) 0\na = M 0\nb = DECODE a\nOBSERVABLE_INCLUDE(0) b", seconds=1
+        ),
         "a qLDPC code": diagnose(
             codes.bicycle_code(3, 3, "1 + x", "1 + y").memory(2),
             noise=SD6NoiseModel(0.004),
@@ -139,6 +163,9 @@ NAMES = [
     "a memory",
     "a program with post-selection",
     "an error model",
+    "a program that decides",
+    "a program as text",
+    "a program without questions",
     "a qLDPC code",
 ]
 
@@ -215,6 +242,18 @@ def seen(report, width, tmp_path, script=VISIT):
 
 
 @needs_a_browser
+def test_shares_that_ordinary_shots_do_not_know(reports, tmp_path):
+    """Too few of them have a yes at the first line, and the second one is known from failing shots."""
+    data = reports["a program as text"].to_dict()
+    shots, (first, second) = data["experiment"]["shots"], data["decisions"][:2]
+    first |= {"some": [1 / shots, 0.31], "ler": None}
+    second |= {"some": [4.7e-08, 1], "ler": 1}
+    page = seen(ProgramDiagnosis.from_dict(data), 1280, tmp_path, SEND % "")
+    page = html.unescape(page).replace("\u00a0", " ")
+    assert f"true in < {5e2 / shots:.1g} % → 31 %" in page and "true in 0.000005 % → 100 %" in page
+
+
+@needs_a_browser
 def test_the_page_names_the_size_that_python_names(tmp_path):
     """For lines that are bent, so that the error contains the change without the smallest size."""
     points = [
@@ -285,6 +324,12 @@ def test_a_page_names_no_winner_without_a_proof(tmp_path):
 def test_the_pages_are_part_of_the_package():
     import scalerqec
 
-    assert {"page.html", "page.css", "tools.js", "diagnosis.js", "comparison.js", "curves.js"} <= {
-        x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()
-    }
+    assert {
+        "page.html",
+        "page.css",
+        "tools.js",
+        "diagnosis.js",
+        "comparison.js",
+        "curves.js",
+        "program.js",
+    } <= {x.name for x in (Path(scalerqec.__file__).parent / "pages").iterdir()}

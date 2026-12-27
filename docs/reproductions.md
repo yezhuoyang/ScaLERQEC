@@ -1,6 +1,6 @@
 # Published results, measured again
 
-ScaLERQEC measures 1601 published numbers from 48 papers again. (For one of the papers, 2505.23567, another group has
+ScaLERQEC measures 1675 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
 published the numbers.) Every paper has one script in [reproductions/](../reproductions). It builds the circuits, noise models
 and decoders with the public interface, so it also is an example of how to write them. The published numbers and where they are
 from are in [reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in
@@ -19,18 +19,18 @@ from are in [reproductions/published/](../reproductions/published), and what Sca
 * **too weak**: the average ratio is not known to 10 % or better, so the numbers cannot tell.
 * **not reproduced**: everything else.
 
-The table has only results of the first two kinds. In 10 of 105 rows with the verdict "reproduced", 1
+The table has only results of the first two kinds. In 10 of 107 rows with the verdict "reproduced", 1
 is outside the 95 % interval of the ratio. Chance alone would lead to about 5. So some of our circuits or settings
 probably differ a little from those of the papers, although no single row proves it.
 
-**Not everything agrees.** In 56 other comparisons (single curves or tables), from 32 papers, ScaLERQEC and the paper do not
-agree so far. The average ratio is less than 10 % off in 25 of them (there the errors are small enough to see it, or single
-points are further away), 10 to 35 % in 20, and more in 11, up to a factor of 6 or more. Such a difference has many
+**Not everything agrees.** In 62 other comparisons (single curves or tables), from 36 papers, ScaLERQEC and the paper do not
+agree so far. The average ratio is less than 10 % off in 26 of them (there the errors are small enough to see it, or single
+points are further away), 10 to 35 % in 23, and more in 13, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
 detail of our circuits. These comparisons are not in the table until the reason is known.
 
-**A verdict is about the curve or table that its row names, not about the paper as a whole.** 35 of the comparisons that do not
-agree so far belong to 21 papers in the table. The line with the title of such a paper says how many.
+**A verdict is about the curve or table that its row names, not about the paper as a whole.** 38 of the comparisons that do not
+agree so far belong to 23 papers in the table. The line with the title of such a paper says how many.
 
 **Choices.** Some papers leave something open, such as a setting of the decoder. If we made such a choice after a look at the
 published numbers, the note about the paper below the table says so, and what the alternative gives. Then "reproduced" means that
@@ -95,6 +95,9 @@ This table is written by `python reproductions/run.py --report`.
 | | Different noise for measurements and gates | 16 | 1.9e-06 to 0.5 | 0.972 (0.952 to 0.993) | reproduced within 20 % |
 | **[2206.12780](../reproductions/s2206_12780.py)** | **A pair measurement surface code on pentagons**, C. Gidney, Quantum 7, 1156 (2023) | | | | |
 | | Pair measurements on pentagons, correlated matching | 22 | 0.0001 to 0.059 | 1.008 (0.993 to 1.023) | reproduced |
+| **[2208.05601](../reproductions/s2208_05601.py)** | **Adaptive syndrome measurements for Shor-style error correction**, T. Tansuwannont, B. Pato, K. R. Brown, Quantum 7, 1075 (2023). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
+| | Pseudothresholds | 11 | 0.0002 to 0.0016 | 0.992 (0.973 to 1.011) | reproduced |
+| | Average number of rounds | 60 | 1 to 25 | 1.000 (1.000 to 1.000) | reproduced within 1 % |
 | **[2302.02192](../reproductions/s2302_02192.py)** | **Relaxing hardware requirements for surface code circuits using time-dynamics**, M. McEwen, D. Bacon, C. Gidney, Quantum 7, 1172 (2023) | | | | |
 | | Square grid | 24 | 8.5e-05 to 0.27 | 1.017 (1.000 to 1.035) | reproduced within 20 % |
 | | Hexagonal grid | 24 | 9e-05 to 0.34 | 0.994 (0.974 to 1.014) | reproduced |
@@ -107,6 +110,8 @@ This table is written by `python reproductions/run.py --report`.
 | | Share of the shots that are kept | 11 | 0.25 to 0.88 | 1.000 (0.999 to 1.001) | reproduced |
 | **[2303.15933](../reproductions/s2303_15933.py)** | **Sparse Blossom: correcting a million errors per core second with minimum-weight matching**, O. Higgott, C. Gidney, Quantum 9, 1600 (2025) | | | | |
 | | Threshold | 1 | 0.0071 to 0.0071 | 1.002 (0.991 to 1.013) | reproduced |
+| **[2305.00784](../reproductions/s2305_00784.py)** | **Low-depth flag-style syndrome extraction for small quantum error-correction codes**, D. Bhatnagar, M. Steinberg, D. Elkouss, C. G. Almudever, S. Feld, IEEE QCE 2023, 63-69. *Not here: 2 other curves or tables of this paper, which so far do not agree.* | | | | |
+| | Pseudothresholds | 3 | 0.0022 to 0.0037 | 0.997 (0.990 to 1.004) | reproduced |
 | **[2307.10147](../reproductions/s2307_10147.py)** | **Tangling schedules eases hardware connectivity requirements for quantum error correction**, G. P. Geher, O. Crawford, E. T. Campbell, PRX Quantum 5, 010348 (2024). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
 | | Rotated surface code | 14 | 2.6e-07 to 0.0012 | 1.005 (0.976 to 1.035) | reproduced |
 | **[2308.03750](../reproductions/s2308_03750.py)** | **Constructions and performance of hyperbolic and semi-hyperbolic Floquet codes**, O. Higgott, N. P. Breuckmann, PRX Quantum 5, 040327 (2024). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
@@ -223,11 +228,15 @@ This table is written by `python reproductions/run.py --report`.
 
 **2206.12780.** *Pair measurements on pentagons, correlated matching*: The decoder of the paper is not public. PyMatching with correlations uses the same idea, but not the same rules.
 
+**2208.05601.** The paper leaves four things open. The checks that see the errors which count are measured last, as in a later paper of the same group, arXiv:2306.12862. If they are measured first, the pseudothresholds are 1 to 24 % higher. The other three were chosen after a look at the published numbers. (1) Only a flipped logical zero is a failure, as in that later paper. If logical errors of both kinds count, the pseudothresholds are 25 to 44 % lower for d = 3 and 5. (2) A syndrome that no t errors explain gets the canonical recovery operator of that paper, which is a guess here. With the lightest error instead, nothing changes for d = 3, and d = 5 is 22 to 27 % higher. (3) The Hadamard gates before the measurements have no errors. With errors, the pseudothresholds for d = 5 are 12 to 16 % lower, and the average numbers of rounds do not fit. Not here is d = 9 with the rule of Shor: ScaLERQEC finds 1.233(11)e-4, and the paper has 1.19(1)e-4. We do not know why. *Average number of rounds*: The paper gives no errors, and does not say how many shots were averaged.
+
 **2302.02192.** *Square grid*, *Hexagonal grid*: The paper used an internal decoder of Google, matching with correlations. The matching with correlations in PyMatching is another implementation of this idea.
 
 **2302.07395.** *Memory of logical X and Z*, *Memory of logical Y, with the published circuits*: The paper used an internal decoder of Google, matching with correlations. The matching with correlations in PyMatching is another implementation of this idea. *Three rounds between perfect measurements*: The paper used an internal decoder of Google, matching with correlations. The matching with correlations in PyMatching is another implementation of this idea. At d=3 and p=0.001 it fails 12 to 25 % more often than published, also when it decodes the published circuits without ScaLERQEC.
 
 **2302.12292.** *Error rate of an injected state*: The correlated matching of the author is not public. That of PyMatching is another version of the same idea, and such decoders differ by about 10 %.
+
+**2305.00784.** The ancillas are reset as in the program of the authors: one that has given 1 is flipped, so a wrong result leaves it in the wrong state. With perfect resets, the three pseudothresholds are 4 to 7 % larger. Two other protocols of the paper, for the code with 7 qubits, are not here. ScaLERQEC finds 3.22e-3 for the one that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks of weight 6, where it has 2.36e-3. In the figure of the paper, the logical error rate of the last one falls about like p at low noise. Ours falls like p^2.
 
 **2308.08648.** *Hypergraph product codes*: The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.
 

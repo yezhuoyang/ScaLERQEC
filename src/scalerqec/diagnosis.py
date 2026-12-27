@@ -43,7 +43,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from numbers import Real
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from scipy import sparse
@@ -57,6 +57,9 @@ from .rare.estimate import Z95, Share, next_one
 from .rare.experiment import Experiment
 from .rare.failures import Sample, failing_shots, kept_shots
 from .rare.strata import TooLittleTime
+
+if TYPE_CHECKING:
+    from .feedback.diagnosis import ProgramDiagnosis
 
 FAILURES = 5000  # failing shots in the sample, about
 CORES = 2000  # of them are searched for cores, at most
@@ -171,8 +174,175 @@ class Change:
         return str(self)
 
 
-@dataclass(eq=False)
-class Diagnosis(Shown):
+class Report(Shown):
+    """What the diagnosis of a circuit and that of a program have in common."""
+
+    answer: Answer
+    power: float
+    error: float
+    budget: tuple[Part, ...]
+    sizes: dict[int, float]
+    patterns: tuple[Pattern, ...]
+    findings: tuple[str, ...]
+    sample: Sample
+    cores: int
+    seconds: float
+    smallest: tuple[tuple[Fault, ...], tuple[int, ...]] | None = None
+
+    @property
+    def acceptance(self) -> float | None:
+        """The share of the shots that count, if some are discarded."""
+        raise NotImplementedError
+
+    def what_if(self, noise: Mapping[str, float] | float) -> Change:
+        """The logical error rate if some kinds of noise had other strengths, from the shots that
+        were already sampled and with the same decoder.
+
+        `noise` gives factors: {"CX": 0.5, "idle": 0} means CX errors half as often, and no idle
+        errors. A number is the factor for all noise.
+        """
+        names = [part.name for part in self.budget]
+        if isinstance(noise, Mapping):
+            factors = noise
+        elif isinstance(noise, Real):
+            factors = dict.fromkeys(names, float(noise))
+        else:
+            raise TypeError(
+                f'the noise is a number, or factors such as {{"readout": 0.5}}, not {noise!r}'
+            )
+        if unknown := [name for name in factors if name not in names]:
+            raise ValueError(
+                f"there is no noise with the name {unknown[0]!r}: the kinds are {', '.join(names)}"
+            )
+        if not all(isinstance(a, Real) and 0 <= a < np.inf for a in factors.values()):
+            raise ValueError("the factors for the noise must be numbers that are not negative")
+        ratio, error, kept = self._changed(factors)
+        return Change(
+            float(self.answer.ler * ratio),
+            float(ratio),
+            float(error),
+            None if kept is None else float(kept),
+        )
+
+    def _changed(self, factors: Mapping[str, float]) -> tuple[float, float, float | None]:
+        """The factor of the logical error rate, its relative error, and what is kept."""
+        raise NotImplementedError
+
+    def __str__(self) -> str:
+        return self._text
+
+    __repr__ = __str__
+
+    @property
+    def _text(self) -> str:
+        raise NotImplementedError
+
+    def _beginning(self) -> list[str]:
+        """The first lines of the text: the logical error rate, the findings, and the budget."""
+        a, width = self.answer, max(5, *(len(part.name) for part in self.budget))
+        kept = self.acceptance
+        some = "" if kept is None else f", and {100 * kept:.3g} % of the shots are kept"
+        lines = [
+            f"logical error rate {a.ler:.3g} [{a.low:.2g}, {a.high:.2g}]{some}",
+            *(f"* {finding}" for finding in self.findings),
+            "",
+        ]
+        lines += [f"{'noise':{width}}  faults/shot  share  LER if halved  if doubled"]
+        for part in self.budget:
+            half, twice = (self.what_if({part.name: a}) for a in (0.5, 2.0))
+            lines.append(
+                f"{part.name:{width}}  {part.rate:11.3g}  {_whole(part.share):3} %  {'times':>7} "
+                f"{half.factor:5.2f}  {'times' if twice.reliable else 'about':>5} "
+                f"{twice.factor:4.3g}"
+            )
+        return lines
+
+    def _end(self) -> list[str]:
+        """The last lines: the cores, and how all this was found."""
+        lines = ["", "failures by their cores"]
+        for p in self.patterns[:8]:
+            lines.append(
+                f"{100 * p.share:5.1f} %  {_mix(p.kinds)} ({p.distinct} different "
+                f"{'ones' if p.distinct > 1 else 'one'})"
+            )
+        if len(self.patterns) > 8:
+            lines.append(
+                f"These 8 kinds of cores are {_part(sum(p.share for p in self.patterns[:8]))} % of "
+                "the failures."
+            )
+        how = (
+            f"{len(self.sample)} failing shots ({self.sample.method}), the cores of {self.cores} "
+            f"of them, {self.seconds:.0f} s"
+        )
+        return [*lines, "", how]
+
+    def _row(self, part: Part) -> dict[str, Any]:
+        changes = {
+            name: self.what_if({part.name: a})
+            for name, a in (("removed", 0.0), ("halved", 0.5), ("doubled", 2.0))
+        }
+        return {
+            "name": part.name,
+            **_numbers(part),
+            "if": {
+                name: {"factor": _short(c.factor), "error": _short(c.error), "ler": _short(c.ler)}
+                for name, c in changes.items()
+            },
+        }
+
+    def _shared(self) -> dict[str, Any]:
+        """What `to_dict` says for both."""
+        a = self.answer
+        patterns = []
+        for p in self.patterns:
+            shown = [
+                {
+                    "share": _short(x.share),
+                    "faults": [asdict(f) for f in x.faults],
+                    "detectors": [*x.detectors],
+                    "observables": [*x.observables],
+                }
+                for x in p.examples
+            ]
+            patterns.append(
+                {
+                    "share": _short(p.share),
+                    "size": p.size,
+                    "kinds": p.kinds,
+                    "observables": [*p.observables],
+                    "distinct": p.distinct,
+                    "examples": shown,
+                }
+            )
+        return {
+            "version": version(),
+            "ler": {
+                "value": a.ler,
+                "low": a.low,
+                "high": a.high,
+                "method": a.method,
+                "kept": self.acceptance,
+                "checks": [str(c) for c in a.checks],
+                "warnings": [*a.warnings],
+            },
+            "sample": {
+                "failures": len(self.sample),
+                "effective": _short(self.sample.effective),
+                "method": self.sample.method,
+                "cores": self.cores,
+                "seconds": _short(self.seconds),
+            },
+            "text": self._text,
+            "findings": [*self.findings],
+            "power": {"value": _short(self.power), "error": _short(self.error)},
+            "budget": [self._row(part) for part in self.budget],
+            "sizes": {str(n): _short(x) for n, x in self.sizes.items()},
+            "patterns": patterns,
+        }
+
+
+@dataclass(eq=False, repr=False)
+class Diagnosis(Report):
     """What `diagnose` has found. Print it, `save` it as a page, or ask `what_if`.
 
     Attributes:
@@ -253,28 +423,7 @@ class Diagnosis(Shown):
             places.kinds,
         )
 
-    def what_if(self, noise: Mapping[str, float] | float) -> Change:
-        """The logical error rate if some kinds of noise had other strengths, from the shots that
-        were already sampled and with the same decoder.
-
-        `noise` gives factors: {"CX": 0.5, "idle": 0} means CX errors half as often, and no idle
-        errors. A number is the factor for all noise.
-        """
-        names = [part.name for part in self.budget]
-        if isinstance(noise, Mapping):
-            factors = noise
-        elif isinstance(noise, Real):
-            factors = dict.fromkeys(names, float(noise))
-        else:
-            raise TypeError(
-                f'the noise is a number, or factors such as {{"readout": 0.5}}, not {noise!r}'
-            )
-        if unknown := [name for name in factors if name not in names]:
-            raise ValueError(
-                f"there is no noise with the name {unknown[0]!r}: the kinds are {', '.join(names)}"
-            )
-        if not all(isinstance(a, Real) and 0 <= a < np.inf for a in factors.values()):
-            raise ValueError("the factors for the noise must be numbers that are not negative")
+    def _changed(self, factors: Mapping[str, float]) -> tuple[float, float, float | None]:
         share, rates, kinds = self._mixture
         factor = share @ np.array([float(factors.get(name, 1.0)) for name in kinds])
         with np.errstate(divide="ignore"):
@@ -288,57 +437,13 @@ class Diagnosis(Shown):
             ratio, error = ratio / stays if stays else np.nan, float(np.hypot(error, more))
         else:
             ratio *= np.exp(-less)
-        return Change(
-            float(self.answer.ler * ratio),
-            float(ratio),
-            float(error),
-            None if kept is None else float(kept),
-        )
+        return ratio, error, kept
 
     _view, _title = "diagnosis", "Why it fails: a ScaLERQEC diagnosis"
 
-    def __str__(self) -> str:
-        return self._text
-
     @cached_property
     def _text(self) -> str:
-        a, width = self.answer, max(5, *(len(part.name) for part in self.budget))
-        kept = (
-            ""
-            if self.acceptance is None
-            else f", and {100 * self.acceptance:.3g} % of the shots are kept"
-        )
-        lines = [
-            f"logical error rate {a.ler:.3g} [{a.low:.2g}, {a.high:.2g}]{kept}",
-            *(f"* {finding}" for finding in self.findings),
-            "",
-        ]
-        lines += [f"{'noise':{width}}  faults/shot  share  LER if halved  if doubled"]
-        for part in self.budget:
-            half, twice = (self.what_if({part.name: a}) for a in (0.5, 2.0))
-            lines.append(
-                f"{part.name:{width}}  {part.rate:11.3g}  {100 * part.share:3.0f} %  {'times':>7} "
-                f"{half.factor:5.2f}  {'times' if twice.reliable else 'about':>5} "
-                f"{twice.factor:4.3g}"
-            )
-        lines += ["", "failures by their cores"]
-        for p in self.patterns[:8]:
-            lines.append(
-                f"{100 * p.share:5.1f} %  {_mix(p.kinds)} ({p.distinct} different "
-                f"{'ones' if p.distinct > 1 else 'one'})"
-            )
-        if len(self.patterns) > 8:
-            lines.append(
-                f"These 8 kinds of cores are {_part(sum(p.share for p in self.patterns[:8]))} % of "
-                "the failures."
-            )
-        how = (
-            f"{len(self.sample)} failing shots ({self.sample.method}), the cores of {self.cores} "
-            f"of them, {self.seconds:.0f} s"
-        )
-        return "\n".join([*lines, "", how])
-
-    __repr__ = __str__
+        return "\n".join([*self._beginning(), *self._end()])
 
     def to_dict(self) -> dict[str, Any]:
         """Everything as numbers, text, lists and dictionaries, ready for `json.dumps`.
@@ -376,39 +481,9 @@ class Diagnosis(Shown):
             }
             for i, ((xyz, qs, t), (rate, there)) in enumerate(zip(places.detectors, self.detectors))
         ]
-        patterns = []
-        for p in self.patterns:
-            shown = [
-                {
-                    "share": _short(x.share),
-                    "faults": [asdict(f) for f in x.faults],
-                    "detectors": [*x.detectors],
-                    "observables": [*x.observables],
-                }
-                for x in p.examples
-            ]
-            patterns.append(
-                {
-                    "share": _short(p.share),
-                    "size": p.size,
-                    "kinds": p.kinds,
-                    "observables": [*p.observables],
-                    "distinct": p.distinct,
-                    "examples": shown,
-                }
-            )
         return {
             "format": FORMAT,
-            "version": version(),
-            "ler": {
-                "value": a.ler,
-                "low": a.low,
-                "high": a.high,
-                "method": a.method,
-                "kept": self.acceptance,
-                "checks": [str(c) for c in a.checks],
-                "warnings": [*a.warnings],
-            },
+            **self._shared(),
             "experiment": {
                 "noise": a.noise,
                 "decoder": a.decoder,
@@ -420,17 +495,6 @@ class Diagnosis(Shown):
                 "rounds": len(self.rounds),
                 "faults_per_shot": _short(float(places.rate.sum())),
             },
-            "sample": {
-                "failures": len(self.sample),
-                "effective": _short(self.sample.effective),
-                "method": self.sample.method,
-                "cores": self.cores,
-                "seconds": _short(self.seconds),
-            },
-            "text": self._text,
-            "findings": [*self.findings],
-            "power": {"value": _short(self.power), "error": _short(self.error)},
-            "budget": [self._row(part) for part in self.budget],
             "selection": {name: _short(x) for name, x in self.selection.items()},
             "qubits": qubits,
             "links": [[*pair] for pair in places.links],
@@ -448,8 +512,6 @@ class Diagnosis(Shown):
             "cells": cells,
             "detectors": detectors,
             "observables": [_short(x) for x in self.observables],
-            "sizes": {str(n): _short(x) for n, x in self.sizes.items()},
-            "patterns": patterns,
             "smallest": None
             if self.smallest is None
             else {
@@ -475,17 +537,7 @@ class Diagnosis(Shown):
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Diagnosis:
         """The diagnosis from what `to_dict` returned."""
-        ler, about, again = data["ler"], data["experiment"], data["reweight"]
-
-        def parts(rows: Iterable[Mapping[str, Any]], name: str = "name") -> tuple[Part, ...]:
-            numbers = "rate", "power", "error", "share", "in_cores"
-            return tuple(
-                Part(str(x[name]), *(np.nan if x[k] is None else x[k] for k in numbers))
-                for x in rows
-            )
-
-        def fault(x: Mapping[str, Any]) -> Fault:
-            return Fault(**{**x, "qubits": tuple(x["qubits"])})
+        about, again = data["experiment"], data["reweight"]
 
         def shots(x: Mapping[str, Any]) -> Sample:
             counts = np.array([*map(len, x["faults"])])
@@ -498,57 +550,19 @@ class Diagnosis(Shown):
                 data["sample"]["method"],
             )
 
-        kept = ler["kept"]
-        answer = Answer(
-            ler["value"],
-            ler["low"],
-            ler["high"],
-            ler["method"],
-            std_err=(ler["high"] - ler["low"]) / (2 * Z95),
-            warnings=tuple(ler["warnings"]),
-            details={} if kept is None else {"kept": Share(kept, kept, kept)},
-            noise=about["noise"],
-            decoder=about["decoder"],
-            postselect=tuple(about["postselect"]),
-        )
         cells = np.zeros((max((x["id"] for x in data["qubits"]), default=0) + 1, about["rounds"]))
         for q, t, x in data["cells"]:
             cells[q, t] = x
-        patterns = tuple(
-            Pattern(
-                x["share"],
-                x["size"],
-                x["kinds"],
-                tuple(x["observables"]),
-                x["distinct"],
-                tuple(
-                    Example(
-                        tuple(map(fault, one["faults"])),
-                        tuple(one["detectors"]),
-                        tuple(one["observables"]),
-                        one["share"],
-                    )
-                    for one in x["examples"]
-                ),
-            )
-            for x in data["patterns"]
-        )
         smallest = data["smallest"]
         found = cls(
-            answer=answer,
-            power=data["power"]["value"],
-            error=data["power"]["error"],
-            budget=parts(data["budget"]),
-            qubits=parts(data["qubits"], "id"),
-            rounds=parts(data["rounds"]),
-            steps=parts(data["steps"]),
-            blocks=parts(data["blocks"]),
-            couplers=parts(data["couplers"]),
+            **_common(data),
+            qubits=_parts(data["qubits"], "id"),
+            rounds=_parts(data["rounds"]),
+            steps=_parts(data["steps"]),
+            blocks=_parts(data["blocks"]),
+            couplers=_parts(data["couplers"]),
             groups={x["name"]: x["qubits"] for x in data["blocks"]},
-            sizes={int(n): x for n, x in data["sizes"].items()},
-            patterns=patterns,
             observables=tuple(data["observables"]),
-            findings=tuple(data["findings"]),
             selection=data["selection"],
             sample=shots(again["failing"]),
             kept=None if again["kept"] is None else shots(again["kept"]),
@@ -557,9 +571,7 @@ class Diagnosis(Shown):
             cells=cells,
             smallest=None
             if smallest is None
-            else (tuple(map(fault, smallest["faults"])), tuple(smallest["observables"])),
-            cores=data["sample"]["cores"],
-            seconds=data["sample"]["seconds"],
+            else (tuple(map(_fault, smallest["faults"])), tuple(smallest["observables"])),
             _saved=data,
         )
         # what these properties would compute from all shots, and read from `places`
@@ -571,20 +583,6 @@ class Diagnosis(Shown):
             again["kinds"],
         )
         return found
-
-    def _row(self, part: Part) -> dict[str, Any]:
-        changes = {
-            name: self.what_if({part.name: a})
-            for name, a in (("removed", 0.0), ("halved", 0.5), ("doubled", 2.0))
-        }
-        return {
-            "name": part.name,
-            **_numbers(part),
-            "if": {
-                name: {"factor": _short(c.factor), "error": _short(c.error), "ler": _short(c.ler)}
-                for name, c in changes.items()
-            },
-        }
 
     def _reweight(self) -> dict[str, Any]:
         """What `what_if` needs, for the sliders of the page: which mixture of the kinds of noise
@@ -611,6 +609,65 @@ class Diagnosis(Shown):
         }
 
 
+def _common(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The attributes that every diagnosis has, from what `to_dict` returned."""
+    ler, about = data["ler"], data["experiment"]
+    kept = ler["kept"]
+    answer = Answer(
+        ler["value"],
+        ler["low"],
+        ler["high"],
+        ler["method"],
+        std_err=(ler["high"] - ler["low"]) / (2 * Z95),
+        warnings=tuple(ler["warnings"]),
+        details={} if kept is None else {"kept": Share(kept, kept, kept)},
+        noise=about["noise"],
+        decoder=about["decoder"],
+        postselect=tuple(about["postselect"]),
+    )
+    patterns = tuple(
+        Pattern(
+            x["share"],
+            x["size"],
+            x["kinds"],
+            tuple(x["observables"]),
+            x["distinct"],
+            tuple(
+                Example(
+                    tuple(map(_fault, one["faults"])),
+                    tuple(one["detectors"]),
+                    tuple(one["observables"]),
+                    one["share"],
+                )
+                for one in x["examples"]
+            ),
+        )
+        for x in data["patterns"]
+    )
+    return {
+        "answer": answer,
+        "power": data["power"]["value"],
+        "error": data["power"]["error"],
+        "budget": _parts(data["budget"]),
+        "sizes": {int(n): x for n, x in data["sizes"].items()},
+        "patterns": patterns,
+        "findings": tuple(data["findings"]),
+        "cores": data["sample"]["cores"],
+        "seconds": data["sample"]["seconds"],
+    }
+
+
+def _parts(rows: Iterable[Mapping[str, Any]], name: str = "name") -> tuple[Part, ...]:
+    numbers = "rate", "power", "error", "share", "in_cores"
+    return tuple(
+        Part(str(x[name]), *(np.nan if x[k] is None else x[k] for k in numbers)) for x in rows
+    )
+
+
+def _fault(x: Mapping[str, Any]) -> Fault:
+    return Fault(**{**x, "qubits": tuple(x["qubits"])})
+
+
 def diagnose(
     source: Any,
     p: float | None = None,
@@ -624,8 +681,8 @@ def diagnose(
     seed: int = 0,
     answer: Answer | None = None,
     **options: Any,
-) -> Diagnosis:
-    """Finds out why a circuit with a decoder fails.
+) -> Diagnosis | ProgramDiagnosis:
+    """Finds out why a circuit with a decoder fails, or a program with decisions.
 
     Args:
         source, p, noise, decoder, postselect, workers, options: What to look at, as for
@@ -636,6 +693,8 @@ def diagnose(
             failing shots, a third for their cores.
         seed: Starts the random numbers.
         answer: The logical error rate, if it is known already. `Answer.diagnose` does the same.
+
+    A program made with `dynamic` gets a `ProgramDiagnosis`.
     """
     if not (isinstance(seconds, Real) and 0 < seconds < np.inf):
         raise ValueError(f"seconds must be a positive number, not {seconds!r}")
@@ -647,8 +706,14 @@ def diagnose(
         if blocks is None and isinstance(source, Program)
         else {str(name): [*map(int, some)] for name, some in (blocks or {}).items()}
     )
+    # a program with decisions has a report of its own
+    own = getattr(e, "examine", None)
     try:
-        if not e.cancels:
+        if own and blocks is not None:
+            raise ValueError(
+                "blocks are for circuits: the report of a program has every line and qubit"
+            )
+        if not (e.cancels or own):
             raise ValueError(
                 "a diagnosis needs a circuit that Stim can read: leakage and rotations such as T "
                 "are not supported yet"
@@ -663,10 +728,22 @@ def diagnose(
             )
         # worker processes may have needed much of it to start
         left = max(0.6 * seconds, seconds - (time.perf_counter() - start))
-        return examine(e, answer, left, seed, groups)
+        return own(answer, left, seed) if own else examine(e, answer, left, seed, groups)
     finally:
         if e is not source:
             e.close()
+
+
+def _failing(e: Experiment, seconds: float, seed: int) -> Sample:
+    """The failing shots that a diagnosis is about."""
+    try:
+        return failing_shots(e, size=FAILURES, seconds=seconds, seed=seed)
+    except TooLittleTime as error:
+        raise TooLittleTime(
+            "a diagnosis",
+            3 * error.seconds,
+            f"stronger noise, because {error.what.partition('(')[2].rstrip(')')} shots so far",
+        ) from None
 
 
 def examine(
@@ -679,14 +756,7 @@ def examine(
     """The diagnosis of an experiment whose logical error rate is known."""
     start, rng = time.perf_counter(), np.random.default_rng([seed, 0xD1A6])
     places = Places(e)
-    try:
-        sample = failing_shots(e, size=FAILURES, seconds=0.5 * seconds, seed=seed)
-    except TooLittleTime as error:
-        raise TooLittleTime(
-            "a diagnosis",
-            3 * error.seconds,
-            f"stronger noise, because {error.what.partition('(')[2].rstrip(')')} shots so far",
-        ) from None
+    sample = _failing(e, 0.5 * seconds, seed)
     kept = (
         kept_shots(e, size=FAILURES, seconds=0.1 * seconds, seed=seed + 1) if e.postselect else None
     )
@@ -804,9 +874,12 @@ def _reweighted(sample: Sample, logs: np.ndarray) -> tuple[float, float]:
     mean, error = sample.mean(values)
     if not mean[0] > 0:
         return float(mean[0]), np.inf
-    each = sample.weights * values
-    more = next_one(np.partition(each, -min(len(each), 1000))[-1000:], len(each))[0]
-    return float(mean[0]), float(np.hypot(error[0], more) / mean[0])
+    return float(mean[0]), float(np.hypot(error[0], _next(sample.weights * values)) / mean[0])
+
+
+def _next(values: np.ndarray) -> float:
+    """How large one more of these values could be."""
+    return next_one(np.partition(values, -min(len(values), 1000))[-1000:], len(values))[0]
 
 
 def _spread(weights: np.ndarray, size: int, start: float) -> np.ndarray:
@@ -1009,8 +1082,8 @@ def _patterns(
     return tuple(sorted(found, key=lambda x: -x.share)[:PATTERNS])
 
 
-def _findings(d: Diagnosis) -> list[str]:
-    """What a colleague would say after a look at all of it."""
+def _usual(d: Report, what: str = "circuit with this decoder") -> list[str]:
+    """The findings about the faults and the kinds of noise."""
     said, sizes = [], d.sizes
     if d.sample.effective < 100:
         said.append(
@@ -1032,7 +1105,7 @@ def _findings(d: Diagnosis) -> list[str]:
     if smallest == 1 and (single := [p for p in d.patterns if p.size == 1]):
         worst = "; ".join(str(p.examples[0].faults[0]) for p in single[:3])
         said.append(
-            "One fault alone can cause a logical error, so the circuit with this decoder is not "
+            f"One fault alone can cause a logical error, so the {what} is not "
             f"fault-tolerant. For example: {worst}."
         )
     top = d.budget[0]
@@ -1052,6 +1125,12 @@ def _findings(d: Diagnosis) -> list[str]:
                 f"{cheap.power / cheap.rate / (d.power / sum(p.rate for p in d.budget)):.1f} times "
                 "as much as an average fault."
             )
+    return said
+
+
+def _findings(d: Diagnosis) -> list[str]:
+    """What a colleague would say after a look at all of it."""
+    said = _usual(d)
     if len(d.blocks) > 1:
         said.append(
             "Among the blocks, most of the error budget belongs to "
@@ -1088,7 +1167,7 @@ def _smallest(places: Places, answer: Answer) -> tuple[tuple[Fault, ...], tuple[
     return None if found is None or any(f"L{k}" in answer.postselect for k in found[1]) else found
 
 
-def _possible(d: Diagnosis, smallest: int) -> str:
+def _possible(d: Report, smallest: int) -> str:
     """Whether another decoder could correct so few faults.
 
     If D faults are a logical error that no detector notices, D / 2 of them can mislead every
@@ -1249,6 +1328,11 @@ def _part(x: float) -> str:
     if 0.995 <= x < 1 - 1e-9:
         return "more than 99"
     return f"{100 * x:.0f}" if x >= 0.0095 else f"{100 * x:.1g}"
+
+
+def _whole(x: float) -> int:
+    """The same as a whole number."""
+    return round(100 * x) if np.isfinite(x) else 0
 
 
 def _percent(x: float) -> str:

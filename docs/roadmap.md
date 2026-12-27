@@ -18,14 +18,15 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 
 * Units that reduce leakage, and noise models for relaxation (T1 and T2) and for crosstalk between neighbours. Correlated errors that are written into a circuit work already.
 * Finding a good region for a surgery between qLDPC codes (a region of your own works already: `region=`), and code switching between them.
-* Gates and surgeries on T states, with corrections that depend on outcomes.
+* Gates and surgeries on T states, with corrections that depend on outcomes. [Dynamic circuits](dynamic.md) have such corrections, but no T gates and no leakage yet.
+* The least-weight and sector methods for [dynamic circuits](dynamic.md), which now need a fixed list of faults.
 * A `StabCode` scheme that measures the checks with Pauli measurements instead of CNOT gates.
 
 ## More to connect
 
 * The bar for [your own AI agent](notebook_agent.md) in VS Code. `%%ask` works there inside its cell.
 * Qiskit: read a `QuantumCircuit` and a `NoiseModel`. Export works already.
-* IBM's dynamic circuits, when `if` and `while` work.
+* IBM's dynamic circuits as [programs with `if` and `while`](dynamic.md).
 
 ## More to prove
 
@@ -108,7 +109,8 @@ c2 = LogicMeasure q2[1]
 
 MagicQ describes dynamic protocols such as magic-state factories and code
 switching. Post-selection works for circuits today
-(`logical_error_rate(..., postselect=[...])`); retry remains planned LER-backend work.
+(`logical_error_rate(..., postselect=[...])`), and [dynamic circuits](dynamic.md) can repeat
+a preparation until it works; MagicQ on top of them is planned.
 
 ```text
 protocol Distill15to1_T(surface f, int d):

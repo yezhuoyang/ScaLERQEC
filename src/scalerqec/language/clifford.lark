@@ -1,0 +1,70 @@
+// THE CLIFFORD LAYER: the reference for `clifford.parse`, written for Lark (LALR). A test compares the two.
+// Every circuit of Stim is a program of this language and means the same. Known exceptions, which are refused: rec[-0], numbers after
+// REPEAT in parentheses, and control characters between lines. A text ends with a new line; one is added.
+program   : _NL? line*
+?line     : operation | repeat
+          | for_ | if_ | while_ | stop | let | decode | call | count | syndrome
+operation : (names "=")? HEAD (TARGET | STAR)* _NL                 // results get names:  a, b = M 0 1
+repeat    : REPEAT number _block
+_block    : "{" _NL? line* "}" _NL?
+// ---- what Stim does not have ----
+names     : TO ("," TO)*
+for_      : _FOR PLAIN _IN SPAN _block                              // unrolled before anything runs
+if_       : _IF condition block (_ELIF condition block)* (_ELSE block)?
+block     : _block
+while_    : _WHILE condition _MAX number (_THEN END)? _block       // after MAX turns the shot fails (FAIL, if nothing is said) or is discarded
+stop      : END _IF condition _NL
+let       : _LET TO "=" condition _NL                              // a classical bit
+decode    : names "=" _DECODE DECODER? RESULT+ _NL                 // the value that the sum of these results would have without faults
+call      : names "=" _CALL WORD bit* _NL                          // a function of the layer above, from bits to bits
+count     : _COUNT PLAIN _NL                                       // how often a shot comes here, for the report
+syndrome  : _SYNDROME RESULT+ _NL                                  // each is the result of a check; the decoder may use their certain sums
+?condition: bit                                                    // different signs need parentheses
+          | bit ("^" bit)+                                         -> parity
+          | bit ("&" bit)+                                         -> all
+          | bit ("|" bit)+                                         -> any
+?bit      : RECORD | NAME | SPLICE | BIT
+          | "!" bit                                                -> not_
+          | "(" condition ")"
+?number   : INT | SPLICE
+
+// ---- words ----
+_IF.5     : /IF(?!\w)/
+_ELIF.5   : /ELIF(?!\w)/
+_ELSE.5   : /ELSE(?!\w)/
+_WHILE.5  : /WHILE(?!\w)/
+_MAX.5    : /MAX(?!\w)/
+_THEN.5   : /THEN(?!\w)/
+END.5     : /(FAIL|DISCARD)(?!\w)/
+_FOR.5    : /FOR(?!\w)/
+_IN.5     : /in(?!\w)/
+_LET.5    : /LET(?!\w)/
+_DECODE.5 : /DECODE(?!\w)/
+_CALL.5   : /CALL(?!\w)/
+_COUNT.5  : /COUNT(?!\w)/
+_SYNDROME.5 : /SYNDROME(?!\w)/
+REPEAT.5  : /repeat(\[[^\]\r\n]*\])?(?=[ \t])/i
+// The name of an operation in any case, as in Stim (printed in upper case), its tag and its arguments, with no space between.
+// $w or $(w + 1) is a value from the layer above. Its parentheses can be nested to any depth; here to depth 3.
+HEAD      : /(?!(?i:IF|ELIF|ELSE|WHILE|FOR|LET|FAIL|DISCARD|COUNT|DECODE|CALL|REPEAT|SYNDROME)(?!\w))[A-Za-z_][A-Za-z0-9_]*(?!(_INDEX_)?[ \t]*[=,])(\[[^\]\r\n]*\])?(\(_ARG_(,_ARG_)*\))?(?![^\s#*])/
+// TARGET: a qubit, a Pauli, a result, a sweep bit or a name, up to the next space or star
+TARGET.1  : /(!?[XYZxyz]?(\d+|_SPLICE_)|rec\[-0*[1-9]\d*\]|sweep\[\d+\]|_NAME_(_INDEX_)?)(?![^\s#*])/
+RESULT    : /(rec\[-0*[1-9]\d*\]|_NAME_(_INDEX_)?)(?![^\s#])/
+STAR      : "*"
+RECORD.2  : /rec\[-0*[1-9]\d*\]/
+DECODER   : /(?<=DECODE)\[[A-Za-z_][A-Za-z0-9_]*\](?![^\s#])/                 // if it is not said: the one that decodes at the end
+SPLICE    : /_SPLICE_/
+BIT.2     : /[01](?!\w)/
+INT.2     : /\d+(?!\w)/
+WORD      : /[A-Za-z_][A-Za-z0-9_]*/
+NAME      : /_NAME_(_INDEX_)?/
+PLAIN     : /_NAME_/
+TO.3      : /_NAME_(_INDEX_)?(?=[ \t]*[=,])/                                 // a name that gets a value
+SPAN      : /[^\s{#][^{#\n]*/
+_NL       : /[ \t]*(#[^\n]*)?(\r?\n[ \t]*(#[^\n]*)?)+/
+%ignore /[ \t]+/
+// The four abbreviations above; whoever loads this file puts them in:
+//   _ARG_    = [ \t]*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|_SPLICE_)?[ \t]*        (nothing means 0, as in Stim)
+//   _SPLICE_ = \$(\w+|\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\))
+//   _NAME_   = (?!(?:[xyz]\d+|rec|sweep)(?!\w))[a-z_][A-Za-z0-9_]*                  (x1 is a Pauli in Stim, so it is no name)
+//   _INDEX_  = \[(?:\d+|_SPLICE_)\]                                (s[0] and s[$i]: names with an index)

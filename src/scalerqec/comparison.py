@@ -419,5 +419,9 @@ def compare(
             if "source" not in own:
                 raise ValueError(f"the design {name!r} has no 'source', the circuit")
             design = diagnose(own.pop("source"), **{**common, **own})
+        if not isinstance(design, Diagnosis):
+            raise ValueError(
+                f"compare is for circuits, and {name!r} is a program with decisions: diagnose explains it"
+            )
         found[str(name)] = design
     return Comparison(found, {str(name): float(n) for name, n in (per or {}).items()})

@@ -22,6 +22,7 @@ void bind_bposd(py::module_& m);
 void bind_walks(py::module_& m);
 void bind_mixer(py::module_& m);
 void bind_sectors(py::module_& m);
+void bind_paths(py::module_& m);
 
 template <class T>
 using Array = py::array_t<T, py::array::c_style | py::array::forcecast>;

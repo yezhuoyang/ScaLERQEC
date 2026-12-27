@@ -24,6 +24,7 @@ rare to simulate.
   surgery
 * :func:`distill` and :func:`cultivate`: magic state factories and cultivation, as parts of such a
   program
+* :func:`dynamic`: a circuit with ``if`` and ``while`` on its measurement results, as a Python function
 * :mod:`scalerqec.schemes`: ways to measure the checks of a code, with flags, cat states, whole
   blocks as ancillas, or of your own
 * :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a
@@ -68,6 +69,7 @@ if TYPE_CHECKING:
         decoding,
         diagnosis,
         factories,
+        feedback,
         leakage,
         logical,
         notebook,
@@ -89,6 +91,7 @@ if TYPE_CHECKING:
     from .diagnosis import Diagnosis, diagnose
     from .equivalence import Match, Verdict, protects, same_experiment
     from .factories import cultivate, distill
+    from .feedback import dynamic
     from .logical import Program
     from .Monte import MonteLDPC, MonteLERcalc
     from .postselection import gap_below, more_than
@@ -130,6 +133,7 @@ _MODULES = (
     "decoding",
     "diagnosis",
     "factories",
+    "feedback",
     "leakage",
     "logical",
     "notebook",
@@ -161,6 +165,7 @@ _HOME = {
         "diagnosis": "Diagnosis diagnose",
         "equivalence": "Match Verdict protects same_experiment",
         "factories": "cultivate distill",
+        "feedback": "dynamic",
         "logical": "Program",
         "postselection": "gap_below more_than",
         "sampling": "CompiledDetectorSampler FaultModel",
@@ -275,7 +280,9 @@ __all__ = [
     "diagnose",
     "diagnosis",
     "distill",
+    "dynamic",
     "factories",
+    "feedback",
     "gap_below",
     "labeled_circuit_latex",
     "leakage",

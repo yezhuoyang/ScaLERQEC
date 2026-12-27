@@ -1,9 +1,11 @@
-"""Makes the picture of a report in chapter 13: a photograph of the page, taken by Edge, Chrome or
-Chromium.
+"""Makes the pictures of the reports in chapters 13 and 16: photographs of the pages, taken by Edge,
+Chrome or Chromium.
 
-The page is the one that `report.save("report.html")` writes, for the circuit of the chapter.
+The pages are those that `report.save("report.html")` writes, for the circuits of the chapters.
 """
 
+import json
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -45,7 +47,22 @@ def photograph(report, target, width=1280, height=1710):
         )
 
 
+def five():
+    """The program of chapter 15, with everything that it needs."""
+    book = Path(__file__).parents[1] / "basics" / "15_dynamic_circuits.ipynb"
+    cells = [
+        c for c in json.loads(book.read_text(encoding="utf-8"))["cells"] if c["cell_type"] == "code"
+    ]
+    sources = ["".join(cell["source"]) for cell in cells]
+    last = next(i for i, source in enumerate(sources) if "def five" in source)
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "chapter.py"
+        file.write_text("\n\n".join(sources[1 : last + 1]), encoding="utf-8")
+        return diagnose(runpy.run_path(str(file))["five"](), noise=SD6NoiseModel(0.001), seconds=10)
+
+
 if __name__ == "__main__":
+    photograph(five(), Path(__file__).with_name("dynamic_page.png"))
     code, swap = codes.surface_code(5), np.array([0, 1, 3, 2, 4])
     suspect = code.memory(rounds=5, schedule=tuple(swap[steps] for steps in code.schedule))
     photograph(

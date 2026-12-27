@@ -2,6 +2,8 @@
 
 A logical error rate says how good a design is. It does not say why, or what to change. ScaLERQEC keeps the faults of every failing shot, so it can.
 
+This page is about circuits. `diagnose` also explains programs that decide with `if` and `while`, with their source in the place of the map of qubits ([dynamic.md](dynamic.md#why-does-it-fail)).
+
 ```python
 from scalerqec import SI1000NoiseModel, codes, diagnose
 

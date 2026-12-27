@@ -179,13 +179,14 @@ function bars(rows, { tipOf, pick, picked }) {
     h("span", { class: "track", tabindex: 0, ...hover(() => tipOf(row)) }, h("i", { style: `width:${Math.max(0, 100 * row.value / top)}%` })), h("span", { class: "num soft", text: percent(row.value) })]));
 }
 
-/* What if some noise were weaker or stronger? Every failing shot gets the weight of the product of the factors of its faults. */
+/* What if some noise were weaker or stronger? Every failing shot gets the weight of the product of the factors of its faults.
+   If the noise that a shot meets depends on the shot, as in a program that decides, `passed` has its rates for all kinds. */
 function reweigh({ reweight: R, ler }, factors) {
   const each = R.mixtures.map((row) => sum(row.map((part, k) => part * factors[k])));
   const mean = (shots) => {
     const total = new Map(), products = []; let all = 0;
     shots.faults.forEach((faults, i) => {
-      let w = 1; for (const m of faults) w *= each[m];
+      let w = shots.passed ? Math.exp(-sum(shots.passed[i].map((r, m) => r * (each[m] - 1)))) : 1; for (const m of faults) w *= each[m];
       const f = shots.family[i], had = total.get(f) || [0, 0]; had[0] += w; had[1] += 1; total.set(f, had); all += w; products.push(w);
     });
     const n = shots.faults.length, families = [...total.values()], g = families.length, value = all / n;
@@ -200,6 +201,45 @@ function reweigh({ reweight: R, ler }, factors) {
   if (!R.kept) return { factor: fails * Math.exp(-less), error: a, kept: null };
   const [stays, b] = mean(R.kept);
   return { factor: fails / stays, error: Math.hypot(a, b), kept: Math.min(1, ler.kept * stays * Math.exp(-less)) };
+}
+
+/* The error budget, and sliders for the strength of every kind of noise. `state` has their `factors`, and one for `all`. */
+function budgetView(DATA, state) {
+  const R = DATA.reweight, top = Math.max(...DATA.budget.map((b) => b.share)), readouts = [], sliders = [];
+  const live = h("div");
+  const apply = () => {
+    const f = state.factors.map((x) => x * state.all), now = reweigh(DATA, f), same = f.every((x) => x === 1), rough = now.error > 0.3 || !isFinite(now.error);
+    live.replaceChildren(...[
+      h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: number(DATA.ler.value * (same ? 1 : now.factor)) }),
+      h("div", { class: "soft", text: same ? "Move the sliders to see what would help." : `${now.factor < 1 && now.factor > 0 ? `${number(1 / now.factor, 3)} times lower` : `${number(now.factor, 3)} times as high`}, ± ${percent(now.error)}` + (now.kept === null ? "" : `; keeps ${percent(now.kept)} of the shots`) }),
+      rough ? h("div", { class: "warn", text: "▲ Too large a change for this sample. Run the changed noise itself." }) : null, h("div", { style: "height:12px" }), strengths(DATA, state.factors, same)].filter(Boolean));
+    settle(live);
+    readouts.forEach((show) => show());
+  };
+  const slider = (name, get, set) => {
+    const text = h("span", { class: "num" }), input = h("input", { type: "range", min: 0, max: 2, step: 0.05, "aria-label": `Strength of ${name}`, oninput: () => { set(Number(input.value)); apply(); } });
+    readouts.push(() => { input.value = get(); text.textContent = `× ${get().toFixed(2)}`; });
+    return [input, text];
+  };
+  const rows = DATA.budget.map((b) => { const k = R.kinds.indexOf(b.name); return [
+    h("span", { text: b.name }), h("span", { class: "track", tabindex: 0, ...hover(() => [`${percent(b.share)} of the error budget`, `power ${b.power.toFixed(3)} ± ${number(b.error, 1)}`, `halved: LER × ${number(b.if.halved.factor, 3)}`, `doubled: LER × ${number(b.if.doubled.factor, 3)}`, `without it: LER × ${number(b.if.removed.factor, 2)}`]) }, h("i", { style: `width:${Math.max(0, 100 * b.share / top)}%` })),
+    h("span", { class: "num", text: percent(b.share) }), h("span", { class: "num soft rate", text: number(b.rate, 3) }), slider(b.name, () => state.factors[k], (x) => { state.factors[k] = x; })]; });
+  const node = [h("h2", { text: "Error budget" }), h("p", { class: "lead", text: "Which noise the logical error rate depends on. The shares are exact derivatives, estimated from the failing shots. The sliders reweight the same shots, so the answer comes at once; the decoder stays the same." }),
+    h("div", { class: "row budget" }, h("div", { class: "card" }, h("div", { class: "kinds" },
+      ["Noise", "Share of the budget", "", "Faults per shot", "Strength", ""].map((text, i) => h("span", { class: "head" + (i === 3 ? " num rate" : ""), text })), rows,
+      h("span", { class: "all" }), h("span", { text: "All noise" }), h("span"), h("span"), h("span", { class: "num soft rate", text: number(DATA.experiment.faults_per_shot, 3) }), slider("all noise", () => state.all, (x) => { state.all = x; })),
+      h("div", { style: "margin-top:12px" }, h("button", { class: "plain", text: "Back to the start", onclick: () => { state.factors.fill(1); state.all = 1; apply(); } }))),
+      h("div", { class: "card" }, live))];
+  apply();
+  return node;
+}
+
+/* The logical error rate against the strength of all noise, as far as the sample can tell */
+function strengths(DATA, factors, same) {
+  const xs = Array.from({ length: 25 }, (_, i) => 0.25 * 8 ** (i / 24));
+  const line = (f) => xs.map((x) => ({ x, ...reweigh(DATA, f.map((a) => a * x)) })).filter((p) => p.error < 0.3 && p.factor > 0).map((p) => ({ x: p.x, y: p.factor * DATA.ler.value }));
+  const series = [{ name: "as it is", colour: SERIES[0], curve: line(factors.map(() => 1)) }, same ? null : { name: "changed", colour: SERIES[1], curve: line(factors) }].filter((one) => one && one.curve.length > 1);
+  return series.length ? lines(series, { height: 220, ends: false, xlog: true, xs: [0.25, 2], xname: "strength of all noise", yname: "logical error rate", xtext: (x) => `× ${number(x, 2)}`, marks: [{ x: 1, text: "" }], label: "Logical error rate against the strength of all noise" }) : null;
 }
 
 /* A chart as an SVG file for a paper or a talk: with its key, its colours and its size on the screen, and without

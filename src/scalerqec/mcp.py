@@ -48,6 +48,7 @@ The loop: check_circuit (is it the right experiment?) -> diagnose (what causes t
 the post-selection -> compare old and new -> repeat. Use logical_error_rate if only the number matters.
 
 - A source is the path of a .stim or .dem file, the text of a circuit, or an expression such as surface_code(5) with rounds=5. list_codes shows what there is.
+- A circuit can use its measurement results, with IF and WHILE: guide(topic="dynamic").
 - Name the noise: noise="SD6", p=0.001 is the usual circuit-level noise. Without it, the noise in the circuit counts. With SI1000 set common_readout=true for a code.
 - sweep says how large a code must be for a target, threshold below which noise larger codes help.
 - Two numbers whose intervals overlap are not a ranking. compare does the test and says whether a difference is proved.
@@ -194,7 +195,8 @@ Source = Annotated[
         min_length=1,
         description="What to simulate: the absolute path of a .stim or .dem file, the text of a Stim circuit or detector error model, or an expression such as "
         '"surface_code(5)", "surface_code(5).memory(5, basis=\'X\', common_readout=True)" or a '
-        'logical program that begins with "p = Program()". list_codes shows the functions.',
+        'logical program that begins with "p = Program()". list_codes shows the functions. '
+        "For logical_error_rate, diagnose and compare, a circuit can also decide with IF and WHILE.",
     ),
 ]
 Rounds = Annotated[
@@ -395,6 +397,11 @@ def report(
             "sizes",
             "smallest",
             "selection",
+            "lines",
+            "decisions",
+            "ways",
+            "ends",
+            "mistakes",
         ]
         | None,
         Field(description="Which table. Without it: the summary again."),
@@ -416,6 +423,10 @@ def report(
 ) -> dict[str, Any]:
     """Details of a diagnosis or a comparison that is finished, at once and without new sampling:
     one of its tables, or what_if for other strengths of the noise.
+
+    For a circuit with IF and WHILE there are also: lines, the error budget by lines; decisions, how
+    often each question gets a yes in all and in failing shots; ways, the answers on the paths of
+    failing shots; ends, how these shots end; mistakes, where a decoder in the circuit was wrong.
 
     Use what_if to plan a noise budget. If its answer has "reliable": false, the change is too large
     for the sample: run the changed noise itself.

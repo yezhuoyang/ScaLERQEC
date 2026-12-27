@@ -76,7 +76,8 @@ How to read this is explained [below](#reading-a-report).
 
 A shot is a list of independent fault events. Their number n is a Poisson variable with mean Λ, the sum of all fault
 rates (`experiment.total_rate`), and each event is fault c with probability rate(c)/Λ. This describes every noise model of
-Stim exactly, also correlated and exclusive faults. Hence
+Stim exactly, also correlated and exclusive faults. In a program with decisions, a fault is a place on the path of the shot
+([dynamic.md](dynamic.md#why-the-methods-for-rare-failures-stay-right)). Hence
 
     LER = Σ Pois(n; Λ) f(n),        f(n) = P(the decoder fails | n fault events).
 

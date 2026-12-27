@@ -176,6 +176,25 @@ code of distance 3, and surface and color codes, with SD6 and SI1000 noise.
 circuit has 16,200 different errors instead of 2,232. Then the usual shots take 0.2 ms, and those with 20 faults 1.6 ms. A
 syndrome alone takes 6 to 13 times as long as one of many, so hand over some hundred at a time.
 
+## Circuits that depend on their results
+
+`paths.*` samples programs with `if` and `while` on measurement results, for `scalerqec.feedback`. A program is a graph of
+*pieces*, ordinary circuits between two decisions. The backward pass above also tells what an error *before* a circuit
+flips, so a piece can be prepared without a shot, and used by all shots that come to it:
+
+* At the start of a piece the qubits are in a stabilizer state. Its generators without their signs depend only on the way
+  there, and pieces are made for each such set. The signs differ from shot to shot. A shot is the row of these signs and of
+  the classical bits that are still needed.
+* A wrong sign is an error before the piece, a random result is a coin, and a fault is a column. So the next row is
+  a linear map of this row, plus coins, columns and a constant. The map looks up four bits at a time.
+* Faults come in a Poisson process along the way of the shot. A shot knows the distance to its next fault, and a piece in
+  which there is none takes no random number for that. A piece takes about 50 ns for a small code.
+* A shot that comes to an unknown piece waits there. Then Python says what this piece does, and the shot goes on. So only
+  pieces are prepared to which shots come.
+* For a decoder, shots can keep their path and all their results. They are handed over in groups with the same path.
+
+Every shot has a random stream of its own, so it depends on the seed and its number, and not on what was known before.
+
 ## What is exact, and what is not
 
 | Step | Status |
@@ -222,6 +241,7 @@ so does `Sampler` for the outcomes of channels that exclude each other. Beyond t
 | `sampler.*` | `Sampler` (plain Monte Carlo), `EventSampler` (prescribed numbers of events, other draw rates) |
 | `leakage.*` | circuits in which qubits leave the computational space |
 | `nearclifford.*` | Clifford circuits with a few T gates or rotations |
+| `paths.*` | circuits in which measurement results decide what comes next |
 | `bposd.*` | the BP+OSD decoder |
 | `mixer.*` | the probabilities of all patterns of a few bits while faults flip them: the exact sums of `method="exact"` when detectors discard shots |
 | `sectors.*` | the same for circuits with T gates: draws the faults of one kind, and adds up all of the other kind, for `method="sectors"` |

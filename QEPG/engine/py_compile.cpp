@@ -83,11 +83,12 @@ py::dict sensitivities(const std::string& text) {
     return d;
 }
 
-py::dict sites(const std::string& text) {
+std::pair<FaultTable, py::dict> compile_sites(const std::string& text) {
     Sites s;
+    FaultTable table;
     {
         py::gil_scoped_release release;
-        compile(parse_circuit(text), false, &s);
+        table = compile(parse_circuit(text), false, &s);
     }
     py::dict d;
     d["line"] = to_numpy(std::move(s.line));
@@ -96,7 +97,7 @@ py::dict sites(const std::string& text) {
     d["outcome"] = to_numpy(std::move(s.outcome));
     d["qubit_start"] = to_numpy(std::move(s.qubits.start));
     d["qubit_bits"] = to_numpy(std::move(s.qubits.bits));
-    return d;
+    return {std::move(table), d};
 }
 
 bool contains(const std::vector<Instruction>& circuit, bool (*test)(Op)) {
@@ -163,7 +164,8 @@ void bind_compile(py::module_& m) {
         "compile_circuit", [](const std::string& text, bool merge) { return compile(parse_circuit(text), merge); }, py::arg("text"),
         py::arg("merge") = true, py::call_guard<py::gil_scoped_release>(),
         "The fault table of a Clifford circuit with Pauli noise. Without merge, every column belongs to one place in the circuit; see sites.");
-    m.def("sites", &sites, py::arg("text"),
+    m.def("compile_sites", &compile_sites, py::arg("text"), "compile_circuit(text, merge=False) and sites(text) at once.");
+    m.def("sites", [](const std::string& text) { return compile_sites(text).second; }, py::arg("text"),
           "Where the columns of compile_circuit(text, merge=False) come from: arrays line, atom (number of the noise location, or -1 for the "
           "noise of a measurement), record (the measurement result concerned, or -1), outcome, and qubit_start and qubit_bits.");
     m.def("sensitivities", &sensitivities, py::arg("text"),

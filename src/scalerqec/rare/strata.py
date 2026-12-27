@@ -522,7 +522,7 @@ def enumerate_strata(experiment: Experiment, budget: float) -> tuple[np.ndarray,
 
     columns = np.flatnonzero(experiment.rates)
     # then E decides
-    top, tried, simple = 0, 1, experiment.cancels and len(getattr(experiment, "chosen", ())) < 2
+    top, tried, simple = 0, 1, experiment.sets and len(getattr(experiment, "chosen", ())) < 2
     while (
         simple
         and top < len(columns)
@@ -567,6 +567,8 @@ def enumerate_strata(experiment: Experiment, budget: float) -> tuple[np.ndarray,
                     for k in range(top + 1 - size)
                 )
             total[size:] += series.sum(axis=0)
+    if simple and not experiment.sets:  # it has found out something else about itself
+        return enumerate_strata(experiment, budget)
     # rounding: 1 + 2e-16
     return (
         np.clip(factorial * np.convolve(total, outside)[: top + 1], 0, 1),

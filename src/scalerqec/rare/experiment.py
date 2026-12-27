@@ -27,6 +27,7 @@ from ..decoding import Decoder
 from ..postselection import resolved
 from ..sampling import CircuitLike, FaultModel, circuit_text
 from . import workers as processes
+from .estimate import Estimate
 
 # what the methods keep with an experiment. It belongs to this one, not to its variants with other
 # rates
@@ -176,6 +177,13 @@ class Experiment:
         """Whether the outcome of a shot depends on more than its fault events."""
         return len(self._coins) > 0
 
+    @property
+    def sets(self) -> bool:
+        """Whether a shot depends on nothing but the set of faults that remains when equal ones
+        cancel, and the outcomes that `worlds` lists.
+        """
+        return self.cancels
+
     def worlds(self, limit: int) -> tuple[np.ndarray, np.ndarray] | None:
         """Seeds that stand for all outcomes of the fair coins, and the probabilities of these
         outcomes. None if there are more than `limit`.
@@ -210,6 +218,38 @@ class Experiment:
     def draw(self, rng: np.random.Generator, size: int | tuple[int, ...]) -> np.ndarray:
         """Independent fault events (columns of the fault table)."""
         return self._draws(rng, size)
+
+    def wake(self) -> None:
+        """Shows a syndrome to the decoder, if there is one that it must be able to decode: some
+        compile themselves then.
+        """
+        if self.total_rate:
+            n = int(self.total_rate) + 1
+            rows = self._render(
+                self.draw(np.random.default_rng(0), 8 * n),
+                np.full(8, n, np.uint32),
+                np.arange(8, dtype=np.uint64) if self.seeded else None,
+            )
+            det = self._split(rows)[0]
+            det = self._for_decoder(det[self._passes(det)])
+            self.decoder(det[det.any(axis=1)][:1], again=True)
+
+    def exact(self, seconds: float, wanted: bool) -> tuple[Estimate, str] | None:
+        """The exact logical error rate and how it was found, if this kind of experiment has a way of
+        its own that takes no longer than so many `seconds`. If it is `wanted`, an error says why
+        not.
+        """
+        return None
+
+    @property
+    def remarks(self) -> tuple[str, ...]:
+        """What the shots have shown until now that belongs into the answer, in sentences."""
+        return ()
+
+    @property
+    def details(self) -> dict[str, Any]:
+        """The same in numbers."""
+        return {}
 
     def fails(
         self, events: np.ndarray, counts: np.ndarray, seeds: np.ndarray | None = None
@@ -262,6 +302,21 @@ class Experiment:
         fails, stays = self._quiet if quiet else (False, False)
         failed, kept = self._verdicts(rows, may_guess=True)
         return int(failed.sum()) + quiet * fails, int(kept.sum()) + quiet * stays
+
+    def failures_at(self, scale: float, shots: int, *seed: int) -> tuple[int, int]:
+        """(failures, kept shots) among so many shots at `scale` times the noise.
+
+        Without the preparations of `monte_carlo.louder`: for a few shots.
+        """
+        rng = np.random.default_rng([*seed, 0x10D])
+        counts = rng.poisson(scale * self.total_rate, shots)
+        rows = self._render(
+            self.draw(rng, int(counts.sum())),
+            counts.astype(np.uint32),
+            rng.integers(0, 2**64, shots, np.uint64) if self.seeded else None,
+        )
+        failed, kept = self._verdicts(rows, may_guess=True)
+        return int(failed.sum()), int(kept.sum())
 
     @property
     def keeps_quiet(self) -> bool:

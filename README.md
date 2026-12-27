@@ -42,6 +42,7 @@ How often does your circuit fail, and why? A good code fails so rarely that nobo
 * **Very small rates.** Six methods that work differently, from plain counting to following failures from strong to weak noise, and exact sums for small circuits. `cross_check` tests them against each other.
 * **Not only surface codes.** Bicycle, product, color and Floquet codes, codes of your own, a fast BP+OSD decoder, or the decoder that you bring. SD6, SI1000, EM3 or noise from your own rules, leakage and T gates.
 * **Logical operations, too.** Lattice surgery, transversal gates, magic state factories and cultivation are a few lines of Python, and every circuit is checked: it must do what the program says.
+* **Feedback in the loop.** Circuits that decide with `if` and `while` on their own results: again until a check passes, more checks after a flag, or a gate that the decoder asks for in the middle of the circuit.
 * **It tells you why.** Which noise matters, where on the chip, which patterns of faults, and what better hardware would give: as text, as JSON, and as an interactive page.
 * **Fast.** On one core the sampler is 5 to 43 times faster than Stim built with AVX2 (median 16 over 35 circuits). With the same decoder, counting failures is 1.9 to 3.1 times faster than with Stim and sinter.
 * **AI native.** Ask in plain words, right in your Jupyter notebook: your own Claude Code or Codex programs the cells, runs them, and explains what came out. [See how](#ai-native-ask-your-own-agent)
@@ -72,7 +73,7 @@ tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) a
 | ✅ Codes and logical programs | The checks of every lifted product commute, the test for a schedule of gates is exact, and the effects of single operations on logical operators add up as the program calculates them. |
 
 **Tested, not proved:** the decoders, and with them the logical error rates themselves; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
-T gates. For these there are more than 5,000 tests and 1,601 published results. [All theorems, and what each of them assumes](verified/README.md)
+T gates. For these there are more than 5,000 tests and 1,675 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
 
@@ -168,6 +169,18 @@ print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 Detectors and observables are found for you. [Logical operations and factories](docs/logical.md) · [Magic state cultivation, with true T gates](docs/cultivation.md) ·
 [Flags, Knill, Steane and gadgets of your own, with post-selection](docs/schemes.md)
 
+### Circuits that decide
+
+**With `if` and `while`.** A circuit can use its own results: prepare a state again until its check passes, measure more after a flag, or let a decoder choose the next gate. You write Python's own `if` and `while` in a function
+with `@dynamic`. ScaLERQEC follows the paths, and finds rare failures and their causes on all of them, as for every other circuit.
+
+<p align="center">
+  <img src="docs/images/dynamic.gif" alt="A notebook: a program with while is typed, which prepares a cat state again until its check passes. It is run and prints a logical error rate of 4.0e-5. Then diagnose is run, and its page shows the source with the lines that matter, and how often each question is answered with yes" width="860"/>
+</p>
+
+Stim applies a Pauli gate that depends on a result (`CX rec[-1] 3`), but it cannot repeat or leave out a part of a circuit. Here `c.decode(...)` even asks a decoder in the middle. The same works as text, with `IF` and `WHILE` in
+Stim's language, on the command line and for your agent. [Dynamic circuits](docs/dynamic.md)
+
 ### AI native: ask your own agent
 
 **In your notebook.** `pip install "scalerqec[notebook]"`, open JupyterLab, and click on **Ask**. Type a wish. Your own Claude Code or Codex writes real cells, runs them in your kernel, reads the results, and
@@ -260,6 +273,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 | Rates far below what counting can reach | | | ● |
 | Checks a number with a second method | | | ● |
 | Leakage and T gates | | | ● |
+| Circuits that decide with `if` and `while` | Pauli gates that depend on a result | | ● |
 | Says why a circuit fails | the shortest error | | ● |
 | A few thousand shots of a large circuit | ● is done first | | compiles first, for 2 ms to 0.2 s |
 | Years in use | since 2021 | since 2022 | new: please report what surprises you |
@@ -271,7 +285,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 Do not take our word for it:
 
 * **Small numbers get a second opinion.** `logical_error_rate` compares with another method and tells you if they disagree, or if there was no time to compare. `rare.cross_check` runs all of them.
-* **Published results come out again.** [1,601 logical error rates from 48 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. Not every curve of these papers agrees yet, and the page says how many do not.
+* **Published results come out again.** [1,675 numbers from 50 papers](docs/reproductions.md) are measured again, with the ratio and its error for each curve. Not every curve of these papers agrees yet, and the page says how many do not.
 * **The sampler is proved.** One theorem in Lean leads from Born's rule to the C code of the inner loops. [What is verified](#what-is-verified)
 * **The tests are independent.** More than 5,000 of them compare with exact sums, closed forms, Stim and Clifft, and cover 98 % of the lines, on three systems.
 * **It says when it does not know.** Intervals become wide, and warnings name the reason.
@@ -282,10 +296,11 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 
 | You want to | Read |
 |---|---|
-| start from zero | [the course](tutorials/README.md): fourteen short notebooks with pictures |
+| start from zero | [the course](tutorials/README.md): fifteen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
+| use measurement results in the circuit, with `if` and `while` | [dynamic circuits](docs/dynamic.md) |
 | define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |
 | simulate leakage or T gates | [leakage and Clifford + T](docs/leakage.md) |
 | get P<sub>L</sub>(p) as a polynomial | [general noise](docs/general_noise_usage.md), [exact values for small circuits](docs/toolbox.md) |

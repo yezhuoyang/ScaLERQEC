@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scalerqec"
-version = "1.3.0"
+version = "1.4.0"
 description = "Scalable, faster, and reliable testing of quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
@@ -58,6 +58,7 @@ dev = [
     "build",
     "twine",
     "stimbposd",
+    "lark",  # the tests compare the parsers of scalerqec.language with their grammars
     "nbclient",  # runs notebooks for the tests of scalerqec.notebook
 ]
 
@@ -78,7 +79,7 @@ Paper = "https://doi.org/10.22331/q-2026-12-09-2292"
 where = ["src"]
 
 [tool.setuptools.package-data]
-scalerqec = ["py.typed", "qepg.pyi", "pages/*.css", "pages/*.html", "pages/*.js", "notebook/lab/*.json", "notebook/lab/static/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
+scalerqec = ["py.typed", "qepg.pyi", "language/*.lark", "pages/*.css", "pages/*.html", "pages/*.js", "notebook/lab/*.json", "notebook/lab/static/*.js", "skills/scalerqec/*.md", "skills/scalerqec/references/*.md"]
 
 [tool.ruff]
 line-length = 100

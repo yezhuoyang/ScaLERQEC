@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
+from typing import Any
 
 import numpy as np
 import stim
@@ -113,10 +114,9 @@ class Places:
     """
 
     def __init__(self, e: Experiment):
-        self.circuit = circuit = stim.Circuit(e.text).flattened()
-        text = str(circuit)
-        whole, sites = _engine.compile_circuit(text, merge=False), _engine.sites(text)
-        self.columns, self.number = len(e.rates), circuit.num_qubits
+        circuit = stim.Circuit(e.text).flattened()
+        whole, sites = _engine.compile_sites(str(circuit))
+        self.columns = len(e.rates)
         of = _match(whole, e)
         chosen = np.flatnonzero(of >= 0)
         self.column, self.rate = of[chosen], whole.rate[chosen]
@@ -127,11 +127,6 @@ class Places:
                 "the faults of the circuit do not add up to the fault table: this is a bug, please "
                 "report it"
             )
-        self.line, self.outcome, self.record = (
-            np.asarray(sites[name])[chosen].astype(np.int64)
-            for name in ("line", "outcome", "record")
-        )
-        self.line -= 1  # the engine counts from 1
         bits = whole.bits.astype(np.int64)
         flips = sparse.csr_array(
             (np.ones(len(bits), np.int64), bits, whole.start.astype(np.int64)),
@@ -141,13 +136,28 @@ class Places:
         self.unseen = (np.where(of < 0, whole.rate, 0.0) @ flips)[: whole.detectors]
         coins = np.unique(e.model.table.coin_bits.astype(np.int64))
         self.coins = coins[coins < whole.detectors]
+        self._locate(circuit, sites, chosen)
+        order = np.argsort(self.column, kind="stable")
+        self._order, self._sums = order, np.cumsum(self.rate[order])
+        self._begin = np.append(0.0, self._sums)[
+            np.searchsorted(self.column[order], np.arange(self.columns))
+        ]
+
+    def _locate(self, circuit: stim.Circuit, sites: dict[str, np.ndarray], chosen: Any) -> None:
+        """Finds the kind, the qubits and the time of the `chosen` ones of the sites."""
+        self.circuit, self.number = circuit, circuit.num_qubits
+        self.line, self.outcome, self.record = (
+            np.asarray(sites[name])[chosen].astype(np.int64)
+            for name in ("line", "outcome", "record")
+        )
+        self.line -= 1  # the engine counts from 1
         lines = sparse.csr_array(
             (
                 np.ones(len(sites["qubit_bits"])),
                 sites["qubit_bits"],
                 sites["qubit_start"].astype(np.int64),
             ),
-            (len(of), self.number),
+            (len(sites["line"]), self.number),
         )
         self.qubits = lines[chosen]
         self.model = (
@@ -158,11 +168,6 @@ class Places:
         )
         self._without(helper(circuit))
         self._read()
-        order = np.argsort(self.column, kind="stable")
-        self._order, self._sums = order, np.cumsum(self.rate[order])
-        self._begin = np.append(0.0, self._sums)[
-            np.searchsorted(self.column[order], np.arange(self.columns))
-        ]
 
     def _without(self, extra: int | None) -> None:
         """Gives the faults of measurements of two qubits, which a noise model has written with a
@@ -412,8 +417,8 @@ class Places:
             faults.append(min(likely, key=lambda f: len(f.pauli.replace("I", ""))))
         return tuple(sorted(faults, key=lambda f: (f.tick, f.qubits))), tuple(sorted(observables))
 
-    def fault(self, origin: int) -> Fault:
-        """An origin in words."""
+    def fault(self, origin: int, when: str = "") -> Fault:
+        """An origin in words. `when` says when it happens, instead of the round and the step."""
         qubits, outcome = (
             tuple(
                 self.qubits.indices[
@@ -447,7 +452,7 @@ class Places:
             int(self.round[origin]),
         )
         text = (
-            f"{kind} (round {time}, step {tick}): {pauli or 'wrong outcome'}"
+            f"{kind} ({when or f'round {time}, step {tick}'}): {pauli or 'wrong outcome'}"
             f"{' and a wrong outcome' if pauli and wrong else ''} on qubit{'s' * (len(qubits) > 1)} {', '.join(map(str, qubits))}"
         )
         if self.model:
