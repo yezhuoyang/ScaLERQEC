@@ -1,6 +1,6 @@
 # Published results, measured again
 
-ScaLERQEC measures 1675 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
+ScaLERQEC measures 1706 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
 published the numbers.) Every paper has one script in [reproductions/](../reproductions). It builds the circuits, noise models
 and decoders with the public interface, so it also is an example of how to write them. The published numbers and where they are
 from are in [reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in
@@ -22,17 +22,22 @@ run for it. `python reproductions/papers.py --show` opens the same pages from he
 * **too weak**: the average ratio is not known to 10 % or better, so the numbers cannot tell.
 * **not reproduced**: everything else.
 
-The table has only results of the first two kinds. In 10 of 104 rows with the verdict "reproduced", 1
+The table has only results of the first two kinds. In 10 of 106 rows with the verdict "reproduced", 1
 is outside the 95 % interval of the ratio. Chance alone would lead to about 5. So some of our circuits or settings
 probably differ a little from those of the papers, although no single row proves it.
 
-**Not everything agrees.** In 62 other comparisons (single curves or tables), from 36 papers, ScaLERQEC and the paper do not
-agree so far. The average ratio is less than 10 % off in 26 of them (there the errors are small enough to see it, or single
-points are further away), 10 to 35 % in 23, and more in 13, up to a factor of 6 or more. Such a difference has many
+**Not everything agrees.** In 71 other comparisons (single curves or tables), from 36 papers, ScaLERQEC and the paper do not
+agree so far. The average ratio is less than 10 % off in 31 of them (there the errors are small enough to see it, or single
+points are further away), 10 to 35 % in 27, and more in 13, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
-detail of our circuits. These comparisons are not in the table until the reason is known.
+detail of our circuits. These comparisons are not in the table until the reason is known. 10 of them are on the page of their
+paper, as REFUTED, with all their numbers.
 
-**A verdict is about the curve or table that its row names, not about the paper as a whole.** 38 of the comparisons that do not
+**Errors.** For every curve and table, [published/](../reproductions/published) says what the errors in the paper are, such as 95 %
+intervals or one standard deviation. Where a paper does not say what its error bars mean, we say what we assumed, and what would
+change.
+
+**A verdict is about the curve or table that its row names, not about the paper as a whole.** 47 of the comparisons that do not
 agree so far belong to 23 papers in the table. The line with the title of such a paper says how many.
 
 **Choices.** Some papers leave something open, such as a setting of the decoder. If we made such a choice after a look at the
@@ -48,10 +53,10 @@ This table is written by `python reproductions/run.py --report`.
 | | Perfect syndromes, d = 9 | 3 | 0.13 to 0.16 | 0.985 (0.964 to 1.007) | reproduced |
 | | Noisy syndromes, d rounds | 12 | 0.056 to 0.19 | 0.988 (0.957 to 1.021) | reproduced |
 | **[1308.6270](../reproductions/s1308_6270.py)** | **Simulation of rare events in quantum error correction**, S. Bravyi, A. Vargo, Phys. Rev. A 88, 062308 (2013) | | | | |
-| | Perfect syndromes, paths | 16 | 5.3e-18 to 0.058 | 0.971 (0.936 to 1.006) | reproduced |
-| | Perfect syndromes, loops | 16 | 2.6e-19 to 0.0077 | 1.008 (0.963 to 1.055) | reproduced |
-| | Noisy syndromes, paths | 12 | 3.5e-18 to 0.0043 | 1.021 (0.979 to 1.065) | reproduced |
-| | Noisy syndromes, loops | 12 | 2.9e-20 to 0.00031 | 1.029 (0.961 to 1.100) | reproduced |
+| | Perfect syndromes, paths | 16 | 5.3e-18 to 0.058 | 0.968 (0.933 to 1.004) | reproduced |
+| | Perfect syndromes, loops | 16 | 2.6e-19 to 0.0077 | 1.009 (0.962 to 1.057) | reproduced |
+| | Noisy syndromes, paths | 12 | 3.5e-18 to 0.0043 | 1.022 (0.979 to 1.067) | reproduced |
+| | Noisy syndromes, loops | 12 | 2.9e-20 to 0.00031 | 1.025 (0.955 to 1.099) | reproduced |
 | **[1904.02703](../reproductions/s1904_02703.py)** | **Degenerate quantum LDPC codes with good finite length performance**, P. Panteleev, G. Kalachev, Quantum 5, 585 (2021). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
 | | BP alone | 25 | 3.6e-05 to 0.71 | 1.024 (0.971 to 1.080) | reproduced |
 | | BP-OSD-0 | 14 | 5.2e-06 to 0.7 | 1.037 (0.947 to 1.135) | reproduced |
@@ -98,9 +103,11 @@ This table is written by `python reproductions/run.py --report`.
 | | Different noise for measurements and gates | 16 | 1.9e-06 to 0.5 | 0.972 (0.952 to 0.993) | reproduced within 20 % |
 | **[2206.12780](../reproductions/s2206_12780.py)** | **A pair measurement surface code on pentagons**, C. Gidney, Quantum 7, 1156 (2023) | | | | |
 | | Pair measurements on pentagons, correlated matching | 22 | 0.0001 to 0.059 | 1.008 (0.993 to 1.023) | reproduced |
-| **[2208.05601](../reproductions/s2208_05601.py)** | **Adaptive syndrome measurements for Shor-style error correction**, T. Tansuwannont, B. Pato, K. R. Brown, Quantum 7, 1075 (2023). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
-| | Pseudothresholds | 11 | 0.0002 to 0.0016 | 0.992 (0.973 to 1.011) | reproduced |
+| **[2208.05601](../reproductions/s2208_05601.py)** | **Adaptive syndrome measurements for Shor-style error correction**, T. Tansuwannont, B. Pato, K. R. Brown, Quantum 7, 1075 (2023). *Not here: 10 other curves or tables of this paper, which so far do not agree.* | | | | |
 | | Average number of rounds | 60 | 1 to 25 | 1.000 (1.000 to 1.000) | reproduced within 1 % |
+| | Figure 3, Shor, d = 3 | 14 | 1.6e-05 to 0.0064 | 1.008 (0.982 to 1.035) | reproduced |
+| | Figure 3, adaptive strong, d = 3 | 15 | 1.1e-05 to 0.0062 | 1.006 (0.982 to 1.031) | reproduced |
+| | Figure 3, adaptive weak, d = 3 | 13 | 6.4e-05 to 0.016 | 1.018 (0.985 to 1.052) | reproduced |
 | **[2302.02192](../reproductions/s2302_02192.py)** | **Relaxing hardware requirements for surface code circuits using time-dynamics**, M. McEwen, D. Bacon, C. Gidney, Quantum 7, 1172 (2023) | | | | |
 | | Square grid | 24 | 8.5e-05 to 0.27 | 1.017 (1.000 to 1.035) | reproduced within 20 % |
 | | Hexagonal grid | 24 | 9e-05 to 0.34 | 0.994 (0.974 to 1.014) | reproduced |
@@ -123,7 +130,7 @@ This table is written by `python reproductions/run.py --report`.
 | **[2308.07915](../reproductions/s2308_07915.py)** | **High-threshold and low-overhead fault-tolerant quantum memory**, S. Bravyi, A. W. Cross, J. M. Gambetta, D. Maslov, P. Rall, T. J. Yoder, Nature 627, 778 (2024) | | | | |
 | | Four codes with 72 to 144 qubits | 24 | 3.1e-06 to 0.068 | 0.984 (0.936 to 1.034) | reproduced |
 | **[2308.08648](../reproductions/s2308_08648.py)** | **Constant-Overhead Fault-Tolerant Quantum Computation with Reconfigurable Atom Arrays**, Q. Xu, J. P. Bonilla Ataides, C. A. Pattison, N. Raveendran, D. Bluvstein, J. Wurtz, B. Vasic, M. D. Lukin, L. Jiang, H. Zhou, Nat. Phys. 20, 1084 (2024). *Not here: 1 other curve or table of this paper, which so far does not agree.* | | | | |
-| | Hypergraph product codes | 8 | 0.0043 to 0.13 | 1.025 (0.961 to 1.093) | reproduced within 25 % |
+| | Hypergraph product codes | 8 | 0.0043 to 0.13 | 0.969 (0.905 to 1.038) | not reproduced |
 | **[2312.04522](../reproductions/s2312_04522.py)** | **Yoked surface codes**, C. Gidney, M. Newman, P. Brooks, C. Jones, Nature Communications 16, 4498 (2025) | | | | |
 | | Patches with and without yokes, plain matching | 13 | 0.00028 to 0.068 | 0.994 (0.962 to 1.027) | reproduced |
 | | Logical errors of one patch, plain matching | 9 | 1.2e-05 to 0.0084 | 1.032 (1.005 to 1.060) | reproduced |
@@ -140,8 +147,8 @@ This table is written by `python reproductions/run.py --report`.
 | | A CNOT, each block decoded by itself | 21 | 0.011 to 0.26 | 1.024 (1.018 to 1.031) | reproduced within 5 % |
 | | A CNOT, the most likely errors of both blocks | 24 | 0.0087 to 0.32 | 0.992 (0.982 to 1.001) | reproduced |
 | **[2403.18901](../reproductions/s2403_18901.py)** | **Toward low-latency iterative decoding of QLDPC codes under circuit-level noise**, A. Gong, S. Cammerer, J. M. Renes, arXiv:2403.18901 (2024) | | | | |
-| | Circuit noise, all rounds at once | 15 | 0.00012 to 0.081 | 0.994 (0.961 to 1.029) | reproduced |
-| | Circuit noise, sliding windows | 15 | 0.00014 to 0.12 | 0.953 (0.916 to 0.991) | reproduced |
+| | Circuit noise, all rounds at once | 15 | 0.00012 to 0.081 | 0.989 (0.954 to 1.024) | reproduced |
+| | Circuit noise, sliding windows | 15 | 0.00014 to 0.12 | 0.956 (0.919 to 0.994) | reproduced |
 | | Errors of data qubits | 40 | 8.2e-05 to 0.25 | 0.988 (0.966 to 1.010) | reproduced |
 | **[2404.07482](../reproductions/s2404_07482.py)** | **Color code decoder with improved scaling for correcting circuit-level noise**, S.-H. Lee, A. Li, S. D. Bartlett, Quantum 9, 1609 (2025) | | | | |
 | | Bit flips | 15 | 8.3e-07 to 0.17 | 1.001 (0.996 to 1.006) | reproduced |
@@ -152,8 +159,8 @@ This table is written by `python reproductions/run.py --report`.
 | | Logical error rate against p, basis Z | 8 | 0.00056 to 0.57 | 0.989 (0.923 to 1.060) | reproduced |
 | | Failures against the number of rounds | 6 | 0.001 to 0.014 | 0.960 (0.877 to 1.052) | reproduced |
 | **[2406.18655](../reproductions/s2406_18655.py)** | **Localized statistics decoding for quantum low-density parity-check codes**, T. Hillmann, L. Berent, A. O. Quintavalle, J. Eisert, R. Wille, J. Roffe, Nature Communications 16 (2025) | | | | |
-| | Bicycle codes, BP+LSD, main figure | 20 | 3.9e-05 to 0.37 | 0.998 (0.952 to 1.047) | reproduced |
-| | Bicycle codes, BP+LSD, 30 iterations | 15 | 0.00024 to 0.37 | 1.015 (0.976 to 1.055) | reproduced |
+| | Bicycle codes, BP+LSD, main figure | 20 | 3.9e-05 to 0.37 | 1.020 (0.985 to 1.056) | reproduced |
+| | Bicycle codes, BP+LSD, 30 iterations | 15 | 0.00024 to 0.37 | 1.024 (0.990 to 1.060) | reproduced |
 | | Surface code, BP+OSD | 15 | 0.00044 to 0.26 | 0.975 (0.934 to 1.019) | reproduced |
 | | Surface code, BP+LSD | 15 | 0.00042 to 0.27 | 0.972 (0.931 to 1.016) | reproduced |
 | | [[882,48,16]], one layer of noise | 19 | 0.0014 to 0.79 | 0.971 (0.940 to 1.003) | reproduced |
@@ -235,7 +242,7 @@ This table is written by `python reproductions/run.py --report`.
 
 **2206.12780.** *Pair measurements on pentagons, correlated matching*: The decoder of the paper is not public. PyMatching with correlations uses the same idea, but not the same rules.
 
-**2208.05601.** The paper leaves this open: The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the same group. They could also be the first ones. The paper leaves this open, and we chose after a look at its numbers: Only a flipped logical zero is a failure, as in that later paper. Logical errors of both kinds could count. A syndrome that no t errors explain gets the canonical recovery operator of that later paper. It could get the lightest error. The Hadamard gates before the measurements have no errors. They could have those of a gate with one qubit. The pseudothreshold for d = 9 with the rule of Shor is 3 % higher here than in the paper. We do not know why. The other eleven agree, also those for d = 9 with the two other rules, which have the same circuit and the same decoder. The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the numbers of rounds, and does not say how many shots were averaged: so 1 % is allowed. *Average number of rounds*: The paper gives no errors, and does not say how many shots were averaged.
+**2208.05601.** The paper leaves this open, and we chose after a look at its numbers: The checks that see the errors which count are measured first. This was chosen with figure 3 for d = 3, where the decoder leaves nothing open: every syndrome is that of at most one error. For the three rules, our rates are 1.01 ± 0.01, 1.01 ± 0.01 and 1.02 ± 0.02 times the published ones. The other way it is 1.15 to 1.22 times. They could be the last ones, as in arXiv:2306.12862, a later paper of the same group. This was our choice before. Only a flipped logical zero is a failure, as in that later paper. Logical errors of both kinds could count. A syndrome that no t errors explain gets the canonical recovery operator of that later paper. It could get the lightest error. The Hadamard gates before the measurements have no errors. They could have those of a gate with one qubit. The curves for d = 3 agree within 2 %, those for d = 5, 7 and 9 differ by 4 to 17 %, and one pseudothreshold of 12 by 4.7 ± 0.3 %. A possible reason, which is not proved: the paper does not say what its decoder does with a syndrome that no t errors explain. For d = 3 there is no such syndrome. The pseudothreshold is that for d = 9 with the rule of Shor, and ours is the higher one. With eight other sets of fixed operators, chosen at random, our rate at the published pseudothreshold for d = 9 with the rule of Shor was 0.91 to 1.13 times the published one, and with those that we use it is 0.82 times. So this choice alone moves the rate by as much. This does not say which of the two results is right. *Average number of rounds*: The paper gives no errors, and does not say how many shots were averaged.
 
 **2302.02192.** *Square grid*, *Hexagonal grid*: The paper used an internal decoder of Google, matching with correlations. The matching with correlations in PyMatching is another implementation of this idea.
 
@@ -243,9 +250,9 @@ This table is written by `python reproductions/run.py --report`.
 
 **2302.12292.** *Error rate of an injected state*: The correlated matching of the author is not public. That of PyMatching is another version of the same idea, and such decoders differ by about 10 %.
 
-**2305.00784.** Two other protocols of the paper, for the code with 7 qubits, are not here. ScaLERQEC finds 3.22e-3 for the one that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks of weight 6, where it has 2.36e-3. In the figure of the paper, the logical error rate of the last one falls about like p at low noise. Ours falls like p^2. With perfect resets, the three pseudothresholds are 4 to 7 % larger.
+**2305.00784.** The two others are protocols with flags for the code with 7 qubits: there, our pseudothresholds are 33 % higher. ScaLERQEC finds 3.22e-3 for the one that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks of weight 6, where it has 2.36e-3. In the figure of the paper, the logical error rate of the last one falls about like p at low noise. Ours falls like p^2. With perfect resets, the three pseudothresholds are 4 to 7 % larger.
 
-**2308.08648.** *Hypergraph product codes*: The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.
+**2308.08648.** All 8 rows were counted again on 27 December 2026. In the first counts, the decoder did not know the data errors before each window: our script put them in front of the preparation of the qubits, where they do nothing. The rates changed little by this. On the same shots, the repaired decoder fails 1.10 ± 0.05 times as often at p = 0.004 with 12 cycles, and 1.02 ± 0.03 times as often at p = 0.00553. *Hypergraph product codes*: The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.
 
 **2312.04522.** The paper leaves this open, and we chose after a look at its numbers: For one patch, a difference of up to 5 % is allowed. The published numbers have errors of 0.3 to 1.8 %. Nothing is chosen in the program: with 1 %, it only takes longer until a number is CONFIRMED. *Matching with correlations*: The paper used an early version of the matching with correlations that is now in PyMatching. For one patch at d=5, PyMatching 2.4 fails 10 % more often than published, also when it decodes the published circuit without ScaLERQEC.
 
@@ -261,13 +268,11 @@ This table is written by `python reproductions/run.py --report`.
 
 **2406.19151.** The paper leaves this open: The decoder has the settings in the program of Bravyi et al. (arXiv:2308.07915), whose method the authors follow: min-sum with the parallel schedule, at most 10,000 iterations, the factor 1 - 2^-k in iteration k, and a combination sweep of order 7. The paper does not state its settings. The paper leaves this open, and we chose after a look at its numbers: The pseudo-threshold is the p at which the logical error rate is p, as in the paper's curves. Another usual definition compares with the rate of k qubits without a code, and gives larger values.
 
-**2407.18490.** These are whole numbers without errors.
-
 **2503.10988.** The paper leaves this open, and we chose after a look at its numbers: The settings of BP+OSD, which the paper does not state, are the defaults of the package stimbposd. They reproduce another figure of the paper. Other settings give 0.8 to 2.5 times the rates of that figure.
 
 **2505.23567.** These are not the numbers of the paper itself, whose decoder is not public. The authors of arXiv:2505.13599 have decoded its circuits with matching for each observable alone, and published the numbers of failures.
 
-**2510.06159.** Chosen after a look at the numbers: preparations and measurements are noisy, and only the X checks are decoded. The paper leaves both open. Without this noise, the toric codes of the same paper would fail half as often. With the Z checks, too, the rates would be half of the published ones at low noise. The decoder is another one than in the paper, BP+OSD.
+**2510.06159.** The paper leaves this open, and we chose after a look at its numbers: Preparations and measurements have noise. Without this noise, the toric codes of the same paper would fail half as often. Only the X checks are decoded. With the Z checks, too, the rates would be half of the published ones at low noise. The decoder is another one than in the paper, BP+OSD.
 
 **2511.15177.** The paper leaves this open, and we chose after a look at its numbers: The matching of the surface codes has no weights. The paper does not say it, but the spectra tell the two apart. With weights, less than half as many sets of few faults fail. *Surface codes, circuit noise, P(p)*, *Surface codes, circuit noise, f(w)*: The paper counts slightly more faults in the circuit, 16556 instead of 16464 for d = 6. And without weights, many corrections are equally good: another order of the faults alone changes f(3) by up to 9 %. *Sets of d/2 faults that cannot be corrected*: The paper counts slightly more faults in the circuit of the surface code, 16556 instead of 16464 for d = 6.
 
