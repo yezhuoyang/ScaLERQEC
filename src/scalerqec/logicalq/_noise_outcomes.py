@@ -390,4 +390,4 @@ class OutcomesProof(Proved):
         return f"{self.of}\n\n{self.of.table}".rstrip()
 
 
-__all__ = ["Outcomes", "OutcomesProof", "Fault"]
+__all__ = ["Fault", "Outcomes", "OutcomesProof"]
