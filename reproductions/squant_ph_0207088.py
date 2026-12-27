@@ -14,12 +14,21 @@ for L = 4, but 5 % fewer shots fail for L = 8 and 11 % fewer for L = 20 (perfect
 
 import stim
 from compare import Item, Study
+from noises import noise_of
 
 from scalerqec import codes
+from scalerqec.logicalq.rounds import ToricRound
+
+PAPER = "quant-ph/0207088"
 
 
-def perfect_syndromes(L, p):
-    return codes.toric_code(L).code_capacity(f"X_ERROR({p})", basis="Z")
+def perfect_syndromes(L):
+    """One round between perfect measurements. Only the data qubits have errors, so all its results are right."""
+    return ToricRound(L).memory(1, "Z", unproved=True)
+
+
+def flips(p):
+    return noise_of(PAPER)(p=p, q=0)
 
 
 def periodic_time(L, p):
@@ -46,13 +55,13 @@ def periodic_time(L, p):
 
 
 study = Study(
-    paper="quant-ph/0207088",
+    paper=PAPER,
     title="Confinement-Higgs transition in a disordered gauge theory and the accuracy threshold for quantum memory",
     authors="C. Wang, J. Harrington, J. Preskill",
     journal="Ann. Phys. 303, 31 (2003)",
     items=[
-        Item("Perfect syndromes, even L", build=perfect_syndromes),
-        Item("Perfect syndromes, odd L", build=perfect_syndromes),
+        Item("Perfect syndromes, even L", build=perfect_syndromes, noise=flips),
+        Item("Perfect syndromes, odd L", build=perfect_syndromes, noise=flips),
         Item("Noisy syndromes, periodic time", build=periodic_time),
     ],
     notes="The authors choose at random among matchings of equal weight, and PyMatching by a rule of "

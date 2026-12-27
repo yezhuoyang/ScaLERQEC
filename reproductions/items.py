@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import stim
-from compare import HERE, Item, Study, call, labels
+from compare import HERE, Item, Study, labels
 from rows import Case, Group, Row, source
 from run import lines, results_of
 from scipy.special import gammaincinv
@@ -328,7 +328,7 @@ def smallest(study: Study) -> dict[str, Any] | None:
         points = [labels(x) for x in published[item.name]["points"]]
         least = min(points, key=lambda x: sum(n for n in x.values() if isinstance(n, int)))
         try:
-            circuit = call(item.build, **least)
+            circuit = item.circuit(least)
         except ImportError:
             continue
         if isinstance(circuit, stim.Circuit) and used_qubits(circuit) <= DRAWN:

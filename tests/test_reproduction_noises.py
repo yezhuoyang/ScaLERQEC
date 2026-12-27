@@ -31,7 +31,11 @@ QUIET = {"TICK", "DETECTOR", "OBSERVABLE_INCLUDE", "QUBIT_COORDS", "SHIFT_COORDS
 
 
 def script(paper):
-    return importlib.import_module(f"s{re.sub('[^0-9a-z]', '_', paper)}")
+    """The script of a paper. If its circuits are texts in LogicalQ now, the functions that made them before."""
+    name = f"s{re.sub('[^0-9a-z]', '_', paper)}"
+    if (Path(__file__).parent / "old_reproductions" / f"{name}.py").exists():
+        return importlib.import_module(f".old_reproductions.{name}", __package__)
+    return importlib.import_module(name)
 
 
 def is_noise(op):
@@ -103,7 +107,7 @@ def built(monkeypatch, paper, build, instead=NoNoise):
     module_of_paper = script(paper)
     with monkeypatch.context() as patch:
         for name, module in list(sys.modules.items()):
-            if re.fullmatch(r"s(quant|\d{4})_\w+", name):
+            if re.fullmatch(r"(.+\.)?s(quant|\d{4})_\w+", name):
                 for model in MODELS:
                     if hasattr(module, model):
                         patch.setattr(module, model, instead)

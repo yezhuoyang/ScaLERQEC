@@ -1,0 +1,170 @@
+"""Papers whose rounds and noise are texts in LogicalQ have the same circuits as before, when they were written in Python.
+
+Two circuits are the same here if they have the same errors: these flip the same detectors, with the same probabilities, and
+each observable of one circuit is a product of observables and detectors of the other one. Then every decoder has the same
+task, and the counts that were measured with the old circuit are right for the new one.
+"""
+
+import importlib
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+from scalerqec import codes
+from scalerqec.logicalq import Noise, Trial
+
+FOLDER = Path(__file__).parents[1] / "reproductions"
+if not FOLDER.exists():
+    pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
+sys.path.insert(0, str(FOLDER))
+
+from compare import Item  # noqa: E402
+
+
+def script(paper, old=False):
+    name = f"s{re.sub('[^0-9a-z]', '_', paper)}"
+    if old:
+        return importlib.import_module(f".old_reproductions.{name}", __package__)
+    return importlib.import_module(name)
+
+
+def table(circuit, name=lambda d: d):
+    """For every set of detectors that an error flips: the observables, and how likely this is.
+
+    `name` gives a detector its number in the other circuit, or None if the other one has no such detector.
+    """
+    found = {}
+    for error in circuit.detector_error_model().flattened():
+        if error.type != "error":
+            continue
+        targets = error.targets_copy()
+        detectors = (name(t.val) for t in targets if t.is_relative_detector_id())
+        seen = tuple(sorted(d for d in detectors if d is not None))
+        flips = sum(1 << t.val for t in targets if t.is_logical_observable_id())
+        if seen or flips:
+            some = found.setdefault(seen, {})
+            p, q = some.get(flips, 0.0), error.args_copy()[0]
+            some[flips] = p + q - 2 * p * q
+    return found
+
+
+def rank(rows):
+    rows, found = list(rows), 0
+    while rows:
+        if row := rows.pop():
+            low, found = row & -row, found + 1
+            rows = [r ^ row if r & low else r for r in rows]
+    return found
+
+
+def same_errors(a, b, bits):
+    """Whether both tables have the same errors, up to products of observables with each other and with detectors."""
+    assert a and a.keys() == b.keys()
+    one, two, both = [], [], []
+    for detectors, some in a.items():
+        x, y = (sorted(t.items(), key=lambda e: e[1]) for t in (some, b[detectors]))
+        assert [p for _, p in x] == pytest.approx([p for _, p in y], rel=1e-9)
+        if len({round(p, 12) for _, p in x}) < len(x):
+            continue  # two of them have the same probability, so nobody knows which one is which
+        seen = sum(1 << 2 * bits + d for d in detectors)
+        for (f, _), (g, _) in zip(x, y):
+            one.append(seen | f)
+            two.append(seen | g)
+            both.append(seen | f | g << bits)
+    assert len(both) > 0.9 * sum(map(len, a.values()))
+    assert rank(one) == rank(two) == rank(both)
+
+
+def test_what_is_different_is_found():
+    """The same circuit with another rate, another check and another operator."""
+
+    def memory(p):
+        return codes.surface_code(3).phenomenological(
+            2, data=f"X_ERROR({p})", readout=0.03, basis="Z"
+        )
+
+    a = table(memory(0.01))
+    same_errors(a, table(memory(0.01)), 1)
+    others = [
+        table(memory(0.02)),
+        table(memory(0.01), lambda d: d or None),
+        {k: {f ^ (len(k) > 1): p for f, p in some.items()} for k, some in a.items()},
+    ]
+    for other in others:
+        with pytest.raises(AssertionError):
+            same_errors(a, other, 1)
+    # the product of the observable and of a detector is as good as the observable
+    same_errors(a, {k: {f ^ (3 in k): p for f, p in some.items()} for k, some in a.items()}, 1)
+
+
+# Which detector of the new circuit is which one of the old circuit. n is the number of checks.
+
+
+def only_z(checks):
+    """The old circuit has only the Z checks. They are the second half."""
+
+    def name(d):
+        number, check = divmod(d, checks)
+        return number * checks // 2 + check - checks // 2 if check >= checks // 2 else None
+
+    return name
+
+
+def z_first(checks, last):
+    """The old circuit has the Z checks first. The new one has more detectors at the end."""
+
+    def name(d):
+        number, check = divmod(d, checks)
+        return number * checks + (check + checks // 2) % checks if d < last else None
+
+    return name
+
+
+CASES = [
+    ("2105.13082", 0, dict(L=4, p=0.1), "perfect_syndromes", lambda c: only_z(32)),
+    ("2105.13082", 0, dict(L=5, p=0.1), "perfect_syndromes", lambda c: only_z(50)),
+    ("2105.13082", 1, dict(L=4, p=0.03), "noisy_syndromes", lambda c: only_z(32)),
+    ("2105.13082", 1, dict(L=5, p=0.03), "noisy_syndromes", lambda c: only_z(50)),
+    ("quant-ph/0207088", 0, dict(L=4, p=0.1), "perfect_syndromes", lambda c: only_z(32)),
+    ("quant-ph/0207088", 1, dict(L=5, p=0.1), "perfect_syndromes", lambda c: only_z(50)),
+    *(
+        (
+            "2308.07915",
+            0,
+            dict(code=name, cycles=2, p=0.003),
+            "memory",
+            lambda c, n=n: z_first(n, 3 * n),
+        )
+        for name, n in (
+            ("[[72,12,6]]", 72),
+            ("[[90,8,10]]", 90),
+            ("[[108,8,10]]", 108),
+            ("[[144,12,12]]", 144),
+        )
+    ),
+]
+
+
+@pytest.mark.parametrize("paper, number, labels, old, name", CASES)
+def test_the_texts_give_the_old_circuit(paper, number, labels, old, name):
+    item: Item = script(paper).study.items[number]
+    made, noise = item.experiment(labels)
+    assert isinstance(made, Trial) and isinstance(noise, Noise)
+    old, new = getattr(script(paper, old=True), old)(**labels), item.circuit(labels)
+    same_errors(table(old), table(new, name(new)), max(old.num_observables, new.num_observables))
+
+
+@pytest.mark.parametrize("patches, yokes", [(1, 0), (3, 1), (3, 2)])
+def test_yoked_patches(patches, yokes):
+    """In the old circuit, the checks of a round stand in the opposite order."""
+    d, rounds, checks = 3, 2, 8
+    old, new = (script("2312.04522", old).yoked(patches, yokes, d, rounds) for old in (True, False))
+    assert old.num_detectors == new.num_detectors
+
+    def name(d):
+        number, check = divmod(d, checks)
+        return d if number == patches * (rounds + 1) else number * checks + checks - 1 - check
+
+    same_errors(table(old), table(new, name), old.num_observables)

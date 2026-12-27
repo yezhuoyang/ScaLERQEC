@@ -7,6 +7,7 @@ A code counts as failed if any logical X or Z operator is wrong. The depolarizin
 or Z error, each with p/3. The decoder is BP+OSD for X and Z errors separately.
 """
 
+import numpy as np
 import stim
 from compare import Choice, Item, Study
 from s2308_07915 import SeparateBpOsd
@@ -37,11 +38,21 @@ def one_layer(code, p):
     return code.code_capacity(f"DEPOLARIZE1({p})", basis="XZ")
 
 
+def of_x_checks(model):
+    """Which detectors belong to X checks, and which ones to Z checks: the third coordinate says it."""
+    is_x = np.array(
+        [place[2] == 0 for _, place in sorted(model.get_detector_coordinates().items())]
+    )
+    return is_x, ~is_x
+
+
 class PauliBpOsd(SeparateBpOsd):
     """BP+OSD for X and Z errors separately.
 
     The library may hand over a Y error as two parts, X ^ Z; here they are one error again.
     """
+
+    kinds = staticmethod(of_x_checks)
 
     def __init__(self, model):
         whole = stim.DetectorErrorModel()

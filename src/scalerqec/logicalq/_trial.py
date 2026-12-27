@@ -206,7 +206,8 @@ class Trial(Shown):
                 round, in the time step in which the first other qubit is prepared.
 
         Raises:
-            Unproved: If the specification is not proved. With ``unproved=True``, only if a line has no derivation.
+            Unproved: If the specification of the program or of the noise is not proved. With ``unproved=True``, only if a
+                line has no derivation.
             ValueError: If the program decides something by its results, or cannot be repeated.
         """
         of = self.program
@@ -217,6 +218,8 @@ class Trial(Shown):
             raise Unproved(of.name if of.proof.missing else self.name, why)
         if why := of.found._open:
             raise Unproved(of.name, why)
+        if self.unproved and hasattr(noise, "compile"):
+            noise = noise.compile(unproved=True)
         made = of.found.cases[0]
         found = {p: trees[0] for (_, p), trees in zip(made.wanted, of.found.checks)}
         ends = [found.get(p) or derive(made, Word(), Is(p)) for p in checks(made.outputs)]

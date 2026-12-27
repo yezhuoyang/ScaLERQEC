@@ -64,7 +64,10 @@ class Item:
     Args:
         name: As in published/<paper>.json, where its points are.
         build: From the labels of a point to its noisy circuit, or to anything else that
-            `logical_error_rate` takes.
+            `logical_error_rate` takes, such as a program in LogicalQ between perfect measurements.
+        noise: From the labels of a point to its noise model, if `build` gives something without
+            noise. If both are texts in LogicalQ, their specifications say what the circuit and the
+            noise do.
         decoder: For `logical_error_rate`, or a function of the labels that returns one.
         convert: From the logical error rate per shot and the labels to the quantity of the paper.
         measure: Instead of `build`: a function of the labels that returns `Ours`, such as for a
@@ -78,6 +81,7 @@ class Item:
 
     name: str
     build: Callable[..., Any] | None = None
+    noise: Callable[..., Any] | None = None
     decoder: Any = None
     convert: Callable[..., float] | None = None
     measure: Callable[..., Ours] | None = None
@@ -89,8 +93,20 @@ class Item:
     def __post_init__(self) -> None:
         if (self.build is None) == (self.measure is None):
             raise ValueError(f"{self.name}: give either build or measure")
+        if self.noise is not None and self.build is None:
+            raise ValueError(f"{self.name}: only with build there is a noise model")
         if not 0 <= self.tolerance <= 0.25 or (self.tolerance and not self.why):
             raise ValueError(f"{self.name}: a tolerance is at most 0.25 and needs a reason")
+
+    def experiment(self, known: dict[str, Any]) -> tuple[Any, Any]:
+        """What is measured for the point with these labels, and its noise model or None."""
+        assert self.build is not None
+        return call(self.build, **known), None if self.noise is None else call(self.noise, **known)
+
+    def circuit(self, known: dict[str, Any]) -> Any:
+        """The noisy circuit for the point with these labels, or what `build` gives if it has no noise model."""
+        made, noise = self.experiment(known)
+        return made if noise is None else made.circuit(noise)
 
 
 class Choice(NamedTuple):
