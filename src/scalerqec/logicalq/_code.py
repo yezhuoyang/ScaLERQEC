@@ -1,0 +1,497 @@
+"""Stabilizer codes with a specification, such as ``⟦n, k, d⟧, weight ≤ 4``."""
+
+from __future__ import annotations
+
+import inspect
+import textwrap
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from functools import cached_property
+from typing import Any, TypeAlias
+
+import numpy as np
+
+from ..language.checked import Numbered
+from ..language.expressions import Binary, Expression, Number, Type, Typed
+from ..language.shown import Text, listed, many, with_comment
+from ..language.source import LanguageError
+from . import _algebra as algebra
+from ._algebra import FALSE, Group, Word
+from ._built import code_of
+from ._code_proof import CodeProof, Theorem
+from ._meaning import WIDTH, pauli, span, whole
+from ._statement import written
+from ._syntax import WIDE, Claims, CodeDef, Each, behind, operator
+
+LETTERS = 64
+"""Operators on more qubits are printed as X[3]·Z[7]."""
+
+
+@dataclass(frozen=True)
+class Claim:
+    """A promise about a code with given numbers: ``distance ≥ 3``, ``weight ≤ 4`` or ``CSS``."""
+
+    what: str
+    sign: str = ""
+    value: int = 0
+    assumed: bool = False
+
+    def __str__(self) -> str:
+        return f"{self.what} {self.sign} {self.value}" if self.sign else self.what
+
+
+@dataclass(frozen=True)
+class Sheet:
+    """A code for given numbers: what programs use.
+
+    Attributes:
+        n, k: The numbers of qubits and of logical qubits.
+        checks: The checks, in the order of the text.
+        X, Z: The logical operators, one of each for every logical qubit.
+        free: The numbers of the checks that are independent.
+        products: For every other check, of which of these it is the product: they are the bits of a number.
+        chosen: Whether the logical operators were chosen here, because the text does not have them.
+        wrong: Why this is not such a code, or "".
+        line: The operator that is wrong, if it is one.
+        written: The checks, X̄ and Z̄ as they stand in the text, with numbers in the place of names. What has no text
+            is there as it is printed.
+        name: Such as ``Surface(3)``.
+    """
+
+    n: int
+    k: int
+    checks: tuple[Word, ...]
+    X: tuple[Word, ...]
+    Z: tuple[Word, ...]
+    free: tuple[int, ...] = ()
+    products: tuple[int, ...] = ()
+    chosen: bool = False
+    wrong: str = ""
+    line: str = ""
+    written: tuple[tuple[Expression, ...], ...] = field(default=(), compare=False)
+    name: str = field(default="", compare=False)
+
+    @property
+    def S(self) -> tuple[Word, ...]:
+        """The independent checks."""
+        return tuple(self.checks[i] for i in self.free)
+
+    @property
+    def others(self) -> tuple[int, ...]:
+        """The numbers of the checks that are products of these."""
+        return tuple(i for i in range(len(self.checks)) if i not in self.free)
+
+    def text(self, p: Word) -> str:
+        """An operator as people read it."""
+        minus = "−" if (p.a - (p.x & p.z).bit_count()) % 4 else ""
+        if self.n <= LETTERS:
+            return minus + "".join(p.letter(q) for q in range(self.n))
+        parts = [f"{p.letter(q)}[{q}]" for q in range(self.n) if p.qubits >> q & 1]
+        return minus + ("·".join(parts) or "1")
+
+    def row(self, bar: str) -> str:
+        """``X̄ = P``, or ``X̄ = ⟨P, Q⟩`` if there are several."""
+        texts = [self.text(p) for p in (self.X if bar == "X̄" else self.Z)]
+        return f"{bar} = {texts[0] if len(texts) == 1 else family(texts)}"
+
+
+def family(texts: Sequence[str]) -> str:
+    """``⟨P, Q⟩``, in several lines if one is too long."""
+    line = f"⟨{', '.join(texts)}⟩"
+    return line if len(line) <= WIDE else f"⟨{f',{chr(10)} '.join(texts)}⟩"
+
+
+class Code(Numbered):
+    """A stabilizer code. Print it, or one of its parts: ``.spec``, ``.program``, ``.proof``.
+
+    `code` reads one from a text. It can also be made here:
+
+    .. code-block:: python
+
+        Code("Five", n=5, k=1, d=3, x="XXXXX", z="ZZZZZ", checks=["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"], weight=4)
+
+    Args:
+        definition: The name, if the operators are given here. Or a tree, or a Python function that returns the operators.
+        claims: The specification, if the definition is a function.
+        numbers: Values of its parameters. ``code(3)`` gives them later.
+        theorem: The proof for all numbers, if the library has one.
+        n: The number of qubits.
+        k: The number of logical qubits.
+        d: The distance. ``"≥ 3"`` or ``"≤ 3"`` for only one end of it.
+        checks: The checks, such as ``"XZZXI"``, ``"X[0]·Z[3]"`` or ``X[0] * Z[3]``.
+        x: X̄, or a list for several logical qubits. Without x and z, they are chosen for you.
+        z: Z̄, or a list.
+        weight: Every check is on at most so many qubits.
+        degree: Every qubit is in at most so many checks.
+        css: Every check has only X or only Z.
+        assume: Promises that are not proved, such as ``["distance ≥ 12"]``.
+    """
+
+    def __init__(
+        self,
+        definition: CodeDef | Callable[..., Any] | str,
+        claims: Claims | None = None,
+        numbers: Mapping[str, int] | None = None,
+        theorem: Theorem | None = None,
+        *,
+        n: int = 0,
+        k: int = 0,
+        d: int | str | None = None,
+        checks: Sequence[Any] = (),
+        x: Any = None,
+        z: Any = None,
+        weight: int | None = None,
+        degree: int | None = None,
+        css: bool = False,
+        assume: Sequence[str] = (),
+    ) -> None:
+        if isinstance(definition, str):
+            promises = [
+                f"{w} ≤ {v}" for w, v in (("weight", weight), ("degree", degree)) if v is not None
+            ]
+            promises += ["CSS"] * css + [f"assume {p}" for p in assume]
+            definition = code_of(definition, n, k, d, checks, x, z, promises)
+        self.definition, self.numbers, self.theorem = definition, dict(numbers or {}), theorem
+        if isinstance(definition, CodeDef):
+            self.title, self.claimed = definition.name, definition.claims
+            self.parameters = definition.parameters
+            for t in definition.parameters:
+                if t.type != Type("ℕ"):
+                    raise LanguageError(f"the parameters of a code are numbers, not {t}", t.place)
+        else:
+            assert claims
+            self.title, self.claimed = definition.__name__, claims
+            names = tuple(inspect.signature(definition).parameters)
+            self.parameters = (Typed(names, Type("ℕ")),) if names else ()
+
+    def _with(self, numbers: dict[str, int]) -> Code:
+        return Code(self.definition, self.claimed, numbers, self.theorem)
+
+    def __eq__(self, other: object) -> bool:
+        """Whether both have the same tree and the same numbers. A Python function is the same only as itself."""
+        if not isinstance(other, Code):
+            return NotImplemented
+        mine, its = ((c.definition, c.title, c.claimed, c.numbers) for c in (self, other))
+        return mine == its
+
+    __hash__ = None  # type: ignore[assignment]
+
+    @property
+    def type(self) -> Type:
+        """The type of a block, such as ``Surface(3)``."""
+        values = [Number(self.numbers[n]) for t in self.parameters for n in t.names]
+        return Type(self.title, None, tuple(values))
+
+    @cached_property
+    def sheet(self) -> Sheet:
+        """The operators, for the given numbers.
+
+        Raises:
+            LanguageError: If an operator cannot be read.
+        """
+        if self.missing:
+            raise ValueError(f"{self.title} needs a value for {listed(self.missing)}")
+        size = self.claimed.size
+        n, k = whole(size.n, self.numbers), whole(size.k, self.numbers)
+        if n < 1 or not 0 <= k <= n:
+            raise LanguageError(f"{self.name} has the size ⟦{n}, {k}⟧", size.place)
+        names = {**self.numbers, WIDTH: n}
+        rows = {"S": None, "X": self.claimed.x, "Z": self.claimed.z}
+        if isinstance(self.definition, CodeDef):
+            rows["S"] = self.definition.checks
+        given = {b: None if r is None else list(_operators(r, names)) for b, r in rows.items()}
+        if not isinstance(self.definition, CodeDef):
+            built = _built(self.definition(**self.numbers), names, self.name)
+            if given["X"] is not None and built["X"] is not None:
+                raise TypeError(f"{self.name} has X̄ and Z̄ twice: in the text, and in the function")
+            given = {b: row if row is not None else built[b] for b, row in given.items()}
+        return replace(_sheet(n, k, given), name=str(self.type))
+
+    @cached_property
+    def claims(self) -> tuple[Claim, ...]:
+        """The promises beside n, k, X̄ and Z̄, for the given numbers. ⟦n, k, d⟧ has two: distance ≥ d and ≤ d."""
+        size, found = self.claimed.size, list[Claim]()
+        if size.d is not None:
+            d = whole(size.d, self.numbers)
+            found += [Claim("distance", sign, d) for sign in size.sign or "≥≤"]
+        for p in self.claimed.promises:
+            if isinstance(p.of, Binary):
+                value = whole(p.of.parts[1], self.numbers)
+                signs = "≥≤" if p.of.sign == "=" else p.of.sign
+                found += [Claim(str(p.of.parts[0]), s, value, p.assumed) for s in signs]
+            else:
+                found.append(Claim(str(p.of), assumed=p.assumed))
+        if any(c.what == "distance" for c in found) and self.sheet.k == 0:
+            raise LanguageError(
+                f"{self.name} has no logical qubit, so it has no distance: write ⟦n, 0⟧", size.place
+            )
+        if any(c.what == "distance" and c.value < 1 for c in found):
+            raise LanguageError(f"the distance of {self.name} is at least 1", size.place)
+        return tuple(dict.fromkeys(found))
+
+    @property
+    def spec(self) -> Text:
+        """The specification. This is what people review, with `program`: a code is its operators."""
+        if self.missing:
+            head = f"{self.name} ({' '.join(self.missing)} : ℕ)"
+            return Text(behind(self.name, head, self.claimed.parts))
+        c, size = self.sheet, self.claimed.size
+        last = f", {size.sign} {whole(size.d, self.numbers)}".replace(",  ", ", ") if size.d else ""
+        rows = [c.row(bar) for bar in ("X̄", "Z̄") if c.k and not c.chosen]
+        parts = [f"⟦{c.n}, {c.k}{last}⟧", *rows]
+        for p in self.claimed.promises:
+            value = (
+                f" {p.of.sign} {whole(p.of.parts[1], self.numbers)}"
+                if isinstance(p.of, Binary)
+                else ""
+            )
+            what = p.of.parts[0] if isinstance(p.of, Binary) else p.of
+            parts.append(f"{'assume ' * p.assumed}{what}{value}")
+        text = behind(self.name, self.name, parts)
+        if c.chosen and not c.wrong:
+            line = f"{c.row('X̄')}, {c.row('Z̄')}"
+            if "\n" in line or len(line) > WIDE - 40:
+                line = f"{many(2 * c.k, 'operator')}, which .review shows"
+            text += f"\n  -- X̄ and Z̄ are not in the text. Chosen here: {line}"
+        return Text(text)
+
+    @property
+    def program(self) -> Text:
+        """The checks."""
+        if self.missing:
+            if isinstance(self.definition, CodeDef):
+                return Text(self.definition.body)
+            return Text(textwrap.dedent(inspect.getsource(self.definition)))
+        return Text(family([self.sheet.text(p) for p in self.sheet.checks]))
+
+    @cached_property
+    def proof(self) -> CodeProof:
+        """The proof of the specification, which Lean checks when it is printed or used."""
+        return CodeProof(self)
+
+    @property
+    def review(self) -> Text:
+        """What the specification says in words, whether it is proved, and what was chosen here."""
+        head = self.spec.text
+        if self.theorem or not self.missing:
+            head += f"\n{self.proof.status.text}"
+        if self.missing:
+            return Text(
+                f"{head}\n\nThis is a family. {self.title}(3) is one code, and its review says more.",
+                prose=True,
+            )
+        c = self.sheet
+        out = [head, "", "This says", *(f"• {t}" for t in _says(c, self.claims)), ""]
+        if c.chosen and not c.wrong:
+            out.append("X̄ and Z̄ are not in the text, so they were chosen here:")
+            for bar, row in (("X̄", c.X), ("Z̄", c.Z)):
+                out += [f"    {bar}{f'[{j}]' * (c.k > 1)} = {c.text(p)}" for j, p in enumerate(row)]
+            out.append("")
+        if not c.wrong:
+            out += self._open()
+        return Text("\n".join(out).rstrip(), prose=True)
+
+    def _open(self) -> list[str]:
+        """What the specification does not say, and what nobody proves."""
+        own = [f"ASSUMED, and not proved: {c}." for c in self.claims if c.assumed]
+        ends = {c.sign for c in self.claims if c.what == "distance"}
+        if not ends and self.sheet.k:
+            own.append("OPEN: nothing is said about the distance.")
+        elif ends == {"≥"}:
+            own.append("OPEN: the distance can be larger.")
+        elif ends == {"≤"}:
+            own.append("OPEN: the distance can be smaller. No error is excluded.")
+        return own
+
+    @property
+    def text(self) -> str:
+        """The whole code, which `code` reads again, and in a comment whether it is proved."""
+        tree = self.definition
+        if not isinstance(tree, CodeDef):
+            if self.missing:
+                return with_comment(self.spec.text, "a Python function gives the checks")
+            tree = self._written()
+        if self.missing and not self.theorem:
+            return with_comment(
+                str(tree), f"to be proved, it needs a value for {listed(self.missing)}"
+            )
+        numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items() if tree.parameters)
+        return with_comment(str(tree), numbers + self.proof.status.text)
+
+    def _written(self) -> CodeDef:
+        """The tree, if a Python function gives the operators: with the values of the parameters."""
+
+        def value(e: Expression) -> Number:
+            return Number(whole(e, self.numbers))
+
+        size, row = self.claimed.size, []
+        for p in self.claimed.promises:
+            of = p.of
+            if isinstance(of, Binary):
+                of = replace(of, parts=(of.parts[0], value(of.parts[1])))
+            row.append(replace(p, of=of))
+        checks, x, z = (tuple(map(Each, ops)) for ops in self.sheet.written)
+        given = Claims(
+            replace(size, n=value(size.n), k=value(size.k), d=size.d and value(size.d)),
+            None if self.sheet.chosen else x,
+            None if self.sheet.chosen else z,
+            tuple(row),
+        )
+        return CodeDef(self.title, (), given, checks)
+
+
+Operator: TypeAlias = tuple[Word, Expression | None]
+"""An operator, and how it is written, if there is a text."""
+
+
+def _operators(row: Iterable[Each], names: Mapping[str, Any]) -> Iterator[Operator]:
+    def every(e: Each, over: Sequence[Any], names: Mapping[str, Any]) -> Iterator[Operator]:
+        if not over:
+            yield _one(e.of, names)
+            return
+        for i in span(over[0], names):
+            yield from every(e, over[1:], {**names, over[0].name: i})
+
+    for e in row:
+        yield from every(e, e.over, names)
+
+
+def _one(e: Expression, names: Mapping[str, Any]) -> Operator:
+    found, sign = pauli(e, names)
+    if sign != FALSE:
+        raise LanguageError(f"the sign of {e} is not a number", e.place)
+    if not found.observable:
+        raise LanguageError(f"{e} is not an observable: its square is −1", e.place)
+    return found, written(e, names)
+
+
+def _built(given: Any, names: Mapping[str, Any], name: str) -> dict[str, list[Operator] | None]:
+    """What a Python function returns: a dictionary with S, X and Z, or a code with hx and hz."""
+    if hasattr(given, "hx") and hasattr(given, "hz"):
+        return {"S": _rows(given.hx, "X") + _rows(given.hz, "Z"), "X": None, "Z": None}
+    if not isinstance(given, Mapping) or "S" not in given or given.keys() - set("SXZ"):
+        raise TypeError(
+            f"{name} has to return a dictionary with S, X and Z, or a code from scalerqec.codes"
+        )
+    if ("X" in given) != ("Z" in given):
+        raise TypeError(f"{name} has to return X and Z, or neither of them")
+    return {
+        key: [_one(operator(p) if isinstance(p, str) else p, names) for p in given[key]]
+        if key in given
+        else None
+        for key in "SXZ"
+    }
+
+
+def _rows(matrix: Any, letter: str) -> list[Operator]:
+    numbers = [int("0" + "".join(map(str, row[::-1])), 2) for row in np.asarray(matrix, int) % 2]
+    return [(Word(0, v, 0) if letter == "X" else Word(0, 0, v), None) for v in numbers]
+
+
+def _sheet(n: int, k: int, given: Mapping[str, list[Operator] | None]) -> Sheet:
+    """Sorts the operators, and finds what is wrong with them. Lean has the last word about what is right."""
+    checks = [p for p, _ in given["S"] or []]
+    group, free, products = Group(n), list[int](), list[int]()
+    wrong, line = "", ""
+    for i, p in enumerate(checks):
+        used = group.add(p)
+        if used is None:
+            free.append(i)
+            continue
+        products.append(used)
+        if group.product(used) != p and not wrong:
+            others = [own for j, own in enumerate(group.words) if used >> j & 1]
+            parts = listed([_plain(n, q) for q in [*others, p]])
+            wrong = f"the product of {parts} is −1, so there is no state that passes all checks"
+    S = tuple(group.words)
+    for i, p in enumerate(S):
+        for q in S[:i]:
+            if not p.commutes(q):
+                wrong, line = f"it does not commute with {_plain(n, q)}", _plain(n, p)
+                break
+    if not wrong and len(S) != n - k:
+        wrong = f"n − k is {n - k}, and there are {len(S)} independent checks"
+    chosen = given["X"] is None or given["Z"] is None
+    xs, zs = ([p for p, _ in given[bar] or []] for bar in "XZ")
+    if chosen and not wrong:
+        xs, zs = algebra.logicals(S, n)
+    if not wrong:
+        wrong, line = _pairs(n, k, S, xs, zs)
+    return Sheet(
+        n,
+        k,
+        tuple(checks),
+        tuple(xs),
+        tuple(zs),
+        tuple(free),
+        tuple(products),
+        chosen and k > 0,
+        wrong,
+        line,
+        tuple(
+            tuple(e or operator(_plain(n, p)) for p, e in given[bar] or [(p, None) for p in row])
+            for bar, row in (("S", checks), ("X", xs), ("Z", zs))
+        ),
+    )
+
+
+def _plain(n: int, p: Word) -> str:
+    return Sheet(n, 0, (), (), ()).text(p)
+
+
+def _pairs(
+    n: int, k: int, checks: Sequence[Word], xs: Sequence[Word], zs: Sequence[Word]
+) -> tuple[str, str]:
+    """What is wrong with the logical operators, and which one."""
+    for bar, row in (("X̄", xs), ("Z̄", zs)):
+        if len(row) != k:
+            return f"k is {k}, and there are {len(row)} operators {bar}", ""
+        for i, p in enumerate(row):
+            name = f"{bar} = {_plain(n, p)}" if k == 1 else f"{bar}[{i}] = {_plain(n, p)}"
+            for s in checks:
+                if not p.commutes(s):
+                    return f"it does not commute with the check {_plain(n, s)}", name
+            for j, q in enumerate(row[:i]):
+                if not p.commutes(q):
+                    return f"it does not commute with {bar}[{j}]", name
+            for j, q in enumerate(xs if row is zs else ()):
+                if p.commutes(q) != (i != j):
+                    verb = "commutes" if i == j else "does not commute"
+                    return f"it {verb} with X̄[{j}]", name
+    return "", ""
+
+
+def _says(c: Sheet, claims: Iterable[Claim]) -> list[str]:
+    """What the specification says, in words."""
+    m, out = c.n - c.k, list[str]()
+    if m:
+        out.append(
+            f"{m} checks are independent. All checks commute"
+            if m > 1
+            else "there is 1 independent check"
+        )
+    if c.others and not c.wrong:
+        more = len(c.others)
+        out[-1] += f". {more} more {'is a product' if more == 1 else 'are products'} of these"
+    if c.k:
+        out.append(
+            "X̄ and Z̄ commute with all checks, and they anticommute with each other"
+            if c.k == 1
+            else f"there are {c.k} pairs X̄[i], Z̄[i], which commute with all checks. The two of a pair "
+            "anticommute, and all others commute"
+        )
+    words = {
+        "distance≥": "{}: an error on fewer than {} that no check sees changes no logical qubit",
+        "distance≤": "{}: there is an error on at most {} that no check sees and that changes a logical qubit",
+        "weight≤": "{}: every check is on at most {}",
+        "degree≤": "{}: every qubit is in at most {}",
+        "CSS": "{}: every check has only X or only Z",
+    }
+    for claim in claims:
+        unit = "check" if claim.what == "degree" else "qubit"
+        text = words[claim.what + claim.sign].format(claim, many(claim.value, unit))
+        out.append(f"{'(assumed) ' * claim.assumed}{text}")
+    return out
+
+
+__all__ = ["Claim", "Code", "CodeProof", "Sheet", "Theorem"]

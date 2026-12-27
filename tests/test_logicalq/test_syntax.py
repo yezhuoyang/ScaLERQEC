@@ -1,0 +1,145 @@
+import random
+
+import numpy as np
+import pytest
+
+from scalerqec.language import LanguageError
+from scalerqec.language.expressions import Binary, Name
+from scalerqec.language.reader import _TOKEN, ASCII
+from scalerqec.logicalq import library
+from scalerqec.logicalq._syntax import parse
+
+from .examples import RIGHT, WRONG
+from .reference import Random
+
+TEXTS = {**RIGHT, **{k: t for k, (t, _) in WRONG.items()}, "library": library.TEXT}
+
+
+@pytest.mark.parametrize("name", TEXTS)
+def test_the_printed_text_gives_the_same_tree(name):
+    tree = parse(TEXTS[name])
+    assert parse("\n".join(map(str, tree))) == tree
+
+
+def test_random_programs_are_printed_and_read():
+    for seed in range(100):
+        text, _ = Random(np.random.default_rng(seed)).program(12)
+        tree = parse(text)
+        assert parse(str(tree[0])) == tree
+
+
+def test_every_sign_has_a_second_spelling():
+    for text in RIGHT.values():
+        plain = text.replace("₀", "[0]").replace("₅", "[5]")
+        for second, sign in sorted(ASCII.items(), key=lambda pair: -len(pair[1])):
+            if second != "|-⟩":
+                space = " " if second.isalpha() else ""
+                plain = plain.replace(sign, space + second + space)
+        assert plain.isascii(), plain
+        assert parse(plain) == parse(text)
+
+
+@pytest.mark.parametrize(
+    "text, same",
+    [
+        ("a + b + c − d", "((a + b + c) − d)"),
+        ("a − (b − c)", "a − (b − c)"),
+        ("¬x ∧ y", "(¬x) ∧ y"),
+        ("X(a)·Z(b)^m", "X(a)·(Z(b)^m)"),
+        ("−X(a)·Z(b)", "(−X(a))·Z(b)"),
+        ("(−1)^m·X(a)", "((−1)^m)·X(a)"),
+        ("a·b % 3 + 1", "((a·b) % 3) + 1"),
+        ("(a ∧ b) ∧ c", "(a ∧ b) ∧ c"),
+        ("a + 1 = b % 2 ∧ ¬c ≤ d", "((a + 1) = (b % 2)) ∧ ((¬c) ≤ d)"),
+        ("x % 2m^2 + −3m", "(x % (2·(m^2))) + (−(3·m))"),
+        ("2m·k", "(2·m)·k"),
+        ("1 + ∏ i ∈ {0..2}, a·b = c", "(1 + (∏ i ∈ {0..2}, (a·b))) = c"),
+        ("∏ i ∈ {0..2}, ∏ j ∈ {0..2}, a + b", "(∏ i ∈ {0..2}, (∏ j ∈ {0..2}, a)) + b"),
+    ],
+)
+def test_what_belongs_together(text, same):
+    def tree(e):
+        return parse(f"def A : () ≔ x ← {e}")[0].body[0].value
+
+    assert tree(text) == tree(same)
+    assert tree(str(tree(text))) == tree(text)
+
+
+def test_signs_without_parentheses_stay_together():
+    value = parse("def A : () ≔ x ← a ⊕ b ⊕ c")[0].body[0].value
+    assert value == Binary("⊕", (Name("a"), Name("b"), Name("c")))
+    value = parse("def A : () ≔ x ← a ≤ b <= c")[0].body[0].value
+    assert value == Binary("≤", (Name("a"), Name("b"), Name("c")))
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("", "line 1, column 1: there is nothing"),
+        ("def A : () ≔ H(a) H(b)", "line 1, column 19: expected ';' and the next step"),
+        ("def A : () ≔ if a ∧ b ⊕ c { }", "a ∧ (b ⊕ c) or (a ∧ b) ⊕ c"),
+        ("def A : () ≔ if 0 ≤ a = b { }", "≤ and = need ∧: 0 ≤ a ∧ a = b"),
+        ("def A : () ≔ match n { 0 ⇒ skip | n + 2 ⇒ skip }", "the second case is n + 1"),
+        ("def A : () ≔ match n { 1 ⇒ skip }", "expected '0'"),
+        ("def A : () ≔ return a ; skip", "nothing can stand after return"),
+        ("def A : () ≔ x ←", "the end of the text"),
+        ("def A : () ≔ #", "'#' is not a sign of this language"),
+        ("def A : () ≔ if a { H(a)", "expected '}'"),
+        ("def A : () ≔ H(a) ← M(X(a))", "before ← stand names"),
+        ("def A : () ≔ H(" + "(" * 200, "inside of each other"),
+        ("def A : () ≔ H(a[1234567890123456789])", "too large"),
+        ("def A (a) : () ≔ skip", "expected ':' and a type"),
+        ("def A : () ⊨ X(a) ≔ skip", "expected '↦'"),
+        ("def A :\n  () ≔\n  H(a", "line 3, column 6: expected ')'"),
+        ("code A : ⟦2, 1⟧ ≔ ⟨XX⟩", "expected '⊨' and ⟦n, k, d⟧"),
+        ("code A ⊨ ⟦2⟧ ≔ ⟨XX⟩", "expected ',' and k: a code has two or three numbers"),
+        ("code A ⊨ ⟦2, 1, 1, 1⟧ ≔ ⟨XX⟩", "expected '⟧'"),
+        ("code A ⊨ weight ≤ 2, ⟦2, 1⟧ ≔ ⟨XX⟩", "expected ⟦n, k, d⟧, but there is 'weight'"),
+        ("code A ⊨ ⟦2, 1⟧, assume ⟦2, 1, 1⟧ ≔ ⟨XX⟩", "n and k are never assumed"),
+        ("code A ⊨ ⟦2, 1⟧, d ≥ 2 ≔ ⟨XX⟩", "expected a promise: distance ≥ d, weight ≤ w"),
+        ("code A ⊨ ⟦2, 1⟧, weight ≥ 2 ≔ ⟨XX⟩", "expected ≤ and a number after weight"),
+        ("code A ⊨ ⟦2, 1⟧, X̄ = XX ≔ ⟨XX⟩", "expected ',' and Z̄, too"),
+        ("code A ⊨ ⟦2, 1⟧, X̄ = XX, X̄ = XX ≔ ⟨XX⟩", "X̄ and Z̄ are given, each one once"),
+        ("code A ⊨ ⟦2, 1⟧, X̄ ≔ XX, Z̄ ≔ ZI ≔ ⟨XX⟩", "expected '=' and the logical operators"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨XX⟩, X̄ = XX, Z̄ = ZI", "expected the end of the code"),
+    ],
+)
+def test_errors_have_a_place_and_say_what_is_missing(text, message):
+    with pytest.raises(LanguageError) as error:
+        parse(text)
+    assert message in str(error.value)
+    assert error.value.place.line
+
+
+def test_the_parser_is_the_one_of_the_grammar():
+    """Also for texts with one or two mistakes, and there the grammar has never two ways to read a text."""
+    from . import grammar
+    from .test_codes import RIGHT as CODES
+
+    whole = [*TEXTS.values(), *CODES.values()]
+    whole += [
+        "code A (m : Nat) |= [[2m + 2, 2m²]] := <X[2m]>",
+        "code A |= [[4, 2, >= 2]], assume CSS, Zbar = <ZZII, ZIZI>, weight <= 2·2 + 1, Xbar = <XIXI, XXII> := ZZZZ",
+        "code A (d n : ℕ) (m : ℕ) ⊨ ⟦n, 1, ≤ d − 1⟧, assume distance = 2d, degree ≤ d² ≔ ⟨⟩",
+        "def A : 𝒬² := x₃, y[2m] <- a₂^m ; return x",
+    ]
+    for text in whole:
+        assert grammar.read(text) == parse(text), text
+    texts = [[m[0] for m in _TOKEN.finditer(text)] for text in whole if len(text) < 500]
+    every = [piece for text in texts for piece in text if not piece.isspace()]
+    rng, right = random.Random(4), 0
+    for _ in range(150):
+        text = list(rng.choice(texts))
+        for _ in range(rng.choice((1, 1, 2))):
+            at = rng.randrange(len(text))
+            text[at : at + rng.randrange(2)] = rng.choice(([], [rng.choice(every)]))
+        try:
+            tree = parse("".join(text))
+            right += 1
+        except LanguageError:
+            tree = None
+        assert grammar.read("".join(text)) == tree, "".join(text)
+        if tree:
+            all_ = grammar.parser(ambiguity="explicit").parse("".join(text))
+            assert not list(all_.find_data("_ambig")), "".join(text)
+    assert 20 < right < 130

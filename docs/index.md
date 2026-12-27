@@ -83,6 +83,7 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | check matrices, or the name of a code | {mod}`scalerqec.codes` |
 | a logical circuit | {class}`~scalerqec.logical.Program` |
 | a circuit with `if` and `while` | {func}`~scalerqec.feedback.program.dynamic` |
+| a circuit, and what it has to do | {func}`~scalerqec.logicalq.program`, which proves it |
 | only the wish for samples | {class}`~scalerqec.sampling.CompiledDetectorSampler`, as in Stim |
 
 ```{toctree}
@@ -114,6 +115,7 @@ noise_models
 schemes
 dynamic
 logical
+language
 cultivation
 qstabir_noise_and_schemes
 ```

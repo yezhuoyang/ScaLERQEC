@@ -85,6 +85,8 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
         if cell["cell_type"] == "code"
     ][1:]  # the first one installs the package on Colab
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")  # as in tutorials/store.py
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
     names: dict = {"__name__": "example"}
     by_chance: set[str] = set()
     old = []

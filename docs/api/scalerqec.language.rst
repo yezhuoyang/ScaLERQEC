@@ -4,6 +4,62 @@ scalerqec.language
 .. automodule:: scalerqec.language
    :no-members:
 
+scalerqec.language.source
+-------------------------
+
+.. automodule:: scalerqec.language.source
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.reader
+-------------------------
+
+.. automodule:: scalerqec.language.reader
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.expressions
+------------------------------
+
+.. automodule:: scalerqec.language.expressions
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.shown
+------------------------
+
+.. automodule:: scalerqec.language.shown
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.checked
+--------------------------
+
+.. automodule:: scalerqec.language.checked
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.lean
+-----------------------
+
+.. automodule:: scalerqec.language.lean
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+scalerqec.language.hoare
+------------------------
+
+.. automodule:: scalerqec.language.hoare
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.language.clifford
 ---------------------------
 
@@ -26,11 +82,3 @@ scalerqec.language.tables
 .. automodule:: scalerqec.language.tables
    :members:
    :show-inheritance:
-
-scalerqec.language.source
--------------------------
-
-.. automodule:: scalerqec.language.source
-   :members:
-   :show-inheritance:
-   :undoc-members:

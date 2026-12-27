@@ -53,6 +53,7 @@ def course():
         ("13", "Why does it fail?"),
         ("14", "Ask your own\nAI agent"),
         ("15", "Circuits that\ndecide"),
+        ("16", "Programs\nwith proofs"),
     ]
     for names, y, color in ((first, 10.4, Z), (second, 7.4, GREEN), (third, 4.4, X)):
         for i, (number, name) in enumerate(names):

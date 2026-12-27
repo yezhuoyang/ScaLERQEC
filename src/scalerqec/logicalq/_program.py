@@ -1,0 +1,419 @@
+"""Programs with a specification, and what they say about themselves."""
+
+from __future__ import annotations
+
+import textwrap
+from collections.abc import Mapping
+from dataclasses import replace
+from functools import cached_property
+from typing import Any
+
+from ..language.checked import Numbered, Unproved
+from ..language.shown import Text, listed, with_comment
+from ..language.source import NOWHERE, LanguageError, here
+from . import _proof as proof_
+from ._algebra import FALSE, Assertion, Is, Word, branch
+from ._built import Builder, used
+from ._code import Code
+from ._compiled import Compiled, compiled
+from ._course import Counterexample, search
+from ._lean import Proved
+from ._meaning import Meaning, meaning, pauli, recursion
+from ._review import review
+from ._syntax import Def, claims, parse
+from .library import LIBRARY
+
+FEW_NUMBERS = 4
+"""A program for every n is tried for so many numbers, if it is not proved: 0, 1, 2, ..."""
+
+
+class Program(Builder, Numbered):
+    """A program. Print it, or one of its parts: ``.spec``, ``.program``, ``.proof``.
+
+    `program` reads one from a text. It can also be built step by step:
+
+    .. code-block:: python
+
+        t = Program("Teleport")
+        a = t.input("a")
+        b = t.zero("b")
+        x = t.measure(X(a) * X(b), name="x")
+        z = t.measure(Z(a), name="z")
+        t.z(b, when=x)
+        t.x(b, when=z)
+        t.returns(b)
+        t.ensures(X(a) >> X(b), Z(a) >> Z(b))
+
+    Args:
+        definition: The name of a program that is built, or a tree.
+        library: Other programs that it uses, by name.
+        numbers: Values of its parameters of the type ℕ. ``program(n=5)`` gives some of them later.
+    """
+
+    def __init__(
+        self,
+        definition: Def | str,
+        library: Mapping[str, Any] | None = None,
+        numbers: Mapping[str, int] | None = None,
+    ) -> None:
+        new = isinstance(definition, str)
+        tree = (
+            Def(definition, (), (), (), (), place=here())
+            if isinstance(definition, str)
+            else definition
+        )
+        self._set(tree, ended=not new)
+        self.title, self.parameters = tree.name, tree.parameters
+        self.library = {**LIBRARY, **(library or {}), tree.name: self}
+        self.numbers = dict(numbers or {})
+
+    def _with(self, numbers: dict[str, int]) -> Program:
+        made = Program(self.definition, self.library, numbers)
+        made.ended = self.ended
+        return made
+
+    def copy(self) -> Program:
+        """The same program. What is added to one of them is not added to the other."""
+        return self._with(self.numbers)
+
+    def _change(self, **parts: Any) -> None:
+        made = {
+            k: self.__dict__.pop(k)
+            for k in ("cases", "flows", "results", "proof")
+            if k in self.__dict__
+        }
+        if proof := made.get("proof"):  # it stays the proof of what was there
+            proof.of = self.copy()
+            proof.of.__dict__.update(made)
+        self.definition = replace(self.definition, **parts)
+        self.parameters = self.definition.parameters
+
+    def __eq__(self, other: object) -> bool:
+        """Whether both have the same tree, the same numbers, and use the same programs and codes."""
+        if not isinstance(other, Program):
+            return NotImplemented
+        return (self.definition, self.numbers) == (other.definition, other.numbers) and all(
+            self.library.get(n) == other.library.get(n)
+            for n in used(self.definition) - {self.title}
+        )
+
+    __hash__ = None  # type: ignore[assignment]
+
+    @cached_property
+    def cases(self) -> tuple[Meaning, ...]:
+        """The lines, with numbers for qubits and results. A recursion without a value has two cases."""
+        if not self.ended:
+            raise LanguageError("the program has to say what it returns", self.definition.place)
+        if not self.missing:
+            try:
+                return (meaning(self.definition, self.library, self.numbers),)
+            except RecursionError:
+                raise LanguageError(
+                    f"{self.name} has too many programs or decisions inside of each other",
+                    self.definition.place,
+                ) from None
+        if len(self.missing) == 1:
+            return recursion(self.definition, self.library, self.numbers, self.missing[0])
+        raise ValueError(
+            f"{self.name} needs values for {listed(self.missing)}: "
+            f"{self.definition.name}({', '.join(f'{n}=...' for n in self.missing)})"
+        )
+
+    @cached_property
+    def flows(self) -> tuple[tuple[Word, Assertion], ...]:
+        """The specification: what is measured before, and what is then the same afterwards."""
+        made, found = self.cases[0], []
+        for flow in self.definition.flows:
+            before, sign = pauli(flow.before, made.inputs)
+            if sign != FALSE:
+                raise LanguageError(
+                    f"the sign of {flow.before} cannot depend on results: nothing is measured yet",
+                    flow.place,
+                )
+            after, sign = pauli(flow.after, made.outputs)
+            if sign != FALSE and self.missing:
+                raise LanguageError(
+                    f"{flow.after} depends on results, and then {self.missing[0]} needs a value",
+                    flow.place,
+                )
+            for text, p in ((flow.before, before), (flow.after, after)):
+                if not p.observable:
+                    raise LanguageError(
+                        f"{text} is not an observable: its square is −1", flow.place
+                    )
+            found.append((before, branch(sign, Is(-after), Is(after))))
+        return tuple(found)
+
+    @property
+    def spec(self) -> Text:
+        """The specification. This is what people review."""
+        return Text(self.definition.named().specification, self.results)
+
+    @property
+    def program(self) -> Text:
+        """The steps."""
+        return Text(str(self.definition).split(" ≔\n", 1)[1], self.results)
+
+    @cached_property
+    def results(self) -> tuple[str, ...]:
+        """The names of the results of its measurements."""
+        found = [r.split("/")[-1].split("[")[0] for made in self.cases for r in made.results]
+        found += [t.names[0] for t in self.definition.outputs if t.type.name == "𝔹"]
+        return tuple(dict.fromkeys(n for n in found if n))
+
+    @cached_property
+    def proof(self) -> Proof:
+        """The derivation, which Lean checks when it is printed or used."""
+        return Proof(self)
+
+    @property
+    def review(self) -> Text:
+        """What the specification says in words, what it leaves open, and whether shots are discarded."""
+        return review(self)
+
+    def compile(self, *, unproved: bool = False) -> Compiled:
+        """The circuit.
+
+        Args:
+            unproved: Also if the specification is not proved. Then the circuit has a mark.
+
+        Raises:
+            Unproved: If the specification is not proved.
+        """
+        if self.missing:
+            raise ValueError(f"a circuit needs a value for {listed(self.missing)}")
+        why = self.proof.missing
+        if why and not unproved:
+            self.proof.complete()
+            raise Unproved(self.name, why)
+        mark = "SPECIFICATION NOT PROVED" if why else ""
+        if assumed := self.proof.assumed:
+            mark += f"{'. ' * bool(mark)}ASSUMED{self.proof._why}: {listed(assumed)}"
+        return compiled(self.name, self.cases[0], mark)
+
+    @property
+    def text(self) -> str:
+        """The whole program, which `program` reads again, and in a comment whether it is proved."""
+        try:
+            status = str(self.proof.status.text)
+        except LanguageError as error:  # it is not finished, or has a mistake
+            status = f"✗ NOT PROVED: {error}"
+        numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items())
+        return with_comment(str(self.definition), numbers + status)
+
+
+class Proof(Proved):
+    """The proof of the specification of a program."""
+
+    def __init__(self, of: Program) -> None:
+        self.of = of
+
+    @cached_property
+    def facts(self) -> list[proof_.Fact]:
+        """Which sums of results are certain."""
+        return [] if self.of.missing else proof_.facts(self.of.cases[0])
+
+    @cached_property
+    def certain(self) -> list[proof_.Fact]:
+        """The same, if a derivation uses them."""
+        every = (d for each in (*self.derivations, *self.checks) for d in each)
+        return self.facts if any(d.certain for d in every) else []
+
+    def _derived(self, before: Word, after: Assertion) -> tuple[proof_.Derivation, ...]:
+        return tuple(
+            proof_.derive(made, before, after, lambda: self.facts) for made in self.of.cases
+        )
+
+    @cached_property
+    def derivations(self) -> tuple[tuple[proof_.Derivation, ...], ...]:
+        """For every flow the derivation. There are two for a recursion: for 0, and for n + 1."""
+        return tuple(self._derived(a, b) for a, b in self.of.flows)
+
+    @cached_property
+    def checks(self) -> tuple[tuple[proof_.Derivation, ...], ...]:
+        """The same for ``1 ↦ S[i](b)``: the blocks of codes that are returned have to be right."""
+        return tuple(self._derived(Word(), Is(p)) for _, p in self.of.cases[0].wanted)
+
+    @property
+    def theorems(self) -> int:
+        return 1  # `Program.Meets`, with all flows
+
+    @property
+    def assumed(self) -> tuple[str, ...]:
+        codes = self.of.cases[0].codes
+        return tuple(f"{p} of {name}" for name, c in codes.items() for p in c.proof.assumed)
+
+    _why = ", but this proof does not use it"
+
+    @cached_property
+    def empty(self) -> bool:
+        """Whether the program discards every shot. Then it meets every specification."""
+        return not any(proof_.derive(made, Word(), Is(-Word())).wrong for made in self.of.cases)
+
+    @cached_property
+    def lean(self) -> Text:
+        self.complete()
+        cases, title = self.of.cases, f"{self.of.name}\n{self.of.spec}"
+        flows = self.of.definition.flows
+        if len(cases) == 2:
+            every = [*self.derivations, *self.checks]
+            return Text(proof_.recursive(cases, flows, every, title))
+        found, checks = ([d for (d,) in each] for each in (self.derivations, self.checks))
+        return Text(proof_.lean(cases[0], flows, found, checks, title, self.certain))
+
+    @cached_property
+    def wrong(self) -> tuple[int, proof_.Derivation] | None:
+        """The first flow that has no derivation: its number, and what is wrong. The checks of the result come last."""
+        every = [*self.derivations, *self.checks]
+        return next(((i, d) for i, case in enumerate(every) for d in case if d.wrong), None)
+
+    @cached_property
+    def examples(self) -> dict[int, Counterexample | int]:
+        """For every flow without a derivation, by its number: a course in which it is not true. If there is none, how many
+        courses the program has, or 0 if not all of them were tried.
+        """
+        every = [*self.derivations, *self.checks]
+        return {i: self._example(i) for i, case in enumerate(every) if any(d.wrong for d in case)}
+
+    def _example(self, number: int) -> Counterexample | int:
+        of, flows = self.of, self.of.definition.flows
+        for n in range(FEW_NUMBERS) if of.missing else [-1]:
+            own = of(n) if of.missing else of
+            made = own.cases[0]
+            if number < len(flows):
+                names = str(flows[number].before), str(flows[number].after)
+                found = search(made, *own.flows[number], names)
+            else:
+                name, p = made.wanted[number - len(flows)]
+                found = search(made, Word(), Is(p), ("1", name))
+            if isinstance(found, Counterexample):
+                if n < 0:
+                    return found
+                return replace(found, course=f"{of.missing[0]} = {n}, {found.course}".rstrip(", "))
+        return 0 if of.missing else found
+
+    @property
+    def gap(self) -> str:
+        made = self.of.cases[0]
+        if not self.of.definition.flows and not made.wanted:
+            return "there is no specification"
+        if self.of.missing and made.given:
+            return (
+                f"a proof for every {self.of.missing[0]} is only possible if no block of a code goes "
+                "into the program"
+            )
+        if self.wrong:
+            number, d = self.wrong
+            name = "".join(name for name, _ in made.wanted[number - len(self.derivations) :][:1])
+            what = (
+                d.wrong
+                if number < len(self.derivations)
+                else f"the check {name} of the result is not certain: {d.wrong}"
+            )
+            return f"{what}; {found}" if (found := self.against(number)) else what
+        for name, code in made.codes.items():
+            if code.proof.missing:
+                return f"the code {name} is not proved: {code.proof.missing}"
+        return ""
+
+    def against(self, number: int) -> str:
+        """What is known about a flow without a derivation: a course in which it is not true, or that there is none."""
+        found = self.examples.get(number, 0)
+        if isinstance(found, int):
+            each = f"in each of the {found} courses" if found > 1 else "in its only course"
+            return f"but it is true {each}, only a derivation is missing" if found else ""
+        return str(found)
+
+    def complete(self) -> None:
+        """Raises `Unproved` if there is something without a derivation."""
+        if self.gap:
+            place = self.wrong[1].place if self.wrong else None
+            text, where = (place.text, place.place) if place else ("", NOWHERE)
+            raise Unproved(self.of.name, self.gap, text, where)
+
+    @property
+    def _numbers(self) -> str:
+        if self.of.missing:
+            return f" for every {self.of.missing[0]}"
+        given = [f"{k} = {v}" for k, v in self.of.numbers.items()]
+        return f" for {listed(given)}" if given else ""
+
+    @property
+    def status(self) -> Text:
+        """One line: is the specification proved?"""
+        if not self.missing and self.empty:
+            return Text(
+                f"⚠ THIS PROGRAM DISCARDS EVERY SHOT, so the specification says nothing ({self._how()})"
+            )
+        return super().status
+
+    @property
+    def results(self) -> tuple[str, ...]:
+        """The names of the results of the measurements."""
+        return self.of.results
+
+    @property
+    def text(self) -> str:
+        """The derivation: what holds before every step."""
+        parts, over = [f"{self.of.name}   {self.status}"], "".join(self.of.missing)
+        titles = [f"{over} = 0", f"{over} + 1, if it is right for {over}"] if over else [""]
+        cases = self.of.cases
+        for i, (flow, derived) in enumerate(zip(self.of.definition.flows, self.derivations)):
+            for made, d, title in zip(cases, derived, titles):
+                text = proof_.shown(made, d, str(flow), title)
+                parts.append(textwrap.indent(text, "  "))
+            if found := self.against(i):
+                parts.append(f"  ✗ {found}")
+        if self.checks:
+            for k, title in enumerate(titles):
+                text = proof_.table(cases[k], [d[k] for d in self.checks])
+                parts.append(textwrap.indent(text + (f"\n(for {title})" if title else ""), "  "))
+        if self.certain:
+            parts.append(textwrap.indent(proof_.sure(cases[0], self.certain), "  "))
+        return "\n\n".join(parts)
+
+
+def _read(text: str, library: Mapping[str, Any]) -> Any:
+    """Reads programs and codes. The last one is returned, and it can use the others."""
+    known: dict[str, Any] = {**LIBRARY, **library}
+    own = set[str]()
+    found: Program | Code | None = None
+    for definition in parse(textwrap.dedent(text)):
+        if definition.name in own:
+            raise LanguageError(f"{definition.name} is there twice", definition.place)
+        found = Program(definition, known) if isinstance(definition, Def) else Code(definition)
+        known[definition.name] = found
+        own.add(definition.name)
+    return found
+
+
+def program(text: str, **library: Any) -> Program:
+    """Reads a program. If the text has several, the last one is returned, and it can use the others.
+
+    Args:
+        text: The program, see `scalerqec.logicalq._syntax`.
+        library: Other programs and codes that it can use, by name.
+    """
+    found = _read(text, library)
+    if not isinstance(found, Program):
+        raise TypeError(f"{found.title} is a code: code(...) reads codes")
+    return found
+
+
+def code(text: str, **library: Any) -> Any:
+    """Reads a code, or makes a code of a Python function.
+
+    .. code-block:: python
+
+        five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+
+        @code("⟦n², 1, n⟧, weight ≤ 4")
+        def Planar(n): ...
+    """
+    if text.strip().startswith(("⟦", "[")):
+        claimed = claims(text)
+        return lambda build: Code(build, claimed)
+    found = _read(text, library)
+    if not isinstance(found, Code):
+        raise TypeError(f"{found.title} is a program: program(...) reads programs")
+    return found

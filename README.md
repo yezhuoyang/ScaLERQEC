@@ -302,6 +302,7 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
 | use measurement results in the circuit, with `if` and `while` | [dynamic circuits](docs/dynamic.md) |
 | define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |
+| write a circuit together with a proof that it does what it has to do | [LogicalQ](docs/language.md) |
 | simulate leakage or T gates | [leakage and Clifford + T](docs/leakage.md) |
 | get P<sub>L</sub>(p) as a polynomial | [general noise](docs/general_noise_usage.md), [exact values for small circuits](docs/toolbox.md) |
 | look inside | [how it works](docs/how_it_works.md), [the engine](QEPG/engine/README.md), [the proofs](verified/README.md) |

@@ -38,6 +38,7 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 | 13. [Why does it fail?](basics/13_why_does_it_fail.ipynb) | the noise, the qubits and the patterns behind the failures, and honest comparisons | `diagnose`, `compare` | 1 min |
 | 14. [Ask your own agent](basics/14_ask_your_agent.ipynb) | a conversation with an AI agent that programs this notebook, and how to check what it says | `%%ask` | 2 min |
 | 15. [Circuits that decide](basics/15_dynamic_circuits.ipynb) | `if` and `while` on results: trying again, flags, a decoder in the loop, and why such a program fails | `@dynamic` | 1 min |
+| 16. [Programs with proofs](basics/16_programs_with_proofs.ipynb) | circuits that say what they have to do, and a proof that they do it | `program`, `code` | 1 min |
 
 **In a hurry?** Read chapter 2, then the one that names your problem.
 

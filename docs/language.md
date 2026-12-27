@@ -1,0 +1,448 @@
+# LogicalQ: programs with a proved specification
+
+Circuits for quantum error correction are long, and one wrong gate is hard to see. In LogicalQ every program says first what it has to do: this is its **specification**.
+ScaLERQEC finds the proof that the program does this, and [Lean 4](https://lean-lang.org) checks it. Only then does the program become a circuit. So people read a few lines, and an AI agent may write the rest.
+
+```python
+from scalerqec.logicalq import program
+
+teleport = program("""
+    def Teleport (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔
+      b ← |0⟩ ;
+      x ← M(X(a)·X(b)) ;
+      z ← M(Z(a)) ;
+      Z(b)^x ; X(b)^z ;
+      return b
+""")
+print(teleport.spec)
+print(teleport.proof.status)
+```
+
+```text
+Teleport (a : 𝒬) : (b : 𝒬)
+         ⊨ X(a) ↦ X(b)
+         , Z(a) ↦ Z(b)
+○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+```
+
+The last line is the status. ○ says that Lean has accepted the proof of exactly this text, and that your computer has only the record. If [Lean is on your computer](#with-and-without-lean), it checks the proof there, and you see ✓.
+
+Every sign can also be typed with a normal keyboard: `|->` for ↦, `|=` for ⊨, `:=` for ≔, `<-` for ←, `Qubit` for 𝒬. The [list](#the-syntax) is below.
+
+## Read a specification
+
+The specification stands between `⊨` and `≔`. It is a list of flows:
+
+| Flow | What it says, for every input and for all results on the way |
+|---|---|
+| `X(a) ↦ X(b)` | to measure X(b) after the program is the same as to measure X(a) before it |
+| `Z(a) ↦ (−1)^m·Z(b)` | the same, but the sign depends on the result m, which the program returns |
+| `1 ↦ Z(b)` | Z(b) is 1 at the end, whatever was there before |
+| `Z(a) ↦ (−1)^m` | m is the value that Z(a) had |
+
+If X and Z of every qubit are in the list, nothing is open. `review` says what the specification leaves open, and whether shots are discarded:
+
+```python
+print(teleport.review)
+```
+
+```text
+Teleport (a : 𝒬) : (b : 𝒬)
+         ⊨ X(a) ↦ X(b)
+         , Z(a) ↦ Z(b)
+○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+
+• X(a) ↦ X(b): at the end, X(b) has the value that X(a) had.
+• Z(a) ↦ Z(b): at the end, Z(b) has the value that Z(a) had.
+
+Nothing is open: the specification fixes what happens to every input.
+No shot is discarded.
+```
+
+A specification says nothing about shots that the program discards with `abort`. A program that discards every shot meets every specification, and then `review` and the status say so.
+
+## Build a program in Python
+
+The same program can be built step by step, as you know it from Stim:
+
+```python
+from scalerqec.logicalq import Program, X, Z
+
+t = Program("Teleport")
+a = t.input("a")
+b = t.zero("b")                        # b ← |0⟩
+x = t.measure(X(a) * X(b), name="x")   # without a name it is m1, m2, …
+z = t.measure(Z(a), name="z")
+t.z(b, when=x)                         # Z(b)^x
+t.x(b, when=z)
+t.returns(b)
+t.ensures(X(a) >> X(b), Z(a) >> Z(b))  # the specification
+print(t == teleport)
+print(t)
+```
+
+```text
+```
+
+`print` shows the text, and `program` reads it again. Both ways give the same tree, and the same proof. Every text has its method:
+
+| Python | Text |
+|---|---|
+| `t.input("a", 7)`, `t.input("a", Surface(3))` | `(a : 𝒬^7)`, `(a : Surface(3))` |
+| `t.zero("b")`, `t.one("b")`, `t.plus("b")`, `t.minus("b")` | `b ← \|0⟩`, … A name makes a new qubit; with a qubit, as in `t.zero(b)`, this one is prepared again |
+| `t.h(a)`, `t.cx(a, b)`, and so on for every gate | `H(a)`, `CX(a, b)` |
+| `t.h(a, when=x)` | `if x { H(a) }` |
+| `t.apply(X(a) * X(b), when=x)` | `(X(a)·X(b))^x` |
+| `with t.when(x ^ y):`, then `with t.otherwise():` | `if x ⊕ y { … } else { … }` |
+| `x & y`, `x \| y`, `~x`, `x == y`, `x != y` | `x ∧ y`, `x ∨ y`, `¬x`, `x = y`, `x ≠ y` |
+| `t.let("w", x ^ y)` | `w ← x ⊕ y` |
+| `b = t.call(teleport, a)` | `b ← Teleport(a)` |
+| `t.abort()` | `abort` |
+| `Xbar(a)`, `Zbar[1](a)`, `S[0](a)`, `Letters("XZZXI")(a)` | `X̄(a)`, `Z̄[1](a)`, `S[0](a)`, `XZZXI(a)` |
+| `(-1)**x * Z(b)`, `1 >> Z(b)` | `(−1)^x·Z(b)`, `1 ↦ Z(b)` |
+
+An operator, a type or a line of the specification can also be a text, such as `t.measure("X(a)·X(b)")`, and `t.append("Z(b)^x ; X(b)^z")` adds steps as text. `t["x"]` is what has the name x.
+After every change the proof is made again when it is needed. A mistake names the line of your Python file. There is no method for `for` and for recursion: a loop of Python writes the steps one by one, and what is proved for every number has to be a text.
+
+`scalerqec.logical.Program` is something else: it puts ready-made logical operations on blocks of codes together to a circuit with detectors, whose logical error rate is then measured. It has no specification, and nothing is proved about it.
+
+## See the proof
+
+The proof is a list of lines: what holds before every step. It is written from the end to the beginning.
+
+```python
+print(teleport.proof)
+```
+
+```text
+Teleport   ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+
+  X(a) ↦ X(b)
+  ────────────────────────────────────────
+  { X(a) }
+      b ← |0⟩
+  { X(a) }
+      x ← M(X(a)·X(b))    X(a)·X(b) = (−1)^x
+  { (−1)^x·X(b) }
+      z ← M(Z(a))         commutes
+  { (−1)^x·X(b) }
+      Z(b)^x              anticommutes with Z(b)
+  { X(b) }
+      X(b)^z              commutes
+  { X(b) }
+
+  Z(a) ↦ Z(b)
+  ────────────────────────────────────────
+  { Z(a) }
+      b ← |0⟩             b is new
+  { Z(a)·Z(b) }
+      x ← M(X(a)·X(b))    commutes
+  { Z(a)·Z(b) }
+      z ← M(Z(a))         Z(a) = (−1)^z
+  { (−1)^z·Z(b) }
+      Z(b)^x              commutes
+  { (−1)^z·Z(b) }
+      X(b)^z              anticommutes with X(b)
+  { Z(b) }
+```
+
+**What is printed is what Lean checks.** The lines `{ … }` are not a summary of a proof that is somewhere else. Lean gets exactly these lines, and checks each step. `teleport.proof.lean` is the text that Lean reads.
+
+A wrong program has no proof. The message names the step that cannot be right, and gives a counterexample: results for which the specification is not true. `RemoteCX` is a CX between two qubits that are far from each other. They share a Bell pair: `e` is near `a`, and `f` is near `b`.
+
+```python
+from scalerqec.logicalq import Unproved
+
+text = """
+    def RemoteCX (a b : 𝒬) : (a b : 𝒬)
+             ⊨ X(a) ↦ X(a)·X(b), Z(a) ↦ Z(a), X(b) ↦ X(b), Z(b) ↦ Z(a)·Z(b) ≔
+      e ← |0⟩ ; f ← |0⟩ ; H(e) ; CX(e, f) ;    -- the Bell pair
+      m ← M(Z(a)·Z(e)) ; X(f)^m ;
+      CX(f, b) ;
+      n ← M(X(f)) ; Z(a)^n ;
+      return a, b
+"""
+try:
+    program(text).compile()
+except Unproved as error:
+    print(error)
+```
+
+```text
+RemoteCX, in the line 'm ← M(Z(a)·Z(e))': measuring Z(a)·Z(e) destroys X(a)·X(f)
+```
+
+It is the proof of the first flow that breaks. At the end X(a)·X(b) is wanted, so after the measurement of Z(a)·Z(e) it has to be X(a)·X(f), and this measurement makes X(a)·X(f) random. The counterexample says what X(a) really becomes: there is a factor X(e) in it, so `e` is still entangled with `a`. It has to be measured, too, and `a` corrected:
+
+```python
+remote = program(text.replace("return", "k ← M(X(e)) ; Z(a)^k ; return"))
+print(remote.proof.status)
+```
+
+```text
+○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+```
+
+This is a real mistake, not one that was made for this page. It was in the first version of a program that was written to try LogicalQ. A table of zeros and ones does not show it, because the other three flows are right. On |0⟩ and |1⟩ the wrong program is a perfect CX.
+
+`compile(unproved=True)` gives the circuit of a program without a proof. Then it has a mark, `SPECIFICATION NOT PROVED`, which is printed above it.
+
+## Codes
+
+A stabilizer code has the same shape as a program. After ⊨ stands its specification, which is proved, and after ≔ stands the list of its checks.
+
+```python
+from scalerqec.logicalq import code
+
+five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ, weight ≤ 4 ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+print(five.review)
+```
+
+```text
+```
+
+This is what a specification can say:
+
+| Promise | Meaning |
+|---|---|
+| `⟦n, k⟧` | n qubits, k logical qubits, and n − k independent checks. This stands first |
+| `X̄ = …`, `Z̄ = …` | the logical operators, `⟨…, …⟩` for more than one. If they are not there, they are chosen for you, and the printed specification shows them |
+| `⟦n, k, d⟧` | the distance is d, not less and not more |
+| `⟦n, k, ≥ d⟧`, `⟦n, k, ≤ d⟧` | only one end of the distance |
+| `distance ≥ d` | the same as a promise of its own, also with ≤ and = |
+| `weight ≤ w` | every check is on at most w qubits |
+| `degree ≤ w` | every qubit is in at most w checks |
+| `CSS` | every check has only X or only Z |
+
+The proof has one line and one rule for each of them:
+
+```python
+print(five.proof)
+```
+
+```text
+```
+
+For the lower end of the distance there are two ways. A complete search looks at all errors up to half of the distance. For larger codes, d copies of every logical operator that have no qubit in common are enough: an error on fewer than d qubits misses one of them. The upper end needs only one operator.
+A promise that is wrong is refused, if possible with an error that shows it:
+
+```python
+print(code("code Four ⊨ ⟦4, 2, 3⟧ ≔ ⟨XXXX, ZZZZ⟩").proof.gap)
+```
+
+```text
+```
+
+For a large code, both ways can take too long. Then you can write what you believe, with `assume` before it. It is not proved, and this is printed with the code, with every program that uses the code, and with every circuit of such a program:
+
+```python
+from scalerqec import codes
+
+@code("⟦144, 12, ≤ 12⟧, weight ≤ 6, degree ≤ 6, CSS, assume distance ≥ 12")
+def Gross():
+    return codes.bicycle_code("[[144,12,12]]")
+
+print(Gross.spec)
+print(Gross.proof.status)
+```
+
+```text
+```
+
+Here a Python function gives the checks. They can also come as a dictionary, such as `{"S": ["XXXX", "ZZZZ"]}`. Without a function, a code is
+
+```python
+from scalerqec.logicalq import Code
+
+again = Code("Five", n=5, k=1, d=3, x="XXXXX", z="ZZZZZ", checks=["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"], weight=4)
+print(again == five)
+```
+
+```text
+```
+
+with `css=True`, `degree=4`, `d="≤ 12"` and `assume=["distance ≥ 12"]` for the other promises.
+
+A code can depend on numbers. `Surface`, `XZZX` and `Iceberg` are in the library: their promises are proved for every size.
+
+```python
+from scalerqec.logicalq import Surface
+
+print(Surface)
+print(Surface(3).spec)
+print(Surface(3).program)
+```
+
+```text
+```
+
+## Programs between codes
+
+A block of a code is an input like a qubit. The program may use that all its checks are 1. For every block that it returns, it is proved that the checks are 1 again.
+
+```python
+turn = program("def Turn (a : Five) : (a : Five) ⊨ X̄(a) ↦ Ȳ(a), Z̄(a) ↦ X̄(a) ≔ C_XYZ(a)", Five=five)
+print(turn.proof)
+
+hadamard = program("def Wrong (a : Five) : (a : Five) ⊨ X̄(a) ↦ Z̄(a), Z̄(a) ↦ X̄(a) ≔ H(a)", Five=five)
+print(hadamard.proof.gap)
+```
+
+```text
+Turn   ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+
+  X̄(a) ↦ Ȳ(a)
+  that is XXXXX(a) ↦ YYYYY(a)
+  ────────────────────────────────────────
+  { XXXXX(a) }
+      C_XYZ(a)
+  { YYYYY(a) }
+
+  Z̄(a) ↦ X̄(a)
+  that is ZZZZZ(a) ↦ XXXXX(a)
+  ────────────────────────────────────────
+  { ZZZZZ(a) }
+      C_XYZ(a)
+  { XXXXX(a) }
+
+  the checks of the result are 1
+  ────────────────────────────────────────
+  S[0](a)    comes from S[0](a)·S[2](a)·S[3](a)
+  S[1](a)    comes from S[0](a)·S[2](a)
+  S[2](a)    comes from S[1](a)·S[3](a)
+  S[3](a)    comes from S[0](a)·S[1](a)·S[3](a)
+the check S[0](a) of the result is not certain: it needs ZXXZI(a) = 1 at the beginning, and nothing says so
+```
+
+H on every qubit exchanges X̄ and Z̄ of this code. But it is no logical gate, because it leads out of the code. This is why the checks are always proved, without being asked for.
+
+Programs can use each other. They can have numbers as parameters, and each number gives a program with its own proof. Here `Repair` measures the checks of a repetition code and corrects one error:
+
+```python
+repair = program("""
+    code Bits ⊨ ⟦3, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
+
+    def Correct (a : 𝒬^3) : (a : Bits) ≔
+      s ← M(Z(a[0])·Z(a[1])) ; t ← M(Z(a[1])·Z(a[2])) ;
+      if s ∧ ¬t { X(a[0]) } ; if s ∧ t { X(a[1]) } ; if ¬s ∧ t { X(a[2]) }
+
+    def Repair (q : ℕ) (a : Bits) : (b : Bits) ⊨ X̄(a) ↦ X̄(b), Z̄(a) ↦ Z̄(b) ≔
+      X(a[q]) ; b ← Correct(a) ; return b
+""")
+for q in range(3):
+    print(repair(q=q).proof.status)
+print(repair(q=0).compile())
+```
+
+```text
+○ proof for q = 0 recorded (Lean 4.29.1, 2026-12-26), not checked here
+○ proof for q = 1 recorded (Lean 4.29.1, 2026-12-26), not checked here
+○ proof for q = 2 recorded (Lean 4.29.1, 2026-12-26), not checked here
+X 0
+correct_s = MPP Z0*Z1
+correct_t = MPP Z1*Z2
+IF correct_s & !correct_t {
+    X 0
+}
+IF correct_s & correct_t {
+    X 1
+}
+IF !correct_s & correct_t {
+    X 2
+}
+```
+
+A recursion over a number, `match n { 0 ⇒ … | n + 1 ⇒ … }`, has one proof for all numbers. So far this works for programs that call themselves in their last step, and that have no block of a code as input.
+
+## What a specification means
+
+This is what Lean proves about a program with the specification `A₁ ↦ B₁, A₂ ↦ B₂, …`. A course of events is one possible list of results `t`. In this course, the program does `K` to the state: the product of its gates, and of (1 + (−1)^t·P)/2 for every measurement of `P` with the result `t`. A shot that `abort` discards is no course of events.
+
+```text
+For every state ψ with S·ψ = ψ for all checks S of the blocks that go in,
+and for every course of events, with the results t and with K:
+
+    S·K·ψ = K·ψ              for all checks S of the blocks that come out
+    B(t)·K·ψ = K·A·ψ         for every line A ↦ B
+```
+
+So it is the same to measure `A` before, or `B(t)` afterwards. `B(t)` is the operator `B` for these results:
+
+| Text | Meaning |
+|---|---|
+| `X(a)`, `Y(a)`, `Z(a)` | the Pauli matrix on the qubit `a` |
+| `XZZXI(a)`, `XX(a, b)` | the product with one letter for every qubit |
+| `S[i](a)`, `X̄(a)`, `Z̄(a)` | the operator of the code, on the qubits of the block `a` |
+| `Ȳ(a)` | i·X̄(a)·Z̄(a) |
+| `P·Q`, `−P`, `1` | the product of the matrices, −1 times the matrix, the identity |
+| `(−1)^e` | −1 if `e` is true for these results, and 1 if not |
+| `¬`, `∧`, `∨`, `⊕`, `=`, `≠` | not, and, or, exclusive or, equal, not equal |
+
+Lean gets the specification part by part, as it is written. Nothing is simplified on the way: every simplification is a step of the proof. Then Lean prints it again, and the proof counts only if this is your text. The end of `teleport.proof.lean` is
+
+```lean
+theorem meets : program.Meets spec
+```
+
+and `Program.Meets` is the definition above. It stands in [`Spec.lean`](../verified/prob/LogicalQ/Spec.lean), one page that people have to read.
+
+## The syntax
+
+There are two layers. LogicalQ is the upper one. It is translated to the Clifford layer, which is Stim's language with names for results and with decisions.
+`logicalq.lark` in [`scalerqec/logicalq`](../src/scalerqec/logicalq/logicalq.lark) and `clifford.lark` in [`scalerqec/language`](../src/scalerqec/language/clifford.lark) are the complete grammars. Tests compare them with the parsers. This is the shape of LogicalQ:
+
+```text
+file    ::=  (code | program)+
+code    ::=  "code" name params "⊨" "⟦" expr "," expr ["," ["≥" | "≤"] expr] "⟧" ("," promise)* "≔" family
+promise ::=  "X̄" "=" family  |  "Z̄" "=" family  |  ["assume"] (("distance" | "weight" | "degree") ("≤" | "≥" | "=") expr | "CSS")
+family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
+program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
+params  ::=  ("(" name … ":" type "," … ")")*
+results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
+type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"]) ["^" expr]
+flow    ::=  expr "↦" expr
+step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr)
+          |  expr                                               a gate H(a), a correction X(b)^m, or a program
+          |  "if" expr "{" steps "}" ["else" ("{" steps "}" | "if" …)]
+          |  "for" range "{" steps "}"
+          |  "match" name "{" "0" "⇒" steps "|" name "+ 1" "⇒" steps "}"
+          |  "return" name "," …  |  "abort"  |  "skip"
+range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]
+expr    ::=  numbers with + − · / %, comparisons = ≠ ≤ ≥, bits with ∧ ∨ ⊕ ¬, Pauli operators with ·, powers with ^,
+             "∏" range "," expr, and "M(" expr ")", which measures a Pauli operator
+```
+
+| Sign | Keyboard | Sign | Keyboard | Sign | Keyboard |
+|---|---|---|---|---|---|
+| ↦ | `\|->` | 𝒬 | `Qubit` | ∧ | `and` |
+| ⊨ | `\|=` | 𝔹 | `Bit` | ∨ | `or` |
+| ≔ | `:=` | ℕ | `Nat` | ¬ | `not` |
+| ← | `<-` | X̄, Ȳ, Z̄ | `Xbar`, `Ybar`, `Zbar` | ⊕ | `xor` |
+| ⇒ | `=>` | ⟨ ⟩ | `< >` | ∏ | `prod` |
+| ⊗ | `(*)` | ⟦ ⟧ | `[[ ]]` | ∈ | `in` |
+| · | `*` | \|0⟩ | `\|0>` | ≤, ≥ | `<=`, `>=` |
+| − | `-` | \|−⟩ | `\|minus>` | ≠ | `!=` |
+
+## What is proved, and what you have to trust
+
+Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](../verified/prob/LogicalQ):
+
+- the rules for the six commands of which every program is made, from what these commands do to a state;
+- every gate is its usual matrix, up to a phase that nobody can see;
+- a program whose lines are all right meets its specification, for every input and every course of events;
+- every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
+
+To be trusted, because it is only tested:
+
+- **Python reads the text.** It makes a tree of it, writes the ranges out, and puts the numbers in the place of their names. Lean prints specification, promises, operators, circuit and names again from this tree, and compares them with `.spec` and with the circuit that you get. So look at what `print` shows, and not only at what you have typed.
+- **A family for every size.** The library has a family in Lean, and its text in LogicalQ. For each size that is used, Lean compares the operators of the two. For all sizes at once, nobody compares them.
+- **What Lean prints.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line, and also which qubits and bits have which name (`compile().inputs`, `.qubits` and `.bits`). How a line such as `x = MPP X0*Z1` is printed stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read. The tests run circuits with Stim on random states, and compare every line of the specification.
+- "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.
+- A proof is about circuits without noise. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
+
+## With and without Lean
+
+**With Lean.** If you run ScaLERQEC from a checkout, and have called `lake build LogicalQ` in `verified/prob`, Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. `proof.check()` asks Lean again, and believes no record.
+
+**Without Lean.** The package has records for the programs on this page and in the [tutorial](../tutorials/basics/16_programs_with_proofs.ipynb), for Surface(d) and XZZX(d) up to d = 9, and for Iceberg(m) up to m = 5. Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.
+For all other texts the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`.

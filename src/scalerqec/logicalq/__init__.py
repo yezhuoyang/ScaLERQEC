@@ -1,0 +1,95 @@
+"""LogicalQ: circuits with a specification, which is proved before the circuit is used.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import program
+
+    teleport = program('''
+        def Teleport (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔
+          b ← |0⟩ ;
+          x ← M(X(a)·X(b)) ;
+          z ← M(Z(a)) ;
+          Z(b)^x ; X(b)^z ;
+          return b
+    ''')
+
+The same can be built step by step, as you know it from Stim:
+
+.. code-block:: python
+
+    t = Program("Teleport")
+    a = t.input("a")
+    b = t.zero("b")
+    x = t.measure(X(a) * X(b), name="x")
+    z = t.measure(Z(a), name="z")
+    t.z(b, when=x)
+    t.x(b, when=z)
+    t.returns(b)
+    t.ensures(X(a) >> X(b), Z(a) >> Z(b))
+
+The specification stands after ⊨. ``P ↦ Q`` says: to measure Q after the program is the same as to measure
+P before it, for every input and for all results on the way. So the two flows above say that b is at the
+end what a was at the beginning.
+
+- ``teleport.spec`` is the specification, which people review. ``teleport.review`` says it in words, and
+  says what it leaves open.
+- ``teleport.program`` is the list of steps.
+- ``teleport.proof`` is the derivation: what holds before every step. Lean checks exactly these lines, and
+  ``teleport.proof.lean`` is the text that it reads.
+- ``teleport.compile()`` is the circuit, for `scalerqec.language.clifford`. A program whose specification
+  is not proved raises `Unproved`, which names the wrong step, and results for which the specification is not
+  true. ``compile(unproved=True)`` gives the circuit
+  in spite of this, with a mark that is printed above it.
+
+A stabilizer code is written in the same way: what stands after ⊨ is its specification, which is proved, and
+the program is the list of its checks.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import code
+
+    five = code("code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩")
+    rotate = program("def Rotate (a : Five) : (a : Five) ⊨ X̄(a) ↦ Ȳ(a), Z̄(a) ↦ X̄(a) ≔ C_XYZ(a)", Five=five)
+
+``five.review`` says what this means. Other promises are ``distance ≥ 12``, ``weight ≤ 4``, ``degree ≤ 4`` and
+``CSS``. With ``assume`` before it, a promise is not proved, and it is printed wherever the code is used. If X̄ and Z̄ are not in the text, it also says which operators were
+chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
+every block that it returns, it is proved that the checks are 1 again.
+
+`Surface`, `XZZX` and `Iceberg` are families of codes that every program can use, as in ``a : Surface(5)``.
+Their parameters are proved for every size.
+
+Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
+←, ``Qubit`` for 𝒬.
+"""
+
+from ..language.checked import Unproved
+from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
+from ._code import Code
+from ._code_proof import CodeProof
+from ._compiled import Compiled
+from ._program import Program, Proof, code, program
+from .library import XZZX, Iceberg, Surface
+
+__all__ = [
+    "XZZX",
+    "Code",
+    "CodeProof",
+    "Compiled",
+    "Iceberg",
+    "Letters",
+    "Program",
+    "Proof",
+    "S",
+    "Surface",
+    "Unproved",
+    "Value",
+    "X",
+    "Xbar",
+    "Y",
+    "Ybar",
+    "Z",
+    "Zbar",
+    "code",
+    "program",
+]

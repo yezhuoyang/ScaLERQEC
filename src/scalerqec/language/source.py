@@ -1,9 +1,13 @@
-"""Places in a text, and errors that name them."""
+"""Places in a text or in a Python file, and errors that name them."""
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import NamedTuple
+
+PACKAGE = str(Path(__file__).resolve().parents[1])
 
 
 class Place(NamedTuple):
@@ -12,12 +16,40 @@ class Place(NamedTuple):
     line: int = 0
     column: int = 0
 
+    def __str__(self) -> str:
+        return f"line {self.line}, column {self.column}" if self.line else ""
+
 
 NOWHERE = Place()
 
 
+class PythonPlace(Place):
+    """A line of a Python file, for a part that was built there."""
+
+    file: str
+
+    def __new__(cls, line: int, file: str) -> PythonPlace:
+        """The file is given without its folder."""
+        made = super().__new__(cls, line, 0)
+        made.file = file
+        return made
+
+    def __str__(self) -> str:
+        return f"{self.file}, line {self.line}"
+
+
+def here() -> Place:
+    """The line of Python outside of ScaLERQEC that is running now."""
+    frame = inspect.currentframe()
+    while frame and str(Path(frame.f_code.co_filename)).startswith(PACKAGE):
+        frame = frame.f_back
+    if frame is None:
+        return NOWHERE
+    return PythonPlace(frame.f_lineno, Path(frame.f_code.co_filename).name)
+
+
 class LanguageError(ValueError):
-    """Something in a text is wrong. The message begins with the line and the column.
+    """Something in a text is wrong. The message begins with the place.
 
     Attributes:
         place: Where it is.
@@ -25,8 +57,7 @@ class LanguageError(ValueError):
     """
 
     def __init__(self, reason: str, place: Place = NOWHERE) -> None:
-        where = f"line {place.line}, column {place.column}: " if place.line else ""
-        super().__init__(where + reason)
+        super().__init__(f"{place}: {reason}" if place.line else reason)
         self.place, self.reason = place, reason
 
 
