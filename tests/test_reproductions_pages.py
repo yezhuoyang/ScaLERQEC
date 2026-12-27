@@ -553,6 +553,13 @@ def test_the_counts_of_the_real_papers():
     comparisons, others = every.further
     assert every.others + comparisons == papers.OPEN
     assert sum(x.study.others > 0 for x in every.papers) + others == papers.OPEN_PAPERS
+    # the report and the README count the same numbers as the pages, also those that do not agree
+    numbers, count = sum(len(x.rows) for x in every.papers), len(every.papers)
+    folder = Path(papers.__file__).parent.parent
+    report = (folder / "docs/reproductions.md").read_text(encoding="utf-8")
+    assert f"measures {numbers} published numbers from {count} papers again" in report
+    readme = (folder / "README.md").read_text(encoding="utf-8")
+    assert f"[{numbers:,} numbers from {count} papers]" in readme
 
 
 def test_every_paper_has_its_file(many, tmp_path, monkeypatch):

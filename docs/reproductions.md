@@ -1,6 +1,6 @@
 # Published results, measured again
 
-ScaLERQEC measures 1698 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
+ScaLERQEC measures 1825 published numbers from 50 papers again. (For one of the papers, 2505.23567, another group has
 published the numbers.) Every paper has one script in [reproductions/](../reproductions). It builds the circuits, noise models
 and decoders with the public interface, so it also is an example of how to write them. The published numbers and where they are
 from are in [reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in
@@ -22,7 +22,7 @@ run for it. `python reproductions/papers.py --show` opens the same pages from he
 * **too weak**: the average ratio is not known to 10 % or better, so the numbers cannot tell.
 * **not reproduced**: everything else.
 
-The table has only results of the first two kinds. In 10 of 106 rows with the verdict "reproduced", 1
+The table has only results of the first two kinds, with 1698 of the numbers. In 10 of 106 rows with the verdict "reproduced", 1
 is outside the 95 % interval of the ratio. Chance alone would lead to about 5. So some of our circuits or settings
 probably differ a little from those of the papers, although no single row proves it.
 

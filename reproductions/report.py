@@ -17,7 +17,7 @@ OPEN, OPEN_PAPERS, SPREAD = 61, 35, (25, 23, 13)
 
 HEAD = f"""# Published results, measured again
 
-ScaLERQEC measures {{points}} published numbers from {{papers}} papers again. (For one of the papers, 2505.23567, another group has
+ScaLERQEC measures {{every}} published numbers from {{papers}} papers again. (For one of the papers, 2505.23567, another group has
 published the numbers.) Every paper has one script in [reproductions/](../reproductions). It builds the circuits, noise models
 and decoders with the public interface, so it also is an example of how to write them. The published numbers and where they are
 from are in [reproductions/published/](../reproductions/published), and what ScaLERQEC finds is in
@@ -39,7 +39,7 @@ run for it. `python reproductions/papers.py --show` opens the same pages from he
 * **too weak**: the average ratio is not known to {100 * (SHARP - 1):.0f} % or better, so the numbers cannot tell.
 * **not reproduced**: everything else.
 
-The table has only results of the first two kinds. {{outside}}
+The table has only results of the first two kinds, with {{points}} of the numbers. {{outside}}
 
 **Not everything agrees.** In {{open}} other comparisons (single curves or tables), from {{open_papers}} papers, ScaLERQEC and the paper do not
 agree so far. The average ratio is less than 10 % off in {{near}} of them (there the errors are small enough to see it, or single
@@ -85,13 +85,14 @@ def page(studies: dict[str, Study]) -> str:
     from run import verdict
 
     rows, notes, refuted = [], [], []
-    points = papers = plain = outside = others = partly = 0
+    points = every = papers = plain = outside = others = partly = 0
     for paper, study in studies.items():
         measured = [(item, *verdict(study, item)) for item in study.items]
         measured = [(item, result, pairs) for item, result, pairs in measured if pairs]
         if not measured:
             continue
         papers += 1
+        every += sum(len(pairs) for _, _, pairs in measured)
         if bad := [result.ratio for item, result, _ in measured if not item.agrees]:
             refuted.append((study, bad))
         missing = study.others + len(bad)
@@ -143,7 +144,13 @@ def page(studies: dict[str, Study]) -> str:
         "probably differ a little from those of the papers, although no single row proves it."
     )
     head = HEAD.format(
-        points=points, papers=papers, outside=text, others=others, partly=partly, **counts(refuted)
+        points=points,
+        every=every,
+        papers=papers,
+        outside=text,
+        others=others,
+        partly=partly,
+        **counts(refuted),
     )
     return head + "\n".join([*table, "## Notes", "", *notes])
 
