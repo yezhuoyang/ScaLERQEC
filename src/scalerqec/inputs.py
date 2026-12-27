@@ -308,7 +308,7 @@ def _read(source: Any) -> stim.Circuit | stim.DetectorErrorModel | str:
 
 def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[stim.Circuit, str]:
     """The circuit with the noise that was asked for, exactly once, and a description of it."""
-    from .QEC.noisemodel import SIDNoiseModel
+    from .QEC.noisemodel import SIDNoiseModel, said
 
     ideal = circuit.without_noise()
     if noise is None and p is None:
@@ -328,11 +328,8 @@ def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[sti
             "noise must be a noise model, such as SI1000NoiseModel(0.001), not "
             f"{getattr(noise, '__name__', type(noise).__name__)}"
         )
-    # an object of the user may have none
-    strength = f", p = {noise.error_rate:g}" if hasattr(noise, "error_rate") else ""
     instead = "" if ideal == circuit else ", INSTEAD of the noise in the circuit"
-    said = getattr(noise, "said", type(noise).__name__ + strength)
-    return noise.apply(ideal), said + instead
+    return noise.apply(ideal), said(noise) + instead
 
 
 def _duration(seconds: float) -> str:

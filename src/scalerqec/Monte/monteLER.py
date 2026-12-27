@@ -32,7 +32,7 @@ import stim
 from scipy.special import betaincinv
 
 from ..decoding import Decoder
-from ..QEC.noisemodel import NoiseModel, SIDNoiseModel
+from ..QEC.noisemodel import NoiseModel, SIDNoiseModel, said
 from ..QEC.qeccircuit import StabCode
 from ..rare.estimate import Z95, Estimate, binomial_interval
 from ..rare.experiment import Experiment
@@ -200,7 +200,7 @@ class MonteLERcalc:
         qeccirc.construct_circuit()
         assert qeccirc.stimcirc is not None
         noisy = noise_model.apply(qeccirc.stimcirc.without_noise())
-        noise = noise_model.said
+        noise = said(noise_model)
         return self._sample(noisy, noise, self._budget(None), repeat, self._time_budget)
 
     def calculate_LER_with_time_budget(

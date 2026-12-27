@@ -33,7 +33,7 @@ elab "numbered_shorts" : tactic => do
   let goal ← getMainGoal
   let type ← instantiateMVars (← goal.getType)
   let found ← unsafe evalExpr (List Short) (← mkAppM ``List #[mkConst ``Short]) (mkApp2 (mkConst ``Model.shorts) (type.getArg! 0) (type.getArg! 1))
-  replaceMainGoal (← goal.apply (← mkAppOptM ``Model.short_right #[none, none, some (toExpr found)]))
+  replaceMainGoal (← goal.apply (← mkAppOptM ``Model.short_right #[some (type.getArg! 0), some (type.getArg! 1), some (toExpr found)]))
 
 theorem root_le {a : ℝ} (h : 0 ≤ a) : √a ≤ (1 + a) / 2 := by nlinarith [sq_nonneg (√a - 1), Real.sq_sqrt h]
 

@@ -80,6 +80,13 @@ def _model(text: str) -> Noise:
     return Noise.of(reader.noise(reader.all[0].place))
 
 
+def said(noise: Any) -> str:
+    """How results name a noise model, also one of the user: that only needs a method ``apply``."""
+    rate = getattr(noise, "error_rate", None)
+    name = type(noise).__name__ + ("" if rate is None else f", p = {rate:g}")
+    return getattr(noise, "said", name)
+
+
 class _Model:
     """A name for a written noise model."""
 
