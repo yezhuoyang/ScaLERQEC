@@ -1,9 +1,9 @@
 # The sampling engine (`scalerqec._engine`)
 
 This folder turns a noisy circuit in Stim's language into detector and observable flips, and it has a
-[decoder](#the-bposd-decoder) for quantum LDPC codes. It has no dependencies besides pybind11. Python users reach it
-through `scalerqec.sampling` (`FaultModel`, `CompiledDetectorSampler`), `scalerqec.rare`, `scalerqec.leakage` and
-`scalerqec.bp_osd`.
+[decoder](#the-bposd-decoder) for quantum LDPC codes, and [matching](#matching-that-a-proved-program-checks) with a proof of
+each answer. It has no dependencies besides pybind11. Python users reach it through `scalerqec.sampling` (`FaultModel`,
+`CompiledDetectorSampler`), `scalerqec.rare`, `scalerqec.leakage`, `scalerqec.bp_osd` and `scalerqec.certified`.
 
 ## The idea
 
@@ -194,6 +194,22 @@ flips, so a piece can be prepared without a shot, and used by all shots that com
 * For a decoder, shots can keep their path and all their results. They are handed over in groups with the same path.
 
 Every shot has a random stream of its own, so it depends on the seed and its number, and not on what was known before.
+
+## Matching that a proved program checks
+
+`decoder="certified"` consists of three classes. Only the last one matters for the theorem.
+
+* `matching.*` is a blossom algorithm that works on the graph itself. One detector after another grows a region, until it meets
+  the boundary or a region that can be matched. The regions become the *hills* that prove the minimum weight.
+* `checked.*` writes the graph, the syndrome and the proposal into a memory, in the layout of `image` in
+  [`Certified.lean`](../../src/scalerqec/written/lean/DecoderProof/Certified.lean), and lets the program judge.
+* `riscv.*` executes the program: 208 instructions for the processor RV32IM. They are compiled from the text in
+  `src/scalerqec/written/matching.decoder`, and it is proved that the compiler in Lean makes the same ones. They are decoded
+  once, before the first shot.
+
+The tests compare the memory, the processor and the end of the program with what Lean computes from the definitions
+(`tests/test_decoders/test_certified.py`). [docs/decoders.md](../../docs/decoders.md) says what is proved and what is only
+tested.
 
 ## What is exact, and what is not
 

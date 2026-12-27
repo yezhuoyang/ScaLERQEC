@@ -187,6 +187,10 @@ likely as those of `DEPOLARIZE1(0.9)`, and says so.
 proofs are in [`prob/LogicalQ`](prob/LogicalQ), and [LogicalQ.lean](prob/LogicalQ.lean) says which files people have to read. `python verified/prob/records.py` asks Lean about the programs of the documentation, and keeps its answers for people who
 do not have Lean.
 
+[Decoders](../docs/decoders.md) have a specification, too. Their library, `DecoderProof`, comes with the Python package, in
+[`src/scalerqec/written/lean`](../src/scalerqec/written/lean). It needs nothing but Lean. `python verified/decoders/records.py` asks Lean about our decoders and keeps
+its answers, in the same way.
+
 ## Check the proofs
 
 Install [Lean](https://lean-lang.org/install); it fetches the right version by itself.
@@ -201,8 +205,11 @@ Install [Lean](https://lean-lang.org/install); it fetches the right version by i
     lake exe cache get              # Mathlib, compiled: 7 GB on the disk
     lake build                      # probabilities: some minutes, 3 GB of memory
 
-    cd ../..
-    python -m pytest tests/test_engine     # with the package installed
+    cd ../../src/scalerqec/written/lean
+    lake build                      # decoders: about eight minutes
+
+    cd ../../../..
+    python -m pytest tests/test_engine tests/test_decoders     # with the package installed
 
 `lake build` prints the axioms of all main theorems, and ends with an error if one proof is wrong. With Lean and the built projects,
 the tests also run the checker, and let Lean evaluate the functions in the theorems. The job "Lean proofs" in

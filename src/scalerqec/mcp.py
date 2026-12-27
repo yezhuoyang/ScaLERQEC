@@ -230,7 +230,7 @@ Strength = Annotated[
     float | None, Field(gt=0, lt=1, description="The strength p of the noise model, such as 0.001.")
 ]
 DecoderName = Annotated[
-    Literal["pymatching", "correlated", "bposd", "separate_xz"] | None,
+    Literal["pymatching", "correlated", "bposd", "separate_xz", "certified"] | None,
     Field(description="Default: matching if it suits the circuit, else BP+OSD."),
 ]
 Selection = Annotated[

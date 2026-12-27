@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[ldpc,qiskit,mcp,notebook]" nbclient lark pytest pytest-cov pytest-xdist
+      - run: python -m pip install ".[ldpc,qiskit,search,mcp,notebook]" nbclient lark pytest pytest-cov pytest-xdist
       - name: Install Clifft, an independent simulator, for the tests that compare with it
         if: matrix.python != '3.10'  # Clifft needs Python 3.12
         shell: bash  # there are no wheels for some platforms; then these tests are skipped
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install ".[ldpc,qiskit,mcp,notebook]" nbclient pytest pytest-xdist
+      - run: python -m pip install ".[ldpc,qiskit,search,mcp,notebook]" nbclient pytest pytest-xdist
       - run: python -m pytest tests -n auto -m examples --durations=20
   notebook:
     name: An agent in JupyterLab (${{ matrix.os }}, ${{ matrix.jupyterlab }})
@@ -135,9 +135,18 @@ jobs:
         run: |
           lake exe cache get
           lake build 2>&1 | tee build.log
+      - name: Prove what the decoders promise
+        working-directory: src/scalerqec/written/lean
+        run: lake build 2>&1 | tee build.log
       - name: Refuse gaps and extra axioms
-        run: "! grep -E 'sorry|ofReduceBool|trustCompiler' verified/core/build.log verified/prob/build.log"
+        run: "! grep -E 'sorry|ofReduceBool|trustCompiler' verified/core/build.log verified/prob/build.log src/scalerqec/written/lean/build.log"
       - name: Check the C++ compiler with the verified checker, and the compiled kernels with the Lean model
         run: |
           python -m pip install . pytest
           python -m pytest tests/test_engine/test_certificate.py tests/test_engine/test_kernels.py tests/test_engine/test_pattern.py
+      - name: Check the decoders, their texts and their machine code with Lean
+        env:
+          SCALERQEC_LEAN: ${{ github.workspace }}/src/scalerqec/written/lean
+        run: |
+          python -m pip install ".[search]"
+          python -m pytest tests/test_decoders

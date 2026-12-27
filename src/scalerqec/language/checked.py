@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import textwrap
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import Any, Protocol, TypeVar
 
 from .expressions import Typed
@@ -224,8 +225,7 @@ class Checked(Shown, ABC):
 
         Use this if other people, or their programs, can write into the folder with the records.
         """
-        if not self.gap:
-            self._answer = self.library.ask(self.lean, self.theorems, again=True) or self._answer
+        check_all([self], again=True)
         return self.status
 
     @property
@@ -301,6 +301,22 @@ class Checked(Shown, ABC):
             f"proof{self._numbers} checked by {how} (recorded {self.answer.day}), and {every} checked "
             "again here by Python"
         )
+
+
+def check_all(proofs: Iterable[Checked], *, again: bool = False) -> None:
+    """Asks Lean about several proofs together. This is faster than one after the other, because Lean loads the rules once.
+
+    It changes no status: each proof has the answer that it would have alone. With `again`, it does not read the records of
+    earlier answers, like `Checked.check`.
+    """
+    groups: dict[Library, list[Checked]] = {}
+    for proof in proofs:
+        if not proof.gap and (again or proof._answer is None):
+            groups.setdefault(proof.library, []).append(proof)
+    for library, group in groups.items():
+        answers = library.ask_all([(p.lean, p.theorems) for p in group], again=again)
+        for proof, answer in zip(group, answers, strict=True):
+            proof._answer = answer or proof._answer
 
 
 class Goal(Shown):
@@ -380,4 +396,14 @@ class Given(Checked):
         return f"{self.status}\n\n{self.given}"
 
 
-__all__ = ["Checked", "Given", "Goal", "Numbered", "Unproved", "Written", "brief", "listed"]
+__all__ = [
+    "Checked",
+    "Given",
+    "Goal",
+    "Numbered",
+    "Unproved",
+    "Written",
+    "brief",
+    "check_all",
+    "listed",
+]

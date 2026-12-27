@@ -23,5 +23,9 @@ recursive-include verified *.lean *.toml *.json *.py *.md lean-toolchain
 prune verified/core/.lake
 prune verified/prob/.lake
 
+# The logic of DecoderIR in Lean, which is part of the package
+recursive-include src/scalerqec/written *.lean *.toml *.json *.decoder lean-toolchain
+prune src/scalerqec/written/lean/.lake
+
 # Bundled Stim circuit programs
 recursive-include stimprograms *

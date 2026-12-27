@@ -23,13 +23,14 @@ discard shots: magic state cultivation, distillation, codes that only detect err
 from __future__ import annotations
 
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from functools import cached_property
 
 import numpy as np
 
 from .. import _engine
+from .estimate import doubts
 from .experiment import Experiment
 from .orders import plan
 from .sectors import suits
@@ -300,7 +301,8 @@ class Elimination:
         # a matching decoder refuses some of the others
         possible = np.flatnonzero(self._patterns(1.0).reshape(-1, 2**d).any(axis=0))
         predicted, passes = np.zeros((2**d, observables), bool), np.zeros(2**d, bool)
-        asked = []
+        silent = np.zeros(2**d, bool)  # where the decoder has no answer
+        asked, self._marks = [], Counter[str]()
         for block in self._clock.blocks(possible, 2**14):
             bits = np.zeros((len(block), detectors), np.uint8)
             bits[:, self._decoded] = (
@@ -311,6 +313,8 @@ class Elimination:
             )
             asked.append(self._ask(bits[passing]))
             predicted[block[passing]] = self._flips(asked[-1][1])
+            silent[block[passing]] = experiment.decoder.silent(asked[-1][0])
+            self._marks.update(experiment.decoder.marks(asked[-1][0]))
         if asked:  # a detector that always fires can discard every shot
             # for a few patterns, a few questions are enough
             doubt = self._doubt * min(1, self.patterns / 1000)
@@ -323,7 +327,21 @@ class Elimination:
         )
         checked = np.isin(stay, checks)
         kept = passes & ~wrong[:, :, checked].any(axis=2)
-        return (kept & wrong[:, :, ~checked].any(axis=2)).reshape(-1), kept.reshape(-1)
+        lost = wrong[:, :, ~checked].any(axis=2) | silent
+        self._silent, self._possible = silent, len(possible)
+        return (kept & lost).reshape(-1), kept.reshape(-1)
+
+    def warnings(self) -> tuple[str, ...]:
+        """For how many syndromes the decoder has no answer or breaks a promise, if there are any."""
+        _, kept = self._verdicts
+        p = 0.0
+        if self._silent.any():
+            none = kept & np.tile(self._silent, len(kept) // len(self._silent))
+            p = float(self._patterns(1.0)[none].sum()) / self.acceptance()
+        which = f"of the {self._possible:,} syndromes that can occur"
+        return doubts(
+            self._experiment.decoder, self._marks, which, f"probability {p:.2g} at noise scale 1"
+        )
 
     def _both(self, scale: float) -> tuple[float, float]:
         if scale not in self._results:
