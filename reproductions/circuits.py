@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from compare import Item, Study, call, decoder_of, script_of
 
 T_GATES = re.compile(r"\bT(?=_DAG\b|\b)")
+Counted = stim.Circuit | stim.DetectorErrorModel | str
 KEYS = "qubits", "detectors", "observables", "errors", "hash"
 
 
@@ -58,12 +59,29 @@ def errors_of(model: stim.DetectorErrorModel) -> dict[tuple[str, ...], float]:
     return {key: p for key, p in found.items() if key and p}
 
 
-def fingerprint(experiment: stim.Circuit | stim.DetectorErrorModel) -> dict[str, Any]:
+def fingerprint(experiment: Counted) -> dict[str, Any]:
     """The number of qubits, detectors, observables and errors, and a hash of all errors.
 
     The hash has the detectors and observables that every error flips, and its probability. The logarithms of the probabilities are
     rounded to a millionth, so it does not depend on the last digits, which are not the same on all computers.
+
+    A text is a circuit with T gates. Stim does not know them and cannot find its errors. So the hash is that of the text, and the
+    number of errors is that of the places where one can happen.
     """
+    if isinstance(experiment, str):
+        lines = [line.split("#")[0].strip() for line in experiment.splitlines()]
+        circuit = stim.Circuit(T_GATES.sub("S", "\n".join(lines)))
+        return {
+            "qubits": circuit.num_qubits,
+            "detectors": circuit.num_detectors,
+            "observables": circuit.num_observables,
+            "errors": sum(
+                len(op.target_groups())
+                for op in circuit.flattened()
+                if stim.gate_data(op.name).is_noisy_gate
+            ),
+            "hash": hashlib.sha256("\n".join(filter(None, lines)).encode()).hexdigest()[:16],
+        }
     if isinstance(experiment, stim.Circuit):
         model = _model(experiment)
         qubits = {"qubits": experiment.num_qubits}
@@ -87,14 +105,8 @@ def _model(circuit: stim.Circuit) -> stim.DetectorErrorModel:
         return circuit.detector_error_model(approximate_disjoint_errors=True)
 
 
-Counted = stim.Circuit | stim.DetectorErrorModel
-
-
 def circuits_of(item: Item, known: dict[str, Any]) -> list[Counted]:
-    """The noisy circuits of a point. There are none if the script finds its number without one, or with a dynamic program.
-
-    Stim has no T gates. A circuit with T gates is a text, and here it has S gates in their places.
-    """
+    """The noisy circuits of a point. There are none if the script finds its number without one, or with a dynamic program."""
     if item.build is not None:
         made = item.circuit(known)
     elif item.counted is not None:
@@ -103,8 +115,7 @@ def circuits_of(item: Item, known: dict[str, Any]) -> list[Counted]:
         return []
     some = list(made) if isinstance(made, (list, tuple)) else [made]
     some = [x.circuit() if hasattr(x, "circuit") else x for x in some]
-    some = [stim.Circuit(T_GATES.sub("S", x)) if isinstance(x, str) else x for x in some]
-    return [x for x in some if isinstance(x, (stim.Circuit, stim.DetectorErrorModel))]
+    return [x for x in some if isinstance(x, Counted)]
 
 
 def fingerprints(item: Item, known: dict[str, Any]) -> dict[str, Any]:
@@ -123,7 +134,7 @@ def own_decoder(item: Item, known: dict[str, Any], circuit: Counted) -> Any:
     if isinstance(made, type):
         if not _of_a_script(made):
             return None
-        return of(circuit if isinstance(circuit, stim.DetectorErrorModel) else _model(circuit))
+        return of(_model(circuit) if isinstance(circuit, stim.Circuit) else circuit)
     return of if isinstance(of, Matching) or _of_a_script(type(of)) else None
 
 
