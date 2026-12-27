@@ -12,13 +12,10 @@ VIEWS.claims = (DATA, root) => {
 
   function header() {
     const refuted = rows.filter((r) => r.word === "REFUTED"), names = refuted.slice(0, 2).map((r) => `${full(r)}${r.marks[0] ? `: ${plain(r.marks[0].y)} times the published number` : ""}`);
-    /* What is said first: the sharper test, or the numbers if the paper is written as claims */
-    const each = { title: "Published numbers that are CONFIRMED", value: `${count("CONFIRMED")} of ${rows.length}`, note: "each alone, within the errors of both" };
-    const whole = { title: `${DATA.first === "numbers" ? "Kinds of numbers" : "Curves and tables"} that are CONFIRMED`, value: `${DATA.averages.filter((v) => v.word === "CONFIRMED").length} of ${DATA.averages.length}`, note: "all numbers of each together, which is the sharper test" };
-    const [lead, next] = DATA.first === "numbers" ? [each, whole] : [whole, each];
+    const good = DATA.averages.filter((v) => v.word === "CONFIRMED").length;
     return [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(`${DATA.paper}, measured again`, `${DATA.paper}.json`, () => draw()), h("h2", { style: "margin-top:14px", text: DATA.title }), h("div", { class: "facts", text: `${DATA.authors}, ${DATA.journal}` }),
-      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: lead.title }), h("div", { class: "big", text: lead.value }), h("div", { class: "soft", text: DATA.measured })),
-        h("div", { class: "tiles" }, DATA.averages.length ? tile([icon("CONFIRMED"), next.title], next.value, next.note) : null,
+      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: `${/curve/.test(DATA.wholes) ? "Curves and tables" : "Kinds of numbers"} that are CONFIRMED, each as a whole` }), h("div", { class: "big", text: `${good} of ${DATA.averages.length}` }), h("div", { class: "soft", text: DATA.measured })),
+        h("div", { class: "tiles" }, tile([icon("CONFIRMED"), "Single numbers, CONFIRMED"], `${count("CONFIRMED")} of ${rows.length}`, "each alone, within the errors of both"),
           tile([icon("REFUTED"), "REFUTED"], String(count("REFUTED")), names.length ? names.join("; ") + (refuted.length > 2 ? ", and more" : "") : "no number differs by more than both errors explain"),
           tile([icon("OPEN"), "OPEN"], String(count("OPEN")), count("OPEN") ? "no contradiction: more shots are needed, or a smaller error in the paper" : "every number has its word"),
           DATA.choices.some((c) => c.looked) ? tile([icon("CONFIRMED"), "CONFIRMED *"], String(marked), `would be REFUTED if we had chosen another way${DATA.choices.some((c) => c.looked && !c.measured) ? "; not every other way is measured yet" : ""}`) : null)),
@@ -28,7 +25,7 @@ VIEWS.claims = (DATA, root) => {
   /* All numbers of a kind together */
   function together() {
     if (!DATA.averages.length) return null;
-    const list = DATA.averages.map((v) => { const mine = kinds.find((k) => k.what === v.what).rows; return { name: v.what, base: "the published number", word: v.word, note: `${v.word}${v.within}, ${plural(v.count, "number")}`, middle: v.chance === null ? { y: v.ratio, low: v.ratio, high: v.ratio } : { ...v, y: v.ratio }, points: mine.flatMap((r) => r.marks.map((m) => ({ y: m.y, word: r.word, name: full(r) }))) }; });
+    const list = DATA.averages.map((v) => { const mine = kinds.find((k) => k.what === v.what).rows; return { name: v.what, base: "the published number", word: v.word, note: v.says, middle: v.chance === null ? { y: v.ratio, low: v.ratio, high: v.ratio } : { ...v, y: v.ratio }, points: mine.flatMap((r) => r.marks.map((m) => ({ y: m.y, word: r.word, name: full(r) }))) }; });
     const all = list.flatMap((x) => [x.middle.low, x.middle.high, ...x.points.map((p) => p.y)]);
     return [h("h2", { text: "All numbers together" }), h("p", { class: "lead", text: "Ours divided by the published number. Small differences that all have the same sign are seen only here, so this is the sharper test. The word is for all numbers of a line together." }),
       h("div", { class: "card" }, strips(list, axis(all, all), "Ours divided by the published number, for all numbers"), key([...strokes(WORDS.filter(count)).map(([mark, w], i) => [mark, i ? w : `one number, ${w}`]), ["var(--ink)", "the average, with its 95 % interval if the paper gives errors", true]].filter(Boolean)), h("div", { style: "margin-top:16px" }, [...DATA.together, DATA.differs].filter(Boolean).map((text) => h("p", { style: "margin-top:8px;max-width:110ch", text }))))];
@@ -130,7 +127,7 @@ VIEWS.claims = (DATA, root) => {
   const measured = () => [h("h2", { text: "How it was measured" }), h("div", { class: "card" }, [DATA.errors, ...Object.entries(DATA.sources).map(([name, text]) => `${name}: ${text}`), ...DATA.notes].map((text) => h("p", { style: "margin-bottom:10px", text })),
     table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))])))];
 
-  document.title = `${DATA.paper}: ${DATA.counts}`;
+  document.title = `${DATA.paper}: ${DATA.wholes}`;
   const draw = parts(root, { header, together, numbers, choices, told, measured });
   draw();
   return draw;

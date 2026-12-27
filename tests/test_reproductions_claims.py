@@ -97,7 +97,7 @@ def test_the_page_of_a_paper(paper):
     lines = str(paper.page).splitlines()
     assert lines[0] == "1234.56789  Coins"
     # what limits the words stands at the top
-    assert lines[3] == "4 published numbers: 2 CONFIRMED (1 with *), 1 REFUTED, 1 OPEN"
+    assert lines[4] == "4 published numbers: 2 CONFIRMED (1 with *), 1 REFUTED, 1 OPEN"
     assert (
         "The paper leaves 3 things open. 2 of them were chosen after a look at its numbers, see the end. The words hold for "
         "these choices. The coins depend on both, the codes on 1 of them. * With another choice it would be REFUTED."
@@ -112,9 +112,9 @@ def test_the_page_of_a_paper(paper):
     assert ["p = 1/10", "0.1 ± 0.001", "= 0.100", "CONFIRMED *"] in rows
     assert ["p = 1/5", "0.3 ± 0.001", "= 0.200", "REFUTED"] in rows
     assert ["p = 1/20", "0.05 ± 0.01", "= 0.0500", "CONFIRMED"] in rows
-    # all numbers of a kind together
-    assert lines[4] == "1 kind of numbers, each as a whole: 0 CONFIRMED, 1 REFUTED, 0 OPEN"
-    assert "ℙ[fail], all 3 numbers: REFUTED. Ours / published is 0." in page
+    # all numbers of a kind together: one that is REFUTED is enough, and the page says how many are
+    assert lines[3] == "1 kind of numbers, each as a whole: 0 CONFIRMED, 1 REFUTED, 0 OPEN"
+    assert "ℙ[fail]: REFUTED, 1 of 3 numbers. Ours / published is 0." in page
     assert "Without what is REFUTED, it is 1.000 (0.990 to 1.010) on average" in page
     assert "The second number is wrong." in lines
     assert (

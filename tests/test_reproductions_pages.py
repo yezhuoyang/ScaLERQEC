@@ -250,15 +250,15 @@ def many(study, folder):
     never = study_of(
         folder, [(Item("Rare", build=memory), NEVER, "Text", near(NEVER))], "quant-ph.1"
     )
-    tested = Study("2401.00001", "Tests", "B. Nobody", "J", [], others=1)
+    tested = Study("2401.00001", "Tests", "B. Nobody", "J", [], others=1)  # it is among the claims
     text = "test M |= P[fail] = 0.01 +- 1% by paper [A] := memory(surface_code(3), 3) | SD6(1/100) | pymatching"
-    return papers.Papers([Paper(study), Paper(never), Paper(tested, [test(text)])])
+    return papers.Papers([Paper(study), Paper(never), Paper(tested, [test(text)], others=0)])
 
 
 def test_the_page_of_all_papers(many):
     page = " ".join(str(many).split())
     assert "3 papers. 2 curves and tables, each as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN." in page
-    assert "Not here: 2 other curves and tables of these papers do not agree" in page
+    assert "Not here: 2 other curves and tables of 1 of these papers do not agree" in page
     assert "1 of the 3 papers leave something open" in page
     assert (
         f"{NAME} Coins. A. Nobody, Journal of Examples 14 numbers: 13 CONFIRMED, 1 REFUTED, 0 OPEN"
@@ -267,11 +267,24 @@ def test_the_page_of_all_papers(many):
     data = json.loads(many.to_json())
     assert [x["others"] for x in data["papers"]] == [2, 0, 0] and data["others"] == 2
     assert data["papers"][0]["words"] == {CONFIRMED: 13, REFUTED: 1}
-    # with all papers, those count that have no page, and not those that are among the claims
+    assert "further papers" not in page
+    # with all papers, those count that have no page, and the sum is what the report says
     every = papers.Papers(many.papers, all=True)
-    assert every.others == papers.OTHERS - 1
-    text = " ".join(every.limits)
-    assert f"from {papers.OPEN_PAPERS - 1} papers," in text and "with the 1 that is here" in text
+    assert every.others == 2 and every.further == (papers.OTHERS - 3, papers.OPEN_PAPERS - 2)
+    assert (
+        f"{papers.OPEN_PAPERS - 2} further papers have no page, because nothing of them agrees so far, in {papers.OTHERS - 3} "
+        "comparisons. With the 2 above and 1 that is here as REFUTED, these are "
+        f"{papers.OTHERS} comparisons from {papers.OPEN_PAPERS} papers that do not agree"
+    ) in " ".join(every.limits)
+
+
+def test_the_counts_of_the_real_papers():
+    """All that does not agree is told: beside a paper, among its claims, or as a paper without a page."""
+    every = papers.opened([])
+    comparisons, others = every.further
+    here = sum(x.study.others - x.missing for x in every.papers)
+    assert every.others + here + comparisons == papers.OTHERS
+    assert sum(x.study.others > 0 for x in every.papers) + others == papers.OPEN_PAPERS
 
 
 def test_every_paper_has_its_file(many, tmp_path, monkeypatch):

@@ -82,6 +82,8 @@ class Paper(Shown):
         errors: Which errors the published numbers have, and why some may be farther away.
         choices: What it leaves open.
         differs: What does not agree, and what is known about the reason.
+        others: So many of the curves and tables that do not agree (`others` of the study) are not among the claims. By default
+            all of them.
         code: Gives the code for those of the numbers that it has as arguments, for a picture. A program such as
             ``memory(surface_code(d), d)`` needs no such function.
     """
@@ -92,6 +94,7 @@ class Paper(Shown):
     errors: str = ""
     choices: Sequence[Choice] = ()
     differs: str = ""
+    others: int | None = None
     code: Callable[..., Any] | None = None
 
     _view: ClassVar[str] = str(HERE / "claims")
@@ -177,7 +180,7 @@ class Paper(Shown):
         s, rows = self.study, self.rows
         parts = [
             [f"{s.paper}  {s.title}", f"{s.authors}, {s.journal}"],
-            [*(self.counts, self.wholes)[:: 1 if self.tests else -1], *self.limits],
+            [self.wholes, self.counts, *self.limits],
             [x for x in (self.about, self.errors or items.errors(s)) if x],
         ]
         for group in groups(rows):
@@ -218,6 +221,11 @@ class Paper(Shown):
         return f"{words.total()} {many}, each as a whole: {counted(words)}"
 
     @property
+    def missing(self) -> int:
+        """So many curves and tables do not agree, and are not here."""
+        return self.study.others if self.others is None else self.others
+
+    @property
     def looked(self) -> bool:
         """Whether something was chosen after a look at the published numbers. Then the words hold only for this choice."""
         return any(c.looked for c in self.choices) or "after a look" in self.study.notes
@@ -225,13 +233,11 @@ class Paper(Shown):
     @property
     def limits(self) -> Iterator[str]:
         """What a reader has to know about these words."""
-        s, rows = self.study, self.rows
-        if s.others and not self.tests:
-            some = (
-                "1 other curve or table" if s.others == 1 else f"{s.others} other curves or tables"
-            )
+        n, rows = self.missing, self.rows
+        if n:
+            some = "1 other curve or table" if n == 1 else f"{n} other curves or tables"
             yield (
-                f"Not here: {some} of this paper, which {'does' if s.others == 1 else 'do'} not agree with ScaLERQEC so far. "
+                f"Not here: {some} of this paper, which {'does' if n == 1 else 'do'} not agree with ScaLERQEC so far. "
                 "The reason is not known."
             )
         looked = [c for c in self.choices if c.looked]
@@ -358,7 +364,8 @@ class Paper(Shown):
         )
         yield (
             "All numbers of a kind together are CONFIRMED if none of them is REFUTED, if chance or the allowed difference explains "
-            "all differences, and if the average ratio is known to 10 % or better. They are OPEN if only the last one is missing."
+            "all differences, and if the average ratio is known to 10 % or better. They are OPEN if only the last one is missing. "
+            "One number that is REFUTED makes all of them REFUTED."
         )
         if not self.tests:
             yield f"To measure the numbers again: python reproductions/run.py {self.study.paper} --again"
@@ -392,7 +399,6 @@ class Paper(Shown):
             "version": version(),
             **about,
             "measured": self.measured,
-            "first": "numbers" if self.tests else "curves",
             "counts": self.counts,
             "wholes": self.wholes,
             "limits": [*self.limits],

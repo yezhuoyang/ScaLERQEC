@@ -216,8 +216,8 @@ class Average(NamedTuple):
     `chance` is None. `rest` is the same without what is REFUTED, if there is something to leave out.
 
     `word` is for all of them together, by the rules of compare.py: CONFIRMED if none of them is REFUTED, the differences
-    are no larger than chance or the tolerance explains, and the average ratio is known to 10 % or better. `within` is the
-    tolerance, if it was needed, and `why` the reason for it.
+    are no larger than chance or the tolerance explains, and the average ratio is known to 10 % or better. `refuted` counts
+    those that are REFUTED alone. `within` is the tolerance, if it was needed, and `why` the reason for it.
     """
 
     what: str
@@ -227,6 +227,7 @@ class Average(NamedTuple):
     high: float
     chance: float | None
     word: str
+    refuted: int = 0
     within: str = ""
     why: str = ""
     rest: Average | None = None
@@ -246,11 +247,21 @@ class Average(NamedTuple):
             ratios = [b.value / a["value"] for a, b in pairs if b.value > 0]
             mean = math.exp(sum(map(math.log, ratios)) / len(ratios))
             ends = mean, min(ratios), max(ratios), None
-            return cls(what, count, *ends, word, needed, why)
+            return cls(what, count, *ends, word, len(refuted), needed, why)
         rest = None
         if 0 < len(refuted) < len(rows):
             rest = cls.of(what, [row for row in rows if row not in refuted])
-        return cls(what, count, v.ratio, v.low, v.high, v.chance, word, needed, why, rest)
+        ends = v.ratio, v.low, v.high, v.chance
+        return cls(what, count, *ends, word, len(refuted), needed, why, rest)
+
+    @property
+    def says(self) -> str:
+        """``CONFIRMED within 10 %, 12 numbers``, or ``REFUTED, 1 of 12 numbers``."""
+        numbers = f"{self.count} numbers" if self.count > 1 else "1 number"
+        if self.word == REFUTED:
+            some = f"{self.refuted} of {numbers}" if self.refuted else f"all {numbers} together"
+            return f"{self.word}, {some if self.count > 1 else numbers}"
+        return f"{self.word}{self.within}, {numbers}"
 
     @property
     def _said(self) -> str:
@@ -260,15 +271,18 @@ class Average(NamedTuple):
         return f"{ratio} on average, and chance alone gives such differences with a probability of {self.chance:.2g}"
 
     def __str__(self) -> str:
-        some = f"{self.what}, all {self.count} numbers" if self.count > 1 else self.what
-        text = f"{some}: {self.word}{self.within}. Ours / published is {self._said}."
+        text = f"{self.what}: {self.says}. Ours / published is {self._said}."
         if self.rest:
             text += f" Without what is REFUTED, it is {self.rest._said}."
         return text
 
     def to_dict(self) -> dict[str, Any]:
         """The same as numbers and text."""
-        return self._asdict() | {"rest": self.rest and self.rest.to_dict(), "text": str(self)}
+        return self._asdict() | {
+            "rest": self.rest and self.rest.to_dict(),
+            "says": self.says,
+            "text": str(self),
+        }
 
 
 def averages(rows: Sequence[Row]) -> list[Average]:

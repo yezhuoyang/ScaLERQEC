@@ -55,16 +55,17 @@ class Papers(Shown):
         return [(x, x.rows, x.averages) for x in self.papers]
 
     @property
-    def _moved(self) -> list[Paper]:
-        """Papers with tests: what does not agree is among their claims."""
-        return [x for x in self.papers if x.tests and x.study.others]
+    def others(self) -> int:
+        """So many curves and tables of these papers do not agree, and are not here."""
+        return sum(x.missing for x in self.papers)
 
     @property
-    def others(self) -> int:
-        """So many curves and tables do not agree, and are not here."""
-        if self.all:
-            return OTHERS - sum(x.study.others for x in self._moved)
-        return sum(_others(x) for x in self.papers)
+    def further(self) -> tuple[int, int]:
+        """So many comparisons with so many papers that have no page, because nothing of them agrees so far."""
+        if not self.all:
+            return 0, 0
+        some = [x.study.others for x in self.papers if x.study.others]
+        return OTHERS - sum(some), OPEN_PAPERS - len(some)
 
     @property
     def counts(self) -> str:
@@ -80,20 +81,20 @@ class Papers(Shown):
     def limits(self) -> Iterator[str]:
         """What a reader has to know about these words."""
         if self.others:
-            near, far, most = SPREAD
-            papers, size = " of these papers", ""
-            if self.all:
-                papers = f", from {OPEN_PAPERS - len(self._moved)} papers,"
-                here = OTHERS - self.others
-                them = (
-                    f"all {OTHERS}, with the {here} that {'is' if here == 1 else 'are'} here,"
-                    if here
-                    else "them"
-                )
-                size = f" Of {them} {near} are on average less than 10 % off, {far} are 10 to 35 % off, and {most} more."
+            some = sum(x.missing > 0 for x in self.papers)
             yield (
-                f"Not here: {self.others} other curves and tables{papers} do not agree with ScaLERQEC so far, and we do not know "
-                f"why.{size} So these pages show what agrees, and not how often a paper agrees."
+                f"Not here: {self.others} other curves and tables of {some} of these papers do not agree with ScaLERQEC so far, and "
+                "we do not know why. So these pages show what agrees, and not how often a paper agrees."
+            )
+        comparisons, papers = self.further
+        if papers:
+            near, far, most = SPREAD
+            here = OTHERS - comparisons - self.others
+            yield (
+                f"{papers} further papers have no page, because nothing of them agrees so far, in {comparisons} comparisons. With "
+                f"the {self.others} above{f' and {here} that {_is(here)} here as REFUTED' if here else ''}, these are {OTHERS} "
+                f"comparisons from {OPEN_PAPERS} papers that do not agree: {near} are on average less than 10 % off, {far} are 10 to 35 % off, and {most} "
+                "more."
             )
         if looked := sum(x.looked for x in self.papers):
             yield (
@@ -129,6 +130,7 @@ class Papers(Shown):
             "title": self._title,
             "counts": self.counts,
             "others": self.others,
+            "further": dict(zip(("comparisons", "papers"), self.further)),
             "limits": [*self.limits],
             "papers": [
                 {
@@ -140,7 +142,7 @@ class Papers(Shown):
                     "measured": x.measured,
                     "words": Counter(row.outcome.word for row in rows),
                     "marked": sum(row.marked for row in rows),
-                    "others": _others(x),
+                    "others": x.missing,
                     "looked": x.looked,
                     "about": sorted({row.group.head for row in rows}),
                     "averages": [y.to_dict() for y in averages],
@@ -163,9 +165,8 @@ class Papers(Shown):
         return path
 
 
-def _others(paper: Paper) -> int:
-    """The curves and tables of a paper that do not agree. With tests they are among its numbers."""
-    return 0 if paper.tests else paper.study.others
+def _is(n: int) -> str:
+    return "is" if n == 1 else "are"
 
 
 def opened(papers: Sequence[str]) -> Papers:
