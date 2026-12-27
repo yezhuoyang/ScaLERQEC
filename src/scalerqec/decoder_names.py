@@ -12,7 +12,7 @@ with its plan for Lean, which compares the code with the program that runs.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Any
@@ -401,6 +401,9 @@ def _key(array: int) -> tuple:
 def code(p: Block, place: Callable[[int], ir.Exp], cell: Callable[[tuple], int]) -> ir.Block:
     """The program in DecoderIR, if ``place`` is where each variable is, and ``cell`` the address of the
     cell with this key.
+
+    Raises:
+        LanguageError: if a value needs more registers than there are.
     """
 
     def begin(key: tuple, at: ir.Exp) -> ir.Exp:
@@ -423,7 +426,7 @@ def code(p: Block, place: Callable[[int], ir.Exp], cell: Callable[[tuple], int])
         word = ir.At(begin(_key(e.array), ir.Op("srl", at, ir.Num(5))))
         return ir.Op("and", ir.Op("srl", word, at), ir.Num(1))
 
-    def give(variable: int, value: ir.Exp) -> Iterable[ir.Stmt]:
+    def give(variable: int, value: ir.Exp) -> list[ir.Stmt]:
         """There is nothing to do if the value is there already."""
         target = place(variable)
         if value == target:
@@ -433,7 +436,7 @@ def code(p: Block, place: Callable[[int], ir.Exp], cell: Callable[[tuple], int])
         assert isinstance(target, ir.Var)
         return [ir.Set(target.number, value)]
 
-    def one(s: Stmt) -> Iterable[ir.Stmt]:
+    def one(s: Stmt) -> list[ir.Stmt]:
         if isinstance(s, Set):
             return give(s.variable, exp(s.value))
         if isinstance(s, Put):
@@ -465,7 +468,12 @@ def code(p: Block, place: Callable[[int], ir.Exp], cell: Callable[[tuple], int])
         return [] if isinstance(s, Ghost) or s.known else [ir.Check(exp(s.condition))]
 
     def block(p: Block) -> ir.Block:
-        return tuple(q for s in p for q in one(s))
+        out: list[ir.Stmt] = []
+        for s in p:
+            out += (made := one(s))
+            if any(map(ir.too_deep, made)):
+                raise LanguageError(ir.TOO_DEEP, s.where)
+        return tuple(out)
 
     return block(p)
 

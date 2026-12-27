@@ -112,6 +112,14 @@ scalerqec.decoder\_language
    :show-inheritance:
    :undoc-members:
 
+scalerqec.decoder\_python
+-------------------------
+
+.. automodule:: scalerqec.decoder_python
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoder\_lean
 -----------------------
 

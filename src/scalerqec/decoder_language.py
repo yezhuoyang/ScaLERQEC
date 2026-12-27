@@ -813,6 +813,13 @@ def _fits(a: Size, b: Size) -> bool:
 # ---------------------------------------------------------------- decoders
 
 
+def check_names(tree: t.Program) -> None:
+    """An error if a name or a size in a program has no meaning, or an expression is too deep. It has the place that
+    the tree has, which can be a line of Python.
+    """
+    _Translator(tree)
+
+
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 

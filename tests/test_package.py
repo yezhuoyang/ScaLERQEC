@@ -130,8 +130,11 @@ def run(blocks: list[str], folder: Path) -> None:
     with warnings.catch_warnings():
         # the budgets are too small for good answers, and some methods say so
         warnings.simplefilter("ignore")
-        for block in blocks:
-            exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
+        for n, block in enumerate(blocks):
+            source = BUDGET.sub(r"\1=2", block)
+            file = folder / f"example_{n}.py"  # some functions read their own source again
+            file.write_text(source, encoding="utf-8")
+            exec(compile(source, file, "exec"), names)
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):
