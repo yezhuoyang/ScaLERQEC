@@ -6,7 +6,10 @@ import itertools
 import json
 import pickle
 import re
+import subprocess
+import sys
 from functools import partial
+from importlib.util import find_spec
 
 import numpy as np
 import pytest
@@ -52,6 +55,9 @@ def as_people_see_it(monkeypatch, tmp_path):
         monkeypatch.setattr(ours.proof, "_answer", None)
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+
+
+searches = pytest.mark.skipif(find_spec("numba") is None, reason='needs the extra "search"')
 
 
 def outside(promises: str, given="pymatching") -> decoders.OutsideDecoder:
@@ -227,6 +233,7 @@ def test_lean_checks_the_texts(library, monkeypatch):
 # ---------------------------------------------------------------- decoders from outside
 
 
+@searches
 def test_a_decoder_from_outside():
     circuit = surface(3, 2, 0.005)
     theirs = outside("explains, lightest, corrects(0)")
@@ -272,6 +279,48 @@ def test_what_cannot_be_promised_from_outside(text, message):
         decoders.outside(f"decoder T (g : Graph, s : Syndrome) {text}", "pymatching")
 
 
+WITHOUT_NUMBA = """
+import sys
+sys.modules["numba"] = None
+import numpy as np
+import stim
+from scalerqec import Decoder, decoders
+from scalerqec.hypergraph import Hypergraph
+model = stim.DetectorErrorModel("error(0.1) D0 L0\\nerror(0.1) D0 D1")
+promised = "decoder T (g : Graph, s : Syndrome) ⊨ {} ≔ outside"
+theirs = Decoder(model, decoders.outside(promised.format("explains"), "pymatching"))
+assert not theirs.failures(np.uint8([[1]]), np.uint8([[1]])).any()
+for program in (
+    lambda: Decoder(model, decoders.search()),
+    lambda: Decoder(model, "certified") and Hypergraph([(1, (0, 1, 2), ())], 3, 0).lightest([1, 1, 1]),
+    lambda: Decoder(model, decoders.outside(promised.format("lightest"), "pymatching")),
+):
+    try:
+        program()
+    except ValueError as error:
+        print(error)
+"""
+
+
+def test_only_the_search_needs_numba():
+    run = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", WITHOUT_NUMBA],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        encoding="utf-8",
+    )
+    assert run.stderr == "" and run.stdout.splitlines() == [
+        f'{what} needs the package numba: pip install "scalerqec[search]"'
+        for what in (
+            "the search for errors that flip more than two detectors",
+            "the search for the lightest errors",
+            "checking the promise `lightest` in every shot",
+        )
+    ]
+
+
+@searches
 def test_what_is_assumed_is_said():
     theirs = outside("lightest, assume total, assume corrects(1)")
     assert "⚠ ASSUMED: total and corrects(1)" in theirs.proof.status
@@ -294,6 +343,7 @@ def truth(edges, detectors, syndrome, flips) -> tuple[int | None, int | None]:
     return best, joint
 
 
+@searches
 @pytest.mark.parametrize("ends", [2, 3])
 def test_the_checks_are_right(ends):
     """Against all sets of edges, for graphs and for errors that flip three detectors."""
@@ -337,6 +387,7 @@ def test_the_checks_are_right(ends):
     assert len(seen) == 4
 
 
+@searches
 def test_a_broken_promise_is_counted_and_reported(capsys):
     circuit = surface(3, 2, 0.01)
     det = circuit.compile_detector_sampler(seed=2).sample(20_000)
@@ -368,6 +419,7 @@ def test_a_broken_promise_is_counted_and_reported(capsys):
     assert first[0] in logical_error_rate(circuit, decoder=theirs).warnings
 
 
+@searches
 def test_sinter_does_not_look(tmp_path):
     (path := tmp_path / "small.stim").write_text(str(surface(3, 1, 0.02)), encoding="utf-8")
     runs = MonteLERcalc(MIN_NUM_LE_EVENT=100, decoder=outside("lightest"), workers=1, seed=1)
@@ -431,6 +483,7 @@ def test_few_errors_are_tried_once():
         Decoder(circuit, decoder(text.format(1)))
 
 
+@searches
 def test_a_decoder_from_a_text_is_checked_too():
     circuit = surface(3, 2, 0.01)
     text = "decoder Zero (g : Graph, s : Syndrome) ⊨ total, lightest ≔ { return s[0] & 0 }"
@@ -439,6 +492,7 @@ def test_a_decoder_from_a_text_is_checked_too():
     assert "checked in every shot: lightest" in decoder(text).proof.status
 
 
+@searches
 def test_x_and_z_apart():
     """Each of both decoders is checked. One without an answer has none for the whole shot."""
     from scalerqec import SD6NoiseModel, codes
