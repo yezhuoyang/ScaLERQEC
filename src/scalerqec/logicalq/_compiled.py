@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass, field
 
 from ..language import clifford
 from ._algebra import TRUE, Both, Condition, Not, Sum
@@ -36,6 +36,7 @@ class Compiled:
         bits: The returned bits, by name, as conditions on the results of the circuit.
         mark: Empty if the specification is proved, and nothing is assumed. If not, it stands above the
             printed circuit, and everything that is made of the circuit has to carry it.
+        inputs: The numbers of the qubits that go in, by name.
     """
 
     name: str
@@ -43,30 +44,30 @@ class Compiled:
     qubits: dict[str, tuple[int, ...]]
     bits: dict[str, tuple[clifford.Condition, ...]]
     mark: str = ""
+    inputs: dict[str, tuple[int, ...]] = field(default_factory=dict)
 
     def __str__(self) -> str:
         return (f"# {self.name}: {self.mark}\n" if self.mark else "") + str(self.program)
 
 
 def compiled(name: str, made: Meaning, mark: str) -> Compiled:
-    writer = _Writer(names(made))
+    writer = Writer(names(made))
     return Compiled(
         name,
         writer.program(made),
-        {n: tuple(v) for n, v in made.outputs.items() if isinstance(v, Qubits)},
+        _qubits(made.outputs),
         {
             n: tuple(writer.condition(b) for b in v)
             for n, v in made.outputs.items()
             if isinstance(v, Bits)
         },
         mark,
+        _qubits(made.inputs),
     )
 
 
-def text(made: Meaning) -> tuple[dict[int, str], list[str]]:
-    """The names of the results, and the lines of the circuit. Lean compares them with its own."""
-    writer = _Writer(names(made))
-    return writer.names, str(writer.program(made)).splitlines()
+def _qubits(side: Mapping[str, object]) -> dict[str, tuple[int, ...]]:
+    return {n: tuple(v) for n, v in side.items() if isinstance(v, Qubits)}
 
 
 def _results(e: Condition) -> int:
@@ -103,7 +104,9 @@ def names(made: Meaning) -> dict[int, str]:
     return found
 
 
-class _Writer:
+class Writer:
+    """Writes lines of the Clifford layer. `names` are the results that have a name."""
+
     def __init__(self, names: dict[int, str]) -> None:
         self.names = names
 

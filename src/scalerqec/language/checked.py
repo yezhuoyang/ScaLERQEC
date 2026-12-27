@@ -12,6 +12,7 @@ from typing import Any, Protocol, TypeVar
 from .expressions import Typed
 from .lean import ABSENT, Answer, Library
 from .shown import Shown, Text, listed
+from .source import NOWHERE, Place, PythonPlace
 
 Own = TypeVar("Own", bound="Numbered")
 
@@ -22,12 +23,15 @@ class Unproved(Exception):
     Attributes:
         reason: What is missing.
         line: The step or the operator that cannot be right, if it is one.
+        place: Where it is.
     """
 
-    def __init__(self, name: str, reason: str, line: str = "") -> None:
+    def __init__(self, name: str, reason: str, line: str = "", place: Place = NOWHERE) -> None:
         at = f", in the line '{line}'" if line else ""
+        if isinstance(place, PythonPlace):
+            at += f" ({place})"
         super().__init__(f"{name}{at}: {reason}")
-        self.reason, self.line = reason, line
+        self.reason, self.line, self.place = reason, line, place
 
 
 class Written(Protocol):

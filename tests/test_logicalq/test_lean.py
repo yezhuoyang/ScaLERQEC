@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from scalerqec.language import lean
+from scalerqec.language.expressions import Unary
 from scalerqec.logicalq import (
     XZZX,
     Code,
@@ -17,16 +18,17 @@ from scalerqec.logicalq import (
     Surface,
     _algebra,
     _code,
-    _code_proof,
     _distance,
     _proof,
+    _statement,
     code,
     program,
 )
 from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
 from scalerqec.logicalq._lean import RULES
+from scalerqec.logicalq._syntax import parse
 
-from . import test_codes
+from . import test_algebra, test_codes
 from .examples import FAULT, RIGHT, TELEPORT, TRY
 from .reference import Random
 
@@ -50,7 +52,7 @@ def check(texts, folder, most=30):
 
 
 def checked(texts, folder):
-    modules = ("Text", "Loop", "Block", "library.Surface", "library.Iceberg")
+    modules = ("Text", "Loop", "Block", "Certificate", "library.Surface", "library.Iceberg")
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
         part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
@@ -65,9 +67,28 @@ def checked(texts, folder):
     lines = [int(line) for line in re.findall(r"All.lean:(\d+):\d+: error", said)]
     wrong = {names[sum(s <= line for s in starts) - 1] for line in lines}
     # Lean goes on after an error, with an axiom of its own in the place of the proof
-    used = re.findall(r"'LogicalQ.Checked(\d+)\.\S+' depends on axioms: \[(.*?)\]", said, re.DOTALL)
+    axioms = r"(?:depends on axioms: \[(.*?)\]|does not depend on any axioms)"  # this one: it has no proof
+    used = re.findall(rf"'LogicalQ.Checked(\d+)\.\S+' {axioms}", said, re.DOTALL)
     assert {int(i) for i, _ in used} == set(range(len(texts)))
     return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - lean.AXIOMS}
+
+
+def claimed(text, old, new):
+    """The same text with another promise, everywhere: such as "distance ≥ 3"."""
+    names = {
+        "distance ≥": "AtLeast",
+        "distance ≤": "AtMost",
+        "weight ≤": "Weight",
+        "degree ≤": "Degree",
+    }
+    (what, a), (_, b) = (claim.rsplit(" ", 1) for claim in (old, new))
+    means = names[what]
+    pairs = [(old, new), (f".{means} {a} :=", f".{means} {b} :=")]
+    pairs.append((f".{means[0].lower()}{means[1:]} {a}", f".{means[0].lower()}{means[1:]} {b}"))
+    for x, y in pairs:
+        assert x in text, x
+        text = text.replace(x, y)
+    return text
 
 
 def test_codes_and_programs_between_codes(folder):
@@ -97,34 +118,65 @@ def test_codes_and_programs_between_codes(folder):
         text, d = c.proof.lean, c.proof.evidence.d
         texts[c.title] = text
         kinds.add(type(c.proof.evidence))
-        larger = [(rf"AtLeast {d} :=", f"AtLeast {d + 1} :=")]
-        false(f"{c.title}, larger", text, *larger)
+        larger = claimed(text, f"distance ≥ {d}", f"distance ≥ {d + 1}")
+        false(f"{c.title}, larger", larger)
         for claim in c.claims:  # one less is wrong
             if claim.sign == "≤":
-                word = {"distance": "AtMost"}.get(claim.what, claim.what.capitalize())
-                old, new = f"{word} {claim.value} :=", f"{word} {claim.value - 1} :="
-                false(f"{c.title}, {claim}, but less", text, (old, new))
+                less = str(claim).replace(str(claim.value), str(claim.value - 1))
+                false(f"{c.title}, {claim}, but less", claimed(text, str(claim), less))
         nothing = f"C_operator {_proof.word(Word(), c.sheet.n)}"
         false(f"{c.title}, no operator", text, (r"C_operator ⟨.*?⟩", nothing))
         one = _proof.word(c.sheet.S[0], c.sheet.n)
         other = _proof.word(_algebra.witnesses(c.sheet.S, c.sheet.n)[0], c.sheet.n)
-        false(f"{c.title}, another check", text, (re.escape(one), other))
+        false(
+            f"{c.title}, another check in the proof",
+            text,
+            (rf"(sheet : .*\n  S := \[){re.escape(one)}", rf"\g<1>{other}"),
+        )
+        false(
+            f"{c.title}, another check for programs",
+            text,
+            (rf"(rows : (?:.*\n)*?  S := \[){re.escape(one)}", rf"\g<1>{other}"),
+        )
+        false(f"{c.title}, another check everywhere", text.replace(one, other))
+        false(
+            f"{c.title}, another text",
+            text,
+            (
+                r"(listed : (?:.*\n)*?  S := \[.*?)\.([XYZ])\b",
+                lambda m: f"{m[1]}.{'YZX'['XYZ'.index(m[2])]}",
+            ),
+        )
+        false(
+            f"{c.title}, X̄ in the place of Z̄",
+            text,
+            (
+                r"(listed : (?:.*\n)*?)  X := (.*(?:\n    .*)*)\n  Z := (.*(?:\n    .*)*)\n",
+                r"\1  X := \3\n  Z := \2\n",
+            ),
+        )
+        if len(c.sheet.S) > 1:
+            false(
+                f"{c.title}, a check is forgotten",
+                text,
+                (r"(listed\.words \d+\) \d+ \[)\d+, ", r"\1"),
+            )
         if any(s.x and s.z for s in c.sheet.S):
-            css = "theorem css : sheet.code.CSS := sheet.C_css (by decide +kernel)\n#print axioms css\n"
-            false(f"{c.title}, CSS", text, (r"(?=#print axioms commute)", css))
+            css = "theorem css : code.CSS := same ▸ sheet.C_css (by decide +kernel)\n#print axioms css\n"
+            false(f"{c.title}, CSS", text, (r"(?=#print axioms meets)", css))
         if isinstance(c.proof.evidence, _distance.Copies):
             one = r"(copies : .*? := \[\[)(0x\w+)"
-            false(f"{c.title}, one copy more", text, *larger, (one, r"\g<1>\g<2>, \g<2>"))
+            false(f"{c.title}, one copy more", larger, (one, r"\g<1>\g<2>, \g<2>"))
             false(f"{c.title}, a copy", text, (one, r"\g<1>0x1\g<2>"))
         else:
             halves = f"{(d - 1) // 2} {d // 2} columns0"
             more = f"{d // 2} {(d + 1) // 2} columns0"
             leaf = "def table0 : Tree := .leaf"
-            false(f"{c.title}, larger with its table", text, *larger, (halves, more))
+            false(f"{c.title}, larger with its table", larger, (halves, more))
             false(f"{c.title}, no table", text, (r"def table0 : Tree := .*", leaf))
             false(f"{c.title}, a column", text, (r"def columns0 (.*?)0x", r"def columns0 \g<1>0x1"))
         if len(c.sheet.S) > 1:
-            errors = _code_proof._list(_algebra.witnesses(c.sheet.S, c.sheet.n)[::-1], c.sheet.n)
+            errors = _statement.words(_algebra.witnesses(c.sheet.S, c.sheet.n)[::-1], c.sheet.n)
             false(
                 f"{c.title}, errors",
                 text,
@@ -152,10 +204,10 @@ def test_the_library_is_what_lean_has_proved(folder):
     spoilt = {}
     for c in codes:
         text, d = texts[c.name], c.claims[0].value
-        spoilt[f"{c.name}, larger"] = text.replace(f"AtLeast {d} :=", f"AtLeast {d + 1} :=")
-        spoilt[f"{c.name}, smaller"] = text.replace(f"AtMost {d} :=", f"AtMost {d - 1} :=")
+        spoilt[f"{c.name}, larger"] = claimed(text, f"distance ≥ {d}", f"distance ≥ {d + 1}")
+        spoilt[f"{c.name}, smaller"] = claimed(text, f"distance ≤ {d}", f"distance ≤ {d - 1}")
         if c.title != "Iceberg":
-            spoilt[f"{c.name}, lighter"] = text.replace("Weight 4 :=", "Weight 3 :=")
+            spoilt[f"{c.name}, lighter"] = claimed(text, "weight ≤ 4", "weight ≤ 3")
         if c.sheet.S:
             other = _algebra.plain(c.sheet.S[0] * c.sheet.S[1])
             old, new = (_proof.word(p, c.sheet.n) for p in (c.sheet.S[0], other))
@@ -165,6 +217,19 @@ def test_the_library_is_what_lean_has_proved(folder):
     copies = re.search(r"copies : .*? := \[\[(0x\w+), (0x\w+)", text)
     spoilt["a copy twice"] = text.replace(copies[2], copies[1], 1)
     assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def flow(text):
+    """A line of a specification for a program with the qubits a, b and c."""
+    (definition,) = parse(f"def F (a b c : 𝒬) : (a b c : 𝒬) ⊨ {text} ≔ H(a)")
+    return definition.flows[0]
+
+
+def restated(q, *flows):
+    """The proof of a program, with another specification in the place of its own."""
+    p = q.proof
+    found, checks = ([d for (d,) in each] for each in (p.derivations, p.checks))
+    return _proof.lean(q.cases[0], flows, found, checks, q.name, p.certain)
 
 
 def proof_text(q):
@@ -192,12 +257,85 @@ ALIKE = """
 """
 
 
+def signed(condition):
+    """A program with three results that changes a sign if the condition is true."""
+    return program(
+        test_algebra.three(condition).replace("; return", f"; if {condition} {{ Z(a) }} ; return")
+    )
+
+
+def test_lean_reads_a_specification_as_it_is_written(folder):
+    """The sign of a result with a condition in any form, and the same proof for a condition with other values."""
+    rng, texts, spoilt = random.Random(4), {}, {}
+    while len(spoilt) < 40:
+        (_, one, f), (_, two, g) = (test_algebra.a_condition(rng, 4) for _ in range(2))
+        q, other = signed(one), signed(two)
+        texts[one] = right = q.proof.lean
+        if any(f(r) != g(r) for r in test_algebra.RECORDS):
+            spoilt[f"{one}, but {two}"] = wrong = restated(q, *other.definition.flows)
+            line = r"def line1 : .*\n"
+            spoilt[f"{one}, not {two}"] = re.sub(line, lambda _: re.search(line, wrong)[0], right)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+# parts of a specification that the other examples do not have
+RARE = (
+    test_codes.FOUR
+    + "def Rare (a : Four) : (a : Four, m : 𝔹) ⊨ X̄₀(a) ↦ S[0](a)·X̄₀(a), 1 ↦ −(−1)^(m ∨ 1) ≔ m ← M(S[0](a))"
+)
+# small changes of a specification and of the names of a program
+OTHERS = [
+    (r"\.([XYZI])\b", lambda m: "." + "YZIX"["XYZI".index(m[1])]),
+    (r"\.part (\d+) (\d+)", lambda m: f".part {m[1]} {int(m[2]) + 1}"),
+    (r"\.part (\d+) (\d+)", lambda m: f".part {int(m[1]) + 1} {m[2]}"),
+    (r"\.all (\d+)", lambda m: f".all {int(m[1]) + 1}"),
+    (r"\.check (\d+)", lambda m: f".check {int(m[1]) + 1}"),
+    (r"\.([xz])bar", lambda m: f".{'zx'['xz'.index(m[1])]}bar"),
+    (r"bar none", "bar (some 0)"),
+    (r"\.xor", ".or"),
+    (r"\.and", ".xor"),
+    (r"\.or", ".and"),
+    (r"\.const true", ".const false"),
+    (r"\.sign", ".neg <| .sign"),
+    (r"\.neg", "id"),
+    (r"\.one", ".neg .one"),
+    (r"spec : (.*) := \[line1(, )?", r"spec : \1 := ["),
+    (r"qubits := \[(\d+), (\d+)", r"qubits := [\2, \1"),
+    (r"qubits := \[(\d+)", lambda m: f"qubits := [{int(m[1]) ^ 1}"),
+    (r"\.sum 0b(\d*)(\d)", lambda m: f".sum 0b{m[1]}{int(m[2]) ^ 1}"),
+    (r"name := \"", 'name := "o'),
+    (r", code := some code\d", ""),
+    (r"code := some code\d", 'code := some { code1 with name := "" }'),
+]
+
+
+def test_lean_refuses_another_specification(folder):
+    """What is not said is refused: every part of a specification, and every name."""
+    rng, spoilt, used = random.Random(6), {}, set()
+    for name, text in {**RIGHT, **test_codes.RIGHT, "rare": RARE}.items():
+        head, rest = proof_text(program(text)).split("def program", 1)
+        middle, end = rest.split("-- Lean prints them.", 1)
+        for k, (old, new) in enumerate(OTHERS):
+            if found := list(re.finditer(old, middle)):
+                m = rng.choice(found)
+                if ": Program 1 where" in rest and "qubits" in old:
+                    continue  # there is only one qubit: 1 is 0 there, and nothing has changed
+                other = middle[: m.start()] + re.sub(old, new, m[0]) + middle[m.end() :]
+                spoilt[f"{name}, {k}: {m[0]}"] = (
+                    f"{head}def program{other}-- Lean prints them.{end}"
+                )
+                used.add(k)
+    assert used == set(range(len(OTHERS)))
+    assert check({"rare": proof_text(program(RARE))}, folder) == set()
+    assert check(spoilt, folder) == set(spoilt)
+
+
 def test_lean_refuses_another_circuit(folder):
     """The proof is right, but people would get a circuit that is not the proved one."""
     rng, spoilt = random.Random(5), {}
     for name, text in {**RIGHT, "alike": ALIKE}.items():
         text = program(text).proof.lean
-        if "#guard" not in text:  # for every number: there is no circuit yet
+        if "#guard circuit.reads" not in text:  # for every number: there is no circuit yet
             continue
         head, rest = text.split("#guard circuit.reads ")
         names, rest = rest.split(" [\n", 1)
@@ -244,22 +382,25 @@ def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):
         found = _proof.derive(made, first.word, after)
         assert not found.wrong
         name = f"program {number}"
-        # as a flow and as a check, and once more with what is certain
-        some, flows = _proof.facts(made), [found]
+        line = flow(f"{made.words(first.word)} ↦ {made.words(after.word)}")
+        # and once more with what is certain
+        some, derived = _proof.facts(made), [found]
         if some:
             uses += 1
             rows = (*made.rows, *_proof._guard(made, some))
             again = _proof._derive(made, rows, first.word, after, 1)
             assert not again.wrong
-            flows.append(dataclasses.replace(again, certain=True))
-        texts[name] = _proof.lean(made, flows, [found], name, some)
+            derived.append(dataclasses.replace(again, certain=True))
+        texts[name] = _proof.lean(made, [line] * len(derived), derived, [], name, some)
+        wrong = flow(f"{made.words(first.word)} ↦ {made.words(-after.word)}")
+        spoilt[f"{name}, the other sign"] = _proof.lean(made, [wrong], [found], [], name)
         k = int(rng.integers(len(steps)))
         if isinstance(steps[k].before, Is) and not isinstance(steps[k].before, Fail):
             bad = Is(-steps[k].before.word, steps[k].before.sign)
             other = dataclasses.replace(found.steps[k], before=bad)
             lines = (*found.steps[:k], other, *found.steps[k + 1 :])
             spoilt[f"{name}, spoilt"] = _proof.lean(
-                made, [dataclasses.replace(found, steps=lines)], [], name
+                made, [line], [dataclasses.replace(found, steps=lines)], [], name
             )
     assert len(texts) > 20 and len(spoilt) > 15 and uses > 5, (len(texts), len(spoilt), uses)
     assert check({**texts, **spoilt}, folder) == set(spoilt)
@@ -294,9 +435,11 @@ def test_results_that_are_certain(folder):
     lie("both values", program(twice), (3, False), (3, True))
     two = test_codes.ONE.replace("b, s ←", "X(a[6]) ; b, s ←")
     lie("two errors", program(test_codes.CORRECT + two)(q=2, p=1), (1, False), (1, True))
-    text = texts["an error"]
-    flow = r"(theorem flow1 : On given circuit ⟨)0"
-    spoilt["another sign"] = re.sub(flow, r"\g<1>2", text)
+    text, q = texts["an error"], one(q=6, p=3)
+    first, *others = q.definition.flows
+    first = dataclasses.replace(first, before=Unary("−", first.before))
+    proof_text(q)
+    spoilt["another sign"] = restated(q, first, *others)
     row = re.search(r"certain : List \(ℕ × Bool\) := \[(\(\w+, \w+\)), ", text)[1]
     spoilt["one fact less"] = text.replace(f"[{row}, ", "[")
     assert check({**texts, **spoilt}, folder) == set(spoilt)
@@ -333,12 +476,12 @@ def test_from_the_text_to_the_status(folder):
     "change",
     [
         (r"by decide \+kernel", "by sorry"),
-        (r"^theorem flow1 .*\n.*\n", "axiom flow1 : False\n"),
-        (r"#print axioms flow2\n", ""),
+        (r"^theorem (flow1 .*) :=\n.*\n", r"axiom \1\n"),
+        (r"#print axioms meets\n", ""),
     ],
 )
 def test_a_text_that_proves_too_little(change, monkeypatch):
     text = program(TELEPORT).proof.lean
     bad = re.sub(change[0], change[1], text, flags=re.MULTILINE)
     assert bad != text
-    assert not RULES.ask(bad, 2).good
+    assert not RULES.ask(bad, 1).good

@@ -1,11 +1,12 @@
-import LogicalQ.Certificate
+import LogicalQ.Term
 /-!
-# Programs whose inputs are blocks of a code
+# From lines to the specification of a program
 
-The states of a block are those on which every check has the value 1.  For such a state, an operator and the same operator times some
+`Derivation.meets` proves one flow of a circuit.  Here such flows are put together to a proof of `Program.Meets`, which is defined in
+`Spec.lean`.  Nobody has to read this file.
+
+The states of a block of a code are those on which every check has the value 1.  For such a state, an operator and the same operator times some
 checks do the same.  So a flow has to be right only up to checks of the input.
-
-`On` gives a specification with codes its meaning.  It has to be read.
 -/
 namespace LogicalQ
 variable {n : ℕ}
@@ -120,4 +121,40 @@ theorem On.certain {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Asserti
     simp only [Module.End.mul_apply] at this
     rw [this, s p m]
 
+/-! ## From flows to the specification -/
+
+theorem Meets.free {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Assertion n} (h : Meets c A B) : On S c A B := by
+  intro ψ _ t K r
+  obtain ⟨b, e, k⟩ := h t K r
+  exact ⟨b, e, congrArg (· ψ) k⟩
+
+namespace Program
+/-- A line of the specification as a flow: what is measured before, and what is measured afterwards. -/
+def before (p : Program n) (f : Term × Term) : Word n := (f.1.word p.inputs).sg ((f.1.cond p.inputs).at [])
+def after (p : Program n) (f : Term × Term) : Assertion n :=
+  let w := f.2.word p.outputs
+  .branch p.circuit.size (f.2.cond p.outputs) (.is w.neg 0) (.is w 0)
+
+/-- **It is enough to prove the flows**: one for every check in `W`, and one for every line of the specification.  `S` are some checks of the
+inputs, and all checks of the outputs are products of those in `W`. -/
+theorem meets {p : Program n} {spec : List (Term × Term)} {S W : List (Word n)} {products : List ℕ} (given : S.Sublist (checks p.inputs))
+    (wanted : checks p.outputs = products.map (.span W)) (blocks : ∀ s ∈ W, On S p.circuit .one (.is s 0))
+    (flows : ∀ f ∈ spec, On S p.circuit (p.before f) (p.after f)) : p.Meets spec := by
+  intro ψ h' t K r
+  have h : ∀ s ∈ S, s.pauli.op ψ = ψ := fun s m => h' s (given.subset m)
+  constructor
+  · rw [wanted]; intro s m
+    obtain ⟨u, -, rfl⟩ := List.mem_map.1 m
+    refine span_one (fun s m => ?_) u
+    obtain ⟨b, e, k⟩ := blocks s m ψ h t K r
+    simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false, Want.is.injEq] at e
+    rw [e, k, Word.pauli_one, op_one]; rfl
+  · intro f m
+    obtain ⟨b, e, k⟩ := flows f m ψ h t K r
+    rw [after, Assertion.at_branch _ (by simpa using Circuit.size_right _ r)] at e
+    rw [Term.word_right, Term.word_right, ← Word.pauli_sg _ (f.1.word _)]
+    simp only [before] at k; rw [← k]; congr 1; congr 1
+    simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false] at e
+    unfold Pauli.sg; split at e <;> rename_i x <;> cases e <;> simp [x, Word.pauli_neg]
+end Program
 end LogicalQ

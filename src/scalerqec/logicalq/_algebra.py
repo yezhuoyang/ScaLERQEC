@@ -375,15 +375,15 @@ def logicals(checks: Sequence[Word], n: int) -> tuple[list[Word], list[Word]]:
             )
         free = rest
         first, second = (b, a) if a.z and not a.x else (a, b)
-        xs.append(lighter(first, checks))
-        zs.append(lighter(second, checks))
+        xs.append(plain(lighter(first, checks)))
+        zs.append(plain(lighter(second, checks)))
     return xs, zs
 
 
 def lighter(p: Word, checks: Sequence[Word]) -> Word:
     """`p` times some checks, as long as each one makes it act on fewer qubits."""
     while True:
-        best = min((plain(p * s) for s in checks), key=weight, default=p)
+        best = min((p * s for s in checks), key=weight, default=p)
         if weight(best) >= weight(p):
             return p
         p = best

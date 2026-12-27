@@ -177,6 +177,11 @@ class Text(Shown, str):
         return str.__str__(self)
 
 
+def with_comment(text: str, comment: str) -> str:
+    """The text, and behind it a comment."""
+    return "\n".join([text, *(f"-- {line}" for line in comment.split("\n"))])
+
+
 def many(n: int, what: str) -> str:
     """``1 qubit``, ``2 qubits``."""
     return f"{n} {what}{'s' * (n != 1)}"

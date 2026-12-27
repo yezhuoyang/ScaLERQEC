@@ -195,13 +195,7 @@ class Def(Node):
 
     def named(self) -> Def:
         """The same program. In its signature, every result has its name."""
-        groups: list[Typed] = []
-        for t in self.outputs:
-            if groups and groups[-1].type == t.type:
-                groups[-1] = Typed(groups[-1].names + t.names, t.type)
-            else:
-                groups.append(t)
-        return replace(self, results=tuple(groups))
+        return replace(self, results=grouped(self.outputs))
 
     @property
     def steps(self) -> tuple[Step, ...]:
@@ -215,6 +209,17 @@ class Def(Node):
 
     def __str__(self) -> str:
         return f"def {self.specification} ≔\n{_indented(_steps(self.body))}"
+
+
+def grouped(typed: Iterable[Typed]) -> tuple[Typed, ...]:
+    """``a b : 𝒬`` for ``a : 𝒬, b : 𝒬``."""
+    groups: list[Typed] = []
+    for t in typed:
+        if groups and groups[-1].type == t.type:
+            groups[-1] = replace(groups[-1], names=groups[-1].names + t.names)
+        else:
+            groups.append(t)
+    return tuple(groups)
 
 
 def behind(name: str, head: str, parts: Sequence[str], wide: int = WIDE) -> str:

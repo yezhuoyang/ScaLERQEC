@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import textwrap
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -15,22 +15,25 @@ from ..language.reader import SUPERSCRIPTS
 from ..language.shown import Text, listed, many
 from . import _algebra as algebra
 from . import _distance as distance
+from . import _statement as statement
 from ._algebra import Word
 from ._lean import Proved
-from ._proof import word
+from ._statement import word
 from ._syntax import WIDE
 
 if TYPE_CHECKING:
     from ._code import Claim, Code, Sheet
 
 MEANS = {
-    "distance≥": ("lower", "AtLeast"),
-    "distance≤": ("upper", "AtMost"),
-    "weight≤": ("weight", "Weight"),
-    "degree≤": ("degree", "Degree"),
-    "CSS": ("css", "CSS"),
+    "distance≥": ("lower", "AtLeast", "atLeast"),
+    "distance≤": ("upper", "AtMost", "atMost"),
+    "weight≤": ("weight", "Weight", "weight"),
+    "degree≤": ("degree", "Degree", "degree"),
+    "CSS": ("css", "CSS", "css"),
 }
-"""For every promise the name of its theorem in the text for Lean, and its definition in ``Code.lean``."""
+"""For every promise the name of its theorem in the text for Lean, its definition in ``Code.lean``, and its `Promise`."""
+SIZE = ("commute", "count", "logical")
+"""The three theorems for ⟦n, k⟧ with X̄ and Z̄."""
 KERNEL = "(by decide +kernel)"
 SHORT = 200
 """So many rounds are used to look for an error that shows that an assumption about the distance is wrong."""
@@ -90,7 +93,9 @@ class CodeProof(Proved):
 
     @property
     def theorems(self) -> int:
-        return len(self.steps)
+        return (
+            1 if self.of.missing else 2
+        )  # all promises, and that the operators are the written ones
 
     @property
     def assumed(self) -> tuple[str, ...]:
@@ -226,7 +231,7 @@ class CodeProof(Proved):
                 yield self._shorter(self._claim(self.of.sheet, claim))
 
     def _claim(self, c: Sheet, claim: Claim) -> Step:
-        name, means = MEANS[claim.what + claim.sign]
+        name, means, _ = MEANS[claim.what + claim.sign]
         means = f"{means} {claim.value}" if claim.sign else means
         step = Step(str(claim), f"C-{claim.what}", name, means, f"sheet.C_{name} {KERNEL}")
         if claim.what == "degree":
@@ -273,7 +278,7 @@ class CodeProof(Proved):
         if step.says in theorem.more:
             name = theorem.more[step.says]
             term = f"{name} {number}"
-        return replace(step, rules=f"C-library ({name})", term=f"same ▸ {term}", why=(), given=())
+        return replace(step, rules=f"C-library ({name})", term=f"member ▸ {term}", why=(), given=())
 
     def _every(self) -> Iterator[Step]:
         """The lines for a family of the library, for every number."""
@@ -285,7 +290,7 @@ class CodeProof(Proved):
         parts += [("X̄ and Z̄ are logical operators", "logical", "Logical")]
         size = self.of.claimed.size
         for sign in (size.sign or "≥≤") * (size.d is not None):
-            part, means = MEANS["distance" + sign]
+            part, means, _ = MEANS["distance" + sign]
             assert size.d
             parts.append((f"distance {sign} {size.d}", part, f"{means} {_in_lean(size.d)}"))
         for says, part, means in parts:
@@ -295,7 +300,7 @@ class CodeProof(Proved):
                 continue
             sign, value = (p.of.sign, p.of.parts[1]) if isinstance(p.of, Binary) else ("", None)
             what = str(p.of.parts[0] if isinstance(p.of, Binary) else p.of)
-            part, means = MEANS[what + sign]
+            part, means, _ = MEANS[what + sign]
             proof = theorem.more[str(p.of)]
             means += f" {_in_lean(value)}" if value else ""
             yield Step(str(p.of), f"C-library ({proof})", part, means, f"{proof} {name}")
@@ -307,7 +312,7 @@ class CodeProof(Proved):
         steps, theorem = self.steps, self.of.theorem
         module = theorem.module if theorem else "LogicalQ.Certificate"
         out = [f"import {module}", "namespace LogicalQ.Checked", f"/-!\n{self.of.spec}\n-/", ""]
-        about, given = "sheet.code", ""
+        about, given = "code", ""
         if self.of.missing:
             assert theorem
             (name,) = self.of.missing
@@ -317,21 +322,58 @@ class CodeProof(Proved):
             c = self.of.sheet
             others = tuple(c.checks[i] for i in c.others)
             rows = {"S": c.S, "X": c.X, "Z": c.Z, **({"T": others} if others else {})}
-            out[1:1] = ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
+            out[1:1] = ["import LogicalQ.Text"]
+            out[2:2] = ["set_option maxRecDepth 100000", "set_option maxHeartbeats 0"]
             out += [
+                *statement.code(c),
+                "",
+                "/-- The independent checks, and then the others -/",
                 f"def sheet : Sheet {c.n} {c.k} where",
-                *(f"  {key} := {_list(row, c.n)}" for key, row in rows.items()),
+                *(f"  {key} := {statement.words(row, c.n)}" for key, row in rows.items()),
+                "theorem same : code = sheet.code := Sheet.of_right rows_right (by decide +kernel)",
             ]
             if theorem:
                 (number,) = self.of.numbers.values()
                 out.append(
-                    f"theorem same : sheet.code = {theorem.family} {number} := {KERNEL[1:-1]}"
+                    f"theorem member : sheet.code = {theorem.family} {number} := {KERNEL[1:-1]}"
                 )
         for s in steps:
-            out += [*s.given, f"/-- {s.says} -/"]
-            out += [f"theorem {s.name}{given} : {about}.{s.means} :=", f"  {s.term}"]
-        out += ["", *(f"#print axioms {s.name}" for s in steps), "end LogicalQ.Checked", ""]
+            out += s.given and ["", *s.given]
+            term = s.term if self.of.missing else f"same ▸ {s.term}"
+            out += ["", f"/-- {s.says} -/"]
+            out += [f"theorem {s.name}{given} : {about}.{s.means} :=", f"  {term}"]
+        out += self._together(about, given)
+        names = ["rows_right"] * (not self.of.missing) + ["meets"]
+        out += ["", *(f"#print axioms {name}" for name in names), "end LogicalQ.Checked", ""]
         return Text("\n".join(out))
+
+    def _together(self, about: str, given: str) -> list[str]:
+        """The specification, and the theorem that the code has all of it."""
+        more = [s for s in self.steps if s.name not in SIZE]
+        head = {means: claim for _, means, claim in MEANS.values()}
+        claims = [
+            f".{head[(w := s.means.split(' ', 1))[0]]} {' '.join(w[1:])}".rstrip() for s in more
+        ]
+        used = "".join(f" {name}" for name in re.findall(r"[(](\w+) :", given))
+        number = f" {self.of.missing[0]}" if self.of.missing else ""
+        proofs = [f"⟨{', '.join(name + used for name in SIZE)}⟩", *(s.name + used for s in more)]
+        out = [
+            "",
+            "/-- The specification. What is only assumed is not there. -/",
+            f"def spec{given.split(' (h', maxsplit=1)[0]} : List Promise := [{', '.join(['.size', *claims])}]",
+        ]
+        if not self.of.missing:
+            c = self.of.sheet
+            texts = [f"⟦{c.n}, {c.k}⟧", *(str(x) for x in self.of.claims if not x.assumed)]
+            says = ", ".join(map(statement.quoted, texts))
+            out.append(f"#guard spec.map (·.text {c.n} {c.k}) = [{says}]")
+        return [
+            *out,
+            "",
+            "/-- **The code meets its specification.** -/",
+            f"theorem meets{given} : ∀ c ∈ spec{number}, {about}.Has c :=",
+            f"  {statement.members(proofs)}",
+        ]
 
     # The text for people
 
@@ -396,7 +438,7 @@ def _size(c: Sheet) -> Iterator[Step]:
         tuple(why),
         (
             "/-- For every check in `S` an error that only this check sees. -/",
-            f"def errors : List (Word {c.n}) := {_list(errors, c.n)}",
+            f"def errors : List (Word {c.n}) := {statement.words(errors, c.n)}",
         ),
     )
     says = "X̄[i]·Z̄[i] = −Z̄[i]·X̄[i], and all others commute" if c.k > 1 else "no logical qubit"
@@ -408,7 +450,3 @@ def _size(c: Sheet) -> Iterator[Step]:
 def _in_lean(e: Expression) -> str:
     text = str(e).replace("·", " * ").replace("−", "-")
     return "(" + re.sub("[⁰¹²³⁴-⁹]+", lambda m: f"^{m[0].translate(SUPERSCRIPTS)}", text) + ")"
-
-
-def _list(row: Sequence[Word], n: int) -> str:
-    return "[" + ",\n    ".join(word(p, n) for p in row) + "]"

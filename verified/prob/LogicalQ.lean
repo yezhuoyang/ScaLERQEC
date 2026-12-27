@@ -9,13 +9,15 @@ import LogicalQ.Text
 | `Circuit` | the same commands as data, results as sums, and what a line `{ assertion } command` says. **To be read** |
 | `Derivation` | a checker for such lines, for all results at once; it is proved from the rules of `Kernel` |
 | `Gates` | the names of the gates. **To be read** |
-| `Text` | the text of a circuit in the language of Stim, which is compared with the circuit that people get. **To be read** |
+| `Spec` | what a specification means, part by part as it is written. **To be read** |
+| `Text` | the text of a circuit in the language of Stim, and of a specification. Lean compares both with what people get. **To be read** |
+| `Term` | from a specification to what the checker reads |
 | `Matrices` | each gate is its usual matrix, up to a phase |
 | `Loop` | programs that call themselves: a proof for every number of turns |
 | `Example` | right and wrong derivations |
 | `Code` | what each promise of a code means: `⟦n, k, d⟧`, X̄ and Z̄, `weight ≤ w`, … **To be read** |
 | `Certificate` | one rule for each of these promises, for a code that is written down |
-| `Block` | what a flow means if the inputs are blocks of a code, and results that are certain. **To be read** |
+| `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that are certain |
 | `library` | codes with their proofs |
 | `Audit` | the axioms of the theorems |
 -/
