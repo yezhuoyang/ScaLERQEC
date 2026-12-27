@@ -12,6 +12,16 @@ RULES = Library(
     (
         *("Kernel", "Circuit", "Derivation", "Gates", "Text", "Loop", "Code", "Certificate"),
         *("Block", "library/Parts", "library/Surface", "library/Iceberg"),
+        *(
+            "Noise",
+            "NoiseLaw",
+            "NoiseRules",
+            "NoiseCases",
+            "NoiseTable",
+            "NoiseWrong",
+            "NoiseProof",
+        ),
+        *("NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
     ),
     records=Path(__file__).with_name("proofs.json"),
 )

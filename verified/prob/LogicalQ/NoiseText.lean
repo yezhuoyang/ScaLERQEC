@@ -208,6 +208,7 @@ def Noisy.text : Noisy → List String
       let wrong := match p with | some p => s!"({p.text})" | none => ""
       if inside = [] then [s!"{g.text}{wrong} {qubits groups (if g = .MPP then "*" else " ")}"]
       else s!"{g.parts.1}{wrong} {qubits groups}" :: inside.flatMap (fun x => x.1.text x.2) ++ [s!"{g.parts.2} {qubits groups}"]
+  | .uniform p g groups => [s!"{g.text}[uniform({p.text})] {qubits groups (if g = .MPP then "*" else " ")}"]
 
 def Part.text (p : Part) : List String :=
   let own := p.lines.flatMap (·.text)
@@ -238,6 +239,7 @@ open Rate
 #guard [Gate.H, .CX, .SQRT_XX_DAG, .MPP].map Gate.text = ["H", "CX", "SQRT_XX_DAG", "MPP"]
 #guard (Noisy.reads (some (name "q")) .MRX [[0], [1]] [(.E [.X, .Z] (name "p"), [[0, 1], [2, 3]]), (.PAULI_CHANNEL_1 [num 0 0, name "p", num 1 1], [[0]])]).text
   = ["MX(q) 0 1", "E(p) X0 Z1", "E(p) X2 Z3", "PAULI_CHANNEL_1(0, p, 0.1) 0", "RX 0 1"]
+#guard [Noisy.uniform (name "p") .MPP [[0, 1], [2]], .uniform (num 1 1) .MXX [[0, 1]]].flatMap Noisy.text = ["MPP[uniform(p)] 0*1 2", "MXX[uniform(0.1)] 0 1"]
 #guard [Part.mk 1 [.line .tick], ⟨3, [.line (.op .R [[0]]), .line .tick]⟩].flatMap Part.text = ["TICK", "REPEAT 3 {", "    R 0", "    TICK", "}"]
 #guard [Noisy.line (.op .MPP [[0, 1], [2]]), .line (.op .R [[0]] true), .line (.mark "round" [[4], [5]]), .line .note, .noise (.DEPOLARIZE2 (name "p")) [[0, 1], [2, 3]]].flatMap
   Noisy.text = ["MPP 0*1 2", "R[ideal] 0", "I_ERROR[round] 4 5", "DEPOLARIZE2(p) 0 1 2 3"]

@@ -132,6 +132,7 @@ namespace Placed
 variable (s : Placed)
 
 @[simp] theorem errors_nil : s.errors [] = 0 := rfl
+theorem errors_cons (a : Act) (e : Event) : s.errors (a :: e) = s.act a + s.errors e := by simp [errors]
 theorem errors_append (e e' : Event) : s.errors (e ++ e') = s.errors e + s.errors e' := by simp [errors]
 
 /-- The place for the errors on this side. -/
@@ -365,7 +366,9 @@ def Channel.sources (D : Data) (s : Placed) (basis : Letter) (names : List Strin
   | wrong r => match s.result with
     | .result line group => some [.wrong line group (r.put D names s.site.qubits)]
     | _ => none
-  | uniform _ => none
+  | uniform r => match s.result with
+    | .result line group => some [.pair s.after s.site.qubits line group (r.put D names s.site.qubits)]
+    | _ => none
   | choice parts others =>
     let rated := fun ws : List (List Letter × Rate) => ws.map fun x => (x.1, x.2.put D names s.site.qubits)
     some (if alone names parts then s.site.qubits.map fun q => .fault (s.gap side) [q] (1, 1) (rated (words [""] parts others))
@@ -414,7 +417,20 @@ theorem Channel.sources_right {D : Data} {W : Values} (hD : D.Fits W) {s : Place
       refine Choice.law_congr rfl rfl (List.Perm.of_eq ?_)
       simp [Placed.errors, Placed.act, h1]
     · cases h
-  | uniform r => simp [sources] at h
+  | uniform r =>
+    simp only [sources] at h
+    split at h
+    · rename_i line group h1
+      simp only [Option.some.injEq] at h
+      subst h
+      simp only [choices, List.map_cons, List.map_nil, List.cons.injEq, and_true, Source.law, hp]
+      refine Choice.law_congr rfl rfl (List.Perm.of_eq ?_)
+      congr 1
+      simp only [List.map_append, List.map_map]
+      congr 1 <;> refine List.map_congr_left fun w _ => ?_
+      · simp only [Function.comp_apply, Placed.errors_put]; rfl
+      · simp only [Function.comp_apply, Placed.errors_cons, Placed.errors_put, Placed.act, h1]; rfl
+    · cases h
   | choice parts others =>
     simp only [sources, Option.some.injEq] at h
     subst h
@@ -549,6 +565,7 @@ def Source.tidy : Source → Source
 theorem Source.tidy_law (V : Values) (s : Source) : s.tidy.law V = s.law V := by
   cases s with
   | wrong => rfl
+  | pair => rfl
   | fault gap qs most outcomes =>
     refine Choice.law_congr rfl rfl ?_
     simp only [List.map_map]

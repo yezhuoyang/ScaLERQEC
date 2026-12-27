@@ -261,7 +261,7 @@ def _halves(op: stim.CircuitInstruction) -> list[stim.CircuitInstruction]:
     ]
 
 
-def _uniform(
+def write_uniform(
     noisy: stim.Circuit, op: stim.CircuitInstruction, each: Callable[[int], float], spare: int
 ) -> None:
     """Joint measurements after which every pair of a Pauli operator and "right" or "wrong" is equally likely.
@@ -327,7 +327,7 @@ def walk(circuit: stim.Circuit, rules: Rules, idle_qubits: Iterable[int] | None 
                     "Apply the noise model to a noiseless measurement."
                 )
             if plan.uniform:
-                _uniform(noisy, part, plan.uniform, spare)
+                write_uniform(noisy, part, plan.uniform, spare)
             elif plan.between:
                 measure, reset = _halves(part)
                 append(noisy, _wrong(measure, plan.wrong))

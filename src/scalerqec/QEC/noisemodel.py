@@ -90,6 +90,19 @@ class _Model:
         """The same model as a text, with the values of its rates."""
         raise NotImplementedError
 
+    @property
+    def doubt(self) -> str:
+        """Why a promise of the published model is not proved for these rates, or "". Lean is not started for this answer."""
+        return ""
+
+    @property
+    def said(self) -> str:
+        """How results name this noise. They say so if a promise is not proved."""
+        rate = getattr(self, "error_rate", None)
+        strength = "" if rate is None else f", p = {rate:g}"
+        unproved = f", SPECIFICATION NOT PROVED: {self.doubt}" if self.doubt else ""
+        return type(self).__name__ + strength + unproved
+
     def _missing(self, error: NoRule) -> str:
         """What to say if there is no rule for an operation."""
         return str(error)
@@ -228,12 +241,27 @@ class NoiseModel(_Model):
         self._disabled.add(error_type)
 
     _title = "NoiseModel"
+    _most, _each = Fraction(3, 4), "p"
+    """Up to this p, every number of the model is a probability, and something happens at a place with this probability at most."""
+
+    @property
+    def doubt(self) -> str:
+        """Why a promise of the published model is not proved for these rates, or "". Lean is not started for this answer.
+
+        With rates of your own, a model has other rules and promises nothing.
+        """
+        if self._overrides or self._disabled or not self._error_rate:
+            return ""
+        if self._error_rate > self._most:
+            return f"p = {self._error_rate:g} is not in the range p ≤ {self._most}"
+        return "" if self.written.proof.recorded else "there is no record of the proof"
 
     @property
     def written(self) -> Noise:
         """The same model as a text, with the values of its rates.
 
         The rates of the table are multiples of p there. Those that were given by hand are numbers with their own names.
+        Without such rates, the model has a specification.
         """
         rate, values = {**self._table(Rate("p")), **self._overrides}, self._exact()
         own = [name for name in rate if name in self._overrides]
@@ -249,6 +277,8 @@ class NoiseModel(_Model):
         names = [n for n in ("p", *own) if n in used]
         given = {n: values.get(n, exact(self._error_rate)) for n in names}
         head = f" ({' '.join(names)} : ℝ)" if names else ""
+        if not own and not self._disabled and 0 < self._error_rate <= self._most:
+            head += f" ⊨ p ≤ {self._most}, independent, local, each ≤ {self._each}, Pauli, ideal if p = 0"
         return _model(f"noise {self._title}{head} ≔ {' ; '.join(rules)}")(**given)
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
@@ -428,6 +458,7 @@ class SI1000NoiseModel(NoiseModel):
         )
 
     _title = "SI1000"
+    _most, _each = Fraction(1, 5), "5·p"
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
         lines = super()._lines(p, values)
@@ -511,6 +542,7 @@ class SIDNoiseModel(NoiseModel):
         return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=0, p_idle=0, p_resonator_idle=0)
 
     _title = "SID"
+    _each = "w·p"
 
     def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
         gates, measured = (_put("depolarize", p[name], "before") for name in ("p_1q", "p_meas"))

@@ -360,6 +360,58 @@ def test_the_written_lines_are_the_circuit_that_people_get(name):
         assert read(made.circuit) == read(model.apply(circuit, unproved=True)), circuit
 
 
+@pytest.mark.filterwarnings("ignore:.*several operations")
+@pytest.mark.parametrize("name", ["SD6", "SI1000", "Biased", "Uniform"])
+def test_loops_stay_loops(name):
+    """With what is before a loop, in it and after it, also in the middle of a time step."""
+    model, circuits = given(name)
+    tick, other = stim.Circuit("TICK"), set()
+    for i, (a, b, c) in enumerate(zip(circuits, circuits[1:], circuits[2:])):
+        a, b, c = (x.flattened() for x in (a, b, c))
+        circuit = a + tick * (i % 2) + (b + tick + c) * (4 + i) + a
+        made = model.on(circuit)
+        assert read(made.circuit) == read(model.apply(circuit, unproved=True)), circuit
+        _, times, _ = (part.times for part in made.parts)
+        assert times in (4 + i, 3 + i) and f"REPEAT {times} {{" in made.program
+        other.add(times == 3 + i)
+    # without a rule for qubits that rest, all rounds are alike
+    assert other == ({False} if name == "Uniform" else {True, False})
+
+
+def test_the_first_round_of_a_loop_can_have_other_noise():
+    circuit = stim.Circuit("R 0 1\nREPEAT 9 {\nH 0\nTICK\nM 0\nDETECTOR(2) rec[-1]\n}\nM 1")
+    made = noise(SI1000).on(circuit)
+    assert [part.times for part in made.parts] == [1, 8, 1]
+    assert (
+        made.program
+        == """R 0 1
+X_ERROR(2·p) 0 1
+H 0
+DEPOLARIZE1(p/10) 0
+TICK
+X_ERROR(5·p) 0
+M 0
+DETECTOR(2) rec[-1]
+REPEAT 8 {
+    H 0
+    DEPOLARIZE1(p/10) 0
+    DEPOLARIZE1(p/10) 1
+    DEPOLARIZE1(2·p) 1
+    TICK
+    X_ERROR(5·p) 0
+    M 0
+    DETECTOR(2) rec[-1]
+}
+X_ERROR(5·p) 1
+M 1"""
+    )
+    text = made.proof.lean
+    assert "  ⟨8, [\n    .line (.op .H [[0]])," in text and "DETECTOR" not in text
+    assert '  "REPEAT 8 {",\n  "    H 0",' in text and "(unroll circuit)" in text
+    inner = stim.Circuit("REPEAT 5 {\nREPEAT 2 {\nH 0\nTICK\n}\nX 0\n}\nREPEAT 9 {\nH 0\n}")
+    assert [part.times for part in noise(SI1000).on(inner).parts] == [5, 1]
+
+
 def test_the_lines_have_the_rates_as_they_are_written():
     circuit = stim.Circuit("R 0 1\nTICK\nH 0\nTICK\nMR 0\nM !1\nDETECTOR(1) rec[-1]\nCX rec[-1] 0")
     made = noise(SI1000).on(circuit)
@@ -382,6 +434,26 @@ def test_the_lines_have_the_rates_as_they_are_written():
     ]
 
 
+def test_uniform_is_one_line_and_one_more_qubit():
+    circuit = stim.Circuit(
+        "R 0 1 2\nTICK\nMPP X0*X1 !Z2\nTICK\nMZZ 1 2 !0 1\nTICK\nREPEAT 5 {\nMYY 0 1\nTICK\n}\nM 0 1 2"
+    )
+    model = noise(NOISES["EM3"])
+    made = model.on(circuit)
+    lines = made.program.split("\n")
+    assert {*lines} >= {"MPP[uniform(p)] X0*X1 !Z2", "MZZ[uniform(p)] 1 2", "MZZ[uniform(p)] !0 1"}
+    assert "    MYY[uniform(p)] 0 1" in lines and "one more qubit" in made.review
+    assert '.uniform (.name "p") .MPP [[0, 1], [2]]' in made.proof.lean
+    assert "MPP[uniform(p)] X0*X1 !Z2   joint ↦ uniform(p)" in re.sub(
+        " +", " ", made.proof.text
+    ).replace(" joint", "   joint")
+    for p in 0.01, 0:
+        noisy = model(p=p).on(circuit).circuit
+        assert read(noisy) == read(model(p=p).apply(circuit, unproved=True))
+    with pytest.raises(ValueError, match="for one or two"):
+        model.on(stim.Circuit("MPP X0*X1*X2"))
+
+
 def test_noise_between_a_measurement_and_its_reset():
     model = noise(
         "noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ measure ↦ wrong(p), {Z : p} after ; reset ↦ flip(p) after"
@@ -397,7 +469,6 @@ def test_noise_between_a_measurement_and_its_reset():
 @pytest.mark.parametrize(
     "rules, circuit, why",
     [
-        ("joint ↦ uniform(p)", "MZZ 0 1", "the channel 'uniform' in a circuit"),
         ("gate₁(a) if p ≤ 0.1 ↦ {X : p} after", "H 0", "a condition about rates"),
         ("gate₁ ↦ {I : p, X : p} after", "H 0", "an operator that does nothing"),
         ("gate₁ ↦ {X : p} after", "H 0\nX_ERROR(0.1) 0", "noise that was already in the circuit"),

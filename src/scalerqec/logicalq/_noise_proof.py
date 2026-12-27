@@ -105,7 +105,7 @@ class NoiseProof(Proved):
             "theorem promised : model.Promised := by prove_noise model",
             "",
             "/-- Every place is in a row of the table, and something happens there with the probability of this row. -/",
-            "theorem table_right := @Model.table_right model promised",
+            "theorem table_right : model.TableRight := Model.table_right promised",
             "-- This is the table.",
             "#guard tableText model.table = [\n  " + ",\n  ".join(parts) + "]",
             "",

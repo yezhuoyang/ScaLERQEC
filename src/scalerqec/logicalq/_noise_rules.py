@@ -517,7 +517,7 @@ class Plan(NamedTuple):
 
     before: tuple[Put, ...] = ()
     wrong: float = 0
-    uniform: _Uniform | None = None
+    uniform: Uniform | None = None
     between: tuple[Put, ...] = ()  # after the measurement and before the reset of a measure-reset
     after: tuple[Put, ...] = ()
 
@@ -654,7 +654,7 @@ class Rules:
         flip = "Z" if name.endswith("X") else "X"
         sides: list[tuple[tuple[Put, ...], tuple[Put, ...]]] = []
         wrong = 0.0
-        uniform: _Uniform | None = None
+        uniform: Uniform | None = None
         for rule, half in zip(rules, halves):
             own = half and name in rule.where.names  # before the measurement, and after the reset
             parts = []
@@ -668,7 +668,7 @@ class Rules:
                     wrong = float(self._rate(channel.rate, rule, self._scope(rule, qubits)))
                 elif isinstance(channel, Channel) and channel.kind == "uniform":
                     p = self._rate(channel.rate, rule, self._scope(rule, qubits))
-                    uniform = _Uniform(p, name) if p else None
+                    uniform = Uniform(p, name) if p else None
         before, after = sides[0][0], sides[-1][1]
         between = sides[0][1] + sides[1][0] if len(sides) == 2 else ()
         return Plan(before, wrong, uniform, between, after)
@@ -870,7 +870,7 @@ class Rules:
 
 
 @dataclass(frozen=True)
-class _Uniform:
+class Uniform:
     """The probability of each error in `scalerqec.logicalq._walk`, for a joint measurement on some qubits."""
 
     p: Fraction

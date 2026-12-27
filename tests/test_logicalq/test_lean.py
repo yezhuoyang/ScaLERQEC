@@ -40,21 +40,24 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-def check(texts, folder, most=30):
+RULES_USED = "Text", "Loop", "Block", "library.Surface", "library.Iceberg"
+
+
+def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
     """The names of the texts that Lean refuses. Many go through one run, because it takes long to start. But
     Lean stops after 100 errors."""
     names, wrong = list(texts), set()
     for i in range(0, len(names), most):
-        wrong |= checked({name: texts[name] for name in names[i : i + most]}, folder)
+        some = {name: texts[name] for name in names[i : i + most]}
+        wrong |= checked(some, folder, modules, space)
     return wrong
 
 
-def checked(texts, folder):
-    modules = ("Text", "Loop", "Block", "library.Surface", "library.Iceberg")
+def checked(texts, folder, modules, space):
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
         part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
-        part = part.replace("LogicalQ.Checked", f"LogicalQ.Checked{i}")
+        part = part.replace(f"LogicalQ.{space}", f"LogicalQ.{space}{i}")
         starts.append(lines + 1)
         parts.append(part)
         lines += part.count("\n") + 1
@@ -65,7 +68,8 @@ def checked(texts, folder):
     lines = [int(line) for line in re.findall(r"All.lean:(\d+):\d+: error", said)]
     wrong = {names[sum(s <= line for s in starts) - 1] for line in lines}
     # Lean goes on after an error, with an axiom of its own in the place of the proof
-    used = re.findall(r"'LogicalQ.Checked(\d+)\.\S+' depends on axioms: \[(.*?)\]", said, re.DOTALL)
+    axioms = rf"'LogicalQ.{space}(\d+)\.\S+' depends on axioms: \[(.*?)\]"
+    used = re.findall(axioms, said, re.DOTALL)
     assert {int(i) for i, _ in used} == set(range(len(texts)))
     return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - lean.AXIOMS}
 

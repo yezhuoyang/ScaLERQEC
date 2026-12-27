@@ -94,13 +94,10 @@ def _resting(model: NoiseDef) -> list[str]:
     rules = [r for r in model.rules if r.where.kind in ("idle", "wait")]
     if not rules:
         return ["A qubit without an operation has no noise."]
-    return [
-        "A qubit without an operation has noise: " + "; ".join(map(str, rules)) + ".",
-        "'wait' is for a qubit while others are measured or reset, and adds to 'idle'."
-        if any(r.where.kind == "wait" for r in rules)
-        else "",
-        "Time steps end with TICK. Without TICKs, there is no such noise.",
-    ]
+    out = ["A qubit without an operation has noise: " + "; ".join(map(str, rules)) + "."]
+    if any(r.where.kind == "wait" for r in rules):
+        out.append("'wait' is for a qubit while others are measured or reset, and adds to 'idle'.")
+    return [*out, "Time steps end with TICK. Without TICKs, there is no such noise."]
 
 
 __all__ = ["review"]

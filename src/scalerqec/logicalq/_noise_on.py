@@ -10,7 +10,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import replace
 from fractions import Fraction
 from functools import cached_property
-from itertools import groupby, product
+from itertools import chain, groupby, product, takewhile
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import stim
@@ -19,9 +19,18 @@ from ..language.expressions import Apply, Binary, Expression, Name, Number, Unar
 from ..language.shown import Shown, Text, listed, many
 from ._lean import Proved
 from ._noise_lean import CannotSay, Writer, row, text, written
-from ._noise_rules import Put, Rules, exact, names_of, number
+from ._noise_rules import Plan, Put, Rules, Uniform, exact, names_of, number
 from ._noise_syntax import Channel, Happens, Rule, others, paulis
-from ._walk import KINDS, MEASURE_RESET, NOISE, is_ideal, is_operation, operands, walk
+from ._walk import (
+    KINDS,
+    MEASURE_RESET,
+    NOISE,
+    is_ideal,
+    is_operation,
+    operands,
+    walk,
+    write_uniform,
+)
 
 if TYPE_CHECKING:
     from ._noise import Noise
@@ -56,7 +65,7 @@ class Line(NamedTuple):
         name: The operation or the instruction, or "" for a note, whose text is `note`.
         groups: The qubits of each operation.
         source: The noise, if it is one.
-        wrong: The probability of a wrong result.
+        wrong: The probability of a wrong result, or that of ``uniform``.
         inside: The noise between the measurement and the reset, for ``MR``.
         targets: How Stim writes the targets, if not by their numbers.
         ideal: Whether it is without noise.
@@ -73,14 +82,26 @@ class Line(NamedTuple):
     note: str = ""
 
 
+class Part(NamedTuple):
+    """Lines, and how often they happen, one round after the other."""
+
+    times: int
+    lines: list[Line]
+
+
+PART = "#part"
+ROUNDS = 3
+"""So many rounds of a loop get their noise one by one. A round depends on what is just before and just after it. The
+second one is between two rounds, and the last one is not: if they are alike, then all are alike but the first.
+"""
+
+
 class _Written(Rules):
     """The rules of a model for the engine, where a channel is only a number in the list `sources`."""
 
     def __init__(self, noise: Noise) -> None:
         model, kinds = noise.definition, noise.types
         for rule in model.rules:
-            if any(isinstance(c, Channel) and c.kind == "uniform" for c in rule.channels):
-                raise CannotSay("the channel 'uniform' in a circuit")
             if rule.where.beside:
                 raise CannotSay("rules for two operations of one time step, with the word 'with'")
         own = {n: v for n, v in noise.numbers.items() if not kinds[n].endswith("ℝ")}
@@ -103,9 +124,21 @@ class _Written(Rules):
     def _rate(
         self, of: Expression, rule: Rule, scope: Mapping[str, Any], most: Fraction = Fraction(1)
     ) -> Fraction:
-        """The probability of a wrong result."""
-        k = self._add(Source("wrong", (put(of, scope),), "", "", str(rule)))
+        """The number in ``wrong(…)`` or ``uniform(…)``."""
+        kinds = [c.kind for c in rule.channels if isinstance(c, Channel)]
+        name = "uniform" if "uniform" in kinds else "wrong"  # no rule has both
+        k = self._add(Source(name, (put(of, scope),), "", "", str(rule)))
         return (k + 1) * SMALL
+
+    def _plan(
+        self, name: str, halves: tuple[str, ...], rules: list[Rule], qubits: tuple[int, ...]
+    ) -> Plan:
+        """Here ``uniform`` is written like ``wrong``, and not with one more qubit."""
+        plan = super()._plan(name, halves, rules, qubits)
+        if plan.uniform is None:
+            return plan
+        plan.uniform(len(qubits))  # refuses more than two
+        return plan._replace(wrong=float(plan.uniform.p), uniform=None)
 
     def _puts(
         self,
@@ -173,7 +206,7 @@ def put(of: Expression, scope: Mapping[str, Any]) -> Expression:
 
 def lines_of(
     noise: Noise, circuit: stim.Circuit, idle_qubits: Iterable[int] | None
-) -> tuple[list[Line], list[int]]:
+) -> tuple[list[Part], list[int]]:
     """The circuit with its noise, and the qubits that have noise while they rest.
 
     Raises:
@@ -182,7 +215,8 @@ def lines_of(
     """
     rules, given = _Written(noise), stim.Circuit()
     marks = {r.where.names[0] for r in noise.definition.rules if r.where.kind == "at"}
-    for op in circuit.flattened():
+    pieces = [*_pieces(circuit)]
+    for op in (op for times, piece in pieces for op in _rounds(times, piece)):
         tags = op.tag.split()
         if op.gate_args_copy() and (KINDS.get(op.name) == NOISE or is_operation(op)):
             raise CannotSay("noise that was already in the circuit")
@@ -203,10 +237,71 @@ def lines_of(
         raise ValueError(
             f"{noise.name} has noise at the mark {min(lost)}, and the circuit has none"
         )
-    lines = [*_read(iter(noisy), rules.sources)]
-    if [*_bare(lines)] != [*_operations(circuit.flattened(), rules, marks)]:
-        raise AssertionError("the lines are not those of the circuit")  # a mistake in this program
-    return lines, resting
+    every = _read(iter(noisy), rules.sources)
+    parts: list[Part] = []
+
+    def add(times: int, lines: list[Line]) -> None:
+        if times == 1 and parts and parts[-1].times == 1:
+            parts[-1].lines.extend(lines)
+        elif lines:
+            parts.append(Part(times, lines))
+
+    for times, piece in pieces:
+        found = [
+            [*takewhile(lambda line: line.note != PART, every)] for _ in range(min(times, ROUNDS))
+        ]
+        plain = [*_operations(piece, rules, marks)]
+        if any([*_bare(lines)] != plain for lines in found) or found[1:2] != found[2:]:
+            raise AssertionError("these are not the lines of the circuit")  # a mistake here
+        if times == 1:
+            add(1, found[0])
+        elif found[0] == found[1]:
+            add(times, found[0])
+        else:
+            add(1, found[0])
+            add(times - 1, found[1])
+    end = [*every]  # what happens in the last time step, if no TICK ends it
+    assert not [*_bare(end)]
+    add(1, end)
+    return parts, resting
+
+
+def _pieces(circuit: stim.Circuit) -> Iterator[tuple[int, stim.Circuit]]:
+    """The circuit in pieces: what is between the loops, and one round of each loop, with its number of rounds.
+
+    Loops without a TICK, short ones, and those inside of loops are written out.
+    """
+    left = stim.Circuit()
+    for op in circuit:
+        if not isinstance(op, stim.CircuitRepeatBlock):
+            left.append(op)
+            continue
+        body = _written_out(op.body_copy())
+        if op.repeat_count <= ROUNDS or all(x.name != "TICK" for x in body):
+            for _ in range(op.repeat_count):
+                left += body
+            continue
+        yield 1, left
+        yield op.repeat_count, body
+        left = stim.Circuit()
+    yield 1, left
+
+
+def _written_out(circuit: stim.Circuit) -> stim.Circuit:
+    out = stim.Circuit()
+    for op in circuit:
+        if isinstance(op, stim.CircuitRepeatBlock):
+            for _ in range(op.repeat_count):
+                out += _written_out(op.body_copy())
+        else:
+            out.append(op)
+    return out
+
+
+def _rounds(times: int, piece: stim.Circuit) -> Iterator[Any]:
+    for _ in range(min(times, ROUNDS)):
+        yield from piece
+        yield stim.CircuitInstruction("SHIFT_COORDS", [], [0], tag=PART)
 
 
 def _bare(lines: list[Line]) -> Iterator[str]:
@@ -252,7 +347,7 @@ def _read(noisy: Iterator[Any], sources: list[Source]) -> Iterator[Line]:
         elif op.name == "TICK":
             yield Line("TICK")
         elif not is_operation(op):
-            yield Line("", note=str(op))
+            yield Line("", note=PART if op.tag == PART else str(op))
         else:
             for name, groups, targets in _apart(op):
                 if not name:
@@ -339,11 +434,22 @@ def shown(line: Line, rate: Any = str, *, plain: bool = False) -> list[str]:
         qubits = " ".join("*".join(map(str, group)) for group in line.groups)
     targets = qubits if plain else line.targets
     wrong = f"({rate(line.wrong.rates[0])})" if line.wrong else ""
+    if line.wrong and line.wrong.name == "uniform":
+        wrong = f"[uniform{wrong}]"
     name, tag = line.name, "[ideal]" * line.ideal
     if not line.inside:
         return [f"{name}{tag}{wrong} {targets}".rstrip()]
     middle = [part for other in line.inside for part in shown(other, rate, plain=plain)]
     return [f"M{name[2:]}{wrong} {targets}", *middle, f"{name[1:]} {qubits}"]
+
+
+def _looped(parts: Iterable[tuple[int, list[str]]]) -> Iterator[str]:
+    """Lines and loops, as Stim writes them."""
+    for times, lines in parts:
+        if times == 1:
+            yield from lines
+        else:
+            yield from (f"REPEAT {times} {{", *(f"    {line}" for line in lines), "}")
 
 
 class _Lean(Writer):
@@ -370,6 +476,8 @@ class _Lean(Writer):
             return ".line .tick"
         if line.name.startswith("at "):
             return f".line (.mark {text(line.name[3:])} {groups})"
+        if line.wrong and line.wrong.name == "uniform":
+            return f".uniform {self.rate(line.wrong.rates[0])} .{line.name} {groups}"
         if line.wrong or line.inside:
             wrong = f"(some {self.rate(line.wrong.rates[0])})" if line.wrong else "none"
             inside = row([f"({x})" for x in map(self._pair, line.inside)])
@@ -386,7 +494,7 @@ class NoisyCircuit(Shown):
 
     Args:
         noise: The model.
-        circuit: The circuit without noise. Its loops are written out.
+        circuit: The circuit without noise.
         idle_qubits: The qubits that have noise while they rest. By default all with an operation.
     """
 
@@ -394,9 +502,9 @@ class NoisyCircuit(Shown):
         self, noise: Noise, circuit: stim.Circuit, idle_qubits: Iterable[int] | None = None
     ) -> None:
         self.noise, self.without = noise, circuit
-        self.why, self.lines, self.resting = "", list[Line](), list[int]()
+        self.why, self.parts, self.resting = "", list[Part](), list[int]()
         try:
-            self.lines, self.resting = lines_of(noise, circuit, idle_qubits)
+            self.parts, self.resting = lines_of(noise, circuit, idle_qubits)
         except CannotSay as error:
             self.why = str(error)
 
@@ -409,9 +517,14 @@ class NoisyCircuit(Shown):
 
     @cached_property
     def program(self) -> Text:
-        """The lines of the circuit, with the rates as they are written."""
+        """The lines of the circuit, with the rates as they are written.
+
+        The first round of a loop stands alone if its noise is another one.
+        """
         self._known()
-        return Text("\n".join(part for line in self.lines for part in shown(line)))
+        return Text(
+            "\n".join(_looped((p.times, [*chain(*map(shown, p.lines))]) for p in self.parts))
+        )
 
     def _known(self) -> None:
         if self.why:
@@ -423,14 +536,29 @@ class NoisyCircuit(Shown):
         self._known()
         if self.noise.missing:
             raise ValueError(f"{self.noise.name} needs values for {listed(self.noise.missing)}")
-        rules = self.noise.rules
-        out = stim.Circuit()
-        for line in self.lines:
+        scope, out = self.noise.rules.scope, stim.Circuit()
+
+        def add(to: stim.Circuit, line: Line) -> None:
             if line.name.startswith("at "):
-                continue
-            for part in _without_zeros(line, rules.scope):
-                for one in shown(part, lambda of: str(float(exact(number(of, rules.scope))))):
-                    out.append_from_stim_program_text(one)
+                return
+            if line.wrong and line.wrong.name == "uniform":
+                p = exact(number(line.wrong.rates[0], scope))
+                (op,) = stim.Circuit(f"{line.name} {line.targets}")
+                if p:
+                    write_uniform(to, op, Uniform(p, line.name), self.without.num_qubits)
+                else:
+                    to.append(op)
+                return
+            for part in _without_zeros(line, scope):
+                for one in shown(part, lambda of: str(float(exact(number(of, scope))))):
+                    to.append_from_stim_program_text(one)
+
+        for part in self.parts:
+            round_ = out if part.times == 1 else stim.Circuit()
+            for line in part.lines:
+                add(round_, line)
+            if part.times > 1:
+                out.append(stim.CircuitRepeatBlock(part.times, round_))
         return out
 
     @cached_property
@@ -442,16 +570,21 @@ class NoisyCircuit(Shown):
     def review(self) -> Text:
         """What is proved about the circuit, and what is not."""
         name, open_ = self.noise.title, self.noise.missing
+        pairs = any(x.wrong and x.wrong.name == "uniform" for p in self.parts for x in p.lines)
         values = f" for all values of {listed(open_)}" if open_ else ""
         out = [
             f"{self.spec}\n{self.proof.status}",
             "",
             f"• All errors together have the law that the rules of {name} say{values}.",
-            "• Without noise it is the circuit that you gave, with its loops written out. This is compared here, "
-            "not in Lean.",
+            "• Without noise it is the circuit that you gave. This is compared here, not in Lean.",
             f"• {name} itself: {self.noise.proof.status}",
             "",
             "What a line such as DEPOLARIZE1(p) 0 does is a definition in NoiseStim.lean.",
+            *[
+                "Stim has no line such as MXX[uniform(p)] 0 1. The circuit has one more qubit for it, and independent errors: "
+                "Lean proves that they have the same law (uniform_spread), and the tests check that they are written so."
+            ]
+            * pairs,
             "The letters of MPP, detectors, and gates that a result controls have no noise and are not in the proof.",
             "A number of the circuit is the double that is nearest to the exact one.",
             "That a machine has this noise is an assumption. No proof is about that.",
@@ -504,11 +637,13 @@ class CircuitProof(Proved):
             elif kinds[name] == "𝒬 → 𝒬":
                 pairs = row([f"({a}, {b})" for a, b in sorted(value.items())])
                 turns.append(f"({text(name)}, {pairs})")
-        own = [line for line in self.of.lines if not line.note]
-        lines = ",\n  ".join(map(write.line, own))
-        guard = ",\n  ".join(text(part) for line in own for part in shown(line, plain=True))
+        own = [(p.times, [line for line in p.lines if not line.note]) for p in self.of.parts]
+        inside = [(times, ",\n    ".join(map(write.line, some))) for times, some in own]
+        lines = ",\n  ".join(f"⟨{times}, [\n    {some}]⟩" for times, some in inside)
+        plain = [(n, [one for x in some for one in shown(x, plain=True)]) for n, some in own]
+        guard = ",\n  ".join(map(text, _looped(plain)))
         parts = [
-            "import LogicalQ.NoiseFits",
+            "import LogicalQ.NoiseLoops",
             "import LogicalQ.NoiseText",
             "set_option maxRecDepth 1000000",
             "namespace LogicalQ.Noise.Checked",
@@ -520,12 +655,12 @@ class CircuitProof(Proved):
             f"def data : Data := ⟨{row(sets)}, {row(turns)}⟩",
             "/-- The qubits that have noise while they rest. -/",
             f"def resting : List ℕ := {row([*map(str, self.of.resting)])}",
-            f"def circuit : List Noisy := [\n  {lines}]",
+            f"def circuit : List Part := [\n  {lines}]",
             "",
-            f"-- These are the lines of the circuit.\n#guard circuit.flatMap Noisy.text = [\n  {guard}]",
+            f"-- These are the lines of the circuit.\n#guard circuit.flatMap Part.text = [\n  {guard}]",
             "",
             "/-- This circuit has the noise of the model, for all values of its parameters. -/",
-            "theorem fits : model.IsNoiseOf data resting circuit := Model.fits_right (by decide +kernel)",
+            "theorem fits : model.IsNoiseOf data resting (unroll circuit) := Model.fitsAll_right (by decide +kernel)",
             "",
             "#print axioms fits",
             "end LogicalQ.Noise.Checked",
@@ -545,11 +680,15 @@ class CircuitProof(Proved):
         if self.of.why:
             return out[0]
         table = []
-        for line in self.of.lines:
-            parts = shown(line)
-            own = line.source or line.wrong
-            whys = [own.rule if own else "", *(x.source.rule for x in line.inside if x.source), ""]
-            table += zip(parts, whys)
+        for part in self.of.parts:
+            loop = part.times > 1
+            table += [(f"REPEAT {part.times} {{", "")] * loop
+            for line in part.lines:
+                own = line.source or line.wrong
+                whys = [own.rule if own else ""]
+                whys += [*(x.source.rule for x in line.inside if x.source), ""]
+                table += zip(("    " * loop + one for one in shown(line)), whys)
+            table += [("}", "")] * loop
         wide = min(50, max((len(a) for a, why in table if why), default=0))
         out += ["", *(f"  {a:{wide}}   {why}".rstrip() for a, why in table)]
         name = self.of.noise.title
@@ -557,4 +696,4 @@ class CircuitProof(Proved):
         return "\n".join(out)
 
 
-__all__ = ["CircuitProof", "NoisyCircuit", "lines_of", "shown"]
+__all__ = ["CircuitProof", "NoisyCircuit", "Part", "lines_of", "shown"]

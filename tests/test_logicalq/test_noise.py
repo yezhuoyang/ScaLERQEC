@@ -19,6 +19,7 @@ from scalerqec import (
     logical_error_rate,
 )
 from scalerqec.language import LanguageError
+from scalerqec.language.lean import Library
 from scalerqec.leakage import LeakageExperiment
 from scalerqec.logicalq import (
     Noise,
@@ -250,6 +251,36 @@ def test_the_old_names_are_the_written_models():
     assert EM3NoiseModel(0.01).apply(pair) == noise(NOISES["EM3"])(p=0.01).apply(
         pair, unproved=True
     )
+
+
+def test_results_say_if_a_promise_is_not_proved(without_lean):
+    """In the words that programs use. The old classes never refuse."""
+    circuit = stim.Circuit("R 0\nTICK\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
+    much = SI1000NoiseModel(0.3)
+    assert not much.written.definition.promises
+    said = (
+        "SI1000NoiseModel, p = 0.3, SPECIFICATION NOT PROVED: p = 0.3 is not in the range p ≤ 1/5"
+    )
+    assert much.said == said
+    assert logical_error_rate(circuit, noise=SI1000NoiseModel(0.15)).noise.endswith(
+        "p = 0.15, SPECIFICATION NOT PROVED: there is no record of the proof"
+    )
+    # rates of your own are another model, and it promises nothing
+    own = SI1000NoiseModel(0.3, p_meas=0.1), SI1000NoiseModel(0), NoiseModel(0.8, p_1q=0)
+    assert [m.doubt for m in own] == ["", "", ""]
+    assert not any(m.written.definition.promises for m in own)
+    model = noise("noise Mine (p : ℝ) ≔ measure ↦ flip(p) before ; reset ↦ nothing")(p=0.1)
+    assert logical_error_rate(circuit, noise=model).noise == "Mine(p = 0.1)"
+
+
+def test_the_published_models_are_proved(monkeypatch, tmp_path):
+    """The package has the records, and no result starts Lean."""
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+    monkeypatch.setattr(Library, "ask", None)
+    models = SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel
+    for model in models:
+        assert model(0.01).said == f"{model.__name__}, p = 0.01", "run verified/prob/records.py"
+        assert len(model(0.01).written.definition.promises) == 6
 
 
 def test_the_error_model_is_the_same_as_before():

@@ -127,9 +127,7 @@ class SymbolicLERcalc:
         qeccirc.construct_circuit()
         assert qeccirc.stimcirc is not None
         noisy = noise_model.apply(qeccirc.stimcirc.without_noise())
-        return self._calculate(
-            noisy, f"{type(noise_model).__name__}, p = {noise_model.error_rate:g}"
-        )
+        return self._calculate(noisy, noise_model.said)
 
     def _calculate(self, circuit: CircuitLike, noise: str) -> float:
         case = _Case(circuit, self._decoder)

@@ -2,6 +2,11 @@ import LogicalQ.Block
 import LogicalQ.Example
 import LogicalQ.Loop
 import LogicalQ.Matrices
+import LogicalQ.NoiseExample
+import LogicalQ.NoiseLoops
+import LogicalQ.NoiseOutputs
+import LogicalQ.NoiseSmall
+import LogicalQ.NoiseTable
 import LogicalQ.library.Iceberg
 import LogicalQ.library.Surface
 import ScalerCore.Audit
@@ -21,4 +26,7 @@ namespace LogicalQ
 #audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
 #audit Sheet.C_weight Sheet.C_degree Sheet.C_css
 #audit Meets.on Meets.whole On.free On.certain
+#audit Noise.Model.promised Noise.Model.table_right Noise.Model.wrong_right Noise.Model.small
+#audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread
+#audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right
 end LogicalQ

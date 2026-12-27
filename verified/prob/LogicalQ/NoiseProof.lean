@@ -1,5 +1,6 @@
 import LogicalQ.NoiseCases
 import Lean.Elab.Tactic
+import Mathlib.Tactic.CasesM
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 /-!
@@ -26,17 +27,24 @@ elab "numbered_cases" M:term : tactic => do
   let found ← unsafe evalExpr (List Numbers) type list
   replaceMainGoal (← (← getMainGoal).apply (← mkAppOptM ``Model.promised #[some e, some (toExpr found)]))
 
-/-- Entries of tables: what holds for all entries holds for those in the goal. -/
-elab "entries" : tactic => withMainContext do
+/-- What is known about the parts of a goal: an entry of a table keeps to what holds for all entries, and `max a b` is not below `a` and `b`. -/
+elab "parts" : tactic => withMainContext do
   let goal ← instantiateMVars (← getMainTarget)
-  let mut seen : Array Expr := #[]
-  let found := goal.foldConsts () fun _ _ => ()
-  let _ := found
-  let lists := (← IO.mkRef (#[] : Array Expr))
+  let lists ← IO.mkRef (#[] : Array Expr)
+  let large ← IO.mkRef (#[] : Array (Expr × Expr))
   goal.forEach fun e => do
-    if e.isAppOfArity ``Values.table 3 && !(e.getArg! 2).hasLooseBVars then lists.modify (·.push (e.getArg! 2))
+    unless e.hasLooseBVars do
+      if e.isAppOfArity ``Values.table 3 then lists.modify (·.push (e.getArg! 2))
+      if e.isAppOfArity ``Max.max 4 then large.modify (·.push (e.getArg! 2, e.getArg! 3))
+  let mut seen : Array Expr := #[]
   for l in ← lists.get do
     unless seen.contains l do seen := seen.push l
+  for (a, b) in ← large.get do
+    for h in [``le_max_left, ``le_max_right] do
+      liftMetaTactic1 fun g => do
+        let h ← mkAppM h #[a, b]
+        let (_, g) ← (← g.assert `large (← inferType h) h).intro1
+        return g
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let type ← instantiateMVars d.type
@@ -58,7 +66,8 @@ macro "noise_simp" M:ident loc:(Parser.Tactic.location)? : tactic => `(tactic|
     String.reduceEq, pow_zero, pow_one, div_one, one_mul, mul_one, add_zero, Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one] $[$loc]?)
 
 /-- An inequality or an equation between rates. -/
-macro "rates" : tactic => `(tactic| (entries; first | assumption | positivity | linarith | nlinarith | norm_num <;> linarith | (field_simp; nlinarith)))
+macro "rates" : tactic => `(tactic| (parts; first | assumption | positivity | linarith | nlinarith | norm_num <;> linarith | (field_simp; nlinarith)
+  | (simp only [max_def]; split_ifs <;> first | positivity | linarith | nlinarith | (field_simp; nlinarith))))
 
 /-- One goal for each case. -/
 macro "each_case" M:ident : tactic => `(tactic|
@@ -67,7 +76,8 @@ macro "each_case" M:ident : tactic => `(tactic|
     intro qs h
     obtain ⟨hw, hk⟩ := h
     try noise_simp $M at hw
-    try noise_simp $M at hk))
+    try noise_simp $M at hk
+    try casesm* _ ∧ _))
 
 /-- The numbers of a case, where the number of qubits is known. -/
 macro "case_simp" M:ident : tactic => `(tactic| (noise_simp $M; try simp only [*]; try noise_simp $M))
@@ -78,6 +88,7 @@ macro "prove_noise" M:ident : tactic => `(tactic|
    · intro V hV
      obtain ⟨h₁, h₂, h₃⟩ := hV
      noise_simp $M at h₁ h₂ h₃
+     try casesm* _ ∧ _
      each_case $M
      all_goals (try case_simp $M)
      all_goals (try (repeat' apply And.intro))
@@ -86,19 +97,21 @@ macro "prove_noise" M:ident : tactic => `(tactic|
    · intro e he V hV
      obtain ⟨h₁, h₂, h₃⟩ := hV
      noise_simp $M at h₁ h₂ h₃
+     try casesm* _ ∧ _
      simp only [$M:ident, List.mem_cons, List.not_mem_nil, reduceCtorEq, or_false, false_or, Promise.each.injEq] at he
      try (repeat' rcases he with rfl | he)
      all_goals try subst he
      all_goals (each_case $M)
      all_goals first
        | (refine .inl ⟨?_, ?_⟩
-          · case_simp $M; rates
+          · (case_simp $M) <;> rates
           · repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.2 ⟨⟨rfl, ?_⟩, ?_⟩
-            all_goals (case_simp $M; rates))
-       | (refine .inr ?_; case_simp $M; rates)
+            all_goals ((case_simp $M) <;> rates))
+       | (refine .inr ?_; (case_simp $M) <;> rates)
    · intro zero hz V hV h₀
      obtain ⟨h₁, h₂, h₃⟩ := hV
      noise_simp $M at h₁ h₂ h₃
+     try casesm* _ ∧ _
      simp only [$M:ident, List.mem_cons, List.not_mem_nil, reduceCtorEq, or_false, false_or, Promise.ideal.injEq] at hz
      try (repeat' rcases hz with rfl | hz)
      all_goals try subst hz

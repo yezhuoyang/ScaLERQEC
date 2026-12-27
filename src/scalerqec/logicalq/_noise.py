@@ -179,7 +179,7 @@ class _Entries(dict[Any, Any]):
     def __eq__(self, other: object) -> bool:
         return isinstance(other, _Entries) and self.of == other.of
 
-    __hash__ = None  # type: ignore[assignment]
+    __hash__ = None
 
 
 class Noise(Numbered):
@@ -359,6 +359,11 @@ class Noise(Numbered):
             for k, v in self.numbers.items()
         ]
         return self.title + (f"({', '.join(given)})" if given else "")
+
+    @property
+    def said(self) -> str:
+        """How results name this noise."""
+        return self.name
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Noise):

@@ -183,7 +183,7 @@ likely as those of `DEPOLARIZE1(0.9)`, and says so.
 
 ## Programs with their own proofs
 
-[LogicalQ](../docs/language.md) is a language in which every program and every code has a specification, and ScaLERQEC writes a proof for each of them. The theorems behind these
+[LogicalQ](../docs/language.md) is a language in which every program, every code and every [noise model](../docs/noise.md) has a specification, and ScaLERQEC writes a proof for each of them. The theorems behind these
 proofs are in [`prob/LogicalQ`](prob/LogicalQ), and [LogicalQ.lean](prob/LogicalQ.lean) says which files people have to read. `python verified/prob/records.py` asks Lean about the programs of the documentation, and keeps its answers for people who
 do not have Lean.
 

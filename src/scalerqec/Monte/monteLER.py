@@ -54,7 +54,8 @@ def with_noise(circuit: CircuitLike, pvalue: float | None) -> tuple[CircuitLike,
             )
         return text, "the noise in the circuit"
     instead = "" if noiseless == written else ", INSTEAD of the noise in the circuit"
-    return SIDNoiseModel(pvalue).apply(noiseless), f"SIDNoiseModel, p = {pvalue:g}{instead}"
+    noise = SIDNoiseModel(pvalue)
+    return noise.apply(noiseless), noise.said + instead
 
 
 def _whole(name: str, value: Any, least: int) -> int:
@@ -199,7 +200,7 @@ class MonteLERcalc:
         qeccirc.construct_circuit()
         assert qeccirc.stimcirc is not None
         noisy = noise_model.apply(qeccirc.stimcirc.without_noise())
-        noise = f"{type(noise_model).__name__}, p = {noise_model.error_rate:g}"
+        noise = noise_model.said
         return self._sample(noisy, noise, self._budget(None), repeat, self._time_budget)
 
     def calculate_LER_with_time_budget(

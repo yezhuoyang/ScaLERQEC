@@ -123,10 +123,7 @@ class Library:
             if old.good and lean and (old.lean, old.rules) == (lean.version, lean.rules(text)):
                 return old
         if lean is None:
-            given = json.loads(self.records.read_text(encoding="utf-8"))
-            if again or place.name not in given["proved"]:
-                return None
-            return Answer(True, "", False, given["lean"], given["proved"][place.name], given["day"])
+            return None if again else self.record(text)
         place.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8", newline="\n")
         answer = lean.judge(file, theorems)
@@ -135,6 +132,21 @@ class Library:
         else:
             record.unlink(missing_ok=True)
         return answer
+
+    def record(self, text: str) -> Answer | None:
+        """The record that Lean has accepted this text, here or elsewhere. Lean is not started."""
+        place = folder() / fingerprint(text)
+        try:
+            if (place / "Proof.lean").read_text(encoding="utf-8") == text:
+                old = Answer(**json.loads((place / "answer.json").read_text(encoding="utf-8")))
+                if old.good:
+                    return old
+        except (OSError, ValueError, TypeError):
+            pass  # there is none, or it is damaged
+        given = json.loads(self.records.read_text(encoding="utf-8"))
+        if place.name not in given["proved"]:
+            return None
+        return Answer(True, "", False, given["lean"], given["proved"][place.name], given["day"])
 
 
 @dataclass(frozen=True)

@@ -108,6 +108,8 @@ def Instruction.most : Instruction → ℕ × ℕ
 inductive Source
   | fault (gap : Gap) (qubits : List ℕ) (most : ℕ × ℕ) (outcomes : List (List Letter × Rate))
   | wrong (line group : ℕ) (p : Rate)
+  /-- one of all pairs of an operator and a right or wrong result, all equally likely -/
+  | pair (gap : Gap) (qubits : List ℕ) (line group : ℕ) (p : Rate)
 deriving DecidableEq
 
 /-- `XZ` at the qubits 3 and 4: an X on 3 and a Z on 4. -/
@@ -118,6 +120,9 @@ noncomputable def Source.law (V : Values) : Source → PMF Errors
   | fault gap qs most outcomes => (Choice.law ⟨outcomes.map fun x => (put .there x.1 qs, x.2.at V), most.1 / most.2⟩).map
       (Placed.errors ⟨⟨[], qs⟩, gap, gap, .result 0 0⟩)
   | wrong line group p => (Choice.law ⟨[([.wrong], p.at V)], 1⟩).map (Placed.errors ⟨⟨[], []⟩, ⟨0, false⟩, ⟨0, false⟩, .result line group⟩)
+  | pair gap qs line group p => (Choice.law ⟨((letters qs.length).map (put .there · qs, p.at V / (2 * 4 ^ qs.length)))
+      ++ (letters qs.length).map (.wrong :: put .there · qs, p.at V / (2 * 4 ^ qs.length)), 1⟩).map
+      (Placed.errors ⟨⟨[], qs⟩, gap, gap, .result line group⟩)
 
 /-- A line of a circuit with noise. -/
 inductive Noisy
@@ -127,6 +132,9 @@ inductive Noisy
   | noise (what : Instruction) (groups : List (List ℕ))
   /-- `M(p) 0 1`: each result is wrong with probability `p`.  With noise `inside`, `MR(p) 0` is written as `M(p) 0`, this noise, and `R 0`. -/
   | reads (p : Option Rate) (g : Gate) (groups : List (List ℕ)) (inside : List (Instruction × List (List ℕ)))
+  /-- `MXX[uniform(p)] 0 1`: with probability `p`, one of all pairs of an operator on these qubits, after the measurement, and a right or wrong result.
+  Stim has no such line.  `NoiseOutputs.lean` says how it is written there. -/
+  | uniform (p : Rate) (g : Gate) (groups : List (List ℕ))
 deriving DecidableEq
 
 /-- `REPEAT n { … }`, or, for `times = 1`, lines without a loop.  A loop inside of a loop is written out. -/
@@ -148,6 +156,7 @@ def sources (circuit : List Noisy) (i : ℕ := 0) : List Source := match circuit
   | .noise what groups :: c => what.sources ⟨i, false⟩ groups ++ sources c i
   | .reads p _ groups inside :: c => p.toList.flatMap (fun p => groups.zipIdx.map fun x => .wrong i x.2 p) ++
       inside.flatMap (fun x => x.1.sources ⟨i, true⟩ x.2) ++ sources c (i + 1)
+  | .uniform p _ groups :: c => (groups.zipIdx.map fun x => .pair ⟨i + 1, false⟩ x.1 i x.2 p) ++ sources c (i + 1)
 
 /-- The circuit without its noise. -/
 def clean : List Noisy → List Line
@@ -155,6 +164,7 @@ def clean : List Noisy → List Line
   | .line l :: c => l :: clean c
   | .noise .. :: c => clean c
   | .reads _ g groups _ :: c => .op g groups :: clean c
+  | .uniform _ g groups :: c => .op g groups :: clean c
 
 /-- **The errors in a circuit, for Stim.** -/
 noncomputable def stim (V : Values) (circuit : List Noisy) : PMF Errors :=

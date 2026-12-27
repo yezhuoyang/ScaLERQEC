@@ -348,7 +348,7 @@ To be trusted, because it is only tested:
 - **The text of a circuit.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line. What a line such as `x = MPP X0*Z1` means stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read.
   Which qubits and bits of the circuit are the results of the program (`compile().qubits` and `.bits`) comes from Python. The tests run circuits with Stim on random states, and compare every flow.
 - "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.
-- A proof is about circuits without noise. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
+- A proof of a program is about circuits without noise. [Noise models](noise.md) have proofs of their own. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
 
 ## With and without Lean
 
