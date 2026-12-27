@@ -13,17 +13,23 @@ Most of the time, belief propagation does not converge, so its number of iterati
 paper has n/R iterations, with R = 5 for these codes, where "n is the size of the code that the
 decoder decodes on". That can be the number of data qubits, or of all qubits of the code with the
 ancillas. Here it is the number of data qubits, which was fixed before the first measurement.
+
+Each code is a text in LogicalQ with its two classical matrices, and so is the cycle, gate by gate.
 """
 
-from functools import partial
+from functools import lru_cache, partial
 
 import numpy as np
 import stim
 from compare import Item, Study
 from ldpc import BpDecoder, BpOsdDecoder
+from noises import noise_of
 from scipy.sparse import csr_matrix
 
-from scalerqec import CustomNoiseModel, codes
+from scalerqec import codes
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.library import product
+from scalerqec.logicalq.rounds import checks_round
 
 # The bits of each check of random classical codes in which every bit is in three checks and every
 # check has four bits.
@@ -39,33 +45,32 @@ CLASSICAL = {
 }
 
 
+PAPER = "2308.08648"
+CYCLES = 3  # in a window of the decoder
+
+
+@lru_cache(maxsize=2)
+def cycle(code):
+    """All checks once, with the schedule of the paper: the X checks and then the Z checks, first in the one direction and then in
+    the other one.
+    """
+    rows = [list(map(int, bits.split())) for bits in CLASSICAL[code].split("|")]
+    h = np.zeros((len(rows), 4 * len(rows) // 3), int)
+    for row, bits in zip(h, rows):
+        row[bits] = 1
+    (one,) = codes.cyclic(1).generators
+    base = [[one if bit else 0 for bit in row] for row in h]
+    return checks_round(product(h, h), codes.lifted_product(base, base, "coloration").schedule)
+
+
+def memory(code, cycles) -> Trial:
+    """Only the Z checks are decoded, and the first state and the last measurements are perfect."""
+    return cycle(code).memory(cycles, "Z", detectors="Z", unproved=True)
+
+
 def noise(p):
     """Errors in two-qubit gates only."""
-    return CustomNoiseModel(
-        after={"two-qubit gate": f"DEPOLARIZE2({p})", "reset": ""}, before={"measurement": ""}
-    )
-
-
-def hypergraph_product(code):
-    """With the schedule of the paper: the X checks and then the Z checks, first in the one
-    direction and then in the other one.
-    """
-    (one,) = codes.cyclic(1).generators
-    rows = [set(map(int, bits.split())) for bits in CLASSICAL[code].split("|")]
-    base = [[one if bit in row else 0 for bit in range(4 * len(rows) // 3)] for row in rows]
-    return codes.lifted_product(base, base, "coloration")
-
-
-def memory(family):
-    """The state 0 for several cycles.
-
-    Only the Z checks are decoded, and the first state and the last measurements are perfect.
-    """
-
-    def build(code, cycles, p):
-        return noise(p).apply(family(code).memory(cycles, "Z", detectors="Z", ideal="start end"))
-
-    return build
+    return noise_of(PAPER)(p=p)
 
 
 class Windows:
@@ -74,34 +79,37 @@ class Windows:
     The data errors that it expects before these cycles have the probability `left` * p.
     """
 
-    CYCLES = 3
-
-    def __init__(self, dem, code, p, iterations, scale, left):
+    def __init__(self, dem, code, p, share, scale, left):
         self.num_detectors, self.num_observables = dem.num_detectors, dem.num_observables
-        self.checks, n = code.hz.shape
+        sheet = cycle(code).library["Product"].sheet
+        n, hz = sheet.n, [word.z for word in sheet.checks if word.z]
+        self.checks = len(hz)
         # The model of a window: the errors before and in three cycles, and in the last rows of
         # detectors what they leave behind.
-        window = noise(p).apply(code.memory(self.CYCLES, "Z", detectors="Z", ideal="start end"))
-        window.insert(1, stim.CircuitInstruction("DEPOLARIZE1", range(n), [left * p]))
+        window = memory(code, CYCLES).circuit(noise(p))
+        first = next(
+            i for i, step in enumerate(window) if step.name != "MPP"
+        )  # after the perfect start
+        window.insert(first, stim.CircuitInstruction("DEPOLARIZE1", range(n), [left * p]))
         errors = [e for e in window.detector_error_model().flattened() if e.type == "error"]
         flips = np.zeros((window.num_detectors + window.num_observables, len(errors)), np.uint8)
         for j, error in enumerate(errors):
             for target in error.targets_copy():
                 flips[target.val + window.num_detectors * target.is_logical_observable_id(), j] = 1
-        rounds = flips[: window.num_detectors].reshape(self.CYCLES + 1, self.checks, -1)
+        rounds = flips[: window.num_detectors].reshape(CYCLES + 1, self.checks, -1)
         self.logical = csr_matrix(flips[window.num_detectors :].astype(int))
         self.syndrome = csr_matrix(rounds.sum(0, dtype=int) % 2)
         self.guess = BpDecoder(
-            csr_matrix(flips[: self.CYCLES * self.checks]),
+            csr_matrix(flips[: CYCLES * self.checks]),
             error_channel=[e.args_copy()[0] for e in errors],
-            max_iter=iterations,
+            max_iter=n // share,
             bp_method="minimum_sum",
             ms_scaling_factor=scale,
             schedule="parallel",
             input_vector_type="syndrome",
         )
         self.last = BpOsdDecoder(
-            csr_matrix(code.hz),
+            csr_matrix(self.matrix(hz, n)),
             error_rate=p,
             max_iter=n,
             bp_method="minimum_sum",
@@ -110,14 +118,18 @@ class Windows:
             osd_method="osd_cs",
             osd_order=10,
         )
-        self.readout = code.logicals[1].astype(int)
+        self.readout = self.matrix([word.z for word in sheet.Z], n)
+
+    @staticmethod
+    def matrix(words, n):
+        return np.array([[word >> q & 1 for q in range(n)] for word in words], np.uint8)
 
     def decode(self, shot):
         rows = shot.reshape(-1, self.checks)
         left = np.zeros(self.checks, np.uint8)  # the syndrome after the correction
         flipped = np.zeros(self.num_observables, int)
-        for start in range(0, len(rows) - 1, self.CYCLES):
-            seen = rows[start : start + self.CYCLES].copy()
+        for start in range(0, len(rows) - 1, CYCLES):
+            seen = rows[start : start + CYCLES].copy()
             seen[0] ^= left
             errors = self.guess.decode(seen.ravel())
             flipped += self.logical @ errors
@@ -128,18 +140,9 @@ class Windows:
         return np.array([self.decode(shot) for shot in np.asarray(shots, np.uint8)], np.uint8)
 
 
-def data_qubits(code):
-    return code.n
-
-
-def windows(family, size, share, **settings):
-    """The decoder with size / share iterations."""
-
-    def decoder(code, p):
-        built = family(code)
-        return partial(Windows, code=built, p=p, iterations=size(built) // share, **settings)
-
-    return decoder
+def windows(code, p):
+    """The decoder with n / 5 iterations."""
+    return partial(Windows, code=code, p=p, share=5, scale=0.9, left=5)
 
 
 def per_cycle(P, cycles):
@@ -155,8 +158,9 @@ study = Study(
     items=[
         Item(
             "Hypergraph product codes",
-            build=memory(hypergraph_product),
-            decoder=windows(hypergraph_product, data_qubits, share=5, scale=0.9, left=5),
+            build=memory,
+            noise=noise,
+            decoder=windows,
             convert=per_cycle,
             tolerance=0.25,
             why="The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.",

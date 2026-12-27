@@ -6,6 +6,7 @@ task, and the counts that were measured with the old circuit are right for the n
 """
 
 import importlib
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -138,17 +139,39 @@ def blocks(size, order):
     return lambda d: order[d // size] * size + d % size
 
 
-def turned(size):
-    """The old circuit has the patch turned by 90°: its qubit (r, c) is the qubit (c, d − 1 − r) of the new one."""
+def turned(size, back=False):
+    """The old circuit has the patch turned by 90°: its qubit (r, c) is the qubit (c, d − 1 − r) of the new one, or, if it is
+    turned `back`, (d − 1 − c, r).
+    """
 
     def supports(checks, move=lambda q: q):
         return [frozenset(move(int(q)) for q in np.flatnonzero(row)) for row in checks]
 
+    def there(q):
+        r, c = divmod(q, size)
+        return (size - 1 - c) * size + r if back else c * size + size - 1 - r
+
     x, z = codes.surface_code(size).schedule
-    old = supports([*z, *x], lambda q: q % size * size + size - 1 - q // size)
-    new = supports([*x, *z])
+    old, new = supports([*z, *x], there), supports([*x, *z])
     order = [old.index(check) for check in new]
     return lambda d: d // len(order) * len(order) + order[d % len(order)]
+
+
+def turned_memory(size, basis, rounds):
+    """As above, but the data qubits are prepared and measured in the program. So there are only half as many detectors at the
+    start and at the end: those of the basis, which has the other name in the new program.
+    """
+    turn, half = turned(size, back=True), (size**2 - 1) // 2
+    before, last = half * (basis == "X"), half * (2 * rounds - 1)
+
+    def name(d):
+        if half <= d < last:
+            number, check = divmod(d - half, 2 * half)
+            return half + 2 * half * number + (turn(check) + half) % (2 * half)
+        start = last if d >= last else 0
+        return start + turn(d - start + before) - before
+
+    return name
 
 
 def by_check(x, z, rounds, ancillas):
@@ -200,6 +223,28 @@ def by_face(d, rounds, basis="Z", kinds="XZ"):
         return new.__getitem__
 
     return name
+
+
+def by_hexagon(d):
+    """The old circuit has the X check of a hexagon next to its Z check."""
+    colors = [(s % 2 + 2 * j) % 3 for s in range(2 * d // 3) for j in range(d // 2)]
+    left_out = {"X": 0, "Z": 2}
+    old = [(kind, i) for i, c in enumerate(colors) for kind in "XZ" if c != left_out[kind]]
+    order = [old.index(check) for check in sorted(old)]
+    return lambda i: i // len(order) * len(order) + order[i % len(order)]
+
+
+def by_support(d):
+    """If (d − 1)/2 is even, the new code is the mirror image of the old one: each row of qubits is read from the right to the
+    left. The checks stand in another order.
+    """
+    of = script("1108.5738", old=True).square_octagon_code(d).hz
+    new, half = script("1108.5738").matrices(d)[0], d // 2
+    lengths = [2 * (r // 2 + 1) for r in range(d - 1)] + [d]
+    ends = np.cumsum([0, *lengths])
+    turned = [q for i, j in itertools.pairwise(ends) for q in range(i, j)[:: 1 if half % 2 else -1]]
+    order = [np.flatnonzero((of == row[turned]).all(axis=1)).item() for row in new]
+    return lambda c: lambda i: i // len(order) * len(order) + order[i % len(order)]
 
 
 CASES = [
@@ -286,6 +331,45 @@ CASES = [
         for kind in "XZ"
         for d, T in ((3, 1), (3, 4), (5, 3), (7, 2))
     ),
+    *(
+        ("2406.19151", 0, dict(code=code, p=0.06), "one_layer", lambda c: int)
+        for code in (
+            "[[72,12,6]]",
+            "[[112,8,5]] w4",
+            "[[30,4,5]] w5",
+            "[[48,6,6]] w6",
+            "[[30,4,5]] w7",
+        )
+    ),
+    *(
+        ("2005.07016", 0, dict(code=code, p=0.06), "x_errors", lambda c: int)
+        for code in (9, "[[400,16,6]]", "g=1", "g=2")
+    ),
+    ("2005.07016", 4, dict(code="[[400,16,6]]", p=0.06), "x_errors_and_flag", lambda c: int),
+    ("2308.08648", 0, dict(code="[[625,25,6]]", cycles=2, p=0.004), "memory", lambda c: int),
+    *(
+        ("1904.02703", 0, dict(code=code, p=0.06), "depolarized", lambda c: int)
+        for code in ("A2 [[126,28,8]]", "A5 [[180,10]]", "B1 [[882,24]]", "B2 [[882,48,16]]")
+    ),
+    *(("1108.5738", 0, dict(d=d, p=0.05), "perfect_syndrome", by_support(d)) for d in (3, 5, 7)),
+    *(("1108.5738", 2, dict(d=d, p=0.03), "noisy_syndromes", by_support(d)) for d in (3, 5, 7)),
+    *(
+        (
+            "2312.08813",
+            0,
+            dict(d=d, basis=b),
+            "surface",
+            lambda c, d=d, b=b: turned_memory(d, b, 4 * d),
+        )
+        for d in (3, 5)
+        for b in "XZ"
+    ),
+    *(
+        ("2312.08813", 2, dict(code=code, d=d), "noisy_checks", lambda c: int)
+        for code in ("surface", "repetition")
+        for d in (3, 5)
+    ),
+    ("2312.08813", 3, dict(d=6), "thinned_color_code", lambda c: by_hexagon(6)),
     ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
     ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),
     ("2406.18655", 2, dict(d=5, p=0.005), "surface_memory", of_stim("Z")),

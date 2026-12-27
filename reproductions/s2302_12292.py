@@ -182,6 +182,10 @@ def hook(state, end, small, checked, d, p, grown=False):
     return c, [i for i, (x, y, t) in enumerate(times) if t < checked and max(x, y) < 2 * small]
 
 
+def counted(state, end, small, checked, p, grown=False):
+    return hook(state, end, small, checked, 15, p, grown)[0]
+
+
 def error(state, end, small, checked, p, grown=False, rel_err=0.03, seconds=60, workers=1, seed=0):
     circuit, discard = hook(state, end, small, checked, 15, p, grown)
     answer = logical_error_rate(
@@ -214,10 +218,11 @@ study = Study(
         Item(
             "Error rate of an injected state",
             measure=error,
+            counted=counted,
             tolerance=0.15,
             why="The correlated matching of the author is not public. That of PyMatching is another "
             "version of the same idea, and such decoders differ by about 10 %.",
         ),
-        Item("Share of the shots that are kept", measure=kept),
+        Item("Share of the shots that are kept", measure=kept, counted=counted),
     ],
 )

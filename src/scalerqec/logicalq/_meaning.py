@@ -896,8 +896,7 @@ def of_block(e: Apply, name: str, names: Mapping[str, Value]) -> Word:
 
 def placed(p: Word, qubits: Sequence[int]) -> Word:
     """An operator of a code on the qubits of a block."""
-    x = sum(1 << q for i, q in enumerate(qubits) if p.x >> i & 1)
-    z = sum(1 << q for i, q in enumerate(qubits) if p.z >> i & 1)
+    x, z = (sum(1 << qubits[i] for i in bits(part)) for part in (p.x, p.z))
     return Word(p.a, x, z)
 
 

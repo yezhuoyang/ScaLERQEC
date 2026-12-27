@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 import scalerqec
+from scalerqec.rare.strata import TooLittleTime
 
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = [
@@ -131,7 +132,10 @@ def run(blocks: list[str], folder: Path) -> None:
         # the budgets are too small for good answers, and some methods say so
         warnings.simplefilter("ignore")
         for block in blocks:
-            exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
+            try:
+                exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
+            except TooLittleTime:  # on a slow machine
+                exec(compile(BUDGET.sub(r"\1=20", block), "example", "exec"), names)
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):

@@ -7,42 +7,60 @@ A code counts as failed if any logical X or Z operator is wrong. The depolarizin
 or Z error, each with p/3. The decoder is BP+OSD for X and Z errors separately.
 """
 
+from functools import lru_cache
+
 import numpy as np
 import stim
 from compare import Choice, Item, Study
+from noises import noise_of
 from s2308_07915 import SeparateBpOsd
 
-from scalerqec import codes
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.library import bicycle
+from scalerqec.logicalq.rounds import direct_round
+
+PAPER = "2406.19151"
 
 # l, m, A and B. The authors' z is x y.
 CODES = {
-    "[[112,8,5]] w4": (7, 8, "x^2y^2 + x^6y^6", "x + x^6"),
-    "[[64,2,8]] w4": (8, 4, "x + x^2", "x^3 + y"),
-    "[[72,2,8]] w4": (4, 9, "x + y^2", "x^2 + y^2"),
-    "[[96,2,8]] w4": (6, 8, "x^5 + y^6", "x y + x^4y^4"),
-    "[[112,2,10]] w4": (7, 8, "x^6y^6 + x^5", "x^2y^2 + y^5"),
-    "[[144,2,12]] w4": (8, 9, "x^3 + y^7", "x + y^5"),
-    "[[30,4,5]] w5": (3, 5, "x + x^4y^4", "x + y^2 + x^2y^2"),
-    "[[72,4,8]] w5": (4, 9, "x + y^3", "x^2 + y + y^2"),
-    "[[96,4,8]] w5": (8, 6, "x^6 + x^3", "x^5y^5 + x^5 + y"),
-    "[[30,6,4]] w6": (5, 3, "x^4 + x^3y^3", "x^4 + x + x^4y^4 + y"),
-    "[[48,6,6]] w6": (4, 6, "x^2 + y^4", "x^3 + x^3y^3 + y^2 + y"),
-    "[[40,4,6]] w6": (4, 5, "x^2 + y", "y^4 + y^2 + x^3 + x"),
-    "[[48,4,6]] w6": (4, 6, "x^3 + y^5", "x + x^5y^5 + y^5 + y^2"),
-    "[[30,4,5]] w7": (5, 3, "x^4 + x^2", "x + x^2 + y + x^2y^2 + x^3y^3"),
+    "[[112,8,5]] w4": (7, 8, "x²·y² + x⁶·y⁶", "x + x⁶"),
+    "[[64,2,8]] w4": (8, 4, "x + x²", "x³ + y"),
+    "[[72,2,8]] w4": (4, 9, "x + y²", "x² + y²"),
+    "[[96,2,8]] w4": (6, 8, "x⁵ + y⁶", "x·y + x⁴·y⁴"),
+    "[[112,2,10]] w4": (7, 8, "x⁶·y⁶ + x⁵", "x²·y² + y⁵"),
+    "[[144,2,12]] w4": (8, 9, "x³ + y⁷", "x + y⁵"),
+    "[[30,4,5]] w5": (3, 5, "x + x⁴·y⁴", "x + y² + x²·y²"),
+    "[[72,4,8]] w5": (4, 9, "x + y³", "x² + y + y²"),
+    "[[96,4,8]] w5": (8, 6, "x⁶ + x³", "x⁵·y⁵ + x⁵ + y"),
+    "[[30,6,4]] w6": (5, 3, "x⁴ + x³·y³", "x⁴ + x + x⁴·y⁴ + y"),
+    "[[48,6,6]] w6": (4, 6, "x² + y⁴", "x³ + x³·y³ + y² + y"),
+    "[[40,4,6]] w6": (4, 5, "x² + y", "y⁴ + y² + x³ + x"),
+    "[[48,4,6]] w6": (4, 6, "x³ + y⁵", "x + x⁵·y⁵ + y⁵ + y²"),
+    "[[30,4,5]] w7": (5, 3, "x⁴ + x²", "x + x² + y + x²·y² + x³·y³"),
 }
 
 
-def one_layer(code, p):
-    code = codes.bicycle_code(*CODES.get(code, [code]))
-    return code.code_capacity(f"DEPOLARIZE1({p})", basis="XZ")
+@lru_cache(maxsize=2)
+def checks_of(name):
+    """All checks of a code, measured once. One of the codes is that of Bravyi et al."""
+    if name not in CODES:
+        return direct_round(bicycle(name))
+    distance = int(name.partition("]]")[0].rpartition(",")[2])
+    return direct_round(bicycle(*CODES[name], d=distance, name="Bicycle"))
+
+
+def one_layer(code) -> Trial:
+    return checks_of(code).trial(unproved=True)
+
+
+def noise(p):
+    return noise_of(PAPER)(p=p)
 
 
 def of_x_checks(model):
-    """Which detectors belong to X checks, and which ones to Z checks: the third coordinate says it."""
-    is_x = np.array(
-        [place[2] == 0 for _, place in sorted(model.get_detector_coordinates().items())]
-    )
+    """Which detectors belong to X checks, and which ones to Z checks. The first half of the checks have X."""
+    number = np.array([place[0] for _, place in sorted(model.get_detector_coordinates().items())])
+    is_x = number < (number.max() + 1) // 2
     return is_x, ~is_x
 
 
@@ -69,7 +87,7 @@ class PauliBpOsd(SeparateBpOsd):
 
 
 study = Study(
-    paper="2406.19151",
+    paper=PAPER,
     title="Multivariate bicycle codes",
     authors="L. Voss, S. J. Xian, T. Haug, K. Bharti",
     journal="Phys. Rev. A 111 (2025)",
@@ -89,7 +107,9 @@ study = Study(
         ),
     ],
     items=[
-        Item("Seven codes, errors of data qubits", build=one_layer, decoder=PauliBpOsd),
-        Item("Pseudo-thresholds of 14 codes", build=one_layer, decoder=PauliBpOsd),
+        Item(
+            "Seven codes, errors of data qubits", build=one_layer, noise=noise, decoder=PauliBpOsd
+        ),
+        Item("Pseudo-thresholds of 14 codes", build=one_layer, noise=noise, decoder=PauliBpOsd),
     ],
 )

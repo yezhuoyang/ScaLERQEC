@@ -87,17 +87,25 @@ def mean(circuits):
     return Ours(value, value - down, value + up, " and ".join(sorted({x.method for x in found})))
 
 
+def both_bases(noise, size, rounds, p):
+    return [circuit(noise, size, rounds, basis, p) for basis in "XZ"]
+
+
 def of_both_bases(noise, size, rounds, p):
-    return mean(circuit(noise, size, rounds, basis, p) for basis in "XZ")
+    return mean(both_bases(noise, size, rounds, p))
+
+
+def one_patch(d, p):
+    code = codes.planar_honeycomb_code(2 * d, 3 * d)
+    noise = EM3NoiseModel(p, p_reset=p / 2, p_meas=p / 2)
+    return [noise.apply(code.memory(192, basis, final=basis)) for basis in "XY"]
 
 
 def patches(d, p):
     """The probability that any of 32 patches fails, from the average over the two logical operators
     of one patch.
     """
-    code = codes.planar_honeycomb_code(2 * d, 3 * d)
-    noise = EM3NoiseModel(p, p_reset=p / 2, p_meas=p / 2)
-    one = mean(noise.apply(code.memory(192, basis, final=basis)) for basis in "XY")
+    one = mean(one_patch(d, p))
     return Ours(*(1 - (1 - x) ** 32 for x in (one.value, one.low, one.high)), one.how)
 
 
@@ -108,7 +116,7 @@ study = Study(
     journal="PRX Quantum 5, 040327 (2024)",
     others=1,
     items=[
-        Item("Bolza surface, EM3 and SD6, 16 rounds", measure=of_both_bases),
-        Item("32 patches of the planar honeycomb code, EM3", measure=patches),
+        Item("Bolza surface, EM3 and SD6, 16 rounds", measure=of_both_bases, counted=both_bases),
+        Item("32 patches of the planar honeycomb code, EM3", measure=patches, counted=one_patch),
     ],
 )
