@@ -24,6 +24,7 @@ import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from importlib import import_module
 from importlib.util import find_spec
 from typing import Any, NamedTuple
 
@@ -40,13 +41,12 @@ def needs_numba(what: str) -> None:
         raise ValueError(f'{what} needs the package numba: pip install "scalerqec[search]"')
 
 
-if find_spec("numba"):
-    from numba import njit
-else:
+def _not_compiled(**_: Any) -> Callable[[Callable], Callable]:
+    """What stands in for a compiled function."""
+    return lambda _: lambda *_: needs_numba("the search for the lightest errors")
 
-    def njit(**_: Any) -> Callable[[Callable], Callable]:  # type: ignore[no-redef]
-        """What stands in for a compiled function."""
-        return lambda _: lambda *_: needs_numba("the search for the lightest errors")
+
+njit: Any = import_module("numba").njit if find_spec("numba") else _not_compiled
 
 
 Proposer = Callable[[np.ndarray], np.ndarray]
