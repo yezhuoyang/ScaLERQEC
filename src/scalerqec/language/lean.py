@@ -8,6 +8,9 @@ A proof that Lean has accepted is kept in a folder: the one in ``SCALERQEC_PROOF
 folder, but not Lean, sees "proof recorded, not checked here". For the programs of the documentation, and for small
 members of the library, the package brings such records along.
 
+A record belongs to the files that its text imports, directly or not, and to the versions of Lean and of its packages. If one of
+them changes, Lean is asked again. Other files of the rules do not matter.
+
 A refusal is not kept, and no refusal is only that Lean could not run: then `Answer.ran` is false.
 """
 
@@ -29,6 +32,7 @@ AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 ABSENT = "there is no Lean here to check it"
 
 _PATH = re.compile(r"(?:[A-Za-z]:|(?<![\w.]))[\\/](?:[^\\/\s'\"]+[\\/]+)+")
+_IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _TOO_MUCH = re.compile(
     "object file|unknown module|maximum recursion|stack overflow|out of memory|timeout"
 )
@@ -43,7 +47,7 @@ class Answer:
         text: What Lean says, if not.
         here: Whether Lean itself was asked on this computer.
         lean: The version of Lean.
-        rules: A fingerprint of the files with the rules.
+        rules: A fingerprint of the files that the text imports. See `Installation.rules`.
         day: When it was checked.
         ran: Whether Lean has checked the text to the end. If not, `text` says what was in the way.
     """
@@ -64,7 +68,7 @@ class Library:
     Attributes:
         name: The library, such as ``LogicalQ``, and the folder of its files.
         files: The files that a text can depend on, without ``.lean``.
-        records: Fingerprints of texts that are proved, for people without Lean.
+        records: Fingerprints of texts that are proved, and of what they import, for people without Lean.
         project: Its folder in the repository.
     """
 
@@ -116,13 +120,13 @@ class Library:
                 old = Answer(False)
             if old.good and lean is None:
                 return Answer(True, "", False, old.lean, old.rules, old.day)
-            if old.good and lean and (old.lean, old.rules) == (lean.version, lean.rules):
+            if old.good and lean and (old.lean, old.rules) == (lean.version, lean.rules(text)):
                 return old
         if lean is None:
             given = json.loads(self.records.read_text(encoding="utf-8"))
             if again or place.name not in given["proved"]:
                 return None
-            return Answer(True, "", False, given["lean"], given["rules"], given["day"])
+            return Answer(True, "", False, given["lean"], given["proved"][place.name], given["day"])
         place.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8", newline="\n")
         answer = lean.judge(file, theorems)
@@ -140,12 +144,38 @@ class Installation:
     project: Path
     library: Library
 
+    def rules(self, text: str) -> str:
+        """A fingerprint of all that a text imports: the files of this repository, directly or not, and the versions of
+        Lean and of the packages that have the other files, such as mathlib.
+        """
+        files, new = dict[str, str](), _IMPORT.findall(text)
+        while new:
+            name = new.pop()
+            if name not in files and (own := self._source(name)) is not None:
+                files[name] = own
+                new += _IMPORT.findall(own)
+        parts = [self.toolchain, *self._packages, *(f"{k}\0{files[k]}" for k in sorted(files))]
+        return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
+
+    def _source(self, module: str) -> str | None:
+        """The text of a file of this repository."""
+        if module not in self._sources:
+            name = module.replace(".", "/") + ".lean"
+            files = [f / name for f in (self.project, self.project.parent / "core")]
+            found = next((f for f in files if f.exists()), None)
+            self._sources[module] = found.read_text(encoding="utf-8") if found else None
+        return self._sources[module]
+
     @cached_property
-    def rules(self) -> str:
-        """A fingerprint of the files with the rules."""
-        names = [self.project / self.library.name / f"{f}.lean" for f in self.library.files]
-        texts = [n.read_bytes().replace(b"\r\n", b"\n") for n in names]
-        return hashlib.sha256(b"\0".join(texts)).hexdigest()[:16]
+    def _sources(self) -> dict[str, str | None]:
+        return {}
+
+    @cached_property
+    def _packages(self) -> list[str]:
+        """The packages from elsewhere, each with its revision."""
+        manifest = self.project / "lake-manifest.json"
+        packages = json.loads(manifest.read_text(encoding="utf-8"))["packages"]
+        return sorted(f"{p['name']} {p['rev']}" for p in packages if "rev" in p)
 
     @cached_property
     def toolchain(self) -> str:
@@ -182,15 +212,17 @@ class Installation:
             r"depends on axioms: \[(.*?)\]|(does not depend on any axioms)", said, re.DOTALL
         )
         axioms = {a for row, _ in used for a in re.split(r",\s*", row.strip()) if a}
+        rules = self.rules(file.read_text(encoding="utf-8"))
         if result.returncode == 0 and len(used) == theorems and axioms <= AXIOMS:
-            return self._answer(True)
+            return self._answer(True, rules=rules)
         text = _PATH.sub("", said.strip())[:2000]
         errors = re.findall(rf"^{re.escape(file.name)}:\d+:\d+: error.*", said, re.MULTILINE)
         ran = result.returncode == 0 or any(not _TOO_MUCH.search(e) for e in errors)
-        return self._answer(False, text or f"it ended with the code {result.returncode}", ran=ran)
+        text = text or f"it ended with the code {result.returncode}"
+        return self._answer(False, text, rules=rules, ran=ran)
 
-    def _answer(self, good: bool, text: str = "", *, ran: bool = True) -> Answer:
-        return Answer(good, text, True, self.version, self.rules, str(date.today()), ran)
+    def _answer(self, good: bool, text: str = "", *, rules: str = "", ran: bool = True) -> Answer:
+        return Answer(good, text, True, self.version, rules, str(date.today()), ran)
 
 
 def folder() -> Path:

@@ -2,12 +2,13 @@
 
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
-from scalerqec.language.lean import Installation
-from scalerqec.logicalq import Surface
+from scalerqec.language.lean import Answer, Installation, Library, fingerprint
+from scalerqec.logicalq import Iceberg, Surface, code, program
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq.library import LIBRARY
 
@@ -20,18 +21,35 @@ pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="the proofs are not 
 @pytest.fixture(autouse=True)
 def as_people_see_it(monkeypatch, tmp_path):
     """Without Lean, with an empty folder for proofs, and with no answer from an earlier test."""
-    for code in LIBRARY.values():
-        monkeypatch.setattr(code.proof, "_answer", None)
+    for family in LIBRARY.values():
+        monkeypatch.setattr(family.proof, "_answer", None)
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
 
 
-def test_the_records_belong_to_these_rules():
-    record, lean = (
-        json.loads(RULES.records.read_text()),
-        Installation(ROOT / "verified/prob", RULES),
-    )
-    assert (record["lean"], record["rules"]) == (lean.version, lean.rules), AGAIN
+@pytest.fixture
+def records():
+    """The script that writes the records."""
+    spec = importlib.util.spec_from_file_location("records", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if not module.PAGE.exists():
+        pytest.skip("the documentation is not part of this copy")
+    return module
+
+
+def test_the_records_belong_to_these_rules(monkeypatch, records):
+    lean, needed = Installation(ROOT / "verified/prob", RULES), {}
+
+    def ask(self, text, theorems, again=False):
+        needed[fingerprint(text)] = lean.rules(text)
+        return Answer(True)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Library, "ask", ask)
+        records.visit()
+    record = json.loads(RULES.records.read_text())
+    assert (record["lean"], record["proved"]) == (lean.version, needed), AGAIN
     status = str(Surface(5).proof.status)
     assert (
         status == f"○ proof recorded (Lean {lean.version[1:]}, {record['day']}), not checked here"
@@ -39,12 +57,38 @@ def test_the_records_belong_to_these_rules():
     assert Surface(5).proof.check() == status  # nobody can check it here
 
 
-def test_the_page_shows_what_is_printed():
-    spec = importlib.util.spec_from_file_location("records", SCRIPT)
-    records = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(records)
-    if not records.PAGE.exists():
-        pytest.skip("the documentation is not part of this copy")
+def test_a_record_belongs_to_the_files_that_it_imports(tmp_path):
+    """A new proof for surface codes changes nothing for the iceberg codes, but a change in the kernel is for all."""
+    project = tmp_path / "prob"
+    old = ROOT / "verified/prob"
+    shutil.copytree(old / "LogicalQ", project / "LogicalQ")
+    for name in ("lean-toolchain", "lake-manifest.json"):
+        shutil.copy(old / name, project / name)
+    texts = {
+        "surface": Surface(3).proof.lean,
+        "iceberg": Iceberg(2).proof.lean,
+        "code": code("code Pair ⊨ ⟦2, 1, 1⟧ ≔ ⟨ZZ⟩").proof.lean,
+        "program": program("def Flip (a : 𝒬) : (a : 𝒬) ⊨ X(a) ↦ Z(a) ≔ H(a)").proof.lean,
+    }
+
+    def rules():
+        return {name: Installation(project, RULES).rules(text) for name, text in texts.items()}
+
+    def changed(file):
+        before = rules()
+        with (project / "LogicalQ" / file).open("a", encoding="utf-8") as f:
+            f.write("-- one more line\n")
+        return {name for name, now in rules().items() if now != before[name]}
+
+    assert rules() == {k: Installation(old, RULES).rules(t) for k, t in texts.items()}
+    assert changed("library/Surface.lean") == {"surface"}
+    assert changed("library/Iceberg.lean") == {"iceberg"}
+    assert changed("Certificate.lean") == {"code"}
+    assert changed("Gates.lean") == {"program"}
+    assert changed("Kernel.lean") == set(texts)
+
+
+def test_the_page_shows_what_is_printed(records):
     blocks = list(records.page(records.PAGE.read_text(encoding="utf-8")))
     assert len(blocks) > 5
     for block, printed in blocks:
