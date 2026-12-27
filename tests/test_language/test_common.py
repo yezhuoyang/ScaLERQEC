@@ -10,8 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, shown
+from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, hoare, shown
 from scalerqec.language.checked import Checked, brief
+from scalerqec.language.hoare import RULES, TABLE
 from scalerqec.language.lean import Installation, fingerprint
 from scalerqec.language.reader import Reader, Signs
 from scalerqec.language.shown import (
@@ -312,3 +313,16 @@ def test_a_record_belongs_to_what_its_text_imports(library, monkeypatch):
 def test_what_does_not_count_as_a_proof(library, monkeypatch, text):
     says(monkeypatch, text)
     assert "Lean refuses" in Claim(library).status
+
+
+# Rules
+
+
+def test_every_rule_has_its_name_once():
+    assert len(TABLE) == len(RULES) and all(name.startswith("H-") for name in TABLE)
+    page = hoare.__doc__ + "".join(r.text for r in RULES)
+    assert all(page.count(name) >= 2 for name in TABLE)
+    shown = str(TABLE["H-seq"]).split("\n")
+    assert shown[0] == "{ P } c { R }      { R } d { Q }" and shown[2] == "{ P } c ; d { Q }"
+    assert shown[1].endswith("─ H-seq") and str(TABLE["H-skip"]).startswith("─")
+    assert "It follows from the other rules" in TABLE["H-frame"].text

@@ -52,6 +52,14 @@ scalerqec.language.lean
    :show-inheritance:
    :undoc-members:
 
+scalerqec.language.hoare
+------------------------
+
+.. automodule:: scalerqec.language.hoare
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.language.clifford
 ---------------------------
 
