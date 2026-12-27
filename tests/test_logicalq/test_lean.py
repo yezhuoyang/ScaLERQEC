@@ -309,7 +309,7 @@ def test_a_false_record_does_not_survive_a_check(folder):
     place = folder / "proofs" / lean.fingerprint(bad)
     place.mkdir(parents=True)
     (place / "Proof.lean").write_text(bad, encoding="utf-8", newline="\n")
-    record = lean.Answer(True, "", True, LEAN.version, LEAN.rules, "2026-12-26")
+    record = lean.Answer(True, "", True, LEAN.version, LEAN.rules(bad), "2026-12-26")
     (place / "answer.json").write_text(json.dumps(dataclasses.asdict(record)), encoding="utf-8")
     assert q.proof.status.startswith("✓")  # a record is believed
     assert q.proof.check().startswith("✗ NOT PROVED: Lean refuses the proof")
@@ -321,11 +321,12 @@ def test_from_the_text_to_the_status(folder):
     assert str(q.proof.status) == f"✓ proved, checked by Lean {LEAN.version.lstrip('v')}"
     assert not q.compile().mark
     again = program(TELEPORT).proof.answer
-    assert again.here and again.rules == LEAN.rules
+    rules = LEAN.rules(q.proof.lean)
+    assert again.here and again.rules == rules
     # other rules: the record does not count any more
     place = folder / "proofs" / lean.fingerprint(q.proof.lean) / "answer.json"
-    place.write_text(place.read_text().replace(LEAN.rules, "0"), encoding="utf-8")
-    assert program(TELEPORT).proof.answer.rules == LEAN.rules
+    place.write_text(place.read_text().replace(rules, "0"), encoding="utf-8")
+    assert program(TELEPORT).proof.answer.rules == rules
 
 
 @pytest.mark.parametrize(

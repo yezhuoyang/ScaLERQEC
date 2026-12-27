@@ -1,7 +1,8 @@
 """Asks Lean about the programs in the documentation and about small codes of the library, and writes the answers into the package,
 for people who do not have Lean. Then it writes what these programs print into docs/language.md.
 
-    python verified/prob/records.py        after `lake build LogicalQ`; about 20 seconds for every new text
+    python verified/prob/records.py        after `lake build LogicalQ`; about 20 seconds for every text that is new,
+                                           or that imports a file that has changed
 
 A test tells when this has to run again.
 """
@@ -35,7 +36,6 @@ def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
 def answers() -> dict[str, dict[str, str]]:
     """What Lean says about every text that the documentation and the library need."""
     from scalerqec.language.lean import Answer, Library, fingerprint
-    from scalerqec.logicalq.library import LIBRARY
 
     ask, found = Library.ask, {}
 
@@ -48,14 +48,21 @@ def answers() -> dict[str, dict[str, str]]:
         return answer
 
     Library.ask = asked
+    visit()
+    Library.ask = ask
+    return found
+
+
+def visit() -> None:
+    """Look at every proof that the documentation and the library need."""
+    from scalerqec.logicalq.library import LIBRARY
+
     for name, family in LIBRARY.items():
         for c in (family, *map(family, SIZES[name])):
             print(c.proof.status)
     for text in (PAGE.read_text(encoding="utf-8"), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
-    Library.ask = ask
-    return found
 
 
 def code(path: Path) -> str:
@@ -81,9 +88,10 @@ def main() -> None:
     from scalerqec.logicalq._lean import RULES
 
     found = answers()
-    whole = {k: max(a[k] for a in found.values()) for k in ("lean", "rules", "day")}
-    assert all(a["rules"] == whole["rules"] and a["lean"] == whole["lean"] for a in found.values())
-    text = json.dumps({**whole, "proved": sorted(found)}, indent=1)
+    whole = {k: max(a[k] for a in found.values()) for k in ("lean", "day")}
+    assert all(a["lean"] == whole["lean"] for a in found.values())
+    proved = {name: found[name]["rules"] for name in sorted(found)}
+    text = json.dumps({**whole, "proved": proved}, indent=1)
     RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
     print(len(found), "texts are proved")
     # the page shows what people see who do not have Lean

@@ -63,6 +63,22 @@ theorem Code.Parts.swap {C : Code n k} {d : ℕ} (h : C.Parts d) : (C.swap T).Pa
     exact h.distance e' (v ▸ w) s
 end
 
+/-- The same checks, and the names X̄ and Z̄ exchanged. -/
+def Code.dual {n k : ℕ} (C : Code n k) : Code n k := ⟨C.S, C.Z, C.X, C.T⟩
+theorem Code.Parts.dual {n k d : ℕ} {C : Code n k} (h : C.Parts d) : C.dual.Parts d where
+  size := h.size
+  none := h.none
+  good := ⟨h.good.1, h.good.2.2, h.good.2.1⟩
+  checks := h.checks
+  logical i j := (h.logical i j).symm
+  pairs j j' := by
+    refine ⟨(h.pairs j j').2.1, (h.pairs j j').1, ?_⟩
+    have := (h.pairs j' j).2.2
+    simp only [Code.dual, Pauli.comm, decide_eq_true_eq] at this ⊢
+    rw [eq_comm, this, ne_comm]
+  free := h.free
+  distance e w s j := (h.distance e w s j).symm
+
 /-! ## A code whose checks are a list -/
 section
 variable {n k d : ℕ} {α : Type}
@@ -116,7 +132,11 @@ def one (r : ℕ) : ℕ → ZMod 2 := fun i => if i = r then 1 else 0
 /-- number `r - 1` and number `r` -/
 def two (r : ℕ) : ℕ → ZMod 2 := fun i => if i = r ∨ i + 1 = r then 1 else 0
 
-/-- The check at the corner between the rows `r - 1` and `r` and the columns `c - 1` and `c`.  At the border it is on two qubits. -/
+/-- The check at the corner between the rows `r - 1` and `r` and the columns `c - 1` and `c`: X if `r + c` is odd, else Z.  At the
+border it is on two qubits. -/
+def tile (d : ℕ) (p : ℕ × ℕ) : Pauli (d * d) :=
+  if (p.1 + p.2) % 2 = 1 then ⟨0, grid (two p.1) (two p.2), 0⟩ else ⟨0, 0, grid (two p.1) (two p.2)⟩
+/-- The same with X and Z exchanged. -/
 def face (d : ℕ) (p : ℕ × ℕ) : Pauli (d * d) :=
   if (p.1 + p.2) % 2 = 0 then ⟨0, grid (two p.1) (two p.2), 0⟩ else ⟨0, 0, grid (two p.1) (two p.2)⟩
 /-- rows from `a` to `b` and columns from `a'` to `b'`, one after the other -/
@@ -124,9 +144,9 @@ def corners (a b a' b' : ℕ) : List (ℕ × ℕ) := (List.range' a (b + 1 - a))
 
 /-- First the checks with X, then those with Z. -/
 def places (d : ℕ) : List (ℕ × ℕ) :=
-  (corners 0 d 1 (d - 1)).filter (fun p => (p.1 + p.2) % 2 = 0) ++ (corners 1 (d - 1) 0 d).filter fun p => (p.1 + p.2) % 2 = 1
-/-- X̄ is the first column, and Z̄ is the first row. -/
-def code (d : ℕ) : Code (d * d) 1 := .list ((places d).map (face d)) ⟨0, grid 1 (one 0), 0⟩ ⟨0, 0, grid (one 0) 1⟩
+  (corners 1 (d - 1) 0 d).filter (fun p => (p.1 + p.2) % 2 = 1) ++ (corners 0 d 1 (d - 1)).filter fun p => (p.1 + p.2) % 2 = 0
+/-- X̄ is the first row, and Z̄ is the first column. -/
+def code (d : ℕ) : Code (d * d) 1 := .list ((places d).map (tile d)) ⟨0, grid (one 0) 1, 0⟩ ⟨0, 0, grid 1 (one 0)⟩
 
 /-- every second qubit -/
 def odd (d : ℕ) (q : Fin (d * d)) : Bool := (q.val / d + q.val % d) % 2 = 1
@@ -134,11 +154,13 @@ def odd (d : ℕ) (q : Fin (d * d)) : Bool := (q.val / d + q.val % d) % 2 = 1
 def places' (d : ℕ) : List (ℕ × ℕ) :=
   corners 1 (d - 1) 1 (d - 1) ++ (corners 0 0 1 (d - 1)).filter (fun p => p.2 % 2 = 0) ++ (corners d d 1 (d - 1)).filter (fun p => (d + p.2) % 2 = 0) ++
     (corners 1 (d - 1) 0 0).filter (fun p => p.1 % 2 = 1) ++ (corners 1 (d - 1) d d).filter fun p => (p.1 + d) % 2 = 1
-/-- The surface code with X and Z exchanged on every second qubit.  So every check inside is XZZX. -/
+/-- The surface code with X and Z exchanged on every second qubit, those where row + column is even.  So every check inside is XZZX.
+(`face` has X and Z exchanged on all qubits, so here it is changed on the others.) -/
 def xzzx (d : ℕ) : Code (d * d) 1 :=
   .list ((places' d).map fun p => (face d p).swap (odd d)) (.swap (odd d) ⟨0, grid 1 (one 0), 0⟩) (.swap (odd d) ⟨0, 0, grid (one 0) 1⟩)
 
-/-- The same code, and here number `i` has a simple formula.  There is a check for every `a` from 1 to `d - 1` and `b` from 0 to `d`. -/
+/-- The code with the checks `face`, and here number `i` has a simple formula.  There is a check for every `a` from 1 to `d - 1` and `b`
+from 0 to `d`. -/
 def square (d : ℕ) : Code (d * d) 1 where
   S i :=
     let a := i / (d + 1) + 1; let b := i % (d + 1)
@@ -377,8 +399,18 @@ theorem corner_place (h : 0 < d) (p : ℕ × ℕ) : Place d p ↔ ∃ i, corner 
     generalize i.val / (d + 1) = a at p q; generalize i.val % (d + 1) = b at p q
     split at q <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj q <;> simp only [Place] <;> omega
 
+theorem swap_x (v : Fin (d * d) → ZMod 2) : (⟨0, v, 0⟩ : Pauli (d * d)).swap (fun _ => true) = ⟨0, 0, v⟩ := by
+  simp [Pauli.swap, twice]; rfl
+theorem swap_z (v : Fin (d * d) → ZMod 2) : (⟨0, 0, v⟩ : Pauli (d * d)).swap (fun _ => true) = ⟨0, v, 0⟩ := by
+  simp [Pauli.swap, twice]; rfl
+theorem face_swap (p : ℕ × ℕ) : (face d p).swap (fun _ => true) = tile d p := by
+  simp only [face, tile]; split <;> rename_i h
+  · rw [swap_x, if_neg (by omega)]
+  · rw [swap_z, if_pos (by omega)]
+
 theorem parts' (d : ℕ) (h : 0 < d) : (code d).Parts d := by
-  refine (square_parts d h).listed (fun _ => rfl) (fun _ => rfl) (places d) (face d) (corner d) ?_ (fun p => ?_) corner_right
+  refine ((square_parts d h).swap fun _ => true).dual.listed (fun _ => swap_z _) (fun _ => swap_x _) (places d) (tile d) (corner d) ?_ (fun p => ?_)
+    fun i => by rw [← face_swap, ← corner_right]; rfl
   · refine List.Nodup.append ((one_corners ..).filter _) ((one_corners ..).filter _) fun p x y => ?_
     simp only [List.mem_filter, decide_eq_true_eq] at x y; omega
   · rw [← corner_place h]; simp only [places, List.mem_append, List.mem_filter, mem_corners, decide_eq_true_eq, Place]; omega
@@ -393,7 +425,7 @@ theorem xzzx_parts (d : ℕ) (h : 0 < d) : (xzzx d).Parts d := by
 
 /-! ### Weights -/
 
-/-- X̄ is one column. -/
+/-- X̄ of `square` is one column. -/
 theorem column_weight (d : ℕ) : (⟨0, grid 1 (one 0), 0⟩ : Pauli (d * d)).weight ≤ d := by
   refine (Pauli.weight_le ((List.range d).map (d * ·)) fun q k => ?_).trans (by simp)
   have q' := q.isLt
@@ -401,7 +433,15 @@ theorem column_weight (d : ℕ) : (⟨0, grid 1 (one 0), 0⟩ : Pauli (d * d)).w
     by_contra c; exact k.elim (fun k => k (by simp [grid, one, c])) fun k => k rfl
   exact List.mem_map.2 ⟨q / d, List.mem_range.2 (Nat.div_lt_of_lt_mul q'), by have := Nat.div_add_mod q.val d; omega⟩
 
-theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := (parts' d h).is 0 (column_weight d)
+/-- X̄ is one row. -/
+theorem row_weight (d : ℕ) : (⟨0, grid (one 0) 1, 0⟩ : Pauli (d * d)).weight ≤ d := by
+  refine (Pauli.weight_le (List.range d) fun q k => ?_).trans (by simp)
+  have m : q.val / d = 0 := by
+    by_contra c; exact k.elim (fun k => k (by simp [grid, one, c])) fun k => k rfl
+  have pos : 0 < d := Nat.pos_of_ne_zero fun z => by have := q.isLt; simp [z] at this
+  exact List.mem_range.2 ((Nat.div_eq_zero_iff_lt pos).1 m)
+
+theorem valid (d : ℕ) (h : 0 < d) : (code d).Is d := (parts' d h).is 0 (row_weight d)
 theorem xzzx_valid (d : ℕ) (h : 0 < d) : (xzzx d).Is d :=
   (xzzx_parts d h).is 0 (by simp only [xzzx, Code.list, Pauli.swap_weight]; exact column_weight d)
 
@@ -417,17 +457,18 @@ theorem face_weight (p : ℕ × ℕ) : (face d p).weight ≤ 4 := by
     rw [← e]; rcases r with rfl | rfl <;> rcases s with rfl | rfl <;> simp
   refine Pauli.weight_le [d * a + b, d * a + (b - 1), d * (a - 1) + b, d * (a - 1) + (b - 1)] fun q k => on q ?_
   simp only [face] at k; split at k <;> simpa using k
+theorem tile_weight (p : ℕ × ℕ) : (tile d p).weight ≤ 4 := by rw [← face_swap, Pauli.swap_weight]; exact face_weight p
 theorem getD_all {α : Type} {n : ℕ} {p : Pauli n → Prop} {l : List α} {f : α → Pauli n} (h : ∀ a, p (f a)) (o : p .one) (i : ℕ) : p ((l.map f).getD i .one) := by
   by_cases k : i < (l.map f).length
   · rw [List.getD_eq_getElem _ _ k, List.getElem_map]; exact h _
   · rwa [List.getD_eq_default _ _ (Nat.le_of_not_lt k)]
 theorem weight_one {n : ℕ} : (Pauli.one : Pauli n).weight = 0 := by simp [Pauli.weight, Pauli.one]
 theorem weight (d : ℕ) : (code d).Weight 4 :=
-  Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) face_weight (weight_one.trans_le (by omega)) i
+  Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) tile_weight (weight_one.trans_le (by omega)) i
 theorem xzzx_weight (d : ℕ) : (xzzx d).Weight 4 :=
   Code.every_all rfl fun i => getD_all (p := fun s => s.weight ≤ 4) (fun p => (Pauli.swap_weight (odd d) (face d p)).trans_le (face_weight p)) (weight_one.trans_le (by omega)) i
 theorem css (d : ℕ) : (code d).CSS :=
-  Code.every_all rfl fun i => getD_all (p := fun s => s.z = 0 ∨ s.x = 0) (fun p => by simp only [face]; split; exacts [.inl rfl, .inr rfl]) (.inl rfl) i
+  Code.every_all rfl fun i => getD_all (p := fun s => s.z = 0 ∨ s.x = 0) (fun p => by simp only [tile]; split; exacts [.inl rfl, .inr rfl]) (.inl rfl) i
 
 end Surface
 end LogicalQ

@@ -128,9 +128,11 @@ def library(monkeypatch, tmp_path):
     built = tmp_path / "project/.lake/build/lib/lean/Rules"
     built.mkdir(parents=True)
     for name in "AB":
-        (tmp_path / f"project/Rules/{name}.lean").write_text(name)
+        (tmp_path / f"project/Rules/{name}.lean").write_text(f"-- {name}\n")
         (built / f"{name}.olean").write_text("")
-    (tmp_path / "records.json").write_text('{"proved": []}')
+    packages = [{"name": "mathlib", "rev": "1"}, {"name": "core", "type": "path"}]
+    (tmp_path / "project/lake-manifest.json").write_text(json.dumps({"packages": packages}))
+    (tmp_path / "records.json").write_text('{"proved": {}}')
     return Library("Rules", ("A", "B"), tmp_path / "records.json")
 
 
@@ -204,9 +206,36 @@ def test_rules_that_are_not_compiled(library, monkeypatch, missing):
     assert "compiled only in part" in status and "lake build Rules" in status
     assert not asked and library.find() is None
     # what is recorded still counts as recorded
-    given = {"lean": "v4.29.1", "rules": "1", "day": "2026-12-26"}
-    library.records.write_text(json.dumps({"proved": [fingerprint("theorem")], **given}))
+    given = {"lean": "v4.29.1", "day": "2026-12-26"}
+    library.records.write_text(json.dumps({"proved": {fingerprint("theorem"): "1"}, **given}))
     assert Claim(library).status.startswith("○ proof recorded")
+
+
+def test_a_record_belongs_to_what_its_text_imports(library, monkeypatch):
+    """A file, a package or Lean changes: is Lean asked again?"""
+    project = library.find().project
+    (project / "Rules/B.lean").write_text("import Mathlib.Order.Basic\nimport Rules.A\n")
+    (project / "Rules/Other.lean").write_text("-- nobody imports this\n")
+    asked = says(monkeypatch, GOOD)
+
+    def is_asked(text):
+        asked.clear()
+        assert library.ask(text, 1).good
+        return bool(asked)
+
+    texts = {"nothing": "theorem", "A": "import Rules.A\n", "B": "import Rules.B\nimport Lean\n"}
+    assert [is_asked(t) for t in texts.values()] == [True] * 3
+    manifest = {"packages": [{"name": "mathlib", "rev": "2"}]}
+    for file, new, old in [
+        ("Rules/Other.lean", "-- changed", []),
+        ("Rules/B.lean", "import Rules.A\n-- changed", ["B"]),
+        ("Rules/A.lean", "-- changed", ["A", "B"]),
+        ("lake-manifest.json", json.dumps(manifest), ["nothing", "A", "B"]),
+        ("lean-toolchain", "leanprover/lean4:v4.30.0", ["nothing", "A", "B"]),
+    ]:
+        (project / file).write_text(new)
+        assert [name for name, t in texts.items() if is_asked(t)] == old, file
+        assert not any(map(is_asked, texts.values()))
 
 
 @pytest.mark.parametrize("text", [GOOD + "'a' depends on axioms: [sorryAx]\n", "", GOOD + GOOD])
