@@ -7,6 +7,7 @@
 `shown`         colors in a terminal and in a notebook
 `checked`       specification, program, proof and status: the interface of everything
 `lean`          asking Lean, and records of proofs
+`hoare`         the rules of Hoare logic, for programs and for decoders
 ==============  ==================================================================
 
 `clifford` is the lowest language: circuits of Stim, with names for results and with decisions. `rules` checks them before

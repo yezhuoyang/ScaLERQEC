@@ -23,6 +23,7 @@ from scalerqec.logicalq import (
     _algebra,
     _code,
     _distance,
+    _statement,
     code,
     program,
 )
@@ -409,7 +410,7 @@ def test_codes_from_python():
     def Surface(d):
         return codes.surface_code(d)
 
-    assert Surface.missing == ["d"] and str(Surface) == "Surface (d : ℕ) ⊨ ⟦d², 1, d⟧"
+    assert Surface.missing == ["d"] and Surface.spec == "Surface (d : ℕ) ⊨ ⟦d², 1, d⟧"
     three = Surface(3)
     first, note = three.spec.split("\n")
     assert first == "Surface(d = 3) ⊨ ⟦9, 1, 3⟧" and not three.proof.gap
@@ -529,6 +530,22 @@ def test_theorems_about_several_numbers():
     assert "a and b ≥ 1" in ToricRectangle.proof._numbers
 
 
+def test_a_program_uses_the_code_that_is_proved():
+    """Its operators are the same text in the proof of the code, where Lean compares them with what is written."""
+    seen = set()
+    for text in RIGHT.values():
+        q = program(text)
+        for c in q.cases[0].codes.values():
+            c.proof._answer = Answer(True, "", True, "4", "", "")
+        for name, c in q.cases[0].codes.items():
+            seen.add(name)
+            rows = _statement.rows(c.sheet)
+            assert f'name := "{name}"' in rows
+            assert f"\ndef rows : {rows}\ntheorem rows_right : listed.words" in c.proof.lean
+            assert re.search(rf"\ndef code\d : {re.escape(rows)}\n", q.proof.lean)
+    assert seen == {"Five", "Four", "Steane", "Surface(3)"}
+
+
 def _exchanged(p, qubits):
     return p.x & ~qubits | p.z & qubits, p.z & ~qubits | p.x & qubits
 
@@ -564,7 +581,7 @@ def test_a_family_is_proved_for_every_number():
     assert "theorem weight (d : ℕ) (h : 0 < d) : (Surface.code d).Weight (4) :=" in lean
     assert "theorem css (m : ℕ) (h : 0 < m) : (Iceberg.code m).CSS :=" in Iceberg.proof.lean
     assert "sheet.code = Surface.xzzx 5 := by decide +kernel" in XZZX(5).proof.lean
-    assert "same ▸ (Surface.xzzx_valid 5 (by decide)).upper" in XZZX(5).proof.lean
+    assert "same ▸ member ▸ (Surface.xzzx_valid 5 (by decide)).upper" in XZZX(5).proof.lean
     assert "Surface(3) is one code" in Surface.review and "3 qubits" in Surface(3).review
     assert "C-library: a theorem for every number" in Surface(3).proof.text
     with pytest.raises(LanguageError, match="has the size ⟦0, 1⟧"):

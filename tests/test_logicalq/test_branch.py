@@ -170,7 +170,7 @@ def test_the_function_and_the_code_of_the_circuits(name):
 
 def test_a_bicycle_code_by_its_definition():
     new = library.bicycle(6, 6, "x^3 + y + y^2", "y³ + x + x²", name="Mine")
-    assert str(new).startswith("Mine ⊨ ⟦72, 12, 6⟧, weight ≤ 6, degree ≤ 6, CSS")
+    assert str(new).startswith("code Mine ⊨ ⟦72, 12, 6⟧, weight ≤ 6, degree ≤ 6, CSS")
     assert new.sheet.checks == library.bicycle("[[72, 12, 6]]").sheet.checks
     # a check with more terms, and no logical qubit
     assert (

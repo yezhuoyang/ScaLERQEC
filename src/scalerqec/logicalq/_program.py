@@ -4,49 +4,106 @@ from __future__ import annotations
 
 import textwrap
 from collections.abc import Mapping
+from dataclasses import replace
 from functools import cached_property
 from typing import Any
 
 from ..language.checked import Numbered, Unproved
-from ..language.shown import Text, listed
-from ..language.source import LanguageError
+from ..language.shown import Text, listed, with_comment
+from ..language.source import NOWHERE, LanguageError, here
 from . import _proof as proof_
 from ._algebra import FALSE, Assertion, Is, Word, branch
+from ._built import Builder, used
 from ._code import Code
 from ._compiled import Compiled, compiled
+from ._course import Counterexample, search
 from ._lean import Proved
 from ._meaning import Meaning, meaning, pauli, recursion
 from ._review import review
 from ._syntax import Def, claims, parse
 from .library import LIBRARY
 
+FEW_NUMBERS = 4
+"""A program for every n is tried for so many numbers, if it is not proved: 0, 1, 2, ..."""
 
-class Program(Numbered):
+
+class Program(Builder, Numbered):
     """A program. Print it, or one of its parts: ``.spec``, ``.program``, ``.proof``.
 
+    `program` reads one from a text. It can also be built step by step:
+
+    .. code-block:: python
+
+        t = Program("Teleport")
+        a = t.input("a")
+        b = t.zero("b")
+        x = t.measure(X(a) * X(b), name="x")
+        z = t.measure(Z(a), name="z")
+        t.z(b, when=x)
+        t.x(b, when=z)
+        t.returns(b)
+        t.ensures(X(a) >> X(b), Z(a) >> Z(b))
+
     Args:
-        definition: Its tree.
+        definition: The name of a program that is built, or a tree.
         library: Other programs that it uses, by name.
         numbers: Values of its parameters of the type ℕ. ``program(n=5)`` gives some of them later.
     """
 
     def __init__(
         self,
-        definition: Def,
+        definition: Def | str,
         library: Mapping[str, Any] | None = None,
         numbers: Mapping[str, int] | None = None,
     ) -> None:
-        self.definition = definition
-        self.title, self.parameters = definition.name, definition.parameters
-        self.library = {**(library or {}), definition.name: self}
+        new = isinstance(definition, str)
+        tree = (
+            Def(definition, (), (), (), (), place=here())
+            if isinstance(definition, str)
+            else definition
+        )
+        self._set(tree, ended=not new)
+        self.title, self.parameters = tree.name, tree.parameters
+        self.library = {**LIBRARY, **(library or {}), tree.name: self}
         self.numbers = dict(numbers or {})
 
     def _with(self, numbers: dict[str, int]) -> Program:
-        return Program(self.definition, self.library, numbers)
+        made = Program(self.definition, self.library, numbers)
+        made.ended = self.ended
+        return made
+
+    def copy(self) -> Program:
+        """The same program. What is added to one of them is not added to the other."""
+        return self._with(self.numbers)
+
+    def _change(self, **parts: Any) -> None:
+        made = {
+            k: self.__dict__.pop(k)
+            for k in ("cases", "flows", "results", "proof")
+            if k in self.__dict__
+        }
+        if proof := made.get("proof"):  # it stays the proof of what was there
+            proof.of = self.copy()
+            proof.of.__dict__.update(made)
+        self.definition = replace(self.definition, **parts)
+        self.parameters = self.definition.parameters
+
+    def __eq__(self, other: object) -> bool:
+        """Whether both have the same tree, the same numbers, and use the same programs and codes."""
+        if not isinstance(other, Program):
+            return NotImplemented
+        return (self.definition, self.numbers) == (other.definition, other.numbers) and all(
+            self.library.get(n) == other.library.get(n)
+            for n in used(self.definition) - {self.title}
+        )
+
+    __hash__ = None  # type: ignore[assignment]
 
     @cached_property
     def cases(self) -> tuple[Meaning, ...]:
         """The lines, with numbers for qubits and results. A recursion without a value has two cases."""
+        if not self.ended:
+            raise LanguageError("the program has to say what it returns", self.definition.place)
         if not self.missing:
             try:
                 return (meaning(self.definition, self.library, self.numbers),)
@@ -136,8 +193,13 @@ class Program(Numbered):
 
     @property
     def text(self) -> str:
-        """The specification, and whether it is proved."""
-        return f"{self.spec}\n{self.proof.status}"
+        """The whole program, which `program` reads again, and in a comment whether it is proved."""
+        try:
+            status = str(self.proof.status.text)
+        except LanguageError as error:  # it is not finished, or has a mistake
+            status = f"✗ NOT PROVED: {error}"
+        numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items())
+        return with_comment(str(self.definition), numbers + status)
 
 
 class Proof(Proved):
@@ -174,7 +236,7 @@ class Proof(Proved):
 
     @property
     def theorems(self) -> int:
-        return len(self.derivations) + len(self.checks)
+        return 1  # `Program.Meets`, with all flows
 
     @property
     def assumed(self) -> tuple[str, ...]:
@@ -192,18 +254,43 @@ class Proof(Proved):
     def lean(self) -> Text:
         self.complete()
         cases, title = self.of.cases, f"{self.of.name}\n{self.of.spec}"
+        flows = self.of.definition.flows
         if len(cases) == 2:
-            return Text(proof_.recursive(cases, [*self.derivations, *self.checks], title))
-        flows, checks = ([d for (d,) in each] for each in (self.derivations, self.checks))
-        return Text(proof_.lean(cases[0], flows, checks, title, self.certain))
+            every = [*self.derivations, *self.checks]
+            return Text(proof_.recursive(cases, flows, every, title))
+        found, checks = ([d for (d,) in each] for each in (self.derivations, self.checks))
+        return Text(proof_.lean(cases[0], flows, found, checks, title, self.certain))
 
     @cached_property
-    def wrong(self) -> tuple[str, proof_.Derivation] | None:
-        """The first flow that has no derivation: a word about it, and what is wrong."""
-        flows = [("", d) for case in self.derivations for d in case]
-        names = [name for name, _ in self.of.cases[0].wanted]
-        checks = [(name, d) for name, case in zip(names, self.checks) for d in case]
-        return next(((name, d) for name, d in [*flows, *checks] if d.wrong), None)
+    def wrong(self) -> tuple[int, proof_.Derivation] | None:
+        """The first flow that has no derivation: its number, and what is wrong. The checks of the result come last."""
+        every = [*self.derivations, *self.checks]
+        return next(((i, d) for i, case in enumerate(every) for d in case if d.wrong), None)
+
+    @cached_property
+    def examples(self) -> dict[int, Counterexample | int]:
+        """For every flow without a derivation, by its number: a course in which it is not true. If there is none, how many
+        courses the program has, or 0 if not all of them were tried.
+        """
+        every = [*self.derivations, *self.checks]
+        return {i: self._example(i) for i, case in enumerate(every) if any(d.wrong for d in case)}
+
+    def _example(self, number: int) -> Counterexample | int:
+        of, flows = self.of, self.of.definition.flows
+        for n in range(FEW_NUMBERS) if of.missing else [-1]:
+            own = of(n) if of.missing else of
+            made = own.cases[0]
+            if number < len(flows):
+                names = str(flows[number].before), str(flows[number].after)
+                found = search(made, *own.flows[number], names)
+            else:
+                name, p = made.wanted[number - len(flows)]
+                found = search(made, Word(), Is(p), ("1", name))
+            if isinstance(found, Counterexample):
+                if n < 0:
+                    return found
+                return replace(found, course=f"{of.missing[0]} = {n}, {found.course}".rstrip(", "))
+        return 0 if of.missing else found
 
     @property
     def gap(self) -> str:
@@ -216,18 +303,33 @@ class Proof(Proved):
                 "into the program"
             )
         if self.wrong:
-            name, d = self.wrong
-            return f"the check {name} of the result is not certain: {d.wrong}" if name else d.wrong
+            number, d = self.wrong
+            name = "".join(name for name, _ in made.wanted[number - len(self.derivations) :][:1])
+            what = (
+                d.wrong
+                if number < len(self.derivations)
+                else f"the check {name} of the result is not certain: {d.wrong}"
+            )
+            return f"{what}; {found}" if (found := self.against(number)) else what
         for name, code in made.codes.items():
             if code.proof.missing:
                 return f"the code {name} is not proved: {code.proof.missing}"
         return ""
 
+    def against(self, number: int) -> str:
+        """What is known about a flow without a derivation: a course in which it is not true, or that there is none."""
+        found = self.examples.get(number, 0)
+        if isinstance(found, int):
+            each = f"in each of the {found} courses" if found > 1 else "in its only course"
+            return f"but it is true {each}, only a derivation is missing" if found else ""
+        return str(found)
+
     def complete(self) -> None:
         """Raises `Unproved` if there is something without a derivation."""
         if self.gap:
             place = self.wrong[1].place if self.wrong else None
-            raise Unproved(self.of.name, self.gap, place.text if place else "")
+            text, where = (place.text, place.place) if place else ("", NOWHERE)
+            raise Unproved(self.of.name, self.gap, text, where)
 
     @property
     def _numbers(self) -> str:
@@ -256,10 +358,12 @@ class Proof(Proved):
         parts, over = [f"{self.of.name}   {self.status}"], "".join(self.of.missing)
         titles = [f"{over} = 0", f"{over} + 1, if it is right for {over}"] if over else [""]
         cases = self.of.cases
-        for flow, derived in zip(self.of.definition.flows, self.derivations):
+        for i, (flow, derived) in enumerate(zip(self.of.definition.flows, self.derivations)):
             for made, d, title in zip(cases, derived, titles):
                 text = proof_.shown(made, d, str(flow), title)
                 parts.append(textwrap.indent(text, "  "))
+            if found := self.against(i):
+                parts.append(f"  ✗ {found}")
         if self.checks:
             for k, title in enumerate(titles):
                 text = proof_.table(cases[k], [d[k] for d in self.checks])

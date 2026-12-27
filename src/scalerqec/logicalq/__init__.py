@@ -13,6 +13,20 @@
           return b
     ''')
 
+The same can be built step by step, as you know it from Stim:
+
+.. code-block:: python
+
+    t = Program("Teleport")
+    a = t.input("a")
+    b = t.zero("b")
+    x = t.measure(X(a) * X(b), name="x")
+    z = t.measure(Z(a), name="z")
+    t.z(b, when=x)
+    t.x(b, when=z)
+    t.returns(b)
+    t.ensures(X(a) >> X(b), Z(a) >> Z(b))
+
 The specification stands after ⊨. ``P ↦ Q`` says: to measure Q after the program is the same as to measure
 P before it, for every input and for all results on the way. So the two flows above say that b is at the
 end what a was at the beginning.
@@ -23,7 +37,8 @@ end what a was at the beginning.
 - ``teleport.proof`` is the derivation: what holds before every step. Lean checks exactly these lines, and
   ``teleport.proof.lean`` is the text that it reads.
 - ``teleport.compile()`` is the circuit, for `scalerqec.language.clifford`. A program whose specification
-  is not proved raises `Unproved`, which names the wrong step. ``compile(unproved=True)`` gives the circuit
+  is not proved raises `Unproved`, which names the wrong step, and results for which the specification is not
+  true. ``compile(unproved=True)`` gives the circuit
   in spite of this, with a mark that is printed above it.
 
 A stabilizer code is written in the same way: what stands after ⊨ is its specification, which is proved, and
@@ -50,6 +65,7 @@ Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for
 """
 
 from ..language.checked import Unproved
+from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
 from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
@@ -72,14 +88,23 @@ __all__ = [
     "CodeProof",
     "Compiled",
     "Iceberg",
+    "Letters",
     "Planar",
     "PlanarRectangle",
     "Program",
     "Proof",
+    "S",
     "Surface",
     "Toric",
     "ToricRectangle",
     "Unproved",
+    "Value",
+    "X",
+    "Xbar",
+    "Y",
+    "Ybar",
+    "Z",
+    "Zbar",
     "bicycle",
     "code",
     "product",

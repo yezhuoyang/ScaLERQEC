@@ -159,7 +159,10 @@ def test_the_text_for_lean():
         "def rowsX : Table := ((Given.h.kron (Table.one (7))).beside "
         "((Table.one (3)).kron (Given.g.turned)))"
     ) in lean
-    assert "theorem rows : sheet.code.Rows rowsX rowsZ :=" in lean
+    # the code has these checks, and people get them written out
+    assert "def code : Code 30 4 := (Sheet.of (listed.withRows rowsX rowsZ 30) 4 [" in lean
+    assert "theorem rows_right : listed.withRows rowsX rowsZ 30 = rows.words :=" in lean
+    assert "theorem given : code.Rows rowsX rowsZ :=" in lean
     # other matrices need no theorem about products
     other = code(
         "code Pair (n : ℕ) ⊨ ⟦n, 0⟧ ≔ ⟨X: [11], Z: a + b⟩ where a = [10], b = [[0] | 1[n − 1]]"

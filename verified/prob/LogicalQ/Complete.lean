@@ -76,13 +76,6 @@ variable {c : Sheet n k}
 /-- Are there as many independent checks and logical operators as `n` and `k` say?  Python writes no other sheet. -/
 def sized (c : Sheet n k) : Bool := c.S.length == n - k && c.X.length == k && c.Z.length == k
 
-theorem dual_of {a b : List (Word n)} (h : ∀ i j (hi : i < a.length) (hj : j < b.length), a[i].comm b[j] = true ↔ i ≠ j) : dual a b = true := by
-  simp only [dual, List.all_eq_true]
-  rintro ⟨p, i⟩ hp ⟨q, j⟩ hq
-  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 hp)
-  obtain ⟨hj, rfl⟩ := List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 hq)
-  rw [beq_iff_eq, Bool.eq_iff_iff, h i j hi hj, bne_iff_ne]
-
 /-- What the error `w` does, as a number: bit `i` is set if row `i` anticommutes with it. -/
 def does (c : Sheet n k) (w : Word n) (q : ℕ) : ℕ := touch c.zs w.x.toNat q ^^^ touch c.xs w.z.toNat q
 theorem does_bit (w : Word n) (i : ℕ) : (total (c.does w) n).testBit i = !(c.rows.getD i ⟨0, 0, 0⟩).comm w := by
@@ -150,10 +143,10 @@ theorem each {l : List (Word n)} {P : Word n → Prop} (h : ∀ i (h : i < l.len
   obtain ⟨i, l, rfl⟩ := List.getElem_of_mem m; exact h i l
 
 /-- C-commute is complete. -/
-theorem commute_iff (s : c.sized = true) : c.code.Commute ↔ c.commutes' = true := by
+theorem commute_iff (s : c.sized = true) : c.code.Commute ↔ c.commutes = true := by
   refine ⟨fun h => ?_, C_commute⟩
   obtain ⟨ls, -, -⟩ := parts_of s
-  rw [commutes_eq]; simp only [commutes, Bool.and_eq_true, List.all_eq_true]
+  simp only [commutes, Bool.and_eq_true, List.all_eq_true, together_iff]
   exact ⟨each fun i l => by have := h.1 ⟨i, ls ▸ l⟩; rwa [at_S l, Word.pauli_good] at this,
     each fun i l => each fun j l' => by have := h.2 ⟨i, ls ▸ l⟩ ⟨j, ls ▸ l'⟩; rwa [at_S l, at_S l', Word.pauli_comm] at this⟩
 
@@ -196,11 +189,11 @@ theorem span_more : ∀ {l : List (Word n)}, (∀ p ∈ l, p.good = true) → (�
     · exact e
 
 /-- C-count is complete. -/
-theorem count_iff (s : c.sized = true) (o : c.code.Commute) : c.code.Count ↔ ∃ (E : List (Word n)) (P : List ℕ), c.counts' E P = true := by
+theorem count_iff (s : c.sized = true) (o : c.code.Commute) : c.code.Count ↔ ∃ (E : List (Word n)) (P : List ℕ), c.counts E P = true := by
   refine ⟨fun ⟨size, free, more⟩ => ?_, fun ⟨E, P, h⟩ => C_count E P h⟩
   obtain ⟨ls, -, -⟩ := parts_of s
   have o := (commute_iff s).1 o
-  rw [commutes_eq] at o; simp only [commutes, Bool.and_eq_true, List.all_eq_true] at o
+  simp only [commutes, Bool.and_eq_true, List.all_eq_true, together_iff] at o
   choose e he using free
   choose E hE using fun i => Word.all (e i)
   have some : ∀ t ∈ c.T, ∃ a, t = Word.span c.S a := fun t m => by
@@ -224,22 +217,22 @@ theorem count_iff (s : c.sized = true) (o : c.code.Commute) : c.code.Count ↔ �
       exact ⟨a :: P, by rw [List.map_cons, ← e, ← e']⟩
   obtain ⟨P, hP⟩ := list c.T some
   refine ⟨List.ofFn E, P, ?_⟩
-  rw [counts_eq]; simp only [counts, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
-  refine ⟨⟨⟨⟨size, ls⟩, List.length_ofFn⟩, dual_of fun i j hi hj => ?_⟩, hP⟩
+  simp only [counts, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+  refine ⟨⟨⟨⟨size, ls⟩, List.length_ofFn⟩, (dual_iff (by simp [ls])).2 fun i j hi hj => ?_⟩, hP⟩
   have hj' : j < n - k := by simpa using hj
   have := he ⟨j, hj'⟩ ⟨i, ls ▸ hi⟩
   rw [at_S hi, ← hE, Word.pauli_comm] at this
   rw [List.getElem_ofFn, this, ne_eq, ne_eq, Fin.ext_iff]
 
 /-- C-logical is complete. -/
-theorem logical_iff (s : c.sized = true) : c.code.Logical ↔ c.pairs' = true := by
+theorem logical_iff (s : c.sized = true) : c.code.Logical ↔ c.pairs = true := by
   refine ⟨fun ⟨good, checks, h⟩ => ?_, C_logical⟩
   obtain ⟨ls, lx, lz⟩ := parts_of s
-  rw [pairs_eq]; simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+  simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
   have both : ∀ {P : Word n → Prop}, (∀ i (h : i < c.X.length), P c.X[i]) → (∀ i (h : i < c.Z.length), P c.Z[i]) → ∀ p ∈ c.logical, P p := fun a b p m =>
     (List.mem_append.1 m).elim (each a p) (each b p)
   refine ⟨⟨⟨⟨⟨⟨lx, lz⟩, both (fun i l => ?_) fun i l => ?_⟩, each fun i l => both (fun j l' => ?_) fun j l' => ?_⟩, each fun i l => each fun j l' => ?_⟩,
-    each fun i l => each fun j l' => ?_⟩, dual_of fun i j l l' => ?_⟩
+    each fun i l => each fun j l' => ?_⟩, (dual_iff (by rw [lx, lz])).2 fun i j l l' => ?_⟩
   · have := (good ⟨i, lx ▸ l⟩).1; rwa [at_X l, Word.pauli_good] at this
   · have := (good ⟨i, lz ▸ l⟩).2; rwa [at_Z l, Word.pauli_good] at this
   · have := (checks ⟨i, ls ▸ l⟩ ⟨j, lx ▸ l'⟩).1; rwa [at_S l, at_X l', Word.pauli_comm] at this

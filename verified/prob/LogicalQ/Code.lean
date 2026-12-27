@@ -1,10 +1,10 @@
-import LogicalQ.Circuit
+import LogicalQ.Term
 /-!
 # What the specification of a code means
 
     code Name ⊨ ⟦n, k, d⟧, X̄ = …, Z̄ = …, weight ≤ w, degree ≤ w, CSS ≔ ⟨checks⟩
 
-This page is the part that people review: each promise has one definition.  `Certificate.lean` has the rules that prove them for a code
+This page has to be read: each promise has one definition, and `Listed` is the text of a code, part by part as it is written.  `Certificate.lean` has the rules that prove them for a code
 that is written down, and `library` proves them for families.
 
 | Promise | Definitions |
@@ -79,6 +79,24 @@ structure Is (C : Code n k) (d : ℕ) : Prop where
 
 end Code
 
+/-- A promise in the specification of a code -/
+inductive Promise
+  /-- `⟦n, k⟧`, with X̄ and Z̄ -/
+  | size
+  | atLeast (d : ℕ)
+  | atMost (d : ℕ)
+  | weight (w : ℕ)
+  | degree (w : ℕ)
+  | css
+/-- **What each promise means.** -/
+def Code.Has (C : Code n k) : Promise → Prop
+  | .size => C.Commute ∧ C.Count ∧ C.Logical
+  | .atLeast d => C.AtLeast d
+  | .atMost d => C.AtMost d
+  | .weight w => C.Weight w
+  | .degree w => C.Degree w
+  | .css => C.CSS
+
 /-! ## A code that is written down -/
 
 /-- Checks and logical operators as words. -/
@@ -87,6 +105,7 @@ structure Sheet (n k : ℕ) where
   X : List (Word n)
   Z : List (Word n)
   T : List (Word n) := []
+deriving DecidableEq
 
 /-- The code that a sheet stands for. -/
 def Sheet.code (c : Sheet n k) : Code n k where
@@ -95,4 +114,31 @@ def Sheet.code (c : Sheet n k) : Code n k where
   Z j := (c.Z.getD j ⟨0, 0, 0⟩).pauli
   T := c.T.map Word.pauli
 
+/-- The operators of a code as they are written: the checks, X̄ and Z̄.  A term can be `XZZXI` or `X[0]·Z[3]`. -/
+structure Listed where
+  S : List Term
+  X : List Term
+  Z : List Term
+namespace Listed
+/-- The qubits of a code have no names, only numbers. -/
+def ports (n : ℕ) : List (Port n) := [{ name := "", qubits := List.finRange n }]
+
+/-- The operators, multiplied out. -/
+def words (c : Listed) (n : ℕ) : List (List (Word n)) := [c.S, c.X, c.Z].map (·.map (·.plain (ports n)))
+end Listed
+/-- The same for the code of a block in a program. -/
+def Rows.words (c : Rows) : List (List (Word c.k)) := [c.S, c.X, c.Z]
+
+/-- The code with these checks, X̄ and Z̄.  `free` are the numbers of `n - k` checks that are independent.  Each of the others is in `T`, so none
+is forgotten. -/
+def Sheet.of {n : ℕ} (words : List (List (Word n))) (k : ℕ) (free : List ℕ) : Sheet n k :=
+  let free := free.take (n - k)
+  let checks := words.getD 0 []
+  { S := free.map fun i => checks.getD i ⟨0, 0, 0⟩
+    X := words.getD 1 []
+    Z := words.getD 2 []
+    T := (checks.zipIdx.filter fun x => x.2 ∉ free).map (·.1) }
+
+theorem Sheet.of_right {n k : ℕ} {given rows : List (List (Word n))} {free : List ℕ} {c : Sheet n k} (h : given = rows) (e : Sheet.of rows k free = c) :
+    (Sheet.of given k free).code = c.code := by rw [h, e]
 end LogicalQ

@@ -58,14 +58,18 @@ def test_assertions_keep_their_meaning():
         assert all(at(short, r) == means(r) for r in RECORDS if total(of, r) == value)
 
 
+def three(condition):
+    """A program with three results, and a sign that depends on them."""
+    return (
+        f"def Three (a b c : 𝒬) : (a b c : 𝒬, x y z : 𝔹) ⊨ X(a) ↦ (−1)^({condition})·X(a) ≔ "
+        "x ← M(Z(b)) ; y ← M(Z(c)) ; z ← M(X(b)) ; return a, b, c, x, y, z"
+    )
+
+
 def test_the_sign_of_a_specification_keeps_its_meaning():
     """However the condition is written: what is proved is what stands there."""
     rng = random.Random(2)
     for _ in range(300):
         _, text, f = a_condition(rng, 4)
-        q = program(
-            f"def Three (a b c : 𝒬) : (a b c : 𝒬, x y z : 𝔹) ⊨ X(a) ↦ (−1)^({text})·X(a) ≔ "
-            "x ← M(Z(b)) ; y ← M(Z(c)) ; z ← M(X(b)) ; return a, b, c, x, y, z"
-        )
-        _, after = q.flows[0]
+        _, after = program(three(text)).flows[0]
         assert all(at(after, r) == (-X if f(r) else X) for r in RECORDS), text

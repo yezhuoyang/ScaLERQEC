@@ -7,7 +7,7 @@ Lean's kernel computes with long numbers in one step, but it has to be asked wel
 
 * It has a fast way for `+`, `*`, `/`, `^`, `gcd` and the operations on bits, but not for `log2`: this needs a step for every bit.  The lowest one of
   a number `v < 2^k` is `gcd v (2^k)`, as a power of two.
-* A check of a code is on few qubits.  So its number has few ones, and `ones` needs one step for each of them.
+* A check of a code is on few qubits.  So its number has few ones, and `powers` needs one step for each of them.
 * Many short numbers are kept in a long one, side by side (`packed`), because a place in a long number is found in one step, and one in a list is not.
 * The kernel finds what it has computed before by the lowest 64 bits of a number.  A loop that shifts a long number to the right makes many numbers
   whose lowest bits are all 0, and then looks at all of them again and again.
@@ -121,52 +121,52 @@ theorem lowest {k v : ℕ} (h : v ≠ 0) (l : v < 2 ^ k) : ∃ q < k, Nat.gcd v 
   · rw [hu, Nat.testBit_two_pow_mul]; simp [hi]
 
 /-- The ones of `v`, the lowest first, as powers of two.  `K` is `2 ^ n` for a number with `n` bits, and `k` is not smaller than the number of ones. -/
-def ones (K : ℕ) : ℕ → ℕ → List ℕ :=
+def powers (K : ℕ) : ℕ → ℕ → List ℕ :=
   Nat.rec (motive := fun _ => ℕ → List ℕ) (fun _ => []) fun _ r v => Nat.rec (motive := fun _ => List ℕ) []
     (fun u _ => hold (Nat.gcd (Nat.succ u) K) fun b => b :: r (Nat.xor (Nat.succ u) b)) v
-theorem ones_none (K k : ℕ) : ones K k 0 = [] := by cases k <;> rfl
-theorem ones_more {v : ℕ} (K k : ℕ) (h : v ≠ 0) : ones K (k + 1) v = Nat.gcd v K :: ones K k (v ^^^ Nat.gcd v K) := by
+theorem powers_none (K k : ℕ) : powers K k 0 = [] := by cases k <;> rfl
+theorem powers_more {v : ℕ} (K k : ℕ) (h : v ≠ 0) : powers K (k + 1) v = Nat.gcd v K :: powers K k (v ^^^ Nat.gcd v K) := by
   obtain ⟨u, rfl⟩ := Nat.exists_eq_succ_of_ne_zero h
-  change hold (Nat.gcd u.succ K) (fun b => b :: ones K k (Nat.xor u.succ b)) = _
+  change hold (Nat.gcd u.succ K) (fun b => b :: powers K k (Nat.xor u.succ b)) = _
   rw [hold_eq]; rfl
 
-theorem ones_places {n : ℕ} : ∀ {k v : ℕ}, v < 2 ^ n → (∀ i, i + k < n → v.testBit i = false) →
-    ∃ l : List ℕ, ones (2 ^ n) k v = l.map (2 ^ ·) ∧ l.Nodup ∧ ∀ q, q ∈ l ↔ v.testBit q = true
+theorem powers_places {n : ℕ} : ∀ {k v : ℕ}, v < 2 ^ n → (∀ i, i + k < n → v.testBit i = false) →
+    ∃ l : List ℕ, powers (2 ^ n) k v = l.map (2 ^ ·) ∧ l.Nodup ∧ ∀ q, q ∈ l ↔ v.testBit q = true
   | 0, v, l, z => by
     have : v = 0 := Nat.eq_of_testBit_eq fun i => by
       rw [Nat.zero_testBit]
       by_cases h : i < n
       · exact z i h
       · exact Nat.testBit_lt_two_pow (l.trans_le (Nat.pow_le_pow_right two_pos (not_lt.1 h)))
-    exact ⟨[], by rw [this, ones_none]; rfl, List.nodup_nil, fun q => by simp [this]⟩
+    exact ⟨[], by rw [this, powers_none]; rfl, List.nodup_nil, fun q => by simp [this]⟩
   | k + 1, v, l, z => by
     by_cases h : v = 0
-    · exact ⟨[], by rw [h, ones_none]; rfl, List.nodup_nil, fun q => by simp [h]⟩
+    · exact ⟨[], by rw [h, powers_none]; rfl, List.nodup_nil, fun q => by simp [h]⟩
     · obtain ⟨q, hq, e, one, low⟩ := lowest h l
       have bit : ∀ i, (v ^^^ 2 ^ q).testBit i = (v.testBit i && !decide (i = q)) := fun i => by
         rw [Nat.testBit_xor, Nat.testBit_two_pow]
         by_cases c : i = q
         · simp [c, one]
         · simp [c, Ne.symm c]
-      obtain ⟨m, em, two, mem⟩ := ones_places (k := k) (Nat.xor_lt_two_pow l (Nat.pow_lt_pow_right (by norm_num) hq)) fun i hi => by
+      obtain ⟨m, em, two, mem⟩ := powers_places (k := k) (Nat.xor_lt_two_pow l (Nat.pow_lt_pow_right (by norm_num) hq)) fun i hi => by
         rw [bit]
         rcases lt_trichotomy i q with c | c | c
         · simp [low i c]
         · simp [c]
         · exact absurd one (by rw [z q (by omega)]; exact Bool.false_ne_true)
-      refine ⟨q :: m, by rw [ones_more _ _ h, e, em, List.map_cons], List.nodup_cons.2 ⟨fun c => ?_, two⟩, fun i => ?_⟩
+      refine ⟨q :: m, by rw [powers_more _ _ h, e, em, List.map_cons], List.nodup_cons.2 ⟨fun c => ?_, two⟩, fun i => ?_⟩
       · rw [mem, bit] at c; simp at c
       · rw [List.mem_cons, mem, bit]
         by_cases c : i = q
         · simp [c, one]
         · simp [c]
-theorem ones_right {n v : ℕ} (l : v < 2 ^ n) : ∃ p : List ℕ, ones (2 ^ n) n v = p.map (2 ^ ·) ∧ p.Nodup ∧ (∀ q, q ∈ p ↔ v.testBit q = true) ∧ ∀ q ∈ p, q < n := by
-  obtain ⟨p, e, two, mem⟩ := ones_places (k := n) l fun i h => absurd h (by omega)
+theorem powers_right {n v : ℕ} (l : v < 2 ^ n) : ∃ p : List ℕ, powers (2 ^ n) n v = p.map (2 ^ ·) ∧ p.Nodup ∧ (∀ q, q ∈ p ↔ v.testBit q = true) ∧ ∀ q ∈ p, q < n := by
+  obtain ⟨p, e, two, mem⟩ := powers_places (k := n) l fun i h => absurd h (by omega)
   refine ⟨p, e, two, mem, fun q m => ?_⟩
   by_contra g; rw [mem, Nat.testBit_lt_two_pow (l.trans_le (Nat.pow_le_pow_right two_pos (not_lt.1 g)))] at m; cases m
 /-- How many ones has a number? -/
-theorem ones_length {n v : ℕ} (l : v < 2 ^ n) : (ones (2 ^ n) n v).length = (List.range n).countP fun q => v.testBit q := by
-  obtain ⟨p, e, two, mem, small⟩ := ones_right l
+theorem powers_length {n v : ℕ} (l : v < 2 ^ n) : (powers (2 ^ n) n v).length = (List.range n).countP fun q => v.testBit q := by
+  obtain ⟨p, e, two, mem, small⟩ := powers_right l
   rw [e, List.length_map, List.countP_eq_length_filter]
   refine ((List.perm_ext_iff_of_nodup two (List.nodup_range.filter _)).2 fun q => ?_).length_eq
   rw [mem, List.mem_filter, List.mem_range]; exact ⟨fun h => ⟨small q ((mem q).2 h), h⟩, fun h => h.2⟩
@@ -186,8 +186,8 @@ theorem over_places (g h : ℕ → ℕ) (k : ℕ) (e : ∀ q, g (2 ^ q) = h q) :
     · simp [c, two.1]
     · simp [c]
 theorem over_ones (g h : ℕ → ℕ) (e : ∀ q, g (2 ^ q) = h q) {n v : ℕ} (l : v < 2 ^ n) :
-    over (ones (2 ^ n) n v) g = total (fun q => if v.testBit q then h q else 0) n := by
-  obtain ⟨p, eq, two, mem, small⟩ := ones_right l
+    over (powers (2 ^ n) n v) g = total (fun q => if v.testBit q then h q else 0) n := by
+  obtain ⟨p, eq, two, mem, small⟩ := powers_right l
   rw [eq, over_places g h n e two small]; exact total_same fun q _ => by simp only [mem]
 
 /-- The bits of a number, each one with `w` places. -/
@@ -203,8 +203,8 @@ theorem wide_places (w k : ℕ) : ∀ {p : List ℕ}, p.Nodup → (∀ q ∈ p, 
     by_cases c : q = a
     · simp [c, two.1]
     · simp [c]
-theorem wide_ones (w : ℕ) {n v : ℕ} (l : v < 2 ^ n) : wide w (ones (2 ^ n) n v) = packed w (fun q => (v.testBit q).toNat) n := by
-  obtain ⟨p, eq, two, mem, small⟩ := ones_right l
+theorem wide_ones (w : ℕ) {n v : ℕ} (l : v < 2 ^ n) : wide w (powers (2 ^ n) n v) = packed w (fun q => (v.testBit q).toNat) n := by
+  obtain ⟨p, eq, two, mem, small⟩ := powers_right l
   rw [eq, wide_places w n two small]; exact packed_same fun q _ => by simp only [mem]; cases v.testBit q <;> rfl
 
 /-! ## Columns of a table -/
@@ -221,11 +221,11 @@ theorem column_less (q : ℕ) (l : List ℕ) {w : ℕ} (h : l.length ≤ w) : co
   Nat.lt_pow_two_of_testBit _ fun i le => by rw [column_bit, List.getD_eq_default _ _ (h.trans le), Nat.zero_testBit]
 
 /-- All columns of a table with `n` columns, packed. -/
-def columns (n w : ℕ) (l : List ℕ) : ℕ := List.rec (motive := fun _ => ℕ) 0 (fun x _ r => Nat.add (wide w (ones (Nat.pow 2 n) n x)) (Nat.mul 2 r)) l
+def columns (n w : ℕ) (l : List ℕ) : ℕ := List.rec (motive := fun _ => ℕ) 0 (fun x _ r => Nat.add (wide w (powers (Nat.pow 2 n) n x)) (Nat.mul 2 r)) l
 theorem columns_eq (n w : ℕ) : ∀ {l : List ℕ}, (∀ x ∈ l, x < 2 ^ n) → columns n w l = packed w (column l) n
   | [], _ => (packed_none w n).symm
   | x :: l, h => by
-    rw [show columns n w (x :: l) = wide w (ones (2 ^ n) n x) + 2 * columns n w l from rfl, columns_eq n w fun y m => h y (List.mem_cons_of_mem x m),
+    rw [show columns n w (x :: l) = wide w (powers (2 ^ n) n x) + 2 * columns n w l from rfl, columns_eq n w fun y m => h y (List.mem_cons_of_mem x m),
       wide_ones w (h x List.mem_cons_self), ← packed_mul, ← packed_add]
     refine packed_same fun q _ => ?_
     rw [column, Nat.bit_val, add_comm]
@@ -233,11 +233,11 @@ theorem columns_digit {n w q : ℕ} {l : List ℕ} (h : ∀ x ∈ l, x < 2 ^ n) 
   rw [columns_eq n w h]; exact packed_digit (fun q _ => column_less q l le) q hq
 
 /-- How many rows have a one in a column, for all columns. -/
-def load (n w : ℕ) (l : List ℕ) : ℕ := List.rec (motive := fun _ => ℕ) 0 (fun x _ r => Nat.add (wide w (ones (Nat.pow 2 n) n x)) r) l
+def load (n w : ℕ) (l : List ℕ) : ℕ := List.rec (motive := fun _ => ℕ) 0 (fun x _ r => Nat.add (wide w (powers (Nat.pow 2 n) n x)) r) l
 theorem load_eq (n w : ℕ) : ∀ {l : List ℕ}, (∀ x ∈ l, x < 2 ^ n) → load n w l = packed w (fun q => l.countP fun x => x.testBit q) n
   | [], _ => (packed_none w n).symm
   | x :: l, h => by
-    rw [show load n w (x :: l) = wide w (ones (2 ^ n) n x) + load n w l from rfl, load_eq n w fun y m => h y (List.mem_cons_of_mem x m),
+    rw [show load n w (x :: l) = wide w (powers (2 ^ n) n x) + load n w l from rfl, load_eq n w fun y m => h y (List.mem_cons_of_mem x m),
       wide_ones w (h x List.mem_cons_self), ← packed_add]
     refine packed_same fun q _ => ?_
     rw [List.countP_cons, add_comm]; cases x.testBit q <;> rfl

@@ -157,7 +157,7 @@ theorem sum_eq : ∀ (l : List ℕ) (a : ℕ), sum l a = total (fun q => if a.te
     simp only [List.getD_cons_zero, List.getD_cons_succ, Nat.testBit_succ]
 /-- The rows of a product. -/
 def product (A B : List ℕ) (c : ℕ) (R : List ℕ) : Bool :=
-  fits A B.length && fits B c && hold (side c B) fun b => decide (A.map (fun a => over (ones (Nat.pow 2 B.length) B.length a) (digit' b c)) = R)
+  fits A B.length && fits B c && hold (side c B) fun b => decide (A.map (fun a => over (powers (Nat.pow 2 B.length) B.length a) (digit' b c)) = R)
 theorem C_times {A A' B B' : Table} {R : List ℕ} (a : A = A') (b : B = B') (h : product A'.rows B'.rows B'.cols R = true) : A.times B = ⟨B'.cols, R⟩ := by
   subst a b
   rw [product, Bool.and_eq_true, Bool.and_eq_true, hold_eq, decide_eq_true_eq] at h

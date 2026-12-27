@@ -5,7 +5,7 @@ import LogicalQ.Certificate
     code Name ⊨ ⟦n, k, d⟧ ≔ ⟨X: [h ⊗ 1[7] | 1[3] ⊗ gᵀ], Z: …⟩ where h = [1010101, 0110011, 0001111], …
 
 This page is the part that people review: each sign of such a text has one definition here, by its entries.  The text for Lean has the
-matrices as the text of the code has them, and `Code.Rows` says what they are for the code: its checks are their rows.
+matrices as the text of the code has them, and `Listed.withRows` makes the checks of the code from them.
 -/
 namespace LogicalQ
 variable {n k : ℕ}
@@ -63,15 +63,22 @@ def generator : List ℕ → ℕ → Table
 
 end Table
 
+/-- `⟨X: A, Z: B⟩`: the checks are the rows of `A` as products of X, and then the rows of `B` as products of Z.  X̄ and Z̄ are those of `c`. -/
+def Listed.withRows (c : Listed) (A B : Table) (n : ℕ) : List (List (Word n)) :=
+  [A.rows.map (fun a => ⟨0, .ofNat n a, 0⟩) ++ B.rows.map fun b => ⟨0, 0, .ofNat n b⟩, c.X.map (·.plain (ports n)), c.Z.map (·.plain (ports n))]
+
 /-- The product of the X of some qubits, and the product of the Z of some qubits. -/
 def Pauli.ofX (row : ℕ) : Pauli n := ⟨0, fun q => if row.testBit q then 1 else 0, 0⟩
 def Pauli.ofZ (row : ℕ) : Pauli n := ⟨0, 0, fun q => if row.testBit q then 1 else 0⟩
 
-/-- `⟨X: A, Z: B⟩`: the checks are the rows of `A` as products of X, and the rows of `B` as products of Z. -/
+/-- The matrices have `n` columns, and the checks of the code are their rows. -/
 def Code.Rows (C : Code n k) (A B : Table) : Prop :=
   A.cols = n ∧ B.cols = n ∧ C.every.Perm (A.rows.map Pauli.ofX ++ B.rows.map Pauli.ofZ)
 
 /-! ## What follows is for the proofs -/
+
+theorem Listed.withRows_eq {c : Listed} {A A' B B' : Table} {l : List (List (Word n))} (a : A = A') (b : B = B') (h : c.withRows A' B' n = l) :
+    c.withRows A B n = l := by rw [a, b, h]
 
 namespace Table
 

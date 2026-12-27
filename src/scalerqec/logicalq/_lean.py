@@ -10,17 +10,10 @@ from ..language.lean import Library
 RULES = Library(
     "LogicalQ",
     (
-        *("Kernel", "Circuit", "Derivation", "Gates", "Text", "Loop", "Code", "Numbers", "Certificate"),
-        *(
-            "Block",
-            "Branch",
-            "Tables",
-            "TableProof",
-            "library/Parts",
-            "library/Surface",
-            "library/Iceberg",
-        ),
-        *("library/Product", "library/Hypergraph", "library/Toric", "library/Planar"),
+        *("Kernel", "Circuit", "Derivation", "Gates", "Spec", "Term", "Text", "Code", "Numbers"),
+        *("Certificate", "Block", "Loop", "Branch", "Tables", "TableProof"),
+        *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
+        *("library/Hypergraph", "library/Toric", "library/Planar"),
     ),
     records=Path(__file__).with_name("proofs.json"),
 )

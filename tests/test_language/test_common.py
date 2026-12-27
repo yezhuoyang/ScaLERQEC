@@ -6,13 +6,25 @@ import json
 import re
 import subprocess
 from dataclasses import asdict
+from types import SimpleNamespace
 
 import pytest
 
-from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, shown
-from scalerqec.language.checked import Checked
+from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, hoare, shown
+from scalerqec.language.checked import Checked, brief
+from scalerqec.language.hoare import RULES, TABLE
 from scalerqec.language.lean import Installation, fingerprint
-from scalerqec.language.shown import PALETTE, PAPER, ansi, page, pieces, spans
+from scalerqec.language.reader import Reader, Signs
+from scalerqec.language.shown import (
+    PALETTE,
+    PAPER,
+    Shown,
+    ansi,
+    page,
+    pieces,
+    spans,
+    with_comment,
+)
 from scalerqec.language.source import here
 
 # Reading
@@ -41,6 +53,27 @@ def test_colors_are_no_part_of_a_text():
     assert ansi(pieces(text)) != text
     colored, plain = Real(ansi(pieces(text))), Real(text)
     assert colored.all == plain.all and all(ASCII.get(t.text, t.text) == t.text for t in plain.all)
+
+
+class Small(Reader):
+    signs = Signs(
+        re.compile(r"(?P<space>\s+)|(?P<word>[a-z]+)|(?P<number>\d+)|(?P<sign><=|[<≤])"),
+        {"<=": "≤"},
+        ("stop",),
+    )
+
+
+def test_a_language_can_have_its_own_signs():
+    """In DecoderIR, ``<`` compares two numbers, and ``assume`` can be a name."""
+    text = "a < 2 <= stop assume"
+    assert [(t.kind, t.text) for t in Small(text).all[:-1]] == [
+        *(("word", "a"), ("sign", "<"), ("number", "2"), ("sign", "≤")),
+        *(("sign", "stop"), ("word", "assume")),
+    ]
+    common = [(t.kind, t.text) for t in Reader(text).all]
+    assert ("sign", "⟨") in common and ("sign", "assume") in common and ("word", "stop") in common
+    with pytest.raises(LanguageError, match="line 1, column 3: '⟨' is not a sign of this language"):
+        Small("a ⟨")
 
 
 def test_a_place_in_python():
@@ -88,6 +121,30 @@ def test_colors_only_for_people(monkeypatch):
     assert str(text) == "if X(a)"
     monkeypatch.setenv("FORCE_COLOR", "1")
     assert "\x1b[" in str(text)
+
+
+class Long(Shown):
+    """Something with the whole interface of `Written`."""
+
+    spec, text = Text("def A ⊨ X(a) ↦ X(a)"), "def A ⊨ X(a) ↦ X(a) ≔\n  skip"
+    brief = property(brief)
+
+    def __init__(self, proof):
+        self.proof = proof
+
+
+def test_the_text_is_printed_and_the_name_shows_what_is_important(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    long = Long(SimpleNamespace(status="✓ proved"))
+    assert str(long) == f"{long}" == long.text
+    first, status, more = repr(long).split("\n")
+    assert (first, status) == (long.spec, "✓ proved") and more.startswith("-- print(")
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR")
+    assert "✓ proved" in repr(long) and "\x1b[" in repr(long) and "\x1b[" in str(long)
+    seen = long._repr_html_()
+    assert "✓ proved" in seen and "skip" not in seen
+    assert with_comment("a", "b\nc") == "a\n-- b\n-- c"
 
 
 def luminance(color):
@@ -177,6 +234,20 @@ def test_a_lean_that_cannot_run_refuses_nothing(library, monkeypatch, text):
     assert claim.check().startswith("✓")
 
 
+def test_a_review_says_what_the_status_says(library, monkeypatch):
+    """Also if there are promises without a proof: then the others are still proved."""
+    says(monkeypatch, "Proof.lean:9:2: error: decide failed", 1)
+    refused = Claim(library)
+    assert refused.known.startswith("NOT PROVED: Lean refuses the proof")
+    assert refused.known in refused.status
+    says(monkeypatch, GOOD)
+    proved = Claim(library)
+    assert proved.known == "proved" and proved.status.startswith("✓ proved")
+    monkeypatch.setattr(Claim, "gap", "nobody has a proof of `lightest`")
+    assert proved.known == "proved" and proved.missing == Claim.gap
+    assert Claim(library).status == f"✗ NOT PROVED: {Claim.gap}"
+
+
 def test_a_refusal_is_one_and_is_not_kept(library, monkeypatch):
     says(monkeypatch, "Proof.lean:9:2: error: decide failed\nProof.lean:9:9: error: timeout", 1)
     assert Claim(library).status.startswith("✗ NOT PROVED: Lean refuses the proof: Proof.lean:9:2")
@@ -242,3 +313,16 @@ def test_a_record_belongs_to_what_its_text_imports(library, monkeypatch):
 def test_what_does_not_count_as_a_proof(library, monkeypatch, text):
     says(monkeypatch, text)
     assert "Lean refuses" in Claim(library).status
+
+
+# Rules
+
+
+def test_every_rule_has_its_name_once():
+    assert len(TABLE) == len(RULES) and all(name.startswith("H-") for name in TABLE)
+    page = hoare.__doc__ + "".join(r.text for r in RULES)
+    assert all(page.count(name) >= 2 for name in TABLE)
+    shown = str(TABLE["H-seq"]).split("\n")
+    assert shown[0] == "{ P } c { R }      { R } d { Q }" and shown[2] == "{ P } c ; d { Q }"
+    assert shown[1].endswith("─ H-seq") and str(TABLE["H-skip"]).startswith("─")
+    assert "It follows from the other rules" in TABLE["H-frame"].text

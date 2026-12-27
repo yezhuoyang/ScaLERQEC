@@ -97,11 +97,11 @@ class Product:
     module = "LogicalQ.library.Hypergraph"
 
     def term(self, kernel: str) -> str:
-        """The proof for Lean, from the theorems rows, count and logical."""
+        """The proof for Lean, from the theorems given, count and logical."""
         a, b = self.lean_names
         rules = ("C_word", "C_word", "C_turned", "C_turned")
         parts = [f"(Table.{rule} {w.lean} {kernel})" for rule, w in zip(rules, self.codes)]
-        return f"Code.C_product (A := {a}) (B := {b}) rows count logical\n    " + "\n    ".join(
+        return f"Code.C_product (A := {a}) (B := {b}) given count logical\n    " + "\n    ".join(
             parts
         )
 
