@@ -11,7 +11,7 @@ results is the number with these bits.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from typing import TypeAlias
 
@@ -50,6 +50,39 @@ class Word:
 
     def letter(self, qubit: int) -> str:
         return "IXZY"[(self.x >> qubit & 1) + 2 * (self.z >> qubit & 1)]
+
+
+def bits(number: int) -> Iterator[int]:
+    """The places of the ones in a number, from the lowest to the highest."""
+    while number:
+        low = number & -number
+        yield low.bit_length() - 1
+        number ^= low
+
+
+class Crossings:
+    """Which of many words anticommute with a word. This is for words on few qubits each: it looks only at those that share one."""
+
+    def __init__(self, words: Iterable[Word] = ()) -> None:
+        self.x: dict[int, int] = {}  # for a qubit, which words have X or Y there
+        self.z: dict[int, int] = {}
+        for i, word in enumerate(words):
+            self.times(1 << i, word)
+
+    def times(self, which: int, word: Word) -> None:
+        """The words with these numbers are multiplied by a word. A new word is 1 before."""
+        for found, places in ((self.x, word.x), (self.z, word.z)):
+            for q in bits(places):
+                found[q] = found.get(q, 0) ^ which
+
+    def of(self, word: Word) -> int:
+        """The numbers of the words that anticommute with this one, as the bits of a number."""
+        found = 0
+        for q in bits(word.z):
+            found ^= self.x.get(q, 0)
+        for q in bits(word.x):
+            found ^= self.z.get(q, 0)
+        return found
 
 
 # Conditions on results
@@ -324,6 +357,9 @@ def without(after: Assertion, first: int, last: int) -> Assertion:
 # Groups of commuting operators
 
 
+FEW = 16
+
+
 class Group:
     """All products of some words on `n` qubits."""
 
@@ -331,6 +367,8 @@ class Group:
         self.n = n
         self.words: list[Word] = []
         self._basis: list[tuple[int, int, int]] = []  # highest bit, bits, which words
+        self._place: dict[int, int] = {}  # of a highest bit: the number of its row in the basis
+        self._tops = 0  # all highest bits
         for word in words:
             self.add(word)
 
@@ -341,7 +379,9 @@ class Group:
         row, used = self._reduced(word)
         if not row:
             return used
-        self._basis.append((row.bit_length() - 1, row, used | 1 << len(self.words)))
+        top = row.bit_length() - 1
+        self._place[top], self._tops = len(self._basis), self._tops | 1 << top
+        self._basis.append((top, row, used | 1 << len(self.words)))
         self.words.append(word)
         return None
 
@@ -350,8 +390,17 @@ class Group:
         return Group(self.n, self.words)
 
     def _reduced(self, word: Word) -> tuple[int, int]:
-        row, used = word.x | word.z << self.n, 0
-        for top, other, own in self._basis:
+        """What is left of a word after the rows of the basis, one after the other, and of which words these are products."""
+        row, used, begin = word.x | word.z << self.n, 0, 0
+        while (left := row & self._tops).bit_count() <= FEW:  # few rows have something to do
+            if not left:
+                return row, used
+            begin = min(
+                self._place[top] for top in bits(left)
+            )  # a row has no highest bit of an earlier one
+            _, other, own = self._basis[begin]
+            row, used = row ^ other, used ^ own
+        for top, other, own in self._basis[begin:]:
             if row >> top & 1:
                 row, used = row ^ other, used ^ own
         return row, used
@@ -359,9 +408,8 @@ class Group:
     def product(self, used: int) -> Word:
         """The product of the words whose bit is set."""
         found = Word()
-        for i, word in enumerate(self.words):
-            if used >> i & 1:
-                found *= word
+        for i in bits(used):
+            found *= self.words[i]
         return found
 
     def parts(self, word: Word) -> int | None:

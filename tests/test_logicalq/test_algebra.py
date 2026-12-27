@@ -3,6 +3,8 @@
 import itertools
 import random
 
+import pytest
+
 from scalerqec.logicalq import _algebra as algebra
 from scalerqec.logicalq import program
 from scalerqec.logicalq._algebra import Both, Cases, Is, Sum, Word
@@ -73,3 +75,55 @@ def test_the_sign_of_a_specification_keeps_its_meaning():
         _, text, f = a_condition(rng, 4)
         _, after = program(three(text)).flows[0]
         assert all(at(after, r) == (-X if f(r) else X) for r in RECORDS), text
+
+
+def some_words(rng, n, many, letters):
+    """Random observables on `n` qubits, each with this number of letters."""
+    words = []
+    for _ in range(many):
+        word = Word()
+        for q in rng.sample(range(n), letters):
+            one = rng.choice([X, Y, Z])
+            word *= Word(one.a, one.x << q, one.z << q)
+        words.append(-word if rng.random() < 0.5 else word)
+    return words
+
+
+@pytest.mark.parametrize("letters", [1, 3, 40])
+def test_which_words_anticommute(letters):
+    rng = random.Random(letters)
+    words = some_words(rng, 60, 80, letters)
+    crossings = algebra.Crossings(words)
+    for word in some_words(rng, 60, 80, 4):
+        which = rng.getrandbits(len(words))
+        words = [word * w if which >> i & 1 else w for i, w in enumerate(words)]
+        crossings.times(which, word)
+    for word in some_words(rng, 60, 80, 4):
+        assert crossings.of(word) == sum(
+            1 << i for i, w in enumerate(words) if not w.commutes(word)
+        )
+
+
+@pytest.mark.parametrize("letters", [2, 3, 60])
+def test_a_large_group_knows_its_products(letters):
+    """Of independent words, each product has only one list of factors. A word with another sign or letter is no product."""
+    rng = random.Random(letters)
+    group = algebra.Group(150)
+    for word in some_words(rng, 150, 140, letters):
+        group.add(word)
+    many = len(group.words)
+    assert many > 100
+    outside = 0
+    for _ in range(300):
+        used = sum(1 << j for j in rng.sample(range(many), rng.choice([0, 1, 2, 5, many // 2])))
+        word = group.product(used)
+        assert group.parts(word) == used and group.find(word) == used
+        assert group.parts(-word) == used and group.find(-word) is None
+        q = rng.randrange(150)
+        other = word * Word(0, 1 << q, 0)
+        found = group.parts(other)
+        # the answer is right if it is one, and X on this qubit is in the group for both or for none of them
+        assert found is None or algebra.plain(group.product(found)) == algebra.plain(other)
+        assert (found is None) == (group.parts(Word(0, 1 << q, 0)) is None)
+        outside += found is None
+    assert outside

@@ -66,10 +66,9 @@ class Writer:
     def measure(self, p: Word) -> Records:
         """The measurement of an operator, and its number."""
         targets: list[stim.GateTarget] = []
-        for q in range(p.qubits.bit_length()):
-            if p.qubits >> q & 1:
-                first = _minus(p) and not targets
-                targets += [stim.target_pauli(q, p.letter(q), first), stim.target_combiner()]
+        for q in bits(p.qubits):
+            first = _minus(p) and not targets
+            targets += [stim.target_pauli(q, p.letter(q), first), stim.target_combiner()]
         if len(targets) == 2:
             name = {"X": "MX", "Y": "MY", "Z": "M"}[targets[0].pauli_type]
             q = targets[0].value
@@ -455,8 +454,8 @@ def trial(
     elif observables is not None:
         logical = [logical[int(i)] for i in observables]
     certain = [line for line in lines if not asked(line)]
-    told = [plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)]
-    have = promised(made.outputs)
+    told = {plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)}
+    have = {*promised(made.outputs)}
     # a check whose value goes in can have any value
     same = all(it in have or plain(it[0]) in told for it in promised(made.inputs))
     fits = before == after and same and not given

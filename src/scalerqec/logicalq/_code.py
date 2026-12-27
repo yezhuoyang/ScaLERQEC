@@ -636,11 +636,11 @@ def _sheet(n: int, k: int, given: Mapping[str, list[Operator] | None]) -> Sheet:
             parts = listed([_plain(n, q) for q in [*others, p]])
             wrong = f"the product of {parts} is −1, so there is no state that passes all checks"
     S = tuple(group.words)
+    crossings = algebra.Crossings(S)
     for i, p in enumerate(S):
-        for q in S[:i]:
-            if not p.commutes(q):
-                wrong, line = f"it does not commute with {_plain(n, q)}", _plain(n, p)
-                break
+        if earlier := crossings.of(p) & (1 << i) - 1:
+            q = S[next(algebra.bits(earlier))]
+            wrong, line = f"it does not commute with {_plain(n, q)}", _plain(n, p)
     if not wrong and len(S) != n - k:
         wrong = f"n − k is {n - k}, and there are {len(S)} independent checks"
     chosen = given["X"] is None or given["Z"] is None
@@ -675,14 +675,15 @@ def _pairs(
     n: int, k: int, checks: Sequence[Word], xs: Sequence[Word], zs: Sequence[Word]
 ) -> tuple[str, str]:
     """What is wrong with the logical operators, and which one."""
+    crossings = algebra.Crossings(checks)
     for bar, row in (("X̄", xs), ("Z̄", zs)):
         if len(row) != k:
             return f"k is {k}, and there are {len(row)} operators {bar}", ""
         for i, p in enumerate(row):
             name = f"{bar} = {_plain(n, p)}" if k == 1 else f"{bar}[{i}] = {_plain(n, p)}"
-            for s in checks:
-                if not p.commutes(s):
-                    return f"it does not commute with the check {_plain(n, s)}", name
+            if changed := crossings.of(p):
+                s = checks[next(algebra.bits(changed))]
+                return f"it does not commute with the check {_plain(n, s)}", name
             for j, q in enumerate(row[:i]):
                 if not p.commutes(q):
                     return f"it does not commute with {bar}[{j}]", name

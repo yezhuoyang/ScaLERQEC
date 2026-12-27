@@ -18,10 +18,11 @@ from ..language.checked import Checked, Numbered, Unproved
 from ..language.forms import Unread
 from ..language.shown import Text, listed, many, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
+from . import _algebra as algebra
 from . import _by_hand as by_hand
 from . import _proof as proof_
 from . import _proof_text as proof_text
-from ._algebra import FALSE, Assertion, Is, Word, negated, xor
+from ._algebra import FALSE, Assertion, Crossings, Is, Word, negated, xor
 from ._built import Builder, used
 from ._check import Goal, Refused, check
 from ._code import Code
@@ -210,6 +211,7 @@ class Program(Builder, Numbered):
         late = dict.fromkeys(made.outputs, Lost("it comes out, so it can stand only after ↦"))
         early = dict.fromkeys(made.inputs, Lost("it goes in, so it can stand only before ↦"))
         begin = checks(made.inputs)
+        crossings = Crossings(c.word for c in begin)
         for flow in self.instances:
             before, own = pauli(flow.before, {**late, **made.inputs})
             if holds(own, 0):
@@ -225,7 +227,8 @@ class Program(Builder, Numbered):
                     raise LanguageError(
                         f"{text} is not an observable: its square is −1", flow.place
                     )
-            if lost := next((c.name for c in begin if not c.word.commutes(before)), None):
+            if changed := crossings.of(before):
+                lost = begin[next(algebra.bits(changed))].name
                 check = f"S{lost.split('S', 1)[1]}"
                 block = check.split("(")[1].rstrip(")")
                 own = cast(Block, made.inputs[block]).code

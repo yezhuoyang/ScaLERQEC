@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from . import _algebra as algebra
-from ._algebra import Assertion, Condition, Group, Is, Not, Sum, Word
+from ._algebra import Assertion, Condition, Crossings, Group, Is, Not, Sum, Word, bits
 from ._meaning import (
     GATES,
     Abort,
@@ -81,6 +81,7 @@ class Course:
         self.now: Word | None = before
         self.lost, self.wish, self.results = "", wish, wish & (1 << made.free) - 1
         self.fixed, self.others = list[Word](), list[Word]()
+        self._fixed, self._others = Crossings(), Crossings()
         self.there = list(range(made.free))
         for p in made.group.words:
             self._measure(p, False)
@@ -119,12 +120,13 @@ class Course:
 
     def _turn(self, p: Word, factor: Word) -> None:
         """Multiplies every operator that anticommutes with `p` by a factor."""
-
-        def turned(w: Word) -> Word:
-            return w if w.commutes(p) else factor * w
-
-        self.now = self.now and turned(self.now)
-        self.fixed, self.others = [list(map(turned, some)) for some in (self.fixed, self.others)]
+        if self.now is not None and not self.now.commutes(p):
+            self.now = factor * self.now
+        for words, crossings in ((self.fixed, self._fixed), (self.others, self._others)):
+            changed = crossings.of(p)
+            for i in bits(changed):
+                words[i] = factor * words[i]
+            crossings.times(changed, factor)
 
     def _result(self, p: Word, result: int) -> bool:
         self.there.append(result)
@@ -134,11 +136,11 @@ class Course:
 
     def _measure(self, p: Word, value: bool) -> bool:
         """Measures `p`. Takes this value if it can happen, and returns the value."""
-        k = next((i for i, s in enumerate(self.fixed) if not s.commutes(p)), None)
+        k = next(bits(self._fixed.of(p)), None)
         if k is not None:  # both values can happen, and `fixed[k]` is not fixed any more
             s = self.fixed[k]
             self._turn(p, s)
-            self.fixed[k], self.others[k] = -p if value else p, s
+            self._put(k, -p if value else p, s)
             return value
         rest = self._short(p)
         if not rest.qubits:
@@ -147,18 +149,24 @@ class Course:
             self.now = None
         q = rest.qubits.bit_length() - 1
         other = at(Word(x=1) if rest.z >> q & 1 else Word(z=1), q)
-        for s, o in zip(self.fixed, self.others):
-            if not s.commutes(other):
-                other *= o
-        self.fixed.append(-rest if value else rest)
-        self.others.append(other)
+        for i in bits(self._fixed.of(other)):
+            other *= self.others[i]
+        self.fixed.append(Word())
+        self.others.append(Word())
+        self._put(-1, -rest if value else rest, other)
         return value
+
+    def _put(self, i: int, fixed: Word, other: Word) -> None:
+        """The fixed operator with this number, and the one that anticommutes with it."""
+        which = 1 << i % len(self.fixed)
+        self._fixed.times(which, self.fixed[i] * fixed)
+        self._others.times(which, self.others[i] * other)
+        self.fixed[i], self.others[i] = fixed, other
 
     def _short(self, p: Word) -> Word:
         """`p` without those of the fixed operators that it contains."""
-        for s, other in zip(self.fixed, self.others):
-            if not other.commutes(p):
-                p = s * p
+        for i in bits(self._others.of(p)):
+            p = self.fixed[i] * p
         return p
 
     def right(self, wanted: Word) -> bool:
