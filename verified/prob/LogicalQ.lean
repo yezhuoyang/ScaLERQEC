@@ -12,6 +12,8 @@ import LogicalQ.Audit
 | `Loop` | programs that call themselves: a proof for every number of turns |
 | `Example` | right and wrong derivations |
 | `Code` | what `⟦n, k, d⟧` means. **To be read** |
+| `Certificate` | a checker for a code that is written down, with three ways to show its distance |
+| `Block` | what a flow means if the inputs are blocks of a code. **To be read** |
 | `library` | codes with their proofs |
 | `Audit` | the axioms of the theorems |
 -/

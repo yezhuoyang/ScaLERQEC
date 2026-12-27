@@ -1,8 +1,8 @@
-import LogicalQ.Kernel
+import LogicalQ.Circuit
 /-!
 # What `⟦n, k, d⟧` means
 
-This page is the part that people review.  `lean/Iceberg.lean` proves it for a family.
+This page is the part that people review.  `library/Iceberg.lean` proves it for a family, `Certificate.lean` for a code that is written down.
 -/
 namespace LogicalQ
 variable {n k : ℕ}
@@ -38,5 +38,19 @@ structure Code.Is (C : Code n k) (d : ℕ) : Prop where
   free : ∀ i, ∃ e : Pauli n, ∀ i', (C.S i').comm e ↔ i' ≠ i
   /-- an error on fewer than `d` qubits that no check sees changes no logical qubit -/
   distance : ∀ e : Pauli n, e.weight < d → (∀ i, (C.S i).comm e) → ∀ j, (C.X j).comm e ∧ (C.Z j).comm e
+
+/-! ## A code that is written down -/
+
+/-- Checks and logical operators as words. -/
+structure Sheet (n k : ℕ) where
+  S : List (Word n)
+  X : List (Word n)
+  Z : List (Word n)
+
+/-- The code that a sheet stands for. -/
+def Sheet.code (c : Sheet n k) : Code n k where
+  S i := (c.S.getD i ⟨0, 0, 0⟩).pauli
+  X j := (c.X.getD j ⟨0, 0, 0⟩).pauli
+  Z j := (c.Z.getD j ⟨0, 0, 0⟩).pauli
 
 end LogicalQ

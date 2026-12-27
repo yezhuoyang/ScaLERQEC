@@ -1,3 +1,4 @@
+import LogicalQ.Block
 import LogicalQ.Example
 import LogicalQ.Loop
 import LogicalQ.Matrices
@@ -16,4 +17,6 @@ namespace LogicalQ
 #audit Circuit.fix_is Circuit.prepare_is
 #audit Turn.meets Example.loop_right
 #audit Iceberg.valid
+#audit Sheet.valid Sheet.Far.search Sheet.Far.halves Sheet.Far.cover
+#audit Meets.on Meets.whole
 end LogicalQ
