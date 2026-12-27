@@ -9,6 +9,7 @@ import LogicalQ.Audit
 | `Derivation` | a checker for such lines, for all results at once; it is proved from the rules of `Kernel` |
 | `Gates` | the names of the gates. **To be read** |
 | `Matrices` | each gate is its usual matrix, up to a phase |
+| `Loop` | programs that call themselves: a proof for every number of turns |
 | `Example` | right and wrong derivations |
 | `Code` | what `⟦n, k, d⟧` means. **To be read** |
 | `library` | codes with their proofs |
