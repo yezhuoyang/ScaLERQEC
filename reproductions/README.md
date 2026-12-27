@@ -40,6 +40,12 @@ words CONFIRMED, REFUTED and OPEN. The first paper with this is 2208.05601.
     python reproductions/claims.py 2208.05601                # the page, with what was measured so far
     python reproductions/claims.py 2208.05601 --seconds 300  # measure what is missing, for so long each
     python reproductions/claims.py 2208.05601 --program "Shor d = 3"  # one program, with its noise and its source
+    python reproductions/claims.py 2208.05601 --show         # a page with plots, in the browser
+    python reproductions/claims.py 2208.05601 --save page.html        # the same as a file; also .json and .txt
+
+The page with plots shows every number, ours divided by the published one, with both errors. A row opens to its program, its noise, its
+decoder, the shots, the seed, the time, and what the other choices give. It is one file, which needs no network. In Python and in
+notebooks it is `paper.show()`.
 
 The script of the paper defines `paper = Paper(...)` for it:
 

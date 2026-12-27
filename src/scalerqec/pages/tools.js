@@ -58,8 +58,8 @@ const hideTip = () => { tip.style.opacity = 0; };
 const hover = (lines) => ({ onpointermove: (e) => showTip(e, lines()), onpointerleave: hideTip, onfocus: (e) => showTip(e, lines()), onblur: hideTip });
 
 /* Charts */
-const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
-const tile = (label, value, note) => h("div", { class: "card tile" }, h("div", { class: "label", text: label }), h("div", { class: "value" }, value), h("div", { class: "note", text: note }));
+const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, colour instanceof Node ? colour : round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
+const tile = (label, value, note) => h("div", { class: "card tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), h("div", { class: "note", text: note }));
 const choice = (label, options, now, pick) => h("div", { class: "switch", role: "group", "aria-label": label }, Object.entries(options).map(([name, text]) => h("button", { "aria-pressed": String(now === name), text, onclick: () => pick(name) })));
 const table = (title, head, rows, open) => h("details", { open }, h("summary", { text: title }), h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, head.map((text) => h("th", { text })))), h("tbody", {}, rows.map((row) => h("tr", {}, row.map((text) => h("td", { text }))))))));
 function ticks(low, high, log, most = 6) {
@@ -86,10 +86,10 @@ function fit(make) {
 }
 const settle = (part = document) => { for (const box of part.querySelectorAll(".chart")) box.fit(); };
 addEventListener("resize", () => settle());
-/* Values with intervals, one row for each, on a common logarithmic axis */
-function dots(rows) {
+/* Values with intervals, one row for each, on a common logarithmic axis, whose ends differ at least by the factor `span` */
+function dots(rows, span = 3) {
   const height = 26 * rows.length + 30, good = rows.filter((r) => r.y > 0);
-  let a = Math.min(...good.map((r) => (r.low > r.y / 100 ? r.low : r.y))), b = Math.max(...rows.map((r) => r.high)); if (b / a < 3) { const m = Math.sqrt(a * b); a = m / 1.8; b = m * 1.8; }
+  let a = Math.min(...good.map((r) => (r.low > r.y / 100 ? r.low : r.y))), b = Math.max(...rows.map((r) => r.high)); if (b / a < span) { const m = Math.sqrt(a * b), far = Math.sqrt(1.08 * span); a = m / far; b = m * far; }
   return fit((width) => {
     const most = Math.max(10, Math.min(26, Math.floor(width / 18))), L = 10 + 6.8 * Math.min(most, Math.max(...rows.map((r) => r.name.length))), right = width - 74;
     const X = (x) => L + 12 + (Math.log(x / a) / Math.log(b / a)) * (right - L - 24), svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Logical error rates with their intervals" });

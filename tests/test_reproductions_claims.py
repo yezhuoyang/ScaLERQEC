@@ -22,6 +22,7 @@ from scalerqec import Test, test  # noqa: E402
 from scalerqec.claims.syntax import read_claims  # noqa: E402
 from scalerqec.claims.words import CONFIRMED, REFUTED  # noqa: E402
 from scalerqec.rare.estimate import Share  # noqa: E402
+from tests.test_diagnosis.test_page import SEND, needs_a_browser, seen  # noqa: E402
 
 FACTOR = 1
 
@@ -117,6 +118,91 @@ def test_the_page_of_a_paper(paper):
     assert '--program "Coin p = 1/10"' in page
 
 
+def test_the_numbers_of_the_page(paper):
+    """What the page with plots shows, a program can read as well."""
+    before = json.loads(paper.to_json())
+    assert [x["ours"] for x in before["rows"]] == ["not measured"] * 4 and not before["averages"]
+    paper.measure(90, seed=3, workers=1, only="Coin")
+    data = json.loads(paper.to_json())
+    assert data["title"] == "Coins" and data["counts"] == paper.counts
+    first, second, _, last = data["rows"]
+    assert first["published"] == {"text": "0.1 ± 0.001", "value": 0.1, "low": 0.099, "high": 0.101}
+    (case,) = first["cases"]
+    assert (case["value"], case["program"], case["numbers"]) == (
+        pytest.approx(0.1),
+        "coin(1/10)  |  own noise",
+        "p = 1/10",
+    )
+    assert (case["how"], case["seed"], case["runs"]) == ("computed", 3, 0) and case["when"]
+    assert (first["word"], first["marked"], second["word"]) == (CONFIRMED, True, REFUTED)
+    (other,) = first["others"]
+    assert (other["choice"], other["word"]) == (1, REFUTED)
+    assert other["cases"][0]["value"] == pytest.approx(0.11)
+    assert last["cases"][0]["value"] is None and last["more"] == ""
+    assert last["published"]["low"] == pytest.approx(0.191 - 0.01 - 0.00191)
+    facts = dict(data["tests"][0]["facts"])
+    assert [*facts] == ["for", "The noise", "The decoder", "A failure is"]
+    assert facts["for"] == "p = 1/10" and facts["A failure is"].endswith("what the program is for")
+    assert data["tests"][0]["source"].startswith("FACTOR = 1\n\n\ndef coin(p):")
+    (average,) = data["averages"]
+    assert (average["count"], average["rest"]["count"]) == (3, 2)
+    assert average["text"] == paper.together[0]
+
+
+def test_a_page_of_claims_of_every_kind(paper):
+    """A limit has no ratio, a number can have several cases, and a program of the library no source of its own."""
+    program = "memory(surface_code(d), d) | SD6(1/1000) | pymatching"
+    claims = "P[fail] <= 1/100 for d in {3, 5} by paper [A], P[fail] >= 1/9 for d = 3 by paper [A]"
+    data = Paper(
+        paper.study, [test(f"test M (d : Nat) |= {claims} := {program}")], "", ""
+    ).to_dict()
+    one, two = data["rows"]
+    assert one["published"] == {"text": "None", "value": None, "low": None, "high": 0.01}
+    assert (two["published"]["low"], two["published"]["high"]) == (pytest.approx(1 / 9), None)
+    assert [x["numbers"] for x in one["cases"]] == ["d = 3", "d = 5"]
+    assert data["tests"][0]["source"] == "" and data["averages"] == []
+
+
+@needs_a_browser
+@pytest.mark.parametrize("width", [1280, 600, 390])
+def test_the_page_with_plots_works(paper, width, tmp_path):
+    paper.measure(90, seed=0, workers=1, only="Coin")
+    page = seen(paper, width, tmp_path)
+    assert "data-crash" not in page.split("<main")[0]
+    assert re.findall(r'data-result="([^"]*)"', page) == [f"fine at {width}"]
+
+
+@needs_a_browser
+def test_a_row_opens_to_what_was_run(paper, tmp_path):
+    paper.measure(90, seed=0, workers=1, only="Coin")
+    press = """
+  const press = (text) => [...document.querySelectorAll("button, [role=button]")].find((x) => (x.getAttribute("aria-label") || x.textContent).startsWith(text)).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  press("Coin, p = 1/10");
+  press("Show the source");
+  press("CONFIRMED * 1");
+  document.querySelectorAll("script").forEach((x) => x.remove());"""
+    page = seen(paper, 1280, tmp_path, SEND % press)
+    page = re.sub(r"<[^>]*>", "|", page.split("Every number<")[1].split("What the paper leaves")[0])
+    for text in (
+        "coin(1/10)  |  own noise",
+        "computed, seed 0, 20",
+        "the noise in the circuit. Faults",
+        "def coin(p):",
+        "REFUTED with choice 2, see below",
+        "REFUTED: = 0.110",
+    ):
+        assert text in page
+    assert "p = 1/10" in page and "p = 1/20|" not in page  # only those with the mark
+
+
+def test_the_page_opens_in_the_browser(paper, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    path = paper.show()
+    assert opened == [path.as_uri()] and "VIEWS.claims" in path.read_text(encoding="utf-8")
+    assert str(paper) == str(paper.page)
+
+
 def test_an_interrupted_measurement_goes_on(paper):
     paper.measure(60, seed=0, workers=1, only="Coin p = 1/10  coin")
     assert len(paper.file.read_text(encoding="utf-8").splitlines()) == 1
@@ -135,6 +221,20 @@ def test_an_interrupted_measurement_goes_on(paper):
     assert str(paper.page) == page and paper.tests[0].cases[0].how == lines[0]["how"]
     paper.measure(60, seed=0, workers=1)
     assert len(paper.file.read_text(encoding="utf-8").splitlines()) == 7
+
+
+def test_the_measurement_goes_on_after_an_error(paper, capsys):
+    def flat(p):
+        return stim.Circuit("X_ERROR(0.1) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+
+    place = "P[fail] = 1/2 at p = 0.1 +- 0.01 by paper [A]"
+    more = Paper(paper.study, [Test("Flat (p : Real)", flat, claims=place), coins(coin)], "", "")
+    more.measure(60, seed=0, workers=1)
+    said = capsys.readouterr().out.splitlines()
+    assert "no p with ℙ[fail] = 1/2 was found near 0.1" in said[0] and len(said) == 4
+    assert [x["test"] for x in map(json.loads, more.file.read_text("utf-8").splitlines())] == [
+        *["Coin"] * 3
+    ]
 
 
 def test_what_is_open_is_measured_again(paper, monkeypatch):
@@ -217,7 +317,7 @@ def test_the_first_paper():
     assert "def weak(" in shown and "class Decoder" in shown and "study =" not in shown
 
 
-def test_the_command(monkeypatch, capsys):
+def test_the_command(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(sys, "argv", ["claims.py", "2208.05601"])
     claims.main()
     assert "72 published numbers" in capsys.readouterr().out
@@ -226,6 +326,13 @@ def test_the_command(monkeypatch, capsys):
     )
     claims.main()
     assert capsys.readouterr().out.startswith("Adaptive weak, d = 5, p = 0.000548: ")
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    file = tmp_path / "page.json"
+    monkeypatch.setattr(sys, "argv", ["claims.py", "2208.05601", "--save", str(file), "--show"])
+    claims.main()
+    assert len(json.loads(file.read_text(encoding="utf-8"))["rows"]) == 72 and len(opened) == 1
+    assert "published numbers" not in capsys.readouterr().out
 
 
 def test_the_command_measures(paper, monkeypatch, capsys):
