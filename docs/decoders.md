@@ -234,8 +234,8 @@ program is compiled to machine code, and all functions of ScaLERQEC take it. `pr
 - `parent = array(g.detectors + 1)` has a word for each entry and `seen = bits(g.edges)` a bit, all 0 at the start.
 - A `while` needs `at_most(n)` as its first line. After `n` turns there is no answer. `for … in range(…)` needs it only if its ends do not
   follow from the graph.
-- A function with `@part` can be called, as in `x = least(a, b)`. Whole numbers from outside of the function can be used, with the value that
-  they have when the function is read.
+- A function with `@part` can be called, as in `x = least(a, b)`, or as `switch(g, s, e)` if it only changes an array.
+- Whole numbers from outside of the function can be used, with the value that they have when the function is read.
 - What the language does not have is an error with the line of your file and with what to write instead: `/`, lists, slices, `break`,
   `continue`, other functions, a second name for an array.
 
