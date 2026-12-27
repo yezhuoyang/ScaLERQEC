@@ -17,6 +17,10 @@ on the confidence of the decoder.
     gap_below(10)           if the next logical outcome is less than 10 dB (10 times) less likely than the best one
     function                if it says so: it gets the detection events, a bool array shots x detectors, and returns one bool for every shot
     Discard(function, "flag")   the same for a function that wants to see only some of the detectors
+    "detectors"             if any detector fires
+
+A detector with the tag "herald" is the report of an error, such as an atom that is lost and noticed, and no check that is
+violated. So "detectors" and `more_than` without a tag do not count it. Name the tag to discard a shot with a report.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ __all__ = ["Discard", "detectors_with", "gap_below", "more_than"]
 
 BLOCK = 100_000_000  # bytes: so many detection events at most are given to a condition at a time
 OBSERVABLE = re.compile(r"L\d+")
+ALL, REPORT = "detectors", "herald"  # all detectors but the reports, and the tag of these
 # tells of bit-packed detection events which shots are discarded
 Rule = Callable[[NDArray[np.uint8]], NDArray[np.bool_]]
 
@@ -53,7 +58,7 @@ class Discard:
 
     Args:
         function: Says which shots are discarded.
-        detectors: Which detectors it gets, and in which order: their numbers or a tag. None: all.
+        detectors: Which detectors it gets, and in which order: their numbers or a tag. None: all, with the reports of errors.
             If it needs only some of them, say so: detectors that neither the decoder nor the
             post-selection looks at are left out of the simulation, and the exact method can treat
             larger circuits.
@@ -92,6 +97,8 @@ class Discard:
         numbers = (
             range(size)
             if self.detectors is None
+            else detectors_with(circuit, ALL)
+            if self.detectors == ALL
             else _numbers(self.detectors, circuit)
             if isinstance(self.detectors, str)
             else self.detectors
@@ -172,18 +179,17 @@ class _GapBelow(Discard):
 
 def more_than(number: int, detectors: str | Iterable[int] | None = None) -> Discard:
     """Discards a shot if more than this number of the detectors fire: of those with a tag, such as
-    "flag", of those with these numbers, or of all.
+    "flag", of those with these numbers, or of all that are not only the report of an error.
     """
     of = (
         "the detectors"
-        if detectors is None
+        if detectors in (None, ALL)
         else f'the detectors with the tag "{detectors}"'
         if isinstance(detectors, str)
         else f"{len(detectors := tuple(detectors))} detectors"
     )
-    return Discard(
-        partial(_more_than, number=operator.index(number)), detectors, f"more than {number} of {of}"
-    )
+    rule = partial(_more_than, number=operator.index(number))
+    return Discard(rule, ALL if detectors is None else detectors, f"more than {number} of {of}")
 
 
 def _more_than(events: NDArray[np.bool_], number: int) -> NDArray[np.bool_]:
@@ -255,6 +261,45 @@ def resolved(postselect: Any, circuit: str) -> tuple[int | str | Discard, ...]:
     )
 
 
+def renumbered(postselect: tuple, before: str, after: str) -> tuple[int | str | Discard, ...]:
+    """The same for a circuit to which a noise model has added reports of errors. The other detectors keep their order, but
+    get other numbers, and a function still sees only them.
+    """
+    old, new = detectors_with(before, ALL), detectors_with(after, ALL)
+    if len(old) != len(new):
+        raise ValueError(
+            f"the noise model adds detectors without the tag {REPORT!r}, so nobody knows which of them discard a shot"
+        )
+    now = dict(zip(old, new))
+
+    def number(x: int) -> int:
+        if x not in now:
+            raise ValueError(
+                f"postselect names the detector {x}, which does not exist or is only the report of an error: such a one "
+                f"has no number before the noise is in the circuit, but its tag {REPORT!r}"
+            )
+        return now[x]
+
+    def moved(x: int | str | Discard) -> int | str | Discard:
+        if isinstance(x, int):
+            return number(x)
+        seen = getattr(x, "detectors", ALL)
+        if isinstance(seen, str) or not isinstance(x, Discard):
+            return x
+        return Discard(x.function, new if seen is None else map(number, seen), x.name)
+
+    return tuple(map(moved, postselect))
+
+
+def only_reports(postselect: Iterable[Any], circuit: str) -> int:
+    """How many detectors do not count because they only report an error, though all others do."""
+    reports, others = set(detectors_with(circuit, REPORT)), detectors_with(circuit, ALL)
+    entries = [*postselect]
+    numbers = {x for x in entries if isinstance(x, int)}
+    every = bool(others) and numbers.issuperset(others) and numbers.isdisjoint(reports)
+    return len(reports) * (every or any(getattr(x, "detectors", None) == ALL for x in entries))
+
+
 def _numbers(tag: str, circuit: str) -> list[int]:
     if not (found := detectors_with(circuit, tag)):
         raise ValueError(
@@ -266,8 +311,8 @@ def _numbers(tag: str, circuit: str) -> list[int]:
 
 def detectors_with(circuit: Any, tag: str) -> list[int]:
     """The numbers of the detectors that have this word in their tag, such as "flag" in
-    ``DETECTOR[flag](3, 0, 1, 0) rec[-1]``. The word "detectors" means all of them. The circuit is
-    one of Stim, or its text.
+    ``DETECTOR[flag](3, 0, 1, 0) rec[-1]``. The word "detectors" means all of them but those with
+    the tag "herald", which only report an error. The circuit is one of Stim, or its text.
     """
 
     def walk(lines: Iterator[str]) -> tuple[int, NDArray[np.int64]]:
@@ -275,7 +320,8 @@ def detectors_with(circuit: Any, tag: str) -> list[int]:
         count, found = 0, [np.empty(0, np.int64)]
         for line in lines:
             if match := re.match(r"\s*DETECTOR(?:\[([^\]]*)\])?", line):
-                if tag == "detectors" or tag in (match[1] or "").split():
+                tags = (match[1] or "").split()
+                if tag in tags or (tag == ALL and REPORT not in tags):
                     found.append(np.array([count]))
                 count += 1
             elif match := re.match(r"\s*REPEAT(?:\[[^\]]*\])?\s+(\d+)", line):

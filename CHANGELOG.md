@@ -16,6 +16,9 @@
   [docs/language.md](docs/language.md)
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
 
+- A detector with the tag `herald`, such as `DETECTOR[herald] rec[-1]` behind a `HERALDED_ERASE`, only reports an error. `postselect="detectors"` does not count it, nor does `more_than` without a tag, and the answer says
+  how many such detectors there are. `postselect="herald"` discards the shots with a report. If a noise model adds such detectors, the numbers in `postselect` are still those of the circuit without noise.
+
 ### Repaired
 
 - What-ifs stated an error that was too small for the new logical error rate. `report.what_if(...)` finds a factor, and multiplies the rate of now by it. Only the error of the factor was given: on the

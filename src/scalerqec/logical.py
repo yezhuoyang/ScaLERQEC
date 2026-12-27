@@ -1503,7 +1503,7 @@ class Program:
             if not isinstance(word, str):
                 new = listed([word])
             elif word == "detectors":
-                new = [*range(self._detectors)]
+                new = detectors_with(text, word)
             elif word == "end":
                 new = ["end"]
             elif word == "outcomes":
@@ -1524,7 +1524,7 @@ class Program:
         chosen = resolved(dict.fromkeys([*self.postselected, *postselect]), str(circuit))
         if (magic := [block.name for block in self.blocks if block.magic]) and sum(
             isinstance(x, int) for x in chosen
-        ) < circuit.num_detectors:
+        ) < len(detectors_with(circuit, "detectors")):
             raise ValueError(
                 f"{magic[0]} is a T state, and a correction that a decoder finds would have to be "
                 "applied before the last measurement of the state, which is not done here. So "
