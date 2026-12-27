@@ -51,6 +51,7 @@ These names come with `import scalerqec`. The modules below have everything else
    scalerqec.bp_osd.BpOsd
    scalerqec.decoding
    scalerqec.decoders
+   scalerqec.decoder_python
    scalerqec.decoder_language
 ```
 

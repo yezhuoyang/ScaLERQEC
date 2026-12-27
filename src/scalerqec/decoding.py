@@ -338,8 +338,9 @@ class Decoder:
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
         single observable the result may also have the shape [shots]. If it has a method
         gap(bool[shots, detectors]) -> float[shots], too, this tells for `gap` how sure it is;
-      * a decoder with a specification: from `scalerqec.decoders` or `scalerqec.decoder_language`.
-        What it promises and nobody has proved is checked while it runs, see `review`.
+      * a decoder with a specification: from `scalerqec.decoders`, or a function of your own with
+        `scalerqec.decoder_python`. What it promises and nobody has proved is checked while it
+        runs, see `review`.
 
     Equal syndromes must get equal predictions. A decoder that guesses, because it has a time limit
     or a random schedule, for example, raises the error `Guesses` as soon as that is noticed. Only

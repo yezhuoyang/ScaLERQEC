@@ -62,6 +62,8 @@
   which needs `pip install "scalerqec[search]"`.
 - `scalerqec.decoder_language`: write a decoder as a text with promises, and every function takes it as `decoder=`. With invariants in the text, Lean proves for every graph that its answers explain the syndrome.
   Decoders from outside get a specification that is checked in every shot.
+- A decoder can be a Python function: `@decoder("total, explains")` of `scalerqec.decoder_python` reads its source and makes the same program and the same proof from it as from a text. An error names the line of the function.
+  `greedy.python(graph, syndrome)` runs the function itself, with the same numbers, so a debugger helps to find a mistake.
 - `decoders.union_find()` promises `corrects T | 2·weight(T) < g.distance`: it is right for every set of edges that weighs less than half of the distance. Lean has proved this for every matching graph with at
   most two detectors for an edge and weights below 2^31, about the machine code that runs. Every decoder can promise `corrects T | …`, and `corrects(t)` is short for `corrects T | |T| ≤ t`. If there is no
   proof, all such sets are tried when the decoder is made for a circuit, up to 50,000 of them, and a promise that is broken is refused with the errors that break it. `scalerqec.corrects.distance` is the

@@ -131,11 +131,19 @@ def run(blocks: list[str], folder: Path) -> None:
     with warnings.catch_warnings():
         # the budgets are too small for good answers, and some methods say so
         warnings.simplefilter("ignore")
-        for block in blocks:
-            try:
-                exec(compile(BUDGET.sub(r"\1=2", block), "example", "exec"), names)
-            except TooLittleTime:  # on a slow machine
-                exec(compile(BUDGET.sub(r"\1=20", block), "example", "exec"), names)
+        for n, block in enumerate(blocks):
+            for seconds in (2, 20):  # 20 on a slow machine
+                source = BUDGET.sub(rf"\1={seconds}", block)
+                file = (
+                    folder / f"example_{n}_{seconds}.py"
+                )  # some functions read their own source again
+                file.write_text(source, encoding="utf-8")
+                try:
+                    exec(compile(source, file, "exec"), names)
+                    break
+                except TooLittleTime:
+                    if seconds == 20:
+                        raise
 
 
 def test_the_example_of_the_package_runs(tmp_path, monkeypatch):
