@@ -40,6 +40,8 @@ from compare import (  # noqa: E402
     script_of,
 )
 
+from scalerqec.pages import version  # noqa: E402
+
 
 def studies() -> dict[str, Path]:
     """The script of every paper."""
@@ -128,9 +130,9 @@ def results(study: Study, item: Item) -> list[tuple[dict[str, Any], Ours]]:
 
 def save(study: Study, item: Item, point: dict[str, Any], ours: Ours, seed: int = 0) -> None:
     """Add a line. Several processes may do so at the same time."""
-    versions = {
+    versions = {"scalerqec": version()} | {
         name: metadata.version(name)
-        for name in ("scalerqec", "stim", "pymatching", "ldpc", "chromobius")
+        for name in ("stim", "pymatching", "ldpc", "chromobius")
         if _installed(name)
     }
     line = {

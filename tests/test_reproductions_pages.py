@@ -21,6 +21,7 @@ import run  # noqa: E402
 from claims import Paper, _sources, claimed  # noqa: E402
 from compare import WRITTEN, Choice, Item, Ours, Study  # noqa: E402
 
+import scalerqec  # noqa: E402
 from scalerqec import codes, test  # noqa: E402
 from scalerqec.claims.syntax import Interval, read_claims  # noqa: E402
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED  # noqa: E402
@@ -196,6 +197,7 @@ def test_a_row_says_what_was_run(study):
 def test_old_results_have_no_date(study, folder):
     file = folder / "results" / f"{NAME}.jsonl"
     lines = [json.loads(x) for x in file.read_text(encoding="utf-8").splitlines()]
+    assert {line["versions"]["scalerqec"] for line in lines} == {scalerqec.__version__}
     for line in lines[:-1]:
         del line["when"], line["seed"]
     file.write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")

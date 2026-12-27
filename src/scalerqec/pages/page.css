@@ -19,7 +19,9 @@
     --good: #53c556; --bad: #f08080; --empty: #242424;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* ℙ, 𝔼, 𝔹, ℕ and ℝ: the usual font of Windows for them is hard to read when it is small or bold */
+@font-face { font-family: "Double struck"; src: local("Cambria Math"), local("STIX Two Math"), local("STIXTwoMath-Regular"); unicode-range: U+2115, U+2119, U+211D, U+1D539, U+1D53C; font-weight: 100 900; size-adjust: 112%; ascent-override: 90%; descent-override: 25%; line-gap-override: 0%; }
+body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.5 "Double struck", system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 64px; }
 h1 { font-size: 15px; font-weight: 600; margin: 0; }
 h2 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 44px 0 2px; text-wrap: balance; }
