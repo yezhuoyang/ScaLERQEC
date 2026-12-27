@@ -38,8 +38,8 @@
 - More rounds as programs: `SurfaceRectangleRoundCZ` and `bicycle_round(code, gates="CZ")` for machines with CZ and Hadamard gates, and `direct_round(code)`, which measures every check as one product, for noise on the qubits of the
   code alone. `memory_program(..., apart="start end")` prepares and measures these qubits in time steps of their own.
 - `Color`, the triangular color code with hexagons for every odd distance, and `ColorRound`, the round of seven steps of gates of arXiv:2404.07482. Each size has a proof of its own.
-- `python reproductions/circuits.py`: every published result that was measured again has a fingerprint of its circuit, and a test builds the circuits again and compares. So a script cannot silently build something else than what
-  was counted.
+- `python reproductions/circuits.py`: every published result that was measured again has a fingerprint of its circuit and of the errors that its decoder expects, and a test builds both again and compares. So a script
+  cannot silently build something else than what was counted.
 - `program.trial(observables=["L"])`: the lines about the result L are what can fail, also if L is known without noise, as in a stability experiment.
 - A program with many lines is checked at once: the circuit of a memory with d = 11 and 33 rounds is there after 8 seconds. When a program is called again, its ancillas are the same qubits.
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
