@@ -494,9 +494,11 @@ class Noise(Numbered):
 
     @property
     def outside(self) -> str:
-        """Which value is not in the range of the text, or ""."""
+        """Which value is not in the range of the text, or "". Nothing is known about parameters without a value."""
         kinds = self.types
         for of in ranges(self.definition):
+            if any(name in names(of) for name in self.missing):
+                continue
             own = [n for n in self.numbers if n in names(of)]
             tables = [n for n in own if "→" in kinds[n] and n in names(of.parts[0])]
             places: list[Any] = [

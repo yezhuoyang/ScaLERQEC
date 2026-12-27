@@ -229,6 +229,26 @@ class Line(Node):
     first: int
     called: bool = False  # whether it is another program
 
+    @cached_property
+    def qubits(self) -> int:
+        """The qubits that it touches, as the bits of a number. −1 if it does more than gates and measurements."""
+        found = 0
+        for c in self.commands:
+            if isinstance(c, Gate):
+                found |= sum(1 << q for q in set(c.qubits))
+            elif isinstance(c, Prepare):
+                found |= 1 << c.qubit
+            elif isinstance(c, Measure) or isinstance(c, Pauli) and c.condition == TRUE:
+                found |= c.word.qubits
+            else:
+                return -1
+        return found
+
+    @cached_property
+    def results(self) -> int:
+        """The results that it can give, as the bits of a number."""
+        return (1 << size(self.commands)) - 1 << self.first
+
 
 @dataclass(frozen=True)
 class Fork(Node):

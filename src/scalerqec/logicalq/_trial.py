@@ -1,4 +1,4 @@
-"""A circuit that tests a specification: its detectors and observables are the lines of the specification.
+"""An experiment that tests a specification: its detectors and observables are the lines of the specification.
 
 The program runs between perfect measurements. Before it, all checks of the blocks that go in are measured, and every
 logical qubit is entangled with a reference qubit that has no noise. After it, all checks of the blocks that come out are
@@ -13,10 +13,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from functools import reduce
 from itertools import groupby
-from typing import Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import stim
 
+from ..language.checked import Unproved
+from ..language.shown import Shown, listed, with_comment
 from ._algebra import TRUE, Assertion, Group, Is, Word, plain
 from ._meaning import (
     Block,
@@ -33,7 +35,10 @@ from ._meaning import (
     commands,
     placed,
 )
-from ._proof import Derivation, Tree
+from ._proof import Derivation, Tree, derive
+
+if TYPE_CHECKING:
+    from ._program import Program
 
 Records: TypeAlias = frozenset[int]
 """The numbers of some measurements of the circuit. Their sum is meant."""
@@ -140,6 +145,83 @@ class Known:
         return _sum(self.values[w.x, w.z] for i, w in enumerate(self.group.words) if used >> i & 1)
 
 
+class Trial(Shown):
+    """A program as an experiment, for `scalerqec.logical_error_rate` and `scalerqec.Test`: `Program.trial` makes it.
+
+    .. code-block:: python
+
+        logical_error_rate(SurfaceRound(5).trial(repeat=20), noise=SI1000NoiseModel(0.001))
+
+    Attributes:
+        program: What is tested.
+        repeat: How often it runs, one after the other.
+        observables: Which lines about logical operators can fail: "X" or "Z" for those about X̄ or Z̄, or their numbers.
+            None is for all.
+        unproved: Whether the program is also used without a proof of its specification.
+    """
+
+    def __init__(
+        self,
+        program: Program,
+        repeat: int = 1,
+        observables: Sequence[int] | str | None = None,
+        unproved: bool = False,
+    ) -> None:
+        if type(repeat) is not int or repeat < 1:
+            raise ValueError(f"a program runs 1, 2, 3, ... times, not {repeat!r}")
+        if isinstance(observables, str) and observables not in ("X", "Z", "XZ"):
+            raise ValueError(f"observables={observables!r}: there are 'X', 'Z' and 'XZ'")
+        self.program, self.repeat, self.unproved = program, repeat, unproved
+        self.observables = None if observables == "XZ" else observables
+
+    @property
+    def name(self) -> str:
+        """Such as "20 times SurfaceRound(d = 5)"."""
+        return f"{self.repeat} times {self.program.name}" if self.repeat > 1 else self.program.name
+
+    @property
+    def text(self) -> str:
+        """The name, the specification, and whether it is proved."""
+        more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
+        head = f"{self.name}, between perfect measurements{self._which}"
+        return with_comment(f"{head}\n{self.program.spec}\n{self.program.proof.status}", more)
+
+    @property
+    def _which(self) -> str:
+        some = self.observables
+        if some is None:
+            return ""
+        lines = f"those about {some}̄" if isinstance(some, str) else f"{listed(map(str, some))}"
+        return f". Of the lines about logical operators, only {lines} are tested"
+
+    def circuit(self, noise: Any = None) -> stim.Circuit:
+        """The circuit. Its detectors and its observables are the lines of the specification.
+
+        Args:
+            noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after it are
+                perfect.
+
+        Raises:
+            Unproved: If the specification is not proved. With ``unproved=True``, only if a line has no derivation.
+            ValueError: If the program decides something by its results, or cannot be repeated.
+        """
+        of = self.program
+        if of.missing:
+            raise ValueError(f"a circuit needs a value for {listed(of.missing)}")
+        if why := of.proof._open if self.unproved else of.proof.missing:
+            raise Unproved(of.name, why)
+        made = of.proof.cases[0]
+        found = {p: trees[0] for (_, p), trees in zip(made.wanted, of.proof.checks)}
+        ends = [found.get(p) or derive(made, Word(), Is(p)) for p in checks(made.outputs)]
+        trees = [d[0] for d in of.proof.derivations]
+        return trial(made, of.flows, trees, ends, noise, self.repeat, self.observables)
+
+
+def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
+    """Whether an operator is a product of X̄, or of Z̄, and of checks."""
+    return all(p.commutes(x if letter == "X" else z) for x, z in _logical(side))
+
+
 def trial(
     made: Meaning,
     flows: Sequence[tuple[Word, Assertion]],
@@ -147,7 +229,7 @@ def trial(
     ends: Sequence[Tree],
     noise: Any,
     repeat: int,
-    observables: Sequence[int] | None,
+    observables: Sequence[int] | str | None,
 ) -> stim.Circuit:
     """The circuit.
 
@@ -158,7 +240,8 @@ def trial(
         ends: The derivation of 1 ↦ S for every check S of the blocks that come out.
         noise: What has `apply`, or None.
         repeat: How often the program runs, one after the other.
-        observables: Which lines about logical operators count, by their number among these. None is for all.
+        observables: Which lines about logical operators count: those about X̄ or Z̄, or their numbers among these
+            lines. None is for all.
     """
     if any(not isinstance(t, Derivation) or t.wrong for t in (*trees, *ends)):
         raise ValueError("a line of the specification has no proof, or one that needs cases")
@@ -169,7 +252,9 @@ def trial(
     n, before, after = len(made.qubits), checks(made.inputs), checks(made.outputs)
     known = Known(n, dict.fromkeys(before, NONE))
     logical = [line for line in lines if line[0] not in known]
-    if observables is not None:
+    if isinstance(observables, str):
+        logical = [line for line in logical if _about(observables, line[0], made.inputs)]
+    elif observables is not None:
         logical = [logical[i] for i in observables]
     certain = [line for line in lines if line[0] in known]
     if repeat > 1 and (before != after or any(b.word not in (a, -a) for a, b, _ in logical)):
@@ -187,10 +272,13 @@ def trial(
     sums = [head.measure(a * partner(a)) for a, _, _ in logical]
     known = Known(n, {p: head.measure(p) for p in before})
 
+    alone = Writer()
+    own = alone.run(commands(made.timed))
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
     for _ in range(repeat):
-        w, later = Writer(count), {}
-        results = w.run(commands(made.timed))
+        w, later = Writer(count + alone.count), {}
+        w.circuit += alone.circuit
+        results = {i: frozenset(count + r for r in records) for i, records in own.items()}
 
         measured, number = dict[Word, Records](), 0
         for a, b, p in certain:
@@ -213,7 +301,7 @@ def trial(
         rounds.append(w.circuit)
         count = w.count
     body = stim.Circuit()
-    for _, same in groupby(rounds, key=str):
+    for _, same in groupby(rounds):
         first, *others = same
         body += first * (1 + len(others))
 

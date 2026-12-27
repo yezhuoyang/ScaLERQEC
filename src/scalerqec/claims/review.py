@@ -13,16 +13,21 @@ from ..auto import NAMES, Answer, Check
 from ..feedback.experiment import ProgramExperiment
 from ..feedback.program import DEFAULTS
 from ..feedback.text import UNLIMITED
+from ..language.checked import Checked
 from ..language.expressions import Apply, Name
-from ..language.shown import Text, many
+from ..language.shown import Text, listed, many
+from ..logicalq import Noise, Trial
+from ..logicalq import Program as Specified
 from ..rare.estimate import Share
 from ..rare.experiment import Experiment
+from .parts import value
 from .run import UNKNOWN, Test
-from .syntax import ACCEPT, FAIL, WIDTH
+from .syntax import ACCEPT, FAIL, WIDTH, Block
 from .words import number
 
 INDENT = 20
 UNPROVED = "No specification yet"
+UNASKED = "✗ NOT PROVED: there is no record that Lean has checked it"
 KNOWS = "It knows the noise of the test"
 BY_HAND = "Nobody has proved that this is what the program is for"
 ENDS = {"fail": "fails", "discard": "is discarded"}
@@ -70,16 +75,17 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         rows, _ = _rows(near := test.at(**dict.fromkeys(test.tree.names, 0.001)))
         rows = {title: x for title, x in rows.items() if title != FAIL}
         if test.tree.noise:
-            rows["The noise"][0] = str(test.tree.noise)
+            _, *promises = rows["The noise"][0].partition(" ⊨ ")
+            rows["The noise"][0] = "".join([str(test.tree.noise), *promises])
         for name, x in test.found.items():
             last = f"The last rate on the way there, at {test.where}, is {_fail(test)[0]}"
             rows[name] = [number(x), last]
         return rows, _joint(_about(test, near.experiment()))
-    about = _about(test, e := test.experiment())
+    about = _about(test, test.experiment())
     rows = {
         "The program": about.program(),
         "The code": about.code(),
-        "The noise": [e.noise, "Faults do not depend on each other", UNPROVED],
+        "The noise": about.noise(),
         "The decoder": about.decoder(),
         "A failure is": about.failure(),
         ACCEPT: about.accept(),
@@ -90,11 +96,17 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
 
 
 def _about(test: Test, e: Any) -> _About:
-    return _Program(test, e) if isinstance(e, ProgramExperiment) else _About(test, e)
+    if isinstance(e, ProgramExperiment):
+        return _Program(test, e)
+    program = test.tree.program
+    source = None if isinstance(program, Block) else value(program, test.names)
+    if isinstance(source, Specified):
+        source = source.trial()
+    return _Specified(test, e, source) if isinstance(source, Trial) else _About(test, e)
 
 
 def _joint(about: _About) -> Rows:
-    return {title: ["; ".join(parts)] for title, parts in about.trust().items()}
+    return {title: ["; ".join(parts)] for title, parts in about.trust().items() if parts}
 
 
 def _together(title: str, rows: dict[str, list[str] | None]) -> list[str]:
@@ -168,6 +180,24 @@ class _About:
             return [str(program.arguments[0]), UNPROVED]
         return ["not named: nothing here says which one it is"]
 
+    def noise(self) -> list[str]:
+        """Which one it is, and what is proved about it."""
+        model = self.model()
+        if model is None:
+            return [self.of.noise, "Faults do not depend on each other", UNPROVED]
+        promises = _promises(model.definition.specification)
+        instead = self.of.noise.partition(", INSTEAD")
+        return [f"{model.name}{instead[1]}{instead[2]} ⊨ {promises}", _status(model.proof)]
+
+    def model(self) -> Noise | None:
+        """The noise model, if it has a specification."""
+        tree = self.test.tree.noise
+        if tree is None:
+            return None
+        model = value(tree, self.test.names)
+        model = model if isinstance(model, Noise) else getattr(model, "written", None)
+        return model if isinstance(model, Noise) and model.definition.promises else None
+
     def decoder(self) -> list[str]:
         """What it sees and what it knows."""
         d, all_ = self.of.decoder, self.of.model.num_detectors
@@ -229,6 +259,66 @@ class _About:
         return proved, [FLIPS, *method, AROUND, "the random numbers", "the error bars"]
 
 
+class _Specified(_About):
+    """What the review says about a program whose detectors and observables are the lines of its specification."""
+
+    def __init__(self, test: Test, experiment: Any, trial: Trial) -> None:
+        super().__init__(test, experiment)
+        self.trial = trial
+
+    def program(self) -> list[str]:
+        of, m = self.trial.program, self.of.model
+        size = f"{many(m.num_detectors, 'detector')} and {many(m.num_observables, 'observable')}"
+        return [
+            f"{self.trial.name}, between perfect measurements: {size}",
+            f"{of.title} ⊨ {_promises(of.definition.named().specification)}",
+            _status(of.proof),
+        ]
+
+    def codes(self) -> dict[str, Any]:
+        """The codes of its blocks."""
+        return self.trial.program.cases[0].codes
+
+    def code(self) -> list[str]:
+        """The code of every block."""
+        return [
+            sentence
+            for name, code in self.codes().items()
+            for sentence in (f"{name} ⊨ {_promises(code.spec.text)}", _status(code.proof))
+        ] or ["none: the qubits are not encoded"]
+
+    def failure(self) -> list[str]:
+        """Which lines of the specification can be wrong."""
+        some = self.trial.observables
+        lines = f"about {some}̄" if isinstance(some, str) else "about a logical operator"
+        return [
+            f"a line of the specification {lines} that is not true at the end, after the correction",
+            "This is what the program is for: the detectors and the observables are the lines of its specification",
+        ]
+
+    def trust(self) -> dict[str, Iterable[str]]:
+        """What the numbers rest on, and what of this is not proved."""
+        parts: dict[str, Checked] = {self.trial.program.name: self.trial.program.proof}
+        parts |= {name: code.proof for name, code in self.codes().items()}
+        if model := self.model():
+            parts[model.title] = model.proof
+        known = [name for name, proof in parts.items() if not proof.gap and proof.recorded]
+        lost = [name for name in parts if name not in known]
+        rows = super().trust()
+        repeat = self.trial.repeat
+        times = f"that {repeat} rounds do what one round does; " * (repeat > 1)
+        around = f"{times}the perfect measurements around the program"
+        return {
+            "Proved in Lean": [
+                *([f"what {listed(known)} promise{'s' * (len(known) == 1)}"] if known else []),
+                *rows.pop("Proved in Lean", ()),
+            ],
+            "⚠ Not proved": [f"what {listed(lost)} promise{'s' * (len(lost) == 1)}"] * bool(lost),
+            "Only tested": [around, *rows.pop("Only tested", ())],
+            **rows,
+        }
+
+
 class _Program(_About):
     """What the review says about a program with decisions."""
 
@@ -261,6 +351,16 @@ class _Program(_About):
         sum_ = "the sum over all paths, results and faults"
         way = ["the random numbers", "the error bars"] if self.test.runs else [sum_]
         return (), ["the engine for programs with if and while", *way]
+
+
+def _promises(specification: str) -> str:
+    """What stands behind ⊨, in one line."""
+    return " ".join(specification.partition("⊨")[2].split()).replace(" , ", ", ")
+
+
+def _status(proof: Checked) -> str:
+    """Whether it is proved. A page about a test does not start Lean: this was done before the test, or never."""
+    return str(proof.status.text) if proof.gap or proof.recorded else UNASKED
 
 
 def _checked(check: Check) -> str:

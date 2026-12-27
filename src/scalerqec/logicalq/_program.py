@@ -11,8 +11,6 @@ from functools import cache as cached
 from functools import cached_property
 from typing import Any
 
-import stim
-
 from ..language import hoare
 from ..language.checked import Numbered, Unproved
 from ..language.forms import Unread
@@ -20,7 +18,6 @@ from ..language.shown import Text, listed, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
 from . import _proof as proof_
 from . import _proof_text as proof_text
-from . import _trial as trial_
 from ._algebra import FALSE, Assertion, Is, Word, branch
 from ._built import Builder, used
 from ._check import Goal, Refused, check
@@ -32,6 +29,7 @@ from ._meaning import Meaning, choices, meaning, pauli, recursion, settled
 from ._noise import Noise
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
+from ._trial import Trial
 from ._view import Part, Section, alone, cells, compare, latex, proved, tried, written
 from .library import LIBRARY
 
@@ -223,42 +221,42 @@ class Program(Builder, Numbered):
 
     def trial(
         self,
-        noise: Any = None,
-        *,
         repeat: int = 1,
-        observables: Sequence[int] | None = None,
+        *,
+        observables: Sequence[int] | str | None = None,
         unproved: bool = False,
-    ) -> stim.Circuit:
-        """A circuit that tests the specification under noise, for every function of ScaLERQEC.
+    ) -> Trial:
+        """An experiment that tests the specification under noise, for every function of ScaLERQEC.
 
         .. code-block:: python
 
-            circuit = SurfaceRound(5).trial(noise(p=0.001), repeat=20)
-            logical_error_rate(circuit)
+            logical_error_rate(SurfaceRound(5).trial(repeat=20), noise=SI1000NoiseModel(0.001))
 
         The program runs between perfect measurements. The lines of the specification become the detectors and the
         observables. A line about something that is known before, such as ``S[i](q) ↦ (−1)^s[i]`` for a block whose checks
         have been measured, is a detector. A line about a logical operator is an observable. For this, the logical qubits
         are entangled with qubits without noise, so X̄ and Z̄ are tested in the same shot.
 
-        Args:
-            noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after are perfect.
-            repeat: How often the program runs, one after the other. It has to give back what it gets.
-            observables: Which lines about logical operators are tested, by their numbers among these lines. By default all.
-            unproved: Also if the specification is not proved. The search has to find a derivation of every line.
+        A program alone, as in ``logical_error_rate(program, noise=...)``, is short for ``program.trial()``.
 
-        Raises:
-            Unproved: If the specification is not proved.
-            ValueError: If the program decides something by its results, or cannot be repeated.
+        Args:
+            repeat: How often the program runs, one after the other. It has to give back what it gets.
+            observables: Which lines about logical operators can fail: "X" or "Z" for those about X̄ or Z̄, or their
+                numbers among these lines. By default all.
+            unproved: Also if the specification is not proved. Then every result says so. The search has to find a
+                derivation of every line.
         """
-        if self.missing:
-            raise ValueError(f"a circuit needs a value for {listed(self.missing)}")
-        if why := self.proof._open if unproved else self.proof.missing:
-            raise Unproved(self.name, why)
-        made = self.proof.cases[0]
-        ends = [proof_.derive(made, Word(), Is(p)) for p in trial_.checks(made.outputs)]
-        trees = [d[0] for d in self.proof.derivations]
-        return trial_.trial(made, self.flows, trees, ends, noise, repeat, observables)
+        return Trial(self, repeat, observables, unproved)
+
+    def memory(self, rounds: int, basis: str = "XZ", *, unproved: bool = False) -> Trial:
+        """The memory experiment in which this program is one round. It is ``trial(rounds, observables=basis)``.
+
+        Args:
+            rounds: The number of rounds.
+            basis: "X" or "Z" if only this logical operator can fail, "XZ" for both in the same shot.
+            unproved: See `trial`.
+        """
+        return self.trial(rounds, observables=basis, unproved=unproved)
 
     @property
     def _each(self) -> bool:

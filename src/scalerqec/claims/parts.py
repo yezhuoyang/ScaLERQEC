@@ -23,6 +23,8 @@ from ..inputs import DECIDES
 from ..language.expressions import Apply, Binary, Expression, Index, Name, Number, Typed, Unary
 from ..language.source import LanguageError
 from ..logical import Program
+from ..logicalq import Noise, Trial, library, rounds
+from ..logicalq import Program as Specified
 from ..postselection import Discard, _GapBelow, _more_than
 from ..postselection import listed as conditions
 from ..QEC import noisemodel
@@ -36,6 +38,8 @@ GIVEN = "{}"
 def known() -> dict[str, Any]:
     """What everybody can use without giving it: codes and their memories, noise models, decoders, and conditions."""
     return {
+        **library.LIBRARY,
+        **{name: x for name, x in vars(rounds).items() if isinstance(x, Specified)},
         **{name: f for name, f in functions().items() if name[0].islower()},
         "memory": lambda code, *numbers: code.memory(*numbers),
         "stability": lambda code, *numbers: code.stability(*numbers),
@@ -123,6 +127,8 @@ class Parts:
         """What is tested."""
         if isinstance(of, Dynamic):
             return Block(block(of.text)) if of.text and of.wait is None else self.name(of)
+        if isinstance(of, (Specified, Trial)):
+            return self.specified(of)
         if _function(of):
             return self.applied(of, "program")
         if isinstance(of, (str, os.PathLike)):
@@ -138,10 +144,36 @@ class Parts:
         self.names[GIVEN] = of
         return Block(block(str(circuit)))
 
+    def specified(self, of: Specified | Trial) -> Expression:
+        """A program with a specification: ``Merge(3)``, or ``memory(SurfaceRound(5), 20)``."""
+        if isinstance(of, Trial):
+            some = of.observables
+            if some is None or isinstance(some, str):
+                rest = (numeral(of.repeat), *(() if some is None else (Name(some),)))
+                return Apply(Name("memory"), (self.specified(of.program), *rest))
+            return self.name(of, "program")
+        if known().get(of.title) != of._with({}):
+            self.names[of.title] = of._with({})
+        values = tuple(map(numeral, of.numbers.values()))
+        return Apply(Name(of.title), values) if values else Name(of.title)
+
+    def written(self, of: Noise) -> Expression:
+        """A noise model with a specification: ``Flips(0.001)``. A rate without a value is a parameter of the test."""
+        if unknown := next((name for name in of.missing if name not in self.parameters), None):
+            raise ValueError(
+                f"{of.name} needs a value for {unknown}, or a test with this parameter, as in "
+                f"Test('Memory ({unknown} : Real)', ...)"
+            )
+        self.names[of.title] = of._with({})
+        rates = (numeral(of.numbers[x]) if x in of.numbers else Name(x) for x in of.types)
+        return Apply(Name(of.title), tuple(rates))
+
     def noise(self, of: Any, p: float | None) -> Expression | None:
         """A noise model, its class, or a function that makes it. `p` alone is short for SID."""
         if p is not None and of is None:
             of = noisemodel.SIDNoiseModel
+        if p is None and isinstance(of, Noise) and {*of.types.values()} == {"ℝ"}:
+            return self.written(of)
         kind = of if isinstance(of, type) else type(of)
         short = next((name for name, model in NOISE.items() if model is kind), None)
         if of is None:

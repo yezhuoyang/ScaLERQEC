@@ -332,6 +332,9 @@ def _steps(
 ) -> tuple[tuple[Step, ...], Assertion]:
     found: list[Step] = []
     for row in reversed(rows):
+        if isinstance(row, Line) and _passes(row, after):
+            found.append(Step(after, row))
+            continue
         if isinstance(row, Line):
             # H-meas can use a discarded shot in two ways, H-seq and H-init only in the first one
             alone = len(row.commands) == 1 and isinstance(row.commands[0], Measure)
@@ -352,6 +355,13 @@ def _steps(
         for reason in _reasons(after):
             failed.setdefault(reason, row)
     return tuple(reversed(found)), after
+
+
+def _passes(row: Line, after: Assertion) -> bool:
+    """Whether the line has nothing to do with this operator and its sign, so that both are the same before it."""
+    return isinstance(after, Is) and not (
+        row.qubits & after.word.qubits or row.results & after.sign
+    )
 
 
 def _reasons(a: Assertion) -> Iterator[str]:

@@ -18,7 +18,7 @@ SI1000 = noise("""
 
 
 def trial(q, noise=None, **options):
-    return q.trial(noise, unproved=True, **options)
+    return q.trial(unproved=True, **options).circuit(noise)
 
 
 def errors(circuit, name=lambda d: d):
@@ -189,9 +189,9 @@ def test_detectors_and_observables(text):
 
 def test_what_has_no_trial():
     with pytest.raises(Unproved, match="there is no record"):
-        SurfaceRound(3).trial()
+        SurfaceRound(3).trial().circuit()
     with pytest.raises(ValueError, match="needs a value for d"):
-        SurfaceRound.trial()
+        SurfaceRound.trial().circuit()
     with pytest.raises(Unproved, match="it needs Z"):
         trial(program("def A (a : 𝒬) : (a : 𝒬) ⊨ X(a) ↦ Z(a) ≔ skip"))
     moves = "def A (a b : 𝒬) : (a b : 𝒬) ⊨ X(a) ↦ X(b) ≔ SWAP(a, b)"

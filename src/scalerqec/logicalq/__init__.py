@@ -88,6 +88,7 @@ from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program
+from ._trial import Trial
 from .library import (
     XZZX,
     Iceberg,
@@ -121,6 +122,7 @@ __all__ = [
     "SurfaceRectangle",
     "Toric",
     "ToricRectangle",
+    "Trial",
     "Unproved",
     "Value",
     "X",

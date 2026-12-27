@@ -467,6 +467,27 @@ print(circuit.num_detectors)
 
 `codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven time steps of the paper, and `checks_round(code, schedule)` the one for your own code.
 
+`SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does.
+
+## How often a program fails
+
+Under noise, a specification can fail. `logical_error_rate` and [`Test`](claims.md) take a program with its noise and say how often:
+
+```python
+from scalerqec import SI1000NoiseModel, logical_error_rate
+from scalerqec.logicalq.rounds import SurfaceRound
+
+answer = logical_error_rate(SurfaceRound(3).memory(rounds=10), noise=SI1000NoiseModel(0.002), seconds=5)
+```
+
+Nobody has to say what the detectors and the observables are: they are the lines of the specification. A line about something that is known before is a detector, such as `S[i](q) ↦ (−1)^s[i]`, because the checks were measured before the program. A line about a logical
+operator, such as `X̄(q) ↦ X̄(q)`, is an observable, and a shot fails if such a line is not true at the end, after the correction of the decoder. So the logical error rate is a number about the specification. The program runs between perfect measurements, and its logical
+qubits are entangled with qubits that have no noise. This is why X̄ and Z̄ are tested in the same shot. `memory(10, "X")` looks only at X̄.
+
+`memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
+
+A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so. The proof is about one run of the program. That many runs do the same is tested, and not proved.
+
 ## What a specification means
 
 This is what Lean proves about a program with the specification `A₁ ↦ B₁, A₂ ↦ B₂, …`. A course of events is one possible list of results `t`. In this course, the program does `K` to the state: the product of its gates, and of (1 + (−1)^t·P)/2 for every measurement of `P` with the result `t`. A shot that `abort` discards is no course of events.

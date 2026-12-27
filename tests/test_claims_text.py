@@ -461,7 +461,7 @@ def test_the_place_where_two_curves_meet():
     assert [x.word for x in family.outcomes] == [OPEN, REFUTED, REFUTED]
     review = " ".join(str(family.review).split())
     assert f"{name} ≈ 0.01" in review and "The last rate on the way there, at p = 0.01" in review
-    assert "measured with Monte Carlo" in review and "3. The noise SD6(p). Faults" in review
+    assert "measured with Monte Carlo" in review and "3. The noise SD6(p) ⊨ p ≤ 3/4" in review
 
 
 def test_no_such_place():
