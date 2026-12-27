@@ -41,6 +41,7 @@ LONGER = 1e-4  # so many of the faults may have no column before the answer says
 COINS = 6  # if there are no more in a shot, the methods can try all their outcomes
 SOME = 256  # shots at first: most of them wait until the usual ways are known
 PIECES = 2000  # if the program has more, fewer shots must do
+PLAYED = 3_000_000  # the same if the shots have more faults than this
 
 
 class Control:
@@ -167,12 +168,17 @@ class ProgramExperiment(Experiment):
         return np.array([rate for rate, _ in self.kinds], float)
 
     def _explored(self, shots: int, seed: int, scale: float) -> tuple[np.ndarray, np.ndarray]:
-        """The same as `_passed`, but with fewer shots if they come to very many places."""
+        """The same as `_passed`, but with fewer shots if they come to very many places or have very
+        many faults.
+        """
         some = SOME
-        while some < shots and len(self.counting.sampler.pieces) < PIECES:
-            self._passed(some, seed, scale)
+        while True:
+            passed, clean = self._passed(some, seed, scale)
+            faults = scale * float(self._rates @ passed.mean(axis=0))
+            many = len(self.counting.sampler.pieces) >= PIECES or 4 * some * faults > PLAYED
+            if some >= shots or many:
+                return passed, clean
             some *= 4
-        return self._passed(min(some, shots), seed, scale)
 
     def _passed(self, shots: int, seed: int, scale: float) -> tuple[np.ndarray, np.ndarray]:
         """How many faults of each kind there are on the paths of some shots, and which of these had

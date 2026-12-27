@@ -239,11 +239,13 @@ def test_loud_paths_are_longer(monkeypatch):
     assert "as likely as at scale 1" in str(answer.at(0.5))
 
 
-@pytest.mark.parametrize("method", [ladder, importance])
-def test_few_shots_tell_how_many_faults_there_are(method, monkeypatch):
-    """If there are very many places, fewer shots look for the longest path. The result stays right."""
+@pytest.mark.parametrize(("method", "limit"), [(ladder, "PIECES"), (importance, "PLAYED")])
+def test_few_shots_tell_how_many_faults_there_are(method, limit, monkeypatch):
+    """If there are very many places or faults, fewer shots look for the longest path. The result stays
+    right.
+    """
     exact = PathSum(cat(0.002)).ler
-    monkeypatch.setattr("scalerqec.feedback.experiment.PIECES", 1)
+    monkeypatch.setattr(f"scalerqec.feedback.experiment.{limit}", 1)
     passed, shots = ProgramExperiment._passed, []
 
     def counted(self, number, *rest):
