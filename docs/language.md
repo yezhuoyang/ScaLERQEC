@@ -1215,7 +1215,7 @@ These have a record of their proof in the package, so they can be used without L
   bicycle_round("[[144,12,12]]")
 ```
 
-Each round has a second record, for any number of rounds. So `SurfaceRound(5).memory(rounds=20)` can be used, too. The exception is `bicycle_round("[[144,12,12]]")`: Lean stops at its limit of time before it has checked this for any number of rounds.
+Each round has a second record, for any number of rounds. So `SurfaceRound(5).memory(rounds=20)` can be used, too.
 
 For all other texts and sizes the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`. The message names the largest size with a record.
 Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.

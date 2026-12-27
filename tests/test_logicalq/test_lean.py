@@ -48,7 +48,7 @@ from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
-from scalerqec.logicalq.rounds import SurfaceRoundCZ
+from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ
 
 from . import (
     test_algebra,
@@ -757,7 +757,7 @@ def test_many_lines_together(folder, monkeypatch):
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 
-def test_any_number_of_rounds(folder):
+def test_any_number_of_rounds(folder, monkeypatch):
     """One proof for all of them. It fails for other checks, other signs, and for what does not come back."""
     signs = test_repeat.PAIR + (
         "def Signs (q : Pair) : (q : Pair, s : 𝔹) ⊨ −S[0](q) ↦ −(−1)^s, −S[0](q) ↦ (−1)^(1 ⊕ s) ≔\n"
@@ -780,6 +780,9 @@ def test_any_number_of_rounds(folder):
     for name, q in rounds.items():
         assert proof_text(q)
         texts[name] = str(q.repeated.lean)
+    monkeypatch.setattr("scalerqec.logicalq._repeat.LARGE", 10)  # all checks are written once
+    texts["many checks"] = str(SurfaceRound(4).repeated.lean)
+    assert "Many.repeat" in texts["many checks"]
 
     def spoil(name, old, new):
         assert texts[name].count(old) == 1, (name, old)
@@ -791,6 +794,11 @@ def test_any_number_of_rounds(folder):
     spoil("a sign for every round", "(−1)^m[1]·(−1)^m[0]·X̄(q)", "(−1)^m[1]·X̄(q)")
     spoil("signs in front", "about : List ℕ := [0x1, 0x1]", "about : List ℕ := [0x1, 0x0]")
     spoil("a product of checks", "[0x0, 0x6, 0x2, 0x4]", "[0x0, 0x7, 0x2, 0x4]")
+    many = texts["many checks"]
+    about = re.search(r"def about .*", many)[0]
+    spoil("many checks", about, about.replace("0x1,", "0x3,", 1))
+    spoil("many checks", about[:-1], about[: about.rindex(",")])  # one line less
+    spoil("many checks", "def all : List (Word 31) := [⟨0,", "def all : List (Word 31) := [⟨2,")
     assert checked({**texts, **spoilt}, folder) == set(spoilt)
 
 
