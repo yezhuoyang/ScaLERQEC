@@ -17,7 +17,7 @@ Left out: LSD of higher orders for the bicycle codes, because BpLsdDecoder of ld
 there for the orders 16 and 128.
 """
 
-from functools import partial
+from functools import lru_cache, partial
 
 import numpy as np
 from compare import Choice, Item, Study
@@ -30,7 +30,7 @@ from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
 
 PAPER = "2406.18655"
-MEMORY = memory_program(SurfaceRoundH, tick=False)
+memory_of = lru_cache(maxsize=8)(memory_program(SurfaceRoundH, tick=False))
 BICYCLES = {
     72: "[[72,12,6]]",
     90: "[[90,8,10]]",
@@ -63,7 +63,7 @@ def bicycle_memory(code, rounds, p):
 
 
 def surface_memory(d) -> Trial:
-    return MEMORY(d, d).trial(unproved=True)
+    return memory_of(d, d).trial(unproved=True)
 
 
 def surface_noise(p):

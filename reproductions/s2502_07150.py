@@ -8,6 +8,8 @@ p. Here it is a program in LogicalQ, which has the same errors with the same pro
 that of a failure of any patch in one round.
 """
 
+from functools import lru_cache
+
 from compare import Item, Study
 from noises import noise_of
 
@@ -15,11 +17,11 @@ from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
 
 PAPER = "2502.07150"
-MEMORY = memory_program(SurfaceRoundH, tick=False)
+memory_of = lru_cache(maxsize=8)(memory_program(SurfaceRoundH, tick=False))
 
 
 def surface_code(d) -> Trial:
-    return MEMORY(d, d).trial(unproved=True)
+    return memory_of(d, d).trial(unproved=True)
 
 
 def noise(p):

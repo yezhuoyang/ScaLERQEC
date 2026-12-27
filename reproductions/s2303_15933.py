@@ -8,6 +8,7 @@ end. It has the same errors with the same probabilities. The article is about th
 and gives no other rate.
 """
 
+from functools import lru_cache
 from pathlib import Path
 
 from compare import Item, Ours, Study
@@ -18,13 +19,13 @@ from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
 
 PAPER = "2303.15933"
-MEMORY = memory_program(SurfaceRoundH, "X", tick=False)
+memory_of = lru_cache(maxsize=8)(memory_program(SurfaceRoundH, "X", tick=False))
 DISTANCES = 13, 17, 21, 25
 STRENGTHS = 0.0064, 0.0067, 0.007, 0.0073, 0.0076, 0.0079
 
 
 def memory(d) -> Trial:
-    return MEMORY(d, d).trial(unproved=True)
+    return memory_of(d, d).trial(unproved=True)
 
 
 def noise(p):

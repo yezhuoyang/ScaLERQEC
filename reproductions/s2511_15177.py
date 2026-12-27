@@ -61,22 +61,26 @@ LOOK = program("""
 """)
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=16)
+def program_of(code, d):
+    if code == "RS":
+        return MEMORY(d, d)
+    return bicycle_round(BICYCLES[d], steps=8) if code == "BB" else LOOK.library[code](d)
+
+
 def bit_flips(code, d) -> Trial:
     """The errors of one layer. Then all checks are measured without errors."""
-    return LOOK.library[code](d).trial(observables="X", unproved=True)
+    return program_of(code, d).trial(observables="X", unproved=True)
 
 
-@lru_cache(maxsize=8)
 def circuit_noise(code, d) -> Trial:
     """d noisy cycles, in which all checks are measured, and the X checks are detectors. RS is the surface code, with the
     preparation and the measurement of all qubits, as in the circuit of Stim. For the bicycle code, checks without errors are
     measured before and after the cycles.
     """
     if code == "BB":
-        cycle = bicycle_round(BICYCLES[d], steps=8)
-        return cycle.memory(d, "X", unproved=True, detectors="X")
-    return MEMORY(d, d).trial(unproved=True)
+        return program_of(code, d).memory(d, "X", unproved=True, detectors="X")
+    return program_of(code, d).trial(unproved=True)
 
 
 def flips(p):

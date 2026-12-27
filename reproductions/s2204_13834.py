@@ -128,10 +128,13 @@ STABILITY = program("""
 
 
 @lru_cache(maxsize=16)
+def program_of(experiment, d, rounds):
+    return (STABILITY if experiment == "stability" else MEMORY)(d, rounds)
+
+
 def build(experiment, d, rounds) -> Trial:
-    if experiment == "stability":
-        return STABILITY(d, rounds).trial(observables=["L"], unproved=True)
-    return MEMORY(d, rounds).trial(unproved=True)
+    tested = ["L"] if experiment == "stability" else None
+    return program_of(experiment, d, rounds).trial(observables=tested, unproved=True)
 
 
 def noise(pm, pd):

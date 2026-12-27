@@ -50,10 +50,12 @@ ROUNDS = program("""
 """)
 
 
-@lru_cache(maxsize=8)
+rounds = lru_cache(maxsize=8)(ROUNDS)
+
+
 def memory(d) -> Trial:
     """The logical X operator is kept for d rounds."""
-    return ROUNDS(d, d).trial(observables="X", unproved=True)
+    return rounds(d, d).trial(observables="X", unproved=True)
 
 
 def noise(d, p):
