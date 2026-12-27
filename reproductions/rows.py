@@ -182,7 +182,7 @@ class Row:
             "group": groups.index(self.group),
             "what": self.what,
             "name": self.name,
-            "of": str(self.claim.of),
+            "of": self.claim.at or str(self.claim.of),
             "at": {x.name: _value(x) for x in self.claim.over if isinstance(x, Values)},
             "claim": str(self.claim),
             "source": self.source,

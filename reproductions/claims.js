@@ -12,10 +12,13 @@ VIEWS.claims = (DATA, root) => {
 
   function header() {
     const refuted = rows.filter((r) => r.word === "REFUTED"), names = refuted.slice(0, 2).map((r) => `${full(r)}${r.marks[0] ? `: ${plain(r.marks[0].y)} times the published number` : ""}`);
-    const good = DATA.averages.filter((v) => v.word === "CONFIRMED").length, first = DATA.choices.length ? "for our choices, see below" : "";
+    /* What is said first: the sharper test, or the numbers if the paper is written as claims */
+    const each = { title: "Published numbers that are CONFIRMED", value: `${count("CONFIRMED")} of ${rows.length}`, note: "each alone, within the errors of both" };
+    const whole = { title: `${DATA.first === "numbers" ? "Kinds of numbers" : "Curves and tables"} that are CONFIRMED`, value: `${DATA.averages.filter((v) => v.word === "CONFIRMED").length} of ${DATA.averages.length}`, note: "all numbers of each together, which is the sharper test" };
+    const [lead, next] = DATA.first === "numbers" ? [each, whole] : [whole, each];
     return [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(`${DATA.paper}, measured again`, `${DATA.paper}.json`, () => draw()), h("h2", { style: "margin-top:14px", text: DATA.title }), h("div", { class: "facts", text: `${DATA.authors}, ${DATA.journal}` }),
-      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: "Published numbers that are CONFIRMED" }), h("div", { class: "big", text: `${count("CONFIRMED")} of ${rows.length}` }), h("div", { class: "soft", text: DATA.measured })),
-        h("div", { class: "tiles" }, DATA.averages.length ? tile(capital(DATA.wholes.replace(/^\d+ (.*): .*$/, "$1")).replace(".", ""), `${good} of ${DATA.averages.length}`, `CONFIRMED${first ? `, ${first}` : ""}`) : null,
+      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: lead.title }), h("div", { class: "big", text: lead.value }), h("div", { class: "soft", text: DATA.measured })),
+        h("div", { class: "tiles" }, DATA.averages.length ? tile([icon("CONFIRMED"), next.title], next.value, next.note) : null,
           tile([icon("REFUTED"), "REFUTED"], String(count("REFUTED")), names.length ? names.join("; ") + (refuted.length > 2 ? ", and more" : "") : "no number differs by more than both errors explain"),
           tile([icon("OPEN"), "OPEN"], String(count("OPEN")), count("OPEN") ? "no contradiction: more shots are needed, or a smaller error in the paper" : "every number has its word"),
           DATA.choices.some((c) => c.looked) ? tile([icon("CONFIRMED"), "CONFIRMED *"], String(marked), `would be REFUTED if we had chosen another way${DATA.choices.some((c) => c.looked && !c.measured) ? "; not every other way is measured yet" : ""}`) : null)),
@@ -37,11 +40,11 @@ VIEWS.claims = (DATA, root) => {
       const own = kind.rows.filter((r) => r.group === group && r.published.value > 0 && r.marks.length === 1), values = (key) => [...new Set(own.map((r) => r.at[key]))], keys = own.length ? Object.keys(own[0].at).filter((key) => values(key).length > 1) : [];
       const along = keys.includes("p") ? "p" : [...keys].sort((a, b) => values(b).length - values(a).length)[0], name = (r) => keys.filter((key) => key !== along).map((key) => `${key} = ${r.at[key]}`).join(", ");
       if (!along || own.some((r) => keys.some((key) => typeof r.at[key] !== "number")) || values(along).length < 3) return null;
-      const names = [...new Set(own.map(name))], span = (list) => Math.max(...list) / Math.min(...list), some = names.map((one, i) => { const mine = own.filter((r) => name(r) === one).sort((a, b) => a.at[along] - b.at[along]); return { name: one || "ours", colour: ordered(i, names.length), curve: mine.map((r) => ({ x: r.at[along], y: r.published.value })), points: mine.map((r) => ({ x: r.at[along], y: r.cases[0].value, low: r.cases[0].low, high: r.cases[0].high })) }; });
+      const names = [...new Set(own.map(name))], span = (list) => Math.max(...list) / Math.min(...list), some = names.map((one, i) => { const mine = own.filter((r) => name(r) === one).sort((a, b) => a.at[along] - b.at[along]); return { name: one || "ours", colour: ordered(i, names.length), curve: mine.map((r) => ({ x: r.at[along], y: r.published.value })), band: mine.map((r) => ({ x: r.at[along], low: r.published.low, high: r.published.high })), points: mine.map((r) => ({ x: r.at[along], y: r.cases[0].value, low: r.cases[0].low, high: r.cases[0].high })) }; });
       if (some.length > 8 || some.every((one) => one.curve.length < 3)) return null;
       return h("div", {}, group.name && kind.groups > 1 ? h("h3", { style: "font-weight:500", text: group.name }) : null, lines(some, { height: 260, xlog: span(values(along)) > 4, xname: along, yname: own[0].of, label: `${kind.what}: the published curves and our points` }));
     }).filter(Boolean);
-    return charts.length ? [h("div", { style: `display:grid;gap:18px 26px;margin:12px 0 4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${charts.length > 1 ? 330 : 520}px),1fr));max-width:${charts.length > 1 ? "none" : "780px"}` }, charts), h("p", { class: "soft", style: "margin:4px 0 14px", text: "A line joins the published numbers. The points are ours, with their 95 % intervals." })] : null;
+    return charts.length ? [h("div", { style: `display:grid;gap:18px 26px;margin:12px 0 4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${charts.length > 1 ? 330 : 520}px),1fr));max-width:${charts.length > 1 ? "none" : "780px"}` }, charts), h("p", { class: "soft", style: "margin:4px 0 14px", text: "A line joins the published numbers. The band around it is what they allow: their error, and the difference that the claim names. The points are ours, with their 95 % intervals." })] : null;
   }
 
   /* Rows of numbers, on the same axis for all rows of a kind. `cut` says where a row is open. */

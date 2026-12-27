@@ -100,13 +100,14 @@ function dots(rows, span = 3) {
     return svg;
   });
 }
-/* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer.
-   series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }] }], marks: [{ x or y, text, wide }] */
+/* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer. A band is around a
+   curve.
+   series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }], band: [{ x, low, high }] }], marks: [{ x or y, text, wide }] */
 function lines(series, { label, xname = "", yname = "", xlog = false, ylog = true, xtext = plain, ytext = number, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
   const all = series.flatMap((one) => [...(one.curve || []), ...(one.points || [])]);
   if (!all.length) return h("p", { class: "soft", text: "There is nothing to draw yet." });
   const X0 = [...(xs || all.map((p) => p.x)), ...marks.filter((m) => m.x !== undefined).map((m) => m.x)], good = (y) => isFinite(y) && (!ylog || y > 0);
-  const values = [...(ys || [...all.map((p) => p.y), ...all.filter((p) => good(p.low) && (!ylog || p.low > p.y / 30)).map((p) => p.low), ...all.map((p) => p.high)]), ...marks.map((m) => m.y)].filter((y) => y !== undefined && good(y));
+  const values = [...(ys || [...all.map((p) => p.y), ...all.filter((p) => good(p.low) && (!ylog || p.low > p.y / 30)).map((p) => p.low), ...all.map((p) => p.high), ...series.flatMap((one) => (one.band || []).flatMap((p) => [p.low, p.high]))]), ...marks.map((m) => m.y)].filter((y) => y !== undefined && good(y));
   let xa = Math.min(...X0), xb = Math.max(...X0), ya = Math.min(...values), yb = Math.max(...values);
   const f = xlog ? Math.log : (x) => x, g = ylog ? Math.log : (y) => y, widen = (a, b, by, log) => (log ? [a / (b / a || 1) ** by / 1.02, b * (b / a || 1) ** by * 1.02] : [a - (b - a || Math.abs(a) || 1) * by, b + (b - a || Math.abs(b) || 1) * by]);
   [xa, xb] = widen(xa, xb, 0.03, xlog); [ya, yb] = widen(ya, yb, 0.05, ylog);
@@ -129,7 +130,8 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
       if (m.x !== undefined) { const left = X(m.x) + 8 + wide(m.text) > right; svg.append(s("line", { x1: X(m.x), x2: X(m.x), y1: T, y2: B, stroke: "var(--soft)", "stroke-dasharray": "3 4" }), s("text", { x: X(m.x) + (left ? -6 : 6), y: T + 10, "text-anchor": left ? "end" : null, text: m.text })); }
       else svg.append(s("line", { x1: L, x2: right, y1: Y(m.y), y2: Y(m.y), stroke: "var(--soft)", "stroke-dasharray": "3 4" }), s("text", { x: L + 6, y: Y(m.y) - 6, text: m.text }));
     }
-    const tails = [];
+    const tails = [], edge = (y) => Y(Math.min(yb, Math.max(ya, good(y) ? y : ya))).toFixed(1);
+    for (const one of series) if (one.band && one.band.length > 1) svg.append(s("path", { d: [...one.band.map((p) => [p.x, p.high]), ...[...one.band].reverse().map((p) => [p.x, p.low])].map(([x, y], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${edge(y)}`).join("") + "z", fill: one.colour, opacity: 0.14 }));
     for (const one of series) {
       const curve = (one.curve || []).filter(inside), points = one.points || [];
       if (curve.length > 1) svg.append(s("path", { d: curve.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(""), fill: "none", stroke: one.colour, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": one.dash ? "5 5" : null }));

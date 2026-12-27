@@ -177,7 +177,7 @@ class Paper(Shown):
         s, rows = self.study, self.rows
         parts = [
             [f"{s.paper}  {s.title}", f"{s.authors}, {s.journal}"],
-            [self.counts, self.wholes, *self.limits],
+            [*(self.counts, self.wholes)[:: 1 if self.tests else -1], *self.limits],
             [x for x in (self.about, self.errors or items.errors(s)) if x],
         ]
         for group in groups(rows):
@@ -264,7 +264,7 @@ class Paper(Shown):
         far = [row for row in rows if row.error > LARGE]
         if far:
             yield (
-                f"For {len(far)} of the {len(rows)} numbers the published error is above {LARGE:.0%}: there, CONFIRMED "
+                f"For {f'{len(far)} of the' if len(far) < len(rows) else 'all'} {len(rows)} numbers the published error is above {LARGE:.0%}: there, CONFIRMED "
                 "does not say much."
             ).replace("%", " %")
         if twice := sum(any(case.runs > 1 for case in row.cases) for row in rows):
@@ -392,6 +392,7 @@ class Paper(Shown):
             "version": version(),
             **about,
             "measured": self.measured,
+            "first": "numbers" if self.tests else "curves",
             "counts": self.counts,
             "wholes": self.wholes,
             "limits": [*self.limits],
