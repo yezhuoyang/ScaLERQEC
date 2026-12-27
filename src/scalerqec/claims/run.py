@@ -54,10 +54,12 @@ SIDE = 0.4  # so far from it, in the logarithm, are the two rates that tell the 
 
 
 class Built(NamedTuple):
-    """An experiment, the number of its workers, and what was said when it was made."""
+    """An experiment, for which case and with how many workers it is, how it was asked for, and what was said then."""
 
     experiment: Experiment
+    case: str
     workers: int
+    asked: dict[str, Any]
     said: tuple[str, ...]
 
 
@@ -146,8 +148,10 @@ class Test(Shown):
         """The place next to a crossing for which `answer` is."""
         self.df: dict[str, float] = {}
         """The degrees of freedom of the standard errors that come from few numbers."""
-        self._built: Built | None = None
-        self._whole = whole or self  # the family
+        self._built: Built | None = (
+            None  # the last one: a family has one at a time, they need much memory
+        )
+        self._family = whole
         self._single = whole is not None or not tree.parameters
         self._cases: dict[tuple[tuple[str, Fraction], ...], Test] = {}
         self._divided: dict[Claim, list[tuple[Test, Claim]]] = {}
@@ -157,6 +161,11 @@ class Test(Shown):
                 self._divide(claim)
 
     # A family
+
+    @property
+    def _whole(self) -> Test:
+        """The family. A reference to itself would keep the memory of this test until Python looks for such."""
+        return self._family or self
 
     @property
     def name(self) -> str:
@@ -223,19 +232,33 @@ class Test(Shown):
         if left := self.tree.names:
             some = ", ".join(f"{name}={3 if name == 'd' else 0.001}" for name in left)
             raise ValueError(f"{self.name} is a family: say which one, as in test.at({some})")
-        if self._built is None or self._built.workers != workers:
-            tree, names = self.tree, self.names
-            asked: dict[str, Any] = {
-                "noise": tree.noise and value(tree.noise, names),
-                "decoder": tree.decoder and value(tree.decoder, names),
-                "postselect": [condition(x, names) for x in tree.discard],
-            }
+        return self._experiment(workers).experiment
+
+    def _experiment(self, workers: int) -> Built:
+        built, tree, names = self._whole._built, self.tree, self.names
+        if built is None or (built.case, built.workers) != (self.numbers, workers):
             with warnings.catch_warnings(record=True) as heard:
                 warnings.simplefilter("always", UserWarning)
-                source = value(tree.program, names)
-                made = experiment(source, workers=workers, **asked, **self.options)
-            self._built = Built(made, workers, tuple(str(w.message) for w in heard))
-        return self._built.experiment
+                asked = dict(
+                    source=value(tree.program, names),
+                    noise=tree.noise and value(tree.noise, names),
+                    decoder=tree.decoder and value(tree.decoder, names),
+                    postselect=[condition(x, names) for x in tree.discard],
+                    workers=workers,
+                    **self.options,
+                )
+                made = experiment(**asked)
+            said = tuple(str(w.message) for w in heard)
+            self._whole._built = built = Built(made, self.numbers, workers, asked, said)
+        return built
+
+    def _rate(self, workers: int, **options: Any) -> Answer:
+        """ℙ[fail]. The answer makes the experiment again if it has to say why the program fails."""
+        built = self._experiment(workers)
+        answer = logical_error_rate(built.experiment, **options)
+        answer.warnings += built.said
+        vars(answer)["_asked"] = built.asked
+        return answer
 
     def measure(
         self, seconds: float | None = 60.0, *, seed: int = 0, workers: int = 1, **options: Any
@@ -282,14 +305,12 @@ class Test(Shown):
     ) -> None:
         """Finds ℙ[fail], and for a program with decisions the other numbers. In a family, only those that are claimed."""
         e = self.experiment(workers)
-        assert self._built
         program = isinstance(e, ProgramExperiment)
         asked = {str(claim.of) for claim in self.claims}
         self.answer, found = None, {}
         try:
             if self._whole is self or not program or FAIL in asked:
-                answer = logical_error_rate(e, seconds=seconds, seed=seed, **options)
-                answer.warnings += self._built.said
+                answer = self._rate(workers, seconds=seconds, seed=seed, **options)
                 found[FAIL], self.answer = Share(answer.ler, answer.low, answer.high), answer
                 self.df[FAIL] = _freedom(answer)
                 exact = answer.method == "exact"
@@ -327,12 +348,10 @@ class Test(Shown):
             here = {where: numeral(float(np.exp(x)))}
             one = Test._of(self.tree.filled(here, ()), self.names, self.options)
             e = one.experiment(options["workers"])
-            asked = {k: v for k, v in options.items() if k != "workers"} | more
             try:
-                self.answer = logical_error_rate(e, seconds=seconds and part * seconds, **asked)
+                self.answer = one._rate(seconds=seconds and part * seconds, **options | more)
             finally:
                 e.close()
-            self.answer.warnings += one._built.said if one._built else ()
             a, goal = self.answer, float(fraction(filled(wanted, here)))
             if not a.ler:
                 return -np.inf, np.inf

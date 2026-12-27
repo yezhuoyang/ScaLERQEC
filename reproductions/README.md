@@ -32,4 +32,15 @@ results and says how to read the verdicts.
 
 6. Write the page with `python reproductions/run.py --report`.
 
+## A paper as claims
+
+`claims.py` shows a paper as [claims](../docs/claims.md). Every published number is one, with its source and its error, and gets one of the
+words CONFIRMED, REFUTED and OPEN. The first paper with this is 2208.05601.
+
+    python reproductions/claims.py 2208.05601                # the page, with what was measured so far
+    python reproductions/claims.py 2208.05601 --seconds 300  # measure what is missing, for so long each
+
+The script of the paper defines `paper = Paper(...)` for it: the tests with their claims, what the paper leaves open, and what the other
+choice gives. Here a number that does not agree stays on the page, as REFUTED, and `differs` says what is known about the reason.
+
 Authors' files stay out of the repository. The numbers in `published/` are cited facts.
