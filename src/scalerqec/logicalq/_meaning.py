@@ -7,6 +7,8 @@ lines of the derivation: a `Line` is one step as people read it, with its comman
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, reduce
@@ -31,7 +33,7 @@ from ..language.expressions import (
 from ..language.reader import BARS
 from ..language.source import LanguageError, Node, Place
 from . import _algebra as algebra
-from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Not, Sum, Word
+from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Is, Not, Sum, Word
 from ._syntax import Bind, Def, Each, For, If, Match, Return, Step, Stop, things
 
 MOST_STEPS = 200_000
@@ -266,6 +268,39 @@ class Fork(Node):
 Row: TypeAlias = Line | Fork
 
 
+class Places:
+    """In which lines the qubits and the results are. A line that does more than gates and measurements is in all lists."""
+
+    def __init__(self, rows: Sequence[Row]) -> None:
+        self.rows = rows
+        self.always, self.results = list[int](), dict[int, int]()
+        self.qubits = defaultdict[int, list[int]](list)
+        for i, row in enumerate(rows):
+            if isinstance(row, Fork) or row.qubits < 0:
+                self.always.append(i)
+                continue
+            for q in bits(row.qubits):
+                self.qubits[q].append(i)
+            self.results |= dict.fromkeys(bits(row.results), i)
+
+    def last(self, end: int, after: Assertion) -> int:
+        """The last line before number `end` that can change this assertion. −1 if there is none."""
+        if not isinstance(after, Is):
+            return end - 1
+        lists = [self.always, *(self.qubits.get(q, ()) for q in bits(after.word.qubits))]
+        found = [some[k - 1] for some in lists if (k := bisect_left(some, end))]
+        found += [i for r in bits(after.sign) if (i := self.results.get(r, -1)) < end]
+        return max(found, default=-1)
+
+
+def bits(number: int) -> Iterator[int]:
+    """The places of the ones in a number, from the lowest to the highest."""
+    while number:
+        low = number & -number
+        yield low.bit_length() - 1
+        number ^= low
+
+
 def commands(rows: Iterable[Row]) -> tuple[Command, ...]:
     found: list[Command] = []
     for row in rows:
@@ -368,6 +403,16 @@ class Meaning:
     def group(self) -> algebra.Group:
         """The products of the checks at the beginning."""
         return algebra.Group(len(self.qubits), [p for _, p in self.given])
+
+    @cached_property
+    def _places(self) -> dict[int, Places]:
+        return {}
+
+    def places(self, rows: Sequence[Row]) -> Places:
+        """In which of these lines the qubits and the results are. `rows` are all lines, or those of a branch."""
+        if (found := self._places.get(id(rows))) is None:
+            found = self._places[id(rows)] = Places(rows)
+        return found
 
     def words(self, p: Word) -> str:
         """A Pauli operator as people read it."""

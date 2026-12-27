@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import TypeAlias
+from typing import TypeAlias, overload
 
 from . import _algebra as algebra
 from . import _compiled
@@ -50,8 +51,48 @@ class Step:
 
     before: Assertion
     row: Row
-    yes: tuple[Step, ...] = ()
-    no: tuple[Step, ...] = ()
+    yes: Sequence[Step] = ()
+    no: Sequence[Step] = ()
+
+
+class Steps(Sequence[Step]):
+    """The lines of a derivation.
+
+    Only those are kept that change what has to hold. Before every other line stands the same as after it. A round has some
+    lines for each check, and all others have nothing to do with it.
+    """
+
+    def __init__(self, rows: Sequence[Row], kept: Mapping[int, Step], last: Assertion) -> None:
+        self.rows, self.kept, self.last = rows, kept, last
+        self.places = sorted(kept)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    @overload
+    def __getitem__(self, i: int) -> Step: ...
+    @overload
+    def __getitem__(self, i: slice) -> tuple[Step, ...]: ...
+    def __getitem__(self, i: int | slice) -> Step | tuple[Step, ...]:
+        if isinstance(i, slice):
+            return tuple(self[k] for k in range(len(self))[i])
+        k = range(len(self))[i]
+        if k in self.kept:
+            return self.kept[k]
+        later = bisect_right(self.places, k)
+        held = self.last if later == len(self.places) else self.kept[self.places[later]].before
+        return Step(held, self.rows[k])
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, (Steps, tuple)) and tuple(self) == tuple(other)
+
+    def __hash__(self) -> int:
+        return hash(tuple(self))
+
+    def beginning(self, before: Assertion) -> Steps:
+        """The same with other words for what holds before the first line."""
+        first = replace(self[0], before=before)
+        return Steps(self.rows, {**self.kept, 0: first}, self.last)
 
 
 @dataclass(frozen=True)
@@ -71,7 +112,7 @@ class Derivation:
 
     before: Word
     after: Assertion
-    steps: tuple[Step, ...]
+    steps: Sequence[Step]
     wrong: str = ""
     place: Row | None = None
     used: int = 0
@@ -380,20 +421,21 @@ def _tried(made: Meaning, before: Word, after: Assertion, tools: Tools, when: Wh
         used = found
     if steps:
         own = Is(before * made.group.product(used))
-        steps = (Step(own, steps[0].row, steps[0].yes, steps[0].no), *steps[1:])
+        steps = steps.beginning(own)
     return Derivation(before, after, steps, used=used, chosen=start == ANY)
 
 
 def _steps(
     made: Meaning, rows: Sequence[Row], after: Assertion, tools: Tools, failed: dict[str, Row]
-) -> tuple[tuple[Step, ...], Assertion]:
-    found: list[Step] = []
+) -> tuple[Steps, Assertion]:
+    found, last, places = dict[int, Step](), after, made.places(rows)
     if rows and not implies(after, end := tools.given.get(id(rows), ANY)):
         text = f"behind it stands {{ {made.shown(end)} }}, and only {{ {made.shown(after)} }} is proved"
         failed.setdefault(text, rows[-1])
-    for row in reversed(rows):
+    i = len(rows)
+    while (i := i - 1 if tools.given else places.last(i, after)) >= 0:
+        row = rows[i]
         if isinstance(row, Line) and id(row) not in tools.given and _passes(row, after):
-            found.append(Step(after, row))
             continue
         if isinstance(row, Line):
             # H-meas can use a discarded shot in two ways, H-seq and H-init only in the first one
@@ -404,7 +446,7 @@ def _steps(
                 return backwards(row.commands, row.first, wanted, own)
 
             after = _followed(made, row, need, tools if alone else replace(tools, choice=_no))
-            found.append(Step(after, row))
+            found[i] = Step(after, row)
         else:
             sizes = [size(commands(r)) for r in (row.yes, row.no)]
             inner = []
@@ -421,10 +463,10 @@ def _steps(
                 return held
 
             after = _followed(made, row, whole, tools)
-            found.append(Step(after, row, yes, no))
+            found[i] = Step(after, row, yes, no)
         for reason in _reasons(after):
             failed.setdefault(reason, row)
-    return tuple(reversed(found)), after
+    return Steps(rows, found, last), after
 
 
 def _passes(row: Line, after: Assertion) -> bool:
@@ -521,7 +563,8 @@ def recursive(
     ]
     for k, (base, turn) in enumerate(derivations, 1):
         last = turn.steps[-1]
-        with_, without = tuple[Step, ...](), tuple[Step, ...]()
+        with_: Sequence[Step] = ()
+        without: Sequence[Step] = ()
         if isinstance(last.row, Fork):
             with_, without = (
                 (last.yes, last.no) if last.row.condition == holds else (last.no, last.yes)
