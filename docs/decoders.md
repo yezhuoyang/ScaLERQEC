@@ -72,10 +72,10 @@ surface codes with d rounds and p = 0.001 (one thread, both bases):
 
 | d | detectors | instructions per shot | `matching()` | PyMatching |
 |---|---|---|---|---|
-| 5 | 120 | 740 | 3.0 µs | 0.7 µs |
-| 9 | 720 | 6,200 | 28 µs | 5.0 µs |
-| 17 | 4,896 | 53,000 | 0.25 ms | 0.050 ms |
-| 25 | 15,600 | 184,000 | 0.97 ms | 0.26 ms |
+| 5 | 120 | 840 | 3.0 µs | 0.7 µs |
+| 9 | 720 | 7,000 | 28 µs | 5.0 µs |
+| 17 | 4,896 | 59,000 | 0.25 ms | 0.050 ms |
+| 25 | 15,600 | 204,000 | 0.97 ms | 0.26 ms |
 
 With more noise PyMatching is further ahead: for d = 17 and p = 0.005, where 230 detectors of one basis fire in a shot, `matching()` takes about
 15 times as long. Almost all of this time goes into the proposal, not into the proved program.
