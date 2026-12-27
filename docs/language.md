@@ -293,7 +293,7 @@ print(again == five)
 
 with `css=True`, `degree=4`, `d="≤ 12"` and `assume=["distance ≥ 12"]` for the other promises.
 
-A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `SurfaceRectangle(a, b)`, and for `StabilityPatch(a, b)`, which has no logical qubit, each size has a proof of its own.
+A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `SurfaceRectangle(a, b)`, `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `StabilityPatch(a, b)`, which has no logical qubit, each size has a proof of its own.
 
 ```python
 from scalerqec.logicalq import Surface

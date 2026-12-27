@@ -19,6 +19,7 @@ from scalerqec.logicalq import (
     Planar,
     PlanarRectangle,
     Surface,
+    SurfaceRectangle,
     Toric,
     ToricRectangle,
     _algebra,
@@ -249,7 +250,13 @@ def test_codes_and_programs_between_codes(folder):
 
 def test_the_library_is_what_lean_has_proved(folder):
     codes = [Surface(1), Surface(3), Surface(4), XZZX(2), XZZX(5), Iceberg(1), Iceberg(3)]
-    codes += [Toric(3), ToricRectangle(2, 3), Planar(3), PlanarRectangle(3, 4)]
+    codes += [
+        Toric(3),
+        ToricRectangle(2, 3),
+        Planar(3),
+        PlanarRectangle(3, 4),
+        SurfaceRectangle(2, 5),
+    ]
     texts = {c.name: c.proof.lean for c in [*LIBRARY.values(), *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}

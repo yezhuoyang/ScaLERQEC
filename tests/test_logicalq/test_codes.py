@@ -17,6 +17,7 @@ from scalerqec.logicalq import (
     Planar,
     PlanarRectangle,
     Surface,
+    SurfaceRectangle,
     Toric,
     ToricRectangle,
     Unproved,
@@ -494,11 +495,12 @@ def test_surface_is_the_code_of_the_circuits():
 @pytest.mark.parametrize(
     "family, own, old, k",
     [
+        (SurfaceRectangle, Surface, codes.surface_code, 1),
         (ToricRectangle, Toric, codes.toric_code, 2),
         (PlanarRectangle, Planar, codes.planar_code, 1),
     ],
 )
-def test_toric_and_planar_codes(family, own, old, k):
+def test_codes_with_rows_and_columns(family, own, old, k):
     """They have the checks of the old functions, in the same order, and the distance that they promise."""
     for a, b in itertools.product(range(1, 6), range(1, 6)):
         c, sheet = family(a, b), family(a, b).sheet
@@ -566,7 +568,7 @@ def test_operators_are_letters_or_positions():
 def test_the_library_says_how_each_family_is_proved():
     families = [c for c in LIBRARY.values() if isinstance(c, Code)]  # there are programs, too
     each = {c.title for c in families if not c.theorem}  # every size has a proof of its own
-    assert each == {"SurfaceRectangle", "StabilityPatch"} and len(families) > 8
+    assert each == {"StabilityPatch"} and len(families) > 8
     for family in (c for c in families if c.theorem):
         why = family.theorem.why
         assert why.endswith(".") and why in family.review
