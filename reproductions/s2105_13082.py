@@ -18,7 +18,7 @@ from pathlib import Path
 from compare import Choice, Item, Ours, Study
 from noises import noise_of
 
-from scalerqec import threshold
+from scalerqec import codes, threshold
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import ToricRound
 
@@ -88,6 +88,7 @@ study = Study(
     title="PyMatching: A Python package for decoding quantum codes with minimum-weight perfect matching",
     authors="O. Higgott",
     journal="ACM Trans. Quantum Comput. 3, 16 (2022)",
+    drawn=("The toric code for L = 5", lambda: codes.toric_code(5)),
     choices=[
         Choice(
             "With noisy syndromes, the last one is perfect, as in the example notebook of PyMatching 0.4.",

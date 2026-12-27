@@ -1,5 +1,6 @@
 """A page for every study without more work, and one for all of them."""
 
+import dataclasses
 import functools
 import json
 import re
@@ -223,7 +224,7 @@ def test_a_study_says_what_was_chosen(folder):
     study = study_of(folder, some, choices=ways, **more)
     text = " ".join(str(Paper(study)).split())
     for part in (
-        "The paper leaves 2 things open, see the end. The words hold for our choices. For 1 of them, nobody wrote down",
+        "The paper leaves 2 things open. The words hold for our choices. For 1 of them, nobody wrote down",
         "The paper leaves this open: - The coins are round. They could be square.",
         "before or after a look at its numbers: - They are thrown twice. We have no numbers for",
         "Two of them are bent.",
@@ -233,10 +234,16 @@ def test_a_study_says_what_was_chosen(folder):
         assert part in text
     assert study.said.startswith("The paper leaves this open: The coins are round. They could be")
     assert study.said.endswith("Two of them are bent. Nobody knows. They are old.")
+    assert [*Paper(study).alerts] == []  # nobody looked, and the errors are those of the paper
+    # what stands before the end of the line is always seen, and the rest behind a question mark
+    longer = dataclasses.replace(study, differs="Two of them are bent.\nThey were new.")
+    assert Paper(longer).to_dict()["differs"] == longer.differs
+    assert "Two of them are bent. They were new." in longer.said
     assert [x["looked"] for x in Paper(study).to_dict()["choices"]] == [False, None]
     after = study_of(folder, some, "2401.00001", choices=[ways[0]._replace(looked=True)])
     both = str(papers.Papers([Paper(study), Paper(after)]))
     assert "For 1 more, nobody wrote down when it was chosen." in " ".join(both.split())
+    assert [*Paper(after).alerts] == ["A choice was made after a look at these numbers."]
 
 
 def test_whole_numbers_and_lists():
@@ -484,6 +491,9 @@ def test_a_paper_has_a_picture(folder):
     picture = Paper(study_of(folder, [*some, (circuit, here, "Text", [None, None])])).picture
     assert picture["title"] == "A circuit: a circuit for d = 3"
     assert len(picture["qubits"]) == 17 and len(picture["links"]) == 24
+    ours = dict(drawn=("A smaller one", lambda: codes.surface_code(2)))
+    picture = Paper(study_of(folder, [(circuit, here, "Text", [None, None])], **ours)).picture
+    assert picture["title"] == "A smaller one" and len(picture["qubits"]) == 7
 
 
 def test_an_error_with_two_sides_becomes_an_interval():
@@ -516,6 +526,16 @@ def test_the_page_of_all_papers(many):
     assert [x["others"] for x in data["papers"]] == [2, 0, 0] and data["others"] == 2
     assert data["papers"][0]["words"] == {CONFIRMED: 13, REFUTED: 1}
     assert "further papers" not in page
+    assert [*data["alerts"]] == [
+        "3 curves and tables do not agree: 1 is shown here, 2 are only counted.",
+        "For 1 of the 3 papers, a choice was made after a look at the numbers.",
+        "1 of the 3 papers does not say what its errors are: we assumed it.",
+    ]
+    assert [*many.papers[0].alerts] == [
+        "2 other curves or tables of this paper do not agree, and are not here.",
+        "A choice was made after a look at these numbers.",
+        "The paper does not say what its errors are: we assumed it.",
+    ]
     # with all papers, those count that have no page, and the sum is what the report says
     every = papers.Papers(many.papers, all=True)
     assert every.others == 2 and every.further == (papers.OPEN - 2, papers.OPEN_PAPERS - 1)
@@ -561,7 +581,7 @@ def test_the_papers_can_be_searched(many, tmp_path):
   document.querySelectorAll("script").forEach((x) => x.remove());"""
     page = seen(many, 1280, tmp_path, SEND % find)
     assert re.findall(r'<a href="([^"]*)" class="paper"', page) == [f"{NAME}.html#all"]
-    assert "not here: 2 curves and tables that do not agree" in page
+    assert ">not here: 2<" in page and "1 of 2 agree" in page
 
 
 def test_the_command(monkeypatch, capsys, tmp_path):
@@ -573,6 +593,9 @@ def test_the_command(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(sys, "argv", ["papers.py", "2109.14609", "--show", "--save", str(tmp_path)])
     papers.main()
     assert (tmp_path / "2109.14609.html").exists() and len(opened) == 1
+    monkeypatch.setattr(sys, "argv", ["papers.py", "2109.14608"])
+    with pytest.raises(SystemExit, match="There is no paper 2109.14608 here. The papers are "):
+        papers.main()
 
 
 @pytest.mark.parametrize("paper", run.studies())
@@ -590,4 +613,7 @@ def test_every_study_has_a_page(paper):
         assert {x.outcome.word for x in one.rows} <= {CONFIRMED, OPEN}
     for group in {id(row.group): row.group for row in one.rows}.values():
         assert group.facts() and len(group.source()) > 50 and "object at 0x" not in group.head
+    # what everybody reads is short, and the rest is one click away
+    assert all(len(text) < 90 for text in one.alerts) and len([*one.alerts]) < 5
+    assert len(one.differs.split("\n")[0]) < 270
     assert one.to_json()

@@ -54,7 +54,7 @@ from .inputs import _doubtful, experiment
 from .logical import Program, cost
 from .pages import Shown, opened, version
 from .places import Fault, Places
-from .rare.estimate import Z95, Share, next_one, not_proved
+from .rare.estimate import Z95, Share, about_shots, next_one, not_proved
 from .rare.experiment import Experiment
 from .rare.failures import Sample, failing_shots, kept_shots
 from .rare.strata import TooLittleTime
@@ -288,7 +288,7 @@ class Report(Shown):
         some = "" if kept is None else f", and {100 * kept:.3g} % of the shots are kept"
         lines = [
             f"logical error rate {a.ler:.3g} [{a.low:.2g}, {a.high:.2g}]{some}",
-            *(f"* {finding}" for finding in (*self.findings, *not_proved([a]))),
+            *(f"* {said}" for said in (*self.findings, *about_shots(a), *not_proved([a]))),
             "",
         ]
         lines += [f"{'noise':{width}}  faults/shot  share  LER if halved  if doubled"]
@@ -494,7 +494,7 @@ class Diagnosis(Report):
 
     def to_dict(self) -> dict[str, Any]:
         """Everything as numbers, text, lists and dictionaries, ready for `json.dumps`.
-        docs/diagnosis.md says what is where.
+        docs/diagnosis_reference.md says what is where.
         """
         if self._saved is not None:
             return copy.deepcopy(self._saved)

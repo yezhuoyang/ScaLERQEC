@@ -54,6 +54,23 @@ def one_layer(L):
             )
 
 
+def faces(L):
+    """Two rounds on L x (L + 1) faces. Only for the picture: what is measured here needs no circuit."""
+    at = [(i, j) for i in range(L) for j in range(L + 1)]
+    qubit = lambda i, j: at.index((i % L, j % (L + 1)))
+    check, gates = range(len(at), 2 * len(at)), []
+    for gate, (y, x) in zip(("CZ", "CX", "CX", "CZ"), ((0, 0), (0, 1), (1, 0), (1, 1))):
+        pairs = (f"{a} {qubit(i + y, j + x)}" for a, (i, j) in zip(check, at))
+        gates += [f"{gate} {' '.join(pairs)}", "TICK"]
+    data, ancillas = (" ".join(map(str, some)) for some in (range(len(at)), check))
+    places = [f"QUBIT_COORDS({j}, {i}) {q}" for q, (i, j) in enumerate(at)]
+    places += [f"QUBIT_COORDS({j + 0.5}, {i + 0.5}) {a}" for a, (i, j) in zip(check, at)]
+    layer = [f"RX {ancillas}", "TICK", *gates, f"MX {ancillas}", "TICK"]
+    changes = [f"DETECTOR rec[{-k}] rec[{-k - len(at)}]" for k in range(1, len(at) + 1)]
+    changes += [changes[0].replace("DETECTOR", "OBSERVABLE_INCLUDE(0)")]
+    return stim.Circuit("\n".join([*places, f"R {data}", *layer, *layer, *changes]))
+
+
 def perfect_syndrome(L, p, bias):
     probabilities = independent(*paulis(p, bias))
     return error_model(
@@ -108,6 +125,10 @@ study = Study(
     authors="J. P. Bonilla Ataides, D. K. Tuckett, S. D. Bartlett, S. T. Flammia, B. J. Brown",
     journal="Nature Communications 12, 2172 (2021)",
     others=1,
+    drawn=(
+        "The code on 3 x 4 faces of a torus, with a check ZXXZ on each of them",
+        lambda: faces(3),
+    ),
     items=[
         Item(
             "L x (L + 1), bias 300",

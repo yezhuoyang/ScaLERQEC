@@ -10,8 +10,8 @@
   many distances and rates, about pseudothresholds, and about published numbers with their source and their error, which are confirmed, refuted or left open, too.
   For a program with the specification `(−1)^x ↦ (−1)^L`, a claim can say what it is for: `ℙ[L ≠ x] ≤ 1/100`, the result is not the bit that went in. The review says for which x it was measured.
   [docs/claims.md](docs/claims.md)
-- The published results that ScaLERQEC measures again have pages with plots: `python reproductions/papers.py --show` opens one over all papers, and one for each of them, with the published curves and our points, every
-  number with both errors, and what was run for it. They say what the errors in each paper are. Where a paper does not say what its error bars mean, they say what we assumed, and what would change.
+- The published results that ScaLERQEC measures again have pages with plots: `python reproductions/papers.py --show` opens one over all papers, and one for each of them. They begin with the answer and
+  its picture: how many curves agree, and how well. Then come the published curves with our points, every number with both errors, and what was run for it. They say what the errors in each paper are. Where a paper does not say what its error bars mean, they say what we assumed, and what would change.
 - LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes have a specification, too: ⟦n, k, d⟧, the logical operators, and promises about the checks. All of them
   are proved; rotated surface codes, XZZX, toric, planar and Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
@@ -88,7 +88,11 @@
 
 ### Changed
 
-- A shot for which a decoder has no answer counts as wrong in every method, and the result says how many there were.
+- `codes.bicycle_code` also reads polynomials as `bicycle` of `scalerqec.logicalq` does: `"x³ + x·y"` is the same as `"x^3 + xy"`.
+- The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first, with a quarter of the text. Every explanation is behind a question mark, and all
+  other numbers are in the part "Details" at the end. The files keep their format.
+- A shot for which a decoder has no answer counts as wrong in every method, and the result says how many there were. `sweep` and `threshold` say it for every point, `compare` for every design.
+  If `threshold` finds none, its result has the points that were measured in the search.
 - The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
 - `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.
 
@@ -109,6 +113,8 @@
 - arXiv:2403.18901 and arXiv:2406.18655: the circuits have the noise of the articles in every round now. 65 rows are counted again, and both papers are reproduced as before.
 - Pages with plots: an axis with a few whole numbers, such as distances 3, 5, 7 and 9, is labelled with these numbers, and no longer with 4, 6 and 8.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
+- Texts with `IF` and `WHILE`: `CX 1 a` has no meaning, because it would change the bit `a`. After a decision it was accepted since 1.4.0, and ran as `CX a 1`. The same was so for `CY`, and for `XCZ` and `YCZ` with the
+  bit in the first place. Such a line is refused now. Programs that have a meaning always had the right results.
 
 ## 1.4.2
 

@@ -98,8 +98,8 @@ def test_the_page_of_a_paper(paper):
     # what limits the words stands at the top
     assert lines[4] == "4 published numbers: 2 CONFIRMED (1 with *), 1 REFUTED, 1 OPEN"
     assert (
-        "The paper leaves 3 things open. 2 of them were chosen after a look at its numbers, see the end. The words hold for "
-        "these choices. The coins depend on both, the codes on 1 of them. * With another choice it would be REFUTED."
+        "The paper leaves 3 things open. 2 of them were chosen after a look at its numbers. The words hold for these choices. "
+        "The coins depend on both, the codes on 1 of them. * With another choice it would be REFUTED."
     ) in page
     assert "the other way is not measured yet" not in page
     assert "For 1 of the 4 numbers the published error is above 10 %" in page
@@ -152,7 +152,11 @@ def test_the_numbers_of_the_page(paper):
     assert (first["of"], first["at"]) == ("ℙ[fail]", {"p": 0.1})
     (average,) = data["averages"]
     assert (average["count"], average["rest"]["count"]) == (3, 2)
-    assert average["text"] == paper.together[0]
+    assert average["text"] == paper.together[0] and average["short"] == "REFUTED, 1 of 3"
+    assert data["alerts"] == [
+        "2 choices were made after a look at these numbers.",
+        "1 number is CONFIRMED only with our choice *.",
+    ]
     assert [x["measured"] for x in data["choices"]] == [None, True, None]
 
 
@@ -207,17 +211,34 @@ def test_a_row_opens_to_what_was_run(paper, tmp_path):
   press("CONFIRMED * 1");
   document.querySelectorAll("script").forEach((x) => x.remove());"""
     page = seen(paper, 1280, tmp_path, SEND % press)
-    page = re.sub(r"<[^>]*>", "|", page.split("Every number<")[1].split("What the paper leaves")[0])
+    page = re.sub(r"<[^>]*>", "|", page.split("Every number<")[1].split('id="details"')[0])
     for text in (
         "|coin(1/10)|",
         "computed, seed 0, 20",
         "the noise in the circuit. Faults",
         "def coin(p):",
-        "REFUTED with choice 2, see below",
+        "REFUTED with choice 2, see the details",
         "REFUTED: = 0.110",
     ):
         assert text in page
     assert "p = 1/10" in page and "p = 1/20|" not in page  # only those with the mark
+
+
+@needs_a_browser
+def test_one_look_is_enough(paper, tmp_path):
+    """The answer and its picture come first. All other texts wait for a click."""
+    paper.measure(90, seed=0, workers=1, only="Coin")
+    keep = """
+  document.querySelectorAll("header, section").forEach((x) => { x.dataset.words = x.innerText.split(/\\s+/).length; });
+  document.querySelectorAll("script").forEach((x) => x.remove());"""
+    page = seen(paper, 1280, tmp_path, SEND % keep)
+    seen_at_once = dict(re.findall(r'<section id="(\w+)" data-words="(\d+)"', page))
+    assert [*seen_at_once] == ["header", "together", "numbers", "details"]
+    assert int(seen_at_once["header"]) + int(seen_at_once["together"]) < 120
+    assert (
+        seen_at_once["details"] == "1" and "It could be of glass." in page.split('id="details"')[1]
+    )
+    assert page.count('class="alerts"') == 1
 
 
 def test_the_page_opens_in_the_browser(paper, monkeypatch):

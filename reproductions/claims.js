@@ -10,38 +10,45 @@ VIEWS.claims = (DATA, root) => {
   const kinds = [...new Set(rows.map((r) => r.what))].map((what) => { const own = rows.filter((r) => r.what === what); return { what, rows: own, groups: new Set(own.map((r) => r.group)).size }; }), state = { word: "all", open: new Set(), source: new Set() };
   const full = (r) => [r.group.name, r.name].filter(Boolean).join(", ");
 
+  const good = DATA.averages.filter((v) => v.word === "CONFIRMED").length, bad = DATA.averages.filter((v) => v.word === "REFUTED").length, whole = /curve/.test(DATA.wholes) ? "curves and tables" : "kinds of numbers";
+  const paragraph = (text) => h("p", { style: `margin-bottom:10px;max-width:110ch${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}` }, text.replace(/^- /, "• ").split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)));
+
+  /* The answer: how many curves agree, how well, and what nobody may overlook */
   function header() {
-    const refuted = rows.filter((r) => r.word === "REFUTED"), names = refuted.slice(0, 2).map((r) => `${full(r)}${r.marks[0] ? `: ${plain(r.marks[0].y)} times the published number` : ""}`);
-    const good = DATA.averages.filter((v) => v.word === "CONFIRMED").length;
-    return [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(`${DATA.paper}, measured again`, `${DATA.paper}.json`, () => draw()), h("h2", { style: "margin-top:14px", text: DATA.title }), h("div", { class: "facts", text: `${DATA.authors}, ${DATA.journal}` }),
-      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: `${/curve/.test(DATA.wholes) ? "Curves and tables" : "Kinds of numbers"} that are CONFIRMED, each as a whole` }), h("div", { class: "big", text: `${good} of ${DATA.averages.length}` }), h("div", { class: "soft", text: DATA.measured })),
-        h("div", { class: "tiles" }, tile([icon("CONFIRMED"), "Single numbers, CONFIRMED"], `${count("CONFIRMED")} of ${rows.length}`, "each alone, within the errors of both"),
-          tile([icon("REFUTED"), "REFUTED"], String(count("REFUTED")), names.length ? names.join("; ") + (refuted.length > 2 ? ", and more" : "") : "no number differs by more than both errors explain"),
-          tile([icon("OPEN"), "OPEN"], String(count("OPEN")), count("OPEN") ? "no contradiction: more shots are needed, or a smaller error in the paper" : "every number has its word"),
-          DATA.choices.some((c) => c.looked && c.measured !== null) ? tile([icon("CONFIRMED"), "CONFIRMED *"], String(marked), `would be REFUTED if we had chosen another way${DATA.choices.some((c) => c.looked && c.measured === false) ? "; not every other way is measured yet" : ""}`) : null)),
-      DATA.limits.length ? h("ul", { class: "card findings" }, DATA.limits.map((text) => h("li", { text }))) : null];
+    const far = Math.max(...DATA.averages.map((v) => Math.abs(v.ratio - 1)));
+    return [location.hash === "#all" ? h("p", { style: "margin-bottom:14px" }, h("a", { href: "index.html", style: "color:var(--one)", text: "← All papers" })) : null, heading(`${DATA.paper}, measured again`, `${DATA.paper}.json`, () => draw()),
+      h("h2", { style: "margin-top:12px;font-size:18px", text: DATA.title }), h("div", { class: "facts", text: `${by(DATA.authors)}, ${DATA.journal}` }),
+      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: `${capital(whole).slice(0, -1)} that agree` }), h("div", { class: "big", text: `${good} of ${DATA.averages.length}` })),
+        h("div", {}, h("div", { class: "headline" }, bad ? `${bad} of ${DATA.averages.length} ${bad === 1 ? "does" : "do"} not agree: REFUTED` : far < 5e-5 ? "Equal to the paper" : `On average within ${number(100 * far, 2)} % of the paper`),
+          h("div", { class: "soft" }, `${plural(rows.length, "number")}, each alone: ${WORDS.filter(count).map((w) => `${count(w)} ${w}`).join(", ")}`, why("The words", MEANING)))),
+      DATA.alerts.length ? h("ul", { class: "alerts" }, DATA.alerts.map((text) => h("li", { text }))) : null];
   }
 
-  /* All numbers of a kind together */
+  /* All numbers of a kind together, and what was simulated */
   function together() {
-    if (!DATA.averages.length) return null;
-    const list = DATA.averages.map((v) => { const mine = kinds.find((k) => k.what === v.what).rows; return { name: v.what, base: "the published number", word: v.word, note: v.says, middle: v.chance === null ? { y: v.ratio, low: v.ratio, high: v.ratio } : { ...v, y: v.ratio }, points: mine.flatMap((r) => r.marks.map((m) => ({ y: m.y, word: r.word, name: full(r) }))) }; });
-    const all = list.flatMap((x) => [x.middle.low, x.middle.high, ...x.points.map((p) => p.y)]);
-    return [h("h2", { text: "All numbers together" }), h("p", { class: "lead", text: "Ours divided by the published number. Small differences that all have the same sign are seen only here, so this is the sharper test. The word is for all numbers of a line together." }),
-      h("div", { class: "card" }, strips(list, axis(all, all), "Ours divided by the published number, for all numbers"), key([...strokes(WORDS.filter(count)).map(([mark, w], i) => [mark, i ? w : `one number, ${w}`]), ["var(--ink)", "the average, with its 95 % interval if the paper gives errors", true]].filter(Boolean)), h("div", { style: "margin-top:16px" }, [DATA.differs, ...DATA.together].filter(Boolean).map((text) => h("p", { style: "margin-top:8px;max-width:110ch", text }))))];
+    const list = DATA.averages.map((v) => { const mine = kinds.find((k) => k.what === v.what).rows; return { name: v.what, base: "the published number", word: v.word, note: v.short, says: v.text.slice(v.what.length + 2), middle: v.chance === null ? { y: v.ratio, low: v.ratio, high: v.ratio } : { ...v, y: v.ratio }, points: mine.flatMap((r) => r.marks.map((m) => ({ y: m.y, word: r.word, name: full(r) }))) }; });
+    const all = list.flatMap((x) => [x.middle.low, x.middle.high, ...x.points.map((p) => p.y)]), [first, ...rest] = DATA.differs.split("\n");
+    const known = h("p", {}, first, rest.length ? why("What is known about it", rest.join(" ")) : null), apart = DATA.picture && list.length > 6;  // then there is room below the circuit
+    const plot = list.length ? h("div", { class: "card" }, named("Ours / published", `One stroke for each number. The disc is the average of all numbers of a line, with its 95 % interval if the paper gives errors. The word is for the whole line.${DATA.averages.some((v) => v.word === "REFUTED") ? " REFUTED, 1 of 12: one of the 12 numbers is REFUTED alone. REFUTED together, 12: none is alone, but all of them differ by more than chance explains." : ""}`),
+      strips(list, axis(all, all), "Ours divided by the published number, for all numbers"), key([...strokes(WORDS.filter(count)), ["var(--ink)", "average", true]]), first && !apart ? h("div", { style: "margin-top:14px" }, known) : null) : null;
+    const code = DATA.picture ? h("div", { class: "card" }, named("The qubits", [`${DATA.picture.title}: ${parts_of(DATA.picture)}.`, DATA.told[0]].filter(Boolean).join(" ")), picture(DATA.picture, true)) : null;
+    return plot && code ? [h("style", { text: "@media(min-width:901px){.three{grid-template-rows:auto 1fr}.three>:first-child{grid-row:1/3}.three>:last-child{grid-area:1/2}}" }),
+      h("div", { class: `row where${first && apart ? " three" : ""}`, style: "align-items:start" }, plot, first && apart ? h("div", { class: "card" }, known) : null, code)] : plot || code;
   }
 
   /* The curves as a paper draws them, one chart for each program: a line joins the published numbers, the points are ours */
   function drawn(kind) {
-    const charts = [...new Set(kind.rows.map((r) => r.group))].map((group) => {
-      const own = kind.rows.filter((r) => r.group === group && r.published.value > 0 && r.marks.length === 1), values = (key) => [...new Set(own.map((r) => r.at[key]))], keys = own.length ? Object.keys(own[0].at).filter((key) => values(key).length > 1) : [];
-      const along = keys.includes("p") && values("p").length > 2 ? "p" : [...keys].sort((a, b) => values(b).length - values(a).length)[0], name = (r) => keys.filter((key) => key !== along).map((key) => `${key} = ${r.at[key]}`).join(", ");
-      if (!along || own.some((r) => keys.some((key) => typeof r.at[key] !== "number")) || values(along).length < 3) return null;
+    const chart = (own, title) => {
+      const values = (key) => [...new Set(own.map((r) => r.at[key]))], keys = own.length ? Object.keys(own[0].at).filter((key) => values(key).length > 1) : [], most = (some) => [...some].sort((a, b) => values(b).length - values(a).length)[0];
+      const along = keys.includes("p") && values("p").length > 2 ? "p" : most(keys.filter((key) => own.every((r) => typeof r.at[key] === "number"))), name = (r) => keys.filter((key) => key !== along).map((key) => `${key} = ${r.at[key]}`).join(", ");
+      if (!along || values(along).length < 3) return null;
       const names = [...new Set(own.map(name))], span = (list) => Math.max(...list) / Math.min(...list), some = names.map((one, i) => { const mine = own.filter((r) => name(r) === one).sort((a, b) => a.at[along] - b.at[along]); return { name: one || "ours", colour: ordered(i, names.length), curve: mine.map((r) => ({ x: r.at[along], y: r.published.value })), band: mine.map((r) => ({ x: r.at[along], low: r.published.low, high: r.published.high })), points: mine.map((r) => ({ x: r.at[along], y: r.cases[0].value, low: r.cases[0].low, high: r.cases[0].high })) }; });
-      if (some.length > 8 || some.every((one) => one.curve.length < 3)) return null;
-      return h("div", {}, group.name && kind.groups > 1 ? h("h3", { style: "font-weight:500", text: group.name }) : null, lines(some, { height: 260, xlog: span(values(along)) > 4, xname: along, yname: own[0].of, label: `${kind.what}: the published curves and our points` }));
-    }).filter(Boolean);
-    return charts.length ? [h("div", { style: `display:grid;gap:18px 26px;margin:12px 0 4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${{ 1: 520, 2: 440, 4: 440 }[charts.length] || 330}px),1fr));max-width:${charts.length > 1 ? "none" : "780px"}` }, charts), h("p", { class: "soft", style: "margin:4px 0 14px", text: "A line joins the published numbers. The band around it is what they allow: their error, and the difference that the claim names. The points are ours, with their 95 % intervals." })] : null;
+      if (some.every((one) => one.curve.length < 3)) return null;
+      if (some.length > 8) { const by = most(keys.filter((key) => key !== along)); return values(by).map((x) => chart(own.filter((r) => r.at[by] === x), [title, `${by} = ${x}`].filter(Boolean).join(", "))); }
+      return h("div", {}, title ? h("h3", { style: "font-weight:500", text: title }) : null, lines(some, { height: 230, ends: false, xlog: span(values(along)) > 4, xname: along, yname: own[0].of, label: `${kind.what}: the published curves and our points` }));
+    };
+    const charts = [...new Set(kind.rows.map((r) => r.group))].flatMap((group) => chart(kind.rows.filter((r) => r.group === group && r.published.value > 0 && r.marks.length === 1), kind.groups > 1 ? group.name : "")).filter(Boolean);
+    return charts.length > 1 ? h("div", { class: "several", style: "display:grid;gap:18px 26px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))" }, charts) : charts[0];
   }
 
   /* Rows of numbers, on the same axis for all rows of a kind. `cut` says where a row is open. */
@@ -85,7 +92,7 @@ VIEWS.claims = (DATA, root) => {
     const bars = [{ name: "in the paper", ...r.published, y: r.published.value, colour: "var(--soft)" }, ...r.cases.map((c) => ({ name: each ? `ours, ${c.numbers}` : "ScaLERQEC", ...c, y: c.value, colour: INK[r.word] })), ...measured.flatMap((x) => x.cases.map((c) => ({ name: `choice ${x.choice + 1}`, ...c, y: c.value, colour: INK[x.word] })))].filter((x) => x.y > 0);
     const button = h("button", { class: "plain", style: "margin-top:14px", "aria-expanded": String(seen), text: seen ? "Hide the source" : "Show the source", onclick: () => { seen ? state.source.delete(r.i) : state.source.add(r.i); draw("numbers"); } });
     return h("div", { style: "border-left:2px solid var(--one);margin:4px 0 14px;padding:10px 0 6px 16px" }, h("div", { class: "row where" },
-      h("div", {}, list([["The claim", r.claim], ["Its word", h("b", {}, icon(r.word), r.says)], r.more ? ["What it needs", r.more] : null, r.marked ? ["The mark *", `REFUTED with choice ${r.others.filter((x) => x.word === "REFUTED" && DATA.choices[x.choice].looked).map((x) => x.choice + 1).join(" and ")}, see below`] : null,
+      h("div", {}, list([["The claim", r.claim], ["Its word", h("b", {}, icon(r.word), r.says)], r.more ? ["What it needs", r.more] : null, r.marked ? ["The mark *", `REFUTED with choice ${r.others.filter((x) => x.word === "REFUTED" && DATA.choices[x.choice].looked).map((x) => x.choice + 1).join(" and ")}, see the details`] : null,
         ...measured.map((x) => [`Choice ${x.choice + 1}`, [icon(x.word), `${x.word}: ${x.cases.map((c) => c.text).join("; ")}`]]),
         ...r.cases.flatMap((c) => [[each ? `Program, ${c.numbers}` : "The program", h("span", { class: "quote", style: "color:var(--ink)", text: c.program })], ["Measured", run(c)]]), ...r.group.facts.slice(1), alike ? ["", h("span", { class: "soft", text: `The last ${r.group.facts.length - 1} lines are those for ${about.for}. For the other numbers of this test they are alike.` })] : null]), r.group.source ? button : null),
       h("div", { class: "stack" }, bars.length > 1 ? h("div", {}, h("h3", { text: measured.length ? "This number, also with the other choices" : "This number" }), dots(bars, 1.02)) : null, [...new Set(r.cases.map((c) => c.picture))].filter((x) => x !== null).map((x) => picture(DATA.pictures[x])))),
@@ -95,36 +102,36 @@ VIEWS.claims = (DATA, root) => {
   function numbers() {
     const words = WORDS.filter(count), options = { all: `All ${rows.length}`, ...Object.fromEntries(words.map((w) => [w, `${w} ${count(w)}`])), ...(marked ? { marked: `CONFIRMED * ${marked}` } : {}) }, fits = (r) => state.word === "all" || (state.word === "marked" ? r.marked : r.word === state.word);
     const cards = kinds.map((kind) => {
-      const list = kind.rows.filter(fits).map((r, i, all) => ({ ...r, head: !i || all[i - 1].group !== r.group })), out = [], sources = [...new Set(kind.rows.map((r) => r.source))];
-      if (!list.length) return null;
+      const list = kind.rows.filter(fits).map((r, i, all) => ({ ...r, head: !i || all[i - 1].group !== r.group })), out = [], sources = [...new Set(kind.rows.map((r) => r.source))], v = DATA.averages.find((x) => x.what === kind.what), plot = drawn(kind);
       let part = [], first = true;
       list.forEach((r, i) => { part.push(r); const last = i === list.length - 1; if (state.open.has(r.i) || last) { out.push(forest(kind, part, first, last)); part = []; first = false; } if (state.open.has(r.i)) out.push(inside(r)); });
-      return h("div", { class: "card" }, h("h3", { style: "padding-right:52px;font-weight:500" }, kind.what, h("span", { class: "soft", style: "font-weight:400", text: sources.length < 3 ? `   ${sources.join("; ")}`.replaceAll(" %", "\u00a0%") : "" })), DATA.dates[kind.what] ? h("p", { class: "soft", style: "margin:-6px 0 10px", text: `${DATA.dates[kind.what]}.` }) : null,
-        kind.rows.some((r) => r.group.written === "program") ? h("div", { class: "chips", style: "margin:-4px 0 10px" }, h("span", { class: "chip", title: DATA.written.program, text: "written with a specification" })) : null,
-        DATA.assumed[kind.what] ? h("p", { class: "soft", style: "margin:-4px 0 10px;max-width:110ch", text: `The errors in the paper: ${DATA.assumed[kind.what]}` }) : null, drawn(kind), out);
+      const help = [sources.length < 4 ? `${sources.join("; ")}.` : null, DATA.dates[kind.what] ? `${DATA.dates[kind.what]}.` : null, DATA.assumed[kind.what] ? `The errors in the paper: ${DATA.assumed[kind.what]}` : null, kind.rows.some((r) => r.group.written === "program") ? DATA.written.program : null].filter(Boolean).join(" ");
+      return h("div", { class: "card", hidden: !list.length, style: plot && plot.className === "several" ? "grid-column:1/-1" : null }, h("h2", {}, v ? icon(v.word) : null, kind.what, help ? why("Where it is from", help) : null), plot,
+        h("details", { open: !plot && kind.rows.length < 25, ontoggle: () => settle(root) }, h("summary", { text: list.length < kind.rows.length ? `${list.length} of ${plural(kind.rows.length, "number")}` : plural(kind.rows.length, "number") }), out));
     });
-    return [h("h2", { text: "Every number" }), h("p", { class: "lead", text: `${DATA.about} A row opens to its program, its decoder and how it was measured.`.trim() }),
-      h("div", { class: "bar" }, Object.keys(options).length > 2 ? choice("Which numbers", options, state.word, (x) => { state.word = x; draw("numbers"); }) : null, h("button", { class: "plain", text: "Close all rows", disabled: !state.open.size, onclick: () => { state.open.clear(); draw("numbers"); } })),
-      key([[s("rect", { x: 0, y: 2, width: 14, height: 10, rx: 2, fill: "var(--soft)", opacity: 0.25 }), "what the published number allows: its error, and the difference that the claim names"], ["var(--one)", "our 95 % interval"], ...words.map((w) => [sign(w), w])]), h("div", { class: "stack", style: "margin-top:14px" }, cards)];
+    const pick = (x) => { state.word = x; draw("numbers"); for (const one of root.querySelectorAll("#numbers .curves > .card > details")) one.open = x !== "all"; };
+    return [h("div", { class: "bar", style: "margin:28px 0 12px" }, named("Every number", `${DATA.about} A line joins the published numbers, and the band around it is what they allow: their error, and the difference that the claim names. The points are ours, with their 95 % intervals. A row of a list opens to its program, its decoder and how it was measured.`.trim()),
+      Object.keys(options).length > 2 ? choice("Which numbers", options, state.word, pick) : null, state.open.size ? h("button", { class: "plain", text: "Close all rows", onclick: () => { state.open.clear(); draw("numbers"); } }) : null),
+      h("style", { text: ".curves{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start}.curves>.card:has(>details[open]){grid-column:1/-1}.curves>[hidden]{display:none}" }), h("div", { class: "curves" }, cards)];
   }
 
   /* What the paper leaves open, and what the other way gives */
   function choices() {
-    if (!DATA.choices.length) return null;
     const points = (i) => kinds.map((kind) => ({ name: kind.what, base: "ours", points: kind.rows.flatMap((r) => r.others.filter((x) => x.choice === i).flatMap((x) => x.marks.map((m) => ({ y: m.y, word: x.word, name: full(r) })))) })).filter((x) => x.points.length).map((x) => ({ ...x, note: `${x.points.filter((p) => p.word === "REFUTED").length} of ${x.points.length} REFUTED` }));
-    const lists = DATA.choices.map((_, i) => points(i)), all = lists.flat().flatMap((x) => x.points.map((p) => p.y)), scale = axis(all, all);
-    return [h("h2", { text: "What the paper leaves open" }), h("p", { class: "lead", text: "What was chosen here, and what the other way gives. The plots show the number with the other way, divided by ours: a stroke is one number, a diamond one that would be REFUTED." }),
-      h("div", { class: "stack" }, DATA.choices.map((c, i) => h("div", { class: "card" }, h("div", { class: lists[i].length ? "row how" : null }, h("div", {}, h("h3", { text: `Choice ${i + 1}` }), h("p", { text: c.text }), h("p", { class: "soft", style: "margin-top:8px", text: `${c.looked ? "Chosen after a look at the published numbers" : c.looked === null ? "Nobody wrote down whether it was chosen before or after a look at the published numbers" : "Chosen before the look at the published numbers"}${c.about.length ? `. It matters for the ${c.about.join(" and the ")}` : ""}.` })), lists[i].length ? strips(lists[i], scale, `Choice ${i + 1}: the other way divided by ours`) : null))))];
+    const lists = DATA.choices.map((_, i) => points(i)), all = lists.flat().flatMap((x) => x.points.map((p) => p.y)), scale = axis(all, all), when = (c) => (c.looked ? "Chosen after a look at the published numbers" : c.looked === null ? "Nobody wrote down whether it was chosen before or after a look at the published numbers" : "Chosen before the look at the published numbers");
+    return DATA.choices.map((c, i) => h("div", { class: "card" }, named(`Choice ${i + 1}`, lists[i].length ? "The plot shows the number with the other way, divided by ours. A stroke is one number, a diamond one that would be REFUTED." : ""), h("p", { text: c.text }), h("p", { class: "soft", style: "margin:8px 0", text: `${when(c)}${c.about.length ? `. It matters for the ${c.about.join(" and the ")}` : ""}.` }), lists[i].length ? strips(lists[i], scale, `Choice ${i + 1}: the other way divided by ours`) : null));
   }
 
-  const words = () => h("div", {}, DATA.told.map((text) => h("p", { style: `margin-bottom:10px;max-width:110ch${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}` }, text.replace(/^- /, "• ").split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)))));
-  const told = () => (DATA.told.length || DATA.picture ? [h("h2", { text: "The circuits, the noise and the decoder" }), h("div", { class: "card" }, h("div", { class: DATA.told.length && DATA.picture ? "row where" : null }, DATA.told.length ? words() : null, DATA.picture ? picture(DATA.picture) : null))] : null);
-
-  const measured = () => [h("h2", { text: "How it was measured" }), h("div", { class: "card" }, [...DATA.errors, ...Object.entries(DATA.sources).map(([name, text]) => `${name}: ${text}`), ...DATA.notes].map((text) => h("p", { style: `margin-bottom:10px${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}`, text: text.replace(/^- /, "• ") })),
-    table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))])))];
+  function details() {
+    const card = (title, texts) => (texts.length ? h("div", { class: "card" }, h("h3", { text: title }), texts.map(paragraph)) : null), items = (texts) => texts.map((text) => `- ${text}`), from = Object.groupBy(Object.entries(DATA.sources), ([, text]) => text);
+    return more(h("style", { text: ".texts{columns:340px;column-gap:16px;margin-top:12px}.texts>.card{break-inside:avoid;margin-bottom:16px}" }), h("div", { class: "texts" }, card("The circuits, the noise and the decoder", DATA.told), card("In words", [DATA.differs.replaceAll("\n", " "), ...items(DATA.limits), ...items(DATA.together)].filter(Boolean)), choices(),
+      card("How it was measured", [...DATA.errors, ...Object.entries(from).map(([text, some]) => `${some.length > 3 ? `${some[0][0]}, and ${some.length - 1} others` : some.map(([name]) => name).join("; ")}: ${text}`), ...DATA.notes])),
+      h("div", { class: "card" }, table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))]))));
+  }
 
   document.title = `${DATA.paper}: ${DATA.wholes}`;
-  const draw = parts(root, { header, together, numbers, choices, told, measured });
+  root.classList.add("stacked");
+  const draw = parts(root, { header, together, numbers, details });
   draw();
   return draw;
 };

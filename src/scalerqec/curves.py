@@ -57,7 +57,7 @@ from .inputs import _anyway, _doubtful, _read, _specified, _trial, _with_noise
 from .logical import Program
 from .pages import Shown, opened, version
 from .postselection import OBSERVABLE, Discard, listed
-from .rare.estimate import Z95, Estimate, not_proved
+from .rare.estimate import Z95, Estimate, about_shots, in_short, not_proved, worst
 from .rare.experiment import Experiment
 from .specified import Specified
 
@@ -83,6 +83,9 @@ class Point:
     # makes a difference. None if nobody noted it, as in the files of older versions. If the decoder
     # was not proved then, "unproved" says so.
     origin: dict[str, str] | None = field(default=None, compare=False, repr=False)
+    # For how many shots the decoder had no answer or broke a promise, such as "no answer for 632 of
+    # the 1,744 shots". Empty if there are none.
+    doubts: list[str] = field(default_factory=list, compare=False, repr=False)
 
     @property
     def error(self) -> float:
@@ -274,10 +277,13 @@ class Curves(Shown):
 
     @property
     def warnings(self) -> tuple[str, ...]:
-        """That the decoder is not proved. They are the last of the `findings`."""
-        said = (
+        """What is the matter with the decoder, in short: it had no answer for some shots, or it is not
+        proved. They are the last of the `findings`.
+        """
+        said = worst((w, f"at size {x.size:g}, p = {x.p:g}") for x in self.points for w in x.doubts)
+        said += [
             origin["unproved"] for x in self.points if (origin := x.origin or {}).get("unproved")
-        )
+        ]
         return tuple(dict.fromkeys(said))
 
     def trend(self, p: float) -> Trend:
@@ -351,13 +357,14 @@ class Curves(Shown):
         return (*said, *self.warnings)
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text. docs/diagnosis.md says what is where."""
+        """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
         return {
             "format": FORMATS[0],
             "version": version(),
             "unit": self.unit,
             "target": self.target,
             "findings": [*self.findings],
+            "warnings": [*self.warnings],
             "points": [asdict(x) for x in self.points],
             "trends": [{**asdict(t), "factor": t.factor, "error": t.error} for t in self.trends],
             "threshold": self._threshold(),
@@ -416,7 +423,7 @@ class Curves(Shown):
             seen = f"{x.failures} / {x.shots}" if x.failures is not None else x.method
             rows.append(
                 f"{x.size:>6g} {x.p:>10.4g} {x.ler:>10.3g} {f'{x.low:.3g} to {x.high:.3g}':>23} "
-                f"{seen:>21}"
+                f"{seen:>21}{''.join(f'  {w}' for w in x.doubts)}"
             )
         return "\n".join([self._head(), *rows] if self._head() else rows)
 
@@ -691,7 +698,8 @@ class Plan:
         kept = None if kept is None else float(kept)
         origin = {**case.origin, "unproved": " ".join(not_proved([a]))}
         origin = {k: x for k, x in origin.items() if x}
-        return Point(float(size), p, shots, failures, ler, low, high, a.method, kept, origin)
+        said = [in_short(w) for w in about_shots(a)]
+        return Point(float(size), p, shots, failures, ler, low, high, a.method, kept, origin, said)
 
     def kept(self, file: str | os.PathLike[str] | None) -> list[Point]:
         """The points of an earlier run, if they belong to this family."""

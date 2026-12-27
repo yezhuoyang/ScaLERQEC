@@ -130,6 +130,7 @@ qstabir_noise_and_schemes
 :caption: Understand and improve
 
 diagnosis
+diagnosis_reference
 notebook_agent
 agents
 ```

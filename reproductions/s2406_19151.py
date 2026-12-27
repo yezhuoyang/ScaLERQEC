@@ -15,6 +15,7 @@ from compare import Choice, Item, Study
 from noises import noise_of
 from s2308_07915 import SeparateBpOsd
 
+from scalerqec import codes
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.library import bicycle
 from scalerqec.logicalq.rounds import direct_round
@@ -91,6 +92,10 @@ study = Study(
     title="Multivariate bicycle codes",
     authors="L. Voss, S. J. Xian, T. Haug, K. Bharti",
     journal="Phys. Rev. A 111 (2025)",
+    drawn=(
+        "The code ⟦30, 4, 5⟧ with checks of weight 5",
+        lambda: codes.bicycle_code(*CODES["[[30,4,5]] w5"]),
+    ),
     others=2,
     choices=[
         Choice(

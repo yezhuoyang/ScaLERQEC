@@ -23,6 +23,7 @@ from noises import noise_of
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import block_array, eye_array, kron
 
+from scalerqec import codes
 from scalerqec.logicalq import Trial, code
 from scalerqec.logicalq.rounds import direct_round
 
@@ -84,6 +85,18 @@ def matrices(d):
     words = [w.z for w in (*sheet.checks, *sheet.Z) if w.z]
     rows = np.array([[w >> q & 1 for q in range(sheet.n)] for w in words])
     return rows[:-1], rows[-1]
+
+
+def drawing(d):
+    """The code with places for its qubits: a square is two pairs one above the other, and the pairs of the next rows are between them."""
+    faces, data = matrices(d)[0], []
+    for r in range((d + 1) // 2):
+        for row in range(2 if r < d // 2 else 1):
+            data += [(4 * j - 2 * r + i, -4 * r - 2 * row) for j in range(r + 1) for i in (-1, 1)]
+    data = np.array(data[: faces.shape[1]], float)
+    middles = faces @ data / faces.sum(1, keepdims=True)
+    places = np.vstack([data, middles - (0.6, 0), middles + (0.6, 0)])
+    return codes.CheckMatrices(faces, faces, positions=places)
 
 
 class LookupTable:
@@ -155,6 +168,10 @@ study = Study(
     title="Fault-tolerant quantum computing with color codes",
     authors="A. J. Landahl, J. T. Anderson, P. R. Rice",
     journal="arXiv:1108.5738 (2011)",
+    drawn=(
+        "The code for d = 7, on squares and octagons",
+        lambda: drawing(7),
+    ),
     others=1,
     items=[
         Item(

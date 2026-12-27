@@ -971,14 +971,17 @@ def _first_odd(numbers: csr_array) -> tuple[int, int] | None:
     return min(zip(row.tolist(), column.tolist()), default=None)
 
 
+PLAIN = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-", " ·*")
+
+
 def _terms(polynomial: str, l: int, m: int) -> list[tuple[int, int]]:
-    """The powers of x modulo l and of y modulo m in every term, such as x^3, y or 1."""
+    """The powers of x modulo l and of y modulo m in every term, such as x^3, x³, x·y or 1."""
     if not isinstance(polynomial, str):
         raise ValueError(
             f"write a and b as polynomials such as 'x^3 + y + y^2', not {polynomial!r}"
         )
     terms = []
-    for term in polynomial.replace(" ", "").split("+"):
+    for term in polynomial.translate(PLAIN).split("+"):
         if not re.fullmatch(r"1|([xy](\^?-?\d+)?)+", term):
             raise ValueError(
                 f"cannot read the term {term!r} of {polynomial!r}: "

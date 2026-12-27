@@ -214,6 +214,7 @@ study = Study(
     title="Cleaner magic states with hook injection",
     authors="C. Gidney",
     journal="arXiv (2023)",
+    drawn=("The injection at d = 5", lambda: hook("+", "measured", 5, 2, 5, 0.001)[0]),
     items=[
         Item(
             "Error rate of an injected state",
