@@ -6,14 +6,24 @@ import json
 import re
 import subprocess
 from dataclasses import asdict
+from types import SimpleNamespace
 
 import pytest
 
 from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, shown
-from scalerqec.language.checked import Checked
+from scalerqec.language.checked import Checked, brief
 from scalerqec.language.lean import Installation, fingerprint
 from scalerqec.language.reader import Reader, Signs
-from scalerqec.language.shown import PALETTE, PAPER, ansi, page, pieces, spans
+from scalerqec.language.shown import (
+    PALETTE,
+    PAPER,
+    Shown,
+    ansi,
+    page,
+    pieces,
+    spans,
+    with_comment,
+)
 from scalerqec.language.source import here
 
 # Reading
@@ -112,6 +122,30 @@ def test_colors_only_for_people(monkeypatch):
     assert "\x1b[" in str(text)
 
 
+class Long(Shown):
+    """Something with the whole interface of `Written`."""
+
+    spec, text = Text("def A ⊨ X(a) ↦ X(a)"), "def A ⊨ X(a) ↦ X(a) ≔\n  skip"
+    brief = property(brief)
+
+    def __init__(self, proof):
+        self.proof = proof
+
+
+def test_the_text_is_printed_and_the_name_shows_what_is_important(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    long = Long(SimpleNamespace(status="✓ proved"))
+    assert str(long) == f"{long}" == long.text
+    first, status, more = repr(long).split("\n")
+    assert (first, status) == (long.spec, "✓ proved") and more.startswith("-- print(")
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR")
+    assert "✓ proved" in repr(long) and "\x1b[" in repr(long) and "\x1b[" in str(long)
+    seen = long._repr_html_()
+    assert "✓ proved" in seen and "skip" not in seen
+    assert with_comment("a", "b\nc") == "a\n-- b\n-- c"
+
+
 def luminance(color):
     parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
     parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
@@ -197,6 +231,20 @@ def test_a_lean_that_cannot_run_refuses_nothing(library, monkeypatch, text):
     says(monkeypatch, GOOD)
     assert Claim(library).status == "✓ proved, checked by Lean 4.29.1"
     assert claim.check().startswith("✓")
+
+
+def test_a_review_says_what_the_status_says(library, monkeypatch):
+    """Also if there are promises without a proof: then the others are still proved."""
+    says(monkeypatch, "Proof.lean:9:2: error: decide failed", 1)
+    refused = Claim(library)
+    assert refused.known.startswith("NOT PROVED: Lean refuses the proof")
+    assert refused.known in refused.status
+    says(monkeypatch, GOOD)
+    proved = Claim(library)
+    assert proved.known == "proved" and proved.status.startswith("✓ proved")
+    monkeypatch.setattr(Claim, "gap", "nobody has a proof of `lightest`")
+    assert proved.known == "proved" and proved.missing == Claim.gap
+    assert Claim(library).status == f"✗ NOT PROVED: {Claim.gap}"
 
 
 def test_a_refusal_is_one_and_is_not_kept(library, monkeypatch):

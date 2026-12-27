@@ -11,7 +11,7 @@ from typing import Any, Protocol, TypeVar
 
 from .expressions import Typed
 from .lean import ABSENT, Answer, Library
-from .shown import Shown, Text, listed
+from .shown import Shown, Text, listed, with_comment
 from .source import NOWHERE, Place, PythonPlace
 
 Own = TypeVar("Own", bound="Numbered")
@@ -55,6 +55,12 @@ class Written(Protocol):
 
     def compile(self, *, unproved: bool = False) -> Any:
         """What can be used. Without a proof this raises `Unproved`, except with ``unproved=True``."""
+
+
+def brief(x: Written) -> str:
+    """What `Shown.brief` is for all of them: the specification, whether it is proved, and where the rest is."""
+    more = "print(…) shows the whole program, .review says it in words, .proof has the proof"
+    return with_comment(f"{x.spec}\n{x.proof.status}", more)
 
 
 class Numbered(Shown, ABC):
@@ -140,8 +146,11 @@ class Checked(Shown, ABC):
     @property
     def missing(self) -> str:
         """Why the specification is not proved, or ""."""
-        if self.gap:
-            return self.gap
+        return self.gap or self._refused
+
+    @property
+    def _refused(self) -> str:
+        """Why Lean has not accepted this text, or ""."""
         if self.answer is None:
             why = self.library.look()
             why = why if isinstance(why, str) else ABSENT
@@ -160,6 +169,13 @@ class Checked(Shown, ABC):
         sign = "✓" if self.answer and self.answer.here else "○"
         note = f". ⚠ ASSUMED{self._why}: {listed(self.assumed)}" if self.assumed else ""
         return Text(f"{sign} {self._how()}{note}")
+
+    @property
+    def known(self) -> str:
+        """How a promise is known that this text is about, in the words of `status`. A review that goes through
+        the promises one by one says this, so it never says "proved" where the status does not.
+        """
+        return f"NOT PROVED: {self._refused}" if self._refused else f"proved{self._numbers}"
 
     @property
     def assumed(self) -> tuple[str, ...]:
@@ -182,4 +198,4 @@ class Checked(Shown, ABC):
         return f"proof{self._numbers} recorded ({how}, {self.answer.day}), not checked here"
 
 
-__all__ = ["Checked", "Numbered", "Unproved", "Written", "listed"]
+__all__ = ["Checked", "Numbered", "Unproved", "Written", "brief", "listed"]
