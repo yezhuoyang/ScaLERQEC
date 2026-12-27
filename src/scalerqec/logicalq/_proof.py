@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 
 from . import _algebra as algebra
 from . import _compiled
+from . import _many as many
 from ._algebra import ANY, Assertion, Is, Not, Sum, Word
 from ._certain import certain
 from ._meaning import (
@@ -433,11 +434,17 @@ def _words(name: str, row: Iterable[tuple[str, Word]], n: int) -> str:
     return f"def {name} : List (Word {n}) := " + (f"[\n  {rows}]" if rows else "[]")
 
 
-def _together(
-    made: Meaning, checks: Sequence[str], flows: Sequence[str], every: bool = False
-) -> list[str]:
-    """The theorem about the program, from the proofs of its parts. With `every` for every number k."""
-    n, products, before = len(made.qubits), list[int](), 0
+def _wanted(made: Meaning) -> list[str]:
+    return [
+        "",
+        "/-- Checks of the blocks at the end. All others are products of these. -/",
+        _words("wanted", made.wanted, len(made.qubits)),
+    ]
+
+
+def _products(made: Meaning) -> list[int]:
+    """Every check of the blocks at the end as a product of those in `made.wanted`."""
+    products, before = list[int](), 0
     for block in (v for v in made.outputs.values() if isinstance(v, Block)):
         code = block.code
         some = iter(code.products)
@@ -446,6 +453,14 @@ def _together(
             for i in range(len(code.checks))
         ]
         before += len(code.free)
+    return products
+
+
+def _together(
+    made: Meaning, checks: Sequence[str], flows: Sequence[str], every: bool = False
+) -> list[str]:
+    """The theorem about the program, from the proofs of its parts. With `every` for every number k."""
+    products = _products(made)
     parts = [members(proofs) for proofs in (checks, flows)]
     own = "(by decide +kernel)"
     given, applied, first, last = "", "program", own, own
@@ -453,9 +468,7 @@ def _together(
         given, applied, first = " (k : ℕ)", "(program k)", "(List.nil_sublist _)"
         last = "(by decide +kernel : checks (program 0).outputs = _)"
     return [
-        "",
-        "/-- Checks of the blocks at the end. All others are products of these. -/",
-        _words("wanted", made.wanted, n),
+        *_wanted(made),
         "",
         "/-- **The program meets its specification.** -/",
         f"theorem meets{given} : {applied}.Meets spec :=",
@@ -479,17 +492,21 @@ def lean(
 ) -> str:
     """The file that Lean checks: the program, its specification, and a theorem for each flow and each check of the result."""
     n = len(made.qubits)
+    every, together = [*checks, *derivations], None
+    if len(commands(made.rows)) * len(every) >= many.MANY_STEPS and not some:
+        together = many.together(made, [d.before for d in every], [d.after for d in every])
     results = _compiled.names(made)
     circuit_lines = str(_compiled.compiled("", made, "").program).splitlines()
     out = [
-        "import LogicalQ.Block",
+        "import LogicalQ.Many" if together else "import LogicalQ.Block",
         "import LogicalQ.Text",
         "namespace LogicalQ.Checked",
         "open Circuit",
+        *(["open scoped LogicalQ.Many"] if together else []),
         f"/-! {title} -/",
         *codes(made),
         "",
-        f"def circuit : Circuit {n} :=\n  {circuit(made.rows, 0, n)}",
+        *many.pieces("circuit", f"Circuit {n}", circuit(made.rows, 0, n), ";;"),
         "",
         "-- This circuit is the one that people get.",
         f"#guard circuit.reads [{', '.join(f'({i}, {quoted(name)})' for i, name in results.items())}] [",
@@ -499,6 +516,8 @@ def lean(
         "/-- Checks of the blocks at the beginning. All others are products of these. -/",
         _words("given", made.given, n),
     ]
+    if together:
+        return "\n".join([*out, *_wanted(made), *many.proof(made, together, _products(made))])
 
     def on(d: Derivation, proof: str) -> str:
         """`proof` is right for what the first line needs, and that is `before` times some checks."""

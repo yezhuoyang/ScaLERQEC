@@ -11,7 +11,7 @@ RULES = Library(
     "LogicalQ",
     (
         *("Kernel", "Circuit", "Derivation", "Gates", "Spec", "Term", "Text", "Code", "Numbers"),
-        *("Certificate", "Block", "Loop", "Branch", "Tables", "TableProof"),
+        *("Certificate", "Block", "Many", "Loop", "Branch", "Tables", "TableProof"),
         *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
         *("library/Hypergraph", "library/Toric", "library/Planar"),
     ),

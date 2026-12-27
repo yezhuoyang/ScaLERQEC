@@ -24,6 +24,7 @@ from scalerqec.logicalq import (
     _branch,
     _code,
     _distance,
+    _many,
     _proof,
     _statement,
     bicycle,
@@ -36,7 +37,7 @@ from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
 
-from . import test_algebra, test_codes, test_matrices
+from . import test_algebra, test_codes, test_many, test_matrices
 from .examples import FAULT, RIGHT, TELEPORT, TRY
 from .reference import Random
 
@@ -60,7 +61,7 @@ def check(texts, folder, most=30):
 
 
 def checked(texts, folder):
-    modules = ("Text", "Loop", "Block", "Certificate", "Branch", "TableProof")
+    modules = ("Text", "Loop", "Many", "Certificate", "Branch", "TableProof")
     modules += ("library.Surface", "library.Iceberg", "library.Toric", "library.Planar")
     modules += ("library.Hypergraph",)
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
@@ -537,6 +538,37 @@ def test_results_that_are_certain(folder):
     spoilt["another sign"] = restated(q, first, *others)
     row = re.search(r"certain : List \(ℕ × Bool\) := \[(\(\w+, \w+\)), ", text)[1]
     spoilt["one fact less"] = text.replace(f"[{row}, ", "[")
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_many_lines_together(folder, monkeypatch):
+    monkeypatch.setattr(_many, "MANY_STEPS", 0)
+    rng, texts, spoilt = random.Random(2), {}, {}
+    changes = [
+        (r"(?<=lines : )(.*?\n(?:.*\n)*?.*)⟨(\d), 0x", lambda m: f"{m[1]}⟨{int(m[2]) ^ 2}, 0x"),
+        (r"⟩, 0x0⟩", "⟩, 0x1⟩"),
+        (r"\.one \.S ", lambda m: ".one .S_DAG "),
+        (r"\.two \.CX (\d) (\d)", lambda m: f".two .CX {m[2]} {m[1]}"),
+        (r"⟨(true|false), false, ", lambda m: f"⟨{m[1]}, true, "),
+        (r"def line1 : (.*)\(\.on", r"def line1 : \1(.neg <| .on"),
+        (r" ;>\n  \.step \(\.meas .*", ""),
+    ]
+    while (k := len(texts)) < 24:
+        p = program(test_many.with_flows(rng, rng.randint(5, 40), 5, 70 if k < 2 else 4))
+        text = test_many.proof_text(p)
+        if "Many.program" not in text:  # a line needs that some shots are discarded
+            continue
+        texts[f"program {k}"] = text
+        for i, (old, new) in enumerate(changes):
+            other = re.sub(old, new, text, count=1)
+            if other != text and rng.random() < 0.4:
+                spoilt[f"program {k}, {i}"] = other
+    assert len(spoilt) > 20, len(spoilt)
+    texts["round"] = text = test_many.proof_text(program(test_many.rounds(3)))
+    spoilt["another qubit"] = text.replace("two .CX 10 4", "two .CX 10 5", 1)
+    spoilt["not a check"] = re.sub(r"used : List ℕ := \[0x1", "used : List ℕ := [0x2", text)
+    spoilt["a wrong start"] = re.sub(r"last : (.*)\[some 0", r"last : \1[some 1", text)
+    assert "Many" in text and text not in list(spoilt.values())
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 

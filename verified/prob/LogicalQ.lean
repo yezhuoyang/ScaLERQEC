@@ -22,6 +22,7 @@ import LogicalQ.Text
 | `Tables` | checks that are given by matrices: what each sign means. **To be read** |
 | `TableProof`, `Numbers` | the same matrices, computed quickly |
 | `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that are certain |
+| `Many` | up to 64 lines of a specification go through a circuit together: for programs with many qubits and checks |
 | `library` | codes with their proofs |
 | `Audit` | the axioms of the theorems |
 -/

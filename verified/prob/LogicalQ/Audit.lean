@@ -4,6 +4,7 @@ import LogicalQ.Complete
 import LogicalQ.Certificate
 import LogicalQ.Example
 import LogicalQ.Loop
+import LogicalQ.Many
 import LogicalQ.Matrices
 import LogicalQ.TableProof
 import LogicalQ.library.Hypergraph
@@ -34,5 +35,6 @@ namespace LogicalQ
 #audit Sheet.C_values Table.C_one Table.C_shift Table.C_transposed Table.C_plus Table.C_beside Table.C_kron Table.C_times Table.C_none Table.C_power
 #audit Sheet.commute_iff Sheet.count_iff Sheet.logical_iff Sheet.lower_iff Sheet.upper_iff Sheet.not_lower
 #audit Sheet.weight_iff Sheet.degree_iff Sheet.css_iff
+#audit Many.meets Many.program
 #audit Term.word_right Term.plain_right Program.meets Meets.every Meets.on Meets.whole On.free On.certain
 end LogicalQ
