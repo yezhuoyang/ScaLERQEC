@@ -146,6 +146,38 @@ theorem value_back (s : Record) : ∀ k, k < s.length → value (2 ^ (s.length -
       simp only [value, List.length_cons, e, List.getD_cons_succ, ih k (by omega),
         Nat.testBit_two_pow_of_ne (show s.length - 1 - k ≠ s.length by omega), Bool.false_and, Bool.false_xor]
 
+/-- The same condition for later, when there are more results.  It is about the first `N` of them. -/
+def Cond.early (N : ℕ) : Cond → Cond
+  | sum m => sum (m % 2 ^ N)
+  | back k => sum (if k < N then 2 ^ (N - 1 - k) else 0)
+  | not e => not (e.early N)
+  | and e f => and (e.early N) (f.early N)
+  | or e f => or (e.early N) (f.early N)
+  | xor e f => xor (e.early N) (f.early N)
+
+theorem value_early {m : ℕ} {s : Record} (h : m < 2 ^ s.length) (u : Record) : value m (u ++ s) = value m s := by
+  induction u with
+  | nil => rfl
+  | cons r u ih =>
+    have : m.testBit (u ++ s).length = false := Nat.testBit_lt_two_pow (h.trans_le (Nat.pow_le_pow_right two_pos (by simp)))
+    simp only [List.cons_append, value, ih, this, Bool.false_and, Bool.false_xor]
+theorem Cond.early_right (u : Record) {s : Record} (e : Cond) : (e.early s.length).at (u ++ s) = e.at s := by
+  induction e with
+  | sum m => simp only [early, Cond.at]; rw [value_early (Nat.mod_lt _ (by positivity)), value_low m le_rfl]
+  | back k =>
+    simp only [early, Cond.at]; split_ifs with h
+    · rw [value_early (Nat.pow_lt_pow_right (by omega) (by omega)), value_back s k h]
+    · rw [value_zero, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+  | _ => simp_all [early, Cond.at]
+
+/-- A run only adds results. -/
+theorem run_more {p : Prog n} {s t : Record} {K} (r : Run p s t K) : ∃ u, t = u ++ s := by
+  induction r with
+  | skip | rot => exact ⟨[], rfl⟩
+  | meas v => exact ⟨[v], rfl⟩
+  | seq _ _ h k => obtain ⟨u, rfl⟩ := h; obtain ⟨v, rfl⟩ := k; exact ⟨v ++ u, by simp⟩
+  | yes _ _ h | no _ _ h => exact h
+
 /-! ## Assertions -/
 namespace Assertion
 
@@ -238,6 +270,19 @@ theorem at_branch (e : Cond) {N : ℕ} {s : Record} (l : s.length = N) : ∀ a b
   | and e f h k => intro a b; simp only [branch, h, k, Cond.at]; by_cases x : e.at s <;> by_cases y : f.at s <;> simp [x, y]
   | or e f h k => intro a b; simp only [branch, h, k, Cond.at]; by_cases x : e.at s <;> by_cases y : f.at s <;> simp [x, y]
   | xor e f h k => intro a b; simp only [branch, h, k, Cond.at]; by_cases x : e.at s <;> by_cases y : f.at s <;> simp [x, y]
+
+/-- `w`, but only where the condition holds.  It is about the first `N` results. -/
+def only (N : ℕ) (e : Cond) (w : Assertion n) : Assertion n := branch 0 (e.early N) w any
+theorem at_only (e : Cond) {N : ℕ} {s : Record} (l : s.length = N) (h : e.at s = true) (u : Record) (w : Assertion n) :
+    (only N e w).at (u ++ s) = w.at (u ++ s) := by
+  have sums : ∀ (e : Cond) (t : Record) (a b : Assertion n), (branch 0 (e.early N) a b).at t = if (e.early N).at t then a.at t else b.at t := by
+    intro e t
+    induction e with
+    | sum m | back k => exact fun a b => at_split _ a b t
+    | not e h => intro a b; simp only [Cond.early, branch, h, Cond.at]; by_cases x : (e.early N).at t <;> simp [x]
+    | and e f h k | or e f h k | xor e f h k =>
+      intro a b; simp only [Cond.early, branch, h, k, Cond.at]; by_cases x : (e.early N).at t <;> by_cases y : (f.early N).at t <;> simp [x, y]
+  subst l; rw [only, sums, Cond.early_right, h, if_pos rfl]
 
 /-- `f` on every operator. -/
 def map (f : Word n → Option (Word n)) : Assertion n → Assertion n
@@ -478,7 +523,8 @@ def pull : Circuit n → ℕ → Assertion n → Assertion n
   | rot p, _, w => w.map (rotated p)
   | meas p, N, w => if p.good then Assertion.join p (w.last N false) (w.last N true) else .fail
   | seq c d, N, w => c.pull N (d.pull (N + c.size) w)
-  | ite e c d, N, w => branch N e (c.pull N (unpad (N + c.size) (d.size - c.size) w)) (d.pull N (unpad (N + d.size) (c.size - d.size) w))
+  | ite e c d, N, w => branch N e (c.pull N (unpad (N + c.size) (d.size - c.size) (only N e w)))
+      (d.pull N (unpad (N + d.size) (c.size - d.size) (only N (.not e) w)))
 
 /-! ### All of this is right, because the rules of the kernel are -/
 
@@ -562,6 +608,11 @@ theorem padded {c : Circuit n} {k N : ℕ} {w : Assertion n} {x : Want n} {s t K
   · exact .inl (zero_mul _)
   · rw [one_mul, ← e]; exact hc r
 
+/-- The same, if `w` has to hold only where the condition holds, and it does. -/
+theorem taken {p : Prog n} {N : ℕ} {e : Cond} {w : Assertion n} {x : Want n} {s t K} (h : s.length = N) (y : e.at s = true) (r : Run p s t K)
+    (k : Right x ((only N e w).at t) K) : Right x (w.at t) K := by
+  obtain ⟨u, rfl⟩ := run_more r; rwa [at_only e h y] at k
+
 theorem pull_right (c : Circuit n) : ∀ {N w s t K}, s.length = N → Run c.prog s t K → Right ((c.pull N w).at s) (w.at t) K := by
   induction c with
   | skip =>
@@ -585,8 +636,8 @@ theorem pull_right (c : Circuit n) : ∀ {N w s t K}, s.length = N → Run c.pro
   | ite e c d hc hd =>
     intro N w s t K h r; rw [pull, at_branch _ h]
     cases r with
-    | yes x r => rw [if_pos x]; exact padded h (hc h) r
-    | no x r => rw [if_neg (by simp [x])]; exact padded h (hd h) r
+    | yes x r => rw [if_pos x]; exact taken h x r (padded h (hc h) r)
+    | no x r => rw [if_neg (by simp [x])]; exact taken h (e := .not e) (by simp [Cond.at, x]) r (padded h (hd h) r)
 end Circuit
 
 /-! ## Derivations -/
@@ -635,7 +686,7 @@ def first (B : Assertion n) : Derivation n → Assertion n
   | line A _ _ => A
   | cases A _ _ _ _ => A
 
-/-- Is every line right, if the derivation starts with `N` results and ends with `{ B }`? -/
+/-- Is every line right, if the derivation starts with `N` results and ends with `{ B }`?  A branch has to be right only where it is taken. -/
 def ok : Derivation n → ℕ → Assertion n → Bool
   | done, _, _ => true
   | line A c next, N, B => step N A c (next.first B) && next.ok (N + c.size) B
@@ -643,8 +694,8 @@ def ok : Derivation n → ℕ → Assertion n → Bool
     let y := yes.circuit.size
     let z := no.circuit.size
     let after := next.first B
-    let u := Circuit.unpad (N + y) (z - y) after
-    let v := Circuit.unpad (N + z) (y - z) after
+    let u := Circuit.unpad (N + y) (z - y) (.only N e after)
+    let v := Circuit.unpad (N + z) (y - z) (.only N (.not e) after)
     A.both (fun a b => a = b) (.branch N e (yes.first u) (no.first v)) && yes.ok N u && no.ok N v && next.ok (N + max y z) B
 
 theorem right (d : Derivation n) : ∀ {N B}, d.ok N B = true → ∀ {s t K}, s.length = N → Run d.circuit.prog s t K →
@@ -664,8 +715,8 @@ theorem right (d : Derivation n) : ∀ {N B}, d.ok N B = true → ∀ {s t K}, s
     refine .of_both h.1.1.1 ?_
     rw [Assertion.at_branch _ e]
     cases r with
-    | yes x r => rw [if_pos x]; exact Circuit.padded e (fun r => hy h.1.1.2 e r) r
-    | no x r => rw [if_neg (by simp [x])]; exact Circuit.padded e (fun r => hn h.1.2 e r) r
+    | yes x r => rw [if_pos x]; exact Circuit.taken e x r (Circuit.padded e (fun r => hy h.1.1.2 e r) r)
+    | no x r => rw [if_neg (by simp [x])]; exact Circuit.taken e (e := .not c) (by simp [Cond.at, x]) r (Circuit.padded e (fun r => hn h.1.2 e r) r)
 
 /-- **If every line is right, the circuit meets the specification.** -/
 theorem meets (d : Derivation n) (A : Word n) (B : Assertion n) (start : d.first B = .is A 0) (clear : B.definite = true)

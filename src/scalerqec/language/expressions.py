@@ -128,6 +128,8 @@ LEVEL = {
     "≠": 4,
     "≤": 4,
     "≥": 4,
+    "∈": 4,
+    "∉": 4,
     "+": 5,
     "−": 5,
     "·": 6,
@@ -137,6 +139,7 @@ LEVEL = {
 }
 APART = (2, 4)
 """Different signs of these levels do not stand next to each other without parentheses."""
+SETS = ("∈", "∉")
 
 
 def _in(part: Expression, level: int) -> str:
@@ -189,6 +192,8 @@ class Expressions(Reader):
 
     points = False
     """Whether numbers can have a point, as in 0.001."""
+    sets = False
+    """Whether ``q ∈ S`` can be an expression."""
 
     def parameters(self) -> tuple[Typed, ...]:
         """``(d : ℕ, p : ℝ) (a b : 𝒬)``, or nothing."""
@@ -261,6 +266,8 @@ class Expressions(Reader):
         ):
             left = Binary("·", (left, self.expression(8)), place=place)  # 2m is 2·m
         while (sign := self.now.text) in LEVEL and LEVEL[sign] >= level:
+            if sign in SETS and not self.sets:
+                break
             there, own = self.now.place, LEVEL[sign]
             self.at += 1
             right = self.expression(own + 1)
@@ -292,7 +299,7 @@ class Expressions(Reader):
             return inside
         if self.now.kind == "number":
             digits = self.kind("number", "")
-            if len(digits) > 18:
+            if len(digits.split(".")[0]) > 18:
                 raise LanguageError("this number is too large", place)
             if "." in digits and not self.points:
                 raise LanguageError("only whole numbers can stand here", place)

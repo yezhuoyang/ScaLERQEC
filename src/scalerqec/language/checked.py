@@ -12,7 +12,7 @@ from typing import Any, Protocol, TypeVar
 from .expressions import Typed
 from .lean import ABSENT, Answer, Library
 from .shown import Shown, Text, listed, with_comment
-from .source import NOWHERE, Place, PythonPlace
+from .source import NOWHERE, LanguageError, Place, PythonPlace
 
 Own = TypeVar("Own", bound="Numbered")
 
@@ -59,7 +59,7 @@ class Written(Protocol):
 
 def brief(x: Written) -> str:
     """What `Shown.brief` is for all of them: the specification, whether it is proved, and where the rest is."""
-    more = "print(…) shows the whole program, .review says it in words, .proof has the proof"
+    more = "print(…) shows the whole text, .review says it in words, .proof has the proof"
     return with_comment(f"{x.spec}\n{x.proof.status}", more)
 
 
@@ -72,6 +72,22 @@ class Numbered(Shown, ABC):
 
     @abstractmethod
     def _with(self: Own, numbers: dict[str, Any]) -> Own: ...
+
+    @property
+    def brief(self) -> str:
+        """The specification, and whether it is proved. For an unfinished text, all of it."""
+        try:
+            return brief(self)  # type: ignore[arg-type]  # everything with numbers is `Written`
+        except LanguageError:
+            return self.text
+
+    @property
+    def _status(self) -> str:
+        """The status of the proof, also if the text is not finished or has a mistake."""
+        try:
+            return str(self.proof.status.text)  # type: ignore[attr-defined]
+        except LanguageError as error:
+            return f"✗ NOT PROVED: {error}"
 
     def _number(self, name: str, value: Any) -> Any:
         """The value of a parameter, if it can have this value. Here: one of the type ℕ."""
@@ -134,6 +150,13 @@ class Checked(Shown, ABC):
         self._answer = self._answer or self.library.ask(self.lean, self.theorems)
         return self._answer
 
+    @property
+    def recorded(self) -> bool:
+        """Whether there is a record that Lean has accepted the proof. Lean is not started for this answer."""
+        return (
+            bool(self._answer and self._answer.good) or self.library.record(self.lean) is not None
+        )
+
     def check(self) -> Text:
         """Asks Lean now, and does not read the record of an earlier answer. Without Lean, nothing changes.
 
@@ -159,7 +182,19 @@ class Checked(Shown, ABC):
             )
         if not self.answer.ran:
             return f"Lean could not check the proof: {self.answer.text}"
-        return "" if self.answer.good else f"Lean refuses the proof: {self.answer.text}"
+        if not self.answer.good:
+            return f"Lean refuses the proof: {self.answer.text}"
+        return f"the second checker, in Python, refuses the proof: {self.again}" * bool(self.again)
+
+    @property
+    def again(self) -> str | None:
+        """Why the second checker refuses the text for Lean, or "". None if this text has no second checker."""
+        return None
+
+    @property
+    def long(self) -> tuple[str, ...]:
+        """The promises that the second checker leaves out, because this would take too long."""
+        return ()
 
     @property
     def status(self) -> Text:
@@ -195,7 +230,13 @@ class Checked(Shown, ABC):
         how = f"Lean {self.answer.lean.lstrip('v')}"
         if self.answer.here:
             return f"proved{self._numbers}, checked by {how}"
-        return f"proof{self._numbers} recorded ({how}, {self.answer.day}), not checked here"
+        if self.again is None:
+            return f"proof{self._numbers} recorded ({how}, {self.answer.day}), not checked here"
+        every = f"every line but {listed(self.long)}" if self.long else "every line"
+        return (
+            f"proof{self._numbers} checked by {how} (recorded {self.answer.day}), and {every} checked "
+            "again here by Python"
+        )
 
 
 __all__ = ["Checked", "Numbered", "Unproved", "Written", "brief", "listed"]

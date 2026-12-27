@@ -182,7 +182,7 @@ class Counterexample:
 
 
 def search(
-    made: Meaning, before: Word, after: Assertion, names: tuple[str, str]
+    made: Meaning, before: Word, after: Assertion, names: tuple[str, str] = ("", "")
 ) -> Counterexample | int:
     """A course in which ``before ↦ after`` is not true. If there is none, how many there are, or 0 if some were not tried.
 

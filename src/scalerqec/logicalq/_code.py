@@ -371,13 +371,17 @@ class Code(Numbered):
         if not isinstance(tree, CodeDef):
             if self.missing:
                 return with_comment(self.spec.text, "a Python function gives the checks")
-            tree = self._written()
+            try:
+                tree = self._written()
+            except LanguageError:
+                claims = behind(self.name, self.name, self.claimed.parts)
+                return with_comment(claims, self._status)
         if self.missing and not self.theorem:
             return with_comment(
                 str(tree), f"to be proved, it needs a value for {listed(self.missing)}"
             )
         numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items() if tree.parameters)
-        return with_comment(str(tree), numbers + self.proof.status.text)
+        return with_comment(str(tree), numbers + self._status)
 
     def _written(self) -> CodeDef:
         """The tree, if a Python function gives the operators: with the values of the parameters."""

@@ -150,17 +150,6 @@ theorem commute_iff (s : c.sized = true) : c.code.Commute ↔ c.commutes = true 
   exact ⟨each fun i l => by have := h.1 ⟨i, ls ▸ l⟩; rwa [at_S l, Word.pauli_good] at this,
     each fun i l => each fun j l' => by have := h.2 ⟨i, ls ▸ l⟩ ⟨j, ls ▸ l'⟩; rwa [at_S l, at_S l', Word.pauli_comm] at this⟩
 
-theorem twice_add (a b : ZMod 2) : twice (a + b) = twice a + twice b := by revert a b; decide
-theorem _root_.LogicalQ.Pauli.one_mul (p : Pauli n) : Pauli.one.mul p = p := by ext <;> simp [Pauli.mul, Pauli.one, twice]
-theorem _root_.LogicalQ.Pauli.mul_one (p : Pauli n) : p.mul .one = p := by ext <;> simp [Pauli.mul, Pauli.one, twice]
-theorem _root_.LogicalQ.Pauli.mul_assoc (p q r : Pauli n) : (p.mul q).mul r = p.mul (q.mul r) := by
-  simp only [Pauli.mul, Pauli.mk.injEq, add_dotProduct, dotProduct_add, twice_add, add_assoc, and_true]; ring
-theorem _root_.LogicalQ.Pauli.mul_comm_of {p q : Pauli n} (h : p.comm q = true) : p.mul q = q.mul p := by
-  simp only [Pauli.comm, decide_eq_true_eq] at h
-  simp only [Pauli.mul, h, add_comm p.a, add_comm p.x, add_comm p.z]
-theorem one_mul' (p : Word n) : Word.one.mul p = p := Word.inj (by rw [Word.pauli_mul, Word.pauli_one, Pauli.one_mul])
-theorem mul_one' (p : Word n) : p.mul .one = p := Word.inj (by rw [Word.pauli_mul, Word.pauli_one, Pauli.mul_one])
-theorem mul_assoc' (p q r : Word n) : (p.mul q).mul r = p.mul (q.mul r) := Word.inj (by simp only [Word.pauli_mul, Pauli.mul_assoc])
 theorem swap_of {p q : Word n} (h : p.comm q = true) : p.mul q = q.mul p := Word.inj (by
   rw [Word.pauli_mul, Word.pauli_mul]; exact Pauli.mul_comm_of (by rw [Word.pauli_comm]; exact h))
 
@@ -176,7 +165,7 @@ theorem span_more : ∀ {l : List (Word n)}, (∀ p ∈ l, p.good = true) → (�
     cases a.testBit 0
     · rfl
     · have : s.mul s = .one := by simpa [Word.good] using g s List.mem_cons_self
-      simp only [Bool.not_true, Bool.false_eq_true, if_false, if_true]; rw [← mul_assoc', this, one_mul']
+      simp only [Bool.not_true, Bool.false_eq_true, if_false, if_true]; rw [← Word.mul_assoc, this, Word.one_mul]
   | s :: l, g, c, i + 1, h, a => by
     have h' : i < l.length := by simpa using h
     obtain ⟨b, e⟩ := span_more (fun p m => g p (List.mem_cons_of_mem s m)) (fun p m q m' => c p (List.mem_cons_of_mem s m) q (List.mem_cons_of_mem s m')) i h' (a / 2)
@@ -185,7 +174,7 @@ theorem span_more : ∀ {l : List (Word n)}, (∀ p ∈ l, p.good = true) → (�
     have low : (2 * b + a % 2).testBit 0 = a.testBit 0 := by simp [Nat.testBit_zero]
     simp only [List.getElem_cons_succ, Word.span, half, low]
     split
-    · rw [← mul_assoc', swap_of (c _ (List.mem_cons_of_mem s (List.getElem_mem h')) s List.mem_cons_self), mul_assoc', e]
+    · rw [← Word.mul_assoc, swap_of (c _ (List.mem_cons_of_mem s (List.getElem_mem h')) s List.mem_cons_self), Word.mul_assoc, e]
     · exact e
 
 /-- C-count is complete. -/
@@ -228,7 +217,7 @@ theorem count_iff (s : c.sized = true) (o : c.code.Commute) : c.code.Count ↔ �
 theorem logical_iff (s : c.sized = true) : c.code.Logical ↔ c.pairs = true := by
   refine ⟨fun ⟨good, checks, h⟩ => ?_, C_logical⟩
   obtain ⟨ls, lx, lz⟩ := parts_of s
-  simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+  simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, together_iff]
   have both : ∀ {P : Word n → Prop}, (∀ i (h : i < c.X.length), P c.X[i]) → (∀ i (h : i < c.Z.length), P c.Z[i]) → ∀ p ∈ c.logical, P p := fun a b p m =>
     (List.mem_append.1 m).elim (each a p) (each b p)
   refine ⟨⟨⟨⟨⟨⟨lx, lz⟩, both (fun i l => ?_) fun i l => ?_⟩, each fun i l => both (fun j l' => ?_) fun j l' => ?_⟩, each fun i l => each fun j l' => ?_⟩,

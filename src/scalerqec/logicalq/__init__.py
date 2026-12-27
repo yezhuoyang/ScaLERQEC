@@ -60,6 +60,21 @@ every block that it returns, it is proved that the checks are 1 again.
 ``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
 of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
 
+A noise model is a list of rules. The first rule that fits an operation counts.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import noise
+
+    model = noise('''
+        noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
+          gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p) after ;
+          reset ↦ flip(p) after ; measure ↦ flip(p) before ; idle ↦ depolarize(p)
+    ''')
+    noisy = model(p=0.001).apply(circuit)
+
+`Noise` builds the same in Python.
+
 Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
 ←, ``Qubit`` for 𝒬.
 """
@@ -69,7 +84,8 @@ from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
 from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
-from ._program import Program, Proof, code, program
+from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
+from ._program import Program, Proof, code, noise, program
 from .library import (
     XZZX,
     Iceberg,
@@ -89,10 +105,12 @@ __all__ = [
     "Compiled",
     "Iceberg",
     "Letters",
+    "Noise",
     "Planar",
     "PlanarRectangle",
     "Program",
     "Proof",
+    "Rate",
     "S",
     "Surface",
     "Toric",
@@ -107,6 +125,12 @@ __all__ = [
     "Zbar",
     "bicycle",
     "code",
+    "depolarize",
+    "depolarize2",
+    "flip",
+    "noise",
+    "pauli",
     "product",
     "program",
+    "uniform",
 ]

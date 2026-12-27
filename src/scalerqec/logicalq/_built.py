@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import fields, replace
+from operator import methodcaller
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..language.expressions import (
@@ -18,7 +19,8 @@ from ..language.expressions import (
     Typed,
     Unary,
 )
-from ..language.source import LanguageError, Node, Place, here
+from ..language.reader import part as part_of
+from ..language.source import LanguageError, Node, here, placed
 from ._meaning import COMPARED, GATES, is_code, types
 from ._syntax import (
     Bind,
@@ -42,16 +44,6 @@ if TYPE_CHECKING:
     from ._program import Program
 
 T = TypeVar("T")
-
-
-def placed(part: T, place: Place) -> T:
-    """The same part of a tree at another place."""
-    if isinstance(part, tuple):
-        return tuple(placed(inner, place) for inner in part)  # type: ignore[return-value]
-    if not isinstance(part, Node):
-        return part
-    inside = {f.name: placed(getattr(part, f.name), place) for f in fields(part)}
-    return replace(part, **{**inside, "place": place})
 
 
 class Value:
@@ -191,15 +183,8 @@ def _value(of: Any) -> Value:
 
 
 def read(text: str, part: str, what: str) -> Any:
-    """A part of a text in Python, by the method of the parser with this name. A mistake is at the line of Python."""
-    place = here()
-    try:
-        reader = _Reader(text)
-        found = getattr(reader, part)()
-        reader.end(what)
-    except LanguageError as error:
-        raise LanguageError(f"{error.reason} (in '{text}')", place) from None
-    return placed(found, place)
+    """A part of a text in Python, by the method of the parser with this name."""
+    return part_of(_Reader, text, methodcaller(part), what)
 
 
 def _owner(values: Iterable[Value]) -> Program | None:

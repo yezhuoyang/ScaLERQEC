@@ -67,7 +67,7 @@ def condition(e: Condition, first: int | None) -> str:
     if isinstance(e, Sum):
         assert first is not None
         bits = [f"(.back {first - 1 - i})" for i in range(e.of.bit_length()) if e.of >> i & 1]
-        text = bits[-1] if bits else "(.sum 0)"
+        text = bits[-1] if bits else "(.sum 0b0)"
         for b in reversed(bits[:-1]):
             text = f"(.xor {b} {text})"
         return text
@@ -117,6 +117,12 @@ def circuit(rows: Sequence[Row], first: int, n: int) -> str:
             parts.append(f".ite {condition(row.condition, first)} ({yes}) ({no})")
         first += size(commands([row]))
     return " ;;\n  ".join([*parts, ".skip"])
+
+
+def column(texts: Iterable[str]) -> str:
+    """A list with one thing in each line."""
+    rows = ",\n  ".join(texts)
+    return f"[\n  {rows}]" if rows else "[]"
 
 
 def members(proofs: Sequence[str]) -> str:
@@ -323,7 +329,6 @@ def statement(made: Meaning, flows: Sequence[Flow], every: bool = False) -> list
         first, last = trees[0].term(before), trees[1].term(after)
         out.append(f"def line{k} : Term × Term := ({first}, {last})")
     lines = ", ".join(f"line{k}" for k in range(1, len(rows) + 1))
-    texts = ",\n  ".join(quoted(str(Flow(*row))) for row in rows)
     named = ", ".join(f"({i}, {quoted(name)})" for i, name in results.items())
     some = "(program 0)" if every else "program"
     out += [
@@ -331,6 +336,6 @@ def statement(made: Meaning, flows: Sequence[Flow], every: bool = False) -> list
         "",
         "-- Lean prints them. These are the names that people get, and the specification that they read.",
         f"#guard {some}.names [{named}] {_named(made.inputs, got.inputs)} {_named(made.outputs, {**got.qubits, **got.bits})}",
-        f"#guard {some}.says spec = [\n  {texts}]",
+        f"#guard {some}.says spec = {column(quoted(str(Flow(*row))) for row in rows)}",
     ]
     return out

@@ -201,6 +201,56 @@ def branch(condition: Condition, yes: Assertion, no: Assertion) -> Assertion:
     return branch(left, branch(right, no, yes), branch(right, yes, no))
 
 
+def only(condition: Condition, after: Assertion) -> Assertion:
+    """`after` where the condition holds. For other results nothing has to hold."""
+    return branch(condition, after, ANY)
+
+
+def taken(condition: Condition, after: Assertion, strict: bool) -> Assertion:
+    """What a branch has to give, so that `after` holds after it. It is taken only if the condition holds.
+
+    If the condition says the values of some sums, they are used to make `after` shorter. If not, `after` has to hold for
+    all results, except if the answer is `strict`.
+    """
+    found = _values(condition)
+    if found is None:
+        return only(condition, after) if strict else after
+    used: list[tuple[int, bool]] = []
+    for of, value in found:
+        for other, own in used:  # what is known already
+            if of >> (other.bit_length() - 1) & 1:
+                of, value = of ^ other, value ^ own
+        if of:
+            used.append((of, value))
+            after = known(after, of, value)
+        elif value:  # both cannot be true, so nobody comes here
+            return ANY
+    return after
+
+
+def _values(condition: Condition, value: bool = True) -> list[tuple[int, bool]] | None:
+    """The values of sums that say the same as this condition, if there are some."""
+    if isinstance(condition, Sum):
+        return [(condition.of, value)]
+    if isinstance(condition, Not):
+        return _values(condition.of, not value)
+    if condition.sign != ("∧" if value else "∨"):
+        return None
+    left, right = _values(condition.left, value), _values(condition.right, value)
+    return None if left is None or right is None else left + right
+
+
+When: TypeAlias = tuple[tuple[int, bool], ...]
+"""Some sums of results, each with its value. The first one was added last."""
+
+
+def within(after: Assertion, when: When) -> Assertion:
+    """`after` where all of these sums have their values."""
+    for of, value in when:
+        after = only(Sum(of) if value else Not(Sum(of)), after)
+    return after
+
+
 # Commands
 
 
@@ -294,6 +344,10 @@ class Group:
         self._basis.append((row.bit_length() - 1, row, used | 1 << len(self.words)))
         self.words.append(word)
         return None
+
+    def copy(self) -> Group:
+        """The same group. What is added to one of them is not added to the other."""
+        return Group(self.n, self.words)
 
     def _reduced(self, word: Word) -> tuple[int, int]:
         row, used = word.x | word.z << self.n, 0

@@ -159,9 +159,9 @@ def test_every_error_on_one_qubit_is_corrected():
         holds(one(q=q, p=p), 3)
     # two errors are too many, and a wrong table is no correction
     two = ONE.replace("b, s ←", "X(a[6]) ; b, s ←")
-    assert "the specification has" in program(CORRECT + two)(q=2, p=1).proof.gap
+    assert "Z̄(a) becomes −Z̄(b)" in program(CORRECT + two)(q=2, p=1).proof.gap
     wrong = program(CORRECT.replace("X(a[v − 1])", "X(a[v % 7])") + ONE)
-    assert "the other sign is certain" in wrong(q=2, p=1).proof.gap
+    assert "all others 0: S[3](b) is −1" in wrong(q=2, p=1).proof.gap
 
 
 def test_two_surface_codes_are_joined():

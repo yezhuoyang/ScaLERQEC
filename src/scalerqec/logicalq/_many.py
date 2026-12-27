@@ -90,7 +90,7 @@ def plan(rows: Sequence[Row], n: int) -> str:
 
 
 def together(
-    made: Meaning, before: Sequence[Word], after: Sequence[Assertion]
+    made: Meaning, lines: Iterable[tuple[Word, Assertion]]
 ) -> list[tuple[Word, int, Is]] | None:
     """What each line needs before the circuit, by which checks of the input it differs from what is written, and what it is
     after the circuit. None, if the lines cannot go through the circuit together.
@@ -101,7 +101,7 @@ def together(
         return None
     body = [c for row in made.rows for c in (row.commands if isinstance(row, Line) else ())]
     found, end, tools = [], size(body), Tools(made.words)
-    for wanted, last in zip(before, after):
+    for wanted, last in lines:
         first = backwards(body, 0, last, tools)
         if not isinstance(last, Is) or not isinstance(first, Is) or first.sign:
             return None

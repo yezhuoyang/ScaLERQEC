@@ -323,7 +323,6 @@ class Branches:
     d: int
     x: Kind
     z: Kind | tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...], Move]
-    rule: ClassVar[str] = "C-branch"
     module: ClassVar[str] = "LogicalQ.Branch"
 
     def lean(self) -> tuple[list[str], str]:

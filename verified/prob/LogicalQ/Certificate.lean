@@ -339,8 +339,7 @@ def counts (E : List (Word n)) (P : List ℕ) : Bool :=
   decide (k ≤ n) && c.S.length == n - k && E.length == n - k && dual c.S E && c.T == P.map (.span c.S)
 /-- X̄ and Z̄ are the operators of `k` qubits. -/
 def pairs : Bool :=
-  c.X.length == k && c.Z.length == k && c.logical.all Word.good && c.S.all (fun s => c.logical.all s.comm) &&
-  c.X.all (fun p => c.X.all p.comm) && c.Z.all (fun p => c.Z.all p.comm) && dual c.X c.Z
+  c.X.length == k && c.Z.length == k && c.logical.all Word.good && together c.S c.logical && together c.X c.X && together c.Z c.Z && dual c.X c.Z
 
 def xs : List ℕ := c.rows.map (·.x.toNat)
 def zs : List ℕ := c.rows.map (·.z.toNat)
@@ -547,7 +546,7 @@ theorem C_count (E : List (Word n)) (P : List ℕ) (h : c.counts E P = true) : c
 
 /-- C-logical: X̄ and Z̄ commute with the checks, and only X̄ and Z̄ of the same number anticommute. -/
 theorem C_logical (h : c.pairs = true) : c.code.Logical := by
-  simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+  simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, together_iff] at h
   obtain ⟨⟨⟨⟨⟨⟨lx, lz⟩, good⟩, checks⟩, xx⟩, zz⟩, pair⟩ := h
   have x : ∀ {p}, p ∈ c.X → p ∈ c.logical := fun m => List.mem_append_left _ m
   have z : ∀ {p}, p ∈ c.Z → p ∈ c.logical := fun m => List.mem_append_right _ m

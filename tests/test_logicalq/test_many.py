@@ -5,9 +5,15 @@ import re
 
 import pytest
 
-from scalerqec.logicalq import _many, _proof, program
+from scalerqec.language.forms import Unread
+from scalerqec.logicalq import _many, _proof, _proof_text, _view, program
 from scalerqec.logicalq._algebra import Is, Word
+from scalerqec.logicalq._check import Refused, check
 from scalerqec.logicalq._meaning import GATES, PAIRS, Tools, backwards, commands
+
+from . import test_codes
+from .changes import changes, harmless
+from .examples import RIGHT
 
 SIZE = 6
 """The qubits of a random program"""
@@ -155,8 +161,8 @@ def test_together_or_one_by_one_is_the_same():
         p = program(with_flows(rng, 25, 4, 5, discards=False))
         found = [d for (d,) in p.proof.derivations]
         made = p.cases[0]
-        ends = [d.before for d in found], [d.after for d in found]
-        assert _many.together(made, *ends) == [(d.start(made), d.used, d.after) for d in found]
+        ends = [(d.before, d.after) for d in found]
+        assert _many.together(made, ends) == [(d.start(made), d.used, d.after) for d in found]
 
 
 def test_what_cannot_go_together():
@@ -170,4 +176,65 @@ def test_what_cannot_go_together():
         p = program(text.format(flow, inner))
         (d,) = p.proof.derivations[0]
         assert not d.wrong
-        assert bool(_many.together(p.cases[0], [d.before], [d.after])) == right
+        assert bool(_many.together(p.cases[0], [(d.before, d.after)])) == right
+
+
+def shared(text, monkeypatch):
+    """The program, and the text for Lean in which its lines go together. None, if they cannot."""
+    p = program(text)
+    monkeypatch.setattr(_many, "MANY_STEPS", 0)
+    if p.missing or not p.definition.flows or "Many.program" not in p.proof._written:
+        return p, None
+    return p, _proof_text.read(p.proof._written)
+
+
+EVERY = {**RIGHT, **test_codes.RIGHT, "a round": rounds(3)}
+
+
+def test_some_examples_go_together(monkeypatch):
+    found = [name for name, text in EVERY.items() if shared(text, monkeypatch)[1]]
+    assert len(found) > 10, found
+
+
+@pytest.mark.parametrize("name", EVERY)
+def test_the_second_checker_reads_them_together(name, monkeypatch):
+    p, right = shared(EVERY[name], monkeypatch)
+    if not right:
+        return
+    assert p.proof.again == "" and right.plan == right.circuit
+    every = len(p.definition.flows) + len(p.cases[0].wanted)
+    text = str(p.proof.text)
+    assert text.count("∴") == every and f"{{ {p.name} }}" not in text
+    form = _proof_text.shared(len(p.cases[0].qubits))
+    some = [(where, bad) for where, bad in changes(right) if not harmless(where)]
+    for where, bad in random.Random(name).sample(some, min(len(some), 60)):
+        try:
+            spoilt = form.write(bad)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue  # there is no such text
+        with pytest.raises((Unread, Refused)):
+            found = _proof_text.read(spoilt)
+            _view.compare(found, check(found), p.cases, p.flows)
+            print(where)
+
+
+def test_the_steps_of_one_line():
+    """They are not in the text for Lean, but they are checked, and they prove what the text says."""
+    p = program(rounds(5))
+    text = str(p.proof.line(2))
+    assert text.splitlines()[0].strip() == "S[0](a) ↦ (−1)^s[0]"
+    assert text.rstrip().endswith("∴  { S[0](a) } Round { (−1)^s[0] }   by H-seq, lines 1 to 128")
+    assert len(re.findall(r"^  \d+ ", text, re.MULTILINE)) == 128
+    assert "s[0] ← M(X(e[0]))" in text
+    few = program(rounds(3))
+    assert str(few.proof.line(2)) in str(few.proof.text)
+
+
+@pytest.mark.parametrize("rows", [98, 99, 100, 101, 199, 200, 201])
+def test_a_text_with_pieces_is_read(rows, monkeypatch):
+    steps = " ; ".join(["H(a)"] * rows)
+    flow = "X(a) ↦ Z(a)" if rows % 2 else "X(a) ↦ X(a)"
+    p, found = shared(f"def Long (a : 𝒬) : (a : 𝒬) ⊨ {flow} ≔ {steps} ; return a", monkeypatch)
+    assert found and len(found.circuit) == rows
+    assert p.proof.again == ""
+    assert ("circuit0" in p.proof._written) == (rows >= 100)

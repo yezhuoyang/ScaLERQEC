@@ -52,6 +52,9 @@ RIGHT = {
     "one program in another": TELEPORT
     + """def Twice (a : 𝒬) : (c : 𝒬) ⊨ X(a) ↦ X(c), Z(a) ↦ Z(c) ≔
         b ← Teleport(a) ; c ← Teleport(b) ; return c""",
+    "a program that discards shots": """
+def Check (a : 𝒬) : (a : 𝒬) ≔ b ← |0⟩ ; CX(a, b) ; m ← M(Z(b)) ; if m { abort } ; H(a) ; H(a)
+def T (a : 𝒬) : (a : 𝒬) ⊨ 1 ↦ Z(a), Z(a) ↦ Z(a) ≔ a ← Check(a)""",
     "recursion": TRY,
     "recursion in the other branch": """def Other (a b : 𝒬, n : ℕ) : (a b : 𝒬) ⊨ 1 ↦ −Z(a)·Z(b) ≔
         match n { 0 ⇒ abort | n + 1 ⇒ H(a) ; m ← M(Z(a)·Z(b)) ;
@@ -108,3 +111,6 @@ WRONG = {
     ),
 }
 WRONG["recursion that spoils it"] = (WRONG["recursion that spoils it"][0], "")
+# two cases are needed: no line has one operator that is right for both results
+TWO = """def Two (a b : 𝒬) : (a b c : 𝒬, m : 𝔹) ⊨ X(b) ↦ Y(a)·X(b)·Z(c) ≔
+  c ← |0⟩ ; CY(b, a) ; m ← M(Y(a)) ; if m { SQRT_X(b) } else { CY(c, a) ; CZ(c, b) }"""

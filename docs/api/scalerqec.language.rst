@@ -52,6 +52,13 @@ scalerqec.language.lean
    :show-inheritance:
    :undoc-members:
 
+scalerqec.language.forms
+------------------------
+
+.. automodule:: scalerqec.language.forms
+   :members:
+   :show-inheritance:
+
 scalerqec.language.hoare
 ------------------------
 
@@ -80,5 +87,12 @@ scalerqec.language.tables
 -------------------------
 
 .. automodule:: scalerqec.language.tables
+   :members:
+   :show-inheritance:
+
+scalerqec.language.latex
+------------------------
+
+.. automodule:: scalerqec.language.latex
    :members:
    :show-inheritance:

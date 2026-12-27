@@ -114,6 +114,7 @@ noise_models
 schemes
 logical
 language
+noise
 cultivation
 qstabir_noise_and_schemes
 ```

@@ -946,29 +946,9 @@ theorem gather_cons (j : ℕ) (s : Word n) (S : List (Word n)) (u : ℕ) (a : ZM
     cond (Nat.beq (Nat.mod u 2) 0) (hold (Nat.div u 2) fun u => gather j S u a x z)
       (hold (Nat.div u 2) fun u => hold (Nat.xor x s.x.toNat) fun x' => hold (Nat.xor z s.z.toNat) fun z' =>
         cond (parity j (Nat.land z s.x.toNat)) (gather j S u (a + s.a + 2) x' z') (gather j S u (a + s.a) x' z')) := rfl
-theorem inj {p q : Word n} (h : p.pauli = q.pauli) : p = q := by
-  have x := congrArg Pauli.x h; have z := congrArg Pauli.z h; have a := congrArg Pauli.a h
-  have bit : ∀ {u v : BitVec n}, bits u = bits v → u = v := fun {u v} e => BitVec.eq_of_getLsbD_eq fun i hi => by
-    have := congrFun e ⟨i, hi⟩
-    change (if u.toNat.testBit i then (1 : ZMod 2) else 0) = if v.toNat.testBit i then 1 else 0 at this
-    change u.toNat.testBit i = v.toNat.testBit i
-    cases hu : u.toNat.testBit i <;> cases hv : v.toNat.testBit i <;> simp [hu, hv] at this ⊢
-  obtain ⟨pa, px, pz⟩ := p; obtain ⟨qa, qx, qz⟩ := q
-  exact Word.mk.injEq .. ▸ ⟨a, bit x, bit z⟩
-theorem mul_assoc' (p q r : Word n) : (p.mul q).mul r = p.mul (q.mul r) := inj <| by
-  simp only [Word.pauli_mul]
-  refine Pauli.ext ?_ (add_assoc ..) (add_assoc ..)
-  simp only [Pauli.mul, add_dotProduct, dotProduct_add]
-  generalize p.pauli.z ⬝ᵥ q.pauli.x = a; generalize p.pauli.z ⬝ᵥ r.pauli.x = b; generalize q.pauli.z ⬝ᵥ r.pauli.x = c
-  generalize p.pauli.a = i; generalize q.pauli.a = j; generalize r.pauli.a = k
-  revert a b c i j k; decide
-theorem mul_one' (p : Word n) : p.mul .one = p := inj <| by
-  rw [Word.pauli_mul, Word.pauli_one]
-  refine Pauli.ext ?_ (add_zero _) (add_zero _)
-  simp [Pauli.mul, Pauli.one, twice]
 theorem gather_right {j : ℕ} (hj : n < 2 ^ j) : ∀ (S : List (Word n)) (u : ℕ) (p : Word n), gather j S u p.a p.x.toNat p.z.toNat = p.mul (.span S u)
   | [], u, p => by
-    rw [Word.span, mul_one']; change (⟨p.a, .ofNat n p.x.toNat, .ofNat n p.z.toNat⟩ : Word n) = p
+    rw [Word.span, Word.mul_one]; change (⟨p.a, .ofNat n p.x.toNat, .ofNat n p.z.toNat⟩ : Word n) = p
     simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq]
   | s :: S, u, p => by
     have ih := gather_right hj S
@@ -993,13 +973,18 @@ theorem gather_right {j : ℕ} (hj : n < 2 ^ j) : ∀ (S : List (Word n)) (u : �
         · rfl
     rw [step, Word.span]
     split
-    · rw [ih, mul_assoc']
+    · rw [ih, Word.mul_assoc]
     · exact ih _ _
 
 /-- `A` times some checks -/
 def times (j : ℕ) (S : List (Word n)) (A : Word n) (u : ℕ) : Word n := gather j S u A.a A.x.toNat A.z.toNat
 theorem times_right {j : ℕ} {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Assertion n} {u : ℕ} (hj : n < 2 ^ j) (h : Meets c (times j S A u) B) :
-    On S c A B := h.on u (gather_right hj S u A)
+    On S c A B := by
+  intro ψ s t K r
+  obtain ⟨b, e, k⟩ := h t K r
+  have k := congrArg (· ψ) k
+  simp only [Module.End.mul_apply] at k
+  exact ⟨b, e, by rw [k, times, gather_right hj S u A, Word.pauli_mul, op_mul, Module.End.mul_apply, span_one s]⟩
 /-- Are these the checks of the result?  Each one is a product of some operators in `W`. -/
 def spans (j : ℕ) (W : List (Word n)) : List ℕ → List (Word n) → Bool
   | [], [] => true
@@ -1009,11 +994,7 @@ theorem spans_right {j : ℕ} {W : List (Word n)} (hj : n < 2 ^ j) : ∀ {l : Li
   | [], [], _ => rfl
   | u :: l, c :: m, h => by
     have h := Bool.and_eq_true_iff.1 h
-    have one : ∀ p : Word n, Word.one.mul p = p := fun p => inj <| by
-      rw [Word.pauli_mul, Word.pauli_one]
-      refine Pauli.ext ?_ (zero_add _) (zero_add _)
-      simp [Pauli.mul, Pauli.one, twice]
-    rw [List.map_cons, ← spans_right hj h.2, ← Word.same_right h.1, times, gather_right hj, one]
+    rw [List.map_cons, ← spans_right hj h.2, ← Word.same_right h.1, times, gather_right hj, Word.one_mul]
   | [], _ :: _, h | _ :: _, [], h => by cases h
 
 /-- A line of the specification, times some checks before the circuit -/

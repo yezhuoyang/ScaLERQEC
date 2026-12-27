@@ -1,4 +1,5 @@
 import LogicalQ.Audit
+import LogicalQ.NoiseText
 import LogicalQ.Text
 /-!
 # LogicalQ: circuits with a specification
@@ -8,6 +9,8 @@ import LogicalQ.Text
 | `Kernel` | six commands, one rule for each, and what a specification means; a checker that tries all results |
 | `Circuit` | the same commands as data, results as sums, and what a line `{ assertion } command` says. **To be read** |
 | `Derivation` | a checker for such lines, for all results at once; it is proved from the rules of `Kernel` |
+| `Rules` | the names of the rules in a printed proof |
+| `Hoare` | what each rule means: a theorem about `{ A } c { B }` |
 | `Gates` | the names of the gates. **To be read** |
 | `Spec` | what a specification means, part by part as it is written. **To be read** |
 | `Text` | the text of a circuit in the language of Stim, and of a specification. Lean compares both with what people get. **To be read** |
@@ -24,5 +27,13 @@ import LogicalQ.Text
 | `Block` | from the lines of a proof to the whole specification, also for blocks of codes and for results that are certain |
 | `Many` | up to 64 lines of a specification go through a circuit together: for programs with many qubits and checks |
 | `library` | codes with their proofs |
+| `Noise` | what a noise model is, what each of its promises means, and what the rules of a text say. **To be read** |
+| `NoiseLaw`, `NoiseRules`, `NoiseCases`, `NoiseProof` | the promises for every circuit follow from finitely many inequalities, and how these are proved |
+| `NoiseTable`, `NoiseWrong`, `NoiseSmall` | the table of a model is right; examples against wrong promises; three lines are enough for them |
+| `NoiseStim` | a circuit with noise as Stim reads it, and when it has the noise of a model. **To be read** |
+| `NoiseText` | the text of a model, of its table and of a circuit with noise, which is compared with what people see. **To be read** |
+| `NoiseFits`, `NoiseLoops` | a checker for circuits with noise, which looks at every loop once |
+| `NoiseOutputs` | the detectors and observables of such a circuit, and its fault table |
+| `NoiseExample` | right and wrong models |
 | `Audit` | the axioms of the theorems |
 -/
