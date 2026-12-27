@@ -25,6 +25,7 @@ from scalerqec.decoder_python import (
     require,
     signed,
 )
+from tests.test_decoders.in_lean import compiled
 from tests.test_decoders.small import surface
 
 HEAD = "from scalerqec.decoder_python import *\n"
@@ -370,7 +371,8 @@ class Writer:
         if kind < 0.45:
             return [f"{to} {r.choice(CHANGING)}= {x}"]
         if kind < 0.5:
-            return [f"{to} = least({x}, {self.value(1)}, t)"]
+            call = f"least({x}, {self.value(1)}, t)"
+            return [r.choice([f"{to} = {call}", f"{to} = {call}", call, f"stir({x}, t, u)"])]
         if kind < 0.55:
             name = f"v{next(self.count)}"
             lines = [f"{name} = {x}", f"b ^= {name}"]
@@ -405,6 +407,13 @@ def least(x, y, t):
         z = y
     return z
 
+@part
+def stir(x, t, u):
+    if x > 9:
+        least(x, 5, t)
+        u[x & 31] ^= 1
+    t[x & 7] ^= 3
+
 """
 
 
@@ -438,6 +447,16 @@ def test_random_functions_have_the_same_answers(tmp_path, seed):
         g = Graph(n, 32, [(e, int(r.integers(2**32)), int(r.integers(1, 2**32))) for e in ends])
         answers += both(d, g, r.integers(0, 2, (8, n), np.uint8))
     COUNT.append(answers)
+
+
+def test_lean_gives_random_functions_the_same_meaning(library, tmp_path):
+    texts = [random_function(tmp_path, seed).lean for seed in range(12)]
+    head = texts[0][: texts[0].index("/-- The text of")]
+    for k, text in enumerate(texts):
+        said = text[text.index("/-- The text of") : text.index("/-- The program test in DecoderIR")]
+        assert "theorem text_named" in said
+        head += f"namespace N{k}\n{said}\nend N{k}\n"
+    compiled(library, tmp_path, "Random", head)
 
 
 COUNT: list[int] = []

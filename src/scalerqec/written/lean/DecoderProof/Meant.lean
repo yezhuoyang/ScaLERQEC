@@ -432,7 +432,7 @@ def Steps.got (parts : Parts) (names : Names) : Steps → M (List Cmd × Names)
       return (p ++ v.before, v)
     let (p, names) ← match to with
       | some to => write names to does false
-      | none => return ((← does).1, names)
+      | none => do pure ((← does).1, names)
     let (q, names) ← next.got parts names
     return (p ++ q, names)
   | .require c next => do

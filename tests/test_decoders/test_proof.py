@@ -437,7 +437,28 @@ decoder Signs (g : Graph, s : Syndrome) ⊨ total, steps ≤ ((3·g.edges) + 20)
 }"""
 
 
-@pytest.mark.parametrize("text", [SIGNS, GREEDY, union_find().program, DOCS])
+# a definition that is called without using its answer, with something after it
+CALL = """def add(x, a) ≔ { a[1] ← a[0] ; a[0] ← a[0] + x ; return a[1] }
+
+decoder Call (g : Graph, s : Syndrome) ⊨ total ≔ {
+  array a[2] ; x ← s[0] ;
+  add(x + 1, a) ;
+  x ← a[0] ;
+  return x + a[1]
+}"""
+CALLS = CALL.replace("add(x + 1, a) ;", "add(x + 1, a) ; add(3, a) ;")
+INSIDE = CALL.replace(
+    "add(x + 1, a) ;",
+    """for d < g.detectors {
+    if s[d] { add(d, a) ; a[1] ← a[0] ⊕ d } else { add(1, a) ; add(a[1], a) } ;
+    add(x, a) ;
+    x ← x + 1
+  } ;""",
+)
+ALL = [SIGNS, GREEDY, union_find().program, DOCS, CALL, CALLS, INSIDE]
+
+
+@pytest.mark.parametrize("text", ALL)
 def test_lean_says_what_the_text_means(library, tmp_path, text):
     """And another text, or another program, is refused."""
     made = decoder(text)

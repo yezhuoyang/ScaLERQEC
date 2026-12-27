@@ -375,20 +375,25 @@ class _Translator:
         if len(s.given) != len(part.parameters):
             needed = many(len(part.parameters), "value")
             raise LanguageError(f"{s.name} needs {needed}, not {len(s.given)}", s.place)
-        scope: dict[str, _Name] = {}
-        out: list[Stmt] = []
-        for parameter, given in zip(part.parameters, s.given):
-            if parameter in scope:
-                raise LanguageError(f"{parameter!r} is a parameter already", part.place)
-            whole = self.find(given.text) if isinstance(given, t.Name) else None
+        given: list[_Name | _Value] = []
+        for v in s.given:
+            whole = self.find(v.text) if isinstance(v, t.Name) else None
             if whole is not None and whole.kind != "variable":  # an array, or the graph
                 whole.used = True
-                scope[parameter] = replace(whole, place=part.place)
-                continue
-            value = self.value(given)
-            variable = self.fresh().number
-            out += [*value.before, Set(variable, value.exp)]
-            scope[parameter] = _Name(part.place, "variable", variable)
+                given.append(whole)
+            else:
+                given.append(self.value(v))
+        scope: dict[str, _Name] = {}
+        out: list[Stmt] = []
+        for parameter, one in zip(part.parameters, given):
+            if parameter in scope:
+                raise LanguageError(f"{parameter!r} is a parameter already", part.place)
+            if isinstance(one, _Name):
+                scope[parameter] = replace(one, place=part.place)
+            else:  # `Meant.lean` gives the numbers in this order, too
+                variable = self.fresh().number
+                out += [*one.before, Set(variable, one.exp)]
+                scope[parameter] = _Name(part.place, "variable", variable)
         scopes, top, definitions = self.scopes, self.top, self.definitions
         # inside, only its own names count, and the definitions before it
         self.scopes, self.top = [scope], False

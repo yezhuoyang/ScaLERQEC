@@ -523,12 +523,12 @@ def instructions(p: Block) -> list[Ins]:
 
 
 def _registers(e: Exp) -> int:
-    """How many registers a value needs while it is computed."""
-    if isinstance(e, At):
-        return max(1, _registers(e.address))
+    """How many registers a value needs while it is computed: ``Exp.fits`` in Lean."""
     if isinstance(e, Op):
         return max(1, _registers(e.left), 1 + _registers(e.right))
-    return 0
+    if isinstance(e, At):
+        return max(1, _registers(e.address))
+    return 0 if isinstance(e, Var) else 1
 
 
 def too_deep(s: Stmt) -> bool:
