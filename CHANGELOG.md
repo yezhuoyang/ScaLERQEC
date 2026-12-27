@@ -17,6 +17,11 @@ Your own AI agent works in your Jupyter notebook.
 
 - The results of `sweep`, `threshold` and `what_if` print as their text also where a notebook shows no pages.
 
+### Fixed
+
+- A circuit or an error model that ends within a tag, such as `H[a`, is refused at once by every function. Stim never returned
+  from such a text and took all the memory.
+
 ## 1.2.0
 
 ScaLER now chooses its method by itself, on a new sampling engine, for any noise that Stim can express. An audit of 1.1.0
