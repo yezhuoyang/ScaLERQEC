@@ -43,6 +43,21 @@ every block that it returns, it is proved that the checks are 1 again.
 `Surface`, `XZZX` and `Iceberg` are families of codes that every program can use, as in ``a : Surface(5)``.
 Their parameters are proved for every size.
 
+A noise model is a list of rules. The first rule that fits an operation counts.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import noise
+
+    model = noise('''
+        noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
+          gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p) after ;
+          reset ↦ flip(p) after ; measure ↦ flip(p) before ; idle ↦ depolarize(p)
+    ''')
+    noisy = model(p=0.001).apply(circuit)
+
+`Noise` builds the same in Python.
+
 Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
 ←, ``Qubit`` for 𝒬.
 """
@@ -50,7 +65,8 @@ Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for
 from ..language.checked import Unproved
 from ._code import Code, CodeProof
 from ._compiled import Compiled
-from ._program import Program, Proof, code, program
+from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
+from ._program import Program, Proof, code, noise, program
 from .library import XZZX, Iceberg, Surface
 
 __all__ = [
@@ -59,10 +75,18 @@ __all__ = [
     "CodeProof",
     "Compiled",
     "Iceberg",
+    "Noise",
     "Program",
     "Proof",
+    "Rate",
     "Surface",
     "Unproved",
     "code",
+    "depolarize",
+    "depolarize2",
+    "flip",
+    "noise",
+    "pauli",
     "program",
+    "uniform",
 ]

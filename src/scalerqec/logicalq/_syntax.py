@@ -39,6 +39,7 @@ from ..language.expressions import (
 )
 from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
+from ._noise_syntax import NoiseDef, NoiseReader
 
 # The tree
 
@@ -263,21 +264,30 @@ class CodeDef(Node):
 
 # The parser
 
+STARTS = ("def", "code", "noise", "")
+"""With these words the next definition begins, or the text is over."""
 
-def parse(text: str) -> tuple[Def | CodeDef, ...]:
-    """Reads the programs and the codes in a text.
+
+def parse(text: str) -> tuple[Def | CodeDef | NoiseDef, ...]:
+    """Reads the programs, the codes and the noise models in a text.
 
     Raises:
         LanguageError: With the line, the column, and what should stand there.
     """
     reader = _Reader(text)
-    found: list[Def | CodeDef] = []
+    found: list[Def | CodeDef | NoiseDef] = []
     while reader.now.kind != "end":
         place = reader.now.place
-        found.append(reader.code(place) if reader.take("code") else reader.definition())
+        if reader.take("noise"):
+            inner = NoiseReader(reader)
+            found.append(inner.noise(place))
+            reader.at = inner.at
+        else:
+            found.append(reader.code(place) if reader.take("code") else reader.definition())
     if not found:
         raise LanguageError(
-            "there is nothing: a program begins with def, a code with code", Place(1, 1)
+            "there is nothing: a program begins with def, a code with code, a noise model with noise",
+            Place(1, 1),
         )
     return tuple(found)
 
@@ -317,7 +327,7 @@ class _Reader(Expressions):
         flows = self.many(self.flow) if self.take("⊨") else ()
         self.need("≔", "and the steps of the program")
         body = self.steps()
-        if self.now.text not in ("def", "code", ""):
+        if self.now.text not in STARTS:
             raise self.expected("';' and the next step")
         return Def(name, parameters, results, flows, body, place=place)
 
@@ -337,7 +347,7 @@ class _Reader(Expressions):
             given[bar] = self.family()
         if len(given) == 1:
             raise self.expected(f"',' and {'Z̄' if 'X̄' in given else 'X̄'}, too")
-        if self.now.text not in ("def", "code", ""):
+        if self.now.text not in STARTS:
             raise self.expected("the end of the code")
         return CodeDef(name, parameters, size, checks, given.get("X̄"), given.get("Z̄"), place=place)
 
@@ -382,7 +392,7 @@ class _Reader(Expressions):
 
     def steps(self) -> tuple[Step, ...]:
         found: list[Step] = []
-        while self.now.text not in ("}", "|", "def", "code", ""):
+        while self.now.text not in ("}", "|", *STARTS):
             if found and isinstance(found[-1], Return):
                 raise LanguageError("nothing can stand after return", self.now.place)
             found.append(self.step())

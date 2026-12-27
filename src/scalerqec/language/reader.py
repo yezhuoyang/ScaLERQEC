@@ -16,6 +16,7 @@ from .source import LanguageError, Place
 
 ASCII = {
     "|->": "↦",
+    "->": "→",
     ":=": "≔",
     "|=": "⊨",
     "<-": "←",
@@ -28,6 +29,8 @@ ASCII = {
     "or": "∨",
     "not": "¬",
     "in": "∈",
+    "notin": "∉",
+    "sqrt": "√",
     "prod": "∏",
     "Qubit": "𝒬",
     "Bit": "𝔹",
@@ -54,7 +57,7 @@ BARS = ("X̄", "Ȳ", "Z̄")
 TYPES = ("𝒬", "𝔹", "ℕ", "ℝ")
 WORDS = (
     *("def", "return", "if", "else", "for", "match", "abort", "skip", "code", "with"),
-    "assume",
+    *("assume", "noise", "let"),
 )
 """Words that cannot be names, in no language."""
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
@@ -68,8 +71,8 @@ _TOKEN = re.compile(
     r"(?P<space>\s+|--[^\n]*)"
     r"|(?P<ket>\|(?:[01+−-]⟩|[01+]>|minus>))"
     r"|(?P<bar>[XZ]\u0304|Ȳ)"
-    r"|(?P<sign>\|->|:=|\|=|<-|<=|>=|=>|!=|\(\*\)|\.\."
-    r"|[↦≔⊨←⇒⊗⊕∧∨¬∈∏𝒬𝔹ℕℝ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
+    r"|(?P<sign>\|->|->|:=|\|=|<-|<=|>=|=>|!=|\(\*\)|\.\."
+    r"|[↦→≔⊨←⇒⊗⊕×√∧∨¬∈∉∏𝒬𝔹ℕℝ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
     r"|(?P<number>[0-9]+(?:\.[0-9]+)?)"
     r"|(?P<subscript>[₀-₉]+)"
     r"|(?P<superscript>[⁰¹²³⁴-⁹]+)"
