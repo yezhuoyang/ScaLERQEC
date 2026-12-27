@@ -66,8 +66,16 @@ macro "noise_simp" M:ident loc:(Parser.Tactic.location)? : tactic => `(tactic|
     String.reduceEq, pow_zero, pow_one, div_one, one_mul, mul_one, add_zero, Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one] $[$loc]?)
 
 /-- An inequality or an equation between rates. -/
-macro "rates" : tactic => `(tactic| (parts; first | assumption | positivity | linarith | nlinarith | norm_num <;> linarith | (field_simp; nlinarith)
-  | (simp only [max_def]; split_ifs <;> first | positivity | linarith | nlinarith | (field_simp; nlinarith))))
+macro "rates" : tactic => `(tactic| (
+  parts
+  first
+    | assumption
+    | positivity
+    | linarith
+    | nlinarith
+    | norm_num <;> linarith
+    | (field_simp; nlinarith)
+    | (simp only [max_def]; split_ifs <;> first | positivity | linarith | nlinarith | (field_simp; nlinarith))))
 
 /-- One goal for each case. -/
 macro "each_case" M:ident : tactic => `(tactic|

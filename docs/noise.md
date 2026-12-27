@@ -60,7 +60,7 @@ print(si1000.proof)
 ```text
 ```
 
-Lean prints this table itself, and compares it with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability.
+Lean prints this table itself, and compares it with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability. The words beside the promises only explain; they are no part of the proof.
 
 A wrong promise is refused, if possible with a circuit that shows it. Lean checks the example, too:
 
@@ -72,7 +72,18 @@ print(noise(text).proof)
 ```text
 ```
 
-The logical error rate of a model without a proof can still be computed: `apply(circuit, unproved=True)`.
+A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `model.compile(unproved=True)` is a model that every function takes, and the results say that its specification is not proved:
+
+```python
+from scalerqec import codes, logical_error_rate
+
+memory = codes.surface_code(3).memory(rounds=3)
+doubtful = noise(text)(p=0.001).compile(unproved=True)
+print(logical_error_rate(memory, noise=doubtful).noise)
+```
+
+```text
+```
 
 ## The rules
 
