@@ -69,7 +69,9 @@ def machine_code(name: str) -> np.ndarray:
     Args:
         name: ``Matching``, ``TwoPass``, ``Search`` or ``BpOsd``.
     """
-    return decoder_ir.compile_program(written(name).program())
+    code = decoder_ir.compile_program(written(name).program())
+    code.setflags(write=False)  # all decoders with this program share it
+    return code
 
 
 def digest(code: np.ndarray) -> str:
