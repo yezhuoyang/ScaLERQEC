@@ -11,7 +11,7 @@ from scalerqec import Decoder, decoders
 from scalerqec.codes import surface_code
 from scalerqec.decoder_language import Graph
 
-from .small import surface
+from .small import surface, tried
 
 CODE = surface_code(3)
 LX, LZ = (np.asarray(rows)[0] for rows in CODE.logicals)
@@ -150,6 +150,10 @@ def test_what_it_does_not_take():
     model = stim.DetectorErrorModel("error(0.1) D0 D1 D2 D3 L0\nerror(0.1) D1")
     with pytest.raises(ValueError, match=r"\(1, 2, 3\) cannot be split into edges"):
         decoders.with_heralds(decoders.union_find(), [0])(model)
-    program = WITH(erasures(0.1).detector_error_model(**SPLIT))
+    model = erasures(0.1).detector_error_model(**SPLIT)
+    text = "decoder Nothing (g : Graph, s : Syndrome) ≔ { return s[0] & 0 }"
+    with pytest.raises(ValueError, match="Nothing does not read g.weight, and heralds change noth"):
+        decoders.with_heralds(tried(text))(model)
+    program = WITH(model)
     with pytest.raises(ValueError, match="weights of its own"):
         _ = program.proof

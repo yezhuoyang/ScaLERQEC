@@ -26,6 +26,9 @@ C++ engine executes::
     ''')
     logical_error_rate(circuit, decoder=greedy)
 
+A decoder that Lean has not checked is refused, unless it is ``greedy.compile(unproved=True)``: see
+:meth:`scalerqec.specified.Specified.compile`.
+
 **Values** are words of 32 bits. ``array a[n]`` has ``n`` words and ``bits b[n]`` has ``n`` bits,
 and both are zero at the start. A name belongs to the block in which it gets its first value. What
 depends only on the graph, such as ``2·g.edges - 1``, is computed before the program starts. It
@@ -55,7 +58,8 @@ comparisons, then ``¬``, ``∧`` and ``∨``. Two different operations, such as
 parentheses. :mod:`scalerqec.decoder_tree` has the tree of a program and all rules of this kind.
 
 **Parts of a program** can be definitions, which come first: ``def least(a, b) ≔ { ... return c }``.
-A call stands alone: ``x ← least(y, z)``.
+A call stands alone: ``x ← least(y, z)``. In ``t[i] ← least(y, z)`` the place ``i`` is read before
+the call.
 
 After ``⊨`` there are **promises**, which are what a person should read:
 
@@ -818,13 +822,6 @@ def _fits(a: Size, b: Size) -> bool:
 # ---------------------------------------------------------------- decoders
 
 
-def check_names(tree: t.Program) -> None:
-    """An error if a name or a size in a program has no meaning, or an expression is too deep. It has the place that
-    the tree has, which can be a line of Python.
-    """
-    _Translator(tree)
-
-
 class WrittenDecoder(Specified):
     """A decoder from a text. Call it with a detector error model to get the decoder for a circuit.
 
@@ -870,7 +867,7 @@ class WrittenDecoder(Specified):
         self.promised, self.turning = made.steps, made.turns[0]
 
     def __reduce__(self) -> tuple:
-        return type(self), (self._text,)
+        return type(self), (self._text,), {"doubt": self.doubt}
 
     @property
     def program(self) -> Text:
@@ -1078,7 +1075,12 @@ class WrittenProgram(CompiledDecoder):
     can_fail = True
 
     def __init__(self, written: WrittenDecoder, graph: Graph):
-        """Fill the memory of the program with the tables of the graph."""
+        """Fill the memory of the program with the tables of the graph.
+
+        Raises:
+            Unproved: if `written` is not proved, see `Specified.compile`.
+        """
+        written.demand()
         self.written, self.graph = written, graph
         super().__init__(
             written.code,
@@ -1128,8 +1130,13 @@ class HeraldedProgram(WrittenProgram):
                 of the cases (`scalerqec.bp_osd.heralds`).
 
         Raises:
-            ValueError: if there are none, or if an error cannot be split into edges.
+            ValueError: if there are none, if an error cannot be split into edges, or if the decoder
+                does not read the weights.
         """
+        if ("table", "weight") not in written.plan.keys:
+            raise ValueError(
+                f"{written.name} does not read g.weight, and heralds change nothing but the weights"
+            )
         self.model, self._asked = model, heralds
         told = _heralds(model, heralds)
         # without their heralds, errors are split as for matching

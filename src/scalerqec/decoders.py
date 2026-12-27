@@ -17,8 +17,7 @@
 ================  ==============================  ================================================
 
 :func:`decoder` reads what is printed, and texts of your own in the language of
-:mod:`scalerqec.decoder_language`. With :mod:`scalerqec.decoder_python` a decoder is a Python
-function. :func:`outside` is for a decoder that was written elsewhere.
+:mod:`scalerqec.decoder_language`. :func:`outside` is for a decoder that was written elsewhere.
 
 The first three check an answer. A search in C++ or Python, which nobody has to trust, proposes a
 correction together with numbers that show that none is lighter. The program gets both in its memory
@@ -163,7 +162,7 @@ class OurDecoder(Specified):
         self.promises: tuple[Promise, ...] = self.source.promises
 
     def __reduce__(self) -> tuple:
-        return type(self), (self.name, self.given)
+        return type(self), (self.name, self.given), {"doubt": self.doubt}
 
     def __call__(self, model: stim.DetectorErrorModel) -> Any:
         """The decoder for a circuit."""
@@ -336,7 +335,7 @@ class OutsideDecoder(Specified):
         self.name, self.promises = read.name, read.promises
 
     def __reduce__(self) -> tuple:
-        return type(self), (self._text, self.given)
+        return type(self), (self._text, self.given), {"doubt": self.doubt}
 
     @property
     def program(self) -> Text:

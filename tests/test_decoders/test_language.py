@@ -21,6 +21,7 @@ from scalerqec.decoding import Decoder
 from scalerqec.Monte.monteLER import MonteLERcalc
 from scalerqec.rare import Elimination, Exact, Experiment, exact, monte_carlo, stratified
 from scalerqec.Symbolic.symbolicLER import SymbolicLERcalc
+from tests.test_decoders.small import tried
 
 GREEDY = textwrap.dedent(decoder_language.__doc__.split("'''")[1])
 WORDS = stim.DetectorErrorModel("error(0.01) D0 L31\ndetector D63")  # the syndrome is two inputs
@@ -39,7 +40,7 @@ def surface(distance: int, rounds: int, p: float = 0.004) -> stim.Circuit:
 def answer(text: str, *inputs: int) -> int | None:
     """The answer of a program whose syndrome has these two words, or None if it has none."""
     det = np.array(inputs, dtype="<u4").view(np.uint8)[None]
-    predicted, silent = decoder(text)(WORDS).attempt(det)
+    predicted, silent = tried(text)(WORDS).attempt(det)
     return None if silent[0] else int.from_bytes(predicted[0].tobytes(), "little")
 
 
@@ -59,8 +60,31 @@ decoder Test (g : Graph, s : Syndrome) ⊨ total ≔ {{
 }}"""  # an array that nobody reads would be an error
 
 
+PARTS = """
+def least(x, y, t) ≔ { t[2] ← t[2] + 1 ; z ← x ; if y < x { z ← y } ; return z }
+def stir(x, t, u) ≔ {
+  if x > 9 { least(x, 5, t) ; u[x & 31] ← u[x & 31] ⊕ 1 } ;
+  t[x & 7] ← t[x & 7] ⊕ 3 ;
+  return 0
+}"""
+
+
+def least(x: int, y: int, t: list[int]) -> int:
+    """The first one of `PARTS` in Python."""
+    t[2] = (t[2] + 1) % 2**32
+    return min(x, y)
+
+
+def stir(x: int, t: list[int], u: list[int]) -> None:
+    """The second one."""
+    if x > 9:
+        least(x, 5, t)
+        u[x & 31] ^= 1
+    t[x & 7] ^= 3
+
+
 class Writer:
-    """Random programs in the language, and the same ones in Python."""
+    """Random programs in the language, with calls of `PARTS`, and the same ones in Python."""
 
     signed = "(({0} ^ 1 << 31) - (1 << 31))"
     operations: ClassVar[dict[str, str]] = {
@@ -121,10 +145,32 @@ class Writer:
         self.names = known  # a name belongs to its block
         return texts, lines
 
+    def call(self, x: str, y: str, indent: str) -> tuple[str, list[str]]:
+        """A call. If its result goes into an array, the place is read before it."""
+        (i, j), (z, w), name = self.value(1), self.value(1), self.random.choice(self.names)
+        text, line = f"least({x}, {z}, t)", f"least({y}, {w}, t)"
+        return self.random.choice(
+            [
+                (text, [indent + line]),
+                (f"stir({x}, t, u)", [f"{indent}stir({y}, t, u)"]),
+                (f"{name} ← {text}", [f"{indent}{name} = {line}"]),
+                (
+                    f"t[({i}) & 7] ← {text}",
+                    [
+                        f"{indent}place = ({j}) & 7",
+                        f"{indent}value = {line}",
+                        f"{indent}t[place] = value",
+                    ],
+                ),
+            ]
+        )
+
     def statement(self, depth: int, indent: str) -> tuple[str, list[str]]:
         r = self.random
         kind = r.random()
         x, y = self.value()
+        if r.random() < 0.15:
+            return self.call(x, y, indent)
         if kind < 0.35 or depth == 0:
             name = r.choice(self.names)
             return f"{name} ← {x}", [f"{indent}{name} = {y}"]
@@ -180,10 +226,10 @@ def test_random_programs_do_what_python_does(seed):
     writer = Writer(seed)
     texts, lines = writer.block(3, "")
     total = "a ⊕ b ⊕ u[7]" + "".join(f" ⊕ t[{i}]" for i in range(8))
-    text = program(" ; ".join(texts) + f" ; return {total}")
+    text = program(" ; ".join(texts) + f" ; return {total}", PARTS)
     for _ in range(3):
         a, b = (writer.random.choice([0, 1, writer.random.getrandbits(32)]) for _ in range(2))
-        state = {"a": a, "b": b, "t": [0] * 8, "u": [0] * 40}
+        state = {"a": a, "b": b, "t": [0] * 8, "u": [0] * 40, "least": least, "stir": stir}
         exec("\n".join(lines), state)
         expected = state["a"] ^ state["b"] ^ state["u"][7]
         for word in state["t"]:
@@ -379,11 +425,11 @@ def test_the_promised_steps_hold():
     assert answer(slow, 5000, 1) == 1 and answer(fast, 5000, 1) is None and answer(fast, 9, 1) == 1
     g = Graph.of(WORDS)
     assert decoder(fast).steps(g) <= 3001 < decoder(slow).steps(g)
-    built = decoder(fast)(WORDS)
+    built = tried(fast)(WORDS)
     every = np.full((1, 8), 255, dtype=np.uint8)
     assert built._run(every, 1)[2][0] <= 3001
     with pytest.raises(ValueError, match="promises at most 5 steps"):
-        decoder(slow.replace("total", "steps ≤ 5"))(WORDS)
+        tried(slow.replace("total", "steps ≤ 5"))(WORDS)
 
 
 def test_a_shot_without_an_answer_counts_as_wrong():
@@ -396,17 +442,17 @@ def test_a_shot_without_an_answer_counts_as_wrong():
     silent = np.unpackbits(det, axis=1).sum(axis=1) >= 3
     assert 0.05 < silent.mean() < 0.95
     for remember in (None, False):
-        inner = Decoder(circuit, decoder(text), remember=remember)
+        inner = Decoder(circuit, tried(text), remember=remember)
         assert (inner.failures(det, obs) == (silent | (obs[:, 0] != 0))).all()
     with pytest.raises(Refused, match="Few has no answer for shot"):
         inner._decoder.decode_batch(det, bit_packed_shots=True)
     rates = [
-        Exact(Experiment(circuit, decoder(text))).ler(),
-        Elimination(Experiment(circuit, decoder(text))).ler(),
-        SymbolicLERcalc(decoder=decoder(text)).calculate_LER_from_stim_circuit(circuit),
+        Exact(Experiment(circuit, tried(text))).ler(),
+        Elimination(Experiment(circuit, tried(text))).ler(),
+        SymbolicLERcalc(decoder=tried(text)).calculate_LER_from_stim_circuit(circuit),
     ]
     assert rates == pytest.approx([rates[0]] * 3, rel=1e-9)
-    shots = monte_carlo(Experiment(circuit, decoder(text)), shots=40_000, seed=1)
+    shots = monte_carlo(Experiment(circuit, tried(text)), shots=40_000, seed=1)
     assert shots.ler == pytest.approx(rates[0], abs=5 * (rates[0] / 40_000) ** 0.5)
     assert rates[0] > silent.mean()
 
@@ -423,12 +469,12 @@ def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
         return int(n.replace(",", "")), int(total.replace(",", ""))
 
     def new(**options) -> Experiment:
-        return Experiment(circuit, decoder(text), **options)
+        return Experiment(circuit, tried(text), **options)
 
     # exactly: how many syndromes, and how probable they are
     det = circuit.compile_detector_sampler(seed=2).sample(100_000)
     share = (det.sum(axis=1) >= 3).mean()
-    for result in (exact(new()), logical_error_rate(circuit, decoder=decoder(text))):
+    for result in (exact(new()), logical_error_rate(circuit, decoder=tried(text))):
         assert result.method == "exact"
         n, total = said(result)
         bits = int(np.log2(total))
@@ -438,7 +484,7 @@ def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
         assert p == pytest.approx(share, rel=0.06)
     assert Elimination(new()).warnings() == Exact(new()).warnings() != ()
     capsys.readouterr()
-    SymbolicLERcalc(decoder=decoder(text)).calculate_LER_from_stim_circuit(circuit)
+    SymbolicLERcalc(decoder=tried(text)).calculate_LER_from_stim_circuit(circuit)
     assert f"Few had no answer for {n:,} of the {total:,} syndromes" in capsys.readouterr().out
 
     # samples: of the shots with detection events, also if other processes judge them
@@ -448,11 +494,11 @@ def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
         two = monte_carlo(experiment, shots=20_000, seed=1)
     assert said(two) == (n, total)
     assert said(stratified(new(), shots=5000, seed=1))[0] > 0
-    calculator = MonteLERcalc(samplebudget=20_000, MIN_NUM_LE_EVENT=10**6, decoder=decoder(text))
+    calculator = MonteLERcalc(samplebudget=20_000, MIN_NUM_LE_EVENT=10**6, decoder=tried(text))
     ler = calculator.calculate_LER_from_stim_circuit(circuit)
     assert said(calculator.estimate)[0] / 20_000 == pytest.approx(share, rel=0.1)
     (path := tmp_path / "few.stim").write_text(str(circuit), encoding="utf-8")
-    theirs = MonteLERcalc(MIN_NUM_LE_EVENT=4000, decoder=decoder(text), workers=1, seed=1)
+    theirs = MonteLERcalc(MIN_NUM_LE_EVENT=4000, decoder=tried(text), workers=1, seed=1)
     assert theirs.calculate_LER_from_file_sinter(20_000, path) == pytest.approx(ler, rel=0.15)
     assert said(theirs.estimate)[0] > 0
 
@@ -460,7 +506,7 @@ def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
     assert not [w for w in exact(Experiment(circuit)).warnings if "no answer" in w]
     # no answer if nothing happened: all quiet shots are among them
     never = "decoder Never (g : Graph, s : Syndrome) ≔ { require s[0] > 1 ; return 0 }"
-    result = monte_carlo(Experiment(circuit, decoder(never)), shots=1000, seed=1)
+    result = monte_carlo(Experiment(circuit, tried(never)), shots=1000, seed=1)
     assert result.ler == 1 and "for 1,000 of the 1,000 shots" in str(result)
 
 

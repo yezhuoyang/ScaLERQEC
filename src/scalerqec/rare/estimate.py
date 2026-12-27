@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from numbers import Real
 from typing import TYPE_CHECKING, Any
@@ -324,13 +324,15 @@ class AtScale(str):
 
 
 class Doubt(str):
-    """A warning about single shots: the decoder had no answer, or one that breaks a promise."""
+    """A warning about the decoder: it is not proved, or it had no answer for a shot, or one that breaks
+    a promise.
+    """
 
 
 def doubts(
     decoder: Decoder, counts: Mapping[str, int], which: str, share: str = ""
 ) -> tuple[Doubt, ...]:
-    """The warnings about some shots or syndromes.
+    """The warnings about the decoder, and about some shots or syndromes.
 
     Args:
         decoder: The decoder.
@@ -339,7 +341,7 @@ def doubts(
         share: How probable those without an answer are together, if this is known, such as
             "probability 0.1".
     """
-    said = []
+    said = [Doubt(decoder.doubt)] if decoder.doubt else []
     if n := counts["silent"]:
         together = f" (together with {share})" if share else ""
         # so nobody takes a decoder that was stopped for one that decides wrongly
@@ -371,6 +373,12 @@ def doubts(
             )
         )
     return tuple(said)
+
+
+def not_proved(answers: Iterable[Estimate]) -> list[str]:
+    """What these results say about decoders without a proof, each sentence once."""
+    said = (w for a in answers for w in a.warnings if "NOT PROVED" in w)
+    return [*dict.fromkeys(said)]
 
 
 def plain(x: Any) -> Any:

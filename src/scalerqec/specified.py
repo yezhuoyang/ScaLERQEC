@@ -9,6 +9,8 @@
 ``x.program``      the whole program
 ``x.proof``        for each promise how it is known. ``x.proof.status`` says it in one line
 ``x.check()``      asks Lean now
+``x.compile()``    itself, as all functions use it, or the error `Unproved`. With ``unproved=True``
+                   it is used without a proof, and every result says so
 ``x.rules``        the theorems that are used, with what they need
 ``x.compiled``     the machine code, and how it follows from the program
 ``x(model)``       the decoder for a circuit
@@ -25,7 +27,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache, cached_property, partial
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 import stim
@@ -162,6 +164,9 @@ def _meaning(p: Promise) -> str:
     }[p.name]
 
 
+Own = TypeVar("Own", bound="Specified")
+
+
 class Specified(Shown):
     """A decoder with a specification. See the top of this file.
 
@@ -178,6 +183,8 @@ class Specified(Shown):
     inputs: str = "(g : Graph, s : Syndrome)"
     promises: tuple[Promise, ...] = ()
     given: Any = None
+    doubt: str = ""
+    """What nobody has proved about it, if it is used in spite of that: see `compile`."""
 
     @property
     @abstractmethod
@@ -242,6 +249,9 @@ class Specified(Shown):
         """`review` for one circuit, for which some promises are not known, each with the reason."""
         ways = {p: unknown.get(p) or _sentence(self.proof.way(p)) for p in self.promises}
         lines = [f"• {p}: {_meaning(p)}. {ways[p]}" for p in self.promises]
+        if self.lean:
+            code = "the machine code that runs is this program"
+            lines.append(f"• the program: {code}. {_sentence(self.proof.known)}")
         opens = [*self.opens]
         corrects = [p for p in self.promises if p.name == "corrects" and str(p.number) != "0"]
         if any(self.way(p) == EACH_GRAPH for p in corrects):
@@ -269,18 +279,50 @@ class Specified(Shown):
         """Asks Lean now, and does not read the record of an earlier answer."""
         return self.proof.check()
 
-    def compile(self, *, unproved: bool = False) -> Specified:
-        """The decoder itself, if all its promises are proved, checked or marked with ``assume``.
+    def compile(self: Own, *, unproved: bool = False) -> Own:
+        """The decoder as all functions take it: itself, if it is proved.
 
-        The functions that estimate logical error rates take every decoder: what they measure is
-        true whatever the decoder promises. This is for those who rely on the promises.
+        What runs is machine code. That it is the program in the text, and that it keeps the promises,
+        is what Lean checks. So every function that takes a decoder does the same as this one, and
+        refuses a decoder that nobody has checked. If there is no record that Lean has accepted it,
+        here or in the package, Lean is asked now.
+
+        Args:
+            unproved: Also without a proof. Lean is not asked then, and every result says that this
+                decoder is not proved. Use this while you work on a decoder.
 
         Raises:
-            Unproved: if a promise is not proved. With ``unproved=True`` there is no error.
+            Unproved: if it is not proved. The message says why, and what to do.
         """
-        if (why := self.proof.missing) and not unproved:
-            raise Unproved(self.name, why)
+        why = self.proof.unasked
+        if unproved:
+            if self.doubt or not why:
+                return self
+            made = object.__new__(type(self))
+            made.__dict__.update(self.__dict__, doubt=self._doubted(why))
+            return made
+        if why and (why := self.proof.missing):
+            raise Unproved(
+                self.name,
+                f"NOT PROVED. {self._doubted(why)}. To use it in spite of this, write "
+                f"decoder={self.name}.compile(unproved=True): then every result says so",
+            )
         return self
+
+    def demand(self) -> None:
+        """Raises `Unproved` if it is not proved and nobody has said ``compile(unproved=True)``."""
+        if not self.doubt:
+            self.compile()
+
+    def _doubted(self, why: str) -> str:
+        """What is not proved, and why."""
+        if not self.lean:
+            return why
+        promises = f", nor that it keeps its promises ({listed(map(str, self.promises))})"
+        return (
+            "Lean has not checked that the machine code is this program"
+            f"{promises if self.promises else ''}: {why}"
+        )
 
     @property
     def text(self) -> str:
@@ -379,6 +421,13 @@ class DecoderProof(AboutDecoders):
     def missing(self) -> str:
         """Why the specification is not proved, or ""."""
         return self.gap or (super().missing if self.lean else "")
+
+    @property
+    def unasked(self) -> str:
+        """The same, but Lean is not started for this answer."""
+        if self._answer or self.gap or not self.lean:
+            return self.missing
+        return "" if self.recorded else "there is no record of it"
 
     @property
     def assumed(self) -> tuple[str, ...]:
