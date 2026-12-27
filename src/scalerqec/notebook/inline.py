@@ -6,8 +6,10 @@ the answer is there. What a cell shows is seen by the user at once, and copied f
 
 from __future__ import annotations
 
+import signal
 import sys
 import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from functools import partial
@@ -24,21 +26,10 @@ from .work import Work, interrupt_kernel
 class _Job:
     """Something for the main thread. Who has asked for it waits."""
 
-    def __init__(self, what: Callable[[], Any]) -> None:
-        self.what, self.done = what, Event()
+    def __init__(self, what: Callable[[], Any], cell: Cell | None = None) -> None:
+        self.what, self.cell, self.done = what, cell, Event()
         self.result: Any = None
         self.error: BaseException | None = None
-
-    def do(self) -> None:
-        try:
-            self.result = self.what()
-        except KeyboardInterrupt as error:
-            self.error = error
-            raise
-        except Exception as error:
-            self.error = error
-        finally:
-            self.done.set()
 
 
 MOST = 100_000  # letters of one stream that are kept for the agent
@@ -78,6 +69,9 @@ class Inline:
     def __init__(self, shell: Any) -> None:
         self.shell = shell
         self.jobs: SimpleQueue[_Job] = SimpleQueue()
+        self.now: _Job | None = None  # what the main thread does
+        self.sent: deque[Cell] = deque()  # the cells that an interrupt of ours is on its way to
+        self.pressed = False  # the user has interrupted the kernel
         self.before = _history(shell)
         self.own: list[Cell] = []
         self.closed = Event()
@@ -104,14 +98,15 @@ class Inline:
 
     def allowed(self, cell: Cell, reasons: list[str]) -> bool:
         """Asks the user."""
-        return bool(self._main(partial(self._ask, cell, reasons)))
+        return bool(self._main(partial(self._ask, cell, reasons), cell))
 
     def run(self, cell: Cell) -> None:
         """Lets the main thread run it."""
-        self._main(partial(self._run, cell))
+        self._main(partial(self._run, cell), cell)
 
     def interrupt(self, cell: Cell) -> None:
-        """The cell runs in the main thread."""
+        """Stops what the main thread does for this cell, or will do next."""
+        self.sent.append(cell)
         interrupt_kernel()
 
     def pictures(self, cell: Cell) -> list[str]:
@@ -127,9 +122,9 @@ class Inline:
         self.end = answer, error, status
         self.closed.set()
 
-    def _main(self, what: Callable[[], Any]) -> Any:
+    def _main(self, what: Callable[[], Any], cell: Cell | None = None) -> Any:
         """Lets the main thread do it, and waits."""
-        job = _Job(what)
+        job = _Job(what, cell)
         self.jobs.put(job)
         while not job.done.wait(0.5):
             if self.closed.is_set():
@@ -145,12 +140,11 @@ class Inline:
     def loop(self, work: Work) -> None:
         """Works until the question has ended, and shows its end."""
         self.line = display({"text/plain": "..."}, raw=True, display_id=True)
-        while True:
-            try:
-                self._work_until_closed()
-                break
-            except KeyboardInterrupt:
-                if not work.forgiven():  # in a thread: a second interrupt does no harm
+        with self._own_interrupts():
+            while not self.closed.is_set():
+                self._work()
+                if self.pressed:
+                    self.pressed = False
                     Thread(target=work.stop, name="scalerqec-stop", daemon=True).start()
         answer, error, self.status = self.end
         self._refresh()
@@ -160,12 +154,42 @@ class Inline:
             _show({"text/markdown": f"**{work.agent.title}:** {error}", "text/plain": error})
         self._leave_cells()
 
-    def _work_until_closed(self) -> None:
-        while not self.closed.is_set():
-            try:
-                self.jobs.get(timeout=0.1).do()  # short waits: else Windows keeps an interrupt back
-            except Empty:
-                self._refresh()
+    @contextmanager
+    def _own_interrupts(self) -> Iterator[None]:
+        """An interrupt breaks only what `_work` does. So it cannot hit this loop, or what comes next."""
+
+        def heard(*_: Any) -> None:
+            ours = [self.sent.popleft() for _ in range(len(self.sent))]
+            self.pressed = self.pressed or not ours
+            if self.now and (not ours or self.now.cell in ours):
+                raise KeyboardInterrupt
+
+        try:
+            before = signal.signal(signal.SIGINT, heard)
+        except ValueError:  # not in the main thread, where no interrupt comes
+            yield
+            return
+        try:
+            yield
+        finally:
+            signal.signal(signal.SIGINT, before)
+
+    def _work(self) -> None:
+        """The next job, if there is one soon."""
+        try:
+            job = self.jobs.get(timeout=0.1)  # short waits: else Windows keeps an interrupt back
+        except Empty:
+            self._refresh()
+            return
+        try:
+            self.now = job
+            if job.cell and job.cell.excused:  # interrupted before it begins
+                raise KeyboardInterrupt
+            job.result = job.what()
+        except BaseException as error:
+            job.error = error
+        self.now = None  # no call between the exception and here: Python looks for signals in calls
+        job.done.set()
 
     def _refresh(self) -> None:
         if self.status != self.shown and self.line is not None:

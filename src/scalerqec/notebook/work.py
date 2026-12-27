@@ -128,7 +128,6 @@ class Work:
         self.cost, self.answer, self.error = "", "", ""
         self.own: dict[str, Cell] = {}
         self.current: Cell | None = None  # the last cell that was started
-        self.excused = 0.0  # when we have interrupted the kernel, and not the person
         self.late, self.stopped = False, False
         self.process: subprocess.Popen[str] | None = None
         self.closing = threading.Lock()
@@ -367,7 +366,7 @@ class Work:
         self.count += 1
         cell.ended.clear()
         cell.state, cell.excused = NOT_RUN, False
-        self.current, self.excused = cell, 0.0
+        self.current = cell
         threading.Thread(target=self._run, args=(cell,), name="scalerqec-cell", daemon=True).start()
         left = self.limits.cells - self.count
         hint = f"\n({left} more cells are allowed for this question.)" if left <= 3 else ""
@@ -388,20 +387,14 @@ class Work:
                 cell.state = DONE
         except Exception as error:
             cell.state = STOPPED
-            cell.outputs = [{"output_type": "error", "ename": "Error", "evalue": str(error)}]
+            why = "interrupted before it began" if cell.excused else str(error)
+            cell.outputs = [{"output_type": "error", "ename": "Error", "evalue": why}]
             if not cell.excused:
                 self.stop(str(error))
         finally:
             if cell.state == STOPPED and not cell.excused:
                 self.stop()  # the person has interrupted the kernel
-            elif cell.state == STOPPED:
-                self.excused = 0.0
             cell.ended.set()
-
-    def forgiven(self) -> bool:
-        """Whether a KeyboardInterrupt outside of a cell was ours. The cell had just ended."""
-        was, self.excused = self.excused, 0.0
-        return time.monotonic() - was < 2
 
     def _wait(self, cell: Cell, seconds: float) -> str:
         cell.ended.wait(seconds)
@@ -423,7 +416,7 @@ class Work:
             if self.ended.is_set() or not cell or cell.ended.is_set():
                 return
             if cell.state in (RUNNING, ASKING):
-                cell.excused, self.excused = True, time.monotonic()
+                cell.excused = True
                 self.book.interrupt(cell)
 
 

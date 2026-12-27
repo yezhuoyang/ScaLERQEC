@@ -5,6 +5,7 @@ one process to the other, and its tools.
 import http.client
 import json
 import os
+import signal
 import socket
 import sys
 import time
@@ -304,24 +305,33 @@ def test_a_book_that_fails():
 
 
 def test_the_loop_of_the_main_thread(person):
-    """An interrupt outside of a cell: from the person, or a late one of our own."""
+    """An interrupt stops what it is for, and nothing else."""
     person.shell.user_ns["__vsc_ipynb_file__"] = "a.ipynb"
     book = Inline(person.shell)
-    ended, forgiven = [], iter([True, False])
+    ended, before = [], signal.getsignal(signal.SIGINT)
+    one, two, three = (Cell(name, "code", "") for name in "123")
 
     def stop():
         ended.append(True)
         book.close("", "stopped", "")
 
-    def interrupted():
-        raise KeyboardInterrupt
-
-    jobs = [_Job(interrupted), _Job(lambda: 1 / 0), _Job(lambda: 3), _Job(interrupted)]
+    three.excused = True
+    jobs = [
+        _Job(lambda: book.interrupt(one), one),  # ours, for this cell
+        _Job(lambda: book.interrupt(one) or "goes on", two),  # and too late
+        _Job(lambda: "never", three),  # and before it begins
+        _Job(lambda: 1 / 0),
+        _Job(lambda: signal.raise_signal(signal.SIGINT)),  # by the person
+    ]
     for job in jobs:
         book.jobs.put(job)
-    book.loop(SimpleNamespace(stop=stop, forgiven=lambda: next(forgiven), agent=agents.Claude("")))
-    assert ended == [True] and all(job.done.is_set() for job in jobs) and jobs[2].result == 3
-    assert isinstance(jobs[1].error, ZeroDivisionError) and "stopped" in person.shown[-1]
+    book.loop(SimpleNamespace(stop=stop, agent=agents.Claude("")))
+    assert ended == [True] and all(job.done.is_set() for job in jobs)
+    kinds = [type(job.error) for job in jobs]
+    nothing = type(None)
+    assert kinds == [KeyboardInterrupt, nothing, KeyboardInterrupt, ZeroDivisionError, kinds[0]]
+    assert jobs[1].result == "goes on" and jobs[2].result is None and "stopped" in person.shown[-1]
+    assert signal.getsignal(signal.SIGINT) == before
     with pytest.raises(ConnectionError, match="has ended"):  # nobody is there to do it
         book.run(Cell("1", "code", "1"))
 
