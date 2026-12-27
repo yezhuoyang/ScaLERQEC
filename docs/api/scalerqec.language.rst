@@ -52,6 +52,14 @@ scalerqec.language.lean
    :show-inheritance:
    :undoc-members:
 
+scalerqec.language.build
+------------------------
+
+.. automodule:: scalerqec.language.build
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.language.forms
 ------------------------
 
