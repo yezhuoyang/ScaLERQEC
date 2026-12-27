@@ -160,7 +160,9 @@ def test_the_review_says_what_is_not_proved(recorded):
     one.measure(seconds=1)
     page = said(one)
     assert "Proved in Lean what SurfaceRound(d = 3), Surface(3) and SI1000 promise; " in page
-    assert "Only tested that 4 rounds do what one round does; the perfect measurements" in page
+    assert "promise; that any number of rounds does what one round does; " in page
+    assert "Only tested what stands around the rounds and has no noise: the measurements" in page
+    assert "proof for d = 3 and any number of rounds checked by Lean 4.29.1" in page
     assert "NOT PROVED" not in page and "Not proved" not in page and "Remark" not in page
     assert page.count("checked by Lean 4.29.1 (recorded 2026-12-27)") == 2
 
@@ -171,7 +173,8 @@ def test_what_was_not_proved_stays_in_the_review():
     one.measure(seconds=1)
     page = said(one)
     assert "⚠ Not proved what SurfaceRound(d = 3), Surface(3) and SI1000 promise" in page
-    assert "Only tested the perfect measurements around the program; " in page
+    assert "Only tested what stands around the program and has no noise: the measurements" in page
+    assert "of X̄ and Z̄ together with qubits without noise, before and after; " in page
     assert re.search(r"⚠ Remark \d THE SPECIFICATION OF SurfaceRound\(d = 3\) IS NOT PROVED", page)
 
 

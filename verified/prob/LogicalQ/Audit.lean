@@ -13,6 +13,7 @@ import LogicalQ.NoiseLoops
 import LogicalQ.NoiseOutputs
 import LogicalQ.NoiseSmall
 import LogicalQ.NoiseTable
+import LogicalQ.Repeat
 import LogicalQ.TableProof
 import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
@@ -33,7 +34,7 @@ namespace LogicalQ
 #audit Circuit.fix_is Circuit.prepare_is
 #audit H_rec Example.loop_right
 #audit Derivation.triple Triple.init Triple.meas Triple.pauli Triple.gate Triple.abort Triple.skip Triple.seq Triple.ite Triple.weaken
-#audit Triple.cases Triple.never Triple.again
+#audit Triple.cases Triple.never Triple.again Triple.repeat Program.Meets.repeat
 #audit Derived.right complete Program.complete Program.simple_complete
 #audit Iceberg.valid Iceberg.css Surface.valid Surface.weight Surface.css Surface.xzzx_valid Surface.xzzx_weight
 #audit Surface.rectangle_valid Surface.rectangle_weight Surface.rectangle_css

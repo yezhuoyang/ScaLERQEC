@@ -9,7 +9,8 @@ them. ``print(hoare.TABLE["H-while"])`` shows one.
 
 ==============  ===================================================================================
 both            H-skip, H-seq, H-if, H-weaken
-programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec
+programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec,
+               H-repeat
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 ==============  ===================================================================================
 
@@ -138,6 +139,13 @@ RULES = (
         ("{ A } c(0) { B }", "{ A } c(n) { B } → { A } c(n + 1) { B }"),
         "{ A } c(n) { B }",
         "The program calls itself with the number before, and what is said of it can be used for this call.",
+        QUBITS,
+    ),
+    Rule(
+        "H-repeat",
+        ("{ A } c { (−1)^e A }",),
+        "{ A } repeat n { c } { (−1)^(e[0] ⊕ … ⊕ e[n − 1]) A }",
+        "The same commands n times, each time with their own results: e[r] is the sum e of round r. It is true for every n.",
         QUBITS,
     ),
     Rule(

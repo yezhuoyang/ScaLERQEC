@@ -164,6 +164,7 @@ What commutes with P stays. Afterwards P is (−1)^m, so it can be added with th
 | H-weaken | the checks of the blocks that go in are 1 |
 | H-cases, H-never | one proof for each value of some results, and results that never happen |
 | H-rec | a program that calls itself |
+| H-repeat | any number of rounds of the same program |
 
 Decoders have rules of the same family. Each rule for programs is a theorem in [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean).
 
@@ -486,7 +487,15 @@ qubits are entangled with qubits that have no noise. This is why X̄ and Z̄ are
 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
 
-A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so. The proof is about one run of the program. That many runs do the same is tested, and not proved.
+A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so.
+
+One proof is enough for every number of rounds. The rule is H-repeat: what every round gives back, up to a sign, all rounds together give back, with all these signs. So if one round is proved, any number of rounds meets the specification, with the results of all of them:
+
+```python
+print(SurfaceRound(3).repeated)
+```
+
+It does not matter how one round was proved. What stands around the rounds is not in this proof: before and after them, all checks are measured without noise, and X̄ and Z̄ together with qubits that have no noise.
 
 ## What a specification means
 

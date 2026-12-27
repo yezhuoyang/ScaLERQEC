@@ -17,6 +17,7 @@ import LogicalQ.Text
 | `Term` | from a specification to what the checker reads |
 | `Matrices` | each gate is its usual matrix, up to a phase |
 | `Loop` | programs that call themselves: a proof for every number of turns |
+| `Repeat` | the same program again and again: one round is proved, and then every number of rounds is |
 | `Example` | right and wrong derivations |
 | `Code` | what each promise of a code means: `⟦n, k, d⟧`, X̄ and Z̄, `weight ≤ w`, … **To be read** |
 | `Certificate` | one rule for each of these promises, for a code that is written down |
