@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.3.0
+
+Your own AI agent works in your Jupyter notebook.
+
+### New
+
+- **Ask** in the toolbar of JupyterLab and Notebook 7 opens a bar below the notebook. You type a wish in plain words, and your own Claude Code or Codex writes cells, runs them in your kernel, repairs what is wrong, and answers
+  in a few sentences. In every other notebook `%load_ext scalerqec` and `%%ask` do the same inside a cell. You need `pip install "scalerqec[notebook]"` and one of these agents; it uses your own login, and ScaLERQEC sends nothing
+  anywhere. The agent has the rights of your kernel: it asks before a cell that uses the network, starts programs or changes files, and with "ask before each cell" before all of them.
+  Tested with Claude Code; Codex follows its documentation and is not tested yet. [docs/notebook_agent.md](docs/notebook_agent.md)
+- A guide for agents that program in Python: `scalerqec skill notebook`.
+- Chapter 14 of the course is a conversation with an agent.
+
+- A comparison says so if ScaLERQEC chose another decoder for one of the designs, because then a part of the difference may come from the decoders.
+
+### Changed
+
+- The results of `sweep`, `threshold` and `what_if` print as their text also where a notebook shows no pages.
+
+### Fixed
+
+- The page of a comparison names a best design only if the difference is more than chance. Before, it printed one in large letters
+  even where its first sentence said that the designs cannot be told apart.
+- A circuit or an error model that ends within a tag, such as `H[a`, is refused at once by every function. Stim never returned
+  from such a text and took all the memory.
+
 ## 1.2.0
 
 ScaLER now chooses its method by itself, on a new sampling engine, for any noise that Stim can express. An audit of 1.1.0
@@ -14,6 +40,8 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
   for rare events where that needs too many shots, and checks the result with a second method. The answer has a 95 % interval, the
   reason for the choice, and the checks. It keeps its time limit, also with a slow decoder of your own, says when its precision holds
   only under a condition, and refuses inputs that cannot work with one sentence. [docs/automatic.md](docs/automatic.md)
+- A comparison with Stim and sinter on the same circuits, with the same decoder and the same cores: counting failures is 1.9 to 3.1 times faster on one core, and both find the same rates.
+  [docs/speed.md](docs/speed.md#against-stim-and-sinter-together)
 - `scalerqec.rare`: independent methods for logical error rates that are too small for simulation: stratified sampling, an unbiased
   ladder that deletes faults one by one, splitting, importance sampling, and shots built around the smallest failing sets of
   faults. `cross_check` runs several of them and compares. Their intervals were calibrated against exact values.
@@ -35,7 +63,7 @@ error rates below about 1e-6 from `Scaler`. "Changed results" below says why.
 - Post-selection on more than numbers of detectors: on tags (`postselect="flag"`, and `"detectors"` for all of them), on functions of the detection events, and on the confidence of the decoder (`gap_below(10)`, the
   complementary gap, with matching and with BP+OSD). `answer.kept` is the share of the kept shots with a 95 % interval, at every noise scale.
 - `Program`: logical operations on blocks of any CSS code, as a sequence of short commands: transversal gates, lattice surgery, measurements of logical products, injection, growth. Detectors and observables are
-  found, and the finished circuit is proved to have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels: `distill` works inside `distill`),
+  found, and the finished circuit is checked: it must have the same stabilizer flows (up to signs, that is, up to Pauli operators) as the same program on perfect logical qubits. `distill` adds a factory (15-to-1, 20-to-4, or your own protocol, also in several levels: `distill` works inside `distill`),
   and `Program.cost` counts qubits and time steps. [docs/logical.md](docs/logical.md)
 - `Program.surgery(..., region=code)` takes a joined code of your own, and refuses it unless it measures the product and nothing else.
 - LogicQ runs: `LogicalParser().parse(text).program()` turns a text with logical gates on named blocks into such a program.

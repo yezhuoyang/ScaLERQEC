@@ -140,7 +140,7 @@ class Pattern:
     examples: tuple[Example, ...]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class Change:
     """The logical error rate after a change of the noise, and by which factor it differs from the
     one before.
@@ -169,6 +169,9 @@ class Change:
             else ". This change is too large for the sample: run the changed noise itself"
         )
         return f"{self.ler:.3g} (times {self.factor:.3g}, +- {_percent(self.error)} %){kept}{doubt}"
+
+    def __repr__(self) -> str:
+        return str(self)
 
 
 class Report(Shown):

@@ -41,13 +41,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install ".[ldpc,qiskit,mcp]" pytest pytest-cov pytest-xdist
+      - run: python -m pip install ".[ldpc,qiskit,mcp,notebook]" nbclient pytest pytest-cov pytest-xdist
       - name: Install Clifft, an independent simulator, for the tests that compare with it
         if: matrix.python != '3.10'  # Clifft needs Python 3.12
         shell: bash  # there are no wheels for some platforms; then these tests are skipped
         run: python -m pip install clifft || echo "::notice::no Clifft for this platform"
       - name: Run complete test suite
-        run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=98
+        # With Python 3.10 the agent in the notebook is not tested, because it needs the package mcp.
+        run: python -m pytest tests -n auto -m "not examples" --cov=scalerqec --cov-report=term --cov-report=xml --cov-fail-under=${{ matrix.python == '3.10' && 92 || 98 }}
       - name: Require 95 % for each of these files
         shell: bash
         run: |
@@ -67,8 +68,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: python -m pip install ".[ldpc,qiskit,mcp]" pytest pytest-xdist
+      - run: python -m pip install ".[ldpc,qiskit,mcp,notebook]" nbclient pytest pytest-xdist
       - run: python -m pytest tests -n auto -m examples --durations=20
+  notebook:
+    name: An agent in JupyterLab (${{ matrix.os }}, ${{ matrix.jupyterlab }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        jupyterlab: ['jupyterlab>=4.6']
+        include:
+          - {os: ubuntu-latest, jupyterlab: 'jupyterlab==4.1.*'}  # the oldest one with the bar
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ".[notebook]" "${{ matrix.jupyterlab }}" nbclient playwright pytest
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest tests/test_notebook -m "not examples"  # with an agent that follows a script
   native:
     name: C++ sanitizers (${{ matrix.sanitizers }})
     runs-on: ubuntu-latest

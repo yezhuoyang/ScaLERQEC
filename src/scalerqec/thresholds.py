@@ -59,7 +59,7 @@ GAIN = 16
 QUICK = 10  # the search for the crossing compares two sizes with 1/QUICK of the shots of a point
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class Threshold(Curves):
     """The result of `threshold`: the points, and the threshold if they show one.
 

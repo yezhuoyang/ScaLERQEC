@@ -51,7 +51,8 @@ comes with a comparison against something that does not share its code: an exact
 method. If it changes an interval, show its coverage over at least 100 seeds.
 
 * **A test that fails without your change.** Tests compare with known values, not with stored output. A test of a random
-  number fails by chance in less than one run in a thousand, and has a fixed seed.
+  number fails by chance in less than one run in a thousand, and has a fixed seed. A 95 % interval misses the truth in one of
+  twenty runs: ask `tests.fair.covers(answer, truth)`, which allows twice its width, or count over many seeds.
 * **Style is decided by tools.** `ruff format` and `ruff check` settle layout and imports, `mypy` checks the types. CI refuses what they
   refuse; `pre-commit run --all-files` and `mypy` show it before. `pyproject.toml` lists the modules whose types are not checked yet.
 * **Public functions have type hints and a docstring** that says what goes in, what comes out, in which units, and which errors

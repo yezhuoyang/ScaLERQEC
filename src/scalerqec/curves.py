@@ -241,7 +241,7 @@ class Needed:
         return f"size {self.size:g} ({', '.join(said)})"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class Curves(Shown):
     """Logical error rates for several sizes and strengths of the noise.
 
@@ -409,6 +409,9 @@ class Curves(Shown):
                 f"{seen:>21}"
             )
         return "\n".join([self._head(), *rows] if self._head() else rows)
+
+    def __repr__(self) -> str:
+        return str(self)
 
 
 def sweep(

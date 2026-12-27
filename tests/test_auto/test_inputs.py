@@ -16,6 +16,7 @@ from scalerqec.postselection import gap_below, more_than
 from scalerqec.QEC import hypergraph_product
 from scalerqec.rare import Exact, Experiment, monte_carlo
 from scalerqec.sampling import circuit_text, for_stim
+from tests.fair import covers
 
 from ..test_rare.small import Quiet, repetition
 from .test_decision import agrees
@@ -846,7 +847,7 @@ def test_a_factory_of_t_states_by_the_other_methods(clock, monkeypatch):
     assert (
         answer.method in ("stratified", "importance", "ladder")
         and exact < 4e-8
-        and answer.low < exact < answer.high
+        and covers(answer, exact)
         and 0.4 < answer.ler / exact < 2.5
     ), answer
     assert answer.high < 2 * exact or any(

@@ -35,6 +35,7 @@ from scalerqec.rare import (
 )
 from scalerqec.rare.estimate import Share, binomial_interval
 from scalerqec.rare.strata import TooLittleTime, acceptance
+from tests.fair import covers
 
 from ..test_rare.small import Quiet, burst, repetition, surface
 
@@ -581,7 +582,7 @@ def test_rare_faults_and_the_share_that_is_kept():
         result = method(e, shots=60_000, scales=(1.0, 0.1))
         for scale in (1.0, 0.1):
             kept = result.at(scale).kept
-            assert "parts" in result.details and kept.low <= Exact(e).acceptance(scale) <= kept.high
+            assert "parts" in result.details and covers(kept, Exact(e).acceptance(scale))
 
 
 def test_a_curve_of_gaps_begins_with_no_condition():

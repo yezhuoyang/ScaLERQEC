@@ -3,6 +3,11 @@
 What ScaLERQEC can do today is in the [README](../README.md) and the [changelog](../CHANGELOG.md). This page says what is missing. If one of these points matters
 to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discussions), or take it: [CONTRIBUTING.md](../CONTRIBUTING.md) shows how to begin.
 
+## In work
+
+* **Dynamic circuits.** `if` and `while` on measurement results: adaptive flag error correction, repeat until success, and a decoder in the loop that decides what the circuit does next. Pauli corrections that depend on
+  results (`CX rec[-1] 0`) work already.
+
 ## Faster and larger
 
 * A GPU backend for the sampler and the BP+OSD decoder. Most of the time goes into decoding, so the decoder comes first.
@@ -18,8 +23,9 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 
 ## More to connect
 
+* The bar for [your own AI agent](notebook_agent.md) in VS Code. `%%ask` works there inside its cell.
 * Qiskit: read a `QuantumCircuit` and a `NoiseModel`. Export works already.
-* IBM's dynamic circuits.
+* IBM's dynamic circuits, when `if` and `while` work.
 
 ## More to prove
 

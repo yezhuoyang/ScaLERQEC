@@ -40,6 +40,7 @@ from typing import Any, ClassVar
 import numpy as np
 from scipy.special import ndtri
 
+from .auto import Answer
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
 from .pages import Shown, opened, version
@@ -47,6 +48,7 @@ from .rare.estimate import Z95
 
 STRENGTHS = np.geomspace(0.1, 10, 81)  # factors for the noise, for `changes`
 FORMAT = "scalerqec comparison 1"
+SAME = 1e-9  # exact results that differ by less are equal but for rounding
 
 __all__ = ["Comparison", "Turn", "compare"]
 
@@ -166,14 +168,20 @@ class Comparison(Shown):
         return math.log(now[best].ler / now[first].ler) > 2 * error if now[first].ler > 0 else False
 
     @cached_property
-    def findings(self) -> tuple[str, ...]:
-        """What the diagnoses say about the best design and the next one, in sentences."""
-        order = self.ranking
-        first, second = order[:2]
+    def clear(self) -> bool:
+        """Whether the first design of `ranking` is better than the next one by more than chance."""
+        first, second = self.ranking[:2]
         ratio, error = self.ratio(second, first)
         # so that among many designs a difference by chance is not claimed more often
-        sure = math.log(ratio) > ndtri(1 - 0.025 / math.comb(len(order), 2)) * error
-        if sure:
+        limit = ndtri(1 - 0.025 / math.comb(len(self.designs), 2))
+        return bool(math.log(ratio) > limit * error + SAME)
+
+    @cached_property
+    def findings(self) -> tuple[str, ...]:
+        """What the diagnoses say about the best design and the next one, in sentences."""
+        first, second = self.ranking[:2]
+        ratio, error = self.ratio(second, first)
+        if self.clear:
             low, high = (f"{ratio * math.exp(z * error):.3g}" for z in (-Z95, Z95))
             said = [
                 f"{first} is the best: its logical error rate is {ratio:.3g} times lower than that "
@@ -181,11 +189,14 @@ class Comparison(Shown):
                 *self._cause(first, second),
                 *self._cores(first, second),
             ]
+        elif error < SAME:
+            said = [f"{first} and {second} have the same logical error rate."]
         else:
             said = [
                 f"{first} and {second} cannot be told apart yet: the factor between them is "
                 f"{ratio:.3g}, with an error of {_percent(error)} %. Give more seconds."
             ]
+        said += other_decoders({name: d.answer for name, d in self.designs.items()})
         a, b = self.designs[first], self.designs[second]
         if abs(a.power - b.power) > max(0.1, 3 * math.hypot(a.error, b.error)):
             steep, other = (first, second) if a.power > b.power else (second, first)
@@ -200,7 +211,7 @@ class Comparison(Shown):
         ]
         # at the same time
         qubits = {name: d.footprint or 0 for name, d in self.designs.items()}
-        if sure and min(qubits.values()) and qubits[first] > 1.05 * min(qubits.values()):
+        if self.clear and min(qubits.values()) and qubits[first] > 1.05 * min(qubits.values()):
             small = min(qubits, key=lambda name: qubits[name])
             said.append(
                 f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
@@ -301,6 +312,7 @@ class Comparison(Shown):
             "format": FORMAT,
             "version": version(),
             "text": self._text,
+            "clear": self.clear,
             "findings": [*self.findings],
             "kinds": self.kinds,
             "changes": [
@@ -329,7 +341,23 @@ class Comparison(Shown):
             changes=[Turn(**x) for x in data["changes"]],
             findings=tuple(data["findings"]),
         )
+        if "clear" in data:  # not before 1.3.0
+            vars(found)["clear"] = data["clear"]
         return found
+
+
+def other_decoders(answers: Mapping[str, Answer]) -> list[str]:
+    """A sentence if the decoders differ and nobody has asked for that."""
+    used = {name: a.decoder for name, a in answers.items()}
+    chosen = [name for name, a in answers.items() if a.decoder_reason]
+    if len({*used.values()}) < 2 or not chosen:
+        return []
+    each = ", ".join(f"{decoder} for {name}" for name, decoder in used.items())
+    return [
+        f"The decoders differ: {each}. ScaLERQEC chose that of {' and '.join(chosen)} itself. A decoder "
+        "can make more difference than a circuit: give all of them the same decoder= to compare only "
+        "the circuits."
+    ]
 
 
 def compare(

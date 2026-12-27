@@ -43,6 +43,7 @@ from typing import NamedTuple
 import stim
 
 from ..Clifford.clifford import CliffordCircuit
+from ..sampling import closed
 
 GATE1, GATE2, ROTATION = "one-qubit gate", "two-qubit gate", "many-qubit rotation"
 RESET, MEASURE, MEASURE_RESET = "reset", "measurement", "measure-reset"
@@ -857,7 +858,9 @@ class CustomNoiseModel(_Model):
                 continue
             for size in 1, 2:
                 try:
-                    (op,) = stim.Circuit(text.replace("FLIP", "X_ERROR", 1) + " 0 1"[: 2 * size])
+                    (op,) = stim.Circuit(
+                        closed(text.replace("FLIP", "X_ERROR", 1) + " 0 1"[: 2 * size])
+                    )
                 except (ValueError, TypeError):
                     continue
                 if stim.gate_data(op.name).produces_measurements:

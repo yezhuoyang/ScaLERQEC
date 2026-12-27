@@ -1719,19 +1719,19 @@ def test_a_decoder_that_works_on_many_syndromes_at_once(clock):
     assert 0.02 / 16 < auto._Decision(e, None, 60, (1.0,), 0, True).decode_seconds < 2.1 * 0.02 / 16
 
 
-def test_the_decoder_is_timed_with_as_many_faults_as_usual(monkeypatch):
+def test_the_decoder_is_timed_with_as_many_faults_as_usual(clock, monkeypatch):
     """Or with more: half as many as there are detectors that matter, but 100 at most.
 
     It gets there in steps, because a decoder may need minutes for so many.
     """
     fails, seen = Experiment.fails, []
-    monkeypatch.setattr(
-        Experiment,
-        "fails",
-        lambda self, events, counts, coins=None: (
-            seen.append(counts[0]) or fails(self, events, counts, coins)
-        ),
-    )
+
+    def quick(self, events, counts, coins=None):
+        clock.now += 1e-5 * len(counts)
+        seen.append(counts[0])
+        return fails(self, events, counts, coins)
+
+    monkeypatch.setattr(Experiment, "fails", quick)
     # 9.2 faults in every shot
     often = "REPEAT 20 {\n X_ERROR(0.3) 0\n}\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
     for circuit, faults in (

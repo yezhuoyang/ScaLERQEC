@@ -4,7 +4,9 @@ hide-toc: true
 
 # ScaLERQEC
 
-**How often does your quantum error-correcting circuit fail, and why?** ScaLERQEC finds the logical error rate of any
+**Scalable, faster, and reliable testing of quantum error correction circuits.** ✅ [Verifiably correct](how_it_works.md#what-is-proved-and-what-is-only-tested): from Born's rule to the C code, the sampler is proved in Lean 4.
+
+How often does your circuit fail, and why? ScaLERQEC finds the logical error rate of any
 [Stim](https://github.com/quantumlib/Stim) circuit, also when it fails once in 10¹⁷ shots, checks the number with a second method, and shows what
 causes the failures.
 
@@ -22,13 +24,15 @@ print(result)         # LER = 5.266e-07, 95 % interval [5.17e-07, 5.41e-07], and
 result.diagnose()     # why it fails: an interactive page in a notebook
 ```
 
+![A notebook: a diagnosis is typed and run, its page appears, and a slider shows how much better CX gates would help](images/diagnosis.gif)
+
 ::::{grid} 1 2 2 3
 :gutter: 3
 
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Thirteen short notebooks with pictures, from one surface code to a magic state factory.
+Fourteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
@@ -52,7 +56,13 @@ What works at which size, how long it takes, and what sets the limits.
 :::{grid-item-card} Logical operations
 :link: logical
 :link-type: doc
-Lattice surgery, transversal gates and factories, with the proof that the circuit does what the program says.
+Lattice surgery, transversal gates and factories, and a check that the circuit does what the program says.
+:::
+
+:::{grid-item-card} Ask your own AI agent
+:link: notebook_agent
+:link-type: doc
+Type a wish in your notebook. Your Claude Code or Codex writes the cells, runs them, and explains the results.
 :::
 
 :::{grid-item-card} For AI agents
@@ -113,6 +123,7 @@ qstabir_noise_and_schemes
 :caption: Understand and improve
 
 diagnosis
+notebook_agent
 agents
 ```
 
