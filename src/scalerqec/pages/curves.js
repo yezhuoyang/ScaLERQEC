@@ -65,7 +65,8 @@ VIEWS.curves = (DATA, root) => {
     return [h("h2", { text: "Which size is needed?" }), h("p", { class: "lead", text: "Below the threshold, the logarithm of the logical error rate falls nearly in a line with the size. The lines go on beyond the sizes that were measured: this is a forecast, not a measurement." }), h("div", { class: "bar" }, h("span", {}, "Target ", text), input), body];
   }
 
-  const numbers = () => [h("h2", { text: "All numbers" }), h("div", { class: "card" }, table("Points", ["Size", "p", "Logical error rate", "95 % interval", "Failures", "Shots", "Method"], DATA.points.map((p) => [plain(p.size), plain(p.p), number(p.ler), `${number(p.low, 3)} to ${number(p.high, 3)}`, p.failures === null ? "–" : p.failures.toLocaleString("en"), p.shots.toLocaleString("en"), p.method.replaceAll("_", " ")])),
+  const doubtful = DATA.points.some((p) => p.doubts.length);
+  const numbers = () => [h("h2", { text: "All numbers" }), h("div", { class: "card" }, table("Points", ["Size", "p", "Logical error rate", "95 % interval", "Failures", "Shots", "Method", ...(doubtful ? ["Decoder"] : [])], DATA.points.map((p) => [plain(p.size), plain(p.p), number(p.ler), `${number(p.low, 3)} to ${number(p.high, 3)}`, p.failures === null ? "–" : p.failures.toLocaleString("en"), p.shots.toLocaleString("en"), p.method.replaceAll("_", " "), ...(doubtful ? [p.doubts.join(". ")] : [])])),
     table("Suppression", ["p", "Factor for size + 2", "Error"], DATA.trends.map((t) => [plain(t.p), number(t.factor), number(t.error, 1)])))];
 
   const draw = parts(root, { header, rates, collapse, suppression, planner, numbers });

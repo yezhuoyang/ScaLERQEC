@@ -5,9 +5,11 @@ known exactly.
 import json
 import math
 import re
+from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
 from functools import partial
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -18,6 +20,7 @@ from scalerqec import (
     Program,
     SD6NoiseModel,
     codes,
+    compare,
     gap_below,
     logical_error_rate,
     more_than,
@@ -26,7 +29,9 @@ from scalerqec import (
 )
 from scalerqec.bp_osd import BpOsd
 from scalerqec.curves import Point, counted, per_round, plus_minus, told
+from scalerqec.decoder_language import decoder
 from scalerqec.inputs import experiment
+from scalerqec.rare.estimate import Estimate, about_shots, doubts, in_short
 
 
 def rate(d, p, factor=0.3, threshold=0.01):
@@ -66,6 +71,65 @@ def test_a_sweep_finds_the_rates_the_factor_and_the_size():
         and "1e-12 per shot" in text
     )
     assert len(text.splitlines()) == 1 + 6 + len(found.findings)
+
+
+AT_MOST_ONE = decoder("""
+decoder AtMostOne (g : Graph, s : Syndrome) ≔ {
+  n ← 0 ;
+  for d < g.detectors { n ← n + s[d] } ;
+  require n < 2 ;
+  return 0
+}
+""").compile(unproved=True)
+
+
+def test_every_table_says_where_the_decoder_had_no_answer(tmp_path):
+    """The shot has one with the first error, and none with the second one, which counts as wrong."""
+
+    def family(d, p):
+        return stim.Circuit(
+            f"X_ERROR({p}) 0\nX_ERROR({p if d > 3 else 0}) 1\nM 0 1 1\nDETECTOR rec[-3]\nDETECTOR rec[-2]\n"
+            "DETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-3]"
+        )
+
+    file, options = tmp_path / "points.json", {"decoder": AT_MOST_ONE, "seed": 1}
+    swept = [
+        sweep(family, (3, 5), (0.1, 0.2), seconds=0.5, file=file, method="monte_carlo", **options)
+        for _ in range(2)
+    ]
+    for found in *swept, Curves.load(file), threshold(family, (3, 5), (0.1, 0.2), **options):
+        fine, silent = ([x for x in found.points if x.size == d] for d in (3, 5))
+        assert len(fine) == len(silent) == 2 and not any(x.doubts for x in fine)
+        assert all(len(x.doubts) == 1 for x in silent)
+        *rows, last = str(found).splitlines()[-4:]
+        assert ["no answer for" in row for row in (*rows, last)] == [False, False, True, True]
+        assert re.search(r"  no answer for ([\d,]+) of the ([\d,]+) shots$", last)
+        said = [w for w in found.warnings if "no answer" in w]
+        assert said == [f"Size 5, p = 0.2: {silent[-1].doubts[0]}."] and "count as wrong" in said[0]
+        assert any("2 of the 4 points have a warning like this" in w for w in found.findings)
+    designs = compare({"A": family(3, 0.1), "B": family(5, 0.1)}, seconds=1, decoder=AT_MOST_ONE)
+    assert ["no answer" in x for x in designs.findings].count(True) == 1
+    assert "* B: AtMostOne had no answer for" in str(designs)
+    assert "* AtMostOne had no answer for" in str(designs.designs["B"])
+    assert "no answer" not in str(designs.designs["A"])
+
+
+def test_the_warnings_about_shots_in_short():
+    decoder = SimpleNamespace(
+        name="Mine",
+        doubt="Mine is NOT PROVED",
+        why_silent="too slow",
+        promised="steps ≤ 9, explains",
+    )
+    counts = Counter(silent=2000, nothing=5, asked=70, broken=3, unchecked=4)
+    said = doubts(decoder, counts, "of the 10,000 shots that it had to decode", "probability 0.1")
+    said = about_shots(Estimate(0.1, 0.1, 0.1, "exact", 0.0, warnings=(*said, "another one")))
+    assert [*map(in_short, said)] == [
+        "no answer for 2,000 of the 10,000 shots",
+        "no answer for 5 of the 70 questions",
+        "BROKE A PROMISE for 3 of the 10,000 shots",
+        "promises not checked for 4 of the 10,000 shots",
+    ]
 
 
 @pytest.mark.parametrize("sizes", [(3, 5), (3, 5, 7), (5, 7, 9), (3, 5, 7, 9, 11, 13)])

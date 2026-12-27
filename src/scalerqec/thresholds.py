@@ -214,7 +214,8 @@ def threshold(
             the same.
         sizes: Two or more sizes, usually the distances of the codes. They enter the fit as numbers.
         ps: The strengths of the noise. Only two of them are the limits of a search: the crossing
-            between is found by bisection, and then the points of the fit are placed around it.
+            between is found by bisection, and then the points of the fit are placed around it. If
+            there is none, the result has the points of the search.
         noise: The noise model as a function of p, such as `SD6NoiseModel`. A `Program` needs it.
         decoder, postselect: As for `logical_error_rate`.
         shots: For every point.
@@ -242,6 +243,7 @@ def threshold(
     plan = Plan(family, sizes, noise, decoder, postselect, rounds, {"unproved": unproved})
     points, unit = plan.kept(file), plan.unit
     known = {(x.size, x.p) for x in points}
+    searched: list[Point] = []
 
     def measure(size: Any, p: float, n: int) -> Point:
         case = plan(size, p)
@@ -272,11 +274,15 @@ def threshold(
     if len(ps) > 2:
         return fill(ps)
     small, large = min(sizes), max(sizes)
-    center = _crossing(
-        lambda size, p: measure(size, p, max(shots // QUICK, 1000)), small, large, *ps
-    )
-    if isinstance(center, str):
-        return Threshold(tuple(points), reason=center, unit=unit)
+
+    def quick(size: Any, p: float) -> Point:
+        searched.append(measure(size, p, max(shots // QUICK, 1000)))
+        return searched[-1]
+
+    center = _crossing(quick, small, large, *ps)
+    if isinstance(center, str):  # what was measured says why
+        found = points or sorted(searched, key=lambda x: (x.size, x.p))
+        return Threshold(tuple(found), reason=center, unit=unit)
     half = POINTS // 2
     first, last = -half, half
     for _ in range(1 + MOVES):  # until the threshold is well inside the points

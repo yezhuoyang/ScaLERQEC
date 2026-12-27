@@ -160,8 +160,8 @@ unit of the comparison) and its whole `diagnosis`.
 
 ### `"format": "scalerqec curves 1"`
 
-`unit` ("shot" or "round"); `target`, if there was one; `findings`; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures`, `kept` and `origin` (what was simulated: a checksum of the
-circuit, the decoder and more); `trends` for each p with the `factor` by which the logical error rate falls if the size grows by 2 and its `error`, the line `start` + `slope` × size with its covariance
+`unit` ("shot" or "round"); `target`, if there was one; `findings`; `points` with `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures`, `kept`, `origin` (what was simulated: a checksum of the
+circuit, the decoder and more) and `doubts` (what is said about shots for which the decoder had no answer or broke a promise); `trends` for each p with the `factor` by which the logical error rate falls if the size grows by 2 and its `error`, the line `start` + `slope` × size with its covariance
 `spread`, the factor `scatter` in it for points that are no line, and the same `without_smallest` size; and `threshold`, null for a sweep, else with `p`, `error`, `nu`, `curve`, `chi2`, `freedom`,
 `without_smallest` and, if there is none, the `reason`.
 

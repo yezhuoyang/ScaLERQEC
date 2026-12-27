@@ -120,6 +120,7 @@ def reports():
                         for x in ((1, 0.8, 1.3) if d < 20 or p > 0.001 else (0, 0, 1))
                     ),
                     method="ladder",
+                    doubts=["Mine had no answer for 9 of the 1,000 shots"] * (d == 20),
                 )
                 for d in (3, 10, 20)
                 for p in (0.001, 0.003, 0.009)
@@ -216,6 +217,7 @@ def test_numbers_that_were_chosen_are_there_as_they_are(reports, tmp_path):
     assert {">size 3<", ">size 10<", ">size 20<", ">0.003<", ">3, 10, 20<"} <= set(
         re.findall(r">[^<>]+<", page)
     )
+    assert page.count(">Mine had no answer for 9 of the 1,000 shots<") == 3  # in the table
 
 
 def seen(report, width, tmp_path, script=VISIT):

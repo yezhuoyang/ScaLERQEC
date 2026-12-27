@@ -44,7 +44,7 @@ from .auto import Answer
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
 from .pages import Shown, opened, version
-from .rare.estimate import Z95, not_proved
+from .rare.estimate import Z95, about_shots, not_proved
 
 STRENGTHS = np.geomspace(0.1, 10, 81)  # factors for the noise, for `changes`
 FORMAT = "scalerqec comparison 1"
@@ -216,6 +216,7 @@ class Comparison(Shown):
             said.append(
                 f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
             )
+        said += [f"{name}: {w}." for name, d in self.designs.items() for w in about_shots(d.answer)]
         return (*said, *not_proved(d.answer for d in self.designs.values()))
 
     def _cause(self, first: str, second: str) -> list[str]:
