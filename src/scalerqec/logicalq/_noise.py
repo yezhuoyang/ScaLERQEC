@@ -17,6 +17,10 @@ from ..language.checked import Numbered, Unproved
 from ..language.expressions import Binary, Expression, Name, Number, Type, Typed, Unary
 from ..language.shown import Text, listed
 from ..language.source import LanguageError, Node, Place, here
+from ._noise_on import NoisyCircuit
+from ._noise_places import names, ranges, within
+from ._noise_proof import NoiseProof
+from ._noise_review import review
 from ._noise_rules import Rules, check, exact
 from ._noise_syntax import (
     Channel,
@@ -161,6 +165,23 @@ def pauli(
     return Choice(tuple(parts), None if others is None else _expression(others), tag=tag)
 
 
+class _Entries(dict[Any, Any]):
+    """A table that is a function. It keeps the entries that were asked for."""
+
+    def __init__(self, of: Callable[..., Any]) -> None:
+        super().__init__()
+        self.of = of
+
+    def __missing__(self, at: Any) -> Any:
+        self[at] = self.of(*at) if isinstance(at, tuple) else self.of(at)
+        return self[at]
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Entries) and self.of == other.of
+
+    __hash__ = None  # type: ignore[assignment]
+
+
 class Noise(Numbered):
     """A noise model: rules that say what happens at the places of a circuit, and what they promise.
 
@@ -203,7 +224,8 @@ class Noise(Numbered):
     def _set(self, definition: NoiseDef, numbers: dict[str, Any]) -> None:
         self.definition, self.numbers = definition, numbers
         self.title, self.parameters = definition.name, definition.parameters
-        self.__dict__.pop("rules", None)
+        for name in "rules", "proof":
+            self.__dict__.pop(name, None)
 
     @classmethod
     def of(cls, definition: NoiseDef, numbers: Mapping[str, Any] | None = None) -> Noise:
@@ -291,7 +313,9 @@ class Noise(Numbered):
     # Values of the parameters
 
     def _with(self, numbers: dict[str, Any]) -> Noise:
-        return Noise.of(self.definition, numbers)
+        made = Noise.of(self.definition, numbers)
+        made.__dict__["proof"] = self.proof  # it is about all values
+        return made
 
     @property
     def types(self) -> dict[str, str]:
@@ -317,7 +341,7 @@ class Noise(Numbered):
         if kind.startswith("Set"):
             return frozenset(tuple(map(int, x)) if "×" in kind else int(x) for x in value)
         if callable(value):
-            return value
+            return _Entries(value)
         if isinstance(value, Mapping):
             return dict(value)
         table = np.asarray(value)
@@ -355,10 +379,20 @@ class Noise(Numbered):
         """The rules."""
         return Text(self.definition.body)
 
+    @cached_property
+    def proof(self) -> NoiseProof:
+        """The proof of the promises, for all circuits. Lean checks it when it is printed or used."""
+        return NoiseProof(self)
+
+    @property
+    def review(self) -> Text:
+        """What the promises say in words, and what the model leaves open."""
+        return review(self)
+
     @property
     def text(self) -> str:
-        """The whole model. `noise` reads it again."""
-        return str(self.definition)
+        """The whole model, and in a comment whether it is proved. `noise` reads it again."""
+        return f"{self.definition}\n-- " + str(self.proof.status.text).replace("\n", "\n-- ")
 
     # Use
 
@@ -412,6 +446,8 @@ class Noise(Numbered):
             circuit = marked(circuit, data)
         rules.marks.clear()
         found = walk(circuit, rules, idle_qubits)
+        if self.outside and not unproved:  # an entry of a function
+            raise Unproved(self.name, self.outside)
         if lost := [m for m in dict.fromkeys(marks) if m not in rules.marks]:
             raise ValueError(
                 f"{self.name} has noise at the mark {lost[0]}, and the circuit has no I_ERROR[{lost[0]}]"
@@ -424,10 +460,51 @@ class Noise(Numbered):
         warn(found.reused)
         return found.circuit
 
+    def on(
+        self,
+        circuit: stim.Circuit,
+        *,
+        data: Iterable[int] | None = None,
+        idle_qubits: Iterable[int] | None = None,
+    ) -> NoisyCircuit:
+        """A circuit with this noise, and the proof that it is this noise. Parameters can stay open.
+
+        Args:
+            circuit: The circuit without noise.
+            data: The data qubits, for a model with the rule ``at round``, if the circuit has no marks.
+            idle_qubits: The qubits that have noise while they are idle or wait. By default all.
+        """
+        if not isinstance(circuit, stim.Circuit):
+            raise TypeError("a noise model is for a stim.Circuit")
+        return NoisyCircuit(self, circuit if data is None else marked(circuit, data), idle_qubits)
+
     @property
     def unproved(self) -> str:
-        """Which promise is not proved, or ""."""
-        return "there is no proof yet" if self.definition.promises else ""
+        """Why the promises are not proved for these values, or "". A model without a specification promises nothing."""
+        if not self.definition.promises:
+            return ""
+        return self.outside or self.proof.missing
+
+    @property
+    def outside(self) -> str:
+        """Which value is not in the range of the text, or ""."""
+        kinds = self.types
+        for of in ranges(self.definition):
+            own = [n for n in self.numbers if n in names(of)]
+            tables = [n for n in own if "→" in kinds[n] and n in names(of.parts[0])]
+            places: list[Any] = [
+                None,
+                *dict.fromkeys(at for n in tables for at in self.numbers[n]),
+            ]
+            for at in places:
+                row = {n: self.numbers[n].get(at, 0) for n in tables}
+                if within(of, self.numbers, row):
+                    continue
+                key = ", ".join(map(str, at)) if isinstance(at, tuple) else at
+                given = [f"{n} = {self.numbers[n]}" for n in own if kinds[n] == "ℝ"]
+                given += [f"{n}({key}) = {row[n]}" for n in tables if at is not None]
+                return f"{listed(given)} is not in the range {of}"
+        return ""
 
 
 def warn(reused: set[int]) -> None:

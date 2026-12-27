@@ -1,0 +1,369 @@
+"""The promises of noise models: what Lean gets, what people read, and examples against wrong promises."""
+
+import random
+import re
+from fractions import Fraction
+
+import pytest
+import stim
+
+from scalerqec.language.checked import Unproved
+from scalerqec.logicalq import noise
+from scalerqec.logicalq._noise_places import mistake, rows, samples
+from scalerqec.logicalq._noise_rules import Rules, exact, number
+from scalerqec.logicalq._walk import walk
+
+from .noise_reference import random_circuit, read
+from .noises import NOISES
+
+HARD = ("Crosstalk",)
+"""Models that Lean cannot read yet."""
+SI1000 = NOISES["SI1000"]
+
+
+def quiet(circuit):
+    """The probability that nothing happens in a circuit with noise, as Stim defines its instructions."""
+    left = Fraction(1)
+    for op in circuit.flattened():
+        gate, args = stim.gate_data(op.name), [exact(x) for x in op.gate_args_copy()]
+        if args and (gate.is_noisy_gate and op.name not in ("I_ERROR", "II_ERROR")):
+            times = len(op.target_groups()) if "CORRELATED" not in op.name and op.name != "E" else 1
+            left *= (1 - sum(args)) ** times
+    return left
+
+
+def happens(model, values, example):
+    """The probability that something happens at the place of an example, in the circuit that people get."""
+    kinds = model.types
+    values = {
+        n: ([(a, b) for a in range(12) for b in range(12)] if "×" in kinds[n] else range(12))
+        if "Set" in kinds[n] and 0 in v
+        else v
+        for n, v in values.items()
+    }
+    given, circuit = model(**values), stim.Circuit(example.circuit)
+    resting = "TICK" in example.circuit
+    if not resting:
+        return 1 - quiet(walk(circuit, given.rules).circuit)
+    both = [quiet(walk(circuit, given.rules, q).circuit) for q in (example.qubits, ())]
+    return (
+        1 - both[0] / both[1] if both[1] else None
+    )  # the other operations of the step are never quiet
+
+
+def places(model):
+    """Every line of the table with values, an example, and the number that the line has there."""
+    for values in samples(model.definition):
+        if any(v == 0 for v in values.values() if isinstance(v, Fraction)):
+            continue  # a rate can have no value there
+        rules = Rules(model.definition, values)
+        for row in rows(model.definition):
+            found = [e for at in (0, 3, 4) for e in row.examples(at) if row.fits(rules, e)]
+            if found:
+                scope = {**rules.scope, "w": Fraction(len(found[0].qubits))}
+                scope |= dict(zip(row.rules[0][0].where.qubits, found[0].qubits))
+                yield row, values, found[0], number(row.some, scope)
+
+
+@pytest.mark.parametrize("name", [n for n in NOISES if n not in HARD])
+def test_the_table_has_the_noise_of_the_circuit(name):
+    model, seen = noise(NOISES[name]), set()
+    for row, values, example, some in places(model):
+        if row.half or "uniform" in str(row.rules[0][0]):  # these have tests of their own
+            continue
+        found = happens(model, values, example)
+        if found is not None:  # a number of a circuit is the double that is nearest
+            seen.add(row.name)
+            assert found == pytest.approx(some, abs=1e-15, rel=1e-13), (row.name, values)
+    own = {r.name for r in rows(model.definition) if not r.half}
+    assert seen >= {n for n in own if "joint on" not in n} - {
+        "idle(q) if q ≠ 3 ∧ (q ∈ quiet ∨ p ≥ 0.001)"
+    }
+
+
+def test_a_name_of_a_measure_reset_has_two_lines():
+    model = noise("noise A (p : ℝ) ⊨ p ≤ 1/3, each ≤ p ≔ MRX ↦ {Z : p} before, {Z : p/2} after")
+    table = {row.name: str(row.some) for row in rows(model.definition)}
+    assert table == {"MRX (measurement)": "p", "MRX (reset)": "p/2"}
+    noisy = model(p=0.25).apply(stim.Circuit("MRX 0"), unproved=True)
+    assert 1 - quiet(noisy) == 1 - Fraction(3, 4) * Fraction(7, 8)
+
+
+@pytest.mark.parametrize(
+    "promises, rules, wrong",
+    [
+        (
+            "p ≤ 1/5, each ≤ 4·p",
+            "measure ↦ flip(5·p) before",
+            "each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5",
+        ),
+        (
+            "p ≤ 1/5, each ≤ 2·p",
+            "measure ↦ nothing ; idle ↦ depolarize(p/10) ; wait ↦ depolarize(2·p)",
+            "each ≤ 2·p is wrong: for p = 1/5, something happens with probability 103/250 at qubit 0 "
+            "during M 1, and 2·p is 2/5",
+        ),
+        (
+            "p ≤ 1/2, each ≤ p",
+            "gate₁, gate₂ ↦ depolarize(p) after",
+            "each ≤ p is wrong: for p = 1/2, something happens with probability 3/4 at CX 0 1, and p is 1/2",
+        ),
+        (
+            "p ≤ 1, independent",
+            "gate₂ ↦ depolarize₂(p) after",
+            "for p = 1, p is 1 in 'gate₂ ↦ depolarize₂(p) after', and it has to be between 0 and 15/16",
+        ),
+        (
+            "independent",
+            "gate₁ ↦ {X : p} after",
+            "for p = 10, p is 10 in 'gate₁ ↦ {X : p} after', and it has to be between 0 and 1. "
+            "Say how large p can be, such as p ≤ 1/10",
+        ),
+        (
+            "p ≤ 1/2, local",
+            "gate₁ ↦ {X : p, Y : p, Z : p} after",
+            "for p = 1/2, the probabilities in 'gate₁ ↦ {X : p, Y : p, Z : p} after' have the sum 3/2",
+        ),
+        (
+            "p ≤ 1/2, ideal if p = 0",
+            "gate₁ ↦ {X : p + 0.001} after ; idle ↦ {Z : p}",
+            "ideal if p = 0 is wrong: for p = 0, something happens with probability 1/1000 at H 0, and it should be 0",
+        ),
+        (
+            "p ≤ 1/2, each ≤ p",
+            "gate₁(q) if q = 7 ↦ {X : 2·p} after ; gate₁ ↦ {X : p} after",
+            "each ≤ p is wrong: for p = 1/2, something happens with probability 1 at H 7, and p is 1/2",
+        ),
+        (
+            "p ≤ 0 − 1, each ≤ p",
+            "gate₁ ↦ {X : p} after",
+            "no value is in the range of the text",
+        ),
+    ],
+)
+def test_a_wrong_promise_has_an_example(promises, rules, wrong):
+    model = noise(f"noise A (p : ℝ) ⊨ {promises} ≔ {rules}")
+    found = mistake(model.definition)
+    assert found.text == wrong
+    assert model.proof.status == f"✗ NOT PROVED: {wrong}"
+    if found.chance >= 0 and "during" not in wrong:  # the circuit has this noise
+        noisy = model(**found.values).apply(stim.Circuit(found.circuit), unproved=True)
+        assert 1 - quiet(noisy) == pytest.approx(found.chance)
+
+
+def test_examples_have_tables_and_sets():
+    model = noise(
+        "noise A (h : 𝒬 → ℝ) (bad : Set 𝒬) ⊨ h ≤ 1/50, each ≤ 1/50 ≔ "
+        "M(q) if q ∈ bad ↦ wrong(2·h(q)) ; M(q) ↦ wrong(h(q))"
+    )
+    assert model.proof.gap == (
+        "each ≤ 1/50 is wrong: for h = 1/50 everywhere and bad = all, something happens with "
+        "probability 1/25 at M 0, and 1/50 is 1/50"
+    )
+
+
+@pytest.mark.parametrize("name", [n for n in NOISES if n not in HARD])
+def test_nothing_is_wrong_with_these_models(name):
+    assert noise(NOISES[name]).proof.gap == ""
+
+
+def test_what_has_no_proof_yet_says_so():
+    assert noise(NOISES["Crosstalk"]).proof.gap == (
+        "Lean does not know yet what this means: rules for two operations of one time step, with the word 'with'"
+    )
+    review = str(noise(NOISES["Crosstalk"]).review)
+    assert "✗ NOT PROVED: Lean does not know yet" in review and "100·p places" in review
+    total = noise("noise A (p : ℝ) ⊨ p ≤ 1/2, total ≤ 9·p ≔ gate₁ ↦ {X : p} after")
+    assert "depends on the circuit" in total.proof.gap
+    assert "'assume total ≤ 9·p'" in total.proof.gap
+    chain = noise("noise A (p : ℝ) ⊨ p ≤ 1/2, local ≔ gate₁(q) if 0 ≤ p ≤ 1 ↦ {X : p} after")
+    assert "Write two conditions" in chain.proof.gap
+    assert noise("noise A (p : ℝ) ≔ gate₁ ↦ {X : p} after").proof.gap == "there is no specification"
+
+
+# What Lean gets
+
+
+def test_the_model_for_lean_is_the_text_node_by_node():
+    model = noise(
+        """noise A (p : ℝ, h : 𝒬 → ℝ) (near : Set (𝒬 × 𝒬)) ⊨ p ≤ 1/10, h ≤ 0.010, assume total ≤ (p + p) + p ≔
+             let z ≔ p·p/(1 + p) ;
+             CX(a, b) if ¬((a, b) ∈ near) ∧ a ≠ 3 ↦ {Z(a)·X(b) : max(p, z, h(a)), others : 0·p}[far] after ;
+             idle during measure ↦ depolarize(p²)"""
+    )
+    text = model.proof.lean
+    for part in (
+        'parameters := [(["p"], .number), (["h"], .table), (["near"], .set₂)]',
+        '(.range (.name "h") (.num 1 2))',
+        '(.assumed (.total (.add (.same (.add (.name "p") (.name "p"))) (.name "p"))))',
+        '("z", (.div (.mul (.name "p") (.name "p")) (.add (.num 1 0) (.name "p"))))',
+        '⟨.op [.only .CX], ["a", "b"], (some (.and (.not (.mem [(.name "a"), (.name "b")] "near")) '
+        '(.isnt (.name "a") (.num 3)))), [⟨.choice [([(.Z, "a"), (.X, "b")], '
+        '(.max (.max (.name "p") (.name "z")) (.entry "h" [(.name "a")])))] '
+        '(some (.mul (.num 0 0) (.name "p"))), .after, "far"⟩]⟩',
+        '⟨.idle [.all .measure], [], none, [⟨.depolarize (.pow (.name "p") (.num 2 0)), .there, ""⟩]⟩',
+    ):
+        assert part in text, part
+    guard = text.split("#guard model.text = [\n")[1].split("]\n\n/--")[0]
+    lines = re.findall(r'^  "(.*)",?$', guard, re.MULTILINE)
+    of = model.definition
+    assert lines == [of.signature, *map(str, (*of.promises, *of.lets, *of.rules))]
+
+
+# What people read
+
+
+def test_the_review_says_what_the_promises_mean():
+    assert str(noise(SI1000).review).split("\n", 3)[3] == (
+        """\
+• For all values ≥ 0 with p ≤ 1/5, every number is a probability.
+• independent: what happens at one place says nothing about the others, and does not depend on results.
+• local: what happens at a place acts only on the qubits of its operation.
+• each ≤ 5·p: at each operation, and at each qubit that rests in a time step, something happens with probability 5·p at most.
+• Pauli: whatever happens is a Pauli operator or a wrong result.
+• ideal if p = 0: then nothing happens anywhere.
+
+No rule: joint (MPP, MXX, MYY, MZZ). A circuit with one of them is refused.
+A qubit without an operation has noise: idle ↦ depolarize(p/10); wait ↦ depolarize(2·p).
+'wait' is for a qubit while others are measured or reset, and adds to 'idle'.
+Time steps end with TICK. Without TICKs, there is no such noise.
+A measurement that also resets counts as two operations.
+That a machine has this noise is an assumption. No proof is about that."""
+    )
+    marked = str(noise(NOISES["Phenomenological"]).review)
+    assert "I_ERROR[round]" in marked and "A qubit without an operation has no noise." in marked
+    assert "where w is the number of its qubits" in str(noise(NOISES["SID"]).review)
+    some = str(noise("noise A ≔ gate₁, MX, R ↦ nothing").review)
+    assert "No rule: gate₂, RX, RY, MRX, MRY, M, MY, MR and joint (MPP, MXX, MYY, MZZ)." in some
+
+
+def test_the_text_says_whether_it_is_proved_and_can_be_read_again():
+    model = noise(SI1000)
+    assert str(model).endswith(f"\n-- {model.proof.status}")
+    assert noise(str(model)) == model
+
+
+# Models that are used
+
+
+def test_a_model_with_a_wrong_promise_is_refused():
+    model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 4·p"))(p=0.01)
+    with pytest.raises(Unproved, match="each ≤ 4·p is wrong: for p = 1/5"):
+        model.apply(stim.Circuit("M 0"))
+    assert "X_ERROR(0.05) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
+
+
+def test_values_have_to_be_in_the_range_of_the_text(monkeypatch):
+    monkeypatch.setattr("scalerqec.logicalq._noise_proof.NoiseProof.missing", "")  # it is proved
+    circuit = stim.Circuit("R 0 1\nTICK\nCX 0 1\nTICK\nM 0 1")
+    model = noise(NOISES["Biased"].replace("p ≤ 3/4,", "p ≤ η/10,").replace("R", "R"))
+    with pytest.raises(Unproved, match="p = 1/10 and η = 1/2 is not in the range p ≤ η/10"):
+        model(p=0.1, η=0.5).apply(circuit)
+    assert model(p=0.05, η=0.5).apply(circuit)
+    tables = noise(NOISES["Calibrated"])
+    given = {"g": {(0, 1): 0.01}, "h": [0, 0], "t": [0, 0], "m": [0, 0.01]}
+    assert tables(**given).apply(circuit)
+    for change in {"m": [0, 0.06]}, {"m": {0: 0, 1: 0.06}}, {"m": lambda q: 0.06 * q}:
+        with pytest.raises(Unproved, match=r"m\(1\) = 0.06 is not in the range m ≤ 1/20"):
+            tables(**given | change).apply(circuit)
+        assert tables(**given | change).apply(circuit, unproved=True)
+    with pytest.raises(Unproved, match=r"g\(0, 1\) = 0.03 is not in the range g ≤ 1/50"):
+        tables(**given | {"g": lambda a, b: 0.03}).apply(circuit)
+
+
+def test_during_can_name_the_measurement_of_a_measure_reset():
+    model = noise("noise A ≔ MX, reset, gate₁ ↦ nothing ; idle during MX ↦ {Z : 0.1}")
+    circuit = stim.Circuit("MRX 0\nTICK\nH 1\nTICK\nH 0 1")
+    assert str(model.apply(circuit)).split("\n")[1:3] == ["Z_ERROR(0.1) 1", "TICK"]
+
+
+# One circuit
+
+VALUES = {
+    "p": 0.01,
+    "q": 0.02,
+    "η": 7,
+    "data": range(3),
+    "g": lambda a, b: 0.0001 * (a + b),
+    "h": [0.001] * 6,
+    "t": [0.0005] * 6,
+    "m": [0.01, 0, 0.02, 0, 0, 0.03],
+}
+JOINT = ("SID", "CodeCapacity", "Phenomenological")
+
+
+def given(name):
+    """A model of the tests with values, and random circuits that it accepts."""
+    model, rng = noise(NOISES[name]), random.Random(name)
+    model = model(**{k: v for k, v in VALUES.items() if k in model.types})
+    circuits = [random_circuit(rng, joint=name in JOINT) for _ in range(12)]
+    for circuit in circuits:
+        if "round" in str(model.definition.rules):
+            mark = stim.CircuitInstruction("I_ERROR", [0, 1, 2], tag="round")
+            circuit.insert(rng.randrange(3), mark)
+    return model, circuits
+
+
+@pytest.mark.filterwarnings("ignore:.*several operations")
+@pytest.mark.parametrize("name", ["SD6", "SI1000", *JOINT, "Biased", "Calibrated", "Uniform"])
+def test_the_written_lines_are_the_circuit_that_people_get(name):
+    model, circuits = given(name)
+    for circuit in circuits:
+        made = model.on(circuit)
+        assert not made.why
+        assert read(made.circuit) == read(model.apply(circuit, unproved=True)), circuit
+
+
+def test_the_lines_have_the_rates_as_they_are_written():
+    circuit = stim.Circuit("R 0 1\nTICK\nH 0\nTICK\nMR 0\nM !1\nDETECTOR(1) rec[-1]\nCX rec[-1] 0")
+    made = noise(SI1000).on(circuit)
+    assert made.program == (
+        "R 0 1\nX_ERROR(2·p) 0 1\nTICK\nH 0\nDEPOLARIZE1(p/10) 0\nDEPOLARIZE1(p/10) 1\nTICK\n"
+        "X_ERROR(5·p) 0\nMR 0\nX_ERROR(2·p) 0\nX_ERROR(5·p) 1\nM !1\nDETECTOR(1) rec[-1]\nCX rec[-1] 0"
+    )
+    assert "  DEPOLARIZE1(p/10) 1   idle ↦ depolarize(p/10)\n" in made.proof.text
+    assert "all values of p" in made.review
+    with pytest.raises(ValueError, match="SI1000 needs values for p"):
+        _ = made.circuit
+    text = made.proof.lean
+    assert '.noise (.X_ERROR (.mul (.num 2 0) (.name "p"))) [[0], [1]]' in text
+    assert "rec[" not in text.split("def circuit")[1]
+    tables = noise(NOISES["Calibrated"])(**{k: VALUES[k] for k in "ghtm"})
+    lines = tables.on(stim.Circuit("CX 0 1 2 3\nTICK\nMX 1 3")).program.split("\n")
+    assert lines == [
+        *("CX 0 1", "DEPOLARIZE2(g(0, 1)) 0 1", "CX 2 3", "DEPOLARIZE2(g(2, 3)) 2 3"),
+        *("TICK", "MX(m(1)) 1", "MX(m(3)) 3"),
+    ]
+
+
+def test_noise_between_a_measurement_and_its_reset():
+    model = noise(
+        "noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ measure ↦ wrong(p), {Z : p} after ; reset ↦ flip(p) after"
+    )
+    made = model.on(stim.Circuit("MRX 0 1\nMRX[ideal] 0"))
+    assert made.program == ("MX(p) 0 1\nZ_ERROR(p) 0 1\nRX 0 1\nZ_ERROR(p) 0 1\nMRX[ideal] 0")
+    assert (
+        '.reads (some (.name "p")) .MRX [[0], [1]] [((.Z_ERROR (.name "p")), [[0], [1]])]'
+        in made.proof.lean
+    )
+
+
+@pytest.mark.parametrize(
+    "rules, circuit, why",
+    [
+        ("joint ↦ uniform(p)", "MZZ 0 1", "the channel 'uniform' in a circuit"),
+        ("gate₁(a) if p ≤ 0.1 ↦ {X : p} after", "H 0", "a condition about rates"),
+        ("gate₁ ↦ {I : p, X : p} after", "H 0", "an operator that does nothing"),
+        ("gate₁ ↦ {X : p} after", "H 0\nX_ERROR(0.1) 0", "noise that was already in the circuit"),
+        ("measure ↦ nothing", "M(0.1) 0", "noise that was already in the circuit"),
+        ("joint(a, b, c) ↦ {X(a) : p, X(b) : p} after", "MPP X0*X1*X2", "more than two qubits"),
+    ],
+)
+def test_circuits_without_a_proof_say_so(rules, circuit, why):
+    made = noise(f"noise A (p : ℝ) ⊨ p ≤ 1/9 ≔ {rules}").on(stim.Circuit(circuit))
+    assert (
+        made.proof.gap.startswith("Lean does not know yet what this means: ")
+        and why in made.proof.gap
+    )
+    with pytest.raises(ValueError, match="no written noise yet"):
+        _ = made.program

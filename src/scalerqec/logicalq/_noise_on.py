@@ -1,0 +1,560 @@
+"""The noise of one circuit: the lines with the rates as they are written, and the proof that they are the noise of the model.
+
+The lines come from the same engine as `Noise.apply`. Only the channels are other ones: they keep the text of their
+rate. Lean gets the lines and the text of the model, finds the rule for every place itself, and compares.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import replace
+from fractions import Fraction
+from functools import cached_property
+from itertools import groupby, product
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+import stim
+
+from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
+from ..language.shown import Shown, Text, listed, many
+from ._lean import Proved
+from ._noise_lean import CannotSay, Writer, row, text, written
+from ._noise_rules import Put, Rules, exact, names_of, number
+from ._noise_syntax import Channel, Happens, Rule, others, paulis
+from ._walk import KINDS, MEASURE_RESET, NOISE, is_ideal, is_operation, operands, walk
+
+if TYPE_CHECKING:
+    from ._noise import Noise
+
+LINE = "─" * 60
+SMALL = Fraction(1, 2**40)
+"""A number for the engine. It is never seen."""
+
+
+class Source(NamedTuple):
+    """A channel with the text of its rates.
+
+    Attributes:
+        name: The instruction of Stim, such as ``X_ERROR``.
+        rates: Its numbers.
+        letters: The operator of ``E``, such as ``XZ``.
+        tag: The tag that people gave it.
+        rule: The rule that it comes from.
+    """
+
+    name: str
+    rates: tuple[Expression, ...]
+    letters: str
+    tag: str
+    rule: str
+
+
+class Line(NamedTuple):
+    """A line of the circuit with noise.
+
+    Attributes:
+        name: The operation or the instruction, or "" for a note, whose text is `note`.
+        groups: The qubits of each operation.
+        source: The noise, if it is one.
+        wrong: The probability of a wrong result.
+        inside: The noise between the measurement and the reset, for ``MR``.
+        targets: How Stim writes the targets, if not by their numbers.
+        ideal: Whether it is without noise.
+        note: A detector and the like, or a gate that a result controls.
+    """
+
+    name: str
+    groups: tuple[tuple[int, ...], ...] = ()
+    source: Source | None = None
+    wrong: Source | None = None
+    inside: tuple[Line, ...] = ()
+    targets: str = ""
+    ideal: bool = False
+    note: str = ""
+
+
+class _Written(Rules):
+    """The rules of a model for the engine, where a channel is only a number in the list `sources`."""
+
+    def __init__(self, noise: Noise) -> None:
+        model, kinds = noise.definition, noise.types
+        for rule in model.rules:
+            if any(isinstance(c, Channel) and c.kind == "uniform" for c in rule.channels):
+                raise CannotSay("the channel 'uniform' in a circuit")
+            if rule.where.beside:
+                raise CannotSay("rules for two operations of one time step, with the word 'with'")
+        own = {n: v for n, v in noise.numbers.items() if not kinds[n].endswith("ℝ")}
+        if lost := [n for n in noise.missing if not kinds[n].endswith("ℝ")]:
+            raise ValueError(f"{noise.name} needs values for {listed(lost)}")
+        super().__init__(replace(model, lets=()), own)
+        self.sources: list[Source] = []
+
+    def _add(self, source: Source) -> int:
+        if source not in self.sources:
+            self.sources.append(source)
+        return self.sources.index(source)
+
+    def _first(self, rules: Iterable[Rule], qubits: tuple[int, ...]) -> Rule | None:
+        try:
+            return super()._first(rules, qubits)
+        except (KeyError, TypeError):
+            raise CannotSay("a condition about rates, for all values of the parameters") from None
+
+    def _rate(
+        self, of: Expression, rule: Rule, scope: Mapping[str, Any], most: Fraction = Fraction(1)
+    ) -> Fraction:
+        """The probability of a wrong result."""
+        k = self._add(Source("wrong", (put(of, scope),), "", "", str(rule)))
+        return (k + 1) * SMALL
+
+    def _puts(
+        self,
+        rule: Rule,
+        channels: Iterable[Happens],
+        qubits: tuple[int, ...],
+        flip: str = "",
+        name: str = "",
+    ) -> tuple[Put, ...]:
+        found, scope = [], self._scope(rule, qubits)
+        for channel in channels:
+            source = self._source(channel, rule, scope, flip)
+            tag = f"[#{self._add(source)}]"
+            if source.name == "E":
+                letters = tuple((x, i) for i, x in enumerate(source.letters))
+                found.append(Put("", tag, ((float(SMALL), letters),)))
+            else:
+                numbers = ", ".join([str(float(SMALL))] * len(source.rates))
+                found.append(Put(f"{source.name}{tag}({numbers})"))
+        return tuple(found)
+
+    @staticmethod
+    def _source(channel: Happens, rule: Rule, scope: Mapping[str, Any], flip: str) -> Source:
+        if isinstance(channel, Channel):
+            of = {"flip": f"{flip}_ERROR", "depolarize": "DEPOLARIZE1"}.get(
+                channel.kind, "DEPOLARIZE2"
+            )
+            return Source(of, (put(channel.rate, scope),), "", channel.tag, str(rule))
+        names = names_of(channel, rule.where.qubits)
+        rates = {
+            "".join((paulis(of) or {}).get(q, "I") for q in names): put(rate, scope)
+            for of, rate in channel.parts
+        }
+        if channel.others:
+            rest = put(channel.others, scope)
+            rates |= {"".join(x.get(q, "I") for q in names): rest for x in others(channel, names)}
+        if any({*word} == {"I"} for word in rates):
+            raise CannotSay("an operator that does nothing, such as {I : p}")
+        given = channel.tag, str(rule)
+        if len(rates) == 1:
+            ((word, rate),) = rates.items()
+            if len(names) == 1:
+                return Source(f"{word}_ERROR", (rate,), "", *given)
+            return Source("E", (rate,), word, *given)
+        if len(names) > 2:
+            raise CannotSay("several operators on more than two qubits")
+        every = ["".join(word) for word in product("IXYZ", repeat=len(names))][1:]
+        numbers = tuple(rates.get(word, Number(0)) for word in every)
+        return Source(f"PAULI_CHANNEL_{len(names)}", numbers, "", *given)
+
+
+def put(of: Expression, scope: Mapping[str, Any]) -> Expression:
+    """A rate at given qubits: ``g(a, b)`` becomes ``g(3, 4)``. Nothing else changes."""
+    if isinstance(of, Apply) and isinstance(of.head, Name):
+        if of.head.text in ("√", "exp", "max", "min"):
+            return replace(of, arguments=tuple(put(part, scope) for part in of.arguments))
+        qubits = (Number(int(number(q, scope))) for q in of.arguments)
+        return replace(of, arguments=tuple(qubits))
+    if isinstance(of, Unary):
+        return replace(of, of=put(of.of, scope))
+    if isinstance(of, Binary):
+        return replace(of, parts=tuple(put(part, scope) for part in of.parts))
+    return of
+
+
+def lines_of(
+    noise: Noise, circuit: stim.Circuit, idle_qubits: Iterable[int] | None
+) -> tuple[list[Line], list[int]]:
+    """The circuit with its noise, and the qubits that have noise while they rest.
+
+    Raises:
+        CannotSay: If Lean cannot check this circuit yet.
+        ValueError: As `Noise.apply`.
+    """
+    rules, given = _Written(noise), stim.Circuit()
+    marks = {r.where.names[0] for r in noise.definition.rules if r.where.kind == "at"}
+    for op in circuit.flattened():
+        tags = op.tag.split()
+        if op.gate_args_copy() and (KINDS.get(op.name) == NOISE or is_operation(op)):
+            raise CannotSay("noise that was already in the circuit")
+        if op.name in ("I_ERROR", "II_ERROR") and (named := [t for t in tags if t in marks]):
+            if len(named) > 1:
+                raise CannotSay("a mark with two names that have rules")
+            for tag in "#" + named[0], named[0]:
+                given.append(stim.CircuitInstruction(op.name, op.targets_copy(), tag=tag))
+        elif KINDS.get(op.name) == MEASURE_RESET and not is_ideal(op):
+            args = op.targets_copy(), op.gate_args_copy()
+            given.append(stim.CircuitInstruction(op.name, *args, tag="#both"))
+        else:
+            given.append(op)
+    used = operands(circuit)
+    resting = sorted(used if idle_qubits is None else used.intersection(idle_qubits))
+    noisy = walk(given, rules, idle_qubits).circuit
+    if lost := marks - rules.marks:
+        raise ValueError(
+            f"{noise.name} has noise at the mark {min(lost)}, and the circuit has none"
+        )
+    lines = [*_read(iter(noisy), rules.sources)]
+    if [*_bare(lines)] != [*_operations(circuit.flattened(), rules, marks)]:
+        raise AssertionError("the lines are not those of the circuit")  # a mistake in this program
+    return lines, resting
+
+
+def _bare(lines: list[Line]) -> Iterator[str]:
+    """The operations of the lines, one by one, and the notes."""
+    for line in lines:
+        if line.note:
+            yield line.note
+        elif not (line.source or line.name.startswith("at ")):
+            for target in line.targets.split() or [""]:
+                yield f"{line.name}{'[ideal]' * line.ideal} {target}".strip()
+
+
+def _operations(circuit: stim.Circuit, rules: Rules, marks: set[str]) -> Iterator[str]:
+    """The same for the circuit that was given."""
+    for op in circuit:
+        if op.name in ("I_ERROR", "II_ERROR") and marks & {*op.tag.split()}:
+            continue
+        if not is_operation(op):
+            yield str(op)
+            continue
+        for name, groups, targets in _apart(op):
+            if not name:
+                yield targets
+            elif name.startswith("SPP") and not rules.names(name) and not is_ideal(op):
+                for size, some in groupby(zip(groups, targets.split()), lambda x: len(x[0]) > 2):
+                    part = f"{name} {' '.join(target for _, target in some)}"
+                    if size:
+                        yield from _operations(stim.Circuit(part).decomposed(), rules, marks)
+                    else:
+                        yield from (f"{name} {target}" for target in part.split()[1:])
+            else:
+                yield from _bare([Line(name, groups, targets=targets, ideal=is_ideal(op))])
+
+
+def _read(noisy: Iterator[Any], sources: list[Source]) -> Iterator[Line]:
+    """The lines of the engine."""
+    for op in noisy:
+        if op.name in ("I_ERROR", "II_ERROR") and op.tag.startswith("#"):
+            size = 1 + (op.name == "II_ERROR")
+            yield Line("at " + op.tag[1:], _cut([t.value for t in op.targets_copy()], size))
+        elif KINDS[op.name] == NOISE and op.tag.startswith("#"):
+            yield _noise(op, sources)
+        elif op.name == "TICK":
+            yield Line("TICK")
+        elif not is_operation(op):
+            yield Line("", note=str(op))
+        else:
+            for name, groups, targets in _apart(op):
+                if not name:
+                    yield Line("", note=targets)
+                    continue
+                args, inside = op.gate_args_copy(), []
+                if op.tag == "#both" and name[1:2] != "R":  # it was cut into two: M, noise, R
+                    end = next(noisy)
+                    while KINDS[end.name] == NOISE:
+                        inside.append(_noise(end, sources))
+                        end = next(noisy)
+                    assert end.tag == "#both" and end.name[0] == "R"
+                    name = "MR" + name[1:]
+                wrong = sources[round(Fraction(args[0]) / SMALL) - 1] if args else None
+                yield Line(name, groups, None, wrong, tuple(inside), targets, ideal=is_ideal(op))
+
+
+def _noise(op: stim.CircuitInstruction, sources: list[Source]) -> Line:
+    source, qubits = sources[int(op.tag[1:])], [t.value for t in op.targets_copy()]
+    size = len(source.letters) or 1 + (op.name in ("DEPOLARIZE2", "PAULI_CHANNEL_2"))
+    return Line(source.name, _cut(qubits, size), source)
+
+
+def _cut(qubits: list[int], size: int) -> tuple[tuple[int, ...], ...]:
+    return tuple(tuple(qubits[i : i + size]) for i in range(0, len(qubits), size))
+
+
+def _apart(op: stim.CircuitInstruction) -> Iterator[tuple[str, tuple[tuple[int, ...], ...], str]]:
+    """An instruction in parts in which every qubit is there once. The text of the targets is that of Stim."""
+    groups: list[tuple[int, ...]] = []
+    texts: list[str] = []
+    sign = "*" if op.name in ("MPP", "SPP", "SPP_DAG") else " "
+    for group in op.target_groups():
+        qubits, shown = tuple(dict.fromkeys(t.value for t in group)), sign.join(map(_target, group))
+        control = any(t.is_measurement_record_target or t.is_sweep_bit_target for t in group)
+        if groups and (control or {*qubits} & {q for own in groups for q in own}):
+            yield op.name, tuple(groups), " ".join(texts)
+            groups, texts = [], []
+        if control:
+            yield "", (), f"{op.name} {shown}"
+        else:
+            groups.append(qubits)
+            texts.append(shown)
+    if groups:
+        yield op.name, tuple(groups), " ".join(texts)
+
+
+def _target(t: stim.GateTarget) -> str:
+    if t.is_measurement_record_target:
+        return f"rec[{t.value}]"
+    if t.is_sweep_bit_target:
+        return f"sweep[{t.value}]"
+    return (
+        "!" * t.is_inverted_result_target
+        + f"{'' if t.pauli_type == 'I' else t.pauli_type}{t.value}"
+    )
+
+
+# How a line is printed: for people, for Stim, and for Lean
+
+
+def shown(line: Line, rate: Any = str, *, plain: bool = False) -> list[str]:
+    """The text of a line. A measure-reset with noise in the middle has several.
+
+    Args:
+        line: The line.
+        rate: How a rate is written.
+        plain: As Lean writes it: only numbers of qubits, and no tags of people.
+    """
+    if line.note:
+        return [line.note]
+    qubits = " ".join(" ".join(map(str, group)) for group in line.groups)
+    if line.source:
+        s = line.source
+        if s.name == "E":
+            qubits = " ".join(
+                " ".join(f"{x}{q}" for x, q in zip(s.letters, group)) for group in line.groups
+            )
+        tag = f"[{s.tag}]" if s.tag and not plain else ""
+        return [f"{s.name}{tag}({', '.join(map(rate, s.rates))}) {qubits}"]
+    if line.name.startswith("at "):
+        return [f"{'II' if len(line.groups[0]) == 2 else 'I'}_ERROR[{line.name[3:]}] {qubits}"]
+    if plain and line.name in ("MPP", "SPP", "SPP_DAG"):
+        qubits = " ".join("*".join(map(str, group)) for group in line.groups)
+    targets = qubits if plain else line.targets
+    wrong = f"({rate(line.wrong.rates[0])})" if line.wrong else ""
+    name, tag = line.name, "[ideal]" * line.ideal
+    if not line.inside:
+        return [f"{name}{tag}{wrong} {targets}".rstrip()]
+    middle = [part for other in line.inside for part in shown(other, rate, plain=plain)]
+    return [f"M{name[2:]}{wrong} {targets}", *middle, f"{name[1:]} {qubits}"]
+
+
+class _Lean(Writer):
+    """Writes the lines for Lean."""
+
+    def _groups(self, groups: tuple[tuple[int, ...], ...]) -> str:
+        return row([row([*map(str, group)]) for group in groups])
+
+    def source(self, line: Line) -> str:
+        """An instruction with noise, and its qubits."""
+        s = line.source
+        assert s
+        rates = [self.rate(r) for r in s.rates]
+        given = row(rates) if s.name.startswith("PAULI") else " ".join(rates)
+        letters = row([f".{x}" for x in s.letters]) + " " if s.letters else ""
+        return f"(.{s.name} {letters}{given}) {self._groups(line.groups)}"
+
+    def line(self, line: Line) -> str:
+        """A line."""
+        groups = self._groups(line.groups)
+        if line.source:
+            return f".noise {self.source(line)}"
+        if line.name == "TICK":
+            return ".line .tick"
+        if line.name.startswith("at "):
+            return f".line (.mark {text(line.name[3:])} {groups})"
+        if line.wrong or line.inside:
+            wrong = f"(some {self.rate(line.wrong.rates[0])})" if line.wrong else "none"
+            inside = row([f"({x})" for x in map(self._pair, line.inside)])
+            return f".reads {wrong} .{line.name} {groups} {inside}"
+        return f".line (.op .{line.name} {groups}{' true' * line.ideal})"
+
+    def _pair(self, line: Line) -> str:
+        of, groups = self.source(line).rsplit(") ", 1)
+        return f"{of}), {groups}"
+
+
+class NoisyCircuit(Shown):
+    """A circuit with the noise of a model. Parameters without a value stay open: the proof is for all of their values.
+
+    Args:
+        noise: The model.
+        circuit: The circuit without noise. Its loops are written out.
+        idle_qubits: The qubits that have noise while they rest. By default all with an operation.
+    """
+
+    def __init__(
+        self, noise: Noise, circuit: stim.Circuit, idle_qubits: Iterable[int] | None = None
+    ) -> None:
+        self.noise, self.without = noise, circuit
+        self.why, self.lines, self.resting = "", list[Line](), list[int]()
+        try:
+            self.lines, self.resting = lines_of(noise, circuit, idle_qubits)
+        except CannotSay as error:
+            self.why = str(error)
+
+    @property
+    def spec(self) -> Text:
+        """What is promised."""
+        of = self.noise.definition
+        qubits = many(len(operands(self.without)), "qubit")
+        return Text(f"a circuit on {qubits} ⊨ noise = {of.signature}")
+
+    @cached_property
+    def program(self) -> Text:
+        """The lines of the circuit, with the rates as they are written."""
+        self._known()
+        return Text("\n".join(part for line in self.lines for part in shown(line)))
+
+    def _known(self) -> None:
+        if self.why:
+            raise ValueError(f"this circuit has no written noise yet: {self.why}")
+
+    @cached_property
+    def circuit(self) -> stim.Circuit:
+        """The same lines with numbers. Each is the double that is nearest to the exact one."""
+        self._known()
+        if self.noise.missing:
+            raise ValueError(f"{self.noise.name} needs values for {listed(self.noise.missing)}")
+        rules = self.noise.rules
+        out = stim.Circuit()
+        for line in self.lines:
+            if line.name.startswith("at "):
+                continue
+            for part in _without_zeros(line, rules.scope):
+                for one in shown(part, lambda of: str(float(exact(number(of, rules.scope))))):
+                    out.append_from_stim_program_text(one)
+        return out
+
+    @cached_property
+    def proof(self) -> CircuitProof:
+        """The proof that this is the noise of the model."""
+        return CircuitProof(self)
+
+    @property
+    def review(self) -> Text:
+        """What is proved about the circuit, and what is not."""
+        name, open_ = self.noise.title, self.noise.missing
+        values = f" for all values of {listed(open_)}" if open_ else ""
+        out = [
+            f"{self.spec}\n{self.proof.status}",
+            "",
+            f"• All errors together have the law that the rules of {name} say{values}.",
+            "• Without noise it is the circuit that you gave, with its loops written out. This is compared here, "
+            "not in Lean.",
+            f"• {name} itself: {self.noise.proof.status}",
+            "",
+            "What a line such as DEPOLARIZE1(p) 0 does is a definition in NoiseStim.lean.",
+            "The letters of MPP, detectors, and gates that a result controls have no noise and are not in the proof.",
+            "A number of the circuit is the double that is nearest to the exact one.",
+            "That a machine has this noise is an assumption. No proof is about that.",
+        ]
+        return Text("\n".join(out), prose=True)
+
+    @property
+    def text(self) -> str:
+        """What is promised, and whether it is proved."""
+        return f"{self.spec}\n{self.proof.status}"
+
+
+def _without_zeros(line: Line, scope: Mapping[str, Any]) -> list[Line]:
+    """A line without channels that have the probability 0."""
+
+    def some(source: Source | None) -> bool:
+        return source is not None and any(number(r, scope) for r in source.rates)
+
+    if line.source:
+        return [line] if some(line.source) else []
+    inside = tuple(part for part in line.inside if some(part.source))
+    return [line._replace(inside=inside, wrong=line.wrong if some(line.wrong) else None)]
+
+
+class CircuitProof(Proved):
+    """The proof that a circuit has the noise of a model."""
+
+    theorems = 1
+
+    def __init__(self, of: NoisyCircuit) -> None:
+        self.of = of
+
+    @property
+    def gap(self) -> str:
+        """Why there is no proof, or ""."""
+        if self.of.why:
+            return f"Lean does not know yet what this means: {self.of.why}"
+        return self.of.noise.proof._written[1]
+
+    @cached_property
+    def lean(self) -> Text:
+        """What Lean checks: these lines, and nothing else."""
+        noise = self.of.noise
+        kinds, write = noise.types, _Lean(noise.types)
+        sets, turns = [], []
+        for name, value in noise.numbers.items():
+            if kinds[name].startswith("Set"):
+                rows_ = sorted(x if isinstance(x, tuple) else (x,) for x in value)
+                sets.append(f"({text(name)}, {row([row([*map(str, x)]) for x in rows_])})")
+            elif kinds[name] == "𝒬 → 𝒬":
+                pairs = row([f"({a}, {b})" for a, b in sorted(value.items())])
+                turns.append(f"({text(name)}, {pairs})")
+        own = [line for line in self.of.lines if not line.note]
+        lines = ",\n  ".join(map(write.line, own))
+        guard = ",\n  ".join(text(part) for line in own for part in shown(line, plain=True))
+        parts = [
+            "import LogicalQ.NoiseFits",
+            "import LogicalQ.NoiseText",
+            "set_option maxRecDepth 1000000",
+            "namespace LogicalQ.Noise.Checked",
+            f"/-!\n{self.of.spec}\n\n{noise.definition}\n-/",
+            "",
+            written(noise.definition),
+            "",
+            "/-- The sets and tables of qubits. -/",
+            f"def data : Data := ⟨{row(sets)}, {row(turns)}⟩",
+            "/-- The qubits that have noise while they rest. -/",
+            f"def resting : List ℕ := {row([*map(str, self.of.resting)])}",
+            f"def circuit : List Noisy := [\n  {lines}]",
+            "",
+            f"-- These are the lines of the circuit.\n#guard circuit.flatMap Noisy.text = [\n  {guard}]",
+            "",
+            "/-- This circuit has the noise of the model, for all values of its parameters. -/",
+            "theorem fits : model.IsNoiseOf data resting circuit := Model.fits_right (by decide +kernel)",
+            "",
+            "#print axioms fits",
+            "end LogicalQ.Noise.Checked",
+            "",
+        ]
+        return Text("\n".join(parts))
+
+    @property
+    def _numbers(self) -> str:
+        names = [n for n, kind in self.of.noise.types.items() if kind.endswith("ℝ")]
+        return f" for every {listed(names)}" if names else ""
+
+    @property
+    def text(self) -> str:
+        """The lines, each with the rule that it comes from."""
+        out = [f"{self.of.spec}   {self.status}"]
+        if self.of.why:
+            return out[0]
+        table = []
+        for line in self.of.lines:
+            parts = shown(line)
+            own = line.source or line.wrong
+            whys = [own.rule if own else "", *(x.source.rule for x in line.inside if x.source), ""]
+            table += zip(parts, whys)
+        wide = min(50, max((len(a) for a, why in table if why), default=0))
+        out += ["", *(f"  {a:{wide}}   {why}".rstrip() for a, why in table)]
+        name = self.of.noise.title
+        out += [f"  {LINE}", f"  {name}   {self.of.noise.proof.status}"]
+        return "\n".join(out)
+
+
+__all__ = ["CircuitProof", "NoisyCircuit", "lines_of", "shown"]

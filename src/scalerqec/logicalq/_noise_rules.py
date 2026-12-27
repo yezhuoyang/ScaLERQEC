@@ -79,6 +79,12 @@ def words(name: str, size: int, half: str = "") -> tuple[str, ...]:
     return (name, name.replace("R", "", 1) if half == "measure" else name[1:], half)
 
 
+def every_word(name: str, size: int) -> set[str]:
+    """What a rule can call an operation, or one of its halves."""
+    halves = ("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",)
+    return {word for half in halves for word in words(name, size, half)}
+
+
 def cases(names: Iterable[str], size: int = 0) -> list[Case]:
     """The operations with one of these names, a measure-reset as two."""
     wanted, found = {*names}, []
@@ -294,6 +300,7 @@ def _channel(
         _need(channel.rate, scope, NUMBER)
         return
     seen: list[dict[str, str]] = []
+    alone = bool(channel.parts) and "" in (paulis(channel.parts[0][0]) or {})
     for operator, rate in channel.parts:
         letters = paulis(operator) or {}
         for name in letters:
@@ -301,7 +308,7 @@ def _channel(
                 raise LanguageError(
                     f"'{operator}' names {name}, and the rule does not", operator.place
                 )
-        if ("" in letters) != ("" in (seen or [letters])[0]):
+        if ("" in letters) != alone:
             raise LanguageError(
                 "either all operators name their qubits, as in Z(a), or none", operator.place
             )
@@ -573,6 +580,8 @@ class Rules:
         """Whether a rule has the name of this instruction, and not only its class."""
         return any(name in rule.where.names for rule in self._by["operation"])
 
+    words = staticmethod(every_word)
+
     # Which rule fits
 
     @staticmethod
@@ -769,8 +778,10 @@ class Rules:
         self, names: set[str], qubits: list[int]
     ) -> Iterator[tuple[tuple[Put, ...], list[int]]]:
         """The noise of qubits without an operation in a time step with these operations."""
-        rules = [r for r in self._by["idle"] if not r.where.names or names & {*r.where.names}]
-        return self._alone(rules, qubits)
+        return self._alone(self._during(names), qubits)
+
+    def _during(self, names: set[str]) -> list[Rule]:
+        return [r for r in self._by["idle"] if not r.where.names or names & {*r.where.names}]
 
     def wait(self, qubits: list[int]) -> Iterator[tuple[tuple[Put, ...], list[int]]]:
         """The noise of qubits that are not measured or reset while others are."""
@@ -779,11 +790,7 @@ class Rules:
     def mark(self, op: stim.CircuitInstruction) -> list[tuple[tuple[Put, ...], list[int]]] | None:
         """The noise at a mark, or None if there is no rule for it."""
         tags, size = op.tag.split(), 1 + (op.name == "II_ERROR")
-        rules = [
-            r
-            for r in self._by["at"]
-            if r.where.names[0] in tags and len(r.where.qubits) in (0, size)
-        ]
+        rules = self._marked(tags, size)
         if not rules:
             return None
         self.marks.update(tags)
@@ -799,6 +806,39 @@ class Rules:
                 found.append((puts, list(group)))
         return found
 
+    def _marked(self, tags: Iterable[str], size: int) -> list[Rule]:
+        return [
+            r
+            for r in self._by["at"]
+            if r.where.names[0] in tags and len(r.where.qubits) in (0, size)
+        ]
+
+    def rule(
+        self,
+        kind: str,
+        qubits: tuple[int, ...],
+        name: str = "",
+        half: str = "",
+        during: Iterable[str] = (),
+    ) -> Rule | None:
+        """The rule that counts at one place.
+
+        Args:
+            kind: "operation", "at", or "idle" or "wait" for a qubit without an operation.
+            qubits: The qubits of the place.
+            name: The operation, or the mark.
+            half: "measure" or "reset" for a half of a measure-reset.
+            during: What the operations of the time step are called, for a qubit that is idle.
+        """
+        size = len(qubits)
+        if kind == "operation":
+            return self._first(self._of(name, size, half), qubits)
+        if kind == "at":
+            return self._first(self._marked([name], size), qubits)
+        if kind == "idle":
+            return self._first(self._during({*during}), qubits)
+        return self._first(self._by["wait"], qubits)
+
     def both(
         self, operations: list[tuple[str, tuple[int, ...]]]
     ) -> Iterator[tuple[tuple[Put, ...], list[int]]]:
@@ -813,8 +853,8 @@ class Rules:
                     if (
                         len(where.qubits) == len(group)
                         and len(where.beside[1]) == len(beside)
-                        and {*self._words(name, len(group))} & {*where.names}
-                        and where.beside[0] in self._words(other, len(beside))
+                        and every_word(name, len(group)) & {*where.names}
+                        and where.beside[0] in every_word(other, len(beside))
                         and (
                             where.condition is None
                             or number(where.condition, self._scope(rule, group + beside))
@@ -822,11 +862,6 @@ class Rules:
                     ):
                         yield self._puts(rule, rule.channels, group + beside), [*group, *beside]
                         break
-
-    @staticmethod
-    def _words(name: str, size: int) -> tuple[str, ...]:
-        halves = ("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",)
-        return tuple(word for half in halves for word in words(name, size, half))
 
 
 @dataclass(frozen=True)

@@ -396,7 +396,7 @@ def walk(circuit: stim.Circuit, rules: Rules, idle_qubits: Iterable[int] | None 
                 if ideal or kind == FEEDBACK:
                     append(noisy, gate)
                     continue
-                now.names.update((op.name, *CLASSES[kind]))
+                now.names.update(rules.words(op.name, size))
                 if kind in (RESET, MEASURE, MEASURE_RESET, PARITY):
                     now.measured.update(qubits)
                 if rules.crosstalk:

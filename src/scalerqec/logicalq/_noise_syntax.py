@@ -91,6 +91,13 @@ class Ideal(Node):
     def __str__(self) -> str:
         return f"ideal if {self.when}"
 
+    @property
+    def zero(self) -> tuple[str, ...]:
+        """The names of the parameters that are 0 then."""
+        both = isinstance(self.when, Binary) and self.when.sign == "∧"
+        parts = self.when.parts if both and isinstance(self.when, Binary) else (self.when,)
+        return tuple(str(part.parts[0]) for part in parts if isinstance(part, Binary))
+
 
 @dataclass(frozen=True)
 class Where(Node):
