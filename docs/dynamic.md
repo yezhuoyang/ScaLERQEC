@@ -74,14 +74,16 @@ runs them. {class}`~scalerqec.feedback.program.Machine` has the details of all m
 
 **Keep only what you still need.** Paths join again where all variables of the program are the same. A list that remembers all answers
 keeps them apart, and the function runs once for every place that some path comes to. If only the last two answers matter, write
-`answers = answers[-2:]`. Lists of results are no problem: they differ from shot to shot, and not from path to path.
+`answers = answers[-2:]`. Lists of results are no problem: they differ from shot to shot, and not from path to path. But a result and the
+number 0 are not the same: if one branch measures something and the other does not, let the other one write `c("MPAD 0")`, a result that
+is always 0. Paths only join inside of functions with `@dynamic`, so give it to your helper functions that decide, too.
 
 **Loops end.** `most` in `@dynamic(most=20)` is how often a `while` may run its body, counted anew each time that the program comes to
 it. The default is 100. A shot that needs more is a failure, or is discarded with `then="discard"`. `answer.details["program"]["ends"]`
 says how often this happened, and the answer has a warning if it is more than a tenth of the logical error rate.
 
 **Decisions take no time**, unless you write `@dynamic(wait=2)`: then all qubits wait for two time steps at every decision, with the idle
-noise of the noise model. A noise model treats every text as at least one time step of its own.
+noise of the noise model. With a noise model every `c(...)` ends a time step, as if a `TICK` stood behind it.
 
 **Noise** is in the texts, or comes from `noise=`, as for every circuit. Operations with the tag `[ideal]` have none.
 
@@ -143,6 +145,28 @@ failed. If the answer chose a Pauli operator, as here, little is lost: the decod
 undoes it on paper. After any other gate it is too late for that. The report below says in how many of the failing shots an answer in the
 middle was wrong.
 
+This is not the same as to count every wrong decision, which gives a larger number. If you want that number, make the decision itself what
+the program is judged by: measure the truth without noise, and let the shot fail if the answer is another one.
+
+```python
+@dynamic
+def decision(c):
+    c("R[ideal] 0 1 2\nH[ideal] 0\nCX[ideal] 0 1 0 2")           # a perfect code word, and its logical Z is random
+    for _ in range(3):
+        *checks, z = c(ROUND)
+        c.syndrome(*checks, z)
+    answer = c.decode(z)
+    a, b, d = c("M[ideal] 0 1 2")                                # perfect results, only to judge the answer
+    c.fail(when=answer ^ (a & b | b & d | a & d))
+```
+
+```text
+LER = 2.072e-04, 95 % interval [2.072e-04, 2.072e-04]
+```
+
+The start matters here. The majority is the logical value only if the checks are +1 without errors. After `RX 0 1 2` as above they are
+random, and this program would call one right answer in four wrong.
+
 ## As text
 
 The same in Stim's language, with `IF`, `WHILE` and names for results. {mod}`scalerqec.language.clifford` has all of it.
@@ -162,6 +186,7 @@ cat = dynamic("""
         CX 2 3 0 4
         TICK
         CX 3 4
+        TICK
         bad = M 4
     }
     MPP[ideal] Z0*Z1 Z1*Z2 Z2*Z3

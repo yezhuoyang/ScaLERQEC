@@ -52,6 +52,7 @@ def course():
         ("12", "Measuring checks,\ndiscarding shots"),
         ("13", "Why does it fail?"),
         ("14", "Ask your own\nAI agent"),
+        ("16", "Circuits that\ndecide"),
     ]
     for names, y, color in ((first, 10.4, Z), (second, 7.4, GREEN), (third, 4.4, X)):
         for i, (number, name) in enumerate(names):
@@ -820,6 +821,32 @@ def factory():
     save(fig, "factory")
 
 
+def dynamic():
+    """A circuit with a decision, and the paths of its shots."""
+    fig, ax = canvas(10, 3.3, (0, 20), (0, 6.6))
+    box(ax, 2.3, 4.2, 3.6, 1.7, "make the state,\nmeasure a check", Z)
+    box(ax, 7.3, 4.2, 2.8, 1.7, "is the\nresult 1?", ORANGE)
+    box(ax, 7.3, 1.2, 2.8, 1.3, "use the state", GREEN)
+    arrow(ax, (4.1, 4.2), (5.9, 4.2))
+    arrow(ax, (7.3, 3.35), (7.3, 1.85), "no", GREEN, shift=(0.45, 0), size=10.5)
+    arrow(ax, (7.3, 5.05), (7.3, 5.9), style="-", color=X)
+    arrow(ax, (7.3, 5.9), (2.3, 5.9), "yes: again", X, style="-", shift=(0, 0.16), size=10.5)
+    arrow(ax, (2.3, 5.9), (2.3, 5.05), color=X)
+    ax.text(10.6, 5.9, "path", fontsize=10.5, color=GREY)
+    ax.text(18.9, 5.9, "shots", fontsize=10.5, color=GREY, ha="center")
+    for i, (answers, share) in enumerate((("0", "98.6 %"), ("10", "1.4 %"), ("110", "0.02 %"))):
+        y = 4.7 - 1.6 * i
+        for k, answer in enumerate(answers):
+            x = 11.3 + 2.4 * k
+            box(ax, x, y, 1.0, 0.9, "", Z)
+            color = {"0": GREEN, "1": X}[answer]
+            box(ax, x + 1.05, y, 0.7, 0.7, answer, color, weight="bold")
+            if k:
+                arrow(ax, (x - 0.98, y), (x - 0.52, y))
+        ax.text(18.9, y, share, ha="center", va="center", fontsize=11)
+    save(fig, "dynamic")
+
+
 if __name__ == "__main__":
     for draw in (
         course,
@@ -838,5 +865,6 @@ if __name__ == "__main__":
         postselection,
         factory,
         patterns,
+        dynamic,
     ):
         draw()

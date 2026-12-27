@@ -32,7 +32,7 @@ result.diagnose()     # why it fails: an interactive page in a notebook
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Fourteen short notebooks with pictures, from one surface code to a magic state factory.
+Fifteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
