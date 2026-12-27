@@ -179,7 +179,8 @@ answers in words. Your variables stay, every cell is yours to change, and the ne
 <p align="center"><sub>Recorded in JupyterLab with Claude Code. Only the waiting is cut short: the two answers took 17 s and 20 s.</sub></p>
 
 In other notebooks, `%load_ext scalerqec` and a cell that begins with `%%ask` do the same. There is no key and no account of ours: it is your agent, with your login. It runs its cells with your rights, so it asks before a cell
-that uses the network, starts programs or changes files, or before every cell if you like. [How it works, and what it may do](docs/notebook_agent.md)
+that uses the network, starts programs or changes files, or before every cell if you like. It is tested with Claude Code; Codex is connected as its documentation says, and not tested yet.
+[How it works, and what it may do](docs/notebook_agent.md)
 
 **In the window of your agent.** ScaLERQEC gives it the tools (an MCP server) and the knowledge (a skill with the workflow, the meaning of every number, and the common mistakes):
 

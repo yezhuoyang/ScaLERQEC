@@ -9,7 +9,7 @@ Your own AI agent works in your Jupyter notebook.
 - **Ask** in the toolbar of JupyterLab and Notebook 7 opens a bar below the notebook. You type a wish in plain words, and your own Claude Code or Codex writes cells, runs them in your kernel, repairs what is wrong, and answers
   in a few sentences. In every other notebook `%load_ext scalerqec` and `%%ask` do the same inside a cell. You need `pip install "scalerqec[notebook]"` and one of these agents; it uses your own login, and ScaLERQEC sends nothing
   anywhere. The agent has the rights of your kernel: it asks before a cell that uses the network, starts programs or changes files, and with "ask before each cell" before all of them.
-  [docs/notebook_agent.md](docs/notebook_agent.md)
+  Tested with Claude Code; Codex follows its documentation and is not tested yet. [docs/notebook_agent.md](docs/notebook_agent.md)
 - A guide for agents that program in Python: `scalerqec skill notebook`.
 - Chapter 14 of the course is a conversation with an agent.
 
