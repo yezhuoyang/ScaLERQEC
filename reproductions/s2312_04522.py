@@ -118,6 +118,7 @@ def one_patch():
             f"test {name} (d : Nat) (p : Real) |= {', '.join(claims)} := "
             f"memory(SurfaceRoundCZ(d), 4*d{only}) | SI1000M(p) | pymatching",
             SI1000M=noise_of(PAPER).noise,
+            unproved=True,  # for the largest distances
         )
 
 

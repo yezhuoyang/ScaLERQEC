@@ -367,7 +367,7 @@ def errors(study: Study) -> list[str]:
     for item in study.items:
         kinds.setdefault(errors_of(published[item.name]), []).append(item.name)
     several = len(kinds) > 1
-    parts = [f"{_names(names) if several else ERRORS}: {x}" for x, names in kinds.items()]
+    parts = [f"{together(names) if several else ERRORS}: {x}" for x, names in kinds.items()]
     points = [
         x
         for item in published.values()
@@ -391,7 +391,8 @@ def errors(study: Study) -> list[str]:
     ]
 
 
-def _names(names: Sequence[str]) -> str:
+def together(names: Sequence[str]) -> str:
+    """The names of some curves and tables, if a line is about all of them."""
     return f"{names[0]}, and {len(names) - 1} others" if len(names) > 4 else "; ".join(names)
 
 

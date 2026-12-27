@@ -18,7 +18,7 @@ import compare  # noqa: E402
 import items  # noqa: E402
 import papers  # noqa: E402
 import run  # noqa: E402
-from claims import Paper, claimed  # noqa: E402
+from claims import Paper, _sources, claimed  # noqa: E402
 from compare import WRITTEN, Choice, Item, Ours, Study  # noqa: E402
 
 from scalerqec import codes, test  # noqa: E402
@@ -376,7 +376,7 @@ def test_the_paper_must_say_what_its_errors_are_or_we_do(folder):
 
 def test_many_curves_with_the_same_errors_have_one_line(folder):
     curves = [(Item(f"Curve {i}", measure=threshold), TABLE[:1], "Text", [None]) for i in range(6)]
-    exact = (Item("Sizes", measure=threshold), TABLE[1:2], "Text", [None], "none", True)
+    exact = (Item("Sizes", measure=threshold), TABLE[1:2], "Table V", [None], "none", True)
     said = items.errors(study_of(folder, [*curves, exact]))
     assert said == [
         "The errors in the paper:",
@@ -384,6 +384,8 @@ def test_many_curves_with_the_same_errors_have_one_line(folder):
         "- Sizes: none.",
         "Here they are intervals of 95 %.",
     ]
+    page = str(Paper(study_of(folder, [*curves, exact])))
+    assert "from:\n- Curve 0, and 5 others: Text\n- Sizes: Table V\n" in page
 
 
 def test_the_source_of_a_script():
@@ -394,6 +396,11 @@ def test_the_source_of_a_script():
     assert "def noisy_syndromes(" in text and "def lattice(" in text and "import stim" in text
     assert "def perfect_syndromes(" not in text and text.count("def per_repetition(") == 1
     assert items._source(Item("A", build=codes.surface_code)) == ""  # the library has its own pages
+    run.load("2312.04522")
+    text = _sources(sys.modules["s2312_04522"].paper.tests[0])
+    program, noise = text.split("\n\n\n")
+    assert program.startswith("def SurfaceRoundCZ (d : ℕ, q : Surface(d))")
+    assert noise.startswith("noise SI1000M (p : ℝ)") and "measure ↦ wrong(5·p)" in noise
 
 
 def needs_more(d):
