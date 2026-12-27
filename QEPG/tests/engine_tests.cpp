@@ -199,6 +199,7 @@ const char* kCircuits[] = {
     "HERALDED_ERASE(0.3) 0 1\nHERALDED_PAULI_CHANNEL_1(0.1, 0.1, 0.1, 0.1) 1\nMPAD(0.2) 0 1\nM 0\nDETECTOR rec[-1] rec[-6]\nDETECTOR rec[-2]\nDETECTOR rec[-4]",
     "R 0\nREPEAT 5 {\n  X_ERROR(0.01) 0\n  REPEAT 3 {\n    S 0\n    MR(0.02) 0\n    CX rec[-1] 0\n  }\n  DETECTOR rec[-1] rec[-2]\n  SHIFT_COORDS(0, 1)\n}\nOBSERVABLE_INCLUDE(0) rec[-1]",
     "RX 0\nRY 1\nZ_ERROR(0.5) 0\nY_ERROR(0.75) 1\nMX 0\nMY !1\nMRX 0\nMRY 1\nDETECTOR rec[-3]\nDETECTOR rec[-4]\nOBSERVABLE_INCLUDE(0) X0 Z1",
+    "DEPOLARIZE1(0) 0\nX_ERROR(0) 1\nPAULI_CHANNEL_1(0, 0, 0) 0\nPAULI_CHANNEL_1(0.1, 0, 0) 1\nPAULI_CHANNEL_1(0.2, 0, 0.3) 0\nDEPOLARIZE2(0) 0 1\nDEPOLARIZE1(0.75) 0\nM(0) 0 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]",
 };
 
 // Circuits with leakage. Both of the samplers below accept them.
@@ -291,8 +292,16 @@ void run_circuit(const std::string& text) {
     const std::vector<Instruction> circuit = parse_circuit(text);
     const FaultTable merged = compile(circuit);
     Sites sites;
-    const FaultTable single = compile(circuit, false, &sites);
+    const FaultTable single = compile(circuit, Columns::kOutcomes, &sites);
     require(sites.line.size() == single.rate.size() && sites.qubits.size() == single.rate.size(), "sites");
+    // The same faults as in `merged`, and no less of any, also where a channel has outcomes that never happen.
+    Sites origins;
+    const FaultTable shares = compile(circuit, Columns::kShares, &origins);
+    require(origins.line.size() == shares.rate.size() && origins.qubits.size() == shares.rate.size(), "sites of shares");
+    double all = 0, sum = 0;
+    for (double rate : merged.rate) all += rate;
+    for (double rate : shares.rate) require(std::isfinite(rate) && rate > 0, "a share is a rate"), sum += rate;
+    require(std::abs(all - sum) <= 1e-9 * all, "the shares add up");
     exercise(merged);
     exercise(single);
 }
