@@ -84,7 +84,8 @@ scalerqec = ["py.typed", "qepg.pyi", "language/*.lark", "logicalq/*.lark", "logi
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-extend-exclude = ["*.ipynb", "*.md"]  # these examples are set by hand
+extend-exclude = ["*.ipynb", "*.md", "*.json"]  # examples are set by hand, and JSON has no comma at the end of a list
+force-exclude = true  # also when such a file is named on the command line
 
 [tool.ruff.lint]
 select = [
