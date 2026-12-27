@@ -125,7 +125,9 @@ def test_what_is_stored(path):
         "run all cells in a new kernel, from the first to the last"
     )
     assert not [o for cell in code for o in cell["outputs"] if o["output_type"] == "error"]
-    assert not re.search(r"Traceback|Error\\u001b|\\u001b\[", text), "an error or its colours"
+    # models and proofs are printed with colours of their own: scalerqec.language.shown
+    error = r"Traceback|Error\\u001b|\\u001b\[(?!0m|(1;)?38;5;)"
+    assert not re.search(error, text), "an error or its colours"
     assert not re.search(r"[A-Z]:\\\\|/home/|/Users/|/tmp/", text), (
         "a path of the author's computer"
     )
