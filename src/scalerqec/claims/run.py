@@ -17,6 +17,7 @@ import numpy as np
 import stim
 
 from ..auto import NAMES, Answer, logical_error_rate
+from ..curves import own_seed
 from ..feedback.experiment import GROUPS, ProgramExperiment
 from ..feedback.program import Dynamic
 from ..inputs import experiment
@@ -342,8 +343,8 @@ class Test(Shown):
         """The value of a parameter at which ℙ[fail] is what the claim says.
 
         Newton's method for the logarithm of the ratio of the two, as a function of the logarithm of the parameter. When it
-        is near, two rates at both sides tell the slope and a better place. The last rate, for which most of the time is,
-        is measured there, and tells how far away the crossing is.
+        is near, a parabola through the rates there and at both sides tells the slope and a better place. The last rate, for
+        which most of the time is, is measured there, and tells how far away the crossing is.
         """
         assert claim.crosses and claim.value
         wanted, where = claim.crosses, claim.at
@@ -356,7 +357,9 @@ class Test(Shown):
             one = Test._of(self.tree.filled(here, ()), self.names, self.options)
             e = one.experiment(options["workers"])
             try:
-                self.answer = one._rate(seconds=seconds and part * seconds, **options | more)
+                # other random numbers at every place, so that the errors of the rates have nothing to do with each other
+                own = {"seed": own_seed(options["seed"], len(shots), float(np.exp(x)))}
+                self.answer = one._rate(seconds=seconds and part * seconds, **options | more | own)
             finally:
                 e.close()
             a, goal = self.answer, float(fraction(filled(wanted, here)))
@@ -376,7 +379,9 @@ class Test(Shown):
             if new >= 0 and error == np.inf:  # no failure, and the time was too short to say more
                 part = min(2 * part, 0.4)
                 continue
-            if np.isfinite(before) and abs(x - at) > 0.05:
+            if (
+                np.isfinite(before) and abs(x - at) > 0.3
+            ):  # nearer, two rates known to 10 % say little about it
                 slope = float(np.clip((new - before) / (x - at), 0.3, 30))
             at, now = x, new
             x = float(min(x - np.clip(now / slope, -1.5, 1.5), -1e-9))
@@ -391,28 +396,37 @@ class Test(Shown):
                 f"no {where} with {claim.of} = {wanted} was found near {claim.value}: at {where} = {np.exp(at):.3g} "
                 f"their ratio is {np.exp(now):.3g}"
             )
-        (below, low), (above, high) = (ratio(x + side, 0.1, check=False) for side in (-SIDE, SIDE))
-        slope, unsure = (above - below) / (2 * SIDE), np.hypot(low, high) / (2 * SIDE)
-        if not slope > 3 * unsure + 1e-6:
-            raise ValueError(
-                f"{claim.of} does not grow surely faster than {wanted} near {where} = {np.exp(x):.3g}: take more seconds"
+        part = 0.6
+        for _ in range(3):  # until the crossing is well inside the two places
+            part -= 0.1
+            (below, low), (middle, _), (above, high) = (
+                ratio(x + side, 0.1, check=False) for side in (-SIDE, 0.0, SIDE)
             )
-        far = -(above + below) / 2 / slope  # the line through both is 0 there
-        x += float(np.clip(far, -SIDE, SIDE))
-        here, error = ratio(x, 0.6)
+            slope, unsure = (above - below) / (2 * SIDE), np.hypot(low, high) / (2 * SIDE)
+            if not slope > 3 * unsure + 1e-6:
+                raise ValueError(
+                    f"{claim.of} does not grow surely faster than {wanted} near {where} = {np.exp(x):.3g}: take more seconds"
+                )
+            bend = ((above + below) / 2 - middle) / SIDE**2
+            root = np.sqrt(max(slope**2 - 4 * bend * middle, slope**2 / 4))
+            step = float(np.clip(-2 * middle / (slope + root), -SIDE, SIDE))
+            x += step
+            if abs(step) < SIDE / 2:
+                break
+        here, error = ratio(x, part)
         self.where = f"{where} {number(Share(*[float(np.exp(x))] * 3))}"
         self.how[claim.about] = _how(self.answer)
         if error:
             self.how[claim.about] += f" at the last of {len(shots)} places, {sum(shots):,} at all"
+        steep = float(np.clip(slope + 2 * bend * step, slope / 2, 2 * slope))
         if not error:  # it was computed, so more steps are exact, too
             while abs(here) > 1e-9:
-                x -= here / slope
+                x -= here / steep
                 here, _ = ratio(x, 0.1)
             return Share(*[float(np.exp(x))] * 3)
-        half = 1.96 * np.hypot(error, here * unsure / slope) / slope
-        line = here - slope * far  # what `here` were, if the three rates were on a line
-        half += abs(above + below - 2 * line) * (here / slope / SIDE) ** 2 / (2 * slope)
-        middle = x - here / slope
+        half = 1.96 * np.hypot(error, here * unsure / slope) / steep
+        half += abs(bend) * (here / steep) ** 2 / steep
+        middle = x - here / steep
         return Share(*np.exp([middle, middle - half, middle + half]).tolist())
 
     # The claims

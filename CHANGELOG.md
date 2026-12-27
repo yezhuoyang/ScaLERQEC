@@ -92,6 +92,8 @@
 - `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total
   probability above 1/2, if some of their outcomes do the same, or together are independent errors. They share the rate of their column now.
 - A comparison from a file could say "0.34 times as much noise" where the first one said "0.33 times": the file has four digits, and the first one had more. Both have four now.
+- Pictures of codes whose qubits have no coordinates: no qubit hides another one any more, such as the two checks of a face of a color code.
+- Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.1
 
