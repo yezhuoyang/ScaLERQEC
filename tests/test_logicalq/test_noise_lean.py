@@ -18,13 +18,10 @@ from .test_lean import LEAN, check
 from .test_noise_equations import EXACT, with_equations
 from .test_noise_proof import HARD, SI1000, given
 
-pytestmark = pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules")
-
-
-@pytest.fixture(autouse=True)
-def folder(monkeypatch, tmp_path):
-    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
-    return tmp_path
+pytestmark = [
+    pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules"),
+    pytest.mark.usefixtures("folder"),
+]
 
 
 def changed(text, old, new):

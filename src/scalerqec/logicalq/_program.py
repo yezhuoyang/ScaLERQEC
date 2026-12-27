@@ -264,7 +264,7 @@ class Program(Builder, Numbered):
 
     @property
     def proof(self) -> Proof:
-        """The derivation, which Lean checks when it is printed or used."""
+        """The derivation, which Lean checks when it is printed or used, if there is no record."""
         return self.given or self.found  # type: ignore[return-value]  # `Given` has less
 
     @cached_property

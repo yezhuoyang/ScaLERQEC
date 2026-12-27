@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from scalerqec.language.lean import Library
 from scalerqec.language.shown import Shown
 from scalerqec.logicalq._lean import RULES, Proved
 from scalerqec.QEC import noisemodel
@@ -27,6 +28,14 @@ def with_colors(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.setattr(Shown, "__str__", plain_for_tests(Shown.__str__, "text"))
     monkeypatch.setattr(Shown, "__repr__", plain_for_tests(Shown.__repr__, "brief"))
+
+
+@pytest.fixture
+def folder(monkeypatch, tmp_path):
+    """For tests with Lean: only what it says now counts, and neither an earlier proof nor a record of the package."""
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
+    monkeypatch.setattr(Library, "shipped", lambda *_: None)
+    return tmp_path
 
 
 @pytest.fixture

@@ -67,7 +67,7 @@ def answers() -> dict[str, Answer | None]:
     """What Lean says about every text that the documentation and the library need."""
     ask, texts = Library.ask, {}
 
-    def later(self: Library, text: str, theorems: int, *, again: bool = False) -> Answer:
+    def later(self: Library, text: str, theorems: int, **_: Any) -> Answer:
         texts[text] = theorems
         return Answer(True)  # so that nothing else is tried in its place
 
@@ -75,7 +75,7 @@ def answers() -> dict[str, Answer | None]:
     visit()
     Library.ask = ask
     print(len(texts), "texts", flush=True)
-    return dict(zip(texts, RULES.ask_all(list(texts.items())), strict=True))
+    return dict(zip(texts, RULES.ask_all(list(texts.items()), here=True), strict=True))
 
 
 @cache

@@ -254,7 +254,10 @@ class Lean:
     def look(self):
         return "there is no Lean here"
 
-    def ask(self, text, theorems, *, again=False):
+    def find(self):
+        return None
+
+    def ask(self, text, theorems, *, again=False, name=""):
         good = not any(word in text for word in self.refused)
         self.asked.append((theorems, good))
         if not self.here and not good:

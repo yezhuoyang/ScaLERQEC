@@ -117,6 +117,12 @@ class Repeated(Proved):
             return f"one round needs a value for {' and '.join(self.of.missing)}"
         return self.of.proof.gap or self._found[1]
 
+    _by_hand = ".check()"  # it is ``round.repeated`` and ``memory.proof``
+
+    @property
+    def _subject(self) -> str:
+        return f"the proof of any number of rounds of {self.of.name}"
+
     @property
     def theorems(self) -> int:
         return 2

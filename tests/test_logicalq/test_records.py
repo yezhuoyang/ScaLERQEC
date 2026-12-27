@@ -12,6 +12,7 @@ from scalerqec.language.lean import Answer, Installation, Library, fingerprint
 from scalerqec.logicalq import Iceberg, Surface, code, program
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq.library import LIBRARY
+from scalerqec.QEC import noisemodel
 
 ROOT = Path(__file__).parents[2]
 SCRIPT = ROOT / "verified/prob/records.py"
@@ -24,6 +25,7 @@ def as_people_see_it(monkeypatch, tmp_path):
     """Without Lean, with an empty folder for proofs, and with no answer from an earlier test."""
     for family in LIBRARY.values():
         monkeypatch.setattr(family.proof, "_answer", None)
+    noisemodel._model.cache_clear()  # the published models may know their record from an earlier test
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
 
@@ -48,7 +50,7 @@ def test_the_file_is_as_the_script_writes_it():
 def test_the_records_belong_to_these_rules(monkeypatch, records):
     lean, needed = Installation(ROOT / "verified/prob", RULES), {}
 
-    def ask(self, text, theorems, again=False):
+    def ask(self, text, theorems, again=False, name=""):
         needed[fingerprint(text)] = lean.rules(text)
         return Answer(True)
 

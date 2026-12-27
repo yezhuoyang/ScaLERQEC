@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import fields, replace
+from functools import cached_property
+from itertools import count
 from operator import methodcaller
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -22,7 +24,7 @@ from ..language.expressions import (
 )
 from ..language.reader import part as part_of
 from ..language.source import LanguageError, Node, here, placed
-from ._meaning import COMPARED, GATES, is_code, types
+from ._meaning import COMPARED, GATES, choices, is_code, settled, types
 from ._syntax import (
     Bind,
     Claims,
@@ -46,6 +48,9 @@ if TYPE_CHECKING:
     from ._program import Program
 
 T = TypeVar("T")
+
+BITS = ("𝔹", "ℕ")
+"""The types of things that are no qubits."""
 
 
 class Value:
@@ -270,17 +275,30 @@ def used(part: Any) -> set[str]:
     return own.union(*(used(getattr(part, f.name)) for f in fields(part)))
 
 
-def _given(steps: Iterable[Step]) -> Iterator[str]:
-    """The names that some steps give."""
+def _given(
+    steps: Iterable[Step], numbers: Mapping[str, Any]
+) -> Iterator[tuple[Name | Index, Bind, int]]:
+    """The names that some steps give, each with its step and its place there. A part such as ``s[i]`` has its number, if
+    this is known.
+    """
     for step in steps:
         if isinstance(step, Bind):
-            yield from map(str, step.names)
+            for i, name in enumerate(step.names):
+                if isinstance(name, Index):
+                    with suppress(LanguageError):
+                        name = replace(settled(name, numbers), place=name.place)  # type: ignore[assignment]
+                yield name, step, i
         elif isinstance(step, If):
-            yield from _given((*step.yes, *step.no))
+            yield from _given((*step.yes, *step.no), numbers)
         elif isinstance(step, For):
-            yield from _given(step.body)
+            try:
+                cases = list(choices(step.over, numbers))
+            except LanguageError:  # it goes to a number that has no value yet
+                cases = [dict(numbers)]
+            for own in cases:
+                yield from _given(step.body, own)
         elif isinstance(step, Match):
-            yield from _given((*step.zero, *step.more))
+            yield from _given((*step.zero, *step.more), numbers)
 
 
 class Builder:
@@ -293,15 +311,36 @@ class Builder:
 
     definition: Def
     library: dict[str, Any]
+    numbers: dict[str, int]
     title: str
 
     def _set(self, definition: Def, ended: bool) -> None:
         self.definition, self.ended = definition, ended
         self._open: list[list[Step]] = []  # the steps of the blocks that are open
-        self._last: tuple[If | None, set[str]] = None, set()  # the last 'when', and its new names
-        self._known = {n for t in definition.parameters for n in t.names} | set(
-            _given(definition.body)
-        )
+        self._last: tuple[If | None, dict[str, bool]] = None, {}  # the last 'when', its new names
+        self._held = set[str]()  # the names for which Python has a `Value`
+
+    @cached_property
+    def _known(self) -> dict[str, bool]:
+        """The names that are there, and whether they are qubits."""
+        have = {n: t.type.name not in BITS for t in self.definition.parameters for n in t.names}
+        return {**have, **self._names(self.definition.body)}
+
+    def _names(self, steps: Iterable[Step]) -> dict[str, bool]:
+        """The names that these steps give, and whether they are qubits."""
+        return {str(name): self._qubit(step, i) for name, step, i in _given(steps, self.numbers)}
+
+    def _qubit(self, step: Bind, i: int) -> bool:
+        """Whether the name number i of this step is a qubit, or a register or a block of them."""
+        if isinstance(step.value, str):
+            return True
+        other = self.library.get(str(getattr(step.value, "head", step.value)))
+        definition = getattr(other, "definition", None)
+        if not isinstance(definition, Def):
+            return False
+        with suppress(LanguageError, IndexError):  # else it is a mistake, and people read it later
+            return definition.outputs[i].type.name not in BITS
+        return False
 
     def _change(self, **parts: Any) -> None:
         raise NotImplementedError
@@ -310,7 +349,7 @@ class Builder:
         block = self._open[-1] if self._open else self.definition.body
         if block and isinstance(block[-1], Return):
             raise LanguageError("nothing can stand after return", step.place)
-        self._last = None, set()
+        self._last = None, {}
         if self._open:
             self._open[-1].append(step)
         else:
@@ -323,15 +362,42 @@ class Builder:
             raise _foreign(value, self)
         return value.tree  # type: ignore[return-value]
 
-    def _new(self, name: str) -> Name | Index:
-        """A name that is not there yet."""
+    def _new(self, name: str, qubit: bool) -> Name | Index:
+        """A name that is not there yet. Python gets a `Value` for it."""
         found = read(name, "target", "the name")
+        name = str(found)  # without the spaces of this text
         if name in self._known:
             raise LanguageError(
                 f"{name} is there already in {self.title}, so this needs another name", here()
             )
-        self._known.add(name)
+        self._known[name] = qubit
+        self._held.add(name)
         return found
+
+    def _free(self, name: str) -> str:
+        """The first of ``m1``, ``m2``, … that is not there yet, if the name is ``m``."""
+        return next(n for i in count(1) if (n := f"{name}{i}") not in self._known)
+
+    def _keep(self, steps: Iterable[Step]) -> None:
+        """Looks whether these steps give a name to something else that a `Value` in Python has already.
+
+        A `Value` is a name, so it would mean the new thing. A qubit can get its name again, for instance after a round of checks: every gate
+        changes it, too, and its `Value` always means what it is now.
+        """
+        for name, step, i in _given(steps, self.numbers):
+            text = str(name)
+            base = name.of.text if isinstance(name, Index) else text
+            if isinstance(name, Index) and {type(name.at), type(name.then)} <= {Number, type(None)}:
+                hit = self._held & ({text, base} if text in self._known else {text})
+            else:  # all of its parts, or one whose number is not known yet
+                hit = {h for h in self._held if h.partition("[")[0] == base}
+            old = self._known.get(text, self._known.get(base, False))
+            if hit and not (old and self._qubit(step, i)):
+                raise LanguageError(
+                    f"{min(hit)} is a value in Python already, and it would mean the new {text} from here on. Take a new name, "
+                    f"such as {self._free(base)}",
+                    step.place,
+                )
 
     def _type(self, of: Any) -> tuple[Type, int | None]:
         """A type, and how many parts it has, if this is known."""
@@ -367,8 +433,8 @@ class Builder:
                 ``Surface(3)["?"]`` if they can have every value, or ``Surface(3)["s"]`` if check i is ``(−1)^s[i]`` with an input
                 ``s``. Or a type as text, such as ``"𝔹"`` or ``"𝔹^8"``.
         """
-        self._new(name)
         kind, size = self._type(kind)
+        self._new(name, kind.name not in BITS)
         self._change(
             parameters=grouped([*self.definition.parameters, Typed((name,), kind, place=here())])
         )
@@ -423,7 +489,7 @@ class Builder:
 
     def _prepare(self, qubit: str | Value, state: str) -> Value:
         old = isinstance(qubit, Value)
-        tree = self._tree(qubit) if old else self._new(qubit)  # type: ignore[arg-type]
+        tree = self._tree(qubit) if old else self._new(qubit, True)  # type: ignore[arg-type]
         self._add(Bind((placed(tree, here()),), state, place=here()))  # type: ignore[arg-type]
         return Value(tree, self, 1)  # type: ignore[arg-type]
 
@@ -446,9 +512,7 @@ class Builder:
     def measure(self, operator: Any, name: str | None = None) -> Value:
         """``m ← M(P)``: measures a Pauli operator. Without a name, the result is m1, m2, …"""
         if name is None:
-            name = next(
-                n for i in range(1, len(self._known) + 2) if (n := f"m{i}") not in self._known
-            )
+            name = self._free("m")
         return self._named(name, Apply(Name("M"), (self._tree(operator),)))
 
     def let(self, name: str, value: Any) -> Value:
@@ -456,7 +520,7 @@ class Builder:
         return self._named(name, self._tree(value))
 
     def _named(self, name: str, value: Expression) -> Value:
-        place, target = here(), self._new(name)
+        place, target = here(), self._new(name, False)
         self._add(Bind((target,), placed(value, place), place=place))
         return Value(target, self, 1)  # type: ignore[arg-type]
 
@@ -574,42 +638,45 @@ class Builder:
                 trees.append(Number(other.numbers[name]))
             elif rest:
                 trees.append(rest.pop(0))
-                if kind not in ("𝔹", "ℕ"):
-                    self._known.discard(str(trees[-1]))  # the other program has it now
+                if kind not in BITS:
+                    self._known.pop(str(trees[-1]), None)  # the other program has it now
         name_, arguments = Name(other.title), (*trees, *rest)
         what = placed(Apply(name_, arguments) if arguments else name_, place)
-        outputs = [t.names[0] for t in other.definition.outputs]
+        outputs = [(t.names[0], t.type.name not in BITS) for t in other.definition.outputs]
         if not outputs:
             self._add(Do(what, place=place))
             return None
         found = []
-        for i, own in enumerate(outputs):
+        for i, (own, qubit) in enumerate(outputs):
             name = names[i] if i < len(names) else own
             if i >= len(names) and name in self._known:
-                name = next(
-                    n
-                    for k in range(1, len(self._known) + 2)
-                    if (n := f"{own}{k}") not in self._known
-                )
-            found.append(self._new(name))
+                name = self._free(own)
+            found.append(self._new(name, qubit))
         self._add(Bind(tuple(found), what, place=place))
         values = tuple(Value(n, self) for n in found)  # type: ignore[arg-type]
         return values if len(values) > 1 else values[0]
 
     def append(self, steps: str) -> None:
-        """Steps as text, such as ``"Z(b)^x ; X(b)^z"``. `program["x"]` gives the values of new names."""
-        for step in read(steps, "steps", "the steps"):
+        """Steps as text, such as ``"Z(b)^x ; X(b)^z"``. `program["x"]` gives the values of new names.
+
+        A bit that Python has as a `Value` keeps its name: ``"m ← m ⊕ 1"`` is an error then, because this value would mean the new m.
+        Without one, a name can be given again, and also in a loop such as ``"p ← 0 ; for i ∈ {0..4} { p ← p ⊕ s[i] }"``.
+        """
+        found = read(steps, "steps", "the steps")
+        self._keep(found)
+        for step in found:
             if isinstance(step, Return):
                 self.returns(*(Value(name) for name in step.names))
             else:
                 self._add(step)
-                self._known.update(_given([step]))
+                self._known.update(self._names([step]))
 
     def __getitem__(self, name: str) -> Value:
         """The value with this name."""
         there = {*self._known, *(n for t in self.definition.parameters for n in t.names)}
         if name not in there and name not in {n.split("[")[0] for n in there}:
             raise KeyError(f"there is no {name} in {self.title}")
+        self._held.add(name)
         return Value(read(name, "target", "the name"), self)  # type: ignore[arg-type]
 
     # Blocks
@@ -617,7 +684,7 @@ class Builder:
     def when(self, condition: Any) -> AbstractContextManager[None]:
         """``with t.when(x):`` begins steps that happen only if this bit is 1."""
         place = here()
-        return self._block(If(placed(self._tree(condition), place), (), place=place), "yes", set())
+        return self._block(If(placed(self._tree(condition), place), (), place=place), "yes", {})
 
     def otherwise(self) -> AbstractContextManager[None]:
         """``with t.otherwise():`` stands directly after a block of `when`, and has the steps for the bit 0."""
@@ -627,19 +694,24 @@ class Builder:
         return self._block(step, "no", new)
 
     @contextmanager
-    def _block(self, step: If, branch: str, new: set[str]) -> Iterator[None]:
+    def _block(self, step: If, branch: str, new: dict[str, bool]) -> Iterator[None]:
         """The steps of one branch of `step`. The other one has `new` names, which this one can have, too."""
-        before, last, depth = set(self._known), self._last, len(self._open)
-        self._known -= new
+        before, last, depth = dict(self._known), self._last, len(self._open)
+        held = set(self._held)
+        for name in new:
+            self._known.pop(name, None)
+        self._held -= set(new)
         self._open.append([])
         try:
             yield
         except BaseException:  # then it is as if this block had not been there
             del self._open[depth:]
-            self._known, self._last = before, last
+            self._known, self._held, self._last = before, held, last
             raise
-        steps, own = tuple(self._open.pop()), self._known - before
+        steps = tuple(self._open.pop())
+        own = {n: q for n, q in self._known.items() if n not in before}
         self._known |= new
+        self._held |= held
         if branch == "no":  # it stands in the place of the step with one branch
             if self._open:
                 self._open[-1].pop()

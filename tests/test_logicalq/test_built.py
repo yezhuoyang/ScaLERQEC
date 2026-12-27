@@ -431,6 +431,92 @@ def test_errors_of_the_builder(steps, error, what):
         assert re.match(r"test_built.py, line \d+: ", str(found.value))
 
 
+ROUND = """
+def Round (a : 𝒬^2) : (a : 𝒬^2, s : 𝔹) ≔ s ← M(Z(a[0])·Z(a[1])) ; return a, s
+"""
+
+
+def with_results():
+    """A program whose results have values in Python, or only names."""
+    t = Program("T", {"Round": program(ROUND)})
+    t.input("a", 2)
+    t.input("x", "𝔹")
+    t.measure(Z(t["a"][0]), name="m")
+    t.append("s[0] ← M(Z(a[0])) ; s[1] ← M(Z(a[1])) ; r[0] ← x ; p ← x")
+    assert [v.size for v in (t["s[0]"], t["r"])] == [None, None]
+    return t
+
+
+@pytest.mark.parametrize(
+    ("steps", "what"),
+    [
+        ("m ← m ⊕ 1", "m is a value in Python already, and it would mean the new m from here on. Take a new name, such as m1"),
+        ("x ← m", "such as x1"),
+        ("H(a[0]) ; if m { m ← x }", "m is a value"),
+        ("for i ∈ {0..2} { m ← m ⊕ x }", "m is a value"),
+        ("m ← |0⟩", "m is a value"),
+        ("a, m ← Round(a)", "m is a value"),
+        ("a ← M(Z(a[0]))", "a is a value"),
+        ("s[0] ← x", "s[0] is a value in Python already, and it would mean the new s[0] from here on"),
+        ("for i ∈ {0..1} { s[i] ← x }", "s[0] is a value"),
+        ("r[0] ← m", "r is a value"),  # it is a part of a row that is a value
+        ("s ← m", "s[0] is a value"),
+    ],
+)  # fmt: skip
+def test_a_value_in_python_keeps_its_name(steps, what):
+    """Else it would mean something new, and nobody would see it."""
+    t = with_results()
+    old = str(t)
+    with pytest.raises(LanguageError, match=re.escape(what)) as error:
+        t.append(steps)
+    assert str(error.value).startswith("test_built.py, line ") and str(t) == old
+
+
+def test_spaces_make_no_other_name():
+    t = with_results()
+    t.let("w ", t["x"])
+    t.let("v[ 0 ]", t["x"])
+    for steps in ("w ← w ⊕ 1", "v[0] ← x"):
+        with pytest.raises(LanguageError, match="is a value in Python already"):
+            t.append(steps)
+
+
+def test_a_method_never_gives_a_name_again():
+    t = with_results()
+    for again in (
+        lambda: t.let("m", t["m"] ^ 1),
+        lambda: t.measure(Z(t["a"][1]), name="s[0]"),
+        lambda: t.call(program(ROUND), t["a"], names=["a", "m"]),
+        lambda: t.zero("m"),
+        lambda: t.let(" s[ 0 ] ", 1),
+    ):
+        with pytest.raises(LanguageError, match="there already in T, so this needs another name"):
+            again()
+
+
+def test_names_that_are_given_again():
+    """Without a value in Python, and for a qubit, which is changed by every gate, too."""
+    t = with_results()
+    a, m = t["a"], t["m"]
+    for i in range(3):
+        t.append("a, c ← Round(a) ; p ← p ⊕ c")
+        t.append(f"s[{i + 1}] ← c" if i else "a[0] ← |0⟩")
+    t.append("for i ∈ {2..3} { p ← p ⊕ s[i] ; s[i] ← m }")
+    with t.when(m):
+        t.let("y", 1)
+    with t.otherwise():  # one of the two happens, so y is one name
+        t.append("y ← x")
+    p = t["p"]
+    t.x(a[1], when=p)
+    for steps in ("p ← p ⊕ m", "y ← p"):
+        with pytest.raises(LanguageError, match="is a value in Python already"):
+            t.append(steps)
+    t.append("p1 ← p ⊕ m")
+    t.returns(a, t["p1"])
+    text = program(ROUND + str(t))
+    assert text.cases and text == t and str(text) == str(t)
+
+
 def test_what_is_forgotten():
     t = Program("T")
     first = inspect.currentframe().f_lineno - 1

@@ -816,7 +816,7 @@ def noise_of(paper: str, name: str | None = None) -> Source:
 
 def main() -> None:
     proofs = [written(name).proof for name in TEXTS]
-    check_all(proofs)
+    check_all(proofs, again=True)  # and do not believe the records that this writes
     proofs[0].library.write(RECORDS, {p.lean: p.answer for p in proofs})
     print(len(proofs), "noise models are proved")
 

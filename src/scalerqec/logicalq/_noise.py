@@ -403,7 +403,7 @@ class Noise(Numbered):
 
     @property
     def proof(self) -> NoiseProof:
-        """The proof of the promises, for all circuits. Lean checks it when it is printed or used."""
+        """The proof of the promises, for all circuits. Lean checks it when it is printed or used, if there is no record."""
         return self.given or self.found  # type: ignore[return-value]  # `Given` has less
 
     @cached_property
