@@ -687,7 +687,7 @@ class Proof(Proved):
                 found.append(Section(name, tuple(parts)))
             else:
                 good.append(name)
-        return *found, *([Section("A derivation was found for", tuple(good))] * bool(good))
+        return *found, *([Section("A derivation was found", tuple(good))] * bool(good))
 
     @property
     def text(self) -> str:

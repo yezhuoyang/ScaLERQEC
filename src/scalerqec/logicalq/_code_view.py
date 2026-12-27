@@ -177,14 +177,15 @@ def page(rows: Sequence[Shown], assumed: Sequence[Shown] = ()) -> str:
 
     def row(i: object, r: Shown) -> str:
         says, by = spans(pieces(r.says)), spans(pieces(r.by))
-        return f"<tr><td>{i}</td><td>{says}</td><td>{by}</td></tr>"
+        left = '<td style="text-align:left">'
+        return f"<tr>{left}{i}</td>{left}{says}</td>{left}{by}</td></tr>"
 
     out = []
     for i, r in enumerate(rows, 1):
         out.append(row(i, Shown(r.says, f"by {r.by}")))
         if r.why:
             why = "".join(map(_reason, r.why))
-            style = "white-space:normal;overflow-wrap:anywhere;max-width:80ch"
+            style = "text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:80ch"
             out.append(f'<tr><td></td><td colspan="2" style="{style}">{why}</td></tr>')
     out += [row("–", r) for r in assumed]
     return f"<table>{''.join(out)}</table>"

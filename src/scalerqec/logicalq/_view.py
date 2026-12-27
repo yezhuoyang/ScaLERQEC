@@ -516,16 +516,21 @@ def cells(part: Part, color: Callable[[str], str]) -> str:
     """For a page: a table, with a row for each line."""
     if isinstance(part, str):
         return f"<pre>{color(part)}</pre>"
+
+    def cell(text: str, depth: int = 0) -> str:
+        """Notebooks write the cells of a table at the right, if the cell itself does not say left."""
+        indent = f";padding-left:{2 * depth}ch" if depth else ""
+        return f'<td style="text-align:left{indent}">{text}</td>'
+
     out = []
     for r in part:
-        indent = f' style="padding-left:{2 * r.depth}ch"' if r.depth else ""
         sides = [color(f"{{ {x} }}") if x else "" for x in (r.before, r.after)]
         row = [
-            f"<td>{r.number}</td>",
-            f"<td{indent}>{sides[0]}</td>",
-            f"<td{indent}>{color(r.command)}</td>",
-            f"<td>{sides[1]}</td>",
-            f"<td>{color(r.by)}</td>",
+            cell(r.number),
+            cell(sides[0], r.depth),
+            cell(color(r.command), r.depth),
+            cell(sides[1]),
+            cell(color(r.by)),
         ]
         out.append(f"<tr>{''.join(row)}</tr>")
     return f"<table>{''.join(out)}</table>"
