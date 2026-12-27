@@ -338,6 +338,12 @@ def test_the_review_says_what_is_open():
     assert "Nothing shows how much the detectors tell about x" in str(program(gate).review)
 
 
+def test_the_proof_says_what_a_line_means():
+    """Its steps are about results, and a bit that goes in is one of them."""
+    q = program(DENSE)
+    assert "\n  (−1)^x ↦ (−1)^a\n  that is 1 ↦ (−1)^(x ⊕ a)\n  1  { 1 } " in q.proof.text
+
+
 def test_the_statement_is_about_all_bits():
     assert made("a bit goes in").means.startswith("\nFor all bits that go in, for every state ψ")
     assert program(REP + ZERO).means.startswith("\nFor every state ψ")

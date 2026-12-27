@@ -66,19 +66,17 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-RULES_USED = (
-    *("Text", "Loop", "Many", "Certificate", "Branch", "TableProof", "library.Surface"),
-    *("library.Iceberg", "library.Toric", "library.Planar", "library.Hypergraph"),
-)
-
-
-def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
-    """The names of the texts that Lean refuses. Many go through one run, because it takes long to start. But
-    Lean stops after 100 errors. What Lean refuses, the second checker in Python refuses, too."""
-    names, wrong = list(texts), set()
-    for i in range(0, len(names), most):
-        some = {name: texts[name] for name in names[i : i + most]}
-        wrong |= checked(some, folder, modules, space)
+def check(texts, folder):
+    """The names of the texts that Lean refuses. What Lean refuses, the second checker in Python refuses, too."""
+    files = {}
+    for i, text in enumerate(texts.values()):
+        (folder / f"text{i}").mkdir(exist_ok=True)
+        file = folder / f"text{i}/Proof.lean"
+        file.write_text(text, encoding="utf-8", newline="\n")
+        files[file] = text.count("#print axioms")
+    said = dict(LEAN.judge_all(files))
+    assert all(answer.ran for answer in said.values()), [a.text for a in said.values() if not a.ran]
+    wrong = {name for name, file in zip(texts, files) if not said[file].good}
     # the second checker looks at the promises of a code itself, so it accepts other tables and matrices for Lean
     accepted = wrong - refused(texts)
     assert not any("def program" in texts[name] for name in accepted)
@@ -110,27 +108,6 @@ def refused(texts):
         except (Unread, _check.Refused):
             found.add(name)
     return found
-
-
-def checked(texts, folder, modules, space):
-    parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
-    for i, text in enumerate(texts.values()):
-        part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
-        part = part.replace(f"LogicalQ.{space}", f"LogicalQ.{space}{i}")
-        starts.append(lines + 1)
-        parts.append(part)
-        lines += part.count("\n") + 1
-    file = folder / "All.lean"
-    file.write_text("\n".join(parts), encoding="utf-8", newline="\n")
-    said = LEAN.run(file).stdout
-    names = list(texts)
-    lines = [int(line) for line in re.findall(r"All.lean:(\d+):\d+: error", said)]
-    wrong = {names[sum(s <= line for s in starts) - 1] for line in lines}
-    # Lean goes on after an error, with an axiom of its own in the place of the proof
-    axioms = r"(?:depends on axioms: \[(.*?)\]|does not depend on any axioms)"  # this one: it has no proof
-    used = re.findall(rf"'LogicalQ.{space}(\d+)\.\S+' {axioms}", said, re.DOTALL)
-    assert {int(i) for i, _ in used} == set(range(len(texts)))
-    return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - lean.AXIOMS}
 
 
 def claimed(text, old, new):

@@ -153,7 +153,7 @@ class View:
         by = "H-cases" if len(found) > 1 else "H-seq"
         own = f"{self.op(goal.before)} ↦ {self.holds(goal.after)}"
         lines_ = any(isinstance(c, text.HLines) for c, _ in found)
-        if self.made.codes and lines_ and own != f"{a} ↦ {b}":
+        if (self.made.codes or self.made.known) and lines_ and own != f"{a} ↦ {b}":
             yield f"that is {own}"
         for c, when in found:
             case = f"for {self.sums(when)}"

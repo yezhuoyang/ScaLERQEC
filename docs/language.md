@@ -757,7 +757,14 @@ To be trusted, because it is only tested:
 
 ## With and without Lean
 
-**With Lean.** If you run ScaLERQEC from a checkout, and have called `lake build LogicalQ` in `verified/prob`, Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. `proof.check()` asks Lean again, and believes no record.
+**With Lean.** Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. `proof.check()` asks Lean again, and believes no record. For this, Lean has to be on the computer, and the rules have to be compiled once. The package has the files.
+
+```bash
+scalerqec lean                     # what is here, what is missing, how large it is and how long it takes
+scalerqec lean --build logicalq    # downloads a part of mathlib, and compiles the rules
+```
+
+Nothing is downloaded or compiled without the second command. It downloads about 180 MB: the part of [mathlib](https://github.com/leanprover-community/mathlib4), the library of mathematics for Lean, that the rules import, already compiled, and without its history. Then it compiles the rules. On our computer this took 18 minutes, one file at a time. All of it takes 2.6 GB. You need git, and Lean from [its own installer](https://lean-lang.org/install), which is a download of about 600 MB more, and takes 3 GB. If you work in a checkout of ScaLERQEC, `lake build LogicalQ` in `verified/prob` does the same.
 
 **Without Lean.** The package has records for the programs on this page and in the [tutorial](../tutorials/basics/16_programs_with_proofs.ipynb), for Surface(d) and XZZX(d) up to d = 9, for Toric(d) and Planar(d) up to d = 7, and for Iceberg(m) up to m = 5. Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.
 For all other texts the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`.

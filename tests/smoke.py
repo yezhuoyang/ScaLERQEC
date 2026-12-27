@@ -24,6 +24,8 @@ from scalerqec import (
     SurfaceCode,
     logical_error_rate,
 )
+from scalerqec.language.build import kinds
+from scalerqec.logicalq.library import Surface
 from scalerqec.QEC import bicycle_code, circuit_distance
 
 
@@ -106,6 +108,14 @@ def leakage() -> None:
     near(answer.ler, 0.02, max(answer.std_err, 1e-4))
 
 
+def proofs() -> None:
+    """The package has the record that a small code is proved, and the rules to prove a program of your own."""
+    assert Surface(3).proof.recorded
+    for name, kind in kinds().items():
+        texts = kind.library.texts
+        assert {f"{kind.library.name}/{file}.lean" for file in kind.library.files} <= {*texts}, name
+
+
 if __name__ == "__main__":  # worker processes import this file again
     where = Path(scalerqec.__file__).resolve()
     assert "site-packages" in where.parts, f"this is not an installed package: {where}"
@@ -113,7 +123,7 @@ if __name__ == "__main__":  # worker processes import this file again
         f"scalerqec {version('scalerqec')}, Python {sys.version.split()[0]}, {sys.platform}, "
         f"{where.parent}"
     )
-    for test in sampler, exact_value, rare_events, ldpc, leakage:
+    for test in sampler, exact_value, rare_events, ldpc, leakage, proofs:
         start = time.perf_counter()
         test()
         print(f"{test.__name__}: ok, {time.perf_counter() - start:.1f} s")

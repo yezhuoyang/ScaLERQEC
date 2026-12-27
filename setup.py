@@ -2,11 +2,13 @@ import glob
 import os
 import platform
 import re
+import runpy
 import sys
 from pathlib import Path
 
 import setuptools
 from pybind11.setup_helpers import Pybind11Extension, build_ext
+from setuptools.command.build_py import build_py
 
 if sys.platform == "win32":
     extra_compile_args = ["/std:c++20", "/EHsc", "/O2"]
@@ -49,6 +51,19 @@ def readme():
     return re.sub(r'(src|srcset)="(?!https?:)(?:docs/(?=images/))?', rf'\1="{site}', text)
 
 
+class BuildPython(build_py):
+    """Puts the rules of LogicalQ in Lean beside the Python files. In the repository they are in ``verified``."""
+
+    def run(self):
+        super().run()
+        if not self.editable_mode:
+            rules = runpy.run_path("src/scalerqec/logicalq/_files.py")["gather"](Path("verified"))
+            for name, text in rules.items():
+                to = Path(self.build_lib, "scalerqec/logicalq/lean", name)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                to.write_bytes(text)
+
+
 # The bar in JupyterLab and Notebook 7. They look for extensions in this folder of the environment.
 LAB = "src/scalerqec/notebook/lab"
 JUPYTER = "share/jupyter/labextensions/@scalerqec/notebook"
@@ -64,7 +79,7 @@ setuptools.setup(
             "scalerqec.qepg", ["QEPG/bindings.cpp", *glob.glob("QEPG/src/*.cpp")], "QEPG/src"
         ),
     ],
-    cmdclass={"build_ext": build_ext},
+    cmdclass={"build_ext": build_ext, "build_py": BuildPython},
     data_files=[
         (JUPYTER, [f"{LAB}/package.json", f"{LAB}/install.json"]),
         (f"{JUPYTER}/static", [f"{LAB}/static/remoteEntry.js"]),

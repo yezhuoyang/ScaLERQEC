@@ -3,17 +3,22 @@
 Whoever writes a program of his own has no record of its proof, so Lean has to check it on this computer. For this, Lean has to be
 here, and the rules have to be compiled once. Nothing of this happens by itself: :func:`state` says what is here and what is
 missing, and :func:`build` compiles.
+
+If the rules need packages from elsewhere, such as mathlib, only one version of them is downloaded, without the versions before. Of
+mathlib, the compiled files that the rules import come from its own server.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .lean import Library, builds, tool
+from .lean import IMPORT, Library, builds, tool
 
 INSTALL = "https://lean-lang.org/install"
 OFF = "the variable SCALERQEC_LEAN is 'off', so Lean is never asked"
@@ -61,9 +66,13 @@ class State:
 
 def kinds() -> dict[str, Kind]:
     """The libraries that this package can compile, by the names of the command."""
+    from ..logicalq._lean import RULES as programs
     from ..specified import RULES as decoders
 
-    return {"decoders": Kind(decoders, disk=90, minutes=8)}
+    return {
+        "decoders": Kind(decoders, disk=90, minutes=8),
+        "logicalq": Kind(programs, 2600, 20, "a part of mathlib (about 180 MB)"),
+    }
 
 
 def toolchain(library: Library) -> str:
@@ -144,8 +153,8 @@ def build(name: str, tell: Callable[[str], None] = print) -> Path:
         The folder.
 
     Raises:
-        ValueError: if there is no such library, or if Lean is not installed.
-        ChildProcessError: if it does not compile.
+        ValueError: if there is no such library, or if Lean or git is not installed.
+        ChildProcessError: if a download fails, or if it does not compile.
     """
     if name not in kinds():
         raise ValueError(f"there are no rules {name!r}: the names are {', '.join(kinds())}")
@@ -168,20 +177,51 @@ def build(name: str, tell: Callable[[str], None] = print) -> Path:
         to.parent.mkdir(parents=True, exist_ok=True)
         if not to.exists() or to.read_bytes() != text:
             to.write_bytes(text)
-    with subprocess.Popen(
-        [lake, "build", library.name],
-        cwd=folder,
-        env={**os.environ, "ELAN_TOOLCHAIN": toolchain(library)},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-    ) as running:
-        assert running.stdout
-        for line in running.stdout:
-            tell(line.rstrip())
-    if running.returncode:
-        raise ChildProcessError(
-            f"the rules for {name} are not compiled, see above. What is done stays in {folder}, and the same command goes on there"
-        )
+    env = {**os.environ, "ELAN_TOOLCHAIN": toolchain(library)}
+
+    def run(*command: str, at: Path = folder) -> None:
+        with subprocess.Popen(
+            command,
+            cwd=at,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        ) as running:
+            assert running.stdout
+            for (
+                line
+            ) in running.stdout:  # a counter writes over its line: only its last state is told
+                tell(line.decode(errors="replace").rstrip().rsplit("\r", 1)[-1])
+        if running.returncode:
+            raise ChildProcessError(
+                f"the rules for {name} are not compiled, see above. What is done stays in {folder}, and the same command goes on there"
+            )
+
+    _packages(library, folder, run, tell)
+    used = {m for text in library.texts.values() for m in IMPORT.findall(text.decode())}
+    if parts := sorted(m for m in used if m.startswith("Mathlib.")):
+        run(lake, "exe", "cache", "get", *parts)
+    run(lake, "build", library.name)
     return folder
+
+
+def _packages(
+    library: Library, folder: Path, run: Callable[..., None], tell: Callable[[str], None]
+) -> None:
+    """Downloads the packages that a library needs, each in the version of its manifest and without the history."""
+    git = tool("git")
+    for package in json.loads(library.texts["lake-manifest.json"])["packages"]:
+        if git is None:
+            raise ValueError(f"git is not installed here, and Lean needs it for {package['name']}")
+        at = folder / ".lake/packages" / package["name"]
+        head, rev, tag = at / ".git/HEAD", package["rev"], package.get("inputRev") or ""
+        if head.exists() and head.read_text().strip() == rev:
+            continue
+        tell(f"downloading {package['url']}")
+        at.mkdir(parents=True, exist_ok=True)
+        run(git, "init", "--quiet", at=at)
+        run(git, "config", "remote.origin.url", package["url"], at=at)
+        run(git, "fetch", "--quiet", "--depth", "1", "origin", rev, at=at)
+        if re.match(r"v\d", tag):  # Lake finds the files of a release by its tag
+            run(git, "tag", "--force", tag, rev, at=at)
+        run(git, "-c", "advice.detachedHead=false", "checkout", "--quiet", rev, at=at)

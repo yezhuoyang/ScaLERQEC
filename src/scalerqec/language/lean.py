@@ -27,7 +27,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
 from functools import cached_property
@@ -41,7 +41,7 @@ FROM_OUTSIDE = "-- From here on, this text is not from ScaLERQEC."
 
 _ELSEWHERE = "'scalerqec lean' says how to get it"
 _PATH = re.compile(r"(?:[A-Za-z]:|(?<![\w.]))[\\/](?:[^\\/\s'\"]+[\\/]+)+")
-_IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
+IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _TOO_MUCH = re.compile(
     "object file|unknown module|maximum recursion|stack overflow|out of memory|excessive memory|timeout"
 )
@@ -82,7 +82,8 @@ class Library:
         files: The files that a text can depend on, without ``.lean``.
         records: Fingerprints of texts that are proved, and of what they import, for people without Lean.
         project: Its folder in the repository.
-        sources: Its folder in the package, if the package brings the files along.
+        sources: Its folder in the package, if the package brings the files along. Or a function that gives them, by their
+            names, such as in a checkout.
         memory: How much of it one run of Lean may use, in MB. A text that does not get enough of it because of others in the
             same run is read again alone.
         more: Further files of records, such as one for the texts of an example. A script that has
@@ -93,7 +94,7 @@ class Library:
     files: tuple[str, ...]
     records: Path
     project: str = "verified/prob"
-    sources: Path | None = None
+    sources: Path | Callable[[], dict[str, bytes]] | None = None
     memory: int = 3500
     more: tuple[Path, ...] = ()
 
@@ -134,15 +135,12 @@ class Library:
     @cached_property
     def texts(self) -> dict[str, bytes]:
         """The files of the project in the package, by their names there, without what Lean makes of them."""
-        if self.sources is None:
-            return {}
-        names = ("lean-toolchain", "lakefile.toml", "lake-manifest.json", f"{self.name}.lean")
-        files = [self.sources / name for name in names]
-        files += sorted((self.sources / self.name).rglob("*.lean"))
-        return {
-            p.relative_to(self.sources).as_posix(): p.read_bytes().replace(b"\r\n", b"\n")
-            for p in files
-        }
+        if not isinstance(self.sources, Path):
+            return self.sources() if self.sources else {}
+        all_of_them = (p.relative_to(self.sources) for p in self.sources.rglob("*.lean"))
+        names = ["lean-toolchain", "lakefile.toml", "lake-manifest.json"]
+        names += sorted(p.as_posix() for p in all_of_them if p.parts[0] != ".lake")
+        return {n: (self.sources / n).read_bytes().replace(b"\r\n", b"\n") for n in names}
 
     @property
     def place(self) -> Path:
@@ -237,13 +235,13 @@ class Installation:
         """A fingerprint of all that a text imports: the files of this repository, directly or not, and the versions of
         Lean and of the packages that have the other files, such as mathlib.
         """
-        files, new = dict[str, str](), _IMPORT.findall(text)
+        files, new = dict[str, str](), IMPORT.findall(text)
         new += [f"{self.library.name}.Given"] * (FROM_OUTSIDE in text)
         while new:
             name = new.pop()
             if name not in files and (own := self._source(name)) is not None:
                 files[name] = own
-                new += _IMPORT.findall(own)
+                new += IMPORT.findall(own)
         parts = [self.toolchain, *self._packages, *(f"{k}\0{files[k]}" for k in sorted(files))]
         return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
 
@@ -337,7 +335,7 @@ class Installation:
         for file in files:
             text = file.read_text(encoding="utf-8")
             alone = (str(file),) * (FROM_OUTSIDE in text)
-            groups.setdefault((*_IMPORT.findall(text), *alone), []).append(file)
+            groups.setdefault((*IMPORT.findall(text), *alone), []).append(file)
         for left in groups.values():
             while left:
                 done, crowded = 0, []
