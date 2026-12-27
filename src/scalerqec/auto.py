@@ -63,6 +63,7 @@ from .rare.strata import MANY, Run, TooLittleTime, allocate, longest
 
 if TYPE_CHECKING:
     from .diagnosis import Diagnosis
+    from .feedback.diagnosis import ProgramDiagnosis
 
 FORMAT = "scalerqec answer 1"  # of saved answers
 # the fewest assumptions first
@@ -316,7 +317,7 @@ class Answer(Estimate):
         there.warnings += (AtScale(self.unscaled),) if self.unscaled else ()
         return there
 
-    def diagnose(self, seconds: float = 30.0, **options: Any) -> Diagnosis:
+    def diagnose(self, seconds: float = 30.0, **options: Any) -> Diagnosis | ProgramDiagnosis:
         """Why does it fail?
 
         See `scalerqec.diagnose`: a budget of the errors, the patterns behind the failures, and what
@@ -1750,9 +1751,11 @@ class _Decision:
             "warnings": (*alarm, *self.remarks(result, others, bool(alarm)), *self.said),
             "seconds": time.perf_counter() - self.start,
         }
-        values["details"] = e.details | result.details | {
-            "seconds": {"pilots": self.decided, "main run": result.seconds}
-        }
+        values["details"] = (
+            e.details
+            | result.details
+            | {"seconds": {"pilots": self.decided, "main run": result.seconds}}
+        )
         said = {
             "decoder": e.decoder.name,
             "decoder_reason": e.decoder.reason,
