@@ -84,7 +84,11 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         "A failure is": about.failure(),
         ACCEPT: about.accept(),
         **({FAIL: _fail(test)} if test.answer or not test.found else {}),
-        **{name: [number(x)] for name, x in test.found.items() if name not in (FAIL, ACCEPT)},
+        **{
+            name: [", ".join(filter(None, (number(x), test.how.get(name))))]
+            for name, x in test.found.items()
+            if name not in (FAIL, ACCEPT)
+        },
     }
     return rows, _joint(about)
 
@@ -139,7 +143,7 @@ def _fail(test: Test) -> list[str]:
     value = number(Share(a.ler, a.low, a.high))
     note = f"⚠ {many(len(a.warnings), 'remark')} at the end of this page" if a.warnings else ""
     if a.method == "exact":
-        return [f"{value}, computed on {test.when}", a.reason, note]
+        return [f"{value}, computed {test.when}", a.reason, note]
     return [
         f"{value}, measured with {NAMES.get(a.method, a.method)}: {a.shots:,} shots, seed {test.seed}, {test.when}",
         *map(_checked, a.checks),

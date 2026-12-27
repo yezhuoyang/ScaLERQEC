@@ -1,6 +1,7 @@
 """The text of a test: it is printed as it is read, names have a meaning, and families are measured case by case."""
 
 import gc
+import re
 import weakref
 from fractions import Fraction
 
@@ -588,11 +589,11 @@ def test_what_is_said_about_a_published_number():
     "found, error, word, why",
     [
         (1.02, 0.001, CONFIRMED, ""),
-        (1.02, 0.02, OPEN, "a longer run can"),
+        (1.02, 0.02, OPEN, "times more shots can decide it"),
         (1.064, 0.001, CONFIRMED, ""),
         (1.09, 0.001, OPEN, "the number in the paper is not exact enough"),
         (1.13, 0.001, REFUTED, ""),
-        (1.13, 0.05, OPEN, "a longer run can"),
+        (1.13, 0.05, OPEN, "times more shots can decide it"),
         (0.87, 0.001, REFUTED, ""),
     ],
 )
@@ -602,6 +603,47 @@ def test_the_error_in_a_paper(found, error, word, why):
     share = Share(*(np.array([found, found - error, found + error]) / 1000))
     outcome = judged(claim, share, SURE / 1000)
     assert outcome.word == word and outcome.why.endswith(why)
+
+
+@pytest.mark.parametrize(
+    "claim, found",
+    [
+        ("P[fail] <= 1.2e-3 by measure", 1.0),
+        ("P[fail] <= 0.8e-3 by measure", 1.0),
+        ("P[fail] >= 0.8e-3 by measure", 1.0),
+        ("P[fail] >= 1.2e-3 by measure", 1.0),
+        ("0.9e-3 <= P[fail] <= 1.2e-3 by measure", 1.0),
+        ("P[fail] = 1e-3 +- 10% by paper [A]", 1.02),
+        ("P[fail] = 1e-3 +- 2% by paper [A]", 1.1),
+        ("P[fail] = 1e-3 +- 2% by paper [A]", 0.9),
+        ("P[fail] = 1e-3 by paper [A] within 5 %", 0.98),
+    ],
+)
+def test_how_many_more_shots_an_open_claim_needs(claim, found):
+    """With a few more than that the next run has a word, and with a few less it has none."""
+    (claim,) = read_claims(claim)
+
+    def outcome(half, tail):
+        ends = np.array([found, found - half, found + half])
+        return judged(claim, Share(*(ends / 1000)), tail)
+
+    now = outcome(0.15, SURE / 2)
+    assert now.word == OPEN and now.why.endswith(now.more)
+    assert now.more.startswith("The interval that decides is wider, (")
+    times = float(re.search(r"about ([\d.e+]+) times", now.more)[1])
+    assert outcome(0.15 / (1.15 * times) ** 0.5, SURE / 6).word in (CONFIRMED, REFUTED)
+    assert outcome(0.15 / (0.85 * times) ** 0.5, SURE / 6).word == OPEN
+
+
+def test_a_limit_that_is_the_truth():
+    (claim,) = read_claims("P[fail] <= 1/1000 by measure")
+    now = judged(claim, Share(1 / 1000, 0.99 / 1000, 1.01 / 1000), SURE / 2)
+    assert now.more.endswith(": more than 1000 times more shots can decide it")
+    computed = Share(*[1.09 / 1000] * 3)
+    (claim,) = read_claims("P[fail] = 1/1000 +- 4% by paper [A]")
+    assert (
+        judged(claim, computed, SURE / 1000).more == "The number in the paper is not exact enough"
+    )
 
 
 def test_within():

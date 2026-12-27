@@ -288,7 +288,14 @@ class Written(Node):
         if widest + max(map(len, behind)) + 2 <= WIDTH:
             lines = [f"  {claim:<{widest}}{note}".rstrip() for claim, note in zip(claims, behind)]
         else:
-            lines = [f"  {claim}" + f"\n   {x}" * bool(x) for claim, x in zip(claims, behind)]
+            wrap = textwrap.TextWrapper(
+                WIDTH,
+                initial_indent="      -- ",
+                subsequent_indent="      --   ",
+                break_on_hyphens=False,
+            )
+            notes = [f"\n{wrap.fill(note)}" for note in notes] or [""] * len(claims)
+            lines = [f"  {claim}{note}" for claim, note in zip(claims, notes)]
         return "\n".join([f"{text} ⊨", *lines])
 
     @property

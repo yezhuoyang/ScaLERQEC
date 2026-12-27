@@ -280,7 +280,7 @@ def test_measured_again(test, memory):
         answer = test.measure(seconds=20, method="monte_carlo", rel_err=0.02, seed=run).answer
         assert test.runs == run and covers(answer, truth)
         assert words(test)[1:] == [CONFIRMED, OPEN, REFUTED]
-        assert "This does not decide it: a longer run can" in test.outcomes[2].why
+        assert "times more shots can decide it" in test.outcomes[2].why
         review = rows(test)
         assert f"Monte Carlo: {answer.shots:,} shots, seed {run}, 20" in review["ℙ[fail]"]
         levels += re.findall(r"with the ([\d.]+) % interval", review["The claims"])

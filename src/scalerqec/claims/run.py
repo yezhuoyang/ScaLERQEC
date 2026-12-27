@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import inspect
 import textwrap
+import time
 import warnings
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
-from datetime import date
+from datetime import datetime
 from fractions import Fraction
 from typing import Any, NamedTuple
 
 import numpy as np
 import stim
 
-from ..auto import Answer, logical_error_rate
+from ..auto import NAMES, Answer, logical_error_rate
 from ..feedback.experiment import GROUPS, ProgramExperiment
 from ..feedback.program import Dynamic
 from ..inputs import experiment
@@ -140,7 +141,9 @@ class Test(Shown):
         """The numbers that it has found: "ℙ[fail]", "ℙ[accept]", and so on. Empty for a family."""
         self.runs = 0
         """How often it was measured. The more often, the surer a claim must be before it gets its word."""
-        self.seed, self.when = 0, ""
+        self.how: dict[str, str] = {}
+        """The method and the number of shots for each of them."""
+        self.seed, self.seconds, self.when = 0, 0.0, ""
         self.where = ""
         """The place next to a crossing for which `answer` is."""
         self.df: dict[str, float] = {}
@@ -285,7 +288,7 @@ class Test(Shown):
         self, seconds: float | None, seed: int, workers: int, options: dict[str, Any]
     ) -> None:
         crossings = {claim.about: claim for claim in self.claims if claim.at}
-        self.df, self.seed = {}, seed
+        self.df, self.how, self.seed, start = {}, {}, seed, time.perf_counter()
         if self.tree.parameters:
             each = None if seconds is None else seconds / len(crossings)
             self.found = {
@@ -295,40 +298,42 @@ class Test(Shown):
             self.runs += 1
         else:
             self._rates(seconds, seed, workers, options)
-        self.when = f"{date.today()}, ScaLERQEC {version()}"
+        self.seconds = time.perf_counter() - start
+        self.when = f"{datetime.now():%Y-%m-%d %H:%M}, ScaLERQEC {version()}"
 
     def _rates(
         self, seconds: float | None, seed: int, workers: int, options: dict[str, Any]
     ) -> None:
         """Finds ℙ[fail], and for a program with decisions the other numbers. In a family, only those that are claimed."""
         e = self.experiment(workers)
-        program = isinstance(e, ProgramExperiment)
+        program = e if isinstance(e, ProgramExperiment) else None
         asked = {str(claim.of) for claim in self.claims}
         self.answer, found = None, {}
         try:
             if self._whole is self or not program or FAIL in asked:
                 answer = self._rate(workers, seconds=seconds, seed=seed, **options)
                 found[FAIL], self.answer = Share(answer.ler, answer.low, answer.high), answer
-                self.df[FAIL] = _freedom(answer)
+                self.df[FAIL], self.how[FAIL] = _freedom(answer), _how(answer)
                 exact = answer.method == "exact"
-                if isinstance(e, ProgramExperiment):
+                if program:
                     found |= (
                         exact
                         and _exact(answer.details)
-                        or e.means((seconds or answer.seconds) / 10, seed)
+                        or program.means((seconds or answer.seconds) / 10, seed)
                     )
                 elif answer.kept is not None:
                     found[ACCEPT] = answer.kept
             else:
-                assert isinstance(e, ProgramExperiment)
-                all_ = e.exact((seconds or 60.0) / 10, False)
+                all_ = program.exact((seconds or 60.0) / 10, False)
                 exact = all_ is not None
-                found = _exact(all_[0].details) if all_ else e.means(seconds or 60.0, seed)
+                found = _exact(all_[0].details) if all_ else program.means(seconds or 60.0, seed)
         finally:
             e.close()
         self.found = found
         self.runs += not exact
         self.df |= {name: GROUPS - 1.0 for name in found if name[0] == "𝔼"}
+        other = f"{program.used:,} ordinary shots" if program and not exact else _how(self.answer)
+        self.how = dict.fromkeys(found, other) | self.how
 
     def _crossing(self, claim: Claim, seconds: float | None, **options: Any) -> Share:
         """The value of a parameter at which ℙ[fail] is what the claim says.
@@ -350,12 +355,14 @@ class Test(Shown):
             finally:
                 e.close()
             a, goal = self.answer, float(fraction(filled(wanted, here)))
+            shots.append(a.shots)
             if not a.ler:
                 return -np.inf, np.inf
             return float(np.log(a.ler / goal)), float(
                 np.log(a.high / max(a.low, a.ler / 100))
             ) / 3.92
 
+        shots: list[int] = []
         quick = {"rel_err": 0.1, "check": False}
         x, slope = float(np.log(float(fraction(claim.value)))), 1.0
         at, now = x, np.inf
@@ -382,6 +389,9 @@ class Test(Shown):
         x += float(np.clip(far, -SIDE, SIDE))
         here, error = ratio(x, 0.6)
         self.where = f"{where} {number(Share(*[float(np.exp(x))] * 3))}"
+        self.how[claim.about] = _how(self.answer)
+        if error:
+            self.how[claim.about] += f" at the last of {len(shots)} places, {sum(shots):,} at all"
         if not error:  # it was computed, so more steps are exact, too
             while abs(here) > 1e-9:
                 x -= here / slope
@@ -436,7 +446,7 @@ class Test(Shown):
         word = next(w for w in (REFUTED, OPEN, CONFIRMED) if w in words)
         some = {case.numbers: x.why for (case, _), x in zip(cases, found) if x.word == word}
         if len({*some.values()}) == 1 and (len(cases) == 1 or len(some) == len(cases)):
-            return Outcome(claim, word, found[0].why)
+            return replace(found[0], claim=claim)
         return Outcome(claim, word, "; ".join(f"for {n}: {why}" for n, why in some.items()))
 
     def _judged(self, claim: Claim) -> Outcome:
@@ -567,6 +577,13 @@ def _source(of: Any) -> str:
     except (OSError, TypeError):  # Python cannot find it, or it is no function
         shown = repr(of)
         return f"an object of the class {type(of).__name__}" if " at 0x" in shown else shown
+
+
+def _how(answer: Answer | None) -> str:
+    """Such as ``stratified sampling, 116,593 shots``. None is the exact sum for a program without its answer."""
+    if answer is None or answer.method == "exact":
+        return "computed"
+    return f"{NAMES.get(answer.method, answer.method)}, {answer.shots:,} shots"
 
 
 def _freedom(answer: Answer) -> float:

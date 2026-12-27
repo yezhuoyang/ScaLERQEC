@@ -39,8 +39,15 @@ words CONFIRMED, REFUTED and OPEN. The first paper with this is 2208.05601.
 
     python reproductions/claims.py 2208.05601                # the page, with what was measured so far
     python reproductions/claims.py 2208.05601 --seconds 300  # measure what is missing, for so long each
+    python reproductions/claims.py 2208.05601 --program "Shor d = 3"  # one program, with its noise and its source
 
-The script of the paper defines `paper = Paper(...)` for it: the tests with their claims, what the paper leaves open, and what the other
-choice gives. Here a number that does not agree stays on the page, as REFUTED, and `differs` says what is known about the reason.
+The script of the paper defines `paper = Paper(...)` for it:
+
+- Its `tests` have the published numbers as claims. A number that does not agree stays on the page, as REFUTED, and `differs` says what
+  is known about the reason.
+- Each `Choice` is something that the paper leaves open. If you chose after a look at the published numbers, say `looked=True`: the page
+  tells it at the top, with the numbers that depend on it (`about`).
+- Give such a choice `tests` with the same names and claims, but with the other way. They are measured, too, and a number that is
+  CONFIRMED only with your choice gets the mark `*`.
 
 Authors' files stay out of the repository. The numbers in `published/` are cited facts.

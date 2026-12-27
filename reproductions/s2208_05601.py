@@ -23,7 +23,7 @@ import stim
 from claims import Choice, Paper, claimed
 from compare import Item, Ours, Study
 
-from scalerqec import Test, codes, logical_error_rate
+from scalerqec import Test, codes, logical_error_rate, test
 from scalerqec.feedback import dynamic
 
 
@@ -86,10 +86,11 @@ class Decoder:
     """Finds an error for the syndrome of the checks of one kind.
 
     Up to t errors, it is the lightest one. For any other syndrome it is a fixed error, the product
-    of one for each check, the "canonical recovery operator" of arXiv:2306.12862.
+    of one for each check, the "canonical recovery operator" of arXiv:2306.12862, or with `lightest`
+    also the lightest one.
     """
 
-    def __init__(self, h, t):
+    def __init__(self, h, t, lightest=False):
         checks, qubits = h.shape
         columns = (1 << np.arange(checks)) @ h
         self.table = {0: 0}
@@ -108,12 +109,23 @@ class Decoder:
             for k in np.flatnonzero(row[qubits:]):
                 self.fixed[k] |= 1 << int(np.flatnonzero(row[:qubits])[0])
         self.qubits, self.checks = qubits, 1 << np.arange(checks)
+        self.few = np.array([*self.table])  # first those of few errors
+        self.lightest, self.many = lightest and np.sort(self.few), {}
+
+    def unusual(self, syndrome):
+        """The error for a syndrome that no t errors explain."""
+        if self.lightest is False:
+            return reduce(xor, (e for k, e in enumerate(self.fixed) if syndrome >> k & 1))
+        if syndrome not in self.many:  # t errors, and as few others as possible
+            rest = self.few ^ syndrome
+            places = np.searchsorted(self.lightest, rest) % len(rest)
+            first = (self.lightest[places] == rest).argmax()
+            self.many[syndrome] = self.table[int(rest[first])] ^ self.table[int(self.few[first])]
+        return self.many[syndrome]
 
     def __call__(self, syndromes):
         errors = [
-            self.table[s]
-            if s in self.table
-            else reduce(xor, (e for k, e in enumerate(self.fixed) if s >> k & 1))
+            self.table[s] if s in self.table else self.unusual(s)
             for s in (syndromes @ self.checks).tolist()
         ]
         return np.array(errors)[:, None] >> np.arange(self.qubits) & 1 > 0
@@ -123,25 +135,33 @@ def differ(changes):
     return changes.any(axis=1)
 
 
-def error_correction(d, rule, p, order="XZ"):
+def error_correction(d, rule, p, other=""):
     """One error correction of a logical zero, and then an ideal one. A shot fails if the logical
     qubit is flipped. The Z checks, which see such errors, are measured after the X checks.
+
+    `other` is one of the ways that the paper does not exclude: "Z checks first", "both errors" (the
+    logical qubit is entangled with one that has no errors, and a wrong phase is a failure, too),
+    "lightest" (see `Decoder`), or "noisy H" (before the measurements).
     """
     h, t = np.array(codes.color_code(d).hx), d // 2
     checks, n = h.shape
-    decoder, lines = Decoder(h, t), []
+    decoder, lines, order = Decoder(h, t, other == "lightest"), [], "XZ"
+    data, both = "*".join(f"{{0}}{q}" for q in range(n)), other == "both errors"
+    if other == "Z checks first":
+        order = "ZX"
     groups = [(basis, np.flatnonzero(row).tolist()) for basis in order for row in h]
     for basis, face in groups:
-        cat = range(n, n + len(face))
+        cat = range(n + both, n + both + len(face))
         every = " ".join(map(str, cat))
-        lines += [f"R {every}", f"H {n}", *(f"CX {n} {a}" for a in cat[1:])]
+        lines += [f"R {every}", f"H {cat[0]}", *(f"CX {cat[0]} {a}" for a in cat[1:])]
         lines += [f"DEPOLARIZE1({p}) {every}"]
         for a, q in zip(cat, face):
             lines += [f"C{basis} {a} {q}", f"DEPOLARIZE2({p}) {a} {q}"]
+        lines += [f"DEPOLARIZE1({p}) {every}"] * (other == "noisy H")
         lines += [f"MX({p}) {every}"]
-    logical = "*".join(f"Z{q}" for q in range(n))
+    logical = [f"{data}*{{0}}{n}".format(b) for b in "ZX"] if both else [data.format("Z")]
     products = ["*".join(f"{basis}{q}" for q in face) for basis, face in groups]
-    zero = stim.Tableau.from_stabilizers(map(stim.PauliString, [*products, logical])).to_circuit()
+    zero = stim.Tableau.from_stabilizers(map(stim.PauliString, [*products, *logical])).to_circuit()
     ends = np.cumsum([0] + [len(face) for _, face in groups])
 
     @dynamic(most=(t + 1) ** 2)
@@ -166,7 +186,8 @@ def error_correction(d, rule, p, order="XZ"):
         c.count("rounds", len(changes))
         correct(syndromes[trusted])
         correct(c("MPP " + " ".join(products)))
-        c.observable(0, c(f"MPP {logical}"))
+        for k, product in enumerate(logical):
+            c.observable(k, c(f"MPP {product}"))
 
     return program
 
@@ -236,46 +257,44 @@ study = Study(
 
 # The same as claims: every number of Table I
 
-
-def shor_rule(d, p):
-    """t + 1 equal syndromes in a row, or (t + 1)^2 rounds."""
-    return error_correction(d, "Shor", p)
-
-
-def adaptive_strong(d, p):
-    """Rounds until a syndrome can be trusted, as often as there may be faults."""
-    return error_correction(d, "adaptive strong", p)
-
-
-def adaptive_weak(d, p):
-    """The same, as if a round with the syndrome zero had come before."""
-    return error_correction(d, "adaptive weak", p)
+RULE = dict(Shor="Shor", adaptive_strong="adaptive strong", adaptive_weak="adaptive weak")
+OTHER = dict(
+    Z_checks_first="Z checks first",
+    both_errors="both errors",
+    lightest="lightest",
+    noisy_H="noisy H",
+)
+PSEUDO, ROUNDS = "pseudothresholds", "numbers of rounds"
 
 
-def table(rule):
-    """Table I of the paper for one rule."""
-    where, rounds_ = (
-        [x for x in item["points"] if x["rule"] == rule] for item in study.published().values()
-    )
-    if rule == "Shor":  # it does not agree, so it is not among the reproduced ones
-        where += [{"d": 9, "value": 1.19e-4, "low": 1.18e-4, "high": 1.20e-4}]
+def table(other="", kinds=(PSEUDO, ROUNDS)):
+    """Table I of the paper, as one test for each rule."""
     source = "by paper [2208.05601, Table I]"
-    for x in where:
-        yield f"P[fail] = 2/3*p at p = {claimed(x)} for d = {x['d']} {source}"
-    for x in rounds_:
-        yield f"E[rounds] = {x['value']} for d = {x['d']}, p = {x['p']:g} {source} within 1 %"
+    where, rounds_ = (item["points"] for item in study.published().values())
+    # this one does not agree, so it is not among the reproduced ones
+    where = [*where, {"rule": "Shor", "d": 9, "value": 1.19e-4, "low": 1.18e-4, "high": 1.20e-4}]
+    for name, rule in RULE.items():
+        claims = [
+            f"P[fail] = 2/3*p at p = {claimed(x)} for d = {x['d']} {source}"
+            for x in where
+            if x["rule"] == rule and PSEUDO in kinds
+        ]
+        claims += [
+            f"E[rounds] = {x['value']} for d = {x['d']}, p = {x['p']:g} {source} within 1 %"
+            for x in rounds_
+            if x["rule"] == rule and ROUNDS in kinds
+        ]
+        program, names = f"error_correction(d, {name}, p)", {name: rule}
+        if other:
+            program, names[other] = program.replace("p)", f"p, {other})"), OTHER[other]
+        title = f"{rule[0].upper()}{rule[1:]}"
+        text = f"test {title} (d : Nat) (p : Real) |= {', '.join(claims)} := {program} | own noise"
+        yield test(text, error_correction=error_correction, **names)
 
 
 paper = Paper(
     study,
-    tests=[
-        Test(f"{name} (d : Nat) (p : Real)", program, claims=table(rule))
-        for name, program, rule in (
-            ("Shor", shor_rule, "Shor"),
-            ("Adaptive strong", adaptive_strong, "adaptive strong"),
-            ("Adaptive weak", adaptive_weak, "adaptive weak"),
-        )
-    ],
+    tests=[*table()],
     about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
     "at which the logical error rate is 2/3·p.",
     errors="The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the "
@@ -286,22 +305,30 @@ paper = Paper(
         Choice(
             "The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the "
             "same group.",
-            "If they are measured first, the pseudothresholds are 1 to 24 % higher.",
+            "They could also be the first ones.",
+            about=[PSEUDO],
+            tests=[*table("Z_checks_first", [PSEUDO])],
         ),
         Choice(
             "Only a flipped logical zero is a failure, as in that later paper.",
-            "If logical errors of both kinds count, the pseudothresholds are 25 to 44 % lower for d = 3 and 5.",
+            "Logical errors of both kinds could count.",
             looked=True,
+            about=[PSEUDO],
+            tests=[*table("both_errors", [PSEUDO])],
         ),
         Choice(
             "A syndrome that no t errors explain gets the canonical recovery operator of that later paper.",
-            "With the lightest error instead, nothing changes for d = 3, and d = 5 is 22 to 27 % higher.",
+            "It could get the lightest error.",
             looked=True,
+            about=[PSEUDO],
+            tests=[*table("lightest", [PSEUDO])],
         ),
         Choice(
             "The Hadamard gates before the measurements have no errors.",
-            "With errors, the pseudothresholds for d = 5 are 12 to 16 % lower, and the numbers of rounds do not fit.",
+            "They could have those of a gate with one qubit.",
             looked=True,
+            about=[PSEUDO, ROUNDS],
+            tests=[*table("noisy_H")],
         ),
     ],
 )

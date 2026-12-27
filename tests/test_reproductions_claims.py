@@ -23,10 +23,17 @@ from scalerqec.claims.syntax import read_claims  # noqa: E402
 from scalerqec.claims.words import CONFIRMED, REFUTED  # noqa: E402
 from scalerqec.rare.estimate import Share  # noqa: E402
 
+FACTOR = 1
+
 
 def coin(p):
     """It fails with the probability p."""
-    return stim.Circuit(f"R 0\nX_ERROR({p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+    return stim.Circuit(f"R 0\nX_ERROR({FACTOR * p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+
+
+def unfair(p):
+    """It fails with the probability 1.1 p."""
+    return stim.Circuit(f"R 0\nX_ERROR({1.1 * p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
 
 
 def three(p):
@@ -35,90 +42,125 @@ def three(p):
     return stim.Circuit(f"{c}\nOBSERVABLE_INCLUDE(0) rec[-1]")
 
 
+def coins(program):
+    source = "by paper [1234.56789, Table I]"
+    numbers = [
+        f"P[fail] = 0.1 +- 0.001 for p = 1/10 {source}",
+        f"P[fail] = 0.3 +- 0.001 for p = 1/5 {source}",
+        f"P[fail] = 0.05 +- 0.01 for p = 1/20 {source}",
+    ]
+    return Test("Coin (p : Real)", program, claims=numbers)
+
+
 @pytest.fixture
 def paper(tmp_path, monkeypatch):
     monkeypatch.setattr(claims, "HERE", tmp_path)
     (tmp_path / "results").mkdir()
-    source = "by paper [1234.56789, Table I]"
+    place = "P[fail] = p/2 at p = 0.191 +- 0.01 by paper [1234.56789, Table I] within 1 %"
     return Paper(
         Study("1234.56789", "Coins", "A. Nobody", "Journal of Examples 1, 1 (2026)", items=[]),
-        tests=[
-            Test(
-                "Coin (p : Real)",
-                coin,
-                claims=[
-                    f"P[fail] = 0.1 +- 0.001 for p = 1/10 {source}",
-                    f"P[fail] = 0.3 +- 0.001 for p = 1/5 {source}",
-                ],
-            ),
-            Test(
-                "Three (p : Real)",
-                three,
-                claims=f"P[fail] = p/2 at p = 0.191 +- 0.01 {source} within 1 %",
-            ),
-        ],
+        tests=[coins(coin), Test("Three (p : Real)", three, claims=place)],
         about="Two coins.",
         errors="The errors are made up.",
-        choices=[Choice("Coins are fair.", "Others are not."), Choice("Heads.", "Tails.", True)],
+        choices=[
+            Choice("The table is of wood.", "It could be of glass.", about=["coins"]),
+            Choice(
+                "Coins are fair.",
+                "They could be unfair.",
+                looked=True,
+                about=["coins", "codes"],
+                tests=[coins(unfair)],
+            ),
+            Choice("Heads.", "It could be tails, which changes nothing.", True, ["coins"]),
+        ],
         differs="The second number is wrong.",
     )
 
 
+def cells(page):
+    return [re.split(r"\s{3,}", x.strip()) for x in str(page).splitlines()]
+
+
 def test_the_page_of_a_paper(paper):
     before = str(paper.page)
-    assert "3 published numbers: 0 CONFIRMED, 0 REFUTED, 3 OPEN" in before
+    assert "4 published numbers: 0 CONFIRMED, 0 REFUTED, 4 OPEN" in before
     assert "Measured by nobody yet." in before and "on average" not in before
-    paper.measure(60, seed=0, workers=1, only="Coin")
+    assert "They could be unfair. Nobody has measured this yet." in before
+    paper.measure(90, seed=0, workers=1, only="Coin")
+    page = " ".join(str(paper.page).split())
     lines = str(paper.page).splitlines()
     assert lines[0] == "1234.56789  Coins"
-    assert "3 published numbers: 1 CONFIRMED, 1 REFUTED, 1 OPEN" in lines
-    assert "test Coin (p : ℝ) ≔ coin(p)  |  own noise" in lines
-    rows = [re.split(r"\s{3,}", x.strip()) for x in lines]
+    # what limits the words stands at the top
+    assert lines[3] == "4 published numbers: 2 CONFIRMED (1 with *), 1 REFUTED, 1 OPEN"
+    assert (
+        "The paper leaves 3 things open. 2 of them were chosen after a look at its numbers, see the end. The words hold for "
+        "these choices. The coins depend on both, the codes on 1 of them. * With another choice it would be REFUTED."
+    ) in page
+    assert (
+        "For 1 of these choices nobody has measured which words the other way would change." in page
+    )
+    assert "For 1 of the 4 numbers the published error is above 10 %" in page
+    assert "test Coin (p : ℝ) ≔ coin(p); the noise is written in the circuit" in lines
+    rows = cells(paper.page)
     assert ["ℙ[fail]", "1234.56789, Table I", "ScaLERQEC"] in rows
-    assert ["p = 1/10", "0.1 ± 0.001", "= 0.100", "CONFIRMED"] in rows
+    assert ["p = 1/10", "0.1 ± 0.001", "= 0.100", "CONFIRMED *"] in rows
     assert ["p = 1/5", "0.3 ± 0.001", "= 0.200", "REFUTED"] in rows
-    assert any(x.startswith("All 2 numbers for ℙ[fail]: ours / published is 0.") for x in lines)
+    assert ["p = 1/20", "0.05 ± 0.01", "= 0.0500", "CONFIRMED"] in rows
+    assert "All 3 numbers for ℙ[fail]: ours / published is 0." in page
+    assert "Without what is REFUTED, it is 1.000 (0.990 to 1.010) on average" in page
     assert "The second number is wrong." in lines
-    assert lines.index("- Coins are fair. Others are not.") < lines.index("- Heads. Tails.")
+    assert (
+        "Coins are fair. They could be unfair. With this, 3 numbers were measured: 2 are REFUTED. ℙ[fail] is 1.1 to 1.1 "
+        "times that of our way."
+    ) in page
+    assert page.index("open: - The table is of wood.") < page.index("numbers: - Coins are fair.")
+    assert '--program "Coin p = 1/10"' in page
 
 
 def test_an_interrupted_measurement_goes_on(paper):
-    paper.measure(60, seed=0, workers=1, only="Coin p = 1/10")
+    paper.measure(60, seed=0, workers=1, only="Coin p = 1/10  coin")
     assert len(paper.file.read_text(encoding="utf-8").splitlines()) == 1
     paper.measure(60, seed=0, workers=1)
     lines = [json.loads(x) for x in paper.file.read_text(encoding="utf-8").splitlines()]
-    assert [x["test"] for x in lines] == ["Coin", "Coin", "Three"]
+    assert [x["test"] for x in lines] == [*["Coin"] * 3, "Three", *["Coin"] * 3]
+    assert lines[0]["how"] == {"ℙ[fail]": "computed", "ℙ[accept]": "computed"}
     page = str(paper.page)
     assert "\n  p where ℙ[fail] = p/2   1234.56789, Table I, within 1 %   ScaLERQEC\n" in page
-    assert re.search(r"0\.191 ± 0\.01 +.* = 0\.191 +CONFIRMED\n", page)
+    assert ["0.191 ± 0.01", "= 0.191", "CONFIRMED"] in cells(page)
 
     # another process reads them
-    for one in paper.tests:
-        for case in one.cases:
-            case.found, case.when, case.runs = {}, "", 0
+    for _, case, _ in paper._all:
+        case.found, case.when, case.runs, case.how = {}, "", 0, {}
     paper.load()
-    assert str(paper.page) == page
+    assert str(paper.page) == page and paper.tests[0].cases[0].how == lines[0]["how"]
     paper.measure(60, seed=0, workers=1)
-    assert len(paper.file.read_text(encoding="utf-8").splitlines()) == 3
+    assert len(paper.file.read_text(encoding="utf-8").splitlines()) == 7
 
 
 def test_what_is_open_is_measured_again(paper, monkeypatch):
     """Only that, with other shots, and the second run must be surer."""
     first = paper.tests[0]
-    paper.measure(60, seed=5, workers=1, only="Coin")
+    paper.measure(60, seed=5, workers=1, only="  coin")
     one, seeds = first.cases[0], []
-    one.found = {name: Share(0.1, 0.09, 0.11) for name in one.found}
+    one.found = {name: Share(0.1, 0.098, 0.102) for name in one.found}
     measure = Test.measure
     monkeypatch.setattr(
         Test,
         "measure",
         lambda self, *args, **more: seeds.append(more["seed"]) or measure(self, *args, **more),
     )
-    one.runs = 1
-    paper.measure(60, seed=5, workers=1, only="Coin")
+    one.runs = 2
+    row = next(x for x in cells(paper.page) if x[0] == "p = 1/10")
+    assert row[2] == "≈ 0.1000 (0.0980 to 0.1020)"
+    assert re.fullmatch(
+        r"OPEN\. The interval that decides is wider, .*: about [\d.]+ times more shots can decide it",
+        row[3],
+    )
+    assert "were measured more than once" in " ".join(str(paper.page).split())
+    paper.measure(60, seed=5, workers=1, only="  coin")
     assert not seeds
-    paper.measure(60, seed=5, workers=1, only="Coin", again=True)
-    assert seeds == [6] and [x.word for x in first.outcomes] == [CONFIRMED, REFUTED]
+    paper.measure(60, seed=5, workers=1, only="  coin", again=True)
+    assert seeds == [7] and [x.word for x in first.outcomes] == [CONFIRMED, REFUTED, CONFIRMED]
 
 
 def test_a_result_counts_only_for_the_same_text(paper):
@@ -130,7 +172,26 @@ def test_a_result_counts_only_for_the_same_text(paper):
     }
     paper.file.write_text(json.dumps(line, ensure_ascii=False) + "\n", encoding="utf-8")
     paper.load()
-    assert "3 OPEN" in str(paper.page)
+    assert "4 OPEN" in str(paper.page)
+
+
+def test_the_programs_of_a_paper(paper):
+    """What a reader needs to judge it: the noise, the decoder, and the source with all that it uses."""
+    shown = str(paper.program("Coin", p=0.2))
+    assert shown.startswith("Coin, p = 0.2: coin(1/5)  |  own noise\n1. The program")
+    assert "3. The noise" in shown and "4. The decoder" in shown and "ℙ[" not in shown
+    assert '\n\nFACTOR = 1\n\n\ndef coin(p):\n    """It fails' in shown and "def three" not in shown
+    assert "p = 0.191: three(0.191)" in str(paper.program("Three"))
+    with pytest.raises(ValueError, match="there is no test 'Dice', only Coin and Three"):
+        paper.program("Dice")
+    with pytest.raises(ValueError, match="the paper has no number for {'p': 0.3}"):
+        paper.program("Coin", p=0.3)
+
+
+def test_a_program_of_the_library_is_shown_as_a_circuit(paper):
+    text = "test M |= P[fail] = 0.01 +- 1% by paper [A] := memory(surface_code(3), 3) | SD6(1/100) | pymatching"
+    shown = str(Paper(paper.study, [test(text)], "", "").program("M"))
+    assert "3. The noise        SD6NoiseModel" in shown and "\nDETECTOR" in shown
 
 
 @pytest.mark.parametrize(
@@ -148,16 +209,23 @@ def test_the_first_paper():
     load("2208.05601")
     paper = sys.modules["s2208_05601"].paper
     assert sum(len(x.claims) for x in paper.tests) == 72
-    for one in paper.tests:
+    for one in (*paper.tests, *paper.choices[-1].tests):
         assert test(str(one), **one.names).tree == one.tree
     paper.load()
     assert "72 published numbers" in str(paper.page)
+    shown = str(paper.program("Adaptive weak", d=5, p=0.01))
+    assert "def weak(" in shown and "class Decoder" in shown and "study =" not in shown
 
 
 def test_the_command(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["claims.py", "2208.05601"])
     claims.main()
     assert "72 published numbers" in capsys.readouterr().out
+    monkeypatch.setattr(
+        sys, "argv", ["claims.py", "2208.05601", "--program", "Adaptive weak d = 5"]
+    )
+    claims.main()
+    assert capsys.readouterr().out.startswith("Adaptive weak, d = 5, p = 0.000548: ")
 
 
 def test_the_command_measures(paper, monkeypatch, capsys):
@@ -167,4 +235,4 @@ def test_the_command_measures(paper, monkeypatch, capsys):
         sys, "argv", ["claims.py", "2208.05601", "--seconds", "60", "--only", "Coin"]
     )
     claims.main()
-    assert "Coin p = 1/10: {" in capsys.readouterr().out and paper.file.exists()
+    assert "Coin p = 1/10  coin(1/10)" in capsys.readouterr().out and paper.file.exists()

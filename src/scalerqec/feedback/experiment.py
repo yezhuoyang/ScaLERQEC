@@ -107,6 +107,7 @@ class ProgramExperiment(Experiment):
         self.found: Counter[str] = Counter()  # ends of the shots at the noise of the program
         self.counts: Counter[str] = Counter()  # the sums of what the program counts in them
         self.failed: Counter[bool] = Counter()  # failing shots; True: by a loop without end
+        self.used = 0  # the shots of the last `means`
         self._measure()
         self._draws = Draws(self.rates)
 
@@ -337,6 +338,7 @@ class ProgramExperiment(Experiment):
             self._ordinary_shots(size, seed)
             took = time.perf_counter() - start
         size = int(np.clip(size * seconds / GROUPS / took, 1, 16 * MOST_KEPT))
+        self.used = GROUPS * size
         parts = [self._ordinary_shots(size, seed, i * size) for i in range(1, GROUPS + 1)]
         shots, found = GROUPS * size, {}
         for name, number in (
