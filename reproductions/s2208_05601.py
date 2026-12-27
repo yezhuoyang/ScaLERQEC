@@ -20,9 +20,10 @@ from operator import xor
 
 import numpy as np
 import stim
+from claims import Choice, Paper, claimed
 from compare import Item, Ours, Study
 
-from scalerqec import codes, logical_error_rate
+from scalerqec import Test, codes, logical_error_rate
 from scalerqec.feedback import dynamic
 
 
@@ -163,7 +164,6 @@ def error_correction(d, rule, p, order="XZ"):
             if rule == "Shor":  # it needs no more than this, and with shorter lists more paths join
                 syndromes, changes = syndromes[-1:], [True] * len(changes[:-t]) + changes[-t:]
         c.count("rounds", len(changes))
-        c.count("squares", len(changes) ** 2)
         correct(syndromes[trusted])
         correct(c("MPP " + " ".join(products)))
         c.observable(0, c(f"MPP {logical}"))
@@ -199,18 +199,9 @@ def crossing(build, factor, t, p, seconds, **options):
 
 def rounds(d, rule, p, seconds, workers, seed):
     """The average number of rounds."""
-    answer = logical_error_rate(
-        error_correction(d, rule, p),
-        method="monte_carlo",
-        rel_err=None,
-        seconds=seconds,
-        workers=workers,
-        seed=seed,
-    )
-    program = answer.details["program"]
-    mean, squares = program["counts"]["rounds"], program["counts"]["squares"]
-    error = 1.96 * ((squares - mean**2) / program["shots"]) ** 0.5
-    return Ours(mean, mean - error, mean + error, f"mean of {program['shots']} shots")
+    test = Test("Rounds", error_correction(d, rule, p))
+    found = test.experiment(workers).means(seconds, seed)["𝔼[rounds]"]
+    return Ours(float(found), found.low, found.high, "mean of ordinary shots")
 
 
 study = Study(
@@ -238,6 +229,79 @@ study = Study(
             tolerance=0.01,
             why="The paper gives no errors, and does not say how many shots were averaged.",
             quick={"d": 5, "rule": "adaptive strong", "p": 0.001},
+        ),
+    ],
+)
+
+
+# The same as claims: every number of Table I
+
+
+def shor_rule(d, p):
+    """t + 1 equal syndromes in a row, or (t + 1)^2 rounds."""
+    return error_correction(d, "Shor", p)
+
+
+def adaptive_strong(d, p):
+    """Rounds until a syndrome can be trusted, as often as there may be faults."""
+    return error_correction(d, "adaptive strong", p)
+
+
+def adaptive_weak(d, p):
+    """The same, as if a round with the syndrome zero had come before."""
+    return error_correction(d, "adaptive weak", p)
+
+
+def table(rule):
+    """Table I of the paper for one rule."""
+    where, rounds_ = (
+        [x for x in item["points"] if x["rule"] == rule] for item in study.published().values()
+    )
+    if rule == "Shor":  # it does not agree, so it is not among the reproduced ones
+        where += [{"d": 9, "value": 1.19e-4, "low": 1.18e-4, "high": 1.20e-4}]
+    source = "by paper [2208.05601, Table I]"
+    for x in where:
+        yield f"P[fail] = 2/3*p at p = {claimed(x)} for d = {x['d']} {source}"
+    for x in rounds_:
+        yield f"E[rounds] = {x['value']} for d = {x['d']}, p = {x['p']:g} {source} within 1 %"
+
+
+paper = Paper(
+    study,
+    tests=[
+        Test(f"{name} (d : Nat) (p : Real)", program, claims=table(rule))
+        for name, program, rule in (
+            ("Shor", shor_rule, "Shor"),
+            ("Adaptive strong", adaptive_strong, "adaptive strong"),
+            ("Adaptive weak", adaptive_weak, "adaptive weak"),
+        )
+    ],
+    about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
+    "at which the logical error rate is 2/3·p.",
+    errors="The paper gives its pseudothresholds with errors, which are taken as those of 95 %. It gives none for the "
+    "numbers of rounds, and does not say how many shots were averaged: so 1 % is allowed.",
+    differs="The pseudothreshold for d = 9 with the rule of Shor is 3 % higher here than in the paper. We do not know why. The "
+    "other eleven agree, also those for d = 9 with the two other rules, which have the same circuit and the same decoder.",
+    choices=[
+        Choice(
+            "The checks that see the errors which count are measured last, as in arXiv:2306.12862, a later paper of the "
+            "same group.",
+            "If they are measured first, the pseudothresholds are 1 to 24 % higher.",
+        ),
+        Choice(
+            "Only a flipped logical zero is a failure, as in that later paper.",
+            "If logical errors of both kinds count, the pseudothresholds are 25 to 44 % lower for d = 3 and 5.",
+            looked=True,
+        ),
+        Choice(
+            "A syndrome that no t errors explain gets the canonical recovery operator of that later paper.",
+            "With the lightest error instead, nothing changes for d = 3, and d = 5 is 22 to 27 % higher.",
+            looked=True,
+        ),
+        Choice(
+            "The Hadamard gates before the measurements have no errors.",
+            "With errors, the pseudothresholds for d = 5 are 12 to 16 % lower, and the numbers of rounds do not fit.",
+            looked=True,
         ),
     ],
 )
