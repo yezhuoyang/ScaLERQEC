@@ -48,16 +48,16 @@ CORRECT = (
 ONE = """def One (q p : ℕ) (a : Steane) : (b : Steane) ⊨ X̄(a) ↦ X̄(b), Z̄(a) ↦ Z̄(b), Ȳ(a) ↦ Ȳ(b) ≔
   if p = 1 { X(a[q]) } ; if p = 2 { Y(a[q]) } ; if p = 3 { Z(a[q]) } ; if p = 4 { a[q] ← |0⟩ } ;
   b, s ← Correct(a) ; return b"""
-JOIN = """def Join (d : ℕ) (a b : Surface(d)) : (a b : Surface(d), s : 𝔹^(d + 1), z : 𝔹^d)
-  ⊨ X̄(a)·X̄(b) ↦ ∏ r ∈ {0..d}, (−1)^s[r], X̄(a) ↦ X̄(a), X̄(b) ↦ X̄(b), Z̄(a)·Z̄(b) ↦ (−1)^z[0]·Z̄(a)·Z̄(b) ≔
-  for i ∈ {0..d − 1} { c[i] ← |0⟩ } ;
+JOIN = """def Join (d : ℕ) (a b : Surface(d)) : (a b : Surface(d), s : 𝔹^(d + 1), x : 𝔹^d)
+  ⊨ Z̄(a)·Z̄(b) ↦ ∏ r ∈ {0..d}, (−1)^s[r], Z̄(a) ↦ Z̄(a), Z̄(b) ↦ Z̄(b), X̄(a)·X̄(b) ↦ (−1)^x[0]·X̄(a)·X̄(b) ≔
+  for i ∈ {0..d − 1} { c[i] ← |+⟩ } ;
   for r ∈ {0..d} {
-    if (r + d) % 2 = 0 { s[r] ← M(∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, X(a[d·i + d − 1])·X(c[i])) }
-    else { s[r] ← M(∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, X(c[i])·X(b[d·i])) }
+    if (r + d) % 2 = 0 { s[r] ← M(∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, Z(a[d·i + d − 1])·Z(c[i])) }
+    else { s[r] ← M(∏ i ∈ {r − 1..r} with 0 ≤ i ≤ d − 1, Z(c[i])·Z(b[d·i])) }
   } ;
-  for i ∈ {0..d − 1} { z[i] ← M(Z(c[i])) } ;
-  for r ∈ {1..d − 1} { if z[r − 1] ⊕ z[r] {
-    for i ∈ {r..d − 1} { if r % 2 = 0 { X(a[d·i + d − 1]) } else { X(b[d·i]) } }
+  for i ∈ {0..d − 1} { x[i] ← M(X(c[i])) } ;
+  for r ∈ {1..d − 1} { if x[r − 1] ⊕ x[r] {
+    for i ∈ {r..d − 1} { if r % 2 = 0 { Z(a[d·i + d − 1]) } else { Z(b[d·i]) } }
   } }"""
 FOUR = "code Four ⊨ ⟦4, 2, 2⟧, X̄ = ⟨XXII, XIXI⟩, Z̄ = ⟨ZIZI, ZZII⟩ ≔ ⟨XXXX, ZZZZ⟩\n"
 
@@ -87,10 +87,10 @@ RIGHT |= {
     "every syndrome": CORRECT,
     "a joint measurement of two codes": STEANE
     + """def Mixed (a : Steane, b : Surface(3)) : (a : Steane, b : Surface(3), m : 𝔹^3, u v : 𝔹)
-  ⊨ X̄(a)·X̄(b) ↦ (−1)^(m[0] ⊕ m[1] ⊕ m[2]), X̄(a) ↦ X̄(a), Z̄(a)·Z̄(b) ↦ Z̄(a)·Z̄(b) ≔
-  for i ∈ {0..2} { m[i] ← M(X(a[2·i + 1])·X(b[3·i])) } ;
-  u ← M(Z(b[0])·Z(b[3])) ; v ← M(Z(b[3])·Z(b[4])·Z(b[6])·Z(b[7])) ;
-  if u { X(a[1])·X(b[0]) } ; if v { X(a[5])·X(b[6]) }""",
+  ⊨ Z̄(a)·Z̄(b) ↦ (−1)^(m[0] ⊕ m[1] ⊕ m[2]), Z̄(a) ↦ Z̄(a), X̄(a)·X̄(b) ↦ X̄(a)·X̄(b) ≔
+  for i ∈ {0..2} { m[i] ← M(Z(a[2·i + 1])·Z(b[3·i])) } ;
+  u ← M(X(b[0])·X(b[3])) ; v ← M(X(b[3])·X(b[4])·X(b[6])·X(b[7])) ;
+  if u { Z(a[1])·Z(b[0]) } ; if v { Z(a[5])·Z(b[6]) }""",
 }
 WRONG = {
     "the checks do not stay": (
@@ -165,7 +165,7 @@ def test_two_surface_codes_are_joined():
     for d in (3, 5, 7):
         assert not join(d).proof.wrong
     # the sign of the result, and the seam of an even distance
-    assert "destroys" in program(JOIN.replace("(−1)^z[0]·", ""))(3).proof.gap
+    assert "destroys" in program(JOIN.replace("(−1)^x[0]·", ""))(3).proof.gap
     assert join(4).proof.wrong
 
 
@@ -459,12 +459,26 @@ def test_the_library():
             assert not (sheet.wrong or sheet.others or sheet.chosen) and len(sheet.S) == d * d - 1
             these_are_copies(_distance.copies(d * d, d, sheet.S, sheet.X, sheet.Z), sheet)
             assert max(map(_algebra.weight, sheet.S), default=0) <= 4
-        odd = sum(1 << q for q in range(d * d) if (q // d + q % d) % 2)
-        turned = [Word(0, *_exchanged(p, odd)) for p in (*one.S, *one.X, *one.Z)]
+        even = sum(1 << q for q in range(d * d) if (q // d + q % d) % 2 == 0)
+        turned = [Word(0, *_exchanged(p, even)) for p in (*one.S, *one.X, *one.Z)]
         assert set(turned) == {*two.S, *two.X, *two.Z}
-        assert turned[-2:] == [*two.X, *two.Z]
+        assert turned[-2:] == [*two.Z, *two.X]
+        inside = [[p.letter(q) for q in range(d * d) if p.qubits >> q & 1] for p in two.S]
+        assert all(letters == list("XZZX") for letters in inside if len(letters) == 4)
     for m in range(1, 5):
         assert lightest(Iceberg(m).sheet) == 2
+
+
+def test_surface_is_the_code_of_the_circuits():
+    """Surface(d) has the checks of `codes.surface_code(d)`, in the same order, and the same logical operators."""
+    for d in range(2, 9):
+        written, old = Surface(d).sheet, codes.surface_code(d)
+        rows = [("X", r) for r in old.hx] + [("Z", r) for r in old.hz]
+        rows += [("X", old.logicals[0][0]), ("Z", old.logicals[1][0])]
+        found = [(kind, sum(1 << q for q in np.flatnonzero(row).tolist())) for kind, row in rows]
+        assert [
+            ("X", p.x) if p.x else ("Z", p.z) for p in (*written.S, *written.X, *written.Z)
+        ] == found
 
 
 def _exchanged(p, qubits):
