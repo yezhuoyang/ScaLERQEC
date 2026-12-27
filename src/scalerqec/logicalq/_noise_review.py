@@ -8,7 +8,7 @@ from ..language.expressions import Binary, Expression
 from ..language.shown import Text, listed
 from ._noise_places import names, ranges
 from ._noise_rules import CASES, Case, words
-from ._noise_syntax import CLASSES, Ideal, NoiseDef
+from ._noise_syntax import BOUNDS, CLASSES, Ideal, NoiseDef, report_of
 from ._walk import KINDS, MEASURE_RESET
 
 if TYPE_CHECKING:
@@ -21,11 +21,19 @@ def review(of: Noise) -> Text:
     out = [str(of.spec), str(of.proof.status), ""]
     if within := ranges(model):
         out.append(f"• For all values ≥ 0 with {listed(within)}, every number is a probability.")
+    reports = any(report_of(channel) for rule in model.rules for channel in rule.channels)
     for promise in model.promises:
-        if said := _words(promise.of):
+        if said := _words(promise.of, reports):
             out.append(f"• {promise.of}: {said}." + " ⚠ ASSUMED" * promise.assumed)
     if model.promises:
         out.append("")
+    if reports:
+        out.append(
+            "An erasure leaves all qubits of its operation completely mixed, and there is one report for them. "
+            "The report is one more result of the circuit, with a detector that has the tag 'herald'."
+        )
+        if not any(str(promise.of).startswith("unreported") for promise in model.promises):
+            out.append("Nothing is promised about errors without a report.")
     if lost := _without(model):
         out.append(f"No rule: {lost}. A circuit with one of them is refused.")
     out += _resting(model)
@@ -39,24 +47,27 @@ def review(of: Noise) -> Text:
     return Text("\n".join(out), prose=True)
 
 
-def _words(of: Expression | Ideal) -> str:
-    """The meaning of a promise."""
+def _words(of: Expression | Ideal, reports: bool) -> str:
+    """The meaning of a promise, for a model with or without reports."""
     if isinstance(of, Ideal):
         return "then nothing happens anywhere"
     name = str(of).split()[0]
-    if isinstance(of, Binary) and name in ("each", "total"):
+    if isinstance(of, Binary) and name in BOUNDS:
         bound = of.parts[1]
         if name == "total":
             return f"on average, there is something at {bound} places of the circuit at most"
         more = ", where w is the number of its qubits" if "w" in names(bound) else ""
+        silent = " without a report" * (name == "unreported")
+        also = ". An erasure counts as one event" * (name == "each" and reports)
         return (
-            "at each operation, and at each qubit that rests in a time step, something happens with probability "
-            f"{bound} at most{more}"
+            f"at each operation, and at each qubit that rests in a time step, something happens{silent} with probability "
+            f"{bound} at most{more}{also}"
         )
     return {
         "independent": "what happens at one place says nothing about the others, and does not depend on results",
         "local": "what happens at a place acts only on the qubits of its operation",
-        "Pauli": "whatever happens is a Pauli operator or a wrong result",
+        "Pauli": "whatever happens is a Pauli operator or a wrong result"
+        + ", and there can be a report" * reports,
     }.get(name, "")
 
 

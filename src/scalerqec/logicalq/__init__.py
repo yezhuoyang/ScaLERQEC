@@ -86,7 +86,7 @@ from ._built import Letters, S, Value, X, Xbar, Y, Ybar, Z, Zbar
 from ._code import Code
 from ._code_proof import CodeProof
 from ._compiled import Compiled
-from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
+from ._noise import Noise, Rate, depolarize, depolarize2, erase, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program
 from ._trial import Trial
 from .library import (
@@ -135,6 +135,7 @@ __all__ = [
     "code",
     "depolarize",
     "depolarize2",
+    "erase",
     "flip",
     "noise",
     "pauli",

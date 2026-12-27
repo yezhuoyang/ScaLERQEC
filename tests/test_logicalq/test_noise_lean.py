@@ -73,6 +73,7 @@ def test_the_promises_of_all_models(folder):
         "each with w": changed(NOISES["SID"], "each ≤ w·p", "each ≤ p"),
         "ideal": changed(NOISES["Phenomenological"], "ideal if p = 0 ∧ q = 0", "ideal if p = 0"),
         "each in two rules": changed(NOISES["Uniform"], "each ≤ 2·p", "each ≤ 1.9·p"),
+        "unreported": changed(NOISES["Lossy"], "(1 − R)·p, Pauli", "(1 − R)·p·0.99, Pauli"),
     }
     for name, model in wrong.items():
         texts[name] = model.proof.lean
@@ -133,7 +134,8 @@ def test_circuits_with_noise(folder):
     texts, wrong, ways = {}, set(), set()
     rng = random.Random(5)
     tick = stim.Circuit("TICK")
-    for name in "SI1000", "SID", "Phenomenological", "Biased", "Calibrated", "Uniform":
+    names = "SI1000", "SID", "Phenomenological", "Biased", "Calibrated", "Uniform", "Lossy"
+    for name in names:
         model, circuits = given(name)
         a, b, c = (x.flattened()[:12] for x in circuits[:3])
         if model.definition.parameters[0].type.name == "ℝ":
@@ -172,6 +174,27 @@ def test_an_error_together_with_a_wrong_result(folder):
     assert bare != texts["right"]
     texts["no error"] = bare
     assert refused(texts, folder) == {*texts} - {"right"}
+
+
+def test_every_report_has_one_detector(folder):
+    """One that is missing, one that is there twice, and one for a result that is not there: Lean refuses the circuit."""
+    made = noise(NOISES["Lossy"]).on(stim.Circuit("CZ 0 1 2 3\nH 4"))
+    right = made.proof.lean
+    old, line = "[[0, 1], [2, 3]] [{}]", '  "DETECTOR[herald] rec[-{}]",\n'
+    before, shown = old.format("0, 1"), line.format(2) + line.format(1)
+    assert right.count(before) == 1 and right.count(shown) == 1
+    texts = {"right": right}
+    for name, heralds in {
+        "right, in another order": [1, 0],
+        "one is missing": [0],
+        "one is there twice": [0, 0],
+        "one more": [0, 1, 1],
+        "a result that is not there": [0, 2],
+    }.items():
+        text = right.replace(before, old.format(", ".join(map(str, heralds))))
+        # the lines that Lean prints are changed, too, so that only the proof can notice it
+        texts[name] = text.replace(shown, "".join(line.format(2 - k) for k in heralds))
+    assert refused(texts, folder) == {n for n in texts if not n.startswith("right")}
 
 
 def with_parts(made, parts):

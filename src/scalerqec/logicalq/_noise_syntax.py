@@ -40,13 +40,15 @@ from ..language.source import LanguageError, Node, Place
 
 GATE1, GATE2, RESET, MEASURE, JOINT = CLASSES = ("gate₁", "gate₂", "reset", "measure", "joint")
 """The classes of operations. ``joint`` is a measurement of a product: MPP, MXX, MYY and MZZ."""
-CHANNELS = ("depolarize", "depolarize₂", "flip", "wrong", "uniform")
+CHANNELS = ("depolarize", "depolarize₂", "flip", "wrong", "uniform", "erase")
 PROMISES = ("independent", "local", "Pauli")
+BOUNDS = ("each", "unreported", "total")
+"""The promises with a number, such as ``each ≤ 5·p``."""
 TYPES = ("ℝ", "𝒬 → ℝ", "𝒬 × 𝒬 → ℝ", "𝒬 → 𝒬", "Set 𝒬", "Set (𝒬 × 𝒬)")
 """The types of parameters: numbers, tables, partners of qubits, sets of qubits and of pairs."""
 SIGNS = (
-    *("idle", "wait", "at", "during", "before", "after", "nothing", "others", "Set"),
-    *("each", "total", "ideal", *PROMISES),
+    *("idle", "wait", "at", "during", "before", "after", "nothing", "others", "erased", "Set"),
+    *(*BOUNDS, "ideal", *PROMISES),
 )
 """Words that stand between the parts of a noise model."""
 WORDS = (
@@ -55,10 +57,7 @@ WORDS = (
     *("exp", "max", "min", "w"),
 )
 """Words that cannot be names in a noise model. ``w`` is the number of qubits of a place."""
-_HERALD = (
-    "an erasure adds a result to the circuit, and then the detectors would point to other results. "
-    "docs/noise_models.md says how to write it into the circuit"
-)
+_HERALD = "an error that is reported is erase(p). If only some are, write {erased : p, Z : q}"
 LATER = {
     "leak": "leakage has no rules here yet, because it changes what later gates do. "
     "scalerqec.leakage simulates circuits with leakage",
@@ -148,15 +147,21 @@ class Channel(Node):
 
 @dataclass(frozen=True)
 class Choice(Node):
-    """``{Z(a) : p, Z(a)·Z(b) : p/2, others : p/100} after``: at most one of these operators happens."""
+    """``{Z(a) : p, Z(a)·Z(b) : p/2, others : p/100} after``: at most one of these operators happens.
+
+    In ``{erased : r, others : p/15}``, one of the events is an erasure: all qubits of the operation become completely
+    mixed, and there is one report for them. The other events have none.
+    """
 
     parts: tuple[tuple[Expression, Expression], ...]
     others: Expression | None = None
     side: str = ""
     tag: str = ""
+    erased: Expression | None = None
 
     def __str__(self) -> str:
-        parts = [f"{operator} : {rate}" for operator, rate in self.parts]
+        parts = [f"erased : {self.erased}"] if self.erased else []
+        parts += [f"{operator} : {rate}" for operator, rate in self.parts]
         parts += [f"others : {self.others}"] if self.others else []
         return f"{{{', '.join(parts)}}}{_tag(self.tag)}" + (f" {self.side}" if self.side else "")
 
@@ -166,6 +171,15 @@ def _tag(tag: str) -> str:
 
 
 Happens: TypeAlias = Channel | Choice
+
+
+def report_of(channel: Happens) -> Choice | None:
+    """A channel that reports some of its errors, as a choice: ``erase(p)`` is ``{erased : p}``. None if it has no report."""
+    if isinstance(channel, Choice):
+        return channel if channel.erased else None
+    if channel.kind != "erase":
+        return None
+    return Choice((), None, channel.side, channel.tag, channel.rate, place=channel.place)
 
 
 @dataclass(frozen=True)
@@ -391,7 +405,7 @@ class NoiseReader(Expressions):
         if self.now.text in PROMISES:
             self.at += 1
             return Promise(Name(self.all[self.at - 1].text, place=place), assumed, place=place)
-        if self.now.text in ("each", "total"):
+        if self.now.text in BOUNDS:
             self.at += 1
             left: Expression = Name(self.all[self.at - 1].text, place=place)
             self.need("≤", "and the largest value")
@@ -404,7 +418,7 @@ class NoiseReader(Expressions):
             )
         if not (isinstance(found, Binary) and found.sign == "≤" and len(found.parts) == 2):
             raise LanguageError(
-                f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'total ≤ ...', 'ideal if p = 0' "
+                f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'unreported ≤ ...', 'total ≤ ...', 'ideal if p = 0' "
                 f"and a range such as 'p ≤ 3/4', but not '{found}'",
                 place,
             )
@@ -495,7 +509,7 @@ class NoiseReader(Expressions):
                 kind += self.kind("subscript", "").translate(SUBSCRIPTS)
             kind = {"depolarize1": "depolarize", "depolarize2": "depolarize₂"}.get(kind, kind)
             for word, why in LATER.items():
-                if kind.lower().startswith(word):
+                if kind not in CHANNELS and kind.lower().startswith(word):
                     raise LanguageError(why, place)
             if kind not in CHANNELS:
                 raise LanguageError(
@@ -514,8 +528,15 @@ class NoiseReader(Expressions):
 
     def choice(self, place: Place) -> Choice:
         """What stands after ``{``."""
-        parts, rest = list[tuple[Expression, Expression]](), None
+        parts, rest, erased = list[tuple[Expression, Expression]](), None, None
+        if self.take("erased"):
+            self.need(":", "and its probability")
+            erased = self.expression()
+            if not self.take(","):
+                raise LanguageError(f"without other errors, write erase({erased})", place)
         while rest is None:
+            if self.now.text == "erased":
+                raise LanguageError("'erased' stands before the operators", self.now.place)
             if self.take("others"):
                 self.need(":", "and the probability of each of them")
                 rest = self.expression()
@@ -531,7 +552,7 @@ class NoiseReader(Expressions):
             if not self.take(","):
                 break
         self.need("}", "or ',' and the next operator")
-        return Choice(tuple(parts), rest, tag=self.tag(), place=place)
+        return Choice(tuple(parts), rest, tag=self.tag(), erased=erased, place=place)
 
     def tag(self) -> str:
         """``[gates]``, or nothing."""
@@ -582,4 +603,15 @@ class NoiseReader(Expressions):
         return found
 
 
-__all__ = ["Channel", "Choice", "Ideal", "Let", "NoiseDef", "NoiseReader", "Rule", "Where"]
+__all__ = [
+    "BOUNDS",
+    "Channel",
+    "Choice",
+    "Ideal",
+    "Let",
+    "NoiseDef",
+    "NoiseReader",
+    "Rule",
+    "Where",
+    "report_of",
+]

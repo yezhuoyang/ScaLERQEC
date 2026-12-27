@@ -261,8 +261,9 @@ def _why(of: Expression | Ideal) -> str:
     return {
         "independent": "every channel belongs to one place, and no rule asks for results",
         "local": "every channel acts on qubits of its place only",
-        "Pauli": "every channel is made of Pauli operators and wrong results",
+        "Pauli": "every channel is made of Pauli operators, wrong results and reports",
         "each": "none of the probabilities above is larger",
+        "unreported": "without the erasures, none of the probabilities above is larger",
         "ideal": "then all probabilities above are 0",
     }.get(str(of).split()[0], "then every number is a probability")
 

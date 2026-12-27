@@ -13,7 +13,19 @@ import stim
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
 from ._noise_places import Mistake
 from ._noise_rules import QUBIT, type_of
-from ._noise_syntax import CLASSES, Channel, Happens, Ideal, NoiseDef, Pair, Rule, paulis
+from ._noise_syntax import (
+    BOUNDS,
+    CLASSES,
+    Channel,
+    Choice,
+    Happens,
+    Ideal,
+    NoiseDef,
+    Pair,
+    Rule,
+    paulis,
+    report_of,
+)
 from ._walk import is_ideal
 
 SIGNS = {"+": "add", "−": "sub", "·": "mul", "/": "div", "^": "pow"}
@@ -114,14 +126,18 @@ class Writer:
 
     def happens(self, of: Happens) -> str:
         """A channel, where it is, and its tag."""
-        if isinstance(of, Channel):
+        report = report_of(of)
+        if isinstance(of, Channel) and not report:
             made = f".{of.kind} {self.rate(of.rate)}"
         else:
+            of = report or of
+            assert isinstance(of, Choice)
             parts = [
                 f"({row([f'(.{x}, {text(q)})' for q, x in (paulis(operator) or {}).items()])}, {self.rate(rate)})"
                 for operator, rate in of.parts
             ]
-            made = f".choice {row(parts)} {_maybe(of.others and self.rate(of.others))}"
+            made = f".erase {self.rate(of.erased)}" if of.erased else ".choice"
+            made += f" {row(parts)} {_maybe(of.others and self.rate(of.others))}"
         return f"⟨{made}, .{of.side or 'there'}, {text(of.tag)}⟩"
 
     def rule(self, of: Rule) -> str:
@@ -149,7 +165,7 @@ class Writer:
             return f".{of.text.lower()}"
         assert isinstance(of, Binary)
         left, right = of.parts
-        if isinstance(left, Name) and left.text in ("each", "total"):
+        if isinstance(left, Name) and left.text in BOUNDS:
             return f"(.{left.text} {self.rate(right)})"
         return f"(.range {self.rate(left)} {self.rate(right)})"
 

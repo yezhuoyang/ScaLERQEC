@@ -149,6 +149,8 @@ class Outcomes(Shown):
         self.of = of
         self.why = of.why
         self.given: list[tuple[int, list[tuple[Line, list[str]]]]] = []
+        if of.reports:
+            self.why = "an erasure, which has a report"
         if self.why:
             return
         try:

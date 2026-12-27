@@ -6,7 +6,8 @@ rate. Lean gets the lines and the text of the model, finds the rule for every pl
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+import re
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from fractions import Fraction
 from functools import cached_property
@@ -20,18 +21,22 @@ from ..language.shown import Shown, Text, listed, many
 from ._lean import Proved
 from ._noise_lean import CannotSay, Writer, row, text, written
 from ._noise_outcomes import Outcomes
-from ._noise_rules import Plan, Put, Rules, Uniform, exact, names_of, number
-from ._noise_syntax import Channel, Happens, Rule, others, paulis
+from ._noise_records import HERALD, Loop, counted, recounted
+from ._noise_rules import Plan, Put, Rules, Uniform, erasure, exact, names_of, number
+from ._noise_syntax import Channel, Choice, Happens, Rule, others, paulis, report_of
 from ._walk import (
     KINDS,
+    MEASURE,
     MEASURE_RESET,
     NOISE,
+    PARITY,
     is_ideal,
     is_operation,
     operands,
     walk,
     write_uniform,
 )
+from ._walk import written as stim_lines
 
 if TYPE_CHECKING:
     from ._noise import Noise
@@ -50,6 +55,9 @@ class Source(NamedTuple):
         letters: The operator of ``E``, such as ``XZ``.
         tag: The tag that people gave it.
         rule: The rule that it comes from.
+        parts: The errors without a report of ``HERALDED_ERASE``, such as ``XZ``, and their rates.
+        others: The rate of all operators that are not in `parts`.
+        size: For ``HERALDED_ERASE``: how many qubits have one report.
     """
 
     name: str
@@ -57,6 +65,23 @@ class Source(NamedTuple):
     letters: str
     tag: str
     rule: str
+    parts: tuple[tuple[str, Expression], ...] = ()
+    others: Expression | None = None
+    size: int = 1
+
+    @property
+    def reports(self) -> bool:
+        """Whether there are reports."""
+        return self.name == ERASE
+
+    @property
+    def words(self) -> list[tuple[str, Expression]]:
+        """All errors without a report of ``HERALDED_ERASE``, and their rates."""
+        found = dict(self.parts)
+        if self.others:
+            every = ("".join(word) for word in product("IXYZ", repeat=self.size))
+            found |= {w: self.others for w in every if w.strip("I") and w not in found}
+        return [*found.items()]
 
 
 class Line(NamedTuple):
@@ -90,6 +115,7 @@ class Part(NamedTuple):
     lines: list[Line]
 
 
+ERASE = "HERALDED_ERASE"
 PART = "#part"
 ROUNDS = 3
 """So many rounds of a loop get their noise one by one. A round depends on what is just before and just after it. The
@@ -98,7 +124,12 @@ second one is between two rounds, and the last one is not: if they are alike, th
 
 
 class _Written(Rules):
-    """The rules of a model for the engine, where a channel is only a number in the list `sources`."""
+    """The rules of a model for the engine, where a channel is only a number in the list `sources`.
+
+    A report has no result here: `NoisyCircuit.lines` counts them.
+    """
+
+    reports = False
 
     def __init__(self, noise: Noise) -> None:
         model, kinds = noise.definition, noise.types
@@ -136,6 +167,8 @@ class _Written(Rules):
     ) -> Plan:
         """Here ``uniform`` is written like ``wrong``, and not with one more qubit."""
         plan = super()._plan(name, halves, rules, qubits)
+        if any(put.text.startswith(ERASE) for put in plan.between):
+            raise CannotSay(f"an erasure between the measurement and the reset of {name}")
         if plan.uniform is None:
             return plan
         plan.uniform(len(qubits))  # refuses more than two
@@ -151,7 +184,7 @@ class _Written(Rules):
     ) -> tuple[Put, ...]:
         found, scope = [], self._scope(rule, qubits)
         for channel in channels:
-            source = self._source(channel, rule, scope, flip)
+            source = self._source(channel, rule, scope, flip, len(qubits) or 1)
             tag = f"[#{self._add(source)}]"
             if source.name == "E":
                 letters = tuple((x, i) for i, x in enumerate(source.letters))
@@ -162,23 +195,31 @@ class _Written(Rules):
         return tuple(found)
 
     @staticmethod
-    def _source(channel: Happens, rule: Rule, scope: Mapping[str, Any], flip: str) -> Source:
-        if isinstance(channel, Channel):
+    def _source(
+        channel: Happens, rule: Rule, scope: Mapping[str, Any], flip: str, size: int
+    ) -> Source:
+        report = report_of(channel)
+        if isinstance(channel, Channel) and not report:
             of = {"flip": f"{flip}_ERROR", "depolarize": "DEPOLARIZE1"}.get(
                 channel.kind, "DEPOLARIZE2"
             )
             return Source(of, (put(channel.rate, scope),), "", channel.tag, str(rule))
+        channel = report or channel
+        assert isinstance(channel, Choice)
         names = names_of(channel, rule.where.qubits)
         rates = {
             "".join((paulis(of) or {}).get(q, "I") for q in names): put(rate, scope)
             for of, rate in channel.parts
         }
-        if channel.others:
-            rest = put(channel.others, scope)
-            rates |= {"".join(x.get(q, "I") for q in names): rest for x in others(channel, names)}
         if any({*word} == {"I"} for word in rates):
             raise CannotSay("an operator that does nothing, such as {I : p}")
         given = channel.tag, str(rule)
+        rest = put(channel.others, scope) if channel.others else None
+        if channel.erased:
+            found = Source(ERASE, (put(channel.erased, scope),), "", *given)
+            return found._replace(parts=tuple(rates.items()), others=rest, size=size)
+        if rest:
+            rates |= {"".join(x.get(q, "I") for q in names): rest for x in others(channel, names)}
         if len(rates) == 1:
             ((word, rate),) = rates.items()
             if len(names) == 1:
@@ -264,6 +305,15 @@ def lines_of(
     end = [*every]  # what happens in the last time step, if no TICK ends it
     assert not [*_bare(end)]
     add(1, end)
+    seen: set[int] = set()
+    for line in chain(*(part.lines * min(part.times, 2) for part in parts)):
+        if line.source and line.source.reports:
+            for q, *_ in line.groups:
+                if q in seen:
+                    raise CannotSay(f"two reports at one place for the qubit {q}")
+                seen.add(q)
+        elif not (line.source or line.note):
+            seen = set()
     return parts, resting
 
 
@@ -369,6 +419,7 @@ def _read(noisy: Iterator[Any], sources: list[Source]) -> Iterator[Line]:
 def _noise(op: stim.CircuitInstruction, sources: list[Source]) -> Line:
     source, qubits = sources[int(op.tag[1:])], [t.value for t in op.targets_copy()]
     size = len(source.letters) or 1 + (op.name in ("DEPOLARIZE2", "PAULI_CHANNEL_2"))
+    size = max(size, source.size)
     return Line(source.name, _cut(qubits, size), source)
 
 
@@ -421,6 +472,18 @@ def shown(line: Line, rate: Any = str, *, plain: bool = False) -> list[str]:
     if line.note:
         return [line.note]
     qubits = " ".join(" ".join(map(str, group)) for group in line.groups)
+    if line.source and line.source.reports:
+        s, count = line.source, len(line.groups)
+        words = [f"{word} : {rate(p)}" for word, p in s.parts]
+        words += [f"others : {rate(s.others)}"] if s.others else []
+        inner = [s.tag] if s.tag and not plain else []
+        inner += [", ".join(words)] if words else []
+        name = s.name + (str(s.size) if words or s.size > 1 else "")
+        name += f"[{'; '.join(inner)}]" if inner else ""
+        return [
+            f"{name}({rate(s.rates[0])}) {qubits}",
+            *(f"DETECTOR[{HERALD}] rec[-{k}]" for k in range(count, 0, -1)),
+        ]
     if line.source:
         s = line.source
         if s.name == "E":
@@ -459,6 +522,17 @@ class _Lean(Writer):
     def _groups(self, groups: tuple[tuple[int, ...], ...]) -> str:
         return row([row([*map(str, group)]) for group in groups])
 
+    def _erased(self, line: Line) -> str:
+        """An erasure. Each report has its detector, in the order of the operations."""
+        s = line.source
+        assert s
+        parts = row([f"({row([f'.{x}' for x in word])}, {self.rate(p)})" for word, p in s.parts])
+        rest = f"(some {self.rate(s.others)})" if s.others else "none"
+        heralds = row([*map(str, range(len(line.groups)))])
+        return (
+            f".erase {self.rate(s.rates[0])} {parts} {rest} {self._groups(line.groups)} {heralds}"
+        )
+
     def source(self, line: Line) -> str:
         """An instruction with noise, and its qubits."""
         s = line.source
@@ -472,7 +546,7 @@ class _Lean(Writer):
         """A line."""
         groups = self._groups(line.groups)
         if line.source:
-            return f".noise {self.source(line)}"
+            return self._erased(line) if line.source.reports else f".noise {self.source(line)}"
         if line.name == "TICK" or line.note:
             return ".line .note" if line.note else ".line .tick"
         if line.name.startswith("at "):
@@ -517,6 +591,48 @@ class NoisyCircuit(Shown):
         return Text(f"a circuit on {qubits} ⊨ noise = {of.signature}")
 
     @cached_property
+    def reports(self) -> int:
+        """How many errors would have a report. Each report is one more result of the circuit, and a detector."""
+        return sum(
+            part.times * len(line.groups)
+            for part in self.parts
+            for line in part.lines
+            if line.source and line.source.reports
+        )
+
+    @cached_property
+    def lines(self) -> list[Part]:
+        """The lines, where ``rec[-3]`` also counts the reports. The first rounds of a loop can stand alone then."""
+        if not self.reports:
+            return self.parts
+
+        def results(line: Line) -> tuple[int, bool]:
+            if line.source:
+                return len(line.groups) * line.source.reports, True
+            if line.note:
+                return stim.Circuit(line.note).num_measurements, False
+            kind = KINDS.get(line.name)
+            return len(line.groups) * (kind in (MEASURE, MEASURE_RESET, PARITY)), False
+
+        def moved(line: Line, new: Callable[[int], int]) -> Line:
+            note = re.sub(r"rec\[-(\d+)\]", lambda m: f"rec[-{new(int(m[1]))}]", line.note)
+            return line._replace(note=note)
+
+        given: list[Line | Loop[Line]] = []
+        for part in self.parts:
+            given += part.lines if part.times == 1 else [Loop(part.times, tuple(part.lines))]
+        out: list[Part] = []
+        for one in recounted(given, results, moved):
+            if isinstance(one, Loop):
+                inside = [line for line in one.lines if not isinstance(line, Loop)]
+                out.append(Part(one.times, inside))
+            elif out and out[-1].times == 1:
+                out[-1].lines.append(one)
+            else:
+                out.append(Part(1, [one]))
+        return out
+
+    @cached_property
     def program(self) -> Text:
         """The lines of the circuit, with the rates as they are written.
 
@@ -524,7 +640,7 @@ class NoisyCircuit(Shown):
         """
         self._known()
         return Text(
-            "\n".join(_looped((p.times, [*chain(*map(shown, p.lines))]) for p in self.parts))
+            "\n".join(_looped((p.times, [*chain(*map(shown, p.lines))]) for p in self.lines))
         )
 
     def _known(self) -> None:
@@ -550,6 +666,15 @@ class NoisyCircuit(Shown):
                 else:
                     to.append(op)
                 return
+            if line.source and line.source.reports:
+                s, spare = line.source, self.without.num_qubits
+                operators = {word: exact(number(p, scope)) for word, p in s.words}
+                put = erasure(exact(number(s.rates[0], scope)), operators, s.size, s.tag)
+                qubits = [*chain(*line.groups)]
+                to.append_from_stim_program_text(
+                    stim_lines([put] if put else [], qubits, s.size, spare)
+                )
+                return
             for part in _without_zeros(line, scope):
                 for one in shown(part, lambda of: str(float(exact(number(of, scope))))):
                     to.append_from_stim_program_text(one)
@@ -560,7 +685,7 @@ class NoisyCircuit(Shown):
                 add(round_, line)
             if part.times > 1:
                 out.append(stim.CircuitRepeatBlock(part.times, round_))
-        return out
+        return counted(out) if self.reports else out
 
     @cached_property
     def proof(self) -> CircuitProof:
@@ -591,6 +716,13 @@ class NoisyCircuit(Shown):
                 "Lean proves that they have the same law (uniform_spread), and the tests check that they are written so."
             ]
             * pairs,
+            *[
+                "Every report has a detector of its own. That is proved.",
+                "Stim has no line such as HERALDED_ERASE2(p) 0 1. The circuit has one more qubit for it, and each error that is reported "
+                "flips this qubit, too. The tests check that; it is not in the proof.",
+                "A line such as rec[-3] is the text of your circuit, where the reports are counted, too. This is computed by Python.",
+            ]
+            * (self.reports > 0),
             "The letters of MPP, detectors, and gates that a result controls have no noise and are not in the proof.",
             "A number of the circuit is the double that is nearest to the exact one.",
             "That a machine has this noise is an assumption. No proof is about that.",
@@ -696,7 +828,7 @@ class CircuitProof(Proved):
         if self.of.why:
             return out[0]
         table = []
-        for part in self.of.parts:
+        for part in self.of.lines:
             loop = part.times > 1
             table += [(f"REPEAT {part.times} {{", "")] * loop
             for line in part.lines:

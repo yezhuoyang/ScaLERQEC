@@ -684,8 +684,8 @@ class CustomNoiseModel(_Model):
                 if stim.gate_data(op.name).produces_measurements:
                     raise ValueError(
                         f"{op.name} adds results of its own, and then the detectors of the circuit "
-                        "would point to other measurements. Write such noise into the circuit, as "
-                        "for the erasures in docs/noise_models.md"
+                        "would point to other measurements. Write it as a text with erase(p), which "
+                        "counts them again: docs/noise.md"
                     )
                 if _CLASS.get(op.name) == NOISE and len(op.targets_copy()) == size:
                     result.append((text, size))

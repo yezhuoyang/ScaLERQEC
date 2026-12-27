@@ -179,7 +179,7 @@ print(noise.apply(ideal))
 
 `FLIP(p)` is the Pauli error that a reset or a measurement in one basis notices. Gates and `MPP` have no such error, so name the Pauli there. A channel for one qubit hits
 every qubit of an operation. An operation without a rule is an error, so that none is forgotten: write `""` if it has no noise. `MR` is a measurement and a reset, and needs a
-rule for both, or one for its name. Heralded errors cannot be here, because they add results to the circuit: see "All other kinds" below.
+rule for both, or one for its name. Heralded errors cannot be here, because they add results to the circuit. Write them as [a text](noise.md#errors-that-report-themselves).
 
 ## What TICKs mean
 
@@ -290,7 +290,7 @@ for operation in bicycle_code("[[72,12,6]]").memory(rounds=6).flattened():
 | biased: phase flips are more frequent | `PAULI_CHANNEL_1(px, py, pz) 0 1 2`, and `PAULI_CHANNEL_2` with 15 probabilities | `biased` |
 | a rate of its own for every place, for instance from a calibration | one instruction for every qubit or pair | `own_rates` |
 | correlated errors, for instance crosstalk between gates | `E(p) X1 X2 X5 X6`, and `ELSE_CORRELATED_ERROR` for errors that exclude each other | `crosstalk` |
-| erasure: a qubit is lost, and this is noticed | `HERALDED_ERASE(p) 3`, then `DETECTOR rec[-1]`, so that the decoder sees it | `erasure` |
+| erasure: a qubit is lost, and this is noticed | `erase(p)` in [a noise model as a text](noise.md#errors-that-report-themselves). By hand: `HERALDED_ERASE(p) 3`, then `DETECTOR[herald] rec[-1]`, so that the decoder sees it | `erasure` |
 | leakage: a qubit leaves the states 0 and 1, and gates fail until it is reset | `LEAKAGE(p) 3` and more, in a text that Stim cannot read | `leakage`, and [leakage.md](leakage.md) |
 
 The functions in `benchmark/scale.py` write these kinds of noise into any memory experiment and return it as text. They must be told which
@@ -306,7 +306,7 @@ with_losses = scale.erasure(circuit, 0.02, range(72))
 Two things to know:
 
 * The herald of an erasure is a new measurement result. So the `rec[-5]` of all detectors that come later and look further back must
-  be counted again. `scale.with_noise`, which all these functions use, does this.
+  be counted again. A noise model with `erase(p)` does this, and so does `scale.with_noise`, which all these functions use.
 * **The decoder must be able to use what it is told.** It always gets the error model of your noisy circuit, with all rates, biases and
   correlations. BP+OSD uses all of it. PyMatching treats the parts of an error as independent errors: heralds tell it nothing, and it does
   not know that a Y error is an X and a Z error at the same time. With `decoder="correlated"` it decodes twice, and the second time it uses

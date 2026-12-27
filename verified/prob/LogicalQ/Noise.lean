@@ -7,7 +7,7 @@ import ScalerProb.Indep
       gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p/10) after ; reset ↦ flip(2·p) after ; …
 
 This page has to be read.  Its first part does not know what a rule is: it says what noise is, and what `independent`, `local`, `each ≤ e`,
-`total ≤ e`, `Pauli` and `ideal` mean, for noise of every kind.  Its second part says which noise the rules of a text mean.
+`unreported ≤ e`, `total ≤ e`, `Pauli` and `ideal` mean, for noise of every kind.  Its second part says which noise the rules of a text mean.
 
 **Noise.**  A circuit has *places*: an operation on one group of qubits, a qubit in one time step, or a qubit at a mark.  An *event* is what
 happens at a place, for example an X on qubit 3 after the operation.  Noise says for every place, and all of them together, how likely each
@@ -162,18 +162,26 @@ inductive Act
   | error (side : Side) (p : Letter) (q : ℕ)
   /-- the result of the measurement is reported wrong -/
   | wrong
+  /-- people get to know that something has happened at this place, for example because an atom is missing, but not what -/
+  | report (side : Side)
   | rotate (side : Side) (p : Letter) (angle : ℝ) (q : ℕ)
   | leak (side : Side) (q : ℕ)
 
 def Act.qubits : Act → List ℕ
   | error _ _ q | rotate _ _ _ q | leak _ q => [q]
-  | wrong => []
+  | wrong | report _ => []
 def Act.isPauli : Act → Prop
-  | error .. | wrong => True
+  | error .. | wrong | report _ => True
   | _ => False
+def Act.isReport : Act → Bool
+  | report _ => true
+  | _ => false
 
 /-- What happens at a place, in this order.  `[]`: nothing. -/
 abbrev Event := List Act
+
+/-- Nobody gets a report. -/
+def Quiet (e : Event) : Prop := ∀ a ∈ e, a.isReport = false
 
 /-- **Noise** of a circuit with these places: what happens at all of them together, if these are the results of the measurements.  (What
 happens at a place must not depend on results that come later.) -/
@@ -191,9 +199,12 @@ def Independent : Prop := ∃ P : Fin S.length → PMF Event, ∀ results, μ re
 def Local : Prop := ∀ results f, μ results f ≠ 0 → ∀ i, ∀ a ∈ f i, ∀ q ∈ a.qubits, q ∈ S[i].qubits
 /-- `each ≤ e`: at each place, something happens with probability `e` at most.  `e` may depend on the number of its qubits. -/
 def Each (e : ℕ → ℝ) : Prop := ∀ results i, prob (μ results) {f | f i ≠ []} ≤ e S[i].qubits.length
+/-- `unreported ≤ e`: at each place, something happens without a report with probability `e` at most.  This is a probability for one operation, and not
+the share of the errors that have no report. -/
+def Unreported (e : ℕ → ℝ) : Prop := ∀ results i, prob (μ results) {f | f i ≠ [] ∧ Quiet (f i)} ≤ e S[i].qubits.length
 /-- `total ≤ e`: the number of places where something happens is `e` at most, on average. -/
 def Total (e : ℝ) : Prop := ∀ results, ∑ i, prob (μ results) {f | f i ≠ []} ≤ e
-/-- `Pauli`: whatever can happen is a Pauli operator or a wrong result. -/
+/-- `Pauli`: whatever can happen is a Pauli operator, a wrong result, or a report. -/
 def Pauli : Prop := ∀ results f, μ results f ≠ 0 → ∀ i, ∀ a ∈ f i, a.isPauli
 /-- `ideal`: nothing happens. -/
 def Ideal : Prop := ∀ results, μ results = PMF.pure fun _ => []
@@ -308,6 +319,9 @@ inductive Channel
   | uniform (r : Rate)
   /-- `{Z(a) : p, others : q}` -/
   | choice (parts : List (Operator × Rate)) (others : Option Rate)
+  /-- `erase(r)`: with probability `r`, all qubits of the operation become completely mixed, and people get one report for all of them.  In
+  `{erased : r, Z(a) : p, others : q}`, this is one of the events, and the other ones have no report. -/
+  | erase (r : Rate) (parts : List (Operator × Rate)) (others : Option Rate)
 deriving DecidableEq
 
 /-- A channel, on which side of the operation it is, and its tag. -/
@@ -339,6 +353,7 @@ inductive Promise
   | local
   | pauli
   | each (e : Rate)
+  | unreported (e : Rate)
   | total (e : Rate)
   /-- `ideal if p = 0 ∧ q = 0` -/
   | ideal (zero : List String)
@@ -427,6 +442,13 @@ def words (names : List String) (parts : List (Operator × Rate)) (others : Opti
 noncomputable def choose (V : Values) (side : Side) (qs : List ℕ) (words : List (List Letter × Rate)) : Choice :=
   ⟨words.map fun x => (put side x.1 qs, x.2.at V), 1⟩
 
+/-- The names for words: a letter without a qubit has the name "". -/
+def wordNames (names : List String) (parts : List (Operator × Rate)) : List String := if alone names parts then [""] else names
+
+/-- Qubits are completely mixed if one of all operators happens, all equally likely.  One of them does nothing, but it has a report, too. -/
+noncomputable def mixed (side : Side) (qs : List ℕ) (r : ℝ) : List (Event × ℝ) :=
+  (letters qs.length).map fun w => (put side w qs ++ [.report side], r / 4 ^ qs.length)
+
 /-- What a channel does to the qubits `qs`, which the rule calls `names`.  `basis` is the operator that a `flip` is. -/
 noncomputable def Channel.choices (V : Values) (basis : Letter) (names : List String) (qs : List ℕ) (side : Side) : Channel → List Choice
   | depolarize r => qs.map fun q => ⟨(errors 1).map fun w => (put side w [q], r.at V / 3), 3 / 4⟩
@@ -438,9 +460,10 @@ noncomputable def Channel.choices (V : Values) (basis : Letter) (names : List St
   | choice parts others =>
     if alone names parts then qs.map fun q => choose V side [q] (words [""] parts others)
     else [choose V side qs (words names parts others)]
+  | erase r parts others => [⟨mixed side qs (r.at V) ++ (choose V side qs (words (wordNames names parts) parts others)).outcomes, 1⟩]
 
 /-- Can this channel be there?  `flip` needs a measurement or a reset in one basis, `wrong` and `uniform` need a result, and operators can only
-name the qubits of the rule. -/
+name the qubits of the rule.  With `erased`, they have to name them if there are several: there is one report for all. -/
 def Channel.possible (a : Ask) (names : List String) (w : ℕ) : Channel → Bool
   | depolarize₂ _ => w == 2
   | flip _ => match a with
@@ -453,6 +476,8 @@ def Channel.possible (a : Ask) (names : List String) (w : ℕ) : Channel → Boo
     | .op g _ => g.kind = .joint && w ≤ 2
     | _ => false
   | choice parts _ => parts.all fun x => x.1.all fun y => y.2 ∈ if alone names parts then [""] else names
+  | erase _ parts others => (parts.all fun x => x.1.all fun y => y.2 ∈ wordNames names parts) &&
+      (!alone names parts || w == 1 || parts.isEmpty && others.isNone)
   | depolarize _ => true
 
 /-- The operator that a measurement or a reset in this basis notices. -/
@@ -530,6 +555,7 @@ def Promise.Holds (V : Values) {S : List Site} (μ : Noise S) : Promise → Prop
   | «local» => μ.Local
   | pauli => μ.Pauli
   | each e => μ.Each fun w => e.at (V.let_ "w" w)
+  | unreported e => μ.Unreported fun w => e.at (V.let_ "w" w)
   | total e => μ.Total (e.at V)
   | ideal zero => (∀ x ∈ zero, V.number x = 0) → μ.Ideal
   | assumed _ => True

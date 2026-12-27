@@ -202,7 +202,7 @@ theorem size_mem (w : ℕ) : ∃ x ∈ M.sizes, Sized x.1 x.2 w ∧ (∀ a, M.ab
     have b3 : (M.many == 2) = false := beq_false_of_ne m2
     have k1 : 1 ≤ M.many := by omega
     have p : ∀ (c : Channel) a names, c.possible a names w = c.possible a names M.many := fun c a names => by
-      cases c <;> simp [Channel.possible, n2, m2, w2, k2]
+      cases c <;> simp [Channel.possible, n2, m2, w2, k2, beq_false_of_ne n1, beq_false_of_ne m1]
     refine ⟨(M.many, true), List.mem_append_right _ (List.mem_singleton.2 rfl), .inr ⟨rfl, hw⟩, fun a => ?_, fun r a => ?_, fun g => ?_, fun d a hd => ?_⟩
     · refine List.filter_congr fun r hr => ?_
       have h5 := h3 r hr
@@ -564,6 +564,13 @@ noncomputable def any : ℝ := 1 - (n.hits.map fun h => (1 - h.some.at (V.bind h
 
 /-- It is at most the sum of the numbers. -/
 noncomputable def sum : ℝ := (n.hits.map fun h => (h.times qs.length : ℝ) * h.some.at (V.bind h.names qs)).sum
+
+/-- The probability that something happens, and that nobody gets a report. -/
+noncomputable def silent : ℝ := (n.hits.map fun h => (1 - h.loud.at (V.bind h.names qs)) ^ h.times qs.length).prod -
+  (n.hits.map fun h => (1 - h.some.at (V.bind h.names qs)) ^ h.times qs.length).prod
+
+/-- It is at most the sum of the numbers without a report. -/
+noncomputable def silentSum : ℝ := (n.hits.map fun h => (h.times qs.length : ℝ) * (h.some.at (V.bind h.names qs) - h.loud.at (V.bind h.names qs))).sum
 end Numbers
 
 theorem put_tame {side : Side} {w : List Letter} {qs : List ℕ} {a : Act} (ha : a ∈ put side w qs) : a.isPauli ∧ ∀ q ∈ a.qubits, q ∈ qs := by
@@ -613,6 +620,16 @@ theorem Does.tame (d : Does) (V : Values) (qs : List ℕ) : ∀ c ∈ d.choices 
     · obtain rfl := List.mem_singleton.1 hc
       obtain ⟨w, _, rfl⟩ := List.mem_map.1 ho
       exact put_tame ha
+  | erase r parts others =>
+    obtain rfl := List.mem_singleton.1 hc
+    rcases List.mem_append.1 ho with ho | ho <;> obtain ⟨w, _, rfl⟩ := List.mem_map.1 ho
+    · rcases List.mem_append.1 ha with ha | ha
+      · exact put_tame ha
+      · obtain rfl := List.mem_singleton.1 ha
+        exact ⟨trivial, by simp [Act.qubits]⟩
+    · exact put_tame ha
+
+theorem Does.hit_names (d : Does) (w : ℕ) : (d.hit w).names = d.names := by unfold Does.hit; cases d.channel <;> rfl
 
 namespace Model
 variable {M : Model}
@@ -650,6 +667,45 @@ theorem numbers_right {V : Values} {qs : List ℕ} {k : Case} (h : Fine M V qs k
       rw [List.map_map]; rfl, this, h3]
     simp [names]
 
+/-- And what they say about reports. -/
+theorem numbers_silent {V : Values} {qs : List ℕ} {k : Case} (h : Fine M V qs k) :
+    silent (k.does.flatMap (·.choices (M.values V) qs)) = k.numbers.silent (M.values V) qs ∧
+    ((k.does.flatMap (·.choices (M.values V) qs)).map fun c => c.some - c.loud).sum = k.numbers.silentSum (M.values V) qs := by
+  have h1 : ∀ d ∈ k.does, (d.choices (M.values V) qs).map Choice.some =
+      List.replicate ((d.hit k.size).times qs.length) ((d.hit k.size).some.at ((M.values V).bind (d.hit k.size).names qs)) := fun d hd => by
+    obtain ⟨⟨a, h1⟩, h2, h3⟩ := h.2 d hd
+    rw [(d.hit_right (M.values V) qs a h1 h2).2, h3, d.hit_names]
+  have h2 : ∀ d ∈ k.does, (d.choices (M.values V) qs).map Choice.loud =
+      List.replicate ((d.hit k.size).times qs.length) ((d.hit k.size).loud.at ((M.values V).bind (d.hit k.size).names qs)) := fun d hd => by
+    obtain ⟨⟨a, h1⟩, h2, h3⟩ := h.2 d hd
+    rw [d.loud_right (M.values V) qs a h1 h2, h3, d.hit_names]
+  have prod : ∀ (f : Choice → ℝ) (g : Hit → Rate), (∀ d ∈ k.does, (d.choices (M.values V) qs).map f =
+      List.replicate ((d.hit k.size).times qs.length) ((g (d.hit k.size)).at ((M.values V).bind (d.hit k.size).names qs))) →
+      ((k.does.flatMap (·.choices (M.values V) qs)).map fun c => 1 - f c).prod =
+        (k.numbers.hits.map fun h => (1 - (g h).at ((M.values V).bind h.names qs)) ^ h.times qs.length).prod := fun f g hf => by
+    unfold Case.numbers
+    rw [List.map_map, List.map_flatMap, prod_flatMap]
+    refine congrArg List.prod (List.map_congr_left fun d hd => ?_)
+    rw [show (d.choices (M.values V) qs).map (fun c => 1 - f c) = ((d.choices (M.values V) qs).map f).map (1 - ·) by rw [List.map_map]; rfl, hf d hd]
+    simp
+  refine ⟨by unfold silent Numbers.silent; rw [prod _ (·.loud) h2, prod _ (·.some) h1], ?_⟩
+  unfold Numbers.silentSum Case.numbers
+  rw [List.map_map, List.map_flatMap]
+  generalize k.does = l at h1 h2
+  induction l with
+  | nil => rfl
+  | cons d l ih =>
+    rw [List.flatMap_cons, List.sum_append, List.map_cons, List.sum_cons, ih (fun d hd => h1 d (List.mem_cons_of_mem _ hd)) fun d hd => h2 d (List.mem_cons_of_mem _ hd)]
+    congr 1
+    have h3 : ((d.choices (M.values V) qs).map fun c => c.some - c.loud).sum = ((d.choices (M.values V) qs).map Choice.some).sum - ((d.choices (M.values V) qs).map Choice.loud).sum := by
+      generalize d.choices (M.values V) qs = cs
+      induction cs with
+      | nil => simp
+      | cons c cs ih => simp only [List.map_cons, List.sum_cons, ih]; ring
+    rw [h3, h1 d List.mem_cons_self, h2 d List.mem_cons_self]
+    simp only [List.sum_replicate, nsmul_eq_mul, Function.comp_apply]
+    ring
+
 theorem any_le_sum {V : Values} {qs : List ℕ} {n : Numbers} (h : ∀ h ∈ n.hits, h.Valid (V.bind h.names qs) ∧ 0 ≤ h.some.at (V.bind h.names qs) ∧
     h.some.at (V.bind h.names qs) ≤ 1) : n.any V qs ≤ n.sum V qs := by
   unfold Numbers.any Numbers.sum
@@ -675,23 +731,26 @@ theorem any_le_sum {V : Values} {qs : List ℕ} {n : Numbers} (h : ∀ h ∈ n.h
         _ = (1 - x) ^ m := by rw [← sub_eq_add_neg]
     exact ⟨mul_nonneg h6 h1, mul_le_one₀ h7 h1 h2, by nlinarith⟩
 
-/-- **A model keeps its promises if each of its cases does.**  For `each ≤ e`, the sum of the numbers of a case is enough. -/
+/-- **A model keeps its promises if each of its cases does.**  For `each ≤ e` and `unreported ≤ e`, the sum of the numbers of a case is enough. -/
 theorem promised {cs : List Numbers} (hcs : M.numbered = cs)
     (valid : ∀ V, M.InRange V → ∀ n ∈ cs, ∀ qs, n.At (M.values V) qs → ∀ h ∈ n.hits, h.Valid ((M.values V).bind h.names qs))
     (each : ∀ e, .each e ∈ M.promises → ∀ V, M.InRange V → ∀ n ∈ cs, ∀ qs, n.At (M.values V) qs →
       (n.sum (M.values V) qs ≤ e.at (V.let_ "w" qs.length) ∧ ∀ h ∈ n.hits, h.some = h.sum ∧ 0 ≤ h.some.at ((M.values V).bind h.names qs)) ∨
       n.any (M.values V) qs ≤ e.at (V.let_ "w" qs.length))
+    (unreported : ∀ e, .unreported e ∈ M.promises → ∀ V, M.InRange V → ∀ n ∈ cs, ∀ qs, n.At (M.values V) qs →
+      n.silentSum (M.values V) qs ≤ e.at (V.let_ "w" qs.length) ∨ n.silent (M.values V) qs ≤ e.at (V.let_ "w" qs.length))
     (ideal : ∀ zero, .ideal zero ∈ M.promises → ∀ V, M.InRange V → (∀ x ∈ zero, V.number x = 0) → ∀ n ∈ cs, ∀ qs, n.At (M.values V) qs →
       n.any (M.values V) qs = 0)
     (total : ∀ e, .total e ∉ M.promises) : M.Promised := by
   intro V hV resting c hA
   have key : ∀ s ∈ sites resting c, ∃ n ∈ cs, n.At (M.values V) s.qubits ∧ (∀ c ∈ M.choices V s, c.Valid) ∧
-      any (M.choices V s) = n.any (M.values V) s.qubits := fun s hs => by
+      any (M.choices V s) = n.any (M.values V) s.qubits ∧ silent (M.choices V s) = n.silent (M.values V) s.qubits ∧
+      ((M.choices V s).map fun c => c.some - c.loud).sum = n.silentSum (M.values V) s.qubits := fun s hs => by
     obtain ⟨k, hk, h1, h2, _⟩ := covered hA hs
     obtain ⟨h3, h4, h5⟩ := numbers_right h1
     have h6 := hcs ▸ numbered_mem hk
     rw [h2]
-    exact ⟨_, h6, h3, h4 (valid V hV _ h6 _ h3), h5⟩
+    exact ⟨_, h6, h3, h4 (valid V hV _ h6 _ h3), h5, numbers_silent h1⟩
   have hv : ∀ i : Fin (sites resting c).length, ∀ d ∈ M.choices V (sites resting c)[i], d.Valid := fun i =>
     (key _ (List.getElem_mem i.2)).choose_spec.2.2.1
   have tame : ∀ i : Fin (sites resting c).length, ∀ d ∈ M.choices V (sites resting c)[i], ∀ o ∈ d.outcomes, ∀ a ∈ o.1,
@@ -708,15 +767,19 @@ theorem promised {cs : List Numbers} (hcs : M.numbered = cs)
   | .total e => exact absurd hp (total e)
   | .each e =>
     refine (each_iff hv fun w => e.at (V.let_ "w" w)).2 fun i => ?_
-    obtain ⟨n, hn, h1, _, h2⟩ := key _ (List.getElem_mem i.2)
+    obtain ⟨n, hn, h1, _, h2, _⟩ := key _ (List.getElem_mem i.2)
     refine h2.trans_le ((each e hp V hV n hn _ h1).elim (fun h3 => ?_) id)
     refine (any_le_sum fun h hh => ?_).trans h3.1
     have h4 := valid V hV n hn _ h1 h hh
     exact ⟨h4, (h3.2 h hh).2, by rw [(h3.2 h hh).1]; exact h4.2.1⟩
+  | .unreported e =>
+    refine (unreported_iff hv fun w => e.at (V.let_ "w" w)).2 fun i => ?_
+    obtain ⟨n, hn, h1, _, _, h2, h3⟩ := key _ (List.getElem_mem i.2)
+    exact (unreported e hp V hV n hn _ h1).elim (fun h4 => (silent_le_sum (hv i)).trans (h3.trans_le h4)) h2.trans_le
   | .ideal zero =>
     intro h0
     refine (ideal_iff hv).2 fun i => ?_
-    obtain ⟨n, hn, h1, _, h2⟩ := key _ (List.getElem_mem i.2)
+    obtain ⟨n, hn, h1, _, h2, _⟩ := key _ (List.getElem_mem i.2)
     exact h2.trans (ideal zero hp V hV h0 n hn _ h1)
 
 /-! ## Which rule fits, by computation -/
@@ -815,6 +878,12 @@ theorem any_found {V : Values} {S : List Site} (hA : M.Accepts V S) {s : Site} (
   rw [choices_asked]
   exact (numbers_right (k := ⟨s.qubits.length, false, [], M.asked V s, [], .whole⟩) ⟨⟨.inl rfl, by simp [Holds]⟩, fun d hd =>
     let ⟨a, h1, h2⟩ := asked_fine hA hs d hd; ⟨⟨a, h1⟩, h2, rfl⟩⟩).2.2
+
+theorem silent_found {V : Values} {S : List Site} (hA : M.Accepts V S) {s : Site} (hs : s ∈ S) :
+    silent (M.choices V s) = (M.found V s).silent (M.values V) s.qubits := by
+  rw [choices_asked]
+  exact (numbers_silent (k := ⟨s.qubits.length, false, [], M.asked V s, [], .whole⟩) ⟨⟨.inl rfl, by simp [Holds]⟩, fun d hd =>
+    let ⟨a, h1, h2⟩ := asked_fine hA hs d hd; ⟨⟨a, h1⟩, h2, rfl⟩⟩).1
 
 /-- **A place of one circuit where more happens than the text promises.** -/
 theorem refuted (V : Values) (hV : M.InRange V) (resting : List ℕ) (c : List Line) (s : Site) (hs : s ∈ sites resting c)

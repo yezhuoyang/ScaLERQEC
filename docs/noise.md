@@ -65,7 +65,8 @@ These are the promises:
 | `independent` | what happens at one place says nothing about the other places, and does not depend on results |
 | `local` | what happens at a place acts only on the qubits of its operation |
 | `each ≤ e` | at every place, something happens with probability `e` at most. `w` is the number of qubits of the place |
-| `Pauli` | whatever happens is a Pauli operator or a wrong result |
+| `unreported ≤ e` | at every place, something happens without a report with probability `e` at most: see [errors that report themselves](#errors-that-report-themselves) |
+| `Pauli` | whatever happens is a Pauli operator, a wrong result or a report |
 | `ideal if p = 0` | with p = 0, nothing happens anywhere |
 | `total ≤ e` | the sum over all places of a circuit. This depends on the circuit, so it can only be assumed: `assume total ≤ 100·p` |
 
@@ -152,6 +153,8 @@ The first rule that fits an operation counts, so special rules come before gener
 | `wrong(p)` | the result is reported wrongly |
 | `uniform(p)` | for `joint`: one of all pairs of an error and a right or wrong result, all equally likely |
 | `{X : p, Z : 2·p}` | at most one of these operators happens. `others : q` is for each of the operators that are not in the list |
+| `erase(p) after` | with probability p, all qubits of the operation become completely mixed, and there is one report for them |
+| `{erased : p, Z : q}` | the same, and other errors that have no report |
 
 Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. A name can have a subscript, such as `T₁`. You can also type `T1`: both are the same name. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
 
@@ -206,6 +209,42 @@ noise Own (p : ℝ) ⊨ p ≤ 3/4, independent, each ≤ p ≔
   measure ↦ flip(p) before
 -- ○ proof for every circuit and every p with 0 ≤ p ≤ 3/4 recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
+
+### Errors that report themselves
+
+Some machines notice that a qubit is lost. Such an error is much easier to correct, because the decoder knows its place. `erase(p)` is an erasure: with probability p, all qubits of the operation become completely mixed, and there is one report for them. `erased : …` is an erasure among other errors, which have no report. Here a gate fails with probability p, and people see a share R of these failures:
+
+```python
+lossy = noise("""
+    noise Lossy (p R : ℝ) ⊨ p ≤ 1, R ≤ 1, independent, local, each ≤ p, unreported ≤ (1 − R)·p, Pauli, ideal if p = 0 ≔
+      gate₂(a, b) ↦ {erased : R·p, others : (1 − R)·p/15} after ;
+      gate₁, reset, measure ↦ nothing
+""")
+print(lossy.review)
+```
+
+```text
+```
+
+`unreported ≤ e` bounds what nobody sees: at most the probability e for each operation. It is not a share of the errors. If a model with reports does not promise it, the review says so.
+
+Reports help a lot. For a rotated surface code with d = 3 and 3 rounds and p = 0.02, `logical_error_rate` gives 6.5 % for R = 0 (exact), and 1.0 to 1.3 % for R = 0.98 (Monte Carlo, 95 % interval).
+
+A report is one more result in the circuit. A detector with the tag `herald` stands behind it, so that the decoder sees it. Your other detectors look at the same results as before: `apply` changes numbers such as `rec[-3]` if a report lies between. If the first rounds of a loop need other numbers than the later ones, they stand before the loop.
+
+```python
+import stim
+
+copies = stim.Circuit("R 0 1 2\nCX 0 1\nM 1\nCX 0 2\nM 2\nDETECTOR rec[-1]\nDETECTOR rec[-2]")
+print(lossy.on(copies).program)
+```
+
+```text
+```
+
+`DETECTOR rec[-2]` has become `rec[-3]`, because the report of the second gate is between the two measurements. Stim has no line such as `HERALDED_ERASE2`. In the circuit that you get, one more qubit is flipped together with the errors that are reported, and measured. A detector that is only a report does not count for "discard the shot if any detector fires".
+
+One report is for all qubits of an operation. So `{erased : p, Z : q}` for a gate on two qubits has to say on which qubit the Z is: `gate₂(a, b) ↦ {erased : p, Z(a) : q} after`. If every qubit has its own report, write a rule for one-qubit places, such as `idle ↦ erase(p)`.
 
 ## A circuit with this noise
 
@@ -295,7 +334,7 @@ The proof starts from quantum mechanics. One side of Lean's statement (`Model.Se
 
 For a rotated surface code with d = 3 and 3 rounds, the table has 344 rows, and Lean needs about 45 seconds. For d = 5 and 5 rounds it has 1584 rows, and Lean needs about 80 seconds. 35 seconds of both are for loading the rules. For d = 7 and 7 rounds, the 3.5 GB of memory that Lean may use are not enough. The table is printed, and its status says that it is not proved. The proof of `on` needs much less: about 40 seconds for d = 7.
 
-Not every circuit has such a table yet. If a detector is random without noise, there is none. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
+Not every circuit has such a table yet. If a detector is random without noise, there is none. Erasures, inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
 
 ## What is proved, and what you have to trust
 
@@ -305,6 +344,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the table of a model: every place is in a row, and the probability of the row is right;
 - that a promise is wrong, if the status shows an example that Lean has checked;
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
+- that every report of an erasure in a circuit from `on` has exactly one detector with the tag `herald`: none is missing, none is there twice, and no two reports are for the same place (`Reported`);
 - a wrong promise has a small example: three lines and one resting qubit are enough (`Model.small`). So none of these promises is true for small circuits and wrong for large ones. Only `total` is about the size of a circuit, and it is never proved.
 
 There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. For your circuit, `on(circuit).outcomes` has such a table with its proof. What it says stands in [`NoiseResults.lean`](../verified/prob/LogicalQ/NoiseResults.lean), up to `Model.Sees`: the third page that people have to read.
@@ -316,6 +356,8 @@ To be trusted, because it is only tested:
 - **Python reads the text**, and writes the circuit in Lean.
 - **`apply`.** Its engine is the one that writes the lines for `on`. The tests compare it with a second program that does not use this package.
 - **Numbers.** The circuit has the double that is nearest to the exact number.
+- **One more qubit for a report.** Lean knows the line `HERALDED_ERASE2[others : q](p) 0 1`. That the lines for Stim have the same law is tested, for one qubit also against Stim's own instruction.
+- **The numbers of other results** behind a report, such as `rec[-3]`. Python counts them again. The tests compare every line with the circuit without noise, for random circuits with loops in loops.
 - **Models that have no proof yet**: rules for two operations of one time step (`gate₂(a, b) with gate₂(c, d) …`).
 - **One more qubit for `uniform`.** Stim has no instruction for an error that comes together with a wrong result. Lean knows the line `MXX[uniform(p)] 0 1`. In Stim, the circuit measures one more qubit with the others. Lean proves that independent errors can have this law, with which rates (`uniform_spread`). That Python writes these errors is tested.
 

@@ -574,6 +574,56 @@ def test_the_noise_in_the_files_of_the_authors_2609_18922():
     agree(text_writes("2609.18922", None, {}, without_noise(noisy)), noisy, "circuit")
 
 
+def without_flags(circuit, flags):
+    """The circuit of the script without errors and without the qubits that report them."""
+    bare = stim.Circuit()
+    for op in circuit:
+        targets = op.targets_copy()
+        if is_noise(op) or op.name == "MR" and targets[0].value >= flags:
+            continue
+        if op.name == "DETECTOR" and op.gate_args_copy()[3]:
+            continue
+        bare.append(op)
+    return bare
+
+
+@pytest.mark.parametrize("share", [1, 0.98, 0.5])
+def test_erasures_2201_03540(share):
+    """The script has one more qubit for every gate of a layer and measures all of them at once. The model has one
+    for all gates, and measures it behind each. The detectors are the same, in the same order."""
+    d, layers = 3, script("2201.03540")
+    theirs = layers.erasure_circuit(d, 0.02, share)
+    # the results of the flags lie between those of the checks, so the numbers of these change
+    n, flags, bare = 2 * d * (d - 1), (2 * d - 1) ** 2 + 1, stim.Circuit()
+    for op in without_flags(theirs, flags):
+        if op.name == "DETECTOR":
+            now = op.targets_copy()[0].value
+            op = written(
+                "DETECTOR", [stim.target_rec(now), stim.target_rec(now - n)], op.gate_args_copy()
+            )
+        elif op.name == "OBSERVABLE_INCLUDE":
+            now = op.targets_copy()[0].value
+            first = now - 2 - (d + 2) * n
+            op = written(
+                op.name, [stim.target_rec(now), stim.target_rec(first)], op.gate_args_copy()
+            )
+        bare.append(op)
+    ours = text_writes("2201.03540", None, {"p": 0.02, "R": share}, bare)
+    assert (
+        ours.num_detectors == theirs.num_detectors
+        and ours.num_measurements == theirs.num_measurements
+    )
+    one, two = (
+        sorted(
+            (str(e.targets_copy()), round(e.args_copy()[0], 12))
+            for e in c.detector_error_model(approximate_disjoint_errors=True).flattened()
+            if e.type == "error"
+        )
+        for c in (ours, theirs)
+    )
+    assert one == two and len(one) > 500
+
+
 # ---------------------------------------------------------------- the file itself
 
 
@@ -591,6 +641,7 @@ def test_every_model_is_compared_with_the_circuit_of_its_paper():
         ("1308.6270", None),
         ("1905.06903", None),
         ("2010.09626", None),
+        ("2201.03540", None),
         ("2203.04948", None),
         ("2208.05601", None),
         ("2305.00784", None),
@@ -628,8 +679,10 @@ def test_asking_for_a_model():
     assert noise_of("2109.14609").model == "SD6"
     with pytest.raises(KeyError, match="several noise models: SD6, SI1000, EM3"):
         noise_of("2108.10457")
-    with pytest.raises(KeyError, match="report themselves"):
-        noise_of("2201.03540")
+    with pytest.raises(
+        KeyError, match="an error model without a circuit|An error model without a circuit"
+    ):
+        noise_of("2009.07851")
     with pytest.raises(KeyError, match="no noise model for the paper"):
         noise_of("1234.5678")
     assert "Appendix A" in str(noise_of("2505.23567"))

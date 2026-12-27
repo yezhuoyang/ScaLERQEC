@@ -137,17 +137,40 @@ def uniform(p: Any) -> Channel:
     return Channel("uniform", _expression(p))
 
 
+def erase(p: Any, *, tag: str = "") -> Channel:
+    """With probability p, all qubits of the operation become completely mixed, and there is one report for them.
+
+    The report is one more result in the circuit, with a detector that has the tag "herald". If there are other errors
+    without a report, write ``pauli({"Z(a)": q}, erased=p)``.
+    """
+    return Channel("erase", _expression(p), tag=tag)
+
+
 def pauli(
-    rates: Mapping[str, Any] | None = None, *, others: Any = None, tag: str = "", **letters: Any
+    rates: Mapping[str, Any] | None = None,
+    *,
+    others: Any = None,
+    erased: Any = None,
+    tag: str = "",
+    **letters: Any,
 ) -> Choice:
-    """At most one of these operators happens: ``pauli(X=p, Z=10 * p)`` or ``pauli({"Z(a)·Z(b)": p}, others=q)``."""
+    """At most one of these operators happens: ``pauli(X=p, Z=10 * p)`` or ``pauli({"Z(a)·Z(b)": p}, others=q)``.
+
+    With `erased`, one of the events is an erasure with a report, as in `erase`.
+    """
     parts = [(_expression(k), _expression(v)) for k, v in {**(rates or {}), **letters}.items()]
     for operator, _ in parts:
         if paulis(operator) is None:
             raise LanguageError(
                 f"'{operator}' should be a Pauli operator such as Z, or Z(a)·Z(b)", here()
             )
-    return Choice(tuple(parts), None if others is None else _expression(others), tag=tag)
+    if not parts and others is None:
+        raise LanguageError(
+            "there is no operator" if erased is None else f"write erase({_expression(erased)})",
+            here(),
+        )
+    rest, lost = (None if x is None else _expression(x) for x in (others, erased))
+    return Choice(tuple(parts), rest, tag=tag, erased=lost)
 
 
 class _Entries(dict[Any, Any]):
@@ -538,4 +561,4 @@ def warn(reused: set[int]) -> None:
         )
 
 
-__all__ = ["Noise", "Rate", "depolarize", "depolarize2", "flip", "pauli", "uniform"]
+__all__ = ["Noise", "Rate", "depolarize", "depolarize2", "erase", "flip", "pauli", "uniform"]

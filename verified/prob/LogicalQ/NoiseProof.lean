@@ -90,7 +90,8 @@ macro "noise_simp" M:ident loc:(Parser.Tactic.location)? : tactic => `(tactic|
   simp only [$M:ident, Model.numbers, Model.tables, Model.values, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.nil_append, List.cons_append,
     List.foldl_cons, List.foldl_nil, reduceCtorEq, if_true, if_false, or_self, or_true, true_or, or_false, false_or, List.mem_cons, List.not_mem_nil,
     forall_eq_or_imp, forall_eq, false_imp_iff, implies_true, forall_const, and_true, true_and, Rate.at, Cond.at, Qubit.at, Values.let_, Values.bind,
-    Sized, Holds, Bool.false_eq_true, false_and, Numbers.sum, Numbers.any, Hit.times, Hit.Valid, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    Sized, Holds, Bool.false_eq_true, false_and, Numbers.sum, Numbers.any, Numbers.silent, Numbers.silentSum, Hit.times, Hit.Valid,
+    List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     List.prod_cons, List.prod_nil, List.lookup, List.zip_cons_cons, List.zip_nil_left, Option.getD, iff_true, iff_false, ne_eq, not_not,
     String.reduceEq, neg_div, neg_mul, pow_zero, pow_one, Real.rpow_ofNat, Real.rpow_one, div_one, one_mul, mul_one, add_zero, Nat.cast_ofNat, Nat.cast_zero, Nat.cast_one] $[$loc]?)
 
@@ -144,6 +145,17 @@ macro "prove_noise" M:ident : tactic => `(tactic|
           · (case_simp $M) <;> rates
           · repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.2 ⟨⟨rfl, ?_⟩, ?_⟩
             all_goals ((case_simp $M) <;> rates))
+       | (refine .inr ?_; (case_simp $M) <;> rates)
+   · intro e he V hV
+     obtain ⟨h₁, h₂, h₃⟩ := hV
+     noise_simp $M at h₁ h₂ h₃
+     try casesm* _ ∧ _
+     simp only [$M:ident, List.mem_cons, List.not_mem_nil, reduceCtorEq, or_false, false_or, Promise.unreported.injEq] at he
+     try (repeat' rcases he with rfl | he)
+     all_goals try subst he
+     all_goals (each_case $M)
+     all_goals first
+       | (refine .inl ?_; (case_simp $M) <;> rates)
        | (refine .inr ?_; (case_simp $M) <;> rates)
    · intro zero hz V hV h₀
      obtain ⟨h₁, h₂, h₃⟩ := hV

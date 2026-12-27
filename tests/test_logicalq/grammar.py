@@ -418,8 +418,11 @@ class Build(lark.Transformer):
     def others(self, parts):
         return "others", parts[1]
 
+    def erased(self, parts):
+        return "erased", parts[1]
+
     def choice(self, parts):
-        words = ("side", "others", "tag")
+        words = ("side", "others", "erased", "tag")
         named = dict(p for p in parts if p[0] in words)
         return n.Choice(tuple(p for p in parts if p[0] not in words), **named)
 

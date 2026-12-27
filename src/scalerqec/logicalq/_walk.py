@@ -7,12 +7,14 @@ are idle or wait in each step. What happens there is asked from the rules of a n
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
 from functools import lru_cache
 from itertools import product
 from typing import TYPE_CHECKING, NamedTuple, TypeAlias
 
 import stim
+
+from ._noise_records import ADDED, HERALD, counted
 
 if TYPE_CHECKING:
     from ._noise_rules import Put, Rules
@@ -21,6 +23,8 @@ GATE1, GATE2, ROTATION = "one-qubit gate", "two-qubit gate", "many-qubit rotatio
 RESET, MEASURE, MEASURE_RESET = "reset", "measurement", "measure-reset"
 PARITY, FEEDBACK = "parity measurement", "feedback"
 NOTE, NOISE = "note", "noise"
+SPARE = -1
+"""In a chain of operators, the number of one more qubit. It is measured behind the chain: that is the report."""
 Item: TypeAlias = stim.CircuitInstruction | stim.CircuitRepeatBlock
 
 # The class of every Stim instruction. Gates come from Stim's own list, so that none is
@@ -222,19 +226,31 @@ class Walked(NamedTuple):
     """Qubits that wait for the measurement of others and have a gate in the same step."""
 
 
-def written(puts: Iterable[Put], qubits: list[int], size: int) -> str:
-    """The lines for channels at groups of `size` qubits."""
+def written(puts: Iterable[Put], qubits: Sequence[int], size: int, spare: int) -> str:
+    """The lines for channels at groups of `size` qubits. A report needs the `spare` qubit, and is one more result.
+
+    `counted` has to see the whole circuit then.
+    """
     lines = []
-    for text, tag, chain in puts:
+    for text, tag, chain, reports in puts:
         if text:
-            lines.append(f"{text} {' '.join(map(str, qubits))}\n")
+            lines.append(f"{text} {' '.join(map(str, qubits))}")
+            if reports:
+                lines += (_herald(k) for k in range(len(qubits), 0, -1))
         for i in range(0, len(qubits) if chain else 0, size):
+            here = {SPARE: spare, **dict(enumerate(qubits[i : i + size]))}
+            if reports:
+                lines.append(f"R {spare}")
             for k, (p, letters) in enumerate(chain):
                 name = "ELSE_CORRELATED_ERROR" if k else "E"
-                lines.append(
-                    f"{name}{tag}({p}) {' '.join(f'{x}{qubits[i + j]}' for x, j in letters)}\n"
-                )
-    return "".join(lines)
+                lines.append(f"{name}{tag}({p}) {' '.join(f'{x}{here[j]}' for x, j in letters)}")
+            if reports:
+                lines += [f"M[{ADDED}] {spare}", _herald(1)]
+    return "".join(f"{line}\n" for line in lines)
+
+
+def _herald(k: int) -> str:
+    return f"DETECTOR[{ADDED}{HERALD}] rec[-{k}]"
 
 
 def _part(op: stim.CircuitInstruction, first: int, last: int) -> stim.CircuitInstruction:
@@ -297,6 +313,10 @@ def walk(
 ) -> Walked:
     """Writes the noise of these rules into a circuit. Loops stay loops.
 
+    A report of an erasure is one more result, with a detector that has the tag "herald". Then all numbers such as
+    ``rec[-3]`` are changed, so that they are about the same results as before. If the first rounds of a loop need other
+    numbers than the later ones, they stand before the loop.
+
     Noise that is there is kept, and is no operation. An instruction with the tag "ideal" has no noise. Its qubits
     are not idle, and a time step with nothing else has no noise of idle qubits.
 
@@ -308,7 +328,8 @@ def walk(
         others: If this is only a part of a circuit: the qubits of the other parts. They are idle here.
 
     Raises:
-        ValueError: If there is no rule for an operation.
+        ValueError: If there is no rule for an operation. If there are reports, and this circuit needs results from
+            before its beginning.
     """
     spare, resting = max([circuit.num_qubits, *(q + 1 for q in others)]), list[int]()
     if rules.timed:
@@ -326,7 +347,7 @@ def walk(
             whole = end - start == len(qubits)
             part = op if whole else _part(op, start // size, end // size)
             here = qubits[start:end]
-            noisy.append_from_stim_program_text(written(plan.before, here, size))
+            noisy.append_from_stim_program_text(written(plan.before, here, size, spare))
             if (plan.wrong or plan.uniform) and any(part.gate_args_copy()):
                 raise ValueError(
                     f"'{part}' already has a readout error. Combining two of them is not linear in p. "
@@ -337,26 +358,26 @@ def walk(
             elif plan.between:
                 measure, reset = _halves(part)
                 append(noisy, _wrong(measure, plan.wrong))
-                noisy.append_from_stim_program_text(written(plan.between, here, size))
+                noisy.append_from_stim_program_text(written(plan.between, here, size, spare))
                 append(noisy, reset)
             else:
                 append(noisy, _wrong(part, plan.wrong))
-            noisy.append_from_stim_program_text(written(plan.after, here, size))
+            noisy.append_from_stim_program_text(written(plan.after, here, size, spare))
 
     def crosstalk(noisy: stim.Circuit) -> None:
         for puts, qubits in rules.both(now.operations):
-            noisy.append_from_stim_program_text(written(puts, qubits, len(qubits)))
+            noisy.append_from_stim_program_text(written(puts, qubits, len(qubits), spare))
 
     def ends(noisy: stim.Circuit) -> None:
         """The noise of a time step that is over."""
         crosstalk(noisy)
         if now.names or not now.busy:
             for puts, qubits in rules.idle(now.names, [q for q in resting if q not in now.busy]):
-                noisy.append_from_stim_program_text(written(puts, qubits, 1))
+                noisy.append_from_stim_program_text(written(puts, qubits, 1, spare))
             if now.measured:
                 waiting = [q for q in resting if q not in now.measured]
                 for puts, qubits in rules.wait(waiting):
-                    noisy.append_from_stim_program_text(written(puts, qubits, 1))
+                    noisy.append_from_stim_program_text(written(puts, qubits, 1, spare))
                     disturbed.update(now.timed - now.measured)
         now.clear()
 
@@ -381,7 +402,7 @@ def walk(
                     append(noisy, op)
                 for made, qubits in puts or ():
                     size = 1 + (op.name == "II_ERROR")
-                    noisy.append_from_stim_program_text(written(made, qubits, size))
+                    noisy.append_from_stim_program_text(written(made, qubits, size, spare))
                 continue
             pieces, ideal = pieces_of(str(op)), is_ideal(op)
             for piece in pieces:
@@ -413,6 +434,8 @@ def walk(
 
     noisy = through(circuit)
     crosstalk(noisy)
+    if rules.reports:
+        noisy = counted(noisy)
     return Walked(noisy, reused if resting else set(), disturbed)
 
 
