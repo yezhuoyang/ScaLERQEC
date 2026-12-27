@@ -80,8 +80,8 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         for name, x in test.found.items():
             last = f"The last rate on the way there, at {test.where}, is {_fail(test)[0]}"
             rows[name] = [number(x), last]
-        return rows, _joint(_about(test, near.experiment()))
-    about = _about(test, test.experiment())
+        return rows, _joint(_about(test, near))
+    about = _about(test, test)
     rows = {
         "The program": about.program(),
         "The code": about.code(),
@@ -99,14 +99,18 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
     return rows, _joint(about)
 
 
-def _about(test: Test, e: Any) -> _About:
+def _about(test: Test, case: Test) -> _About:
+    """What the review says about a test, with the numbers of one case."""
+    e = case.experiment()
     if isinstance(e, ProgramExperiment):
-        return _Program(test, e)
-    program = test.tree.program
-    source = None if isinstance(program, Block) else value(program, test.names)
+        return _Program(test, e, case)
+    program = case.tree.program
+    source = None if isinstance(program, Block) else value(program, case.names)
     if isinstance(source, Specified):
         source = source.trial()
-    return _Specified(test, e, source) if isinstance(source, Trial) else _About(test, e)
+    if isinstance(source, Trial):
+        return _Specified(test, e, case, source)
+    return _About(test, e, case)
 
 
 def _joint(about: _About) -> Rows:
@@ -167,8 +171,8 @@ def _fail(test: Test) -> list[str]:
 class _About:
     """What the review says about a circuit."""
 
-    def __init__(self, test: Test, experiment: Any) -> None:
-        self.test, self.of = test, experiment
+    def __init__(self, test: Test, experiment: Any, case: Test) -> None:
+        self.test, self.of, self.case = test, experiment, case
 
     def program(self) -> list[str]:
         """What it is."""
@@ -195,10 +199,10 @@ class _About:
 
     def model(self) -> Noise | None:
         """The noise model, if it has a specification."""
-        tree = self.test.tree.noise
+        tree = self.case.tree.noise
         if tree is None:
             return None
-        model = value(tree, self.test.names)
+        model = value(tree, self.case.names)
         model = model if isinstance(model, Noise) else getattr(model, "written", None)
         return model if isinstance(model, Noise) and model.definition.promises else None
 
@@ -267,8 +271,8 @@ class _About:
 class _Specified(_About):
     """What the review says about a program whose detectors and observables are the lines of its specification."""
 
-    def __init__(self, test: Test, experiment: Any, trial: Trial) -> None:
-        super().__init__(test, experiment)
+    def __init__(self, test: Test, experiment: Any, case: Test, trial: Trial) -> None:
+        super().__init__(test, experiment, case)
         self.trial = trial
 
     def program(self) -> list[str]:
