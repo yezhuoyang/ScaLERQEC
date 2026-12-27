@@ -181,6 +181,12 @@ checked, with 2.7 million noise locations, took 3 minutes and 5 GB of memory. Th
 out for circuits of this size. The script needs Lean (see below), and builds the checker the first time. It cannot judge exclusive errors that are as
 likely as those of `DEPOLARIZE1(0.9)`, and says so.
 
+## Programs with their own proofs
+
+[LogicalQ](../docs/language.md) is a language in which every program and every code has a specification, and ScaLERQEC writes a proof for each of them. The theorems behind these
+proofs are in [`prob/LogicalQ`](prob/LogicalQ), and [LogicalQ.lean](prob/LogicalQ.lean) says which files people have to read. `python verified/prob/records.py` asks Lean about the programs of the documentation, and keeps its answers for people who
+do not have Lean.
+
 ## Check the proofs
 
 Install [Lean](https://lean-lang.org/install); it fetches the right version by itself.

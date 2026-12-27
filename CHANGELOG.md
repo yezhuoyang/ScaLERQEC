@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes are types whose parameters ⟦n, k, d⟧
+  are proved; rotated surface codes, XZZX codes and the Iceberg codes for every size. [docs/language.md](docs/language.md)
+- `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. It is not simulated yet.
+
 ## 1.2.0
 
 ScaLER now chooses its method by itself, on a new sampling engine, for any noise that Stim can express. An audit of 1.1.0
