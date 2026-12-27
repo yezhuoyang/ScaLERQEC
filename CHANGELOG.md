@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Circuits that decide. A function with `@dynamic` runs pieces of a circuit and uses their results in Python's own `if` and `while`: to repeat a preparation until a check passes, to measure more after a flag, or to
+  apply a gate that a decoder asks for in the middle of the circuit (`c.decode`). `logical_error_rate` and `diagnose` take it like a circuit: with exact sums for small ones, methods for rare failures, a second method as
+  a check, and a page that shows the source, its decisions and the paths of the failures. The same can be written as a text in Stim's language with `IF` and `WHILE`, also for the command line and for AI agents
+  (`scalerqec skill dynamic`). [docs/dynamic.md](docs/dynamic.md)
+- Two papers about adaptive error correction are measured again: [2208.05601](https://arxiv.org/abs/2208.05601) and [2305.00784](https://arxiv.org/abs/2305.00784).
+- Chapter 16 of the course is about such circuits.
+
 ## 1.3.0
 
 Your own AI agent works in your Jupyter notebook.
