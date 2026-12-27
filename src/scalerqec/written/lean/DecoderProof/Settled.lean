@@ -48,10 +48,7 @@ simproc_decl takeOut (xorAll _ _) := fun s => do
 
 theorem xorAll_nothing {l : List Nat} : xorAll l (fun _ => 0) = 0 := xorAll_zero fun _ _ => rfl
 
-theorem ltu_ne {B : Board} {σ : State} {a b : Val} : (Val.op .ltu a b).val B σ ≠ 0 ↔ a.val B σ < b.val B σ := by
-  simp only [Val.val, Op.eval]; split <;> simp [*]
-theorem ltu_eq {B : Board} {σ : State} {a b : Val} : (Val.op .ltu a b).val B σ = 0 ↔ b.val B σ ≤ a.val B σ := by
-  simp only [Val.val, Op.eval]; split <;> simp <;> omega
+
 theorem eval_ltu {a b : Nat} : Op.eval .ltu a b = if a < b then 1 else 0 := rfl
 theorem eval_lt {a b : Nat} : Op.eval .lt a b = if lift a < lift b then 1 else 0 := rfl
 theorem eval_add {a b : Nat} : Op.eval .add a b = (a + b) % size := rfl
@@ -80,7 +77,7 @@ macro "turns " P:ident : tactic => `(tactic| (
     takeOut, mem_between, Board.mem_near, xorAll_nil, xorAll_cons, xorAll_nothing, sumAll_nil, sumAll_cons,
     bit_flip, bit_same, nat_not, nat_ite, flip_xor, flip_mul, Bool.toNat_false, Bool.toNat_true, Bool.true_and, Bool.false_and,
     Nat.zero_le, Nat.zero_mul, Nat.zero_xor, Nat.xor_zero, Nat.reduceEqDiff, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true,
-    true_and, and_true, false_and, if_true, if_false, and_imp, forall_const, implies_true, not_false_eq_true, reduceIte]
+    State.tick, false_implies, true_and, and_true, false_and, if_true, if_false, and_imp, forall_const, implies_true, not_false_eq_true, reduceIte]
   repeat' first | trivial | assumption | apply And.intro | intro))
 
 /-- What `turns` leaves: the promise from the sums with the correction in the array `x`, and otherwise `grind`. -/
@@ -92,10 +89,11 @@ macro "settle " x:num : tactic => `(tactic| first
 
 /-- **A derivation for the text of a decoder, once for all graphs, proves `explains` for the program that runs.** -/
 theorem explains {M : Plan} {P : Proof} {p : Stmt} (c : Compiles M P.cmd 0 p) (framed : P.framed (some [.var 0]) = true)
-    (h : ∀ (B : Board) [B.Good] (s : Nat), s < 2 ^ B.detectors → P.needs B (start s) (Explained B s) ∧ P.pre B (start s) (Explained B s) (start s))
+    (h : ∀ (B : Board) [B.Good] (s : Nat), s < 2 ^ B.detectors →
+      P.needs B false (start s) (Explained B s) ∧ P.pre B false (start s) (Explained B s) (start s))
     {B : Board} [good : B.Good] {turns : Nat} (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true) :
     (tabled M B turns p).promising.Explains B.graph B.detectors :=
-  every c good.inside sound sized fun s small => Proof.right (l := some [.var 0]) (fun _ e _ _ same => by
-    cases e; exact fun ⟨x, h, o⟩ => ⟨x, h, o.trans (same.var 0 (.head _)).symm⟩) framed (h B s small).1 (h B s small).2
+  every c good.inside sound sized fun s small => Proof.right (sure := false) (l := some [.var 0]) (fun _ e _ _ same => by
+    cases e; exact fun ⟨x, h, o⟩ => ⟨x, h, o.trans (same.var 0 (.head _)).symm⟩) framed (fun h => nomatch h) (h B s small).1 (h B s small).2
 
 end DecoderProof.IR.Named

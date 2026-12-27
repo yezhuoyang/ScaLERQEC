@@ -48,6 +48,13 @@ def Graph.weight : Graph → Choice → Nat
   | [], _ => 0
   | g :: G, x => (if x 0 then g.w else 0) + Graph.weight G fun i => x (i + 1)
 
+/-- How many edges are chosen. -/
+def Graph.count (G : Graph) (x : Choice) : Nat := ((List.range G.length).filter x).length
+
+/-- `n < g.distance`.  The distance is the weight of the lightest set of edges that flips an observable and no detector.  If there is no
+such set, this is true for every number. -/
+def Graph.BelowDistance (G : Graph) (n : Nat) : Prop := ∀ z, G.syndrome z = 0 → G.observables z ≠ 0 → n < G.weight z
+
 /-- `x` explains the syndrome `s`, and no other explanation is lighter by more than `κ`. -/
 def Graph.Best (G : Graph) (s : Nat) (x : Choice) (κ : Nat := 0) : Prop :=
   G.syndrome x = s ∧ ∀ y, G.syndrome y = s → G.weight x ≤ G.weight y + κ

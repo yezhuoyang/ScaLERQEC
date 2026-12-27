@@ -40,7 +40,7 @@ FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
 RULES = Library(
     "DecoderProof",
-    files=("Settled", "Meant", "Written", "LoadQuick"),
+    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind"),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
     sources=FOLDER / "lean",
@@ -137,6 +137,18 @@ def _shown(i: ir.Ins) -> str:
 def _meaning(p: Promise) -> str:
     """What a promise says, in words."""
     n = p.number
+    if p.errors:
+        said = (
+            f"if {p.errors} is a set of edges that satisfies the condition, and just these edges have happened, there "
+            "is an answer, and it is right"
+        )
+        if ".distance" not in str(n):
+            return said
+        return (
+            f"{said}. The distance is the weight of the lightest set of edges that flips an observable and no detector. "
+            "If there is none, every number is below it. If all weights are equal, less than half of it is the usual "
+            "rule about the number of errors"
+        )
     if p.name == "corrects" and str(n) == "0":
         return "if nothing has fired, the answer is that nothing has happened"
     return {
@@ -158,9 +170,11 @@ class Specified(Shown):
         inputs: What it gets, such as ``(g : Graph, s : Syndrome)``.
         promises: What stands after ⊨.
         given: What makes the decoder for a circuit, if the program alone does not.
+        graph_name: The name of the graph in it.
     """
 
     name: str
+    graph_name: str = "g"
     inputs: str = "(g : Graph, s : Syndrome)"
     promises: tuple[Promise, ...] = ()
     given: Any = None
@@ -229,10 +243,18 @@ class Specified(Shown):
         ways = {p: unknown.get(p) or _sentence(self.proof.way(p)) for p in self.promises}
         lines = [f"• {p}: {_meaning(p)}. {ways[p]}" for p in self.promises]
         opens = [*self.opens]
-        if any(p.name == "corrects" and str(p.number) != "0" for p in self.promises):
+        corrects = [p for p in self.promises if p.name == "corrects" and str(p.number) != "0"]
+        if any(self.way(p) == EACH_GRAPH for p in corrects):
             opens.append(
                 f"for `corrects`, graphs with more than {MOST_SETS:,} sets of edges. They are not tried, and a "
-                "warning says so. For one circuit, decoder(model).proof can prove it if Lean can try them all"
+                "warning says so. For one circuit, decoder(model).proof can prove corrects(t) if Lean can try them all"
+            )
+        if any(".distance" in str(p) for p in corrects):
+            opens.append(
+                "what the promise about the distance means for the errors of a circuit. It is about the whole numbers "
+                f"{self.graph_name}.weight, for both sides. An edge with probability p has 64·ln((1 − p)/p), rounded, and at least 1. "
+                "An error with several parts is several edges. An error that flips an observable and no detector is not "
+                "in the graph, because no decoder can do anything about it"
             )
         lines += ["", "What is left open:", *(f"• {line}" for line in opens)]
         head = f"{self.spec}\n{self.proof.told(unknown)}"

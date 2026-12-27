@@ -62,8 +62,10 @@ After ``⊨`` there are **promises**, which are what a person should read:
 * ``total``: the program stops for every graph and every syndrome. This holds for all programs.
 * ``steps ≤ n``: it stops after at most ``n`` instructions, and ``n`` can depend on the graph. This
   is made true: a program that would need more has no answer.
-* ``corrects(t)``: its answer is right whenever at most ``t`` edges of the graph have happened.
-  Nothing makes this true, so all these sets are tried when the decoder is made for a circuit.
+* ``corrects(t)``: its answer is right whenever at most ``t`` edges of the graph have happened, and
+  ``corrects T | …`` says the same for every set of edges with some condition. Nothing makes this
+  true, so all these sets are tried when the decoder is made for a circuit. For ``union_find()``
+  there is a proof in Lean.
 * ``explains``, ``lightest`` and ``within k`` are about the correction behind an answer. They are
   checked in every shot, unless the text has a proof of ``explains``.
 
@@ -106,6 +108,7 @@ from . import decoder_names as names
 from . import decoder_tree as t
 from .bp_osd import add_error, bases, by_detectors, heralds, split_by_basis
 from .certified import CompiledDecoder
+from .corrects import Corrects
 from .decoder_names import (
     ANSWER,
     BOUNDS,
@@ -144,6 +147,7 @@ if TYPE_CHECKING:
     from .decoder_lean import CircuitProof
 
 _TURNS, _TOTAL = 0, 1  # cells for `ir.sandbox`
+_UNION_FIND = Path(__file__).with_name("written") / "union_find.decoder"
 
 
 # ---------------------------------------------------------------- from the tree to names and DecoderIR
@@ -200,8 +204,11 @@ class _Translator:
         self.declare(program.syndrome, bits)
         self.promises = tuple(map(self.promise, program.promises))
         self.steps: Size | None = next((p.number for p in self.promises if p.name == "steps"), None)
-        tried = [p.number for p in self.promises if p.name == "corrects" and not p.assumed]
-        self.corrects: int | None = max(tried, default=None)
+        self.corrects = tuple(
+            Corrects(p, program.graph)
+            for p in self.promises
+            if p.name == "corrects" and not p.assumed
+        )
         body, answer = self.whole(program)
         self.named = names.without_repetition((*body, *answer.before, Set(ANSWER, answer.exp)))
         self.program, self.plan = names.allocate(self.named, tuple(self.arrays))
@@ -824,7 +831,9 @@ class WrittenDecoder(Specified):
         sandbox: The same program with the checks that make it stop always. This is what runs.
         code: Its machine code.
         pace: How long it takes at most.
-        corrects: How many edges at once it promises to correct, if it does.
+        corrects: Which sets of edges it promises to correct.
+        turning: How many turns the limits of its loops allow together, for a graph.
+        promised: How many steps it promises at most, for a graph, if it does.
         addresses: How many words the numbers and addresses at the start of its memory take.
     """
 
@@ -839,13 +848,14 @@ class WrittenDecoder(Specified):
         self.tree = t.tree(text)
         made = _Translator(self.tree)
         self._text, self.name, self.promises = text, self.tree.name, made.promises
+        self.graph_name = self.tree.graph
         self.ir: ir.Block = made.program
         self.named, self.plan, self.correction = made.named, made.plan, made.correction
         self.sandbox = ir.sandbox(self.ir, len(self.plan.keys), _TURNS, _TOTAL)
         self.code = ir.compile_program(self.sandbox)
         self.pace = ir.pace(self.sandbox)
         self.corrects, self.addresses = made.corrects, len(self.plan.keys)
-        self._promised, self._turns = made.steps, made.turns[0]
+        self.promised, self.turning = made.steps, made.turns[0]
 
     def __reduce__(self) -> tuple:
         return type(self), (self._text,)
@@ -889,21 +899,40 @@ class WrittenDecoder(Specified):
 
     def way(self, promise: Promise) -> str:
         """``total`` and ``steps`` hold for every program, because its loops have limits. ``explains`` has
-        a proof if there is a `derivation`.
+        a proof if there is a `derivation`, and ``corrects T | …`` if there is a `theorem` about it.
         """
-        proved = promise.name in ("total", "steps") or (
-            promise.name == "explains" and self.derivation is not None
+        proved = (
+            promise.name in ("total", "steps")
+            or (promise.name == "explains" and self.derivation is not None)
+            or promise == self.half
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
+
+    @cached_property
+    def half(self) -> Promise | None:
+        """The promise of :func:`union_find` about errors below half of the distance, if this is the same
+        program with the same promises. For this program there is a proof in Lean that was written by hand.
+        """
+        theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
+        same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
+        if not same or not {*theirs.promises} <= {*self.tree.promises}:
+            return None
+        return next(p for p in theirs.promises if p.errors)
 
     @property
     def rules(self) -> tuple[Rule, ...]:
         """The theorems that the proof uses."""
-        always = rule("Written", "Tabled.always"), rule("Tabled", "Tabled.in_time")
-        compiled = rule("Meant", "wlp_plain"), rule("Simulated", "simulate")
-        if self.derivation is None:
-            return *always, *compiled
-        return *always, *compiled, rule("Derived", "Proof.right"), rule("Settled", "explains")
+        found = [rule("Written", "Tabled.always"), rule("Tabled", "Tabled.in_time")]
+        found += [rule("Meant", "wlp_plain"), rule("Simulated", "simulate")]
+        if self.derivation is not None:
+            found += [rule("Derived", "Proof.right"), rule("Settled", "explains")]
+        if self.half is not None:
+            found += [
+                rule("Grown", "right"),
+                rule("UnionFind", "right"),
+                rule("UnionFind", "corrects"),
+            ]
+        return tuple(found)
 
     @property
     def lean(self) -> Text:
@@ -940,9 +969,9 @@ class WrittenDecoder(Specified):
         Raises:
             ValueError: if the promised number of steps is too small even without any turn.
         """
-        turns = self._turns(g)
-        if self._promised is not None:
-            most = self._promised(g)
+        turns = self.turning(g)
+        if self.promised is not None:
+            most = self.promised(g)
             if most < self.pace.first:
                 raise ValueError(
                     f"{self.name} promises at most {most} steps for this graph, and without its "
@@ -1199,8 +1228,8 @@ def decoder(text: str) -> WrittenDecoder:
 
 
 def union_find() -> WrittenDecoder:
-    """The union-find decoder with weights, as an example: ``written/union_find.decoder``. It is far
-    slower than :class:`scalerqec.certified.CertifiedMatching`.
+    """The union-find decoder with weights: ``written/union_find.decoder``. It is proved that it corrects all
+    errors that weigh less than half of the distance (:mod:`scalerqec.corrects`). It is far slower than
+    :class:`scalerqec.certified.CertifiedMatching`.
     """
-    text = Path(__file__).with_name("written") / "union_find.decoder"
-    return WrittenDecoder(text.read_text(encoding="utf-8"))
+    return WrittenDecoder(_UNION_FIND.read_text(encoding="utf-8"))

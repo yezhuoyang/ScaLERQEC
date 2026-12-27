@@ -4,7 +4,7 @@ import DecoderProof.Graph
 # What the promises of a decoder mean
 
 A decoder is a program and the memory in which it starts.  Each promise that can stand in its text is a statement about its runs, and
-about nothing else: no rule and no invariant is in it.  Then `Decoder.proved_iff` and `Decoder.corrects_iff` say that a promise is true
+about nothing else: no rule and no invariant is in it.  Then `Decoder.proved_iff` and `Decoder.right_iff` say that a promise is true
 exactly if the rules of `Triple` prove it.  So whatever is true can be proved with these rules, for one graph or for all graphs.
 -/
 namespace DecoderProof.IR
@@ -136,6 +136,12 @@ structure Decoder (W : Type := List Nat) where
   program : Stmt
   start : Nat → W → State
 
+/-- `BelowDistance` says what its name says: if `d` is the weight of the lightest set of edges that flips an observable and no detector, then
+it is `n < d`. -/
+theorem _root_.DecoderProof.Graph.belowDistance_iff {G : Graph} {d n : Nat} (some : ∃ z, G.syndrome z = 0 ∧ G.observables z ≠ 0 ∧ G.weight z = d)
+    (least : ∀ z, G.syndrome z = 0 → G.observables z ≠ 0 → d ≤ G.weight z) : G.BelowDistance n ↔ n < d :=
+  ⟨fun h => by obtain ⟨z, s, o, rfl⟩ := some; exact h z s o, fun h z s o => Nat.lt_of_lt_of_le h (least z s o)⟩
+
 namespace Decoder
 variable {W : Type} (D : Decoder W)
 
@@ -157,9 +163,12 @@ def Within (G : Graph) (n κ : Nat) : Prop := D.Every n fun s o => ∃ x, G.Best
 /-- `lightest`: every answer belongs to a correction of minimum weight. -/
 def Lightest (G : Graph) (n : Nat) : Prop := D.Within G n 0
 
-/-- `corrects(t)`: if at most `t` edges have happened, the program has an answer, and it is right. -/
-def Corrects (G : Graph) (t : Nat) : Prop :=
-  ∀ x : Choice, ((List.range G.length).filter x).length ≤ t → ∀ words, D.Answers (G.syndrome x) words (G.observables x)
+/-- `corrects T | P T`: if the edges that have happened satisfy `P`, the program has an answer, and it is right. -/
+def Right (G : Graph) (P : Choice → Prop) : Prop := ∀ x, P x → ∀ words, D.Answers (G.syndrome x) words (G.observables x)
+
+/-- `corrects(t)`, which is short for `corrects T | |T| ≤ t`: if at most `t` edges have happened, the program has an answer, and it is
+right. -/
+def Corrects (G : Graph) (t : Nat) : Prop := D.Right G fun x => G.count x ≤ t
 
 theorem Within.mono {D : Decoder W} {G : Graph} {n κ κ' : Nat} (h : D.Within G n κ) (le : κ ≤ κ') : D.Within G n κ' :=
   fun s hs words o a => (h s hs words o a).imp fun _ ⟨⟨e, b⟩, o⟩ => ⟨⟨e, fun y hy => Nat.le_trans (b y hy) (Nat.add_le_add_left le _)⟩, o⟩
@@ -186,10 +195,9 @@ theorem proved_iff {n : Nat} {good : Nat → Nat → Prop} : D.Total n ∧ D.Eve
       · exact absurd e (no t)
       · exact a ▸ e.unique e' ▸ q
 
-/-- **`corrects(t)` is true exactly if the rules prove it**, for the program that must not refuse. -/
-theorem corrects_iff {G : Graph} {t : Nat} : D.Corrects G t ↔
-    ∀ x : Choice, ((List.range G.length).filter x).length ≤ t → ∀ words,
-      Triple (· = D.start (G.syndrome x) words) D.program.sure fun e => e.var 15 = G.observables x := by
+/-- **`corrects T | P T` is true exactly if the rules prove it**, for the program that must not refuse. -/
+theorem right_iff {G : Graph} {P : Choice → Prop} : D.Right G P ↔
+    ∀ x, P x → ∀ words, Triple (· = D.start (G.syndrome x) words) D.program.sure fun e => e.var 15 = G.observables x := by
   constructor
   · intro h x few words
     exact ends_iff.1 fun _ e => e ▸ h x few words

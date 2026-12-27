@@ -29,23 +29,24 @@ def Cmd.list : Cmd → List Cmd
 
 def Cmd.plain (p : Cmd) : Cmd := .block p.list
 
-private theorem wlp_append {B : Board} {l l' : List Cmd} {Q : State → Prop} :
-    wlp B (.block (l ++ l')) Q = wlp B (.block l) (wlp B (.block l') Q) := by
+private theorem wlp_append {B : Board} {sure : Bool} {l l' : List Cmd} {Q : State → Prop} :
+    wlp B sure (.block (l ++ l')) Q = wlp B sure (.block l) (wlp B sure (.block l') Q) := by
   induction l with
   | nil => rfl
   | cons p l ih =>
     cases l with
     | nil => cases l' <;> rfl
-    | cons q l => exact congrArg (wlp B p) ih
+    | cons q l => exact congrArg (wlp B sure p) ih
 
 /-- This changes nothing: `Compiles` has the proof that each check with a mark succeeds. -/
-theorem wlp_plain {B : Board} {p : Cmd} {Q : State → Prop} : wlp B p.plain Q = wlp B p Q := by
+theorem wlp_plain {B : Board} {p : Cmd} {Q : State → Prop} : wlp B false p.plain Q = wlp B false p Q := by
   unfold Cmd.plain
   induction p generalizing Q with
   | seq p q hp hq => rw [Cmd.list, wlp_append, hq, hp]; rfl
   | ite c p q hp hq => funext σ; simp only [Cmd.list, Cmd.block, wlp, hp, hq]
   | loop c p hp => funext σ; simp only [Cmd.list, Cmd.block, wlp, hp]
   | each y z x near i p hp => funext σ; simp only [Cmd.list, Cmd.block, wlp, hp]
+  | known c => funext σ; simp [Cmd.list, Cmd.block, wlp]
   | _ => rfl
 
 namespace Meant
@@ -71,6 +72,10 @@ inductive Value where
   | big (sign x : String) (first last a : Value)
   /-- `∀ x ∈ l, a` -/
   | among (sign x : String) (l a : Value)
+  /-- `|a|`: how many edges are in a set, or numbers in a list -/
+  | size (a : Value)
+  /-- `weight(T)` -/
+  | weight (a : Value)
 deriving DecidableEq, Repr
 
 /-- Statements, one after the other. -/
@@ -99,11 +104,12 @@ structure Part where
   body : Steps
   answer : Value
 
-/-- A promise, such as `total` or `assume corrects(2)`. -/
+/-- A promise, such as `total` or `assume corrects(2)`.  For `corrects T | …` it has the name `T` and the condition. -/
 structure Promise where
   assumed : Bool
   name : String
   number : Option Value
+  set : Option String := none
 
 structure Decoder where
   name : String
@@ -149,6 +155,8 @@ def Value.text (l : Nat := 0) (last : Bool := true) : Value → String
     let start := if first = .number 0 then "" else s!"{first.text 6 false} ≤ "
     range sign s!"{start}{x} < {last'.text 6 false}" (a.text (inside sign))
   | .among sign x t a => range sign s!"{x} ∈ {t.text}" (a.text (inside sign))
+  | .size a => s!"|{a.text}|"
+  | .weight a => s!"weight({a.text})"
 where
   inside (sign : String) : Nat := if sign = "∀" ∨ sign = "∃" then 0 else 6
   range (sign over a : String) : String :=
@@ -196,11 +204,12 @@ where of (ghost : Bool) : String := if ghost then "ghost " else ""
 def whole (body : Steps) (answer : Value) : String := block (body.texts ++ [s!"return {answer.text}"])
 
 def Promise.text (p : Promise) : String :=
-  (if p.assumed then "assume " else "") ++ match p.name, p.number with
-    | "steps", some n => s!"steps ≤ {n.text}"
-    | "within", some n => s!"within {n.text}"
-    | "corrects", some n => s!"corrects({n.text})"
-    | s, _ => s
+  (if p.assumed then "assume " else "") ++ match p.name, p.number, p.set with
+    | "steps", some n, _ => s!"steps ≤ {n.text}"
+    | "within", some n, _ => s!"within {n.text}"
+    | "corrects", some n, none => s!"corrects({n.text})"
+    | "corrects", some n, some t => s!"corrects {t} | {n.text}"
+    | s, _, _ => s
 
 def Part.text (p : Part) : String := s!"def {p.name}({", ".intercalate p.parameters}) ≔ {whole p.body p.answer}"
 
@@ -321,7 +330,7 @@ def property (what : String) : Option Size := match what with
   | "edges" => some .edges | "detectors" => some .detectors | "observables" => some .observables
   | _ => none
 
-/-- What a value means.  `old`, `∀` and the others are only for formulas, which are for the proof. -/
+/-- What a value means.  `old`, `∀` and the others are only for formulas, which are for the proof and for `corrects`. -/
 def Value.got (names : Names) : Value → M Got
   | .number n => return { exp := .num n, truth := n < 2, size := some (.num n) }
   | .name x => do
@@ -352,12 +361,12 @@ def Value.got (names : Names) : Value → M Got
   | .binary sign a b => do
     let a ← a.got names
     joined sign a (← b.got names)
-  | .old _ | .big .. | .among .. => failure
+  | .old _ | .big .. | .among .. | .size _ | .weight _ => failure
 
 /-- How many names a formula binds.  Each of them has a number. -/
 def Value.binds : Value → Nat
   | .number _ | .name _ | .field .. => 0
-  | .item _ a | .entry _ _ a | .power a _ | .no a | .old a => a.binds
+  | .item _ a | .entry _ _ a | .power a _ | .no a | .old a | .size a | .weight a => a.binds
   | .binary _ a b => a.binds + b.binds
   | .big _ _ a b c => a.binds + b.binds + c.binds + 1
   | .among _ _ a b => a.binds + b.binds + 1
@@ -491,6 +500,44 @@ def Part.got (parts : Parts) (p : Part) (given : List (Meaning ⊕ Got)) : M (Li
   let (body, all) ← p.body.got parts names
   let answer ← p.answer.got all
   return (first ++ body, answer)
+
+/-! ## The condition after `corrects T |` -/
+
+section
+variable (B : Board) (g t : String) (x : Choice)
+
+/-- A number about the graph `g` and about the set `x` of edges, which has the name `t`. -/
+def Value.number? (names : List (String × Nat)) : Value → Option Nat
+  | .number n => some n
+  | .name i => names.lookup i
+  | .field g' what => if g' = g then (property what).map (·.val B) else none
+  | .entry g' what i => if g' = g ∧ what = "weight" then (i.number? names).map B.weight else none
+  | .size (.name t') => if t' = t then some (B.graph.count x) else none
+  | .size (.entry g' what i) => if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length else none
+  | .weight (.name t') => if t' = t then some (B.graph.weight x) else none
+  | .power a n => (a.number? names).map (· ^ n)
+  | .binary "+" a b => return (← a.number? names) + (← b.number? names)
+  | .binary "·" a b => return (← a.number? names) * (← b.number? names)
+  | _ => none
+
+/-- What a condition says.  A part to which this gives no meaning is no condition, so that the promise says more then, and not less. -/
+def Value.holds (names : List (String × Nat)) : Value → Prop
+  | .binary "∧" a b => a.holds names ∧ b.holds names
+  | .binary "<" a (.field g' "distance") => if g' = g then ∀ n, a.number? B g t x names = some n → B.graph.BelowDistance n else True
+  | .binary "<" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m < n
+  | .binary "≤" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m ≤ n
+  | .binary "=" a b => ∀ m n, a.number? B g t x names = some m → b.number? B g t x names = some n → m = n
+  | .big "∀" i first last a => ∀ m n, first.number? B g t x names = some m → last.number? B g t x names = some n →
+      ∀ k, m ≤ k → k < n → a.holds ((i, k) :: names)
+  | _ => True
+
+end
+
+/-- The sets of edges that a decoder corrects if it keeps its promise number `k`, counted from 0, which is `corrects T | …`.  For any other
+promise these are all sets. -/
+def Decoder.corrected (d : Decoder) (k : Nat) (B : Board) (x : Choice) : Prop := match d.promises[k]? with
+  | some ⟨false, "corrects", some c, some t⟩ => c.holds B d.graph t x []
+  | _ => True
 
 /-- The program that the text means, and its arrays.  The first one is the syndrome, and the answer is the variable 0. -/
 def Decoder.named (d : Decoder) : Option (Cmd × List (Bool × Size)) :=

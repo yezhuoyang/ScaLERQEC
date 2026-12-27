@@ -131,6 +131,12 @@ def test_fewer_failures():
     assert ours < 1.15 * failures(circuit, "bposd")
 
 
+def test_the_distance_is_that_of_a_shot():
+    """Because it is a sum of weights."""
+    review = Decoder(erasures(0.02, 0.03), WITH).review
+    assert "every shot has weights of its own here, and so a g.distance of its own" in review
+
+
 @pytest.mark.parametrize("heralds", [None, [], lambda at: False])
 def test_no_heralds(heralds):
     model = surface(3, 2, 0.01).detector_error_model(**SPLIT)

@@ -464,53 +464,6 @@ def test_every_method_says_how_many_shots_had_no_answer(tmp_path, capsys):
     assert result.ler == 1 and "for 1,000 of the 1,000 shots" in str(result)
 
 
-def _less_than_half(g: Graph) -> int:
-    """Whether union-find corrects all sets of edges with less than half the weight of the lightest
-    logical error, and how many of them there are.
-    """
-    n, m = g.detectors, len(g.edges)
-    fired = np.array([[d in e[0] for d in range(n)] for e in g.edges], dtype=int)
-    sets = (np.arange(1 << m)[:, None] >> np.arange(m)) & 1
-    syndromes, flips = sets @ fired % 2, sets @ [e[1] for e in g.edges] % 2
-    weights = sets @ [e[2] for e in g.edges]
-    few = 2 * weights < weights[(flips == 1) & ~syndromes.any(axis=1)].min()
-    det = np.packbits(syndromes[few].astype(np.uint8), axis=1, bitorder="little")
-    predicted, silent = decoder_language.WrittenProgram(union_find(), g).attempt(det)
-    assert not silent.any()
-    assert (predicted[:, 0] == flips[few]).all()
-    return int(few.sum())
-
-
-def test_union_find_corrects_less_than_half_the_distance():
-    """In a chain of seven edges that are equally likely it corrects three errors, whatever the order
-    of the edges is. If an edge joined clusters as soon as it is full, one error would be too many
-    for the first order.
-    """
-    chain = [(0,), (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5,)]
-    bad = [(2, 3), (1, 2), (4, 5), (0, 1), (5,), (0,), (3, 4)]
-    for seed in range(12):
-        order = random.Random(seed).sample(chain, 7) if seed else bad
-        for weight in (1, 16, 1001):
-            g = Graph(6, 1, [(ends, int(ends == (0,)), weight) for ends in order])
-            assert _less_than_half(g) == 1 + 7 + 21 + 35
-
-
-@pytest.mark.parametrize("top", [2, 40, 100_000])
-def test_union_find_corrects_less_than_half_the_weight(top):
-    """The same with weights, in two rows of edges with rungs between them."""
-    r, sets = random.Random(top), 0
-    for _ in range(40):
-        rows = [
-            [(4 * i,), (4 * i, 4 * i + 1), (4 * i + 1, 4 * i + 2), (4 * i + 2,)] for i in (0, 1)
-        ]
-        rungs = [(j, 4 + j) for j in range(3) if r.random() < 0.7]
-        ends = r.sample(rows[0] + rows[1] + rungs, 8 + len(rungs))
-        sets += _less_than_half(
-            Graph(7, 1, [(e, int(e in ((0,), (4,))), r.randint(1, top)) for e in ends])
-        )
-    assert sets > 500
-
-
 def test_other_processes_can_have_it():
     model = surface(3, 1).detector_error_model(decompose_errors=True)
     built = pickle.loads(pickle.dumps(union_find()(model)))
