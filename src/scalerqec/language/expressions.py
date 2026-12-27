@@ -153,14 +153,20 @@ def _in(part: Expression, level: int) -> str:
 
 @dataclass(frozen=True)
 class Type(Node):
-    """``𝒬``, ``𝔹``, ``ℕ``, ``ℝ`` or a code, such as ``Surface(3)``; `size` is n in ``𝒬^n``."""
+    """``𝒬``, ``𝔹``, ``ℕ``, ``ℝ`` or a code, such as ``Surface(3)``; `size` is n in ``𝒬^n``.
+
+    `signs` says what the values of the checks of a block are: s in ``Surface(3)[s]``, ``?`` if they are not known, or ""
+    if all of them are 1.
+    """
 
     name: str
     size: Expression | None = None
     arguments: tuple[Expression, ...] = ()
+    signs: str = ""
 
     def __str__(self) -> str:
         given = f"({', '.join(map(str, self.arguments))})" if self.arguments else ""
+        given += f"[{self.signs}]" * bool(self.signs)
         return self.name + given + (f"^{_in(self.size, 9)}" if self.size else "")
 
 
@@ -218,7 +224,7 @@ class Expressions(Reader):
         return Typed(tuple(names), self.type(), place=place)
 
     def type(self) -> Type:
-        """``𝒬^n`` or ``Surface(3)``."""
+        """``𝒬^n``, ``Surface(3)`` or ``Surface(3)[s]``."""
         place = self.now.place
         kind = "type" if self.now.kind == "type" else "word"
         name = self.kind(kind, "a type: 𝒬, 𝔹, ℕ or the name of a code")
@@ -226,8 +232,12 @@ class Expressions(Reader):
         if self.take("("):
             arguments = self.many(self.expression)
             self.need(")", "after the numbers of the code")
+        signs = ""
+        if kind == "word" and self.take("["):
+            signs = "?" if self.take("?") else self.kind("word", "the bits of the checks, or ?")
+            self.need("]", "after the bits of the checks")
         size = self.expression(9) if self.take("^") else None
-        return Type(name, size, arguments, place=place)
+        return Type(name, size, arguments, signs, place=place)
 
     def range(self) -> Range:
         """``i ∈ {0..n − 1} with i % 2 = 0``."""

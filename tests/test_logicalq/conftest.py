@@ -8,7 +8,7 @@ from scalerqec.logicalq._lean import RULES, Proved
 @pytest.fixture
 def without_lean(monkeypatch, tmp_path):
     """No Lean, and no records."""
-    (tmp_path / "none.json").write_text('{"proved": []}')
+    (tmp_path / "none.json").write_text('{"proved": {}}')
     monkeypatch.setattr(Proved, "library", replace(RULES, records=tmp_path / "none.json"))
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))

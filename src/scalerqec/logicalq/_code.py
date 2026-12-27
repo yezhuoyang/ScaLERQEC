@@ -107,6 +107,14 @@ def family(texts: Sequence[str]) -> str:
     return line if len(line) <= WIDE else f"⟨{f',{chr(10)} '.join(texts)}⟩"
 
 
+@dataclass(frozen=True)
+class Signed:
+    """Blocks of a code whose checks are not all 1, see `Code.__getitem__`."""
+
+    code: Code
+    signs: str
+
+
 class Code(Numbered):
     """A stabilizer code. Print it, or one of its parts: ``.spec``, ``.program``, ``.proof``.
 
@@ -187,6 +195,14 @@ class Code(Numbered):
         """The type of a block, such as ``Surface(3)``."""
         values = [Number(self.numbers[n]) for t in self.parameters for n in t.names]
         return Type(self.title, None, tuple(values))
+
+    def __getitem__(self, signs: Any) -> Signed:
+        """The type of a block whose check i has the value ``(−1)^s[i]``: ``Surface(3)[s]`` for a program that is built.
+        If the checks can have every value, it is ``Surface(3)["?"]``.
+        """
+        if isinstance(signs, (int, slice)):
+            raise TypeError(f"{self.name}[…] takes the bits of the checks, or '?'")
+        return Signed(self, str(signs))
 
     @cached_property
     def sheet(self) -> Sheet:

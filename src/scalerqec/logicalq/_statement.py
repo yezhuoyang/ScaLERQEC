@@ -221,17 +221,33 @@ def _ports(names: Mapping[str, Value], codes: Sequence[Sheet]) -> str:
         if isinstance(value, Block):
             (k,) = [k for k, c in enumerate(codes, 1) if c is value.code]
             parts += f", code := some code{k}"
+        if isinstance(value, Block) and value.signs:
+            bits = f".bits {[*_registers(names)].index(value.signs)}" if value.bits else ".any"
+            parts += f", signs := {bits}"
         out.append(f"{{ name := {quoted(name)}, {parts} }}")
     return ",\n    ".join(out)
 
 
-def _named(names: Mapping[str, Value], got: Mapping[str, Sequence[object]]) -> str:
-    """The same as people get it with the circuit."""
+def signs(made: Meaning) -> list[str]:
+    """What the types say about checks that have a sign: ``(−1)^s[i]·S[i](q)`` for all of them."""
+    names = [*_registers(made.outputs)]
+    return [
+        f"(.mul (.sign (.is (.part {names.index(b.signs)} {i}))) (.check {i} {p}))"
+        for p, b in enumerate(_registers(made.outputs).values())
+        if isinstance(b, Block)
+        for i in range(len(b.bits))
+    ]
+
+
+def named(names: Mapping[str, Value], got: Mapping[str, Sequence[object]]) -> list[str]:
+    """The same as people get it with the circuit: ``q : Five[s] = 0, 1, 2, 3, 4``."""
     rows = []
     for name, value in _registers(names).items():
-        kind = f" : {value.code.name}" if isinstance(value, Block) else ""
-        rows.append(quoted(f"{name}{kind} = {', '.join(map(str, got[name]))}"))
-    return f"[{', '.join(rows)}]"
+        kind = ""
+        if isinstance(value, Block):
+            kind = f" : {value.code.name}" + f"[{value.signs}]" * bool(value.signs)
+        rows.append(f"{name}{kind} = {', '.join(map(str, got[name]))}")
+    return rows
 
 
 def words(row: Iterable[Word], n: int) -> str:
@@ -328,14 +344,16 @@ def statement(made: Meaning, flows: Sequence[Flow], every: bool = False) -> list
     for k, (before, after) in enumerate(rows, 1):
         first, last = trees[0].term(before), trees[1].term(after)
         out.append(f"def line{k} : Term × Term := ({first}, {last})")
+    sides_ = (made.inputs, got.inputs), (made.outputs, {**got.qubits, **got.bits})
+    ins, outs = (f"[{', '.join(map(quoted, named(*side)))}]" for side in sides_)
     lines = ", ".join(f"line{k}" for k in range(1, len(rows) + 1))
-    named = ", ".join(f"({i}, {quoted(name)})" for i, name in results.items())
+    every_name = ", ".join(f"({i}, {quoted(name)})" for i, name in results.items())
     some = "(program 0)" if every else "program"
     out += [
         f"def spec : List (Term × Term) := [{lines}]",
         "",
         "-- Lean prints them. These are the names that people get, and the specification that they read.",
-        f"#guard {some}.names [{named}] {_named(made.inputs, got.inputs)} {_named(made.outputs, {**got.qubits, **got.bits})}",
+        f"#guard {some}.names [{every_name}] {ins} {outs}",
         f"#guard {some}.says spec = {column(quoted(str(Flow(*row))) for row in rows)}",
     ]
     return out

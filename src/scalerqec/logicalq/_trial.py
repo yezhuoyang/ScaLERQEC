@@ -19,7 +19,7 @@ import stim
 
 from ..language.checked import Unproved
 from ..language.shown import Shown, listed, with_comment
-from ._algebra import TRUE, Assertion, Group, Is, Word, plain
+from ._algebra import FALSE, TRUE, Assertion, Group, Is, Word, plain
 from ._meaning import (
     Block,
     Command,
@@ -34,6 +34,7 @@ from ._meaning import (
     Value,
     commands,
     placed,
+    signed,
 )
 from ._proof import Derivation, Tree, derive
 
@@ -112,6 +113,17 @@ def checks(side: Mapping[str, Value]) -> list[Word]:
     """All checks of the blocks on one side, also those that are products of others."""
     blocks = [v for v in side.values() if isinstance(v, Block)]
     return [placed(p, block) for block in blocks for p in block.code.checks]
+
+
+def promised(side: Mapping[str, Value]) -> list[tuple[Word, Assertion]]:
+    """The checks whose values the types tell, such as ``(−1)^s[0]·S[0](q)`` for ``q : Five[s]``. Also products of others."""
+    found: list[tuple[Word, Assertion]] = []
+    for v in side.values():
+        if isinstance(v, Block) and v.known:
+            signs = v.bits or [FALSE] * len(v.code.checks)
+            words = [placed(p, v) for p in v.code.checks]
+            found += [(p, signed(p, sign)) for p, sign in zip(words, signs, strict=True)]
+    return found
 
 
 def _logical(side: Mapping[str, Value]) -> list[tuple[Word, Word]]:
@@ -214,8 +226,8 @@ class Trial(Shown):
         if why := of.found._open:
             raise Unproved(of.name, why)
         made = of.found.cases[0]
-        found = {p: trees[0] for (_, p), trees in zip(made.wanted, of.found.checks)}
-        ends = [found.get(p) or derive(made, Word(), Is(p)) for p in checks(made.outputs)]
+        found = {c.word: trees[0] for c, trees in zip(made.wanted, of.found.checks)}
+        ends = [found.get(p) or derive(made, Word(), b) for p, b in promised(made.outputs)]
         trees = [d[0] for d in of.found.derivations]
         return trial(made, of.flows, trees, ends, noise, self.repeat, self.observables)
 
@@ -240,7 +252,7 @@ def trial(
         made: The program.
         flows: The lines of its specification.
         trees: The derivation of each line.
-        ends: The derivation of 1 ↦ S for every check S of the blocks that come out.
+        ends: The derivation of every check in `promised`.
         noise: What has `apply`, or None.
         repeat: How often the program runs, one after the other.
         observables: Which lines about logical operators count: those about X̄ or Z̄, or their numbers among these
@@ -252,7 +264,13 @@ def trial(
     lines = [(a, b, p) for (a, b), p in zip(flows, used) if isinstance(b, Is)]
     if len(lines) < len(flows):
         raise ValueError("the sign of a line depends on more than a sum of results")
-    n, before, after = len(made.qubits), checks(made.inputs), checks(made.outputs)
+    after, signs = list[Word](), list[int]()
+    for p, b in promised(made.outputs):
+        if not isinstance(b, Is):
+            raise ValueError("the sign of a check depends on more than a sum of results")
+        after.append(p)
+        signs.append(b.sign)
+    n, before = len(made.qubits), checks(made.inputs)
     known = Known(n, dict.fromkeys(before, NONE))
     logical = [line for line in lines if line[0] not in known]
     if isinstance(observables, str):
@@ -260,8 +278,11 @@ def trial(
     elif observables is not None:
         logical = [logical[i] for i in observables]
     certain = [line for line in lines if line[0] in known]
-    if repeat > 1 and (before != after or any(b.word not in (a, -a) for a, b, _ in logical)):
-        raise ValueError("only a program that gives back what it gets can run more than once")
+    fits = before == after and {*promised(made.inputs)} <= {*promised(made.outputs)}
+    if repeat > 1 and not (fits and all(b.word in (a, -a) for a, b, _ in logical)):
+        raise ValueError(
+            "only a program that gives back what it gets can run more than once: also checks with the values it needs"
+        )
 
     # Every logical qubit has a reference qubit with the same number after all others.
     def partner(p: Word) -> Word:
@@ -290,13 +311,15 @@ def trial(
                 later[b.word] = value ^ known.of(a * p)
                 continue
             w.mark("DETECTOR", value ^ known.of(a * p), (number, 0))
-            number, measured[plain(a * p)] = number + 1, value
+            number += 1
+            if (a * p).qubits:
+                measured[plain(a * p)] = value
         sums = [s ^ _told(results, b.sign) ^ known.of(p) for s, (_, b, p) in zip(sums, logical)]
         known = Known(
             n,
             {
-                c: measured[plain(p)] if plain(p) in measured else known.of(p)
-                for c, p in zip(after, used[len(flows) :])
+                c: _told(results, sign) ^ measured.get(plain(p), known.of(p))
+                for c, sign, p in zip(after, signs, used[len(flows) :])
             },
         )
         w.circuit.append("SHIFT_COORDS", [], (0, 1))

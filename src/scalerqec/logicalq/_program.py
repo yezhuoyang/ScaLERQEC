@@ -19,14 +19,14 @@ from ..language.source import NOWHERE, LanguageError, here
 from . import _by_hand as by_hand
 from . import _proof as proof_
 from . import _proof_text as proof_text
-from ._algebra import FALSE, Assertion, Is, Word, branch
+from ._algebra import FALSE, Assertion, Is, Word
 from ._built import Builder, used
 from ._check import Goal, Refused, check
 from ._code import Code
 from ._compiled import Compiled, compiled
 from ._course import Counterexample, search
 from ._lean import Proved
-from ._meaning import Meaning, choices, meaning, pauli, recursion, settled
+from ._meaning import Meaning, choices, meaning, pauli, recursion, settled, signed
 from ._noise import Noise
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
@@ -198,7 +198,7 @@ class Program(Builder, Numbered):
                     raise LanguageError(
                         f"{text} is not an observable: its square is −1", flow.place
                     )
-            found.append((before, branch(sign, Is(-after), Is(after))))
+            found.append((before, signed(after, sign)))
         return tuple(found)
 
     @property
@@ -364,7 +364,7 @@ class Proof(Proved):
     @property
     def _wanted(self) -> list[tuple[Word, Assertion]]:
         """The lines of the specification, and then ``1 ↦ S[i](b)`` for the blocks of codes that are returned."""
-        return [*self.of.flows, *((Word(), Is(p)) for _, p in self.of.cases[0].wanted)]
+        return [*self.of.flows, *((Word(), c.after) for c in self.of.cases[0].wanted)]
 
     def _every(self, cases: tuple[Meaning, ...]) -> list[tuple[proof_.Tree, ...]]:
         """The derivations that are found here, with the lines of `cases`."""
@@ -457,8 +457,8 @@ class Proof(Proved):
                 names = str(flows[number].before), str(flows[number].after)
                 found = search(made, *own.flows[number], names)
             else:
-                name, p = made.wanted[number - len(flows)]
-                found = search(made, Word(), Is(p), ("1", name))
+                c = made.wanted[number - len(flows)]
+                found = search(made, Word(), c.after, ("1", c.name))
             if isinstance(found, Counterexample):
                 if n < 0:
                     return found
@@ -492,7 +492,7 @@ class Proof(Proved):
             )
         if self.wrong:
             number, d = self.wrong
-            name = "".join(name for name, _ in made.wanted[number - len(self.derivations) :][:1])
+            name = "".join(c.name for c in made.wanted[number - len(self.derivations) :][:1])
             what = (
                 d.wrong
                 if number < len(self.derivations)
@@ -567,7 +567,7 @@ class Proof(Proved):
         sides = [(str(f.before), str(f.after)) for f in of.instances]
         if not self._open and not self.again:
             return tuple(proved(of.name, cases, sides, "".join(of.missing), *self._checked))
-        names = [f"{a} ↦ {b}" for a, b in sides] + [f"1 ↦ {name}" for name, _ in cases[0].wanted]
+        names = [f"{a} ↦ {b}" for a, b in sides] + [f"1 ↦ {c.name}" for c in cases[0].wanted]
         over = "".join(of.missing)
         titles = (
             [f"for {over} = 0:", f"for {over} + 1, if it is right for {over}:"] if over else [""]

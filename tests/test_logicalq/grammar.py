@@ -157,9 +157,17 @@ class Build(lark.Transformer):
     def type(self, parts):
         name, *more = parts
         arguments = more.pop(0) if more and isinstance(more[0], tuple) else ()
+        signs = (
+            more.pop(0)
+            if more and isinstance(more[0], str) and not isinstance(more[0], lark.Token)
+            else ""
+        )
         size = more[0] if more else None
         size = number(size) if isinstance(size, lark.Token) else size
-        return s.Type(sign(name), size, arguments)
+        return s.Type(sign(name), size, arguments, signs)
+
+    def signs(self, parts):
+        return str(parts[0]) if parts else "?"
 
     def typed(self, parts):
         *names, type_ = parts

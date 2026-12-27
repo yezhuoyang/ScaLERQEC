@@ -167,15 +167,25 @@ def Promise.text (n k : ℕ) : Promise → String
   | degree w => s!"degree ≤ {w}"
   | css => "CSS"
 
-/-- What a name is: `b = 1` is the qubit 1, `c : Five = 2, 3, 4, 5, 6` is a block, and `x = m0 ^ m1` is a bit. -/
-def Port.text (names : List (ℕ × String)) (p : Port n) : String :=
+/-- What a name is: `b = 1` is the qubit 1, `c : Five = 2, 3, 4, 5, 6` is a block, and `x = m0 ^ m1` is a bit.  In `c : Five[s] = …`, `s` is
+one of the names in `ports`.  (This and `Port.fits` are new.) -/
+def Port.text (ports : List (Port n)) (names : List (ℕ × String)) (p : Port n) : String :=
   let bits := p.bits.map fun e => (e.text (fun i => (names.lookup i).getD "?") 0).1
-  let kind := (p.code.map (" : " ++ ·.name)).getD ""
+  let kind := match p.code, p.signs with
+    | none, _ => ""
+    | some c, .one => s!" : {c.name}"
+    | some c, .any => s!" : {c.name}[?]"
+    | some c, .bits s => s!" : {c.name}[{(port ports s).name}]"
   s!"{p.name}{kind} = {", ".intercalate (p.qubits.map (s!"{·}") ++ bits)}"
+/-- `c : Five[s]` needs one bit in `s` for each check. -/
+def Port.fits (ports : List (Port n)) (p : Port n) : Bool := match p.code, p.signs with
+  | some c, .bits s => (port ports s).bits.length = c.S.length
+  | _, _ => true
 
 /-- **What the names of the circuit are.**  No qubit goes in or comes out twice. -/
 def Program.names (p : Program n) (names : List (ℕ × String)) (inputs outputs : List String) : Bool :=
-  p.inputs.map (·.text names) = inputs ∧ p.outputs.map (·.text names) = outputs ∧
+  p.inputs.map (·.text p.inputs names) = inputs ∧ p.outputs.map (·.text p.outputs names) = outputs ∧
+    p.inputs.all (·.fits p.inputs) ∧ p.outputs.all (·.fits p.outputs) ∧
     (p.inputs.flatMap (·.qubits)).Nodup ∧ (p.outputs.flatMap (·.qubits)).Nodup
 
 /-! ## Examples -/
@@ -198,6 +208,14 @@ def example3 : Program 3 where
   inputs := [{ name := "p", qubits := [0, 1, 2] }]
   outputs := [{ name := "q", qubits := [2, 0] }, { name := "s", bits := [.sum 4, .xor (.sum 24) (.not (.sum 4))] }, { name := "r", qubits := [1] }]
 #guard example3.names [(2, "a"), (3, "b"), (4, "c")] ["p = 0, 1, 2"] ["q = 2, 0", "s = a, b ^ c ^ !a", "r = 1"]
+/-- Blocks: their checks are 1, or `(−1)^s[i]`, or not known.  `s` needs one bit for each check. -/
+def pair : Rows := { name := "Pair", k := 2, S := [⟨0, 0, 3⟩], X := [⟨0, 3, 0⟩], Z := [⟨0, 0, 1⟩] }
+def example4 (bits : List Cond) : Program 6 where
+  circuit := .meas ⟨0, 0, 3⟩
+  inputs := [{ name := "a", qubits := [0, 1], code := some pair, signs := .any }, { name := "b", qubits := [2, 3], code := some pair }]
+  outputs := [{ name := "a", qubits := [0, 1], code := some pair, signs := .bits 1 }, { name := "s", bits }]
+#guard (example4 [.sum 1]).names [(0, "m")] ["a : Pair[?] = 0, 1", "b : Pair = 2, 3"] ["a : Pair[s] = 0, 1", "s = m"]
+#guard !(example4 []).names [(0, "m")] ["a : Pair[?] = 0, 1", "b : Pair = 2, 3"] ["a : Pair[s] = 0, 1", "s = "]
 #guard example3.says [
   (.neg (.on [.X, .I, .Z] [.all 0]), .mul (.mul (.sign (.is (.part 1 0))) (.on [.X, .Y] [.part 0 1, .all 2])) (.neg (.on [.Z] [.part 0 0]))),
   (.one, .mul (.sign (.and (.and (.is (.part 1 0)) (.xor (.is (.part 1 1)) (.const true))) (.not (.eq (.is (.part 1 0)) (.const false)))))

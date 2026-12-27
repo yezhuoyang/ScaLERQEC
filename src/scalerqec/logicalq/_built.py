@@ -316,6 +316,9 @@ class Builder:
             return Type("𝒬", None if of is None else Number(of)), of or 1
         if isinstance(of, str):
             return read(of, "type", "the type"), None
+        if signs := getattr(of, "signs", ""):
+            self._use(of.code)
+            return read(f"{of.code.type}[{signs}]", "type", "the type"), of.code.sheet.n
         if not is_code(of):
             raise TypeError(
                 f"{of!r} is no type: give a number of qubits, a code, or a text such as '𝔹'"
@@ -337,7 +340,8 @@ class Builder:
 
         Args:
             name: Its name.
-            kind: The number of its qubits, if it is a register. A code such as ``Surface(3)`` for a block. Or a type as text, such as ``"𝔹"``.
+            kind: The number of its qubits, if it is a register. A code such as ``Surface(3)`` for a block whose checks are 1, or
+                ``Surface(3)["?"]`` if they can have every value. Or a type as text, such as ``"𝔹"``.
         """
         self._new(name)
         kind, size = self._type(kind)
@@ -350,7 +354,8 @@ class Builder:
         """What the program returns. This is the last step.
 
         Args:
-            values: Its values. Write ``(a, Steane)`` if the qubits ``a`` are a block of a code at the end, and were none before.
+            values: Its values. Write ``(a, Steane)`` if the qubits ``a`` are a block of a code at the end, and were none before, and
+                ``(a, Steane[s])`` if check i of this block has the value ``(−1)^s[i]``.
         """
         place, names, kinds = here(), list[Name](), list[Type | None]()
         for value in values:

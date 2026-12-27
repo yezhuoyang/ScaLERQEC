@@ -31,6 +31,8 @@ def changes(v, path=""):
         yield from ((path, w) for w in sorted({v + 1, v ^ 1, v ^ 2, max(0, v - 1)} - {v}))
     elif v is None:
         yield path, 0
+    elif path.endswith(".signs") and v in ("", "any"):
+        yield path, "any" if v == "" else ""
     elif isinstance(v, str) and v:
         kind = next((k for k in KINDS if v in k), (v[:-1] + chr(ord(v[-1]) ^ 1), v + v[-1]))
         yield from ((path, w) for w in kind if w != v)
@@ -60,9 +62,9 @@ def changes(v, path=""):
 
 
 def harmless(path):
-    """Comments, and theorems or names in another order."""
+    """Comments, theorems or names in another order, and a sign that says nothing: m, where m is 0."""
     return (
-        path.endswith((".note", ".title", ".says", ".about", ".results[0] order"))
-        or ".theorems[" in path
-        and path.endswith("order")
+        path.endswith((".note", ".title", ".says", ".about", ".middle.no.sign"))
+        or path.endswith("order")
+        and any(part in path for part in (".theorems[", ".results["))
     )

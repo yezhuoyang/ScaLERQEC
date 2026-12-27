@@ -97,9 +97,10 @@ def together(
 
     Nothing is known here about shots that are discarded. If a line needs this, it has to have a derivation of its own.
     """
-    if not all(isinstance(row, Line) or _discards(row) for row in made.rows):
-        return None
     body = [c for row in made.rows for c in (row.commands if isinstance(row, Line) else ())]
+    easy = all(isinstance(c, (Gate, Pauli, Prepare, Measure)) for c in body)
+    if not easy or not all(isinstance(row, Line) or _discards(row) for row in made.rows):
+        return None
     found, end, tools = [], size(body), Tools(made.words)
     for wanted, last in lines:
         first = backwards(body, 0, last, tools)

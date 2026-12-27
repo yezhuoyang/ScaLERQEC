@@ -34,7 +34,7 @@ _CASE = re.compile(r"\s*for (.*):\s*$")
 _NEVER = re.compile(r"(.*) never happens\b")
 _LAST = re.compile(r"\s*∴")
 _FOUND_HERE = re.compile(
-    r"\s*(The checks of the result are 1|These results are certain|A derivation was found)"
+    r"\s*(The checks of the result |These results are certain|A derivation was found)"
 )
 _NUMBER = re.compile(r"^\s*\d+(\.\d+)*\s+(?=\{)")
 _RULE = re.compile(r"\s+by H-.*$")

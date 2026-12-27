@@ -858,24 +858,23 @@ theorem quick_right {x : Port n × Option ℕ} (h : fits x = true) (row : (c : R
   · obtain ⟨name, qubits, bits, _ | c⟩ := p
     · rfl
     · exact (Word.placed_moved (of_decide_eq_true h) _).symm
-/-- The same as `checks` -/
-def quick_checks (l : List (Port n × Option ℕ)) : List (Word n) := l.flatMap fun x => match x.1.code with
-  | some c => match x.2 with
+/-- The same as `unsigned` -/
+def quick_checks (l : List (Port n × Option ℕ)) : List (Word n) := l.flatMap fun x => match x.1.code, x.1.signs with
+  | some c, .one => match x.2 with
     | some a => c.S.map (·.moved a)
     | none => c.S.map (·.placed x.1.qubits)
-  | none => []
-theorem quick_checks_right : ∀ {l : List (Port n × Option ℕ)}, l.all fits = true → quick_checks l = checks (l.map (·.1))
+  | _, _ => []
+theorem quick_checks_right : ∀ {l : List (Port n × Option ℕ)}, l.all fits = true → quick_checks l = unsigned (l.map (·.1))
   | [], _ => rfl
   | x :: l, h => by
     have h := Bool.and_eq_true_iff.1 h
     have ih := quick_checks_right h.2
-    simp only [quick_checks, checks, List.flatMap_cons, List.map_cons] at ih ⊢
+    simp only [quick_checks, unsigned, List.flatMap_cons, List.map_cons] at ih ⊢
     rw [ih]; congr 1
     obtain ⟨p, _ | a⟩ := x
     · rfl
-    · obtain ⟨name, qubits, bits, _ | c⟩ := p
-      · rfl
-      · exact List.map_congr_left fun w _ => (Word.placed_moved (of_decide_eq_true h.1) w).symm
+    · obtain ⟨name, qubits, bits, _ | c, _ | _ | s⟩ := p <;> first | rfl | skip
+      exact List.map_congr_left fun w _ => (Word.placed_moved (of_decide_eq_true h.1) w).symm
 /-- The same as `Term.word` -/
 def quick_word (l : List (Port n × Option ℕ)) : Term → Word n
   | .xbar i p => quick (l.getD p ({ name := "" }, none)) Rows.X (i.getD 0)
@@ -1001,10 +1000,11 @@ theorem spans_right {j : ℕ} {W : List (Word n)} (hj : n < 2 ^ j) : ∀ {l : Li
 def flow (j : ℕ) (p : Program n) (i o : List (Port n × Option ℕ)) (S : List (Word n)) (f : Term × Term) (u : ℕ) : Option (Line n) :=
   (linear p.circuit.size (f.2.cond p.outputs)).map fun x =>
     ⟨times j S ((quick_word i f.1).sg ((f.1.cond p.inputs).at [])) u, (quick_word o f.2).sg x.1, x.2⟩
-/-- What has to be shown for a program: each check in `W` has the value 1 at the end, and then the lines of the specification.  `i` and `o` are what
-goes in and what comes out, with the first qubits of blocks.  Before the circuit, each operator may be multiplied with some checks `S`. -/
+/-- What has to be shown for a program: each check in `W` has the value 1 at the end, then the checks with a sign, and then the lines of the
+specification.  `i` and `o` are what goes in and what comes out, with the first qubits of blocks.  Before the circuit, each operator may be
+multiplied with some checks `S`. -/
 def goals (j : ℕ) (p : Program n) (i o : List (Port n × Option ℕ)) (S W : List (Word n)) (spec : List (Term × Term)) : List (ℕ → Option (Line n)) :=
-  W.map (fun s u => some ⟨times j S .one u, s, 0⟩) ++ spec.map (flow j p i o S)
+  W.map (fun s u => some ⟨times j S .one u, s, 0⟩) ++ ((signed p.outputs).map (Term.one, ·) ++ spec).map (flow j p i o S)
 def Line.same (x y : Line n) : Bool := x.before.same y.before && x.after.same y.after && Nat.beq x.results y.results
 /-- Are these the lines, with these checks before the circuit? -/
 def agree : List (ℕ → Option (Line n)) → List ℕ → List (Line n) → Bool
@@ -1044,9 +1044,12 @@ theorem program {p : Program n} {spec : List (Term × Term)} {S W : List (Word n
   have wanted := spans_right hj wanted
   rw [quick_checks_right fi, List.map_fst_zip li] at given
   rw [quick_checks_right fo, List.map_fst_zip lo] at wanted
-  refine Program.meets given wanted (fun s m => ?_) fun f m => ?_
-  · obtain ⟨v, y, m, e⟩ := have_ (fun u => some ⟨times j S .one u, s, 0⟩) (List.mem_append_left _ (List.mem_map.2 ⟨s, m, rfl⟩))
-    cases e; exact times_right hj (all _ m)
+  have each : ∀ f ∈ (signed p.outputs).map (Term.one, ·) ++ spec, On S p.circuit (p.before f) (p.after f) := fun f m => ?_
+  · refine Program.meets given wanted (fun s m => ?_) (fun s m => ?_) fun f m => each f (List.mem_append_right _ m)
+    · obtain ⟨v, y, m, e⟩ := have_ (fun u => some ⟨times j S .one u, s, 0⟩) (List.mem_append_left _ (List.mem_map.2 ⟨s, m, rfl⟩))
+      cases e; exact times_right hj (all _ m)
+    · have := each (.one, s) (List.mem_append_left _ (List.mem_map.2 ⟨s, m, rfl⟩))
+      rwa [Program.before_one] at this
   · obtain ⟨v, y, m, e⟩ := have_ (flow j p _ _ S f) (List.mem_append_right _ (List.mem_map.2 ⟨f, m, rfl⟩))
     obtain ⟨x, hx, hy⟩ := Option.map_eq_some_iff.1 (show (linear _ _).map _ = _ from e)
     have now := all y m

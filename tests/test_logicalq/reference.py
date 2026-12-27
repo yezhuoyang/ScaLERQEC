@@ -96,7 +96,7 @@ def holds(q, shots):
         row = value_ if isinstance(value_, Bits) else [value_]
         names |= {c.of: f"{name}[{i}]" for i, c in enumerate(row) if isinstance(c, Sum)}
     given = [p for _, p in made.given]
-    for before, after in [*q.flows, *((Word(), Is(p)) for _, p in made.wanted)]:
+    for before, after in [*q.flows, *((Word(), c.after) for c in made.wanted)]:
         if not isinstance(after, Is):
             continue  # a sign that is no sum
         read = [names[1 << i] for i in range(after.sign.bit_length()) if after.sign >> i & 1]

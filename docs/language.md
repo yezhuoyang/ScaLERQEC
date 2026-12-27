@@ -355,7 +355,7 @@ print(gross.proof)
 
 ## Programs between codes
 
-A block of a code is an input like a qubit. The program may use that all its checks are 1. For every block that it returns, it is proved that the checks are 1 again.
+A block of a code is an input like a qubit. The program may use that all its checks are 1. For every block that it returns, it is proved that the checks are 1 again. [Other types](#checks-that-are-not-1) say that the checks have other values.
 
 ```python
 turn = program("def Turn (a : Five) : (a : Five) ⊨ X̄(a) ↦ Ȳ(a), Z̄(a) ↦ X̄(a) ≔ C_XYZ(a)", Five=five)
@@ -429,6 +429,41 @@ IF !correct_s & correct_t {
 }
 ```
 
+### Checks that are not 1
+
+When the checks are measured, they become 1 or −1, and the results say which. The type of a block tells what is known about its checks:
+
+| Type | Checks of the block |
+|---|---|
+| `q : Bits` | all checks are 1 |
+| `q : Bits[s]` | check i is `(−1)^s[i]`. This is a type for results: the program returns `s : 𝔹^2`, too, with a bit for each check |
+| `q : Bits[?]` | nothing is said, they can have every value |
+
+```python
+rounds = program("""
+    code Bits ⊨ ⟦3, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
+
+    def Measure (q : Bits[?]) : (q : Bits[s], s : 𝔹^2)
+      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..1} ≔
+      s ← ⟨M(Z(q[0])·Z(q[1])), M(Z(q[1])·Z(q[2]))⟩ ; return q, s
+
+    def Memory : (s t : 𝔹^2, m : 𝔹^3)
+      ⊨ 1 ↦ (−1)^(s[i] ⊕ t[i]) | i ∈ {0..1}, 1 ↦ (−1)^(t[i] ⊕ m[i] ⊕ m[i + 1]) | i ∈ {0..1} ≔
+      for i ∈ {0..2} { q[i] ← |+⟩ } ; q, s ← Measure(q) ; q, t ← Measure(q) ;
+      m ← ⟨M(Z(q[i])) | i ∈ {0..2}⟩ ; return s, t, m
+""")
+print(rounds.review)
+```
+
+```text
+```
+
+The first results `s` are random here, because the three qubits begin in |+⟩. Without noise, the second round has the same results. The specification of `Memory` says this, and its proof uses the types of `Measure`.
+
+A program that takes `Bits[?]` takes every block of this code, and also qubits that were in no block. A program that takes `Bits` only takes a block whose checks are 1. For all other blocks there is an error that says what is known about them.
+
+### A program for every number
+
 A recursion over a number, `match n { 0 ⇒ … | n + 1 ⇒ … }`, has one proof for all numbers. So far this works for programs that call themselves in their last step, and that have no block of a code as input.
 
 ## A round of all checks
@@ -500,6 +535,8 @@ and for every course of events, with the results t and with K:
     B(t)·K·ψ = K·A·ψ         for every line A ↦ B
 ```
 
+A block such as `q : Bits[?]` is left out of both. For a block that comes out with the type `q : Bits[s]`, the checks are `(−1)^s[i]·S[i](q)`.
+
 So it is the same to measure `A` before, or `B(t)` afterwards. `B(t)` is the operator `B` for these results:
 
 | Text | Meaning |
@@ -563,7 +600,7 @@ A text in Lean stands behind this one and ends with `theorem proof : Goal := …
 ```python
 print(flip.prove("""
     by
-      refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) ?_
+      refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) (by nofun) ?_
       let lines : Derivation 2 :=
         H_init (.is (.X 0) 0) 1 <| H_meas (.is (.X 0) 0) (.X 0 * .Z 1) <| H_pauli (.is (.Z 1) 1) (.back 0) (.X 1) .done
       have right : On [] circuit (.X 0) (.is (.Z 1) 0) := .all (H_lines lines 0 (by decide +kernel) (by decide +kernel))
@@ -593,7 +630,7 @@ family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
 program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
 params  ::=  ("(" name … ":" type "," … ")")*
 results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
-type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"]) ["^" expr]
+type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"] ["[" (name | "?") "]"]) ["^" expr]
 flow    ::=  expr "↦" expr ["|" range "," …]
 step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr | family)
           |  expr                                               a gate H(a), a correction X(b)^m, or a program

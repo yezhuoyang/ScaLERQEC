@@ -312,10 +312,17 @@ class Check:
 
 
 @dataclass(frozen=True)
+class Signed:
+    """A check of a block such as ``q : Five[s]``: 1 ↦ this, which is ``(−1)^s[i]·S[i](q)``."""
+
+    after: Term
+
+
+@dataclass(frozen=True)
 class Flow:
     says: str
     name: str
-    ends: Line | Check
+    ends: Line | Check | Signed
     proof: Tree
 
 
@@ -407,11 +414,14 @@ Term: TypeAlias = (
 
 @dataclass(frozen=True)
 class Qubits:
-    """A name of the first line, with its qubits. `code` is the number of its code, or None."""
+    """A name of the first line, with its qubits. `code` is the number of its code, or None. `signs` says what the values of
+    the checks are: "" if they are 1, ``any`` if nothing is said, or the port of the bits.
+    """
 
     name: str
     qubits: tuple[int, ...]
     code: int | None
+    signs: int | str = ""
 
 
 @dataclass(frozen=True)
@@ -484,6 +494,7 @@ class ProgramProof(CircuitProof):
 
     theorems: tuple[Lines | Certain | Flow, ...]
     checks: tuple[str, ...]
+    signs: tuple[str, ...]
     flows: tuple[str, ...]
 
 
@@ -841,13 +852,18 @@ def _ports() -> Form:
         lambda t: int(t.rpartition("code")[2]) if t else None,
         lambda v: "" if v is None else f", code := some code{v}",
     )
+    signs = leaf(
+        "(?:, signs := [.](?:any|bits [0-9]+))?",
+        lambda t: "" if not t else "any" if t.endswith("any") else int(t.split()[-1]),
+        lambda v: "" if v == "" else f", signs := .{'any' if v == 'any' else f'bits {v}'}",
+    )
     return row(
         one_of(
             _parts(
                 {
                     Qubits: (
-                        "{ name := ‹name›, qubits := ‹qubits›‹code› }",
-                        {"name": quoted, "qubits": row(number), "code": code},
+                        "{ name := ‹name›, qubits := ‹qubits›‹code›‹signs› }",
+                        {"name": quoted, "qubits": row(number), "code": code, "signs": signs},
                     ),
                     Bits: (
                         "{ name := ‹name›, bits := ‹bits› }",
@@ -930,6 +946,7 @@ def wanted : List (Word #n) := ‹wanted›
 theorem meets : program.Meets spec :=
   Program.meets (S := given) (W := wanted) (products := ‹products›) (by decide +kernel) (by decide +kernel)
     (‹checks›)
+    (‹signs›)
     (‹flows›)
 
 #print axioms meets
@@ -981,8 +998,9 @@ def wanted : List (Word #n) := ‹wanted›
 
 /-- **The program meets its specification.** -/
 theorem meets (k : ℕ) : (program k).Meets spec :=
-  Program.meets (S := given) (W := wanted) (products := ‹products›) (List.nil_sublist _) (by decide +kernel : checks (program 0).outputs = _)
+  Program.meets (S := given) (W := wanted) (products := ‹products›) (List.nil_sublist _) (by decide +kernel : unsigned (program 0).outputs = _)
     (‹checks›)
+    (List.forall_mem_nil _)
     (‹flows›)
 
 #print axioms meets
@@ -1101,6 +1119,7 @@ def file(n: int) -> Form:
         _parts(
             {
                 Line: (sides, {"before": number, "after": number}),
+                Signed: (".one (program.after (.one, ‹after›))", {"after": operator}),
                 Check: (".one ‹after›", {"after": f.assertion}),
             }
         )
@@ -1134,6 +1153,7 @@ def file(n: int) -> Form:
         wanted=each,
         theorems=many(theorems, "", _LAST),
         checks=names,
+        signs=names,
         flows=names,
     )
 

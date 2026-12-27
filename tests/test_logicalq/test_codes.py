@@ -210,7 +210,7 @@ def test_a_gate_does_to_the_states_of_the_code_what_the_specification_says(name)
     circuit = stim.Circuit(str(Program(q.compile(unproved=True).program.lines)))
     circuit += stim.Circuit(f"I {n - 1}")
     k = circuit.to_tableau().to_unitary_matrix(endian="little")
-    for before, after in [*q.flows, *((Word(), _algebra.Is(p)) for _, p in made.wanted)]:
+    for before, after in [*q.flows, *((Word(), c.after) for c in made.wanted)]:
         left = matrix(after.word, n) @ k @ space
         assert np.allclose(left, k @ matrix(before, n) @ space, atol=1e-5)
 

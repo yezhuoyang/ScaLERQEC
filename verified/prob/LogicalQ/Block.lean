@@ -127,6 +127,64 @@ theorem Meets.free {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Asserti
   obtain ⟨b, e, k⟩ := h t K r
   exact ⟨b, e, congrArg (· ψ) k⟩
 
+/-! ### The checks of blocks
+
+Those that are 1 are only operators, and it is enough to prove some of them, if the others are products of these.  Those with a sign are like
+lines `1 ↦ (−1)^s[i]·S[i](q)` of the specification. -/
+
+section Checks
+variable (ports : List (Port n))
+/-- The checks that are 1 -/
+def unsigned : List (Word n) := ports.flatMap fun p => match p.code, p.signs with
+  | some c, .one => c.S.map (·.placed p.qubits)
+  | _, _ => []
+/-- The checks with a sign -/
+def signed : List Term := ports.zipIdx.flatMap fun (b, p) => match b.code, b.signs with
+  | some c, .bits s => (List.range c.S.length).map fun i => .mul (.sign (.is (.part s i))) (.check i p)
+  | _, _ => []
+
+theorem checks_iff (t : Record) (φ : State n) : (∀ s ∈ checks ports, s.op ports t φ = φ) ↔
+    (∀ s ∈ unsigned ports, s.pauli.op φ = φ) ∧ ∀ s ∈ signed ports, s.op ports t φ = φ := by
+  have at_ : ∀ b p, (b, p) ∈ ports.zipIdx → port ports p = b := fun b p h => by
+    rw [port, List.getD_eq_getElem?_getD, List.mem_zipIdx_iff_getElem?.1 h, Option.getD_some]
+  have plain : ∀ b p, (b, p) ∈ ports.zipIdx → ∀ c, b.code = some c → ∀ i (h : i < c.S.length),
+      Term.op ports t (.check i p) = (c.S[i].placed b.qubits).pauli.op := fun b p m c e i h => by
+    simp only [Term.op, at_ b p m, Port.word, e, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+  constructor
+  · intro h; constructor
+    · intro s m
+      obtain ⟨b, k, m⟩ := List.mem_flatMap.1 m
+      obtain ⟨p, q⟩ := List.mem_iff_getElem?.1 k
+      have q : (b, p) ∈ ports.zipIdx := List.mem_zipIdx_iff_getElem?.2 q
+      split at m
+      · rename_i c e f
+        obtain ⟨w, x, rfl⟩ := List.mem_map.1 m
+        obtain ⟨i, l, rfl⟩ := List.mem_iff_getElem.1 x
+        rw [← plain b p q c e i l]
+        exact h _ (List.mem_flatMap.2 ⟨(b, p), q, by simp only [e, f]; exact List.mem_map.2 ⟨i, List.mem_range.2 l, rfl⟩⟩)
+      · cases m
+    · intro s m
+      obtain ⟨⟨b, p⟩, k, m⟩ := List.mem_flatMap.1 m
+      refine h _ (List.mem_flatMap.2 ⟨(b, p), k, ?_⟩)
+      dsimp only at m ⊢
+      split at m
+      · rename_i c s' e f; simp only [e, f]; exact m
+      · cases m
+  · rintro ⟨h, k⟩ s m
+    obtain ⟨⟨b, p⟩, q, m⟩ := List.mem_flatMap.1 m
+    dsimp only at m
+    split at m
+    · rename_i c e f
+      obtain ⟨i, l, rfl⟩ := List.mem_map.1 m
+      have l := List.mem_range.1 l
+      rw [plain b p q c e i l]
+      refine h _ (List.mem_flatMap.2 ⟨b, List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 q), ?_⟩)
+      simp only [e, f]; exact List.mem_map.2 ⟨_, List.getElem_mem l, rfl⟩
+    · rename_i c s' e f
+      exact k _ (List.mem_flatMap.2 ⟨(b, p), q, by simp only [e, f]; exact m⟩)
+    · cases m
+end Checks
+
 namespace Program
 /-- A line of the specification as a flow: what is measured before, and what is measured afterwards. -/
 def before (p : Program n) (f : Term × Term) : Word n := (f.1.word p.inputs).sg ((f.1.cond p.inputs).at [])
@@ -134,26 +192,34 @@ def after (p : Program n) (f : Term × Term) : Assertion n :=
   let w := f.2.word p.outputs
   .branch p.circuit.size (f.2.cond p.outputs) (.is w.neg 0) (.is w 0)
 
-/-- **It is enough to prove the flows**: one for every check in `W`, and one for every line of the specification.  `S` are some checks of the
-inputs, and all checks of the outputs are products of those in `W`. -/
-theorem meets {p : Program n} {spec : List (Term × Term)} {S W : List (Word n)} {products : List ℕ} (given : S.Sublist (checks p.inputs))
-    (wanted : checks p.outputs = products.map (.span W)) (blocks : ∀ s ∈ W, On S p.circuit .one (.is s 0))
+theorem before_one (p : Program n) (t : Term) : p.before (.one, t) = .one := by
+  simp [before, Term.word, Term.cond, Cond.at, value_zero, Word.sg]
+/-- After the circuit, this is the operator that the line means. -/
+theorem after_right {p : Program n} {f : Term × Term} {t : Record} {K : Oper n} (r : Run p.circuit.prog [] t K) {b : Pauli n}
+    (e : (p.after f).at t = .is b) : f.2.op p.outputs t = b.op := by
+  rw [after, Assertion.at_branch _ (by simpa using Circuit.size_right _ r)] at e
+  rw [Term.word_right]; congr 1
+  simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false] at e
+  unfold Pauli.sg; split at e <;> rename_i x <;> cases e <;> simp [x, Word.pauli_neg]
+
+/-- **It is enough to prove the flows**: one for every check in `W`, one for every check with a sign, and one for every line of the
+specification.  `S` are some checks of the inputs, and all checks of the outputs that are 1 are products of those in `W`. -/
+theorem meets {p : Program n} {spec : List (Term × Term)} {S W : List (Word n)} {products : List ℕ} (given : S.Sublist (unsigned p.inputs))
+    (wanted : unsigned p.outputs = products.map (.span W)) (blocks : ∀ s ∈ W, On S p.circuit .one (.is s 0))
+    (signs : ∀ s ∈ signed p.outputs, On S p.circuit .one (p.after (.one, s)))
     (flows : ∀ f ∈ spec, On S p.circuit (p.before f) (p.after f)) : p.Meets spec := by
   intro ψ h' t K r
-  have h : ∀ s ∈ S, s.pauli.op ψ = ψ := fun s m => h' s (given.subset m)
-  constructor
+  have h : ∀ s ∈ S, s.pauli.op ψ = ψ := fun s m => ((checks_iff _ _ _).1 h').1 s (given.subset m)
+  refine ⟨(checks_iff _ _ _).2 ⟨?_, fun s m => ?_⟩, fun f m => ?_⟩
   · rw [wanted]; intro s m
     obtain ⟨u, -, rfl⟩ := List.mem_map.1 m
     refine span_one (fun s m => ?_) u
     obtain ⟨b, e, k⟩ := blocks s m ψ h t K r
     simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false, Want.is.injEq] at e
     rw [e, k, Word.pauli_one, op_one]; rfl
-  · intro f m
-    obtain ⟨b, e, k⟩ := flows f m ψ h t K r
-    rw [after, Assertion.at_branch _ (by simpa using Circuit.size_right _ r)] at e
-    rw [Term.word_right, Term.word_right, ← Word.pauli_sg _ (f.1.word _)]
-    simp only [before] at k; rw [← k]; congr 1; congr 1
-    simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false] at e
-    unfold Pauli.sg; split at e <;> rename_i x <;> cases e <;> simp [x, Word.pauli_neg]
+  · obtain ⟨b, e, k⟩ := signs s m ψ h t K r
+    rw [after_right (f := (.one, s)) r e, k, Word.pauli_one, op_one]; rfl
+  · obtain ⟨b, e, k⟩ := flows f m ψ h t K r
+    rw [after_right r e, k, Term.word_right, ← Word.pauli_sg _ (f.1.word _)]; rfl
 end Program
 end LogicalQ

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from ..language.shown import Text, listed, many
@@ -13,9 +13,12 @@ from ._meaning import (
     Command,
     Decide,
     Meaning,
+    Qubits,
+    Value,
     choices,
     commands,
     operators,
+    placed,
 )
 
 if TYPE_CHECKING:
@@ -27,12 +30,20 @@ def review(program: Program) -> Text:
     made = program.cases[0]
     out = [f"{program.spec.text}\n{program.proof.status.text}", ""]
     flows = program.flows
-    for names, text in (
-        (made.inputs, "{} is at the beginning a state of the code: all its checks are 1."),
-        (made.outputs, "{} is at the end a state of the code: all its checks are 1."),
+    for names, when, open_ in (
+        (
+            made.inputs,
+            "at the beginning",
+            "The checks of {} can have every value at the beginning.",
+        ),
+        (made.outputs, "at the end", "Nothing is promised about the checks of {} at the end."),
     ):
-        blocks = [name for name, v in names.items() if isinstance(v, Block)]
-        out += [f"• {text.format(name)}" for name in blocks]
+        for name, block in names.items():
+            if isinstance(block, Block):
+                ones = f"{name} is {when} a state of the code: all its checks are 1."
+                signs = f"The check S[i]({name}) is {when} (−1)^{block.signs}[i]."
+                text = {"": ones, "?": open_.format(name)}.get(block.signs, signs)
+                out.append(f"• {text}")
     first = 0
     for flow in program.definition.flows:
         had = f"the value that {flow.before} had" if str(flow.before) != "1" else "the value 1"
@@ -65,7 +76,9 @@ def _impossible(program: Program, flows: Sequence[tuple[Word, Assertion]]) -> li
     """Two flows that contradict each other, or some whose product is 1 ↦ −1."""
     made = program.cases[0]
     texts = [str(f) for f in program.instances]
-    checks = [(f"the check {name} of the result", Word(), p, True) for name, p in made.wanted]
+    checks = [
+        (f"the check {c.name} of the result", Word(), c.word, c.sign is None) for c in made.wanted
+    ]
     named = checks + [(texts[i], a, b, sure) for i, a, b, sure in _plain(made, flows)]
     end = "Only a program that discards every shot meets"
     for i, (s, a, b, _) in enumerate(named):
@@ -104,40 +117,62 @@ def _both(a: Word, b: Word, n: int) -> Word:
 def _open(made: Meaning, flows: Sequence[tuple[Word, Assertion]]) -> list[str]:
     """How many independent statements are missing, and examples."""
     n = len(made.qubits)
-    before, after = operators(made, made.inputs), operators(made, made.outputs)
+    before, after = (operators(made, side) + _unknown(side) for side in (made.inputs, made.outputs))
     group = Group(2 * n)
     for _, p in made.given:
         group.add(_both(p, Word(), n))
-    for _, p in made.wanted:
-        group.add(_both(Word(), p, n))
+    for c in made.wanted:
+        group.add(_both(Word(), c.word, n))
     checks = len(group.words)
     plain = _plain(made, flows)
     for _, a, b, _ in plain:
         group.add(_both(a, b, n))
-    count, total = len(group.words) - checks, (len(before) + len(after)) // 2
+    (some, kind), (last, kind_) = _parts(made.inputs), _parts(made.outputs)
+    count, total = len(group.words) - checks, some + last
     if count >= total:
         return ["Nothing is open: the specification fixes what happens to every input."]
-    kind = "logical qubit" if made.given or made.wanted else "qubit"
     out = [
-        f"OPEN: {total} independent flows fix everything about {many(len(before) // 2, kind)} before and "
-        f"{many(len(after) // 2, kind)} after. Here {'is' if count == 1 else 'are'} {count}."
+        f"OPEN: {total} independent flows fix everything about {many(some, kind)} before and "
+        f"{many(last, kind_)} after. Here {'is' if count == 1 else 'are'} {count}."
     ]
     sides = (
         ("Not said, what becomes of: {}.", before, made.given, [a for _, a, _, _ in plain]),
         (
             "Not said, what these are at the end: {}.",
             after,
-            made.wanted,
+            [(c.name, c.word) for c in made.wanted],
             [b for _, _, b, _ in plain],
         ),
     )
-    for text, some, own, words in sides:
+    for text, all_, own, words in sides:
         known = Group(n, [*(p for _, p in own), *words])
-        free = [name for name, p in some if known.add(p) is None]
+        free = [name for name, p in all_ if known.add(p) is None]
         if free:
             first = free[:4] + [f"{len(free) - 4} more"] * (len(free) > 4)
             out.append("    " + text.format(", ".join(first)))
     return out
+
+
+def _unknown(names: Mapping[str, Value]) -> list[tuple[str, Word]]:
+    """The checks of blocks such as ``q : Five[?]``."""
+    return [
+        (f"S[{i}]({name})", placed(v.code.checks[i], v))
+        for name, v in names.items()
+        if isinstance(v, Block) and v.signs == "?"
+        for i in v.code.free
+    ]
+
+
+def _parts(names: Mapping[str, Value]) -> tuple[int, str]:
+    """How many qubits are open on this side: those of a block count as logical qubits, if its checks are known."""
+    number, logical = 0, False
+    for v in names.values():
+        known = isinstance(v, Block) and v.signs != "?"
+        number += (
+            v.code.k if isinstance(v, Block) and known else len(v) if isinstance(v, Qubits) else 0
+        )
+        logical |= known
+    return number, "logical qubit" if logical else "qubit"
 
 
 def _discards(program: Program) -> list[str]:

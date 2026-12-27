@@ -13,7 +13,7 @@ from functools import cached_property, reduce
 from itertools import pairwise
 from operator import eq, ge, le, ne
 from typing import Any as Anything
-from typing import TypeAlias, TypeGuard
+from typing import NamedTuple, TypeAlias, TypeGuard
 
 from ..language.expressions import (
     Apply,
@@ -31,7 +31,7 @@ from ..language.expressions import (
 from ..language.reader import BARS
 from ..language.source import LanguageError, Node, Place
 from . import _algebra as algebra
-from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Not, Sum, Word
+from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Is, Not, Sum, Word
 from ._syntax import Bind, Def, Each, For, If, Match, Return, Step, Stop, things
 
 MOST_STEPS = 200_000
@@ -302,24 +302,37 @@ class Qubits(tuple[int, ...]):
     """The numbers of some qubits."""
 
 
+class Bits(tuple[Condition, ...]):
+    """Several bits, ``s : 𝔹^n``."""
+
+
 class Block(Qubits):
     """The qubits of a block of a code. What `code` is, `scalerqec.logicalq._code.Sheet` says.
 
-    That something is a block says only what ``X̄(a)`` means. That the checks of `a` have the value 1 at the
+    That something is a block says only what ``X̄(a)`` means. That the checks of `a` have the values of its type at the
     end is a part of the specification, and it is proved.
+
+    Attributes:
+        signs: What the type says about the checks: "" if they are 1, "?" if it says nothing, or the name of `bits`.
+        bits: One bit for each check, which is ``(−1)^s[i]``.
     """
 
     code: Anything
+    signs: str
+    bits: Bits
 
-    def __new__(cls, qubits: Iterable[int], code: Anything) -> Block:
+    def __new__(
+        cls, qubits: Iterable[int], code: Anything, signs: str = "", bits: Bits | None = None
+    ) -> Block:
         """The block with these qubits, in the order of the code."""
         found = super().__new__(cls, qubits)
-        found.code = code
+        found.code, found.signs, found.bits = code, signs, bits or Bits()
         return found
 
-
-class Bits(tuple[Condition, ...]):
-    """Several bits, ``s : 𝔹^n``."""
+    @property
+    def known(self) -> bool | Bits:
+        """What is known about the checks. Names do not matter."""
+        return self.bits or not self.signs
 
 
 @dataclass(frozen=True)
@@ -337,6 +350,23 @@ class Open:
 Value: TypeAlias = int | Qubits | Bits | Lost | Open | Condition
 
 
+def signed(p: Word, sign: Condition) -> Assertion:
+    """The operator ``(−1)^sign·p``."""
+    return algebra.branch(sign, Is(-p), Is(p))
+
+
+class Check(NamedTuple):
+    """A check of a block that is returned. At the end it is 1, or ``(−1)^sign`` for a block such as ``q : Five[s]``."""
+
+    name: str
+    word: Word
+    sign: Condition | None = None
+
+    @property
+    def after(self) -> Assertion:
+        return signed(self.word, FALSE if self.sign is None else self.sign)
+
+
 @dataclass
 class Meaning:
     """A program for given numbers: its lines, and what its names stand for.
@@ -348,8 +378,8 @@ class Meaning:
         results: A name for every result of a measurement, or "" if it has none.
         inputs, outputs: What the names in the specification stand for, before and after.
         returned: The names and types of the results.
-        given: The checks of the blocks at the beginning, with their names. They have the value 1.
-        wanted: The checks of the blocks at the end. The specification says that they have the value 1.
+        given: The checks of the blocks at the beginning that have the value 1, with their names.
+        wanted: The checks of the blocks at the end. Their types say what values they have: first those that are 1.
         codes: The codes of these blocks.
     """
 
@@ -361,7 +391,7 @@ class Meaning:
     outputs: dict[str, Value] = field(default_factory=dict)
     returned: tuple[Typed, ...] = ()
     given: list[tuple[str, Word]] = field(default_factory=list)
-    wanted: list[tuple[str, Word]] = field(default_factory=list)
+    wanted: list[Check] = field(default_factory=list)
     codes: dict[str, Anything] = field(default_factory=dict)
 
     @cached_property
@@ -816,8 +846,9 @@ class _Builder:
         """How many qubits or bits a type has, and which code it is, or None."""
         if t.name in ("𝒬", "𝔹"):
             n = whole(t.size, names) if t.size else 1
-            if t.arguments or not 0 < n <= MOST_STEPS:
-                raise wrong(f"{t} is not a type" if t.arguments else f"{t} has {n} parts", t)
+            if t.arguments or t.signs or not 0 < n <= MOST_STEPS:
+                bad = t.arguments or t.signs
+                raise wrong(f"{t} is not a type" if bad else f"{t} has {n} parts", t)
             return n, None
         code = self.library.get(t.name)
         if code is None or not is_code(code):
@@ -964,7 +995,7 @@ class _Builder:
         found: dict[str, Value] = {}
         for name in [*yes, *(n for n in no if n not in yes)]:
             a, b = yes.get(name), no.get(name)
-            if a is not None and type(a) is type(b) and a == b and _code(a) == _code(b):
+            if a is not None and type(a) is type(b) and a == b and _kind(a) == _kind(b):
                 found[name] = a
             elif a is None or b is None:
                 found[name] = Lost(f"only one branch of 'if {where}' gives it a value")
@@ -984,13 +1015,15 @@ class _Builder:
         names: dict[str, Value], first: int, inside: str,
     ) -> Line:  # fmt: skip
         """A new name, or several: a qubit, a result, a bit, or what a program returns."""
-        targets = []
+        targets, taken = [], set[str]()
+        if isinstance(value, Apply) and self.is_program(value):
+            taken = set(map(str, value.arguments))
         for t in given:
             self.fresh(t.of.text if isinstance(t, Index) else t.text, t)
             targets.append(str(settled(t, names)) if isinstance(t, Index) else t.text)
             if isinstance(t, Index) and t.of.text in names and not isinstance(value, str):
                 raise wrong(f"{t.of} is one thing already, and {targets[-1]} is a new one", t)
-            if isinstance(t, Name) and f"{t}[0]" in names:
+            if isinstance(t, Name) and f"{t}[0]" in names and str(t) not in taken:
                 raise wrong(f"{t} has parts already, such as {t}[0]", t)
         if len(set(targets)) != len(targets):
             raise LanguageError("two of the names are the same", place)
@@ -1156,7 +1189,10 @@ class _Builder:
         own = self.given(definition, given, e)
         for a, g in zip(e.arguments, given):
             if isinstance(g, Qubits):
-                names[str(settled(a, names))] = Lost(f"{e.head} has taken it")
+                name = str(settled(a, names))
+                for part in [n for n in names if n.startswith(f"{name}[")]:
+                    del names[part]  # q[0], q[1], ... of a register that was made one by one
+                names[name] = Lost(f"{e.head} has taken it")
         if self.again is definition:
             made: tuple[Command, ...] = (Again(),)
         else:
@@ -1180,12 +1216,27 @@ class _Builder:
                     value = Bits([value])
                 if not isinstance(value, Bits if t.name == "𝔹" else Qubits) or len(value) != n:
                     raise wrong(f"{name} has to be of the type {t}", where)
-                if code != _code(value):
-                    if code is not None:
-                        raise wrong(f"{name} has to be a block of the code {t}", where)
-                    value = Qubits(q for q in value if isinstance(q, int))
+                if isinstance(value, Qubits):
+                    value = self.block(value, t, code, where, name)
             own[name] = value
         return own
+
+    def block(self, value: Qubits, t: Type, code: Anything, where: Node, name: str) -> Qubits:
+        """These qubits as a parameter of the type `t`. Its type has to say no more about the checks than what is known."""
+        if code is None:
+            return Qubits(value)
+        if t.signs not in ("", "?"):
+            raise wrong(f"{t} is a type for results: say {replace(t, signs='?')} here", where)
+        have = _code(value)
+        if have is None and t.signs or have == code:
+            if not t.signs and isinstance(value, Block) and value.known is not True:
+                raise wrong(
+                    f"the checks of {name} have to be 1 for the type {t}, and here they are "
+                    + (f"(−1)^{value.signs}[i]" if value.bits else "not known"),
+                    where,
+                )
+            return Block(value, code, t.signs)
+        raise wrong(f"{name} has to be a block of the code {replace(t, signs='')}", where)
 
     def returned(self, definition: Def, names: Mapping[str, Value]) -> list[tuple[str, Value]]:
         last = definition.body[-1] if definition.body else None
@@ -1201,11 +1252,21 @@ class _Builder:
             if not isinstance(value, Bits if t.type.name == "𝔹" else Qubits) or len(value) != n:
                 raise wrong(f"{e} is not of the type {t.type}", e if e.place.line else definition)
             if isinstance(value, Qubits):
-                value = Qubits(value) if code is None else Block(value, code)
+                value = Qubits(value) if code is None else Block(value, code, t.type.signs)
                 if taken & set(value):
                     raise wrong(f"the qubits of {e} are returned twice", e)
                 taken |= set(value)
             found.append((t.names[0], value))
+        bits = {name: value for name, value in found if isinstance(value, Bits)}
+        for i, (t, (name, value)) in enumerate(zip(typed, found)):
+            if isinstance(value, Block) and value.signs not in ("", "?"):
+                number, own = len(value.code.checks), bits.get(value.signs, ())
+                if len(own) != number:
+                    raise wrong(
+                        f"{t.type} needs a result {value.signs} : 𝔹^{number}, with a bit for each check",
+                        t.type if t.type.place.line else definition,
+                    )
+                found[i] = name, Block(value, value.code, value.signs, Bits(own))
         return found
 
     # A whole program
@@ -1227,9 +1288,9 @@ class _Builder:
             else:
                 n, code = self.kind(t, own)
                 qubits = [self.new(name if n == 1 else f"{name}[{i}]") for i in range(n)]
-                own[name] = Qubits(qubits) if code is None else Block(qubits, code)
+                own[name] = Qubits(qubits) if code is None else Block(qubits, code, t.signs)
         self.made.inputs = self.given(definition, list(own.values()), definition)
-        self.made.given = _checks(self.made.inputs)
+        self.made.given = [(c.name, c.word) for c in _checks(self.made.inputs)]
         return dict(self.made.inputs)
 
     def program(self, definition: Def, steps: Iterable[Step], own: dict[str, Value]) -> Meaning:
@@ -1255,14 +1316,29 @@ def _code(value: Value) -> Anything:
     return value.code if isinstance(value, Block) else None
 
 
-def _checks(names: Mapping[str, Value]) -> list[tuple[str, Word]]:
-    """The checks of all blocks, with their names. Checks that are products of others are left out."""
-    return [
-        (f"S[{i}]({name})", placed(block.code.checks[i], block))
-        for name, block in names.items()
-        if isinstance(block, Block)
+def _kind(value: Value) -> Anything:
+    """The code of a block, and what is known about its checks."""
+    return (value.code, value.known) if isinstance(value, Block) else None
+
+
+def _checks(names: Mapping[str, Value]) -> list[Check]:
+    """What the types say about the checks of all blocks. Checks that are 1 and products of others are left out."""
+    blocks = [(name, block) for name, block in names.items() if isinstance(block, Block)]
+    ones = [
+        Check(f"S[{i}]({name})", placed(block.code.checks[i], block))
+        for name, block in blocks
+        if not block.signs
         for i in block.code.free
     ]
+    return ones + [
+        Check(f"(−1)^{block.signs}[{i}]·S[{i}]({name})", placed(p, block), sign)
+        for name, block in blocks
+        for i, (p, sign) in enumerate(zip(block.code.checks, block.bits))
+    ]
+
+
+def _same(value: Value, bits: Bits) -> bool:
+    return (Bits([value]) if is_bit(value) else value) == bits
 
 
 def meaning(
@@ -1280,7 +1356,11 @@ def types(definition: Def, library: Mapping[str, Anything], names: Iterable[Name
     for name in names:
         value = look(name, own)
         if isinstance(value, Block):
-            yield next(k for k, c in builder.made.codes.items() if c.sheet is value.code)
+            code = next(k for k, c in builder.made.codes.items() if c.sheet is value.code)
+            bits = [str(n) for n in names if value.bits and _same(look(n, own), value.bits)]
+            if value.bits and not bits:
+                raise wrong(f"the bits of the checks of {name} have to be returned, too", name)
+            yield f"{code}[{bits[0] if bits else '?'}]" if value.signs else code
         else:
             n = len(value) if isinstance(value, (Qubits, Bits)) else 1
             yield ("𝒬" if isinstance(value, Qubits) else "𝔹") + (f"^{n}" if n > 1 else "")
@@ -1308,6 +1388,8 @@ def recursion(
     )
     if cases[0].outputs != cases[1].outputs:
         raise wrong("the two cases return different qubits", definition)
+    if some := [c.name for c in cases[0].wanted if c.sign is not None]:
+        raise wrong(f"{some[0]} depends on results, and then {over} needs a value", definition)
     turned(cases[1].rows, steps[0])
     return cases
 

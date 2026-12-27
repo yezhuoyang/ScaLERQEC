@@ -29,13 +29,13 @@ from scalerqec.logicalq import (
 )
 from scalerqec.logicalq._check import Refused, check
 
-from . import test_codes, test_lean, test_matrices
+from . import test_codes, test_lean, test_matrices, test_signs
 from .changes import changes, harmless
 from .examples import RIGHT, TELEPORT, TRY, TWO, WRONG
 
 pytestmark = pytest.mark.usefixtures("without_lean")
 
-EVERY = {**RIGHT, **test_codes.RIGHT, "cases": TWO}
+EVERY = {**RIGHT, **test_codes.RIGHT, **test_signs.RIGHT, "cases": TWO}
 
 
 def lines(proof):

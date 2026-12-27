@@ -54,7 +54,8 @@ the program is the list of its checks.
 ``five.review`` says what this means. Other promises are ``distance ≥ 12``, ``weight ≤ 4``, ``degree ≤ 4`` and
 ``CSS``. With ``assume`` before it, a promise is not proved, and it is printed wherever the code is used. If X̄ and Z̄ are not in the text, it also says which operators were
 chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
-every block that it returns, it is proved that the checks are 1 again.
+every block that it returns, it is proved that the checks are 1 again. After a measurement of the checks they have other
+values: the type ``Five[s]`` of a result says that check i is ``(−1)^s[i]``, and ``Five[?]`` says nothing about them.
 
 `Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
 ``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all

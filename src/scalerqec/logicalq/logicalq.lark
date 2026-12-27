@@ -41,7 +41,9 @@ given     : "(" typed ("," typed)* ")"
 results   : "(" (typed ("," typed)*)? ")"
           | type (_TENSOR type)*
 typed     : NAME+ ":" type
-type      : (TYPE | NAME) arguments? ("^" part | SUPERSCRIPT)?     // 𝒬, 𝔹^n, Surface(d)
+type      : TYPE arguments? ("^" part | SUPERSCRIPT)?              // 𝒬, 𝔹^n
+          | NAME arguments? signs? ("^" part | SUPERSCRIPT)?       // Surface(d): a block whose checks are 1
+signs     : "[" (NAME | "?") "]"                                   // Surface(d)[s]: check i is (−1)^s[i]; [?]: they are not known
 
 // ---- steps ----
 steps     : (step ";")* (step | return_ ";"?)?

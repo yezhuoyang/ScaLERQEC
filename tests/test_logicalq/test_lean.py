@@ -4,6 +4,7 @@ import dataclasses
 import json
 import random
 import re
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -18,6 +19,7 @@ from scalerqec.logicalq import (
     Iceberg,
     Planar,
     PlanarRectangle,
+    StabilityPatch,
     Surface,
     SurfaceRectangle,
     Toric,
@@ -42,7 +44,7 @@ from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
 
-from . import test_algebra, test_codes, test_many, test_matrices
+from . import test_algebra, test_codes, test_many, test_matrices, test_signs
 from .changes import changes, harmless
 from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
@@ -74,7 +76,7 @@ def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
     accepted = wrong - refused(texts)
     assert not any("def program" in texts[name] for name in accepted)
     promises = [
-        promised(text) for name, text in texts.items() if name not in wrong and "def code" in text
+        promised(text) for name, text in texts.items() if name not in wrong and "def code " in text
     ]
     assert all(promised(texts[name]) in promises for name in accepted)
     return wrong
@@ -96,8 +98,8 @@ def refused(texts):
         try:
             if "def code " not in text:
                 _check.check(_proof_text.read(text))
-            elif isinstance(found := _code_text.read(text), _code_text.CodeProof):
-                _code_text.check(found)
+            elif isinstance(code := _code_text.read(text), _code_text.CodeProof):
+                _code_text.check(code)
         except (Unread, _check.Refused):
             found.add(name)
     return found
@@ -233,7 +235,7 @@ def test_codes_and_programs_between_codes(folder):
                 text,
                 (r"(?s)(def errors : List \(Word \d+\) := )\[.*?\]", rf"\g<1>{errors}"),
             )
-    for name, text in test_codes.RIGHT.items():
+    for name, text in {**test_codes.RIGHT, **test_signs.RIGHT}.items():
         q = program(text)
         right = proof_text(q)
         texts[name] = right
@@ -257,7 +259,9 @@ def test_the_library_is_what_lean_has_proved(folder):
         PlanarRectangle(3, 4),
         SurfaceRectangle(2, 5),
     ]
-    texts = {c.name: c.proof.lean for c in [*LIBRARY.values(), *codes]}
+    families = [c for c in LIBRARY.values() if isinstance(c, Code) and c.theorem]
+    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3)]  # each size has a proof of its own
+    texts = {c.name: c.proof.lean for c in [*families, *patches, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
@@ -449,17 +453,22 @@ OTHERS = [
     (r"name := \"", 'name := "o'),
     (r", code := some code\d", ""),
     (r"code := some code\d", 'code := some { code1 with name := "" }'),
+    (r", signs := \.(any|bits \d+)", ""),
+    (r"signs := \.any", "signs := .bits 0"),
+    (r"signs := \.bits \d+", "signs := .any"),
+    (r"signs := \.bits (\d+)", lambda m: f"signs := .bits {int(m[1]) + 1}"),
 ]
 
 
 def test_lean_refuses_another_specification(folder):
-    """What is not said is refused: every part of a specification, and every name."""
-    rng, spoilt, used = random.Random(6), {}, set()
-    for name, text in {**RIGHT, **test_codes.RIGHT, "rare": RARE}.items():
+    """What is not said is refused: every part of a specification, and every name. Each change in a few programs."""
+    rng, spoilt, used = random.Random(6), {}, Counter()
+    every = list({**RIGHT, **test_codes.RIGHT, **test_signs.RIGHT, "rare": RARE}.items())
+    for name, text in rng.sample(every, len(every)):
         head, rest = proof_text(program(text)).split("def program", 1)
         middle, end = rest.split("-- Lean prints them.", 1)
         for k, (old, new) in enumerate(OTHERS):
-            if found := list(re.finditer(old, middle)):
+            if used[k] < 6 and (found := list(re.finditer(old, middle))):
                 m = rng.choice(found)
                 if ": Program 1 where" in rest and "qubits" in old:
                     continue  # there is only one qubit: 1 is 0 there, and nothing has changed
@@ -467,8 +476,8 @@ def test_lean_refuses_another_specification(folder):
                 spoilt[f"{name}, {k}: {m[0]}"] = (
                     f"{head}def program{other}-- Lean prints them.{end}"
                 )
-                used.add(k)
-    assert used == set(range(len(OTHERS)))
+                used[k] += 1
+    assert set(used) == set(range(len(OTHERS)))
     assert check({"rare": proof_text(program(RARE))}, folder) == set()
     assert check(spoilt, folder) == set(spoilt)
 
@@ -479,6 +488,7 @@ def test_the_second_checker_is_as_strict_as_lean(folder):
     some = ("teleport", "a flag", "branches", "sign that is no sum", "recursion")
     every = {name: RIGHT[name] for name in some}
     every |= {"cases": TWO, "a measured check": test_codes.RIGHT["a measured check"]}
+    every |= {name: test_signs.RIGHT[name] for name in ("a syndrome", "an error")}
     for name, text in every.items():
         q = program(text)
         n, right = len(q.cases[0].qubits), _proof_text.read(proof_text(q))
@@ -609,12 +619,11 @@ def test_results_that_are_certain(folder):
     def lie(name, q, *claims):
         """The proof of a wrong specification, if these sums had these values."""
         assert q.proof.wrong
-        made, q.proof = q.cases[0], type(q.proof)(q)
+        made, q.found = q.cases[0], type(q.found)(q)
         why = [_proof._derive(made, Word(2 * v), Is(Word(), s), 1) for s, v in claims]
         some = [_proof.Never(s, v, w) for (s, v), w in zip(claims, why)]
-        q.proof.derivations = tuple((_proof._Cases(made, *f).found(some),) for f in q.flows)
-        checks = ((Word(), Is(p)) for _, p in made.wanted)
-        q.proof.checks = tuple((_proof._Cases(made, *f).found(some),) for f in checks)
+        every = [*q.flows, *((Word(), c.after) for c in made.wanted)]
+        q.found._found = q.cases, [(_proof._Cases(made, *f).found(some),) for f in every]
         assert not q.proof.wrong and q.proof.certain
         spoilt[name] = proof_text(q)
 
