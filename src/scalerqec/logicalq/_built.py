@@ -18,6 +18,7 @@ from ..language.expressions import (
     Type,
     Typed,
     Unary,
+    Within,
 )
 from ..language.reader import part as part_of
 from ..language.source import LanguageError, Node, here, placed
@@ -41,6 +42,7 @@ from ._syntax import (
 )
 
 if TYPE_CHECKING:
+    from ._code import Code
     from ._program import Program
 
 T = TypeVar("T")
@@ -50,7 +52,7 @@ class Value:
     """What a program knows by a name, such as a qubit or a result, and what is made of names: a condition such as
     ``x ^ y``, or an operator such as ``X(a)·Z(b)``.
 
-    ``a[0]`` is a part of a register or of a block, and ``x[1, 2]`` a qubit whose name has two numbers. ``^``, ``&``, ``|``, ``~``, ``==`` and ``!=`` make conditions, ``·`` and ``−``
+    ``a[0]`` is a part of a register or of a block, and ``x[1, 2]`` a part of a table, or a qubit whose name has two numbers. ``^``, ``&``, ``|``, ``~``, ``==`` and ``!=`` make conditions, ``·`` and ``−``
     operators, and ``(-1)**x`` is a sign. ``P >> Q`` is the line P ↦ Q of a specification.
     """
 
@@ -79,7 +81,10 @@ class Value:
             if self.size is None:
                 raise IndexError(f"it is not known how many parts {self} has")
             at += self.size
-        return Value(Index(self.tree, Number(at)), self.of, 1)  # type: ignore[arg-type]
+        tree = Index(self.tree, Number(at))  # type: ignore[arg-type]
+        if isinstance(self.tree, Index) and self.tree.then is None:  # a part of a row
+            tree = replace(self.tree, then=Number(at))
+        return Value(tree, self.of, None if self.size is None else 1)
 
     def __len__(self) -> int:
         if self.size is None:
@@ -168,6 +173,24 @@ class Letters(Value):
         return Letters(Index(self.tree, _value(at).tree))  # type: ignore[arg-type]
 
 
+class OfCode(Letters):
+    """``Surface(3).S[0]``: an operator of a code, for the results of its qubits."""
+
+    def __init__(self, code: Code, tree: str | Index) -> None:
+        super().__init__(tree)
+        self.code = code
+
+    def __call__(self, *places: Any) -> Value:
+        made = super().__call__(*places)
+        if made.of is None:
+            raise TypeError(f"{self.code.name}.{self} is for the results of a program: {self}(m)")
+        made.of._use(self.code)
+        return Value(Within(self.code.type, made.tree), made.of)  # type: ignore[arg-type]
+
+    def __getitem__(self, at: int | tuple[int, int]) -> OfCode:
+        return OfCode(self.code, super().__getitem__(at).tree)  # type: ignore[arg-type]
+
+
 X, Y, Z = map(Letters, "XYZ")
 Xbar, Ybar, Zbar = map(Letters, ("X̄", "Ȳ", "Z̄"))
 S = Letters("S")
@@ -240,8 +263,8 @@ def used(part: Any) -> set[str]:
     own = (
         {part.name}
         if isinstance(part, Type)
-        else {str(part.head)}
-        if isinstance(part, Apply)
+        else {str(part)}
+        if isinstance(part, Name)
         else set[str]()
     )
     return own.union(*(used(getattr(part, f.name)) for f in fields(part)))
@@ -316,6 +339,9 @@ class Builder:
             return Type("𝒬", None if of is None else Number(of)), of or 1
         if isinstance(of, str):
             return read(of, "type", "the type"), None
+        if signs := getattr(of, "signs", ""):
+            self._use(of.code)
+            return read(f"{of.code.type}[{signs}]", "type", "the type"), of.code.sheet.n
         if not is_code(of):
             raise TypeError(
                 f"{of!r} is no type: give a number of qubits, a code, or a text such as '𝔹'"
@@ -337,7 +363,9 @@ class Builder:
 
         Args:
             name: Its name.
-            kind: The number of its qubits, if it is a register. A code such as ``Surface(3)`` for a block. Or a type as text, such as ``"𝔹"``.
+            kind: The number of its qubits, if it is a register. A code such as ``Surface(3)`` for a block whose checks are 1,
+                ``Surface(3)["?"]`` if they can have every value, or ``Surface(3)["s"]`` if check i is ``(−1)^s[i]`` with an input
+                ``s``. Or a type as text, such as ``"𝔹"`` or ``"𝔹^8"``.
         """
         self._new(name)
         kind, size = self._type(kind)
@@ -350,7 +378,8 @@ class Builder:
         """What the program returns. This is the last step.
 
         Args:
-            values: Its values. Write ``(a, Steane)`` if the qubits ``a`` are a block of a code at the end, and were none before.
+            values: Its values. Write ``(a, Steane)`` if the qubits ``a`` are a block of a code at the end, and were none before, and
+                ``(a, Steane[s])`` if check i of this block has the value ``(−1)^s[i]``.
         """
         place, names, kinds = here(), list[Name](), list[Type | None]()
         for value in values:
@@ -547,7 +576,8 @@ class Builder:
                 trees.append(rest.pop(0))
                 if kind not in ("𝔹", "ℕ"):
                     self._known.discard(str(trees[-1]))  # the other program has it now
-        what = placed(Apply(Name(other.title), (*trees, *rest)), place)
+        name_, arguments = Name(other.title), (*trees, *rest)
+        what = placed(Apply(name_, arguments) if arguments else name_, place)
         outputs = [t.names[0] for t in other.definition.outputs]
         if not outputs:
             self._add(Do(what, place=place))

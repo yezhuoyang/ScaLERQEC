@@ -42,6 +42,14 @@ def test_what_is_said_about_all_rounds():
     assert "by H-repeat" in SurfaceRound(3).repeated.text
 
 
+def test_blocks_of_which_nothing_is_known():
+    q = program(f"{PAIR}def A (q : Pair[?]) : (q : Pair[?]) ⊨ X̄(q) ↦ X̄(q) ≔ H(q[0]) ; H(q[0])")
+    assert q.repeated.lines == ["X̄(q) ↦ X̄(q)"] and q.repeated._found == ((0,), "")
+    # a check that is measured in every round: its value is not known before
+    look = f"{PAIR}def A (q : Pair[?]) : (q : Pair[?], s : 𝔹) ⊨ S[0](q) ↦ (−1)^s ≔ s ← M(S[0](q))"
+    assert "nobody knows what S[0](q) is" in program(f"{look} ; return q, s").repeated._found[1]
+
+
 def test_two_rounds_are_what_lean_prints():
     assert [*program(LOOK).repeated._two] == [
         *("X̄(q) ↦ X̄(q)", "Z̄(q) ↦ Z̄(q)", "S[0](q) ↦ (−1)^s[0]", "S[0](q) ↦ (−1)^s[1]")
@@ -103,6 +111,18 @@ def test_the_rounds_written_as_one_program(text, rounds):
         (
             "def A (q : Pair) : (m : 𝔹) ⊨ X̄(q) ↦ (−1)^m ≔ m ← M(X̄(q)) ; return m",
             "A does not give back the blocks that it gets",
+        ),
+        (
+            "def A (q : Pair[?]) : (q : Pair) ⊨ X̄(q) ↦ X̄(q) ≔ s ← M(S[0](q)) ; X(q[0])^s ; return q",
+            "A does not give back the blocks that it gets",
+        ),
+        (
+            "def A (q : Pair) : (q : Pair[s], s : 𝔹) ⊨ X̄(q) ↦ X̄(q) ≔ s ← M(S[0](q)) ; return q, s",
+            "H-repeat is about checks without a sign, and no bit can go in",
+        ),
+        (
+            "def A (x : 𝔹) (q : Pair) : (q : Pair) ⊨ X̄(q) ↦ X̄(q) ≔ X̄(q)^x ; return q",
+            "H-repeat is about checks without a sign, and no bit can go in",
         ),
         (
             "def A (a : 𝒬) : (a : 𝒬) ⊨ 1 ↦ Z(a) ≔ a ← |0⟩ ; return a",

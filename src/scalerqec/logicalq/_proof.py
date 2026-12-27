@@ -32,7 +32,18 @@ from ._meaning import (
     size,
     turned,
 )
-from ._statement import body, circuit, codes, column, condition, members, quoted, statement, word
+from ._statement import (
+    body,
+    circuit,
+    codes,
+    column,
+    condition,
+    members,
+    quoted,
+    signs,
+    statement,
+    word,
+)
 from ._syntax import Flow
 
 MOST_TRIES = 256
@@ -191,7 +202,7 @@ def facts(made: Meaning) -> list[Never]:
     words = [p for _, p in made.given]
     found = (
         _certain(made, sum_, value, (), 1)
-        for sum_, value in certain(len(made.qubits), words, commands(made.rows))
+        for sum_, value in certain(len(made.qubits), words, commands(made.rows), made.free)
     )
     return [f for f in found if f]
 
@@ -283,7 +294,8 @@ class _Cases:
     def __init__(self, made: Meaning, before: Word, after: Assertion) -> None:
         self.made, self.before, self.after = made, before, after
         self.left, self.cases = MOST_WORK, MOST_CASES
-        single = [1 << i for i in range(size(commands(made.rows)))]
+        first = made.free
+        single = [1 << first + i for i in range(size(commands(made.rows)))]
         self.sums = list(dict.fromkeys([*_sums(commands(made.rows)), *single]))
 
     def found(self, some: Sequence[Never]) -> Tree | None:
@@ -598,7 +610,7 @@ def recursive(
     ]
     proofs += [f"(flow{k} k).free" for k in range(len(flows) + 1, len(derivations) + 1)]
     return "\n".join(
-        [*out, *_together(zero, proofs[len(flows) :], proofs[: len(flows)], every=True)]
+        [*out, *_together(zero, proofs[len(flows) :], (), proofs[: len(flows)], every=True)]
     )
 
 
@@ -613,11 +625,12 @@ def stated(
         lines = _compiled.without_time(made)
         names = _compiled.names(made).items()
         out += [
-            *many.pieces("circuit", f"Circuit {n}", circuit(made.rows, 0, n), ";;"),
+            *many.pieces("circuit", f"Circuit {n}", circuit(made.own, made.known, n), ";;"),
             "",
             "-- This circuit is the one that people get.",
             f"#guard circuit.reads [{', '.join(f'({i}, {quoted(name)})' for i, name in names)}] "
-            + column(map(quoted, lines)),
+            + column(map(quoted, lines))
+            + f" {made.known}" * bool(made.known),
         ]
         return [*out, *statement(made, flows)]
     more = cases[1]
@@ -648,18 +661,34 @@ def _words(name: str, row: Iterable[tuple[str, Word]], n: int) -> str:
     return f"def {name} : List (Word {n}) := {column(word(p, n) for _, p in row)}"
 
 
+def _whole(made: Meaning) -> list[str]:
+    """The circuit after the measurements of the checks that go in with a sign."""
+    n, begin = len(made.qubits), commands(made.rows[: made.begin])
+    first = [("", c.word) for c in begin if isinstance(c, Measure)]
+    return [
+        "",
+        "/-- The checks at the beginning that have a sign -/",
+        _words("start", first, n),
+        "/-- These are measured first. For what goes in, this changes nothing. -/",
+        f"def whole : Circuit {n} := measured start circuit",
+        "theorem whole_right : program.whole = whole := congrArg (measured · circuit) (by decide +kernel)",
+    ]
+
+
 def _wanted(made: Meaning) -> list[str]:
     return [
         "",
         "/-- Checks of the blocks at the end. All others are products of these. -/",
-        _words("wanted", made.wanted, len(made.qubits)),
+        _words(
+            "wanted", ((c.name, c.word) for c in made.wanted if c.sign is None), len(made.qubits)
+        ),
     ]
 
 
 def _products(made: Meaning) -> list[int]:
     """Every check of the blocks at the end as a product of those in `made.wanted`."""
     products, before = list[int](), 0
-    for block in (v for v in made.outputs.values() if isinstance(v, Block)):
+    for block in (v for v in made.outputs.values() if isinstance(v, Block) and not v.signs):
         code = block.code
         some = iter(code.products)
         products += [
@@ -671,24 +700,29 @@ def _products(made: Meaning) -> list[int]:
 
 
 def _together(
-    made: Meaning, checks: Sequence[str], flows: Sequence[str], every: bool = False
+    made: Meaning,
+    checks: Sequence[str],
+    signs: Sequence[str],
+    flows: Sequence[str],
+    every: bool = False,
 ) -> list[str]:
     """The theorem about the program, from the proofs of its parts. With `every` for every number k."""
     products = _products(made)
-    parts = [members(proofs) for proofs in (checks, flows)]
-    own = "(by decide +kernel)"
+    parts = [members(proofs) for proofs in (checks, flows, signs)]
+    own, by = "(by decide +kernel)", "Program.meets"
     given, applied, first, last = "", "program", own, own
+    if made.known:
+        by, first = f"Program.meets_whole (k := {made.free})", f"whole_right {own} {own} {own}"
     if every:  # the names are the same for all numbers
         given, applied, first = " (k : ℕ)", "(program k)", "(List.nil_sublist _)"
-        last = "(by decide +kernel : checks (program 0).outputs = _)"
+        last = "(by decide +kernel : unsigned (program 0).outputs = _)"
     return [
         *_wanted(made),
         "",
         "/-- **The program meets its specification.** -/",
         f"theorem meets{given} : {applied}.Meets spec :=",
-        f"  Program.meets (S := given) (W := wanted) (products := {products}) {first} {last}",
-        f"    ({parts[0]})",
-        f"    ({parts[1]})",
+        f"  {by} (S := given) (W := wanted) (products := {products}) {first} {last}",
+        *(f"    ({part})" for part in parts),
         "",
         "#print axioms meets",
         "end LogicalQ.Checked",
@@ -727,14 +761,16 @@ def lean(
     if together:
         return "\n".join([*out, *_wanted(made), *many.proof(made, together, _products(made))])
 
-    own, some = "(by decide +kernel)", used(trees)
+    own, some, whole, free = "(by decide +kernel)", used(trees), "circuit", ""
+    if made.known:
+        out, whole, free = [*out, *_whole(made)], "whole", f" {made.free}" * bool(made.free)
 
     def by(d: Derivation, name: str, short: bool) -> str:
         """The proof of one case. If it needs its lines, they are written down before."""
         start = f"(A' := {word(d.start(made), n)}) 0b{d.used:b} {own} {own}"
         if short and not d.chosen:
             return f"H_short {start}"
-        out.extend(["", f"def {name} : Derivation {n} :=\n{lines(made, d.steps, 0)}"])
+        out.extend(["", f"def {name} : Derivation {n} :=\n{lines(made, d.steps, made.free)}"])
         return f"H_lines {name} {start}"
 
     def proof(tree: Tree, name: str, short: bool, deep: str = "  ") -> str:
@@ -754,20 +790,24 @@ def lean(
         about = _when(made, ((f.of, f.value),)) + (f" if {_when(made, f.why.when)}" * bool(when))
         out += ["", f"/-- Certain: {about} -/", f"theorem certain{k} :"]
         out += [
-            f"    OnIf given circuit [{when}] (Word.one.sg {str(f.value).lower()}) (.is .one 0b{f.of:b}) :="
+            f"    OnIf given {whole} [{when}] (Word.one.sg {str(f.value).lower()}) (.is .one 0b{f.of:b}){free} :="
         ]
         out += [f"  {term}"]
 
     every = [(before, after, tree) for (before, after), tree in zip(wanted, trees, strict=True)]
-    names = [f"flow{k}" for k in range(1, len(flows) + 1)]
-    names += [f"check{k}" for k in range(1, len(every) - len(flows) + 1)]
-    own_side = "(program.before line{0}) (program.after line{0})"
-    # the checks stand first
-    for i in (*range(len(flows), len(every)), *range(len(flows))):
-        (before, after, tree), name = every[i], names[i]
-        flow = i < len(flows)
-        ends = own_side.format(i + 1) if flow else f".one {assertion(after, n)}"
-        term = proof(tree, f"{name}_lines", not flow)
+    lined, terms = [f"flow{k}" for k in range(1, len(flows) + 1)], signs(made)
+    checks = [f"check{k}" for k in range(1, len(every) - len(flows) - len(terms) + 1)]
+    signed = [f"sign{k}" for k in range(1, len(terms) + 1)]
+    ends = {
+        name: f"(program.before line{k}) (program.after line{k})" for k, name in enumerate(lined, 1)
+    }
+    ends |= {name: f".one (program.after (.one, {t}))" for name, t in zip(signed, terms)}
+    named = [*zip([*lined, *checks, *signed], every, strict=True)]
+    for name, (before, after, tree) in (
+        named[len(flows) :] + named[: len(flows)]
+    ):  # the checks stand first
+        sides = ends.get(name) or f".one {assertion(after, n)}"
+        term = proof(tree, f"{name}_lines", name not in lined)
         out += ["", f"/-- {made.words(before)} ↦ {made.shown(after)} -/"]
-        out += [f"theorem {name} : On given circuit {ends} :=", f"  .all <| {term}"]
-    return "\n".join([*out, *_together(made, names[len(flows) :], names[: len(flows)])])
+        out += [f"theorem {name} : On given {whole} {sides}{free} :=", f"  .all <| {term}"]
+    return "\n".join([*out, *_together(made, checks, signed, lined)])

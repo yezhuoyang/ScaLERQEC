@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from ..language.checked import Checked
 from ..language.lean import Library
+from ._files import FILES, gather
+
+_HERE = Path(__file__)
+_PACKED, _CHECKOUT = _HERE.with_name("lean"), _HERE.parents[3] / "verified"
+"""``setup.py`` makes the first folder, for the package, from the second one."""
 
 RULES = Library(
     "LogicalQ",
-    (
-        *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
-        *("Hoare", "Repeat"),
-        *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
-        *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
-        *("library/Hypergraph", "library/Toric", "library/Planar"),
-        *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
-        *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
-        *("NoiseResults", "NoiseFast"),
-    ),
-    records=Path(__file__).with_name("proofs.json"),
+    FILES,
+    records=_HERE.with_name("proofs.json"),
+    sources=partial(gather, _CHECKOUT) if _CHECKOUT.exists() else _PACKED,
 )
 
 

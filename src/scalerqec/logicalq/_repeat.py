@@ -48,6 +48,11 @@ end LogicalQ.Checked
 """
 
 
+def _known(v: Value) -> bool:
+    """Whether this is a block whose checks are all 1."""
+    return isinstance(v, Block) and v.known is True
+
+
 def checks(side: Mapping[str, Value]) -> list[Word]:
     """All checks of the blocks on one side, also those that are products of others."""
     blocks = [v for v in side.values() if isinstance(v, Block)]
@@ -69,7 +74,11 @@ class Repeated(Proved):
         """Which checks of the input each line is about, as the bits of a number. And why this is not possible, or ""."""
         of = self.of
         made = of.cases[0]
-        before, after = checks(made.inputs), checks(made.outputs)
+        sides = made.inputs, made.outputs
+        if made.known or any(isinstance(v, Block) and v.bits for v in made.outputs.values()):
+            return (), "H-repeat is about checks without a sign, and no bit can go in"
+        # with the type Code[?] nothing is known about the checks
+        before, after = (checks({k: v for k, v in s.items() if _known(v)}) for s in sides)
         if set(before) != set(after):
             return (), f"{of.title} does not give back the blocks that it gets"
         group, found = Group(len(made.qubits), before), list[int]()

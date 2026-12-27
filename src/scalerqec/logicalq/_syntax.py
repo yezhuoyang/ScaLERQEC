@@ -16,7 +16,7 @@ Every sign can also be typed with a normal keyboard: ``|->`` is ↦, ``:=`` is �
 
 A `Def` has parameters, results, flows (the specification) and a body, which is a tuple of steps: `Bind`,
 `Do`, `If`, `For`, `Match`, `Return` and `Stop`. Expressions are `Number`, `Name`, `Index`, `Apply`,
-`Unary`, `Binary` and `Product`. What an expression is, a number, a bit or a Pauli operator, does not
+`Within`, `Unary`, `Binary` and `Product`. What an expression is, a number, a bit or a Pauli operator, does not
 follow from the text alone; `scalerqec.logicalq._meaning` knows it. ``str`` prints every part, and the
 printed text gives the same tree again.
 
@@ -423,6 +423,8 @@ PROMISES = {"distance": "≥≤=", "weight": "≤", "degree": "≤", "CSS": ""}
 
 class _Reader(Expressions):
     """Reads the parts of a program, each by its own method."""
+
+    codes = True
 
     # Definitions
 

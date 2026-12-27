@@ -153,7 +153,7 @@ class View:
         by = "H-cases" if len(found) > 1 else "H-seq"
         own = f"{self.op(goal.before)} ↦ {self.holds(goal.after)}"
         lines_ = any(isinstance(c, text.HLines) for c, _ in found)
-        if self.made.codes and lines_ and own != f"{a} ↦ {b}":
+        if (self.made.codes or self.made.known) and lines_ and own != f"{a} ↦ {b}":
             yield f"that is {own}"
         for c, when in found:
             case = f"for {self.sums(when)}"
@@ -161,7 +161,12 @@ class View:
                 yield f"{self.sums(when)} never happens, by H-never"
             elif isinstance(c, text.HLines):
                 rows = list(
-                    self.rows(lines[c.name], self.made.rows, 0, rules.within(goal.after, when))
+                    self.rows(
+                        lines[c.name],
+                        self.made.rows,
+                        self.made.free,
+                        rules.within(goal.after, when),
+                    )
                 )
                 if len(found) > 1:
                     yield f"{case}:"
@@ -249,6 +254,10 @@ def _assertion(a: text.Assertion) -> algebra.Assertion:
 # The whole proof
 
 
+CHECKS = "The checks of the result are 1", "The checks of the result have the signs of its type"
+BEFORE = "The lines with before: measure these checks. This gives the bits, and the state stays the same."
+
+
 @dataclass(frozen=True)
 class Section:
     """A flow, or something else with a title, and its proof."""
@@ -260,45 +269,52 @@ class Section:
 def proved(name: str, made: Sequence[Meaning], flows: Sequence[tuple[str, str]], number: str,
            proof: text.Proof, goals: Mapping[str, rules.Goal]) -> Iterator[Section]:  # fmt: skip
     """All proofs of a text that was checked. `flows` are the two sides of each line of the specification."""
-    every = [*flows, *(("1", check) for check, _ in made[0].wanted)]
+    ones = [c for c in made[0].wanted if c.sign is None]
+    every = [*flows, *(("1", c.name) for c in made[0].wanted)]
     views = [View(name, m) for m in made]
     some: list[tuple[str, Iterator[Part]]] = []
+    if made[0].begin:
+        yield Section("The bits that go in are the values of checks", (BEFORE,))
     if isinstance(proof, text.RecursiveProof):
         for t, (a, b) in zip(proof.theorems, every, strict=True):
             some.append((f"flow{t.k}", _turn(views, t, goals[f"flow{t.k}"], number, a, b)))
     elif isinstance(proof, text.SharedProof):
-        yield from _shared(views[0], proof, goals, flows, every[len(flows) :])
+        yield from _shared(views[0], proof, goals, flows, every[len(flows) :], len(ones))
         return
     else:
         lines = {t.name: t.steps for t in proof.theorems if isinstance(t, text.Lines)}
         flow = {t.name: t for t in proof.theorems if isinstance(t, text.Flow)}
-        for which, (a, b) in zip([*proof.flows, *proof.checks], every, strict=True):
+        for which, (a, b) in zip([*proof.flows, *proof.checks, *proof.signs], every, strict=True):
             parts = views[0].flow(a, b, lines, flow[which].proof, goals[which])
             some.append((which, parts))
     for (_, parts), (a, b) in zip(some[: len(flows)], flows):
         yield Section(f"{a} ↦ {b}", tuple(parts))
-    if checks := some[len(flows) :]:
-        yield Section(
-            "The checks of the result are 1", tuple(p for _, parts in checks for p in parts)
-        )
+    yield from _checks([tuple(parts) for _, parts in some[len(flows) :]], len(ones))
     if isinstance(proof, text.ProgramProof):
         certain = [t for t in proof.theorems if isinstance(t, text.Certain)]
         if certain:
             yield Section("These results are certain", tuple(map(views[0].always, certain)))
 
 
+def _checks(proofs: Sequence[tuple[Part, ...]], ones: int) -> Iterator[Section]:
+    """The proofs for the checks of the result. The first ones are for those that are 1."""
+    for title, some in zip(CHECKS, (proofs[:ones], proofs[ones:])):
+        if some:
+            yield Section(title, tuple(p for parts in some for p in parts))
+
+
 def _shared(view: View, proof: text.SharedProof, goals: Mapping[str, rules.Goal],
-            flows: Sequence[tuple[str, str]], checks: Sequence[tuple[str, str]]) -> Iterator[Section]:  # fmt: skip
+            flows: Sequence[tuple[str, str]], checks: Sequence[tuple[str, str]], ones: int) -> Iterator[Section]:  # fmt: skip
     """Lines that go through the circuit together: what follows, without steps."""
     rows = {name: text.HShort(r.before, u) for name, r, u in zip(goals, proof.rows, proof.used)}
+    names = sorted(goals, key=lambda name: not name.startswith("flow"))
     found = [
-        [next(view.flow(a, b, {}, rows[f"{kind}{k}"], goals[f"{kind}{k}"])) for k, (a, b) in enumerate(some, 1)]
-        for kind, some in (("flow", flows), ("check", checks))
-    ]  # fmt: skip
+        next(view.flow(a, b, {}, rows[name], goals[name]))
+        for name, (a, b) in zip(names, [*flows, *checks], strict=True)
+    ]
     how = f"The lines go through the circuit together, {text.GROUP} at once. .line(i) shows the steps of one."
-    yield Section("The specification", (how, *found[0]))
-    if checks:
-        yield Section("The checks of the result are 1", tuple(found[1]))
+    yield Section("The specification", (how, *found[: len(flows)]))
+    yield from _checks([(part,) for part in found[len(flows) :]], ones)
 
 
 def alone(name: str, made: Meaning, proof: text.SharedProof, goals: Mapping[str, rules.Goal],
@@ -308,8 +324,8 @@ def alone(name: str, made: Meaning, proof: text.SharedProof, goals: Mapping[str,
     Raises:
         Refused: If they do not prove what Lean has proved in one step.
     """
-    steps = text.forms(len(made.qubits)).steps.read(search.lines(made, d.steps, 0))
-    which, goal = len(proof.wanted) + number, goals[f"flow{number + 1}"]
+    steps = text.forms(len(made.qubits)).steps.read(search.lines(made, d.steps, made.free))
+    which, goal = [*goals].index(f"flow{number + 1}"), goals[f"flow{number + 1}"]
     own = text.HLines("own", proof.rows[which].before, proof.used[which])
     checker = rules.Checker(proof)
     checker.lines["own"] = text.Lines("own", steps)
@@ -357,8 +373,8 @@ def tried(name: str, made: Meaning, d: search.Derivation) -> tuple[Shown, ...]:
             found.append(replace(s, row=row, yes=known(s.yes), no=known(s.no)))
         return tuple(found)
 
-    steps = text.forms(n).steps.read(search.lines(made, known(d.steps), 0))
-    rows = tuple(View(name, made).rows(steps, made.rows, 0, _back(d.end)))
+    steps = text.forms(n).steps.read(search.lines(made, known(d.steps), made.free))
+    rows = tuple(View(name, made).rows(steps, made.rows, made.free, _back(d.end)))
     why = f"✗ {d.wrong}"
     if d.place is None:
         needs = made.shown(d.steps[0].before if d.steps else d.end)
@@ -423,7 +439,7 @@ def compare(
             notes(same[1], t.rest, rest)
         names = [f"flow{k + 1}" for k in range(len(goals))]
     else:
-        ask(circuit(zero.rows) == proof.circuit, "another circuit")
+        ask(circuit(zero.own, zero.known) == proof.circuit, "another circuit")
         lines = _compiled.without_time(zero)
         ask(list(proof.reads) == lines, "another circuit")
         for each in proof.theorems if isinstance(proof, text.ProgramProof) else ():
@@ -434,17 +450,12 @@ def compare(
             "other checks",
         )
         if isinstance(proof, text.ProgramProof):
-            names = [*proof.flows, *proof.checks]
+            names = [*proof.flows, *proof.checks, *proof.signs]
         else:
-            names = sorted(goals, key=lambda name: name.startswith("check"))
-    own = _compiled.compiled("", zero, "")
-    for ports, side, qubits in (
-        (proof.inputs, zero.inputs, own.inputs),
-        (proof.outputs, zero.outputs, own.qubits),
-    ):
-        told = {p.name: p.qubits for p in ports if isinstance(p, text.Qubits)}
-        ask(told == qubits and set(told) <= set(side), "other names")
-    every = [*flows, *((algebra.Word(), algebra.Is(p)) for _, p in zero.wanted)]
+            names = sorted(goals, key=lambda name: not name.startswith("flow"))
+    ask((list(proof.ins), list(proof.outs)) == statement.named(zero), "other names")
+    ask(proof.known == zero.known, "other bits that go in")
+    every = [*flows, *((algebra.Word(), c.after) for c in zero.wanted)]
     ask(len(every) == len(names), "another specification")
     for which, (a, b) in zip(names, every):
         goal = goals[which]

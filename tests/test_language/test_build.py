@@ -3,6 +3,8 @@ for Lake here.
 """
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -140,6 +142,47 @@ def test_the_command(tiny, monkeypatch, tmp_path, capsys):
     assert "tiny (Tiny, Lean 4.0.0): compiled, " in said and str(old) in said
 
 
+def test_packages_from_elsewhere(tiny, monkeypatch, tmp_path):
+    """One version of each comes, without those before it, and of mathlib only what the rules import."""
+    git, other = shutil.which("git"), tmp_path / "other"
+    if git is None:
+        pytest.skip("needs git")
+
+    def run(at: Path, *words: str) -> str:
+        return subprocess.run([git, *words], cwd=at, capture_output=True, text=True).stdout.strip()
+
+    other.mkdir()
+    run(other, "init")
+    for version in "12":
+        (other / "Version.lean").write_text(version)
+        run(other, "add", ".")
+        run(other, "-c", "user.name=a", "-c", "user.email=a", "commit", "-m", version)
+    rev = run(other, "rev-parse", "HEAD")
+    package = {"name": "other", "url": other.as_uri(), "rev": rev, "inputRev": "v2"}
+    (tiny.sources / "lake-manifest.json").write_text(json.dumps({"packages": [package]}))
+    (tiny.sources / "Tiny/Two.lean").write_text("import Tiny.One\nimport Mathlib.Some.Part\n")
+    tools = {"git": git}
+    monkeypatch.setattr(build, "tool", lambda name: tools.get(name, sys.executable))
+    tiny.place.mkdir(parents=True)
+    (tiny.place / "build").write_text(LAKE)
+    (tiny.place / "exe").write_text("import sys\nprint('Lake gets', *sys.argv[1:])")
+
+    build.build("tiny", (said := []).append)
+    assert said[1] == f"downloading {other.as_uri()}"
+    assert "Lake gets cache get Mathlib.Some.Part" in said and "Lake compiles Tiny" in said[-1]
+    here = tiny.place / ".lake/packages/other"
+    assert (here / "Version.lean").read_text() == "2"
+    assert run(here, "rev-list", "--count", "HEAD") == "1" and run(here, "tag") == "v2"
+    # the same version is not downloaded again
+    shutil.rmtree(tiny.place / ".lake/build")
+    build.build("tiny", (said := []).append)
+    assert not any("downloading" in line for line in said) and "Lake compiles Tiny" in said[-1]
+    shutil.rmtree(tiny.place / ".lake/build")
+    tools["git"] = None
+    with pytest.raises(ValueError, match="git is not installed here, and Lean needs it for other"):
+        build.build("tiny", said.append)
+
+
 def test_when_it_cannot_compile(tiny, monkeypatch, capsys):
     with pytest.raises(ValueError, match="no rules 'other': the names are tiny"):
         build.build("other")
@@ -160,3 +203,8 @@ def test_the_real_rules():
         assert f"{kind.library.name}.lean" in texts and "lakefile.toml" in texts
         assert {f"{kind.library.name}/{f}.lean" for f in kind.library.files} <= {*texts}
         assert build.toolchain(kind.library).startswith("leanprover/lean4:v4.")
+        # what a file imports is there, or it comes with Lean or with a package that is downloaded
+        names = {name.removesuffix(".lean").replace("/", ".") for name in texts}
+        used = {m for text in texts.values() for m in lean.IMPORT.findall(text.decode())}
+        packages = {"Mathlib", "Batteries"} if kind.download else set()
+        assert {m.split(".")[0] for m in used - names} <= {"Lean", "Std", *packages}

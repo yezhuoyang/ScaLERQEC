@@ -153,7 +153,8 @@ def Port.times (N k : ℕ) (p : Port n) : Port n :=
   { p with bits := (List.range k).flatMap fun r => p.bits.map (·.later (r * N)) }
 /-- **`repeat k { p }`**.  It gives back the qubits of the last round and the bits of all rounds: if `m` has 8 bits, then `m[8·r + i]` is
 the bit `m[i]` of round `r`. -/
-def Program.times (p : Program n) (k : ℕ) : Program n := ⟨p.circuit.times k, p.inputs, p.outputs.map (·.times p.circuit.size k)⟩
+def Program.times (p : Program n) (k : ℕ) : Program n :=
+  { p with circuit := p.circuit.times k, outputs := p.outputs.map (·.times p.circuit.size k) }
 
 section Lines
 variable (ports : List (Port n))
@@ -251,12 +252,13 @@ back. -/
 def Program.again (p : Program n) (f : Term × Term) (m : ℕ) : Bool :=
   f.2.fits p.outputs &&
   if f.2.bare.word p.outputs = .one then
-    f.1.plain p.inputs = .span (checks p.inputs) m || f.1.plain p.inputs = (Word.span (checks p.inputs) m).neg
+    f.1.plain p.inputs = .span (unsigned p.inputs) m || f.1.plain p.inputs = (Word.span (unsigned p.inputs) m).neg
   else f.1.plain p.inputs = f.2.bare.word p.outputs
-/-- The program gives back what it gets, and every line can be repeated. -/
+/-- The program gives back what it gets, and every line can be repeated.  No check has a sign, and no bit goes in. -/
 def Program.repeats (p : Program n) (spec : List (Term × Term)) (used : List ℕ) : Bool :=
-  p.circuit.near 0 && p.outputs.all (·.low p.circuit.size) && (checks p.outputs).all (fun s => (checks p.inputs).contains s) &&
-  (checks p.inputs).all (fun s => (checks p.outputs).contains s) && spec.length = used.length &&
+  p.known = 0 && (signed p.inputs).isEmpty && (signed p.outputs).isEmpty &&
+  p.circuit.near 0 && p.outputs.all (·.low p.circuit.size) && (unsigned p.outputs).all (fun s => (unsigned p.inputs).contains s) &&
+  (unsigned p.inputs).all (fun s => (unsigned p.outputs).contains s) && spec.length = used.length &&
   (spec.zip used).all fun x => p.again x.1 x.2
 
 /-! ### Why -/
@@ -302,8 +304,10 @@ theorem port_low {N : ℕ} {ports : List (Port n)} (h : ports.all (·.low N) = t
   cases e : ports[i]? with
   | none => simp [Port.low]
   | some p => exact List.all_eq_true.1 h p (List.mem_of_getElem? e)
-theorem checks_times (N k : ℕ) (ports : List (Port n)) : checks (ports.map (·.times N k)) = checks ports := by
-  simp only [checks, List.flatMap_map]; rfl
+theorem unsigned_times (N k : ℕ) (ports : List (Port n)) : unsigned (ports.map (·.times N k)) = unsigned ports := by
+  simp only [unsigned, List.flatMap_map]; rfl
+theorem signed_times (N k : ℕ) (ports : List (Port n)) : signed (ports.map (·.times N k)) = signed ports := by
+  simp only [signed, List.zipIdx_map, List.flatMap_map]; rfl
 
 section
 variable {N k r : ℕ} {ports : List (Port n)} (low : ports.all (·.low N) = true) (hr : r < k) {u v : Record} (lu : u.length = r * N)
@@ -442,17 +446,21 @@ end
 `repeated k`, which are the same lines for all rounds. -/
 theorem Program.Meets.repeat {p : Program n} {spec : List (Term × Term)} (h : p.Meets spec) (used : List ℕ)
     (ok : p.repeats spec used = true) (k : ℕ) : (p.times k).Meets (spec.flatMap (repeated p.outputs k)) := by
-  simp only [repeats, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.contains_iff_mem] at ok
-  obtain ⟨⟨⟨⟨⟨near, low⟩, there⟩, back⟩, len⟩, lines⟩ := ok
+  simp only [repeats, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.contains_iff_mem, List.isEmpty_iff] at ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨known, noneIn⟩, noneOut⟩, near⟩, low⟩, there⟩, back⟩, len⟩, lines⟩ := ok
   have low : p.outputs.all (·.low p.circuit.size) = true := List.all_eq_true.2 low
   have line : ∀ f ∈ spec, ∃ m, p.again f m = true := by
     intro f hf
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hf
     have : (spec[i], used[i]'(by omega)) ∈ spec.zip used := List.mem_iff_getElem.2 ⟨i, by simp; omega, by simp⟩
     exact ⟨_, lines _ this⟩
-  intro ψ hψ t K r
+  intro r₀ zero ψ start t K r
+  obtain rfl : r₀ = [] := List.eq_nil_of_length_eq_zero (zero.trans known)
+  have hψ : ∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ := ((checks_iff _ _ _).1 start).1
+  have checks_in : ∀ φ : State n, (∀ s ∈ unsigned p.inputs, s.pauli.op φ = φ) → ∀ s ∈ checks p.inputs, s.op p.inputs [] φ = φ := fun φ g =>
+    (checks_iff _ _ _).2 ⟨g, by simp [noneIn]⟩
   -- `t` are the results of the first `j` rounds, and `K` is what they do.  Whatever is measured later (`w`) changes nothing.
-  have all := Circuit.times_right near (I := fun j t K => j ≤ k → (∀ s ∈ checks p.inputs, s.pauli.op (K ψ) = K ψ) ∧
+  have all := Circuit.times_right near (I := fun j t K => j ≤ k → (∀ s ∈ unsigned p.inputs, s.pauli.op (K ψ) = K ψ) ∧
       ∀ f ∈ spec, ∀ w, if f.2.bare.word p.outputs = .one
         then ∀ r < j, (f.2.round p.outputs r).op (p.times k).outputs (w ++ t) (K ψ) = K (f.1.op p.inputs [] ψ)
         else (f.2.all p.outputs j).op (p.times k).outputs (w ++ t) (K ψ) = K (f.1.op p.inputs [] ψ))
@@ -468,7 +476,8 @@ theorem Program.Meets.repeat {p : Program n} {spec : List (Term × Term)} (h : p
     (by
       intro j t K v L lt lv ih r hj
       obtain ⟨good, old⟩ := ih (by omega)
-      obtain ⟨out, new⟩ := h (K ψ) good v L r
+      obtain ⟨out, new⟩ := h [] known.symm (K ψ) (checks_in _ good) v L r
+      have out := ((checks_iff _ _ _).1 out).1
       refine ⟨fun s hs => out s (back s hs), fun f hf w => ?_⟩
       obtain ⟨m, a⟩ := line f hf
       simp only [again, Bool.and_eq_true] at a
@@ -479,7 +488,7 @@ theorem Program.Meets.repeat {p : Program n} {spec : List (Term × Term)} (h : p
       split
       · rename_i x; rw [if_pos x] at a before
         intro i hi
-        obtain ⟨c, value⟩ : ∃ c : ℂ, ∀ φ : State n, (∀ s ∈ checks p.inputs, s.pauli.op φ = φ) → f.1.op p.inputs [] φ = c • φ := by
+        obtain ⟨c, value⟩ : ∃ c : ℂ, ∀ φ : State n, (∀ s ∈ unsigned p.inputs, s.pauli.op φ = φ) → f.1.op p.inputs [] φ = c • φ := by
           simp only [Bool.or_eq_true, decide_eq_true_eq] at a
           rcases a.2 with e | e
           · exact ⟨1, fun φ g => by rw [Term.plain_right, e, span_one g, one_smul]⟩
@@ -512,7 +521,8 @@ theorem Program.Meets.repeat {p : Program n} {spec : List (Term × Term)} (h : p
     r
   obtain ⟨good, lines⟩ := all le_rfl
   refine ⟨?_, ?_⟩
-  · rw [Program.times, checks_times]; exact fun s hs => good s (there s hs)
+  · refine (checks_iff _ _ _).2 ⟨?_, by simp [Program.times, signed_times, noneOut]⟩
+    rw [Program.times, unsigned_times]; exact fun s hs => good s (there s hs)
   · intro g hg
     obtain ⟨f, hf, hg⟩ := List.mem_flatMap.1 hg
     have := lines f hf []

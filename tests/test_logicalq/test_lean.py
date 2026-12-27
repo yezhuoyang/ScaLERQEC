@@ -4,6 +4,7 @@ import dataclasses
 import json
 import random
 import re
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -18,6 +19,7 @@ from scalerqec.logicalq import (
     Iceberg,
     Planar,
     PlanarRectangle,
+    StabilityPatch,
     Surface,
     SurfacePatches,
     SurfaceRectangle,
@@ -47,7 +49,15 @@ from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
 from scalerqec.logicalq.rounds import SurfaceRoundCZ
 
-from . import test_algebra, test_codes, test_many, test_matrices, test_repeat
+from . import (
+    test_algebra,
+    test_codes,
+    test_inputs,
+    test_many,
+    test_matrices,
+    test_repeat,
+    test_signs,
+)
 from .changes import changes, harmless
 from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
@@ -62,20 +72,22 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-RULES_USED = (
-    *("Text", "Loop", "Many", "Certificate", "Branch", "TableProof", "library.Surface"),
-    *("library.Iceberg", "library.Toric", "library.Planar", "library.Hypergraph"),
-    *("library.Qubits", "library.ParityY", "library.Concatenated"),
-)
+def checked(texts, folder):
+    """The names of the texts that Lean refuses."""
+    files = {}
+    for i, text in enumerate(texts.values()):
+        (folder / f"text{i}").mkdir(exist_ok=True)
+        file = folder / f"text{i}/Proof.lean"
+        file.write_text(text, encoding="utf-8", newline="\n")
+        files[file] = text.count("#print axioms")
+    said = dict(LEAN.judge_all(files))
+    assert all(answer.ran for answer in said.values()), [a.text for a in said.values() if not a.ran]
+    return {name for name, file in zip(texts, files) if not said[file].good}
 
 
-def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
-    """The names of the texts that Lean refuses. Many go through one run, because it takes long to start. But
-    Lean stops after 100 errors. What Lean refuses, the second checker in Python refuses, too."""
-    names, wrong = list(texts), set()
-    for i in range(0, len(names), most):
-        some = {name: texts[name] for name in names[i : i + most]}
-        wrong |= checked(some, folder, modules, space)
+def check(texts, folder):
+    """The names of the texts that Lean refuses. What Lean refuses, the second checker in Python refuses, too."""
+    wrong = checked(texts, folder)
     # the second checker looks at the promises of a code itself, so it accepts other tables and matrices for Lean
     accepted = wrong - refused(texts)
     assert not any("def program" in texts[name] for name in accepted)
@@ -107,27 +119,6 @@ def refused(texts):
         except (Unread, _check.Refused):
             found.add(name)
     return found
-
-
-def checked(texts, folder, modules, space):
-    parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
-    for i, text in enumerate(texts.values()):
-        part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
-        part = part.replace(f"LogicalQ.{space}", f"LogicalQ.{space}{i}")
-        starts.append(lines + 1)
-        parts.append(part)
-        lines += part.count("\n") + 1
-    file = folder / "All.lean"
-    file.write_text("\n".join(parts), encoding="utf-8", newline="\n")
-    said = LEAN.run(file).stdout
-    names = list(texts)
-    lines = [int(line) for line in re.findall(r"All.lean:(\d+):\d+: error", said)]
-    wrong = {names[sum(s <= line for s in starts) - 1] for line in lines}
-    # Lean goes on after an error, with an axiom of its own in the place of the proof
-    axioms = r"(?:depends on axioms: \[(.*?)\]|does not depend on any axioms)"  # this one: it has no proof
-    used = re.findall(rf"'LogicalQ.{space}(\d+)\.\S+' {axioms}", said, re.DOTALL)
-    assert {int(i) for i, _ in used} == set(range(len(texts)))
-    return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - lean.AXIOMS}
 
 
 def claimed(text, old, new):
@@ -239,7 +230,7 @@ def test_codes_and_programs_between_codes(folder):
                 text,
                 (r"(?s)(def errors : List \(Word \d+\) := )\[.*?\]", rf"\g<1>{errors}"),
             )
-    for name, text in test_codes.RIGHT.items():
+    for name, text in {**test_codes.RIGHT, **test_signs.RIGHT}.items():
         q = program(text)
         right = proof_text(q)
         texts[name] = right
@@ -266,7 +257,8 @@ def test_the_library_is_what_lean_has_proved(folder):
     families = [c for c in LIBRARY.values() if isinstance(c, Code)]
     assert [c.name for c in families if c.proof.gap] == ["StabilityPatch"]
     proved = [c for c in families if not c.proof.gap]
-    texts = {c.name: c.proof.lean for c in [*proved, *codes]}
+    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3)]  # each size has a proof of its own
+    texts = {c.name: c.proof.lean for c in [*proved, *patches, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
@@ -430,6 +422,9 @@ def proof_text(q):
 
 def test_lean_accepts_every_right_program(folder):
     texts = {name: program(text).proof.lean for name, text in RIGHT.items()}
+    texts |= {
+        f"{name} goes in": proof_text(program(text)) for name, text in test_inputs.RIGHT.items()
+    }
     texts["with a number"] = program(TRY)(n=5).proof.lean
     texts["like something else"] = program(ALIKE).proof.lean
     assert check(texts, folder) == set()
@@ -495,17 +490,29 @@ OTHERS = [
     (r"name := \"", 'name := "o'),
     (r", code := some code\d", ""),
     (r"code := some code\d", 'code := some { code1 with name := "" }'),
+    (r", signs := \.(any|bits \d+)", ""),
+    (r"signs := \.any", "signs := .bits 0"),
+    (r"signs := \.bits \d+", "signs := .any"),
+    (r"signs := \.bits (\d+)", lambda m: f"signs := .bits {int(m[1]) + 1}"),
+    (r"columns := \d+", "columns := 0"),
+    (r"columns := (\d+)", lambda m: f"columns := {int(m[1]) + 1}"),
+    (r"\n  known := \d+", ""),
+    (r"known := (\d+)", lambda m: f"known := {int(m[1]) - 1}"),
+    (r"known := (\d+)", lambda m: f"known := {int(m[1]) + 1}"),
+    (r"bits := \[\(\.sum (\w+)\), ", r"bits := [(.sum 0b1000), "),
 ]
 
 
 def test_lean_refuses_another_specification(folder):
-    """What is not said is refused: every part of a specification, and every name."""
-    rng, spoilt, used = random.Random(6), {}, set()
-    for name, text in {**RIGHT, **test_codes.RIGHT, "rare": RARE}.items():
+    """What is not said is refused: every part of a specification, and every name. Each change in a few programs."""
+    rng, spoilt, used = random.Random(6), {}, Counter()
+    signs, inputs = test_signs.RIGHT, test_inputs.RIGHT
+    every = list({**RIGHT, **test_codes.RIGHT, **signs, **inputs, "rare": RARE}.items())
+    for name, text in rng.sample(every, len(every)):
         head, rest = proof_text(program(text)).split("def program", 1)
         middle, end = rest.split("-- Lean prints them.", 1)
         for k, (old, new) in enumerate(OTHERS):
-            if found := list(re.finditer(old, middle)):
+            if used[k] < 6 and (found := list(re.finditer(old, middle))):
                 m = rng.choice(found)
                 if ": Program 1 where" in rest and "qubits" in old:
                     continue  # there is only one qubit: 1 is 0 there, and nothing has changed
@@ -513,8 +520,8 @@ def test_lean_refuses_another_specification(folder):
                 spoilt[f"{name}, {k}: {m[0]}"] = (
                     f"{head}def program{other}-- Lean prints them.{end}"
                 )
-                used.add(k)
-    assert used == set(range(len(OTHERS)))
+                used[k] += 1
+    assert set(used) == set(range(len(OTHERS)))
     assert check({"rare": proof_text(program(RARE))}, folder) == set()
     assert check(spoilt, folder) == set(spoilt)
 
@@ -525,10 +532,13 @@ def test_the_second_checker_is_as_strict_as_lean(folder):
     some = ("teleport", "a flag", "branches", "sign that is no sum", "recursion")
     every = {name: RIGHT[name] for name in some}
     every |= {"cases": TWO, "a measured check": test_codes.RIGHT["a measured check"]}
+    every |= {
+        name: test_signs.RIGHT[name] for name in ("a syndrome", "an error", "a correction by bits")
+    }
     for name, text in every.items():
         q = program(text)
-        n, right = len(q.cases[0].qubits), _proof_text.read(proof_text(q))
-        form = _proof_text.every(n) if q.missing else _proof_text.file(n)
+        right = _proof_text.read(proof_text(q))
+        form = _proof_text.form_of(proof_text(q))
         for where, bad in rng.sample([x for x in changes(right) if not harmless(x[0])], 20):
             try:
                 texts[f"{name}{where} {len(texts)}"] = form.write(bad)
@@ -655,12 +665,11 @@ def test_results_that_are_certain(folder):
     def lie(name, q, *claims):
         """The proof of a wrong specification, if these sums had these values."""
         assert q.proof.wrong
-        made, q.proof = q.cases[0], type(q.proof)(q)
+        made, q.found = q.cases[0], type(q.found)(q)
         why = [_proof._derive(made, Word(2 * v), Is(Word(), s), 1) for s, v in claims]
         some = [_proof.Never(s, v, w) for (s, v), w in zip(claims, why)]
-        q.proof.derivations = tuple((_proof._Cases(made, *f).found(some),) for f in q.flows)
-        checks = ((Word(), Is(p)) for _, p in made.wanted)
-        q.proof.checks = tuple((_proof._Cases(made, *f).found(some),) for f in checks)
+        every = [*q.flows, *((Word(), c.after) for c in made.wanted)]
+        q.found._found = q.cases, [(_proof._Cases(made, *f).found(some),) for f in every]
         assert not q.proof.wrong and q.proof.certain
         spoilt[name] = proof_text(q)
 
@@ -744,7 +753,7 @@ def test_any_number_of_rounds(folder):
     spoil("a sign for every round", "(−1)^m[1]·(−1)^m[0]·X̄(q)", "(−1)^m[1]·X̄(q)")
     spoil("signs in front", "about : List ℕ := [0x1, 0x1]", "about : List ℕ := [0x1, 0x0]")
     spoil("a product of checks", "[0x0, 0x6, 0x2, 0x4]", "[0x0, 0x7, 0x2, 0x4]")
-    assert checked({**texts, **spoilt}, folder, (*RULES_USED, "Repeat"), "Checked") == set(spoilt)
+    assert checked({**texts, **spoilt}, folder) == set(spoilt)
 
 
 def test_a_false_record_does_not_survive_a_check(folder):

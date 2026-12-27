@@ -8,10 +8,10 @@ import pytest
 from scalerqec.language.forms import Unread
 from scalerqec.logicalq import _many, _proof, _proof_text, _view, program
 from scalerqec.logicalq._algebra import Is, Word
-from scalerqec.logicalq._check import Refused, check
+from scalerqec.logicalq._check import Refused, check, whole
 from scalerqec.logicalq._meaning import GATES, PAIRS, Tools, backwards, commands
 
-from . import test_codes
+from . import test_codes, test_inputs, test_signs
 from .changes import changes, harmless
 from .examples import RIGHT
 
@@ -187,7 +187,7 @@ def shared(text, monkeypatch):
     return p, _proof_text.read(p.proof._written)
 
 
-EVERY = {**RIGHT, **test_codes.RIGHT, "a round": rounds(3)}
+EVERY = {**RIGHT, **test_codes.RIGHT, **test_signs.RIGHT, **test_inputs.RIGHT, "a round": rounds(3)}
 
 
 def test_some_examples_go_together(monkeypatch):
@@ -200,17 +200,19 @@ def test_the_second_checker_reads_them_together(name, monkeypatch):
     p, right = shared(EVERY[name], monkeypatch)
     if not right:
         return
-    assert p.proof.again == "" and right.plan == right.circuit
-    every = len(p.definition.flows) + len(p.cases[0].wanted)
+    assert p.proof.again == "" and right.plan == whole(right)
+    every = len(p.instances) + len(p.cases[0].wanted)
     text = str(p.proof.text)
     assert text.count("∴") == every and f"{{ {p.name} }}" not in text
-    form = _proof_text.shared(len(p.cases[0].qubits))
+    form = _proof_text.form_of(p.proof._written)
     some = [(where, bad) for where, bad in changes(right) if not harmless(where)]
     for where, bad in random.Random(name).sample(some, min(len(some), 60)):
         try:
             spoilt = form.write(bad)
         except (KeyError, TypeError, ValueError, AttributeError):
             continue  # there is no such text
+        if spoilt == p.proof._written:
+            continue  # `known`, if no bits go in: it is not written
         with pytest.raises((Unread, Refused)):
             found = _proof_text.read(spoilt)
             _view.compare(found, check(found), p.cases, p.flows)

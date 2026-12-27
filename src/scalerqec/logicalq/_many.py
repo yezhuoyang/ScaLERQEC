@@ -76,9 +76,9 @@ def _body(of: Iterable[Command], first: int, n: int) -> str:
     return " ;> ".join([*parts, ".skip"]) if len(parts) != 1 else parts[0]
 
 
-def plan(rows: Sequence[Row], n: int) -> str:
+def plan(rows: Sequence[Row], first: int, n: int) -> str:
     """The circuit of these lines, with the same parentheses as in `scalerqec.logicalq._statement.circuit`."""
-    parts, first = [], 0
+    parts = []
     for row in rows:
         if isinstance(row, Line):
             text = _body(row.commands, first, n)
@@ -97,19 +97,19 @@ def together(
 
     Nothing is known here about shots that are discarded. If a line needs this, it has to have a derivation of its own.
     """
-    if not all(isinstance(row, Line) or _discards(row) for row in made.rows):
-        return None
     body = [c for row in made.rows for c in (row.commands if isinstance(row, Line) else ())]
-    found, end, tools = [], size(body), Tools(made.words)
+    easy = all(isinstance(c, (Gate, Pauli, Prepare, Measure)) for c in body)
+    if not easy or not all(isinstance(row, Line) or _discards(row) for row in made.rows):
+        return None
+    found, tools = [], Tools(made.words)
     for wanted, last in lines:
-        first = backwards(body, 0, last, tools)
+        first = backwards(body, made.free, last, tools)
         if not isinstance(last, Is) or not isinstance(first, Is) or first.sign:
             return None
         used = made.group.find(wanted * first.word)
         if used is None:
             return None
         found.append((first.word, used, last))
-    assert end == size(commands(made.rows))
     return found
 
 
@@ -154,13 +154,14 @@ def proof(
         found: What `together` says about the lines: first about the checks of the result, and then about the specification.
         products: For every check of the result, of which ones in `made.wanted` it is the product.
     """
-    n, results, own = len(made.qubits), size(commands(made.rows)), "(by decide +kernel)"
+    n, own = len(made.qubits), "(by decide +kernel)"
+    results, begin = made.free + size(commands(made.rows)), f" {made.free}" * bool(made.free)
     ins, outs = "(program.inputs.zip first)", "(program.outputs.zip last)"
     lines = ",\n  ".join(f"⟨{word(a, n)}, {word(b.word, n)}, 0x{b.sign:x}⟩" for a, _, b in found)
     out = [
         "",
         "/-- The circuit again, with a list of qubits beside every operator -/",
-        *pieces("plan", f"Many.Plan {n}", plan(made.rows, n), ";>"),
+        *pieces("plan", f"Many.Plan {n}", plan(made.rows, made.free, n), ";>"),
         "",
         "/-- The first qubit of each block that goes in, if the others follow it, and the same for those that come out -/",
         f"def first : List (Option ℕ) := {_first(made.inputs)}",
@@ -173,7 +174,7 @@ def proof(
         "/-- Every check of the blocks at the end, as a product of those in `wanted` -/",
         f"def products : List ℕ := [{', '.join(map(hex, products))}]",
         "",
-        "theorem same : Many.same_as plan.circuit program.circuit = true := by decide +kernel",
+        "theorem same : Many.same_as plan.circuit program.whole = true := by decide +kernel",
         f"theorem agree : Many.agree (Many.goals {n.bit_length()} program {ins} {outs} given wanted spec) used lines = true := by",
         "  decide +kernel",
     ]
@@ -182,7 +183,7 @@ def proof(
         some = f"{GROUP * k + 1} to {min(GROUP * (k + 1), len(found))}"
         out += [
             f"/-- The lines {some} go backwards through the circuit, all at once. -/",
-            f"theorem part{k} : Many.check plan {results} (Many.part {k} lines) = true := by decide +kernel",
+            f"theorem part{k} : Many.check plan {results} (Many.part {k} lines){begin} = true := by decide +kernel",
         ]
         parts = f"(Many.one_more {parts} part{k})"
     return [

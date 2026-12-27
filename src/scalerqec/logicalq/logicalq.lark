@@ -42,7 +42,10 @@ given     : "(" typed ("," typed)* ")"
 results   : "(" (typed ("," typed)*)? ")"
           | type (_TENSOR type)*
 typed     : NAME+ ":" type
-type      : (TYPE | NAME) arguments? ("^" part | SUPERSCRIPT)?     // 𝒬, 𝔹^n, Surface(d)
+type      : TYPE arguments? ("^" (part | table) | SUPERSCRIPT)?    // 𝒬, 𝔹^n
+          | NAME arguments? signs? ("^" part | SUPERSCRIPT)?       // Surface(d): a block whose checks are 1
+table     : "(" expr CROSS expr ")"                                // 𝔹^(rounds × 8)
+signs     : "[" (NAME | "?") "]"                                   // Surface(d)[s]: check i is (−1)^s[i]; [?]: they are not known
 
 // ---- steps ----
 steps     : (step ";")* (step | return_ ";"?)?
@@ -118,6 +121,7 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
           | "(" expr ("," expr)+ ")"                               -> pair       // only in noise models, and so is √
           | _ROOT part                                             -> root
 ?named    : name | name arguments                                  -> apply       // X(a), Z(a)^m, S[0](b)
+          | NAME arguments? "." name arguments                     -> within      // Surface(3).S[0](m): a sum of bits
 arguments : "(" expr ("," expr)* ")"
 name      : (NAME | X_BAR | Y_BAR | Z_BAR) index?                  // a, a[2], a₂, X̄
 index     : "[" expr ("," expr)? "]" | SUBSCRIPT                   // a[2], or q[r, c]

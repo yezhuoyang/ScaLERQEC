@@ -1258,6 +1258,7 @@ class _SingleErrors:
     def __init__(self, model: stim.DetectorErrorModel):
         # not a slice: that of Stim 1.15 loses the tags
         errors = ERROR.findall("\n".join(map(str, islice(model.flattened(), SINGLE))))
+        errors = [(p, targets) for p, targets in errors if float(p)]  # the others never occur
         self.targets = [targets for _, targets in errors]
         self.rates = np.array([float(p) for p, _ in errors])
         self.det = np.zeros((len(errors), model.num_detectors), bool)

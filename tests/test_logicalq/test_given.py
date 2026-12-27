@@ -319,4 +319,6 @@ def test_a_proof_from_outside_counts_like_one_of_ours(read, text, by, monkeypatc
     assert proof.status.endswith(checked)
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     again = read(text).prove(given).status
-    assert again.startswith("○ proof recorded") and "not checked here" in again
+    assert (
+        again.startswith("○ proof ") and "recorded (Lean" in again and "not checked here" in again
+    )

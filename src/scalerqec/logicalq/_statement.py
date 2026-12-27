@@ -157,15 +157,18 @@ def _flat(e: Expression) -> Expression:
 
 
 class _Tree:
-    """The parts of an expression as parts in Lean. `names` are the names of one side of the first line."""
+    """The parts of an expression as parts in Lean. `side` has the names of one side of the first line."""
 
-    def __init__(self, names: Sequence[str]) -> None:
-        self.names = names
+    def __init__(self, side: Mapping[str, Value]) -> None:
+        self.side, self.names = side, list(side)
 
     def place(self, e: Expression) -> str:
         if isinstance(e, Index):
             assert isinstance(e.at, Number)
-            return f".part {self.names.index(e.of.text)} {e.at}"
+            i, of = e.at.value, self.side.get(e.of.text)
+            if isinstance(e.then, Number):  # row after row
+                i = i * (of.columns if isinstance(of, Bits) else 0) + e.then.value
+            return f".part {self.names.index(e.of.text)} {i}"
         assert isinstance(e, Name)
         return f".all {self.names.index(e.text)}"
 
@@ -216,22 +219,47 @@ def _ports(names: Mapping[str, Value], codes: Sequence[Sheet]) -> str:
     for name, value in _registers(names).items():
         if isinstance(value, Bits):
             parts = f"bits := [{', '.join(condition(b, None) for b in value)}]"
+            parts += f", columns := {value.columns}" * bool(value.columns)
         else:
             parts = f"qubits := [{', '.join(map(str, value))}]"
         if isinstance(value, Block):
             (k,) = [k for k, c in enumerate(codes, 1) if c is value.code]
             parts += f", code := some code{k}"
+        if isinstance(value, Block) and value.signs:
+            bits = f".bits {[*_registers(names)].index(value.signs)}" if value.bits else ".any"
+            parts += f", signs := {bits}"
         out.append(f"{{ name := {quoted(name)}, {parts} }}")
     return ",\n    ".join(out)
 
 
-def _named(names: Mapping[str, Value], got: Mapping[str, Sequence[object]]) -> str:
-    """The same as people get it with the circuit."""
-    rows = []
-    for name, value in _registers(names).items():
-        kind = f" : {value.code.name}" if isinstance(value, Block) else ""
-        rows.append(quoted(f"{name}{kind} = {', '.join(map(str, got[name]))}"))
-    return f"[{', '.join(rows)}]"
+def signs(made: Meaning) -> list[str]:
+    """What the types say about checks that have a sign: ``(−1)^s[i]·S[i](q)`` for all of them."""
+    names = [*_registers(made.outputs)]
+    return [
+        f"(.mul (.sign (.is (.part {names.index(b.signs)} {i}))) (.check {i} {p}))"
+        for p, b in enumerate(_registers(made.outputs).values())
+        if isinstance(b, Block)
+        for i in range(len(b.bits))
+    ]
+
+
+def named(made: Meaning) -> tuple[list[str], list[str]]:
+    """The names of both sides as people get them with the circuit: ``q : Five[s] = 0, 1, 2, 3, 4``."""
+    got = _compiled.compiled("", made, "")
+
+    def side(names: Mapping[str, Value], own: Mapping[str, Sequence[object]]) -> list[str]:
+        rows = []
+        for name, value in _registers(names).items():
+            kind = ""
+            if isinstance(value, Block):
+                kind = f" : {value.code.name}" + f"[{value.signs}]" * bool(value.signs)
+            elif isinstance(value, Bits) and value.columns:
+                kind = f" ({value.columns} columns)"
+            rows.append(f"{name}{kind} = {', '.join(map(str, own[name]))}")
+        return rows
+
+    ins, outs = {**got.inputs, **got.told}, {**got.qubits, **got.bits}
+    return side(made.inputs, ins), side(made.outputs, outs)
 
 
 def words(row: Iterable[Word], n: int) -> str:
@@ -263,7 +291,7 @@ class _Numbered(_Tree):
     """In a code, qubits have only numbers: ``XZZXI`` or ``X[3]``."""
 
     def __init__(self) -> None:
-        super().__init__([""])
+        super().__init__({"": Qubits()})
 
     def term(self, e: Expression) -> str:
         if isinstance(e, (Name, Index)):
@@ -327,9 +355,9 @@ def code(c: Sheet, values: tuple[str, str] | None = None) -> list[str]:
 def statement(made: Meaning, flows: Sequence[Flow], every: bool = False) -> list[str]:
     """The program and its specification. With `every` there is a circuit for every number k."""
     sheets = [c.sheet for c in made.codes.values()]
-    got, results = _compiled.compiled("", made, ""), _compiled.names(made)
+    results, bits = _compiled.names(made), f" {made.known}" * bool(made.known)
     sides = made.inputs, made.outputs
-    trees = [_Tree(list(_registers(side))) for side in sides]
+    trees = [_Tree(_registers(side)) for side in sides]
     rows = [(written(f.before, sides[0]), written(f.after, sides[1])) for f in flows]
     given, applied = (" (k : ℕ)", "circuit k") if every else ("", "circuit")
     out = [
@@ -339,20 +367,22 @@ def statement(made: Meaning, flows: Sequence[Flow], every: bool = False) -> list
         f"  circuit := {applied}",
         f"  inputs := [{_ports(sides[0], sheets)}]",
         f"  outputs := [{_ports(sides[1], sheets)}]",
+        *[f"  known := {made.known}"] * bool(made.known),
         "",
         "-- The specification, part by part as it is written.",
     ]
     for k, (before, after) in enumerate(rows, 1):
         first, last = trees[0].term(before), trees[1].term(after)
         out.append(f"def line{k} : Term × Term := ({first}, {last})")
+    ins, outs = (f"[{', '.join(map(quoted, side))}]" for side in named(made))
     lines = ", ".join(f"line{k}" for k in range(1, len(rows) + 1))
-    named = ", ".join(f"({i}, {quoted(name)})" for i, name in results.items())
+    every_name = ", ".join(f"({i}, {quoted(name)})" for i, name in results.items())
     some = "(program 0)" if every else "program"
     out += [
         f"def spec : List (Term × Term) := [{lines}]",
         "",
         "-- Lean prints them. These are the names that people get, and the specification that they read.",
-        f"#guard {some}.names [{named}] {_named(made.inputs, got.inputs)} {_named(made.outputs, {**got.qubits, **got.bits})}",
+        f"#guard {some}.names [{every_name}] {ins} {outs}{bits}",
         f"#guard {some}.says spec = {column(quoted(str(Flow(*row))) for row in rows)}",
     ]
     return out

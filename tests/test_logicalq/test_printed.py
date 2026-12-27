@@ -31,13 +31,13 @@ from scalerqec.logicalq import (
 from scalerqec.logicalq._check import Refused, check
 from scalerqec.logicalq.rounds import SurfaceRound
 
-from . import test_codes, test_lean, test_matrices
+from . import test_codes, test_inputs, test_lean, test_matrices, test_signs
 from .changes import changes, harmless
 from .examples import RIGHT, TELEPORT, TRY, TWO, WRONG
 
 pytestmark = pytest.mark.usefixtures("without_lean")
 
-EVERY = {**RIGHT, **test_codes.RIGHT, "cases": TWO}
+EVERY = {**RIGHT, **test_codes.RIGHT, **test_signs.RIGHT, **test_inputs.RIGHT, "cases": TWO}
 
 
 def lines(proof):
@@ -61,17 +61,17 @@ def test_every_small_change_of_a_proof_is_refused(name):
     """Also the ones that Lean would accept: the proof of something else."""
     q = program(EVERY[name])
     right = _proof_text.read(q.proof._written)
-    form = (
-        _proof_text.every(len(q.cases[0].qubits))
-        if q.missing
-        else _proof_text.file(len(q.cases[0].qubits))
-    )
+    form = _proof_text.form_of(q.proof._written)
     some = [(p, bad) for p, bad in changes(right) if not harmless(p)]
     for where, bad in random.Random(name).sample(some, min(len(some), 40)):
         try:
             text = form.write(bad)
         except (KeyError, TypeError, ValueError, AttributeError):
             continue  # there is no such text
+        if text == q.proof._written:
+            continue  # `known`, if no bits go in, and `columns` of 0: it is not written
+        if name == "a table goes in" and where.startswith(".flows["):
+            continue  # all its lines are 1 ↦ 1, because no measurement is between t and u
         with pytest.raises((Unread, Refused)):
             found = _proof_text.read(text)
             _view.compare(found, check(found), q.cases, q.flows)

@@ -8,6 +8,8 @@ from scalerqec import SI1000NoiseModel, codes
 from scalerqec.logicalq import Unproved, noise, program
 from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ, ToricRound
 
+from . import test_signs
+
 pytestmark = pytest.mark.usefixtures("without_lean")
 
 SI1000 = noise("""
@@ -222,6 +224,33 @@ def test_detectors_and_observables(text):
     assert model.num_errors == 0
 
 
+@pytest.mark.parametrize("name", ["a syndrome", "a ring", "a bit that is calculated"])
+def test_checks_with_the_values_of_results(name):
+    """The checks at the end are compared with the results that the type names."""
+    q = program(test_signs.RIGHT[name])
+    for rounds in (1, 3):
+        circuit = trial(q, repeat=rounds)
+        assert circuit.detector_error_model().num_errors == 0
+        assert circuit.num_detectors == rounds * len(q.instances) + len(
+            q.cases[0].inputs["q"].code.checks
+        ) - (rounds * circuit.num_observables)
+    last = trial(program(test_signs.RIGHT["a syndrome"]), repeat=9)
+    # an error on a qubit before the perfect measurements at the end: the last results are compared
+    assert last[-1].name == "OBSERVABLE_INCLUDE"
+    seen = errors(stim.Circuit(f"{last[:-7]}\nX_ERROR(0.1) 1\n{last[-7:]}"))
+    assert len(seen) == 1 and all(len(d) == 2 and not flips for d, flips in seen)
+
+
+def test_a_round_gives_the_same_circuit_with_the_types_of_its_results():
+    text = SurfaceRound.text
+    old = "q : Surface(d)) : (q : Surface(d), "
+    assert old in text
+    other = text.replace(old, "q : Surface(d)[?]) : (q : Surface(d)[s], ")
+    for rounds in (1, 4):
+        circuit = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=rounds)
+        assert trial(program(other)(3), SI1000NoiseModel(0.001), repeat=rounds) == circuit
+
+
 def test_what_has_no_trial():
     with pytest.raises(Unproved, match="there is no record"):
         SurfaceRound(3).trial().circuit()
@@ -233,6 +262,11 @@ def test_what_has_no_trial():
     assert trial(program(moves)).num_observables == 1
     with pytest.raises(ValueError, match="gives back what it gets"):
         trial(program(moves), repeat=2)
+    for name in ("an error", "nothing is promised"):  # the second round needs checks that are 1
+        q = program(test_signs.RIGHT[name])
+        assert trial(q).num_observables
+        with pytest.raises(ValueError, match="also checks with the values it needs"):
+            trial(q, repeat=2)
     decides = "def A (a : 𝒬) : (a : 𝒬) ⊨ 1 ↦ Z(a) ≔ m ← M(Z(a)) ; if m { X(a) }"
     with pytest.raises(ValueError, match="only for some results"):
         trial(program(decides))

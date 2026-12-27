@@ -1,0 +1,72 @@
+"""The rules of LogicalQ in Lean, as files: which ones a text can import, and how they come into the package.
+
+In the repository they stand in ``verified/prob``, together with proofs about the sampler. A package from pip has only what is
+needed to check texts. ``setup.py`` runs this file to find it, so nothing is imported here from the rest of the package.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+FILES = (
+    *("Kernel", "Circuit", "Derivation", "Gates", "Rules", "Spec", "Term", "Text", "Loop"),
+    *("Hoare", "Repeat"),
+    *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
+    *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
+    *("library/Hypergraph", "library/Toric", "library/Planar"),
+    *("library/ParityY", "library/Concatenated"),
+    *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
+    *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
+    *("NoiseResults", "NoiseFast"),
+)
+"""What a text can import, in the folder ``LogicalQ``."""
+
+_IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
+_PROJECT = """\
+name = "logicalq"
+version = "0.1.0"
+defaultTargets = ["LogicalQ"]
+
+[leanOptions]
+autoImplicit = false
+"""
+
+
+def gather(verified: Path) -> dict[str, bytes]:
+    """A project in Lean with these files and all that they import, by the names of its files.
+
+    Args:
+        verified: The folder ``verified`` of the repository.
+    """
+    prob = verified / "prob"
+    own = [f"LogicalQ.{f.replace('/', '.')}" for f in FILES]
+    texts, new = dict[str, bytes](), [*own, "LogicalQ.Given"]
+    while new:
+        name = new.pop().replace(".", "/") + ".lean"
+        file = next((f for f in (prob / name, verified / "core" / name) if f.exists()), None)
+        if file and name not in texts:  # the others are from mathlib or from Lean
+            texts[name] = file.read_bytes().replace(b"\r\n", b"\n")
+            new += _IMPORT.findall(texts[name].decode())
+
+    manifest = json.loads((prob / "lake-manifest.json").read_text(encoding="utf-8"))
+    manifest["packages"] = [p for p in manifest["packages"] if p["type"] == "git"]
+    lines = [_PROJECT]
+    lines += [
+        f'[[require]]\nname = "{p["name"]}"\ngit = "{p["url"]}"\nrev = "{p["inputRev"]}"\n'
+        for p in manifest["packages"]
+        if not p["inherited"]
+    ]
+    lines += [
+        f'[[lean_lib]]\nname = "{name}"\n' for name in sorted({t.split("/")[0] for t in texts})
+    ]
+    root = "".join(f"import {name}\n" for name in own)
+    return {
+        "lean-toolchain": (prob / "lean-toolchain").read_text(encoding="utf-8").encode(),
+        "lakefile.toml": "\n".join(lines).encode(),
+        "lake-manifest.json": (
+            json.dumps({**manifest, "name": "logicalq"}, indent=1) + "\n"
+        ).encode(),
+        **dict(sorted({"LogicalQ.lean": root.encode(), **texts}.items())),
+    }

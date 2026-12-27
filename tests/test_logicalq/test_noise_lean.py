@@ -26,11 +26,6 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-def refused(texts, folder, most=6):
-    """The names of the texts that Lean refuses."""
-    return check(texts, folder, most, ("NoiseProof", "NoiseText", "NoiseLoops"), "Noise.Checked")
-
-
 def changed(text, old, new):
     assert text.count(old) >= 1, old
     return noise(text.replace(old, new, 1))
@@ -59,7 +54,7 @@ def test_rates_that_are_no_sums(folder):
     texts = {m.name: m.proof.lean for m in models}
     wrong = changed(str(models[0].definition), "each ≤ t/T", "each ≤ 0.7·t/T")
     texts["wrong"] = wrong.proof.lean
-    assert len(texts) == 7 and refused(texts, folder) == {"wrong"}
+    assert len(texts) == 7 and check(texts, folder) == {"wrong"}
 
 
 def test_the_promises_of_all_models(folder):
@@ -86,7 +81,7 @@ def test_the_promises_of_all_models(folder):
     row = '("reset, wait", "2·p")'
     assert table.count(row) == 1
     texts["another table"] = table.replace(row, '("reset, wait", "p")')
-    assert refused(texts, folder) == {*wrong, "no example", "another table"}
+    assert check(texts, folder) == {*wrong, "no example", "another table"}
 
 
 def spoil(made, rng):
@@ -153,7 +148,7 @@ def test_circuits_with_noise(folder):
                 wrong.add(f"{name} {k}: {way}")
                 ways.add(way)
     assert len(ways) > 4
-    assert refused(texts, folder, most=12) == wrong
+    assert check(texts, folder) == wrong
 
 
 def test_an_error_together_with_a_wrong_result(folder):
@@ -173,7 +168,7 @@ def test_an_error_together_with_a_wrong_result(folder):
     bare = texts["right"].replace('.uniform (.name "p") .MZZ [[0, 1]]', ".line (.op .MZZ [[0, 1]])")
     assert bare != texts["right"]
     texts["no error"] = bare
-    assert refused(texts, folder) == {*texts} - {"right"}
+    assert check(texts, folder) == {*texts} - {"right"}
 
 
 def test_every_report_has_one_detector(folder):
@@ -194,7 +189,7 @@ def test_every_report_has_one_detector(folder):
         text = right.replace(before, old.format(", ".join(map(str, heralds))))
         # the lines that Lean prints are changed, too, so that only the proof can notice it
         texts[name] = text.replace(shown, "".join(line.format(2 - k) for k in heralds))
-    assert refused(texts, folder) == {n for n in texts if not n.startswith("right")}
+    assert check(texts, folder) == {n for n in texts if not n.startswith("right")}
 
 
 def with_parts(made, parts):
@@ -248,7 +243,7 @@ def test_one_wrong_line_at_a_loop(folder):
     texts["right, with an open time step"] = made.proof.lean
     lost = Part(1, without(first.lines, idle, ((1,),)))
     texts["no idle noise in the open time step"] = with_parts(made, [lost, loop, after])
-    assert refused(texts, folder, most=7) == {n for n in texts if not n.startswith("right")}
+    assert check(texts, folder) == {n for n in texts if not n.startswith("right")}
 
 
 def test_short_forms(folder):
@@ -265,4 +260,4 @@ def test_short_forms(folder):
     texts["tables"] = model.proof.lean
     for form in "g(a, b) + g(b, a)   (= ", "2·p   (= p/3 + p/3 + ", "3/2·p   (= p + p − p/2)":
         assert form in texts["tables"]
-    assert refused(texts, folder) == {"wrong"}
+    assert check(texts, folder) == {"wrong"}

@@ -18,7 +18,7 @@ from ..language.source import LanguageError
 from ..QEC.ldpc import CheckMatrices
 from . import _algebra as algebra
 from ._algebra import FALSE, Group, Word
-from ._built import code_of
+from ._built import OfCode, code_of
 from ._code_proof import CodeProof, Theorem
 from ._css import check_matrices
 from ._inside import over
@@ -106,6 +106,14 @@ def family(texts: Sequence[str]) -> str:
     """``⟨P, Q⟩``, in several lines if one is too long."""
     line = f"⟨{', '.join(texts)}⟩"
     return line if len(line) <= WIDE else f"⟨{f',{chr(10)} '.join(texts)}⟩"
+
+
+@dataclass(frozen=True)
+class Signed:
+    """Blocks of a code whose checks are not all 1, see `Code.__getitem__`."""
+
+    code: Code
+    signs: str
 
 
 class Code(Numbered):
@@ -262,6 +270,31 @@ class Code(Numbered):
                 self.claimed.size.place,
             )
         return {b: [(p, None) for p in row] for b, row in over(outer.sheet, inner.sheet).items()}
+
+    def __getitem__(self, signs: Any) -> Signed:
+        """The type of a block whose check i has the value ``(−1)^s[i]``: ``Surface(3)[s]`` for a program that is built.
+        If the checks can have every value, it is ``Surface(3)["?"]``.
+        """
+        if isinstance(signs, (int, slice)):
+            raise TypeError(f"{self.name}[…] takes the bits of the checks, or '?'")
+        return Signed(self, str(signs))
+
+    @property
+    def S(self) -> OfCode:
+        """In a program that is built, ``Surface(3).S[0](m)`` is the value of the check 0, if m[i] is the result of the
+        qubit i: the sum of the results of the qubits in this check.
+        """
+        return OfCode(self, "S")
+
+    @property
+    def Xbar(self) -> OfCode:
+        """The same for the operator X̄, such as ``Surface(3).Xbar(m)``."""
+        return OfCode(self, "X̄")
+
+    @property
+    def Zbar(self) -> OfCode:
+        """The same for the operator Z̄, such as ``Surface(3).Zbar(m)``."""
+        return OfCode(self, "Z̄")
 
     @cached_property
     def sheet(self) -> Sheet:

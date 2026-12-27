@@ -104,10 +104,6 @@ ONE = "Logical errors of one patch, plain matching"
 ONE_PATCH = {"One patch": "XZ", "Logical X": "X", "Logical Z": "Z"}
 
 
-def code(d):
-    return codes.surface_code(d)
-
-
 def one_patch():
     """The published numbers for one patch: one test for both logical operators, and one for each."""
     points = study.published()[ONE]["points"]
@@ -129,7 +125,7 @@ paper = Paper(
     study,
     tests=[*one_patch()],
     instead_of=[ONE],
-    code=code,
+    code=codes.surface_code,
     about="One patch of the surface code stores a logical qubit for 4·d rounds between perfect measurements. In one test, a "
     "shot fails if X̄ or Z̄ is wrong, in the others only if this one is wrong. All three are measured: the rates of X̄ and Z̄ "
     "alone only say that both together are between the larger one and their sum.",
