@@ -47,14 +47,15 @@ function steps(scale, room) {
 
 /* Many ratios in one line for each kind of number: a stroke is one number, a diamond one that is REFUTED */
 function strips(list, scale, label) {
-  const tall = 48;
+  const column = Math.max(...list.map((row) => wide(row.note || "")));  // the words stand below each other
   return fit((width) => {
+    const under = list.some((row) => 6.8 * [...row.name].length + column + 34 > width), down = under ? 17 : 0, tall = 48 + down;  // or below the names, if there is no room
     const X = scale.X(6, width - 6), height = tall * list.length + 18, svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label });
     for (const y of steps(scale, width)) svg.append(s("text", { x: Math.min(width - 14, Math.max(12, X(y))), y: height - 3, "text-anchor": "middle", text: exactly(y) }));
     list.forEach((row, i) => {
-      const top = tall * i, y = top + 32, most = Math.floor((width - wide(row.note || "") - 34) / 6.8);
+      const top = tall * i + down, y = top + 32, left = under ? 15 : width - column * 0.97;
       for (const x of steps(scale, width)) svg.append(s("line", { x1: X(x), x2: X(x), y1: top + 22, y2: top + 42, stroke: "var(--grid)" }));
-      svg.append(s("line", { x1: X(1), x2: X(1), y1: top + 20, y2: top + 44, stroke: "var(--soft)" }), s("text", { x: 0, y: top + 12, style: "fill:var(--ink)", text: short(row.name, most) }), ...(row.word ? [s("text", { x: width - wide(row.note) * 0.97, y: top + 12, text: row.note }), sign(row.word, width - wide(row.note) * 0.97 - 10, top + 8, 4.5)] : [s("text", { x: width, y: top + 12, "text-anchor": "end", text: row.note || "" })]));
+      svg.append(s("line", { x1: X(1), x2: X(1), y1: top + 20, y2: top + 44, stroke: "var(--soft)" }), s("text", { x: 0, y: top + 12 - down, style: "fill:var(--ink)", text: short(row.name, Math.floor((width - (under ? 0 : column + 34)) / 6.8)) }), ...(row.word ? [s("text", { x: left, y: top + 12, text: row.note }), sign(row.word, left - 10, top + 8, 4.5)] : [s("text", { x: under ? 0 : width, y: top + 12, "text-anchor": under ? "start" : "end", text: row.note || "" })]));
       for (const p of row.points) svg.append(p.word === "REFUTED" ? sign(p.word, X(p.y), y, 3.5) : s("line", { x1: X(p.y), x2: X(p.y), y1: y - 7, y2: y + 7, stroke: INK[p.word], "stroke-width": 2, opacity: 0.6 }));
       if (row.middle) svg.append(s("line", { x1: X(row.middle.low), x2: X(row.middle.high), y1: y, y2: y, stroke: "var(--ink)", "stroke-width": 2.5 }), s("circle", { cx: X(row.middle.y), cy: y, r: 5, fill: "var(--ink)", stroke: "var(--surface)", "stroke-width": 1.5 }));
       const near = (e) => { const u = e.type === "focus" ? X(1) : ((e.clientX - svg.getBoundingClientRect().left) / svg.getBoundingClientRect().width) * width; return row.points.reduce((m, p) => (Math.abs(X(p.y) - u) < Math.abs(X(m.y) - u) ? p : m)); };

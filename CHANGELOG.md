@@ -101,9 +101,11 @@
 - The table of published results was wrong about arXiv:2208.05601. It said that 11 pseudothresholds are reproduced. But the errors in this paper are no 95 % intervals: they are bounds for a Bayes
   factor of 1000, which are about twice as wide (3.7 standard errors). Read in this way, our pseudothresholds for d = 3 were too low, by 10 to 19 %. The paper does not say which checks are measured
   first, and we had the other order. Now 11 of the 12 pseudothresholds agree, and the one for d = 9 with the rule of Shor is 5 % higher than the published one. We do not know why.
+  The page of this paper also has the 12 curves of its figure 3: those for d = 3 agree, and those for d = 5, 7 and 9 differ by 4 to 17 %.
 - The table of published results was wrong about arXiv:2308.08648, too. Our decoder did not know the data errors before each window of three cycles. All 8 rows are counted again with the repaired decoder. The
   paper is "not reproduced" now, and before it was "within 25 %": one row, [[625,25,6]] at p = 0.004, has 1.6 times the published rate, and it had 1.5 times before. The mean of the 8 ratios is 0.97 (0.90 to 1.04).
 - arXiv:2403.18901 and arXiv:2406.18655: the circuits have the noise of the articles in every round now. 65 rows are counted again, and both papers are reproduced as before.
+- Pages with plots: an axis with a few whole numbers, such as distances 3, 5, 7 and 9, is labelled with these numbers, and no longer with 4, 6 and 8.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.2
