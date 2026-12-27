@@ -1,0 +1,338 @@
+"""The report of a program: its budget against derivatives of the exact sum, and all that it says about
+decisions, paths and faults against what is known.
+"""
+
+import json
+
+import numpy as np
+import pytest
+
+from scalerqec import NoiseModel, compare, diagnose, diagnosis, logical_error_rate
+from scalerqec.feedback import PathSum, dynamic
+from scalerqec.feedback import diagnosis as module
+from scalerqec.feedback.diagnosis import AT_THE_END, NOWHERE, ProgramDiagnosis
+from tests.test_feedback.five import memory
+
+
+def cat(first, second, readout, last, then="discard", most=2):
+    """A cat state with a check, prepared again until this is 0: its noise has different strengths."""
+
+    @dynamic(most=most, then=then)
+    def f(c):
+        bad = True
+        while bad:
+            c(
+                f"R 0 1 2 3\nX_ERROR({first}) 0 1 2 3\nH 0\nCX 0 1 1 2\nDEPOLARIZE1({second}) 0 1 2",
+            )
+            bad = c(f"CX 0 3 2 3\nDEPOLARIZE1({second}) 0 2 3\nM({readout}) 3")
+        a, b, d = c(f"M({readout}) 0 1 2")
+        c.x(1, when=a ^ b)
+        if a ^ d:
+            b = c(f"X_ERROR({last}) 1\nM({readout}) 1")
+            c.observable(0, a, b, a ^ b, True)
+        else:
+            c.observable(0, b, a)
+
+    return f
+
+
+STRENGTHS = {"first": 0.06, "second": 0.04, "readout": 0.05, "last": 0.08}
+
+
+def rate(p):
+    """The rate of an error with this probability."""
+    return -np.log1p(-2 * p) / 2
+
+
+def depolarizing(p):
+    """The rate of each of the three errors of DEPOLARIZE1."""
+    return -np.log1p(-4 / 3 * p) / 4
+
+
+def slopes(program, strengths, what, h=0.01):
+    """d ln(what) / d ln(rate) for every strength, from the exact sum."""
+    found = {}
+    for name, p in strengths.items():
+        up, down = (what(PathSum(program(**{**strengths, name: p * x}))) for x in (1 + h, 1 - h))
+        of = depolarizing if name == "second" else rate
+        found[name] = float(np.log(up / down) / np.log(of(p * (1 + h)) / of(p * (1 - h))))
+    return found
+
+
+@pytest.fixture(scope="module")
+def discarding():
+    program = cat(**STRENGTHS)
+    return program, diagnose(program, seconds=6, seed=2)
+
+
+def close(part, right, more=0.0):
+    """Whether a power agrees with this one."""
+    return abs(part.power - right) < 4.5 * part.error + more
+
+
+def test_the_budget_is_a_derivative(discarding):
+    """For the kinds of noise and for the lines, also if some shots are discarded."""
+    _, d = discarding
+    right = slopes(cat, STRENGTHS, lambda s: s.ler)
+    kept = slopes(cat, STRENGTHS, lambda s: 1 - s.discarded)
+    budget = {part.name: part for part in d.budget}
+    assert {*budget} == {"reset", "CX", "readout"}
+    assert close(budget["reset"], right["first"])
+    assert close(budget["CX"], right["second"])
+    # an error just before a measurement is a wrong result, too
+    assert close(budget["readout"], right["readout"] + right["last"])
+    assert abs(d.power - sum(right.values())) < 4.5 * d.error
+    assert sum(part.share for part in d.budget) == pytest.approx(1)
+    assert sum(part.power for part in d.lines) == pytest.approx(d.power)
+    assert sum(part.power for part in d.qubits) == pytest.approx(d.power)
+    assert d.acceptance == pytest.approx(1 - PathSum(cat(**STRENGTHS)).discarded, abs=0.01)
+    for name, kind in (("first", "reset"), ("second", "CX"), ("readout", "readout")):
+        more = kept["last"] if kind == "readout" else 0
+        assert d.selection[kind] == pytest.approx(kept[name] + more, abs=0.02)
+    assert "The program discards" in str(d) and f"{100 * d.acceptance:.3g} % of the shots" in str(d)
+
+
+def test_other_strengths(discarding):
+    """`what_if` agrees with the exact sum for the other noise, also for what is kept."""
+    _, d = discarding
+
+    def changed(p, factor):  # the probability of an error with `factor` times the rate
+        return float(-np.expm1(-2 * factor * rate(p)) / 2)
+
+    for name, factor in (("readout", 0.5), ("reset", 0.0), ("readout", 1.5)):
+        these = {"reset": ["first"], "readout": ["readout", "last"]}[name]
+        other = STRENGTHS | {x: changed(STRENGTHS[x], factor) for x in these}
+        right, found = PathSum(cat(**other)), d.what_if({name: factor})
+        error = np.hypot(found.error, d.answer.std_err / d.answer.ler)
+        assert found.reliable and abs(found.ler / right.ler - 1) < 4.5 * error
+        assert found.kept == pytest.approx(1 - right.discarded, abs=0.015)
+    assert float(d.what_if(1)) == d.answer.ler and d.what_if({}).error == 0
+    assert "times" in str(d.what_if(0.9)) and d.what_if(0.0).ler == 0
+    with pytest.raises(ValueError, match="no noise with the name 'CZ'"):
+        d.what_if({"CZ": 2})
+    with pytest.raises(TypeError, match="is a number, or factors"):
+        d.what_if("CX")
+
+
+def test_lines_and_decisions(discarding):
+    """What is known from the source: the names of the lines, the answers, the ends."""
+    program, d = discarding
+    first = program.function.__code__.co_firstlineno
+    (file, lines), *others = d.source
+    assert file == __file__ and not others
+    named = {text.strip(): n for n, text in lines.items()}
+    ask, last = named["while bad:"], named["if a ^ d:"]
+    assert [x.name for x in d.decisions] == [str(ask), str(last)] and min(lines) in (
+        first,
+        first + 1,
+    )
+    assert [x.text for x in d.decisions] == ["while bad:", "if a ^ d:"]
+    loop, final = d.decisions
+    exact = PathSum(program)
+    # a shot that counts has asked once or twice, and its last answer is 0
+    assert loop.asked[0] == pytest.approx(1 + loop.yes[0]) and len(loop.turns) == 2
+    assert loop.some == pytest.approx(loop.yes) and sum(x for x, _ in loop.turns) == pytest.approx(
+        1
+    )
+    assert final.asked == pytest.approx((1, 1)) and 0 < final.some[0] < final.some[1] < 1
+    # of all shots that count, those with a yes and those without one
+    for x in (loop, final):
+        rest = (1 - x.some[1]) * d.answer.ler / (1 - x.some[0])
+        assert x.some[0] * x.ler + (1 - x.some[0]) * rest == pytest.approx(d.answer.ler, rel=1e-6)
+    assert d.ends == pytest.approx({AT_THE_END: 1.0}) and d.mistakes == {}
+    assert sum(w.share[1] for w in d.ways) == pytest.approx(1) and d.paths == (4, 4)
+    ways = {w.answers: w for w in d.ways}
+    way = ways[(str(ask), 0), (str(last), 1)]
+    assert way.ler == pytest.approx(way.share[1] * d.answer.ler / way.share[0])
+    assert exact.ler == pytest.approx(d.answer.ler, rel=0.05)
+    # the first text has two lines in the source
+    multi = [part.name for part in d.lines if "-" in part.name]
+    assert len(multi) in (0, 1) and all(name.startswith(f"{ask + 1}-") for name in multi)
+    assert {f.line for p in d.patterns for x in p.examples for f in x.faults} <= {*lines}
+
+
+def test_the_ends_of_failing_shots():
+    """Shots that give up name the line, and a loop without end its own."""
+
+    @dynamic(most=3)
+    def f(c):
+        c.fail(when=c("X_ERROR(0.05) 0\nM 0"))
+        while c("R 1\nX_ERROR(0.3) 1\nM 1"):
+            pass
+        c.observable(0, c("X_ERROR(0.02) 2\nM 2"))
+
+    d = diagnose(f, seconds=4)
+    lines = {text.strip(): n for n, text in d.source[0][1].items()}
+    fail = lines['c.fail(when=c("X_ERROR(0.05) 0\\nM 0"))']
+    loop = lines['while c("R 1\\nX_ERROR(0.3) 1\\nM 1"):']
+    p, stay = 0.05, 0.3**4
+    whole = p + (1 - p) * (stay + (1 - stay) * 0.02)
+    assert d.answer.ler == pytest.approx(whole, rel=0.1)
+    assert d.ends[f"c.fail(), line {fail}"] == pytest.approx(p / whole, abs=0.03)
+    assert d.ends[f"a loop goes on for too long, line {loop}"] == pytest.approx(
+        (1 - p) * stay / whole, abs=0.03
+    )
+    assert sum(d.ends.values()) == pytest.approx(1)
+    assert f"have given up: c.fail(), line {fail}." in str(d)
+    first, again = d.decisions
+    assert (first.name, again.name) == (str(fail), str(loop))
+    assert first.some[0] == pytest.approx(p, abs=0.02) and first.ler == pytest.approx(1, abs=0.3)
+    assert again.turns[0][0] == pytest.approx(p + (1 - p) * 0.7, abs=0.03)
+    four = [p for p in d.patterns if p.size == 4]
+    faults = four[0].examples[0].faults
+    assert [f.round for f in faults] == [0, 1, 2, 3] and faults[-1].text.startswith(
+        f"reset (line {loop}, time 4)"
+    )
+
+
+def test_wrong_decisions_of_a_decoder():
+    """In how many failing shots the decoder in the program was wrong: the program itself can tell,
+    because it has a second copy of the value that has no noise.
+    """
+
+    @dynamic
+    def f(c):
+        c("R 0 1 2 3 4 5\nH 0\nCX 0 5 0 1 0 2\nX_ERROR(0.1) 0 1 2")  # 5 has the value of the others
+        c.detector(c("CX 0 3 1 3\nM(0.05) 3"))
+        c.detector(c("CX 1 4 2 4\nM(0.05) 4"))
+        value = c.decode(c("M(0.03) 0"))
+        if value ^ c("M 5"):  # without noise: the decoder was wrong
+            c.count("wrong")
+        c.x(1, when=value)
+        c.observable(0, c("X_ERROR(0.02) 1\nR 3\nCX 1 3\nM 3"))
+
+    d = diagnose(f, seconds=5, seed=3)
+    (told,) = d.decisions
+    (line, share), (nowhere, rest) = d.mistakes.items()
+    assert nowhere == NOWHERE and share + rest == pytest.approx(1)
+    assert "c.decode" in d.source[0][1][int(line.removeprefix("line "))]
+    assert share == pytest.approx(told.some[1], abs=1e-9) and 0.3 < share < 0.99
+    assert "the decoder was wrong at line" in str(d)
+
+
+def test_decoders_without_detectors():
+    """A decoder that sees nothing is wrong if the value has flipped, and one that sees it never is."""
+
+    @dynamic
+    def blind(c):
+        v = c.decode(c("R 0 1\nX_ERROR(0.2) 0\nM 0"))
+        c.observable(0, v, c("X_ERROR(0.1) 1\nM 1"))
+
+    d = diagnose(blind, seconds=3)
+    wrong, _ = d.mistakes.values()
+    assert wrong == pytest.approx(0.2 * 0.9 / (0.2 * 0.9 + 0.8 * 0.1), abs=0.03)
+
+    @dynamic
+    def seeing(c):
+        a = c("R 0 1\nX_ERROR(0.2) 0\nM 0")
+        c.detector(a)
+        c.observable(0, c.decode(a), c("X_ERROR(0.1) 1\nM 1"))
+
+    d = diagnose(seeing, seconds=3)
+    assert [*d.mistakes.values()] == pytest.approx([0, 1]) and "the decoder was wrong" not in str(d)
+
+
+TEXT = """R 0 1 2
+REPEAT 2 {
+  X_ERROR(0.1) 0
+  TICK
+  a = M(0.01) 0
+  IF a {
+    X 0
+  }
+}
+FAIL IF a
+OBSERVABLE_INCLUDE(0) a
+"""
+
+
+def test_text_and_files(tmp_path):
+    """A program as text has its lines, too. A saved report says the same as before."""
+    d = diagnose(TEXT, seconds=3)
+    ((file, lines),) = d.source
+    assert file.startswith("<program") and [*lines.values()] == TEXT.splitlines()
+    assert {part.name for part in d.lines} == {"1-5", "3-5"} or {p.name for p in d.lines} == {"3-5"}
+    assert [x.text for x in d.decisions] == ["IF a {", "FAIL IF a"]
+    assert "c.fail(), line 10" in d.ends
+    for ending in ("json", "html", "txt"):
+        d.save(tmp_path / f"report.{ending}")
+    loaded = ProgramDiagnosis.load(tmp_path / "report.json")
+    assert str(loaded) == str(d) == repr(d) and loaded.sample is None
+    assert loaded.to_json() == d.to_json() and loaded.answer.ler == d.answer.ler
+    assert float(loaded.what_if(0.5)) == pytest.approx(float(d.what_if(0.5)), rel=0.05)
+    assert "VIEWS.program" in (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert json.loads(d.to_json())["format"] == module.FORMAT
+    with pytest.raises(ValueError, match="no saved diagnosis"):
+        (tmp_path / "other.json").write_text("{}")
+        ProgramDiagnosis.load(tmp_path / "other.json")
+
+
+def test_discards_in_a_file(discarding, tmp_path):
+    """The shots that count are in the file, too."""
+    _, d = discarding
+    d.save(tmp_path / "report.json")
+    loaded = ProgramDiagnosis.load(tmp_path / "report.json")
+    assert loaded.acceptance == d.acceptance
+    a, b = (x.what_if({"readout": 0.5}) for x in (d, loaded))
+    assert a.ler == pytest.approx(b.ler, rel=0.1) and a.kept == pytest.approx(b.kept, abs=0.01)
+
+
+def test_rare_failures():
+    """At noise at which ordinary shots do not fail, the faults of failing shots are those that two
+    faults explain.
+    """
+    d = diagnose(memory(1), noise=NoiseModel(1e-5), seconds=12, seed=1)
+    assert d.sample.method == "splitting" and d.answer.ler == pytest.approx(3.989e-8, rel=0.1)
+    assert d.power == pytest.approx(2, abs=0.02) and d.sizes[2] > 0.97
+    (asked,) = d.decisions
+    # by the exact sum for this program, and for one that discards the shots with a yes
+    assert asked.some[1] == pytest.approx(0.9845, abs=0.015) and "five.py" in d.source[0][0]
+    # with 10 ordinary shots it is known how often a shot fails after a yes, and otherwise not
+    assert np.isnan(asked.ler) or asked.ler < 1e-3
+
+
+def test_answers_can_explain_themselves():
+    """`Answer.diagnose` does the same, and what does not fit is refused."""
+
+    @dynamic
+    def f(c):
+        if c("X_ERROR(0.2) 0\nM 0"):
+            c.fail()
+
+    answer = logical_error_rate(f, seconds=2)
+    d = answer.diagnose(seconds=2)
+    assert (
+        isinstance(d, ProgramDiagnosis)
+        and d.answer is answer
+        and d.power == pytest.approx(rate(0.2) * 0.6 / 0.2, abs=1e-3)
+    )
+    # three equal errors are a core, too: none of them can be spared alone
+    assert d.sizes[1] > 0.97 and "not fault-tolerant" in str(d)
+    with pytest.raises(ValueError, match="blocks are for circuits"):
+        diagnose(f, blocks={"a": [0]})
+    with pytest.raises(ValueError, match="compare is for circuits"):
+        compare({"a": f, "b": f}, seconds=2)
+
+
+def test_too_rare_for_the_time(monkeypatch):
+    from scalerqec.rare.strata import TooLittleTime
+
+    def nothing(*_, **__):
+        raise TooLittleTime("finding failing shots (there were 3 among 1000)", 1.0, "more")
+
+    monkeypatch.setattr(diagnosis, "failing_shots", nothing)
+    with pytest.raises(TooLittleTime, match="because there were 3 among 1000 shots so far"):
+        diagnose(cat(**STRENGTHS), seconds=2)
+
+
+def test_names_of_several_files():
+    """Lines of two files have the names of these."""
+    source = (("a/f.py", {3: "x"}), ("b/g.py", {4: "y", 5: "z"}))
+    names = [
+        module._called(source, module.Where(file, 1, 4, last))
+        for file, last in (("a/f.py", 4), ("b/g.py", 5))
+    ]
+    assert names == ["f.py:4", "g.py:4-5"]
+    texts = module._texts(source)
+    assert texts("g.py:4-5") == "y ..." and texts("f.py:3") == "x" and texts("f.py:9") == ""
+    assert module._cut("abc" * 9, 10) == "abcabca..."
