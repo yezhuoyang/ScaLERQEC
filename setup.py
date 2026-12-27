@@ -42,10 +42,11 @@ def readme():
     settings = Path("pyproject.toml").read_text(encoding="utf-8")
     tag = "v" + re.search(r'^version = "(.*)"', settings, re.MULTILINE)[1]
     page = f"https://github.com/yezhuoyang/ScaLERQEC/blob/{tag}/"
-    raw = f"https://raw.githubusercontent.com/yezhuoyang/ScaLERQEC/{tag}/"
+    # the site has the images too, see docs/conf.py; GitHub does not always give out raw files
+    site = "https://yezhuoyang.github.io/ScaLERQEC/"
     text = re.sub(r"\]\((?!https?:|#)", f"]({page}", text)
     text = re.sub(r'href="(?!https?:|#)', f'href="{page}', text)
-    return re.sub(r'(src|srcset)="(?!https?:)', rf'\1="{raw}', text)
+    return re.sub(r'(src|srcset)="(?!https?:)(?:docs/(?=images/))?', rf'\1="{site}', text)
 
 
 # The bar in JupyterLab and Notebook 7. They look for extensions in this folder of the environment.
