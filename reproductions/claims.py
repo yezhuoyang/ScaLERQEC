@@ -68,7 +68,7 @@ from scalerqec.claims.syntax import FAIL, Claim, fraction
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED
 from scalerqec.language.expressions import Apply
 from scalerqec.language.shown import Text, listed
-from scalerqec.logicalq import Trial
+from scalerqec.logicalq import Noise, Trial
 from scalerqec.pages import Shown, version
 from scalerqec.rare.estimate import Share
 
@@ -206,10 +206,7 @@ class Paper(Shown):
 
     def _written(self, test: Test) -> str:
         """One of the keys of `WRITTEN` in compare.py."""
-        for case in test.cases[:1]:
-            if not case.tree.names and isinstance(valued(case.tree.program, case.names), Trial):
-                return "program"
-        return written(self.study)
+        return "program" if _specified(test) else written(self.study)
 
     @property
     def page(self) -> Text:
@@ -238,9 +235,11 @@ class Paper(Shown):
             else:
                 parts.append([text])
         if self._from:
-            parts.append(
-                ["Where the numbers are from:", *(f"- {x}: {y}" for x, y in self._from.items())]
-            )
+            alike = dict[str, list[str]]()
+            for name, place in self._from.items():
+                alike.setdefault(place, []).append(name)
+            lines = [f"- {items.together(names)}: {place}" for place, names in alike.items()]
+            parts.append(["Where the numbers are from:", *lines])
         parts.append(list(self.notes))
         return Text(
             "\n\n".join("\n".join(map(wrapped, part)) for part in parts if part), prose=True
@@ -675,14 +674,24 @@ def _facts(test: Test) -> list[list[str]]:
     return [["for", test.cases[0].numbers], *(x for x in facts if x[0] in wanted)]
 
 
+def _specified(test: Test) -> list[Trial]:
+    """The program of the first case, if it is written in LogicalQ."""
+    some = [x for x in test.cases[:1] if not x.tree.names]
+    return [x for x in (valued(x.tree.program, x.names) for x in some) if isinstance(x, Trial)]
+
+
 def _sources(test: Test) -> str:
-    """The source of its functions, and the texts that have names. For a program of the library, its circuit."""
-    own = [x for x in test.names.values() if callable(x) and hasattr(x, "__module__")]
-    if not own and test.tree.parameters:
-        return ""
+    """The texts of its program and its noise in LogicalQ, the source of its functions, and the texts that have names. For
+    a program of the library, its circuit.
+    """
     texts = [f"{key} = {x!r}" for key, x in test.names.items() if isinstance(x, str)]
-    parts = [source(x) for x in own] or [str(test.program)]
-    return "\n\n\n".join(["\n".join(texts)] * bool(texts) + parts)
+    parts = ["\n".join(texts)] * bool(texts)
+    parts += [str(made.program) for made in _specified(test)]
+    parts += [str(x) for x in test.names.values() if isinstance(x, Noise)]
+    parts += [source(x) for x in test.names.values() if inspect.isroutine(x) or inspect.isclass(x)]
+    if len(parts) == bool(texts) and not test.tree.parameters:
+        parts.append(str(test.program))
+    return "\n\n\n".join(parts)
 
 
 def _things(n: int) -> str:
