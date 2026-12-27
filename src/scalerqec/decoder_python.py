@@ -170,7 +170,8 @@ _ABOVE = "@decoder and @part stand directly above def, and nothing else with @ s
 class _Function:
     """The source of a function, and what the names in it mean."""
 
-    def __init__(self, function: Callable):
+    def __init__(self, function: Callable, silent: bool = False):
+        """With `silent`, a function without ``return`` has the value 0."""
         if not isinstance(function, FunctionType):
             raise ValueError(_ABOVE)
         self.function = function
@@ -184,15 +185,22 @@ class _Function:
             ) from error
         self.source = textwrap.dedent("".join(lines))
         self.file = inspect.getsourcefile(function) or function.__code__.co_filename
-        tree = ast.parse(self.source).body[0]
-        if not isinstance(tree, ast.FunctionDef):
-            raise ValueError(f"{name} has to be a function that begins with def")
-        self.tree = tree
-        if len(tree.decorator_list) > 1:
-            self.fail(_ABOVE, tree)
+        self.silent = silent
+        self.tree = self.parsed()
+        if len(self.tree.decorator_list) > 1:
+            self.fail(_ABOVE, self.tree)
         code = function.__code__
         self.local = {*code.co_varnames, *code.co_cellvars}
         self.cells = dict(zip(code.co_freevars, function.__closure__ or (), strict=True))
+
+    def parsed(self) -> ast.FunctionDef:
+        """A new tree of the source."""
+        tree = ast.parse(self.source).body[0]
+        if not isinstance(tree, ast.FunctionDef):
+            raise ValueError(f"{self.function.__name__} has to be a function that begins with def")
+        if self.silent and not isinstance(tree.body[-1], ast.Return):
+            tree.body.append(_new("return 0", tree.body[-1]))
+        return tree
 
     def place(self, node: ast.AST) -> PythonPlace:
         """The line in the file."""
@@ -651,8 +659,7 @@ class _Words(ast.NodeTransformer):
     def __init__(self, of: _Function):
         self.of, self.loops = of, 0
         self.outside: dict[str, Any] = {}
-        tree = ast.parse(of.source).body[0]
-        assert isinstance(tree, ast.FunctionDef)
+        tree = of.parsed()
         tree.decorator_list, tree.returns = [], None
         for argument in tree.args.args:
             argument.annotation = None
@@ -735,7 +742,7 @@ class Part:
     """
 
     def __init__(self, function: Callable):
-        of = _Function(function)
+        of = _Function(function, silent=True)
         self.name = of.tree.name
         self.parts: dict[str, Part] = {}
         reader = _Reader(of, self.parts)
@@ -760,8 +767,9 @@ def _short(make: Callable[..., T], *given: Any) -> T:
 
 
 def part(function: Callable) -> Part:
-    """Marks a function that a decoder calls, as ``x = least(a, b)``. It gets words and arrays, and ends with
-    ``return``.
+    """Marks a function that a decoder calls, as ``x = least(a, b)`` or as ``fill(a, b)`` alone. It gets words and
+    arrays. An array is the one of the decoder, and the function can change it. ``return`` can only be its last
+    statement, and without it the value is 0.
     """
     return _short(Part, function)
 
@@ -802,7 +810,12 @@ class PythonDecoder(WrittenDecoder):
         self._words = _Words(of)
 
     def __reduce__(self) -> tuple:
-        return WrittenDecoder, (self._text,)
+        return self._kind, (self._text,)
+
+    @property
+    def _kind(self) -> type:
+        """It is equal to the decoder with its text."""
+        return WrittenDecoder
 
     def python(self, g: Graph, s: Iterable[int]) -> int | None:
         """Run the function in Python, with words of 32 bits and the limits of the program.

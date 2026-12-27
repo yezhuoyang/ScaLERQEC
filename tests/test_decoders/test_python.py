@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scalerqec import decoder_tree, logical_error_rate
+from scalerqec import decoder_tree, decoders, logical_error_rate
 from scalerqec.decoder_language import Graph, WrittenDecoder, WrittenProgram, union_find
 from scalerqec.decoder_python import (
     PythonDecoder,
@@ -29,6 +29,14 @@ from tests.test_decoders.small import surface
 
 HEAD = "from scalerqec.decoder_python import *\n"
 HUGE = 0xFFFFFFFF
+
+
+@part
+def switch(g, s, e, on):
+    """The detectors of an edge. It has no return."""
+    if on:
+        for d in g.ends[e]:
+            s[d] ^= 1
 
 
 @part
@@ -57,8 +65,9 @@ def greedy(g, s):
         print("left", left, "edge", pick)
         for d in g.ends[pick]:
             left = (left + 1) - 2 * s[d]
-            s[d] ^= 1
-        out ^= g.flips[pick]
+        switch(g, s, pick, 1)
+        nothing = switch(g, s, pick, 0)
+        out ^= g.flips[pick] + nothing
     return out
 
 
@@ -156,6 +165,7 @@ def test_a_function_is_a_decoder_for_all_methods(capsys):
     assert "left 2 edge" in capsys.readouterr().out  # the function runs in Python, with its prints
     again = pickle.loads(pickle.dumps(greedy))  # for other processes
     assert again.tree == greedy.tree and np.array_equal(again.code, greedy.code)
+    assert again == greedy == decoders.decoder(str(greedy)) and greedy != UnionFind
 
 
 @pytest.mark.parametrize(
@@ -498,6 +508,7 @@ def test_most_have_an_answer():
         ("for i in range(3):\n  i = 1", "'i' counts the turns of a loop"),
         ("if a:\n  x = 1\n  b = x\na = x", "'x' has no value here"),
         ("return a", "return is the last statement of the function"),
+        ("x = f(a)\nf(a, b)", "f needs 1 value, not 2"),
         ("assert a", "write require(...): then there is no answer"),
         ("def h(): pass", "write this function outside, with @part"),
         ("try:\n  a = 1\nexcept: pass", "nothing can be caught"),

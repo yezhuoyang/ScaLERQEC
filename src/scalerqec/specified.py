@@ -301,8 +301,13 @@ class Specified(Shown):
         """
         if not isinstance(other, Specified):
             return NotImplemented
-        mine, theirs = [(type(x), x._signs, _built(x.given)) for x in (self, other)]
+        mine, theirs = [(x._kind, x._signs, _built(x.given)) for x in (self, other)]
         return mine == theirs
+
+    @property
+    def _kind(self) -> type:
+        """Only decoders of the same kind can be equal."""
+        return type(self)
 
     def __hash__(self) -> int:
         return hash(self._signs)
