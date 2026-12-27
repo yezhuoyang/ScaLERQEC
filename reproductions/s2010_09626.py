@@ -8,8 +8,7 @@ its value from before. This is "gauge fixing": it gives more and smaller detecto
 
 The layers overlap in time: in the middle of the experiment every data qubit has a CX gate in every
 step. So this script writes the steps itself. Only the X triangles are decoded, and a failure is a Z
-error of any of the two logical qubits. The paper does not say how an experiment begins and ends.
-Here the preparation and the last measurement of the data qubits have no noise.
+error of any of the two logical qubits.
 """
 
 from pathlib import Path

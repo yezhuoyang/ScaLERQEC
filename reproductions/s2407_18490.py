@@ -107,6 +107,7 @@ study = Study(
     title="Fast and Parallelizable Logical Computation with Homological Product Codes",
     authors="Q. Xu, H. Zhou, G. Zheng, D. Bluvstein, J. P. Bonilla Ataides, M. D. Lukin, L. Jiang",
     journal="Phys. Rev. X 15, 021065 (2025)",
+    errors="These are whole numbers without errors.",
     items=[
         Item("Number of logical qubits", measure=logical_qubits),
         Item("Distance", measure=distance),

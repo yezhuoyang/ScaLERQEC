@@ -217,7 +217,7 @@ This table is written by `python reproductions/run.py --report`.
 
 ## Notes
 
-**1904.02703.** The paper leaves this open: We read "min-sum" so that the smaller one of two weights also stands for "one of two errors". The exact sum fails about 5 % less often. The checks are updated in the order of the matrix, first those of X and then those of Z. Other orders change the rates of BP alone by up to 50 %. The paper leaves this open, and we chose after a look at its numbers: The messages of belief propagation are limited to 50. The paper mentions no limit. Without one, BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1. With limits from 5 to 200 the rate is the same.
+**1904.02703.** The paper leaves this open: We read "min-sum" so that the smaller one of two weights also stands for "one of two errors". The exact sum fails about 5 % less often. The schedule is "layered (serial)": the checks are updated in the order of the matrix, first those of X and then those of Z. Other orders change the rates of BP alone by up to 50 %. The paper leaves this open, and we chose after a look at its numbers: The messages of belief propagation are limited to 50. The paper mentions no limit. Without one, they grow in every iteration if belief propagation does not converge, and after 32 iterations they say little about the qubits. Then BP-OSD-0 fails 3 to 12 times as often for the code with 1024 qubits at p = 0.1, depending on the order of the checks. With limits from 5 to 200 the rate is the same. The limit came when the first comparison, without one, had failed, and then all points were measured again.
 
 **1905.06903.** The logical error rates of the patches are those that the paper assumes.
 
@@ -257,9 +257,11 @@ This table is written by `python reproductions/run.py --report`.
 
 **2406.14445.** *Logical error rate against p, basis Z*: BpOsd repeats its search as long as it finds a more likely solution, the package ldpc of the authors does not. On the same 4000 shots, BpOsd had 106 failures and ldpc 132.
 
-**2406.18655.** The paper leaves this open, and we chose after a look at its numbers: The main figure is decoded with 30 iterations and the factor 1. The paper and its files name several settings. These are the ones of a second file of the authors, which has the same rates as the figure. With 4 iterations and the factor 0.625, our rates are 2.1 times the published ones. For [[882,48,16]], p is the strength of depolarizing noise, as in the data file.
+**2406.18655.** The paper leaves this open, and we chose after a look at its numbers: The main figure is decoded with 30 iterations and the factor 1. The paper and its files name several settings. These are the ones of a second file of the authors, which has the same rates as the figure at all 21 points that are in both. With 4 iterations and the factor 0.625, our rates are 2.1 times the published ones. For [[882,48,16]], p is the strength of depolarizing noise, as in the data file.
 
-**2406.19151.** The paper leaves this open: The decoder has the settings of arXiv:2308.07915, whose method the authors follow. The paper does not state them. The paper leaves this open, and we chose after a look at its numbers: The pseudo-threshold is the p at which the logical error rate is p. Another usual definition compares with the rate of k qubits without a code, and gives larger values.
+**2406.19151.** The paper leaves this open: The decoder has the settings in the program of Bravyi et al. (arXiv:2308.07915), whose method the authors follow: min-sum with the parallel schedule, at most 10,000 iterations, the factor 1 - 2^-k in iteration k, and a combination sweep of order 7. The paper does not state its settings. The paper leaves this open, and we chose after a look at its numbers: The pseudo-threshold is the p at which the logical error rate is p, as in the paper's curves. Another usual definition compares with the rate of k qubits without a code, and gives larger values.
+
+**2407.18490.** These are whole numbers without errors.
 
 **2503.10988.** The paper leaves this open, and we chose after a look at its numbers: The settings of BP+OSD, which the paper does not state, are the defaults of the package stimbposd. They reproduce another figure of the paper. Other settings give 0.8 to 2.5 times the rates of that figure.
 

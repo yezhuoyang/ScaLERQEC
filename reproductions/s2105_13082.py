@@ -11,8 +11,7 @@ differ in their choice. This matters: with a random choice (weights that differ 
 % fewer shots fail for L = 20 and p = 0.1, and 26 % fewer with noisy syndromes and p = 0.029. So a
 difference of 1 or 2 % from the old version would be no surprise.
 
-A failure is an error of any of the two logical qubits. With noisy syndromes there are L rounds; the
-last syndrome is perfect, as in the example notebook of PyMatching 0.4 (the paper does not say it).
+A failure is an error of any of the two logical qubits. With noisy syndromes there are L rounds.
 In the circuit of ScaLERQEC a perfect measurement follows directly after the last noisy one, which
 gives the same information.
 """

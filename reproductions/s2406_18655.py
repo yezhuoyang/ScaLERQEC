@@ -10,10 +10,6 @@ with the detectors of one basis for the bicycle codes, and of both for the surfa
 settings are those in the data files or, where these have none (surface codes), in the text: 30
 iterations and the factor 0.625.
 
-For the main figure, the paper and its files name several settings. Here they are 30 iterations and
-the factor 1, those of a second file of the authors, which has the same rates as the main figure at
-all 21 points that are in both.
-
 Left out: LSD of higher orders for the bicycle codes, because BpLsdDecoder of ldpc 2.4.1 crashes
 there for the orders 16 and 128.
 """
@@ -173,7 +169,7 @@ study = Study(
     choices=[
         Choice(
             "The main figure is decoded with 30 iterations and the factor 1. The paper and its files name several settings. "
-            "These are the ones of a second file of the authors, which has the same rates as the figure.",
+            "These are the ones of a second file of the authors, which has the same rates as the figure at all 21 points that are in both.",
             "With 4 iterations and the factor 0.625, our rates are 2.1 times the published ones.",
             looked=True,
             about=["numbers of the main figure"],
