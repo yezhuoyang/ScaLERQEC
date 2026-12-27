@@ -144,6 +144,7 @@ class Papers(Shown):
                     "marked": sum(row.marked for row in rows),
                     "others": x.missing,
                     "looked": x.looked,
+                    "picture": x.picture,
                     "about": sorted({row.group.head for row in rows}),
                     "averages": [y.to_dict() for y in averages],
                 }

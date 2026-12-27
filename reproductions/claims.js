@@ -35,13 +35,13 @@ VIEWS.claims = (DATA, root) => {
   function drawn(kind) {
     const charts = [...new Set(kind.rows.map((r) => r.group))].map((group) => {
       const own = kind.rows.filter((r) => r.group === group && r.published.value > 0 && r.marks.length === 1), values = (key) => [...new Set(own.map((r) => r.at[key]))], keys = own.length ? Object.keys(own[0].at).filter((key) => values(key).length > 1) : [];
-      const along = keys.includes("p") ? "p" : [...keys].sort((a, b) => values(b).length - values(a).length)[0], name = (r) => keys.filter((key) => key !== along).map((key) => `${key} = ${r.at[key]}`).join(", ");
+      const along = keys.includes("p") && values("p").length > 2 ? "p" : [...keys].sort((a, b) => values(b).length - values(a).length)[0], name = (r) => keys.filter((key) => key !== along).map((key) => `${key} = ${r.at[key]}`).join(", ");
       if (!along || own.some((r) => keys.some((key) => typeof r.at[key] !== "number")) || values(along).length < 3) return null;
       const names = [...new Set(own.map(name))], span = (list) => Math.max(...list) / Math.min(...list), some = names.map((one, i) => { const mine = own.filter((r) => name(r) === one).sort((a, b) => a.at[along] - b.at[along]); return { name: one || "ours", colour: ordered(i, names.length), curve: mine.map((r) => ({ x: r.at[along], y: r.published.value })), band: mine.map((r) => ({ x: r.at[along], low: r.published.low, high: r.published.high })), points: mine.map((r) => ({ x: r.at[along], y: r.cases[0].value, low: r.cases[0].low, high: r.cases[0].high })) }; });
       if (some.length > 8 || some.every((one) => one.curve.length < 3)) return null;
       return h("div", {}, group.name && kind.groups > 1 ? h("h3", { style: "font-weight:500", text: group.name }) : null, lines(some, { height: 260, xlog: span(values(along)) > 4, xname: along, yname: own[0].of, label: `${kind.what}: the published curves and our points` }));
     }).filter(Boolean);
-    return charts.length ? [h("div", { style: `display:grid;gap:18px 26px;margin:12px 0 4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${charts.length > 1 ? 330 : 520}px),1fr));max-width:${charts.length > 1 ? "none" : "780px"}` }, charts), h("p", { class: "soft", style: "margin:4px 0 14px", text: "A line joins the published numbers. The band around it is what they allow: their error, and the difference that the claim names. The points are ours, with their 95 % intervals." })] : null;
+    return charts.length ? [h("div", { style: `display:grid;gap:18px 26px;margin:12px 0 4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${{ 1: 520, 2: 440, 4: 440 }[charts.length] || 330}px),1fr));max-width:${charts.length > 1 ? "none" : "780px"}` }, charts), h("p", { class: "soft", style: "margin:4px 0 14px", text: "A line joins the published numbers. The band around it is what they allow: their error, and the difference that the claim names. The points are ours, with their 95 % intervals." })] : null;
   }
 
   /* Rows of numbers, on the same axis for all rows of a kind. `cut` says where a row is open. */
@@ -75,13 +75,6 @@ VIEWS.claims = (DATA, root) => {
       }
       return svg;
     });
-  }
-
-  /* The code with its checks, as on the page of a diagnosis */
-  function picture(code) {
-    const paint = (role) => ({ "X check": "var(--seven)", "Z check": "var(--six)", check: "var(--seven)" })[role], map = lattice(code), n = (what) => code.qubits.filter((q) => q.role === what).length;
-    return h("div", {}, h("h3", { text: `The code: ${plural(n("data"), "qubit")}, ${plural(code.qubits.length - n("data"), "check")}` }), map.qubitMap({ values: () => null, paint: (q) => paint(q.role), tipOf: (q) => [`${q.role} ${q.id}`], tall: 300 })[0],
-      h("div", { class: "key" }, map.roleKey((role) => ({ fill: paint(role) || "var(--empty)", stroke: "var(--axis)", "stroke-width": 0.12 }))));
   }
 
   /* What was run for one number */
@@ -122,7 +115,8 @@ VIEWS.claims = (DATA, root) => {
       h("div", { class: "stack" }, DATA.choices.map((c, i) => h("div", { class: "card" }, h("div", { class: lists[i].length ? "row how" : null }, h("div", {}, h("h3", { text: `Choice ${i + 1}` }), h("p", { text: c.text }), h("p", { class: "soft", style: "margin-top:8px", text: `${c.looked ? "Chosen after a look at the published numbers" : "Chosen before the look at the published numbers"}${c.about.length ? `. It matters for the ${c.about.join(" and the ")}` : ""}.` })), lists[i].length ? strips(lists[i], scale, `Choice ${i + 1}: the other way divided by ours`) : null))))];
   }
 
-  const told = () => (DATA.told.length ? [h("h2", { text: "The circuits, the noise and the decoder" }), h("div", { class: "card" }, DATA.told.map((text) => h("p", { style: "margin-bottom:10px;max-width:110ch" }, text.split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)))))] : null);
+  const words = () => h("div", {}, DATA.told.map((text) => h("p", { style: "margin-bottom:10px;max-width:110ch" }, text.split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)))));
+  const told = () => (DATA.told.length || DATA.picture ? [h("h2", { text: "The circuits, the noise and the decoder" }), h("div", { class: "card" }, h("div", { class: DATA.told.length && DATA.picture ? "row where" : null }, DATA.told.length ? words() : null, DATA.picture ? picture(DATA.picture) : null))] : null);
 
   const measured = () => [h("h2", { text: "How it was measured" }), h("div", { class: "card" }, [DATA.errors, ...Object.entries(DATA.sources).map(([name, text]) => `${name}: ${text}`), ...DATA.notes].map((text) => h("p", { style: "margin-bottom:10px", text })),
     table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))])))];

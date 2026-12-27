@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import stim
 
 FOLDER = Path(__file__).parents[1] / "reproductions"
 if not FOLDER.exists():
@@ -236,6 +237,31 @@ def test_the_source_of_a_script():
     assert "def noisy_syndromes(" in text and "def lattice(" in text and "import stim" in text
     assert "def perfect_syndromes(" not in text and text.count("def per_repetition(") == 1
     assert items._source(Item("A", build=codes.surface_code)) == ""  # the library has its own pages
+
+
+def needs_more(d):
+    raise ImportError("a package that is not here")
+
+
+def test_a_paper_has_a_picture(folder):
+    """That of its first circuit in which qubits check others, at its smallest distance; not that of a noise layer, of an
+    error model, or of a circuit that cannot be built here.
+    """
+    here = [dict(d=d, value=0.1) for d in (5, 3)]
+    flips = "X_ERROR(0.1) 0 1\nM 0 1\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    ways = [
+        ("A number", dict(measure=threshold)),
+        ("Another package", dict(build=needs_more)),
+        ("A model", dict(build=lambda d: stim.DetectorErrorModel("error(0.1) L0"))),
+        ("One layer", dict(build=lambda d: stim.Circuit(flips))),
+        ("Too large", dict(build=lambda d: codes.surface_code(5 * d).memory(1))),
+    ]
+    some = [(Item(name, **way), here, "Text", [None, None]) for name, way in ways]
+    assert Paper(study_of(folder, some)).picture is None
+    circuit = Item("A circuit", build=lambda d: codes.surface_code(d).memory(1))
+    picture = Paper(study_of(folder, [*some, (circuit, here, "Text", [None, None])])).picture
+    assert picture["title"] == "A circuit: a circuit for d = 3"
+    assert len(picture["qubits"]) == 17 and len(picture["links"]) == 24
 
 
 def test_an_error_with_two_sides_becomes_an_interval():

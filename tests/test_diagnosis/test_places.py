@@ -376,6 +376,16 @@ def test_drawing_a_grid():
     assert where[37, 0] > where[:36, 0].max() + 1  # another part is beside it
 
 
+def test_no_vertex_of_a_drawing_hides_another():
+    """The X and the Z check of a face of a color code are at the same distance from everything."""
+    code = codes.color_code(7)
+    links = np.argwhere(np.concatenate([code.hx, code.hz])) + (code.n, 0)
+    where = draw(code.n + len(code.hx) + len(code.hz), links, [*range(code.n + 2 * len(code.hx))])
+    apart = np.linalg.norm(where[:, None] - where[None], axis=2)
+    assert apart[~np.eye(len(where), dtype=bool)].min() > 0.4
+    assert np.linalg.norm(where[links[:, 0]] - where[links[:, 1]], axis=1).max() < 2
+
+
 def test_drawing_large_graphs_is_fast():
     n = 4000
     where = draw(n, np.stack([np.arange(n - 1), np.arange(1, n)], 1), [*range(n)])

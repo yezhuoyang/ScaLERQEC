@@ -29,7 +29,7 @@ import webbrowser
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from functools import partial
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -50,16 +50,14 @@ from rows import (
     wrapped,
 )
 
-from scalerqec import SD6NoiseModel, Test
+from scalerqec import Test
 from scalerqec.claims.parts import value as valued
 from scalerqec.claims.review import INDENT
 from scalerqec.claims.syntax import FAIL, Claim, fraction
 from scalerqec.claims.words import OPEN, REFUTED
-from scalerqec.inputs import experiment
 from scalerqec.language.expressions import Apply
 from scalerqec.language.shown import Text, listed
 from scalerqec.pages import Shown, version
-from scalerqec.places import Places
 from scalerqec.rare.estimate import Share
 
 MEANS = 30  # a mean needs so many times less than a logical error rate
@@ -389,6 +387,15 @@ class Paper(Shown):
     def __str__(self) -> str:
         return str(self.page)
 
+    @cached_property
+    def picture(self) -> dict[str, Any] | None:
+        """One of its codes, or else one of its circuits, to be drawn. None if there is none that a picture can show."""
+        for row in self.rows:
+            for case in row.cases:
+                if case.code:
+                    return items.picture(case.code[1](), f"The code for {case.numbers}")
+        return items.smallest(self.study)
+
     def to_dict(self) -> dict[str, Any]:
         """Everything that the page shows, as numbers and text."""
         s, rows, pictures = self.study, self.rows, _Pictures()
@@ -416,6 +423,7 @@ class Paper(Shown):
             ],
             "rows": [row.to_dict(all_, self.choices, pictures.of) for row in rows],
             "pictures": pictures.made,
+            "picture": self.picture,
             "choices": [
                 {
                     "text": self.instead(c),
@@ -523,25 +531,8 @@ class _Pictures:
         name, made = code
         if name not in self.places:
             self.places[name] = len(self.made)
-            self.made.append(_picture(made()))
+            self.made.append(items.picture(made(), "The code"))
         return self.places[name]
-
-
-def _picture(code: Any) -> dict[str, Any]:
-    e = experiment(
-        source=code.memory(2),
-        noise=SD6NoiseModel(0.001),
-        decoder=None,
-        postselect=[],
-        workers=1,
-    )
-    places = Places(e)
-    qubits = [
-        dict(id=q, x=round(float(x), 3), y=round(float(y), 3), role=role)
-        for q, (role, (x, y)) in enumerate(zip(places.roles, places.positions))
-        if role != "unused"
-    ]
-    return dict(qubits=qubits, links=[list(map(int, pair)) for pair in places.links])
 
 
 def _facts(test: Test) -> list[list[str]]:

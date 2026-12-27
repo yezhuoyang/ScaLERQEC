@@ -16,7 +16,7 @@ VIEWS.papers = (DATA, root) => {
     h("div", { class: "card" }, strips([{ name: "Each stroke is a curve or a table", base: "the published numbers", note: `${wholes.length} curves and tables`, points: wholes }], scale, "Ours divided by the published numbers, for all curves and tables"), key(strokes(WORDS.filter((w) => wholes.some((x) => x.word === w)))))];
 
   /* The curves of one paper on the axis of all */
-  const small = (p) => fit((width) => {
+  const ratios = (p) => fit((width) => {
     const X = broad.X(6, width - 6), tall = 15 * p.averages.length + 8, svg = s("svg", { viewBox: `0 0 ${width} ${tall}`, role: "img", "aria-label": `${p.paper}: ours divided by the published numbers` });
     for (const x of steps(broad, width)) svg.append(s("line", { x1: X(x), x2: X(x), y1: 0, y2: tall, stroke: x === 1 ? "var(--soft)" : "var(--grid)" }));
     p.averages.forEach((v, i) => { const y = 11 + 15 * i, ends = v.chance === null ? "" : ` (${number(v.low, 4)} to ${number(v.high, 4)})`;
@@ -25,8 +25,8 @@ VIEWS.papers = (DATA, root) => {
   });
   const bar = (p) => h("div", {}, h("div", { style: "display:flex;gap:2px;height:10px;border-radius:3px;overflow:hidden", role: "img", "aria-label": WORDS.map((w) => `${p.words[w] || 0} ${w}`).join(", ") }, WORDS.filter((w) => p.words[w]).map((w) => h("i", { style: `flex:${p.words[w]};background:${w === "OPEN" ? "var(--axis)" : INK[w]}` }))),
     h("div", { class: "facts", style: "margin-top:4px;font-size:12px" }, WORDS.filter((w) => p.words[w]).map((w) => h("span", { style: "margin-right:10px;white-space:nowrap" }, icon(w), `${p.words[w]} ${w}`))));
-  const line = (p) => h("a", { href: `${p.page}#all`, class: "paper" }, h("div", {}, h("div", { style: "font-weight:600", text: p.title }), h("div", { class: "facts", text: `${p.authors}, ${p.journal}` }),
-      h("div", { class: "chips", style: "margin-top:5px" }, h("span", { class: "chip", text: p.paper }), p.others ? h("span", { class: "chip", text: `not here: ${plenty(p.others, "curve or table that does not agree", "curves and tables that do not agree")}` }) : null, p.looked ? h("span", { class: "chip", text: "a choice after a look at the numbers" }) : null, p.marked ? h("span", { class: "chip", text: `${p.marked} only with our choice *` }) : null)), small(p), bar(p));
+  const line = (p) => h("a", { href: `${p.page}#all`, class: "paper" }, h("div", { class: "drawn" }, p.picture ? small(p.picture) : null), h("div", {}, h("div", { style: "font-weight:600", text: p.title }), h("div", { class: "facts", text: `${p.authors}, ${p.journal}` }),
+      h("div", { class: "chips", style: "margin-top:5px" }, h("span", { class: "chip", text: p.paper }), p.others ? h("span", { class: "chip", text: `not here: ${plenty(p.others, "curve or table that does not agree", "curves and tables that do not agree")}` }) : null, p.looked ? h("span", { class: "chip", text: "a choice after a look at the numbers" }) : null, p.marked ? h("span", { class: "chip", text: `${p.marked} only with our choice *` }) : null)), ratios(p), bar(p));
 
   const FILTERS = { all: ["All", () => true], partly: ["Partly here", (p) => p.others], looked: ["With a choice after a look", (p) => p.looked], refuted: ["With a REFUTED number", (p) => p.words.REFUTED] };
   const ORDERS = { new: ["Newest first", (a, b) => when(b) - when(a)], far: ["Largest difference first", (a, b) => b.far - a.far], many: ["Most numbers first", (a, b) => b.total - a.total] };
@@ -36,8 +36,8 @@ VIEWS.papers = (DATA, root) => {
   const list = () => {
     const wanted = state.find.toLowerCase().split(/\s+/).filter(Boolean), some = all.filter(FILTERS[state.which][1]).filter((p) => wanted.every((x) => p.text.includes(x))).sort(ORDERS[state.order][1]);
     const top = fit((width) => { const X = broad.X(6, width - 6), svg = s("svg", { viewBox: `0 0 ${width} 14`, "aria-hidden": "true" }); for (const x of steps(broad, width)) svg.append(s("text", { x: Math.min(width - 12, Math.max(12, X(x))), y: 11, "text-anchor": "middle", text: plain(x) })); return svg; });
-    return [h("style", { text: ".paper{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.62fr);gap:8px 26px;padding:14px 8px;margin:0 -8px;border-top:1px solid var(--grid);color:inherit;text-decoration:none;align-items:center;border-radius:6px}a.paper:hover{background:var(--wash)}@media(max-width:760px){.paper{grid-template-columns:minmax(0,1fr)}}" }),
-      h("div", { class: "card" }, some.length ? [h("div", { class: "paper", style: "border:0;padding-bottom:2px;font-size:12.5px;color:var(--soft)" }, h("div", { text: plural(some.length, "paper") }), h("div", {}, h("div", { text: "ours / published, for each curve or table" }), top), h("div", { text: "single numbers" })), some.map(line)] : h("p", { class: "soft", text: "No paper has all of these words." }))];
+    return [h("style", { text: ".paper{display:grid;grid-template-columns:92px minmax(0,1.5fr) minmax(0,1fr) minmax(0,.62fr);gap:8px 26px;padding:14px 8px;margin:0 -8px;border-top:1px solid var(--grid);color:inherit;text-decoration:none;align-items:center;border-radius:6px}a.paper:hover{background:var(--wash)}@media(max-width:760px){.paper{grid-template-columns:minmax(0,1fr)}.drawn:empty{display:none}}" }),
+      h("div", { class: "card" }, some.length ? [h("div", { class: "paper", style: "border:0;padding-bottom:2px;font-size:12.5px;color:var(--soft)" }, h("div", { class: "drawn" }), h("div", { text: plural(some.length, "paper") }), h("div", {}, h("div", { text: "ours / published, for each curve or table" }), top), h("div", { text: "single numbers" })), some.map(line)] : h("p", { class: "soft", text: "No paper has all of these words." }))];
   };
 
   document.title = `${DATA.title}: ${good} of ${wholes.length + DATA.others} curves and tables`;

@@ -19,18 +19,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from compare import HERE, Item, Study, labels
+import stim
+from compare import HERE, Item, Study, call, labels
 from rows import Case, Group, Row, source
 from run import lines, results_of
 from scipy.special import gammaincinv
 
+from scalerqec import SD6NoiseModel
 from scalerqec.claims.syntax import Claim, Error, Interval, Quantity, Values, number
 from scalerqec.claims.words import SURE, judged, surely
+from scalerqec.inputs import experiment
 from scalerqec.language.expressions import Expression, Name
+from scalerqec.places import Places, used_qubits
 from scalerqec.rare.estimate import Share
 
 Z95 = 1.959964
 OLD = "2026-12-26 or before"  # results without a date
+DRAWN = 300  # qubits: more are only dots in a picture
 TEXTS = (str, bool, list)
 MEASURING = ("rel_err", "seconds", "workers", "seed")
 
@@ -231,7 +236,7 @@ def _called(of: Any) -> str:
     if isinstance(of, type):
         return of.__name__
     if isinstance(of, functools.partial):
-        given = ", ".join(map(str, of.args))
+        given = ", ".join(getattr(x, "__name__", str(x)) for x in of.args)
         return f"{of.func.__name__}({given}, …)"
     if not hasattr(of, "__name__"):
         return type(of).__name__
@@ -294,6 +299,40 @@ def _picture(code: Callable[..., Any] | None, known: dict[str, Any]) -> Any:
         return None
     wanted = {x: known[x] for x in needs if x in known}
     return str(wanted), functools.partial(code, **wanted)
+
+
+def picture(source: Any, title: str) -> dict[str, Any]:
+    """The qubits of a code or of a circuit where they are, what they do, and which of them interact."""
+    circuit = source if isinstance(source, stim.Circuit) else source.memory(2)
+    noise = SD6NoiseModel(0.001) if circuit == circuit.without_noise() else None
+    places = Places(experiment(circuit, noise=noise))
+    qubits = [
+        dict(id=q, x=round(float(x), 3), y=round(float(y), 3), role=role)
+        for q, (role, (x, y)) in enumerate(zip(places.roles, places.positions))
+        if role != "unused"
+    ]
+    return dict(title=title, qubits=qubits, links=[list(map(int, pair)) for pair in places.links])
+
+
+def smallest(study: Study) -> dict[str, Any] | None:
+    """A picture of the first circuit of a paper that is not too large for one, at its smallest distance. None if none of
+    them has data qubits and gates between qubits, or if they need a package that is not here.
+    """
+    published = study.published() if study.items else {}
+    for item in study.items:
+        if item.build is None:
+            continue
+        points = [labels(x) for x in published[item.name]["points"]]
+        least = min(points, key=lambda x: sum(n for n in x.values() if isinstance(n, int)))
+        try:
+            circuit = call(item.build, **least)
+        except ImportError:
+            continue
+        if isinstance(circuit, stim.Circuit) and used_qubits(circuit) <= DRAWN:
+            made = picture(circuit, f"{item.name}: a circuit for {_text(least)}")
+            if made["links"] and any(q["role"] == "data" for q in made["qubits"]):
+                return made
+    return None
 
 
 def errors(study: Study) -> str:
