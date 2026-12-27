@@ -17,7 +17,8 @@
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
   No rule is missing: Lean has a proof that every true specification of a program without recursion can be proved with these rules. The page says what this needs.
   The package has the rules in Lean, too, and `scalerqec lean --build logicalq` compiles them, so that Lean can check programs of your own.
-  Without Lean you can use everything that has a record in the package: `recorded()` in `scalerqec.logicalq` prints these codes, rounds and experiments with their sizes.
+  Without Lean you can use everything that has a record in the package: `recorded()` in `scalerqec.logicalq` prints these codes, rounds and experiments with their sizes. With Lean, the records count, too, so nobody
+  waits for a proof that is known, and `proof.check()` lets your own Lean check it. If Lean works for more than three seconds, a line says so, and Ctrl-C stops it.
   [docs/language.md](docs/language.md)
 - Rounds that measure all checks of a code, as programs of LogicalQ with a specification: `SurfaceRound`, `ToricRound`, `PlanarRound`, `bicycle_round` and `checks_round` in `scalerqec.logicalq.rounds`. `codes.surface_code`, `toric_code`, `planar_code` and `stability_patch` are made from these texts now. They give the same matrices, the same
   gates and the same circuits as before. `code.check_matrices(round)` does the same for a code of yours.

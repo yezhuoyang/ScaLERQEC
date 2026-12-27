@@ -11,10 +11,14 @@ they are:
 
 A proof that Lean has accepted is kept in a folder: the one in ``SCALERQEC_PROOFS``, or one in the home directory. Whoever has this
 folder, but not Lean, sees "proof recorded, not checked here". For the programs of the documentation, and for small
-members of the library, the package brings such records along.
+members of the library, the package brings such records along. They are used with Lean, too, so nobody waits for what is
+already known: ``x.proof.check()`` lets the Lean of this computer check it.
 
 A record belongs to the files that its text imports, directly or not, and to the versions of Lean and of its packages. If one of
 them changes, Lean is asked again. Other files of the rules do not matter.
+
+If Lean needs longer than `PATIENCE`, a line on the error output says that it is at work. Whatever stops the caller, such as Ctrl-C,
+stops Lean, too.
 
 A refusal is not kept, and no refusal is only that Lean could not run: then `Answer.ran` is false.
 """
@@ -27,11 +31,18 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass
+import sys
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager, suppress
+from dataclasses import asdict, dataclass, replace
 from datetime import date
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
+from queue import Empty, SimpleQueue
+from tempfile import TemporaryFile
+from threading import Thread, Timer
+from time import monotonic
+from typing import IO
 
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 """The three standard axioms. A proof that uses another one does not count."""
@@ -49,6 +60,12 @@ _TOO_MUCH = re.compile(
 _SEVERAL = Path(__file__).with_name("Several.lean")
 _AT_ONCE = 100
 """So many texts go through one run of Lean."""
+PATIENCE = 3.0
+"""After so many seconds, people read that Lean is at work."""
+_LONG = 20
+"""A record says how many seconds Lean needed, if it were so many."""
+_STEP = 0.1
+"""How often somebody who waits for Lean looks for Ctrl-C, in seconds. On Windows, it does not end a wait."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +80,7 @@ class Answer:
         rules: A fingerprint of the files that the text imports. See `Installation.rules`.
         day: When it was checked.
         ran: Whether Lean has checked the text to the end. If not, `text` says what was in the way.
+        seconds: How long this took, or 0 if nobody knows. The first text of a run has the time to load the rules, too.
     """
 
     good: bool
@@ -72,6 +90,7 @@ class Answer:
     rules: str = ""
     day: str = ""
     ran: bool = True
+    seconds: float = 0
 
 
 @dataclass(frozen=True)
@@ -154,20 +173,34 @@ class Library:
         found = self.look()
         return found if isinstance(found, Installation) else None
 
-    def ask(self, text: str, theorems: int, *, again: bool = False) -> Answer | None:
+    def ask(
+        self, text: str, theorems: int, *, again: bool = False, name: str = "a proof"
+    ) -> Answer | None:
         """The answer for a text with so many theorems. None if Lean cannot be used, and there is no record.
 
-        A record is believed as it is. With `again` it is not read, and Lean checks the text now.
+        A record is believed as it is. With `again` it is not read, and Lean checks the text now. See `ask_all`.
         """
-        return self.ask_all([(text, theorems)], again=again)[0]
+        return self.ask_all([(text, theorems)], again=again, names=[name])[0]
 
     def ask_all(
-        self, texts: Sequence[tuple[str, int]], *, again: bool = False
+        self,
+        texts: Sequence[tuple[str, int]],
+        *,
+        again: bool = False,
+        here: bool = False,
+        names: Sequence[str] = (),
     ) -> list[Answer | None]:
         """The answers for several texts, each with its number of theorems. See `ask`.
 
         Texts that import the same go through one run of Lean, which has to load the rules only once. Each of them is read as
         if it were alone, so a text that is refused does not matter for the others.
+
+        Args:
+            texts: What Lean reads, and how many theorems this has to prove.
+            again: No record is read, and Lean checks all of them now.
+            here: Only what Lean says on this computer counts, now or earlier. The records of the package are not read: whoever
+                writes these records needs this.
+            names: What the texts are, such as "the proof of Surface", for the line that says that Lean is at work.
         """
         lean = self.find()
         found: dict[tuple[str, int], Answer | None] = {}
@@ -175,21 +208,31 @@ class Library:
         for text, theorems in dict.fromkeys(texts):
             place = folder() / fingerprint(text)
             old = None if again else self._kept(place, text, lean)
-            if old is None and lean is None and not again:
-                old = self.record(text)
+            if old is None and not (again or here):
+                old = self.shipped(text, lean)
             found[text, theorems] = old
             if old is None and lean is not None:
                 place.mkdir(parents=True, exist_ok=True)
                 (place / "Proof.lean").write_text(text, encoding="utf-8", newline="\n")
                 new[place / "Proof.lean"] = text, theorems
-        if lean is not None:
-            for file, answer in lean.judge_all({file: number for file, (_, number) in new.items()}):
-                record = file.with_name("answer.json")
-                if answer.good:
-                    record.write_text(json.dumps(asdict(answer), indent=1), encoding="utf-8")
-                else:
-                    record.unlink(missing_ok=True)
-                found[new[file]] = answer
+        if lean is not None and new:
+            files = {file: number for file, (_, number) in new.items()}
+            what, seconds = f"{len(new)} proofs", 0.0
+            if len(new) == 1:
+                (asked,) = new.values()
+                what = dict(zip(texts, names)).get(asked, "a proof")
+                seconds = old.seconds if (old := self.record(asked[0])) else 0
+            with _at_work(what, seconds), closing(lean.judge_all(files)) as answers:
+                start = monotonic()
+                for file, said in answers:
+                    now = monotonic()
+                    answer = replace(said, seconds=round(now - start, 1))
+                    record, start = file.with_name("answer.json"), now
+                    if answer.good:
+                        record.write_text(json.dumps(asdict(answer), indent=1), encoding="utf-8")
+                    else:
+                        record.unlink(missing_ok=True)
+                    found[new[file]] = answer
         return [found[text] for text in texts]
 
     @staticmethod
@@ -218,10 +261,18 @@ class Library:
                     return old
         except (OSError, ValueError, TypeError):
             pass  # there is none, or it is damaged
+        return self.shipped(text)
+
+    def shipped(self, text: str, lean: Installation | None = None) -> Answer | None:
+        """The record that came with the package. If `lean` is here, it has to be for the same rules and the same version."""
+        name = fingerprint(text)
         for file in (self.records, *self.more):
             given = json.loads(file.read_text(encoding="utf-8"))
-            if rules := given["proved"].get(place.name):
-                return Answer(True, "", False, given["lean"], rules, given["day"])
+            if (rules := given["proved"].get(name)) and (
+                lean is None or (given["lean"], rules) == (lean.version, lean.rules(text))
+            ):
+                took = given.get("seconds", {}).get(name, 0)
+                return Answer(True, "", False, given["lean"], rules, given["day"], seconds=took)
         return None
 
     @cached_property
@@ -245,17 +296,21 @@ class Library:
             answers: What Lean says about each text. It must accept all of them, on this computer.
             names: Some of these texts, by what people write in Python to get them. See the attribute `names`.
         """
-        proved, versions, day = {}, set(), ""
+        proved, long, versions, day = {}, {}, set(), ""
         for text, answer in answers.items():
             if answer is None or not (answer.good and answer.here):
                 raise ValueError(
                     f"Lean does not accept\n{text}\n{answer.text if answer else ABSENT}"
                 )
             proved[fingerprint(text)] = answer.rules
+            if answer.seconds >= _LONG:
+                long[fingerprint(text)] = round(answer.seconds)
             versions.add(answer.lean)
             day = max(day, answer.day)
         (version,) = versions
         whole = {"lean": version, "day": day, "proved": dict(sorted(proved.items()))}
+        if long:
+            whole["seconds"] = dict(sorted(long.items()))
         if names:
             whole["names"] = {name: fingerprint(text) for name, text in names.items()}
         file.write_text(json.dumps(whole, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -317,7 +372,8 @@ class Installation:
         places = [self.project, self.project.parent / "core"]
         places += sorted((self.project / ".lake/packages").glob("*"))
         path = os.pathsep.join(str(p / ".lake/build/lib/lean") for p in places)
-        start = [tool("lean") or "lean", "-j1", f"-M{self.library.memory}"]
+        lean = _itself(tool("lean") or "lean", self.toolchain)
+        start = [lean, "-j1", f"-M{self.library.memory}"]
         return [*start, *words], {
             **os.environ,
             "LEAN_PATH": path,
@@ -328,9 +384,17 @@ class Installation:
         """Lets Lean read a file. If a part of it is from `outside`, a program in Lean reads it, and it can read several."""
         judge = ["--run", str((self.project / self.library.name / "Given.lean").resolve())]
         command, env = self._command(*judge * outside, *(f.name for f in files))
-        return subprocess.run(
-            command, cwd=files[0].parent, env=env, capture_output=True, text=True, encoding="utf-8"
-        )
+        with (
+            TemporaryFile("w+", encoding="utf-8") as said,
+            TemporaryFile("w+", encoding="utf-8") as errors,
+        ):
+            with _running(command, files[0].parent, env, said, errors) as lean:
+                while lean.returncode is None:
+                    with suppress(subprocess.TimeoutExpired):
+                        lean.wait(timeout=_STEP)
+            said.seek(0)
+            errors.seek(0)
+            return subprocess.CompletedProcess(command, lean.returncode, said.read(), errors.read())
 
     def judge(self, file: Path, theorems: int) -> Answer:
         """Whether Lean accepts every one of the theorems in a file, with the standard axioms only."""
@@ -366,7 +430,7 @@ class Installation:
         text = text or f"it ended with the code {code}"
         return self._answer(False, text, rules=rules, ran=ran)
 
-    def judge_all(self, files: dict[Path, int]) -> Iterator[tuple[Path, Answer]]:
+    def judge_all(self, files: dict[Path, int]) -> Generator[tuple[Path, Answer], None, None]:
         """`judge` for several files, each with its number of theorems. The answers come as soon as they are there."""
         groups: dict[tuple[str, ...], list[Path]] = {}
         for file in files:
@@ -377,46 +441,130 @@ class Installation:
             while left:
                 done, crowded = 0, []
                 if len(left) > 1:
-                    for file, said, code in self._session(left[:_AT_ONCE]):
-                        done += 1
-                        answer = self._verdict(file, files[file], said, code)
-                        if answer.ran:
-                            yield file, answer
-                        else:
-                            crowded.append(file)  # what is too much here can be possible alone
+                    with closing(self._session(left[:_AT_ONCE])) as answers:
+                        for file, said, code in answers:
+                            done += 1
+                            answer = self._verdict(file, files[file], said, code)
+                            if answer.ran:
+                                yield file, answer
+                            else:
+                                crowded.append(file)  # what is too much here can be possible alone
                 if not done:  # there is only one, or Lean ends while it reads the first one
                     done, crowded = 1, left[:1]
                 for file in crowded:
                     yield file, self.judge(file, files[file])
                 left = left[done:]
 
-    def _session(self, files: list[Path]) -> Iterator[tuple[Path, str, int]]:
+    def _session(self, files: list[Path]) -> Generator[tuple[Path, str, int], None, None]:
         """One run of Lean for files with the same imports: what it says about each. It ends early if Lean does."""
         root = files[0].parents[1]
         names = {f.relative_to(root).as_posix(): f for f in files}
         command, env = self._command("--run", str(_SEVERAL), *names)
-        pipe, none = subprocess.PIPE, subprocess.DEVNULL
         try:
-            lean = subprocess.Popen(
-                command, cwd=root, env=env, stdout=pipe, stderr=none, encoding="utf-8"
-            )
-        except OSError:
-            return
-        with lean:
-            assert lean.stdout
-            try:
-                for name, line in zip(names, lean.stdout, strict=False):
+            with _running(command, root, env, subprocess.PIPE, subprocess.DEVNULL) as lean:
+                for name, line in zip(names, _lines(lean), strict=False):
                     said = json.loads(line)
                     if said["file"] != name:
                         return
                     yield names[name], said["said"], int(said["wrong"])
-            except ValueError:  # the last line is not complete
-                return
-            finally:
-                lean.kill()
+        except (OSError, ValueError):  # it does not start, or the last line is not complete
+            return
 
     def _answer(self, good: bool, text: str = "", *, rules: str = "", ran: bool = True) -> Answer:
         return Answer(good, text, True, self.version, rules, str(date.today()), ran)
+
+
+@contextmanager
+def _running(
+    command: list[str], place: Path, env: dict[str, str], out: int | IO[str], errors: int | IO[str]
+) -> Iterator[subprocess.Popen[str]]:
+    """Lean, which ends with this block at the latest, also if Ctrl-C ends it."""
+    lean = subprocess.Popen(
+        command, cwd=place, env=env, stdout=out, stderr=errors, encoding="utf-8"
+    )
+    try:
+        yield lean
+    finally:
+        lean.kill()
+        lean.wait()
+
+
+def _lines(lean: subprocess.Popen[str]) -> Iterator[str]:
+    """What it prints, line by line. A thread reads it, because Ctrl-C does not end the reading on Windows."""
+    lines: SimpleQueue[str | None] = SimpleQueue()
+
+    def read() -> None:
+        assert lean.stdout
+        with lean.stdout:
+            for line in lean.stdout:
+                lines.put(line)
+        lines.put(None)
+
+    Thread(target=read, daemon=True).start()
+    while True:
+        try:
+            line = lines.get(timeout=_STEP)
+        except Empty:
+            continue
+        if line is None:
+            return
+        yield line
+
+
+@contextmanager
+def _at_work(what: str, seconds: float) -> Iterator[None]:
+    """Says that Lean checks `what`, if this takes longer than `PATIENCE`. In a terminal, the line disappears at the end.
+
+    Args:
+        what: Such as "the proof of Surface".
+        seconds: How long it took the last time, or 0.
+    """
+    about = ""
+    if seconds >= 90:
+        about = f", about {round(seconds / 60)} minutes"
+    elif seconds >= _LONG:
+        about = f", about {round(seconds, -1):.0f} seconds"
+    line, out, said = f"Lean checks {what}{about} ...", sys.stderr, list[str]()
+
+    def write(text: str) -> None:
+        said.append(text)
+        out.write(text)
+        out.flush()
+
+    timer = Timer(PATIENCE, write, [line])
+    timer.daemon = True
+    if out is not None:
+        timer.start()
+    end = "stopped"
+    try:
+        yield
+        end = "done"
+    finally:
+        timer.cancel()
+        if out is not None:
+            timer.join()
+        if said:
+            write(f"\r{' ' * len(line)}\r" if out.isatty() else f" {end}\n")
+
+
+@cache
+def _itself(lean: str, toolchain: str) -> str:
+    """On Windows, the ``lean`` of the installer elan is a program that starts Lean and waits. If somebody stops it, Lean goes on.
+    So this is the path of Lean itself.
+    """
+    if os.name != "nt":
+        return lean
+    try:
+        asked = subprocess.run(
+            [lean, "--print-prefix"],
+            env={**os.environ, "ELAN_TOOLCHAIN": toolchain},
+            capture_output=True,
+            encoding="utf-8",
+        )
+    except OSError:
+        return lean
+    found = Path(asked.stdout.strip()) / "bin" / "lean.exe"
+    return str(found) if asked.returncode == 0 and found.exists() else lean
 
 
 def _project(folder: Path) -> bool:

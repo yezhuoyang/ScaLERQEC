@@ -1,20 +1,27 @@
-"""Several texts in one run of Lean: every text has its own answer, as if it were alone."""
+"""Several texts in one run of Lean: every text has its own answer, as if it were alone. And what people see who wait for Lean."""
 
+import _thread
+import io
+import json
 import os
 import subprocess
 import sys
+import time
+from dataclasses import replace
 from pathlib import Path
+from threading import Thread
+from types import SimpleNamespace
 
 import pytest
 
 from scalerqec.language import build, lean
 from scalerqec.language.checked import Checked, check_all
-from scalerqec.language.lean import FROM_OUTSIDE, Installation, Library, fingerprint
+from scalerqec.language.lean import ABSENT, FROM_OUTSIDE, Installation, Library, fingerprint
 from scalerqec.language.shown import Text
 
 GOOD = "'a' depends on axioms: [propext]\n"
 STANDS_FOR_LEAN = """
-import json, sys
+import json, sys, time
 from pathlib import Path
 files = sys.argv[1:]
 together = files[0] == "--run"
@@ -24,6 +31,10 @@ with open(LOG, "a") as log:
 for file in files:
     word = Path(file).read_text().split()[-1]
     said, wrong = GOOD, False
+    end = time.monotonic() + (30 if word == "endless" else 0.6 if word == "slow" else 0)
+    while time.monotonic() < end:
+        Path(LOG).with_name("alive").write_text(str(time.monotonic()))
+        time.sleep(0.02)
     if word == "wrong":
         said, wrong = "Proof.lean:2:0: error: no\\n", True
     if word == "large" and together and len(files) > 1:
@@ -111,7 +122,9 @@ def test_a_text_with_a_part_from_outside_is_read_alone(library):
     assert runs(library) == ["good good", "good", "good"]
 
 
-def test_proofs_are_asked_together(library):
+@pytest.fixture
+def Claim(library):
+    """A proof with these rules. The last word of its text tells what Lean says."""
     rules = library
 
     class Claim(Checked):
@@ -119,7 +132,12 @@ def test_proofs_are_asked_together(library):
 
         def __init__(self, word: str, gap: str = "") -> None:
             self.lean, self.gap = Text(f"import A\n-- {word}"), gap
+            self.of = SimpleNamespace(name=f"Claim({word})")
 
+    return Claim
+
+
+def test_proofs_are_asked_together(library, Claim):
     claims = [Claim("good"), Claim("1 good"), Claim("wrong"), Claim("2 good", "nobody knows")]
     check_all(claims)
     assert runs(library) == ["good good wrong"]
@@ -140,6 +158,130 @@ def test_records_are_written_for_people_without_lean(library, monkeypatch, tmp_p
     assert records[0].rules == found[texts[0]].rules and records[0].day == found[texts[0]].day
     with pytest.raises(ValueError, match="does not accept"):  # a record is not an answer of Lean
         library.write(library.records, {texts[0]: records[0]})
+
+
+# The records of the package, for people with Lean
+
+
+def test_a_record_of_the_package_is_used_with_lean_too(library, monkeypatch, tmp_path, Claim):
+    """Nobody waits for what is already known. It counts for these rules only, and Lean checks it if somebody asks for that."""
+    text = Claim("good").lean
+    (answer,) = library.ask_all([(text, 1)])
+    library.write(library.records, {text: answer})
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "another folder"))
+    runs(library)
+    claim = Claim("good")
+    recorded = f"proof recorded (Lean 4.29.1, {answer.day}{{}}), not checked here"
+    assert claim.status == "○ " + recorded.format("; your own Lean: proof.check()")
+    assert not claim.missing and not runs(library)
+    # who writes these records does not believe them
+    assert library.ask_all([(text, 1)], here=True)[0].here and runs(library) == ["good"]
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "a third folder"))
+    assert claim.check() == "✓ proved, checked by Lean 4.29.1" and runs(library) == ["good"]
+    assert Claim("good").status.startswith("✓") and not runs(library)  # this answer is kept
+    # other rules, or another version of Lean
+    given = json.loads(library.records.read_text())
+    for other in ({"proved": {fingerprint(text): "1"}}, {"lean": "v4.0.0"}):
+        library.records.write_text(json.dumps(given | other))
+        monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / next(iter(other))))
+        assert Claim("good").status.startswith("✓") and runs(library) == ["good"]
+    library.records.write_text(json.dumps(given))
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "without Lean"))
+    monkeypatch.setattr(Library, "look", lambda self: ABSENT)
+    assert Claim("good").status == Claim("good").check() == "○ " + recorded.format("")
+
+
+# Waiting for Lean
+
+
+class Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_a_line_says_that_lean_is_at_work(library, monkeypatch, capsys, Claim):
+    monkeypatch.setattr(lean, "PATIENCE", 0.2)
+    assert Claim("slow").status.startswith("✓ proved, checked by Lean")
+    assert capsys.readouterr() == ("", "Lean checks the proof of Claim(slow) ... done\n")
+    check_all([Claim("1 slow"), Claim("wrong")])
+    assert capsys.readouterr() == ("", "Lean checks 2 proofs ... done\n")
+    # a record says how long it took
+    (record,) = (lean.folder() / fingerprint(Claim("slow").lean)).glob("answer.json")
+    kept = json.loads(record.read_text())
+    assert 0.6 <= kept["seconds"] < 20
+    for seconds, about in (199, "3 minutes"), (63, "60 seconds"), (89, "90 seconds"):
+        record.write_text(json.dumps(kept | {"seconds": seconds}))
+        assert Claim("slow").check().startswith("✓")
+        assert (
+            capsys.readouterr().err
+            == f"Lean checks the proof of Claim(slow), about {about} ... done\n"
+        )
+    # in a terminal it disappears, and nobody sees it if Lean is quick
+    monkeypatch.setattr(sys, "stderr", Terminal())
+    assert Claim("slow").check().startswith("✓")
+    line, spaces, end = sys.stderr.getvalue().split("\r")
+    assert line.startswith("Lean checks") and spaces == " " * len(line) and not end
+    monkeypatch.setattr(lean, "PATIENCE", 30.0)
+    monkeypatch.setattr(sys, "stderr", Terminal())
+    assert Claim("quick").status.startswith("✓") and not sys.stderr.getvalue()
+    monkeypatch.setattr(sys, "stderr", None)  # a program without a console
+    assert Claim("quick again").status.startswith("✓")
+
+
+def test_long_times_come_into_the_package(library):
+    texts = {word: f"import A\n-- {word}" for word in ("quick", "slow")}
+    found = {t: library.ask(t, 1) for t in texts.values()}
+    found[texts["slow"]] = replace(found[texts["slow"]], seconds=198.7)
+    library.write(library.records, found)
+    assert json.loads(library.records.read_text())["seconds"] == {fingerprint(texts["slow"]): 199}
+    assert [library.shipped(t).seconds for t in texts.values()] == [0, 199]
+
+
+@pytest.mark.parametrize("words", [["endless"], ["good", "endless", "good"]])
+def test_who_stops_waiting_stops_lean(library, monkeypatch, capsys, Claim, words):
+    """`interrupt_main` is what Jupyter does on Windows if somebody interrupts the kernel. Elsewhere, and in a terminal, it is a signal."""
+    monkeypatch.setattr(lean, "PATIENCE", 0.0)
+    alive = library.records.with_name("alive")
+
+    def stop():
+        while not alive.exists():
+            time.sleep(0.01)
+        _thread.interrupt_main()
+
+    claims = [Claim(f"{i} {word}") for i, word in enumerate(words)]
+    Thread(target=stop, daemon=True).start()
+    start = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        check_all(claims)
+    assert time.monotonic() - start < 10
+    assert capsys.readouterr().err.endswith(" ... stopped\n")
+    last = alive.read_text()
+    time.sleep(0.3)
+    assert alive.read_text() == last  # it does not run any more
+    # what was known before is kept, and the next question has an answer
+    assert (lean.folder() / fingerprint(claims[0].lean) / "answer.json").exists() == (
+        words[0] == "good"
+    )
+    assert Claim("good").status.startswith("✓")
+
+
+def test_the_program_of_the_installer_is_not_lean(monkeypatch, tmp_path):
+    """On Windows it only starts Lean, and Lean goes on if somebody stops it."""
+    lean._itself.cache_clear()
+    (tmp_path / "bin").mkdir()
+    asked = []
+
+    def run(command, **options):
+        asked.append((command, options["env"]["ELAN_TOOLCHAIN"]))
+        return subprocess.CompletedProcess(command, 0, f"{tmp_path}\n", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(lean, "os", SimpleNamespace(name="nt", environ={}))
+    assert lean._itself("elan/lean", "v4.29.1") == "elan/lean"  # there is no program where it says
+    (tmp_path / "bin/lean.exe").touch()
+    assert lean._itself("elan/lean", "v4.30.0") == str(tmp_path / "bin" / "lean.exe")
+    assert asked == [(["elan/lean", "--print-prefix"], v) for v in ("v4.29.1", "v4.30.0")]
+    lean._itself.cache_clear()
 
 
 REAL = Path(__file__).parents[2] / "verified/core/lean-toolchain"

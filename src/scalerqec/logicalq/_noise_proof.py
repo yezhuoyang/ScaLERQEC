@@ -246,9 +246,14 @@ class Counterexample(Proved):
 
     theorems = 1
     gap = ""
+    _me = ""
 
     def __init__(self, of: Noise, mistake: Mistake) -> None:
         self.of, self.mistake = of, mistake
+
+    @property
+    def _subject(self) -> str:
+        return f"the example against {self.of.name}"
 
     @property
     def said(self) -> str:

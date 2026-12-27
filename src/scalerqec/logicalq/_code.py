@@ -473,7 +473,7 @@ class Code(Numbered):
 
     @property
     def proof(self) -> CodeProof:
-        """The proof of the specification, which Lean checks when it is printed or used."""
+        """The proof of the specification, which Lean checks when it is printed or used, if there is no record."""
         return self.given or self.found  # type: ignore[return-value]  # `Given` has less
 
     @cached_property

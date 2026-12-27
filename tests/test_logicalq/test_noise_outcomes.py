@@ -279,8 +279,7 @@ def wrong_reports() -> dict[str, list[Fault]]:
 
 
 @pytest.mark.skipif(RULES.find() is None, reason="Lean is not here")
-def test_lean_proves_the_law_and_refuses_wrong_tables(monkeypatch, tmp_path):
-    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+def test_lean_proves_the_law_and_refuses_wrong_tables(folder):
     every = noise(EVERY_CHANNEL).on(stim.Circuit(EVERY_LINE)).outcomes
     good = [
         every,

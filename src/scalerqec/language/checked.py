@@ -210,8 +210,16 @@ class Checked(Shown, ABC):
     @property
     def answer(self) -> Answer | None:
         """What Lean says. Only an answer is kept: without one, a record may still arrive."""
-        self._answer = self._answer or self.library.ask(self.lean, self.theorems)
+        self._answer = self._answer or self.library.ask(
+            self.lean, self.theorems, name=self._subject
+        )
         return self._answer
+
+    @property
+    def _subject(self) -> str:
+        """What Lean checks, for the line that says that it is at work."""
+        name = getattr(getattr(self, "of", None), "name", "")
+        return f"the proof of {name}" if name else "a proof"
 
     @property
     def recorded(self) -> bool:
@@ -221,9 +229,10 @@ class Checked(Shown, ABC):
         )
 
     def check(self) -> Text:
-        """Asks Lean now, and does not read the record of an earlier answer. Without Lean, nothing changes.
+        """Asks the Lean of this computer now, and does not read the record of an earlier answer. Without Lean, nothing changes.
 
-        Use this if other people, or their programs, can write into the folder with the records.
+        Use this if you do not want to believe a record: one that came with the package, or one in a folder in which other people,
+        or their programs, can write.
         """
         check_all([self], again=True)
         return self.status
@@ -297,13 +306,19 @@ class Checked(Shown, ABC):
         how = f"Lean {self.answer.lean.lstrip('v')}"
         if self.answer.here:
             return f"proved{self._numbers}, checked by {how}"
+        day = self.answer.day
+        if self._me and self.library.find():
+            day += f"; your own Lean: {self._me}.check()"
         if self.again is None:
-            return f"proof{self._numbers} recorded ({how}, {self.answer.day}), not checked here"
+            return f"proof{self._numbers} recorded ({how}, {day}), not checked here"
         every = f"every line but {listed(self.long)}" if self.long else "every line"
         return (
-            f"proof{self._numbers} checked by {how} (recorded {self.answer.day}), and {every} checked "
+            f"proof{self._numbers} checked by {how} (recorded {day}), and {every} checked "
             "again here by Python"
         )
+
+    _me = "proof"
+    """How people get this proof from what it is about: ``x.proof``."""
 
 
 def check_all(proofs: Iterable[Checked], *, again: bool = False) -> None:
@@ -317,7 +332,8 @@ def check_all(proofs: Iterable[Checked], *, again: bool = False) -> None:
         if not proof.gap and (again or proof._answer is None):
             groups.setdefault(proof.library, []).append(proof)
     for library, group in groups.items():
-        answers = library.ask_all([(p.lean, p.theorems) for p in group], again=again)
+        texts, names = [(p.lean, p.theorems) for p in group], [p._subject for p in group]
+        answers = library.ask_all(texts, again=again, names=names)
         for proof, answer in zip(group, answers, strict=True):
             proof._answer = answer or proof._answer
 
@@ -389,6 +405,10 @@ class Given(Checked):
     @property
     def _numbers(self) -> str:
         return self.own._numbers
+
+    @property
+    def _subject(self) -> str:
+        return self.own._subject
 
     def _how(self) -> str:
         return f"{super()._how()}, with a proof from outside"

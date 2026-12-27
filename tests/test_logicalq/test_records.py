@@ -48,7 +48,7 @@ def test_the_file_is_as_the_script_writes_it():
 def test_the_records_belong_to_these_rules(monkeypatch, records):
     lean, needed = Installation(ROOT / "verified/prob", RULES), {}
 
-    def ask(self, text, theorems, again=False):
+    def ask(self, text, theorems, again=False, name=""):
         needed[fingerprint(text)] = lean.rules(text)
         return Answer(True)
 

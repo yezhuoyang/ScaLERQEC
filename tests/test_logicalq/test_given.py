@@ -276,7 +276,7 @@ def test_lean_accepts_honest_proofs_and_no_other_text(tmp_path):
 def test_a_proof_in_lean_is_kept_only_if_it_is_right(monkeypatch):
     """Lean is not started: this is about what happens with its answer."""
     answers = {"by no": Answer(False, "line 1: no"), "by yes": Answer(True, here=True, lean="v4.1")}
-    asked = lambda _, text, *more: answers.get(text.splitlines()[-1].split(":= ")[-1])
+    asked = lambda _, text, *more, **names: answers.get(text.splitlines()[-1].split(":= ")[-1])
     monkeypatch.setattr(type(RULES), "ask", asked)
     q = program(given.RIGHT)
     assert q.prove("by no").status == "✗ NOT PROVED: Lean refuses the proof: line 1: no"
@@ -309,8 +309,7 @@ NOISE = "noise N (p : ℝ) ⊨ p ≤ 1/2, each ≤ p ≔ measure ↦ flip(p) bef
     ],
     ids=["program", "code", "noise"],
 )
-def test_a_proof_from_outside_counts_like_one_of_ours(read, text, by, monkeypatch, tmp_path):
-    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
+def test_a_proof_from_outside_counts_like_one_of_ours(read, text, by, monkeypatch, folder):
     q = read(text)
     given = by(q)  # not later: then `q.proof` is another one
     proof = q.prove(given)
