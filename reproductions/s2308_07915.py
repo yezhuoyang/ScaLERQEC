@@ -23,6 +23,7 @@ from compare import Item, Study
 from noises import noise_of
 
 from scalerqec import BpOsd
+from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import bicycle_round
 
 PAPER = "2308.07915"
@@ -30,7 +31,7 @@ PAPER = "2308.07915"
 cycle = lru_cache(maxsize=4)(lambda code: bicycle_round(code, "Cycle", steps=8))
 
 
-def memory(code, cycles):
+def memory(code, cycles) -> Trial:
     """The syndrome cycle of the paper with its eight time steps, repeated between two perfect measurements of all checks and
     logical operators.
     """

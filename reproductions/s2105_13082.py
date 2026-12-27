@@ -24,6 +24,7 @@ from compare import Choice, Item, Ours, Study
 from noises import noise_of
 
 from scalerqec import threshold
+from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import ToricRound
 
 POINTS = Path(__file__).parent / "results"
@@ -32,12 +33,12 @@ PAPER = "2105.13082"
 lattice = lru_cache(maxsize=4)(ToricRound)
 
 
-def perfect_syndromes(L):
+def perfect_syndromes(L) -> Trial:
     """One round. Only the data qubits have errors, so all its results are right."""
     return lattice(L).memory(1, "Z", unproved=True)
 
 
-def noisy_syndromes(L):
+def noisy_syndromes(L) -> Trial:
     """L rounds. In each one, the data qubits have errors and the results can be wrong."""
     return lattice(L).memory(L, "Z", unproved=True)
 

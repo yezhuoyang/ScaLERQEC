@@ -39,6 +39,8 @@ from typing import Any, NamedTuple
 import numpy as np
 from scipy import stats
 
+from scalerqec.logicalq import Trial
+
 HERE = Path(__file__).parent
 Z95 = 1.959964
 SURE = 0.001  # a smaller probability is no chance
@@ -171,6 +173,26 @@ class Study:
                     f"{self.paper} has no published item {item.name!r}, only {list(items)}"
                 )
         return items
+
+
+WRITTEN = {
+    "program": "The rounds, their noise and what they promise are texts in LogicalQ.",
+    "noise": "The noise is a text in LogicalQ. The circuit is written with the Python interface.",
+    "python": "The circuit and its noise are written with the Python interface.",
+}
+
+
+def written(study: Study, item: Item) -> str:
+    """How an item is written: one of the keys of `WRITTEN`.
+
+    It is "program" if `build` says that it returns a `Trial`: a program in LogicalQ between perfect measurements. The tests
+    compare this with what it returns.
+    """
+    from noises import PAPERS
+
+    if inspect.signature(item.build or item.measure or written).return_annotation is Trial:
+        return "program"
+    return "noise" if study.paper in PAPERS else "python"
 
 
 def name_of(paper: str) -> str:

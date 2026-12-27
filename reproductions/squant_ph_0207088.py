@@ -17,12 +17,13 @@ from compare import Item, Study
 from noises import noise_of
 
 from scalerqec import codes
+from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import ToricRound
 
 PAPER = "quant-ph/0207088"
 
 
-def perfect_syndromes(L):
+def perfect_syndromes(L) -> Trial:
     """One round between perfect measurements. Only the data qubits have errors, so all its results are right."""
     return ToricRound(L).memory(1, "Z", unproved=True)
 

@@ -20,7 +20,8 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-from compare import Item  # noqa: E402
+from compare import WRITTEN, written  # noqa: E402
+from run import load, studies  # noqa: E402
 
 
 def script(paper, old=False):
@@ -149,11 +150,26 @@ CASES = [
 
 @pytest.mark.parametrize("paper, number, labels, old, name", CASES)
 def test_the_texts_give_the_old_circuit(paper, number, labels, old, name):
-    item: Item = script(paper).study.items[number]
+    study = script(paper).study
+    item = study.items[number]
     made, noise = item.experiment(labels)
     assert isinstance(made, Trial) and isinstance(noise, Noise)
+    assert written(study, item) == "program"
     old, new = getattr(script(paper, old=True), old)(**labels), item.circuit(labels)
     same_errors(table(old), table(new, name(new)), max(old.num_observables, new.num_observables))
+
+
+def test_how_every_paper_is_written():
+    """Whoever says that an item is a program has to compare it with the old circuit above."""
+    pytest.importorskip("ldpc")
+    found = {
+        (paper, number): written(study, item)
+        for paper in studies()
+        for study in [load(paper)]
+        for number, item in enumerate(study.items)
+    }
+    assert {*found.values()} == {*WRITTEN}
+    assert {of for of, how in found.items() if how == "program"} == {case[:2] for case in CASES}
 
 
 @pytest.mark.parametrize("patches, yokes", [(1, 0), (3, 1), (3, 2)])
