@@ -9,7 +9,7 @@ repeat    : REPEAT number _block
 _block    : "{" _NL? line* "}" _NL?
 // ---- what Stim does not have ----
 names     : TO ("," TO)*
-for_      : _FOR NAME _IN SPAN _block                              // unrolled before anything runs
+for_      : _FOR PLAIN _IN SPAN _block                              // unrolled before anything runs
 if_       : _IF condition block (_ELIF condition block)* (_ELSE block)?
 block     : _block
 while_    : _WHILE condition _MAX number (_THEN END)? _block       // after MAX turns the shot fails (FAIL, if nothing is said) or is discarded
@@ -17,11 +17,12 @@ stop      : END _IF condition _NL
 let       : _LET TO "=" condition _NL                              // a classical bit
 decode    : names "=" _DECODE WORD number _NL                      // what a decoder says now about an observable
 call      : names "=" _CALL WORD bit* _NL                          // a function of the layer above, from bits to bits
-count     : _COUNT NAME _NL                                        // how often a shot comes here, for the report
+count     : _COUNT PLAIN _NL                                       // how often a shot comes here, for the report
 syndrome  : _SYNDROME RESULT+ _NL                                  // each is the result of a check; the decoder may use their certain sums
-?condition: both | both ("|" both)+                                -> any
-?both     : parity | parity ("&" parity)+                          -> all
-?parity   : bit | bit ("^" bit)+                                   -> parity
+?condition: bit                                                    // different signs need parentheses
+          | bit ("^" bit)+                                         -> parity
+          | bit ("&" bit)+                                         -> all
+          | bit ("|" bit)+                                         -> any
 ?bit      : RECORD | NAME | SPLICE | BIT
           | "!" bit                                                -> not_
           | "(" condition ")"
@@ -45,22 +46,24 @@ _SYNDROME.5 : /SYNDROME(?!\w)/
 REPEAT.5  : /repeat(\[[^\]\r\n]*\])?(?=[ \t])/i
 // The name of an operation in any case, as in Stim (printed in upper case), its tag and its arguments, with no space between.
 // $w or $(w + 1) is a value from the layer above. Its parentheses can be nested to any depth; here to depth 3.
-HEAD      : /(?!(?i:IF|ELIF|ELSE|WHILE|FOR|LET|FAIL|DISCARD|COUNT|DECODE|CALL|REPEAT|SYNDROME)(?!\w))[A-Za-z_][A-Za-z0-9_]*(?![ \t]*[=,])(\[[^\]\r\n]*\])?(\(_ARG_(,_ARG_)*\))?(?![^\s#*])/
+HEAD      : /(?!(?i:IF|ELIF|ELSE|WHILE|FOR|LET|FAIL|DISCARD|COUNT|DECODE|CALL|REPEAT|SYNDROME)(?!\w))[A-Za-z_][A-Za-z0-9_]*(?!(_INDEX_)?[ \t]*[=,])(\[[^\]\r\n]*\])?(\(_ARG_(,_ARG_)*\))?(?![^\s#*])/
 // TARGET: a qubit, a Pauli, a result, a sweep bit or a name, up to the next space or star
-TARGET.1  : /(!?[XYZxyz]?(\d+|_SPLICE_)|rec\[-0*[1-9]\d*\]|sweep\[\d+\]|_NAME_)(?![^\s#*])/
-RESULT    : /(rec\[-0*[1-9]\d*\]|_NAME_)(?![^\s#])/
+TARGET.1  : /(!?[XYZxyz]?(\d+|_SPLICE_)|rec\[-0*[1-9]\d*\]|sweep\[\d+\]|_NAME_(_INDEX_)?)(?![^\s#*])/
+RESULT    : /(rec\[-0*[1-9]\d*\]|_NAME_(_INDEX_)?)(?![^\s#])/
 STAR      : "*"
 RECORD.2  : /rec\[-0*[1-9]\d*\]/
 SPLICE    : /_SPLICE_/
 BIT.2     : /[01](?!\w)/
 INT.2     : /\d+(?!\w)/
 WORD      : /[A-Za-z_][A-Za-z0-9_]*/
-NAME      : /_NAME_/
-TO.3      : /_NAME_(?=[ \t]*[=,])/                                 // a name that gets a value
+NAME      : /_NAME_(_INDEX_)?/
+PLAIN     : /_NAME_/
+TO.3      : /_NAME_(_INDEX_)?(?=[ \t]*[=,])/                                 // a name that gets a value
 SPAN      : /[^\s{#][^{#\n]*/
 _NL       : /[ \t]*(#[^\n]*)?(\r?\n[ \t]*(#[^\n]*)?)+/
 %ignore /[ \t]+/
-// The three abbreviations above; whoever loads this file puts them in:
+// The four abbreviations above; whoever loads this file puts them in:
 //   _ARG_    = [ \t]*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|_SPLICE_)?[ \t]*        (nothing means 0, as in Stim)
 //   _SPLICE_ = \$(\w+|\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\))
 //   _NAME_   = (?!(?:[xyz]\d+|rec|sweep)(?!\w))[a-z_][A-Za-z0-9_]*                  (x1 is a Pauli in Stim, so it is no name)
+//   _INDEX_  = \[(?:\d+|_SPLICE_)\]                                (s[0] and s[$i]: names with an index)

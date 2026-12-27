@@ -20,6 +20,7 @@ from scalerqec.language.clifford import (
     While,
     parse,
 )
+from scalerqec.language.tables import Table
 
 RIGHT = [
     "a = M 0\nDETECTOR a",
@@ -89,6 +90,13 @@ WRONG = [
     ("FOO 0", "'FOO 0' is not possible"),
     ("a = REPEATED 0", "is not possible"),
     ("H $w", "$w has no value yet"),
+    ("a[$i] = M 0", "a[$i] has no value yet"),
+    ("LET a[$i] = 1", "a[$i] has no value yet"),
+    ("a[$i] = DECODE matching 0", "a[$i] has no value yet"),
+    ("a[$i] = CALL f 1", "a[$i] has no value yet"),
+    ("M 0\nDETECTOR a[$i]", "line 2, column 10: a[$i] has no value yet"),
+    ("s[1], s[01] = M 0 1", "two results have the name s[1]"),
+    ("s = M 0\nDETECTOR s[0]", "s[0] has no value on every way"),
     ("X_ERROR($p) 0", "$p has no value yet"),
     ("LET a = $w", "$w has no value yet"),
     ("REPEAT $n {\n}", "$n has no value yet"),
@@ -107,6 +115,29 @@ def test_wrong(text, message):
         rules.check(parse(text))
     assert message in str(error.value)
     assert str(error.value).startswith("line ")
+
+
+def test_functions():
+    text = "a, b = M 0 1\nx, y = CALL swap a !b\nz = CALL one 1"
+    functions = {
+        "swap": Table.of(lambda a, b: (b, a), 2, 2),
+        "one": Table.of(lambda a: a, 1, 1),
+    }
+    rules.check(parse(text), functions)
+    rules.check(parse(text))
+    for change, message in (
+        (
+            ("CALL one", "CALL two"),
+            "line 3, column 1: no function has the name two: there is swap, one",
+        ),
+        (("a !b", "a"), "line 2, column 1: swap takes 2 bits, but here is 1"),
+        (("CALL one 1", "CALL one 1 0"), "one takes 1 bit, but here are 2"),
+        (("x, y =", "x, y, u ="), "swap gives 2 bits, but here are 3"),
+    ):
+        with pytest.raises(LanguageError, match=message):
+            rules.check(parse(text.replace(*change)), functions)
+    with pytest.raises(LanguageError, match="there is none"):
+        rules.check(parse("IF 1 {\n  a = CALL f\n}"), {})
 
 
 # Random programs are run along random ways, by a few lines that know nothing of `rules`

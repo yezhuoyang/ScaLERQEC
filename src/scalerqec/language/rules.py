@@ -8,15 +8,17 @@
 * ``rec[-k]`` does not depend on how many results a decision has: it does not look back across an
   ``IF`` whose ways have different numbers of results, nor into or out of a ``WHILE``. In ``REPEAT`` it
   means what it means in Stim,
-* ``REPEAT`` and ``MAX`` have a number that is at least 1.
+* ``REPEAT`` and ``MAX`` have a number that is at least 1,
+* ``CALL`` names a function that is given, with as many bits as it takes and names as it gives; this
+  only if `functions` are given.
 
-What is **not** checked here: whether the functions and decoders exist, whether detectors are certain
-without noise, and what the program does.
+What is **not** checked here: whether the decoders exist, whether detectors are certain without noise,
+and what the program does.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -47,30 +49,34 @@ from .clifford import (
     Whole,
 )
 from .source import LanguageError, Place
+from .tables import Table
 
 MOST_TIMES = 10**18
 
 
 class _Now(NamedTuple):
     """What is known at some moment: the names with a value on every way that leads here, how far
-    ``rec`` can look back, and why not further.
+    ``rec`` can look back, and why not further. And the functions for ``CALL``, if they are known.
     """
 
     names: frozenset[str]
     back: int
     why: str
+    functions: Mapping[str, Table] | None
 
 
-def check(program: Program) -> None:
+def check(program: Program, functions: Mapping[str, Table] | None = None) -> None:
     """Refuses a program that breaks one of the rules above.
 
     Args:
         program: Without ``FOR`` and ``$``, see `clifford.unrolled`.
+        functions: All functions that ``CALL`` can name. None: they are not checked.
 
     Raises:
         LanguageError: With the place, and what is wrong there.
     """
-    _body(program.lines, _Now(frozenset(), 0, "there are not so many results before it"))
+    why = "there are not so many results before it"
+    _body(program.lines, _Now(frozenset(), 0, why, functions))
 
 
 def _body(lines: Iterable[Line], now: _Now) -> tuple[_Now, int | None]:
@@ -90,16 +96,20 @@ def _line(line: Line, now: _Now) -> tuple[_Now, int | None]:
             return _operation(line, now)
         case Let():
             _read(line.value, now)
+            _different((line.name,), line.place)
             return now._replace(names=now.names | {line.name}), 0
         case Decode():
             _whole(line.observable, 0, "the number of an observable", line.place)
             if len(line.results) != 1:
                 raise LanguageError("DECODE gives one bit, so it needs one name", line.place)
+            _different(line.results, line.place)
             return now._replace(names=now.names | {*line.results}), 0
         case Call():
             for bit in line.bits:
                 _read(bit, now)
             _different(line.results, line.place)
+            if now.functions is not None:
+                _called(line, now.functions)
             return now._replace(names=now.names | {*line.results}), 0
         case Stop():
             _read(line.condition, now)
@@ -188,12 +198,33 @@ def _if(line: If, now: _Now) -> tuple[_Now, int | None]:
     after, number = ways[0]
     if number is not None and all(other == number for _, other in ways):
         return after._replace(names=names), number
-    return _Now(names, 0, "the ways of the IF before it have different numbers of results"), None
+    why = "the ways of the IF before it have different numbers of results"
+    return now._replace(names=names, back=0, why=why), None
+
+
+def _called(line: Call, functions: Mapping[str, Table]) -> None:
+    table = functions.get(line.function)
+    if table is None:
+        there = ", ".join(functions) or "none"
+        raise LanguageError(
+            f"no function has the name {line.function}: there is {there}", line.place
+        )
+    for number, wanted, what in (
+        (len(line.bits), table.inputs, "takes"),
+        (len(line.results), table.outputs, "gives"),
+    ):
+        if number != wanted:
+            raise LanguageError(
+                f"{line.function} {what} {_so_many(wanted, 'bit')}, but here "
+                f"{'is' if number == 1 else 'are'} {number}",
+                line.place,
+            )
 
 
 def _read(condition: Condition, now: _Now) -> None:
     match condition:
         case Variable():
+            _known(condition.name, condition.place)
             if condition.name not in now.names:
                 raise LanguageError(
                     f"{condition.name} has no value on every way that leads here", condition.place
@@ -224,7 +255,14 @@ def _whole(number: Whole, least: int, what: str, place: Place) -> int:
     return number
 
 
+def _known(name: str, place: Place) -> None:
+    if "$" in name:
+        raise LanguageError(f"{name} has no value yet", place)
+
+
 def _different(results: tuple[str, ...], place: Place) -> None:
+    for name in results:
+        _known(name, place)
     if twice := next((name for name in results if results.count(name) > 1), None):
         raise LanguageError(f"two results have the name {twice}", place)
 

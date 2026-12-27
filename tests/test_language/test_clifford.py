@@ -60,7 +60,7 @@ ALL = """REPEAT[some tag] $(d - 1) { # a comment with { and }
   }
 }
 s, t = CALL steane_Fix a !b (a ^ b) rec[-1] 0 1 $x
-IF (a | b) & !c ^ 1 {
+IF ((a | b) & !c) ^ 1 {
 } ELIF !(a ^ (b ^ c)) | !!a {
     FAIL IF a
 }
@@ -72,6 +72,14 @@ WHILE $go MAX $(2 * n) { MPP !X0*Z1 X2
 OBSERVABLE_INCLUDE(1) s t rec[-3] X4
 SYNDROME s	rec[-02] t # not their sum
 CZ sweep[5] 1 s 2 rec[-1] 3
+FOR i in 0..3 {
+  s[$i], t[$(i + v[0])] = M $i 7
+  LET u[03] = s[$i] ^ t[2]
+  h[$i] 5
+  h[0]  = DECODE matching $i
+}
+DETECTOR s[0] rec[-1] t[$( n )]
+SYNDROME s[1] a
 """
 RARE = """qubit_coords(1.5,-2e-3) 0
 mpp[a b] !X0*Y1 * z2 X3
@@ -233,6 +241,11 @@ PIECES = [
         "0.1",
         "$w",
         "$(a(b))",
+        "s[0]",
+        "s[$i]",
+        "h[$(a[i])]",
+        "] =",
+        "] ,",
     ),
     *("REPEAT", "repeat", "MAX", "THEN", "in", "if", "else", "#x", "\n", "\n\n", *KEYWORDS),
 ]
@@ -317,6 +330,23 @@ def test_random_changes_are_read_as_by_stim():
         ("WHILE a {", "line 1, column 9: expected 'MAX' and the largest number of turns"),
         ("while a MAX 3 {\n}", "line 1, column 1: 'while' is no operation: write WHILE in capital"),
         ("LET a = 2", "line 1, column 9: expected a bit"),
+        (
+            "LET s = a ^ b & c",
+            "line 1, column 15: ^ and & need parentheses: a ^ (b & c) or (a ^ b) & c",
+        ),
+        (
+            "IF a | !b | (c ^ d) & rec[-1] | e {",
+            "line 1, column 21: | and & need parentheses: "
+            "a | !b | ((c ^ d) & rec[-1]) or (a | !b | (c ^ d)) & rec[-1]",
+        ),
+        ("s[i] = M 0", "line 1, column 3: expected the index of the name: a number, $i or $(i"),
+        ("s[ 1] = M 0", "line 1, column 3: expected the index of the name"),
+        ("s[$i ] = M 0", "line 1, column 5: expected ']' after the index"),
+        ("LET a = s[-1]", "line 1, column 11: expected the index of the name"),
+        ("LET a = s[0][1]", "line 1, column 13: expected the end of the line"),
+        ("LET a = rec[1]", "line 1, column 9: rec cannot be a name"),
+        ("COUNT s[1]", "line 1, column 8: expected the end of the line, but there is '['"),
+        ("FOR i[1] in 0..3 {", "line 1, column 6: expected 'in' after the name"),
         ("SYNDROME # a", "line 1, column 10: expected a result, such as rec[-1] or a name"),
         ("SYNDROME a 3", "line 1, column 12: expected a result, such as rec[-1] or a name"),
         ("SYNDROME a !b", "line 1, column 12: expected a result, such as rec[-1] or a name"),
@@ -340,9 +370,17 @@ def test_messages(text, message):
     assert message in str(error.value)
 
 
-def test_signs_of_different_kinds_are_printed_with_parentheses():
-    assert str(parse("LET s = a ^ b & c | d")) == "LET s = ((a ^ b) & c) | d"
+def test_signs_of_different_kinds_need_parentheses():
+    assert str(parse("LET s = ((a^b)&c)|d")) == "LET s = ((a ^ b) & c) | d"
     assert str(parse("LET s = a ^ (b ^ c) ^ d")) == "LET s = a ^ (b ^ c) ^ d"
+
+
+def test_a_name_with_an_index_or_a_gate_with_a_tag():
+    assert parse("h[0] 5").lines == (Operation("H", (Qubit(5),), tag="0"),)
+    assert parse("h[0] = M 5").lines == (Operation("M", (Qubit(5),), results=("h[0]",)),)
+    assert parse("h[$(a[i])], b[07]=M 5 6").lines[0].results == ("h[$(a[i])]", "b[7]")
+    assert parse("h[$(a)] 5 6").lines == (Operation("H", (Qubit(5), Qubit(6)), tag="$(a)"),)
+    assert parse("DETECTOR s[$( i )]").lines[0].targets == (Variable("s[$i]"),)
 
 
 def test_long_sums_are_no_problem():
@@ -374,9 +412,31 @@ def test_unrolled():
     )
 
 
+def test_the_index_of_a_name_gets_its_value():
+    program = parse(
+        "FOR i in 0..2 {\n  s[$i] = M $i\n  LET a[$(i+1)] = !s[$i] & s[0]\n}\n"
+        "b[$n], c = CALL f s[1] a[$n]\nd[$n] = DECODE matching 0\nDETECTOR s[$n] d[1]\nSYNDROME s[$n] a[1]"
+    )
+
+    def value(text, names):
+        return {"0..2": range(2), "i+1": names.get("i", 0) + 1, "n": 1, **names}[text]
+
+    plain = unrolled(program, value)
+    assert str(plain) == (
+        "s[0] = M 0\nLET a[1] = !s[0] & s[0]\ns[1] = M 1\nLET a[2] = !s[1] & s[0]\n"
+        "b[1], c = CALL f s[1] a[1]\nd[1] = DECODE matching 0\nDETECTOR s[1] d[1]\nSYNDROME s[1] a[1]"
+    )
+    assert parse(str(plain)) == plain
+    rules.check(plain)
+    with pytest.raises(LanguageError, match=r"s\[2\] has no value"):
+        rules.check(parse(f"{plain}\nDETECTOR s[2]"))
+
+
 @pytest.mark.parametrize(
     ("text", "value", "message"),
     [
+        ("H 0\ns[$w] = M 0", -1, "line 2, column 1: $w is -1, but it cannot be negative"),
+        ("DETECTOR s[$w]", [1], "line 1, column 10: $w must be a whole number"),
         ("H $w", 1.5, "line 1, column 3: $w must be the number of a qubit"),
         ("H $w", "3", "must be the number of a qubit"),
         ("H $w", -1, "has the qubit -1"),

@@ -20,6 +20,13 @@ scalerqec.language.rules
    :show-inheritance:
    :undoc-members:
 
+scalerqec.language.tables
+-------------------------
+
+.. automodule:: scalerqec.language.tables
+   :members:
+   :show-inheritance:
+
 scalerqec.language.source
 -------------------------
 
