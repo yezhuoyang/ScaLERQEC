@@ -630,7 +630,7 @@ theorem promised {cs : List Numbers} (hcs : M.numbered = cs)
     exact x.tame _ _ d hx
   refine ⟨fun s hs => (key s hs).choose_spec.2.2.1, fun p hp => ?_⟩
   match p with
-  | .range _ _ => trivial
+  | .range _ _ | .assumed _ => trivial
   | .independent => exact independent_of _
   | .local => exact local_of fun i d hd o ho a ha => (tame i d hd o ho a ha).2
   | .pauli => exact pauli_of fun i d hd o ho a ha => (tame i d hd o ho a ha).1

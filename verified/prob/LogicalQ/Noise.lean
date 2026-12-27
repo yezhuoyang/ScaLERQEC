@@ -341,17 +341,18 @@ inductive Promise
   | total (e : Rate)
   /-- `ideal if p = 0 ∧ q = 0` -/
   | ideal (zero : List String)
+  /-- `assume` before a promise: nobody proves it -/
+  | assumed (p : Promise)
 deriving DecidableEq
 
 inductive Kinds | number | table | table₂ | set | set₂ | turn
 deriving DecidableEq
 
-/-- A noise model.  `assumed` are the promises with the word `assume`: nobody proves them. -/
+/-- A noise model. -/
 structure Model where
   name : String
   parameters : List (List String × Kinds) := []
   promises : List Promise := []
-  assumed : List Promise := []
   lets : List (String × Rate) := []
   rules : List Rule
 deriving DecidableEq
@@ -524,6 +525,7 @@ def Promise.Holds (V : Values) {S : List Site} (μ : Noise S) : Promise → Prop
   | each e => μ.Each fun w => e.at (V.let_ "w" w)
   | total e => μ.Total (e.at V)
   | ideal zero => (∀ x ∈ zero, V.number x = 0) → μ.Ideal
+  | assumed _ => True
 
 /-- **What the proof of a model says.**  For all values in the range, for every circuit that the model accepts, and for every choice of the
 qubits that have noise while they rest: all numbers are probabilities, and the noise is as the text promises. -/
