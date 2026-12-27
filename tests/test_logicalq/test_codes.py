@@ -3,6 +3,7 @@
 import itertools
 import random
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -34,6 +35,8 @@ from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
 
 from .reference import holds
+
+ROOT = Path(__file__).parents[2]
 
 FIVE = "code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩\n"
 STEANE = "code Steane ⊨ ⟦7, 1, 3⟧, X̄ = XXXXXXX, Z̄ = ZZZZZZZ ≔ ⟨XIXIXIX, IXXIIXX, IIIXXXX, ZIZIZIZ, IZZIIZZ, IIIZZZZ⟩\n"
@@ -588,6 +591,29 @@ def test_the_library_says_how_each_family_is_proved():
         assert f"One proof is for every size. It uses the proofs of {two}," in family.review
     assert "the hypergraph product of two rings of d bits" in Toric.review
     assert "One proof" not in code("code Two ⊨ ⟦2, 1⟧ ≔ ⟨ZZ⟩").review
+
+
+def test_the_table_says_how_each_promise_is_proved():
+    """Each code of the library has a row, with its promises as they are printed."""
+    page = (ROOT / "docs" / "language.md").read_text(encoding="utf-8")
+    table = page.split("### How each promise of the library is proved")[1].split("\n## ")[0]
+    rows = [
+        [cell.strip() for cell in row.split("|")[1:-1]] for row in table.splitlines()[6:] if row
+    ]
+    codes_ = {c.title: c for c in LIBRARY.values() if isinstance(c, Code)}
+    said = {row[0].strip("`").split("(")[0]: row for row in rows}
+    assert codes_.keys() <= said.keys() and "SurfaceRound" in said
+    for name, family in codes_.items():
+        call, promise, proved, still = said[name]
+        head, *parts = promise.strip("`").split("⟧")
+        assert call == f"`{name}({', '.join(family.missing)})`"
+        assert f"{head}⟧" in family.spec
+        assert set(filter(None, parts[0].split(", "))) == {
+            str(p.of) for p in family.claimed.promises if "̄" not in str(p.of)
+        }
+        assert proved.startswith("every size" if family._every else "each size")
+        both = not family.claimed.size.d or not family.claimed.size.sign
+        assert bool(still) == (not family._every or not both)
 
 
 def test_a_family_is_proved_for_every_number():

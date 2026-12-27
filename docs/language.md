@@ -562,6 +562,32 @@ Gross   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line b
      by lines 1 to 9
 ```
 
+### How each promise of the library is proved
+
+"Every size" is one theorem in Lean for all numbers. "Each size" is a proof for the numbers that you use, which is found when you ask for it. The last column is what nobody has proved, and why.
+
+| In the library | Promise | Proved | Open |
+|---|---|---|---|
+| `Surface(d)` | `⟦d², 1, d⟧, weight ≤ 4, CSS` | every size | |
+| `SurfaceRectangle(a, b)` | `⟦a·b, 1, min(a, b)⟧, weight ≤ 4, CSS` | every size | |
+| `XZZX(d)` | `⟦d², 1, d⟧, weight ≤ 4` | every size | |
+| `Toric(d)` | `⟦2·d², 2, d⟧, weight ≤ 4, CSS` | every size | |
+| `ToricRectangle(a, b)` | `⟦2·a·b, 2, min(a, b)⟧, weight ≤ 4, CSS` | every size | |
+| `Planar(d)` | `⟦d² + (d − 1)², 1, d⟧, weight ≤ 4, CSS` | every size | |
+| `PlanarRectangle(a, b)` | `⟦a·b + (a − 1)·(b − 1), 1, min(a, b)⟧, weight ≤ 4, CSS` | every size | |
+| `Iceberg(m)` | `⟦2·m + 2, 2·m, 2⟧, CSS` | every size | |
+| `Qubits(k)` | `⟦k, k, 1⟧, weight ≤ 0, CSS` | every size | |
+| `ParityY(k)` | `⟦k + 1, k, 1⟧` | every size | |
+| `SurfacePatches(k, d)` | `⟦k·d², k, d⟧, weight ≤ 4, CSS` | every size | |
+| `YokedSurface(m, d)` | `⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS` | every size | |
+| `YokedSurfaceY(k, d)` | `⟦(k + 1)·d², k, ≥ d⟧` | every size, the lower end of the distance | The distance is larger: for the five smallest codes a search in Python finds 2·d − 1. A theorem for it is not written yet |
+| `Color(d)` | `⟦(3·d² + 1)/4, 1, d⟧, weight ≤ 6, CSS` | each size | A theorem for every size is not written yet |
+| `StabilityPatch(a, b)` | `⟦a·b, 0⟧, weight ≤ 4, CSS` | each size | A theorem for every size is not written yet |
+| `bicycle("[[72,12,6]]")` and the others with up to 144 qubits | `⟦72, 12, 6⟧, weight ≤ 6, degree ≤ 6, CSS` | each size | |
+| `bicycle("[[288,12,18]]")` and the larger ones | `⟦288, 12⟧, weight ≤ 6, degree ≤ 6, CSS` | each size, but the distance is assumed | The search for the distance takes too long. The number is that of the paper |
+| `SurfaceRound(d)` and all other rounds | `S[i](q) ↦ (−1)^s[i]`, X̄ and Z̄ stay | each size. One proof is for every number of rounds between perfect measurements | A theorem for every size is not written yet |
+| `memory_program(round)(d, n)` | `(−1)^x ↦ (−1)^L` | each size with each number of rounds, with the preparation and the last measurements | A theorem for every number of rounds is not written yet |
+
 ## Programs between codes
 
 A block of a code is an input like a qubit. The program may use that all its checks are 1. For every block that it returns, it is proved that the checks are 1 again. [Other types](#checks-that-are-not-1) say that the checks have other values.
