@@ -217,6 +217,7 @@ class Source:
         words: What decides, in the words of the paper. Empty if the paper does not say it.
         values: The numbers for the parameters, if they are not those of the published points.
         open: What the paper leaves open or says in another way, and what was chosen here.
+        program: The program of the authors that decides it: its name, commit and file.
     """
 
     model: str
@@ -224,6 +225,7 @@ class Source:
     words: str = ""
     values: str = ""
     open: str = ""
+    program: str = ""
 
     @property
     def noise(self) -> Noise:
@@ -234,6 +236,7 @@ class Source:
         lines = [str(self.noise), ""]
         lines.append(f'{self.where}: "{self.words}"' if self.words else self.where)
         lines += [f"Here: {self.values}"] * bool(self.values) + [self.open] * bool(self.open)
+        lines += [f"The program of the authors: {self.program}"] * bool(self.program)
         return "\n".join(lines)
 
 
@@ -325,8 +328,12 @@ PAPERS: dict[str, dict[str, Source]] = {
             "EM3",
             "Section 2, Table 2",
             "Entangling Measurements",
-            open="In Table 2, resets and measurements of one qubit fail with probability p. Here it is p/2, as "
-            "in the later paper arXiv:2202.11845. This was chosen because it agrees best with the data.",
+            open="The program of the authors differs from the text of the paper. In Table 2, resets and "
+            "measurements of one qubit fail with probability p. In the program and here, it is p/2, as in the "
+            "later paper arXiv:2202.11845. The rates are then 1.02 times the published ones, on average over "
+            "6 points with d ≤ 8. With p, they are 1.05 times as large.",
+            program="github.com/Strilanc/honeycomb_threshold, commit d71737d, src/noise.py, EM3_v2, called in "
+            "src/paper/main_collect_all.py",
         ),
     },
     "2109.14609": {
@@ -349,8 +356,8 @@ PAPERS: dict[str, dict[str, Source]] = {
             "probability p/(3η).",
             "η = 1, the unbiased case",
             "The paper does not say whether an ancilla without a gate is an idle location. Here it is not. "
-            "This was chosen because it agrees best with the data. If it is one, the rates are about 4 % "
-            "higher.",
+            "The rates are then 0.98 times the published ones, on average over 7 points. If it is one, they "
+            "are 1.03 times as large. The paper names no program for its circuits.",
         ),
     },
     "2204.13834": {
@@ -624,8 +631,12 @@ PAPERS: dict[str, dict[str, Source]] = {
             "Section IV.2",
             "one applies an X error with probability p before a physical qubit Z measurement",
             "q = 2·p·(1 − p)",
-            "The published rates do not fit q = p, as the paper says. They fit two flips with probability p "
-            "each. This was chosen because it agrees best with the data.",
+            "The program of the authors differs from the text of the paper. It flips the qubit with "
+            "probability p before the measurement, and the result with probability p. So does this model. The "
+            "rates are then 0.96 to 1.04 times the published ones, for 12 points. With q = p, as in the text, "
+            "they are 0.62 to 0.82 times as large for 10 of these points, and 0.98 and 1.36 for the others.",
+            "github.com/MarcSerraPeralta/surface-sim, commit 77b9a63, surface_sim/models/library.py, "
+            "PhenomenologicalDepolNoiseModel.measure, with CircuitNoiseSetup",
         ),
         "SI1000": Source("SI1000", "Section IV.2", "We use the SI1000 circuit-level noise model"),
     },
@@ -658,7 +669,9 @@ PAPERS: dict[str, dict[str, Source]] = {
             "FourRates",
             "Section 2.4",
             "We use Stim's built-in rotated-surface-code circuit",
-            open="The paper also says that idle gates fail. The circuit of Stim has such noise once per round.",
+            open="The paper also says that idle gates fail. The circuit of Stim has such noise once per round, "
+            "and so has this model. For d = 6, the rates are then 0.80 to 0.94 times the published ones. With "
+            "idle noise in every step, they are 1.5 to 3.2 times as large.",
         ),
     },
     "2603.01628": {
