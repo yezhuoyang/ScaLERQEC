@@ -248,6 +248,36 @@ def test_bicycle_codes_have_the_published_gates(name):
     assert bicycle_round(code).title == "OwnRound" and bicycle_round(code, "R").title == "R"
 
 
+@pytest.mark.parametrize("name", ["[[72,12,6]]", "[[144,12,12]]"])
+def test_a_bicycle_round_in_eight_steps(name):
+    """The gates are the same. The ancillas of the Z checks are prepared at the end, for the next round."""
+    code = bicycle(name, d=2, name="Own")
+    short, long = bicycle_round(code, "A", steps=8), bicycle_round(code, "A")
+    n, half = code.sheet.n, len(code.sheet.checks) // 2
+    # in the short round the ancillas z come first, because they go into the program
+    new = {i: i if i < n else n + (i - n + half) % (2 * half) for i in range(2 * n)}
+
+    def gates(q, name=lambda i: i):
+        found = []
+        for step in str(in_stim(q)).split("TICK"):
+            pairs = [
+                tuple(name(t.value) for t in pair)
+                for op in stim.Circuit(step)
+                if op.name == "CX"
+                for pair in op.target_groups()
+            ]
+            found += [sorted(pairs)] if pairs else []
+        return found
+
+    assert circuit(short).count("TICK") == 7 and circuit(long).count("TICK") == 8
+    assert gates(short) == gates(long, new.get)
+
+
+def test_a_bicycle_round_has_eight_or_nine_steps():
+    with pytest.raises(ValueError, match="there are rounds with 8 and with 9 time steps"):
+        bicycle_round("[[72,12,6]]", steps=7)
+
+
 def test_other_codes_have_no_bicycle_round():
     with pytest.raises(ValueError, match="is not written as a bicycle code"):
         bicycle_round(Surface(3))
@@ -268,8 +298,9 @@ def test_every_round_has_a_proof(round_, numbers):
     assert not q.proof._open and not q.proof.again
 
 
-def test_a_round_of_a_bicycle_code_has_a_proof():
-    q = bicycle_round(bicycle(6, 3, "1 + x + y", "1 + x^2 + y^2", d=2))
+@pytest.mark.parametrize("steps", [8, 9])
+def test_a_round_of_a_bicycle_code_has_a_proof(steps):
+    q = bicycle_round(bicycle(6, 3, "1 + x + y", "1 + x^2 + y^2", d=2), steps=steps)
     assert not q.proof._open and not q.proof.again
 
 

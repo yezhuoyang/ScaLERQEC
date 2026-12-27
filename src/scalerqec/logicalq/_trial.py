@@ -134,6 +134,9 @@ class Known:
         """The value of a product of these operators, up to a sign."""
         if (own := self.values.get((p.x, p.z))) is not None:
             return own
+        for w, own in self.values.items():  # two of them, before a longer product
+            if (other := self.values.get((p.x ^ w[0], p.z ^ w[1]))) is not None:
+                return own ^ other
         used = self.group.parts(p)
         if used is None:
             raise ValueError("the value of an operator is not known")
@@ -199,7 +202,8 @@ class Trial(Shown):
 
         Args:
             noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after it are
-                perfect.
+                perfect. Its rule ``at round`` is for the qubits that go into the program, once in every
+                round, in the time step in which the first other qubit is prepared.
 
         Raises:
             Unproved: If the specification is not proved. With ``unproved=True``, only if a line has no derivation.
@@ -275,6 +279,16 @@ def trial(
     sums = [head.measure(a * partner(a)) for a, _, _ in logical]
     known = Known(n, {p: head.measure(p) for p in before})
 
+    # A round measures some checks, or their products with others that are known: with an ancilla z that comes in the state
+    # |0⟩, it measures S·Z(z). The next round compares its results with these, and not with older ones.
+    kinds = {plain(a * p) for a, b, p in certain if not b.word.qubits}
+
+    def measured_in(p: Word) -> tuple[Word, Word] | None:
+        """Two known operators whose product is p. The first one is measured in every round."""
+        both = ((plain(p * w), w) for w in (Word(), *before) if p.qubits)
+        return next(((m, w) for m, w in both if m in kinds), None)
+
+    ends_ = [(c, p, measured_in(p)) for c, p in zip(after, used[len(flows) :])]
     alone = Writer()
     own = alone.run(commands(made.timed))
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
@@ -294,10 +308,7 @@ def trial(
         sums = [s ^ _told(results, b.sign) ^ known.of(p) for s, (_, b, p) in zip(sums, logical)]
         known = Known(
             n,
-            {
-                c: measured[plain(p)] if plain(p) in measured else known.of(p)
-                for c, p in zip(after, used[len(flows) :])
-            },
+            {c: measured[now[0]] ^ known.of(now[1]) if now else known.of(p) for c, p, now in ends_},
         )
         w.circuit.append("SHIFT_COORDS", [], (0, 1))
         w.circuit.append("TICK")
@@ -316,4 +327,11 @@ def trial(
     for i, (total, (a, b, _)) in enumerate(zip(sums, logical)):
         end = b.word if repeat % 2 else a  # b is a or −a if there is more than one round
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
-    return head.circuit + (body if noise is None else noise.apply(body)) + tail.circuit
+    if noise is not None:
+        data = (
+            {"data": sorted(q for v in made.inputs.values() if isinstance(v, Qubits) for q in v)}
+            if "round" in getattr(noise, "marks", ())
+            else {}
+        )
+        body = noise.apply(body, **data)
+    return head.circuit + body + tail.circuit

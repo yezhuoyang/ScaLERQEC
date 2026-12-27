@@ -455,7 +455,7 @@ class Noise(Numbered):
         rules, unproved = self.rules, unproved or self._anyway
         if not unproved and (why := self.unproved):
             raise Unproved(self.name, why)
-        marks = [r.where.names[0] for r in self.definition.rules if r.where.kind == "at"]
+        marks = self.marks
         if data is not None:
             if "round" not in marks:
                 raise ValueError(
@@ -495,6 +495,11 @@ class Noise(Numbered):
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("a noise model is for a stim.Circuit")
         return NoisyCircuit(self, circuit if data is None else marked(circuit, data), idle_qubits)
+
+    @property
+    def marks(self) -> list[str]:
+        """The names of the marks at which this model has noise, such as "round" for ``at round``."""
+        return [r.where.names[0] for r in self.definition.rules if r.where.kind == "at"]
 
     @property
     def unproved(self) -> str:

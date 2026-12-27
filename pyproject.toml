@@ -61,6 +61,7 @@ dev = [
     "twine",
     "stimbposd",
     "ldpc<3",  # stimbposd and the scripts in reproductions/ need version 2
+    "numba>=0.61",  # scalerqec.decoders.search()
     "lark",  # the tests compare the parsers of scalerqec.language with their grammars
     "nbclient",  # runs notebooks for the tests of scalerqec.notebook
 ]

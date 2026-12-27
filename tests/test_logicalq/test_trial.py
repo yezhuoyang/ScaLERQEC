@@ -146,6 +146,36 @@ def test_checks_that_are_products_of_others():
     circuit.detector_error_model()
 
 
+def test_ancillas_that_stay_in_zero():
+    """The results are those of ZZ·Z(z), and every round is compared with the round before it, not with older ones."""
+    q = program("""
+        code Pair ⊨ ⟦2, 1⟧, X̄ = XX, Z̄ = ZI ≔ ⟨ZZ⟩
+        code Zero ⊨ ⟦1, 0⟧ ≔ ⟨Z⟩
+        def A (q : Pair, z : Zero) : (q : Pair, z : Zero, s : 𝔹) ⊨ S[0](q) ↦ (−1)^s ≔
+          CX(q[0], z[0]) ; CX(q[1], z[0]) ; s ← M(Z(z[0])) ; z[0] ← |0⟩ ; return q, z, s
+    """)
+    assert not q.proof._open
+    detectors, records = [], 0
+    for op in trial(q, repeat=3).flattened():
+        if op.name == "DETECTOR":
+            detectors.append([records + t.value for t in op.targets_copy()])
+        records += op.num_measurements
+    # Record 0 is ZZ and 1 is Z(z). 2, 3 and 4 are the rounds, 5 and 6 are ZZ and Z(z) again.
+    assert detectors == [[0, 1, 2], [1, 2, 3], [3, 4], [4, 5], [6]]
+
+
+def test_noise_once_in_a_round():
+    """The noise `at round` is for the qubits that go into the program. No marks are needed."""
+    once = noise("""
+        noise Once (p : ℝ) ⊨ p ≤ 1/2 ≔ at round ↦ depolarize(p) ; gate₂, reset, measure ↦ nothing
+    """)
+    circuit = trial(ToricRound(3), once(p=0.01).compile(unproved=True), repeat=4).flattened()
+    places = [[t.value for t in op.targets_copy()] for op in circuit if op.name == "DEPOLARIZE1"]
+    assert places == [list(range(18))] * 4
+    perfect = trial(ToricRound(3), repeat=4).flattened()
+    assert circuit.without_noise() == perfect and circuit.num_ticks == perfect.num_ticks
+
+
 def test_some_observables():
     both = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=3)
     x, z = (

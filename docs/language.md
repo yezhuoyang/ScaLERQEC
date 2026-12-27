@@ -503,7 +503,7 @@ print(circuit.num_detectors)
 ```text
 ```
 
-`codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven time steps of the paper, and `checks_round(code, schedule)` the one for your own code.
+`codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven steps of gates of the paper. With `steps=8` it is the whole cycle of the paper, in which the ancillas of the Z checks are prepared at the end of a round for the next one. `checks_round(code, schedule)` is the round for your own code.
 
 `SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does.
 

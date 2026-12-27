@@ -205,8 +205,8 @@ ToricRound, ToricRectangleRound = _ROUNDS["ToricRound"], _ROUNDS["ToricRectangle
 PlanarRound, PlanarRectangleRound = _ROUNDS["PlanarRound"], _ROUNDS["PlanarRectangleRound"]
 
 
-def _written(name: str, code: Code, start: str, steps: Sequence[str], results: str) -> Program:
-    """The program with these parts. The specification is the same for all."""
+def _promises(code: Code) -> str:
+    """The specification of a round: X̄ and Z̄ stay as they are, and the results are the checks."""
     sheet = code.sheet
     kept = [
         f"{bar}[i](q) ↦ {bar}[i](q) | i ∈ {{0..{sheet.k - 1}}}"
@@ -215,17 +215,25 @@ def _written(name: str, code: Code, start: str, steps: Sequence[str], results: s
         for bar in ("X̄", "Z̄")
         if sheet.k
     ]
-    checks = len(sheet.checks)
-    flows = ", ".join([*kept, f"S[i](q) ↦ (−1)^s[i] | i ∈ {{0..{checks - 1}}}"])
+    return ", ".join([*kept, f"S[i](q) ↦ (−1)^s[i] | i ∈ {{0..{len(sheet.checks) - 1}}}"])
+
+
+def _written(name: str, code: Code, start: str, steps: Sequence[str], results: str) -> Program:
+    """The program with these parts. The specification is the same for all."""
     inside = " ;\n  tick ;\n  ".join([start, *steps])
     return program(
-        f"def {name} (q : {code.type}) : (q : {code.type}, s : 𝔹^{checks})\n  ⊨ {flows} ≔\n  {inside} ;\n"
+        f"def {name} (q : {code.type}) : (q : {code.type}, s : 𝔹^{len(code.sheet.checks)})\n"
+        f"  ⊨ {_promises(code)} ≔\n  {inside} ;\n"
         f"  tick ;\n  s ← ⟨{results}⟩ ;\n  return q, s",
         **{code.title: code._with({})},
     )
 
 
-def bicycle_round(code: Code | str, name: str = "") -> Program:
+# Qubits that are in the state |0⟩ between two rounds.
+ZEROS = "code Zeros (m : ℕ) ⊨ ⟦m, 0⟧, weight ≤ 1, CSS ≔ ⟨Z[i] | i ∈ {0..m − 1}⟩"
+
+
+def bicycle_round(code: Code | str, name: str = "", *, steps: int = 9) -> Program:
     """A round of all checks of a bicycle code, with seven steps of gates, as in table 5 of arXiv:2308.07915.
 
     .. code-block:: python
@@ -236,10 +244,16 @@ def bicycle_round(code: Code | str, name: str = "") -> Program:
     Args:
         code: What `bicycle` gives, or the name of a code of the paper. Both polynomials need three terms.
         name: The name of the program. Without it, it is the name of the code with ``Round`` behind it.
+        steps: The number of time steps. With 9, all ancillas are prepared in the first step and measured in the last one.
+            With 8, it is the cycle of the paper: the ancillas of the X checks have no gate in the first step of gates, and are
+            prepared there. Those of the Z checks have none in the last one, and are measured there. Then they are prepared for
+            the next round. So they belong to what the program gets and gives back: ``z : Zeros(l·m)``.
 
     Raises:
         ValueError: If the code is not written with two polynomials, or if one has another number of terms.
     """
+    if steps not in (8, 9):
+        raise ValueError(f"steps={steps!r}: there are rounds with 8 and with 9 time steps")
     if isinstance(code, str):
         code = bicycle(code)
     x = next((r.of for r in code.rows if r.letter == "X"), None)
@@ -254,7 +268,7 @@ def bicycle_round(code: Code | str, name: str = "") -> Program:
     if len(terms) != 2:
         raise ValueError("this schedule is for two polynomials with three terms each")
     l, m = map(code.number, group.sizes)
-    steps: list[list[str]] = [[] for _ in range(7)]
+    gates: list[list[str]] = [[] for _ in range(7)]
     for side, (parts, times) in enumerate(zip(terms, BICYCLE_STEPS)):
         for term, both in zip(parts, times):
             down, right = divmod(value(term, code.tables, code.number).rows[0].bit_length() - 1, m)
@@ -266,13 +280,27 @@ def bicycle_round(code: Code | str, name: str = "") -> Program:
                 first = "" if side == (kind == "z") else f"{l * m} + "
                 qubit = f"q[{first}{m}·{f'({row})' if i else row} + {column}]"
                 gate = f"CX(x[i, j], {qubit})" if kind == "x" else f"CX({qubit}, z[i, j])"
-                steps[step - 1].append(gate)
+                gates[step - 1].append(gate)
     every = f"i ∈ {{0..{l - 1}}}, j ∈ {{0..{m - 1}}}"
+    layers = [f"for {every} {{ {' ; '.join(sorted(some, reverse=True))} }}" for some in gates]
+    name = name or f"{code.title}Round"
+    if steps == 8:
+        half, checks = l * m, len(code.sheet.checks)
+        layers[0] = layers[0].replace("{ CX", "{ x[i, j] ← |+⟩ ; CX", 1)
+        layers[-1] += f" ;\n  t ← ⟨M(Z(z[{m}·i + j])) | {every}⟩"
+        body = " ;\n  tick ;\n  ".join(layers).replace("z[i, j]", f"z[{m}·i + j]")
+        return program(
+            f"{ZEROS}\n\ndef {name} (q : {code.type}, z : Zeros({half})) : (q : {code.type}, z : Zeros({half}), s : 𝔹^{checks})\n"
+            f"  ⊨ {_promises(code)} ≔\n  {body} ;\n  tick ;\n"
+            f"  s ← ⟨M(X(x[i, j])) | {every}, t[k] | k ∈ {{0..{half - 1}}}⟩ ;\n  for k ∈ {{0..{half - 1}}} {{ z[k] ← |0⟩ }} ;\n"
+            "  return q, z, s",
+            **{code.title: code._with({})},
+        )
     return _written(
-        name or f"{code.title}Round",
+        name,
         code,
         f"for {every} {{ x[i, j] ← |+⟩ }} ;\n  for {every} {{ z[i, j] ← |0⟩ }}",
-        [f"for {every} {{ {' ; '.join(sorted(gates, reverse=True))} }}" for gates in steps],
+        layers,
         f"M(X(x[i, j])) | {every}, M(Z(z[i, j])) | {every}",
     )
 

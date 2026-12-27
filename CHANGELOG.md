@@ -29,13 +29,26 @@
   `model.on(circuit).outcomes` is the exact law of the detectors and observables, as a table with a proof that starts from Born's rule.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
+- Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
+- Decoders with a specification. `scalerqec.decoders` has five: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()`. Each one is a text with what it promises and the whole program, for example
+  `decoder Matching (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, lightest`. Lean has proved these promises for every graph and every syndrome, down to the machine code that a small processor in the
+  engine executes. `print(decoder.review)` says for each promise whether it is proved for every graph, checked for one graph, checked in every shot, or only assumed. How often a decoder fails is measured, as
+  before. [docs/decoders.md](docs/decoders.md)
+- `decoder="certified"`: matching at minimum weight in which a proved program checks each answer before it counts. For errors that flip more than two detectors it is an exact search for the most likely errors,
+  which needs `pip install "scalerqec[search]"`.
+- `scalerqec.decoder_language`: write a decoder as a text with promises, and every function takes it as `decoder=`. With invariants in the text, Lean proves for every graph that its answers explain the syndrome.
+  `corrects(t)` is tried for all sets of at most t errors, and a promise that is broken is refused with the errors that break it. Decoders from outside get a specification that is checked in every shot.
+- `scalerqec lean`: shows which proofs can be checked on this computer, and `scalerqec lean --build decoders` compiles the library for them.
+- `decoder="correlated_by_basis"`: matching in two passes, with errors split into parts of one basis. On the same shots of 90 circuits it fails clearly less often than `"correlated"` in 66 of them, by up to 56 %.
+  `"correlated"` keeps its meaning and its numbers. If it decodes single errors wrongly that the new one corrects, a warning says how many. [Which decoder](docs/automatic.md#which-decoder)
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
 - A detector with the tag `herald`, such as `DETECTOR[herald] rec[-1]` behind a `HERALDED_ERASE`, only reports an error. `postselect="detectors"` does not count it, nor does `more_than` without a tag, and the answer says
   how many such detectors there are. `postselect="herald"` discards the shots with a report. If a noise model adds such detectors, the numbers in `postselect` are still those of the circuit without noise.
 
 ### Changed
 
+- A shot for which a decoder has no answer counts as wrong in every method, and the result says how many there were.
 - The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
 - `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.
 
