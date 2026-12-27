@@ -12,6 +12,12 @@
   [docs/language.md](docs/language.md)
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
 
+### Fixed
+
+- On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
+- The line that says that the agent is at work is there at once.
+- The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
+
 ## 1.4.0
 
 Circuits decide with `if` and `while` on their own measurement results.
