@@ -16,7 +16,7 @@ if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-from compare import Item, Ours, compare, deviation, labels  # noqa: E402
+from compare import Item, Ours, compare, decoder_of, deviation, labels  # noqa: E402
 from report import DOCUMENT, page  # noqa: E402
 from run import load, measure, studies, verdict  # noqa: E402
 
@@ -150,6 +150,29 @@ def test_wrong_items():
         Item("a")
     with pytest.raises(ValueError, match="needs a reason"):
         Item("a", build=str, tolerance=0.1)
+    with pytest.raises(ValueError, match="`of` and `counted` are only for `measure`"):
+        Item("a", build=str, counted=str)
+    with pytest.raises(ValueError, match="only with build there is a noise model"):
+        Item("a", measure=str, noise=str)
+
+
+def test_a_decoder_can_depend_on_the_point():
+    """Its function gets the labels that it asks for, or all of them. A class or a decoder is taken as it is."""
+    known = {"d": 3, "p": 0.1}
+    assert decoder_of(Item("a", build=str, decoder=lambda d: f"for {d}"), known) == "for 3"
+    assert decoder_of(Item("a", build=str, decoder=lambda **all_: all_), known) == known
+    assert decoder_of(Item("a", build=str, decoder=Item), known) is Item
+
+
+def test_a_deviation_without_numbers():
+    """No failure in our shots, a value below 0 from an extrapolation, or a published interval from 0 on."""
+    point = {"value": 0.1, "low": 0.09, "high": 0.11}
+    assert deviation(point, Ours(0, 0, 0.01)) < -40 and deviation(point, Ours(0, 0, 0.2)) == 0
+    assert math.isnan(deviation(point, Ours(0, 0, 0)))
+    assert math.isnan(deviation(point, Ours(-0.1, -0.2, 0.1)))
+    assert deviation({"value": 1, "low": 0, "high": 2}, Ours(0.5, 0.5, 0.5)) == pytest.approx(
+        -1.96, abs=0.01
+    )
 
 
 def test_the_page_is_that_of_the_results():

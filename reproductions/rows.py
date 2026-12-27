@@ -17,6 +17,7 @@ from typing import Any, NamedTuple
 from compare import Choice, Ours, compare
 
 from scalerqec.claims.syntax import WIDTH, Claim, Interval, Values, fraction
+from scalerqec.claims.syntax import number as exact
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED, Outcome, number
 from scalerqec.language.expressions import Name
 from scalerqec.rare.estimate import Share
@@ -255,7 +256,7 @@ class Average(NamedTuple):
         if self.chance is None:
             return f"{self.ratio:.4f} on average, and between {self.low:.4f} and {self.high:.4f}"
         ratio = number(Share(self.ratio, self.low, self.high)).removeprefix("≈ ")
-        return f"{ratio} on average, and chance alone gives such differences with a probability of {self.chance:.2g}"
+        return f"{ratio} on average, and chance alone gives such differences with a probability of {exact(f'{self.chance:.2g}')}"
 
     def __str__(self) -> str:
         if self.equal:
