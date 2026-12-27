@@ -9,7 +9,8 @@
 Every study has such a page: its published numbers and the results of run.py become claims by themselves (items.py). A script
 with a `paper` can say more. It has tests (`scalerqec.Test`), in which each number of the paper is a claim with its source,
 such as ``𝔼[rounds] = 2.17 for d = 3, p = 1/1000 by paper [2208.05601, Table I] within 1 %``. Their results are in
-results/<paper>.claims.jsonl. After an interruption, the same command goes on where it ended.
+results/<paper>.claims.jsonl. After an interruption, the same command goes on where it ended. The curves and tables without a
+test keep the results of run.py.
 
 What a paper leaves open has to be chosen. If this was done after a look at the published numbers, then CONFIRMED means less:
 it holds for this choice. So the page says it at the top. A choice can have tests of its own, with the same claims and the
@@ -34,7 +35,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import items
-from compare import HERE, Study, call, name_of, script_of
+from compare import HERE, Item, Study, call, name_of, script_of
 from rows import (
     Average,
     Case,
@@ -76,6 +77,8 @@ class Paper(Shown):
     Attributes:
         study: Its title, authors and journal.
         tests: Each published number is a claim of one of them.
+        instead_of: The names of those items of the study whose numbers are claims of the tests. The others stay, with the
+            results of run.py.
         about: What is tested, and what the numbers are.
         errors: Which errors the published numbers have, and why some may be farther away.
         choices: What it leaves open.
@@ -94,10 +97,23 @@ class Paper(Shown):
     differs: str = ""
     others: int | None = None
     code: Callable[..., Any] | None = None
+    instead_of: Sequence[str] = ()
 
     _view: ClassVar[str] = str(HERE / "claims")
     _needs: ClassVar[tuple[str, ...]] = (str(HERE / "words"),)
     _title: ClassVar[str] = "A paper, measured again"
+
+    def __post_init__(self) -> None:
+        names = [x.name for x in self.study.items]
+        if wrong := [x for x in self.instead_of if x not in names]:
+            raise ValueError(f"the study has no item {wrong[0]!r}, only {listed(names)}")
+        if self.instead_of and not self.tests:
+            raise ValueError(f"{self.instead_of[0]!r} is to be replaced, but there are no tests")
+
+    @property
+    def rest(self) -> list[Item]:
+        """The curves and tables without a test."""
+        return [x for x in self.study.items if x.name not in self.instead_of]
 
     # Measuring
 
@@ -154,22 +170,29 @@ class Paper(Shown):
 
     @property
     def rows(self) -> list[Row]:
-        """Every published number."""
-        if not self.tests:
-            return items.rows(self.study, self.code)
+        """Every published number: first those of the tests."""
         others: dict[tuple[str, str], list[Other]] = {}
         for choice in self.choices:
             for test in choice.tests:
                 for x in test.outcomes:
                     found = [case.found.get(one.about) for case, one in test.divided(x.claim)]
                     others.setdefault((test.name, str(x.claim)), []).append(Other(choice, x, found))
+        places: dict[str, set[str]] = {}
+        for claim in (x for test in self.tests for x in test.claims):
+            places.setdefault(claim.about, set()).add(claim.source)
         made = []
         for test in self.tests:
             of = Group(test.name, self.head(test), partial(_facts, test), partial(_sources, test))
             for claim, outcome in zip(test.claims, test.outcomes):
                 pairs = zip(test.divided(claim), claim.cases or [{}])
                 cases = [_case(*one, _code(self.code, one[0], known)) for one, known in pairs]
-                made.append(Row(of, claim, outcome, cases, others.get((test.name, str(claim)), ())))
+                where = claim.source.removeprefix(f"{self.study.paper}, ")
+                # numbers of the same kind, but of two curves or tables
+                curve = f"{claim.about}, {where}" if len(places[claim.about]) > 1 else ""
+                other = others.get((test.name, str(claim)), ())
+                made.append(Row(of, claim, outcome, cases, other, curve=curve))
+        if rest := {x.name for x in self.rest}:
+            made += [row for row in items.rows(self.study, self.code) if row.curve in rest]
         return made
 
     @property
@@ -181,8 +204,11 @@ class Paper(Shown):
             [self.wholes, self.counts, *self.limits],
             [x for x in (self.about, self.errors or items.errors(s)) if x],
         ]
+        dates = self.dates
         for group in groups(rows):
-            parts += [[group.head], *tables([row for row in rows if row.group is group])]
+            some = [row for row in rows if row.group is group]
+            date = [f"{dates[what]}." for what in dict.fromkeys(row.what for row in some) if dates]
+            parts += [[group.head], *tables(some), [*dict.fromkeys(date)]]
         parts += [self.together, [self.differs] * bool(self.differs)]
         parts += [
             [title, *(f"- {self.instead(c)}" for c in self.choices if c.looked == looked)]
@@ -193,7 +219,7 @@ class Paper(Shown):
             if any(c.looked == looked for c in self.choices)
         ]
         parts += [[text] for text in self.told]
-        if not self.tests:
+        if self._from:
             parts.append(
                 ["Where the numbers are from:", *(f"- {x}: {y}" for x, y in self._from.items())]
             )
@@ -213,10 +239,11 @@ class Paper(Shown):
     def wholes(self) -> str:
         """The same for all numbers of a kind together: ``2 curves and tables, each as a whole: 2 CONFIRMED, …``."""
         words = Counter(x.word for x in self.averages)
-        one, many = ("kind", "kinds of numbers") if self.tests else ("curve", "curves and tables")
-        if words.total() == 1:
-            many = f"{one} of numbers" if self.tests else f"{one} or table"
-        return f"{words.total()} {many}, each as a whole: {counted(words)}"
+        one, many = "curve or table", "curves and tables"
+        if self.tests and not self.rest:
+            one, many = "kind of numbers", "kinds of numbers"
+        n = words.total()
+        return f"{n} {one if n == 1 else many}, each as a whole: {counted(words)}"
 
     @property
     def missing(self) -> int:
@@ -333,31 +360,40 @@ class Paper(Shown):
         module = sys.modules.get(script_of(self.study.paper).stem)
         text = (module and inspect.getdoc(module)) or ""
         parts = [" ".join(part.split()) for part in text.split("\n\n")]
-        return [x for x in (*parts, "" if self.tests else self.study.notes) if x]
+        return [x for x in (*parts, self.study.notes if self.rest or not self.tests else "") if x]
 
     @property
     def _from(self) -> dict[str, str]:
-        published = self.study.published() if self.study.items and not self.tests else {}
-        return {item.name: published[item.name]["source"] for item in self.study.items if published}
+        published = self.study.published() if self.rest else {}
+        return {item.name: published[item.name]["source"] for item in self.rest}
 
     @property
     def measured(self) -> str:
         """``Measured 2026-12-26 to 2026-12-27, ScaLERQEC 1.4.0``."""
-        whens = sorted({case.when for row in self.rows for case in row.cases if case.when})
-        if not whens:
-            return "Nobody has measured it yet"
-        days = [*dict.fromkeys(x.partition(", ")[0].partition(" ")[0] for x in whens)]
-        first = items.OLD if whens[0].startswith(items.OLD) else days[0]
-        versions = sorted({x.partition(", ")[2] for x in whens})
-        until = f" to {days[-1]}" if days[-1] != days[0] else ""
-        return f"Measured {first}{until}, {' and '.join(versions)}"
+        return _measured(self.rows)
+
+    @property
+    def dates(self) -> dict[str, str]:
+        """The same for each kind of numbers, if they differ."""
+        kinds: dict[str, list[Row]] = {}
+        for row in self.rows:
+            kinds.setdefault(row.what, []).append(row)
+        dates = {what: _measured(some) for what, some in kinds.items()}
+        return dates if len({*dates.values()}) > 1 else {}
 
     @property
     def notes(self) -> Iterator[str]:
         """How it was measured, what the words mean, and where the programs are."""
+        of = (
+            "paper"
+            if not self.tests
+            else "test, and all of the other numbers,"
+            if self.rest
+            else "test"
+        )
         yield (
             f"{self.measured}. The intervals shown are those of 95 %. The words follow from wider ones: in 999 of 1000 cases, "
-            f"all intervals of a {'test' if self.tests else 'paper'} contain the truth. REFUTED says that two numbers differ by "
+            f"all intervals of a {of} contain the truth. REFUTED says that two numbers differ by "
             "more than both errors explain, and not who is right: the paper may have used another circuit."
         )
         yield (
@@ -365,8 +401,10 @@ class Paper(Shown):
             "all differences, and if the average ratio is known to 10 % or better. They are OPEN if only the last one is missing. "
             "One number that is REFUTED makes all of them REFUTED."
         )
+        if self.rest or not self.tests:
+            some = " without a test" if self.tests else ""
+            yield f"To measure the numbers{some} again: python reproductions/run.py {self.study.paper} --again"
         if not self.tests:
-            yield f"To measure the numbers again: python reproductions/run.py {self.study.paper} --again"
             return
         example = self.tests[0]
         numbers = example.cases[0].numbers.partition(",")[0] if example.cases else ""
@@ -406,6 +444,7 @@ class Paper(Shown):
             "version": version(),
             **about,
             "measured": self.measured,
+            "dates": self.dates,
             "counts": self.counts,
             "wholes": self.wholes,
             "limits": [*self.limits],
@@ -478,6 +517,18 @@ def claimed(point: dict[str, Any]) -> str:
     if abs(up - down) < 0.01 * (up + down):
         return f"{text(float(theirs))} +- {text((up + down) / 2)}"
     return f"{text(float(theirs))} ({text(theirs.low)} to {text(theirs.high)})"
+
+
+def _measured(rows: Sequence[Row]) -> str:
+    """When, and with which versions."""
+    whens = sorted({case.when for row in rows for case in row.cases if case.when})
+    if not whens:
+        return "Nobody has measured it yet"
+    days = [*dict.fromkeys(x.partition(", ")[0].partition(" ")[0] for x in whens)]
+    first = items.OLD if whens[0].startswith(items.OLD) else days[0]
+    versions = sorted({x.partition(", ")[2] for x in whens})
+    until = f" to {days[-1]}" if days[-1] != days[0] else ""
+    return f"Measured {first}{until}, {' and '.join(versions)}"
 
 
 def _label(test: Test, case: Test) -> tuple[str, str, str]:

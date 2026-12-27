@@ -99,7 +99,7 @@ VIEWS.claims = (DATA, root) => {
       if (!list.length) return null;
       let part = [], first = true;
       list.forEach((r, i) => { part.push(r); const last = i === list.length - 1; if (state.open.has(r.i) || last) { out.push(forest(kind, part, first, last)); part = []; first = false; } if (state.open.has(r.i)) out.push(inside(r)); });
-      return h("div", { class: "card" }, h("h3", { style: "padding-right:52px;font-weight:500" }, kind.what, h("span", { class: "soft", style: "font-weight:400", text: sources.length < 3 ? `   ${sources.join("; ")}`.replaceAll(" %", "\u00a0%") : "" })), drawn(kind), out);
+      return h("div", { class: "card" }, h("h3", { style: "padding-right:52px;font-weight:500" }, kind.what, h("span", { class: "soft", style: "font-weight:400", text: sources.length < 3 ? `   ${sources.join("; ")}`.replaceAll(" %", "\u00a0%") : "" })), DATA.dates[kind.what] ? h("p", { class: "soft", style: "margin:-6px 0 10px", text: `${DATA.dates[kind.what]}.` }) : null, drawn(kind), out);
     });
     return [h("h2", { text: "Every number" }), h("p", { class: "lead", text: `${DATA.about} A row opens to its program, its decoder and how it was measured.`.trim() }),
       h("div", { class: "bar" }, Object.keys(options).length > 2 ? choice("Which numbers", options, state.word, (x) => { state.word = x; draw("numbers"); }) : null, h("button", { class: "plain", text: "Close all rows", disabled: !state.open.size, onclick: () => { state.open.clear(); draw("numbers"); } })),

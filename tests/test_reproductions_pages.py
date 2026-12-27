@@ -24,6 +24,7 @@ from compare import Item, Ours, Study  # noqa: E402
 from scalerqec import codes, test  # noqa: E402
 from scalerqec.claims.syntax import Interval, read_claims  # noqa: E402
 from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED  # noqa: E402
+from scalerqec.rare.estimate import Share  # noqa: E402
 from tests.test_diagnosis.test_page import SEND, needs_a_browser, seen  # noqa: E402
 
 NAME = "1234.56789"
@@ -191,6 +192,51 @@ def test_old_results_have_no_date(study, folder):
     paper = Paper(study)
     assert paper.rows[0].cases[0].when.startswith("2026-12-26 or before, ScaLERQEC")
     assert re.match(r"Measured 2026-12-26 or before to 20\d\d-\d\d-\d\d, ScaLERQEC", paper.measured)
+
+
+def test_tests_stand_instead_of_some_items(study):
+    """The others keep the results of run.py, with the words that they have without a test."""
+    text = (
+        "test M (p : Real) |= P[fail] = 0.1 +- 1% for p = 0.1 by paper [1234.56789, Table II], "
+        "P[fail] = 0.2 +- 1% for p = 0.2 by paper [1234.56789, Fig. 7] := coin(p) | own noise"
+    )
+
+    def coin(p):
+        return stim.Circuit(f"R 0\nX_ERROR({p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+
+    alone, tested = Paper(study), test(text, coin=coin)
+    for case, x in zip(tested.cases, (0.1, 0.2)):
+        case.found = {"ℙ[fail]": Share(x, 0.999 * x, 1.001 * x)}
+        case.when = "2027-01-02 10:00, ScaLERQEC 1.5.0"
+    paper = Paper(study, tests=[tested], instead_of=["A table"], others=1)
+    assert [x.what for x in paper.rows] == [
+        "ℙ[fail], Table II",
+        "ℙ[fail], Fig. 7",
+        *["A curve"] * 12,
+    ]
+    assert [x.outcome for x in paper.rows[2:]] == [x.outcome for x in alone.rows[:12]]
+    assert paper.wholes == "3 curves and tables, each as a whole: 3 CONFIRMED, 0 REFUTED, 0 OPEN"
+    assert paper.counts == "14 published numbers: 14 CONFIRMED, 0 REFUTED, 0 OPEN"
+    assert paper.dates["ℙ[fail], Fig. 7"] == "Measured 2027-01-02, ScaLERQEC 1.5.0"
+    assert paper.dates["A curve"] == alone.measured and not alone.dates
+    page = " ".join(str(paper).split())
+    for part in (
+        f"{alone.measured}. ",
+        "- A curve: Fig. 5, read from the drawing.",
+        "Not here: 1 other curve or table",
+        "all intervals of a test, and all of the other numbers, contain the truth",
+        f"To measure the numbers without a test again: python reproductions/run.py {NAME} --again",
+        f'--program "{tested.name}',
+        "the coins are fair.",
+    ):
+        assert part in page
+    assert "- A table:" not in page and paper.to_dict()["dates"] == paper.dates
+    with pytest.raises(
+        ValueError, match="the study has no item 'A tabel', only A curve and A table"
+    ):
+        Paper(study, tests=[tested], instead_of=["A tabel"])
+    with pytest.raises(ValueError, match="'A table' is to be replaced, but there are no tests"):
+        Paper(study, instead_of=["A table"])
 
 
 def test_a_paper_that_never_saw_a_failure(folder):

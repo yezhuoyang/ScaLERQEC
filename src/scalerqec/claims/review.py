@@ -87,7 +87,7 @@ def _rows(test: Test) -> tuple[Rows, Rows]:
         **{
             name: [", ".join(filter(None, (number(x), test.how.get(name))))]
             for name, x in test.found.items()
-            if name not in (FAIL, ACCEPT)
+            if name != ACCEPT and not (name == FAIL and test.answer)
         },
     }
     return rows, _joint(about)
@@ -217,7 +217,8 @@ class _About:
 
     def proved(self, answer: Answer | None) -> tuple[Iterable[str], list[str]]:
         """What the README calls verified, and the rest."""
-        assert answer
+        if answer is None:
+            return (), ["the whole way to the numbers, which are from a file"]
         if type(self.of) is not Experiment:
             return (), [
                 "the rules for leakage, T gates and other rotations",

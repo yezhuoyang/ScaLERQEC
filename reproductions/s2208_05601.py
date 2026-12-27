@@ -108,7 +108,7 @@ class Decoder:
         for row in rows:
             for k in np.flatnonzero(row[qubits:]):
                 self.fixed[k] |= 1 << int(np.flatnonzero(row[:qubits])[0])
-        self.qubits, self.checks = qubits, 1 << np.arange(checks)
+        self.qubits, self.checks, self.columns = qubits, 1 << np.arange(checks), columns.tolist()
         self.few = np.array([*self.table])  # first those of few errors
         self.lightest, self.many = lightest and np.sort(self.few), {}
 
@@ -116,12 +116,22 @@ class Decoder:
         """The error for a syndrome that no t errors explain."""
         if self.lightest is False:
             return reduce(xor, (e for k, e in enumerate(self.fixed) if syndrome >> k & 1))
-        if syndrome not in self.many:  # t errors, and as few others as possible
-            rest = self.few ^ syndrome
-            places = np.searchsorted(self.lightest, rest) % len(rest)
-            first = (self.lightest[places] == rest).argmax()
-            self.many[syndrome] = self.table[int(rest[first])] ^ self.table[int(self.few[first])]
+        if syndrome not in self.many:
+            every = (
+                some for n in range(self.qubits) for some in combinations(range(self.qubits), n)
+            )
+            self.many[syndrome] = next(e for some in every if (e := self.more(syndrome, some)))
         return self.many[syndrome]
+
+    def more(self, syndrome, some):
+        """These errors, t others, and as few further ones as possible. 0 if this is not enough."""
+        rest = self.few ^ reduce(xor, (self.columns[q] for q in some), syndrome)
+        found = self.lightest[np.searchsorted(self.lightest, rest) % len(rest)] == rest
+        first = found.argmax()
+        if not found[first]:
+            return 0
+        others = self.table[int(rest[first])] ^ self.table[int(self.few[first])]
+        return others ^ sum(1 << q for q in some)
 
     def __call__(self, syndromes):
         errors = [
@@ -295,6 +305,7 @@ def table(other="", kinds=(PSEUDO, ROUNDS)):
 paper = Paper(
     study,
     tests=[*table()],
+    instead_of=["Pseudothresholds", "Average number of rounds"],
     code=codes.color_code,
     others=0,  # d = 9 with the rule of Shor is among the claims
     about="An error correction of the logical zero of a hexagonal color code, with cat states. A pseudothreshold is the p "
