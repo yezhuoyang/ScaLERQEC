@@ -352,6 +352,8 @@ def test_the_review_says_what_the_promises_mean():
 • Pauli: whatever happens is a Pauli operator or a wrong result.
 • ideal if p = 0: then nothing happens anywhere.
 
+These promises are upper bounds: they do not say that there is enough noise.
+
 No rule: joint (MPP, MXX, MYY, MZZ). A circuit with one of them is refused.
 A qubit without an operation has noise: idle ↦ depolarize(p/10); wait ↦ depolarize(2·p).
 'wait' is for a qubit while others are measured or reset, and adds to 'idle'.

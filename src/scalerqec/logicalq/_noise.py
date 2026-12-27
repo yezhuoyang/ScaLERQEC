@@ -317,7 +317,7 @@ class Noise(Numbered):
         return Rate(name)
 
     def promise(self, *promises: str) -> None:
-        """What is proved about the model: ``"p <= 1/5"``, ``"independent"``, ``"each <= 5*p"``."""
+        """What is proved about the model: ``"p <= 1/5"``, ``"independent"``, ``"each <= 5*p"``, ``"gate2 = p"``."""
         found = [_read(text, NoiseReader.promise, "the promise") for text in promises]
         self._change(promises=(*self.definition.promises, *found))
 

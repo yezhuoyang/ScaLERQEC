@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..language.expressions import Binary, Expression
-from ..language.shown import Text, listed
-from ._noise_places import names, ranges
+from ..language.shown import Text, listed, many
+from ._noise_places import OTHER, is_rest, names, ranges
+from ._noise_proof import how_much, said
 from ._noise_rules import CASES, Case, words
-from ._noise_syntax import BOUNDS, CLASSES, Ideal, NoiseDef, report_of
+from ._noise_syntax import BOUNDS, CLASSES, Equal, Ideal, NoiseDef, report_of
 from ._walk import KINDS, MEASURE_RESET
 
 if TYPE_CHECKING:
@@ -23,10 +24,15 @@ def review(of: Noise) -> Text:
         out.append(f"• For all values ≥ 0 with {listed(within)}, every number is a probability.")
     reports = any(report_of(channel) for rule in model.rules for channel in rule.channels)
     for promise in model.promises:
-        if said := _words(promise.of, reports):
-            out.append(f"• {promise.of}: {said}." + " ⚠ ASSUMED" * promise.assumed)
+        if isinstance(promise.of, Equal):
+            means = _exactly(promise.of, is_rest(model, promise.of), reports)
+        else:
+            means = _words(promise.of, reports)
+        if means:
+            shown = said(model, promise.of)
+            out.append(f"• {shown}: {means}." + " ⚠ ASSUMED" * promise.assumed)
     if model.promises:
-        out.append("")
+        out += ["", *how_much(model), ""]
     if reports:
         out.append(
             "An erasure leaves all qubits of its operation completely mixed, and there is one report for them. "
@@ -69,6 +75,45 @@ def _words(of: Expression | Ideal, reports: bool) -> str:
         "Pauli": "whatever happens is a Pauli operator or a wrong result"
         + ", and there can be a report" * reports,
     }.get(name, "")
+
+
+_PLACES = {
+    "gate₁": ("gate on one qubit", "gates on one qubit"),
+    "gate₂": ("gate on two qubits", "gates on two qubits"),
+    "reset": ("reset", "resets"),
+    "measure": ("measurement", "measurements"),
+    "joint": ("joint measurement", "joint measurements"),
+    "idle": ("qubit that rests", "qubits that rest"),
+    "wait": (
+        "qubit that is not measured or reset while others are",
+        "qubits that are not measured or reset while others are",
+    ),
+    "idle and wait": (
+        "qubit that rests while others are measured or reset",
+        "qubits that rest while others are measured or reset",
+    ),
+}
+"""The places of an equation in words: one, and many."""
+
+
+def _exactly(of: Equal, is_other: bool, reports: bool) -> str:
+    """The meaning of ``gate₂ = p``, or of ``all other gate₂ = p``."""
+    where, count = of.parts[-1], len(of.qubits)
+    called = where.names if of.kinds == ("operation",) else (" and ".join(of.kinds),)
+    if of.kinds == ("at",):
+        mark = where.names[0]
+        places = [(f"place with the mark {mark}", f"places with the mark {mark}")]
+    else:
+        places = [_PLACES.get(name, (name, name)) for name in called]
+    said = listed(place[is_other] for place in places)
+    if count and {*called} & {"joint", "MPP", "SPP", "SPP_DAG"}:
+        said += f" on {many(count, 'qubit')}"
+    more = ", where w is the number of its qubits" if "w" in names(of.right) else ""
+    also = ". An erasure counts as one event" * reports
+    return (
+        f"at {OTHER if is_other else 'every'} {said}, something happens with probability {of.right}, "
+        f"not more and not less{more}{also}"
+    )
 
 
 def _without(model: NoiseDef) -> str:

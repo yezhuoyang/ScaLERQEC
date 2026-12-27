@@ -19,7 +19,7 @@ import stim
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
 from ..language.shown import Shown, Text, listed, many
 from ._lean import Proved
-from ._noise_lean import CannotSay, Writer, row, text, written
+from ._noise_lean import CannotSay, Writer, bare, row, text, written
 from ._noise_outcomes import Outcomes
 from ._noise_records import HERALD, Loop, counted, recounted
 from ._noise_rules import Plan, Put, Rules, Uniform, erasure, exact, names_of, number
@@ -797,7 +797,7 @@ class CircuitProof(Proved):
             "import LogicalQ.NoiseText",
             "set_option maxRecDepth 1000000",
             "namespace LogicalQ.Noise.Checked",
-            f"/-!\n{self.of.spec}\n\n{noise.definition}\n-/",
+            f"/-!\n{self.of.spec}\n\n{bare(noise.definition)}\n-/",
             "",
             written(noise.definition),
             "",

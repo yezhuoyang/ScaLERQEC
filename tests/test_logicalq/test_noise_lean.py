@@ -15,6 +15,7 @@ from scalerqec.logicalq._noise_on import CircuitProof, NoisyCircuit, Part
 
 from .noises import NOISES
 from .test_lean import LEAN, check
+from .test_noise_equations import EXACT, with_equations
 from .test_noise_proof import HARD, SI1000, given
 
 pytestmark = pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules")
@@ -28,7 +29,7 @@ def folder(monkeypatch, tmp_path):
 
 def refused(texts, folder, most=6):
     """The names of the texts that Lean refuses."""
-    return check(texts, folder, most, ("NoiseProof", "NoiseText", "NoiseLoops"), "Noise.Checked")
+    return check(texts, folder, most, ("NoiseEquations", "NoiseLoops"), "Noise.Checked")
 
 
 def changed(text, old, new):
@@ -63,8 +64,9 @@ def test_rates_that_are_no_sums(folder):
 
 
 def test_the_promises_of_all_models(folder):
-    """They are right. If one is a bit too good, Lean refuses the proof and accepts the example against it."""
-    texts = {name: noise(text).proof.lean for name, text in NOISES.items() if name not in HARD}
+    """They are right, also from both sides. If one is a bit too good, Lean refuses the proof and accepts the example against it."""
+    right = {**NOISES, **{name: with_equations(name) for name in EXACT}}
+    texts = {name: noise(text).proof.lean for name, text in right.items() if name not in HARD}
     wrong = {
         "each": changed(SI1000, "each ≤ 5·p", "each ≤ 4.99·p"),
         "each in one step": changed(NOISES["SD6"], "p ≤ 3/4", "p ≤ 4/5"),
@@ -87,6 +89,33 @@ def test_the_promises_of_all_models(folder):
     assert table.count(row) == 1
     texts["another table"] = table.replace(row, '("reset, wait", "p")')
     assert refused(texts, folder) == {*wrong, "no example", "another table"}
+
+
+def test_wrong_equations(folder):
+    """If one says a bit more or less, Lean refuses the proof and accepts the example against it."""
+    si1000, texts = with_equations("SI1000"), {}
+    wrong = {
+        "more": changed(si1000, "measure = 5·p", "measure = 5.01·p"),
+        "less": changed(si1000, "measure = 5·p", "measure = 4.99·p"),
+        "no noise": changed(si1000, "gate₂ ↦ depolarize₂(p) after", "gate₂ ↦ nothing"),
+        "a qubit that waits": changed(si1000, "idle and wait = 1 − (1 − p/10)·(1 − 2·p), ", ""),
+        "more qubits": changed(with_equations("SID"), "1 − (1 − p)^w", "p"),
+    }
+    for name, model in wrong.items():
+        texts[name] = str(model.proof.lean)
+        texts[f"example: {name}"] = str(model.proof.counterexample.lean)
+    spoilt = {
+        "no example": ("example: less", '("p", 1/', '("p", 0/'),
+        "other places": ("more", "model.upper equations = []", 'model.upper equations = ["idle"]'),
+        "other numbers": ("example: more", "(.num 501 2)", "(.num 502 2)"),
+    }
+    for name, (of, old, new) in spoilt.items():
+        assert texts[of].count(old) == 1, name
+        texts[name] = texts[of].replace(old, new)
+    turned = changed(with_equations("Calibrated"), "= g(a, b)", "= g(b, a)")
+    assert not turned.proof.gap  # Python tries tables with one number only
+    texts["the other order"] = str(turned.proof.lean)
+    assert refused(texts, folder) == {*wrong, *spoilt, "the other order"}
 
 
 def spoil(made, rng):

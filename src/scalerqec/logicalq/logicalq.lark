@@ -70,7 +70,12 @@ _qubits   : TYPE ((TIMES | CROSS) TYPE)?
 vow       : ASSUME? (INDEPENDENT | LOCAL | PAULI)                  -> law
           | ASSUME? (EACH | UNREPORTED | TOTAL) _AT_MOST sum       -> at_most_e
           | ASSUME? IDEAL "if" expr                                -> ideal      // p = 0, or p = 0 ∧ q = 0
-          | expr                                                   -> bound      // p ≤ 3/4
+          | place _EQUAL sum                                       -> exactly    // gate₂ = p; no assume
+          | sum _AT_MOST sum                                       -> bound      // p ≤ 3/4
+place     : operations names?                                      -> operation  // gate₁, reset
+          | (IDLE | WAIT) names?                                   -> alone
+          | AT NAME names?                                         -> mark
+          | IDLE _AND WAIT names?                                  -> both
 let       : "let" short _IS expr
 rule      : where _MAPS (NOTHING | happens ("," happens)*)
 where     : operations names? beside? condition?                   -> operation  // gate₂(a, b), CX(a, b) with CX(c, d)

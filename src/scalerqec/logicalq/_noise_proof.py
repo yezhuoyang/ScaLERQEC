@@ -14,10 +14,20 @@ from ..language.lean import Answer
 from ..language.shown import Text, listed
 from ..language.source import LanguageError
 from ._lean import Proved
-from ._noise_lean import CannotSay, example, rates, text, written
-from ._noise_places import Mistake, mistake, ranges, table
+from ._noise_lean import CannotSay, exact, example, rates, text, written
+from ._noise_places import (
+    OTHER,
+    Mistake,
+    equations,
+    is_rest,
+    mistake,
+    ranges,
+    table,
+    upper,
+    without_place,
+)
 from ._noise_short import Pair, short_forms
-from ._noise_syntax import Ideal
+from ._noise_syntax import BOUNDS, Equal, Ideal, NoiseDef
 
 if TYPE_CHECKING:
     from ._noise import Noise
@@ -35,8 +45,8 @@ class NoiseProof(Proved):
 
     @property
     def theorems(self) -> int:
-        """The promises, the table, and perhaps its short forms."""
-        return 2 + bool(self._short)
+        """The promises, the table, and perhaps the equations and the short forms of the table."""
+        return 2 + bool(equations(self.of.definition)) + bool(self._short)
 
     @cached_property
     def _short(self) -> list[Pair]:
@@ -94,6 +104,8 @@ class NoiseProof(Proved):
                     f"'{promise}' depends on the circuit, so it cannot be proved for all of them. "
                     f"Write 'assume {promise}'"
                 )
+        if lost := without_place(model):
+            return lost
         if self._written[1]:
             return f"Lean does not know yet what this means: {self._written[1]}"
         if self.mistake is None:
@@ -126,11 +138,18 @@ class NoiseProof(Proved):
             "/-- These numbers of the table have a short form. -/",
             "theorem short_right : model.ShortRight short := by prove_short model",
         ]
+        equal = [
+            "/-- For every circuit that the model accepts, and all values in the range: no equation says too much or too little. -/",
+            "theorem equal : model.Equal equations := by prove_equal model promised",
+            "",
+        ]
+        both = bool(equations(self.of.definition))
         lines = [
             *self._head("LogicalQ.Noise.Checked"),
             "/-- For every circuit that the model accepts, and all values in the range. -/",
             "theorem promised : model.Promised := by prove_noise model",
             "",
+            *(equal if both else ()),
             "/-- Every place is in a row of the table, and something happens there with the probability of this row. -/",
             "theorem table_right : model.TableRight := Model.table_right promised",
             *(short if pairs else ()),
@@ -140,6 +159,7 @@ class NoiseProof(Proved):
             + "]",
             "",
             "#print axioms promised",
+            *(["#print axioms equal"] if both else ()),
             "#print axioms table_right",
             *(["#print axioms short_right"] if pairs else ()),
             "end LogicalQ.Noise.Checked",
@@ -149,9 +169,11 @@ class NoiseProof(Proved):
 
     def _head(self, *space: str) -> list[str]:
         """The beginning of a text for Lean: the model as it is written."""
+        more = exact(self.of.definition)
         return [
             "import LogicalQ.NoiseProof",
             "import LogicalQ.NoiseText",
+            *(["import LogicalQ.NoiseEquations"] if more else ()),
             "set_option maxRecDepth 100000",
             f"namespace {space[0]}",
             *space[1:],
@@ -159,6 +181,7 @@ class NoiseProof(Proved):
             "",
             self._written[0],
             "",
+            *more,
         ]
 
     @cached_property
@@ -167,7 +190,8 @@ class NoiseProof(Proved):
         if self.closed:
             raise LanguageError(self.closed)
         says = f"/-- What has to be proved{self._numbers}: the promises that are not assumed. -/"
-        end = [says, "def Goal : Prop := model.Promised", "end LogicalQ.Checked"]
+        also = " ∧ model.Equal equations" if equations(self.of.definition) else ""
+        end = [says, f"def Goal : Prop := model.Promised{also}", "end LogicalQ.Checked"]
         return "\n".join([*self._head("LogicalQ.Checked", "open Noise"), *end])
 
     @property
@@ -206,12 +230,15 @@ class NoiseProof(Proved):
         lets = [f"{let.name} ≔ {let.value}" for let in definition.lets]
         out += [f"  where {', '.join(lets)}"] if lets else []
         out.append(f"  {LINE}")
-        promises = [p for p in definition.promises if not p.assumed]
-        wide = max((len(str(p)) for p in definition.promises), default=0)
-        for i, p in enumerate(promises, 1):
-            out.append(f"  {i}  {p!s:{wide}}   {_why(p.of)}")
-        out += [f"  –  {a:{wide}}   ASSUMED" for a in self.assumed]
-        return "\n".join(out)
+        promises = [
+            (said(definition, p.of), _why(p.of)) for p in definition.promises if not p.assumed
+        ]
+        wide = max(len(name) for name in [*(name for name, _ in promises), *self.assumed])
+        digits = len(str(len(promises)))
+        for i, (name, why) in enumerate(promises, 1):
+            out.append(f"  {i:>{digits}}  {name:{wide}}   {why}")
+        out += [f"  {'–':>{digits}}  {a:{wide}}   ASSUMED" for a in self.assumed]
+        return "\n".join([*out, "", *(f"  {line}" for line in how_much(definition))])
 
 
 class Counterexample(Proved):
@@ -231,18 +258,23 @@ class Counterexample(Proved):
     @cached_property
     def lean(self) -> Text:
         """What Lean checks: these lines, and nothing else."""
+        definition, is_equation = self.of.definition, self.mistake.exact
+        model, wrong = "¬model.Promised", "Model.wrong_right"
+        if is_equation:
+            model, wrong = "¬(model.Promised ∧ model.Equal equations)", "Model.unequal_right"
         lines = [
-            "import LogicalQ.NoiseText",
+            f"import LogicalQ.{'NoiseEquations' if is_equation else 'NoiseText'}",
             "set_option maxRecDepth 100000",
             "namespace LogicalQ.Noise.Checked",
-            f"/-!\n{self.of.definition}\n\n{self.mistake.text}\n-/",
+            f"/-!\n{definition}\n\n{self.mistake.text}\n-/",
             "",
-            written(self.of.definition),
+            written(definition),
             "",
-            *example(self.of.definition, self.mistake),
+            *(exact(definition) if is_equation else ()),
+            *example(definition, self.mistake),
             "",
             "/-- The model does not keep its promises. -/",
-            "theorem broken : ¬model.Promised := Model.wrong_right (E := values) (resting := resting) (c := circuit) (by decide +kernel)",
+            f"theorem broken : {model} := {wrong} (E := values) (resting := resting) (c := circuit) (by decide +kernel)",
             "",
             "#print axioms broken",
             "end LogicalQ.Noise.Checked",
@@ -256,8 +288,33 @@ class Counterexample(Proved):
         return f"{self.mistake.text}\n{self.mistake.circuit}\n{self.status}"
 
 
-def _why(of: Expression | Ideal) -> str:
+def said(model: NoiseDef, of: Expression | Ideal | Equal) -> str:
+    """A promise as a reader sees it: ``all other gate₂ = p`` if an equation before it is about some of these places."""
+    return f"{OTHER} {of}" if isinstance(of, Equal) and is_rest(model, of) else str(of)
+
+
+def how_much(model: NoiseDef) -> list[str]:
+    """What the promises do not say about how much noise there is, and about which."""
+    is_bounded = any(str(p.of).split()[0] in BOUNDS for p in model.promises)
+    if not equations(model):
+        if is_bounded:
+            return ["These promises are upper bounds: they do not say that there is enough noise."]
+        return ["These promises do not say how much noise there is."]
+    out = [
+        "At every place with noise, a promise with = says how much there is, not more and not less."
+    ]
+    if places := upper(model):
+        only = (
+            "Only an upper bound at" if is_bounded else "No promise says how much noise there is at"
+        )
+        out = [f"{only}: {', '.join(places)}."]
+    return [*out, "These promises do not say which error happens."]
+
+
+def _why(of: Expression | Ideal | Equal) -> str:
     """The reason for a promise."""
+    if isinstance(of, Equal):
+        return "this is the probability above, at every such place"
     return {
         "independent": "every channel belongs to one place, and no rule asks for results",
         "local": "every channel acts on qubits of its place only",
@@ -268,4 +325,4 @@ def _why(of: Expression | Ideal) -> str:
     }.get(str(of).split()[0], "then every number is a probability")
 
 
-__all__ = ["Counterexample", "NoiseProof"]
+__all__ = ["Counterexample", "NoiseProof", "how_much", "said"]

@@ -171,6 +171,9 @@ def noises():
         *NOISES.values(),
         "noise A (T₁ t1 : ℝ) (g2 : 𝒬 → ℝ) ⊨ t₁ ≤ T1, ideal if t₁ = 0 ≔ "
         "let x2 ≔ t1/T₁ ; idle(q₀) if q0 ≠ 3 ↦ depolarize(x₂·g₂(q0)) ; gate1 ↦ nothing",
+        "noise B (p R : ℝ) (g : 𝒬 × 𝒬 → ℝ, t : 𝒬 → ℝ) ⊨ R ≤ 1, CX(a, b) = g(a, b), gate2 = p, gate1, R = p/10, M(a) = R, "
+        "idle and wait(q) = t(q), idle = 0, wait = R·p, at round(q) = p^2, joint = 1 − (1 − p)^w, max(p, R) ≤ 1 ≔ "
+        "gate₂ ↦ nothing ; at round ↦ nothing",
     ]
     return [*texts, *map("\n".join, pairwise(texts)), f"def A : () ≔ skip {texts[0]}"]
 
