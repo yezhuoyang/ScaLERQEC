@@ -12,6 +12,7 @@ import pytest
 from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, shown
 from scalerqec.language.checked import Checked
 from scalerqec.language.lean import Installation, fingerprint
+from scalerqec.language.reader import Reader, Signs
 from scalerqec.language.shown import PALETTE, PAPER, ansi, page, pieces, spans
 from scalerqec.language.source import here
 
@@ -41,6 +42,27 @@ def test_colors_are_no_part_of_a_text():
     assert ansi(pieces(text)) != text
     colored, plain = Real(ansi(pieces(text))), Real(text)
     assert colored.all == plain.all and all(ASCII.get(t.text, t.text) == t.text for t in plain.all)
+
+
+class Small(Reader):
+    signs = Signs(
+        re.compile(r"(?P<space>\s+)|(?P<word>[a-z]+)|(?P<number>\d+)|(?P<sign><=|[<≤])"),
+        {"<=": "≤"},
+        ("stop",),
+    )
+
+
+def test_a_language_can_have_its_own_signs():
+    """In DecoderIR, ``<`` compares two numbers, and ``assume`` can be a name."""
+    text = "a < 2 <= stop assume"
+    assert [(t.kind, t.text) for t in Small(text).all[:-1]] == [
+        *(("word", "a"), ("sign", "<"), ("number", "2"), ("sign", "≤")),
+        *(("sign", "stop"), ("word", "assume")),
+    ]
+    common = [(t.kind, t.text) for t in Reader(text).all]
+    assert ("sign", "⟨") in common and ("sign", "assume") in common and ("word", "stop") in common
+    with pytest.raises(LanguageError, match="line 1, column 3: '⟨' is not a sign of this language"):
+        Small("a ⟨")
 
 
 def test_a_place_in_python():
