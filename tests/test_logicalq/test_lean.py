@@ -54,12 +54,19 @@ def folder(monkeypatch, tmp_path):
     return tmp_path
 
 
-def check(texts, folder, most=30):
+RULES_USED = (
+    *("Text", "Loop", "Block", "Certificate", "Branch", "TableProof", "library.Surface"),
+    *("library.Iceberg", "library.Toric", "library.Planar", "library.Hypergraph"),
+)
+
+
+def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
     """The names of the texts that Lean refuses. Many go through one run, because it takes long to start. But
     Lean stops after 100 errors. What Lean refuses, the second checker in Python refuses, too."""
     names, wrong = list(texts), set()
     for i in range(0, len(names), most):
-        wrong |= checked({name: texts[name] for name in names[i : i + most]}, folder)
+        some = {name: texts[name] for name in names[i : i + most]}
+        wrong |= checked(some, folder, modules, space)
     assert {name for name in wrong if "def program" in texts[name]} <= refused(texts)
     return wrong
 
@@ -75,14 +82,11 @@ def refused(texts):
     return found
 
 
-def checked(texts, folder):
-    modules = ("Text", "Loop", "Block", "Certificate", "Branch", "TableProof")
-    modules += ("library.Surface", "library.Iceberg", "library.Toric", "library.Planar")
-    modules += ("library.Hypergraph",)
+def checked(texts, folder, modules, space):
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
         part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
-        part = part.replace("LogicalQ.Checked", f"LogicalQ.Checked{i}")
+        part = part.replace(f"LogicalQ.{space}", f"LogicalQ.{space}{i}")
         starts.append(lines + 1)
         parts.append(part)
         lines += part.count("\n") + 1
@@ -94,7 +98,7 @@ def checked(texts, folder):
     wrong = {names[sum(s <= line for s in starts) - 1] for line in lines}
     # Lean goes on after an error, with an axiom of its own in the place of the proof
     axioms = r"(?:depends on axioms: \[(.*?)\]|does not depend on any axioms)"  # this one: it has no proof
-    used = re.findall(rf"'LogicalQ.Checked(\d+)\.\S+' {axioms}", said, re.DOTALL)
+    used = re.findall(rf"'LogicalQ.{space}(\d+)\.\S+' {axioms}", said, re.DOTALL)
     assert {int(i) for i, _ in used} == set(range(len(texts)))
     return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - lean.AXIOMS}
 

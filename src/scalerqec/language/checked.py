@@ -150,6 +150,13 @@ class Checked(Shown, ABC):
         self._answer = self._answer or self.library.ask(self.lean, self.theorems)
         return self._answer
 
+    @property
+    def recorded(self) -> bool:
+        """Whether there is a record that Lean has accepted the proof. Lean is not started for this answer."""
+        return (
+            bool(self._answer and self._answer.good) or self.library.record(self.lean) is not None
+        )
+
     def check(self) -> Text:
         """Asks Lean now, and does not read the record of an earlier answer. Without Lean, nothing changes.
 

@@ -26,8 +26,9 @@ from ._compiled import Compiled, compiled
 from ._course import Counterexample, search
 from ._lean import Proved
 from ._meaning import Meaning, meaning, pauli, recursion
+from ._noise import Noise
 from ._review import review
-from ._syntax import Def, claims, parse
+from ._syntax import CodeDef, Def, claims, parse
 from ._view import Part, Section, cells, compare, latex, proved, tried, written
 from .library import LIBRARY
 
@@ -472,14 +473,19 @@ class Proof(Proved):
 
 
 def _read(text: str, library: Mapping[str, Any]) -> Any:
-    """Reads programs and codes. The last one is returned, and it can use the others."""
+    """Reads programs, codes and noise models. The last one is returned, and it can use the others."""
     known: dict[str, Any] = {**LIBRARY, **library}
     own = set[str]()
-    found: Program | Code | None = None
+    found: Program | Code | Noise | None = None
     for definition in parse(textwrap.dedent(text)):
         if definition.name in own:
             raise LanguageError(f"{definition.name} is there twice", definition.place)
-        found = Program(definition, known) if isinstance(definition, Def) else Code(definition)
+        if isinstance(definition, Def):
+            found = Program(definition, known)
+        elif isinstance(definition, CodeDef):
+            found = Code(definition)
+        else:
+            found = Noise.of(definition)
         known[definition.name] = found
         own.add(definition.name)
     return found
@@ -494,7 +500,7 @@ def program(text: str, **library: Any) -> Program:
     """
     found = _read(text, library)
     if not isinstance(found, Program):
-        raise TypeError(f"{found.title} is a code: code(...) reads codes")
+        raise TypeError(_other(found))
     return found
 
 
@@ -513,5 +519,34 @@ def code(text: str, **library: Any) -> Any:
         return lambda build: Code(build, claimed)
     found = _read(text, library)
     if not isinstance(found, Code):
-        raise TypeError(f"{found.title} is a program: program(...) reads programs")
+        raise TypeError(_other(found))
     return found
+
+
+def noise(text: str) -> Noise:
+    """Reads a noise model.
+
+    .. code-block:: python
+
+        a = noise('''
+            noise SD6 (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
+              gate₂ ↦ depolarize₂(p) after ; gate₁ ↦ depolarize(p) after ;
+              reset ↦ flip(p) after ; measure ↦ flip(p) before ; idle ↦ depolarize(p)
+        ''')
+        noisy = a(p=0.001).apply(circuit)
+    """
+    found = _read(text, {})
+    if not isinstance(found, Noise):
+        raise TypeError(_other(found))
+    return found
+
+
+def _other(found: Program | Code | Noise) -> str:
+    """Which function reads what was found."""
+    what = {
+        Program: "a program: program(...) reads programs",
+        Code: "a code: code(...) reads codes",
+    }
+    return (
+        f"{found.title} is {what.get(type(found), 'a noise model: noise(...) reads noise models')}"
+    )

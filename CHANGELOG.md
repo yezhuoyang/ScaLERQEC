@@ -8,7 +8,16 @@
   are proved; rotated surface codes, XZZX codes and the Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
   [docs/language.md](docs/language.md)
+- Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
+  qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
+  `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
+- `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. It is not simulated yet.
+
+### Changed
+
+- The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
+- `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.
 
 ## 1.3.0
 

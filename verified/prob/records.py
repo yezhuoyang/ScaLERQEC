@@ -1,5 +1,5 @@
-"""Asks Lean about the programs in the documentation and about small codes of the library, and writes the answers into the package,
-for people who do not have Lean. Then it writes what these programs print into docs/language.md.
+"""Asks Lean about the programs in the documentation, the published noise models and small codes of the library, and writes the answers into the package,
+for people who do not have Lean. Then it writes what these programs print into the pages of the documentation.
 
     python verified/prob/records.py        after `lake build LogicalQ`; about 20 seconds for every text that is new,
                                            or that imports a file that has changed
@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGE = ROOT / "docs/language.md"
+PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
 NOTEBOOKS = [ROOT / "tutorials/basics/15_programs_with_proofs.ipynb"]
 SIZES = {
     "Surface": range(1, 10),
@@ -35,7 +35,7 @@ def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
     names: dict[str, object] = {"__name__": "page"}
     for block in BLOCK.finditer(text):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            exec(compile(block[1], PAGE.name, "exec"), names)
+            exec(compile(block[1], "page", "exec"), names)
         yield block, printed.getvalue()
 
 
@@ -60,13 +60,16 @@ def answers() -> dict[str, dict[str, str]]:
 
 
 def visit() -> None:
-    """Look at every proof that the documentation and the library need."""
+    """Look at every proof that the documentation, the noise models with a name and the library need."""
+    from scalerqec import EM3NoiseModel, NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
     from scalerqec.logicalq.library import LIBRARY
 
+    for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
+        print(model(0.001).written.proof.status)
     for name, family in LIBRARY.items():
         for c in (family, *map(family, SIZES.get(name, ()))):
             print(c.proof.status)
-    for text in (PAGE.read_text(encoding="utf-8"), *map(code, NOTEBOOKS)):
+    for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
 
@@ -81,13 +84,14 @@ def code(path: Path) -> str:
 
 
 def show() -> None:
-    """Write into the page what its programs print."""
-    old, new, at = PAGE.read_text(encoding="utf-8"), "", 0
-    for block, printed in page(old):
-        if block[2] is not None:
-            new += old[at : block.start(2)] + printed
-            at = block.end(2)
-    PAGE.write_text(new + old[at:], encoding="utf-8", newline="\n")
+    """Write into the pages what their programs print."""
+    for file in PAGES:
+        old, new, at = file.read_text(encoding="utf-8"), "", 0
+        for block, printed in page(old):
+            if block[2] is not None:
+                new += old[at : block.start(2)] + printed
+                at = block.end(2)
+        file.write_text(new + old[at:], encoding="utf-8", newline="\n")
 
 
 def main() -> None:
@@ -100,7 +104,7 @@ def main() -> None:
     text = json.dumps({**whole, "proved": proved}, indent=1)
     RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
     print(len(found), "texts are proved")
-    # the page shows what people see who do not have Lean
+    # the pages show what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}
     subprocess.run([sys.executable, __file__, "show"], env={**os.environ, **alone}, check=True)
 

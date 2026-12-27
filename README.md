@@ -286,7 +286,7 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
-| define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |
+| define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md) and [how to prove what they promise](docs/noise.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |
 | write a circuit together with a proof that it does what it has to do | [LogicalQ](docs/language.md) |
 | simulate leakage or T gates | [leakage and Clifford + T](docs/leakage.md) |
 | get P<sub>L</sub>(p) as a polynomial | [general noise](docs/general_noise_usage.md), [exact values for small circuits](docs/toolbox.md) |

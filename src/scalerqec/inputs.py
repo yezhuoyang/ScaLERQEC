@@ -30,7 +30,8 @@ FEWER = (
 )
 # What other simulators take for leakage or rotations, and Stim for nothing. (S[T] is a T gate here,
 # too.)
-TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
+# I_ERROR[round] is a mark for noise models, and nobody expects noise there
+TAGGED = re.compile(r"(?mi)^\s*(?!I_ERROR\[round\])(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
 
 
 def experiment(
@@ -330,7 +331,8 @@ def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[sti
     # an object of the user may have none
     strength = f", p = {noise.error_rate:g}" if hasattr(noise, "error_rate") else ""
     instead = "" if ideal == circuit else ", INSTEAD of the noise in the circuit"
-    return noise.apply(ideal), f"{type(noise).__name__}{strength}{instead}"
+    said = getattr(noise, "said", type(noise).__name__ + strength)
+    return noise.apply(ideal), said + instead
 
 
 def _duration(seconds: float) -> str:

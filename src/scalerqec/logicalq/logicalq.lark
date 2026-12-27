@@ -1,9 +1,9 @@
 // LOGICALQ: the reference for the parser in `_syntax`, written for Lark (Earley). A test compares the two.
-// A text is a list of codes and programs. Every sign has a second spelling for a normal keyboard, see the end.
-file      : (code | program)+
+// A text is a list of codes, programs and noise models. Every sign has a second spelling for a normal keyboard, see the end.
+file      : (code | program | noise)+
 
 // ---- codes: the specification, and the checks ----
-code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS (family | rows) (_WHERE where ("," where)*)?
+code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS (family | rows) (_WHERE matrix_is ("," matrix_is)*)?
 size      : _ll expr "," expr ("," end? expr)? _rr                // ⟦n, k, d⟧; ⟦n, k, ≥ d⟧ says less, ⟦n, k⟧ nothing about d
 !end      : _AT_MOST | _AT_LEAST
 x         : X_BAR _EQUAL family                                    // X̄ = XXXXX. X̄ and Z̄ stand there once, or not at all
@@ -18,8 +18,8 @@ each      : expr ("|" range ("," range)*)?                         // X[i]·X[i 
 // ---- matrices of bits: one check for each row ----
 rows      : _LEFT letter ("," letter)* _RIGHT                      // ⟨X: A, Z: B⟩, each one once
 letter    : NAME ":" matrix
-where     : NAME _EQUAL matrix                                     // h = [101, 011]
-          | NAME ("," NAME)* _IN cyclic ((_CROSS | TIMES) cyclic)* -> generators  // x, y ∈ ℤ₁₂ × ℤ₆
+matrix_is : NAME _EQUAL matrix                                     // h = [101, 011]
+          | NAME ("," NAME)* _IN cyclic ((CROSS | TIMES) cyclic)* -> generators  // x, y ∈ ℤ₁₂ × ℤ₆
 cyclic    : _INTEGERS index
 ?matrix   : both | both (PLUS both)+                               -> plus
 ?both     : raised | raised (_TENSOR raised)+                      -> kron      // A ⊗ B
@@ -29,7 +29,7 @@ cyclic    : _INTEGERS index
 ?one_matrix : "(" matrix ")" | NAME                                -> named_matrix
           | ONE index?                                             -> one       // 1[n]; the 1 of a group is 1
           | "[" (ZERO | ONE | NUMBER) ("," (ZERO | ONE | NUMBER))* "]" -> bits  // the rows
-          | "[" matrix ("|" matrix)+ "]"                           -> beside  // [A | B]
+          | "[" matrix ("|" matrix)+ "]"                           -> side_by_side  // [A | B]
 
 // ---- programs ----
 program   : "def" NAME given* ":" results (_MEETS flow ("," flow)*)? _IS steps
@@ -53,6 +53,40 @@ block     : "{" steps "}"
 return_   : "return" NAME ("," NAME)*
 target    : NAME index?
 
+// ---- noise models ----
+// What stands here in capital letters without a definition below is the same word in small letters, such as AFTER.
+// These words are no names in a noise model, and neither are those in _noise_syntax.WORDS.
+noise     : "noise" NAME parameters* (_MEETS vow ("," vow)*)? _IS body
+body      : (let ";")* (let | rule (";" rule)* ";"?)?
+parameters: "(" values ("," values)* ")"
+values    : NAME+ ":" values_type
+values_type : TYPE | _qubits _TO TYPE | SET _qubits | SET "(" _qubits ")"       // one of _noise_syntax.TYPES
+_qubits   : TYPE ((TIMES | CROSS) TYPE)?
+vow       : ASSUME? (INDEPENDENT | LOCAL | PAULI)                  -> law
+          | ASSUME? (EACH | TOTAL) _AT_MOST sum                    -> at_most_e
+          | ASSUME? IDEAL "if" expr                                -> ideal      // p = 0, or p = 0 ∧ q = 0
+          | expr                                                   -> bound      // p ≤ 3/4
+let       : "let" NAME _IS expr
+rule      : where _MAPS (NOTHING | happens ("," happens)*)
+where     : operations names? beside? condition?                   -> operation  // gate₂(a, b), CX(a, b) with CX(c, d)
+          | IDLE names? during? condition?                         -> alone
+          | WAIT names? condition?                                 -> alone
+          | AT NAME names? condition?                              -> mark
+operations: op ("," op)*
+beside    : "with" op names
+during    : DURING op ("," op)*
+condition : "if" expr
+op        : NAME SUBSCRIPT?                                        // gate₁, gate₂, reset, measure, joint, or a name of Stim
+names     : "(" NAME ("," NAME)* ")"
+happens   : NAME SUBSCRIPT? tag? "(" expr ")" side?                -> channel    // depolarize₂(p) after
+          | "{" (chance ",")* (chance | others) "}" tag? side?     -> choice     // {X : p, Z : 2·p}
+tag       : "[" _tag+ "]"                                          // the noise in the circuit has this tag
+_tag      : NAME | IDLE | WAIT | AT | DURING | BEFORE | AFTER | NOTHING | OTHERS | SET | EACH | TOTAL
+          | IDEAL | INDEPENDENT | LOCAL | PAULI
+chance    : term ":" expr
+others    : OTHERS ":" expr
+!side     : BEFORE | AFTER
+
 // ---- expressions: numbers, bits and Pauli operators ----
 range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..n − 1} with i % 2 = 0
 ?expr     : compared                                               // ∨ with ∧ or ⊕ needs parentheses
@@ -64,6 +98,8 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
           | sum (_DIFFERENT sum)+                                  -> different
           | sum (_AT_MOST sum)+                                    -> at_most
           | sum (_AT_LEAST sum)+                                   -> at_least
+          | sum (_IN sum)+                                         -> element    // only in noise models: q ∈ data
+          | sum (_NOT_IN sum)+                                     -> no_element
 ?sum      : term | term ((PLUS | MINUS) term)+                     -> binary
 ?term     : product | _PRODUCT range "," term                           -> prod
 ?product  : signed | signed ((TIMES | OVER | MODULO) signed)+      -> binary
@@ -72,11 +108,13 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
 ?power    : part | power "^" part | power SUPERSCRIPT              // a² is a^2
 ?named_power : named | named_power "^" part | named_power SUPERSCRIPT                     -> power
 ?part     : number | "(" expr ")" | named
+          | "(" expr ("," expr)+ ")"                               -> pair       // only in noise models, and so is √
+          | _ROOT part                                             -> root
 ?named    : name | name arguments                                  -> apply       // X(a), Z(a)^m, S[0](b)
 arguments : "(" expr ("," expr)* ")"
 name      : (NAME | X_BAR | Y_BAR | Z_BAR) index?                  // a, a[2], a₂, X̄
 index     : "[" expr "]" | SUBSCRIPT
-number    : ZERO | ONE | NUMBER                                    // at most 18 digits
+number    : ZERO | ONE | NUMBER                                    // at most 18 digits; 0.001 only in noise models
 
 // ---- words and signs ----
 STOP.2      : /(abort|skip)_END_/
@@ -94,13 +132,16 @@ _GETS       : "←" | "<-"
 _THEN       : "⇒" | "=>"
 _TENSOR     : "⊗" | "(*)"
 _TURNED     : "ᵀ"
-_CROSS      : "×"
 _INTEGERS.2 : /ℤ|Int_END_/
 _LEFT       : "⟨" | "<"
 _RIGHT      : "⟩" | ">"
 _ll         : "⟦" | "[" "["
 _rr         : "⟧" | "]" "]"
 _IN.2       : /∈|in_END_/
+_NOT_IN.2   : /∉|notin_END_/
+_ROOT.2     : /√|sqrt_END_/
+_TO         : "→" | "->"
+CROSS       : "×"
 _PRODUCT.2  : /∏|prod_END_/
 _OR.2       : /∨|or_END_/
 _AND.2      : /∧|and_END_/
@@ -115,9 +156,10 @@ MINUS       : "−" | "-"
 TIMES       : "·" | "*"
 OVER        : "/"
 MODULO      : "%"
-ZERO.2      : /0(?!\d)/
-ONE.2       : /1(?!\d)/
-NUMBER      : /[0-9]+/
+ZERO.2      : /0(?!\.?\d)/
+ONE.2       : /1(?!\.?\d)/
+NUMBER      : /[0-9]+(\.[0-9]+)?/
+%declare IDLE WAIT AT DURING BEFORE AFTER NOTHING OTHERS SET EACH TOTAL IDEAL INDEPENDENT LOCAL PAULI
 SUBSCRIPT   : /[₀-₉]+/
 SUPERSCRIPT : /[⁰¹²³⁴-⁹]+/
 NAME        : /[^\W\d₀-₉⁰¹²³⁴-⁹ᵀ](?:(?![₀-₉⁰¹²³⁴-⁹ᵀ])\w)*'*/     // letters, digits, _ and at the end '

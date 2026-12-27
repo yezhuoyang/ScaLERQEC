@@ -516,7 +516,7 @@ To be trusted, because it is only tested:
 - **What Lean prints.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line, and also which qubits and bits have which name (`compile().inputs`, `.qubits` and `.bits`). How a line such as `x = MPP X0*Z1` is printed stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read. The tests run circuits with Stim on random states, and compare every line of the specification.
 - **The second checker, if you have no Lean.** It is a small part of Python that knows only products of Pauli operators and the rules, and it uses nothing of the search. The tests change signs, letters, names and lines of proofs one by one: whatever Lean refuses, it refuses, too. ○ stands for a record and this checker, and only ✓ for Lean on your computer.
 - "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.
-- A proof is about circuits without noise. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
+- A proof of a program is about circuits without noise. [Noise models](noise.md) have proofs of their own. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
 
 ## With and without Lean
 

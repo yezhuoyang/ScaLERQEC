@@ -1,0 +1,206 @@
+# Noise models with a proved specification
+
+A logical error rate depends on the noise that somebody wrote into the circuit. One wrong factor in a table of rates is hard to see, and nobody checks it. In [LogicalQ](language.md), a noise model has the same shape as a program or a code: after `⊨` stands its **specification**, which is proved for every circuit, and after `≔` stand its rules.
+
+```python
+from scalerqec.logicalq import noise
+
+si1000 = noise("""
+    noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0 ≔
+      gate₂   ↦ depolarize₂(p) after ;
+      gate₁   ↦ depolarize(p/10) after ;
+      reset   ↦ flip(2·p) after ;
+      measure ↦ flip(5·p) before ;
+      idle    ↦ depolarize(p/10) ;
+      wait    ↦ depolarize(2·p)
+""")
+print(si1000)
+```
+
+```text
+```
+
+The last line is the status, in the same words as for programs: [With and without Lean](language.md#with-and-without-lean).
+
+## Read a specification
+
+`review` says every promise in words. It also says what the model leaves open: operations without a rule, and when a qubit counts as idle.
+
+```python
+print(si1000.review)
+```
+
+```text
+```
+
+These are the promises:
+
+| Promise | Meaning, for every circuit that the model accepts and for all values in the range |
+|---|---|
+| `p ≤ 1/5` | the range of a parameter. There, every number of the model is a probability. Parameters are never negative |
+| `independent` | what happens at one place says nothing about the other places, and does not depend on results |
+| `local` | what happens at a place acts only on the qubits of its operation |
+| `each ≤ e` | at every place, something happens with probability `e` at most. `w` is the number of qubits of the place |
+| `Pauli` | whatever happens is a Pauli operator or a wrong result |
+| `ideal if p = 0` | with p = 0, nothing happens anywhere |
+| `total ≤ e` | the sum over all places of a circuit. This depends on the circuit, so it can only be assumed: `assume total ≤ 100·p` |
+
+A **place** is one operation on its qubits, a qubit that rests in one time step, or a mark. A measurement that also resets, such as `MR`, counts as two operations.
+
+Not every model of a paper has all of these properties. Leave out what is not true. A model without `⊨` promises nothing.
+
+## See the proof
+
+Lean computes all kinds of places that the rules can tell apart, and the probability that something happens there. This is the table. Then it proves one inequality for every row.
+
+```python
+print(si1000.proof)
+```
+
+```text
+```
+
+Lean prints this table itself, and compares it with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability. The words beside the promises only explain; they are no part of the proof.
+
+A wrong promise is refused, if possible with a circuit that shows it. Lean checks the example, too:
+
+```python
+text = str(si1000.definition).replace("each ≤ 5·p", "each ≤ 4·p")
+print(noise(text).proof)
+```
+
+```text
+```
+
+A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `model.compile(unproved=True)` is a model that every function takes, and the results say that its specification is not proved:
+
+```python
+from scalerqec import codes, logical_error_rate
+
+memory = codes.surface_code(3).memory(rounds=3)
+doubtful = noise(text)(p=0.001).compile(unproved=True)
+print(logical_error_rate(memory, noise=doubtful).noise)
+```
+
+```text
+```
+
+## The rules
+
+The first rule that fits an operation counts, so special rules come before general ones. An operation without a rule is refused, so that none is forgotten. `nothing` is a rule for operations without noise.
+
+| Left side | The places |
+|---|---|
+| `gate₁`, `gate₂` | gates on one qubit and on two |
+| `reset`, `measure`, `joint` | resets, measurements of one qubit, and measurements of a product, such as `MPP X0*X1` and `MZZ` |
+| `CX`, `MRX`, … | one instruction of Stim. `MRX` is for both of its halves |
+| `gate₂(a, b)`, `measure(q)` | the same, with names for the qubits |
+| `idle` | a qubit without an operation in a time step. Time steps end with `TICK` |
+| `idle during measure, reset` | the same, in time steps with one of these operations |
+| `wait` | a qubit that is not measured or reset while another one is. It adds to `idle` |
+| `at round` | the marks `I_ERROR[round] 0 1 2` of the circuit, one for each qubit. `code.memory(5, marks=True)` writes them. `at round(a, b)` is for marks with two qubits, `II_ERROR[round] 0 1` |
+
+| Right side | What happens |
+|---|---|
+| `depolarize(p) after` | with probability p one of the errors X, Y, Z, on each qubit |
+| `depolarize₂(p) after` | with probability p one of the 15 errors on two qubits |
+| `flip(p) before` | the error that the measurement or the reset notices: Z in the X basis, else X |
+| `wrong(p)` | the result is reported wrongly |
+| `uniform(p)` | for `joint`: one of all pairs of an error and a right or wrong result, all equally likely |
+| `{X : p, Z : 2·p}` | at most one of these operators happens. `others : q` is for each of the operators that are not in the list |
+
+Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
+
+A rate can be another one for every qubit and every pair. Then the parameter is a table, and the promises hold for all tables in the range:
+
+```python
+measured = noise("""
+    noise Device (g : 𝒬 × 𝒬 → ℝ) (m : 𝒬 → ℝ) ⊨ g ≤ 1/50, m ≤ 1/20, independent, local, each ≤ 1/20 ≔
+      gate₂(a, b) ↦ depolarize₂(g(a, b)) after ; gate₁, reset ↦ nothing ; measure(a) ↦ wrong(m(a))
+""")
+print(measured.proof)
+```
+
+```text
+```
+
+`measured(g={(0, 1): 0.004}, m=[0.01, 0.02])` puts numbers in. They have to be in the range.
+
+You can also build a model in Python. It is the same tree, and `print` shows its text:
+
+```python
+from scalerqec.logicalq import Noise, Rate, depolarize, depolarize2, flip
+
+p = Rate("p")
+own = Noise("Own", p)
+own.after("gate2", depolarize2(p))
+own.after("gate1", depolarize(p / 10))
+own.after("reset", flip(p))
+own.before("measure", flip(p))
+own.promise("p <= 3/4", "independent", "each <= p")
+print(own)
+```
+
+```text
+```
+
+## A circuit with this noise
+
+`apply` writes the noise into a circuit of Stim. The result works with every function of this package.
+
+```python
+import stim
+
+circuit = stim.Circuit("""
+    R 0 1
+    TICK
+    H 0
+    TICK
+    CX 0 1
+    TICK
+    M 0 1
+    DETECTOR rec[-1] rec[-2]
+""")
+print(si1000(p=0.001).apply(circuit))
+```
+
+```text
+```
+
+`on` gives the same circuit with a proof of its own: Lean finds the rule for every place of the circuit, and compares the law of all errors with the lines. The rates stay as they are written, so one proof is for all values of p. A loop needs one proof for all of its rounds.
+
+```python
+made = si1000.on(circuit)
+print(made.proof)
+```
+
+```text
+```
+
+`si1000(p=0.001).on(circuit).circuit` is the circuit with numbers.
+
+## What is proved, and what you have to trust
+
+Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](../verified/prob/LogicalQ):
+
+- the promises of every model with ✓ or ○, for every circuit and all values in the range. What a model and a promise mean stands in [`Noise.lean`](../verified/prob/LogicalQ/Noise.lean), one page that people have to read. There, noise is a law for what happens at all places together, and nothing in it speaks of rules;
+- the table of a model: every place is in a row, and the probability of the row is right;
+- that a promise is wrong, if the status shows an example that Lean has checked;
+- the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
+- a wrong promise has a small example: at most three lines and one resting qubit are enough (`Model.small`). So no promise is true for small circuits and wrong for large ones.
+
+There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. No function puts them together with the proof of `on` for your circuit yet.
+
+The model for Lean is written from the text, sign by sign: a rate such as `p·η/(1 + η)` gets there as it stands. Lean prints the model back, and compares it with the text that you see.
+
+To be trusted, because it is only tested:
+
+- **Python reads the text**, and writes the circuit in Lean.
+- **`apply`.** Its engine is the one that writes the lines for `on`. The tests compare it with a second program that does not use this package.
+- **Numbers.** The circuit has the double that is nearest to the exact number.
+- **Models that have no proof yet**: rules for two operations of one time step (`gate₂(a, b) with gate₂(c, d) …`).
+- **One more qubit for `uniform`.** Stim has no instruction for an error that comes together with a wrong result. Lean knows the line `MXX[uniform(p)] 0 1`. In Stim, the circuit measures one more qubit with the others. Lean proves that independent errors can have this law, with which rates (`uniform_spread`). That Python writes these errors is tested.
+
+That a machine has this noise is an assumption. No proof is about that.
+
+**Which promises are found without help?** Lean finds the proof if the inequalities are about sums, products, quotients, powers and roots of the parameters, `exp`, `max` and `min`, and not too hard for its standard methods (`linarith`, `nlinarith`, `positivity`). For example, `depolarize(3/4·(1 − exp(−t/T)))` with the promise `each ≤ t/T` is no problem. If it finds none, and there is no example either, the status says so.

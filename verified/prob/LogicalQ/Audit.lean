@@ -6,6 +6,11 @@ import LogicalQ.Example
 import LogicalQ.Hoare
 import LogicalQ.Loop
 import LogicalQ.Matrices
+import LogicalQ.NoiseExample
+import LogicalQ.NoiseLoops
+import LogicalQ.NoiseOutputs
+import LogicalQ.NoiseSmall
+import LogicalQ.NoiseTable
 import LogicalQ.TableProof
 import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
@@ -38,4 +43,7 @@ namespace LogicalQ
 #audit Sheet.commute_iff Sheet.count_iff Sheet.logical_iff Sheet.lower_iff Sheet.upper_iff Sheet.not_lower
 #audit Sheet.weight_iff Sheet.degree_iff Sheet.css_iff
 #audit Term.word_right Term.plain_right Program.meets Meets.every On.all H_lines H_short H_cases H_never
+#audit Noise.Model.promised Noise.Model.table_right Noise.Model.wrong_right Noise.Model.small
+#audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread
+#audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right
 end LogicalQ

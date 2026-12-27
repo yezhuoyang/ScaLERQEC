@@ -1,4 +1,5 @@
 import random
+from itertools import pairwise
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ from scalerqec.logicalq import library
 from scalerqec.logicalq._syntax import parse
 
 from .examples import RIGHT, WRONG
+from .noises import NOISES
 from .reference import Random
 
 TEXTS = {**RIGHT, **{k: t for k, (t, _) in WRONG.items()}, "library": library.TEXT}
@@ -142,24 +144,37 @@ def test_errors_have_a_place_and_say_what_is_missing(text, message):
     assert error.value.place.line
 
 
-def test_the_parser_is_the_one_of_the_grammar():
-    """Also for texts with one or two mistakes, and there the grammar has never two ways to read a text."""
-    from . import grammar
+def programs():
     from .test_codes import RIGHT as CODES
 
-    whole = [*TEXTS.values(), *CODES.values()]
-    whole += [
+    return [
+        *TEXTS.values(),
+        *CODES.values(),
         "code A (m : Nat) |= [[2m + 2, 2m²]] := <X[2m]>",
         "code A |= [[4, 2, >= 2]], assume CSS, Zbar = <ZZII, ZIZI>, weight <= 2·2 + 1, Xbar = <XIXI, XXII> := ZZZZ",
         "code A (d n : ℕ) (m : ℕ) ⊨ ⟦n, 1, ≤ d − 1⟧, assume distance = 2d, degree ≤ d² ≔ ⟨⟩",
         "def A : 𝒬² := x₃, y[2m] <- a₂^m ; return x",
     ]
+
+
+def noises():
+    """Two noise models each, and one behind a program."""
+    texts = list(NOISES.values())
+    return [*texts, *map("\n".join, pairwise(texts)), f"def A : () ≔ skip {texts[0]}"]
+
+
+@pytest.mark.parametrize("texts, tries", [(programs, 150), (noises, 300)])
+def test_the_parser_is_the_one_of_the_grammar(texts, tries):
+    """Also for texts with one or two mistakes, and there the grammar has never two ways to read a text."""
+    from . import grammar
+
+    whole = texts()
     for text in whole:
         assert grammar.read(text) == parse(text), text
-    texts = [[m[0] for m in _TOKEN.finditer(text)] for text in whole if len(text) < 500]
+    texts = [[m[0] for m in _TOKEN.finditer(text)] for text in whole if len(text) < 600]
     every = [piece for text in texts for piece in text if not piece.isspace()]
     rng, right = random.Random(4), 0
-    for _ in range(150):
+    for _ in range(tries):
         text = list(rng.choice(texts))
         for _ in range(rng.choice((1, 1, 2))):
             at = rng.randrange(len(text))
@@ -173,4 +188,4 @@ def test_the_parser_is_the_one_of_the_grammar():
         if tree:
             all_ = grammar.parser(ambiguity="explicit").parse("".join(text))
             assert not list(all_.find_data("_ambig")), "".join(text)
-    assert 20 < right < 130
+    assert tries / 10 < right < 0.9 * tries

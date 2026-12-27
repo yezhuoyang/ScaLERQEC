@@ -3,6 +3,9 @@
 A noise model turns a noiseless Stim circuit into a noisy one. It works on every Stim circuit: your
 own, one that Stim generates, or one that `StabCode` compiles.
 
+This page is about the models that are ready for use. Each of them is a name for a text with a proved specification: `print(SI1000NoiseModel(0.001).written)`
+shows it. How to write and prove your own is in [noise.md](noise.md).
+
 ```python
 import stim
 from scalerqec import SD6NoiseModel, SurfaceCode
@@ -63,6 +66,7 @@ All other functions need a Clifford circuit and refuse these tags. In a text or 
 | `SIDNoiseModel(p)` | uniform: the same depolarizing noise for every qubit of every operation | |
 | `NoiseModel(p, ...)` | your own rates | |
 | `CustomNoiseModel(...)` | your own channels, for every kind of operation | |
+| `scalerqec.logicalq.noise("...")` | your own rules as a text, with promises that are proved ([noise.md](noise.md)) | |
 
 ## The tables
 
