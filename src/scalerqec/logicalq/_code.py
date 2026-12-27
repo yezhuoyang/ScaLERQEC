@@ -11,14 +11,17 @@ from typing import Any
 
 import numpy as np
 
+from ..language.checked import Numbered, Unproved
+from ..language.expressions import Expression, Type, Typed
+from ..language.shown import Text, listed, many
 from ..language.source import LanguageError
 from . import _algebra as algebra
 from . import _distance as distance
 from ._algebra import FALSE, Group, Word
-from ._base import Checked, Numbered, Unproved, listed
+from ._lean import Proved
 from ._meaning import WIDTH, pauli, span, whole
 from ._proof import word
-from ._syntax import CodeDef, Each, Expression, Text, Type, Typed, many, operator
+from ._syntax import CodeDef, Each, operator
 
 LETTERS = 64
 """Operators on more qubits are printed as X[3]·Z[7]."""
@@ -195,10 +198,11 @@ class Code(Numbered):
         """What ⟦n, k, d⟧ says about this code, whether it is proved, and what was chosen here."""
         if self.missing:
             return Text(
-                f"{self}\n\nThis is a family. {self.title}(3) is one code, and its review says more."
+                f"{self.text}\n\nThis is a family. {self.title}(3) is one code, and its review says more.",
+                prose=True,
             )
         c = self.sheet
-        out = [str(self), "", f"⟦{self._size()}⟧ says", *(f"• {t}" for t in _says(c)), ""]
+        out = [self.text, "", f"⟦{self._size()}⟧ says", *(f"• {t}" for t in _says(c)), ""]
         if c.twice and not c.wrong:
             verb = "is a product" if len(c.twice) == 1 else "are products"
             out.append(
@@ -217,14 +221,14 @@ class Code(Numbered):
             )
         elif not self.proof.gap:
             out.append(f"Nobody looked whether the distance is larger than {c.d}.")
-        return Text("\n".join(out).rstrip())
+        return Text("\n".join(out).rstrip(), prose=True)
 
-    def __repr__(self) -> str:
+    @property
+    def text(self) -> str:
+        """The specification, and whether it is proved."""
         if self.missing and not self.theorem:
-            return str(self.spec)
+            return self.spec.text
         return f"{self.spec}\n{self.proof.status}"
-
-    __str__ = __repr__
 
 
 def _operators(row: Iterable[Each], names: Mapping[str, Any]) -> Iterator[Word]:
@@ -357,7 +361,7 @@ def _says(c: Sheet) -> list[str]:
     return out
 
 
-class CodeProof(Checked):
+class CodeProof(Proved):
     """The proof that a code is a ⟦n, k, d⟧ code."""
 
     theorems = 1
@@ -480,7 +484,9 @@ class CodeProof(Checked):
         ]
         return Text("\n".join(out))
 
-    def __repr__(self) -> str:
+    @property
+    def text(self) -> str:
+        """What is proved, and how."""
         out = [f"{self.of.name}   {self.status}", ""]
         if self.of.missing:
             theorem = self.of.theorem
@@ -502,8 +508,6 @@ class CodeProof(Checked):
             if isinstance(self.evidence if c.d else None, distance.Evidence):
                 out.append(f"    {self.evidence}")
         return "\n".join(out)
-
-    __str__ = __repr__
 
 
 def _in_lean(e: Expression) -> str:

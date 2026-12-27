@@ -8,6 +8,7 @@ import re
 import numpy as np
 import pytest
 
+from scalerqec.language import lean
 from scalerqec.logicalq import (
     XZZX,
     Code,
@@ -17,18 +18,18 @@ from scalerqec.logicalq import (
     _algebra,
     _code,
     _distance,
-    _lean,
     _proof,
     code,
     program,
 )
 from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
+from scalerqec.logicalq._lean import RULES
 
 from . import test_codes
 from .examples import FAULT, RIGHT, TELEPORT, TRY
 from .reference import Random
 
-LEAN = _lean.Installation.find()
+LEAN = RULES.find()
 pytestmark = pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules")
 
 
@@ -57,7 +58,7 @@ def check(texts, folder):
     # Lean goes on after an error, with an axiom of its own in the place of the proof
     used = re.findall(r"'LogicalQ.Checked(\d+)\.\S+' depends on axioms: \[(.*?)\]", said, re.DOTALL)
     assert {int(i) for i, _ in used} == set(range(len(texts)))
-    return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - _lean.AXIOMS}
+    return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - lean.AXIOMS}
 
 
 def test_codes_and_programs_between_codes(folder):
@@ -139,7 +140,7 @@ def test_the_library_is_what_lean_has_proved(folder):
 def proof_text(q):
     """What Lean gets if the codes are proved."""
     for c in q.cases[0].codes.values():
-        c.proof._answer = _lean.Answer(True, "", True, "4", "", "")
+        c.proof._answer = lean.Answer(True, "", True, "4", "", "")
     return q.proof.lean
 
 
@@ -275,10 +276,10 @@ def test_a_false_record_does_not_survive_a_check(folder):
     q = program("def F (a : 𝒬) : (a : 𝒬) ⊨ Z(a) ↦ Z(a) ≔ Z(a)")
     bad = q.proof.lean.replace("by decide +kernel", "by sorry")
     q.proof.lean = bad  # a text that proves nothing
-    place = folder / "proofs" / _lean.fingerprint(bad)
+    place = folder / "proofs" / lean.fingerprint(bad)
     place.mkdir(parents=True)
     (place / "Proof.lean").write_text(bad, encoding="utf-8", newline="\n")
-    record = _lean.Answer(True, "", True, LEAN.version, LEAN.rules, "2026-12-26")
+    record = lean.Answer(True, "", True, LEAN.version, LEAN.rules, "2026-12-26")
     (place / "answer.json").write_text(json.dumps(dataclasses.asdict(record)), encoding="utf-8")
     assert q.proof.status.startswith("✓")  # a record is believed
     assert q.proof.check().startswith("✗ NOT PROVED: Lean refuses the proof")
@@ -292,7 +293,7 @@ def test_from_the_text_to_the_status(folder):
     again = program(TELEPORT).proof.answer
     assert again.here and again.rules == LEAN.rules
     # other rules: the record does not count any more
-    place = folder / "proofs" / _lean.fingerprint(q.proof.lean) / "answer.json"
+    place = folder / "proofs" / lean.fingerprint(q.proof.lean) / "answer.json"
     place.write_text(place.read_text().replace(LEAN.rules, "0"), encoding="utf-8")
     assert program(TELEPORT).proof.answer.rules == LEAN.rules
 
@@ -309,4 +310,4 @@ def test_a_text_that_proves_too_little(change, monkeypatch):
     text = program(TELEPORT).proof.lean
     bad = re.sub(change[0], change[1], text, flags=re.MULTILINE)
     assert bad != text
-    assert not _lean.ask(bad, 2).good
+    assert not RULES.ask(bad, 2).good

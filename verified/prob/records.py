@@ -34,26 +34,27 @@ def page(text: str) -> Iterator[tuple[re.Match[str], str]]:
 
 def answers() -> dict[str, dict[str, str]]:
     """What Lean says about every text that the documentation and the library need."""
-    from scalerqec.logicalq import _lean, library
+    from scalerqec.language.lean import Answer, Library, fingerprint
+    from scalerqec.logicalq.library import LIBRARY
 
-    ask, found = _lean.ask, {}
+    ask, found = Library.ask, {}
 
-    def asked(text: str, theorems: int, *, again: bool = False) -> _lean.Answer | None:
-        answer = ask(text, theorems, again=again)
+    def asked(self: Library, text: str, theorems: int, *, again: bool = False) -> Answer | None:
+        answer = ask(self, text, theorems, again=again)
         if not answer or not answer.good:
             raise SystemExit(f"Lean does not accept\n{text}\n{answer and answer.text}")
-        found[_lean.fingerprint(text)] = {k: getattr(answer, k) for k in ("lean", "rules", "day")}
+        found[fingerprint(text)] = {k: getattr(answer, k) for k in ("lean", "rules", "day")}
         print(len(found), re.findall(r"/-[-!] (.*)", text)[0], flush=True)
         return answer
 
-    _lean.ask = asked
-    for name, family in library.LIBRARY.items():
+    Library.ask = asked
+    for name, family in LIBRARY.items():
         for c in (family, *map(family, SIZES[name])):
             print(c.proof.status)
     for text in (PAGE.read_text(encoding="utf-8"), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
-    _lean.ask = ask
+    Library.ask = ask
     return found
 
 
@@ -77,13 +78,13 @@ def show() -> None:
 
 
 def main() -> None:
-    from scalerqec.logicalq import _lean
+    from scalerqec.logicalq._lean import RULES
 
     found = answers()
     whole = {k: max(a[k] for a in found.values()) for k in ("lean", "rules", "day")}
     assert all(a["rules"] == whole["rules"] and a["lean"] == whole["lean"] for a in found.values())
     text = json.dumps({**whole, "proved": sorted(found)}, indent=1)
-    _lean.RECORDS.write_text(text + "\n", encoding="utf-8", newline="\n")
+    RULES.records.write_text(text + "\n", encoding="utf-8", newline="\n")
     print(len(found), "texts are proved")
     # the page shows what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}

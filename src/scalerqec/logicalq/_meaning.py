@@ -11,40 +11,32 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property, reduce
 from itertools import pairwise
-from operator import eq, le, ne
+from operator import eq, ge, le, ne
 from typing import Any as Anything
 from typing import TypeAlias, TypeGuard
 
-from ..language.source import LanguageError, Node
-from . import _algebra as algebra
-from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Not, Sum, Word
-from ._syntax import (
-    BARS,
+from ..language.expressions import (
     Apply,
     Binary,
-    Bind,
-    Def,
     Expression,
-    For,
-    If,
     Index,
-    Match,
     Name,
     Number,
     Product,
     Range,
-    Return,
-    Step,
-    Stop,
     Type,
     Typed,
     Unary,
-    things,
 )
+from ..language.reader import BARS
+from ..language.source import LanguageError, Node
+from . import _algebra as algebra
+from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Not, Sum, Word
+from ._syntax import Bind, Def, For, If, Match, Return, Step, Stop, things
 
 MOST_STEPS = 200_000
 LONGEST = 16  # registers with more qubits are printed qubit by qubit
-COMPARED = {"=": eq, "≠": ne, "≤": le}
+COMPARED = {"=": eq, "≠": ne, "≤": le, "≥": ge}
 WIDTH = "⟦n⟧"  # inside of a code: under this name, which nobody can write, is its number of qubits
 
 X, Z = Word(x=1), Word(z=1)
@@ -371,7 +363,7 @@ def wrong(reason: str, node: Node) -> LanguageError:
 def whole(e: Expression, names: Mapping[str, Value]) -> int:
     """The value of an expression that is a number."""
     if isinstance(e, Number):
-        return e.value
+        return int(e.value)
     if isinstance(e, Name):
         value = look(e, names)
         if isinstance(value, Open):
@@ -469,7 +461,7 @@ def bit(e: Expression, names: Mapping[str, Value]) -> Condition:
     if isinstance(e, Binary) and e.sign in COMPARED:
         if e.sign == "≠" and len(e.parts) > 2:
             raise wrong(f"{e} can be read in two ways", e)
-        if e.sign != "≤" and any(measured(p, names) for p in e.parts):
+        if e.sign not in "≤≥" and any(measured(p, names) for p in e.parts):
             bits = [bit(p, names) for p in e.parts]
             other = [algebra.xor(a, b) for a, b in pairwise(bits)]
             return other[0] if e.sign == "≠" else reduce(both, map(algebra.negated, other))

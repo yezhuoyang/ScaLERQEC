@@ -25,208 +25,22 @@ operators X̄ and Z̄. In a code, ``X[3]`` is X on the qubit 3, and ``XZZXI`` ha
 
 from __future__ import annotations
 
-import html
-import re
-import unicodedata
-from bisect import bisect_right
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from typing import NamedTuple, TypeAlias, TypeVar
+from typing import TypeAlias
 
+from ..language.expressions import (
+    Expression,
+    Expressions,
+    Index,
+    Name,
+    Range,
+    Typed,
+)
+from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
 
-ASCII = {
-    "|->": "↦",
-    ":=": "≔",
-    "|=": "⊨",
-    "<-": "←",
-    "=>": "⇒",
-    "(*)": "⊗",
-    "*": "·",
-    "-": "−",
-    "xor": "⊕",
-    "and": "∧",
-    "or": "∨",
-    "not": "¬",
-    "in": "∈",
-    "prod": "∏",
-    "Qubit": "𝒬",
-    "Bit": "𝔹",
-    "Nat": "ℕ",
-    "Xbar": "X̄",
-    "Ybar": "Ȳ",
-    "Zbar": "Z̄",
-    "<=": "≤",
-    "!=": "≠",
-    "<": "⟨",
-    ">": "⟩",
-    "|0>": "|0⟩",
-    "|1>": "|1⟩",
-    "|+>": "|+⟩",
-    "|minus>": "|−⟩",
-    "|-⟩": "|−⟩",
-}
-"""The second spelling of every sign. ``|->`` is ↦, so the state |−⟩ is ``|minus>``."""
-
-KETS = ("|0⟩", "|1⟩", "|+⟩", "|−⟩")
-BARS = ("X̄", "Ȳ", "Z̄")
-TYPES = ("𝒬", "𝔹", "ℕ")
-WORDS = ("def", "return", "if", "else", "for", "match", "abort", "skip", "code", "with")
-SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
-SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
-DEEPEST = 100  # parentheses or blocks inside of each other
-
-T = TypeVar("T")
-
-
-_COLORS = re.compile(
-    r"^ *(?P<state>\{ .*\})$|(?P<bad>✗.*)|(?P<good>[✓○].*)|(?P<note>^ *─+$|(?<=\S)    +\S.*$)",
-    re.MULTILINE,
-)
-_STYLES = {
-    "state": "color:#2f7ed8",
-    "bad": "color:#d64545",
-    "good": "color:#2e9e5b",
-    "note": "opacity:.65",
-}
-
-
-class Shown:
-    """Something with a text. A notebook shows the same text, with colors."""
-
-    def _repr_html_(self) -> str:
-        def colored(found: re.Match[str]) -> str:
-            return f'<span style="{_STYLES[str(found.lastgroup)]}">{found[0]}</span>'
-
-        text = _COLORS.sub(colored, html.escape(str(self), quote=False))
-        return f'<pre style="line-height:1.4">{text}</pre>'
-
-
-class Text(Shown, str):
-    """A text that is shown as it is."""
-
-    __repr__ = str.__str__
-
-
 # The tree
-
-
-@dataclass(frozen=True)
-class Number(Node):
-    value: int
-
-    def __str__(self) -> str:
-        return str(self.value) if self.value >= 0 else f"(−{-self.value})"
-
-
-@dataclass(frozen=True)
-class Name(Node):
-    text: str
-
-    def __str__(self) -> str:
-        return self.text
-
-
-@dataclass(frozen=True)
-class Index(Node):
-    """``q[i]``, which can also be written ``q₀``. `of` can be ``X̄``."""
-
-    of: Name
-    at: Expression
-
-    def __str__(self) -> str:
-        return f"{self.of}[{self.at}]"
-
-
-@dataclass(frozen=True)
-class Apply(Node):
-    """``H(a)``, ``XX(a, b)``, ``X̄[1](a)``, ``M(...)``: a gate, a Pauli operator, or another program."""
-
-    head: Name | Index
-    arguments: tuple[Expression, ...]
-
-    def __str__(self) -> str:
-        return f"{self.head}({', '.join(map(str, self.arguments))})"
-
-
-@dataclass(frozen=True)
-class Unary(Node):
-    """``¬b`` or ``−p``."""
-
-    sign: str
-    of: Expression
-
-    def __str__(self) -> str:
-        return f"{self.sign}{_in(self.of, 7)}"
-
-
-@dataclass(frozen=True)
-class Binary(Node):
-    """Two or more parts with the same sign between them."""
-
-    sign: str
-    parts: tuple[Expression, ...]
-
-    def __str__(self) -> str:
-        level, space = LEVEL[self.sign], "" if self.sign in "·^" else " "
-        first = self.parts[0]
-        inner = first.sign if isinstance(first, Binary) else ""
-        apart = inner == self.sign or level in APART and LEVEL.get(inner) == level
-        return f"{space}{self.sign}{space}".join(
-            [_in(first, level + apart), *(_in(p, level + 1) for p in self.parts[1:])]
-        )
-
-
-@dataclass(frozen=True)
-class Range(Node):
-    """``i ∈ {0..n − 1}``, or only some of these numbers: ``i ∈ {0..n − 1} with i % 2 = 0``."""
-
-    name: str
-    first: Expression
-    last: Expression
-    where: Expression | None = None
-
-    def __str__(self) -> str:
-        some = f" with {self.where}" if self.where else ""
-        return f"{self.name} ∈ {{{self.first}..{self.last}}}{some}"
-
-
-@dataclass(frozen=True)
-class Product(Node):
-    """``∏ i ∈ {0..n − 1}, P``. P can be a product again."""
-
-    over: Range
-    of: Expression
-
-    def __str__(self) -> str:
-        return f"∏ {self.over}, {_in(self.of, 1 if isinstance(self.of, Product) else 6)}"
-
-
-Expression: TypeAlias = Number | Name | Index | Apply | Unary | Binary | Product
-LEVEL = {
-    "∨": 2,
-    "∧": 2,
-    "⊕": 2,
-    "=": 4,
-    "≠": 4,
-    "≤": 4,
-    "+": 5,
-    "−": 5,
-    "·": 6,
-    "/": 6,
-    "%": 6,
-    "^": 8,
-}
-APART = (2, 4)
-"""Different signs of these levels do not stand next to each other without parentheses."""
-
-
-def _in(part: Expression, level: int) -> str:
-    """A part of an expression, in parentheses if it would be read in another way without them."""
-    own = {Product: 1, Unary: 7}.get(type(part), 9)
-    if isinstance(part, Binary):
-        own = LEVEL[part.sign]
-    return f"({part})" if own < level else str(part)
 
 
 @dataclass(frozen=True)
@@ -306,12 +120,8 @@ class Stop(Node):
 Step: TypeAlias = Bind | Do | If | For | Match | Return | Stop
 
 
-def many(n: int, what: str) -> str:
-    """``1 qubit``, ``2 qubits``."""
-    return f"{n} {what}{'s' * (n != 1)}"
-
-
 def things(n: int) -> str:
+    """``1 thing``, ``2 things``."""
     return many(n, "thing")
 
 
@@ -328,30 +138,6 @@ def _block(steps: tuple[Step, ...]) -> str:
     if not steps:
         return "{ }"
     return f"{{ {text} }}" if len(steps) == 1 and "\n" not in text else f"{{\n{_indented(text)}\n}}"
-
-
-@dataclass(frozen=True)
-class Type(Node):
-    """``𝒬``, ``𝔹``, ``ℕ`` or a code, such as ``Surface(3)``; `size` is n in ``𝒬^n``."""
-
-    name: str
-    size: Expression | None = None
-    arguments: tuple[Expression, ...] = ()
-
-    def __str__(self) -> str:
-        given = f"({', '.join(map(str, self.arguments))})" if self.arguments else ""
-        return self.name + given + (f"^{_in(self.size, 9)}" if self.size else "")
-
-
-@dataclass(frozen=True)
-class Typed(Node):
-    """``a b : 𝒬``. A result without a name has the name that stands after ``return``."""
-
-    names: tuple[str, ...]
-    type: Type
-
-    def __str__(self) -> str:
-        return f"{' '.join(self.names)} : {self.type}" if self.names else str(self.type)
 
 
 @dataclass(frozen=True)
@@ -477,54 +263,6 @@ class CodeDef(Node):
 
 # The parser
 
-_TOKEN = re.compile(
-    r"(?P<space>\s+|--[^\n]*)"
-    r"|(?P<ket>\|(?:[01+−-]⟩|[01+]>|minus>))"
-    r"|(?P<bar>[XZ]\u0304|Ȳ)"
-    r"|(?P<sign>\|->|:=|\|=|<-|<=|=>|!=|\(\*\)|\.\.|[↦≔⊨←⇒⊗⊕∧∨¬∈∏𝒬𝔹ℕ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤-])"
-    r"|(?P<number>[0-9]+)"
-    r"|(?P<subscript>[₀-₉]+)"
-    r"|(?P<superscript>[⁰¹²³⁴-⁹]+)"
-    r"|(?P<word>[^\W\d₀-₉⁰¹²³⁴-⁹](?:(?![₀-₉⁰¹²³⁴-⁹])\w)*'*)"
-)
-
-
-class Token(NamedTuple):
-    kind: str
-    text: str
-    place: Place
-
-
-def tokens(text: str) -> list[Token]:
-    text = unicodedata.normalize("NFC", text)
-    starts, found = [0, *(m.end() for m in re.finditer("\n", text))], []
-
-    def place(at: int) -> Place:
-        line = bisect_right(starts, at)
-        return Place(line, at - starts[line - 1] + 1)
-
-    at = end = 0
-    while at < len(text):
-        start = at
-        m = _TOKEN.match(text, at)
-        if not m:
-            raise LanguageError(f"'{text[at]}' is not a sign of LogicalQ", place(at))
-        at, kind = m.end(), str(m.lastgroup)
-        word = ASCII.get(m[0], m[0])
-        if kind == "word" and word != m[0]:
-            kind = "bar" if word in BARS else "sign"
-        if kind == "word" and word in WORDS:
-            kind = "sign"
-        if kind == "sign" and word in TYPES:
-            kind = "type"
-        if kind == "superscript":
-            found.append(Token("sign", "^", place(start)))
-            kind, word = "number", word.translate(SUPERSCRIPTS)
-        if kind != "space":
-            found.append(Token(kind, word, place(start)))
-            end = at
-    return [*found, Token("end", "", place(end))]
-
 
 def parse(text: str) -> tuple[Def | CodeDef, ...]:
     """Reads the programs and the codes in a text.
@@ -548,8 +286,7 @@ def operator(text: str) -> Expression:
     """Reads one operator, such as ``X[0]·X[3]``."""
     reader = _Reader(text)
     found = reader.expression()
-    if reader.now.kind != "end":
-        raise reader.expected("the end of the operator")
+    reader.end("the operator")
     return found
 
 
@@ -557,57 +294,12 @@ def numbers(text: str) -> tuple[Expression, ...]:
     """Reads ``⟦n, k, d⟧``."""
     reader = _Reader(text)
     found = reader.numbers()
-    if reader.now.kind != "end":
-        raise reader.expected("the end of ⟦n, k, d⟧")
+    reader.end("⟦n, k, d⟧")
     return found
 
 
-class _Reader:
+class _Reader(Expressions):
     """Reads the parts of a program, each by its own method."""
-
-    def __init__(self, text: str) -> None:
-        self.all, self.at, self.depth = tokens(text), 0, 0
-
-    @property
-    def now(self) -> Token:
-        return self.all[self.at]
-
-    def expected(self, what: str) -> LanguageError:
-        seen = f"'{self.now.text}'" if self.now.text else "the end of the text"
-        return LanguageError(f"expected {what}, but there is {seen}", self.now.place)
-
-    def take(self, sign: str) -> bool:
-        if self.now.kind != "end" and self.now.text == sign:
-            self.at += 1
-            return True
-        return False
-
-    def need(self, sign: str, why: str) -> None:
-        if not self.take(sign):
-            raise self.expected(f"'{sign}' {why}")
-
-    def kind(self, kind: str, what: str) -> str:
-        if self.now.kind != kind:
-            raise self.expected(what)
-        self.at += 1
-        return self.all[self.at - 1].text
-
-    def many(self, one: Callable[[], T], sign: str = ",") -> tuple[T, ...]:
-        found = [one()]
-        while self.take(sign):
-            found.append(one())
-        return tuple(found)
-
-    def nested(self, inside: Callable[[], T]) -> T:
-        self.depth += 1
-        if self.depth > DEEPEST:
-            raise LanguageError(
-                f"more than {DEEPEST} blocks or parentheses are inside of each other",
-                self.now.place,
-            )
-        found = inside()
-        self.depth -= 1
-        return found
 
     # Definitions
 
@@ -615,10 +307,7 @@ class _Reader:
         place = self.now.place
         self.need("def", "that begins a program")
         name = self.kind("word", "the name of the program")
-        parameters: list[Typed] = []
-        while self.take("("):
-            parameters += self.many(self.typed)
-            self.need(")", "after the parameters")
+        parameters = self.parameters()
         self.need(":", "and the type of the result")
         if self.take("("):
             results: tuple[Typed, ...] = () if self.now.text == ")" else self.many(self.typed)
@@ -630,14 +319,11 @@ class _Reader:
         body = self.steps()
         if self.now.text not in ("def", "code", ""):
             raise self.expected("';' and the next step")
-        return Def(name, tuple(parameters), results, flows, body, place=place)
+        return Def(name, parameters, results, flows, body, place=place)
 
     def code(self, place: Place) -> CodeDef:
         name = self.kind("word", "the name of the code")
-        parameters: list[Typed] = []
-        while self.take("("):
-            parameters += self.many(self.typed)
-            self.need(")", "after the parameters")
+        parameters = self.parameters()
         self.need(":", "and ⟦n, k, d⟧")
         size = self.numbers()
         self.need("≔", "and the checks")
@@ -653,9 +339,7 @@ class _Reader:
             raise self.expected(f"',' and {'Z̄' if 'X̄' in given else 'X̄'}, too")
         if self.now.text not in ("def", "code", ""):
             raise self.expected("the end of the code")
-        return CodeDef(
-            name, tuple(parameters), size, checks, given.get("X̄"), given.get("Z̄"), place=place
-        )
+        return CodeDef(name, parameters, size, checks, given.get("X̄"), given.get("Z̄"), place=place)
 
     def numbers(self) -> tuple[Expression, ...]:
         """``⟦n, k, d⟧`` or ``⟦n, k⟧``."""
@@ -688,24 +372,6 @@ class _Reader:
             self.at += 1
             over.append(self.range())
         return Each(of, tuple(over), place=place)
-
-    def typed(self) -> Typed:
-        place, names = self.now.place, [self.kind("word", "a name")]
-        while self.now.kind == "word":
-            names.append(self.kind("word", "a name"))
-        self.need(":", "and a type")
-        return Typed(tuple(names), self.type(), place=place)
-
-    def type(self) -> Type:
-        place = self.now.place
-        kind = "type" if self.now.kind == "type" else "word"
-        name = self.kind(kind, "a type: 𝒬, 𝔹, ℕ or the name of a code")
-        arguments: tuple[Expression, ...] = ()
-        if self.take("("):
-            arguments = self.many(self.expression)
-            self.need(")", "after the numbers of the code")
-        size = self.expression(9) if self.take("^") else None
-        return Type(name, size, arguments, place=place)
 
     def flow(self) -> Flow:
         place, before = self.now.place, self.expression()
@@ -767,18 +433,6 @@ class _Reader:
         place = self.now.place
         return Name(self.kind("word", "the name of a result"), place=place)
 
-    def range(self) -> Range:
-        place = self.now.place
-        name = self.kind("word", "the name of the variable")
-        self.need("∈", "after the name")
-        self.need("{", "and the values, such as {0..4}")
-        first = self.expression()
-        self.need("..", "and the last value")
-        last = self.expression()
-        self.need("}", "after the last value")
-        where = self.expression() if self.take("with") else None
-        return Range(name, first, last, where, place=place)
-
     def match(self, place: Place) -> Match:
         name = self.kind("word", "the name of a number")
         self.need("{", "that begins the cases")
@@ -792,75 +446,3 @@ class _Reader:
         more = self.nested(self.steps)
         self.need("}", "or ';' after this step")
         return Match(name, zero, more, place=place)
-
-    # Expressions
-
-    def expression(self, level: int = 0) -> Expression:
-        """What binds at least as strongly as `level`."""
-        return self.nested(lambda: self._expression(level))
-
-    def _expression(self, level: int) -> Expression:
-        place = self.now.place
-        if level <= 7 and self.now.text in ("−", "¬"):
-            sign = self.now.text
-            self.at += 1
-            left: Expression = Unary(sign, self.expression(7), place=place)
-        elif level <= 6 and self.take("∏"):
-            over = self.range()
-            self.need(",", "and the operator for one value")
-            left = Product(over, self.expression(6), place=place)
-        else:
-            left = self.part()
-        before = ""  # the sign of `left`, if it was read here and not in parentheses
-        if (
-            level <= 7
-            and isinstance(left, Number)
-            and self.now.kind == "word"
-            and self.all[self.at - 1].kind == "number"
-        ):
-            left = Binary("·", (left, self.expression(8)), place=place)  # 2m is 2·m
-        while (sign := self.now.text) in LEVEL and LEVEL[sign] >= level:
-            there, own = self.now.place, LEVEL[sign]
-            self.at += 1
-            right = self.expression(own + 1)
-            both = Binary(sign, (left, right), place=place)
-            if before == sign != "^" and isinstance(left, Binary):
-                both = Binary(sign, (*left.parts, right), place=place)
-            elif before and own == LEVEL[before] in APART and isinstance(left, Binary):
-                last = Binary(sign, (left.parts[-1], right))
-                if own == LEVEL["="]:
-                    raise LanguageError(f"{before} and {sign} need ∧: {left} ∧ {last}", there)
-                late = Binary(before, (*left.parts[:-1], last))
-                raise LanguageError(
-                    f"{before} and {sign} need parentheses: {late} or {both}", there
-                )
-            left, before = both, sign
-        return left
-
-    def part(self) -> Expression:
-        place = self.now.place
-        if self.take("("):
-            inside = self.expression()
-            self.need(")", "that closes the parenthesis")
-            return inside
-        if self.now.kind == "number":
-            digits = self.kind("number", "")
-            if len(digits) > 18:
-                raise LanguageError("this number is too large", place)
-            return Number(int(digits), place=place)
-        if self.now.kind not in ("word", "bar"):
-            raise self.expected("a name, a number, a gate or a Pauli operator")
-        self.at += 1
-        name = Name(self.all[self.at - 1].text, place=place)
-        found: Name | Index = name
-        if self.now.kind == "subscript":
-            digits = self.kind("subscript", "").translate(SUBSCRIPTS)
-            found = Index(name, Number(int(digits), place=place), place=place)
-        elif self.take("["):
-            found = Index(name, self.expression(), place=place)
-            self.need("]", "after the index")
-        if self.take("("):
-            arguments = self.many(self.expression)
-            self.need(")", "after the arguments")
-            return Apply(found, arguments, place=place)
-        return found

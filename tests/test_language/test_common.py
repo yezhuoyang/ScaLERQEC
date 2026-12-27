@@ -1,0 +1,215 @@
+"""What all languages have in common: signs, places, colors, and asking Lean."""
+
+import html
+import io
+import json
+import re
+import subprocess
+from dataclasses import asdict
+
+import pytest
+
+from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, shown
+from scalerqec.language.checked import Checked
+from scalerqec.language.lean import Installation, fingerprint
+from scalerqec.language.shown import PALETTE, PAPER, ansi, page, pieces, spans
+from scalerqec.language.source import here
+
+# Reading
+
+
+class Real(Expressions):
+    points = True
+
+
+@pytest.mark.parametrize(
+    "text", ["p ≤ 1/5", "0.001·p + 2", "each ≤ 5·p", "a ≥ b", "assume d ≥ 12", "total", "0.50"]
+)
+def test_promises_are_printed_as_they_are_read(text):
+    read = Real(text).promise()
+    assert Real(str(read)).promise() == read and read.assumed == text.startswith("assume")
+    assert str(read) == text.replace("0.50", "0.5")
+
+
+def test_numbers_with_a_point_only_where_they_can_be():
+    with pytest.raises(LanguageError, match="line 1, column 5: only whole numbers"):
+        Expressions("p + 0.5").expression()
+
+
+def test_colors_are_no_part_of_a_text():
+    text = "def A (a : 𝒬) : 𝒬 ⊨ X(a) ↦ Z̄(a) ≔ Y(a)"
+    assert ansi(pieces(text)) != text
+    colored, plain = Real(ansi(pieces(text))), Real(text)
+    assert colored.all == plain.all and all(ASCII.get(t.text, t.text) == t.text for t in plain.all)
+
+
+def test_a_place_in_python():
+    place, again = here(), here()
+    assert str(LanguageError("no", place)) == f"test_common.py, line {place.line}: no"
+    assert again == (place.line, 0) and here().line == place.line + 2
+
+
+# Colors
+
+
+def test_nothing_is_lost_by_colors():
+    text = "✓ yes\nif m XZIY(a) { X̄[1]·Ȳ } ─── by H-meas  -- note\n-- ✗ no <b> & m[0](x)"
+    for prose in (False, True):
+        parts = list(pieces(text, ["m"], prose=prose))
+        assert "".join(t for _, t in parts) == text
+        assert re.sub("\x1b\\[[0-9;]*m", "", ansi(parts)) == text
+        assert html.unescape(re.sub(r"<[^<>]+>", "", spans(parts))) == text
+    kinds = {t: k for k, t in pieces(text, ["m"])}
+    assert [kinds[t] for t in ("X", "Z", "Y", "I", "X̄", "Ȳ")] == ["X", "Z", "Y", "", "X", "Y"]
+    assert kinds["✓ yes"] == "good" and kinds["by"] == "keyword" and kinds["H-meas"] == "rule"
+    assert kinds["m"] == "result" and kinds["-- note"] == "note"
+    assert ("keyword", "if") not in pieces(text, prose=True)
+
+
+def test_colors_only_for_people(monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    text = Text("if X(a)")
+    for name in ("NO_COLOR", "FORCE_COLOR", "TERM"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(shown, "_console", lambda: True)
+    monkeypatch.setattr("sys.stdout", io.StringIO())
+    assert str(text) == repr(text) == "if X(a)"
+    monkeypatch.setattr("sys.stdout", Terminal())
+    assert "\x1b[" in str(text) and "\x1b[" in repr(text)
+    # as a string it is plain: in files, in other texts, and when it is compared
+    assert text == text.text == f"{text}" == "".join([text]) == "if X(a)"
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert str(text) == "if X(a)"
+    monkeypatch.delenv("NO_COLOR")
+    monkeypatch.setenv("TERM", "dumb")
+    assert str(text) == "if X(a)"
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    assert "\x1b[" in str(text)
+
+
+def luminance(color):
+    parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return sum(w * c for w, c in zip((0.2126, 0.7152, 0.0722), parts))
+
+
+def contrast(one, other):
+    low, high = sorted(map(luminance, (one, other)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_every_color_can_be_read():
+    steps = (0, 95, 135, 175, 215, 255)
+    for light, dark, terminal in PALETTE.values():
+        assert contrast(light, PAPER[0]) > 4.9 and contrast(dark, PAPER[1]) > 4.9
+        number = int(terminal.split(";")[-1])
+        rgb = [steps[(number - 16) // k % 6] for k in (36, 6, 1)]
+        rgb = [8 + 10 * (number - 232)] * 3 if number >= 232 else rgb
+        color = "#{:02x}{:02x}{:02x}".format(*rgb)
+        assert min(contrast(color, "#ffffff"), contrast(color, "#000000")) > 3.7
+    made = page("<pre>x</pre>")
+    assert made.count("--X:") == 2 and PAPER[1] in made
+
+
+# Lean
+
+
+@pytest.fixture
+def library(monkeypatch, tmp_path):
+    """A library with two files, and its folder. Lean itself is not started."""
+    monkeypatch.setenv("SCALERQEC_LEAN", str(tmp_path / "project"))
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
+    monkeypatch.setattr("shutil.which", lambda name: name)
+    (tmp_path / "project/Rules").mkdir(parents=True)
+    (tmp_path / "project/lean-toolchain").write_text("leanprover/lean4:v4.29.1")
+    built = tmp_path / "project/.lake/build/lib/lean/Rules"
+    built.mkdir(parents=True)
+    for name in "AB":
+        (tmp_path / f"project/Rules/{name}.lean").write_text(name)
+        (built / f"{name}.olean").write_text("")
+    (tmp_path / "records.json").write_text('{"proved": []}')
+    return Library("Rules", ("A", "B"), tmp_path / "records.json")
+
+
+def says(monkeypatch, text, code=0):
+    asked = []
+
+    def run(self, file):
+        asked.append(file)
+        return subprocess.CompletedProcess([], code, text, "")
+
+    monkeypatch.setattr(Installation, "run", run)
+    return asked
+
+
+class Claim(Checked):
+    theorems, gap, lean = 1, "", Text("theorem")
+
+    def __init__(self, library):
+        self.library = library
+
+
+GOOD = "'a' depends on axioms: [propext]\n"
+CANNOT = [
+    r"Proof.lean:1:0: error: object file 'C:\Users\me\x y\Text.olean' of module R.Text does not exist",
+    "Proof.lean:7:0: error: (deterministic) timeout at `whnf`, maximum number of heartbeats",
+    "Proof.lean:7:0: error: maximum recursion depth has been reached",
+    "/home/me/lean/bin/lean: out of memory",
+    "",
+]
+
+
+@pytest.mark.parametrize("text", CANNOT)
+def test_a_lean_that_cannot_run_refuses_nothing(library, monkeypatch, text):
+    asked = says(monkeypatch, text, 1)
+    claim = Claim(library)
+    assert claim.status.startswith("✗ NOT PROVED: Lean could not check the proof: ")
+    assert "refuse" not in claim.status and "me" not in re.findall(r"\w+", claim.status)
+    assert len(asked) == 1  # one try for one object
+    assert not list((asked[0].parent).glob("answer.json"))  # and nothing is kept
+    says(monkeypatch, GOOD)
+    assert Claim(library).status == "✓ proved, checked by Lean 4.29.1"
+    assert claim.check().startswith("✓")
+
+
+def test_a_refusal_is_one_and_is_not_kept(library, monkeypatch):
+    says(monkeypatch, "Proof.lean:9:2: error: decide failed\nProof.lean:9:9: error: timeout", 1)
+    assert Claim(library).status.startswith("✗ NOT PROVED: Lean refuses the proof: Proof.lean:9:2")
+    # an older version has kept refusals: they do not count
+    lean = library.find()
+    folder = lean.project.parent / "proofs" / fingerprint("theorem")
+    record = asdict(library.ask("theorem", 1))
+    del record["ran"]
+    (folder / "answer.json").write_text(json.dumps(record))
+    asked = says(monkeypatch, GOOD)
+    assert Claim(library).status.startswith("✓") and asked
+    asked.clear()
+    assert Claim(library).status.startswith("✓") and not asked
+
+
+@pytest.mark.parametrize("missing", [["B"], ["A", "B"]])
+def test_rules_that_are_not_compiled(library, monkeypatch, missing):
+    asked = says(monkeypatch, GOOD)
+    for name in missing:
+        built = library.records.parent / "project/.lake/build/lib/lean/Rules"
+        (built / f"{name}.olean").unlink()
+    if len(missing) == 2:
+        with pytest.raises(FileNotFoundError, match="not compiled there"):
+            library.look()
+        return
+    status = Claim(library).status
+    assert "compiled only in part" in status and "lake build Rules" in status
+    assert not asked and library.find() is None
+    # what is recorded still counts as recorded
+    given = {"lean": "v4.29.1", "rules": "1", "day": "2026-12-26"}
+    library.records.write_text(json.dumps({"proved": [fingerprint("theorem")], **given}))
+    assert Claim(library).status.startswith("○ proof recorded")
+
+
+@pytest.mark.parametrize("text", [GOOD + "'a' depends on axioms: [sorryAx]\n", "", GOOD + GOOD])
+def test_what_does_not_count_as_a_proof(library, monkeypatch, text):
+    says(monkeypatch, text)
+    assert "Lean refuses" in Claim(library).status

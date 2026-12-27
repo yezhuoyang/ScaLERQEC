@@ -44,6 +44,7 @@ range     : NAME _IN "{" expr ".." expr "}" ("with" expr)?         // i ∈ {0..
           | sum ("=" sum)+                                         -> equal
           | sum (_DIFFERENT sum)+                                  -> different
           | sum (_AT_MOST sum)+                                    -> at_most
+          | sum (_AT_LEAST sum)+                                   -> at_least
 ?sum      : term | term ((PLUS | MINUS) term)+                     -> binary
 ?term     : product | _PRODUCT range "," term                           -> prod
 ?product  : signed | signed ((TIMES | OVER | MODULO) signed)+      -> binary
@@ -60,7 +61,7 @@ number    : ZERO | ONE | NUMBER                                    // at most 18
 
 // ---- words and signs ----
 STOP.2      : /(abort|skip)_END_/
-TYPE.2      : /𝒬|𝔹|ℕ|(Qubit|Bit|Nat)_END_/
+TYPE.2      : /𝒬|𝔹|ℕ|ℝ|(Qubit|Bit|Nat|Real)_END_/
 X_BAR.3     : /X\u0304|Xbar_END_/
 Y_BAR.3     : /Ȳ|Ybar_END_/
 Z_BAR.3     : /Z\u0304|Zbar_END_/
@@ -83,6 +84,7 @@ _XOR.2      : /⊕|xor_END_/
 NOT.2       : /¬|not_END_/
 _DIFFERENT  : "≠" | "!="
 _AT_MOST    : "≤" | "<="
+_AT_LEAST   : "≥" | ">="
 PLUS        : "+"
 MINUS       : "−" | "-"
 TIMES       : "·" | "*"

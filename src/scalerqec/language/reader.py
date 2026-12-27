@@ -1,0 +1,177 @@
+"""Signs, and what every reader of a text needs.
+
+Every sign has a second spelling for a normal keyboard: ``|->`` is ↦, ``:=`` is ≔, and so on (`ASCII`). All languages
+have the same ones. ``--`` begins a comment.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from bisect import bisect_right
+from collections.abc import Callable
+from typing import NamedTuple, TypeVar
+
+from .source import LanguageError, Place
+
+ASCII = {
+    "|->": "↦",
+    ":=": "≔",
+    "|=": "⊨",
+    "<-": "←",
+    "=>": "⇒",
+    "(*)": "⊗",
+    "*": "·",
+    "-": "−",
+    "xor": "⊕",
+    "and": "∧",
+    "or": "∨",
+    "not": "¬",
+    "in": "∈",
+    "prod": "∏",
+    "Qubit": "𝒬",
+    "Bit": "𝔹",
+    "Nat": "ℕ",
+    "Real": "ℝ",
+    "Xbar": "X̄",
+    "Ybar": "Ȳ",
+    "Zbar": "Z̄",
+    "<=": "≤",
+    ">=": "≥",
+    "!=": "≠",
+    "<": "⟨",
+    ">": "⟩",
+    "|0>": "|0⟩",
+    "|1>": "|1⟩",
+    "|+>": "|+⟩",
+    "|minus>": "|−⟩",
+    "|-⟩": "|−⟩",
+}
+"""The second spelling of every sign. ``|->`` is ↦, so the state |−⟩ is ``|minus>``."""
+
+KETS = ("|0⟩", "|1⟩", "|+⟩", "|−⟩")
+BARS = ("X̄", "Ȳ", "Z̄")
+TYPES = ("𝒬", "𝔹", "ℕ", "ℝ")
+WORDS = (
+    *("def", "return", "if", "else", "for", "match", "abort", "skip", "code", "with"),
+    "assume",
+)
+"""Words that cannot be names, in no language."""
+SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+DEEPEST = 100  # parentheses or blocks inside of each other
+
+T = TypeVar("T")
+
+_COLORS = re.compile("\x1b\\[[0-9;]*m")
+_TOKEN = re.compile(
+    r"(?P<space>\s+|--[^\n]*)"
+    r"|(?P<ket>\|(?:[01+−-]⟩|[01+]>|minus>))"
+    r"|(?P<bar>[XZ]\u0304|Ȳ)"
+    r"|(?P<sign>\|->|:=|\|=|<-|<=|>=|=>|!=|\(\*\)|\.\."
+    r"|[↦≔⊨←⇒⊗⊕∧∨¬∈∏𝒬𝔹ℕℝ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
+    r"|(?P<number>[0-9]+(?:\.[0-9]+)?)"
+    r"|(?P<subscript>[₀-₉]+)"
+    r"|(?P<superscript>[⁰¹²³⁴-⁹]+)"
+    r"|(?P<word>[^\W\d₀-₉⁰¹²³⁴-⁹](?:(?![₀-₉⁰¹²³⁴-⁹])\w)*'*)"
+)
+
+
+class Token(NamedTuple):
+    """A sign, a word or a number, and its place."""
+
+    kind: str
+    text: str
+    place: Place
+
+
+def tokens(text: str) -> list[Token]:
+    """The tokens of a text, each sign in its first spelling. Colors of a terminal are no part of it."""
+    text = unicodedata.normalize("NFC", _COLORS.sub("", text))
+    starts, found = [0, *(m.end() for m in re.finditer("\n", text))], []
+
+    def place(at: int) -> Place:
+        line = bisect_right(starts, at)
+        return Place(line, at - starts[line - 1] + 1)
+
+    at = end = 0
+    while at < len(text):
+        start = at
+        m = _TOKEN.match(text, at)
+        if not m:
+            raise LanguageError(f"'{text[at]}' is not a sign of this language", place(at))
+        at, kind = m.end(), str(m.lastgroup)
+        word = ASCII.get(m[0], m[0])
+        if kind == "word" and word != m[0]:
+            kind = "bar" if word in BARS else "sign"
+        if kind == "word" and word in WORDS:
+            kind = "sign"
+        if kind == "sign" and word in TYPES:
+            kind = "type"
+        if kind == "superscript":
+            found.append(Token("sign", "^", place(start)))
+            kind, word = "number", word.translate(SUPERSCRIPTS)
+        if kind != "space":
+            found.append(Token(kind, word, place(start)))
+            end = at
+    return [*found, Token("end", "", place(end))]
+
+
+class Reader:
+    """Takes one token after the other. A language has a subclass with a method for each of its parts."""
+
+    def __init__(self, text: str) -> None:
+        self.all, self.at, self.depth = tokens(text), 0, 0
+
+    @property
+    def now(self) -> Token:
+        """The token that comes next."""
+        return self.all[self.at]
+
+    def expected(self, what: str) -> LanguageError:
+        """An error that says what should stand here."""
+        seen = f"'{self.now.text}'" if self.now.text else "the end of the text"
+        return LanguageError(f"expected {what}, but there is {seen}", self.now.place)
+
+    def take(self, sign: str) -> bool:
+        """Goes on if this sign is there. Whether it was there."""
+        if self.now.kind != "end" and self.now.text == sign:
+            self.at += 1
+            return True
+        return False
+
+    def need(self, sign: str, why: str) -> None:
+        """Goes on if this sign is there. If not, it is an error."""
+        if not self.take(sign):
+            raise self.expected(f"'{sign}' {why}")
+
+    def kind(self, kind: str, what: str) -> str:
+        """The text of a token of this kind."""
+        if self.now.kind != kind:
+            raise self.expected(what)
+        self.at += 1
+        return self.all[self.at - 1].text
+
+    def end(self, what: str) -> None:
+        """An error if something is left."""
+        if self.now.kind != "end":
+            raise self.expected(f"the end of {what}")
+
+    def many(self, one: Callable[[], T], sign: str = ",") -> tuple[T, ...]:
+        """One or more, with this sign between them."""
+        found = [one()]
+        while self.take(sign):
+            found.append(one())
+        return tuple(found)
+
+    def nested(self, inside: Callable[[], T]) -> T:
+        """What stands in a block or in parentheses, if it is not too deep."""
+        self.depth += 1
+        if self.depth > DEEPEST:
+            raise LanguageError(
+                f"more than {DEEPEST} blocks or parentheses are inside of each other",
+                self.now.place,
+            )
+        found = inside()
+        self.depth -= 1
+        return found

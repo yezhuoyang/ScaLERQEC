@@ -2,11 +2,15 @@
 
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import scalerqec.logicalq
-from scalerqec.logicalq import _syntax as s
+from scalerqec.language import expressions, reader
+from scalerqec.logicalq import _syntax
+
+s = SimpleNamespace(**{**vars(reader), **vars(expressions), **vars(_syntax)})
 
 lark = pytest.importorskip("lark")
 GRAMMAR = Path(scalerqec.logicalq.__file__).parent / "logicalq.lark"
@@ -79,7 +83,7 @@ class Build(lark.Transformer):
         return found
 
     or_, and_, xor = map(chain, "∨∧⊕")
-    equal, different, at_most = map(chain, "=≠≤")
+    equal, different, at_most, at_least = map(chain, "=≠≤≥")
     twice = chain("·")
     apply, prod = make(s.Apply), make(s.Product)
 

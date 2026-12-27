@@ -7,15 +7,17 @@ from collections.abc import Mapping
 from functools import cached_property
 from typing import Any
 
+from ..language.checked import Numbered, Unproved
+from ..language.shown import Text, listed
 from ..language.source import LanguageError
 from . import _proof as proof_
 from ._algebra import FALSE, Assertion, Is, Word, branch
-from ._base import Checked, Numbered, Unproved, listed
 from ._code import Code
 from ._compiled import Compiled, compiled
+from ._lean import Proved
 from ._meaning import Meaning, meaning, pauli, recursion
 from ._review import review
-from ._syntax import Def, Text, numbers, parse
+from ._syntax import Def, numbers, parse
 from .library import LIBRARY
 
 
@@ -88,12 +90,19 @@ class Program(Numbered):
     @property
     def spec(self) -> Text:
         """The specification. This is what people review."""
-        return Text(self.definition.named().specification)
+        return Text(self.definition.named().specification, self.results)
 
     @property
     def program(self) -> Text:
         """The steps."""
-        return Text(str(self.definition).split(" ≔\n", 1)[1])
+        return Text(str(self.definition).split(" ≔\n", 1)[1], self.results)
+
+    @cached_property
+    def results(self) -> tuple[str, ...]:
+        """The names of the results of its measurements."""
+        found = [r.split("/")[-1].split("[")[0] for made in self.cases for r in made.results]
+        found += [t.names[0] for t in self.definition.outputs if t.type.name == "𝔹"]
+        return tuple(dict.fromkeys(n for n in found if n))
 
     @cached_property
     def proof(self) -> Proof:
@@ -122,13 +131,13 @@ class Program(Numbered):
             raise Unproved(self.name, why)
         return compiled(self.name, self.cases[0], "SPECIFICATION NOT PROVED" if why else "")
 
-    def __repr__(self) -> str:
+    @property
+    def text(self) -> str:
+        """The specification, and whether it is proved."""
         return f"{self.spec}\n{self.proof.status}"
 
-    __str__ = __repr__
 
-
-class Proof(Checked):
+class Proof(Proved):
     """The proof of the specification of a program."""
 
     def __init__(self, of: Program) -> None:
@@ -226,7 +235,14 @@ class Proof(Checked):
             )
         return super().status
 
-    def __repr__(self) -> str:
+    @property
+    def results(self) -> tuple[str, ...]:
+        """The names of the results of the measurements."""
+        return self.of.results
+
+    @property
+    def text(self) -> str:
+        """The derivation: what holds before every step."""
         parts, over = [f"{self.of.name}   {self.status}"], "".join(self.of.missing)
         titles = [f"{over} = 0", f"{over} + 1, if it is right for {over}"] if over else [""]
         cases = self.of.cases
@@ -241,8 +257,6 @@ class Proof(Checked):
         if self.certain:
             parts.append(textwrap.indent(proof_.sure(cases[0], self.certain), "  "))
         return "\n\n".join(parts)
-
-    __str__ = __repr__
 
 
 def _read(text: str, library: Mapping[str, Any]) -> Any:

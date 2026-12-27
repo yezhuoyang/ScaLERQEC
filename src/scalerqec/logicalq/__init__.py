@@ -47,7 +47,7 @@ Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for
 ←, ``Qubit`` for 𝒬.
 """
 
-from ._base import Unproved
+from ..language.checked import Unproved
 from ._code import Code, CodeProof
 from ._compiled import Compiled
 from ._program import Program, Proof, code, program

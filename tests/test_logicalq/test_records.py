@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from scalerqec.logicalq import Surface, _lean
+from scalerqec.language.lean import Installation
+from scalerqec.logicalq import Surface
+from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq.library import LIBRARY
 
 ROOT = Path(__file__).parents[2]
@@ -25,7 +27,10 @@ def as_people_see_it(monkeypatch, tmp_path):
 
 
 def test_the_records_belong_to_these_rules():
-    record, lean = json.loads(_lean.RECORDS.read_text()), _lean.Installation(ROOT / "verified/prob")
+    record, lean = (
+        json.loads(RULES.records.read_text()),
+        Installation(ROOT / "verified/prob", RULES),
+    )
     assert (record["lean"], record["rules"]) == (lean.version, lean.rules), AGAIN
     status = str(Surface(5).proof.status)
     assert (

@@ -1,0 +1,308 @@
+"""What stands inside of a program, in every language: numbers, names, applications, sums and products.
+
+The tree is made of `Number`, `Name`, `Index`, `Apply`, `Unary`, `Binary` and `Product`, and of `Range` for
+``i ∈ {0..n − 1}``. Parameters are `Typed`, and have a `Type`. ``str`` prints every part, and the printed text gives
+the same tree again. `Expressions` reads them; a language adds its own steps and promises to it.
+
+What an expression is, a number, a bit or a Pauli operator, does not follow from the text alone.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from fractions import Fraction
+from itertools import count
+from typing import TypeAlias
+
+from .reader import SUBSCRIPTS, Reader
+from .source import LanguageError, Node
+
+
+@dataclass(frozen=True)
+class Number(Node):
+    """``3`` or ``0.001``."""
+
+    value: int | Fraction  # a fraction is one with a point, such as 0.001
+
+    def __str__(self) -> str:
+        text = str(abs(self.value))
+        if isinstance(self.value, Fraction):
+            digits = next(k for k in count(1) if self.value * 10**k % 1 == 0)
+            text = f"{abs(self.value):.{digits}f}"
+        return text if self.value >= 0 else f"(−{text})"
+
+
+@dataclass(frozen=True)
+class Name(Node):
+    """A word, or ``X̄``."""
+
+    text: str
+
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True)
+class Index(Node):
+    """``q[i]``, which can also be written ``q₀``. `of` can be ``X̄``."""
+
+    of: Name
+    at: Expression
+
+    def __str__(self) -> str:
+        return f"{self.of}[{self.at}]"
+
+
+@dataclass(frozen=True)
+class Apply(Node):
+    """``H(a)``, ``XX(a, b)``, ``X̄[1](a)``, ``M(...)``: a gate, a Pauli operator, or another program."""
+
+    head: Name | Index
+    arguments: tuple[Expression, ...]
+
+    def __str__(self) -> str:
+        return f"{self.head}({', '.join(map(str, self.arguments))})"
+
+
+@dataclass(frozen=True)
+class Unary(Node):
+    """``¬b`` or ``−p``."""
+
+    sign: str
+    of: Expression
+
+    def __str__(self) -> str:
+        return f"{self.sign}{_in(self.of, 7)}"
+
+
+@dataclass(frozen=True)
+class Binary(Node):
+    """Two or more parts with the same sign between them."""
+
+    sign: str
+    parts: tuple[Expression, ...]
+
+    def __str__(self) -> str:
+        level, space = LEVEL[self.sign], "" if self.sign in "·/^" else " "
+        first = self.parts[0]
+        inner = first.sign if isinstance(first, Binary) else ""
+        apart = inner == self.sign or level in APART and LEVEL.get(inner) == level
+        return f"{space}{self.sign}{space}".join(
+            [_in(first, level + apart), *(_in(p, level + 1) for p in self.parts[1:])]
+        )
+
+
+@dataclass(frozen=True)
+class Range(Node):
+    """``i ∈ {0..n − 1}``, or only some of these numbers: ``i ∈ {0..n − 1} with i % 2 = 0``."""
+
+    name: str
+    first: Expression
+    last: Expression
+    where: Expression | None = None
+
+    def __str__(self) -> str:
+        some = f" with {self.where}" if self.where else ""
+        return f"{self.name} ∈ {{{self.first}..{self.last}}}{some}"
+
+
+@dataclass(frozen=True)
+class Product(Node):
+    """``∏ i ∈ {0..n − 1}, P``. P can be a product again."""
+
+    over: Range
+    of: Expression
+
+    def __str__(self) -> str:
+        return f"∏ {self.over}, {_in(self.of, 1 if isinstance(self.of, Product) else 6)}"
+
+
+Expression: TypeAlias = Number | Name | Index | Apply | Unary | Binary | Product
+LEVEL = {
+    "∨": 2,
+    "∧": 2,
+    "⊕": 2,
+    "=": 4,
+    "≠": 4,
+    "≤": 4,
+    "≥": 4,
+    "+": 5,
+    "−": 5,
+    "·": 6,
+    "/": 6,
+    "%": 6,
+    "^": 8,
+}
+APART = (2, 4)
+"""Different signs of these levels do not stand next to each other without parentheses."""
+
+
+def _in(part: Expression, level: int) -> str:
+    """A part of an expression, in parentheses if it would be read in another way without them."""
+    own = {Product: 1, Unary: 7}.get(type(part), 9)
+    if isinstance(part, Binary):
+        own = LEVEL[part.sign]
+    return f"({part})" if own < level else str(part)
+
+
+@dataclass(frozen=True)
+class Type(Node):
+    """``𝒬``, ``𝔹``, ``ℕ``, ``ℝ`` or a code, such as ``Surface(3)``; `size` is n in ``𝒬^n``."""
+
+    name: str
+    size: Expression | None = None
+    arguments: tuple[Expression, ...] = ()
+
+    def __str__(self) -> str:
+        given = f"({', '.join(map(str, self.arguments))})" if self.arguments else ""
+        return self.name + given + (f"^{_in(self.size, 9)}" if self.size else "")
+
+
+@dataclass(frozen=True)
+class Typed(Node):
+    """``a b : 𝒬``. A result without a name has the name that stands after ``return``."""
+
+    names: tuple[str, ...]
+    type: Type
+
+    def __str__(self) -> str:
+        return f"{' '.join(self.names)} : {self.type}" if self.names else str(self.type)
+
+
+@dataclass(frozen=True)
+class Promise(Node):
+    """A part of a specification, such as ``p ≤ 1/5``, ``total`` or ``weight ≤ 4``. If it is only assumed, nobody proves
+    it, and this is printed wherever it is used.
+    """
+
+    of: Expression
+    assumed: bool = False
+
+    def __str__(self) -> str:
+        return f"assume {self.of}" if self.assumed else str(self.of)
+
+
+class Expressions(Reader):
+    """Reads expressions, ranges, parameters and promises."""
+
+    points = False
+    """Whether numbers can have a point, as in 0.001."""
+
+    def parameters(self) -> tuple[Typed, ...]:
+        """``(d : ℕ, p : ℝ) (a b : 𝒬)``, or nothing."""
+        found: tuple[Typed, ...] = ()
+        while self.take("("):
+            found += self.many(self.typed)
+            self.need(")", "after the parameters")
+        return found
+
+    def promise(self) -> Promise:
+        """An expression, perhaps with ``assume`` before it."""
+        place, assumed = self.now.place, self.take("assume")
+        return Promise(self.expression(), assumed, place=place)
+
+    def typed(self) -> Typed:
+        """``a b : 𝒬``."""
+        place, names = self.now.place, [self.kind("word", "a name")]
+        while self.now.kind == "word":
+            names.append(self.kind("word", "a name"))
+        self.need(":", "and a type")
+        return Typed(tuple(names), self.type(), place=place)
+
+    def type(self) -> Type:
+        """``𝒬^n`` or ``Surface(3)``."""
+        place = self.now.place
+        kind = "type" if self.now.kind == "type" else "word"
+        name = self.kind(kind, "a type: 𝒬, 𝔹, ℕ or the name of a code")
+        arguments: tuple[Expression, ...] = ()
+        if self.take("("):
+            arguments = self.many(self.expression)
+            self.need(")", "after the numbers of the code")
+        size = self.expression(9) if self.take("^") else None
+        return Type(name, size, arguments, place=place)
+
+    def range(self) -> Range:
+        """``i ∈ {0..n − 1} with i % 2 = 0``."""
+        place = self.now.place
+        name = self.kind("word", "the name of the variable")
+        self.need("∈", "after the name")
+        self.need("{", "and the values, such as {0..4}")
+        first = self.expression()
+        self.need("..", "and the last value")
+        last = self.expression()
+        self.need("}", "after the last value")
+        where = self.expression() if self.take("with") else None
+        return Range(name, first, last, where, place=place)
+
+    def expression(self, level: int = 0) -> Expression:
+        """What binds at least as strongly as `level`."""
+        return self.nested(lambda: self._expression(level))
+
+    def _expression(self, level: int) -> Expression:
+        place = self.now.place
+        if level <= 7 and self.now.text in ("−", "¬"):
+            sign = self.now.text
+            self.at += 1
+            left: Expression = Unary(sign, self.expression(7), place=place)
+        elif level <= 6 and self.take("∏"):
+            over = self.range()
+            self.need(",", "and the operator for one value")
+            left = Product(over, self.expression(6), place=place)
+        else:
+            left = self.part()
+        before = ""  # the sign of `left`, if it was read here and not in parentheses
+        if (
+            level <= 7
+            and isinstance(left, Number)
+            and self.now.kind == "word"
+            and self.all[self.at - 1].kind == "number"
+        ):
+            left = Binary("·", (left, self.expression(8)), place=place)  # 2m is 2·m
+        while (sign := self.now.text) in LEVEL and LEVEL[sign] >= level:
+            there, own = self.now.place, LEVEL[sign]
+            self.at += 1
+            right = self.expression(own + 1)
+            both = Binary(sign, (left, right), place=place)
+            if before == sign != "^" and isinstance(left, Binary):
+                both = Binary(sign, (*left.parts, right), place=place)
+            elif before and own == LEVEL[before] in APART and isinstance(left, Binary):
+                last = Binary(sign, (left.parts[-1], right))
+                if own == LEVEL["="]:
+                    raise LanguageError(f"{before} and {sign} need ∧: {left} ∧ {last}", there)
+                late = Binary(before, (*left.parts[:-1], last))
+                raise LanguageError(
+                    f"{before} and {sign} need parentheses: {late} or {both}", there
+                )
+            left, before = both, sign
+        return left
+
+    def part(self) -> Expression:
+        """A number, a name, an application, or something in parentheses."""
+        place = self.now.place
+        if self.take("("):
+            inside = self.expression()
+            self.need(")", "that closes the parenthesis")
+            return inside
+        if self.now.kind == "number":
+            digits = self.kind("number", "")
+            if len(digits) > 18:
+                raise LanguageError("this number is too large", place)
+            if "." in digits and not self.points:
+                raise LanguageError("only whole numbers can stand here", place)
+            return Number(Fraction(digits) if "." in digits else int(digits), place=place)
+        if self.now.kind not in ("word", "bar"):
+            raise self.expected("a name, a number, a gate or a Pauli operator")
+        self.at += 1
+        name = Name(self.all[self.at - 1].text, place=place)
+        found: Name | Index = name
+        if self.now.kind == "subscript":
+            digits = self.kind("subscript", "").translate(SUBSCRIPTS)
+            found = Index(name, Number(int(digits), place=place), place=place)
+        elif self.take("["):
+            found = Index(name, self.expression(), place=place)
+            self.need("]", "after the index")
+        if self.take("("):
+            arguments = self.many(self.expression)
+            self.need(")", "after the arguments")
+            return Apply(found, arguments, place=place)
+        return found

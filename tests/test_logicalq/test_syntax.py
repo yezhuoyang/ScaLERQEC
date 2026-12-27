@@ -4,8 +4,10 @@ import numpy as np
 import pytest
 
 from scalerqec.language import LanguageError
+from scalerqec.language.expressions import Binary, Name
+from scalerqec.language.reader import _TOKEN, ASCII
 from scalerqec.logicalq import library
-from scalerqec.logicalq._syntax import _TOKEN, ASCII, Binary, Name, parse
+from scalerqec.logicalq._syntax import parse
 
 from .examples import RIGHT, WRONG
 from .reference import Random
@@ -81,7 +83,7 @@ def test_signs_without_parentheses_stay_together():
         ("def A : () ≔ match n { 1 ⇒ skip }", "expected '0'"),
         ("def A : () ≔ return a ; skip", "nothing can stand after return"),
         ("def A : () ≔ x ←", "the end of the text"),
-        ("def A : () ≔ #", "'#' is not a sign of LogicalQ"),
+        ("def A : () ≔ #", "'#' is not a sign of this language"),
         ("def A : () ≔ if a { H(a)", "expected '}'"),
         ("def A : () ≔ H(a) ← M(X(a))", "before ← stand names"),
         ("def A : () ≔ H(" + "(" * 200, "inside of each other"),

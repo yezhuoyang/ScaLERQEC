@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
+from ..language.shown import Text, listed, many
 from ._algebra import Assertion, Group, Is, Word
-from ._base import listed
 from ._meaning import (
     Abort,
     Block,
@@ -21,7 +21,6 @@ from ._meaning import (
     commands,
     placed,
 )
-from ._syntax import Text, many
 
 if TYPE_CHECKING:
     from ._program import Program
@@ -30,7 +29,7 @@ if TYPE_CHECKING:
 def review(program: Program) -> Text:
     """The specification in words, what it does not fix, and whether any program can meet it."""
     made = program.cases[0]
-    out = [str(program.spec), str(program.proof.status), ""]
+    out = [program.text, ""]
     flows = program.flows
     for names, text in (
         (made.inputs, "{} is at the beginning a state of the code: all its checks are 1."),
@@ -42,7 +41,7 @@ def review(program: Program) -> Text:
         had = f"the value that {flow.before} had" if str(flow.before) != "1" else "the value 1"
         out.append(f"• {flow}: at the end, {flow.after} has {had}.")
     out += ["", *(_impossible(program, flows) or _open(made, flows)), *_discards(program)]
-    return Text("\n".join(out))
+    return Text("\n".join(out), program.results, prose=True)
 
 
 def _plain(

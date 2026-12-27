@@ -5,9 +5,10 @@ import re
 import numpy as np
 import pytest
 
-from scalerqec.language import LanguageError, clifford, rules
-from scalerqec.logicalq import Code, Surface, Unproved, _lean, program
+from scalerqec.language import LanguageError, clifford, lean, rules
+from scalerqec.logicalq import Code, Surface, Unproved, program
 from scalerqec.logicalq._algebra import Word
+from scalerqec.logicalq._lean import RULES
 
 from .examples import FAULT, RIGHT, TELEPORT, TRY, WRONG
 from .reference import agrees, holds
@@ -286,8 +287,8 @@ def test_without_lean_nothing_is_proved(without_lean):
 
 def record(folder, q, **what):
     """What another computer has left in the folder."""
-    _lean.ask(q.proof.lean, 2)
-    place = folder / _lean.fingerprint(q.proof.lean)
+    RULES.ask(q.proof.lean, 2)
+    place = folder / lean.fingerprint(q.proof.lean)
     place.mkdir()
     (place / "Proof.lean").write_text(q.proof.lean, encoding="utf-8")
     answer = {"good": True, "lean": "v4.29.1", "rules": "1234", "day": "2026-12-26", **what}
@@ -326,14 +327,14 @@ def test_records_that_do_not_count(without_lean, what):
 
 def test_the_specification_is_a_part_of_the_fingerprint():
     texts = {program(t).proof.lean for t in (TELEPORT, TELEPORT.replace(", Z(a) ↦ Z(b)", ""))}
-    assert len({_lean.fingerprint(t) for t in texts}) == 2
+    assert len({lean.fingerprint(t) for t in texts}) == 2
 
 
 def test_the_status_says_for_which_numbers(without_lean):
     """The printed specification has (n : ℕ), so the status must not sound as if it was right for every n."""
 
     def status(q):
-        q.proof._answer = _lean.Answer(True, "", True, "v4", "", "")
+        q.proof._answer = lean.Answer(True, "", True, "v4", "", "")
         return str(q.proof.status)
 
     assert status(program(TELEPORT)) == "✓ proved, checked by Lean 4"
@@ -387,5 +388,6 @@ def test_a_notebook_shows_the_same_text():
         five.program,
     ):
         text = shown._repr_html_()
-        assert html.unescape(re.sub(r"<[^<>]+>", "", text)) == str(shown)
-    assert "{ Z(d[0]) }</span>" in q.proof._repr_html_()
+        text = re.sub(r"<style>.*</style>|<[^<>]+>", "", text)
+        assert html.unescape(text) == shown.text == str(shown)
+    assert '<span class="result">m</span>' in q.proof._repr_html_()
