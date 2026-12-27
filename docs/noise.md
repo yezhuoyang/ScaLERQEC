@@ -303,7 +303,7 @@ SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (
 - If several equations are about a place, the first one counts, as for rules. So the special one stands first, and the page writes `all other idle = p/10` for the later one. An equation that can never count, as in `gate₂ = p, CX = 2·p`, is refused.
 - The page names the places that have a rule and no equation, such as "Only an upper bound at: joint, wait". Lean finds them, and proves that there are no others. If all places have one, it says so.
 - An equation about operations without a rule says nothing, so it is refused: `joint = p` needs a rule for `joint`.
-- The number can depend on the qubits, as in `gate₂(a, b) = g(a, b)`, and on their number: `joint = 1 − (1 − p)^w`.
+- The number can depend on the qubits, as in `gate₂(a, b) = g(a, b)`, and on their number: `joint = 1 − (1 − p)^w`. The letters do not matter: `measure(b) = m(b)` is true for the rule `measure(a) ↦ wrong(m(a))`.
 
 The models of this package have such promises for all their places: `print(SI1000NoiseModel(0.001).written)`.
 
@@ -408,14 +408,14 @@ print(lossy.review)
 
 ```text
 Lossy (p R : ℝ)
-      ⊨ p ≤ 1
-      , R ≤ 1
-      , independent
-      , local
-      , each ≤ p
-      , unreported ≤ (1 − R)·p
-      , Pauli
-      , ideal if p = 0
+      ⊨ p ≤ 1,
+        R ≤ 1,
+        independent,
+        local,
+        each ≤ p,
+        unreported ≤ (1 − R)·p,
+        Pauli,
+        ideal if p = 0
 ○ proof for every circuit and every p and R with 0 ≤ p ≤ 1 and 0 ≤ R ≤ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
 
 • For all values ≥ 0 with p ≤ 1 and R ≤ 1, every number is a probability.
@@ -625,4 +625,4 @@ To be trusted, because it is only tested:
 
 That a machine has this noise is an assumption. No proof is about that.
 
-**Which promises are found without help?** Lean finds the proof if the inequalities are about sums, products, quotients, powers and roots of the parameters, `exp`, `max` and `min`, and not too hard for its standard methods (`linarith`, `nlinarith`, `positivity`). For example, `depolarize(3/4·(1 − exp(−t/T)))` with the promise `each ≤ t/T` is no problem. If it finds none, and there is no example either, the status says so. For a promise with `=`, both sides have to be the same by the rules of arithmetic.
+**Which promises are found without help?** Lean finds the proof if the inequalities are about sums, products, quotients, powers and roots of the parameters, `exp`, `max` and `min`, and not too hard for its standard methods (`linarith`, `nlinarith`, `positivity`). For example, `depolarize(3/4·(1 − exp(−t/T)))` with the promise `each ≤ t/T` is no problem. If it finds none, and there is no example either, the status says so. For a promise with `=`, both sides have to be the same by the rules of arithmetic. An exponent with a sum is not taken apart: write `(1 − p)^w·(1 − p)` and not `(1 − p)^(w + 1)`.

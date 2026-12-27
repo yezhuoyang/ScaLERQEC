@@ -373,7 +373,18 @@ elab "numbered_equations" : tactic => do
   let found ← unsafe evalExpr (List Short) (← mkAppM ``List #[mkConst ``Short]) (mkApp2 (mkConst ``Model.needed) M es)
   replaceMainGoal (← goal.apply (← mkAppOptM ``Model.equal_right #[some M, some es, some (toExpr found)]))
 
-/-- `prove_equal model promised` proves `model.Equal equations`, with one equation between real numbers for each row. -/
+/-- The equation of one row. -/
+macro "same_rate" M:ident : tactic => `(tactic| first
+  | ((case_simp $M) <;> first | ring1 | (field_simp; ring1) | (field_simp; done) | (rates; done))
+  | (case_simp $M; done))
+
+/-- The same if the qubits have names: each name in the rule and in the equation becomes its qubit. -/
+macro "named_rate" M:ident : tactic => `(tactic|
+  (noise_simp $M; try simp only [String.reduceBEq, beq_self_eq_true]; try simp only [*]; try noise_simp $M) <;>
+    first | ring1 | (field_simp; ring1) | (field_simp; done) | (rates; done))
+
+/-- `prove_equal model promised` proves `model.Equal equations`, with one equation between real numbers for each row.  The names of the qubits do not matter:
+`measure(b) = m(b)` is true for the rule `measure(a) ↦ wrong(m(a))`.  If the names differ, the qubits get names here, at most eight. -/
 macro "prove_equal" M:ident P:ident : tactic => `(tactic|
   (numbered_equations
    · exact Model.table_right $P
@@ -387,7 +398,9 @@ macro "prove_equal" M:ident P:ident : tactic => `(tactic|
        intro qs hw
        try noise_simp $M at hw
        first
-         | ((case_simp $M) <;> first | ring1 | (field_simp; ring1) | (field_simp; done) | (rates; done))
-         | (case_simp $M; done)))
+         | same_rate $M
+         | (rcases qs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, _ | ⟨g, _ | ⟨h, l⟩⟩⟩⟩⟩⟩⟩⟩ <;> first
+             | (exfalso; simp only [List.length_cons, List.length_nil] at hw; omega)
+             | named_rate $M)))
 
 end LogicalQ.Noise
