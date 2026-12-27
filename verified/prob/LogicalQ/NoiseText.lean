@@ -100,9 +100,13 @@ def Happens.text (h : Happens) : String :=
     | .flip r => one "flip" r
     | .wrong r => one "wrong" r
     | .uniform r => one "uniform" r
-    | .choice parts others => "{" ++ list (parts.map (fun x => s!"{x.1.text} : {x.2.text}") ++
-        others.toList.map fun r => s!"others : {r.text}") ++ "}" ++ tag) ++
+    | .choice parts others => "{" ++ list (words parts others) ++ "}" ++ tag
+    | .erase r [] none => one "erase" r
+    | .erase r parts others => "{" ++ list (s!"erased : {r.text}" :: words parts others) ++ "}" ++ tag) ++
   match h.side with | .before => " before" | .after => " after" | .there => ""
+where
+  words (parts : List (Operator × Rate)) (others : Option Rate) : List String :=
+    parts.map (fun x => s!"{x.1.text} : {x.2.text}") ++ others.toList.map fun r => s!"others : {r.text}"
 
 /-- What stands before the arrow. -/
 def Rule.left (r : Rule) : String :=
@@ -121,6 +125,7 @@ def Promise.text : Promise → String
   | «local» => "local"
   | pauli => "Pauli"
   | each e => s!"each ≤ {e.text}"
+  | unreported e => s!"unreported ≤ {e.text}"
   | total e => s!"total ≤ {e.text}"
   | ideal zero => "ideal if " ++ " ∧ ".intercalate (zero.map (· ++ " = 0"))
   | assumed p => s!"assume {p.text}"
@@ -155,7 +160,7 @@ def tableText (table : List Row) (short : List (Rate × Rate) := []) : List (Str
 
 /-! ## An example against a promise -/
 
-/-- What is wrong in a circuit with these values: the promise, the probability that something happens at a place, and what the promise says.  Or a
+/-- What is wrong in a circuit with these values: the promise, the probability that it is about, at one place, and what the promise says.  Or a
 number that is no probability: how it is written, its value, and the largest one that is allowed. -/
 def Model.findings (M : Model) (E : Exact) (resting : List ℕ) (c : List Line) : List (String × ℚ × ℚ) := match M.exact E with
   | none => []
@@ -173,6 +178,9 @@ def Model.findings (M : Model) (E : Exact) (resting : List ℕ) (c : List Line) 
           | some y => if y < x then some ((Promise.each e).text, x, y) else none
           | none => none
         | .ideal zero => if zero.all (fun y => E.number y = 0) && x ≠ 0 then some ((Promise.ideal zero).text, x, 0) else none
+        | .unreported e => match e.exact (E.let_ "w" s.qubits.length), silentExact W s.qubits hits with
+          | some y, some x => if y < x then some ((Promise.unreported e).text, x, y) else none
+          | _, _ => none
         | _ => none
 
 /-! ## Circuits -/
@@ -206,6 +214,11 @@ def Noisy.text : Noisy → List String
       if inside = [] then [s!"{g.text}{wrong} {qubits groups (if g = .MPP then "*" else " ")}"]
       else s!"{g.parts.1}{wrong} {qubits groups}" :: inside.flatMap (fun x => x.1.text x.2) ++ [s!"{g.parts.2} {qubits groups}"]
   | .uniform p g groups => [s!"{g.text}[uniform({p.text})] {qubits groups (if g = .MPP then "*" else " ")}"]
+  | .erase p parts others groups heralds =>
+      let size := (groups.map (·.length)).foldl max 1
+      let rest := parts.map (fun x => s!"{"".intercalate (x.1.map (·.text))} : {x.2.text}") ++ others.toList.map fun r => s!"others : {r.text}"
+      s!"HERALDED_ERASE{if size = 1 && rest = [] then "" else toString size}{if rest = [] then "" else s!"[{list rest}]"}({p.text}) {qubits groups}" ::
+        heralds.map fun k => s!"DETECTOR[herald] rec[-{groups.length - k}]"
 
 def Part.text (p : Part) : List String :=
   let own := p.lines.flatMap (·.text)
@@ -240,6 +253,11 @@ open Rate
 #guard (Noisy.reads (some (name "q")) .MRX [[0], [1]] [(.E [.X, .Z] (name "p"), [[0, 1], [2, 3]]), (.PAULI_CHANNEL_1 [num 0 0, name "p", num 1 1], [[0]])]).text
   = ["MX(q) 0 1", "E(p) X0 Z1", "E(p) X2 Z3", "PAULI_CHANNEL_1(0, p, 0.1) 0", "RX 0 1"]
 #guard [Noisy.uniform (name "p") .MPP [[0, 1], [2]], .uniform (num 1 1) .MXX [[0, 1]]].flatMap Noisy.text = ["MPP[uniform(p)] 0*1 2", "MXX[uniform(0.1)] 0 1"]
+#guard (Noisy.erase (name "p") [] none [[3], [4]] [0, 1]).text = ["HERALDED_ERASE(p) 3 4", "DETECTOR[herald] rec[-2]", "DETECTOR[herald] rec[-1]"]
+#guard (Noisy.erase (name "p") [([.Z, .I], name "q")] (some (num 1 2)) [[3, 4]] [0]).text =
+  ["HERALDED_ERASE2[ZI : q, others : 0.01](p) 3 4", "DETECTOR[herald] rec[-1]"]
+#guard [Channel.erase (name "p") [] none, .erase (name "p") [([(.Z, "a")], name "q")] (some (num 1 2))].map (fun c => (Happens.mk c .after "x").text) =
+  ["erase[x](p) after", "{erased : p, Z(a) : q, others : 0.01}[x] after"]
 #guard [Part.mk 1 [.line .tick], ⟨3, [.line (.op .R [[0]]), .line .tick]⟩].flatMap Part.text = ["TICK", "REPEAT 3 {", "    R 0", "    TICK", "}"]
 #guard [Noisy.line (.op .MPP [[0, 1], [2]]), .line (.op .R [[0]] true), .line (.mark "round" [[4], [5]]), .line .note, .noise (.DEPOLARIZE2 (name "p")) [[0, 1], [2, 3]]].flatMap
   Noisy.text = ["MPP 0*1 2", "R[ideal] 0", "I_ERROR[round] 4 5", "DEPOLARIZE2(p) 0 1 2 3"]

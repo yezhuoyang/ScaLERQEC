@@ -154,6 +154,11 @@ theorem errors_put (side : Side) (w : List Letter) (qs : List ℕ) : s.errors (p
     · obtain rfl : p = .I := by simpa using h
       rw [ih]; simp [Letter.errors]
 
+theorem errors_mixed (side : Side) (w : List Letter) (qs : List ℕ) :
+    s.errors (put side w qs ++ [.report side]) = wordErrors (s.gap side) w qs + Pi.single (.report (s.gap side) (s.site.qubits.headD 0)) 1 := by
+  rw [errors_append, errors_put, errors_cons, errors_nil, add_zero]
+  cases side <;> rfl
+
 theorem law_errors (cs : List Choice) : (law cs).map s.errors = total (cs.map fun c => c.law.map s.errors) := by
   induction cs with
   | nil => rw [law, PMF.pure_map]; rfl
@@ -373,6 +378,8 @@ def Channel.sources (D : Data) (s : Placed) (basis : Letter) (names : List Strin
     let rated := fun ws : List (List Letter × Rate) => ws.map fun x => (x.1, x.2.put D names s.site.qubits)
     some (if alone names parts then s.site.qubits.map fun q => .fault (s.gap side) [q] (1, 1) (rated (words [""] parts others))
       else [.fault (s.gap side) s.site.qubits (1, 1) (rated (words names parts others))])
+  | erase r parts others => some [.erased (s.gap side) s.site.qubits (r.put D names s.site.qubits)
+      ((words (wordNames names parts) parts others).map fun x => (x.1, x.2.put D names s.site.qubits))]
 
 theorem fault_right {W : Values} {s : Placed} {side : Side} {qs : List ℕ} {most : ℕ × ℕ} {c : Choice} {ws : List (List Letter × Rate)}
     (hm : c.most = most.1 / most.2) (h : c.outcomes = ws.map fun x => (put side x.1 qs, x.2.at W)) :
@@ -442,6 +449,16 @@ theorem Channel.sources_right {D : Data} {W : Values} (hD : D.Fits W) {s : Place
     · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true]
       refine fault_right (by simp [choose]) ?_
       simp [choose, List.map_map, Function.comp_def, hp]
+  | erase r parts others =>
+    simp only [sources, Option.some.injEq] at h
+    subst h
+    simp only [choices, List.map_cons, List.map_nil, List.cons.injEq, and_true, Source.law, hp]
+    refine Choice.law_congr rfl rfl (List.Perm.of_eq ?_)
+    congr 1
+    simp only [mixed, choose, List.map_append, List.map_map]
+    congr 1 <;> refine List.map_congr_left fun w _ => ?_
+    · simp only [Function.comp_apply, Placed.errors_mixed]; rfl
+    · simp only [Function.comp_apply, Placed.errors_put, hp]; rfl
 
 /-- All lists together, if none is missing. -/
 def gather {α β : Type*} (f : α → Option (List β)) : List α → Option (List β)
@@ -558,9 +575,27 @@ def Letter.number : Letter → ℕ | I => 0 | X => 1 | Y => 2 | Z => 3
 def number (w : List Letter) : ℕ := w.foldl (fun n p => 4 * n + p.number) 0
 
 /-- The outcomes in one order, without those that never happen. -/
+def tidied (outcomes : List (List Letter × Rate)) : List (List Letter × Rate) :=
+  (outcomes.filter fun x => x.2 ≠ .num 0 0).insertionSort fun x y => number x.1 ≤ number y.1
+
 def Source.tidy : Source → Source
-  | fault gap qs most outcomes => fault gap qs most ((outcomes.filter fun x => x.2 ≠ .num 0 0).insertionSort fun x y => number x.1 ≤ number y.1)
+  | fault gap qs most outcomes => fault gap qs most (tidied outcomes)
+  | erased gap qs p outcomes => erased gap qs p (tidied outcomes)
   | s => s
+
+theorem tidied_right (V : Values) {A : Type*} (φ : List Letter → A) (outcomes : List (List Letter × Rate)) :
+    (((tidied outcomes).map fun x => (φ x.1, x.2.at V)).filter fun o => decide (o.2 ≠ 0)).Perm
+      ((outcomes.map fun x => (φ x.1, x.2.at V)).filter fun o => decide (o.2 ≠ 0)) := by
+  refine (((List.perm_insertionSort _ _).map _).filter _).trans (List.Perm.of_eq ?_)
+  induction outcomes with
+  | nil => rfl
+  | cons x l ih =>
+    rw [List.filter_cons]
+    split_ifs with h
+    · rw [List.map_cons, List.filter_cons, List.map_cons, List.filter_cons, ih]
+    · have : x.2.at V = 0 := by rw [show x.2 = .num 0 0 by simpa using h]; simp [Rate.at]
+      rw [ih, List.map_cons, List.filter_cons]
+      simp [this]
 
 theorem Source.tidy_law (V : Values) (s : Source) : s.tidy.law V = s.law V := by
   cases s with
@@ -569,20 +604,15 @@ theorem Source.tidy_law (V : Values) (s : Source) : s.tidy.law V = s.law V := by
   | fault gap qs most outcomes =>
     refine Choice.law_congr rfl rfl ?_
     simp only [List.map_map]
-    refine (((List.perm_insertionSort _ _).map _).filter _).trans (List.Perm.of_eq ?_)
-    induction outcomes with
-    | nil => rfl
-    | cons x l ih =>
-      rw [List.filter_cons]
-      split_ifs with h
-      · rw [List.map_cons, List.filter_cons, List.map_cons, List.filter_cons, ih]
-      · have : x.2.at V = 0 := by rw [show x.2 = .num 0 0 by simpa using h]; simp [Rate.at]
-        rw [ih, List.map_cons, List.filter_cons]
-        simp [this]
+    exact tidied_right V (fun w => Placed.errors ⟨⟨[], qs⟩, gap, gap, .result 0 0⟩ (put .there w qs)) outcomes
+  | erased gap qs p outcomes =>
+    refine Choice.law_congr rfl rfl ?_
+    simp only [List.map_append, List.filter_append, List.map_map]
+    exact (tidied_right V (fun w => Placed.errors ⟨⟨[], qs⟩, gap, gap, .result 0 0⟩ (put .there w qs)) outcomes).append_left _
 
 /-- **The check.** -/
 def Model.fits (M : Model) (D : Data) (resting : List ℕ) (circuit : List Noisy) : Bool :=
-  (clean circuit).all (fun l => l.Apart) && match M.sources D (placed resting (clean circuit)) with
+  ((clean circuit).all (fun l => l.Apart) && decide (Reported circuit)) && match M.sources D (placed resting (clean circuit)) with
     | some l => ((Noise.sources circuit).map (·.tidy)).isPerm (l.map (·.tidy))
     | none => false
 
@@ -598,7 +628,8 @@ theorem Model.fits_right {M : Model} {D : Data} {resting : List ℕ} {circuit : 
   unfold fits at h
   rw [Bool.and_eq_true] at h
   obtain ⟨h1, h2⟩ := h
-  refine ⟨fun l hl => by simpa using List.all_eq_true.1 h1 l hl, fun V hD => ?_⟩
+  rw [Bool.and_eq_true] at h1
+  refine ⟨⟨fun l hl => by simpa using List.all_eq_true.1 h1.1 l hl, of_decide_eq_true h1.2⟩, fun V hD => ?_⟩
   split at h2
   · rename_i l hl
     obtain ⟨h3, h4⟩ := sources_right hD hl

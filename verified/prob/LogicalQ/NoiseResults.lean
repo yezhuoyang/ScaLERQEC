@@ -193,11 +193,13 @@ def Source.seen (l : List Seen) : Source → Fault
   | .wrong i k p => ⟨[(Seen.result l i k, p)], (1, 1)⟩
   | .pair gap qs i k p => ⟨(letters qs.length).map (fun w => (flipsOf (Seen.at l gap) w qs, .div p (.num (2 * 4 ^ qs.length) 0))) ++
       (letters qs.length).map (fun w => (Seen.result l i k ^^^ flipsOf (Seen.at l gap) w qs, .div p (.num (2 * 4 ^ qs.length) 0))), (1, 1)⟩
+  | .erased .. => ⟨[], (1, 1)⟩  -- `below` refuses it
 
-/-- The qubits of a source are below `n`. -/
+/-- The qubits of a source are below `n`.  A source with a report is refused: the reports are no part of this table yet. -/
 def Source.below (n : ℕ) : Source → Bool
   | .fault _ qs .. | .pair _ qs .. => qs.all (· < n)
   | .wrong .. => true
+  | .erased .. => false
 
 def allOps (c : List Step) : List Op := c.flatMap fun s => s.first ++ s.second
 
@@ -570,6 +572,7 @@ theorem Source.fault_law (V : Values) {n : ℕ} (l : List Seen) (N : ℕ) {s : S
       · refine Prod.ext (hw w) ?_; simp
       · refine Prod.ext (congrArg (bits N (Seen.result l i k) + ·) (hw w)) ?_; simp
     · simp
+  | erased gap qs p ws => cases h
 
 theorem total_map {A B : Type*} [AddCommMonoid A] [AddCommMonoid B] (φ : A →+ B) (l : List (PMF A)) : (total l).map φ = total (l.map (·.map φ)) := by
   induction l with

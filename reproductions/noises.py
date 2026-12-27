@@ -193,6 +193,11 @@ TEXTS = {
           at round ↦ {X : p} ;
           measure, joint ↦ wrong(q) ;
           gate₁, gate₂, reset ↦ nothing""",
+    "Erasures": """
+        noise Erasures (p R : ℝ)
+          ⊨ p ≤ 1, R ≤ 1, independent, local, each ≤ p, unreported ≤ (1 − R)·p, Pauli, ideal if p = 0 ≔
+          gate₂(a, b) ↦ {erased : R·p, others : (1 − R)·p/15} after ;
+          gate₁, reset, measure, joint ↦ nothing""",
     "PhaseFlips": """
         noise PhaseFlips (p q : ℝ)
           ⊨ p ≤ 1, q ≤ 1, independent, local, each ≤ max(p, q), Pauli, ideal if p = 0 ∧ q = 0 ≔
@@ -364,6 +369,15 @@ PAPERS: dict[str, dict[str, Source]] = {
     },
     "2202.11845": {
         "EM3": Source("EM3", "Appendix A, Table 3", "Entangling Measurements"),
+    },
+    "2201.03540": {
+        "circuit": Source(
+            "Erasures",
+            "Section III",
+            "We model this in the simulations by applying a Pauli error chosen uniformly at random from "
+            "{I,X,Y,Z}⊗2.",
+            "R = 1 and R = 0.98, which is called R_e in the paper",
+        ),
     },
     "2203.04948": {
         "circuit": Source(
@@ -735,8 +749,6 @@ WITHOUT_A_TEXT = {
     "2009.07851": "An error model without a circuit: a phase flip with probability p η/(1 + η), an X and a Y "
     "error with p/(2 (1 + η)) each on every data qubit in every step of time, and a wrong result with "
     "probability q = p (1 + 2 η)/(2 (1 + η)). Time is periodic, so there is no first round.",
-    "2201.03540": "Errors that report themselves: after a gate, one of 31 events happens, and for most of "
-    "them it is known where. There is no text for such errors yet.",
     "2407.18490": "No noise.",
     "quant-ph/0207088": "With noisy syndromes, an error model without a circuit: a Z error with probability p "
     "on every data qubit in every step of time, and a wrong result with probability q. Time is periodic, "

@@ -57,5 +57,6 @@ namespace LogicalQ
 #audit Term.word_right Term.plain_right Program.meets Meets.every On.all H_lines H_short H_cases H_never
 #audit Noise.Model.promised Noise.Model.table_right Noise.Model.short_right Noise.Model.wrong_right Noise.Model.small
 #audit Noise.placed_sites Noise.Model.fits_right Noise.Model.fitsAll_right Noise.Model.outputs_right Noise.Model.table_outputs Noise.uniform_spread Noise.Model.IsNoiseOf.sees Noise.isTable_right
-#audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right
+#audit Noise.unreported_iff Noise.Does.loud_right
+#audit Noise.Example.right_promised Noise.Example.wrong_broken Noise.Example.circuit_right Noise.Example.lossy_promised Noise.Example.lossy_broken
 end LogicalQ

@@ -13,7 +13,18 @@ from typing import Any, NamedTuple
 from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.shown import listed, many
 from ._noise_rules import CASES, Rules, every_word, exact, names_of, number, words
-from ._noise_syntax import Channel, Happens, Ideal, NoiseDef, Rule, others, paulis
+from ._noise_syntax import (
+    BOUNDS,
+    Channel,
+    Choice,
+    Happens,
+    Ideal,
+    NoiseDef,
+    Rule,
+    others,
+    paulis,
+    report_of,
+)
 from ._walk import KINDS, MEASURE, MEASURE_RESET, PARITY, RESET
 
 MOST = {"depolarize": Fraction(3, 4), "depolarize₂": Fraction(15, 16)}
@@ -36,6 +47,7 @@ class Chance(NamedTuple):
         total: The sum of all numbers, also of an outcome in which nothing happens.
         most: The largest that Stim allows.
         rates: The numbers of its outcomes.
+        loud: The part of `some` that has a report.
     """
 
     each: bool
@@ -43,10 +55,12 @@ class Chance(NamedTuple):
     total: Expression
     most: Fraction
     rates: tuple[Expression, ...]
+    loud: Expression = Number(0)
 
 
 def chance(channel: Happens, qubits: tuple[str, ...], size: int) -> Chance:
     """The numbers of a channel at a place with so many qubits."""
+    channel = report_of(channel) or channel
     if isinstance(channel, Channel):
         some = channel.rate
         if channel.kind == "uniform":  # one of the outcomes is that nothing happens
@@ -64,8 +78,10 @@ def chance(channel: Happens, qubits: tuple[str, ...], size: int) -> Chance:
         count = len(others(channel, names))
         left = [_times(count, channel.others)] if count else []
     given = (channel.others,) if channel.others and left else ()
-    some, total = _sum([*parts, *left]), _sum([*rates, *left])
-    return Chance(names == ("",), some, total, Fraction(1), rates + given)
+    own = (channel.erased,) if channel.erased else ()
+    some, total = _sum([*own, *parts, *left]), _sum([*own, *rates, *left])
+    loud, each = channel.erased or Number(0), names == ("",) and not own
+    return Chance(each, some, total, Fraction(1), own + rates + given, loud)
 
 
 def _times(count: int, rate: Expression) -> Expression:
@@ -266,7 +282,7 @@ def _operations(model: NoiseDef, many_: int) -> Iterator[Row]:
                     if rule is None:
                         continue
                     counts = _half(rule, name, half)
-                    if all(_possible(c, least_) for c in counts):
+                    if all(_possible(c, rule.where.qubits, least_) for c in counts):
                         shown = half if counts != rule.channels else ""
                         yield Row(((rule, counts),), size, least_, shown, "", name, half)
 
@@ -334,9 +350,11 @@ def _resting(model: NoiseDef) -> Iterator[Row]:
             yield Row(((rule, rule.channels),), during=loud[0], waits=True, gate=gate)
 
 
-def _possible(channel: Happens, size: int) -> bool:
+def _possible(channel: Happens, qubits: tuple[str, ...], size: int) -> bool:
     """Whether a channel can be there. If not, a circuit with such an operation is refused."""
-    kind = channel.kind if isinstance(channel, Channel) else ""
+    if isinstance(channel, Choice):  # one report for all qubits, so the other errors need names
+        return not channel.erased or size == 1 or names_of(channel, qubits) != ("",)
+    kind = channel.kind
     return size == 2 if kind == "depolarize₂" else kind != "uniform" or size in (1, 2)
 
 
@@ -364,7 +382,7 @@ class Mistake(NamedTuple):
         entries: The same, with one entry for each table: it has this number everywhere.
         circuit: A circuit.
         resting: Its qubits that have noise while they rest.
-        chance: The probability that something happens at its place, or -1 if a number is no probability.
+        chance: The probability that the promise is about, at its place, or -1 if a number is no probability.
         found: What is wrong, its value, and what it should be at most: the promise, or a number that is no probability.
         roots: The values of all roots that are fractions.
     """
@@ -394,7 +412,7 @@ class _Every:
 def is_range(of: Expression | Ideal) -> bool:
     """Whether a promise says for which values the others are."""
     left = of.parts[0] if isinstance(of, Binary) else None
-    return left is not None and not (isinstance(left, Name) and left.text in ("each", "total"))
+    return left is not None and not (isinstance(left, Name) and left.text in BOUNDS)
 
 
 def ranges(model: NoiseDef) -> list[Binary]:
@@ -452,13 +470,15 @@ def mistake(model: NoiseDef) -> Mistake | None:
             size = Fraction(len(look.example.qubits))
             text, wrong, some = f"{given}{look.wrong}{_hint(model)}", look.found, Fraction(-1)
             if not wrong:
-                text, wrong, some = "", _against(model, look, {**values, "w": size}), look.some
+                text, wrong = "", _against(model, look, {**values, "w": size})
                 if wrong and (promise := wrong[0]):
-                    should = "it should be 0"
-                    if promise.startswith("each"):
-                        should = f"{promise.removeprefix('each ≤ ')} is {_short(wrong[2])}"
+                    some, should = wrong[1], "it should be 0"
+                    kind, _, bound = promise.partition(" ≤ ")
+                    if kind in BOUNDS:
+                        should = f"{bound} is {_short(wrong[2])}"
+                    silent = " without a report" * (kind == "unreported")
                     text = (
-                        f"{promise} is wrong: {given}something happens with probability {_short(some)} "
+                        f"{promise} is wrong: {given}something happens{silent} with probability {_short(some)} "
                         f"at {look.example.where}, and {should}"
                     )
             if wrong:
@@ -482,7 +502,7 @@ def _roots(model: NoiseDef, scope: Mapping[str, Any]) -> Iterator[Fraction]:
         every += [rule.where.condition] if rule.where.condition else []
         for c in rule.channels:
             every += [c.rate] if isinstance(c, Channel) else [rate for _, rate in c.parts]
-            every += [c.others] if not isinstance(c, Channel) and c.others else []
+            every += [of for of in (c.others, c.erased) if of] if isinstance(c, Choice) else []
     scope = {**dict.fromkeys((q for r in model.rules for q in r.where.qubits), 0), **scope}
     found = set[Fraction]()
     for of in (part for whole in every for part in nodes(whole)):
@@ -497,10 +517,14 @@ def _roots(model: NoiseDef, scope: Mapping[str, Any]) -> Iterator[Fraction]:
 
 
 class _Look(NamedTuple):
-    """A place with numbers: the probability that something happens there, or a number that is no probability."""
+    """A place with numbers: the probability that something happens there, or a number that is no probability.
+
+    `silent` is the probability that something happens there and has no report.
+    """
 
     example: Example
     some: Fraction = Fraction(0)
+    silent: Fraction = Fraction(0)
     found: tuple[str, Fraction, Fraction] | None = None
     wrong: str = ""
 
@@ -510,7 +534,7 @@ def _look(rules: Rules, row: Row, first: list[int]) -> _Look | None:
     example = next((e for e in map(row.example, first) if row.fits(rules, e)), None)
     if example is None:
         return None
-    left = Fraction(1)
+    left = calm = Fraction(1)  # the probabilities that nothing happens, and that there is no report
     for rule, c in row.chances:
         scope = {**rules.scope, **dict(zip(rule.where.qubits, example.qubits))}
         for rate in c.rates:
@@ -522,24 +546,27 @@ def _look(rules: Rules, row: Row, first: list[int]) -> _Look | None:
         if total > c.most + NEARLY:
             wrong = f"the probabilities in '{rule}' have the sum {_short(total)}"
             return _Look(example, found=(str(c.total), total, c.most), wrong=wrong)
-        left *= (1 - exact(number(c.some, scope))) ** (len(example.qubits) if c.each else 1)
-    return _Look(example, 1 - left)
+        times = len(example.qubits) if c.each else 1
+        left *= (1 - exact(number(c.some, scope))) ** times
+        calm *= (1 - exact(number(c.loud, scope))) ** times
+    return _Look(example, 1 - left, calm - left)
 
 
 def _against(
     model: NoiseDef, look: _Look, scope: Mapping[str, Any]
 ) -> tuple[str, Fraction, Fraction] | None:
-    """A promise that is wrong here, the probability that something happens, and what it should be at most."""
+    """A promise that is wrong here, the probability that it is about, and what it should be at most."""
     for promise in model.promises:
-        of, most = promise.of, None
+        of, most, some = promise.of, None, look.some
         if promise.assumed:
             continue
         if isinstance(of, Ideal) and not any(scope[name] for name in of.zero):
             most = Fraction(0)
-        elif isinstance(of, Binary) and str(of.parts[0]) == "each":
+        elif isinstance(of, Binary) and (name := str(of.parts[0])) in ("each", "unreported"):
             most = exact(number(of.parts[1], scope))
-        if most is not None and look.some > most + NEARLY:
-            return str(promise), look.some, most
+            some = look.some if name == "each" else look.silent
+        if most is not None and some > most + NEARLY:
+            return str(promise), some, most
     return None
 
 

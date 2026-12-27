@@ -48,6 +48,11 @@ NOISES = {
           idle during measure, reset ↦ depolarize(3/4·(1 − exp(−600/T))) ;
           idle(q) if q ≠ 3 ∧ (q ∈ quiet ∨ p ≥ 0.001) ↦ depolarize(p^2) ; idle ↦ depolarize[idle in_quiet_steps](0.0001)
         """.replace("(p T : ℝ)", "(p T : ℝ, quiet : Set 𝒬)"),
+    "Lossy": """
+        noise Lossy (p R : ℝ)
+          ⊨ p ≤ 1/2, R ≤ 1, independent, local, each ≤ p, unreported ≤ (1 − R)·p, Pauli, ideal if p = 0 ≔
+          gate₂(a, b) ↦ {erased : R·p, Z(a)·Z(b) : (1 − R)·p/2, others : (1 − R)·p/28} after ;
+          gate₁ ↦ {erased : R·p, others : (1 − R)·p/3} after ; reset, measure, joint ↦ nothing ; idle ↦ erase(p/10)""",
     "Crosstalk": """
         noise Crosstalk (p : ℝ) (near : Set (𝒬 × 𝒬)) (twin : 𝒬 → 𝒬) ⊨ assume total ≤ 100·p, local ≔
           gate₂ ↦ depolarize₂(p) after ; gate₁, reset, measure ↦ nothing ;

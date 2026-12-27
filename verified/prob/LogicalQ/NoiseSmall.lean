@@ -246,17 +246,19 @@ theorem promised_iff : M.Promised ↔ ¬∃ V resting c, M.Shows V resting c := 
 
 /-- What is wrong at one place. -/
 def Bad (M : Model) (V : Values) (w : ℕ) (cs : List Choice) : Prop := (¬∀ c ∈ cs, c.Valid) ∨
-  (∃ e, .each e ∈ M.promises ∧ e.at (V.let_ "w" w) < any cs) ∨ ∃ zero, .ideal zero ∈ M.promises ∧ (∀ x ∈ zero, V.number x = 0) ∧ any cs ≠ 0
+  (∃ e, .each e ∈ M.promises ∧ e.at (V.let_ "w" w) < any cs) ∨ (∃ zero, .ideal zero ∈ M.promises ∧ (∀ x ∈ zero, V.number x = 0) ∧ any cs ≠ 0) ∨
+  ∃ e, .unreported e ∈ M.promises ∧ e.at (V.let_ "w" w) < silent cs
 
 theorem bad_shows {resting : List ℕ} {c : List Line} (hV : M.InRange V) (hA : M.Accepts V (sites resting c)) {s : Site} (hs : s ∈ sites resting c)
     (h : M.Bad V s.qubits.length (M.choices V s)) : M.Shows V resting c := by
   refine ⟨hV, hA, fun ⟨hv, hp⟩ => ?_⟩
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hs
   have hv' : ∀ i : Fin (sites resting c).length, ∀ d ∈ M.choices V (sites resting c)[i], d.Valid := fun i => hv _ (List.getElem_mem i.2)
-  rcases h with h | ⟨e, he, h⟩ | ⟨zero, hz, h0, h⟩
+  rcases h with h | ⟨e, he, h⟩ | ⟨zero, hz, h0, h⟩ | ⟨e, he, h⟩
   · exact h (hv _ hs)
   · exact absurd ((each_iff hv' fun w => e.at (V.let_ "w" w)).1 (hp _ he) ⟨i, hi⟩) (not_le.2 h)
   · exact h ((ideal_iff hv').1 (hp _ hz h0) ⟨i, hi⟩)
+  · exact absurd ((unreported_iff hv' fun w => e.at (V.let_ "w" w)).1 (hp _ he) ⟨i, hi⟩) (not_le.2 h)
 
 theorem shows_bad {resting : List ℕ} {c : List Line} (ht : ∀ e, .total e ∉ M.promises) (h : M.Shows V resting c) :
     ∃ s ∈ sites resting c, M.Bad V s.qubits.length (M.choices V s) := by
@@ -282,11 +284,15 @@ theorem shows_bad {resting : List ℕ} {c : List Line} (ht : ∀ e, .total e ∉
     refine (each_iff hv' fun w => e.at (V.let_ "w" w)).2 fun i => ?_
     by_contra h1
     exact hn _ (List.getElem_mem i.2) (.inr (.inl ⟨e, hp, not_le.1 h1⟩))
+  | .unreported e =>
+    refine (unreported_iff hv' fun w => e.at (V.let_ "w" w)).2 fun i => ?_
+    by_contra h1
+    exact hn _ (List.getElem_mem i.2) (.inr (.inr (.inr ⟨e, hp, not_le.1 h1⟩)))
   | .ideal zero =>
     intro h0
     refine (ideal_iff hv').2 fun i => ?_
     by_contra h1
-    exact hn _ (List.getElem_mem i.2) (.inr (.inr ⟨zero, hp, h0, h1⟩))
+    exact hn _ (List.getElem_mem i.2) (.inr (.inr (.inl ⟨zero, hp, h0, h1⟩)))
 
 /-- **A false promise has a small example**: a circuit with at most three lines, in which at most one qubit has noise while it rests. -/
 theorem small (ht : ∀ e, .total e ∉ M.promises) (h : ¬M.Promised) :

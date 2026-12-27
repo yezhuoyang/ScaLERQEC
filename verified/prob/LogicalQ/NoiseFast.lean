@@ -106,6 +106,7 @@ def Source.found (w : ℕ) (l : List Found) : Source → Fault
   | .wrong i k p => ⟨[(Found.result l i k, p)], (1, 1)⟩
   | .pair gap qs i k p => ⟨(letters qs.length).map (fun e => (flipsFlat w (Found.at l gap) e qs, .div p (.num (2 * 4 ^ qs.length) 0))) ++
       (letters qs.length).map (fun e => (Found.result l i k ^^^ flipsFlat w (Found.at l gap) e qs, .div p (.num (2 * 4 ^ qs.length) 0))), (1, 1)⟩
+  | .erased .. => ⟨[], (1, 1)⟩
 
 /-- Compare row by row. -/
 def rowsAre (w n : ℕ) (l : List Found) : List Source → List Fault → Bool

@@ -409,6 +409,7 @@ def test_during_can_name_the_measurement_of_a_measure_reset():
 # One circuit
 
 VALUES = {
+    "R": 0.5,
     "p": 0.01,
     "q": 0.02,
     "η": 7,
