@@ -18,6 +18,7 @@ from ..language.source import LanguageError
 from . import _algebra as algebra
 from ._algebra import FALSE, Group, Word
 from ._code_proof import CodeProof, Theorem
+from ._matrices import Rows, Table, tables
 from ._meaning import WIDTH, pauli, span, whole
 from ._syntax import WIDE, Claims, CodeDef, Each, behind, operator
 
@@ -141,16 +142,49 @@ class Code(Numbered):
         if n < 1 or not 0 <= k <= n:
             raise LanguageError(f"{self.name} has the size ⟦{n}, {k}⟧", size.place)
         names = {**self.numbers, WIDTH: n}
-        rows = {"S": None, "X": self.claimed.x, "Z": self.claimed.z}
-        if isinstance(self.definition, CodeDef):
-            rows["S"] = self.definition.checks
+        rows = {"S": self._operators, "X": self.claimed.x, "Z": self.claimed.z}
         given = {b: None if r is None else list(_operators(r, names)) for b, r in rows.items()}
+        for letter, matrix in self.matrices.items():
+            if matrix.cols != n:
+                raise LanguageError(
+                    f"n is {n}, and the matrix for {letter} has {many(matrix.cols, 'column')}",
+                    size.place,
+                )
+            row = [Word(0, r, 0) if letter == "X" else Word(0, 0, r) for r in matrix.rows]
+            given["S"] = (given["S"] or []) + row
         if not isinstance(self.definition, CodeDef):
             built = _built(self.definition(**self.numbers), names, self.name)
             if given["X"] is not None and built["X"] is not None:
                 raise TypeError(f"{self.name} has X̄ and Z̄ twice: in the text, and in the function")
             given = {b: row if row is not None else built[b] for b, row in given.items()}
         return _sheet(n, k, given)
+
+    @cached_property
+    def tables(self) -> dict[str, Table]:
+        """The matrices of the text, by name, for the given numbers."""
+        where = self.definition.where if isinstance(self.definition, CodeDef) else ()
+        return tables(self.rows, where, self.number)
+
+    @property
+    def rows(self) -> tuple[Rows, ...]:
+        """``X: A`` and ``Z: B``, if the text has matrices."""
+        return self.definition.matrices if isinstance(self.definition, CodeDef) else ()
+
+    @property
+    def _operators(self) -> tuple[Each, ...] | None:
+        """The checks, if the text has operators."""
+        if not isinstance(self.definition, CodeDef) or self.rows:
+            return None
+        return tuple(c for c in self.definition.checks if isinstance(c, Each))
+
+    def number(self, e: Expression) -> int:
+        """The value of an expression, for the given numbers."""
+        return whole(e, self.numbers)
+
+    @property
+    def matrices(self) -> dict[str, Table]:
+        """The matrix whose rows are the X checks, and the one for Z, if the text has matrices."""
+        return {letter: self.tables[letter] for letter in "XZ" if letter in self.tables}
 
     @cached_property
     def claims(self) -> tuple[Claim, ...]:
@@ -207,6 +241,9 @@ class Code(Numbered):
             if isinstance(self.definition, CodeDef):
                 return Text(self.definition.body)
             return Text(textwrap.dedent(inspect.getsource(self.definition)))
+        if self.matrices:
+            assert isinstance(self.definition, CodeDef)
+            return Text(self.definition.body)
         return Text(family([self.sheet.text(p) for p in self.sheet.checks]))
 
     @cached_property
@@ -224,6 +261,9 @@ class Code(Numbered):
             )
         c = self.sheet
         out = [self.text, "", "This says", *(f"• {t}" for t in _says(c, self.claims)), ""]
+        if self.rows:
+            rows = listed([f"every row of {r.of} is a product of {r.letter}" for r in self.rows])
+            out[3:3] = [f"• the checks are given by matrices: {rows}"]
         if c.chosen and not c.wrong:
             out.append("X̄ and Z̄ are not in the text, so they were chosen here:")
             for bar, row in (("X̄", c.X), ("Z̄", c.Z)):

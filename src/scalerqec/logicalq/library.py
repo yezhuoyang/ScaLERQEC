@@ -6,6 +6,9 @@ the operators of the text below, one by one, with those of the family in the pro
 
 from __future__ import annotations
 
+from typing import Any
+
+from . import _product as hypergraph
 from ._code import Code
 from ._code_proof import Theorem
 from ._syntax import CodeDef, parse
@@ -36,6 +39,38 @@ code XZZX (d : ℕ)
    Z[d·(r − 1)]·X[d·r] | r ∈ {1..d − 1} with r % 2 = 1,
    X[d·r − 1]·Z[d·r + d − 1] | r ∈ {1..d − 1} with (r + d) % 2 = 1⟩
 
+-- The toric code on a rows and b columns, with qubits on two kinds of edges: b·i + j and a·b + b·i + j. It is toric_code(a, b) of
+-- scalerqec.codes. The last X check and the last Z check are products of the others.
+
+code ToricRectangle (a b : ℕ)
+  ⊨ ⟦2·a·b, 2, min(a, b)⟧,
+    X̄ = ⟨∏ j ∈ {0..b − 1}, X[j], ∏ i ∈ {0..a − 1}, X[a·b + b·i]⟩,
+    Z̄ = ⟨∏ i ∈ {0..a − 1}, Z[b·i], ∏ j ∈ {0..b − 1}, Z[a·b + j]⟩,
+    weight ≤ 4, CSS ≔
+  ⟨X[b·i + j]·X[b·((i + 1) % a) + j]·X[a·b + b·i + j]·X[a·b + b·i + (j + b − 1) % b] | i ∈ {0..a − 1}, j ∈ {0..b − 1},
+   Z[b·i + j]·Z[b·i + (j + 1) % b]·Z[a·b + b·i + j]·Z[a·b + b·((i + a − 1) % a) + j] | i ∈ {0..a − 1}, j ∈ {0..b − 1}⟩
+
+code Toric (d : ℕ)
+  ⊨ ⟦2·d², 2, d⟧,
+    X̄ = ⟨∏ j ∈ {0..d − 1}, X[j], ∏ i ∈ {0..d − 1}, X[d² + d·i]⟩,
+    Z̄ = ⟨∏ i ∈ {0..d − 1}, Z[d·i], ∏ j ∈ {0..d − 1}, Z[d² + j]⟩,
+    weight ≤ 4, CSS ≔
+  ⟨X[d·i + j]·X[d·((i + 1) % d) + j]·X[d² + d·i + j]·X[d² + d·i + (j + d − 1) % d] | i ∈ {0..d − 1}, j ∈ {0..d − 1},
+   Z[d·i + j]·Z[d·i + (j + 1) % d]·Z[d² + d·i + j]·Z[d² + d·((i + d − 1) % d) + j] | i ∈ {0..d − 1}, j ∈ {0..d − 1}⟩
+
+-- The surface code that is not rotated: a·b qubits b·i + j, and (a − 1)·(b − 1) qubits a·b + (b − 1)·i + j between them. It is
+-- planar_code(a, b) of scalerqec.codes.
+
+code PlanarRectangle (a b : ℕ)
+  ⊨ ⟦a·b + (a − 1)·(b − 1), 1, min(a, b)⟧, X̄ = ∏ j ∈ {0..b − 1}, X[j], Z̄ = ∏ i ∈ {0..a − 1}, Z[b·i], weight ≤ 4, CSS ≔
+  ⟨X[b·i + j]·X[b·i + j + b]·(∏ c ∈ {j − 1..j} with 0 ≤ c ≤ b − 2, X[a·b + (b − 1)·i + c]) | i ∈ {0..a − 2}, j ∈ {0..b − 1},
+   Z[b·i + j]·Z[b·i + j + 1]·(∏ r ∈ {i − 1..i} with 0 ≤ r ≤ a − 2, Z[a·b + (b − 1)·r + j]) | i ∈ {0..a − 1}, j ∈ {0..b − 2}⟩
+
+code Planar (d : ℕ)
+  ⊨ ⟦d² + (d − 1)², 1, d⟧, X̄ = ∏ j ∈ {0..d − 1}, X[j], Z̄ = ∏ i ∈ {0..d − 1}, Z[d·i], weight ≤ 4, CSS ≔
+  ⟨X[d·i + j]·X[d·i + j + d]·(∏ c ∈ {j − 1..j} with 0 ≤ c ≤ d − 2, X[d² + (d − 1)·i + c]) | i ∈ {0..d − 2}, j ∈ {0..d − 1},
+   Z[d·i + j]·Z[d·i + j + 1]·(∏ r ∈ {i − 1..i} with 0 ≤ r ≤ d − 2, Z[d² + (d − 1)·r + j]) | i ∈ {0..d − 1}, j ∈ {0..d − 2}⟩
+
 code Iceberg (m : ℕ)
   ⊨ ⟦2·m + 2, 2·m, 2⟧,
     X̄ = ⟨X[0]·X[j + 1] | j ∈ {0..2·m − 1}⟩,
@@ -44,11 +79,23 @@ code Iceberg (m : ℕ)
   ⟨∏ i ∈ {0..2·m + 1}, X[i], ∏ i ∈ {0..2·m + 1}, Z[i]⟩
 """
 
+
+def _product(family: str, part: str = "") -> Theorem:
+    """A family whose proof uses the theorem about hypergraph products."""
+    name = f"{family}.{part}_" if part else f"{family}."
+    more = {"weight ≤ 4": f"{name}weight", "CSS": f"{name}css"}
+    return Theorem(f"{family}.{part or 'code'}", f"{name}valid", 1, more)
+
+
 _THEOREMS = {
     "Surface": Theorem(
         "Surface.code", "Surface.valid", 1, {"weight ≤ 4": "Surface.weight", "CSS": "Surface.css"}
     ),
     "XZZX": Theorem("Surface.xzzx", "Surface.xzzx_valid", 1, {"weight ≤ 4": "Surface.xzzx_weight"}),
+    "ToricRectangle": _product("Toric", "rectangle"),
+    "Toric": _product("Toric"),
+    "PlanarRectangle": _product("Planar", "rectangle"),
+    "Planar": _product("Planar"),
     "Iceberg": Theorem("Iceberg.code", "Iceberg.valid", 1, {"CSS": "Iceberg.css"}),
 }
 LIBRARY = {
@@ -56,5 +103,36 @@ LIBRARY = {
 }
 
 Surface, XZZX, Iceberg = (LIBRARY[name] for name in ("Surface", "XZZX", "Iceberg"))
+Toric, ToricRectangle = LIBRARY["Toric"], LIBRARY["ToricRectangle"]
+Planar, PlanarRectangle = LIBRARY["Planar"], LIBRARY["PlanarRectangle"]
 
-__all__ = ["XZZX", "Iceberg", "Surface"]
+
+def product(h1: Any, h2: Any, name: str = "Product") -> Code:
+    """The hypergraph product of two check matrices, as a code with a proof.
+
+    .. code-block:: python
+
+        ring = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]
+        product(ring, ring)  # a toric code: ⟦18, 2, 3⟧
+
+    It is ``scalerqec.codes.hypergraph_product(h1, h2)`` with a specification: n, k, the weight of the checks, and
+    the distance if the classical codes have at most 2^12 words. The text has the two matrices, so it can be copied and
+    changed.
+
+    Args:
+        h1, h2: Matrices of 0 and 1: lists of rows, or arrays of NumPy.
+        name: The name of the code.
+    """
+    return Code(hypergraph.product(h1, h2, name))
+
+
+__all__ = [
+    "XZZX",
+    "Iceberg",
+    "Planar",
+    "PlanarRectangle",
+    "Surface",
+    "Toric",
+    "ToricRectangle",
+    "product",
+]

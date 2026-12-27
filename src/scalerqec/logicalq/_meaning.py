@@ -373,6 +373,8 @@ def whole(e: Expression, names: Mapping[str, Value]) -> int:
         return value
     if isinstance(e, Unary) and e.sign == "−":
         return -whole(e.of, names)
+    if isinstance(e, Apply) and (least := {"min": min, "max": max}.get(str(e.head))):
+        return least(whole(a, names) for a in e.arguments)
     if isinstance(e, Binary) and e.sign in "+−·/%^":
         values = [whole(p, names) for p in e.parts]
         total = values[0]

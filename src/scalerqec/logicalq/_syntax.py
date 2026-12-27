@@ -20,7 +20,8 @@ A `Def` has parameters, results, flows (the specification) and a body, which is 
 follow from the text alone; `scalerqec.logicalq._meaning` knows it. ``str`` prints every part, and the
 printed text gives the same tree again.
 
-A `CodeDef` has parameters, `Claims` (the specification) and the checks. The claims are ⟦n, k, d⟧, the logical
+A `CodeDef` has parameters, `Claims` (the specification) and the checks, which are operators or the rows of
+matrices (`scalerqec.logicalq._matrices`). The claims are ⟦n, k, d⟧, the logical
 operators X̄ and Z̄, and promises such as ``weight ≤ 4``. In a code, ``X[3]`` is X on the qubit 3, and ``XZZXI``
 has one letter for each qubit.
 """
@@ -43,6 +44,7 @@ from ..language.expressions import (
 )
 from ..language.shown import many
 from ..language.source import LanguageError, Node, Place
+from ._matrices import Beside, Bits, Kron, Matrix, One, Plus, Rows, Turned, Where
 
 WIDE = 100
 """A specification that is longer has a line for each of its parts."""
@@ -287,12 +289,21 @@ class Claims(Node):
 
 @dataclass(frozen=True)
 class CodeDef(Node):
-    """A stabilizer code."""
+    """A stabilizer code. Its checks are operators, or the rows of one matrix for X and of one for Z.
+
+    `where` has the names of matrices.
+    """
 
     name: str
     parameters: tuple[Typed, ...]
     claims: Claims
-    checks: tuple[Each, ...]
+    checks: tuple[Each, ...] | tuple[Rows, ...]
+    where: tuple[Where, ...] = ()
+
+    @property
+    def matrices(self) -> tuple[Rows, ...]:
+        """The checks, if they are given by matrices."""
+        return tuple(c for c in self.checks if isinstance(c, Rows))
 
     @property
     def specification(self) -> str:
@@ -300,8 +311,11 @@ class CodeDef(Node):
 
     @property
     def body(self) -> str:
-        between = ",\n " if any(e.over for e in self.checks) else ", "
-        return f"⟨{between.join(map(str, self.checks))}⟩"
+        between = ",\n " if any(isinstance(e, Each) and e.over for e in self.checks) else ", "
+        text = f"⟨{between.join(map(str, self.checks))}⟩"
+        if self.where:
+            text += f"\nwhere {f',{chr(10)}      '.join(map(str, self.where))}"
+        return text
 
     def __str__(self) -> str:
         return f"code {self.specification} ≔\n{_indented(self.body)}"
@@ -377,10 +391,12 @@ class _Reader(Expressions):
         self.need("⊨", "and ⟦n, k, d⟧")
         claimed = self.claims()
         self.need("≔", "and the checks, or ',' and the next promise")
-        checks = self.family()
+        rows = self.all[self.at + 2].text == ":" if self.now.text == "⟨" else False
+        checks = self.rows() if rows else self.family()
+        where = self.many(self.where) if self.take("where") else ()
         if self.now.text not in ("def", "code", ""):
             raise self.expected("the end of the code")
-        return CodeDef(name, parameters, claimed, checks, place=place)
+        return CodeDef(name, parameters, claimed, checks, where, place=place)
 
     def claims(self) -> Claims:
         """``⟦n, k, d⟧, X̄ = P, Z̄ = Q, weight ≤ 4``."""
@@ -447,6 +463,79 @@ class _Reader(Expressions):
         found = () if self.now.text == "⟩" else self.many(self.each)
         self.need("⟩", "after the operators")
         return found
+
+    # Matrices
+
+    def rows(self) -> tuple[Rows, ...]:
+        """``⟨X: A, Z: B⟩``. One of them can be missing."""
+        self.need("⟨", "")
+        found = self.many(self.letter)
+        if [r.letter for r in found] not in (["X"], ["Z"], ["X", "Z"]):
+            raise LanguageError(
+                "matrices are given as ⟨X: A, Z: B⟩, each one once", found[-1].place
+            )
+        self.need("⟩", "after the matrices")
+        return found
+
+    def letter(self) -> Rows:
+        place, letter = self.now.place, self.kind("word", "X: and a matrix, or Z: and a matrix")
+        self.need(":", "and a matrix. Matrices and operators cannot be mixed")
+        return Rows(letter, self.matrix(), place=place)
+
+    def where(self) -> Where:
+        """``h = [101, 011]``."""
+        place, name = self.now.place, self.kind("word", "the name of a matrix")
+        self.need("=", "and the matrix")
+        return Where(name, self.matrix(), place=place)
+
+    def matrix(self) -> Matrix:
+        """``A + B``, where A and B can be products ``A ⊗ B``."""
+        place = self.now.place
+        parts = self.nested(lambda: self.many(self.kron, "+"))
+        return Plus(parts, place=place) if len(parts) > 1 else parts[0]
+
+    def kron(self) -> Matrix:
+        place, parts = self.now.place, self.many(self.turned, "⊗")
+        return Kron(parts, place=place) if len(parts) > 1 else parts[0]
+
+    def turned(self) -> Matrix:
+        """A matrix, perhaps with ᵀ, which can be written ^T."""
+        place, found = self.now.place, self.one_matrix()
+        while self.now.text in ("ᵀ", "^"):
+            if self.take("^") and self.now.text != "T":
+                raise self.expected("T: A^T is the matrix turned around")
+            self.at += 1
+            found = Turned(found, place=place)
+        return found
+
+    def one_matrix(self) -> Matrix:
+        place = self.now.place
+        if self.take("("):
+            inside = self.matrix()
+            self.need(")", "that closes the parenthesis")
+            return inside
+        if self.take("["):
+            bits = self.now.kind == "number" and self.all[self.at + 1].text in (",", "]")
+            rows = self.many(self.bits) if bits else ()
+            parts = () if bits else self.many(self.matrix, "|")
+            self.need("]", "after the matrix")
+            return Bits(rows, place=place) if bits else Beside(parts, place=place)
+        if self.now.kind == "word":
+            return self.name()
+        if self.kind("number", "a matrix: a name, 1[n] or [101, 011]") != "1":
+            raise LanguageError("a matrix is a name, 1[n] or [101, 011]", place)
+        if self.now.kind == "subscript":
+            return One(self.lowered(), place=place)
+        self.need("[", "and the number of its rows: 1[n]")
+        size = self.expression()
+        self.need("]", "after the number of rows")
+        return One(size, place=place)
+
+    def bits(self) -> str:
+        place, row = self.now.place, self.kind("number", "a row, such as 1010")
+        if set(row) - {"0", "1"}:
+            raise LanguageError(f"{row} is not a row of 0 and 1", place)
+        return row
 
     def each(self) -> Each:
         place, of = self.now.place, self.expression()

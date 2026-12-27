@@ -14,7 +14,11 @@ from scalerqec.logicalq import (
     XZZX,
     Code,
     Iceberg,
+    Planar,
+    PlanarRectangle,
     Surface,
+    Toric,
+    ToricRectangle,
     Unproved,
     _algebra,
     _code,
@@ -469,16 +473,60 @@ def test_the_library():
         assert lightest(Iceberg(m).sheet) == 2
 
 
+def _rows(letter, matrix):
+    """The rows of a check matrix as operators."""
+    rows = [sum(1 << q for q in np.flatnonzero(row).tolist()) for row in matrix]
+    return tuple(Word(0, r, 0) if letter == "X" else Word(0, 0, r) for r in rows)
+
+
 def test_surface_is_the_code_of_the_circuits():
     """Surface(d) has the checks of `codes.surface_code(d)`, in the same order, and the same logical operators."""
     for d in range(2, 9):
         written, old = Surface(d).sheet, codes.surface_code(d)
-        rows = [("X", r) for r in old.hx] + [("Z", r) for r in old.hz]
-        rows += [("X", old.logicals[0][0]), ("Z", old.logicals[1][0])]
-        found = [(kind, sum(1 << q for q in np.flatnonzero(row).tolist())) for kind, row in rows]
-        assert [
-            ("X", p.x) if p.x else ("Z", p.z) for p in (*written.S, *written.X, *written.Z)
-        ] == found
+        assert written.checks == _rows("X", old.hx) + _rows("Z", old.hz)
+        assert (*written.X, *written.Z) == (
+            *_rows("X", old.logicals[0]),
+            *_rows("Z", old.logicals[1]),
+        )
+
+
+@pytest.mark.parametrize(
+    "family, own, old, k",
+    [
+        (ToricRectangle, Toric, codes.toric_code, 2),
+        (PlanarRectangle, Planar, codes.planar_code, 1),
+    ],
+)
+def test_toric_and_planar_codes(family, own, old, k):
+    """They have the checks of the old functions, in the same order, and the distance that they promise."""
+    for a, b in itertools.product(range(1, 6), range(1, 6)):
+        c, sheet = family(a, b), family(a, b).sheet
+        assert not (sheet.wrong or sheet.chosen or c.proof.gap) and sheet.k == k
+        if min(a, b) > 1:  # the old functions have no smaller ones
+            matrices = old(a, b)
+            assert sheet.checks == _rows("X", matrices.hx) + _rows("Z", matrices.hz)
+        if a * b <= 12:
+            assert lightest(sheet) == min(a, b)
+        assert max(map(_algebra.weight, sheet.checks), default=0) <= 4
+        if a == b:
+            assert own(a).sheet == sheet
+    # the last X check and the last Z check of a torus are products of the others
+    assert Toric(3).sheet.others == (8, 17) and not Planar(3).sheet.others
+
+
+def test_theorems_about_several_numbers():
+    lean = ToricRectangle.proof.lean
+    assert (
+        "theorem lower (a b : ℕ) (h : 0 < a) (h' : 0 < b) : (Toric.rectangle a b).AtLeast" in lean
+    )
+    assert "(Toric.rectangle_valid a b h h').lower" in lean
+    assert "sheet.code = Planar.rectangle 4 3 := by" in PlanarRectangle(4, 3).proof.lean
+    assert "sheet.code = Planar.rectangle 4 3 := by" in PlanarRectangle(b=3, a=4).proof.lean
+    assert (
+        "(Planar.rectangle_valid 4 3 (by decide) (by decide)).upper"
+        in PlanarRectangle(4, 3).proof.lean
+    )
+    assert "a and b ≥ 1" in ToricRectangle.proof._numbers
 
 
 def _exchanged(p, qubits):

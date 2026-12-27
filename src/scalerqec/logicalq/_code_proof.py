@@ -15,13 +15,16 @@ from ..language.reader import SUPERSCRIPTS
 from ..language.shown import Text, listed, many
 from . import _algebra as algebra
 from . import _distance as distance
+from . import _matrices as matrices
+from . import _product as product
 from ._algebra import Word
 from ._lean import Proved
 from ._proof import word
-from ._syntax import WIDE
+from ._syntax import WIDE, CodeDef
 
 if TYPE_CHECKING:
     from ._code import Claim, Code, Sheet
+    from ._matrices import Table
 
 MEANS = {
     "distance≥": ("lower", "AtLeast"),
@@ -40,13 +43,13 @@ FEW = 4
 
 @dataclass(frozen=True)
 class Theorem:
-    """Theorems of ``LogicalQ/library``: a family of codes with one number.
+    """Theorems of ``LogicalQ/library``: a family of codes with one number, or with several.
 
     Attributes:
         family: The family in Lean.
         name: The theorem for ⟦n, k, d⟧ with X̄ and Z̄.
-        first: It holds for this number and all larger ones.
-        more: Theorems for other promises.
+        first: It holds if every number is at least this one: 0 or 1.
+        more: Theorems for other promises, which hold for all numbers.
     """
 
     family: str
@@ -57,6 +60,10 @@ class Theorem:
     @property
     def module(self) -> str:
         return f"LogicalQ.library.{self.family.split('.')[0]}"
+
+    def reasons(self, names: Sequence[str]) -> list[str]:
+        """The names of the reasons why the numbers are large enough, in the theorem for all of them."""
+        return ["h" + "'" * i for i in range(len(names))] if self.first else []
 
 
 @dataclass(frozen=True)
@@ -106,15 +113,36 @@ class CodeProof(Proved):
         return (max if sign == "≥" else min)(own, default=0)
 
     @cached_property
-    def evidence(self) -> distance.Evidence | Word | None:
+    def factors(self) -> tuple[matrices.Matrix, matrices.Matrix] | None:
+        """A and B, if the text says that the code is their hypergraph product."""
+        return matrices.factors(self.of.rows)
+
+    @cached_property
+    def _pair(self) -> tuple[Table, Table] | None:
+        """The values of A and B."""
+        if not self.factors:
+            return None
+        a, b = (matrices.value(e, self.of.tables, self.of.number) for e in self.factors)
+        return a, b
+
+    @cached_property
+    def evidence(self) -> distance.Evidence | product.Product | Word | None:
         """Why the distance is large enough, or an error that shows that it is not. None if nothing was found."""
-        c = self.of.sheet
-        return distance.evidence(c.n, self._distance("≥"), c.S, c.X, c.Z)
+        c, d = self.of.sheet, self._distance("≥")
+        if self.factors and self._pair:
+            a, b = self.factors
+            names = (str(a), str(b)), (self._matrix(a), self._matrix(b))
+            if found := product.certificate(*self._pair, d, *names):
+                return found
+        return distance.evidence(c.n, d, c.S, c.X, c.Z)
 
     @cached_property
     def lightest(self) -> Word | None:
         """An error that no check sees and that changes a logical qubit, on as few qubits as the text says."""
         c, d = self.of.sheet, self._distance("≤")
+        for e in product.operators(*self._pair) if self._pair else ():
+            if algebra.weight(e) <= d and not all(e.commutes(p) for p in (*c.X, *c.Z)):
+                return e
         return distance.light(c.n, d, c.S, c.X, c.Z) if d else None
 
     # What is wrong
@@ -220,6 +248,18 @@ class CodeProof(Proved):
 
     def _one(self) -> Iterator[Step]:
         """The lines for a code with given numbers."""
+        if self.of.rows:
+            free = ", ".join(
+                str(i in self.of.sheet.free).lower() for i in range(len(self.of.sheet.checks))
+            )
+            term = f"sheet.C_rows rowsX rowsZ [{free}] {KERNEL}"
+            yield Step(
+                "the checks are the rows of the matrices",
+                "C-rows",
+                "rows",
+                "Rows rowsX rowsZ",
+                term,
+            )
         yield from map(self._shorter, _size(self.of.sheet))
         for claim in self.of.claims:
             if not claim.assumed:
@@ -233,6 +273,9 @@ class CodeProof(Proved):
             return replace(step, term=f"{step.term} {KERNEL}")
         if claim.what != "distance" or self.of.theorem:
             return step
+        if claim.sign == "≥" and isinstance(self.evidence, product.Product):
+            why, term = str(self.evidence), self.evidence.term(KERNEL)
+            return replace(step, rules=self.evidence.rule, term=term, why=(why,))
         if claim.sign == "≥":
             assert isinstance(self.evidence, distance.Evidence)
             given, term = self.evidence.lean()
@@ -267,19 +310,19 @@ class CodeProof(Proved):
             and step.says not in theorem.more
         ):
             return step
-        (number,) = self.of.numbers.values()
-        term, name = f"{theorem.name} {number}{' (by decide)' * (theorem.first > 0)}", theorem.name
+        numbers, name = self._given, theorem.name
+        term = " ".join([name, *numbers, *["(by decide)"] * (theorem.first and len(numbers))])
         term = f"({term}).{step.name}"
         if step.says in theorem.more:
             name = theorem.more[step.says]
-            term = f"{name} {number}"
+            term = " ".join([name, *numbers])
         return replace(step, rules=f"C-library ({name})", term=f"same ▸ {term}", why=(), given=())
 
     def _every(self) -> Iterator[Step]:
         """The lines for a family of the library, for every number."""
-        theorem, (name,) = self.of.theorem, self.of.missing
+        theorem, names = self.of.theorem, self.of.missing
         assert theorem
-        has = f"{theorem.name} {name}{' h' * (theorem.first > 0)}"
+        has = " ".join([theorem.name, *names, *theorem.reasons(names)])
         parts = [("⟦n, k⟧: the checks commute", "commute", "Commute")]
         parts += [("⟦n, k⟧: n − k checks are independent", "count", "Count")]
         parts += [("X̄ and Z̄ are logical operators", "logical", "Logical")]
@@ -298,21 +341,27 @@ class CodeProof(Proved):
             part, means = MEANS[what + sign]
             proof = theorem.more[str(p.of)]
             means += f" {_in_lean(value)}" if value else ""
-            yield Step(str(p.of), f"C-library ({proof})", part, means, f"{proof} {name}")
+            yield Step(str(p.of), f"C-library ({proof})", part, means, " ".join([proof, *names]))
 
     # The text for Lean
+
+    @property
+    def _given(self) -> list[str]:
+        """The numbers of the family, in the order of its parameters."""
+        return [str(self.of.numbers[name]) for t in self.of.parameters for name in t.names]
 
     @cached_property
     def lean(self) -> Text:
         steps, theorem = self.steps, self.of.theorem
-        module = theorem.module if theorem else "LogicalQ.Certificate"
+        module = theorem.module if theorem else self._module
         out = [f"import {module}", "namespace LogicalQ.Checked", f"/-!\n{self.of.spec}\n-/", ""]
         about, given = "sheet.code", ""
         if self.of.missing:
             assert theorem
-            (name,) = self.of.missing
-            about = f"({theorem.family} {name})"
-            given = f" ({name} : ℕ)" + f" (h : 0 < {name})" * (theorem.first > 0)
+            names = self.of.missing
+            about = f"({' '.join([theorem.family, *names])})"
+            given = f" ({' '.join(names)} : ℕ)"
+            given += "".join(f" ({h} : 0 < {n})" for h, n in zip(theorem.reasons(names), names))
         else:
             c = self.of.sheet
             others = tuple(c.checks[i] for i in c.others)
@@ -322,23 +371,54 @@ class CodeProof(Proved):
                 f"def sheet : Sheet {c.n} {c.k} where",
                 *(f"  {key} := {_list(row, c.n)}" for key, row in rows.items()),
             ]
+            out += self._given_matrices()
             if theorem:
-                (number,) = self.of.numbers.values()
-                out.append(
-                    f"theorem same : sheet.code = {theorem.family} {number} := {KERNEL[1:-1]}"
-                )
+                family = " ".join([theorem.family, *self._given])
+                out.append(f"theorem same : sheet.code = {family} := {KERNEL[1:-1]}")
         for s in steps:
             out += [*s.given, f"/-- {s.says} -/"]
             out += [f"theorem {s.name}{given} : {about}.{s.means} :=", f"  {s.term}"]
         out += ["", *(f"#print axioms {s.name}" for s in steps), "end LogicalQ.Checked", ""]
         return Text("\n".join(out))
 
+    @property
+    def _module(self) -> str:
+        """The file with the rules, for a code that is not in the library."""
+        ends = {c.sign for c in self.of.claims if c.what == "distance" and not c.assumed}
+        if "≥" in ends and isinstance(self.evidence, product.Product):
+            return self.evidence.module
+        return "LogicalQ.Tables" if self.of.rows else "LogicalQ.Certificate"
+
+    def _matrix(self, e: matrices.Matrix) -> str:
+        """A matrix for Lean, as it stands in the text."""
+        return matrices.in_lean(e, self._size)
+
+    def _size(self, e: Expression) -> str:
+        """The size of a matrix for Lean, as it stands in the text."""
+        text = _in_lean(e)
+        for name in self.of.numbers:
+            text = re.sub(rf"\b{re.escape(name)}\b", matrices.own(name), text)
+        return text
+
+    def _given_matrices(self) -> Iterator[str]:
+        """The matrices of the text, for Lean."""
+        if not isinstance(definition := self.of.definition, CodeDef) or not self.of.rows:
+            return
+        for name, number in self.of.numbers.items():
+            yield f"def {matrices.own(name)} : ℕ := {number}"
+        for w in definition.where:
+            yield f"/-- {w} -/\ndef {matrices.own(w.name)} : Table := {self._matrix(w.of)}"
+        for letter in "XZ":
+            of = next((r.of for r in self.of.rows if r.letter == letter), None)
+            term = self._matrix(of) if of else f"⟨{self.of.sheet.n}, []⟩"
+            yield f"/-- {letter}: {of or 'no row'} -/\ndef rows{letter} : Table := {term}"
+
     # The text for people
 
     @property
     def _numbers(self) -> str:
         if self.of.missing and self.of.theorem:
-            return f" for every {self.of.missing[0]} ≥ {self.of.theorem.first}"
+            return f" for every {' and '.join(self.of.missing)} ≥ {self.of.theorem.first}"
         return ""
 
     @property
@@ -406,7 +486,8 @@ def _size(c: Sheet) -> Iterator[Step]:
 
 
 def _in_lean(e: Expression) -> str:
-    text = str(e).replace("·", " * ").replace("−", "-")
+    text = str(e).replace("·", " * ").replace("−", "-").replace(", ", " ")
+    text = re.sub(r"\b(min|max)\(", r"(\1 ", text)
     return "(" + re.sub("[⁰¹²³⁴-⁹]+", lambda m: f"^{m[0].translate(SUPERSCRIPTS)}", text) + ")"
 
 

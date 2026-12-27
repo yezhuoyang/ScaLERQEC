@@ -14,19 +14,25 @@ from scalerqec.logicalq import (
     Code,
     CodeProof,
     Iceberg,
+    Planar,
+    PlanarRectangle,
     Surface,
+    Toric,
+    ToricRectangle,
     _algebra,
     _code,
     _code_proof,
     _distance,
     _proof,
     code,
+    product,
     program,
 )
 from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
 from scalerqec.logicalq._lean import RULES
+from scalerqec.logicalq.library import LIBRARY
 
-from . import test_codes
+from . import test_codes, test_matrices
 from .examples import FAULT, RIGHT, TELEPORT, TRY
 from .reference import Random
 
@@ -51,6 +57,7 @@ def check(texts, folder, most=30):
 
 def checked(texts, folder):
     modules = ("Text", "Loop", "Block", "library.Surface", "library.Iceberg")
+    modules += ("library.Toric", "library.Planar", "library.Hypergraph")
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
         part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
@@ -147,7 +154,8 @@ def test_codes_and_programs_between_codes(folder):
 
 def test_the_library_is_what_lean_has_proved(folder):
     codes = [Surface(1), Surface(3), Surface(4), XZZX(2), XZZX(5), Iceberg(1), Iceberg(3)]
-    texts = {c.name: c.proof.lean for c in [Surface, XZZX, Iceberg, *codes]}
+    codes += [Toric(3), ToricRectangle(2, 3), Planar(3), PlanarRectangle(3, 4)]
+    texts = {c.name: c.proof.lean for c in [*LIBRARY.values(), *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
     for c in codes:
@@ -164,6 +172,33 @@ def test_the_library_is_what_lean_has_proved(folder):
     text = texts["nine copies"]
     copies = re.search(r"copies : .*? := \[\[(0x\w+), (0x\w+)", text)
     spoilt["a copy twice"] = text.replace(copies[2], copies[1], 1)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_codes_from_matrices(folder):
+    rng, texts, spoilt = np.random.default_rng(9), {}, {}
+    given = [(test_matrices.RING, test_matrices.HAMMING), (test_matrices.PATH, test_matrices.RING)]
+    given += [[test_matrices.random_matrix(rng, 4) for _ in "ab"] for _ in range(6)]
+    for i, (a, b) in enumerate(given):
+        texts[f"product {i}"] = product(a, b).proof.lean
+    signs = """code Signs (n : ℕ) ⊨ ⟦2·n, 0⟧ ≔ ⟨X: [a | b], Z: [bᵀ | (1[n] + b)ᵀ]⟩
+      where b = [01, 00] ⊗ 1[n/2], a = b + 1[n]ᵀ"""
+    texts["signs"] = code(signs)(4).proof.lean
+
+    def false(name, text, old, new):
+        assert re.search(old, text), (name, old)
+        spoilt[name] = re.sub(old, new, text, count=1)
+
+    text = texts["product 0"]
+    false("another matrix", text, r"\[0x3, 0x6, 0x5\]", "[0x3, 0x6, 0x6]")
+    false("a wider matrix", text, r"⟨3, \[0x3", "⟨4, [0x3")
+    false("not turned", text, r"\(Given.g.turned\)", "Given.g")
+    false("another check is left out", text, r"\[true, true", "[false, true")
+    false("a larger distance", text, "AtLeast 3 :=", "AtLeast 4 :=")
+    false("a word is missing", text, r"C_word \[\(0x\w+, \d+\)\]", "C_word []")
+    false("another word", text, r"C_word \[\(0x7", "C_word [(0x3")
+    false("another sum", text, r"(C_word \[\(0x7, \d+\)\]) \[0x\w+", r"\1 [0x4")
+    false("other matrices", text, r"\(A := Given.h\)", "(A := Given.g)")
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 

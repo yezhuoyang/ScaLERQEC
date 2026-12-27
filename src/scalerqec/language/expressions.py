@@ -278,6 +278,11 @@ class Expressions(Reader):
             left, before = both, sign
         return left
 
+    def lowered(self) -> Number:
+        """The number of a subscript."""
+        place = self.now.place
+        return Number(int(self.kind("subscript", "").translate(SUBSCRIPTS)), place=place)
+
     def part(self) -> Expression:
         """A number, a name, an application, or something in parentheses."""
         place = self.now.place
@@ -298,8 +303,7 @@ class Expressions(Reader):
         name = Name(self.all[self.at - 1].text, place=place)
         found: Name | Index = name
         if self.now.kind == "subscript":
-            digits = self.kind("subscript", "").translate(SUBSCRIPTS)
-            found = Index(name, Number(int(digits), place=place), place=place)
+            found = Index(name, self.lowered(), place=place)
         elif self.take("["):
             found = Index(name, self.expression(), place=place)
             self.need("]", "after the index")

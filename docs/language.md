@@ -204,7 +204,7 @@ print(Gross)
 
 Here a Python function gives the checks. They can also come as a dictionary, such as `{"S": ["XXXX", "ZZZZ"]}`.
 
-A code can depend on numbers. `Surface`, `XZZX` and `Iceberg` are in the library: their promises are proved for every size.
+A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size.
 
 ```python
 from scalerqec.logicalq import Surface
@@ -216,6 +216,34 @@ print(Surface(3).program)
 
 ```text
 ```
+
+### Checks that are the rows of a matrix
+
+The checks can be given by two matrices of bits, one for X and one for Z. Every row is one check: the product of X, or of Z, on the qubits where the row has a 1. `product` writes such a text for two matrices of yours. Here one is the check matrix of the Hamming code, and one compares the neighbors on a ring of three bits:
+
+```python
+from scalerqec.logicalq import product
+
+hamming = [[1, 0, 1, 0, 1, 0, 1], [0, 1, 1, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1, 1]]
+ring = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]
+mine = product(ring, hamming, "Mine")
+print(mine.definition)
+print(mine.proof)
+```
+
+```text
+```
+
+| In a matrix | Meaning |
+|---|---|
+| `[1010, 0110]` | two rows, with four columns |
+| `1[n]` | n rows and n columns, with a 1 in the diagonal |
+| `Aᵀ`, or `A^T` | rows and columns exchanged |
+| `A ⊗ B` | the matrix B in the place of every 1 of A |
+| `A + B` | the sum modulo 2 |
+| `[A \| B]` | B at the right side of A |
+
+This code is a hypergraph product, and for these there is a theorem in the library, for all pairs of matrices: the distance is at least that of the four classical codes with the check matrices h, g, hᵀ and gᵀ. A classical code of this size has few words, so the proof counts all of them. The formula for the checks is part of what is proved: Lean gets the matrices as they stand in the text, computes the rows itself, and compares them with the checks that programs use.
 
 ## Programs between codes
 
@@ -343,7 +371,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 
 To be trusted, because it is only tested:
 
-- **Python reads the text.** It translates program, specification and checks to the commands and operators in the text for Lean, and prints them.
+- **Python reads the text.** It translates program, specification and checks to the commands and operators in the text for Lean, and prints them. Matrices are not computed by Python: they stand in the text for Lean as in yours. What each sign means there is written in [`Tables.lean`](../verified/prob/LogicalQ/Tables.lean), one page that people have to read.
 - **A family for every size.** The library has a family in Lean, and its text in LogicalQ. For each size that is used, Lean compares the operators of the two. For all sizes at once, nobody compares them.
 - **The text of a circuit.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line. What a line such as `x = MPP X0*Z1` means stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read.
   Which qubits and bits of the circuit are the results of the program (`compile().qubits` and `.bits`) comes from Python. The tests run circuits with Stim on random states, and compare every flow.
@@ -354,5 +382,5 @@ To be trusted, because it is only tested:
 
 **With Lean.** If you run ScaLERQEC from a checkout, and have called `lake build LogicalQ` in `verified/prob`, Lean checks every new proof on your computer: about 20 seconds each, and once for every text. The status begins with ✓. `proof.check()` asks Lean again, and believes no record.
 
-**Without Lean.** The package has records for the programs on this page and in the [tutorial](../tutorials/basics/15_programs_with_proofs.ipynb), for Surface(d) and XZZX(d) up to d = 9, and for Iceberg(m) up to m = 5. Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.
+**Without Lean.** The package has records for the programs on this page and in the [tutorial](../tutorials/basics/15_programs_with_proofs.ipynb), for Surface(d) and XZZX(d) up to d = 9, for Toric(d) and Planar(d) up to d = 7, and for Iceberg(m) up to m = 5. Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.
 For all other texts the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`.

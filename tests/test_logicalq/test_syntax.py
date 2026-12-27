@@ -13,6 +13,12 @@ from .examples import RIGHT, WRONG
 from .reference import Random
 
 TEXTS = {**RIGHT, **{k: t for k, (t, _) in WRONG.items()}, "library": library.TEXT}
+MATRICES = {
+    "product": "code A ⊨ ⟦13, 1, 3⟧ ≔ ⟨X: [h ⊗ 1[3] | 1₂ ⊗ hᵀ], Z: [1[3] ⊗ h | h^T ⊗ 1[2]]⟩ where h = [110, 011]",
+    "names": "code A (n : ℕ) ⊨ ⟦n, 1⟧ ≔ ⟨Z: a⟩ where a = (b + 1[n − 1] ⊗ [1])ᵀ, b = [1], c = [a | (b + a) | bᵀ]",
+    "nested": "code A ⊨ ⟦4, 2⟧ := <X: ([1] (*) [01, 10]) (*) [1]ᵀᵀ>\ncode B ⊨ ⟦4, 2⟧ ≔ ⟨X: a ⊗ (b ⊗ c)⟩",
+}
+TEXTS |= MATRICES
 
 
 @pytest.mark.parametrize("name", TEXTS)
@@ -102,6 +108,17 @@ def test_signs_without_parentheses_stay_together():
         ("code A ⊨ ⟦2, 1⟧, X̄ = XX, X̄ = XX ≔ ⟨XX⟩", "X̄ and Z̄ are given, each one once"),
         ("code A ⊨ ⟦2, 1⟧, X̄ ≔ XX, Z̄ ≔ ZI ≔ ⟨XX⟩", "expected '=' and the logical operators"),
         ("code A ⊨ ⟦2, 1⟧ ≔ ⟨XX⟩, X̄ = XX, Z̄ = ZI", "expected the end of the code"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨Z: a, X: b⟩", "matrices are given as ⟨X: A, Z: B⟩, each one once"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨Y: a⟩", "matrices are given as ⟨X: A, Z: B⟩, each one once"),
+        (
+            "code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a, ZZ⟩",
+            "expected ':' and a matrix. Matrices and operators cannot",
+        ),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 2⟩", "a matrix is a name, 1[n] or [101, 011]"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: 1⟩", "expected '[' and the number of its rows: 1[n]"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: [12]⟩", "12 is not a row of 0 and 1"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a^2⟩", "expected T: A^T is the matrix turned around"),
+        ("code A ⊨ ⟦2, 1⟧ ≔ ⟨X: a⟩ where a ≔ [11]", "expected '=' and the matrix"),
     ],
 )
 def test_errors_have_a_place_and_say_what_is_missing(text, message):
