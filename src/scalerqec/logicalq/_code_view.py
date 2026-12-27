@@ -13,7 +13,7 @@ from math import comb
 
 from ..language.hoare import QUBITS, Rule
 from ..language.latex import tex
-from ..language.shown import many
+from ..language.shown import many, pieces, spans
 from . import _code_text as text
 from ._algebra import Word
 from ._check import commute
@@ -148,15 +148,21 @@ def _count(
         yield f"and so on for {many(len(products) - few, 'more product')}"
 
 
-def page(rows: Sequence[Shown], color: Callable[[str], str], assumed: Sequence[Shown] = ()) -> str:
+def page(rows: Sequence[Shown], assumed: Sequence[Shown] = ()) -> str:
     """A table, with a row for each line and a row for its reasons."""
+
+    def row(i: object, r: Shown) -> str:
+        says, by = spans(pieces(r.says)), spans(pieces(r.by))
+        return f"<tr><td>{i}</td><td>{says}</td><td>{by}</td></tr>"
+
     out = []
     for i, r in enumerate(rows, 1):
-        out.append(f"<tr><td>{i}</td><td>{color(r.says)}</td><td>{color(f'by {r.by}')}</td></tr>")
+        out.append(row(i, Shown(r.says, f"by {r.by}")))
         if r.why:
-            why = "\n".join(map(color, r.why))
-            out.append(f'<tr><td></td><td colspan="2"><pre class="why">{why}</pre></td></tr>')
-    out += [f"<tr><td>–</td><td>{color(r.says)}</td><td>{r.by}</td></tr>" for r in assumed]
+            why = "".join(f"<div>{spans(pieces(w, prose=True))}</div>" for w in r.why)
+            style = "white-space:normal;overflow-wrap:anywhere;max-width:80ch"
+            out.append(f'<tr><td></td><td colspan="2" style="{style}">{why}</td></tr>')
+    out += [row("–", r) for r in assumed]
     return f"<table>{''.join(out)}</table>"
 
 

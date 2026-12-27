@@ -592,15 +592,16 @@ class CodeProof(Proved):
         return code_view.latex(self.lines)
 
     def _repr_html_(self) -> str:
-        def color(text: str) -> str:
-            return spans(pieces(text))
+        def color(text: str, prose: bool = False) -> str:
+            return spans(pieces(text, prose=prose))
 
         head = f"<pre><b>{html.escape(self.of.name)}</b>   {color(self.status.text)}</pre>"
         if not self.lines:
             return page(head)
         rows = [code_view.Shown(a, "ASSUMED") for a in self.assumed]
-        end = color("\n".join(self._end))
-        return page(f"{head}<br>{code_view.page(self.lines, color, rows)}<br><pre>{end}</pre>")
+        last, *about = textwrap.dedent("\n".join(self._end)).split("\n\n")
+        end = "\n\n".join([color(last), *(color(x, True) for x in about)])
+        return page(f"{head}<br>{code_view.page(self.lines, rows)}<br><pre>{end}</pre>")
 
 
 def _wrapped(text: str) -> list[str]:
