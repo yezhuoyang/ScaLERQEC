@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterable, Mapping
-from dataclasses import replace
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import fields, replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import cached_property
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 import stim
 
 from ..language.checked import Numbered, Unproved
-from ..language.expressions import Binary, Expression, Name, Number, Promise, Type, Typed, Unary
+from ..language.expressions import Binary, Expression, Name, Number, Type, Typed, Unary
 from ..language.shown import Text, listed
-from ..language.source import LanguageError, here
+from ..language.source import LanguageError, Node, Place, here
 from ._noise_rules import Rules, check, exact
 from ._noise_syntax import (
     Channel,
@@ -26,10 +26,33 @@ from ._noise_syntax import (
     NoiseDef,
     NoiseReader,
     Rule,
-    Where,
     paulis,
 )
 from ._walk import marked, walk
+
+T = TypeVar("T")
+
+
+def _read(text: str, part: Callable[[NoiseReader], T], what: str) -> T:
+    """A part of a model from a text in Python. Its place, and that of a mistake, is the line of Python."""
+    place = here()
+    try:
+        reader = NoiseReader(text)
+        found = part(reader)
+        reader.end(what)
+    except LanguageError as error:
+        raise LanguageError(f"{error.reason} (in '{text}')", place) from None
+    return _placed(found, place)
+
+
+def _placed(part: Any, place: Place) -> Any:
+    """The same part of a tree at another place."""
+    if isinstance(part, tuple):
+        return tuple(_placed(inner, place) for inner in part)
+    if not isinstance(part, Node):
+        return part
+    inside = {f.name: _placed(getattr(part, f.name), place) for f in fields(part)}
+    return replace(part, **{**inside, "place": place})
 
 
 class Rate:
@@ -88,10 +111,7 @@ def _expression(of: Any) -> Expression:
     if isinstance(of, Rate):
         return of.expression
     if isinstance(of, str):
-        reader = NoiseReader(of)
-        found = reader.expression()
-        reader.end("the expression")
-        return found
+        return _read(of, NoiseReader.expression, "the expression")
     if not isinstance(of, (int, float, Fraction, Decimal, np.number)):
         return of  # it is one
     value = exact(of)
@@ -108,19 +128,19 @@ def _expression(of: Any) -> Expression:
     return Number(value)
 
 
-def depolarize(p: Any) -> Channel:
-    """With probability p, each qubit gets one of the errors X, Y and Z."""
-    return Channel("depolarize", _expression(p))
+def depolarize(p: Any, *, tag: str = "") -> Channel:
+    """With probability p, each qubit gets one of the errors X, Y and Z. The noise in the circuit has the tag."""
+    return Channel("depolarize", _expression(p), tag=tag)
 
 
-def depolarize2(p: Any) -> Channel:
+def depolarize2(p: Any, *, tag: str = "") -> Channel:
     """With probability p, the two qubits get one of the 15 pairs of errors."""
-    return Channel("depolarize₂", _expression(p))
+    return Channel("depolarize₂", _expression(p), tag=tag)
 
 
-def flip(p: Any) -> Channel:
+def flip(p: Any, *, tag: str = "") -> Channel:
     """The Pauli operator that the reset or the measurement notices: Z in the X basis, else X."""
-    return Channel("flip", _expression(p))
+    return Channel("flip", _expression(p), tag=tag)
 
 
 def uniform(p: Any) -> Channel:
@@ -128,7 +148,9 @@ def uniform(p: Any) -> Channel:
     return Channel("uniform", _expression(p))
 
 
-def pauli(rates: Mapping[str, Any] | None = None, *, others: Any = None, **letters: Any) -> Choice:
+def pauli(
+    rates: Mapping[str, Any] | None = None, *, others: Any = None, tag: str = "", **letters: Any
+) -> Choice:
     """At most one of these operators happens: ``pauli(X=p, Z=10 * p)`` or ``pauli({"Z(a)·Z(b)": p}, others=q)``."""
     parts = [(_expression(k), _expression(v)) for k, v in {**(rates or {}), **letters}.items()]
     for operator, _ in parts:
@@ -136,7 +158,7 @@ def pauli(rates: Mapping[str, Any] | None = None, *, others: Any = None, **lette
             raise LanguageError(
                 f"'{operator}' should be a Pauli operator such as Z, or Z(a)·Z(b)", here()
             )
-    return Choice(tuple(parts), None if others is None else _expression(others))
+    return Choice(tuple(parts), None if others is None else _expression(others), tag=tag)
 
 
 class Noise(Numbered):
@@ -171,9 +193,7 @@ class Noise(Numbered):
                     raise TypeError(f"{given!r} is no name for a parameter")
                 new = Typed((given.expression.text,), Type("ℝ"))
             else:
-                reader = NoiseReader(given)
-                new = reader.typed()
-                reader.end("the parameter")
+                new = _read(given, NoiseReader.typed, "the parameter")
             if typed and typed[-1].type == new.type:
                 typed[-1] = Typed(typed[-1].names + new.names, new.type)
             else:
@@ -197,25 +217,17 @@ class Noise(Numbered):
 
     def _add(self, where: str, channels: Iterable[Happens], side: str = "") -> None:
         place, found = here(), list[Happens]()
-        try:
-            reader = NoiseReader(where)
-            to = reader.where()
-            reader.end("the place of the rule")
-        except LanguageError as error:
-            raise LanguageError(f"{error.reason} (in '{where}')", place) from None
+        to = _read(where, NoiseReader.where, "the place of the rule")
         for channel in channels:
             if isinstance(channel, str):
-                reader = NoiseReader(channel)
-                channel = reader.happens()
-                reader.end("the channel")
+                channel = _read(channel, NoiseReader.happens, "the channel")
             own = (
                 ""
                 if isinstance(channel, Channel) and channel.kind in ("wrong", "uniform")
                 else side
             )
-            found.append(replace(channel, side=own, place=place))
+            found.append(replace(_placed(channel, place), side=own))
         rules = list(self.definition.rules)
-        to = Where(to.kind, to.names, to.qubits, to.beside, to.condition, place=place)
         for k, rule in enumerate(rules):
             if rule.where == to:
                 rules[k] = Rule(to, (*rule.channels, *found), place=rule.place)
@@ -262,23 +274,18 @@ class Noise(Numbered):
 
     def rule(self, text: str) -> None:
         """A rule as text, such as ``"measure ↦ wrong(p), depolarize(p) after"``."""
-        reader = NoiseReader(text)
-        rule = reader.rule()
-        reader.end("the rule")
+        rule = _read(text, NoiseReader.rule, "the rule")
         self._change(rules=(*self.definition.rules, rule))
 
     def let(self, name: str, value: Any) -> Rate:
         """An abbreviation, for the rules that come later."""
-        self._change(lets=(*self.definition.lets, Let(name, _expression(value), place=here())))
+        new = Let(name, _placed(_expression(value), here()), place=here())
+        self._change(lets=(*self.definition.lets, new))
         return Rate(name)
 
     def promise(self, *promises: str) -> None:
         """What is proved about the model: ``"p <= 1/5"``, ``"independent"``, ``"each <= 5*p"``."""
-        found: list[Promise] = []
-        for text in promises:
-            reader = NoiseReader(text)
-            found.append(reader.promise())
-            reader.end("the promise")
+        found = [_read(text, NoiseReader.promise, "the promise") for text in promises]
         self._change(promises=(*self.definition.promises, *found))
 
     # Values of the parameters

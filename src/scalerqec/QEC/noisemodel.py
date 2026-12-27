@@ -228,8 +228,6 @@ class NoiseModel(_Model):
         self._disabled.add(error_type)
 
     _title = "NoiseModel"
-    _most: dict[str, str] = {}  # noqa: RUF012
-    """What is proved with the rates of the table: the largest p, and the largest probability at one place."""
 
     @property
     def written(self) -> Noise:

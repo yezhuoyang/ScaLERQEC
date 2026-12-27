@@ -136,9 +136,16 @@ def _promise(of: Expression | Ideal, scope: Mapping[str, str]) -> None:
 
 
 def _need(of: Expression, scope: Mapping[str, str], what: str) -> None:
+    if what == QUBIT and _whole(of):
+        return
     found = type_of(of, scope)
     if found != what:
         raise LanguageError(f"'{of}' is {WHAT.get(found, found)}, and not {WHAT[what]}", of.place)
+
+
+def _whole(of: Expression) -> bool:
+    """Whether this can be the number of a qubit."""
+    return isinstance(of, Number) and Fraction(of.value).denominator == 1
 
 
 def type_of(of: Expression, scope: Mapping[str, str]) -> str:
@@ -206,7 +213,8 @@ def _binary(of: Binary, scope: Mapping[str, str]) -> str:
             )
         return TRUTH
     if of.sign in "=≠≤≥":
-        what = type_of(of.parts[0], scope)
+        # q = 3 is about the qubit with this number
+        what = type_of(next((p for p in of.parts if not isinstance(p, Number)), of.parts[0]), scope)
         if what not in (NUMBER, QUBIT) or what == QUBIT and of.sign in "≤≥":
             raise LanguageError(f"{of.sign} compares numbers", of.place)
         for part in of.parts[1:]:
@@ -343,12 +351,10 @@ def _order(rules: Sequence[Rule]) -> None:
         if where.beside:
             continue
         for case in (own := _places(where)):
-            # three qubits or more: a rule for this number, or one for every number
-            if case not in has and (*case[:-1], 3) not in has:
+            if case not in has and _more(case) not in has:
                 break
         else:
-            general = (*own[0][:-1], 3)
-            first = has.get(own[0]) or has[general]
+            first = has.get(own[0]) or has[_more(own[0])]
             at = f" ({first.place})" if first.place.line else ""
             raise LanguageError(
                 f"the rule '{where}' can never fit: '{first.where}'{at} comes first, and the first rule that fits "
@@ -360,11 +366,23 @@ def _order(rules: Sequence[Rule]) -> None:
                 has.setdefault(case, rule)
 
 
+MORE = -1
+"""A number of qubits in `_places`: all that are three or more."""
+
+
+def _more(case: tuple[str | int, ...]) -> tuple[str | int, ...]:
+    """The place of a rule for every number of qubits that also has this one."""
+    return (*case[:-1], MORE) if case[-1] not in (0, 1, 2) else case
+
+
 def _places(where: Where) -> list[tuple[str | int, ...]]:
     """All places for a rule, up to those that are the same for every rule. The number of qubits comes last."""
     if where.kind == "operation":
         n = len(where.qubits)
-        return [(half, name, n if n > 3 else size) for half, name, size in cases(where.names, n)]
+        return [
+            (half, name, size if size < 3 else n or MORE)
+            for half, name, size in cases(where.names, n)
+        ]
     if where.kind == "idle":
         during = [
             ("idle", name, size)
@@ -464,6 +482,7 @@ def _power(value: Fraction, exponent: Fraction, of: Expression) -> Fraction:
 
 def entry(name: str, table: Any, at: list[int]) -> Any:
     """An entry of a table: a function, a dictionary or a list. If there is none, the error names it."""
+    at = [int(q) for q in at]  # a number in the text is a fraction
     key = at[0] if len(at) == 1 else tuple(at)
     try:
         found = table(*at) if callable(table) else table[key]

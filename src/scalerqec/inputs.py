@@ -30,7 +30,8 @@ FEWER = (
 )
 # What other simulators take for leakage or rotations, and Stim for nothing. (S[T] is a T gate here,
 # too.)
-TAGGED = re.compile(r"(?mi)^\s*(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
+# I_ERROR[round] is a mark for noise models, and nobody expects noise there
+TAGGED = re.compile(r"(?mi)^\s*(?!I_ERROR\[round\])(II?_ERROR(?:\[[^]]*\])?|I\[(?:R_|U)[^]]*\])")
 
 
 def experiment(

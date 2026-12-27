@@ -29,6 +29,7 @@ import stim
 from numpy.typing import NDArray
 from scipy.sparse import csr_array, issparse
 
+from ..logicalq._walk import marked
 from .gadgets import BARE, Cycle, Gadgets, Round, placed
 from .groups import Group, Sum, cyclic
 from .layout import beside, tiles
@@ -183,6 +184,7 @@ def css_memory(
     ideal: str = "",
     positions: Any = None,
     scheme: Any = "standard",
+    marks: bool = False,
 ) -> stim.Circuit:
     """A memory experiment for any CSS code, without noise.
 
@@ -237,14 +239,19 @@ def css_memory(
             outcomes that are certain, such as those of flags, are detectors with the tag
             "flag" and the coordinates (row of the check, round, kind, number), numbered 0,
             1, ... in every gadget. They follow the detectors of the checks of the same round.
+        marks: Whether every round has the mark ``I_ERROR[round]`` on the data qubits. It does
+            nothing. Noise models with the rule ``at round`` put their noise there, see
+            `scalerqec.logicalq.noise`. It stands at the end of the time step that resets the
+            first ancilla.
 
     Raises:
         ValueError: If the matrices do not define a CSS code with a logical qubit, or if
             the schedule does not measure its checks.
     """
-    return _experiment(
+    circuit = _experiment(
         hx, hz, rounds, basis, False, schedule, detectors, common_readout, ideal, positions, scheme
     )
+    return marked(circuit, range(_checked(hx, hz)[0].shape[1])) if marks else circuit
 
 
 def css_stability(
@@ -259,6 +266,7 @@ def css_stability(
     ideal: str = "",
     positions: Any = None,
     scheme: Any = "standard",
+    marks: bool = False,
 ) -> stim.Circuit:
     """A stability experiment (arXiv:2204.13834) for any CSS code with redundant checks, without
     noise.
@@ -273,7 +281,7 @@ def css_stability(
     checks in the first round.
 
     Args:
-        hx, hz, rounds, schedule, common_readout, ideal, positions, scheme: As for
+        hx, hz, rounds, schedule, common_readout, ideal, positions, scheme, marks: As for
             :func:`css_memory`.
         basis: The type of the checks whose product is measured. The data qubits begin and end in
             the other basis.
@@ -282,9 +290,10 @@ def css_stability(
     Raises:
         ValueError: If no product of checks of this type is known, or as for :func:`css_memory`.
     """
-    return _experiment(
+    circuit = _experiment(
         hx, hz, rounds, basis, True, schedule, detectors, common_readout, ideal, positions, scheme
     )
+    return marked(circuit, range(_checked(hx, hz)[0].shape[1])) if marks else circuit
 
 
 def _experiment(
