@@ -115,7 +115,7 @@ def _rows(
             seconds=ours["seconds"],
             seed=line.get("seed"),
             when=f"{line.get('when', OLD)}, ScaLERQEC {line['versions']['scalerqec']}",
-            code=_picture(code, known),
+            code=code_of(code, known),
         )
         yield Row(
             group=groups[name],
@@ -295,7 +295,7 @@ def _source(item: Item) -> str:
     return source(*parts) if parts else ""
 
 
-def _picture(code: Callable[..., Any] | None, known: dict[str, Any]) -> Any:
+def code_of(code: Callable[..., Any] | None, known: dict[str, Any]) -> Any:
     """The name of the code and what gives it. None if nobody says it, or if this number has not all that it needs."""
     needs = {} if code is None else inspect.signature(code).parameters
     if code is None or any(x not in known and y.default is y.empty for x, y in needs.items()):

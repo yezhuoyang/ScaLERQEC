@@ -1,11 +1,6 @@
 """The toric code with PyMatching (Higgott 2021): failure probabilities near the threshold, and the
 thresholds themselves.
 
-The figures of the paper show both over the number of neighbours m of "local matching", which
-connects every defect only with its m nearest ones. This belongs to the first version of PyMatching.
-Since version 2.0 the matching is always exact, so the numbers here are those that the paper finds
-for many neighbours, where its curves are flat.
-
 All errors have the same weight, so there are often several smallest matchings, and versions may
 differ in their choice. This matters: with a random choice (weights that differ by up to 0.1 %), 10
 % fewer shots fail for L = 20 and p = 0.1, and 26 % fewer with noisy syndromes and p = 0.029. So a
@@ -106,6 +101,7 @@ study = Study(
         Item("Threshold, perfect syndromes", measure=crossing),
         Item("Threshold, noisy syndromes", measure=crossing),
     ],
-    notes="The paper varies the number of neighbours in local matching, which PyMatching no longer has; compared is the limit "
-    "of many neighbours.",
+    notes='The figures of the paper show both over the number of neighbours m of "local matching", which connects every defect '
+    "only with its m nearest ones. This belongs to the first version of PyMatching. Since version 2.0 the matching is always "
+    "exact, so the numbers here are those that the paper finds for many neighbours, where its curves are flat.",
 )

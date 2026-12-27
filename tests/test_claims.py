@@ -193,7 +193,7 @@ def test_what_was_computed_is_sure():
         (Share(7.92e-3, 7.84e-3, 8.0e-3), "≈ 7.92·10⁻³ (7.84 to 8.00)"),
         (Share(1.01428, 1.0141, 1.01446), "≈ 1.01428 (1.01410 to 1.01446)"),
         (Share(0.99996, 0.99996, 0.99996), "= 0.999960"),
-        (Share(1, 1, 1), "= 1.00"),
+        (Share(1, 1, 1), "= 1"),
         (Share(0, 0, 0), "= 0"),
         (Share(0, 0, 1.8e-6), "≈ 0: nothing was seen, so it is below 1.80·10⁻⁶"),
         (Share(0, 0, 1), "is unknown: no shot was kept"),

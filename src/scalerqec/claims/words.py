@@ -145,8 +145,10 @@ def _wider(found: Share, least: float, most: float) -> str:
 
 
 def number(found: Share) -> str:
-    """``= 7.89·10⁻³`` if it was computed, ``≈ 7.92·10⁻³ (7.84 to 8.00)`` if it was measured."""
+    """``= 7.89·10⁻³`` or ``= 3`` if it was computed, ``≈ 7.92·10⁻³ (7.84 to 8.00)`` if it was measured."""
     value, low, high = float(found), found.low, found.high
+    if low == high == value < 1e6 and value == round(value):  # such as a distance
+        return f"= {value:.0f}"
     if value == 0 and high >= 1:
         return "is unknown: no shot was kept"
     if value == 0 < high:

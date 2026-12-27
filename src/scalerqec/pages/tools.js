@@ -22,7 +22,8 @@ function number(x, digits = 3) {
   if (e < -3 || e > 5) return `${(x / 10 ** e).toFixed(digits - 1)}\u00a0×\u00a010${raised(e)}`; // a number stays on one line
   return String(Number(x.toPrecision(digits)));
 }
-const plain = (x) => number(x, 4).replace(/(\.\d*?)0+(?=\D|$)/, "$1").replace(/\.(?=\D|$)/, ""); // a number that somebody has chosen
+const plain = (x, digits = 4) => number(x, digits).replace(/(\.\d*?)0+(?=\D|$)/, "$1").replace(/\.(?=\D|$)/, ""); // a number that somebody has chosen
+const exactly = (x) => plain(x, [4, 5, 6, 7, 8, 9, 10, 11].find((n) => Number(x.toPrecision(n)) === x) || 12); // at a tick of an axis: 1.0015 and not 1.002
 const percent = (x) => { const y = 100 * x; return `${Math.abs(y) >= 9.95 ? y.toFixed(0) : Math.abs(y) >= 0.95 ? y.toFixed(1) : Number(y.toPrecision(1))}\u00a0%`; };
 const plural = (n, one) => `${n.toLocaleString("en")} ${one}${n === 1 ? "" : "s"}`;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -93,7 +94,7 @@ function dots(rows, span = 3) {
   return fit((width) => {
     const most = Math.max(10, Math.min(26, Math.floor(width / 18))), L = 10 + 6.8 * Math.min(most, Math.max(...rows.map((r) => r.name.length))), right = width - 74;
     const X = (x) => L + 12 + (Math.log(x / a) / Math.log(b / a)) * (right - L - 24), svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Logical error rates with their intervals" });
-    for (const x of ticks(a, b, true, Math.max(3, Math.floor((right - L) / 62)))) svg.append(s("line", { x1: X(x), x2: X(x), y1: 4, y2: height - 22, stroke: "var(--grid)" }), s("text", { x: X(x), y: height - 6, "text-anchor": "middle", text: power(plain(x)) }));
+    for (const x of ticks(a, b, true, Math.max(3, Math.floor((right - L) / 62)))) svg.append(s("line", { x1: X(x), x2: X(x), y1: 4, y2: height - 22, stroke: "var(--grid)" }), s("text", { x: X(x), y: height - 6, "text-anchor": "middle", text: power(exactly(x)) }));
     rows.forEach((r, i) => { const y = 17 + 26 * i;
       svg.append(s("text", { x: L, y: y + 4, "text-anchor": "end", class: "strong", text: short(r.name, most) }), s("line", { x1: X(Math.max(a, r.low)), x2: X(r.high), y1: y, y2: y, stroke: r.colour, "stroke-width": 2 }), r.y > 0 ? s("circle", { cx: X(r.y), cy: y, r: 5, fill: r.colour, stroke: "var(--surface)", "stroke-width": 1.5 }) : "",
         s("text", { x: width, y: y + 4, "text-anchor": "end", text: number(r.y) }), s("rect", { class: "mark", x: L, y: y - 13, width: right - L, height: 26, fill: "transparent", ...hover(() => [number(r.y), r.name, `95 % interval ${number(r.low)} to ${number(r.high)}`]) })); });
@@ -103,7 +104,7 @@ function dots(rows, span = 3) {
 /* Curves and points over one horizontal axis, all of them read at once by a line that follows the pointer. A band is around a
    curve.
    series: [{ name, colour, curve: [{ x, y }], dash, points: [{ x, y, low, high }], band: [{ x, low, high }] }], marks: [{ x or y, text, wide }] */
-function lines(series, { label, xname = "", yname = "", xlog = false, ylog = true, xtext = plain, ytext = number, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
+function lines(series, { label, xname = "", yname = "", xlog = false, ylog = true, xtext = plain, height = 340, marks = [], ends = true, tipOf, xs, ys }) {
   const all = series.flatMap((one) => [...(one.curve || []), ...(one.points || [])]);
   if (!all.length) return h("p", { class: "soft", text: "There is nothing to draw yet." });
   const X0 = [...(xs || all.map((p) => p.x)), ...marks.filter((m) => m.x !== undefined).map((m) => m.x)], good = (y) => isFinite(y) && (!ylog || y > 0);
@@ -116,14 +117,14 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
   const at = (one, x) => [...(one.points || []), ...(one.curve || [])].reduce((a, b) => (a && Math.abs(f(a.x) - f(x)) <= Math.abs(f(b.x) - f(x)) ? a : b), null);
   const draw = (width) => {
     const tall = Math.min(height, Math.max(210, 0.85 * width)), T = yname ? 26 : 10, B = tall - (xname ? 40 : 24), names = ends && series.length > 1 && width > 480;
-    const up = ticks(ya, yb, ylog, Math.max(3, Math.floor((B - T) / 42))).map((y) => [y, power(ytext(y, ylog && Math.abs(Math.log10(y) % 1) < 1e-9 ? 1 : 3))]);
+    const up = ticks(ya, yb, ylog, Math.max(3, Math.floor((B - T) / 42))).map((y) => [y, power(exactly(y))]);
     const L = Math.max(36, 12 + Math.max(...up.map(([, text]) => wide(text)))), right = width - (names ? 12 + Math.max(...series.map((one) => wide(one.name))) : 10);
     const X = (x) => L + ((f(x) - f(xa)) / (f(xb) - f(xa))) * (right - L), Y = (y) => B - ((g(y) - g(ya)) / (g(yb) - g(ya))) * (B - T);
     const svg = s("svg", { viewBox: `0 0 ${width} ${tall}`, role: "img", "aria-label": label });
     if (yname) svg.append(s("text", { x: 0, y: 11, text: yname }));
     for (const [y, text] of up) svg.append(s("line", { x1: L, x2: right, y1: Y(y), y2: Y(y), stroke: "var(--grid)" }), s("text", { x: L - 7, y: Y(y) + 4, "text-anchor": "end", text }));
     svg.append(s("line", { x1: L, x2: right, y1: B, y2: B, stroke: "var(--axis)" }));
-    for (const x of ticks(xa, xb, xlog, Math.min(8, Math.floor((right - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: xtext(x) }));
+    for (const x of ticks(xa, xb, xlog, Math.min(8, Math.floor((right - L) / 62)))) svg.append(s("text", { x: X(x), y: B + 17, "text-anchor": "middle", text: (xtext === plain ? exactly : xtext)(x) }));
     if (xname) svg.append(s("text", { x: (L + right) / 2, y: tall - 3, "text-anchor": "middle", text: xname }));
     for (const m of marks) {
       if (m.wide) svg.append(s("rect", { x: X(Math.max(xa, m.x - m.wide)), width: Math.max(1, X(Math.min(xb, m.x + m.wide)) - X(Math.max(xa, m.x - m.wide))), y: T, height: B - T, fill: "var(--wash)" }));
@@ -146,7 +147,7 @@ function lines(series, { label, xname = "", yname = "", xlog = false, ylog = tru
     const over = tails.length ? Math.max(0, tails[tails.length - 1].y - B) : 0;
     for (const t of tails) svg.append(s("text", { x: right + 6, y: t.y - over + 4, text: t.one.name }));
     const cross = s("line", { y1: T, y2: B, stroke: "var(--soft)", opacity: 0 });
-    const reads = tipOf || ((x) => [`${xname || "x"} = ${xtext(x)}`, ...series.map((one) => { const p = at(one, x); return p && Math.abs(X(p.x) - X(x)) < 6 ? `${one.name}: ${p.y > 0 || !ylog ? ytext(p.y) : "no failure"}${p.high > p.low ? ` (${ytext(p.low, 2)} to ${ytext(p.high, 2)})` : ""}` : null; })]);
+    const reads = tipOf || ((x) => [`${xname || "x"} = ${xtext(x)}`, ...series.map((one) => { const p = at(one, x); return p && Math.abs(X(p.x) - X(x)) < 6 ? `${one.name}: ${p.y > 0 || !ylog ? number(p.y) : "no failure"}${p.high > p.low ? ` (${number(p.low, 2)} to ${number(p.high, 2)})` : ""}` : null; })]);
     svg.append(cross, s("rect", { class: "mark", x: L, y: T, width: right - L, height: B - T, fill: "transparent", style: "cursor:crosshair", onpointerleave: () => { hideTip(); cross.setAttribute("opacity", 0); }, onpointermove: (e) => {
       const box = svg.getBoundingClientRect(), u = ((e.clientX - box.left) / box.width) * width, x = stops.reduce((a, b) => (Math.abs(X(b) - u) < Math.abs(X(a) - u) ? b : a));
       cross.setAttribute("x1", X(x)); cross.setAttribute("x2", X(x)); cross.setAttribute("opacity", 1);

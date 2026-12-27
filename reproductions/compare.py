@@ -257,9 +257,10 @@ def deviation(point: dict[str, Any], ours: Ours) -> float:
         _log_error(point.get("low"), point.get("high"), point["value"]),
         point.get("reading") or 0.0,
     )
-    return (
-        math.log(ours.value / point["value"]) / error if ours.value > 0 and error > 0 else math.nan
-    )
+    if ours.value <= 0:
+        return math.nan
+    apart = math.log(ours.value / point["value"])
+    return apart / error if error > 0 else math.copysign(math.inf, apart) if apart else 0.0
 
 
 def _log_error(low: float | None, high: float | None, value: float) -> float:
@@ -311,7 +312,7 @@ def compare(points: Sequence[tuple[dict[str, Any], Ours]], tolerance: float = 0.
                     1e-9,
                 )
             )
-    z = z[np.isfinite(z)]
+    z = z[~np.isnan(z)]
     worst = float(z[abs(z).argmax()]) if len(z) else math.nan
     chance = float(stats.chi2.sf((z**2).sum(), len(z))) if len(z) else 0.0
     single = 1 - (1 - 2 * stats.norm.sf(abs(worst))) ** len(z) if len(z) else 0.0
