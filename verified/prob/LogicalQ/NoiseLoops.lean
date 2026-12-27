@@ -58,7 +58,7 @@ theorem Line.placed_later (k : ℕ) (l : Line) (i : ℕ) : l.placed (i + k) = (l
       simp only [Function.comp_apply, Placed.later, Gap.later, Bit.later]
       split_ifs <;> simp [show i + k + 1 = i + 1 + k by omega]
     · rfl
-  | mark name groups => simp [placed, Placed.later, Gap.later, Bit.later]
+  | mark name groups => simp [placed, Placed.later, Gap.later, Bit.later, show i + k + 1 = i + 1 + k by omega]
   | _ => rfl
 
 theorem placed_later (k : ℕ) (resting : List ℕ) (c step : List Line) (i : ℕ) :

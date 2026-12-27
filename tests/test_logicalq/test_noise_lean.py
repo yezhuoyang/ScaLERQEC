@@ -82,8 +82,9 @@ def test_the_promises_of_all_models(folder):
     texts["no example"] = spoilt.replace('("p", 1/', '("p", 0/')
     assert texts["no example"] != spoilt
     table = texts["SI1000"]
-    assert table.count('("wait", "2·p")') == 1
-    texts["another table"] = table.replace('("wait", "2·p")', '("wait", "p")')
+    row = '("reset, wait", "2·p")'
+    assert table.count(row) == 1
+    texts["another table"] = table.replace(row, '("reset, wait", "p")')
     assert refused(texts, folder) == {*wrong, "no example", "another table"}
 
 
@@ -138,7 +139,7 @@ def test_circuits_with_noise(folder):
         if model.definition.parameters[0].type.name == "ℝ":
             model = noise(NOISES[name])(**{k: v for k, v in model.numbers.items() if k == "data"})
         made = model.on(a + tick + (b + tick + c) * 50)
-        assert made.parts[-1].times == 50 or made.parts[-2].times in (49, 50)
+        assert max(part.times for part in made.parts) in (49, 50)
         texts[name] = made.proof.lean
         for k in range(3):
             bad = NoisyCircuit.__new__(NoisyCircuit)

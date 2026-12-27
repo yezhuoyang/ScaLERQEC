@@ -256,11 +256,9 @@ def test_the_old_names_are_the_written_models():
 def test_results_say_if_a_promise_is_not_proved(without_lean):
     """In the words that programs use. The old classes never refuse."""
     circuit = stim.Circuit("R 0\nTICK\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
-    much = SI1000NoiseModel(0.3)
+    much = SD6NoiseModel(0.8)
     assert not much.written.definition.promises
-    said = (
-        "SI1000NoiseModel, p = 0.3, SPECIFICATION NOT PROVED: p = 0.3 is not in the range p ≤ 1/5"
-    )
+    said = "SD6NoiseModel, p = 0.8, SPECIFICATION NOT PROVED: p = 0.8 is not in the range p ≤ 3/4"
     assert much.said == said
     assert logical_error_rate(circuit, noise=SI1000NoiseModel(0.15)).noise.endswith(
         "p = 0.15, SPECIFICATION NOT PROVED: there is no record of the proof"
