@@ -10,7 +10,7 @@ them. ``print(hoare.TABLE["H-while"])`` shows one.
 ==============  ===================================================================================
 both            H-skip, H-seq, H-if, H-weaken
 programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec,
-               H-repeat
+                H-repeat
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 ==============  ===================================================================================
 
