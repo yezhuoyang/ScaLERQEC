@@ -85,7 +85,7 @@ class Papers(Shown):
             some = sum(x.study.others > 0 for x in self.papers)
             yield (
                 f"Not here: {self.others} other curves and tables of {some} of these papers do not agree with ScaLERQEC so far, and "
-                "we do not know why. So these pages show what agrees, and not how often a paper agrees."
+                "we do not know why. So these pages do not say how often a paper agrees."
             )
         comparisons, papers = self.further
         if papers:
