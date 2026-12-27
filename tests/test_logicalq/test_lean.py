@@ -40,7 +40,7 @@ def folder(monkeypatch, tmp_path):
 
 def check(texts, folder):
     """The names of the texts that Lean refuses. All go through one run, because it takes long to start."""
-    modules = ("Loop", "Block", "library.Surface", "library.Iceberg")
+    modules = ("Text", "Loop", "Block", "library.Surface", "library.Iceberg")
     parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
     for i, text in enumerate(texts.values()):
         part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
@@ -146,7 +146,55 @@ def proof_text(q):
 def test_lean_accepts_every_right_program(folder):
     texts = {name: program(text).proof.lean for name, text in RIGHT.items()}
     texts["with a number"] = program(TRY)(n=5).proof.lean
+    texts["like something else"] = program(ALIKE).proof.lean
     assert check(texts, folder) == set()
+
+
+# steps that look like a gate or like |0⟩ if they stand side by side, and steps that do nothing
+ALIKE = """
+    def Reset (q : 𝒬) : (q : 𝒬) ≔ x ← M(Z(q)) ; X(q)^x
+    def Turn (q : 𝒬) : (q : 𝒬) ≔ SQRT_X(q) ; S(q)
+    def Flip (q : 𝒬) : (q : 𝒬) ≔ S(q) ; S(q)
+    def Alike (a b : 𝒬) : (a b : 𝒬, m n : 𝔹) ⊨ 1 ↦ Z(a), 1 ↦ −(−1)^m ≔
+      a ← Turn(a) ; b ← Flip(b) ; a ← Reset(a) ; m ← M(−1) ; n ← M(1) ; X(b)^0 ; (−X(b))^1 ; M(Y(b)) ;
+      if m ⊕ ¬n { } else { S(b) }
+"""
+
+
+def test_lean_refuses_another_circuit(folder):
+    """The proof is right, but people would get a circuit that is not the proved one."""
+    rng, spoilt = random.Random(5), {}
+    for name, text in {**RIGHT, "alike": ALIKE}.items():
+        text = program(text).proof.lean
+        if "#guard" not in text:  # for every number: there is no circuit yet
+            continue
+        head, rest = text.split("#guard circuit.reads ")
+        names, rest = rest.split(" [\n", 1)
+        end = rest.index('"]\n')
+        rows = rest[: end + 1].split(",\n")
+        if "[]" in names or name == "alike":  # a name for a result that nobody reads
+            other = names.replace("[", '[(77, "other"), ', 1).replace(", ]", "]")
+            assert check({name: f"{head}#guard circuit.reads {other} [\n{rest}"}, folder) == set()
+        k = rng.choice([k for k, row in enumerate(rows) if re.search(r"\d", row)])
+        digit = re.search(r"\d(?=\D*$)", rows[k])
+        others = {
+            "another number": [
+                *rows[:k],
+                rows[k][: digit.start()] + str(int(digit[0]) ^ 1) + rows[k][digit.end() :],
+                *rows[k + 1 :],
+            ],
+            "a line less": rows[:k] + rows[k + 1 :],
+            "a line twice": [*rows[: k + 1], *rows[k:]],
+            "the other way round": rows[::-1],
+        }
+        for what, changed in others.items():
+            if changed != rows:
+                new = ",\n".join(changed)
+                spoilt[f"{name}, {what}"] = (
+                    f"{head}#guard circuit.reads {names} [\n{new}{rest[end + 1 :]}"
+                )
+    assert len(spoilt) > 40
+    assert check(spoilt, folder) == set(spoilt)
 
 
 def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):

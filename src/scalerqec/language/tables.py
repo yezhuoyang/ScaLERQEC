@@ -1,5 +1,7 @@
 """What ``CALL`` can call: functions from bits to bits, as the list of all their values.
 
+For example::
+
     fix = Table.of(lambda a, b: (a and not b, a and b, b and not a), inputs=2, outputs=3)
     program = parse('''
         a, b = MZZ 0 1 1 2

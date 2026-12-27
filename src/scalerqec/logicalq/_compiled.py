@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from ..language import clifford
-from ._algebra import FALSE, TRUE, Both, Condition, Not, Sum
+from ._algebra import TRUE, Both, Condition, Not, Sum
 from ._meaning import (
     Abort,
     Again,
@@ -49,21 +49,24 @@ class Compiled:
 
 
 def compiled(name: str, made: Meaning, mark: str) -> Compiled:
-    body = commands(made.rows)
-    returned = {n: v for n, v in made.outputs.items() if isinstance(v, Bits)}
-    used = _read(body)
-    for bits in returned.values():
-        for b in bits:
-            used |= _results(b)
-    writer = _Writer(_names(made, used))
-    lines = tuple(writer.lines(body, 0))
+    writer = _Writer(names(made))
     return Compiled(
         name,
-        clifford.Program(lines),
+        writer.program(made),
         {n: tuple(v) for n, v in made.outputs.items() if isinstance(v, Qubits)},
-        {n: tuple(writer.condition(b) for b in v) for n, v in returned.items()},
+        {
+            n: tuple(writer.condition(b) for b in v)
+            for n, v in made.outputs.items()
+            if isinstance(v, Bits)
+        },
         mark,
     )
+
+
+def text(made: Meaning) -> tuple[dict[int, str], list[str]]:
+    """The names of the results, and the lines of the circuit. Lean compares them with its own."""
+    writer = _Writer(names(made))
+    return writer.names, str(writer.program(made)).splitlines()
 
 
 def _results(e: Condition) -> int:
@@ -83,8 +86,12 @@ def _read(body: Iterable[Command]) -> int:
     return used
 
 
-def _names(made: Meaning, used: int) -> dict[int, str]:
+def names(made: Meaning) -> dict[int, str]:
     """A name for every result that is read. The name in the program, if the circuit allows it."""
+    used = _read(commands(made.rows))
+    for v in made.outputs.values():
+        for b in v if isinstance(v, Bits) else ():
+            used |= _results(b)
     found: dict[int, str] = {}
     for i in range(used.bit_length()):
         if used >> i & 1:
@@ -100,6 +107,9 @@ class _Writer:
     def __init__(self, names: dict[int, str]) -> None:
         self.names = names
 
+    def program(self, made: Meaning) -> clifford.Program:
+        return clifford.Program(tuple(self.lines(commands(made.rows), 0)))
+
     def lines(self, body: Iterable[Command], first: int) -> Iterator[clifford.Line]:
         for c in body:
             yield from self.line(c, first)
@@ -112,14 +122,12 @@ class _Writer:
             paulis = tuple(clifford.Operation(p, (clifford.Qubit(q),)) for p, q in _letters(c))
             if c.condition == TRUE:
                 yield from paulis
-            elif c.condition != FALSE:
+            else:
                 yield clifford.If(((self.condition(c.condition), paulis),))
         elif isinstance(c, Prepare):
             yield clifford.Operation("R", (clifford.Qubit(c.qubit),))
-            if first in self.names:
-                yield clifford.Let(self.names[first], clifford.Bit(0))
         elif isinstance(c, Measure):
-            yield self.measurement(c, first)
+            yield from self.measurement(c, first)
         elif isinstance(c, Decide):
             branches = [
                 (*self.lines(b, first), *self.zeros(first + size(b), first + c.size))
@@ -138,7 +146,7 @@ class _Writer:
             if i in self.names:
                 yield clifford.Let(self.names[i], clifford.Bit(0))
 
-    def measurement(self, c: Measure, first: int) -> clifford.Line:
+    def measurement(self, c: Measure, first: int) -> Iterator[clifford.Line]:
         minus = (c.word.a - (c.word.x & c.word.z).bit_count()) % 4 == 2
         results = (self.names[first],) if first in self.names else ()
         targets: list[clifford.Target] = []
@@ -147,30 +155,33 @@ class _Writer:
                 targets.append(clifford.Star())
             targets.append(clifford.Qubit(q, letter, minus and not targets))
         if not targets:
-            return clifford.Let(
-                results[0] if results else f"result{first}", clifford.Bit(int(minus))
-            )
-        if len(targets) == 1:
+            yield from (clifford.Let(r, clifford.Bit(int(minus))) for r in results)
+        elif len(targets) == 1:
             only = targets[0]
             assert isinstance(only, clifford.Qubit)
             name = {"X": "MX", "Y": "MY", "Z": "M"}[only.pauli]
             target = clifford.Qubit(only.number, "", only.inverted)
-            return clifford.Operation(name, (target,), results=results)
-        return clifford.Operation("MPP", tuple(targets), results=results)
+            yield clifford.Operation(name, (target,), results=results)
+        else:
+            yield clifford.Operation("MPP", tuple(targets), results=results)
 
     def condition(self, e: Condition) -> clifford.Condition:
         if isinstance(e, Sum):
-            parts = [
-                clifford.Variable(self.names[i]) for i in range(e.of.bit_length()) if e.of >> i & 1
-            ]
-            if not parts:
-                return clifford.Bit(0)
-            return clifford.Combined("^", tuple(parts)) if len(parts) > 1 else parts[0]
+            names = [self.names[i] for i in range(e.of.bit_length()) if e.of >> i & 1]
+            return _joined("^", map(clifford.Variable, names)) if names else clifford.Bit(0)
         if isinstance(e, Not):
             return clifford.Not(self.condition(e.of))
         assert isinstance(e, Both)
         sign = {"∧": "&", "∨": "|", "⊕": "^"}[e.sign]
-        return clifford.Combined(sign, (self.condition(e.left), self.condition(e.right)))
+        return _joined(sign, (self.condition(e.left), self.condition(e.right)))
+
+
+def _joined(sign: str, conditions: Iterable[clifford.Condition]) -> clifford.Condition:
+    """``a ^ b ^ c``, without parentheses between the same signs."""
+    parts: list[clifford.Condition] = []
+    for c in conditions:
+        parts += c.parts if isinstance(c, clifford.Combined) and c.sign == sign else (c,)
+    return clifford.Combined(sign, tuple(parts)) if len(parts) > 1 else parts[0]
 
 
 def _letters(c: Pauli | Measure) -> list[tuple[str, int]]:

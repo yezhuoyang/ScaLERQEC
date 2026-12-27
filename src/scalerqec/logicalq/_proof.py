@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from . import _algebra as algebra
+from . import _compiled
 from ._algebra import ANY, Assertion, Condition, Is, Not, Sum, Word
 from ._certain import certain
 from ._meaning import (
@@ -382,7 +383,8 @@ def body(of: Iterable[Command], first: int, n: int) -> str:
     for c in of:
         parts.append(command(c, first, n))
         first += c.size
-    return " ;; ".join(parts) or ".skip"
+    # with this end, no two commands together look like another one
+    return " ;; ".join([*parts, ".skip"]) if len(parts) != 1 else parts[0]
 
 
 def circuit(rows: Sequence[Row], first: int, n: int) -> str:
@@ -474,6 +476,11 @@ def _words(row: Iterable[tuple[str, Word]], n: int) -> str:
     return ",\n  ".join(word(p, n) for _, p in row)
 
 
+def _quoted(text: str) -> str:
+    assert not set(text) & set('"\\')
+    return f'"{text}"'
+
+
 def _every(name: str, proofs: Sequence[str]) -> list[str]:
     """The theorem `name` for all members of a list, one by one."""
     out = [f"theorem {name} :="]
@@ -490,14 +497,19 @@ def lean(
 ) -> str:
     """The file that Lean checks: a theorem for every flow, and one for every check of the result."""
     n = len(made.qubits)
+    results, circuit_lines = _compiled.text(made)
     out = [
-        "import LogicalQ.Gates",
+        "import LogicalQ.Text",
         *(["import LogicalQ.Block"] if made.given or checks or some else []),
         "namespace LogicalQ.Checked",
         "open Circuit",
         f"/-! {title} -/",
         "",
         f"def circuit : Circuit {n} :=\n  {circuit(made.rows, 0, n)}",
+        "",
+        "-- This circuit is the one that people get.",
+        f"#guard circuit.reads [{', '.join(f'({i}, {_quoted(name)})' for i, name in results.items())}] [",
+        ",\n".join(f"  {_quoted(line)}" for line in circuit_lines) + "]",
     ]
     if made.given or some:
         out += [

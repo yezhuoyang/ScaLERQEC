@@ -27,7 +27,7 @@ from ._syntax import Text
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 """The three standard axioms. A proof that uses another one does not count."""
 RULES = (
-    *("Kernel", "Circuit", "Derivation", "Gates", "Loop", "Code", "Certificate", "Block"),
+    *("Kernel", "Circuit", "Derivation", "Gates", "Text", "Loop", "Code", "Certificate", "Block"),
     *("library/Surface", "library/Iceberg"),
 )
 """The files that give a statement its meaning, and that prove the checker right."""

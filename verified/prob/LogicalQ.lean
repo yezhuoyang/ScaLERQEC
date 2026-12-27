@@ -1,4 +1,5 @@
 import LogicalQ.Audit
+import LogicalQ.Text
 /-!
 # LogicalQ: circuits with a specification
 
@@ -8,6 +9,7 @@ import LogicalQ.Audit
 | `Circuit` | the same commands as data, results as sums, and what a line `{ assertion } command` says. **To be read** |
 | `Derivation` | a checker for such lines, for all results at once; it is proved from the rules of `Kernel` |
 | `Gates` | the names of the gates. **To be read** |
+| `Text` | the text of a circuit in the language of Stim, which is compared with the circuit that people get. **To be read** |
 | `Matrices` | each gate is its usual matrix, up to a phase |
 | `Loop` | programs that call themselves: a proof for every number of turns |
 | `Example` | right and wrong derivations |
