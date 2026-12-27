@@ -161,11 +161,11 @@ def split(of: int, yes: Assertion, no: Assertion) -> Assertion:
         return no
     if isinstance(yes, Is) and isinstance(no, Is):
         if yes.word == no.word and yes.sign == no.sign ^ of:
-            return no
+            return yes
         if yes.word == -no.word and yes.sign == no.sign:
             return Is(no.word, no.sign ^ of)
         if yes.word == -no.word and yes.sign == no.sign ^ of:
-            return yes
+            return no
     return Cases(of, yes, no)
 
 
