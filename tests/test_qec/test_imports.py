@@ -36,9 +36,6 @@ NEEDS = {
     # the servers for AI agents: `scalerqec serve` and %ask look for the extra before they import them
     "scalerqec.mcp": ("mcp", "anyio'"),
     "scalerqec.notebook.bridge": ("mcp", "anyio'"),
-    # `decoders.search()` imports them, and says which extra is missing
-    "scalerqec.hypergraph": ("numba'",),
-    "scalerqec.searched": ("numba'",),
 }
 """Modules that need an extra when they are imported. All others have to do without."""
 

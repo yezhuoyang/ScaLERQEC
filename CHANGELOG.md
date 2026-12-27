@@ -18,6 +18,8 @@
   [docs/language.md](docs/language.md)
 - Rounds that measure all checks of a code, as programs of LogicalQ with a specification: `SurfaceRound`, `ToricRound`, `PlanarRound`, `bicycle_round` and `checks_round` in `scalerqec.logicalq.rounds`. `codes.surface_code`, `toric_code`, `planar_code` and `stability_patch` are made from these texts now. They give the same matrices, the same
   gates and the same circuits as before. `code.check_matrices(round)` does the same for a code of yours.
+- Proved in Lean: fixed Pauli errors change every line of a specification by one sign, which is the same in every course of events. So a detector has one value for these errors, also in a program that decides
+  about Pauli operators by a parity of results, or that discards shots if a detector is wrong (`LogicalQ/Seen.lean`).
 - `Outer ∘ Inner`, a code inside a code: `code Yoked (m d : ℕ) ⊨ ⟦(2·m + 2)·d², 2·m, 2·d⟧, CSS ≔ Iceberg(m) ∘ Surface(d)`. Lean has proved for all pairs of codes that the distance is at least the product of
   the two distances. New in the library: `SurfacePatches`, `YokedSurface` and `YokedSurfaceY`, proved for every size, and `Qubits` and `ParityY` as outer codes. `concatenated` makes such a code in Python.
 - `program.repeated`: one proof that any number of rounds of a program meets its specification, with the results of every round. The rule is H-repeat, and Lean has proved it for every program that gives back

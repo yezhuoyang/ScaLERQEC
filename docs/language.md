@@ -641,6 +641,8 @@ Nobody has to say what the detectors and the observables are: they are the lines
 operator, such as `X̄(q) ↦ X̄(q)`, is an observable, and a shot fails if such a line is not true at the end, after the correction of the decoder. So the logical error rate is a number about the specification. The program runs between perfect measurements, and its logical
 qubits are entangled with qubits that have no noise. This is why X̄ and Z̄ are tested in the same shot. `memory(10, "X")` looks only at X̄.
 
+With fixed Pauli errors, every line of the specification is still true in every course of events, up to one sign that depends only on the errors. So a detector has one value for these errors, and for several errors its value is the parity of those for the single errors. This is why a table with one row for every single error is enough to sample. Lean has proved it, in [`Seen.lean`](../verified/prob/LogicalQ/Seen.lean), for every circuit in which an `if` asks for a parity of results and contains only Pauli operators. For other circuits it can be wrong: with `if m { H(a) }`, one error can flip a detector in some shots and not in others. The program that samples is not part of this proof.
+
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
 
 A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so.
@@ -811,6 +813,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
 - no rule is missing: if a program without recursion meets its specification, then there is a proof with these rules (`complete`). So if a true specification stays open, then only the search has not found its proof. For a recursion this is not proved. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
+- fixed Pauli errors change the sign of a line in every course of events or in none, if every `if` asks for a parity of results and contains only Pauli operators;
 - every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:

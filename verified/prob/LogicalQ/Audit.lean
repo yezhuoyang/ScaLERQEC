@@ -16,6 +16,7 @@ import LogicalQ.NoiseSmall
 import LogicalQ.NoiseTable
 import LogicalQ.Repeat
 import LogicalQ.TableProof
+import LogicalQ.Seen
 import LogicalQ.library.Concatenated
 import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
@@ -45,6 +46,7 @@ namespace LogicalQ
 #audit product_distance Solved.Lists.count Solved.Lists.logical Solved.Lists.lower
 #audit Toric.valid Toric.weight Toric.css Toric.rectangle_valid Toric.rectangle_weight Toric.rectangle_css
 #audit Planar.valid Planar.weight Planar.css Planar.rectangle_valid Planar.rectangle_weight Planar.rectangle_css
+#audit Circuit.seen Circuit.discarded Circuit.detector Circuit.flips_mul Circuit.flips_all Meets.seen Program.Meets.seen
 #audit Concatenated.sound Concatenated.lower Concatenated.upper Concatenated.weight Concatenated.css
 #audit Sheet.C_inside Code.AtLeast.inside Code.AtMost.inside
 #audit Qubits.valid Qubits.short Qubits.weight Qubits.css ParityY.valid Surface.short Iceberg.short
