@@ -136,9 +136,10 @@ class Page:
         self.button("Ask").wait_for()
 
     def cells(self):
-        return self.page.evaluate(
-            "() => [...document.querySelectorAll('.jp-Notebook .jp-Cell')].map(x => x.innerText)"
-        )
+        """What the cells show. A new cell has no text until JupyterLab has drawn it."""
+        texts = "[...document.querySelectorAll('.jp-Notebook .jp-Cell')].map(x => x.innerText)"
+        self.page.wait_for_function(f"() => {texts}.at(-1).trim()")
+        return self.page.evaluate(f"() => {texts}")
 
     def got(self):
         return json.loads((self.folder / "log.json").read_text("utf-8"))
