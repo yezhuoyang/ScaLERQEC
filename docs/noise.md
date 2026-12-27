@@ -408,14 +408,14 @@ print(lossy.review)
 
 ```text
 Lossy (p R : ℝ)
-      ⊨ p ≤ 1
-      , R ≤ 1
-      , independent
-      , local
-      , each ≤ p
-      , unreported ≤ (1 − R)·p
-      , Pauli
-      , ideal if p = 0
+      ⊨ p ≤ 1,
+        R ≤ 1,
+        independent,
+        local,
+        each ≤ p,
+        unreported ≤ (1 − R)·p,
+        Pauli,
+        ideal if p = 0
 ○ proof for every circuit and every p and R with 0 ≤ p ≤ 1 and 0 ≤ R ≤ 1 recorded (Lean 4.29.1, 2026-12-27), not checked here
 
 • For all values ≥ 0 with p ≤ 1 and R ≤ 1, every number is a probability.
