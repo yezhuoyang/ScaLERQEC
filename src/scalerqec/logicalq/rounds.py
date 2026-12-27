@@ -373,6 +373,11 @@ def _promises(code: Code) -> str:
     return ", ".join([*kept, f"S[i](q) ↦ (−1)^s[i] | i ∈ {{0..{len(sheet.checks) - 1}}}"])
 
 
+def _for_every_size(code: Code) -> Code:
+    """The code without its numbers. If it has none, it is the same one, whose operators may be known already."""
+    return code._with({}) if code.numbers else code
+
+
 def _written(name: str, code: Code, start: str, steps: Sequence[str], results: str) -> Program:
     """The program with these parts. The specification is the same for all."""
     inside = " ;\n  tick ;\n  ".join([start, *steps])
@@ -380,7 +385,7 @@ def _written(name: str, code: Code, start: str, steps: Sequence[str], results: s
         f"def {name} (q : {code.type}) : (q : {code.type}, s : 𝔹^{len(code.sheet.checks)})\n"
         f"  ⊨ {_promises(code)} ≔\n  {inside} ;\n"
         f"  tick ;\n  s ← ⟨{results}⟩ ;\n  return q, s",
-        **{code.title: code._with({})},
+        **{code.title: _for_every_size(code)},
     )
 
 
@@ -458,7 +463,7 @@ def bicycle_round(
             f"  ⊨ {_promises(code)} ≔\n  {body} ;\n  tick ;\n"
             f"  s ← ⟨M(X(x[i, j])) | {every}, t[k] | k ∈ {{0..{half - 1}}}⟩ ;\n  for k ∈ {{0..{half - 1}}} {{ z[k] ← |0⟩ }} ;\n"
             "  return q, z, s",
-            **{code.title: code._with({})},
+            **{code.title: _for_every_size(code)},
         )
     begin, end = "x[i, j] ← |+⟩", "X(x[i, j])"
     if gates == "CZ":
@@ -574,7 +579,7 @@ def direct_round(code: Code, name: str = "") -> Program:
         f"def {name or code.title + 'Checks'}{head} (q : {block}) : (q : {block}, s : 𝔹^({number}))\n"
         f"  ⊨ {', '.join([*kept, f'S[i](q) ↦ (−1)^s[i] | {every}'])} ≔\n"
         f"  for {every} {{ s[i] ← M(S[i](q)) }} ;\n  return q, s",
-        **({} if sizes else {code.title: code._with({})}),
+        **({} if sizes else {code.title: _for_every_size(code)}),
     )
 
 

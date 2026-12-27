@@ -6,6 +6,7 @@ task, and the counts that were measured with the old circuit are right for the n
 """
 
 import importlib
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -202,6 +203,19 @@ def by_face(d, rounds, basis="Z", kinds="XZ"):
     return name
 
 
+def by_support(d):
+    """If (d − 1)/2 is even, the new code is the mirror image of the old one: each row of qubits is read from the right to the
+    left. The checks stand in another order.
+    """
+    of = script("1108.5738", old=True).square_octagon_code(d).hz
+    new, half = script("1108.5738").matrices(d)[0], d // 2
+    lengths = [2 * (r // 2 + 1) for r in range(d - 1)] + [d]
+    ends = np.cumsum([0, *lengths])
+    turned = [q for i, j in itertools.pairwise(ends) for q in range(i, j)[:: 1 if half % 2 else -1]]
+    order = [np.flatnonzero((of == row[turned]).all(axis=1)).item() for row in new]
+    return lambda c: lambda i: i // len(order) * len(order) + order[i % len(order)]
+
+
 CASES = [
     ("2105.13082", 0, dict(L=4, p=0.1), "perfect_syndromes", lambda c: only_z(32)),
     ("2105.13082", 0, dict(L=5, p=0.1), "perfect_syndromes", lambda c: only_z(50)),
@@ -286,6 +300,27 @@ CASES = [
         for kind in "XZ"
         for d, T in ((3, 1), (3, 4), (5, 3), (7, 2))
     ),
+    *(
+        ("2406.19151", 0, dict(code=code, p=0.06), "one_layer", lambda c: int)
+        for code in (
+            "[[72,12,6]]",
+            "[[112,8,5]] w4",
+            "[[30,4,5]] w5",
+            "[[48,6,6]] w6",
+            "[[30,4,5]] w7",
+        )
+    ),
+    *(
+        ("2005.07016", 0, dict(code=code, p=0.06), "x_errors", lambda c: int)
+        for code in (9, "[[400,16,6]]", "g=1", "g=2")
+    ),
+    ("2005.07016", 4, dict(code="[[400,16,6]]", p=0.06), "x_errors_and_flag", lambda c: int),
+    *(
+        ("1904.02703", 0, dict(code=code, p=0.06), "depolarized", lambda c: int)
+        for code in ("A2 [[126,28,8]]", "A5 [[180,10]]", "B1 [[882,24]]", "B2 [[882,48,16]]")
+    ),
+    *(("1108.5738", 0, dict(d=d, p=0.05), "perfect_syndrome", by_support(d)) for d in (3, 5, 7)),
+    *(("1108.5738", 2, dict(d=d, p=0.03), "noisy_syndromes", by_support(d)) for d in (3, 5, 7)),
     ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
     ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),
     ("2406.18655", 2, dict(d=5, p=0.005), "surface_memory", of_stim("Z")),
