@@ -290,8 +290,16 @@ def test_the_server_says_what_it_needs(run, monkeypatch):
     ]:
         monkeypatch.delitem(sys.modules, name)
     monkeypatch.setitem(sys.modules, "mcp", None)
+    monkeypatch.setattr(sys, "version_info", (3, 13, 5, "final", 0))
     code, _, err = run("serve")
-    assert code == cli.WRONG and 'pip install "scalerqec[mcp]"' in err
+    assert (
+        code == cli.WRONG
+        and 'needs version 2 of the package mcp: pip install "scalerqec[mcp]"' in err
+    )
+    monkeypatch.setattr(sys, "version_info", (3, 10, 11, "final", 0))
+    code, _, err = run("serve")  # pip would do nothing there
+    assert code == cli.WRONG and "pip" not in err
+    assert "this is Python 3.10, and the MCP server needs 3.11 or newer" in err
 
 
 def test_the_command_as_a_program(tmp_path):

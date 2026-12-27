@@ -515,7 +515,7 @@ def _parser() -> argparse.ArgumentParser:
     to = command(
         "serve",
         "the MCP server for AI agents, on the standard input and output",
-        'It needs: pip install "scalerqec[mcp]"',
+        'It needs Python 3.11 or newer and: pip install "scalerqec[mcp]"',
     )
     to.add_argument(
         "--folder",
@@ -571,9 +571,14 @@ def _serve(folder: Path | None, wait: float) -> int:
     try:
         from .mcp import serve
     except ImportError as error:
-        raise ValueError(
-            "the MCP server needs version 2 of the package mcp and Python 3.11 or newer: pip "
-            f'install "scalerqec[mcp]" ({error})'
-        ) from None
+        raise ValueError(f"{missing('the MCP server', 'mcp')} ({error})") from None
     serve(folder, wait)
     return OK
+
+
+def missing(who: str, extra: str) -> str:
+    """What `who` needs if the package mcp is not there. On Python 3.10, pip leaves it out without a word."""
+    major, minor, *_ = sys.version_info
+    if (major, minor) < (3, 11):
+        return f"this is Python {major}.{minor}, and {who} needs 3.11 or newer"
+    return f'{who} needs version 2 of the package mcp: pip install "scalerqec[{extra}]"'

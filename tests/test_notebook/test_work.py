@@ -302,5 +302,13 @@ def test_messages_before_the_agent_starts(person, agent, monkeypatch, capsys):
     person.run("%ask hello")
     assert "does not start" in capsys.readouterr().err and person.session.work.ended.is_set()
     monkeypatch.setattr("scalerqec.notebook.find_spec", lambda name: None)
+    monkeypatch.setattr("sys.version_info", (3, 13, 5, "final", 0))
     person.run("%ask hello")
     assert 'pip install "scalerqec[notebook]"' in capsys.readouterr().err
+    monkeypatch.setattr("sys.version_info", (3, 10, 11, "final", 0))
+    person.run("%ask hello")
+    said = capsys.readouterr().err
+    assert (
+        "this is Python 3.10, and an agent in a notebook needs 3.11 or newer" in said
+        and "pip" not in said
+    )
