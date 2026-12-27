@@ -706,7 +706,7 @@ class _Decision:
             )
             return self.result(result, "No fault can change the outcome, so it is always the same.")
         if self.scales == (1.0,):
-            limit = self.rest if wanted else 0.05 * self.near
+            limit = self.rest if wanted else 0.1 * self.near
             if (found := e.exact(limit, wanted)) is not None:
                 return self.result(*found)
         referee = None

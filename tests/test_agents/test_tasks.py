@@ -215,7 +215,7 @@ def test_a_circuit_with_decisions(folder):
     ler, turns = again()
     (folder / "again.txt").write_text(AGAIN)
     for source in AGAIN, str(folder / "again.txt"):
-        found = tasks.ler(source, seconds=100)  # the sum needs little of it, also on a slow computer
+        found = tasks.ler(source, seconds=100)  # the sum needs little of it
         assert found["method"] == "exact" and found["ler"] == pytest.approx(ler, rel=1e-3)
         assert found["program"]["counts"]["turns"] == pytest.approx(turns, rel=1e-3)
         assert found["program"]["ends"]["wrong"] == pytest.approx(ler, rel=1e-3)

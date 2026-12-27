@@ -48,8 +48,8 @@ def photograph(report, target, width=1280, height=1710):
 
 
 def five():
-    """The program of chapter 16, with everything that it needs."""
-    book = Path(__file__).parents[1] / "basics" / "16_dynamic_circuits.ipynb"
+    """The program of chapter 15, with everything that it needs."""
+    book = Path(__file__).parents[1] / "basics" / "15_dynamic_circuits.ipynb"
     cells = [
         c for c in json.loads(book.read_text(encoding="utf-8"))["cells"] if c["cell_type"] == "code"
     ]

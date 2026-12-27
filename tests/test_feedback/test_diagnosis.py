@@ -3,6 +3,7 @@ decisions, paths and faults against what is known.
 """
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -119,7 +120,7 @@ def test_lines_and_decisions(discarding):
     program, d = discarding
     first = program.function.__code__.co_firstlineno
     (file, lines), *others = d.source
-    assert file == __file__ and not others
+    assert file == "test_diagnosis.py" and not others
     named = {text.strip(): n for n, text in lines.items()}
     ask, last = named["while bad:"], named["if a ^ d:"]
     assert [x.name for x in d.decisions] == [str(ask), str(last)] and min(lines) in (
@@ -333,6 +334,13 @@ def test_names_of_several_files():
         for file, last in (("a/f.py", 4), ("b/g.py", 5))
     ]
     assert names == ["f.py:4", "g.py:4-5"]
+    cells = [f"/tmp/ipykernel_12/{n}.py" for n in (345, 678)]
+    files = ["C:\\Users\\me\\f.py" if os.name == "nt" else "/home/me/f.py", *cells, "/else/f.py"]
+    several = tuple((f, {1: "x"}) for f in files)
+    names = [module._label(several, f) for f in files]
+    assert names == ["f.py", "cell", "cell 2", "f.py 2"]
+    short = tuple((n, {1: "x"}) for n in names)
+    assert [module._label(short, n) for n in names] == names  # as in a report that was loaded
     texts = module._texts(source)
     assert texts("g.py:4-5") == "y ..." and texts("f.py:3") == "x" and texts("f.py:9") == ""
     assert module._cut("abc" * 9, 10) == "abcabca..."

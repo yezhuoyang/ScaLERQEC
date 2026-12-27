@@ -1,6 +1,5 @@
 """What the tests of the front door share."""
 
-import sys
 import time
 from types import SimpleNamespace
 

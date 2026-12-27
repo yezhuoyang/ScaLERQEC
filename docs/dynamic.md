@@ -4,6 +4,8 @@ A dynamic circuit decides with `if` and `while` on its own measurement results: 
 again after a flag, or applies a gate that a decoder asks for. In ScaLERQEC it is a Python function. `logical_error_rate` and `diagnose`
 take it like any other circuit.
 
+![A notebook: a program with while is typed, which prepares a cat state again until its check passes. It is run and prints a logical error rate of 4.0e-5. Then diagnose is run, and its page shows the source with the lines that matter, and how often each question is answered with yes](images/dynamic.gif)
+
 ```python
 from itertools import product
 from scalerqec import SD6NoiseModel, dynamic, logical_error_rate

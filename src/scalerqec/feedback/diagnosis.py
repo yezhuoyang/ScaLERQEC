@@ -23,6 +23,7 @@ import inspect
 import itertools
 import linecache
 import os
+import re
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -80,9 +81,10 @@ OFTEN, MUCH = (
     0.1,
 )  # a decision is in the findings if failures are so many times as frequent after
 # a yes, and if so many of them have one
-SEEN = 10  # ordinary shots are enough for the logical error rate of a part of them
+SEEN = 100  # ordinary shots are enough for the logical error rate of a part of them, to 10 %
 AT_THE_END = "an observable is wrong at the end"
 NOWHERE = "every answer was right"
+CELL = re.compile(r"[\\/]ipykernel_\d+[\\/]\d+\.py$")  # where the text of a cell in a notebook is
 
 __all__ = ["Decision", "ProgramDiagnosis", "Way"]
 
@@ -210,7 +212,7 @@ class ProgramDiagnosis(Report):
         if self.decisions:
             out += ["", f"{'line':>{width}}  true in all shots  in failing ones  LER then"]
             for d in self.decisions[:12]:
-                ler = "" if np.isnan(d.ler) else f"{d.ler:.3g}"
+                ler = "" if np.isnan(d.ler) else f"{d.ler:.2g}"
                 out.append(
                     f"{d.name:>{width}}  {_part(d.some[0]):>15} %  {_part(d.some[1]):>13} %  {ler:>8}  "
                     f"{_cut(d.text, 50)}".rstrip()
@@ -656,7 +658,7 @@ def examine(
             if x
         },
         patterns=_patterns(atlas, inside.course, source),
-        source=source,
+        source=tuple((_label(source, file), lines) for file, lines in source),
         selection={atlas.kinds[k]: float(selection[k]) for k in order} if discards else {},
         failing=Weighted(n[:, order], r[:, order], failing.weights, failing.family),
         counted=Weighted(n0[:, order], r0[:, order], ordinary.weights, ordinary.family)
@@ -985,9 +987,17 @@ def _source(places: set[Where]) -> tuple[tuple[str, dict[int, str]], ...]:
     return tuple((file, dict(sorted(lines.items()))) for file, lines in found.items())
 
 
+def _label(source: tuple[tuple[str, dict[int, str]], ...], file: str) -> str:
+    """The name of a file without its folder, because people pass reports on. A cell of a notebook has none."""
+    names = ["cell" if CELL.search(f) else Path(f).name for f, _ in source]
+    at = [f for f, _ in source].index(file)
+    before = names[:at].count(names[at])
+    return names[at] + f" {before + 1}" * (before > 0)
+
+
 def _name(source: tuple[tuple[str, dict[int, str]], ...], file: str, line: int) -> str:
     """The number of a line, with the file if there are several."""
-    return str(line) if len(source) == 1 else f"{Path(file).name}:{line}"
+    return str(line) if len(source) == 1 else f"{_label(source, file)}:{line}"
 
 
 def _called(source: tuple[tuple[str, dict[int, str]], ...], where: Where) -> str:

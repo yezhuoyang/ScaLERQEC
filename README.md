@@ -169,23 +169,17 @@ print(logical_error_rate(p, noise=SD6NoiseModel(0.001), seconds=20).ler)
 Detectors and observables are found for you. [Logical operations and factories](docs/logical.md) · [Magic state cultivation, with true T gates](docs/cultivation.md) ·
 [Flags, Knill, Steane and gadgets of your own, with post-selection](docs/schemes.md)
 
-### Let a circuit decide
+### Circuits that decide
 
-```python
-from scalerqec import SD6NoiseModel, dynamic, logical_error_rate
+**With `if` and `while`.** A circuit can use its own results: prepare a state again until its check passes, measure more after a flag, or let a decoder choose the next gate. You write Python's own `if` and `while` in a function
+with `@dynamic`. ScaLERQEC follows the paths, and finds rare failures and their causes on all of them, as for every other circuit.
 
-@dynamic(most=20)
-def bell(c):
-    """A Bell pair, made again until its check passes."""
-    while c("R 0 1 2\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nCX 0 2\nTICK\nCX 1 2\nTICK\nM 2"):
-        c.count("again")                       # Python's own while and if, on the results of the circuit
-    c.fail(when=c("MPP[ideal] Z0*Z1"))         # looked at from outside, without noise
+<p align="center">
+  <img src="docs/images/dynamic.gif" alt="A notebook: a program with while is typed, which prepares a cat state again until its check passes. It is run and prints a logical error rate of 4.0e-5. Then diagnose is run, and its page shows the source with the lines that matter, and how often each question is answered with yes" width="860"/>
+</p>
 
-print(logical_error_rate(bell, noise=SD6NoiseModel(0.001)))
-```
-
-A detector error model cannot describe such a circuit, because it has no "if". ScaLERQEC follows its paths, and joins them where they go on in the same way. `c.decode(...)` asks a decoder in the middle of the circuit, and
-`diagnose` shows which line causes the failures. [Dynamic circuits](docs/dynamic.md)
+Stim applies a Pauli gate that depends on a result (`CX rec[-1] 3`), but it cannot repeat or leave out a part of a circuit. Here `c.decode(...)` even asks a decoder in the middle. The same works as text, with `IF` and `WHILE` in
+Stim's language, on the command line and for your agent. [Dynamic circuits](docs/dynamic.md)
 
 ### AI native: ask your own agent
 
@@ -279,6 +273,7 @@ ScaLERQEC stands on [Stim](https://github.com/quantumlib/Stim) and [PyMatching](
 | Rates far below what counting can reach | | | ● |
 | Checks a number with a second method | | | ● |
 | Leakage and T gates | | | ● |
+| Circuits that decide with `if` and `while` | Pauli gates that depend on a result | | ● |
 | Says why a circuit fails | the shortest error | | ● |
 | A few thousand shots of a large circuit | ● is done first | | compiles first, for 2 ms to 0.2 s |
 | Years in use | since 2021 | since 2022 | new: please report what surprises you |

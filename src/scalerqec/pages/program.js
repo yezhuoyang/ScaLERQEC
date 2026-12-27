@@ -7,7 +7,7 @@ VIEWS.program = (DATA, root) => {
   const covers = (name) => { const [, file, first, last] = /^(.*:)?(\d+)(?:-(\d+))?$/.exec(name); return Array.from({ length: Number(last || first) - Number(first) + 1 }, (_, i) => `${file || ""}${Number(first) + i}`); };
   const LINES = DATA.source.flatMap((file) => file.lines), textOf = new Map(LINES.map((x) => [x.name, x.text])), saysOf = (name) => (textOf.get(covers(name)[0]) || "").trim();
   const budgetOf = new Map(DATA.lines.flatMap((part) => covers(part.name).map((name, i) => [name, [part, i]]))), askOf = new Map(DATA.decisions.map((d) => [covers(d.name)[0], d]));
-  const called = (name) => `${/-\d+$/.test(name) ? "Lines" : "Line"} ${name}`, often = (ler) => (ler === null ? "too few ordinary shots to tell" : number(ler));
+  const called = (name) => `${/-\d+$/.test(name) ? "Lines" : "Line"} ${name}`, often = (ler) => (ler === null ? "too few ordinary shots to tell" : number(ler, 2));
 
   function header() {
     const e = DATA.experiment, l = DATA.ler, sizes = Object.entries(DATA.sizes), typical = sizes.reduce((a, b) => (b[1] > a[1] ? b : a)), least = sizes[0];
@@ -73,7 +73,7 @@ VIEWS.program = (DATA, root) => {
       return shown.map((one) => (one ? h("span", { class: `chip mark${one[1] ? " yes" : ""}`, tabindex: 0, ...hover(() => [one[1] ? "yes" : "no", saysOf(one[0]) || called(one[0]), one[2] > 1 ? `${one[2]} times in a row` : null]), text: `${one[0]} ${one[1] ? "yes" : "no"}${one[2] > 1 ? ` × ${one[2]}` : ""}` }) : h("span", { text: "…" })));
     };
     return [h("h2", { text: "Which way failing shots take" }), h("p", { class: "lead", text: `The answers of the most frequent paths, each with its line. These are ${percent(sum(DATA.ways.map((w) => w.share[1])))} of the failing shots.` }),
-      h("div", { class: "card" }, h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["Answers", "Failing shots", "All shots", "LER on this path"].map((text) => h("th", { text })))), h("tbody", {}, DATA.ways.map((w) => h("tr", {}, h("td", {}, h("div", { class: "chips" }, w.answers.length ? chips(w.answers) : "no question")), h("td", { text: percent(w.share[1]) }), h("td", { text: percent(w.share[0]) }), h("td", { text: w.ler === null ? "–" : number(w.ler) })))))))];
+      h("div", { class: "card" }, h("div", { class: "wide" }, h("table", {}, h("thead", {}, h("tr", {}, ["Answers", "Failing shots", "All shots", "LER on this path"].map((text) => h("th", { text })))), h("tbody", {}, DATA.ways.map((w) => h("tr", {}, h("td", {}, h("div", { class: "chips" }, w.answers.length ? chips(w.answers) : "no question")), h("td", { text: percent(w.share[1]) }), h("td", { text: percent(w.share[0]) }), h("td", { text: w.ler === null ? "–" : number(w.ler, 2) })))))))];
   }
 
   function how() {

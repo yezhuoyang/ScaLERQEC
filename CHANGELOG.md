@@ -1,15 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
+
+Circuits decide with `if` and `while` on their own measurement results.
 
 ### New
 
-- Circuits that decide. A function with `@dynamic` runs pieces of a circuit and uses their results in Python's own `if` and `while`: to repeat a preparation until a check passes, to measure more after a flag, or to
+- A function with `@dynamic` runs pieces of a circuit and uses their results in Python's own `if` and `while`: to repeat a preparation until a check passes, to measure more after a flag, or to
   apply a gate that a decoder asks for in the middle of the circuit (`c.decode`). `logical_error_rate` and `diagnose` take it like a circuit: with exact sums for small ones, methods for rare failures, a second method as
   a check, and a page that shows the source, its decisions and the paths of the failures. The same can be written as a text in Stim's language with `IF` and `WHILE`, also for the command line and for AI agents
   (`scalerqec skill dynamic`). [docs/dynamic.md](docs/dynamic.md)
+- A decoder for every path: ScaLERQEC finds the detectors of each path itself. `c.syndrome` takes results that are random or repeated, and `c.detector` refuses a sum that is not certain.
+- `apply(circuit, waiting=...)` of the noise models: idle noise on the qubits of the other parts, if the circuit is only a part of a larger one.
 - Two papers about adaptive error correction are measured again: [2208.05601](https://arxiv.org/abs/2208.05601) and [2305.00784](https://arxiv.org/abs/2305.00784).
-- Chapter 16 of the course is about such circuits.
+- Chapter 15 of the course is about such circuits.
+
+### Not yet
+
+- T gates and leakage in a circuit that decides, and the methods `min_weight` and `sectors` for it.
 
 ## 1.3.0
 
