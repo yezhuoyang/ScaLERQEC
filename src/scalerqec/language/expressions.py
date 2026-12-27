@@ -1,6 +1,6 @@
 """What stands inside of a program, in every language: numbers, names, applications, sums and products.
 
-The tree is made of `Number`, `Name`, `Index`, `Apply`, `Unary`, `Binary` and `Product`, and of `Range` for
+The tree is made of `Number`, `Name`, `Index`, `Apply`, `Within`, `Unary`, `Binary` and `Product`, and of `Range` for
 ``i ∈ {0..n − 1}``. Parameters are `Typed`, and have a `Type`. ``str`` prints every part, and the printed text gives
 the same tree again. `Expressions` reads them; a language adds its own steps and promises to it.
 
@@ -62,7 +62,19 @@ class Apply(Node):
     arguments: tuple[Expression, ...]
 
     def __str__(self) -> str:
-        return f"{self.head}({', '.join(map(str, self.arguments))})"
+        given = f"({', '.join(map(str, self.arguments))})" if self.arguments else ""
+        return f"{self.head}{given}"
+
+
+@dataclass(frozen=True)
+class Within(Node):
+    """``Surface(3).S[0](m)``: the operator ``S[0]`` of a code, applied to what is no block of this code."""
+
+    code: Type
+    of: Apply
+
+    def __str__(self) -> str:
+        return f"{self.code}.{self.of}"
 
 
 @dataclass(frozen=True)
@@ -120,7 +132,7 @@ class Product(Node):
         return f"∏ {self.over}, {_in(self.of, 1 if isinstance(self.of, Product) else 6)}"
 
 
-Expression: TypeAlias = Number | Name | Index | Apply | Unary | Binary | Product
+Expression: TypeAlias = Number | Name | Index | Apply | Within | Unary | Binary | Product
 LEVEL = {
     "∨": 2,
     "∧": 2,
@@ -156,17 +168,20 @@ class Type(Node):
     """``𝒬``, ``𝔹``, ``ℕ``, ``ℝ`` or a code, such as ``Surface(3)``; `size` is n in ``𝒬^n``.
 
     `signs` says what the values of the checks of a block are: s in ``Surface(3)[s]``, ``?`` if they are not known, or ""
-    if all of them are 1.
+    if all of them are 1. A table ``𝔹^(n × m)`` has m `columns`.
     """
 
     name: str
     size: Expression | None = None
     arguments: tuple[Expression, ...] = ()
     signs: str = ""
+    columns: Expression | None = None
 
     def __str__(self) -> str:
         given = f"({', '.join(map(str, self.arguments))})" if self.arguments else ""
         given += f"[{self.signs}]" * bool(self.signs)
+        if self.columns:
+            return f"{self.name}{given}^({self.size} × {self.columns})"
         return self.name + given + (f"^{_in(self.size, 9)}" if self.size else "")
 
 
@@ -201,6 +216,8 @@ class Expressions(Reader):
     """Whether numbers can have a point, as in 0.001."""
     sets = False
     """Whether ``q ∈ S`` can be an expression."""
+    codes = False
+    """Whether ``Five.S[0](m)`` can be an expression."""
 
     def parameters(self) -> tuple[Typed, ...]:
         """``(d : ℕ, p : ℝ) (a b : 𝒬)``, or nothing."""
@@ -224,7 +241,7 @@ class Expressions(Reader):
         return Typed(tuple(names), self.type(), place=place)
 
     def type(self) -> Type:
-        """``𝒬^n``, ``Surface(3)`` or ``Surface(3)[s]``."""
+        """``𝒬^n``, ``𝔹^(n × m)``, ``Surface(3)`` or ``Surface(3)[s]``."""
         place = self.now.place
         kind = "type" if self.now.kind == "type" else "word"
         name = self.kind(kind, "a type: 𝒬, 𝔹, ℕ or the name of a code")
@@ -236,8 +253,14 @@ class Expressions(Reader):
         if kind == "word" and self.take("["):
             signs = "?" if self.take("?") else self.kind("word", "the bits of the checks, or ?")
             self.need("]", "after the bits of the checks")
-        size = self.expression(9) if self.take("^") else None
-        return Type(name, size, arguments, signs, place=place)
+        size = columns = None
+        if self.take("^"):
+            table = self.take("(")
+            size = self.expression(0 if table else 9)
+            if table:
+                columns = self.expression() if self.take("×") else None
+                self.need(")", "that closes the parenthesis")
+        return Type(name, size, arguments, signs, columns, place=place)
 
     def range(self) -> Range:
         """``i ∈ {0..n − 1} with i % 2 = 0``."""
@@ -340,6 +363,8 @@ class Expressions(Reader):
         self.at += 1
         name = Name(self.all[self.at - 1].text, place=place)
         found: Name | Index = name
+        if self.codes and self.take("."):
+            return self.within(Type(name.text, place=place))
         if self.now.kind == "subscript":
             found = Index(name, self.lowered(), place=place)
         elif self.take("["):
@@ -349,5 +374,14 @@ class Expressions(Reader):
         if self.take("("):
             arguments = self.many(self.expression)
             self.need(")", "after the arguments")
+            if self.codes and found is name and self.take("."):
+                return self.within(Type(name.text, None, arguments, place=place))
             return Apply(found, arguments, place=place)
         return found
+
+    def within(self, code: Type) -> Within:
+        """What stands after the point in ``Surface(3).S[0](m)``."""
+        place, of = self.now.place, self.part()
+        if not isinstance(of, Apply):
+            raise LanguageError(f"after '{code}.' stands an operator, such as S[0](m)", place)
+        return Within(code, of, place=code.place)

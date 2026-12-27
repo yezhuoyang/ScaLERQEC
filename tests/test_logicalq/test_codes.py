@@ -124,13 +124,11 @@ WRONG = {
         FOUR + "def T (a : Four) : Four ⊨ X̄₀(a) ↦ Z̄₀(a) ≔ H(a) ; return a",
         "at the beginning, and the specification has",
     ),
-    "a check that is not there": (
-        FIVE + "def T (a : Five) : Five ⊨ ZZZXI(a) ↦ 1 ≔ return a",
+    "no product of checks": (
+        FIVE + "def T (a : Five) : Five ⊨ Z̄(a) ↦ 1 ≔ return a",
         "it needs 1 at the beginning, and the specification has",
     ),
 }
-WRONG = {k: (v[0].replace("ZZZXI(a)", "Z(a[0])·Z(a[1])"), v[1]) for k, v in WRONG.items()}
-
 
 pytestmark = pytest.mark.usefixtures("without_lean")
 
@@ -182,6 +180,15 @@ def test_a_wrong_program_between_codes(name):
     assert why in q.proof.gap
     with pytest.raises(Unproved):
         q.compile()
+
+
+def test_the_left_side_of_a_line_keeps_the_checks():
+    """Then it takes the states of the type to states of the type."""
+    text = FIVE + "def T (a : Five%s) : Five[?] ⊨ Z(a[0])·Z(a[1]) ↦ Z(a[0])·Z(a[1]) ≔ return a"
+    says = "Z(a[0])·Z(a[1]) changes the value of S[0](a), and the type of a says what this value is"
+    with pytest.raises(LanguageError, match=re.escape(says)):
+        assert program(text % "").flows
+    assert program(text % "[?]").proof._open == ""
 
 
 def matrix(p, n):

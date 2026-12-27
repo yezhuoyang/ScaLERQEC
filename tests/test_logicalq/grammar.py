@@ -125,6 +125,10 @@ class Build(lark.Transformer):
     def range(self, parts):
         return s.Range(str(parts[0]), *parts[1:])
 
+    def within(self, parts):
+        code, *given, head, arguments = parts
+        return s.Within(s.Type(str(code), None, *given), s.Apply(head, arguments))
+
     # Steps
 
     def bind(self, parts):
@@ -163,8 +167,12 @@ class Build(lark.Transformer):
             else ""
         )
         size = more[0] if more else None
+        size, columns = size if isinstance(size, list) else (size, None)
         size = number(size) if isinstance(size, lark.Token) else size
-        return s.Type(sign(name), size, arguments, signs)
+        return s.Type(sign(name), size, arguments, signs, columns)
+
+    def table(self, parts):
+        return [parts[0], parts[2]]
 
     def signs(self, parts):
         return str(parts[0]) if parts else "?"

@@ -39,6 +39,7 @@ The specification stands between `⊨` and `≔`. It is a list of flows:
 | `Z(a) ↦ (−1)^m·Z(b)` | the same, but the sign depends on the result m, which the program returns |
 | `1 ↦ Z(b)` | Z(b) is 1 at the end, whatever was there before |
 | `Z(a) ↦ (−1)^m` | m is the value that Z(a) had |
+| `1 ↦ (−1)^(s ⊕ t)` | s ⊕ t is always 0, so the results s and t are equal. A detector is such a line |
 
 If X and Z of every qubit are in the list, nothing is open. `review` says what the specification leaves open, and whether shots are discarded:
 
@@ -89,6 +90,7 @@ print(t)
 | Python | Text |
 |---|---|
 | `t.input("a", 7)`, `t.input("a", Surface(3))` | `(a : 𝒬^7)`, `(a : Surface(3))` |
+| `t.input("x", "𝔹")`, `t.input("b", "𝔹^(2 × 8)")` | `(x : 𝔹)`, `(b : 𝔹^(2 × 8))`: a bit, and a table of bits with the parts `b[0, 0]` to `b[1, 7]` |
 | `t.zero("b")`, `t.one("b")`, `t.plus("b")`, `t.minus("b")` | `b ← \|0⟩`, … A name makes a new qubit; with a qubit, as in `t.zero(b)`, this one is prepared again |
 | `t.h(a)`, `t.cx(a, b)`, and so on for every gate | `H(a)`, `CX(a, b)` |
 | `t.h(a, when=x)` | `if x { H(a) }` |
@@ -96,9 +98,10 @@ print(t)
 | `with t.when(x ^ y):`, then `with t.otherwise():` | `if x ⊕ y { … } else { … }` |
 | `x & y`, `x \| y`, `~x`, `x == y`, `x != y` | `x ∧ y`, `x ∨ y`, `¬x`, `x = y`, `x ≠ y` |
 | `t.let("w", x ^ y)` | `w ← x ⊕ y` |
-| `b = t.call(teleport, a)` | `b ← Teleport(a)` |
+| `b = t.call(teleport, a)`, `q = t.call(zero)` | `b ← Teleport(a)`, `q ← Zero` for a program into which nothing goes |
 | `t.abort()`, `t.tick()` | `abort`, `tick` |
 | `Xbar(a)`, `Zbar[1](a)`, `S[0](a)`, `Letters("XZZXI")(a)` | `X̄(a)`, `Z̄[1](a)`, `S[0](a)`, `XZZXI(a)` |
+| `Surface(3).Zbar(m)`, `Surface(3).S[0](m)` | `Surface(3).Z̄(m)`, `Surface(3).S[0](m)`: [a sum of the bits m](#a-whole-experiment-as-one-program) |
 | `(-1)**x * Z(b)`, `1 >> Z(b)` | `(−1)^x·Z(b)`, `1 ↦ Z(b)` |
 
 An operator, a type or a line of the specification can also be a text, such as `t.measure("X(a)·X(b)")`, and `t.append("Z(b)^x ; X(b)^z")` adds steps as text. `t["x"]` is what has the name x.
@@ -436,7 +439,7 @@ When the checks are measured, they become 1 or −1, and the results say which. 
 | Type | Checks of the block |
 |---|---|
 | `q : Bits` | all checks are 1 |
-| `q : Bits[s]` | check i is `(−1)^s[i]`. This is a type for results: the program returns `s : 𝔹^2`, too, with a bit for each check |
+| `q : Bits[s]` | check i is `(−1)^s[i]`. The program has `s : 𝔹^2`, too, with a bit for each check: a result if q comes out, a parameter if q goes in |
 | `q : Bits[?]` | nothing is said, they can have every value |
 
 ```python
@@ -461,6 +464,71 @@ print(rounds.review)
 The first results `s` are random here, because the three qubits begin in |+⟩. Without noise, the second round has the same results. The specification of `Memory` says this, and its proof uses the types of `Measure`.
 
 A program that takes `Bits[?]` takes every block of this code, and also qubits that were in no block. A program that takes `Bits` only takes a block whose checks are 1. For all other blocks there is an error that says what is known about them.
+
+The bits can also go in, together with the block. This is a correction as a program of its own, and its type says what it does: it takes a block with any checks, and all checks are 1 afterwards.
+
+```python
+correct = program("""
+    code Bits ⊨ ⟦3, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
+
+    def Correct (q : Bits[s]) (s : 𝔹^2) : (q : Bits) ⊨ X̄(q) ↦ X̄(q) ≔
+      if s[0] ∧ ¬s[1] { X(q[0]) } ;
+      if s[0] ∧ s[1] { X(q[1]) } ;
+      if ¬s[0] ∧ s[1] { X(q[2]) }
+""")
+print(correct.review)
+```
+
+```text
+```
+
+Another program can write `q, s ← Measure(q) ; q ← Correct(q, s)`. With other bits than those of the checks of `q`, this is refused. On the left side of a line, `(−1)^s[0]` is the bit that goes in, and on the right side stand only bits that come out. A program that takes the bits of checks has no circuit of its own, because they are known only after a measurement. Its proof begins with a measurement of these checks: the results are known then, and they are the bits.
+
+### A whole experiment as one program
+
+Bits can also go in without a block. Then every line of the specification holds for each of their values. This is a memory experiment: the bit `x` is stored in the code, the checks are measured `n` times, and at the end somebody reads the bit.
+
+```python
+memory = program("""
+    code Bits ⊨ ⟦3, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
+
+    def Zero : (q : Bits) ⊨ 1 ↦ Z̄(q) ≔ for j ∈ {0..2} { q[j] ← |0⟩ } ; return q
+
+    def Measure (q : Bits[?]) : (q : Bits[s], s : 𝔹^2)
+      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..1} ≔
+      s ← ⟨M(Z(q[0])·Z(q[1])), M(Z(q[1])·Z(q[2]))⟩ ; return q, s
+
+    def Memory (n : ℕ) (x : 𝔹) : (L : 𝔹, d : 𝔹^(n × 2), e : 𝔹^2)
+      ⊨ (−1)^x ↦ (−1)^L,
+        1 ↦ (−1)^d[r, i] | r ∈ {0..n − 1}, i ∈ {0..1},
+        1 ↦ (−1)^e[i] | i ∈ {0..1} ≔
+      q ← Zero ;
+      if x { X̄(q) } ;
+      for i ∈ {0..1} { s[0, i] ← 0 } ;                 -- at the beginning, the checks are 1
+      for r ∈ {0..n − 1} {
+        q, s[r + 1] ← Measure(q) ;
+        for i ∈ {0..1} { d[r, i] ← s[r, i] ⊕ s[r + 1, i] }
+      } ;
+      m ← ⟨M(Z(q[j])) | j ∈ {0..2}⟩ ;
+      for i ∈ {0..1} { e[i] ← s[n, i] ⊕ Bits.S[i](m) } ;
+      L ← Bits.Z̄(m) ;
+      return L, d, e
+""")
+print(memory(3).review)
+print(memory(3).compile(x=1))
+```
+
+```text
+```
+
+The first line of the specification is the purpose of the experiment: the result `L` is `x`. The others say which sums of results are always 0. So the lines that begin with `1 ↦` are the detectors, and the first line is the observable. Without noise, nothing is left to say about this circuit.
+
+- `𝔹^(n × 2)` is a table of bits with n rows. `d[r, i]` is one of its bits, and `s[r]` is a row, which another program can give or take.
+- `q ← Zero` uses a program into which nothing goes.
+- `Bits.Z̄(m)` is a sum of bits. If `m[j]` is the result of the qubit `j` of the code, then it is the value of Z̄, here `m[0]`, and `Bits.S[1](m)` is `m[1] ⊕ m[2]`. This is only possible for an operator with one kind of letters. It stands only in steps, because a specification names what the program returns.
+- `x` is chosen before the experiment, and set without noise. `compile(x=1)` is the circuit for x = 1, and `compile()` the one for x = 0. A list of bits is given as a list, and a table as a list of rows.
+
+`logical_error_rate(memory(3).trial(), noise=…)` finds how often the first line fails under noise, [as for every program](#how-often-a-program-fails). There, x is 0.
 
 ### A program for every number
 
@@ -535,7 +603,15 @@ and for every course of events, with the results t and with K:
     B(t)·K·ψ = K·A·ψ         for every line A ↦ B
 ```
 
-A block such as `q : Bits[?]` is left out of both. For a block that comes out with the type `q : Bits[s]`, the checks are `(−1)^s[i]·S[i](q)`.
+The left side of a line must not change a check whose value the type says. For `q : Bits`, the line `X(q[0]) ↦ X(q[0])` is refused with these words:
+
+```text
+X(q[0]) changes the value of S[0](q), and the type of q says what this value is. With the type Bits[?] it says nothing about the checks
+```
+
+`X(q[0])` takes a state of `Bits` to a state that is not of this type, and then nobody can say what the line promises. With `q : Bits[?]` it is a line about all states of three qubits.
+
+A block such as `q : Bits[?]` is left out of both. For a block with the type `q : Bits[s]`, the checks are `(−1)^s[i]·S[i](q)`. If it goes in, all this is said for every value of the bits `s`, and `A` can depend on them. The same is true for all other bits that go in: they stand in `t` before the results.
 
 So it is the same to measure `A` before, or `B(t)` afterwards. `B(t)` is the operator `B` for these results:
 
@@ -600,7 +676,7 @@ A text in Lean stands behind this one and ends with `theorem proof : Goal := …
 ```python
 print(flip.prove("""
     by
-      refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) (by nofun) ?_
+      refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) ?_
       let lines : Derivation 2 :=
         H_init (.is (.X 0) 0) 1 <| H_meas (.is (.X 0) 0) (.X 0 * .Z 1) <| H_pauli (.is (.Z 1) 1) (.back 0) (.X 1) .done
       have right : On [] circuit (.X 0) (.is (.Z 1) 0) := .all (H_lines lines 0 (by decide +kernel) (by decide +kernel))
@@ -630,7 +706,8 @@ family  ::=  expr  |  "⟨" expr ["|" range, …] "," … "⟩"
 program ::=  "def" name params ":" results ["⊨" flow "," …] "≔" step ";" …
 params  ::=  ("(" name … ":" type "," … ")")*
 results ::=  "(" name … ":" type "," … ")"  |  type "⊗" …
-type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"] ["[" (name | "?") "]"]) ["^" expr]
+type    ::=  ("𝒬" | "𝔹" | "ℕ" | name ["(" expr "," … ")"] ["[" (name | "?") "]"])
+             ["^" (expr | "(" expr "×" expr ")")]
 flow    ::=  expr "↦" expr ["|" range "," …]
 step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr | family)
           |  expr                                               a gate H(a), a correction X(b)^m, or a program
@@ -640,7 +717,8 @@ step    ::=  name "," … "←" ("|0⟩" | "|1⟩" | "|+⟩" | "|−⟩" | expr 
           |  "return" name "," …  |  "abort"  |  "skip"  |  "tick"
 range   ::=  name "∈" "{" expr ".." expr "}" ["with" expr]
 expr    ::=  numbers with + − · / %, comparisons = ≠ ≤ ≥, bits with ∧ ∨ ⊕ ¬, Pauli operators with ·, powers with ^,
-             "∏" range "," expr, names with numbers a[i] and a[i, j], and "M(" expr ")", which measures a Pauli operator
+             "∏" range "," expr, names with numbers a[i] and a[i, j], "M(" expr ")", which measures a Pauli operator,
+             and sums of bits such as Surface(3).Z̄(m)
 ```
 
 | Sign | Keyboard | Sign | Keyboard | Sign | Keyboard |

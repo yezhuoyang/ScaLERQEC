@@ -7,7 +7,7 @@ RIGHT = "def R (a : 𝒬) : (a : 𝒬) ⊨ X(a) ↦ Z(a) ≔ H(a)"
 HONEST = {
     "one step": """
         by
-          refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) (by nofun) ?_
+          refine Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) ?_
           have lines : On [] circuit (.X 0) (.is (.Z 0) 0) :=
             .all (H_short (A' := .X 0) 0 (by decide +kernel) (by decide +kernel))
           simpa [spec] using (lines : On [] program.circuit (program.before line1) (program.after line1))""",
@@ -22,7 +22,7 @@ HONEST = {
           .all (H_lines lines (A' := .X 0) 0 (by decide +kernel) (by decide +kernel))
         end Mine
         theorem proof : program.Meets spec :=
-          Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) (by nofun) (by
+          Program.meets (S := []) (W := []) (products := []) (by decide +kernel) (by decide +kernel) (by simp) (by
             intro f i; simp only [spec, List.mem_singleton] at i; subst i; exact Mine.flow)""",
 }
 

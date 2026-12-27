@@ -20,6 +20,7 @@ FIX = "if s[0] ∧ ¬s[1] { X(q[0]) } ; if s[0] ∧ s[1] { X(q[1]) } ; if ¬s[0]
 FIXED = (
     "def P (q : Rep[?]) : (q : Rep, s : 𝔹^2) ⊨ X̄(q) ↦ X̄(q) ≔ q, s ← Syndrome(q) ; %s ; return q, s"
 )
+CORRECT = "def Correct (q : Rep[s]) (s : 𝔹^2) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ %s ; return q\n"
 ERROR = "def P (q : Rep) : (q : Rep[s], s : 𝔹^2) ⊨ X̄(q) ↦ X̄(q) ≔ X(q[%d]) ; s[0] ← %d ; s[1] ← %d ; return q, s"
 MEMORY = """
 def Memory : (s : 𝔹^2, t : 𝔹^2, m : 𝔹^3)
@@ -52,6 +53,29 @@ RIGHT = {
     + "def P (n : ℕ) (q : Rep[?]) : (q : Rep[?]) ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q) ≔ "
     + "match n { 0 ⇒ skip | n + 1 ⇒ m ← M(Z(q[0])·Z(q[1])) ; P(n, q) }",
     "two rounds": REP + SYNDROME + MEMORY,
+    "bits go in": REP
+    + "def P (q : Rep[s]) (s : 𝔹^2) : (q : Rep[t], t d : 𝔹^2) ⊨ X̄(q) ↦ X̄(q), 1 ↦ (−1)^d[i] | i ∈ {0..1}, "
+    + "(−1)^s[0] ↦ (−1)^t[0], S[1](q) ↦ (−1)^t[1], (−1)^(¬s[1])·S[1](q) ↦ −1, (−1)¹·S[0](q) ↦ −(−1)^t[0] ≔ "
+    + "t ← ⟨M(Z(q[0])·Z(q[1])), M(Z(q[1])·Z(q[2]))⟩ ; for i ∈ {0..1} { d[i] ← s[i] ⊕ t[i] } ; return q, t, d",
+    "a correction by bits": REP + CORRECT % FIX,
+    "an and of bits": REP
+    + "def P (q : Rep[s]) (s : 𝔹^2) : (q : Rep, b : 𝔹) "
+    + "⊨ X̄(q) ↦ X̄(q), (−1)^(s[0] ∧ s[1]) ↦ (−1)^b ≔ "
+    + f"{FIX} ; b ← s[0] ∧ s[1] ; return q, b",
+    "from one program to the other": REP
+    + SYNDROME
+    + CORRECT % FIX
+    + "def P (q : Rep[?]) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ q, s ← Syndrome(q) ; q ← Correct(q, s)",
+    "bits of two blocks": REP
+    + "def P (a : Rep[s]) (s t : 𝔹^2) (b : Rep[t]) : (a : Rep[s], b : Rep[u], s u : 𝔹^2) "
+    + "⊨ X̄(a) ↦ X̄(a)·X̄(b), Z̄(b) ↦ Z̄(a)·Z̄(b), (−1)^t[0] ↦ (−1)^(s[0] ⊕ u[0]) ≔ "
+    + "for i ∈ {0..2} { CX(a[i], b[i]) } ; for i ∈ {0..1} { u[i] ← s[i] ⊕ t[i] } ; return a, b, s, u",
+    "a bit for a product of checks": RING
+    + "def P (q : Ring[s]) (s : 𝔹^3) : (q : Ring[t], t : 𝔹^3) "
+    + "⊨ 1 ↦ (−1)^(t[0] ⊕ t[1] ⊕ t[2]), (−1)^(¬s[0] ⊕ s[1]) ↦ (−1)^t[2] ≔ "
+    + "X(q[0]) ; t[0] ← ¬s[0] ; t[1] ← s[1] ; t[2] ← ¬s[2] ; return q, t",
+    "shots are discarded by bits": REP
+    + "def P (q : Rep[s]) (s : 𝔹^2) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ if s[0] ∨ s[1] { abort }",
 }
 """Programs that keep their promises"""
 SWAPPED = "s[0] ← M(Z(q[1])·Z(q[2])) ; s[1] ← M(Z(q[0])·Z(q[1]))"
@@ -83,18 +107,54 @@ WRONG = {
         SYNDROME + MEMORY.replace("1 ↦ (−1)^(s[i] ⊕ t[i])", "1 ↦ (−1)^s[i]"),
         "for s[0] = 1, t[0] = 1, m[1] = 1, m[2] = 1, all others 0: (−1)^s[0] is −1",
     ),
+    "a wrong correction by bits": (
+        CORRECT % FIX.replace("X(q[2])", "X(q[1])"),
+        "for s[0] = 0, s[1] = 1: S[0](q) is −1",
+    ),
+    "a missing correction by bits": (CORRECT % "skip", "for s[0] = 1, s[1] = 0: S[0](q) is −1"),
+    "a bit is not forgotten": (
+        "def P (q : Rep[s]) (s : 𝔹^2) : (q : Rep[?], s : 𝔹^2) ⊨ (−1)^s[0] ↦ 1 ≔ return q, s",
+        "for s[0] = 1, s[1] = 0: (−1)^s[0] becomes 1, not −1",
+    ),
+    "the bits stay the same after an error": (
+        "def P (q : Rep[s]) (s : 𝔹^2) : (q : Rep[s], s : 𝔹^2) ⊨ X̄(q) ↦ X̄(q) ≔ X(q[0]) ; return q, s",
+        "for s[0] = 0, s[1] = 0: (−1)^s[0]·S[0](q) is −1",
+    ),
 }
 """Programs that break a promise, and what is said about them"""
 RETURNED = "def P (q : Rep) : (q : %s) ⊨ X̄(q) ↦ X̄(q) ≔ %s"
 NOTHING = "def I (q : Rep) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ skip\n"
 NO_BITS = "Rep[s] needs a result s : 𝔹^2, with a bit for each check"
+NO_BIT = "Rep[s] needs a parameter s : 𝔹^2, with a bit for each check"
+GIVEN = "def P (q : Rep[s]) %s : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ skip"
 ERRORS = [
     (RETURNED % ("Rep[s]", "return q"), NO_BITS),
     (RETURNED % ("Rep[s]", "s ← ⟨0, 0⟩ ; return q"), NO_BITS),
     (RETURNED % ("Rep[s], s : 𝔹^3", "s ← ⟨0, 0, 0⟩ ; return q, s"), NO_BITS),
     (RETURNED % ("Rep[s], s : 𝔹", "s ← 0 ; return q, s"), NO_BITS),
     (RETURNED % ("Rep[s], s : 𝒬^2", "s[0] ← |0⟩ ; s[1] ← |0⟩ ; return q, s"), NO_BITS),
-    ("def P (q : Rep[s]) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ skip", "say Rep[?] here"),
+    (GIVEN % "", NO_BIT),
+    (GIVEN % "(s : 𝔹^3)", NO_BIT),
+    (GIVEN % "(s : 𝒬^2)", NO_BIT),
+    (GIVEN % "(s : 𝔹^2) (a : Rep[s])", "s is the sign of two blocks"),
+    (
+        SYNDROME
+        + CORRECT % FIX
+        + "def P (q : Rep[?]) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ q, s ← Syndrome(q) ; q, t ← Syndrome(q) ; "
+        + "q ← Correct(q, s)",
+        "the checks of q have to be (−1)^s[0], (−1)^s[1] for the type Rep[s], and here they are "
+        "(−1)^t[0], (−1)^t[1]",
+    ),
+    (
+        CORRECT % FIX
+        + "def P (q : Rep[?]) : (q : Rep) ⊨ X̄(q) ↦ X̄(q) ≔ s ← ⟨0, 0⟩ ; q ← Correct(q, s)",
+        "the checks of q have to be 1, 1 for the type Rep[s], and here they are not known",
+    ),
+    (
+        "def P (n : ℕ) (q : Rep[s]) (s : 𝔹^2) : (q : Rep[?]) ⊨ X̄(q) ↦ X̄(q) ≔ "
+        "match n { 0 ⇒ skip | n + 1 ⇒ P(n, q, s) }",
+        "bits go in, and then n needs a value",
+    ),
     (RETURNED % ("Rep, b : 𝔹[?]", "b ← 0 ; return q, b"), "expected ')'"),
     (
         NOTHING + "def P (q : Rep[?]) : (q : Rep[?]) ⊨ X̄(q) ↦ X̄(q) ≔ q ← I(q)",
@@ -104,13 +164,18 @@ ERRORS = [
         SYNDROME
         + NOTHING
         + "def P (q : Rep[?]) : (q : Rep[?]) ⊨ X̄(q) ↦ X̄(q) ≔ q, s ← Syndrome(q) ; q ← I(q)",
-        "the checks of q have to be 1 for the type Rep, and here they are (−1)^s[i]",
+        "the checks of q have to be 1 for the type Rep, and here they are (−1)^s[0], (−1)^s[1]",
     ),
     (
         SYNDROME
         + "code Phase ⊨ ⟦3, 1⟧, X̄ = XII, Z̄ = ZZZ ≔ ⟨XXI, IXX⟩\n"
         + "def P (q : Phase) : (q : Phase) ⊨ X̄(q) ↦ X̄(q) ≔ q, s ← Syndrome(q)",
         "q has to be a block of the code Rep",
+    ),
+    (
+        "def P (q : Rep[s]) (s : 𝔹^2) : (q : Rep[s], s : 𝔹^2) ⊨ X(q[0]) ↦ X(q[0]) ≔ return q, s",
+        "X(q[0]) changes the value of S[0](q), and the type of q says what this value is. With the type Rep[?] "
+        "it says nothing about the checks",
     ),
 ]
 
@@ -140,7 +205,7 @@ def test_programs_that_break_a_promise(name):
 @pytest.mark.parametrize("source, message", ERRORS)
 def test_errors_say_what_is_missing(source, message):
     with pytest.raises(LanguageError) as error:
-        assert program(REP + source).cases
+        assert program(REP + source).flows
     assert message in str(error.value)
 
 
@@ -160,8 +225,17 @@ def test_the_same_program_in_python():
     assert t == program(f"{head}{lines} ≔ {text}", Rep=rep)
     assert t != program(f"{head}{lines} ≔ {text}".replace("[?]", ""), Rep=rep)
     other = Program("Other")
-    with pytest.raises(LanguageError, match=r"say Rep\[\?\] here"):
+    with pytest.raises(LanguageError, match=r"Rep\[s\] needs a parameter s : 𝔹\^2"):
         other.returns(other.input("q", rep["s"]))
+    other = Program("Correct")
+    q, s = other.input("q", rep["s"]), other.input("s", "𝔹^2")
+    for i, when in enumerate((s[0] & ~s[1], s[0] & s[1], ~s[0] & s[1])):
+        with other.when(when):
+            other.x(q[i])
+    other.returns((q, rep))
+    other.ensures(Xbar(q) >> Xbar(q))
+    assert other.proof._open == ""
+    assert other == program(CORRECT % FIX, Rep=rep)
 
 
 def test_the_review_says_what_is_known_about_the_checks():
@@ -186,12 +260,38 @@ OTHERS = [
     ("mem_cons.2 ⟨sign2", "mem_cons.2 ⟨sign1"),
 ]
 """Changes of the text for Lean. Lean refuses them, too: see test_lean.py."""
+GIVEN_BITS = [
+    ("  known := 2\n", ""),
+    ("  known := 2\n", "  known := 1\n"),
+    ("  known := 2\n", "  known := 3\n"),
+    (", signs := .bits 1", ""),
+    (", signs := .bits 1", ", signs := .any"),
+    (", signs := .bits 1", ", signs := .bits 0"),
+    ("(.sum 0b1), (.sum 0b10)", "(.sum 0b10), (.sum 0b1)"),
+    ("(.sum 0b1), (.sum 0b10)", "(.sum 0b1), (.sum 0b11)"),
+    ("(.sum 0b1), (.sum 0b10)", "(.sum 0b1), (.sum 0b100)"),
+    ("(.sum 0b1), (.sum 0b10)", "(.sum 0b1), .no"),
+    ('"s = s[0], s[1]"', '"s = s[1], s[0]"'),
+    ('(1, "s[1]")] ["q', '(1, "s[0]")] ["q'),
+    ('["q : Rep = 0, 1, 2"] 2', '["q : Rep = 0, 1, 2"] 0'),
+    ('  "}"] 2', '  "}"] 1'),
+    ("measured start circuit", "circuit"),
+    ("measured start circuit", "measured [] circuit"),
+    ("  ⟨0, 0x0#3, 0x3#3⟩,\n  ⟨0, 0x0#3, 0x6#3⟩]\n/-- These", "  ⟨0, 0x0#3, 0x3#3⟩]\n/-- These"),
+    ("def start : List (Word 3) := [\n  ⟨0,", "def start : List (Word 3) := [\n  ⟨2,"),
+    ("def given : List (Word 3) := []", "def given : List (Word 3) := [⟨0, 0x0#3, 0x3#3⟩]"),
+    ("Program.meets_whole", "Program.meets"),
+]
+"""The same for a program that takes bits."""
 
 
 def test_a_proof_with_other_checks_is_another_proof():
     right = program(RIGHT["a syndrome"]).proof._written
     assert check(text.read(right))
-    for old, new in OTHERS:
-        assert old in right, old
-        with pytest.raises((Refused, text.Unread)):
-            check(text.read(right.replace(old, new, 1)))
+    given = program(RIGHT["a correction by bits"]).proof._written
+    assert check(text.read(given))
+    for proof, some in ((right, OTHERS), (given, GIVEN_BITS)):
+        for old, new in some:
+            assert old in proof, old
+            with pytest.raises((Refused, text.Unread)):
+                check(text.read(proof.replace(old, new, 1)))

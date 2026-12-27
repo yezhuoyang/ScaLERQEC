@@ -22,11 +22,24 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from ..language.expressions import Expression
 from ..language.source import LanguageError, Place
 from . import _algebra as algebra
 from . import _proof as proof
 from ._algebra import ANY, Assertion, Condition, Is, Word
-from ._meaning import Block, Line, Lost, Meaning, Measure, Qubits, Row, Value, bit, pauli
+from ._meaning import (
+    Block,
+    Line,
+    Lost,
+    Meaning,
+    Measure,
+    Qubits,
+    Row,
+    Value,
+    bit,
+    pauli,
+    with_codes,
+)
 from ._syntax import Flow, _Reader
 
 _FLOW = re.compile(r"↦|\|->")
@@ -34,7 +47,7 @@ _CASE = re.compile(r"\s*for (.*):\s*$")
 _NEVER = re.compile(r"(.*) never happens\b")
 _LAST = re.compile(r"\s*∴")
 _FOUND_HERE = re.compile(
-    r"\s*(The checks of the result |These results are certain|A derivation was found)"
+    r"\s*(The checks of the result |These results are certain|A derivation was found|The bits that go in )"
 )
 _NUMBER = re.compile(r"^\s*\d+(\.\d+)*\s+(?=\{)")
 _RULE = re.compile(r"\s+by H-.*$")
@@ -101,9 +114,12 @@ def parts(text: str, flows: Sequence[Flow]) -> dict[int, list[Case]]:
     return found
 
 
+_OPERATOR = r"(S|[XZ]\u0304|\u0232|[XYZ]bar)(\[[^\]]*\])?\("  # of a code
+
+
 def _named(text: str) -> str:
-    """Names such as ``Check.b`` and ``result 3`` as one word."""
-    text = re.sub(r"(?<=\w)\.(?=[^\W\d])", "ꞏ", text)
+    """Names such as ``Check.b`` and ``result 3`` as one word. But ``Steane.S[0](m)`` is a sum of bits, and no name."""
+    text = re.sub(rf"(?<=\w)\.(?!{_OPERATOR})(?=[^\W\d])", "ꞏ", text)
     return re.sub(r"\bresult (?=\d)", "resultꞏ", text)
 
 
@@ -132,6 +148,9 @@ class _Lines(_Reader):
         self.need("}", "after the branch")
         self.names = before
 
+    def bit(self, e: Expression) -> Condition:
+        return with_codes(e, self.names, lambda t: self.made.codes[str(t)].sheet)
+
     def assertion(self) -> Assertion:
         """What stands between ``{`` and ``}``."""
         if self.now.text == "(" and self.all[self.at + 1].text == "if":
@@ -141,7 +160,7 @@ class _Lines(_Reader):
         elif self.take("anything"):
             found = ANY
         elif self.take("if"):
-            on = bit(self.expression(), self.names)
+            on = self.bit(self.expression())
             self.need("then", "after the condition")
             yes = self.nested(self.assertion)
             self.need("else", "after what holds if it is true")
@@ -151,7 +170,7 @@ class _Lines(_Reader):
             found = algebra.branch(sign, Is(-word), Is(word))
         if self.take("where"):
             for e in self.many(self.expression):
-                found = algebra.only(bit(e, self.names), found)
+                found = algebra.only(self.bit(e), found)
         return found
 
     def holds(self) -> list[tuple[Assertion, Place]]:

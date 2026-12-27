@@ -95,9 +95,10 @@ def Circuit.lines (names : List (ℕ × String)) : Circuit n → ℕ → List St
     s!"IF {(e.text (fun i => (names.lookup i).getD "?") first).1} \{" :: inside yes
       ++ (if no = [] then [] else "} ELSE {" :: inside no) ++ ["}"]
 
-/-- **The circuit that people get.**  Two results never have the same name. -/
-def Circuit.reads (c : Circuit n) (names : List (ℕ × String)) (lines : List String) : Bool :=
-  (names.map (·.2)).Nodup ∧ c.lines names 0 = lines
+/-- **The circuit that people get.**  Two results never have the same name.  `first` is the number of the first measurement: it is not 0 if
+bits go in (new), and then `Program.names` compares it. -/
+def Circuit.reads (c : Circuit n) (names : List (ℕ × String)) (lines : List String) (first : ℕ := 0) : Bool :=
+  (names.map (·.2)).Nodup ∧ c.lines names first = lines
 
 /-! ## The text of a specification -/
 
@@ -119,7 +120,9 @@ section
 variable (ports : List (Port n))
 def Place.text : Place → String
   | all p => (port ports p).name
-  | part p i => s!"{(port ports p).name}[{i}]"
+  | part p i =>
+    let p := port ports p
+    if p.columns = 0 then s!"{p.name}[{i}]" else s!"{p.name}[{i / p.columns}, {i % p.columns}]"
 def Bit.text : Bit → Printed
   | const b => { text := if b then "1" else "0" }
   | is p => { text := p.text ports }
@@ -176,15 +179,19 @@ def Port.text (ports : List (Port n)) (names : List (ℕ × String)) (p : Port n
     | some c, .one => s!" : {c.name}"
     | some c, .any => s!" : {c.name}[?]"
     | some c, .bits s => s!" : {c.name}[{(port ports s).name}]"
+  let kind := if p.columns = 0 then kind else s!"{kind} ({p.columns} columns)"
   s!"{p.name}{kind} = {", ".intercalate (p.qubits.map (s!"{·}") ++ bits)}"
 /-- `c : Five[s]` needs one bit in `s` for each check. -/
 def Port.fits (ports : List (Port n)) (p : Port n) : Bool := match p.code, p.signs with
   | some c, .bits s => (port ports s).bits.length = c.S.length
   | _, _ => true
 
-/-- **What the names of the circuit are.**  No qubit goes in or comes out twice. -/
-def Program.names (p : Program n) (names : List (ℕ × String)) (inputs outputs : List String) : Bool :=
-  p.inputs.map (·.text p.inputs names) = inputs ∧ p.outputs.map (·.text p.outputs names) = outputs ∧
+/-- **What the names of the circuit are.**  No qubit goes in or comes out twice.  `first` bits go in: each one has a number of its own, and
+these are the numbers before those of the measurements (new). -/
+def Program.names (p : Program n) (names : List (ℕ × String)) (inputs outputs : List String) (first : ℕ := 0) : Bool :=
+  p.known = first ∧ (p.inputs.flatMap (·.bits)).length = first ∧
+    ((List.range first).all fun i => (p.inputs.flatMap (·.bits)).any fun | .sum m => m = 2 ^ i | _ => false) ∧
+    p.inputs.map (·.text p.inputs names) = inputs ∧ p.outputs.map (·.text p.outputs names) = outputs ∧
     p.inputs.all (·.fits p.inputs) ∧ p.outputs.all (·.fits p.outputs) ∧
     (p.inputs.flatMap (·.qubits)).Nodup ∧ (p.outputs.flatMap (·.qubits)).Nodup
 
@@ -216,6 +223,30 @@ def example4 (bits : List Cond) : Program 6 where
   outputs := [{ name := "a", qubits := [0, 1], code := some pair, signs := .bits 1 }, { name := "s", bits }]
 #guard (example4 [.sum 1]).names [(0, "m")] ["a : Pair[?] = 0, 1", "b : Pair = 2, 3"] ["a : Pair[s] = 0, 1", "s = m"]
 #guard !(example4 []).names [(0, "m")] ["a : Pair[?] = 0, 1", "b : Pair = 2, 3"] ["a : Pair[s] = 0, 1", "s = "]
+/-- Two bits go in, and the measurement gets the number 2. -/
+def example5 : Program 3 where
+  circuit := .ite (.sum 1) (.meas ⟨0, 0, 1⟩ ;; .skip) .skip ;; .skip
+  inputs := [{ name := "q", qubits := [0, 1, 2], code := some { pair with k := 3, S := [⟨0, 0, 3⟩, ⟨0, 0, 6⟩], X := [], Z := [] }, signs := .bits 1 },
+    { name := "s", bits := [.sum 1, .sum 2] }]
+  outputs := [{ name := "m", bits := [.xor (.sum 4) (.sum 2)] }]
+  known := 2
+#guard example5.circuit.reads [(0, "s[0]"), (1, "s[1]"), (2, "x")] ["IF s[0] {", "    x = M 0", "} ELSE {", "    LET x = 0", "}"] 2
+#guard example5.names [(0, "s[0]"), (1, "s[1]"), (2, "x")] ["q : Pair[s] = 0, 1, 2", "s = s[0], s[1]"] ["m = x ^ s[1]"] 2
+#guard !example5.names [(0, "s[0]"), (1, "s[1]"), (2, "x")] ["q : Pair[s] = 0, 1, 2", "s = s[0], s[1]"] ["m = x ^ s[1]"]
+#guard !{ example5 with known := 3 }.names [(0, "s[0]"), (1, "s[1]"), (2, "x")] ["q : Pair[s] = 0, 1, 2", "s = s[0], s[1]"] ["m = x ^ s[1]"] 3
+/-- A table with two rows.  Its number of columns stands with its name, and so in every line. -/
+def example6 (columns : ℕ) : Program 1 where
+  circuit := .skip
+  inputs := [{ name := "t", bits := [.sum 1, .sum 2, .sum 4, .sum 8, .sum 16, .sum 32], columns }]
+  outputs := []
+  known := 6
+#guard (example6 3).says [(.sign (.is (.part 0 5)), .one), (.sign (.is (.part 0 1)), .one)] = ["(−1)^t[1, 2] ↦ 1", "(−1)^t[0, 1] ↦ 1"]
+#guard (example6 0).says [(.sign (.is (.part 0 5)), .one)] = ["(−1)^t[5] ↦ 1"]
+#guard (example6 3).names (names := (List.range 6).map fun i => (i, s!"t{i}")) ["t (3 columns) = t0, t1, t2, t3, t4, t5"] [] 6
+#guard !(example6 2).names (names := (List.range 6).map fun i => (i, s!"t{i}")) ["t (3 columns) = t0, t1, t2, t3, t4, t5"] [] 6
+-- One bit cannot have two names.
+#guard !{ example5 with inputs := [{ name := "s", bits := [.sum 1] }, { name := "t", bits := [.sum 1] }] }.names
+  [(0, "s"), (2, "x")] ["s = s", "t = s"] ["m = x ^ ?"] 2
 #guard example3.says [
   (.neg (.on [.X, .I, .Z] [.all 0]), .mul (.mul (.sign (.is (.part 1 0))) (.on [.X, .Y] [.part 0 1, .all 2])) (.neg (.on [.Z] [.part 0 0]))),
   (.one, .mul (.sign (.and (.and (.is (.part 1 0)) (.xor (.is (.part 1 1)) (.const true))) (.not (.eq (.is (.part 1 0)) (.const false)))))

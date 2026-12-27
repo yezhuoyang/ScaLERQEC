@@ -7,8 +7,11 @@ import LogicalQ.Gates
 This page has to be read.  It says what a theorem `program.Meets spec` means, where `spec` is the text between ⊨ and ≔, part by part and
 without any simplification.  Lean prints it again and compares it with the text (`Text.lean`).
 
-New since 26 December 2026: a type can say more about the checks of a block, `q : Five[s]` and `q : Five[?]`.  This is in `Signs`, in the field
-`signs` of `Port`, in `checks`, and in the two lines of `Program.Meets` that use `checks`.  Everything else is as it was.
+New since 26 December 2026, and everything else is as it was:
+* A type can say more about the checks of a block, `q : Five[s]` and `q : Five[?]`.  This is in `Signs`, in the field `signs` of `Port`, in
+  `checks`, and in the two lines of `Program.Meets` that use `checks`.
+* Bits can go in, `(x : 𝔹)`.  They are the first results: this is the field `known` of `Program`, and `r` in `Program.Meets`.
+* A list of bits can be a table.  This is the field `columns` of `Port`, and it changes only names.
 
 **In short.**  In every course of events, let `K` be what the circuit does to the state, with its measurements.  Then for every line `A ↦ B`
 
@@ -43,19 +46,24 @@ inductive Signs
 deriving DecidableEq
 
 /-- A name in the first line of a program: some qubits, or some bits.  Each bit is a condition on the results of the circuit.  A block of a
-code has the operators of its code, too, and its type says something about the checks. -/
+code has the operators of its code, too, and its type says something about the checks.  A table has its bits row after row.  (New: how many
+`columns` it has, which only changes how its bits are written: `b[r, i]`.) -/
 structure Port (n : ℕ) where
   name : String
   qubits : List (Fin n) := []
   bits : List Cond := []
   code : Option Rows := none
   signs : Signs := .one
+  columns : ℕ := 0
 
 /-- A circuit, and the names of what goes in and of what comes out. -/
 structure Program (n : ℕ) where
   circuit : Circuit n
   inputs : List (Port n)
   outputs : List (Port n)
+  /-- How many bits go in.  In every condition, they are the results 0, 1, …, and the first measurement of the circuit has the next number.
+  (New.) -/
+  known : ℕ := 0
 
 /-! ## Operators as they are written -/
 
@@ -152,11 +160,13 @@ def checks : List Term := ports.zipIdx.flatMap fun (b, p) => match b.code, b.sig
   | _, _ => []
 end Meaning
 
-/-- **What a specification means.**  For every state `ψ` for which the checks of the inputs are as their types say, and for every course of
-events with results `t`, which does `K` to the state: the checks of the outputs are as their types say, and `B` after `K` is the same as `A`
-before `K`, for every line `(A, B)` of the specification. -/
+/-- **What a specification means.**  For all values `r` of the bits that go in, for every state `ψ` for which the checks of the inputs are as
+their types say, and for every course of events, which does `K` to the state and gives the results `t`, after those in `r`: the checks of the
+outputs are as their types say, and `B` after `K` is the same as `A` before `K`, for every line `(A, B)` of the specification.
+(New: `r`.  Before, no bits went in, and there was `[]` in its place.) -/
 def Program.Meets (p : Program n) (spec : List (Term × Term)) : Prop :=
-  ∀ ψ : State n, (∀ s ∈ checks p.inputs, s.op p.inputs [] ψ = ψ) → ∀ t K, Run p.circuit.prog [] t K →
+  ∀ r : Record, r.length = p.known →
+  ∀ ψ : State n, (∀ s ∈ checks p.inputs, s.op p.inputs r ψ = ψ) → ∀ t K, Run p.circuit.prog r t K →
     (∀ s ∈ checks p.outputs, s.op p.outputs t (K ψ) = K ψ) ∧
-    ∀ f ∈ spec, f.2.op p.outputs t (K ψ) = K (f.1.op p.inputs [] ψ)
+    ∀ f ∈ spec, f.2.op p.outputs t (K ψ) = K (f.1.op p.inputs r ψ)
 end LogicalQ

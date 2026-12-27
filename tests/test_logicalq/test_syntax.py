@@ -67,6 +67,7 @@ def test_every_sign_has_a_second_spelling():
         ("2m·k", "(2·m)·k"),
         ("1 + ∏ i ∈ {0..2}, a·b = c", "(1 + (∏ i ∈ {0..2}, (a·b))) = c"),
         ("∏ i ∈ {0..2}, ∏ j ∈ {0..2}, a + b", "(∏ i ∈ {0..2}, (∏ j ∈ {0..2}, a)) + b"),
+        ("¬A(d).S₀(m) ⊕ B.Z̄(m)", "(¬(A(d).S[0](m))) ⊕ (B.Z̄(m))"),
     ],
 )
 def test_what_belongs_together(text, same):
@@ -98,6 +99,11 @@ def test_signs_without_parentheses_stay_together():
         ("def A : () ≔ tick ← |0⟩", "expected ';' and the next step"),
         ("def A : () ≔ H(a[1, 2, 3])", "expected ']' after the index"),
         ("def A : () ≔ s ← ⟨M(X(a)) | 3⟩", "expected the name of the variable"),
+        ("def A : () ≔ s ← B(3).m", "after 'B(3).' stands an operator, such as S[0](m)"),
+        ("def A : () ≔ s ← B.(m)", "after 'B.' stands an operator, such as S[0](m)"),
+        ("def A : () ≔ s ← m[0].Z̄(m)", "expected ';' and the next step"),
+        ("def A (m : 𝔹^(2 × 3 × 4)) : () ≔ skip", "expected ')' that closes the parenthesis"),
+        ("def A (m : 𝔹^2 × 3) : () ≔ skip", "expected ')' after the parameters"),
         ("def A : () ⊨ 1 ↦ X(a) | i ≔ skip", "expected '∈' after the name"),
         ("def A : () ≔ #", "'#' is not a sign of this language"),
         ("def A : () ≔ if a { H(a)", "expected '}'"),
@@ -162,6 +168,7 @@ def programs():
         "def A : () |= X(a[i, j]) |-> 1 | i in {0..1}, j in {0..i} with i = j, Z(a) |-> 1 := tick",
         "def A : () ≔ for r ∈ {0..2} with r ≠ 1, c ∈ {0..r} { q[r, 2c] <- |0> ; tick } ; s ← ⟨⟩",
         "def A : 𝔹^4 ≔ s ← ⟨M(X(q[i, 0])) | i ∈ {0..1}, M(Y(q)), M(Z(q₀)) | i ∈ {0..2} with i % 2 = 0⟩",
+        "def A (n : ℕ) (s : 𝔹^(n × 2n + 1)) : 𝔹^(n − 1) ≔ q <- B ; s₀, L ← C(q) ; m ← B.X̄[1](s₀) xor A(n, 2).S₂(L)",
     ]
 
 

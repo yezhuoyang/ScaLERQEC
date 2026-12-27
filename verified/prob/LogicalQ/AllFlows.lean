@@ -298,11 +298,11 @@ theorem known_back {l : List (ℕ × Bool)} {m : ℕ} {f : Bool} {k : ℕ} (e : 
   rw [Assertion.reduce_right (fun e j => i e (List.mem_cons_of_mem _ j)) m, e]
   have := i _ List.mem_cons_self; simp only at this ⊢; rw [this]; cases b <;> cases f <;> rfl
 
-theorem signs {p W : Word n} {b : Bool} (h : p.pauli.sg b = W.pauli) : p.sg b = W := Word.inj (by rw [Word.pauli_sg, h])
+theorem sign_word {p W : Word n} {b : Bool} (h : p.pauli.sg b = W.pauli) : p.sg b = W := Word.inj (by rw [Word.pauli_sg, h])
 theorem sign_const {N : ℕ} {l : List (ℕ × Bool)} (h : Fresh l) {p W : Word n} {i : ℕ}
     (c : OnAll N l fun s => p.pauli.sg (value i s) = W.pauli) : ∃ b, Assertion.reduce l i = (b, 0) ∧ p.sg b = W := by
   obtain ⟨s, len, k⟩ := exists_record (N := N) h
-  refine ⟨value i s, reduce_const (N := N) h fun t len' k' => ?_, signs (c s len k)⟩
+  refine ⟨value i s, reduce_const (N := N) h fun t len' k' => ?_, sign_word (c s len k)⟩
   have e := (c s len k).trans (c t len' k').symm
   have ne : p.pauli.neg ≠ p.pauli := fun x => by
     have := congrArg Pauli.a x; simp only [Pauli.neg] at this
@@ -997,7 +997,7 @@ theorem meas_facts {p : Word n} (g : p.good = true) {N : ℕ} {l : List (ℕ × 
       · subst e; exact fit r (at_point N l W') a₁
       · obtain rfl : v = !b := by revert e; cases v <;> cases b <;> simp
         exact nil _ a₂
-    simp [step, measured, g, this]
+    simp [step, Assertion.measured, g, this]
   refine ⟨mid (half p.pauli b) (half p.pauli b), rfl, fun _ i => List.mem_cons_of_mem _ i, low.cons b, ⟨[half p.pauli b], ?_, fun X F M => ?_⟩, ?_, ?_, ?_, ?_⟩
   · rintro L (_ | ⟨_, ⟨⟩⟩) s a x
     refine ⟨b :: s, holds_cons.2 ⟨by subst a; exact value_top s b, ?_⟩, .meas b⟩
@@ -1008,7 +1008,7 @@ theorem meas_facts {p : Word n} (g : p.good = true) {N : ℕ} {l : List (ℕ × 
     exact ⟨W', line r h, pos⟩
   · exact fun h => line (by simp [seen, comm_one]) h
   · intro after h
-    exact front_line (a := .any) (by simp [step, measured, g, nil, h.last]) (at_any.2 fun _ _ => rfl)
+    exact front_line (a := .any) (by simp [step, Assertion.measured, g, nil, h.last]) (at_any.2 fun _ _ => rfl)
   · intro Φ one no
     refine ⟨2 ^ N, b, List.mem_cons_self, fun after h => .inr ⟨p, line ?_ h, ?_⟩⟩
     · have : p.mul p = .one := of_decide_eq_true g
@@ -1470,6 +1470,7 @@ commute with each other and with `A`, and there is a state on which all of them 
 theorem complete {S : List (Word n)} {c : Circuit n} {V : Set ℕ} (p : Plain ∅ 0 c V) {A : Word n} {B : Assertion n} (gS : ∀ s ∈ S, s.good = true)
     (cS : ∀ s ∈ S, ∀ t ∈ S, s.comm t = true) (state : ∃ ψ : State n, ψ ≠ 0 ∧ ∀ s ∈ S, s.pauli.op ψ = ψ) (gA : A.good = true)
     (cA : ∀ s ∈ S, s.comm A = true) (dB : B.definite = true) (uB : B.uses V) (h : On S c A B) : Derived S c [] A B := by
+  replace h := h [] rfl
   refine .cases 0 ?_ ?_
   · -- the sum 0 of no results is never 1
     obtain ⟨d, same, ok, nil⟩ := p.nothing (B.within [(0, true)]) fun s _ => within_else (by simp [holds, value_zero])
@@ -1535,29 +1536,28 @@ theorem complete {S : List (Word n)} {c : Circuit n} {V : Set ℕ} (p : Plain �
 
 /-- The same for a program: if it meets its specification, then every flow that `Program.meets` asks for has a proof. -/
 theorem Program.complete {p : Program n} {spec : List (Term × Term)} {V : Set ℕ} (plain : Plain ∅ 0 p.circuit V)
-    (none : signed p.inputs = []) (gS : ∀ s ∈ unsigned p.inputs, s.good = true) (cS : ∀ s ∈ unsigned p.inputs, ∀ t ∈ unsigned p.inputs, s.comm t = true)
+    (none : signed p.inputs = []) (zero : p.known = 0) (gS : ∀ s ∈ unsigned p.inputs, s.good = true) (cS : ∀ s ∈ unsigned p.inputs, ∀ t ∈ unsigned p.inputs, s.comm t = true)
     (state : ∃ ψ : State n, ψ ≠ 0 ∧ ∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ)
     (before : ∀ f ∈ spec, (p.before f).good = true ∧ ∀ s ∈ unsigned p.inputs, s.comm (p.before f) = true)
     (after : ∀ f ∈ (signed p.outputs).map (Term.one, ·) ++ spec, (p.after f).definite = true ∧ (p.after f).uses V) (h : p.Meets spec) :
     (∀ s ∈ unsigned p.outputs, Derived (unsigned p.inputs) p.circuit [] .one (.is s 0)) ∧
     (∀ s ∈ signed p.outputs, Derived (unsigned p.inputs) p.circuit [] .one (p.after (.one, s))) ∧
     ∀ f ∈ spec, Derived (unsigned p.inputs) p.circuit [] (p.before f) (p.after f) := by
-  have h : ∀ ψ : State n, (∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ) → _ := fun ψ a => h ψ ((checks_iff _ _ _).2 ⟨a, by simp [none]⟩)
+  have h : ∀ ψ : State n, (∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ) → _ :=
+    fun ψ a => h [] zero.symm ψ ((checks_iff _ _ _).2 ⟨a, by simp [none]⟩)
   have there : ∀ f t K, Run p.circuit.prog [] t K → (p.after f).at t = .is ((f.2.word p.outputs).pauli.sg ((f.2.cond p.outputs).at t)) :=
     fun f t K r => by
-      rw [Program.after, Assertion.at_branch _ (by simpa using Circuit.size_right _ r)]
-      simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false]
-      split <;> simp [Word.pauli_neg]
+      rw [Program.after_at _ (by rw [Program.size, zero]; simpa using Circuit.size_right _ r), Program.sign, if_pos zero]
   refine ⟨fun s i => ?_, fun s i => ?_, fun f i => ?_⟩
-  · refine LogicalQ.complete plain gS cS state (good_one false) (fun s _ => comm_one s false) rfl (by intro i a; simp at a) fun ψ a t K r => ?_
+  · refine LogicalQ.complete plain gS cS state (good_one false) (fun s _ => comm_one s false) rfl (by intro i a; simp at a) (.zero fun ψ a t K r => ?_)
     refine ⟨s.pauli, by simp [Assertion.at, value_zero, Pauli.sg], ?_⟩
     rw [Word.pauli_one, op_one]; exact ((checks_iff _ _ _).1 (h ψ a t K r).1).1 s i
   · have now := after (.one, s) (List.mem_append_left _ (List.mem_map.2 ⟨s, i, rfl⟩))
-    refine LogicalQ.complete plain gS cS state (good_one false) (fun s _ => comm_one s false) now.1 now.2 fun ψ a t K r => ?_
+    refine LogicalQ.complete plain gS cS state (good_one false) (fun s _ => comm_one s false) now.1 now.2 (.zero fun ψ a t K r => ?_)
     refine ⟨_, there _ t K r, ?_⟩
     rw [Word.pauli_one, op_one, ← Term.word_right]; exact ((checks_iff _ _ _).1 (h ψ a t K r).1).2 s i
   · have now := after f (List.mem_append_right _ i)
-    refine LogicalQ.complete plain gS cS state (before f i).1 (before f i).2 now.1 now.2 fun ψ a t K r => ?_
+    refine LogicalQ.complete plain gS cS state (before f i).1 (before f i).2 now.1 now.2 (.zero fun ψ a t K r => ?_)
     have := (h ψ a t K r).2 f i
     rw [Term.word_right, Term.word_right, ← Word.pauli_sg _ (f.1.word _)] at this
     exact ⟨_, there _ t K r, this⟩
@@ -1673,14 +1673,14 @@ def Program.simple (p : Program n) (spec : List (Term × Term)) : Bool := match 
 
 /-- If nothing is known about the checks of what goes in, nothing else is needed: what is true about a simple program can be proved. -/
 theorem Program.simple_complete {p : Program n} {spec : List (Term × Term)} (s : p.simple spec = true) (none : unsigned p.inputs = [])
-    (none' : signed p.inputs = []) (h : p.Meets spec) : (∀ s ∈ unsigned p.outputs, Derived [] p.circuit [] .one (.is s 0)) ∧
+    (none' : signed p.inputs = []) (zero : p.known = 0) (h : p.Meets spec) : (∀ s ∈ unsigned p.outputs, Derived [] p.circuit [] .one (.is s 0)) ∧
     (∀ s ∈ signed p.outputs, Derived [] p.circuit [] .one (p.after (.one, s))) ∧ ∀ f ∈ spec, Derived [] p.circuit [] (p.before f) (p.after f) := by
   unfold simple at s; split at s
   · rename_i V e
     have plain := Circuit.plain_right _ e
     rw [show named 0 = ∅ by ext i; simp [named]] at plain
     simp only [List.all_eq_true, Bool.and_eq_true] at s
-    have := Program.complete plain none' (by simp [none]) (by simp [none]) ⟨fun _ => 1, fun x => by simpa using congrFun x 0, by simp [none]⟩
+    have := Program.complete plain none' zero (by simp [none]) (by simp [none]) ⟨fun _ => 1, fun x => by simpa using congrFun x 0, by simp [none]⟩
       (fun f i => ⟨(s f (List.mem_append_right _ i)).1.1, by simp [none]⟩) (fun f i => ⟨(s f i).1.2, Assertion.names_right (s f i).2⟩) h
     rwa [none] at this
   · cases s

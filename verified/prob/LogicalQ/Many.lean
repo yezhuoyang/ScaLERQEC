@@ -715,41 +715,50 @@ theorem size_right : ∀ p : Plan n, p.circuit.size = size p
 def last (l : List (Line n)) (R : ℕ) : At :=
   ⟨Nat.shiftLeft (columns n 64 (l.map (·.after.x.toNat))) 64, Nat.shiftLeft (columns n 64 (l.map (·.after.z.toNat))) 64, flag (l.map (low ·.after)),
     flag (l.map (high ·.after)), record (columns R 64 (l.map (·.results))) R⟩
-/-- Go through the circuit with up to 64 lines, and compare what comes out with the lines as they should be before it. -/
-noncomputable def check (p : Plan n) (R : ℕ) (l : List (Line n)) : Bool :=
-  Nat.ble l.length 64 && Nat.beq (size p) R && l.all (fun x => Nat.blt x.results (Nat.pow 2 R)) &&
+/-- Go through the circuit with up to 64 lines, and compare what comes out with the lines as they should be before it.  `R` is the number of
+results at the end, and `k` at the beginning. -/
+noncomputable def check (p : Plan n) (R : ℕ) (l : List (Line n)) (k : ℕ := 0) : Bool :=
+  Nat.ble l.length 64 && Nat.beq (Nat.add k (size p)) R && l.all (fun x => Nat.blt x.results (Nat.pow 2 R)) &&
   hold (columns R 64 (l.map (·.results))) fun C =>
   hold (Nat.shiftLeft (columns n 64 (l.map (·.after.x.toNat))) 64) fun X => hold (Nat.shiftLeft (columns n 64 (l.map (·.after.z.toNat))) 64) fun Z =>
   hold (flag (l.map (low ·.after))) fun a => hold (flag (l.map (high ·.after))) fun b =>
-  p.move X Z a b (record C R) fun X Z a b _ =>
+  p.move X Z a b (record C R) fun X Z a b ms =>
     Nat.beq (Nat.shiftRight X 64) (columns n 64 (l.map (·.before.x.toNat))) && Nat.beq (Nat.shiftRight Z 64) (columns n 64 (l.map (·.before.z.toNat))) &&
-    Nat.beq a (flag (l.map (low ·.before))) && Nat.beq b (flag (l.map (high ·.before)))
+    Nat.beq a (flag (l.map (low ·.before))) && Nat.beq b (flag (l.map (high ·.before))) && ms.all (Nat.beq 0 ·)
 
+theorem sum_none (f : ℕ) : ∀ {ms : List ℕ} (t : Record), ms.all (Nat.beq 0 ·) = true → sum ms t f = false
+  | [], t, _ => by cases t <;> rfl
+  | _ :: _, [], _ => rfl
+  | m :: ms, r :: t, h => by
+    simp only [List.all_cons, Bool.and_eq_true, Nat.beq_eq] at h
+    rw [sum, ← h.1, Nat.zero_testBit, sum_none f t h.2]; rfl
 /-- **All lines are right.** -/
-theorem meets {p : Plan n} {R : ℕ} {l : List (Line n)} (h : check p R l = true) : ∀ x ∈ l, Meets p.circuit x.before (.is x.after x.results) := by
+theorem meets {p : Plan n} {R k : ℕ} {l : List (Line n)} (h : check p R l k = true) :
+    ∀ x ∈ l, On [] p.circuit x.before (.is x.after x.results) k := by
   simp only [check, hold_eq, Bool.and_eq_true, Nat.beq_eq, List.all_eq_true, Nat.blt_eq] at h
   obtain ⟨⟨⟨m, rfl⟩, small⟩, h⟩ := h
   have m := Nat.le_of_ble_eq_true m
   intro x hx
   obtain ⟨f, hf, rfl⟩ := List.getElem_of_mem hx
-  obtain ⟨s', y, good⟩ := p.sound (last l (size p)) _ h
+  obtain ⟨s', y, good⟩ := p.sound (last l (k + size p)) _ h
   simp only [Bool.and_eq_true, Nat.beq_eq] at y
+  obtain ⟨y, none⟩ := y
   have ends : Are s' (l.map (·.before)) := ⟨by rw [List.map_map]; exact y.1.1.1, by rw [List.map_map]; exact y.1.1.2, by rw [List.map_map]; exact y.1.2,
     by rw [List.map_map]; exact y.2⟩
-  have starts : Are (last l (size p)) (l.map (·.after)) :=
+  have starts : Are (last l (k + size p)) (l.map (·.after)) :=
     ⟨by rw [List.map_map]; exact Nat.shiftLeft_shiftRight .., by rw [List.map_map]; exact Nat.shiftLeft_shiftRight .., by rw [List.map_map]; rfl, by rw [List.map_map]; rfl⟩
-  intro t K run
-  have len : t.length = size p := by rw [← size_right]; simpa using Circuit.size_right _ run
-  have k := good f (by omega) [] t K run
+  intro u here ψ _ t K run
+  have len : t.length = k + size p := by rw [← size_right, ← here]; exact Circuit.size_right _ run
+  have q := good f (by omega) u t K run
   refine ⟨_, rfl, ?_⟩
-  rw [At.want, At.want, starts.pauli (by simpa using m) (by simpa using hf), ends.pauli (by simpa using m) (by simpa using hf)] at k
-  have sign : sum (last l (size p)).ms t f = value l[f].results t := by
-    have := record_right (l := l.map (·.results)) (R := size p) (f := f) (by simpa using m) (by simpa using small) t len.le
+  rw [At.want, At.want, starts.pauli (by simpa using m) (by simpa using hf), ends.pauli (by simpa using m) (by simpa using hf)] at q
+  have sign : sum (last l (k + size p)).ms t f = value l[f].results t := by
+    have := record_right (l := l.map (·.results)) (R := k + size p) (f := f) (by simpa using m) (by simpa using small) t len.le
     rw [len, List.getD_eq_getElem _ _ (by simpa using hf), List.getElem_map] at this; exact this
-  rw [sign] at k
-  simp only [List.getElem_map] at k
-  rw [show sum s'.ms [] f = false by cases s'.ms <;> rfl] at k
-  exact k
+  rw [sign] at q
+  simp only [List.getElem_map] at q
+  rw [sum_none f u none] at q
+  exact congrArg (· ψ) q
 
 /-! ## The circuit of a text -/
 
@@ -977,12 +986,10 @@ theorem gather_right {j : ℕ} (hj : n < 2 ^ j) : ∀ (S : List (Word n)) (u : �
 
 /-- `A` times some checks -/
 def times (j : ℕ) (S : List (Word n)) (A : Word n) (u : ℕ) : Word n := gather j S u A.a A.x.toNat A.z.toNat
-theorem times_right {j : ℕ} {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Assertion n} {u : ℕ} (hj : n < 2 ^ j) (h : Meets c (times j S A u) B) :
-    On S c A B := by
-  intro ψ s t K r
-  obtain ⟨b, e, k⟩ := h t K r
-  have k := congrArg (· ψ) k
-  simp only [Module.End.mul_apply] at k
+theorem times_right {j : ℕ} {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Assertion n} {u k : ℕ} (hj : n < 2 ^ j)
+    (h : On [] c (times j S A u) B k) : On S c A B k := by
+  intro s' here ψ s t K r
+  obtain ⟨b, e, k⟩ := h s' here ψ (by simp) t K r
   exact ⟨b, e, by rw [k, times, gather_right hj S u A, Word.pauli_mul, op_mul, Module.End.mul_apply, span_one s]⟩
 /-- Are these the checks of the result?  Each one is a product of some operators in `W`. -/
 def spans (j : ℕ) (W : List (Word n)) : List ℕ → List (Word n) → Bool
@@ -998,8 +1005,7 @@ theorem spans_right {j : ℕ} {W : List (Word n)} (hj : n < 2 ^ j) : ∀ {l : Li
 
 /-- A line of the specification, times some checks before the circuit -/
 def flow (j : ℕ) (p : Program n) (i o : List (Port n × Option ℕ)) (S : List (Word n)) (f : Term × Term) (u : ℕ) : Option (Line n) :=
-  (linear p.circuit.size (f.2.cond p.outputs)).map fun x =>
-    ⟨times j S ((quick_word i f.1).sg ((f.1.cond p.inputs).at [])) u, (quick_word o f.2).sg x.1, x.2⟩
+  (linear p.size (p.sign f)).map fun x => ⟨times j S ((quick_word i f.1).sg (p.turn f)) u, (quick_word o f.2).sg x.1, x.2⟩
 /-- What has to be shown for a program: each check in `W` has the value 1 at the end, then the checks with a sign, and then the lines of the
 specification.  `i` and `o` are what goes in and what comes out, with the first qubits of blocks.  Before the circuit, each operator may be
 multiplied with some checks `S`. -/
@@ -1035,17 +1041,18 @@ theorem program {p : Program n} {spec : List (Term × Term)} {S W : List (Word n
     (j : ℕ) (hj : Nat.blt n (Nat.pow 2 j) = true) (i o : List (Option ℕ)) (li : p.inputs.length ≤ i.length) (lo : p.outputs.length ≤ o.length)
     (fi : (p.inputs.zip i).all fits = true) (fo : (p.outputs.zip o).all fits = true)
     (given : S.Sublist (quick_checks (p.inputs.zip i))) (wanted : spans j W products (quick_checks (p.outputs.zip o)) = true)
-    (same : same_as plan.circuit p.circuit = true) (are : agree (goals j p (p.inputs.zip i) (p.outputs.zip o) S W spec) used l = true) (R K : ℕ)
-    (le : Nat.ble l.length (Nat.mul 64 K) = true) (h : ∀ k < K, check plan R (part k l) = true) : p.Meets spec := by
-  have all : ∀ y ∈ l, Meets p.circuit y.before (.is y.after y.results) :=
+    (same : same_as plan.circuit p.whole = true) (are : agree (goals j p (p.inputs.zip i) (p.outputs.zip o) S W spec) used l = true) (R K : ℕ)
+    (le : Nat.ble l.length (Nat.mul 64 K) = true) (h : ∀ k < K, check plan R (part k l) p.free = true)
+    (fits : p.fits spec = true := by decide +kernel) : p.Meets spec := by
+  have all : ∀ y ∈ l, On [] p.whole y.before (.is y.after y.results) p.free :=
     part_all K (Nat.le_of_ble_eq_true le) fun k m => same_right same ▸ meets (h k m)
   have have_ := agree_right are
   have hj := Nat.le_of_ble_eq_true hj
   have wanted := spans_right hj wanted
   rw [quick_checks_right fi, List.map_fst_zip li] at given
   rw [quick_checks_right fo, List.map_fst_zip lo] at wanted
-  have each : ∀ f ∈ (signed p.outputs).map (Term.one, ·) ++ spec, On S p.circuit (p.before f) (p.after f) := fun f m => ?_
-  · refine Program.meets given wanted (fun s m => ?_) (fun s m => ?_) fun f m => each f (List.mem_append_right _ m)
+  have each : ∀ f ∈ (signed p.outputs).map (Term.one, ·) ++ spec, On S p.whole (p.before f) (p.after f) p.free := fun f m => ?_
+  · refine Program.meets_whole rfl rfl fits given wanted (fun s m => ?_) (fun f m => each f (List.mem_append_right _ m)) fun s m => ?_
     · obtain ⟨v, y, m, e⟩ := have_ (fun u => some ⟨times j S .one u, s, 0⟩) (List.mem_append_left _ (List.mem_map.2 ⟨s, m, rfl⟩))
       cases e; exact times_right hj (all _ m)
     · have := each (.one, s) (List.mem_append_left _ (List.mem_map.2 ⟨s, m, rfl⟩))
@@ -1054,12 +1061,12 @@ theorem program {p : Program n} {spec : List (Term × Term)} {S W : List (Word n
     obtain ⟨x, hx, hy⟩ := Option.map_eq_some_iff.1 (show (linear _ _).map _ = _ from e)
     have now := all y m
     rw [← hy] at now
-    have now := times_right (S := S) hj (A := (quick_word (p.inputs.zip i) f.1).sg ((f.1.cond p.inputs).at [])) (u := v) now
+    have now := times_right (S := S) hj (A := (quick_word (p.inputs.zip i) f.1).sg (p.turn f)) (u := v) now
     rw [quick_word_right fi, quick_word_right fo, List.map_fst_zip li, List.map_fst_zip lo] at now
-    intro ψ s t K r
-    obtain ⟨b, hb, k⟩ := now ψ s t K r
+    intro s' here ψ s t K r
+    obtain ⟨b, hb, k⟩ := now s' here ψ s t K r
     refine ⟨b, ?_, k⟩
-    have size : t.length = p.circuit.size := by simpa using Circuit.size_right _ r
+    have size : t.length = p.size := Program.size_right fits here r
     rw [Program.after, Assertion.at_branch _ size, linear_right size _ hx, ← hb]
     simp only [Assertion.at, Word.pauli_sg, Pauli.sg_sg, value_zero]
     cases x.1 <;> cases value x.2 t <;> simp [Pauli.sg, Word.pauli_neg, Pauli.neg_neg]

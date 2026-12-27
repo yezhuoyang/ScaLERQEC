@@ -9,24 +9,38 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import cache as cached
 from functools import cached_property
-from typing import Any
+from typing import Any, cast
+
+import numpy as np
 
 from ..language import hoare
 from ..language.checked import Checked, Numbered, Unproved
 from ..language.forms import Unread
-from ..language.shown import Text, listed, page, pieces, spans, with_comment
+from ..language.shown import Text, listed, many, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
 from . import _by_hand as by_hand
 from . import _proof as proof_
 from . import _proof_text as proof_text
-from ._algebra import FALSE, Assertion, Is, Word
+from ._algebra import FALSE, Assertion, Is, Word, negated, xor
 from ._built import Builder, used
 from ._check import Goal, Refused, check
 from ._code import Code
 from ._compiled import Compiled, compiled
-from ._course import Counterexample, search
+from ._course import Counterexample, holds, search
 from ._lean import Proved
-from ._meaning import Meaning, choices, meaning, pauli, recursion, settled, signed
+from ._meaning import (
+    Bits,
+    Block,
+    Lost,
+    Meaning,
+    checks,
+    choices,
+    meaning,
+    pauli,
+    recursion,
+    settled,
+    signed,
+)
 from ._noise import Noise
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
@@ -40,6 +54,15 @@ and for every course of events, with the results t, in which the program does K 
 
     S·K·ψ = K·ψ           for all checks S of the blocks that come out
     B(t)·K·ψ = K·A·ψ      for every line A ↦ B"""
+
+WITH_BITS = (
+    """
+For all bits that go in, for every state ψ with S·ψ = ψ for all checks S of the blocks that go in,
+and for every course of events, in which the program does K to the state. The bits that go in and
+the results are t:""",
+    MEANS.split(":", 1)[1],
+)
+"""The same, if bits go in."""
 
 FEW_NUMBERS = 4
 """A program for every n is tried for so many numbers, if it is not proved: 0, 1, 2, ..."""
@@ -88,7 +111,7 @@ class Program(Builder, Numbered):
     @property
     def means(self) -> str:
         """What the statement in Lean says, for people who read it for the first time."""
-        return MEANS
+        return "".join(WITH_BITS) if self.cases[0].known else MEANS
 
     def prove(self, text: str) -> Checked:
         """A proof that a person or a machine has written: line by line as `proof` is printed, or in Lean.
@@ -178,16 +201,19 @@ class Program(Builder, Numbered):
 
     @cached_property
     def flows(self) -> tuple[tuple[Word, Assertion], ...]:
-        """The specification: what is measured before, and what is then the same afterwards."""
+        """The specification: what is measured before, and what is then the same afterwards.
+
+        If bits go in, they can change the sign of the left side. Then this is a part of the right side.
+        """
         made, found = self.cases[0], []
+        late = dict.fromkeys(made.outputs, Lost("it comes out, so it can stand only after ↦"))
+        early = dict.fromkeys(made.inputs, Lost("it goes in, so it can stand only before ↦"))
+        begin = checks(made.inputs)
         for flow in self.instances:
-            before, sign = pauli(flow.before, made.inputs)
-            if sign != FALSE:
-                raise LanguageError(
-                    f"the sign of {flow.before} cannot depend on results: nothing is measured yet",
-                    flow.place,
-                )
-            after, sign = pauli(flow.after, made.outputs)
+            before, own = pauli(flow.before, {**late, **made.inputs})
+            if holds(own, 0):
+                before, own = -before, negated(own)
+            after, sign = pauli(flow.after, {**early, **made.outputs})
             if sign != FALSE and self.missing:
                 raise LanguageError(
                     f"{flow.after} depends on results, and then {self.missing[0]} needs a value",
@@ -198,7 +224,19 @@ class Program(Builder, Numbered):
                     raise LanguageError(
                         f"{text} is not an observable: its square is −1", flow.place
                     )
-            found.append((before, signed(after, sign)))
+            if lost := next((c.name for c in begin if not c.word.commutes(before)), None):
+                check = f"S{lost.split('S', 1)[1]}"
+                block = check.split("(")[1].rstrip(")")
+                own = cast(Block, made.inputs[block]).code
+                code = next(n for n, c in made.codes.items() if c.sheet is own)
+                raise LanguageError(
+                    f"{flow.before} changes the value of {check}, and the type of {block} says what this value is. "
+                    f"With the type {code}[?] it says nothing about the checks",
+                    flow.place,
+                )
+            found.append(
+                (before, signed(after, xor(sign, own)))
+            )  # bits that go in stay as they are
         return tuple(found)
 
     @property
@@ -234,17 +272,32 @@ class Program(Builder, Numbered):
         """What the specification says in words, what it leaves open, and whether shots are discarded."""
         return review(self)
 
-    def compile(self, *, unproved: bool = False) -> Compiled:
+    def compile(self, *, unproved: bool = False, **bits: Any) -> Compiled:
         """The circuit.
+
+        .. code-block:: python
+
+            memory.compile(x=1)
 
         Args:
             unproved: Also if the specification is not proved. Then the circuit has a mark.
+            bits: The bits that go in, by name: 0 or 1, or a list of them, or a list of rows for a table. Those that are not here are 0. The circuit begins
+                with these values.
 
         Raises:
             Unproved: If the specification is not proved.
+            ValueError: If the values of some checks go in, as with ``q : Five[s]``: only another program knows them.
         """
         if self.missing:
             raise ValueError(f"a circuit needs a value for {listed(self.missing)}")
+        made = self.cases[0]
+        if made.begin:
+            signs = [v.signs for v in made.inputs.values() if isinstance(v, Block) and v.bits]
+            raise ValueError(
+                f"{listed(signs)} {'are' if len(signs) > 1 else 'is'} known from measurements before "
+                f"{self.definition.name}: use it in another program"
+            )
+        given = self._values(made, bits)
         why = self.proof.missing
         if why and not unproved:
             self.found.complete()
@@ -252,7 +305,27 @@ class Program(Builder, Numbered):
         mark = "SPECIFICATION NOT PROVED" if why else ""
         if assumed := self.proof.assumed:
             mark += f"{'. ' * bool(mark)}ASSUMED{self.found._why}: {listed(assumed)}"
-        return compiled(self.name, self.cases[0], mark)
+        return compiled(self.name, made, mark, given)
+
+    @staticmethod
+    def _values(made: Meaning, given: Mapping[str, Any]) -> list[int]:
+        """The bits that go in, in their order."""
+        own, found = {n: v for n, v in made.inputs.items() if isinstance(v, Bits)}, list[int]()
+        if wrong := [name for name in given if name not in own]:
+            raise ValueError(f"no bit with the name {wrong[0]} goes in")
+        for name, bits in own.items():
+            some = np.asarray(given.get(name, [0] * len(bits)))
+            shape = (len(bits) // (bits.columns or 1), *([bits.columns] * bool(bits.columns)))
+            one = some.ndim == 0 and len(bits) == 1
+            if not (one or some.shape in (shape, (len(bits),))) or not np.isin(some, (0, 1)).all():
+                size = (
+                    f"{shape[0]} rows of {shape[1]} bits"
+                    if bits.columns
+                    else many(len(bits), "bit")
+                )
+                raise ValueError(f"{name} has to be {size}")
+            found += map(int, some.ravel())
+        return found
 
     def trial(
         self,

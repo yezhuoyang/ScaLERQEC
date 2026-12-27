@@ -161,7 +161,12 @@ class View:
                 yield f"{self.sums(when)} never happens, by H-never"
             elif isinstance(c, text.HLines):
                 rows = list(
-                    self.rows(lines[c.name], self.made.rows, 0, rules.within(goal.after, when))
+                    self.rows(
+                        lines[c.name],
+                        self.made.rows,
+                        self.made.free,
+                        rules.within(goal.after, when),
+                    )
                 )
                 if len(found) > 1:
                     yield f"{case}:"
@@ -250,6 +255,7 @@ def _assertion(a: text.Assertion) -> algebra.Assertion:
 
 
 CHECKS = "The checks of the result are 1", "The checks of the result have the signs of its type"
+BEFORE = "The lines with before: measure these checks. This gives the bits, and the state stays the same."
 
 
 @dataclass(frozen=True)
@@ -267,6 +273,8 @@ def proved(name: str, made: Sequence[Meaning], flows: Sequence[tuple[str, str]],
     every = [*flows, *(("1", c.name) for c in made[0].wanted)]
     views = [View(name, m) for m in made]
     some: list[tuple[str, Iterator[Part]]] = []
+    if made[0].begin:
+        yield Section("The bits that go in are the values of checks", (BEFORE,))
     if isinstance(proof, text.RecursiveProof):
         for t, (a, b) in zip(proof.theorems, every, strict=True):
             some.append((f"flow{t.k}", _turn(views, t, goals[f"flow{t.k}"], number, a, b)))
@@ -316,7 +324,7 @@ def alone(name: str, made: Meaning, proof: text.SharedProof, goals: Mapping[str,
     Raises:
         Refused: If they do not prove what Lean has proved in one step.
     """
-    steps = text.forms(len(made.qubits)).steps.read(search.lines(made, d.steps, 0))
+    steps = text.forms(len(made.qubits)).steps.read(search.lines(made, d.steps, made.free))
     which, goal = [*goals].index(f"flow{number + 1}"), goals[f"flow{number + 1}"]
     own = text.HLines("own", proof.rows[which].before, proof.used[which])
     checker = rules.Checker(proof)
@@ -365,8 +373,8 @@ def tried(name: str, made: Meaning, d: search.Derivation) -> tuple[Shown, ...]:
             found.append(replace(s, row=row, yes=known(s.yes), no=known(s.no)))
         return tuple(found)
 
-    steps = text.forms(n).steps.read(search.lines(made, known(d.steps), 0))
-    rows = tuple(View(name, made).rows(steps, made.rows, 0, _back(d.end)))
+    steps = text.forms(n).steps.read(search.lines(made, known(d.steps), made.free))
+    rows = tuple(View(name, made).rows(steps, made.rows, made.free, _back(d.end)))
     why = f"✗ {d.wrong}"
     if d.place is None:
         needs = made.shown(d.steps[0].before if d.steps else d.end)
@@ -431,7 +439,7 @@ def compare(
             notes(same[1], t.rest, rest)
         names = [f"flow{k + 1}" for k in range(len(goals))]
     else:
-        ask(circuit(zero.rows) == proof.circuit, "another circuit")
+        ask(circuit(zero.own, zero.known) == proof.circuit, "another circuit")
         lines = _compiled.without_time(zero)
         ask(list(proof.reads) == lines, "another circuit")
         for each in proof.theorems if isinstance(proof, text.ProgramProof) else ():
@@ -445,11 +453,8 @@ def compare(
             names = [*proof.flows, *proof.checks, *proof.signs]
         else:
             names = sorted(goals, key=lambda name: not name.startswith("flow"))
-    own = _compiled.compiled("", zero, "")
-    ask(list(proof.ins) == statement.named(zero.inputs, own.inputs), "other names")
-    ask(
-        list(proof.outs) == statement.named(zero.outputs, {**own.qubits, **own.bits}), "other names"
-    )
+    ask((list(proof.ins), list(proof.outs)) == statement.named(zero), "other names")
+    ask(proof.known == zero.known, "other bits that go in")
     every = [*flows, *((algebra.Word(), c.after) for c in zero.wanted)]
     ask(len(every) == len(names), "another specification")
     for which, (a, b) in zip(names, every):

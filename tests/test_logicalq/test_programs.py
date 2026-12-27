@@ -121,9 +121,14 @@ def test_programs_without_a_meaning(body, message):
         ("def A (a : 𝒬) : (a : 𝒬^2) ≔ return a", "is not of the type 𝒬^2"),
         ("def A (a : 𝒬) : 𝔹 ≔ return a", "is not of the type 𝔹"),
         ("def A (a : Foo) : 𝒬 ≔ return a", "Foo is not a type"),
-        ("def A (x : 𝔹) : 𝔹 ≔ return x", "can only be used inside of another program"),
-        ("def A (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(a) ≔ b ← |0⟩", "there is no a here"),
-        ("def A (a : 𝒬) : (b : 𝒬) ⊨ X(b) ↦ X(b) ≔ b ← |0⟩", "there is no b here"),
+        (
+            "def A (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(a) ≔ b ← |0⟩",
+            "a cannot be used here: it goes in, so it can stand only before ↦",
+        ),
+        (
+            "def A (a : 𝒬) : (b : 𝒬) ⊨ X(b) ↦ X(b) ≔ b ← |0⟩",
+            "b cannot be used here: it comes out, so it can stand only after ↦",
+        ),
         ("def A (a : 𝒬) : 𝒬 ⊨ X(a) ↦ (−1)^m·X(a) ≔ m ← M(X(a)) ; return a", "there is no m here"),
         ("def A (a : 𝒬) : (a : 𝒬) ⊨ X(a)·Z(a) ↦ X(a) ≔ skip", "its square is −1"),
         # a qubit that was given away

@@ -8,8 +8,8 @@ text again. Nothing here knows how the text was made, and nothing is checked her
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from functools import cache
+from dataclasses import dataclass, field
+from functools import cache, partial
 from typing import Any, TypeAlias
 
 from ..language.forms import Form, Unread, form, leaf, many, one_of, row, with_same
@@ -426,8 +426,11 @@ class Qubits:
 
 @dataclass(frozen=True)
 class Bits:
+    """Some bits. In a table with so many `columns`, row after row stands here."""
+
     name: str
     bits: tuple[Cond, ...]
+    columns: int = 0
 
 
 Port: TypeAlias = Qubits | Bits
@@ -463,7 +466,7 @@ class Result:
 
 @dataclass(frozen=True)
 class Statement:
-    """The program and its specification."""
+    """The program and its specification. `known` is the number of bits that go in."""
 
     title: str
     codes: tuple[CodeRows, ...]
@@ -477,15 +480,20 @@ class Statement:
     says: tuple[str, ...]
     wanted: tuple[Op, ...]
     products: tuple[int, ...]
+    known: int = field(default=0, kw_only=True)
 
 
 @dataclass(frozen=True)
 class CircuitProof(Statement):
-    """What stands in every text for a program with given numbers."""
+    """What stands in every text for a program with given numbers. If bits go in, then `start` are the checks with a sign,
+    which are measured before the circuit. `free` is the number of all other bits.
+    """
 
     circuit: tuple[Item, ...]
     reads: tuple[str, ...]
     given: tuple[Op, ...]
+    start: tuple[Op, ...] = field(default=(), kw_only=True)
+    free: int = field(default=0, kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -857,6 +865,11 @@ def _ports() -> Form:
         lambda t: "" if not t else "any" if t.endswith("any") else int(t.split()[-1]),
         lambda v: "" if v == "" else f", signs := .{'any' if v == 'any' else f'bits {v}'}",
     )
+    columns = leaf(
+        "(?:, columns := [1-9][0-9]*)?",
+        lambda t: int(t.split()[-1]) if t else 0,
+        lambda v: f", columns := {v}" if v else "",
+    )
     return row(
         one_of(
             _parts(
@@ -866,8 +879,8 @@ def _ports() -> Form:
                         {"name": quoted, "qubits": row(number), "code": code, "signs": signs},
                     ),
                     Bits: (
-                        "{ name := ‹name›, bits := ‹bits› }",
-                        {"name": quoted, "bits": row(condition)},
+                        "{ name := ‹name›, bits := ‹bits›‹columns› }",
+                        {"name": quoted, "bits": row(condition), "columns": columns},
                     ),
                 }
             )
@@ -913,13 +926,13 @@ _STATEMENT = """\
 def program#k : Program #n where
   circuit := #circuit
   inputs := ‹inputs›
-  outputs := ‹outputs›
+  outputs := ‹outputs›#field
 
 -- The specification, part by part as it is written.
 ‹lines› : List (Term × Term) := ‹spec›
 
 -- Lean prints them. These are the names that people get, and the specification that they read.
-#guard #program.names ‹results› ‹ins› ‹outs›
+#guard #program.names ‹results› ‹ins› ‹outs›#bits
 #guard #program.says spec = ‹says›
 """
 _PROGRAM = f"""\
@@ -927,7 +940,7 @@ _PROGRAM = f"""\
 ‹codes›‹circuit›
 
 -- This circuit is the one that people get.
-#guard circuit.reads ‹results› ‹reads›
+#guard circuit.reads ‹results› ‹reads›#bits
 
 {_STATEMENT}
 /-- Checks of the blocks at the beginning. All others are products of these. -/
@@ -938,19 +951,26 @@ import LogicalQ.Block
 import LogicalQ.Text
 namespace LogicalQ.Checked
 open Circuit
-{_PROGRAM}\
+{_PROGRAM}#start\
 ‹theorems› All others are products of these. -/
 def wanted : List (Word #n) := ‹wanted›
 
 /-- **The program meets its specification.** -/
 theorem meets : program.Meets spec :=
-  Program.meets (S := given) (W := wanted) (products := ‹products›) (by decide +kernel) (by decide +kernel)
+  Program.#meets(S := given) (W := wanted) (products := ‹products›) #right(by decide +kernel) (by decide +kernel)
     (‹checks›)
-    (‹signs›)
     (‹flows›)
+    (‹signs›)
 
 #print axioms meets
 end LogicalQ.Checked
+"""
+_START = """
+/-- The checks at the beginning that have a sign -/
+def start : List (Word #n) := ‹start›
+/-- These are measured first. For what goes in, this changes nothing. -/
+def whole : Circuit #n := measured start circuit
+theorem whole_right : program.whole = whole := congrArg (measured · circuit) (by decide +kernel)
 """
 _SHARED = f"""\
 import LogicalQ.Many
@@ -976,7 +996,7 @@ def used : List ℕ := ‹used›
 /-- Every check of the blocks at the end, as a product of those in `wanted` -/
 def products : List ℕ := ‹products›
 
-theorem same : Many.same_as plan.circuit program.circuit = true := by decide +kernel
+theorem same : Many.same_as plan.circuit program.whole = true := by decide +kernel
 """
 _GOALS = "(program.inputs.zip first) (program.outputs.zip last) given wanted spec"
 _RECURSIVE = f"""\
@@ -1000,8 +1020,8 @@ def wanted : List (Word #n) := ‹wanted›
 theorem meets (k : ℕ) : (program k).Meets spec :=
   Program.meets (S := given) (W := wanted) (products := ‹products›) (List.nil_sublist _) (by decide +kernel : unsigned (program 0).outputs = _)
     (‹checks›)
-    (List.forall_mem_nil _)
     (‹flows›)
+    (List.forall_mem_nil _)
 
 #print axioms meets
 end LogicalQ.Checked
@@ -1033,11 +1053,22 @@ _EVERY = """\
         (line‹k›.2.word (program 0).outputs).sg ((line‹k›.2.cond (program 0).outputs).at []) = _)"""
 
 
-def _statement(n: int, every: bool = False) -> dict[str, str]:
-    """What stands in the places with a number sign. With `every`, it is about all numbers k."""
+def _statement(n: int, every: bool = False, bits: int | None = None) -> dict[str, str]:
+    """What stands in the places with a number sign. With `every`, it is about all numbers k. If bits go in, then `bits` of them
+    are the sign of no check.
+    """
     few = {"#k": " (k : ℕ)", "#circuit": "circuit k", "#program": "(program 0)"}
     one = {"#k": "", "#circuit": "circuit", "#program": "program"}
-    return {**(few if every else one), "#n": str(n)}
+    none = {"#field": "", "#bits": "", "#start": "", "#meets": "meets ", "#right": "", "#free": ""}
+    some = {
+        "#field": "\n  known := ‹known›",
+        "#bits": " ‹known›",
+        "#start": _START,
+        "#meets": f"meets_whole (k := {bits}) ",
+        "#right": f"whole_right {KERNEL} {KERNEL} ",
+        "#free": f" {bits}" * bool(bits),
+    }
+    return {**(few if every else one), **(none if bits is None else some), "#n": str(n)}
 
 
 def _filled(template: str, some: dict[str, str]) -> str:
@@ -1103,6 +1134,8 @@ def _circuit(n: int) -> dict[str, Form]:
     """The parts of `_PROGRAM`."""
     return {
         **_specification(),
+        "known": leaf("[1-9][0-9]*", int, str),
+        "start": _column(forms(n).word),
         "circuit": _pieces("circuit", f"Circuit {n}", forms(n).item, ";;"),
         "reads": _column(quoted),
         "given": _column(forms(n).word),
@@ -1110,9 +1143,12 @@ def _circuit(n: int) -> dict[str, Form]:
 
 
 @cache
-def file(n: int) -> Form:
-    """The form of the text for a program on n qubits, if every line of the specification has a theorem of its own."""
-    f = forms(n)
+def file(n: int, bits: int | None = None) -> Form:
+    """The form of the text for a program on n qubits, if every line of the specification has a theorem of its own. If bits
+    go in, then `bits` of them are the sign of no check.
+    """
+    f, own = forms(n), _statement(n, bits=bits)
+    circuit, free = "circuit" if bits is None else "whole", own["#free"]
     each = _column(f.word)
     sides = "(program.before line‹before›) (program.after line‹after›)"
     ends = one_of(
@@ -1135,11 +1171,11 @@ def file(n: int) -> Form:
                 ),
                 Certain: (
                     "\n/-- Certain: ‹about› -/\ntheorem ‹name› :\n"
-                    "    OnIf given circuit ‹when› (Word.one.sg ‹value›) (.is .one ‹of›) :=\n  ‹proof›\n",
+                    f"    OnIf given {circuit} ‹when› (Word.one.sg ‹value›) (.is .one ‹of›){free} :=\n  ‹proof›\n",
                     {"about": note, "when": row(known), "value": _bool, "of": _bits, **of},
                 ),
                 Flow: (
-                    "\n/-- ‹says› -/\ntheorem ‹name› : On given circuit ‹ends› :=\n  .all <| ‹proof›\n",
+                    f"\n/-- ‹says› -/\ntheorem ‹name› : On given {circuit} ‹ends›{free} :=\n  .all <| ‹proof›\n",
                     {"says": note, "ends": ends, **of},
                 ),
             }
@@ -1147,8 +1183,8 @@ def file(n: int) -> Form:
     )
     names = members(_name)
     return form(
-        ProgramProof,
-        _filled(_ONE_BY_ONE, _statement(n)),
+        partial(ProgramProof, free=bits or 0),
+        _filled(_ONE_BY_ONE, own),
         **_circuit(n),
         wanted=each,
         theorems=many(theorems, "", _LAST),
@@ -1191,7 +1227,7 @@ def _plan(n: int) -> Form:
 
 
 @cache
-def shared(n: int) -> Form:
+def shared(n: int, bits: int | None = None) -> Form:
     """The form of the text for a program on n qubits, if many lines go through the circuit together."""
     word = forms(n).word
     line = form(
@@ -1202,13 +1238,14 @@ def shared(n: int) -> Form:
 
     def last(p: SharedProof) -> str:
         """The theorems, which say nothing new."""
-        few, results = n.bit_length(), size(p.circuit)
+        few, begin = n.bit_length(), bits or 0
+        results, free = begin + size(p.plan), f" {begin}" * bool(begin)
         out, all_ = [], "Many.none_yet"
         for k in range(-(-len(p.rows) // GROUP)):
             some = f"{GROUP * k + 1} to {min(GROUP * (k + 1), len(p.rows))}"
             out += [f"/-- The lines {some} go backwards through the circuit, all at once. -/"]
             out += [
-                f"theorem part{k} : Many.check plan {results} (Many.part {k} lines) = true := by decide +kernel"
+                f"theorem part{k} : Many.check plan {results} (Many.part {k} lines){free} = true := by decide +kernel"
             ]
             all_ = f"(Many.one_more {all_} part{k})"
         return "\n".join(
@@ -1231,7 +1268,7 @@ def shared(n: int) -> Form:
 
     parts = {**_circuit(n), "products": row(hexadecimal)}
     said = form(
-        SharedProof, _filled(_SHARED, _statement(n)), **parts, wanted=_column(word), plan=_plan(n),
+        partial(SharedProof, free=bits or 0), _filled(_SHARED, _statement(n, bits=bits)), **parts, wanted=_column(word), plan=_plan(n),
         first=row(place), last=row(place), rows=_column(line), used=row(hexadecimal),
     )  # fmt: skip
     return with_same(said, last)
@@ -1243,11 +1280,24 @@ def read(text: str) -> Proof:
     Raises:
         Unread: If there is anything else in it.
     """
+    return form_of(text).read(text)
+
+
+def form_of(text: str) -> Form:
+    """The form that this text has to have."""
     found = re.search(r"^def circuit : (ℕ → )?Circuit ([0-9]+)( :=.*)?$", text, re.MULTILINE)
     if not found:
         raise Unread(0, "def circuit")
-    together = text.startswith(_SHARED.partition("\n")[0])
-    return (every if found[1] else shared if together else file)(int(found[2])).read(text)
+    n, together = int(found[2]), text.startswith(_SHARED.partition("\n")[0])
+    if found[1]:
+        return every(n)
+    bits = None
+    if re.search(r"^  known := [0-9]+$", text, re.MULTILINE):
+        where = (
+            r"lines\) ([0-9]+) = true" if together else r"Program\.meets_whole \(k := ([0-9]+)\)"
+        )
+        bits = int(m[1]) if (m := re.search(where, text)) else 0
+    return (shared if together else file)(n, bits)
 
 
 __all__ = [
@@ -1255,7 +1305,7 @@ __all__ = [
     "Proof",
     "RecursiveProof",
     "SharedProof",
-    "file",
+    "form_of",
     "forms",
     "read",
     "size",

@@ -4,9 +4,13 @@ simple, so that it is easy to see that it is right.
 
 from __future__ import annotations
 
+import random
+from types import SimpleNamespace
+
 import stim
 
 from scalerqec.language import clifford
+from scalerqec.logicalq import _compiled
 from scalerqec.logicalq._algebra import Is, Sum, Word, witnesses
 from scalerqec.logicalq._meaning import Bits
 
@@ -58,10 +62,25 @@ def pauli(word, qubits):
     return stim.PauliString(letters) * (-1 if sign else 1)
 
 
+def circuit(program):
+    """The lines of a circuit, and its bits. If bits go in, then their checks are measured first."""
+    made = program.cases[0]
+    if not made.known:
+        out = program.compile(unproved=True)
+        return SimpleNamespace(lines=out.program.lines, bits=out.bits, free=())
+    names = _compiled.names(made)
+    out, lines = _compiled.compiled("", made, ""), _compiled.Writer(names)
+    told = {f"in {name}": bits for name, bits in out.told.items()}
+    free = tuple(names[i] for i in range(made.free))
+    return SimpleNamespace(
+        lines=lines.program(made.rows, made.free).lines, bits={**told, **out.bits}, free=free
+    )
+
+
 def agrees(program, before, after, sign, qubits, shots, seed, given=()):
     """Whether `before` ↦ (−1)^sign · `after` holds in every shot that is not discarded, and how many
     these are. `sign` is a function of the returned bits. At the beginning, the operators in `given` are 1."""
-    made, kept = program.compile(unproved=True), 0
+    made, kept = circuit(program), 0
     errors = [pauli(e, qubits) for e in witnesses(given, qubits)] if given else []
     for shot in range(shots):
         simulator = stim.TableauSimulator(seed=seed + shot)
@@ -71,13 +90,15 @@ def agrees(program, before, after, sign, qubits, shots, seed, given=()):
                 simulator.do(errors[i])
         first = simulator.measure_observable(pauli(before, qubits)) if before.qubits else False
         first ^= before.qubits == 0 and before.a == 2
-        bits: dict[str, bool] = {}
+        some = random.Random(seed + shot)
+        bits: dict[str, bool] = {name: some.random() < 0.5 for name in made.free}
         try:
-            run(made.program.lines, simulator, bits)
+            run(made.lines, simulator, bits)
         except Discarded:
             continue
         kept += 1
         returned = {n: value(e[0], bits) for n, e in made.bits.items()}
+        returned |= {f"result {n}": b for n, b in bits.items()}
         returned |= {
             f"{n}[{i}]": value(e, bits) for n, r in made.bits.items() for i, e in enumerate(r)
         }
@@ -92,14 +113,16 @@ def holds(q, shots):
     and with the other sign it is wrong. Nothing of the proof is used."""
     made, n = q.cases[0], len(q.cases[0].qubits)
     names = {}
-    for name, value_ in made.outputs.items():
+    told = {f"in {name}": v for name, v in made.inputs.items() if isinstance(v, Bits)}
+    for name, value_ in {**made.outputs, **told}.items():
         row = value_ if isinstance(value_, Bits) else [value_]
         names |= {c.of: f"{name}[{i}]" for i, c in enumerate(row) if isinstance(c, Sum)}
     given = [p for _, p in made.given]
     for before, after in [*q.flows, *((Word(), c.after) for c in made.wanted)]:
         if not isinstance(after, Is):
             continue  # a sign that is no sum
-        read = [names[1 << i] for i in range(after.sign.bit_length()) if after.sign >> i & 1]
+        some = [i for i in range(after.sign.bit_length()) if after.sign >> i & 1]
+        read = [names.get(1 << i, f"result {_compiled.names(made)[i]}") for i in some]
 
         def sign(found, read=read):
             return sum(found[r] for r in read) % 2 == 1
@@ -114,18 +137,23 @@ TWO = ("CX", "CY", "CZ", "SWAP")
 
 
 class Random:
-    """The text of a random program on the qubits a, b, c, of which c is new."""
+    """The text of a random program on the qubits a, b, c, of which c is new. Or on the block q of a code and c: then
+    `block` is its type and `measured` are operators that are measured more often than others."""
 
-    def __init__(self, rng) -> None:
-        self.rng, self.count, self.measured = rng, 0, []
+    def __init__(self, rng, block="", size=0, measured=()) -> None:
+        self.rng, self.count, self.measured = rng, 0, list(measured)
+        self.block, self.qubits = (
+            block,
+            [*(f"q[{i}]" for i in range(size)), "c"] if block else [*"abc"],
+        )
 
     def pick(self, some):
         return some[self.rng.integers(len(some))]
 
     def operator(self):
         while True:
-            letters = [self.pick("IXYZ") for _ in "abc"]
-            text = "·".join(f"{p}({q})" for p, q in zip(letters, "abc") if p != "I")
+            letters = [self.pick("IXYZ") for _ in self.qubits]
+            text = "·".join(f"{p}({q})" for p, q in zip(letters, self.qubits) if p != "I")
             if text:
                 return self.pick(["", "−"]) + text
 
@@ -138,9 +166,9 @@ class Random:
         for _ in range(number):
             kind = self.rng.random()
             if kind < 0.35:
-                out.append(f"{self.pick(ONE)}({self.pick('abc')})")
+                out.append(f"{self.pick(ONE)}({self.pick(self.qubits)})")
             elif kind < 0.55:
-                a, b = self.rng.permutation(list("abc"))[:2]
+                a, b = self.rng.permutation(self.qubits)[:2]
                 out.append(f"{self.pick(TWO)}({a}, {b})")
             elif kind < 0.75 and self.count < 7:
                 name = f"m{self.count}"
@@ -164,9 +192,16 @@ class Random:
         return out
 
     def program(self, number):
-        bits = []
+        told = "[s]" in self.block  # then these bits go in
+        bits = ["s[0]", "s[1]"] if told else []
         steps = ["c ← |0⟩", *self.steps(number, bits)]
+        bits = bits[2 * told :]
         kinds = "".join(f", {b} : 𝔹" for b in bits)
+        if self.block:
+            given = f"(q : {self.block}){' (s : 𝔹^2)' if told else ''}"
+            some = f"q : {self.block.split('[')[0]}[?], c : 𝒬{kinds}"
+            out = ", ".join(["q", "c", *bits])
+            return f"def Random {given} : ({some}) ≔ {' ; '.join(steps)} ; return {out}", bits
         return (
             f"def Random (a b : 𝒬) : (a b c : 𝒬{kinds}) ≔ {' ; '.join(steps)} ; "
             f"return {', '.join([*'abc', *bits])}"

@@ -44,7 +44,14 @@ from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 from scalerqec.logicalq.library import LIBRARY
 
-from . import test_algebra, test_codes, test_many, test_matrices, test_signs
+from . import (
+    test_algebra,
+    test_codes,
+    test_inputs,
+    test_many,
+    test_matrices,
+    test_signs,
+)
 from .changes import changes, harmless
 from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
@@ -388,6 +395,9 @@ def proof_text(q):
 
 def test_lean_accepts_every_right_program(folder):
     texts = {name: program(text).proof.lean for name, text in RIGHT.items()}
+    texts |= {
+        f"{name} goes in": proof_text(program(text)) for name, text in test_inputs.RIGHT.items()
+    }
     texts["with a number"] = program(TRY)(n=5).proof.lean
     texts["like something else"] = program(ALIKE).proof.lean
     assert check(texts, folder) == set()
@@ -457,13 +467,20 @@ OTHERS = [
     (r"signs := \.any", "signs := .bits 0"),
     (r"signs := \.bits \d+", "signs := .any"),
     (r"signs := \.bits (\d+)", lambda m: f"signs := .bits {int(m[1]) + 1}"),
+    (r"columns := \d+", "columns := 0"),
+    (r"columns := (\d+)", lambda m: f"columns := {int(m[1]) + 1}"),
+    (r"\n  known := \d+", ""),
+    (r"known := (\d+)", lambda m: f"known := {int(m[1]) - 1}"),
+    (r"known := (\d+)", lambda m: f"known := {int(m[1]) + 1}"),
+    (r"bits := \[\(\.sum (\w+)\), ", r"bits := [(.sum 0b1000), "),
 ]
 
 
 def test_lean_refuses_another_specification(folder):
     """What is not said is refused: every part of a specification, and every name. Each change in a few programs."""
     rng, spoilt, used = random.Random(6), {}, Counter()
-    every = list({**RIGHT, **test_codes.RIGHT, **test_signs.RIGHT, "rare": RARE}.items())
+    signs, inputs = test_signs.RIGHT, test_inputs.RIGHT
+    every = list({**RIGHT, **test_codes.RIGHT, **signs, **inputs, "rare": RARE}.items())
     for name, text in rng.sample(every, len(every)):
         head, rest = proof_text(program(text)).split("def program", 1)
         middle, end = rest.split("-- Lean prints them.", 1)
@@ -488,11 +505,13 @@ def test_the_second_checker_is_as_strict_as_lean(folder):
     some = ("teleport", "a flag", "branches", "sign that is no sum", "recursion")
     every = {name: RIGHT[name] for name in some}
     every |= {"cases": TWO, "a measured check": test_codes.RIGHT["a measured check"]}
-    every |= {name: test_signs.RIGHT[name] for name in ("a syndrome", "an error")}
+    every |= {
+        name: test_signs.RIGHT[name] for name in ("a syndrome", "an error", "a correction by bits")
+    }
     for name, text in every.items():
         q = program(text)
-        n, right = len(q.cases[0].qubits), _proof_text.read(proof_text(q))
-        form = _proof_text.every(n) if q.missing else _proof_text.file(n)
+        right = _proof_text.read(proof_text(q))
+        form = _proof_text.form_of(proof_text(q))
         for where, bad in rng.sample([x for x in changes(right) if not harmless(x[0])], 20):
             try:
                 texts[f"{name}{where} {len(texts)}"] = form.write(bad)
@@ -639,7 +658,7 @@ def test_results_that_are_certain(folder):
     spoilt["another sign"] = restated(q, first, *others)
     assert "H_never certain2" in text
     spoilt["another sum is certain"] = text.replace("H_never certain2", "H_never certain1")
-    assert check({**texts, **spoilt}, folder) == set(spoilt)
+    assert check({**texts, **spoilt}, folder, most=4) == set(spoilt)
 
 
 def test_many_lines_together(folder, monkeypatch):

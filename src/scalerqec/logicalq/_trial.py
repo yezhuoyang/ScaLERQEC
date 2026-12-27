@@ -5,7 +5,8 @@ logical qubit is entangled with a reference qubit that has no noise. After it, a
 measured. A line of the specification says that two values are equal. So without noise, their sum never changes:
 
 * a line about something that is known, such as ``S[i](q) ↦ (−1)^s[i]`` or ``1 ↦ (−1)^(s ⊕ t)``, is a detector;
-* a line about a logical operator, such as ``X̄(a) ↦ X̄(b)``, is an observable.
+* a line about a logical operator, such as ``X̄(a) ↦ X̄(b)``, is an observable, and so is a line about a bit that goes in,
+  such as ``(−1)^x ↦ (−1)^L``.
 """
 
 from __future__ import annotations
@@ -19,10 +20,13 @@ import stim
 
 from ..language.checked import Unproved
 from ..language.shown import Shown, listed, with_comment
-from ._algebra import FALSE, TRUE, Assertion, Group, Is, Word, plain
+from ._algebra import FALSE, Assertion, Group, Is, Word, plain
+from ._compiled import results
+from ._course import holds
 from ._meaning import (
     Block,
     Command,
+    Decide,
     Gate,
     Meaning,
     Measure,
@@ -74,9 +78,12 @@ class Writer:
         """A detector or an observable."""
         self.circuit.append(name, [stim.target_rec(i - self.count) for i in sorted(of)], at)
 
-    def run(self, body: Iterable[Command]) -> dict[int, Records]:
-        """The commands of a program. For every result the number of its measurement."""
-        at, found = 0, dict[int, Records]()
+    def run(self, body: Iterable[Command], first: int, given: int) -> dict[int, Records]:
+        """The commands of a program. For every result the number of its measurement. `first` is the first result.
+
+        `given` has a one for every bit that goes in. All of them are 0, so a gate that sets an input is not there.
+        """
+        at, found = first, dict[int, Records]()
         for c in body:
             if isinstance(c, Tick):
                 self.circuit.append("TICK")
@@ -86,12 +93,14 @@ class Writer:
                 self.circuit.append("R" if isinstance(c, Prepare) else "RX", [c.qubit])
             elif isinstance(c, Measure):
                 found[at] = self.measure(c.word)
-            elif isinstance(c, Pauli) and c.condition == TRUE:
+            elif not isinstance(c, (Pauli, Decide)) or results(c.condition) & ~given:
+                raise ValueError("the program does something only for some results")
+            elif isinstance(c, Decide):
+                found |= self.run(c.yes if holds(c.condition, 0) else c.no, at, given)
+            elif holds(c.condition, 0):
                 for q in range(c.word.qubits.bit_length()):
                     if c.word.qubits >> q & 1:
                         self.circuit.append(c.word.letter(q), [q])
-            else:
-                raise ValueError("the program does something only for some results")
             at += c.size
         return found
 
@@ -195,7 +204,10 @@ class Trial(Shown):
     def text(self) -> str:
         """The name, the specification, and whether it is proved."""
         more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
-        head = f"{self.name}, between perfect measurements{self._which}"
+        side = self.program.cases[0]
+        qubits = any(isinstance(v, Qubits) for v in (*side.inputs.values(), *side.outputs.values()))
+        between = ", between perfect measurements" * qubits
+        head = f"{self.name}{between}{self._which}{self._given}"
         return with_comment(f"{head}\n{self.program.spec}\n{self.program.proof.status}", more)
 
     @property
@@ -205,6 +217,14 @@ class Trial(Shown):
             return ""
         lines = f"those about {some}̄" if isinstance(some, str) else f"{listed(map(str, some))}"
         return f". Of the lines about logical operators, only {lines} are tested"
+
+    @property
+    def _given(self) -> str:
+        """The bits that go in."""
+        signs = [t.type.signs for t in self.program.parameters]
+        own = [n for t in self.program.parameters for n in t.names if t.type.name == "𝔹"]
+        some = [n for n in own if n not in signs]
+        return f". The input {listed(some)} is 0, and it is set without noise" if some else ""
 
     def circuit(self, noise: Any = None) -> stim.Circuit:
         """The circuit. Its detectors and its observables are the lines of the specification.
@@ -270,15 +290,24 @@ def trial(
             raise ValueError("the sign of a check depends on more than a sum of results")
         after.append(p)
         signs.append(b.sign)
-    n, before = len(made.qubits), checks(made.inputs)
+    n, before, given = len(made.qubits), checks(made.inputs), (1 << made.free) - 1
     known = Known(n, dict.fromkeys(before, NONE))
-    logical = [line for line in lines if line[0] not in known]
+
+    def asked(line: tuple[Word, Is, Word]) -> bool:
+        """Whether the line can fail. If not, it is about something that is known."""
+        return line[0] not in known or line[1].sign & given != 0
+
+    logical = [line for line in lines if asked(line)]
     if isinstance(observables, str):
         logical = [line for line in logical if _about(observables, line[0], made.inputs)]
     elif observables is not None:
         logical = [logical[i] for i in observables]
-    certain = [line for line in lines if line[0] in known]
-    fits = before == after and {*promised(made.inputs)} <= {*promised(made.outputs)}
+    certain = [line for line in lines if not asked(line)]
+    told = [plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)]
+    have = promised(made.outputs)
+    # a check whose value goes in can have any value
+    same = all(it in have or plain(it[0]) in told for it in promised(made.inputs))
+    fits = before == after and same and not given
     if repeat > 1 and not (fits and all(b.word in (a, -a) for a, b, _ in logical)):
         raise ValueError(
             "only a program that gives back what it gets can run more than once: also checks with the values it needs"
@@ -297,12 +326,13 @@ def trial(
     known = Known(n, {p: head.measure(p) for p in before})
 
     alone = Writer()
-    own = alone.run(commands(made.timed))
+    own = alone.run(commands(made.timed), made.known, given)
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
     for _ in range(repeat):
         w, later = Writer(count + alone.count), {}
         w.circuit += alone.circuit
         results = {i: frozenset(count + r for r in records) for i, records in own.items()}
+        results |= {i: known.of(p) for i, p in enumerate(told)}
 
         measured, number = dict[Word, Records](), 0
         for a, b, p in certain:
@@ -327,9 +357,9 @@ def trial(
         rounds.append(w.circuit)
         count = w.count
     body = stim.Circuit()
-    for _, same in groupby(rounds):
-        first, *others = same
-        body += first * (1 + len(others))
+    for _, equal in groupby(rounds):
+        one, *others = equal
+        body += one * (1 + len(others))
 
     tail = Writer(count)
     for number, (value, word) in enumerate([(known.of(c), tail.measure(c)) for c in after]):

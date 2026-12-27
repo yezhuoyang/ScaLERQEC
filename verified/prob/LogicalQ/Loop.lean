@@ -161,16 +161,16 @@ theorem H_rec (t : Turn n) (base : Derivation n) (A B : Word n) (start : base.fi
 
 /-- From such a flow to a line of the specification.  Its sign uses no result, so it is the same for every `k`. -/
 theorem Meets.every {S : List (Word n)} {p : Program n} {f : Term × Term} {A B : Word n} (h : Meets p.circuit A (.is B 0)) (a : p.before f = A)
-    (own : (f.2.cond p.outputs).own 0 = true) (b : (f.2.word p.outputs).sg ((f.2.cond p.outputs).at []) = B) :
+    (own : (f.2.cond p.outputs).own 0 = true) (b : (f.2.word p.outputs).sg ((f.2.cond p.outputs).at []) = B) (none : p.known = 0 := by rfl) :
     On S p.circuit (p.before f) (p.after f) := by
   subst a b
-  intro ψ _ t K r
+  refine .zero fun ψ _ t K r => ?_
   obtain ⟨b, e, k⟩ := h t K r
   refine ⟨b, ?_, congrArg (· ψ) k⟩
   have same : (f.2.cond p.outputs).at t = (f.2.cond p.outputs).at [] := by simpa using Cond.own_right (u := []) t _ own
-  rw [Program.after, Assertion.at_branch _ (by simpa using Circuit.size_right _ r), same, ← e]
-  simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false, Word.sg]
-  split <;> rfl
+  have size : t.length = p.size := by rw [Program.size, none]; simpa using Circuit.size_right _ r
+  rw [Program.after_at _ size, Program.sign, if_pos none, same, ← e]
+  simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false, Word.pauli_sg]
 
 /-! ## An example: again until it works, at most `k` times -/
 namespace Example

@@ -25,6 +25,7 @@ from ._proof_text import (
     Cases,
     Certain,
     CheckOf,
+    CircuitProof,
     CodeRows,
     Command,
     Cond,
@@ -453,7 +454,7 @@ class Checker:
     """What is known while the theorems of a text are checked, one after the other."""
 
     def __init__(self, p: ProgramProof | SharedProof) -> None:
-        self.p = p
+        self.p, self.circuit, self.free = p, whole(p), p.free
         self.lines: dict[str, Lines] = {}
         self.certain: dict[str, Certain] = {}
         self.flows: dict[str, Goal] = {}
@@ -479,13 +480,12 @@ class Checker:
         start, end = mul(goal.before, product(given, t.used)), within(goal.after, goal.when)
         _ask(t.start == start, "it does not begin with the operator of the specification")
         if isinstance(t, HShort):
-            commands = self.p.circuit
-            first = everything(commands, 0, end)
+            first = everything(self.circuit, self.free, end)
         else:
             _ask(t.name in self.lines, f"{t.name} is not there")
             steps = self.lines[t.name].steps
-            _ask(tuple(map(item, steps)) == self.p.circuit, f"{t.name} is about another circuit")
-            lines(steps, 0, end)
+            _ask(tuple(map(item, steps)) == self.circuit, f"{t.name} is about another circuit")
+            lines(steps, self.free, end)
             first = steps[0].rule.before if steps else end
         _ask(same(Is(start, 0), first), "the first line does not follow from the specification")
 
@@ -619,21 +619,63 @@ def promised(p: Statement, N: int, t: Term) -> Goal:
     return Goal(UNIT, branch(N, on, Is(minus(b), 0), Is(b, 0)))
 
 
+def told(p: Statement) -> list[Op]:
+    """The checks of the blocks at the beginning whose signs go in: the sign of the check i is the bit i."""
+    before = Meaning(p.inputs, {c.number: c for c in p.codes})
+    bits = [b for port in p.inputs if isinstance(port, Bits) for b in port.bits]
+    checks = [before.term(t) for t in before.signed]
+    every = [Sum(1 << i) for i in range(p.known)]
+    _ask(
+        [_only(sign) for _, sign in checks] == every[len(every) - len(checks) :],
+        "the sign of a check is another bit",
+    )
+    _ask(sorted(_only(b).of for b in bits) == [s.of for s in every], "a bit has two names, or none")
+    return [op for op, _ in checks]
+
+
+def _only(e: Cond) -> Sum:
+    """A condition that is one result."""
+    if isinstance(e, Xor) and e.b == Sum(0):
+        return _only(e.a)
+    if not isinstance(e, Sum):
+        raise Refused("this is not one bit")
+    return e
+
+
+def whole(p: CircuitProof) -> tuple[Item, ...]:
+    """The circuit after the measurements of these checks."""
+    return (*((Meas(s),) for s in told(p)), *p.circuit)
+
+
 def specified(p: Statement, N: int) -> dict[int, Goal]:
-    """The lines of the specification as flows, by their numbers, for a circuit with N results."""
+    """The lines of the specification as flows, by their numbers, for a circuit with N results. If bits go in, the sign of
+    the left side is a part of the right side.
+    """
     codes = {c.number: c for c in p.codes}
     before, after = Meaning(p.inputs, codes), Meaning(p.outputs, codes)
     found = {}
     for line in p.lines:
         a, sign = before.term(line.before)
-        plus = same(branch(0, sign, Is(minus(UNIT), 0), Is(UNIT, 0)), Is(UNIT, 0))
+        turn = _zero(sign)
         b, on = after.term(line.after)
-        found[line.number] = Goal(minus(a, not plus), branch(N, on, Is(minus(b), 0), Is(b, 0)))
+        if p.known:
+            on = Xor(on, Negated(sign) if turn else sign)
+        found[line.number] = Goal(minus(a, turn), branch(N, on, Is(minus(b), 0), Is(b, 0)))
     _ask(p.spec == tuple(f"line{line.number}" for line in p.lines), "a line is missing in `spec`")
     _ask(len(codes) == len(p.codes) and len(found) == len(p.lines), "a name is there twice")
     every = [product(p.wanted, m) for m in p.products]
     _ask(every == after.checks, "a check of the result is missing")
     return found
+
+
+def _zero(e: Cond) -> bool:
+    """The value of a condition if all bits are 0."""
+    if isinstance(e, (Sum, Back)):
+        return False
+    if isinstance(e, Negated):
+        return not _zero(e.of)
+    a, b = _zero(e.a), _zero(e.b)
+    return a and b if isinstance(e, And) else a or b if isinstance(e, Or) else a != b
 
 
 def check(p: Proof) -> dict[str, Goal]:
@@ -653,6 +695,7 @@ def check(p: Proof) -> dict[str, Goal]:
             # the checks of the input are those of its blocks, in their order
             every = iter(Meaning(p.inputs, {c.number: c for c in p.codes}).checks)
             _ask(all(s in every for s in p.given), "`given` has something that is no check")
+            _ask(p.free == p.known - len(told(p)), "another number of bits is there before")
         printed(p)
     except Refused:
         raise
@@ -662,8 +705,10 @@ def check(p: Proof) -> dict[str, Goal]:
 
 
 def _one(p: ProgramProof) -> dict[str, Goal]:
-    N = results(p.circuit)
+    N = p.free + results(whole(p))
     checker, sides = Checker(p), specified(p, N)
+    _ask(list(p.start) == told(p), "other checks are measured first")
+    _stay(p, sides)
     for t in p.theorems:
         checker.new(t.name)
         if isinstance(t, Lines):
@@ -692,20 +737,24 @@ def _one(p: ProgramProof) -> dict[str, Goal]:
     return checker.flows
 
 
+def _stay(p: Statement, sides: Mapping[int, Goal]) -> None:
+    """No left side changes a check whose sign goes in."""
+    some = [commute(s, goal.before) for s in told(p) for goal in sides.values()]
+    _ask(all(some), "a line changes the sign of a check that goes in")
+
+
 def _signed(p: Statement) -> list[Term]:
     """The checks of the result that have a sign."""
-    _ask(
-        not Meaning(p.inputs, codes := {c.number: c for c in p.codes}).signed,
-        "nobody knows these bits",
-    )
-    return Meaning(p.outputs, codes).signed
+    return Meaning(p.outputs, {c.number: c for c in p.codes}).signed
 
 
 def _shared(p: SharedProof) -> dict[str, Goal]:
     """The lines that go through the circuit together. Here it is one after the other."""
-    N = results(p.circuit)
+    circuit = whole(p)
+    N = p.free + results(circuit)
     sides = specified(p, N)
-    _ask(p.plan == p.circuit, "the plan is about another circuit")
+    _ask(p.plan == circuit, "the plan is about another circuit")
+    _stay(p, sides)
     for ports, firsts in ((p.inputs, p.first), (p.outputs, p.last)):
         _ask(firsts == tuple(map(_first, ports)), "a block begins with another qubit")
     goals = {f"check{k}": Goal(UNIT, Is(s, 0)) for k, s in enumerate(p.wanted, 1)}
@@ -719,7 +768,7 @@ def _shared(p: SharedProof) -> dict[str, Goal]:
             row.before == mul(goal.before, product(p.given, used)),
             f"{name} begins with something else",
         )
-        _ask(same(Is(row.before, 0), everything(p.circuit, 0, after)), f"{name} is not right")
+        _ask(same(Is(row.before, 0), everything(circuit, p.free, after)), f"{name} is not right")
     return goals
 
 
@@ -768,6 +817,7 @@ def _every(p: RecursiveProof) -> dict[str, Goal]:
     _ask(p.checks == tuple(range(len(sides) + 1, len(wanted) + 1)), "a proof is missing")
     codes = {c.number: c for c in p.codes}
     _ask(not Meaning(p.inputs, codes).checks and not _signed(p), "a block with known checks")
+    _ask(not told(p), "bits go in")
     N = results(p.first)
     _ask(own(p.zero, 0) and own(p.first, 0), "a condition uses other results")
     _ask(own([Fork(p.on, p.more, p.rest)], N), "a condition uses other results")
@@ -870,7 +920,8 @@ class Printer:
     def port(self, p: Port, codes: Mapping[int, CodeRows], ports: Sequence[Port]) -> str:
         """``b = 1``, or ``c : Five = 2, 3, 4, 5, 6``. In ``c : Five[s]``, s is one of the ports."""
         if isinstance(p, Bits):
-            return f"{p.name} = {', '.join(self.condition(b, 0)[0] for b in p.bits)}"
+            wide = f" ({p.columns} columns)" * bool(p.columns)
+            return f"{p.name}{wide} = {', '.join(self.condition(b, 0)[0] for b in p.bits)}"
         kind = "" if p.code is None else f" : {codes[p.code].name}"
         if p.signs != "":
             kind += f"[{ports[p.signs].name if isinstance(p.signs, int) else '?'}]"
@@ -886,14 +937,19 @@ def letters(p: Op) -> list[tuple[str, int]]:
     return [(x, q) for x, q in rows if x]
 
 
-def spelled(e: Term, names: Sequence[str]) -> tuple[str, str, int]:
-    """A term as people read it, the sign between its parts, and how strongly this sign binds."""
+def spelled(e: Term, names: Sequence[str], columns: Sequence[int] = ()) -> tuple[str, str, int]:
+    """A term as people read it, the sign between its parts, and how strongly this sign binds. `columns` has the number of
+    columns for every name that is a table, and 0 for the others.
+    """
 
     def place(p: Place) -> str:
-        return names[p.of] if isinstance(p, All) else f"{names[p.of]}[{p.at}]"
+        if isinstance(p, All):
+            return names[p.of]
+        wide = columns[p.of] if columns else 0
+        return f"{names[p.of]}[{f'{p.at // wide}, {p.at % wide}' if wide else p.at}]"
 
     def inside(x: Term, level: int, same_sign: str = "") -> str:
-        text, sign, own = spelled(x, names)
+        text, sign, own = spelled(x, names, columns)
         return text if own >= level or same_sign and sign == same_sign else f"({text})"
 
     if isinstance(e, One):
@@ -933,16 +989,19 @@ def printed(p: Proof) -> None:
     _ask(len(set(names.values())) == len(names) == len(p.results), "a name is there twice")
     printer, codes = Printer(names), {c.number: c for c in p.codes}
     if not isinstance(p, RecursiveProof):
-        _ask(tuple(printer.lines(p.circuit, 0)) == p.reads, "this is another circuit")
+        _ask(tuple(printer.lines(p.circuit, p.known)) == p.reads, "this is another circuit")
     for ports, texts in ((p.inputs, p.ins), (p.outputs, p.outs)):
         _ask(tuple(printer.port(x, codes, ports) for x in ports) == texts, "these are other names")
         qubits = [q for x in ports if isinstance(x, Qubits) for q in x.qubits]
         _ask(len(set(qubits)) == len(qubits), "a qubit is there twice")
-    sides = [[x.name for x in ports] for ports in (p.inputs, p.outputs)]
+    sides = [
+        ([x.name for x in ports], [x.columns if isinstance(x, Bits) else 0 for x in ports])
+        for ports in (p.inputs, p.outputs)
+    ]
     rows = zip(p.lines, p.says, strict=len(p.lines) == len(p.says))
     _ask(len(p.lines) == len(p.says), "a line of the specification is missing")
     for line, text in rows:
-        both_ = (spelled(e, side)[0] for e, side in zip((line.before, line.after), sides))
+        both_ = (spelled(e, *side)[0] for e, side in zip((line.before, line.after), sides))
         _ask(" ↦ ".join(both_) == text, "this is another specification")
 
 
