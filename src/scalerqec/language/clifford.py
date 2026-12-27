@@ -26,10 +26,13 @@ place in the text. A `Program` is a tuple of lines:
 `Stop`         ``FAIL IF`` and ``DISCARD IF``
 `Let`          a classical bit
 `Decode`       what a decoder says now about an observable
-`Call`         a function from bits to bits
+`Call`         a function from bits to bits, see `tables`
 `Count`        how often a shot comes here
 `Syndrome`     results that a decoder may add up
 =============  ===================================================================
+
+A name can have an index, as in ``s[0]`` or ``s[$i] = M $i``. In the tree it is a part of the name:
+after `unrolled` the names are ``s[0]``, ``s[1]``, and so on.
 
 A condition is a `Bit`, `Variable`, `Record`, `Not`, or a `Combined`. The targets of an operation are
 `Qubit`, `Record`, `Sweep`, `Variable` and `Star`. A `Splice` is a value from the layer above, whose
@@ -261,7 +264,7 @@ class Decode(Node):
 
 @dataclass(frozen=True)
 class Call(Node):
-    """``names = CALL function bits``."""
+    """``names = CALL function bits``. The function comes from outside of the text, see `tables`."""
 
     results: tuple[str, ...]
     function: str
@@ -360,7 +363,8 @@ def _number(value: float | Splice) -> str:
 # The parser
 
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_GETS_VALUE = re.compile(r"\w+[ \t]*[=,]")
+_GETS_VALUE = re.compile(r"\w+(\[[^\]\n]*\])?[ \t]*[=,]")
+_LONG_INDEX = re.compile(r"\w+\[(?=\$\()")  # there can be a ] in the parentheses
 _DIGITS = re.compile(r"\d+(?!\w)")
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 _RECORD = re.compile(r"rec\[-0*([1-9]\d*)\]")
@@ -372,7 +376,6 @@ _BLANK = re.compile(r"(?:[ \t\n]|#[^\n]*)*")
 _SMALL = re.compile(r"[a-z_]")
 # In Stim, x1 is the Pauli operator X on qubit 1.
 _TAKEN = re.compile(r"[xyz]\d+|rec|sweep")
-_SIGNS = "|&^"  # from the one that binds least
 KEYWORDS = (
     *("IF", "ELIF", "ELSE", "WHILE", "FOR", "LET"),
     *("FAIL", "DISCARD", "COUNT", "DECODE", "CALL", "REPEAT", "SYNDROME"),
@@ -494,7 +497,7 @@ class _Parser:
 
     def line(self) -> Line:
         place = self.here()
-        if _GETS_VALUE.match(self.text, self.at):
+        if self.gets_value():
             return self.assignment(place)
         start = self.at
         found = self.match(_WORD)
@@ -519,7 +522,7 @@ class _Parser:
                     raise self.expected("the values, such as 0..4")
                 return For(name, over[0].strip(), self.block(), place=place)
             case "LET":
-                name = self.name("a name")
+                name = self.indexed("a name")
                 self.need("=", "and a value")
                 line: Line = Let(name, self.condition(), place=place)
             case "FAIL" | "DISCARD":
@@ -544,10 +547,25 @@ class _Parser:
         self.end()
         return line
 
+    def gets_value(self) -> bool:
+        """Whether this line begins with a name that gets a value. ``h[0] 0`` is the gate H with a tag."""
+        if _GETS_VALUE.match(self.text, self.at):
+            return True
+        start = self.at
+        try:
+            if not self.match(_LONG_INDEX):
+                return False
+            self.splice()
+            return bool(self.match(re.compile(r"\][ \t]*[=,]")))
+        except LanguageError:
+            return False
+        finally:
+            self.at = start
+
     def assignment(self, place: Place) -> Line:
-        results = [self.name("a name")]
+        results = [self.indexed("a name")]
         while self.take(","):
-            results.append(self.name("one more name"))
+            results.append(self.indexed("one more name"))
         self.need("=", "after the names of the results")
         self.space()
         if self.take("DECODE"):
@@ -664,7 +682,7 @@ class _Parser:
         if re.compile(r"rec\b").match(self.text, self.at):
             raise self.error("a result is written rec[-1], rec[-2], ... : rec[-1] is the last one")
         if _SMALL.match(self.text, self.at):
-            return Variable(self.name("a target"), place=place)
+            return Variable(self.indexed("a target"), place=place)
         raise self.expected("a qubit such as 3, a Pauli such as X3, a result, or a name")
 
     def checks(self) -> tuple[Record | Variable, ...]:
@@ -677,7 +695,7 @@ class _Parser:
             if record := self.match(_RECORD):
                 found.append(Record(self.integer(record[1], place), place=place))
             elif _SMALL.match(self.text, self.at):
-                found.append(Variable(self.name("the name of a result"), place=place))
+                found.append(Variable(self.indexed("the name of a result"), place=place))
             else:
                 raise self.expected("a result, such as rec[-1] or a name")
         return tuple(found)
@@ -735,17 +753,40 @@ class _Parser:
             raise self.error(f"a name begins with a small letter, and {word} does not", place)
         return word
 
+    def indexed(self, what: str) -> str:
+        """A name, with an index if there is one."""
+        name = self.name(what)
+        if self.text[self.at : self.at + 1] != "[":
+            return name
+        self.at += 1
+        wanted = "the index of the name: a number, $i or $(i + 1)"
+        if self.text[self.at : self.at + 1] in (" ", "\t"):
+            raise self.expected(wanted)
+        index = self.whole(wanted)
+        if self.text[self.at : self.at + 1] != "]":
+            raise self.expected("']' after the index")
+        self.at += 1
+        return f"{name}[{index}]"
+
     # Conditions
 
-    def condition(self, level: int = 0) -> Condition:
-        """Parts with the sign number `level` between them; those that bind more are the parts."""
-        if level == len(_SIGNS):
-            return self.bit()
+    def condition(self) -> Condition:
+        """Bits with the same sign between all of them."""
         self.space()
-        place, parts = self.here(), [self.condition(level + 1)]
-        while self.take(_SIGNS[level]):
-            parts.append(self.condition(level + 1))
-        return Combined(_SIGNS[level], tuple(parts), place=place) if len(parts) > 1 else parts[0]
+        place, parts, sign = self.here(), [self.bit()], ""
+        while True:
+            self.space()
+            there, new = self.here(), self.text[self.at : self.at + 1]
+            if new not in ("^", "&", "|"):
+                return Combined(sign, tuple(parts), place=place) if sign else parts[0]
+            self.at += 1
+            part = self.bit()
+            if sign and new != sign:
+                late = Combined(sign, (*parts[:-1], Combined(new, (parts[-1], part))))
+                early = Combined(new, (Combined(sign, tuple(parts)), part))
+                raise self.error(f"{sign} and {new} need parentheses: {late} or {early}", there)
+            sign = new
+            parts.append(part)
 
     def bit(self) -> Condition:
         self.space()
@@ -763,7 +804,7 @@ class _Parser:
         if found := self.match(re.compile(r"[01](?!\w)")):
             return Bit(int(found[0]), place=place)
         if _SMALL.match(self.text, self.at):
-            return Variable(self.name("a bit"), place=place)
+            return Variable(self.indexed("a bit"), place=place)
         raise self.expected("a bit: a name, a result such as rec[-1], 0, 1, or '('")
 
 
@@ -803,8 +844,17 @@ def unrolled(program: Program, value: Callable[[str, Mapping[str, Any]], Any]) -
             raise LanguageError(f"{number} is {found}, but it cannot be negative", number.place)
         return found
 
+    def named(name: str, names: Mapping[str, Any], place: Place) -> str:
+        plain, bracket, index = name.partition("[$")
+        if not bracket:
+            return name
+        text = index[1:-2] if index[0] == "(" else index[:-1]
+        return f"{plain}[{whole(Splice(text, place=place), names)}]"
+
     def condition(of: Condition, names: Mapping[str, Any]) -> Condition:
         match of:
+            case Variable():
+                return replace(of, name=named(of.name, names, of.place))
             case Splice():
                 return Bit(int(get(of, names, bool, "a bit, 0 or 1")), place=of.place)
             case Not():
@@ -815,6 +865,9 @@ def unrolled(program: Program, value: Callable[[str, Mapping[str, Any]], Any]) -
 
     def targets(of: Iterable[Target], names: Mapping[str, Any]) -> Iterator[Target]:
         for target in of:
+            if isinstance(target, Variable):
+                yield replace(target, name=named(target.name, names, target.place))
+                continue
             if not isinstance(target, Qubit) or not isinstance(target.number, Splice):
                 yield target
                 continue
@@ -829,6 +882,9 @@ def unrolled(program: Program, value: Callable[[str, Mapping[str, Any]], Any]) -
     def lines(body: Iterable[Line], names: Mapping[str, Any]) -> tuple[Line, ...]:
         found: list[Line] = []
         for line in body:
+            if isinstance(line, (Operation, Decode, Call)):
+                results = tuple(named(name, names, line.place) for name in line.results)
+                line = replace(line, results=results)
             match line:
                 case For():
                     over = value(line.over, names)
@@ -867,11 +923,20 @@ def unrolled(program: Program, value: Callable[[str, Mapping[str, Any]], Any]) -
                 case Stop():
                     line = replace(line, condition=condition(line.condition, names))
                 case Let():
-                    line = replace(line, value=condition(line.value, names))
+                    name = named(line.name, names, line.place)
+                    line = replace(line, name=name, value=condition(line.value, names))
                 case Decode():
                     line = replace(line, observable=whole(line.observable, names))
                 case Call():
                     line = replace(line, bits=tuple(condition(b, names) for b in line.bits))
+                case Syndrome():
+                    checks = tuple(
+                        replace(c, name=named(c.name, names, c.place))
+                        if isinstance(c, Variable)
+                        else c
+                        for c in line.checks
+                    )
+                    line = replace(line, checks=checks)
             found.append(line)
         return tuple(found)
 

@@ -18,8 +18,9 @@ GRAMMAR = Path(scalerqec.language.__file__).parent / "clifford.lark"
 def parser():
     text = GRAMMAR.read_text(encoding="utf-8")
     short = dict(re.findall(r"(?m)^//   (_[A-Z]+_) *= (\S+(?: \S+)*?)(?:   .*)?$", text))
-    assert short.keys() == {"_ARG_", "_SPLICE_", "_NAME_"}
-    short["_ARG_"] = short["_ARG_"].replace("_SPLICE_", short["_SPLICE_"])
+    assert short.keys() == {"_ARG_", "_SPLICE_", "_NAME_", "_INDEX_"}
+    for name in ("_ARG_", "_INDEX_"):
+        short[name] = short[name].replace("_SPLICE_", f"(?:{short['_SPLICE_']})")
     for name, meaning in short.items():
         text = text.replace(name, f"(?:{meaning})")
     return lark.Lark(text, start="program", parser="lalr")
@@ -38,6 +39,14 @@ def splice(text):
     return c.Splice(inside[1:-1].strip() if inside[0] == "(" else inside)
 
 
+def named(text):
+    name, bracket, index = str(text).partition("[")
+    if not bracket:
+        return name
+    index = index[:-1]
+    return f"{name}[{splice(index) if index[0] == '$' else int(index)}]"
+
+
 def target(text):
     if text == "*":
         return c.Star()
@@ -47,7 +56,7 @@ def target(text):
         return c.Sweep(int(found[1]))
     found = re.fullmatch(r"(!?)([XYZxyz]?)(\d+|\$.*)", text)
     if not found:
-        return c.Variable(text)
+        return c.Variable(named(text))
     number = splice(found[3]) if found[3][0] == "$" else int(found[3])
     return c.Qubit(number, found[2].upper(), bool(found[1]))
 
@@ -80,7 +89,7 @@ class Build(lark.Transformer):
         return c.Operation(name, tuple(target(str(t)) for t in parts[1:]), arguments, tag, results)
 
     def names(self, parts):
-        return tuple(map(str, parts))
+        return tuple(map(named, parts))
 
     def block(self, lines):
         return [tuple(lines)]  # a list: not to be taken for a line
@@ -105,7 +114,7 @@ class Build(lark.Transformer):
         return c.Stop(str(parts[0]), parts[1])
 
     def let(self, parts):
-        return c.Let(str(parts[0]), parts[1])
+        return c.Let(named(parts[0]), parts[1])
 
     def decode(self, parts):
         return c.Decode(parts[0], str(parts[1]), parts[2])
@@ -135,7 +144,7 @@ class Build(lark.Transformer):
         return target(str(token))
 
     def NAME(self, token):
-        return c.Variable(str(token))
+        return c.Variable(named(token))
 
     def SPLICE(self, token):
         return splice(str(token))
