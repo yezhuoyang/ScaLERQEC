@@ -335,7 +335,7 @@ which invariants the claim follows. `by H-frame` says that a part changes nothin
 ## Decoders from outside
 
 A decoder that was written elsewhere gets a specification, too. Nobody proves it, and it needs no flag, because it is checked while the decoder
-runs:
+runs. The check of `lightest` needs `pip install "scalerqec[search]"`:
 
 ```python
 blossom = decoders.outside(
@@ -350,8 +350,7 @@ logical error rate does not change. It is counted, and the result has a warning 
 shots that it had to decode`.
 
 - `lightest` and `within k dB` are compared with the answer of `matching()`, whose proof does not depend on the other decoder. If the
-  answers differ, an exact search decides whether both corrections have the same weight. If it takes too long, this is counted as well. The
-  search needs the package numba: `pip install "scalerqec[search]"`.
+  answers differ, an exact search decides whether both corrections have the same weight. If it takes too long, this is counted as well.
 - `corrects(t)` and `corrects T | …` are tried once for each circuit. If there are more than 50,000 sets of edges, they are not tried, and a
   warning says so.
 - `explains`: an answer has only the observables, not the correction. If an undetected error can flip each observable, as in most
