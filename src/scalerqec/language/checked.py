@@ -234,14 +234,17 @@ class Checked(Shown, ABC):
         return self.gap or self._refused
 
     @property
+    def instead(self) -> str:
+        """What of the same kind has a record, for people without Lean, or ""."""
+        return ""
+
+    @property
     def _refused(self) -> str:
         """Why Lean has not accepted this text, or ""."""
         if self.answer is None:
             why = self.library.look()
             why = why if isinstance(why, str) else ABSENT
-            return (
-                f"the proof is written down, but {why}, and there is no record that it was checked"
-            )
+            return f"the proof is written down, but {why}, and there is no record that it was checked{self.instead}"
         if not self.answer.ran:
             return f"Lean could not check the proof: {self.answer.text}"
         if not self.answer.good:

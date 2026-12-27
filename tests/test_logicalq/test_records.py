@@ -54,10 +54,11 @@ def test_the_records_belong_to_these_rules(monkeypatch, records):
 
     with monkeypatch.context() as patch:
         patch.setattr(Library, "ask", ask)
-        patch.setenv("FORCE_COLOR", "1")  # Lean gets the same texts if people see colors
         records.visit()
     record = json.loads(RULES.records.read_text())
     assert (record["lean"], record["proved"]) == (lean.version, needed), AGAIN
+    names = {name: fingerprint(records.named(name).proof.lean) for name in records.NAMES}
+    assert record["names"] == names and names.keys() == RULES.names.keys(), AGAIN
     status = Surface(5).proof.status.text
     assert status.startswith(
         f"○ proof checked by Lean {lean.version[1:]} (recorded {record['day']}), and"
@@ -97,9 +98,8 @@ def test_a_record_belongs_to_the_files_that_it_imports(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["language.md", "noise.md"])
-def test_the_page_shows_what_is_printed(records, name, monkeypatch):
+def test_the_page_shows_what_is_printed(records, name):
     """In a terminal and in a notebook the same is printed, with colors, and everything is proved there, too."""
-    monkeypatch.setenv("FORCE_COLOR", "1")
     (file,) = (page for page in records.PAGES if page.name == name)
     blocks = list(records.page(file.read_text(encoding="utf-8")))
     assert len(blocks) > 5 and any("\x1b[" in printed for _, printed in blocks)

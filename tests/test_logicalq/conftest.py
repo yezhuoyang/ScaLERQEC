@@ -1,9 +1,32 @@
+import sys
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+from scalerqec.language.shown import Shown
 from scalerqec.logicalq._lean import RULES, Proved
 from scalerqec.QEC import noisemodel
+
+TESTS = str(Path(__file__).parents[1])
+
+
+def plain_for_tests(colored, plain):
+    """The method `colored`, but in a file of the tests the attribute `plain`."""
+
+    def shown(self):
+        here = sys._getframe(1).f_code.co_filename.startswith(TESTS)
+        return getattr(self, plain) if here else colored(self)
+
+    return shown
+
+
+@pytest.fixture(autouse=True)
+def with_colors(monkeypatch):
+    """The package runs as in a notebook, where `str` gives a text with colors. In a file of the tests it gives a plain one."""
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.setattr(Shown, "__str__", plain_for_tests(Shown.__str__, "text"))
+    monkeypatch.setattr(Shown, "__repr__", plain_for_tests(Shown.__repr__, "brief"))
 
 
 @pytest.fixture

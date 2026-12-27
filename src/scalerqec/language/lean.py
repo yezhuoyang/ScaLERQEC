@@ -224,12 +224,26 @@ class Library:
                 return Answer(True, "", False, given["lean"], rules, given["day"])
         return None
 
-    def write(self, file: Path, answers: Mapping[str, Answer | None]) -> None:
+    @cached_property
+    def names(self) -> dict[str, str]:
+        """What has a record and a name, such as ``Surface(3)`` in Python, and the fingerprint of its text."""
+        files = [
+            json.loads(file.read_text(encoding="utf-8")) for file in (self.records, *self.more)
+        ]
+        return {name: text for given in files for name, text in given.get("names", {}).items()}
+
+    def write(
+        self,
+        file: Path,
+        answers: Mapping[str, Answer | None],
+        names: Mapping[str, str] | None = None,
+    ) -> None:
         """Writes a file of records for people without Lean: `records`, or one of `more`.
 
         Args:
             file: It is replaced.
             answers: What Lean says about each text. It must accept all of them, on this computer.
+            names: Some of these texts, by what people write in Python to get them. See the attribute `names`.
         """
         proved, versions, day = {}, set(), ""
         for text, answer in answers.items():
@@ -242,6 +256,8 @@ class Library:
             day = max(day, answer.day)
         (version,) = versions
         whole = {"lean": version, "day": day, "proved": dict(sorted(proved.items()))}
+        if names:
+            whole["names"] = {name: fingerprint(text) for name, text in names.items()}
         file.write_text(json.dumps(whole, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 

@@ -574,9 +574,9 @@ def test_circuits_without_a_proof_say_so(rules, circuit, why):
 
 def test_words_of_a_sentence_have_no_color(monkeypatch):
     """ "with" is a word of the language, but not in "something happens with probability"."""
-    monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    shown = str(noise(SI1000.replace("5·p, Pauli", "4·p, Pauli")).proof)
+    wrong = noise(SI1000.replace("5·p, Pauli", "4·p, Pauli")).proof
+    shown = wrong._colored(wrong.text)
     assert "\x1b[" in shown and "\x1b[1;38;5;98m" not in shown
-    shown = str(noise(SI1000).proof)
-    assert "\x1b[1;38;5;98m" not in shown
+    right = noise(SI1000).proof
+    assert "\x1b[1;38;5;98m" not in right._colored(right.text)

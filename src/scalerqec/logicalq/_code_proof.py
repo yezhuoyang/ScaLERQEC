@@ -27,6 +27,7 @@ from . import _statement as statement
 from ._algebra import Word
 from ._check import Refused
 from ._lean import Proved
+from ._recorded import instead
 from ._statement import word
 from ._syntax import WIDE, CodeDef
 
@@ -104,6 +105,11 @@ class CodeProof(Proved):
 
     def __init__(self, of: Code) -> None:
         self.of = of
+
+    @cached_property
+    def instead(self) -> str:
+        """The largest size that has a record."""
+        return instead(self.of)
 
     @property
     def theorems(self) -> int:
