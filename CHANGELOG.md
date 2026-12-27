@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2
+
+### Repaired
+
+- `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total
+  probability above 1/2, if some of their outcomes do the same, or together are independent errors. They share the rate of their column now.
+
 ## 1.4.1
 
 ### Repaired

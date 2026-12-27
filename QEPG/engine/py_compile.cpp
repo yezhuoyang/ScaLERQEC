@@ -83,12 +83,12 @@ py::dict sensitivities(const std::string& text) {
     return d;
 }
 
-std::pair<FaultTable, py::dict> compile_sites(const std::string& text) {
+std::pair<FaultTable, py::dict> compile_sites(const std::string& text, bool shares) {
     Sites s;
     FaultTable table;
     {
         py::gil_scoped_release release;
-        table = compile(parse_circuit(text), false, &s);
+        table = compile(parse_circuit(text), shares ? Columns::kShares : Columns::kOutcomes, &s);
     }
     py::dict d;
     d["line"] = to_numpy(std::move(s.line));
@@ -161,11 +161,15 @@ void bind_compile(py::module_& m) {
           "The numbers of qubits, measurements, detectors, observables and operations, with all REPEAT blocks unrolled, and whether the "
           "circuit is Clifford and whether it has leakage instructions.");
     m.def(
-        "compile_circuit", [](const std::string& text, bool merge) { return compile(parse_circuit(text), merge); }, py::arg("text"),
-        py::arg("merge") = true, py::call_guard<py::gil_scoped_release>(),
-        "The fault table of a Clifford circuit with Pauli noise. Without merge, every column belongs to one place in the circuit; see sites.");
-    m.def("compile_sites", &compile_sites, py::arg("text"), "compile_circuit(text, merge=False) and sites(text) at once.");
-    m.def("sites", [](const std::string& text) { return compile_sites(text).second; }, py::arg("text"),
+        "compile_circuit",
+        [](const std::string& text, bool merge) { return compile(parse_circuit(text), merge ? Columns::kMerged : Columns::kOutcomes); },
+        py::arg("text"), py::arg("merge") = true, py::call_guard<py::gil_scoped_release>(),
+        "The fault table of a Clifford circuit with Pauli noise. Without merge, every outcome of a noise channel in the circuit has a "
+        "column of its own; see sites.");
+    m.def("compile_sites", &compile_sites, py::arg("text"), py::arg("shares") = false,
+          "compile_circuit(text, merge=False) and sites(text) at once. With shares, the table has the columns of compile_circuit(text), "
+          "but each one divided among the places and outcomes that it comes from.");
+    m.def("sites", [](const std::string& text) { return compile_sites(text, false).second; }, py::arg("text"),
           "Where the columns of compile_circuit(text, merge=False) come from: arrays line, atom (number of the noise location, or -1 for the "
           "noise of a measurement), record (the measurement result concerned, or -1), outcome, and qubit_start and qubit_bits.");
     m.def("sensitivities", &sensitivities, py::arg("text"),
