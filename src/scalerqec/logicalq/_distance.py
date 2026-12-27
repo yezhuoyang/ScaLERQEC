@@ -35,7 +35,6 @@ class Tables:
             one first, what an error can do there, and then the table. All of these are numbers whose bits are the
             checks and the logical operators that anticommute with the error.
         checks: The number of checks. They are the lowest bits.
-        number: How many errors were looked at.
     """
 
     d: int
@@ -43,11 +42,6 @@ class Tables:
     outer: int
     parts: tuple[tuple[tuple[tuple[int, ...], ...], dict[int, int]], ...]
     checks: int
-    number: int
-
-    @property
-    def rule(self) -> str:
-        return "C-halves" if len(self.parts) == 2 else "C-search"
 
     def lean(self) -> tuple[list[str], str]:
         """Definitions, and then the proof."""
@@ -65,15 +59,6 @@ class Tables:
         proof = f"Sheet.C_{kind} {tables} {self.inner} {self.outer} {columns_} {' '.join(steps)}"
         return out, proof
 
-    def __str__(self) -> str:
-        kinds = " (X errors and Z errors apart)" if len(self.parts) == 2 else ""
-        return (
-            f"all {self.number} errors on up to {self.outer} qubit{'s' * (self.outer != 1)}{kinds} are in "
-            "a table. Those that look the same to the checks do the same to the logical qubits. So the "
-            f"product of two such errors does nothing if no check sees it, and every error on fewer than "
-            f"{self.d} qubits is such a product"
-        )
-
 
 @dataclass(frozen=True)
 class Copies:
@@ -86,7 +71,6 @@ class Copies:
 
     d: int
     of: tuple[tuple[int, ...], ...]
-    rule = "C-copies"
 
     def lean(self) -> tuple[list[str], str]:
         """Definitions, and then the proof."""
@@ -96,13 +80,6 @@ class Copies:
             f"def copies : List (List ℕ) := [{rows}]",
         ]
         return given, "Sheet.C_copies 1 copies (by decide +kernel)"
-
-    def __str__(self) -> str:
-        return (
-            f"every logical operator has {self.d} copies, which are products with checks, and no two of them "
-            f"are on the same qubit. An error that changes the logical qubit has to touch each copy, so it "
-            f"is on at least {self.d} qubits"
-        )
 
 
 Evidence: TypeAlias = Tables | Copies
@@ -138,13 +115,12 @@ def tables(n: int, d: int, checks: Sequence[Word], logical: Sequence[Word]) -> T
         """What the error `p` does on the qubit `q`."""
         return sum(1 << i for i, r in enumerate(rows) if ((r.z >> q & p.x) + (r.x >> q & p.z)) % 2)
 
-    parts, number = [], 0
+    parts = []
     worst: Word | None = None
     for some in letters:
         columns = [tuple(does(p, q) for p in some) for q in range(n)]
         table: dict[int, tuple[int, Word]] = {}
         for size, error, value in _errors(columns, some, outer):
-            number += 1
             low = value & (1 << m) - 1
             if low not in table:
                 if size <= inner:
@@ -154,7 +130,7 @@ def tables(n: int, d: int, checks: Sequence[Word], logical: Sequence[Word]) -> T
                 if worst is None or weight(bad) < weight(worst):
                     worst = bad
         parts.append((tuple(reversed(columns)), {k: v for k, (v, _) in table.items()}))
-    return worst or Tables(d, inner, outer, tuple(parts), m, number)
+    return worst or Tables(d, inner, outer, tuple(parts), m)
 
 
 def _errors(

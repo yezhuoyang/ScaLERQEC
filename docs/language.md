@@ -244,6 +244,8 @@ print(five.proof)
 ```text
 ```
 
+Here, too, everything that is shown was read in the text for Lean, `five.proof.lean`, and checked again in Python. `five.proof.rules` says what each rule needs. The second checker does not use the tables in the proof: it looks at the errors itself. If there are too many of them, the status says which promise was not checked again.
+
 For the lower end of the distance there are three ways, and Python takes one that is short enough:
 
 - a complete table of all errors up to half of the distance;
@@ -514,7 +516,7 @@ To be trusted, because it is only tested:
 - **Matrices.** They are not computed by Python: they stand in the text for Lean as in yours, and Lean makes the checks from them. What each sign means there is written in [`Tables.lean`](../verified/prob/LogicalQ/Tables.lean), one page that people have to read. Lean does not print them again.
 - **A family for every size.** The library has a family in Lean, and its text in LogicalQ. For each size that is used, Lean compares the operators of the two. For all sizes at once, nobody compares them.
 - **What Lean prints.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line, and also which qubits and bits have which name (`compile().inputs`, `.qubits` and `.bits`). How a line such as `x = MPP X0*Z1` is printed stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read. The tests run circuits with Stim on random states, and compare every line of the specification.
-- **The second checker, if you have no Lean.** It is a small part of Python that knows only products of Pauli operators and the rules, and it uses nothing of the search. The tests change signs, letters, names and lines of proofs one by one: whatever Lean refuses, it refuses, too. ○ stands for a record and this checker, and only ✓ for Lean on your computer.
+- **The second checker, if you have no Lean.** It is a small part of Python that knows only products of Pauli operators and the rules, and it uses nothing of the search. The tests change signs, letters, names and lines of proofs one by one: whatever Lean refuses, it refuses, too. For a code with given numbers it looks at every promise itself, and the status names those that would take too long. A theorem for every size of a family cannot be checked in this way. ○ stands for a record and this checker, and only ✓ for Lean on your computer.
 - "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.
 - A proof of a program is about circuits without noise. [Noise models](noise.md) have proofs of their own. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
 

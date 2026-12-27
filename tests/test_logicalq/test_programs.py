@@ -398,7 +398,7 @@ def test_a_notebook_shows_the_same_text():
         text = shown._repr_html_()
         text = re.sub(r"<style>.*</style>|<[^<>]+>", "", text)
         text, plain = html.unescape(text), shown.brief
-        if shown in (q.proof, wrong.proof):  # a table
+        if shown in (q.proof, wrong.proof, five.proof):  # a table
             text, plain = ("".join(x.split()) for x in (text, plain))
         assert text == plain and str(shown) == shown.text
     assert '<span class="result">m</span>' in q.proof._repr_html_()

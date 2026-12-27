@@ -192,6 +192,11 @@ class Checked(Shown, ABC):
         return None
 
     @property
+    def long(self) -> tuple[str, ...]:
+        """The promises that the second checker leaves out, because this would take too long."""
+        return ()
+
+    @property
     def status(self) -> Text:
         """One line: is the specification proved?"""
         if self.missing:
@@ -227,8 +232,9 @@ class Checked(Shown, ABC):
             return f"proved{self._numbers}, checked by {how}"
         if self.again is None:
             return f"proof{self._numbers} recorded ({how}, {self.answer.day}), not checked here"
+        every = f"every line but {listed(self.long)}" if self.long else "every line"
         return (
-            f"proof{self._numbers} checked by {how} (recorded {self.answer.day}), and every line checked "
+            f"proof{self._numbers} checked by {how} (recorded {self.answer.day}), and {every} checked "
             "again here by Python"
         )
 

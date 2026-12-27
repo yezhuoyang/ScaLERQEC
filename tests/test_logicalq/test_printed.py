@@ -3,17 +3,33 @@
 import itertools
 import random
 import re
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from scalerqec.language.forms import Unread
 from scalerqec.language.hoare import TABLE
+from scalerqec.language.lean import Answer
 from scalerqec.language.shown import PALETTE
-from scalerqec.logicalq import Program, _proof_text, _view, code, program
+from scalerqec.logicalq import (
+    Code,
+    Iceberg,
+    Program,
+    Surface,
+    Toric,
+    _code_text,
+    _code_view,
+    _proof_text,
+    _view,
+    bicycle,
+    code,
+    product,
+    program,
+)
 from scalerqec.logicalq._check import Refused, check
 
-from . import test_codes, test_lean
+from . import test_codes, test_lean, test_matrices
 from .changes import changes, harmless
 from .examples import RIGHT, TELEPORT, TRY, TWO, WRONG
 
@@ -183,3 +199,92 @@ def test_colors_and_latex():
         in latex[4]
     )
     assert all(line.isascii() for line in latex)
+
+
+# The same for codes
+
+
+def matrices():
+    return product(test_matrices.RING, test_matrices.PATH)
+
+
+CODES = {
+    "Five": lambda: code(test_codes.FIVE),
+    "Steane": lambda: code(test_codes.STEANE.replace("⟧, X̄", "⟧, weight ≤ 4, degree ≤ 6, CSS, X̄")),
+    "More": lambda: code("code More ⊨ ⟦4, 2, 2⟧, assume weight ≤ 4 ≔ ⟨XXXX, YYYY, ZZZZ⟩"),
+    "Copies": lambda: Code(Surface.definition)(4),
+    "Surface(3)": lambda: Surface(3),
+    "Toric(2)": lambda: Toric(2),
+    "Iceberg(2)": lambda: Iceberg(2),
+    "Product": matrices,
+    "[[18,4,4]]": lambda: bicycle(3, 3, "1 + x + y", "1 + x² + y²"),
+}
+
+
+@pytest.mark.parametrize("name", CODES)
+def test_every_proof_of_a_code_is_read_and_checked_again(name):
+    c = CODES[name]()
+    assert c.proof.again == "" and c.proof.long == ()
+    found = _code_text.read(c.proof.lean)
+    rows = c.proof.lines
+    assert [r.says for r in rows] == [t.says for t in found.theorems]
+    assert all(len(line) <= 100 for line in c.proof.text.splitlines()[1:])
+    names = {rule for r in rows for rule in re.findall("C-[A-Za-z]+", r.by)}
+    assert {r.name for r in _code_view.RULES if f" {r.name}\n" in c.proof.rules} == names
+
+
+@pytest.mark.parametrize("name", CODES)
+def test_a_changed_proof_of_a_code_says_nothing_else(name, monkeypatch):
+    """With another number, letter or line the text is refused, or it is another proof of the same."""
+    c = CODES[name]()
+    right = _code_text.read(c.proof.lean)
+    form = _code_text.file(right.n, bool(right.given))
+    refused = 0
+
+    def promised(p):
+        same = sorted((t.name, t.means) for t in p.theorems)
+        return replace(p, theorems=(), imports="", member=""), same
+
+    some = [bad for path, bad in changes(right) if not path.endswith(".says")]
+    for bad in random.Random(name).sample(some, min(len(some), 150)):
+        try:
+            text = form.write(bad)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue  # there is no such text
+        monkeypatch.setitem(c.proof.__dict__, "lean", text)
+        c.proof.__dict__.pop("_checked", None)
+        if c.proof.again:
+            refused += 1
+        else:
+            assert promised(_code_text.read(text)) == promised(right)
+    assert refused > 60
+
+
+def test_a_family_is_shown_as_lean_has_it():
+    """Its proof is for every number, so nothing of it can be checked in Python."""
+    assert Surface.proof.again is None and Iceberg.proof.again is None
+    rows = Surface.proof.lines
+    assert {r.by for r in rows} == {f"C-library (Surface.{n})" for n in ("valid", "weight", "css")}
+    assert "distance ≥ d" in [r.says for r in rows]
+
+
+def test_what_takes_too_long_is_not_called_checked(monkeypatch):
+    monkeypatch.setattr(_code_text, "LOOK", 10)
+    c = code(test_codes.FIVE)
+    assert c.proof.again == "" and c.proof.long == ("distance ≥ 3",)
+    c.proof._answer = Answer(True, "", False, "v4.29.1", "", "2026-12-26")
+    assert c.proof.status == (
+        "○ proof checked by Lean 4.29.1 (recorded 2026-12-26), and every line but distance ≥ 3 checked "
+        "again here by Python"
+    )
+    assert Surface.proof.long == ()
+
+
+def test_the_page_and_the_formulas_of_a_code():
+    c = CODES["More"]()
+    page = c.proof._repr_html_()
+    assert page.count("<table>") == 1 and page.count("ASSUMED") == 1
+    assert '<span class="rule">C-count</span>' in page and "only S[0] sees the error" in page
+    assert c.proof.latex.count(r"\text{by}\ \text{C-") == len(c.proof.lines)
+    wrong = code("code Five ⊨ ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXY⟩").proof
+    assert wrong.lines == () and "<table>" not in wrong._repr_html_()

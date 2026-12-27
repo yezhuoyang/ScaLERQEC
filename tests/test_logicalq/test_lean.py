@@ -25,6 +25,7 @@ from scalerqec.logicalq import (
     _branch,
     _check,
     _code,
+    _code_text,
     _distance,
     _proof,
     _proof_text,
@@ -67,16 +68,34 @@ def check(texts, folder, most=30, modules=RULES_USED, space="Checked"):
     for i in range(0, len(names), most):
         some = {name: texts[name] for name in names[i : i + most]}
         wrong |= checked(some, folder, modules, space)
-    assert {name for name in wrong if "def program" in texts[name]} <= refused(texts)
+    # the second checker looks at the promises of a code itself, so it accepts other tables and matrices for Lean
+    accepted = wrong - refused(texts)
+    assert not any("def program" in texts[name] for name in accepted)
+    promises = [
+        promised(text) for name, text in texts.items() if name not in wrong and "def code" in text
+    ]
+    assert all(promised(texts[name]) in promises for name in accepted)
     return wrong
 
 
+def promised(text):
+    """The operators of a code and its promises."""
+    p = _code_text.read(text)
+    spec = [
+        w for w in p.spec if not w.startswith(".weight") or p.rows_S
+    ]  # without checks, all of these are true
+    return p.n, p.k, p.free, p.rows_S, p.rows_X, p.rows_Z, spec
+
+
 def refused(texts):
-    """The names of the proofs of programs that the second checker refuses."""
+    """The names of the proofs that the second checker refuses."""
     found = set()
     for name, text in texts.items():
         try:
-            _check.check(_proof_text.read(text))
+            if "def code " not in text:
+                _check.check(_proof_text.read(text))
+            elif isinstance(found := _code_text.read(text), _code_text.CodeProof):
+                _code_text.check(found)
         except (Unread, _check.Refused):
             found.add(name)
     return found

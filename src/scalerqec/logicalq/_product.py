@@ -93,7 +93,6 @@ class Product:
     lean_names: tuple[str, str]
     codes: tuple[Words, Words, Words, Words]
 
-    rule = "C-product"
     module = "LogicalQ.library.Hypergraph"
 
     def term(self, kernel: str) -> str:

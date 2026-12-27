@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 import textwrap
 from collections.abc import Iterator, Mapping, Sequence
@@ -11,15 +12,19 @@ from typing import TYPE_CHECKING
 
 from ..language.checked import Unproved
 from ..language.expressions import Binary, Expression
+from ..language.forms import Unread
 from ..language.reader import SUPERSCRIPTS
-from ..language.shown import Text, listed, many
+from ..language.shown import Text, listed, many, page, pieces, spans
 from . import _algebra as algebra
 from . import _branch as branch
+from . import _code_text as code_text
+from . import _code_view as code_view
 from . import _distance as distance
 from . import _matrices as matrices
 from . import _product as product
 from . import _statement as statement
 from ._algebra import Word
+from ._check import Refused
 from ._lean import Proved
 from ._statement import word
 from ._syntax import WIDE, CodeDef
@@ -41,8 +46,6 @@ SIZE = ("commute", "count", "logical")
 KERNEL = "(by decide +kernel)"
 SHORT = 200
 """So many rounds are used to look for an error that shows that an assumption about the distance is wrong."""
-FEW = 4
-"""The printed proof has so many examples of errors that only one check sees. For large codes it has one."""
 
 
 @dataclass(frozen=True)
@@ -78,20 +81,16 @@ class Step:
 
     Attributes:
         says: What it shows, as people read it.
-        rules: The names of the rules.
         name: Its theorem in the text for Lean.
         means: What the theorem says about the code: a definition of ``Code.lean``.
         term: Its proof in Lean.
-        why: The reasons, as people read them.
         given: Definitions that the proof in Lean uses.
     """
 
     says: str
-    rules: str
     name: str
     means: str
     term: str
-    why: tuple[str, ...] = ()
     given: tuple[str, ...] = ()
 
 
@@ -259,53 +258,51 @@ class CodeProof(Proved):
         if self.of.rows:
             sheet = self.of.sheet
             free = ", ".join(str(i in sheet.free).lower() for i in range(len(sheet.checks)))
-            yield Step(
-                "the checks are the rows of the matrices",
-                "C-rows",
+            yield self._step(
                 "given",
                 "Rows rowsX rowsZ",
                 f"same ▸ sheet.C_values {matrices.is_('X')} {matrices.is_('Z')} [{free}] {KERNEL}",
             )
-        yield from map(self._shorter, _size(self.of.sheet))
+        yield from map(self._shorter, self._sizes())
         for claim in self.of.claims:
             if not claim.assumed:
                 yield self._shorter(self._claim(self.of.sheet, claim))
 
+    def _step(self, name: str, means: str, term: str, given: tuple[str, ...] = ()) -> Step:
+        c = self.of.sheet
+        return Step(code_text.says(means, c.n, c.k, len(c.S)), name, means, term, given)
+
+    def _sizes(self) -> Iterator[Step]:
+        """The lines for ⟦n, k⟧ with X̄ and Z̄."""
+        c, products = self.of.sheet, ", ".join(map(hex, self.of.sheet.products))
+        errors = (
+            "/-- For every check in `S` an error that only this check sees. -/",
+            f"def errors : List (Word {c.n}) := {statement.words(algebra.witnesses(c.S, c.n), c.n)}",
+        )
+        yield self._step("commute", "Commute", f"same ▸ sheet.C_commute {KERNEL}")
+        count = f"same ▸ sheet.C_count errors [{products}] {KERNEL}"
+        yield self._step("count", "Count", count, errors)
+        yield self._step("logical", "Logical", f"same ▸ sheet.C_logical {KERNEL}")
+
     def _claim(self, c: Sheet, claim: Claim) -> Step:
         name, means, _ = MEANS[claim.what + claim.sign]
         means = f"{means} {claim.value}" if claim.sign else means
-        step = Step(str(claim), f"C-{claim.what}", name, means, f"same ▸ sheet.C_{name} {KERNEL}")
+        step = self._step(name, means, f"same ▸ sheet.C_{name} {KERNEL}")
         if claim.what == "degree":
             return replace(step, term=f"{step.term} {KERNEL}")
         if claim.what != "distance" or self.of.theorem:
             return step
         if claim.sign == "≥" and isinstance(self.evidence, product.Product):
-            why, term = str(self.evidence), self.evidence.term(KERNEL)
-            return replace(step, rules=self.evidence.rule, term=term, why=(why,))
+            return replace(step, term=self.evidence.term(KERNEL))
         if claim.sign == "≥":
             assert isinstance(self.evidence, distance.Evidence | branch.Branches)
             given, term = self.evidence.lean()
-            return replace(
-                step,
-                rules=f"C-distance, {self.evidence.rule}",
-                term=f"same ▸ sheet.C_distance {KERNEL} ({term})",
-                why=(str(self.evidence),),
-                given=tuple(given),
-            )
+            term = f"same ▸ sheet.C_distance {KERNEL} ({term})"
+            return replace(step, term=term, given=tuple(given))
         e = self.lightest
         assert e
-        j, bar = next(
-            (j, bar)
-            for bar, row in (("X̄", c.X), ("Z̄", c.Z))
-            for j, p in enumerate(row)
-            if not e.commutes(p)
-        )
-        why = (
-            f"{c.text(e)} is on {many(algebra.weight(e), 'qubit')}. It commutes with every check, and it "
-            f"anticommutes with {bar}{f'[{j}]' * (c.k > 1)}"
-        )
-        term = f"same ▸ sheet.C_operator {word(e, c.n)} {j} {KERNEL}"
-        return replace(step, rules="C-operator", term=term, why=(why,))
+        some = (j for row in (c.X, c.Z) for j, p in enumerate(row) if not e.commutes(p))
+        return replace(step, term=f"same ▸ sheet.C_operator {word(e, c.n)} {next(some)} {KERNEL}")
 
     def _shorter(self, step: Step) -> Step:
         """The same line with a theorem of the library, if there is one."""
@@ -322,9 +319,7 @@ class CodeProof(Proved):
         if step.says in theorem.more:
             name = theorem.more[step.says]
             term = " ".join([name, *numbers])
-        return replace(
-            step, rules=f"C-library ({name})", term=f"same ▸ member ▸ {term}", why=(), given=()
-        )
+        return replace(step, term=f"same ▸ member ▸ {term}", given=())
 
     def _every(self) -> Iterator[Step]:
         """The lines for a family of the library, for every number."""
@@ -340,7 +335,7 @@ class CodeProof(Proved):
             assert size.d
             parts.append((f"distance {sign} {size.d}", part, f"{means} {_in_lean(size.d)}"))
         for says, part, means in parts:
-            yield Step(says, f"C-library ({theorem.name})", part, means, f"({has}).{part}")
+            yield Step(says, part, means, f"({has}).{part}")
         for p in self.of.claimed.promises:
             if p.assumed:
                 continue
@@ -349,7 +344,7 @@ class CodeProof(Proved):
             part, means, _ = MEANS[what + sign]
             proof = theorem.more[str(p.of)]
             means += f" {_in_lean(value)}" if value else ""
-            yield Step(str(p.of), f"C-library ({proof})", part, means, " ".join([proof, *names]))
+            yield Step(str(p.of), part, means, " ".join([proof, *names]))
 
     # The text for Lean
 
@@ -483,69 +478,109 @@ class CodeProof(Proved):
             return f" for every {' and '.join(self.of.missing)} ≥ {self.of.theorem.first}"
         return ""
 
+    @cached_property
+    def _checked(self) -> tuple[code_text.CodeProof | code_text.FamilyProof, tuple[str, ...]]:
+        """What the text for Lean says, after it was checked again and compared with this code, and what was not
+        checked again because it takes long.
+
+        Raises:
+            Unread: If the text has another form.
+            Refused: If something is not right.
+        """
+        found, of = code_text.read(self.lean), self.of
+        self._same(found.title == str(of.spec))
+        if isinstance(found, code_text.FamilyProof):
+            return found, ()
+        long, c = code_text.check(found), of.sheet
+        own = ((), *c.written[1:]) if of.rows else c.written
+        self._same((found.checks, found.xs, found.zs) == tuple(tuple(map(str, row)) for row in own))
+        for rows, some in ((found.rows_S, c.checks), (found.rows_X, c.X), (found.rows_Z, c.Z)):
+            self._same([(p.a, p.x, p.z) for p in rows] == [(p.a, p.x, p.z) for p in some])
+        self._same((found.name, found.n, found.k) == (c.name, c.n, c.k))
+        self._same(found.given == "".join(f"{row}\n" for row in self._given_matrices()))
+        self._same(found.promises[1:] == tuple(str(x) for x in of.claims if not x.assumed))
+        return found, long
+
+    def _same(self, right: bool) -> None:
+        if not right:
+            raise Refused("the text for Lean is about another code, or another specification")
+
     @property
-    def text(self) -> str:
-        """What is proved, and how."""
-        out = [f"{self.of.name}   {self.status}", ""]
-        if self.gap:
-            return "\n".join(out)
-        wide = max(len(s.says) for s in self.steps)
-        for i, s in enumerate(self.steps, 1):
-            out.append(f"  {i}  {s.says:{wide}}   by {s.rules}")
-            out += [f"       {row}" for w in s.why for row in _wrapped(w)]
-        out += [f"  –  {a:{wide}}   ASSUMED" for a in self.assumed]
+    def again(self) -> str | None:
+        """Why the second checker refuses the text for Lean, or "". A family has none: it is about every number."""
+        try:
+            return "" if self.gap or self._checked and not self.of.missing else None
+        except (Unread, Refused) as error:
+            return str(error)
+
+    @property
+    def long(self) -> tuple[str, ...]:
+        return () if self.gap or self.again else self._checked[1]
+
+    @property
+    def lines(self) -> tuple[code_view.Shown, ...]:
+        """The lines of the printed proof. There are none if the proof has a gap."""
+        if self.gap or self.again:
+            return ()
+        known = "" if self.of.missing or self.of.theorem else str(self.evidence)
+        plain = str if self.of.missing else self.of.sheet.text
+        return tuple(code_view.lines(self._checked[0], plain, known))
+
+    @property
+    def rules(self) -> Text:
+        """The rules that `text` names, with what they need and what follows from them."""
+        named = {name for r in self.lines for name in re.findall(r"C-[A-Za-z]+", r.by)}
+        return Text("\n\n\n".join(r.text for r in code_view.RULES if r.name in named))
+
+    @property
+    def _end(self) -> list[str]:
+        """What follows from the lines, and what is known about the theorems of the library."""
         spec = textwrap.indent(self.of.spec.text, "     ").strip()
-        last = f"lines 1 to {len(self.steps)}" + ", and what is assumed" * bool(self.assumed)
-        out += ["", f"  ∴  {spec}", f"     by {last}"]
+        last = f"lines 1 to {len(self.lines)}" + ", and what is assumed" * bool(self.assumed)
+        out = [f"  ∴  {spec}", f"     by {last}"]
         if theorem := self.of.theorem:
             these = "each number that is used" if self.of.missing else "this number"
-            out += [
-                "",
-                f"  C-library: a theorem for every number, about {theorem.family} in the library.",
-            ]
+            about = f"a theorem for every number, about {theorem.family} in the library."
+            out += ["", f"  C-library: {about}"]
             out += textwrap.wrap(theorem.why, WIDE, initial_indent="  ", subsequent_indent="  ")
             out.append(
                 f"  For {these}, Lean compares the operators of the text with it, one by one."
             )
-        return "\n".join(out)
+        return out
+
+    @property
+    def text(self) -> str:
+        """What is proved, and how."""
+        out = [f"{self.of.name}   {self.status}", ""]
+        if not (rows := self.lines):
+            return "\n".join(out)
+        wide = max(len(r.says) for r in rows)
+        for i, r in enumerate(rows, 1):
+            out.append(f"  {i}  {r.says:{wide}}   by {r.by}")
+            out += [f"       {row}" for w in r.why for row in _wrapped(w)]
+        out += [f"  –  {a:{wide}}   ASSUMED" for a in self.assumed]
+        return "\n".join([*out, "", *self._end])
+
+    @property
+    def latex(self) -> str:
+        """The same for a paper, without the reasons."""
+        return code_view.latex(self.lines)
+
+    def _repr_html_(self) -> str:
+        def color(text: str) -> str:
+            return spans(pieces(text))
+
+        head = f"<pre><b>{html.escape(self.of.name)}</b>   {color(self.status.text)}</pre>"
+        if not self.lines:
+            return page(head)
+        rows = [code_view.Shown(a, "ASSUMED") for a in self.assumed]
+        end = color("\n".join(self._end))
+        return page(f"{head}<br>{code_view.page(self.lines, color, rows)}<br><pre>{end}</pre>")
 
 
 def _wrapped(text: str) -> list[str]:
     """Lines that are not too long. A product is only broken after one of its signs."""
     return [row.replace("· ", "·") for row in textwrap.wrap(text.replace("·", "· "), WIDE - 10)]
-
-
-def _size(c: Sheet) -> Iterator[Step]:
-    """The lines for ⟦n, k⟧ with X̄ and Z̄."""
-    names, m = [f"S[{i}]" for i in c.free], len(c.free)
-    says = "S[i]·S[j] = S[j]·S[i]" if m > 1 else "there is no other check" if m else "no check"
-    yield Step(says, "C-commute", "commute", "Commute", f"same ▸ sheet.C_commute {KERNEL}")
-    errors = algebra.witnesses(c.S, c.n)
-    few = FEW if c.n <= WIDE // 2 else 1
-    why = [f"only {n} sees the error {c.text(e)}" for n, e in list(zip(names, errors))[:few]]
-    if m > few:
-        why.append(f"and so on for {m - few} more checks")
-    for i, used in list(zip(c.others, c.products))[:few]:
-        why.append(f"S[{i}] = {'·'.join(n for j, n in enumerate(names) if used >> j & 1) or 1}")
-    if len(c.others) > few:
-        why.append(f"and so on for {len(c.others) - few} more products")
-    products = ", ".join(map(hex, c.products))
-    yield Step(
-        f"{many(m, 'check')} {'is' if m == 1 else 'are'} independent, n − k = {c.n} − {c.k}",
-        "C-count",
-        "count",
-        "Count",
-        f"same ▸ sheet.C_count errors [{products}] {KERNEL}",
-        tuple(why),
-        (
-            "/-- For every check in `S` an error that only this check sees. -/",
-            f"def errors : List (Word {c.n}) := {statement.words(errors, c.n)}",
-        ),
-    )
-    says = "X̄[i]·Z̄[i] = −Z̄[i]·X̄[i], and all others commute" if c.k > 1 else "no logical qubit"
-    if c.k == 1:
-        says = "X̄·S[i] = S[i]·X̄, Z̄·S[i] = S[i]·Z̄, X̄·Z̄ = −Z̄·X̄"
-    yield Step(says, "C-logical", "logical", "Logical", f"same ▸ sheet.C_logical {KERNEL}")
 
 
 def _in_lean(e: Expression) -> str:

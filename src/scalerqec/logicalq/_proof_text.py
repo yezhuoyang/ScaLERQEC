@@ -512,14 +512,14 @@ class RecursiveProof(Statement):
 
 # How it is written
 
-_number = leaf("0|[1-9][0-9]*", int, str)
-_hex = leaf("0x[0-9a-f]+", lambda t: int(t, 16), hex)
+number = leaf("0|[1-9][0-9]*", int, str)
+hexadecimal = leaf("0x[0-9a-f]+", lambda t: int(t, 16), hex)
 _bits = leaf("0b[01]+", lambda t: int(t, 2), bin)
 _bool = leaf("true|false", lambda t: t == "true", lambda v: str(v).lower())
 _name = leaf("[a-z]+[0-9]+(?:_[a-z0-9]+)*", str, str)
-_text = leaf('"[^"\\\\\n]*"', lambda t: t[1:-1], lambda v: f'"{v}"')
+quoted = leaf('"[^"\\\\\n]*"', lambda t: t[1:-1], lambda v: f'"{v}"')
 _line = leaf("[^\n]*", str, str)
-_note = leaf("(?:(?! -/)[^\n])*", str, str)
+note = leaf("(?:(?! -/)[^\n])*", str, str)
 _title = leaf("(?s:(?:(?! -/).)*)", str, str)
 _letter = leaf("[.][XYZI]", lambda t: t[1:], lambda v: f".{v}")
 
@@ -532,7 +532,7 @@ condition: Form = one_of(
     lambda: _parts(
         {
             Sum: ("(.sum ‹of›)", {"of": _bits}),
-            Back: ("(.back ‹k›)", {"k": _number}),
+            Back: ("(.back ‹k›)", {"k": number}),
             Negated: ("(.not ‹of›)", {"of": condition}),
             And: ("(.and ‹a› ‹b›)", {"a": condition, "b": condition}),
             Or: ("(.or ‹a› ‹b›)", {"a": condition, "b": condition}),
@@ -543,32 +543,32 @@ condition: Form = one_of(
 _place = one_of(
     _parts(
         {
-            Part: (".part ‹of› ‹at›", {"of": _number, "at": _number}),
-            All: (".all ‹of›", {"of": _number}),
+            Part: (".part ‹of› ‹at›", {"of": number, "at": number}),
+            All: (".all ‹of›", {"of": number}),
         }
     )
 )
-_term: Form = one_of(
+operator: Form = one_of(
     lambda: _parts(
         {
             One: (".one", {}),
             Const: ("(.const ‹value›)", {"value": _bool}),
             Bit: ("(.is (‹of›))", {"of": _place}),
-            No: ("(.not ‹of›)", {"of": _term}),
-            Minus: ("(.neg ‹of›)", {"of": _term}),
-            Sign: ("(.sign ‹on›)", {"on": _term}),
+            No: ("(.not ‹of›)", {"of": operator}),
+            Minus: ("(.neg ‹of›)", {"of": operator}),
+            Sign: ("(.sign ‹on›)", {"on": operator}),
             Letters: (
                 "(.on ‹letters› ‹places›)",
                 {"letters": row(_letter), "places": row(_place)},
             ),
             Bar: (
                 "(.‹letter›bar ‹number› ‹port›)",
-                {"letter": _bar, "number": _some, "port": _number},
+                {"letter": _bar, "number": _some, "port": number},
             ),
-            CheckOf: ("(.check ‹number› ‹port›)", {"number": _number, "port": _number}),
+            CheckOf: ("(.check ‹number› ‹port›)", {"number": number, "port": number}),
             Two: (
                 "(.‹sign› ‹a› ‹b›)",
-                {"sign": leaf("mul|and|or|xor|eq|ne", str, str), "a": _term, "b": _term},
+                {"sign": leaf("mul|and|or|xor|eq|ne", str, str), "a": operator, "b": operator},
             ),
         }
     )
@@ -659,7 +659,9 @@ class Forms:
 
 @cache
 def forms(n: int) -> Forms:
-    word = form(Op, f"⟨‹a›, ‹x›#{n}, ‹z›#{n}⟩", a=leaf("[0-3]", int, str), x=_hex, z=_hex)
+    word = form(
+        Op, f"⟨‹a›, ‹x›#{n}, ‹z›#{n}⟩", a=leaf("[0-3]", int, str), x=hexadecimal, z=hexadecimal
+    )
     assertion: Form = one_of(
         lambda: _parts(
             {
@@ -680,7 +682,7 @@ def forms(n: int) -> Forms:
             ),
             **_parts(
                 {
-                    Init: ("prepare ‹q›", {"q": _number}),
+                    Init: ("prepare ‹q›", {"q": number}),
                     Meas: (".meas ‹op›", {"op": word}),
                     Pauli: ("pauli ‹op›", {"op": word}),
                     Fix: ("fix ‹on› ‹op›", {"on": condition, "op": word}),
@@ -705,7 +707,7 @@ def forms(n: int) -> Forms:
     rule: Form = one_of(
         lambda: _parts(
             {
-                HInit: ("H_init ‹before› ‹q›", {**A, "q": _number}),
+                HInit: ("H_init ‹before› ‹q›", {**A, "q": number}),
                 HMeas: ("H_meas ‹before› ‹op›", {**A, "op": word}),
                 HPauli: ("H_pauli ‹before› ‹on› ‹op›", {**A, "on": condition, "op": word}),
                 HGate: ("H_gate ‹before› (‹gates›)", {**A, "gates": body}),
@@ -737,7 +739,7 @@ def forms(n: int) -> Forms:
     return Forms(word, assertion, circuit, steps, tree)
 
 
-def _members(name: Form) -> Form:
+def members(name: Form) -> Form:
     """A proof for every member of a list."""
     between = "List.forall_mem_cons.2 ⟨"
 
@@ -768,11 +770,11 @@ def _ports() -> Form:
                 {
                     Qubits: (
                         "{ name := ‹name›, qubits := ‹qubits›‹code› }",
-                        {"name": _text, "qubits": row(_number), "code": code},
+                        {"name": quoted, "qubits": row(number), "code": code},
                     ),
                     Bits: (
                         "{ name := ‹name›, bits := ‹bits› }",
-                        {"name": _text, "bits": row(condition)},
+                        {"name": quoted, "bits": row(condition)},
                     ),
                 }
             )
@@ -791,7 +793,7 @@ def _code() -> Form:
             CodeRows,
             "\n/-- ‹about› -/\ndef code‹number› : Rows where\n  name := ‹name›\n  k := ‹k›\n"
             "  S := ‹S›\n  X := ‹X›\n  Z := ‹Z›",
-            about=_note, number=_number, name=_text, k=_number, S=ops, X=ops, Z=ops,
+            about=note, number=number, name=quoted, k=number, S=ops, X=ops, Z=ops,
         )  # fmt: skip
 
     def start(text: str, at: int) -> tuple[Any, int]:
@@ -923,21 +925,21 @@ def _filled(template: str, some: dict[str, str]) -> str:
 def _specification() -> dict[str, Form]:
     """The parts of `_STATEMENT`."""
     line = "def line‹number› : Term × Term := (‹before›, ‹after›)"
-    result = form(Result, "(‹number›, ‹name›)", number=_number, name=_text)
+    result = form(Result, "(‹number›, ‹name›)", number=number, name=quoted)
     return {
         "title": _title,
         "codes": many(_code(), "\n", "\ndef circuit"),
         "inputs": _ports(),
         "outputs": _ports(),
         "lines": many(
-            form(SpecLine, line, number=_number, before=_term, after=_term), "\n", "def spec"
+            form(SpecLine, line, number=number, before=operator, after=operator), "\n", "def spec"
         ),
         "spec": row(_name),
         "results": row(result),
-        "ins": row(_text),
-        "outs": row(_text),
-        "says": _column(_text),
-        "products": row(_number),
+        "ins": row(quoted),
+        "outs": row(quoted),
+        "says": _column(quoted),
+        "products": row(number),
     }
 
 
@@ -953,10 +955,10 @@ def every(n: int) -> Form:
         {"base": f.steps, "first": f.steps, "more": f.steps, "rest": f.steps},
     )
     turn = form(
-        Turn, _TURN.replace("#n", str(n)), k=_number, note=_line, middle=f.assertion, on=condition,
-        says=_note, before=f.word, after=f.assertion, **lines,
+        Turn, _TURN.replace("#n", str(n)), k=number, note=_line, middle=f.assertion, on=condition,
+        says=note, before=f.word, after=f.assertion, **lines,
     )  # fmt: skip
-    checks = form(None, "(flow‹k› k).free", k=_number)
+    checks = form(None, "(flow‹k› k).free", k=number)
     return form(
         RecursiveProof,
         _filled(_RECURSIVE, _statement(n, every=True)),
@@ -968,8 +970,8 @@ def every(n: int) -> Form:
         rest=f.circuit,
         theorems=many(turn, "", _LAST),
         wanted=each,
-        checks=_members(checks),
-        flows=_members(form(None, _EVERY, k=_number)),
+        checks=members(checks),
+        flows=members(form(None, _EVERY, k=number)),
     )
 
 
@@ -982,7 +984,7 @@ def file(n: int) -> Form:
     ends = one_of(
         _parts(
             {
-                Line: (sides, {"before": _number, "after": _number}),
+                Line: (sides, {"before": number, "after": number}),
                 Check: (".one ‹after›", {"after": f.assertion}),
             }
         )
@@ -999,22 +1001,22 @@ def file(n: int) -> Form:
                 Certain: (
                     "\n/-- Certain: ‹about› -/\ntheorem ‹name› :\n"
                     "    OnIf given circuit ‹when› (Word.one.sg ‹value›) (.is .one ‹of›) :=\n  ‹proof›\n",
-                    {"about": _note, "when": row(known), "value": _bool, "of": _bits, **of},
+                    {"about": note, "when": row(known), "value": _bool, "of": _bits, **of},
                 ),
                 Flow: (
                     "\n/-- ‹says› -/\ntheorem ‹name› : On given circuit ‹ends› :=\n  .all <| ‹proof›\n",
-                    {"says": _note, "ends": ends, **of},
+                    {"says": note, "ends": ends, **of},
                 ),
             }
         )
     )
-    names = _members(_name)
+    names = members(_name)
     return form(
         ProgramProof,
         _filled(_PROGRAM, _statement(n)),
         **_specification(),
         circuit=f.circuit,
-        reads=_column(_text),
+        reads=_column(quoted),
         given=each,
         wanted=each,
         theorems=many(theorems, "", _LAST),
