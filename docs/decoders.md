@@ -117,6 +117,10 @@ heralds with a tag, as in `DETECTOR[herald] rec[-1]`. For a circuit without tags
 decoder = decoders.with_heralds(decoders.union_find(), heralds=lambda at: at[3] == 1)     # at: the coordinates of a detector
 ```
 
+It is slow: 0.4 ms per shot for d = 3 and 5 to 7 ms for d = 5. A union-find decoder in plain Python, written for this circuit alone, takes
+0.2 ms and fails as often. There are two reasons. Our program looks at all edges of the graph each time the clusters grow, and not only at
+those around a cluster. And its instructions are executed one after the other, as on the processor for which they are proved.
+
 ## A decoder of your own
 
 `scalerqec.decoder_language` has a small language for decoders. A decoder in it is translated to DecoderIR, a language with loops and
