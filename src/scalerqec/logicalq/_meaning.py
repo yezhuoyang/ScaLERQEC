@@ -203,6 +203,8 @@ class Tools:
     choice: Choice = lambda: False
     again: tuple[Assertion, Assertion] | None = None  # the specification that is proved
     strict: bool = False  # what `algebra.taken` does with a condition that is no sum
+    given: Mapping[int, Assertion] = field(default_factory=dict)
+    """What a person has written, by the `id` of a row: what holds before it. By that of all rows of a branch: after them."""
 
 
 def size(body: Iterable[Command]) -> int:
@@ -413,8 +415,10 @@ class Meaning:
         while isinstance(a, algebra.Cases) and ANY in (a.yes, a.no):
             never.append((a.of, f"{self.sum(a.of)} = {int(a.no == ANY)}"))
             a = a.yes if a.no == ANY else a.no
-        if never:
-            return f"{self.shown(a)} where {', '.join(text for _, text in sorted(never))}"
+        if never and a != ANY:
+            two = isinstance(a, algebra.Cases)
+            text = f"({self.shown(a)})" if two else self.shown(a)
+            return f"{text} where {', '.join(text for _, text in sorted(never))}"
         if isinstance(a, algebra.Cases):
             return f"if {self.sum(a.of)} then {self.shown(a.yes)} else {self.shown(a.no)}"
         return "anything" if a == ANY else "?"

@@ -30,6 +30,8 @@ from pathlib import Path
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 """The three standard axioms. A proof that uses another one does not count."""
 ABSENT = "there is no Lean here to check it"
+FROM_OUTSIDE = "-- From here on, this text is not from ScaLERQEC."
+"""After this line stands a proof that somebody else has written. ``Given.lean`` reads such a text."""
 
 _PATH = re.compile(r"(?:[A-Za-z]:|(?<![\w.]))[\\/](?:[^\\/\s'\"]+[\\/]+)+")
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
@@ -161,6 +163,7 @@ class Installation:
         Lean and of the packages that have the other files, such as mathlib.
         """
         files, new = dict[str, str](), _IMPORT.findall(text)
+        new += [f"{self.library.name}.Given"] * (FROM_OUTSIDE in text)
         while new:
             name = new.pop()
             if name not in files and (own := self._source(name)) is not None:
@@ -199,14 +202,15 @@ class Installation:
         """Such as ``v4.29.1``."""
         return self.toolchain.split(":")[-1]
 
-    def run(self, file: Path) -> subprocess.CompletedProcess[str]:
-        """Lets Lean read a file."""
+    def run(self, *files: Path, outside: bool = False) -> subprocess.CompletedProcess[str]:
+        """Lets Lean read a file. If a part of it is from `outside`, a program in Lean reads it, and it can read several."""
         places = [self.project, self.project.parent / "core"]
         places += sorted((self.project / ".lake/packages").glob("*"))
         path = os.pathsep.join(str(p / ".lake/build/lib/lean") for p in places)
+        judge = ["--run", str((self.project / self.library.name / "Given.lean").resolve())]
         return subprocess.run(
-            ["lean", "-j1", "-M3500", file.name],
-            cwd=file.parent,
+            ["lean", "-j1", "-M3500", *judge * outside, *(f.name for f in files)],
+            cwd=files[0].parent,
             env={**os.environ, "LEAN_PATH": path, "ELAN_TOOLCHAIN": self.toolchain},
             capture_output=True,
             text=True,
@@ -215,21 +219,28 @@ class Installation:
 
     def judge(self, file: Path, theorems: int) -> Answer:
         """Whether Lean accepts every one of the theorems in a file, with the standard axioms only."""
+        text = file.read_text(encoding="utf-8")
+        outside, rules = FROM_OUTSIDE in text, self.rules(text)
         try:
-            result = self.run(file)
+            result = self.run(file, outside=outside)
         except OSError as error:
             return self._answer(False, f"Lean does not start: {error.strerror}", ran=False)
         said = result.stdout + result.stderr
+        if outside:
+            good = result.returncode == 0 and result.stdout.strip() == "accepted"
+            why = re.search(r"^refused: (.*)", result.stdout, re.DOTALL | re.MULTILINE)
+            if good or why:
+                return self._answer(good, why[1].strip()[:2000] if why else "", rules=rules)
         used = re.findall(
             r"depends on axioms: \[(.*?)\]|(does not depend on any axioms)", said, re.DOTALL
         )
         axioms = {a for row, _ in used for a in re.split(r",\s*", row.strip()) if a}
-        rules = self.rules(file.read_text(encoding="utf-8"))
-        if result.returncode == 0 and len(used) == theorems and axioms <= AXIOMS:
+        if not outside and result.returncode == 0 and len(used) == theorems and axioms <= AXIOMS:
             return self._answer(True, rules=rules)
         text = _PATH.sub("", said.strip())[:2000]
         errors = re.findall(rf"^{re.escape(file.name)}:\d+:\d+: error.*", said, re.MULTILINE)
         ran = result.returncode == 0 or any(not _TOO_MUCH.search(e) for e in errors)
+        ran = ran and not outside  # then only the two words above are an answer
         text = text or f"it ended with the code {result.returncode}"
         return self._answer(False, text, rules=rules, ran=ran)
 

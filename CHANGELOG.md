@@ -17,6 +17,7 @@
   gates and the same circuits as before. `code.check_matrices(round)` does the same for a code of yours.
 - `logical_error_rate` and `Test` take programs of LogicalQ: `logical_error_rate(SurfaceRound(5).memory(rounds=20), noise=SI1000NoiseModel(0.001))`. The detectors and the observables are the lines of the specification, so a failure is a line that is not true at the end. The review of a `Test` shows the
   specifications of the program, of its code and of its noise, and whether they are proved.
+- `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)

@@ -339,10 +339,21 @@ class Code(Numbered):
             "\n".join(f"{n}{g} = {c.text(p, letters=True)}" for (n, p), g in zip(rows, gaps))
         )
 
-    @cached_property
+    @property
     def proof(self) -> CodeProof:
         """The proof of the specification, which Lean checks when it is printed or used."""
+        return self.given or self.found  # type: ignore[return-value]  # `Given` has less
+
+    @cached_property
+    def found(self) -> CodeProof:
+        """The proof that was found here."""
         return CodeProof(self)
+
+    @property
+    def means(self) -> str:
+        """What the statement in Lean says, for people who read it for the first time."""
+        own = [c for c in self.claims if not c.assumed]
+        return "\n".join(["This says", *(f"• {t}" for t in _says(self.sheet, own))])
 
     @property
     def review(self) -> Text:

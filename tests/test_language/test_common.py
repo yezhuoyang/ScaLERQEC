@@ -13,7 +13,7 @@ import pytest
 from scalerqec.language import ASCII, Expressions, LanguageError, Library, Text, hoare, shown
 from scalerqec.language.checked import Checked, brief
 from scalerqec.language.hoare import RULES, TABLE
-from scalerqec.language.lean import Installation, fingerprint
+from scalerqec.language.lean import FROM_OUTSIDE, Installation, fingerprint
 from scalerqec.language.reader import Reader, Signs
 from scalerqec.language.shown import (
     PALETTE,
@@ -222,7 +222,7 @@ def library(monkeypatch, tmp_path):
 def says(monkeypatch, text, code=0):
     asked = []
 
-    def run(self, file):
+    def run(self, file, outside=False):
         asked.append(file)
         return subprocess.CompletedProcess([], code, text, "")
 
@@ -287,6 +287,26 @@ def test_a_refusal_is_one_and_is_not_kept(library, monkeypatch):
     assert Claim(library).status.startswith("✓") and asked
     asked.clear()
     assert Claim(library).status.startswith("✓") and not asked
+
+
+@pytest.mark.parametrize(
+    ("said", "code", "good", "why"),
+    [
+        ("accepted\n", 0, True, ""),
+        ("refused: line 1: no\nline 2: no\n", 1, False, "Lean refuses the proof: line 1: no"),
+        # what stands there without the word of the judge is no answer
+        (GOOD, 0, False, "Lean could not check the proof"),
+        ("accepted\n", 1, False, "Lean could not check the proof"),
+        ("accepted\nand more\n", 0, False, "Lean could not check the proof"),
+        ("", 1, False, "Lean could not check the proof"),
+    ],
+)
+def test_a_text_with_a_part_from_outside(library, monkeypatch, said, code, good, why):
+    monkeypatch.setattr(Claim, "lean", Text(f"theorem\n{FROM_OUTSIDE}\ntheorem"))
+    says(monkeypatch, said, code)
+    claim = Claim(library)
+    assert claim.answer.good == good and why in claim.status
+    assert claim.answer.ran == (good or said.startswith("refused"))
 
 
 @pytest.mark.parametrize("missing", [["B"], ["A", "B"]])

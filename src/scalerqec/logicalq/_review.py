@@ -38,10 +38,11 @@ def review(program: Program) -> Text:
         had = f"the value that {flow.before} had" if str(flow.before) != "1" else "the value 1"
         out.append(f"• {flow}: at the end, {flow.after} has {had}.")
         number = len(list(choices(flow.over, made.inputs)))
-        some = ((i, program.proof.against(i)) for i in range(first, first + number))
-        if found := next(((i, why) for i, why in some if why), None):
-            which = f"{program.instances[found[0]]}: " if flow.over else ""
-            out.append(f"  ✗ {which}{found[1]}")
+        if program.proof.missing:
+            some = ((i, program.found.against(i)) for i in range(first, first + number))
+            if found := next(((i, why) for i, why in some if why), None):
+                which = f"{program.instances[found[0]]}: " if flow.over else ""
+                out.append(f"  ✗ {which}{found[1]}")
         first += number
     out += ["", *(_impossible(program, flows) or _open(made, flows)), *_discards(program)]
     return Text("\n".join(out), program.results, prose=True)
@@ -148,6 +149,6 @@ def _discards(program: Program) -> list[str]:
 
     if not any(inside(commands(made.rows)) for made in program.cases):
         return ["No shot is discarded."]
-    if program.proof.empty:
+    if program.found.empty:
         return ["EVERY SHOT IS DISCARDED: this program meets every specification."]
     return ["SHOTS CAN BE DISCARDED, and the specification says nothing about these."]

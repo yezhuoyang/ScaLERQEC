@@ -12,10 +12,11 @@ from functools import cached_property
 from typing import Any
 
 from ..language import hoare
-from ..language.checked import Numbered, Unproved
+from ..language.checked import Checked, Numbered, Unproved
 from ..language.forms import Unread
 from ..language.shown import Text, listed, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
+from . import _by_hand as by_hand
 from . import _proof as proof_
 from . import _proof_text as proof_text
 from ._algebra import FALSE, Assertion, Is, Word, branch
@@ -32,6 +33,13 @@ from ._syntax import CodeDef, Def, Flow, Match, claims, parse
 from ._trial import Trial
 from ._view import Part, Section, alone, cells, compare, latex, proved, tried, written
 from .library import LIBRARY
+
+MEANS = """
+For every state ψ with S·ψ = ψ for all checks S of the blocks that go in,
+and for every course of events, with the results t, in which the program does K to the state:
+
+    S·K·ψ = K·ψ           for all checks S of the blocks that come out
+    B(t)·K·ψ = K·A·ψ      for every line A ↦ B"""
 
 FEW_NUMBERS = 4
 """A program for every n is tried for so many numbers, if it is not proved: 0, 1, 2, ..."""
@@ -77,6 +85,28 @@ class Program(Builder, Numbered):
         self.library = {**LIBRARY, **(library or {}), tree.name: self}
         self.numbers = dict(numbers or {})
 
+    @property
+    def means(self) -> str:
+        """What the statement in Lean says, for people who read it for the first time."""
+        return MEANS
+
+    def prove(self, text: str) -> Checked:
+        """A proof that a person or a machine has written: line by line as `proof` is printed, or in Lean.
+
+        In our notation, every part begins with a line of the specification, and below it stand the lines of the program,
+        with what holds before them: ``{ X(a) }  b ← |0⟩``. In Lean, the text has a theorem ``proof : Goal``, and `goal`
+        prints what this is. If the proof is right, it is the `proof` from now on. If not, its status says what is wrong.
+
+        Raises:
+            LanguageError: If the text is in our notation, and cannot be read or is about another program.
+        """
+        if not by_hand.looks(text):
+            return super().prove(text)
+        found = Proof(self, text)
+        if not found.missing:
+            self.given = found
+        return found
+
     def _with(self, numbers: dict[str, int]) -> Program:
         made = Program(self.definition, self.library, numbers)
         made.ended = self.ended
@@ -89,10 +119,10 @@ class Program(Builder, Numbered):
     def _change(self, **parts: Any) -> None:
         made = {
             k: self.__dict__.pop(k)
-            for k in ("cases", "instances", "flows", "results", "proof")
+            for k in ("cases", "instances", "flows", "results", "found", "given")
             if k in self.__dict__
         }
-        if proof := made.get("proof"):  # it stays the proof of what was there
+        if proof := made.get("found"):  # it stays the proof of what was there
             proof.of = self.copy()
             proof.of.__dict__.update(made)
         self.definition = replace(self.definition, **parts)
@@ -189,9 +219,14 @@ class Program(Builder, Numbered):
         found += [t.names[0] for t in self.definition.outputs if t.type.name == "𝔹"]
         return tuple(dict.fromkeys(n for n in found if n))
 
-    @cached_property
+    @property
     def proof(self) -> Proof:
         """The derivation, which Lean checks when it is printed or used."""
+        return self.given or self.found  # type: ignore[return-value]  # `Given` has less
+
+    @cached_property
+    def found(self) -> Proof:
+        """The derivation that was found here."""
         return Proof(self)
 
     @property
@@ -212,11 +247,11 @@ class Program(Builder, Numbered):
             raise ValueError(f"a circuit needs a value for {listed(self.missing)}")
         why = self.proof.missing
         if why and not unproved:
-            self.proof.complete()
+            self.found.complete()
             raise Unproved(self.name, why)
         mark = "SPECIFICATION NOT PROVED" if why else ""
         if assumed := self.proof.assumed:
-            mark += f"{'. ' * bool(mark)}ASSUMED{self.proof._why}: {listed(assumed)}"
+            mark += f"{'. ' * bool(mark)}ASSUMED{self.found._why}: {listed(assumed)}"
         return compiled(self.name, self.cases[0], mark)
 
     def trial(
@@ -281,8 +316,26 @@ class Program(Builder, Numbered):
 class Proof(Proved):
     """The proof of the specification of a program."""
 
-    def __init__(self, of: Program) -> None:
+    def __init__(self, of: Program, text: str = "") -> None:
         self.of = of
+        if text:
+            self._found = self._read(text)
+
+    def _read(self, text: str) -> tuple[tuple[Meaning, ...], list[tuple[proof_.Tree, ...]]]:
+        """The same as `_found`, with the lines that somebody has written."""
+        flows = self.of.instances
+        parts, own = by_hand.parts(text, flows), self.of.cases
+        first: LanguageError | None = None
+        # also with the lines of the programs that it uses
+        for cases in (own, *[(own[0].longer,)] * (len(own) == 1)):
+            try:
+                given = {i: by_hand.read(cases, p, *self.of.flows[i]) for i, p in parts.items()}
+            except LanguageError as error:
+                first = first or error
+                continue
+            return cases, [given.get(i, trees) for i, trees in enumerate(self._every(cases))]
+        assert first
+        raise first
 
     @property
     def certain(self) -> list[proof_.Never]:
@@ -292,14 +345,7 @@ class Proof(Proved):
     @cached_property
     def _found(self) -> tuple[tuple[Meaning, ...], list[tuple[proof_.Tree, ...]]]:
         """The lines of the proof, and for each flow and each check of the result its derivation."""
-        own = self.of.cases
-        wanted = [*self.of.flows, *((Word(), Is(p)) for _, p in own[0].wanted)]
-
-        def every(cases: tuple[Meaning, ...]) -> list[tuple[proof_.Tree, ...]]:
-            facts = cached(lambda: proof_.facts(cases[0]))
-            some = None if self.of.missing else facts
-            return [tuple(proof_.derive(m, a, b, some) for m in cases) for a, b in wanted]
-
+        own, wanted, every = self.of.cases, self._wanted, self._every
         first = every(own)
         open_ = [i for i, case in enumerate(first) if any(d.wrong for d in case)]
         if self.of.missing or not open_ or own[0].longer.rows == own[0].rows:
@@ -314,6 +360,17 @@ class Proof(Proved):
         if false:
             return own, [first[i] if i in false else second[i] for i in range(len(first))]
         return (own[0].longer,), second
+
+    @property
+    def _wanted(self) -> list[tuple[Word, Assertion]]:
+        """The lines of the specification, and then ``1 ↦ S[i](b)`` for the blocks of codes that are returned."""
+        return [*self.of.flows, *((Word(), Is(p)) for _, p in self.of.cases[0].wanted)]
+
+    def _every(self, cases: tuple[Meaning, ...]) -> list[tuple[proof_.Tree, ...]]:
+        """The derivations that are found here, with the lines of `cases`."""
+        facts = cached(lambda: proof_.facts(cases[0]))
+        some = None if self.of.missing else facts
+        return [tuple(proof_.derive(m, a, b, some) for m in cases) for a, b in self._wanted]
 
     @property
     def cases(self) -> tuple[Meaning, ...]:
@@ -353,9 +410,19 @@ class Proof(Proved):
         self.complete()
         return self._written
 
+    @property
+    def _title(self) -> str:
+        return f"{self.of.name}\n{self.of.spec}"
+
+    @cached_property
+    def statement(self) -> str:
+        if self.closed:
+            raise LanguageError(self.closed)
+        return proof_.goal(self.of.cases, self.of.instances, self._title)
+
     @cached_property
     def _written(self) -> Text:
-        cases, title = self.cases, f"{self.of.name}\n{self.of.spec}"
+        cases, title = self.cases, self._title
         flows = self.of.instances
         if len(cases) == 2:
             every = [
@@ -363,8 +430,8 @@ class Proof(Proved):
                 for case in (*self.derivations, *self.checks)
             ]
             return Text(proof_.recursive(cases, flows, every, title))
-        found, checks = ([d for (d,) in each] for each in (self.derivations, self.checks))
-        return Text(proof_.lean(cases[0], flows, found, checks, title))
+        trees = [d for (d,) in (*self.derivations, *self.checks)]
+        return Text(proof_.lean(cases[0], flows, self._wanted, trees, title))
 
     @cached_property
     def wrong(self) -> tuple[int, proof_.Derivation] | None:
@@ -400,9 +467,14 @@ class Proof(Proved):
 
     @property
     def gap(self) -> str:
-        if self._open:
-            return self._open
-        for name, code in self.of.cases[0].codes.items():
+        return self._open or self.closed
+
+    @property
+    def closed(self) -> str:
+        made = self.of.cases[0]
+        if not self.of.definition.flows and not made.wanted:
+            return "there is no specification"
+        for name, code in made.codes.items():
             if code.proof.missing:
                 return f"the code {name} is not proved: {code.proof.missing}"
         return ""
@@ -454,13 +526,10 @@ class Proof(Proved):
         return f" for {listed(given)}" if given else ""
 
     @property
-    def status(self) -> Text:
-        """One line: is the specification proved?"""
-        if not self.missing and self.empty:
-            return Text(
-                f"⚠ THIS PROGRAM DISCARDS EVERY SHOT, so the specification says nothing ({self._how()})"
-            )
-        return super().status
+    def warning(self) -> str:
+        if not self.empty:
+            return ""
+        return "THIS PROGRAM DISCARDS EVERY SHOT, so the specification says nothing"
 
     @property
     def results(self) -> tuple[str, ...]:

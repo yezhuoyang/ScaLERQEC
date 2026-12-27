@@ -132,10 +132,9 @@ def written(word):
 
 def proof_text(p):
     """The text for Lean, also if there is no Lean to check the codes."""
-    made, flows = p.cases[0], p.definition.flows
-    found, checks = ([d for (d,) in each] for each in (p.proof.derivations, p.proof.checks))
-    assert not [d.wrong for d in (*found, *checks) if d.wrong]
-    return _proof.lean(made, flows, found, checks, p.name)
+    trees = [d for (d,) in (*p.found.derivations, *p.found.checks)]
+    assert not [d.wrong for d in trees if d.wrong]
+    return _proof.lean(p.cases[0], p.instances, p.found._wanted, trees, p.name)
 
 
 def test_only_large_programs_go_together():

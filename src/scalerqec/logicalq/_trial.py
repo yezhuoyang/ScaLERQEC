@@ -208,12 +208,15 @@ class Trial(Shown):
         of = self.program
         if of.missing:
             raise ValueError(f"a circuit needs a value for {listed(of.missing)}")
-        if why := of.proof._open if self.unproved else of.proof.missing:
+        # The proof can be from outside, and then it says that the lines are true. How they are true is found here.
+        if why := "" if self.unproved else of.proof.missing:
             raise Unproved(of.name, why)
-        made = of.proof.cases[0]
-        found = {p: trees[0] for (_, p), trees in zip(made.wanted, of.proof.checks)}
+        if why := of.found._open:
+            raise Unproved(of.name, why)
+        made = of.found.cases[0]
+        found = {p: trees[0] for (_, p), trees in zip(made.wanted, of.found.checks)}
         ends = [found.get(p) or derive(made, Word(), Is(p)) for p in checks(made.outputs)]
-        trees = [d[0] for d in of.proof.derivations]
+        trees = [d[0] for d in of.found.derivations]
         return trial(made, of.flows, trees, ends, noise, self.repeat, self.observables)
 
 
