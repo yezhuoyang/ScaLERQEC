@@ -84,6 +84,7 @@ def from_text(
     function, inner = writer.values["program"], module.body[0]
     assert isinstance(inner, ast.FunctionDef)
     made = Dynamic(function, UNLIMITED, None, wait, inner=inner, name=name)
+    made.text = str(program).rstrip()
     FILES[file] += 1
     weakref.finalize(made, _forget, file)
     return made

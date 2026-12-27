@@ -732,8 +732,10 @@ class _Decision:
             Estimate(v, v, v, "exact", 0.0, scale=s, max_scale=max(self.scales))
             for v, s in zip(values, self.scales)
         )
-        for r in curve if e.postselect else ():
-            r.details["kept"] = referee.acceptance(r.scale)
+        for r in curve:
+            r.details["sum over"] = "faults" if isinstance(referee, Elimination) else "patterns"
+            if e.postselect:
+                r.details["kept"] = referee.acceptance(r.scale)
         if isinstance(referee, Elimination):
             result = replace(
                 curve[0], curve=curve, decodes=referee.patterns, seconds=time.perf_counter() - start

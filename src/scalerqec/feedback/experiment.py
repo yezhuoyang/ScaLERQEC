@@ -23,7 +23,7 @@ import numpy as np
 
 from .. import _engine
 from ..postselection import Discard
-from ..rare.estimate import Estimate, Share
+from ..rare.estimate import Estimate, Share, binomial_interval, student
 from ..rare.experiment import Draws, Experiment
 from ..rare.strata import TooLittleTime
 from .exact import PathSum
@@ -42,6 +42,7 @@ COINS = 6  # if there are no more in a shot, the methods can try all their outco
 SOME = 256  # shots at first: most of them wait until the usual ways are known
 PIECES = 2000  # if the program has more, fewer shots must do
 PLAYED = 3_000_000  # the same if the shots have more faults than this
+GROUPS = 32  # of ordinary shots: they tell how precise a mean is
 
 
 class Control:
@@ -296,7 +297,11 @@ class ProgramExperiment(Experiment):
         ends = {"fail": found.failed, "wrong": found.wrong, "discard": found.discarded}
         details = {
             "kept": Share(kept, kept, kept),
-            "program": {"ends": {**ends, "limit": found.limit}, "counts": found.counts},
+            "program": {
+                "ends": {**ends, "limit": found.limit},
+                "counts": found.counts,
+                "lost": found.lost,
+            },
         }
         spent = time.perf_counter() - start
         result = Estimate(ler, ler, ler, "exact", 0.0, seconds=spent, details=details)
@@ -320,6 +325,33 @@ class ProgramExperiment(Experiment):
         """
         found = self._ordinary_shots(shots, seed[0], sum(seed[1:]), scale)
         return found.failed + found.wrong, shots - found.discarded
+
+    def means(self, seconds: float, seed: int) -> dict[str, Share]:
+        """The shares of shots that are kept and in which a loop gives up, and the means of what the program
+        counts, with 95 % intervals. From ordinary shots of their own. A standard error of the last ones comes
+        from GROUPS numbers.
+        """
+        size, took = 16, 0.0  # how long do they take?
+        while took < seconds / 10 and size < MOST_KEPT:
+            start, size = time.perf_counter(), 4 * size
+            self._ordinary_shots(size, seed)
+            took = time.perf_counter() - start
+        size = int(np.clip(size * seconds / GROUPS / took, 1, 16 * MOST_KEPT))
+        parts = [self._ordinary_shots(size, seed, i * size) for i in range(1, GROUPS + 1)]
+        shots, found = GROUPS * size, {}
+        for name, number in (
+            ("ℙ[accept]", shots - sum(x.discarded for x in parts)),
+            ("ℙ[given up]", sum(x.limit for x in parts)),
+        ):
+            found[name] = Share(number / shots, *binomial_interval(number, shots))
+        for name in sorted({name for x in parts for name in x.counts}):
+            each = np.array([x.counts.get(name, 0.0) for x in parts])
+            mean = float(each.mean())
+            # one more shot can have another number, also if all had the same
+            half = student(GROUPS - 1) * float(each.std(ddof=1)) / GROUPS**0.5
+            half += binomial_interval(0, shots)[1]
+            found[f"𝔼[{name}]"] = Share(mean, mean - half, mean + half)
+        return found
 
     def _ordinary_shots(self, shots: int, seed: int, first: int = 0, scale: float = 1.0) -> Any:
         start = time.perf_counter()

@@ -29,6 +29,7 @@ ASCII = {
     "not": "¬",
     "in": "∈",
     "prod": "∏",
+    "+-": "±",
     "Qubit": "𝒬",
     "Bit": "𝔹",
     "Nat": "ℕ",
@@ -58,8 +59,8 @@ WORDS = (
 )
 """Words that cannot be names, in no language."""
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
-SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
-RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+SUPERSCRIPTS = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
+RAISED = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
 DEEPEST = 100  # parentheses or blocks inside of each other
 
 T = TypeVar("T")
@@ -69,11 +70,11 @@ _TOKEN = re.compile(
     r"(?P<space>\s+|--[^\n]*)"
     r"|(?P<ket>\|(?:[01+−-]⟩|[01+]>|minus>))"
     r"|(?P<bar>[XZ]\u0304|Ȳ)"
-    r"|(?P<sign>\|->|:=|\|=|<-|<=|>=|=>|!=|\(\*\)|\.\."
-    r"|[↦≔⊨←⇒⊗⊕∧∨¬∈∏𝒬𝔹ℕℝ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
+    r"|(?P<sign>\|->|:=|\|=|<-|<=|>=|=>|!=|\+-|\(\*\)|\.\."
+    r"|[↦≔⊨←⇒⊗⊕∧∨¬∈∏𝒬𝔹ℕℝ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+±−=≠≤≥-])"
     r"|(?P<number>[0-9]+(?:\.[0-9]+)?)"
     r"|(?P<subscript>[₀-₉]+)"
-    r"|(?P<superscript>[⁰¹²³⁴-⁹]+)"
+    r"|(?P<superscript>⁻?[⁰¹²³⁴-⁹]+)"
     r"|(?P<word>[^\W\d₀-₉⁰¹²³⁴-⁹](?:(?![₀-₉⁰¹²³⁴-⁹])\w)*'*)"
 )
 

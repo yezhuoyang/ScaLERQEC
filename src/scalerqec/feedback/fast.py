@@ -372,6 +372,7 @@ class Counting:
         self.paths: dict[bytes, tuple[int, int]] = {}  # the shots and detectors of each path
         self.seconds = 0.0  # for making decoders
         self.inside: Judges | None = None  # the decoders, if the program asks them itself
+        self.quiet: Counter[str] = Counter()  # how the IDEAL shots end, in which no fault happens
         asks = False
         try:
             self.right, self.decodes = self._ideal(self.reading)
@@ -394,7 +395,10 @@ class Counting:
         decoder.
         """
         sampler = Sampler(reading, ideal=True)
-        ends = (end for run in sampler.batches(0, 0, IDEAL) for end in run.outcomes)
+        ends = [end for run in sampler.batches(0, 0, IDEAL) for end in run.outcomes]
+        self.quiet = Counter()
+        for how, *_, number in ends:
+            self.quiet[how.partition(" at ")[0]] += number
         right = right_values(
             values(there, ones) for how, _, there, ones, _ in ends if how == "return"
         )

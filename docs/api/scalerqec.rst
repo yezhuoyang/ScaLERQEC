@@ -63,6 +63,14 @@ scalerqec.comparison
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims
+----------------
+
+.. automodule:: scalerqec.claims
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.confidence
 --------------------
 

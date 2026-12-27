@@ -21,6 +21,7 @@ ROOT = Path(__file__).parent.parent
 DOCUMENTS = [
     "README.md",
     "docs/automatic.md",
+    "docs/claims.md",
     "docs/rare_events.md",
     "docs/scurve.md",
     "docs/noise_models.md",

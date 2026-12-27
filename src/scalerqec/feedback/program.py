@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import ast
 import functools
+import inspect
 import sys
+import textwrap
 import types
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from itertools import islice
@@ -542,8 +544,19 @@ class Dynamic:
         functools.update_wrapper(self, function)
         self.__name__ = name or getattr(function, "__name__", "program")
         self.function, self.most, self.then, self.wait = function, most, then, wait
+        self.text = ""  # if it was one
         self._places = Places(lambda how: Stop(how, limit=True))
         self._placed = placed(function, self._places, inner) or function
+
+    @property
+    def source(self) -> str:
+        """The text of the function, or the text that `dynamic` has read."""
+        if self.text:
+            return self.text
+        try:
+            return textwrap.dedent(inspect.getsource(self.function)).rstrip()
+        except (OSError, TypeError):  # Python cannot find it
+            return repr(self)
 
     def settings(self, most: int, then: str, wait: int) -> tuple[int, str, int]:
         """The own ones, and those of the caller for the others."""

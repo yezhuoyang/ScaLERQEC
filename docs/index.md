@@ -77,6 +77,7 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | You have | Call |
 |---|---|
 | a circuit | {func}`~scalerqec.auto.logical_error_rate` |
+| a claim about its logical error rate | {class}`~scalerqec.claims.Test`, which confirms or refutes it |
 | a circuit that fails too often | {func}`~scalerqec.diagnosis.diagnose` |
 | two designs | {func}`~scalerqec.comparison.compare` |
 | a family of codes | {func}`~scalerqec.curves.sweep`, {func}`~scalerqec.thresholds.threshold` |
@@ -100,6 +101,7 @@ reproductions
 :caption: Logical error rates
 
 automatic
+claims
 scale
 rare_events
 scurve
