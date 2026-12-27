@@ -10,6 +10,8 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
+import pymatching
 import pytest
 
 from scalerqec import codes
@@ -123,6 +125,11 @@ def z_first(checks, last):
     return name
 
 
+def blocks(size, order):
+    """Groups of `size` detectors stand in another order."""
+    return lambda d: order[d // size] * size + d % size
+
+
 CASES = [
     ("2105.13082", 0, dict(L=4, p=0.1), "perfect_syndromes", lambda c: only_z(32)),
     ("2105.13082", 0, dict(L=5, p=0.1), "perfect_syndromes", lambda c: only_z(50)),
@@ -145,6 +152,8 @@ CASES = [
             ("[[144,12,12]]", 144),
         )
     ),
+    ("2403.03272", 0, dict(d=3, p=0.06), "bell_pair", lambda c: blocks(4, [2, 0, 3, 1])),
+    ("2403.03272", 0, dict(d=5, p=0.06), "bell_pair", lambda c: blocks(12, [2, 0, 3, 1])),
 ]
 
 
@@ -169,7 +178,8 @@ def test_how_every_paper_is_written():
         for number, item in enumerate(study.items)
     }
     assert {*found.values()} == {*WRITTEN}
-    assert {of for of, how in found.items() if how == "program"} == {case[:2] for case in CASES}
+    compared = {case[:2] for case in CASES} | {("2403.03272", 1)}
+    assert {of for of, how in found.items() if how == "program"} == compared
 
 
 @pytest.mark.parametrize("patches, yokes", [(1, 0), (3, 1), (3, 2)])
@@ -184,3 +194,17 @@ def test_yoked_patches(patches, yokes):
         return d if number == patches * (rounds + 1) else number * checks + checks - 1 - check
 
     same_errors(table(old), table(new, name), old.num_observables)
+
+
+def test_products_of_the_checks_of_two_blocks_2403_03272():
+    """The old circuit had these products as detectors. Now they are the task of the decoder, and it gives the same answers."""
+    d, q = 5, 12
+    item = script("2403.03272").study.items[1]
+    new = item.circuit(dict(d=d, p=0.06))
+    shots, truth = new.compile_detector_sampler(seed=1).sample(2000, separate_observables=True)
+    x_a, z_a, x_b, z_b = (shots[:, i : i + q] for i in range(0, 4 * q, q))
+    old = script("2403.03272", old=True).bell_pair_together(d, 0.06)
+    matching = pymatching.Matching(old.detector_error_model(decompose_errors=True))
+    theirs = matching.decode_batch(np.hstack([z_a, z_a ^ z_b, x_a ^ x_b, x_b]))
+    ours = item.decoder(new.detector_error_model()).decode_batch(shots)
+    assert (ours == theirs[:, ::-1]).all() and 0 < (ours != truth).any(axis=1).mean() < 0.2

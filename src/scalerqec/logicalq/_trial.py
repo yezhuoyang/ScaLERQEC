@@ -203,7 +203,8 @@ class Trial(Shown):
         Args:
             noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after it are
                 perfect. Its rule ``at round`` is for the qubits that go into the program, once in every
-                round, in the time step in which the first other qubit is prepared.
+                round: in the time step in which the first other qubit is prepared, or before the first step if there
+                is no other qubit.
 
         Raises:
             Unproved: If the specification of the program or of the noise is not proved. With ``unproved=True``, only if a
@@ -293,6 +294,12 @@ def trial(
 
     ends_ = [(c, p, measured_in(p)) for c, p in zip(after, used[len(flows) :])]
     alone = Writer()
+    data = sorted(q for v in made.inputs.values() if isinstance(v, Qubits) for q in v)
+    if marks := "round" in getattr(noise, "marks", ()):
+        done = commands(made.timed)
+        if marks := all(c.qubit in data for c in done if isinstance(c, (Prepare, Plus))):
+            # There are no ancillas that say when a round begins: it begins with the program.
+            alone.circuit.append("I_ERROR", data, tag="round")
     own = alone.run(commands(made.timed))
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
     for _ in range(repeat):
@@ -331,10 +338,6 @@ def trial(
         end = b.word if repeat % 2 else a  # b is a or −a if there is more than one round
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
     if noise is not None:
-        data = (
-            {"data": sorted(q for v in made.inputs.values() if isinstance(v, Qubits) for q in v)}
-            if "round" in getattr(noise, "marks", ())
-            else {}
-        )
-        body = noise.apply(body, **data)
+        ancillas = "round" in getattr(noise, "marks", ()) and not marks
+        body = noise.apply(body, data=data) if ancillas else noise.apply(body)
     return head.circuit + body + tail.circuit

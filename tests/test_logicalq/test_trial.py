@@ -174,6 +174,11 @@ def test_noise_once_in_a_round():
     assert places == [list(range(18))] * 4
     perfect = trial(ToricRound(3), repeat=4).flattened()
     assert circuit.without_noise() == perfect and circuit.num_ticks == perfect.num_ticks
+    # without ancillas a round begins with the program
+    gates = program("def A (a b : 𝒬) : (a b : 𝒬) ⊨ X(a) ↦ X(a), Z(b) ↦ Z(b) ≔ CX(a, b) ; CX(a, b)")
+    noisy = trial(gates, once(p=0.01).compile(unproved=True), repeat=2).flattened()
+    names = [op.name for op in noisy if op.name in ("DEPOLARIZE1", "CX", "TICK")]
+    assert names == ["DEPOLARIZE1", "CX", "TICK"] * 2
 
 
 def test_some_observables():
