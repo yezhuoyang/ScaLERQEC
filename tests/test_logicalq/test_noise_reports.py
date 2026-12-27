@@ -289,7 +289,7 @@ def test_the_program_says_what_is_reported():
     assert '.erase (.mul (.name "R") (.name "p")) [([.Z, .Z], ' in made.proof.lean
     assert "[[0, 1], [2, 3]] [0, 1]" in made.proof.lean
     assert "Every report has a detector of its own. That is proved." in str(made.review)
-    assert "an erasure, which has a report" in made.outcomes.proof.gap
+    assert made.outcomes.proof.gap == "a detector or an observable is random without noise"
 
 
 @pytest.mark.parametrize(

@@ -22,7 +22,7 @@
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
-  `model.on(circuit).outcomes` is the exact law of the detectors and observables, as a table with a proof that starts from Born's rule.
+  `model.on(circuit).outcomes` is the exact law of the reports, detectors and observables, as a table with a proof that starts from Born's rule.
   `erase(p)` and `{erased : p, others : q}` are errors that report themselves. Each report is one more result, with a detector that has the tag `herald`, and all other detectors look at the same results as before. The promise
   `unreported ≤ e` bounds the errors that nobody sees.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)

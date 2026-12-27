@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 
+import numpy as np
 import pytest
 import stim
 
@@ -11,6 +13,7 @@ from scalerqec.language import check_all
 from scalerqec.language.expressions import Number
 from scalerqec.logicalq import noise
 from scalerqec.logicalq._lean import RULES
+from scalerqec.logicalq._noise_on import NoisyCircuit
 from scalerqec.logicalq._noise_outcomes import Fault, Outcomes, Share
 from scalerqec.logicalq._noise_rules import number
 
@@ -129,6 +132,62 @@ def test_the_table_is_that_of_stim(name, circuit):
     same_law(outcomes, dem, values, near)
 
 
+def for_stim(made: NoisyCircuit) -> list[int]:
+    """For each output of the table: the number of the detector in the circuit for Stim. Observables are behind them."""
+    tags = [op.tag for op in made.circuit.flattened() if op.name == "DETECTOR"]
+    loud = [i for i, tag in enumerate(tags) if "herald" in tag.split()]
+    others = [i for i, tag in enumerate(tags) if "herald" not in tag.split()]
+    assert (len(loud), len(others)) == (made.reports, made.without.num_detectors)
+    observables = range(len(tags), len(tags) + made.without.num_observables)
+    return [*loud, *others, *observables]
+
+
+@pytest.mark.parametrize("circuit", [surface(3, 3), stim.Circuit(EVERY_LINE)])
+def test_reports_are_outputs_too(circuit):
+    """Stim samples the circuit with its reports. All means of ``(-1)^(some outputs)`` agree with the table."""
+    values = {"p": 0.1, "R": 0.6}
+    made = noise(NOISES["Lossy"])(**values).on(circuit)
+    outcomes, places = made.outcomes, for_stim(made)
+    assert made.reports > 10 and not outcomes.why
+    shots = 400_000
+    seen = made.circuit.compile_detector_sampler(seed=5).sample(shots, append_observables=True)
+    signs = 1 - 2 * seen[:, places].astype(np.int8)
+    rows = [[(v, float(number(s.of, values)) / s.parts) for v, s in r.sets] for r in outcomes.rows]
+    pick = random.Random(7)
+    size, reports = len(places), made.reports
+    together = 0
+    for _ in range(300):  # few reports and one or two rows: a mean of many outputs is always 0
+        row, other = pick.choice(rows), pick.choice(rows)
+        some = pick.choice(row)[0] ^ pick.choice([0, pick.choice(other)[0]])
+        some |= 1 << pick.randrange(size)
+        ours = 1.0
+        for r in rows:
+            ours *= 1 - 2 * sum(p for v, p in r if (v & some).bit_count() % 2)
+        on = [i for i in range(size) if some >> i & 1]
+        assert signs[:, on].prod(axis=1).mean() == pytest.approx(ours, abs=5 / shots**0.5)
+        together += abs(ours) > 0.05 and 0 < sum(i < reports for i in on) < len(on)
+    assert together > 50  # reports and detectors, and not only numbers near 0
+
+
+def test_the_table_of_an_erasure():
+    """By hand: with a report, the qubit is I, X, Y or Z with p/4 each. X and Y flip the result."""
+    lossy = noise(
+        "noise L (p q : ℝ) ⊨ each ≤ p + q ≔ gate₁ ↦ {erased : p, Y : q} after ; reset, measure ↦ nothing"
+    )
+    circuit = "R 0\nTICK\nH 0\nTICK\nH 0\nTICK\nM 0\nDETECTOR rec[-1]"
+    outcomes = lossy.on(stim.Circuit(circuit)).outcomes
+    assert str(outcomes.spec).startswith(
+        "2 reports and 1 detector of a circuit on 1 qubit ⊨ law = 2 rows of L"
+    )
+    assert (
+        str(outcomes.table).splitlines()
+        == [
+            "HERALDED_ERASE 0   p/4 each: R0 (×2), R0 D0 (×2); q each: D0",  # H turns Y and Z into errors that flip
+            "HERALDED_ERASE 0   p/4 each: R1 (×2), R1 D0 (×2); q each: D0",
+        ]
+    )
+
+
 def test_a_table_is_printed():
     made = noise(NOISES["SI1000"]).on(
         stim.Circuit("R 0\nTICK\nH 0\nH 0\nTICK\nM 0\nDETECTOR rec[-1]")
@@ -184,6 +243,24 @@ def wrong_rows() -> dict[str, list[Fault]]:
     }
 
 
+def wrong_reports() -> dict[str, list[Fault]]:
+    """Changes of the reports in a table that make it wrong."""
+    rows = noise(NOISES["Lossy"]).on(stim.Circuit(EVERY_LINE)).outcomes.rows
+
+    def moved(row: Fault, by: Callable[[int], int]) -> Fault:
+        return row._replace(sets=tuple((by(v), p) for v, p in row.sets))
+
+    return {
+        "no report": [moved(rows[0], lambda v: v & ~1), *rows[1:]],
+        "always a report": [moved(rows[0], lambda v: v | 1), *rows[1:]],
+        "two reports, the wrong way round": [
+            moved(rows[0], lambda v: v ^ 3 * (v & 1)),
+            moved(rows[1], lambda v: v ^ 3 * (v >> 1 & 1)),
+            *rows[2:],
+        ],
+    }
+
+
 @pytest.mark.skipif(RULES.find() is None, reason="Lean is not here")
 def test_lean_proves_the_law_and_refuses_wrong_tables(monkeypatch, tmp_path):
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
@@ -192,8 +269,18 @@ def test_lean_proves_the_law_and_refuses_wrong_tables(monkeypatch, tmp_path):
         every,
         noise(NOISES["EM3"]).on(stim.Circuit(PAIRS)).outcomes,
         noise(NOISES["SI1000"]).on(surface(3, 3)).outcomes,
+        noise(NOISES["Lossy"]).on(surface(3, 2)).outcomes,
+        noise(NOISES["Lossy"]).on(stim.Circuit(EVERY_LINE)).outcomes,
     ]
     wrong = {}
+    for why, rows in wrong_reports().items():
+        outcomes = noise(NOISES["Lossy"]).on(stim.Circuit(EVERY_LINE)).outcomes
+        outcomes.rows[:] = rows
+        wrong[why] = str(outcomes.proof.lean)
+    k = good[-1].of.reports
+    wrong["another number of reports"] = str(good[-1].proof.lean).replace(
+        f"(k := {k})", f"(k := {k + 1})"
+    )
     for why, rows in wrong_rows().items():
         outcomes = noise(EVERY_CHANNEL).on(stim.Circuit(EVERY_LINE)).outcomes
         outcomes.rows[:] = rows
