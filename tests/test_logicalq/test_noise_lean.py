@@ -113,6 +113,36 @@ def test_wrong_equations(folder):
     assert check(texts, folder) == {*wrong, *spoilt, "the other order"}
 
 
+OTHER_WORDS = {
+    "one letter": """(m : 𝒬 → ℝ) ⊨ m ≤ 1/20, measure(b) = m(b) ≔ measure(a) ↦ wrong(m(a))""",
+    "letters in another order": """(g : 𝒬 × 𝒬 → ℝ) ⊨ g ≤ 1/50, gate₂(b, a) = g(b, a) ≔
+        gate₂(a, b) ↦ depolarize₂(g(a, b)) after""",
+    "two channels": """(h : 𝒬 → ℝ) ⊨ h ≤ 1/50, gate₂(c, d) = 1 − (1 − h(d))·(1 − h(c)) ≔
+        gate₂(a, b) ↦ {Z(a) : h(a)} after, {Z(b) : h(b)} after""",
+    "all other joint": """(h : 𝒬 → ℝ) ⊨ h ≤ 1/50, joint(x, y, z) = h(y), joint = 0 ≔
+        joint(a, b, c) ↦ wrong(h(b)) ; joint ↦ nothing""",
+    "six qubits": """(h : 𝒬 → ℝ) ⊨ h ≤ 1/50, joint(q, r, s, t, u, v) = h(v) ≔
+        joint(a, b, c, d, e, f) ↦ wrong(h(f))""",
+    "a condition": """(S : Set (𝒬 × 𝒬)) (g : 𝒬 × 𝒬 → ℝ) ⊨ g ≤ 1/50, gate₂(c, d) = g(c, d) ≔
+        gate₂(a, b) if (a, b) ∈ S ↦ {Z(a) : g(a, b)} after ; gate₂(x, y) ↦ depolarize₂(g(x, y)) after""",
+    "another sum": "(p q : ℝ) ⊨ p ≤ 1/2, q ≤ 1/2, measure = p + q − p·q ≔ measure ↦ flip(p) before, wrong(q)",
+    "relaxation": """(t T1 T2 : ℝ) ⊨ t ≤ T1/10, t ≤ T2/10, T2 ≤ 2·T1, idle = 1 − exp(−t/T1)/2 − exp(−t/T2)/2 ≔
+        let x ≔ (1 − exp(−t/T1))/4 ; idle ↦ {X : x, Y : x, Z : (1 − exp(−t/T2))/2}""",
+}
+"""Equations with other letters for the qubits than the rule, or in another form."""
+
+
+def test_equations_in_other_words(folder):
+    """The name of a qubit does not matter, but its place does."""
+    models = {name: noise(f"noise Ours {text}") for name, text in OTHER_WORDS.items()}
+    two, six = (str(models[k].definition) for k in ("letters in another order", "six qubits"))
+    models["the other qubit first"] = changed(two, "= g(b, a)", "= g(a, b)")
+    models["the qubit before"] = changed(six, "= h(v)", "= h(u)")
+    assert not [name for name, model in models.items() if model.proof.gap]
+    texts = {name: str(model.proof.lean) for name, model in models.items()}
+    assert check(texts, folder) == {"the other qubit first", "the qubit before"}
+
+
 def spoil(made, rng):
     """The same circuit with one mistake in its noise."""
     parts = [Part(p.times, [*p.lines]) for p in made.parts]
