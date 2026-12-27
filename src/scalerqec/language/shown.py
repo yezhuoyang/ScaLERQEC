@@ -102,7 +102,8 @@ def page(inside: str) -> str:
         f"{','.join(f'{d} .lq' for d in DARK)}{{{colors(1)}}}"
         ".lq pre,.lq td,.lq th{font-family:var(--jp-code-font-family,ui-monospace,Consolas,Menlo,monospace);"
         "font-size:13px;line-height:1.5;color:inherit;background:none;border:0;margin:0;text-align:left;"
-        "white-space:pre}.lq .keyword,.lq .bad{font-weight:600}"
+        "white-space:pre}.lq table{border-collapse:collapse;margin:0}.lq td{padding:0 2ch 0 0}"
+        ".lq .keyword,.lq .bad{font-weight:600}"
         f"{rules}</style><div class='lq'>{inside}</div>"
     )
 

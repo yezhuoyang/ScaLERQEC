@@ -8,6 +8,8 @@ import LogicalQ.Text
 | `Kernel` | six commands, one rule for each, and what a specification means; a checker that tries all results |
 | `Circuit` | the same commands as data, results as sums, and what a line `{ assertion } command` says. **To be read** |
 | `Derivation` | a checker for such lines, for all results at once; it is proved from the rules of `Kernel` |
+| `Rules` | the names of the rules in a printed proof |
+| `Hoare` | what each rule means: a theorem about `{ A } c { B }` |
 | `Gates` | the names of the gates. **To be read** |
 | `Spec` | what a specification means, part by part as it is written. **To be read** |
 | `Text` | the text of a circuit in the language of Stim, and of a specification. Lean compares both with what people get. **To be read** |

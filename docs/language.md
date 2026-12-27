@@ -25,7 +25,7 @@ Teleport (a : 𝒬) : (b : 𝒬)
 ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
 ```
 
-The last line is the status. ○ says that Lean has accepted the proof of exactly this text, and that your computer has only the record. If [Lean is on your computer](#with-and-without-lean), it checks the proof there, and you see ✓.
+The last line is the status. ○ says that Lean has accepted the proof of exactly this text, and that your computer has only the record of it. Here Python has checked every line again. If [Lean is on your computer](#with-and-without-lean), it checks the proof there, and you see ✓.
 
 Every sign can also be typed with a normal keyboard: `|->` for ↦, `|=` for ⊨, `:=` for ≔, `<-` for ←, `Qubit` for 𝒬. The [list](#the-syntax) is below.
 
@@ -108,45 +108,66 @@ After every change the proof is made again when it is needed. A mistake names th
 
 ## See the proof
 
-The proof is a list of lines: what holds before every step. It is written from the end to the beginning.
+The proof is a list of lines `{ A } command { B }`: what is known before the command and what is known after it. The last word of a line is the rule that allows it.
 
 ```python
 print(teleport.proof)
 ```
 
 ```text
-Teleport   ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+Teleport   ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
   X(a) ↦ X(b)
-  ────────────────────────────────────────
-  { X(a) }
-      b ← |0⟩
-  { X(a) }
-      x ← M(X(a)·X(b))    X(a)·X(b) = (−1)^x
-  { (−1)^x·X(b) }
-      z ← M(Z(a))         commutes
-  { (−1)^x·X(b) }
-      Z(b)^x              anticommutes with Z(b)
-  { X(b) }
-      X(b)^z              commutes
-  { X(b) }
+  1  { X(a) }          b ← |0⟩            { X(a) }          by H-init
+  2  { X(a) }          x ← M(X(a)·X(b))   { (−1)^x·X(b) }   by H-meas, X(a)·X(b) = (−1)^x
+  3  { (−1)^x·X(b) }   z ← M(Z(a))        { (−1)^x·X(b) }   by H-meas, Z(a) commutes
+  4  { (−1)^x·X(b) }   Z(b)^x             { X(b) }          by H-pauli, Z(b) anticommutes
+  5  { X(b) }          X(b)^z             { X(b) }          by H-pauli, X(b) commutes
+  ∴  { X(a) } Teleport { X(b) }   by H-seq, lines 1 to 5
 
   Z(a) ↦ Z(b)
-  ────────────────────────────────────────
-  { Z(a) }
-      b ← |0⟩             b is new
-  { Z(a)·Z(b) }
-      x ← M(X(a)·X(b))    commutes
-  { Z(a)·Z(b) }
-      z ← M(Z(a))         Z(a) = (−1)^z
-  { (−1)^z·Z(b) }
-      Z(b)^x              commutes
-  { (−1)^z·Z(b) }
-      X(b)^z              anticommutes with X(b)
-  { Z(b) }
+  1  { Z(a) }          b ← |0⟩            { Z(a)·Z(b) }     by H-init
+  2  { Z(a)·Z(b) }     x ← M(X(a)·X(b))   { Z(a)·Z(b) }     by H-meas, X(a)·X(b) commutes
+  3  { Z(a)·Z(b) }     z ← M(Z(a))        { (−1)^z·Z(b) }   by H-meas, Z(a) = (−1)^z
+  4  { (−1)^z·Z(b) }   Z(b)^x             { (−1)^z·Z(b) }   by H-pauli, Z(b) commutes
+  5  { (−1)^z·Z(b) }   X(b)^z             { Z(b) }          by H-pauli, X(b) anticommutes
+  ∴  { Z(a) } Teleport { Z(b) }   by H-seq, lines 1 to 5
 ```
 
-**What is printed is what Lean checks.** The lines `{ … }` are not a summary of a proof that is somewhere else. Lean gets exactly these lines, and checks each step. `teleport.proof.lean` is the text that Lean reads.
+`{ A } command { B }` means: in every course of events, measuring `B` after the command is the same as measuring `A` before it. So line 1 says that a new qubit changes nothing about X(a). Line 2 says that after the measurement (−1)^x·X(b) is what X(a) was before. The last line puts the others together. In a terminal and in a notebook the proof has colors, X is red and Z is blue. `teleport.proof.latex` is the same for a paper.
+
+`teleport.proof.rules` shows the rules that a proof uses. This is one of them:
+
+```python
+from scalerqec.language import hoare
+
+print(hoare.TABLE["H-meas"])
+```
+
+```text
+P·A = A·P
+─────────────────────────────────────────────────────── H-meas
+{ A } m ← M(P) { A }      { A } m ← M(P) { (−1)^m·P·A }
+
+What commutes with P stays. Afterwards P is (−1)^m, so it can be added with this sign.
+```
+
+| Rule | Used for |
+|---|---|
+| H-init | a new qubit, `q ← \|0⟩` |
+| H-meas | a measurement, `m ← M(P)` |
+| H-gate | gates, such as `H(a)` |
+| H-pauli | a correction, `P^m` |
+| H-if | a decision, with one proof for each branch |
+| H-abort, H-skip | a discarded shot, and a command that does nothing |
+| H-seq | several commands after each other |
+| H-weaken | the checks of the blocks that go in are 1 |
+| H-cases, H-never | one proof for each value of some results, and results that never happen |
+| H-rec | a program that calls itself |
+
+Decoders have rules of the same family. Each rule for programs is a theorem in [`Hoare.lean`](../verified/prob/LogicalQ/Hoare.lean).
+
+**What is printed is what Lean checks.** `teleport.proof.lean` is the text that Lean reads, and it has the same lines with the same rules. The printed proof is made from this text, and not from what the search for the proof has found. Before it is printed, Python reads the text for Lean, checks every line again with a second checker, and compares it with the program and with the specification. So a computer without Lean has checked the lines, too.
 
 A wrong program has no proof. The message names the step that cannot be right, and gives a counterexample: results for which the specification is not true. `RemoteCX` is a CX between two qubits that are far from each other. They share a Bell pair: `e` is near `a`, and `f` is near `b`.
 
@@ -430,6 +451,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the rules for the six commands of which every program is made, from what these commands do to a state;
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
+- the rules H-…, each as a theorem about `{ A } command { B }`;
 - every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 
 To be trusted, because it is only tested:
@@ -437,6 +459,7 @@ To be trusted, because it is only tested:
 - **Python reads the text.** It makes a tree of it, writes the ranges out, and puts the numbers in the place of their names. Lean prints specification, promises, operators, circuit and names again from this tree, and compares them with `.spec` and with the circuit that you get. So look at what `print` shows, and not only at what you have typed.
 - **A family for every size.** The library has a family in Lean, and its text in LogicalQ. For each size that is used, Lean compares the operators of the two. For all sizes at once, nobody compares them.
 - **What Lean prints.** The circuit that you get is the one in the proof: Lean writes it down, too, and compares every line, and also which qubits and bits have which name (`compile().inputs`, `.qubits` and `.bits`). How a line such as `x = MPP X0*Z1` is printed stands in [`Text.lean`](../verified/prob/LogicalQ/Text.lean), one page that people have to read. The tests run circuits with Stim on random states, and compare every line of the specification.
+- **The second checker, if you have no Lean.** It is a small part of Python that knows only products of Pauli operators and the rules, and it uses nothing of the search. The tests change signs, letters, names and lines of proofs one by one: whatever Lean refuses, it refuses, too. ○ stands for a record and this checker, and only ✓ for Lean on your computer.
 - "EVERY SHOT IS DISCARDED" and the hints of `review` come from Python.
 - A proof is about circuits without noise. The distance is about errors between two perfect rounds of checks, not about faults inside of a circuit. For these, see [`logical_error_rate`](automatic.md).
 

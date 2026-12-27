@@ -15,6 +15,7 @@ RULES = Library(
             "Circuit",
             "Derivation",
             "Gates",
+            "Rules",
             "Spec",
             "Term",
             "Text",

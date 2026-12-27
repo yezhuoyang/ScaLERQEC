@@ -10,6 +10,7 @@ import pytest
 
 from scalerqec.language import lean
 from scalerqec.language.expressions import Unary
+from scalerqec.language.forms import Unread
 from scalerqec.logicalq import (
     XZZX,
     Code,
@@ -17,9 +18,11 @@ from scalerqec.logicalq import (
     Iceberg,
     Surface,
     _algebra,
+    _check,
     _code,
     _distance,
     _proof,
+    _proof_text,
     _statement,
     code,
     program,
@@ -29,7 +32,8 @@ from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq._syntax import parse
 
 from . import test_algebra, test_codes
-from .examples import FAULT, RIGHT, TELEPORT, TRY
+from .changes import changes, harmless
+from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
 
 LEAN = RULES.find()
@@ -44,11 +48,23 @@ def folder(monkeypatch, tmp_path):
 
 def check(texts, folder, most=30):
     """The names of the texts that Lean refuses. Many go through one run, because it takes long to start. But
-    Lean stops after 100 errors."""
+    Lean stops after 100 errors. What Lean refuses, the second checker in Python refuses, too."""
     names, wrong = list(texts), set()
     for i in range(0, len(names), most):
         wrong |= checked({name: texts[name] for name in names[i : i + most]}, folder)
+    assert {name for name in wrong if "def program" in texts[name]} <= refused(texts)
     return wrong
+
+
+def refused(texts):
+    """The names of the proofs of programs that the second checker refuses."""
+    found = set()
+    for name, text in texts.items():
+        try:
+            _check.check(_proof_text.read(text))
+        except (Unread, _check.Refused):
+            found.add(name)
+    return found
 
 
 def checked(texts, folder):
@@ -229,7 +245,7 @@ def restated(q, *flows):
     """The proof of a program, with another specification in the place of its own."""
     p = q.proof
     found, checks = ([d for (d,) in each] for each in (p.derivations, p.checks))
-    return _proof.lean(q.cases[0], flows, found, checks, q.name, p.certain)
+    return _proof.lean(q.cases[0], flows, found, checks, q.name)
 
 
 def proof_text(q):
@@ -330,6 +346,24 @@ def test_lean_refuses_another_specification(folder):
     assert check(spoilt, folder) == set(spoilt)
 
 
+def test_the_second_checker_is_as_strict_as_lean(folder):
+    """Small changes of proofs. `check` looks at both."""
+    rng, texts = random.Random(9), {}
+    some = ("teleport", "a flag", "branches", "sign that is no sum", "recursion")
+    every = {name: RIGHT[name] for name in some}
+    every |= {"cases": TWO, "a measured check": test_codes.RIGHT["a measured check"]}
+    for name, text in every.items():
+        q = program(text)
+        n, right = len(q.cases[0].qubits), _proof_text.read(proof_text(q))
+        form = _proof_text.every(n) if q.missing else _proof_text.file(n)
+        for where, bad in rng.sample([x for x in changes(right) if not harmless(x[0])], 20):
+            try:
+                texts[f"{name}{where} {len(texts)}"] = form.write(bad)
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass  # there is no such text
+    assert len(check(texts, folder)) > 40
+
+
 def test_lean_refuses_another_circuit(folder):
     """The proof is right, but people would get a circuit that is not the proved one."""
     rng, spoilt = random.Random(5), {}
@@ -366,10 +400,24 @@ def test_lean_refuses_another_circuit(folder):
     assert check(spoilt, folder) == set(spoilt)
 
 
-def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):
-    """Random programs. For each one also a line that is a bit different."""
-    rng, texts, spoilt, uses = np.random.default_rng(3), {}, {}, 0
-    for number in range(600):
+def spoil(tree, rng):
+    """The same proof, but one of its cases is not right: the other sign in a line, or something else never happens."""
+    if isinstance(tree, _proof.Split):
+        side = "yes" if rng.integers(2) else "no"
+        return dataclasses.replace(tree, **{side: spoil(getattr(tree, side), rng)})
+    if isinstance(tree, _proof.Never):
+        return dataclasses.replace(tree, of=tree.of ^ 1)
+    some = [k for k, s in enumerate(tree.steps) if isinstance(s.before, Is)]
+    k = some[int(rng.integers(len(some)))]
+    s = tree.steps[k]
+    bad = dataclasses.replace(s, before=Is(-s.before.word, s.before.sign))
+    return dataclasses.replace(tree, steps=(*tree.steps[:k], bad, *tree.steps[k + 1 :]))
+
+
+def random_proofs(rng, count):
+    """Proofs of random programs, and others in which one line is a bit different. `uses`: how many have cases."""
+    texts, spoilt, uses = {}, {}, 0
+    for number in range(count):
         if number % 6 == 0:  # six wishes for each program
             made = program(Random(rng).program(int(rng.integers(3, 12)))[0]).cases[0]
         after = Is(Word(int(rng.integers(2)), int(rng.integers(8)), int(rng.integers(8))))
@@ -383,15 +431,15 @@ def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):
         assert not found.wrong
         name = f"program {number}"
         line = flow(f"{made.words(first.word)} ↦ {made.words(after.word)}")
-        # and once more with what is certain
-        some, derived = _proof.facts(made), [found]
-        if some:
+        # and once more with cases, also if they are not needed
+        derived = [found]
+        if tree := _proof._Cases(made, first.word, after).split(()):
             uses += 1
-            rows = (*made.rows, *_proof._guard(made, some))
-            again = _proof._derive(made, rows, first.word, after, 1)
-            assert not again.wrong
-            derived.append(dataclasses.replace(again, certain=True))
-        texts[name] = _proof.lean(made, [line] * len(derived), derived, [], name, some)
+            derived.append(tree)
+            spoilt[f"{name}, a case is wrong"] = _proof.lean(
+                made, [line], [spoil(tree, rng)], [], name
+            )
+        texts[name] = _proof.lean(made, [line] * len(derived), derived, [], name)
         wrong = flow(f"{made.words(first.word)} ↦ {made.words(-after.word)}")
         spoilt[f"{name}, the other sign"] = _proof.lean(made, [wrong], [found], [], name)
         k = int(rng.integers(len(steps)))
@@ -402,6 +450,11 @@ def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):
             spoilt[f"{name}, spoilt"] = _proof.lean(
                 made, [line], [dataclasses.replace(found, steps=lines)], [], name
             )
+    return texts, spoilt, uses
+
+
+def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):
+    texts, spoilt, uses = random_proofs(np.random.default_rng(3), 600)
     assert len(texts) > 20 and len(spoilt) > 15 and uses > 5, (len(texts), len(spoilt), uses)
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
@@ -419,14 +472,17 @@ def test_results_that_are_certain(folder):
         "two codes joined": join(3),
     }.items():
         texts[name] = proof_text(q)
-    assert sum("On.certain" in text for text in texts.values()) == 4
+    assert sum("H_never" in text for text in texts.values()) == 4
 
     def lie(name, q, *claims):
         """The proof of a wrong specification, if these sums had these values."""
         assert q.proof.wrong
         made, q.proof = q.cases[0], type(q.proof)(q)
-        why = [_proof._derive(made, made.rows, Word(2 * v), Is(Word(), s), 1) for s, v in claims]
-        q.proof.facts = [_proof.Fact(s, v, w) for (s, v), w in zip(claims, why)]
+        why = [_proof._derive(made, Word(2 * v), Is(Word(), s), 1) for s, v in claims]
+        some = [_proof.Never(s, v, w) for (s, v), w in zip(claims, why)]
+        q.proof.derivations = tuple((_proof._Cases(made, *f).found(some),) for f in q.flows)
+        checks = ((Word(), Is(p)) for _, p in made.wanted)
+        q.proof.checks = tuple((_proof._Cases(made, *f).found(some),) for f in checks)
         assert not q.proof.wrong and q.proof.certain
         spoilt[name] = proof_text(q)
 
@@ -440,8 +496,8 @@ def test_results_that_are_certain(folder):
     first = dataclasses.replace(first, before=Unary("−", first.before))
     proof_text(q)
     spoilt["another sign"] = restated(q, first, *others)
-    row = re.search(r"certain : List \(ℕ × Bool\) := \[(\(\w+, \w+\)), ", text)[1]
-    spoilt["one fact less"] = text.replace(f"[{row}, ", "[")
+    assert "H_never certain2" in text
+    spoilt["another sum is certain"] = text.replace("H_never certain2", "H_never certain1")
     assert check({**texts, **spoilt}, folder) == set(spoilt)
 
 
