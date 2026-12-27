@@ -87,7 +87,8 @@ says how often this happened, and the answer has a warning if it is more than a 
 **Decisions take no time**, unless you write `@dynamic(wait=2)`: then all qubits wait for two time steps at every decision, with the idle
 noise of the noise model. With a noise model every `c(...)` ends a time step, as if a `TICK` stood behind it.
 
-**Noise** is in the texts, or comes from `noise=`, as for every circuit. Operations with the tag `[ideal]` have none.
+**Noise** is in the texts, or comes from `noise=`, as for every circuit. Operations with the tag `[ideal]` have none. If a noise model reports its
+erasures, the decoder sees the reports, and `c(...)` returns only the results of your text.
 
 ## Who corrects the errors?
 

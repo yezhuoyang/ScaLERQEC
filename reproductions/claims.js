@@ -99,7 +99,9 @@ VIEWS.claims = (DATA, root) => {
       if (!list.length) return null;
       let part = [], first = true;
       list.forEach((r, i) => { part.push(r); const last = i === list.length - 1; if (state.open.has(r.i) || last) { out.push(forest(kind, part, first, last)); part = []; first = false; } if (state.open.has(r.i)) out.push(inside(r)); });
-      return h("div", { class: "card" }, h("h3", { style: "padding-right:52px;font-weight:500" }, kind.what, h("span", { class: "soft", style: "font-weight:400", text: sources.length < 3 ? `   ${sources.join("; ")}`.replaceAll(" %", "\u00a0%") : "" })), DATA.dates[kind.what] ? h("p", { class: "soft", style: "margin:-6px 0 10px", text: `${DATA.dates[kind.what]}.` }) : null, drawn(kind), out);
+      return h("div", { class: "card" }, h("h3", { style: "padding-right:52px;font-weight:500" }, kind.what, h("span", { class: "soft", style: "font-weight:400", text: sources.length < 3 ? `   ${sources.join("; ")}`.replaceAll(" %", "\u00a0%") : "" })), DATA.dates[kind.what] ? h("p", { class: "soft", style: "margin:-6px 0 10px", text: `${DATA.dates[kind.what]}.` }) : null,
+        kind.rows.some((r) => r.group.written === "program") ? h("div", { class: "chips", style: "margin:-4px 0 10px" }, h("span", { class: "chip", title: DATA.written.program, text: "written with a specification" })) : null,
+        DATA.assumed[kind.what] ? h("p", { class: "soft", style: "margin:-4px 0 10px;max-width:110ch", text: `The errors in the paper: ${DATA.assumed[kind.what]}` }) : null, drawn(kind), out);
     });
     return [h("h2", { text: "Every number" }), h("p", { class: "lead", text: `${DATA.about} A row opens to its program, its decoder and how it was measured.`.trim() }),
       h("div", { class: "bar" }, Object.keys(options).length > 2 ? choice("Which numbers", options, state.word, (x) => { state.word = x; draw("numbers"); }) : null, h("button", { class: "plain", text: "Close all rows", disabled: !state.open.size, onclick: () => { state.open.clear(); draw("numbers"); } })),
@@ -118,7 +120,7 @@ VIEWS.claims = (DATA, root) => {
   const words = () => h("div", {}, DATA.told.map((text) => h("p", { style: `margin-bottom:10px;max-width:110ch${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}` }, text.replace(/^- /, "• ").split("`").map((part, i) => (i % 2 ? h("span", { class: "quote", text: part }) : part)))));
   const told = () => (DATA.told.length || DATA.picture ? [h("h2", { text: "The circuits, the noise and the decoder" }), h("div", { class: "card" }, h("div", { class: DATA.told.length && DATA.picture ? "row where" : null }, DATA.told.length ? words() : null, DATA.picture ? picture(DATA.picture) : null))] : null);
 
-  const measured = () => [h("h2", { text: "How it was measured" }), h("div", { class: "card" }, [DATA.errors, ...Object.entries(DATA.sources).map(([name, text]) => `${name}: ${text}`), ...DATA.notes].map((text) => h("p", { style: "margin-bottom:10px", text })),
+  const measured = () => [h("h2", { text: "How it was measured" }), h("div", { class: "card" }, [...DATA.errors, ...Object.entries(DATA.sources).map(([name, text]) => `${name}: ${text}`), ...DATA.notes].map((text) => h("p", { style: `margin-bottom:10px${text.startsWith("- ") ? ";padding-left:22px;text-indent:-10px" : ""}`, text: text.replace(/^- /, "• ") })),
     table("All numbers", ["Program", "Which", "Number", "In the paper", "Source", "ScaLERQEC", "Word", "Shots", "Seed", "Time"], rows.map((r) => [r.group.name, r.name, r.what, r.published.text, r.source, r.ours, r.says, ...["how", "seed", "when"].map((k) => r.cases.map((c) => (c.when && c[k] !== null && String(c[k])) || "–").join("; "))])))];
 
   document.title = `${DATA.paper}: ${DATA.wholes}`;

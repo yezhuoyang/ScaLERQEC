@@ -1,5 +1,5 @@
 {"paper": "2502.07150", "items": [
-  {"name": "Nine surface codes of distance 3", "source": "Figure 2; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, main_figure_2_rotated_surface_d3_memory.csv", "points": [
+  {"name": "Nine surface codes of distance 3", "source": "Figure 2; shots and failures from github.com/PhotonicInc/ComputingEfficientlyInQLDPCCodes, main_figure_2_rotated_surface_d3_memory.csv", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"p": 0.0001, "value": 2.2424589968705888e-05, "shots": 113312544, "failures": 847, "d": 3, "copies": 9},
    {"p": 0.0002, "value": 8.83880521015401e-05, "shots": 33092058, "failures": 975, "d": 3, "copies": 9},
    {"p": 0.0003, "value": 0.00022063185870435653, "shots": 10741349, "failures": 790, "d": 3, "copies": 9},

@@ -1,5 +1,5 @@
 {"paper": "2412.01391", "items": [
-  {"name": "Two S gates with rounds of checks before, between and after them", "source": "data_files/S_2_mid_full, S_2_mid_2.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "points": [
+  {"name": "Two S gates with rounds of checks before, between and after them", "source": "data_files/S_2_mid_full, S_2_mid_2.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"circuit": "far apart", "d": 3, "p": 0.001, "value": 0.01031, "shots": 100000, "failures": 1031},
    {"circuit": "far apart", "d": 5, "p": 0.001, "value": 0.001485455, "shots": 550000, "failures": 817},
    {"circuit": "far apart", "d": 7, "p": 0.001, "value": 0.0001850575, "shots": 4350000, "failures": 805},
@@ -16,7 +16,7 @@
    {"circuit": "close", "d": 11, "p": 0.001, "value": 1.73e-06, "shots": 200000000, "failures": 346},
    {"circuit": "close", "d": 13, "p": 0.001, "value": 1.746667e-07, "shots": 750000000, "failures": 131}
   ]},
-  {"name": "Two S gates near the start and the end", "source": "data_files/S_2_timebd_plain.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "points": [
+  {"name": "Two S gates near the start and the end", "source": "data_files/S_2_timebd_plain.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"circuit": "near the ends", "d": 3, "p": 0.001, "value": 0.0095, "shots": 100000, "failures": 950},
    {"circuit": "near the ends", "d": 5, "p": 0.001, "value": 0.001330769, "shots": 650000, "failures": 865},
    {"circuit": "near the ends", "d": 7, "p": 0.001, "value": 0.000189, "shots": 3000000, "failures": 567},
@@ -24,7 +24,7 @@
    {"circuit": "near the ends", "d": 11, "p": 0.001, "value": 6.091255e-06, "shots": 131500000, "failures": 801},
    {"circuit": "near the ends", "d": 13, "p": 0.001, "value": 1.575e-06, "shots": 200000000, "failures": 315}
   ]},
-  {"name": "The memory with as many rounds", "source": "data_files/X_memory.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "points": [
+  {"name": "The memory with as many rounds", "source": "data_files/X_memory.txt at github.com/Zihan-Chen-PhMA/Dynamical-S-gate-decoding, all lines of a point added", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"circuit": "memory", "d": 3, "p": 0.001, "value": 0.005533333, "shots": 150000, "failures": 830},
    {"circuit": "memory", "d": 5, "p": 0.001, "value": 0.0007752381, "shots": 1050000, "failures": 814},
    {"circuit": "memory", "d": 7, "p": 0.001, "value": 9.260116e-05, "shots": 8650000, "failures": 801},

@@ -66,7 +66,6 @@ def paper(tmp_path, monkeypatch):
         Study("1234.56789", "Coins", "A. Nobody", "Journal of Examples 1, 1 (2026)", items=[]),
         tests=[coins(coin), Test("Three (p : Real)", three, claims=place)],
         about="Two coins.",
-        errors="The errors are made up.",
         choices=[
             Choice("The table is of wood.", "It could be of glass.", about=["coins"]),
             Choice(
@@ -337,10 +336,11 @@ def test_the_first_paper():
     load("2208.05601")
     paper = sys.modules["s2208_05601"].paper
     assert sum(len(x.claims) for x in paper.tests) == 72
+    assert "every syndrome is that of at most one error" in paper.choices[0].what
     for one in (*paper.tests, *paper.choices[-1].tests):
         assert test(str(one), **one.names).tree == one.tree
     paper.load()
-    assert "72 published numbers" in str(paper.page)
+    assert "221 published numbers" in str(paper.page)
     shown = str(paper.program("Adaptive weak", d=5, p=0.01))
     assert "def weak(" in shown and "class Decoder" in shown and "study =" not in shown
 
@@ -348,7 +348,7 @@ def test_the_first_paper():
 def test_the_command(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(sys, "argv", ["claims.py", "2208.05601"])
     claims.main()
-    assert "72 published numbers" in capsys.readouterr().out
+    assert "221 published numbers" in capsys.readouterr().out
     monkeypatch.setattr(
         sys, "argv", ["claims.py", "2208.05601", "--program", "Adaptive weak d = 5"]
     )
@@ -359,7 +359,7 @@ def test_the_command(monkeypatch, capsys, tmp_path):
     file = tmp_path / "page.json"
     monkeypatch.setattr(sys, "argv", ["claims.py", "2208.05601", "--save", str(file), "--show"])
     claims.main()
-    assert len(json.loads(file.read_text(encoding="utf-8"))["rows"]) == 72 and len(opened) == 1
+    assert len(json.loads(file.read_text(encoding="utf-8"))["rows"]) == 221 and len(opened) == 1
     assert "published numbers" not in capsys.readouterr().out
 
 

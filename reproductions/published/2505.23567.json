@@ -1,5 +1,5 @@
 {"paper": "2505.23567", "items": [
-  {"name": "32 layers of random Clifford gates on four blocks", "source": "deep-clifford_experiments_lom_decoder/output_MoMatching at github.com/MarcSerraPeralta/data-lom-decoders (arXiv:2505.13599), any of the four observables wrong", "points": [
+  {"name": "32 layers of random Clifford gates on four blocks", "source": "deep-clifford_experiments_lom_decoder/output_MoMatching at github.com/MarcSerraPeralta/data-lom-decoders (arXiv:2505.13599), any of the four observables wrong", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"rounds": 1, "d": 3, "p": 0.001, "value": 0.05964353, "shots": 1700000, "failures": 101394},
    {"rounds": 1, "d": 5, "p": 0.001, "value": 0.009538286, "shots": 10500000, "failures": 100152},
    {"rounds": 1, "d": 7, "p": 0.001, "value": 0.001358767, "shots": 50300000, "failures": 68346},

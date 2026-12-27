@@ -1,5 +1,5 @@
 {"paper": "2302.02192", "items": [
-  {"name": "Square grid", "source": "stats.csv at zenodo.org/records/7587578, decoder internal_correlated, styles 4-CX and 4-CZ", "points": [
+  {"name": "Square grid", "source": "stats.csv at zenodo.org/records/7587578, decoder internal_correlated, styles 4-CX and 4-CZ", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "uniform", "basis": "X", "d": 3, "p": 0.001, "value": 0.007301267, "shots": 138880, "failures": 1014},
    {"noise": "uniform", "basis": "X", "d": 3, "p": 0.005, "value": 0.1099608, "shots": 9176, "failures": 1009},
    {"noise": "uniform", "basis": "X", "d": 5, "p": 0.001, "value": 0.0008248962, "shots": 1266826, "failures": 1045},
@@ -25,7 +25,7 @@
    {"noise": "SI1000", "basis": "Z", "d": 7, "p": 0.001, "value": 0.0004354981, "shots": 2378885, "failures": 1036},
    {"noise": "SI1000", "basis": "Z", "d": 7, "p": 0.005, "value": 0.2663212, "shots": 3860, "failures": 1028}
   ]},
-  {"name": "Hexagonal grid", "source": "stats.csv at zenodo.org/records/7587578, decoder internal_correlated, styles 3-CX and 3-CZ", "points": [
+  {"name": "Hexagonal grid", "source": "stats.csv at zenodo.org/records/7587578, decoder internal_correlated, styles 3-CX and 3-CZ", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"noise": "uniform", "basis": "X", "d": 3, "p": 0.001, "value": 0.006184822, "shots": 179795, "failures": 1112},
    {"noise": "uniform", "basis": "X", "d": 3, "p": 0.005, "value": 0.1181188, "shots": 9228, "failures": 1090},
    {"noise": "uniform", "basis": "X", "d": 5, "p": 0.001, "value": 0.000906612, "shots": 1150437, "failures": 1043},

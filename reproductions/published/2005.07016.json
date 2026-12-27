@@ -1,5 +1,5 @@
 {"paper": "2005.07016", "items": [
-  {"name": "Toric codes, BP+OSD-CS", "source": "Figure with the thresholds of the toric code, from the coordinates in the authors' source file; error bars as drawn, their meaning is not stated", "points": [
+  {"name": "Toric codes, BP+OSD-CS", "source": "Figure with the thresholds of the toric code, from the coordinates in the authors' source file; error bars as drawn, their meaning is not stated", "errors": "95 % intervals", "said": false, "about": "Nothing says what the bars are. They are much smaller than our errors: with bars twice or half as long, no word changes.", "points": [
    {"code": 9, "p": 0.02, "value": 3.273e-05, "low": 3.124e-05, "high": 3.421e-05, "reading": 0.002},
    {"code": 9, "p": 0.04, "value": 0.002244, "low": 0.002226, "high": 0.002262, "reading": 0.002},
    {"code": 9, "p": 0.06, "value": 0.02235, "low": 0.02228, "high": 0.02242, "reading": 0.002},
@@ -16,7 +16,7 @@
    {"code": 15, "p": 0.1, "value": 0.2303, "low": 0.2299, "high": 0.2306, "reading": 0.002},
    {"code": 15, "p": 0.11, "value": 0.3451, "low": 0.3445, "high": 0.3457, "reading": 0.002}
   ]},
-  {"name": "Random codes, BP+OSD-CS", "source": "Figure with the thresholds of the random codes, from the coordinates in the authors' source file. No number of shots is given", "points": [
+  {"name": "Random codes, BP+OSD-CS", "source": "Figure with the thresholds of the random codes, from the coordinates in the authors' source file. No number of shots is given", "errors": "95 % intervals", "said": false, "about": "Nothing says what the bars are. They are much smaller than our errors: with bars twice or half as long, no word changes.", "points": [
    {"code": "[[400,16,6]]", "p": 0.01, "value": 0.0008253, "low": 0.0008243, "high": 0.0008263, "reading": 0.002},
    {"code": "[[400,16,6]]", "p": 0.02, "value": 0.006563, "low": 0.00655, "high": 0.006576, "reading": 0.002},
    {"code": "[[400,16,6]]", "p": 0.03, "value": 0.02263, "low": 0.02258, "high": 0.02267, "reading": 0.002},
@@ -33,7 +33,7 @@
    {"code": "[[900,36,10]]", "p": 0.07, "value": 0.4042, "low": 0.4031, "high": 0.4052, "reading": 0.002},
    {"code": "[[900,36,10]]", "p": 0.09, "value": 0.9413, "low": 0.94, "high": 0.9425, "reading": 0.002}
   ]},
-  {"name": "Semi-topological codes, BP+OSD-CS", "source": "Figure with the thresholds of the semi-topological codes, from the coordinates in the authors' source file. No number of shots is given", "points": [
+  {"name": "Semi-topological codes, BP+OSD-CS", "source": "Figure with the thresholds of the semi-topological codes, from the coordinates in the authors' source file. No number of shots is given", "errors": "95 % intervals", "said": false, "about": "Nothing says what the bars are. They are much smaller than our errors: with bars twice or half as long, no word changes.", "points": [
    {"code": "g=1", "p": 0.01, "value": 0.000332, "low": 0.0003302, "high": 0.0003337, "reading": 0.003},
    {"code": "g=1", "p": 0.03, "value": 0.01168, "low": 0.01165, "high": 0.01171, "reading": 0.003},
    {"code": "g=1", "p": 0.06, "value": 0.1144, "low": 0.1143, "high": 0.1146, "reading": 0.003},
@@ -49,14 +49,14 @@
    {"code": "g=4", "p": 0.09, "value": 0.2666, "low": 0.2662, "high": 0.2671, "reading": 0.003},
    {"code": "g=4", "p": 0.1, "value": 0.4783, "low": 0.477, "high": 0.4795, "reading": 0.003}
   ]},
-  {"name": "Toric code, BP+OSD-E", "source": "Appendix, comparison of the search strategies for d = 15, from the coordinates in the authors' source file. No number of shots is given", "points": [
+  {"name": "Toric code, BP+OSD-E", "source": "Appendix, comparison of the search strategies for d = 15, from the coordinates in the authors' source file. No number of shots is given", "errors": "the error of reading alone", "said": false, "about": "The paper gives neither bars nor the number of shots. With errors twice or half as large, no curve gets another word, and no number is REFUTED.", "points": [
    {"code": 15, "p": 0.06, "value": 0.00884, "reading": 0.003},
    {"code": 15, "p": 0.07, "value": 0.03027, "reading": 0.003},
    {"code": 15, "p": 0.08, "value": 0.07694, "reading": 0.003},
    {"code": 15, "p": 0.09, "value": 0.155, "reading": 0.003},
    {"code": 15, "p": 0.1, "value": 0.2584, "reading": 0.003}
   ]},
-  {"name": "BP alone", "source": "The dashed curves of the same three figures", "points": [
+  {"name": "BP alone", "source": "The dashed curves of the same three figures", "errors": "95 % intervals", "said": false, "about": "Nothing says what the bars are, and only some numbers have them. With errors twice or half as large, no curve gets another word, and no number is REFUTED.", "points": [
    {"code": 9, "p": 0.01, "value": 0.04436, "low": 0.04435, "high": 0.04437, "reading": 0.002},
    {"code": 9, "p": 0.03, "value": 0.3018, "low": 0.3016, "high": 0.3019, "reading": 0.002},
    {"code": 9, "p": 0.06, "value": 0.7046, "low": 0.7044, "high": 0.7049, "reading": 0.002},

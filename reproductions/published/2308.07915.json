@@ -1,5 +1,5 @@
 {"paper": "2308.07915", "items": [
-  {"name": "Four codes with 72 to 144 qubits", "source": "Figure 3a, read from the vector graphics within 1 %; the errors are the 10 % that the paper states for at least 100 failures", "points": [
+  {"name": "Four codes with 72 to 144 qubits", "source": "Figure 3a, read from the vector graphics within 1 %; the errors are the 10 % that the paper states for at least 100 failures", "errors": "one standard deviation, 10 % of the value", "said": true, "about": "The text has it: at least 100 failures, and bars of about a tenth of the value.", "points": [
    {"code": "[[72,12,6]]", "cycles": 6, "p": 0.0005, "value": 7.83e-06, "low": 6.436e-06, "high": 9.525e-06, "reading": 0.01},
    {"code": "[[72,12,6]]", "cycles": 6, "p": 0.001, "value": 7.13e-05, "low": 5.861e-05, "high": 8.674e-05, "reading": 0.01},
    {"code": "[[72,12,6]]", "cycles": 6, "p": 0.002, "value": 0.00092, "low": 0.0007563, "high": 0.001119, "reading": 0.01},

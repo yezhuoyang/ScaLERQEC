@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from ..postselection import REPORT
 from .paths import Judge, Mark, Trail
 from .program import DEFAULTS, Bit, Dynamic, Machine, Text, numbers
 from .reading import Reading
@@ -68,6 +69,9 @@ class Log(Machine):
 
     def _detect(self, bit: Bit, coordinates: tuple[float, ...], tag: str, where: str) -> None:
         self.trail.marks.append(Mark(bit.form | bit.flip, coordinates, tag, where))
+
+    def _report(self, bit: Bit, where: str) -> None:
+        self._detect(bit, (), REPORT, where)
 
     def _syndrome(self, bit: Bit) -> None:
         self.trail.syndrome.append(bit.form | bit.flip)

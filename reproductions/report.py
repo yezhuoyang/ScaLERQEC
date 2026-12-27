@@ -6,14 +6,14 @@ Called by `python reproductions/run.py --report`.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 from compare import BEYOND, HERE, SHARP, SURE, Study, script_of
 
 DOCUMENT = HERE.parent / "docs" / "reproductions.md"
-# What is not in the table. These results are not in the repository, so they are counted by hand: how
-# many comparisons, from how many papers, and in how many of them the average ratio is less than 10 %
-# off, 10 to 35 % off, and more.
-OPEN, OPEN_PAPERS, SPREAD = 62, 36, (26, 23, 13)
+# What does not agree, and is not in the repository, is counted by hand: how many comparisons, from how
+# many papers, and in how many of them the average ratio is less than 10 % off, 10 to 35 % off, and more.
+OPEN, OPEN_PAPERS, SPREAD = 61, 35, (25, 23, 13)
 
 HEAD = f"""# Published results, measured again
 
@@ -41,11 +41,16 @@ run for it. `python reproductions/papers.py --show` opens the same pages from he
 
 The table has only results of the first two kinds. {{outside}}
 
-**Not everything agrees.** In {OPEN} other comparisons (single curves or tables), from {OPEN_PAPERS} papers, ScaLERQEC and the paper do not
-agree so far. The average ratio is less than 10 % off in {SPREAD[0]} of them (there the errors are small enough to see it, or single
-points are further away), 10 to 35 % in {SPREAD[1]}, and more in {SPREAD[2]}, up to a factor of 6 or more. Such a difference has many
+**Not everything agrees.** In {{open}} other comparisons (single curves or tables), from {{open_papers}} papers, ScaLERQEC and the paper do not
+agree so far. The average ratio is less than 10 % off in {{near}} of them (there the errors are small enough to see it, or single
+points are further away), 10 to 35 % in {{far}}, and more in {{most}}, up to a factor of 6 or more. Such a difference has many
 possible reasons: a decoder that is not public, a setting that the paper does not mention, our reading of the text, or a
-detail of our circuits. These comparisons are not in the table until the reason is known.
+detail of our circuits. These comparisons are not in the table until the reason is known. {{refuted}} of them are on the page of their
+paper, as REFUTED, with all their numbers.
+
+**Errors.** For every curve and table, [published/](../reproductions/published) says what the errors in the paper are, such as 95 %
+intervals or one standard deviation. Where a paper does not say what its error bars mean, we say what we assumed, and what would
+change.
 
 **A verdict is about the curve or table that its row names, not about the paper as a whole.** {{others}} of the comparisons that do not
 agree so far belong to {{partly}} papers in the table. The line with the title of such a paper says how many.
@@ -59,11 +64,27 @@ This table is written by `python reproductions/run.py --report`.
 """
 
 
+def counts(refuted: Sequence[tuple[Study, Sequence[float]]]) -> dict[str, int]:
+    """How many comparisons do not agree, with those that are here.
+
+    Args:
+        refuted: Studies with the average ratios of their curves and tables that are REFUTED.
+    """
+    off = [max(x, 1 / x) - 1 for _, some in refuted for x in some]
+    more = sum(x < 0.1 for x in off), sum(0.1 <= x < 0.35 for x in off), sum(x >= 0.35 for x in off)
+    return dict(
+        open=OPEN + len(off),
+        open_papers=OPEN_PAPERS + sum(not study.others for study, _ in refuted),
+        refuted=len(off),
+        **dict(zip(("near", "far", "most"), map(sum, zip(SPREAD, more)))),
+    )
+
+
 def page(studies: dict[str, Study]) -> str:
     """The text of docs/reproductions.md."""
     from run import verdict
 
-    rows, notes = [], []
+    rows, notes, refuted = [], [], []
     points = papers = plain = outside = others = partly = 0
     for paper, study in studies.items():
         measured = [(item, *verdict(study, item)) for item in study.items]
@@ -71,21 +92,26 @@ def page(studies: dict[str, Study]) -> str:
         if not measured:
             continue
         papers += 1
-        others += study.others
-        partly += study.others > 0
+        if bad := [result.ratio for item, result, _ in measured if not item.agrees]:
+            refuted.append((study, bad))
+        missing = study.others + len(bad)
+        others += missing
+        partly += missing > 0
         script = f"[{paper}](../reproductions/{script_of(paper).name})"
         rest = (
             ". *Not here: 1 other curve or table of this paper, which so far does not agree.*"
-            if study.others == 1
-            else f". *Not here: {study.others} other curves or tables of this paper, which so far do "
+            if missing == 1
+            else f". *Not here: {missing} other curves or tables of this paper, which so far do "
             "not agree.*"
         )
         rows.append(
             f"| **{script}** | **{study.title}**, {study.authors}, {study.journal}"
-            f"{rest if study.others else ''} | | | | |"
+            f"{rest if missing else ''} | | | | |"
         )
         reasons: dict[str, list[str]] = {}
         for item, result, pairs in measured:
+            if not item.agrees:
+                continue
             points += len(pairs)
             values = [point["value"] for point, _ in pairs if point["value"] > 0]
             span = f"{min(values):.2g} to {max(values):.2g}" if values else ""
@@ -116,7 +142,9 @@ def page(studies: dict[str, Study]) -> str:
         f"{plain / 20:.0f}. So some of our circuits or settings\n"
         "probably differ a little from those of the papers, although no single row proves it."
     )
-    head = HEAD.format(points=points, papers=papers, outside=text, others=others, partly=partly)
+    head = HEAD.format(
+        points=points, papers=papers, outside=text, others=others, partly=partly, **counts(refuted)
+    )
     return head + "\n".join([*table, "## Notes", "", *notes])
 
 

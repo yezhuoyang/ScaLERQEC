@@ -1,5 +1,5 @@
 {"paper": "2009.07851", "items": [
-  {"name": "L x (L + 1), bias 300", "source": "Fig. 6(a), counts from the authors' data file", "points": [
+  {"name": "L x (L + 1), bias 300", "source": "Fig. 6(a), counts from the authors' data file", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"bias": 300.0, "L": 7, "p": 0.19, "value": 0.00617, "shots": 500000, "failures": 3085},
    {"bias": 300.0, "L": 7, "p": 0.21, "value": 0.0088, "shots": 500000, "failures": 4400},
    {"bias": 300.0, "L": 7, "p": 0.23, "value": 0.01267, "shots": 500000, "failures": 6335},
@@ -16,7 +16,7 @@
    {"bias": 300.0, "L": 15, "p": 0.21, "value": 0.00127, "shots": 500000, "failures": 635},
    {"bias": 300.0, "L": 15, "p": 0.23, "value": 0.00315, "shots": 500000, "failures": 1575}
   ]},
-  {"name": "Noisy syndromes, L x L", "source": "Fig. 5(e), counts from the authors' data file", "points": [
+  {"name": "Noisy syndromes, L x L", "source": "Fig. 5(e), counts from the authors' data file", "errors": "those of the published numbers of failures and shots", "said": true, "points": [
    {"bias": 0.5, "L": 12, "p": 0.041, "value": 0.1948, "shots": 30000, "failures": 5844},
    {"bias": 0.5, "L": 12, "p": 0.045, "value": 0.3256, "shots": 30000, "failures": 9768},
    {"bias": 0.5, "L": 20, "p": 0.041, "value": 0.13573333333333334, "shots": 30000, "failures": 4072},

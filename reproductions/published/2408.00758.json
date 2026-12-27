@@ -1,5 +1,5 @@
 {"paper": "2408.00758", "items": [
-  {"name": "Quantum memory", "source": "Figure of the memory experiment with standard circuits. The curves are read from the vector graphics. The errors follow from the rule that the authors give for the number of shots: 10^4 failures or 10^8 shots for each basis", "points": [
+  {"name": "Quantum memory", "source": "Figure of the memory experiment with standard circuits. The curves are read from the vector graphics. The errors follow from the rule that the authors give for the number of shots: 10^4 failures or 10^8 shots for each basis", "errors": "those of 10,000 failures or 100,000,000 shots for each basis", "said": true, "about": "The text says when the simulation ended.", "points": [
    {"d": 5, "p": 0.001, "reset": true, "value": 0.001371, "low": 0.001352, "high": 0.00139, "reading": 0.002},
    {"d": 5, "p": 0.002512, "reset": true, "value": 0.02043, "low": 0.02015, "high": 0.02072, "reading": 0.002},
    {"d": 5, "p": 0.00631, "reset": true, "value": 0.2119, "low": 0.209, "high": 0.2149, "reading": 0.002},
@@ -16,7 +16,7 @@
    {"d": 7, "p": 0.01, "reset": false, "value": 0.4957, "low": 0.4889, "high": 0.5026, "reading": 0.002},
    {"d": 9, "p": 0.001995, "reset": false, "value": 0.001021, "low": 0.001007, "high": 0.001035, "reading": 0.002}
   ]},
-  {"name": "Stability experiment", "source": "Figure of the stability experiment on a 4 x 4 patch, standard circuits. The curves are read from the vector graphics. The errors follow from the rule that the authors give for the number of shots: 10^6 failures or 10^9 shots", "points": [
+  {"name": "Stability experiment", "source": "Figure of the stability experiment on a 4 x 4 patch, standard circuits. The curves are read from the vector graphics. The errors follow from the rule that the authors give for the number of shots: 10^6 failures or 10^9 shots", "errors": "those of 1,000,000 failures or 1,000,000,000 shots", "said": true, "about": "The text says when the simulation ended.", "points": [
    {"rounds": 5, "p": 0.01, "reset": true, "value": 0.2217, "low": 0.2213, "high": 0.2221, "reading": 0.002},
    {"rounds": 9, "p": 0.01, "reset": true, "value": 0.1061, "low": 0.1059, "high": 0.1063, "reading": 0.002},
    {"rounds": 13, "p": 0.01, "reset": true, "value": 0.0559, "low": 0.05579, "high": 0.05601, "reading": 0.002},

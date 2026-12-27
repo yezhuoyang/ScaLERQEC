@@ -1,5 +1,5 @@
 {"paper": "2203.04948", "items": [
-  {"name": "Surface code, matching", "source": "Read from the vector graphics of the figure of the thresholds for noise without bias in the arXiv source. The number of shots follows from the drawn bars.", "points": [
+  {"name": "Surface code, matching", "source": "Read from the vector graphics of the figure of the thresholds for noise without bias in the arXiv source. The number of shots follows from the drawn bars.", "errors": "one standard deviation", "said": false, "about": "Nothing says what the bars are. If they are this, all points but one have 19,600 to 20,500 failures, so probably 20,000 were wanted. With errors twice or half as large, no curve gets another word, and no number is REFUTED.", "points": [
    {"d": 5, "p": 0.007, "value": 0.03567, "shots": 550400, "failures": 19633},
    {"d": 5, "p": 0.008, "value": 0.04952, "shots": 407200, "failures": 20165},
    {"d": 5, "p": 0.009, "value": 0.06519, "shots": 300900, "failures": 19616},

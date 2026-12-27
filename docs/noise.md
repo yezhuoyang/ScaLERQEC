@@ -442,6 +442,8 @@ Reports help a lot. For a rotated surface code with d = 3 and 3 rounds and p = 0
 
 A report is one more result in the circuit. A detector with the tag `herald` stands behind it, so that the decoder sees it. Your other detectors look at the same results as before: `apply` changes numbers such as `rec[-3]` if a report lies between. If the first rounds of a loop need other numbers than the later ones, they stand before the loop.
 
+This holds for programs with decisions, too ([dynamic.md](dynamic.md)): `c(...)` returns the results of your text, without the reports, and the decoder of each path sees the reports. If the program itself has to know about a loss, write it into its text: `c("HERALDED_ERASE(0.01) 3")` returns whether it has happened.
+
 ```python
 import stim
 
