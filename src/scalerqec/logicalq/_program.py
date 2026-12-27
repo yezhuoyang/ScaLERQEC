@@ -342,7 +342,7 @@ class Program(Builder, Numbered):
         *,
         observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
-        detectors: str = "XZ",
+        detectors: str | Sequence[int] = "XZ",
     ) -> Trial:
         """An experiment that tests the specification under noise, for every function of ScaLERQEC.
 
@@ -364,12 +364,18 @@ class Program(Builder, Numbered):
                 without noise.
             unproved: Also if the specification is not proved. Then every result says so. The search has to find a
                 derivation of every line.
-            detectors: "X" or "Z" if the decoder sees only these checks.
+            detectors: "X" or "Z" if the decoder sees only these checks. Or the numbers of the checks that it sees, such as
+                ``range(16)`` for a program that measures only the checks from 0 to 15.
         """
         return Trial(self, repeat, observables, unproved, detectors)
 
     def memory(
-        self, rounds: int, basis: str = "XZ", *, unproved: bool = False, detectors: str = "XZ"
+        self,
+        rounds: int,
+        basis: str = "XZ",
+        *,
+        unproved: bool = False,
+        detectors: str | Sequence[int] = "XZ",
     ) -> Trial:
         """The memory experiment in which this program is one round. It is ``trial(rounds, observables=basis)``.
 

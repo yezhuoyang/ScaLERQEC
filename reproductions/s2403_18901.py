@@ -5,8 +5,10 @@ Reproduced: the numbers of failures of BP+OSD, for all rounds at once and in sli
     with errors of the data qubits only.
 
 The circuit is that of the authors' program: a data qubit is idle only once in a round, not twice as
-in the program of Bravyi et al., so the rates are lower than theirs. The decoder is min-sum belief
-propagation with the parallel schedule and ordered statistics decoding (OSD-CS):
+in the program of Bravyi et al., so the rates are lower than theirs. One step is different: the
+authors' program leaves out this noise in the last step of gates of the last round, and here every
+round has it, as in the article. The decoder is min-sum belief propagation with the parallel
+schedule and ordered statistics decoding (OSD-CS):
 
 * all rounds at once: 1000 iterations, factor 1, order 10;
 * windows of three rounds, of which one is kept: 200 iterations, factor 1, order 10;

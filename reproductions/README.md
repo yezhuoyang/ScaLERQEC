@@ -19,7 +19,9 @@ results and says how to read the verdicts.
            {"d": 4, "rounds": 5, "p": 0.01, "value": 0.418, "shots": 2400, "failures": 1003}]}]}
 
 2. `s<arXiv number>.py` defines `study = Study(...)`. The names of the items are those of the JSON file. All other entries of a
-   point (here d, rounds and p) are the arguments of the function that builds its circuit.
+   point (here d, rounds and p) are the arguments of the function that builds its circuit. If the language can say it, the code
+   and its round are texts in [LogicalQ](../docs/language.md) with specifications, and the function gives a `Trial`. The noise model
+   is a text, too, and [noises.py](noises.py) says where the paper describes it.
 
 3. Use the noise, the decoder and the definition of the logical error rate of the paper. Where the paper leaves something open,
    say in the docstring what you chose and why. Never tune a setting until the numbers fit. If you chose between two readings of
@@ -34,6 +36,21 @@ results and says how to read the verdicts.
    item out, and count it in `others` of the study. Then the page says that something of this paper is missing.
 
 6. Write the page with `python reproductions/run.py --report`.
+
+## Does a script still build what was counted?
+
+A result stays in `results/` for a long time, and its script or ScaLERQEC may change. So `run.py` stores a fingerprint of every circuit
+that it counts, in `circuits`: the numbers of qubits, detectors, observables and errors, and a hash of all errors with their
+probabilities. If the script has a decoder of its own, `decoder` has a hash of the errors that it expects. A test builds both again
+and compares. If it fails, the script does not count any more what was counted. Then repair the script, or, if the change is on
+purpose, count again with `run.py --again`.
+
+    python reproductions/circuits.py                        # how many results have a fingerprint
+    python reproductions/circuits.py 2204.13834             # build the circuits of a paper again and compare
+
+Results from before 27 December 2026 got their fingerprint later, on the day in `later`. Before that, the circuits were compared with
+those of the script that had counted them, and both were built by the ScaLERQEC of this day. The fingerprint of their decoder is only
+from this day. A script that counts by itself (`measure`) tells with `counted` which circuits these are.
 
 ## The page of a paper
 

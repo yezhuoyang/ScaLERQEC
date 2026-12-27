@@ -122,6 +122,19 @@ class Item:
         return made if noise is None else made.circuit(noise)
 
 
+def decoder_of(item: Item, known: dict[str, Any]) -> Any:
+    """The decoder for the point with these labels: that of the item, or what its function gives for them."""
+    decoder = item.decoder
+    if (
+        callable(decoder)
+        and not isinstance(decoder, type)
+        and not hasattr(decoder, "decode")
+        and not hasattr(decoder, "compile_decoder_for_dem")
+    ):
+        return call(decoder, **known)
+    return decoder
+
+
 class Choice(NamedTuple):
     """Something that a paper leaves open.
 

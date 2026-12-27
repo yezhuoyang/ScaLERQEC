@@ -25,6 +25,7 @@ from typing import Any
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+from circuits import fingerprints  # noqa: E402
 from compare import (  # noqa: E402
     Item,
     Ours,
@@ -32,6 +33,7 @@ from compare import (  # noqa: E402
     Verdict,
     call,
     compare,
+    decoder_of,
     deviation,
     labels,
     name_of,
@@ -84,14 +86,6 @@ def measure(
         return Ours(found.value, found.low, found.high, found.how, time.perf_counter() - start)
     from scalerqec import logical_error_rate
 
-    decoder = item.decoder
-    if (
-        callable(decoder)
-        and not isinstance(decoder, type)
-        and not hasattr(decoder, "decode")
-        and not hasattr(decoder, "compile_decoder_for_dem")
-    ):
-        decoder = call(decoder, **known)
     options = {
         "rel_err": rel_err,
         "seconds": seconds,
@@ -100,7 +94,7 @@ def measure(
         **item.options,
     }
     made, noise = item.experiment(known)
-    answer = logical_error_rate(made, noise=noise, decoder=decoder, **options)
+    answer = logical_error_rate(made, noise=noise, decoder=decoder_of(item, known), **options)
     values = answer.ler, answer.low, answer.high
     if item.convert is not None:
         values = tuple(call(item.convert, x, **known) for x in values)
@@ -147,6 +141,9 @@ def save(study: Study, item: Item, point: dict[str, Any], ours: Ours, seed: int 
         "seed": seed,
         "when": f"{datetime.now():%Y-%m-%d %H:%M}",
     }
+    line |= fingerprints(
+        item, labels(point)
+    )  # so that a test can see if the script still builds them
     with open(results_of(study), "a", encoding="utf-8", newline="\n") as file:
         file.write(json.dumps(line) + "\n")
 
