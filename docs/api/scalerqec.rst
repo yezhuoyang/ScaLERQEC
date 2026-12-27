@@ -16,6 +16,7 @@ Subpackages
    scalerqec.QEC
    scalerqec.Stratified
    scalerqec.Symbolic
+   scalerqec.claims
    scalerqec.feedback
    scalerqec.notebook
    scalerqec.rare
@@ -59,14 +60,6 @@ scalerqec.comparison
 --------------------
 
 .. automodule:: scalerqec.comparison
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
-scalerqec.claims
-----------------
-
-.. automodule:: scalerqec.claims
    :members:
    :show-inheritance:
    :undoc-members:

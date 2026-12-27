@@ -43,7 +43,8 @@ _KEYWORDS = (
 _OPERATOR = r"(?P<pauli>(?<!\w)(?:[XYZ]\u0304|Ȳ|[IXYZ]+)(?!\w))"
 _STATUS = (
     r"(?P<good>[✓○][^\n⚠]*|\bCONFIRMED\b)|(?P<bad>[✗⚠][^\n]*|\bREFUTED\b)"
-    r"|(?P<note>--(?! [✓○✗⚠])[^\n]*|─+|\bOPEN\b)"
+    r"|(?P<note>--(?! (?:[✓○✗⚠]|CONFIRMED|REFUTED))[^\n]*|─+|\bOPEN\b|--(?= [CR])"
+    r"|(?<=-- CONFIRMED)[^\n]+|(?<=-- REFUTED)[^\n]+)"
 )
 _CODE = (
     rf"{_STATUS}|(?P<keyword>(?<!\w)(?:{'|'.join(_KEYWORDS)})(?!\w))|(?P<rule>(?<!\w)[A-Z]-[a-z]+)"

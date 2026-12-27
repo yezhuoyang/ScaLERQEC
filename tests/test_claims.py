@@ -10,17 +10,10 @@ import stim
 from scipy import special, stats
 
 from scalerqec import Program, SD6NoiseModel, SI1000NoiseModel, Test, codes, dynamic
-from scalerqec.claims import (
-    CONFIRMED,
-    OPEN,
-    PROVED,
-    REFUTED,
-    SURE,
-    judged,
-    number,
-    read,
-    surely,
-)
+from scalerqec.claims import CONFIRMED, OPEN, REFUTED, SURE
+from scalerqec.claims.review import PROVED
+from scalerqec.claims.syntax import check, read_claims
+from scalerqec.claims.words import judged, number, surely
 from scalerqec.decoding import Decoder
 from scalerqec.language import LanguageError
 from scalerqec.language.clifford import parse
@@ -32,6 +25,13 @@ ROOT = Path(__file__).parents[1]
 TAIL = SURE / 2  # of the first run
 
 # The text of a claim
+
+
+def read(text):
+    """The claims of a test without parameters."""
+    claims = read_claims(text)
+    check(claims)
+    return claims
 
 
 @pytest.mark.parametrize(
@@ -52,14 +52,14 @@ TAIL = SURE / 2  # of the first run
 def test_a_claim_is_printed_as_it_is_read(ascii, text, limits):
     for more in ("", " by measure"):
         (claim,) = read(ascii + more)
-        assert str(claim) == text + more and claim.measured == bool(more)
+        assert str(claim) == text + more and claim.by == more[4:]
         assert (claim,) == read(str(claim))
         assert claim.limits == pytest.approx(limits, rel=1e-12)
 
 
 def test_several_claims_in_one_text():
     first, second = read("P[fail] <= 1/100 by measure, E[turns] >= 1")
-    assert (first.measured, second.measured) == (True, False)
+    assert (first.by, second.by) == ("measure", "")
     assert str(second.of) == "𝔼[turns]"
 
 
@@ -73,7 +73,8 @@ def test_several_claims_in_one_text():
         ),
         ("P[] <= 1/100", "expected what it is about"),
         ("P[fail <= 1/100", r"expected '\]' after ℙ\[ and a name"),
-        ("P[fail] <= p", "column 12: p is no number"),
+        ("P[fail] <= p", "column 1: p is no parameter: this test has none"),
+        ("P[fail] <= f(3)", r"column 12: f\(3\) is no number"),
         ("P[fail] <= 1/0", "1/0 is no number"),
         ("P[fail] <= 10^10000", "is no number"),
         ("P[fail] <= 2^(1/2)", "is no number"),
@@ -82,10 +83,10 @@ def test_several_claims_in_one_text():
         ("2/100 <= P[fail] <= 1/100", "no number is between the limits"),
         ("1/100 <= P[fail]", "expected '≤' and the upper limit"),
         ("1/100 <= 2/100", r"expected ℙ\[fail\], ℙ\[accept\]"),
-        ("P[fail] <= 1/100 by hand", "only 'by measure' can stand here"),
-        ("P[fail] <= 1/100 for d = 3", "leave 'for' out"),
+        ("P[fail] <= 1/100 by hand", "only 'by measure' or 'by paper"),
+        ("P[fail] <= 1/100 for d = 3", "d is no parameter: this test has none"),
         ("P[fail] <= 1/100, P[fail] >= 0)", "expected the end of the claim"),
-        ("P[fail] <= 1/100 P[fail] >= 0", "is no number"),
+        ("P[fail] <= 1/100 P[fail] >= 0", "expected the end of the claim, but there is .≥"),
         ("", "expected a name, a number"),
     ],
 )
@@ -114,12 +115,11 @@ def test_a_limit_that_is_just_the_truth_hardly_ever_gets_a_word(claim):
     """The largest probability of each word, for counts with any mean. Added up, not sampled."""
     k = np.arange(120)
     shares = [counted(x) for x in k]
-    intervals = [surely(x, TAIL) for x in shares]
     worst = {CONFIRMED: 0.0, REFUTED: 0.0, OPEN: 0.0}
     for mean in np.geomspace(1e-3, 50, 100):
         (one,) = read(claim.format(f"{mean / 1e9:.17g}"))
         law = stats.poisson.pmf(k, mean)
-        words = [judged(one, *x).word for x in zip(shares, intervals)]
+        words = [judged(one, x, TAIL).word for x in shares]
         for word, before in worst.items():
             worst[word] = max(before, law[[w == word for w in words]].sum())
     assert 0.8 * TAIL < worst[CONFIRMED] < 1.001 * TAIL
@@ -135,12 +135,10 @@ def test_nor_if_the_run_is_made_longer_again_and_again():
     tails = []
     for look in range(looks):
         test.runs, shots = look + 1, 10**6 * (look + 1)
-        tails.append(test._tail)
+        tails.append(test.tail)
         seen = np.arange(counts[:, look].max() + 1)
-        for found, tail in ((fixed, TAIL), (wider, test._tail)):
-            word = [
-                judged(claim, counted(k, shots), surely(counted(k, shots), tail)).word for k in seen
-            ]
+        for found, tail in ((fixed, TAIL), (wider, test.tail)):
+            word = [judged(claim, counted(k, shots), tail).word for k in seen]
             found |= (np.array(word) == CONFIRMED)[counts[:, look]]
     assert sum(tails) < SURE and tails[0] == TAIL
     # with the same interval in each run it would happen more often than promised
@@ -185,7 +183,7 @@ def test_what_was_computed_is_sure():
         ("P[fail] >= 0.3000001", REFUTED),
     ):
         (claim,) = read(text)
-        assert judged(claim, exact, surely(exact, TAIL)).word == word
+        assert judged(claim, exact, TAIL).word == word
 
 
 @pytest.mark.parametrize(
@@ -242,20 +240,28 @@ def test_before_and_after(test):
     assert words(test) == [OPEN] and not test.confirmed
     assert rows(test)["ℙ[fail]"] == "nobody has measured it yet" and "Only tested" not in rows(test)
     assert ".measure(seconds=60) finds the numbers" in repr(test)
-    answer = test.measure(seconds=5)
-    assert answer is test.answer and answer.method == "exact" and test.runs == 0
+    assert test.measure(seconds=5) is test
+    answer = test.answer
+    assert answer.method == "exact" and test.runs == 0
     ler = answer.ler
-    assert test.confirmed and f"CONFIRMED: ℙ[fail] = {1000 * ler:.2f}·10⁻³" in repr(test)
+    assert test.confirmed and f" by measure   -- CONFIRMED: = {1000 * ler:.2f}·10⁻³" in repr(test)
     assert answer.diagnose(seconds=1).answer.ler == ler  # the test keeps the circuit for it
     assert test.claim(f"P[fail] <= {ler / 2} by measure").word == REFUTED
     assert test.claim(f"P[fail] = {ler} +- 1%").why.endswith("the claim does not say 'by measure'")
     assert words(test) == [CONFIRMED, REFUTED, OPEN] and not test.confirmed
     with pytest.raises(ValueError, match="this adds one claim"):
         test.claim("P[fail] <= 1, P[fail] <= 2")
-    assert str(test).startswith(
-        f"{test.spec} ≔\n  R 0"
-    ) and "\n  | SD6NoiseModel, p = 0.01\n" in str(test)
-    assert "CONFIRMED" in test._repr_html_() and '<span class="' in test._repr_html_()
+    assert "\n  {\n    R 0" in str(test) and "\n  }\n  |  SD6(0.01)" in str(test)
+    page = test._repr_html_()  # the word has its color, and what is found is a note behind it
+    assert (
+        '<span class="note">--</span> <span class="good">CONFIRMED</span><span class="note">: = '
+        in page
+    )
+    assert (
+        '<span class="note">--</span> <span class="bad">REFUTED</span><span class="note">: = '
+        in page
+    )
+    assert '<span class="note">-- OPEN: = ' in page
 
 
 def test_a_test_has_one_noise(test):
@@ -265,13 +271,13 @@ def test_a_test_has_one_noise(test):
 
 
 def test_measured_again(test, memory):
-    truth = test.measure(seconds=5).ler
+    truth = test.measure(seconds=5).answer.ler
     test.claim(f"P[fail] <= {1.25 * truth} by measure")
     test.claim(f"P[fail] <= {truth} by measure")
     test.claim(f"P[fail] <= {truth / 1.25} by measure")
     levels = []
     for run in (1, 2):
-        answer = test.measure(seconds=20, method="monte_carlo", rel_err=0.02, seed=run)
+        answer = test.measure(seconds=20, method="monte_carlo", rel_err=0.02, seed=run).answer
         assert test.runs == run and covers(answer, truth)
         assert words(test)[1:] == [CONFIRMED, OPEN, REFUTED]
         assert "This does not decide it: a longer run can" in test.outcomes[2].why
@@ -307,7 +313,7 @@ def test_what_is_proved_depends_on_the_way(test, method, proved, tested):
 
 
 def test_a_second_method_is_named(test):
-    answer = test.measure(seconds=5, method="stratified")
+    answer = test.measure(seconds=5, method="stratified").answer
     assert answer.checks and "Checked by " in rows(test)["ℙ[fail]"]
     test.answer = replace(answer, checks=(replace(answer.checks[0], z=99.0),))
     assert "⚠ A CHECK FAILED: " in rows(test)["ℙ[fail]"]
@@ -315,7 +321,7 @@ def test_a_second_method_is_named(test):
 
 def test_discarded_shots(memory):
     test = Test(
-        "Post-selection",
+        "Post selection",
         memory,
         p=0.01,
         postselect="detectors",
@@ -400,7 +406,7 @@ CLAIMS = "E[attempts] >= 1 by measure, P[given up] <= 1/1000 by measure, E[turns
 def test_a_program():
     test = Test("Cat", cat, SD6NoiseModel(0.01), claims=CLAIMS)
     assert "a program that decides at 2 places" in rows(test)["The program"]
-    exact = test.measure(seconds=10)
+    exact = test.measure(seconds=10).answer
     assert exact.method == "exact" and test.runs == 0
     assert words(test) == [CONFIRMED, CONFIRMED, OPEN, CONFIRMED]
     assert test.outcomes[2].why == "the program counts attempts"
@@ -417,9 +423,9 @@ def test_a_program():
     )
     assert "A loop gives up after 3 turns: then the shot fails" in review["A failure is"]
     assert "the program corrects itself" in review["The decoder"] and "Compared" not in review
-    assert str(test.program).startswith("@dynamic(most=3)\ndef cat(c):") and "| no decoder" in str(
-        test
-    )
+    assert str(test.program).startswith(
+        "@dynamic(most=3)\ndef cat(c):"
+    ) and "\n-- cat is this:\n--   @dynamic(most=3)\n" in str(test)
 
 
 def test_paths_that_are_too_unlikely_to_be_followed():
@@ -474,6 +480,8 @@ def test_what_a_circuit_cannot_tell(test):
     assert test.claim("E[turns] <= 1").why == "the program counts nothing"
     del test.found["ℙ[accept]"]
     assert test.claim("P[accept] >= 0").why == "exact does not tell this"
+    test.answer = None
+    assert test.outcomes[-1].why == "the measurement does not tell this"
 
 
 def test_a_decoder_for_every_path():

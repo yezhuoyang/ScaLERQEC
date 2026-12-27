@@ -87,7 +87,7 @@ if TYPE_CHECKING:
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
-    from .claims import Test
+    from .claims import Test, test
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .comparison import Comparison, compare
     from .curves import Curves, sweep
@@ -164,7 +164,7 @@ _HOME = {
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
-        "claims": "Test",
+        "claims": "Test test",
         "comparison": "Comparison compare",
         "curves": "Curves sweep",
         "decoding": "Decoder",
@@ -306,6 +306,7 @@ __all__ = [
     "sampling",
     "schemes",
     "sweep",
+    "test",
     "threshold",
     "util",
 ]

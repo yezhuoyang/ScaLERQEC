@@ -9,16 +9,16 @@ from scalerqec import SD6NoiseModel, Test, codes
 circuit = codes.surface_code(5).memory(rounds=5)
 test = Test("Memory", circuit, SD6NoiseModel(0.0003), claims="P[fail] <= 1e-5 by measure")
 test.measure(seconds=30)
-print(repr(test))
+print(test.brief)
 ```
 ```text
-test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure
--- ℙ[fail] ≤ 10⁻⁵ by measure   CONFIRMED: ℙ[fail] ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+test Memory ⊨ ℙ[fail] ≤ 10⁻⁵ by measure   -- CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
 -- .review says what was tested, print(…) shows the program
 ```
 
-`measure` takes the options of [`logical_error_rate`](automatic.md) and returns its answer, which stays in `test.answer`: `test.answer.diagnose()` shows why the
-circuit fails. `=` before a number means that it was computed, without a statistical error, and `≈` that it was measured, with its 95 % interval.
+`measure` takes the options of [`logical_error_rate`](automatic.md). What it has found is in `test.answer`: `test.answer.diagnose()` shows why the circuit
+fails. `=` before a number means that it was computed, without a statistical error, and `≈` that it was measured, with its 95 % interval. In Python and Jupyter the
+name `test` alone shows these lines, too, and `print(test)` shows the whole test.
 
 ## The review
 
@@ -35,10 +35,10 @@ Memory
                     program is for
 6. ℙ[accept]        = 1: nothing is discarded
 7. ℙ[fail]          ≈ 8.5·10⁻⁶ (7.7 to 9.4), measured with stratified sampling: 116,593 shots, seed 0, 2026-12-27,
-                    ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 8.3·10⁻⁶ (5.3 to 12.9). Checked by the ladder: ≈
-                    8.2·10⁻⁶ (6.9 to 9.9). Checked by min_weight: ≈ 7.8·10⁻⁶ (6.8 to 9.1). Checked by Monte Carlo at
-                    5.85 times the noise: ≈ 1.44·10⁻³ (1.25 to 1.65)
-8. The claims       ℙ[fail] ≤ 10⁻⁵ by measure   CONFIRMED: ℙ[fail] ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+                    ScaLERQEC 1.4.0. Checked by Monte Carlo: ≈ 7.8·10⁻⁶ (5.0 to 12.2). Checked by the ladder: ≈
+                    9.6·10⁻⁶ (8.0 to 11.7). Checked by min_weight: ≈ 8.2·10⁻⁶ (7.1 to 9.5). Checked by Monte Carlo
+                    at 5.34 times the noise: ≈ 1.01·10⁻³ (0.88 to 1.16)
+8. The claims       ℙ[fail] ≤ 10⁻⁵ by measure   CONFIRMED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
                     A claim is decided with the 99.9 % interval. Those shown here are of 95 %
 Proved in Lean      the formulas for the rates of the noise; the law of the shots, and the C code of the inner loops
                     that draws them; that stratified sampling is unbiased
@@ -60,9 +60,12 @@ this number rests on. If shots are discarded, line 6 says how many are kept with
 | `P[given up] <= 1e-6 by measure` | the share of the shots in which a `while` has reached its limit |
 | `E[attempts] <= 1.02 by measure` | the mean of what the program counts with `c.count("attempts")`, over all shots, also the discarded ones |
 | `1e-3 <= P[fail] <= 2e-3 by measure` | two limits |
-| `P[fail] = 3.1e-3 +- 4% by measure` | a published number, and how far from it the truth may be. `+- 1/10000` is an absolute error |
+| `P[fail] = 3.1e-3 +- 4% by measure` | a number, and how far from it the truth may be. `+- 1/10000` is an absolute error |
+| `P[fail] = 2/3·p at p = 4e-4 +- 10% by measure` | a pseudothreshold: at this p, the logical error rate is as large as that of an unprotected qubit |
+| `… for d in {3, 5}, p = 1/1000 by measure` | [several distances and rates](#many-distances-and-rates) |
+| `… by paper [2208.05601, Table I]` | [a number that was published](#the-number-of-a-paper) |
 
-On a page the signs are `ℙ`, `𝔼`, `≤`, `≥` and `±`; both spellings can be typed. Several claims stand in one text with commas, or in a list. `by measure` says that a
+On a page the signs are `ℙ`, `𝔼`, `≤`, `≥`, `±` and `∈`; both spellings can be typed. Several claims stand in one text with commas, or in a list. `by measure` says that a
 measurement is enough for this claim. Without it, only a proof is, and the claim stays OPEN.
 
 ```python
@@ -70,11 +73,80 @@ print(test.claim("P[fail] <= 5e-6 by measure"))
 print(test.claim("P[fail] <= 8.5e-6 by measure"))
 ```
 ```text
-ℙ[fail] ≤ 5·10⁻⁶ by measure   REFUTED: ℙ[fail] ≈ 8.5·10⁻⁶ (7.7 to 9.4)
-ℙ[fail] ≤ 8.5·10⁻⁶ by measure   OPEN: ℙ[fail] ≈ 8.5·10⁻⁶ (7.7 to 9.4). This does not decide it: a longer run can
+ℙ[fail] ≤ 5·10⁻⁶ by measure   REFUTED: ≈ 8.5·10⁻⁶ (7.7 to 9.4)
+ℙ[fail] ≤ 8.5·10⁻⁶ by measure   OPEN: ≈ 8.5·10⁻⁶ (7.7 to 9.4). This does not decide it: a longer run can
 ```
 
 `assert test.confirmed` is a line for a test suite: all claims are CONFIRMED.
+
+## A test is a text
+
+`print(test)` shows the claims, the program, its noise and its decoder, and `test(...)` reads this again. A test can also begin as a text:
+
+```python
+from scalerqec import test
+
+memory = test("""
+test Memory (d : Nat) (p : Real) |=
+  P[fail] <= 1/100 for d in {3, 5}, p = 1/1000 by measure :=
+  memory(surface_code(d), d) | SI1000(p) | pymatching
+""")
+memory.measure(seconds=20)
+print(memory)
+```
+```text
+test Memory (d : ℕ) (p : ℝ) ⊨
+  ℙ[fail] ≤ 1/100 for d ∈ {3, 5}, p = 1/1000 by measure ≔
+      -- CONFIRMED: for d = 3, p = 1/1000: = 7.89·10⁻³; for d = 5, p = 1/1000: ≈ 3.94·10⁻³ (3.57 to 4.34)
+  memory(surface_code(d), d)  |  SI1000(p)  |  pymatching
+```
+
+What is behind `--` is no part of the test: it is what was found. The four parts of the last line are the program, its noise, its decoder, and what is discarded:
+
+| Part | What can stand there |
+|---|---|
+| the program | `memory(surface_code(d), d)` and every other name of [codes](codes.md); a circuit in Stim's language in braces, also with [`IF` and `WHILE`](dynamic.md); or a name of yours |
+| the noise | `SD6(p)`, `SI1000(p)`, `EM3(p)`, or `own noise`: the circuit has its errors already |
+| the decoder | `pymatching`, `bposd` and the other names of [the decoders](automatic.md), or `no decoder`. Without this part it is chosen for the circuit |
+| `discard if …` | the [condition for discarded shots](automatic.md), such as `discard if D0 or gap_below(6)` |
+
+A Python function or a decoder of yours has no text. It is a name in the text, and is given again to whoever reads it: `test(text, cat=cat)`.
+
+## Many distances and rates
+
+A test with parameters is a family, and `for` says for which of them something is claimed. `measure` measures each once, with the same time for each, and a claim is
+CONFIRMED if it is for all of them. `memory.at(d=3, p=1/1000)` is the test for one of them, with its own `review` and `answer`. The same family from Python:
+
+```python
+from scalerqec import SI1000NoiseModel
+
+Test(
+    "Memory (d : Nat) (p : Real)",
+    lambda d: codes.surface_code(d).memory(rounds=d),
+    SI1000NoiseModel,
+    claims="P[fail] <= 1/100 for d in {3..5}, p = 1/1000 by measure",
+)
+```
+
+`{3..5}` is 3, 4 and 5. No measurement can decide a claim for infinitely many numbers, such as `for p <= 1/1000`: it stays OPEN.
+
+## The number of a paper
+
+`by paper [source]` says that a number was published, and where. Its `±` is then the error that the paper gives, that of 95 %. `within` is a difference that is allowed besides,
+such as `within 1 %` for a paper that gives no errors, or for another version of the decoder.
+
+```text
+ℙ[fail] = 2/3·p at p = 4.12·10⁻⁴ ± 0.9·10⁻⁴ for d = 3 by paper [2208.05601, Table I]
+    -- CONFIRMED: p ≈ 3.689·10⁻⁴ (3.649 to 3.730)
+𝔼[rounds] = 2.17 for d = 3, p = 0.001 by paper [2208.05601, Table I] within 1 %
+    -- CONFIRMED: ≈ 2.17186 (2.17163 to 2.17210)
+```
+
+Now two measurements are compared, that of the paper and yours. The claim is CONFIRMED if your interval is within the error of the paper, and REFUTED if the two are farther apart than both
+errors together explain. It does not say who is right: the circuits can differ, too. For this, the error of the paper is made as wide as yours: from 95 % to 99.9 % or more. If it is OPEN, the text says whether a longer run can decide it, or the number in the
+paper is not exact enough.
+
+`python reproductions/claims.py 2208.05601` shows a whole paper in this way: the 72 numbers of its Table I, what ScaLERQEC finds, and what the paper leaves open.
 
 ## When a claim gets its word
 
@@ -84,10 +156,12 @@ print(test.claim("P[fail] <= 8.5e-6 by measure"))
 | REFUTED | the 99.9 % interval is outside of the limits, or the computed number is |
 | OPEN | everything else, and the text says why |
 
-The interval for this is wider than the one that you see, for two reasons.
+The interval for this is wider than the one that you see, for three reasons.
 
 - **Many claims.** All claims about one number are decided with the same interval. It contains the truth in 999 of 1000 tests, and then none of them has a wrong word, however many there
   are, and also if somebody writes them after a look at the number.
+- **Many numbers.** A test with n numbers, such as the logical error rates for n distances, leaves only the part 1/n of the probability 1/1000 for each. So in 999 of 1000 tests *all* its
+  intervals contain the truth.
 - **Many runs.** Who measures again until a claim has the word that he wants would find it some day. So run k of the same `Test` leaves only the part 1/(k (k + 1)) of the
   probability 1/1000 for each side: the second run decides with 99.97 %, the third with 99.98 %. If a limit is exactly the truth, then *all* runs together say CONFIRMED with a probability of at most
   1/1000, and the same is true of REFUTED. A new `Test` begins to count again, so say in a paper how often you have looked.
@@ -111,17 +185,22 @@ def cat(c):                                  # a cat state, prepared again until
 
 claims = ["E[attempts] <= 1.02 by measure", "P[given up] <= 1e-9 by measure", "P[fail] <= 0.01"]
 test = Test("Cat", cat, SD6NoiseModel(0.001), claims=claims)
-test.measure(seconds=5)
-print(repr(test))
+print(test.measure(seconds=5))
 ```
 ```text
-test Cat ⊨ 𝔼[attempts] ≤ 1.02 by measure,
-        ℙ[given up] ≤ 10⁻⁹ by measure,
-        ℙ[fail] ≤ 0.01
--- 𝔼[attempts] ≤ 1.02 by measure   CONFIRMED: 𝔼[attempts] = 1.014
--- ℙ[given up] ≤ 10⁻⁹ by measure   CONFIRMED: ℙ[given up] = 1.02·10⁻³⁷
--- ℙ[fail] ≤ 0.01   OPEN: ℙ[fail] = 8.62·10⁻³, which is no proof, and the claim does not say 'by measure'
--- .review says what was tested, print(…) shows the program
+test Cat ⊨
+  𝔼[attempts] ≤ 1.02 by measure,   -- CONFIRMED: = 1.014
+  ℙ[given up] ≤ 10⁻⁹ by measure,   -- CONFIRMED: = 1.02·10⁻³⁷
+  ℙ[fail] ≤ 0.01 ≔                 -- OPEN: = 8.62·10⁻³, which is no proof, and the claim does not say 'by measure'
+  cat  |  SD6(0.001)
+-- cat is this:
+--   @dynamic(most=20)
+--   def cat(c):                                  # a cat state, prepared again until its check passes
+--       bad = True
+--       while bad:
+--           c.count("attempts")
+--           bad = c("R 0 1 2 3 4\nTICK\nH 0\nTICK\nCX 0 1\nTICK\nCX 1 2\nTICK\nCX 2 3 0 4\nTICK\nCX 3 4\nTICK\nM 4")
+--       c.fail(when=c("MPP[ideal] X0*X1*X2*X3"))
 ```
 
 For a small program all paths, results and faults are added up, so all its numbers are computed. For a larger one they are measured, and the means get a tenth of the time more.

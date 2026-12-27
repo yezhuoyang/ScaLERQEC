@@ -299,6 +299,7 @@ If a number still looks wrong, [tell us](https://github.com/yezhuoyang/ScaLERQEC
 | start from zero | [the course](tutorials/README.md): fifteen short notebooks with pictures |
 | repeat a paper, or learn how | [twenty notebooks about published results](tutorials/README.md#reproduce-published-results) |
 | understand a rare-event method | [rare events](docs/rare_events.md), [the S-curve](docs/scurve.md) |
+| claim a number, and have it confirmed or refuted | [claims](docs/claims.md) |
 | know what works at which size | [large codes and qLDPC codes](docs/scale.md) |
 | use measurement results in the circuit, with `if` and `while` | [dynamic circuits](docs/dynamic.md) |
 | define codes, noise and circuits | [codes](docs/codes.md), [noise models](docs/noise_models.md), [StabCode and its intermediate representation](docs/qstabir_noise_and_schemes.md) |

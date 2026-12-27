@@ -5,7 +5,9 @@
 ### New
 
 - `Test`: a program, its noise, its decoder, and what is claimed about them, such as `P[fail] <= 1/100 by measure` or `E[attempts] <= 1.02 by measure`. A claim is CONFIRMED, REFUTED or OPEN, decided
-  with a 99.9 % interval that also allows for many claims and many runs. `test.review` is one page about what was tested, how each number is known, and which part of this way is proved.
+  with a 99.9 % interval that also allows for many claims and many runs. `test.review` is one page about what was tested, how each number is known, and which part of this way is proved. A
+  test is also a text, which `test(...)` reads: `test Memory (d : ℕ) (p : ℝ) ⊨ ℙ[fail] ≤ 1/100 for d ∈ {3, 5}, p = 1/1000 by measure ≔ memory(surface_code(d), d) | SI1000(p)`. Claims can be about
+  many distances and rates, about pseudothresholds, and about published numbers with their source and their error, which are confirmed, refuted or left open, too.
   [docs/claims.md](docs/claims.md)
 - LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes have a specification, too: ⟦n, k, d⟧, the logical operators, and promises about the checks. All of them
   are proved; rotated surface codes, XZZX codes and the Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
