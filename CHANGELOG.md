@@ -55,6 +55,7 @@
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
 - `unproved=True` in every function that takes programs, codes or noise models with a specification: `logical_error_rate`, `diagnose`, `compare`, `sweep`, `threshold`, `same_experiment`, `Test` and
   `code.check_matrices`. Without it they refuse what is not proved. With it, the result or a warning says what has no proof. `sweep` and `threshold` take functions that return programs of LogicalQ.
+  The names of earlier versions, such as `SD6NoiseModel(p)`, are not refused: for a p outside the range of their proof they run as before, and the results say `SPECIFICATION NOT PROVED`.
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
 - Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in. If none go in, they are the blocks that the program gives to its rounds.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
@@ -100,6 +101,9 @@
 - The table of published results was wrong about arXiv:2208.05601. It said that 11 pseudothresholds are reproduced. But the errors in this paper are no 95 % intervals: they are bounds for a Bayes
   factor of 1000, which are about twice as wide (3.7 standard errors). Read in this way, our pseudothresholds for d = 3 were too low, by 10 to 19 %. The paper does not say which checks are measured
   first, and we had the other order. Now 11 of the 12 pseudothresholds agree, and the one for d = 9 with the rule of Shor is 5 % higher than the published one. We do not know why.
+- The table of published results was wrong about arXiv:2308.08648, too. Our decoder did not know the data errors before each window of three cycles. All 8 rows are counted again with the repaired decoder. The
+  paper is "not reproduced" now, and before it was "within 25 %": one row, [[625,25,6]] at p = 0.004, has 1.6 times the published rate, and it had 1.5 times before. The mean of the 8 ratios is 0.97 (0.90 to 1.04).
+- arXiv:2403.18901 and arXiv:2406.18655: the circuits have the noise of the articles in every round now. 65 rows are counted again, and both papers are reproduced as before.
 - Pages with plots: neighbours on an axis no longer have the same label if it covers only a small range, such as 1, 1, 1.001, 1.001 between 1 and 1.001.
 
 ## 1.4.2
