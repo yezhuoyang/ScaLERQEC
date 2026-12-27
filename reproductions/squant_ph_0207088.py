@@ -60,6 +60,7 @@ study = Study(
     title="Confinement-Higgs transition in a disordered gauge theory and the accuracy threshold for quantum memory",
     authors="C. Wang, J. Harrington, J. Preskill",
     journal="Ann. Phys. 303, 31 (2003)",
+    drawn=("The toric code for L = 5", lambda: codes.toric_code(5)),
     items=[
         Item("Perfect syndromes, even L", build=perfect_syndromes, noise=flips),
         Item("Perfect syndromes, odd L", build=perfect_syndromes, noise=flips),

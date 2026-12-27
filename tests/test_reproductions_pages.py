@@ -484,6 +484,9 @@ def test_a_paper_has_a_picture(folder):
     picture = Paper(study_of(folder, [*some, (circuit, here, "Text", [None, None])])).picture
     assert picture["title"] == "A circuit: a circuit for d = 3"
     assert len(picture["qubits"]) == 17 and len(picture["links"]) == 24
+    ours = dict(drawn=("A smaller one", lambda: codes.surface_code(2)))
+    picture = Paper(study_of(folder, [(circuit, here, "Text", [None, None])], **ours)).picture
+    assert picture["title"] == "A smaller one" and len(picture["qubits"]) == 7
 
 
 def test_an_error_with_two_sides_becomes_an_interval():

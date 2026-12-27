@@ -175,6 +175,9 @@ class Study:
     choices: Sequence[Choice] = ()  # what the paper leaves open
     differs: str = ""  # what does not agree, and what is known about the reason
     errors: str = ""  # what else there is to say about the errors in the paper than published/ does
+    drawn: tuple[str, Callable[[], Any]] | None = (
+        None  # the title of a picture, and its code or circuit, if no experiment gives one
+    )
 
     @property
     def said(self) -> str:

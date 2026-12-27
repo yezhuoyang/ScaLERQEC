@@ -22,6 +22,7 @@ import stim
 from compare import Item, Study
 from s2208_05601 import crossing
 
+from scalerqec import codes
 from scalerqec.feedback import dynamic
 
 FIVE = ["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"]
@@ -204,6 +205,10 @@ study = Study(
     title="Low-depth flag-style syndrome extraction for small quantum error-correction codes",
     authors="D. Bhatnagar, M. Steinberg, D. Elkouss, C. G. Almudever, S. Feld",
     journal="IEEE QCE 2023, 63-69",
+    drawn=(
+        "The code with 7 qubits, one of the two of the paper. The checks use the same two ancillas",
+        lambda: codes.color_code(3),
+    ),
     others=2,
     differs="Two other protocols of the paper, for the code with 7 qubits, are not here. ScaLERQEC finds 3.22e-3 for the one "
     "that is shorter after a flag and after a syndrome, where the paper has 2.43e-3, and 3.14e-3 for the one with three checks "

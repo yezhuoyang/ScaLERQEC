@@ -325,8 +325,11 @@ def picture(source: Any, title: str) -> dict[str, Any]:
 def smallest(study: Study) -> dict[str, Any] | None:
     """A picture of the first circuit of a paper that is not too large for one, at its smallest distance. Of items with the
     same labels, the smallest one comes first. None if none of them has data qubits and gates between qubits, or if they
-    need a package that is not here.
+    need a package that is not here. What the study gives as `drawn` comes before all of them.
     """
+    if study.drawn:
+        title, make = study.drawn
+        return picture(make(), title)
 
     def size(known: dict[str, Any]) -> int:
         return sum(n for n in known.values() if isinstance(n, int))

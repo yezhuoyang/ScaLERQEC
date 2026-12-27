@@ -183,6 +183,10 @@ study = Study(
     title="Simulation of rare events in quantum error correction",
     authors="S. Bravyi, A. Vargo",
     journal="Phys. Rev. A 88, 062308 (2013)",
+    drawn=(
+        "The smallest code of the paper, two holes with r = 2, with less around them than the 8 rows of the paper",
+        lambda: circuit(2, "paths", 0.001, 2, border=2),
+    ),
     items=[
         Item(
             "Perfect syndromes, paths",
