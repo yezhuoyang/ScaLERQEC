@@ -1,11 +1,13 @@
 # Changelog
 
-## Next version
+## 1.4.1
 
 ### Repaired
 
 - Notebook agent on macOS and Linux: if you stopped it in the moment in which a short wait ran out, the cell could stay busy until the kernel was started again. `queue.SimpleQueue` of Python waits for ever
   then, and is not used here any more.
+- `pip install "scalerqec[ldpc]"` takes version 2 of the package ldpc. Version 3 came out on 2026-12-27, and stimbposd cannot be imported with it: `decoding.bposd`, which is only there for comparisons,
+  then said that stimbposd is not installed. The BP+OSD of ScaLERQEC itself never needed these packages.
 - The line about an agent at work is there at once, also for agents other than Claude and Codex.
 
 ## 1.4.0

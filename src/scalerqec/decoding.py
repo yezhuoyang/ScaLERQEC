@@ -87,8 +87,8 @@ def bposd(
         from stimbposd import BPOSD
     except ImportError as error:
         raise ImportError(
-            'decoding.bposd needs the package stimbposd: pip install stimbposd. decoder="bposd" '
-            "does not need it"
+            "decoding.bposd needs the package stimbposd, which needs version 2 of ldpc: "
+            'pip install stimbposd "ldpc<3". decoder="bposd" does not need them'
         ) from error
     free = max(dem.num_errors - dem.num_detectors, 0)
     first = osd_method is None and free**2 > SWEEP
