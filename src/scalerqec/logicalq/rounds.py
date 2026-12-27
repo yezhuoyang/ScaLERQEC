@@ -48,6 +48,33 @@ def SurfaceRound (d : ℕ) (q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² −
        M(Z(z[r, c])) | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩ ;
   return q, s
 
+-- The same round for a machine that prepares and measures only Z, with H at the ancillas of the X checks. stim.Circuit.generated has this round.
+
+def SurfaceRoundH (d : ℕ) (q : Surface(d)) : (q : Surface(d), s : 𝔹^(d² − 1))
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..d² − 2} ≔
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { x[r, c] ← |0⟩ } ;
+  for r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { z[r, c] ← |0⟩ } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { H(x[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { CX(x[r, c], q[d·r + c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·r + c], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d − 1} with (r + c) % 2 = 1 { CX(x[r, c], q[d·(r − 1) + c]) } ;
+  for r ∈ {0..d − 1}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·r + c − 1], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {1..d} with (r + c) % 2 = 1 { CX(x[r, c], q[d·r + c − 1]) } ;
+  for r ∈ {1..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·(r − 1) + c], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {1..d} with (r + c) % 2 = 1 { CX(x[r, c], q[d·(r − 1) + c − 1]) } ;
+  for r ∈ {1..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0 { CX(q[d·(r − 1) + c − 1], z[r, c]) } ;
+  tick ;
+  for r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1 { H(x[r, c]) } ;
+  tick ;
+  s ← ⟨M(Z(x[r, c])) | r ∈ {1..d − 1}, c ∈ {0..d} with (r + c) % 2 = 1,
+       M(Z(z[r, c])) | r ∈ {0..d}, c ∈ {1..d − 1} with (r + c) % 2 = 0⟩ ;
+  return q, s
+
 -- The same round for a machine that has CZ and H, as in arXiv:2312.04522. X = H Z H, and two H one after the other are left out, so there
 -- are four layers of H.
 
@@ -203,7 +230,7 @@ _ROUNDS = {p.title: p for p in (program(f"def {t}") for t in TEXT.split("\ndef "
 LIBRARY.update(_ROUNDS)
 
 SurfaceRound, SurfaceRectangleRound = _ROUNDS["SurfaceRound"], _ROUNDS["SurfaceRectangleRound"]
-SurfaceRoundCZ = _ROUNDS["SurfaceRoundCZ"]
+SurfaceRoundH, SurfaceRoundCZ = _ROUNDS["SurfaceRoundH"], _ROUNDS["SurfaceRoundCZ"]
 StabilityPatchRound = _ROUNDS["StabilityPatchRound"]
 ToricRound, ToricRectangleRound = _ROUNDS["ToricRound"], _ROUNDS["ToricRectangleRound"]
 PlanarRound, PlanarRectangleRound = _ROUNDS["PlanarRound"], _ROUNDS["PlanarRectangleRound"]
@@ -369,10 +396,18 @@ CHECKS = {
 """The number of X checks and of Z checks of these codes, for every size. The X checks come first. A surface code with an even
 number of rows and of columns has one X check more than Z checks, and then these are no whole numbers.
 """
+EVEN = {"Surface": ("d²/2", "d²/2 − 1")}
+"""The same for even d."""
 
 
 def memory_program(
-    round: Program, basis: str = "Z", *, name: str = "Memory", tick: bool = True
+    round: Program,
+    basis: str = "Z",
+    *,
+    name: str = "Memory",
+    tick: bool = True,
+    even: bool = False,
+    detectors: str = "XZ",
 ) -> Program:
     """A whole memory experiment as one program: all qubits are prepared, n rounds follow, and all qubits are measured.
 
@@ -398,13 +433,20 @@ def memory_program(
         name: The name of the program.
         tick: Whether the ancillas are prepared for the next round in a time step of its own. If not, they are measured and
             prepared in one time step, as in the circuits that Stim makes.
+        even: Whether the program is for even d, if the round is one of the rotated surface code. One program cannot be for
+            both, because this code has d²/2 X checks for even d and (d² − 1)/2 for odd d.
+        detectors: Which checks have lines, and so detectors: "XZ", or only those of the basis. The other checks are measured, too.
 
     Raises:
         ValueError: If the round takes or gives more than this, if a check has X and Z, or if the size is open and nothing says
-            which checks have X for every size. The program for `SurfaceRound` is for odd d.
+            which checks have X for every size.
     """
     if basis not in ("X", "Z"):
         raise ValueError(f"basis={basis!r}: it is 'X' or 'Z'")
+    if detectors not in ("XZ", basis):
+        raise ValueError(
+            f"detectors={detectors!r}: it is 'XZ', or {basis!r} for the checks of the basis"
+        )
     of = round.definition
     sizes = [n for t in of.parameters if t.type.name == "ℕ" for n in t.names]
     blocks = [t for t in of.parameters if t.type.name != "ℕ"]
@@ -426,7 +468,8 @@ def memory_program(
     block = blocks[0].type
     code: Code = round.library[block.name]
     n, k = (str(e) for e in (code.claimed.size.n, code.claimed.size.k))
-    runs = _runs(code, basis, str(checks[0].over[0].last), bool(sizes))
+    last = str(checks[0].over[0].last)
+    runs = _runs(code, basis, last, bool(sizes), even)
 
     given = "".join(f"{s}, " for s in sizes)
     head = f" ({' '.join(sizes)} : ℕ)" if sizes else ""
@@ -448,7 +491,12 @@ def memory_program(
     lines = [
         f"(−1)^x{a} ↦ (−1)^L{a}{several}",
         *(f"1 ↦ (−1)^s[0, i] | i ∈ {{{r.first}..{r.last}}}" for r in runs),
-        f"1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {{1..n − 1}}, i ∈ {{0..{checks[0].over[0].last}}}",
+        *(
+            f"1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i]) | r ∈ {{1..n − 1}}, i ∈ {{{some}}}"
+            for some in (
+                [f"0..{last}"] if detectors == "XZ" else [f"{r.first}..{r.last}" for r in runs]
+            )
+        ),
         *(f"1 ↦ (−1)^e[i] | i ∈ {{{r.begin}..{r.end}}}" for r in runs),
     ]
     ends = [
@@ -494,20 +542,26 @@ class _Run:
 
 def _less(number: str) -> str:
     """One less than a number that is a text."""
-    return str(int(number) - 1) if number.isdigit() else f"{number} − 1"
+    if number.isdigit():
+        return str(int(number) - 1)
+    return f"{number.removesuffix(' − 1')} − {1 + number.endswith(' − 1')}"
 
 
-def _runs(code: Code, basis: str, last: str, open_: bool) -> list[_Run]:
+def _runs(code: Code, basis: str, last: str, open_: bool, even: bool) -> list[_Run]:
     """The checks that have only the letter `basis`."""
+    if even and not (open_ and code.title in EVEN):
+        raise ValueError(
+            f"even=True is for the rounds of the rotated surface code, and not for {code.title}"
+        )
     if open_:
         if code.title not in CHECKS:
             raise ValueError(
                 f"it is not known for every size which checks of {code.title} have X: use a round for one size"
             )
-        x, z = CHECKS[code.title]
+        x, z = (EVEN if even else CHECKS)[code.title]
         if basis == "X":
-            return [_Run("0", f"{x} − 1", "0", f"{x} − 1", "", x)]
-        return [_Run(x, last, "0", f"{z} − 1", f" + {x}", z)]
+            return [_Run("0", _less(x), "0", _less(x), "", x)]
+        return [_Run(x, last, "0", _less(z), f" + {x}", z)]
     words = code.sheet.checks
     if any(w.x and w.z for w in words):
         raise ValueError(f"a check of {code.name} has X and Z: write its memory as a text")
@@ -546,6 +600,7 @@ __all__ = [
     "SurfaceRectangleRound",
     "SurfaceRound",
     "SurfaceRoundCZ",
+    "SurfaceRoundH",
     "ToricRectangleRound",
     "ToricRound",
     "bicycle_round",

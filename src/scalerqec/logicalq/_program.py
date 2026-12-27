@@ -342,6 +342,7 @@ class Program(Builder, Numbered):
         *,
         observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
+        detectors: str = "XZ",
     ) -> Trial:
         """An experiment that tests the specification under noise, for every function of ScaLERQEC.
 
@@ -359,21 +360,25 @@ class Program(Builder, Numbered):
         Args:
             repeat: How often the program runs, one after the other. It has to give back what it gets.
             observables: Which lines about logical operators can fail: "X" or "Z" for those about X̄ or Z̄, or their
-                numbers among these lines. By default all.
+                numbers among these lines. By default all. ``["L"]`` is for the lines about the result L, also if L is known
+                without noise.
             unproved: Also if the specification is not proved. Then every result says so. The search has to find a
                 derivation of every line.
+            detectors: "X" or "Z" if the decoder sees only these checks.
         """
-        return Trial(self, repeat, observables, unproved)
+        return Trial(self, repeat, observables, unproved, detectors)
 
-    def memory(self, rounds: int, basis: str = "XZ", *, unproved: bool = False) -> Trial:
+    def memory(
+        self, rounds: int, basis: str = "XZ", *, unproved: bool = False, detectors: str = "XZ"
+    ) -> Trial:
         """The memory experiment in which this program is one round. It is ``trial(rounds, observables=basis)``.
 
         Args:
             rounds: The number of rounds.
             basis: "X" or "Z" if only this logical operator can fail, "XZ" for both in the same shot.
-            unproved: See `trial`.
+            unproved, detectors: See `trial`.
         """
-        return self.trial(rounds, observables=basis, unproved=unproved)
+        return self.trial(rounds, observables=basis, unproved=unproved, detectors=detectors)
 
     @property
     def _each(self) -> bool:

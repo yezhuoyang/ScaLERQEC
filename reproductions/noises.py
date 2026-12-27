@@ -697,7 +697,13 @@ PAPERS: dict[str, dict[str, Source]] = {
             "X-type stabilizers of the code",
             "q = 0",
         ),
-        "circuit": Source(
+        "bicycle circuit": Source(
+            "SD6",
+            "Section 2.4",
+            "State preparations and measurement outcomes fail independently with probability p. Idle gates fail "
+            "independently as X, Y, or Z errors, each with probability p/3.",
+        ),
+        "surface circuit": Source(
             "FourRates",
             "Section 2.4",
             "We use Stim's built-in rotated-surface-code circuit",

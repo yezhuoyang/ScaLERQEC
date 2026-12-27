@@ -4,23 +4,26 @@
 The paper is about SHYPS codes, and compares a memory of [[49,9,4]] with nine patches of the rotated
 surface code with distance 3. The numbers of shots and failures are in the repository of the
 authors. The circuit is the one of Stim with d rounds, and all four kinds of noise have the strength
-p. The rate is that of a failure of any patch in one round.
+p. Here it is a program in LogicalQ, which has the same errors with the same probabilities. The rate is
+that of a failure of any patch in one round.
 """
 
-import stim
 from compare import Item, Study
+from noises import noise_of
+
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
+
+PAPER = "2502.07150"
+MEMORY = memory_program(SurfaceRoundH, tick=False)
 
 
-def surface_code(d, p):
-    return stim.Circuit.generated(
-        "surface_code:rotated_memory_z",
-        distance=d,
-        rounds=d,
-        after_clifford_depolarization=p,
-        before_round_data_depolarization=p,
-        before_measure_flip_probability=p,
-        after_reset_flip_probability=p,
-    )
+def surface_code(d) -> Trial:
+    return MEMORY(d, d).trial(unproved=True)
+
+
+def noise(p):
+    return noise_of(PAPER)(p=p)
 
 
 def per_round_of_copies(P, d, copies):
@@ -29,7 +32,7 @@ def per_round_of_copies(P, d, copies):
 
 
 study = Study(
-    paper="2502.07150",
+    paper=PAPER,
     title="Computing Efficiently in QLDPC Codes",
     authors="A. J. Malcolm, A. N. Glaudell, P. Fuentes, D. Chandra, A. Schotte, C. DeLisle, R. Haenel, A. Ebrahimi, J. Roffe, and others",
     journal="Nat. Commun. 17, 7286 (2026)",
@@ -38,6 +41,7 @@ study = Study(
         Item(
             "Nine surface codes of distance 3",
             build=surface_code,
+            noise=noise,
             decoder="pymatching",
             convert=per_round_of_copies,
         ),

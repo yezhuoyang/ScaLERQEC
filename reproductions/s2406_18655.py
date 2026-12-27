@@ -10,6 +10,9 @@ with the detectors of one basis for the bicycle codes, and of both for the surfa
 settings are those in the data files or, where these have none (surface codes), in the text: 30
 iterations and the factor 0.625.
 
+The memory of the surface code is a program in LogicalQ. It has the errors of the circuit of Stim, which the
+authors used, with the same probabilities.
+
 Left out: LSD of higher orders for the bicycle codes, because BpLsdDecoder of ldpc 2.4.1 crashes
 there for the orders 16 and 128.
 """
@@ -17,13 +20,17 @@ there for the orders 16 and 128.
 from functools import partial
 
 import numpy as np
-import stim
 from compare import Choice, Item, Study
 from ldpc import BpLsdDecoder, BpOsdDecoder
+from noises import noise_of
 from scipy.sparse import csc_matrix
 
 from scalerqec import CustomNoiseModel, codes
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
 
+PAPER = "2406.18655"
+MEMORY = memory_program(SurfaceRoundH, tick=False)
 BICYCLES = {
     72: "[[72,12,6]]",
     90: "[[90,8,10]]",
@@ -55,16 +62,12 @@ def bicycle_memory(code, rounds, p):
     return noisy
 
 
-def surface_memory(d, p):
-    return stim.Circuit.generated(
-        "surface_code:rotated_memory_z",
-        distance=d,
-        rounds=d,
-        after_clifford_depolarization=p,
-        after_reset_flip_probability=p,
-        before_measure_flip_probability=p,
-        before_round_data_depolarization=p,
-    )
+def surface_memory(d) -> Trial:
+    return MEMORY(d, d).trial(unproved=True)
+
+
+def surface_noise(p):
+    return noise_of(PAPER, "surface codes")(p=p)
 
 
 def product_code(p):
@@ -162,7 +165,7 @@ def either(kind, order):
 
 
 study = Study(
-    paper="2406.18655",
+    paper=PAPER,
     title="Localized statistics decoding for quantum low-density parity-check codes",
     authors="T. Hillmann, L. Berent, A. O. Quintavalle, J. Eisert, R. Wille, J. Roffe",
     journal="Nature Communications 16 (2025)",
@@ -189,8 +192,18 @@ study = Study(
             decoder=lsd(30, 1.0),
             quick={"code": 72, "rounds": 6, "order": 0, "p": 0.004},
         ),
-        Item("Surface code, BP+OSD", build=surface_memory, decoder=osd(30, 0.625)),
-        Item("Surface code, BP+LSD", build=surface_memory, decoder=lsd(30, 0.625)),
+        Item(
+            "Surface code, BP+OSD",
+            build=surface_memory,
+            noise=surface_noise,
+            decoder=osd(30, 0.625),
+        ),
+        Item(
+            "Surface code, BP+LSD",
+            build=surface_memory,
+            noise=surface_noise,
+            decoder=lsd(30, 0.625),
+        ),
         Item("[[882,48,16]], one layer of noise", build=product_code, decoder=either),
     ],
 )

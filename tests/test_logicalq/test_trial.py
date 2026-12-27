@@ -13,9 +13,11 @@ from scalerqec.logicalq import Unproved, noise, program
 from scalerqec.logicalq.library import LIBRARY
 from scalerqec.logicalq.rounds import (
     CHECKS,
+    EVEN,
     StabilityPatchRound,
     SurfaceRound,
     SurfaceRoundCZ,
+    SurfaceRoundH,
     ToricRound,
     bicycle_round,
     memory_program,
@@ -242,6 +244,30 @@ def test_lines_about_a_result_as_observables():
         q.trial(observables=["K"])
 
 
+@pytest.mark.filterwarnings("ignore:Qubits have gates")
+def test_only_some_checks_have_detectors():
+    """The other checks are measured, too. An error that only they notice is not in the error model."""
+    noise = SI1000NoiseModel(0.001)
+    for q, count in (
+        (SurfaceRound(3), 4),
+        (ToricRound(3), 9),
+        (bicycle_round("[[72,12,6]]", steps=8), 36),
+    ):
+        both = trial(q, noise, repeat=2, observables="X")
+        some = trial(q, noise, repeat=2, observables="X", detectors="X")
+        assert (some.num_detectors, some.num_measurements) == (3 * count, both.num_measurements)
+        kept = [at[0] < count for _, at in sorted(both.get_detector_coordinates().items())]
+        seen = dict[object, float]()
+        for (detectors, flips), p in errors(both).items():
+            key = frozenset(sum(kept[:d]) for d in detectors if kept[d]), flips
+            if any(key):
+                seen[key] = p + seen.get(key, 0) - 2 * p * seen.get(key, 0)
+        assert errors(some) == pytest.approx(seen)
+    assert "Only checks of X are detectors" in SurfaceRound(3).memory(2, "X", detectors="X").text
+    with pytest.raises(ValueError, match="detectors='Y': there are 'X', 'Z' and 'XZ'"):
+        SurfaceRound(3).trial(detectors="Y")
+
+
 def test_some_observables():
     both = trial(SurfaceRound(3), SI1000NoiseModel(0.001), repeat=3)
     x, z = (
@@ -355,6 +381,70 @@ def test_a_memory_as_one_program(d, rounds, basis):
     assert all(here[k] == pytest.approx(there[k], rel=1e-9) for k in here)
 
 
+def stim_places(circuit, basis, detectors="XZ"):
+    """For every detector of a memory of Stim for the rotated surface code: its number in `memory_program`, or None.
+
+    Stim has the check at the row y and the column x where the library has it at the row x and the column y.
+    """
+    at = circuit.get_detector_coordinates()
+    rounds = max(t for _, _, t in at.values())
+    of_basis = {(x, y) for x, y, t in at.values() if t == 0}
+    every = sorted(
+        {(x, y) for x, y, _ in at.values()}, key=lambda c: ((c in of_basis) != (basis == "X"), c)
+    )
+    some = [c for c in every if c in of_basis]
+    shown = some if detectors != "XZ" else every
+    order = [
+        *((*c, 0) for c in some),
+        *((*c, t) for t in range(1, int(rounds)) for c in shown),
+        *((*c, rounds) for c in some),
+    ]
+    number = {place: i for i, place in enumerate(order)}
+    return {i: number.get(tuple(place)) for i, place in at.items()}
+
+
+@pytest.mark.parametrize("basis", "XZ")
+@pytest.mark.parametrize("d, rounds", [(3, 4), (4, 3), (5, 2)])
+def test_the_memories_of_stim(d, rounds, basis):
+    """Each kind of noise has a rate of its own."""
+    four = noise("""
+        noise Four (a b c e : ℝ) ⊨ a ≤ 1/2, b ≤ 1/2, c ≤ 1/2, e ≤ 1/2 ≔
+          gate₂ ↦ depolarize₂(a) after ; gate₁ ↦ depolarize(a) after ; reset ↦ flip(b) after ;
+          measure ↦ flip(c) before ; at round ↦ depolarize(e)
+    """)
+    memory = memory_program(SurfaceRoundH, basis, tick=False, even=d % 2 == 0)
+    new = memory(d, rounds).trial(unproved=True)
+    old = stim.Circuit.generated(
+        f"surface_code:rotated_memory_{basis.lower()}",
+        distance=d,
+        rounds=rounds,
+        after_clifford_depolarization=0.001,
+        after_reset_flip_probability=0.002,
+        before_measure_flip_probability=0.003,
+        before_round_data_depolarization=0.004,
+    )
+    place = stim_places(old, basis)
+    assert sorted(place.values()) == list(range(new.circuit().num_detectors))
+    here = errors(new.circuit(four(a=0.001, b=0.002, c=0.003, e=0.004).compile(unproved=True)))
+    there = errors(old, place.get)
+    assert here.keys() == there.keys()
+    assert all(here[k] == pytest.approx(there[k], rel=1e-9) for k in here)
+
+
+def test_a_memory_in_which_the_other_checks_have_no_lines():
+    """They are measured, too, but the decoder does not see them."""
+    every, some = (
+        memory_program(SurfaceRound, "X", detectors=of)(3, 4).trial(unproved=True).circuit()
+        for of in ("XZ", "X")
+    )
+    assert (every.num_detectors, some.num_detectors) == (4 + 3 * 8 + 4, 5 * 4)
+    assert every.num_measurements == some.num_measurements
+    text = str(memory_program(SurfaceRound, detectors="Z"))
+    assert "⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {(d² − 1)/2..d² − 2}" in text
+    ring = memory_program(bicycle_round("[[72,12,6]]"), "Z", detectors="Z")(2)
+    assert ring.trial(unproved=True).circuit().num_detectors == 3 * 36
+
+
 @pytest.mark.parametrize("name", CHECKS)
 def test_the_number_of_checks_of_each_kind(name):
     python = str.maketrans({"·": "*", "−": "-", "²": "**2"})
@@ -364,7 +454,9 @@ def test_the_number_of_checks_of_each_kind(name):
         assert of_x == sorted(of_x, reverse=True)
         found = [eval(e.translate(python), dict(code.numbers)) for e in CHECKS[name]]
         if name.startswith("Surface") and not any(s % 2 for s in size):
-            found = [math.ceil(found[0]), math.floor(found[1])]  # and the program is refused
+            found = [math.ceil(found[0]), math.floor(found[1])]  # and the program needs even=True
+            if name in EVEN:
+                assert found == [eval(e.translate(python), dict(code.numbers)) for e in EVEN[name]]
         assert found == [sum(of_x), len(of_x) - sum(of_x)]
 
 
@@ -381,8 +473,16 @@ def test_what_has_no_memory_program():
             memory_program(q)
     with pytest.raises(LanguageError, match=r"\(d² − 1\)/2 is not a whole number"):
         assert memory_program(SurfaceRound)(4, 3).cases
+    with pytest.raises(LanguageError, match=r"d²/2 is not a whole number"):
+        assert memory_program(SurfaceRound, even=True)(3, 3).cases
     with pytest.raises(ValueError, match="basis='Y': it is 'X' or 'Z'"):
         memory_program(SurfaceRound, "Y")
+    with pytest.raises(
+        ValueError, match="detectors='Z': it is 'XZ', or 'X' for the checks of the basis"
+    ):
+        memory_program(SurfaceRound, "X", detectors="Z")
+    with pytest.raises(ValueError, match="even=True is for the rounds of the rotated surface code"):
+        memory_program(ToricRound, even=True)
 
 
 def test_what_has_no_trial():

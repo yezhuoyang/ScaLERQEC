@@ -17,12 +17,14 @@ import pytest
 from scalerqec import codes
 from scalerqec.logicalq import Noise, Trial
 
+from .test_logicalq.test_trial import stim_places
+
 FOLDER = Path(__file__).parents[1] / "reproductions"
 if not FOLDER.exists():
     pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
 sys.path.insert(0, str(FOLDER))
 
-from compare import WRITTEN, written  # noqa: E402
+from compare import WRITTEN, call, written  # noqa: E402
 from run import load, studies  # noqa: E402
 
 
@@ -115,6 +117,11 @@ def only_z(checks):
     return name
 
 
+def only_x(checks):
+    """The old circuit has only the X checks. They are the first half."""
+    return lambda d: d // checks * checks // 2 + d % checks if d % checks < checks // 2 else None
+
+
 def z_first(checks, last):
     """The old circuit has the Z checks first. The new one has more detectors at the end."""
 
@@ -141,6 +148,16 @@ def turned(size):
     new = supports([*x, *z])
     order = [old.index(check) for check in new]
     return lambda d: d // len(order) * len(order) + order[d % len(order)]
+
+
+def of_stim(basis, detectors="XZ"):
+    """The old circuit is one of Stim. Its detectors have coordinates."""
+
+    def name(old):
+        new = {i: n for n, i in stim_places(old, basis, detectors).items()}
+        return new.get
+
+    return name
 
 
 CASES = [
@@ -179,33 +196,49 @@ CASES = [
         )
         for name, d, pm in (("memory", 5, 0.02), ("stability", 4, 0.005), ("stability", 4, 0.02))
     ),
+    ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
+    ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),
+    ("2406.18655", 2, dict(d=5, p=0.005), "surface_memory", of_stim("Z")),
+    ("2406.18655", 3, dict(d=3, p=0.005), "surface_memory", of_stim("Z")),
+    *(
+        ("2511.15177", 0, dict(code=code, d=d, p=0.01), "bit_flips", lambda c, n=n: only_x(n))
+        for code, d, n in (("RT", 4, 16), ("RT", 6, 36), ("UT", 4, 32))
+    ),
+    ("2511.15177", 2, dict(code="RS", d=6, p=0.002), "circuit_noise", of_stim("X", "X")),
+    ("2511.15177", 2, dict(code="BB", d=6, p=0.002), "circuit_noise", lambda c: int),
     *(("2203.04948", 0, dict(d=d, p=0.007), "memory", lambda c, d=d: turned(d)) for d in (3, 5)),
 ]
 
 
 @pytest.mark.parametrize("paper, number, labels, old, name", CASES)
 def test_the_texts_give_the_old_circuit(paper, number, labels, old, name):
-    study = script(paper).study
-    item = study.items[number]
-    made, noise = item.experiment(labels)
+    """`number` is that of an item, or the names of two functions of a script: of the experiment and of its noise."""
+    made, noise = (call(of, **labels) for of in functions(paper, number))
     assert isinstance(made, Trial) and isinstance(noise, Noise)
-    assert written(study, item) == "program"
-    old, new = getattr(script(paper, old=True), old)(**labels), item.circuit(labels)
-    same_errors(table(old), table(new, name(new)), max(old.num_observables, new.num_observables))
+    old, new = call(getattr(script(paper, old=True), old), **labels), made.circuit(noise)
+    same_errors(table(old), table(new, name(old)), max(old.num_observables, new.num_observables))
+
+
+def functions(paper, number):
+    if isinstance(number, tuple):
+        return [getattr(script(paper), name) for name in number]
+    item = script(paper).study.items[number]
+    return [item.build, item.noise]
 
 
 def test_how_every_paper_is_written():
     """Whoever says that an item is a program has to compare it with the old circuit above."""
     pytest.importorskip("ldpc")
     found = {
-        (paper, number): written(study, item)
+        (paper, item.name, item.build or item.of): written(study, item)
         for paper in studies()
         for study in [load(paper)]
-        for number, item in enumerate(study.items)
+        for item in study.items
     }
     assert {*found.values()} == {*WRITTEN}
-    compared = {case[:2] for case in CASES} | {("2403.03272", 1)}
-    assert {of for of, how in found.items() if how == "program"} == compared
+    compared = {functions(paper, number)[0] for paper, number, *_ in CASES}
+    compared.add(functions("2403.03272", 1)[0])
+    assert {of for (_, _, of), how in found.items() if how == "program"} == compared
 
 
 @pytest.mark.parametrize("patches, yokes", [(1, 0), (3, 1), (3, 2)])

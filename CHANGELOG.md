@@ -31,6 +31,8 @@
   goes; and `Surface(3).Z̄(m)` for the value of an operator of a code, from the results `m` of its qubits. The review says which bits no line is about.
 - `memory_program(round)` in `scalerqec.logicalq.rounds` writes a whole memory experiment as one program for a round of the library, with noise in its first and its last step: `memory_program(SurfaceRound, "X")(5, 15)`. `trial.covers` says what a proof is about, in
   the words of every page: "every number of rounds, ends perfect" or "this distance and this number of rounds, ends included".
+- `SurfaceRoundH`, the round of `stim.Circuit.generated` as a program with a specification. `memory_program(SurfaceRoundH, tick=False)` has the errors of the circuit of Stim, with the same probabilities, and `even=True` is for
+  even distances. `detectors="X"` in `memory_program`, `memory` and `trial` hides the results of the Z checks from the decoder.
 - `program.trial(observables=["L"])`: the lines about the result L are what can fail, also if L is known without noise, as in a stability experiment.
 - A program with many lines is checked at once: the circuit of a memory with d = 11 and 33 rounds is there after 8 seconds. When a program is called again, its ancillas are the same qubits.
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.

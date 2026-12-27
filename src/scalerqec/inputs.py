@@ -241,7 +241,9 @@ def _trial(source: Any, options: dict[str, Any]) -> Trial | None:
         raise TypeError(_unknown(min(unknown)))
     trial = source if isinstance(source, logicalq.Trial) else source.trial()
     if options.get("unproved"):
-        trial = logicalq.Trial(trial.program, trial.repeat, trial.observables, True)
+        trial = logicalq.Trial(
+            trial.program, trial.repeat, trial.observables, True, trial.detectors
+        )
     return trial
 
 

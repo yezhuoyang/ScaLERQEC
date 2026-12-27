@@ -579,7 +579,7 @@ print(memory_program(SurfaceRound).text)
 ```text
 ```
 
-It gives a program for every d and n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
+It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
 memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks.
 
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
@@ -624,7 +624,7 @@ print(circuit.num_detectors)
 
 `codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven steps of gates of the paper. With `steps=8` it is the whole cycle of the paper, in which the ancillas of the Z checks are prepared at the end of a round for the next one. `checks_round(code, schedule)` is the round for your own code.
 
-`SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does.
+`SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does. `SurfaceRoundH` is the round of `stim.Circuit.generated`: all ancillas are prepared and measured in the basis Z, with a Hadamard gate before and after the gates of an X check. `memory_program(SurfaceRoundH, tick=False)` has the errors of the whole circuit of Stim, with the same probabilities.
 
 ## How often a program fails
 
@@ -646,6 +646,8 @@ With fixed Pauli errors, every line of the specification is still true in every 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
 
 A result can be known before and still be what the experiment asks for. In a stability experiment, the product of all Z checks is 1, so the line `1 ↦ (−1)^L` about the sum L of their results is certain without noise. `trial(observables=["L"])` makes the lines about L observables, and all other lines stay detectors.
+
+`detectors="X"` hides the results of the Z checks from the decoder, as in articles that decode one kind of errors alone. They are measured in spite of this. `memory_program` has the same option, and there the lines are not even in the specification.
 
 If a program contains all rounds, a line such as `1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i])` says that the results of two rounds are equal. Then the perfect measurements at the end are compared with the last round.
 

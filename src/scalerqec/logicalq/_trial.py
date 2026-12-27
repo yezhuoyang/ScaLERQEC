@@ -181,6 +181,8 @@ class Trial(Shown):
             operators, or the names of results, such as ["L"] for the lines that say something about L. None is for all lines
             about logical operators.
         unproved: Whether the program is also used without a proof of its specification.
+        detectors: Which checks have detectors: "XZ" for all, "X" or "Z" for those with this letter only. The other checks are
+            measured, too, but the decoder does not see them. Lines that begin with ``1 ↦`` are always detectors.
     """
 
     def __init__(
@@ -189,18 +191,21 @@ class Trial(Shown):
         repeat: int = 1,
         observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
+        detectors: str = "XZ",
     ) -> None:
         if type(repeat) is not int or repeat < 1:
             raise ValueError(f"a program runs 1, 2, 3, ... times, not {repeat!r}")
         if isinstance(observables, str) and observables not in ("X", "Z", "XZ"):
             raise ValueError(f"observables={observables!r}: there are 'X', 'Z' and 'XZ'")
+        if detectors not in ("X", "Z", "XZ"):
+            raise ValueError(f"detectors={detectors!r}: there are 'X', 'Z' and 'XZ'")
         named = {n for n in observables or () if isinstance(n, str)} - {"X", "Z"}
         if missing := named - {n for t in program.definition.outputs for n in t.names}:
             raise ValueError(
                 f"{program.title} has no result with the name {listed(sorted(missing))}"
             )
         self.program, self.repeat, self.unproved = program, repeat, unproved
-        self.named = named
+        self.named, self.detectors = named, detectors
         self.observables = None if observables == "XZ" else observables
 
     @property
@@ -253,7 +258,8 @@ class Trial(Shown):
     def text(self) -> str:
         """The name, the specification, whether it is proved, and what the proof is about."""
         more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
-        head = f"{self.between}{self._which}{self._given}"
+        seen = "" if self.detectors == "XZ" else f". Only checks of {self.detectors} are detectors"
+        head = f"{self.between}{self._which}{seen}{self._given}"
         status = f"{self.proof.status}\nabout {self.covers}"
         return with_comment(f"{head}\n{self.program.spec}\n{status}", more)
 
@@ -310,7 +316,7 @@ class Trial(Shown):
         some = self.observables
         if self.named:
             some = [bool(used(f.after) & self.named) for f in of.instances]
-        return trial(made, of.flows, trees, ends, noise, self.repeat, some)
+        return trial(made, of.flows, trees, ends, noise, self.repeat, some, self.detectors)
 
 
 def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
@@ -348,6 +354,7 @@ def trial(
     noise: Any,
     repeat: int,
     observables: Sequence[bool] | Sequence[int] | Sequence[str] | str | None,
+    detectors: str = "XZ",
 ) -> stim.Circuit:
     """The circuit.
 
@@ -360,6 +367,7 @@ def trial(
         repeat: How often the program runs, one after the other.
         observables: Which lines about logical operators count: those about X̄ or Z̄, or their numbers among these
             lines. None is for all. Or for every line whether it is an observable.
+        detectors: The letter of the checks that have detectors, or "XZ".
     """
     if any(not isinstance(t, Derivation) or t.wrong for t in (*trees, *ends)):
         raise ValueError("a line of the specification has no proof, or one that needs cases")
@@ -375,6 +383,10 @@ def trial(
         signs.append(b.sign)
     n, before, given = len(made.qubits), checks(made.inputs), (1 << made.free) - 1
     known = Known(n, dict.fromkeys(before, NONE))
+
+    def seen(check: Word) -> bool:
+        """Whether the decoder sees this check."""
+        return detectors == "XZ" or not (check.z if detectors == "X" else check.x)
 
     def asked(line: tuple[Word, Is, Word]) -> bool:
         """Whether the line can fail. If not, it is about something that is known."""
@@ -449,7 +461,8 @@ def trial(
             if b.word.qubits:
                 later[b.word] = value ^ known.of(a * p)
                 continue
-            w.mark("DETECTOR", value ^ known.of(a * p), (number, 0))
+            if seen(a):
+                w.mark("DETECTOR", value ^ known.of(a * p), (number, 0))
             number += 1
             if (a * p).qubits:
                 measured[plain(a * p)] = value
@@ -474,10 +487,12 @@ def trial(
         body += one * (1 + len(others))
 
     tail = Writer(count)
-    for number, (value, word) in enumerate([(known.of(c), tail.measure(c)) for c in after]):
-        tail.mark("DETECTOR", value ^ word, (number, 0))
+    for number, (c, value, word) in enumerate([(c, known.of(c), tail.measure(c)) for c in after]):
+        if seen(c):
+            tail.mark("DETECTOR", value ^ word, (number, 0))
     for number, (p, value) in enumerate(later.items(), len(after)):
-        tail.mark("DETECTOR", value ^ tail.measure(p), (number, 0))
+        if seen(p):
+            tail.mark("DETECTOR", value ^ tail.measure(p), (number, 0))
     for i, (total, (a, b, _)) in enumerate(zip(sums, logical)):
         end = b.word if repeat % 2 else a  # b is a or −a if there is more than one round
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)
