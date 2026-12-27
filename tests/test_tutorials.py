@@ -79,8 +79,13 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
         )
 
     book = json.loads(path.read_text(encoding="utf-8"))
+    # models and proofs are printed with colors in a notebook, and without them here
+    colors = re.compile(r"\x1b\[[0-9;]*m")
     stored = [
-        ("".join(cell["source"]), "".join("".join(o.get("text", "")) for o in cell["outputs"]))
+        (
+            "".join(cell["source"]),
+            colors.sub("", "".join("".join(o.get("text", "")) for o in cell["outputs"])),
+        )
         for cell in book["cells"]
         if cell["cell_type"] == "code"
     ][1:]  # the first one installs the package on Colab

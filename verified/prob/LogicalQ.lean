@@ -1,5 +1,6 @@
 import LogicalQ.Audit
 import LogicalQ.NoiseText
+import LogicalQ.NoiseEquations
 import LogicalQ.Text
 /-!
 # LogicalQ: circuits with a specification
@@ -37,6 +38,7 @@ import LogicalQ.Text
 | `NoiseTable`, `NoiseShort`, `NoiseWrong`, `NoiseSmall` | the table of a model is right, also in its short forms; examples against wrong promises; three lines are enough for them |
 | `NoiseStim` | a circuit with noise as Stim reads it, and when it has the noise of a model. **To be read** |
 | `NoiseText` | the text of a model, of its table and of a circuit with noise, which is compared with what people see. **To be read** |
+| `NoiseEquations` | promises such as `gate₂ = p`: at every such place, something happens with this probability, not more and not less. Its first part and `Model.upper` are **to be read** |
 | `NoiseFits`, `NoiseLoops` | a checker for circuits with noise, which looks at every loop once |
 | `NoiseResults` | the detectors and observables of such a circuit, and how likely each outcome is for quantum mechanics. **To be read** |
 | `NoiseFast` | a check for the same that is fast in the kernel |
