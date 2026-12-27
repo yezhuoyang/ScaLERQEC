@@ -1,13 +1,14 @@
 """A paper as claims: every published number is measured again, and gets one of the words CONFIRMED, REFUTED and OPEN.
 
     python reproductions/claims.py 2208.05601                 # the page, with what was measured so far
+    python reproductions/claims.py 2208.05601 --show          # a page with plots in the browser; --save page.html keeps it
     python reproductions/claims.py 2208.05601 --seconds 300   # measure what is missing, for so long each
     python reproductions/claims.py 2208.05601 --seconds 3000 --again    # what is still open, too
     python reproductions/claims.py 2208.05601 --program "Shor d = 3"    # one program, with its noise and its source
-    python reproductions/claims.py 2208.05601 --show          # a page with plots in the browser; --save page.html keeps it
 
-A script with a `paper` has tests (`scalerqec.Test`), in which each number of the paper is a claim with its source, such as
-``𝔼[rounds] = 2.17 for d = 3, p = 1/1000 by paper [2208.05601, Table I] within 1 %``. The results are in
+Every study has such a page: its published numbers and the results of run.py become claims by themselves (items.py). A script
+with a `paper` can say more. It has tests (`scalerqec.Test`), in which each number of the paper is a claim with its source,
+such as ``𝔼[rounds] = 2.17 for d = 3, p = 1/1000 by paper [2208.05601, Table I] within 1 %``. Their results are in
 results/<paper>.claims.jsonl. After an interruption, the same command goes on where it ended.
 
 What a paper leaves open has to be chosen. If this was done after a look at the published numbers, then CONFIRMED means less:
@@ -18,28 +19,42 @@ other way. A number that is CONFIRMED only with our choice, and REFUTED with ano
 from __future__ import annotations
 
 import argparse
-import ast
 import inspect
 import json
 import math
 import re
 import sys
 import tempfile
-import textwrap
 import webbrowser
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar
 
-from compare import HERE, Ours, Study, call, compare, name_of, script_of
+import items
+from compare import HERE, Study, call, name_of, script_of
+from rows import (
+    Average,
+    Case,
+    Choice,
+    Group,
+    Other,
+    Row,
+    averages,
+    counted,
+    groups,
+    source,
+    tables,
+    wrapped,
+)
 
 from scalerqec import SD6NoiseModel, Test
 from scalerqec.claims.parts import value as valued
 from scalerqec.claims.review import INDENT
-from scalerqec.claims.syntax import FAIL, WIDTH, Claim, fraction
-from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED, Outcome, number
+from scalerqec.claims.syntax import FAIL, Claim, fraction
+from scalerqec.claims.words import OPEN, REFUTED
 from scalerqec.inputs import experiment
 from scalerqec.language.expressions import Apply
 from scalerqec.language.shown import Text, listed
@@ -51,102 +66,14 @@ MEANS = 30  # a mean needs so many times less than a logical error rate
 OTHER = 3  # the same for a program with another choice: only the word matters
 LARGE = 0.1  # a larger published error is worth a remark
 OWN = "own noise"
-MARK = " *"
-FORMAT = "scalerqec paper 1"
-
-
-@dataclass(frozen=True)
-class Choice:
-    """Something that the paper leaves open.
-
-    Attributes:
-        what: What is done here.
-        other: What could be done instead. If no `tests` measure it, also what this gives.
-        looked: Whether it was chosen after a look at the published numbers.
-        about: Which numbers depend on it, such as "pseudothresholds".
-        tests: Tests of the paper with the other choice, with the same names and claims.
-    """
-
-    what: str
-    other: str
-    looked: bool = False
-    about: Sequence[str] = ()
-    tests: Sequence[Test] = ()
-
-
-class Other(NamedTuple):
-    """What a published number is with another choice, and what is found then for each case."""
-
-    choice: Choice
-    outcome: Outcome
-    found: Sequence[Share | None]
-
-
-@dataclass(frozen=True)
-class Row:
-    """One published number.
-
-    Attributes:
-        test, claim, outcome: What is claimed, and what it is.
-        cases: What was measured for it, and the claim about each of them.
-        others: What it is with other choices.
-    """
-
-    test: Test
-    claim: Claim
-    outcome: Outcome
-    cases: Sequence[tuple[Test, Claim]]
-    others: Sequence[Other]
-
-    @property
-    def what(self) -> str:
-        """Which kind of number it is."""
-        c = self.claim
-        return f"{c.at} where {c.of} = {c.crosses}" if c.at else str(c.of)
-
-    @property
-    def name(self) -> str:
-        """Which one of them it is: ``d = 3, p = 0.001``."""
-        return ", ".join(map(str, self.claim.over))
-
-    @property
-    def published(self) -> str:
-        """The number with its error."""
-        return f"{self.claim.value}{f' ± {self.claim.error}' if self.claim.error else ''}"
-
-    @property
-    def source(self) -> str:
-        """Where it is from, and which difference is allowed besides."""
-        within = f", within {self.claim.within}" if self.claim.within else ""
-        return f"{self.claim.source}{within}"
-
-    @property
-    def ours(self) -> str:
-        """What ScaLERQEC finds."""
-        return "; ".join(map(_shown, _found(self.cases)))
-
-    @property
-    def word(self) -> str:
-        """The word with its mark, and what is missing if it is open."""
-        against = any(x.choice.looked and x.outcome.word == REFUTED for x in self.others)
-        mark = MARK if self.outcome.word == CONFIRMED and against else ""
-        return f"{self.outcome.word}{mark}{f'. {self.outcome.more}' if self.outcome.more else ''}"
-
-    @property
-    def pairs(self) -> Iterator[tuple[dict[str, float], Ours]]:
-        """The published number and ours, as `compare` wants them."""
-        for case, claim in self.cases:
-            if (found := case.found.get(claim.about)) and claim.value:
-                value = fraction(claim.value)
-                error = claim.error.of(value) if claim.error else 0
-                point = dict(value=value, low=value - error, high=value + error)
-                ours = Ours(float(found), found.low, found.high)
-                yield {name: float(x) for name, x in point.items()}, ours
+FORMAT = "scalerqec paper 2"
 
 
 @dataclass(frozen=True)
 class Paper(Shown):
-    """One paper as tests with claims. ``print(paper.page)`` is a text, `show` a page with plots.
+    """One paper as claims. ``print(paper.page)`` is a text, `show` a page with plots.
+
+    ``Paper(study)`` is enough: then the numbers are those of its items. All other arguments say more.
 
     Attributes:
         study: Its title, authors and journal.
@@ -160,14 +87,15 @@ class Paper(Shown):
     """
 
     study: Study
-    tests: Sequence[Test]
-    about: str
-    errors: str
+    tests: Sequence[Test] = ()
+    about: str = ""
+    errors: str = ""
     choices: Sequence[Choice] = ()
     differs: str = ""
     code: Callable[..., Any] | None = None
 
-    _view: ClassVar[str] = str(Path(__file__).with_suffix(""))
+    _view: ClassVar[str] = str(HERE / "claims")
+    _needs: ClassVar[tuple[str, ...]] = (str(HERE / "words"),)
     _title: ClassVar[str] = "A paper, measured again"
 
     # Measuring
@@ -226,17 +154,22 @@ class Paper(Shown):
     @property
     def rows(self) -> list[Row]:
         """Every published number."""
+        if not self.tests:
+            return items.rows(self.study, self.code)
         others: dict[tuple[str, str], list[Other]] = {}
         for choice in self.choices:
             for test in choice.tests:
                 for x in test.outcomes:
-                    other = Other(choice, x, _found(test.divided(x.claim)))
-                    others.setdefault((test.name, str(x.claim)), []).append(other)
-        return [
-            Row(test, claim, outcome, test.divided(claim), others.get((test.name, str(claim)), ()))
-            for test in self.tests
-            for claim, outcome in zip(test.claims, test.outcomes)
-        ]
+                    found = [case.found.get(one.about) for case, one in test.divided(x.claim)]
+                    others.setdefault((test.name, str(x.claim)), []).append(Other(choice, x, found))
+        made = []
+        for test in self.tests:
+            of = Group(test.name, self.head(test), partial(_facts, test), partial(_sources, test))
+            for claim, outcome in zip(test.claims, test.outcomes):
+                pairs = zip(test.divided(claim), claim.cases or [{}])
+                cases = [_case(*one, _code(self.code, one[0], known)) for one, known in pairs]
+                made.append(Row(of, claim, outcome, cases, others.get((test.name, str(claim)), ())))
+        return made
 
     @property
     def page(self) -> Text:
@@ -244,11 +177,11 @@ class Paper(Shown):
         s, rows = self.study, self.rows
         parts = [
             [f"{s.paper}  {s.title}", f"{s.authors}, {s.journal}"],
-            [self.counts, *self.limits],
-            [self.about, self.errors],
+            [self.counts, self.wholes, *self.limits],
+            [x for x in (self.about, self.errors or items.errors(s)) if x],
         ]
-        for test in self.tests:
-            parts += [[self.head(test)], *_tables([row for row in rows if row.test is test])]
+        for group in groups(rows):
+            parts += [[group.head], *tables([row for row in rows if row.group is group])]
         parts += [self.together, [self.differs] * bool(self.differs)]
         parts += [
             [title, *(f"- {self.instead(c)}" for c in self.choices if c.looked == looked)]
@@ -258,24 +191,49 @@ class Paper(Shown):
             )
             if any(c.looked == looked for c in self.choices)
         ]
+        parts += [[text] for text in self.told]
+        if not self.tests:
+            parts.append(
+                ["Where the numbers are from:", *(f"- {x}: {y}" for x, y in self._from.items())]
+            )
         parts.append(list(self.notes))
         return Text(
-            "\n\n".join("\n".join(map(_wrapped, part)) for part in parts if part), prose=True
+            "\n\n".join("\n".join(map(wrapped, part)) for part in parts if part), prose=True
         )
 
     @property
     def counts(self) -> str:
         """``72 published numbers: 71 CONFIRMED (12 with *), 1 REFUTED, 0 OPEN``."""
         rows = self.rows
-        words = Counter(row.outcome.word for row in rows)
-        marked = sum(row.word.endswith(MARK) for row in rows)
-        parts = [f"{words[CONFIRMED]} {CONFIRMED}{f' ({marked} with *)' if marked else ''}"]
-        parts += [f"{words[word]} {word}" for word in (REFUTED, OPEN)]
-        return f"{len(rows)} published numbers: {', '.join(parts)}"
+        words, marked = Counter(row.outcome.word for row in rows), sum(row.marked for row in rows)
+        return f"{len(rows)} published numbers: {counted(words, marked)}"
+
+    @property
+    def wholes(self) -> str:
+        """The same for all numbers of a kind together: ``2 curves and tables, each as a whole: 2 CONFIRMED, …``."""
+        words = Counter(x.word for x in self.averages)
+        one, many = ("kind", "kinds of numbers") if self.tests else ("curve", "curves and tables")
+        if words.total() == 1:
+            many = f"{one} of numbers" if self.tests else f"{one} or table"
+        return f"{words.total()} {many}, each as a whole: {counted(words)}"
+
+    @property
+    def looked(self) -> bool:
+        """Whether something was chosen after a look at the published numbers. Then the words hold only for this choice."""
+        return any(c.looked for c in self.choices) or "after a look" in self.study.notes
 
     @property
     def limits(self) -> Iterator[str]:
         """What a reader has to know about these words."""
+        s, rows = self.study, self.rows
+        if s.others and not self.tests:
+            some = (
+                "1 other curve or table" if s.others == 1 else f"{s.others} other curves or tables"
+            )
+            yield (
+                f"Not here: {some} of this paper, which {'does' if s.others == 1 else 'do'} not agree with ScaLERQEC so far. "
+                "The reason is not known."
+            )
         looked = [c for c in self.choices if c.looked]
         if looked:
             kinds = Counter(kind for c in looked for kind in c.about)
@@ -287,20 +245,29 @@ class Paper(Shown):
                 f"{'this choice' if len(looked) == 1 else 'these choices'}."
             )
             yield f"{text} {', '.join(some)}." if some else text
-        if any(row.word.endswith(MARK) for row in self.rows):
+        elif self.looked:
+            yield (
+                "The paper leaves something open, and we chose after a look at its numbers: the notes of the script below say "
+                "what. The words hold for this choice."
+            )
+        if any(row.marked for row in rows):
             yield "* With another choice it would be REFUTED."
         if missing := [c for c in looked if not self._measured(c)]:
             yield (
                 f"For {len(missing)} of these choices, the other way is not measured yet, or not for all numbers."
             )
-        far = [row for row in self.rows if row.claim.error and _relative(row.claim) > LARGE]
+        if any(row.outcome.word == OPEN and any(x.found for x in row.cases) for row in rows):
+            yield (
+                "OPEN does not contradict the paper: its error or ours is too large for a word about this number alone. All "
+                "numbers of a curve together tell more."
+            )
+        far = [row for row in rows if row.error > LARGE]
         if far:
             yield (
-                f"For {len(far)} of the {len(self.rows)} numbers the published error is above {LARGE:.0%}: there, CONFIRMED "
+                f"For {len(far)} of the {len(rows)} numbers the published error is above {LARGE:.0%}: there, CONFIRMED "
                 "does not say much."
             ).replace("%", " %")
-        twice = sum(any(case.runs > 1 for case, _ in row.cases) for row in self.rows)
-        if twice:
+        if twice := sum(any(case.runs > 1 for case in row.cases) for row in rows):
             yield f"{twice} numbers were measured more than once, and their words allow for it."
 
     def head(self, test: Test) -> str:
@@ -311,17 +278,18 @@ class Paper(Shown):
 
     @property
     def averages(self) -> list[Average]:
-        """All numbers of a kind together: small differences that all have the same sign are seen only so."""
-        kinds: dict[str, list[Row]] = {}
-        for row in self.rows:
-            if any(row.pairs):
-                kinds.setdefault(row.what, []).append(row)
-        return [Average.of(what, rows) for what, rows in kinds.items()]
+        """All numbers of a kind together."""
+        return averages(self.rows)
 
     @property
     def together(self) -> list[str]:
-        """The same as sentences."""
-        return list(map(str, self.averages))
+        """The same as sentences, and why a difference is allowed or expected."""
+        all_, why = self.averages, dict[str, list[str]]()
+        for x in all_:
+            if x.why:
+                why.setdefault(x.why, []).append(x.what)
+        reasons = [y if len(x) == len(all_) else f"{', '.join(x)}: {y}" for y, x in why.items()]
+        return [*map(str, all_), *reasons]
 
     def instead(self, choice: Choice) -> str:
         """A choice, and what the other way gives."""
@@ -330,7 +298,9 @@ class Paper(Shown):
             return text
         words, ratios = Counter[str](), {}
         for row, other in self._others(choice):
-            some = [a / b for a, b in zip(other.found, _found(row.cases)) if a and b]
+            some = [
+                a / b for a, b in zip(other.found, (case.found for case in row.cases)) if a and b
+            ]
             words[other.outcome.word] += bool(some)
             ratios.setdefault(row.what, []).extend(some)
         if not words.total():
@@ -354,20 +324,45 @@ class Paper(Shown):
             yield from ((row, other) for other in row.others if other.choice is choice)
 
     @property
+    def told(self) -> list[str]:
+        """What its script says about the circuits, the noise and the decoder, and the notes of the study."""
+        module = sys.modules.get(script_of(self.study.paper).stem)
+        text = (module and inspect.getdoc(module)) or ""
+        parts = [" ".join(part.split()) for part in text.split("\n\n")]
+        return [x for x in (*parts, "" if self.tests else self.study.notes) if x]
+
+    @property
+    def _from(self) -> dict[str, str]:
+        published = self.study.published() if self.study.items and not self.tests else {}
+        return {item.name: published[item.name]["source"] for item in self.study.items if published}
+
+    @property
+    def measured(self) -> str:
+        """``Measured 2026-12-26 to 2026-12-27, ScaLERQEC 1.4.0``."""
+        whens = sorted({case.when for row in self.rows for case in row.cases if case.when})
+        if not whens:
+            return "Nobody has measured it yet"
+        days = [*dict.fromkeys(x.partition(", ")[0].partition(" ")[0] for x in whens)]
+        first = items.OLD if whens[0].startswith(items.OLD) else days[0]
+        versions = sorted({x.partition(", ")[2] for x in whens})
+        until = f" to {days[-1]}" if days[-1] != days[0] else ""
+        return f"Measured {first}{until}, {' and '.join(versions)}"
+
+    @property
     def notes(self) -> Iterator[str]:
         """How it was measured, what the words mean, and where the programs are."""
-        whens = sorted({case.when for test in self.tests for case in test.cases if case.when})
-        when, versions = "by nobody yet", {x.partition(", ")[2] for x in whens}
-        if whens:
-            first, last = (x.partition(", ")[0] for x in (whens[0], whens[-1]))
-            when = (
-                f"{first}{f' to {last}' if first != last else ''}, {' and '.join(sorted(versions))}"
-            )
         yield (
-            f"Measured {when}. The intervals shown are those of 95 %. The words follow from wider ones: in 999 of 1000 cases, "
-            "all intervals of a test contain the truth. REFUTED says that two numbers differ by more than both errors explain, "
-            "and not who is right: the paper may have used another circuit."
+            f"{self.measured}. The intervals shown are those of 95 %. The words follow from wider ones: in 999 of 1000 cases, "
+            f"all intervals of a {'test' if self.tests else 'paper'} contain the truth. REFUTED says that two numbers differ by "
+            "more than both errors explain, and not who is right: the paper may have used another circuit."
         )
+        yield (
+            "All numbers of a kind together are CONFIRMED if none of them is REFUTED, if chance or the allowed difference explains "
+            "all differences, and if the average ratio is known to 10 % or better. They are OPEN if only the last one is missing."
+        )
+        if not self.tests:
+            yield f"To measure the numbers again: python reproductions/run.py {self.study.paper} --again"
+            return
         example = self.tests[0]
         numbers = example.cases[0].numbers.partition(",")[0] if example.cases else ""
         yield (
@@ -389,55 +384,30 @@ class Paper(Shown):
 
     def to_dict(self) -> dict[str, Any]:
         """Everything that the page shows, as numbers and text."""
-        s, places = self.study, {id(c): i for i, c in enumerate(self.choices)}
-        rows, pictures = self.rows, _Pictures(self.code)
+        s, rows, pictures = self.study, self.rows, _Pictures()
+        all_ = groups(rows)
         about = dict(paper=s.paper, title=s.title, authors=s.authors, journal=s.journal)
         return {
             "format": FORMAT,
             "version": version(),
             **about,
+            "measured": self.measured,
             "counts": self.counts,
+            "wholes": self.wholes,
             "limits": [*self.limits],
             "about": self.about,
-            "errors": self.errors,
+            "errors": self.errors or items.errors(s),
             "differs": self.differs,
+            "told": self.told,
+            "sources": self._from,
             "notes": [*self.notes],
+            "together": self.together,
             "averages": [x.to_dict() for x in self.averages],
-            "tests": [
-                {"name": x.name, "head": self.head(x), "facts": _facts(x), "source": _sources(x)}
-                for x in self.tests
+            "groups": [
+                {"name": x.name, "head": x.head, "facts": x.facts(), "source": x.source()}
+                for x in all_
             ],
-            "rows": [
-                {
-                    "test": self.tests.index(row.test),
-                    "what": row.what,
-                    "name": row.name,
-                    "claim": str(row.claim),
-                    "source": row.source,
-                    "published": {"text": row.published, **_theirs(row.claim)},
-                    "ours": row.ours,
-                    "word": row.outcome.word,
-                    "marked": row.word.endswith(MARK),
-                    "more": row.outcome.more,
-                    "cases": [
-                        _numbers(case.found.get(one.about))
-                        | dict(program=_body(case)[0], numbers=case.numbers)
-                        | dict(how=case.how.get(one.about, ""), seconds=round(case.seconds, 1))
-                        | dict(seed=case.seed, runs=case.runs, when=case.when)
-                        | dict(picture=pictures.of(case, known))
-                        for (case, one), known in zip(row.cases, row.claim.cases or [{}])
-                    ],
-                    "others": [
-                        {
-                            "choice": places[id(x.choice)],
-                            "word": x.outcome.word,
-                            "cases": [*map(_numbers, x.found)],
-                        }
-                        for x in row.others
-                    ],
-                }
-                for row in rows
-            ],
+            "rows": [row.to_dict(all_, self.choices, pictures.of) for row in rows],
             "pictures": pictures.made,
             "choices": [
                 {
@@ -480,77 +450,19 @@ class Paper(Shown):
         return Text("\n".join(lines) + "\n\n" + _sources(one))
 
 
-class Average(NamedTuple):
-    """Ours / published for all numbers of one kind.
+def claimed(point: dict[str, Any]) -> str:
+    """A published number with its error: ``4.12e-4 +- 0.9e-4``, or ``3e-5 (0.62e-5 to 8.77e-5)`` if it has two sides."""
+    theirs, power = items.theirs(point), math.floor(math.log10(point["value"]))
+    if theirs is None:
+        return f"{point['value']:g}"
 
-    If the paper gives no errors, there are no weights: then `low` and `high` are the smallest and the largest ratio, and
-    `chance` is None. `rest` is the same without what is REFUTED, if there is something to leave out.
-    """
+    def text(x: float) -> str:
+        return f"{x / 10**power:.4g}e{power}"
 
-    what: str
-    count: int
-    ratio: float
-    low: float
-    high: float
-    chance: float | None
-    rest: Average | None = None
-
-    @classmethod
-    def of(cls, what: str, rows: Sequence[Row]) -> Average:
-        """The average ratio, weighted with the errors."""
-        pairs = [pair for row in rows for pair in row.pairs]
-        if any(row.claim.error is None for row in rows):
-            ratios = [b.value / a["value"] for a, b in pairs]
-            mean = math.exp(sum(map(math.log, ratios)) / len(ratios))
-            return cls(what, len(rows), mean, min(ratios), max(ratios), None)
-        agree = [row for row in rows if row.outcome.word != REFUTED]
-        rest = cls.of(what, agree) if 0 < len(agree) < len(rows) else None
-        v = compare(pairs)
-        return cls(what, len(rows), v.ratio, v.low, v.high, v.chance, rest)
-
-    @property
-    def _said(self) -> str:
-        if self.chance is None:
-            return f"{self.ratio:.4f} on average, and between {self.low:.4f} and {self.high:.4f}"
-        ratio = number(Share(self.ratio, self.low, self.high)).removeprefix("≈ ")
-        return f"{ratio} on average, and chance alone gives such differences with a probability of {self.chance:.2g}"
-
-    def __str__(self) -> str:
-        text = f"All {self.count} numbers for {self.what}: ours / published is {self._said}."
-        return text + (f" Without what is REFUTED, it is {self.rest._said}." if self.rest else "")
-
-    def to_dict(self) -> dict[str, Any]:
-        """The same as numbers and text."""
-        return self._asdict() | {"rest": self.rest and self.rest.to_dict(), "text": str(self)}
-
-
-def source(of: Callable[..., Any]) -> str:
-    """The source of a function or a class, with all that it needs from its file."""
-    text = Path(str(inspect.getsourcefile(of))).read_text(encoding="utf-8")
-    own: dict[str, ast.stmt] = {}
-    for node in ast.parse(text).body:
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-            own[node.name] = node
-        elif isinstance(node, ast.Assign):
-            own |= {x.id: node for x in node.targets if isinstance(x, ast.Name)}
-    todo, wanted = [of.__name__], []
-    while todo:
-        found = own.get(todo.pop())
-        if found is not None and found not in wanted:
-            wanted.append(found)
-            todo += [x.id for x in ast.walk(found) if isinstance(x, ast.Name)]
-    lines, parts = text.splitlines(), []
-    for node in sorted(wanted, key=lambda node: node.lineno):
-        first = min([node.lineno, *(x.lineno for x in getattr(node, "decorator_list", ()))])
-        parts.append("\n".join(lines[first - 1 : node.end_lineno]))
-    return "\n\n\n".join(parts)
-
-
-def claimed(point: dict[str, float]) -> str:
-    """A published number with its error: ``4.12e-4 +- 0.9e-4``."""
-    value, error = point["value"], (point["high"] - point["low"]) / 2
-    power = math.floor(math.log10(value))
-    return " +- ".join(f"{x / 10**power:.4g}e{power}" for x in (value, error))
+    down, up = float(theirs) - theirs.low, theirs.high - float(theirs)
+    if abs(up - down) < 0.01 * (up + down):
+        return f"{text(float(theirs))} +- {text((up + down) / 2)}"
+    return f"{text(float(theirs))} ({text(theirs.low)} to {text(theirs.high)})"
 
 
 def _label(test: Test, case: Test) -> tuple[str, str, str]:
@@ -563,29 +475,48 @@ def _body(test: Test) -> tuple[str, bool]:
     return "  |  ".join(x for x in parts if x != OWN), OWN in parts
 
 
+def _case(test: Test, claim: Claim, code: Any) -> Case:
+    """What was measured for this claim about one case."""
+    return Case(
+        found=test.found.get(claim.about),
+        numbers=test.numbers,
+        program=_body(test)[0],
+        how=test.how.get(claim.about, ""),
+        seconds=test.seconds,
+        seed=test.seed,
+        runs=test.runs,
+        when=test.when,
+        code=code,
+    )
+
+
+def _code(code: Callable[..., Any] | None, case: Test, numbers: dict[str, Any]) -> Any:
+    """The name of the code of a case, and what gives it. None if nobody says which code it is."""
+    program = case.tree.program
+    if code:
+        wanted = {x: fraction(numbers[x]) for x in inspect.signature(code).parameters}
+        known = {name: int(x) if x.denominator == 1 else float(x) for name, x in wanted.items()}
+        return str(known), partial(call, code, **known)
+    if isinstance(program, Apply) and str(program.head) == "memory":
+        return str(program.arguments[0]), partial(valued, program.arguments[0], case.names)
+    return None
+
+
 class _Pictures:
     """The codes of the cases, each only once: their qubits and checks where they are, and which of them interact."""
 
-    def __init__(self, code: Callable[..., Any] | None) -> None:
-        self.code = code
+    def __init__(self) -> None:
         self.made: list[dict[str, Any]] = []
         self.places: dict[str, int] = {}
 
-    def of(self, case: Test, numbers: dict[str, Any]) -> int | None:
-        """The number of the picture for this case. None if nobody says which code it is."""
-        program = case.tree.program
-        if self.code:
-            wanted = {x: fraction(numbers[x]) for x in inspect.signature(self.code).parameters}
-            known = {name: int(x) if x.denominator == 1 else float(x) for name, x in wanted.items()}
-            name, code = str(known), lambda: call(self.code, **known)
-        elif isinstance(program, Apply) and str(program.head) == "memory":
-            first = program.arguments[0]
-            name, code = str(first), lambda: valued(first, case.names)
-        else:
+    def of(self, code: tuple[str, Callable[[], Any]] | None) -> int | None:
+        """The number of the picture."""
+        if code is None:
             return None
+        name, made = code
         if name not in self.places:
             self.places[name] = len(self.made)
-            self.made.append(_picture(code()))
+            self.made.append(_picture(made()))
         return self.places[name]
 
 
@@ -604,35 +535,6 @@ def _picture(code: Any) -> dict[str, Any]:
         if role != "unused"
     ]
     return dict(qubits=qubits, links=[list(map(int, pair)) for pair in places.links])
-
-
-def _relative(claim: Claim) -> float:
-    value = fraction(claim.value) if claim.value else 0
-    return float(claim.error.of(value) / value) if claim.error and value else 0.0
-
-
-def _found(cases: Sequence[tuple[Test, Claim]]) -> list[Share | None]:
-    return [case.found.get(one.about) for case, one in cases]
-
-
-def _shown(found: Share | None) -> str:
-    return "not measured" if found is None else number(found)
-
-
-def _numbers(found: Share | None) -> dict[str, Any]:
-    """What was found, for the page."""
-    ends = (None, None, None) if found is None else (float(found), found.low, found.high)
-    return dict(zip(("value", "low", "high"), ends), text=_shown(found))
-
-
-def _theirs(claim: Claim) -> dict[str, float | None]:
-    """A published number, with its own error and the difference that is allowed besides."""
-    if not claim.value:
-        ends = (None if math.isinf(x) else x for x in claim.limits)
-        return dict(zip(("low", "high"), ends), value=None)
-    value = fraction(claim.value)
-    far = sum(error.of(value) for error in (claim.error, claim.within) if error)
-    return dict(value=float(value), low=float(value - far), high=float(value + far))
 
 
 def _facts(test: Test) -> list[list[str]]:
@@ -660,26 +562,6 @@ def _sources(test: Test) -> str:
     texts = [f"{key} = {x!r}" for key, x in test.names.items() if isinstance(x, str)]
     parts = [source(x) for x in own] or [str(test.program)]
     return "\n\n\n".join(["\n".join(texts)] * bool(texts) + parts)
-
-
-def _tables(rows: Sequence[Row]) -> Iterator[list[str]]:
-    """Each number in one line, under what is the same for several of them."""
-    tables: dict[tuple[str, str], list[Row]] = {}
-    for row in rows:
-        tables.setdefault((row.what, row.source), []).append(row)
-    for (what, source_), some in tables.items():
-        lines = [[what, source_, "ScaLERQEC", ""]]
-        lines += [[row.name, row.published, row.ours, row.word] for row in some]
-        wide = [max(len(line[i]) for line in lines) for i in range(3)]
-        cells = ("   ".join(f"{x:<{n}}" for x, n in zip(line, [*wide, 0])) for line in lines)
-        yield [f"  {line}".rstrip() for line in cells]
-
-
-def _wrapped(line: str) -> str:
-    """Tables stay as they are."""
-    if line.startswith("  "):
-        return line
-    return textwrap.fill(line, WIDTH, subsequent_indent="  " * line.startswith("- "))
 
 
 def _things(n: int) -> str:
@@ -716,7 +598,12 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=2)
     options = parser.parse_args()
     load(options.paper)
-    paper: Paper = sys.modules[script_of(options.paper).stem].paper
+    module = sys.modules[script_of(options.paper).stem]
+    paper: Paper = getattr(module, "paper", None) or Paper(module.study)
+    if (options.program or options.seconds) and not paper.tests:
+        parser.error(
+            f"{options.paper} has no tests yet: python reproductions/run.py measures its numbers"
+        )
     if options.program:
         numbers = {key: float(x) for key, x in re.findall(r"(\w+) *= *([-+.\w]+)", options.program)}
         print(paper.program(re.split(r" \w+ *=", options.program)[0], **numbers))

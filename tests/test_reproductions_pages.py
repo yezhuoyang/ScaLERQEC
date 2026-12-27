@@ -1,0 +1,327 @@
+"""A page for every study without more work, and one for all of them."""
+
+import functools
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+FOLDER = Path(__file__).parents[1] / "reproductions"
+if not FOLDER.exists():
+    pytest.skip("the folder reproductions is not part of the package", allow_module_level=True)
+sys.path.insert(0, str(FOLDER))
+
+import compare  # noqa: E402
+import items  # noqa: E402
+import papers  # noqa: E402
+import run  # noqa: E402
+from claims import Paper, claimed  # noqa: E402
+from compare import Item, Ours, Study  # noqa: E402
+
+from scalerqec import codes, test  # noqa: E402
+from scalerqec.claims.syntax import Interval, read_claims  # noqa: E402
+from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED  # noqa: E402
+from tests.test_diagnosis.test_page import SEND, needs_a_browser, seen  # noqa: E402
+
+NAME = "1234.56789"
+
+
+def memory(d, p, basis="Z"):
+    """A memory of the surface code.
+
+    The second paragraph is too much for a row.
+    """
+    return codes.surface_code(d), p, basis
+
+
+def per_round(rate, d):
+    return rate / d
+
+
+def threshold(code, rel_err, seconds, workers, seed):
+    return None
+
+
+class Decoder:
+    """The one of the paper."""
+
+
+def point(value, failures=None, **more):
+    counts = {} if failures is None else dict(failures=failures, shots=round(failures / value))
+    return {**more, "value": value, **counts}
+
+
+CURVE = [
+    *(point(0.01 * p, 10_000, basis=basis, d=d, p=p) for basis in "ZX" for d in (3, 5) for p in (0.1, 0.3, 0.2)),
+]  # fmt: skip
+TABLE = [
+    dict(code="[[4,2,2]]", value=0.1, low=0.099, high=0.101),
+    dict(code="[[5,1,3]]", value=0.2),
+    dict(code="[[7,1,3]]", value=0.3, reading=0.01),
+]
+NEVER = [{"d": 3, "p": 0.001, "value": 0.0, "failures": 0, "shots": 1000}]
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    for module in (compare, run):
+        monkeypatch.setattr(module, "HERE", tmp_path)
+    for name in ("published", "results"):
+        (tmp_path / name).mkdir()
+    return tmp_path
+
+
+def study_of(folder, some, name=NAME, **more):
+    """A study with these items: (item, points, where they are from, our values)."""
+    published = [
+        dict(name=item.name, points=points, source=where) for item, points, where, _ in some
+    ]
+    data = json.dumps(dict(paper=name, items=published))
+    (folder / "published" / f"{name}.json").write_text(data, encoding="utf-8")
+    study = Study(name, "Coins", "A. Nobody", "Journal of Examples", [x[0] for x in some], **more)
+    for item, points, _, ours in some:
+        for one, x in zip(points, ours):
+            if x is not None:
+                run.save(study, item, one, Ours(*x, how="direct, 100 shots", seconds=2), seed=7)
+    return study
+
+
+def near(points, factor=1.0, error=0.001):
+    return [tuple(factor * x["value"] * y for y in (1, 1 - error, 1 + error)) for x in points]
+
+
+@pytest.fixture
+def study(folder):
+    curve = Item(
+        "A curve",
+        build=memory,
+        decoder="pymatching",
+        convert=per_round,
+        tolerance=0.1,
+        why="An older decoder.",
+    )
+    table = Item("A table", measure=threshold)
+    return study_of(
+        folder,
+        [
+            (
+                curve,
+                CURVE,
+                "Fig. 5, read from the drawing. The shots are in the text",
+                near(CURVE, 1.02),
+            ),
+            (table, TABLE, "Table II", [*near(TABLE[:1]), (0.25, 0.2499, 0.2501), None]),
+        ],
+        notes="Chosen after a look at the numbers: the coins are fair.",
+        others=2,
+    )
+
+
+def test_a_study_is_enough_for_a_page(study):
+    paper = Paper(study)
+    rows = paper.rows
+    assert len(rows) == 14 and [x.word for x in rows[:12]] == [CONFIRMED] * 12
+    # those with the same basis stay together, and the numbers are sorted
+    assert [x.name for x in rows[:4]] == [
+        "d = 3, p = 0.1",
+        "d = 3, p = 0.2",
+        "d = 3, p = 0.3",
+        "d = 5, p = 0.1",
+    ]
+    assert [x.group.name for x in rows[::6]] == ["basis = Z", "basis = X", ""]
+    assert rows[0].group.head == "basis = Z ≔ memory(d, p, basis)  |  pymatching"
+    assert str(rows[0].claim) == (
+        "per_round(ℙ[fail]) = 0.001 (0.0009805 to 0.00102) for basis = Z, d = 3, p = 0.1 by paper "
+        "[1234.56789, Fig. 5, read from the drawing] within 10 %"
+    )
+    assert rows[0].published == "1.000·10⁻³ (0.981 to 1.020)"
+    # an average by the rules of compare.py
+    assert rows[12].word == CONFIRMED and rows[13].word == REFUTED
+    whole, table = paper.averages
+    assert (whole.word, whole.within, whole.why) == (CONFIRMED, " within 10 %", "An older decoder.")
+    assert table.word == REFUTED and table.chance is None  # one of them has no error
+    (case,) = rows[0].cases
+    assert (case.how, case.seed, case.seconds) == ("direct, 100 shots", 7, 2)
+    assert re.fullmatch(r"20\d\d-\d\d-\d\d \d\d:\d\d, ScaLERQEC .*", case.when)
+    page = " ".join(str(paper).split())
+    for text in (
+        "14 published numbers: 13 CONFIRMED, 1 REFUTED, 0 OPEN",
+        "2 curves and tables, each as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN",
+        "Not here: 2 other curves or tables of this paper, which do not agree with ScaLERQEC so far.",
+        "we chose after a look at its numbers: the notes of the script below say what",
+        "The paper gives the number of failures for 12 of 15 numbers",
+        "For 1 of 15 numbers there is an interval of 95 %.",
+        "1 of 15 numbers was read from a drawing",
+        "For 1 of 15 numbers no error is known: only ours is counted.",
+        "- A curve: Fig. 5, read from the drawing. The shots are in the text",
+        "A curve: An older decoder.",
+        "the coins are fair.",
+        f"python reproductions/run.py {NAME} --again",
+    ):
+        assert text in page
+
+
+def test_a_row_says_what_was_run(study):
+    data = Paper(study, code=codes.surface_code).to_dict()
+    first, last = data["groups"][0], data["groups"][-1]
+    facts = dict(first["facts"])
+    assert facts["Published in"] == "Fig. 5, read from the drawing. The shots are in the text"
+    assert facts["The circuit"] == "A memory of the surface code."
+    assert facts["A difference"] == "An older decoder." and last["facts"][1:] == [
+        ["Published in", "Table II"]
+    ]
+    assert last["head"] == "threshold(code)"  # and not how long it is measured
+    assert data["rows"][0]["at"] == {"basis": "Z", "d": 3, "p": 0.1}
+    assert [x["cases"][0]["picture"] for x in data["rows"][:6]] == [0, 0, 0, 1, 1, 1]
+    assert data["rows"][-1]["cases"][0]["picture"] is None  # nobody says which d it has
+    assert data["sources"]["A table"] == "Table II" and data["together"][-1].startswith(
+        "A curve: An"
+    )
+
+
+def test_old_results_have_no_date(study, folder):
+    file = folder / "results" / f"{NAME}.jsonl"
+    lines = [json.loads(x) for x in file.read_text(encoding="utf-8").splitlines()]
+    for line in lines[:-1]:
+        del line["when"], line["seed"]
+    file.write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+    paper = Paper(study)
+    assert paper.rows[0].cases[0].when.startswith("2026-12-26 or before, ScaLERQEC")
+    assert re.match(r"Measured 2026-12-26 or before to 20\d\d-\d\d-\d\d, ScaLERQEC", paper.measured)
+
+
+def test_a_paper_that_never_saw_a_failure(folder):
+    item = Item("Rare", build=memory)
+    for ours, word in (((1e-4, 0.9e-4, 1.1e-4), CONFIRMED), ((0.1, 0.09, 0.11), REFUTED)):
+        (row,) = Paper(study_of(folder, [(item, NEVER, "Text", [ours])])).rows
+        assert row.outcome.word == word and row.published == "≤ 0.0076"
+        assert row.claim.source == "1234.56789, Text" and not [*row.pairs]
+        assert row.name == "d = 3, p = 0.001"
+        (folder / "results" / f"{NAME}.jsonl").unlink()
+
+
+@pytest.mark.parametrize(
+    "item, head, title",
+    [
+        (Item("A", build=memory), "memory(d, p, basis)  |  ScaLERQEC chooses the decoder", ""),
+        (
+            Item("A", build=lambda d, p: memory(d, p, "X"), decoder=Decoder),
+            "memory(d, p, 'X')  |  Decoder",
+            "The one of the paper.",
+        ),
+        (
+            Item(
+                "A",
+                build=functools.partial(memory, 3),
+                decoder=Decoder(),
+                options={"method": "splitting"},
+            ),
+            "memory(3, …)  |  Decoder  |  method = splitting",
+            "The one of the paper.",
+        ),
+    ],
+)
+def test_every_kind_of_program_has_a_text(item, head, title):
+    assert items._program(item) == head
+    assert dict(items._facts(item, "Text")).get("The decoder", "") == title
+
+
+def test_the_source_of_a_script():
+    """What a script needs from its own file is shown, also for a function without a name."""
+    study = run.load("1308.6270")
+    text = items._source(study.items[2])
+    assert text.endswith('build=lambda r, p: noisy_syndromes(r, "paths", p, rows_around(r, p)),')
+    assert "def noisy_syndromes(" in text and "def lattice(" in text and "import stim" in text
+    assert "def perfect_syndromes(" not in text and text.count("def per_repetition(") == 1
+    assert items._source(Item("A", build=codes.surface_code)) == ""  # the library has its own pages
+
+
+def test_an_error_with_two_sides_becomes_an_interval():
+    text = claimed(dict(value=3e-5, failures=3, shots=100_000))
+    (claim,) = read_claims(f"P[fail] = {text} by paper [A]")
+    assert isinstance(claim.error, Interval)
+    assert text == "3e-5 (0.6187e-5 to 8.767e-5)" and claimed(dict(value=25)) == "25"
+
+
+@pytest.fixture
+def many(study, folder):
+    never = study_of(
+        folder, [(Item("Rare", build=memory), NEVER, "Text", near(NEVER))], "quant-ph.1"
+    )
+    tested = Study("2401.00001", "Tests", "B. Nobody", "J", [], others=1)
+    text = "test M |= P[fail] = 0.01 +- 1% by paper [A] := memory(surface_code(3), 3) | SD6(1/100) | pymatching"
+    return papers.Papers([Paper(study), Paper(never), Paper(tested, [test(text)])])
+
+
+def test_the_page_of_all_papers(many):
+    page = " ".join(str(many).split())
+    assert "3 papers. 2 curves and tables, each as a whole: 1 CONFIRMED, 1 REFUTED, 0 OPEN." in page
+    assert "Not here: 2 other curves and tables of these papers do not agree" in page
+    assert "1 of the 3 papers leave something open" in page
+    assert (
+        f"{NAME} Coins. A. Nobody, Journal of Examples 14 numbers: 13 CONFIRMED, 1 REFUTED, 0 OPEN"
+        in page
+    )
+    data = json.loads(many.to_json())
+    assert [x["others"] for x in data["papers"]] == [2, 0, 0] and data["others"] == 2
+    assert data["papers"][0]["words"] == {CONFIRMED: 13, REFUTED: 1}
+    # with all papers, those count that have no page, and not those that are among the claims
+    every = papers.Papers(many.papers, all=True)
+    assert every.others == papers.OTHERS - 1
+    text = " ".join(every.limits)
+    assert f"from {papers.OPEN_PAPERS - 1} papers," in text and "with the 1 that is here" in text
+
+
+def test_every_paper_has_its_file(many, tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    index = many.pages(tmp_path / "new" / "pages")
+    links = {x["page"] for x in many.to_dict()["papers"]}
+    assert {x.name for x in index.parent.iterdir()} == {"index.html", *links}
+    assert many.show().name == "index.html" and opened
+
+
+@needs_a_browser
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_pages_work(many, width, tmp_path):
+    for one in (many, many.papers[0], many.papers[1]):
+        page = seen(one, width, tmp_path)
+        assert "data-crash" not in page.split("<main")[0]
+        assert re.findall(r'data-result="([^"]*)"', page) == [f"fine at {width}"]
+
+
+@needs_a_browser
+def test_the_papers_can_be_searched(many, tmp_path):
+    find = """
+  const input = document.querySelector("input[type=search]");
+  input.value = "coins a curve"; input.dispatchEvent(new Event("input"));
+  document.querySelectorAll("script").forEach((x) => x.remove());"""
+    page = seen(many, 1280, tmp_path, SEND % find)
+    assert re.findall(r'<a href="([^"]*)" class="paper"', page) == [f"{NAME}.html#all"]
+    assert "not here: 2 curves and tables that do not agree" in page
+
+
+def test_the_command(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(sys, "argv", ["papers.py", "1308.6270"])
+    papers.main()
+    assert "56 numbers: " in capsys.readouterr().out
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    monkeypatch.setattr(sys, "argv", ["papers.py", "2109.14609", "--show", "--save", str(tmp_path)])
+    papers.main()
+    assert (tmp_path / "2109.14609.html").exists() and len(opened) == 1
+
+
+@pytest.mark.parametrize("paper", run.studies())
+def test_every_study_has_a_page(paper):
+    """No number is lost, and no word contradicts what compare.py says about the whole curve."""
+    study = run.load(paper)
+    one = Paper(study)
+    assert len(one.rows) == sum(len(run.verdict(study, item)[1]) for item in study.items)
+    assert {x.word for x in one.averages} == {CONFIRMED}
+    assert {x.outcome.word for x in one.rows} <= {CONFIRMED, OPEN}
+    for group in {id(row.group): row.group for row in one.rows}.values():
+        assert group.facts() and len(group.source()) > 50 and "object at 0x" not in group.head
+    assert one.to_json()

@@ -151,6 +151,7 @@ more shots can decide it, or that the number in the paper is not exact enough.
 A paper with few failures has no `±`, because its interval is longer above. Then write the interval: `P[fail] = 3e-5 (0.62e-5 to 8.77e-5) for d = 3 by paper [Fig. 1]` is what 3 failures in 100,000 shots say.
 
 `python reproductions/claims.py 2208.05601` shows a whole paper in this way: the 72 numbers of its Table I, what ScaLERQEC finds, and what the paper leaves open.
+`python reproductions/papers.py --show` opens the pages of all papers that ScaLERQEC measures again.
 
 ## When a claim gets its word
 

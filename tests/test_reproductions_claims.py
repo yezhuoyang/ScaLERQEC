@@ -89,7 +89,8 @@ def cells(page):
 def test_the_page_of_a_paper(paper):
     before = str(paper.page)
     assert "4 published numbers: 0 CONFIRMED, 0 REFUTED, 4 OPEN" in before
-    assert "Measured by nobody yet." in before and "on average" not in before
+    assert "Nobody has measured it yet." in before and "on average" not in before
+    assert "OPEN does not contradict" not in before
     assert "They could be unfair. Nobody has measured this yet." in before
     paper.measure(90, seed=0, workers=1, only="Coin")
     page = " ".join(str(paper.page).split())
@@ -111,7 +112,9 @@ def test_the_page_of_a_paper(paper):
     assert ["p = 1/10", "0.1 ± 0.001", "= 0.100", "CONFIRMED *"] in rows
     assert ["p = 1/5", "0.3 ± 0.001", "= 0.200", "REFUTED"] in rows
     assert ["p = 1/20", "0.05 ± 0.01", "= 0.0500", "CONFIRMED"] in rows
-    assert "All 3 numbers for ℙ[fail]: ours / published is 0." in page
+    # all numbers of a kind together
+    assert lines[4] == "1 kind of numbers, each as a whole: 0 CONFIRMED, 1 REFUTED, 0 OPEN"
+    assert "ℙ[fail], all 3 numbers: REFUTED. Ours / published is 0." in page
     assert "Without what is REFUTED, it is 1.000 (0.990 to 1.010) on average" in page
     assert "The second number is wrong." in lines
     assert (
@@ -145,10 +148,11 @@ def test_the_numbers_of_the_page(paper):
     assert other["cases"][0]["value"] == pytest.approx(0.11)
     assert last["cases"][0]["value"] is None and last["more"] == ""
     assert last["published"]["low"] == pytest.approx(0.191 - 0.01 - 0.00191)
-    facts = dict(data["tests"][0]["facts"])
+    facts = dict(data["groups"][0]["facts"])
     assert [*facts] == ["for", "The noise", "The decoder", "A failure is"]
     assert facts["for"] == "p = 1/10" and facts["A failure is"].endswith("what the program is for")
-    assert data["tests"][0]["source"].startswith("FACTOR = 1\n\n\ndef coin(p):")
+    assert data["groups"][0]["source"].startswith("import stim\n\n\nFACTOR = 1\n\n\ndef coin(p):")
+    assert (first["of"], first["at"]) == ("ℙ[fail]", {"p": 0.1})
     (average,) = data["averages"]
     assert (average["count"], average["rest"]["count"]) == (3, 2)
     assert average["text"] == paper.together[0]
@@ -163,10 +167,11 @@ def test_a_page_of_claims_of_every_kind(paper):
         paper.study, [test(f"test M (d : Nat) |= {claims} := {program}")], "", ""
     ).to_dict()
     one, two = data["rows"]
-    assert one["published"] == {"text": "None", "value": None, "low": None, "high": 0.01}
+    assert one["published"] == {"text": "≤ 1/100", "value": None, "low": None, "high": 0.01}
     assert (two["published"]["low"], two["published"]["high"]) == (pytest.approx(1 / 9), None)
     assert [x["numbers"] for x in one["cases"]] == ["d = 3", "d = 5"]
-    assert data["tests"][0]["source"] == "" and data["averages"] == []
+    assert data["groups"][0]["source"] == "" and data["averages"] == []
+    assert (one["at"], two["at"]) == ({"d": "3, 5"}, {"d": 3})
     # its code is in the program, and each is drawn once
     assert [x["picture"] for x in (*one["cases"], *two["cases"])] == [0, 1, 0]
     small, large = data["pictures"]
@@ -300,7 +305,9 @@ def test_the_programs_of_a_paper(paper):
     shown = str(paper.program("Coin", p=0.2))
     assert shown.startswith("Coin, p = 0.2: coin(1/5)  |  own noise\n1. The program")
     assert "3. The noise" in shown and "4. The decoder" in shown and "ℙ[" not in shown
-    assert '\n\nFACTOR = 1\n\n\ndef coin(p):\n    """It fails' in shown and "def three" not in shown
+    assert (
+        '\n\n\nFACTOR = 1\n\n\ndef coin(p):\n    """It fails' in shown and "def three" not in shown
+    )
     assert "p = 0.191: three(0.191)" in str(paper.program("Three"))
     with pytest.raises(ValueError, match="there is no test 'Dice', only Coin and Three"):
         paper.program("Dice")
