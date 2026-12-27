@@ -68,9 +68,7 @@ class Keys:
         key = self.key(value)
         if key not in self.copies:
             self.copies[key] = self.value(key)
-        if self.copies[key] is value:  # there is only one, such as numpy.True_
-            return NotImplemented
-        return self.fix(self.copies[key])
+        return self.fix(self.copies[key])  # this is the value if there is only one, as of a class
 
     def function(self, value: Any) -> int:
         """The number of a function: of its code, and what it takes from the functions around it.

@@ -12,7 +12,7 @@ import pytest
 import scipy.stats
 import stim
 
-from scalerqec import NoiseModel
+from scalerqec import NoiseModel, SD6NoiseModel
 from scalerqec.feedback import dynamic, run
 from scalerqec.feedback.anchor import anchored
 from scalerqec.feedback.exact import PathSum, Walk
@@ -398,6 +398,116 @@ def test_a_decoder_in_the_loop():
         one_by_one = run(f, 2000, None, Likely, seed=1)
         assert scipy.stats.binomtest(one_by_one.wrong, 2000, exact.ler).pvalue > 1e-3
     assert counting.decoding == ("1 decoder in the program; one decoder, with 6 detectors")
+
+
+ROUND = "R 3 4 5\nTICK\nCX 0 3 1 4\nTICK\nCX 1 3 2 4 0 5\nTICK\nM 3 4 5"  # Z0 Z1, Z1 Z2, and Z0
+
+
+def measured_three_times(how, start="R[ideal] 0 1 2\nH[ideal] 0\nCX[ideal] 0 1 0 2"):
+    """A logical measurement, compared with what perfect results say afterwards."""
+
+    @dynamic
+    def f(c):
+        c(start)
+        old = ()
+        for _ in range(3):
+            new = *checks, z = c(ROUND)
+            if how == "by hand":  # the differences, and no value of z itself
+                c.syndrome(*((a ^ b for a, b in zip(old, new)) if old else checks))
+                old = new
+            else:
+                c.syndrome(*new)
+        answer = z if how == "last" else c.decode(z)
+        a, b, d = c("M[ideal] 0 1 2")
+        if start == "RX 0 1 2":  # the checks were random, so only a decoder can say it
+            c.syndrome(a ^ b, b ^ d)
+            c.fail(when=answer ^ c.decode(a))
+        else:
+            c.fail(when=answer ^ (a & b | b & d | a & d))
+
+    return f
+
+
+@pytest.mark.parametrize("start", ["RX 0 1 2", None])
+def test_one_fault_is_no_wrong_answer(start):
+    """The first value of a logical operator is random, and it can be wrong like all others."""
+
+    def ler(how, p):
+        f = measured_three_times(how, start) if start else measured_three_times(how)
+        return PathSum(f, SD6NoiseModel(p)).ler
+
+    few, many = ler("decode", 1e-4), ler("decode", 1e-3)
+    assert 90 < many / few < 110 and few < 3e-6
+    assert 9 < ler("last", 1e-3) / ler("last", 1e-4) < 11
+    if not start:
+        assert ler("by hand", 1e-3) == pytest.approx(many, rel=1e-9)
+
+
+class Contrary:
+    """Says that everything has flipped."""
+
+    def __init__(self, model):
+        self.size = model.num_observables
+
+    def decode_batch(self, shots):
+        return np.ones((len(shots), self.size), bool)
+
+
+def test_a_wrong_pauli_is_undone_at_the_end():
+    def zero(decoder):
+        @dynamic
+        def f(c):
+            c("RX 0 1 2")
+            for _ in range(2):
+                c.syndrome(*c(ROUND))
+            *checks, z = c(ROUND)
+            c.syndrome(*checks, z)
+            if c.decode(z, decoder=decoder):
+                c("X[ideal] 0 1 2")
+            for _ in range(2):
+                c.syndrome(*c(ROUND))
+            a, b, d = c("M 0 1 2")
+            c.syndrome(a ^ b, b ^ d)
+            c.observable(0, a)
+
+        return Counting(f, SD6NoiseModel(0.01)).run(400_000, 1).wrong
+
+    right, wrong = zero(None), zero(Contrary)
+    assert abs(right - wrong) < 4.5 * (right + wrong) ** 0.5 and 100 < right < 8000
+
+
+def test_things_from_outside():
+    """A program that is defined in a function may use anything of that function."""
+
+    class Local:
+        pass
+
+    def wrong(*things):
+        @dynamic
+        def f(c):
+            assert len(things)
+            c("R 0 1 2")
+            *checks, z = c(ROUND)
+            c.syndrome(*checks, z)
+            c.observable(0, *c("M 0 1 2"))
+
+        return Counting(f, SD6NoiseModel(0.01)).run(1000, 1).wrong
+
+    things = [
+        Local,
+        Local(),
+        Contrary,
+        min,
+        np.add,
+        np.linalg.norm,
+        np.True_,
+        np.ones(3),
+        stim,
+        [1],
+    ]
+    assert wrong(*things) == wrong(1) > 0
+    for x in things:
+        assert wrong(x) == wrong(1)
 
 
 def test_a_wrong_decision_stays_wrong():

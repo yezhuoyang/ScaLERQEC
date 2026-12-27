@@ -131,12 +131,17 @@ def zero(c):
 ```
 
 ```text
-LER = 5.144e-05, 95 % interval [4.71e-05, 5.62e-05]
+LER = 5.243e-05, 95 % interval [4.76e-05, 5.78e-05]
   decoder: PyMatching (1 decoder in the program; a decoder of its own for each of 2 paths, with 17 detectors)
 ```
 
-A wrong decision of the decoder counts as a failure, even if a later one would have undone it by chance. So the result is the pessimistic
-one. The report below counts these shots apart.
+Name all that the decoder may use before you ask, also the earlier values of the same logical operator, as `z` here. Then one wrong result
+is no wrong answer.
+
+**What if the answer is wrong?** The program goes on with it, as a real machine would, and only the end decides whether the shot has
+failed. If the answer chose a Pauli operator, as here, little is lost: the decoder at the end knows what the program has done, and
+undoes it on paper. After any other gate it is too late for that. The report below says in how many of the failing shots an answer in the
+middle was wrong.
 
 ## As text
 

@@ -319,7 +319,8 @@ class Judge:
         known = Known(certain, parts)
         self.told: int | None = None  # a sum that the decoder sees, if this is the question
         for k, s in sorted(trail.observables.items()):
-            whole, sure = known.rest(s & ~1)
+            # in the middle not compared with an older result, because this can be wrong, too
+            whole, sure = (s & ~1, not certain.coin(s)) if middle else known.rest(s & ~1)
             if middle and not sure:
                 circuit = anchored(circuit, k, whole)
             elif not sure:

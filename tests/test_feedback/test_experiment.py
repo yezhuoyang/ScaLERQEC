@@ -16,6 +16,7 @@ from scalerqec.inputs import experiment
 from scalerqec.rare import importance, ladder, monte_carlo, splitting, stratified
 from scalerqec.rare.experiment import Draws
 from scalerqec.rare.strata import enumerate_strata
+from tests.fair import covers
 
 from .decoded import Likely
 from .five import memory
@@ -101,7 +102,7 @@ def test_all_methods(method, then):
     options = {"seconds": 20, "scales": (1.0, few), "rel_err": 0.02}
     found = method(e, seed=5, **({"shots": 1_000_000} if method is monte_carlo else options))
     assert abs(found.ler - right[p].ler) < 4.5 * found.std_err
-    assert found.low < 1.1 * right[p].ler < 1.2 * found.high
+    assert covers(found, right[p].ler)
     if found.kept:
         assert float(found.kept) == pytest.approx(1 - right[p].discarded, abs=2e-3)
     if method is not monte_carlo:  # X_ERROR and DEPOLARIZE1 follow the scale almost exactly
@@ -276,7 +277,7 @@ def test_a_decoder_for_each_path():
     answer = stratified(e, seconds=10, rel_err=0.02)
     assert abs(answer.ler - exact) < 4.5 * answer.std_err
     answer = logical_error_rate(f, seconds=10, method="stratified")
-    assert answer.low < exact < answer.high
+    assert covers(answer, exact)
     assert "PyMatching" in answer.decoder
     assert answer.decoder_reason.startswith("a decoder of its own for each of 2 paths, with 6")
     assert "a decoder of its own for each of 2 paths" in str(answer)
@@ -289,7 +290,7 @@ def test_the_front_door():
     assert known.ler == known.high == exact and known.method == "exact"
     assert known.details["program"]["counts"]["repeated"] > 0
     answer = logical_error_rate(f, noise=NoiseModel(1e-4), seconds=5, scales=(1, 0.5))
-    assert answer.low < exact < answer.high
+    assert covers(answer, exact)
     assert (answer.decoder, answer.decoder_reason) == ("none", "the program corrects itself")
     assert "decoder: none (the program corrects itself)" in str(answer)
     assert answer.noise == "NoiseModel, p = 0.0001"
