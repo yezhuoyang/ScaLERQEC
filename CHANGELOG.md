@@ -35,7 +35,8 @@
 - `SurfaceRoundH`, the round of `stim.Circuit.generated` as a program with a specification. `memory_program(SurfaceRoundH, tick=False)` has the errors of the circuit of Stim, with the same probabilities, and `even=True` is for
   even distances. `detectors="X"` in `memory_program`, `memory` and `trial` hides the results of the Z checks from the decoder.
 - More rounds as programs: `SurfaceRectangleRoundCZ` and `bicycle_round(code, gates="CZ")` for machines with CZ and Hadamard gates, and `direct_round(code)`, which measures every check as one product, for noise on the qubits of the
-  code alone. `memory_program(..., apart=True)` prepares and measures these qubits in time steps of their own.
+  code alone. `memory_program(..., apart="start end")` prepares and measures these qubits in time steps of their own.
+- `Color`, the triangular color code with hexagons for every odd distance, and `ColorRound`, the round of seven steps of gates of arXiv:2404.07482. Each size has a proof of its own.
 - `python reproductions/circuits.py`: every published result that was measured again has a fingerprint of its circuit, and a test builds the circuits again and compares. So a script cannot silently build something else than what
   was counted.
 - `program.trial(observables=["L"])`: the lines about the result L are what can fail, also if L is known without noise, as in a stability experiment.

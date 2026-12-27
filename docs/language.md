@@ -297,7 +297,7 @@ print(again == five)
 
 with `css=True`, `degree=4`, `d="≤ 12"` and `assume=["distance ≥ 12"]` for the other promises.
 
-A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `SurfaceRectangle(a, b)`, `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `StabilityPatch(a, b)`, which has no logical qubit, each size has a proof of its own.
+A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `SurfaceRectangle(a, b)`, `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `StabilityPatch(a, b)`, which has no logical qubit, and for the triangular color code `Color(d)` each size has a proof of its own.
 
 ```python
 from scalerqec.logicalq import Surface
@@ -580,7 +580,7 @@ print(memory_program(SurfaceRound).text)
 ```
 
 It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
-memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks. With `apart=True`, the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own.
+memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks. With `apart="start end"`, the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own.
 
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
 

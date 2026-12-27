@@ -14,6 +14,7 @@ from scalerqec.logicalq._css import measured
 from scalerqec.logicalq._walk import marked
 from scalerqec.logicalq.library import (
     XZZX,
+    Color,
     Planar,
     PlanarRectangle,
     StabilityPatch,
@@ -24,6 +25,7 @@ from scalerqec.logicalq.library import (
     bicycle,
 )
 from scalerqec.logicalq.rounds import (
+    ColorRound,
     PlanarRectangleRound,
     PlanarRound,
     StabilityPatchRound,
@@ -243,6 +245,28 @@ def test_the_patch_without_a_logical_qubit():
         assert not q.proof._open and not q.proof.again
 
 
+@pytest.mark.parametrize("d", [3, 5, 7, 9])
+def test_the_triangular_color_code(d):
+    """The hexagons are those of `codes.color_code`, in another order, and each row of qubits is read from the right to the
+    left. There is an X check and a Z check on each of them.
+    """
+    own, old = Color(d).check_matrices(ColorRound), codes.color_code(d)
+    rows = np.cumsum([0, *(d - 2 * (r // 3) - r % 3 for r in range(3 * (d // 2) + 1))])
+    turned = np.concatenate([np.arange(i, j)[::-1] for i, j in itertools.pairwise(rows)])
+    for new, matrix in ((own.hx, old.hx), (own.hz, old.hz)):
+        assert {tuple(row) for row in new[:, turned]} == {tuple(row) for row in np.array(matrix)}
+        assert len(new) == len(matrix) == 3 * (d * d - 1) // 8
+    assert (own.hx == own.hz).all()
+    (x, z), steps = own.schedule, range(1, 8)
+    assert (x == z + (z > 0)).all() and {*x.flat} | {*z.flat} == {0, *steps}
+    for step in steps:  # no qubit has two gates in one step
+        assert (((x == step).sum(axis=0) + (z == step).sum(axis=0)) <= 1).all()
+        assert max((x == step).sum(axis=1).max(), (z == step).sum(axis=1).max()) <= 1
+    color = np.arange(len(own.hx)) * 3 // len(own.hx)
+    for c in range(3):  # two hexagons of one color have no common qubit
+        assert own.hx[color == c].sum(axis=0).max() == 1
+
+
 @pytest.mark.parametrize("name", ["[[72,12,6]]", "[[90,8,10]]", "[[144,12,12]]", "[[288,12,18]]"])
 def test_bicycle_codes_have_the_published_gates(name):
     code = bicycle(name, d=2, name="Own")  # the distance does not matter here
@@ -335,6 +359,7 @@ def test_other_codes_have_no_bicycle_round():
 
 ALL = [(r, (d,)) for _, r, _, _ in FAMILIES.values() for d in (2, 3, 4)]
 ALL += [(r, ab) for _, _, _, r in FAMILIES.values() for ab in ((2, 3), (4, 3))]
+ALL += [(ColorRound, (d,)) for d in (3, 5)]
 
 
 @pytest.mark.parametrize("round_, numbers", ALL, ids=lambda x: getattr(x, "title", str(x)))

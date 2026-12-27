@@ -182,6 +182,26 @@ def of_stim(basis, detectors="XZ"):
     return name
 
 
+def by_face(d, rounds, basis="Z", kinds="XZ"):
+    """The old circuit has the faces row by row, and its memory is always that of the state 0. For the basis X, its X and Z
+    checks are exchanged. The new one has first all faces of the color 0, then those of the color 1 and of the color 2.
+    """
+    rows = [(a, b, c) for a in range(d // 2) for b in range(3) for c in range(d // 2 - a)]
+    order = sorted(range(len(rows)), key=lambda i: (rows[i][1], rows[i][0], rows[i][2]))
+
+    def name(old):
+        place = {tuple(map(int, at)): i for i, at in old.get_detector_coordinates().items()}
+        new = [
+            place.get((face, time, int(kind == basis)))
+            for time in range(rounds + 1)
+            for kind in (kinds if 0 < time < rounds else basis)
+            for face in order
+        ]
+        return new.__getitem__
+
+    return name
+
+
 CASES = [
     ("2105.13082", 0, dict(L=4, p=0.1), "perfect_syndromes", lambda c: only_z(32)),
     ("2105.13082", 0, dict(L=5, p=0.1), "perfect_syndromes", lambda c: only_z(50)),
@@ -252,6 +272,19 @@ CASES = [
     *(
         ("2403.18901", 2, dict(code=code, p=0.02), "data_noise", lambda c: int)
         for code in (72, 90, 288)
+    ),
+    *(
+        ("2510.06159", 0, dict(m=m, cycles=2, p=0.003), "self_dual_code", lambda c: int)
+        for m in (7, 11)
+    ),
+    *(
+        ("2404.07482", 0, dict(d=d, p=0.08), "bit_flips", by_face(d, 2, kinds="Z"))
+        for d in (3, 5, 9)
+    ),
+    *(
+        ("2404.07482", 2, dict(d=d, T=T, p=0.002, kind=kind), "circuit", by_face(d, T, kind))
+        for kind in "XZ"
+        for d, T in ((3, 1), (3, 4), (5, 3), (7, 2))
     ),
     ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
     ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),
@@ -328,6 +361,22 @@ def test_yoked_patches(patches, yokes):
         return d if number == patches * (rounds + 1) else number * checks + checks - 1 - check
 
     same_errors(table(old), table(new, name), old.num_observables)
+
+
+@pytest.mark.parametrize("kind", "XZ")
+def test_the_two_matchings_of_a_color_code_2404_07482(kind):
+    """The decoder finds the color and the type of a check from the number and the time of its detector. The one for the old
+    circuit read them from its coordinates.
+    """
+    d, T, old, new = 5, 3, script("2404.07482", old=True), script("2404.07482")
+    a, b = old.circuit(d, T, 0.005, kind), new.memory(d, T, kind).circuit(new.noise(0.005))
+    shots, truth = b.compile_detector_sampler(seed=1).sample(5000, separate_observables=True)
+    name, theirs = by_face(d, T, kind)(a), np.zeros((5000, a.num_detectors), bool)
+    theirs[:, [name(i) for i in range(b.num_detectors)]] = shots
+    ours = new.decoder(d, kind)(b.detector_error_model()).decode_batch(shots)[:, 0]
+    theirs = old.decoder(d)(a.detector_error_model()).decode_batch(theirs)[:, 0]
+    assert (ours != theirs).mean() < 0.002  # two corrections may have the same weight
+    assert 0 < (ours != truth[:, 0]).mean() < 0.2
 
 
 def test_products_of_the_checks_of_two_blocks_2403_03272():

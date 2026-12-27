@@ -576,7 +576,7 @@ def test_the_library_says_how_each_family_is_proved():
     families = [c for c in LIBRARY.values() if isinstance(c, Code)]  # there are programs, too
     # every size has a proof of its own, or the proof is from the proofs of two codes
     each = {c.title for c in families if not c.theorem and not c.inside}
-    assert each == {"StabilityPatch"} and len(families) > 8
+    assert each == {"StabilityPatch", "Color"} and len(families) > 8
     for family in (c for c in families if c.theorem):
         why = family.theorem.why
         assert why.endswith(".") and why in family.review

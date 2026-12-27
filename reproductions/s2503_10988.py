@@ -29,7 +29,7 @@ def memory_of(code):
     """
     if code == "[[90,8,10]]":
         code = bicycle(15, 3, "x^9 + y + y^2", "x^7 + 1 + x^2", d=10)
-    return memory_program(bicycle_round(code, gates="CZ"), "Z", detectors="Z", apart=True)
+    return memory_program(bicycle_round(code, gates="CZ"), "Z", detectors="Z", apart="start end")
 
 
 def bicycle_memory(code, rounds) -> Trial:

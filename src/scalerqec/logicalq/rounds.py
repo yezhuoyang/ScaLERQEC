@@ -19,6 +19,7 @@ from ..language.shown import listed
 from ..QEC.ldpc import BICYCLE_STEPS, _proven, _x_then_z
 from ._code import Code
 from ._matrices import Beside, Generators, Plus, Where, value
+from ._meaning import whole
 from ._program import Program, program
 from .library import LIBRARY, bicycle
 
@@ -165,6 +166,94 @@ def SurfaceRectangleRound (a b : ℕ) (q : SurfaceRectangle(a, b)) : (q : Surfac
        M(Z(z[r, c])) | r ∈ {0..a}, c ∈ {1..b − 1} with (r + c) % 2 = 0⟩ ;
   return q, s
 
+-- Two ancillas for each hexagon c of the row r: x[r, c] and z[r, c]. The gates of each check take six time steps, and those of the X checks are one step
+-- later: left, above on the left, above on the right, below on the left, below on the right, right. It is the best of all such orders in arXiv:2404.07482.
+
+def ColorRound (d : ℕ) (q : Color(d)) : (q : Color(d), s : 𝔹^(3·(d² − 1)/4))
+  ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..3·(d² − 1)/4 − 1} ≔
+  for b ∈ {0..2}, a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} { x[3·a + b, c] ← |+⟩ ; z[3·a + b, c] ← |0⟩ } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(q[3·a·(d − a) + 2·c + 1], z[3·a, c]) ;
+    CX(q[3·a·(d − a) + 2·d − 4·a + 2·c − 1], z[3·a + 2, c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with c ≥ 1 {
+    CX(q[3·a·(d − a) + d − 2·a + 2·c − 1], z[3·a + 1, c])
+  } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(x[3·a, c], q[3·a·(d − a) + 2·c + 1]) ;
+    CX(x[3·a + 2, c], q[3·a·(d − a) + 2·d − 4·a + 2·c − 1]) ;
+    CX(q[3·a·(d − a) + d − 2·a + 2·c], z[3·a, c]) ;
+    CX(q[3·a·(d − a) + 3·d − 6·a + 2·c − 3], z[3·a + 2, c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with c ≥ 1 {
+    CX(x[3·a + 1, c], q[3·a·(d − a) + d − 2·a + 2·c − 1]) ;
+    CX(q[3·a·(d − a) + 2·d − 4·a + 2·c − 2], z[3·a + 1, c])
+  } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(x[3·a, c], q[3·a·(d − a) + d − 2·a + 2·c]) ;
+    CX(x[3·a + 2, c], q[3·a·(d − a) + 3·d − 6·a + 2·c − 3]) ;
+    CX(q[3·a·(d − a) + d − 2·a + 2·c + 1], z[3·a, c]) ;
+    CX(q[3·a·(d − a) + 2·d − 4·a + 2·c − 1], z[3·a + 1, c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with c ≥ 1 {
+    CX(x[3·a + 1, c], q[3·a·(d − a) + 2·d − 4·a + 2·c − 2])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with 2·c + 5 ≤ d − 2·a {
+    CX(q[3·a·(d − a) + 3·d − 6·a + 2·c − 2], z[3·a + 2, c])
+  } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(x[3·a, c], q[3·a·(d − a) + d − 2·a + 2·c + 1]) ;
+    CX(x[3·a + 1, c], q[3·a·(d − a) + 2·d − 4·a + 2·c − 1]) ;
+    CX(q[3·a·(d − a) + 2·c], z[3·a + 1, c]) ;
+    CX(q[3·a·(d − a) + d − 2·a + 2·c], z[3·a + 2, c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with 2·c + 5 ≤ d − 2·a {
+    CX(x[3·a + 2, c], q[3·a·(d − a) + 3·d − 6·a + 2·c − 2])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with a ≥ 1 {
+    CX(q[3·a·(d − a) − d + 2·a + 2·c + 1], z[3·a, c])
+  } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with a ≥ 1 {
+    CX(x[3·a, c], q[3·a·(d − a) − d + 2·a + 2·c + 1]) ;
+    CX(q[3·a·(d − a) − d + 2·a + 2·c + 2], z[3·a, c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(x[3·a + 1, c], q[3·a·(d − a) + 2·c]) ;
+    CX(x[3·a + 2, c], q[3·a·(d − a) + d − 2·a + 2·c]) ;
+    CX(q[3·a·(d − a) + 2·c + 1], z[3·a + 1, c]) ;
+    CX(q[3·a·(d − a) + d − 2·a + 2·c + 1], z[3·a + 2, c])
+  } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with a ≥ 1 {
+    CX(x[3·a, c], q[3·a·(d − a) − d + 2·a + 2·c + 2])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(x[3·a + 1, c], q[3·a·(d − a) + 2·c + 1]) ;
+    CX(x[3·a + 2, c], q[3·a·(d − a) + d − 2·a + 2·c + 1]) ;
+    CX(q[3·a·(d − a) + 2·c + 2], z[3·a, c]) ;
+    CX(q[3·a·(d − a) + d − 2·a + 2·c], z[3·a + 1, c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with 2·c + 5 ≤ d − 2·a {
+    CX(q[3·a·(d − a) + 2·d − 4·a + 2·c], z[3·a + 2, c])
+  } ;
+  tick ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} {
+    CX(x[3·a, c], q[3·a·(d − a) + 2·c + 2]) ;
+    CX(x[3·a + 1, c], q[3·a·(d − a) + d − 2·a + 2·c])
+  } ;
+  for a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a} with 2·c + 5 ≤ d − 2·a {
+    CX(x[3·a + 2, c], q[3·a·(d − a) + 2·d − 4·a + 2·c])
+  } ;
+  tick ;
+  s ← ⟨M(X(x[3·a + b, c])) | b ∈ {0..2}, a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a},
+       M(Z(z[3·a + b, c])) | b ∈ {0..2}, a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a}⟩ ;
+  return q, s
+
 def StabilityPatchRound (a b : ℕ) (q : StabilityPatch(a, b)) : (q : StabilityPatch(a, b), s : 𝔹^(a·b + 1))
   ⊨ S[i](q) ↦ (−1)^s[i] | i ∈ {0..a·b} ≔
   for r ∈ {1..a − 1}, c ∈ {1..b − 1} with (r + c) % 2 = 0 { x[r, c] ← |+⟩ } ;
@@ -266,6 +355,7 @@ SurfaceRound, SurfaceRectangleRound = _ROUNDS["SurfaceRound"], _ROUNDS["SurfaceR
 SurfaceRoundH, SurfaceRoundCZ = _ROUNDS["SurfaceRoundH"], _ROUNDS["SurfaceRoundCZ"]
 SurfaceRectangleRoundCZ = _ROUNDS["SurfaceRectangleRoundCZ"]
 StabilityPatchRound = _ROUNDS["StabilityPatchRound"]
+ColorRound = _ROUNDS["ColorRound"]
 ToricRound, ToricRectangleRound = _ROUNDS["ToricRound"], _ROUNDS["ToricRectangleRound"]
 PlanarRound, PlanarRectangleRound = _ROUNDS["PlanarRound"], _ROUNDS["PlanarRectangleRound"]
 
@@ -494,6 +584,7 @@ CHECKS = {
     "Toric": ("d²", "d²"),
     "ToricRectangle": ("a·b", "a·b"),
     "Planar": ("d·(d − 1)", "d·(d − 1)"),
+    "Color": ("3·(d² − 1)/8", "3·(d² − 1)/8"),
     "PlanarRectangle": ("(a − 1)·b", "a·(b − 1)"),
 }
 """The number of X checks and of Z checks of these codes, for every size. The X checks come first. A surface code with an even
@@ -511,7 +602,7 @@ def memory_program(
     tick: bool = True,
     even: bool = False,
     detectors: str = "XZ",
-    apart: bool = False,
+    apart: str = "",
 ) -> Program:
     """A whole memory experiment as one program: all qubits are prepared, n rounds follow, and all qubits are measured.
 
@@ -540,8 +631,8 @@ def memory_program(
         even: Whether the program is for even d, if the round is one of the rotated surface code. One program cannot be for
             both, because this code has d²/2 X checks for even d and (d² − 1)/2 for odd d.
         detectors: Which checks have lines, and so detectors: "XZ", or only those of the basis. The other checks are measured, too.
-        apart: Whether the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own,
-            and not together with them.
+        apart: "start" if the qubits of the code are prepared in a time step before the ancillas, and not together with them. "end" if they
+            are measured in a step after the ancillas. "start end" for both.
 
     Raises:
         ValueError: If the round takes or gives more than this, if a check has X and Z, or if the size is open and nothing says
@@ -573,7 +664,11 @@ def memory_program(
         raise ValueError(f"{listed(sorted(both))} is a name of the memory, and not of a size")
     block = blocks[0].type
     code: Code = round.library[block.name]
-    n, k = (str(e) for e in (code.claimed.size.n, code.claimed.size.k))
+    if sizes:
+        n, k = str(code.claimed.size.n), str(code.claimed.size.k)
+    else:  # a code for one size, such as Surface(4)
+        code = code(*(whole(e, {}) for e in block.arguments))
+        n, k = str(code.sheet.n), str(code.sheet.k)
     last = str(checks[0].over[0].last)
     runs = _runs(code, basis, last, bool(sizes), even)
 
@@ -609,7 +704,10 @@ def memory_program(
         f"for i ∈ {{{r.begin}..{r.end}}} {{ e[i] ← s[n − 1, i{r.shift}] ⊕ {block}.S[i{r.shift}](m) }} ;"
         for r in runs
     ]
-    between, alone = "tick ; " if tick else "", "tick ;\n  " if apart else ""
+    if {*apart.split()} - {"start", "end"}:
+        raise ValueError(f"apart={apart!r}: it is 'start', 'end' or 'start end'")
+    between = "tick ; " if tick else ""
+    alone = ["tick ;\n  " if side in apart.split() else "" for side in ("start", "end")]
     start = "Zero" if basis == "Z" else "Plus"
     text = f"""
 {open_}
@@ -622,9 +720,9 @@ def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, 
   ⊨ {("," + chr(10) + "    ").join(lines)} ≔
   q ← {start}{f"({', '.join(sizes)})" if sizes else ""} ;
   {each.format(f"{flip}{a}(q)^x{a}")} ;
-  {alone}q, s[0] ← Round({given}q) ;
+  {alone[0]}q, s[0] ← Round({given}q) ;
   for r ∈ {{1..n − 1}} {{ {between}q, s[r] ← Round({given}q) }} ;
-  {alone}m ← ⟨M({basis}(q[j])) | j ∈ {{0..{_less(n)}}}⟩ ;
+  {alone[1]}m ← ⟨M({basis}(q[j])) | j ∈ {{0..{_less(n)}}}⟩ ;
   {(chr(10) + "  ").join(ends)}
   {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
   return L, s, e
@@ -700,6 +798,7 @@ def _with_signs(results: tuple[Typed, ...], block: Type, signs: str) -> tuple[Ty
 
 
 __all__ = [
+    "ColorRound",
     "PlanarRectangleRound",
     "PlanarRound",
     "StabilityPatchRound",

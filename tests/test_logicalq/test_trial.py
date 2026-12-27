@@ -9,7 +9,7 @@ import stim
 
 from scalerqec import SI1000NoiseModel, codes
 from scalerqec.language.source import LanguageError
-from scalerqec.logicalq import Unproved, noise, program
+from scalerqec.logicalq import Unproved, code, noise, program
 from scalerqec.logicalq.library import LIBRARY
 from scalerqec.logicalq.rounds import (
     CHECKS,
@@ -22,6 +22,7 @@ from scalerqec.logicalq.rounds import (
     SurfaceRoundH,
     ToricRound,
     bicycle_round,
+    checks_round,
     memory_program,
 )
 
@@ -491,7 +492,9 @@ def test_the_time_of_a_detector(detectors, basis, rounds):
         bicycle_round("[[72,12,6]]", gates="CZ"),
     ):
         sizes = (3,) if round_ is SurfaceRound else ()
-        whole = memory_program(round_, basis, detectors=detectors, apart=rounds == 2)
+        whole = memory_program(
+            round_, basis, detectors=detectors, apart="start end" * (rounds == 2)
+        )
         half = 4 if sizes else 36
         found = times(whole(*sizes, rounds).trial(unproved=True).circuit())
         every = half * len(detectors)
@@ -511,7 +514,7 @@ def test_qubits_that_are_prepared_and_measured_apart():
     )
     one, two = (
         memory_program(SurfaceRound, apart=apart)(3, 2).trial(unproved=True)
-        for apart in (False, True)
+        for apart in ("", "start end")
     )
     ticks = [t.circuit().num_ticks for t in (one, two)]
     assert ticks[1] == ticks[0] + 2
@@ -523,7 +526,8 @@ def test_qubits_that_are_prepared_and_measured_apart():
 @pytest.mark.parametrize("name", CHECKS)
 def test_the_number_of_checks_of_each_kind(name):
     python = str.maketrans({"·": "*", "−": "-", "²": "**2"})
-    for size in product(range(2, 7), repeat=len(LIBRARY[name].missing)):
+    some = (3, 5, 7) if name == "Color" else range(2, 7)
+    for size in product(some, repeat=len(LIBRARY[name].missing)):
         code = LIBRARY[name](*size)
         of_x = [bool(w.x) for w in code.sheet.checks]
         assert of_x == sorted(of_x, reverse=True)
@@ -533,6 +537,20 @@ def test_the_number_of_checks_of_each_kind(name):
             if name in EVEN:
                 assert found == [eval(e.translate(python), dict(code.numbers)) for e in EVEN[name]]
         assert found == [sum(of_x), len(of_x) - sum(of_x)]
+
+
+def test_a_memory_of_a_code_without_a_free_size():
+    """The numbers of the code are in the type of the block, as in `One(3, 2)`."""
+    one = code("""
+        code One (a b : ℕ) ⊨ ⟦a·b, 1⟧, CSS ≔
+          ⟨(∏ j ∈ {0..b − 1}, X[b·i + j]·X[b·i + b + j]) | i ∈ {0..a − 2},
+           Z[b·i + j]·Z[b·i + j + 1] | i ∈ {0..a − 1}, j ∈ {0..b − 2}⟩""")
+    given = checks_round(one(3, 2), None)
+    for basis, checks in ("X", 2), ("Z", 3):
+        memory = memory_program(given, basis)(4)
+        found = memory.trial(unproved=True).circuit().num_detectors
+        assert found == checks + 3 * 5 + checks and not memory.proof._open
+    assert "q : One(3, 2)" in given.text
 
 
 def test_what_has_no_memory_program():
