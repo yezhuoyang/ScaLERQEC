@@ -191,11 +191,13 @@ def test_a_loaded_comparison_answers_questions(results, tmp_path):
     assert second.ratio("two", "three") == pytest.approx(first.ratio("two", "three"), rel=1e-3)
 
 
-def test_a_loaded_comparison_rounds_in_the_same_way(results, monkeypatch, tmp_path):
+def test_a_loaded_comparison_rounds_in_the_same_way(monkeypatch, tmp_path):
     """With 4 digits, 0.33497 is 0.335 in the file, and with 2 digits 0.33 became 0.34 after it."""
     monkeypatch.setattr("scalerqec.comparison.STRENGTHS", np.array([10 ** (-19 / 40), 10.0]))
     monkeypatch.setattr(Comparison, "_clearly", lambda *_: True)
-    first = replace(results[Comparison])
+    # so far above the crossing that "two" is the best on a slow machine, too
+    noisy = {"two": memory(2, 0.02), "three": memory(3, 0.02)}
+    first = compare(noisy, per={"two": 2}, seconds=2)
     second = Comparison.load(first.save(tmp_path / "a.json"))
     assert [*map(str, second.changes)] == [*map(str, first.changes)]
     assert "0.34 times" in "".join(map(str, first.changes))

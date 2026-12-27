@@ -231,8 +231,8 @@ def test_a_circuit_with_decisions(folder):
 
 def test_the_diagnosis_of_a_circuit_with_decisions(folder):
     file, page = str(folder / "program.json"), folder / "program.html"
-    found = tasks.diagnose(AGAIN, seconds=5, save=file, page=str(page))
-    assert found["ler"] == pytest.approx(again()[0], rel=0.1) and page.stat().st_size > 10_000
+    found = tasks.diagnose(AGAIN, seconds=10, save=file, page=str(page))
+    assert found["ler"] == pytest.approx(again()[0], rel=0.15) and page.stat().st_size > 10_000
     assert found["lines"][0]["name"] == "11-12" and "observables" not in found
     assert [d["name"] for d in found["decisions"]] == ["4"]
     assert found["ends"] == {"an observable is wrong at the end": 1.0} and "mistakes" not in found

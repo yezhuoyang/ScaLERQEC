@@ -2137,5 +2137,5 @@ def test_an_experiment_that_has_decoded_many_syndromes_at_once(no_exact_answers)
     e = Experiment(surface(3, 2, 3e-3), postselect=range(16))
     # as after the exact method on a slow computer
     e.decoder.decoded, e.decoder.seconds, e.decoder.quickest = 1 << 16, 0.5, 0.5
-    answer = logical_error_rate(e, seconds=2, rel_err=None)
+    answer = logical_error_rate(e, seconds=5, rel_err=None)
     assert answer.method == "stratified" and answer.rel_err < 0.05

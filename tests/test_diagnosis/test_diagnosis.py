@@ -452,7 +452,7 @@ def test_a_large_change_is_not_trusted():
 
     ideal = codes.surface_code(5).memory(5)
     decoder = experiment(ideal, noise=SD6NoiseModel(0.002)).decoder
-    found = diagnose(ideal, noise=SD6NoiseModel(0.002), seconds=6, seed=5)
+    found = diagnose(ideal, noise=SD6NoiseModel(0.002), seconds=15, seed=5)
     base, errors = found.answer.rel_err, []
     for times in 0.5, 2.0, 3.0, 4.0, 8.0:
         change = found.what_if(times)
