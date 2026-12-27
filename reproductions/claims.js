@@ -56,7 +56,7 @@ VIEWS.claims = (DATA, root) => {
       h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: "Published numbers that are CONFIRMED" }), h("div", { class: "big", text: `${count("CONFIRMED")} of ${rows.length}` }), h("div", { class: "soft", text: `${span}, ScaLERQEC ${DATA.version}` })),
         h("div", { class: "tiles" }, tile([icon("REFUTED"), "REFUTED"], String(count("REFUTED")), names.length ? names.join("; ") + (refuted.length > 2 ? ", and more" : "") : "no number differs by more than both errors explain"),
           tile([icon("OPEN"), "OPEN"], String(count("OPEN")), count("OPEN") ? "more shots are needed, or a smaller error in the paper" : "every number has its word"),
-          DATA.choices.some((c) => c.looked) ? tile([icon("CONFIRMED"), "CONFIRMED *"], String(marked), "would be REFUTED if we had chosen another way") : null)),
+          DATA.choices.some((c) => c.looked) ? tile([icon("CONFIRMED"), "CONFIRMED *"], String(marked), `would be REFUTED if we had chosen another way${DATA.choices.some((c) => c.looked && !c.measured) ? "; not every other way is measured yet" : ""}`) : null)),
       DATA.limits.length ? h("ul", { class: "card findings" }, DATA.limits.map((text) => h("li", { text }))) : null];
   }
 

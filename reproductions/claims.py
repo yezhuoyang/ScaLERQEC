@@ -282,9 +282,9 @@ class Paper(Shown):
             yield f"{text} {', '.join(some)}." if some else text
         if any(row.word.endswith(MARK) for row in self.rows):
             yield "* With another choice it would be REFUTED."
-        if missing := [c for c in looked if not c.tests]:
+        if missing := [c for c in looked if not self._measured(c)]:
             yield (
-                f"For {len(missing)} of these choices nobody has measured which words the other way would change."
+                f"For {len(missing)} of these choices, the other way is not measured yet, or not for all numbers."
             )
         far = [row for row in self.rows if row.claim.error and _relative(row.claim) > LARGE]
         if far:
@@ -338,6 +338,10 @@ class Paper(Shown):
             if some:
                 text += f" {what} is {min(some):.3g} to {max(some):.3g} times that of our way."
         return text
+
+    def _measured(self, choice: Choice) -> bool:
+        """Whether all numbers are known for the other way, too."""
+        return bool(choice.tests) and all(None not in x.found for _, x in self._others(choice))
 
     def _others(self, choice: Choice) -> Iterator[tuple[Row, Other]]:
         for row in self.rows:
@@ -427,7 +431,12 @@ class Paper(Shown):
                 for row in self.rows
             ],
             "choices": [
-                {"text": self.instead(c), "looked": c.looked, "about": [*c.about]}
+                {
+                    "text": self.instead(c),
+                    "looked": c.looked,
+                    "about": [*c.about],
+                    "measured": self._measured(c),
+                }
                 for c in self.choices
             ],
         }
