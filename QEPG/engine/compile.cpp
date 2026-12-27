@@ -294,7 +294,8 @@ struct Channel {
 // Turns the noise of a circuit into the columns of its fault table, from the last atom to the first.
 class Compiler {
   public:
-    Compiler(const CircuitCounts& n, bool merge) : merge_(merge), slots_(1 << 10) {
+    Compiler(const CircuitCounts& n, Columns columns)
+        : merge_(columns == Columns::kMerged), shares_(columns == Columns::kShares), slots_(1 << 10) {
         table_.detectors = static_cast<uint32_t>(n.detectors);
         table_.observables = static_cast<uint32_t>(n.observables);
     }
@@ -364,11 +365,13 @@ class Compiler {
         int64_t atom, record;
         uint32_t outcome;
     };
+    using Parts = std::vector<std::pair<Origin, double>>;
     // One of the exclusive outcomes of a channel, other than "nothing".
     struct Fault {
         BitSet flips;
         double p;
         Origin origin;
+        Parts parts{};  // the outcomes that it stands for, with their p; only for kShares
     };
     struct Slot {
         uint64_t hash = 0;
@@ -472,10 +475,15 @@ class Compiler {
 
     // At most one of the faults happens. With probability `nothing` none does.
     void add_exclusive(std::vector<Fault>& faults, double nothing) {
-        if (merge_) {  // faults that flip the same bits are one fault
+        if (shares_)
+            for (Fault& f : faults) f.parts = {{f.origin, f.p}};
+        if (merge_ || shares_) {  // faults that flip the same bits are one fault
             std::sort(faults.begin(), faults.end(), [](const Fault& a, const Fault& b) { return a.flips < b.flips; });
             for (size_t i = faults.size(); i-- > 1;)
-                if (faults[i].flips == faults[i - 1].flips) faults[i - 1].p += std::exchange(faults[i].p, 0);
+                if (faults[i].flips == faults[i - 1].flips) {
+                    faults[i - 1].p += std::exchange(faults[i].p, 0);
+                    join(faults[i - 1].parts, faults[i].parts);
+                }
         }
         const auto drop_invisible = [&] {
             for (Fault& f : faults)
@@ -493,15 +501,26 @@ class Compiler {
             top->flips = always;
             std::swap(top->p, nothing);
             top->origin.outcome = 0;
+            if (shares_) top->parts = {{top->origin, top->p}};
             drop_invisible();
         }
-        if (faults.empty() || (merge_ && add_product(faults, nothing))) return;
+        if (faults.empty() || ((merge_ || shares_) && add_product(faults, nothing))) return;
         double some = 0;
         for (const Fault& f : faults) some += f.p;
         if (faults.size() == 1 && 2 * some < 1)  // not "some < nothing": rounding can make that true for some = 1/2
-            return add_column(faults[0].flips, 0, -std::log1p(-2 * some) / 2, 0, faults[0].origin);
+            return add_fault(faults[0], -std::log1p(-2 * some) / 2, 0);
         table_.groups++;
-        for (const Fault& f : faults) add_column(f.flips, 0, -std::log1p(-some) / some * f.p, table_.groups, f.origin);
+        for (const Fault& f : faults) add_fault(f, -std::log1p(-some) / some * f.p, table_.groups);
+    }
+
+    static void join(Parts& parts, const Parts& more) { parts.insert(parts.end(), more.begin(), more.end()); }
+
+    // The column of a fault, or one for each of its parts.
+    void add_fault(const Fault& f, double rate, uint32_t group) {
+        if (!shares_) return add_column(f.flips, group ? 0 : hash(f.flips), rate, group, f.origin);
+        double all = 0;
+        for (const auto& [origin, p] : f.parts) all += p;
+        for (const auto& [origin, p] : f.parts) add_column(f.flips, 0, rate * (p / all), group, origin);
     }
 
     // If the outcomes, with "nothing", are a whole space over GF(2), the channel may be a sum of independent flips: coins, for
@@ -513,6 +532,7 @@ class Compiler {
         const Origin origin = faults[0].origin;  // there is at least one fault
         std::vector<BitSet> basis;
         std::vector<double> p(size);  // p[b] belongs to the sum of the basis elements in b
+        std::vector<Parts> parts(size);
         p[0] = nothing;
         for (const Fault& f : faults) {
             BitSet rest = f.flips;
@@ -522,6 +542,7 @@ class Compiler {
             if (!rest.empty()) b |= size_t{1} << basis.size(), basis.push_back(std::move(rest));
             if (b >= size) return false;
             p[b] = f.p;
+            parts[b] = f.parts;
         }
         const auto combination = [&](size_t b) {
             BitSet sum;
@@ -540,9 +561,15 @@ class Compiler {
             // Of each pair b, b ^ v keep the one without the last basis element of v.
             const size_t last = std::bit_width(v) - 1;
             std::vector<double> half;
-            for (size_t b = 0; b < p.size(); b++)
-                if (!(b >> last & 1)) half.push_back(p[b] + p[b ^ v]);
+            std::vector<Parts> rest;
+            for (size_t b = 0; b < p.size(); b++) {
+                if (b >> last & 1) continue;
+                half.push_back(p[b] + p[b ^ v]);
+                join(parts[b], parts[b ^ v]);
+                rest.push_back(std::move(parts[b]));
+            }
             p = half;
+            parts = std::move(rest);
             basis.erase(basis.begin() + last);
             v = 1;
         }
@@ -551,8 +578,8 @@ class Compiler {
         faults.clear();
         nothing = p[0];
         for (size_t b = 1; b < p.size(); b++) {
-            faults.push_back({combination(b), p[b], origin});
-            if (product) add_column(faults.back().flips, hash(faults.back().flips), rate[b], 0, origin);
+            faults.push_back({combination(b), p[b], origin, std::move(parts[b])});
+            if (product) add_fault(faults.back(), rate[b], 0);
         }
         return product;
     }
@@ -584,7 +611,7 @@ class Compiler {
     static constexpr size_t kMaxColumns = size_t{1} << 26;  // several GB
     static constexpr double kSame = 1e-14;  // probabilities that differ by less, relatively, are equal but for rounding
 
-    const bool merge_;
+    const bool merge_, shares_;
     FaultTable table_;
     std::set<BitSet> coins_;
     std::vector<Fault> chain_;        // the current E / ELSE_CORRELATED_ERROR chain, last branch first
@@ -608,9 +635,9 @@ void refuse_leakage(const std::vector<Instruction>& circuit) {
     }
 }
 
-FaultTable compile(const std::vector<Instruction>& circuit, bool merge, Sites* sites) {
+FaultTable compile(const std::vector<Instruction>& circuit, Columns columns, Sites* sites) {
     refuse_leakage(circuit);
-    Compiler compiler(count(circuit), merge);
+    Compiler compiler(count(circuit), columns);
     const Sensitivities start = walk_backwards(circuit, compiler);
     return compiler.finish(start, sites);
 }

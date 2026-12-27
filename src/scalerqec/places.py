@@ -115,7 +115,7 @@ class Places:
 
     def __init__(self, e: Experiment):
         circuit = stim.Circuit(e.text).flattened()
-        whole, sites = _engine.compile_sites(str(circuit))
+        whole, sites = _engine.compile_sites(str(circuit), shares=True)
         self.columns = len(e.rates)
         of = _match(whole, e)
         chosen = np.flatnonzero(of >= 0)
@@ -569,8 +569,8 @@ class Places:
 
 
 def _match(whole: _engine.FaultTable, e: Experiment) -> np.ndarray:
-    """The column in the table of the experiment for every column of the unmerged one, or -1 if
-    nobody sees this fault.
+    """The column in the table of the experiment for every share of one, or -1 if nobody sees this
+    fault.
     """
     keep = np.append(e.sees, np.ones(e.model.num_observables, bool))
     known = {key: c for c, key in enumerate(_keys(e.table, keep))}

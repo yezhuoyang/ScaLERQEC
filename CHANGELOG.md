@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.1
+## Next version
 
 ### New
 
@@ -20,6 +20,13 @@
 
 - On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
 - The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
+- `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total
+  probability above 1/2, if some of their outcomes do the same, or together are independent errors. They share the rate of their column now.
+
+## 1.4.1
+
+### Repaired
+
 - Notebook agent on macOS and Linux: if you stopped it in the moment in which a short wait ran out, the cell could stay busy until the kernel was started again. `queue.SimpleQueue` of Python waits for ever
   then, and is not used here any more.
 - `pip install "scalerqec[ldpc]"` takes version 2 of the package ldpc. Version 3 came out on 2026-12-27, and stimbposd cannot be imported with it: `decoding.bposd`, which is only there for comparisons,
