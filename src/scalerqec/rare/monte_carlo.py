@@ -13,7 +13,7 @@ from scipy.special import betaincinv
 from .. import _engine
 from ..decoding import FULL
 from .estimate import NOTHING_SEEN, Estimate, binomial_interval, sensible
-from .experiment import KEPT, Experiment
+from .experiment import KEPT, Experiment, tells_doubts
 
 
 def _batch(experiment: Experiment, shots: int, seed: int, first: int) -> tuple[int, int, int, int]:
@@ -55,6 +55,7 @@ def _fitting(experiment: Experiment, left: float, goal: float) -> tuple[float, b
     return (size if decoded >= 16 else min(size, limit)), size <= limit
 
 
+@tells_doubts
 def monte_carlo(
     experiment: Experiment,
     *,

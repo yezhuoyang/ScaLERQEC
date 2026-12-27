@@ -40,7 +40,7 @@ from scipy.special import betainc, betaincc
 
 from .classes import by_classes, far_rarer, needed
 from .estimate import Estimate, Spectrum, Stratum, gamma_interval, poisson_top, poisson_weights
-from .experiment import Experiment
+from .experiment import Experiment, tells_doubts
 from .strata import (
     NEGLIGIBLE,
     Run,
@@ -80,6 +80,7 @@ SURVIVE = 0.2
 BETWEEN = 1e-4
 
 
+@tells_doubts
 @by_classes
 def ladder(
     experiment: Experiment,

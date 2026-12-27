@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from numbers import Real
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 # scipy.stats would take a second to load
 from scipy.special import betaincinv, gammaincinv, gammaln, ndtr, ndtri, pdtrc, stdtrit
+
+if TYPE_CHECKING:
+    from ..decoding import Decoder
 
 Z95 = float(ndtri(0.975))
 # of the logical error rate: so much of what was not measured can be in the upper limit alone. If it
@@ -318,6 +321,58 @@ class Spectrum:
 
 class AtScale(str):
     """A warning that holds at certain noise scales only."""
+
+
+class Doubt(str):
+    """A warning about single shots: the decoder had no answer, or one that breaks a promise."""
+
+
+def no_answer(decoder: str, which: str) -> Doubt:
+    """So nobody takes a decoder that was stopped for one that decides wrongly."""
+    return Doubt(
+        f"{decoder} had no answer for {which}, and these count as wrong: a limit in its text, "
+        "such as `max`, may be too small"
+    )
+
+
+def doubts(
+    decoder: Decoder, counts: Mapping[str, int], which: str, share: str = ""
+) -> tuple[Doubt, ...]:
+    """The warnings about some shots or syndromes.
+
+    Args:
+        decoder: The decoder.
+        counts: How many of them have each mark, see `scalerqec.decoding.MARKS`.
+        which: Such as "of the 1,000 shots that it had to decode".
+        share: How probable those without an answer are together, if this is known, such as
+            "probability 0.1".
+    """
+    said = []
+    if n := counts["silent"]:
+        together = f" (together with {share})" if share else ""
+        said.append(no_answer(decoder.name, f"{n:,} {which}{together}"))
+    if n := counts["nothing"]:
+        said.append(
+            Doubt(
+                f"{decoder.name} had no answer for {n:,} of the {counts['asked']:,} questions in the middle "
+                "of the program, which went on as if nothing had flipped"
+            )
+        )
+    if n := counts["broken"]:
+        said.append(
+            Doubt(
+                f"{decoder.name} BROKE A PROMISE ({decoder.promised}) for {n:,} {which}. They count as "
+                "what they are, right or wrong"
+            )
+        )
+    if n := counts["unchecked"]:
+        said.append(
+            Doubt(
+                f"nobody knows whether {decoder.name} kept its promises ({decoder.promised}) for {n:,} "
+                f"{which}: the search took too long"
+            )
+        )
+    return tuple(said)
 
 
 def plain(x: Any) -> Any:

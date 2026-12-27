@@ -14,10 +14,11 @@ import numpy as np
 
 from .classes import by_classes
 from .estimate import Estimate, Stratum, poisson_top, poisson_weights
-from .experiment import Experiment
+from .experiment import Experiment, tells_doubts
 from .strata import Run, TooLittleTime, allocate, imprecise, longest, not_too_many, sampled_strata
 
 
+@tells_doubts
 @by_classes
 def stratified(
     experiment: Experiment,
