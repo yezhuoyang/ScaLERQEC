@@ -212,9 +212,28 @@ def rows(model: NoiseDef) -> list[Row]:
     return every
 
 
-def table(model: NoiseDef) -> list[tuple[str, str]]:
-    """What people read: each kind of place, and the probability that something happens there."""
-    return [*dict.fromkeys((row.name, str(row.some)) for row in rows(model))]
+def table(
+    model: NoiseDef, short: Iterable[tuple[Expression, Expression]] = ()
+) -> list[tuple[str, str]]:
+    """What people read: each kind of place, and the probability that something happens there.
+
+    Args:
+        model: The model.
+        short: Numbers with a short form, and this form. It is shown first.
+    """
+    forms = {str(long): str(form) for long, form in short}
+    found: dict[tuple[str, str], list[str]] = {}
+    for name, p in dict.fromkeys((row.name, str(row.some)) for row in rows(model)):
+        found.setdefault(("" if _simple(name) else name, p), []).append(name)
+    return [
+        (", ".join(titles), f"{forms[p]}   (= {p})" if p in forms else p)
+        for (_, p), titles in found.items()
+    ]
+
+
+def _simple(title: str) -> bool:
+    """Whether a title is only a list of names, such as ``RX`` or ``gate₁, idle``. Such rows are one if their numbers are equal."""
+    return not any(word in title for word in ("(", " if ", " on ", " and ", " during "))
 
 
 def _title(row: Row) -> str:

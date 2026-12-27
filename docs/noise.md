@@ -62,6 +62,8 @@ print(si1000.proof)
 
 Lean prints this table itself, and compares it with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability. The words beside the promises only explain; they are no part of the proof.
 
+Rows with the same number are one if they only have names. If a number is longer than necessary, the table can show both: `p   (= z/3 + z/3 + z/3 + 12·(o/12))`. Python has the idea, and Lean proves that both are equal for all values in the range. Without this proof, you see the long number only.
+
 A wrong promise is refused, if possible with a circuit that shows it. Lean checks the example, too:
 
 ```python
@@ -187,7 +189,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the table of a model: every place is in a row, and the probability of the row is right;
 - that a promise is wrong, if the status shows an example that Lean has checked;
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
-- a wrong promise has a small example: at most three lines and one resting qubit are enough (`Model.small`). So no promise is true for small circuits and wrong for large ones.
+- a wrong promise has a small example: three lines and one resting qubit are enough (`Model.small`). So none of these promises is true for small circuits and wrong for large ones. Only `total` is about the size of a circuit, and it is never proved.
 
 There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. No function puts them together with the proof of `on` for your circuit yet.
 

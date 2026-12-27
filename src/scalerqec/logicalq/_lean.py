@@ -29,6 +29,7 @@ RULES = Library(
             "NoiseRules",
             "NoiseCases",
             "NoiseTable",
+            "NoiseShort",
             "NoiseWrong",
             "NoiseProof",
         ),

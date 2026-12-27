@@ -1,5 +1,5 @@
 import LogicalQ.NoiseStim
-import LogicalQ.NoiseTable
+import LogicalQ.NoiseShort
 import LogicalQ.NoiseWrong
 /-!
 # The text of a noise model, of its table, and of a circuit with noise
@@ -135,26 +135,23 @@ def Model.text (M : Model) : List String :=
 
 /-! ## The table -/
 
-/-- `Row.chance` as a rate, for `size` qubits, or for `w`: with one channel `p`, and else `1 − (1 − p)²·(1 − q)`. -/
-def Row.some (r : Row) : Rate :=
-  let one := !r.more && r.size = 1
-  match r.hits with
-  | [] => .num 0 0
-  | h :: hs =>
-    let rest := fun h : Hit =>
-      let a := Rate.sub (.num 1 0) h.some
-      if one || !h.each then a else .pow a (if r.more then .name "w" else .num r.size 0)
-    if hs = [] && (one || !h.each) then h.some else .sub (.num 1 0) (hs.foldl (fun a h => .mul a (rest h)) (rest h))
-
 def Row.title (r : Row) : String :=
   " and ".intercalate (r.rules.map (·.1.left)) ++ match r.half with | .whole => "" | .measure => " (measurement)" | .reset => " (reset)"
 
-/-- The number of qubits is there if it matters.  Places without a rule are not there: nothing happens. -/
-def tableText (table : List Row) : List (String × String) :=
-  let rows := (table.filter (·.rules ≠ [])).map fun r => (r, r.title, r.some.text)
-  (rows.map fun (r, title, p) =>
+/-- Is a title only a list of names, such as `RX` or `gate₁, idle`? -/
+def simple (title : String) : Bool := ["(", " if ", " on ", " and ", " during "].all fun w => (title.splitOn w).length = 1
+
+/-- The number of qubits is there if it matters.  Places without a rule are not there: nothing happens.  Rows with the same number are one
+if their titles are only names.  If a number has a short form, this comes first (`Model.ShortRight` says that it is right). -/
+def tableText (table : List Row) (short : List (Rate × Rate) := []) : List (String × String) :=
+  let rows := (table.filter (·.rules ≠ [])).map fun r => (r, r.title, r.some)
+  let named := (rows.map fun (r, title, p) =>
     if rows.all fun x => x.2.1 ≠ title || x.2.2 = p then (title, p)
     else (title ++ if r.more then " on w qubits" else if r.size = 1 then " on 1 qubit" else s!" on {r.size} qubits", p)).eraseDups
+  let alike := fun x : String × Rate => if simple x.1 then named.filter fun y => simple y.1 && y.2 = x.2 else [x]
+  (named.map fun x => ((alike x).map (·.1), x.2)).eraseDups.map fun (titles, p) => (", ".intercalate titles, match short.lookup p with
+    | some s => s!"{s.text}   (= {p.text})"
+    | none => p.text)
 
 /-! ## An example against a promise -/
 
@@ -232,10 +229,13 @@ open Rate
     ⟨.op [.only .MRX], [], none, [⟨.flip (name "p"), .before, ""⟩, ⟨.depolarize (name "q"), .after, ""⟩]⟩,
     ⟨.op [.all .measure, .all .joint], [], none, [⟨.depolarize (name "p"), .after, ""⟩, ⟨.wrong (name "q"), .there, ""⟩]⟩,
     ⟨.idle [], [], none, [⟨.choice [([(.X, "")], name "p"), ([(.Y, "")], name "q")] (some (num 1 1)), .there, ""⟩]⟩,
-    ⟨.wait, [], none, [⟨.depolarize (name "q"), .there, ""⟩]⟩]⟩) =
-  [("gate₂", "p"), ("MRX (measurement)", "p"), ("MRX (reset)", "q"), ("measure, joint on 1 qubit", "1 − (1 − p)·(1 − q)"),
+    ⟨.wait, [], none, [⟨.depolarize (name "q"), .there, ""⟩]⟩]⟩) [(name "q", mul (num 2 0) (div (name "q") (num 2 0)))] =
+  [("gate₂", "p"), ("MRX (measurement)", "p"), ("MRX (reset)", "2·(q/2)   (= q)"), ("measure, joint on 1 qubit", "1 − (1 − p)·(1 − q)"),
     ("measure, joint on 2 qubits", "1 − (1 − p)²·(1 − q)"), ("measure, joint on w qubits", "1 − (1 − p)^w·(1 − q)"),
-    ("idle", "p + q + 0.1"), ("idle and wait", "1 − (1 − (p + q + 0.1))·(1 − q)"), ("wait", "q")]
+    ("idle", "p + q + 0.1"), ("idle and wait", "1 − (1 − (p + q + 0.1))·(1 − q)"), ("wait", "2·(q/2)   (= q)")]
+#guard tableText (Model.table ⟨"A", [], [], [], [⟨.op [.only .RX], [], none, [⟨.flip (name "p"), .after, ""⟩]⟩, ⟨.op [.all .reset, .all .gate₁], [], none, []⟩,
+    ⟨.op [.all .measure], ["q"], none, []⟩, ⟨.idle [], [], none, [⟨.choice [([(.X, "")], name "p")] none, .there, ""⟩]⟩, ⟨.mark "round", [], none, []⟩]⟩) =
+  [("RX, idle", "p"), ("reset, gate₁, at round", "0"), ("measure(q)", "0")]
 #guard [Gate.H, .CX, .SQRT_XX_DAG, .MPP].map Gate.text = ["H", "CX", "SQRT_XX_DAG", "MPP"]
 #guard (Noisy.reads (some (name "q")) .MRX [[0], [1]] [(.E [.X, .Z] (name "p"), [[0, 1], [2, 3]]), (.PAULI_CHANNEL_1 [num 0 0, name "p", num 1 1], [[0]])]).text
   = ["MX(q) 0 1", "E(p) X0 Z1", "E(p) X2 Z3", "PAULI_CHANNEL_1(0, p, 0.1) 0", "RX 0 1"]
