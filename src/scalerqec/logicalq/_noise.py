@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import fields, replace
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import cached_property
@@ -13,10 +13,11 @@ from typing import Any, TypeVar
 import numpy as np
 import stim
 
-from ..language.checked import Numbered, Unproved, brief
+from ..language.checked import Numbered, Unproved
 from ..language.expressions import Binary, Expression, Name, Number, Type, Typed, Unary
+from ..language.reader import part as part_of
 from ..language.shown import Text, listed, with_comment
-from ..language.source import LanguageError, Node, Place, here
+from ..language.source import LanguageError, here, placed
 from ._noise_on import NoisyCircuit
 from ._noise_places import names, ranges, within
 from ._noise_proof import NoiseProof
@@ -38,25 +39,8 @@ T = TypeVar("T")
 
 
 def _read(text: str, part: Callable[[NoiseReader], T], what: str) -> T:
-    """A part of a model from a text in Python. Its place, and that of a mistake, is the line of Python."""
-    place = here()
-    try:
-        reader = NoiseReader(text)
-        found = part(reader)
-        reader.end(what)
-    except LanguageError as error:
-        raise LanguageError(f"{error.reason} (in '{text}')", place) from None
-    return _placed(found, place)
-
-
-def _placed(part: Any, place: Place) -> Any:
-    """The same part of a tree at another place."""
-    if isinstance(part, tuple):
-        return tuple(_placed(inner, place) for inner in part)
-    if not isinstance(part, Node):
-        return part
-    inside = {f.name: _placed(getattr(part, f.name), place) for f in fields(part)}
-    return replace(part, **{**inside, "place": place})
+    """A part of a model from a text in Python."""
+    return part_of(NoiseReader, text, part, what)
 
 
 class Rate:
@@ -250,7 +234,7 @@ class Noise(Numbered):
                 if isinstance(channel, Channel) and channel.kind in ("wrong", "uniform")
                 else side
             )
-            found.append(replace(_placed(channel, place), side=own))
+            found.append(replace(placed(channel, place), side=own))
         rules = list(self.definition.rules)
         for k, rule in enumerate(rules):
             if rule.where == to:
@@ -303,7 +287,7 @@ class Noise(Numbered):
 
     def let(self, name: str, value: Any) -> Rate:
         """An abbreviation, for the rules that come later."""
-        new = Let(name, _placed(_expression(value), here()), place=here())
+        new = Let(name, placed(_expression(value), here()), place=here())
         self._change(lets=(*self.definition.lets, new))
         return Rate(name)
 
@@ -402,11 +386,6 @@ class Noise(Numbered):
     def text(self) -> str:
         """The whole model, and in a comment whether it is proved. `noise` reads it again."""
         return with_comment(str(self.definition), self.proof.status.text)
-
-    @property
-    def brief(self) -> str:
-        """The specification, its status, and where the rest is. This is what people see if they type the name."""
-        return brief(self)
 
     # Use
 

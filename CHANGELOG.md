@@ -6,6 +6,7 @@
 
 - LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes have a specification, too: ⟦n, k, d⟧, the logical operators, and promises about the checks. All of them
   are proved; rotated surface codes, XZZX codes and the Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
+  The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
   [docs/language.md](docs/language.md)
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.

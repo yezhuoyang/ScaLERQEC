@@ -19,7 +19,7 @@ from scalerqec.logicalq._meaning import (
     commands,
     size,
 )
-from scalerqec.logicalq._proof import derive
+from scalerqec.logicalq._proof import derive, facts
 
 from .reference import Random
 
@@ -99,7 +99,7 @@ def test_every_course_against_matrices():
 
 def test_a_counterexample_is_found_exactly_if_there_is_one():
     rng = np.random.default_rng(4)
-    count = {"proved": 0, "wrong": 0, "only a derivation is missing": 0}
+    count = {True: 0, False: 0}
     for _ in range(300):
         text, _ = Random(rng).program(int(rng.integers(2, 7)))
         made = program(text).cases[0]
@@ -119,11 +119,11 @@ def test_a_counterexample_is_found_exactly_if_there_is_one():
             for t, k in true.items()
         ]
         assert isinstance(found, Counterexample) != all(good), text
-        proved = not derive(made, before, after).wrong
+        proved = not derive(made, before, after, lambda: facts(made)).wrong
         assert not (proved and isinstance(found, Counterexample))
-        kind = "proved" if proved else "wrong" if not all(good) else "only a derivation is missing"
-        count[kind] += 1
-    assert count["proved"] > 25 and count["wrong"] > 25
+        assert proved == all(good), text  # nothing that is true is refused
+        count[proved] += 1
+    assert min(count.values()) > 25
 
 
 TELEPORT = """

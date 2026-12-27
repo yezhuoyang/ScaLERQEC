@@ -56,8 +56,9 @@ the program is the list of its checks.
 chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
 every block that it returns, it is proved that the checks are 1 again.
 
-`Surface`, `XZZX` and `Iceberg` are families of codes that every program can use, as in ``a : Surface(5)``.
-Their parameters are proved for every size.
+`Surface`, `XZZX`, `Toric`, `Planar` and `Iceberg` are families of codes that every program can use, as in
+``a : Surface(5)``. `ToricRectangle` and `PlanarRectangle` have two numbers: rows and columns. The parameters of all
+of them are proved for every size. `product` makes a code of two matrices, and `bicycle` one of two polynomials.
 
 A noise model is a list of rules. The first rule that fits an operation counts.
 
@@ -85,7 +86,17 @@ from ._code_proof import CodeProof
 from ._compiled import Compiled
 from ._noise import Noise, Rate, depolarize, depolarize2, flip, pauli, uniform
 from ._program import Program, Proof, code, noise, program
-from .library import XZZX, Iceberg, Surface
+from .library import (
+    XZZX,
+    Iceberg,
+    Planar,
+    PlanarRectangle,
+    Surface,
+    Toric,
+    ToricRectangle,
+    bicycle,
+    product,
+)
 
 __all__ = [
     "XZZX",
@@ -95,11 +106,15 @@ __all__ = [
     "Iceberg",
     "Letters",
     "Noise",
+    "Planar",
+    "PlanarRectangle",
     "Program",
     "Proof",
     "Rate",
     "S",
     "Surface",
+    "Toric",
+    "ToricRectangle",
     "Unproved",
     "Value",
     "X",
@@ -108,12 +123,14 @@ __all__ = [
     "Ybar",
     "Z",
     "Zbar",
+    "bicycle",
     "code",
     "depolarize",
     "depolarize2",
     "flip",
     "noise",
     "pauli",
+    "product",
     "program",
     "uniform",
 ]

@@ -12,7 +12,7 @@ from bisect import bisect_right
 from collections.abc import Callable
 from typing import NamedTuple, TypeVar
 
-from .source import LanguageError, Place
+from .source import LanguageError, Place, here, placed
 
 ASCII = {
     "|->": "↦",
@@ -36,6 +36,7 @@ ASCII = {
     "Bit": "𝔹",
     "Nat": "ℕ",
     "Real": "ℝ",
+    "Int": "ℤ",
     "Xbar": "X̄",
     "Ybar": "Ȳ",
     "Zbar": "Z̄",
@@ -57,15 +58,17 @@ BARS = ("X̄", "Ȳ", "Z̄")
 TYPES = ("𝒬", "𝔹", "ℕ", "ℝ")
 WORDS = (
     *("def", "return", "if", "else", "for", "match", "abort", "skip", "code", "with"),
-    *("assume", "noise", "let"),
+    *("assume", "where", "noise", "let"),
 )
 """Words that cannot be names, in no language."""
 SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+LOWERED = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 DEEPEST = 100  # parentheses or blocks inside of each other
 
 T = TypeVar("T")
+Own = TypeVar("Own", bound="Reader")
 
 _COLORS = re.compile("\x1b\\[[0-9;]*m")
 _TOKEN = re.compile(
@@ -73,11 +76,11 @@ _TOKEN = re.compile(
     r"|(?P<ket>\|(?:[01+−-]⟩|[01+]>|minus>))"
     r"|(?P<bar>[XZ]\u0304|Ȳ)"
     r"|(?P<sign>\|->|->|:=|\|=|<-|<=|>=|=>|!=|\(\*\)|\.\."
-    r"|[↦→≔⊨←⇒⊗⊕×√∧∨¬∈∉∏𝒬𝔹ℕℝ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
+    r"|[↦→≔⊨←⇒⊗⊕×√∧∨¬∈∉∏𝒬𝔹ℕℝℤᵀ⟦⟧⟨⟩<>(){}\[\],;:|^·*/%+−=≠≤≥-])"
     r"|(?P<number>[0-9]+(?:\.[0-9]+)?)"
     r"|(?P<subscript>[₀-₉]+)"
     r"|(?P<superscript>[⁰¹²³⁴-⁹]+)"
-    r"|(?P<word>[^\W\d₀-₉⁰¹²³⁴-⁹](?:(?![₀-₉⁰¹²³⁴-⁹])\w)*'*)"
+    r"|(?P<word>[^\W\d₀-₉⁰¹²³⁴-⁹ᵀ](?:(?![₀-₉⁰¹²³⁴-⁹ᵀ])\w)*'*)"
 )
 
 
@@ -196,3 +199,15 @@ class Reader:
         found = inside()
         self.depth -= 1
         return found
+
+
+def part(of: type[Own], text: str, get: Callable[[Own], T], what: str) -> T:
+    """A part of a program that is given as a text in Python. Its place, and that of a mistake, is the line of Python."""
+    place = here()
+    try:
+        reader = of(text)
+        found = get(reader)
+        reader.end(what)
+    except LanguageError as error:
+        raise LanguageError(f"{error.reason} (in '{text}')", place) from None
+    return placed(found, place)

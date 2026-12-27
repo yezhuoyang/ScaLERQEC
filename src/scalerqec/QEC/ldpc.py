@@ -39,7 +39,7 @@ Matrix = NDArray[Any]
 Schedule = tuple[Matrix, Matrix]
 
 # Table 3 of arXiv:2308.07915. The distances of the last two codes are upper bounds.
-_BICYCLES = {
+BICYCLES = {
     "[[72,12,6]]": (6, 6, "x^3 + y + y^2", "y^3 + x + x^2"),
     "[[90,8,10]]": (15, 3, "x^9 + y + y^2", "1 + x^2 + x^7"),
     "[[108,8,10]]": (9, 6, "x^3 + y + y^2", "y^3 + x + x^2"),
@@ -686,9 +686,9 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
     which the terms are written.
     """
     if isinstance(l, str):
-        if (name := l.replace(" ", "")) not in _BICYCLES:
-            raise ValueError(f"{l!r} is unknown: the names are {', '.join(_BICYCLES)}")
-        return bicycle_code(*_BICYCLES[name])
+        if (name := l.replace(" ", "")) not in BICYCLES:
+            raise ValueError(f"{l!r} is unknown: the names are {', '.join(BICYCLES)}")
+        return bicycle_code(*BICYCLES[name])
     for size in l, m:
         if not isinstance(size, Integral) or isinstance(size, bool) or size < 1:
             raise ValueError(f"l and m must be positive integers, not {size!r}")

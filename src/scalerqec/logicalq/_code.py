@@ -19,11 +19,12 @@ from . import _algebra as algebra
 from ._algebra import FALSE, Group, Word
 from ._built import code_of
 from ._code_proof import CodeProof, Theorem
+from ._matrices import Rows, Table, tables
 from ._meaning import WIDTH, pauli, span, whole
 from ._statement import written
 from ._syntax import WIDE, Claims, CodeDef, Each, behind, operator
 
-LETTERS = 64
+LETTERS = 16
 """Operators on more qubits are printed as X[3]·Z[7]."""
 
 
@@ -81,10 +82,13 @@ class Sheet:
         """The numbers of the checks that are products of these."""
         return tuple(i for i in range(len(self.checks)) if i not in self.free)
 
-    def text(self, p: Word) -> str:
-        """An operator as people read it."""
+    def text(self, p: Word, letters: bool = False) -> str:
+        """An operator as people read it: ``XZZXI`` for a small code, and ``X[0]·Z[7]`` for a larger one.
+
+        `letters` asks for one letter for each qubit, whatever the size.
+        """
         minus = "−" if (p.a - (p.x & p.z).bit_count()) % 4 else ""
-        if self.n <= LETTERS:
+        if letters or self.n <= LETTERS:
             return minus + "".join(p.letter(q) for q in range(self.n))
         parts = [f"{p.letter(q)}[{q}]" for q in range(self.n) if p.qubits >> q & 1]
         return minus + ("·".join(parts) or "1")
@@ -196,16 +200,49 @@ class Code(Numbered):
         if n < 1 or not 0 <= k <= n:
             raise LanguageError(f"{self.name} has the size ⟦{n}, {k}⟧", size.place)
         names = {**self.numbers, WIDTH: n}
-        rows = {"S": None, "X": self.claimed.x, "Z": self.claimed.z}
-        if isinstance(self.definition, CodeDef):
-            rows["S"] = self.definition.checks
+        rows = {"S": self._operators, "X": self.claimed.x, "Z": self.claimed.z}
         given = {b: None if r is None else list(_operators(r, names)) for b, r in rows.items()}
+        for letter, matrix in self.matrices.items():
+            if matrix.cols != n:
+                raise LanguageError(
+                    f"n is {n}, and the matrix for {letter} has {many(matrix.cols, 'column')}",
+                    size.place,
+                )
+            made = [Word(0, r, 0) if letter == "X" else Word(0, 0, r) for r in matrix.rows]
+            given["S"] = (given["S"] or []) + [(p, None) for p in made]
         if not isinstance(self.definition, CodeDef):
             built = _built(self.definition(**self.numbers), names, self.name)
             if given["X"] is not None and built["X"] is not None:
                 raise TypeError(f"{self.name} has X̄ and Z̄ twice: in the text, and in the function")
             given = {b: row if row is not None else built[b] for b, row in given.items()}
         return replace(_sheet(n, k, given), name=str(self.type))
+
+    @cached_property
+    def tables(self) -> dict[str, Table]:
+        """The matrices of the text, by name, for the given numbers."""
+        where = self.definition.where if isinstance(self.definition, CodeDef) else ()
+        return tables(self.rows, where, self.number)
+
+    @property
+    def rows(self) -> tuple[Rows, ...]:
+        """``X: A`` and ``Z: B``, if the text has matrices."""
+        return self.definition.matrices if isinstance(self.definition, CodeDef) else ()
+
+    @property
+    def _operators(self) -> tuple[Each, ...] | None:
+        """The checks, if the text has operators."""
+        if not isinstance(self.definition, CodeDef) or self.rows:
+            return None
+        return tuple(c for c in self.definition.checks if isinstance(c, Each))
+
+    def number(self, e: Expression) -> int:
+        """The value of an expression, for the given numbers."""
+        return whole(e, self.numbers)
+
+    @property
+    def matrices(self) -> dict[str, Table]:
+        """The matrix whose rows are the X checks, and the one for Z, if the text has matrices."""
+        return {letter: self.tables[letter] for letter in "XZ" if letter in self.tables}
 
     @cached_property
     def claims(self) -> tuple[Claim, ...]:
@@ -262,7 +299,25 @@ class Code(Numbered):
             if isinstance(self.definition, CodeDef):
                 return Text(self.definition.body)
             return Text(textwrap.dedent(inspect.getsource(self.definition)))
+        if self.matrices:
+            assert isinstance(self.definition, CodeDef)
+            return Text(self.definition.body)
         return Text(family([self.sheet.text(p) for p in self.sheet.checks]))
+
+    @property
+    def letters(self) -> Text:
+        """The checks, X̄ and Z̄ with one letter for each qubit, also for a large code."""
+        if self.missing:
+            return self.program
+        c = self.sheet
+        rows = [(f"S[{i}]", p) for i, p in enumerate(c.checks)]
+        for bar, row in (("X̄", c.X), ("Z̄", c.Z)):
+            rows += [(f"{bar}{f'[{j}]' * (c.k > 1)}", p) for j, p in enumerate(row)]
+        wide = max(len(name.replace("\u0304", "")) for name, _ in rows)
+        gaps = [" " * (wide - len(name.replace("\u0304", ""))) for name, _ in rows]
+        return Text(
+            "\n".join(f"{n}{g} = {c.text(p, letters=True)}" for (n, p), g in zip(rows, gaps))
+        )
 
     @cached_property
     def proof(self) -> CodeProof:
@@ -276,17 +331,23 @@ class Code(Numbered):
         if self.theorem or not self.missing:
             head += f"\n{self.proof.status.text}"
         if self.missing:
+            why = f"{self.theorem.why}\n" if self.theorem else ""
             return Text(
-                f"{head}\n\nThis is a family. {self.title}(3) is one code, and its review says more.",
+                f"{head}\n\n{why}This is a family. {self.title}(3) is one code, and its review says more.",
                 prose=True,
             )
         c = self.sheet
         out = [head, "", "This says", *(f"• {t}" for t in _says(c, self.claims)), ""]
+        if self.rows:
+            rows = listed([f"every row of {r.of} is a product of {r.letter}" for r in self.rows])
+            out[3:3] = [f"• the checks are given by matrices: {rows}"]
         if c.chosen and not c.wrong:
             out.append("X̄ and Z̄ are not in the text, so they were chosen here:")
             for bar, row in (("X̄", c.X), ("Z̄", c.Z)):
                 out += [f"    {bar}{f'[{j}]' * (c.k > 1)} = {c.text(p)}" for j, p in enumerate(row)]
             out.append("")
+        if self.theorem and self.theorem.why:
+            out.append(f"One proof is for every size. {self.theorem.why}")
         if not c.wrong:
             out += self._open()
         return Text("\n".join(out).rstrip(), prose=True)
@@ -310,13 +371,17 @@ class Code(Numbered):
         if not isinstance(tree, CodeDef):
             if self.missing:
                 return with_comment(self.spec.text, "a Python function gives the checks")
-            tree = self._written()
+            try:
+                tree = self._written()
+            except LanguageError:
+                claims = behind(self.name, self.name, self.claimed.parts)
+                return with_comment(claims, self._status)
         if self.missing and not self.theorem:
             return with_comment(
                 str(tree), f"to be proved, it needs a value for {listed(self.missing)}"
             )
         numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items() if tree.parameters)
-        return with_comment(str(tree), numbers + self.proof.status.text)
+        return with_comment(str(tree), numbers + self._status)
 
     def _written(self) -> CodeDef:
         """The tree, if a Python function gives the operators: with the values of the parameters."""

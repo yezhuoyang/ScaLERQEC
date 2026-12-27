@@ -3,7 +3,7 @@
 file      : (code | program | noise)+
 
 // ---- codes: the specification, and the checks ----
-code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS family
+code      : "code" NAME given* _MEETS size ("," (x | z | promise))* _IS (family | rows) (_WHERE matrix_is ("," matrix_is)*)?
 size      : _ll expr "," expr ("," end? expr)? _rr                // ⟦n, k, d⟧; ⟦n, k, ≥ d⟧ says less, ⟦n, k⟧ nothing about d
 !end      : _AT_MOST | _AT_LEAST
 x         : X_BAR _EQUAL family                                    // X̄ = XXXXX. X̄ and Z̄ stand there once, or not at all
@@ -14,6 +14,22 @@ promise   : ASSUME? NAME                                           // CSS
 family    : single | _LEFT (each ("," each)*)? _RIGHT              // XZZXI or ⟨XZZXI, IXZZX⟩
 single    : expr
 each      : expr ("|" range ("," range)*)?                         // X[i]·X[i + 1] | i ∈ {0..3}: one operator for each i
+
+// ---- matrices of bits: one check for each row ----
+rows      : _LEFT letter ("," letter)* _RIGHT                      // ⟨X: A, Z: B⟩, each one once
+letter    : NAME ":" matrix
+matrix_is : NAME _EQUAL matrix                                     // h = [101, 011]
+          | NAME ("," NAME)* _IN cyclic ((CROSS | TIMES) cyclic)* -> generators  // x, y ∈ ℤ₁₂ × ℤ₆
+cyclic    : _INTEGERS index
+?matrix   : both | both (PLUS both)+                               -> plus
+?both     : raised | raised (_TENSOR raised)+                      -> kron      // A ⊗ B
+          | raised (TIMES raised)+                                 -> times     // A·B; with ⊗ it needs parentheses
+?raised   : one_matrix | raised _TURNED                            -> turned    // Aᵀ, or A^T
+          | raised ("^" part | SUPERSCRIPT)                        -> raised    // A³
+?one_matrix : "(" matrix ")" | NAME                                -> named_matrix
+          | ONE index?                                             -> one       // 1[n]; the 1 of a group is 1
+          | "[" (ZERO | ONE | NUMBER) ("," (ZERO | ONE | NUMBER))* "]" -> bits  // the rows
+          | "[" matrix ("|" matrix)+ "]"                           -> side_by_side  // [A | B]
 
 // ---- programs ----
 program   : "def" NAME given* ":" results (_MEETS flow ("," flow)*)? _IS steps
@@ -103,6 +119,7 @@ number    : ZERO | ONE | NUMBER                                    // at most 18
 // ---- words and signs ----
 STOP.2      : /(abort|skip)_END_/
 ASSUME.2    : /assume_END_/
+_WHERE.2    : /where_END_/
 TYPE.2      : /𝒬|𝔹|ℕ|ℝ|(Qubit|Bit|Nat|Real)_END_/
 X_BAR.3     : /X\u0304|Xbar_END_/
 Y_BAR.3     : /Ȳ|Ybar_END_/
@@ -114,6 +131,8 @@ _MAPS       : "↦" | "|->"
 _GETS       : "←" | "<-"
 _THEN       : "⇒" | "=>"
 _TENSOR     : "⊗" | "(*)"
+_TURNED     : "ᵀ"
+_INTEGERS.2 : /ℤ|Int_END_/
 _LEFT       : "⟨" | "<"
 _RIGHT      : "⟩" | ">"
 _ll         : "⟦" | "[" "["
@@ -143,9 +162,9 @@ NUMBER      : /[0-9]+(\.[0-9]+)?/
 %declare IDLE WAIT AT DURING BEFORE AFTER NOTHING OTHERS SET EACH TOTAL IDEAL INDEPENDENT LOCAL PAULI
 SUBSCRIPT   : /[₀-₉]+/
 SUPERSCRIPT : /[⁰¹²³⁴-⁹]+/
-NAME        : /[^\W\d₀-₉⁰¹²³⁴-⁹](?:(?![₀-₉⁰¹²³⁴-⁹])\w)*'*/       // letters, digits, _ and at the end '
+NAME        : /[^\W\d₀-₉⁰¹²³⁴-⁹ᵀ](?:(?![₀-₉⁰¹²³⁴-⁹ᵀ])\w)*'*/     // letters, digits, _ and at the end '
 COMMENT.9   : /--[^\n]*/
 %ignore COMMENT
 %ignore /\s+/
 // _END_ stands for: no letter, digit, _ or ' comes next. Whoever loads this file puts it in:
-//   _END_ = (?!(?![₀-₉⁰¹²³⁴-⁹])\w|')
+//   _END_ = (?!(?![₀-₉⁰¹²³⁴-⁹ᵀ])\w|')

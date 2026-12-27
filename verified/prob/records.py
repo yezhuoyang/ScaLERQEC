@@ -20,7 +20,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
 NOTEBOOKS = [ROOT / "tutorials/basics/15_programs_with_proofs.ipynb"]
-SIZES = {"Surface": range(1, 10), "XZZX": range(1, 10), "Iceberg": range(1, 6)}
+SIZES = {
+    "Surface": range(1, 10),
+    "XZZX": range(1, 10),
+    "Iceberg": range(1, 6),
+    "Toric": range(1, 8),
+    "Planar": range(1, 8),
+}
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
@@ -61,7 +67,7 @@ def visit() -> None:
     for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
         print(model(0.001).written.proof.status)
     for name, family in LIBRARY.items():
-        for c in (family, *map(family, SIZES[name])):
+        for c in (family, *map(family, SIZES.get(name, ()))):
             print(c.proof.status)
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):

@@ -1,16 +1,22 @@
 """The rules of Hoare logic: one family of names for programs and for decoders.
 
-``{ P } c { Q }`` says: from every state with P the program c ends, and then Q holds, or c has given up
-(`abort`, `require`). A rule derives its conclusion from its premises. The proofs in Lean use these rules, and
-the printed proofs name them. ``print(hoare.TABLE["H-while"])`` shows one.
+For a decoder, ``{ P } c { Q }`` says: from every state with P the program c ends, and then Q holds, or c has given up
+(`abort`, `require`). For a program with qubits, A and B are operators, and ``{ A } c { B }`` says: in every course of
+events, measuring B afterwards is the same as measuring A before. Shots that `abort` discards are not counted.
+
+A rule derives its conclusion from its premises. The proofs in Lean use these rules, and the printed proofs name
+them. ``print(hoare.TABLE["H-while"])`` shows one.
 
 ==============  ===================================================================================
 both            H-skip, H-seq, H-if, H-weaken
+programs only   H-init, H-meas, H-gate, H-pauli, H-abort, H-cases, H-never, H-rec
 decoders only   H-assign, H-store, H-require, H-while, H-for, H-frame
 ==============  ===================================================================================
 
-In the premises, ``Q[x := e]`` is Q with e for x. `derived` rules follow from the others: a printed proof
-shows them as one step, and Lean gets this step from the others.
+In the premises, ``Q[x := e]`` is Q with e for x. In a program with qubits, e is a sum of results, ``e = 1 → B`` says B only
+for the courses with e = 1, and H-weaken is used for the checks of the input: they are 1, so A can be multiplied by them.
+`derived` rules follow from the others: a printed proof shows them as one step, and Lean gets this step from the
+others.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ from dataclasses import dataclass
 from .shown import Shown
 
 BOTH = ("LogicalQ", "DecoderIR")
+QUBITS = ("LogicalQ",)
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,63 @@ RULES = (
         "{ P } c { Q }",
         "One can know more before the program, and forget something after it.",
         BOTH,
+    ),
+    Rule(
+        "H-init",
+        (),
+        "{ A } q ← |0⟩ { A }      { A } q ← |0⟩ { Z(q)·A }",
+        "A does not contain the qubit q. Afterwards Z(q) is 1, so it can be added.",
+        QUBITS,
+        derived=True,
+    ),
+    Rule(
+        "H-meas",
+        ("P·A = A·P",),
+        "{ A } m ← M(P) { A }      { A } m ← M(P) { (−1)^m·P·A }",
+        "What commutes with P stays. Afterwards P is (−1)^m, so it can be added with this sign.",
+        QUBITS,
+    ),
+    Rule(
+        "H-gate",
+        ("U·A = B·U",),
+        "{ A } U { B }",
+        "The gate U makes B from A.",
+        QUBITS,
+    ),
+    Rule(
+        "H-pauli",
+        ("P·A = −A·P",),
+        "{ (−1)^e·A } P^e { A }",
+        "P is applied if the sum e is 1. This changes the sign of A. What commutes with P stays.",
+        QUBITS,
+    ),
+    Rule(
+        "H-abort",
+        (),
+        "{ A } abort { B }",
+        "A discarded shot is not counted, so nothing has to be known for it.",
+        QUBITS,
+    ),
+    Rule(
+        "H-cases",
+        ("{ A } c { e = 1 → B }", "{ A } c { e = 0 → B }"),
+        "{ A } c { B }",
+        "There is one proof for each value of the sum e.",
+        QUBITS,
+    ),
+    Rule(
+        "H-never",
+        ("{ 1 } c { (−1)^e }",),
+        "{ A } c { e = 1 → B }",
+        "The sum e is always 0. So nothing has to be known for e = 1.",
+        QUBITS,
+    ),
+    Rule(
+        "H-rec",
+        ("{ A } c(0) { B }", "{ A } c(n) { B } → { A } c(n + 1) { B }"),
+        "{ A } c(n) { B }",
+        "The program calls itself with the number before, and what is said of it can be used for this call.",
+        QUBITS,
     ),
     Rule(
         "H-assign",

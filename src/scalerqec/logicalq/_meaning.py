@@ -143,12 +143,11 @@ class Decide:
         return max(size(self.yes), size(self.no))
 
     def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
-        branches = [
-            backwards(
-                body, first, algebra.without(after, first + size(body), first + self.size), tools
-            )
-            for body in (self.yes, self.no)
-        ]
+        branches = []
+        for body, taken in ((self.yes, self.condition), (self.no, algebra.negated(self.condition))):
+            wanted = algebra.taken(taken, after, tools.strict)
+            wanted = algebra.without(wanted, first + size(body), first + self.size)
+            branches.append(backwards(body, first, wanted, tools))
         return algebra.branch(self.condition, *branches)
 
 
@@ -176,6 +175,7 @@ class Tools:
     names: Callable[[Word], str]
     choice: Choice = lambda: False
     again: tuple[Assertion, Assertion] | None = None  # the specification that is proved
+    strict: bool = False  # what `algebra.taken` does with a condition that is no sum
 
 
 def size(body: Iterable[Command]) -> int:
@@ -205,14 +205,13 @@ class Line(Node):
 
 @dataclass(frozen=True)
 class Fork(Node):
-    """An ``if``. It is `never` true if it says that a sum of results does not have its certain value."""
+    """An ``if``."""
 
     text: str
     condition: Condition
     yes: tuple[Row, ...]
     no: tuple[Row, ...]
     first: int
-    never: str = ""
 
 
 Row: TypeAlias = Line | Fork
@@ -352,6 +351,54 @@ class Meaning:
             return f"if {self.sum(a.of)} then {self.shown(a.yes)} else {self.shown(a.no)}"
         return "anything" if a == ANY else "?"
 
+    def when(self, e: Condition) -> str:
+        """A condition."""
+        if isinstance(e, Sum):
+            return self.sum(e.of) or "0"
+        if isinstance(e, algebra.Not):
+            return "1" if e == TRUE else f"¬({self.when(e.of)})"
+        return f"({self.when(e.left)}) {e.sign} ({self.when(e.right)})"
+
+    @cached_property
+    def longer(self) -> Meaning:
+        """The same program, and each command of another program that it uses has a line of its own."""
+
+        def line(c: Command, first: int, row: Line) -> Row:
+            front, place = f"{row.text}: ", row.place
+            if isinstance(c, Decide):
+                yes, no = (tuple(lines(body, first, row)) for body in (c.yes, c.no))
+                text = f"{front}if {self.when(c.condition)}"
+                return Fork(text, c.condition, yes, no, first, place=place)
+            if isinstance(c, Gate):
+                text = f"{c.name}({', '.join(self.qubits[q] for q in c.qubits)})"
+            elif isinstance(c, Prepare):
+                text = f"{self.qubits[c.qubit]} ← |0⟩"
+            elif isinstance(c, Measure):
+                name = self.results[first]
+                text = f"{name} ← " * bool(name) + f"M({self.words(c.word)})"
+            elif isinstance(c, Pauli):
+                sure = c.condition == TRUE
+                text = self.words(c.word) + f" if {self.when(c.condition)}" * (not sure)
+            else:
+                text = "abort"
+            return Line(front + text, (c,), first, place=place)
+
+        def lines(body: Iterable[Command], first: int, row: Line) -> Iterator[Row]:
+            for c in body:
+                yield line(c, first, row)
+                first += c.size
+
+        def every(rows: Iterable[Row]) -> Iterator[Row]:
+            for row in rows:
+                if isinstance(row, Fork):
+                    yield replace(row, yes=tuple(every(row.yes)), no=tuple(every(row.no)))
+                elif row.called and len(row.commands) > 1:
+                    yield from lines(row.commands, row.first, row)
+                else:
+                    yield row
+
+        return replace(self, rows=tuple(every(self.rows)))
+
 
 def wrong(reason: str, node: Node) -> LanguageError:
     return LanguageError(reason, node.place)
@@ -373,6 +420,8 @@ def whole(e: Expression, names: Mapping[str, Value]) -> int:
         return value
     if isinstance(e, Unary) and e.sign == "−":
         return -whole(e.of, names)
+    if isinstance(e, Apply) and (least := {"min": min, "max": max}.get(str(e.head))):
+        return least(whole(a, names) for a in e.arguments)
     if isinstance(e, Binary) and e.sign in "+−·/%^":
         values = [whole(p, names) for p in e.parts]
         total = values[0]

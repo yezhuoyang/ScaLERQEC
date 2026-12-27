@@ -5,6 +5,8 @@
 `reader`        signs and their second spelling, tokens
 `expressions`   numbers, names, sums, products, parameters and promises
 `shown`         colors in a terminal and in a notebook
+`latex`         the same for a paper
+`forms`         texts with a fixed form, which are written and read back by one description
 `checked`       specification, program, proof and status: the interface of everything
 `lean`          asking Lean, and records of proofs
 `hoare`         the rules of Hoare logic, for programs and for decoders

@@ -1,3 +1,4 @@
+import LogicalQ.Rules
 import LogicalQ.Term
 /-!
 # From lines to the specification of a program
@@ -25,101 +26,99 @@ theorem span_one {ψ : State n} : ∀ {S : List (Word n)}, (∀ s ∈ S, s.pauli
     · rw [Word.pauli_mul, op_mul, Module.End.mul_apply, ih, h s List.mem_cons_self]
     · exact ih
 
-/-- It is enough to prove the flow for `A` times some checks. -/
-theorem Meets.on {S : List (Word n)} {c : Circuit n} {A A' : Word n} {B : Assertion n} (h : Meets c A' B) (m : ℕ)
-    (e : A' = A.mul (.span S m)) : On S c A B := by
-  intro ψ s t K r
-  obtain ⟨b, hb, k⟩ := h t K r
-  refine ⟨b, hb, ?_⟩
-  have := congrArg (· ψ) k
-  simp only [Module.End.mul_apply, e, Word.pauli_mul, op_mul, span_one s] at this
-  exact this
+/-! ## Cases
 
-/-- A flow in one step, for the whole circuit. -/
-theorem Meets.whole {c : Circuit n} {A : Word n} {B : Assertion n} (h : (Assertion.both (fun a b => a = b) (.is A 0) (c.pull 0 B) && B.definite) = true) :
-    Meets c A B := by
-  rw [Bool.and_eq_true] at h
-  intro t K r
-  have g := Circuit.Right.of_both h.1 (c.pull_right (N := 0) (w := B) rfl r)
-  obtain ⟨b, hb⟩ := Assertion.definite_right (s := t) h.2
+A flow may be proved for one part of the courses of events after the other.  In each part, some sums of results are known. -/
+
+/-- In this course of events, these sums of results have these values. -/
+def holds (l : List (ℕ × Bool)) (t : Record) : Prop := ∀ f ∈ l, value f.1 t = f.2
+
+/-- The flow, for the courses of events in which `l` holds. -/
+def OnIf (S : List (Word n)) (c : Circuit n) (l : List (ℕ × Bool)) (A : Word n) (B : Assertion n) : Prop :=
+  ∀ ψ : State n, (∀ s ∈ S, s.pauli.op ψ = ψ) → ∀ t K, Run c.prog [] t K → holds l t → ∃ b, B.at t = .is b ∧ b.op (K ψ) = K (A.pauli.op ψ)
+
+/-- `B` where `l` holds, and nothing for other results -/
+def Assertion.within (B : Assertion n) : List (ℕ × Bool) → Assertion n
+  | [] => B
+  | (m, true) :: l => .cases m (B.within l) .any
+  | (m, false) :: l => .cases m .any (B.within l)
+theorem Assertion.at_within {B : Assertion n} {t : Record} : ∀ {l : List (ℕ × Bool)}, holds l t → (B.within l).at t = B.at t
+  | [], _ => rfl
+  | (m, v) :: l, h => by
+    have ih := at_within (B := B) (l := l) fun f k => h f (List.mem_cons_of_mem _ k)
+    have e : value m t = v := h _ List.mem_cons_self
+    cases v <;> simp [within, Assertion.at, e, ih]
+
+theorem On.all {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Assertion n} (h : OnIf S c [] A B) : On S c A B :=
+  fun ψ s t K r => h ψ s t K r (by simp [holds])
+
+theorem OnIf.of_right {S : List (Word n)} {c : Circuit n} {l : List (ℕ × Bool)} {A A' : Word n} {B W : Assertion n} (m : ℕ)
+    (e : A' = A.mul (.span S m)) (start : Assertion.both (fun a b => a = b) (.is A' 0) W = true) (clear : B.definite = true)
+    (right : ∀ {t K}, Run c.prog [] t K → Circuit.Right (W.at []) ((B.within l).at t) K) : OnIf S c l A B := by
+  intro ψ s t K r k
+  obtain ⟨b, hb⟩ := Assertion.definite_right (s := t) clear
   refine ⟨b, hb, ?_⟩
-  rw [hb] at g
+  have g := Circuit.Right.of_both start (right r)
+  rw [Assertion.at_within k, hb] at g
   simp only [Assertion.at, value_zero, Pauli.sg, Bool.false_eq_true, if_false] at g
-  rcases g with rfl | g | ⟨b', x, g⟩
+  rcases g with rfl | g | ⟨c, x, g⟩
   · simp
   · cases g
-  · cases x; exact g
+  · cases x
+    have := congrArg (· ψ) g
+    simp only [Module.End.mul_apply, e, Word.pauli_mul, op_mul, span_one s] at this
+    exact this
 
-/-! ## Results that are certain
+/-- H-lines: every line is right where `l` holds, and the first one needs `A` times some checks of the input. -/
+theorem H_lines {S : List (Word n)} {l : List (ℕ × Bool)} {A A' : Word n} {B : Assertion n} (d : Derivation n) (m : ℕ) (e : A' = A.mul (.span S m))
+    (h : (Assertion.both (fun a b => a = b) (.is A' 0) (d.first (B.within l)) && B.definite && d.ok 0 (B.within l)) = true) :
+    OnIf S d.circuit l A B := by
+  simp only [Bool.and_eq_true] at h
+  exact .of_right m e h.1.1 h.1.2 fun r => d.right h.2 rfl r
 
-If a sum of results always has the same value, then the other courses of events never happen: their operator is 0 on every state of the
-input.  So a flow may be proved for the circuit that gives up in these courses. -/
+/-- The same in one step: the lines are not written down. -/
+theorem H_short {S : List (Word n)} {c : Circuit n} {l : List (ℕ × Bool)} {A A' : Word n} {B : Assertion n} (m : ℕ) (e : A' = A.mul (.span S m))
+    (h : (Assertion.both (fun a b => a = b) (.is A' 0) (c.pull 0 (B.within l)) && B.definite) = true) : OnIf S c l A B := by
+  simp only [Bool.and_eq_true] at h
+  exact .of_right m e h.1 h.2 fun r => c.pull_right rfl r
 
-/-- No condition on the input. -/
-theorem On.free {c : Circuit n} {A : Word n} {B : Assertion n} (d : B.definite = true) (h : On [] c A B) : Meets c A B := by
-  intro t K r
+/-- H-cases: one proof for the results with the sum 1, and one for all others. -/
+theorem H_cases {S : List (Word n)} {c : Circuit n} {l : List (ℕ × Bool)} {A : Word n} {B : Assertion n} (m : ℕ)
+    (yes : OnIf S c ((m, true) :: l) A B) (no : OnIf S c ((m, false) :: l) A B) : OnIf S c l A B := by
+  intro ψ s t K r k
+  cases e : value m t
+  · exact no ψ s t K r (by simpa [holds, e] using k)
+  · exact yes ψ s t K r (by simpa [holds, e] using k)
+
+/-- H-never: a sum of results always has the value `v`.  So the other value never happens, and nothing has to be proved for it. -/
+theorem H_never {S : List (Word n)} {c : Circuit n} {l l' : List (ℕ × Bool)} {A : Word n} {B : Assertion n} {m : ℕ} {v : Bool}
+    (h : OnIf S c l' (Word.one.sg v) (.is .one m)) (sub : (((m, !v) :: l').all fun f => l.contains f) = true) (a : (S.all fun s => s.comm A) = true)
+    (d : B.definite = true) : OnIf S c l A B := by
+  intro ψ s t K r k
+  have k' : holds ((m, !v) :: l') t := fun f i => k f (by simpa using List.all_eq_true.1 sub f i)
+  have never : ∀ φ : State n, (∀ s ∈ S, s.pauli.op φ = φ) → K φ = 0 := by
+    intro φ s
+    obtain ⟨b, hb, q⟩ := h φ s t K r fun f i => k' f (List.mem_cons_of_mem _ i)
+    have e : value m t = !v := k' _ List.mem_cons_self
+    simp only [Assertion.at, Want.is.injEq, e] at hb
+    rw [← hb] at q
+    simp only [Word.pauli_sg, Word.pauli_one, Pauli.op_sg, op_one] at q
+    have two : (2 : ℂ) • K φ = 0 := by
+      cases v <;> simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, if_true, if_false, one_smul, neg_smul, Module.End.one_apply,
+        LinearMap.smul_apply, map_neg] at q
+      · rw [two_smul]; nth_rewrite 1 [← q]; simp
+      · rw [two_smul]; nth_rewrite 1 [q]; simp
+    exact (smul_eq_zero.1 two).resolve_left two_ne_zero
   obtain ⟨b, hb⟩ := Assertion.definite_right (s := t) d
-  refine ⟨b, hb, LinearMap.ext fun ψ => ?_⟩
-  obtain ⟨b', hb', e⟩ := h ψ (by simp) t K r
-  rw [hb] at hb'; cases hb'; exact e
-
-namespace Circuit
-/-- `c`, then `g`.  The last `skip` of `c` is left out. -/
-def andThen : Circuit n → Circuit n → Circuit n
-  | .skip, g => g
-  | .seq c d, g => .seq c (d.andThen g)
-  | c, g => .seq c g
-theorem andThen_right (g : Circuit n) (c : Circuit n) : ∀ {s t u K L}, Run c.prog s t K → Run g.prog t u L → Run (c.andThen g).prog s u (L * K) := by
-  induction c with
-  | skip => intro s t u K L r q; cases r; rw [mul_one]; exact q
-  | seq c d _ ih => intro s t u K L r q; cases r with | seq r r' => rw [← mul_assoc]; exact .seq r (ih r' q)
-  | _ => intro s t u K L r q; exact .seq r q
-
-/-- Give up if one of these sums does not have the value that stands next to it. -/
-def guard : List (ℕ × Bool) → Circuit n
-  | [] => .skip
-  | (m, v) :: l => .seq (.ite (if v then .not (.sum m) else .sum m) (.seq .abort .skip) .skip) (guard l)
-theorem guard_right : ∀ {l : List (ℕ × Bool)} {t : Record}, (∀ f ∈ l, value f.1 t = f.2) → Run (guard (n := n) l).prog t t 1
-  | [], _, _ => .skip
-  | (m, v) :: l, t, h => by
-    have ih := guard_right (l := l) fun f k => h f (List.mem_cons_of_mem _ k)
-    have e : value m t = v := h _ List.mem_cons_self
-    have : Run (.ite (Cond.at (if v then .not (.sum m) else .sum m)) (.seq (.seq .abort .skip) .skip) (.seq .skip .skip)) t t (1 * 1 : Oper n) :=
-      .no (by cases v <;> simp [Cond.at, e]) (.seq .skip .skip)
-    simpa only [mul_one] using Run.seq this ih
-end Circuit
-
-/-- **A flow may use what is certain.** -/
-theorem On.certain {S : List (Word n)} {c : Circuit n} {A : Word n} {B : Assertion n} (l : List (ℕ × Bool))
-    (known : ∀ f ∈ l, On S c (Word.one.sg f.2) (.is .one f.1)) (a : (S.all fun s => s.comm A) = true) (d : B.definite = true)
-    (h : On S (c.andThen (.guard l)) A B) : On S c A B := by
-  intro ψ s t K r
-  by_cases e : ∀ f ∈ l, value f.1 t = f.2
-  · simpa only [one_mul] using h ψ s t _ (Circuit.andThen_right _ c r (Circuit.guard_right e))
-  · push Not at e
-    obtain ⟨⟨m, v⟩, i, e⟩ := e
-    have never : ∀ φ : State n, (∀ s ∈ S, s.pauli.op φ = φ) → K φ = 0 := by
-      intro φ k
-      obtain ⟨b, hb, q⟩ := known _ i φ k t K r
-      simp only [Assertion.at, Want.is.injEq] at hb
-      rw [← hb] at q
-      simp only [Word.pauli_sg, Word.pauli_one, Pauli.op_sg, op_one] at q
-      have two : (2 : ℂ) • K φ = 0 := by
-        cases v <;> cases w : value m t <;> simp only [w, ne_eq, not_true, Bool.false_eq_true, if_true, if_false, one_smul, neg_smul,
-          Module.End.one_apply, LinearMap.smul_apply, map_neg] at e q
-        · rw [two_smul]; nth_rewrite 1 [← q]; simp
-        · rw [two_smul]; nth_rewrite 1 [q]; simp
-      exact (smul_eq_zero.1 two).resolve_left two_ne_zero
-    obtain ⟨b, hb⟩ := Assertion.definite_right (s := t) d
-    refine ⟨b, hb, ?_⟩
-    rw [never ψ s, map_zero, never]
-    intro p m
-    have := List.all_eq_true.1 a p m
-    rw [← Word.pauli_comm] at this
-    have q := op_comm (p := p.pauli) (q := A.pauli); rw [if_pos this] at q
-    have := congrArg (· ψ) q
-    simp only [Module.End.mul_apply] at this
-    rw [this, s p m]
+  refine ⟨b, hb, ?_⟩
+  rw [never ψ s, map_zero, never]
+  intro p m
+  have := List.all_eq_true.1 a p m
+  rw [← Word.pauli_comm] at this
+  have q := op_comm (p := p.pauli) (q := A.pauli); rw [if_pos this] at q
+  have := congrArg (· ψ) q
+  simp only [Module.End.mul_apply] at this
+  rw [this, s p m]
 
 /-! ## From flows to the specification -/
 

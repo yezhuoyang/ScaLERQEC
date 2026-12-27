@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import html
+import re
 import textwrap
 from collections.abc import Mapping
 from dataclasses import replace
+from functools import cache as cached
 from functools import cached_property
 from typing import Any
 
+from ..language import hoare
 from ..language.checked import Numbered, Unproved
-from ..language.shown import Text, listed, with_comment
+from ..language.forms import Unread
+from ..language.shown import Text, listed, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
 from . import _proof as proof_
+from . import _proof_text as proof_text
 from ._algebra import FALSE, Assertion, Is, Word, branch
 from ._built import Builder, used
+from ._check import Goal, Refused, check
 from ._code import Code
 from ._compiled import Compiled, compiled
 from ._course import Counterexample, search
@@ -22,6 +29,7 @@ from ._meaning import Meaning, meaning, pauli, recursion
 from ._noise import Noise
 from ._review import review
 from ._syntax import CodeDef, Def, claims, parse
+from ._view import Part, Section, cells, compare, latex, proved, tried, written
 from .library import LIBRARY
 
 FEW_NUMBERS = 4
@@ -195,12 +203,8 @@ class Program(Builder, Numbered):
     @property
     def text(self) -> str:
         """The whole program, which `program` reads again, and in a comment whether it is proved."""
-        try:
-            status = str(self.proof.status.text)
-        except LanguageError as error:  # it is not finished, or has a mistake
-            status = f"✗ NOT PROVED: {error}"
         numbers = "".join(f"{k} = {v}\n" for k, v in self.numbers.items())
-        return with_comment(str(self.definition), numbers + status)
+        return with_comment(str(self.definition), numbers + self._status)
 
 
 class Proof(Proved):
@@ -209,31 +213,53 @@ class Proof(Proved):
     def __init__(self, of: Program) -> None:
         self.of = of
 
-    @cached_property
-    def facts(self) -> list[proof_.Fact]:
-        """Which sums of results are certain."""
-        return [] if self.of.missing else proof_.facts(self.of.cases[0])
+    @property
+    def certain(self) -> list[proof_.Never]:
+        """What the proof uses about the results: which ones never happen."""
+        return proof_.used(d for each in (*self.derivations, *self.checks) for d in each)
 
     @cached_property
-    def certain(self) -> list[proof_.Fact]:
-        """The same, if a derivation uses them."""
-        every = (d for each in (*self.derivations, *self.checks) for d in each)
-        return self.facts if any(d.certain for d in every) else []
+    def _found(self) -> tuple[tuple[Meaning, ...], list[tuple[proof_.Tree, ...]]]:
+        """The lines of the proof, and for each flow and each check of the result its derivation."""
+        own = self.of.cases
+        wanted = [*self.of.flows, *((Word(), Is(p)) for _, p in own[0].wanted)]
 
-    def _derived(self, before: Word, after: Assertion) -> tuple[proof_.Derivation, ...]:
-        return tuple(
-            proof_.derive(made, before, after, lambda: self.facts) for made in self.of.cases
-        )
+        def every(cases: tuple[Meaning, ...]) -> list[tuple[proof_.Tree, ...]]:
+            facts = cached(lambda: proof_.facts(cases[0]))
+            some = None if self.of.missing else facts
+            return [tuple(proof_.derive(m, a, b, some) for m in cases) for a, b in wanted]
 
-    @cached_property
-    def derivations(self) -> tuple[tuple[proof_.Derivation, ...], ...]:
+        first = every(own)
+        open_ = [i for i, case in enumerate(first) if any(d.wrong for d in case)]
+        if self.of.missing or not open_ or own[0].longer.rows == own[0].rows:
+            return own, first
+        false = [i for i in open_ if isinstance(search(own[0], *wanted[i]), Counterexample)]
+        if false == open_:
+            return own, first
+        # then also with the lines of the programs that it uses
+        second = every((own[0].longer,))
+        if any(second[i][0].wrong for i in open_ if i not in false):
+            return own, first
+        if false:
+            return own, [first[i] if i in false else second[i] for i in range(len(first))]
+        return (own[0].longer,), second
+
+    @property
+    def cases(self) -> tuple[Meaning, ...]:
+        """The lines of the proof. They are those of the program, and if this is not enough, then a program that is
+        used does not count as one line.
+        """
+        return self._found[0]
+
+    @property
+    def derivations(self) -> list[tuple[proof_.Tree, ...]]:
         """For every flow the derivation. There are two for a recursion: for 0, and for n + 1."""
-        return tuple(self._derived(a, b) for a, b in self.of.flows)
+        return self._found[1][: len(self.of.flows)]
 
-    @cached_property
-    def checks(self) -> tuple[tuple[proof_.Derivation, ...], ...]:
+    @property
+    def checks(self) -> list[tuple[proof_.Tree, ...]]:
         """The same for ``1 ↦ S[i](b)``: the blocks of codes that are returned have to be right."""
-        return tuple(self._derived(Word(), Is(p)) for _, p in self.of.cases[0].wanted)
+        return self._found[1][len(self.of.flows) :]
 
     @property
     def theorems(self) -> int:
@@ -254,19 +280,27 @@ class Proof(Proved):
     @cached_property
     def lean(self) -> Text:
         self.complete()
-        cases, title = self.of.cases, f"{self.of.name}\n{self.of.spec}"
+        return self._written
+
+    @cached_property
+    def _written(self) -> Text:
+        cases, title = self.cases, f"{self.of.name}\n{self.of.spec}"
         flows = self.of.definition.flows
         if len(cases) == 2:
-            every = [*self.derivations, *self.checks]
+            every = [
+                [d for d in case if isinstance(d, proof_.Derivation)]
+                for case in (*self.derivations, *self.checks)
+            ]
             return Text(proof_.recursive(cases, flows, every, title))
         found, checks = ([d for (d,) in each] for each in (self.derivations, self.checks))
-        return Text(proof_.lean(cases[0], flows, found, checks, title, self.certain))
+        return Text(proof_.lean(cases[0], flows, found, checks, title))
 
     @cached_property
     def wrong(self) -> tuple[int, proof_.Derivation] | None:
         """The first flow that has no derivation: its number, and what is wrong. The checks of the result come last."""
         every = [*self.derivations, *self.checks]
-        return next(((i, d) for i, case in enumerate(every) for d in case if d.wrong), None)
+        failed = ((i, d) for i, case in enumerate(every) for d in case if d.wrong)
+        return next(((i, d) for i, d in failed if isinstance(d, proof_.Derivation)), None)
 
     @cached_property
     def examples(self) -> dict[int, Counterexample | int]:
@@ -295,6 +329,16 @@ class Proof(Proved):
 
     @property
     def gap(self) -> str:
+        if self._open:
+            return self._open
+        for name, code in self.of.cases[0].codes.items():
+            if code.proof.missing:
+                return f"the code {name} is not proved: {code.proof.missing}"
+        return ""
+
+    @property
+    def _open(self) -> str:
+        """What has no derivation."""
         made = self.of.cases[0]
         if not self.of.definition.flows and not made.wanted:
             return "there is no specification"
@@ -312,17 +356,16 @@ class Proof(Proved):
                 else f"the check {name} of the result is not certain: {d.wrong}"
             )
             return f"{what}; {found}" if (found := self.against(number)) else what
-        for name, code in made.codes.items():
-            if code.proof.missing:
-                return f"the code {name} is not proved: {code.proof.missing}"
         return ""
 
     def against(self, number: int) -> str:
         """What is known about a flow without a derivation: a course in which it is not true, or that there is none."""
         found = self.examples.get(number, 0)
         if isinstance(found, int):
-            each = f"in each of the {found} courses" if found > 1 else "in its only course"
-            return f"but it is true {each}, only a derivation is missing" if found else ""
+            own = (*self.derivations, *self.checks)[number]
+            why = [d.stopped for d in own if isinstance(d, proof_.Derivation) and d.stopped]
+            text = ["but it is true in every course, only a derivation is missing"] * bool(found)
+            return ". ".join([*text, *(w[0].upper() + w[1:] for w in why[:1])])
         return str(found)
 
     def complete(self) -> None:
@@ -353,25 +396,80 @@ class Proof(Proved):
         """The names of the results of the measurements."""
         return self.of.results
 
+    @cached_property
+    def _checked(
+        self,
+    ) -> tuple[proof_text.ProgramProof | proof_text.RecursiveProof, dict[str, Goal]]:
+        """What the text for Lean says, after every line was checked again, and compared with this program.
+
+        Raises:
+            Unread: If there is something in the text that nobody knows.
+            Refused: If something is not right.
+        """
+        found = proof_text.read(self._written)
+        goals = check(found)
+        compare(found, goals, self.cases, self.of.flows)
+        return found, goals
+
+    @property
+    def again(self) -> str:
+        """Why the second checker refuses the text for Lean, or ""."""
+        try:
+            _ = None if self._open else self._checked
+        except (Unread, Refused) as error:
+            return str(error)
+        return ""
+
+    @cached_property
+    def sections(self) -> tuple[Section, ...]:
+        """The parts of the printed proof. If there is a gap, only what is wrong."""
+        of, cases = self.of, self.cases
+        sides = [(str(f.before), str(f.after)) for f in of.definition.flows]
+        if not self._open and not self.again:
+            return tuple(proved(of.name, cases, sides, "".join(of.missing), *self._checked))
+        names = [f"{a} ↦ {b}" for a, b in sides] + [f"1 ↦ {name}" for name, _ in cases[0].wanted]
+        over = "".join(of.missing)
+        titles = (
+            [f"for {over} = 0:", f"for {over} + 1, if it is right for {over}:"] if over else [""]
+        )
+        found, good = list[Section](), list[Part]()
+        for i, (name, derived) in enumerate(zip(names, (*self.derivations, *self.checks))):
+            parts: list[Part] = []
+            for made, d, title in zip(cases, derived, titles):
+                if d.wrong and isinstance(d, proof_.Derivation):
+                    parts += [title] * bool(title) + [tried(of.name, made, d)]
+            if against := self.against(i) if parts else "":
+                parts.append(f"✗ {against}")
+            if parts:
+                found.append(Section(name, tuple(parts)))
+            else:
+                good.append(name)
+        return *found, *([Section("A derivation was found for", tuple(good))] * bool(good))
+
     @property
     def text(self) -> str:
         """The derivation: what holds before every step."""
-        parts, over = [f"{self.of.name}   {self.status}"], "".join(self.of.missing)
-        titles = [f"{over} = 0", f"{over} + 1, if it is right for {over}"] if over else [""]
-        cases = self.of.cases
-        for i, (flow, derived) in enumerate(zip(self.of.definition.flows, self.derivations)):
-            for made, d, title in zip(cases, derived, titles):
-                text = proof_.shown(made, d, str(flow), title)
-                parts.append(textwrap.indent(text, "  "))
-            if found := self.against(i):
-                parts.append(f"  ✗ {found}")
-        if self.checks:
-            for k, title in enumerate(titles):
-                text = proof_.table(cases[k], [d[k] for d in self.checks])
-                parts.append(textwrap.indent(text + (f"\n(for {title})" if title else ""), "  "))
-        if self.certain:
-            parts.append(textwrap.indent(proof_.sure(cases[0], self.certain), "  "))
-        return "\n\n".join(parts)
+        return "\n\n".join([f"{self.of.name}   {self.status}", written(self.sections)])
+
+    @property
+    def latex(self) -> str:
+        """The same for a paper."""
+        return latex(self.sections)
+
+    @property
+    def rules(self) -> Text:
+        """The rules that `text` names, with what they need and what follows from them."""
+        named = set(re.findall(r"\bH-[a-z]+", self.text))
+        return Text("\n\n\n".join(r.text for r in hoare.RULES if r.name in named))
+
+    def _repr_html_(self) -> str:
+        def color(text: str) -> str:
+            return spans(pieces(text, self.results))
+
+        rows = [f"<pre><b>{html.escape(self.of.name)}</b>   {color(self.status.text)}</pre>"]
+        for s in self.sections:
+            rows += [f"<br><pre><b>{color(s.title)}</b></pre>", *(cells(p, color) for p in s.parts)]
+        return page("".join(rows))
 
 
 def _read(text: str, library: Mapping[str, Any]) -> Any:
