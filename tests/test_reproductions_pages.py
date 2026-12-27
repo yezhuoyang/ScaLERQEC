@@ -194,6 +194,29 @@ def test_old_results_have_no_date(study, folder):
     assert re.match(r"Measured 2026-12-26 or before to 20\d\d-\d\d-\d\d, ScaLERQEC", paper.measured)
 
 
+def test_an_open_number_that_is_a_whole_table(folder):
+    """The word for the table asks for less, and the page says so: else both words would seem to contradict each other."""
+    found = [(0.1, 0.0985, 0.1015)]
+    some = [(Item(name, measure=threshold), TABLE[:1], "Text", found) for name in ("A", "B", "C")]
+    for n, said in (
+        (1, "This is the only one of its curve or table, which is CONFIRMED as a whole: there, it"),
+        (3, "3 of these numbers are the only ones of their curves or tables, which are CONFIRMED"),
+    ):
+        paper = Paper(study_of(folder, some[:n]))
+        assert {x.outcome.word for x in paper.rows} == {OPEN}
+        assert [x.word for x in paper.averages] == [CONFIRMED] * n
+        (text,) = paper.limits
+        assert said in text and "tell more" not in text
+        (folder / "results" / f"{NAME}.jsonl").unlink()
+    curve = [
+        (Item("A curve", build=memory), CURVE, "Fig. 1", near(CURVE, error=0.02)),
+        some[0],
+    ]
+    (text,) = Paper(study_of(folder, curve)).limits
+    assert "One of these numbers is the only one of its curve or table" in text
+    assert text.endswith("All numbers of a curve together tell more.")
+
+
 def test_tests_stand_instead_of_some_items(study):
     """The others keep the results of run.py, with the words that they have without a test."""
     text = (

@@ -55,7 +55,7 @@ from scalerqec import Test
 from scalerqec.claims.parts import value as valued
 from scalerqec.claims.review import INDENT
 from scalerqec.claims.syntax import FAIL, Claim, fraction
-from scalerqec.claims.words import OPEN, REFUTED
+from scalerqec.claims.words import CONFIRMED, OPEN, REFUTED
 from scalerqec.language.expressions import Apply
 from scalerqec.language.shown import Text, listed
 from scalerqec.pages import Shown, version
@@ -287,11 +287,7 @@ class Paper(Shown):
             yield (
                 f"For {len(missing)} of these choices, the other way is not measured yet, or not for all numbers."
             )
-        if any(row.outcome.word == OPEN and any(x.found for x in row.cases) for row in rows):
-            yield (
-                "OPEN does not contradict the paper: its error or ours is too large for a word about this number alone. All "
-                "numbers of a curve together tell more."
-            )
+        yield from self._open
         far = [row for row in rows if row.error > LARGE]
         if far:
             yield (
@@ -300,6 +296,29 @@ class Paper(Shown):
             ).replace("%", " %")
         if twice := sum(any(case.runs > 1 for case in row.cases) for row in rows):
             yield f"{twice} numbers were measured more than once, and their words allow for it."
+
+    @property
+    def _open(self) -> Iterator[str]:
+        """What OPEN means, and why a curve with an OPEN number can be CONFIRMED."""
+        kinds = Counter(
+            row.what
+            for row in self.rows
+            if row.outcome.word == OPEN and any(x.found for x in row.cases)
+        )
+        if not kinds:
+            return
+        wholes = [x for x in self.averages if x.what in kinds and x.word == CONFIRMED]
+        alone = sum(x.count == 1 for x in wholes)
+        text = "OPEN does not contradict the paper: its error or ours is too large for a word about this number alone."
+        if alone:
+            which = "This is" if len(self.rows) == 1 else "One of these numbers is"
+            which += " the only one of its curve or table, which is CONFIRMED as a whole"
+            if alone > 1:
+                which = f"{alone} of these numbers are the only ones of their curves or tables, which are CONFIRMED as wholes"
+            text += f" {which}: there, it is enough that both agree and that the ratio is known to 10 %."
+        if alone < len(kinds):
+            text += " All numbers of a curve together tell more."
+        yield text
 
     def head(self, test: Test) -> str:
         """The program of a test, its noise and its decoder in one line."""
