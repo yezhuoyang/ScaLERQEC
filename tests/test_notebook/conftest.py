@@ -8,13 +8,15 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("mcp.server", reason="needs the extra notebook", exc_type=ImportError)
-pytest.importorskip("ipykernel", reason="needs the extra notebook")
-
-from IPython.core.interactiveshell import InteractiveShell
-
-from scalerqec import notebook
-from scalerqec.notebook import work
+try:
+    import ipykernel  # noqa: F401
+    import mcp.server  # noqa: F401
+    from IPython.core.interactiveshell import InteractiveShell
+except ImportError:  # they need the extra notebook. A skip in this file would end the whole run
+    collect_ignore_glob = ["test_*.py"]
+else:
+    from scalerqec import notebook
+    from scalerqec.notebook import work
 
 FAKE = Path(__file__).with_name("fake_agent.py")
 
