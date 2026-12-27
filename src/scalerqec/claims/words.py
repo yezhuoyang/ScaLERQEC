@@ -10,7 +10,7 @@ from scipy.special import gammaincinv, ndtri, stdtrit
 
 from ..language.reader import RAISED
 from ..rare.estimate import Share
-from .syntax import Claim, fraction
+from .syntax import Claim, Interval, fraction
 
 CONFIRMED, REFUTED, OPEN = "CONFIRMED", "REFUTED", "OPEN"
 """What a claim about numbers is. The signs ✓, ○ and ✗ are for proofs."""
@@ -91,11 +91,11 @@ def judged(claim: Claim, found: Share, tail: float, df: float = np.inf) -> Outco
         tail, df: See `surely`.
     """
     value, (low, high) = float(found), claim.limits
-    least, most = surely(found, tail, df, share=claim.of.sign == "ℙ" or bool(claim.at))
+    least, most = surely(found, tail, df, share=claim.share)
     why = f"{claim.at} {number(found)}".strip()
     if least == most:  # computed: only floating-point numbers can be wrong
         low, high = low - 1e-9 * abs(least), high + 1e-9 * abs(least)
-    center, beyond, theirs = _published(claim, tail)
+    center, beyond, theirs = _published(claim, tail, value)
     far = abs(value - center) - beyond  # how far it is outside, and how far that must be
     own = value - least if value > center else most - value
     if far > np.hypot(own, theirs) if claim.published else most < low or least > high:
@@ -125,14 +125,16 @@ def judged(claim: Claim, found: Share, tail: float, df: float = np.inf) -> Outco
     )
 
 
-def _published(claim: Claim, tail: float) -> tuple[float, float, float]:
-    """A number of a paper, the difference that is allowed besides, and its error for this tail."""
+def _published(claim: Claim, tail: float, ours: float) -> tuple[float, float, float]:
+    """A number of a paper, the difference that is allowed besides, and its error for this tail, on the side of ours."""
     if not claim.published or not claim.value:
         return 0.0, 0.0, 0.0
-    value = fraction(claim.value)
-    within = float(claim.within.of(value)) if claim.within else 0.0
-    error = float(claim.error.of(value)) if claim.error else 0.0  # of 95 %
-    return float(value), within, error * float(ndtri(1 - tail) / ndtri(0.975))
+    theirs = claim.theirs
+    within = float(claim.within.of(fraction(claim.value))) if claim.within else 0.0
+    if isinstance(claim.error, Interval):
+        low, high = surely(theirs, tail, share=claim.share)
+        return float(theirs), within, high - theirs if ours > theirs else theirs - low
+    return float(theirs), within, (theirs.high - theirs) * float(ndtri(1 - tail) / ndtri(0.975))
 
 
 def _wider(found: Share, least: float, most: float) -> str:

@@ -8,6 +8,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 import stim
+from scipy import special, stats
 from scipy.optimize import brentq
 
 from scalerqec import (
@@ -644,6 +645,58 @@ def test_a_limit_that_is_the_truth():
     assert (
         judged(claim, computed, SURE / 1000).more == "The number in the paper is not exact enough"
     )
+
+
+COUNTS = "P[fail] = 3e-5 (0.62e-5 to 8.77e-5) for d = 3 by paper [A, Fig. 1]"
+
+
+def test_a_published_number_with_an_interval():
+    """Three failures in 100000 shots have no ±: the interval is longer above."""
+    (claim,) = read_claims(COUNTS)
+    text = "ℙ[fail] = 3·10⁻⁵ (0.62·10⁻⁵ to 8.77·10⁻⁵) for d = 3 by paper [A, Fig. 1]"
+    assert str(claim) == text and read_claims(text) == (claim,)
+    assert (float(claim.theirs), claim.theirs.low, claim.theirs.high) == (3e-5, 0.62e-5, 8.77e-5)
+    # the interval of 99.9 % is that of three counts, too
+    three = [1e-5 * special.gammaincinv(n, x) for n, x in ((3, SURE / 2), (4, 1 - SURE / 2))]
+    assert claim.limits == pytest.approx(three, rel=0.01)
+    wider = read_claims(f"{COUNTS} within 10 %")[0].limits
+    assert wider == pytest.approx((three[0] - 3e-6, three[1] + 3e-6), rel=0.01)
+    place = "P[fail] = 2/3*p at p = 4e-4 (3e-4 to 6e-4) by paper [A]"
+    assert "at p = 4·10⁻⁴ (3·10⁻⁴ to 6·10⁻⁴) by" in str(read_claims(place)[0])
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("P[fail] = 3e-5 (1e-5 to 9e-5) by measure", "only a published number has an interval"),
+        (
+            "P[fail] = 3e-5 (1e-5, 9e-5) by paper [A]",
+            "expected 'to' and the end of the interval, but",
+        ),
+        ("P[fail] = 3e-5 (1e-5 to 9e-5 by paper [A]", r"expected '\)' after the interval"),
+        ("P[fail] = 3e-5 (4e-5 to 9e-5) by paper [A]", r"3·10⁻⁵ is not in \(4·10⁻⁵ to 9·10⁻⁵\)"),
+    ],
+)
+def test_an_interval_that_is_none(text, message):
+    with pytest.raises(LanguageError, match=message):
+        Test("T", None, claims=text)
+
+
+@pytest.mark.parametrize("theirs, ours", [(3, 40), (12, 12), (60, 15)])
+def test_two_counts_of_the_same_rate_are_hardly_ever_refuted(theirs, ours):
+    """The paper has seen about so many failures, and we too. Added up over all counts, not sampled."""
+    ks, ms = (np.arange(int(stats.poisson.isf(1e-7, x)) + 1) for x in (theirs, ours))
+    wrong = 0.0
+    for k in ks[1:]:  # without a failure the paper has no number
+        low, high = special.gammaincinv([k, k + 1], [0.025, 0.975]) / theirs
+        text = f"P[fail] = {k / theirs / 1e3:.12g} ({low / 1e3:.12g} to {high / 1e3:.12g}) by paper [A]"
+        (claim,) = read_claims(text)
+        for m in ms:
+            low, high = special.gammaincinv([max(m, 1e-9), m + 1], [0.025, 0.975]) / ours
+            found = Share(m / ours / 1e3, low / 1e3, high / 1e3)
+            if judged(claim, found, SURE / 2).word == REFUTED:
+                wrong += stats.poisson.pmf(k, theirs) * stats.poisson.pmf(m, ours)
+    assert wrong < SURE
 
 
 def test_within():
