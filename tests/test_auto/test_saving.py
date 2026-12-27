@@ -184,11 +184,21 @@ def test_a_loaded_comparison_answers_questions(results, tmp_path):
     first = results[Comparison]
     second = Comparison.load(first.save(tmp_path / "a.json"))
     assert second.ranking == first.ranking and second.findings == first.findings
-    assert [str(x) for x in second.changes] == [str(x) for x in first.changes]
+    assert second.changes == first.changes
     assert second.per == {"two": 2, "three": 1}
     for name, change in first.what_if({"CX": 0.5}).items():
         assert second.what_if({"CX": 0.5})[name].ler == pytest.approx(change.ler, rel=0.1)
     assert second.ratio("two", "three") == pytest.approx(first.ratio("two", "three"), rel=1e-3)
+
+
+def test_a_loaded_comparison_rounds_in_the_same_way(results, monkeypatch, tmp_path):
+    """With 4 digits, 0.33497 is 0.335 in the file, and with 2 digits 0.33 became 0.34 after it."""
+    monkeypatch.setattr("scalerqec.comparison.STRENGTHS", np.array([10 ** (-19 / 40), 10.0]))
+    monkeypatch.setattr(Comparison, "_clearly", lambda *_: True)
+    first = replace(results[Comparison])
+    second = Comparison.load(first.save(tmp_path / "a.json"))
+    assert [*map(str, second.changes)] == [*map(str, first.changes)]
+    assert "0.34 times" in "".join(map(str, first.changes))
 
 
 def test_results_can_be_compared(results):
