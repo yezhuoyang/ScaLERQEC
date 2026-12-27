@@ -8,15 +8,23 @@ with the parallel schedule and the factor 1 - 2^-k in iteration k, as many itera
 qubits, and then OSD, which tries all single bits and all pairs of the first 60.
 
 For belief propagation alone, a shot also counts as a failure if the iteration does not converge.
+
+The codes are texts in LogicalQ with the matrices of the paper, and all checks are measured once.
 """
+
+from functools import lru_cache
 
 import numpy as np
 from compare import Item, Study
 from ldpc.ckt_noise.dem_matrices import detector_error_model_to_check_matrices
 from ldpc.sinter_decoders import SinterBpOsdDecoder
+from noises import noise_of
 
-from scalerqec import codes
-from scalerqec.QEC import hypergraph_product
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.library import Toric, product
+from scalerqec.logicalq.rounds import direct_round
+
+PAPER = "2005.07016"
 
 # Check matrices of MacKay and Neal from the repository of the authors: 3 ones in a column, 4 in a
 # row. The bits of a check.
@@ -37,7 +45,7 @@ def random_code(name):
     h = np.zeros((len(supports), 1 + max(map(max, supports))), int)
     for row, bits in zip(h, supports):
         row[bits] = 1
-    return hypergraph_product(h, h)
+    return product(h, h, "Random")
 
 
 def semi_topological_code(g):
@@ -52,29 +60,28 @@ def semi_topological_code(g):
             h[2 + new, [bit, 3 + new]] = 1
             bit = 3 + new
         h[check, bit] = 1
-    return hypergraph_product(h, h)
+    return product(h, h, "SemiTopological")
 
 
-def x_errors(code, p):
-    """The code: a distance of the toric code, a name in RANDOM, or the g of a semi-topological
-    code, such as "g=2".
+@lru_cache(maxsize=2)
+def checks_of(name):
+    """All checks of a code, measured once. The name is a distance of the toric code, a name in RANDOM, or the g of a
+    semi-topological code, such as "g=2".
     """
-    if isinstance(code, int):
-        matrices = codes.toric_code(code)
-    else:
-        matrices = (
-            random_code(code)
-            if code in RANDOM
-            else semi_topological_code(int(code.removeprefix("g=")))
-        )
-    return matrices.code_capacity(f"X_ERROR({p})", basis="Z")
+    if isinstance(name, int):
+        return direct_round(Toric)(name)
+    if name in RANDOM:
+        return direct_round(random_code(name))
+    return direct_round(semi_topological_code(int(name.removeprefix("g="))))
 
 
-def x_errors_and_flag(code, p):
-    """One more observable that no error flips. OnlyBP flips it to say that it has no answer."""
-    circuit = x_errors(code, p)
-    circuit.append("OBSERVABLE_INCLUDE", [], circuit.num_observables)
-    return circuit
+def checks(code) -> Trial:
+    """Only the Z checks and the logical Z operators, which X errors flip."""
+    return checks_of(code).trial(observables="Z", detectors="Z", unproved=True)
+
+
+def x_errors(p):
+    return noise_of(PAPER)(p=p, q=0)
 
 
 # 0: the number of qubits; 1 - 2^-k
@@ -82,36 +89,55 @@ SETTINGS = {"max_iter": 0, "bp_method": "ms", "ms_scaling_factor": 0, "schedule"
 
 
 class OnlyBP:
-    """Belief propagation without OSD."""
+    """Belief propagation without OSD. If it does not converge, there is no answer, and the shot counts as a failure."""
+
+    can_fail = True
 
     def __init__(self, dem):
         from ldpc import BpDecoder
 
         matrices = detector_error_model_to_check_matrices(dem, allow_undecomposed_hyperedges=True)
         self.logicals = matrices.observables_matrix
-        self.bp = BpDecoder(matrices.check_matrix, error_channel=list(matrices.priors), **SETTINGS)
+        self.bp = BpDecoder(
+            matrices.check_matrix,
+            error_channel=list(matrices.priors),
+            input_vector_type="syndrome",
+            **SETTINGS,
+        )
 
     def decode_batch(self, shots):
-        predicted = np.zeros((len(shots), self.logicals.shape[0]), bool)
-        for shot, answer in zip(shots, predicted):
-            answer[:] = self.logicals @ self.bp.decode(shot.astype(np.uint8)) % 2
-            answer[-1] = not self.bp.converge
-        return predicted
+        return self.answers(np.asarray(shots, np.uint8))[0]
+
+    def attempt(self, packed):
+        """The predictions, and which shots have no answer. All bits are packed into bytes."""
+        checks = self.bp.check_count
+        predicted, silent = self.answers(
+            np.unpackbits(packed, axis=1, bitorder="little", count=checks)
+        )
+        return np.packbits(predicted, axis=1, bitorder="little"), silent
+
+    def answers(self, shots):
+        predicted = np.zeros((len(shots), self.logicals.shape[0]), np.uint8)
+        silent = np.zeros(len(shots), bool)
+        for i, shot in enumerate(shots):
+            predicted[i] = self.logicals @ self.bp.decode(shot) % 2
+            silent[i] = not self.bp.converge
+        return predicted, silent
 
 
 SWEEP = SinterBpOsdDecoder(**SETTINGS, osd_method="osd_cs", osd_order=60)
 EXHAUSTIVE = SinterBpOsdDecoder(**SETTINGS, osd_method="osd_e", osd_order=12)
 
 study = Study(
-    paper="2005.07016",
+    paper=PAPER,
     title="Decoding across the quantum LDPC code landscape",
     authors="J. Roffe, D. R. White, S. Burton, E. T. Campbell",
     journal="Phys. Rev. Research 2, 043423 (2020)",
     items=[
-        Item("Toric codes, BP+OSD-CS", build=x_errors, decoder=SWEEP),
-        Item("Random codes, BP+OSD-CS", build=x_errors, decoder=SWEEP),
-        Item("Semi-topological codes, BP+OSD-CS", build=x_errors, decoder=SWEEP),
-        Item("Toric code, BP+OSD-E", build=x_errors, decoder=EXHAUSTIVE),
-        Item("BP alone", build=x_errors_and_flag, decoder=OnlyBP),
+        Item("Toric codes, BP+OSD-CS", build=checks, noise=x_errors, decoder=SWEEP),
+        Item("Random codes, BP+OSD-CS", build=checks, noise=x_errors, decoder=SWEEP),
+        Item("Semi-topological codes, BP+OSD-CS", build=checks, noise=x_errors, decoder=SWEEP),
+        Item("Toric code, BP+OSD-E", build=checks, noise=x_errors, decoder=EXHAUSTIVE),
+        Item("BP alone", build=checks, noise=x_errors, decoder=OnlyBP),
     ],
 )
