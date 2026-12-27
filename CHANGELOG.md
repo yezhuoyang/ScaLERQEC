@@ -67,8 +67,8 @@
   which needs `pip install "scalerqec[search]"`.
 - `scalerqec.decoder_language`: write a decoder as a text with promises, and every function takes it as `decoder=`. With invariants in the text, Lean proves for every graph that its answers explain the syndrome.
   Decoders from outside get a specification that is checked in every shot.
-- A decoder can be a Python function: `@decoder("total, explains")` of `scalerqec.decoder_python` reads its source and makes the same program and the same proof from it as from a text. An error names the line of the function.
-  `greedy.python(graph, syndrome)` runs the function itself, with the same numbers, so a debugger helps to find a mistake.
+- A decoder that Lean has not checked is refused, as programs, codes and noise models are. `greedy.compile(unproved=True)` is the same decoder for the time while you work on it, and every result says that it is not proved.
+  The decoders of the package and the example in [docs/decoders.md](docs/decoders.md) have a record, so they need no Lean.
 - `decoders.union_find()` promises `corrects T | 2·weight(T) < g.distance`: it is right for every set of edges that weighs less than half of the distance. Lean has proved this for every matching graph with at
   most two detectors for an edge and weights below 2^31, about the machine code that runs. Every decoder can promise `corrects T | …`, and `corrects(t)` is short for `corrects T | |T| ≤ t`. If there is no
   proof, all such sets are tried when the decoder is made for a circuit, up to 50,000 of them, and a promise that is broken is refused with the errors that break it. `scalerqec.corrects.distance` is the
@@ -87,6 +87,8 @@
 ### Changed
 
 - `codes.bicycle_code` also reads polynomials as `bicycle` of `scalerqec.logicalq` does: `"x³ + x·y"` is the same as `"x^3 + xy"`.
+- The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first, with a quarter of the text. Every explanation is behind a question mark, and all
+  other numbers are in the part "Details" at the end. The files keep their format.
 - A shot for which a decoder has no answer counts as wrong in every method, and the result says how many there were.
 - The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
 - `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.

@@ -18,7 +18,7 @@ from scalerqec.promised import PromiseBroken
 from scalerqec.specified import EACH_GRAPH, EVERY_GRAPH
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
-from tests.test_decoders.small import surface
+from tests.test_decoders.small import surface, tried
 
 HALF = "corrects T | 2·weight(T) < g.distance"
 INF = math.inf
@@ -281,7 +281,7 @@ def test_every_set_is_tried_once():
         "(1): true for all sets of at most 1 edge"
         in Decoder(circuit, outside("corrects(1)")).review
     )
-    nothing = decoder(f"decoder Zero (g : Graph, s : Syndrome) ⊨ {HALF} ≔ {{ return s[0] & 0 }}")
+    nothing = tried(f"decoder Zero (g : Graph, s : Syndrome) ⊨ {HALF} ≔ {{ return s[0] & 0 }}")
     with pytest.raises(PromiseBroken, match="Zero promises corrects T .*, but it answers 0 for"):
         Decoder(circuit, nothing)
 

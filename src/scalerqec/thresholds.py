@@ -154,11 +154,11 @@ class Threshold(Curves):
         return axes
 
     def _head(self) -> str:
-        if self.reason:
-            return f"no threshold: {self.reason}"
         head = (
             f"threshold p = {_short(self.p, self.error)}, nu = {self.nu:.2f}, chi^2 = "
             f"{self.chi2:.1f} for {self.freedom} degrees of freedom"
+            if not self.reason
+            else f"no threshold: {self.reason}"
         )
         if math.isfinite(self.without_smallest):
             head += f"\nwithout the smallest size: p = {self.without_smallest:.4g}"
@@ -187,7 +187,7 @@ class Threshold(Curves):
                 f"Without the smallest size, the threshold is {self.without_smallest:.4g}. This "
                 "differs by more than the error, so the codes are too small for the last digits."
             )
-        return tuple(said)
+        return (*said, *self.warnings)
 
 
 def threshold(

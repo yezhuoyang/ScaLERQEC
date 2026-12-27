@@ -69,7 +69,7 @@ for every variant with its `name`.
 "scalerqec comparison summary 1", for the file of a comparison: `findings`, `changes`, `kinds` (of noise), `designs` with `name`, `ler`, `low`, `high`, `power` and `shares` (of the kinds
 of noise), and `report`. With `--design NAME` everything above holds for this variant.
 
-The files themselves are described in docs/diagnosis.md of the repository. They are large, because they contain the sample: read them with `report`.
+The files themselves are described in docs/diagnosis_reference.md of the repository. They are large, because they contain the sample: read them with `report`.
 
 ## `scalerqec compare`: "scalerqec compare 1"
 

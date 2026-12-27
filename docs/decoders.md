@@ -47,7 +47,7 @@ A promise is a proposition in Lean about the runs of the program (`Promises.lean
 
 Each promise says how it is known: *proved for every graph*, *checked once for each graph*, *checked in every shot*, or `ASSUMED`,
 if the word `assume` stands before it. It says "proved" only if Lean has accepted the proof on this computer or in a record that comes
-with the package. Otherwise it says `NOT PROVED`, and why.
+with the package. Otherwise it says `NOT PROVED`, and why, and [no function takes this decoder without a flag](#without-a-proof).
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
 nothing about how often the decoder fails for a circuit: that is measured, as for every other decoder.
@@ -195,70 +195,12 @@ those around a cluster. And its instructions are executed one after the other, a
 
 ## A decoder of your own
 
-Write a Python function with `@decoder` above it. In the parentheses there are the promises, which are what other people should read:
+Write it as a text. After its name there are the promises, which are what other people should read:
 
 ```python
-from scalerqec.decoder_python import at_most, decoder, require
+from scalerqec.decoder_language import decoder
 
-@decoder("total, steps ≤ 100·g.edges²")
-def greedy(g, s):
-    out = left = 0
-    for d in range(g.detectors):
-        left += s[d]
-    while left > 0:
-        at_most(g.detectors)                    # one edge in each turn
-        best, pick = 0xffffffff, 0
-        for e in range(g.edges):
-            odd = 0
-            for d in g.ends[e]:
-                odd += s[d]
-            if odd > 0 and g.weight[e] < best:
-                best, pick = g.weight[e], e
-        require(best < 0xffffffff)              # otherwise there is no answer
-        for d in g.ends[pick]:
-            left = (left + 1) - 2 * s[d]
-            s[d] ^= 1
-        out ^= g.flips[pick]
-    return out
-
-print(logical_error_rate(circuit, decoder=greedy))
-```
-
-This function is not called. Its source is read when Python comes to it, and becomes a program in a small language with a meaning in Lean. The
-program is compiled to machine code, and all functions of ScaLERQEC take it. `print(greedy)` shows the program, `greedy.source` the function.
-
-- The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
-  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
-  each detector.
-- All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `signed(a) < signed(b)` compares them as numbers with a sign.
-- `parent = array(g.detectors + 1)` has a word for each entry and `seen = bits(g.edges)` a bit, all 0 at the start.
-- A `while` needs `at_most(n)` as its first line. After `n` turns there is no answer. `for … in range(…)` needs it only if its ends do not
-  follow from the graph.
-- A function with `@part` can be called, as in `x = least(a, b)`, or as `switch(g, s, e)` if it only changes an array.
-- Whole numbers from outside of the function can be used, with the value that they have when the function is read.
-- What the language does not have is an error with the line of your file and with what to write instead: `/`, lists, slices, `break`,
-  `continue`, other functions, a second name for an array.
-
-To look for a mistake, run the function in Python. The numbers and the limits are the same there, and so are the answers. Here `print` in the
-function and a debugger work. In the program `print` is left out.
-
-```python
-from scalerqec.decoder_language import Graph
-
-g = Graph.of(circuit.detector_error_model(decompose_errors=True))
-print(greedy.python(g, [1, 1] + [0] * (g.detectors - 2)))      # the observables that it flips, as bits, or None
-```
-
-Proofs are about the program, so it does not matter how it was written: the union-find decoder as a Python function
-(`tests/test_decoders/test_python.py`) gives the same text for Lean as the one in the package, and has the same proof.
-
-The source has to be in a file or a notebook. If a program writes your decoder, or if you want to have it as a text, write the language itself.
-This is the same decoder:
-
-```python
-from scalerqec import decoder_language
-
-greedy = decoder_language.decoder("""
+greedy = decoder("""
 decoder Greedy (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
   out ← 0 ; left ← 0 ;
   for d < g.detectors { left ← left + s[d] } ;
@@ -282,10 +224,23 @@ decoder Greedy (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔
 print(logical_error_rate(circuit, decoder=greedy))
 ```
 
-`for d < g.detectors` goes through 0, 1, …, and the end is not one of the numbers. `for a ≤ i < b` begins with `a`, and `for d ∈ g.ends[e]`
-goes through a list. Every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The
-[reference](api/scalerqec.rst) has the whole language, and how each part of it is written in Python. An error in the text has a message with
-its line and column.
+This text is a program in a small language with a meaning in Lean. It is compiled to machine code. Lean checks that this code is the program
+and that it keeps the promises, and then all functions of ScaLERQEC take it.
+
+It is a short example, not a good decoder. For this circuit it has no answer in every fifth shot, because it takes the same edge again and
+again until the limit is reached. Each result has a warning that says how often there was no answer.
+
+- The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
+  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
+  each detector.
+- All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `a <± b` compares them as numbers with a sign.
+- `array parent[g.detectors + 1]` has a word for each entry and `bits seen[g.edges]` a bit, all 0 at the start.
+- `for d < g.detectors` goes through 0, 1, …, and the end is not one of the numbers. `for a ≤ i < b` begins with `a`, and `for d ∈ g.ends[e]`
+  goes through a list. After `max n` turns of a `while` there is no answer. A `for` needs `max` only if its ends do not follow from the graph.
+- `def least(a, b) ≔ { … return c }` before the decoder is a part of its own. `x ← least(y, z)` calls it.
+
+Every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The [reference](api/scalerqec.rst) has the whole language.
+An error in the text has a message with its line and column.
 
 | Promise | What is proved | For which graphs and syndromes |
 | --- | --- | --- |
@@ -321,6 +276,29 @@ until the next edge is full. Only then do full edges join clusters, as in Algori
 a repetition code of distance 7 could be corrected wrongly. Now [every error below half of the distance](#errors-below-half-of-the-distance)
 is corrected.
 
+### Without a proof
+
+`Greedy` runs on every computer, because the package has a record that Lean has accepted just this program. If you change one line of it, there
+is no record. Then Lean is asked when the decoder is used for the first time, and the answer is kept on your computer. If Lean is not there or
+does not accept it, `logical_error_rate` and all other functions raise `Unproved`:
+
+```text
+Greedy: NOT PROVED. Lean has not checked that the machine code is this program, nor that it keeps its promises (total and
+steps ≤ 100·g.edges²): the proof is written down, but there is no Lean here to check it ('scalerqec lean' says how to get it), and
+there is no record that it was checked. To use it in spite of this, write decoder=Greedy.compile(unproved=True): then every
+result says so
+```
+
+There are two ways from here. One is [Lean](#checking-the-proofs-yourself). For `total` and `steps` you need no proof of your own. The other
+is for the time while you still work on the decoder:
+
+```py
+print(logical_error_rate(circuit, decoder=greedy.compile(unproved=True)))
+```
+
+This is the same decoder, and Lean is not asked. Each result says that nobody has checked it, in `warnings` and when you print it. With
+`unproved=True` in `logical_error_rate`, `compare`, `sweep` and the others, it is also so for programs and noise models without a proof.
+
 ### Invariants
 
 A decoder can carry the reason why its answers are right. Then Lean proves `explains` for every graph and every syndrome, and nothing has
@@ -343,9 +321,6 @@ for d < g.detectors
 for d < g.detectors invariant ∀ v < d, s[v] = 0 { require ¬ s[d] } ;     -- nothing is left
 ```
 
-In a Python function this is `x = ghost(bits(g.edges))` and `x[e] ^= 1`, and `invariant("out = ⊕ e < g.edges, x[e]·g.flips[e]")` as the first
-line of a loop, or after `at_most`. The formula is a text.
-
 - An **invariant** is true before the loop and after each turn. A loop needs one only if it changes what the claim speaks of, and if what
   is known before it does not say enough. Growing the clusters changes neither `s` nor `out`, so nothing has to be said about it.
 - A **ghost** is only for the proof: no code is made for it, and no other line may read it. The ghost with one bit for each edge is
@@ -359,7 +334,8 @@ which invariants the claim follows. `by H-frame` says that a part changes nothin
 
 ## Decoders from outside
 
-A decoder that was written elsewhere gets a specification, too. Nobody proves it. It is checked while the decoder runs:
+A decoder that was written elsewhere gets a specification, too. Nobody proves it, and it needs no flag, because it is checked while the decoder
+runs:
 
 ```python
 blossom = decoders.outside(
@@ -374,7 +350,8 @@ logical error rate does not change. It is counted, and the result has a warning 
 shots that it had to decode`.
 
 - `lightest` and `within k dB` are compared with the answer of `matching()`, whose proof does not depend on the other decoder. If the
-  answers differ, an exact search decides whether both corrections have the same weight. If it takes too long, this is counted as well.
+  answers differ, an exact search decides whether both corrections have the same weight. If it takes too long, this is counted as well. The
+  search needs the package numba: `pip install "scalerqec[search]"`.
 - `corrects(t)` and `corrects T | …` are tried once for each circuit. If there are more than 50,000 sets of edges, they are not tried, and a
   warning says so.
 - `explains`: an answer has only the observables, not the correction. If an undetected error can flip each observable, as in most
