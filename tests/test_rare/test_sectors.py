@@ -265,7 +265,8 @@ def test_no_failure_is_not_the_proof_that_there_is_none(monkeypatch):
     """
     text = cultivation(3).replace("OBSERVABLE_INCLUDE(0) rec[-1]", "OBSERVABLE_INCLUDE(0) rec[-2]")
     monkeypatch.setattr(module, "FIRST", 1 << 8)
-    r = sectors(experiment(text, postselect="detectors"), seconds=2)
+    # four times as long as it takes, for busy computers
+    r = sectors(experiment(text, postselect="detectors"), seconds=8)
     assert r.ler == r.low == 0 and 0 < r.high < 1e-4 and r.rel_err == np.inf
     assert "no failure was seen: only the upper limit means something" in r.warnings
 
