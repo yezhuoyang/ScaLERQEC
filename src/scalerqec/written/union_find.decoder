@@ -1,0 +1,85 @@
+-- The union-find decoder of Delfosse and Nickerson with weights: clusters grow around the detectors
+-- that fired until each one can explain them, and a forest in it gives the correction. Every edge of
+-- the graph has one or two ends.
+decoder UnionFind (g : Graph, s : Syndrome)
+    ⊨ total, explains, steps ≤ 300·(g.edges + g.detectors + 10)² ≔ {
+  array one[g.edges] ; array two[g.edges] ;     -- the ends of an edge; the last node is the boundary
+  array cluster[g.detectors + 1] ;              -- the number of the cluster in which a node is
+  array odd[g.detectors + 1] ;                  -- 1 if an odd number of detectors in it fired
+  array grown[g.edges] ;                        -- twice the part of an edge that clusters cover
+  array rate[g.edges] ;                         -- at how many of its ends they grow
+  array degree[g.detectors + 1] ;               -- how many edges of the forest are at a node,
+  array link[g.detectors + 1] ;                 -- and the sum of their numbers
+  ghost bits x[g.edges] ;                       -- the correction
+  left ← 0 ; out ← 0 ;
+  for e < g.edges {
+    one[e] ← g.detectors ; two[e] ← g.detectors ;
+    for d ∈ g.ends[e] { one[e] ← two[e] ; two[e] ← d }
+  } ;
+  for v < g.detectors + 1 { cluster[v] ← v } ;
+  for d < g.detectors {
+    odd[d] ← s[d] ;
+    left ← left + s[d]
+  } ;
+
+  -- Odd clusters grow until each one meets another one or the boundary. In a turn all of them grow by
+  -- the same length, until the next edge is full. Only then do full edges join clusters. Twice the
+  -- weight, because then the length is a whole number also if an edge grows at both ends.
+  while left > 0 max g.detectors {
+    length ← 0xffffffff ;
+    for e < g.edges {
+      i ← cluster[one[e]] ; j ← cluster[two[e]] ;
+      ends ← 0 ;
+      if i ≠ j { ends ← odd[i] + odd[j] } ;
+      rate[e] ← ends ;
+      if ends {
+        needed ← ((2·g.weight[e]) - grown[e]) >> (ends - 1) ;
+        if needed < length { length ← needed }
+      }
+    } ;
+    require length < 0xffffffff ;
+    for e < g.edges {
+      if rate[e] {
+        grown[e] ← grown[e] + (rate[e]·length) ;
+        a ← one[e] ; b ← two[e] ;
+        i ← cluster[a] ; j ← cluster[b] ;
+        if grown[e] = 2·g.weight[e] ∧ i ≠ j {
+          if i = g.detectors { i ← j ; j ← g.detectors } ;
+          for v < g.detectors { if cluster[v] = i { cluster[v] ← j } } ;
+          ends ← odd[i] + odd[j] ;
+          both ← (ends & 1) & (j < g.detectors) ;
+          left ← (left + both) - ends ;
+          odd[i] ← 0 ; odd[j] ← both ;
+          degree[a] ← degree[a] + 1 ; link[a] ← link[a] ⊕ e ;
+          degree[b] ← degree[b] + 1 ; link[b] ← link[b] ⊕ e
+        }
+      }
+    }
+  } ;
+
+  -- take the leaves from the forest one by one
+  for d < g.detectors
+      invariant out = ⊕ e < g.edges, x[e]·g.flips[e]
+      invariant ∀ v < g.detectors, s[v] ⊕ (⊕ e ∈ g.near[v], x[e]) = old(s[v]) {
+    v ← d ;
+    while v < g.detectors ∧ degree[v] = 1 max g.detectors {
+      e ← link[v] ;
+      w ← (one[e] ⊕ two[e]) ⊕ v ;
+      degree[v] ← 0 ;
+      degree[w] ← degree[w] - 1 ;
+      link[w] ← link[w] ⊕ e ;
+      if s[v] {
+        out ← out ⊕ g.flips[e] ;
+        ghost x[e] ← x[e] ⊕ 1 ;
+        for a ∈ g.ends[e]
+            invariant out = ⊕ i < g.edges, x[i]·g.flips[i]
+            invariant ∀ u < g.detectors, s[u] ⊕ (⊕ b ∈ rest, (b = u)) ⊕ (⊕ i ∈ g.near[u], x[i]) = old(s[u]) {
+          s[a] ← s[a] ⊕ 1
+        }
+      } ;
+      v ← w
+    }
+  } ;
+  for d < g.detectors invariant ∀ v < d, s[v] = 0 { require ¬ s[d] } ;   -- nothing is left
+  return out
+}

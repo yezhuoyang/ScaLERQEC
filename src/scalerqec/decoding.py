@@ -7,6 +7,7 @@ import pickle
 import re
 import tempfile
 import time
+from collections import Counter
 from functools import cache, cached_property
 from itertools import islice
 from pathlib import Path
@@ -20,8 +21,15 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _engine
 from .bp_osd import ERROR, BpOsd, by_detectors
+from .certified import CertifiedCorrelated, CertifiedMatching, CompiledDecoder, _OnProcessor
 from .confidence import Gap
+from .decoder_language import Graph, WrittenProgram
+from .decoders import OurDecoder, OutsideDecoder
+from .language.shown import Text, listed
+from .promised import Checks, count, try_few
+from .promises import MOST_SETS, Promise
 from .sampling import CircuitLike, circuit_text, clifford_circuit, unpack
+from .specified import EACH_GRAPH, EACH_SHOT, Specified
 
 MEMORY = 64_000_000  # bytes for remembered predictions
 # one shot is judged a second time for so many syndromes that were decoded, and for 16 times as many
@@ -63,6 +71,9 @@ ADVICE = {
     ALONE: 'use decoder="bposd", or the name "pymatching" if this is what you want',
 }
 ITS_JOB = "a function that is given as decoder must build one from a stim.DetectorErrorModel"
+# what can be the matter with a single shot: the decoder has no answer, or its answer breaks a
+# promise, or a search took too long to find this out
+MARKS = ("silent", "broken", "unchecked")
 
 
 def bposd(
@@ -186,6 +197,21 @@ class Correlated:
         return self.matcher.decode_batch(shots, enable_correlations=True, **packed)
 
 
+def certified_search() -> type:
+    """`scalerqec.searched.CertifiedHypergraph`. It is only loaded if somebody asks for it."""
+    try:
+        from .searched import CertifiedHypergraph
+    except ImportError as error:
+        raise ValueError(
+            'the search for errors that flip more than two detectors needs the package numba: pip install "scalerqec[search]"'
+        ) from error
+    return CertifiedHypergraph
+
+
+FAST = (Matching, Correlated, BpOsd, CertifiedMatching, CertifiedCorrelated)
+STEADY = (*FAST, CompiledDecoder, WrittenProgram)  # these always give the same answer
+
+
 class _Files:
     """A sinter decoder that only takes shots from a file and writes its predictions into another
     one.
@@ -278,11 +304,16 @@ class Decoder:
       * "bposd": belief propagation, then ordered statistics decoding (see `BpOsd`);
       * "separate_xz": the same for X checks and Z checks apart, as in many papers (see
         `SeparateXZ`);
+      * "certified": a proved program checks every answer. It is minimum-weight matching (see
+        `CertifiedMatching`) where None would take PyMatching, and an exact search for the fewest
+        errors where None would take BP+OSD (see `scalerqec.searched.CertifiedHypergraph`);
       * a function that builds a decoder from a stim.DetectorErrorModel;
       * a sinter.Decoder;
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
         single observable the result may also have the shape [shots]. If it has a method
-        gap(bool[shots, detectors]) -> float[shots], too, this tells for `gap` how sure it is.
+        gap(bool[shots, detectors]) -> float[shots], too, this tells for `gap` how sure it is;
+      * a decoder with a specification: from `scalerqec.decoders` or `scalerqec.decoder_language`.
+        What it promises and nobody has proved is checked while it runs, see `review`.
 
     Equal syndromes must get equal predictions. A decoder that guesses, because it has a time limit
     or a random schedule, for example, raises the error `Guesses` as soon as that is noticed. Only
@@ -319,6 +350,10 @@ class Decoder:
         self._always: tuple[np.ndarray, ...] | None = None
         self._gap: Gap | None = None  # made when it is needed
         self.reason = ""  # why it is not plain matching, if nobody asked for another decoder
+
+        outside = decoder if isinstance(decoder, OutsideDecoder) else None
+        if outside:
+            decoder = outside.given
         self._decoder = self._build(decoder)
         self._unused = self._heralds()
         if decoder is None and self._unused:
@@ -333,24 +368,37 @@ class Decoder:
                 "% of the noise"
             )
             self._decoder, self._missed = self._build("bposd"), 0.0
+        if isinstance(decoder, str) and decoder == "certified" and self._missed > MISSED:
+            self._decoder, self._missed = self._build(certified_search()), 0.0
+
+        # what it promises, if it has a specification
+        self.specified: Specified | None = outside or getattr(self._decoder, "specified", None)
+        if outside:
+            self.name = outside.name
+        # then the decoders for X and Z have checks of their own
+        self._apart = isinstance(self._decoder, SeparateXZ) and not outside
+        self._checks = self._checked()
         if self._always:
             self._always = tuple(
                 np.packbits(bits, bitorder="little") for bits in (*self._always, self.sees)
             )
         ends = self._decoder.ends if isinstance(self._decoder, SeparateXZ) else [self._decoder]
-        fast = all(isinstance(end, (Matching, Correlated, BpOsd)) for end in ends)
+        fast = all(isinstance(end, FAST) for end in ends) and self._checks is None
         # Syndromes that make a reasonable amount of work: methods with a time limit look at the
         # clock after so many.
         self.batch = min(
             end.batch if isinstance(end, BpOsd) else 20_000 if fast else 1_000 for end in ends
         )
         # it always gives the same answer
-        self._steady = all(type(end) in (Matching, Correlated, BpOsd) for end in ends)
+        self._steady = all(type(end) in STEADY for end in ends)
         # when some shots are judged a second time, and what `seconds` was the last time
         self._due, self._looked = 0, 0.0
         # syndromes handed to the decoder so far, the time that it took for them, and for the
         # quickest call
         self.decoded, self.seconds, self.quickest = 0, 0.0, np.inf
+        # "shots" for `mistakes` so far, and how many of them have one of the `MARKS`
+        self.counts: Counter[str] = Counter()
+        self._marks: dict[str, set[bytes]] = {mark: set() for mark in MARKS}  # syndromes
         self._memory: dict[bytes, bytes] | None = (
             {} if (not fast if remember is None else remember) else None
         )
@@ -361,6 +409,91 @@ class Decoder:
             raise ValueError(
                 f"{self.name} cannot decode even an empty syndrome: {error}"
             ) from error
+        self._untried = self._try_few()
+
+    def _checked(self) -> Checks | None:
+        """What checks the promises in every shot, if there are any that need it."""
+        if self.specified is None or self._apart:
+            return None
+        promises = [p for p in self.specified.promises if self.specified.way(p) == EACH_SHOT]
+        if not promises:
+            return None
+        if isinstance(self._decoder, WrittenProgram):
+            return Checks(promises, self._decoder.graph)
+        model = self._its_model()
+        return Checks(promises, Graph.of(model), model)
+
+    def _its_model(self) -> stim.DetectorErrorModel:
+        """The error model of the decoder, also of one that was built somewhere else."""
+        if self._model is not None:
+            return self._model
+        model, _ = self._error_model()
+        always, self._always, self._model = self._always, None, None
+        if always:
+            raise ValueError(
+                f"the promises of {self.name} cannot be checked for errors with p > 1/2: give a "
+                "function that builds this decoder from a stim.DetectorErrorModel"
+            )
+        return model
+
+    def _try_few(self) -> dict[Promise, str]:
+        """Tries ``corrects(t)`` for this circuit.
+
+        Returns:
+            The promises that were not tried, each with the reason.
+
+        Raises:
+            PromiseBroken: if the decoder does not keep it.
+        """
+        if self.specified is None:
+            return {}
+        if self._apart:
+            return {p: why for d in self._decoder._decoders for p, why in d._untried.items()}
+        left = {}
+        for p in self.specified.promises:
+            if self.specified.way(p) != EACH_GRAPH:
+                continue
+            most = int(p.number)
+            g = (
+                self._decoder.graph
+                if isinstance(self._decoder, WrittenProgram)
+                else Graph.of(self._its_model())
+            )
+            if (sets := count(len(g.edges), most)) > MOST_SETS:
+                left[p] = (
+                    f"Nobody has tried it here: there are {sets:,} sets of at most {most} edges."
+                )
+                continue
+            try_few(self.name, g, most, lambda det: (self._run(det), self._marked("silent", det)))
+        return left
+
+    @property
+    def promised(self) -> str:
+        """The promises that are checked in every shot, or ""."""
+        checks = self._decoder._decoders[0]._checks if self._apart else self._checks
+        return str(checks) if checks else ""
+
+    @property
+    def review(self) -> Text:
+        """The specification of the decoder in words, and what is known about it for this circuit.
+        Nothing if it has none.
+        """
+        if self.specified is None:
+            return Text("")
+        lines = [
+            f"{p}: true for all sets of at most {p.number} edges" if p.number else f"{p}: true"
+            for p in self.specified.promises
+            if self.specified.way(p) == EACH_GRAPH and p not in self._untried
+        ]
+        lines += self._checks.review if self._checks else ()
+        if self._checks and (shots := self.counts["shots"]):
+            lines.append(
+                f"{shots:,} shots so far: {self.counts['broken']:,} answers break a promise, and for "
+                f"{self.counts['unchecked']:,} the search took too long"
+            )
+        here = ["", "For this circuit:", *(f"• {line}" for line in lines)] if lines else []
+        unknown = {**self._untried, **(self._checks.empty if self._checks else {})}
+        return Text("\n".join([self.specified.reviewed(unknown), *here]), prose=True)
 
     # decoders themselves can rarely be pickled: build them again in the other process
     def __reduce__(self):
@@ -377,16 +510,20 @@ class Decoder:
 
     def _build(self, decoder: Any) -> Any:
         """A Matching, a compiled sinter decoder, or another object with decode_batch."""
+        exactly = isinstance(decoder, OurDecoder)  # this one, or none
+        if exactly:
+            decoder = decoder.given
         names = {
             "pymatching": Matching.from_detector_error_model,
             "correlated": Correlated,
             "bposd": BpOsd,
             "separate_xz": SeparateXZ,
+            "certified": CertifiedMatching,
         }
         if isinstance(decoder, str) and decoder not in names:
             raise ValueError(
-                f'unknown decoder "{decoder}": the names are "pymatching", "correlated", "bposd" '
-                'and "separate_xz"'
+                f'unknown decoder "{decoder}": the names are "pymatching", "correlated", "bposd", '
+                '"separate_xz" and "certified"'
             )
         automatic, wanted = decoder is None, isinstance(decoder, str) and decoder == "pymatching"
         if automatic or isinstance(decoder, str):
@@ -410,6 +547,11 @@ class Decoder:
                 decoder, self.reason = BpOsd, problem
             if decoder is Correlated and problem:
                 raise ValueError(f"{problem}: {ADVICE[problem]}")
+            if decoder is CertifiedMatching and problem:
+                if exactly:
+                    raise ValueError(f"{problem}: use scalerqec.decoders.search()")
+                decoder = certified_search()
+
             try:
                 decoder = decoder(model)
             except (TypeError, AttributeError) as error:
@@ -420,10 +562,14 @@ class Decoder:
         # it would use them only if it is told to
         if isinstance(decoder, Matching) and _knows_correlations(decoder):
             decoder = Correlated(decoder)
-        ours = {Matching: "PyMatching", Correlated: "PyMatching with correlations", BpOsd: "BP+OSD"}
-        self.name = (
+        ours = {
+            Matching: "PyMatching",
+            Correlated: "PyMatching with correlations",
+            BpOsd: "BP+OSD",
+        }
+        self.name: str = (
             decoder.name
-            if isinstance(decoder, SeparateXZ)
+            if isinstance(decoder, (SeparateXZ, _OnProcessor))
             else ours.get(type(decoder), type(decoder).__name__)
         )
         if hasattr(decoder, "compile_decoder_for_dem"):
@@ -523,7 +669,7 @@ class Decoder:
     @property
     def _matching(self) -> Matching | None:
         """The graph, if the decoder is matching in one pass."""
-        # sinter wraps it into an object
+        # sinter and the decoders with a proof wrap it into an object
         matching = getattr(self._decoder, "matcher", self._decoder)
         return (
             matching
@@ -638,6 +784,10 @@ class Decoder:
     def warnings(self) -> tuple[str, ...]:
         """What the user of this decoder should know about this circuit."""
         said = [getattr(self._decoder, "warning", None)]
+        said += [f"{self.name} promises {p}. {why}" for p, why in self._untried.items()]
+        if self.specified and (some := [p.of for p in self.specified.promises if p.assumed]):
+            said.append(f"it is ASSUMED, and not proved, that {self.name} keeps {listed(some)}")
+        said += self._checks.empty.values() if self._checks else ()
         if self._missed > 1e-9:
             said.append(
                 f"{self.name} decodes single errors wrongly that BP+OSD corrects "
@@ -651,8 +801,35 @@ class Decoder:
         return tuple(filter(None, said))
 
     def _run(self, det: np.ndarray) -> np.ndarray:
+        """The predictions, and marks for the syndromes with which something is the matter."""
+        silent = np.zeros(len(det), bool)
+        if isinstance(self._decoder, WrittenProgram):
+            predicted, silent = self._decoder.attempt(det)
+            self._mark("silent", det[silent])
+        else:
+            predicted = self._answers(det)
+        if isinstance(self._decoder, SeparateXZ):
+            for mark in MARKS:
+                self._mark(mark, det[self._decoder.marked(mark, det)])
+        if self._checks:
+            some, answers = det[~silent], predicted[~silent]
+            broken, unknown = self._checks(some, answers)
+            self._mark("broken", some[broken])
+            self._mark("unchecked", some[unknown])
+        return predicted
+
+    def _mark(self, mark: str, det: np.ndarray) -> None:
+        self._marks[mark].update(row.tobytes() for row in det)
+
+    def _marked(self, mark: str, det: np.ndarray) -> np.ndarray:
+        """Which syndromes have a mark, of those that have been decoded."""
+        if not (some := self._marks[mark]):
+            return np.zeros(len(det), bool)
+        return np.array([row.tobytes() in some for row in det], bool)
+
+    def _answers(self, det: np.ndarray) -> np.ndarray:
         decoder = self._decoder
-        if isinstance(decoder, (Matching, Correlated, BpOsd)):
+        if isinstance(decoder, STEADY):
             return decoder.decode_batch(det, bit_packed_shots=True, bit_packed_predictions=True)
         if hasattr(decoder, "decode_shots_bit_packed"):  # sinter
             packed = np.asarray(
@@ -691,15 +868,30 @@ class Decoder:
                 f"expected bit-packed syndromes of {self.num_detectors} detectors, not {det.dtype} "
                 f"{det.shape}"
             )
-        # matching may refuse detectors that it does not need, whether they are flipped as a rule or
-        # were cleared
-        if self._always:
-            det = (det ^ self._always[0]) & self._always[2]
+        det = self._shown(det)
         busy = det.any(axis=1)
         predicted = np.repeat(self._quiet, len(det), axis=0)
         if busy.any():
             predicted[busy] = self._decode(det[busy], again)
         return predicted ^ self._always[1] if self._always else predicted
+
+    def _shown(self, det: np.ndarray) -> np.ndarray:
+        """What the decoder sees. Matching may refuse detectors that it does not need, whether they
+        are flipped as a rule or were cleared.
+        """
+        return (det ^ self._always[0]) & self._always[2] if self._always else det
+
+    def silent(self, det: np.ndarray) -> np.ndarray:
+        """Which of these syndromes have no answer, of those that have been decoded. The predictions
+        for them mean nothing, and these shots count as wrong. Only decoders from a text have such
+        syndromes (see `scalerqec.decoder_language`).
+        """
+        return self._marked("silent", self._shown(det))
+
+    def marks(self, det: np.ndarray) -> Counter[str]:
+        """How many of these syndromes have each of the `MARKS`, of those that have been decoded."""
+        shown = self._shown(det)
+        return Counter({mark: int(self._marked(mark, shown).sum()) for mark in MARKS})
 
     def _timed(self, det: np.ndarray) -> np.ndarray:
         start = time.perf_counter()
@@ -723,6 +915,8 @@ class Decoder:
             size = det.shape[1] + self._quiet.shape[1] + 200
             if (len(self._memory) + len(new)) * size > MEMORY:
                 self._memory.clear()
+                for some in self._marks.values():  # the empty syndrome is decoded only once
+                    some &= {bytes(det.shape[1])}
                 new = keys
             step = 4 if self.decoded < 1000 else AGAIN  # small codes have few syndromes
             # not every single one, if they come one by one
@@ -747,7 +941,8 @@ class Decoder:
         return self.mistakes(det, obs, may_guess=may_guess).any(axis=1)
 
     def mistakes(self, det: np.ndarray, obs: np.ndarray, *, may_guess: bool = False) -> np.ndarray:
-        """For every shot, which observables are predicted wrongly, bit-packed.
+        """For every shot, which observables are predicted wrongly, bit-packed. If there is no answer
+        for a shot, these are all.
 
         For `may_guess` see `failures`.
         """
@@ -758,6 +953,10 @@ class Decoder:
                 f"{obs.shape}"
             )
         wrong = predicted ^ obs
+        wrong[self.silent(det)] = np.packbits(
+            np.ones(self.num_observables, bool), bitorder="little"
+        )
+        self.counts.update(self.marks(det), shots=len(det))
         if not (self._steady or may_guess and self._memory is None):
             self._due += self.decoded - before + len(det) // 16
             # If a call takes long whatever it is for, there is not one more after every call.
@@ -907,6 +1106,9 @@ class SeparateXZ:
                 f"X and Z checks cannot be decoded apart: {unclear[0]} belongs to none of them "
                 "alone"
             )
+        # what no error flips counts as an observable of the X checks
+        z = np.array([owner == {1} for owner in owners.values()], dtype=bool)
+        self._owned = [~z, z]
         self._decoders = []
         for kind in (0, 1):
             lines = []
@@ -926,6 +1128,7 @@ class SeparateXZ:
             ] * (self.num_observables > 0)
             self._decoders.append(Decoder(stim.DetectorErrorModel("\n".join(lines)), decoder))
         self.ends = [d._decoder for d in self._decoders]  # what does the work
+        self.specified = self._decoders[0].specified
         self.sees = np.logical_or(
             *(d.sees & (kinds == kind) for kind, d in enumerate(self._decoders))
         )
@@ -936,6 +1139,14 @@ class SeparateXZ:
         det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
         x, z = (decoder(det & side) for decoder, side in zip(self._decoders, self._sides))
         return unpack(x ^ z, self.num_observables)
+
+    def marked(self, mark: str, det: np.ndarray) -> np.ndarray:
+        """Which packed syndromes have one of the `MARKS` for the X checks or for the Z checks."""
+        x, z = (
+            d._marked(mark, d._shown(det & side)) for d, side in zip(self._decoders, self._sides)
+        )
+        both: np.ndarray = x | z
+        return both
 
     def gap(self, shots: np.ndarray) -> np.ndarray:
         """The smaller gap of the two decoders, if both know theirs: see `Decoder.gap`."""
