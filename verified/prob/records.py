@@ -67,7 +67,8 @@ def visit() -> None:
     for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
         print(model(0.001).written.proof.status)
     for name, family in LIBRARY.items():
-        for c in (family, *map(family, SIZES.get(name, ()))):
+        sizes = SIZES.get(name, ())
+        for c in (*[family] * (not getattr(family, "_each", False)), *map(family, sizes)):
             print(c.proof.status)
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):

@@ -12,8 +12,6 @@ from scalerqec.language.lean import Answer
 from scalerqec.logicalq import Trial, Unproved, noise, program
 from scalerqec.logicalq.rounds import SurfaceRound, SurfaceRoundCZ
 
-pytestmark = pytest.mark.usefixtures("without_lean")
-
 NOISE = SI1000NoiseModel(0.002)
 OWN = """
     code Pair ⊨ ⟦2, 1⟧, X̄ = XX, Z̄ = ZI ≔ ⟨ZZ⟩
@@ -22,8 +20,16 @@ OWN = """
 """
 
 
+@pytest.fixture(autouse=True)
+def unrecorded(monkeypatch, without_lean):
+    """No answer from an earlier test: programs, codes and noise models of the library keep theirs."""
+    asked = property(lambda self: self.library.ask(self.lean, self.theorems))
+    monkeypatch.setattr(Checked, "answer", asked)
+    monkeypatch.setattr(Checked, "recorded", property(lambda self: bool(self.answer)))
+
+
 @pytest.fixture
-def recorded(monkeypatch):
+def recorded(monkeypatch, unrecorded):
     """As if Lean had accepted everything."""
     answer = Answer(True, lean="4.29.1", day="2026-12-27")
     monkeypatch.setattr(Checked, "answer", property(lambda self: answer))
