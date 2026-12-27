@@ -80,6 +80,8 @@ class Library:
         project: Its folder in the repository.
         sources: Its folder in the package, if the package brings the files along.
         memory: How much of it Lean may use for one text, in MB.
+        more: Further files of records, such as one for the texts of an example. A script that has
+            such a file adds it with ``dataclasses.replace(library, more=(file,))``.
     """
 
     name: str
@@ -88,6 +90,7 @@ class Library:
     project: str = "verified/prob"
     sources: Path | None = None
     memory: int = 3500
+    more: tuple[Path, ...] = ()
 
     def look(self) -> Installation | str:
         """Lean with these rules, or why it cannot be used."""
@@ -186,10 +189,11 @@ class Library:
                     return old
         except (OSError, ValueError, TypeError):
             pass  # there is none, or it is damaged
-        given = json.loads(self.records.read_text(encoding="utf-8"))
-        if place.name not in given["proved"]:
-            return None
-        return Answer(True, "", False, given["lean"], given["proved"][place.name], given["day"])
+        for file in (self.records, *self.more):
+            given = json.loads(file.read_text(encoding="utf-8"))
+            if rules := given["proved"].get(place.name):
+                return Answer(True, "", False, given["lean"], rules, given["day"])
+        return None
 
 
 @dataclass(frozen=True)

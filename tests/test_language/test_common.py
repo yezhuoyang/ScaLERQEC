@@ -5,7 +5,7 @@ import io
 import json
 import re
 import subprocess
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from types import SimpleNamespace
 
 import pytest
@@ -326,6 +326,22 @@ def test_rules_that_are_not_compiled(library, monkeypatch, missing):
     given = {"lean": "v4.29.1", "day": "2026-12-26"}
     library.records.write_text(json.dumps({"proved": {fingerprint("theorem"): "1"}, **given}))
     assert Claim(library).status.startswith("○ proof recorded")
+
+
+def test_several_files_of_records(library, monkeypatch, tmp_path):
+    """Such as one of the package and one of an example. A record counts the same in all of them."""
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+    files = tmp_path / "package.json", tmp_path / "example.json"
+    for file, lean, texts in zip(files, ("v1", "v2"), (["one", "both"], ["two", "both"])):
+        proved = {fingerprint(text): f"rules of {lean}" for text in texts}
+        file.write_text(json.dumps({"lean": lean, "day": "2026-12-27", "proved": proved}))
+    alone = replace(library, records=files[0])
+    more = replace(alone, more=files[1:])
+    assert alone.ask("two", 1) is None and more.ask("none", 1) is None
+    for text, lean in ("one", "v1"), ("two", "v2"), ("both", "v1"):
+        answer = more.ask(text, 1)
+        assert (answer.good, answer.here, answer.lean) == (True, False, lean)
+        assert (answer.rules, answer.day) == (f"rules of {lean}", "2026-12-27")
 
 
 def test_a_record_belongs_to_what_its_text_imports(library, monkeypatch):
