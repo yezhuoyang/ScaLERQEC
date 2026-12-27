@@ -32,7 +32,7 @@ result.diagnose()     # why it fails: an interactive page in a notebook
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Thirteen short notebooks with pictures, from one surface code to a magic state factory.
+Fourteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
@@ -76,6 +76,7 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | a family of codes | {func}`~scalerqec.curves.sweep`, {func}`~scalerqec.thresholds.threshold` |
 | check matrices, or the name of a code | {mod}`scalerqec.codes` |
 | a logical circuit | {class}`~scalerqec.logical.Program` |
+| a circuit, and what it has to do | {func}`~scalerqec.logicalq.program`, which proves it |
 | only the wish for samples | {class}`~scalerqec.sampling.CompiledDetectorSampler`, as in Stim |
 
 ```{toctree}
@@ -106,6 +107,7 @@ codes
 noise_models
 schemes
 logical
+language
 cultivation
 qstabir_noise_and_schemes
 ```

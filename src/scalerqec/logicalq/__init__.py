@@ -1,0 +1,68 @@
+"""LogicalQ: circuits with a specification, which is proved before the circuit is used.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import program
+
+    teleport = program('''
+        def Teleport (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔
+          b ← |0⟩ ;
+          x ← M(X(a)·X(b)) ;
+          z ← M(Z(a)) ;
+          Z(b)^x ; X(b)^z ;
+          return b
+    ''')
+
+The specification stands after ⊨. ``P ↦ Q`` says: to measure Q after the program is the same as to measure
+P before it, for every input and for all results on the way. So the two flows above say that b is at the
+end what a was at the beginning.
+
+- ``teleport.spec`` is the specification, which people review. ``teleport.review`` says it in words, and
+  says what it leaves open.
+- ``teleport.program`` is the list of steps.
+- ``teleport.proof`` is the derivation: what holds before every step. Lean checks exactly these lines, and
+  ``teleport.proof.lean`` is the text that it reads.
+- ``teleport.compile()`` is the circuit, for `scalerqec.language.clifford`. A program whose specification
+  is not proved raises `Unproved`, which names the wrong step. ``compile(unproved=True)`` gives the circuit
+  in spite of this, with a mark that is printed above it.
+
+A stabilizer code is written in the same way. Its checks come first, and what stands behind the name is a
+claim, which is proved.
+
+.. code-block:: python
+
+    from scalerqec.logicalq import code
+
+    five = code("code Five : ⟦5, 1, 3⟧ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩, X̄ ≔ XXXXX, Z̄ ≔ ZZZZZ")
+    rotate = program("def Rotate (a : Five) : (a : Five) ⊨ X̄(a) ↦ Ȳ(a), Z̄(a) ↦ X̄(a) ≔ C_XYZ(a)", Five=five)
+
+``five.review`` says what the claim means. If X̄ and Z̄ are not in the text, it also says which operators were
+chosen for them. A program with blocks of a code as inputs may use that all checks of these blocks are 1. For
+every block that it returns, it is proved that the checks are 1 again.
+
+`Surface`, `XZZX` and `Iceberg` are families of codes that every program can use, as in ``a : Surface(5)``.
+Their parameters are proved for every size.
+
+Every sign can also be typed with a normal keyboard: ``|->`` for ↦, ``|=`` for ⊨, ``:=`` for ≔, ``<-`` for
+←, ``Qubit`` for 𝒬.
+"""
+
+from ._base import Unproved
+from ._code import Code, CodeProof
+from ._compiled import Compiled
+from ._program import Program, Proof, code, program
+from .library import XZZX, Iceberg, Surface
+
+__all__ = [
+    "XZZX",
+    "Code",
+    "CodeProof",
+    "Compiled",
+    "Iceberg",
+    "Program",
+    "Proof",
+    "Surface",
+    "Unproved",
+    "code",
+    "program",
+]

@@ -1,0 +1,1139 @@
+"""From the tree of a program to commands on numbered qubits.
+
+`meaning` goes once through a program. It gives numbers to the qubits and to the results, and makes the
+lines of the derivation: a `Line` is one step as people read it, with its commands, and a `Fork` is an
+``if``, whose branches have lines of their own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from functools import cached_property, reduce
+from itertools import pairwise
+from operator import eq, le, ne
+from typing import Any as Anything
+from typing import TypeAlias, TypeGuard
+
+from ..language.source import LanguageError, Node
+from . import _algebra as algebra
+from ._algebra import ANY, FALSE, TRUE, Assertion, Choice, Condition, Not, Sum, Word
+from ._syntax import (
+    BARS,
+    Apply,
+    Binary,
+    Bind,
+    Def,
+    Expression,
+    For,
+    If,
+    Index,
+    Match,
+    Name,
+    Number,
+    Product,
+    Range,
+    Return,
+    Step,
+    Stop,
+    Type,
+    Typed,
+    Unary,
+    things,
+)
+
+MOST_STEPS = 200_000
+LONGEST = 16  # registers with more qubits are printed qubit by qubit
+COMPARED = {"=": eq, "≠": ne, "≤": le}
+WIDTH = "⟦n⟧"  # inside of a code: under this name, which nobody can write, is its number of qubits
+
+X, Z = Word(x=1), Word(z=1)
+Y = Word(1, 1, 1)
+LETTERS = {"I": Word(), "X": X, "Y": Y, "Z": Z}
+
+
+def at(p: Word, qubit: int) -> Word:
+    """The operator `p` of the qubit 0, on another qubit."""
+    return Word(p.a, p.x << qubit, p.z << qubit)
+
+
+GATES: dict[str, Callable[..., tuple[Word, ...]]] = {
+    "S": lambda a: (at(Z, a),),
+    "S_DAG": lambda a: (at(-Z, a),),
+    "SQRT_X": lambda a: (at(X, a),),
+    "SQRT_X_DAG": lambda a: (at(-X, a),),
+    "SQRT_Y": lambda a: (at(Y, a),),
+    "SQRT_Y_DAG": lambda a: (at(-Y, a),),
+    "H": lambda a: (at(Z, a), at(X, a), at(Z, a)),
+    "C_XYZ": lambda a: (at(X, a), at(Z, a)),
+    "C_ZYX": lambda a: (at(-Z, a), at(-X, a)),
+    "CX": lambda a, b: _controlled(at(Z, a), at(X, b)),
+    "CY": lambda a, b: _controlled(at(Z, a), at(Y, b)),
+    "CZ": lambda a, b: _controlled(at(Z, a), at(Z, b)),
+    "SWAP": lambda a, b: GATES["CX"](a, b) + GATES["CX"](b, a) + GATES["CX"](a, b),
+}
+"""Every gate as a product of rotations (1 − i p)/√2, the first one first. This table finds the lines of a
+derivation. Lean has its own, which is proved."""
+PAIRS = ("CX", "CY", "CZ", "SWAP")
+
+
+def _controlled(p: Word, q: Word) -> tuple[Word, ...]:
+    return p, q, -(p * q)
+
+
+# Commands. Each has its number of results (`size`), and what has to hold before it.
+
+
+@dataclass(frozen=True)
+class Gate:
+    name: str
+    qubits: tuple[int, ...]
+    size = 0
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        for p in reversed(GATES[self.name](*self.qubits)):
+            after = algebra.rotated(p, after)
+        return after
+
+
+@dataclass(frozen=True)
+class Pauli:
+    """The Pauli operator as a gate, if the condition holds."""
+
+    word: Word
+    condition: Condition = TRUE
+    size = 0
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        turned = algebra.each(
+            after, lambda b: b if self.word.commutes(b.word) else replace(b, word=-b.word)
+        )
+        return algebra.branch(self.condition, turned, after)
+
+
+@dataclass(frozen=True)
+class Prepare:
+    """The qubit becomes |0⟩. This has a result, which nobody sees."""
+
+    qubit: int
+    size = 1
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        after = Pauli(at(X, self.qubit), Sum(1 << first)).before(first + 1, after, tools)
+        return Measure(at(Z, self.qubit)).before(first, after, tools)
+
+
+@dataclass(frozen=True)
+class Measure:
+    word: Word
+    size = 1
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        return algebra.measured(self.word, first, after, tools.names, tools.choice)
+
+
+@dataclass(frozen=True)
+class Abort:
+    size = 0
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        return ANY
+
+
+@dataclass(frozen=True)
+class Decide:
+    condition: Condition
+    yes: tuple[Command, ...]
+    no: tuple[Command, ...]
+
+    @property
+    def size(self) -> int:
+        return max(size(self.yes), size(self.no))
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        branches = [
+            backwards(
+                body, first, algebra.without(after, first + size(body), first + self.size), tools
+            )
+            for body in (self.yes, self.no)
+        ]
+        return algebra.branch(self.condition, *branches)
+
+
+@dataclass(frozen=True)
+class Again:
+    """The program itself, for the number before: here the proof uses that it is right."""
+
+    size = 0  # nobody knows it, and nothing after it may depend on it
+
+    def before(self, first: int, after: Assertion, tools: Tools) -> Assertion:
+        assert tools.again
+        have, gives = tools.again
+        if after in (gives, ANY):
+            return have
+        return algebra.Fail("the recursion does not give what is needed after it")
+
+
+Command: TypeAlias = Gate | Pauli | Prepare | Measure | Abort | Decide | Again
+
+
+@dataclass(frozen=True)
+class Tools:
+    """How words are printed, and which of two right assertions to take before a measurement."""
+
+    names: Callable[[Word], str]
+    choice: Choice = lambda: False
+    again: tuple[Assertion, Assertion] | None = None  # the specification that is proved
+
+
+def size(body: Iterable[Command]) -> int:
+    return sum(c.size for c in body)
+
+
+def backwards(body: Sequence[Command], first: int, after: Assertion, tools: Tools) -> Assertion:
+    last = first + size(body)
+    for command in reversed(body):
+        last -= command.size
+        after = command.before(last, after, tools)
+    return after
+
+
+# Lines
+
+
+@dataclass(frozen=True)
+class Line(Node):
+    """A step. `first` is the number of the first result that it can give."""
+
+    text: str
+    commands: tuple[Command, ...]
+    first: int
+    called: bool = False  # whether it is another program
+
+
+@dataclass(frozen=True)
+class Fork(Node):
+    """An ``if``. It is `never` true if it says that a sum of results does not have its certain value."""
+
+    text: str
+    condition: Condition
+    yes: tuple[Row, ...]
+    no: tuple[Row, ...]
+    first: int
+    never: str = ""
+
+
+Row: TypeAlias = Line | Fork
+
+
+def commands(rows: Iterable[Row]) -> tuple[Command, ...]:
+    found: list[Command] = []
+    for row in rows:
+        if isinstance(row, Line):
+            found += row.commands
+        else:
+            found.append(Decide(row.condition, commands(row.yes), commands(row.no)))
+    return tuple(found)
+
+
+# Values of names
+
+
+class Qubits(tuple[int, ...]):
+    """The numbers of some qubits."""
+
+
+class Block(Qubits):
+    """The qubits of a block of a code. What `code` is, `scalerqec.logicalq._code.Sheet` says.
+
+    That something is a block says only what ``X̄(a)`` means. That the checks of `a` have the value 1 at the
+    end is a part of the specification, and it is proved.
+    """
+
+    code: Anything
+
+    def __new__(cls, qubits: Iterable[int], code: Anything) -> Block:
+        """The block with these qubits, in the order of the code."""
+        found = super().__new__(cls, qubits)
+        found.code = code
+        return found
+
+
+class Bits(tuple[Condition, ...]):
+    """Several bits, ``s : 𝔹^n``."""
+
+
+@dataclass(frozen=True)
+class Lost:
+    """A name that cannot be used here, and why."""
+
+    why: str
+
+
+@dataclass(frozen=True)
+class Open:
+    """A number of the type ℕ without a value: the proof is for all of them."""
+
+
+Value: TypeAlias = int | Qubits | Bits | Lost | Open | Condition
+
+
+@dataclass
+class Meaning:
+    """A program for given numbers: its lines, and what its names stand for.
+
+    Attributes:
+        rows: The lines.
+        qubits: A name for every qubit.
+        results: A name for every result of a measurement, or "" if it has none.
+        inputs, outputs: What the names in the specification stand for, before and after.
+        returned: The names and types of the results.
+        given: The checks of the blocks at the beginning, with their names. They have the value 1.
+        wanted: The checks of the blocks at the end. The specification says that they have the value 1.
+        codes: The codes of these blocks.
+    """
+
+    rows: tuple[Row, ...] = ()
+    qubits: list[str] = field(default_factory=list)
+    results: list[str] = field(default_factory=list)
+    inputs: dict[str, Value] = field(default_factory=dict)
+    outputs: dict[str, Value] = field(default_factory=dict)
+    returned: tuple[Typed, ...] = ()
+    given: list[tuple[str, Word]] = field(default_factory=list)
+    wanted: list[tuple[str, Word]] = field(default_factory=list)
+    codes: dict[str, Anything] = field(default_factory=dict)
+
+    @cached_property
+    def group(self) -> algebra.Group:
+        """The products of the checks at the beginning."""
+        return algebra.Group(len(self.qubits), [p for _, p in self.given])
+
+    def words(self, p: Word) -> str:
+        """A Pauli operator as people read it."""
+        minus = {0: "", 1: "i·", 2: "−", 3: "−i·"}[(p.a - (p.x & p.z).bit_count()) % 4]
+        parts, done = [], 0
+        for q in range(p.qubits.bit_length()):
+            if (p.qubits & ~done) >> q & 1:
+                name, register = self.register(q)
+                some = p.qubits & sum(1 << r for r in register)
+                if some.bit_count() > 1 and len(register) <= LONGEST:
+                    parts.append(f"{''.join(p.letter(r) for r in register)}({name})")
+                    done |= some
+                else:
+                    parts.append(f"{p.letter(q)}({self.qubits[q]})")
+        return minus + ("·".join(parts) or "1")
+
+    def register(self, qubit: int) -> tuple[str, list[int]]:
+        """The name of the register that has this qubit, and all its qubits in their order."""
+        name = self.qubits[qubit].split("[")[0]
+        if name == self.qubits[qubit]:
+            return name, [qubit]
+        parts = {own: q for q, own in enumerate(self.qubits) if own.split("[")[0] == name}
+        own = [parts.get(f"{name}[{i}]", -1) for i in range(len(parts))]
+        return (name, own) if len(parts) > 1 and -1 not in own else (name, [qubit])
+
+    def sum(self, of: int) -> str:
+        names = [self.results[i] or f"result {i}" for i in range(of.bit_length()) if of >> i & 1]
+        return " ⊕ ".join(names)
+
+    def signed(self, p: Word, sign: int) -> str:
+        if not sign:
+            return self.words(p)
+        s = self.sum(sign)
+        power = f"(−1)^{f'({s})' if ' ' in s else s}"
+        text = self.words(p)
+        if text in ("1", "−1"):
+            return text[:-1] + power
+        return f"−{power}·{text[1:]}" if text[0] == "−" else f"{power}·{text}"
+
+    def shown(self, a: Assertion) -> str:
+        """An assertion as people read it."""
+        if isinstance(a, algebra.Is):
+            return self.signed(a.word, a.sign)
+        never = []
+        while isinstance(a, algebra.Cases) and ANY in (a.yes, a.no):
+            never.append((a.of, f"{self.sum(a.of)} = {int(a.no == ANY)}"))
+            a = a.yes if a.no == ANY else a.no
+        if never:
+            return f"{self.shown(a)} where {', '.join(text for _, text in sorted(never))}"
+        if isinstance(a, algebra.Cases):
+            return f"if {self.sum(a.of)} then {self.shown(a.yes)} else {self.shown(a.no)}"
+        return "anything" if a == ANY else "?"
+
+
+def wrong(reason: str, node: Node) -> LanguageError:
+    return LanguageError(reason, node.place)
+
+
+# Expressions
+
+
+def whole(e: Expression, names: Mapping[str, Value]) -> int:
+    """The value of an expression that is a number."""
+    if isinstance(e, Number):
+        return e.value
+    if isinstance(e, Name):
+        value = look(e, names)
+        if isinstance(value, Open):
+            raise wrong(f"{e} has no value here. Give it one, as in {e}=5", e)
+        if type(value) is not int:
+            raise wrong(f"{e} is not a number", e)
+        return value
+    if isinstance(e, Unary) and e.sign == "−":
+        return -whole(e.of, names)
+    if isinstance(e, Binary) and e.sign in "+−·/%^":
+        values = [whole(p, names) for p in e.parts]
+        total = values[0]
+        for v in values[1:]:
+            if e.sign in "/%" and v == 0:
+                raise wrong(f"{e} divides by 0", e)
+            if e.sign == "/" and total % v:
+                raise wrong(f"{e} is not a whole number", e)
+            if e.sign == "^" and not (0 <= v <= 64 and abs(total) <= 1000):
+                raise wrong(f"{e} is too large", e)
+            total = {
+                "+": lambda a, b: a + b,
+                "−": lambda a, b: a - b,
+                "·": lambda a, b: a * b,
+                "/": lambda a, b: a // b,
+                "%": lambda a, b: a % b,
+                "^": lambda a, b: a**b,
+            }[e.sign](total, v)
+        return total
+    raise wrong(f"{e} is not a number", e)
+
+
+def look(e: Name | Index, names: Mapping[str, Value]) -> Value:
+    """What a name stands for."""
+    if isinstance(e, Index):
+        i = whole(e.at, names)
+        own, all_ = f"{e.of}[{i}]", names.get(str(e.of))
+        if own in names:
+            value = names[own]
+        elif isinstance(all_, (Qubits, Bits)):
+            if not 0 <= i < len(all_):
+                raise wrong(f"{e.of} has the parts 0 to {len(all_) - 1}, and no {i}", e)
+            value = Qubits([all_[i]]) if isinstance(all_, Qubits) else all_[i]
+        elif isinstance(all_, Lost):
+            value = all_
+        else:
+            raise wrong(f"there is no {own} here", e)
+    elif e.text in names:
+        value = names[e.text]
+        for i in range(len(value) if isinstance(value, Qubits) else 0):
+            if isinstance(part := names.get(f"{e}[{i}]"), Lost):
+                value = part
+                break
+    else:
+        parts: list[Value] = []
+        while (one := names.get(f"{e.text}[{len(parts)}]")) is not None:
+            parts.append(one)
+        qubits = [q for p in parts if isinstance(p, Qubits) for q in p]
+        bits = [p for p in parts if is_bit(p)]
+        if not parts:
+            raise wrong(f"there is no {e} here", e)
+        if lost := [p for p in parts if isinstance(p, Lost)]:
+            value = lost[0]
+        elif qubits and bits:
+            raise wrong(f"{e} has qubits and bits", e)
+        else:
+            value = Qubits(qubits) if qubits else Bits(bits)
+    if isinstance(value, Lost):
+        raise wrong(f"{e} cannot be used here: {value.why}", e)
+    return value
+
+
+def is_bit(value: Value | None) -> TypeGuard[Condition]:
+    return isinstance(value, (Sum, Not, algebra.Both))
+
+
+def bit(e: Expression, names: Mapping[str, Value]) -> Condition:
+    """The value of an expression that is a bit."""
+    if isinstance(e, Number) and e.value in (0, 1):
+        return TRUE if e.value else FALSE
+    if isinstance(e, (Name, Index)):
+        value = look(e, names)
+        if isinstance(value, Bits) and len(value) == 1:
+            return value[0]
+        if not is_bit(value):
+            raise wrong(f"{e} is not a bit", e)
+        return value
+    if isinstance(e, Unary) and e.sign == "¬":
+        return algebra.negated(bit(e.of, names))
+    if isinstance(e, Binary) and e.sign in "∧∨⊕":
+        parts = [bit(p, names) for p in e.parts]
+        total = parts[0]
+        for p in parts[1:]:
+            total = algebra.xor(total, p) if e.sign == "⊕" else algebra.both(e.sign, total, p)
+        return total
+    if isinstance(e, Binary) and e.sign in COMPARED:
+        if e.sign == "≠" and len(e.parts) > 2:
+            raise wrong(f"{e} can be read in two ways", e)
+        if e.sign != "≤" and any(measured(p, names) for p in e.parts):
+            bits = [bit(p, names) for p in e.parts]
+            other = [algebra.xor(a, b) for a, b in pairwise(bits)]
+            return other[0] if e.sign == "≠" else reduce(both, map(algebra.negated, other))
+        values = [whole(p, names) for p in e.parts]
+        return TRUE if all(map(COMPARED[e.sign], values, values[1:])) else FALSE
+    raise wrong(f"{e} is not a bit", e)
+
+
+def both(left: Condition, right: Condition) -> Condition:
+    return algebra.both("∧", left, right)
+
+
+def measured(e: Expression, names: Mapping[str, Value]) -> bool:
+    """Whether this is a bit, and not a number."""
+    if isinstance(e, (Name, Index)):
+        return not isinstance(value := look(e, names), (int, Open)) and not isinstance(
+            value, Qubits
+        )
+    return isinstance(e, (Unary, Binary)) and e.sign in {"¬", "∧", "∨", "⊕", *COMPARED}
+
+
+def some_qubits(arguments: Iterable[Expression], names: Mapping[str, Value]) -> list[int]:
+    found: list[int] = []
+    for e in arguments:
+        value = look(e, names) if isinstance(e, (Name, Index)) else None
+        if not isinstance(value, Qubits):
+            raise wrong(f"{e} is not a qubit", e)
+        if set(value) & set(found):
+            raise wrong(f"{e} is there twice", e)
+        found += value
+    return found
+
+
+def pauli(e: Expression, names: Mapping[str, Value]) -> tuple[Word, Condition]:
+    """The value of an expression that is a Pauli operator, with a sign that can depend on results."""
+    if isinstance(e, Number) and e.value == 1:
+        return Word(), FALSE
+    if isinstance(e, Unary) and e.sign == "−":
+        word, sign = pauli(e.of, names)
+        return -word, sign
+    if isinstance(e, Binary) and e.sign == "·":
+        word, sign = Word(), FALSE
+        for part in e.parts:
+            w, s = pauli(part, names)
+            word, sign = word * w, algebra.xor(sign, s)
+        return word, sign
+    if isinstance(e, Binary) and e.sign == "^" and e.parts[0] == Unary("−", Number(1)):
+        return Word(), bit(Binary("^", e.parts[1:]) if len(e.parts) > 2 else e.parts[1], names)
+    if isinstance(e, Product):
+        word, sign = Word(), FALSE
+        for i in span(e.over, names):
+            w, s = pauli(e.of, {**names, e.over.name: i})
+            word, sign = word * w, algebra.xor(sign, s)
+        return word, sign
+    if WIDTH in names and isinstance(e, (Name, Index)):
+        return in_code(e, names), FALSE
+    if isinstance(e, Apply) and (
+        bar := e.head.of if isinstance(e.head, Index) else e.head
+    ).text in (
+        *BARS,
+        "S",
+    ):
+        return of_block(e, bar.text, names), FALSE
+    if isinstance(e, Apply) and is_pauli(e):
+        letters, qubits = str(e.head), some_qubits(e.arguments, names)
+        if len(letters) != len(qubits):
+            raise wrong(
+                f"{letters} is for {len(letters)} qubit{'s' * (len(letters) > 1)}, and "
+                f"{len(qubits)} {'are' if len(qubits) > 1 else 'is'} given",
+                e,
+            )
+        word = Word()
+        for letter, q in zip(letters, qubits):
+            word *= at(LETTERS[letter], q)
+        return word, FALSE
+    raise wrong(f"{e} is not a Pauli operator", e)
+
+
+def in_code(e: Name | Index, names: Mapping[str, Value]) -> Word:
+    """``XZZXI``, or ``X[3]``: an operator on the numbered qubits of a code."""
+    n = names[WIDTH]
+    assert isinstance(n, int)
+    if isinstance(e, Index):
+        q = whole(e.at, names)
+        if e.of.text not in LETTERS:
+            raise wrong(f"{e.of} is not X, Y or Z", e)
+        if not 0 <= q < n:
+            raise wrong(f"the code has the qubits 0 to {n - 1}, and no {q}", e)
+        return at(LETTERS[e.of.text], q)
+    if set(e.text) - set(LETTERS):
+        raise wrong(f"{e} is not a Pauli operator", e)
+    if len(e.text) != n:
+        raise wrong(f"{e} has {len(e.text)} letters, and the code has {n} qubits", e)
+    word = Word()
+    for q, letter in enumerate(e.text):
+        word *= at(LETTERS[letter], q)
+    return word
+
+
+def of_block(e: Apply, name: str, names: Mapping[str, Value]) -> Word:
+    """``X̄(a)``, ``Z̄[1](a)`` or ``S[2](a)`` for a block `a` of a code."""
+    block = look(e.arguments[0], names) if isinstance(e.arguments[0], (Name, Index)) else None
+    if len(e.arguments) != 1 or not isinstance(block, Block):
+        raise wrong(f"{e.head} is an operator of one block of a code", e)
+    code = block.code
+    rows = {"X̄": code.X, "Z̄": code.Z, "Ȳ": code.X, "S": code.S}[name]
+    if isinstance(e.head, Index):
+        i = whole(e.head.at, names)
+    elif name == "S":
+        raise wrong("S is a gate, and the checks of a block are S[0](a), S[1](a), ...", e)
+    elif len(rows) == 1:
+        i = 0
+    else:
+        raise wrong(f"{e.arguments[0]} has {len(rows)} logical qubits, so write {name}[0]", e)
+    if not 0 <= i < len(rows):
+        raise wrong(f"there is no {name}[{i}]: the last one is {name}[{len(rows) - 1}]", e)
+    word = rows[i] if name != "Ȳ" else (code.X[i] * code.Z[i]).times(1)
+    return placed(word, block)
+
+
+def placed(p: Word, qubits: Sequence[int]) -> Word:
+    """An operator of a code on the qubits of a block."""
+    x = sum(1 << q for i, q in enumerate(qubits) if p.x >> i & 1)
+    z = sum(1 << q for i, q in enumerate(qubits) if p.z >> i & 1)
+    return Word(p.a, x, z)
+
+
+def is_pauli(e: Expression) -> bool:
+    return isinstance(e, Apply) and isinstance(e.head, Name) and not set(e.head.text) - set("IXYZ")
+
+
+def span(over: Range, names: Mapping[str, Value]) -> list[int]:
+    """The numbers in a range."""
+    a, b = whole(over.first, names), whole(over.last, names)
+    if b - a >= MOST_STEPS:
+        raise wrong(f"{b - a + 1} turns are too many", over)
+    some = []
+    for i in range(a, b + 1):
+        holds = TRUE if over.where is None else bit(over.where, {**names, over.name: i})
+        if holds not in (TRUE, FALSE):
+            raise wrong(f"{over.where} is not only about numbers", over)
+        if holds == TRUE:
+            some.append(i)
+    return some
+
+
+def settled(e: Expression, names: Mapping[str, Value]) -> Expression:
+    """The expression with numbers in the place of their names, as it is printed in a derivation."""
+    if isinstance(e, Name):
+        value = names.get(e.text)
+        return Number(value) if type(value) is int else e
+    if isinstance(e, Index):
+        return Index(e.of, Number(whole(e.at, names)))
+    if isinstance(e, Apply):
+        head = e.head if isinstance(e.head, Name) else Index(e.head.of, settled(e.head.at, names))
+        return Apply(head, tuple(settled(a, names) for a in e.arguments))
+    if isinstance(e, Product):
+        parts = [settled(e.of, {**names, e.over.name: i}) for i in span(e.over, names)]
+        return Binary("·", tuple(parts)) if len(parts) > 1 else parts[0] if parts else Number(1)
+    if isinstance(e, Unary):
+        return Unary(e.sign, settled(e.of, names))
+    if isinstance(e, Binary):
+        parts = [settled(p, names) for p in e.parts]
+        done = Binary(e.sign, tuple(parts))
+        if e.sign in "+−·/%" and all(isinstance(p, Number) for p in parts):
+            return Number(whole(done, {}))
+        if e.sign in COMPARED and all(isinstance(p, Number) for p in parts):
+            return Number(int(bit(done, {}) == TRUE))
+        return done
+    return e
+
+
+# Programs
+
+
+class _Builder:
+    """Makes the lines of one program."""
+
+    def __init__(self, library: Mapping[str, Anything]) -> None:
+        self.library = library  # programs and codes that can be used
+        self.made = Meaning()
+        self.steps = 0
+        self.again: Def | None = None  # its recursion is not unrolled
+
+    # Names
+
+    def fresh(self, name: str, where: Node) -> str:
+        """Refuses a name that has a meaning already."""
+        taken = name in self.library or name in GATES or name == "M" or not set(name) - set("IXYZ")
+        if taken or name in BARS:
+            raise wrong(f"{name} has a meaning already, so it cannot be a new name", where)
+        return name
+
+    def kind(self, t: Type, names: Mapping[str, Value]) -> tuple[int, Anything]:
+        """How many qubits or bits a type has, and which code it is, or None."""
+        if t.name in ("𝒬", "𝔹"):
+            n = whole(t.size, names) if t.size else 1
+            if t.arguments or not 0 < n <= MOST_STEPS:
+                raise wrong(f"{t} is not a type" if t.arguments else f"{t} has {n} parts", t)
+            return n, None
+        code = self.library.get(t.name)
+        if code is None or not is_code(code):
+            raise wrong(
+                f"{t.name} is not a type. To use a code of another text: program(…, {t.name}=…)", t
+            )
+        if t.size:
+            raise wrong(f"several blocks have several names, as in 'a b : {t.name}'", t)
+        numbers = [whole(a, names) for a in t.arguments]
+        if len(numbers) != len(code.missing) or min(numbers, default=0) < 0:
+            open_ = ", ".join(code.missing)
+            raise wrong(f"{t} should be {t.name}{f'({open_})' if open_ else ''}", t)
+        name = str(Type(t.name, None, tuple(map(Number, numbers))))
+        if name not in self.made.codes:
+            self.made.codes[name] = code(*numbers) if numbers else code
+        sheet = self.made.codes[name].sheet
+        if sheet.wrong:
+            line = f"{sheet.line}: " if sheet.line else ""
+            raise wrong(f"{name} is not a code. {line}{sheet.wrong}", t)
+        return sheet.n, sheet
+
+    def new(self, name: str) -> int:
+        self.made.qubits.append(name)
+        return len(self.made.qubits) - 1
+
+    # Steps
+
+    def body(
+        self, steps: Iterable[Step], names: dict[str, Value], first: int, inside: str
+    ) -> tuple[Row, ...]:
+        """The lines of some steps, which can use `names` and add to them."""
+        rows: list[Row] = []
+        for step in steps:
+            self.steps += 1
+            if self.steps > MOST_STEPS:
+                raise wrong(f"the program has more than {MOST_STEPS} steps", step)
+            for row in self.step(step, names, first, inside):
+                rows.append(row)
+                first += size(commands([row]))
+        return tuple(rows)
+
+    def results(self, first: int, number: int, name: str) -> None:
+        """Names for the next results. In two branches the same number can have two names."""
+        have = self.made.results
+        have += [""] * (first + number - len(have))
+        for i in range(first, first + number):
+            if name and name not in have[i].split("/"):
+                have[i] = f"{have[i]}/{name}" if have[i] else name
+
+    def step(self, step: Step, names: dict[str, Value], first: int, inside: str) -> Iterable[Row]:
+        place = step.place
+        if isinstance(step, For):
+            name = step.over.name
+            self.fresh(name, step.over)
+            for i in span(step.over, names):
+                before = names.get(name)
+                names[name] = i
+                rows = self.body(step.body, names, first, inside)
+                first += size(commands(rows))
+                if before is None:
+                    del names[name]
+                else:
+                    names[name] = before
+                yield from rows
+        elif isinstance(step, If):
+            condition = bit(step.condition, names)
+            if condition in (
+                TRUE,
+                FALSE,
+            ):  # it is about numbers, so only one block is a part of the program
+                yield from self.body(
+                    step.yes if condition == TRUE else step.no, names, first, inside
+                )
+                return
+            text = f"if {settled(step.condition, names)}"
+            yes, no = dict(names), dict(names)
+            made = self.body(step.yes, yes, first, inside), self.body(step.no, no, first, inside)
+            names.clear()
+            names.update(self.joined(condition, yes, no, step.condition))
+            yield Fork(text, condition, made[0], made[1], first, place=place)
+        elif isinstance(step, Match):
+            n = names.get(step.of)
+            if isinstance(n, Open):
+                raise wrong("recursion has to be the only step of its program", step)
+            if type(n) is not int:
+                raise wrong(f"{step.of} is not a number", step)
+            if n < 0:
+                raise wrong(f"{step.of} is {n}, and there are cases for 0, 1, 2, ... only", step)
+            if n:
+                names[step.of] = n - 1
+            yield from self.body(step.more if n else step.zero, names, first, inside)
+            names[step.of] = n
+        elif isinstance(step, Stop):
+            yield Line(step.word, (Abort(),) if step.word == "abort" else (), first, place=place)
+        elif isinstance(step, Return):
+            raise wrong("return stands at the end of the program, not in a block", step)
+        elif isinstance(step, Bind):
+            yield self.bind(step, names, first, inside)
+        else:
+            what = self.do(step.what, names, first, inside)
+            text, called = str(settled(step.what, names)), self.is_program(step.what)
+            yield Line(text, what, first, called, place=place)
+
+    def joined(
+        self, condition: Condition, yes: dict[str, Value], no: dict[str, Value], where: Expression
+    ) -> dict[str, Value]:
+        """The names after a decision."""
+        found: dict[str, Value] = {}
+        for name in [*yes, *(n for n in no if n not in yes)]:
+            a, b = yes.get(name), no.get(name)
+            if a is not None and type(a) is type(b) and a == b and _code(a) == _code(b):
+                found[name] = a
+            elif a is None or b is None:
+                found[name] = Lost(f"only one branch of 'if {where}' gives it a value")
+            elif is_bit(a) and is_bit(b):
+                found[name] = algebra.choose(condition, a, b)
+            else:
+                lost = [v for v in (a, b) if isinstance(v, Lost)]
+                found[name] = (
+                    lost[0]
+                    if lost
+                    else Lost(f"it is something else in each branch of 'if {where}'")
+                )
+        return found
+
+    def bind(self, step: Bind, names: dict[str, Value], first: int, inside: str) -> Line:
+        targets, value = [], step.value
+        for t in step.names:
+            self.fresh(t.of.text if isinstance(t, Index) else t.text, t)
+            targets.append(str(settled(t, names)) if isinstance(t, Index) else t.text)
+            if isinstance(t, Index) and t.of.text in names and not isinstance(value, str):
+                raise wrong(f"{t.of} is one thing already, and {targets[-1]} is a new one", t)
+            if isinstance(t, Name) and f"{t}[0]" in names:
+                raise wrong(f"{t} has parts already, such as {t}[0]", t)
+        if len(set(targets)) != len(targets):
+            raise wrong("two of the names are the same", step)
+        text = f"{', '.join(targets)} ← "
+        if isinstance(value, str):
+            if len(targets) != 1:
+                raise wrong(f"{value} is one qubit, so it has one name", step)
+            name, (target,) = targets[0], step.names
+            whole_ = names.get(target.of.text if isinstance(target, Index) else name)
+            old = Qubits()  # the qubit with this name, which can be used again
+            there = name in names or isinstance(target, Index) and whole_ is not None
+            if there and not isinstance(names.get(name), Lost):
+                value_ = look(target, names)
+                if not isinstance(value_, Qubits) or len(value_) != 1:
+                    raise wrong(f"{name} is not a qubit", step)
+                old = value_
+            qubit = old[0] if old else self.new(inside + name)
+            made: list[Command] = [Prepare(qubit)]
+            if value in ("|1⟩", "|−⟩"):
+                made.append(Pauli(at(X, qubit)))
+            if value in ("|+⟩", "|−⟩"):
+                made.append(Gate("H", (qubit,)))
+            self.results(first, 1, "")
+            if not (old and isinstance(whole_, Qubits)):
+                names[name] = Qubits([qubit])
+            return Line(text + value, tuple(made), first, place=step.place)
+        if isinstance(value, Apply) and str(value.head) == "M":
+            if len(targets) != 1:
+                raise wrong("a measurement has one result", step)
+            made = [self.measurement(value, names)]
+            self.results(first, 1, inside + targets[0])
+            names[targets[0]] = Sum(1 << first)
+        elif isinstance(value, Apply) and self.is_program(value):
+            body, returned = self.call(value, names, first, inside)
+            if len(returned) != len(targets):
+                raise wrong(f"{value.head} returns {things(len(returned))}", step)
+            text += str(settled(value, names))
+            for name, given in zip(targets, returned):
+                names[name] = given
+                self.renamed(given, inside + name, f"{inside}{value.head}.")
+            return Line(text, body, first, True, place=step.place)
+        else:
+            if len(targets) != 1:
+                raise wrong("a bit has one name", step)
+            made = []
+            names[targets[0]] = bit(value, names)
+        text += str(settled(value, names))
+        return Line(text, tuple(made), first, place=step.place)
+
+    def renamed(self, value: Value, name: str, old: str) -> None:
+        """The qubits and results whose names begin with `old` get the name of the value."""
+        parts = value if isinstance(value, (Qubits, Bits)) else ()
+        for i, part in enumerate(parts):
+            own = f"{name}[{i}]" if len(parts) > 1 else name
+            if isinstance(part, int):
+                table, number = self.made.qubits, part
+            elif isinstance(part, Sum) and part.of.bit_count() == 1:
+                table, number = self.made.results, part.of.bit_length() - 1
+            else:
+                continue
+            if table[number].startswith(old):
+                table[number] = own
+
+    def measurement(self, value: Apply, names: Mapping[str, Value]) -> Measure:
+        if len(value.arguments) != 1:
+            raise wrong("M measures one operator: M(X(a)·X(b))", value)
+        word, sign = pauli(value.arguments[0], names)
+        if sign != FALSE:
+            raise wrong(
+                "the sign of a measured operator cannot depend on results. Measure it without the "
+                "sign, and add the bit to the result",
+                value,
+            )
+        if not word.observable:
+            raise wrong(f"{value.arguments[0]} cannot be measured: its square is −1", value)
+        return Measure(word)
+
+    def is_program(self, e: Expression) -> bool:
+        return (
+            isinstance(e, Apply)
+            and isinstance(e.head, Name)
+            and isinstance(getattr(self.library.get(e.head.text), "definition", None), Def)
+        )
+
+    def do(
+        self, e: Expression, names: dict[str, Value], first: int, inside: str
+    ) -> tuple[Command, ...]:
+        """A gate, a Pauli operator, a measurement whose result has no name, or a program."""
+        if isinstance(e, Binary) and e.sign == "^" and len(e.parts) == 2:
+            what, power = e.parts
+            if isinstance(what, Apply) and str(what.head) in GATES:
+                raise wrong(f"write 'if {power} {{ {what} }}'", e)
+            word, _ = pauli(what, names)
+            return (Pauli(word, bit(power, names)),) if self.real(word, e) else ()
+        if isinstance(e, Apply) and isinstance(e.head, Name):
+            head = e.head.text
+            if head == "M":
+                self.results(first, 1, "")
+                return (self.measurement(e, names),)
+            if head in GATES:
+                return self.gate(head, e, names)
+            if self.is_program(e):
+                before = {
+                    str(settled(a, names)): value
+                    for a in e.arguments
+                    if isinstance(a, (Name, Index)) and isinstance(value := look(a, names), Qubits)
+                }
+                made, returned = self.call(e, names, first, inside)
+                for given in returned:
+                    if given not in before.values():
+                        raise wrong(
+                            f"{e.head} returns something new, which needs a name: "
+                            f"{', '.join('...' for _ in returned)} ← {settled(e, names)}",
+                            e,
+                        )
+                for name, value in before.items():
+                    if value in returned:  # it is changed where it is
+                        names.pop(name)
+                        if "[" not in name or name.split("[")[0] not in names:
+                            names[name] = returned[returned.index(value)]
+                return made
+            if not is_pauli(e):
+                raise wrong(f"there is no gate and no program with the name {head}", e)
+        word, _ = pauli(e, names)  # the sign of a gate cannot be seen
+        return (Pauli(word),) if self.real(word, e) else ()
+
+    def real(self, word: Word, e: Expression) -> bool:
+        if not word.observable:
+            raise wrong(f"{e} is not an observable: its square is −1", e)
+        return bool(word.qubits)
+
+    def gate(self, name: str, e: Apply, names: Mapping[str, Value]) -> tuple[Command, ...]:
+        """A gate on qubits, or on each qubit of a register."""
+        wanted = 2 if name in PAIRS else 1
+        if len(e.arguments) != wanted:
+            raise wrong(f"{name} is for {wanted} qubit{'s' * (wanted > 1)}", e)
+        some_qubits(e.arguments, names)
+        registers = [some_qubits([a], names) for a in e.arguments]
+        if len({len(r) for r in registers}) != 1:
+            raise wrong(
+                f"{e.arguments[0]} and {e.arguments[1]} have different numbers of qubits", e
+            )
+        return tuple(Gate(name, pair) for pair in zip(*registers))
+
+    # Programs inside of programs
+
+    def call(
+        self, e: Apply, names: dict[str, Value], first: int, inside: str
+    ) -> tuple[tuple[Command, ...], list[Value]]:
+        """The commands of another program, and what it returns. Its qubits have no name after it."""
+        definition: Def = self.library[str(e.head)].definition
+        types = [p.type.name for p in definition.parameters for _ in p.names]
+        given: list[Value] = []
+        for i, a in enumerate(e.arguments):
+            kind = types[i] if i < len(types) else ""
+            if kind == "ℕ" and not (isinstance(a, Name) and isinstance(names.get(a.text), Open)):
+                given.append(whole(a, names))
+            elif isinstance(a, (Name, Index)):
+                given.append(look(a, names))
+            else:
+                given.append(bit(a, names))
+        some_qubits([a for a, g in zip(e.arguments, given) if isinstance(g, Qubits)], names)
+        own = self.given(definition, given, e)
+        for a, g in zip(e.arguments, given):
+            if isinstance(g, Qubits):
+                names[str(settled(a, names))] = Lost(f"{e.head} has taken it")
+        if self.again is definition:
+            made: tuple[Command, ...] = (Again(),)
+        else:
+            label = f"{inside}{e.head}."
+            made = commands(self.body(definition.steps, own, first, label))
+        return made, [value for _, value in self.returned(definition, own)]
+
+    def given(self, definition: Def, values: Sequence[Value], where: Node) -> dict[str, Value]:
+        """The names of the parameters."""
+        typed = [(name, t.type) for t in definition.parameters for name in t.names]
+        if len(typed) != len(values):
+            raise wrong(f"{definition.name} takes {things(len(typed))}, not {len(values)}", where)
+        own: dict[str, Value] = {}
+        for (name, t), value in zip(typed, values):
+            if t.name == "ℕ":
+                if not isinstance(value, Open) and (type(value) is not int or value < 0):
+                    raise wrong(f"{name} has to be one of the numbers 0, 1, 2, ...", where)
+            else:
+                n, code = self.kind(t, own)
+                if t.name == "𝔹" and is_bit(value):
+                    value = Bits([value])
+                if not isinstance(value, Bits if t.name == "𝔹" else Qubits) or len(value) != n:
+                    raise wrong(f"{name} has to be of the type {t}", where)
+                if code != _code(value):
+                    if code is not None:
+                        raise wrong(f"{name} has to be a block of the code {t}", where)
+                    value = Qubits(q for q in value if isinstance(q, int))
+            own[name] = value
+        return own
+
+    def returned(self, definition: Def, names: Mapping[str, Value]) -> list[tuple[str, Value]]:
+        last = definition.body[-1] if definition.body else None
+        typed = definition.outputs
+        given = last.names if isinstance(last, Return) else [Name(t.names[0]) for t in typed]
+        found: list[tuple[str, Value]] = []
+        taken: set[int] = set()
+        for t, e in zip(typed, given):
+            value = look(e, names)
+            n, code = self.kind(t.type, names)
+            if is_bit(value):
+                value = Bits([value])
+            if not isinstance(value, Bits if t.type.name == "𝔹" else Qubits) or len(value) != n:
+                raise wrong(f"{e} is not of the type {t.type}", e if e.place.line else definition)
+            if isinstance(value, Qubits):
+                value = Qubits(value) if code is None else Block(value, code)
+                if taken & set(value):
+                    raise wrong(f"the qubits of {e} are returned twice", e)
+                taken |= set(value)
+            found.append((t.names[0], value))
+        return found
+
+    # A whole program
+
+    def parameters(self, definition: Def, numbers: Mapping[str, Value]) -> dict[str, Value]:
+        """New qubits for the parameters."""
+        own: dict[str, Value] = {}
+        for name, t in ((n, p.type) for p in definition.parameters for n in p.names):
+            if self.fresh(name, definition) in own:
+                raise wrong(f"two parameters have the name {name}", definition)
+            if t.name == "ℕ":
+                own[name] = numbers[name]
+            elif t.name == "𝔹":
+                raise wrong(
+                    f"{name} is a bit from outside, so {definition.name} can only be used inside of "
+                    "another program",
+                    definition,
+                )
+            else:
+                n, code = self.kind(t, own)
+                qubits = [self.new(name if n == 1 else f"{name}[{i}]") for i in range(n)]
+                own[name] = Qubits(qubits) if code is None else Block(qubits, code)
+        self.made.inputs = self.given(definition, list(own.values()), definition)
+        self.made.given = _checks(self.made.inputs)
+        return dict(self.made.inputs)
+
+    def program(self, definition: Def, steps: Iterable[Step], own: dict[str, Value]) -> Meaning:
+        """The lines, for parameters with these values."""
+        made = self.made
+        made.rows = self.body(steps, own, 0, "")
+        made.returned = definition.outputs
+        made.outputs = {
+            **{n: v for n, v in own.items() if type(v) is int},
+            **dict(self.returned(definition, own)),
+        }
+        made.wanted = _checks(made.outputs)
+        return made
+
+
+def is_code(it: Anything) -> bool:
+    """Whether this is a `scalerqec.logicalq.Code`, which has a `Sheet`."""
+    return hasattr(type(it), "sheet")
+
+
+def _code(value: Value) -> Anything:
+    return value.code if isinstance(value, Block) else None
+
+
+def _checks(names: Mapping[str, Value]) -> list[tuple[str, Word]]:
+    """The checks of all blocks, with their names."""
+    return [
+        (f"S[{i}]({name})", placed(p, block))
+        for name, block in names.items()
+        if isinstance(block, Block)
+        for i, p in enumerate(block.code.S)
+    ]
+
+
+def meaning(
+    definition: Def, library: Mapping[str, Anything], numbers: Mapping[str, int]
+) -> Meaning:
+    builder = _Builder(library)
+    return builder.program(definition, definition.steps, builder.parameters(definition, numbers))
+
+
+def recursion(
+    definition: Def, library: Mapping[str, Anything], numbers: Mapping[str, int], over: str
+) -> tuple[Meaning, Meaning]:
+    """The cases 0 and n + 1 of a program that calls itself, for a number `over` that has no value."""
+    steps = definition.steps
+    if len(steps) != 1 or not isinstance(steps[0], Match) or steps[0].of != over:
+        raise wrong(
+            f"{definition.name} is not 'match {over} {{ ... }}' alone, so {over} needs a value",
+            definition,
+        )
+    one = _Builder(library)
+    own = one.parameters(definition, {**numbers, over: Open()})
+    more = _Builder(library)
+    more.again = definition
+    more.made.qubits, more.made.inputs = one.made.qubits, one.made.inputs
+    more.made.given, more.made.codes = one.made.given, one.made.codes
+    cases = (
+        one.program(definition, steps[0].zero, dict(own)),
+        more.program(definition, steps[0].more, dict(own)),
+    )
+    if cases[0].outputs != cases[1].outputs:
+        raise wrong("the two cases return different qubits", definition)
+    turned(cases[1].rows, steps[0])
+    return cases
+
+
+def turned(
+    rows: Sequence[Row], where: Node
+) -> tuple[tuple[Row, ...], Condition, tuple[Row, ...], tuple[Row, ...]]:
+    """One turn of a recursion: the lines before the decision, the condition, what comes before the
+    program itself, and the lines without it.
+    """
+
+    def calls(some: Iterable[Command]) -> int:
+        return sum(
+            calls(c.yes) + calls(c.no) if isinstance(c, Decide) else isinstance(c, Again)
+            for c in some
+        )
+
+    def last(some: Sequence[Row]) -> bool:
+        return bool(some) and isinstance(some[-1], Line) and some[-1].commands == (Again(),)
+
+    if calls(commands(rows)) == 1:
+        first, end = tuple(rows[:-1]), rows[-1]
+        if last(rows):
+            return first, TRUE, (), ()
+        if isinstance(end, Fork) and last(end.yes):
+            return first, end.condition, end.yes[:-1], end.no
+        if isinstance(end, Fork) and last(end.no):
+            return first, Not(end.condition), end.no[:-1], end.yes
+    raise wrong(
+        "a proof for every number needs this form: some steps, and then one 'if' with the program "
+        "itself at the end of one of its branches. In another form, give the number",
+        where,
+    )

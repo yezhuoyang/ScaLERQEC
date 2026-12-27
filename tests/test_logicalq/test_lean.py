@@ -1,0 +1,264 @@
+"""What Lean says about the texts that Python writes. Without Lean these tests are skipped."""
+
+import dataclasses
+import json
+import random
+import re
+
+import numpy as np
+import pytest
+
+from scalerqec.logicalq import (
+    XZZX,
+    Code,
+    CodeProof,
+    Iceberg,
+    Surface,
+    _algebra,
+    _code,
+    _distance,
+    _lean,
+    _proof,
+    code,
+    program,
+)
+from scalerqec.logicalq._algebra import ANY, Fail, Is, Word
+
+from . import test_codes
+from .examples import FAULT, RIGHT, TELEPORT, TRY
+from .reference import Random
+
+LEAN = _lean.Installation.find()
+pytestmark = pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules")
+
+
+@pytest.fixture(autouse=True)
+def folder(monkeypatch, tmp_path):
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
+    return tmp_path
+
+
+def check(texts, folder):
+    """The names of the texts that Lean refuses. All go through one run, because it takes long to start."""
+    modules = ("Loop", "Block", "library.Surface", "library.Iceberg")
+    parts, starts, lines = [f"import LogicalQ.{m}" for m in modules], [], len(modules)
+    for i, text in enumerate(texts.values()):
+        part = re.sub("^import .*\n", "", text, flags=re.MULTILINE)
+        part = part.replace("LogicalQ.Checked", f"LogicalQ.Checked{i}")
+        starts.append(lines + 1)
+        parts.append(part)
+        lines += part.count("\n") + 1
+    file = folder / "All.lean"
+    file.write_text("\n".join(parts), encoding="utf-8", newline="\n")
+    said = LEAN.run(file).stdout
+    names = list(texts)
+    lines = [int(line) for line in re.findall(r"All.lean:(\d+):\d+: error", said)]
+    wrong = {names[sum(s <= line for s in starts) - 1] for line in lines}
+    # Lean goes on after an error, with an axiom of its own in the place of the proof
+    used = re.findall(r"'LogicalQ.Checked(\d+)\.\S+' depends on axioms: \[(.*?)\]", said, re.DOTALL)
+    assert {int(i) for i, _ in used} == set(range(len(texts)))
+    return wrong | {names[int(i)] for i, row in used if set(re.split(r",\s*", row)) - _lean.AXIOMS}
+
+
+def test_codes_and_programs_between_codes(folder):
+    rng, texts, spoilt, kinds = random.Random(8), {}, {}, set()
+
+    def false(name, text, *changes):
+        """The same text with a false claim."""
+        for old, new in changes:
+            assert re.search(old, text), (name, old)
+            text = re.sub(old, new, text, count=1)
+        spoilt[name] = text
+
+    sheets = [code(text) for text in (test_codes.FIVE, test_codes.STEANE, test_codes.FOUR)]
+    for number in range(8):
+        n = rng.randrange(4, 8)
+        k = rng.randrange(1, 3)
+        checks = test_codes.random_code(rng, n, k, css=number % 2 == 0)
+        size = f"{n}, {k}, {test_codes.lightest(test_codes.code_of(n, k, checks))}"
+        rows = ", ".join(_code._plain(n, s) for s in checks)
+        sheets.append(code(f"code Random{number} : ⟦{size}⟧ ≔ ⟨{rows}⟩"))
+    for c in sheets:
+        text, d = c.proof.lean, c.sheet.d
+        texts[c.title] = text
+        kinds.add(type(c.proof.evidence))
+        larger = [
+            (rf"Is {d} :=", f"Is {d + 1} :="),
+            (rf"errors {d} ", f"errors {d + 1} "),
+        ]
+        false(f"{c.title}, larger", text, *larger)
+        if isinstance(c.proof.evidence, _distance.Copies):
+            one = r"(copies : .*? := \[\[)(0x\w+)"
+            false(f"{c.title}, one copy more", text, *larger, (one, r"\g<1>\g<2>, \g<2>"))
+            false(f"{c.title}, a copy", text, (one, r"\g<1>0x1\g<2>"))
+        else:
+            halves = f"{(d - 1) // 2} {d // 2} columns0"
+            more = f"{d // 2} {(d + 1) // 2} columns0"
+            leaf = "def table0 : Tree := .leaf"
+            false(f"{c.title}, larger with its table", text, *larger, (halves, more))
+            false(f"{c.title}, no table", text, (r"def table0 : Tree := .*", leaf))
+            false(f"{c.title}, a column", text, (r"def columns0 (.*?)0x", r"def columns0 \g<1>0x1"))
+        if len(c.sheet.S) > 1:
+            errors = _code._list(_algebra.witnesses(c.sheet.S, c.sheet.n)[::-1], c.sheet.n)
+            false(
+                f"{c.title}, errors",
+                text,
+                (r"(?s)(def errors : List \(Word \d+\) := )\[.*?\]", rf"\g<1>{errors}"),
+            )
+    for name, text in test_codes.RIGHT.items():
+        q = program(text)
+        right = proof_text(q)
+        texts[name] = right
+        if q.cases[0].given:
+            other = (r"0b(\d*)(\d) \(by decide", lambda m: f"0b{m[1]}{1 - int(m[2])} (by decide")
+            false(f"{name}, other checks", right, other)
+    refused = check({**texts, **spoilt}, folder)
+    assert refused == set(spoilt)
+    assert len(spoilt) > 45 and len(kinds) == 2
+
+
+def test_the_library_is_what_lean_has_proved(folder):
+    codes = [Surface(1), Surface(3), Surface(4), XZZX(2), XZZX(5), Iceberg(0), Iceberg(3)]
+    texts = {c.name: c.proof.lean for c in [Surface, XZZX, Iceberg, *codes]}
+    texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
+    spoilt = {}
+    for c in codes:
+        text, d = texts[c.name], c.sheet.d
+        spoilt[f"{c.name}, larger"] = text.replace(f"Is {d} :=", f"Is {d + 1} :=")
+        if c.sheet.S:
+            other = _algebra.plain(c.sheet.S[0] * c.sheet.S[1])
+            old, new = (_proof.word(p, c.sheet.n) for p in (c.sheet.S[0], other))
+            assert old in text
+            spoilt[f"{c.name}, another check"] = text.replace(old, new, 1)
+    text = texts["nine copies"]
+    copies = re.search(r"copies : .*? := \[\[(0x\w+), (0x\w+)", text)
+    spoilt["a copy twice"] = text.replace(copies[2], copies[1], 1)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def proof_text(q):
+    """What Lean gets if the codes are proved."""
+    for c in q.cases[0].codes.values():
+        c.proof.answer = _lean.Answer(True, "", True, "4", "", "")
+    return q.proof.lean
+
+
+def test_lean_accepts_every_right_program(folder):
+    texts = {name: program(text).proof.lean for name, text in RIGHT.items()}
+    texts["with a number"] = program(TRY)(n=5).proof.lean
+    assert check(texts, folder) == set()
+
+
+def test_lean_accepts_what_python_finds_and_refuses_the_rest(folder):
+    """Random programs. For each one also a line that is a bit different."""
+    rng, texts, spoilt, uses = np.random.default_rng(3), {}, {}, 0
+    for number in range(600):
+        if number % 6 == 0:  # six wishes for each program
+            made = program(Random(rng).program(int(rng.integers(3, 12)))[0]).cases[0]
+        after = Is(Word(int(rng.integers(2)), int(rng.integers(8)), int(rng.integers(8))))
+        if not after.word.observable:
+            continue
+        failed = {}
+        steps, first = _proof._steps(made.rows, after, _proof.Tools(made.words), failed)
+        if failed or first == ANY or first.word.qubits >> 2:
+            continue
+        found = _proof.derive(made, first.word, after)
+        assert not found.wrong
+        name = f"program {number}"
+        # as a flow and as a check, and once more with what is certain
+        some, flows = _proof.facts(made), [found]
+        if some:
+            uses += 1
+            rows = (*made.rows, *_proof._guard(made, some))
+            again = _proof._derive(made, rows, first.word, after, 1)
+            assert not again.wrong
+            flows.append(dataclasses.replace(again, certain=True))
+        texts[name] = _proof.lean(made, flows, [found], name, some)
+        k = int(rng.integers(len(steps)))
+        if isinstance(steps[k].before, Is) and not isinstance(steps[k].before, Fail):
+            bad = Is(-steps[k].before.word, steps[k].before.sign)
+            other = dataclasses.replace(found.steps[k], before=bad)
+            lines = (*found.steps[:k], other, *found.steps[k + 1 :])
+            spoilt[f"{name}, spoilt"] = _proof.lean(
+                made, [dataclasses.replace(found, steps=lines)], [], name
+            )
+    assert len(texts) > 20 and len(spoilt) > 15 and uses > 5, (len(texts), len(spoilt), uses)
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_results_that_are_certain(folder):
+    """Python says which sums of results are certain. If it is wrong, then every specification has a derivation."""
+    texts, spoilt = {}, {}
+    one, join = program(test_codes.CORRECT + test_codes.ONE), program(test_codes.JOIN)
+    for name, q in {
+        "a flag": program(FAULT)(3),
+        "a result seen twice": program(RIGHT["a result seen twice"]),
+        "no error": one(q=0, p=0),
+        "an error": one(q=6, p=3),
+        "a lost qubit": one(q=2, p=4),
+        "two codes joined": join(3),
+    }.items():
+        texts[name] = proof_text(q)
+    assert sum("On.certain" in text for text in texts.values()) == 4
+
+    def lie(name, q, *claims):
+        """The proof of a wrong specification, if these sums had these values."""
+        assert q.proof.wrong
+        made, q.proof = q.cases[0], type(q.proof)(q)
+        why = [_proof._derive(made, made.rows, Word(2 * v), Is(Word(), s), 1) for s, v in claims]
+        q.proof.facts = [_proof.Fact(s, v, w) for (s, v), w in zip(claims, why)]
+        assert not q.proof.wrong and q.proof.certain
+        spoilt[name] = proof_text(q)
+
+    lie("one result", program("def F (a : 𝒬) : (a : 𝒬) ⊨ 1 ↦ X(a) ≔ m ← M(X(a))"), (1, False))
+    twice = RIGHT["a result seen twice"].replace("↦ −Z(a)·Z(b)", "↦ Z(a)·Z(b)")
+    lie("both values", program(twice), (3, False), (3, True))
+    two = test_codes.ONE.replace("b, s ←", "X(a[6]) ; b, s ←")
+    lie("two errors", program(test_codes.CORRECT + two)(q=2, p=1), (1, False), (1, True))
+    text = texts["an error"]
+    flow = r"(theorem flow1 : On given circuit ⟨)0"
+    spoilt["another sign"] = re.sub(flow, r"\g<1>2", text)
+    row = re.search(r"certain : List \(ℕ × Bool\) := \[(\(\w+, \w+\)), ", text)[1]
+    spoilt["one fact less"] = text.replace(f"[{row}, ", "[")
+    assert check({**texts, **spoilt}, folder) == set(spoilt)
+
+
+def test_a_false_record_does_not_survive_a_check(folder):
+    q = program("def F (a : 𝒬) : (a : 𝒬) ⊨ Z(a) ↦ Z(a) ≔ Z(a)")
+    bad = q.proof.lean.replace("by decide +kernel", "by sorry")
+    q.proof.lean = bad  # a text that proves nothing
+    place = folder / "proofs" / _lean.fingerprint(bad)
+    place.mkdir(parents=True)
+    (place / "Proof.lean").write_text(bad, encoding="utf-8", newline="\n")
+    record = _lean.Answer(True, "", True, LEAN.version, LEAN.rules, "2026-12-26")
+    (place / "answer.json").write_text(json.dumps(dataclasses.asdict(record)), encoding="utf-8")
+    assert q.proof.status.startswith("✓")  # a record is believed
+    assert q.proof.check().startswith("✗ NOT PROVED: Lean refuses the proof")
+    assert q.proof.status.startswith("✗")
+
+
+def test_from_the_text_to_the_status(folder):
+    q = program(TELEPORT)
+    assert str(q.proof.status) == f"✓ proved, checked by Lean {LEAN.version.lstrip('v')}"
+    assert not q.compile().mark
+    again = program(TELEPORT).proof.answer
+    assert again.here and again.rules == LEAN.rules
+    # other rules: the record does not count any more
+    place = folder / "proofs" / _lean.fingerprint(q.proof.lean) / "answer.json"
+    place.write_text(place.read_text().replace(LEAN.rules, "0"), encoding="utf-8")
+    assert program(TELEPORT).proof.answer.rules == LEAN.rules
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        (r"by decide \+kernel", "by sorry"),
+        (r"^theorem flow1 .*\n.*\n", "axiom flow1 : False\n"),
+        (r"#print axioms flow2\n", ""),
+    ],
+)
+def test_a_text_that_proves_too_little(change, monkeypatch):
+    text = program(TELEPORT).proof.lean
+    bad = re.sub(change[0], change[1], text, flags=re.MULTILINE)
+    assert bad != text
+    assert not _lean.ask(bad, 2).good

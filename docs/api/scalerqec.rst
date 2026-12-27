@@ -19,6 +19,7 @@ Subpackages
    scalerqec.rare
    scalerqec.util
    scalerqec.language
+   scalerqec.logicalq
 
 scalerqec.auto
 --------------
