@@ -1,5 +1,8 @@
 """Texts with IF and WHILE against an interpreter, density matrices, Stim, and Python functions."""
 
+import gc
+import linecache
+
 import numpy as np
 import pytest
 import stim
@@ -409,11 +412,30 @@ def test_settings():
     assert run(dynamic(tree), 1) == run(dynamic("M 0"), 1)
 
 
+def test_names_of_texts():
+    """Different texts have different names as long as they are in use."""
+
+    def name(program):
+        return program.function.__code__.co_filename
+
+    text = "R 0\nTICK 9"
+    a, b, c = (dynamic(text.replace("9", x)) for x in ("", "# one", ""))
+    assert name(a) == name(c) != name(b)
+    file = name(a)
+    del a
+    gc.collect()
+    assert linecache.getline(file, 1) == "R 0\n"
+    del c
+    gc.collect()
+    assert linecache.getline(file, 1) == "" and linecache.getline(name(b), 2) == "TICK # one\n"
+    assert name(dynamic("H 0")) == file
+
+
 def test_messages_have_the_line_of_the_text():
     end = "M 1\nOBSERVABLE_INCLUDE(0) rec[-1]"
     with pytest.raises(
-        ValueError, match=r"'DETECTOR rec\[-1\]' in the text at line 2 of <program>"
+        ValueError, match=r"'DETECTOR rec\[-1\]' in the text at line 2 of <program.*>"
     ):
         PathSum(dynamic(f"\nH 0\nM 0\nDETECTOR rec[-1]\n{end}"))
-    with pytest.raises(ValueError, match="line 5 of <program>"):
+    with pytest.raises(ValueError, match="line 5 of <program.*>"):
         PathSum(dynamic(f"H 0\nM 0\nIF 1 {{\nTICK\nDETECTOR rec[-1] rec[-1] rec[-1]\n}}\n{end}"))

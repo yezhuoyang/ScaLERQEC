@@ -18,6 +18,9 @@ from __future__ import annotations
 
 import ast
 import itertools
+import linecache
+import weakref
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from typing import Any
@@ -33,6 +36,7 @@ from .program import FEEDBACK, Dynamic, Stop
 DECODERS = {"matching": "pymatching", "correlated": "correlated", "bposd": "bposd"}
 ENDS = {"FAIL": "fail", "DISCARD": "discard"}
 UNLIMITED = 10**18  # every WHILE has its own maximum
+FILES: Counter[str] = Counter()  # the names of texts, and how many programs have them
 
 
 def from_text(
@@ -68,14 +72,38 @@ def from_text(
         module = ast.parse(source)
         for node in ast.walk(module):
             if isinstance(node, (ast.stmt, ast.expr)):  # it stands where the user has written it
-                node.lineno = node.end_lineno = writer.places[node.lineno - 1]
+                node.lineno, node.end_lineno = writer.places[node.lineno - 1]
                 node.col_offset = node.end_col_offset = 0
-        exec(compile(module, f"<{name}>", "exec"), writer.values)
+        file = _file(name, program)
+        exec(compile(module, file, "exec"), writer.values)
     except (SyntaxError, RecursionError) as error:
         raise LanguageError(f"too many blocks are inside of each other: {error.args[0]}") from None
     function, inner = writer.values["program"], module.body[0]
     assert isinstance(inner, ast.FunctionDef)
-    return Dynamic(function, UNLIMITED, None, wait, inner=inner, name=name)
+    made = Dynamic(function, UNLIMITED, None, wait, inner=inner, name=name)
+    FILES[file] += 1
+    weakref.finalize(made, _forget, file)
+    return made
+
+
+def _file(name: str, program: str | layer.Program) -> str:
+    """A name for the text, by which Python finds its lines, for example in a traceback."""
+    if not isinstance(program, str):
+        return f"<{name}>"
+    lines = [line + "\n" for line in program.splitlines()]
+    for number in itertools.count(1):
+        file = f"<{name}{f' {number}' if number > 1 else ''}>"
+        if not FILES[file] or linecache.getlines(file) == lines:
+            linecache.cache[file] = len(program), None, lines, file
+            return file
+    raise AssertionError
+
+
+def _forget(file: str) -> None:
+    """A program with this text is gone."""
+    FILES[file] -= 1
+    if not FILES[file]:
+        linecache.cache.pop(file, None)
 
 
 class _Result:
@@ -103,9 +131,8 @@ class _Result:
         return lambda: f"{self.name} = {old.name}" if self.read and self is not old else ""
 
 
-Written = tuple[
-    int, int, str | Callable[[], str]
-]  # the line of the user, the indentation, the text
+# the first and the last line of the user, the indentation, the text
+Written = tuple[int, int, int, str | Callable[[], str]]
 
 
 class _Writer:
@@ -116,12 +143,12 @@ class _Writer:
         # their names there: the user can have written anything, such as s[1]
         self.names: dict[str, str] = {}
         self.lines: list[Written] = []
-        self.places: list[int] = []
+        self.places: list[tuple[int, int]] = []
         self.depth, self.line, self.numbers = 1, 1, itertools.count(1)
         self.last: list[_Result] = []  # what rec looks back to
         # the text that has not ended
         self.text: list[str] = []
-        self.begin = 1  # its first line
+        self.begin = self.end = 1  # its first and its last line
         self.size = 0  # how many results it has
         self.fresh: dict[int, _Result] = {}  # by their numbers in it
         self.local: dict[str, list[int]] = {}  # names that are sums of its results
@@ -131,24 +158,25 @@ class _Writer:
         self.moves = any(isinstance(n, layer.Operation) and n.name == "SHIFT_COORDS" for n in nodes)
 
     def source(self) -> str:
-        """The function. After this, `places` has the line of the user for every line of it."""
+        """The function. After this, `places` has the lines of the user for every line of it."""
         if self.moves:
             self.write("at = ()")
         self.body(self.tree.lines)
         self.finish()
-        out, self.places = ["def program(c):"], [1]
-        for line, depth, text in [*self.lines, (self.line, 1, "pass")]:
+        out, self.places = ["def program(c):"], [(1, 1)]
+        for first, last, depth, text in [*self.lines, (self.line, self.line, 1, "pass")]:
             if written := text if isinstance(text, str) else text():
                 out.append("    " * depth + written)
-                self.places.append(line)
+                self.places.append((first, last))
         return "\n".join(out)
 
     def write(self, text: str | Callable[[], str]) -> None:
-        self.lines.append((self.line, self.depth, text))
+        self.lines.append((self.line, self.line, self.depth, text))
 
     def later(self, text: str) -> None:
         """Writes a line about bits, which needs no time: after the text that has not ended."""
-        (self.waiting if self.text else self.lines).append((self.line, self.depth, text))
+        lines = self.waiting if self.text else self.lines
+        lines.append((self.line, self.line, self.depth, text))
 
     def finish(self) -> None:
         """The text ends."""
@@ -171,13 +199,14 @@ class _Writer:
                     return ""
                 return f"{', '.join(names.values())} = {', '.join(f'got[{i}]' for i in names)}"
 
-            self.lines += [(self.begin, self.depth, run), (self.begin, self.depth, pick)]
+            lines = self.begin, self.end, self.depth
+            self.lines += [(*lines, run), (*lines, pick)]
         self.lines += self.waiting
         self.text, self.size, self.fresh, self.local, self.waiting = [], 0, {}, {}, []
 
     def instruction(self, line: layer.Line) -> str:
         """Adds a line of Stim to the text as it is."""
-        self.begin = self.begin if self.text else self.line
+        self.begin, self.end = self.begin if self.text else self.line, self.line
         self.text.append(str(layer.Program((line,))))
         return self.text[-1]
 
@@ -393,7 +422,8 @@ class _Writer:
         common = [_Result(f"r{next(self.numbers)}") for _ in range(min(number, self.furthest))]
         for _, last, end in reversed(ways):
             pairs = zip(reversed(common), reversed(last))
-            self.lines[end:end] = [(self.line, self.depth + 1, new.copy(old)) for new, old in pairs]
+            place = self.line, self.line, self.depth + 1
+            self.lines[end:end] = [(*place, new.copy(old)) for new, old in pairs]
         self.last = before + common
         return number
 

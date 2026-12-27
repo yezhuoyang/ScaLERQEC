@@ -10,8 +10,11 @@ from __future__ import annotations
 import ast
 import functools
 import sys
-from collections.abc import Callable, Iterable, Mapping, Sequence
+import types
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from itertools import islice
 from pathlib import Path
+from traceback import walk_stack
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -451,12 +454,44 @@ class Machine:
             raise Stop(how)
 
 
+class Where(NamedTuple):
+    """A place in the source of a program."""
+
+    file: str
+    first: int  # line of the function
+    line: int
+    last: int  # line of the same expression
+
+
+def where(error: BaseException | None = None) -> Where:
+    """Where the program calls the machine, or asks for the value of a bit, or where it has raised
+    this error.
+    """
+    frames: Iterable[tuple[types.FrameType, int, int]] = (
+        ((f, line, 0) for f, line in walk_stack(sys._getframe(1)))
+        if error is None
+        else reversed([(t.tb_frame, t.tb_lineno, t.tb_lasti) for t in links(error.__traceback__)])
+    )
+    for frame, line, at in frames:
+        if not str(frame.f_globals.get("__name__")).startswith(__package__):
+            code, last = frame.f_code, line
+            if hasattr(code, "co_positions"):  # Python 3.11
+                here = next(islice(code.co_positions(), (at or frame.f_lasti) // 2, None))
+                last = max(line, here[1] or 0)
+            return Where(code.co_filename, code.co_firstlineno, line, last)
+    raise AssertionError("a program was called by nobody")
+
+
+def links(traceback: types.TracebackType | None) -> Iterator[types.TracebackType]:
+    """The frames of a traceback, the last call at the end."""
+    while traceback:
+        yield traceback
+        traceback = traceback.tb_next
+
+
 def _line() -> str:
-    """Where the program calls the machine."""
-    frame = sys._getframe(1)
-    while frame.f_back and frame.f_globals.get("__name__") == __name__:
-        frame = frame.f_back
-    return f"line {frame.f_lineno} of {Path(frame.f_code.co_filename).name}"
+    here = where()
+    return f"line {here.line} of {Path(here.file).name}"
 
 
 def looked_up(function: Any, values: np.ndarray) -> np.ndarray:

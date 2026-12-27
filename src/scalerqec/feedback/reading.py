@@ -38,7 +38,7 @@ import numpy as np
 
 from ..QEC.tracking import Span
 from .keys import Hidden, Keys, contents
-from .program import DEFAULTS, Bit, Dynamic, Machine, Stop, Text, Used
+from .program import DEFAULTS, Bit, Dynamic, Machine, Stop, Text, Used, Where, where
 
 LOST = -1  # the form of a bit that no run before this one still had
 OUTSIDE = ("print", "input", "open")
@@ -90,6 +90,7 @@ class Node:
         self.results = 0
         self.alive = 0  # the variables that are needed after it, as a sum of 1 << number
         self.next: dict[Any, Node] = {}
+        self.lines: list[Where] = []  # where the texts come from, and then how it ends
 
     @property
     def size(self) -> int:
@@ -129,6 +130,7 @@ class Recorder(Machine):
         self.reading, self.used, self._settings = reading, activation.used, activation.settings
         self.node, self.answers = activation.start, deque(answers)
         self.steps: list[Step] = []
+        self.lines: list[Where] = []
         self.size, self.results = 0, 0  # variables until now, and results among them
         self.living: list[weakref.ref[Bit]] = []
         self.asked: tuple[int, bool] | None = None  # a parity whose value has just become known
@@ -177,13 +179,21 @@ class Recorder(Machine):
         node.slots = self.size = span.count
         self.results = 0
 
-    def _end_node(self, kind: str, bits: Iterable[Bit], what: Any = None, outputs: int = 0) -> None:
-        """The node is complete."""
+    def _end_node(
+        self,
+        kind: str,
+        bits: Iterable[Bit],
+        what: Any = None,
+        outputs: int = 0,
+        at: Where | None = None,
+    ) -> None:
+        """The node is complete. `at` says where this is, if it is not where the machine is called."""
         self._begin()
         forms = tuple((b.form, b.flip) for b in bits)
         piece, node = Piece(self.steps, kind, forms, what, outputs), self.node
         if node.piece is None:
             node.piece, node.results = piece, self.results
+            node.lines = [*self.lines, at or where()]
             for ref in self.living:
                 if (b := ref()) is not None and b.form > 0:
                     node.alive |= b.form
@@ -193,7 +203,7 @@ class Recorder(Machine):
                 "results. It may depend on nothing but its arguments and the results, and on no "
                 "random numbers"
             )
-        self.steps = []
+        self.steps, self.lines = [], []
 
     def _answer(self) -> Any:
         """What the last question or call has given."""
@@ -211,6 +221,8 @@ class Recorder(Machine):
     def _run(self, text: Text) -> list[Bit]:
         self._begin()
         self.steps.append(Step("text", text))
+        if self.node.piece is None:
+            self.lines.append(where())
         bits = self._outputs(text.results)
         self.size, self.results = self.size + text.results, self.results + text.results
         return bits
@@ -375,7 +387,7 @@ class Reading:
         except Pause:
             pass
         except Stop as stop:
-            m._end_node("stop", (), (stop.how, stop.limit))
+            m._end_node("stop", (), (stop.how, stop.limit), at=where(stop))
         if self.keys.key((args, options), [], "call") != activation.shape:
             raise ValueError(f"{name} changes one of its arguments. Return the new value instead")
         after = self._outside(activation, first)

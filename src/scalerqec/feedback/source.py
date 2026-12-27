@@ -214,7 +214,10 @@ class Source:
     def call(self, at: ast.stmt, method: str, *args: ast.expr) -> ast.Expr:
         """A call of a method, in the line of a statement."""
         function = ast.Attribute(ast.Name(self.name, ast.Load()), method, ast.Load())
-        return ast.copy_location(ast.Expr(ast.Call(function, list(args), [])), at)
+        new = ast.copy_location(ast.Expr(ast.Call(function, list(args), [])), at)
+        # Python would show a line in the middle of the statement
+        new.end_lineno, new.end_col_offset = new.lineno, new.col_offset
+        return new
 
     def join(self, at: ast.stmt, live: Names, hidden: bool) -> list[ast.stmt]:
         """A place where paths can join, if nothing here is hidden from `Places`."""
