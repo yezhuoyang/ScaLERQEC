@@ -342,7 +342,7 @@ class Curves(Shown):
         return tuple(said)
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text. docs/diagnosis.md says what is where."""
+        """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
         return {
             "format": FORMATS[0],
             "version": version(),

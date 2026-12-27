@@ -49,7 +49,7 @@ const ordered = (i, n) => { if (n < 2) return SERIES[0]; const at = dark() ? 10 
 const tip = document.getElementById("tip");
 function showTip(event, lines) {
   tip.replaceChildren(h("b", { text: lines[0] }), ...lines.slice(1).filter(Boolean).map((text) => h("span", { text })));
-  const box = event.type === "focus" ? event.target.getBoundingClientRect() : null;
+  const box = event.type === "focus" || !event.clientX ? event.target.getBoundingClientRect() : null;
   const x = box ? box.right : event.clientX, y = box ? box.top : event.clientY, w = tip.offsetWidth, t = tip.offsetHeight;
   tip.style.left = `${Math.max(8, x + 14 + w > innerWidth ? x - w - 14 : x + 14)}px`;
   tip.style.top = `${Math.max(8, Math.min(innerHeight - t - 8, y + 14))}px`;
@@ -57,6 +57,14 @@ function showTip(event, lines) {
 }
 const hideTip = () => { tip.style.opacity = 0; };
 const hover = (lines) => ({ onpointermove: (e) => showTip(e, lines()), onpointerleave: hideTip, onfocus: (e) => showTip(e, lines()), onblur: hideTip });
+
+/* A page shows the answer. An explanation is behind a question mark, for those who ask, and all the rest is in the
+   details at the end */
+const why = (title, text) => h("button", { class: "why", "aria-label": `${title}: ${text}`, text: "?", onclick: (e) => showTip(e, [title, text]), ...hover(() => [title, text]) });
+const named = (text, help) => h("h2", {}, text, help ? why(text, help) : null);
+const more = (...children) => h("details", { class: "more", ontoggle: (e) => settle(e.target) }, h("summary", { text: "Details" }), children);
+const words = (findings) => (findings.length ? h("div", { class: "card" }, h("h3", { text: "In words" }), h("ul", { class: "findings" }, findings.map(capital).map((text) => h("li", { text })))) : null);
+const facts = (rows) => h("div", { class: "card" }, h("h3", { text: "What was simulated" }), h("table", { class: "facts" }, h("tbody", {}, rows.filter(Boolean).map(([name, value]) => h("tr", {}, h("td", { text: name }), h("td", { text: value }))))));
 
 /* Charts */
 const key = (items) => h("div", { class: "key" }, items.map(([colour, text, round]) => h("span", {}, s("svg", { viewBox: "0 0 14 14" }, colour instanceof Node ? colour : round ? s("circle", { cx: 7, cy: 7, r: 5, fill: colour }) : s("line", { x1: 0, x2: 14, y1: 7, y2: 7, stroke: colour, "stroke-width": 2.5 })), text)));
@@ -85,7 +93,10 @@ function fit(make) {
   box.fit = () => { const width = Math.round(box.clientWidth); if (width && width !== had) { had = width; box.replaceChildren(make(width)); } };
   return box;
 }
-const settle = (part = document) => { for (const box of part.querySelectorAll(".chart")) box.fit(); };
+const settle = (part = document) => {
+  for (const box of part.querySelectorAll(".chart")) box.fit();
+  for (const svg of part.querySelectorAll(".card svg[role=img]")) { const card = svg.closest(".card"); if (card.querySelector("svg[role=img]") === svg && !card.querySelector(":scope > .file") && svg.getBoundingClientRect().width > 200) card.append(h("button", { class: "file", title: "Save this chart as an SVG file", "aria-label": "Save this chart as an SVG file", text: "SVG", onclick: () => saveChart(card) })); }
+};
 addEventListener("resize", () => settle());
 /* Values with intervals, one row for each, on a common logarithmic axis, whose ends differ at least by the factor `span` */
 function dots(rows, span = 3) {
@@ -268,43 +279,49 @@ function changed({ value, low, high }, { factor, error }) {
 }
 const between = ({ low, high }) => `${number(low, 2)} to ${number(high, 2)}`;
 
+/* The answer first: the number, what matters most, and what nobody may overlook */
+function answer(DATA, kept = "of the shots are kept") {
+  const l = DATA.ler, [first, next] = DATA.budget, half = first.if.halved, close = next && first.power - next.power < 2 * Math.hypot(first.error, next.error);
+  const alerts = [DATA.sizes["1"] ? `One fault alone can cause a logical error: ${percent(DATA.sizes["1"])} of the failures.` : null, DATA.sample.effective < 100 ? "Few failing shots: all numbers here are rough. More seconds make them better." : null, ...l.warnings.map(capital)].filter(Boolean);
+  return [h("div", { class: "hero" },
+    h("div", {}, h("div", { class: "soft", text: "Logical error rate" }), h("div", { class: "big", text: number(l.value) }), h("div", { class: "soft", text: `95 % interval ${number(l.low, 2)} to ${number(l.high, 2)}` + (l.kept === null ? "" : `  ·  ${percent(l.kept)} ${kept}`) })),
+    h("div", {}, h("div", { class: "headline", text: !next ? `It grows like p^${DATA.power.value.toFixed(1)}` : close ? `${capital(first.name).slice(0, -1)} and ${next.name} matter most` : `${capital(first.name).slice(0, -1)} matters most` }),
+      half.factor > 0 && half.error < 0.3 ? h("div", { class: "soft", text: `Half as much ${next ? first.name : "noise"}: ${half.factor < 1 ? `${number(1 / half.factor, 2)} times fewer` : `${number(half.factor, 2)} times as many`} logical errors` }) : null)),
+    alerts.length ? h("ul", { class: "alerts" }, alerts.map((text) => h("li", { text }))) : null];
+}
+
 /* The error budget, and sliders for the strength of every kind of noise. `state` has their `factors`, and one for `all`. */
 function budgetView(DATA, state) {
-  const R = DATA.reweight, top = Math.max(...DATA.budget.map((b) => b.share)), readouts = [], sliders = [];
-  const live = h("div");
+  const R = DATA.reweight, top = Math.max(...DATA.budget.map((b) => b.share)), readouts = [];
+  const live = h("div", { class: "result" });
   const apply = () => {
     const f = state.factors.map((x) => x * state.all), now = reweigh(DATA, f), same = f.every((x) => x === 1), rough = now.error > 0.3 || !isFinite(now.error), rate = changed(DATA.ler, same ? { factor: 1, error: 0 } : now);
-    live.replaceChildren(...[
-      h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: number(rate.y) }), h("div", { class: "soft", text: `95 % interval ${between(rate)}` }),
-      h("div", { class: "soft", text: same ? "Move the sliders to see what would help." : `${now.factor < 1 && now.factor > 0 ? `${number(1 / now.factor, 3)} times lower` : `${number(now.factor, 3)} times as high`}, ± ${percent(now.error)}` + (now.kept === null ? "" : `; keeps ${percent(now.kept)} of the shots`) }),
-      rough ? h("div", { class: "warn", text: "▲ Too large a change for this sample. Run the changed noise itself." }) : null, h("div", { style: "height:12px" }), strengths(DATA, state.factors, same)].filter(Boolean));
-    settle(live);
+    live.replaceChildren(...(same ? [h("span", { class: "soft", text: "Move a slider: what would help?" })] : [
+      h("div", { class: "live", text: number(rate.y) }), h("div", { class: "soft" }, h("b", { text: now.factor < 1 && now.factor > 0 ? `${number(1 / now.factor, 3)} times lower` : `${number(now.factor, 3)} times as high` }), h("div", { text: `${between(rate)}${now.kept === null ? "" : `, keeps ${percent(now.kept)}`}` })),
+      h("button", { class: "plain", text: "Reset", onclick: () => { state.factors.fill(1); state.all = 1; apply(); } }),
+      rough ? h("div", { class: "warn", text: "▲ Too large a change for this sample. Run the changed noise itself." }) : null].filter(Boolean)));
     readouts.forEach((show) => show());
   };
   const slider = (name, get, set) => {
-    const text = h("span", { class: "num" }), input = h("input", { type: "range", min: 0, max: 2, step: 0.05, "aria-label": `Strength of ${name}`, oninput: () => { set(Number(input.value)); apply(); } });
-    readouts.push(() => { input.value = get(); text.textContent = `× ${get().toFixed(2)}`; });
+    const text = h("span", { class: "num soft" }), input = h("input", { type: "range", min: 0, max: 2, step: 0.05, "aria-label": `Strength of ${name}`, oninput: () => { set(Number(input.value)); apply(); } });
+    readouts.push(() => { input.value = get(); text.textContent = `× ${plain(get())}`; });
     return [input, text];
   };
   const rows = DATA.budget.map((b) => { const k = R.kinds.indexOf(b.name); return [
-    h("span", { text: b.name }), h("span", { class: "track", tabindex: 0, ...hover(() => [`${percent(b.share)} of the error budget`, `power ${b.power.toFixed(3)} ± ${number(b.error, 1)}`, `halved: LER × ${number(b.if.halved.factor, 3)}`, `doubled: LER × ${number(b.if.doubled.factor, 3)}`, `without it: LER × ${number(b.if.removed.factor, 2)}`]) }, h("i", { style: `width:${Math.max(0, 100 * b.share / top)}%` })),
-    h("span", { class: "num", text: percent(b.share) }), h("span", { class: "num soft rate", text: number(b.rate, 3) }), slider(b.name, () => state.factors[k], (x) => { state.factors[k] = x; })]; });
-  const node = [h("h2", { text: "Error budget" }), h("p", { class: "lead", text: "Which noise the logical error rate depends on. The shares are exact derivatives, estimated from the failing shots. The sliders reweight the same shots, so the answer comes at once; the decoder stays the same." }),
-    h("div", { class: "row budget" }, h("div", { class: "card" }, h("div", { class: "kinds" },
-      ["Noise", "Share of the budget", "", "Faults per shot", "Strength", ""].map((text, i) => h("span", { class: "head" + (i === 3 ? " num rate" : ""), text })), rows,
-      h("span", { class: "all" }), h("span", { text: "All noise" }), h("span"), h("span"), h("span", { class: "num soft rate", text: number(DATA.experiment.faults_per_shot, 3) }), slider("all noise", () => state.all, (x) => { state.all = x; })),
-      h("div", { style: "margin-top:12px" }, h("button", { class: "plain", text: "Back to the start", onclick: () => { state.factors.fill(1); state.all = 1; apply(); } }))),
-      h("div", { class: "card" }, live))];
+    h("span", { text: b.name }), h("span", { class: "track", tabindex: 0, ...hover(() => [`${percent(b.share)} of the error budget`, `power ${b.power.toFixed(3)} ± ${number(b.error, 1)}`, `${number(b.rate, 3)} faults per shot`, `halved: LER × ${number(b.if.halved.factor, 3)}`, `doubled: LER × ${number(b.if.doubled.factor, 3)}`, `without it: LER × ${number(b.if.removed.factor, 2)}`]) }, h("i", { style: `width:${Math.max(0, 100 * b.share / top)}%` })),
+    h("span", { class: "num", text: percent(b.share) }), slider(b.name, () => state.factors[k], (x) => { state.factors[k] = x; })]; });
+  const node = h("div", { class: "card" }, named("What matters", "How strongly the logical error rate depends on each kind of noise. A slider makes a noise weaker or stronger, and the decoder stays the same."),
+    h("div", { class: "kinds" }, rows, h("span", { class: "all" }), h("span", { text: "All noise" }), h("span"), h("span"), slider("all noise", () => state.all, (x) => { state.all = x; })), live);
   apply();
   return node;
 }
 
 /* The logical error rate against the strength of all noise, as far as the sample can tell */
-function strengths(DATA, factors, same) {
+function strengths(DATA) {
   const xs = Array.from({ length: 25 }, (_, i) => 0.25 * 8 ** (i / 24));
   const line = (f) => xs.map((x) => ({ x, ...reweigh(DATA, f.map((a) => a * x)) })).filter((p) => p.error < 0.3 && p.factor > 0).map((p) => ({ x: p.x, ...changed(DATA.ler, p) }));
-  const of = (name, colour, f) => { const curve = line(f); return { name, colour, curve, band: curve }; }, series = [of("as it is", SERIES[0], factors.map(() => 1)), same ? null : of("changed", SERIES[1], factors)].filter((one) => one && one.curve.length > 1);
-  return series.length ? lines(series, { height: 220, ends: false, xlog: true, xs: [0.25, 2], xname: "strength of all noise", yname: "logical error rate", xtext: (x) => `× ${number(x, 2)}`, marks: [{ x: 1, text: "" }], label: "Logical error rate against the strength of all noise" }) : null;
+  const curve = line(DATA.reweight.kinds.map(() => 1));
+  return curve.length > 1 ? h("div", { class: "card" }, h("h3", { text: "Logical error rate, if all noise changes" }), lines([{ name: "as it is", colour: SERIES[0], curve, band: curve }], { height: 220, ends: false, xlog: true, xs: [0.25, 2], xname: "strength of all noise", xtext: (x) => `× ${number(x, 2)}`, marks: [{ x: 1, text: "" }], label: "Logical error rate against the strength of all noise" })) : null;
 }
 
 /* A chart as an SVG file for a paper or a talk: with its key, its colours and its size on the screen, and without
@@ -339,7 +356,7 @@ function saveChart(card) {
 
 /* What every page has */
 const VIEWS = {};
-const heading = (title, file, redraw) => h("div", { class: "top" }, h("h1", { text: title }), h("div", { class: "bar", style: "margin:0" },
+const heading = (title, file, redraw, about) => h("div", { class: "top" }, h("h1", {}, title, about ? h("span", { class: "about", text: about }) : null), h("div", { class: "bar", style: "margin:0" },
   h("button", { class: "plain", text: "Save the numbers", onclick: () => h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(DATA)], { type: "application/json" })), download: file }).click() }),
   h("button", { class: "plain", text: "Light or dark", onclick: () => { document.documentElement.dataset.theme = dark() ? "light" : "dark"; redraw(); } })));
 /* Every part of a page is a function that makes its nodes. draw(name) makes one of them again, draw() all. What had the
@@ -351,9 +368,8 @@ function parts(root, makers) {
   return (only) => { for (const [name, make] of Object.entries(makers)) if (!only || only === name) {
     const part = place[name], keys = "button, input, select, summary, [tabindex]", had = document.activeElement, at = all(part, keys).indexOf(had), open = all(part, "details").map((x) => x.open);
     part.replaceChildren(...[make()].flat(Infinity).filter(Boolean));
-    settle(part);
     all(part, "details").forEach((x, i) => { if (i in open) x.open = open[i]; });
-    for (const svg of all(part, ".card svg[role=img]")) { const card = svg.closest(".card"); if (!card.querySelector(":scope > .file")) card.append(h("button", { class: "file", title: "Save this chart as an SVG file", "aria-label": "Save this chart as an SVG file", text: "SVG", onclick: () => saveChart(card) })); }
+    settle(part);
     if (at >= 0) { const now = all(part, keys), same = now.filter((x) => says(x) === says(had)); (same.includes(now[at]) ? now[at] : same[0] || now[at] || part).focus({ preventScroll: true }); }
   } hideTip(); };
 }

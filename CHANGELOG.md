@@ -85,6 +85,8 @@
 
 ### Changed
 
+- The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first, with a quarter of the text. Every explanation is behind a question mark, and all
+  other numbers are in the part "Details" at the end. The files keep their format.
 - A shot for which a decoder has no answer counts as wrong in every method, and the result says how many there were.
 - The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
 - `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.

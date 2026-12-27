@@ -298,7 +298,7 @@ class Comparison(Shown):
     __repr__ = __str__
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text. docs/diagnosis.md says what is where."""
+        """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
         rows = [
             {
                 "name": name,

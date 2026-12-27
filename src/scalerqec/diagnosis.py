@@ -494,7 +494,7 @@ class Diagnosis(Report):
 
     def to_dict(self) -> dict[str, Any]:
         """Everything as numbers, text, lists and dictionaries, ready for `json.dumps`.
-        docs/diagnosis.md says what is where.
+        docs/diagnosis_reference.md says what is where.
         """
         if self._saved is not None:
             return copy.deepcopy(self._saved)
