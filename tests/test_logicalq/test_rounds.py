@@ -9,6 +9,7 @@ import stim
 from scalerqec import codes
 from scalerqec.language import LanguageError
 from scalerqec.logicalq import program, rounds
+from scalerqec.logicalq._css import measured
 from scalerqec.logicalq._walk import marked
 from scalerqec.logicalq.library import (
     XZZX,
@@ -188,6 +189,47 @@ def test_the_codes_and_the_gates_are_the_old_ones(name):
         if a == b:
             assert own(a).check_matrices(own_round) == old
     assert getattr(codes, NAMES[name])(11) == getattr(old_families, name)(11, 11)
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+def test_large_codes_are_read_from_the_text(name):
+    """This reads a loop in one step. The other way goes through every command, and compares it with the checks of the code."""
+    own, own_round, family, family_round = FAMILIES[name]
+    for d in range(2, 16):
+        assert measured(own_round(d)) == own(d).check_matrices(own_round)
+    for a, b in ((2, 9), (9, 2), (5, 8), (8, 5)):
+        assert measured(family_round(a, b)) == family(a, b).check_matrices(family_round)
+    assert getattr(codes, NAMES[name])(31) == getattr(old_families, name)(31, 31)
+
+
+def test_other_rounds_can_be_read_like_this():
+    q = bicycle_round("[[144,12,12]]")
+    assert measured(q) == codes.bicycle_code("[[144,12,12]]")
+    q = checks_round(Surface(3), None)
+    assert measured(q) == Surface(3).check_matrices(q)
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("H(b)", "cannot be read here"),
+        ("CX(q[1], b)", "measures no check"),
+        ("CX(a, b)", "no CX between"),
+        ("CX(q[9], b) ; s ← ⟨M(Z(b))⟩", "one ancilla for each check"),
+        ("CX(q[1], b) ; CX(q[1], b) ; s ← ⟨M(Z(b))⟩", "one ancilla for each check"),
+        ("CX(q[1], b) ; s ← ⟨M(X(b))⟩", "one ancilla for each check"),
+        ("CX(q[1], b) ; s ← ⟨M(Z(a))⟩", "one ancilla for each check"),
+        ("CX(q[1], b) ; s ← ⟨M(Y(b))⟩", "does not measure X or Z"),
+        ("for i ∈ {0..1} { tick }", "tick cannot be read here"),
+        ("for i ∈ {0..max(1, 2)} { CX(q[i], b) } ; s ← ⟨M(Z(b))⟩", "cannot be read here"),
+    ],
+)
+def test_what_cannot_be_read_like_this(text, message):
+    q = program(
+        f"def A (q : Surface(3)) : (q : Surface(3)) ≔ a ← |0⟩ ; b ← |0⟩ ; {text} ; return q"
+    )
+    with pytest.raises(ValueError, match=message):
+        measured(q)
 
 
 def test_the_patch_without_a_logical_qubit():

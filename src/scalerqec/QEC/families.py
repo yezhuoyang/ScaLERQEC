@@ -278,12 +278,12 @@ def _written(family: str, a: int, b: int, positions: Matrix) -> CheckMatrices:
 
 @lru_cache(maxsize=32)
 def _arrays(family: str, a: int, b: int) -> tuple[Matrix, Matrix, Schedule | None]:
-    from ..logicalq import library, rounds
+    from ..logicalq import rounds
+    from ..logicalq._css import measured
 
     square = a == b and family != "StabilityPatch"
-    name = family if square or family == "StabilityPatch" else f"{family}Rectangle"
-    code = getattr(library, name)(*([a] if square else [a, b]))
-    found = code.check_matrices(getattr(rounds, f"{name}Round"))
+    name = f"{family}{'' if square or family == 'StabilityPatch' else 'Rectangle'}Round"
+    found = measured(getattr(rounds, name)(*([a] if square else [a, b])))
     return found.hx, found.hz, found.schedule
 
 

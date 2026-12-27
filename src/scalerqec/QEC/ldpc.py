@@ -684,6 +684,9 @@ def bicycle_code(l: int | str, m: int = 0, a: str = "", b: str = "") -> CheckMat
     hx = [A | B] and hz = [B^T | A^T]. If A and B have three terms each, the code has the
     published schedule: 7 steps with gates, 8 for a round. It depends on the order in
     which the terms are written.
+
+    ``bicycle`` and ``bicycle_round`` of `scalerqec.logicalq` give the same code and the same
+    gates as texts with a specification.
     """
     if isinstance(l, str):
         if (name := l.replace(" ", "")) not in BICYCLES:

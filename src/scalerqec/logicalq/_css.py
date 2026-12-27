@@ -2,16 +2,35 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import operator
+from collections.abc import Iterable, Mapping
+from functools import reduce
+from itertools import pairwise
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import numpy as np
 
+from ..language.expressions import Apply, Binary, Expression, Index, Name, Number, Range, Unary
 from ..QEC.ldpc import CheckMatrices
 from ._algebra import Word
-from ._meaning import Gate, Meaning, Measure, Qubits, Tick, commands
+from ._meaning import COMPARED, Gate, Meaning, Measure, Qubits, Tick, commands, whole
+from ._syntax import Bind, Do, For, Return, Stop
 
 if TYPE_CHECKING:
     from ._program import Program
+
+Values: TypeAlias = Any
+"""A number, or an array with a number for each turn of a loop."""
+_OPERATORS = {
+    "+": operator.add,
+    "−": operator.sub,
+    "·": operator.mul,
+    "%": operator.mod,
+    "^": operator.pow,
+    "∧": operator.and_,
+    "∨": operator.or_,
+    "⊕": operator.xor,
+}
 
 
 def check_matrices(
@@ -63,3 +82,111 @@ def _steps(made: Meaning, n: int) -> list[tuple[str, dict[int, int]]]:
         elif isinstance(c, Measure):
             found.append(met.pop(c.word.qubits.bit_length() - 1, ("", {})))
     return found
+
+
+def measured(round_: Program) -> CheckMatrices:
+    """The checks that a round measures, and its time steps, read from its text.
+
+    This is for large codes. The variables of a loop are arrays here, so that a loop is one step, and nothing is compared
+    with the checks of a code: the tests do this for many sizes, and `check_matrices` does it for a code and any round.
+
+    Raises:
+        ValueError: If the text has more than ancillas, loops with CX, ``tick``, and one list of measurements.
+    """
+    [(block, kind)] = [(p.names[0], p.type) for p in round_.parameters if p.type.name != "ℕ"]
+    code, numbers = round_.library[kind.name], round_.numbers
+    given = (whole(a, numbers) for a in kind.arguments)
+    n = whole(code.claimed.size.n, {**code.numbers, **dict(zip(code.missing, given))})
+    names: dict[str, int] = {}
+
+    def ancilla(e: Expression, own: Mapping[str, Values], turns: int) -> np.ndarray:
+        """One number for x, x[r] or x[r, c]."""
+        name, places = (e.of, (e.at, e.then)) if isinstance(e, Index) else (e, (None, None))
+        key = names.setdefault(str(name), len(names))
+        for at in places:
+            key = key << 20 | (0 if at is None else _value(at, own) + 1)
+        return np.broadcast_to(key, turns)
+
+    now, gates, checks = 0, [], []
+    for step in round_.definition.steps:
+        body, over = (step.body, step.over) if isinstance(step, For) else ((step,), ())
+        own, turns = _turns(over, numbers)
+        for each in body:
+            if isinstance(each, Stop) and each.word == "tick" and not over:
+                now += 1
+            elif isinstance(each, Do) and _calls(each.what, "CX", 2):
+                a, b = each.what.arguments
+                is_z = isinstance(a, Index) and str(a.of) == block
+                q, other = (a, b) if is_z else (b, a)
+                if not isinstance(q, Index) or str(q.of) != block or q.then:
+                    raise ValueError(f"{each} is no CX between an ancilla and a data qubit")
+                at = np.broadcast_to(_value(q.at, own), turns)
+                gates.append(
+                    (np.full(turns, now), np.full(turns, is_z), ancilla(other, own, turns), at)
+                )
+            elif isinstance(each, Bind) and isinstance(each.value, tuple) and not over:
+                for m in each.value:
+                    p = m.of.arguments[0] if _calls(m.of, "M", 1) else None
+                    if not (_calls(p, "X", 1) or _calls(p, "Z", 1)):
+                        raise ValueError(f"{m.of} does not measure X or Z of an ancilla")
+                    inner, many = _turns(m.over, numbers)
+                    key = ancilla(p.arguments[0], inner, many)
+                    checks.append((np.full(many, str(p.head) == "Z"), key))
+            elif not isinstance(each, Return) and not (
+                isinstance(each, Bind) and isinstance(each.value, str)
+            ):
+                raise ValueError(f"{each} cannot be read here: use check_matrices of the code")
+    if not gates or not checks:
+        raise ValueError(f"{round_.name} measures no check with an ancilla")
+    is_z, keys = map(np.concatenate, zip(*checks))
+    times, letter, key, at = map(np.concatenate, zip(*gates))
+    order = np.argsort(keys)
+    row = order[np.searchsorted(keys, key, sorter=order) % len(keys)]
+    table = np.zeros((len(keys), n), np.int32)
+    right = (
+        (keys[row] == key).all() and (is_z[row] == letter).all() and 0 <= at.min() <= at.max() < n
+    )
+    if right:
+        table[row, at] = times - times.min() + 1
+    if not right or np.count_nonzero(table) != len(row):
+        raise ValueError(f"{round_.name} does not have one ancilla for each check")
+    halves = table[~is_z], table[is_z]
+    return CheckMatrices(*((h > 0).astype(np.uint8) for h in halves), halves)
+
+
+def _calls(e: Any, head: str, many: int) -> bool:
+    return isinstance(e, Apply) and str(e.head) == head and len(e.arguments) == many
+
+
+def _value(e: Expression, names: Mapping[str, Values]) -> Values:
+    """The value of an expression, for all turns of a loop together."""
+    if isinstance(e, Number):
+        return int(e.value)
+    if isinstance(e, Name) and e.text in names:
+        return names[e.text]
+    if isinstance(e, Unary):
+        inner = _value(e.of, names)
+        return -inner if e.sign == "−" else np.logical_not(inner)
+    if isinstance(e, Binary) and e.sign in {*_OPERATORS, *COMPARED}:
+        parts = [_value(p, names) for p in e.parts]
+        if e.sign in COMPARED:
+            return reduce(operator.and_, (COMPARED[e.sign](a, b) for a, b in pairwise(parts)))
+        return reduce(_OPERATORS[e.sign], parts)
+    raise ValueError(f"{e} cannot be read here: use check_matrices of the code")
+
+
+def _turns(over: Iterable[Range], names: Mapping[str, Values]) -> tuple[Mapping[str, Values], int]:
+    """The names, with an array for each variable of a loop, and the number of turns. The last variable goes fastest."""
+    turns = 1
+    for r in over:
+        first, last = _value(r.first, names), _value(r.last, names)
+        sizes = np.maximum(np.broadcast_to(last - first + 1, turns), 0)
+        turn = np.repeat(np.arange(turns), sizes)
+        start = np.broadcast_to(first, turns) - np.cumsum(sizes) + sizes
+        own = {n: v[turn] if isinstance(v, np.ndarray) else v for n, v in names.items()}
+        own[r.name] = start[turn] + np.arange(len(turn))
+        if r.where:
+            keep = np.broadcast_to(_value(r.where, own), len(turn))
+            own = {n: v[keep] if isinstance(v, np.ndarray) else v for n, v in own.items()}
+        names, turns = own, len(own[r.name])
+    return names, turns
