@@ -123,6 +123,31 @@ class Papers(Shown):
         )
 
     @property
+    def alerts(self) -> Iterator[str]:
+        """What nobody may overlook, in a few words. `limits` says more about it."""
+        here = sum(x.word == REFUTED for _, _, averages in self._measured for x in averages)
+        away = self.others + self.further[0]
+        if n := here + away:
+            where = (
+                f": {here} {_is(here)} shown here, {away} {_is(away)} only counted" if away else ""
+            )
+            some = "curve or table does" if n == 1 else "curves and tables do"
+            yield f"{n} {some} not agree{where}."
+        if n := sum(x.looked for x in self.papers):
+            yield f"For {n} of the {len(self.papers)} papers, a choice was made after a look at the numbers."
+        if n := sum(bool(x.assumed) for x in self.papers):
+            yield f"{n} of the {len(self.papers)} papers {'does' if n == 1 else 'do'} not say what {'its' if n == 1 else 'their'} errors are: we assumed it."
+
+    @property
+    def why(self) -> str:
+        """Why some curves and tables are only counted."""
+        return (
+            "We do not know yet why these curves and tables do not agree, so we only count them. The reason can be a decoder that "
+            "is not public, a setting that the paper does not mention, our reading of the text, or a detail of our circuits. The "
+            "details at the end say how large the differences are."
+        )
+
+    @property
     def page(self) -> Text:
         """One line for each paper, and one for each of its curves and tables."""
         parts: list[list[str]] = [[self._title], [self.counts], *([x] for x in self.limits)]
@@ -148,6 +173,8 @@ class Papers(Shown):
             "others": self.others,
             "further": dict(zip(("comparisons", "papers"), self.further)),
             "limits": [*self.limits],
+            "alerts": [*self.alerts],
+            "why": self.why,
             "written": WRITTEN,
             "papers": [
                 {

@@ -179,7 +179,9 @@ def _expression(x: Any, digits: int = 0) -> Expression:
 
 
 def _text(known: dict[str, Any]) -> str:
-    return ", ".join(f"{key} = {_expression(x)}" for key, x in known.items())
+    """The labels as people write them: ``d = 5, p = 0.003981``. A rate that was read from a drawing can have 17 digits."""
+    some = {key: float(f"{x:.4g}") if isinstance(x, float) else x for key, x in known.items()}
+    return ", ".join(f"{key} = {_expression(x)}" for key, x in some.items())
 
 
 def _common(all_: Sequence[dict[str, Any]]) -> set[str]:

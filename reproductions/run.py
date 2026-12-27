@@ -53,7 +53,8 @@ def studies() -> dict[str, Path]:
 
 
 def load(paper: str) -> Study:
-    path = studies()[paper]
+    if (path := studies().get(paper)) is None:
+        raise SystemExit(f"There is no paper {paper} here. The papers are {', '.join(studies())}.")
     known = sys.modules.get(path.stem)
     if known and getattr(known, "__file__", None) == str(path):
         study: Study = known.study  # some scripts use others, and there must not be two of one

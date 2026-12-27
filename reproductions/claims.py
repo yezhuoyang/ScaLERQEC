@@ -317,6 +317,21 @@ class Paper(Shown):
         if twice := sum(any(case.runs > 1 for case in row.cases) for row in rows):
             yield f"{twice} numbers were measured more than once, and their words allow for it."
 
+    @property
+    def alerts(self) -> Iterator[str]:
+        """What nobody may overlook, in a few words. `limits` says more about it."""
+        if n := self.study.others:
+            some = "1 other curve or table" if n == 1 else f"{n} other curves or tables"
+            yield f"{some} of this paper {'does' if n == 1 else 'do'} not agree, and {'is' if n == 1 else 'are'} not here."
+        if self.looked:
+            n = sum(bool(c.looked) for c in self.choices)
+            some = f"{n} choices were" if n > 1 else "A choice was"
+            yield f"{some} made after a look at these numbers."
+        if n := sum(row.marked for row in self.rows):
+            yield f"{n} number{'s are' if n > 1 else ' is'} CONFIRMED only with our choice *."
+        if self.assumed:
+            yield "The paper does not say what its errors are: we assumed it."
+
     def _chosen(self, looked: Sequence[Choice]) -> str:
         """How much the paper leaves open, and when it was chosen."""
         n, unknown = len(self.choices), sum(c.looked is None for c in self.choices)
@@ -324,10 +339,10 @@ class Paper(Shown):
         if looked:
             text += (
                 f". {_all_of(len(looked), n).capitalize()} {'was' if len(looked) == 1 else 'were'} chosen after a look at its "
-                f"numbers, see the end. The words hold for {'this choice' if len(looked) == 1 else 'these choices'}."
+                f"numbers. The words hold for {'this choice' if len(looked) == 1 else 'these choices'}."
             )
         else:
-            text += f", see the end. The words hold for our choice{'s' * (n > 1)}."
+            text += f". The words hold for our choice{'s' * (n > 1)}."
         if unknown:
             text += f" For {_all_of(unknown, n)}, nobody wrote down whether we chose before or after a look at its numbers."
         kinds = Counter(kind for c in looked for kind in c.about)
@@ -509,6 +524,7 @@ class Paper(Shown):
             "counts": self.counts,
             "wholes": self.wholes,
             "limits": [*self.limits],
+            "alerts": [*self.alerts],
             "about": self.about,
             "errors": items.errors(s),
             "assumed": self.assumed,

@@ -186,7 +186,8 @@ class Study:
         for looked, title in LEFT_OPEN.items():
             some = [f"{c.what} {c.other}" for c in self.choices if c.looked is looked]
             parts += [title, *some] if some else []
-        return " ".join(x for x in (*parts, self.differs, self.errors, self.notes) if x)
+        every = (*parts, self.differs.replace("\n", " "), self.errors, self.notes)
+        return " ".join(x for x in every if x)
 
     def published(self) -> dict[str, dict[str, Any]]:
         """The items of published/<paper>.json by name: {"source": ..., "errors": ..., "said": ..., "points": [...]}.
