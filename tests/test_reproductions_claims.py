@@ -181,9 +181,12 @@ def test_a_page_of_claims_of_every_kind(paper):
 def test_a_paper_can_name_its_code(paper):
     """Then a program that nobody can look into has a picture, too: one for each code."""
     three = Test("T (d : Nat) (p : Real)", lambda d, p: coin(p), claims=CODES)
-    data = Paper(paper.study, [three], "", "", code=codes.color_code).to_dict()
-    assert [x["cases"][0]["picture"] for x in data["rows"]] == [0, 0, 1]
-    assert [len(x["qubits"]) for x in data["pictures"]] == [13, 37]
+    for code, sizes in ((codes.color_code, [13, 37]), (codes.surface_code, [17, 49])):
+        data = Paper(paper.study, [three], "", "", code=code).to_dict()
+        assert [x["cases"][0]["picture"] for x in data["rows"]] == [0, 0, 1]
+        assert [len(x["qubits"]) for x in data["pictures"]] == sizes
+    # a number that the tests do not have
+    assert not Paper(paper.study, [three], "", "", code=lambda size: size).to_dict()["pictures"]
 
 
 @needs_a_browser

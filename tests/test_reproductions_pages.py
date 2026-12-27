@@ -225,6 +225,7 @@ def test_whole_numbers_and_lists():
     """A distance that is the same is no average with an error, and the list in the text of a script stays one."""
     paper = Paper(run.load("2407.18490"))
     assert "Distance: CONFIRMED, 4 numbers. All are equal to ours.\n" in str(paper)
+    assert re.search(r"code = \[\[117,9,4\]\] +4 +0?= 4 +CONFIRMED", str(paper))
     assert all(x.equal for x in paper.averages) and "chance" not in str(paper).split("Measured")[0]
     text = str(Paper(run.load("2403.18901")))
     assert (

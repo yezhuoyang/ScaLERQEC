@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import items
-from compare import HERE, LEFT_OPEN, Choice, Item, Study, call, name_of, script_of
+from compare import HERE, LEFT_OPEN, Choice, Item, Study, name_of, script_of
 from rows import (
     Average,
     Case,
@@ -236,7 +236,7 @@ class Paper(Shown):
         """``72 published numbers: 71 CONFIRMED (12 with *), 1 REFUTED, 0 OPEN``."""
         rows = self.rows
         words, marked = Counter(row.outcome.word for row in rows), sum(row.marked for row in rows)
-        return f"{len(rows)} published numbers: {counted(words, marked)}"
+        return f"{len(rows)} published number{'s' * (len(rows) > 1)}: {counted(words, marked)}"
 
     @property
     def wholes(self) -> str:
@@ -596,9 +596,11 @@ def _code(code: Callable[..., Any] | None, case: Test, numbers: dict[str, Any]) 
     """The name of the code of a case, and what gives it. None if nobody says which code it is."""
     program = case.tree.program
     if code:
-        wanted = {x: fraction(numbers[x]) for x in inspect.signature(code).parameters}
-        known = {name: int(x) if x.denominator == 1 else float(x) for name, x in wanted.items()}
-        return str(known), partial(call, code, **known)
+        wanted = [x for x in inspect.signature(code).parameters if x in numbers]
+        known = {x: fraction(numbers[x]) for x in wanted}
+        return items.code_of(
+            code, {x: int(y) if y.denominator == 1 else float(y) for x, y in known.items()}
+        )
     if isinstance(program, Apply) and str(program.head) == "memory":
         return str(program.arguments[0]), partial(valued, program.arguments[0], case.names)
     return None

@@ -227,16 +227,16 @@ class Average(NamedTuple):
         needed = v.text.removeprefix("reproduced") if v.good and word == CONFIRMED else ""
         why = " ".join(dict.fromkeys(row.group.why for row in rows if row.group.why))
         count = sum(any(True for _ in row.pairs) for row in rows)
+        equal = all(b.low == b.high == a["value"] for a, b in pairs)
         if any(row.claim.error is None for row in rows):
             ratios = [b.value / a["value"] for a, b in pairs if b.value > 0]
             mean = math.exp(sum(map(math.log, ratios)) / len(ratios))
             ends = mean, min(ratios), max(ratios), None
-            return cls(what, count, *ends, word, len(refuted), needed, why)
+            return cls(what, count, *ends, word, len(refuted), needed, why, None, equal)
         rest = None
         if 0 < len(refuted) < len(rows):
             rest = cls.of(what, [row for row in rows if row not in refuted])
         ends = v.ratio, v.low, v.high, v.chance
-        equal = all(b.low == b.high == a["value"] for a, b in pairs)
         return cls(what, count, *ends, word, len(refuted), needed, why, rest, equal)
 
     @property

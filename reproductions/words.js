@@ -50,7 +50,7 @@ function strips(list, scale, label) {
   const tall = 48;
   return fit((width) => {
     const X = scale.X(6, width - 6), height = tall * list.length + 18, svg = s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label });
-    for (const y of steps(scale, width)) svg.append(s("text", { x: Math.min(width - 14, Math.max(12, X(y))), y: height - 3, "text-anchor": "middle", text: plain(y) }));
+    for (const y of steps(scale, width)) svg.append(s("text", { x: Math.min(width - 14, Math.max(12, X(y))), y: height - 3, "text-anchor": "middle", text: exactly(y) }));
     list.forEach((row, i) => {
       const top = tall * i, y = top + 32, most = Math.floor((width - wide(row.note || "") - 34) / 6.8);
       for (const x of steps(scale, width)) svg.append(s("line", { x1: X(x), x2: X(x), y1: top + 22, y2: top + 42, stroke: "var(--grid)" }));

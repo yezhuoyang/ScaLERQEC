@@ -22,7 +22,7 @@ run for it. `python reproductions/papers.py --show` opens the same pages from he
 * **too weak**: the average ratio is not known to 10 % or better, so the numbers cannot tell.
 * **not reproduced**: everything else.
 
-The table has only results of the first two kinds. In 10 of 107 rows with the verdict "reproduced", 1
+The table has only results of the first two kinds. In 10 of 104 rows with the verdict "reproduced", 1
 is outside the 95 % interval of the ratio. Chance alone would lead to about 5. So some of our circuits or settings
 probably differ a little from those of the papers, although no single row proves it.
 
@@ -164,9 +164,9 @@ This table is written by `python reproductions/run.py --report`.
 | | Stability, noisy measurements | 18 | 7.5e-05 to 0.048 | 1.005 (0.985 to 1.026) | reproduced |
 | | SI1000 noise | 12 | 9.5e-05 to 0.0072 | 1.026 (1.002 to 1.052) | reproduced |
 | **[2407.18490](../reproductions/s2407_18490.py)** | **Fast and Parallelizable Logical Computation with Homological Product Codes**, Q. Xu, H. Zhou, G. Zheng, D. Bluvstein, J. P. Bonilla Ataides, M. D. Lukin, L. Jiang, Phys. Rev. X 15, 021065 (2025) | | | | |
-| | Number of logical qubits | 4 | 9 to 25 | 1.000 (0.999 to 1.001) | reproduced |
-| | Distance | 4 | 4 to 9 | 1.000 (0.999 to 1.001) | reproduced |
-| | Logical translations | 4 | 9 to 25 | 1.000 (0.999 to 1.001) | reproduced |
+| | Number of logical qubits | 4 | 9 to 25 | 1.000 (1.000 to 1.000) | reproduced |
+| | Distance | 4 | 4 to 9 | 1.000 (1.000 to 1.000) | reproduced |
+| | Logical translations | 4 | 9 to 25 | 1.000 (1.000 to 1.000) | reproduced |
 | **[2408.00758](../reproductions/s2408_00758.py)** | **To reset, or not to reset -- that is the question**, G. P. Geher, M. Jastrzebski, E. T. Campbell, O. Crawford, arXiv:2408.00758 (2024) | | | | |
 | | Quantum memory | 15 | 0.00056 to 0.5 | 1.001 (0.986 to 1.016) | reproduced |
 | | Stability experiment | 15 | 7e-09 to 0.22 | 0.981 (0.966 to 0.996) | reproduced |
@@ -223,7 +223,7 @@ This table is written by `python reproductions/run.py --report`.
 
 **2010.09626.** The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers: The preparation and the last measurement of the data qubits have no noise. The paper does not say how an experiment begins and ends. We have no numbers for another way.
 
-**2105.13082.** The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers: With noisy syndromes, the last one is perfect, as in the example notebook of PyMatching 0.4. The paper does not say it. We have no numbers for another end. The paper varies the number of neighbours in local matching, which PyMatching no longer has; compared is the limit of many neighbours.
+**2105.13082.** The paper leaves this open, and nobody wrote down whether we chose before or after a look at its numbers: With noisy syndromes, the last one is perfect, as in the example notebook of PyMatching 0.4. The paper does not say it. We have no numbers for another end. The figures of the paper show both over the number of neighbours m of "local matching", which connects every defect only with its m nearest ones. This belongs to the first version of PyMatching. Since version 2.0 the matching is always exact, so the numbers here are those that the paper finds for many neighbours, where its curves are flat.
 
 **2109.14609.** *Hypergraph product codes*: The matrices of the authors are not published. In a test with five random codes [[625,25]], the rates differ by up to 30 %.
 
