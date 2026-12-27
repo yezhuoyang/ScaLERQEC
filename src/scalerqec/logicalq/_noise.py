@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import cached_property
@@ -35,10 +36,10 @@ class Rate:
     """A number of a noise model whose value is given later: ``p = Rate("p")``, then ``p / 10`` or ``5 * p``.
 
     Args:
-        of: Its name, or an expression as text, such as ``"g(a, b)"`` for an entry of a table.
+        of: Its name, or an expression as text, such as ``"g(a, b)"`` for an entry of a table. Or a number.
     """
 
-    def __init__(self, of: str | Expression) -> None:
+    def __init__(self, of: str | float | Fraction | Expression) -> None:
         self.expression = _expression(of)
 
     def __repr__(self) -> str:
@@ -212,10 +213,7 @@ class Noise(Numbered):
                 if isinstance(channel, Channel) and channel.kind in ("wrong", "uniform")
                 else side
             )
-            if isinstance(channel, Channel):
-                found.append(Channel(channel.kind, channel.rate, own, place=place))
-            else:
-                found.append(Choice(channel.parts, channel.others, own, place=place))
+            found.append(replace(channel, side=own, place=place))
         rules = list(self.definition.rules)
         to = Where(to.kind, to.names, to.qubits, to.beside, to.condition, place=place)
         for k, rule in enumerate(rules):

@@ -59,8 +59,11 @@ during    : DURING op ("," op)*
 condition : "if" expr
 op        : NAME SUBSCRIPT?                                        // gate₁, gate₂, reset, measure, joint, or a name of Stim
 names     : "(" NAME ("," NAME)* ")"
-happens   : NAME SUBSCRIPT? "(" expr ")" side?                     -> channel    // depolarize₂(p) after
-          | "{" (chance ",")* (chance | others) "}" side?          -> choice     // {X : p, Z : 2·p}
+happens   : NAME SUBSCRIPT? tag? "(" expr ")" side?                -> channel    // depolarize₂(p) after
+          | "{" (chance ",")* (chance | others) "}" tag? side?     -> choice     // {X : p, Z : 2·p}
+tag       : "[" _tag+ "]"                                          // the noise in the circuit has this tag
+_tag      : NAME | IDLE | WAIT | AT | DURING | BEFORE | AFTER | NOTHING | OTHERS | SET | EACH | TOTAL
+          | IDEAL | INDEPENDENT | LOCAL | PAULI
 chance    : term ":" expr
 others    : OTHERS ":" expr
 !side     : BEFORE | AFTER

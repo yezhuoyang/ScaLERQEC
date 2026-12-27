@@ -124,14 +124,18 @@ class Where(Node):
 
 @dataclass(frozen=True)
 class Channel(Node):
-    """``depolarize(p/10) after``, ``flip(p) before`` or ``wrong(p)``. An idle qubit has no before and after."""
+    """``depolarize(p/10) after``, ``flip(p) before`` or ``wrong(p)``. An idle qubit has no before and after.
+
+    A channel can have a `tag`, as in ``depolarize[gates](p)``. Then the noise in the circuit has it, too.
+    """
 
     kind: str
     rate: Expression
     side: str = ""
+    tag: str = ""
 
     def __str__(self) -> str:
-        return f"{self.kind}({self.rate})" + (f" {self.side}" if self.side else "")
+        return f"{self.kind}{_tag(self.tag)}({self.rate})" + (f" {self.side}" if self.side else "")
 
 
 @dataclass(frozen=True)
@@ -141,11 +145,16 @@ class Choice(Node):
     parts: tuple[tuple[Expression, Expression], ...]
     others: Expression | None = None
     side: str = ""
+    tag: str = ""
 
     def __str__(self) -> str:
         parts = [f"{operator} : {rate}" for operator, rate in self.parts]
         parts += [f"others : {self.others}"] if self.others else []
-        return f"{{{', '.join(parts)}}}" + (f" {self.side}" if self.side else "")
+        return f"{{{', '.join(parts)}}}{_tag(self.tag)}" + (f" {self.side}" if self.side else "")
+
+
+def _tag(tag: str) -> str:
+    return f"[{tag}]" if tag else ""
 
 
 Happens: TypeAlias = Channel | Choice
@@ -448,7 +457,7 @@ class NoiseReader(Expressions):
         return names
 
     def happens(self) -> Happens:
-        """``depolarize(p) after`` or ``{X : p, Z : 2·p}``."""
+        """``depolarize(p) after`` or ``{X : p, Z : 2·p}[idle]``."""
         place = self.now.place
         if self.take("{"):
             made: Happens = self.choice(place)
@@ -465,10 +474,11 @@ class NoiseReader(Expressions):
                     f"there is no channel '{kind}': write {', '.join(CHANNELS)} or {{X : p, ...}}",
                     place,
                 )
+            tag = self.tag()
             self.need("(", "and the probability")
             rate = self.expression()
             self.need(")", "after the probability")
-            made = Channel(kind, rate, place=place)
+            made = Channel(kind, rate, tag=tag, place=place)
         if self.now.text in ("before", "after"):
             self.at += 1
             made = replace(made, side=self.all[self.at - 1].text)
@@ -493,7 +503,17 @@ class NoiseReader(Expressions):
             if not self.take(","):
                 break
         self.need("}", "or ',' and the next operator")
-        return Choice(tuple(parts), rest, place=place)
+        return Choice(tuple(parts), rest, tag=self.tag(), place=place)
+
+    def tag(self) -> str:
+        """``[gates]``, or nothing."""
+        if not self.take("["):
+            return ""
+        words = [self.kind("word", "a word that names this noise")]
+        while self.now.kind == "word":
+            words.append(self.kind("word", ""))
+        self.need("]", "after the word")
+        return " ".join(words)
 
     # Expressions
 

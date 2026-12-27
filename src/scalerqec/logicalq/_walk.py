@@ -225,13 +225,15 @@ class Walked(NamedTuple):
 def written(puts: Iterable[Put], qubits: list[int], size: int) -> str:
     """The lines for channels at groups of `size` qubits."""
     lines = []
-    for text, chain in puts:
+    for text, tag, chain in puts:
         if text:
             lines.append(f"{text} {' '.join(map(str, qubits))}\n")
         for i in range(0, len(qubits) if chain else 0, size):
             for k, (p, letters) in enumerate(chain):
                 name = "ELSE_CORRELATED_ERROR" if k else "E"
-                lines.append(f"{name}({p}) {' '.join(f'{x}{qubits[i + j]}' for x, j in letters)}\n")
+                lines.append(
+                    f"{name}{tag}({p}) {' '.join(f'{x}{qubits[i + j]}' for x, j in letters)}\n"
+                )
     return "".join(lines)
 
 
@@ -382,7 +384,7 @@ def walk(circuit: stim.Circuit, rules: Rules, idle_qubits: Iterable[int] | None 
                 if len(pieces) > 1:
                     args = op.gate_args_copy()
                     gate = stim.CircuitInstruction(op.name, targets, args, tag=op.tag)
-                if not ideal and kind == ROTATION and not rules.names(op.name, size):
+                if not ideal and kind == ROTATION and not rules.names(op.name):
                     # There is no published channel for a rotation of three or more qubits.
                     # It has the noise of the gates that Stim replaces it by.
                     noisy += through(joined([gate]).decomposed())

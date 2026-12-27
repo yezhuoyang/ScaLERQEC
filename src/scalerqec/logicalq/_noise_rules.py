@@ -68,14 +68,14 @@ CASES = [
 
 def kind_of(name: str, size: int) -> str:
     """The class of an operation. A rotation of one or two qubits is a gate."""
-    kind = KINDS[name]
+    kind = KINDS.get(name, "")
     return {1: GATE1, 2: GATE2}.get(size, ROTATION) if kind == ROTATION else kind
 
 
 def words(name: str, size: int, half: str = "") -> tuple[str, ...]:
     """What a rule can call an operation, or one half of a measure-reset such as MRX: MRX, MX and measure."""
     if not half:
-        return (name, *WORDS[kind_of(name, size)])
+        return (name, *WORDS.get(kind_of(name, size), ()))
     return (name, name.replace("R", "", 1) if half == "measure" else name[1:], half)
 
 
@@ -85,7 +85,7 @@ def cases(names: Iterable[str], size: int = 0) -> list[Case]:
     for name, own in CASES:
         if size and min(size, 3) != own:
             continue
-        for half in ("measure", "reset") if KINDS[name] == MEASURE_RESET else ("",):
+        for half in ("measure", "reset") if KINDS.get(name) == MEASURE_RESET else ("",):
             if not wanted.isdisjoint(words(name, own, half)):
                 found.append((half, name, own))
     return found
@@ -265,6 +265,8 @@ def _channel(
             raise LanguageError(
                 f"{kind} belongs to the result: it has no before and no after", channel.place
             )
+        if kind in ("wrong", "uniform") and channel.tag:
+            raise LanguageError(f"{kind} cannot have a tag", channel.place)
         if kind not in ("wrong", "uniform") and not channel.side:
             raise LanguageError(f"'{channel}' needs 'before' or 'after'", channel.place)
         for name in where.names:
@@ -481,6 +483,7 @@ class Put(NamedTuple):
     """A channel with its numbers: an instruction for all qubits, or a chain of operators for each group."""
 
     text: str
+    tag: str = ""
     chain: tuple[tuple[float, tuple[tuple[str, int], ...]], ...] = ()
 
 
@@ -547,12 +550,9 @@ class Rules:
         """Whether there are rules for two operations of one time step."""
         return bool(self._by["with"])
 
-    def names(self, name: str, size: int) -> bool:
+    def names(self, name: str) -> bool:
         """Whether a rule has the name of this instruction, and not only its class."""
-        return any(
-            name in rule.where.names and len(rule.where.qubits) in (0, size)
-            for rule in self._by["operation"]
-        )
+        return any(name in rule.where.names for rule in self._by["operation"])
 
     # Which rule fits
 
@@ -671,11 +671,12 @@ class Rules:
         """The channels without those that have the probability 0."""
         scope, found = self._scope(rule, qubits), []
         for channel in channels:
+            tag = f"[{channel.tag}]" if channel.tag else ""
             if isinstance(channel, Choice):
                 put = self._choice(channel, rule, scope)
             elif channel.kind == "flip":
                 p = self._rate(channel.rate, rule, scope)
-                put = Put(f"{flip}_ERROR({float(p)})") if p else None
+                put = Put(f"{flip}_ERROR{tag}({float(p)})") if p else None
             else:
                 two = channel.kind == "depolarize₂"
                 if two and len(qubits) != 2:
@@ -685,7 +686,7 @@ class Rules:
                 p = self._rate(
                     channel.rate, rule, scope, Fraction(15, 16) if two else Fraction(3, 4)
                 )
-                put = Put(f"DEPOLARIZE{1 + two}({float(p)})") if p else None
+                put = Put(f"DEPOLARIZE{1 + two}{tag}({float(p)})") if p else None
             found += [put] if put else []
         return tuple(found)
 
@@ -705,21 +706,22 @@ class Rules:
             )
         if not any(p for _, p in rates):
             return None
+        tag = f"[{choice.tag}]" if choice.tag else ""
         operators = {"".join(letters.get(q, "I") for q in names): p for letters, p in rates}
         if len(names) == 1 and len(operators) == 1:
             ((letter, p),) = operators.items()
-            return Put(f"{letter}_ERROR({float(p)})")
+            return Put(f"{letter}_ERROR{tag}({float(p)})")
         if len(names) <= 2 and len(operators) > 1:
             every = ["".join(letters) for letters in product("IXYZ", repeat=len(names))][1:]
             numbers = ", ".join(str(float(operators.get(x, 0))) for x in every)
-            return Put(f"PAULI_CHANNEL_{len(names)}({numbers})")
+            return Put(f"PAULI_CHANNEL_{len(names)}{tag}({numbers})")
         left, chain = Fraction(1), []
         for operator, p in operators.items():
             if p and operator.strip("I"):
                 letters = tuple((x, i) for i, x in enumerate(operator) if x != "I")
                 chain.append((float(p / left), letters))
                 left -= p
-        return Put("", tuple(chain)) if chain else None
+        return Put("", tag, tuple(chain)) if chain else None
 
     # Places without an operation
 

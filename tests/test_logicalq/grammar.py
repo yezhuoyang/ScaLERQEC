@@ -294,12 +294,16 @@ class Build(lark.Transformer):
         return "side", str(parts[0])
 
     def channel(self, parts):
-        side = dict([parts.pop()] if isinstance(parts[-1], tuple) else [])
+        side = dict(p for p in parts if isinstance(p, tuple))
+        parts = [p for p in parts if not isinstance(p, tuple)]
         *kind, rate = parts
         kind = "".join(kind).translate(s.SUBSCRIPTS)
         kind = {"depolarize1": "depolarize", "depolarize2": "depolarize₂"}.get(kind, kind)
         assert kind in n.CHANNELS
         return n.Channel(kind, rate, **side)
+
+    def tag(self, parts):
+        return "tag", " ".join(parts)
 
     def chance(self, parts):
         assert n.paulis(parts[0]) is not None
@@ -309,8 +313,9 @@ class Build(lark.Transformer):
         return "others", parts[1]
 
     def choice(self, parts):
-        named = dict(p for p in parts if p[0] in ("side", "others"))
-        return n.Choice(tuple(p for p in parts if p[0] not in ("side", "others")), **named)
+        words = ("side", "others", "tag")
+        named = dict(p for p in parts if p[0] in words)
+        return n.Choice(tuple(p for p in parts if p[0] not in words), **named)
 
     def rule(self, parts):
         where, *channels = parts

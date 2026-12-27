@@ -1,7 +1,7 @@
 """Circuit-level noise models for Stim circuits.
 
-A model is a table "class of operation -> channel". :meth:`NoiseModel.apply` walks once
-over a circuit and writes the channels next to the operations:
+A model is a table "class of operation -> channel". :meth:`NoiseModel.apply` writes the channels
+next to the operations of a circuit:
 
 ==================  ==========================  =======================================
 class               operations                  channel
@@ -25,6 +25,10 @@ Published models: :class:`SD6NoiseModel`, :class:`SI1000NoiseModel` and
 uniform depolarizing noise. :class:`CustomNoiseModel` takes any channels, for example biased
 ones. ``docs/noise_models.md`` has the exact rules and examples.
 
+Each of these models is a name for a text in the language of `scalerqec.logicalq`: ``model.written``. It has the
+rules, and says what they promise. The rates are exact there, and each number of the noisy circuit is the double
+that is nearest to the exact one.
+
 An instruction with the tag "ideal", such as ``R[ideal] 0 1``, gets no noise from any model. A tag
 can have several words. Its qubits are not idle, and a time step with nothing else has no idle
 noise. A qubit with nothing but such instructions is a perfect reference: it never has idle noise.
@@ -35,198 +39,60 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Iterable
+from fractions import Fraction
 from functools import lru_cache
 from itertools import product
 from numbers import Real
-from typing import NamedTuple
+from typing import Any
 
 import stim
 
 from ..Clifford.clifford import CliffordCircuit
+from ..language.reader import tokens
+from ..logicalq._noise import Noise, Rate, warn
+from ..logicalq._noise_rules import NoRule, exact
+from ..logicalq._noise_syntax import NoiseReader
+from ..logicalq._walk import (
+    GATE1,
+    GATE2,
+    MEASURE,
+    MEASURE_RESET,
+    NOISE,
+    PARITY,
+    RESET,
+    ROTATION,
+    walk,
+)
+from ..logicalq._walk import KINDS as _CLASS
+from ..logicalq._walk import NOTE  # noqa: F401
 from ..sampling import closed
 
-GATE1, GATE2, ROTATION = "one-qubit gate", "two-qubit gate", "many-qubit rotation"
-RESET, MEASURE, MEASURE_RESET = "reset", "measurement", "measure-reset"
-PARITY, FEEDBACK = "parity measurement", "feedback"
-NOTE, NOISE = "note", "noise"
-
-# The class of every Stim instruction. Gates come from Stim's own list, so that none is
-# forgotten; an instruction that a later Stim adds has no class here and is refused.
-_CLASS = {
-    name: GATE2 if gate.is_two_qubit_gate else GATE1
-    for name, gate in stim.gate_data().items()
-    if gate.is_unitary
-}
-for _kind, _names in {
-    ROTATION: "SPP SPP_DAG",
-    RESET: "R RX RY",
-    MEASURE: "M MX MY",
-    MEASURE_RESET: "MR MRX MRY",
-    PARITY: "MPP MXX MYY MZZ",
-    # Notes and noise are copied: they take no time and use no qubit.
-    NOTE: "TICK DETECTOR OBSERVABLE_INCLUDE QUBIT_COORDS SHIFT_COORDS MPAD",
-    NOISE: "X_ERROR Y_ERROR Z_ERROR I_ERROR II_ERROR DEPOLARIZE1 DEPOLARIZE2 "
-    "PAULI_CHANNEL_1 PAULI_CHANNEL_2 E ELSE_CORRELATED_ERROR HERALDED_ERASE "
-    "HERALDED_PAULI_CHANNEL_1",
-}.items():
-    _CLASS.update(dict.fromkeys(_names.split(), _kind))
-
-# The kinds that a rule for a class of operations applies to. A measure-reset is both.
-_CLASSES = {
-    **{kind: (kind,) for kind in (GATE1, GATE2, ROTATION, RESET, MEASURE, PARITY)},
-    MEASURE_RESET: (MEASURE, RESET),
-    FEEDBACK: (),
-}
 # What disable_error accepts besides MEASUREMENT and RESET, and the gates it stands for.
 _GATES = {"CNOT": ["CX"], "CZ": ["CZ"], "H": ["H"], "P": ["S", "S_DAG"]}
 _GATES.update({pauli: [pauli] for pauli in "XYZ"})
 
 
-def _is_operation(op):
-    if op.name not in _CLASS:
-        raise ValueError(f"No noise rule for the Stim instruction {op.name}.")
-    return _CLASS[op.name] not in (NOTE, NOISE)
-
-
-class _Piece(NamedTuple):
-    """A part of an instruction whose target groups act on different qubits."""
-
-    kind: str  # its class
-    size: int  # qubits per group
-    targets: list[stim.GateTarget]
-    qubits: list[int]
-
-
-@lru_cache(maxsize=1000)
-def _pieces(text: str) -> list[_Piece]:
-    """Cut an instruction into pieces, so that the noise of each can be written behind it.
-
-    ``CX 0 1 1 2`` is two gates in a row and gives two pieces. The argument is text, for the
-    cache: circuits have the same instructions in every round.
-    """
-    (op,) = stim.Circuit(text)
-    pieces: list[_Piece] = []
-    busy: set[int] = set()
-    for group in op.target_groups():
-        kind, qubits = _CLASS[op.name], list(dict.fromkeys(t.value for t in group))
-        if any(t.is_measurement_record_target or t.is_sweep_bit_target for t in group):
-            # A Pauli controlled by a classical bit only changes the Pauli frame, in
-            # software. It has no noise and takes no time, and its qubit still idles.
-            kind, qubits = FEEDBACK, []
-        elif kind == ROTATION and len(qubits) <= 2:
-            kind = GATE1 if len(qubits) == 1 else GATE2
-        if op.name in ("MPP", "SPP", "SPP_DAG"):
-            group = [x for t in group for x in (stim.target_combiner(), t)][1:]
-        last = pieces[-1] if pieces else None
-        if last and last[:2] == (kind, len(qubits)) and busy.isdisjoint(qubits):
-            last.targets.extend(group)
-            last.qubits.extend(qubits)
-        else:
-            pieces.append(_Piece(kind, len(qubits), list(group), qubits))
-            busy = set()
-        busy.update(qubits)
-    return pieces
-
-
-def _is_ideal(op):
-    return "ideal" in op.tag.split()
-
-
-def _operands(circuit):
-    """All qubits with at least one operation that is not ideal. These are the qubits that can idle:
-    one that has nothing but ideal operations is a perfect reference.
-    """
-    found = set()
-    for op in circuit:
-        if isinstance(op, stim.CircuitRepeatBlock):
-            found |= _operands(op.body_copy())
-        elif _is_operation(op) and not _is_ideal(op):
-            found.update(q for *_, qubits in _pieces(str(op)) for q in qubits)
-    return found
-
-
-def _write(circuit, channel, p, qubits):
-    """The same as ``circuit.append(channel, qubits, p)``, but 100 times faster for 100 qubits."""
-    qubits = " ".join(map(str, qubits))
-    circuit.append_from_stim_program_text(f"{channel}({p}) {qubits}")
-
-
-def _append(circuit, op):
-    """The same as ``circuit.append(op)``, but 30 times faster for most instructions."""
-    # As text, arguments have six digits.
-    if not isinstance(op, stim.CircuitRepeatBlock) and all(
-        float(f"{arg:.6g}") == arg for arg in op.gate_args_copy()
-    ):
-        circuit.append_from_stim_program_text(str(op))
-    else:
-        circuit.append(op)
-
-
-def _circuit(items):
-    circuit = stim.Circuit()
-    for item in items:
-        _append(circuit, item)
-    return circuit
-
-
-def _first_step(items):
-    """Cut a list of instructions behind its first TICK; unroll a loop once if needed."""
-    for i, op in enumerate(items):
-        if op.name == "TICK":
-            return items[: i + 1], items[i + 1 :]
-        if isinstance(op, stim.CircuitRepeatBlock) and op.body_copy().num_ticks:
-            head, tail = _first_step(list(op.body_copy()))
-            if op.repeat_count > 1:
-                tail.append(
-                    stim.CircuitRepeatBlock(op.repeat_count - 1, op.body_copy(), tag=op.tag)
-                )
-            return items[:i] + head, tail + items[i + 1 :]
-
-
-def _whole_steps(circuit):
-    """Regroup the loops so that no time step crosses the border of a loop body.
-
-    ``P  REPEAT n {A TICK B}`` becomes ``P A TICK  REPEAT n-1 {B A TICK}  B``. The executed
-    instructions and their order stay the same, so rec[-k] and SHIFT_COORDS keep their
-    meaning. A loop without TICK is part of one time step and stays as it is, and so does a
-    loop that already consists of whole steps.
-
-    Returns the circuit and whether operations follow its last TICK.
-    """
-    out, is_open = [], False
-    for op in circuit:
-        if not isinstance(op, stim.CircuitRepeatBlock):
-            out.append(op)
-            is_open = op.name != "TICK" and (is_open or _is_operation(op))
-            continue
-        body, ends_open = _whole_steps(op.body_copy())
-        if not body.num_ticks:
-            out.append(op)
-            is_open |= ends_open
-        elif not (is_open or ends_open):
-            out.append(stim.CircuitRepeatBlock(op.repeat_count, body, tag=op.tag))
-        else:
-            head, tail = _first_step(list(body))
-            out += head
-            if op.repeat_count > 1:
-                body = _circuit(tail + head)
-                out.append(stim.CircuitRepeatBlock(op.repeat_count - 1, body, tag=op.tag))
-            out += tail
-            is_open = ends_open
-    return _circuit(out), is_open
+@lru_cache(maxsize=200)
+def _model(text: str) -> Noise:
+    """The noise model with this text."""
+    reader = NoiseReader(text)
+    reader.need("noise", "")
+    return Noise.of(reader.noise(reader.all[0].place))
 
 
 class _Model:
-    """Walks over a circuit and writes noise; the subclasses say which."""
+    """A name for a written noise model."""
 
-    __slots__ = ("__weakref__", "_spare")
+    __slots__ = ("__weakref__", "_disturbed")
 
-    def _rules(self):
-        """The functions ``around(noisy, gate, kind, size, qubits)``, which writes an
-        operation with its noise, and ``rest(noisy, qubits, step)`` for the end of a time
-        step, or None if idle qubits have no noise.
-        """
+    @property
+    def written(self) -> Noise:
+        """The same model as a text, with the values of its rates."""
         raise NotImplementedError
+
+    def _missing(self, error: NoRule) -> str:
+        """What to say if there is no rule for an operation."""
+        return str(error)
 
     def apply(
         self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
@@ -247,80 +113,12 @@ class _Model:
         """
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("NoiseModel.apply expects a stim.Circuit.")
-        around, rest = self._rules()
-        self._spare, qubits = circuit.num_qubits, []
-        if rest:
-            used = _operands(circuit)
-            qubits = sorted(used if idle_qubits is None else used.intersection(idle_qubits))
-            circuit, _ = _whole_steps(circuit)
-        now = _Step()
-        reused: set[int] = set()  # for the warning
-
-        def walk(part):
-            noisy = stim.Circuit()
-            for op in part:
-                if isinstance(op, stim.CircuitRepeatBlock):
-                    before, body = set(now.timed), op.body_copy()
-                    inner = stim.CircuitRepeatBlock(op.repeat_count, walk(body), tag=op.tag)
-                    noisy.append(inner)
-                    if op.repeat_count > 1 and not body.num_ticks:
-                        reused.update(now.timed - before)
-                    continue
-                if op.name == "TICK":
-                    if rest and (now.names or not now.busy):
-                        rest(noisy, qubits, now)
-                    now.clear()
-                if not _is_operation(op):
-                    _append(noisy, op)
-                    continue
-                pieces, ideal = _pieces(str(op)), _is_ideal(op)
-                for kind, size, targets, used in pieces:
-                    gate = op
-                    if len(pieces) > 1:
-                        args = op.gate_args_copy()
-                        gate = stim.CircuitInstruction(op.name, targets, args, tag=op.tag)
-                    if not ideal and self._splits(kind, op.name):
-                        # There is no published channel for a rotation of three or more
-                        # qubits. Charge the gates that Stim replaces it by.
-                        noisy += walk(_circuit([gate]).decomposed())
-                        continue
-                    if not ideal:  # an ideal operation takes no time
-                        reused.update(now.timed.intersection(used))
-                        now.timed.update(used)
-                    now.busy.update(used)
-                    if ideal or kind == FEEDBACK:
-                        _append(noisy, gate)
-                        continue
-                    now.names.update((op.name, *_CLASSES[kind]))
-                    if kind in (RESET, MEASURE, MEASURE_RESET, PARITY):
-                        now.measured.update(used)
-                    around(noisy, gate, kind, size, used)
-            return noisy
-
-        noisy = walk(circuit)
-        if reused and qubits:
-            warnings.warn(
-                f"{len(reused)} qubits (for example {min(reused)}) have several operations "
-                "between two TICKs. Idle noise treats this as one time step, so there is too "
-                "little of it. Put a TICK after every layer of simultaneous operations.",
-                stacklevel=2,
-            )
+        try:
+            noisy, reused, self._disturbed = walk(circuit, self.written.rules, idle_qubits)
+        except NoRule as error:
+            raise ValueError(self._missing(error)) from None
+        warn(reused)
         return noisy
-
-    def _splits(self, kind, name):
-        """Whether rotations of three or more qubits are replaced by gates."""
-        return kind == ROTATION
-
-
-class _Step:
-    """What happened since the last TICK."""
-
-    def __init__(self):
-        self.busy, self.timed, self.measured, self.names = set(), set(), set(), set()
-
-    def clear(self):
-        for found in self.busy, self.timed, self.measured, self.names:
-            found.clear()
 
 
 class NoiseModel(_Model):
@@ -352,7 +150,7 @@ class NoiseModel(_Model):
     """
 
     # so that `noise.p_meas = 0.1` is refused: only `error_rate` can be changed
-    __slots__ = ("_disabled", "_disturbed", "_error_rate", "_overrides")
+    __slots__ = ("_disabled", "_error_rate", "_overrides")
 
     def __init__(
         self,
@@ -380,8 +178,8 @@ class NoiseModel(_Model):
         self.error_rate = error_rate
 
     @staticmethod
-    def _table(p: float) -> dict[str, float]:
-        """The rates of the model at error rate *p*."""
+    def _table(p: Any) -> dict[str, Any]:
+        """The rates of the model at error rate *p*, a number or the name p."""
         return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=p, p_idle=0, p_resonator_idle=0)
 
     @property
@@ -394,23 +192,29 @@ class NoiseModel(_Model):
         p = float(value)
         for name, rate in {
             "error_rate": p,
-            **self._table(p),
+            **(self._table(exact(p)) if math.isfinite(p) else {}),
             **self._overrides,
         }.items():
             if not (math.isfinite(rate) and 0 <= rate <= 1):
-                raise ValueError(f"{name} must be a finite probability in [0, 1], not {rate}.")
+                raise ValueError(
+                    f"{name} must be a finite probability in [0, 1], not {float(rate)}."
+                )
         self._error_rate = p
 
     @property
     def rates(self) -> dict[str, float]:
         """The rates in use, by parameter name."""
-        rates = {**self._table(self._error_rate), **self._overrides}
+        return {name: float(rate) for name, rate in self._exact().items()}
+
+    def _exact(self) -> dict[str, Fraction]:
+        """The rates as fractions, without those that are switched off."""
+        rates = {**self._table(exact(self._error_rate)), **self._overrides}
         off = []
         if "MEASUREMENT" in self._disabled:
             off += ["p_meas", "p_after_meas", "p_parity"]
         if "RESET" in self._disabled:
             off += ["p_reset"]
-        return {name: 0 if name in off else rate for name, rate in rates.items()}
+        return {name: Fraction(0) if name in off else exact(rate) for name, rate in rates.items()}
 
     def disable_error(self, error_type: str) -> None:
         """Switch off the noise of one kind of operation.
@@ -423,57 +227,73 @@ class NoiseModel(_Model):
             raise ValueError(f"Unknown error type: {error_type}")
         self._disabled.add(error_type)
 
-    def _channels(self, rate):
-        """Class -> (channel before, probability of a wrong result, channel after)."""
-        none = ("", 0)
-        table = {
-            GATE1: (none, 0, ("DEPOLARIZE1", rate["p_1q"])),
-            GATE2: (none, 0, ("DEPOLARIZE2", rate["p_2q"])),
-            RESET: (none, 0, ("FLIP", rate["p_reset"])),
-            MEASURE: (("FLIP", rate["p_meas"]), 0, none),
-            MEASURE_RESET: (("FLIP", rate["p_meas"]), 0, ("FLIP", rate["p_reset"])),
-            PARITY: (none, rate["p_meas"], none),
-        }
-        if "p_after_meas" in rate:
-            after = ("DEPOLARIZE", rate["p_after_meas"])
-            table[MEASURE] = table[PARITY] = (none, rate["p_meas"], after)
-        return table
+    _title = "NoiseModel"
+    _most: dict[str, str] = {}  # noqa: RUF012
+    """What is proved with the rates of the table: the largest p, and the largest probability at one place."""
 
-    def _rules(self):
-        rate = self.rates
-        table = self._channels(rate)
-        silent = {gate for name in self._disabled for gate in _GATES.get(name, ())}
-        idle, waiting = rate["p_idle"], rate["p_resonator_idle"]
+    @property
+    def written(self) -> Noise:
+        """The same model as a text, with the values of its rates.
 
-        def around(noisy, gate, kind, size, used):
-            if gate.name in silent:
-                _append(noisy, gate)
-            elif kind in table:
-                self._emit(noisy, gate, size, used, table[kind], self._spare)
-            elif kind == ROTATION:
-                _append(noisy, gate)
-            else:
-                raise ValueError(
-                    f"{type(self).__name__} has no {kind} ({gate.name}): the published "
-                    "gate set does not contain it. Use NoiseModel to choose a rate."
-                )
+        The rates of the table are multiples of p there. Those that were given by hand are numbers with their own names.
+        """
+        rate, values = {**self._table(Rate("p")), **self._overrides}, self._exact()
+        own = [name for name in rate if name in self._overrides]
+        text = {name: "p" if isinstance(x, Rate) else "0" for name, x in rate.items()}
+        text.update({name: str(x.expression) for name, x in rate.items() if isinstance(x, Rate)})
+        text.update({name: name for name in own})
+        text.update({name: "0" for name, x in values.items() if not x and self._error_rate})
+        rules = [
+            f"{gate} ↦ nothing" for kind in sorted(self._disabled) for gate in _GATES.get(kind, ())
+        ]
+        rules += self._lines(text, values)
+        used = {token.text for token in tokens(" ".join(rules))}
+        names = [n for n in ("p", *own) if n in used]
+        given = {n: values.get(n, exact(self._error_rate)) for n in names}
+        head = f" ({' '.join(names)} : ℝ)" if names else ""
+        return _model(f"noise {self._title}{head} ≔ {' ; '.join(rules)}")(**given)
 
-        def rest(noisy, qubits, step):
-            resting = [q for q in qubits if q not in step.busy]
-            if idle and resting:
-                _write(noisy, "DEPOLARIZE1", idle, resting)
-            resting = [q for q in qubits if q not in step.measured]
-            if waiting and step.measured and resting:
-                _write(noisy, "DEPOLARIZE1", waiting, resting)
-                disturbed.update(step.timed - step.measured)  # an ideal operation takes no time
+    def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
+        """The rules, with these texts for the rates."""
+        rules = [
+            f"gate₁ ↦ {_put('depolarize', p['p_1q'], 'after')}",
+            f"gate₂ ↦ {_put('depolarize₂', p['p_2q'], 'after')}",
+            f"reset ↦ {_put('flip', p['p_reset'], 'after')}",
+        ]
+        if (
+            not values["p_1q"] + values["p_2q"]
+        ):  # else a large rotation has the noise of the gates that replace it
+            rules.insert(0, "SPP, SPP_DAG ↦ nothing")
+        wrong = _put("wrong", p["p_meas"])
+        if "p_after_meas" in p:
+            after = p["p_after_meas"]
+            both = [_put("flip", p["p_meas"], "before"), _put("flip", p["p_reset"], "after")]
+            both = [x for x in both if x != "nothing"] or ["nothing"]
+            rules.insert(0, f"MR, MRX, MRY ↦ {', '.join(both)}")
+            one, two = (_put(kind, after, "after") for kind in ("depolarize", "depolarize₂"))
+            rules += [f"measure ↦ {_all(wrong, one)}", f"joint(a) ↦ {_all(wrong, one)}"]
+            rules += [f"joint(a, b) ↦ {_all(wrong, two)}"]
+            rules += [] if values["p_after_meas"] else [f"joint ↦ {wrong}"]
+        else:
+            rules += [f"measure ↦ {_put('flip', p['p_meas'], 'before')}", f"joint ↦ {wrong}"]
+        return rules + self._waiting(p)
 
-        disturbed = self._disturbed = set()
-        return around, rest if idle or waiting else None
+    @staticmethod
+    def _waiting(p: dict[str, str]) -> list[str]:
+        """The rules for qubits without an operation, and for those that wait for a measurement."""
+        found = [("idle", p["p_idle"]), ("wait", p["p_resonator_idle"])]
+        return [f"{where} ↦ depolarize({rate})" for where, rate in found if rate != "0"]
 
-    def _splits(self, kind, name):
-        rate = self.rates
-        noisy = rate["p_1q"] + rate["p_2q"]
-        return kind == ROTATION and kind not in self._channels(rate) and noisy > 0
+    def _missing(self, error: NoRule) -> str:
+        if self._overrides.get("p_after_meas") and error.kind == PARITY:
+            return (
+                f"p_after_meas has no meaning for {error.name} on so many qubits: only one- and two-qubit "
+                "measurements are defined."
+            )
+        return (
+            f"{type(self).__name__} has no {error.kind} ({error.name}): the published "
+            "gate set does not contain it. Use NoiseModel to choose a rate."
+        )
 
     def apply(
         self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
@@ -510,38 +330,22 @@ class NoiseModel(_Model):
         """Older name of :meth:`apply`."""
         return self.apply(circuit)
 
-    def _emit(self, noisy, gate, size, qubits, channels, spare):
-        """Write one piece of an instruction with its channels."""
-        (before, p_before), p_wrong, (after, p_after) = channels
-        names = {
-            "FLIP": "Z_ERROR" if gate.name.endswith("X") else "X_ERROR",
-            "DEPOLARIZE": f"DEPOLARIZE{size}",
-        }
-        if p_before:
-            _write(noisy, names.get(before, before), p_before, qubits)
-        if p_wrong:
-            if any(gate.gate_args_copy()):
-                raise ValueError(
-                    f"'{gate}' already has a readout error. Combining two of them is not "
-                    "linear in p. Apply the noise model to a noiseless measurement."
-                )
-            targets = gate.targets_copy()
-            gate = stim.CircuitInstruction(gate.name, targets, [p_wrong], tag=gate.tag)
-        _append(noisy, gate)
-        if p_after:
-            if size > 2:
-                raise ValueError(
-                    f"p_after_meas has no meaning for '{gate}': only one- and "
-                    "two-qubit measurements are defined."
-                )
-            _write(noisy, names.get(after, after), p_after, qubits)
-
     def reconstruct_clifford_circuit(self, clifford_circuit: CliffordCircuit) -> CliffordCircuit:
         """Apply the model to a CliffordCircuit (deprecated; use :meth:`apply`)."""
         noisy = self.apply(clifford_circuit.stimcircuit)
         result = CliffordCircuit(noisy.num_qubits)
         result.compile_from_noisy_stim_circuit_str(str(noisy))
         return result
+
+
+def _put(channel: str, rate: str, side: str = "") -> str:
+    """A channel as text, or that there is none."""
+    return "nothing" if rate == "0" else f"{channel}({rate}) {side}".strip()
+
+
+def _all(*channels: str) -> str:
+    """Several channels as text."""
+    return ", ".join(c for c in channels if c != "nothing") or "nothing"
 
 
 class SD6NoiseModel(NoiseModel):
@@ -564,10 +368,10 @@ class SD6NoiseModel(NoiseModel):
     def _table(p):
         return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=p, p_idle=p, p_resonator_idle=0)
 
-    def _channels(self, rate):
-        table = super()._channels(rate)
-        del table[PARITY]
-        return table
+    _title = "SD6"
+
+    def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
+        return [line for line in super()._lines(p, values) if not line.startswith("joint")]
 
 
 class SI1000NoiseModel(NoiseModel):
@@ -625,11 +429,11 @@ class SI1000NoiseModel(NoiseModel):
             p_resonator_idle=2 * p,
         )
 
-    def _channels(self, rate):
-        table = super()._channels(rate)
-        if "p_after_meas" not in rate:
-            del table[PARITY]
-        return table
+    _title = "SI1000"
+
+    def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
+        lines = super()._lines(p, values)
+        return [x for x in lines if "p_after_meas" in p or not x.startswith("joint")]
 
 
 class EM3NoiseModel(NoiseModel):
@@ -673,39 +477,18 @@ class EM3NoiseModel(NoiseModel):
             p_resonator_idle=0,
         )
 
-    def _channels(self, rate):
-        table = super()._channels(rate)
-        del table[GATE2]
-        table[PARITY] = (("", 0), 0, ("PAIR", rate["p_parity"]))
-        return table
+    _title = "EM3"
 
-    def _emit(self, noisy, gate, size, qubits, channels, spare):
-        channel, p = channels[2]
-        if channel != "PAIR" or not p:
-            super()._emit(noisy, gate, size, qubits, channels, spare)
-            return
-        if size > 2:
-            raise ValueError(f"EM3 has no rule for '{gate}': it measures one or two qubits.")
-        p_each = (1 - (1 - p) ** (1 / 4**size)) / 2
-        for group in gate.target_groups():
-            pair = list(dict.fromkeys(t.value for t in group))
-            lines = [f"R {spare}"]
-            for paulis in product("IXYZ", repeat=size):
-                error = "".join(f" {x}{q}" for q, x in zip(pair, paulis) if x != "I")
-                for wrong_result in "", f" X{spare}":
-                    if error + wrong_result:
-                        lines.append(f"E({p_each}){error}{wrong_result}")
-            noisy.append_from_stim_program_text("\n".join(lines))
-            if gate.name != "MPP":
-                group = [
-                    stim.target_pauli(t.value, gate.name[1], t.is_inverted_result_target)
-                    for t in group
-                ]
-            targets = [stim.target_z(spare)]
-            for t in group:
-                targets += [stim.target_combiner(), t]
-            args = gate.gate_args_copy()
-            noisy.append(stim.CircuitInstruction("MPP", targets, args, tag=gate.tag))
+    def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
+        lines = super()._lines(p, values)
+        uniform = [f"joint{n} ↦ uniform({p['p_parity']})" for n in ("(a)", "(a, b)")]
+        joint = ["joint ↦ nothing"] if p["p_parity"] == "0" else uniform
+        return joint + [x for x in lines if not x.startswith(("joint", "gate₂"))]
+
+    def _missing(self, error: NoRule) -> str:
+        if error.kind == PARITY:
+            return f"EM3 has no rule for this {error.name}: it measures one or two qubits."
+        return super()._missing(error)
 
 
 class SIDNoiseModel(NoiseModel):
@@ -729,17 +512,15 @@ class SIDNoiseModel(NoiseModel):
     def _table(p):
         return dict(p_1q=p, p_2q=p, p_meas=p, p_reset=0, p_idle=0, p_resonator_idle=0)
 
-    def _channels(self, rate):
-        rates = {
-            GATE1: rate["p_1q"],
-            GATE2: rate["p_2q"],
-            ROTATION: rate["p_1q"],
-            RESET: rate["p_reset"],
-            MEASURE: rate["p_meas"],
-            MEASURE_RESET: rate["p_meas"],
-            PARITY: rate["p_meas"],
-        }
-        return {kind: (("DEPOLARIZE1", p), 0, ("", 0)) for kind, p in rates.items()}
+    _title = "SID"
+
+    def _lines(self, p: dict[str, str], values: dict[str, Fraction]) -> list[str]:
+        gates, measured = (_put("depolarize", p[name], "before") for name in ("p_1q", "p_meas"))
+        return [
+            f"SPP, SPP_DAG, gate₁, gate₂ ↦ {gates}",
+            "reset ↦ nothing",
+            f"measure, joint ↦ {measured}",
+        ]
 
 
 class CustomNoiseModel(_Model):
@@ -867,71 +648,149 @@ class CustomNoiseModel(_Model):
                 )
         return result
 
-    @staticmethod
-    def _rule(rules, names):
-        return next((rules[name] for name in names if name in rules), None)
+    @property
+    def written(self) -> Noise:
+        """The same model as a text. The numbers of the channels are in it."""
+        return _model(self._text())
 
-    def _rules(self):
-        def around(noisy, gate, kind, size, used):
-            names = {
-                MEASURE_RESET: ((MEASURE,), (RESET,)),
-                ROTATION: ((GATE2,), (GATE2,)),
-            }.get(kind, ((kind,), (kind,)))
-            before = self._rule(self._before, (gate.name, *names[0]))
-            wrong = self._rule(self._wrong, (gate.name, *names[0]))
-            after = self._rule(self._after, (gate.name, *names[1]))
-            if before is None and wrong is None and after is None:
-                raise ValueError(
-                    f"there is no rule for {gate.name}, which is a {kind}. If it has no "
-                    f'noise, say so: after={{"{gate.name}": ""}}'
-                )
-            if kind == MEASURE_RESET:
-                self._both_halves(gate.name)
-            self._channels(noisy, gate, size, used, before)
-            if wrong:
-                if any(gate.gate_args_copy()):
-                    raise ValueError(f"'{gate}' already has a readout error")
-                gate = stim.CircuitInstruction(
-                    gate.name, gate.targets_copy(), [float(wrong)], tag=gate.tag
-                )
-            _append(noisy, gate)
-            self._channels(noisy, gate, size, used, after)
+    def _text(self) -> str:
+        """A rule for every name, and after them one for every class."""
+        keys = dict.fromkeys([*self._before, *self._wrong, *self._after])
+        classes = [key for key in keys if key in _WORDS]
+        names = [key for key in keys if key not in _WORDS]
+        for both in (n for n, kind in _CLASS.items() if kind == MEASURE_RESET):
+            # M ↦ ... would also be for the measurement of MR, and here it is only for M
+            halves = ("M" + both[2:], both[1:])
+            # and what is between the two is no noise of MR here
+            own = (
+                any(h in names for h in halves)
+                or self._after.get(MEASURE)
+                or self._before.get(RESET)
+            )
+            if own and both not in names and self._halves(both) == "":
+                names.append(both)
+        rules = []
+        for name in sorted(names, key=lambda n: _CLASS[n] != MEASURE_RESET):
+            kind = _CLASS[name]
+            sizes = (
+                ((GATE1, "(a)"), (GATE2, "(a, b)"), (GATE2, ""))
+                if kind == ROTATION
+                else ((kind, ""),)
+            )
+            for own, qubits in sizes:
+                if own == GATE1 != kind and any(
+                    size == 2 for r in (self._before, self._after) for _, size in r.get(name, ())
+                ):
+                    continue  # a rotation of one qubit cannot have this rule
+                measure, reset = {MEASURE_RESET: (MEASURE, RESET)}.get(own, (own, own))
+                rules.append(self._line(name, own, qubits, (name, measure), (name, reset)))
+        rules += [self._line(_WORDS[kind], kind, "", (kind,), (kind,)) for kind in classes]
+        idle = sorted(self._idle, key=lambda key: key == "any")  # it counts if no other key fits
+        for k, key in enumerate(idle):
+            kinds = {MEASURE_RESET: (MEASURE, RESET)}.get(
+                _CLASS.get(key, ""), (_CLASS.get(key, ""),)
+            )
+            if any(kind in idle[:k] for kind in kinds):
+                continue  # its class comes first, so it never counts
+            during = "" if key == "any" else f" during {_WORDS.get(key, key)}"
+            texts = [_text(text, size, "") for text, size in self._idle[key]]
+            rules.append(f"idle{during} ↦ {', '.join(texts) or 'nothing'}")
+        rules = rules[: len(rules) - rules[-1:].count("idle ↦ nothing")]
+        text = " ; ".join(dict.fromkeys(r for r in rules if r))
+        return f"noise Custom ≔ {text or 'wait ↦ nothing'}"
 
-        def rest(noisy, qubits, step):
-            resting = [q for q in qubits if q not in step.busy]
-            channels = self._rule(self._idle, [*(k for k in self._idle if k in step.names), "any"])
-            if resting and channels:
-                targets = " ".join(map(str, resting))
-                for channel, _ in channels:
-                    noisy.append_from_stim_program_text(f"{channel} {targets}")
+    def _line(
+        self, where: str, kind: str, qubits: str, first: tuple[str, ...], last: tuple[str, ...]
+    ) -> str:
+        """The rule for a name or a class: its own channels, or else those of the class."""
 
-        return around, rest if any(self._idle.values()) else None
+        def of(rules: dict[str, Any], keys: tuple[str, ...]) -> Any:
+            return next((rules[key] for key in keys if key in rules), None)
 
-    def _splits(self, kind, name):
-        """A rule for the rotation itself goes before those for the gates that replace it."""
-        return kind == ROTATION and not any(name in rules for rules in (self._before, self._after))
+        before, wrong, after = (
+            of(self._before, first),
+            of(self._wrong, first),
+            of(self._after, last),
+        )
+        channels = [*(before or ()), *(after or ())]
+        flips = [text for text, _ in channels if text.startswith("FLIP")]
+        if flips and (kind in (GATE1, GATE2) or where == "MPP"):
+            raise ValueError(_flip(flips[0], where))
+        if flips and kind == PARITY and where == "joint":
+            where = "MXX, MYY, MZZ"
+        two = any(size == 2 for _, size in channels)
+        if two and kind not in (GATE2, PARITY):
+            text = next(text for text, size in channels if size == 2)
+            raise ValueError(f"{text} needs an operation on two qubits, and {where} is a {kind}")
+        if any(text.startswith(("PAULI_CHANNEL_2", "II_ERROR")) for text, _ in channels):
+            qubits = "(a, b)"
+        if kind == PARITY and two and not qubits:
+            qubits = "(a, b)"
+        parts = [_text(text, size, "before") for text, size in before or ()]
+        parts += [f"wrong({_plain(wrong)})"] if wrong else []
+        parts += [_text(text, size, "after") for text, size in after or ()]
+        return f"{where}{qubits} ↦ {', '.join(parts) or 'nothing'}"
 
-    def _both_halves(self, name):
-        """Refuse a measure-reset if only its measurement or only its reset has a rule."""
+    def _halves(self, name: str) -> str:
+        """Which half of a measure-reset has no rule, or "" if both have one."""
         rules = {*self._before, *self._wrong, *self._after}
-        for half, where in (MEASURE, "before"), (RESET, "after"):
-            if name not in rules and half not in rules:
-                raise ValueError(
-                    f"{name} is a measurement and a reset, and there is no rule for the {half}. If "
-                    f'it has no noise, say so: {where}={{"{half}": ""}}'
-                )
+        return next(
+            (half for half in (MEASURE, RESET) if name not in rules and half not in rules), ""
+        )
 
-    @staticmethod
-    def _channels(noisy, gate, size, used, channels):
-        targets = " ".join(map(str, used))
-        flip = "Z_ERROR" if gate.name.endswith("X") else "X_ERROR"
-        notices = _CLASS[gate.name] in (RESET, MEASURE, MEASURE_RESET, PARITY)
-        for channel, needs in channels or ():
-            if channel.startswith("FLIP") and (not notices or gate.name == "MPP"):
-                raise ValueError(
-                    f"{channel} is the Pauli that a reset or a measurement in one basis notices, "
-                    f"and {gate.name} is none: name the Pauli, such as Z_ERROR(0.01)"
-                )
-            if needs == 2 and size != 2:
-                raise ValueError(f"{channel} needs an operation on two qubits, not '{gate}'")
-            noisy.append_from_stim_program_text(f"{channel.replace('FLIP', flip, 1)} {targets}")
+    def _missing(self, error: NoRule) -> str:
+        name, kind = error.name, error.kind
+        if kind == MEASURE_RESET:
+            half = self._halves(name)
+            where = "before" if half == MEASURE else "after"
+            return (
+                f"{name} is a measurement and a reset, and there is no rule for the {half}. If "
+                f'it has no noise, say so: {where}={{"{half}": ""}}'
+            )
+        for rules in self._before, self._after:
+            for text, size in rules.get(name, rules.get(kind, ())):
+                if text.startswith("FLIP"):
+                    return _flip(text, name)
+                if size == 2:
+                    return f"{text} needs an operation on two qubits, not {name} on another number"
+        return (
+            f"there is no rule for {name}, which is a {kind}. If it has no "
+            f'noise, say so: after={{"{name}": ""}}'
+        )
+
+
+_WORDS = {GATE1: "gate₁", GATE2: "gate₂", RESET: "reset", MEASURE: "measure", PARITY: "joint"}
+
+
+def _flip(channel: str, name: str) -> str:
+    return (
+        f"{channel} is the Pauli that a reset or a measurement in one basis notices, "
+        f"and {name} is none: name the Pauli, such as Z_ERROR(0.01)"
+    )
+
+
+def _plain(p: float) -> str:
+    """A number as the language writes it: 0.00001 and not 1e-05."""
+    return str(Rate(exact(p)).expression)
+
+
+def _text(channel: str, size: int, side: str) -> str:
+    """An instruction of Stim, or FLIP, in the language of noise models."""
+    flip = channel.startswith("FLIP")
+    (op,) = stim.Circuit(closed(channel.replace("FLIP", "X_ERROR", 1) + " 0 1"[: 2 * size]))
+    rates = [_plain(p) for p in op.gate_args_copy()] or ["0"]
+    tag = f"[{op.tag}]" if op.tag else ""
+    if flip or op.name.startswith("DEPOLARIZE"):
+        kind = "flip" if flip else {1: "depolarize", 2: "depolarize₂"}[size]
+        return f"{kind}{tag}({rates[0]}) {side}".strip()
+    if size == 1:
+        letters = op.name[0] if op.name.endswith("_ERROR") else "XYZ"
+        parts = [f"{x} : {p}" for x, p in zip(letters, rates)]
+    else:
+        pairs = ["".join(pair) for pair in product("IXYZ", repeat=2)]
+        pairs = pairs[:1] if op.name == "II_ERROR" else pairs[1:]
+        parts = [
+            f"{'·'.join(f'{x}({q})' for x, q in zip(pair, 'ab') if x != 'I') or 'I(a)'} : {p}"
+            for pair, p in zip(pairs, rates)
+        ]
+    return f"{{{', '.join(parts)}}}{tag} {side}".strip()
