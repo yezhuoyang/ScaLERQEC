@@ -1261,7 +1261,8 @@ def test_the_list_of_codes_has_only_what_works():
         "code.memory(rounds, basis='Z', schedule=None"
     ) and any(row["call"].startswith("p.surgery(product") for row in result["program"])
     assert (
-        set(result["decoders"]) == {"pymatching", "correlated", "bposd", "separate_xz", "certified"}
+        set(result["decoders"])
+        == {"pymatching", "correlated", "correlated_by_basis", "bposd", "separate_xz", "certified"}
         and len(result["text"]) < 12_000
     )
 

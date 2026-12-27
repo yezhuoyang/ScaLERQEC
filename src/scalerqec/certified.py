@@ -550,6 +550,7 @@ class CertifiedCorrelated(_Proposed):
     name = "certified correlated matching"
     _ours = "two_passes"
     use_correlated_decoding = True  # the same attribute as in sinter
+    by_basis = False
 
     def __init__(
         self,
@@ -610,3 +611,18 @@ class CertifiedCorrelated(_Proposed):
                 entries += [again + 8 + 4 * r.edge + 2, rooms + r.edge, 2 * r.weight]
         fill = [0] * (again - start - len(one))
         return [start, again, 0, 0, 0, 0, 0, m, *heads, *entries, *one, *fill, *two]
+
+
+class CertifiedByBasis(CertifiedCorrelated):
+    """The same. `scalerqec.decoding.Decoder` gives it a model in which each part of an error flips
+    detectors of one basis, if that is better.
+    """
+
+    by_basis = True
+
+    @property
+    def specified(self) -> Specified:
+        """What it promises."""
+        from . import decoders
+
+        return decoders.two_passes(by_basis=True)

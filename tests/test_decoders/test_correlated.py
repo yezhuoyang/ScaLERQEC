@@ -9,7 +9,7 @@ import pymatching
 import pytest
 import stim
 
-from scalerqec import CertifiedCorrelated, CertifiedMatching, Decoder, _engine, certified
+from scalerqec import CertifiedCorrelated, CertifiedMatching, Decoder, _engine, certified, decoders
 from scalerqec.matching import Edge, Rule, Unsupported, correlated_graph, matching_graph
 from tests.test_decoders.in_lean import replay_correlated, said
 from tests.test_decoders.small import every_row, surface
@@ -175,6 +175,21 @@ def test_in_the_package():
         assert (again.decode_batch(det, **options, **other) == ours(det)).all()
     assert decoder.replay(det[:5], bit_packed_shots=True) > 0
     assert "a bound for the weight of the answer" in decoder.specified.review
+
+
+@pytest.mark.parametrize("by_basis", [False, True])
+def test_both_kinds_of_parts(by_basis):
+    """The parts are those of the matching with the same name, and the answers too, but for ties."""
+    circuit = surface(3, 3, 0.01)
+    ours = Decoder(circuit, decoders.two_passes(by_basis=by_basis))
+    theirs = Decoder(circuit, "correlated" + "_by_basis" * by_basis)
+    assert ours._model == theirs._model and ours.reason == theirs.reason
+    det = packed(circuit.compile_detector_sampler(seed=5).sample(3000))
+    assert (ours(det) != theirs(det)).mean() < 0.01
+    assert ours.specified.given is type(ours._decoder)
+    assert pickle.loads(pickle.dumps(ours)).reason == ours.reason
+    said = [w for w in ours.warnings if "decoder=decoders.two_passes(by_basis=True)" in w]
+    assert len(said) == (not by_basis)
 
 
 def test_what_it_refuses(monkeypatch):

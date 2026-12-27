@@ -46,7 +46,17 @@ def known() -> dict[str, Any]:
         **NOISE,
         "NoiseModel": noisemodel.NoiseModel,
         **{letter: letter for letter in "XZ"},
-        **{name: name for name in ("pymatching", "correlated", "bposd", "separate_xz", "none")},
+        **{
+            name: name
+            for name in (
+                "pymatching",
+                "correlated",
+                "correlated_by_basis",
+                "bposd",
+                "separate_xz",
+                "none",
+            )
+        },
     }
 
 
