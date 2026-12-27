@@ -100,7 +100,7 @@ DECODERS = {
     "bposd": "belief propagation and ordered statistics, the default for color codes and quantum "
     "LDPC codes",
     "separate_xz": "BP+OSD on X checks and Z checks apart, as in many papers on quantum LDPC codes",
-    "certified": "a proved program checks that every answer has minimum weight: 2 to 8 times slower "
+    "certified": "a proved program checks that every answer has minimum weight: 2 to 10 times slower "
     "than pymatching. For quantum LDPC codes an exact search, only for few qubits and little noise",
 }
 PER = ("auto", "shot", "round", "observable")

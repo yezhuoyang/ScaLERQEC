@@ -77,6 +77,9 @@ surface codes with d rounds and p = 0.001 (one thread, both bases):
 | 17 | 4,896 | 53,000 | 0.25 ms | 0.050 ms |
 | 25 | 15,600 | 184,000 | 0.97 ms | 0.26 ms |
 
+With more noise PyMatching is further ahead: for d = 17 and p = 0.005, where 230 detectors of one basis fire in a shot, `matching()` takes about
+15 times as long. Almost all of this time goes into the proposal, not into the proved program.
+
 Matching takes graphs with positive weights, which means errors with a probability below one half, and at most 32 observables. Where errors
 flip more than two detectors, as in quantum LDPC codes and color codes, `decoder="certified"` takes `search()`. It needs
 `pip install "scalerqec[search]"`, and it is exact, so its time depends much more on the noise:
