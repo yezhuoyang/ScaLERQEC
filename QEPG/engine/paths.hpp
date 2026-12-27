@@ -8,6 +8,10 @@
 //
 // The graph can be large, or endless, and shots see a small part of it. So it grows on demand: a shot that comes to an
 // unknown piece waits there, with all its random numbers, until the caller has defined it.
+//
+// Faults can be given, too. Nobody knows beforehand which path a shot will take, so a given fault is a number: the j-th place on
+// the path at which a fault with the rate r can happen. This is one of the usual ways to thin out a Poisson process, and it does
+// not matter that the path depends on the faults before: see docs/dynamic.md.
 #pragma once
 #include <array>
 #include <compare>
@@ -77,6 +81,15 @@ class PathSampler {
     void learn(uint32_t number, std::span<const uint64_t> key, std::span<const uint64_t> outputs);  // for kCompute
     void link(uint32_t call, uint32_t value, uint32_t next);  // for kCall: where to go on after this value
 
+    // Faults of one kind have the same rate, and all of them or none are in groups of which only the first event counts. A path
+    // passes the faults of a kind one after the other, so each has a number there: 0, 1, ...
+    struct Kind {
+        double rate;
+        bool grouped;
+    };
+    const std::vector<Kind>& kinds() const { return kinds_; }  // of the pieces that are defined until now
+    uint32_t kind(double rate, bool grouped);                  // its number, which is a new one if there was none
+
     using Row = std::vector<uint64_t>;
     // How a shot has ended, and the observables: which there are, and their values.
     struct Outcome {
@@ -99,16 +112,37 @@ class PathSampler {
     // Shots first .. first + shots - 1 of the stream `seed`. Every one depends only on the seed and its own number.
     class Run {
       public:
-        Run(uint64_t seed, uint64_t first, uint64_t shots) : seed_(seed), next_(first), last_(first + shots) {}
+        Run(uint64_t seed, uint64_t first, uint64_t shots, double scale = 1);  // with all rates times `scale`
+        // One shot for every seed, with given faults: shot i has the next counts[i] of the `events`, in this order. Event e is the
+        // fault number e - starts[k] of the kind k for which starts[k] <= e < starts[k + 1]. It does nothing on a path without so
+        // many. Faults with higher numbers, and those of kinds that have no start, happen by chance, as the seed says, at `scale`
+        // times their rates. The first 64 coins of a shot are the bits of its seed, from the lowest on. So 2^n seeds have all
+        // outcomes of n coins.
+        Run(std::span<const uint64_t> seeds, std::span<const uint32_t> counts, std::span<const uint32_t> events,
+            std::span<const uint64_t> starts, double scale = 1, bool trace = false);
         // Plays all shots until each has ended or waits.
         void go_on(const PathSampler& sampler, unsigned threads);
         std::vector<Question> questions(const PathSampler& sampler) const;
         const std::map<Outcome, uint64_t>& outcomes() const { return outcomes_; }
         const std::vector<uint64_t>& visits() const { return visits_; }  // of each piece
         const std::map<std::pair<size_t, Row>, Path>& paths() const { return paths_; }  // by the number of answers and their bits
+        // Only if faults are given: how each shot has ended, how many coins it has used, and whether faults without a given number
+        // could happen. With `trace`, also how many faults of each kind its path has passed, and for each event the piece and the
+        // column there, or kNone.
+        struct Each {
+            std::vector<uint8_t> ends, clean, late;
+            std::vector<uint32_t> coins;
+            std::vector<uint64_t> observables, values;
+            std::vector<std::vector<uint32_t>> passed;
+            std::vector<uint32_t> pieces, columns;
+        };
+        const Each& each() const { return each_; }
 
       private:
         friend class PathSampler;
+        struct Fault {
+            uint32_t kind, number;
+        };
         struct Shot {
             uint64_t number;
             std::array<uint64_t, 4> random;
@@ -118,9 +152,19 @@ class PathSampler {
             uint64_t observables = 0, values = 0;
             Row bits, stack, record, answers;
             size_t recorded = 0, answered = 0;  // bits
+            uint64_t event = 0, last = 0;       // of the given faults, those from `event` to before `last`
+            std::vector<uint32_t> passed;       // faults of each kind on the path until now
+            uint32_t coins = 0;                 // used until now
+            bool late = false;                  // whether there were faults that cannot be given
         };
         struct Part;
-        uint64_t seed_, next_, last_;
+        uint64_t seed_ = 0, next_ = 0, last_;
+        double mean_;  // distance between two faults, in units of 1 / rate
+        // if faults are given: the seeds, where the events of each shot begin, all events, how many faults of each kind can be given
+        bool given_ = false, trace_ = false;
+        std::vector<uint64_t> seeds_, begins_, limits_;
+        std::vector<Fault> faults_;
+        Each each_;
         std::vector<Shot> waiting_;
         std::map<Outcome, uint64_t> outcomes_;
         std::vector<uint64_t> visits_;
@@ -136,7 +180,11 @@ class PathSampler {
         BitMap bits, coins;
         uint32_t coin_count = 0;
         Row constant;
-        BitSets columns;
+        BitSets columns;            // of the faults, sorted by kind
+        struct Same {
+            uint32_t kind, first, count;
+        };
+        std::vector<Same> same;     // the columns of each kind
         std::vector<double> until;  // sums of the rates of the columns up to each
         std::vector<uint32_t> group;
         std::unordered_map<Row, Row, Hash> table;
@@ -149,6 +197,8 @@ class PathSampler {
 
     bool keep_;
     std::vector<Definition> pieces_;
+    std::vector<Kind> kinds_;
+    std::map<std::pair<int64_t, bool>, uint32_t> known_kinds_;  // by the rounded logarithms of the rates
 };
 
 }  // namespace scaler

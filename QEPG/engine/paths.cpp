@@ -116,6 +116,13 @@ uint32_t PathSampler::add() {
     return static_cast<uint32_t>(pieces_.size() - 1);
 }
 
+uint32_t PathSampler::kind(double rate, bool grouped) {
+    const int64_t about = rate > 0 ? std::llround(1e11 * std::log(rate)) : INT64_MIN;
+    const auto [found, is_new] = known_kinds_.try_emplace({about, grouped}, static_cast<uint32_t>(kinds_.size()));
+    if (is_new) kinds_.push_back({rate, grouped});
+    return found->second;
+}
+
 void PathSampler::define(uint32_t number, const Piece& piece, const FaultTable& table, std::span<const uint32_t> inputs,
                          std::span<const uint32_t> constant) {
     Definition& p = at(number);
@@ -149,9 +156,14 @@ void PathSampler::define(uint32_t number, const Piece& piece, const FaultTable& 
         copy(given, c);
         fault[c] = false;
     }
+    std::vector<std::pair<uint32_t, uint32_t>> order;  // of the faults: kind and column
+    for (uint32_t c = 0; c < columns; c++)
+        if (fault[c]) order.push_back({kind(table.rate[c], table.group[c] != 0), c});
+    std::sort(order.begin(), order.end());
     double rate = 0;
-    for (size_t c = 0; c < columns; c++) {
-        if (!fault[c]) continue;
+    for (const auto& [kind, c] : order) {
+        if (p.same.empty() || p.same.back().kind != kind) p.same.push_back({kind, static_cast<uint32_t>(p.group.size()), 0});
+        p.same.back().count++;
         copy(p.columns, c);
         p.until.push_back(rate += table.rate[c]);
         p.group.push_back(table.group[c]);
@@ -179,6 +191,7 @@ void PathSampler::link(uint32_t call, uint32_t value, uint32_t next) {
 
 // What one thread knows about its shots.
 struct PathSampler::Run::Part {
+    Run* run;
     struct Hit {  // the event that counts in a group of faults of which at most one happens
         uint32_t group, column, events;
     };
@@ -193,33 +206,69 @@ struct PathSampler::Run::Part {
 // Makes the row at the end of a piece out of the bits at its start.
 void PathSampler::play(const Definition& p, Run::Shot& shot, Run::Part& part) const {
     Row& row = part.row;
+    Run& run = *part.run;
     row.assign(p.constant.begin(), p.constant.end());
     p.bits.add(shot.bits.data(), row.data());
     if (p.coin_count) {
         part.coins.resize(words_for(p.coin_count));
         for (uint64_t& w : part.coins) w = next_word(shot.random);
+        if (run.given_) {
+            for (uint32_t i = shot.coins; i < std::min(uint32_t{64}, shot.coins + p.coin_count); i++) {
+                const uint64_t bit = uint64_t{1} << (i - shot.coins);
+                part.coins[0] = run.seeds_[shot.number] >> i & 1 ? part.coins[0] | bit : part.coins[0] & ~bit;
+            }
+            shot.coins += p.coin_count;
+        }
         p.coins.add(part.coins.data(), row.data());
     }
-    const double rate = p.until.empty() ? 0 : p.until.back();
-    double at = shot.quiet;
-    for (part.hits.clear(); at < rate; at += distance(shot.random)) {
-        const auto column = static_cast<uint32_t>(std::upper_bound(p.until.begin(), p.until.end(), at) - p.until.begin());
+    part.hits.clear();
+    const auto happens = [&](uint32_t column, bool in_order) {
         const uint32_t group = p.group[column];
         shot.clean = false;
         if (group) {
-            // Only the first event of a group counts. Here they come in the order of their columns, and any of them can have
+            // Only the first event of a group counts. By chance they come in the order of their columns, and any of them can have
             // been the first one.
             const auto hit = std::find_if(part.hits.begin(), part.hits.end(), [&](const auto& h) { return h.group == group; });
             if (hit != part.hits.end()) {
-                if (static_cast<double>(next_word(shot.random) >> 11) * 0x1p-53 * ++hit->events >= 1) continue;
+                hit->events++;
+                if (in_order || static_cast<double>(next_word(shot.random) >> 11) * 0x1p-53 * hit->events >= 1) return;
                 flip(row, p.columns, std::exchange(hit->column, column));
             } else {
                 part.hits.push_back({group, column, 1});
             }
         }
         flip(row, p.columns, column);
+    };
+    double at = shot.quiet;
+    if (run.given_) {
+        shot.passed.resize(std::max(shot.passed.size(), kinds_.size()));
+        for (uint64_t e = shot.event; e < shot.last; e++) {
+            const Run::Fault fault = run.faults_[e];
+            for (const auto& s : p.same) {
+                // a smaller number has been passed already, and gives a large difference here
+                const uint32_t place = fault.number - shot.passed[s.kind];
+                if (fault.kind != s.kind || fault.number < shot.passed[s.kind] || place >= s.count) continue;
+                happens(s.first + place, true);
+                if (run.trace_) run.each_.pieces[e] = shot.piece, run.each_.columns[e] = s.first + place;
+            }
+        }
+        for (const auto& s : p.same) {
+            const uint64_t end = uint64_t{shot.passed[s.kind]} + s.count, limit = s.kind < run.limits_.size() ? run.limits_[s.kind] : 0;
+            const uint64_t beyond = end - std::clamp<uint64_t>(limit, shot.passed[s.kind], end);
+            const double one = kinds_[s.kind].rate, rate = one * static_cast<double>(beyond);
+            for (; at < rate; at += run.mean_ * distance(shot.random))
+                happens(s.first + s.count - static_cast<uint32_t>(beyond - std::min<uint64_t>(beyond - 1, static_cast<uint64_t>(at / one))), false);
+            at -= rate;
+            shot.late |= beyond > 0;
+            shot.passed[s.kind] = static_cast<uint32_t>(end);
+        }
+        shot.quiet = at;
+    } else {
+        const double rate = p.until.empty() ? 0 : p.until.back();
+        for (; at < rate; at += run.mean_ * distance(shot.random))
+            happens(static_cast<uint32_t>(std::upper_bound(p.until.begin(), p.until.end(), at) - p.until.begin()), false);
+        shot.quiet = at - rate;
     }
-    shot.quiet = at - rate;
     shot.clean &= !p.loud;
     if (p.observables) {
         shot.observables |= p.observables;
@@ -283,6 +332,13 @@ void PathSampler::follow(Run::Shot& shot, Run::Part& part) const {
         }
         if (p.end > Piece::kReturn || (p.end == Piece::kReturn && shot.stack.empty())) {
             part.outcomes[{p.end, shot.clean, shot.observables, shot.values}]++;
+            if (part.run->given_) {  // no two threads have the same shot
+                Run::Each& each = part.run->each_;
+                each.ends[shot.number] = p.end, each.clean[shot.number] = shot.clean;
+                each.observables[shot.number] = shot.observables, each.values[shot.number] = shot.values;
+                each.coins[shot.number] = shot.coins, each.late[shot.number] = shot.late;
+                if (part.run->trace_) each.passed[shot.number] = std::move(shot.passed);
+            }
             if (!keep_ || p.end != Piece::kReturn) return;
             Path& path = part.paths[{shot.answered, shot.answers}];
             path.observables = shot.observables;
@@ -297,6 +353,32 @@ void PathSampler::follow(Run::Shot& shot, Run::Part& part) const {
     part.waiting.push_back(std::move(shot));
 }
 
+PathSampler::Run::Run(uint64_t seed, uint64_t first, uint64_t shots, double scale)
+    : seed_(seed), next_(first), last_(first + shots), mean_(1 / scale) {
+    if (!(scale > 0)) throw std::invalid_argument("the scale of the noise must be positive");
+}
+
+PathSampler::Run::Run(std::span<const uint64_t> seeds, std::span<const uint32_t> counts, std::span<const uint32_t> events,
+                      std::span<const uint64_t> starts, double scale, bool trace)
+    : Run(0, 0, seeds.size(), scale) {
+    given_ = true, trace_ = trace;
+    seeds_.assign(seeds.begin(), seeds.end());
+    if (counts.size() != seeds.size()) throw std::invalid_argument("every shot needs a seed and a number of events");
+    if (starts.empty() || starts[0] != 0 || !std::is_sorted(starts.begin(), starts.end())) throw std::invalid_argument("starts must begin with 0 and grow");
+    for (size_t k = 0; k + 1 < starts.size(); k++) limits_.push_back(starts[k + 1] - starts[k]);
+    begins_.assign(1, 0);
+    for (uint32_t n : counts) begins_.push_back(begins_.back() + n);
+    if (begins_.back() != events.size()) throw std::invalid_argument("the counts do not add up to the number of events");
+    for (uint32_t e : events) {
+        if (e >= starts.back()) throw std::invalid_argument("there is no such fault");
+        const auto kind = static_cast<uint32_t>(std::upper_bound(starts.begin(), starts.end(), e) - starts.begin() - 1);
+        faults_.push_back({kind, static_cast<uint32_t>(e - starts[kind])});
+    }
+    each_.ends.resize(last_), each_.clean.resize(last_), each_.observables.resize(last_), each_.values.resize(last_);
+    each_.coins.resize(last_), each_.late.resize(last_);
+    if (trace) each_.passed.resize(last_), each_.pieces.assign(events.size(), kNone), each_.columns.assign(events.size(), kNone);
+}
+
 void PathSampler::Run::go_on(const PathSampler& sampler, unsigned threads) {
     if (sampler.pieces_.empty()) throw std::invalid_argument("the first piece is missing");
     std::vector<Shot> old = std::exchange(waiting_, {});
@@ -306,6 +388,7 @@ void PathSampler::Run::go_on(const PathSampler& sampler, unsigned threads) {
     const auto part = [&] {
         const std::lock_guard lock(mutex);
         parts.emplace_back().visits.resize(sampler.size());
+        parts.back().run = this;
         return &parts.back();
     };
     parallel_for(olds + (fresh + kChunk - 1) / kChunk, threads, part, [&](Part* mine, uint64_t item) {
@@ -317,8 +400,13 @@ void PathSampler::Run::go_on(const PathSampler& sampler, unsigned threads) {
         for (uint64_t i = from; i < std::min(fresh, from + kChunk); i++) {
             Shot shot;
             shot.number = first + i;
-            seed_state(seed_, Stream::kPaths, shot.number, shot.random.data());
-            shot.quiet = distance(shot.random);
+            if (given_) {
+                seed_state(seeds_[shot.number], Stream::kPathEvents, 0, shot.random.data());
+                shot.event = begins_[shot.number], shot.last = begins_[shot.number + 1];
+            } else {
+                seed_state(seed_, Stream::kPaths, shot.number, shot.random.data());
+            }
+            shot.quiet = mean_ * distance(shot.random);
             sampler.follow(shot, *mine);
         }
     });

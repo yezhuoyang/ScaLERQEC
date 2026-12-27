@@ -36,12 +36,9 @@ def clock(monkeypatch):
             ("fails", lambda events, counts, seeds=None: len(counts)),
             ("judge", lambda events, counts, seeds=None: len(counts)),
             ("failures", lambda shots, *more: shots),
+            ("failures_at", lambda scale, shots, *seed: shots),
         ):
             if name in vars(kind):
                 monkeypatch.setattr(kind, name, counted(vars(kind)[name], shots))
-    counting = counted(auto.failures_at, lambda scale, shots, *seed: shots)
-    # `scalerqec.rare.monte_carlo` is the function
-    for module in (auto, sys.modules["scalerqec.rare.monte_carlo"]):
-        monkeypatch.setattr(module, "failures_at", counting)
     monkeypatch.setattr(time, "perf_counter", lambda: clock.now)
     return clock

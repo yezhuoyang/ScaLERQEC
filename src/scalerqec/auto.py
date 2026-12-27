@@ -57,7 +57,7 @@ from .rare.estimate import (
 from .rare.exact import Exact
 from .rare.experiment import Experiment
 from .rare.min_weight import _kinds
-from .rare.monte_carlo import failures_at, louder, monte_carlo
+from .rare.monte_carlo import louder, monte_carlo
 from .rare.sectors import suits
 from .rare.strata import MANY, Run, TooLittleTime, allocate, longest
 
@@ -704,6 +704,10 @@ class _Decision:
                 max_scale=np.inf,
             )
             return self.result(result, "No fault can change the outcome, so it is always the same.")
+        if self.scales == (1.0,):
+            limit = self.rest if wanted else 0.05 * self.near
+            if (found := e.exact(limit, wanted)) is not None:
+                return self.result(*found)
         referee = None
         try:
             referee = self.referee(wanted)
@@ -1148,7 +1152,7 @@ class _Decision:
         # below one fault per shot hardly any fails
         scale = max(*self.scales, 1 / e.total_rate) if e.total_rate else np.inf
         while scale * e.total_rate < 5000 and time.perf_counter() - start < 0.03 * self.seconds:
-            failed, kept = failures_at(e, scale, shots, self.seed)
+            failed, kept = e.failures_at(scale, shots, self.seed)
             if failed and failed >= 0.04 * kept:
                 return scale
             scale *= 1.5
@@ -1248,7 +1252,7 @@ class _Decision:
         tenth of the shots. So many f(n) are exact then.
         """
         faults, sets, n = np.count_nonzero(self.experiment.rates), 1, 0
-        while self.experiment.cancels and n <= faults and sets <= min(0.1 * shots, 50_000):
+        while self.experiment.sets and n <= faults and sets <= min(0.1 * shots, 50_000):
             n += 1
             sets += comb(faults, n)
         return n
@@ -1746,7 +1750,7 @@ class _Decision:
             "warnings": (*alarm, *self.remarks(result, others, bool(alarm)), *self.said),
             "seconds": time.perf_counter() - self.start,
         }
-        values["details"] = result.details | {
+        values["details"] = e.details | result.details | {
             "seconds": {"pilots": self.decided, "main run": result.seconds}
         }
         said = {
@@ -1813,7 +1817,7 @@ class _Decision:
                 found.append(AtScale(_needs(ladder.seconds) if ladder.seconds else ladder))
         if "exact" in self.plan and not _error(result) <= 1.5 * (self.rel_err or 0.0):
             found.append(f"an exact sum is possible, but {self.plan['exact'].refusal}")
-        return found
+        return [*found, *self.experiment.remarks]
 
 
 def _needs(seconds: float) -> str:
@@ -1821,17 +1825,8 @@ def _needs(seconds: float) -> str:
 
 
 def _first_shot(e: Experiment, seconds: float) -> None:
-    """Shows a syndrome to the decoder, if there is one that it must be able to decode, and waits."""
-    if e.total_rate:
-        n = int(e.total_rate) + 1
-        rows = e._render(
-            e.draw(np.random.default_rng(0), 8 * n),
-            np.full(8, n, np.uint32),
-            np.arange(8, dtype=np.uint64) if e.seeded else None,
-        )
-        det = e._split(rows)[0]
-        det = e._for_decoder(det[e._passes(det)])
-        e.decoder(det[det.any(axis=1)][:1], again=True)
+    """Wakes the decoder, and waits."""
+    e.wake()
     time.sleep(seconds)
 
 

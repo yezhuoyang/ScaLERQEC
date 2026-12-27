@@ -20,6 +20,7 @@ Piece::End end_from(const std::string& name) {
 
 void bind_paths(py::module_& m) {
     using namespace py::literals;
+    m.attr("ENDS") = py::tuple(py::cast(kEnds));
     py::class_<PathSampler>(m, "PathSampler", "Samples a graph of circuits in which results decide how a shot goes on. See paths.hpp.")
         .def(py::init<bool>(), "keep"_a = false, "With `keep`, shots keep their paths and what is recorded.")
         .def("__len__", &PathSampler::size)
@@ -42,10 +43,29 @@ void bind_paths(py::module_& m) {
                 s.learn(number, to_span(key), to_span(outputs));
             },
             "number"_a, "key"_a, "outputs"_a, "An entry for the table of a piece that ends with \"compute\".")
-        .def("link", &PathSampler::link, "call"_a, "value"_a, "next"_a, "Where a call goes on after this value.");
+        .def("link", &PathSampler::link, "call"_a, "value"_a, "next"_a, "Where a call goes on after this value.")
+        .def_property_readonly(
+            "kinds",
+            [](const PathSampler& s) {
+                py::list out;
+                for (const auto& [rate, grouped] : s.kinds()) out.append(py::make_tuple(rate, grouped));
+                return out;
+            },
+            "The kinds of faults in the pieces that are defined until now: the rate, and whether they are in groups of which only the first "
+            "event counts.")
+        .def("kind", &PathSampler::kind, "rate"_a, "grouped"_a, "The number of a kind, which is a new one if there was none.");
 
     py::class_<PathSampler::Run>(m, "PathRun", "Some shots of a PathSampler: those with the numbers first ... first + shots - 1.")
-        .def(py::init<uint64_t, uint64_t, uint64_t>(), "seed"_a, "first"_a, "shots"_a)
+        .def(py::init<uint64_t, uint64_t, uint64_t, double>(), "seed"_a, "first"_a, "shots"_a, "scale"_a = 1.0)
+        .def_static(
+            "given",
+            [](const Array<uint64_t>& seeds, const Array<uint32_t>& counts, const Array<uint32_t>& events, const Array<uint64_t>& starts,
+               double scale, bool trace) {
+                return PathSampler::Run(to_span(seeds), to_span(counts), to_span(events), to_span(starts), scale, trace);
+            },
+            "seeds"_a, "counts"_a, "events"_a, "starts"_a, "scale"_a = 1.0, "trace"_a = false,
+            "One shot for every seed, with given faults: the next counts[i] of the events. The faults of kind k on the path have the numbers "
+            "from starts[k] on. Those that do not fit below starts[k + 1] happen by chance.")
         .def("go_on", &PathSampler::Run::go_on, "sampler"_a, "threads"_a = 0, py::call_guard<py::gil_scoped_release>(),
              "Plays every shot until it has ended, or until the sampler does not know how it goes on.")
         .def(
@@ -66,6 +86,32 @@ void bind_paths(py::module_& m) {
                                    return out;
                                },
                                "How shots have ended: (end, whether there was no fault, which observables there are, their values, shots).")
+        .def_property_readonly(
+            "each",
+            [](const PathSampler::Run& run) {
+                const auto& e = run.each();
+                return py::make_tuple(to_numpy(e.ends), to_numpy(e.clean).attr("astype")("bool"), to_numpy(e.observables), to_numpy(e.values));
+            },
+            "If the faults are given, for every shot: how it has ended (a number in ENDS), whether it had no fault, which observables there "
+            "are, and their values.")
+        .def_property_readonly(
+            "extent", [](const PathSampler::Run& run) { return py::make_tuple(to_numpy(run.each().coins), to_numpy(run.each().late).attr("astype")("bool")); },
+            "If the faults are given, for every shot: how many coins it has used, and whether faults without a given number could happen.")
+        .def_property_readonly(
+            "passed",
+            [](const PathSampler::Run& run) {
+                size_t kinds = 0;
+                for (const auto& row : run.each().passed) kinds = std::max(kinds, row.size());
+                std::vector<uint32_t> all;
+                for (const auto& row : run.each().passed) {
+                    all.insert(all.end(), row.begin(), row.end());
+                    all.resize(all.size() + kinds - row.size());
+                }
+                return to_numpy(all, {static_cast<py::ssize_t>(run.each().passed.size()), static_cast<py::ssize_t>(kinds)});
+            },
+            "With `trace`: how many faults of each kind there are on the path of each shot.")
+        .def_property_readonly("places", [](const PathSampler::Run& run) { return py::make_tuple(to_numpy(run.each().pieces), to_numpy(run.each().columns)); },
+                               "With `trace`: the piece in which every event has happened, and its column there, or 2^32 - 1 twice.")
         .def_property_readonly("visits", [](const PathSampler::Run& run) { return to_numpy(run.visits()); },
                                "How often shots have come to each piece.")
         .def_property_readonly(

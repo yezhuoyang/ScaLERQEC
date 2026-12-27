@@ -283,7 +283,9 @@ class Judge:
     It sees the detectors that the program names, and all certain sums of what it `knows`.
     """
 
-    def __init__(self, trail: Trail, decoder: Any, *, middle: bool = False):
+    def __init__(
+        self, trail: Trail, decoder: Any, *, middle: bool = False, remember: bool | None = None
+    ):
         """In the `middle` of a program an observable can still be random: there it is only the
         question whether faults have flipped it.
         """
@@ -340,7 +342,12 @@ class Judge:
         self.circuit = circuit
         # without one of them there is nothing to decode
         some = self.detectors and self.observables and self.told is None
-        self.decoder = Decoder(circuit, decoder) if some else None
+        self.decoder = Decoder(circuit, decoder, remember=remember) if some else None
+
+    @property
+    def steady(self) -> bool:
+        """Whether the decoder certainly gives the same answer to the same question."""
+        return self.decoder is None or self.decoder._steady
 
     def fired(self, bits: np.ndarray) -> np.ndarray:
         """The detectors that fire in each shot, bit-packed. `bits` are its results."""

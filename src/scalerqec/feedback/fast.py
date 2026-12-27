@@ -36,6 +36,15 @@ from .single import Shots, check, right_values
 FIRST, MOST = 256, 1 << 20  # shots at a time: few until the usual ways are known
 MOST_KEPT = 1 << 17  # with their results, for a decoder
 KEPT = 1000  # decoders
+# How a shot has ended: the last three stand for a shot that says itself that it failed, or that it
+# does not count. LIMIT is added if a loop wanted to go on for too long.
+GOOD, WRONG, FAILED, DISCARDED, LIMIT = 0, 1, 2, 3, 4
+CODES = np.zeros(len(_engine.ENDS), np.uint8)  # of the ends in the engine
+CODES[[_engine.ENDS.index(end) for end in ("fail", "discard")]] = FAILED, DISCARDED
+CODES[[_engine.ENDS.index(f"{end} at limit") for end in ("fail", "discard")]] = (
+    FAILED + LIMIT,
+    DISCARDED + LIMIT,
+)
 MANY = 3000  # paths with a decoder: more of them in one run are worth a warning
 IDEAL = 2048  # shots without noise that tell the right values of the observables
 
@@ -115,9 +124,8 @@ class Sampler:
             self.pieces.append((node, state))
         return self.numbers[key]
 
-    def run(self, seed: int, first: int, shots: int, threads: int = 0) -> _engine.PathRun:
-        """Plays these shots of the stream `seed`. Each depends on nothing but this and its number."""
-        run = _engine.PathRun(seed, first, shots)
+    def play(self, run: _engine.PathRun, threads: int = 0) -> _engine.PathRun:
+        """Plays all shots of a run."""
         while True:
             run.go_on(self.engine, threads)
             if not (questions := run.questions(self.engine)):
@@ -136,14 +144,16 @@ class Sampler:
                 self._learn(number, np.array(rows))
 
     def batches(
-        self, seed: int, first: int, shots: int, threads: int = 0
+        self, seed: int, first: int, shots: int, threads: int = 0, scale: float = 1.0
     ) -> Iterator[_engine.PathRun]:
-        """The same for many shots, in parts."""
+        """Plays these shots of the stream `seed`, in parts. Each depends on nothing but this and its
+        number. All rates of the noise are multiplied by `scale`.
+        """
         end = first + shots
         while first < end:
             # while the usual ways are not known, nearly all shots have to wait
             size = min(end - first, max(FIRST, 8 * self.played), MOST_KEPT if self.keep else MOST)
-            yield self.run(seed, first, size, threads)
+            yield self.play(_engine.PathRun(seed, first, size, scale), threads)
             first, self.played = first + size, self.played + size
 
     def counts(self, visits: np.ndarray) -> dict[str, float]:
@@ -294,6 +304,9 @@ class Counting:
                 "a function that builds the decoder from a stim.DetectorErrorModel, or a name"
             )
         self.decoder = decoder
+        self.remember: bool | None = (
+            None  # whether decoders keep what they have said, see `Decoder`
+        )
         self.judges: dict[bytes, Judge] = {}  # those used last
         self.paths: dict[bytes, tuple[int, int]] = {}  # the shots and detectors of each path
         self.seconds = 0.0  # for making decoders
@@ -331,41 +344,69 @@ class Counting:
         self.inside, self.decodes = Judges(noise, self.decoder), False
         self.sampler = Sampler(inside(self.reading, self.inside))
 
-    def run(self, shots: int, seed: int = 0, first: int = 0, threads: int = 0) -> Shots:
-        """Shots number `first` and the following ones of the stream `seed`."""
+    def run(
+        self, shots: int, seed: int = 0, first: int = 0, threads: int = 0, scale: float = 1.0
+    ) -> Shots:
+        """Shots number `first` and the following ones of the stream `seed`, with all rates of the
+        noise multiplied by `scale`. The decoders stay those for the scale 1.
+        """
         try:
-            return self._run(shots, seed, first, threads)
+            return self._run(shots, seed, first, threads, scale)
         except Decodes:  # on a rare path
             self._put_inside()
-            return self._run(shots, seed, first, threads)
+            return self._run(shots, seed, first, threads, scale)
 
-    def _run(self, shots: int, seed: int, first: int, threads: int) -> Shots:
+    def _run(self, shots: int, seed: int, first: int, threads: int, scale: float) -> Shots:
         visits, ends, warned = np.zeros(0, np.uint64), Counter[str](), False
-        for run in self.sampler.batches(seed, first, shots, threads):
+        for run in self.sampler.batches(seed, first, shots, threads, scale):
             visits = run.visits + np.pad(visits, (0, len(run.visits) - len(visits)))
             for how, clean, there, ones, number in run.outcomes:
                 if how == "return":
-                    found = values(there, ones)
-                    wrong = check(found, self.right)
-                    if wrong and clean:
-                        right_values([self.right or {}, found])
-                    how = "wrong" if wrong else "good"
+                    how = "wrong" if self._wrong(clean, there, ones) else "good"
                 how, _, limit = how.partition(" at ")
                 ends[how] += number
                 ends["limit"] += number * bool(limit)
             if self.decodes:
-                ends["wrong"] = ends["missed"] = ends["missed"] + sum(
-                    self._decoded(bytes(answers), records, clean.astype(bool))
-                    for answers, _, _, _, clean, records in run.paths
-                )
+                missed = (wrong for _, wrong in self._decoded(run, may_guess=True))
+                ends["wrong"] = ends["missed"] = ends["missed"] + sum(int(x.sum()) for x in missed)
                 warned = warned or self._warned(shots - int(visits[0]))
-            elif self.sampler.marked:
-                raise ValueError(
-                    "the program names a syndrome or a detector on a rare path, and nothing on the "
-                    "usual ones, so shall a decoder correct the shots or not?"
-                )
+            self._sure()
         means = {k: v / max(shots, 1) for k, v in self.sampler.counts(visits).items()}
         return Shots(shots, ends["fail"], ends["wrong"], ends["discard"], ends["limit"], means)
+
+    def ends(self, run: _engine.PathRun, threads: int = 0) -> np.ndarray:
+        """How each shot of a run with given faults ends: GOOD, WRONG, ..."""
+        ends, clean, there, ones = self.sampler.play(run, threads).each
+        code, back = CODES[ends], ends == _engine.ENDS.index("return")
+        good_there, good_ones = (
+            sum(1 << k for k, v in (self.right or {}).items() if v or here)
+            for here in (True, False)
+        )
+        wrong = back & (ones != good_ones)
+        # for these, the slow way has something to say
+        odd = (there != good_there) | wrong & clean | (self.right is None)
+        for i in np.flatnonzero(back & odd)[:1]:
+            self._wrong(bool(clean[i]), int(there[i]), int(ones[i]))
+        code[wrong] = WRONG
+        for numbers_, missed in self._decoded(run) if self.decodes else ():
+            code[numbers_] = np.where(missed, WRONG, GOOD)
+        self._sure()
+        return code
+
+    def _wrong(self, clean: bool, there: int, ones: int) -> bool:
+        """Whether these observables are wrong as they are."""
+        found = values(there, ones)
+        wrong = check(found, self.right)
+        if wrong and clean:
+            right_values([self.right or {}, found])
+        return wrong
+
+    def _sure(self) -> None:
+        if self.sampler.marked and not (self.decodes or self.inside):
+            raise ValueError(
+                "the program names a syndrome or a detector on a rare path, and nothing on the "
+                "usual ones, so shall a decoder correct the shots or not?"
+            )
 
     def _warned(self, rest: int) -> bool:
         """Warns if this run will need very many decoders."""
@@ -389,20 +430,29 @@ class Counting:
         judge = self.judges.pop(path, None)
         if judge is None:
             start = time.perf_counter()
-            judge = Judge(replayed(self.reading, map(bool, path)), self.decoder)
+            judge = Judge(
+                replayed(self.reading, map(bool, path)), self.decoder, remember=self.remember
+            )
             self.seconds += time.perf_counter() - start
             if len(self.judges) == KEPT:
                 del self.judges[next(iter(self.judges))]
         self.judges[path] = judge
         return judge
 
-    def _decoded(self, path: bytes, records: np.ndarray, clean: np.ndarray) -> int:
-        """The number of these shots on a path in which an observable is wrong after decoding."""
-        judge = self.judge(path)
-        before, _ = self.paths.get(path, (0, 0))
-        self.paths[path] = before + len(records), len(judge.detectors)
-        bits = unpack(np.ascontiguousarray(records).view(np.uint8), judge.circuit.num_measurements)
-        return int(judge.wrong(bits, clean).any(axis=1).sum())
+    def _decoded(
+        self, run: _engine.PathRun, *, may_guess: bool = False
+    ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        """For every path the numbers of its shots, and in which of them an observable is wrong after
+        decoding.
+        """
+        for answers, _, numbers_, _, clean, records in run.paths:
+            judge = self.judge(path := bytes(answers))
+            before, _ = self.paths.get(path, (0, 0))
+            self.paths[path] = before + len(records), len(judge.detectors)
+            size = judge.circuit.num_measurements
+            bits = unpack(np.ascontiguousarray(records).view(np.uint8), size)
+            wrong = judge.wrong(bits, clean.astype(bool), may_guess=may_guess)
+            yield numbers_, wrong.any(axis=1)
 
     @property
     def decoding(self) -> str:

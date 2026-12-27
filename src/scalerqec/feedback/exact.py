@@ -15,6 +15,7 @@ Nothing here comes from the fast engine: gates and errors act in the order of ti
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from functools import reduce
@@ -27,6 +28,7 @@ import numpy as np
 import stim
 
 from ..QEC.tracking import Span
+from ..rare.strata import TooLittleTime
 from .inside import Judges, inside
 from .program import FEEDBACK, Decodes, Dynamic, looked_up, numbers
 from .reading import FOR_DECODERS, Activation, Node, Piece, Reading
@@ -339,9 +341,16 @@ class Walk:
         visited: The nodes where shots have been.
     """
 
-    def __init__(self, reading: Reading, *, ideal: bool = False, least: float = 1e-40):
-        """Without all noise if it is `ideal`."""
-        self.reading, self.ideal, self.least = reading, ideal, least
+    def __init__(
+        self,
+        reading: Reading,
+        *,
+        ideal: bool = False,
+        least: float = 1e-40,
+        clock: Callable[[], None] = lambda: None,
+    ):
+        """Without all noise if it is `ideal`. The `clock` is called again and again, and can stop it."""
+        self.reading, self.ideal, self.least, self.clock = reading, ideal, least, clock
         self.failed = self.discarded = self.limit = self.lost = 0.0
         self.counts: dict[str, float] = defaultdict(float)
         self.visited: set[Node] = set()
@@ -455,7 +464,7 @@ class Walk:
             match step.kind:
                 case "text":
                     circuit = what.circuit.without_noise() if self.ideal else what.circuit
-                    run(state, circuit, first, needed)
+                    run(state, circuit, first, needed, self.clock)
                     first += what.results
                 case "flip":
                     state.grow(what[1] + 1)
@@ -468,7 +477,9 @@ class Walk:
                     self.counts[what[0]] += what[1] * state.mass
 
 
-def run(state: State, circuit: stim.Circuit, first: int, needed: int) -> None:
+def run(
+    state: State, circuit: stim.Circuit, first: int, needed: int, clock: Callable[[], None]
+) -> None:
     """Runs a piece of a circuit. Its results are the bits from number `first` on, if needed."""
     state.grow(circuit.num_qubits)
     n, number, ops = len(state.generators), first, list(circuit)
@@ -487,6 +498,7 @@ def run(state: State, circuit: stim.Circuit, first: int, needed: int) -> None:
         number += 1
 
     while ops:
+        clock()
         op = ops.pop(0)
         name, args = op.name, op.gate_args_copy()
         wrong = args[0] if args else 0.0
@@ -574,12 +586,25 @@ class PathSum:
         decoder: Any = None,
         *,
         least: float = 1e-40,
+        seconds: float = np.inf,
     ):
-        """`reading` is a program, or what is known about it from before."""
+        """`reading` is a program, or what is known about it from before.
+
+        Raises:
+            TooLittleTime: If this takes longer than so many `seconds`.
+        """
+        start = time.perf_counter()
+
+        def clock() -> None:
+            if (spent := time.perf_counter() - start) > seconds:
+                raise TooLittleTime("the exact sum", 4 * spent, "`auto`")
+
         self.reading = reading if isinstance(reading, Reading) else Reading(reading, noise)
+        options: dict[str, Any] = {"least": least, "clock": clock}
+        self.judges: Judges | None = None  # the decoders
         try:
-            self.right = self._ideal(self.reading, least)
-            real = Walk(self.reading, least=least)
+            self.right = self._ideal(self.reading, options)
+            real = Walk(self.reading, **options)
             decodes = any(
                 step.kind in FOR_DECODERS
                 for node in real.visited
@@ -591,16 +616,17 @@ class PathSum:
         if decodes:
             noise = self.reading.noise
             clean = inside(self.reading, Judges(noise, decoder, clean=True))
-            self.right = self._ideal(clean, least)
+            self.right = self._ideal(clean, options)
             self.right = self.right and dict.fromkeys(self.right, 0)  # the others are wrong
-            self.reading = inside(self.reading, Judges(noise, decoder))
-            real = Walk(self.reading, least=least)
+            self.judges = Judges(noise, decoder)
+            self.reading = inside(self.reading, self.judges)
+            real = Walk(self.reading, **options)
         self.failed, self.discarded, self.limit = real.failed, real.discarded, real.limit
         self.counts, self.lost, self.nodes = dict(real.counts), real.lost, len(real.visited)
         self.wrong = sum(p for values, p in real.values if check(values, self.right))
         kept = sum(p for _, p in real.values) + self.failed
         self.ler = (self.failed + self.wrong) / kept if kept else float("nan")
 
-    def _ideal(self, reading: Reading, least: float) -> dict[int, int] | None:
+    def _ideal(self, reading: Reading, options: dict[str, Any]) -> dict[int, int] | None:
         """The values of the observables without faults."""
-        return right_values(values for values, _ in Walk(reading, ideal=True, least=least).values)
+        return right_values(values for values, _ in Walk(reading, ideal=True, **options).values)

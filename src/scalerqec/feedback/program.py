@@ -160,6 +160,12 @@ class Text(NamedTuple):
     observables: tuple[tuple[int, tuple[int, ...]], ...]
     controls: tuple[int, ...]  # results that it uses itself, as in CX rec[-1] 0
     used: Used  # after it
+    replaced: bool = False  # whether it had noise, and a noise model has taken its place
+
+    @property
+    def noisy(self) -> bool:
+        """Whether there is any noise."""
+        return self.circuit != self.circuit.without_noise()
 
 
 def read(circuit: CircuitLike, noise: Any, used: Used) -> Text:
@@ -196,9 +202,12 @@ def read(circuit: CircuitLike, noise: Any, used: Used) -> Text:
             plain.append(op)
             controls.update(results - k for k in back)
             results += op.num_measurements
-    if noise is not None:
-        plain, used = _with_noise(plain, noise, used)
-    return Text(plain, results, tuple(detectors), tuple(observables), tuple(sorted(controls)), used)
+    lists = tuple(detectors), tuple(observables), tuple(sorted(controls))
+    text = Text(plain, results, *lists, used)
+    if noise is None:
+        return text
+    circuit, used = _with_noise(plain, noise, used)
+    return text._replace(circuit=circuit, used=used, replaced=text.noisy)
 
 
 def _operations(circuit: stim.Circuit) -> int:

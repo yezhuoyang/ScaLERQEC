@@ -17,28 +17,41 @@ from .programs import program
 from .test_exact import flat
 
 
-def misfit(f, shots=100_000, seed=1, ideal=False):
-    """The probability that right shots fit no better than these to the exact law."""
+def exact_law(f, ideal=False):
+    """The probabilities of all ends."""
     walk = Walk(Reading(f), ideal=ideal)
     law = Counter({"fail": walk.failed, "discard": walk.discarded})
     for v, p in walk.values:
         law[tuple(sorted(v.items()))] += p
-    sampler = Sampler(Reading(f), ideal=ideal)
-    found, limit = Counter(), 0
-    runs = list(sampler.batches(seed, 0, shots))
-    for how, _, there, ones, number in (end for run in runs for end in run.outcomes):
+    law.walk = walk
+    return law
+
+
+def fit(outcomes, law):
+    """The probability that right shots fit no better than these to the law."""
+    found, limit, walk = Counter(), 0, law.walk
+    for how, _, there, ones, number in outcomes:
         end = tuple(sorted(values(there, ones).items())) if how == "return" else how.split()[0]
         found[end] += number
         limit += number * ("limit" in how)
+    shots = found.total()
     assert all(law[end] > 1e-15 for end in found)
     assert abs(limit - shots * walk.limit) < 5 * (shots * walk.limit) ** 0.5 + 1e-6
-    for name, mean in walk.counts.items():
-        total = sum(sampler.counts(run.visits).get(name, 0) for run in runs)
-        assert total / shots == pytest.approx(mean, rel=0.05, abs=0.01)
     often = [(found[end], shots * p) for end, p in law.items() if shots * p > 5]
     rest = shots - np.sum(often, axis=0)
     often += [tuple(rest)] if rest[1] > 5 else []
     return chi2.sf(sum((n - m) ** 2 / m for n, m in often), max(len(often) - 1, 1))
+
+
+def misfit(f, shots=100_000, seed=1, ideal=False):
+    """The same for the engine and the exact law."""
+    law = exact_law(f, ideal)
+    sampler = Sampler(Reading(f), ideal=ideal)
+    runs = list(sampler.batches(seed, 0, shots))
+    for name, mean in law.walk.counts.items():
+        total = sum(sampler.counts(run.visits).get(name, 0) for run in runs)
+        assert total / shots == pytest.approx(mean, rel=0.05, abs=0.01)
+    return fit((end for run in runs for end in run.outcomes), law)
 
 
 @pytest.mark.parametrize("first", range(0, 40, 10))
@@ -53,19 +66,19 @@ def test_random_sources(first, tmp_path):
     assert min(misfit(flat(seed, tmp_path)) for seed in range(first, first + 20)) > 1e-5
 
 
-@pytest.mark.parametrize(
-    "noise",
-    [
-        "PAULI_CHANNEL_1(0.3,0.05,0.4) 0 1",
-        "PAULI_CHANNEL_2(0.1,0,0,0,0.3,0,0,0.05,0,0,0,0.2,0,0,0.3) 0 1",
-        "DEPOLARIZE1(0.74) 0 1",
-        "E(0.4) X0\nELSE_CORRELATED_ERROR(0.5) Z0 Y1\nELSE_CORRELATED_ERROR(0.9) X1",
-        "X_ERROR(0.5) 0 1",
-        "Y_ERROR(0.8) 0\nZ_ERROR(1) 1",
-        "HERALDED_PAULI_CHANNEL_1(0.2,0.3,0.1,0.3) 0",
-        "HERALDED_ERASE(0.9) 1",
-    ],
+NOISES = (
+    "PAULI_CHANNEL_1(0.3,0.05,0.4) 0 1",
+    "PAULI_CHANNEL_2(0.1,0,0,0,0.3,0,0,0.05,0,0,0,0.2,0,0,0.3) 0 1",
+    "DEPOLARIZE1(0.74) 0 1",
+    "E(0.4) X0\nELSE_CORRELATED_ERROR(0.5) Z0 Y1\nELSE_CORRELATED_ERROR(0.9) X1",
+    "X_ERROR(0.5) 0 1",
+    "Y_ERROR(0.8) 0\nZ_ERROR(1) 1",
+    "HERALDED_PAULI_CHANNEL_1(0.2,0.3,0.1,0.3) 0",
+    "HERALDED_ERASE(0.9) 1",
 )
+
+
+@pytest.mark.parametrize("noise", NOISES)
 def test_strong_noise(noise):
     """Things of which at most one happens, and noise that is always there."""
 

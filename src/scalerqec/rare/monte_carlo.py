@@ -253,7 +253,7 @@ class _Louder(Experiment):
     def failures(self, shots: int, seed: int, first: int = 0, threads: int = 1) -> tuple[int, int]:
         if self.plain:
             return super().failures(shots, seed, first, threads)
-        return failures_at(self.whole, self.scale, shots, seed, first)
+        return self.whole.failures_at(self.scale, shots, seed, first)
 
     def _render(self, *shots: np.ndarray) -> np.ndarray:
         return self.whole._render(*shots)
@@ -285,19 +285,3 @@ def louder(experiment: Experiment, scale: float) -> Experiment:
     if scale not in known:
         known[scale] = _Louder(experiment, scale)
     return known[scale]
-
-
-def failures_at(experiment: Experiment, scale: float, shots: int, *seed: int) -> tuple[int, int]:
-    """(failures, kept shots) among so many shots at `scale` times the noise.
-
-    Without the preparations of `louder`: for a few shots.
-    """
-    e, rng = experiment, np.random.default_rng([*seed, 0x10D])
-    counts = rng.poisson(scale * e.total_rate, shots)
-    rows = e._render(
-        e.draw(rng, int(counts.sum())),
-        counts.astype(np.uint32),
-        rng.integers(0, 2**64, shots, np.uint64) if e.seeded else None,
-    )
-    failed, kept = e._verdicts(rows, may_guess=True)
-    return int(failed.sum()), int(kept.sum())
