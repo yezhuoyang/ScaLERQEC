@@ -19,6 +19,7 @@ from scalerqec.language.lean import Answer
 from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
 from tests.test_decoders.small import tried
+from tests.test_decoders.test_language import PARTS, Writer, program
 
 GREEDY = """decoder Greedy (g : Graph, s : Syndrome) ⊨ total, explains, steps ≤ 100·(g.edges + 9)² ≔ {
   ghost bits x[g.edges] ;                       -- the correction
@@ -473,6 +474,20 @@ def test_lean_says_what_the_text_means(library, tmp_path, text):
         wrong = part + start[at:] if "number" in old else start[:at] + part
         with pytest.raises(NotAccepted):
             compiled(library, tmp_path, "Wrong", wrong)
+
+
+def test_lean_gives_random_texts_the_same_meaning(library, tmp_path):
+    """The meaning in Lean, `Meant.lean`, is what the translator in Python makes of the text."""
+    head, texts = "", []
+    for seed in range(12):
+        steps, _ = Writer(seed).block(3, "")
+        lean = decoder(program(f"{' ; '.join(steps)} ; return a ⊕ b ⊕ t[2]", PARTS)).lean
+        start = lean.index("/-- The text of")
+        said = lean[start : lean.index("/-- The program Test in DecoderIR")]
+        assert "theorem text_named" in said
+        head = lean[:start]
+        texts.append(f"namespace N{seed}\n{said}\nend N{seed}\n")
+    compiled(library, tmp_path, "Random", head + "".join(texts))
 
 
 def test_lean_refuses_another_plan(library, tmp_path):

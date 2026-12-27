@@ -20,7 +20,6 @@ import stim
 from scalerqec import (
     Decoder,
     LinearNoiseModel,
-    decoder_python,
     decoders,
     logical_error_rate,
     specified,
@@ -223,13 +222,13 @@ def test_proved_is_only_said_if_lean_has_accepted_it(monkeypatch):
 
 
 def test_people_without_lean_have_a_record():
-    """The records belong to these texts and to these files of the library. The examples of the page have one, too."""
+    """The records belong to these texts and to these files of the library. The example of the page has one, too."""
     here = Installation(specified.FOLDER / "lean", specified.RULES)
     script = Path(__file__).parents[2] / "verified/decoders/records.py"
     spec = importlib.util.spec_from_file_location("records", script)
     spec.loader.exec_module(records := importlib.util.module_from_spec(spec))
     examples = records.documented()
-    assert [x.name for x in examples] == ["greedy", "Greedy"]
+    assert [x.name for x in examples] == ["Greedy"]
     everything = [*decoders.ours(), *examples]
     needed = {fingerprint(ours.lean): here.rules(ours.lean) for ours in everything}
     record = json.loads(specified.RULES.records.read_text(encoding="utf-8"))
@@ -244,20 +243,14 @@ def test_people_without_lean_have_a_record():
 UNKNOWN = "decoder Zero (g : Graph, s : Syndrome) ⊨ total ≔ { return (s[0] & 0)·g.weight[0] }"
 
 
-@decoder_python.decoder("total")
-def unknown(g, s):
-    return (s[0] & 0) * g.weight[0]
-
-
 def windows(ours):
     return partial(Windows, width=2, decoder=ours)
 
 
-@pytest.mark.parametrize("ours", [decoder(UNKNOWN), unknown], ids=lambda d: d.name)
-def test_a_decoder_that_nobody_has_checked_is_refused(ours, monkeypatch):
+def test_a_decoder_that_nobody_has_checked_is_refused(monkeypatch):
     """By everything that runs it. The message says what is not proved, and what one can do."""
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
-    circuit = surface(3, 3, 0.01)
+    circuit, ours = surface(3, 3, 0.01), decoder(UNKNOWN)
     model = circuit.detector_error_model(decompose_errors=True)
     kinds = [0] * circuit.num_detectors
     for use in (

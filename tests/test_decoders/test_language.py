@@ -60,8 +60,31 @@ decoder Test (g : Graph, s : Syndrome) ⊨ total ≔ {{
 }}"""  # an array that nobody reads would be an error
 
 
+PARTS = """
+def least(x, y, t) ≔ { t[2] ← t[2] + 1 ; z ← x ; if y < x { z ← y } ; return z }
+def stir(x, t, u) ≔ {
+  if x > 9 { least(x, 5, t) ; u[x & 31] ← u[x & 31] ⊕ 1 } ;
+  t[x & 7] ← t[x & 7] ⊕ 3 ;
+  return 0
+}"""
+
+
+def least(x: int, y: int, t: list[int]) -> int:
+    """The first one of `PARTS` in Python."""
+    t[2] = (t[2] + 1) % 2**32
+    return min(x, y)
+
+
+def stir(x: int, t: list[int], u: list[int]) -> None:
+    """The second one."""
+    if x > 9:
+        least(x, 5, t)
+        u[x & 31] ^= 1
+    t[x & 7] ^= 3
+
+
 class Writer:
-    """Random programs in the language, and the same ones in Python."""
+    """Random programs in the language, with calls of `PARTS`, and the same ones in Python."""
 
     signed = "(({0} ^ 1 << 31) - (1 << 31))"
     operations: ClassVar[dict[str, str]] = {
@@ -122,10 +145,32 @@ class Writer:
         self.names = known  # a name belongs to its block
         return texts, lines
 
+    def call(self, x: str, y: str, indent: str) -> tuple[str, list[str]]:
+        """A call. If its result goes into an array, the place is read before it."""
+        (i, j), (z, w), name = self.value(1), self.value(1), self.random.choice(self.names)
+        text, line = f"least({x}, {z}, t)", f"least({y}, {w}, t)"
+        return self.random.choice(
+            [
+                (text, [indent + line]),
+                (f"stir({x}, t, u)", [f"{indent}stir({y}, t, u)"]),
+                (f"{name} ← {text}", [f"{indent}{name} = {line}"]),
+                (
+                    f"t[({i}) & 7] ← {text}",
+                    [
+                        f"{indent}place = ({j}) & 7",
+                        f"{indent}value = {line}",
+                        f"{indent}t[place] = value",
+                    ],
+                ),
+            ]
+        )
+
     def statement(self, depth: int, indent: str) -> tuple[str, list[str]]:
         r = self.random
         kind = r.random()
         x, y = self.value()
+        if r.random() < 0.15:
+            return self.call(x, y, indent)
         if kind < 0.35 or depth == 0:
             name = r.choice(self.names)
             return f"{name} ← {x}", [f"{indent}{name} = {y}"]
@@ -181,10 +226,10 @@ def test_random_programs_do_what_python_does(seed):
     writer = Writer(seed)
     texts, lines = writer.block(3, "")
     total = "a ⊕ b ⊕ u[7]" + "".join(f" ⊕ t[{i}]" for i in range(8))
-    text = program(" ; ".join(texts) + f" ; return {total}")
+    text = program(" ; ".join(texts) + f" ; return {total}", PARTS)
     for _ in range(3):
         a, b = (writer.random.choice([0, 1, writer.random.getrandbits(32)]) for _ in range(2))
-        state = {"a": a, "b": b, "t": [0] * 8, "u": [0] * 40}
+        state = {"a": a, "b": b, "t": [0] * 8, "u": [0] * 40, "least": least, "stir": stir}
         exec("\n".join(lines), state)
         expected = state["a"] ^ state["b"] ^ state["u"][7]
         for word in state["t"]:

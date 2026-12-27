@@ -338,8 +338,8 @@ class Decoder:
       * an object with decode_batch(bool[shots, detectors]) -> 0 or 1 [shots, observables]. With a
         single observable the result may also have the shape [shots]. If it has a method
         gap(bool[shots, detectors]) -> float[shots], too, this tells for `gap` how sure it is;
-      * a decoder with a specification: from `scalerqec.decoders`, or a function of your own with
-        `scalerqec.decoder_python`. One that Lean has not checked is refused: with
+      * a decoder with a specification: from `scalerqec.decoders`, or a text of your own for
+        `scalerqec.decoder_language`. One that Lean has not checked is refused: with
         ``x.compile(unproved=True)`` it is used, and every result says so. The promises about each
         answer that nobody has proved are checked while it runs, see `review`.
 
