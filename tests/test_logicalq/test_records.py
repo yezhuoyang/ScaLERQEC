@@ -38,6 +38,12 @@ def records():
     return module
 
 
+def test_the_file_is_as_the_script_writes_it():
+    """Valid JSON, and not touched by a formatter for Python, which adds commas at the ends of lists."""
+    text = RULES.records.read_text(encoding="utf-8")
+    assert text == json.dumps(json.loads(text), indent=1) + "\n"
+
+
 def test_the_records_belong_to_these_rules(monkeypatch, records):
     lean, needed = Installation(ROOT / "verified/prob", RULES), {}
 
