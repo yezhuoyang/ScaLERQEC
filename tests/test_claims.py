@@ -257,6 +257,12 @@ def test_before_and_after(test):
     assert "CONFIRMED" in test._repr_html_() and '<span class="' in test._repr_html_()
 
 
+def test_a_test_has_one_noise(test):
+    with pytest.raises(TypeError, match="a test has one noise"):
+        test.measure(scales=(0.1,))
+    assert test.answer is None and test.runs == 0
+
+
 def test_measured_again(test, memory):
     truth = test.measure(seconds=5).ler
     test.claim(f"P[fail] <= {1.25 * truth} by measure")

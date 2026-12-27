@@ -422,6 +422,8 @@ class Test(Shown):
             seed: Starts the random numbers.
             workers, options: See `scalerqec.logical_error_rate`.
         """
+        if "scales" in options:
+            raise TypeError("a test has one noise: make another test, or use test.answer.at(scale)")
         e = self.experiment(workers)
         assert self._built
         try:
