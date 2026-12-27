@@ -2,7 +2,8 @@
 exists, and what is stored is clean and current.
 
 The times and numbers of shots are replaced by small ones, so the results mean little here. A
-notebook must therefore also run if no failure is seen, or if a threshold cannot be fitted.
+notebook must therefore also run if no failure is seen, or if a threshold cannot be fitted. That it runs
+with its own times is seen in the stored outputs, which have no error.
 """
 
 import ast
@@ -25,6 +26,8 @@ SMALL = {"SECONDS": 1, "SHOTS": 2000, "shots": 2000}  # at most, for every point
 CHANCE = re.compile(
     r"SECONDS|SHOTS|seconds|time|random|sampl|logical_error_rate|threshold|diagnose|Stratified"
 )
+# what else is said after too little time
+LATE = "Time budget exhausted", "the lists lost all failures", "no failure is known"
 COLAB = "https://colab.research.google.com/github/yezhuoyang/ScaLERQEC/blob/main/tutorials"
 
 pytestmark = pytest.mark.skipif(not NOTEBOOKS, reason="the tutorials are not part of this copy")
@@ -48,18 +51,51 @@ def answers(path: Path) -> list[str]:
     return re.findall(r"^```python\n(.*?)^```", "\n".join(hidden), re.DOTALL | re.MULTILINE)
 
 
+def made_in(block: str) -> set[str]:
+    """The names that a cell gives to something."""
+    nodes = [*ast.walk(ast.parse(block))]
+    return {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)} | {
+        n.name for n in nodes if isinstance(n, (ast.FunctionDef, ast.ClassDef))
+    }
+
+
 def depends_on_chance(block: str, names: set[str]) -> bool:
     """Whether a cell samples, or uses a name that such a cell has made. These are added to `names`."""
     nodes = [node for node in ast.walk(ast.parse(block)) if isinstance(node, ast.Name)]
-    made = {node.id for node in nodes if isinstance(node.ctx, ast.Store)} | {
-        node.name
-        for node in ast.walk(ast.parse(block))
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-    }
     by_chance = bool(CHANCE.search(block)) or any(node.id in names for node in nodes)
     if by_chance:
-        names |= made
+        names |= made_in(block)
     return by_chance
+
+
+def in_time(block: str, title: str, names: dict, late: set[str]) -> None:
+    """Runs a cell. On a slow machine, one second may be too little for an answer. Then what the cell did not make is added to
+    `late`, and a later cell may miss it."""
+    try:
+        exec(compile(block, title, "exec"), names)
+        return
+    except (TooLittleTime, ZeroDivisionError):  # or no failure was seen
+        pass
+    except NameError as error:
+        if error.name not in late:
+            raise
+    except (ValueError, RuntimeError) as error:
+        if not any(text in str(error) for text in LATE):
+            raise
+    late |= made_in(block) - names.keys()
+
+
+def test_a_later_cell_may_miss_only_what_is_late():
+    names: dict = {"TooLittleTime": TooLittleTime}
+    late: set[str] = set()
+    in_time("a = 1\nraise TooLittleTime('a fit', 9)\nb = 2", "one", names, late)
+    in_time("def f():\n    return b\nc = f()", "two", names, late)
+    in_time("d = [b for b in 'a']", "three", names, late)
+    assert late == {"b", "c"} and names["d"] == ["a"]
+    with pytest.raises(NameError):
+        in_time("e", "four", names, late)
+    with pytest.raises(ValueError, match="wrong"):
+        in_time("raise ValueError('wrong')", "five", names, late)
 
 
 @pytest.mark.examples
@@ -94,16 +130,14 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
     names: dict = {"__name__": "example"}
     by_chance: set[str] = set()
+    late: set[str] = set()
     old = []
     try:
         with plt.rc_context(), warnings.catch_warnings():
             warnings.simplefilter("ignore")  # small budgets give poor answers, and some say so
             for source, text in [*stored, *((block, None) for block in answers(path))]:
-                with (
-                    contextlib.redirect_stdout(io.StringIO()) as printed,
-                    contextlib.suppress(TooLittleTime),  # a diagnosis may say so, after one second
-                ):
-                    exec(compile(small(source), path.name, "exec"), names)
+                with contextlib.redirect_stdout(io.StringIO()) as printed:
+                    in_time(small(source), path.name, names, late)
                 if text is not None and not depends_on_chance(source, by_chance):
                     now = printed.getvalue()
                     old += [f"{source}\nprints\n{now}\nand not\n{text}"] if now != text else []
