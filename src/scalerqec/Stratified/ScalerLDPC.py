@@ -16,7 +16,7 @@ class ScalerLDPC(Scaler):
 
     The decoder is :class:`scalerqec.bp_osd.BpOsd`, which :class:`Scaler` takes, too, if PyMatching
     does not suit the circuit. With one of the four options below it is the one of the package
-    stimbposd (``pip install stimbposd``), to compare settings or to repeat older results. This one
+    stimbposd (``pip install "scalerqec[ldpc]"``), to compare settings or to repeat older results. This one
     needs about 100 times as long for a shot.
 
     Args:

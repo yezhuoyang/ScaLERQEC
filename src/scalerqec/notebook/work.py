@@ -170,6 +170,7 @@ class Work:
         if self.stopped:  # in the meantime
             _kill(self.process)
         self.doing = "thinking"
+        self.book.show(self.status())  # at once: some agents say nothing until they have ended
         for what in (self._listen, self._watch):
             threading.Thread(
                 target=what,

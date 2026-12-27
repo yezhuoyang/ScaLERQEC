@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scalerqec"
-version = "1.4.0"
+version = "1.4.1"
 description = "Scalable, faster, and reliable testing of quantum error correction circuits"
 authors = [
     {name = "John Ye", email = "yezhuoyang@cs.ucla.edu"}
@@ -43,7 +43,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-ldpc = ["stimbposd"]  # only for comparisons: BP+OSD is part of the engine
+# only for comparisons: BP+OSD is part of the engine. stimbposd 0.2 cannot be imported with ldpc 3
+ldpc = ["stimbposd", "ldpc<3"]
 qiskit = ["qiskit", "qiskit-aer"]
 mcp = ["mcp>=2,<3; python_version >= '3.11'"]  # the server for AI agents: scalerqec serve
 notebook = ["ipykernel", "mcp>=2,<3; python_version >= '3.11'"]  # your own AI agent in your notebook: %%ask
@@ -58,6 +59,7 @@ dev = [
     "build",
     "twine",
     "stimbposd",
+    "ldpc<3",  # stimbposd and the scripts in reproductions/ need version 2
     "lark",  # the tests compare the parsers of scalerqec.language with their grammars
     "nbclient",  # runs notebooks for the tests of scalerqec.notebook
 ]
