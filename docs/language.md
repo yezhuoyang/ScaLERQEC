@@ -102,26 +102,44 @@ Teleport   ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
 
 **What is printed is what Lean checks.** The lines `{ … }` are not a summary of a proof that is somewhere else. Lean gets exactly these lines, and checks each step. `teleport.proof.lean` is the text that Lean reads.
 
-A wrong program has no proof, and the message names the step that cannot be right:
+A wrong program has no proof, and the message names the step that cannot be right. `RemoteCX` is a CX between two qubits that are far from each other. They share a Bell pair: `e` is near `a`, and `f` is near `b`.
 
 ```python
 from scalerqec.logicalq import Unproved
 
-forgot = program("""
-    def Forgot (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔
-      b ← |0⟩ ; x ← M(X(a)·X(b)) ; z ← M(Z(a)) ; Z(b)^x ; return b
-""")
+text = """
+    def RemoteCX (a b : 𝒬) : (a b : 𝒬)
+             ⊨ X(a) ↦ X(a)·X(b), Z(a) ↦ Z(a), X(b) ↦ X(b), Z(b) ↦ Z(a)·Z(b) ≔
+      e ← |0⟩ ; f ← |0⟩ ; H(e) ; CX(e, f) ;    -- the Bell pair
+      m ← M(Z(a)·Z(e)) ; X(f)^m ;
+      CX(f, b) ;
+      n ← M(X(f)) ; Z(a)^n ;
+      return a, b
+"""
 try:
-    forgot.compile()
+    program(text).compile()
 except Unproved as error:
     print(error)
 ```
 
 ```text
-Forgot, in the line 'x ← M(X(a)·X(b))': measuring X(a)·X(b) destroys Z(b)
+RemoteCX, in the line 'm ← M(Z(a)·Z(e))': measuring Z(a)·Z(e) destroys X(a)·X(f)
 ```
 
-`forgot.compile(unproved=True)` gives the circuit in spite of this. Then it has a mark, `SPECIFICATION NOT PROVED`, which is printed above it.
+It is the proof of the first flow that breaks. At the end X(a)·X(b) is wanted, so after the measurement of Z(a)·Z(e) it has to be X(a)·X(f), and this measurement makes X(a)·X(f) random. What is left of X(a) is X(a)·X(e)·X(f): `e` is still entangled with `a`. It has to be measured, too, and `a` corrected:
+
+```python
+remote = program(text.replace("return", "k ← M(X(e)) ; Z(a)^k ; return"))
+print(remote.proof.status)
+```
+
+```text
+○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
+```
+
+This is a real mistake, not one that was made for this page. It was in the first version of a program that was written to try LogicalQ. A table of zeros and ones does not show it, because the other three flows are right. On |0⟩ and |1⟩ the wrong program is a perfect CX.
+
+`compile(unproved=True)` gives the circuit of a program without a proof. Then it has a mark, `SPECIFICATION NOT PROVED`, which is printed above it.
 
 ## Codes
 
