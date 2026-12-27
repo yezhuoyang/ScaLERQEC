@@ -25,9 +25,9 @@ from ldpc import BpLsdDecoder, BpOsdDecoder
 from noises import noise_of
 from scipy.sparse import csc_matrix
 
-from scalerqec import CustomNoiseModel, codes
+from scalerqec import codes
 from scalerqec.logicalq import Trial
-from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
+from scalerqec.logicalq.rounds import SurfaceRoundH, bicycle_round, memory_program
 
 PAPER = "2406.18655"
 memory_of = lru_cache(maxsize=8)(memory_program(SurfaceRoundH, tick=False))
@@ -40,26 +40,19 @@ BICYCLES = {
 }
 
 
-def bicycle_memory(code, rounds, p):
-    """The circuit of Gong et al. (arXiv:2403.18901): that of Bravyi et al., but a data qubit is
-    idle only once in a round.
-    """
-    once = f"DEPOLARIZE1({p})"
-    noise = CustomNoiseModel(
-        after={"two-qubit gate": f"DEPOLARIZE2({p})", "reset": f"FLIP({p})"},
-        before={"measurement": f"FLIP({p})"},
-        idle={"two-qubit gate": once, "any": ""},  # none in the step in which no gates happen
-    )
-    circuit = (
-        codes.bicycle_code(BICYCLES[code])
-        .memory(rounds, "Z", detectors="Z", ideal="end")
-        .flattened()
-    )
-    noisy = noise.apply(circuit)
-    # The authors write the second half of the idle noise into the beginning of the next round, so
-    # the last round has none.
-    noisy.pop(max(i for i, operation in enumerate(noisy) if operation.name == "DEPOLARIZE1"))
-    return noisy
+@lru_cache(maxsize=8)
+def bicycle_program(code):
+    return memory_program(bicycle_round(BICYCLES[code]), detectors="Z")
+
+
+def bicycle_memory(code, rounds) -> Trial:
+    """The seven steps of gates are those of Bravyi et al. Only the Z checks are detectors."""
+    return bicycle_program(code)(rounds).trial(unproved=True)
+
+
+def idle_once(code, p):
+    """The noise of the program of Gong et al. (arXiv:2403.18901)."""
+    return noise_of("2403.18901", "circuit")(p=p, data=range(code))
 
 
 def surface_memory(d) -> Trial:
@@ -183,12 +176,14 @@ study = Study(
         Item(
             "Bicycle codes, BP+LSD, main figure",
             build=bicycle_memory,
+            noise=idle_once,
             decoder=lsd(30, 1.0),
             quick={"code": 72, "rounds": 6, "p": 0.004},
         ),
         Item(
             "Bicycle codes, BP+LSD, 30 iterations",
             build=bicycle_memory,
+            noise=idle_once,
             decoder=lsd(30, 1.0),
             quick={"code": 72, "rounds": 6, "order": 0, "p": 0.004},
         ),

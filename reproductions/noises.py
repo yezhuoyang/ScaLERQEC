@@ -138,12 +138,14 @@ TEXTS = {
           idle during gate₂   ↦ depolarize(3/4·(1 − exp(−40·p/300))) ;
           idle                ↦ depolarize(3/4·(1 − exp(−20·p/300)))""",
     "IdleOnce": """
-        noise IdleOnce (p : ℝ) ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
-          gate₂   ↦ depolarize₂(p) after ;
-          reset   ↦ flip(p) after ;
-          measure ↦ flip(p) before ;
-          idle during gate₂ ↦ depolarize(p) ;
-          idle    ↦ nothing""",
+        noise IdleOnce (p : ℝ) (data : Set 𝒬)
+          ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
+          gate₂      ↦ depolarize₂(p) after ;
+          reset      ↦ flip(p) after ;
+          measure(q) if q ∉ data ↦ flip(p) before ;
+          measure    ↦ nothing ;
+          idle(q) during gate₂ if q ∈ data ↦ depolarize(p) ;
+          idle       ↦ nothing""",
     "FoldedRounds": """
         noise FoldedRounds (p : ℝ) (data : Set 𝒬)
           ⊨ p ≤ 3/4, independent, local, each ≤ p, Pauli, ideal if p = 0 ≔
@@ -547,7 +549,9 @@ PAPERS: dict[str, dict[str, Source]] = {
             "Each operation in the (repeated) syndrome measurement circuit, including CNOT gates, qubit "
             "initializations, measurements, and idle qubits, is subject to noise.",
             open="In the program of the authors a data qubit is idle only once in a round, not while the "
-            "ancillas are measured. This is so here, too.",
+            "ancillas are measured, and the data qubits are measured without errors at the end. This is so "
+            "here, too. The program leaves out the idle noise of the last step of gates in the last round. Here "
+            "it is in every round.",
         ),
         "data qubits": Source("BitFlips", "Appendix A", "data qubit X-noise p_d", "q = 0"),
     },

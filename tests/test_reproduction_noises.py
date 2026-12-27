@@ -412,7 +412,8 @@ def test_a_data_qubit_is_idle_once_in_a_round(monkeypatch, paper, name):
         return {max(i for i, names in enumerate(steps) if "CX" in names)}
 
     bare = resting(built(monkeypatch, paper, build, OneLayer), last)
-    agree(text_writes(paper, name, {}, bare), build(script(paper)), "circuit")
+    known = dict(p=P, data=range(72))
+    agree(text_writes(paper, name, known, bare), build(script(paper)), "circuit")
 
 
 def test_time_steps_written_by_hand_2203_04948():
@@ -465,7 +466,7 @@ def test_the_noise_of_the_fold_2412_01391():
 
 
 def test_turned_bases_2604_21472():
-    s = script("2604.21472")
+    s = importlib.import_module(".old_reproductions.s2604_21472", __package__)
     clean, data = [], []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(

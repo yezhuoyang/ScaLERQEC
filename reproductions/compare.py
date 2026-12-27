@@ -76,6 +76,8 @@ class Item:
             threshold.
         of: With `measure`: the function that builds the experiment without noise, such as the memory
             of which the threshold is measured.
+        counted: With `measure`: the function that builds the noisy circuit that is counted, or
+            several. If there are many, one of them is enough. See `circuits.py`.
         tolerance: The difference that is expected, relative to the value. It needs a reason.
         why: The reason for the tolerance, or for a difference that remains.
         options: More arguments for `logical_error_rate`.
@@ -90,6 +92,7 @@ class Item:
     convert: Callable[..., float] | None = None
     measure: Callable[..., Ours] | None = None
     of: Callable[..., Any] | None = None
+    counted: Callable[..., Any] | None = None
     tolerance: float = 0.0
     why: str = ""
     options: dict[str, Any] = field(default_factory=dict)
@@ -98,8 +101,8 @@ class Item:
     def __post_init__(self) -> None:
         if (self.build is None) == (self.measure is None):
             raise ValueError(f"{self.name}: give either build or measure")
-        if self.of is not None and self.measure is None:
-            raise ValueError(f"{self.name}: only with measure there is something that it is of")
+        if self.measure is None and (self.of is not None or self.counted is not None):
+            raise ValueError(f"{self.name}: `of` and `counted` are only for `measure`")
         if self.noise is not None and self.build is None:
             raise ValueError(f"{self.name}: only with build there is a noise model")
         if not 0 <= self.tolerance <= 0.25 or (self.tolerance and not self.why):

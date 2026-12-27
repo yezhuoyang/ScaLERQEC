@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pymatching
 import pytest
+import stim
 
 from scalerqec import codes
 from scalerqec.logicalq import Noise, Trial
@@ -239,6 +240,19 @@ CASES = [
         ("2307.10147", 0, dict(basis=basis, h=h, w=w, p=0.001), "default", lambda c: int)
         for basis, h, w in (("X", 3, 5), ("Z", 5, 3), ("Z", 7, 7))
     ),
+    *(
+        ("2604.21472", 0, dict(basis=basis, d=d, p=0.002), "memory", lambda c: int)
+        for basis in "XZ"
+        for d in (3, 5)
+    ),
+    *(
+        ("2503.10988", 0, dict(code=code, rounds=3, p=0.002), "bicycle_memory", lambda c: int)
+        for code in ("[[72,12,6]]", "[[90,8,10]]", "[[108,8,10]]", "[[144,12,12]]")
+    ),
+    *(
+        ("2403.18901", 2, dict(code=code, p=0.02), "data_noise", lambda c: int)
+        for code in (72, 90, 288)
+    ),
     ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
     ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),
     ("2406.18655", 2, dict(d=5, p=0.005), "surface_memory", of_stim("Z")),
@@ -262,6 +276,23 @@ def test_the_texts_give_the_old_circuit(paper, number, labels, old, name):
     same_errors(table(old), table(new, name(old)), max(old.num_observables, new.num_observables))
 
 
+@pytest.mark.parametrize("paper, number", [("2403.18901", 0), ("2406.18655", 0)])
+@pytest.mark.parametrize("code, rounds", [(72, 2), (90, 3), (108, 2), (144, 2)])
+def test_the_idle_noise_of_the_last_round(paper, number, code, rounds):
+    """The old circuit is that of the authors. In the last step of gates of the last round the second half of the data
+    qubits is idle, and has no noise there. With it, the errors are the same.
+    """
+    p = 0.004
+    made, noise = (call(of, code=code, rounds=rounds, p=p) for of in functions(paper, number))
+    old = script("2406.18655", old=True).bicycle_memory(code, rounds, p)
+    new, bits = made.circuit(noise), old.num_observables
+    with pytest.raises(AssertionError):
+        same_errors(table(old), table(new), bits)
+    last = max(i for i, op in enumerate(old) if op.name == "DEPOLARIZE2")
+    old.insert(last + 1, stim.CircuitInstruction("DEPOLARIZE1", range(code // 2, code), [p]))
+    same_errors(table(old), table(new), bits)
+
+
 def functions(paper, number):
     if isinstance(number, tuple):
         return [getattr(script(paper), name) for name in number]
@@ -281,6 +312,7 @@ def test_how_every_paper_is_written():
     assert {*found.values()} == {*WRITTEN}
     compared = {functions(paper, number)[0] for paper, number, *_ in CASES}
     compared.add(functions("2403.03272", 1)[0])
+    compared.add(functions("2406.18655", 0)[0])  # see the test of the idle noise
     assert {of for (_, _, of), how in found.items() if how == "program"} == compared
 
 
