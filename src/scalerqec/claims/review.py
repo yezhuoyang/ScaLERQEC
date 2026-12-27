@@ -279,7 +279,7 @@ class _Specified(_About):
         of, m = self.trial.program, self.of.model
         size = f"{many(m.num_detectors, 'detector')} and {many(m.num_observables, 'observable')}"
         return [
-            f"{self.trial.between}: {size}",
+            f"{self.trial.between}: {size}{self.trial.given}",
             f"{of.title} ⊨ {_promises(of.definition.named().specification)}",
             _status(self.trial.proof if self.repeated else of.proof)
             + f", about {self.trial.covers if self.repeated or self.trial.repeat == 1 else 'one run, ends perfect'}",

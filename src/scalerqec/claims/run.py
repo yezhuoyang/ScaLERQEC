@@ -20,10 +20,11 @@ from ..auto import NAMES, Answer, logical_error_rate
 from ..curves import own_seed
 from ..feedback.experiment import GROUPS, ProgramExperiment
 from ..feedback.program import Dynamic
-from ..inputs import experiment
+from ..inputs import _trial, experiment
 from ..language.expressions import Name, Range
 from ..language.shown import Shown, Text, listed
 from ..logicalq import Trial
+from ..logicalq._built import used
 from ..pages import version
 from ..rare.estimate import Share
 from ..rare.experiment import Experiment
@@ -311,6 +312,7 @@ class Test(Shown):
         """Finds ℙ[fail], and for a program with decisions the other numbers. In a family, only those that are claimed."""
         e = self.experiment(workers)
         program = e if isinstance(e, ProgramExperiment) else None
+        same = {str(claim.of): self._same(claim) for claim in self.claims if claim.of.compared}
         asked = {str(claim.of) for claim in self.claims}
         self.answer, found = None, {}
         try:
@@ -338,6 +340,39 @@ class Test(Shown):
         self.df |= {name: GROUPS - 1.0 for name in found if name[0] == "𝔼"}
         other = f"{program.used:,} ordinary shots" if program and not exact else _how(self.answer)
         self.how = dict.fromkeys(found, other) | self.how
+        for name, why in same.items():
+            self._named(name, why)
+
+    def _named(self, name: str, why: str) -> None:
+        """Gives ℙ[fail] one more name."""
+        self.found[name], self.df[name], self.how[name] = self.found[FAIL], self.df[FAIL], why
+
+    def _same(self, claim: Claim) -> str:
+        """Why ℙ[L ≠ x] is ℙ[fail] here: no other line of the specification can fail.
+
+        Raises:
+            ValueError: If this is not so.
+        """
+        assert claim.of.compared
+        built, (result, given) = self._whole._built, claim.of.compared
+        ready = built.asked["source"] if built and built.case == self.numbers else None
+        trial = _trial(ready or value(self.tree.program, self.names), {})
+        line = f"(−1)^{given} ↦ (−1)^{result}"
+        if trial is None or trial.repeat > 1:
+            raise ValueError(
+                f"{claim.of} is for one run of a program with a specification, in which the line {line} stands"
+            )
+        lines, named = trial.program.definition.flows, trial.named
+        fail = [f for f in lines if (used(f.after) & named if named else str(f.before) != "1")]
+        index = str(fail[0].after).removeprefix(f"(−1)^{result}") if len(fail) == 1 else ""
+        line = f"(−1)^{given}{index} ↦ (−1)^{result}{index}"
+        if [f"{f.before} ↦ {f.after}" for f in fail] != [line] or index[:1] not in ("", "["):
+            raise ValueError(
+                f"{claim.of} is known only if (−1)^{given} ↦ (−1)^{result} is the one line of the specification that can "
+                f"fail. Here, {listed(map(str, fail)) or 'none'} can. Write {FAIL}, or test only the lines about {result} "
+                f"with trial(observables=[{result!r}])"
+            )
+        return f"the same as {FAIL}, because {line} is the only line that can fail{trial.given}"
 
     def _crossing(self, claim: Claim, seconds: float | None, **options: Any) -> Share:
         """The value of a parameter at which ℙ[fail] is what the claim says.
@@ -357,6 +392,8 @@ class Test(Shown):
             one = Test._of(self.tree.filled(here, ()), self.names, self.options)
             e = one.experiment(options["workers"])
             try:
+                if claim.of.compared and not shots:
+                    same.append(f". {claim.of} is {one._same(claim)}")
                 # other random numbers at every place, so that the errors of the rates have nothing to do with each other
                 own = {"seed": own_seed(options["seed"], len(shots), float(np.exp(x)))}
                 self.answer = one._rate(seconds=seconds and part * seconds, **options | more | own)
@@ -371,6 +408,7 @@ class Test(Shown):
             ) / 3.92
 
         shots: list[int] = []
+        same: list[str] = []
         quick = {"rel_err": 0.1, "check": False}
         x, slope, part = float(np.log(float(fraction(claim.value)))), 1.0, 0.05
         at, now = x, np.inf
@@ -418,6 +456,7 @@ class Test(Shown):
         self.how[claim.about] = _how(self.answer)
         if error:
             self.how[claim.about] += f" at the last of {len(shots)} places, {sum(shots):,} at all"
+        self.how[claim.about] += "".join(same)
         steep = float(np.clip(slope + 2 * bend * step, slope / 2, 2 * slope))
         if not error:  # it was computed, so more steps are exact, too
             while abs(here) > 1e-9:
@@ -447,7 +486,9 @@ class Test(Shown):
         numbers = 0
         for case in self._whole.cases:
             measured = {name for name, x in case.found.items() if x.high > x.low}
-            numbers += len(measured | {claim.about for claim in case.claims})
+            all_ = measured | {claim.about for claim in case.claims}
+            twice = {str(claim.of) for claim in case.claims if claim.of.compared and not claim.at}
+            numbers += len(all_ - twice | {FAIL} if twice else all_)
         return max(numbers, 1)
 
     @property
@@ -477,10 +518,12 @@ class Test(Shown):
 
     def _judged(self, claim: Claim) -> Outcome:
         """The same for one case."""
+        if claim.of.compared and claim.about not in self.found and FAIL in self.found:
+            self._named(claim.about, self._same(claim))
         found, answer = self.found.get(claim.about), self.answer
         if found is not None:
             return judged(claim, found, self.tail, self.df.get(claim.about, np.inf))
-        if not self.found or str(claim.of) == FAIL:
+        if not self.found or str(claim.of) == FAIL or claim.of.compared:
             why = UNKNOWN
         elif claim.of.sign == "𝔼":
             why = f"the program counts {listed(x[2:-1] for x in self.found if x[0] == '𝔼') or 'nothing'}"

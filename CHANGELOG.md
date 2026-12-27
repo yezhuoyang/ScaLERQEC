@@ -8,6 +8,7 @@
   with a 99.9 % interval that also allows for many claims and many runs. `test.review` is one page about what was tested, how each number is known, and which part of this way is proved. A
   test is also a text, which `test(...)` reads: `test Memory (d : ℕ) (p : ℝ) ⊨ ℙ[fail] ≤ 1/100 for d ∈ {3, 5}, p = 1/1000 by measure ≔ memory(surface_code(d), d) | SI1000(p)`. Claims can be about
   many distances and rates, about pseudothresholds, and about published numbers with their source and their error, which are confirmed, refuted or left open, too.
+  For a program with the specification `(−1)^x ↦ (−1)^L`, a claim can say what it is for: `ℙ[L ≠ x] ≤ 1/100`, the result is not the bit that went in. The review says for which x it was measured.
   [docs/claims.md](docs/claims.md)
 - The published results that ScaLERQEC measures again have pages with plots: `python reproductions/papers.py --show` opens one over all papers, and one for each of them, with the published curves and our points, every
   number with both errors, and what was run for it. They say what the errors in each paper are. Where a paper does not say what its error bars mean, they say what we assumed, and what would change.
