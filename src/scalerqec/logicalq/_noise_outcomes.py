@@ -189,11 +189,20 @@ class Outcomes(Shown):
         return [*_rows(self)]
 
     @cached_property
-    def random(self) -> bool:
-        """Whether some output is random without noise."""
-        return bool(self.rows) and self._random
+    def random(self) -> tuple[str, ...]:
+        """The outputs that are random without noise, such as ``D3``."""
+        assert self.rows is not None  # the engine finds both
+        return tuple(self._output(i) for i in self._random)
 
-    _random = False
+    _random: tuple[int, ...] = ()
+
+    def _output(self, i: int) -> str:
+        """The name of an output of the table."""
+        reports, detectors = self.of.reports, self.of.without.num_detectors
+        if i < reports:
+            return f"R{i}"
+        i -= reports
+        return f"D{i}" if i < detectors else f"L{i - detectors}"
 
     @cached_property
     def proof(self) -> OutcomesProof:
@@ -207,18 +216,10 @@ class Outcomes(Shown):
         The numbers are those of the circuit without noise. ``R2`` is the third report. In `NoisyCircuit.circuit`, it is
         the third detector with the tag ``herald``.
         """
-        reports, detectors = self.of.reports, self.of.without.num_detectors
-
-        def output(i: int) -> str:
-            if i < reports:
-                return f"R{i}"
-            i -= reports
-            return f"D{i}" if i < detectors else f"L{i - detectors}"
 
         def name(mask: int) -> str:
-            return (
-                " ".join(output(i) for i in range(mask.bit_length()) if mask >> i & 1) or "nothing"
-            )
+            on = [self._output(i) for i in range(mask.bit_length()) if mask >> i & 1]
+            return " ".join(on) or "nothing"
 
         wide = max((len(r.place) for r in self.rows), default=0)
         out = []
@@ -308,7 +309,7 @@ def _rows(of: Outcomes) -> Iterator[Fault]:
     reports = of.of.reports  # the first outputs
     report = count()
     x, z, results = masks("x"), masks("z"), masks("rec")
-    of._random = len(claims["coin_start"]) > 1
+    of._random = tuple(sorted({i + reports for i in claims["coin_bits"].tolist()}))
 
     def faults(line: Line) -> Iterator[Fault]:
         found, most = channel(line)
@@ -370,8 +371,9 @@ class OutcomesProof(Proved):
         """Why there is no proof, or ""."""
         if self.of.why:
             return f"Lean does not know yet what this means: {self.of.why}"
-        if self.of.random:
-            return "a detector or an observable is random without noise"
+        if random := self.of.random:
+            shown = random if len(random) < 5 else [*random[:3], f"{len(random) - 3} others"]
+            return f"{listed(shown)} {'is' if len(random) == 1 else 'are'} random without noise"
         return self.of.of.proof.gap
 
     @cached_property

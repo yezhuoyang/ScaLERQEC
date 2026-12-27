@@ -512,7 +512,7 @@ HERALDED_ERASE 0 1   R·p/16 each: R0 (×4), R0 D0 (×4), R0 D1 (×4), R0 D0 D1 
 
 `R0` is the first report. After it, the four values of the two detectors are equally likely. `D0` and `D1` have the numbers of your circuit. In the circuit for Stim, the reports are detectors as well: `R0` is the first one with the tag `herald`.
 
-Not every circuit has such a table yet. If a detector is random without noise, there is none. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
+Not every circuit has such a table yet. If a detector or an observable is random without noise, there is none, and the status names it, such as `D3 is random without noise`. This can be a mistake in the circuit. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
 
 ## What is proved, and what you have to trust
 
