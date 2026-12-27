@@ -536,7 +536,7 @@ class CircuitProof(Proved):
     @property
     def _numbers(self) -> str:
         names = [n for n, kind in self.of.noise.types.items() if kind.endswith("ℝ")]
-        return f" for every {listed(names)}" if names else ""
+        return f" for every {listed(names)}{self.of.noise.proof.within}" if names else ""
 
     @property
     def text(self) -> str:

@@ -98,12 +98,19 @@ class NoiseProof(Proved):
     @property
     def _numbers(self) -> str:
         names = [name for t in self.of.parameters for name in t.names]
+        every = f" and every {listed(names)}" if names else ""
+        return f" for every circuit{every}{self.within}"
+
+    @property
+    def within(self) -> str:
+        """The range of the numbers, such as `` with 0 ≤ p ≤ 1/5``."""
         rates = [name for t in self.of.parameters if t.type.name.endswith("ℝ") for name in t.names]
-        inside = [(str(of.parts[0]) if of.sign == "≤" else "", of) for of in ranges(self.of.definition)]
+        inside = [
+            (str(of.parts[0]) if of.sign == "≤" else "", of) for of in ranges(self.of.definition)
+        ]
         given = [f"0 ≤ {of}" if left in rates else str(of) for left, of in inside]
         given += [f"{name} ≥ 0" for name in rates if name not in {left for left, _ in inside}]
-        every = f" and every {listed(names)}" if names else ""
-        return f" for every circuit{every}" + (f" with {listed(given)}" if given else "")
+        return f" with {listed(given)}" if given else ""
 
     @property
     def text(self) -> str:
