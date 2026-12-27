@@ -1,5 +1,6 @@
 import LogicalQ.Code
 import LogicalQ.Derivation
+import LogicalQ.Numbers
 import Mathlib.Data.List.GetD
 /-!
 # Certificates for codes
@@ -32,6 +33,7 @@ namespace Word
 theorem comm_swap (p q : Word n) : p.comm q = q.comm p := by simp only [comm]; cases meet p.z q.x <;> cases meet q.z p.x <;> rfl
 theorem comm_one (e : Word n) : (one : Word n).comm e = true := by
   have h := meet_none e.x; have k := meet_none e.z; rw [meet_swap] at k; simpa [comm, one] using h.trans k.symm
+theorem comm_one' (e : Word n) : e.comm ⟨0, 0, 0⟩ = true := by rw [comm_swap]; exact comm_one e
 theorem mul_comm' (p q e : Word n) : (p.mul q).comm e = (p.comm e == q.comm e) := by
   simp only [comm, mul, meet_xor, meet_swap e.z (p.x ^^^ q.x), meet_swap e.z p.x, meet_swap e.z q.x]
   cases meet p.z e.x <;> cases meet q.z e.x <;> cases meet p.x e.z <;> cases meet q.x e.z <;> rfl
@@ -63,10 +65,6 @@ end Word
 
 /-! ## Errors, all of them -/
 
-/-- The product (XOR) of what happens on the first `k` qubits. -/
-def total (b : ℕ → ℕ) : ℕ → ℕ
-  | 0 => 0
-  | k + 1 => b k ^^^ total b k
 /-- On how many of the first `k` qubits does something happen? -/
 def busy (b : ℕ → ℕ) : ℕ → ℕ
   | 0 => 0
@@ -124,10 +122,6 @@ theorem search_right {p : ℕ → Bool} {o : ℕ → List ℕ} {b : ℕ → ℕ}
     · by_cases z : b k = 0
       · rw [total, z, Nat.zero_xor]; exact search_right h s.1 (by simpa [z] using l)
       · rw [total, ← Nat.xor_assoc]; exact search_right h (s.2 _ e) (by simp [z] at l; omega)
-
-theorem total_xor (b c : ℕ → ℕ) : ∀ k, total (fun q => b q ^^^ c q) k = total b k ^^^ total c k
-  | 0 => (Nat.xor_self 0).symm
-  | k + 1 => by simp only [total, total_xor b c k]; ac_rfl
 
 /-! ### Two halves of an error -/
 
@@ -187,15 +181,6 @@ theorem table_right {t : Tree} {m k h₁ h₂ : ℕ} {o : ℕ → List ℕ} {b :
     · rw [eq, y.2] at x; cases x
   · cases x.1
 
-/-- Column `q` of a table whose rows are numbers in binary. -/
-def column : List ℕ → ℕ → ℕ
-  | [], _ => 0
-  | v :: l, q => Nat.bit (v.testBit q) (column l q)
-theorem column_bit (q : ℕ) : ∀ (l : List ℕ) (i : ℕ), (column l q).testBit i = (l.getD i 0).testBit q
-  | [], i => by simp [column]
-  | v :: l, 0 => by simp [column]
-  | v :: l, i + 1 => by simp [column, Nat.testBit_bit_succ, column_bit q l i]
-
 /-- What the bits of `e` do to the rows of `l`. -/
 def touch (l : List ℕ) (e q : ℕ) : ℕ := if e.testBit q then column l q else 0
 theorem touch_bit (l : List ℕ) (e i : ℕ) : ∀ k, (total (touch l e) k).testBit i = odd k (l.getD i 0 &&& e)
@@ -203,6 +188,37 @@ theorem touch_bit (l : List ℕ) (e i : ℕ) : ∀ k, (total (touch l e) k).test
   | k + 1 => by
     rw [total, Nat.testBit_xor, touch_bit l e i k, odd, Nat.testBit_and, touch]
     cases e.testBit k <;> simp [column_bit]
+
+/-! ## One word against many
+
+`seen` gives a number whose bit `i` says whether the word `i` of a list anticommutes with `w`: the sum of columns of the list, one for each qubit of
+`w`.  So many words are compared with many others without a step for each pair. -/
+
+/-- What the words of a list see of `p`, from the columns of their X parts and of their Z parts. -/
+def seen (w cx cz : ℕ) (p : Word n) : ℕ := 
+  Nat.xor (over (ones (Nat.pow 2 n) n p.x.toNat) (digit' cz w)) (over (ones (Nat.pow 2 n) n p.z.toNat) (digit' cx w))
+/-- `f`, with `seen` for the list `l`.  The columns are computed once. -/
+def against (l : List (Word n)) (f : (Word n → ℕ) → Bool) : Bool :=
+  force (columns n l.length (l.map (·.x.toNat))) fun cx => force (columns n l.length (l.map (·.z.toNat))) fun cz => f (seen l.length cx cz)
+
+theorem against_right (l : List (Word n)) : ∃ e : Word n → ℕ, (∀ f, against l f = f e) ∧
+    ∀ w i, (e w).testBit i = !(l.getD i ⟨0, 0, 0⟩).comm w := by
+  refine ⟨seen _ _ _, fun f => by rw [against, force_eq, force_eq], fun w i => ?_⟩
+  have one : ∀ (g : Word n → BitVec n) (v : BitVec n), g ⟨0, 0, 0⟩ = 0 →
+      (over (ones (2 ^ n) n v.toNat) (digit' (columns n l.length (l.map fun p => (g p).toNat)) l.length)).testBit i =
+        odd n ((g (l.getD i ⟨0, 0, 0⟩)).toNat &&& v.toNat) := fun g v z => by
+    have e : total (fun q => if v.toNat.testBit q then digit (columns n l.length (l.map fun p => (g p).toNat)) l.length q else 0) n =
+        total (touch (l.map fun p => (g p).toNat) v.toNat) n := total_same fun q hq => by
+      rw [touch, columns_digit (by simp only [List.mem_map]; rintro _ ⟨p, -, rfl⟩; exact (g p).isLt) (by simp) hq]
+    rw [over_ones _ _ (digit_eq _ _) v.isLt, e, touch_bit]; congr 2
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases l[i]? with
+    | none => change 0 = (g ⟨0, 0, 0⟩).toNat; rw [z]; simp
+    | some _ => rfl
+  change ((_ : ℕ) ^^^ (_ : ℕ)).testBit i = _
+  rw [Nat.testBit_xor]; refine (congrArg₂ _ (one (·.z) w.x rfl) (one (·.x) w.z rfl)).trans ?_
+  rw [Word.comm, meet_swap w.z, meet_eq, meet_eq, BitVec.toNat_and, BitVec.toNat_and]
+  cases odd n _ <;> cases odd n _ <;> rfl
 
 theorem busy_le {b : ℕ → ℕ} {s : Finset (Fin n)} (h : ∀ q : Fin n, b q ≠ 0 → q ∈ s) : busy b n ≤ s.card := by
   have g : ∀ k ≤ n, busy b k ≤ (s.filter fun q => q.val < k).card := by
@@ -245,6 +261,76 @@ def counts (E : List (Word n)) (P : List ℕ) : Bool :=
 def pairs : Bool :=
   c.X.length == k && c.Z.length == k && c.logical.all Word.good && c.S.all (fun s => c.logical.all s.comm) &&
   c.X.all (fun p => c.X.all p.comm) && c.Z.all (fun p => c.Z.all p.comm) && dual c.X c.Z
+
+/-! The same three, by columns: they are true for the same codes, and faster for the kernel. -/
+
+def commutes' : Bool := c.S.all Word.good && against c.S fun e => c.S.all fun s => Nat.beq (e s) 0
+/-- `dual` -/
+def dual' (a b : List (Word n)) : Bool := against a fun e => b.zipIdx.all fun q => Nat.beq (e q.1) (2 ^ q.2)
+def counts' (E : List (Word n)) (P : List ℕ) : Bool :=
+  decide (k ≤ n) && c.S.length == n - k && E.length == n - k && dual' c.S E && c.T == P.map (.span c.S)
+def pairs' : Bool :=
+  c.X.length == k && c.Z.length == k && c.logical.all Word.good && (against c.S fun e => c.logical.all fun p => Nat.beq (e p) 0) &&
+  (against c.X fun e => c.X.all fun p => Nat.beq (e p) 0) && (against c.Z fun e => c.Z.all fun p => Nat.beq (e p) 0) && dual' c.X c.Z
+
+theorem none_seen (a b : List (Word n)) : (against a fun e => b.all fun p => Nat.beq (e p) 0) = b.all fun p => a.all fun s => s.comm p := by
+  obtain ⟨e, h, bit⟩ := against_right a
+  rw [h]; congr 1; funext p
+  rw [Bool.eq_iff_iff, Nat.beq_eq, List.all_eq_true]
+  constructor
+  · intro z s m; obtain ⟨i, l, rfl⟩ := List.getElem_of_mem m
+    have := bit p i; rw [z, Nat.zero_testBit, List.getD_eq_getElem _ _ l] at this; simpa using this.symm
+  · intro all; refine Nat.eq_of_testBit_eq fun i => ?_
+    rw [bit, Nat.zero_testBit]
+    by_cases l : i < a.length
+    · rw [List.getD_eq_getElem _ _ l, all _ (List.getElem_mem l)]; rfl
+    · rw [List.getD_eq_default _ _ (by omega), Word.comm_swap, Word.comm_one' p]; rfl
+theorem dual_eq {a b : List (Word n)} (l : b.length ≤ a.length) : dual' a b = dual a b := by
+  obtain ⟨e, eq, bit⟩ := against_right a
+  have one : ∀ j (hj : j < b.length), e b[j] = 2 ^ j ↔ ∀ i (hi : i < a.length), a[i].comm b[j] = (i != j) := fun j hj => by
+    have two : ∀ i, (2 ^ j).testBit i = !(i != j) := fun i => by
+      rw [Nat.testBit_two_pow, bne, Bool.not_not, beq_eq_decide]; exact decide_eq_decide.2 eq_comm
+    constructor
+    · intro h i hi; have := bit b[j] i; rw [h, two, List.getD_eq_getElem _ _ hi] at this; simpa using this.symm
+    · intro h; refine Nat.eq_of_testBit_eq fun i => ?_
+      rw [bit, two]
+      by_cases hi : i < a.length
+      · rw [List.getD_eq_getElem _ _ hi, h i hi]
+      · rw [List.getD_eq_default _ _ (by omega), Word.comm_swap, Word.comm_one']
+        rw [bne_iff_ne.2 (show i ≠ j by omega)]
+  rw [dual', eq, Bool.eq_iff_iff]
+  simp only [dual, List.all_eq_true, Nat.beq_eq, beq_iff_eq]
+  constructor
+  · rintro h ⟨p, i⟩ hp ⟨q, j⟩ hq
+    have h := h _ hq
+    obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 hp)
+    obtain ⟨hj, rfl⟩ := List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 hq)
+    exact (one j hj).1 h i hi
+  · rintro h ⟨q, j⟩ hq
+    have h' := hq
+    obtain ⟨hj, rfl⟩ := List.getElem?_eq_some_iff.1 (List.mk_mem_zipIdx_iff_getElem?.1 hq)
+    exact (one j hj).2 fun i hi => h (a[i], i) (List.mk_mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hi)) _ h'
+
+theorem commutes_eq : c.commutes' = c.commutes := by
+  rw [commutes', commutes, none_seen]; congr 1
+  rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]; exact ⟨fun h s m p q => h p q s m, fun h s m p q => h p q s m⟩
+theorem counts_eq (E : List (Word n)) (P : List ℕ) : c.counts' E P = c.counts E P := by
+  by_cases l : c.S.length = n - k ∧ E.length = n - k
+  · rw [counts', counts, dual_eq (l.2.trans l.1.symm).le]
+  · have f : (c.S.length == n - k && E.length == n - k) = false := by
+      rw [Bool.eq_false_iff]; simpa only [ne_eq, Bool.and_eq_true, beq_iff_eq] using l
+    rw [counts', counts, Bool.and_assoc (decide (k ≤ n)), f]; simp
+theorem pairs_eq : c.pairs' = c.pairs := by
+  by_cases l : c.X.length = k ∧ c.Z.length = k
+  · rw [pairs', pairs, dual_eq (l.2.trans l.1.symm).le, none_seen, none_seen, none_seen]; congr 1; congr 1
+    · congr 1
+      · congr 1
+        rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]; exact ⟨fun h s m p q => h p q s m, fun h s m p q => h p q s m⟩
+      · rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]; exact ⟨fun h s m p q => h p q s m, fun h s m p q => h p q s m⟩
+    · rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]; exact ⟨fun h s m p q => h p q s m, fun h s m p q => h p q s m⟩
+  · have f : (c.X.length == k && c.Z.length == k) = false := by
+      rw [Bool.eq_false_iff]; simpa only [ne_eq, Bool.and_eq_true, beq_iff_eq] using l
+    rw [pairs', pairs, f]; simp
 
 def xs : List ℕ := c.rows.map (·.x.toNat)
 def zs : List ℕ := c.rows.map (·.z.toNat)
@@ -424,14 +510,16 @@ theorem good_none : (⟨0, 0, 0⟩ : Word n).good = true := by
   simp only [Word.good, Word.mul, Word.one, m]; simp
 
 /-- C-commute: every check is an observable, and all pairs commute. -/
-theorem C_commute (h : c.commutes = true) : c.code.Commute := by
+theorem C_commute (h : c.commutes' = true) : c.code.Commute := by
+  rw [commutes_eq] at h
   simp only [commutes, Bool.and_eq_true, List.all_eq_true] at h
   refine ⟨fun i => ?_, fun i i' => ?_⟩ <;> simp only [code, Word.pauli_good, Word.pauli_comm]
   · exact getD_all h.1 good_none i
   · exact getD_all (fun s m => getD_all (h.2 s m) (comm_none s) i') (Word.comm_one _) i
 
 /-- C-count: `n - k` checks, and for each one an error that only this one sees. -/
-theorem C_count (E : List (Word n)) (P : List ℕ) (h : c.counts E P = true) : c.code.Count := by
+theorem C_count (E : List (Word n)) (P : List ℕ) (h : c.counts' E P = true) : c.code.Count := by
+  rw [counts_eq] at h
   simp only [counts, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨kn, ls⟩, le⟩, free⟩, more⟩ := h
   refine ⟨kn, fun i => ⟨(E.getD i ⟨0, 0, 0⟩).pauli, fun i' => ?_⟩, fun t m => ?_⟩
@@ -456,7 +544,8 @@ theorem C_count (E : List (Word n)) (P : List ℕ) (h : c.counts E P = true) : c
     simp only [code, Function.comp, Fin.val_cast]; rw [List.getD_eq_getElem _ _ i.isLt]; rfl
 
 /-- C-logical: X̄ and Z̄ commute with the checks, and only X̄ and Z̄ of the same number anticommute. -/
-theorem C_logical (h : c.pairs = true) : c.code.Logical := by
+theorem C_logical (h : c.pairs' = true) : c.code.Logical := by
+  rw [pairs_eq] at h
   simp only [pairs, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨lx, lz⟩, good⟩, checks⟩, xx⟩, zz⟩, pair⟩ := h
   have x : ∀ {p}, p ∈ c.X → p ∈ c.logical := fun m => List.mem_append_left _ m
@@ -488,14 +577,21 @@ def size (w : Word n) : ℕ := (List.finRange n).countP fun q : Fin n => w.x.toN
 theorem size_eq (w : Word n) : w.pauli.weight = size w := by
   rw [weight_eq, size, places, List.countP_eq_length_filter, ← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _)]
   congr 1; ext q; simp
+/-- `size`, with one step for each of these qubits. -/
+def size' (w : Word n) : ℕ := (ones (Nat.pow 2 n) n (Nat.lor w.x.toNat w.z.toNat)).length
+theorem size_eq' (w : Word n) : size' w = size w := by
+  have l : w.x.toNat ||| w.z.toNat < 2 ^ n := Nat.or_lt_two_pow w.x.isLt w.z.isLt
+  change (ones (2 ^ n) n (w.x.toNat ||| w.z.toNat)).length = _
+  rw [ones_length l, size, ← List.map_coe_finRange_eq_range, List.countP_map]
+  exact List.countP_congr fun q _ => by simp [Nat.testBit_or]
 
 /-- C-operator: the distance is at most `d`, because of the operator `e`, which anticommutes with X̄ or Z̄ number `j`. -/
 theorem C_operator {d : ℕ} (e : Word n) (j : ℕ)
-    (h : (decide (j < k) && decide (size e ≤ d) && c.S.all (·.comm e) && !((c.X.getD j ⟨0, 0, 0⟩).comm e && (c.Z.getD j ⟨0, 0, 0⟩).comm e)) = true) :
+    (h : (decide (j < k) && decide (size' e ≤ d) && c.S.all (·.comm e) && !((c.X.getD j ⟨0, 0, 0⟩).comm e && (c.Z.getD j ⟨0, 0, 0⟩).comm e)) = true) :
     c.code.AtMost d := by
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, Bool.not_eq_true'] at h
   obtain ⟨⟨⟨hj, w⟩, s⟩, l⟩ := h
-  refine ⟨e.pauli, by rw [size_eq]; exact w, fun i => ?_, ⟨j, hj⟩, ?_⟩ <;> simp only [code, Word.pauli_comm]
+  refine ⟨e.pauli, by rw [size_eq, ← size_eq']; exact w, fun i => ?_, ⟨j, hj⟩, ?_⟩ <;> simp only [code, Word.pauli_comm]
   · exact getD_all s (Word.comm_one _) i
   · rw [← Bool.and_eq_true, l]; exact Bool.false_ne_true
 
@@ -507,9 +603,9 @@ theorem every_all {p : Pauli n → Prop} (h : ∀ s ∈ c.S ++ c.T, p s.pauli) (
   · obtain ⟨w, q, rfl⟩ := List.mem_map.1 m; exact h w (List.mem_append_right _ q)
 
 /-- C-weight: count the qubits of every check. -/
-theorem C_weight {w : ℕ} (h : ((c.S ++ c.T).all fun s => decide (size s ≤ w)) = true) : c.code.Weight w := by
+theorem C_weight {w : ℕ} (h : ((c.S ++ c.T).all fun s => decide (size' s ≤ w)) = true) : c.code.Weight w := by
   simp only [List.all_eq_true, decide_eq_true_eq] at h
-  refine every_all (fun s m => by rw [size_eq]; exact h s m) ?_
+  refine every_all (fun s m => by rw [size_eq, ← size_eq']; exact h s m) ?_
   rw [size_eq]; simp [size]
 
 /-- C-CSS: every check has only X or only Z. -/
@@ -518,12 +614,28 @@ theorem C_css (h : ((c.S ++ c.T).all fun s => s.z == 0 || s.x == 0) = true) : c.
   have z : (bits (0 : BitVec n)) = 0 := funext fun q => by simp [bits]
   refine every_all (fun s m => (h s m).imp (fun e => ?_) fun e => ?_) (.inl z) <;> simp only [Word.pauli, e] <;> exact z
 
+/-- No qubit is in more than `w` of the words. -/
+def crowds (l : List (Word n)) (w : ℕ) : Bool :=
+  (List.finRange n).all fun q : Fin n => decide (l.countP (fun s => s.x.toNat.testBit q || s.z.toNat.testBit q) ≤ w)
+/-- The same, for all qubits at once. -/
+def crowds' (l : List (Word n)) (w : ℕ) : Bool :=
+  force (l.length.log2 + 1) fun b => force (load n b (l.map fun s => Nat.lor s.x.toNat s.z.toNat)) fun c => (List.range n).all fun q => Nat.ble (digit c b q) w
+theorem crowds_eq (l : List (Word n)) (w : ℕ) : crowds' l w = crowds l w := by
+  have less : ∀ x ∈ l.map fun s => Nat.lor s.x.toNat s.z.toNat, x < 2 ^ n := by
+    simp only [List.mem_map]; rintro _ ⟨s, -, rfl⟩; exact Nat.or_lt_two_pow s.x.isLt s.z.isLt
+  have e : ∀ q < n, digit (load n (l.length.log2 + 1) (l.map fun s => Nat.lor s.x.toNat s.z.toNat)) (l.length.log2 + 1) q =
+      l.countP fun s => s.x.toNat.testBit q || s.z.toNat.testBit q := fun q hq => by
+    rw [load_digit less (by rw [List.length_map]; exact Nat.lt_log2_self) hq, List.countP_map]
+    exact List.countP_congr fun s _ => by change ((s.x.toNat ||| s.z.toNat).testBit q = true ↔ _); rw [Nat.testBit_or]
+  rw [crowds', force_eq, force_eq, crowds, Bool.eq_iff_iff]
+  simp only [List.all_eq_true, List.mem_range, List.mem_finRange, forall_const, Nat.ble_eq, decide_eq_true_eq]
+  exact ⟨fun h q => (e q q.isLt).symm.trans_le (h q q.isLt), fun h q hq => (e q hq).trans_le (h ⟨q, hq⟩)⟩
+
 /-- C-degree: count the checks on every qubit. -/
 theorem C_degree {w : ℕ} (l : (c.S.length = n - k : Bool) = true)
-    (h : ((List.finRange n).all fun q : Fin n => decide ((c.S ++ c.T).countP (fun s => s.x.toNat.testBit q || s.z.toNat.testBit q) ≤ w)) = true) :
-    c.code.Degree w := by
+    (h : crowds' (c.S ++ c.T) w = true) : c.code.Degree w := by
   intro q
-  simp only [List.all_eq_true, decide_eq_true_eq] at h
+  rw [crowds_eq] at h; simp only [crowds, List.all_eq_true, decide_eq_true_eq] at h
   have l := of_decide_eq_true l
   have e : c.code.every = (c.S ++ c.T).map Word.pauli := by
     rw [Code.every, List.map_append]; congr 1

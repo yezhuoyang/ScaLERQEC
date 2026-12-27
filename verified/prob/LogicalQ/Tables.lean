@@ -42,6 +42,24 @@ def kron (A B : Table) : Table := of (A.height * B.height) (A.cols * B.cols) fun
 /-- `[A | B]`: side by side -/
 def beside (A B : Table) : Table := of A.height (A.cols + B.cols) fun i j =>
   if j < A.cols then A.entry i j else B.entry i (j - A.cols)
+/-- The rows of a list whose number is a 1 of `a` (the first row is number 0), added in binary. -/
+def sum : List ℕ → ℕ → ℕ
+  | [], _ => 0
+  | b :: rows, a => (if a.testBit 0 then b else 0) ^^^ sum rows (a / 2)
+/-- `A·B`: row `i` is the sum of the rows `j` of `B` for which `A` has a 1 in row `i` and column `j`. -/
+def times (A B : Table) : Table := ⟨B.cols, A.rows.map (sum B.rows)⟩
+/-- `Aᵐ` is `A·A·…·A`, and `A⁰` is `1`. -/
+def power (A : Table) : ℕ → Table
+  | 0 => one A.cols
+  | m + 1 => (A.power m).times A
+
+/-- The shift by one step in `ℤₙ`: row `i` has its 1 in column `i + 1`, and the last row in column 0. -/
+def shift (n : ℕ) : Table := of n n fun i j => decide (j = (i + 1) % n)
+/-- `x, y, … ∈ ℤₗ × ℤₘ × …`: the generator number `i` is a shift in the factor number `i`, and `1` in the others, as `1 ⊗ … ⊗ shift ⊗ … ⊗ 1`. -/
+def generator : List ℕ → ℕ → Table
+  | [], _ => one 1
+  | n :: sizes, 0 => (shift n).kron (one sizes.prod)
+  | n :: sizes, i + 1 => (one n).kron (generator sizes i)
 
 end Table
 

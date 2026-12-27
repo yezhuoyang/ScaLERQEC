@@ -1,7 +1,10 @@
 import LogicalQ.Block
+import LogicalQ.Branch
+import LogicalQ.Complete
 import LogicalQ.Example
 import LogicalQ.Loop
 import LogicalQ.Matrices
+import LogicalQ.TableProof
 import LogicalQ.library.Hypergraph
 import LogicalQ.library.Iceberg
 import LogicalQ.library.Planar
@@ -26,6 +29,9 @@ namespace LogicalQ
 #audit Toric.valid Toric.weight Toric.css Toric.rectangle_valid Toric.rectangle_weight Toric.rectangle_css
 #audit Planar.valid Planar.weight Planar.css Planar.rectangle_valid Planar.rectangle_weight Planar.rectangle_css
 #audit Sheet.C_commute Sheet.C_count Sheet.C_logical Sheet.C_distance Sheet.C_search Sheet.C_halves Sheet.C_copies Sheet.C_operator
-#audit Sheet.C_weight Sheet.C_degree Sheet.C_css
+#audit Sheet.C_weight Sheet.C_degree Sheet.C_css Sheet.C_branch Branch.Tight.parts Branch.Tight.move
+#audit Sheet.C_values Table.C_one Table.C_shift Table.C_transposed Table.C_plus Table.C_beside Table.C_kron Table.C_times Table.C_none Table.C_power
+#audit Sheet.commute_iff Sheet.count_iff Sheet.logical_iff Sheet.lower_iff Sheet.upper_iff Sheet.not_lower
+#audit Sheet.weight_iff Sheet.degree_iff Sheet.css_iff
 #audit Meets.on Meets.whole On.free On.certain
 end LogicalQ
