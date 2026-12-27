@@ -16,6 +16,8 @@ Subpackages
    scalerqec.QEC
    scalerqec.Stratified
    scalerqec.Symbolic
+   scalerqec.claims
+   scalerqec.feedback
    scalerqec.notebook
    scalerqec.rare
    scalerqec.util

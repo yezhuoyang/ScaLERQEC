@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
@@ -419,6 +419,7 @@ class Noise(Numbered):
         *,
         data: Iterable[int] | None = None,
         idle_qubits: Iterable[int] | None = None,
+        waiting: Collection[int] = (),
         unproved: bool = False,
     ) -> stim.Circuit:
         """A noisy copy of a circuit.
@@ -431,6 +432,7 @@ class Noise(Numbered):
             data: The data qubits, for a model with the rule ``at round``, if the circuit has no marks. A round begins
                 in the time step in which the first other qubit is reset.
             idle_qubits: The qubits that have noise while they are idle or wait. By default all.
+            waiting: If this is only a part of a circuit: the qubits of the other parts. They are idle here.
             unproved: Also if a promise of the model is not proved.
 
         Raises:
@@ -450,7 +452,7 @@ class Noise(Numbered):
                 )
             circuit = marked(circuit, data)
         rules.marks.clear()
-        found = walk(circuit, rules, idle_qubits)
+        found = walk(circuit, rules, idle_qubits, waiting)
         if self.outside and not unproved:  # an entry of a function
             raise Unproved(self.name, self.outside)
         if lost := [m for m in dict.fromkeys(marks) if m not in rules.marks]:

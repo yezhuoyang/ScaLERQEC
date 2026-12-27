@@ -1,12 +1,13 @@
 """The agent works inside a cell of IPython, in this process: the tools, the errors, the limits."""
 
+import signal
 import sys
 import threading
 import time
 
 import pytest
 
-from scalerqec.notebook import agents, work
+from scalerqec.notebook import agents, inline, work
 
 STOP = {"code": "started.set()\nwhile True: time.sleep(0.01)"}
 
@@ -224,6 +225,24 @@ def test_the_person_stops_it(person, agent, started):
     assert person.ask(["answer", "again"]).endswith("again")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="no signal ends a wait there")
+def test_a_signal_when_the_wait_for_a_job_runs_out(person):
+    """The time that is left is negative then, and SimpleQueue takes this for no limit."""
+    book = inline.Inline(person.shell)
+    before = signal.signal(signal.SIGUSR1, lambda *_: time.sleep(0.2))
+    main = threading.main_thread().ident
+    threading.Timer(0.05, lambda: signal.pthread_kill(main, signal.SIGUSR1)).start()
+    rescue = threading.Timer(10, lambda: book.jobs.put(inline._Job(lambda: None)))
+    rescue.start()
+    begin = time.monotonic()
+    try:
+        book._work()
+    finally:
+        rescue.cancel()
+        signal.signal(signal.SIGUSR1, before)
+    assert time.monotonic() - begin < 5
+
+
 def test_an_error_of_our_own_ends_the_agent(person, agent, monkeypatch):
     def loop(self, work):
         raise RuntimeError("a mistake")
@@ -302,5 +321,13 @@ def test_messages_before_the_agent_starts(person, agent, monkeypatch, capsys):
     person.run("%ask hello")
     assert "does not start" in capsys.readouterr().err and person.session.work.ended.is_set()
     monkeypatch.setattr("scalerqec.notebook.find_spec", lambda name: None)
+    monkeypatch.setattr("sys.version_info", (3, 13, 5, "final", 0))
     person.run("%ask hello")
     assert 'pip install "scalerqec[notebook]"' in capsys.readouterr().err
+    monkeypatch.setattr("sys.version_info", (3, 10, 11, "final", 0))
+    person.run("%ask hello")
+    said = capsys.readouterr().err
+    assert (
+        "this is Python 3.10, and an agent in a notebook needs 3.11 or newer" in said
+        and "pip" not in said
+    )

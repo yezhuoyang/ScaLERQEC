@@ -248,10 +248,9 @@ class Session:
         if self.work and not self.work.ended.is_set():
             raise ValueError("the agent is still at work on the last question: %ask --stop ends it")
         if find_spec("mcp") is None:
-            raise ValueError(
-                'the package mcp is missing: pip install "scalerqec[notebook]", with Python 3.11 '
-                "or newer"
-            )
+            from ..cli import missing
+
+            raise ValueError(missing("an agent in a notebook", "notebook"))
         self.agent = self.agent or find(self.which)
 
     def _work(self, book: Any) -> Work:

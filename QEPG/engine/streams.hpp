@@ -12,7 +12,7 @@ inline uint64_t mix(uint64_t z) {
 }
 
 // What a random stream is for. Samplers of different kinds stay independent under the same seed.
-enum class Stream : uint64_t { kSampler = 1, kEvents, kRender, kCounts, kLeakage, kLeakageEvents, kNearClifford, kNearCliffordEvents };
+enum class Stream : uint64_t { kSampler = 1, kEvents, kRender, kCounts, kLeakage, kLeakageEvents, kNearClifford, kNearCliffordEvents, kPaths, kPathEvents };
 
 // Generator state for one chunk: four consecutive outputs of one SplitMix64 sequence, whose start
 // depends on the seed and the kind of stream.

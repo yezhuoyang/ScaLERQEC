@@ -13,7 +13,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from functools import partial
-from queue import Empty, SimpleQueue
+from queue import Empty, Queue
 from threading import Event, Thread
 from typing import Any
 
@@ -68,7 +68,8 @@ class Inline:
 
     def __init__(self, shell: Any) -> None:
         self.shell = shell
-        self.jobs: SimpleQueue[_Job] = SimpleQueue()
+        # not SimpleQueue: its get(timeout) waits for ever if a signal comes when the time runs out
+        self.jobs: Queue[_Job] = Queue()
         self.now: _Job | None = None  # what the main thread does
         self.sent: deque[Cell] = deque()  # the cells that an interrupt of ours is on its way to
         self.pressed = False  # the user has interrupted the kernel

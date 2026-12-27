@@ -9,6 +9,7 @@ These names come with `import scalerqec`. The modules below have everything else
 
    scalerqec.auto.logical_error_rate
    scalerqec.auto.Answer
+   scalerqec.claims.Test
    scalerqec.curves.sweep
    scalerqec.thresholds.threshold
    scalerqec.rare.cross_check
@@ -33,6 +34,8 @@ These names come with `import scalerqec`. The modules below have everything else
    scalerqec.codes
    scalerqec.QEC.noisemodel
    scalerqec.logical.Program
+   scalerqec.feedback.program.dynamic
+   scalerqec.feedback.program.Machine
    scalerqec.factories.distill
    scalerqec.schemes
    scalerqec.postselection

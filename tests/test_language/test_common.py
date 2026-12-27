@@ -43,6 +43,26 @@ def test_promises_are_printed_as_they_are_read(text):
     assert str(read) == text.replace("0.50", "0.5")
 
 
+@pytest.mark.parametrize(
+    "ascii, text",
+    [
+        ("4*10^-5", "4·10⁻⁵"),
+        ("10^(-n) + 1", "10^(−n) + 1"),
+        ("x^-1.5", "x^(−1.5)"),
+        ("(-2)^-1", "(−2)⁻¹"),
+    ],
+)
+def test_negative_exponents(ascii, text):
+    read = Real(ascii).expression()
+    assert str(read) == text and Real(text).expression() == read
+
+
+def test_numbers_that_python_prints():
+    assert Real(f"{2**-10 / 1e3:.30f}").expression().value > 0
+    with pytest.raises(LanguageError, match="this number is too large"):
+        Real("1" * 19).expression()
+
+
 def test_numbers_with_a_point_only_where_they_can_be():
     with pytest.raises(LanguageError, match="line 1, column 5: only whole numbers"):
         Expressions("p + 0.5").expression()
@@ -97,6 +117,12 @@ def test_nothing_is_lost_by_colors():
     assert kinds["✓ yes"] == "good" and kinds["by"] == "keyword" and kinds["H-meas"] == "rule"
     assert kinds["m"] == "result" and kinds["-- note"] == "note"
     assert ("keyword", "if") not in pieces(text, prose=True)
+
+
+def test_words_about_numbers_have_colors_too():
+    for word, kind in {"CONFIRMED": "good", "REFUTED": "bad", "OPEN": "note"}.items():
+        assert (kind, word) in pieces(f"p   {word}: 1", prose=True)
+        assert (kind, word) not in pieces(f"p {word}S", prose=True)
 
 
 def test_colors_only_for_people(monkeypatch):

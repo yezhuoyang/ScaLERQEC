@@ -32,7 +32,7 @@ result.diagnose()     # why it fails: an interactive page in a notebook
 :::{grid-item-card} Learn it step by step
 :link: tutorials/index
 :link-type: doc
-Fourteen short notebooks with pictures, from one surface code to a magic state factory.
+Fifteen short notebooks with pictures, from one surface code to a magic state factory.
 :::
 
 :::{grid-item-card} Repeat a paper
@@ -77,11 +77,13 @@ A command line with JSON, an MCP server, and a skill with the whole workflow.
 | You have | Call |
 |---|---|
 | a circuit | {func}`~scalerqec.auto.logical_error_rate` |
+| a claim about its logical error rate, or a published number | {class}`~scalerqec.claims.Test`, which confirms or refutes it |
 | a circuit that fails too often | {func}`~scalerqec.diagnosis.diagnose` |
 | two designs | {func}`~scalerqec.comparison.compare` |
 | a family of codes | {func}`~scalerqec.curves.sweep`, {func}`~scalerqec.thresholds.threshold` |
 | check matrices, or the name of a code | {mod}`scalerqec.codes` |
 | a logical circuit | {class}`~scalerqec.logical.Program` |
+| a circuit with `if` and `while` | {func}`~scalerqec.feedback.program.dynamic` |
 | a circuit, and what it has to do | {func}`~scalerqec.logicalq.program`, which proves it |
 | only the wish for samples | {class}`~scalerqec.sampling.CompiledDetectorSampler`, as in Stim |
 
@@ -99,6 +101,7 @@ reproductions
 :caption: Logical error rates
 
 automatic
+claims
 scale
 rare_events
 scurve
@@ -112,6 +115,7 @@ leakage
 codes
 noise_models
 schemes
+dynamic
 logical
 language
 noise

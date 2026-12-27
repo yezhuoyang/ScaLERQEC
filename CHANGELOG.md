@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## Next version
 
 ### New
 
+- `Test`: a program, its noise, its decoder, and what is claimed about them, such as `P[fail] <= 1/100 by measure` or `E[attempts] <= 1.02 by measure`. A claim is CONFIRMED, REFUTED or OPEN, decided
+  with a 99.9 % interval that also allows for many claims and many runs. `test.review` is one page about what was tested, how each number is known, and which part of this way is proved. A
+  test is also a text, which `test(...)` reads: `test Memory (d : ℕ) (p : ℝ) ⊨ ℙ[fail] ≤ 1/100 for d ∈ {3, 5}, p = 1/1000 by measure ≔ memory(surface_code(d), d) | SI1000(p)`. Claims can be about
+  many distances and rates, about pseudothresholds, and about published numbers with their source and their error, which are confirmed, refuted or left open, too.
+  [docs/claims.md](docs/claims.md)
 - LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes have a specification, too: ⟦n, k, d⟧, the logical operators, and promises about the checks. All of them
   are proved; rotated surface codes, XZZX, toric, planar and Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
@@ -14,7 +19,34 @@
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
-- `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. It is not simulated yet.
+- `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
+
+### Repaired
+
+- On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
+- The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
+- Notebook agent on macOS and Linux: if you stopped it in the moment in which a short wait ran out, the cell could stay busy until the kernel was started again. `queue.SimpleQueue` of Python waits for ever
+  then, and is not used here any more.
+- The line about an agent at work is there at once, also for agents other than Claude and Codex.
+
+## 1.4.0
+
+Circuits decide with `if` and `while` on their own measurement results.
+
+### New
+
+- A function with `@dynamic` runs pieces of a circuit and uses their results in Python's own `if` and `while`: to repeat a preparation until a check passes, to measure more after a flag, or to
+  apply a gate that a decoder asks for in the middle of the circuit (`c.decode`). `logical_error_rate` and `diagnose` take it like a circuit: with exact sums for small ones, methods for rare failures, a second method as
+  a check, and a page that shows the source, its decisions and the paths of the failures. The same can be written as a text in Stim's language with `IF` and `WHILE`, also for the command line and for AI agents
+  (`scalerqec skill dynamic`). [docs/dynamic.md](docs/dynamic.md)
+- A decoder for every path: ScaLERQEC finds the detectors of each path itself. `c.syndrome` takes results that are random or repeated, and `c.detector` refuses a sum that is not certain.
+- `apply(circuit, waiting=...)` of the noise models: idle noise on the qubits of the other parts, if the circuit is only a part of a larger one.
+- Two papers about adaptive error correction are measured again: [2208.05601](https://arxiv.org/abs/2208.05601) and [2305.00784](https://arxiv.org/abs/2305.00784).
+- Chapter 15 of the course is about such circuits.
+
+### Not yet
+
+- T gates and leakage in a circuit that decides, and the methods `min_weight` and `sectors` for it.
 
 ### Changed
 

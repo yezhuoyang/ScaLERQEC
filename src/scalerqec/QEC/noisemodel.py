@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from fractions import Fraction
 from functools import lru_cache
 from itertools import product
@@ -108,7 +108,11 @@ class _Model:
         return str(error)
 
     def apply(
-        self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
+        self,
+        circuit: stim.Circuit,
+        *,
+        idle_qubits: Iterable[int] | None = None,
+        waiting: Collection[int] = (),
     ) -> stim.Circuit:
         """Return a noisy copy of a Stim circuit; the input is not changed.
 
@@ -120,6 +124,8 @@ class _Model:
             idle_qubits: The qubits that have idle noise in the time steps in which they
                 wait. By default all that the circuit uses. Leave out reference qubits, or
                 all but the data qubits if a paper lets only these wait with noise.
+            waiting: If this is only a part of a circuit: the qubits of the other parts. They
+                have idle noise too.
 
         Raises:
             ValueError: If the model has no rule for an operation of the circuit.
@@ -127,7 +133,7 @@ class _Model:
         if not isinstance(circuit, stim.Circuit):
             raise TypeError("NoiseModel.apply expects a stim.Circuit.")
         try:
-            noisy, reused, self._disturbed = walk(circuit, self.written.rules, idle_qubits)
+            noisy, reused, self._disturbed = walk(circuit, self.written.rules, idle_qubits, waiting)
         except NoRule as error:
             raise ValueError(self._missing(error)) from None
         warn(reused)
@@ -324,7 +330,11 @@ class NoiseModel(_Model):
         )
 
     def apply(
-        self, circuit: stim.Circuit, *, idle_qubits: Iterable[int] | None = None
+        self,
+        circuit: stim.Circuit,
+        *,
+        idle_qubits: Iterable[int] | None = None,
+        waiting: Collection[int] = (),
     ) -> stim.Circuit:
         """Return a noisy copy of a Stim circuit; the input is not changed.
 
@@ -336,11 +346,13 @@ class NoiseModel(_Model):
             circuit: The circuit without noise.
             idle_qubits: The qubits that have idle noise in the time steps in which they
                 wait. By default all that the circuit uses.
+            waiting: If this is only a part of a circuit: the qubits of the other parts. They
+                have idle noise too.
 
         Raises:
             ValueError: If the model has no rule for an operation of the circuit.
         """
-        noisy = super().apply(circuit, idle_qubits=idle_qubits)
+        noisy = super().apply(circuit, idle_qubits=idle_qubits, waiting=waiting)
         rate = self.rates
         if self._disturbed and rate["p_resonator_idle"] > rate["p_idle"]:
             warnings.warn(

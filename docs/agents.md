@@ -57,6 +57,8 @@ If the client does not find the command, give its whole path: `where scalerqec` 
 | `wait_for` | the result of a long run |
 | `guide` | the texts of the skill, for clients without skills |
 
+A source can also be a circuit that uses its own results, with `IF` and `WHILE`: as a text or a file for `logical_error_rate`, `diagnose` and `compare` ([dynamic.md](dynamic.md#as-text)). The topic `dynamic` of the guide has all of it.
+
 Every run is a process of its own, at most four at a time, and ends with the server. After 45 seconds a tool returns `"status": "running"`, and the agent asks for the result with `wait_for`. `scalerqec serve --wait 20
 --folder results` changes this time and the folder for reports, which is otherwise in the folder for temporary files.
 

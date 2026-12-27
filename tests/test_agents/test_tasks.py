@@ -183,6 +183,116 @@ def test_a_wrong_source_gets_a_sentence(source, more, said):
     )
 
 
+# Circuits that decide
+
+# Again until the first check passes. Two errors in the last turn are a failure, or one that the
+# first check does not see: X_ERROR(0.1) on qubit 0, flips of the results with 0.02 and 0.05.
+AGAIN = """
+QUBIT_COORDS(9) 9
+LET bad = 1
+WHILE bad MAX 30 THEN DISCARD {
+    COUNT turns
+    R 0 1
+    X_ERROR(0.1) 0
+    CX 0 1
+    bad = M(0.02) 1
+}
+M(0.05) 0
+OBSERVABLE_INCLUDE(0) rec[-1]
+"""
+
+
+def again(p=0.1, seen=0.02, last=0.05):
+    good, hidden = (1 - p) * (1 - seen), p * seen
+    return (good * last + hidden * (1 - last)) / (good + hidden), 1 / (good + hidden)
+
+
+# with half as many faults, which is not half the probability
+HALF = again(*(-np.expm1(np.log1p(-2 * q) / 2) / 2 for q in (0.1, 0.02, 0.05)))[0]
+
+
+def test_a_circuit_with_decisions(folder):
+    ler, turns = again()
+    (folder / "again.txt").write_text(AGAIN)
+    for source in AGAIN, str(folder / "again.txt"):
+        found = tasks.ler(source, seconds=100)  # the sum needs little of it
+        assert found["method"] == "exact" and found["ler"] == pytest.approx(ler, rel=1e-3)
+        assert found["program"]["counts"]["turns"] == pytest.approx(turns, rel=1e-3)
+        assert found["program"]["ends"]["wrong"] == pytest.approx(ler, rel=1e-3)
+        about = found["experiment"]
+        assert (about["qubits"], about["detectors"], about["observables"]) == (2, None, None)
+        assert found["kept"] is None  # no shot needs 30 turns
+        json.dumps(found, allow_nan=False)
+    found = tasks.ler(AGAIN, seconds=5, scales=[1, 0.5])
+    assert covers(found, ler) and covers(found["scales"][1], HALF)
+    stronger = tasks.ler(AGAIN, noise="NoiseModel(p)", p=0.01, seconds=5)
+    assert stronger["experiment"]["noise"].endswith("INSTEAD of the noise in the program")
+
+
+def test_the_diagnosis_of_a_circuit_with_decisions(folder):
+    file, page = str(folder / "program.json"), folder / "program.html"
+    found = tasks.diagnose(AGAIN, seconds=5, save=file, page=str(page))
+    assert found["ler"] == pytest.approx(again()[0], rel=0.1) and page.stat().st_size > 10_000
+    assert found["lines"][0]["name"] == "11-12" and "observables" not in found
+    assert [d["name"] for d in found["decisions"]] == ["4"]
+    assert found["ends"] == {"an observable is wrong at the end": 1.0} and "mistakes" not in found
+    assert found["experiment"]["qubits"] == 2 and found["trust"] == "good"
+    json.dumps(found, allow_nan=False)
+    assert tasks.report(file)["findings"] == found["findings"]
+    for section, rows in found["sections"].items():
+        assert tasks.report(file, section=section)["total"] == rows > 0
+    assert {"lines", "decisions", "ways", "ends"} < found["sections"].keys()
+    assert tasks.report(file, section="steps")["total"] == 0
+    ways = tasks.report(file, section="ways")["rows"]
+    assert ways[0]["answers"][0] in (["4", 0], ["4", 1])
+    # the rates of the faults are not those of the shots, so what-if needs all that a shot passed
+    kinds = [part["name"] for part in found["budget"]]
+    for half in dict.fromkeys(kinds, 0.5), {"noise": 0.5}:
+        said = tasks.report(file, what_if=half)
+        assert said["ler"] == pytest.approx(HALF, rel=4 * said["rel_err"] + 0.01)
+    with pytest.raises(ValueError, match="no noise with the name 'XY'"):
+        tasks.report(file, what_if={"XY": 1})
+
+
+def test_circuits_with_decisions_are_compared():
+    once = AGAIN.replace("MAX 30", "MAX 1")
+    worse = AGAIN.replace("0.05", "0.2")
+    found = tasks.compare(
+        [
+            {"name": "again", "source": AGAIN},
+            {"name": "once", "source": once},
+            {"name": "worse", "source": worse},
+            {"name": "circuit", "source": coins(0.3, 0.1)},
+        ],
+        rounds=3,
+        seconds=8,
+    )
+    assert {*found["candidates"]} == {"again", "once"} and found["per"] == "shot"
+    kept = {v["name"]: v["kept"] for v in found["variants"]}
+    assert kept["once"] == pytest.approx(1 / again()[1], rel=1e-3) and kept["circuit"] is None
+    assert any("different numbers of qubits: again: 2" in note for note in found["notes"])
+
+
+@pytest.mark.parametrize(
+    ("task", "more", "said"),
+    [
+        ("check", {}, "decides with IF or WHILE"),
+        ("circuit", {}, "decides with IF or WHILE"),
+        ("ler", {"rounds": 3}, "a circuit is complete already"),
+        ("diagnose", {"postselect": [0]}, "says itself which shots do not count"),
+        ("ler", {"source": AGAIN.replace("MAX 30", "")}, "line 4"),
+        ("ler", {"source": "x = M 0\nFAIL IF x"}, "contains no noise"),
+        (
+            "compare",
+            {"variants": [{}, {"noise": "SD6", "p": 0.01}], "why": True, "seconds": 2},
+            "diagnose each of the programs",
+        ),
+    ],
+)
+def test_what_circuits_with_decisions_cannot(task, more, said):
+    assert said in tasks.attempt(task, {"source": AGAIN, **more})["error"]
+
+
 # The logical error rate
 
 

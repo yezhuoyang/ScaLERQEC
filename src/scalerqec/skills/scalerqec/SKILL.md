@@ -67,6 +67,7 @@ Read these when you need them (`scalerqec skill NAME` prints them, and the MCP t
 
 * [diagnosis](references/diagnosis.md): what each part of a diagnosis means, and which change it suggests
 * [design](references/design.md): how to write a gate schedule, a code, a noise model, a logical program, a decoder, post-selection
+* [dynamic](references/dynamic.md): circuits that decide with `IF` and `WHILE` on their own results
 * [statistics](references/statistics.md): honest comparisons, time budgets, tests in a pipeline
 * [mistakes](references/mistakes.md): what agents get wrong most often. Read it before you report a result
 * [fields](references/fields.md): all fields of the JSON answers, and the exit codes

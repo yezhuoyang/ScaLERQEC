@@ -21,6 +21,7 @@ from .small import repetition
 # Monte Carlo judges its first batches itself. 1000 failures of a code with 24 detectors are enough
 # work to need the others.
 SCRIPT = """
+import sys
 import pymatching, stim
 from scalerqec import rare
 
@@ -36,6 +37,12 @@ class Mine:
 def many(detectors):
     return detectors.sum(axis=1) > 8
 
+def tell(kind, problem, trace):
+    sys.__excepthook__(kind, problem, trace)
+    print(f"{kind.__name__}: {problem}")
+
+if __name__ == "__main__":
+    sys.excepthook = tell
 """
 
 
@@ -58,12 +65,14 @@ def test_a_script_needs_no_guard(tmp_path):
 
 
 def error(done):
-    """The last message of the script.
+    """The message with which the script ended.
 
-    Python may warn of semaphores after it, if a worker has died.
+    The script writes it to stdout as well: workers that die write to stderr at the same time, also
+    into the middle of a line.
     """
-    assert done.returncode, done.stdout
-    return [line for line in done.stderr.split("\n") if line.startswith("RuntimeError: ")][-1]
+    said = [line for line in done.stdout.split("\n") if line.startswith("RuntimeError: ")]
+    assert done.returncode and len(said) == 1, (done.stdout, done.stderr)
+    return said[0]
 
 
 @pytest.mark.parametrize("guard", [True, False])
@@ -94,7 +103,7 @@ class Dies(Mine):
 if __name__ == "__main__":
     rare.monte_carlo(rare.Experiment(circuit, Dies, workers=2), failures=1000)
 """
-    done = run(tmp_path, "import os, sys\n" + script)
+    done = run(tmp_path, "import os\n" + script)
     assert (
         "a worker process could not start, or ended while it worked, as if the memory was full"
         in error(done)

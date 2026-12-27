@@ -11,6 +11,8 @@ rare to simulate.
 
 * :func:`logical_error_rate`: the logical error rate of any circuit; it chooses the method and
   checks the result
+* :class:`Test`: the same with claims, such as ``P[fail] <= 1/100 by measure``, and one page about what was
+  tested and how each number is known
 * :func:`diagnose`: why a circuit fails, as an interactive report: an error budget, heatmaps, the
   patterns behind the failures, and what would help
 * :func:`compare`: which of several designs is best, by how much and why, with the noise for which
@@ -24,6 +26,7 @@ rare to simulate.
   surgery
 * :func:`distill` and :func:`cultivate`: magic state factories and cultivation, as parts of such a
   program
+* :func:`dynamic`: a circuit with ``if`` and ``while`` on its measurement results, as a Python function
 * :mod:`scalerqec.schemes`: ways to measure the checks of a code, with flags, cat states, whole
   blocks as ancillas, or of your own
 * :mod:`scalerqec.postselection`: what discards a shot, such as flags, a condition of your own, or a
@@ -62,12 +65,14 @@ if TYPE_CHECKING:
         Stratified,
         Symbolic,
         auto,
+        claims,
         codes,
         comparison,
         curves,
         decoding,
         diagnosis,
         factories,
+        feedback,
         leakage,
         logical,
         notebook,
@@ -82,6 +87,7 @@ if TYPE_CHECKING:
     from .Analysis.visualize import labeled_circuit_latex
     from .auto import Answer, logical_error_rate
     from .bp_osd import BpOsd
+    from .claims import Test, test
     from .Clifford import CliffordCircuit, NoiseLabel, NoiseLabelMap
     from .comparison import Comparison, compare
     from .curves import Curves, sweep
@@ -89,6 +95,7 @@ if TYPE_CHECKING:
     from .diagnosis import Diagnosis, diagnose
     from .equivalence import Match, Verdict, protects, same_experiment
     from .factories import cultivate, distill
+    from .feedback import dynamic
     from .logical import Program
     from .Monte import MonteLDPC, MonteLERcalc
     from .postselection import gap_below, more_than
@@ -124,12 +131,14 @@ _MODULES = (
     "Stratified",
     "Symbolic",
     "auto",
+    "claims",
     "codes",
     "comparison",
     "curves",
     "decoding",
     "diagnosis",
     "factories",
+    "feedback",
     "leakage",
     "logical",
     "notebook",
@@ -155,12 +164,14 @@ _HOME = {
         "Symbolic": "SymbolicLERcalc",
         "auto": "Answer logical_error_rate",
         "bp_osd": "BpOsd",
+        "claims": "Test test",
         "comparison": "Comparison compare",
         "curves": "Curves sweep",
         "decoding": "Decoder",
         "diagnosis": "Diagnosis diagnose",
         "equivalence": "Match Verdict protects same_experiment",
         "factories": "cultivate distill",
+        "feedback": "dynamic",
         "logical": "Program",
         "postselection": "gap_below more_than",
         "sampling": "CompiledDetectorSampler FaultModel",
@@ -261,11 +272,13 @@ __all__ = [
     "SurfaceCode",
     "Symbolic",
     "SymbolicLERcalc",
+    "Test",
     "Threshold",
     "Verdict",
     "auto",
     "auto_label_from_circuit",
     "auto_label_from_stabcode",
+    "claims",
     "codes",
     "compare",
     "comparison",
@@ -275,7 +288,9 @@ __all__ = [
     "diagnose",
     "diagnosis",
     "distill",
+    "dynamic",
     "factories",
+    "feedback",
     "gap_below",
     "labeled_circuit_latex",
     "leakage",
@@ -291,6 +306,7 @@ __all__ = [
     "sampling",
     "schemes",
     "sweep",
+    "test",
     "threshold",
     "util",
 ]

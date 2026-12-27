@@ -81,6 +81,24 @@ svg .strong { fill: var(--ink); font-weight: 600; }
 .list { max-height: 560px; overflow: auto; margin: 0 -8px; padding: 2px; }
 .faults { list-style: none; margin: 12px 0 0; padding: 0; font-size: 13px; }
 .faults li { padding: 4px 0; border-top: 1px solid var(--grid); display: flex; gap: 9px; align-items: baseline; }
+.quote { font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--soft); overflow-wrap: anywhere; }
+.code { overflow-x: auto; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.line { display: grid; grid-template-columns: 3em 4em minmax(max-content, 1fr) max-content; gap: 0 10px; min-width: 100%; width: max-content; text-align: left; white-space: pre; }
+.line.gap { margin-top: 12px; }
+button.line:hover { background: var(--wash); }
+.line[aria-pressed="true"] { background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--one); border-radius: 4px; }
+.line .at, .line .ask { color: var(--soft); text-align: right; }
+.line .ask { position: sticky; right: 0; padding-left: 10px; background: var(--surface); }
+button.line:hover .ask, .line[aria-pressed="true"] .ask { background: linear-gradient(var(--wash), var(--wash)), var(--surface); }
+.line .heat { text-align: right; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.pairs { display: grid; grid-template-columns: minmax(34px, max-content) 1fr 3.6em; gap: 9px 10px; align-items: center; font-size: 13px; }
+.pairs .num { font-size: 12px; line-height: 1.25; }
+.track.two { height: 18px; }
+.track.two i { height: 8px; inset: 0 auto auto 0; }
+.track.two i + i { top: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 12px; padding: 1px 8px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ring); color: var(--soft); }
+.chip.yes { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 1px var(--one); }
 .badge { flex: none; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; background: var(--two); color: #fff; font-size: 11.5px; font-weight: 650; text-align: center; line-height: 20px; }
 #tip { position: fixed; z-index: 9; pointer-events: none; background: var(--surface); color: var(--ink); border-radius: 9px; padding: 8px 11px; font-size: 12.5px; max-width: 300px; box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgba(0,0,0,.16); opacity: 0; transition: opacity .08s; }
 #tip b { display: block; font-size: 14px; }

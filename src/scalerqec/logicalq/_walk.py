@@ -7,7 +7,7 @@ are idle or wait in each step. What happens there is asked from the rules of a n
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from functools import lru_cache
 from itertools import product
 from typing import TYPE_CHECKING, NamedTuple, TypeAlias
@@ -289,7 +289,12 @@ def write_uniform(
         noisy.append(stim.CircuitInstruction("MPP", targets, op.gate_args_copy(), tag=op.tag))
 
 
-def walk(circuit: stim.Circuit, rules: Rules, idle_qubits: Iterable[int] | None = None) -> Walked:
+def walk(
+    circuit: stim.Circuit,
+    rules: Rules,
+    idle_qubits: Iterable[int] | None = None,
+    others: Collection[int] = (),
+) -> Walked:
     """Writes the noise of these rules into a circuit. Loops stay loops.
 
     Noise that is there is kept, and is no operation. An instruction with the tag "ideal" has no noise. Its qubits
@@ -300,13 +305,14 @@ def walk(circuit: stim.Circuit, rules: Rules, idle_qubits: Iterable[int] | None 
         rules: What happens at each place.
         idle_qubits: The qubits that have noise while they are idle or wait. By default all with an operation that
             is not ideal.
+        others: If this is only a part of a circuit: the qubits of the other parts. They are idle here.
 
     Raises:
         ValueError: If there is no rule for an operation.
     """
-    spare, resting = circuit.num_qubits, []  # type: tuple[int, list[int]]
+    spare, resting = max([circuit.num_qubits, *(q + 1 for q in others)]), list[int]()
     if rules.timed:
-        used = operands(circuit)
+        used = operands(circuit).union(others)
         resting = sorted(used if idle_qubits is None else used.intersection(idle_qubits))
     if rules.crosstalk and not circuit.num_ticks:
         raise ValueError("'with' is about one time step, and this circuit has none: it has no TICK")

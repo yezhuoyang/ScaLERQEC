@@ -117,7 +117,10 @@ class Build(lark.Transformer):
         return c.Let(named(parts[0]), parts[1])
 
     def decode(self, parts):
-        return c.Decode(parts[0], str(parts[1]), tuple(target(str(t)) for t in parts[2:]))
+        results, *bits = parts
+        given = isinstance(bits[0], lark.Token) and bits[0].type == "DECODER"
+        decoder = str(bits.pop(0))[1:-1] if given else ""
+        return c.Decode(results, tuple(target(str(t)) for t in bits), decoder)
 
     def call(self, parts):
         return c.Call(parts[0], str(parts[1]), tuple(parts[2:]))

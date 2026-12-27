@@ -1,6 +1,6 @@
 """What ``CALL`` can call: functions from bits to bits, as the list of all their values.
 
-For example::
+.. code-block:: python
 
     fix = Table.of(lambda a, b: (a and not b, a and b, b and not a), inputs=2, outputs=3)
     program = parse('''

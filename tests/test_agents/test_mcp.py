@@ -168,6 +168,58 @@ def test_a_diagnosis_and_its_report(runs):
     )
 
 
+# A bit in three qubits, prepared again after an error on another one. A decoder reads it from the first
+# qubit, and it is written into the last one.
+DECIDES = """
+LET bad = 1
+WHILE bad MAX 9 THEN DISCARD {
+    R 0 1 2 3 4 5
+    X_ERROR(0.05) 0 1 2 5
+    bad = M 5
+}
+CX 0 3 1 3 1 4 2 4
+a, b = M(0.02) 3 4
+DETECTOR a
+DETECTOR b
+seen = M 0
+value = DECODE seen
+IF value {
+    X 5
+}
+X_ERROR(0.01) 5
+M 5
+OBSERVABLE_INCLUDE(0) rec[-1]
+"""
+
+
+def test_circuits_that_decide(runs):
+    """They are a source like others, and every section of their report can be asked for."""
+    rate, summary, both, *parts = ask(
+        ("logical_error_rate", {"source": DECIDES, "seconds": 5}),
+        ("diagnose", {"source": DECIDES, "seconds": 5}),
+        (
+            "compare",
+            {"variants": [{"source": DECIDES}, {"source": DECIDES.replace("0.01", "0.1")}]}
+            | {"seconds": 5},
+        ),
+        *(
+            lambda got, section=section: (
+                "report",
+                {"report": got[1].structured_content["report"], "section": section},
+            )
+            for section in tasks.SECTIONS
+        ),
+    )
+    ler, found = rate.structured_content["ler"], summary.structured_content
+    assert found["ler"] == pytest.approx(ler, rel=0.3) and both.structured_content["best"]
+    totals = {
+        x.structured_content["section"]: x.structured_content["total"] for x in parts if x.content
+    }
+    assert {*totals} == {*tasks.SECTIONS} and not any(x.is_error for x in parts)
+    assert {name: n for name, n in totals.items() if n} == found["sections"]
+    assert {"lines", "decisions", "ways", "ends", "mistakes"} <= {*found["sections"]}
+
+
 def test_a_comparison_and_families(runs):
     small, why, sweep, threshold, codes, circuit, check = ask(
         ("compare", {**SMALL, "variants": [{}, {"p": 0.001, "name": "less"}], "seconds": 4}),

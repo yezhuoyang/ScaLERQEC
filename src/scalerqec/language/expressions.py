@@ -87,8 +87,8 @@ class Binary(Node):
         level, space = LEVEL[self.sign], "" if self.sign in "·/^" else " "
         first, last = self.parts[0], self.parts[-1]
         inner = first.sign if isinstance(first, Binary) else ""
-        if self.sign == "^" and isinstance(last, Number) and last.value >= 0:
-            return _in(first, level + (inner == "^")) + str(last).translate(RAISED)  # d²
+        if self.sign == "^" and isinstance(last, Number) and isinstance(last.value, int):
+            return _in(first, level + (inner == "^")) + str(last.value).translate(RAISED)  # d²
         apart = inner == self.sign or level in APART and LEVEL.get(inner) == level
         return f"{space}{self.sign}{space}".join(
             [_in(first, level + apart), *(_in(p, level + 1) for p in self.parts[1:])]
@@ -281,7 +281,8 @@ class Expressions(Reader):
                 break
             there, own = self.now.place, LEVEL[sign]
             self.at += 1
-            right = self.expression(own + 1)
+            below = sign == "^" and self.take("−")
+            right = self._below() if below else self.expression(own + 1)
             both = Binary(sign, (left, right), place=place)
             if before == sign != "^" and isinstance(left, Binary):
                 both = Binary(sign, (*left.parts, right), place=place)
@@ -301,6 +302,13 @@ class Expressions(Reader):
         place = self.now.place
         return Number(int(self.kind("subscript", "").translate(SUBSCRIPTS)), place=place)
 
+    def _below(self) -> Expression:
+        """The exponent after a sign: ``10^-5`` is 10⁻⁵."""
+        of = self.part()
+        if isinstance(of, Number) and isinstance(of.value, int):
+            return Number(-of.value, place=of.place)
+        return Unary("−", of, place=of.place)
+
     def part(self) -> Expression:
         """A number, a name, an application, or something in parentheses."""
         place = self.now.place
@@ -310,7 +318,9 @@ class Expressions(Reader):
             return inside
         if self.now.kind == "number":
             digits = self.kind("number", "")
-            if len(digits.split(".")[0]) > 18:
+            if (
+                len(digits.split(".")[0]) > 18 or len(digits) > 40
+            ):  # Python writes up to 24 characters
                 raise LanguageError("this number is too large", place)
             if "." in digits and not self.points:
                 raise LanguageError("only whole numbers can stand here", place)

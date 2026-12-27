@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [ROOT / "docs/language.md", ROOT / "docs/noise.md"]
-NOTEBOOKS = [ROOT / "tutorials/basics/15_programs_with_proofs.ipynb"]
+NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
 SIZES = {
     "Surface": range(1, 10),
     "XZZX": range(1, 10),

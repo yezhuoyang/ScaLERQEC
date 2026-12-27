@@ -95,7 +95,7 @@ theorem C_above {A A' B B' : Table} {R : List ℕ} (a : A = A') (b : B = B')
   congr 1
   rw [List.range_add, List.map_append, List.map_map, ← map_rows A.rows, ← map_rows B.rows]
   congr 1
-  · exact List.map_congr_left fun i m => by simp only [height]; rw [if_pos (List.mem_range.1 m)]
+  · exact List.map_congr_left fun i m => by have := List.mem_range.1 m; simp only [height] at this ⊢; rw [if_pos this]
   · exact List.map_congr_left fun i m => by simp [height]
 
 /-- The digits of `a` in the places `0`, `w`, `2·w`, …: this number times `b` has a copy of `b` for every 1 of `a`. -/

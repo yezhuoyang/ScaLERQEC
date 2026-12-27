@@ -1,6 +1,6 @@
 """The Clifford layer: circuits of Stim, with results that have names, and decisions on them.
 
-For example::
+.. code-block:: python
 
     program = parse('''
         LET bad = 1
@@ -254,8 +254,9 @@ class Let(Node):
 
 @dataclass(frozen=True)
 class Decode(Node):
-    """``name = DECODE decoder rec[-1] a b``: the value that the sum of these results would have without
-    faults, as far as this decoder can tell now.
+    """``name = DECODE rec[-1] a b``: the value that the sum of these results would have without faults, as
+    far as a decoder can tell now. ``DECODE[bposd] a b`` names the decoder. Without a name it is the
+    one that decodes at the end.
 
     The sum may be random, also without faults. The decoder sees what the program has named until now on
     the way that the shot took: the detectors, and all certain sums of results in SYNDROME lines. If it
@@ -263,11 +264,12 @@ class Decode(Node):
     """
 
     results: tuple[str, ...]
-    decoder: str
     bits: tuple[Record | Variable, ...]
+    decoder: str = ""
 
     def __str__(self) -> str:
-        return " ".join([f"{_to(self.results)}DECODE {self.decoder}", *map(str, self.bits)])
+        decoder = f"[{self.decoder}]" if self.decoder else ""
+        return " ".join([f"{_to(self.results)}DECODE{decoder}", *map(str, self.bits)])
 
 
 @dataclass(frozen=True)
@@ -374,6 +376,7 @@ _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _GETS_VALUE = re.compile(r"\w+(\[[^\]\n]*\])?[ \t]*[=,]")
 _LONG_INDEX = re.compile(r"\w+\[(?=\$\()")  # there can be a ] in the parentheses
 _DIGITS = re.compile(r"\d+(?!\w)")
+_DECODER = re.compile(r"\[([A-Za-z_][A-Za-z0-9_]*)\](?![^\s#])")
 _NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 _RECORD = re.compile(r"rec\[-0*([1-9]\d*)\]")
 _SWEEP = re.compile(r"sweep\[(\d+)\]")
@@ -577,8 +580,12 @@ class _Parser:
         self.need("=", "after the names of the results")
         self.space()
         if self.take("DECODE"):
-            decoder = self.word("the name of a decoder")
-            line: Line = Decode(tuple(results), decoder, self.checks(), place=place)
+            decoder = ""
+            if self.text[self.at : self.at + 1] == "[":
+                if not (found := self.match(_DECODER)):
+                    raise self.expected("the name of a decoder, such as [bposd]")
+                decoder = found[1]
+            line: Line = Decode(tuple(results), self.checks(), decoder, place=place)
         elif self.take("CALL"):
             function, bits = self.word("the name of a function"), []
             while not self.ended():
