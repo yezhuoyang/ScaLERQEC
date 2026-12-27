@@ -58,6 +58,7 @@ this number rests on. If shots are discarded, line 6 says how many are kept with
 | Claim | About |
 |---|---|
 | `P[fail] <= 1/100 by measure` | the probability that a shot fails, among those that are not discarded: the logical error rate |
+| `P[L != x] <= 1/100 by measure` | the same for a [program with a specification](language.md) in which `(−1)^x ↦ (−1)^L` is the only line that can fail: the result L, after the correction, is not the bit x that went in |
 | `P[accept] >= 1/2 by measure` | the share of the shots that are not discarded |
 | `P[given up] <= 1e-6 by measure` | the share of the shots in which a `while` has reached its limit |
 | `E[attempts] <= 1.02 by measure` | the mean of what the program counts with `c.count("attempts")`, over all shots, also the discarded ones |

@@ -262,7 +262,7 @@ class Trial(Shown):
     def text(self) -> str:
         """The name, the specification, whether it is proved, and what the proof is about."""
         more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
-        head = f"{self.between}{self._which}{self._seen}{self._given}"
+        head = f"{self.between}{self._which}{self._seen}{self.given}"
         status = f"{self.proof.status}\nabout {self.covers}"
         return with_comment(f"{head}\n{self.program.spec}\n{status}", more)
 
@@ -288,12 +288,14 @@ class Trial(Shown):
         return f". Only the checks {which} are detectors"
 
     @property
-    def _given(self) -> str:
-        """The bits that go in."""
+    def given(self) -> str:
+        """What is said about the bits that go in, after the first sentence. Empty if there are none."""
         signs = [t.type.signs for t in self.program.parameters]
         own = [n for t in self.program.parameters for n in t.names if t.type.name == "𝔹"]
         some = [n for n in own if n not in signs]
-        return f". The input {listed(some)} is 0, and it is set without noise" if some else ""
+        if len(some) == 1:
+            return f". The input {some[0]} is 0, and it is set without noise"
+        return f". The inputs {listed(some)} are 0, and they are set without noise" if some else ""
 
     def circuit(self, noise: Any = None) -> stim.Circuit:
         """The circuit. Its detectors and its observables are the lines of the specification.

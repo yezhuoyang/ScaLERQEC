@@ -16,7 +16,7 @@
     what     ::= quantity ("≤" | "≥") number | number "≤" quantity "≤" number | quantity "=" number ["±" error]
                | quantity "=" number "at" name "=" number ["±" error]
     number   ::= also, for a paper, a number with its interval: number "(" number "to" number ")"
-    quantity ::= "ℙ[fail]" | "ℙ[accept]" | "ℙ[given up]" | "𝔼[" counter "]"
+    quantity ::= "ℙ[fail]" | "ℙ[accept]" | "ℙ[given up]" | "ℙ[" result "≠" input "]" | "𝔼[" counter "]"
     error    ::= number ["%"]
     range    ::= name "=" number | name "∈" "{" number, … "}" | name "∈" "{" number ".." number "}" | inequality
 
@@ -116,13 +116,19 @@ def fraction(of: Expression) -> Fraction:
 
 @dataclass(frozen=True)
 class Quantity(Node):
-    """``ℙ[fail]``, or ``𝔼[attempts]``."""
+    """``ℙ[fail]``, ``ℙ[L ≠ x]``, or ``𝔼[attempts]``."""
 
     sign: str
     of: str
 
     def __str__(self) -> str:
         return f"{self.sign}[{self.of}]"
+
+    @property
+    def compared(self) -> tuple[str, str] | None:
+        """``L`` and ``x`` for ``ℙ[L ≠ x]``: a result of a program with a specification, and the bit that goes in."""
+        result, sign, given = self.of.partition(" ≠ ")
+        return (result, given) if sign else None
 
 
 @dataclass(frozen=True)
@@ -544,10 +550,14 @@ class Reader(Expressions):
         """``ℙ[given up]``, or ``𝔼[attempts]``. The name of a counter is one or more words."""
         place = self.now.place
         if not self._quantity(self.at):
-            raise self.expected("ℙ[fail], ℙ[accept], ℙ[given up] or 𝔼[a counter]")
+            raise self.expected("ℙ[fail], ℙ[accept], ℙ[given up], ℙ[L ≠ x] or 𝔼[a counter]")
         sign = {"P": "ℙ", "E": "𝔼"}.get(self.now.text, self.now.text)
         self.at += 2
         words = []
+        if sign == "ℙ" and self.all[self.at + 1].text == "≠":
+            words = [self.kind("word", "the name of a result"), "≠"]
+            self.at += 1
+            words.append(self.kind("word", "the name of the bit that goes in"))
         while self.now.text.isidentifier() or self.now.kind == "number":
             words.append(self.now.text)
             self.at += 1
@@ -555,9 +565,10 @@ class Reader(Expressions):
             raise self.expected("what it is about")
         self.need("]", f"after {sign}[ and a name")
         found = Quantity(sign, " ".join(words), place=place)
-        if sign == "ℙ" and str(found) not in (FAIL, ACCEPT, GIVEN_UP):
+        if sign == "ℙ" and not found.compared and str(found) not in (FAIL, ACCEPT, GIVEN_UP):
             raise LanguageError(
-                f"{found} is not known: there are {FAIL}, {ACCEPT}, {GIVEN_UP}", place
+                f"{found} is not known: there are {FAIL}, {ACCEPT}, {GIVEN_UP}, and ℙ[L ≠ x] for a result L and an input x",
+                place,
             )
         return found
 
