@@ -1,5 +1,6 @@
-"""Asks Lean about the programs in the documentation, the published noise models and small codes of the library, and writes the answers into the package,
-for people who do not have Lean. Then it writes what these programs print into the pages of the documentation.
+"""Asks Lean about the programs in the documentation, the published noise models, and small codes and rounds of the
+library, and writes the answers into the package, for people who do not have Lean. Then it writes what these programs print
+into the pages of the documentation.
 
     python verified/prob/records.py        after `lake build LogicalQ`; a few minutes if a file has changed that all of
                                            the texts import
@@ -15,9 +16,12 @@ import re
 import subprocess
 import sys
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 from scalerqec.language.lean import Answer, Library
+from scalerqec.logicalq import Program
 from scalerqec.logicalq._lean import RULES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,10 +30,29 @@ NOTEBOOKS = [ROOT / "tutorials/basics/16_programs_with_proofs.ipynb"]
 SIZES = {
     "Surface": range(1, 10),
     "XZZX": range(1, 10),
-    "Iceberg": range(1, 6),
     "Toric": range(1, 8),
     "Planar": range(1, 8),
+    "Color": (3, 5),
+    "Iceberg": range(1, 6),
+    "SurfaceRound": range(2, 10),
+    "SurfaceRoundCZ": range(2, 10),
+    "SurfaceRoundH": range(2, 10),
+    "ToricRound": range(2, 8),
+    "PlanarRound": range(2, 8),
+    "ColorRound": (3, 5),
+    "memory_program(SurfaceRound)": ("3, 1", "3, 2", "3, 3", "5, 5", "7, 7"),
 }
+NAMES = [
+    *(f"{name}({size})" for name, sizes in SIZES.items() for size in sizes),
+    *(
+        f'{name}("{code}")'
+        for name in ("bicycle", "bicycle_round")
+        for code in ("[[72,12,6]]", "[[144,12,12]]")
+    ),
+]
+"""What people can use without Lean, as they write it in Python."""
+TOO_LARGE = 'bicycle_round("[[144,12,12]]")'
+"""For any number of rounds of this one, Lean stops at its limit of time."""
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 
 
@@ -57,6 +80,14 @@ def answers() -> dict[str, Answer | None]:
     return dict(zip(texts, RULES.ask_all(list(texts.items())), strict=True))
 
 
+@cache
+def named(name: str) -> Any:
+    """What has this name in Python."""
+    from scalerqec.logicalq import library, rounds
+
+    return eval(name, {**vars(library), **vars(rounds)})
+
+
 def visit() -> None:
     """Look at every proof that the documentation, the noise models with a name and the library need."""
     from scalerqec import EM3NoiseModel, NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel
@@ -64,10 +95,11 @@ def visit() -> None:
 
     for model in (SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel):
         print(model(0.001).written.proof.status)
-    for name, family in LIBRARY.items():
-        sizes = SIZES.get(name, ())
-        for c in (*[family] * (not getattr(family, "_each", False)), *map(family, sizes)):
-            print(c.proof.status)
+    families = [f for f in LIBRARY.values() if not getattr(f, "_each", False)]
+    for c in (*families, *map(named, NAMES)):
+        print(c.proof.status)
+        if isinstance(c, Program) and not c.repeated.gap and c is not named(TOO_LARGE):
+            print(c.repeated.status)
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
@@ -94,7 +126,7 @@ def show() -> None:
 
 
 def main() -> None:
-    RULES.write(RULES.records, answers())
+    RULES.write(RULES.records, answers(), {name: named(name).proof.lean for name in NAMES})
     # the pages show what people see who do not have Lean
     alone = {"SCALERQEC_LEAN": "off", "SCALERQEC_PROOFS": str(ROOT / "no such folder")}
     subprocess.run([sys.executable, __file__, "show"], env={**os.environ, **alone}, check=True)

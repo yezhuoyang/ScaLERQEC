@@ -1185,5 +1185,37 @@ scalerqec lean --build logicalq    # downloads a part of mathlib, and compiles t
 
 Nothing is downloaded or compiled without the second command. It downloads about 180 MB: the part of [mathlib](https://github.com/leanprover-community/mathlib4), the library of mathematics for Lean, that the rules import, already compiled, and without its history. Then it compiles the rules. On our computer this took 18 minutes, one file at a time. All of it takes 2.6 GB. You need git, and Lean from [its own installer](https://lean-lang.org/install), which is a download of about 600 MB more, and takes 3 GB. If you work in a checkout of ScaLERQEC, `lake build LogicalQ` in `verified/prob` does the same.
 
-**Without Lean.** The package has records for the programs on this page and in the [tutorial](../tutorials/basics/16_programs_with_proofs.ipynb), for Surface(d) and XZZX(d) up to d = 9, for Toric(d) and Planar(d) up to d = 7, and for Iceberg(m) up to m = 5. Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.
-For all other texts the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`.
+**Without Lean.** The package has the records of many proofs: of the programs on this page and in the [tutorial](../tutorials/basics/16_programs_with_proofs.ipynb), and of these:
+
+```python
+from scalerqec.logicalq import recorded
+
+print(recorded())
+```
+
+```text
+These have a record of their proof in the package, so they can be used without Lean:
+
+  Surface(d)                           1 to 9
+  XZZX(d)                              1 to 9
+  Toric(d)                             1 to 7
+  Planar(d)                            1 to 7
+  Color(d)                             3, 5
+  Iceberg(m)                           1 to 5
+  SurfaceRound(d)                      2 to 9
+  SurfaceRoundCZ(d)                    2 to 9
+  SurfaceRoundH(d)                     2 to 9
+  ToricRound(d)                        2 to 7
+  PlanarRound(d)                       2 to 7
+  ColorRound(d)                        3, 5
+  memory_program(SurfaceRound)(d, n)   (3, 1), (3, 2), (3, 3), (5, 5), (7, 7)
+  bicycle("[[72,12,6]]")
+  bicycle("[[144,12,12]]")
+  bicycle_round("[[72,12,6]]")
+  bicycle_round("[[144,12,12]]")
+```
+
+Each round has a second record, for any number of rounds. So `SurfaceRound(5).memory(rounds=20)` can be used, too. The exception is `bicycle_round("[[144,12,12]]")`: Lean stops at its limit of time before it has checked this for any number of rounds.
+
+For all other texts and sizes the proof is written down, but nobody has checked it, so the program does not compile without `unproved=True`. The message names the largest size with a record.
+Your own folder of proofs can have more: `~/.scalerqec/proofs`, or the folder that `SCALERQEC_PROOFS` names. Copy it from a computer with Lean.

@@ -43,6 +43,7 @@ from ._meaning import (
     signed,
 )
 from ._noise import Noise
+from ._recorded import instead
 from ._repeat import Repeated
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
@@ -416,6 +417,11 @@ class Proof(Proved):
         self.of = of
         if text:
             self._found = self._read(text)
+
+    @cached_property
+    def instead(self) -> str:
+        """The largest size that has a record."""
+        return instead(self.of)
 
     def _read(self, text: str) -> tuple[tuple[Meaning, ...], list[tuple[proof_.Tree, ...]]]:
         """The same as `_found`, with the lines that somebody has written."""
