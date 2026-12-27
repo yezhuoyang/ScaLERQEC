@@ -7,6 +7,8 @@ import LogicalQ.Audit
 | `Kernel` | six commands, one rule for each, and what a specification means; a checker that tries all results |
 | `Circuit` | the same commands as data, results as sums, and what a line `{ assertion } command` says. **To be read** |
 | `Derivation` | a checker for such lines, for all results at once; it is proved from the rules of `Kernel` |
+| `Gates` | the names of the gates. **To be read** |
+| `Matrices` | each gate is its usual matrix, up to a phase |
 | `Example` | right and wrong derivations |
 | `Code` | what `⟦n, k, d⟧` means. **To be read** |
 | `library` | codes with their proofs |

@@ -130,6 +130,22 @@ theorem value_low {N : ℕ} (m : ℕ) {s : Record} (h : s.length ≤ N) : value 
     simp only [List.length_cons] at h
     simp only [value, ih (by omega), Nat.testBit_mod_two_pow, show s.length < N by omega, decide_true, Bool.true_and]
 
+theorem value_back (s : Record) : ∀ k, k < s.length → value (2 ^ (s.length - 1 - k)) s = s.getD k false := by
+  induction s with
+  | nil => intro k h; simp at h
+  | cons r s ih =>
+    intro k h
+    cases k with
+    | zero =>
+      have := value_low (N := s.length) (2 ^ s.length) le_rfl
+      rw [Nat.mod_self, value_zero] at this
+      simp [value, ← this]
+    | succ k =>
+      simp only [List.length_cons] at h
+      have e : s.length + 1 - 1 - (k + 1) = s.length - 1 - k := by omega
+      simp only [value, List.length_cons, e, List.getD_cons_succ, ih k (by omega),
+        Nat.testBit_two_pow_of_ne (show s.length - 1 - k ≠ s.length by omega), Bool.false_and, Bool.false_xor]
+
 /-! ## Assertions -/
 namespace Assertion
 
@@ -200,17 +216,24 @@ theorem at_split (m : ℕ) (a b : Assertion n) (s : Record) : (split m a b).at s
       · simp_all
       · simp_all [Assertion.at]
 
-/-- The same for any condition. -/
-def branch : Cond → Assertion n → Assertion n → Assertion n
+/-- The same for any condition, where `N` results are there. -/
+def branch (N : ℕ) : Cond → Assertion n → Assertion n → Assertion n
   | .sum m, a, b => split m a b
-  | .not e, a, b => branch e b a
-  | .and e f, a, b => branch e (branch f a b) b
-  | .or e f, a, b => branch e a (branch f a b)
-  | .xor e f, a, b => branch e (branch f b a) (branch f a b)
+  | .back k, a, b => if k < N then split (2 ^ (N - 1 - k)) a b else b
+  | .not e, a, b => branch N e b a
+  | .and e f, a, b => branch N e (branch N f a b) b
+  | .or e f, a, b => branch N e a (branch N f a b)
+  | .xor e f, a, b => branch N e (branch N f b a) (branch N f a b)
 
-theorem at_branch (e : Cond) (s : Record) : ∀ a b : Assertion n, (branch e a b).at s = if e.at s then a.at s else b.at s := by
+theorem at_branch (e : Cond) {N : ℕ} {s : Record} (l : s.length = N) : ∀ a b : Assertion n,
+    (branch N e a b).at s = if e.at s then a.at s else b.at s := by
   induction e with
   | sum m => exact fun a b => at_split m a b s
+  | back k =>
+    intro a b; simp only [branch, Cond.at]
+    by_cases h : k < N
+    · rw [if_pos h, at_split, ← l, value_back s k (by omega)]; congr
+    · rw [if_neg h]; simp [List.getElem?_eq_none (show s.length ≤ k by omega)]
   | not e h => intro a b; simp only [branch, h, Cond.at]; by_cases x : e.at s <;> simp [x]
   | and e f h k => intro a b; simp only [branch, h, k, Cond.at]; by_cases x : e.at s <;> by_cases y : f.at s <;> simp [x, y]
   | or e f h k => intro a b; simp only [branch, h, k, Cond.at]; by_cases x : e.at s <;> by_cases y : f.at s <;> simp [x, y]
@@ -405,7 +428,7 @@ def pull : Circuit n → ℕ → Assertion n → Assertion n
   | rot p, _, w => w.map (rotated p)
   | meas p, N, w => if p.good then Assertion.join p (w.last N false) (w.last N true) else .fail
   | seq c d, N, w => c.pull N (d.pull (N + c.size) w)
-  | ite e c d, N, w => branch e (c.pull N (unpad (N + c.size) (d.size - c.size) w)) (d.pull N (unpad (N + d.size) (c.size - d.size) w))
+  | ite e c d, N, w => branch N e (c.pull N (unpad (N + c.size) (d.size - c.size) w)) (d.pull N (unpad (N + d.size) (c.size - d.size) w))
 
 /-! ### All of this is right, because the rules of the kernel are -/
 
@@ -480,16 +503,16 @@ theorem size_right (c : Circuit n) : ∀ {s t K}, Run c.prog s t K → t.length 
     | yes _ r => cases r with | seq r q => rw [(pad_right _ rfl q).1, hc r, size]; omega
     | no _ r => cases r with | seq r q => rw [(pad_right _ rfl q).1, hd r, size]; omega
 
+/-- A branch, and the results 0 that follow. -/
+theorem padded {c : Circuit n} {k N : ℕ} {w : Assertion n} {x : Want n} {s t K} (h : s.length = N)
+    (hc : ∀ {t K}, Run c.prog s t K → Right x ((unpad (N + c.size) k w).at t) K) (r : Run (.seq c.prog (pad k)) s t K) :
+    Right x (w.at t) K := by
+  cases r with | seq r q =>
+  rcases (pad_right k (by rw [size_right c r, h]) q).2 with rfl | ⟨rfl, e⟩
+  · exact .inl (zero_mul _)
+  · rw [one_mul, ← e]; exact hc r
+
 theorem pull_right (c : Circuit n) : ∀ {N w s t K}, s.length = N → Run c.prog s t K → Right ((c.pull N w).at s) (w.at t) K := by
-  -- a branch and the results 0 that follow
-  have padded : ∀ {c : Circuit n} {k N w s t K}, (∀ {N w s t K}, s.length = N → Run c.prog s t K → Right ((c.pull N w).at s) (w.at t) K) →
-      s.length = N → Run (.seq c.prog (pad k)) s t K → Right ((c.pull N (unpad (N + c.size) k w)).at s) (w.at t) K := by
-    intro c k N w s t K hc h r
-    cases r with | seq r q =>
-    have l := size_right c r
-    rcases (pad_right k (by rw [l, h]) q).2 with rfl | ⟨rfl, e⟩
-    · exact .inl (zero_mul _)
-    · rw [one_mul, ← e]; exact hc h r
   induction c with
   | skip =>
     rintro N w s _ _ h ⟨⟩; right; simp only [pull]
@@ -510,73 +533,97 @@ theorem pull_right (c : Circuit n) : ∀ {N w s t K}, s.length = N → Run c.pro
     cases r with | seq r q =>
     exact (hc h r).trans (hd (by rw [size_right c r, h]) q)
   | ite e c d hc hd =>
-    intro N w s t K h r; simp only [pull, at_branch]
+    intro N w s t K h r; rw [pull, at_branch _ h]
     cases r with
-    | yes x r => rw [if_pos x]; exact padded hc h r
-    | no x r => rw [if_neg (by simp [x])]; exact padded hd h r
+    | yes x r => rw [if_pos x]; exact padded h (hc h) r
+    | no x r => rw [if_neg (by simp [x])]; exact padded h (hd h) r
 end Circuit
 
-/-! ## Lines -/
+/-! ## Derivations -/
 
-/-- `{ holds } cmd` -/
-structure Line (n : ℕ) where
-  holds : Assertion n
-  cmd : Circuit n
+/-- `{ A } c { next }` for one command, where `N` results are there before. -/
+def step (N : ℕ) (A : Assertion n) (c : Circuit n) (next : Assertion n) : Bool :=
+  match c with
+  | .meas p => Assertion.measured p A (next.last N false) (next.last N true)
+  | c => A.both (fun a b => a = b) (c.pull N next)
 
-/-- `{ holds } cmd { next }`, where `N` results are there before. -/
-def Line.ok (l : Line n) (N : ℕ) (next : Assertion n) : Bool :=
-  match l.cmd with
-  | .meas p => Assertion.measured p l.holds (next.last N false) (next.last N true)
-  | c => l.holds.both (fun a b => a = b) (c.pull N next)
+theorem Circuit.Right.of_both {A B : Assertion n} (h : A.both (fun a b => a = b) B = true) {s : Record} {w : Want n} {K : Oper n}
+    (k : Circuit.Right (B.at s) w K) : Circuit.Right (A.at s) w K := by
+  rcases Assertion.both_right (s := s) _ h with x | ⟨p, q, b, x, y, z⟩
+  · rw [x] at k; exact k.imp id fun a => by simp only [Claim] at a; rw [a]; exact Circuit.claim_any _ _
+  · rw [y, of_decide_eq_true x, ← z]; exact k
 
-theorem Line.right {l : Line n} {N next} (h : l.ok N next = true) {s t K} (e : s.length = N) (r : Run l.cmd.prog s t K) :
-    Circuit.Right (l.holds.at s) (next.at t) K := by
-  have k : ∀ {c : Circuit n}, l.holds.both (fun a b => a = b) (c.pull N next) = true → Run c.prog s t K →
-      Circuit.Right (l.holds.at s) (next.at t) K := by
-    intro c h r; have := c.pull_right (w := next) e r
-    rcases Assertion.both_right (s := s) _ h with x | ⟨p, q, b, x, y, z⟩
-    · rw [x] at this; exact this.imp id fun a => by simp only [Claim] at a; rw [a]; exact Circuit.claim_any _ _
-    · rw [y, of_decide_eq_true x, ← z]; exact this
-  unfold ok at h; split at h
-  · rename_i p c; rw [c] at r; cases r with | meas v =>
+theorem step_right {N : ℕ} {A next : Assertion n} {c : Circuit n} (h : step N A c next = true) {s t K} (e : s.length = N)
+    (r : Run c.prog s t K) : Circuit.Right (A.at s) (next.at t) K := by
+  unfold step at h; split at h
+  · cases r with | meas v =>
     simp only [Assertion.measured, Bool.and_eq_true] at h
     refine .inr (Circuit.seen_right h.1.1 (v := v) ?_ (.meas (s := s) v)); rw [← Assertion.at_last e]; cases v
     exacts [Assertion.both_right _ h.1.2, Assertion.both_right _ h.2]
-  · exact k h r
+  · exact .of_both h (c.pull_right e r)
 
-abbrev Derivation (n : ℕ) := List (Line n)
+/-- A circuit with an assertion in front of every command. -/
+inductive Derivation (n : ℕ)
+  | done
+  /-- `{ A } c`, then `next` -/
+  | line (A : Assertion n) (c : Circuit n) (next : Derivation n)
+  /-- `{ A } if e { yes } else { no }`, then `next`.  Each branch has lines of its own. -/
+  | cases (A : Assertion n) (e : Cond) (yes no : Derivation n) (next : Derivation n)
 namespace Derivation
 
+/-- Several lines without a decision -/
+def lines (l : List (Assertion n × Circuit n)) (next : Derivation n) : Derivation n := l.foldr (fun x d => .line x.1 x.2 d) next
+
 def circuit : Derivation n → Circuit n
-  | [] => .skip
-  | l :: d => .seq l.cmd (circuit d)
+  | done => .skip
+  | line _ c next => .seq c next.circuit
+  | cases _ e yes no next => .seq (.ite e yes.circuit no.circuit) next.circuit
 
 /-- The first assertion; `B` is the last one. -/
 def first (B : Assertion n) : Derivation n → Assertion n
-  | [] => B
-  | l :: _ => l.holds
+  | done => B
+  | line A _ _ => A
+  | cases A _ _ _ _ => A
 
-/-- Is every line right? -/
-def ok (B : Assertion n) : Derivation n → ℕ → Bool
-  | [], _ => true
-  | l :: d, N => l.ok N (first B d) && ok B d (N + l.cmd.size)
+/-- Is every line right, if the derivation starts with `N` results and ends with `{ B }`? -/
+def ok : Derivation n → ℕ → Assertion n → Bool
+  | done, _, _ => true
+  | line A c next, N, B => step N A c (next.first B) && next.ok (N + c.size) B
+  | cases A e yes no next, N, B =>
+    let y := yes.circuit.size
+    let z := no.circuit.size
+    let after := next.first B
+    let u := Circuit.unpad (N + y) (z - y) after
+    let v := Circuit.unpad (N + z) (y - z) after
+    A.both (fun a b => a = b) (.branch N e (yes.first u) (no.first v)) && yes.ok N u && no.ok N v && next.ok (N + max y z) B
 
-theorem right (B : Assertion n) : ∀ (d : Derivation n) {N}, ok B d N = true → ∀ {s t K}, s.length = N → Run d.circuit.prog s t K →
-    Circuit.Right ((first B d).at s) (B.at t) K
-  | [], _, _, s, _, _, _, r => by
-    cases r; right; simp only [first]; cases B.at s <;> simp [Claim]
-  | l :: d, N, h, s, _, _, e, r => by
+theorem right (d : Derivation n) : ∀ {N B}, d.ok N B = true → ∀ {s t K}, s.length = N → Run d.circuit.prog s t K →
+    Circuit.Right ((d.first B).at s) (B.at t) K := by
+  induction d with
+  | done => intro N B _ s t K _ r; cases r; right; simp only [first]; cases B.at s <;> simp [Claim]
+  | line A c next ih =>
+    intro N B h s t K e r
     cases r with | seq r q =>
     simp only [ok, Bool.and_eq_true] at h
-    exact (Line.right h.1 e r).trans (right B d h.2 (by rw [Circuit.size_right _ r, e]) q)
+    exact (step_right h.1 e r).trans (ih h.2 (by rw [Circuit.size_right _ r, e]) q)
+  | cases A c yes no next hy hn ih =>
+    intro N B h s t K e r
+    cases r with | seq r q =>
+    simp only [ok, Bool.and_eq_true] at h
+    refine Circuit.Right.trans ?_ (ih h.2 (by rw [Circuit.size_right _ r, e]; rfl) q)
+    refine .of_both h.1.1.1 ?_
+    rw [Assertion.at_branch _ e]
+    cases r with
+    | yes x r => rw [if_pos x]; exact Circuit.padded e (fun r => hy h.1.1.2 e r) r
+    | no x r => rw [if_neg (by simp [x])]; exact Circuit.padded e (fun r => hn h.1.2 e r) r
 
 /-- **If every line is right, the circuit meets the specification.** -/
-theorem meets (d : Derivation n) (A : Word n) (B : Assertion n) (start : first B d = .is A 0) (clear : B.definite = true)
-    (h : ok B d 0 = true) : Meets d.circuit A B := by
+theorem meets (d : Derivation n) (A : Word n) (B : Assertion n) (start : d.first B = .is A 0) (clear : B.definite = true)
+    (h : d.ok 0 B = true) : Meets d.circuit A B := by
   intro t K r
   obtain ⟨b, e⟩ := Assertion.definite_right (s := t) clear
   refine ⟨b, e, ?_⟩
-  have k := right B d h rfl r
+  have k := d.right h rfl r
   rw [start, e] at k
   rcases k with rfl | k | ⟨c, x, k⟩
   · simp

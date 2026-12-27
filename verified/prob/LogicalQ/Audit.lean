@@ -1,4 +1,5 @@
 import LogicalQ.Example
+import LogicalQ.Matrices
 import LogicalQ.library.Iceberg
 import ScalerCore.Audit
 /-!
@@ -8,6 +9,9 @@ import ScalerCore.Audit
 -/
 namespace LogicalQ
 #audit check_sound teleport_right tries_right
-#audit Circuit.pull_right Derivation.meets Example.teleport_X
+#audit Circuit.pull_right Derivation.meets Example.teleport_X Example.branches_right
+#audit Circuit.H_is Circuit.S_is Circuit.CX_is Circuit.CZ_is Circuit.X_is Circuit.Y_is Circuit.Z_is Circuit.S_DAG_is Circuit.CY_is Circuit.SWAP_is
+#audit Circuit.SQRT_X_is Circuit.SQRT_X_DAG_is Circuit.SQRT_Y_is Circuit.SQRT_Y_DAG_is Circuit.C_XYZ_is Circuit.C_ZYX_is
+#audit Circuit.fix_is Circuit.prepare_is
 #audit Iceberg.valid
 end LogicalQ

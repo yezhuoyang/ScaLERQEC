@@ -37,6 +37,8 @@ def value (m : ℕ) : Record → Bool
 /-- A condition on the results. -/
 inductive Cond
   | sum (m : ℕ)
+  /-- one result: `back 0` is the last one, `back 1` the one before -/
+  | back (k : ℕ)
   | not (e : Cond)
   | and (e f : Cond)
   | or (e f : Cond)
@@ -44,6 +46,7 @@ inductive Cond
 
 def Cond.at : Cond → Record → Bool
   | sum m, s => value m s
+  | back k, s => s.getD k false
   | not e, s => !e.at s
   | and e f, s => e.at s && f.at s
   | or e f, s => e.at s || f.at s
