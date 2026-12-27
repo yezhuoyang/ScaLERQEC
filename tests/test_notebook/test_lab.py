@@ -5,11 +5,13 @@ pip install jupyterlab playwright; playwright install chromium
 
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
+import warnings
 
 import pytest
 
@@ -55,6 +57,7 @@ def lab(tmp_path_factory):
         "FAKE_AGENT_LOG": str(folder / "log.json"),
         "IPYTHONDIR": str(folder / "ipython"),
         "PYTHONPATH": work._path(),
+        "PYTHONFAULTHANDLER": "1",
     }
     settings = folder / "config" / "labconfig" / "default_setting_overrides.json"
     settings.parent.mkdir(parents=True)
@@ -83,7 +86,17 @@ def lab(tmp_path_factory):
     urllib.request.urlopen(
         urllib.request.Request(f"{address}/api/shutdown?token={TOKEN}", method="POST"), timeout=20
     )
-    server.wait(60)
+    try:
+        server.wait(60)
+    except subprocess.TimeoutExpired:
+        # Seen once, on macOS, when all tests had passed. That is no fault of what is tested here, but
+        # it should be known where the server waits: the signal makes it write that down, and end.
+        server.send_signal(signal.SIGABRT if os.name == "posix" else signal.SIGTERM)
+        server.wait(20)
+        end = (folder / "server.log").read_text(errors="replace")[-6000:]
+        warnings.warn(
+            f"JupyterLab had not ended a minute after it was told to:\n{end}", stacklevel=1
+        )
 
 
 class Page:

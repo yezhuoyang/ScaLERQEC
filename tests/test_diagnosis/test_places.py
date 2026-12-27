@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import EM3NoiseModel, Program, SD6NoiseModel, SI1000NoiseModel, codes
+from scalerqec import EM3NoiseModel, Program, SD6NoiseModel, SI1000NoiseModel, codes, diagnose
 from scalerqec.inputs import experiment
 from scalerqec.places import Places, helper, used_qubits
 from scalerqec.QEC.layout import draw, shelves, tiles
@@ -161,6 +161,47 @@ def test_origins_are_drawn_by_their_rates():
     assert np.abs(share - places.rate[mine] / places.rate[mine].sum()).max() < 0.006
     every = places.origin(np.arange(places.columns), np.random.default_rng(1))
     assert (places.column[every] == np.arange(places.columns)).all()
+
+
+@pytest.mark.parametrize(
+    "noise, rates",
+    [
+        ("PAULI_CHANNEL_1(0.01,0.03,0)", {"X": 1, "Y": 3}),
+        ("PAULI_CHANNEL_1(0.05,0.25,0.65)", {"X": 1, "Y": 5}),
+        # an error is likelier than none here, and then the rare event is that there is none
+        ("DEPOLARIZE1(0.9)", {"I": 1}),
+        # a coin is no fault
+        ("PAULI_CHANNEL_1(0.1,0.4,0)", {}),
+        ("X_ERROR(0.5)", {}),
+        ("DEPOLARIZE1(0.75)", {}),
+    ],
+)
+def test_outcomes_with_one_effect_share_its_rate(noise, rates):
+    """The table of the engine takes them together, and then the channel can be a plain flip."""
+    text = f"R 0\nTICK\n{noise} 0\nTICK\nX_ERROR(0.001) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    places = Places(experiment(text))
+    here = np.flatnonzero(places.tick == 1)
+    assert [places.fault(i).pauli for i in here] == [*rates]
+    assert np.allclose(
+        places.rate[here] * sum(rates.values()),
+        places.rate[here].sum() * np.array([*rates.values()]),
+    )
+    if rates:
+        assert diagnose(text, seconds=1).answer.ler > 0.01
+
+
+def test_a_chain_that_is_no_chain():
+    """Pauli errors of an erasure, one after the other: together they are independent errors."""
+    chain = "\nELSE_CORRELATED_ERROR".join(
+        f"({0.01 / (1 - 0.01 * i)}) {p}1" for i, p in enumerate("XYZ")
+    )
+    text = f"R 0 1\nH 0\nCX 0 1\nE{chain}\nCX 0 1\nH 0\nM(0.001) 0 1\nOBSERVABLE_INCLUDE(1) rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-2]"
+    e = experiment(text)
+    places = Places(e)
+    assert not e.table.group.any()
+    assert [places.fault(i).pauli for i in range(3)] == ["X", "Y", "Z"]
+    assert np.allclose(places.rate[:3], places.rate[0]) and len(places.rate) == 5
+    assert diagnose(text, seconds=1).answer.ler > 0
 
 
 def test_shares_add_up():

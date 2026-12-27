@@ -63,7 +63,7 @@ In the cases 2 and 3 there is no answer on the standard output (except for a `th
 | `ways` | `answers`: a list of [line, 0 or 1]; `share` in all and in failing shots; `ler` |
 | `smallest` | the faults of the smallest logical error that no detector notices: `text`, `kind`, `pauli`, `qubits`, `round`, `tick`, `line` of the circuit |
 
-"scalerqec what if 1": `what_if` (the factors), `ler`, `factor` (against now), `rel_err` (of the factor), `kept`, `reliable`, `report`. For a comparison, `designs` has these fields
+"scalerqec what if 1": `what_if` (the factors for the noise), `ler` with its 95 % interval `low`, `high` and its `rel_err`, `factor` (against now) with its own error `factor_rel_err`, `kept`, `reliable`, `report`. For a comparison, `designs` has these fields
 for every variant with its `name`.
 
 "scalerqec comparison summary 1", for the file of a comparison: `findings`, `changes`, `kinds` (of noise), `designs` with `name`, `ler`, `low`, `high`, `power` and `shares` (of the kinds

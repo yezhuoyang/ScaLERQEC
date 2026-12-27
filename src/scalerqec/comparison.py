@@ -33,7 +33,7 @@ import math
 import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, partial
 from numbers import Real
 from typing import Any, ClassVar
 
@@ -133,8 +133,7 @@ class Comparison(Shown):
         }
 
     def _scaled(self, name: str, change: Change) -> Change:
-        now, was = self._per_part(name, min(change.ler, 1.0)), self.ler(name)[0]
-        return Change(now, now / was, change.error, change.kept)
+        return change.part(partial(self._per_part, name), self.ler(name)[0])
 
     @cached_property
     def kinds(self) -> list[str]:
@@ -159,7 +158,8 @@ class Comparison(Shown):
                         break
                     first = min(now, key=lambda name: now[name].ler)
                     if first != best and self._clearly(now, first, best):
-                        found.append(Turn(kind, x, first))
+                        # as in a file, so that a loaded comparison says the same
+                        found.append(Turn(kind, _short(x), first))
                         break
         return found
 

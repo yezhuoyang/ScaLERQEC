@@ -11,7 +11,7 @@ circuit = codes.surface_code(7).memory(7, common_readout=True)   # SI1000 needs 
 report = diagnose(circuit, noise=SI1000NoiseModel(0.002), seconds=30)
 print(report)                          # a summary in words and numbers
 report.save("report.html")             # an interactive page: one file that needs nothing else, for any browser
-report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good
+report.what_if({"readout": 0.5})       # the logical error rate if the readout were twice as good, with its 95 % interval
 ```
 
 ![A notebook: a diagnosis is typed and run, its page appears, a slider makes the CX gates better, and the map of the qubits follows](images/diagnosis.gif)
@@ -63,18 +63,21 @@ whose logical error rate is known as a polynomial.
 
     new LER / old LER  =  E[product of the f_k over the faults of a failing shot] * exp(-sum of r_k (f_k - 1)).
 
-This is exact, too. But a sample tells nothing about shots with many more faults than its own. The stated error allows for this, from the tail of the largest products, and a
-change with an error above 30 % is marked as unreliable. An example, a distance-5 surface code at p = 0.002 (SD6), compared with new simulations:
+This is exact, too. The factor `change.factor` has the relative standard error `change.error`, and this is often small: it says how much *better* the changed design is. How *good* it is depends on the
+old rate, too, which is known to 3 % if you ask for nothing else. So the new rate `change.ler` has its own 95 % interval, `change.low` to `change.high`, and its own error, `change.rel_err`, with both parts in
+them.
 
-| Strength of all noise | What-if | Its error | Simulated |
-|---|---|---|---|
-| × 0.5 | 2.8 × 10⁻⁴ | 1 % | 2.8 × 10⁻⁴ |
-| × 2 | 0.0140 | 2 % | 0.0153 |
-| × 3 | 0.036 | 12 % | 0.043 |
-| × 4 | 0.059 | 36 %, marked as unreliable | 0.087 |
+A sample tells nothing about shots with many more faults than its own. The error of the factor allows for this, from the tail of the largest products, and a
+change in which it is above 30 % is marked as unreliable. An example, a distance-5 surface code at p = 0.002 (SD6), compared with new simulations:
 
-The error of the logical error rate itself, here 3 %, comes on top. To be sure about a large step, simulate the changed noise. The decoder is not adapted in a what-if: one that knows the new
-noise could do better.
+| Strength of all noise | What-if | 95 % interval | Error of the factor | Simulated |
+|---|---|---|---|---|
+| × 0.5 | 0.00029 | 0.00028 to 0.00031 | 0.8 % | 0.00029 |
+| × 1.5 | 0.0068 | 0.0064 to 0.0072 | 0.9 % | 0.0069 |
+| × 2 | 0.0153 | 0.014 to 0.017 | 5 % | 0.0152 |
+| × 3 | 0.048 | 0.0048 to 0.47 | 117 %, marked as unreliable | 0.044 |
+
+To be sure about a large step, simulate the changed noise. The decoder is not adapted in a what-if: one that knows the new noise could do better.
 
 **Rare failures.** Where ordinary shots do not fail often enough, the failing shots come from the splitting method (see [rare_events.md](rare_events.md)). They have common ancestors, so the report
 says how many independent ones they are worth: as many as would give the average number of faults with the same error. With fewer than 100, it says that its numbers are rough.
@@ -137,7 +140,7 @@ ScaLERQEC that wrote it.
 | `sample` | `failures` in the sample, how many independent ones they are worth (`effective`), `method`, `cores` that were found, `seconds` |
 | `text`, `findings` | the summary as `print` shows it, and the most important results in sentences |
 | `power` | `value` and `error`: the logical error rate follows the strength of all noise with this power |
-| `budget` | a list of the kinds of noise, the most important first. Each has `name`, `rate` (faults per shot), `power`, `error` (standard error of the power), `share`, `in_cores`, and `if`: `removed`, `halved` and `doubled`, each with `ler`, `factor` and `error` (relative) |
+| `budget` | a list of the kinds of noise, the most important first. Each has `name`, `rate` (faults per shot), `power`, `error` (standard error of the power), `share`, `in_cores`, and `if`: `removed`, `halved` and `doubled`, each with `ler`, its 95 % interval `low` and `high`, `factor` and `error` (relative, of the factor) |
 | `selection` | with post-selection: d ln(kept) / d ln(rate) for each kind of noise |
 | `qubits` | for each qubit `id`, `x`, `y`, `role` ("data", "X check", "Z check", ...), and the numbers of a part as in `budget` |
 | `rounds`, `steps`, `blocks` | the same for rounds, for the steps in a round, and for blocks of qubits (with their `qubits`) |

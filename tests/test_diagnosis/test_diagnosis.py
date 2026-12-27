@@ -5,6 +5,7 @@ experiments, and its cores cannot be smaller.
 import json
 import pickle
 import re
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -12,11 +13,24 @@ import stim
 
 from scalerqec import Program, SD6NoiseModel, codes, diagnose, logical_error_rate
 from scalerqec.auto import Answer
-from scalerqec.diagnosis import CORES, Diagnosis, Part, _clear, _ends, _part, _percent, _possible
+from scalerqec.curves import per_round
+from scalerqec.diagnosis import (
+    CORES,
+    Change,
+    Diagnosis,
+    Part,
+    _clear,
+    _ends,
+    _part,
+    _percent,
+    _possible,
+)
 from scalerqec.inputs import experiment
 from scalerqec.places import Places
+from scalerqec.rare.estimate import Z95
 from scalerqec.rare.exact import Exact
 from scalerqec.rare.failures import Sample, failing_shots, kept_shots
+from scalerqec.rare.monte_carlo import monte_carlo
 from scalerqec.rare.strata import TooLittleTime
 from tests.test_rare.small import Lookup, coin_toss, exclusive, repetition, surface
 
@@ -109,10 +123,68 @@ def test_what_if_is_another_experiment(small, factors):
         assert change.kept is None
 
 
+@pytest.mark.parametrize("factors", [{"gate": 0.5}, {"other": 1.7}])
+def test_the_interval_of_a_change_is_fair(small, factors):
+    """It has the error of the logical error rate before the change, too. That of the factor is much smaller here: an
+    interval with it alone would miss the truth in most runs.
+    """
+    circuit, decoder, postselect, report = small
+    e = experiment(circuit, decoder=decoder, postselect=postselect)
+    truth, runs = ler(circuit, factors, decoder, postselect)[0], 200
+    hits = alone = 0
+    for seed in range(runs):
+        answer = monte_carlo(e, failures=100, seed=seed)
+        sample = failing_shots(e, size=1000, seed=seed)
+        kept = kept_shots(e, size=1000, seed=seed) if postselect else None
+        change = replace(report, answer=answer, sample=sample, kept=kept).what_if(factors)
+        assert change.error < 0.6 * change.rel_err and change.low < change.ler < change.high
+        hits += change.low <= truth <= change.high
+        alone += abs(np.log(change.ler / truth)) < Z95 * change.error
+    assert 0.9 * runs <= hits and alone < 0.7 * runs
+
+
+def test_the_error_of_a_change():
+    """By hand: 10 % and 5 % of the logarithms, and what cannot be known."""
+    low, high = 0.01 / np.exp(0.1 * Z95), 0.01 * np.exp(0.1 * Z95)
+    change = Change.of((0.01, low, high), 0.5, 0.05, None)
+    assert change.ler == 0.005 and change.error == 0.05
+    assert change.rel_err == pytest.approx(np.hypot(0.1, 0.05))
+    assert change.high / change.ler == pytest.approx(change.ler / change.low)
+    assert "0.005 [0.004, 0.0062] (times 0.5, +- 5 %)" == str(change)
+    exact = Change.of((0.01, 0.01, 0.01), 0.5, 0.0, 0.9)
+    assert exact.low == exact.high == 0.005 and exact.rel_err == 0 and "keeps 90 %" in str(exact)
+    few = Change.of((0.01, 0.0, 0.05), 0.5, 0.05, None)
+    assert few.low == 0 and few.high > 0.025 and few.rel_err == np.inf
+    for nothing in (
+        Change.of((0.01, low, high), 0.0, np.inf, None),
+        Change.of((0.3, 0.2, 0.4), 9, np.inf, None),
+    ):
+        assert (nothing.low, nothing.high) == (0, 1) and not nothing.reliable
+    assert Change.of((0.3, 0.2, 0.4), 3, 0.1, None).high == 1
+
+
+def test_the_change_of_a_round():
+    """The interval is that of the rate for a round, and near 1/2 the error of the factor grows."""
+
+    def per(ler):
+        return per_round(ler, 10)
+
+    small, large = (
+        Change.of((x, 0.9 * x, 1.1 * x), 1.2, 0.02, None).part(per, per(x)) for x in (0.001, 0.4)
+    )
+    assert small.ler == per(0.0012) and small.factor == pytest.approx(1.2, rel=0.001)
+    assert small.error == pytest.approx(0.02, rel=0.01) and small.rel_err == pytest.approx(
+        0.055, rel=0.1
+    )
+    assert large.error > 0.05 and large.low < large.ler < large.high
+    assert Change.of((0.01, 0.009, 0.011), 0.0, np.inf, None).part(per, per(0.01)).ler == 0
+
+
 def test_what_if_nothing_changes(small):
     report = small[-1]
-    same = report.what_if(1.0)
+    same, a = report.what_if(1.0), report.answer
     assert abs(same.factor - 1) < 1e-12 and same.error == 0
+    assert same.low == pytest.approx(a.low) and same.high == pytest.approx(a.high)
     assert report.what_if(0.0).factor == 0
 
 
@@ -380,7 +452,7 @@ def test_a_large_change_is_not_trusted():
 
     ideal = codes.surface_code(5).memory(5)
     decoder = experiment(ideal, noise=SD6NoiseModel(0.002)).decoder
-    found = diagnose(ideal, noise=SD6NoiseModel(0.002), seconds=6, seed=5)
+    found = diagnose(ideal, noise=SD6NoiseModel(0.002), seconds=15, seed=5)
     base, errors = found.answer.rel_err, []
     for times in 0.5, 2.0, 3.0, 4.0, 8.0:
         change = found.what_if(times)

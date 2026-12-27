@@ -408,6 +408,47 @@ def test_sites():
     assert columns > 1000
 
 
+@pytest.mark.parametrize("part", range(4))
+def test_shares(part):
+    """Every column of the merged table is the sum of its shares, and every share flips what its fault flips, up to coins
+    and to what the likeliest outcome of its channel flips.
+    """
+    columns, joined = 0, 0
+    for seed in range(50 * part, 50 * (part + 1)):
+        text, _, _ = random_circuit(seed, *[TinyCircuit] * (seed % 5 == 0))
+        table, (shares, sites) = (
+            _engine.compile_circuit(text),
+            _engine.compile_sites(text, shares=True),
+        )
+        for name in ("coin_start", "coin_bits", "constant"):
+            assert np.array_equal(getattr(table, name), getattr(shares, name)), text
+        want, got = ({}, {})
+        for t, sums in ((table, want), (shares, got)):
+            for bits, group, rate in zip(as_sets(t.start, t.bits), t.group.tolist(), t.rate):
+                sums[bits, group] = sums.get((bits, group), 0) + rate
+        assert want.keys() == got.keys() and table.groups == shares.groups, text
+        np.testing.assert_allclose(
+            [got[k] for k in want], [*want.values()], rtol=1e-12, err_msg=text
+        )
+        apart, places = _engine.compile_sites(text)
+        which = zip(*(places[k].tolist() for k in ("atom", "record", "outcome")))
+        effect = dict(zip(which, as_sets(apart.start, apart.bits)))
+        coins = as_sets(table.coin_start, table.coin_bits)
+        rank, always = len(reduced_basis(coins)), {}
+        for atom, record, outcome, bits in zip(
+            *(sites[k].tolist() for k in ("atom", "record", "outcome")),
+            as_sets(shares.start, shares.bits),
+        ):
+            columns += 1
+            if (atom, record, outcome) not in effect or "ELSE" in text:
+                continue
+            shift = effect[atom, record, outcome] ^ bits
+            before = always.setdefault((atom, record), shift)
+            assert len(reduced_basis([*coins, before ^ shift])) == rank, text
+        joined += len(shares.rate) < len(apart.rate)
+    assert columns > 1000 and joined > 5
+
+
 GENERATED = [
     (task, distance, rounds)
     for task, distance in [
