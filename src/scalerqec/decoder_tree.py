@@ -23,7 +23,8 @@ What binds first, from the outside to the inside:
 ==========================  ======================================================================
 
 ``→``, the quantifiers, ``Σ``, ``⊕ i < n, …`` and ``old(x)`` are only for formulas about a program, which stand
-after ``invariant``. There ``rest`` is what is left of the list of a loop.
+after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|`` and ``weight(T)`` are only for
+the condition of ``corrects T | …``.
 """
 
 from __future__ import annotations
@@ -180,8 +181,30 @@ class Big(Node):
         return f"{self.sign} {self.over}, {_text(self.of, 6 if self.sign in 'Σ⊕' else 0, True)}"
 
 
+@dataclass(frozen=True)
+class Length(Node):
+    """``|T|`` or ``|g.ends[e]|``: how many edges are in a set, or numbers in a list."""
+
+    of: Value
+
+    def __str__(self) -> str:
+        return f"|{self.of}|"
+
+
+@dataclass(frozen=True)
+class Weight(Node):
+    """``weight(T)``: the sum of the weights of the edges in a set."""
+
+    of: Value
+
+    def __str__(self) -> str:
+        return f"weight({self.of})"
+
+
 Range: TypeAlias = "Below | Among"
-Value: TypeAlias = "Number | Name | Item | Field | Power | Not | Binary | Old | Big"
+Value: TypeAlias = (
+    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight"
+)
 
 
 def _text(e: Value, level: int, last: bool) -> str:
@@ -364,16 +387,21 @@ class Program(Node):
 # ---------------------------------------------------------------- from the text to the tree
 
 
-class _Trees(Heading):
+class Trees(Heading):
     """Reads a decoder. What the names mean is not looked at."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self._names: list[str] = []  # of the graph and of the syndrome
 
     allowed = tuple(p for p in PROMISES if p != "two_passes")
     formula = False
     """Whether a formula is read, which can have more than the values of a program."""
+    errors = ""
+    """In the condition of ``corrects T | …`` the name ``T``."""
 
     def program(self) -> Program:
         """The whole text."""
-        self._names: list[str] = []
         parts = []
         while self.now.text == "def":
             parts.append(self.part())
@@ -398,6 +426,15 @@ class _Trees(Heading):
     def amount(self) -> Value:
         """The number in a promise, which can depend on the graph."""
         return self.sum()
+
+    def condition(self, errors: str) -> Value:
+        """What stands after ``corrects T |``."""
+        if errors in self._names:
+            self.fail(f"{errors!r} has a meaning here already", self.all[self.at - 2])
+        self.formula, self.errors = True, errors
+        found = self.value()
+        self.formula, self.errors = type(self).formula, ""
+        return found
 
     def new_name(self, look: bool = False) -> str:
         """A name that can be chosen."""
@@ -627,6 +664,15 @@ class _Trees(Heading):
             inner = self.value()
             self.need(")", "after the value")
             return Old(inner, place=place)
+        if self.errors and self.take("|"):
+            inner = self.named("a set of edges, or a list")
+            self.need("|", "after it")
+            return Length(inner, place=place)
+        if self.errors and self.is_call() and self.take("weight"):
+            self.need("(", "and a set of edges")
+            inner = self.named("a set of edges")
+            self.need(")", "after the set")
+            return Weight(inner, place=place)
         if self.is_call():
             self.fail(f"a call stands alone: x ← {self.now.text}(...)")
         return self.named("a value")
@@ -651,7 +697,7 @@ class _Trees(Heading):
         return at
 
 
-class _Formulas(_Trees):
+class _Formulas(Trees):
     formula = True
 
 
@@ -661,7 +707,7 @@ def tree(text: str) -> Program:
     Raises:
         LanguageError: if there is an error in the text. The message has the line and the column.
     """
-    return _Trees(text).program()
+    return Trees(text).program()
 
 
 def formula(text: str) -> Value:
@@ -705,6 +751,8 @@ def lean(p: Program) -> str:
             return f"(.{'no' if isinstance(e, Not) else 'old'} {value(e.of)})"
         if isinstance(e, Binary):
             return f"(.binary {word(e.sign)} {value(e.left)} {value(e.right)})"
+        if isinstance(e, (Length, Weight)):
+            return f"(.{'size' if isinstance(e, Length) else 'weight'} {value(e.of)})"
         names = f"{word(e.sign)} {word(e.over.name)}"
         if isinstance(e.over, Among):
             return f"(.among {names} {value(e.over.of)} {value(e.of)})"
@@ -742,7 +790,8 @@ def lean(p: Program) -> str:
     def promise(x: Promise) -> str:
         n = x.number
         number = Number(n) if isinstance(n, int) else Name(n) if isinstance(n, str) else n
-        return f"⟨{yes(x.assumed)}, {word(x.name)}, {maybe(number)}⟩"
+        errors = f"some {word(x.errors)}" if x.errors else "none"
+        return f"⟨{yes(x.assumed)}, {word(x.name)}, {maybe(number)}, {errors}⟩"
 
     def part(x: Part) -> str:
         return (
@@ -766,6 +815,7 @@ __all__ = [
     "Count",
     "Field",
     "Item",
+    "Length",
     "Name",
     "Not",
     "Number",
@@ -775,6 +825,7 @@ __all__ = [
     "Program",
     "Repeat",
     "Require",
+    "Weight",
     "formula",
     "lean",
     "tree",

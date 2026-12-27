@@ -57,6 +57,13 @@ theorem nodup_between (a b : Nat) : (between a b).Nodup :=
 
 theorem between_zero (n : Nat) : between 0 n = List.range n := by simp [between]
 
+/-! ## Conditions -/
+
+theorem ltu_ne {B : Board} {σ : State} {a b : Val} : (Val.op .ltu a b).val B σ ≠ 0 ↔ a.val B σ < b.val B σ := by
+  simp only [Val.val, Op.eval]; split <;> simp [*]
+theorem ltu_eq {B : Board} {σ : State} {a b : Val} : (Val.op .ltu a b).val B σ = 0 ↔ b.val B σ ≤ a.val B σ := by
+  simp only [Val.val, Op.eval]; split <;> simp <;> omega
+
 /-! ## Sums over a graph -/
 
 namespace Board

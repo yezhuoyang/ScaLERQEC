@@ -37,8 +37,9 @@ from . import certified, specified
 from .decoder_ir import Reader
 from .decoder_language import HeraldedProgram, WrittenDecoder, union_find
 from .decoder_text import MemoryProgram, written
+from .decoder_tree import Trees
 from .language.shown import Text
-from .promises import PROMISES, Heading, Promise
+from .promises import Promise
 from .specified import Compiled, Rule, Specified
 
 _SEARCH = (
@@ -294,16 +295,19 @@ def with_heralds(
     return partial(HeraldedProgram, written, heralds=heralds)
 
 
-class _Outside(Heading):
+class _Outside(Trees):
     """Reads ``decoder Name (g : Graph, s : Syndrome) ⊨ explains ≔ outside``."""
 
-    allowed = tuple(p for p in PROMISES if p != "two_passes")
+    def amount(self) -> int:  # type: ignore[override]
+        """The number in ``within k``."""
+        return self.constant()
 
     def __init__(self, text: str):
         super().__init__(text)
         self.need("decoder", "at the start")
         self.name = self.kind("word", "the name of the decoder")
         self.inputs()
+        self.graph, _ = self._names
         start = self.now
         self.promises = self.read_promises()
         for p in self.promises:

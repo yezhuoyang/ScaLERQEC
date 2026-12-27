@@ -445,7 +445,7 @@ class MemoryProgram(Heading):
 
         def promise(x: Promise) -> str:
             number = "none" if x.number is None else f"(some (.number {x.number}))"
-            return f"⟨{str(x.assumed).lower()}, {word(x.name)}, {number}⟩"
+            return f"⟨{str(x.assumed).lower()}, {word(x.name)}, {number}, none⟩"
 
         tables = row(
             f"({word(kind)}, {row(f'({word(x)}, {n})' for x, n in names)})"

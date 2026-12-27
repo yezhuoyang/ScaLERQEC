@@ -244,7 +244,7 @@ private theorem fixed_cell (f : Fine M B) {k : Key} (h : k ∈ M.keys) (other : 
 private theorem column (f : Fine M B) {k : Key} (h : k ∈ M.keys) (other : ∀ a, k ≠ .of a) {col : Edge → Nat}
     (con : ∀ st, content M B st k = B.graph.map col) (cell : ∀ last st, cellOf B turns last k st = st) {i : Nat} (hi : i < B.graph.length) :
     let m := fun a => (memory M B turns s).getD a 0
-    m (M.cell k) + i < IR.size ∧ ¬ M.Loose B m (m (M.cell k) + i) ∧ m (m (M.cell k) + i) = (B.graph[i]?.map col).getD 0 := by
+    m (M.cell k) + i < (memory M B turns s).length ∧ ¬ M.Loose B m (m (M.cell k) + i) ∧ m (m (M.cell k) + i) = (B.graph[i]?.map col).getD 0 := by
   obtain ⟨st, l, c⟩ := at_cell (turns := turns) (s := s) h
   rw [con] at l
   rw [cell] at c
@@ -255,12 +255,14 @@ private theorem column (f : Fine M B) {k : Key} (h : k ∈ M.keys) (other : ∀ 
   refine ⟨?_, firm f h other l hi', ?_⟩
   · have place := (lay_place l).2.1
     change _ ≤ M.keys.length + (rest M B).length at place
-    have := f.room
+    rw [memory_length]
     omega
   · rw [at_part l hi', List.getElem_map, List.getElem?_eq_getElem hi]; rfl
 
 /-- **The memory is what the plan says**, for every graph. -/
-theorem laid (f : Fine M B) : Laid M B fun a => (memory M B turns s).getD a 0 where
+theorem laid (f : Fine M B) : Laid M B (fun a => (memory M B turns s).getD a 0) (memory M B turns s).length where
+  small_room := by rw [memory_length]; exact f.room
+  cells := by rw [memory_length]; omega
   fixed _ h other := fixed_cell f h other
   size e h := by
     obtain ⟨st, _, c⟩ := at_cell (turns := turns) (s := s) h
@@ -271,10 +273,10 @@ theorem laid (f : Fine M B) : Laid M B fun a => (memory M B turns s).getD a 0 wh
     have other : ∀ a, Key.list near ≠ .of a := fun a => by cases a <;> simp [Key.of]
     obtain ⟨st, l, c⟩ := at_cell (turns := turns) (s := s) h
     show let r := (memory M B turns s).getD (M.cell (.list near)) 0 + i
-      r + 1 < IR.size ∧ _
+      r + 1 < (memory M B turns s).length ∧ _
     rw [c]
-    show st + i + 1 < IR.size ∧ ¬ M.Loose B _ (st + i) ∧ ¬ M.Loose B _ (st + i + 1) ∧ (memory M B turns s).getD (st + i + 1) 0 =
-      (memory M B turns s).getD (st + i) 0 + _ ∧ (memory M B turns s).getD (st + i + 1) 0 < IR.size ∧ ∀ j d, _ → ¬ M.Loose B _
+    show st + i + 1 < (memory M B turns s).length ∧ ¬ M.Loose B _ (st + i) ∧ ¬ M.Loose B _ (st + i + 1) ∧ (memory M B turns s).getD (st + i + 1) 0 =
+      (memory M B turns s).getD (st + i) 0 + _ ∧ (memory M B turns s).getD (st + i + 1) 0 ≤ (memory M B turns s).length ∧ ∀ j d, _ → ¬ M.Loose B _
       ((memory M B turns s).getD (st + i) 0 + j) ∧ (memory M B turns s).getD ((memory M B turns s).getD (st + i) 0 + j) 0 = d
     have item : ((List.range (B.rows near)).map (B.list near))[i]? = some (B.list near i) := by
       rw [List.getElem?_map, List.getElem?_range hi]; rfl
@@ -290,7 +292,7 @@ theorem laid (f : Fine M B) : Laid M B fun a => (memory M B turns s).getD a 0 wh
     have end_ := (lay_place l).2.1
     change _ ≤ M.keys.length + (rest M B).length at end_
     rw [len] at end_
-    have room := f.room
+    have length := memory_length (M := M) (B := B) (turns := turns) (s := s)
     have read {i v : Nat} (h : (heads (st + ls.length + 1) ls ++ ls.flatten)[i]? = some v) :
         ¬ M.Loose B (fun a => (memory M B turns s).getD a 0) (st + i) ∧ (memory M B turns s).getD (st + i) 0 = v := by
       have hi : i < (heads (st + ls.length + 1) ls ++ ls.flatten).length := by
@@ -316,13 +318,23 @@ theorem laid (f : Fine M B) : Laid M B fun a => (memory M B turns s).getD a 0 wh
       have h : d ∈ B.ends i := h
       rw [Board.ends, List.getElem?_eq_getElem hi] at h
       exact f.ends _ (List.getElem_mem hi) d h
-  after a b e eq k := ⟨(array_after f eq k).1, Nat.le_trans (array_after f eq k).2 (by rw [memory_length]; exact Nat.le_of_lt f.room)⟩
+  after _ _ _ eq k := array_after f eq k
   apart a a' b b' e e' eq eq' k k' n := arrays_apart f eq eq' k k' n
+
+/-- The first cell says how many turns there are. -/
+theorem turns_first (h : M.keys[0]? = some .turns) : (memory M B turns s).getD 0 0 = turns := by
+  obtain ⟨st, _, c⟩ := at_cell (B := B) (turns := turns) (s := s) (List.mem_of_getElem? h)
+  have : M.cell .turns = 0 := by
+    unfold cell
+    cases e : M.keys with
+    | nil => rw [e] at h; cases h
+    | cons k l => rw [e] at h; cases Option.some.inj h; exact List.idxOf_cons_self
+  rw [this] at c; exact c
 
 /-! ## The state at the start -/
 
 /-- All variables and arrays are 0, and the syndrome is in the array number 0. -/
-def start (s : Nat) : State := ⟨fun _ => 0, fun _ _ => 0, fun a i => a == 0 && s.testBit i, []⟩
+def start (s : Nat) (turns : Nat := 0) : State := ⟨fun _ => 0, fun _ _ => 0, fun a i => a == 0 && s.testBit i, [], turns⟩
 
 private theorem split_bit {n s i : Nat} (hi : i < n) : ((Tabled.split n s).getD (i / 32) 0).testBit (i % 32) = s.testBit i := by
   have : i / 32 < (n + 31) / 32 := by omega
@@ -332,8 +344,8 @@ private theorem split_bit {n s i : Nat} (hi : i < n) : ((Tabled.split n s).getD 
   congr 1; omega
 
 /-- **The program starts in this state**, whatever is in the registers. -/
-theorem begins (f : Fine M B) (v : Nat → Nat) :
-    Rel M B (fun a => (memory M B turns s).getD a 0) [] (start s)
+theorem begins (f : Fine M B) (v : Nat → Nat) {left : Nat} :
+    Rel M B (fun a => (memory M B turns s).getD a 0) [] (start s left)
       ⟨v, fun a => (memory M B turns s).getD a 0, (memory M B turns s).length⟩ where
   var _ h := by cases h
   still _ _ := rfl
