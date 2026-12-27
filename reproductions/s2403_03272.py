@@ -19,6 +19,7 @@ import stim
 from compare import Item, Study
 from noises import noise_of
 
+from scalerqec import codes
 from scalerqec.logicalq import Trial, program
 
 PAPER = "2403.03272"
@@ -82,6 +83,7 @@ study = Study(
     title="Correlated decoding of logical algorithms with transversal gates",
     authors="M. Cain, C. Zhao, H. Zhou, N. Meister, J. P. Bonilla Ataides, A. Jaffe, D. Bluvstein, M. D. Lukin",
     journal="Phys. Rev. Lett. 133, 240602 (2024)",
+    drawn=("One of the two blocks, for d = 5", lambda: codes.surface_code(5)),
     items=[
         Item(
             "A CNOT, each block decoded by itself",

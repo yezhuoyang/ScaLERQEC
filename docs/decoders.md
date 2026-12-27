@@ -266,8 +266,7 @@ print(here)
 
 - *No answer.* `require` with a false condition, a loop that reaches its limit and a wrong place in an array end the program without
   an answer. Such a shot counts as wrong, and every method warns if there are any: `no answer for 3,360 of the 10,869 shots that
-  it had to decode`. The tables of `sweep` and `threshold` say it at the end of each line, and `compare` and `diagnose` in their findings.
-  Then the logical error rate may say more about a limit than about the decoder.
+  it had to decode`. The tables of `sweep` and `threshold` say it for every point. Then the logical error rate may say more about a limit than about the decoder.
 - *Not proved*: that the graph in the tables is the one of the circuit. Stim computes it. For one circuit, Lean checks that the
   tables are those of the graph that is written in the proof.
 

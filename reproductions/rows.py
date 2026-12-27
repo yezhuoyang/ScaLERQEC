@@ -252,6 +252,14 @@ class Average(NamedTuple):
         return f"{self.word}{self.within}, {numbers}"
 
     @property
+    def short(self) -> str:
+        """The same for a plot: ``CONFIRMED, 12``, ``REFUTED, 1 of 12`` or ``REFUTED together, 12``."""
+        if self.word != REFUTED or self.count == 1:
+            return f"{self.word}{self.within}, {self.count}"
+        some = f", {self.refuted} of" if self.refuted else " together,"
+        return f"{self.word}{some} {self.count}"
+
+    @property
     def _said(self) -> str:
         if self.chance is None:
             return f"{self.ratio:.4f} on average, and between {self.low:.4f} and {self.high:.4f}"
@@ -271,6 +279,7 @@ class Average(NamedTuple):
         return self._asdict() | {
             "rest": self.rest and self.rest.to_dict(),
             "says": self.says,
+            "short": self.short,
             "text": str(self),
         }
 

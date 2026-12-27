@@ -69,7 +69,7 @@ for every variant with its `name`.
 "scalerqec comparison summary 1", for the file of a comparison: `findings`, `changes`, `kinds` (of noise), `designs` with `name`, `ler`, `low`, `high`, `power` and `shares` (of the kinds
 of noise), and `report`. With `--design NAME` everything above holds for this variant.
 
-The files themselves are described in docs/diagnosis.md of the repository. They are large, because they contain the sample: read them with `report`.
+The files themselves are described in docs/diagnosis_reference.md of the repository. They are large, because they contain the sample: read them with `report`.
 
 ## `scalerqec compare`: "scalerqec compare 1"
 
@@ -94,7 +94,8 @@ The files themselves are described in docs/diagnosis.md of the repository. They 
 |---|---|
 | `unit` | "round" or "shot": what the rates are for |
 | `findings` | the summary in sentences |
-| `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept` |
+| `warnings` | the last of them: the decoder had no answer for some shots, or it is not proved. Always pass them on |
+| `points` | `size`, `p`, `ler`, `low`, `high`, `method`, `shots`, `failures` (null if the method does not count them), `kept`, `doubts` (for how many shots the decoder had no answer or broke a promise; usually empty) |
 | `target` | `sweep --target`: the logical error rate that was asked for |
 | `trends` | for every `p`: the `factor` by which the rate falls if the size grows by 2, and its `error`; `start`, `slope` and their covariance `spread` of the line ln(LER) = start + slope * size; the `sizes` in it; `scatter`, the factor in `spread` for points that are no line; `without_smallest`, the same line without the smallest size |
 | `needed` | `sweep --target`: for every `p` the `size` that reaches the target; `exact` and `error`, where the line meets the target; `extrapolated`; or the `reason` why no size can be named |

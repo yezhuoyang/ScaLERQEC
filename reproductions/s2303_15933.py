@@ -14,7 +14,7 @@ from pathlib import Path
 from compare import Item, Ours, Study
 from noises import noise_of
 
-from scalerqec import threshold
+from scalerqec import codes, threshold
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.rounds import SurfaceRoundH, memory_program
 
@@ -59,6 +59,7 @@ study = Study(
     title="Sparse Blossom: correcting a million errors per core second with minimum-weight matching",
     authors="O. Higgott, C. Gidney",
     journal="Quantum 9, 1600 (2025)",
+    drawn=("The surface code for d = 5", lambda: codes.surface_code(5)),
     items=[
         Item(
             "Threshold",

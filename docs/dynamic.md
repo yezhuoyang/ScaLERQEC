@@ -248,7 +248,7 @@ report.what_if({"idle": 0.5})
 `diagnose` can also tell if a program is not fault-tolerant: "One fault alone can cause a logical error", with an example.
 
 The page is one file that needs nothing else. The JSON file has the format `"scalerqec program diagnosis 1"`. `ler`, `sample`, `findings`,
-`power`, `budget`, `selection`, `sizes`, `patterns` and `reweight` are as in [a diagnosis](diagnosis.md#the-json-files), and:
+`power`, `budget`, `selection`, `sizes`, `patterns` and `reweight` are as in [a diagnosis](diagnosis_reference.md#the-json-files), and:
 
 | Key | Content |
 |---|---|

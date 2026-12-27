@@ -20,6 +20,7 @@ from ldpc.ckt_noise.dem_matrices import detector_error_model_to_check_matrices
 from ldpc.sinter_decoders import SinterBpOsdDecoder
 from noises import noise_of
 
+from scalerqec import codes
 from scalerqec.logicalq import Trial
 from scalerqec.logicalq.library import Toric, product
 from scalerqec.logicalq.rounds import direct_round
@@ -133,6 +134,7 @@ study = Study(
     title="Decoding across the quantum LDPC code landscape",
     authors="J. Roffe, D. R. White, S. Burton, E. T. Campbell",
     journal="Phys. Rev. Research 2, 043423 (2020)",
+    drawn=("The toric code for L = 5", lambda: codes.toric_code(5)),
     items=[
         Item("Toric codes, BP+OSD-CS", build=checks, noise=x_errors, decoder=SWEEP),
         Item("Random codes, BP+OSD-CS", build=checks, noise=x_errors, decoder=SWEEP),

@@ -39,12 +39,15 @@ addEventListener("load", () => {
   XMLSerializer.prototype.serializeToString = function (x) { if (!(Number(x.getAttribute("width")) > 200)) wrong.push("a chart of " + x.getAttribute("width") + " pixels"); return serialize.call(this, x); };
   HTMLAnchorElement.prototype.click = function () { files.add(this.download); }; // a download would stop a browser without a window
   try {
+    for (const x of document.querySelectorAll("details")) x.open = true;
+    settle();
     const live = () => document.querySelector(".live") ? document.querySelector(".live").parentElement.textContent : [...document.querySelectorAll("input[type=range]")].map((x) => x.value).join();
     const before = live();
     for (const x of document.querySelectorAll("input[type=range]")) { x.value = 0.5; x.dispatchEvent(new Event("input")); }
     const after = live();
     if (before === after && document.querySelector("input[type=range]")) wrong.push("the sliders change nothing");
     for (const x of document.querySelectorAll("select")) for (const y of [...x.options].map((o) => o.value)) { const now = document.querySelector("select"); now.value = y; now.dispatchEvent(new Event("change")); }
+    for (const x of document.querySelectorAll(".file")) x.click(); // the loop can miss them, if a button makes a list shorter
     for (let i = 0; i < 400; i++) { const all = [...document.querySelectorAll("button, [role=button]")]; if (i >= all.length) break; for (const _ of [1, 2]) (document.contains(all[i]) ? all[i] : [...document.querySelectorAll("button, [role=button]")][i])?.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
     const first = document.querySelector("[aria-label='What to show'] button");
     if (first) { [...document.querySelectorAll("[aria-label='What to show'] button")].find((x) => x.textContent === "Comparison").click(); }
@@ -63,6 +66,17 @@ addEventListener("load", () => {
 });
 addEventListener("error", (e) => document.body.setAttribute("data-crash", e.message));
 </script></body>"""
+# A page shows the answer and the pictures. All the rest is in one part, which is closed at first.
+FOCUS = VISIT.replace(
+    "  try {\n",
+    """  try {
+    const closed = [...document.querySelectorAll("details.more")];
+    if (document.querySelector("section") && closed.length !== 1) wrong.push(closed.length + " parts with the details");
+    const said = document.getElementById("app").innerText.split(/\\s+/).length; // the qubits of the map have their numbers in it
+    if (said > 420) wrong.push(said + " words before anybody asks for the details");
+""",
+    1,
+)
 SEND = """<script>addEventListener("load", () => {%s
   parent.postMessage(document.documentElement.outerHTML, "*");
 });</script></body>"""
@@ -120,7 +134,7 @@ def reports():
                         for x in ((1, 0.8, 1.3) if d < 20 or p > 0.001 else (0, 0, 1))
                     ),
                     method="ladder",
-                    doubts=["Mine had no answer for 9 of the 1,000 shots"] * (d == 20),
+                    doubts=["no answer for 9 of the 1,000 shots"] * (d == 20),
                 )
                 for d in (3, 10, 20)
                 for p in (0.001, 0.003, 0.009)
@@ -205,7 +219,7 @@ needs_a_browser = pytest.mark.skipif(
 @pytest.mark.parametrize("width", [1280, 600, 390])
 @pytest.mark.parametrize("name", NAMES)
 def test_everything_on_the_page_works(reports, name, width, tmp_path):
-    page = seen(reports[name], width, tmp_path)
+    page = seen(reports[name], width, tmp_path, FOCUS)
     assert "data-crash" not in page.split("<main")[0], re.findall(r'data-crash="[^"]*"', page)
     assert re.findall(r'data-result="([^"]*)"', page) == [f"fine at {width}"]
 
@@ -214,10 +228,13 @@ def test_everything_on_the_page_works(reports, name, width, tmp_path):
 def test_numbers_that_were_chosen_are_there_as_they_are(reports, tmp_path):
     """The zeros of 10 and 20 are no zeros behind a decimal point."""
     page = seen(reports["a sweep"], 1280, tmp_path)
-    assert {">size 3<", ">size 10<", ">size 20<", ">0.003<", ">3, 10, 20<"} <= set(
-        re.findall(r">[^<>]+<", page)
+    assert {">size 3<", ">size 10<", ">size 20<", ">0.003<"} <= set(re.findall(r">[^<>]+<", page))
+    # what nobody may overlook is on the page itself, and for every point in the table
+    assert page.count(">no answer for 9 of the 1,000 shots<") == 3
+    short = (
+        "Decoder: no answer for 9 of the 1,000 shots at size 20, p = 0.001, the worst of 3 points."
     )
-    assert page.count(">Mine had no answer for 9 of the 1,000 shots<") == 3  # in the table
+    assert page.count(f">{short}<") == 1
 
 
 def seen(report, width, tmp_path, script=VISIT):

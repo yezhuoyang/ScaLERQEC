@@ -44,7 +44,7 @@ from .auto import Answer
 from .curves import per_round
 from .diagnosis import Change, Diagnosis, _percent, _short, diagnose
 from .pages import Shown, opened, version
-from .rare.estimate import Z95, about_shots, not_proved
+from .rare.estimate import Z95, about_shots, in_short, not_proved
 
 STRENGTHS = np.geomspace(0.1, 10, 81)  # factors for the noise, for `changes`
 FORMAT = "scalerqec comparison 1"
@@ -216,8 +216,20 @@ class Comparison(Shown):
             said.append(
                 f"{first} needs {qubits[first]} qubits at the same time, {small} only {qubits[small]}."
             )
-        said += [f"{name}: {w}." for name, d in self.designs.items() for w in about_shots(d.answer)]
-        return (*said, *not_proved(d.answer for d in self.designs.values()))
+        return (*said, *self.warnings)
+
+    @property
+    def warnings(self) -> tuple[str, ...]:
+        """What is the matter with the decoders, in short: one had no answer for some shots, or is not
+        proved. They are the last of the `findings`.
+        """
+        answers = {name: self.designs[name].answer for name in self.ranking}
+        said = [
+            f"Decoder of {name}: {in_short(w)}."
+            for name, a in answers.items()
+            for w in about_shots(a)
+        ]
+        return (*said, *not_proved(answers.values()))
 
     def _cause(self, first: str, second: str) -> list[str]:
         """The kinds of noise to which most of the difference of two logical error rates belongs."""
@@ -299,7 +311,7 @@ class Comparison(Shown):
     __repr__ = __str__
 
     def to_dict(self) -> dict[str, Any]:
-        """Everything as numbers and text. docs/diagnosis.md says what is where."""
+        """Everything as numbers and text. docs/diagnosis_reference.md says what is where."""
         rows = [
             {
                 "name": name,
@@ -315,6 +327,7 @@ class Comparison(Shown):
             "text": self._text,
             "clear": self.clear,
             "findings": [*self.findings],
+            "warnings": [*self.warnings],
             "kinds": self.kinds,
             "changes": [
                 {"noise": x.noise, "factor": _short(x.factor), "best": x.best} for x in self.changes

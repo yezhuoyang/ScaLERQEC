@@ -398,10 +398,35 @@ def about_shots(answer: Estimate) -> list[str]:
 
 
 def in_short(warning: str) -> str:
-    """One of `about_shots` for a table, such as "no answer for 632 of the 1,744 shots"."""
+    """One of `about_shots` for a table, such as "no answer for 632 of the 1,744 shots", or for an exact
+    method "no answer for 2 of the 4 syndromes, probability 0.1".
+    """
     kind = next(short for said, short in ABOUT_SHOTS.items() if said in warning)
     many = re.search(r" for [\d,]+ of the [\d,]+ \w+", warning)
-    return kind + (many[0] if many else "")
+    likely = re.search(r"together with (probability [-+.e\d]+)", warning)
+    return kind + (many[0] if many else "") + (f", {likely[1]}" if likely else "")
+
+
+def _share(short: str) -> float:
+    """Which part of the shots that is, to find the worst one."""
+    if likely := re.search(r"probability (.+)", short):
+        return float(likely[1])
+    some, every = (*(int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", short)), 0, 0)[:2]
+    return some / max(every, 1)
+
+
+def worst(doubts: Iterable[tuple[str, str]]) -> list[str]:
+    """One sentence for each kind of `in_short`, from pairs of such a text and where it is so."""
+    found: dict[str, list[tuple[str, str]]] = {}
+    for short, where in doubts:
+        found.setdefault(short.partition(" for ")[0], []).append((short, where))
+    said = []
+    for some in found.values():
+        short, where = max(some, key=lambda one: _share(one[0]))
+        said.append(
+            f"Decoder: {short} {where}{f', the worst of {len(some)} points' * (len(some) > 1)}."
+        )
+    return said
 
 
 def plain(x: Any) -> Any:

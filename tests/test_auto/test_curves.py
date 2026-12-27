@@ -104,12 +104,17 @@ def test_every_table_says_where_the_decoder_had_no_answer(tmp_path):
         *rows, last = str(found).splitlines()[-4:]
         assert ["no answer for" in row for row in (*rows, last)] == [False, False, True, True]
         assert re.search(r"  no answer for ([\d,]+) of the ([\d,]+) shots$", last)
-        said = [w for w in found.warnings if "no answer" in w]
-        assert said == [f"Size 5, p = 0.2: {silent[-1].doubts[0]}."] and "count as wrong" in said[0]
-        assert any("2 of the 4 points have a warning like this" in w for w in found.findings)
+        said = [
+            f"Decoder: {x.doubts[0]} at size 5, p = {x.p}, the worst of 2 points." for x in silent
+        ]
+        assert found.warnings[0] in said and found.warnings[0] in found.findings
+        assert found.to_dict()["warnings"] == [*found.warnings]
     designs = compare({"A": family(3, 0.1), "B": family(5, 0.1)}, seconds=1, decoder=AT_MOST_ONE)
-    assert ["no answer" in x for x in designs.findings].count(True) == 1
-    assert "* B: AtMostOne had no answer for" in str(designs)
+    assert re.fullmatch(
+        r"Decoder of B: no answer for 2 of the 4 syndromes, probability 0.1\.", designs.warnings[0]
+    )
+    assert "NOT PROVED" in designs.warnings[1] and designs.findings[-2:] == designs.warnings
+    assert f"* {designs.warnings[0]}" in str(designs)
     assert "* AtMostOne had no answer for" in str(designs.designs["B"])
     assert "no answer" not in str(designs.designs["A"])
 
@@ -124,12 +129,32 @@ def test_the_warnings_about_shots_in_short():
     counts = Counter(silent=2000, nothing=5, asked=70, broken=3, unchecked=4)
     said = doubts(decoder, counts, "of the 10,000 shots that it had to decode", "probability 0.1")
     said = about_shots(Estimate(0.1, 0.1, 0.1, "exact", 0.0, warnings=(*said, "another one")))
-    assert [*map(in_short, said)] == [
-        "no answer for 2,000 of the 10,000 shots",
+    short = [*map(in_short, said)]
+    assert short == [
+        "no answer for 2,000 of the 10,000 shots, probability 0.1",
         "no answer for 5 of the 70 questions",
         "BROKE A PROMISE for 3 of the 10,000 shots",
         "promises not checked for 4 of the 10,000 shots",
     ]
+    points = [
+        Point(
+            3,
+            0.1,
+            10,
+            1,
+            0.1,
+            0.05,
+            0.2,
+            doubts=["no answer for 1,030 of the 9,000 shots", *short[2:]],
+        ),
+        Point(5, 0.1, 10, 1, 0.1, 0.05, 0.2, doubts=short[:1]),
+        Point(7, 0.1, 10, 1, 0.1, 0.05, 0.2),
+    ]
+    assert Curves(tuple(points)).warnings == (
+        "Decoder: no answer for 1,030 of the 9,000 shots at size 3, p = 0.1, the worst of 2 points.",
+        f"Decoder: {short[2]} at size 3, p = 0.1.",
+        f"Decoder: {short[3]} at size 3, p = 0.1.",
+    )
 
 
 @pytest.mark.parametrize("sizes", [(3, 5), (3, 5, 7), (5, 7, 9), (3, 5, 7, 9, 11, 13)])

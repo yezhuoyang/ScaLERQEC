@@ -270,10 +270,9 @@ study = Study(
             about=["pseudothresholds", "numbers of rounds", CURVES],
         ),
     ],
-    differs="With the rule of Shor, our pseudothreshold for d = 9 is 4.7 ± 0.3 % higher than the published one. The other 11 agree. "
-    "In figure 3, the curves for d = 3 agree within 2 %, and those for d = 5, 7 and 9 differ by 4 to 17 %. A possible reason, "
-    "which is not proved: the paper does not say what its decoder does with a syndrome that no t errors explain, and for d = 3 "
-    "there is none. With eight other sets of fixed operators, chosen at random, our rate at the published pseudothreshold for d = 9 "
+    differs="The curves for d = 3 agree within 2 %, those for d = 5, 7 and 9 differ by 4 to 17 %, and one pseudothreshold of 12 by 4.7 ± 0.3 %. "
+    "A possible reason, which is not proved: the paper does not say what its decoder does with a syndrome that no t errors explain.\n"
+    "For d = 3 there is no such syndrome. The pseudothreshold is that for d = 9 with the rule of Shor, and ours is the higher one. With eight other sets of fixed operators, chosen at random, our rate at the published pseudothreshold for d = 9 "
     "with the rule of Shor was 0.91 to 1.13 times the published one, and with those that we use it is 0.82 times. So this choice "
     "alone moves the rate by as much. This does not say which of the two results is right.",
     items=[
