@@ -30,7 +30,7 @@ import numpy as np
 import stim
 from numpy.typing import NDArray
 
-from ..sampling import clifford_circuit
+from ..sampling import clifford_circuit, closed
 from .tracking import BITS, Span, clash, operator_on
 
 Matrix = NDArray[Any]
@@ -197,7 +197,7 @@ def mirrored(circuit: Any) -> str:
     and Z exchanged, up to signs.
     """
     lines = []
-    for op in stim.Circuit(str(circuit)).flattened():
+    for op in stim.Circuit(closed(str(circuit))).flattened():
         if op.name != "TICK":
             if op.name not in MIRROR:
                 raise ValueError(

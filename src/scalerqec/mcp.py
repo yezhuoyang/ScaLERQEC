@@ -798,7 +798,9 @@ def guide(
         raise ToolError(str(error)) from None
 
 
-def _tool(what: Callable[..., Any], title: str, writes: bool = False) -> Tool:
+def _tool(
+    what: Callable[..., Any], title: str, writes: bool = False, structured: bool | None = None
+) -> Tool:
     """A tool that refuses arguments with unknown names.
 
     Otherwise a misspelt one would be ignored without a word.
@@ -806,6 +808,7 @@ def _tool(what: Callable[..., Any], title: str, writes: bool = False) -> Tool:
     tool = Tool.from_function(
         what,
         title=title,
+        structured_output=structured,
         annotations=ToolAnnotations(
             read_only_hint=not writes, destructive_hint=False, open_world_hint=False
         ),

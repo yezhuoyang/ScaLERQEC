@@ -70,3 +70,4 @@ Read these when you need them (`scalerqec skill NAME` prints them, and the MCP t
 * [statistics](references/statistics.md): honest comparisons, time budgets, tests in a pipeline
 * [mistakes](references/mistakes.md): what agents get wrong most often. Read it before you report a result
 * [fields](references/fields.md): all fields of the JSON answers, and the exit codes
+* [notebook](references/notebook.md): everything from Python, with examples to copy. Read it when you write a notebook or a script

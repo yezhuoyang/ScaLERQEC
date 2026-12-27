@@ -22,6 +22,7 @@ from scalerqec import (
 )
 from scalerqec.equivalence import Match
 from scalerqec.tasks import _judged, _load, _scaled, _trust, _Variant
+from tests.fair import covers
 
 SMALL = dict(rounds=3, noise="SD6", p=0.002)
 LEAKY = (
@@ -37,6 +38,9 @@ def coins(a, b):
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory):
     return tmp_path_factory.mktemp("agents")
+
+
+GOOD, BAD = 0.0057134, 0.00863  # their logical error rates: exact, and +- 0.00002
 
 
 @pytest.fixture(scope="module")
@@ -287,7 +291,7 @@ def test_all_ways_to_a_rate_per_round_agree(folder):
 def test_the_summary_of_a_diagnosis_is_small_and_true(bad, folder):
     assert bad["format"] == "scalerqec diagnosis summary 1" and len(json.dumps(bad)) < 8000
     assert (
-        bad["low"] < 0.0088 < bad["high"]
+        covers(bad, BAD)
         and bad["budget"][0]["name"] == "CX"
         and bad["budget"][0]["factor_if_halved"] < 1 < bad["budget"][0]["factor_if_doubled"]
     )
@@ -488,7 +492,7 @@ def test_compare_finds_the_better_circuit(schedules):
     )
     assert (
         "good.stim is better" in result["verdict"]
-        and result["pairs"][0]["low"] < 0.0088 / 0.005713 < result["pairs"][0]["high"]
+        and covers(result["pairs"][0], BAD / GOOD)
         and "reasons" not in result
     )
 

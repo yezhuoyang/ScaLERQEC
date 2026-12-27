@@ -41,6 +41,8 @@ rare to simulate.
 * :class:`MonteLERcalc`: plain Monte Carlo
 * :class:`SymbolicLERcalc`: the exact error rate of a small circuit as a polynomial in p
 * :class:`HotspotAnalyzer`: which kinds of faults cause the failures
+* :mod:`scalerqec.notebook`: ``%load_ext scalerqec`` and ``%%ask`` let your own AI agent work in your
+  notebook
 * :mod:`scalerqec.qepg`: the first C++ core, kept as an independent second implementation
 
 The names of this package are imported when they are first used. A program or a worker process that
@@ -68,6 +70,7 @@ if TYPE_CHECKING:
         factories,
         leakage,
         logical,
+        notebook,
         postselection,
         qepg,
         rare,
@@ -129,6 +132,7 @@ _MODULES = (
     "factories",
     "leakage",
     "logical",
+    "notebook",
     "postselection",
     "qepg",
     "rare",
@@ -199,6 +203,20 @@ def __getattr__(name: str):
     return value
 
 
+def load_ipython_extension(shell) -> None:
+    """``%load_ext scalerqec``: adds ``%ask``, with which an AI agent works in the notebook."""
+    from .notebook import load_ipython_extension as load
+
+    load(shell)
+
+
+def unload_ipython_extension(shell) -> None:
+    """``%unload_ext scalerqec``."""
+    from .notebook import unload_ipython_extension as unload
+
+    unload(shell)
+
+
 def __dir__() -> list[str]:
     return sorted({*globals(), *__all__, "__version__"})
 
@@ -264,6 +282,7 @@ __all__ = [
     "logical",
     "logical_error_rate",
     "more_than",
+    "notebook",
     "postselection",
     "protects",
     "qepg",

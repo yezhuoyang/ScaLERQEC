@@ -17,6 +17,8 @@ from urllib.error import URLError
 
 import pytest
 
+from scalerqec.rare.strata import TooLittleTime
+
 TUTORIALS = Path(__file__).parent.parent / "tutorials"
 NOTEBOOKS = sorted(TUTORIALS.glob("*/*.ipynb"))
 SMALL = {"SECONDS": 1, "SHOTS": 2000, "shots": 2000}  # at most, for every point
@@ -92,7 +94,10 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
         with plt.rc_context(), warnings.catch_warnings():
             warnings.simplefilter("ignore")  # small budgets give poor answers, and some say so
             for source, text in [*stored, *((block, None) for block in answers(path))]:
-                with contextlib.redirect_stdout(io.StringIO()) as printed:
+                with (
+                    contextlib.redirect_stdout(io.StringIO()) as printed,
+                    contextlib.suppress(TooLittleTime),  # a diagnosis may say so, after one second
+                ):
                     exec(compile(small(source), path.name, "exec"), names)
                 if text is not None and not depends_on_chance(source, by_chance):
                     now = printed.getvalue()

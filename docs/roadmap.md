@@ -5,7 +5,6 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 
 ## In work
 
-* **Ask your own AI agent inside a Jupyter notebook.** You type a wish, and your local Claude Code or Codex writes and runs the cells in this notebook. Today you can [connect it over MCP](agents.md), and talk to it in its own window.
 * **Dynamic circuits.** `if` and `while` on measurement results: adaptive flag error correction, repeat until success, and a decoder in the loop that decides what the circuit does next. Pauli corrections that depend on
   results (`CX rec[-1] 0`) work already.
 
@@ -24,6 +23,7 @@ to you, say so in a [discussion](https://github.com/yezhuoyang/ScaLERQEC/discuss
 
 ## More to connect
 
+* The bar for [your own AI agent](notebook_agent.md) in VS Code. `%%ask` works there inside its cell.
 * Qiskit: read a `QuantumCircuit` and a `NoiseModel`. Export works already.
 * IBM's dynamic circuits, when `if` and `while` work.
 

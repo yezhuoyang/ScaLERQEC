@@ -108,9 +108,35 @@ def test_what_would_change_the_order(pair):
     ].factor == pytest.approx(2, rel=0.03)
 
 
-def test_designs_that_are_equal():
-    same = compare({"one": coins(0.01, 0.01), "two": coins(0.01, 0.01)}, seconds=1)
+def test_designs_that_are_equal(pair, tmp_path):
+    known = compare({"one": coins(0.01, 0.01), "two": coins(0.01, 0.01)}, seconds=1)
+    assert known.findings[0] == "one and two have the same logical error rate."
+    # sampled, but only once: two samples differ by more than their errors in one of twenty cases
+    memory = diagnose(codes.surface_code(3).memory(3), noise=SD6NoiseModel(0.003), seconds=1)
+    same = compare({"one": memory, "two": memory})
     assert "cannot be told apart yet" in same.findings[0] and not same.changes
+    assert pair.clear and not known.clear and not same.clear
+    for found in pair, known, same:
+        file = found.save(tmp_path / "saved.json")
+        assert json.loads(file.read_text())["clear"] is found.clear is Comparison.load(file).clear
+
+
+def test_decoders_that_nobody_asked_for():
+    """A fault with four detectors is too much for matching, so this circuit gets another decoder."""
+    checks = "\n".join(f"DETECTOR rec[{k - 5}]" for k in range(4))
+    many = stim.Circuit(
+        f"R 0 1 2 3 4\nE(0.05) X0 X1 X2 X3 X4\nX_ERROR(0.02) 0 1 2 3 4\nM 0 1 2 3 4\n{checks}\n"
+        "OBSERVABLE_INCLUDE(0) rec[-1]"
+    )
+    designs = {"plain": coins(0.01, 0.01), "many": many}
+    found = compare(designs, seconds=1)
+    used = {name: d.answer.decoder for name, d in found.designs.items()}
+    said = [x for x in found.findings if x.startswith("The decoders differ")]
+    assert len({*used.values()}) == 2 and len(said) == 1
+    assert "ScaLERQEC chose that of many itself" in said[0]
+    assert all(f"{used[name]} for {name}" in said[0] for name in designs)
+    same = compare(designs, decoder="bposd", seconds=1)
+    assert not any("decoders differ" in x for x in same.findings)
 
 
 def test_the_unit(tmp_path):

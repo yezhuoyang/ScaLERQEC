@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "docs/language.md"
-NOTEBOOKS = [ROOT / "tutorials/basics/14_programs_with_proofs.ipynb"]
+NOTEBOOKS = [ROOT / "tutorials/basics/15_programs_with_proofs.ipynb"]
 SIZES = {"Surface": range(1, 10), "XZZX": range(1, 10), "Iceberg": range(6)}
 BLOCK = re.compile(r"^```python\n(.*?)^```\n(?:\n```text\n(.*?)^```\n)?", re.MULTILINE | re.DOTALL)
 

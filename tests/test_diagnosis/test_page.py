@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import stim
 
 from scalerqec import Program, SD6NoiseModel, Threshold, codes, compare, diagnose
 from scalerqec.curves import Curves, Point
@@ -152,8 +153,6 @@ def test_the_page_needs_nothing_else(reports, name, tmp_path):
 
 
 def test_names_cannot_break_out_of_the_page():
-    import stim
-
     evil = "</script><b>"
     circuit = stim.Circuit(
         f"R 0 1\nX_ERROR[{evil}](0.1) 0\nX_ERROR(0.1) 1\nM 0 1\nDETECTOR "
@@ -240,8 +239,6 @@ def test_the_page_names_the_size_that_python_names(tmp_path):
 @needs_a_browser
 def test_the_page_divides_a_shot_as_python_does(tmp_path):
     """Into rounds, for several observables, one of which discards the shot."""
-    import stim
-
     qubits = "0 1 2 3 4 5"
     many = stim.Circuit(
         f"R {qubits}\nX_ERROR(0.06) {qubits}\nM {qubits}\n"
@@ -264,6 +261,25 @@ def test_the_page_divides_a_shot_as_python_does(tmp_path):
     now = found.what_if(1.5)
     assert float(best) == pytest.approx(now["many"].ler, rel=0.01)
     assert float(other) == pytest.approx(now["one"].ler, rel=0.01)
+
+
+@needs_a_browser
+def test_a_page_names_no_winner_without_a_proof(tmp_path):
+    def coin(p):
+        return stim.Circuit(f"X_ERROR({p}) 0\nM 0\nOBSERVABLE_INCLUDE(0) rec[-1]")
+
+    words = "\n  document.querySelectorAll('script').forEach((x) => x.remove());"
+    for other, clear in ((0.02, False), (0.03, True)):
+        found = compare({"one": coin(0.02), "two": coin(other)}, seconds=0.5, seed=3)
+        assert found.clear is clear
+        page = seen(found, 1280, tmp_path, SEND % words)
+        assert ("No difference proved" in page) is not clear
+        assert ("The lowest logical error rate" in page) is clear
+        assert ("is the best, with" in page) is clear
+        assert ("has the lowest estimate, but no difference is proved" in page) is not clear
+    assert "one and two have the same logical error rate." in str(
+        compare({"one": coin(0.02), "two": coin(0.02)}, seconds=0.5)
+    )
 
 
 def test_the_pages_are_part_of_the_package():

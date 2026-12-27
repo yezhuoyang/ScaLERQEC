@@ -6,6 +6,7 @@ VIEWS.comparison = (DATA, root) => {
   const part = (ler, n, k) => { if (n === 1 || ler >= 1) return Math.min(1, ler); const wrong = -Math.expm1(Math.log1p(-ler) / k), less = Math.min(wrong, 1 - wrong), flips = less === 0.5 ? 0.5 : -Math.expm1(Math.log1p(-2 * less) / n) / 2; return -Math.expm1(k * Math.log1p(-(wrong > 0.5 ? 1 - flips : flips))); };
   const canFail = (e) => Math.max(1, Array.from({ length: e.observables }, (_, i) => `L${i}`).filter((name) => !e.postselect.includes(name)).length);
   const after = (d, factors) => { const now = reweigh(d.diagnosis, d.diagnosis.reweight.kinds.map((k) => factors[k] ?? 1)), y = part(now.factor * d.diagnosis.ler.value, d.per, canFail(d.diagnosis.experiment)); return { y, error: now.error, kept: now.kept }; };
+  const wide = (d) => Math.log(d.ler[2] / d.ler[1]) / 3.92; /* the standard error of the logarithm */
   const per = D.every((d) => d.per === 1) ? "shot" : D.every((d) => d.per === d.diagnosis.experiment.rounds) ? "round" : "part of a shot", power = (d, k) => (d.diagnosis.budget.find((b) => b.name === k) || { power: 0, error: 0, rate: 0 });
 
   const tabs = h("div", { class: "bar", style: "margin-bottom:18px" }), body = h("div");
@@ -18,9 +19,9 @@ VIEWS.comparison = (DATA, root) => {
   };
 
   function header() {
-    const [a, b] = D, times = b.ler[0] / a.ler[0];
+    const [a, b] = D, times = number(b.ler[0] / a.ler[0], 3), big = DATA.clear ? a.name : "No difference proved";
     return [heading("Which design is best?", "comparison.json", () => again()),
-      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: "The lowest logical error rate" }), h("div", { class: "big", style: a.name.length > 14 ? "font-size:34px;white-space:normal" : null, text: a.name }), h("div", { class: "soft", text: `${number(times, 3)} times lower than ${b.name}` })),
+      h("div", { class: "hero" }, h("div", {}, h("div", { class: "soft", text: DATA.clear ? "The lowest logical error rate" : "The two lowest logical error rates" }), h("div", { class: "big", style: big.length > 14 ? "font-size:34px;white-space:normal" : null, text: big }), h("div", { class: "soft", text: DATA.clear ? `${times} times lower than ${b.name}` : `The estimates of ${a.name} and ${b.name} differ by a factor of ${times}` })),
         h("div", { class: "card" }, h("h3", { text: `Logical error rate per ${per}, with 95 % intervals` }), dots(D.map((d) => ({ name: d.name, colour: d.colour, y: d.ler[0], low: d.ler[1], high: d.ler[2] }))))),
       h("ul", { class: "card findings" }, DATA.findings.map(capital).map((text) => h("li", { text })))];
   }
@@ -37,10 +38,11 @@ VIEWS.comparison = (DATA, root) => {
     const live = h("div"), readouts = [];
     const apply = () => {
       const f = Object.fromEntries(KINDS.map((k) => [k, state.factors[k] * state.all])), now = D.map((d) => ({ d, ...after(d, f) })), order = [...now].sort((a, b) => a.y - b.y), rough = now.some((x) => !(x.error < 0.3)), same = Object.values(f).every((x) => x === 1);
+      const [one, two] = order, sure = same ? DATA.clear : Math.log(two.y / one.y) > 2 * Math.hypot(one.error, two.error, wide(one.d), wide(two.d));
       const along = (x) => Object.fromEntries(KINDS.map((k) => [k, f[k] * (state.along === "all noise" || state.along === k ? x : 1)])), xs = Array.from({ length: 31 }, (_, i) => 0.125 * 64 ** (i / 30));
       const series = D.map((d) => ({ name: d.name, colour: d.colour, curve: xs.map((x) => ({ x, ...after(d, along(x)) })).filter((p) => p.error < 0.3 && p.y > 0) })).filter((one) => one.curve.length > 1);
       live.replaceChildren(...[h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: order[0].d.name }),
-        h("div", { class: "soft", text: `is the best, with ${number(order[0].y)}; ${order.slice(1).map((x) => `${x.d.name}: ${number(x.y)}`).join(", ")}` }), rough ? h("div", { class: "warn", text: "▲ Too large a change for these samples. Run the changed noise itself." }) : null,
+        h("div", { class: "soft", text: `${sure ? "is the best" : "has the lowest estimate, but no difference is proved"}, with ${number(order[0].y)}; ${order.slice(1).map((x) => `${x.d.name}: ${number(x.y)}`).join(", ")}` }), rough ? h("div", { class: "warn", text: "▲ Too large a change for these samples. Run the changed noise itself." }) : null,
         h("div", { style: "height:14px" }), h("label", { class: "soft", style: "display:block;font-size:13px;margin-bottom:12px" }, "Along ", h("select", { style: "font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:7px;padding:3px 6px", onchange: (e) => { state.along = e.target.value; apply(); } }, ["all noise", ...KINDS].map((k) => h("option", { value: k, selected: k === state.along, text: k })))),
         series.length ? lines(series, { height: 330, ends: false, xlog: true, xs: [0.125, 8], yname: `logical error rate per ${per}`, xname: `strength of ${state.along}`, xtext: (x) => `× ${plain(x)}`, marks: [{ x: 1, text: "" }], label: `Logical error rates against the strength of ${state.along}` }) : null].filter(Boolean));
       settle(live);

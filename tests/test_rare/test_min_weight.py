@@ -18,6 +18,7 @@ from scalerqec.rare import Exact, Experiment, min_weight, stratified
 from scalerqec.rare.chains import PATIENCE, chains_of
 from scalerqec.rare.estimate import poisson_weights
 from scalerqec.rare.strata import TooLittleTime
+from tests.fair import covers
 
 from .small import (
     ORDER,
@@ -1386,7 +1387,7 @@ def test_a_run_whose_time_is_over_after_the_pilot_runs(monkeypatch):
     """
     computer, exact = SlowComputer(monkeypatch, repetition(5, 2, 5e-3)), 7.542e-5
     result, used = computer.seconds(min_weight, seconds=0.5)
-    assert used < 2 and result.low < exact < result.high and result.rel_err < 0.3
+    assert used < 2 and covers(result, exact) and result.rel_err < 0.3
 
 
 @pytest.mark.filterwarnings("error")
@@ -1499,9 +1500,8 @@ def test_the_longest_chains_are_left_out_if_shots_hardly_ever_contain_them():
 def test_other_decoders_need_an_enumeration():
     case = RandomCase(1)
     result = min_weight(Experiment(case.circuit, case.decoder), shots=5000)
-    assert (
-        result.details["onset"] is not None
-        and result.low <= Exact(Experiment(case.circuit, case.decoder)).ler() <= result.high
+    assert result.details["onset"] is not None and covers(
+        result, Exact(Experiment(case.circuit, case.decoder)).ler()
     )
     circuit = surface(5, 3, 1e-3)
     with pytest.raises(ValueError, match="the decoder is not plain minimum-weight matching"):
@@ -1551,7 +1551,7 @@ def test_strata_without_a_failure_count_if_the_decoder_is_not_matching(sizes, sh
     experiment = Experiment(circuit, Majority(sizes[0]))
     for seed in range(3):
         result = min_weight(experiment, shots=shots, seed=seed)
-        assert result.low <= exact <= result.high
+        assert covers(result, exact)
         unseen = [s for s in result.strata if s.shots and not s.failures]
         # what is in the interval is the limit of these strata, with their probabilities
         most = max(s.high * poisson_weights(experiment.total_rate, s.n)[-1] for s in unseen)
@@ -1559,7 +1559,7 @@ def test_strata_without_a_failure_count_if_the_decoder_is_not_matching(sizes, sh
         assert "kinds of failure that were not met may decide" in "".join(result.warnings)
     # with matching, the chains limit what can be missing
     result = min_weight(Experiment(circuit), shots=20_000)
-    assert result.low <= exact <= result.high < 1.5 * exact and not result.warnings
+    assert covers(result, exact) and result.high < 1.5 * exact and not result.warnings
 
 
 def test_a_refusal_names_its_reason():
@@ -1708,7 +1708,8 @@ def test_failures_far_below_1e_30():
     result = min_weight(Experiment(circuit), shots=3000)
     assert (
         exact() < 1e-33
-        and result.low <= exact() <= result.high < 1.5 * exact()
+        and covers(result, exact())
+        and result.high < 1.5 * exact()
         and not result.warnings
     )
 

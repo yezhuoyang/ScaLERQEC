@@ -56,7 +56,7 @@ from . import _engine
 from . import diagnosis as _diagnosis
 from .auto import Answer, logical_error_rate
 from .codes import CheckMatrices, css_memory, css_stability
-from .comparison import Comparison
+from .comparison import Comparison, other_decoders
 from .comparison import compare as _explained
 from .curves import Curves, per_round
 from .curves import sweep as _sweep
@@ -939,6 +939,8 @@ def compare(
         if complete
         else []
     )
+    if not why:  # else it is among the reasons
+        more += other_decoders({v.name: v.answer for v in found})
     result = _judged(found, per, seed, more)
     if not why:
         return result
@@ -965,7 +967,7 @@ def _reasons(
     The verdict stays as it is, because its test allows for the number of variants.
     """
     full = whole.to_dict()
-    full["findings"][0] = judged["verdict"]
+    full["findings"][0], full["clear"] = judged["verdict"], judged["significant"]
     for row in full["designs"]:
         _full(whole.designs[row["name"]], warned[row["name"]], row["diagnosis"])
     said, rows = [*whole.findings[1:]], [_design(row) for row in full["designs"]]

@@ -63,10 +63,14 @@ def store(path: Path) -> float:
 
 
 def joined(outputs: list) -> list:
-    """The outputs, with one piece of text where the kernel sent several."""
+    """The outputs, with one piece of text where the kernel sent several, and without the pages of
+    ScaLERQEC. They are large, and GitHub does not show them: their text stays.
+    """
     found: list = []
     for out in outputs:
         last = found[-1] if found else None
+        if "text/plain" in out.get("data", {}) and "<iframe" in out.data.get("text/html", ""):
+            del out.data["text/html"]
         if out.output_type == "stream" and last and last.get("name") == out.name:
             last.text += out.text
         else:

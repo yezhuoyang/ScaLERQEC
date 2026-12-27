@@ -16,6 +16,7 @@ from scalerqec.rare.estimate import Z95, Spectrum, Stratum, poisson_weights
 from scalerqec.Stratified import LERProfile, Scaler
 from scalerqec.Stratified.profile import noise_factor, strength
 from scalerqec.Stratified.scurve import ScurveModel
+from tests.fair import covers
 
 from ..test_rare.small import repetition, surface
 from ..test_rare.test_missed_kinds import ThreeOrPair, bits
@@ -454,7 +455,7 @@ def test_values_from_a_curve_are_marked_and_widen_the_interval():
     )
     a, b, truth = with_curve.curve(scale=1), without.curve(scale=1), Exact(e).ler(1)
     # without the curve, those f(n) can be anything up to 1
-    assert a.low < truth < a.high and b.low < truth < b.high and b.high > 10 * a.high
+    assert covers(a, truth) and covers(b, truth) and b.high > 10 * a.high
     w = (
         np.exp(-e.total_rate)
         * e.total_rate ** np.arange(31)

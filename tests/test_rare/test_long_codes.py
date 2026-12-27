@@ -12,6 +12,7 @@ from scalerqec.inputs import experiment
 from scalerqec.rare import Exact, ladder, min_weight
 from scalerqec.rare.estimate import CARRIERS, Spectrum, unmeasured
 from scalerqec.rare.strata import Run, TooFewShots
+from tests.fair import covers
 
 ladder_module = sys.modules["scalerqec.rare.ladder"]
 DATA, CHECK = 3, 2  # weights: odd and even, so that no two corrections weigh the same
@@ -78,7 +79,7 @@ def test_the_exact_sum():
         for scale in (1.0, 0.1):
             assert small.ler(scale) == pytest.approx(truth(d, 0.05, scale), rel=1e-9)
     result = min_weight(experiment(two_layers(31, 0.02)), shots=20_000, seed=1)
-    assert result.low < truth(31, 0.02) < result.high and result.rel_err < 0.2
+    assert covers(result, truth(31, 0.02)) and result.rel_err < 0.2
 
 
 def test_the_ladder_refuses_if_failures_need_too_many_faults():
@@ -98,7 +99,7 @@ def test_the_ladder_is_right_if_failures_need_many_faults():
     """
     right = truth(31, 0.02)
     result = ladder(experiment(two_layers(31, 0.02)), shots=250_000, seed=2)
-    assert result.low < right < result.high
+    assert covers(result, right)
     assert result.ler == pytest.approx(right, rel=0.6)
 
 

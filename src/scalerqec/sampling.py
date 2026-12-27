@@ -27,6 +27,7 @@ CircuitLike: TypeAlias = stim.Circuit | str | os.PathLike[str]
 # A stim.Circuit cannot have T gates, so it has S gates with the tag "T" in their place, as in other
 # simulators. A tag can have more words.
 TAGGED = re.compile(r"(?mi)^(\s*)(?:S|SQRT_Z)(_DAG)?\[T(?: ([^\]]*))?\]")
+OPEN = re.compile(r"\s*\w+\[[^\]]*\Z")
 PLAIN = re.compile(r"(?m)^(\s*)T(_DAG)?(?:\[([^\]]*)\])?(?=\s)")
 
 
@@ -35,12 +36,21 @@ def circuit_text(circuit: CircuitLike) -> str:
 
     ``S[T]`` in it becomes ``T``.
     """
-    text = _written(circuit)
+    text = closed(_written(circuit))
     return (
         TAGGED.sub(lambda m: f"{m[1]}T{m[2] or ''}" + f"[{m[3]}]" * bool(m[3]), text)
         if "[T" in text or "[t" in text
         else text
     )
+
+
+def closed(text: str) -> str:
+    """The same text, unless it ends within a tag, as ``H[a`` does: Stim 1.15 never returns from it,
+    and takes more memory all the time. With a line break behind it, Stim refuses it like this.
+    """
+    if OPEN.match(text, text.rfind("\n") + 1):
+        raise ValueError("A tag wasn't closed with ']' before the end of the line.")
+    return text
 
 
 def for_stim(text: str) -> str:

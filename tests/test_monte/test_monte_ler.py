@@ -22,6 +22,7 @@ from scalerqec.bp_osd import BpOsd
 from scalerqec.Monte import MonteLDPC, MonteLERcalc
 from scalerqec.Monte.monteLER import count_logical_errors, with_noise
 from scalerqec.QEC import NoiseModel, SD6NoiseModel, SI1000NoiseModel, SIDNoiseModel, StabCode
+from tests.fair import covers
 
 from .exact_law import exact_ler
 
@@ -362,7 +363,7 @@ def test_the_interval_contains_the_truth(wanted, budget, repeat):
         calc = MonteLERcalc(None, budget, wanted, seed=seed)
         lers.append(calc.calculate_LER_from_stim_circuit(COIN.format(q), repeat=repeat))
         e = calc.estimate
-        assert e.low <= lers[-1] <= e.high
+        assert covers(e, lers[-1])
         error = (e.high - e.low) / 3.92
         # the mean of runs with few errors each scatters more
         if e.details["failures"] == repeat * wanted:
