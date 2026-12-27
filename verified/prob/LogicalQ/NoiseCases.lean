@@ -13,7 +13,7 @@ open ScalerProb
 
 /-- A qubit that rests, in a time step with these operations. -/
 def Rests (s : Site) : Prop := ∃ q during, s.qubits = [q] ∧
-  (s.asks = [.idle during] ∨ s.asks = [.wait] ∨ s.asks = [.idle during, .wait] ∧ ∃ x ∈ during, x.1.reads = true)
+  (s.asks = [.idle during] ∧ (∀ x ∈ during, x.1.reads = false) ∨ s.asks = [.wait] ∨ s.asks = [.idle during, .wait] ∧ ∃ x ∈ during, x.1.reads = true)
 
 theorem rest_rests {resting : List ℕ} {step : List Line} : ∀ s ∈ rest resting step, Rests s := by
   intro s hs
@@ -22,25 +22,34 @@ theorem rest_rests {resting : List ℕ} {step : List Line} : ∀ s ∈ rest rest
   split_ifs at hs with h0
   · simp at hs
   · obtain ⟨q, _, hq⟩ := List.mem_filterMap.1 hs
-    by_cases h1 : q ∈ step.flatMap Line.busy <;> by_cases h2 : step.flatMap Line.read = [] ∨ q ∈ step.flatMap Line.read <;>
-      simp only [h1, h2, if_true, if_false, List.append_nil, List.nil_append, reduceCtorEq, List.cons_append, Option.some.injEq,
-        List.cons_ne_nil] at hq <;> subst hq
-    · exact ⟨q, step.flatMap Line.during, rfl, .inr (.inl rfl)⟩
-    · exact ⟨q, _, rfl, .inl rfl⟩
-    · refine ⟨q, _, rfl, .inr (.inr ⟨rfl, ?_⟩)⟩
-      obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil _ fun h => h2 (.inl h)
-      obtain ⟨l, hl, hal⟩ := List.mem_flatMap.1 ha
+    have h3 : ∀ x, x ∈ step.flatMap Line.read → x ∈ step.flatMap Line.busy := fun x hx => by
+      obtain ⟨l, hl, hx⟩ := List.mem_flatMap.1 hx
+      refine List.mem_flatMap.2 ⟨l, hl, ?_⟩
       match l with
       | .op g groups false =>
-        simp only [Line.read] at hal
-        split_ifs at hal with hg
-        · obtain ⟨qs, hqs, _⟩ := List.mem_flatten.1 hal
-          exact ⟨(g, qs.length), List.mem_flatMap.2 ⟨_, hl, List.mem_map.2 ⟨qs, hqs, rfl⟩⟩, hg⟩
-        · simp at hal
-      | .op g groups true => simp [Line.read] at hal
-      | .tick => simp [Line.read] at hal
-      | .mark _ _ => simp [Line.read] at hal
-      | .note => simp [Line.read] at hal
+        simp only [Line.read] at hx
+        split_ifs at hx
+        · exact hx
+        · simp at hx
+      | .op _ _ true | .tick | .mark _ _ | .note => simp [Line.read] at hx
+    by_cases h1 : q ∈ step.flatMap Line.busy <;>
+      by_cases h2 : (step.flatMap Line.during).any (·.1.reads) = true ∧ q ∉ step.flatMap Line.read
+    · rw [if_pos h1, if_pos h2] at hq
+      simp only [List.nil_append, reduceCtorEq, if_false, Option.some.injEq] at hq
+      subst hq
+      exact ⟨q, step.flatMap Line.during, rfl, .inr (.inl rfl)⟩
+    · rw [if_pos h1, if_neg h2] at hq
+      simp at hq
+    · rw [if_neg h1, if_pos h2] at hq
+      simp only [List.cons_append, List.nil_append, reduceCtorEq, if_false, Option.some.injEq] at hq
+      subst hq
+      exact ⟨q, _, rfl, .inr (.inr ⟨rfl, List.any_eq_true.1 h2.1⟩)⟩
+    · rw [if_neg h1, if_neg h2] at hq
+      simp only [List.append_nil, reduceCtorEq, if_false, Option.some.injEq] at hq
+      subst hq
+      refine ⟨q, _, rfl, .inl ⟨rfl, fun x hx => ?_⟩⟩
+      by_contra h4
+      exact h2 ⟨List.any_eq_true.2 ⟨x, hx, by simpa using h4⟩, fun h5 => h1 (h3 q h5)⟩
 
 theorem sites_kinds (resting : List ℕ) (c : List Line) : ∀ step, ∀ s ∈ sites resting c step,
     (∃ g h, h ∈ g.halves ∧ s.asks = [.op g h]) ∨ (∃ name, s.asks = [.mark name]) ∨ Rests s := by
@@ -85,12 +94,27 @@ def gates : List Gate := [H, S, S_DAG, X, Y, Z, I, SQRT_X, SQRT_X_DAG, SQRT_Y, S
 
 theorem mem_gates (g : Gate) : g ∈ gates := by cases g <;> decide
 
-/-- Some places that are alike: `size` qubits (or `more`), and these conditions are true or false. -/
+/-- The channels of a rule that count at a place. -/
+def Rule.counting (r : Rule) (a : Ask) : List Happens := r.happens.filter (·.counts r.spot.names a)
+
+def Ask.half : Ask → Half
+  | .op _ h => h
+  | _ => .whole
+
+/-- The half of a measurement that also resets, if not all channels of the rule count there. -/
+def halfOf (a : Ask) (r : Option Rule) : Half := if r.all fun r => r.counting a = r.happens then .whole else a.half
+
+def counted (a : Ask) (r : Option Rule) : List (Rule × List Happens) := r.toList.map fun r => (r, r.counting a)
+
+/-- Some places that are alike: `size` qubits (or `more`), and these conditions are true or false.  `rules` are those that count there, with those of
+their channels that do. -/
 structure Case where
   size : ℕ
   more : Bool := false
   known : Known := []
   does : List Does
+  rules : List (Rule × List Happens) := []
+  half : Half := .whole
 deriving DecidableEq
 
 def Sized (size : ℕ) (more : Bool) (w : ℕ) : Prop := w = size ∨ more = true ∧ size ≤ w
@@ -107,13 +131,13 @@ def many : ℕ := (M.rules.map (·.qubits.length)).foldr max 2 + 1
 def sizes : List (ℕ × Bool) := (List.range M.many).map (·, false) ++ [(M.many, true)]
 
 def one (a : Ask) (x : ℕ × Bool) (needed : Bool) : List Case := (branches (M.about a x.1)).filterMap fun b =>
-  if (b.2 = none && needed) || !(b.2.all (·.possible a x.1)) then none else some ⟨x.1, x.2, b.1, doing a b.2⟩
+  if (b.2 = none && needed) || !(b.2.all (·.possible a x.1)) then none else some ⟨x.1, x.2, b.1, doing a b.2, counted a b.2, halfOf a b.2⟩
 
 def ofOps : List Case := gates.flatMap fun g => (M.sizes.filter (g.takes ·.1)).flatMap fun x =>
   g.halves.flatMap fun h => M.one (.op g h) x true
 
 def ofMarks : List Case := (M.rules.flatMap fun r => match r.spot with | .mark x => [x] | _ => []).flatMap fun name =>
-  M.sizes.flatMap fun x => M.one (.mark name) x false
+  (M.sizes.filter (0 < ·.1)).flatMap fun x => M.one (.mark name) x false
 
 /-- The operations of a time step differ only in the rules for idle qubits that name them.  One of each kind is enough. -/
 def beside (some : List (Gate × ℕ)) : List (Gate × ℕ) :=
@@ -125,15 +149,19 @@ def others : List (Gate × ℕ) := gates.flatMap fun g => if g.kind = .rotation 
 
 def both (during : List (Gate × ℕ)) : List Case :=
   (M.one (.idle during) (1, false) false).flatMap fun k => (M.one .wait (1, false) false).map fun k' =>
-    ⟨1, false, k.known ++ k'.known, k.does ++ k'.does⟩
+    ⟨1, false, k.known ++ k'.known, k.does ++ k'.does, k.rules ++ k'.rules, .whole⟩
+
+/-- At most one operation of the time step. -/
+def few : List (List (Gate × ℕ)) := [] :: (M.beside others).map ([·])
+/-- The same for time steps in which nothing is measured or reset. -/
+def calm : List (List (Gate × ℕ)) := [] :: (M.beside (others.filter (!·.1.reads))).map ([·])
 
 def ofRest : List Case :=
-  let few := [] :: (M.beside others).map ([·])
-  (few.flatMap fun x => M.one (.idle x) (1, false) false) ++ M.one .wait (1, false) false ++
-    (M.beside (others.filter (·.1.reads))).flatMap fun y => few.flatMap fun x => M.both (y :: x)
+  (M.calm.flatMap fun x => M.one (.idle x) (1, false) false) ++ M.one .wait (1, false) false ++
+    (M.beside (others.filter (·.1.reads))).flatMap fun y => M.few.flatMap fun x => M.both (y :: x)
 
 /-- **All cases of a model.**  The first one is a place where nothing happens, such as a mark that no rule names. -/
-def cases : List Case := ⟨1, true, [], []⟩ :: M.ofOps ++ M.ofMarks ++ M.ofRest
+def cases : List Case := { size := 1, more := true, does := [] } :: M.ofOps ++ M.ofMarks ++ M.ofRest
 
 /-! ## There are no other cases -/
 
@@ -182,7 +210,7 @@ theorem size_mem (w : ℕ) : ∃ x ∈ M.sizes, Sized x.1 x.2 w ∧ (∀ a, M.ab
       have e2 : ¬r.qubits.length = M.many := by omega
       unfold Rule.about
       rw [decide_eq_false e1, decide_eq_false e2]
-      cases r.spot <;> cases a <;> simp only [h4]
+      cases r.spot <;> cases a <;> simp only [h4, n1, m1]
     · unfold Rule.possible; simp only [p]
     · unfold Gate.takes; split <;> simp [n1, m1, b2, b3, w1, k1]
     · obtain ⟨names, basis, side, c⟩ := d
@@ -200,9 +228,9 @@ theorem one_mem {V : Values} {qs : List ℕ} {a : Ask} {x : ℕ × Bool} {needed
     (h1 : M.about a qs.length = M.about a x.1) (h2 : ∀ r : Rule, r.possible a qs.length = r.possible a x.1)
     (h3 : ∀ (d : Does) a, d.channel.possible a d.names qs.length → d.hit qs.length = d.hit x.1)
     (hn : needed = true → (M.first V qs a).isSome) (hp : ∀ r ∈ M.first V qs a, r.possible a qs.length = true) :
-    ∃ k ∈ M.one a x needed, Fine M V qs k ∧ k.does = doing a (M.first V qs a) := by
+    ∃ k ∈ M.one a x needed, Fine M V qs k ∧ k.does = doing a (M.first V qs a) ∧ k.rules = counted a (M.first V qs a) ∧ k.half = halfOf a (M.first V qs a) := by
   obtain ⟨b, hb, h4, h5⟩ := M.first_eq V qs a
-  refine ⟨⟨x.1, x.2, b.1, doing a b.2⟩, List.mem_filterMap.2 ⟨b, h1 ▸ hb, ?_⟩, ⟨⟨hx, h4⟩, ?_⟩, by rw [h5]⟩
+  refine ⟨⟨x.1, x.2, b.1, doing a b.2, counted a b.2, halfOf a b.2⟩, List.mem_filterMap.2 ⟨b, h1 ▸ hb, ?_⟩, ⟨⟨hx, h4⟩, ?_⟩, by rw [h5], by rw [h5], by rw [h5]⟩
   · rw [if_neg]
     rw [h5]
     cases h6 : M.first V qs a with
@@ -358,13 +386,21 @@ theorem one_like {some : List (Gate × ℕ)} {x : Gate × ℕ} (hx : ∀ y ∈ o
   obtain ⟨z, hz, h3⟩ := beside_like (M := M) (hx y hy h1)
   exact ⟨z, hz, fun r hr => by rw [← h3 r hr, about_idle, about_idle]; simp only [List.any_cons, h2 r]⟩
 
-def few (M : Model) : List (List (Gate × ℕ)) := [] :: (M.beside others).map ([·])
 
 theorem idle_few (V : Values) (q : ℕ) (during : List (Gate × ℕ)) : ∃ x ∈ M.few, M.first V [q] (.idle x) = M.first V [q] (.idle during) := by
   obtain ⟨l, hl, h⟩ := first_idle (M := M) V [q] during
   rcases hl with rfl | ⟨x, hx, rfl⟩
   · exact ⟨[], List.mem_cons_self, h [] (List.Subset.refl _) (List.nil_subset _)⟩
   · obtain ⟨y, hy, h1⟩ := one_like (M := M) (x := x) (some := others) fun _ hy _ => hy
+    exact ⟨[y], List.mem_cons_of_mem _ (List.mem_map.2 ⟨y, hy, rfl⟩), by
+      rw [← h [x] (List.Subset.refl _) (by simpa using hx)]; exact (like_idle h1).symm⟩
+
+theorem idle_calm (V : Values) (q : ℕ) {during : List (Gate × ℕ)} (hr : ∀ x ∈ during, x.1.reads = false) :
+    ∃ x ∈ M.calm, M.first V [q] (.idle x) = M.first V [q] (.idle during) := by
+  obtain ⟨l, hl, h⟩ := first_idle (M := M) V [q] during
+  rcases hl with rfl | ⟨x, hx, rfl⟩
+  · exact ⟨[], List.mem_cons_self, h [] (List.Subset.refl _) (List.nil_subset _)⟩
+  · obtain ⟨y, hy, h1⟩ := one_like (M := M) (x := x) (some := others.filter (!·.1.reads)) fun y hy h => List.mem_filter.2 ⟨hy, by rw [h, hr x hx]; rfl⟩
     exact ⟨[y], List.mem_cons_of_mem _ (List.mem_map.2 ⟨y, hy, rfl⟩), by
       rw [← h [x] (List.Subset.refl _) (by simpa using hx)]; exact (like_idle h1).symm⟩
 
@@ -383,8 +419,8 @@ theorem idle_loud (V : Values) (q : ℕ) {during : List (Gate × ℕ)} (hr : ∃
   rw [← h (z :: l) (List.subset_cons_self _ _) (List.cons_subset.2 ⟨hz, by rcases hl with rfl | ⟨x, hx, rfl⟩ <;> simp_all⟩)]
   exact like_idle fun r hr => by rw [about_pair r y x, about_pair r z l, h1 r hr, h2 r hr]
 
-theorem fine_append {V : Values} {q : ℕ} {k k' : Case} (h : Fine M V [q] k) (h' : Fine M V [q] k') (hk : k.size = 1) (hk' : k'.size = 1) :
-    Fine M V [q] ⟨1, false, k.known ++ k'.known, k.does ++ k'.does⟩ := by
+theorem fine_append {V : Values} {q : ℕ} {k k' : Case} (h : Fine M V [q] k) (h' : Fine M V [q] k') (hk : k.size = 1) (hk' : k'.size = 1)
+    {rules : List (Rule × List Happens)} : Fine M V [q] ⟨1, false, k.known ++ k'.known, k.does ++ k'.does, rules, .whole⟩ := by
   refine ⟨⟨.inl rfl, fun x hx => ?_⟩, fun d hd => ?_⟩
   · rcases List.mem_append.1 hx with hx | hx
     · exact h.1.2 x hx
@@ -407,60 +443,95 @@ theorem one_size {a : Ask} {x : ℕ × Bool} {needed : Bool} {k : Case} (hk : k 
   · cases h
   · injection h with h; rw [← h]
 
+/-- The rules that count at a place, each with those of its channels that do. -/
+noncomputable def counting (M : Model) (V : Values) (s : Site) : List (Rule × List Happens) := s.asks.flatMap fun a => counted a (M.first V s.qubits a)
+
+theorem counted_idle (l l' : List (Gate × ℕ)) (r : Option Rule) : counted (.idle l) r = counted (.idle l') r := by cases r <;> rfl
+
+theorem halfOf_right {a : Ask} (r : Option Rule) : halfOf a r = .whole ∨ ∃ g, a = .op g (halfOf a r) := by
+  unfold halfOf
+  split_ifs
+  · exact .inl rfl
+  · cases a with
+    | op g h => exact .inr ⟨g, rfl⟩
+    | _ => exact .inl rfl
+
 /-- **There are no other cases.** -/
 theorem covered {V : Values} {resting : List ℕ} {c : List Line} (hA : M.Accepts V (sites resting c)) {s : Site} (hs : s ∈ sites resting c) :
-    ∃ k ∈ M.cases, Fine M V s.qubits k ∧ M.choices V s = k.does.flatMap (·.choices (M.values V) s.qubits) := by
+    ∃ k ∈ M.cases, Fine M V s.qubits k ∧ M.choices V s = k.does.flatMap (·.choices (M.values V) s.qubits) ∧
+      k.rules = M.counting V s ∧ (k.half = .whole ∨ ∃ g, s.asks = [.op g k.half]) := by
   have same : ∀ {a : Ask} {w : ℕ}, w = 1 → M.about a w = M.about a 1 := fun h => by rw [h]
   rcases sites_kinds resting c [] s hs with ⟨g, h, hh, ha⟩ | ⟨name, ha⟩ | ⟨q, during, hq, ha⟩
   · obtain ⟨x, hx, h1, h2, h3, h4, h5⟩ := M.size_mem s.qubits.length
     have h6 := ((hA s hs).2 (.op g h) (by simp [ha])).1 g h rfl
-    obtain ⟨k, hk, h7, h8⟩ := one_mem (V := V) (needed := true) h1 (h2 _) (fun r => h3 r (.op g h)) h5 (fun _ => h6.2)
+    obtain ⟨k, hk, h7, h8, h9, h10⟩ := one_mem (V := V) (needed := true) h1 (h2 _) (fun r => h3 r (.op g h)) h5 (fun _ => h6.2)
       (possible_of hA hs (by simp [ha]))
-    refine ⟨k, ?_, h7, ?_⟩
+    refine ⟨k, ?_, h7, ?_, by unfold counting; rw [ha, List.flatMap_singleton, h9], ?_⟩
     · refine List.mem_append_left _ (List.mem_append_left _ (List.mem_cons_of_mem _ ?_))
       exact List.mem_flatMap.2 ⟨g, mem_gates g, List.mem_flatMap.2 ⟨x, List.mem_filter.2 ⟨hx, by rw [← h4]; exact h6.1⟩, List.mem_flatMap.2 ⟨h, hh, hk⟩⟩⟩
     · unfold choices; rw [ha, List.flatMap_singleton, answer_eq, h8]
+    · rw [h10, ha]
+      exact (halfOf_right (M.first V s.qubits (.op g h))).imp id fun ⟨g', h'⟩ => ⟨g', by rw [← h']⟩
   · cases h0 : M.first V s.qubits (.mark name) with
     | none =>
-      refine ⟨_, List.mem_append_left _ (List.mem_append_left _ List.mem_cons_self), ⟨⟨.inr ⟨rfl, ?_⟩, by simp [Holds]⟩, by simp⟩, ?_⟩
-      · exact List.length_pos_iff.2 (hA s hs).1
+      refine ⟨_, List.mem_append_left _ (List.mem_append_left _ List.mem_cons_self), ⟨⟨.inr ⟨rfl, ?_⟩, by simp [Holds]⟩, by simp⟩, ?_, ?_, .inl rfl⟩
+      · exact List.length_pos_iff.2 (hA s hs).1.1
       · unfold choices; rw [ha, List.flatMap_singleton, answer_eq, h0]; rfl
+      · unfold counting; rw [ha, List.flatMap_singleton, h0]; rfl
     | some r =>
       obtain ⟨x, hx, h1, h2, h3, h4, h5⟩ := M.size_mem s.qubits.length
-      obtain ⟨k, hk, h7, h8⟩ := one_mem (V := V) (needed := false) h1 (h2 _) (fun r => h3 r (.mark name)) h5 (by simp)
+      have h0' := List.length_pos_iff.2 (hA s hs).1.1
+      obtain ⟨k, hk, h7, h8, h9, h10⟩ := one_mem (V := V) (needed := false) h1 (h2 _) (fun r => h3 r (.mark name)) h5 (by simp)
         (possible_of hA hs (by simp [ha]))
-      refine ⟨k, List.mem_append_left _ (List.mem_append_right _ ?_), h7, ?_⟩
+      have hx' : 0 < x.1 := by
+        have : 3 ≤ M.many := by
+          unfold many
+          have : ∀ l : List ℕ, 2 ≤ l.foldr max 2 := fun l => by induction l <;> simp_all
+          exact Nat.succ_le_succ (this _)
+        rcases h1 with h1 | ⟨h1, _⟩
+        · omega
+        · rcases List.mem_append.1 hx with hx | hx
+          · obtain ⟨_, _, rfl⟩ := List.mem_map.1 hx; cases h1
+          · obtain rfl := List.mem_singleton.1 hx; show 0 < M.many; omega
+      refine ⟨k, List.mem_append_left _ (List.mem_append_right _ ?_), h7, ?_, by unfold counting; rw [ha, List.flatMap_singleton, h9], .inl ?_⟩
       · have h9 : r ∈ M.rules ∧ r.about (.mark name) s.qubits.length = true := by
           classical
           unfold first at h0
           exact ⟨List.mem_of_find?_eq_some h0, (of_decide_eq_true (List.find?_some (p := fun r => decide (M.Fits V s.qubits (.mark name) r)) h0)).1⟩
-        refine List.mem_flatMap.2 ⟨name, List.mem_flatMap.2 ⟨r, h9.1, ?_⟩, List.mem_flatMap.2 ⟨x, hx, hk⟩⟩
+        refine List.mem_flatMap.2 ⟨name, List.mem_flatMap.2 ⟨r, h9.1, ?_⟩, List.mem_flatMap.2 ⟨x, List.mem_filter.2 ⟨hx, by simpa using hx'⟩, hk⟩⟩
         have h10 := h9.2
         unfold Rule.about at h10
         cases hr : r.spot <;> simp [hr] at h10
-        simp [h10.2]
+        simp [h10.2.1]
       · unfold choices; rw [ha, List.flatMap_singleton, answer_eq, h8]
+      · rw [h10]; exact (halfOf_right _).elim id fun ⟨_, h⟩ => by cases h
   · have hw : s.qubits.length = 1 := by rw [hq]; rfl
-    have wait : .wait ∈ s.asks → ∃ k ∈ M.one .wait (1, false) false, Fine M V s.qubits k ∧ k.does = doing .wait (M.first V s.qubits .wait) := fun h =>
+    have wait : .wait ∈ s.asks → ∃ k ∈ M.one .wait (1, false) false, Fine M V s.qubits k ∧ k.does = doing .wait (M.first V s.qubits .wait) ∧
+        k.rules = counted .wait (M.first V s.qubits .wait) ∧ k.half = halfOf .wait (M.first V s.qubits .wait) := fun h =>
       one_mem (.inl hw) (same hw) (fun r => by rw [hw]) (fun d _ _ => by rw [hw]) (by simp) (possible_of hA hs h)
     have idle : ∀ x, .idle during ∈ s.asks → M.first V s.qubits (.idle x) = M.first V s.qubits (.idle during) →
-        ∃ k ∈ M.one (.idle x) (1, false) false, Fine M V s.qubits k ∧ k.does = doing (.idle during) (M.first V s.qubits (.idle during)) := fun x h h1 => by
-      obtain ⟨k, h2, h3, h4⟩ := one_mem (V := V) (qs := s.qubits) (a := .idle x) (needed := false) (x := (1, false)) (.inl hw) (same hw)
+        ∃ k ∈ M.one (.idle x) (1, false) false, Fine M V s.qubits k ∧ k.does = doing (.idle during) (M.first V s.qubits (.idle during)) ∧
+          k.rules = counted (.idle during) (M.first V s.qubits (.idle during)) ∧ k.half = halfOf (.idle x) (M.first V s.qubits (.idle during)) := fun x h h1 => by
+      obtain ⟨k, h2, h3, h4, h5, h6⟩ := one_mem (V := V) (qs := s.qubits) (a := .idle x) (needed := false) (x := (1, false)) (.inl hw) (same hw)
         (fun r => by rw [hw]) (fun d _ _ => by rw [hw]) (by simp) fun r hr => by
           rw [idle_possible r x during]; exact possible_of hA hs h r (h1 ▸ hr)
-      exact ⟨k, h2, h3, by rw [h4, h1]; cases M.first V s.qubits (.idle during) <;> rfl⟩
-    rcases ha with ha | ha | ⟨ha, hr⟩
-    · obtain ⟨x, hx, h1⟩ := idle_few (M := M) V q during
-      obtain ⟨k, hk, h2, h3⟩ := idle x (by simp [ha]) (by rw [hq]; exact h1)
-      refine ⟨k, List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨x, hx, hk⟩))), h2, ?_⟩
+      exact ⟨k, h2, h3, by rw [h4, h1]; cases M.first V s.qubits (.idle during) <;> rfl, by rw [h5, h1, counted_idle x during], by rw [h6, h1]⟩
+    have half : ∀ {a : Ask} {r : Option Rule}, (∀ g h, a ≠ .op g h) → halfOf a r = .whole := fun h => (halfOf_right _).elim id fun ⟨_, h'⟩ => absurd h' (h _ _)
+    rcases ha with ⟨ha, hr⟩ | ha | ⟨ha, hr⟩
+    · obtain ⟨x, hx, h1⟩ := idle_calm (M := M) V q hr
+      obtain ⟨k, hk, h2, h3, h4, h5⟩ := idle x (by simp [ha]) (by rw [hq]; exact h1)
+      refine ⟨k, List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_flatMap.2 ⟨x, hx, hk⟩))), h2, ?_,
+        by unfold counting; rw [ha, List.flatMap_singleton, h4], .inl (h5.trans (half (by simp)))⟩
       unfold choices; rw [ha, List.flatMap_singleton, answer_eq, h3]
-    · obtain ⟨k, hk, h2, h3⟩ := wait (by simp [ha])
-      refine ⟨k, List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ hk)), h2, ?_⟩
+    · obtain ⟨k, hk, h2, h3, h4, h5⟩ := wait (by simp [ha])
+      refine ⟨k, List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ hk)), h2, ?_,
+        by unfold counting; rw [ha, List.flatMap_singleton, h4], .inl (h5.trans (half (by simp)))⟩
       unfold choices; rw [ha, List.flatMap_singleton, answer_eq, h3]
     · obtain ⟨y, hy, x, hx, h1⟩ := idle_loud (M := M) V q hr
-      obtain ⟨k, hk, h2, h3⟩ := idle (y :: x) (by simp [ha]) (by rw [hq]; exact h1)
-      obtain ⟨k', hk', h2', h3'⟩ := wait (by simp [ha])
-      refine ⟨⟨1, false, k.known ++ k'.known, k.does ++ k'.does⟩, List.mem_append_right _ (List.mem_append_right _ ?_), ?_, ?_⟩
+      obtain ⟨k, hk, h2, h3, h4, _⟩ := idle (y :: x) (by simp [ha]) (by rw [hq]; exact h1)
+      obtain ⟨k', hk', h2', h3', h4', _⟩ := wait (by simp [ha])
+      refine ⟨⟨1, false, k.known ++ k'.known, k.does ++ k'.does, k.rules ++ k'.rules, .whole⟩, List.mem_append_right _ (List.mem_append_right _ ?_), ?_, ?_,
+        by unfold counting; rw [ha, List.flatMap_cons, List.flatMap_singleton, h4, h4'], .inl rfl⟩
       · exact List.mem_flatMap.2 ⟨y, hy, List.mem_flatMap.2 ⟨x, hx, List.mem_flatMap.2 ⟨k, hk, List.mem_map.2 ⟨k', hk', rfl⟩⟩⟩⟩
       · rw [hq] at h2 h2' ⊢
         exact fine_append h2 h2' (one_size hk) (one_size hk')
@@ -616,7 +687,7 @@ theorem promised {cs : List Numbers} (hcs : M.numbered = cs)
   intro V hV resting c hA
   have key : ∀ s ∈ sites resting c, ∃ n ∈ cs, n.At (M.values V) s.qubits ∧ (∀ c ∈ M.choices V s, c.Valid) ∧
       any (M.choices V s) = n.any (M.values V) s.qubits := fun s hs => by
-    obtain ⟨k, hk, h1, h2⟩ := covered hA hs
+    obtain ⟨k, hk, h1, h2, _⟩ := covered hA hs
     obtain ⟨h3, h4, h5⟩ := numbers_right h1
     have h6 := hcs ▸ numbered_mem hk
     rw [h2]
@@ -625,7 +696,7 @@ theorem promised {cs : List Numbers} (hcs : M.numbered = cs)
     (key _ (List.getElem_mem i.2)).choose_spec.2.2.1
   have tame : ∀ i : Fin (sites resting c).length, ∀ d ∈ M.choices V (sites resting c)[i], ∀ o ∈ d.outcomes, ∀ a ∈ o.1,
       a.isPauli ∧ ∀ q ∈ a.qubits, q ∈ (sites resting c)[i].qubits := fun i d hd => by
-    obtain ⟨k, _, _, h2⟩ := covered hA (List.getElem_mem i.2)
+    obtain ⟨k, _, _, h2, _⟩ := covered hA (List.getElem_mem i.2)
     obtain ⟨x, _, hx⟩ := List.mem_flatMap.1 (h2 ▸ hd)
     exact x.tame _ _ d hx
   refine ⟨fun s hs => (key s hs).choose_spec.2.2.1, fun p hp => ?_⟩
@@ -648,6 +719,67 @@ theorem promised {cs : List Numbers} (hcs : M.numbered = cs)
     obtain ⟨n, hn, h1, _, h2⟩ := key _ (List.getElem_mem i.2)
     exact h2.trans (ideal zero hp V hV h0 n hn _ h1)
 
+/-! ## Which rule fits, by computation -/
+end Model
+
+/-- The first rule that fits, if `f` can say which conditions are true.  The outer `none`: it cannot. -/
+def pick (f : List String → Cond → Option Bool) (w : ℕ) (a : Ask) : List Rule → Option (Option Rule)
+  | [] => some none
+  | r :: rs => if r.about a w then match r.cond with
+      | none => some (some r)
+      | some c => match f r.qubits c with
+        | some true => some (some r)
+        | some false => pick f w a rs
+        | none => none
+    else pick f w a rs
+
+theorem pick_right {M : Model} {V : Values} {f : List String → Cond → Option Bool} {qs : List ℕ}
+    (hf : ∀ names c b, f names c = some b → (c.at ((M.values V).bind names qs) ↔ b = true)) {a : Ask} {o : Option Rule}
+    (h : pick f qs.length a M.rules = some o) : M.first V qs a = o := by
+  classical
+  unfold Model.first
+  generalize M.rules = rs at h
+  induction rs with
+  | nil => simp_all [pick]
+  | cons r rs ih =>
+    rw [pick] at h
+    rw [List.find?_cons]
+    split_ifs at h with h1
+    · split at h
+      · rename_i h2
+        have : M.Fits V qs a r := ⟨h1, by simp [h2]⟩
+        simp_all
+      · rename_i c h2
+        split at h
+        · rename_i h3
+          have : M.Fits V qs a r := ⟨h1, fun c' hc => by
+            obtain rfl : c = c' := by simpa [h2] using hc
+            exact (hf _ c _ h3).2 rfl⟩
+          simp_all
+        · rename_i h3
+          have : ¬M.Fits V qs a r := fun H => by simpa using (hf _ c _ h3).1 (H.2 c (by simp [h2]))
+          simp only [this, decide_false]
+          exact ih h
+        · cases h
+    · have : ¬M.Fits V qs a r := fun H => h1 H.1
+      simp only [this, decide_false]
+      exact ih h
+
+namespace Model
+variable {M : Model}
+
+/-- Is there a mark whose name rules have, and none for so many qubits? -/
+def unknown (M : Model) (s : Site) : Bool := s.asks.any fun a => match a with
+  | .mark x => M.rules.any (·.spot = .mark x) && !M.rules.any (·.about a s.qubits.length)
+  | _ => false
+
+theorem unknown_right {s : Site} (h : M.unknown s = false) : M.Knows s := fun name hname ⟨r, hr, hr'⟩ => by
+  have h1 := List.any_eq_false.1 h _ hname
+  by_contra h2
+  refine h1 ?_
+  simp only [Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.any_eq_false]
+  exact ⟨⟨r, hr, hr'⟩, fun r hr h3 => h2 ⟨r, hr, h3⟩⟩
+
 /-! ## A circuit that shows that a promise is false -/
 
 /-- What the rules say about a place. -/
@@ -661,14 +793,13 @@ theorem about_first {V : Values} {qs : List ℕ} {a : Ask} {r : Rule} (h : M.fir
   unfold first at h
   exact (of_decide_eq_true (List.find?_some (p := fun r => decide (M.Fits V qs a r)) h)).1
 
-theorem any_found {V : Values} {S : List Site} (hA : M.Accepts V S) {s : Site} (hs : s ∈ S) :
-    any (M.choices V s) = (M.found V s).any (M.values V) s.qubits := by
-  have h : M.choices V s = (M.asked V s).flatMap (·.choices (M.values V) s.qubits) := by
-    unfold choices asked
-    rw [List.flatMap_assoc]
-    exact congrArg (s.asks.flatMap ·) (funext fun a => answer_eq M V s.qubits a)
-  rw [h]
-  refine (numbers_right (k := ⟨s.qubits.length, false, [], M.asked V s⟩) ⟨⟨.inl rfl, by simp [Holds]⟩, fun d hd => ?_⟩).2.2
+theorem choices_asked (V : Values) (s : Site) : M.choices V s = (M.asked V s).flatMap (·.choices (M.values V) s.qubits) := by
+  unfold choices asked
+  rw [List.flatMap_assoc]
+  exact congrArg (s.asks.flatMap ·) (funext fun a => answer_eq M V s.qubits a)
+
+theorem asked_fine {V : Values} {S : List Site} (hA : M.Accepts V S) {s : Site} (hs : s ∈ S) : ∀ d ∈ M.asked V s,
+    ∃ a, d.channel.possible a d.names s.qubits.length = true ∧ (d.names = [] ∨ d.names.length = s.qubits.length) := fun d hd => by
   obtain ⟨a, ha, hd⟩ := List.mem_flatMap.1 hd
   cases hr : M.first V s.qubits a with
   | none => rw [hr] at hd; simp [doing] at hd
@@ -677,7 +808,13 @@ theorem any_found {V : Values} {S : List Site} (hA : M.Accepts V S) {s : Site} (
     obtain ⟨h, hh, rfl⟩ := List.mem_map.1 (show d ∈ r.does a from hd)
     have h8 := about_first hr
     unfold Rule.about at h8
-    exact ⟨⟨a, List.all_eq_true.1 (possible_of hA hs ha r hr) h hh⟩, by simpa using (Bool.and_eq_true _ _ |>.mp h8).1, rfl⟩
+    exact ⟨a, List.all_eq_true.1 (possible_of hA hs ha r hr) h hh, by simpa using (Bool.and_eq_true _ _ |>.mp h8).1⟩
+
+theorem any_found {V : Values} {S : List Site} (hA : M.Accepts V S) {s : Site} (hs : s ∈ S) :
+    any (M.choices V s) = (M.found V s).any (M.values V) s.qubits := by
+  rw [choices_asked]
+  exact (numbers_right (k := ⟨s.qubits.length, false, [], M.asked V s, [], .whole⟩) ⟨⟨.inl rfl, by simp [Holds]⟩, fun d hd =>
+    let ⟨a, h1, h2⟩ := asked_fine hA hs d hd; ⟨⟨a, h1⟩, h2, rfl⟩⟩).2.2
 
 /-- **A place of one circuit where more happens than the text promises.** -/
 theorem refuted (V : Values) (hV : M.InRange V) (resting : List ℕ) (c : List Line) (s : Site) (hs : s ∈ sites resting c)

@@ -1,9 +1,11 @@
 import LogicalQ.NoiseStim
+import LogicalQ.NoiseTable
+import LogicalQ.NoiseWrong
 /-!
-# The text of a noise model, and of a circuit with noise
+# The text of a noise model, of its table, and of a circuit with noise
 
-`Model.text` prints a model as people write it, and `Noisy.text` a line of a circuit as Stim writes it.  Lean compares this with the text, so
-nobody has to trust the program that wrote the model for Lean, but this page.  It has to be read.
+`Model.text` prints a model as people write it, `Model.tableText` its table, and `Noisy.text` a line of a circuit as Stim writes it.  Lean compares
+this with the text, so nobody has to trust the program that wrote the model for Lean, but this page.  It has to be read.
 
 `a + b + c` is `add (add a b) c`.  Parentheses that change nothing, as in `(a + b) + c`, are `same`.
 -/
@@ -102,14 +104,16 @@ def Happens.text (h : Happens) : String :=
         others.toList.map fun r => s!"others : {r.text}") ++ "}" ++ tag) ++
   match h.side with | .before => " before" | .after => " after" | .there => ""
 
-def Rule.text (r : Rule) : String :=
+/-- What stands before the arrow. -/
+def Rule.left (r : Rule) : String :=
   (match r.spot with
     | .op names => list (names.map (·.text)) ++ given r.qubits
     | .idle names => "idle" ++ given r.qubits ++ if names = [] then "" else " during " ++ list (names.map (·.text))
     | .wait => "wait" ++ given r.qubits
     | .mark x => s!"at {x}" ++ given r.qubits) ++
-  (match r.cond with | some c => s!" if {c.text}" | none => "") ++ " ↦ " ++
-  if r.happens = [] then "nothing" else list (r.happens.map (·.text))
+  match r.cond with | some c => s!" if {c.text}" | none => ""
+
+def Rule.text (r : Rule) : String := r.left ++ " ↦ " ++ if r.happens = [] then "nothing" else list (r.happens.map (·.text))
 
 def Promise.text : Promise → String
   | range a b => s!"{a.text} ≤ {b.text}"
@@ -128,6 +132,51 @@ def Kinds.text : Kinds → String
 def Model.text (M : Model) : List String :=
   (if M.parameters = [] then M.name else s!"{M.name} ({list (M.parameters.map fun x => s!"{" ".intercalate x.1} : {x.2.text}")})") ::
   M.promises.map (·.text) ++ M.lets.map (fun x => s!"let {x.1} ≔ {x.2.text}") ++ M.rules.map (·.text)
+
+/-! ## The table -/
+
+/-- `Row.chance` as a rate, for `size` qubits, or for `w`: with one channel `p`, and else `1 − (1 − p)²·(1 − q)`. -/
+def Row.some (r : Row) : Rate :=
+  let one := !r.more && r.size = 1
+  match r.hits with
+  | [] => .num 0 0
+  | h :: hs =>
+    let rest := fun h : Hit =>
+      let a := Rate.sub (.num 1 0) h.some
+      if one || !h.each then a else .pow a (if r.more then .name "w" else .num r.size 0)
+    if hs = [] && (one || !h.each) then h.some else .sub (.num 1 0) (hs.foldl (fun a h => .mul a (rest h)) (rest h))
+
+def Row.title (r : Row) : String :=
+  " and ".intercalate (r.rules.map (·.1.left)) ++ match r.half with | .whole => "" | .measure => " (measurement)" | .reset => " (reset)"
+
+/-- The number of qubits is there if it matters.  Places without a rule are not there: nothing happens. -/
+def tableText (table : List Row) : List (String × String) :=
+  let rows := (table.filter (·.rules ≠ [])).map fun r => (r, r.title, r.some.text)
+  (rows.map fun (r, title, p) =>
+    if rows.all fun x => x.2.1 ≠ title || x.2.2 = p then (title, p)
+    else (title ++ if r.more then " on w qubits" else if r.size = 1 then " on 1 qubit" else s!" on {r.size} qubits", p)).eraseDups
+
+/-! ## An example against a promise -/
+
+/-- What is wrong in a circuit with these values: the promise, the probability that something happens at a place, and what the promise says.  Or a
+number that is no probability: how it is written, its value, and the largest one that is allowed. -/
+def Model.findings (M : Model) (E : Exact) (resting : List ℕ) (c : List Line) : List (String × ℚ × ℚ) := match M.exact E with
+  | none => []
+  | some W => (sites resting c).flatMap fun s => match M.siteExact W s with
+    | none => []
+    | some ds =>
+      let hits := ds.map (·.hit s.qubits.length)
+      hits.flatMap (fun h => (h.sum :: h.rates).filterMap fun r => match r.exact (W.bind h.names s.qubits) with
+        | some x => if x < 0 || 1 < x || (h.most.1 / h.most.2 : ℚ) < x then some (r.text, x, (h.most.1 / h.most.2 : ℚ)) else none
+        | none => none) ++
+      match anyExact W s.qubits hits with
+      | none => []
+      | some x => M.promises.filterMap fun p : Promise => match p with
+        | .each e => match e.exact (E.let_ "w" s.qubits.length) with
+          | some y => if y < x then some ((Promise.each e).text, x, y) else none
+          | none => none
+        | .ideal zero => if zero.all (fun y => E.number y = 0) && x ≠ 0 then some ((Promise.ideal zero).text, x, 0) else none
+        | _ => none
 
 /-! ## Circuits -/
 
@@ -160,6 +209,10 @@ def Noisy.text : Noisy → List String
       if inside = [] then [s!"{g.text}{wrong} {qubits groups (if g = .MPP then "*" else " ")}"]
       else s!"{g.parts.1}{wrong} {qubits groups}" :: inside.flatMap (fun x => x.1.text x.2) ++ [s!"{g.parts.2} {qubits groups}"]
 
+def Part.text (p : Part) : List String :=
+  let own := p.lines.flatMap (·.text)
+  if p.times = 1 then own else ("REPEAT " ++ toString p.times ++ " {") :: own.map ("    " ++ ·) ++ ["}"]
+
 /-! ## Examples -/
 section
 open Rate
@@ -173,9 +226,19 @@ open Rate
   = "q = 3 ∧ ((a, b) ∈ near ∨ p ≤ 0.1) ∧ ¬(a = b)"
 #guard (Rule.mk (.op [.all .gate₂]) ["a", "b"] (some (.out [.name "a"] "data")) [⟨.choice [([(.Z, "a"), (.X, "b")], name "p")] (some (num 1 2)), .after, "x y"⟩,
   ⟨.flip (name "p"), .before, ""⟩]).text = "gate₂(a, b) if a ∉ data ↦ {Z(a)·X(b) : p, others : 0.01}[x y] after, flip(p) before"
+#guard tableText (Model.table ⟨"A", [], [], [], [
+    ⟨.op [.all .gate₂], [], none, [⟨.depolarize₂ (name "p"), .after, ""⟩]⟩,
+    ⟨.op [.only .MRX], [], none, [⟨.flip (name "p"), .before, ""⟩, ⟨.depolarize (name "q"), .after, ""⟩]⟩,
+    ⟨.op [.all .measure, .all .joint], [], none, [⟨.depolarize (name "p"), .after, ""⟩, ⟨.wrong (name "q"), .there, ""⟩]⟩,
+    ⟨.idle [], [], none, [⟨.choice [([(.X, "")], name "p"), ([(.Y, "")], name "q")] (some (num 1 1)), .there, ""⟩]⟩,
+    ⟨.wait, [], none, [⟨.depolarize (name "q"), .there, ""⟩]⟩]⟩) =
+  [("gate₂", "p"), ("MRX (measurement)", "p"), ("MRX (reset)", "q"), ("measure, joint on 1 qubit", "1 − (1 − p)·(1 − q)"),
+    ("measure, joint on 2 qubits", "1 − (1 − p)²·(1 − q)"), ("measure, joint on w qubits", "1 − (1 − p)^w·(1 − q)"),
+    ("idle", "p + q + 0.1"), ("idle and wait", "1 − (1 − (p + q + 0.1))·(1 − q)"), ("wait", "q")]
 #guard [Gate.H, .CX, .SQRT_XX_DAG, .MPP].map Gate.text = ["H", "CX", "SQRT_XX_DAG", "MPP"]
 #guard (Noisy.reads (some (name "q")) .MRX [[0], [1]] [(.E [.X, .Z] (name "p"), [[0, 1], [2, 3]]), (.PAULI_CHANNEL_1 [num 0 0, name "p", num 1 1], [[0]])]).text
   = ["MX(q) 0 1", "E(p) X0 Z1", "E(p) X2 Z3", "PAULI_CHANNEL_1(0, p, 0.1) 0", "RX 0 1"]
+#guard [Part.mk 1 [.line .tick], ⟨3, [.line (.op .R [[0]]), .line .tick]⟩].flatMap Part.text = ["TICK", "REPEAT 3 {", "    R 0", "    TICK", "}"]
 #guard [Noisy.line (.op .MPP [[0, 1], [2]]), .line (.op .R [[0]] true), .line (.mark "round" [[4], [5]]), .line .note, .noise (.DEPOLARIZE2 (name "p")) [[0, 1], [2, 3]]].flatMap
   Noisy.text = ["MPP 0*1 2", "R[ideal] 0", "I_ERROR[round] 4 5", "DEPOLARIZE2(p) 0 1 2 3"]
 end

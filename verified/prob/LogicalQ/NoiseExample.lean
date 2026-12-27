@@ -1,5 +1,6 @@
 import LogicalQ.NoiseProof
 import LogicalQ.NoiseFits
+import LogicalQ.NoiseWrong
 /-!
 # Right and wrong noise models
 
@@ -36,31 +37,9 @@ def wrong : Model where
     ⟨.idle [], [], none, [⟨.depolarize (.div (.name "p") (.num 10 0)), .there, ""⟩]⟩,
     ⟨.wait, [], none, [⟨.depolarize (.mul (.num 2 0) (.name "p")), .there, ""⟩]⟩]
 
-/-- `p = 1/10` -/
-noncomputable def values : Values := ⟨fun x => if x = "p" then 1 / 10 else 0, fun _ _ => 0, fun _ => ∅, fun _ q => q, fun _ => 0⟩
-
-theorem wrong_broken : ¬wrong.Promised := by
-  have h1 : wrong.first values [0] (.op .M .whole) = some ⟨.op [.all .measure], [], none, [⟨.flip (.mul (.num 5 0) (.name "p")), .before, ""⟩]⟩ := by
-    simp [Model.first, wrong, Model.Fits, Rule.about, called, Gate.kind]
-  refine Model.refuted values ?_ [] [.op .M [[0]]] ⟨[.op .M .whole], [0]⟩ (by decide) ?_ (.mul (.num 4 0) (.name "p")) (by decide) ?_
-  · refine ⟨?_, ?_, ?_⟩ <;> noise_simp wrong <;> simp [values] <;> norm_num
-  · intro s hs
-    have hs : s = ⟨[.op .M .whole], [0]⟩ := by simpa [sites, Line.sites, Gate.halves, Gate.kind] using hs
-    subst hs
-    refine ⟨by simp, fun a ha => ?_⟩
-    obtain rfl := List.mem_singleton.1 ha
-    rw [h1]
-    refine ⟨fun g h hg => ?_, ?_⟩
-    · cases hg; exact ⟨rfl, rfl⟩
-    · intro r hr h hh _
-      cases hr
-      obtain rfl := List.mem_singleton.1 hh
-      rfl
-  · simp only [Model.found, Model.asked, List.flatMap_cons, List.flatMap_nil, h1, doing, Option.map, Option.getD, Rule.does]
-    simp [Happens.counts, Does.hit]
-    noise_simp wrong
-    simp [values]
-    norm_num
+/-- For `p = 1/10`, Lean computes the probability at `M 0`. -/
+theorem wrong_broken : ¬wrong.Promised :=
+  Model.wrong_right (E := .of [("p", 1 / 10)] [] [] []) (resting := []) (c := [.op .M [[0]]]) (by decide +kernel)
 
 /-! A circuit with this noise, and one where a number is wrong. -/
 

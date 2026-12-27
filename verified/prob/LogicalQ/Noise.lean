@@ -137,7 +137,7 @@ def rest (resting : List ℕ) (step : List Line) : List Site :=
   let busy := step.flatMap Line.busy
   let read := step.flatMap Line.read
   if during = [] ∧ busy ≠ [] then [] else resting.filterMap fun q =>
-    let asks := (if q ∈ busy then [] else [.idle during]) ++ if read = [] ∨ q ∈ read then [] else [.wait]
+    let asks := (if q ∈ busy then [] else [.idle during]) ++ if during.any (·.1.reads) ∧ q ∉ read then [.wait] else []
     if asks = [] then none else some ⟨asks, [q]⟩
 
 /-- All places of a circuit.  A time step ends with `TICK`; what follows the last `TICK` is none.  `resting` are the qubits that have noise
@@ -413,11 +413,14 @@ def Operator.word (p : Operator) (names : List String) : List Letter :=
 /-- Do these operators act on every qubit alone, as in `{Z : p}`? -/
 def alone (names : List String) (parts : List (Operator × Rate)) : Bool := names = [] || parts.any (·.1.any (·.2 = ""))
 
+/-- The words of `others`: all but the named ones. -/
+def leftOver (names : List String) (parts : List (Operator × Rate)) : List (List Letter) :=
+  (errors names.length).filter (· ∉ parts.map (·.1.word names))
+
 /-- `{Z(a) : p, others : q}` as words with their rates, where `names` are the qubits. -/
 def words (names : List String) (parts : List (Operator × Rate)) (others : Option Rate) : List (List Letter × Rate) :=
-  let named := parts.map fun x => (x.1.word names, x.2)
-  named ++ match others with
-    | some r => ((errors names.length).filter (· ∉ named.map (·.1))).map (·, r)
+  parts.map (fun x => (x.1.word names, x.2)) ++ match others with
+    | some r => (leftOver names parts).map (·, r)
     | none => []
 
 noncomputable def choose (V : Values) (side : Side) (qs : List ℕ) (words : List (List Letter × Rate)) : Choice :=
@@ -466,13 +469,13 @@ def Spot.names : Spot → List Name
   | op names | idle names => names
   | _ => []
 
-/-- Is the rule about such a place, on `w` qubits? -/
+/-- Is the rule about such a place, on `w` qubits?  `at round ↦ …` is about marks with one qubit.  For two, a rule has to name them. -/
 def Rule.about (r : Rule) (a : Ask) (w : ℕ) : Bool :=
   (r.qubits = [] || r.qubits.length = w) && match r.spot, a with
     | .op names, .op g h => (called g h w).any (· ∈ names)
     | .idle names, .idle during => names = [] || during.any fun (g, w) => g.halves.any fun h => (called g h w).any (· ∈ names)
     | .wait, .wait => true
-    | .mark x, .mark y => x = y
+    | .mark x, .mark y => x = y && (r.qubits ≠ [] || w = 1)
     | _, _ => false
 
 namespace Model
@@ -498,8 +501,11 @@ noncomputable def choices (s : Site) : List Choice := s.asks.flatMap (M.answer V
 /-- **The noise that the text means.**  All places are independent of each other. -/
 noncomputable def noise (S : List Site) : Noise S := fun _ => indep fun i => law (M.choices V S[i])
 
+/-- If rules name this mark, then one of them has to be about so many qubits. -/
+def Knows (s : Site) : Prop := ∀ name, .mark name ∈ s.asks → (∃ r ∈ M.rules, r.spot = .mark name) → ∃ r ∈ M.rules, r.about (.mark name) s.qubits.length
+
 /-- The model has a rule for every operation of the circuit, and every operation has as many qubits as it can.  Other circuits are refused. -/
-def Accepts (S : List Site) : Prop := ∀ s ∈ S, s.qubits ≠ [] ∧ ∀ a ∈ s.asks,
+def Accepts (S : List Site) : Prop := ∀ s ∈ S, (s.qubits ≠ [] ∧ M.Knows s) ∧ ∀ a ∈ s.asks,
   (∀ g h, a = .op g h → g.takes s.qubits.length ∧ (M.first V s.qubits a).isSome) ∧
   ∀ r ∈ M.first V s.qubits a, ∀ h ∈ r.happens, h.counts r.spot.names a → h.channel.possible a r.qubits s.qubits.length
 

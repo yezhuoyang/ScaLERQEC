@@ -1,4 +1,5 @@
 import LogicalQ.NoiseLaw
+import LogicalQ.NoiseCases
 import LogicalQ.NoiseStim
 /-!
 # The check that a circuit has the noise of a model
@@ -354,50 +355,6 @@ theorem Cond.decide_right (hD : D.Fits W) (c : Cond) {b : Bool} (h : c.decide D 
   | _ => simp [decide] at h
 end Put
 
-/-! ## The rule for a place -/
-
-/-- The first rule that fits.  The outer `none`: a condition about rates is in the way. -/
-def pick (D : Data) (qs : List ℕ) (a : Ask) : List Rule → Option (Option Rule)
-  | [] => some none
-  | r :: rs => if r.about a qs.length then match r.cond with
-      | none => some (some r)
-      | some c => match c.decide D r.qubits qs with
-        | some true => some (some r)
-        | some false => pick D qs a rs
-        | none => none
-    else pick D qs a rs
-
-theorem pick_right {M : Model} {D : Data} {V : Values} (hD : D.Fits (M.values V)) {qs : List ℕ} {a : Ask} {o : Option Rule}
-    (h : pick D qs a M.rules = some o) : M.first V qs a = o := by
-  classical
-  unfold Model.first
-  generalize M.rules = rs at h
-  induction rs with
-  | nil => simp_all [pick]
-  | cons r rs ih =>
-    rw [pick] at h
-    rw [List.find?_cons]
-    split_ifs at h with h1
-    · split at h
-      · rename_i h2
-        have : M.Fits V qs a r := ⟨h1, by simp [h2]⟩
-        simp_all
-      · rename_i c h2
-        split at h
-        · rename_i h3
-          have : M.Fits V qs a r := ⟨h1, fun c' hc => by
-            obtain rfl : c = c' := by simpa [h2] using hc
-            exact (Cond.decide_right hD c h3).2 rfl⟩
-          simp_all
-        · rename_i h3
-          have : ¬M.Fits V qs a r := fun H => by simpa using (Cond.decide_right hD c h3).1 (H.2 c (by simp [h2]))
-          simp only [this, decide_false]
-          exact ih h
-        · cases h
-    · have : ¬M.Fits V qs a r := fun H => h1 H.1
-      simp only [this, decide_false]
-      exact ih h
-
 /-! ## The sources of errors at a place -/
 
 /-- What a channel is for Stim. -/
@@ -495,7 +452,7 @@ theorem gather_right {α β γ : Type*} {f : α → Option (List β)} {g : α �
     · cases h
 
 /-- The sources of errors for one question, if the operation has a rule and as many qubits as it can have. -/
-def Model.sourcesOf (M : Model) (D : Data) (s : Placed) (a : Ask) : Option (List Source) := match pick D s.site.qubits a M.rules with
+def Model.sourcesOf (M : Model) (D : Data) (s : Placed) (a : Ask) : Option (List Source) := match pick (fun names c => c.decide D names s.site.qubits) s.site.qubits.length a M.rules with
   | none => none
   | some none => match a with
     | .op .. => none
@@ -506,7 +463,7 @@ def Model.sourcesOf (M : Model) (D : Data) (s : Placed) (a : Ask) : Option (List
     then gather (fun h : Happens => h.channel.sources D s a.basis r.qubits h.side) own else none
 
 def Model.sources (M : Model) (D : Data) (S : List Placed) : Option (List Source) :=
-  gather (fun s => if s.site.qubits = [] then none else gather (M.sourcesOf D s) s.site.asks) S
+  gather (fun s => if s.site.qubits = [] || M.unknown s.site then none else gather (M.sourcesOf D s) s.site.asks) S
 
 theorem Ask.basis_ne (a : Ask) : a.basis ≠ .I := by
   unfold basis
@@ -522,7 +479,7 @@ theorem Model.sourcesOf_right {M : Model} {D : Data} {V : Values} (hD : D.Fits (
   split at h
   · cases h
   · rename_i h1
-    have h2 := pick_right hD h1
+    have h2 := pick_right (fun _ c _ h => Cond.decide_right hD c h) h1
     unfold answer
     rw [h2]
     split at h
@@ -532,7 +489,7 @@ theorem Model.sourcesOf_right {M : Model} {D : Data} {V : Values} (hD : D.Fits (
       subst h
       exact ⟨rfl, fun g h hg => absurd hg (hn g h), by simp⟩
   · rename_i r h1
-    have h2 := pick_right hD h1
+    have h2 := pick_right (fun _ c _ h => Cond.decide_right hD c h) h1
     unfold answer
     rw [h2]
     simp only at h
@@ -556,7 +513,7 @@ theorem Model.values_fits {M : Model} {D : Data} {V : Values} (hD : D.Fits V) : 
 theorem Model.sources_right {M : Model} {D : Data} {V : Values} (hD : D.Fits V) {S : List Placed} {l : List Source} (h : M.sources D S = some l) :
     M.Accepts V (Placed.sites S) ∧ ∀ results, total (l.map (·.law (M.values V))) = (M.noise V (Placed.sites S) results).map (Placed.all S) := by
   have hW := values_fits (M := M) hD
-  have one : ∀ s : Placed, ∀ x, (if s.site.qubits = [] then none else gather (M.sourcesOf D s) s.site.asks) = some x →
+  have one : ∀ s : Placed, ∀ x, (if s.site.qubits = [] || M.unknown s.site then none else gather (M.sourcesOf D s) s.site.asks) = some x →
       x.map (·.law (M.values V)) = (M.choices V s.site).map fun c => c.law.map s.errors := fun s x hx => by
     split_ifs at hx
     rw [(gather_right (g := fun a => (M.answer V s.site.qubits a).map fun c => c.law.map s.errors) (φ := (·.law (M.values V))) hx
@@ -568,7 +525,8 @@ theorem Model.sources_right {M : Model} {D : Data} {V : Values} (hD : D.Fits V) 
     have h3 := h2 p hp
     split_ifs at h3 with h4
     · simp at h3
-    · refine ⟨h4, fun a ha => ?_⟩
+    · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at h4
+      refine ⟨⟨h4.1, unknown_right h4.2⟩, fun a ha => ?_⟩
       obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 h3
       have h5 := (gather_right (g := fun a => (M.answer V p.site.qubits a).map fun c => c.law.map p.errors) (φ := (·.law (M.values V))) hx
         fun a _ y hy => (sourcesOf_right hW hy).1).2 a ha

@@ -101,25 +101,32 @@ deriving DecidableEq
 
 def Rate.total : List Rate → Rate
   | [] => .num 0 0
-  | [a] => a
-  | a :: as => .add a (total as)
+  | a :: as => as.foldl .add a
 
 theorem Rate.total_at (V : Values) (l : List Rate) : (total l).at V = (l.map (·.at V)).sum := by
-  induction l with
+  cases l with
   | nil => simp [total, Rate.at]
-  | cons a as ih => cases as with
-    | nil => simp [total]
-    | cons b bs => rw [total, Rate.at, ih]; · simp
-                   · simp
+  | cons a as =>
+    rw [total, List.map_cons, List.sum_cons]
+    induction as generalizing a with
+    | nil => simp
+    | cons b bs ih => rw [List.foldl_cons, ih, Rate.at, List.map_cons, List.sum_cons, add_assoc]
 
 /-- `k` times a rate -/
-def Rate.times (k : ℕ) (r : Rate) : Rate := .mul (.num k 0) r
+def Rate.times (k : ℕ) (r : Rate) : Rate := if k = 1 then r else .mul (.num k 0) r
+
+theorem Rate.times_at (V : Values) (k : ℕ) (r : Rate) : (times k r).at V = k * r.at V := by
+  unfold times
+  split_ifs with h
+  · simp [h]
+  · simp [Rate.at]
+
 
 /-- The rates of a choice, where equal ones of `others` are counted. -/
 def grouped (names : List String) (parts : List (Operator × Rate)) (others : Option Rate) (all : Bool) : Rate :=
   let named := parts.map fun x => (x.1.word names, x.2)
   .total ((named.filter fun x => all || x.1.any (· ≠ .I)).map (·.2) ++ match others with
-    | some r => [.times ((errors names.length).filter (· ∉ named.map (·.1))).length r]
+    | some r => if leftOver names parts = [] then [] else [.times (leftOver names parts).length r]
     | none => [])
 
 def Does.hit (d : Does) (w : ℕ) : Hit := match d.channel with
@@ -131,7 +138,7 @@ def Does.hit (d : Does) (w : ℕ) : Hit := match d.channel with
   | .choice parts others =>
     let names := if alone d.names parts then [""] else d.names
     ⟨d.names, alone d.names parts, grouped names parts others false, grouped names parts others true,
-      parts.map (·.2) ++ others.toList, (1, 1)⟩
+      parts.map (·.2) ++ if leftOver names parts = [] then [] else others.toList, (1, 1)⟩
 
 /-- So many equal channels. -/
 def Hit.times (h : Hit) (w : ℕ) : ℕ := if h.each then w else 1
@@ -190,7 +197,10 @@ theorem choose_sum :
   rw [Rate.total_at]
   cases others with
   | none => simp [Function.comp_def]
-  | some r => simp [Function.comp_def, Rate.times, Rate.at, List.map_const']
+  | some r =>
+    by_cases h : leftOver names parts = []
+    · simp [Function.comp_def, h]
+    · simp [Function.comp_def, h, Rate.times_at, List.map_const']
 
 theorem choose_some (h : names.length = qs.length) :
     (choose V side qs (words names parts others)).some = (grouped names parts others false).at V := by
@@ -221,8 +231,10 @@ theorem choose_some (h : names.length = qs.length) :
       obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hx
       exact hl w hw
     simp only [List.filter_append, List.map_append, List.sum_append, Bool.false_or]
-    rw [h4 _ fun w hw => (errors_mem (List.mem_filter.1 hw).1).2]
-    simp [Function.comp_def, Rate.times, Rate.at, List.map_const']
+    rw [h4 (leftOver names parts) fun w hw => (errors_mem (List.mem_filter.1 hw).1).2]
+    by_cases h : leftOver names parts = []
+    · simp [Function.comp_def, h]
+    · simp [Function.comp_def, h, Rate.times_at, List.map_const']
 end Choose
 
 theorem errors_one : errors 1 = [[.X], [.Y], [.Z]] := by decide
@@ -316,7 +328,8 @@ theorem Does.hit_right (d : Does) (V : Values) (qs : List ℕ) (a : Ask) (hp : d
   | choice parts others =>
     simp only [Channel.choices, hit]
     have hv : ∀ (qs : List ℕ) (names : List String), names.length = qs.length →
-        Hit.Valid ⟨names, true, grouped names parts others false, grouped names parts others true, parts.map (·.2) ++ others.toList, (1, 1)⟩ W →
+        Hit.Valid ⟨names, true, grouped names parts others false, grouped names parts others true,
+          parts.map (·.2) ++ if leftOver names parts = [] then [] else others.toList, (1, 1)⟩ W →
         (choose W side qs (words names parts others)).Valid := fun qs names hn h => by
       have h1 := h.2
       simp only at h1
@@ -331,8 +344,9 @@ theorem Does.hit_right (d : Does) (V : Values) (qs : List ℕ) (a : Ask) (hp : d
       · cases others with
         | none => simp at hx
         | some r =>
-          obtain ⟨w, _, rfl⟩ := List.mem_map.1 hx
-          simp
+          obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hx
+          have : leftOver names parts ≠ [] := List.ne_nil_of_mem (show w ∈ leftOver names parts from hw)
+          simp [this]
     cases ha : alone names parts with
     | true =>
       simp only [if_true, Hit.times]
@@ -347,5 +361,96 @@ theorem Does.hit_right (d : Does) (V : Values) (qs : List ℕ) (a : Ask) (hp : d
       refine ⟨fun h c hc => ?_, by simp [choose_some hn]⟩
       obtain rfl := List.mem_singleton.1 hc
       exact hv qs names hn h
+
+theorem Choice.Valid.rate {c : Choice} (h : c.Valid) {e : Event} {x : ℝ} (hx : (e, x) ∈ c.outcomes) : 0 ≤ x := h.1 _ hx
+
+/-- **And the other direction**: if the channels are probabilities, then so are the numbers. -/
+theorem Does.hit_complete (d : Does) (V : Values) (qs : List ℕ) (a : Ask) (hp : d.channel.possible a d.names qs.length)
+    (hn : d.names = [] ∨ d.names.length = qs.length) (hq : qs ≠ []) (h : ∀ c ∈ d.choices V qs, c.Valid) :
+    (d.hit qs.length).Valid (V.bind d.names qs) := by
+  obtain ⟨names, basis, side, channel⟩ := d
+  simp only at hp hn
+  unfold Does.choices at h
+  obtain ⟨q, qs', rfl⟩ := List.exists_cons_of_ne_nil hq
+  generalize V.bind names (q :: qs') = W at h ⊢
+  cases channel with
+  | depolarize r =>
+    have h := h _ (List.mem_map.2 ⟨q, by simp, rfl⟩)
+    have h0 : 0 ≤ r.at W / 3 := h.rate (List.mem_map.2 ⟨[.X], by decide, rfl⟩)
+    have h1 := h.2.2
+    simp only [Choice.sum, errors_one, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at h1
+    refine ⟨by simp only [hit, List.mem_singleton]; rintro _ rfl; linarith, ?_, ?_⟩ <;> simp only [hit] <;> norm_num <;> linarith
+  | depolarize₂ r =>
+    have h := h _ (List.mem_singleton.2 rfl)
+    have h0 : 0 ≤ r.at W / 15 := h.rate (List.mem_map.2 ⟨[.I, .X], by decide, rfl⟩)
+    have h1 := h.2.2
+    simp only [Choice.sum, errors_two, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at h1
+    refine ⟨by simp only [hit, List.mem_singleton]; rintro _ rfl; linarith, ?_, ?_⟩ <;> simp only [hit] <;> norm_num <;> linarith
+  | flip r =>
+    have h := h _ (List.mem_map.2 ⟨q, by simp, rfl⟩)
+    have h0 : 0 ≤ r.at W := h.rate (List.mem_singleton.2 rfl)
+    have h1 := h.2.1
+    simp only [Choice.sum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at h1
+    refine ⟨by simp only [hit, List.mem_singleton]; rintro _ rfl; exact h0, ?_, ?_⟩ <;> simp only [hit] <;> norm_num <;> exact h1
+  | wrong r =>
+    have h := h _ (List.mem_singleton.2 rfl)
+    have h0 : 0 ≤ r.at W := h.rate (List.mem_singleton.2 rfl)
+    have h1 := h.2.1
+    simp only [Choice.sum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at h1
+    refine ⟨by simp only [hit, List.mem_singleton]; rintro _ rfl; exact h0, ?_, ?_⟩ <;> simp only [hit] <;> norm_num <;> exact h1
+  | uniform r =>
+    have hw : (q :: qs').length ≤ 2 := by
+      unfold Channel.possible at hp
+      cases a <;> simp at hp
+      simpa using hp.2
+    generalize q :: qs' = qs at *
+    have h := h _ (List.mem_singleton.2 rfl)
+    have h2 : (0 : ℝ) < 2 * 4 ^ qs.length := by positivity
+    have h0 : 0 ≤ r.at W / (2 * 4 ^ qs.length) := by
+      refine h.rate (e := put .after (List.replicate qs.length .I) qs) (List.mem_append_left _ (List.mem_map.2 ⟨_, ?_, rfl⟩))
+      generalize qs.length = n
+      induction n with
+      | zero => simp [letters]
+      | succ n ih => rw [List.replicate_succ, letters]; exact List.mem_flatMap.2 ⟨.I, by simp, List.mem_map.2 ⟨_, ih, rfl⟩⟩
+    have h1 := h.2.1
+    have h3 : (letters qs.length).length = 4 ^ qs.length := by interval_cases qs.length <;> rfl
+    have h4 : (2 * 4 ^ qs.length * (r.at W / (2 * 4 ^ qs.length)) : ℝ) = r.at W := by field_simp
+    simp only [Choice.sum, List.map_append, List.sum_append, List.map_map, Function.comp_def, List.map_const', List.sum_replicate, h3, nsmul_eq_mul] at h1
+    push_cast at h1
+    have h5 : r.at W ≤ 1 := by rw [← h4]; linarith
+    refine ⟨by simp only [hit, List.mem_singleton]; rintro _ rfl; have := mul_nonneg h0 h2.le; rwa [div_mul_cancel₀ _ h2.ne'] at this, ?_, ?_⟩ <;> simp only [hit] <;>
+      norm_num <;> exact h5
+  | choice parts others =>
+    have key : ∀ (qs : List ℕ) (ns : List String), (choose W side qs (words ns parts others)).Valid →
+        (∀ r ∈ parts.map (·.2) ++ (if leftOver ns parts = [] then [] else others.toList), 0 ≤ r.at W) ∧ (grouped ns parts others true).at W ≤ 1 := fun qs ns h => by
+      refine ⟨fun r hr => ?_, by rw [← choose_sum (side := side) (qs := qs)]; exact h.2.1⟩
+      have : ∃ w, (w, r) ∈ words ns parts others := by
+        unfold words
+        rcases List.mem_append.1 hr with hr | hr
+        · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hr
+          exact ⟨_, List.mem_append_left _ (List.mem_map.2 ⟨x, hx, rfl⟩)⟩
+        · split_ifs at hr with h1
+          · simp at hr
+          · obtain rfl : others = some r := by simpa using hr
+            obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil _ h1
+            exact ⟨w, List.mem_append_right _ (List.mem_map.2 ⟨w, hw, rfl⟩)⟩
+      obtain ⟨w, hw⟩ := this
+      exact h.rate (List.mem_map.2 ⟨_, hw, rfl⟩)
+    simp only [Channel.choices] at h
+    cases ha : alone names parts with
+    | true =>
+      rw [ha, if_pos rfl] at h
+      obtain ⟨h1, h2⟩ := key [q] [""] (h _ (List.mem_map.2 ⟨q, by simp, rfl⟩))
+      refine ⟨?_, ?_, ?_⟩ <;> simp only [hit, ha, if_true]
+      · exact h1
+      · exact h2
+      · norm_num; exact h2
+    | false =>
+      rw [ha] at h
+      obtain ⟨h1, h2⟩ := key (q :: qs') names (h _ (by simp))
+      refine ⟨?_, ?_, ?_⟩ <;> simp only [hit, ha, Bool.false_eq_true, if_false]
+      · exact h1
+      · exact h2
+      · norm_num; exact h2
 
 end LogicalQ.Noise

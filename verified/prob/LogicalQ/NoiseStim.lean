@@ -129,6 +129,15 @@ inductive Noisy
   | reads (p : Option Rate) (g : Gate) (groups : List (List ℕ)) (inside : List (Instruction × List (List ℕ)))
 deriving DecidableEq
 
+/-- `REPEAT n { … }`, or, for `times = 1`, lines without a loop.  A loop inside of a loop is written out. -/
+structure Part where
+  times : ℕ := 1
+  lines : List Noisy
+deriving DecidableEq
+
+/-- All lines, one round after the other. -/
+def unroll (c : List Part) : List Noisy := c.flatMap fun p => (List.replicate p.times p.lines).flatten
+
 def Instruction.sources (gap : Gap) (what : Instruction) (groups : List (List ℕ)) : List Source :=
   groups.map fun qs => .fault gap qs what.most what.outcomes
 
