@@ -19,6 +19,7 @@ from ..language.expressions import Apply, Binary, Expression, Name, Number, Unar
 from ..language.shown import Shown, Text, listed, many
 from ._lean import Proved
 from ._noise_lean import CannotSay, Writer, row, text, written
+from ._noise_outcomes import Outcomes
 from ._noise_rules import Plan, Put, Rules, Uniform, exact, names_of, number
 from ._noise_syntax import Channel, Happens, Rule, others, paulis
 from ._walk import (
@@ -472,8 +473,8 @@ class _Lean(Writer):
         groups = self._groups(line.groups)
         if line.source:
             return f".noise {self.source(line)}"
-        if line.name == "TICK":
-            return ".line .tick"
+        if line.name == "TICK" or line.note:
+            return ".line .note" if line.note else ".line .tick"
         if line.name.startswith("at "):
             return f".line (.mark {text(line.name[3:])} {groups})"
         if line.wrong and line.wrong.name == "uniform":
@@ -566,6 +567,11 @@ class NoisyCircuit(Shown):
         """The proof that this is the noise of the model."""
         return CircuitProof(self)
 
+    @cached_property
+    def outcomes(self) -> Outcomes:
+        """The detectors and observables, and how likely they are for quantum mechanics."""
+        return Outcomes(self)
+
     @property
     def review(self) -> Text:
         """What is proved about the circuit, and what is not."""
@@ -625,10 +631,20 @@ class CircuitProof(Proved):
         return self.of.noise.found._written[1]
 
     @cached_property
+    def writer(self) -> _Lean:
+        """Writes rates and lines for Lean."""
+        return _Lean(self.of.noise.types)
+
+    @cached_property
     def lean(self) -> Text:
         """What Lean checks: these lines, and nothing else."""
+        parts = [(p.times, [line for line in p.lines if not line.note]) for p in self.of.parts]
+        return Text("\n".join(self.with_notes(parts)))
+
+    def with_notes(self, own: list[tuple[int, list[Line]]]) -> tuple[str, str]:
+        """The text for Lean in two parts, for these lines. What needs the proof can stand between the two."""
         noise = self.of.noise
-        kinds, write = noise.types, _Lean(noise.types)
+        kinds, write = noise.types, self.writer
         sets, turns = [], []
         for name, value in noise.numbers.items():
             if kinds[name].startswith("Set"):
@@ -637,10 +653,12 @@ class CircuitProof(Proved):
             elif kinds[name] == "𝒬 → 𝒬":
                 pairs = row([f"({a}, {b})" for a, b in sorted(value.items())])
                 turns.append(f"({text(name)}, {pairs})")
-        own = [(p.times, [line for line in p.lines if not line.note]) for p in self.of.parts]
         inside = [(times, ",\n    ".join(map(write.line, some))) for times, some in own]
         lines = ",\n  ".join(f"⟨{times}, [\n    {some}]⟩" for times, some in inside)
-        plain = [(n, [one for x in some for one in shown(x, plain=True)]) for n, some in own]
+        plain = [
+            (n, [one for x in some if not x.note for one in shown(x, plain=True)])
+            for n, some in own
+        ]
         guard = ",\n  ".join(map(text, _looped(plain)))
         parts = [
             "import LogicalQ.NoiseLoops",
@@ -663,10 +681,8 @@ class CircuitProof(Proved):
             "theorem fits : model.IsNoiseOf data resting (unroll circuit) := Model.fitsAll_right (by decide +kernel)",
             "",
             "#print axioms fits",
-            "end LogicalQ.Noise.Checked",
-            "",
         ]
-        return Text("\n".join(parts))
+        return "\n".join(parts), "end LogicalQ.Noise.Checked\n"
 
     @property
     def _numbers(self) -> str:

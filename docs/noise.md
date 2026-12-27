@@ -153,7 +153,7 @@ The first rule that fits an operation counts, so special rules come before gener
 | `uniform(p)` | for `joint`: one of all pairs of an error and a right or wrong result, all equally likely |
 | `{X : p, Z : 2·p}` | at most one of these operators happens. `others : q` is for each of the operators that are not in the list |
 
-Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
+Rates are numbers with + − · / ^, `√`, `exp`, `max` and `min`. `let z ≔ p·η/(1 + η) ;` gives a name to one. A name can have a subscript, such as `T₁`. You can also type `T1`: both are the same name. `gate₁(q) if q ∈ data ↦ …` is a rule with a condition.
 
 A rate can be another one for every qubit and every pair. Then the parameter is a table, and the promises hold for all tables in the range:
 
@@ -271,6 +271,32 @@ a circuit on 2 qubits ⊨ noise = SI1000 (p : ℝ)   ○ proof for every p with 
 
 `si1000(p=0.001).on(circuit).circuit` is the circuit with numbers.
 
+## What the noise does to the detectors
+
+An experiment does not show the errors. It shows detectors and observables. `outcomes` is the exact law that they have with this noise, for all values of p at once.
+
+```python
+print(made.outcomes.table)
+```
+
+```text
+```
+
+One row is one line of noise at one place. It picks at most one of its sets: `D0 (×8)` are eight different errors that flip the detector 0, each with the probability p/15. The rows are independent. A detector differs from its value without noise if an odd number of the picked sets contain it. A decoder and a sampler need no more than this.
+
+```python
+print(made.outcomes.review)
+```
+
+```text
+```
+
+The proof starts from quantum mechanics. One side of Lean's statement (`Model.Sees`) has the probabilities of Born's rule, for the circuit with every error that the model allows. The other side has the table.
+
+For a rotated surface code with d = 3 and 3 rounds, the table has 344 rows, and Lean needs about 45 seconds. For d = 5 and 5 rounds it has 1584 rows, and Lean needs about 80 seconds. 35 seconds of both are for loading the rules. For d = 7 and 7 rounds, the 3.5 GB of memory that Lean may use are not enough. The table is printed, and its status says that it is not proved. The proof of `on` needs much less: about 40 seconds for d = 7.
+
+Not every circuit has such a table yet. If a detector is random without noise, there is none. Inverted results such as `M !0`, observables with Pauli operators and sweep bits are refused, too. The review says why.
+
 ## What is proved, and what you have to trust
 
 Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](../verified/prob/LogicalQ):
@@ -281,7 +307,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
 - a wrong promise has a small example: three lines and one resting qubit are enough (`Model.small`). So none of these promises is true for small circuits and wrong for large ones. Only `total` is about the size of a circuit, and it is never proved.
 
-There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. No function puts them together with the proof of `on` for your circuit yet.
+There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. For your circuit, `on(circuit).outcomes` has such a table with its proof. What it says stands in [`NoiseResults.lean`](../verified/prob/LogicalQ/NoiseResults.lean), up to `Model.Sees`: the third page that people have to read.
 
 The model for Lean is written from the text, sign by sign: a rate such as `p·η/(1 + η)` gets there as it stands. Lean prints the model back, and compares it with the text that you see.
 

@@ -1,4 +1,5 @@
 import LogicalQ.NoiseLaw
+import Mathlib.Tactic.IntervalCases
 /-!
 # From a noise model to finitely many inequalities
 

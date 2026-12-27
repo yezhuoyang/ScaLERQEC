@@ -127,6 +127,21 @@ def test_proofs_are_asked_together(library):
     assert signs == ["✓", "✓", "✗", "✗"] and not runs(library)
 
 
+def test_records_are_written_for_people_without_lean(library, monkeypatch, tmp_path):
+    texts = [f"import A\n-- {word}" for word in ("1 good", "2 good", "wrong")]
+    found = dict(zip(texts, library.ask_all([(t, 1) for t in texts]), strict=True))
+    library.write(library.records, {t: found[t] for t in texts[:2]})
+    with pytest.raises(ValueError, match="does not accept\nimport A\n-- wrong"):
+        library.write(library.records, found)
+    monkeypatch.setattr(Library, "look", lambda self: "it is not here")
+    monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "another folder"))
+    records = [library.ask(t, 1) for t in texts]
+    assert [r.good and not r.here for r in records if r] == [True, True] and records[2] is None
+    assert records[0].rules == found[texts[0]].rules and records[0].day == found[texts[0]].day
+    with pytest.raises(ValueError, match="does not accept"):  # a record is not an answer of Lean
+        library.write(library.records, {texts[0]: records[0]})
+
+
 REAL = Path(__file__).parents[2] / "verified/core/lean-toolchain"
 
 

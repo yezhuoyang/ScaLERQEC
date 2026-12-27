@@ -28,13 +28,14 @@ from ..language.expressions import (
     Binary,
     Expression,
     Expressions,
+    Index,
     Name,
     Number,
     Promise,
     Type,
     Typed,
 )
-from ..language.reader import SUBSCRIPTS, Reader
+from ..language.reader import LOWERED, SUBSCRIPTS, Reader
 from ..language.source import LanguageError, Node, Place
 
 GATE1, GATE2, RESET, MEASURE, JOINT = CLASSES = ("gate₁", "gate₂", "reset", "measure", "joint")
@@ -266,6 +267,14 @@ def _aliases() -> dict[str, str]:
     return {alias: name for name, gate in stim.gate_data().items() for alias in gate.aliases}
 
 
+def with_subscript(name: str) -> str:
+    """``T₁`` for ``T1``: both are the same name of a parameter, an abbreviation or a qubit."""
+    letters = name.rstrip("0123456789")
+    if letters[-1:].isalpha():
+        return letters + name[len(letters) :].translate(LOWERED)
+    return name
+
+
 def operation(name: str) -> str | None:
     """The first spelling of a class or of a name of Stim, such as ``gate₂`` for ``gate2`` and ``CX`` for ``CNOT``."""
     if name in ("gate1", "gate2"):
@@ -319,11 +328,18 @@ class NoiseReader(Expressions):
             )
         return self.kind("word", what)
 
+    def short(self, what: str) -> str:
+        """A name in formulas, such as ``p``, ``T₁`` or ``T1``. The last two are the same."""
+        name = self.name(what)
+        if self.now.kind == "subscript":
+            name += self.kind("subscript", "").translate(SUBSCRIPTS)
+        return with_subscript(name)
+
     def typed(self) -> Typed:
         """``g h : 𝒬 → ℝ``."""
-        place, names = self.now.place, [self.name("a name")]
+        place, names = self.now.place, [self.short("a name")]
         while self.now.kind == "word":
-            names.append(self.name("a name"))
+            names.append(self.short("a name"))
         self.need(":", "and a type")
         return Typed(tuple(names), self.type(), place=place)
 
@@ -398,7 +414,7 @@ class NoiseReader(Expressions):
         """``let z ≔ p·η/(1 + η)``."""
         place = self.now.place
         self.need("let", "")
-        name = self.name("the name of the abbreviation")
+        name = self.short("the name of the abbreviation")
         self.need("≔", "and its value")
         return Let(name, self.expression(), place=place)
 
@@ -460,7 +476,7 @@ class NoiseReader(Expressions):
         place = self.now.place
         if not self.take("("):
             return ()
-        names = self.many(lambda: self.name("the name of a qubit"))
+        names = self.many(lambda: self.short("the name of a qubit"))
         self.need(")", "after the names of the qubits")
         if len({*names}) < len(names):
             raise LanguageError("two qubits have the same name", place)
@@ -553,6 +569,16 @@ class NoiseReader(Expressions):
             )
         ):
             raise LanguageError("write a small number as 0.001, 1/1000 or 10^(−3)", place)
+        if isinstance(found, Apply):
+            return replace(found, head=self._named(found.head))
+        return self._named(found) if isinstance(found, (Name, Index)) else found
+
+    def _named(self, found: Name | Index) -> Name | Index:
+        """A name with a subscript is one name, and no entry of a table: those are ``g(a)``."""
+        if isinstance(found, Name):
+            return replace(found, text=with_subscript(found.text))
+        if isinstance(found.at, Number) and found.then is None and isinstance(found.at.value, int):
+            return Name(with_subscript(f"{found.of}{found.at.value}"), place=found.place)
         return found
 
 

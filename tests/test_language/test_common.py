@@ -243,6 +243,7 @@ CANNOT = [
     "Proof.lean:7:0: error: (deterministic) timeout at `whnf`, maximum number of heartbeats",
     "Proof.lean:7:0: error: maximum recursion depth has been reached",
     "/home/me/lean/bin/lean: out of memory",
+    "Proof.lean:7:0: error: Tactic `decide` failed for proposition\n  f 3 = true\nbecause its `Decidable` instance",
     "",
 ]
 

@@ -63,14 +63,15 @@ target    : NAME index?
 noise     : "noise" NAME parameters* (_MEETS vow ("," vow)*)? _IS body
 body      : (let ";")* (let | rule (";" rule)* ";"?)?
 parameters: "(" values ("," values)* ")"
-values    : NAME+ ":" values_type
+values    : short+ ":" values_type
+short     : NAME SUBSCRIPT?                                        // p, T₁, and T1 is the same as T₁
 values_type : TYPE | _qubits _TO TYPE | SET _qubits | SET "(" _qubits ")"       // one of _noise_syntax.TYPES
 _qubits   : TYPE ((TIMES | CROSS) TYPE)?
 vow       : ASSUME? (INDEPENDENT | LOCAL | PAULI)                  -> law
           | ASSUME? (EACH | TOTAL) _AT_MOST sum                    -> at_most_e
           | ASSUME? IDEAL "if" expr                                -> ideal      // p = 0, or p = 0 ∧ q = 0
           | expr                                                   -> bound      // p ≤ 3/4
-let       : "let" NAME _IS expr
+let       : "let" short _IS expr
 rule      : where _MAPS (NOTHING | happens ("," happens)*)
 where     : operations names? beside? condition?                   -> operation  // gate₂(a, b), CX(a, b) with CX(c, d)
           | IDLE names? during? condition?                         -> alone
@@ -81,7 +82,7 @@ beside    : "with" op names
 during    : DURING op ("," op)*
 condition : "if" expr
 op        : NAME SUBSCRIPT?                                        // gate₁, gate₂, reset, measure, joint, or a name of Stim
-names     : "(" NAME ("," NAME)* ")"
+names     : "(" short ("," short)* ")"
 happens   : NAME SUBSCRIPT? tag? "(" expr ")" side?                -> channel    // depolarize₂(p) after
           | "{" (chance ",")* (chance | others) "}" tag? side?     -> choice     // {X : p, Z : 2·p}
 tag       : "[" _tag+ "]"                                          // the noise in the circuit has this tag
