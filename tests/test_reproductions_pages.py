@@ -221,6 +221,18 @@ def test_a_study_says_what_was_chosen(folder):
     assert "For 1 more, nobody wrote down when it was chosen." in " ".join(both.split())
 
 
+def test_whole_numbers_and_lists():
+    """A distance that is the same is no average with an error, and the list in the text of a script stays one."""
+    paper = Paper(run.load("2407.18490"))
+    assert "Distance: CONFIRMED, 4 numbers. All are equal to ours.\n" in str(paper)
+    assert all(x.equal for x in paper.averages) and "chance" not in str(paper).split("Measured")[0]
+    text = str(Paper(run.load("2403.18901")))
+    assert (
+        "decoding (OSD-CS):\n- all rounds at once: 1000 iterations, factor 1, order 10;\n- windows"
+        in text
+    )
+
+
 def test_an_open_number_that_is_a_whole_table(folder):
     """The word for the table asks for less, and the page says so: else both words would seem to contradict each other."""
     found = [(0.1, 0.0985, 0.1015)]

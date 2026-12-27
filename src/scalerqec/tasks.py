@@ -1737,9 +1737,7 @@ def _look(case: _Case, result: dict[str, Any], distance: bool) -> None:
         warnings.simplefilter("always", UserWarning)
         try:
             noisy = case.noisy()
-            e = experiment(
-                noisy, decoder=case.options["decoder"], postselect=case.options["postselect"]
-            )
+            e = experiment(case.circuit, **case.options)
         except ValueError as error:
             problems.append(f"It cannot be simulated: {str(error).rstrip('.')}.")
             return

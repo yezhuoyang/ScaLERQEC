@@ -29,6 +29,8 @@
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
+- A detector with the tag `herald`, such as `DETECTOR[herald] rec[-1]` behind a `HERALDED_ERASE`, only reports an error. `postselect="detectors"` does not count it, nor does `more_than` without a tag, and the answer says
+  how many such detectors there are. `postselect="herald"` discards the shots with a report. If a noise model adds such detectors, the numbers in `postselect` are still those of the circuit without noise.
 
 ### Changed
 

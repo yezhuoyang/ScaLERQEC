@@ -127,7 +127,8 @@ If leaked qubits return after a few gates, the difference can be small: see
 [compiled circuits for trapped ions](#compiled-circuits-for-trapped-ions).
 
 **Heralds** are ignored by the decoder of the folded circuit. To discard shots with a detected leak, turn the heralds into
-detectors and name these: `experiment(text, postselect=[5, 6, 7])`. The LER is that of the shots that are kept.
+detectors with this tag, `DETECTOR[herald] rec[-1]`, and name it: `experiment(text, postselect="herald")`. The LER is that of
+the shots that are kept. A detector with the tag only reports: `postselect="detectors"` does not count it.
 
 ## Which method
 

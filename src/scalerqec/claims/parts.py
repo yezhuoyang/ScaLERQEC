@@ -25,7 +25,7 @@ from ..language.source import LanguageError
 from ..logical import Program
 from ..logicalq import Noise, Trial, library, rounds
 from ..logicalq import Program as Specified
-from ..postselection import Discard, _GapBelow, _more_than
+from ..postselection import ALL, Discard, _GapBelow, _more_than
 from ..postselection import listed as conditions
 from ..QEC import noisemodel
 from ..sampling import circuit_text
@@ -211,7 +211,7 @@ class Parts:
             return Apply(Name("gap_below"), (numeral(of.gap),))
         rule, tag = getattr(of, "function", None), getattr(of, "detectors", None)
         if isinstance(rule, partial) and rule.func is _more_than and (not tag or _word(tag)):
-            rest = (Name(tag),) if tag else ()
+            rest = (Name(tag),) if tag and tag != ALL else ()
             return Apply(Name("more_than"), (Number(rule.keywords["number"]), *rest))
         return self.name(of, getattr(rule, "__name__", "condition"))
 

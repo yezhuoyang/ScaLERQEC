@@ -217,7 +217,11 @@ class Paper(Shown):
             for looked, title in LEFT_OPEN.items()
             if any(c.looked is looked for c in self.choices)
         ]
-        parts += [[text] for text in self.told]
+        for text in self.told:  # the lines of a list belong together
+            if text.startswith("- "):
+                parts[-1].append(text)
+            else:
+                parts.append([text])
         if self._from:
             parts.append(
                 ["Where the numbers are from:", *(f"- {x}: {y}" for x, y in self._from.items())]
@@ -389,7 +393,9 @@ class Paper(Shown):
         """What its script says about the circuits, the noise and the decoder, and the notes of the study."""
         module = sys.modules.get(script_of(self.study.paper).stem)
         text = (module and inspect.getdoc(module)) or ""
-        parts = [" ".join(part.split()) for part in text.split("\n\n")]
+        parts = [
+            " ".join(re.sub(r"^\* ", "- ", x).split()) for x in re.split(r"\n\n|\n(?=\* )", text)
+        ]
         return [x for x in (*parts, self.study.notes) if x]
 
     @property

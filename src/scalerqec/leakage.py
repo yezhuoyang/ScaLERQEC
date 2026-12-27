@@ -35,7 +35,7 @@ import stim
 
 from . import _engine
 from .decoding import Decoder
-from .postselection import resolved
+from .postselection import detectors_with, resolved
 from .rare.experiment import Experiment
 from .sampling import CircuitLike, circuit_text, unpack
 
@@ -559,7 +559,9 @@ def _decoder(
     if isinstance(decoder, Decoder):
         return decoder
     info = _engine.circuit_info(text)
-    if decoder is None and set(postselect) >= set(range(info["detectors"])):
+    # the reports of errors that discard nothing are of use to a decoder, but not if T gates turn the corrections
+    checks = range(info["detectors"]) if info["clifford"] else detectors_with(text, "detectors")
+    if decoder is None and set(postselect).issuperset(checks):
         decoder = NothingToDecode(info["observables"])
     if isinstance(decoder, type) or not hasattr(decoder, "decode_batch"):
         try:

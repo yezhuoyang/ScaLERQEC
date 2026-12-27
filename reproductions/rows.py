@@ -199,7 +199,8 @@ class Average(NamedTuple):
 
     `word` is for all of them together, by the rules of compare.py: CONFIRMED if none of them is REFUTED, the differences
     are no larger than chance or the tolerance explains, and the average ratio is known to 10 % or better. `refuted` counts
-    those that are REFUTED alone. `within` is the tolerance, if it was needed, and `why` the reason for it.
+    those that are REFUTED alone. `within` is the tolerance, if it was needed, and `why` the reason for it. `equal` says that
+    these are exact numbers, such as distances, and all the same as ours.
     """
 
     what: str
@@ -213,6 +214,7 @@ class Average(NamedTuple):
     within: str = ""
     why: str = ""
     rest: Average | None = None
+    equal: bool = False
 
     @classmethod
     def of(cls, what: str, rows: Sequence[Row]) -> Average:
@@ -234,7 +236,8 @@ class Average(NamedTuple):
         if 0 < len(refuted) < len(rows):
             rest = cls.of(what, [row for row in rows if row not in refuted])
         ends = v.ratio, v.low, v.high, v.chance
-        return cls(what, count, *ends, word, len(refuted), needed, why, rest)
+        equal = all(b.low == b.high == a["value"] for a, b in pairs)
+        return cls(what, count, *ends, word, len(refuted), needed, why, rest, equal)
 
     @property
     def says(self) -> str:
@@ -253,6 +256,8 @@ class Average(NamedTuple):
         return f"{ratio} on average, and chance alone gives such differences with a probability of {self.chance:.2g}"
 
     def __str__(self) -> str:
+        if self.equal:
+            return f"{self.what}: {self.says}. {'All are' if self.count > 1 else 'It is'} equal to ours."
         text = f"{self.what}: {self.says}. Ours / published is {self._said}."
         if self.rest:
             text += f" Without what is REFUTED, it is {self.rest._said}."
