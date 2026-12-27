@@ -246,6 +246,7 @@ def test_before_and_after(test):
     assert answer is test.answer and answer.method == "exact" and test.runs == 0
     ler = answer.ler
     assert test.confirmed and f"CONFIRMED: ℙ[fail] = {1000 * ler:.2f}·10⁻³" in repr(test)
+    assert answer.diagnose(seconds=1).answer.ler == ler  # the test keeps the circuit for it
     assert test.claim(f"P[fail] <= {ler / 2} by measure").word == REFUTED
     assert test.claim(f"P[fail] = {ler} +- 1%").why.endswith("the claim does not say 'by measure'")
     assert words(test) == [CONFIRMED, REFUTED, OPEN] and not test.confirmed

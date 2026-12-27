@@ -150,7 +150,7 @@ class ProgramDiagnosis(Report):
         paths: How many different paths were seen among the ordinary shots, and among the failing ones.
         shots: How many ordinary shots that count were looked at.
         ends: How failing shots end: which part of them has a wrong observable at the end, and which
-            parts have given up, with the line of the program.
+            parts have ended before it, with the line of the program.
         mistakes: If the program asks a decoder: for each line that does, in which part of the failing
             shots the answer was wrong, and at last the part in which every answer was right.
         sizes: Which part of the cores has so many faults.
@@ -448,7 +448,7 @@ class Atlas:
         sizes: How many noise locations and how many results every piece has.
         asks, ask: The lines of the program that ask, and which of them every piece has, or -1.
         yes: The piece that comes after the answer 1.
-        sure: Whether every shot with this answer has given up.
+        sure: Whether every shot with this answer fails at once.
     """
 
     def __init__(self, sampler: Sampler, pieces: Iterable[int]):
@@ -733,7 +733,7 @@ def _ordinary(e: ProgramExperiment, seed: int, seconds: float) -> tuple[Shots, b
     As many as fit into the time.
 
     If a decoder has the last word, it would need too long for all of them. Then only the shots that
-    have given up are known to fail.
+    have failed before the end are known to fail.
     """
     start, found, shots, codes = time.perf_counter(), [], 1 << 13, []
     played = steps = 0
@@ -920,9 +920,7 @@ def _ends(atlas: Atlas, codes: np.ndarray, failing: Shots, source: Any) -> dict[
             continue
         where = _end_of(atlas, piece).lines[-1]
         line = _line(_called(source, where))
-        found[f"a loop goes on for too long, {line}" if code >= LIMIT else f"c.fail(), {line}"] += (
-            weight
-        )
+        found[f"a loop has given up, {line}" if code >= LIMIT else f"c.fail(), {line}"] += weight
     return dict(found.most_common())
 
 
@@ -1119,7 +1117,7 @@ def _findings(d: ProgramDiagnosis) -> list[str]:
         )
     for how, share in d.ends.items():
         if how != AT_THE_END and share > 0.01:
-            said.append(f"{_part(share)} % of the failing shots have given up: {how}.")
+            said.append(f"{_part(share)} % of the failing shots have ended early: {how}.")
     for name, share in d.mistakes.items():
         if name != NOWHERE and share > 0.01:
             text = texts(name)
