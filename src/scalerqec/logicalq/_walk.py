@@ -205,6 +205,8 @@ class Step:
         """Qubits with an operation that is not ideal."""
         self.measured: set[int] = set()
         """Qubits that are measured or reset."""
+        self.read: set[int] = set()
+        """Qubits that are measured and have no other operation so far."""
         self.names: set[str] = set()
         """The operations, by name and by class."""
         self.operations: list[tuple[str, tuple[int, ...]]] = []
@@ -212,7 +214,7 @@ class Step:
 
     def clear(self) -> None:
         """A new step begins."""
-        for found in self.busy, self.timed, self.measured, self.names, self.operations:
+        for found in self.busy, self.timed, self.measured, self.read, self.names, self.operations:
             found.clear()
 
 
@@ -417,7 +419,13 @@ def walk(
                     noisy += through(joined([gate]).decomposed())
                     continue
                 if not ideal:  # an ideal operation takes no time
-                    reused.update(now.timed.intersection(qubits))
+                    again = now.timed.intersection(qubits)
+                    if kind == RESET:  # a measurement and then a reset are one operation, as in MR
+                        again -= now.read
+                    reused.update(again)
+                    now.read.difference_update(qubits)
+                    if kind == MEASURE:
+                        now.read.update(q for q in qubits if q not in now.timed)
                     now.timed.update(qubits)
                 now.busy.update(qubits)
                 if ideal or kind == FEEDBACK:

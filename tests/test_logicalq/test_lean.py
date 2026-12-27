@@ -16,6 +16,7 @@ from scalerqec.logicalq import (
     XZZX,
     Code,
     CodeProof,
+    Color,
     Iceberg,
     Planar,
     PlanarRectangle,
@@ -258,9 +259,10 @@ def test_the_library_is_what_lean_has_proved(folder):
         SurfaceRectangle(2, 5),
     ]
     families = [c for c in LIBRARY.values() if isinstance(c, Code)]
-    assert [c.name for c in families if c.proof.gap] == ["StabilityPatch"]
+    assert [c.name for c in families if c.proof.gap] == ["StabilityPatch", "Color"]
     proved = [c for c in families if not c.proof.gap]
-    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3)]  # each size has a proof of its own
+    # each size has a proof of its own
+    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3), Color(3), Color(5)]
     texts = {c.name: c.proof.lean for c in [*proved, *patches, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
