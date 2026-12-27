@@ -13,12 +13,16 @@ Your own AI agent works in your Jupyter notebook.
 - A guide for agents that program in Python: `scalerqec skill notebook`.
 - Chapter 14 of the course is a conversation with an agent.
 
+- A comparison says so if ScaLERQEC chose another decoder for one of the designs, because then a part of the difference may come from the decoders.
+
 ### Changed
 
 - The results of `sweep`, `threshold` and `what_if` print as their text also where a notebook shows no pages.
 
 ### Fixed
 
+- The page of a comparison names a best design only if the difference is more than chance. Before, it printed one in large letters
+  even where its first sentence said that the designs cannot be told apart.
 - A circuit or an error model that ends within a tag, such as `H[a`, is refused at once by every function. Stim never returned
   from such a text and took all the memory.
 
