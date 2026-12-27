@@ -139,17 +139,39 @@ def blocks(size, order):
     return lambda d: order[d // size] * size + d % size
 
 
-def turned(size):
-    """The old circuit has the patch turned by 90°: its qubit (r, c) is the qubit (c, d − 1 − r) of the new one."""
+def turned(size, back=False):
+    """The old circuit has the patch turned by 90°: its qubit (r, c) is the qubit (c, d − 1 − r) of the new one, or, if it is
+    turned `back`, (d − 1 − c, r).
+    """
 
     def supports(checks, move=lambda q: q):
         return [frozenset(move(int(q)) for q in np.flatnonzero(row)) for row in checks]
 
+    def there(q):
+        r, c = divmod(q, size)
+        return (size - 1 - c) * size + r if back else c * size + size - 1 - r
+
     x, z = codes.surface_code(size).schedule
-    old = supports([*z, *x], lambda q: q % size * size + size - 1 - q // size)
-    new = supports([*x, *z])
+    old, new = supports([*z, *x], there), supports([*x, *z])
     order = [old.index(check) for check in new]
     return lambda d: d // len(order) * len(order) + order[d % len(order)]
+
+
+def turned_memory(size, basis, rounds):
+    """As above, but the data qubits are prepared and measured in the program. So there are only half as many detectors at the
+    start and at the end: those of the basis, which has the other name in the new program.
+    """
+    turn, half = turned(size, back=True), (size**2 - 1) // 2
+    before, last = half * (basis == "X"), half * (2 * rounds - 1)
+
+    def name(d):
+        if half <= d < last:
+            number, check = divmod(d - half, 2 * half)
+            return half + 2 * half * number + (turn(check) + half) % (2 * half)
+        start = last if d >= last else 0
+        return start + turn(d - start + before) - before
+
+    return name
 
 
 def by_check(x, z, rounds, ancillas):
@@ -201,6 +223,15 @@ def by_face(d, rounds, basis="Z", kinds="XZ"):
         return new.__getitem__
 
     return name
+
+
+def by_hexagon(d):
+    """The old circuit has the X check of a hexagon next to its Z check."""
+    colors = [(s % 2 + 2 * j) % 3 for s in range(2 * d // 3) for j in range(d // 2)]
+    left_out = {"X": 0, "Z": 2}
+    old = [(kind, i) for i, c in enumerate(colors) for kind in "XZ" if c != left_out[kind]]
+    order = [old.index(check) for check in sorted(old)]
+    return lambda i: i // len(order) * len(order) + order[i % len(order)]
 
 
 def by_support(d):
@@ -321,6 +352,23 @@ CASES = [
     ),
     *(("1108.5738", 0, dict(d=d, p=0.05), "perfect_syndrome", by_support(d)) for d in (3, 5, 7)),
     *(("1108.5738", 2, dict(d=d, p=0.03), "noisy_syndromes", by_support(d)) for d in (3, 5, 7)),
+    *(
+        (
+            "2312.08813",
+            0,
+            dict(d=d, basis=b),
+            "surface",
+            lambda c, d=d, b=b: turned_memory(d, b, 4 * d),
+        )
+        for d in (3, 5)
+        for b in "XZ"
+    ),
+    *(
+        ("2312.08813", 2, dict(code=code, d=d), "noisy_checks", lambda c: int)
+        for code in ("surface", "repetition")
+        for d in (3, 5)
+    ),
+    ("2312.08813", 3, dict(d=6), "thinned_color_code", lambda c: by_hexagon(6)),
     ("2303.15933", ("memory", "noise"), dict(d=5, p=0.007), "memory", of_stim("X")),
     ("2502.07150", 0, dict(d=3, copies=9, p=0.005), "surface_code", of_stim("Z")),
     ("2406.18655", 2, dict(d=5, p=0.005), "surface_memory", of_stim("Z")),

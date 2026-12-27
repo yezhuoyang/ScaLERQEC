@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import SI1000NoiseModel, codes
+from scalerqec import NoiseModel, SI1000NoiseModel, codes
 from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import Unproved, code, noise, program
 from scalerqec.logicalq.library import LIBRARY
@@ -292,6 +292,25 @@ def test_only_some_checks_have_detectors():
     assert "Only checks of X are detectors" in SurfaceRound(3).memory(2, "X", detectors="X").text
     with pytest.raises(ValueError, match="detectors='Y': there are 'X', 'Z' and 'XZ'"):
         SurfaceRound(3).trial(detectors="Y")
+
+
+def test_a_round_that_measures_only_some_checks():
+    """The code has three more checks. The perfect measurements know them, but the decoder sees only what the round measures."""
+    some = program("""
+        def Some (q : Color(3)) : (q : Color(3), s : 𝔹^3)
+          ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..2} ≔
+          for i ∈ {0..2} { s[i] ← M(S[i](q)) } ; return q, s
+    """)
+    noise = NoiseModel(0.001, p_idle=0.001)
+    all_, seen = (some.memory(2, unproved=True, detectors=of) for of in ("XZ", range(3)))
+    assert [t.circuit().num_detectors for t in (all_, seen)] == [12, 9]
+    assert "Only the checks 0 to 2 are detectors" in seen.text
+    # these three are the X checks
+    alike = some.memory(2, unproved=True, detectors="X")
+    assert errors(seen.circuit(noise)) == errors(alike.circuit(noise))
+    pair = some.memory(2, unproved=True, detectors=[0, 2])
+    assert pair.circuit().num_detectors == 6
+    assert "Only the checks 0 and 2 are detectors" in pair.text
 
 
 def test_some_observables():
