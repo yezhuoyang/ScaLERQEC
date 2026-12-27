@@ -6,6 +6,9 @@ import sys
 
 import pytest
 
+from scalerqec import SI1000NoiseModel
+from scalerqec.language.checked import Checked
+from scalerqec.language.lean import Library
 from scalerqec.logicalq import Surface, program, recorded
 from scalerqec.logicalq._lean import RULES
 from scalerqec.logicalq.rounds import SurfaceRound, memory_program
@@ -76,3 +79,30 @@ def test_the_table():
     assert rows["memory_program(SurfaceRound)(d, n)"].strip().startswith("(3, 1), (3, 2)")
     assert '  bicycle("[[144,12,12]]")' in recorded().text.splitlines()
     assert "Surface(5)" in RULES.names
+
+
+def test_the_status_says_how_your_own_lean_checks_it(no_lean, monkeypatch):
+    """With Lean, a record of the package is used, too. What stands there works from what people have in their hands."""
+    surface, one = Surface(3), SurfaceRound(3)
+    memory, model = one.memory(5), SI1000NoiseModel(0.001).written
+    have = [
+        (surface, surface.proof, "proof.check()"),
+        (one, one.proof, "proof.check()"),
+        (model, model.proof, "proof.check()"),
+        (one.repeated, one.repeated, ".check()"),
+        (memory.proof, memory.proof, ".check()"),
+    ]
+    assert all(proof.recorded and proof.answer.good for _, proof, _ in have)
+    monkeypatch.setattr(Library, "find", lambda self: "Lean is here")
+    checked = []
+
+    def check(self):
+        checked.append(self)
+
+    monkeypatch.setattr(Checked, "check", check)
+    for owner, proof, words in have:
+        assert f"; your own Lean: {words})" in proof.status.text
+        for word in words.removesuffix("()").strip(".").split("."):
+            owner = getattr(owner, word)
+        owner()
+        assert checked.pop() is proof

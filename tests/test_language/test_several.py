@@ -9,7 +9,7 @@ import sys
 import time
 from dataclasses import replace
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread, Timer
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +20,8 @@ from scalerqec.language.lean import ABSENT, FROM_OUTSIDE, Installation, Library,
 from scalerqec.language.shown import Text
 
 GOOD = "'a' depends on axioms: [propext]\n"
+PYTHON = getattr(sys, "_base_executable", sys.executable)
+"""Python itself. On Windows, the one of a virtual environment only starts it, and does not end at the same moment."""
 STANDS_FOR_LEAN = """
 import json, sys, time
 from pathlib import Path
@@ -29,12 +31,14 @@ files = files[2:] if together else files
 with open(LOG, "a") as log:
     log.write(" ".join(Path(f).read_text().split()[-1] for f in files) + chr(10))
 for file in files:
-    word = Path(file).read_text().split()[-1]
-    said, wrong = GOOD, False
-    end = time.monotonic() + (30 if word == "endless" else 0.6 if word == "slow" else 0)
-    while time.monotonic() < end:
-        Path(LOG).with_name("alive").write_text(str(time.monotonic()))
-        time.sleep(0.02)
+    word = (Path(file).read_text().split() or ["empty"])[-1]
+    said, wrong = "" if word == "empty" else GOOD, False
+    if word == "slow":
+        time.sleep(0.6)
+    if word == "endless":
+        held = open(Path(LOG).with_name("alive"), "w")  # Windows deletes no file that a program holds
+        time.sleep(100)
+        Path(LOG).with_name("nobody stopped it").touch()
     if word == "wrong":
         said, wrong = "Proof.lean:2:0: error: no\\n", True
     if word == "large" and together and len(files) > 1:
@@ -60,7 +64,7 @@ def library(monkeypatch, tmp_path) -> Library:
     (tmp_path / "records.json").write_text('{"proved": {}}')
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path / "proofs"))
     monkeypatch.setattr(
-        Installation, "_command", lambda self, *words: ([sys.executable, str(program), *words], {})
+        Installation, "_command", lambda self, *words: ([PYTHON, str(program), *words], {})
     )
     found = Library("Rules", (), tmp_path / "records.json")
     monkeypatch.setattr(Library, "look", lambda self: Installation(project, self))
@@ -237,32 +241,139 @@ def test_long_times_come_into_the_package(library):
     assert [library.shipped(t).seconds for t in texts.values()] == [0, 199]
 
 
-@pytest.mark.parametrize("words", [["endless"], ["good", "endless", "good"]])
-def test_who_stops_waiting_stops_lean(library, monkeypatch, capsys, Claim, words):
-    """`interrupt_main` is what Jupyter does on Windows if somebody interrupts the kernel. Elsewhere, and in a terminal, it is a signal."""
-    monkeypatch.setattr(lean, "PATIENCE", 0.0)
-    alive = library.records.with_name("alive")
+@pytest.fixture
+def started(monkeypatch) -> list[subprocess.Popen]:
+    """All programs that `lean` starts."""
+    found = []
 
-    def stop():
-        while not alive.exists():
-            time.sleep(0.01)
+    class Popen(subprocess.Popen):
+        def __init__(self, *args, **options):
+            super().__init__(*args, **options)
+            found.append(self)
+
+    monkeypatch.setattr(lean.subprocess, "Popen", Popen)
+    return found
+
+
+def wait_for(*files: Path) -> None:
+    while not all(file.exists() for file in files):
+        time.sleep(0.01)
+
+
+def interrupted(stop, texts, library, **options) -> None:
+    """Asks for these texts, and somebody interrupts this as soon as `stop` returns.
+
+    `interrupt_main` is what Jupyter does on Windows if somebody interrupts the kernel. Elsewhere, and in a terminal, it is a signal.
+    """
+
+    def run():
+        stop()
         _thread.interrupt_main()
 
-    claims = [Claim(f"{i} {word}") for i, word in enumerate(words)]
-    Thread(target=stop, daemon=True).start()
-    start = time.monotonic()
+    other = Thread(target=run, daemon=True)
     with pytest.raises(KeyboardInterrupt):
-        check_all(claims)
-    assert time.monotonic() - start < 10
+        other.start()
+        library.ask_all(texts, **options)
+
+
+@pytest.mark.parametrize("words", [["endless"], ["good", "endless", "good"]])
+def test_who_stops_waiting_stops_lean(library, monkeypatch, capsys, started, words):
+    monkeypatch.setattr(lean, "PATIENCE", 0.0)
+    texts = [(f"import A\n-- {i} {word}", 1) for i, word in enumerate(words)]
+    answers = [lean.folder() / fingerprint(text) / "answer.json" for text, _ in texts]
+    ready = [library.records.with_name("alive"), *answers[: words.index("endless")]]
+
+    interrupted(lambda: wait_for(*ready), texts, library)
     assert capsys.readouterr().err.endswith(" ... stopped\n")
-    last = alive.read_text()
-    time.sleep(0.3)
-    assert alive.read_text() == last  # it does not run any more
+    assert [lean.returncode is not None for lean in started] == [True]  # it has ended
+    assert not library.records.with_name("nobody stopped it").exists()  # and not by itself
     # what was known before is kept, and the next question has an answer
-    assert (lean.folder() / fingerprint(claims[0].lean) / "answer.json").exists() == (
-        words[0] == "good"
-    )
-    assert Claim("good").status.startswith("✓")
+    assert [bool(library.record(text)) for text, _ in texts] == [word == "good" for word in words][
+        : words.index("endless")
+    ] + [False] * len(texts[words.index("endless") :])
+    assert asked(library, "good") == [YES]
+
+
+@pytest.mark.parametrize("moment", ["before", "after"])
+def test_lean_is_stopped_if_it_only_starts(library, monkeypatch, started, moment):
+    """Then nobody has the process yet. Before, it went on without anybody who knew it."""
+    begun, seen, start = Event(), Event(), lean.subprocess.Popen
+
+    def slow(*args, **options):
+        if moment == "after":
+            made = start(*args, **options)
+        begun.set()
+        seen.wait()  # until the interrupt is there
+        return made if moment == "after" else start(*args, **options)
+
+    def stop():
+        begun.wait()
+        Timer(0.05, seen.set).start()
+
+    monkeypatch.setattr(lean.subprocess, "Popen", slow)
+    interrupted(stop, [("import A\n-- endless", 1)], library)
+    assert [lean.returncode is not None for lean in started] == [True]
+
+
+def test_only_our_own_lean_is_stopped(library, tmp_path, started):
+    """By what we got when we started it, never by a number: the system gives a number to another program later."""
+    (tmp_path / "foreign.py").write_text("input()")
+    with subprocess.Popen([PYTHON, str(tmp_path / "foreign.py")], stdin=subprocess.PIPE) as foreign:
+        text = "import A\n-- endless"
+        place = lean.folder() / fingerprint(text)
+        place.mkdir(parents=True)
+        # what a Python with this number could have left there, if it had been killed
+        (place / f"answer.json-{foreign.pid}-1").write_text(str(foreign.pid))
+        (place / "answer.json").write_text(json.dumps({"good": True, "pid": foreign.pid}))
+        (lean.folder() / "pid").write_text(str(foreign.pid))
+        interrupted(lambda: wait_for(library.records.with_name("alive")), [(text, 1)], library)
+        assert [lean.args[-1] == "Proof.lean" for lean in started] == [False, True]
+        assert started[1].returncode is not None and foreign.poll() is None
+        foreign.communicate(b"\n")  # it was there to the end, and ends by itself
+    assert foreign.returncode == 0
+
+
+def test_an_answer_is_whole_or_not_there(library, monkeypatch):
+    """Ctrl-C can come while it is written. Another program can read it at the same moment."""
+    text, write = "import A\n-- good", Path.write_text
+
+    def half(self, data, **options):
+        if '"good"' in data:
+            write(self, data[:20], **options)
+            raise KeyboardInterrupt
+        return write(self, data, **options)
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "write_text", half)
+        with pytest.raises(KeyboardInterrupt):
+            library.ask(text, 1)
+    place = lean.folder() / fingerprint(text)
+    assert [file.name for file in place.iterdir()] == ["Proof.lean"]
+    assert library.record(text) is None and library.ask(text, 1).good
+    assert {file.name for file in place.iterdir()} == {"Proof.lean", "answer.json"}
+
+
+def test_a_text_that_is_there_is_not_written_again(library):
+    """The Lean of another Python may just read it, and an empty file is a refusal."""
+    text = "import A\n-- good"
+    file = lean.folder() / fingerprint(text) / "Proof.lean"
+    assert library.ask(text, 1).good
+    before = file.stat()
+    assert library.ask(text, 1, again=True).good
+    assert (file.stat().st_ino, file.stat().st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+    for damaged in ("", "import B"):
+        file.write_text(damaged)
+        assert library.record(text) is None and library.ask(text, 1).good
+        assert file.read_text() == text
+
+
+def test_a_file_that_somebody_reads_is_changed_afterwards(tmp_path):
+    """On Windows, a file that is open cannot be replaced."""
+    (file := tmp_path / "answer.json").write_text("old")
+    reader = file.open()
+    Timer(0.1, reader.close).start()
+    lean._write(file, "new")
+    assert file.read_text() == "new" and [f.name for f in tmp_path.iterdir()] == ["answer.json"]
 
 
 def test_the_program_of_the_installer_is_not_lean(monkeypatch, tmp_path):

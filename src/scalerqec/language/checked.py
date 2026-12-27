@@ -307,8 +307,8 @@ class Checked(Shown, ABC):
         if self.answer.here:
             return f"proved{self._numbers}, checked by {how}"
         day = self.answer.day
-        if self._me and self.library.find():
-            day += f"; your own Lean: {self._me}.check()"
+        if self._by_hand and self.library.find():
+            day += f"; your own Lean: {self._by_hand}"
         if self.again is None:
             return f"proof{self._numbers} recorded ({how}, {day}), not checked here"
         every = f"every line but {listed(self.long)}" if self.long else "every line"
@@ -317,8 +317,8 @@ class Checked(Shown, ABC):
             "again here by Python"
         )
 
-    _me = "proof"
-    """How people get this proof from what it is about: ``x.proof``."""
+    _by_hand = "proof.check()"
+    """What people write behind what this proof is about, so that their own Lean checks it."""
 
 
 def check_all(proofs: Iterable[Checked], *, again: bool = False) -> None:

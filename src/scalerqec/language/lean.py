@@ -36,12 +36,12 @@ from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager, suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import date
-from functools import cache, cached_property
+from functools import cache, cached_property, partial
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from tempfile import TemporaryFile
-from threading import Thread, Timer
-from time import monotonic
+from threading import Thread, Timer, get_ident
+from time import monotonic, sleep
 from typing import IO
 
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
@@ -213,7 +213,8 @@ class Library:
             found[text, theorems] = old
             if old is None and lean is not None:
                 place.mkdir(parents=True, exist_ok=True)
-                (place / "Proof.lean").write_text(text, encoding="utf-8", newline="\n")
+                if _read(place / "Proof.lean") != text:  # else another Lean may just read it
+                    _write(place / "Proof.lean", text)
                 new[place / "Proof.lean"] = text, theorems
         if lean is not None and new:
             files = {file: number for file, (_, number) in new.items()}
@@ -229,39 +230,30 @@ class Library:
                     answer = replace(said, seconds=round(now - start, 1))
                     record, start = file.with_name("answer.json"), now
                     if answer.good:
-                        record.write_text(json.dumps(asdict(answer), indent=1), encoding="utf-8")
+                        _write(record, json.dumps(asdict(answer), indent=1))
                     else:
-                        record.unlink(missing_ok=True)
+                        _when_free(partial(record.unlink, missing_ok=True))
                     found[new[file]] = answer
         return [found[text] for text in texts]
 
     @staticmethod
     def _kept(place: Path, text: str, lean: Installation | None) -> Answer | None:
-        """The answer that this computer has kept, if it is still good for these rules."""
-        record, file = place / "answer.json", place / "Proof.lean"
-        if not (record.exists() and file.exists() and file.read_text(encoding="utf-8") == text):
+        """The answer that this computer has kept, if it is good. If `lean` is here, it has to be for the same rules."""
+        if _read(place / "Proof.lean") != text:
             return None
         try:
-            old = Answer(**json.loads(record.read_text(encoding="utf-8")))
-        except (ValueError, TypeError):
+            old = Answer(**json.loads(_read(place / "answer.json") or ""))
+        except (ValueError, TypeError):  # there is none, or it is damaged
             return None
         if old.good and lean is None:
-            return Answer(True, "", False, old.lean, old.rules, old.day)
+            return replace(old, text="", here=False)
         if old.good and lean and (old.lean, old.rules) == (lean.version, lean.rules(text)):
             return old
         return None
 
     def record(self, text: str) -> Answer | None:
         """The record that Lean has accepted this text, here or elsewhere. Lean is not started."""
-        place = folder() / fingerprint(text)
-        try:
-            if (place / "Proof.lean").read_text(encoding="utf-8") == text:
-                old = Answer(**json.loads((place / "answer.json").read_text(encoding="utf-8")))
-                if old.good:
-                    return old
-        except (OSError, ValueError, TypeError):
-            pass  # there is none, or it is damaged
-        return self.shipped(text)
+        return self._kept(folder() / fingerprint(text), text, None) or self.shipped(text)
 
     def shipped(self, text: str, lean: Installation | None = None) -> Answer | None:
         """The record that came with the package. If `lean` is here, it has to be for the same rules and the same version."""
@@ -388,7 +380,8 @@ class Installation:
             TemporaryFile("w+", encoding="utf-8") as said,
             TemporaryFile("w+", encoding="utf-8") as errors,
         ):
-            with _running(command, files[0].parent, env, said, errors) as lean:
+            with _Running(command, files[0].parent, env, said, errors) as running:
+                lean = running.start()
                 while lean.returncode is None:
                     with suppress(subprocess.TimeoutExpired):
                         lean.wait(timeout=_STEP)
@@ -461,8 +454,8 @@ class Installation:
         names = {f.relative_to(root).as_posix(): f for f in files}
         command, env = self._command("--run", str(_SEVERAL), *names)
         try:
-            with _running(command, root, env, subprocess.PIPE, subprocess.DEVNULL) as lean:
-                for name, line in zip(names, _lines(lean), strict=False):
+            with _Running(command, root, env, subprocess.PIPE, subprocess.DEVNULL) as running:
+                for name, line in zip(names, _lines(running.start()), strict=False):
                     said = json.loads(line)
                     if said["file"] != name:
                         return
@@ -474,19 +467,53 @@ class Installation:
         return Answer(good, text, True, self.version, rules, str(date.today()), ran)
 
 
-@contextmanager
-def _running(
-    command: list[str], place: Path, env: dict[str, str], out: int | IO[str], errors: int | IO[str]
-) -> Iterator[subprocess.Popen[str]]:
-    """Lean, which ends with this block at the latest, also if Ctrl-C ends it."""
-    lean = subprocess.Popen(
-        command, cwd=place, env=env, stdout=out, stderr=errors, encoding="utf-8"
-    )
-    try:
-        yield lean
-    finally:
-        lean.kill()
-        lean.wait()
+class _Running:
+    """A run of Lean, which ends with a `with` block at the latest, also if Ctrl-C ends this block.
+
+    A thread starts and stops it. Ctrl-C ends whatever the main thread does, and this can be the start of Lean, too: then nobody would know
+    what to stop.
+    """
+
+    def __init__(
+        self,
+        command: list[str],
+        place: Path,
+        env: dict[str, str],
+        out: int | IO[str],
+        errors: int | IO[str],
+    ) -> None:
+        self._begun: SimpleQueue[subprocess.Popen[str] | BaseException] = SimpleQueue()
+        self._over: SimpleQueue[None] = SimpleQueue()
+
+        def run() -> None:
+            try:
+                lean = subprocess.Popen(
+                    command, cwd=place, env=env, stdout=out, stderr=errors, encoding="utf-8"
+                )
+            except BaseException as error:
+                self._begun.put(error)
+                return
+            self._begun.put(lean)
+            self._over.get()
+            lean.kill()
+            lean.wait()
+
+        self._thread = Thread(target=run, daemon=True)
+
+    def __enter__(self) -> _Running:
+        return self
+
+    def start(self) -> subprocess.Popen[str]:
+        self._thread.start()
+        lean = self._begun.get()
+        if isinstance(lean, BaseException):
+            raise lean
+        return lean
+
+    def __exit__(self, *_: object) -> None:
+        self._over.put(None)
+        with suppress(RuntimeError):  # Ctrl-C came before the thread
+            self._thread.join()
 
 
 def _lines(lean: subprocess.Popen[str]) -> Iterator[str]:
@@ -586,6 +613,37 @@ def folder() -> Path:
     """Where proofs are kept."""
     named = os.environ.get("SCALERQEC_PROOFS")
     return Path(named) if named else Path.home() / ".scalerqec" / "proofs"
+
+
+def _read(file: Path) -> str | None:
+    """What is in a file, or None."""
+    try:
+        return file.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+
+
+def _write(file: Path, text: str) -> None:
+    """Writes a file in one step: nobody finds a half of it, neither another program nor after Ctrl-C."""
+    new = file.with_name(f"{file.name}-{os.getpid()}-{get_ident()}")
+    try:
+        new.write_text(text, encoding="utf-8", newline="\n")
+        _when_free(partial(new.replace, file))
+    finally:
+        new.unlink(missing_ok=True)
+
+
+def _when_free(change: Callable[[], object]) -> None:
+    """Changes a file. On Windows this is an error as long as another program reads it, so it waits for that."""
+    end = monotonic() + 5
+    while True:
+        try:
+            change()
+            return
+        except PermissionError:
+            if monotonic() > end:
+                raise
+            sleep(_STEP / 10)
 
 
 def fingerprint(text: str) -> str:

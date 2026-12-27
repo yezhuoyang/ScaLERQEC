@@ -246,7 +246,7 @@ class Counterexample(Proved):
 
     theorems = 1
     gap = ""
-    _me = ""
+    _by_hand = ""
 
     def __init__(self, of: Noise, mistake: Mistake) -> None:
         self.of, self.mistake = of, mistake
