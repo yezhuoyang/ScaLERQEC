@@ -8,9 +8,11 @@ import pytest
 import stim
 
 from scalerqec.language.checked import Unproved
+from scalerqec.language.lean import Answer
 from scalerqec.logicalq import noise
 from scalerqec.logicalq._noise_places import mistake, rows, samples, table
 from scalerqec.logicalq._noise_rules import Rules, exact, number
+from scalerqec.logicalq._noise_short import short_forms
 from scalerqec.logicalq._walk import walk
 
 from .noise_reference import random_circuit, read
@@ -199,6 +201,87 @@ def test_the_table_knows_which_rules_count_together():
     ]
 
 
+def test_rows_with_the_same_number_are_one():
+    """If their titles are only names."""
+    model = noise(
+        "noise A (p : ℝ) ≔ RX ↦ flip(p) after ; reset, gate₁ ↦ nothing ; measure(q) ↦ nothing ; idle ↦ {X : p}"
+    )
+    assert table(model.definition) == [
+        ("RX, idle", "p"),
+        ("reset, gate₁", "0"),
+        ("measure(q)", "0"),
+    ]
+
+
+SHORT = {
+    "{X : p/3, Y : p/3, Z : p/3 + q}": "p + q",
+    "wrong(q + q − q/2)": "3/2·q",
+    "flip(p^2/p) before": "p",
+    "{X(a) : g(a, b)/2, Z(b) : g(a, b)/2, Y(a) : g(b, a)}": "g(a, b) + g(b, a)",
+    "wrong(1/10 + 1/10 + p − p)": "1/5",
+    "wrong(p + q + p − q − q/2)": "2·p − q/2",
+    "{X : x, Y : x}": "2·x",  # x has an exp in it
+    "{X : z, Y : o}": "p",
+    "{X : z/2, Y : z/2 + o/2}": "z + o/2",
+    # these are no sums, or they are short
+    "wrong(1 − (1 − p)·(1 − q))": None,
+    "wrong(√(p) + √(p))": None,
+    "wrong(p·q/q + p·q)": None,
+    "wrong(7/8·p)": None,
+    "depolarize(p) after": None,
+}
+
+
+@pytest.mark.parametrize("channel", SHORT)
+def test_short_forms(channel):
+    """They are an idea for Lean, so here they are only compared as numbers."""
+    side = " before" if channel.startswith("{") else ""
+    where = "gate₂(a, b)" if "g(a" in channel else "measure"
+    model = noise(
+        "noise A (p q η T : ℝ) (g : 𝒬 × 𝒬 → ℝ) ≔ let x ≔ (1 − exp(−1/T))/4 ; let z ≔ p·η/(1 + η) ;"
+        f" let o ≔ p/(1 + η) ; {where} ↦ {channel}{side}"
+    )
+    found = {str(short) for _, short in short_forms(model.definition)}
+    assert found == ({SHORT[channel]} if SHORT[channel] else set())
+
+
+class Lean:
+    """Accepts the texts without some word."""
+
+    def __init__(self, refused, here=True):
+        self.refused, self.here, self.asked = refused, here, []
+
+    def look(self):
+        return "there is no Lean here"
+
+    def ask(self, text, theorems, *, again=False):
+        good = not any(word in text for word in self.refused)
+        self.asked.append((theorems, good))
+        if not self.here and not good:
+            return None  # only a record of what was accepted
+        return Answer(good, "" if good else "no", self.here, "4")
+
+
+@pytest.mark.parametrize("here", [True, False])
+def test_a_short_form_that_lean_refuses_is_not_shown(monkeypatch, here):
+    """The promises do not depend on it: Lean, or a record, is asked once more without it."""
+    long = "z/3 + z/3 + z/3 + 12·(o/12)"
+    for refused, asked, rows_ in (
+        ([], [(3, True)], [f"gate₂(a, b) p (= {long})", "RX, MX z + o/2"]),
+        (["short_right"], [(3, False), (2, True)], [f"gate₂(a, b) {long} gate₁"]),
+    ):
+        lean = Lean(refused, here)
+        proof = noise(NOISES["Biased"]).proof
+        monkeypatch.setattr(type(proof), "library", lean)
+        assert proof.answer.good and proof.missing == ""
+        shown = " ".join(proof.text.split())
+        assert all(row in shown for row in rows_), shown
+        assert lean.asked == asked and ("short_right" in proof.lean) == (not refused)
+    proof = noise(NOISES["Biased"]).proof
+    monkeypatch.setattr(type(proof), "library", lean := Lean(["promised"], here))
+    assert (proof.answer is None) == (not here) and "(= " not in proof.text
+
+
 def test_a_rule_without_names_is_about_marks_with_one_qubit():
     model = noise(NOISES["CodeCapacity"])(p=0.1)
     circuit = stim.Circuit("II_ERROR[round] 0 1")
@@ -293,8 +376,8 @@ def test_the_text_says_whether_it_is_proved_and_can_be_read_again():
 
 
 def test_a_model_with_a_wrong_promise_is_refused():
-    model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 4·p"))(p=0.01)
-    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 4·p is wrong: for p = 1/5"):
+    model = noise(SI1000.replace("each ≤ 5·p", "each ≤ 3·p"))(p=0.01)
+    with pytest.raises(Unproved, match="Lean has not checked it: each ≤ 3·p is wrong: for p = 1/5"):
         model.apply(stim.Circuit("M 0"))
     assert "X_ERROR(0.05) 0" in str(model.apply(stim.Circuit("M 0"), unproved=True))
 
@@ -484,3 +567,13 @@ def test_circuits_without_a_proof_say_so(rules, circuit, why):
     )
     with pytest.raises(ValueError, match="no written noise yet"):
         _ = made.program
+
+
+def test_words_of_a_sentence_have_no_color(monkeypatch):
+    """ "with" is a word of the language, but not in "something happens with probability"."""
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    shown = str(noise(SI1000.replace("5·p, Pauli", "4·p, Pauli")).proof)
+    assert "\x1b[" in shown and "\x1b[1;38;5;98m" not in shown
+    shown = str(noise(SI1000).proof)
+    assert "\x1b[1;38;5;98m" not in shown

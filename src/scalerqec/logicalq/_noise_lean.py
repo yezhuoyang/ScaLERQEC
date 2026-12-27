@@ -189,6 +189,12 @@ def written(model: NoiseDef) -> str:
     )
 
 
+def rates(model: NoiseDef, pairs: Sequence[tuple[Expression, Expression]]) -> list[tuple[str, str]]:
+    """Pairs of numbers of a model."""
+    write = Writer({name: t.type.name for t in model.parameters for name in t.names})
+    return [(write.rate(one), write.rate(other)) for one, other in pairs]
+
+
 def example(model: NoiseDef, of: Mistake) -> Iterator[str]:
     """The values and the circuit of an example against a promise."""
     kinds = {name: t.type.name for t in model.parameters for name in t.names}

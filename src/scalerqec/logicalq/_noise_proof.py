@@ -10,11 +10,13 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from ..language.expressions import Expression
+from ..language.lean import Answer
 from ..language.shown import Text, listed
 from ..language.source import LanguageError
 from ._lean import Proved
-from ._noise_lean import CannotSay, example, text, written
+from ._noise_lean import CannotSay, example, rates, text, written
 from ._noise_places import Mistake, mistake, ranges, table
+from ._noise_short import Pair, short_forms
 from ._noise_syntax import Ideal
 
 if TYPE_CHECKING:
@@ -26,10 +28,34 @@ LINE = "─" * 60
 class NoiseProof(Proved):
     """The proof that a noise model keeps its promises, for every circuit that it accepts."""
 
-    theorems = 2
+    prose = True
 
     def __init__(self, of: Noise) -> None:
         self.of = of
+
+    @property
+    def theorems(self) -> int:
+        """The promises, the table, and perhaps its short forms."""
+        return 2 + bool(self._short)
+
+    @cached_property
+    def _short(self) -> list[Pair]:
+        """Numbers of the table with a short form. There are none if Lean does not accept them."""
+        return [] if self._written[1] else short_forms(self.of.definition)
+
+    @property
+    def answer(self) -> Answer | None:
+        """What Lean says. If it refuses the text with the short forms, it gets the one without them."""
+        answer, short = super().answer, self._short
+        if not short or answer and (answer.good or not answer.ran):
+            return answer
+        plain = self._ask([])
+        return plain if plain or answer else self._ask(short)
+
+    def _ask(self, short: list[Pair]) -> Answer | None:
+        self._short, self._answer = short, None
+        self.__dict__.pop("lean", None)
+        return super().answer
 
     @property
     def assumed(self) -> tuple[str, ...]:
@@ -92,7 +118,14 @@ class NoiseProof(Proved):
     @cached_property
     def lean(self) -> Text:
         """What Lean checks: these lines, and nothing else."""
-        parts = [f"({text(name)}, {text(some)})" for name, some in table(self.of.definition)]
+        found = table(self.of.definition, self._short)
+        parts = [f"({text(name)}, {text(some)})" for name, some in found]
+        pairs = [f"({long}, {form})" for long, form in rates(self.of.definition, self._short)]
+        short = [
+            "def short : List (Rate × Rate) := [\n  " + ",\n  ".join(pairs) + "]",
+            "/-- These numbers of the table have a short form. -/",
+            "theorem short_right : model.ShortRight short := by prove_short model",
+        ]
         lines = [
             *self._head("LogicalQ.Noise.Checked"),
             "/-- For every circuit that the model accepts, and all values in the range. -/",
@@ -100,11 +133,15 @@ class NoiseProof(Proved):
             "",
             "/-- Every place is in a row of the table, and something happens there with the probability of this row. -/",
             "theorem table_right : model.TableRight := Model.table_right promised",
+            *(short if pairs else ()),
             "-- This is the table.",
-            "#guard tableText model.table = [\n  " + ",\n  ".join(parts) + "]",
+            f"#guard tableText model.table{' short' * bool(pairs)} = [\n  "
+            + ",\n  ".join(parts)
+            + "]",
             "",
             "#print axioms promised",
             "#print axioms table_right",
+            *(["#print axioms short_right"] if pairs else ()),
             "end LogicalQ.Noise.Checked",
             "",
         ]
@@ -162,7 +199,7 @@ class NoiseProof(Proved):
         definition = self.of.definition
         if self.gap or not definition.promises:
             return out[0]
-        found = table(definition)
+        found = table(definition, self._short if self.answer and self.answer.good else ())
         wide = max(len(name) for name, _ in found)
         out += ["", f"  {'at':{wide}}   something happens with probability", f"  {LINE}"]
         out += [f"  {name:{wide}}   {some}" for name, some in found]

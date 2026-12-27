@@ -14,8 +14,8 @@ RULES = Library(
         *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
         *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
         *("library/Hypergraph", "library/Toric", "library/Planar"),
-        *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseWrong"),
-        *("NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
+        *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
+        *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
     ),
     records=Path(__file__).with_name("proofs.json"),
 )

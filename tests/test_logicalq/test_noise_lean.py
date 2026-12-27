@@ -82,8 +82,9 @@ def test_the_promises_of_all_models(folder):
     texts["no example"] = spoilt.replace('("p", 1/', '("p", 0/')
     assert texts["no example"] != spoilt
     table = texts["SI1000"]
-    assert table.count('("wait", "2·p")') == 1
-    texts["another table"] = table.replace('("wait", "2·p")', '("wait", "p")')
+    row = '("reset, wait", "2·p")'
+    assert table.count(row) == 1
+    texts["another table"] = table.replace(row, '("reset, wait", "p")')
     assert refused(texts, folder) == {*wrong, "no example", "another table"}
 
 
@@ -138,7 +139,7 @@ def test_circuits_with_noise(folder):
         if model.definition.parameters[0].type.name == "ℝ":
             model = noise(NOISES[name])(**{k: v for k, v in model.numbers.items() if k == "data"})
         made = model.on(a + tick + (b + tick + c) * 50)
-        assert made.parts[-1].times == 50 or made.parts[-2].times in (49, 50)
+        assert max(part.times for part in made.parts) in (49, 50)
         texts[name] = made.proof.lean
         for k in range(3):
             bad = NoisyCircuit.__new__(NoisyCircuit)
@@ -151,3 +152,94 @@ def test_circuits_with_noise(folder):
                 ways.add(way)
     assert len(ways) > 4
     assert refused(texts, folder, most=12) == wrong
+
+
+def test_an_error_together_with_a_wrong_result(folder):
+    """``uniform(p)`` is one line for Lean."""
+    model = noise(NOISES["EM3"])
+    circuit = "R 0 1 2\nTICK\nMPP X0*X1 !Z2\nTICK\nMZZ !0 1 1 2\nTICK\nMYY 0 1\nM 2"
+    made = model.on(stim.Circuit(circuit))
+    texts = {"right": made.proof.lean}
+    old = '.uniform (.name "p") .MPP [[0, 1], [2]]'
+    assert texts["right"].count(old) == 1
+    for name, new in {
+        "rate": old.replace('.name "p"', ".num 1 2"),
+        "a qubit less": old.replace("[[0, 1], [2]]", "[[0, 1]]"),
+        "another qubit": old.replace("[2]", "[3]"),
+    }.items():
+        texts[name] = texts["right"].replace(old, new)
+    bare = texts["right"].replace('.uniform (.name "p") .MZZ [[0, 1]]', ".line (.op .MZZ [[0, 1]])")
+    assert bare != texts["right"]
+    texts["no error"] = bare
+    assert refused(texts, folder) == {*texts} - {"right"}
+
+
+def with_parts(made, parts):
+    """The proof of the same circuit with other lines."""
+    other = NoisyCircuit.__new__(NoisyCircuit)
+    other.__dict__.update({k: v for k, v in made.__dict__.items() if k != "proof"}, parts=parts)
+    return CircuitProof(other).lean
+
+
+def test_one_wrong_line_at_a_loop(folder):
+    """Lean looks at a loop once, and still sees one other line in its second round, and one that is not there in
+    the time step before it."""
+    start, turn = "R 0 1 2\nTICK\nH 0\nTICK", "CX 0 1\nTICK\nMR 1\nTICK"
+    model = noise(NOISES["SI1000"])
+    made = model.on(stim.Circuit(f"{start}\nREPEAT 6 {{\n{turn}\n}}\nM 0 1 2"))
+    before, loop, after = made.parts
+    assert (before.times, loop.times, after.times) == (1, 6, 1)
+
+    def without(lines, rule, groups):
+        """The lines without the one that this rule has put there."""
+        left = [x for x in lines if not (x.source and x.source.rule == rule and x.groups == groups)]
+        assert len(left) == len(lines) - 1
+        return left
+
+    rounds = [Part(1, loop.lines), Part(1, loop.lines), Part(4, loop.lines)]
+    k = next(
+        i for i, x in enumerate(loop.lines) if x.source and x.source.rule.startswith("measure")
+    )
+    half = loop.lines[k].source._replace(rates=(Number(Fraction(1, 100)),))
+    other = [*loop.lines[:k], loop.lines[k]._replace(source=half), *loop.lines[k + 1 :]]
+    idle = "idle ↦ depolarize(p/10)"
+    texts = {
+        "right": made.proof.lean,
+        "right, some rounds written out": with_parts(made, [before, *rounds, after]),
+        "another rate in round 2": with_parts(
+            made, [before, rounds[0], Part(1, other), rounds[2], after]
+        ),
+        "no idle noise before the loop": with_parts(
+            made, [Part(1, without(before.lines, idle, ((1,), (2,)))), loop, after]
+        ),
+        "no idle noise in round 2": with_parts(
+            made,
+            [before, rounds[0], Part(1, without(loop.lines, idle, ((2,),))), rounds[2], after],
+        ),
+    }
+    # the time step before the loop ends in its first round, which has other noise than the later ones
+    open_ = "R 0 1\nTICK\nH 0\nREPEAT 6 {\nTICK\nCX 0 1\nTICK\nM 1\n}\nTICK\nM 0"
+    made = model.on(stim.Circuit(open_))
+    first, loop, after = made.parts
+    assert loop.times == 5
+    texts["right, with an open time step"] = made.proof.lean
+    lost = Part(1, without(first.lines, idle, ((1,),)))
+    texts["no idle noise in the open time step"] = with_parts(made, [lost, loop, after])
+    assert refused(texts, folder, most=7) == {n for n in texts if not n.startswith("right")}
+
+
+def test_short_forms(folder):
+    """They are shown if they are right, and only then."""
+    right = noise(NOISES["Biased"]).proof.lean
+    old = '), (.name "p"))'
+    assert right.count(old) == 2 and "short_right" in right
+    texts = {"right": right, "wrong": right.replace(old, '), (.mul (.num 2 0) (.name "p")))')}
+    texts["wrong"] = texts["wrong"].replace('"p   (=', '"2·p   (=')
+    tables = """noise Tables (g : 𝒬 × 𝒬 → ℝ) (p : ℝ) ⊨ g ≤ 1/4, p ≤ 1/4 ≔
+        gate₂(a, b) ↦ {X(a) : g(a, b)/2, Z(b) : g(a, b)/2, Y(a) : g(b, a)} after ;
+        gate₁ ↦ {X : p/3, Y : p/3, Z : p/3 + p^2/p} after ; measure ↦ wrong(p + p − p/2)"""
+    model = noise(tables)
+    texts["tables"] = model.proof.lean
+    for form in "g(a, b) + g(b, a)   (= ", "2·p   (= p/3 + p/3 + ", "3/2·p   (= p + p − p/2)":
+        assert form in texts["tables"]
+    assert refused(texts, folder) == {"wrong"}

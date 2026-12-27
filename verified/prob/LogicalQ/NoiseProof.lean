@@ -1,4 +1,4 @@
-import LogicalQ.NoiseCases
+import LogicalQ.NoiseShort
 import Lean.Elab.Tactic
 import Mathlib.Tactic.CasesM
 import Mathlib.Tactic.Linarith
@@ -18,6 +18,7 @@ deriving instance ToExpr for Rate
 deriving instance ToExpr for Cond
 deriving instance ToExpr for Hit
 deriving instance ToExpr for Numbers
+deriving instance ToExpr for Short
 
 /-- The cases of a model, computed by Lean's evaluator.  The kernel computes them again. -/
 elab "numbered_cases" M:term : tactic => do
@@ -26,6 +27,13 @@ elab "numbered_cases" M:term : tactic => do
   let type ← mkAppM ``List #[mkConst ``Numbers]
   let found ← unsafe evalExpr (List Numbers) type list
   replaceMainGoal (← (← getMainGoal).apply (← mkAppOptM ``Model.promised #[some e, some (toExpr found)]))
+
+/-- The rows with short forms, computed in the same way. -/
+elab "numbered_shorts" : tactic => do
+  let goal ← getMainGoal
+  let type ← instantiateMVars (← goal.getType)
+  let found ← unsafe evalExpr (List Short) (← mkAppM ``List #[mkConst ``Short]) (mkApp2 (mkConst ``Model.shorts) (type.getArg! 0) (type.getArg! 1))
+  replaceMainGoal (← goal.apply (← mkAppOptM ``Model.short_right #[some (type.getArg! 0), some (type.getArg! 1), some (toExpr found)]))
 
 theorem root_le {a : ℝ} (h : 0 ≤ a) : √a ≤ (1 + a) / 2 := by nlinarith [sq_nonneg (√a - 1), Real.sq_sqrt h]
 
@@ -148,5 +156,19 @@ macro "prove_noise" M:ident : tactic => `(tactic|
      all_goals (each_case $M)
      all_goals ((case_simp $M) <;> first | norm_num | norm_num [*] | rates)
    · intro e; simp [$M:ident]))
+
+/-- One equation for each row that has a short form. -/
+macro "prove_short" M:ident : tactic => `(tactic|
+  (numbered_shorts
+   · decide +kernel
+   · intro V hV
+     obtain ⟨h₁, h₂, h₃⟩ := hV
+     noise_simp $M at h₁ h₂ h₃
+     try casesm* _ ∧ _
+     repeat' first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.2 ⟨?_, ?_⟩
+     all_goals
+       intro qs hw
+       try noise_simp $M at hw
+       (case_simp $M) <;> first | ring1 | (field_simp; ring1) | (field_simp; done)))
 
 end LogicalQ.Noise

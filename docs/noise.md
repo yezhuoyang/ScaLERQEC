@@ -18,6 +18,14 @@ print(si1000)
 ```
 
 ```text
+noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0 ≔
+  gate₂ ↦ depolarize₂(p) after ;
+  gate₁ ↦ depolarize(p/10) after ;
+  reset ↦ flip(2·p) after ;
+  measure ↦ flip(5·p) before ;
+  idle ↦ depolarize(p/10) ;
+  wait ↦ depolarize(2·p)
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
 The last line is the status, in the same words as for programs: [With and without Lean](language.md#with-and-without-lean).
@@ -31,6 +39,22 @@ print(si1000.review)
 ```
 
 ```text
+SI1000 (p : ℝ) ⊨ p ≤ 1/5, independent, local, each ≤ 5·p, Pauli, ideal if p = 0
+○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+• For all values ≥ 0 with p ≤ 1/5, every number is a probability.
+• independent: what happens at one place says nothing about the others, and does not depend on results.
+• local: what happens at a place acts only on the qubits of its operation.
+• each ≤ 5·p: at each operation, and at each qubit that rests in a time step, something happens with probability 5·p at most.
+• Pauli: whatever happens is a Pauli operator or a wrong result.
+• ideal if p = 0: then nothing happens anywhere.
+
+No rule: joint (MPP, MXX, MYY, MZZ). A circuit with one of them is refused.
+A qubit without an operation has noise: idle ↦ depolarize(p/10); wait ↦ depolarize(2·p).
+'wait' is for a qubit while others are measured or reset, and adds to 'idle'.
+Time steps end with TICK. Without TICKs, there is no such noise.
+A measurement that also resets counts as two operations.
+That a machine has this noise is an assumption. No proof is about that.
 ```
 
 These are the promises:
@@ -58,9 +82,27 @@ print(si1000.proof)
 ```
 
 ```text
+SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  at              something happens with probability
+  ────────────────────────────────────────────────────────────
+  gate₂           p
+  gate₁, idle     p/10
+  reset, wait     2·p
+  measure         5·p
+  idle and wait   1 − (1 − p/10)·(1 − 2·p)
+  ────────────────────────────────────────────────────────────
+  1  p ≤ 1/5          then every number is a probability
+  2  independent      every channel belongs to one place, and no rule asks for results
+  3  local            every channel acts on qubits of its place only
+  4  each ≤ 5·p       none of the probabilities above is larger
+  5  Pauli            every channel is made of Pauli operators and wrong results
+  6  ideal if p = 0   then all probabilities above are 0
 ```
 
 Lean prints this table itself, and compares it with the one that you see. A second theorem says that the table is complete: every place of every circuit is in one of its rows, with exactly this probability. The words beside the promises only explain; they are no part of the proof.
+
+Rows with the same number are one if they only have names. If a number is longer than necessary, the table can show both: `p   (= z/3 + z/3 + z/3 + 12·(o/12))`. Python has the idea, and Lean proves that both are equal for all values in the range. Without this proof, you see the long number only.
 
 A wrong promise is refused, if possible with a circuit that shows it. Lean checks the example, too:
 
@@ -70,6 +112,7 @@ print(noise(text).proof)
 ```
 
 ```text
+SI1000   ✗ NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
 A model without a proof can still be used. `apply(circuit, unproved=True)` writes its noise into a circuit. `model.compile(unproved=True)` is a model that every function takes, and the results say that its specification is not proved:
@@ -83,6 +126,7 @@ print(logical_error_rate(memory, noise=doubtful).noise)
 ```
 
 ```text
+SI1000(p = 0.001), SPECIFICATION NOT PROVED: each ≤ 4·p is wrong: for p = 1/5, something happens with probability 1 at M 0, and 4·p is 4/5. This example is recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
 ## The rules
@@ -122,6 +166,19 @@ print(measured.proof)
 ```
 
 ```text
+Device   ○ proof for every circuit and every g and m with 0 ≤ g ≤ 1/50 and 0 ≤ m ≤ 1/20 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  at             something happens with probability
+  ────────────────────────────────────────────────────────────
+  gate₂(a, b)    g(a, b)
+  gate₁, reset   0
+  measure(a)     m(a)
+  ────────────────────────────────────────────────────────────
+  1  g ≤ 1/50      then every number is a probability
+  2  m ≤ 1/20      then every number is a probability
+  3  independent   every channel belongs to one place, and no rule asks for results
+  4  local         every channel acts on qubits of its place only
+  5  each ≤ 1/20   none of the probabilities above is larger
 ```
 
 `measured(g={(0, 1): 0.004}, m=[0.01, 0.02])` puts numbers in. They have to be in the range.
@@ -142,6 +199,12 @@ print(own)
 ```
 
 ```text
+noise Own (p : ℝ) ⊨ p ≤ 3/4, independent, each ≤ p ≔
+  gate₂ ↦ depolarize₂(p) after ;
+  gate₁ ↦ depolarize(p/10) after ;
+  reset ↦ flip(p) after ;
+  measure ↦ flip(p) before
+-- ○ proof for every circuit and every p with 0 ≤ p ≤ 3/4 recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
 ## A circuit with this noise
@@ -165,6 +228,18 @@ print(si1000(p=0.001).apply(circuit))
 ```
 
 ```text
+R 0 1
+X_ERROR(0.002) 0 1
+TICK
+H 0
+DEPOLARIZE1(0.0001) 0 1
+TICK
+CX 0 1
+DEPOLARIZE2(0.001) 0 1
+TICK
+X_ERROR(0.005) 0 1
+M 0 1
+DETECTOR rec[-1] rec[-2]
 ```
 
 `on` gives the same circuit with a proof of its own: Lean finds the rule for every place of the circuit, and compares the law of all errors with the lines. The rates stay as they are written, so one proof is for all values of p. A loop needs one proof for all of its rounds.
@@ -175,6 +250,23 @@ print(made.proof)
 ```
 
 ```text
+a circuit on 2 qubits ⊨ noise = SI1000 (p : ℝ)   ○ proof for every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
+
+  R 0 1
+  X_ERROR(2·p) 0 1      reset ↦ flip(2·p) after
+  TICK
+  H 0
+  DEPOLARIZE1(p/10) 0   gate₁ ↦ depolarize(p/10) after
+  DEPOLARIZE1(p/10) 1   idle ↦ depolarize(p/10)
+  TICK
+  CX 0 1
+  DEPOLARIZE2(p) 0 1    gate₂ ↦ depolarize₂(p) after
+  TICK
+  X_ERROR(5·p) 0 1      measure ↦ flip(5·p) before
+  M 0 1
+  DETECTOR rec[-1] rec[-2]
+  ────────────────────────────────────────────────────────────
+  SI1000   ○ proof for every circuit and every p with 0 ≤ p ≤ 1/5 recorded (Lean 4.29.1, 2026-12-27), not checked here
 ```
 
 `si1000(p=0.001).on(circuit).circuit` is the circuit with numbers.
@@ -187,7 +279,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - the table of a model: every place is in a row, and the probability of the row is right;
 - that a promise is wrong, if the status shows an example that Lean has checked;
 - the noise of a circuit from `on`. What a line such as `DEPOLARIZE1(p) 0` does stands in [`NoiseStim.lean`](../verified/prob/LogicalQ/NoiseStim.lean), the second page that people have to read;
-- a wrong promise has a small example: at most three lines and one resting qubit are enough (`Model.small`). So no promise is true for small circuits and wrong for large ones.
+- a wrong promise has a small example: three lines and one resting qubit are enough (`Model.small`). So none of these promises is true for small circuits and wrong for large ones. Only `total` is about the size of a circuit, and it is never proved.
 
 There is also a way from the errors to the results. If the [checker for circuits](../verified/README.md#check-your-own-circuit) accepts a circuit, its detectors and observables have the law that quantum mechanics gives to the errors of the model, and so has the table of faults that ScaLERQEC samples (`Model.outputs_right`, `Model.table_outputs`). These are theorems about every circuit. No function puts them together with the proof of `on` for your circuit yet.
 

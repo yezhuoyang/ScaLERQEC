@@ -54,11 +54,11 @@ def Placed.act (s : Placed) : Act → Errors
   | _ => 0
 def Placed.errors (s : Placed) (e : Event) : Errors := (e.map s.act).sum
 
-/-- The places of the line `i`.  Noise after an operation is before the next line.  Noise at a mark is where the mark is. -/
+/-- The places of the line `i`.  Noise after an operation is before the next line.  So is noise at a mark. -/
 def Line.placed (i : ℕ) : Line → List Placed
   | .op g groups false => groups.zipIdx.flatMap fun x => g.halves.map fun h =>
       ⟨⟨[.op g h], x.1⟩, ⟨i, h = .reset⟩, if h = .measure then ⟨i, true⟩ else ⟨i + 1, false⟩, .result i x.2⟩
-  | .mark name groups => groups.map fun qs => ⟨⟨[.mark name], qs⟩, ⟨i, false⟩, ⟨i, false⟩, .result i 0⟩
+  | .mark name groups => groups.map fun qs => ⟨⟨[.mark name], qs⟩, ⟨i + 1, false⟩, ⟨i + 1, false⟩, .result i 0⟩
   | _ => []
 
 /-- All places of a circuit: those of `sites`, in the same order.  The noise of qubits that rest is before the `TICK` that ends their time step. -/

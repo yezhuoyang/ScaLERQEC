@@ -426,7 +426,7 @@ def _with_noise(circuit: stim.Circuit, p: float | None, noise: Any) -> tuple[sti
 
 def _model(p: float | None, noise: Any) -> tuple[Any, str]:
     """The noise model that was asked for, and its name for the answer."""
-    from .QEC.noisemodel import SIDNoiseModel
+    from .QEC.noisemodel import SIDNoiseModel, said
 
     noise = SIDNoiseModel if noise is None else noise
     if isinstance(noise, type) and p is not None:
@@ -438,9 +438,7 @@ def _model(p: float | None, noise: Any) -> tuple[Any, str]:
             "noise must be a noise model, such as SI1000NoiseModel(0.001), not "
             f"{getattr(noise, '__name__', type(noise).__name__)}"
         )
-    # an object of the user may have none
-    strength = f", p = {noise.error_rate:g}" if hasattr(noise, "error_rate") else ""
-    return noise, getattr(noise, "said", type(noise).__name__ + strength)
+    return noise, said(noise)
 
 
 def _duration(seconds: float) -> str:
