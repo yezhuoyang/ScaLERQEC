@@ -49,7 +49,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - The table of published results was wrong about arXiv:2208.05601. Its errors are bounds for a Bayes factor of 1000 and no 95 % intervals, and the paper does not say which checks are measured first: we had the other
   order. Now 4 of its 14 curves and tables agree. The curves for d = 5, 7 and 9 differ by 4 to 17 %, and one pseudothreshold of 12 by 5 %. We do not know why.
 - Our decoder for arXiv:2308.08648 did not know the data errors before each window. It is repaired, and all 8 values are counted again. One is not reproduced: [[625,25,6]] at p = 0.004 has 1.6 times the published
-  rate, and it had 1.5 times before. So the paper is "not reproduced" now, and no longer "within 25 %".
+  rate, and it had 1.5 times before. So the paper is "not reproduced" now, and no longer "within 25 %". We do not know why, and it may be our mistake.
 - The circuits of arXiv:2403.18901 and arXiv:2406.18655 have the noise of the articles in every round now. 65 values are counted again, and both papers are reproduced as before.
 - Texts with `IF` and `WHILE`: `CX 1 a` would change the bit `a`, and has no meaning. After a decision, 1.4.0 to 1.4.2 ran it as `CX a 1`. It is refused now, and so are `CY`, `XCZ` and `YCZ` with a bit as the target.
   Programs that have a meaning always had the right results.

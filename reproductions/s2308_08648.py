@@ -156,7 +156,7 @@ study = Study(
     journal="Nat. Phys. 20, 1084 (2024)",
     others=1,
     differs="[[625,25,6]] at p = 0.004 is not reproduced: 0.047 in each cycle, published 0.029.\n"
-    "We do not know why. After we had seen this, we looked at three things. First, four other random codes of the same kind have 0.040 to "
+    "We do not know why, and it may be our mistake. After we had seen this, we looked at three things. First, four other random codes of the same kind have 0.040 to "
     "0.047, so none of them explains it. Second, twice as many iterations do not explain it: they give 0.036 here, but at p = 0.00553, "
     "which agrees now, they give 0.099 and not 0.129. Third, 12 cycles in place of 42 give 0.031, the published value within the errors. "
     "The supplement says 42 cycles for p ≤ 0.004, the main text 42 below 0.004 and 12 above. In the figure of the main text this point is at "
