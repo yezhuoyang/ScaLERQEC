@@ -1,11 +1,29 @@
-"""Fixtures that several test files share."""
+"""Fixtures that several test files share, and more time for slow machines."""
 
 import os
+import time
 
 import matplotlib
 import pytest
 
 matplotlib.use("Agg")  # figures without a window
+
+
+def _at_speed(clock, speed):
+    start = clock()
+    return lambda: start + speed * (clock() - start)
+
+
+# Many tests have a limit in seconds, and a slow or busy machine does less in them. With
+# SCALERQEC_TEST_CLOCK=0.4 the clocks that ScaLERQEC reads go at this speed, so everything has 2.5
+# times as long. With 4 they go too fast, which shows here what fails on a slow machine. This file
+# is read before ScaLERQEC, whose modules may take the clocks with them.
+SPEED = float(os.environ.get("SCALERQEC_TEST_CLOCK", "1"))
+if SPEED != 1:
+    for name in "perf_counter", "monotonic", "process_time":
+        setattr(time, name, _at_speed(getattr(time, name), SPEED))
+    nap = time.sleep
+    time.sleep = lambda seconds: nap(seconds / SPEED)
 
 
 @pytest.fixture

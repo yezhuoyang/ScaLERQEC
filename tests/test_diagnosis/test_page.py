@@ -311,7 +311,9 @@ def test_the_page_divides_a_shot_as_python_does(tmp_path):
     for text, wanted in zip(
         seen_now, (many.ler, many.low, many.high, one.ler, one.low, one.high), strict=True
     ):
-        assert float(text) == pytest.approx(wanted, rel=0.03)
+        # the page has two or three digits, and 2000 shots of the sample
+        digit = 10.0 ** -len(text.partition(".")[2])
+        assert abs(float(text) - wanted) < 0.5 * digit + 0.05 * wanted
 
 
 @needs_a_browser

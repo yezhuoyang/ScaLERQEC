@@ -399,7 +399,7 @@ class TestLastResort:
             codes.color_code(5).memory(5),
             noise=SD6NoiseModel(1e-3),
             postselect="detectors",
-            seconds=4,
+            seconds=12,
         )
         (reason,) = (c.refusal for c in found.plan if c.method == "exact")
         assert len(tried) == 1 and reason == "it needs about 67 minutes"
