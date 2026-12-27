@@ -931,7 +931,7 @@ def test_matching_never_ignores_large_errors_silently(monkeypatch):
     monkeypatch.setitem(sys.modules, "stimbposd", None)  # as if it were not installed
     assert Decoder(HYPER).name == Decoder(HYPER, "bposd").name == "BP+OSD"
     with pytest.raises(
-        ImportError, match="decoding.bposd needs the package stimbposd: pip install stimbposd"
+        ImportError, match='needs the package stimbposd.* pip install stimbposd "ldpc<3"'
     ):
         Decoder(HYPER, decoding.bposd)
 
