@@ -307,6 +307,8 @@ class _Specified(_About):
         """Which lines of the specification can be wrong."""
         some = self.trial.observables
         lines = f"about {some}̄" if isinstance(some, str) else "about a logical operator"
+        if self.trial.named:
+            lines = f"about {listed(sorted(self.trial.named))}"
         return [
             f"a line of the specification {lines} that is not true at the end, after the correction",
             "This is what the program is for: the detectors and the observables are the lines of its specification",

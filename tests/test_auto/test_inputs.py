@@ -541,7 +541,7 @@ def test_the_answer_says_what_the_post_selection_keeps():
     assert 0.8 < kept < 0.97
     for method in ("exact", "monte_carlo", "stratified"):
         answer = logical_error_rate(
-            code, postselect=chosen, method=method, seconds=1, rel_err=None, scales=(1, 0.1)
+            code, postselect=chosen, method=method, seconds=3, rel_err=None, scales=(1, 0.1)
         )
         assert (
             answer.method == method

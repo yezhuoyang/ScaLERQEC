@@ -8,7 +8,7 @@ import re
 import tempfile
 import time
 from collections import Counter
-from functools import cache, cached_property
+from functools import cached_property
 from itertools import islice
 from pathlib import Path
 from typing import Any
@@ -20,11 +20,23 @@ from scipy.sparse import coo_array, csr_array
 from scipy.sparse.csgraph import connected_components
 
 from . import _engine
-from .bp_osd import ERROR, BpOsd, by_detectors
+from .bp_osd import (
+    ERROR,
+    BpOsd,
+    Known,
+    Part,
+    add_error,
+    bases,
+    by_detectors,
+    connected,
+    heralds,
+    split_by_basis,
+)
 from .certified import (
     CertifiedByBasis,
     CertifiedCorrelated,
     CertifiedMatching,
+    CompiledBpOsd,
     CompiledDecoder,
     _OnProcessor,
 )
@@ -48,9 +60,6 @@ FULL = 1000
 # guesses in 1 of 10,000 cases is noticed then
 LOOKS = 1 << 16
 SWEEP = 1_000_000_000  # bytes for the table of stimbposd's sweep; one syndrome takes about 5 s then
-# a herald says that a certain other error has happened with this probability at least. Erasures:
-# 0.5, flags: 0.08 to 0.34, X checks that are alone by chance in short experiments: up to 0.26
-HERALD = 0.4
 # so many errors, the first ones, are tried one by one to see whether matching suits a circuit
 SINGLE = 5000
 # It does not if single errors that it decodes wrongly, and BP+OSD does not, are a larger part of
@@ -394,13 +403,13 @@ class Decoder:
         if outside:
             self.name = outside.name
         # then the decoders for X and Z have checks of their own
-        self._apart = isinstance(self._decoder, SeparateXZ) and not outside
+        self._apart = isinstance(self._decoder, Apart) and not outside
         self._checks = self._checked()
         if self._always:
             self._always = tuple(
                 np.packbits(bits, bitorder="little") for bits in (*self._always, self.sees)
             )
-        ends = self._decoder.ends if isinstance(self._decoder, SeparateXZ) else [self._decoder]
+        ends = self._decoder.ends if isinstance(self._decoder, Apart) else [self._decoder]
         fast = all(isinstance(end, FAST) for end in ends) and self._checks is None
         # Syndromes that make a reasonable amount of work: methods with a time limit look at the
         # clock after so many.
@@ -544,7 +553,12 @@ class Decoder:
                 f'unknown decoder "{decoder}": the names are "pymatching", "correlated", '
                 '"correlated_by_basis", "bposd", "separate_xz" and "certified"'
             )
-        automatic, wanted = decoder is None, isinstance(decoder, str) and decoder == "pymatching"
+        automatic = decoder is None
+        wanted = (
+            decoder is CertifiedMatching
+            if exactly
+            else isinstance(decoder, str) and decoder == "pymatching"
+        )
         if automatic or isinstance(decoder, str):
             decoder = names[decoder or "pymatching"]
         # the class of a sinter decoder, which wants no error model
@@ -587,11 +601,10 @@ class Decoder:
             Matching: "PyMatching",
             Correlated: "PyMatching with correlations",
             CorrelatedByBasis: "PyMatching with correlations",
-            BpOsd: "BP+OSD",
         }
         self.name: str = (
             decoder.name
-            if isinstance(decoder, (SeparateXZ, _OnProcessor))
+            if isinstance(decoder, (Apart, _OnProcessor, BpOsd))
             else ours.get(type(decoder), type(decoder).__name__)
         )
         if hasattr(decoder, "compile_decoder_for_dem"):
@@ -756,7 +769,7 @@ class Decoder:
         matter, such as the heralds of leakage. For all other decoders the answer is that every
         detector may matter.
         """
-        if isinstance(self._decoder, (BpOsd, SeparateXZ)):
+        if isinstance(self._decoder, (BpOsd, Apart)):
             return self._decoder.sees
         matching = getattr(self._decoder, "matcher", self._decoder)
         if not isinstance(matching, Matching):
@@ -795,22 +808,7 @@ class Decoder:
             nodes = {a, b} - {None} - boundary
             if len(nodes) == 2 or edge["fault_ids"]:
                 alone -= nodes
-        if not alone:
-            return []
-        fires, together = dict.fromkeys((f"D{d}" for d in alone), 0.0), {}
-        for probability, targets in ERROR.findall(str(self._model.flattened())):
-            parts = [part.strip() for part in targets.split("^")]
-            for herald in fires.keys() & parts:
-                fires[herald] += float(probability)
-                for part in parts:
-                    together[herald, part] = together.get((herald, part), 0.0) + float(probability)
-        return sorted(
-            {
-                int(herald[1:])
-                for (herald, part), p in together.items()
-                if part != herald and p >= HERALD * fires[herald]
-            }
-        )
+        return heralds(self._model, alone)
 
     @cached_property
     def _missed(self) -> float:
@@ -851,12 +849,12 @@ class Decoder:
     def _run(self, det: np.ndarray) -> np.ndarray:
         """The predictions, and marks for the syndromes with which something is the matter."""
         silent = np.zeros(len(det), bool)
-        if isinstance(self._decoder, WrittenProgram):
+        if getattr(self._decoder, "can_fail", False):
             predicted, silent = self._decoder.attempt(det)
             self._mark("silent", det[silent])
         else:
             predicted = self._answers(det)
-        if isinstance(self._decoder, SeparateXZ):
+        if isinstance(self._decoder, Apart):
             for mark in MARKS:
                 self._mark(mark, det[self._decoder.marked(mark, det)])
         if self._checks:
@@ -929,10 +927,19 @@ class Decoder:
         """
         return (det ^ self._always[0]) & self._always[2] if self._always else det
 
+    @property
+    def why_silent(self) -> str:
+        """Why it may have no answer for a shot."""
+        return (
+            "belief propagation finds no errors for some shots, and nothing comes after it"
+            if isinstance(self._decoder, (BpOsd, CompiledBpOsd))
+            else "a limit in its text, such as `max`, may be too small"
+        )
+
     def silent(self, det: np.ndarray) -> np.ndarray:
         """Which of these syndromes have no answer, of those that have been decoded. The predictions
-        for them mean nothing, and these shots count as wrong. Only decoders from a text have such
-        syndromes (see `scalerqec.decoder_language`).
+        for them mean nothing, and these shots count as wrong. Only decoders from a text (see
+        `scalerqec.decoder_language`) and belief propagation alone have such syndromes.
         """
         return self._marked("silent", self._shown(det))
 
@@ -1092,7 +1099,55 @@ class Decoder:
         )
 
 
-class SeparateXZ:
+class Apart:
+    """Several decoders, each of which sees some of the detectors. Their predictions are added
+    modulo 2.
+    """
+
+    num_detectors: int
+    num_observables: int
+
+    def _take(self, parts: list[tuple[np.ndarray, str]], decoder: Any, how: str) -> None:
+        """For each decoder, which detectors it sees (bool), and its errors."""
+        size = f"\ndetector D{self.num_detectors - 1}" * (self.num_detectors > 0) + (
+            f"\nlogical_observable L{self.num_observables - 1}" * (self.num_observables > 0)
+        )
+        self._sides = [np.packbits(seen, bitorder="little") for seen, _ in parts]
+        self._decoders = [
+            Decoder(stim.DetectorErrorModel(errors + size), decoder) for _, errors in parts
+        ]
+        self.ends = [d._decoder for d in self._decoders]  # what does the work
+        self.specified = self._decoders[0].specified
+        self.sees = np.logical_or.reduce(
+            [d.sees & seen for d, (seen, _) in zip(self._decoders, parts)]
+        )
+        self.name = f"{self._decoders[0].name}, {how}"
+
+    def decode_batch(self, shots: np.ndarray) -> np.ndarray:
+        """The predictions of all decoders, added modulo 2: bool[shots, observables]."""
+        det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
+        flips = np.bitwise_xor.reduce(
+            [decoder(det & side) for decoder, side in zip(self._decoders, self._sides)]
+        )
+        return unpack(flips, self.num_observables)
+
+    def marked(self, mark: str, det: np.ndarray) -> np.ndarray:
+        """Which packed syndromes have one of the `MARKS` for any of the decoders."""
+        some: np.ndarray = np.logical_or.reduce(
+            [d._marked(mark, d._shown(det & side)) for d, side in zip(self._decoders, self._sides)]
+        )
+        return some
+
+    def gap(self, shots: np.ndarray) -> np.ndarray:
+        """The smallest gap of the decoders, if all of them know theirs: see `Decoder.gap`."""
+        det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
+        least: np.ndarray = np.minimum.reduce(
+            [decoder.gap(det & side) for decoder, side in zip(self._decoders, self._sides)]
+        )
+        return least
+
+
+class SeparateXZ(Apart):
     """Decodes X and Z errors apart, as many papers on CSS codes do: one decoder sees only the X
     checks, another one only the Z checks, and a Y error counts for both of them.
 
@@ -1125,7 +1180,6 @@ class SeparateXZ:
                 "SeparateXZ must know for every detector whether it is of an X or of a Z check: "
                 "pass kinds=, with 0 for X and 1 for Z"
             )
-        self._sides = [np.packbits(kinds == kind, bitorder="little") for kind in (0, 1)]
         errors = [
             (
                 args,
@@ -1154,10 +1208,7 @@ class SeparateXZ:
                 f"X and Z checks cannot be decoded apart: {unclear[0]} belongs to none of them "
                 "alone"
             )
-        # what no error flips counts as an observable of the X checks
-        z = np.array([owner == {1} for owner in owners.values()], dtype=bool)
-        self._owned = [~z, z]
-        self._decoders = []
+        sides = []
         for kind in (0, 1):
             lines = []
             for args, parts in errors:
@@ -1171,37 +1222,93 @@ class SeparateXZ:
                 texts = [" ".join(d + o) for d, o in kept if d or o]
                 if texts:
                     lines.append(f"error({args}) {' ^ '.join(texts)}")
-            lines += [f"detector D{self.num_detectors - 1}"] * (self.num_detectors > 0) + [
-                f"logical_observable L{self.num_observables - 1}"
-            ] * (self.num_observables > 0)
-            self._decoders.append(Decoder(stim.DetectorErrorModel("\n".join(lines)), decoder))
-        self.ends = [d._decoder for d in self._decoders]  # what does the work
-        self.specified = self._decoders[0].specified
-        self.sees = np.logical_or(
-            *(d.sees & (kinds == kind) for kind, d in enumerate(self._decoders))
-        )
-        self.name = f"{self._decoders[0].name}, X and Z apart"
+            sides.append((kinds == kind, "\n".join(lines)))
+        self._take(sides, decoder, "X and Z apart")
 
-    def decode_batch(self, shots: np.ndarray) -> np.ndarray:
-        """The predictions of both decoders, added modulo 2: bool[shots, observables]."""
-        det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
-        x, z = (decoder(det & side) for decoder, side in zip(self._decoders, self._sides))
-        return unpack(x ^ z, self.num_observables)
 
-    def marked(self, mark: str, det: np.ndarray) -> np.ndarray:
-        """Which packed syndromes have one of the `MARKS` for the X checks or for the Z checks."""
-        x, z = (
-            d._marked(mark, d._shown(det & side)) for d, side in zip(self._decoders, self._sides)
-        )
-        both: np.ndarray = x | z
-        return both
+class EachObservable(Apart):
+    """Decodes every observable by itself, each one with the checks that are near it.
 
-    def gap(self, shots: np.ndarray) -> np.ndarray:
-        """The smaller gap of the two decoders, if both know theirs: see `Decoder.gap`."""
-        det = np.packbits(np.asarray(shots, bool), axis=1, bitorder="little")
-        return np.minimum(
-            *(decoder.gap(det & side) for decoder, side in zip(self._decoders, self._sides))
-        )
+    Transversal gates carry errors from one patch to others. Then many errors flip more than two
+    detectors, which matching cannot use, but few of them flip more than two that are near the same
+    observable (arXiv:2505.13587, arXiv:2505.13599).
+
+        logical_error_rate(circuit, decoder=decoding.EachObservable)
+        logical_error_rate(circuit, decoder=partial(EachObservable, decoder=decoders.matching()))
+
+    The detectors form groups, such as the X checks of one patch in one round. A group is near an
+    observable if some error flips the observable and one detector, and this one is in the group.
+    So this is for patches with a boundary.
+
+    Args:
+        dem: The error model of the circuit.
+        decoder: For each observable, everything that `Decoder` takes.
+        groups: To which group a detector belongs: a function of its coordinates, or a list with a
+            name for every detector. By default its first three coordinates. In the circuits of
+            `Program` they are the ancilla, the time and the kind of the check. There, with m qubits
+            in every patch, use ``groups=lambda at: (at[0] // m, at[1], at[2])``.
+        split: An error that flips more than two detectors near an observable is split into smaller
+            errors there. With False it is left out, as in both papers. Ten patches of distance 3
+            with random gates then failed 1.5 times as often.
+    """
+
+    def __init__(
+        self,
+        dem: stim.DetectorErrorModel,
+        decoder: Any = "pymatching",
+        groups: Any = None,
+        split: bool = True,
+    ):
+        self.num_detectors, self.num_observables = dem.num_detectors, dem.num_observables
+        places = [at for _, at in sorted(dem.get_detector_coordinates().items())]
+        if groups is None:
+            groups = [tuple(at[:3]) for at in places if len(at) >= 3]
+        groups = list(map(groups, places) if callable(groups) else groups)
+        if len(groups) != self.num_detectors or len(set(groups)) == len(groups) > 1:
+            raise ValueError(
+                "EachObservable must know which detectors belong together, such as the X checks of "
+                "one patch in one round: pass groups=, a function of the coordinates of a detector, "
+                f"or a list with a name for each of the {self.num_detectors} detectors"
+            )
+        errors, parts = by_detectors(dem), []
+        for k in range(self.num_observables):
+            if not any(k in flips for found in errors.values() for flips in found):
+                continue  # nothing to predict
+            near = {
+                groups[detectors[0]]
+                for detectors, found in errors.items()
+                if len(detectors) == 1 and any(k in flips for flips in found)
+            }
+            if not near:
+                raise ValueError(
+                    f"observable L{k} cannot be decoded by itself: no error flips it and one "
+                    "detector, as at the boundary of a patch"
+                )
+            seen = np.array([group in near for group in groups])
+            here: Known = {}
+            for detectors, found in errors.items():
+                for flips, p in found.items():
+                    add_error(here, tuple(d for d in detectors if seen[d]), (k,) * (k in flips), p)
+            here.pop((), None)
+            smaller = split_by_basis(here, bases(here, self.num_detectors))
+            small: Known = {}
+            for detectors, found in here.items():
+                for flips, p in found.items():
+                    if len(detectors) <= 2:
+                        add_error(small, detectors, flips, p)
+                    elif split:
+                        for part in smaller(detectors, flips) or ():
+                            add_error(small, *part, p)
+            lines = []
+            for detectors, found in small.items():
+                without, flipped = found.get((), 0.0), found.get((k,), 0.0)
+                p = without + flipped - 2 * without * flipped
+                # two errors look the same, and only one flips the observable: the likelier one counts
+                lines.append(f"error({p!r}) {_targets((detectors, (k,) * (flipped > without)))}")
+            parts.append((seen, "\n".join(lines)))
+        if not parts:
+            raise ValueError("no error flips an observable, so there is nothing to decode")
+        self._take(parts, decoder, "each observable by itself")
 
 
 def _in_percent(x: float) -> str:
@@ -1324,84 +1431,40 @@ def _pairs_in_one_basis(circuit: stim.Circuit) -> tuple[np.ndarray, np.ndarray]:
     return np.concatenate(pairs[0]), np.concatenate(pairs[1])
 
 
+def _targets(part: Part) -> str:
+    """As in an error model of Stim."""
+    return " ".join([*(f"D{d}" for d in part[0]), *(f"L{k}" for k in part[1])])
+
+
 def _by_basis(
     model: stim.DetectorErrorModel, circuit: stim.Circuit | None = None, *, two: bool = False
 ) -> stim.DetectorErrorModel | None:
-    """The error model with all errors split into parts that flip at most two detectors and also
-    happen alone, or None if some errors have no such parts. With `two`, it is also None if the
-    circuit shows that the code does not have two bases.
+    """The error model with all errors split by `split_by_basis`, or None if some errors have no
+    parts. With `two`, it is also None if the circuit shows that the code does not have two bases.
 
-    In a circuit, Stim sees which part of a Y error is X and which one is Z. In a model it does not,
-    and many of its parts join detectors of both bases: matching then failed 1.4 times as often
-    (surface codes d = 3 and 5, p = 0.001). Here a basis is what is connected by errors with two
-    detectors, but not by a Y error in a corner, which flips one detector of each basis. The circuit
-    tells which errors are such ones (`_pairs_in_one_basis`). In a model they are those that do the
-    same as two smaller errors. The most likely parts are taken: 0 to 6 % fewer failures than with
-    Stim's parts of the circuit.
+    The circuit tells which errors with two detectors are of two bases (`_pairs_in_one_basis`). In a
+    model they are those that do the same as two smaller errors (`bases`).
 
     A surface code with a twist or a folded patch, as for a logical Y, does not have two bases, and
     these parts fail 6 to 13 % more often than Stim's. Then an error of two bases has both detectors
     in one. A model does not show which errors these are.
     """
     errors = by_detectors(model)
-    small = {
-        detectors: {frozenset(o): -np.log(p or 1e-300) for o, p in known.items()}
-        for detectors, known in errors.items()
-        if 0 < len(detectors) <= 2
-    }
     if circuit is None:
-        alone = [
-            (a, b)
-            for a, b in (d for d in small if len(d) == 2)
-            if not {x ^ y for x in small.get((a,), ()) for y in small.get((b,), ())}
-            >= small[a, b].keys()
-        ]
-        pairs = np.array(alone, int).reshape(-1, 2)
-        across = pairs[:0]
+        basis = bases(errors, model.num_detectors)
     else:
         pairs, across = _pairs_in_one_basis(circuit)
-    basis = connected_components(
-        coo_array((np.ones(len(pairs)), pairs.T), [model.num_detectors] * 2), directed=False
-    )[1]
-    if two and (basis[across[:, 0]] == basis[across[:, 1]]).any():
-        return None
-    small = {d: known for d, known in small.items() if basis[d[0]] == basis[d[-1]]}
-
-    @cache
-    def parts(
-        detectors: tuple[int, ...], observables: frozenset[int]
-    ) -> tuple[float, tuple[str, ...]] | None:
-        """The most likely parts, and minus the logarithm of their probability."""
-        if not detectors:
-            return None if observables else (0.0, ())
-        first, *rest = detectors
-        ways = []
-        for part in ((first,), *((first, other) for other in rest)):
-            for flips, cost in small.get(part, {}).items():
-                if more := parts(tuple(d for d in rest if d not in part), observables ^ flips):
-                    ways.append(
-                        (
-                            cost + more[0],
-                            (
-                                " ".join(
-                                    [f"D{d}" for d in part] + [f"L{k}" for k in sorted(flips)]
-                                ),
-                                *more[1],
-                            ),
-                        )
-                    )
-        return min(ways, default=None)
-
+        basis = connected(pairs, model.num_detectors)
+        if two and (basis[across[:, 0]] == basis[across[:, 1]]).any():
+            return None
+    parts = split_by_basis(errors, basis)
     lines = [str(line) for line in model.flattened() if line.type != "error"]
     for detectors, known in errors.items():
         for observables, p in known.items():
-            found = parts(detectors, frozenset(observables)) if len(detectors) <= 12 else None
-            if found is None and detectors:
+            found = parts(detectors, observables) if detectors else (((), observables),)
+            if found is None:
                 return None
-            lines.append(
-                f"error({p!r}) "
-                + (" ^ ".join(found[1]) if found else " ".join(f"L{k}" for k in observables))
-            )
+            lines.append(f"error({p!r}) {' ^ '.join(map(_targets, found))}")
     # The sizes must stay the same.
     lines += [f"detector D{model.num_detectors - 1}"] * (model.num_detectors > 0) + [
         f"logical_observable L{model.num_observables - 1}"

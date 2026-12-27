@@ -247,11 +247,11 @@ This table is written by `python reproductions/run.py --report`.
 
 **2308.08648.** *Hypergraph product codes*: The matrices of the authors are not published. These are other random codes of the same kind with the same n, k and d.
 
-**2312.04522.** *Matching with correlations*: The paper used an early version of the matching with correlations that is now in PyMatching. For one patch at d=5, PyMatching 2.4 fails 10 % more often than published, also when it decodes the published circuit without ScaLERQEC.
+**2312.04522.** The paper leaves this open, and we chose after a look at its numbers: For one patch, a difference of up to 5 % is allowed. The published numbers have errors of 0.3 to 1.8 %. Nothing is chosen in the program: with 1 %, it only takes longer until a number is CONFIRMED. *Matching with correlations*: The paper used an early version of the matching with correlations that is now in PyMatching. For one patch at d=5, PyMatching 2.4 fails 10 % more often than published, also when it decodes the published circuit without ScaLERQEC.
 
 **2312.08813.** *Surface code with circuit noise, matching with correlations*: The paper used an early version of the matching with correlations that is now in PyMatching. At distance 3 and in the basis X, PyMatching 2.4 fails 18 % more often than published, also when it decodes the published circuit without ScaLERQEC. *Surface code and repetition code with noisy checks*: The paper used Chromobius, which does the same as matching for these codes, but less accurately. For the surface code with circuit noise, the paper has both decoders, and Chromobius fails 7 to 16 % more often.
 
-**2403.03272.** *A CNOT, each block decoded by itself*: How Stim splits the copied errors depends on the order of the detectors, which is not published. Our rates fall by 2 % if the checks of the two blocks take turns.
+**2403.03272.** *A CNOT, each block decoded by itself*: Matching sees the copied errors as Stim splits them, as in the paper. How Stim splits the copied errors depends on the order of the detectors, which is not published. Our rates fall by 2 % if the checks of the two blocks take turns.
 
 **2404.07482.** The bit flips occur twice, before the round and before the measurement of the data qubits, as in the published program. With one layer only, about half as many shots fail for d = 3.
 

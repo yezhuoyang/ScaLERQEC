@@ -26,7 +26,7 @@ and refuses what is not right. The promises hold whatever is proposed.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cache, cached_property, partial
 from typing import Any
@@ -35,7 +35,7 @@ import stim
 
 from . import certified, specified
 from .decoder_ir import Reader
-from .decoder_language import WrittenDecoder, union_find
+from .decoder_language import HeraldedProgram, WrittenDecoder, union_find
 from .decoder_text import MemoryProgram, written
 from .language.shown import Text
 from .promises import PROMISES, Heading, Promise
@@ -239,7 +239,10 @@ end Text
 
 @cache
 def matching() -> OurDecoder:
-    """Minimum-weight matching with a check of every answer. ``"certified"`` is the same."""
+    """Minimum-weight matching with a check of every answer. ``"certified"`` is the same for circuits
+    that suit matching. This one is only matching: like ``"pymatching"``, it ignores a part of an
+    error that flips an observable and no detector.
+    """
     return OurDecoder("Matching", certified.CertifiedMatching)
 
 
@@ -267,6 +270,28 @@ def search() -> OurDecoder:
 def bp_osd(**options: Any) -> OurDecoder:
     """BP+OSD as one program. The options are those of :class:`scalerqec.bp_osd.BpOsd`."""
     return OurDecoder("BpOsd", partial(certified.CompiledBpOsd, **options))
+
+
+def with_heralds(
+    written: WrittenDecoder, heralds: Iterable[int] | Callable[[list[float]], bool] | None = None
+) -> Callable[[stim.DetectorErrorModel], HeraldedProgram]:
+    """A decoder from a text that uses heralds, such as those of erasures:
+
+        logical_error_rate(circuit, decoder=decoders.with_heralds(decoders.union_find()))
+
+    A circuit says which detectors are heralds with a tag: ``DETECTOR[herald] rec[-1]``. Without the
+    tag, those of ``HERALDED_ERASE`` are found by themselves, unless Stim cannot split the errors of
+    the circuit into edges. ``heralds`` tells them, too: their numbers, or a function that says it
+    for the coordinates of a detector.
+    What heralds tell is in the weights, and every shot has its own: see
+    :class:`scalerqec.decoder_language.HeraldedProgram`. ``two_passes()`` uses heralds by itself.
+    """
+    if not isinstance(written, WrittenDecoder):
+        raise TypeError(
+            "with_heralds takes a decoder in the language of scalerqec.decoder_language, such as "
+            f"decoders.union_find(), not {type(written).__name__}"
+        )
+    return partial(HeraldedProgram, written, heralds=heralds)
 
 
 class _Outside(Heading):
@@ -412,4 +437,5 @@ __all__ = [
     "search",
     "two_passes",
     "union_find",
+    "with_heralds",
 ]

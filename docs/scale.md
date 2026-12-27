@@ -241,6 +241,8 @@ All three return a `CheckMatrices`: `code.hx`, `code.hz`, `code.schedule`, and `
 | `"certified"` | minimum-weight matching in which a proved program checks every answer ([decoders.md](decoders.md)). 2 to 10 times slower than PyMatching, and more where over a hundred detectors fire in a shot. Where matching does not suit the circuit, an exact search, only for few qubits and little noise | all; those without matching need `pip install "scalerqec[search]"` |
 | a decoder of `scalerqec.decoders`, or one in the language for decoders | it says what it promises, and how this is known ([decoders.md](decoders.md)) | what the decoder can do |
 | `"separate_xz"`, or `decoding.SeparateXZ` | X and Z checks decoded apart, each by the BP+OSD of this package. `partial(decoding.SeparateXZ, decoder=...)` takes any other decoder of this table | CSS codes in a memory of the basis `"X"`, `"Z"` or `"XZ"` |
+| `decoding.EachObservable` | one matching for each observable, with the checks that are near it. For transversal gates, after which errors flip more than two detectors. `partial(decoding.EachObservable, decoder=decoders.matching(), groups=...)` takes another decoder, and says which detectors belong together | patches with a boundary |
+| `windows.Windows`, `windows.InSteps` | any decoder of this table, a few rounds at a time, or some detectors first and then the others (see below) | what the decoder can do |
 | an object of the package `ldpc`, such as `SinterLsdDecoder(max_iter=30, bp_method="ms")` from `ldpc.sinter_decoders`, or another decoder for sinter | | what the decoder can do |
 | a function or class of your own | it gets the `stim.DetectorErrorModel` of the circuit and returns an object with the method `decode_batch(shots)` | what the decoder can do |
 
@@ -275,6 +277,61 @@ gates, the last three starts have twenty. This halves the failures of [[288,12,1
 5,000), and shots with many faults take up to 1.8 times as long. With more than 800 detectors, ordered statistics decoding looks at more
 errors, which saves another third of the failures (68 instead of 108 of 3,000 at p = 0.0055) for 1.5 times the time. `BpOsd(circuit.detector_error_model(), iterations=...)` of
 `scalerqec.bp_osd` is a decoder with other numbers.
+
+**The BP+OSD of a publication.** With one number as `scale` there is one start, and `osd` names what follows belief propagation, as in the
+package `ldpc`:
+
+```python
+from functools import partial
+from scalerqec import BpOsd, SD6NoiseModel, codes, logical_error_rate
+
+circuit = SD6NoiseModel(0.003).apply(codes.bicycle_code("[[72,12,6]]").memory(6, detectors="Z"))
+usual = partial(BpOsd, schedule="parallel", scale=0, iterations=30)  # min-sum; scale=0: 1 - 2^-k in iteration k
+combinations = partial(usual, osd="osd_cs", order=40)  # one change: one error more, or two of the first 40
+exhaustive = partial(usual, osd="osd_e", order=10)  # the best of 2^10 changes
+plain = partial(usual, osd="osd_0")  # no change
+alone = partial(usual, osd=None)  # belief propagation alone
+print(logical_error_rate(circuit, decoder=combinations))
+```
+
+Belief propagation alone finds nothing for some shots, and these count as wrong. Bit for bit the answers are not those of `ldpc`, because this
+decoder computes with integers. On the same shots both fail equally often, up to chance. Failures with 30 iterations of min-sum in the
+parallel schedule, `BpOsd` and then `ldpc`:
+
+| Circuit | Shots | `osd_0` | `osd_cs` 7 | `osd_cs` 40 | `osd_e` 10 | `None` | the default search |
+|---|---|---|---|---|---|---|---|
+| [[72,12,6]], 6 rounds, SD6, 0.005 | 3,000 | 704, 686 | 550, 548 | 518, 519 | 684, 662 | 1,398, 1,389 | 532 |
+| surface code d = 5, 3 rounds, 0.01 | 10,000 | 287, 281 | 197, 198 | 187, 187 | 279, 275 | 1,880, 1,873 | 189 |
+
+With its six starts, the decoder `"bposd"` fails in 308 and 139 of these shots.
+
+**A few rounds at a time.** A quantum computer cannot wait for the last round. `Windows` decodes `width` rounds, keeps the errors that
+begin in the first `commit` of them, and goes on with the rest:
+
+```python
+from functools import partial
+from scalerqec import SD6NoiseModel, codes, logical_error_rate
+from scalerqec.windows import InSteps, Windows
+
+circuit = SD6NoiseModel(0.004).apply(codes.surface_code(5).memory(20))
+print(logical_error_rate(circuit, decoder=partial(Windows, width=10, commit=5, decoder="correlated")))
+z_checks_first = partial(InSteps, steps=lambda at: at[2] == 0)
+print(logical_error_rate(circuit, decoder=z_checks_first))
+```
+
+`InSteps` is the general form: each detector belongs to a step, and what the errors that a step has found flip elsewhere is undone before
+the next step. With it, X errors can be decoded first, and then Z errors with what is known by then. If the decoder explains what it sees
+in every step, the errors that were kept explain all detectors together. Failures on the same shots of memories with SD6 at p = 0.004,
+with detectors of both bases for the surface code and of one for the other code:
+
+| Circuit | Decoder in the windows | Shots | half the distance | the distance | twice the distance | all rounds |
+|---|---|---|---|---|---|---|
+| surface code d = 5, 20 rounds | `"pymatching"` | 100,000 | 12,816 | 7,273 | 7,022 | 7,018 |
+| the same | `"correlated"` | 100,000 | 9,550 | 4,672 | 4,446 | 4,400 |
+| [[72,12,6]], 12 rounds | `"bposd"` | 20,000 | 1,750 | 1,637 | 1,649 | 1,652 |
+
+The columns are widths of the windows; each window keeps the errors of about half of its rounds. For matching, the windows split an error only into
+parts of one basis.
 
 Where matching works, it is the fastest. Surface code with d = 7, 7 rounds, SD6, p = 0.005:
 

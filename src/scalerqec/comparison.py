@@ -158,7 +158,8 @@ class Comparison(Shown):
                         break
                     first = min(now, key=lambda name: now[name].ler)
                     if first != best and self._clearly(now, first, best):
-                        found.append(Turn(kind, x, first))
+                        # as in a file, so that a loaded comparison says the same
+                        found.append(Turn(kind, _short(x), first))
                         break
         return found
 

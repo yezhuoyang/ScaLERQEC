@@ -10,20 +10,27 @@ with the detectors of one basis for the bicycle codes, and of both for the surfa
 settings are those in the data files or, where these have none (surface codes), in the text: 30
 iterations and the factor 0.625.
 
+The memory of the surface code is a program in LogicalQ. It has the errors of the circuit of Stim, which the
+authors used, with the same probabilities.
+
 Left out: LSD of higher orders for the bicycle codes, because BpLsdDecoder of ldpc 2.4.1 crashes
 there for the orders 16 and 128.
 """
 
-from functools import partial
+from functools import lru_cache, partial
 
 import numpy as np
-import stim
 from compare import Choice, Item, Study
 from ldpc import BpLsdDecoder, BpOsdDecoder
+from noises import noise_of
 from scipy.sparse import csc_matrix
 
-from scalerqec import CustomNoiseModel, codes
+from scalerqec import codes
+from scalerqec.logicalq import Trial
+from scalerqec.logicalq.rounds import SurfaceRoundH, bicycle_round, memory_program
 
+PAPER = "2406.18655"
+memory_of = lru_cache(maxsize=8)(memory_program(SurfaceRoundH, tick=False))
 BICYCLES = {
     72: "[[72,12,6]]",
     90: "[[90,8,10]]",
@@ -33,38 +40,27 @@ BICYCLES = {
 }
 
 
-def bicycle_memory(code, rounds, p):
-    """The circuit of Gong et al. (arXiv:2403.18901): that of Bravyi et al., but a data qubit is
-    idle only once in a round.
-    """
-    once = f"DEPOLARIZE1({p})"
-    noise = CustomNoiseModel(
-        after={"two-qubit gate": f"DEPOLARIZE2({p})", "reset": f"FLIP({p})"},
-        before={"measurement": f"FLIP({p})"},
-        idle={"two-qubit gate": once, "any": ""},  # none in the step in which no gates happen
-    )
-    circuit = (
-        codes.bicycle_code(BICYCLES[code])
-        .memory(rounds, "Z", detectors="Z", ideal="end")
-        .flattened()
-    )
-    noisy = noise.apply(circuit)
-    # The authors write the second half of the idle noise into the beginning of the next round, so
-    # the last round has none.
-    noisy.pop(max(i for i, operation in enumerate(noisy) if operation.name == "DEPOLARIZE1"))
-    return noisy
+@lru_cache(maxsize=8)
+def bicycle_program(code):
+    return memory_program(bicycle_round(BICYCLES[code]), detectors="Z")
 
 
-def surface_memory(d, p):
-    return stim.Circuit.generated(
-        "surface_code:rotated_memory_z",
-        distance=d,
-        rounds=d,
-        after_clifford_depolarization=p,
-        after_reset_flip_probability=p,
-        before_measure_flip_probability=p,
-        before_round_data_depolarization=p,
-    )
+def bicycle_memory(code, rounds) -> Trial:
+    """The seven steps of gates are those of Bravyi et al. Only the Z checks are detectors."""
+    return bicycle_program(code)(rounds).trial(unproved=True)
+
+
+def idle_once(code, p):
+    """The noise of the program of Gong et al. (arXiv:2403.18901)."""
+    return noise_of("2403.18901", "circuit")(p=p, data=range(code))
+
+
+def surface_memory(d) -> Trial:
+    return memory_of(d, d).trial(unproved=True)
+
+
+def surface_noise(p):
+    return noise_of(PAPER, "surface codes")(p=p)
 
 
 def product_code(p):
@@ -162,7 +158,7 @@ def either(kind, order):
 
 
 study = Study(
-    paper="2406.18655",
+    paper=PAPER,
     title="Localized statistics decoding for quantum low-density parity-check codes",
     authors="T. Hillmann, L. Berent, A. O. Quintavalle, J. Eisert, R. Wille, J. Roffe",
     journal="Nature Communications 16 (2025)",
@@ -180,17 +176,29 @@ study = Study(
         Item(
             "Bicycle codes, BP+LSD, main figure",
             build=bicycle_memory,
+            noise=idle_once,
             decoder=lsd(30, 1.0),
             quick={"code": 72, "rounds": 6, "p": 0.004},
         ),
         Item(
             "Bicycle codes, BP+LSD, 30 iterations",
             build=bicycle_memory,
+            noise=idle_once,
             decoder=lsd(30, 1.0),
             quick={"code": 72, "rounds": 6, "order": 0, "p": 0.004},
         ),
-        Item("Surface code, BP+OSD", build=surface_memory, decoder=osd(30, 0.625)),
-        Item("Surface code, BP+LSD", build=surface_memory, decoder=lsd(30, 0.625)),
+        Item(
+            "Surface code, BP+OSD",
+            build=surface_memory,
+            noise=surface_noise,
+            decoder=osd(30, 0.625),
+        ),
+        Item(
+            "Surface code, BP+LSD",
+            build=surface_memory,
+            noise=surface_noise,
+            decoder=lsd(30, 0.625),
+        ),
         Item("[[882,48,16]], one layer of noise", build=product_code, decoder=either),
     ],
 )

@@ -194,7 +194,8 @@ every layer of simultaneous operations.
   complete circuit, not to a piece that you want to continue.
 * `apply(circuit, idle_qubits=range(code.n))` gives idle noise to these qubits only, for example if a paper lets only the data qubits
   wait with noise, or if a reference qubit is perfect.
-* If a qubit has two operations in one time step, there is too little idle noise, and you get the same warning.
+* If a qubit has two operations in one time step, there is too little idle noise, and you get the same warning. A measurement and a
+  reset after it are one operation here, as in `MR`.
 * A time step may cross the border of a `REPEAT` block. Loops stay loops, however long they are.
 
 `StabCode` and Stim's generated circuits have TICKs in the right places.

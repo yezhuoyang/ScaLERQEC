@@ -216,7 +216,7 @@ class Specified(Shown):
         promises = [str(p) for p in self.promises]
         line = f"{head} ⊨ {', '.join(promises)}" if promises else head
         if len(line) > 100:
-            line = f"{head}\n        ⊨ " + "\n        , ".join(promises)
+            line = f"{head}\n        ⊨ " + ",\n          ".join(promises)
         return Text(line)
 
     @property

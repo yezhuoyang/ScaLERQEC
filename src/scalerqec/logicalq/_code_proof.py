@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 import textwrap
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -655,14 +655,24 @@ class CodeProof(Proved):
 
     @property
     def text(self) -> str:
-        """What is proved, and how."""
+        """What is proved, and how. If many reasons are alike, there are some of them."""
+        return self._text(lambda rest: [f"{rest.says}. .whole shows them"])
+
+    @property
+    def whole(self) -> Text:
+        """`text` with every reason."""
+        return Text(self._text(lambda rest: rest.rows))
+
+    def _text(self, shown: Callable[[code_view.Rest], Iterable[str]]) -> str:
         out = [f"{self.of.name}   {self.status}", ""]
         if not (rows := self.lines):
             return "\n".join(out)
         wide = max(len(r.says) for r in rows)
         for i, r in enumerate(rows, 1):
             out.append(f"  {i}  {r.says:{wide}}   by {r.by}")
-            out += [f"       {row}" for w in r.why for row in _wrapped(w)]
+            for w in r.why:
+                said = [w] if isinstance(w, str) else shown(w)
+                out += [f"       {line}" for row in said for line in _wrapped(row)]
         out += [f"  –  {a:{wide}}   ASSUMED" for a in self.assumed]
         return "\n".join([*out, "", *self._end])
 
@@ -672,15 +682,16 @@ class CodeProof(Proved):
         return code_view.latex(self.lines)
 
     def _repr_html_(self) -> str:
-        def color(text: str) -> str:
-            return spans(pieces(text))
+        def color(text: str, prose: bool = False) -> str:
+            return spans(pieces(text, prose=prose))
 
         head = f"<pre><b>{html.escape(self.of.name)}</b>   {color(self.status.text)}</pre>"
         if not self.lines:
             return page(head)
         rows = [code_view.Shown(a, "ASSUMED") for a in self.assumed]
-        end = color("\n".join(self._end))
-        return page(f"{head}<br>{code_view.page(self.lines, color, rows)}<br><pre>{end}</pre>")
+        last, *about = textwrap.dedent("\n".join(self._end)).split("\n\n")
+        end = "\n\n".join([color(last), *(color(x, True) for x in about)])
+        return page(f"{head}<br>{code_view.page(self.lines, rows)}<br><pre>{end}</pre>")
 
 
 def _wrapped(text: str) -> list[str]:

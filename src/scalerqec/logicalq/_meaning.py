@@ -429,6 +429,7 @@ class Meaning:
         given: The checks of the blocks at the beginning that have the value 1, with their names.
         wanted: The checks of the blocks at the end. Their types say what values they have: first those that are 1.
         codes: The codes of these blocks.
+        data: The qubits of all blocks that other programs take.
     """
 
     rows: tuple[Row, ...] = ()
@@ -443,6 +444,7 @@ class Meaning:
     given: list[tuple[str, Word]] = field(default_factory=list)
     wanted: list[Check] = field(default_factory=list)
     codes: dict[str, Anything] = field(default_factory=dict)
+    data: set[int] = field(default_factory=set)
 
     @property
     def own(self) -> tuple[Row, ...]:
@@ -1454,6 +1456,7 @@ class _Builder:
                 ):
                     raise wrong(f"{name} has to be of the type {t}", where)
                 if isinstance(value, Qubits) and code is not None:
+                    self.made.data |= set(value)
                     blocks.append((name, t, value))
                     value = Block(value, code, t.signs)
                 elif isinstance(value, Qubits):

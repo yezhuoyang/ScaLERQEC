@@ -4,19 +4,51 @@ a state into the rotated one.
 The noise is that of Stim's surface codes: once per round every data qubit is depolarized, and
 gates, resets and measurements have errors, but no qubit fails while it waits for others. The checks
 of X are measured with Hadamard gates on the ancillas, which fail, too.
+
+The memory is one program in LogicalQ. The injection is written with the Python interface.
 """
+
+from functools import lru_cache
 
 import numpy as np
 import stim
 from compare import Choice, Item, Ours, Study
+from noises import noise_of
 
 from scalerqec import Program, codes, logical_error_rate
+from scalerqec.logicalq import Trial, program
+from scalerqec.logicalq.rounds import memory_program
 
-# The data qubits at which a check looks in the steps 1 to 6, seen from its ancilla
-PLANAR = {
-    "X": [None, None, (0, 1), (0, -1), (-1, 0), (1, 0)],
-    "Z": [(-1, 0), (1, 0), (0, 1), (0, -1), None, None],
-}
+PAPER = "2604.21472"
+ROUND = program("""
+    -- An ancilla for each check, x[i, j] for the X checks and z[i, j] for the Z checks. The gates take six time steps: the Z checks have theirs
+    -- in the first four, and the X checks in the last four.
+
+    def LightStimRound (d : ℕ) (q : Planar(d)) : (q : Planar(d), s : 𝔹^(2·d·(d − 1)))
+      ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^s[i] | i ∈ {0..2·d·(d − 1) − 1} ≔
+      for i ∈ {0..d − 2}, j ∈ {0..d − 1} { x[i, j] ← |+⟩ } ;
+      for i ∈ {0..d − 1}, j ∈ {0..d − 2} { z[i, j] ← |0⟩ } ;
+      tick ;
+      for i ∈ {1..d − 1}, j ∈ {0..d − 2} { CX(q[d² + (d − 1)·(i − 1) + j], z[i, j]) } ;
+      tick ;
+      for i ∈ {0..d − 2}, j ∈ {0..d − 2} { CX(q[d² + (d − 1)·i + j], z[i, j]) } ;
+      tick ;
+      for i ∈ {0..d − 2}, j ∈ {0..d − 2} { CX(x[i, j], q[d² + (d − 1)·i + j]) } ;
+      for i ∈ {0..d − 1}, j ∈ {0..d − 2} { CX(q[d·i + j + 1], z[i, j]) } ;
+      tick ;
+      for i ∈ {0..d − 2}, j ∈ {1..d − 1} { CX(x[i, j], q[d² + (d − 1)·i + j − 1]) } ;
+      for i ∈ {0..d − 1}, j ∈ {0..d − 2} { CX(q[d·i + j], z[i, j]) } ;
+      tick ;
+      for i ∈ {0..d − 2}, j ∈ {0..d − 1} { CX(x[i, j], q[d·i + j]) } ;
+      tick ;
+      for i ∈ {0..d − 2}, j ∈ {0..d − 1} { CX(x[i, j], q[d·i + j + d]) } ;
+      tick ;
+      s ← ⟨M(X(x[i, j])) | i ∈ {0..d − 2}, j ∈ {0..d − 1}, M(Z(z[i, j])) | i ∈ {0..d − 1}, j ∈ {0..d − 2}⟩ ;
+      return q, s
+""")
+MEMORY = {basis: memory_program(ROUND, basis) for basis in "XZ"}
+
+# The data qubits at which a check looks in the steps 1 to 4, seen from its ancilla
 ROTATED = {"X": [(1, 1), (-1, 1), (1, -1), (-1, -1)], "Z": [(1, 1), (1, -1), (-1, 1), (-1, -1)]}
 
 
@@ -32,14 +64,6 @@ def on_grid(data, checks, steps):
         matrices[kind].append(row)
     hx, hz = (np.array(matrices[kind]) for kind in "XZ")
     return codes.CheckMatrices(hx > 0, hz > 0, (hx, hz))
-
-
-def planar(d):
-    """The code that is not rotated, and the reflection x <-> y of its data qubits."""
-    places = [(x, y) for x in range(2 * d - 1) for y in range(2 * d - 1)]
-    data = [(x, y) for x, y in places if (x + y) % 2 == 0]
-    code = on_grid(data, [("XZ"[y % 2], x, y) for x, y in places if (x + y) % 2], PLANAR)
-    return code, [data.index((y, x)) for x, y in data]
 
 
 def rotated(d):
@@ -115,12 +139,17 @@ def circuit_level(circuit, data, p, perfect_end=False):
     return noisy
 
 
-def memory(basis, d, p):
-    program = Program(common_readout=True)
-    a = program.block(planar(d)[0], "0" if basis == "Z" else "+")
-    program.idle(d)
-    program.measure(a, basis)
-    return circuit_level(program.circuit(), a.qubits, p)
+@lru_cache(maxsize=8)
+def program_of(basis, d):
+    return MEMORY[basis](d, d)
+
+
+def memory(basis, d) -> Trial:
+    return program_of(basis, d).trial(unproved=True)
+
+
+def noise(d, p):
+    return noise_of(PAPER)(p=p, data=range(d * d + (d - 1) ** 2))
 
 
 def injection(place, state, d, p):
@@ -143,6 +172,10 @@ def injection(place, state, d, p):
     program.postselect("detectors")
     program.measure(a, state)
     return circuit_level(program.circuit(), a.qubits, p), program.postselected
+
+
+def noisy_injection(place, state, d, p):
+    return injection(place, state, d, p)[0]
 
 
 def injected(place, state, d, p, rel_err=0.02, seconds=60, workers=1, seed=0):
@@ -172,7 +205,7 @@ def kept(place, state, d, p, seed=0, **_):
 
 
 study = Study(
-    paper="2604.21472",
+    paper=PAPER,
     title="LightStim: A Framework for QEC Protocol Evaluation and Prototyping with Automated DEM Construction",
     authors="X. Fang, M. Wang, Y. Wu, S. Prabhu, D. Tullsen, N. R. Miniskar, F. Mueller, T. Humble, Y. Ding",
     journal="arXiv (2026)",
@@ -186,8 +219,17 @@ study = Study(
         )
     ],
     items=[
-        Item("Memory of the surface code that is not rotated", build=memory, decoder="pymatching"),
-        Item("Injection with post-selection", measure=injected),
-        Item("Injection, share of the shots that are kept", measure=kept),
+        Item(
+            "Memory of the surface code that is not rotated",
+            build=memory,
+            noise=noise,
+            decoder="pymatching",
+        ),
+        Item("Injection with post-selection", measure=injected, counted=noisy_injection),
+        Item(
+            "Injection, share of the shots that are kept",
+            measure=kept,
+            counted=noisy_injection,
+        ),
     ],
 )

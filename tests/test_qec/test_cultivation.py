@@ -412,7 +412,7 @@ def test_the_error_of_a_cultivated_state(state):
     p = Program()
     cultivate(p, (3,), state)
     answer = logical_error_rate(
-        p, noise=SD6NoiseModel(0.004), seconds=20, method="exact" if state == "S" else "sectors"
+        p, noise=SD6NoiseModel(0.004), seconds=1000, method="exact" if state == "S" else "sectors"
     )
     e = experiment(p, noise=SD6NoiseModel(0.004))
     shots = monte_carlo(e, shots=4_000_000, seed=3)

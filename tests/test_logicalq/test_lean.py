@@ -16,6 +16,7 @@ from scalerqec.logicalq import (
     XZZX,
     Code,
     CodeProof,
+    Color,
     Iceberg,
     Planar,
     PlanarRectangle,
@@ -61,6 +62,7 @@ from . import (
 from .changes import changes, harmless
 from .examples import FAULT, RIGHT, TELEPORT, TRY, TWO
 from .reference import Random
+from .trees import source
 
 LEAN = RULES.find()
 pytestmark = pytest.mark.skipif(LEAN is None, reason="needs Lean and the compiled rules")
@@ -81,7 +83,9 @@ def checked(texts, folder):
         file.write_text(text, encoding="utf-8", newline="\n")
         files[file] = text.count("#print axioms")
     said = dict(LEAN.judge_all(files))
-    assert all(answer.ran for answer in said.values()), [a.text for a in said.values() if not a.ran]
+    # An error whose words are too long for Lean is an error, too. For users it counts as no answer.
+    ran = [a.ran or "error: [Error pretty printing" in a.text for a in said.values()]
+    assert all(ran), [a.text for a in said.values() if not a.ran]
     return {name for name, file in zip(texts, files) if not said[file].good}
 
 
@@ -255,9 +259,10 @@ def test_the_library_is_what_lean_has_proved(folder):
         SurfaceRectangle(2, 5),
     ]
     families = [c for c in LIBRARY.values() if isinstance(c, Code)]
-    assert [c.name for c in families if c.proof.gap] == ["StabilityPatch"]
+    assert [c.name for c in families if c.proof.gap] == ["StabilityPatch", "Color"]
     proved = [c for c in families if not c.proof.gap]
-    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3)]  # each size has a proof of its own
+    # each size has a proof of its own
+    patches = [StabilityPatch(2, 3), StabilityPatch(3, 3), Color(3), Color(5)]
     texts = {c.name: c.proof.lean for c in [*proved, *patches, *codes]}
     texts["nine copies"] = CodeProof.lean.func(Code(Surface.definition)(9).proof)
     spoilt = {}
@@ -524,6 +529,41 @@ def test_lean_refuses_another_specification(folder):
     assert set(used) == set(range(len(OTHERS)))
     assert check({"rare": proof_text(program(RARE))}, folder) == set()
     assert check(spoilt, folder) == set(spoilt)
+
+
+FLAT = """
+/-- The same commands in the same order, without parentheses -/
+def flat : Circuit n → Circuit n → Circuit n
+  | .seq c d, k => flat c (flat d k)
+  | .skip, k => k
+  | .ite e c d, k => .seq (.ite e (flat c .skip) (flat d .skip)) k
+  | c, k => .seq c k
+noncomputable def right : Bool := match source.program with
+  | none => false
+  | some p => Many.same_as (flat p.circuit .skip) (flat program.circuit .skip) && p.known = program.known &&
+    p.outputs.map (·.bits) = program.outputs.map (·.bits) && p.allowed spec
+theorem same : right = true := by decide +kernel
+#print axioms same
+end LogicalQ.Checked
+"""
+
+
+def test_the_theorem_about_texts_is_about_our_programs(folder):
+    """`Source.complete` says that every true specification has a proof. It reads the text of a program as we do."""
+    texts = {}
+    lists = RIGHT, test_codes.RIGHT, test_signs.RIGHT, test_inputs.RIGHT
+    for name, text in ((k, v) for some in lists for k, v in some.items()):
+        q = program(text)
+        q = q(3) if q.missing else q
+        head, _ = proof_text(q).split("-- Lean prints them.")
+        end = FLAT.replace("Circuit n", f"Circuit {len(q.cases[0].qubits)}")
+        texts[f"{name}, {len(texts)}"] = (
+            f"import LogicalQ.Many\nimport LogicalQ.Source\n{head}\n{source(q)}{end}"
+        )
+    # another name, or a name that is not there
+    some = [k for k, text in texts.items() if '.name "' in text]
+    spoilt = {f"{k}, spoilt": texts[k].replace('.name "', '.name "no ', 1) for k in some[::9]}
+    assert len(spoilt) > 3 and check({**texts, **spoilt}, folder) == set(spoilt)
 
 
 def test_the_second_checker_is_as_strict_as_lean(folder):

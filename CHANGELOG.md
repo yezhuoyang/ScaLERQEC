@@ -14,6 +14,7 @@
 - LogicalQ, a language for codes and logical operations in which every program has a specification: what it does to Pauli operators. `scalerqec.logicalq` finds the proof, Lean checks it, and without a proof there is no circuit, except if you ask for it. Codes have a specification, too: ⟦n, k, d⟧, the logical operators, and promises about the checks. All of them
   are proved; rotated surface codes, XZZX, toric, planar and Iceberg codes for every size. A program can be a text, or it is built in Python step by step, as in Stim. If a specification is not true, you see results for which it fails: `for x = 1, z = 0: X(a) becomes −X(b)`.
   The proof is shown as `{ A } command { B } by H-rule`, in color. It is read from the text that Lean checks, and Python checks every line again.
+  No rule is missing: Lean has a proof that every true specification of a program without recursion can be proved with these rules. The page says what this needs.
   The package has the rules in Lean, too, and `scalerqec lean --build logicalq` compiles them, so that Lean can check programs of your own.
   [docs/language.md](docs/language.md)
 - Rounds that measure all checks of a code, as programs of LogicalQ with a specification: `SurfaceRound`, `ToricRound`, `PlanarRound`, `bicycle_round` and `checks_round` in `scalerqec.logicalq.rounds`. `codes.surface_code`, `toric_code`, `planar_code` and `stability_patch` are made from these texts now. They give the same matrices, the same
@@ -31,16 +32,26 @@
   goes; and `Surface(3).Z̄(m)` for the value of an operator of a code, from the results `m` of its qubits. The review says which bits no line is about.
 - `memory_program(round)` in `scalerqec.logicalq.rounds` writes a whole memory experiment as one program for a round of the library, with noise in its first and its last step: `memory_program(SurfaceRound, "X")(5, 15)`. `trial.covers` says what a proof is about, in
   the words of every page: "every number of rounds, ends perfect" or "this distance and this number of rounds, ends included".
+- `SurfaceRoundH`, the round of `stim.Circuit.generated` as a program with a specification. `memory_program(SurfaceRoundH, tick=False)` has the errors of the circuit of Stim, with the same probabilities, and `even=True` is for
+  even distances. `detectors="X"` in `memory_program`, `memory` and `trial` hides the results of the Z checks from the decoder.
+- More rounds as programs: `SurfaceRectangleRoundCZ` and `bicycle_round(code, gates="CZ")` for machines with CZ and Hadamard gates, and `direct_round(code)`, which measures every check as one product, for noise on the qubits of the
+  code alone. `memory_program(..., apart="start end")` prepares and measures these qubits in time steps of their own.
+- `Color`, the triangular color code with hexagons for every odd distance, and `ColorRound`, the round of seven steps of gates of arXiv:2404.07482. Each size has a proof of its own.
+- `python reproductions/circuits.py`: every published result that was measured again has a fingerprint of its circuit, and a test builds the circuits again and compares. So a script cannot silently build something else than what
+  was counted.
+- `program.trial(observables=["L"])`: the lines about the result L are what can fail, also if L is known without noise, as in a stability experiment.
 - A program with many lines is checked at once: the circuit of a memory with d = 11 and 33 rounds is there after 8 seconds. When a program is called again, its ancillas are the same qubits.
 - `goal` and `prove`: a person or an AI agent can write the proof of a LogicalQ program, code or noise model, line by line as proofs are printed, or in Lean. The statement is always written by ScaLERQEC, and nobody has to trust the author of the proof.
 - Noise models are texts of the same language, with a specification: `noise SI1000 (p : ℝ) ⊨ p ≤ 1/5, each ≤ 5·p ≔ gate₂ ↦ depolarize₂(p) after ; ...`. A rule says what happens at the gates, resets, measurements, idle qubits or marks of a circuit; rates can come from tables for every
   qubit and every pair, and depend on what else happens in the same time step. Lean proves the promises for every circuit and all values in the range, and the table of what happens where; a wrong promise is refused with an example. `model.on(circuit)` gives one circuit with its noise and a proof that this is the noise of the model.
   `model.on(circuit).outcomes` is the exact law of the reports, detectors and observables, as a table with a proof that starts from Born's rule.
   `erase(p)` and `{erased : p, others : q}` are errors that report themselves. Each report is one more result, with a detector that has the tag `herald`, and all other detectors look at the same results as before. The promise
-  `unreported ≤ e` bounds the errors that nobody sees.
+  `unreported ≤ e` bounds the errors that nobody sees. `gate₂ = p`, `measure = 5·p` or `idle and wait = …` are promises from both sides: at every such place, something happens with
+  exactly this probability, so a model with too little noise is refused. The page of a proof names the places for which there is only an upper bound. `SD6NoiseModel`, `SI1000NoiseModel`,
+  `EM3NoiseModel`, `SIDNoiseModel` and `NoiseModel` have such promises for all their places.
   `Noise` builds the same models in Python. [docs/noise.md](docs/noise.md)
 - `check_all` in `scalerqec.language` asks Lean about several proofs in one run. Lean loads its rules once and not for every proof, and each proof has the answer that it would have alone.
-- Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in.
+- Noise models with the rule `at round` need no marks for the memory of a LogicalQ program: its data qubits are those that go in. If none go in, they are the blocks that the program gives to its rounds.
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
 - Decoders with a specification. `scalerqec.decoders` has five: `matching()`, `two_passes()`, `search()`, `bp_osd()` and `union_find()`. Each one is a text with what it promises and the whole program, for example
   `decoder Matching (g : Graph, s : Syndrome, mem : Memory) ⊨ total, explains, lightest`. Lean has proved these promises for every graph and every syndrome, down to the machine code that a small processor in the
@@ -83,6 +94,7 @@
 - For rare failures, the shots of a diagnosis no longer follow the same random numbers as those of the answer with the same seed. Their errors were correlated (0.4 in our test).
 - `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total
   probability above 1/2, if some of their outcomes do the same, or together are independent errors. They share the rate of their column now.
+- A comparison from a file could say "0.34 times as much noise" where the first one said "0.33 times": the file has four digits, and the first one had more. Both have four now.
 
 ## 1.4.1
 

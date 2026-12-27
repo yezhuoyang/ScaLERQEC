@@ -43,7 +43,19 @@ GATE1, GATE2, RESET, MEASURE, JOINT = CLASSES = ("gate₁", "gate₂", "reset", 
 CHANNELS = ("depolarize", "depolarize₂", "flip", "wrong", "uniform", "erase")
 PROMISES = ("independent", "local", "Pauli")
 BOUNDS = ("each", "unreported", "total")
-"""The promises with a number, such as ``each ≤ 5·p``."""
+"""The promises with a largest number, such as ``each ≤ 5·p``."""
+_NEVER = {
+    "each": "'each' is about all places, also about those without noise, such as a qubit that rests while others are "
+    "measured. Write what happens at each kind of place, such as gate₂ = p, gate₁ = p/10",
+    "unreported": "an equation is about all that happens at a place, with and without a report. "
+    "For the part without a report, write 'unreported ≤ ...'",
+    "total": "how much happens in a whole circuit depends on the circuit. Write 'assume total ≤ ...'",
+}
+"""Why these words have no equation."""
+_SOME = (
+    "an equation is about all places of a kind, so it has no 'if' and no 'during'. "
+    "Its value can depend on the qubits, as in CX(a, b) = g(a, b)"
+)
 TYPES = ("ℝ", "𝒬 → ℝ", "𝒬 × 𝒬 → ℝ", "𝒬 → 𝒬", "Set 𝒬", "Set (𝒬 × 𝒬)")
 """The types of parameters: numbers, tables, partners of qubits, sets of qubits and of pairs."""
 SIGNS = (
@@ -127,6 +139,39 @@ class Where(Node):
         if self.beside:
             text += f" with {self.beside[0]}({', '.join(self.beside[1])})"
         return text + (f" if {self.condition}" if self.condition else "")
+
+
+@dataclass(frozen=True)
+class Equal(Node):
+    """``gate₂ = p``: at every such place, something happens with this probability, not more and not less.
+
+    If several equations are about a place, the first one counts, as for rules.
+
+    Attributes:
+        parts: The places. ``idle and wait`` has two parts: a place has to be of both kinds.
+        right: The probability. ``w`` is the number of qubits.
+    """
+
+    parts: tuple[Where, ...]
+    right: Expression
+
+    @property
+    def left(self) -> str:
+        """The places, as they are written."""
+        return " and ".join([*(p.kind for p in self.parts[:-1]), str(self.parts[-1])])
+
+    @property
+    def qubits(self) -> tuple[str, ...]:
+        """The names of the qubits. All parts have the same."""
+        return self.parts[-1].qubits
+
+    @property
+    def kinds(self) -> tuple[str, ...]:
+        """What the parts are: "operation", "at", "idle", "wait", or "idle" and "wait"."""
+        return tuple(p.kind for p in self.parts)
+
+    def __str__(self) -> str:
+        return f"{self.left} = {self.right}"
 
 
 @dataclass(frozen=True)
@@ -384,11 +429,18 @@ class NoiseReader(Expressions):
         return "𝒬 × 𝒬"
 
     def promise(self) -> Promise:
-        """``each ≤ 5·p``, ``local``, ``ideal if p = 0``, or a range such as ``p ≤ 1/5``.
+        """``each ≤ 5·p``, ``gate₂ = p``, ``local``, ``ideal if p = 0``, or a range such as ``p ≤ 1/5``.
 
-        All but a range can have ``assume`` before them.
+        All but a range and an equation can have ``assume`` before them.
         """
         place, assumed = self.now.place, self.take("assume")
+        if equation := self.equation(place):
+            if assumed:
+                raise LanguageError(
+                    f"'{equation}' is about the numbers in this text: it is right or wrong, and needs no 'assume'",
+                    place,
+                )
+            return Promise(equation, place=place)  # type: ignore[arg-type]
         if self.take("ideal"):
             self.need("if", "and when it is ideal, such as p = 0")
             when = self.expression()
@@ -408,6 +460,8 @@ class NoiseReader(Expressions):
         if self.now.text in BOUNDS:
             self.at += 1
             left: Expression = Name(self.all[self.at - 1].text, place=place)
+            if self.now.text == "=":
+                raise LanguageError(_NEVER[str(left)], place)
             self.need("≤", "and the largest value")
             of = Binary("≤", (left, self.expression(5)), place=place)
             return Promise(of, assumed, place=place)
@@ -418,11 +472,52 @@ class NoiseReader(Expressions):
             )
         if not (isinstance(found, Binary) and found.sign == "≤" and len(found.parts) == 2):
             raise LanguageError(
-                f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'unreported ≤ ...', 'total ≤ ...', 'ideal if p = 0' "
-                f"and a range such as 'p ≤ 3/4', but not '{found}'",
+                f"a promise is one of {', '.join(PROMISES)}, 'each ≤ ...', 'unreported ≤ ...', 'total ≤ ...', 'gate₂ = ...', "
+                f"'ideal if p = 0' and a range such as 'p ≤ 3/4', but not '{found}'",
                 place,
             )
         return Promise(found, place=place)
+
+    def equation(self, place: Place) -> Equal | None:
+        """``gate₂ = p``, ``gate₁, reset = p/10``, ``CX(a, b) = g(a, b)``, ``idle and wait = q``. None if something else stands here."""
+        start, rests = self.at, self.now.text in ("idle", "wait", "at")
+        if not rests:  # a parameter can have the name of an operation, as in R ≤ 1
+            try:
+                left = self.where()
+            except LanguageError as error:
+                read = [token.text for token in self.all[start : self.at]]
+                if read[1:] and "if" in read:
+                    raise LanguageError(_SOME, place) from error
+                if read[:1] == ["gate"] or {*read[:1]} & {*CLASSES}:
+                    raise
+                self.at = start
+                return None
+            if self.now.text != "=" and not (left.condition or {*left.names} & {*CLASSES}):
+                self.at = start
+                return None
+            parts: tuple[Where, ...] = (left,)
+        elif self.all[self.at + 1].text == "∧":  # this is how 'and' is read
+            self.at += 2
+            if [self.all[start].text, self.now.text] != ["idle", "wait"]:
+                raise LanguageError(
+                    "only 'idle and wait' is a place of two kinds: a qubit that rests while others are measured or reset",
+                    place,
+                )
+            self.at += 1
+            qubits = self.qubits(1)
+            parts = tuple(Where(kind, qubits=qubits, place=place) for kind in ("idle", "wait"))
+        else:
+            parts = (self.where(),)
+        left = parts[-1]
+        if left.condition or left.beside or left.kind == "idle" and left.names:
+            raise LanguageError(_SOME, place)
+        if self.now.text == "≤":
+            raise LanguageError(
+                f"for the largest value write 'each ≤ ...', which is about all places, and '{left} = ...' if it is exact",
+                place,
+            )
+        self.need("=", "and the probability that something happens there")
+        return Equal(parts, self.expression(5), place=place)
 
     def let(self) -> Let:
         """``let z ≔ p·η/(1 + η)``."""
@@ -607,6 +702,7 @@ __all__ = [
     "BOUNDS",
     "Channel",
     "Choice",
+    "Equal",
     "Ideal",
     "Let",
     "NoiseDef",

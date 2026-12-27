@@ -363,8 +363,14 @@ class Build(lark.Transformer):
         return s.Promise(n.Ideal(when), parts[0] == "assume")
 
     def bound(self, parts):
-        assert parts[0].sign == "≤" and len(parts[0].parts) == 2
-        return s.Promise(parts[0])
+        return s.Promise(s.Binary("≤", tuple(parts)))
+
+    def exactly(self, parts):
+        places, right = parts
+        return s.Promise(n.Equal(places if isinstance(places, tuple) else (places,), right))
+
+    def both(self, parts):
+        return tuple(self.alone([kind, *parts[2:]]) for kind in parts[:2])
 
     def let(self, parts):
         return n.Let(*self.own(parts[0]), parts[1])

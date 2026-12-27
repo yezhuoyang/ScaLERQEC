@@ -30,6 +30,7 @@ from ._noise_syntax import (
     PROMISES,
     Channel,
     Choice,
+    Equal,
     Happens,
     Ideal,
     NoiseDef,
@@ -122,6 +123,7 @@ def check(model: NoiseDef) -> None:
     for rule in model.rules:
         _rule(rule, scope)
     _order(model.rules)
+    _turns([p.of for p in model.promises if isinstance(p.of, Equal)])
 
 
 def _new(name: str, scope: Mapping[str, str], place: Place) -> None:
@@ -132,6 +134,10 @@ def _new(name: str, scope: Mapping[str, str], place: Place) -> None:
 def _promise(of: Expression | Ideal, scope: Mapping[str, str]) -> None:
     if isinstance(of, Ideal):
         _need(of.when, scope, TRUTH)
+    elif isinstance(of, Equal):
+        for part in of.parts:
+            _rule(Rule(part), scope)
+        _need(of.right, {**scope, "w": NUMBER, **dict.fromkeys(of.qubits, QUBIT)}, NUMBER)
     elif isinstance(of, Binary):
         left, right = of.parts
         named = left.text if isinstance(left, Name) else ""
@@ -387,6 +393,43 @@ def _order(rules: Sequence[Rule]) -> None:
         if not where.condition:
             for case in own:
                 has.setdefault(case, rule)
+
+
+def _turns(equations: Sequence[Equal]) -> None:
+    """Finds an equation that never counts, because others before it have all of its places."""
+    for i, late in enumerate(equations):
+        own = places_of(late)
+        first = [e for e in equations[:i] if any(alike(a, b) for a in places_of(e) for b in own)]
+        if not all(any(b in (a, _more(a)) for e in first for b in places_of(e)) for a in own):
+            continue
+        said = listed(f"'{e}'" for e in first)
+        if len(first) == 1 and {*places_of(first[0])} == {*own}:
+            raise LanguageError(
+                f"{said} and '{late}' are about the same places, and only the first one counts. Write one of them",
+                late.place,
+            )
+        order = ", ".join(map(str, (late, *first)))
+        come = "comes first and is" if len(first) == 1 else "come first and are"
+        raise LanguageError(
+            f"'{late}' never counts: {said} {come} about all of its places, and the first equation that is "
+            f"about a place counts. Put the special one before the general one: {order}",
+            late.place,
+        )
+
+
+def places_of(of: Equal) -> list[tuple[str | int, ...]]:
+    """All places that an equation is about, as in `_places`. A qubit that rests can also wait."""
+    kinds = {"idle": ["idle", "idle and wait"], "wait": ["wait", "idle and wait"]}
+    if len(of.parts) > 1:
+        return [("idle and wait", 1)]
+    if own := kinds.get(of.kinds[0]):
+        return [(kind, 1) for kind in own]
+    return _places(of.parts[0])
+
+
+def alike(a: tuple[str | int, ...], b: tuple[str | int, ...]) -> bool:
+    """Whether some places are in both."""
+    return a in (b, _more(b)) or b == _more(a)
 
 
 MORE = -1
@@ -852,6 +895,11 @@ class Rules:
     ) -> Iterator[tuple[tuple[Put, ...], list[int]]]:
         """The noise of qubits without an operation in a time step with these operations."""
         return self._alone(self._during(names), qubits)
+
+    def rests(self, qubit: int) -> bool:
+        """Whether there is noise for this qubit while it is idle or waits."""
+        rules = (r for r in (*self._by["idle"], *self._by["wait"]) if r.channels)
+        return any(self._first([r], (qubit,)) is not None for r in rules)
 
     def _during(self, names: set[str]) -> list[Rule]:
         return [r for r in self._by["idle"] if not r.where.names or names & {*r.where.names}]

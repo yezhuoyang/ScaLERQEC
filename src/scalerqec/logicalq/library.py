@@ -1,5 +1,5 @@
 """Families of codes. Their parameters are proved in Lean for every size. Only for `StabilityPatch`, which has no
-logical qubit, each size has a proof of its own.
+logical qubit, and for `Color`, each size has a proof of its own.
 
 Every program can use them: ``def Wait (a : Surface(5)) : Surface(5) ⊨ ... ≔ ...``. For a given size, Lean compares
 the operators of the text below, one by one, with those of the family in the proof (``LogicalQ/library``).
@@ -109,6 +109,26 @@ code Iceberg (m : ℕ)
     CSS ≔
   ⟨∏ i ∈ {0..2·m + 1}, X[i], ∏ i ∈ {0..2·m + 1}, Z[i]⟩
 
+-- The triangular color code with hexagons. The qubits stand in rows. The rows 3·a, 3·a + 1 and 3·a + 2 have d − 2·a, d − 2·a − 1 and d − 2·a − 2 of them, and
+-- the row 3·a begins with the qubit 3·a·(d − a). The first d qubits are one side of the triangle. Each hexagon has an X check and a Z check on its corners: two
+-- qubits next to each other in its own row, and two in each row beside it. Those at the border have only four corners. There are three colors of hexagons, one for each
+-- kind of row, and c counts those of a row. Each odd d has a proof of its own.
+
+code Color (d : ℕ)
+  ⊨ ⟦(3·d² + 1)/4, 1, d⟧, X̄ = ∏ j ∈ {0..d − 1}, X[j], Z̄ = ∏ j ∈ {0..d − 1}, Z[j], weight ≤ 6, CSS ≔
+  ⟨(∏ i ∈ {2·c + 1..2·c + 2}, X[3·a·(d − a) + i])·(∏ i ∈ {2·c..2·c + 1}, X[3·a·(d − a) + d − 2·a + i])·(∏ i ∈ {2·c + 1..2·c + 2} with a ≥ 1, X[3·a·(d − a) − d + 2·a + i])
+     | a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a},
+   (∏ i ∈ {2·c..2·c + 1}, X[3·a·(d − a) + i])·(∏ i ∈ {2·c − 1..2·c} with i ≥ 0, X[3·a·(d − a) + d − 2·a + i]·X[3·a·(d − a) + 2·d − 4·a + i − 1])
+     | a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a},
+   (∏ i ∈ {2·c..2·c + 1}, X[3·a·(d − a) + d − 2·a + i])·(∏ i ∈ {2·c..2·c + 1} with i ≤ d − 3 − 2·a, X[3·a·(d − a) + 2·d − 4·a + i − 1]·X[3·a·(d − a) + 3·d − 6·a + i − 3])
+     | a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a},
+   (∏ i ∈ {2·c + 1..2·c + 2}, Z[3·a·(d − a) + i])·(∏ i ∈ {2·c..2·c + 1}, Z[3·a·(d − a) + d − 2·a + i])·(∏ i ∈ {2·c + 1..2·c + 2} with a ≥ 1, Z[3·a·(d − a) − d + 2·a + i])
+     | a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a},
+   (∏ i ∈ {2·c..2·c + 1}, Z[3·a·(d − a) + i])·(∏ i ∈ {2·c − 1..2·c} with i ≥ 0, Z[3·a·(d − a) + d − 2·a + i]·Z[3·a·(d − a) + 2·d − 4·a + i − 1])
+     | a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a},
+   (∏ i ∈ {2·c..2·c + 1}, Z[3·a·(d − a) + d − 2·a + i])·(∏ i ∈ {2·c..2·c + 1} with i ≤ d − 3 − 2·a, Z[3·a·(d − a) + 2·d − 4·a + i − 1]·Z[3·a·(d − a) + 3·d − 6·a + i − 3])
+     | a ∈ {0..(d − 3)/2}, c ∈ {0..(d − 3)/2 − a}⟩
+
 -- Patches of the surface code side by side, and with one or two more checks over all patches: yoked surface codes, as in arXiv:2312.04522.
 
 code SurfacePatches (k d : ℕ) ⊨ ⟦k·d², k, d⟧, weight ≤ 4, CSS ≔ Qubits(k) ∘ Surface(d)
@@ -192,6 +212,7 @@ Surface, SurfaceRectangle = LIBRARY["Surface"], LIBRARY["SurfaceRectangle"]
 StabilityPatch = LIBRARY["StabilityPatch"]
 XZZX, Iceberg = LIBRARY["XZZX"], LIBRARY["Iceberg"]
 Toric, ToricRectangle = LIBRARY["Toric"], LIBRARY["ToricRectangle"]
+Color = LIBRARY["Color"]
 Planar, PlanarRectangle = LIBRARY["Planar"], LIBRARY["PlanarRectangle"]
 Qubits, ParityY = LIBRARY["Qubits"], LIBRARY["ParityY"]
 SurfacePatches = LIBRARY["SurfacePatches"]
@@ -284,6 +305,7 @@ def concatenated(outer: Code, inner: Code, name: str = "Concatenated") -> Code:
 
 __all__ = [
     "XZZX",
+    "Color",
     "Iceberg",
     "ParityY",
     "Planar",

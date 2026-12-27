@@ -6,23 +6,26 @@ Nothing is simplified here. Lean prints the model again, and compares: see ``ver
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
 from fractions import Fraction
 
 import stim
 
 from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
-from ._noise_places import Mistake
+from ._noise_places import Mistake, equations, upper
 from ._noise_rules import QUBIT, type_of
 from ._noise_syntax import (
     BOUNDS,
     CLASSES,
     Channel,
     Choice,
+    Equal,
     Happens,
     Ideal,
     NoiseDef,
     Pair,
     Rule,
+    Where,
     paulis,
     report_of,
 )
@@ -145,17 +148,28 @@ class Writer:
         where = of.where
         if where.beside:
             raise CannotSay("rules for two operations of one time step, with the word 'with'")
+        inner = Writer({**self.scope, **dict.fromkeys(where.qubits, QUBIT)})
+        condition = _maybe(where.condition and inner.condition(where.condition))
+        channels = row([inner.happens(c) for c in of.channels])
+        return (
+            f"⟨{self.spot(where)}, {row([text(q) for q in where.qubits])}, {condition}, {channels}⟩"
+        )
+
+    def spot(self, where: Where) -> str:
+        """The places of a rule or of an equation, without the names of the qubits."""
         names = row([f".all .{n}" if n in CLASSES else f".only .{n}" for n in where.names])
-        spot = {
+        return {
             "operation": f".op {names}",
             "idle": f".idle {names}",
             "wait": ".wait",
             "at": f".mark {text(where.names[0])}" if where.names else "",
         }[where.kind]
-        inner = Writer({**self.scope, **dict.fromkeys(where.qubits, QUBIT)})
-        condition = _maybe(where.condition and inner.condition(where.condition))
-        channels = row([inner.happens(c) for c in of.channels])
-        return f"⟨{spot}, {row([text(q) for q in where.qubits])}, {condition}, {channels}⟩"
+
+    def equation(self, of: Equal) -> str:
+        """A promise such as ``gate₂ = p``."""
+        inner = Writer({**self.scope, **dict.fromkeys(of.qubits, QUBIT)})
+        spots = row([self.spot(where) for where in of.parts])
+        return f"⟨{spots}, {row([text(q) for q in of.qubits])}, {inner.rate(of.right)}⟩"
 
     def promise(self, of: Expression | Ideal) -> str:
         """A promise, without ``assume``."""
@@ -180,12 +194,19 @@ def _maybe(made: str | Expression | None) -> str:
     return f"(some {made})" if made else "none"
 
 
+def bare(model: NoiseDef) -> NoiseDef:
+    """The model without its equations such as ``gate₂ = p``. They have their own definition in Lean: see `exact`."""
+    own = tuple(p for p in model.promises if not isinstance(p.of, Equal))
+    return replace(model, promises=own)
+
+
 def written(model: NoiseDef) -> str:
-    """The definition of a model in Lean, and the test that Lean prints the same text.
+    """The definition of a model in Lean, and the test that Lean prints the same text. Both are without its equations.
 
     Raises:
         CannotSay: If a part of it has no meaning in Lean yet.
     """
+    model = bare(model)
     write = Writer({name: t.type.name for t in model.parameters for name in t.names})
     parameters = [
         f"({row([text(n) for n in t.names])}, .{KINDS[t.type.name]})" for t in model.parameters
@@ -203,6 +224,23 @@ def written(model: NoiseDef) -> str:
         f"  promises := {row(promises)}\n  lets := {row(lets)}\n  rules := [\n    {rules}]\n\n"
         f"-- This is the text above.\n#guard model.text = [\n  {shown}]"
     )
+
+
+def exact(model: NoiseDef) -> list[str]:
+    """The promises such as ``gate₂ = p`` in Lean, the test that Lean prints the same, and the places without one."""
+    if not (own := equations(model)):
+        return []
+    write = Writer({name: t.type.name for t in model.parameters for name in t.names})
+    lines = ",\n  ".join(map(write.equation, own))
+    return [
+        "/-- The promises with the sign =. At each place, the first one that is about it counts. -/",
+        f"def equations : List Equation := [\n  {lines}]",
+        "",
+        f"#guard equations.map (·.text) = {row([text(str(e)) for e in own])}",
+        "-- Rules are also about these places, and no equation is.",
+        f"#guard model.upper equations = {row(list(map(text, upper(model))))}",
+        "",
+    ]
 
 
 def rates(model: NoiseDef, pairs: Sequence[tuple[Expression, Expression]]) -> list[tuple[str, str]]:
@@ -228,8 +266,12 @@ def example(model: NoiseDef, of: Mistake) -> Iterator[str]:
     yield f"def circuit : List Line := {row([*_lines(stim.Circuit(of.circuit))])}"
     name, *found = of.found
     shown = ", ".join([text(name), *map(_fraction, found)])
-    yield "-- This is what is wrong, what its value is there, and what it should be at most."
-    yield f"#guard (model.findings values resting circuit).contains ({shown})"
+    if of.exact:
+        yield "-- This equation is wrong. The first number is the probability there, and the second one is what the equation says."
+        yield f"#guard (model.differences equations values resting circuit).contains ({shown})"
+    else:
+        yield "-- This is what is wrong, what its value is there, and what it should be at most."
+        yield f"#guard (model.findings values resting circuit).contains ({shown})"
 
 
 def _fraction(of: Fraction) -> str:

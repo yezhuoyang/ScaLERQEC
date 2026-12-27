@@ -59,6 +59,8 @@ class Writer:
 
     def __init__(self, count: int = 0) -> None:
         self.circuit, self.count = stim.Circuit(), count
+        self.ticks = 0
+        self.steps: list[int] = []  # the time step of every measurement
 
     def measure(self, p: Word) -> Records:
         """The measurement of an operator, and its number."""
@@ -76,6 +78,7 @@ class Writer:
         else:
             return NONE
         self.count += 1
+        self.steps.append(self.ticks)
         return frozenset([self.count - 1])
 
     def mark(self, name: str, of: Records, at: Sequence[int] | int) -> None:
@@ -91,6 +94,7 @@ class Writer:
         for c in body:
             if isinstance(c, Tick):
                 self.circuit.append("TICK")
+                self.ticks += 1
             elif isinstance(c, Gate):
                 self.circuit.append(c.name, c.qubits)
             elif isinstance(c, (Prepare, Plus)):
@@ -177,23 +181,35 @@ class Trial(Shown):
     Attributes:
         program: What is tested.
         repeat: How often it runs, one after the other.
-        observables: Which lines about logical operators can fail: "X" or "Z" for those about X̄ or Z̄, or their numbers.
-            None is for all.
+        observables: Which lines can fail: "X" or "Z" for those about X̄ or Z̄, or numbers among the lines about logical
+            operators, or the names of results, such as ["L"] for the lines that say something about L. None is for all lines
+            about logical operators.
         unproved: Whether the program is also used without a proof of its specification.
+        detectors: Which checks have detectors: "XZ" for all, "X" or "Z" for those with this letter only. The other checks are
+            measured, too, but the decoder does not see them. Lines that begin with ``1 ↦`` are always detectors.
     """
 
     def __init__(
         self,
         program: Program,
         repeat: int = 1,
-        observables: Sequence[int] | str | None = None,
+        observables: Sequence[int] | Sequence[str] | str | None = None,
         unproved: bool = False,
+        detectors: str = "XZ",
     ) -> None:
         if type(repeat) is not int or repeat < 1:
             raise ValueError(f"a program runs 1, 2, 3, ... times, not {repeat!r}")
         if isinstance(observables, str) and observables not in ("X", "Z", "XZ"):
             raise ValueError(f"observables={observables!r}: there are 'X', 'Z' and 'XZ'")
+        if detectors not in ("X", "Z", "XZ"):
+            raise ValueError(f"detectors={detectors!r}: there are 'X', 'Z' and 'XZ'")
+        named = {n for n in observables or () if isinstance(n, str)} - {"X", "Z"}
+        if missing := named - {n for t in program.definition.outputs for n in t.names}:
+            raise ValueError(
+                f"{program.title} has no result with the name {listed(sorted(missing))}"
+            )
         self.program, self.repeat, self.unproved = program, repeat, unproved
+        self.named, self.detectors = named, detectors
         self.observables = None if observables == "XZ" else observables
 
     @property
@@ -218,16 +234,17 @@ class Trial(Shown):
 
         - "every number of rounds, ends perfect": the rule H-repeat, see `Program.repeated`.
         - "one run, ends perfect": the program once, such as a gate between blocks.
+        - "this distance and this number of rounds, ends perfect": the program once, and it calls the rounds in a loop.
         - "this distance and this number of rounds, ends included": nothing goes in, and the rounds stand in the
           program, see `scalerqec.logicalq.rounds.memory_program`.
         - "the whole program, ends included": the same without rounds.
         """
         if self.repeat > 1:
             return "every number of rounds, ends perfect"
-        if self._open:
-            return "one run, ends perfect"
-        what = "this distance and this number of rounds" if self._rounds else "the whole program"
-        return f"{what}, ends included"
+        ends = "perfect" if self._open else "included"
+        once = "one run" if self._open else "the whole program"
+        what = "this distance and this number of rounds" if self._rounds else once
+        return f"{what}, ends {ends}"
 
     @property
     def _rounds(self) -> bool:
@@ -245,7 +262,8 @@ class Trial(Shown):
     def text(self) -> str:
         """The name, the specification, whether it is proved, and what the proof is about."""
         more = ".circuit() is the circuit, logical_error_rate(…, noise=…) tests it"
-        head = f"{self.between}{self._which}{self._given}"
+        seen = "" if self.detectors == "XZ" else f". Only checks of {self.detectors} are detectors"
+        head = f"{self.between}{self._which}{seen}{self._given}"
         status = f"{self.proof.status}\nabout {self.covers}"
         return with_comment(f"{head}\n{self.program.spec}\n{status}", more)
 
@@ -254,6 +272,8 @@ class Trial(Shown):
         some = self.observables
         if some is None:
             return ""
+        if self.named:
+            return f". The lines about {listed(sorted(self.named))} are tested"
         lines = f"those about {some}̄" if isinstance(some, str) else f"{listed(map(str, some))}"
         return f". Of the lines about logical operators, only {lines} are tested"
 
@@ -272,7 +292,8 @@ class Trial(Shown):
             noise: A noise model for the program, such as ``SI1000(p=0.001)``. The measurements before and after it are
                 perfect. Its rule ``at round`` is for the qubits that go into the program, once in every
                 round: in the time step in which the first other qubit is prepared, or before the first step if there
-                is no other qubit.
+                is no other qubit. If no qubits go in, it is for the blocks that the program gives to other
+                programs, such as those that measure the checks.
 
         Raises:
             Unproved: If the specification of the program or of the noise is not proved. With ``unproved=True``, only if a
@@ -296,12 +317,69 @@ class Trial(Shown):
         others = iter(derive_all(made, more))
         ends = [found.get(p) or next(others) for p, _ in wanted]
         trees = [d[0] for d in of.found.derivations]
-        return trial(made, of.flows, trees, ends, noise, self.repeat, self.observables)
+        some = self.observables
+        if self.named:
+            some = [bool(used(f.after) & self.named) for f in of.instances]
+        return trial(made, of.flows, trees, ends, noise, self.repeat, some, self.detectors)
 
 
 def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
     """Whether an operator is a product of X̄, or of Z̄, and of checks."""
     return all(p.commutes(x if letter == "X" else z) for x, z in _logical(side))
+
+
+def _latest(value: Records, equal: Mapping[int, Sequence[Records]]) -> Records:
+    """The latest results that are equal to these.
+
+    A line ``1 ↦ (−1)^(a ⊕ b)`` says that the results a and b are equal. What comes after the program is compared with
+    the later one, because there are fewer errors between them.
+
+    Args:
+        value: Some results.
+        equal: The results of these lines, by the first of them.
+    """
+    while value:
+        rest = [
+            line - value
+            for line in equal.get(min(value), ())
+            if value < line and len(line) == 2 * len(value) and min(line - value) > max(value)
+        ]
+        if not rest:
+            break
+        value = max(rest, key=min)
+    return value
+
+
+def _times(some: Sequence[Records], steps: Mapping[int, int]) -> list[int]:
+    """The time of every detector: 0, 1, 2, ... It is one more than that of the detectors before it with one of its results.
+
+    So the rounds of a memory that is one program have the times 0, 1, 2, ..., as the rounds of `Program.memory` do. A detector
+    whose results no other one has had before is as early as the others that end in the same time step. If two of them end in the same
+    step, one is before the other if the other has all its results of this step and more: the last round comes before the
+    comparison with the qubits of the code, also if all are measured together.
+
+    Args:
+        some: The results whose sum is a detector.
+        steps: The time step of every result. Others, from before the program, do not matter.
+    """
+    ends = [max((steps[r] for r in of if r in steps), default=-1) for of in some]
+    times, had, now = [0] * len(some), dict[int, int](), 0
+    for step, group in groupby(sorted(range(len(some)), key=ends.__getitem__), ends.__getitem__):
+        new = {i: frozenset(r for r in some[i] if steps.get(r) == step) for i in group}
+        after = {
+            i: 1 + max(had[r] for r in some[i] if r in had) for i in new if had.keys() & some[i]
+        }
+        first, begin = min(after.values(), default=now), dict[int, list[int]]()
+        for i in sorted(new, key=lambda i: len(new[i])):
+            before = (j for r in new[i] for j in begin.get(r, ()) if new[j] < new[i])
+            times[i] = max([after.get(i, first), *(1 + times[j] for j in before)])
+            if new[i]:
+                begin.setdefault(min(new[i]), []).append(i)
+        for i, own in new.items():
+            for r in own:
+                had[r] = max(had.get(r, 0), times[i])
+        now = max(times[i] for i in new)
+    return times
 
 
 def trial(
@@ -311,7 +389,8 @@ def trial(
     ends: Sequence[Tree],
     noise: Any,
     repeat: int,
-    observables: Sequence[int] | str | None,
+    observables: Sequence[bool] | Sequence[int] | Sequence[str] | str | None,
+    detectors: str = "XZ",
 ) -> stim.Circuit:
     """The circuit.
 
@@ -323,7 +402,8 @@ def trial(
         noise: What has `apply`, or None.
         repeat: How often the program runs, one after the other.
         observables: Which lines about logical operators count: those about X̄ or Z̄, or their numbers among these
-            lines. None is for all.
+            lines. None is for all. Or for every line whether it is an observable.
+        detectors: The letter of the checks that have detectors, or "XZ".
     """
     if any(not isinstance(t, Derivation) or t.wrong for t in (*trees, *ends)):
         raise ValueError("a line of the specification has no proof, or one that needs cases")
@@ -340,15 +420,24 @@ def trial(
     n, before, given = len(made.qubits), checks(made.inputs), (1 << made.free) - 1
     known = Known(n, dict.fromkeys(before, NONE))
 
+    def seen(check: Word) -> bool:
+        """Whether the decoder sees this check."""
+        return detectors == "XZ" or not (check.z if detectors == "X" else check.x)
+
     def asked(line: tuple[Word, Is, Word]) -> bool:
         """Whether the line can fail. If not, it is about something that is known."""
         return line[0] not in known or line[1].sign & given != 0
 
-    logical = [line for line in lines if asked(line)]
+    if observables and isinstance(observables[0], bool):
+        logical = [line for line, own in zip(lines, observables) if own]
+        lines = [line for line, own in zip(lines, observables) if not own]
+        observables = None
+    else:
+        logical = [line for line in lines if asked(line)]
     if isinstance(observables, str):
         logical = [line for line in logical if _about(observables, line[0], made.inputs)]
     elif observables is not None:
-        logical = [logical[i] for i in observables]
+        logical = [logical[int(i)] for i in observables]
     certain = [line for line in lines if not asked(line)]
     told = [plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)]
     have = promised(made.outputs)
@@ -384,7 +473,12 @@ def trial(
     ends_ = [(c, p, measured_in(p)) for c, p in zip(after, needs[len(flows) :])]
     alone = Writer()
     data = sorted(q for v in made.inputs.values() if isinstance(v, Qubits) for q in v)
+    data = data or sorted(made.data)
     if marks := "round" in getattr(noise, "marks", ()):
+        if not data:
+            raise ValueError(
+                "the noise model has a rule 'at round', and no block of a code says which qubits are the data qubits"
+            )
         done = commands(made.timed)
         if marks := all(c.qubit in data for c in done if isinstance(c, (Prepare, Plus))):
             # There are no ancillas that say when a round begins: it begins with the program.
@@ -392,44 +486,52 @@ def trial(
     own = alone.run(commands(made.timed), made.known, given)
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
     for _ in range(repeat):
-        w, later = Writer(count + alone.count), {}
+        w, later, found = Writer(count + alone.count), {}, list[tuple[int, Records]]()
         w.circuit += alone.circuit
         results = {i: frozenset(count + r for r in records) for i, records in own.items()}
         results |= {i: known.of(p) for i, p in enumerate(told)}
 
-        measured, number = dict[Word, Records](), 0
+        measured, number, equal = dict[Word, Records](), 0, dict[int, list[Records]]()
         for a, b, p in certain:
             value = _told(results, b.sign)
             if b.word.qubits:
                 later[b.word] = value ^ known.of(a * p)
                 continue
-            w.mark("DETECTOR", value ^ known.of(a * p), (number, 0))
+            if seen(a):
+                found.append((number, value ^ known.of(a * p)))
             number += 1
             if (a * p).qubits:
                 measured[plain(a * p)] = value
+            elif value:
+                equal.setdefault(min(value), []).append(value)
+        times = _times([of for _, of in found], dict(enumerate(alone.steps, count)))
+        for (at, of), t in zip(found, times):
+            w.mark("DETECTOR", of, (at, t))
         sums = [s ^ _told(results, b.sign) ^ known.of(p) for s, (_, b, p) in zip(sums, logical)]
         known = Known(
             n,
             {
                 c: _told(results, sign)
-                ^ (measured[now[0]] ^ known.of(now[1]) if now else known.of(p))
+                ^ (_latest(measured[now[0]], equal) ^ known.of(now[1]) if now else known.of(p))
                 for (c, p, now), sign in zip(ends_, signs, strict=True)
             },
         )
-        w.circuit.append("SHIFT_COORDS", [], (0, 1))
+        w.circuit.append("SHIFT_COORDS", [], (0, 1 + max(times, default=0)))
         w.circuit.append("TICK")
         rounds.append(w.circuit)
         count = w.count
     body = stim.Circuit()
-    for _, equal in groupby(rounds):
-        one, *others = equal
+    for _, copies in groupby(rounds):
+        one, *others = copies
         body += one * (1 + len(others))
 
     tail = Writer(count)
-    for number, (value, word) in enumerate([(known.of(c), tail.measure(c)) for c in after]):
-        tail.mark("DETECTOR", value ^ word, (number, 0))
+    for number, (c, value, word) in enumerate([(c, known.of(c), tail.measure(c)) for c in after]):
+        if seen(c):
+            tail.mark("DETECTOR", value ^ word, (number, 0))
     for number, (p, value) in enumerate(later.items(), len(after)):
-        tail.mark("DETECTOR", value ^ tail.measure(p), (number, 0))
+        if seen(p):
+            tail.mark("DETECTOR", value ^ tail.measure(p), (number, 0))
     for i, (total, (a, b, _)) in enumerate(zip(sums, logical)):
         end = b.word if repeat % 2 else a  # b is a or −a if there is more than one round
         tail.mark("OBSERVABLE_INCLUDE", total ^ tail.measure(end * partner(a)), i)

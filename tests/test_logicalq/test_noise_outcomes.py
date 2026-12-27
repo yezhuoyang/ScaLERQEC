@@ -208,7 +208,15 @@ def test_a_table_is_printed():
 @pytest.mark.parametrize(
     ("circuit", "why"),
     [
-        ("R 0\nTICK\nMX 0\nDETECTOR rec[-1]", "random without noise"),
+        ("R 0\nTICK\nMX 0\nDETECTOR rec[-1]", "D0 is random without noise"),
+        (
+            "R 0 1\nTICK\nMX 0\nM 1\nDETECTOR rec[-1]\nDETECTOR rec[-2]\nOBSERVABLE_INCLUDE(1) rec[-2]",
+            "D1 and L1 are random without noise",
+        ),
+        (
+            "R 0\nTICK\nMX 0" + "\nDETECTOR rec[-1]" * 7,
+            "D0, D1, D2 and 4 others are random without noise",
+        ),
         ("R 0\nTICK\nM !0\nDETECTOR rec[-1]", "the other way round"),
         ("R 0\nTICK\nM 0\nOBSERVABLE_INCLUDE(0) Z0", "an observable with Pauli operators"),
         ("R 0\nTICK\nCX sweep[0] 0\nTICK\nM 0\nDETECTOR rec[-1]", "sweep bits"),
@@ -222,6 +230,15 @@ def test_what_has_no_table_yet(circuit, why):
     assert why in str(made.outcomes)
     assert "✓" not in str(made.outcomes)
     assert not made.proof.gap
+
+
+def test_a_random_output_is_found_without_noise():
+    """There is no row then, and it is still random."""
+    made = noise("noise Q ⊨ local ≔ reset, measure ↦ nothing").on(
+        stim.Circuit("R 0\nMX 0\nDETECTOR rec[-1]")
+    )
+    assert not made.outcomes.rows
+    assert made.outcomes.proof.gap == "D0 is random without noise"
 
 
 def wrong_rows() -> dict[str, list[Fault]]:

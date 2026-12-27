@@ -27,7 +27,7 @@ If you only type `ours`, Python and Jupyter show the specification and how it is
 | `matching()` | minimum-weight matching, the same as `decoder="certified"` | `total, explains, lightest` | 208 |
 | `two_passes()` | matching in two passes, for errors that both kinds of checks see | `total, explains, two_passes` | 482 |
 | `search()` | the fewest errors, for errors that flip any number of detectors | `total, explains, lightest` | 476 |
-| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"` | `total` | 2,763 |
+| `bp_osd()` | belief propagation with ordered statistics, the decoder `"bposd"`, and its variants (`osd="osd_cs"`, `"osd_e"`, `"osd_0"`, or `None` for belief propagation alone) | `total` | 3,563 |
 | `union_find()` | clusters that grow, with weights | `total, explains, steps ≤ 300·(g.edges + g.detectors + 10)²` | 763 |
 
 ## What a promise means
@@ -86,10 +86,12 @@ flip more than two detectors, as in quantum LDPC codes and color codes, `decoder
 
 | code | rounds | p | instructions per shot | time per shot |
 |---|---|---|---|---|
-| surface, d = 5 | 5 | 0.001 | 7,500 | 0.06 ms |
-| surface, d = 7 | 7 | 0.001 | 116,000 | 0.6 ms |
-| [[72,12,6]] | 2 | 0.001 | 1.0 million | 4 ms |
-| [[72,12,6]] | 6 | 0.0005 | 1.7 million | 9 ms |
+| surface, d = 5 | 5 | 0.001 | 6,900 | 0.06 ms |
+| surface, d = 7 | 7 | 0.001 | 97,000 | 0.4 ms |
+| [[72,12,6]] | 2 | 0.001 | 1.4 million | 4 ms |
+| [[72,12,6]] | 6 | 0.0005 | 0.7 million | 4 ms |
+
+A few shots with many errors take most of this time.
 
 `two_passes()` matches as `"correlated"` does, and `two_passes(by_basis=True)` as `"correlated_by_basis"` ([the difference](automatic.md#which-decoder)). PyMatching does not tell its rules, so that these are the right ones is tested: for surface codes
 with distance 3 to 17 both decoders gave the same answer in 99.97 % of the shots or more. The others are ties.
@@ -105,6 +107,19 @@ decoder = CertifiedHypergraph(model, propose)     # propose: detection events ->
 
 `bp_osd()` and `union_find()` need no proposal: the program is the whole decoder. `bp_osd()` is there to be compared with. It computes with the
 same integers as `"bposd"` and gave the same answers in all 241,000 shots that were compared, but it is some hundred times slower.
+
+`with_heralds(union_find())` uses *heralds*, detectors that say where an error is likely, as after an erasure. What they say is in the
+weights, and every shot has weights of its own. The promises stay proved, because they hold for all weights. That the weights are the right
+ones is tested: in a surface code with d = 3 this decoder corrects every error on two erased qubits. The circuit says which detectors are
+heralds with a tag, as in `DETECTOR[herald] rec[-1]`. For a circuit without tags there is `heralds`:
+
+```py
+decoder = decoders.with_heralds(decoders.union_find(), heralds=lambda at: at[3] == 1)     # at: the coordinates of a detector
+```
+
+It is slow: 0.4 ms per shot for d = 3 and 5 to 7 ms for d = 5. A union-find decoder in plain Python, written for this circuit alone, takes
+0.2 ms and fails as often. There are two reasons. Our program looks at all edges of the graph each time the clusters grow, and not only at
+those around a cluster. And its instructions are executed one after the other, as on the processor for which they are proved.
 
 ## A decoder of your own
 

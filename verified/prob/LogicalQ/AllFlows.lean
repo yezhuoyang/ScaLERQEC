@@ -9,8 +9,8 @@ programs without recursion:
 **`complete`: if a flow `A ↦ B` is true, then there is a proof with these three rules that the checker accepts.**
 
 So whoever has a true specification of such a program and no proof has not searched enough; no rule is missing.  `Program.complete` says the
-same for `Program.Meets`.  Nobody has to read this file.  What `complete` asks of a circuit is `Plain`: one command after the other, conditions
-use only results that have a name, and the result of `q ← |0⟩` has none.
+same for `Program.Meets`.  Nobody has to read this file.  What `complete` asks of a circuit is `Plain`: one command after the other, and every
+condition has the value of something that has a name.  The result of `q ← |0⟩` has none.  `Source.lean` shows that the circuit of every text is plain.
 
 **The idea.**  Look at one course of events, with everything that is known about its named results.  For operators `A`, `W` let
 
@@ -480,13 +480,6 @@ theorem low (p : Pads N k l l' z) : Low l N → Low l' (N + k) := by
   induction p with
   | zero => exact id
   | @succ N k _ _ _ v _ ih => intro h; have := ih (h.cons v); rwa [Nat.add_right_comm, Nat.add_assoc] at this
-theorem known (p : Pads N k l l' z) : ∀ i, N ≤ i → i < N + k → ∃ v, (2 ^ i, v) ∈ l' := by
-  induction p with
-  | zero => intro i a b; omega
-  | @succ N k _ _ _ v p ih =>
-    intro i a b
-    rcases Nat.eq_or_lt_of_le a with rfl | a
-    exacts [⟨v, p.sub _ List.mem_cons_self⟩, ih i a (by omega)]
 theorem one (p : Pads N k l l' z) : z = false → ∃ i, (2 ^ i, true) ∈ l' := by
   induction p with
   | zero => intro h; cases h
@@ -518,63 +511,33 @@ theorem Nil.unpad {k : ℕ} : ∀ {N : ℕ} {w : Assertion n}, Nil (N + k) w →
 
 /-! ### Conditions about results that have a name -/
 
-/-- The condition names only results in `V`, and only some of the first `N` ones. -/
-def Cond.uses (V : Set ℕ) (N : ℕ) : Cond → Prop
-  | sum m => ∀ i, m.testBit i = true → i < N ∧ i ∈ V
-  | back k => k < N → N - 1 - k ∈ V
-  | not e => e.uses V N
-  | and e f | or e f | xor e f => e.uses V N ∧ f.uses V N
-/-- `l` has the value of each result in `V`. -/
-def Knows (l : List (ℕ × Bool)) (V : Set ℕ) : Prop := ∀ i ∈ V, ∃ v, (2 ^ i, v) ∈ l
+/-- Every sum in this condition is about some of the first `N` results. -/
+def Cond.under (N : ℕ) : Cond → Prop
+  | sum m => m < 2 ^ N
+  | back _ => True
+  | not e => e.under N
+  | and e f | or e f | xor e f => e.under N ∧ f.under N
+/-- After `N` results, this condition has the value of one in `V`. -/
+structure Cond.uses (e : Cond) (V : Set Cond) (N : ℕ) : Prop where
+  low : e.under N
+  same : ∃ f ∈ V, ∀ s : Record, (e.early N).at s = f.at s
+/-- `l` decides the value of each condition in `V`. -/
+def Knows (l : List (ℕ × Bool)) (V : Set Cond) : Prop := ∀ f ∈ V, ∃ b, ∀ s, holds l s → f.at s = b
+theorem Knows.more {l l' : List (ℕ × Bool)} {V : Set Cond} (k : Knows l V) (sub : ∀ f ∈ l, f ∈ l') : Knows l' V := fun f i => by
+  obtain ⟨b, h⟩ := k f i; exact ⟨b, fun s x => h s fun g j => x g (sub g j)⟩
 
-theorem Knows.sum {l : List (ℕ × Bool)} (m : ℕ) (h : ∀ i, m.testBit i = true → ∃ v, (2 ^ i, v) ∈ l) : ∃ b, ∀ s, holds l s → value m s = b := by
-  induction m using Nat.strong_induction_on with
-  | _ m ih =>
-    rcases Nat.eq_zero_or_pos m with rfl | pos
-    · exact ⟨false, fun s _ => value_zero s⟩
-    have top := Nat.testBit_log2 pos.ne'
-    have less : m ^^^ 2 ^ m.log2 < m := by
-      refine (Nat.lt_pow_two_of_testBit _ fun i a => ?_).trans_le (Nat.log2_self_le pos.ne')
-      rw [Nat.testBit_xor]
-      rcases Nat.eq_or_lt_of_le a with e | a
-      · subst e; simp [top]
-      · rw [Nat.testBit_lt_two_pow (Nat.lt_log2_self.trans_le (Nat.pow_le_pow_right two_pos a)), Nat.testBit_two_pow_of_ne a.ne]; rfl
-    obtain ⟨b, hb⟩ := ih _ less fun i a => by
-      rw [Nat.testBit_xor] at a
-      by_cases e : m.log2 = i
-      · subst e; simp [top] at a
-      · rw [Nat.testBit_two_pow_of_ne e, Bool.xor_false] at a; exact h i a
-    obtain ⟨v, hv⟩ := h _ top
-    refine ⟨b ^^ v, fun s k => ?_⟩
-    have kv : value (2 ^ m.log2) s = v := k _ hv
-    rw [← hb s k, ← kv, ← value_xor, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-
-theorem Cond.det {e : Cond} {V : Set ℕ} {N : ℕ} {l : List (ℕ × Bool)} (h : e.uses V N) (k : Knows l V) : ∃ b, ∀ s, holds l s → (e.early N).at s = b := by
-  induction e with
-  | sum m =>
-    refine Knows.sum _ fun i a => k i (h i ?_).2
-    rw [Nat.testBit_mod_two_pow, Bool.and_eq_true] at a; exact a.2
-  | back j =>
-    refine Knows.sum _ fun i a => ?_
-    split at a <;> rename_i c
-    · rw [Nat.testBit_two_pow, decide_eq_true_eq] at a; subst a; exact k _ (h c)
-    · simp at a
-  | not e ih => obtain ⟨b, hb⟩ := ih h; exact ⟨!b, fun s x => by simp only [early, Cond.at, hb s x]⟩
-  | and e f he hf => obtain ⟨b, hb⟩ := he h.1; obtain ⟨c, hc⟩ := hf h.2; exact ⟨b && c, fun s x => by simp only [early, Cond.at, hb s x, hc s x]⟩
-  | or e f he hf => obtain ⟨b, hb⟩ := he h.1; obtain ⟨c, hc⟩ := hf h.2; exact ⟨b || c, fun s x => by simp only [early, Cond.at, hb s x, hc s x]⟩
-  | xor e f he hf => obtain ⟨b, hb⟩ := he h.1; obtain ⟨c, hc⟩ := hf h.2; exact ⟨b ^^ c, fun s x => by simp only [early, Cond.at, hb s x, hc s x]⟩
+theorem Cond.det {e : Cond} {V : Set Cond} {N : ℕ} {l : List (ℕ × Bool)} (h : e.uses V N) (k : Knows l V) : ∃ b, ∀ s, holds l s → (e.early N).at s = b := by
+  obtain ⟨f, i, q⟩ := h.same; obtain ⟨b, x⟩ := k f i; exact ⟨b, fun s y => (q s).trans (x s y)⟩
 
 theorem Cond.now {e : Cond} {N : ℕ} {s : Record} (h : s.length = N) : (e.early N).at s = e.at s := by
   subst h; exact Cond.early_right [] e
 
-theorem at_branch_long {e : Cond} {V : Set ℕ} {N : ℕ} (h : e.uses V N) (s : Record) : ∀ x y : Assertion n,
+theorem at_branch_long {e : Cond} {N : ℕ} (h : e.under N) (s : Record) : ∀ x y : Assertion n,
     (Assertion.branch N e x y).at s = if (e.early N).at s then x.at s else y.at s := by
   induction e with
   | sum m =>
     intro x y
-    have : m < 2 ^ N := Nat.lt_pow_two_of_testBit _ fun i a => by
-      by_contra c; exact absurd (h i (by simpa using c)).1 (Nat.not_lt.2 a)
-    rw [Assertion.branch, Assertion.at_split, Cond.early, Nat.mod_eq_of_lt this]; rfl
+    rw [Assertion.branch, Assertion.at_split, Cond.early, Nat.mod_eq_of_lt h]; rfl
   | back k =>
     intro x y; simp only [Assertion.branch, Cond.early, Cond.at]; split
     · rw [Assertion.at_split]
@@ -609,14 +572,14 @@ theorem At.only_nil {e : Cond} {N M : ℕ} {l : List (ℕ × Bool)} {X : Want n}
 
 /-! ## Commands without a result -/
 
-/-- Gates, corrections and decisions to discard a shot.  Conditions use only results in `V`. -/
-inductive Quiet (V : Set ℕ) (N : ℕ) : Circuit n → Prop
+/-- Gates, corrections and decisions to discard a shot.  Conditions have the value of one in `V`. -/
+inductive Quiet (V : Set Cond) (N : ℕ) : Circuit n → Prop
   | skip : Quiet V N .skip
   | abort : Quiet V N .abort
   | rot {p : Word n} : p.good = true → Quiet V N (.rot p)
   | seq {c d : Circuit n} : Quiet V N c → Quiet V N d → Quiet V N (.seq c d)
   | ite {e : Cond} {c d : Circuit n} : e.uses V N → Quiet V N c → Quiet V N d → Quiet V N (.ite e c d)
-theorem Quiet.size {V : Set ℕ} {N : ℕ} {c : Circuit n} (q : Quiet V N c) : c.size = 0 := by
+theorem Quiet.size {V : Set Cond} {N : ℕ} {c : Circuit n} (q : Quiet V N c) : c.size = 0 := by
   induction q <;> simp_all [Circuit.size]
 
 /-- What a command without a result does, if `l` holds: the operator `U`.  `W ↦ W'` goes backwards. -/
@@ -639,7 +602,7 @@ theorem turn_back (sq : p * p = 1) {r : ℂ} (two : r * r = 2⁻¹) : r • (1 +
 end Algebra
 
 /-- If nothing is asked afterwards, nothing is asked before. -/
-theorem Quiet.nothing {V : Set ℕ} {N : ℕ} {c : Circuit n} (q : Quiet V N c) :
+theorem Quiet.nothing {V : Set Cond} {N : ℕ} {c : Circuit n} (q : Quiet V N c) :
     ∀ (w : Assertion n) (s : Record), N ≤ s.length → w.at s = .any → (c.pull N w).at s = .any := by
   induction q with
   | skip => exact fun _ _ _ h => h
@@ -650,11 +613,11 @@ theorem Quiet.nothing {V : Set ℕ} {N : ℕ} {c : Circuit n} (q : Quiet V N c) 
     intro w s a h
     have : (Circuit.ite e c d).pull N w = .branch N e (c.pull N (.only N e w)) (d.pull N (.only N (.not e) w)) := by
       rw [Circuit.pull, qc.size, qd.size]; rfl
-    rw [this, at_branch_long u]; split
+    rw [this, at_branch_long u.low]; split
     · exact hc _ s a (by rw [at_only_long, h, ite_self])
     · exact hd _ s a (by rw [at_only_long, h, ite_self])
 
-theorem Quiet.right {V : Set ℕ} {N : ℕ} {l : List (ℕ × Bool)} {c : Circuit n} (q : Quiet V N c) (k : Knows l V) :
+theorem Quiet.right {V : Set Cond} {N : ℕ} {l : List (ℕ × Bool)} {c : Circuit n} (q : Quiet V N c) (k : Knows l V) :
     (∃ U U', Turns c N l U U') ∨ Stops c N l := by
   induction q with
   | skip => exact .inl ⟨1, 1, one_mul 1, fun _ _ => by simp only [one_mul], fun _ _ _ => .skip, fun W => ⟨W, by rw [mul_one, one_mul], fun _ _ _ _ h => h⟩⟩
@@ -700,16 +663,16 @@ theorem Quiet.right {V : Set ℕ} {N : ℕ} {l : List (ℕ × Bool)} {c : Circui
       · refine .inl ⟨U, U', d1, d2, fun s a b => .no (by rw [← Cond.now a]; exact hb s b) (by rw [qc.size, qd.size]; exact pad (d3 s a b)), fun W => ?_⟩
         obtain ⟨W', e', h'⟩ := d4 W
         refine ⟨W', e', fun w s a b h => ?_⟩
-        rw [pull, at_branch_long u, hb s b]
+        rw [pull, at_branch_long u.low, hb s b]
         refine h' _ s a b ?_; rw [at_only_long]; simp [Cond.early, Cond.at, hb s b, h]
-      · right; intro w s a b; rw [pull, at_branch_long u, hb s b]; exact hd _ s a b
+      · right; intro w s a b; rw [pull, at_branch_long u.low, hb s b]; exact hd _ s a b
     · rcases hc with ⟨U, U', c1, c2, c3, c4⟩ | hc
       · refine .inl ⟨U, U', c1, c2, fun s a b => .yes (by rw [← Cond.now a]; exact hb s b) (by rw [qc.size, qd.size]; exact pad (c3 s a b)), fun W => ?_⟩
         obtain ⟨W', e', h'⟩ := c4 W
         refine ⟨W', e', fun w s a b h => ?_⟩
-        rw [pull, at_branch_long u, hb s b]
+        rw [pull, at_branch_long u.low, hb s b]
         refine h' _ s a b ?_; rw [at_only_long, hb s b, h]; rfl
-      · right; intro w s a b; rw [pull, at_branch_long u, hb s b]; exact hc _ s a b
+      · right; intro w s a b; rw [pull, at_branch_long u.low, hb s b]; exact hc _ s a b
 
 /-! ## Preparations -/
 
@@ -728,10 +691,10 @@ theorem fix_pull {p W : Word n} (g : p.good = true) {N : ℕ} {w : Assertion n} 
   have g' : p.pauli.good = true := (Word.pauli_good p).trans g
   have now : ((Cond.back 0).early (N + 1)).at (r :: s) = r := by
     rw [Cond.now (by simp [l])]; rfl
-  have u : (Cond.back 0).uses Set.univ (N + 1) := fun _ => trivial
+  have u : (Cond.back 0).uses Set.univ (N + 1) := ⟨trivial, _, trivial, fun _ => rfl⟩
   have e : (fix (.back 0) p).pull (N + 1) w = .branch (N + 1) (.back 0) (((Assertion.only (N + 1) (.back 0) w).map (Assertion.rotated p)).map (Assertion.rotated p))
       (.only (N + 1) (.not (.back 0)) w) := rfl
-  rw [e, at_branch_long u, now]
+  rw [e, at_branch_long u.low, now]
   cases r
   · simp only [Bool.false_eq_true, if_false]; rw [at_only_long, Cond.early, Cond.at, now]; exact h
   · simp only [if_true]
@@ -851,7 +814,7 @@ theorem pick_prepared {q : ℕ} {h : q < n} {W : Word n} (z : (Word.Z q h).comm 
 
 open Assertion in
 theorem fix_quiet {q : ℕ} (h : q < n) (N : ℕ) : Quiet Set.univ (N + 1) (fix (.back 0) (.X q h)) :=
-  .ite (e := .back 0) (fun _ => trivial) (.seq (.rot (good_X q h)) (.rot (good_X q h))) .skip
+  .ite (e := .back 0) ⟨trivial, _, trivial, fun _ => rfl⟩ (.seq (.rot (good_X q h)) (.rot (good_X q h))) .skip
 open Assertion in
 theorem prepare_pull {q : ℕ} {h : q < n} {N : ℕ} {l : List (ℕ × Bool)} (low : Low l N) {W : Word n} (z : (Word.Z q h).comm W = true) {w : Assertion n}
     (k : At (N + 1) l (.is W.pauli) w) : At N l (.is (prepared_is q h W).pauli) ((prepare q h).pull N w) := by
@@ -954,7 +917,7 @@ where
 
 /-! ### One command -/
 
-theorem Quiet.facts {V : Set ℕ} {N : ℕ} {l : List (ℕ × Bool)} {c : Circuit n} (q : Quiet V N c) (k : Knows l V) (z : (0, false) ∈ l) (low : Low l N) :
+theorem Quiet.facts {V : Set Cond} {N : ℕ} {l : List (ℕ × Bool)} {c : Circuit n} (q : Quiet V N c) (k : Knows l V) (z : (0, false) ∈ l) (low : Low l N) :
     ∃ E, Facts c N l N l E (Front c N l) := by
   have st : ∀ a after, step N a c after = a.both (fun a b => a = b) (c.pull N after) := by cases q <;> (intros; rfl)
   have none : ∀ {after}, Nil N after → Front c N l after none := fun h =>
@@ -1134,7 +1097,7 @@ theorem ite_of.pads (N : ℕ) (t o : Circuit n) : N + t.size + (o.size - t.size)
 theorem ite_of.det {b : Bool} {e : Cond} {N : ℕ} {s : Record} (h : (e.early N).at s = b) : ((ite_of.cond b e).early N).at s = true := by
   cases b <;> simp [ite_of.cond, Cond.early, Cond.at, h]
 
-theorem front_side {V : Set ℕ} {N : ℕ} {l l₂ : List (ℕ × Bool)} (b : Bool) {e : Cond} (u : e.uses V N) (hb : ∀ s, holds l s → (e.early N).at s = b)
+theorem front_side {V : Set Cond} {N : ℕ} {l l₂ : List (ℕ × Bool)} (b : Bool) {e : Cond} (u : e.uses V N) (hb : ∀ s, holds l s → (e.early N).at s = b)
     (sub : ∀ f ∈ l, f ∈ l₂) {t o : Circuit n} (none : ∀ w, Nil (N + o.size) w → ∃ d : Derivation n, d.circuit = o ∧ d.ok N w = true ∧ Nil N (d.first w))
     {X : Option (Word n)} {Y : Want n} {after : Assertion n} (ha : At (N + max t.size o.size) l₂ Y after)
     (r : Reach t N l (ite_of.under N b e t o after) X) (Z : Option (Word n)) (k : X = Z ∨ X = Option.none) : Front (ite_of b e t o) N l after Z := by
@@ -1150,7 +1113,7 @@ theorem front_side {V : Set ℕ} {N : ℕ} {l l₂ : List (ℕ × Bool)} (b : Bo
   rw [ite_of.size] at ok
   cases b
   · have br : At N l (want X) (.branch N e (dn.first (ite_of.under N true e dn.circuit dt.circuit (d.first w))) (dt.first (ite_of.under N false e dt.circuit dn.circuit (d.first w)))) := by
-      intro s len; rw [at_branch_long u]
+      intro s len; rw [at_branch_long u.low]
       refine ⟨fun x => ?_, fun x => ?_⟩
       · rw [hb s x]; exact (att s len).1 x
       · split
@@ -1160,7 +1123,7 @@ theorem front_side {V : Set ℕ} {N : ℕ} {l l₂ : List (ℕ × Bool)} (b : Bo
     simp only [Derivation.ok, Bool.and_eq_true]
     exact ⟨⟨⟨h, okn⟩, okt⟩, by rwa [Nat.max_comm]⟩
   · have br : At N l (want X) (.branch N e (dt.first (ite_of.under N true e dt.circuit dn.circuit (d.first w))) (dn.first (ite_of.under N false e dn.circuit dt.circuit (d.first w)))) := by
-      intro s len; rw [at_branch_long u]
+      intro s len; rw [at_branch_long u.low]
       refine ⟨fun x => ?_, fun x => ?_⟩
       · rw [hb s x]; exact (att s len).1 x
       · split
@@ -1184,7 +1147,7 @@ theorem Pads.run {N k : ℕ} {l l' : List (ℕ × Bool)} {z : Bool} (p : Pads N 
       rw [op_one, one_mul]; simp only [Bool.false_eq_true, if_false]; module
     rwa [e] at this
 
-theorem Facts.side {V : Set ℕ} {N Nt : ℕ} {l lt l₂ : List (ℕ × Bool)} (b : Bool) {e : Cond} (u : e.uses V N) (hb : ∀ s, holds l s → (e.early N).at s = b)
+theorem Facts.side {V : Set Cond} {N Nt : ℕ} {l lt l₂ : List (ℕ × Bool)} (b : Bool) {e : Cond} (u : e.uses V N) (hb : ∀ s, holds l s → (e.early N).at s = b)
     {t o : Circuit n} (none : ∀ w, Nil (N + o.size) w → ∃ d : Derivation n, d.circuit = o ∧ d.ok N w = true ∧ Nil N (d.first w))
     {E : Oper n →ₗ[ℂ] Oper n} (f : Facts t N l Nt lt E (Reach t N l)) {z : Bool} (p : Pads Nt (o.size - t.size) lt l₂ z) :
     ∃ E', Facts (LogicalQ.ite_of b e t o) N l (N + max t.size o.size) l₂ E' (Front (LogicalQ.ite_of b e t o) N l) := by
@@ -1229,20 +1192,22 @@ theorem Facts.side {V : Set ℕ} {N Nt : ℕ} {l lt l₂ : List (ℕ × Bool)} (
 
 /-! ## Programs without recursion -/
 
-/-- A circuit as it is written for a program, one command after the other.  After `N` results, those in `V` have a name, and `V'` is this set at
-the end.  The result of `q ← |0⟩` has no name.  A condition uses only results that have a name. -/
-inductive Plain : Set ℕ → ℕ → Circuit n → Set ℕ → Prop
+/-- A circuit as it is written for a program, one command after the other.  After `N` results, the value of each condition in `V` is known, and
+`V'` is this set at the end.  The result of `q ← |0⟩` is in no such condition.  A decision needs a condition whose value is known. -/
+inductive Plain : Set Cond → ℕ → Circuit n → Set Cond → Prop
   | done {V N} : Plain V N .skip V
+  /-- Conditions that are made of the others -/
+  | bits {V W V' N c} : (∀ l, Knows l V → Knows l W) → Plain W N c V' → Plain V N c V'
   | quiet {V V' N c d} : Quiet V N c → Plain V N d V' → Plain V N (.seq c d) V'
-  | meas {V V' N p d} : p.good = true → Plain (insert N V) (N + 1) d V' → Plain V N (.seq (.meas p) d) V'
+  | meas {V V' N p d} : p.good = true → Plain (insert (.sum (2 ^ N)) V) (N + 1) d V' → Plain V N (.seq (.meas p) d) V'
   | prepare {V V' N d} (q : ℕ) (h : q < n) : Plain V (N + 1) d V' → Plain V N (.seq (.prepare q h) d) V'
-  /-- After two branches, a result has a name if it has one in both, or if it was not measured in one of them. -/
+  /-- After two branches, a condition is known if it has the value of a known one in each of them. -/
   | ite {V V' V₁ V₂ V₃ N e c c' d} : e.uses V N → Plain V N c V₁ → Plain V N c' V₂ →
-      (∀ i ∈ V₃, i < N + max c.size c'.size ∧ (i ∈ V₁ ∨ N + c.size ≤ i) ∧ (i ∈ V₂ ∨ N + c'.size ≤ i)) →
+      (∀ f ∈ V₃, (∃ g ∈ V₁, ∀ s, (e.early N).at s = true → f.at s = g.at s) ∧ ∃ g ∈ V₂, ∀ s, (e.early N).at s = false → f.at s = g.at s) →
       Plain V₃ (N + max c.size c'.size) d V' → Plain V N (.seq (.ite e c c') d) V'
 
 /-- If nothing is asked afterwards, nothing has to hold before. -/
-theorem Plain.nothing {V V' : Set ℕ} {N : ℕ} {c : Circuit n} (p : Plain V N c V') : ∀ w, Nil (N + c.size) w →
+theorem Plain.nothing {V V' : Set Cond} {N : ℕ} {c : Circuit n} (p : Plain V N c V') : ∀ w, Nil (N + c.size) w →
     ∃ d : Derivation n, d.circuit = c ∧ d.ok N w = true ∧ Nil N (d.first w) := by
   have line : ∀ {N : ℕ} {c : Circuit n} {after : Assertion n} (d : Derivation n) (w), d.first w = after → d.ok (N + c.size) w = true →
       (∀ a, step N a c after = a.both (fun a b => a = b) (c.pull N after)) → Nil N (c.pull N after) →
@@ -1253,6 +1218,7 @@ theorem Plain.nothing {V V' : Set ℕ} {N : ℕ} {c : Circuit n} (p : Plain V N 
     exact ⟨by rw [st]; exact fit_nil (W := .one) (W' := .one) (by simp) h, ok⟩
   induction p with
   | done => exact fun w h => ⟨.done, rfl, rfl, h⟩
+  | bits _ _ ih => exact ih
   | @quiet V V' N c d q _ ih =>
     intro w h
     obtain ⟨d', rfl, ok, k⟩ := ih w (by rwa [Circuit.size, q.size, Nat.zero_add] at h)
@@ -1277,15 +1243,16 @@ theorem Plain.nothing {V V' : Set ℕ} {N : ℕ} {c : Circuit n} (p : Plain V N 
     refine ⟨.cases .any e y z d', rfl, ?_, fun _ _ => rfl⟩
     simp only [Derivation.ok, Bool.and_eq_true]
     refine ⟨⟨⟨fit_nil (N := N) (W := .one) (W' := .one) (by simp) fun s len => ?_, oky⟩, okz⟩, ok⟩
-    rw [at_branch_long u]; split
+    rw [at_branch_long u.low]; split
     exacts [ky s len, kz s len]
 
 /-- **Every course of events is one of finitely many cases**, and in each of them all of `Facts` is right. -/
-theorem Plain.split {V V' : Set ℕ} {N : ℕ} {c : Circuit n} (p : Plain V N c V') {T : List (ℕ × Bool) → Prop}
+theorem Plain.split {V V' : Set Cond} {N : ℕ} {c : Circuit n} (p : Plain V N c V') {T : List (ℕ × Bool) → Prop}
     (cases : ∀ m l, T ((m, true) :: l) → T ((m, false) :: l) → T l) : ∀ {l}, Knows l V → (0, false) ∈ l → Low l N →
     (∀ N' l' E, Facts c N l N' l' E (Reach c N l) → Knows l' V' → T l') → T l := by
   induction p with
   | done => exact fun k _ low h => h _ _ _ (.skip low) k
+  | bits more _ ih => exact fun k => ih (more _ k)
   | quiet q _ ih =>
     intro l k z low h
     obtain ⟨E, f⟩ := q.facts k z low
@@ -1295,9 +1262,9 @@ theorem Plain.split {V V' : Set ℕ} {N : ℕ} {c : Circuit n} (p : Plain V N c 
     have one : ∀ b, T ((2 ^ N, b) :: l) := fun b => by
       obtain ⟨E, f⟩ := meas_facts g low b
       refine ih (l := (2 ^ N, b) :: l) ?_ (List.mem_cons_of_mem _ z) (low.cons b) fun _ _ _ g => h _ _ _ (f.seq g)
-      rintro i (rfl | i)
-      · exact ⟨b, List.mem_cons_self⟩
-      · obtain ⟨v, i⟩ := k _ i; exact ⟨v, List.mem_cons_of_mem _ i⟩
+      rintro f (rfl | i)
+      · exact ⟨b, fun s x => x _ List.mem_cons_self⟩
+      · exact k.more (fun _ i => List.mem_cons_of_mem _ i) f i
     exact cases _ _ (one true) (one false)
   | prepare q hq _ ih =>
     intro l k z low h
@@ -1313,17 +1280,17 @@ theorem Plain.split {V V' : Set ℕ} {N : ℕ} {c : Circuit n} (p : Plain V N c 
       have hN := f.size; subst hN
       rw [Nat.max_comm] at f'
       refine ih (l := l₂) (fun i j => ?_) (p.sub _ (f.sub _ z)) f'.low fun _ _ _ g => h _ _ _ (f'.seq g)
-      obtain ⟨a, -, a' | a'⟩ := names i j
-      · obtain ⟨v, x⟩ := kt i a'; exact ⟨v, p.sub _ x⟩
-      · exact p.known i a' (by omega)
+      obtain ⟨-, g, a, q⟩ := names i j
+      obtain ⟨v, x⟩ := kt g a
+      exact ⟨v, fun s y => (q s (hb s fun g i => y g (p.sub _ (f.sub _ i)))).trans (x s fun g i => y g (p.sub _ i))⟩
     · refine hc k z low fun Nt lt E f kt => ?_
       refine Pads.split cases (c'.size - c.size) (N := Nt) fun l₂ z' p => ?_
       obtain ⟨E', f'⟩ := f.side true u hb pd.nothing p
       have hN := f.size; subst hN
       refine ih (l := l₂) (fun i j => ?_) (p.sub _ (f.sub _ z)) f'.low fun _ _ _ g => h _ _ _ (f'.seq g)
-      obtain ⟨a, a' | a', -⟩ := names i j
-      · obtain ⟨v, x⟩ := kt i a'; exact ⟨v, p.sub _ x⟩
-      · exact p.known i a' (by omega)
+      obtain ⟨⟨g, a, q⟩, -⟩ := names i j
+      obtain ⟨v, x⟩ := kt g a
+      exact ⟨v, fun s y => (q s (hb s fun g i => y g (p.sub _ (f.sub _ i)))).trans (x s fun g i => y g (p.sub _ i))⟩
 
 /-! ## The checks of the input -/
 
@@ -1419,74 +1386,80 @@ end Checks
 
 /-- **A proof with cases.**  `lines`, `cases` and `never` are the rules `H_lines`, `H_cases` and `H_never` of `Block.lean`; everything that they
 ask can be computed. -/
-inductive Derived (S : List (Word n)) (c : Circuit n) : List (ℕ × Bool) → Word n → Assertion n → Prop
+inductive Derived (S : List (Word n)) (c : Circuit n) (k : ℕ) : List (ℕ × Bool) → Word n → Assertion n → Prop
   | lines {l A B} (A' : Word n) (d : Derivation n) (m : ℕ) : d.circuit = c → A' = A.mul (.span S m) →
-      (Assertion.both (fun a b => a = b) (.is A' 0) (d.first (B.within l)) && B.definite && d.ok 0 (B.within l)) = true → Derived S c l A B
-  | cases {l A B} (m : ℕ) : Derived S c ((m, true) :: l) A B → Derived S c ((m, false) :: l) A B → Derived S c l A B
-  | never {l A B} (l' : List (ℕ × Bool)) (m : ℕ) (v : Bool) : Derived S c l' (Word.one.sg v) (.is .one m) →
-      (((m, !v) :: l').all fun f => l.contains f) = true → (S.all fun s => s.comm A) = true → B.definite = true → Derived S c l A B
+      (Assertion.both (fun a b => a = b) (.is A' 0) (d.first (B.within l)) && B.definite && d.ok k (B.within l)) = true → Derived S c k l A B
+  | cases {l A B} (m : ℕ) : Derived S c k ((m, true) :: l) A B → Derived S c k ((m, false) :: l) A B → Derived S c k l A B
+  | never {l A B} (l' : List (ℕ × Bool)) (m : ℕ) (v : Bool) : Derived S c k l' (Word.one.sg v) (.is .one m) →
+      (((m, !v) :: l').all fun f => l.contains f) = true → (S.all fun s => s.comm A) = true → B.definite = true → Derived S c k l A B
 
-theorem Derived.right {S : List (Word n)} {c : Circuit n} {l A B} (t : Derived S c l A B) : OnIf S c l A B := by
+theorem Derived.right {S : List (Word n)} {c : Circuit n} {k : ℕ} {l A B} (t : Derived S c k l A B) : OnIf S c l A B k := by
   induction t with
   | lines A' d m same e h => subst same; exact H_lines d m e h
   | cases m _ _ yes no => exact H_cases m yes no
   | never l' m v _ sub a d h => exact H_never h sub a d
 
-/-- All sums of an assertion are about results that have a name. -/
-def Assertion.uses (V : Set ℕ) : Assertion n → Prop
-  | is _ m => ∀ i, m.testBit i = true → i ∈ V
-  | cases m a b => (∀ i, m.testBit i = true → i ∈ V) ∧ a.uses V ∧ b.uses V
-  | _ => True
-theorem Assertion.det {B : Assertion n} {V : Set ℕ} {l : List (ℕ × Bool)} (d : B.definite = true) (u : B.uses V) (k : Knows l V) :
-    ∃ W : Word n, ∀ s, holds l s → B.at s = .is W.pauli := by
-  induction B with
-  | any | fail => cases d
-  | is p m =>
-    obtain ⟨b, h⟩ := Knows.sum m fun i a => k i (u i a)
-    exact ⟨p.sg b, fun s x => by rw [Assertion.at, h s x, Word.pauli_sg]⟩
-  | cases m a b ha hb =>
-    simp only [definite, Bool.and_eq_true] at d
-    obtain ⟨v, h⟩ := Knows.sum m fun i a => k i (u.1 i a)
-    cases v
-    · obtain ⟨W, h'⟩ := hb d.2 u.2.2; exact ⟨W, fun s x => by rw [Assertion.at, h s x]; exact h' s x⟩
-    · obtain ⟨W, h'⟩ := ha d.1 u.2.1; exact ⟨W, fun s x => by rw [Assertion.at, h s x]; exact h' s x⟩
+/-- After the circuit, this assertion is one operator with a sign, as soon as the value of each condition in `V` is known. -/
+def Assertion.uses (V : Set Cond) (N : ℕ) (B : Assertion n) : Prop :=
+  ∀ l, Knows l V → ∃ W : Word n, ∀ s : Record, N ≤ s.length → holds l s → B.at s = .is W.pauli
 
 /-- A derivation whose first line says `W` proves `A`, if `W` is `A` times some checks. -/
-theorem Derived.of_reach {S : List (Word n)} {c : Circuit n} {l A B} {X : Option (Word n)} (d : B.definite = true)
-    (r : Reach c 0 [(0, false)] (B.within l) X) (h : ∀ W, X = some W → ∃ m, W = A.mul (.span S m)) : Derived S c l A B := by
+theorem Derived.of_reach {S : List (Word n)} {c : Circuit n} {k : ℕ} {l₀ l A B} {X : Option (Word n)} (d : B.definite = true)
+    (r : Reach c k l₀ (B.within l) X) (h : ∀ W, X = some W → ∃ m, W = A.mul (.span S m)) : Derived S c k l A B := by
   obtain ⟨d', same, ok, a⟩ := r
-  have now : ∀ s : Record, (d'.first (B.within l)).at s = want X := fun s => (a s (Nat.zero_le _)).1 (by simp [holds, value_zero])
   cases X with
   | none =>
     refine .lines _ d' 0 same rfl ?_
-    rw [fit_nil (N := 0) (W := .one) (W' := .one) (by simp) fun s _ => now s, d, ok]; rfl
+    rw [fit_nil (N := k) (W := .one) (W' := .one) (by simp) (at_any.1 a), d, ok]; rfl
   | some W =>
     obtain ⟨m, e⟩ := h W rfl
     refine .lines W d' m same e ?_
-    rw [both_all (N := 0) (W := W) (W' := W) (by simp) fun s _ => .inr ⟨by simp [Assertion.at, value_zero, Pauli.sg], now s⟩, d, ok]; rfl
+    rw [both_all (N := k) (W := W) (W' := W) (by simp) fun s len => ?_, d, ok]; rfl
+    by_cases x : holds l₀ s
+    exacts [.inr ⟨by simp [Assertion.at, value_zero, Pauli.sg], (a s len).1 x⟩, .inl ((a s len).2 x)]
+
+/-- The first `k` results, each one as a condition: these are the bits that go in -/
+def first (k : ℕ) : Set Cond := {e | ∃ i < k, e = .sum (2 ^ i)}
+/-- One case for each value of the bits that go in -/
+theorem each_input {T : List (ℕ × Bool) → Prop} (cases : ∀ m l, T ((m, true) :: l) → T ((m, false) :: l) → T l) {k : ℕ}
+    (h : ∀ l (s : Record), s.length = k → holds l s → Low l k → (0, false) ∈ l → Knows l (first k) → T l) :
+    ∀ i l (s : Record), s.length + i = k → holds l s → Low l s.length → (0, false) ∈ l → Knows l (first s.length) → T l
+  | 0, l, s, e, x, low, z, k => by obtain rfl : s.length = _ := e; exact h l s rfl x low z k
+  | i + 1, l, s, e, x, low, z, k => by
+    have one : ∀ b, T ((2 ^ s.length, b) :: l) := fun b => by
+      refine each_input cases h i _ (b :: s) (by rw [List.length_cons]; omega) (holds_cons.2 ⟨value_top s b, (low.holds [b]).2 x⟩) (low.cons b)
+        (List.mem_cons_of_mem _ z) ?_
+      rintro _ ⟨j, hj, rfl⟩
+      rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
+      · exact k.more (fun _ i => List.mem_cons_of_mem _ i) _ ⟨j, hj, rfl⟩
+      · exact ⟨b, fun s x => x _ List.mem_cons_self⟩
+    exact cases _ _ (one true) (one false)
 
 /-- **Every true flow of a program without recursion has a proof with these rules.**  `S` are the checks of the input: they are observables, they
-commute with each other and with `A`, and there is a state on which all of them have the value 1.  `B` names only results that have a name. -/
-theorem complete {S : List (Word n)} {c : Circuit n} {V : Set ℕ} (p : Plain ∅ 0 c V) {A : Word n} {B : Assertion n} (gS : ∀ s ∈ S, s.good = true)
-    (cS : ∀ s ∈ S, ∀ t ∈ S, s.comm t = true) (state : ∃ ψ : State n, ψ ≠ 0 ∧ ∀ s ∈ S, s.pauli.op ψ = ψ) (gA : A.good = true)
-    (cA : ∀ s ∈ S, s.comm A = true) (dB : B.definite = true) (uB : B.uses V) (h : On S c A B) : Derived S c [] A B := by
-  replace h := h [] rfl
+commute with each other and with `A`, and there is a state on which all of them have the value 1.  The first `k` results are bits that go in. -/
+theorem complete {S : List (Word n)} {c : Circuit n} {k : ℕ} {V : Set Cond} (p : Plain (first k) k c V) {A : Word n} {B : Assertion n}
+    (gS : ∀ s ∈ S, s.good = true) (cS : ∀ s ∈ S, ∀ t ∈ S, s.comm t = true) (state : ∃ ψ : State n, ψ ≠ 0 ∧ ∀ s ∈ S, s.pauli.op ψ = ψ)
+    (gA : A.good = true) (cA : ∀ s ∈ S, s.comm A = true) (dB : B.definite = true) (uB : B.uses V (k + c.size)) (h : On S c A B k) :
+    Derived S c k [] A B := by
   refine .cases 0 ?_ ?_
   · -- the sum 0 of no results is never 1
     obtain ⟨d, same, ok, nil⟩ := p.nothing (B.within [(0, true)]) fun s _ => within_else (by simp [holds, value_zero])
     refine .lines _ d 0 same rfl ?_
-    rw [fit_nil (N := 0) (W := .one) (W' := .one) (by simp) nil, dB, ok]; rfl
-  refine p.split (T := fun l => Derived S c l A B) (fun m l => .cases m) (l := [(0, false)]) (by rintro i ⟨⟩) List.mem_cons_self
-    (by rintro f (_ | ⟨_, ⟨⟩⟩); norm_num) fun N l E f k => ?_
-  obtain ⟨W, hW⟩ := B.det dB uB k
+    rw [fit_nil (N := k) (W := .one) (W' := .one) (by simp) nil, dB, ok]; rfl
+  refine each_input (T := fun l => Derived S c k l A B) (fun m l => .cases m) (fun l₀ r₀ len₀ x₀ low₀ z₀ known => ?_) k [(0, false)] []
+    (Nat.zero_add k) (by simp [holds, value_zero]) (by rintro f (_ | ⟨_, ⟨⟩⟩); norm_num) List.mem_cons_self (by rintro _ ⟨j, hj, rfl⟩; cases hj)
+  replace h := h r₀ len₀
+  refine p.split (T := fun l => Derived S c k l A B) (fun m l => .cases m) known z₀ low₀ fun N l E f kn => ?_
+  have hN := f.size; subst hN
+  obtain ⟨W, hW⟩ := uB l kn
   obtain ⟨Ls, run, e⟩ := f.run
   -- in each course of events, `W` after it is `A` before it
   have flow : ∀ L ∈ Ls, W.pauli.op * (L * proj S) = L * (A.pauli.op * proj S) := by
     intro L i
-    obtain ⟨t, x, r⟩ := run L i [] rfl (by simp [holds, value_zero])
+    obtain ⟨t, x, r⟩ := run L i r₀ len₀ x₀
     refine LinearMap.ext fun φ => ?_
     obtain ⟨b, a, q⟩ := h (proj S φ) (fun s j => by rw [← Module.End.mul_apply, proj_fix gS cS s j]) t L r
-    rw [hW t x] at a; cases a; exact q
+    rw [hW t (by rw [size_right _ r, len₀]) x] at a; cases a; exact q
   have sum : ∀ (K : Oper n) (Ms : List (Oper n)), ∃ r : ℝ, 0 ≤ r ∧ (Ms.map fun L => dot (L * K) (L * K)).sum = r ∧ (r = 0 → ∀ L ∈ Ms, L * K = 0) := by
     intro K Ms; induction Ms with
     | nil => exact ⟨0, le_rfl, by simp, by simp⟩
@@ -1501,7 +1474,7 @@ theorem complete {S : List (Word n)} {c : Circuit n} {V : Set ℕ} (p : Plain �
   have value : Φ A.pauli.op (E W.pauli.op) = r := by
     rw [hΦ, e, ← hr]; congr 1; exact List.map_congr_left fun L i => by rw [flow L i]
   rcases r0.lt_or_eq with pos | z
-  · obtain ⟨W', q, pos'⟩ := f.back (at_within fun s _ x => hW s x) (Φ A.pauli.op) (show 0 < _ by rw [value]; exact pos)
+  · obtain ⟨W', q, pos'⟩ := f.back (at_within hW) (Φ A.pauli.op) (show 0 < _ by rw [value]; exact pos)
     refine .of_reach dB q fun _ x => ?_; cases x
     exact same_up_to gS cS gA cA (by simpa [Pos, hΦ] using pos')
   · -- it is not
@@ -1523,165 +1496,271 @@ theorem complete {S : List (Word n)} {c : Circuit n} {V : Set ℕ} (p : Plain �
     obtain ⟨m, v, i, q⟩ := f.never _ one no
     have a : S.all (fun s => s.comm A) = true := List.all_eq_true.2 cA
     refine .never l m (!v) ?_ (by simpa using i) a dB
-    have at' : At N l (want (some (Word.one.sg v : Word n))) ((Assertion.is .one m).within l) := at_within fun s _ x => by
+    have at' : At (k + c.size) l (want (some (Word.one.sg v : Word n))) ((Assertion.is .one m).within l) := at_within fun s _ x => by
       have now : LogicalQ.value m s = v := x _ i
       simp only [Assertion.at, now, want, Word.pauli_sg]
     rcases q _ at' with q | ⟨W', q, pos'⟩
-    · exact .of_reach rfl q fun _ x => by cases x
+    · exact .of_reach (X := Option.none) rfl q fun _ x => by cases x
     · refine .of_reach rfl q fun _ x => ?_; cases x
       refine same_up_to gS cS (good_one _) (fun s _ => comm_one s _) ?_
       simp only [Pos, LinearMap.smul_apply, hΦ, one_mul] at pos'
       rw [Word.pauli_sg, Pauli.op_sg, Word.pauli_one, op_one, smul_mul_assoc, one_mul, dot_smul_left]
       cases v <;> simpa using pos'
 
-/-- The same for a program: if it meets its specification, then every flow that `Program.meets` asks for has a proof. -/
-theorem Program.complete {p : Program n} {spec : List (Term × Term)} {V : Set ℕ} (plain : Plain ∅ 0 p.circuit V)
-    (none : signed p.inputs = []) (zero : p.known = 0) (gS : ∀ s ∈ unsigned p.inputs, s.good = true) (cS : ∀ s ∈ unsigned p.inputs, ∀ t ∈ unsigned p.inputs, s.comm t = true)
-    (state : ∃ ψ : State n, ψ ≠ 0 ∧ ∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ)
-    (before : ∀ f ∈ spec, (p.before f).good = true ∧ ∀ s ∈ unsigned p.inputs, s.comm (p.before f) = true)
-    (after : ∀ f ∈ (signed p.outputs).map (Term.one, ·) ++ spec, (p.after f).definite = true ∧ (p.after f).uses V) (h : p.Meets spec) :
-    (∀ s ∈ unsigned p.outputs, Derived (unsigned p.inputs) p.circuit [] .one (.is s 0)) ∧
-    (∀ s ∈ signed p.outputs, Derived (unsigned p.inputs) p.circuit [] .one (p.after (.one, s))) ∧
-    ∀ f ∈ spec, Derived (unsigned p.inputs) p.circuit [] (p.before f) (p.after f) := by
-  have h : ∀ ψ : State n, (∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ) → _ :=
-    fun ψ a => h [] zero.symm ψ ((checks_iff _ _ _).2 ⟨a, by simp [none]⟩)
-  have there : ∀ f t K, Run p.circuit.prog [] t K → (p.after f).at t = .is ((f.2.word p.outputs).pauli.sg ((f.2.cond p.outputs).at t)) :=
-    fun f t K r => by
-      rw [Program.after_at _ (by rw [Program.size, zero]; simpa using Circuit.size_right _ r), Program.sign, if_pos zero]
-  refine ⟨fun s i => ?_, fun s i => ?_, fun f i => ?_⟩
-  · refine LogicalQ.complete plain gS cS state (good_one false) (fun s _ => comm_one s false) rfl (by intro i a; simp at a) (.zero fun ψ a t K r => ?_)
+/-! ## Programs
+
+What is left is what `Program.meets_whole` does, in the other direction. -/
+
+/-- A circuit that measures some operators first: this is the circuit alone, for a state on which these operators have the values that were found. -/
+theorem measured_run {c : Circuit n} {t : Record} {K' : Oper n} : ∀ (l : List (Word n)) {s : Record}, (∀ w ∈ l, w.good = true) →
+    (∀ w ∈ l, ∀ v ∈ l, w.comm v = true) → Run (measured l c).prog s t K' → ∃ (r : Record) (K P : Oper n), r.drop l.length = s ∧
+      r.length = l.length + s.length ∧ Run c.prog r t K ∧ K' = K * P ∧ (∀ q : Word n, (∀ w ∈ l, w.comm q = true) → q.pauli.op * P = P * q.pauli.op) ∧
+      ∀ i (h : i < l.length), (if value (2 ^ (s.length + i)) r then -1 else 1 : ℂ) • (l[i].pauli.op * P) = P
+  | [], s, _, _, run => ⟨s, K', 1, rfl, (Nat.zero_add _).symm, run, (mul_one _).symm, fun _ _ => by rw [mul_one, one_mul], fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | w :: l, s, g, c', run => by
+    cases run with
+    | @seq _ _ _ _ _ _ K₂ first rest =>
+    cases first with
+    | meas b =>
+    obtain ⟨r, K, P, e, len, run, rfl, keep, one⟩ := measured_run l (fun w i => g w (List.mem_cons_of_mem _ i))
+      (fun w i v j => c' w (List.mem_cons_of_mem _ i) v (List.mem_cons_of_mem _ j)) rest
+    have gw : w.pauli.good = true := (Word.pauli_good w).trans (g w List.mem_cons_self)
+    have low : l.length < r.length := by rw [len, List.length_cons]; omega
+    have bit : value (2 ^ s.length) r = b := by
+      have := value_back r l.length low
+      rw [show r.length - 1 - l.length = s.length by rw [len, List.length_cons]; omega, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem low, Option.getD_some] at this
+      rw [this]
+      have := congrArg List.head? e
+      rwa [List.head?_drop, List.getElem?_eq_getElem low, List.head?_cons, Option.some_inj] at this
+    refine ⟨r, K, P * half w.pauli b, ?_, by rw [len, List.length_cons, List.length_cons]; omega, run, by rw [mul_assoc]; rfl, fun q h => ?_, fun i h => ?_⟩
+    · rw [List.length_cons, ← List.drop_drop, e]; rfl
+    · rw [← mul_assoc, keep q fun w i => h w (List.mem_cons_of_mem _ i), mul_assoc, half_comm b ((Word.pauli_comm w q).trans (h w List.mem_cons_self)), mul_assoc]
+    · cases i with
+      | zero =>
+        rw [Nat.add_zero, bit, List.getElem_cons_zero, ← mul_assoc, keep w fun v i => c' v (List.mem_cons_of_mem _ i) w List.mem_cons_self, mul_assoc,
+          ← mul_smul_comm, op_half gw]
+      | succ i =>
+        have := one i (by simpa using h)
+        rw [List.getElem_cons_succ, ← mul_assoc, ← smul_mul_assoc, show s.length + (i + 1) = (b :: s).length + i by rw [List.length_cons]; omega, this]
+where
+  op_half {p : Pauli n} {v : Bool} (g : p.good = true) : (if v then -1 else 1 : ℂ) • (p.op * half p v) = half p v := by
+    have g := op_good g
+    cases v <;> simp only [half, mul_smul_comm, mul_add, mul_one, g, if_true, Bool.false_eq_true, if_false, one_smul] <;> module
+
+/-- What the checks of the blocks that go in have to be.  `Source.lean` proves all of this for blocks of codes. -/
+structure Program.Begins (p : Program n) : Prop where
+  good : ∀ s ∈ unsigned p.inputs ++ (signs p.inputs).map (·.1), s.good = true
+  comm : ∀ s ∈ unsigned p.inputs ++ (signs p.inputs).map (·.1), ∀ t ∈ unsigned p.inputs ++ (signs p.inputs).map (·.1), s.comm t = true
+  state : ∃ ψ : State n, ψ ≠ 0 ∧ ∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ
+
+/-- The sign of a line: the sign of its right side, and that of its left side if it depends on bits that go in -/
+theorem Program.sign_right {p : Program n} {spec : List (Term × Term)} (fits : p.fits spec = true) {r u : Record} (len : r.length = p.known)
+    (f : Term × Term) : (p.sign f).at (u ++ r) = ((f.2.cond p.outputs).at (u ++ r) ^^ ((f.1.cond p.inputs).at r ^^ p.turn f)) := by
+  unfold sign; split
+  · rename_i z
+    obtain rfl : r = [] := List.eq_nil_of_length_eq_zero (len.trans z)
+    rw [turn, Bool.xor_self, Bool.xor_false]
+  · simp only [Program.fits, Bool.and_eq_true] at fits
+    have low : ∀ q ∈ p.inputs, ∀ e ∈ q.bits, ∃ m < 2 ^ r.length, e = .sum m := fun q i e j => by
+      have := List.all_eq_true.1 (List.all_eq_true.1 fits.1.2 q i) e j
+      obtain ⟨m, a, b⟩ := (Option.any_eq_true ..).1 this
+      exact ⟨m, by rw [len]; exact of_decide_eq_true b, Cond.mask_right a⟩
+    rw [Cond.at]
+    cases p.turn f <;> simp [Cond.at, Term.cond_low low u]
+
+/-- The checks with a sign have their values, if the operators in `signs` have them. -/
+theorem signs_left {ports : List (Port n)} {t : Record} {φ : State n} (all : ∀ x ∈ signs ports, ∃ e, x.2 = some e ∧ (if e.at t then -1 else 1 : ℂ) • x.1.pauli.op φ = φ) :
+    ∀ s ∈ signed ports, s.op ports t φ = φ := by
+  intro s m
+  obtain ⟨⟨b, p⟩, k, m⟩ := List.mem_flatMap.1 m
+  have q := List.mem_zipIdx_iff_getElem?.1 k
+  have at_ : port ports p = b := by rw [port, List.getD_eq_getElem?_getD, q, Option.getD_some]
+  dsimp only at m
+  split at m
+  · rename_i c s' ec es
+    obtain ⟨i, l, rfl⟩ := List.mem_map.1 m
+    have l := List.mem_range.1 l
+    obtain ⟨e, x, y⟩ := all (c.S[i].placed b.qubits, (port ports s').bits[i]?) (List.mem_flatMap.2 ⟨b, List.mem_of_getElem? q, by
+      simp only [ec, es]; exact List.mem_map.2 ⟨(c.S[i], i), List.mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem l), rfl⟩⟩)
+    dsimp only at x y
+    simp only [Term.op, Bit.at, Place.bits, x, at_, Port.word, ec, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem l, Option.getD_some,
+      Option.toList_some, List.any_cons, List.any_nil, Bool.or_false]
+    cases a : e.at t <;> simp only [a, if_true, Bool.false_eq_true, if_false, Module.End.mul_apply] at y ⊢
+    · simpa using y
+    · simpa using y
+  · cases m
+
+/-- If a program meets its specification, then every flow that `Program.meets_whole` asks for is true. -/
+theorem Program.flows_right {p : Program n} {spec : List (Term × Term)} (b : p.Begins) (fits : p.fits spec = true) (h : p.Meets spec) :
+    (∀ s ∈ unsigned p.outputs, On (unsigned p.inputs) p.whole .one (.is s 0) p.free) ∧
+    (∀ s ∈ signed p.outputs, On (unsigned p.inputs) p.whole .one (p.after (.one, s)) p.free) ∧
+    ∀ f ∈ spec, On (unsigned p.inputs) p.whole (p.before f) (p.after f) p.free := by
+  have parts := fits
+  simp only [Program.fits, Bool.and_eq_true, decide_eq_true_eq] at parts
+  obtain ⟨⟨⟨number, order⟩, -⟩, com⟩ := parts
+  have number := Nat.le_of_ble_eq_true number
+  have right := fun s m => List.mem_append_right (unsigned p.inputs) (List.mem_map_of_mem (f := (·.1)) (a := s) (l := LogicalQ.signs p.inputs) m)
+  -- all of them at once: a state with the right checks, and what the program does to it
+  have all : ∀ r₀ : Record, r₀.length = p.free → ∀ ψ : State n, (∀ s ∈ unsigned p.inputs, s.pauli.op ψ = ψ) → ∀ t K', Run p.whole.prog r₀ t K' →
+      t.length = p.size ∧ ∃ (r u : Record) (K : Oper n) (P : Oper n), r.length = p.known ∧ t = u ++ r ∧ (∀ φ, K' φ = K (P φ)) ∧
+      (∀ q : Word n, (∀ s ∈ LogicalQ.signs p.inputs, s.1.comm q = true) → q.pauli.op * P = P * q.pauli.op) ∧
+      (∀ s ∈ checks p.outputs, s.op p.outputs t (K (P ψ)) = K (P ψ)) ∧ ∀ f ∈ spec, f.2.op p.outputs t (K (P ψ)) = K (f.1.op p.inputs r (P ψ)) := by
+    intro r₀ len₀ ψ one t K' whole
+    refine ⟨Program.size_right fits len₀ whole, ?_⟩
+    have whole : Run (measured ((LogicalQ.signs p.inputs).map fun s => s.1) p.circuit).prog r₀ t K' := whole
+    obtain ⟨r, K, P, e, len, run, rfl, keep, value⟩ := measured_run ((LogicalQ.signs p.inputs).map fun s => s.1)
+      (fun w i => b.good w (List.mem_append_right _ i)) (fun w i v j => b.comm w (List.mem_append_right _ i) v (List.mem_append_right _ j)) whole
+    have len : r.length = p.known := by rw [len, List.length_map, len₀, Program.free]; omega
+    obtain ⟨u, rfl⟩ := run_more run
+    have keep : ∀ q : Word n, (∀ s ∈ LogicalQ.signs p.inputs, s.1.comm q = true) → q.pauli.op * P = P * q.pauli.op := fun q x =>
+      keep q fun w i => by obtain ⟨s, j, rfl⟩ := List.mem_map.1 i; exact x s j
+    have begins : ∀ s ∈ checks p.inputs, s.op p.inputs r (P ψ) = P ψ := by
+      refine (checks_iff _ _ _).2 ⟨fun s i => ?_, signs_left fun x i => ?_⟩
+      · rw [← Module.End.mul_apply, keep s fun w j => b.comm _ (right w j) _ (List.mem_append_left _ i), Module.End.mul_apply, one s i]
+      · obtain ⟨j, l, rfl⟩ := List.mem_iff_getElem.1 i
+        have m : (LogicalQ.signs p.inputs)[j].2.bind Cond.mask = some (2 ^ (p.free + j)) := by
+          have := congrArg (·[j]?) order
+          simpa [List.getElem?_eq_getElem l, List.getElem?_range l] using this
+        obtain ⟨c, a, m⟩ := Option.bind_eq_some_iff.1 m
+        have := value j (by rwa [List.length_map])
+        rw [List.getElem_map, len₀] at this
+        refine ⟨c, a, ?_⟩
+        rw [Cond.mask_right m, Cond.at, ← Module.End.mul_apply, ← LinearMap.smul_apply, this]
+    have now := h r len (P ψ) begins _ K run
+    exact ⟨r, u, K, P, len, rfl, fun _ => rfl, keep, now.1, now.2⟩
+  have none : ∀ (s : Term) t, (p.sign (.one, s)).at t = (s.cond p.outputs).at t := fun s t => by
+    unfold sign turn; split
+    · rfl
+    · simp [Term.cond, Cond.at, value_zero]
+  refine ⟨fun s i r₀ len₀ ψ one t K' run => ?_, fun s i r₀ len₀ ψ one t K' run => ?_, fun f i r₀ len₀ ψ one t K' run => ?_⟩
+  · obtain ⟨-, r, u, K, P, -, -, e, -, out, -⟩ := all r₀ len₀ ψ one t K' run
     refine ⟨s.pauli, by simp [Assertion.at, value_zero, Pauli.sg], ?_⟩
-    rw [Word.pauli_one, op_one]; exact ((checks_iff _ _ _).1 (h ψ a t K r).1).1 s i
-  · have now := after (.one, s) (List.mem_append_left _ (List.mem_map.2 ⟨s, i, rfl⟩))
-    refine LogicalQ.complete plain gS cS state (good_one false) (fun s _ => comm_one s false) now.1 now.2 (.zero fun ψ a t K r => ?_)
-    refine ⟨_, there _ t K r, ?_⟩
-    rw [Word.pauli_one, op_one, ← Term.word_right]; exact ((checks_iff _ _ _).1 (h ψ a t K r).1).2 s i
-  · have now := after f (List.mem_append_right _ i)
-    refine LogicalQ.complete plain gS cS state (before f i).1 (before f i).2 now.1 now.2 (.zero fun ψ a t K r => ?_)
-    have := (h ψ a t K r).2 f i
-    rw [Term.word_right, Term.word_right, ← Word.pauli_sg _ (f.1.word _)] at this
-    exact ⟨_, there _ t K r, this⟩
+    rw [Word.pauli_one, op_one, Module.End.one_apply, e]; exact ((checks_iff _ _ _).1 out).1 s i
+  · obtain ⟨size, r, u, K, P, -, -, e, -, out, -⟩ := all r₀ len₀ ψ one t K' run
+    refine ⟨_, Program.after_at _ size, ?_⟩
+    rw [Word.pauli_one, op_one, Module.End.one_apply, e, none, ← Term.word_right]; exact ((checks_iff _ _ _).1 out).2 s i
+  · obtain ⟨size, r, u, K, P, len, rfl, e, keep, -, out⟩ := all r₀ len₀ ψ one t K' run
+    refine ⟨_, Program.after_at _ size, ?_⟩
+    have c : ∀ s ∈ LogicalQ.signs p.inputs, s.1.comm (p.before f) = true := fun s j => by
+      rw [← Word.pauli_comm, before, Word.pauli_sg, Pauli.comm_sg, Word.pauli_comm]
+      exact List.all_eq_true.1 (List.all_eq_true.1 com f i) s j
+    have := out f i
+    rw [Term.word_right, Term.word_right] at this
+    rw [e, e, ← Module.End.mul_apply P, ← keep _ c, Module.End.mul_apply, sign_right fits len, before, Word.pauli_sg]
+    simp only [Pauli.op_sg, LinearMap.smul_apply, map_smul] at this ⊢
+    generalize (f.1.cond p.inputs).at r = x at this ⊢
+    generalize (f.2.cond p.outputs).at (u ++ r) = y at this ⊢
+    generalize p.turn f = z at this ⊢
+    cases x <;> cases y <;> cases z <;> simpa [neg_eq_iff_eq_neg] using this
 
-/-! ## To see whether the theorem is about a circuit
+/-- A condition on some of the first `N` results, each one with its number -/
+def Cond.abs (N : ℕ) : Cond → Prop
+  | sum m => m < 2 ^ N
+  | back _ => False
+  | not e => e.abs N
+  | and e f | or e f | xor e f => e.abs N ∧ f.abs N
+theorem Cond.abs.low {N : ℕ} : ∀ {e : Cond}, e.abs N → e.under N
+  | sum _, h => h
+  | back _, _ => trivial
+  | not e, h => abs.low (e := e) h
+  | and e f, h | or e f, h | xor e f, h => ⟨abs.low (e := e) h.1, abs.low (e := f) h.2⟩
+theorem Cond.abs.early {N : ℕ} : ∀ {e : Cond}, e.abs N → e.early N = e
+  | sum _, h => congrArg sum (Nat.mod_eq_of_lt h)
+  | back _, h => h.elim
+  | not e, h => congrArg not (abs.early (e := e) h)
+  | and e f, h => congrArg₂ and (abs.early (e := e) h.1) (abs.early (e := f) h.2)
+  | or e f, h => congrArg₂ or (abs.early (e := e) h.1) (abs.early (e := f) h.2)
+  | xor e f, h => congrArg₂ xor (abs.early (e := e) h.1) (abs.early (e := f) h.2)
+theorem Cond.abs.more {N M : ℕ} (k : N ≤ M) : ∀ {e : Cond}, e.abs N → e.abs M
+  | sum _, h => lt_of_lt_of_le h (Nat.pow_le_pow_right two_pos k)
+  | back _, h => h
+  | not e, h => abs.more k (e := e) h
+  | and e f, h | or e f, h | xor e f, h => ⟨abs.more k (e := e) h.1, abs.more k (e := f) h.2⟩
 
-`Plain` can be computed.  A set of results is a number here, as everywhere in this library. -/
-
-deriving instance DecidableEq for Cond, Circuit
-
-/-- The results whose bit is set in `V` -/
-def named (V : ℕ) : Set ℕ := {i | V.testBit i = true}
-def Cond.names (V N : ℕ) : Cond → Bool
-  | sum m => m &&& V = m && m < 2 ^ N
-  | back k => N ≤ k || V.testBit (N - 1 - k)
-  | not e => e.names V N
-  | and e f | or e f | xor e f => e.names V N && f.names V N
-theorem names_sum {m V : ℕ} (h : m &&& V = m) {i : ℕ} (a : m.testBit i = true) : i ∈ named V := by
-  have := congrArg (Nat.testBit · i) h; simpa [a] using this
-theorem Cond.names_right {V N : ℕ} {e : Cond} (h : e.names V N = true) : e.uses (named V) N := by
-  induction e with
-  | sum m =>
-    simp only [names, Bool.and_eq_true, decide_eq_true_eq] at h
-    refine fun i a => ⟨?_, names_sum h.1 a⟩
-    by_contra c
-    rw [Nat.testBit_lt_two_pow (h.2.trans_le (Nat.pow_le_pow_right two_pos (Nat.not_lt.1 c)))] at a; cases a
-  | back k =>
-    intro c; simp only [names, Bool.or_eq_true, decide_eq_true_eq] at h
-    exact h.resolve_left (Nat.not_le.2 c)
-  | not e ih => exact ih h
-  | and e f he hf | or e f he hf | xor e f he hf => simp only [names, Bool.and_eq_true] at h; exact ⟨he h.1, hf h.2⟩
-
-namespace Circuit
-def quiet (V N : ℕ) : Circuit n → Bool
-  | skip | abort => true
-  | rot p => p.good
-  | meas _ => false
-  | seq c d => c.quiet V N && d.quiet V N
-  | ite e c d => e.names V N && c.quiet V N && d.quiet V N
-theorem quiet_right {V N : ℕ} {c : Circuit n} (h : c.quiet V N = true) : Quiet (named V) N c := by
-  induction c with
+/-- What is known stays known. -/
+theorem Quiet.mono {V W : Set Cond} {N : ℕ} {c : Circuit n} (q : Quiet V N c) (sub : V ⊆ W) : Quiet W N c := by
+  induction q with
   | skip => exact .skip
   | abort => exact .abort
-  | rot => exact .rot h
-  | meas => cases h
-  | seq c d hc hd => simp only [quiet, Bool.and_eq_true] at h; exact .seq (hc h.1) (hd h.2)
-  | ite e c d hc hd => simp only [quiet, Bool.and_eq_true] at h; exact .ite (Cond.names_right h.1.1) (hc h.1.2) (hd h.2)
+  | rot g => exact .rot g
+  | seq _ _ h k => exact .seq h k
+  | ite u _ _ h k => exact .ite ⟨u.low, let ⟨f, i, e⟩ := u.same; ⟨f, sub i, e⟩⟩ h k
+theorem Plain.keep {V V' : Set Cond} {N : ℕ} {c : Circuit n} (W : Set Cond) (p : Plain V N c V') : Plain (V ∪ W) N c (V' ∪ W) := by
+  induction p with
+  | done => exact .done
+  | bits more _ ih =>
+    exact .bits (fun l k f i => i.elim (fun i => more l (fun g j => k g (.inl j)) f i) fun i => k f (.inr i)) ih
+  | quiet q _ ih => exact .quiet (q.mono Set.subset_union_left) ih
+  | meas g _ ih => exact .meas g (by rwa [← Set.insert_union])
+  | prepare q h _ ih => exact .prepare q h ih
+  | ite u _ _ names _ ihc ihd ih =>
+    refine .ite ⟨u.low, let ⟨f, i, e⟩ := u.same; ⟨f, .inl i, e⟩⟩ ihc ihd (fun f i => ?_) ih
+    rcases i with i | i
+    · obtain ⟨⟨g, a, x⟩, g', a', x'⟩ := names f i; exact ⟨⟨g, .inl a, x⟩, g', .inl a', x'⟩
+    · exact ⟨⟨f, .inr i, fun _ _ => rfl⟩, f, .inr i, fun _ _ => rfl⟩
 
-/-- The qubit `q`, if this is `prepare q` -/
-def prepares (c : Circuit n) : Option (Fin n) := (List.finRange n).find? fun q => c = prepare q q.2
-/-- The names after two branches with `a` and `b` results -/
-def merged (V₁ V₂ N a b : ℕ) : ℕ :=
-  (V₁ ||| (2 ^ (max a b - a) - 1) <<< (N + a)) &&& (V₂ ||| (2 ^ (max a b - b) - 1) <<< (N + b)) &&& (2 ^ (N + max a b) - 1)
-/-- Is the circuit `Plain`?  Then this is the set of the results that have a name at the end. -/
-def plain : Circuit n → ℕ → ℕ → Option ℕ
-  | skip, V, _ => some V
-  | seq c d, V, N =>
-    if c.quiet V N then d.plain V N else if c.prepares.isSome then d.plain V (N + 1) else match c with
-      | meas p => if p.good then d.plain (V ||| 2 ^ N) (N + 1) else none
-      | ite e a b => if e.names V N then match a.plain V N, b.plain V N with
-          | some V₁, some V₂ => d.plain (merged V₁ V₂ N a.size b.size) (N + max a.size b.size)
-          | _, _ => none
-        else none
-      | _ => none
-  | _, _, _ => none
+theorem Assertion.branch_definite (e : Cond) {N : ℕ} : ∀ {a b : Assertion n}, a.definite = true → b.definite = true → (Assertion.branch N e a b).definite = true := by
+  have sub : ∀ (f : ℕ → Bool × ℕ) (a : Assertion n), a.definite = true → (a.subst f).definite = true := by
+    intro f a; induction a with
+    | is => exact fun _ => rfl
+    | cases m a b ha hb =>
+      intro h; simp only [definite, Bool.and_eq_true] at h
+      have ha := ha h.1; have hb := hb h.2
+      rw [subst]; split <;> simp [definite, ha, hb]
+    | _ => exact fun h => h
+  have split : ∀ (m : ℕ) {a b : Assertion n}, a.definite = true → b.definite = true → (Assertion.split m a b).definite = true := fun m a b h k => by
+    unfold Assertion.split; split
+    · exact k
+    have h : (a.known m true).definite = true := sub _ a h
+    have k : (b.known m false).definite = true := sub _ b k
+    generalize a.known m true = a at h ⊢; generalize b.known m false = b at k ⊢
+    split
+    · split; · rfl
+      split <;> rfl
+    · split; · exact h
+      rw [definite, h, k]; rfl
+  induction e with
+  | sum m => exact split m
+  | back k => intro a b h k'; rw [Assertion.branch]; split; exacts [split _ h k', k']
+  | not e h => exact fun a b => h b a
+  | and e f h k => exact fun a b => h (k a b) b
+  | or e f h k => exact fun a b => h a (k a b)
+  | xor e f h k => exact fun a b => h (k b a) (k a b)
 
-theorem plain_right : ∀ (c : Circuit n) {V N V' : ℕ}, c.plain V N = some V' → Plain (named V) N c (named V')
-  | skip, V, N, V', h => by rw [plain] at h; cases h; exact .done
-  | seq c d, V, N, V', h => by
-    unfold plain at h; split at h
-    · exact .quiet (quiet_right ‹_›) (plain_right d h)
-    split at h
-    · rename_i s
-      obtain ⟨q, e⟩ := Option.isSome_iff_exists.1 s
-      have := of_decide_eq_true (List.find?_some (p := fun q : Fin n => decide (c = prepare q q.2)) e); subst this
-      exact .prepare q q.2 (plain_right d h)
-    split at h
-    · split at h
-      · rename_i g; refine .meas g ?_
-        have : insert N (named V) = named (V ||| 2 ^ N) := by
-          ext i; simp only [named, Set.mem_insert_iff, Set.mem_setOf_eq, Nat.testBit_or, Nat.testBit_two_pow, Bool.or_eq_true, decide_eq_true_eq]
-          rw [or_comm, @eq_comm _ i]
-        rw [this]; exact plain_right d h
-      · cases h
-    · rename_i e a b _ _
-      split at h
-      · split at h
-        · rename_i u _ _ V₁ V₂ ha hb
-          refine .ite (Cond.names_right u) (plain_right a ha) (plain_right b hb) (fun i j => ?_) (plain_right d h)
-          simp only [named, merged, Set.mem_setOf_eq, Nat.testBit_and, Nat.testBit_or, Nat.testBit_shiftLeft, Nat.testBit_two_pow_sub_one, Bool.and_eq_true,
-            Bool.or_eq_true, decide_eq_true_eq] at j
-          exact ⟨j.2, j.1.1.imp id And.left, j.1.2.imp id And.left⟩
-        · cases h
-      · cases h
-    · cases h
-  | abort, _, _, _, h | rot _, _, _, _, h | meas _, _, _, _, h | ite _ _ _, _, _, _, h => by cases h
-end Circuit
-
-def Assertion.names (V : ℕ) : Assertion n → Bool
-  | is _ m => m &&& V = m
-  | cases m a b => m &&& V = m && a.names V && b.names V
-  | _ => true
-theorem Assertion.names_right {V : ℕ} {w : Assertion n} (h : w.names V = true) : w.uses (named V) := by
-  induction w with
-  | any | fail => trivial
-  | is p m => exact fun i a => names_sum (of_decide_eq_true h) a
-  | cases m a b ha hb => simp only [names, Bool.and_eq_true, decide_eq_true_eq] at h; exact ⟨fun i a => names_sum h.1.1 a, ha h.1.2, hb h.2⟩
-
-/-- Is `Program.complete` about this program and this specification? -/
-def Program.simple (p : Program n) (spec : List (Term × Term)) : Bool := match p.circuit.plain 0 0 with
-  | some V => ((signed p.outputs).map (Term.one, ·) ++ spec).all fun f => (p.before f).good && (p.after f).definite && (p.after f).names V
-  | none => false
-
-/-- If nothing is known about the checks of what goes in, nothing else is needed: what is true about a simple program can be proved. -/
-theorem Program.simple_complete {p : Program n} {spec : List (Term × Term)} (s : p.simple spec = true) (none : unsigned p.inputs = [])
-    (none' : signed p.inputs = []) (zero : p.known = 0) (h : p.Meets spec) : (∀ s ∈ unsigned p.outputs, Derived [] p.circuit [] .one (.is s 0)) ∧
-    (∀ s ∈ signed p.outputs, Derived [] p.circuit [] .one (p.after (.one, s))) ∧ ∀ f ∈ spec, Derived [] p.circuit [] (p.before f) (p.after f) := by
-  unfold simple at s; split at s
-  · rename_i V e
-    have plain := Circuit.plain_right _ e
-    rw [show named 0 = ∅ by ext i; simp [named]] at plain
-    simp only [List.all_eq_true, Bool.and_eq_true] at s
-    have := Program.complete plain none' zero (by simp [none]) (by simp [none]) ⟨fun _ => 1, fun x => by simpa using congrFun x 0, by simp [none]⟩
-      (fun f i => ⟨(s f (List.mem_append_right _ i)).1.1, by simp [none]⟩) (fun f i => ⟨(s f i).1.2, Assertion.names_right (s f i).2⟩) h
-    rwa [none] at this
-  · cases s
+/-- **The same for a program**: if it meets its specification, then every flow that `Program.meets_whole` asks for has a proof. -/
+theorem Program.complete {p : Program n} {spec : List (Term × Term)} {V : Set Cond} (plain : Plain (first p.known) p.known p.circuit V) (b : p.Begins)
+    (fits : p.fits spec = true) (before : ∀ f ∈ spec, (p.before f).good = true ∧ ∀ s ∈ unsigned p.inputs, s.comm (p.before f) = true)
+    (after : ∀ f, (p.sign f).abs p.size ∧ ∀ l, Knows l (V ∪ first p.known) → ∃ v, ∀ s, holds l s → (p.sign f).at s = v) (h : p.Meets spec) :
+    (∀ s ∈ unsigned p.outputs, Derived (unsigned p.inputs) p.whole p.free [] .one (.is s 0)) ∧
+    (∀ s ∈ signed p.outputs, Derived (unsigned p.inputs) p.whole p.free [] .one (p.after (.one, s))) ∧
+    ∀ f ∈ spec, Derived (unsigned p.inputs) p.whole p.free [] (p.before f) (p.after f) := by
+  have number : p.known = p.free + (LogicalQ.signs p.inputs).length := by
+    have := fits; simp only [Program.fits, Bool.and_eq_true] at this
+    have := Nat.le_of_ble_eq_true this.1.1.1; rw [Program.free]; omega
+  -- the measurements of the checks at the beginning
+  have go : ∀ (l : List (Word n)) k, (∀ w ∈ l, w.good = true) → p.known = k + l.length → Plain (first k) k (measured l p.circuit) (V ∪ first p.known) := by
+    intro l; induction l with
+    | nil => intro k _ e; obtain rfl : p.known = k := e; have := plain.keep (first p.known); rwa [Set.union_self] at this
+    | cons w l ih =>
+      intro k g e
+      refine .meas (g w List.mem_cons_self) (.bits (W := first (k + 1)) (fun _ x f => ?_) (ih (k + 1) (fun v i => g v (List.mem_cons_of_mem _ i)) (by
+        rw [e, List.length_cons]; omega)))
+      rintro ⟨i, hi, rfl⟩
+      rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi | rfl
+      exacts [x _ (.inr ⟨i, hi, rfl⟩), x _ (.inl rfl)]
+  have plain := go ((LogicalQ.signs p.inputs).map (·.1)) p.free (fun w i => b.good w (List.mem_append_right _ i)) (by rwa [List.length_map])
+  have size : p.free + p.whole.size = p.size := by rw [whole, measured_size, List.length_map, Program.size]; omega
+  have gS := fun s i => b.good s (List.mem_append_left _ i)
+  have cS := fun s i t j => b.comm s (List.mem_append_left _ i) t (List.mem_append_left _ j)
+  have def_ : ∀ f, (p.after f).definite = true := fun f => Assertion.branch_definite _ rfl rfl
+  have known : ∀ f, (p.after f).uses (V ∪ first p.known) (p.free + p.whole.size) := fun f l k => by
+    obtain ⟨v, x⟩ := (after f).2 l k
+    refine ⟨(f.2.word p.outputs).sg v, fun s _ y => ?_⟩
+    rw [Program.after, at_branch_long (after f).1.low, (after f).1.early, x s y]
+    cases v <;> simp [Assertion.at, value_zero, Pauli.sg, Word.sg, Word.pauli_neg]
+  obtain ⟨h₁, h₂, h₃⟩ := flows_right b fits h
+  exact ⟨fun s i => LogicalQ.complete plain gS cS b.state (good_one false) (fun s _ => comm_one s false) rfl
+      (fun l _ => ⟨s, fun t _ _ => by simp [Assertion.at, value_zero, Pauli.sg]⟩) (h₁ s i),
+    fun s i => LogicalQ.complete plain gS cS b.state (good_one false) (fun s _ => comm_one s false) (def_ _) (known _) (h₂ s i),
+    fun f i => LogicalQ.complete plain gS cS b.state (before f i).1 (before f i).2 (def_ _) (known _) (h₃ f i)⟩
 end LogicalQ

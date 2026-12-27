@@ -12,6 +12,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import stim
@@ -31,11 +32,13 @@ QUIET = {"TICK", "DETECTOR", "OBSERVABLE_INCLUDE", "QUBIT_COORDS", "SHIFT_COORDS
 
 
 def script(paper):
-    """The script of a paper. If its circuits are texts in LogicalQ now, the functions that made them before."""
+    """The script of a paper. If its circuits are texts in LogicalQ now, with the functions that made them before."""
     name = f"s{re.sub('[^0-9a-z]', '_', paper)}"
-    if (Path(__file__).parent / "old_reproductions" / f"{name}.py").exists():
-        return importlib.import_module(f".old_reproductions.{name}", __package__)
-    return importlib.import_module(name)
+    now = importlib.import_module(name)
+    if not (Path(__file__).parent / "old_reproductions" / f"{name}.py").exists():
+        return now
+    before = importlib.import_module(f".old_reproductions.{name}", __package__)
+    return SimpleNamespace(**{**vars(now), **vars(before)})
 
 
 def is_noise(op):
@@ -230,6 +233,7 @@ WITH_MODELS = [
     ("2308.03750", "EM3", {}, "circuit", lambda s: s.circuit("EM3", 1, 2, "X", P)),
     ("2308.03750", "SD6", {}, "circuit", lambda s: s.circuit("SD6", 1, 2, "X", P)),
     ("2308.07915", None, {}, "circuit", lambda s: s.memory("[[72,12,6]]", 2, P)),
+    ("2511.15177", "bicycle circuit", {}, "circuit", lambda s: s.circuit_noise("BB", 6, P)),
     (
         "2308.08648",
         None,
@@ -321,7 +325,7 @@ WITH_LAYERS = [
         every,
         lambda s: s.bit_flips("RT", 4, P),
     ),
-    ("2511.15177", "circuit", {}, "circuit", layer, lambda s: s.circuit_noise("RS", 3, P)),
+    ("2511.15177", "surface circuit", {}, "circuit", layer, lambda s: s.circuit_noise("RS", 3, P)),
     (
         "quant-ph/0207088",
         None,
@@ -408,7 +412,8 @@ def test_a_data_qubit_is_idle_once_in_a_round(monkeypatch, paper, name):
         return {max(i for i, names in enumerate(steps) if "CX" in names)}
 
     bare = resting(built(monkeypatch, paper, build, OneLayer), last)
-    agree(text_writes(paper, name, {}, bare), build(script(paper)), "circuit")
+    known = dict(p=P, data=range(72))
+    agree(text_writes(paper, name, known, bare), build(script(paper)), "circuit")
 
 
 def test_time_steps_written_by_hand_2203_04948():
@@ -461,7 +466,7 @@ def test_the_noise_of_the_fold_2412_01391():
 
 
 def test_turned_bases_2604_21472():
-    s = script("2604.21472")
+    s = importlib.import_module(".old_reproductions.s2604_21472", __package__)
     clean, data = [], []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(

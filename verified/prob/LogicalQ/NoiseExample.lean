@@ -1,4 +1,5 @@
 import LogicalQ.NoiseProof
+import LogicalQ.NoiseEquations
 import LogicalQ.NoiseFits
 import LogicalQ.NoiseWrong
 /-!
@@ -40,6 +41,26 @@ def wrong : Model where
 /-- For `p = 1/10`, Lean computes the probability at `M 0`. -/
 theorem wrong_broken : ¬wrong.Promised :=
   Model.wrong_right (E := .of [("p", 1 / 10)] [] [] []) (resting := []) (c := [.op .M [[0]]]) (by decide +kernel)
+
+/-! ## Promises from both sides
+
+A model in which nothing happens also keeps `each ≤ 5·p`.  With these equations, there is as much noise as they say.  A qubit that rests while others are
+measured has an equation of its own, and it comes first. -/
+
+def equations : List Equation := [
+  ⟨[.op [.all .gate₂]], [], .name "p"⟩, ⟨[.op [.all .measure]], [], .mul (.num 5 0) (.name "p")⟩,
+  ⟨[.idle [], .wait], [], .sub (.num 1 0) (.mul (.sub (.num 1 0) (.div (.name "p") (.num 10 0))) (.sub (.num 1 0) (.mul (.num 2 0) (.name "p"))))⟩,
+  ⟨[.idle []], [], .div (.name "p") (.num 10 0)⟩, ⟨[.wait], [], .mul (.num 2 0) (.name "p")⟩]
+
+#guard equations.map (·.text) = ["gate₂ = p", "measure = 5·p", "idle and wait = 1 − (1 − p/10)·(1 − 2·p)", "idle = p/10", "wait = 2·p"]
+#guard right.upper equations = ["gate₁", "reset"]
+#guard right.upper [⟨[.op [.only .CX]], [], .name "p"⟩, ⟨[.idle [], .wait], [], .num 0 0⟩] = ["gate₁", "all other gate₂", "reset", "measure", "all other idle", "all other wait"]
+
+theorem right_equal : right.Equal equations := by prove_equal right right_promised
+
+/-- Without an equation of its own, such a qubit has more noise than `idle = p/10` says: for `p = 1/5`, that is 103/250, and not 1/50. -/
+theorem wrong_equal : ¬(right.Promised ∧ right.Equal [⟨[.idle []], [], .div (.name "p") (.num 10 0)⟩]) :=
+  Model.unequal_right (E := .of [("p", 1 / 5)] [] [] []) (resting := [0]) (c := [.op .M [[1]], .tick, .op .H [[0]]]) (by decide +kernel)
 
 /-! ## Errors that report themselves
 

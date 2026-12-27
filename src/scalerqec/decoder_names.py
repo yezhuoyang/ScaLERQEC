@@ -33,6 +33,26 @@ _REGISTERS = [x for x in range(21) if x != ir.ANSWER]
 # ---------------------------------------------------------------- graphs
 
 
+def parts_of(error: stim.DemInstruction) -> list[tuple[tuple[int, ...], int]]:
+    """The parts of an error, each with the detectors that it flips and its observables as bits."""
+    out = []
+    for part in error.target_groups():
+        ends = [t.val for t in part if t.is_relative_detector_id()]
+        flips = 0
+        for target in part:
+            if target.is_logical_observable_id():
+                flips ^= 1 << target.val
+        out.append((tuple(sorted(d for d in {*ends} if ends.count(d) % 2)), flips))
+    return out
+
+
+def weight_of(p: float) -> int:
+    """The weight of an edge with this probability: 64 times the logarithm of the odds against it,
+    rounded, and at least 1.
+    """
+    return max(1, round(64 * math.log((1 - p) / p))) if p < 1 else 1
+
+
 @dataclass(frozen=True)
 class Graph:
     """What a decoder knows about the errors of a circuit.
@@ -40,8 +60,8 @@ class Graph:
     Attributes:
         detectors: The number of detectors.
         observables: The number of observables.
-        edges: For each edge the detectors that it flips, its observables as bits, and its weight,
-            which is 64 times the logarithm of the odds against it, rounded, and at least 1.
+        edges: For each edge the detectors that it flips, its observables as bits, and its weight
+            (`weight_of`).
     """
 
     detectors: int
@@ -58,16 +78,11 @@ class Graph:
             if error.type != "error":
                 continue
             q = error.args_copy()[0]
-            for part in error.target_groups():
-                ends = [t.val for t in part if t.is_relative_detector_id()]
-                key = tuple(sorted(d for d in {*ends} if ends.count(d) % 2)), 0
-                for target in part:
-                    if target.is_logical_observable_id():
-                        key = key[0], key[1] ^ 1 << target.val
+            for key in parts_of(error):
                 p = found.get(key, 0.0)
                 found[key] = p * (1 - q) + q * (1 - p)
         edges = [
-            (ends, flips, max(1, round(64 * math.log((1 - p) / p))) if p < 1 else 1)
+            (ends, flips, weight_of(p))
             for (ends, flips), p in sorted(found.items())
             if p > 0 and ends
         ]

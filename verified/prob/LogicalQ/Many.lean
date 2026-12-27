@@ -120,7 +120,7 @@ theorem write_bit (X : ℕ) {M f : ℕ} (h : f < 64) (m : M < 2 ^ 64) (r : Fin n
     change num (bit (write X M l) r f) + _ = _
     rw [ih]
     have e : (spots (q :: l) r : ZMod 2) = (if r.val = q then 1 else 0) + spots l r := by simp [spots]
-    rw [e]; cases M.testBit f <;> by_cases c : r.val = q <;> simp [c, num] <;> ring
+    rw [e]; cases M.testBit f <;> by_cases c : r.val = q <;> simp [c, num]; ring
 
 /-! ## A product with an operator, for some of the lines -/
 
@@ -358,7 +358,7 @@ theorem fix_right {s : At} {p : Op} {e : Cond} {js : List ℕ} {c : Bool} (g : p
       have : ((s.pauli f : Pauli n).sg (sum s.ms r f ^^ !false)).op = -((s.pauli f).sg (sum s.ms r f)).op := by
         rw [Bool.not_false, Bool.xor_true, ← op_neg]
         cases sum s.ms r f <;> simp [Pauli.sg, Pauli.neg]
-        congr 1; simp only [Pauli.mk.injEq, and_true, add_assoc]; rw [show (2 + 2 : ZMod 4) = 0 from rfl, add_zero]
+        congr 1; simp only [add_assoc]; rw [show (2 + 2 : ZMod 4) = 0 from rfl, add_zero]
       have minus : ∀ a b : Oper n, a * -b = -(a * b) := fun a b => mul_neg a b
       rw [this, smul_mul_assoc, mul_smul_comm, minus, com, neg_neg]
     · rw [d, if_pos rfl] at com
@@ -661,7 +661,7 @@ theorem flag_bit (f : ℕ) : ∀ l : List Bool, (flag l).testBit f = l.getD f fa
     cases f with
     | zero => cases b <;> simp [Nat.testBit_zero, Nat.add_mod]
     | succ f =>
-      rw [Nat.testBit_succ, show (cond b 1 0 + 2 * flag l) / 2 = flag l by cases b <;> simp <;> omega, flag_bit f l]; simp
+      rw [Nat.testBit_succ, show (cond b 1 0 + 2 * flag l) / 2 = flag l by cases b <;> simp; omega, flag_bit f l]; simp
 def low (w : Word n) : Bool := decide (w.a = 1) || decide (w.a = 3)
 def high (w : Word n) : Bool := decide (w.a = 2) || decide (w.a = 3)
 
@@ -1069,7 +1069,7 @@ theorem program {p : Program n} {spec : List (Term × Term)} {S W : List (Word n
     have size : t.length = p.size := Program.size_right fits here r
     rw [Program.after, Assertion.at_branch _ size, linear_right size _ hx, ← hb]
     simp only [Assertion.at, Word.pauli_sg, Pauli.sg_sg, value_zero]
-    cases x.1 <;> cases value x.2 t <;> simp [Pauli.sg, Word.pauli_neg, Pauli.neg_neg]
+    cases x.1 <;> cases value x.2 t <;> simp [Pauli.sg, Word.pauli_neg]
 theorem none_yet {P : ℕ → Prop} : ∀ k < 0, P k := fun _ h => absurd h (Nat.not_lt_zero _)
 theorem one_more {P : ℕ → Prop} {K : ℕ} (h : ∀ k < K, P k) (now : P K) : ∀ k < K + 1, P k := fun k l =>
   (Nat.lt_succ_iff_lt_or_eq.1 l).elim (h k) (· ▸ now)

@@ -94,6 +94,7 @@ from ._program import Program, Proof, code, noise, program
 from ._trial import Trial
 from .library import (
     XZZX,
+    Color,
     Iceberg,
     ParityY,
     Planar,
@@ -116,6 +117,7 @@ __all__ = [
     "XZZX",
     "Code",
     "CodeProof",
+    "Color",
     "Compiled",
     "Iceberg",
     "Letters",

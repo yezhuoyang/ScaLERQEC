@@ -309,7 +309,7 @@ def test_the_published_models_are_proved(monkeypatch, tmp_path):
     models = SD6NoiseModel, SI1000NoiseModel, EM3NoiseModel, SIDNoiseModel, NoiseModel
     for model in models:
         assert model(0.01).said == f"{model.__name__}, p = 0.01", "run verified/prob/records.py"
-        assert len(model(0.01).written.definition.promises) == 6
+        assert len(model(0.01).written.definition.promises) > 6  # six and the equations
 
 
 def test_the_error_model_is_the_same_as_before():

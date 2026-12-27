@@ -20,8 +20,8 @@ print(teleport.proof.status)
 
 ```text
 Teleport (a : 𝒬) : (b : 𝒬)
-         ⊨ X(a) ↦ X(b)
-         , Z(a) ↦ Z(b)
+         ⊨ X(a) ↦ X(b),
+           Z(a) ↦ Z(b)
 ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
 ```
 
@@ -49,8 +49,8 @@ print(teleport.review)
 
 ```text
 Teleport (a : 𝒬) : (b : 𝒬)
-         ⊨ X(a) ↦ X(b)
-         , Z(a) ↦ Z(b)
+         ⊨ X(a) ↦ X(b),
+           Z(a) ↦ Z(b)
 ○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here
 
 • X(a) ↦ X(b): at the end, X(b) has the value that X(a) had.
@@ -248,7 +248,7 @@ print(five.proof)
 ```text
 ```
 
-Here, too, everything that is shown was read in the text for Lean, `five.proof.lean`, and checked again in Python. `five.proof.rules` says what each rule needs. The second checker does not use the tables in the proof: it looks at the errors itself. If there are too many of them, the status says which promise was not checked again.
+Here, too, everything that is shown was read in the text for Lean, `five.proof.lean`, and checked again in Python. `five.proof.rules` says what each rule needs. A code with many checks has a line for each of them, and only some are printed: `proof.whole` shows them all, and in a notebook they unfold. The second checker does not use the tables in the proof: it looks at the errors itself. If there are too many of them, the status says which promise was not checked again.
 
 For the lower end of the distance there are three ways, and Python takes one that is short enough:
 
@@ -297,7 +297,7 @@ print(again == five)
 
 with `css=True`, `degree=4`, `d="≤ 12"` and `assume=["distance ≥ 12"]` for the other promises.
 
-A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `SurfaceRectangle(a, b)`, `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `StabilityPatch(a, b)`, which has no logical qubit, each size has a proof of its own.
+A code can depend on numbers. `Surface(d)`, `XZZX(d)`, `Toric(d)`, `Planar(d)` and `Iceberg(m)` are in the library, and with rows and columns `SurfaceRectangle(a, b)`, `ToricRectangle(a, b)` and `PlanarRectangle(a, b)`. Their promises are proved for every size. For `StabilityPatch(a, b)`, which has no logical qubit, and for the triangular color code `Color(d)` each size has a proof of its own.
 
 ```python
 from scalerqec.logicalq import Surface
@@ -579,8 +579,8 @@ print(memory_program(SurfaceRound).text)
 ```text
 ```
 
-It gives a program for every d and n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
-memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks.
+It gives a program for every odd d and every n: `memory_program(SurfaceRound)(3, 9)` is the experiment with d = 3 and 9 rounds. For even d, this code has one X check more than Z checks, and `memory_program(SurfaceRound, even=True)` is the program for them. In the first round only the Z checks have a detector, because the X checks are random in the state |0…0⟩. With `memory_program(SurfaceRound, "X")` it is the
+memory of the other basis: the qubits begin in |+⟩, the bit x goes in with Z̄, all qubits are measured in the basis X at the end, and L is the value of X̄ from these results. Then the first detectors are those of the X checks. With `apart="start end"`, the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own.
 
 When a program is called again, its ancillas are the same qubits as before. This needs a `tick` between them, or a measurement of the ancilla as its last step: a qubit can be measured and prepared again in one time step.
 
@@ -624,7 +624,9 @@ print(circuit.num_detectors)
 
 `codes.surface_code(5)` is the same code with the same gates: it is made in this way. `bicycle_round("[[144,12,12]]")` writes the round of a bicycle code with the seven steps of gates of the paper. With `steps=8` it is the whole cycle of the paper, in which the ancillas of the Z checks are prepared at the end of a round for the next one. `checks_round(code, schedule)` is the round for your own code.
 
-`SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does.
+`SurfaceRoundCZ` measures the same checks with CZ and Hadamard gates, in ten time steps, as arXiv:2312.04522 does. `SurfaceRoundH` is the round of `stim.Circuit.generated`: all ancillas are prepared and measured in the basis Z, with a Hadamard gate before and after the gates of an X check. `memory_program(SurfaceRoundH, tick=False)` has the errors of the whole circuit of Stim, with the same probabilities. For machines with CZ gates there are `SurfaceRectangleRoundCZ`, for rows and columns, and `bicycle_round("[[72,12,6]]", gates="CZ")`, too.
+
+`direct_round(Toric)` measures every check as one product, without ancillas and gates. This is the round for noise on the qubits of the code alone, or for such noise and wrong results.
 
 ## How often a program fails
 
@@ -644,6 +646,14 @@ qubits are entangled with qubits that have no noise. This is why X̄ and Z̄ are
 With fixed Pauli errors, every line of the specification is still true in every course of events, up to one sign that depends only on the errors. So a detector has one value for these errors, and for several errors its value is the parity of those for the single errors. This is why a table with one row for every single error is enough to sample. Lean has proved it, in [`Seen.lean`](../verified/prob/LogicalQ/Seen.lean), for every circuit in which an `if` asks for a parity of results and contains only Pauli operators. For other circuits it can be wrong: with `if m { H(a) }`, one error can flip a detector in some shots and not in others. The program that samples is not part of this proof.
 
 `memory(rounds)` repeats a program that gives back what it gets. `program.trial()` runs any program once, also one without a code, and `program` alone is short for it. `trial().circuit(noise)` is the circuit, for Stim or for another tool.
+
+A result can be known before and still be what the experiment asks for. In a stability experiment, the product of all Z checks is 1, so the line `1 ↦ (−1)^L` about the sum L of their results is certain without noise. `trial(observables=["L"])` makes the lines about L observables, and all other lines stay detectors.
+
+`detectors="X"` hides the results of the Z checks from the decoder, as in articles that decode one kind of errors alone. They are measured in spite of this. `memory_program` has the same option, and there the lines are not even in the specification.
+
+The coordinates of a detector are its number and its time. The rounds have the times 0, 1, 2, …, also if they are all in one program: a detector is later than every other one with whose results it is compared. Decoders that look at a few rounds at a time, such as `scalerqec.windows.Windows`, use this.
+
+If a program contains all rounds, a line such as `1 ↦ (−1)^(s[r − 1, i] ⊕ s[r, i])` says that the results of two rounds are equal. Then the perfect measurements at the end are compared with the last round.
 
 A program without a proof is refused here, too. With `unproved=True` it is tested in spite of this, and the answer says so.
 
@@ -812,7 +822,7 @@ Proved in Lean, from its three standard axioms, in [`verified/prob/LogicalQ`](..
 - every gate is its usual matrix, up to a phase that nobody can see;
 - a program whose lines are all right meets its specification, for every input and every course of events;
 - the rules H-…, each as a theorem about `{ A } command { B }`;
-- no rule is missing: if a program without recursion meets its specification, then there is a proof with these rules (`complete`). So if a true specification stays open, then only the search has not found its proof. For a recursion this is not proved. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
+- no rule is missing (`Source.complete`): if a program meets its specification, then there is a proof with these rules that Lean accepts. This is said about programs as they are written, with `for`, `if`, `abort`, calls of other programs, and bits that go in. It needs three things: the text is allowed, so every name has a value where it is used; the specification is allowed, so different names are different qubits, and each left side is an observable that changes no check of a block that goes in; and the codes of the blocks that go in are proved. So if a true specification stays open, then only the search has not found its proof. A recursion for every number is not covered. The rule for it uses one assertion that is right for every number. If the program discards shots, each number can need another one. Such a proof has to be written in Lean, see [above](#write-a-proof-yourself);
 - fixed Pauli errors change the sign of a line in every course of events or in none, if every `if` asks for a parity of results and contains only Pauli operators;
 - every promise of a code that is accepted, except those with `assume`, and for the library at every size. What each promise means stands in [`Code.lean`](../verified/prob/LogicalQ/Code.lean), one page that people have to read.
 

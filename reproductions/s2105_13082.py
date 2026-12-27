@@ -98,8 +98,8 @@ study = Study(
     items=[
         Item("Failures, perfect syndromes", build=perfect_syndromes, noise=flips),
         Item("Failures, noisy syndromes", build=noisy_syndromes, noise=flips_and_wrong_results),
-        Item("Threshold, perfect syndromes", measure=crossing),
-        Item("Threshold, noisy syndromes", measure=crossing),
+        Item("Threshold, perfect syndromes", measure=crossing, of=perfect_syndromes),
+        Item("Threshold, noisy syndromes", measure=crossing, of=noisy_syndromes),
     ],
     notes='The figures of the paper show both over the number of neighbours m of "local matching", which connects every defect '
     "only with its m nearest ones. This belongs to the first version of PyMatching. Since version 2.0 the matching is always "

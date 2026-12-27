@@ -158,7 +158,7 @@ class Parts:
         """A program with a specification: ``Merge(3)``, or ``memory(SurfaceRound(5), 20)``."""
         if isinstance(of, Trial):
             some = of.observables
-            if some is None or isinstance(some, str):
+            if (some is None or isinstance(some, str)) and of.detectors == "XZ":
                 rest = (numeral(of.repeat), *(() if some is None else (Name(some),)))
                 return Apply(Name("memory"), (self.specified(of.program), *rest))
             return self.name(of, "program")
