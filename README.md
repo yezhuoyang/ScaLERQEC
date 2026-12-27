@@ -38,6 +38,7 @@ How often does your circuit fail, and why? A good code fails so rarely that nobo
 ## Why ScaLERQEC
 
 * **Verifiably correct.** Every result rests on random faults and shots. The way from quantum mechanics to the C code that draws them is proved in Lean. [What is verified, and what is not](#what-is-verified)
+* **Programs with proofs.** Say what a code, a logical operation, a noise model or a decoder promises, and Lean proves it. Without a proof it does not run, unless you ask for it. [See it](#programs-with-proofs)
 * **One call.** `logical_error_rate(circuit)` takes any [Stim](https://github.com/quantumlib/Stim) circuit with any noise, chooses the decoder and the method, gives an error bar, and checks itself.
 * **Very small rates.** Six methods that work differently, from plain counting to following failures from strong to weak noise, and exact sums for small circuits. `cross_check` tests them against each other.
 * **Not only surface codes.** Bicycle, product, color and Floquet codes, codes of your own, a fast BP+OSD decoder, or the decoder that you bring. SD6, SI1000, EM3 or noise from your own rules, leakage and T gates.
@@ -55,7 +56,7 @@ proof only if every step follows from the axioms of mathematics.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/verified-dark.svg">
-    <img src="docs/images/verified-light.svg" alt="Proved in Lean 4: the way from the noisy circuit to the faults, their rates, the shots and the C code of the inner loops. Tested, not proved: decoders, logical error rates, the C++ and Python around the loops, and the random numbers." width="860">
+    <img src="docs/images/verified-light.svg" alt="Proved in Lean 4: the way from the noisy circuit to the faults, their rates, the shots and the C code of the inner loops. Also proved: what codes, logical operations, noise models and our own decoders promise. Tested, not proved: decoders from outside, logical error rates, the C++ and Python around the loops, and the random numbers." width="860">
   </picture>
 </p>
 
@@ -70,9 +71,10 @@ tables (1.2 · 10<sup>-10</sup> for 1024 shots of the surface code with d = 5) a
 | ✅ The C code of the inner loops | Lean prints it. It stays inside its arrays, comes to an end, and computes what the theorems need. |
 | ✅ The formulas for rare events | Stratified sampling, importance sampling and the ladder are unbiased, for every noise model and every decoder. |
 | ✅ The sums for post-selection | They give the share of the kept shots and their logical error rate as quantum mechanics predicts them. |
-| ✅ Codes and logical programs | The checks of every lifted product commute, the test for a schedule of gates is exact, and the effects of single operations on logical operators add up as the program calculates them. |
+| ✅ Codes, logical operations, noise models | What you write after `⊨` holds for the program that runs. The status says whether Lean has checked it, and for which sizes. |
+| ✅ Our own decoders | What each one promises, for every graph that it takes, down to the machine code. `decoders.matching()` always finds a lightest correction. |
 
-**Tested, not proved:** the decoders, and with them the logical error rates themselves; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
+**Tested, not proved:** PyMatching and all other decoders from outside; how often a decoder fails, and so the logical error rates themselves; the C++ and Python around the inner loops; the C compiler; the random number generator; the rules for leakage and
 T gates. For these there are more than 5,000 tests and 1,675 published results. [All theorems, and what each of them assumes](verified/README.md)
 
 ## Install
@@ -111,6 +113,24 @@ If plain counting is good enough in the time that you give, it is used, because 
 [How the choice works, and how it was tested](docs/automatic.md)
 
 ## What you can do
+
+### Programs with proofs
+
+Write after `⊨` what the program has to do. If it does something else, you see where, and for which results. If it is right, you can read its proof.
+
+<p align="center">
+  <img src="docs/images/logicalq.gif" alt="A notebook: the teleportation of a qubit is typed as a program with its specification, X(a) to X(b) and Z(a) to Z(b). One correction is missing, and the answer is NOT PROVED, for x = 0, z = 1: Z(a) becomes minus Z(b). With the correction, the proof appears line by line, with the rule of each step" width="860"/>
+</p>
+<p align="center"><sub>LogicalQ, the language of ScaLERQEC. Lean has checked this proof. The derivation is read from it, and Python checks every line again.</sub></p>
+
+| You write | It can promise | In the library |
+|---|---|---|
+| [a code](docs/language.md#codes) | ⟦n, k, d⟧, its logical operators, the weight of its checks | surface, XZZX, toric and planar codes, for every size |
+| [a program](docs/language.md) | what happens to every Pauli operator | rounds of checks and whole memories |
+| [a noise model](docs/noise.md) | how large every probability is, and what is independent | SD6, SI1000 and the others |
+| [a decoder](docs/decoders.md) | it stops, its correction explains the syndrome, and none weighs less | matching, union-find, BP+OSD |
+
+You can also build all of them step by step in Python, as in Stim.
 
 ### See why a circuit fails
 
@@ -191,8 +211,7 @@ answers in words. Your variables stay, every cell is yours to change, and the ne
 </p>
 <p align="center"><sub>Recorded in JupyterLab with Claude Code. Only the waiting is cut short: the two answers took 17 s and 20 s.</sub></p>
 
-In other notebooks, `%load_ext scalerqec` and a cell that begins with `%%ask` do the same. There is no key and no account of ours: it is your agent, with your login. It runs its cells with your rights, so it asks before a cell
-that uses the network, starts programs or changes files, or before every cell if you like. It is tested with Claude Code; Codex is connected as its documentation says, and not tested yet.
+It is your agent, with your login, and it runs cells with your rights: it asks before a cell that uses the network, starts programs or changes files. Tested with Claude Code; Codex is connected as its documentation says, and not tested yet.
 [How it works, and what it may do](docs/notebook_agent.md)
 
 **In the window of your agent.** ScaLERQEC gives it the tools (an MCP server) and the knowledge (a skill with the workflow, the meaning of every number, and the common mistakes):
@@ -206,7 +225,7 @@ scalerqec skill --install .claude/skills           # the knowledge as a skill; w
 
 > *Compare a lattice surgery between two surface codes with d = 3 and with d = 5, for SI1000 noise at p = 0.001. Which noise should we improve first?*
 
-It works with every client that speaks MCP. ScaLERQEC itself sends nothing anywhere; your agent talks to its own provider, as always. [For AI agents and pipelines](docs/agents.md)
+ScaLERQEC itself sends nothing anywhere; your agent talks to its own provider, as always. [For AI agents and pipelines](docs/agents.md)
 
 ### Work from the shell
 
