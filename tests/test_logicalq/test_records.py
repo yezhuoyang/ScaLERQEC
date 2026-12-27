@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from scalerqec.logicalq import Surface, _lean
+from scalerqec.logicalq.library import LIBRARY
 
 ROOT = Path(__file__).parents[2]
 SCRIPT = ROOT / "verified/prob/records.py"
@@ -16,7 +17,9 @@ pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="the proofs are not 
 
 @pytest.fixture(autouse=True)
 def as_people_see_it(monkeypatch, tmp_path):
-    """Without Lean, and with an empty folder for proofs."""
+    """Without Lean, with an empty folder for proofs, and with no answer from an earlier test."""
+    for code in LIBRARY.values():
+        monkeypatch.setattr(code.proof, "_answer", None)
     monkeypatch.setenv("SCALERQEC_LEAN", "off")
     monkeypatch.setenv("SCALERQEC_PROOFS", str(tmp_path))
 

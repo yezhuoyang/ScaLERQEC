@@ -297,8 +297,8 @@ def record(folder, q, **what):
 
 def test_a_record_is_no_check(without_lean):
     q = program(TELEPORT)
-    record(without_lean, q, here=True)
-    q = program(TELEPORT)
+    assert "no record" in q.proof.status
+    record(without_lean, q, here=True)  # it arrives later, and the same object finds it
     assert str(q.proof.status) == ("○ proof recorded (Lean 4.29.1, 2026-12-26), not checked here")
     assert q.compile().mark == ""
     assert q.proof.check() == q.proof.status  # without Lean, nothing changes
@@ -333,7 +333,7 @@ def test_the_status_says_for_which_numbers(without_lean):
     """The printed specification has (n : ℕ), so the status must not sound as if it was right for every n."""
 
     def status(q):
-        q.proof.answer = _lean.Answer(True, "", True, "v4", "", "")
+        q.proof._answer = _lean.Answer(True, "", True, "v4", "", "")
         return str(q.proof.status)
 
     assert status(program(TELEPORT)) == "✓ proved, checked by Lean 4"

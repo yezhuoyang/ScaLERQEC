@@ -139,7 +139,7 @@ def test_the_library_is_what_lean_has_proved(folder):
 def proof_text(q):
     """What Lean gets if the codes are proved."""
     for c in q.cases[0].codes.values():
-        c.proof.answer = _lean.Answer(True, "", True, "4", "", "")
+        c.proof._answer = _lean.Answer(True, "", True, "4", "", "")
     return q.proof.lean
 
 

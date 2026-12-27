@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from functools import cached_property
 from typing import Any, TypeVar
 
 from . import _lean as lean_
@@ -80,9 +79,13 @@ class Checked(Shown, ABC):
     def gap(self) -> str:
         """Why there is no complete proof for Lean, or ""."""
 
-    @cached_property
+    _answer: lean_.Answer | None = None
+
+    @property
     def answer(self) -> lean_.Answer | None:
-        return lean_.ask(self.lean, self.theorems)
+        """What Lean says. Only an answer is kept: without one, a record may still arrive."""
+        self._answer = self._answer or lean_.ask(self.lean, self.theorems)
+        return self._answer
 
     def check(self) -> Text:
         """Asks Lean now, and does not read the record of an earlier answer. Without Lean, nothing changes.
@@ -90,7 +93,7 @@ class Checked(Shown, ABC):
         Use this if other people, or their programs, can write into the folder with the records.
         """
         if not self.gap:
-            self.answer = lean_.ask(self.lean, self.theorems, again=True) or self.answer
+            self._answer = lean_.ask(self.lean, self.theorems, again=True) or self._answer
         return self.status
 
     @property
