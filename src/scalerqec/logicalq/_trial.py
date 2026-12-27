@@ -59,6 +59,8 @@ class Writer:
 
     def __init__(self, count: int = 0) -> None:
         self.circuit, self.count = stim.Circuit(), count
+        self.ticks = 0
+        self.steps: list[int] = []  # the time step of every measurement
 
     def measure(self, p: Word) -> Records:
         """The measurement of an operator, and its number."""
@@ -76,6 +78,7 @@ class Writer:
         else:
             return NONE
         self.count += 1
+        self.steps.append(self.ticks)
         return frozenset([self.count - 1])
 
     def mark(self, name: str, of: Records, at: Sequence[int] | int) -> None:
@@ -91,6 +94,7 @@ class Writer:
         for c in body:
             if isinstance(c, Tick):
                 self.circuit.append("TICK")
+                self.ticks += 1
             elif isinstance(c, Gate):
                 self.circuit.append(c.name, c.qubits)
             elif isinstance(c, (Prepare, Plus)):
@@ -346,6 +350,38 @@ def _latest(value: Records, equal: Mapping[int, Sequence[Records]]) -> Records:
     return value
 
 
+def _times(some: Sequence[Records], steps: Mapping[int, int]) -> list[int]:
+    """The time of every detector: 0, 1, 2, ... It is one more than that of the detectors before it with one of its results.
+
+    So the rounds of a memory that is one program have the times 0, 1, 2, ..., as the rounds of `Program.memory` do. A detector
+    whose results no other one has had before is as early as the others that end in the same time step. If two of them end in the same
+    step, one is before the other if the other has all its results of this step and more: the last round comes before the
+    comparison with the qubits of the code, also if all are measured together.
+
+    Args:
+        some: The results whose sum is a detector.
+        steps: The time step of every result. Others, from before the program, do not matter.
+    """
+    ends = [max((steps[r] for r in of if r in steps), default=-1) for of in some]
+    times, had, now = [0] * len(some), dict[int, int](), 0
+    for step, group in groupby(sorted(range(len(some)), key=ends.__getitem__), ends.__getitem__):
+        new = {i: frozenset(r for r in some[i] if steps.get(r) == step) for i in group}
+        after = {
+            i: 1 + max(had[r] for r in some[i] if r in had) for i in new if had.keys() & some[i]
+        }
+        first, begin = min(after.values(), default=now), dict[int, list[int]]()
+        for i in sorted(new, key=lambda i: len(new[i])):
+            before = (j for r in new[i] for j in begin.get(r, ()) if new[j] < new[i])
+            times[i] = max([after.get(i, first), *(1 + times[j] for j in before)])
+            if new[i]:
+                begin.setdefault(min(new[i]), []).append(i)
+        for i, own in new.items():
+            for r in own:
+                had[r] = max(had.get(r, 0), times[i])
+        now = max(times[i] for i in new)
+    return times
+
+
 def trial(
     made: Meaning,
     flows: Sequence[tuple[Word, Assertion]],
@@ -450,7 +486,7 @@ def trial(
     own = alone.run(commands(made.timed), made.known, given)
     rounds, count, later = list[stim.Circuit](), head.count, dict[Word, Records]()
     for _ in range(repeat):
-        w, later = Writer(count + alone.count), {}
+        w, later, found = Writer(count + alone.count), {}, list[tuple[int, Records]]()
         w.circuit += alone.circuit
         results = {i: frozenset(count + r for r in records) for i, records in own.items()}
         results |= {i: known.of(p) for i, p in enumerate(told)}
@@ -462,12 +498,15 @@ def trial(
                 later[b.word] = value ^ known.of(a * p)
                 continue
             if seen(a):
-                w.mark("DETECTOR", value ^ known.of(a * p), (number, 0))
+                found.append((number, value ^ known.of(a * p)))
             number += 1
             if (a * p).qubits:
                 measured[plain(a * p)] = value
             elif value:
                 equal.setdefault(min(value), []).append(value)
+        times = _times([of for _, of in found], dict(enumerate(alone.steps, count)))
+        for (at, of), t in zip(found, times):
+            w.mark("DETECTOR", of, (at, t))
         sums = [s ^ _told(results, b.sign) ^ known.of(p) for s, (_, b, p) in zip(sums, logical)]
         known = Known(
             n,
@@ -477,7 +516,7 @@ def trial(
                 for (c, p, now), sign in zip(ends_, signs, strict=True)
             },
         )
-        w.circuit.append("SHIFT_COORDS", [], (0, 1))
+        w.circuit.append("SHIFT_COORDS", [], (0, 1 + max(times, default=0)))
         w.circuit.append("TICK")
         rounds.append(w.circuit)
         count = w.count

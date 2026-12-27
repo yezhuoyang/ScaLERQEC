@@ -450,6 +450,8 @@ def test_the_memories_of_stim(d, rounds, basis):
     )
     place = stim_places(old, basis)
     assert sorted(place.values()) == list(range(new.circuit().num_detectors))
+    times = new.circuit().get_detector_coordinates()
+    assert all(times[place[i]][1] == t for i, (_, _, t) in old.get_detector_coordinates().items())
     here = errors(new.circuit(four(a=0.001, b=0.002, c=0.003, e=0.004).compile(unproved=True)))
     there = errors(old, place.get)
     assert here.keys() == there.keys()
@@ -468,6 +470,54 @@ def test_a_memory_in_which_the_other_checks_have_no_lines():
     assert "⊕ s[r, i]) | r ∈ {1..n − 1}, i ∈ {(d² − 1)/2..d² − 2}" in text
     ring = memory_program(bicycle_round("[[72,12,6]]"), "Z", detectors="Z")(2)
     assert ring.trial(unproved=True).circuit().num_detectors == 3 * 36
+
+
+@pytest.mark.parametrize("detectors, basis", [("XZ", "X"), ("XZ", "Z"), ("Z", "Z")])
+@pytest.mark.parametrize("rounds", [1, 2, 4])
+def test_the_time_of_a_detector(detectors, basis, rounds):
+    """The rounds of a memory that is one program have the numbers of the rounds between perfect measurements. The windows of a
+    decoder need them.
+    """
+
+    def times(circuit):
+        places = circuit.get_detector_coordinates()
+        found = [places[i][1] for i in range(len(places))]
+        assert found == sorted(found)
+        return found
+
+    for round_ in (
+        SurfaceRound,
+        bicycle_round("[[72,12,6]]"),
+        bicycle_round("[[72,12,6]]", gates="CZ"),
+    ):
+        sizes = (3,) if round_ is SurfaceRound else ()
+        whole = memory_program(round_, basis, detectors=detectors, apart=rounds == 2)
+        half = 4 if sizes else 36
+        found = times(whole(*sizes, rounds).trial(unproved=True).circuit())
+        every = half * len(detectors)
+        assert found == [
+            *half * [0],
+            *(t for t in range(1, rounds) for _ in range(every)),
+            *half * [rounds],
+        ]
+        alone = round_(*sizes).memory(rounds, basis, unproved=True, detectors=detectors).circuit()
+        assert {*times(alone)} == {*found}
+
+
+def test_qubits_that_are_prepared_and_measured_apart():
+    """There are two more time steps, and the qubits of the code wait while the ancillas are prepared first and measured last."""
+    waits = noise(
+        "noise Wait ⊨ independent ≔ idle ↦ {X : 0.01} ; gate₁, gate₂, reset, measure ↦ nothing"
+    )
+    one, two = (
+        memory_program(SurfaceRound, apart=apart)(3, 2).trial(unproved=True)
+        for apart in (False, True)
+    )
+    ticks = [t.circuit().num_ticks for t in (one, two)]
+    assert ticks[1] == ticks[0] + 2
+    every = f"X_ERROR(0.01) {' '.join(map(str, range(9)))}\n"
+    layers = [str(t.circuit(waits.compile(unproved=True))).count(every) for t in (one, two)]
+    assert layers == [2, 4]
 
 
 @pytest.mark.parametrize("name", CHECKS)

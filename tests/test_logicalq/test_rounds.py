@@ -1,6 +1,7 @@
 """Programs with time steps and with many lines: the rounds of the library, and what they are written with."""
 
 import itertools
+import re
 
 import numpy as np
 import pytest
@@ -32,6 +33,7 @@ from scalerqec.logicalq.rounds import (
     ToricRound,
     bicycle_round,
     checks_round,
+    direct_round,
 )
 
 from . import old_families
@@ -273,9 +275,55 @@ def test_a_bicycle_round_in_eight_steps(name):
     assert gates(short) == gates(long, new.get)
 
 
-def test_a_bicycle_round_has_eight_or_nine_steps():
-    with pytest.raises(ValueError, match="there are rounds with 8 and with 9 time steps"):
-        bicycle_round("[[72,12,6]]", steps=7)
+def test_a_bicycle_round_with_cz():
+    """The same qubits meet in the same steps. That the results are the checks is the matter of the proof."""
+    code = bicycle("[[72,12,6]]", d=2, name="Own")
+    text = str(circuit(bicycle_round(code, gates="CZ")))
+    assert not re.search("CX|RX|MX", text)
+    steps_ = [step.split()[0] for step in text.split("TICK")]
+    assert steps_ == [*"RH", *2 * ["CZ"], "H", *3 * ["CZ"], "H", *2 * ["CZ"], "H", "s[0]"]
+    pairs = [
+        [
+            {
+                t.value
+                for op in stim.Circuit(step)
+                if len(op.targets_copy()) == 2
+                for t in op.targets_copy()
+            }
+            for step in str(in_stim(bicycle_round(code, gates=gates))).split("TICK")
+        ]
+        for gates in ("CX", "CZ")
+    ]
+    assert [p for p in pairs[0] if p] == [p for p in pairs[1] if p]
+
+
+@pytest.mark.parametrize("options", [dict(steps=7), dict(gates="CY"), dict(gates="CZ", steps=8)])
+def test_a_bicycle_round_that_does_not_exist(options):
+    with pytest.raises(ValueError, match="with 8 and with 9|it is 'CX' or 'CZ'|has CX gates"):
+        bicycle_round("[[72,12,6]]", **options)
+
+
+@pytest.mark.parametrize("name", FAMILIES)
+@pytest.mark.parametrize("d", [2, 3])
+def test_all_checks_measured_as_products(name, d):
+    """For every size, and for one: the same specification as the round with ancillas."""
+    code, round_, _, _ = FAMILIES[name]
+    every, one = direct_round(code)(d), direct_round(code(d))
+    for q in (every, one):
+        assert not q.proof._open and not q.proof.again
+        assert in_stim(q).num_measurements == len(code(d).sheet.checks)
+    assert [str(f) for f in direct_round(code).definition.flows] == [
+        str(f) for f in round_.definition.flows
+    ]
+    assert direct_round(code).title == f"{code.title}Checks" and one.title == every.title
+    assert str(circuit(every)) == str(circuit(one))
+
+
+def test_a_code_whose_number_of_checks_is_not_known():
+    q = direct_round(XZZX(3), "Mixed")
+    assert q.title == "Mixed" and not q.proof._open
+    with pytest.raises(ValueError, match="how many checks XZZX has for every size"):
+        direct_round(XZZX)
 
 
 def test_other_codes_have_no_bicycle_round():
@@ -298,9 +346,9 @@ def test_every_round_has_a_proof(round_, numbers):
     assert not q.proof._open and not q.proof.again
 
 
-@pytest.mark.parametrize("steps", [8, 9])
-def test_a_round_of_a_bicycle_code_has_a_proof(steps):
-    q = bicycle_round(bicycle(6, 3, "1 + x + y", "1 + x^2 + y^2", d=2), steps=steps)
+@pytest.mark.parametrize("options", [dict(steps=8), dict(steps=9), dict(gates="CZ")])
+def test_a_round_of_a_bicycle_code_has_a_proof(options):
+    q = bicycle_round(bicycle(6, 3, "1 + x + y", "1 + x^2 + y^2", d=2), **options)
     assert not q.proof._open and not q.proof.again
 
 

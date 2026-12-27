@@ -298,7 +298,9 @@ def _written(name: str, code: Code, start: str, steps: Sequence[str], results: s
 ZEROS = "code Zeros (m : ℕ) ⊨ ⟦m, 0⟧, weight ≤ 1, CSS ≔ ⟨Z[i] | i ∈ {0..m − 1}⟩"
 
 
-def bicycle_round(code: Code | str, name: str = "", *, steps: int = 9) -> Program:
+def bicycle_round(
+    code: Code | str, name: str = "", *, steps: int = 9, gates: str = "CX"
+) -> Program:
     """A round of all checks of a bicycle code, with seven steps of gates, as in table 5 of arXiv:2308.07915.
 
     .. code-block:: python
@@ -313,12 +315,19 @@ def bicycle_round(code: Code | str, name: str = "", *, steps: int = 9) -> Progra
             With 8, it is the cycle of the paper: the ancillas of the X checks have no gate in the first step of gates, and are
             prepared there. Those of the Z checks have none in the last one, and are measured there. Then they are prepared for
             the next round. So they belong to what the program gets and gives back: ``z : Zeros(l·m)``.
+        gates: "CX", or "CZ" for a machine that has CZ and Hadamard gates, and prepares and measures only Z. The seven steps of gates
+            are the same, and there are four more with Hadamard gates: before the first one, after the second one, after the fifth one,
+            and after the last one.
 
     Raises:
         ValueError: If the code is not written with two polynomials, or if one has another number of terms.
     """
     if steps not in (8, 9):
         raise ValueError(f"steps={steps!r}: there are rounds with 8 and with 9 time steps")
+    if gates not in ("CX", "CZ"):
+        raise ValueError(f"gates={gates!r}: it is 'CX' or 'CZ'")
+    if gates == "CZ" and steps == 8:
+        raise ValueError("the round with 8 time steps has CX gates")
     if isinstance(code, str):
         code = bicycle(code)
     x = next((r.of for r in code.rows if r.letter == "X"), None)
@@ -333,7 +342,7 @@ def bicycle_round(code: Code | str, name: str = "", *, steps: int = 9) -> Progra
     if len(terms) != 2:
         raise ValueError("this schedule is for two polynomials with three terms each")
     l, m = map(code.number, group.sizes)
-    gates: list[list[str]] = [[] for _ in range(7)]
+    moments: list[list[str]] = [[] for _ in range(7)]
     for side, (parts, times) in enumerate(zip(terms, BICYCLE_STEPS)):
         for term, both in zip(parts, times):
             down, right = divmod(value(term, code.tables, code.number).rows[0].bit_length() - 1, m)
@@ -344,10 +353,10 @@ def bicycle_round(code: Code | str, name: str = "", *, steps: int = 9) -> Progra
                 column = f"(j + {j}) % {m}" if j else "j"
                 first = "" if side == (kind == "z") else f"{l * m} + "
                 qubit = f"q[{first}{m}·{f'({row})' if i else row} + {column}]"
-                gate = f"CX(x[i, j], {qubit})" if kind == "x" else f"CX({qubit}, z[i, j])"
-                gates[step - 1].append(gate)
+                gate = f"(x[i, j], {qubit})" if kind == "x" else f"({qubit}, z[i, j])"
+                moments[step - 1].append(gates + gate)
     every = f"i ∈ {{0..{l - 1}}}, j ∈ {{0..{m - 1}}}"
-    layers = [f"for {every} {{ {' ; '.join(sorted(some, reverse=True))} }}" for some in gates]
+    layers = [f"for {every} {{ {' ; '.join(sorted(some, reverse=True))} }}" for some in moments]
     name = name or f"{code.title}Round"
     if steps == 8:
         half, checks = l * m, len(code.sheet.checks)
@@ -361,12 +370,23 @@ def bicycle_round(code: Code | str, name: str = "", *, steps: int = 9) -> Progra
             "  return q, z, s",
             **{code.title: code._with({})},
         )
+    begin, end = "x[i, j] ← |+⟩", "X(x[i, j])"
+    if gates == "CZ":
+        # a CX gate is a CZ gate with H on its target before and after it. The X checks have their gates with the left half in
+        # the steps 2, 6 and 7, and with the right half in the steps 3 to 5. For the Z checks it is the other way round.
+        begin, end = "x[i, j] ← |0⟩", "Z(x[i, j])"
+        outside = (
+            f"for {every} {{ H(x[i, j]) ; H(z[i, j]) }} ;\n  "
+            f"for k ∈ {{0..{l * m - 1}}} {{ H(q[k]) }}"
+        )
+        inside = f"for k ∈ {{0..{2 * l * m - 1}}} {{ H(q[k]) }}"
+        layers = [outside, *layers[:2], inside, *layers[2:5], inside, *layers[5:], outside]
     return _written(
         name,
         code,
-        f"for {every} {{ x[i, j] ← |+⟩ }} ;\n  for {every} {{ z[i, j] ← |0⟩ }}",
+        f"for {every} {{ {begin} }} ;\n  for {every} {{ z[i, j] ← |0⟩ }}",
         layers,
-        f"M(X(x[i, j])) | {every}, M(Z(z[i, j])) | {every}",
+        f"M({end}) | {every}, M(Z(z[i, j])) | {every}",
     )
 
 
@@ -419,6 +439,55 @@ def checks_round(code: Code, schedule: Any, name: str = "") -> Program:
     )
 
 
+# the number of all checks, for every size: that of the results of the round
+_NUMBER = {
+    p.definition.parameters[-1].type.name: str(p.definition.outputs[1].type.size)
+    for p in _ROUNDS.values()
+}
+
+
+def direct_round(code: Code, name: str = "") -> Program:
+    """All checks, each measured as one product, without ancillas and gates.
+
+    .. code-block:: python
+
+        direct_round(Toric).memory(5, "Z")   # five times, for every size of the toric code
+        direct_round(bicycle("[[72,12,6]]")).trial(observables="Z")  # once
+
+    This is the round for noise on the qubits of the code alone ("code capacity"), and for such noise and wrong results
+    ("phenomenological noise").
+
+    Args:
+        code: The code, for one size or for every size. For every size, the number of its checks has to be known. It is for the codes
+            that have a round here.
+        name: The name of the program. Without it, it is the name of the code with ``Checks`` behind it.
+
+    Raises:
+        ValueError: If the number of checks is not known.
+    """
+    sizes = code.missing
+    if sizes and code.title not in _NUMBER:
+        raise ValueError(
+            f"it is not known how many checks {code.title} has for every size: give it one"
+        )
+    k = str(code.claimed.size.k) if sizes else str(code.sheet.k)
+    number = _NUMBER[code.title] if sizes else str(len(code.sheet.checks))
+    head = f" ({' '.join(sizes)} : ℕ)" if sizes else ""
+    block = f"{code.title}({', '.join(sizes)})" if sizes else str(code.type)
+    kept = [
+        f"{bar}(q) ↦ {bar}(q)" if k == "1" else f"{bar}[k](q) ↦ {bar}[k](q) | k ∈ {{0..{_less(k)}}}"
+        for bar in ("X̄", "Z̄")
+        if k != "0"
+    ]
+    every = f"i ∈ {{0..{_less(number)}}}"
+    return program(
+        f"def {name or code.title + 'Checks'}{head} (q : {block}) : (q : {block}, s : 𝔹^({number}))\n"
+        f"  ⊨ {', '.join([*kept, f'S[i](q) ↦ (−1)^s[i] | {every}'])} ≔\n"
+        f"  for {every} {{ s[i] ← M(S[i](q)) }} ;\n  return q, s",
+        **({} if sizes else {code.title: code._with({})}),
+    )
+
+
 CHECKS = {
     "Surface": ("(d² − 1)/2", "(d² − 1)/2"),
     "SurfaceRectangle": ("(a − 1)·(b + 1)/2", "(a + 1)·(b − 1)/2"),
@@ -442,6 +511,7 @@ def memory_program(
     tick: bool = True,
     even: bool = False,
     detectors: str = "XZ",
+    apart: bool = False,
 ) -> Program:
     """A whole memory experiment as one program: all qubits are prepared, n rounds follow, and all qubits are measured.
 
@@ -470,6 +540,8 @@ def memory_program(
         even: Whether the program is for even d, if the round is one of the rotated surface code. One program cannot be for
             both, because this code has d²/2 X checks for even d and (d² − 1)/2 for odd d.
         detectors: Which checks have lines, and so detectors: "XZ", or only those of the basis. The other checks are measured, too.
+        apart: Whether the qubits of the code are prepared before the ancillas and measured after them, in time steps of their own,
+            and not together with them.
 
     Raises:
         ValueError: If the round takes or gives more than this, if a check has X and Z, or if the size is open and nothing says
@@ -537,7 +609,7 @@ def memory_program(
         f"for i ∈ {{{r.begin}..{r.end}}} {{ e[i] ← s[n − 1, i{r.shift}] ⊕ {block}.S[i{r.shift}](m) }} ;"
         for r in runs
     ]
-    between = "tick ; " if tick else ""
+    between, alone = "tick ; " if tick else "", "tick ;\n  " if apart else ""
     start = "Zero" if basis == "Z" else "Plus"
     text = f"""
 {open_}
@@ -550,9 +622,9 @@ def {name}{f" ({' '.join([*sizes, 'n'])} : ℕ)"} (x : {bits_}) : (L : {bits_}, 
   ⊨ {("," + chr(10) + "    ").join(lines)} ≔
   q ← {start}{f"({', '.join(sizes)})" if sizes else ""} ;
   {each.format(f"{flip}{a}(q)^x{a}")} ;
-  q, s[0] ← Round({given}q) ;
+  {alone}q, s[0] ← Round({given}q) ;
   for r ∈ {{1..n − 1}} {{ {between}q, s[r] ← Round({given}q) }} ;
-  m ← ⟨M({basis}(q[j])) | j ∈ {{0..{_less(n)}}}⟩ ;
+  {alone}m ← ⟨M({basis}(q[j])) | j ∈ {{0..{_less(n)}}}⟩ ;
   {(chr(10) + "  ").join(ends)}
   {each.format(f"L{a} ← {block}.{bar}{a}(m)")} ;
   return L, s, e
@@ -640,5 +712,6 @@ __all__ = [
     "ToricRound",
     "bicycle_round",
     "checks_round",
+    "direct_round",
     "memory_program",
 ]
