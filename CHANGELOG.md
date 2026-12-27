@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 1.5.0 (not released)
 
 ### New
 
@@ -26,12 +26,38 @@
 - `memory(..., marks=True)` and `stability(..., marks=True)` write `I_ERROR[round]` on the data qubits once in every round, for noise models such as code capacity and phenomenological noise. The mark does nothing in Stim and in ScaLERQEC.
 - `scalerqec.language.clifford`: circuits of Stim with names for results and with decisions, as text and as a tree. LogicalQ is translated to it. `scalerqec.dynamic` takes its text or its tree, for `logical_error_rate` and `diagnose`.
 
+### Changed
+
+- The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
+- `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.
+
 ### Repaired
 
 - On Python 3.10, `scalerqec serve` and `%ask` say that they need Python 3.11 or newer. They advised to install the package `mcp`, which pip leaves out there.
 - The diagnosis of a program with decisions says "a loop has given up" only of loops, and no longer of `c.fail()`.
+
+## 1.4.2
+
+### Repaired
+
+- What-ifs stated an error that was too small for the new logical error rate. `report.what_if(...)` finds a factor, and multiplies the rate of now by it. Only the error of the factor was given: on the
+  command line, in the answers for AI agents and in the tables of the pages it stood beside the new rate, as `rel_err` or "±", though the rate of now has an error, too. With the usual 3 % for it, and a factor
+  known to 0.5 to 1 %, the error of the new rate is 3 to 6 times as large as it was printed. The rates and the factors themselves were right. Now the new rate has a 95 % interval with both errors in it, `change.low`
+  to `change.high`, and `change.rel_err`. The factor keeps its own error: `change.error`, and `factor_rel_err` in the answers of `scalerqec report --what-if`. Tests count over many runs how often the
+  interval contains the exact rate, for circuits, with post-selection, and for programs with decisions. This was wrong since 1.2.0, for programs since 1.4.0. Programs that read `rel_err` from these
+  answers now get the error of the rate, as its place beside `ler` says.
+- For rare failures, the shots of a diagnosis no longer follow the same random numbers as those of the answer with the same seed. Their errors were correlated (0.4 in our test).
+- `diagnose` stopped with "the faults of the circuit do not add up to the fault table" for some channels: `PAULI_CHANNEL_1` with a probability 0, chains of `ELSE_CORRELATED_ERROR`, and noise with a total
+  probability above 1/2, if some of their outcomes do the same, or together are independent errors. They share the rate of their column now.
+
+## 1.4.1
+
+### Repaired
+
 - Notebook agent on macOS and Linux: if you stopped it in the moment in which a short wait ran out, the cell could stay busy until the kernel was started again. `queue.SimpleQueue` of Python waits for ever
   then, and is not used here any more.
+- `pip install "scalerqec[ldpc]"` takes version 2 of the package ldpc. Version 3 came out on 2026-12-27, and stimbposd cannot be imported with it: `decoding.bposd`, which is only there for comparisons,
+  then said that stimbposd is not installed. The BP+OSD of ScaLERQEC itself never needed these packages.
 - The line about an agent at work is there at once, also for agents other than Claude and Codex.
 
 ## 1.4.0
@@ -52,11 +78,6 @@ Circuits decide with `if` and `while` on their own measurement results.
 ### Not yet
 
 - T gates and leakage in a circuit that decides, and the methods `min_weight` and `sectors` for it.
-
-### Changed
-
-- The rates that the noise models write into a circuit are the doubles next to the exact numbers. `SI1000NoiseModel(0.003)` writes `DEPOLARIZE1(0.0003)`; before, it was 0.00030000000000000003.
-- `SD6NoiseModel`, `SI1000NoiseModel`, `SIDNoiseModel`, `EM3NoiseModel`, `NoiseModel` and `CustomNoiseModel` are short names for written models now. `.written` shows the text. They put the same noise at the same places as before. If all rates follow from p, the first five have a proved specification. If p is not in its range, results say `SPECIFICATION NOT PROVED` after the name of the model.
 
 ## 1.3.0
 

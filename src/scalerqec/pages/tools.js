@@ -203,14 +203,21 @@ function reweigh({ reweight: R, ler }, factors) {
   return { factor: fails / stays, error: Math.hypot(a, b), kept: Math.min(1, ler.kept * stays * Math.exp(-less)) };
 }
 
+/* The 95 % interval of the logical error rate if it changes by this factor, with the errors of both. As `Change` in diagnosis.py. */
+function changed({ value, low, high }, { factor, error }) {
+  const y = value * factor, wide = (x) => Math.exp(Math.hypot(Math.log(x), 1.959964 * error));
+  return y > 0 && Number.isFinite(error) ? { y, low: low > 0 ? y / wide(value / low) : 0, high: Math.min(y * wide(high / value), Math.max(y, 1)) } : { y, low: 0, high: 1 };
+}
+const between = ({ low, high }) => `${number(low, 2)} to ${number(high, 2)}`;
+
 /* The error budget, and sliders for the strength of every kind of noise. `state` has their `factors`, and one for `all`. */
 function budgetView(DATA, state) {
   const R = DATA.reweight, top = Math.max(...DATA.budget.map((b) => b.share)), readouts = [], sliders = [];
   const live = h("div");
   const apply = () => {
-    const f = state.factors.map((x) => x * state.all), now = reweigh(DATA, f), same = f.every((x) => x === 1), rough = now.error > 0.3 || !isFinite(now.error);
+    const f = state.factors.map((x) => x * state.all), now = reweigh(DATA, f), same = f.every((x) => x === 1), rough = now.error > 0.3 || !isFinite(now.error), rate = changed(DATA.ler, same ? { factor: 1, error: 0 } : now);
     live.replaceChildren(...[
-      h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: number(DATA.ler.value * (same ? 1 : now.factor)) }),
+      h("h3", { text: same ? "As it is" : "With these changes" }), h("div", { class: "live", text: number(rate.y) }), h("div", { class: "soft", text: `95 % interval ${between(rate)}` }),
       h("div", { class: "soft", text: same ? "Move the sliders to see what would help." : `${now.factor < 1 && now.factor > 0 ? `${number(1 / now.factor, 3)} times lower` : `${number(now.factor, 3)} times as high`}, ± ${percent(now.error)}` + (now.kept === null ? "" : `; keeps ${percent(now.kept)} of the shots`) }),
       rough ? h("div", { class: "warn", text: "▲ Too large a change for this sample. Run the changed noise itself." }) : null, h("div", { style: "height:12px" }), strengths(DATA, state.factors, same)].filter(Boolean));
     settle(live);
@@ -237,8 +244,8 @@ function budgetView(DATA, state) {
 /* The logical error rate against the strength of all noise, as far as the sample can tell */
 function strengths(DATA, factors, same) {
   const xs = Array.from({ length: 25 }, (_, i) => 0.25 * 8 ** (i / 24));
-  const line = (f) => xs.map((x) => ({ x, ...reweigh(DATA, f.map((a) => a * x)) })).filter((p) => p.error < 0.3 && p.factor > 0).map((p) => ({ x: p.x, y: p.factor * DATA.ler.value }));
-  const series = [{ name: "as it is", colour: SERIES[0], curve: line(factors.map(() => 1)) }, same ? null : { name: "changed", colour: SERIES[1], curve: line(factors) }].filter((one) => one && one.curve.length > 1);
+  const line = (f) => xs.map((x) => ({ x, ...reweigh(DATA, f.map((a) => a * x)) })).filter((p) => p.error < 0.3 && p.factor > 0).map((p) => ({ x: p.x, ...changed(DATA.ler, p) }));
+  const of = (name, colour, f) => { const curve = line(f); return { name, colour, curve, band: curve }; }, series = [of("as it is", SERIES[0], factors.map(() => 1)), same ? null : of("changed", SERIES[1], factors)].filter((one) => one && one.curve.length > 1);
   return series.length ? lines(series, { height: 220, ends: false, xlog: true, xs: [0.25, 2], xname: "strength of all noise", yname: "logical error rate", xtext: (x) => `× ${number(x, 2)}`, marks: [{ x: 1, text: "" }], label: "Logical error rate against the strength of all noise" }) : null;
 }
 

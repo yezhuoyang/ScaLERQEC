@@ -470,17 +470,24 @@ def test_what_if_from_a_file_is_that_of_python(folder):
         for change in {"CX": 0.5}, {"CX": 0, "idle": 2}, {"readout": 1}:
             mine, wanted = tasks.report(file, what_if=change), found.what_if(change)
             assert mine["factor"] == pytest.approx(
-                wanted.factor, rel=4 * mine["rel_err"] + 0.001
+                wanted.factor, rel=4 * mine["factor_rel_err"] + 0.001
             ) and mine["ler"] / mine["factor"] == pytest.approx(found.answer.ler, rel=0.001)
             # the file has only a part of the sample
-            assert (
-                wanted.error - 1e-6 <= mine["rel_err"] < 0.1 and mine["reliable"] is wanted.reliable
-            )
+            assert wanted.error - 1e-6 <= mine["factor_rel_err"] < 0.1
+            assert mine["reliable"] is wanted.reliable
+            # the error of the logical error rate itself is in its interval, and beside it
+            assert mine["rel_err"] >= max(mine["factor_rel_err"], 0.9 * found.answer.rel_err)
+            for end in "low", "high":
+                assert mine[end] == pytest.approx(
+                    getattr(wanted, end), rel=4 * mine["factor_rel_err"]
+                )
             assert mine["kept"] == (
                 None if wanted.kept is None else pytest.approx(wanted.kept, rel=0.01)
             )
         half = tasks.report(file, what_if={"noise": 0.5})
-        assert half["factor"] == pytest.approx(found.what_if(0.5).factor, rel=4 * half["rel_err"])
+        assert half["factor"] == pytest.approx(
+            found.what_if(0.5).factor, rel=4 * half["factor_rel_err"]
+        )
         assert "not reliable" in tasks.report(file, what_if={"noise": 40})["text"]
         assert tasks.report(file, section="checks")["total"] == 0  # only the tasks add this section
         assert ("keeps" in tasks.report(file, what_if={"CX": 0.5})["text"]) is bool(postselect)

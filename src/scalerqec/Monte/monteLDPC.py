@@ -23,7 +23,7 @@ class MonteLDPC(MonteLERcalc):
     built anew for every circuit.
 
     By default this is :class:`scalerqec.bp_osd.BpOsd`. If one of the four options of BP+OSD is
-    given, it is the decoder of the package stimbposd (``pip install stimbposd``), which is slower.
+    given, it is the decoder of the package stimbposd (``pip install "scalerqec[ldpc]"``), which is slower.
     The other arguments and all methods are those of MonteLERcalc.
 
     Args:

@@ -109,9 +109,16 @@ struct Sites {
 // Throws if there is an instruction of the leakage dialect. walk_backwards does not mind them.
 void refuse_leakage(const std::vector<Instruction>& circuit);
 
-// The fault table of a Clifford circuit with Pauli noise. With merge, equal faults anywhere in the circuit are one column,
-// with the sum of their rates. Without, every column belongs to one place, and the columns are in the order of the
-// circuit; `sites`, if given (and empty), tells which place.
-FaultTable compile(const std::vector<Instruction>& circuit, bool merge = true, Sites* sites = nullptr);
+// The columns of a fault table.
+enum class Columns {
+    kMerged,    // equal faults anywhere in the circuit are one column, with the sum of their rates
+    kOutcomes,  // one for every outcome of every noise channel
+    kShares,    // those of kMerged, but each one divided among the outcomes and places that it comes from. A channel can lose
+                // outcomes: if X and Z errors are independent, a Y error is one of each
+};
+
+// The fault table of a Clifford circuit with Pauli noise. If they are not merged, every column belongs to one place, and the
+// columns are in the order of the circuit; `sites`, if given (and empty), tells which place.
+FaultTable compile(const std::vector<Instruction>& circuit, Columns columns = Columns::kMerged, Sites* sites = nullptr);
 
 }  // namespace scaler

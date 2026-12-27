@@ -150,7 +150,7 @@ VIEWS.diagnosis = (DATA, root) => {
   function tables() {
     const part = (x) => [percent(x.share), number(x.power, 3), number(x.error, 1), number(x.rate, 3), percent(x.in_cores)], head = ["Share", "Power", "Error", "Faults per shot", "In cores"];
     return [h("h2", { text: "All numbers" }), h("div", { class: "card" },
-      table("Kinds of noise", ["Noise", ...head, "LER without it", "if halved", "if doubled"], DATA.budget.map((b) => [b.name, ...part(b), ...["removed", "halved", "doubled"].map((k) => `${number(b.if[k].ler, 3)} ± ${percent(b.if[k].error)}`)])),
+      table("Kinds of noise", ["Noise", ...head, "LER without it", "if halved", "if doubled"], DATA.budget.map((b) => [b.name, ...part(b), ...["removed", "halved", "doubled"].map((k) => `${number(b.if[k].ler, 3)} (${between(changed(DATA.ler, b.if[k]))})`)])),
       DATA.blocks.length ? table("Blocks", ["Block", ...head], DATA.blocks.map((b) => [b.name, ...part(b)])) : null,
       table("Rounds", ["Round", ...head], DATA.rounds.map((x) => [x.name, ...part(x)])), table("Steps of a round", ["Step", ...head], DATA.steps.map((x) => [x.name, ...part(x)])),
       COUPLERS.length ? table("Pairs of qubits", ["Pair", ...head], COUPLERS.slice(0, 2000).map((x) => [x.name, ...part(x)])) : null,
