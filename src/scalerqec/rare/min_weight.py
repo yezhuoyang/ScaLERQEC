@@ -142,8 +142,7 @@ def min_weight(
     `Estimate.details` contains
 
       onset               the smallest number of faults for which a failure was found
-      never fail below    fewer faults than this never fail, if the decoder returns a lightest correction: found by a
-                          search over all sets of faults, and not proved in Lean
+      never fail below    fewer faults than this never fail, if the decoder returns a lightest correction (a search, no proof)
       failing sets        how many sets of `onset` faults fail (faults that flip the same detectors count as one)
       failing sets error  relative standard error of this number, 0 if they were counted one by one
       leading term        A, where A * scale**onset is the logical error rate for weak noise and the same decoder
