@@ -18,6 +18,7 @@ from typing import Any
 import stim
 
 from .. import _lean as lean
+from .. import _quantum as quantum
 from .._model import TooStrong, Unsupported, circuit_text, error_model, matching_graph, read_circuit
 from .._strip import Strip, edge_prices, find_strip
 from . import data
@@ -284,13 +285,15 @@ theorem proper : run.circuit.Proper := Circuit.proper_of_all (by decide +kernel)
 /-- {program} -/
 noncomputable abbrev noisy : Experiment := {noisy}
 
-/-- The lower end for every decoder that gets this `s`: `D` is any function of it. -/
-theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :=
+/-- The lower end for every decoder that gets this `s`, about the errors `T`: `D` is any function of `s`. -/
+theorem lower_errors (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :=
   {end} proper D ({shift}{gives}, single, _, _, _, _, _, _, _, flips.pass.read, flips.pass.rows,
     flips.pass.accounts, flips.pass.stretches⟩ (scatter_sound dens.1 dens.2 kinds_ok less_noise) detectors
     observables (by decide) value){done}
+
+{last}
 #print axioms lower
-show_derivation lower "lower.txt"
+show_born lower "lower.txt"
 show_statement run "statement.txt"
 """
 
@@ -547,6 +550,10 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
     checks = _CHECKS.format(detectors=f"{kept}.detectors", circuit=asked)
     checks += _SHARED if shared else _ALONE
     out["WalksChecks"] = f"import WalksData\n{_HEADER}{checks}"
+    step = quantum.last_step(walks.circuit)
+    out["WalksResults"] = (
+        f"import WalksData\nimport LerProof.LoadQuantum\nimport LerProof.DerivesQuantum\n{_HEADER}\n{step.head}"
+    )
     imports = "".join(f"import {module}\n" for module in parts)
     if walks.every:
         noisy, program, end = "", "`T ← noise ; s := ∂T`: the circuit with its noise.", "_every"
@@ -557,7 +564,16 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
         gives = "shares.gives_every facts rfl free ⟨⟨_, _, splits⟩"
     else:
         gives = f"facts.gives_{'every' if walks.every else 'strip'} ⟨named, prices"
+    last = step.theorem(
+        "lower",
+        "lower_errors D",
+        "(D : Nat → Option Nat)",
+        "D" if walks.every else f"(fun d => D (d &&& {mask}))",
+        f"(Circuit.{'shows_all' if walks.every else 'shows_only'} proper{'' if walks.every else ' _'})",
+        f".ge ({x} / {y})",
+    )
     end = _END.format(
+        last=f"/-- The lower end for every such decoder: the probability of the results by Born's rule. -/\n{last}",
         facts=_POOLED if shared else _CHECKED,
         program=program,
         noisy=f"(run.circuit.withNoise proper){noisy}",
@@ -569,7 +585,8 @@ theorem upto {{p : Nat → Bool}} {{n : Nat}} (h : (List.range n).all p = true) 
         y=y,
     )
     out["WalksProof"] = f"""import WalksChecks
-import LerProof.ShowDerivation
+import WalksResults
+import LerProof.ShowBorn
 {imports}{_HEADER}
 theorem value : {x} * 2 ^ B.balance.unit ≤ {y} * B.balance.floorN := by decide +kernel
 {chr(10).join(ends)}
@@ -706,4 +723,5 @@ def prove_walks(
     if found.value != bound:
         raise lean.LeanError(f"the theorem has the bound {found.value} instead of {bound}")
     lean.compare(folder / "statement.txt", read_circuit(circuit))
+    quantum.compare(folder, circuit)
     return found

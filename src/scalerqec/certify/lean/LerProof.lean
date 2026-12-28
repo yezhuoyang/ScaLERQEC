@@ -165,3 +165,7 @@ import LerProof.SourceFrames
 import LerProof.SourceBorn
 import LerProof.SourceCheck
 import LerProof.SourceRead
+-- the last step of a derivation: the event about the results
+import LerProof.Values
+import LerProof.DerivesQuantum
+import LerProof.ShowBorn

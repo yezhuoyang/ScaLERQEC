@@ -3,8 +3,8 @@ import LerProof.ProductFrames
 # The circuit in the file, with all gates and signs
 
 `Circuit` has only H, S, CX, CZ, R and M. Here is the circuit that people write, in the language of `ScalerCore/Circuit.lean`: Stim's gates with their
-matrices, measurements of products with a sign, resets in any basis. `Source.quantum` is the probability of an event by Born's rule, and people have to
-read the definitions up to it.
+matrices, measurements of products with a sign, resets in any basis. `Source.probability` is the probability of an event about the results by Born's rule,
+and people have to read the definitions up to it. `Source.quantum` is the same for an event about detectors and observables, compared with another run.
 
 `Source.reduce` is the circuit that `readStim` makes of it. `Source.born` (in `SourceBorn.lean`) proves that both have the same probabilities.
 
@@ -64,11 +64,13 @@ def lineProbability (n den : Nat) (A : (Nat → Bool) → Bool) : List Line → 
     meanOf den (lineProbability n den A lines (done ++ l.steps) m)
       (fun a => lineProbability n den A lines (done ++ l.steps ++ a.steps) (invert m a.m)) (l.faults (after done).recs) 1
 
+/-- The probability that `A` is true for the recorded results, by Born's rule. -/
+def Source.probability (S : Source) (n : Nat) (A : (Nat → Bool) → Bool) : Rat := lineProbability n S.den A S.lines [] fun _ => false
+
 /-- The probability of the event `E d x`, where `d` are the detectors and `x` the observables. Both are the parities of the results,
 compared with those of the run `o`, which is one without noise. -/
 def Source.quantum (S : Source) (n : Nat) (o : Nat → Bool) (E : Nat → Nat → Bool) : Rat :=
-  lineProbability n S.den (fun s => E (parities (fun i => s i ^^ o i) S.detectors) (parities (fun i => s i ^^ o i) S.observables))
-    S.lines [] fun _ => false
+  S.probability n fun s => E (parities (fun i => s i ^^ o i) S.detectors) (parities (fun i => s i ^^ o i) S.observables)
 
 /-- The circuit without noise. -/
 def Source.steps (S : Source) : List Step := S.lines.flatMap Line.steps

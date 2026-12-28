@@ -356,7 +356,7 @@ def main() -> None:
         (c["name"], e["decoders"])
         for c in known.values()
         for e in c["ends"]
-        if e["rules"] == lean.rules_of(e["imports"])
+        if e["rules"] == lean.rules_of(e["imports"]) and e["steps"][-1][0] == "H-born"
     }
     for _, name, what in jobs():
         if any((name, x) in done for x in DECODERS[what]) or (

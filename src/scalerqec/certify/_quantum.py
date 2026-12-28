@@ -1,27 +1,26 @@
-"""The rates in theorems about a circuit are the probabilities that Born's rule gives.
+"""The last step of a derivation: from the errors to the results of the circuit, by Born's rule.
 
-The theorems about rates carry each fault through the gates as a Pauli frame (``LerProof/Circuit.lean``). For one circuit,
-:func:`prove` lets Lean prove that this is the same number as the one from the state vectors of the circuit (``LerProof/Born.lean``)::
+The theorems about rates carry each fault through the gates as a Pauli frame (``LerProof/Circuit.lean``). For the circuit in the
+file, with the matrix of each gate and the signs of its measurements (``LerProof/Source.lean``), the kernel decides with one pass each
 
-    ∀ o, source.Possible n o → ∀ E, source.quantum n o E = circuit.expect fun d x => if E d x then 1 else 0
+- that the circuit in the theorems comes from it, instruction by instruction: ``run.reduces``,
+- that all detectors and observables have fixed values without noise: ``run.fixed``,
+- that these values are 0: ``run.zero``, for circuits of H, CX, and resets and measurements of a single X or Z without a sign.
 
-``source`` is the circuit in the file, with the matrix of each gate and with the signs of the measurements (``LerProof/Source.lean``), and
-``circuit`` is the one in the theorems about rates. It has only H, S, CX, CZ, R and M: Pauli gates and signs are left out, because they
-change no difference between two runs, and other gates are written with H, S, CX and CZ, up to such a Pauli gate. ``E d x`` is any
-event about the detectors ``d`` and the observables ``x``, such as ``D d ≠ x`` for a decoder ``D``, and ``o`` are the results of a run
-without noise.
+Then a bound for an event about the errors ``T`` is one for the results, from the state vector of the circuit (``LerProof/DerivesQuantum.lean``)::
 
-The kernel decides with one pass through both circuits that ``circuit`` comes from ``source``, and with one more pass that every run without noise gives
-the same detectors and observables.
+    ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ q    gives    ℙ[c ≠ ⊥ ∧ m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0] ≤ q
 
-Not proved: that ``source`` is what the text of the file means. :func:`prove` compares it line by line with what Stim has read.
+:func:`last_step` writes this step for a circuit. Where the third pass does not apply, the observable is compared with a run without noise,
+and has no names for its results.
+
+Not proved: that the circuit in Lean is what the text of the file means. :func:`compare` compares it line by line with what Stim has read.
 """
 
 from __future__ import annotations
 
-import re
-import time
 from collections.abc import Iterable
+from dataclasses import dataclass
 from fractions import Fraction
 from itertools import zip_longest
 from pathlib import Path
@@ -37,12 +36,8 @@ from ._model import (
     Unsupported,
     _arguments,
     _read,
-    circuit_text,
     read_circuit,
 )
-
-THEOREM = "quantum"
-"""The name of the theorem in ``QuantumClaim.lean``."""
 
 _PRODUCTS = {
     **{name: ("M", paulis) for name, paulis in _MEASUREMENTS.items()},
@@ -118,59 +113,135 @@ def _differences(printed: Path, circuit: stim.Circuit) -> list[str]:
     return [f"line {i}: {a!r} instead of {b!r}" for i, (a, b) in enumerate(pairs) if a != b]
 
 
-def prove(folder: str | Path, circuit: stim.Circuit, *, memory: int = 6000) -> float:
-    """Let Lean prove that the rates in all theorems about this circuit are those of quantum mechanics.
+_PLAIN = {"M": "Z", "MR": "Z", "MX": "X", "MRX": "X"}  # Stim gives each instruction one name
+_CLEARS = {"R": "Z", "MR": "Z", "RX": "X", "MRX": "X"}
 
-    The files in ``folder`` are the circuit, if it is not there yet, ``QuantumProof.lean``, and ``QuantumClaim.lean`` with the theorem.
 
-    Args:
-        folder: Where the files go. It can be the folder of a certificate for the same circuit.
-        circuit: The circuit.
-        memory: Megabytes for Lean.
-
-    Returns:
-        The seconds that Lean needed.
-
-    Raises:
-        LeanError: if a detector or an observable is random without noise, if the proof uses other axioms than those of Lean's
-            logic, or if the theorem is about another circuit.
-        Unsupported: if the circuit has instructions that the theorems do not cover.
+def _not_zero(circuit: stim.Circuit) -> str:
+    """Why the pass of ``LerProof/Values.lean`` does not accept a circuit, or "". It goes from the end to the start and keeps, for each
+    qubit, the detectors and observables whose operator contains X or Z there.
     """
-    folder, start = Path(folder), time.time()
+    flat = circuit.flattened()
     program = read_circuit(circuit)
-    folder.mkdir(parents=True, exist_ok=True)
-    if not (folder / "circuit.stim").exists():
-        (folder / "circuit.stim").write_text(circuit_text(circuit), encoding="utf8", newline="\n")
-    proof = (
-        "import LerProof.LoadQuantum\nset_option Elab.async false\nset_option maxHeartbeats 0\n"
-        'circuit_quantum run "circuit.stim"\nshow_statement run "quantumstatement.txt"\n'
-        'show_source run "quantumsource.txt"\n'
-    )
-    (folder / "QuantumProof.lean").write_text(proof, encoding="utf8", newline="\n")
-    said = lean.compile_file(folder, "QuantumProof", memory=memory)
-    found = next((m for x in said.messages if (m := re.search(r"for (\d+) qubits", x))), None)
-    if found is None:
-        raise lean.LeanError("Lean has not stated the theorem")
-    n = found[1]
-    claim = (
-        "import QuantumProof\nopen DecoderProof LerProof\n\n"
-        "/-- Each event `E d x` in circuit.stim has the probability that Born's rule gives. `run.source` is this circuit with all its\n"
-        "gates and signs, and `run.circuit` is the one in the theorems about rates. `d` are the detectors, `x` the\n"
-        "observables, and `o` the results of a run without noise, and there is one. -/\n"
-        f"theorem {THEOREM} : (∃ o, run.source.Possible {n} o) ∧\n"
-        f"    ∀ o, run.source.Possible {n} o → ∀ E : Nat → Nat → Bool,\n"
-        f"      run.source.quantum {n} o E = run.circuit.expect fun d x => if E d x then 1 else 0 := run.quantum\n\n"
-        f"#print axioms {THEOREM}\n"
-    )
-    (folder / "QuantumClaim.lean").write_text(claim, encoding="utf8", newline="\n")
-    messages = lean.compile_file(folder, "QuantumClaim", memory=memory).messages
-    if extra := lean.axioms_of(messages, THEOREM) - lean.AXIOMS:
-        raise lean.LeanError(f"the proof uses other axioms: {sorted(extra)}")
-    if wrong := lean.differences(folder / "quantumstatement.txt", program, None):
-        raise lean.LeanError("the theorem is about another circuit: " + "; ".join(wrong[:3]))
-    if wrong := _differences(folder / "quantumsource.txt", circuit):
-        raise lean.LeanError("the theorem is about another circuit: " + "; ".join(wrong[:3]))
-    return time.time() - start
+    sets: dict[int, int] = {}  # for each result
+    for i, members in enumerate(program.detectors + program.observables):
+        for r in members:
+            sets[r] = sets.get(r, 0) ^ 1 << i
+    count, x, z = program.results, dict[int, int](), dict[int, int]()
+    for ins in reversed(flat):
+        name = ins.name
+        if name in _NOISE or name in _ANNOTATIONS or name in ("DETECTOR", "OBSERVABLE_INCLUDE"):
+            continue
+        for group in reversed(ins.target_groups()):
+            if any(t.is_inverted_result_target for t in group):
+                return f"{name} with an inverted target"
+            q = group[0].value
+            if name == "H":
+                if x.get(q, 0) & z.get(q, 0):
+                    return f"H on qubit {q}, where a detector or observable contains Y"
+                x[q], z[q] = z.get(q, 0), x.get(q, 0)
+            elif name == "CX" and all(t.is_qubit_target for t in group):
+                b = group[1].value
+                x[b] = x.get(b, 0) ^ x.get(q, 0)
+                z[q] = z.get(q, 0) ^ z.get(b, 0)
+            elif name in _PLAIN or name in _CLEARS:
+                if name in _CLEARS:
+                    (z if _CLEARS[name] == "Z" else x)[q] = 0
+                if name in _PLAIN:
+                    count -= 1
+                    own = z if _PLAIN[name] == "Z" else x
+                    own[q] = own.get(q, 0) ^ sets.get(count, 0)
+            else:
+                return f"the instruction {name}"
+    return ""
 
 
-__all__ = ["THEOREM", "prove", "source_lines"]
+def _names(circuit: stim.Circuit) -> tuple[list[int], list[int] | None]:
+    """The numbers of the results that make up the observable, and their qubits if each one is the last result of its qubit."""
+    (chosen,) = read_circuit(circuit).observables
+    qubits: list[int | None] = []
+    for ins in circuit.flattened():
+        if ins.name in _PLAIN:
+            qubits += [t.value for t in ins.targets_copy()]
+        else:
+            qubits += [None] * stim.Circuit(str(ins)).num_measurements
+    last = {q: k for k, q in enumerate(qubits)}
+    found = [q for k in chosen if (q := qubits[k]) is not None and last[q] == k]
+    return chosen, found if len(found) == len(chosen) else None
+
+
+@dataclass(frozen=True)
+class LastStep:
+    """The last step of a derivation about a circuit with one observable: from the errors to the results, by Born's rule.
+
+    Attributes:
+        head: Lean text that must come before :meth:`theorem`. It reads ``circuit.stim``.
+        flips: The observable as Lean text, with the results ``r``.
+        compared: Why the observable is compared with a run without noise and is not written with results, or "".
+    """
+
+    head: str
+    flips: str
+    compared: str
+
+    def theorem(
+        self, name: str, premise: str, binders: str, decoder: str, shows: str, bound: str
+    ) -> str:
+        """The theorem ``name``, from the theorem ``premise`` with the same bound.
+
+        Args:
+            name: The name of the new theorem.
+            premise: The theorem about the errors, with its arguments.
+            binders: What both theorems are about.
+            decoder: The answers of the decoder, as a function of the detectors.
+            shows: The proof that the decoder sees these detectors.
+            bound: ``.le q`` for the event that the decoder has another answer, or ``.ge q`` for the
+                event that it has another one or none.
+        """
+        rule = "other" if bound.startswith(".le") else "none_or_other"
+        event = "∃ a, c = some a ∧" if rule == "other" else "∀ a, c = some a →"
+        if self.compared:
+            judgement, given, rule, more = "RateCompared", "x", f"compared_{rule}", ""
+        else:
+            judgement, given, rule, more = "Rate", "r", f"born_{rule}", " run.zero run.names"
+        return (
+            f"theorem {name} {binders} :\n"
+            f"    run.source.{judgement} run.qubits {decoder}\n"
+            f"      (fun {given} c => {event} {self.flips} ^^^ a ≠ 0) {bound} :=\n"
+            f"  ({premise}).{rule} run.reduces run.fixed {shows}{more}\n"
+        )
+
+
+def last_step(circuit: stim.Circuit) -> LastStep:
+    """The last step for this circuit, with names for the results if the observable is an XOR of last results of qubits."""
+    head = 'circuit_quantum run "circuit.stim"\nshow_source run "source.txt"\n'
+    if why := _not_zero(circuit):
+        return LastStep(head, "x", why)
+    chosen, qubits = _names(circuit)
+    if qubits:
+        shown = sorted(qubits)
+        flips = " ^^^ ".join(f"run.source.m r {q}" for q in shown)
+        proof = f"Source.last_results {min(chosen)} {qubits} {shown} rfl (by decide +kernel) (by decide) r"
+        says = "the XOR of the last results of these qubits"
+    else:
+        flips = " ^^^ ".join(f"(r {k}).toNat" for k in chosen)
+        proof = f"Source.numbered_results (S := run.source) {chosen} rfl r"
+        says = "the XOR of the results with these numbers"
+    head += (
+        "\n/-- Without noise, all detectors and the observable are 0. -/\n"
+        "theorem run.zero : run.source.valuesOk = true := by decide +kernel\n\n"
+        f"/-- The observable is {says}. -/\n"
+        f"theorem run.names (r : Nat → Bool) : parities r run.source.observables =\n    {flips} :=\n  {proof}\n"
+    )
+    return LastStep(head, flips, "")
+
+
+def compare(folder: Path, circuit: stim.Circuit) -> None:
+    """Raise :class:`LeanError` if the last step of a derivation is about another circuit. ``show_source`` has written
+    the circuit to ``source.txt`` in ``folder``.
+    """
+    if wrong := _differences(folder / "source.txt", circuit):
+        raise lean.LeanError("the theorem is about another circuit: " + "; ".join(wrong[:3]))
+
+
+__all__ = ["LastStep", "compare", "last_step", "source_lines"]

@@ -12,7 +12,7 @@ whether `name.circuit` is the reduction of `name.source`, and whether its detect
     theorem name.quantum : (∃ o, name.source.Possible n o) ∧
       ∀ o, name.source.Possible n o → ∀ E, name.source.quantum n o E = name.circuit.expect fun d x => if E d x then 1 else 0
 
-for its `n` qubits. So the numbers in the theorems about this circuit are probabilities of quantum mechanics: see `Circuit.ler_eq`,
+for the number `n` of its qubits, which is `name.qubits`. So the numbers in the theorems about this circuit are probabilities of quantum mechanics: see `Circuit.ler_eq`,
 `Circuit.otherAnswer_eq` and `Circuit.noneOrOther_eq`. It may follow other commands with the same name and the same circuit.
 
 `show_source name "file"` prints `name.source`, so that another program can compare it with the file.
@@ -66,6 +66,7 @@ elab "circuit_quantum " name:ident stim:str : command => atomically <| withLarge
   let (_, lines) ← pieces base "lines" (mkConst ``LerProof.Line) (S.lines.toArray.map lineExpr) longSize
   let sets (l : List (List Nat)) := listOf (mkApp (mkConst ``List [0]) nat) (l.map natList)
   let source := mkConst (base ++ `source)
+  define (base ++ `qubits) nat (lit n)
   define (base ++ `source) (mkConst ``Source) (mkAppN (mkConst ``Source.mk) #[lit S.den, lines, sets S.detectors, sets S.observables])
   let ready ← IO.monoMsNow
   let circuit := mkConst (base ++ `circuit)
@@ -75,10 +76,9 @@ elab "circuit_quantum " name:ident stim:str : command => atomically <| withLarge
   try evaluate (base ++ `fixed) (mkApp2 (mkConst ``Circuit.fixedOk) circuit (lit n)) catch e =>
     throwErrorAt stim "{stim}: the kernel does not find that all detectors and observables are fixed without noise: {e.toMessageData}"
   let id (a : Name) := mkIdent (`_root_ ++ base ++ a)
-  let n := Syntax.mkNatLit n
   elabCommand <| ← `(/-- Each event about the detectors and observables has the probability that Born's rule gives. -/
-    theorem $(id `quantum) : (∃ o, Source.Possible $(id `source) $n o) ∧
-        ∀ o, Source.Possible $(id `source) $n o → ∀ E, Source.quantum $(id `source) $n o E =
+    theorem $(id `quantum) : (∃ o, Source.Possible $(id `source) $(id `qubits) o) ∧
+        ∀ o, Source.Possible $(id `source) $(id `qubits) o → ∀ E, Source.quantum $(id `source) $(id `qubits) o E =
           Circuit.expect $(id `circuit) fun d x => if E d x then 1 else 0 :=
       Source.quantum_eq $(id `reduces) $(id `fixed))
   logInfo m!"the probabilities are those of quantum mechanics, for {n} qubits, {S.lines.length} lines, {C.ops.length} operations and {""
