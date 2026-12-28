@@ -225,10 +225,9 @@ class Experiment:
         if made.known or not all(isinstance(c, Measure) for c in steps):
             raise NoRule(f"{self.program.title} does more than to measure operators")
         self.measured = [c.word for c in steps if isinstance(c, Measure)]
-        data = [q for v in made.inputs.values() if isinstance(v, Qubits) for q in v]
-        rows = ["I_ERROR[round] " + " ".join(map(str, data))]
-        rows += ["MPP " + "*".join(f"{p}{q}" for q, p in letters(w)) for w in self.measured]
-        self.circuit = stim.Circuit("\n".join(rows))
+        self.data = [q for v in made.inputs.values() if isinstance(v, Qubits) for q in v]
+        self.places = [*map(self._place, self.tree.on)] or self.data
+        self.circuit = self._with_noise_on(self.places)
         names = [n for typed in self.noise.parameters for n in typed.names]
         noise = self.tree.noise
         given = [str(a) for a in noise.arguments] if isinstance(noise, Apply) else []
@@ -240,6 +239,25 @@ class Experiment:
         if len(names) != 1:
             raise NoRule(f"{self.noise.title} has {len(names)} parameters")
         self.parameter = names[0]
+
+    def _place(self, e: Expression) -> int:
+        """The number of a qubit such as ``q[0]``."""
+        name, at = (e.of, e.at) if isinstance(e, Index) else (e, None)
+        (value,) = (v for n, v in self.before.items() if n == str(name))
+        assert isinstance(value, Qubits)
+        number = at.value if isinstance(at, Number) else 0
+        if (at is None and len(value) > 1) or number not in range(len(value)):
+            there = listed(f"{name}[{i}]" for i in range(len(value)))
+            if len(value) > 3:
+                there = f"{name}[0] to {name}[{len(value) - 1}]"
+            raise LanguageError(f"{e} is no qubit of {name}, which has {there}", e.place)
+        return value[int(number)]
+
+    def _with_noise_on(self, qubits: Sequence[int]) -> stim.Circuit:
+        """The program, with the place ``at round`` on these qubits at its beginning."""
+        rows = ["I_ERROR[round] " + " ".join(map(str, qubits))]
+        rows += ["MPP " + "*".join(f"{p}{q}" for q, p in letters(w)) for w in self.measured]
+        return stim.Circuit("\n".join(rows))
 
     # What is known, and what is compared
 
@@ -411,7 +429,24 @@ class Experiment:
         Raises:
             NoRule: If the noise is not the same at every place.
         """
-        rows = [*map(str, str(self.circuit).splitlines())]
+        if self.tree.on:
+            # The place is on a qubit that is not there, so whatever happens elsewhere is not 'at round'.
+            rows = _Flips(self.noise.on(self._with_noise_on([self.qubits]))).rows
+            if any(row.place.split()[1:] != [str(self.qubits)] for row in rows):
+                raise NoRule(
+                    f"{self.noise.title} has more than 'at round', and only this can be on some of the qubits"
+                )
+        made, self._faults = self._errors_in(self.circuit)
+        return made
+
+    @cached_property
+    def drawn(self) -> Places:
+        """The same for the graph of the decoder, which does not know that only some of the qubits have noise."""
+        return self._errors_in(self._with_noise_on(self.data))[0] if self.tree.on else self.errors
+
+    def _errors_in(self, circuit: stim.Circuit) -> tuple[Places, Sequence[Fault]]:
+        """What each error flips, and the errors."""
+        rows = str(circuit).splitlines()
         first = len(self.lines)
         count = len(self.measured)
         rows += [
@@ -424,22 +459,22 @@ class Experiment:
         if self.noisy.why:
             raise NoRule(self.noisy.why)
         found = _Flips(self.noise.on(stim.Circuit("\n".join(rows))))
-        self._faults = found.rows
         table = [[(v, rate.of, rate.parts) for v, rate in row.sets] for row in found.rows]
         made = places(table, self.parameter, len(self.asked), len(self.parts))
         if isinstance(made, str):
             raise NoRule(made)
-        return made
+        return made, found.rows
 
     def model(self, p: Fraction) -> stim.DetectorErrorModel:
         """The errors for a decoder: each one flips detectors, and the comparisons of the event.
 
-        It names all detectors and all comparisons, also those that no error flips: the decoder answers for them, too.
+        They are those of the noise on all qubits. It names all detectors and all comparisons, also those that no error flips: the decoder answers
+        for them, too.
         """
         chances: dict[int, float] = {}
-        for row in self.errors.flips:
+        for row in self.drawn.flips:
             for v in row:
-                one, old = float(p / self.errors.parts), chances.get(v, 0.0)
+                one, old = float(p / self.drawn.parts), chances.get(v, 0.0)
                 chances[v] = old * (1 - one) + one * (1 - old)
         made, many = stim.DetectorErrorModel(), len(self.asked)
         for v, chance in chances.items():

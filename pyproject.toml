@@ -117,7 +117,7 @@ ignore = [
 "setup.py" = ["D"]
 "docs/conf.py" = ["A001", "D103", "E402"]
 # this is how people write it: from scalerqec.logicalq import *
-"tests/{test_claims_theorem_python,test_logicalq/test_python}.py" = ["F403", "F405"]
+"tests/{test_claims_on,test_claims_theorem_python,test_logicalq/test_python}.py" = ["F403", "F405"]
 "tests/test_view_functions.py" = ["F403", "F405", "F841"]
 "tests/test_changes.py" = ["F841"]
 # these print on purpose: their methods show a result

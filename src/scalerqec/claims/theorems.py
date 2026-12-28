@@ -194,7 +194,10 @@ class TheoremProof(Proved):
         closed = {"used": (parts, "\n".join(self.of.used))}
         by = self._lines_by if self.missing else "lines: compared by Lean"
         known = f"{status}\n  {by}"
-        return Tree(head, tuple(lines), letters, closed=closed, known=known, about=about)
+        always = ("g",) * bool(self.of.tree.on)  # the errors are not on the whole graph
+        return Tree(
+            head, tuple(lines), letters, closed=closed, known=known, about=about, always=always
+        )
 
     def example(self, line: Line, errors: Iterable[str]) -> list[str]:
         """The case with these errors, by running the decoder. If the line is about ``T·A`` or ``T'``, this case, too.

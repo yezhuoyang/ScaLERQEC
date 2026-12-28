@@ -7,6 +7,8 @@
 ``q`` goes in, and ``q`` and ``d`` come out. ``∥`` and ``|`` are the same sign. An event says which operator of which block is compared with
 what, and which bit of the answer belongs to it. Nothing about it is implicit.
 
+``Flip(p) on {q[0], q[1]}`` is noise on these qubits only. The decoder is the one for ``Flip(p)`` on all of them: it does not know the set.
+
 `Reader` makes the tree of a text. Whatever else makes such a tree gives it to `finished`, which has the checks.
 """
 
@@ -51,6 +53,7 @@ class Assertion(Node):
         event: The event in ``ℙ[ … ]``, about the final state.
         low, value, high: ``low ≤ ℙ[ … ] ≤ high``, or ``ℙ[ … ] = value``.
         results, program, noise, answer, decoder: What stands after ``≔``: ``q, d``, ``Wait(q)``, ``Flip(p)``, ``c`` and ``Majority(d)``.
+        on: The qubits that have the noise, such as ``q[0]``. Without a set in the text there are none, and the noise is on all qubits.
     """
 
     name: str
@@ -68,6 +71,7 @@ class Assertion(Node):
     noise: Expression
     answer: str
     decoder: Apply
+    on: tuple[Expression, ...] = ()
 
     def __str__(self) -> str:
         head = " ".join([f"theorem {self.name}", *(f"({typed})" for typed in self.parameters)])
@@ -87,7 +91,12 @@ class Assertion(Node):
     @property
     def body(self) -> str:
         """The program, the noise and the decoder."""
-        return f"{self.call} ∥ {self.noise} ∥ {self.answer} ← {self.decoder}"
+        return f"{self.call} ∥ {self.errors} ∥ {self.answer} ← {self.decoder}"
+
+    @property
+    def errors(self) -> str:
+        """The noise and where it is: ``Flip(p)``, or ``Flip(p) on {q[0], q[1]}``."""
+        return str(self.noise) + f" on {{{', '.join(map(str, self.on))}}}" * bool(self.on)
 
     @property
     def call(self) -> str:
@@ -172,6 +181,7 @@ class Reader(Expressions):
         program = self.call("the program with what goes in, such as Wait(q)")
         self.need("|", "and the noise, such as Flip(p)")
         noise = self.expression(5)
+        on = self.places() if self.take("on") else ()
         self.need("|", "and the decoder, such as c ← Majority(d)")
         answer = self.kind("word", "a name for the answer of the decoder, as in c ← Majority(d)")
         if self.now.text == ",":
@@ -181,7 +191,7 @@ class Reader(Expressions):
         if self.now.text == "|":
             raise self.later("more than one decoder, or a condition")
         self.end("the theorem")
-        parts = (results, program, noise, answer, decoder)
+        parts = (results, program, noise, answer, decoder, on)
         return Assertion(
             name,
             parameters,
@@ -196,6 +206,18 @@ class Reader(Expressions):
             *parts,
             place=place,
         )
+
+    def places(self) -> tuple[Expression, ...]:
+        """``{q[0], q[1]}``"""
+        what = "the qubits with this noise, such as {q[0], q[1]}"
+        self.need("{", f"and {what}")
+        if self.now.text == "}":
+            raise self.expected(what)
+        found = self.many(lambda: self.expression(5))
+        if self.now.text == "|":
+            raise self.later("a set with a condition")
+        self.need("}", f"after {what}")
+        return found
 
     def names(self) -> tuple[str, ...]:
         """``q, d ←``"""
@@ -362,6 +384,20 @@ def finished(of: Assertion) -> Assertion:
         )
     for _ in comparisons(of.whole):
         pass
+    for i, qubit in enumerate(of.on):
+        numbered = isinstance(qubit, Index) and isinstance(qubit.at, Number)
+        if not (numbered or isinstance(qubit, Name)):
+            raise LanguageError(
+                f"{qubit} is no qubit: write each one with its number, as in {{q[0], q[1]}}",
+                qubit.place,
+            )
+        register = str(next(used(qubit)))
+        if register not in into:
+            raise LanguageError(
+                f"{register} does not go into the program, so it has no noise", qubit.place
+            )
+        if qubit in of.on[:i]:
+            raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
 
     def spelled(part: Expression) -> Binary:
         assert isinstance(part, Binary)

@@ -44,6 +44,7 @@ class Tree:
         closed: What else belongs to it: for each word what stands behind it on its row, and what it opens.
         known: The status, what is assumed or only tested, and who has written the lines.
         about: The texts of all that the theorem speaks about, by name. They are only compared, see `View.changes`.
+        always: The letters that are shown even if no open line uses them.
     """
 
     head: str
@@ -54,6 +55,7 @@ class Tree:
     closed: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     known: str = ""
     about: Mapping[str, str] = field(default_factory=dict)
+    always: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """No line may get lost because another one has its number."""
@@ -237,7 +239,8 @@ class View(Shown):
         if self.whole:
             return {**self.tree.letters}
         told = (row for rows in (self.idea, *(x[2] for x in self.said)) for row in rows)
-        return self.tree.meanings([self.tree.head, *(self.line[n].text for n in self.open_), *told])
+        rows = (*self.tree.always, *(self.line[n].text for n in self.open_), *told)
+        return self.tree.meanings([self.tree.head, *rows])
 
     @cached_property
     def parts(self) -> list[list[tuple[str, str, str]]]:

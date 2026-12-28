@@ -9,8 +9,8 @@
         ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 
 ``Rep3``, ``Flip``, ``Wait`` and ``Majority`` are the objects with these names, wherever they come from. An assignment such as
-``E = Z̄(q) != (-1) ** (x ^ c)`` is a short name for an event, and is ``let E ≔ …`` in the text. The tree is the same as the one of the text, so
-the theorem is the same, with the same proof. :mod:`scalerqec.language.python` says how such functions are read.
+``E = Z̄(q) != (-1) ** (x ^ c)`` is a short name for an event, and is ``let E ≔ …`` in the text. ``with Flip(p).on(q[0], q[1]):`` is noise on
+these qubits only. The tree is the same as the one of the text, so the theorem is the same, with the same proof. :mod:`scalerqec.language.python` says how such functions are read.
 """
 
 from __future__ import annotations
@@ -141,7 +141,7 @@ class Reader(Expressions[Expression]):
             says = self._condition(condition)
             (ranges if says.sign in ("≤", "≥") else known).append(says)
         lets: list[tuple[str, Expression]] = []
-        run: tuple[tuple[str, ...], Apply, Expression] | None = None
+        run: tuple[tuple[str, ...], Apply, Expression, tuple[Expression, ...]] | None = None
         decoded: tuple[str, Apply] | None = None
         for node in of.body:
             if isinstance(node, ast.With):
@@ -170,7 +170,7 @@ class Reader(Expressions[Expression]):
             )
         if decoded is None:
             of.fail("write the decoder with the bits that it gets, as in c = Majority(d)", of.tree)
-        results, program, noise = run
+        results, program, noise, on = run
         return (
             Assertion(
                 of.name,
@@ -184,6 +184,7 @@ class Reader(Expressions[Expression]):
                 program,
                 noise,
                 *decoded,
+                on,
                 place=of.place(of.tree),
             ),
             self.names,
@@ -231,7 +232,9 @@ class Reader(Expressions[Expression]):
             )
         return found
 
-    def _run(self, node: ast.With) -> tuple[tuple[str, ...], Apply, Expression]:
+    def _run(
+        self, node: ast.With
+    ) -> tuple[tuple[str, ...], Apply, Expression, tuple[Expression, ...]]:
         """``with Flip(p):`` and ``q, d = Wait(q)``."""
         of = self.of
         if len(node.items) != 1 or node.items[0].optional_vars is not None:
@@ -239,7 +242,7 @@ class Reader(Expressions[Expression]):
         if len(node.body) != 1 or (found := of.assigned(node.body[0])) is None:
             of.fail("under with stands one program, as in q, d = Wait(q)", node.body[0])
         to, value = found
-        noise = node.items[0].context_expr
+        noise, on = self._places(node.items[0].context_expr)
         names = to.elts if isinstance(to, (ast.Tuple, ast.List)) else [to]
         return (
             tuple(self._one_name(x, "a result of the program") for x in names),
@@ -249,7 +252,20 @@ class Reader(Expressions[Expression]):
             else Name(
                 self._known(self._is(of.meaning(noise), Noise, "a noise model", noise), noise)
             ),
+            on,
         )
+
+    def _places(self, node: ast.expr) -> tuple[ast.expr, tuple[Expression, ...]]:
+        """``Flip(p).on(q[0], q[1])``: the noise, and the qubits that have it."""
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "on"
+        ):
+            return node, ()
+        if not node.args or node.keywords:
+            self.of.fail("write the qubits with this noise, as in Flip(p).on(q[0], q[1])", node)
+        return node.func.value, tuple(map(self.read, node.args))
 
     def _one_name(self, node: ast.expr | None, what: str) -> str:
         if not isinstance(node, ast.Name):
@@ -393,8 +409,11 @@ def as_python(tree: Assertion) -> str:
         says = ast.Compare(_node(tree.low), [ast.LtE(), ast.LtE()], [of, _node(tree.high)])
     before = [*map(_node, (*tree.range, *tree.known))]
     body: list[ast.stmt] = [ast.Expr(text.call("requires", *before))] if before else []
+    noise = _node(tree.noise)
+    if tree.on:
+        noise = ast.Call(ast.Attribute(noise, "on", ast.Load()), [*map(_node, tree.on)], [])
     body += [
-        ast.With([ast.withitem(_node(tree.noise))], [_assign(tree.results, _node(tree.program))]),
+        ast.With([ast.withitem(noise)], [_assign(tree.results, _node(tree.program))]),
         _assign((tree.answer,), _node(tree.decoder)),
         *(_assign((name,), _node(event)) for name, event in tree.lets),
         ast.Expr(text.call("ensures", says)),

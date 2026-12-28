@@ -579,6 +579,10 @@ def _changes(d: Derivation) -> list[str]:
 def about(d: Derivation) -> list[str]:
     """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
     e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
+    graph, only, tree = "these errors", "", d.of.tree
+    if tree.on:
+        graph = f"{tree.noise} on all qubits of {', '.join(map(str, tree.program.arguments))}"
+        only = f"; the errors happen only on {', '.join(map(str, tree.on))}"
     rate = f"each with probability {d.of.parameter}{'' if e.parts == 1 else f'/{e.parts}'}"
     if d.of.kinds is None:
         what = f"at each of {e.count} places at most one of {e.errors}, {rate}, independent at different places"
@@ -598,7 +602,7 @@ def about(d: Derivation) -> list[str]:
             f"L(T){f'[{i}]' * (len(changes) > 1)} ≔ 1 if T changes {x}, otherwise 0"
             for i, x in enumerate(changes)
         ),
-        f"g ≔ the graph of these errors: a vertex for each bit of {bits}, an edge for each error that flips something",
+        f"g ≔ the graph of {graph}: a vertex for each bit of {bits}, an edge for each error that flips something{only}",
     ]
 
 
@@ -621,7 +625,7 @@ def says(d: Derivation) -> list[str]:
         f"{{ {', '.join([*inputs, *known])} }}",
         f"{{ {tree.says(d.event)} }}",
         tree.call,
-        str(tree.noise),
+        tree.errors,
         f"{tree.answer} ← {tree.decoder}",
     ]
 

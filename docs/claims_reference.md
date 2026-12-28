@@ -8,8 +8,11 @@ The first steps are on [the page about claims](claims.md).
 and for the two ends. The proof is the derivation, and nothing in it comes from a run or from a search.
 
 **What else a text can say.** `ℙ[ … ] ≤ …`, `≥ …`, or both. An event compares operators or bits with `=` and `≠`, and joins such comparisons with ∧, ∨ and ¬. `let E ≔ …`
-gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place, and
+gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place that has it, and
 the decoder promises something about |T|. For everything else the answer is that there are no proof rules yet.
+
+**Noise on some of the qubits.** `Flip(p) on {q[0], q[1]}` in a text, and `with Flip(p).on(q[0], q[1]):` in Python: nothing happens to the other qubits. The decoder does not
+know the set. Its graph is the one of `Flip(p)` on all qubits, and the proof says so in the row of `g`.
 
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.

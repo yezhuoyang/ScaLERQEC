@@ -33,8 +33,8 @@ def review(of: Theorem) -> Text:
     out = [
         *head,
         f"• At the beginning: {'; '.join(_beginning(e))}. The theorem is about every such state.",
-        f"• The run: {tree.program} returns {listed(tree.results)}, and {tree.decoder} returns {c}. The noise is {tree.noise}: its rule 'at round' acts once, on the "
-        f"qubits of {qubits}, before the program.",
+        f"• The run: {tree.program} returns {listed(tree.results)}, and {tree.decoder} returns {c}. The noise is {tree.noise}: its rule 'at round' acts once, on "
+        f"{listed(map(str, tree.on)) if tree.on else f'the qubits of {qubits}'}, before the program.",
         f"• The event is about the end, when {c} is known: {tree.whole}. Its operators are measured there without noise.",
         *(
             f"• {tree.decoder.head} reads weights: {of.weighs}, whatever {e.parameter} is."
