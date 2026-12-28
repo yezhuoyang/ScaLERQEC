@@ -86,6 +86,43 @@ def pieces(
     yield "", text[at:]
 
 
+_WORDS = re.compile(r"(“[^”]*”|example: .*? running [^\n]*)", re.DOTALL)
+"""What people have written about a line, or have run for it. It is no part of the derivation."""
+_COMMAND = re.compile(r"←|^\s*(?:[\d.–a-z]+ +)?(?:if|else|while|require|abort|for (?!every))\b")
+
+
+def derived(text: str, results: Iterable[str] = ()) -> Iterator[tuple[str, str]]:
+    """The parts of a derivation. Only a row with a command has keywords, and ``by`` is one only before a rule: the meanings above the
+    lines, the reason behind a rule, and what is used of each part are sentences.
+    """
+    first, *others = _WORDS.split(text)
+    if others:
+        words, *more = others
+        yield from derived(first, results)
+        yield from [("note", words)] if words[0] == "“" else pieces(words, prose=True)
+        yield from derived("".join(more), results)
+        return
+    for line in text.splitlines(keepends=True):
+        says, by, why = line.rpartition("   by ")
+        part, used, what = line.partition("   used: ")
+        command = _COMMAND.search(line) is not None
+        if by:
+            yield from pieces(says, results, program=command)
+            rule = re.match(r"[A-Z]-\w+|", why)
+            assert rule is not None
+            yield from (("", "   "), ("keyword", "by"), ("", " "))
+            yield "rule" * bool(rule[0]), rule[0]
+            yield from pieces(why[rule.end() :], prose=True)
+        elif used:
+            yield from pieces(part)
+            yield from pieces(used + what, prose=True)
+        elif re.match(r"\S|  [⊨≔]", line):
+            yield from pieces(line, results)
+        else:
+            meaning = re.match(r"  [^\d\s∴{]", line)
+            yield from pieces(line, results, prose=bool(meaning), program=command)
+
+
 def ansi(parts: Iterable[tuple[str, str]]) -> str:
     """The parts with the colors of a terminal."""
     return "".join(f"\x1b[{PALETTE[k][2]}m{t}\x1b[0m" if k else t for k, t in parts)
@@ -112,7 +149,7 @@ def page(inside: str) -> str:
     return (
         f"<style>.lq{{{colors(0)};background:var(--paper);color:var(--ink);padding:.6em .8em;overflow-x:auto}}"
         f"{','.join(f'{d} .lq' for d in DARK)}{{{colors(1)}}}"
-        ".lq pre,.lq td,.lq th{font-family:var(--jp-code-font-family,ui-monospace,Consolas,Menlo,monospace);"
+        ".lq pre,.lq td,.lq th,.lq .view{font-family:var(--jp-code-font-family,ui-monospace,Consolas,Menlo,monospace);"
         "font-size:13px;line-height:1.5;color:inherit;background:none;border:0;margin:0;text-align:left;"
         "white-space:pre}.lq table{border-collapse:collapse;margin:0}.lq td{padding:0 2ch 0 0}"
         ".lq .keyword,.lq .bad{font-weight:600}"

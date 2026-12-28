@@ -33,6 +33,7 @@ PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/n
 NOTEBOOKS = [
     ROOT / "tutorials/basics/00_one_example.ipynb",
     ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+    ROOT / "tutorials/basics/17_read_a_proof.ipynb",
 ]
 SIZES = {
     "Surface": range(1, 10),

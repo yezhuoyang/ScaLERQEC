@@ -136,6 +136,7 @@ noise
 decoders
 decoders_reference
 claims
+rules
 certify
 certify_reference
 ```

@@ -7,6 +7,8 @@
 ``q`` goes in, and ``q`` and ``d`` come out. ``∥`` and ``|`` are the same sign. An event says which operator of which block is compared with
 what, and which bit of the answer belongs to it. Nothing about it is implicit.
 
+``Flip(p) on {q[0], q[1]}`` is noise on these qubits only. The decoder is the one for ``Flip(p)`` on all of them: it does not know the set.
+
 There can be several programs, one after the other, each with its noise or with ``nothing``. A loop runs them again::
 
       ≔ for t ∈ {0..2} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;
@@ -54,19 +56,28 @@ class Run(Node):
         results: What comes out, such as ``q`` and ``a[t]``.
         program: The program with what goes in, such as ``Wait(q)``.
         noise: The noise, such as ``Flip(p)``, or None for ``nothing``.
+        on: The qubits that have the noise, such as ``q[0]``. Without a set in the text there are none, and the noise is on all qubits.
     """
 
     results: tuple[Name | Index, ...]
     program: Apply
     noise: Expression | None
+    on: tuple[Expression, ...] = ()
 
     @property
     def call(self) -> str:
         """The program: ``q, d ← Wait(q)``."""
         return f"{', '.join(map(str, self.results))} ← {self.program}"
 
+    @property
+    def errors(self) -> str:
+        """The noise and where it is: ``Flip(p)``, ``Flip(p) on {q[0], q[1]}``, or ``nothing``."""
+        return str(self.noise or NOTHING) + f" on {{{', '.join(map(str, self.on))}}}" * bool(
+            self.on
+        )
+
     def __str__(self) -> str:
-        return f"({self.call}) ∥ {self.noise or NOTHING}"
+        return f"({self.call}) ∥ {self.errors}"
 
 
 @dataclass(frozen=True)
@@ -137,8 +148,13 @@ class Assertion(Node):
         """The programs, the noise and the decoder."""
         last = f"{self.answer} ← {self.decoder}"
         if self.only:
-            return f"{self.only.call} ∥ {self.only.noise or NOTHING} ∥ {last}"
+            return f"{self.only.call} ∥ {self.only.errors} ∥ {last}"
         return " ;\n".join([*map(str, self.runs), last])
+
+    @property
+    def on(self) -> tuple[Expression, ...]:
+        """The qubits with noise, such as ``q[0]``, if the text names them."""
+        return tuple(dict.fromkeys(qubit for run in self.every for qubit in run.on))
 
     @property
     def only(self) -> Run | None:
@@ -167,6 +183,17 @@ class Assertion(Node):
     def noise(self) -> Expression:
         """The noise of the first program that has one."""
         return next(run.noise for run in self.every if run.noise)
+
+    @property
+    def everywhere(self) -> Assertion:
+        """The same with the noise on all qubits."""
+
+        def of(run: Runs) -> Runs:
+            if isinstance(run, Run):
+                return replace(run, on=())
+            return replace(run, body=tuple(map(of, run.body)))
+
+        return replace(self, runs=tuple(map(of, self.runs)))
 
     @property
     def results(self) -> tuple[str, ...]:
@@ -279,9 +306,9 @@ class Reader(Expressions):
         if self.now.text not in ("(", "for"):
             place, (results, program) = self.now.place, self.program()
             self.need("|", "and the noise, such as Flip(p)")
-            noise = self.noise()
+            noise, on = self.noise()
             self.need("|", "and the decoder, such as c ← Majority(d)")
-            return (Run(results, program, noise, place=place),)
+            return (Run(results, program, noise, on, place=place),)
         found: list[Runs] = []
         while not found or self.now.text in ("(", "for"):
             found.append(self.run())
@@ -303,11 +330,24 @@ class Reader(Expressions):
         results, program = self.program()
         self.need(")", "after the program")
         self.need("|", f"and the noise, such as Flip(p), or {NOTHING}")
-        return Run(results, program, self.noise(), place=place)
+        return Run(results, program, *self.noise(), place=place)
 
-    def noise(self) -> Expression | None:
-        """``Flip(p)`` or ``nothing``"""
-        return None if self.take(NOTHING) else self.expression(5)
+    def noise(self) -> tuple[Expression | None, tuple[Expression, ...]]:
+        """``Flip(p)``, ``Flip(p) on {q[0], q[1]}`` or ``nothing``"""
+        if self.take(NOTHING):
+            return None, ()
+        noise = self.expression(5)
+        if not self.take("on"):
+            return noise, ()
+        what = "the qubits with this noise, such as {q[0], q[1]}"
+        self.need("{", f"and {what}")
+        if self.now.text == "}":
+            raise self.expected(what)
+        found = self.many(lambda: self.expression(5))
+        if self.now.text == "|":
+            raise self.later("a set with a condition")
+        self.need("}", f"after {what}")
+        return noise, found
 
     def program(self) -> tuple[tuple[Name | Index, ...], Apply]:
         """``q, d ← Wait(q)``"""
@@ -441,6 +481,22 @@ def ranges_of(runs: tuple[Runs, ...]) -> Iterator[Range]:
             yield from ranges_of(one.body)
 
 
+def _check_set(run: Run) -> None:
+    """Whether the set with the noise has only qubits that go into the program, each one once."""
+    for i, qubit in enumerate(run.on):
+        if not (isinstance(qubit, Index) and isinstance(qubit.at, Number)):
+            raise LanguageError(
+                f"{qubit} is no qubit: write each one with its number, as in {{q[0], q[1]}}",
+                qubit.place,
+            )
+        if qubit.of not in run.program.arguments:
+            raise LanguageError(
+                f"{qubit.of} does not go into the program, so it has no noise", qubit.place
+            )
+        if qubit in run.on[:i]:
+            raise LanguageError(f"{qubit} stands twice in the set", qubit.place)
+
+
 def finished(of: Assertion) -> Assertion:
     """The tree with ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it.
 
@@ -495,6 +551,8 @@ def finished(of: Assertion) -> Assertion:
         )
     for _ in comparisons(of.whole):
         pass
+    for run in of.every:
+        _check_set(run)
 
     def spelled(part: Expression) -> Binary:
         assert isinstance(part, Binary)

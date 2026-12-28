@@ -526,7 +526,9 @@ def test_the_tables_of_a_circuit_are_its_graph(asked):
 def test_what_is_wrong_is_not_proved(asked, old, new):
     assert old in GREEDY
     status = decoder(GREEDY.replace(old, new)).proof.status
-    assert status.startswith(f"✗ NOT PROVED: the invariants do not prove `{SOME}` for every graph")
+    assert status.startswith(
+        f"✗ NOT PROVED: the program and its invariants do not prove `{SOME}` for every graph"
+    )
 
 
 @pytest.mark.parametrize(
@@ -540,11 +542,11 @@ def test_not_every_error_is_about_the_invariants(name, about):
     assert (
         ".proof.answer.text has the step" if about else "error: this is not true"
     ) in proof.status
-    assert (f"the invariants do not prove `{SOME}`" in proof.status) == about
+    assert (f"the program and its invariants do not prove `{SOME}`" in proof.status) == about
     circuit = stim.Circuit("X_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
     here = tried(GREEDY)(circuit.detector_error_model()).proof
     here._answer = proof._answer
-    assert (f"the invariants do not prove `{SOME}`" in here.status) == about
+    assert (f"the program and its invariants do not prove `{SOME}`" in here.status) == about
 
 
 SIGNS = """def half(x, a) ≔ { a[0] ← x >> 1 ; return a[0] & 0x7fffffff }

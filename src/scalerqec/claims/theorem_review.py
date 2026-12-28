@@ -55,8 +55,8 @@ def _runs(e: Experiment, qubits: str) -> Iterator[str]:
     end = f"{tree.decoder} returns {tree.answer}"
     if tree.only:
         yield (
-            f"• The run: {tree.one.program} returns {listed(tree.results)}, and {end}. The noise is {tree.noise}: its rule 'at round' acts once, on the "
-            f"qubits of {qubits}, before the program."
+            f"• The run: {tree.one.program} returns {listed(tree.results)}, and {end}. The noise is {tree.noise}: its rule 'at round' acts once, on "
+            f"{listed(map(str, tree.on)) if tree.on else f'the qubits of {qubits}'}, before the program."
         )
         return
     noisy, still = _rounds(e)
@@ -64,7 +64,7 @@ def _runs(e: Experiment, qubits: str) -> Iterator[str]:
     yield from (f"    {line}" for run in tree.runs for line in str(run).split("\n"))
     yield (
         f"  and {end}. A run with {tree.noise} is a round, and there {'are' if noisy > 1 else 'is'} {many(noisy, 'round')}. The rule 'at round' acts at the beginning "
-        "of each one, on the qubits that go in."
+        f"of each one, on the qubits {'that the text names' if tree.on else 'that go in'}."
     )
     if still:
         yield f"  {many(still, 'run')} {'have' if still > 1 else 'has'} no noise at all. This is an assumption, too."

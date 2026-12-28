@@ -6,7 +6,8 @@ Nobody has to trust this file. Lean computes the same numbers again, and refuses
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+import re
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
@@ -27,7 +28,7 @@ from ..logicalq._noise_on import Line, NoisyCircuit
 from ..logicalq._noise_outcomes import Fault, Outcomes
 from .assertion import Assertion, comparisons
 from .ends import Places, places
-from .runs import Course, NoRule, course
+from .runs import Course, NoRule, Once, course
 
 CASES = 200_000
 """So many cases are looked at one by one."""
@@ -186,19 +187,13 @@ class Experiment:
             raise NoRule(f"{c} has one bit for each comparison in the event: write {how}")
 
     def _circuit(self) -> None:
-        rows: list[str] = []
         self.measured: list[Word] = []
         for once in self.course.every:
             steps = [c for c in once.commands if not isinstance(c, Tick)]
             if not all(isinstance(c, Measure) for c in steps):
                 raise NoRule(f"{self.title} does more than to measure operators")
-            words = [c.word for c in steps if isinstance(c, Measure)]
-            if once.noise:
-                rows.append("I_ERROR[round] " + " ".join(map(str, once.data)))
-            own = "MPP" if once.noise else "MPP[ideal]"
-            rows += [f"{own} {'*'.join(f'{p}{q}' for q, p in letters(w))}" for w in words]
-            self.measured += words
-        self.circuit = stim.Circuit("\n".join(rows))
+            self.measured += [c.word for c in steps if isinstance(c, Measure)]
+        self.circuit = self._with_noise_on(lambda once: once.on)
         if other := next(
             (r.noise for r in self.tree.every if r.noise not in (None, self.tree.noise)), None
         ):
@@ -214,6 +209,17 @@ class Experiment:
         if len(names) != 1:
             raise NoRule(f"{self.noise.title} has {len(names)} parameters")
         self.parameter = names[0]
+
+    def _with_noise_on(self, qubits: Callable[[Once], Sequence[int]]) -> stim.Circuit:
+        """The programs, with the place ``at round`` on these qubits at the beginning of each one that has noise."""
+        rows: list[str] = []
+        for once in self.course.every:
+            if once.noise:
+                rows.append("I_ERROR[round] " + " ".join(map(str, qubits(once))))
+            own = "MPP" if once.noise else "MPP[ideal]"
+            words = [c.word for c in once.commands if isinstance(c, Measure)]
+            rows += [f"{own} {'*'.join(f'{p}{q}' for q, p in letters(w))}" for w in words]
+        return stim.Circuit("\n".join(rows))
 
     # What is known, and what is compared
 
@@ -385,7 +391,39 @@ class Experiment:
         Raises:
             NoRule: If the noise is not the same at every place.
         """
-        rows = [*map(str, str(self.circuit).splitlines())]
+        if self.tree.on:
+            # The place is on a qubit that is not there, so whatever happens elsewhere is not 'at round'.
+            rows = _Flips(self.noise.on(self._with_noise_on(lambda _: [self.qubits]))).rows
+            if any(row.place.split()[1:] != [str(self.qubits)] for row in rows):
+                raise NoRule(
+                    f"{self.noise.title} has more than 'at round', and only this can be on some of the qubits"
+                )
+        made, self._faults = self._errors_in(self.circuit)
+        return made
+
+    @cached_property
+    def everywhere(self) -> stim.Circuit:
+        """The program with the place for the noise on all qubits."""
+        return self._with_noise_on(lambda once: once.data)
+
+    @cached_property
+    def _all(self) -> tuple[Places, Sequence[Fault]]:
+        return self._errors_in(self.everywhere)
+
+    @property
+    def drawn(self) -> Places:
+        """The same for the graph of the decoder, which does not know that only some of the qubits have noise."""
+        return self._all[0] if self.tree.on else self.errors
+
+    def edge(self, v: int) -> list[str]:
+        """The errors of the noise on all qubits that flip `v`, such as ``X(q[2])``. They are one edge of the graph."""
+        places, rows = self._all
+        table = zip(places.flips, rows, strict=True)
+        return [self._error(row, i) for flips, row in table for i, x in enumerate(flips) if x == v]
+
+    def _errors_in(self, circuit: stim.Circuit) -> tuple[Places, Sequence[Fault]]:
+        """What each error flips, and the errors."""
+        rows = str(circuit).splitlines()
         first = len(self.lines)
         count = len(self.measured)
         rows += [
@@ -398,22 +436,22 @@ class Experiment:
         if self.noisy.why:
             raise NoRule(self.noisy.why)
         found = _Flips(self.noise.on(stim.Circuit("\n".join(rows))))
-        self._faults = found.rows
         table = [[(v, rate.of, rate.parts) for v, rate in row.sets] for row in found.rows]
         made = places(table, self.parameter, len(self.asked), len(self.parts))
         if isinstance(made, str):
             raise NoRule(made)
-        return made
+        return made, found.rows
 
     def model(self, p: Fraction) -> stim.DetectorErrorModel:
         """The errors for a decoder: each one flips detectors, and the comparisons of the event.
 
-        It names all detectors and all comparisons, also those that no error flips: the decoder answers for them, too.
+        They are those of the noise on all qubits. It names all detectors and all comparisons, also those that no error flips: the decoder answers
+        for them, too.
         """
         chances: dict[int, float] = {}
-        for row in self.errors.flips:
+        for row in self.drawn.flips:
             for v in row:
-                one, old = float(p / self.errors.parts), chances.get(v, 0.0)
+                one, old = float(p / self.drawn.parts), chances.get(v, 0.0)
                 chances[v] = old * (1 - one) + one * (1 - old)
         made, many = stim.DetectorErrorModel(), len(self.asked)
         for v, chance in chances.items():
@@ -464,6 +502,35 @@ class Experiment:
         rows = [(0, *row) for row in self.errors.flips]
         for choice in product(*(range(len(row)) for row in rows)):
             yield choice, reduce(lambda v, x: v ^ x[0][x[1]], zip(rows, choice), 0)
+
+    def choice(self, names: Iterable[str]) -> tuple[int, ...]:
+        """The case with these errors, such as ``X(q[0])``, or ``X[0]`` if only one register goes into the program.
+
+        Raises:
+            ValueError: If one of them is no error of this noise, or if two of them are at the same place.
+        """
+        many, registers = self.errors.errors, [str(a) for a in self.tree.every[0].program.arguments]
+        known = {
+            self._error(row, i): (place, i + 1)
+            for place, row in enumerate(self._faults)
+            for i in range(many)
+        }
+        found = [0] * self.errors.count
+        for name in names:
+            short = re.fullmatch(r"([XYZ]+)(\[\d+\])", name) if len(registers) == 1 else None
+            whole = f"{short[1]}({registers[0]}{short[2]})" if short else name
+            if whole not in known:
+                there = [*known] if len(known) <= 9 else [*known][:9] + ["…"]
+                raise ValueError(f"{name} is no error of this noise. There are {', '.join(there)}")
+            place, i = known[whole]
+            if found[place]:
+                raise ValueError(f"only one error happens at the place of {name}")
+            found[place] = i
+        return tuple(found)
+
+    def flipped(self, choice: Sequence[int]) -> int:
+        """What the errors of a case flip together."""
+        return reduce(xor, (row[i - 1] for row, i in zip(self.errors.flips, choice) if i), 0)
 
     def names(self, choice: tuple[int, ...]) -> str:
         """The errors of a case, such as ``X(q[0])·X(q[2])``."""
@@ -535,10 +602,10 @@ class Experiment:
                         same = f" = {operator}"
         return short("·", [f"{letter}({self.qubit(q)})" for q in qubits]) + same
 
-    def answered(self, decoder: object) -> list[int | None]:
-        """The answers of a decoder for all syndromes."""
+    def answered(self, decoder: object, of: Sequence[int] | None = None) -> list[int | None]:
+        """The answers of a decoder for these syndromes, or for all."""
         many = len(self.asked)
-        rows = np.arange(1 << many, dtype="<u8")
+        rows = np.arange(1 << many, dtype="<u8") if of is None else np.array(of, dtype="<u8")
         packed = rows.view(np.uint8).reshape(-1, 8)[:, : (many + 7) // 8]
         found, none = decoder.attempt(packed)  # type: ignore[attr-defined]
         numbers = [int.from_bytes(bytes(row), "little") for row in found]

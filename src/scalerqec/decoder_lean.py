@@ -296,6 +296,8 @@ def _condition(which: Corrects) -> tuple[str, str]:
             if e.sign == "=":
                 return f"(if {a} = {b} then 1 else 0)"
             return f"({a} {'*' if e.sign == '·' else e.sign} {b})"
+        if isinstance(e, tree.Item):
+            return f"(T {number(e.at, names)}).toNat"
         if isinstance(e, tree.Weight):
             return "B.graph.weight T"
         if isinstance(e, tree.Length):
@@ -664,7 +666,9 @@ class CircuitProof(AboutDecoders):
         """
         edges = built.graph.edges
         tried = [w for w in built.written.corrects if built.written.way(w.promise) == EACH_GRAPH]
-        most = max((w.most(built.graph) or 0 for w in tried if not w.times), default=-1)
+        most = max(
+            (w.most(built.graph) or 0 for w in tried if not (w.times or w.fixed)), default=-1
+        )
         if most < 0:
             return None
         promise = f"∀ T, |T| ≤ {most}: {BEFORE} ↦ {AFTER}"

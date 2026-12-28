@@ -49,14 +49,29 @@ def test_the_lines_of_the_derivation(large):
         "for every decoder: ℙ[ (∃ z, A(z)) ∧ ¬∃ Y, T ∈ Y ] ≤ 84·675·p⁴ + 990·35·p⁴ = 91350·p⁴",
     ]
     assert [x.rule for x in lines] == [
-        *("H-flow", "H-decoder", "H-decoder", "H-search", "H-search", "H-groups", "H-ties"),
-        *("H-ties", "H-union", "H-fewest", "H-sum", "H-promise", "H-union", "H-twins"),
+        *("H-flow", "H-decoder", "H-decoder", "", "", "H-groups", "H-twins"),
+        *("H-twins", "H-union", "H-weaken", "H-sum", "H-promise", "H-union", "H-groups"),
     ]
     assert lines[-1].text == (
         "for every decoder: ℙ[E] ≥ Σ (|Y| − 1)·p³·(1 − p)⁶⁹ = 744·p³·(1 − p)⁶⁹"
     )
     for i, line in enumerate(lines, 1):
         assert all(j < i for j in line.uses)
+
+
+def test_what_people_see(large):
+    """Letters with a meaning that is a sentence, and the texts of all programs."""
+    tree = large.proof.tree
+    rows = large.proof.view().all.text.splitlines()
+    for row in read_back(large.proof.lean).about:
+        assert next(x for x in rows if x.strip() and row.startswith(x.strip()))
+    assert (tree.letters["c"], tree.letters["z"].split()[0]) == (
+        "= ⊥ if the decoder has no answer, and then E happens",
+        "ranges",
+    )
+    assert "  c = ⊥ if" in large.proof.view().text  # nobody may overlook it
+    names = {"Bicycle", "Flip", "Fewest", *(x.name for x in large.programs.values())}
+    assert names <= {*tree.about}
 
 
 def test_the_shorter_derivation():

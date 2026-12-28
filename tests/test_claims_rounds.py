@@ -216,7 +216,7 @@ def test_the_exact_rate_is_derived():
     assert TWO.proof.gap == ""
     lines = read_back(TWO.proof.lean).lines
     assert [x.rule for x in lines] == [
-        *("H-flow", "H-decoder", "H-decoder", "H-search", "H-conseq", "H-groups", "H-groups"),
+        *("H-flow", "H-decoder", "H-decoder", "", "H-weaken", "H-groups", "H-groups"),
         "H-both",
     ]
     assert lines[3].text == (
@@ -228,6 +228,16 @@ def test_the_exact_rate_is_derived():
     assert lines[-1].text == f"ℙ[E] = {RATE.removeprefix(EVENT + ' = ')}"
     assert [line.split()[0] for line in TWO.used] == ["Wait", "Checks", "Flip", "Fewest"]
     assert "c = ⊥ ∨ ∃ C, ∂C = s" in TWO.used[-1] and "not used: total" in TWO.used[-1]
+
+
+def test_the_event_can_need_more_errors_than_the_list_has():
+    of = theorem(changed((RATE, f"{EVENT} ≤ 15·p²")))
+    assert of.proof.gap == ""
+    lines = [x.text for x in read_back(of.proof.lean).lines]
+    assert lines[3] == (
+        "if c = L(C) for a smallest C with ∂C = ∂T, then E holds for no T with |T| ≤ 1"
+    )
+    assert lines[5:7] == ["ℙ[ E ∧ |T| ≤ 1 ] ≤ 0", "ℙ[ |T| > 1 ] ≤ C(6, 2)·p² = 15·p²"]
 
 
 def test_both_ends_with_flipped_results():
@@ -323,6 +333,8 @@ def test_a_derivation_goes_through_the_loop(front, places, many):
         "1 { q : Rep3, Z̄(q) = (−1)^x } for t ∈ {0..1} { q, a[t] ← Wait(q) } ; q, d ← Checks(q, a) with errors T { d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) } by H-flow"
         in text
     )
+    row = "for t ∈ {0..1} { q, a[t] ← Wait(q) } ; q, d ← Checks(q, a) with errors T"
+    assert row in [x.strip() for x in str(proof.derived).splitlines()]  # the program has one row
     assert f"5 ℙ[E] ≤ {many}·p²" in text
     lean = proof.lean.text
     assert 'loop := some ("t", 2)' in lean and "noise := .nothing" in lean

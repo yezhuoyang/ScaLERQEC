@@ -24,6 +24,7 @@ from .expressions import Typed
 from .lean import ABSENT, FROM_OUTSIDE, Answer, Library
 from .shown import Shown, Text, listed, with_comment
 from .source import NOWHERE, LanguageError, Place, PythonPlace
+from .view import Tree, View
 
 Own = TypeVar("Own", bound="Numbered")
 
@@ -319,6 +320,20 @@ class Checked(Shown, ABC):
             f"proof{self._numbers} checked by {how} (recorded {day}), and {every} checked "
             "again here by Python"
         )
+
+    @property
+    def tree(self) -> Tree:
+        """The lines of the derivation, for `view`."""
+        raise LanguageError("this proof has no lines to show")
+
+    @property
+    def _lines_by(self) -> str:
+        """Who has written the lines of `tree`, if Lean does not compare them."""
+        return f"lines: written by Python from the proof {'for Lean' if self.missing else 'that Lean checks'}"
+
+    def view(self, lines: int = 12) -> View:
+        """The proof in at most so many lines: those nearest to the theorem. The others are counted behind a ``▸``."""
+        return View(self.tree, lines, self.results)
 
     _by_hand = "proof.check()"
     """What people write behind what this proof is about, so that their own Lean checks it."""

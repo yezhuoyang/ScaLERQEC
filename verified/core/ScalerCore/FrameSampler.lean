@@ -48,7 +48,7 @@ theorem weight_absorbed {n : Nat} (D : Nat) {c₁ c₂ : List Op} (h₂ : IsIdea
   rw [show step D (.error P) (after c₁ p) (ofProduct P) = 0 by simp [step]] at hs
   have := branches_shifted D hc (after c₁ p) hs
   rw [ideal_eq h₂, run_zero D h₂] at this
-  simpa using weight_shifted (fun _ _ => ⟨rfl, rfl⟩) this φ
+  simpa [Op.next] using weight_shifted (fun _ _ => ⟨rfl, rfl⟩) this φ
 
 /-- The state `|0…0⟩` absorbs Z errors. -/
 theorem zeros_fixed (n : Nat) {f : Frame} (hx : f.x = fun _ => false) (hr : f.recs = fun _ => false)
@@ -140,7 +140,7 @@ theorem finalGroup_out {G : (Nat → Bool) → Prop} (hG : XorClosed G) (D : Nat
     have h₁ := hT f hf
     have h₂ := hg [] op c rfl
     cases e
-    · simpa using h₁
+    · simpa [run] using h₁
     · exact hG.xor h₁ h₂
 
 theorem run_zErrors {G : (Nat → Bool) → Prop} (hG : XorClosed G) {D : Nat} {c : List Op} (h : IsIdeal c) {n : Nat}
@@ -188,7 +188,7 @@ theorem possible_outputs {n : Nat} {c : List Op} (hi : IsIdeal c) (hc : ∀ op �
   have := finalGroup_out hG _ hi {} (run_zErrors hG hi fun q _ => by
       have := hg _ _ _ (.start q)
       rw [out (.start q)] at this
-      simpa [ofProduct, ofFactor] using this)
+      simpa [ofProduct, ofFactor, after] using this)
     (fun c₁ op c₂ e => by
       have := hg _ _ _ (.behind c₁ op c₂ e)
       rwa [out (.behind c₁ op c₂ e)] at this) f hf

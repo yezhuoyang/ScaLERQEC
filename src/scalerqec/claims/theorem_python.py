@@ -9,8 +9,8 @@
         ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 3 * p**2 - 2 * p**3)
 
 ``Rep3``, ``Flip``, ``Wait`` and ``Majority`` are the objects with these names, wherever they come from. An assignment such as
-``E = Z̄(q) != (-1) ** (x ^ c)`` is a short name for an event, and is ``let E ≔ …`` in the text. The tree is the same as the one of the text, so
-the theorem is the same, with the same proof. :mod:`scalerqec.language.python` says how such functions are read.
+``E = Z̄(q) != (-1) ** (x ^ c)`` is a short name for an event, and is ``let E ≔ …`` in the text. ``with Flip(p).on(q[0], q[1]):`` is noise on
+these qubits only. The tree is the same as the one of the text, so the theorem is the same, with the same proof. :mod:`scalerqec.language.python` says how such functions are read.
 
 Several programs stand one after the other, each below its noise or below ``with nothing:``. A loop runs them again, and ``bits`` says how
 many results it keeps::
@@ -303,14 +303,15 @@ class Reader(Expressions[Expression]):
         names = to.elts if isinstance(to, (ast.Tuple, ast.List)) else [to]
         results = tuple(map(self._result, names))
         program = self._called(value, Specified, "a program")
-        return Run(results, program, self._noise(node.items[0].context_expr), place=of.place(node))
+        noise, on = self._places(node.items[0].context_expr)
+        return Run(results, program, self._noise(noise, on), on, place=of.place(node))
 
-    def _noise(self, node: ast.expr) -> Expression | None:
+    def _noise(self, node: ast.expr, on: tuple[Expression, ...]) -> Expression | None:
         """``Flip(p)``, or None for ``nothing``."""
         of = self.of
         if isinstance(node, ast.Call):
             return self._called(node, Noise, "a noise model")
-        if (value := of.meaning(node)) is nothing:
+        if (value := of.meaning(node)) is nothing and not on:
             return None
         return Name(self._known(self._is(value, Noise, "a noise model", node), node))
 
@@ -324,6 +325,18 @@ class Reader(Expressions[Expression]):
             assert isinstance(found, Index)
             return found
         return Name(self._one_name(node, "a result of the program"), place=self.of.place(node))
+
+    def _places(self, node: ast.expr) -> tuple[ast.expr, tuple[Expression, ...]]:
+        """``Flip(p).on(q[0], q[1])``: the noise, and the qubits that have it."""
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "on"
+        ):
+            return node, ()
+        if not node.args or node.keywords:
+            self.of.fail("write the qubits with this noise, as in Flip(p).on(q[0], q[1])", node)
+        return node.func.value, tuple(map(self.read, node.args))
 
     def _one_name(self, node: ast.expr | None, what: str) -> str:
         if not isinstance(node, ast.Name):
@@ -467,6 +480,8 @@ def _runs(runs: Sequence[Runs]) -> list[ast.stmt]:
             made += inside
         else:
             noise = _node(one.noise) if one.noise else text.raw(NOTHING)
+            if one.on:
+                noise = ast.Call(ast.Attribute(noise, "on", ast.Load()), [*map(_node, one.on)], [])
             results = [*map(_node, one.results)]
             to = results[0] if len(results) == 1 else ast.Tuple(results, ast.Store())
             body: list[ast.stmt] = [ast.Assign([to], _node(one.program))]

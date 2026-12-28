@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 import textwrap
-import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -26,11 +25,14 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
+from ..decoder_tree import runs
 from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Index, Name, Number
+from ..language.lines import KERNEL, LINES, WIDE, Line, Row, wide
 from ..language.python import quietly
-from ..language.shown import Shown, Text, listed, pieces
+from ..language.shown import Shown, Text, derived, listed
 from ..language.source import LanguageError, Place, PythonPlace, moved
+from ..language.view import Tree
 from ..logicalq import Code, Noise, noise, program
 from ..logicalq import Program as Specified
 from ..logicalq._lean import Proved
@@ -55,26 +57,26 @@ ROWS = 32
 """So many cases have a line each in the table."""
 SYNDROMES = 16
 """So many bits a decoder can get, so that it is run for all their values."""
-WIDTH = 78
-"""The rule of a line stands beside it, if the line is not longer."""
 _BLOCK = r"^[ \t]{{0,{}}}(?=(?:code|def|noise|decoder|theorem)\b)"
 _MARKS = (Fraction(1, 100), Fraction(1, 10), Fraction(1, 1000))
-
-
-def _wide(text: str) -> int:
-    """How many places a text takes: the line above X̄ takes none."""
-    return sum(not unicodedata.combining(c) for c in text)
-
-
-def _fill(text: str, wide: int) -> str:
-    return text + " " * (wide - _wide(text))
 
 
 def rows(table: Iterable[Iterable[object]], front: str = "  ") -> list[str]:
     """The lines of a table."""
     texts = [[f"{x}" for x in line] for line in table]  # str(x) can have colors
-    wide = [max(map(_wide, column)) for column in zip(*texts, strict=True)]
-    return [front + "   ".join(map(_fill, line, wide)).rstrip() for line in texts]
+    size = [max(map(wide, column)) for column in zip(*texts, strict=True)]
+    return [
+        front + "   ".join(x + " " * (n - wide(x)) for x, n in zip(line, size)).rstrip()
+        for line in texts
+    ]
+
+
+def _bits(value: int | None, size: int) -> str:
+    """``1``, ``(1, 0)``, or ⊥ for no answer."""
+    if value is None:
+        return "⊥"
+    text = ", ".join(str(value >> i & 1) for i in range(size))
+    return f"({text})" if size > 1 else text
 
 
 def sum_of(a: Polynomial, name: str) -> Expression:
@@ -173,28 +175,76 @@ class TheoremProof(Proved):
         """The derivation, as Lean has printed it: its lines, and for each one the rule and the lines that the rule uses."""
         if self.gap:
             return Text("")
-        found = read_back(self.lean)
-        lines = [f"  {line}" for line in found.about]
-        lines.append("")
-        table = [*enumerate(found.lines, 1)]
-        texts = [_folded(line.text) for _, line in table]
-        texts.append([found.assertion[3]])
-        wide = max(_wide(part[-1]) for part in texts)
-        for (i, line), parts in zip(table, texts):
-            reason = f"by {line.rule}{_from(line.uses)}{', computed by the kernel' * line.computed}"
-            if line.rule == "H-decoder":
-                reason += f", the proof of {self.of.decoder.name}"
-            reason += f": {line.why}" if line.why else ""
-            *first, last = parts
-            for k, part in enumerate(first):
-                lines.append(f"  {i if not k else ' '}  {part}")
-            lines.append(f"  {' ' if first else i}  {_fill(last, wide)}   {reason}")
-        last = f"by Born's rule{_from(found.ends)}"
-        lines.append(f"  ∴  {_fill(texts[-1][0], wide)}   {last}")
-        return _Derived("\n".join(lines))
+        _, letters, lines, _ = self.view().all.parts
+        return _Derived("\n\n".join("\n".join(text for _, text, _ in x) for x in (letters, lines)))
+
+    @cached_property
+    def tree(self) -> Tree:
+        """The same lines, for `view`."""
+        head, status = str(self.of.tree), f"  {self.status}"
+        decoder = {self.of.decoder.name: str(runs(self.of.decoder.tree))}
+        texts = {k: v for x in self.of.programs.values() for k, v in x.texts.items()}
+        about = {**texts, self.of.noise.name: str(self.of.noise.definition), **decoder}  # fmt: skip
+        if self.gap:
+            return Tree(head, (), known=status, about=about)
+        found, lines = read_back(self.lean), list[Line]()
+        for i, line in enumerate(found.lines, 1):
+            by = f"by {line.rule}{LINES}{f', computed {KERNEL}' * line.computed}"
+            by = by if line.rule else f"{KERNEL}{LINES}"
+            by += f", the proof of {self.of.decoder.name}" * (line.rule == "H-decoder")
+            *first, last = _folded(line.text)
+            rows = (*map(Row, first), Row(last, by, line.why))
+            lines.append(Line(str(i), rows, tuple(map(str, sorted({*line.uses})))))
+        end = Row(found.assertion[3], f"by Born's rule{LINES}")
+        lines.append(Line("∴", (end,), tuple(map(str, sorted({*found.ends})))))
+        cut = ((x, " ≔ " if " ≔ " in x else " ") for x in found.about)  # or "z ranges over …"
+        letters = dict(x.split(at, 1) for x, at in cut)
+        parts = ", ".join(line.split()[0] for line in self.of.used)
+        closed = {"used": (parts, "\n".join(self.of.used))}
+        by = self._lines_by if self.missing else "lines: compared by Lean"
+        known = f"{status}\n  {by}"
+        always = ("g",) * bool(self.of.tree.on)  # the errors are not on the whole graph
+        return Tree(
+            head, tuple(lines), letters, closed=closed, known=known, about=about, always=always
+        )
+
+    def example(self, line: Line, errors: Iterable[str]) -> list[str]:
+        """The case with these errors, by running the decoder. If the line is about ``T·A`` or ``T'``, this case, too.
+
+        Raises:
+            ValueError: If there are no such errors.
+        """
+        e, says = self.of.experiment, " ".join(f"{r.text} {r.why}" for r in line.rows)
+        (gets, differ), many, wide = e.differ(0), len(e.asked), len(e.parts)
+        T = e.choice(errors)
+        flips = e.flipped(T)
+        shown = {"T": (e, T)}
+        if "T·A" in says:  # A is the only error at each place
+            shown["T·A"] = e, tuple(1 - i for i in T)
+        # A set T' ⊆ g is one of the noise on all qubits
+        of = self.of.on_all if "T' ⊆ g" in says else self.of
+        if "T'" in says and isinstance(cases := of.cases, Cases):
+            same = (x for x in cases.rows if x[2] == flips % (1 << many) ^ gets)
+            other = [x for x in same if e.one(x[3] ^ differ, flips >> many ^ differ)]
+            if other:
+                shown["T'"] = of.experiment, min(other, key=lambda x: x[1])[0]
+        found = list[str]()
+        for name, (e, choice) in shown.items():
+            v = e.flipped(choice)
+            s, own = v % (1 << many) ^ gets, v >> many
+            (c,) = e.answered(self.of.built, [s])
+            says = (
+                f"{name} = {e.names(choice) or 'no error'}: |{name}| = {sum(map(bool, choice))}, "
+            )
+            says += f"{e.reads[0]} = {_bits(s, many)}, L({name}) = {_bits(own, wide)}, "
+            says += f"{self.of.tree.answer} = {_bits(c, wide)}, so E "
+            found.append(says + ("happens" if e.happens(own ^ differ, c) else "does not happen"))
+        here = f" for {listed(f'{b} = 0' for b in e.bits)}" * e.depends
+        found.append(f"checked by running {self.of.decoder.name}{here}, which is no proof")
+        return [f"{'' if k else 'example: ':9}{x}" for k, x in enumerate(found)]
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
-        return _colors(text)
+        return derived(text)
 
     @property
     def text(self) -> str:
@@ -205,51 +255,18 @@ class TheoremProof(Proved):
         return "\n".join([*parts, "", self.derived.text, "", *self.of.used])
 
 
-def _colors(text: str) -> Iterator[tuple[str, str]]:
-    """The parts of a derivation with their colors. Only a line with ``←`` has a command, and only ``by`` before a rule is a keyword:
-    the meanings above the lines, the reason behind a rule, and what is used of each part are sentences.
-    """
-    for line in text.splitlines(keepends=True):
-        says, by, why = line.rpartition("   by ")
-        part, used, what = line.partition("   used: ")
-        if by:
-            yield from pieces(says, program="←" in says)
-            rule = re.match(r"[A-Z]-\w+|", why)
-            assert rule is not None
-            yield from (
-                ("", "   "),
-                ("keyword", "by"),
-                ("", " "),
-                ("rule" * bool(rule[0]), rule[0]),
-            )
-            yield from pieces(why[rule.end() :], prose=True)
-        elif used:
-            yield from pieces(part)
-            yield from pieces(used + what, prose=True)
-        elif re.match(r"\S|  [⊨≔]", line):
-            yield from pieces(line)
-        else:
-            meaning = re.match(r"  [^\d\s∴]", line)
-            yield from pieces(line, prose=bool(meaning), program="←" in line)
-
-
 class _Derived(Text):
     """The lines of a derivation."""
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
-        return _colors(text)
-
-
-def _from(uses: Iterable[int]) -> str:
-    uses = sorted({*uses})
-    return f", line{'s' * (len(uses) > 1)} {listed(uses)}" if uses else ""
+        return derived(text)
 
 
 def _folded(text: str) -> list[str]:
     """A triple that is too long for one line, as three lines: before, the program, and after."""
-    if _wide(text) <= WIDTH:
+    if wide(text) <= WIDE:
         return [text]
-    if text.startswith("{") and (found := re.fullmatch(r"(\{ .*? \}) ([^{]*) (\{ .* \})", text)):
+    if text.startswith("{") and (found := re.fullmatch(r"(\{ .*? \}) (.*) (\{ .* \})", text)):
         return [found[1], f"  {found[2]}", found[3]]
     front, _, rest = text.partition("; ")
     return [f"{front};", rest] if rest else [text]
@@ -328,6 +345,11 @@ class Theorem(Shown):
     def experiment(self) -> Experiment:
         """The numbers of the theorem: what the decoder gets, what the event compares, and what each error flips."""
         return Experiment(self.tree, self.programs, self.noise)
+
+    @cached_property
+    def on_all(self) -> Theorem:
+        """The same text with the noise on all qubits, as in the graph of the decoder."""
+        return Theorem(self.tree.everywhere, self.programs, self.noise, self.decoder)
 
     @cached_property
     def built(self) -> WrittenProgram:

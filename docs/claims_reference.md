@@ -8,8 +8,24 @@ The first steps are on [the page about claims](claims.md).
 and for the two ends. The proof is the derivation, and nothing in it comes from a run or from a search.
 
 **What else a text can say.** `ℙ[ … ] ≤ …`, `≥ …`, or both. An event compares operators or bits with `=` and `≠`, and joins such comparisons with ∧, ∨ and ¬. `let E ≔ …`
-gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place, and
+gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place that has it, and
 the decoder promises something about |T|. For everything else the answer is that there are no proof rules yet.
+
+**Noise on some of the qubits.** `Flip(p) on {q[0], q[1]}` in a text, and `with Flip(p).on(q[0], q[1]):` in Python: nothing happens to the other qubits. The decoder does not
+know the set. Its graph is the one of `Flip(p)` on all qubits, and the proof says so in the row of `g`.
+
+**A decoder for one case.** Its condition can name an edge of the graph. This one promises something only if nothing has happened to `q[2]`:
+
+```py
+@decoder
+def FirstOfTwo(g: Graph, s: Syndrome, T: Errors):
+    requires(s == boundary(T), T[2] == 0, G(g))
+    ensures(total, answer == L(T))
+    return s[0] ^ s[1]
+```
+
+The proof then has the line `∀ T: T[2] = 0`, which comes from the noise. With `Flip(p) on {q[0], q[1]}` the event never happens, `ℙ[E] = 0`. For `Majority` it is `p²`.
+With noise on `q[2]`, too, there is no proof.
 
 **Several rounds.** Programs can run one after the other. Each one stands with its own noise, or with `nothing`, so the text says where a round begins and what has no noise:
 
@@ -35,6 +51,8 @@ The same as a text:
     c ← Fewest(d)
 ```
 
+Noise on some of the qubits stands at each program: `(q, a[t] ← Wait(q)) ∥ Flip(p) on {q[0]}`. For a proof it has to be the same set in each one that has noise.
+
 The event is about `q` at the end, after all runs. **By hand:** the changes d tell the decoder about each round alone. If one of the three qubits flips, it finds it. If two or three flip, it takes the
 others, and Z̄ changes its sign: u = 3p²(1 − p) + p³. The event needs this in just one of the two rounds, so ℙ = 2u(1 − u). **The derivation** counts the same sets of flips:
 
@@ -50,6 +68,8 @@ For many rounds, the kernel goes back through one round and then uses the loop: 
 
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
+
+**The rules.** [One page](rules.md) has every name that can stand behind `by`: what the line says, why, and what it rests on.
 
 **What you have to trust.** The kernel of Lean 4.29.1, and the definitions in `verified/prob/LogicalQ/Experiment.lean`: what the final state is, and what ℙ of an event is
 (Born's rule). Lean prints the theorem and the lines 1, 2, … from these definitions, and they are compared with what Python prints. The three lines about the parts, and the

@@ -28,8 +28,9 @@ from .decoder_names import Fact
 from .decoder_proof import Branch, Keep, Name, Proof, Step, Turns, _rest, one_more, reads, writes
 from .language.shown import Text, listed, pieces
 from .language.source import Place
+from .language.view import Tree
 from .logicalq._view import Shown as Row
-from .logicalq._view import plain
+from .logicalq._view import last, plain, steps
 
 
 @dataclass(frozen=True)
@@ -384,7 +385,7 @@ class Outline:
             )
             rules = ["H-if"]
         elif u.kind is Keep:
-            text, rules = _short([_head(x) for x in u.steps]), ["H-frame"]
+            rules = ["H-frame"]
         else:
             rules = [
                 *dict.fromkeys(r for x, found in zip(u.steps, u.parts) for r in _rules(x, found))
@@ -476,10 +477,11 @@ def _side(e: t.Value, level: int = 3) -> str:
     return t._text(e, level, False)
 
 
-def _short(texts: list[str], most: int = 48) -> str:
-    """Several commands in one line."""
-    text = " ; ".join(texts)
-    return text if len(text) <= most else f"{text[: most - 2].rstrip(' ;')} …"
+def _short(row: Row, most: int = 48) -> Row:
+    """The row, but of commands that change nothing that matters only the beginning."""
+    if len(row.command) <= most or not re.match(r"by H-frame( and H-weaken)?$", row.by):
+        return row
+    return replace(row, command=f"{row.command[: most - 2].rstrip(' ;')} …")
 
 
 _BINDS = ("all", "allIn", "ex", "exIn", "sum", "sumIn", "xorTo", "xorIn")
@@ -511,7 +513,13 @@ def colored(text: str) -> Iterator[tuple[str, str]]:
 
 
 class Derivation(Text):
-    """A derivation, with colors for the commands and the rules."""
+    """A derivation, with colors for the commands and the rules.
+
+    Attributes:
+        tree: Its lines.
+    """
+
+    tree: Tree
 
     def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
         return colored(text)
@@ -545,14 +553,17 @@ def _derivation(
     except _Long:
         return _derivation(Outline(program), p, given, goal, signs, always, notes)
     outer = [r.number for r in rows if not r.depth]
-    lines = f"line {outer[0]}" if len(outer) == 1 else f"lines {outer[0]} to {outer[-1]}"
-    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by H-seq, {lines}, and H-weaken"
+    lines = f"line{'s' * (len(outer) > 1)} {' to '.join(dict.fromkeys([*outer[:1], *outer[-1:]]))}"
+    rules = f"H-seq, {lines}, and H-weaken" if outer else "H-weaken"  # else there is only a return
+    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by {rules}"
     own = {c.name for c in outline._claims.values() if c.own and outline.whole}
     names = {**{k: v for k, v in outline.names.items() if k not in own}, **signs}
     wide = max(map(len, names))
     text = [f"  {k:<{wide}}  {v}" for k, v in _lines(names)]
-    shown = [f"  {line}" for line in plain(tuple(rows)).split("\n")]
-    return Derivation("\n".join([*text, "", *shown, *(f"  {line}" for line in (end, *notes))]))
+    shown = [f"  {line}" for line in plain(tuple(map(_short, rows))).split("\n")]
+    made = Derivation("\n".join([*text, "", *shown, *(f"  {line}" for line in (end, *notes))]))
+    made.tree = Tree("", (*steps(rows), last(end, uses=tuple(outer))), names, notes=notes)
+    return made
 
 
 def derivation(program: t.Program, p: Proof, correction: str) -> Derivation:

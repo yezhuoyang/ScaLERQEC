@@ -431,6 +431,9 @@ macro "derived " P:ident B:ident T:ident few:ident fits:ident left:ident : tacti
        have table := fun e he => found (T := $T) $few (by first | exact now | exact now.1 | exact now.2 | grind) ‹_› (e := e) he
        grind)
     | grind [ones_step, ones_none, ones_first, ones_le, length_between, bit_num]
+    | (have now := kept.out
+       clear kept
+       grind [xorAll_cons, xorAll_nil, bit_num])
     | grind [ends_first, near_first, lengths_none]))
 
 end DecoderProof.IR.Named

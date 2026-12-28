@@ -1,4 +1,5 @@
 import LogicalQ.Experiment
+import LogicalQ.NoiseLoops
 /-!
 # The derivation of an assertion about the final state
 
@@ -47,6 +48,10 @@ structure Found where
   most : ℕ × ℕ
   /-- the graph that the decoder has -/
   graph : Graph
+  /-- For noise on some of the qubits: the circuit with the noise on all of them.  `graph` is that of its errors. -/
+  whole : List Noise.Part := []
+  /-- The edges of `graph` that the lines name, as in `T[2] = 0`. -/
+  named : List ℕ := []
 
 namespace Found
 variable (f : Found)
@@ -57,6 +62,22 @@ def edges : List (ℕ × ℕ) := (f.places.flatten.filter (· ≠ 0)).map fun v 
 decoder gets. -/
 def drawn : Bool := let G := f.graph.map fun g => (g.dets, g.obs)
   (f.edges.all fun x => G.contains x) && G.all fun x => f.edges.contains x
+/-- What an edge flips. -/
+def edge (i : ℕ) : Option (ℕ × ℕ) := f.graph[i]?.map fun g => (g.dets, g.obs)
+/-- Each error that flips something is an edge, and none of them is one of the edges `Z`. -/
+def drawnWithout (Z : List ℕ) : Bool := let G := f.graph.map fun g => (g.dets, g.obs)
+  (f.edges.all fun x => G.contains x) && Z.all fun i => match f.edge i with
+    | some x => !f.edges.contains x
+    | none => true
+/-- What at most `t` of these errors flip together. -/
+def small : ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
+  | 0, _ | _, [] => [(0, 0)]
+  | t + 1, x :: l => small (t + 1) l ++ (small t l).map fun y => (x.1 ^^^ y.1, x.2 ^^^ y.2)
+/-- **The table of errors**: for each `T` with more than `t` errors there are at most `t` edges with the same syndrome, and if the answer is what they
+flip, the event happens for `T`. -/
+def others (t : ℕ) : Bool := let S := small t (f.graph.map fun g => (g.dets, g.obs))
+  (everyCase f.places).all fun c => decide (c.1 ≤ t) ||
+    S.any fun x => decide (x.1 = c.2 % 2 ^ f.bits) && f.asked.at (c.2 / 2 ^ f.bits) (some x.2)
 /-- All vectors of `k` bits. -/
 def vectors : ℕ → List (List Bool)
   | 0 => [[]]
@@ -102,6 +123,12 @@ inductive Fact
   | flow
   /-- `∀ T, |T| ≤ t: { s = ∂T } decoder { c = L(T) }` -/
   | answers (t : ℕ)
+  /-- `∀ T ⊆ g, |T| ≤ t ∧ T[i] = 0: { s = ∂T } decoder { c = L(T) }`, for every set of edges of the graph -/
+  | given (t : Option ℕ) (Z : List ℕ)
+  /-- The errors that happen are edges of the graph, and `T[i] = 0` for the edges `Z`. -/
+  | absent (Z : List ℕ)
+  /-- For each `T` with `|T| > t` there is a `T' ⊆ g` with `|T'| ≤ t` and the same syndrome, and the event happens for `T` with the answer `L(T')`. -/
+  | others (t : ℕ)
   /-- `ℙ[ |T| > t ] = q` -/
   | sum (A : Many) (q : Rate)
   /-- `A` are the errors at all places together.  They flip nothing that the decoder gets, and the logical operators `o`.  So `T·A` has the syndrome of `T`. -/
@@ -128,6 +155,11 @@ def Fact.Holds (V : Values) : Fact → Prop
         born (n + e.apart.length) f.operators ({ f.asked with event := φ }.holds decoder) (finalState (n + e.apart.length) start c E ψ) =
           if { f.asked with event := φ }.of decoder (f.asked.flips (n + e.apart.length) start c f.operators E) = true then 1 else 0
   | answers t => ∀ T, Possible (f.sources V) T → T.count ≤ t → Answer f.bits e.decoder.promising () T (· = T.logical f.bits)
+  | given t Z => e.decoder.promising.Right f.graph fun x => (∀ k ∈ t, f.graph.count x ≤ k) ∧ ∀ i ∈ Z, x i = false
+  | absent Z => ∀ T, Possible (f.sources V) T → ∃ x, (∀ i ∈ Z, x i = false) ∧ f.graph.count x ≤ T.count ∧
+      f.graph.syndrome x = T.syndrome f.bits ∧ f.graph.observables x = T.logical f.bits
+  | others t => ∀ T, Possible (f.sources V) T → t < T.count → ∃ x, f.graph.count x ≤ t ∧ f.graph.syndrome x = T.syndrome f.bits ∧
+      f.asked.at (T.logical f.bits) (some (f.graph.observables x)) = true
   | sum A q => ℙ (f.sources V) (A.Holds ·) = q.at V
   | opposite o => (∃ l, f.places = single l ∧ all l = 2 ^ f.bits * o ∧ ∀ T, Possible (f.sources V) T → Possible (f.sources V) (other l T) ∧
         (other l T).syndrome f.bits = T.syndrome f.bits ∧ (other l T).logical f.bits = T.logical f.bits ^^^ o ∧ T.count + (other l T).count = f.places.length) ∧
@@ -162,6 +194,87 @@ theorem H_decoder {P : DecoderProof.Choice → Prop} (right : e.decoder.promisin
   simp only [Found.drawn, Bool.and_eq_true, List.all_eq_true] at drawn
   exact List.contains_iff_mem.1 (drawn.1 _ (List.mem_map_of_mem (List.mem_filter.2 ⟨List.mem_flatten.2 ⟨l, hl, hv⟩, by simpa using h⟩)))
 
+/-- **The specification of the decoder**, for every set of edges of its graph. -/
+theorem H_given {P : DecoderProof.Choice → Prop} (right : e.decoder.promising.Right f.graph P) {t : Option ℕ} {Z : List ℕ}
+    (enough : ∀ x, (∀ k ∈ t, f.graph.count x ≤ k) → (∀ i ∈ Z, x i = false) → P x) : (Fact.given t Z).Holds e f V := fun x h => right x (enough x h.1 h.2)
+
+/-- Each part of the list of edges is a choice of edges.  Both flip the same, and the choice has only edges of this part. -/
+theorem choice_in (G : Graph) {S : List (ℕ × ℕ)} (part : S.Sublist (G.map fun g => (g.dets, g.obs))) :
+    ∃ x : DecoderProof.Choice, G.count x = S.length ∧ flippedBy S = (G.syndrome x, G.observables x) ∧
+      ∀ i, x i = true → ∃ g, G[i]? = some g ∧ (g.dets, g.obs) ∈ S := by
+  induction G generalizing S with
+  | nil => rw [List.map_nil, List.sublist_nil] at part; subst part; exact ⟨fun _ => false, rfl, rfl, fun _ h => by simp at h⟩
+  | cons g G ih =>
+    have count (x : DecoderProof.Choice) : Graph.count (g :: G) x = (if x 0 then 1 else 0) + Graph.count G fun i => x (i + 1) := by
+      simp only [Graph.count, List.length_cons, List.range_succ_eq_map, List.filter_cons, List.filter_map]
+      have same : x ∘ Nat.succ = fun i => x (i + 1) := rfl
+      split <;> simp only [List.length_cons, List.length_map, same] <;> omega
+    rw [List.map_cons] at part
+    cases part with
+    | cons _ part =>
+      obtain ⟨x, h1, h2, h3⟩ := ih part
+      refine ⟨fun i => match i with | 0 => false | i + 1 => x i, ?_, ?_, ?_⟩
+      · rw [count]; simp [h1]
+      · rw [h2]; simp [Graph.syndrome, Graph.observables]
+      · rintro (_ | i) h
+        · simp at h
+        · simpa using h3 i h
+    | cons₂ _ part =>
+      obtain ⟨x, h1, h2, h3⟩ := ih part
+      refine ⟨fun i => match i with | 0 => true | i + 1 => x i, ?_, ?_, ?_⟩
+      · rw [count, List.length_cons, ← h1]; simp [Nat.add_comm]
+      · rw [flippedBy, h2]; simp [Graph.syndrome, Graph.observables]
+      · rintro (_ | i) h
+        · exact ⟨g, rfl, .head _⟩
+        · obtain ⟨g', a, b⟩ := h3 i h; exact ⟨g', by simpa using a, .tail _ b⟩
+
+/-- **The noise**: the errors that happen are edges of the graph of the decoder, and none of them is an edge of `Z`. -/
+theorem H_places {Z : List ℕ} (size : ∀ l ∈ f.places, l.length = f.errors) (drawn : f.drawnWithout Z = true) : (Fact.absent Z).Holds e f V := by
+  intro T hT
+  simp only [Found.drawnWithout, Bool.and_eq_true, List.all_eq_true] at drawn
+  obtain ⟨S, h1, h2, h3⟩ := everyCase_from f.bits _ (hT.case size)
+  obtain ⟨x, hx, few, e⟩ := lists_of_parts (t := T.count)
+    (P := fun e => ∃ x : DecoderProof.Choice, (∀ i ∈ Z, x i = false) ∧ f.graph.count x ≤ T.count ∧ e = (f.graph.syndrome x, f.graph.observables x))
+    (errors := (f.graph.map fun g => (g.dets, g.obs)).filter (f.edges.contains ·)) (fun S part len => by
+      obtain ⟨x, a, b, c⟩ := choice_in f.graph (part.trans List.filter_sublist)
+      refine ⟨x, fun i hi => ?_, a.trans_le len, b⟩
+      by_contra h
+      obtain ⟨g, at', mem⟩ := c i (by simpa using h)
+      have no := drawn.2 i hi
+      rw [Found.edge, at', Option.map_some] at no
+      have yes := (List.mem_filter.1 (part.subset mem)).2
+      simp only [yes] at no
+      cases no)
+    _ (S.map fun v => (v % 2 ^ f.bits, v / 2 ^ f.bits)) rfl (by rw [List.length_map, h1]) fun e he => by
+      obtain ⟨v, hv, rfl⟩ := List.mem_map.1 he
+      obtain ⟨l, hl, hv⟩ := h2 v hv
+      by_cases h0 : v = 0
+      · left; subst h0; simp
+      · have mem : (v % 2 ^ f.bits, v / 2 ^ f.bits) ∈ f.edges := List.mem_map_of_mem (List.mem_filter.2 ⟨List.mem_flatten.2 ⟨l, hl, hv⟩, by simpa using h0⟩)
+        exact .inr (List.mem_filter.2 ⟨List.contains_iff_mem.1 (drawn.1 _ mem), List.contains_iff_mem.2 mem⟩)
+  rw [h3, Prod.mk.injEq] at e
+  exact ⟨x, hx, few, e.1.symm, e.2.symm⟩
+
+theorem mem_small : ∀ {t : ℕ} {l : List (ℕ × ℕ)} {v : ℕ × ℕ}, v ∈ Found.small t l → ∃ S : List (ℕ × ℕ), S.Sublist l ∧ S.length ≤ t ∧ flippedBy S = v
+  | 0, _, _, h => by simp only [Found.small, List.mem_singleton] at h; exact ⟨[], List.nil_sublist _, le_rfl, h.symm⟩
+  | _ + 1, [], _, h => by simp only [Found.small, List.mem_singleton] at h; exact ⟨[], List.nil_sublist _, Nat.zero_le _, h.symm⟩
+  | t + 1, x :: l, v, h => by
+    simp only [Found.small, List.mem_append, List.mem_map] at h
+    rcases h with h | ⟨y, h, rfl⟩
+    · obtain ⟨S, a, b, c⟩ := mem_small h; exact ⟨S, a.cons _, b, c⟩
+    · obtain ⟨S, a, b, rfl⟩ := mem_small h; exact ⟨x :: S, a.cons₂ _, by simpa using b, rfl⟩
+
+/-- The table of errors: the smaller sets with the same syndrome. -/
+theorem H_others {t : ℕ} (size : ∀ l ∈ f.places, l.length = f.errors) (table : f.others t = true) : (Fact.others t).Holds e f V := by
+  intro T hT more
+  simp only [Found.others, List.all_eq_true, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq] at table
+  obtain ⟨v, hv, a, b⟩ := (table _ (hT.case size)).resolve_left (Nat.not_le.2 more)
+  obtain ⟨S, part, few, e⟩ := mem_small hv
+  obtain ⟨x, h1, h2, -⟩ := choice_in f.graph part
+  rw [e] at h2
+  subst h2
+  exact ⟨x, by omega, a, b⟩
+
 /-- **H-sum** -/
 theorem H_more {t : ℕ} {q : Rate} (size : ∀ l ∈ f.places, l.length = f.errors) (h : ∑ k ∈ Finset.Icc (t + 1) f.places.length,
     f.places.length.choose k * (f.errors * (V.number f.parameter / f.parts)) ^ k * (1 - f.errors * (V.number f.parameter / f.parts)) ^ (f.places.length - k) = q.at V) :
@@ -174,6 +287,43 @@ theorem H_promise {t : ℕ} {q : Rate} (never : f.asked.never = true) (_ : Fact.
     (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.over false .le (.more t) q).Holds e f V :=
   ⟨.promise (A := fun T => T.count ≤ t) (fun T h few => (promise T h few).weaken fun _ c => Asked.never_right never c)
     (.upper (by simp) (fun _ h => not_le.1 h) (.sum fun T => t < T.count) (le_of_eq sum)), sum⟩
+
+/-- The answer for the errors `T`, if the edges `x` have the same syndrome, and the decoder promises something for them. -/
+theorem answer_of {P : DecoderProof.Choice → Prop} (promise : e.decoder.promising.Right f.graph P) {x : DecoderProof.Choice} (h : P x) {T : Happened}
+    (same : f.graph.syndrome x = T.syndrome f.bits) : Answer f.bits e.decoder.promising () T (· = f.graph.observables x) := by
+  unfold Answer
+  rw [← same]
+  exact e.decoder.promising.right_iff.1 promise x h ()
+
+/-- **H-promise** with the promise for all sets of edges, of which the errors that happen are some. -/
+theorem H_promise_on {t : ℕ} {Z : List ℕ} {q : Rate} (never : f.asked.never = true) (_ : Fact.flow.Holds e f V) (promise : (Fact.given (some t) Z).Holds e f V)
+    (absent : (Fact.absent Z).Holds e f V) (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.over false .le (.more t) q).Holds e f V :=
+  H_promise never ‹_› (fun T h few => by
+    obtain ⟨x, hx, le, h1, h2⟩ := absent T h
+    exact (answer_of promise ⟨fun k hk => by cases hk; exact le.trans few, hx⟩ h1).weaken fun _ c => c.trans h2) sum
+
+/-- **H-promise** for all errors that can happen: then the event never happens. -/
+theorem H_promise_always {t : Option ℕ} {Z : List ℕ} {s : Sign} {q : Rate} (never : f.asked.never = true) (size : ∀ l ∈ f.places, l.length = f.errors)
+    (enough : ∀ k ∈ t, f.places.length ≤ k) (_ : Fact.flow.Holds e f V) (promise : (Fact.given t Z).Holds e f V) (absent : (Fact.absent Z).Holds e f V)
+    (zero : 0 = q.at V) : (Fact.bound false s q).Holds e f V := by
+  have none : ℙ (f.sources V) (fun _ => False) = 0 := by simp [ℙ]
+  have nothing : Derives (f.sources V) f.bits e.decoder.promising () (fun _ => False) .eq 0 := none ▸ .sum fun _ => False
+  have most : Derives (f.sources V) f.bits e.decoder.promising () f.asked.run .le (q.at V) := by
+    refine .promise (A := fun _ => True) (fun T h _ => ?_) (.upper (by simp) (fun _ h => h trivial) nothing zero.le)
+    obtain ⟨x, hx, le, h1, h2⟩ := absent T h
+    exact (answer_of promise ⟨fun k hk => le.trans ((everyCase_le _ (h.case size)).trans (enough k hk)), hx⟩ h1).weaken fun _ c => Asked.never_right never (c.trans h2)
+  have least : Derives (f.sources V) f.bits e.decoder.promising () f.asked.run .ge (q.at V) := .lower (by simp) (fun _ h => h.elim) nothing zero.ge
+  cases s with
+  | le => exact most
+  | ge => exact least
+  | eq => exact .both most least
+
+/-- **H-differ**: the answer is `L(T')`, and for `T` this is another one than `L(T)`. -/
+theorem H_differ {t : ℕ} {q : Rate} (_ : Fact.flow.Holds e f V) (promise : (Fact.given (some t) []).Holds e f V) (others : (Fact.others t).Holds e f V)
+    (sum : (Fact.sum (.more t) q).Holds e f V) : (Fact.over false .ge (.more t) q).Holds e f V := by
+  refine ⟨.differ (A := fun T => t < T.count) (fun T h more => ?_) (.lower (by simp) (fun _ h => h) (.sum fun T => t < T.count) (ge_of_eq sum)), sum⟩
+  obtain ⟨x, few, h1, h2⟩ := others T h more
+  exact (answer_of promise ⟨fun k hk => by cases hk; exact few, fun _ h => by cases h⟩ h1).weaken fun _ c => by rw [c]; exact h2
 
 /-- The table of errors: all of them together. -/
 theorem H_opposite {o : ℕ} {l : List ℕ} (h : f.places = single l) (all : all l = 2 ^ f.bits * o) (one : f.asked.oneOf f.asked.parts.length o = true) :
@@ -229,6 +379,17 @@ theorem H_both {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (abo
   simp only [Fact.Holds, Bound, ha] at above
   simp only [Fact.Holds, Bound, hb] at below
   exact .both above (below _ _)
+
+/-- **H-weaken** for a lower end of this decoder -/
+theorem H_below_own {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound false .ge q).Holds e f V) : (Fact.bound false .ge r).Holds e f V :=
+  .lower (s := .ge) (by simp) (fun _ h => h) bound h
+
+/-- **H-both** for two ends of this decoder -/
+theorem H_both_own {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V) (below : (Fact.bound false .ge b).Holds e f V) :
+    (Fact.bound false .eq q).Holds e f V := by
+  simp only [Fact.Holds, Bound, ha] at above
+  simp only [Fact.Holds, Bound, hb] at below
+  exact .both above below
 
 /-- **From the last lines to the assertion**, by Born's rule. -/
 theorem Experiment.holds (e : Experiment n) (f : Found) (checked : f.checked e = true) (fits : e.noise.IsNoiseOf e.data e.resting (unroll e.circuit))
@@ -292,6 +453,28 @@ def _root_.LogicalQ.Noise.Source.only : Source → Option String
 /-- `432 times X on a qubit and 216 times a flipped result` -/
 def kinds : Option String := ((sources (unroll e.circuit)).mapM Source.only).map fun l =>
   " and ".intercalate (l.eraseDups.map fun x => s!"{l.count x} times {x}")
+
+/-- The set in `Flip(p) on {q[0], q[1]}`.  It is the same one for all calls with noise. -/
+def on : Option (List (String × ℕ)) := match (((e.runs.flatMap (·.calls)).map (·.noise)).eraseDups.filter (· ≠ .nothing) : List Beside) with
+  | [.only l] => some l
+  | _ => none
+/-- Of noise on all qubits: `whole` is a circuit with it, and `graph` has just its errors as edges. -/
+def everywhere (f : Found) : Bool :=
+  let beside (c : Call n) : Call n := { c with noise := if c.noise = .nothing then .nothing else .all }
+  let turns (r : Turns n) : Turns n := { r with calls := r.calls.map beside }
+  let all := { e with circuit := f.whole, runs := e.runs.map turns }
+  e.noise.fitsAll e.data e.resting f.whole && all.same f.given && match (e.start []).bind fun s =>
+      f.asked.table (n + e.apart.length) s f.given (unroll f.whole) f.operators with
+    | some T => let own := ((T.flatMap fun r => r.sets.map (·.1)).filter (· ≠ 0)).map fun v => (v % 2 ^ f.bits, v / 2 ^ f.bits)
+      let G := f.graph.map fun g => (g.dets, g.obs)
+      (own.all fun x => G.contains x) && G.all fun x => own.contains x
+    | none => false
+/-- The errors of `whole` that are the edge `i`: `X(q[2])`. -/
+def namesOf (f : Found) (i : ℕ) : List String := match { e with circuit := f.whole }.errors, (e.start []).bind fun s =>
+    f.asked.table (n + e.apart.length) s f.given (unroll f.whole) f.operators with
+  | some (ls, qs), some T => (qs.zip T).flatMap fun (q, r) => (ls.zip r.sets).filterMap fun (l, v, _) =>
+    if f.edge i = some (v % 2 ^ f.bits, v / 2 ^ f.bits) then (e.errorAt l q).map fun t => (t.text e.before).text else none
+  | _, _ => []
 
 /-- `T ≔ …` -/
 def happening (f : Found) : String :=
@@ -361,6 +544,9 @@ def text : Fact → String
       s!"{input} {e.call} with errors T \{ {comma (s!"{(port e.outputs e.reads).name} = ∂T" :: equations e (effect e) e.event)} }"
     else "?"
   | answers t => s!"∀ T, |T| ≤ {t}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
+  | given t Z => s!"∀ T ⊆ g{if t.isNone && Z.isEmpty then "" else ", "}{" ∧ ".intercalate ((t.map (s!"|T| ≤ {·}")).toList ++ Z.map (s!"T[{·}] = 0"))}: \{ s = ∂T } {e.decoded} \{ c = L(T) }"
+  | absent Z => s!"∀ T: {" ∧ ".intercalate (Z.map (s!"T[{·}] = 0"))}"
+  | others t => s!"∀ T, |T| > {t}: ∃ T' ⊆ g, |T'| ≤ {t}, ∂T' = ∂T, {if f.full then "L(T') ≠ L(T)" else "E for T with c = L(T')"}"
   | sum A q => s!"ℙ[ {A.text} ] = {q.text}"
   | opposite _ => s!"A ≔ {e.together}; for every T: ∂(T·A) = ∂T, {apart f "T·A"}, |T·A| = {f.places.length} − |T|"
   | groups few more m => s!"∀ T, |T| = {more}: ∃ T', |T'| = {few}, ∂T' = ∂T, {apart f "T'"}; at most {m} such T have the same ∂T"
@@ -377,5 +563,12 @@ def Found.text (e : Experiment n) (f : Found) : List String :=
     "|T| ≔ the number of errors in T",
     s!"∂T ≔ the bits of {d} that T flips"] ++
   L.zipIdx.map (fun x => s!"L(T){if L.length = 1 then "" else s!"[{x.2}]"} ≔ 1 if T changes {x.1}, otherwise 0") ++
-  [if f.drawn then s!"g ≔ the graph of these errors: a vertex for each bit of {d}, an edge for each error that flips something" else "?"]
+  let edges := s!"a vertex for each bit of {d}, an edge for each error that flips something"
+  [if !e.partly then (if f.drawn then s!"g ≔ the graph of these errors: {edges}" else "?") else match e.on, e.everywhere f with
+    | some l, true => s!"g ≔ the graph of {e.noiseText} on all qubits of {comma (e.inputs.map (·.name))}: {edges}; the errors happen only on {
+        comma (l.map fun x => s!"{x.1}[{x.2}]")}"
+    | _, _ => "?"] ++
+  f.named.map fun i => match e.namesOf f i with
+    | [x] => s!"T[{i}] ≔ 1 if {x} is in T, otherwise 0"
+    | _ => "?"
 end LogicalQ

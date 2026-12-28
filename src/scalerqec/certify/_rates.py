@@ -17,20 +17,21 @@ An end holds for a class of decoders, and the classes are never mixed:
 
 The program of ``matching`` checks a proposal, and it has no answer, ``c = ⊥``, if the check does not
 hold. So its upper end is one for ``ℙ[c ≠ ⊥ ∧ …]``, and a lower end is one for ``ℙ[c = ⊥ ∨ …]``. The
-rest of the event comes from the circuit, such as ``m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0``: see
-:attr:`RateBounds.differs`.
+rest of the event comes from the circuit, such as ``m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0``. If the last rule is
+H-born, it stands in the theorem, as the probability of these results by Born's rule.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import textwrap
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal
 from fractions import Fraction
-from functools import cache
+from functools import cache, cached_property
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +39,10 @@ import stim
 
 from ..inputs import _read
 from ..language.lean import builds
+from ..language.lines import KERNEL, LINES, Line, Row
+from ..language.view import Tree, View
 from . import _lean as lean
+from . import _quantum as quantum
 from ._lean import Step
 from ._model import (
     Program,
@@ -63,7 +67,16 @@ CLASSES = {
 }
 """The classes of decoders in words."""
 
+BORN = "H-born"
+"""The last rule of an end that is about the results of the circuit, and not only about its errors."""
 FRAMES = "errors move through the gates as Pauli frames, and the circuit file means what Stim means"
+ERRORS = "the errors in the theorem, and what they flip, are those of the circuit that Stim reads"
+DEVICE = "the noise model describes the device"
+SOURCE = (
+    "the theorem has the circuit that Stim reads from the file: Lean prints the source it has stored, "
+    "and Python compares it line by line with what Stim reads"
+)
+MATRICES = "the gates in Lean have the matrices of Stim"
 Faults = tuple[tuple[tuple[int, ...], tuple[int, ...], Fraction], ...]
 Measured = tuple[float, float, float]
 
@@ -85,11 +98,14 @@ class End:
         event: What the value is the probability of, such as ``"m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0"``, with ``c = ⊥
             ∨`` before it for a lower end, and ``c ≠ ⊥ ∧`` for an upper end.
         statement: The theorem as a formula: ``{input} ↦ {ℙ[event] ⋈ value} ≔ program ∥ noise ∥ decoder``.
-            Python writes it and the event for the circuit in hand. The theorem has ``c ≠ L(T)`` there.
         steps: The derivation, as Lean found it in the proof that it has checked. The last line is the
-            bound. :attr:`RateBounds.about` says what its letters stand for.
+            bound. If its rule is H-born, the event above is the one in this line. Otherwise this line
+            has ``c ≠ L(T)``, and Python writes the event for the circuit in hand.
+            :attr:`RateBounds.about` says what the letters stand for.
         source: ``"record"`` if it comes with the package, or ``"checked now"``.
         seconds: How long Lean needed, if this is known.
+        day: The day of the record, or "" if it does not say it.
+        lean: The version of Lean in the record, or "".
     """
 
     value: Fraction
@@ -100,6 +116,8 @@ class End:
     steps: tuple[Step, ...]
     source: str
     seconds: float | None = None
+    day: str = ""
+    lean: str = ""
 
 
 @dataclass(frozen=True)
@@ -121,7 +139,8 @@ class RateBounds:
         about: What the letters in the derivations stand for, by letter: the circuit, its noise,
             ``L(T)``, ``s``, and what a lightest correction is. This is written by Python. Lean knows
             the circuit and the graph, and not these words.
-        assumed: What the theorems do not prove.
+        assumed: What the theorems do not prove. That errors move as Pauli frames is proved for each end
+            with the last rule H-born, and assumed for the others.
         tested: What was compared, and is not proved.
         measured: The rate of PyMatching by another method, as value, lower and upper end of the 95 %
             interval, or None. For few detectors every pattern of them is decoded, and then the three
@@ -167,25 +186,104 @@ class RateBounds:
         lines.append(self.names if lines else "no end is known: check=True looks for one")
         return "\n".join(lines)
 
+    @cached_property
+    def tree(self) -> Tree:
+        """The lines of the derivations of both ends, for `view`."""
+        heads, hows, lines = list[str](), list[str](), list[Line]()
+        faults = hashlib.sha256(repr(self.rows).encode()).hexdigest()[:12]
+        about = {k: self.about[k] for k in ("circuit", "noise")} | {"faults": f"mark {faults}"}
+        for end in filter(None, (self.lower, self.upper)):
+            sign = "≥" if end is self.lower else "≤"
+            bound = f"{sign} {end.value}"
+            near = f"{bound} ({sign} {digits(end.value, sign)})"  # also rounded it is true
+            said = end.statement.replace(bound, near).replace(" ≔ ", "\n    ≔ ")
+            open_ = list[str]()
+            day = f"Lean {end.lean or '?'}, {end.day or 'its day is not in the record'}"
+            how = f"○ proof recorded ({day}), not checked here"
+            how = how if end.source == "record" else "✓ proved, checked by Lean now"
+            heads += [f"  {said}"]
+            hows += [f"  {how}"]
+            for s in end.steps[1:]:
+                n = PREMISES[s.rule]
+                uses, open_ = open_[len(open_) - n :], open_[: len(open_) - n]
+                kernel = f", computed {KERNEL}" * ("the kernel has checked" in s.because)
+                text = (
+                    s.formula.replace(bound, near)
+                    if s.formula == end.steps[-1].formula
+                    else s.formula
+                )
+                row = Row(text, f"by {SAME.get(s.rule, s.rule)}{LINES}{kernel}", s.because)
+                lines.append(Line(str(len(lines) + 1), (row,), tuple(uses)))
+                open_.append(lines[-1].number)
+        both = len({*hows}) == 1 < len(hows)
+        known = [hows[0].replace("proof ", "both proofs ")] if both else hows
+        if any(end.steps[-1].rule != BORN for end in (self.lower, self.upper) if end):
+            known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
+        if "x" in self.about:  # the results are compared with a run without noise
+            known += [f"  x {self.about['x']}"]
+        known += [f"  assumed: {x}" for x in self.assumed] + [f"  tested: {x}" for x in self.tested]
+        known += [
+            "  lines: printed by Lean when the proof was checked. Letters and decimals: written by Python"
+        ]
+        words = "\n".join(self._letters())
+        closed = {"all letters": ("with the numbers of the circuit", words)}
+        return Tree(
+            "\n".join(heads),
+            tuple(lines),
+            self._short_letters(),
+            closed=closed,
+            known="\n".join(known),
+            about=about,
+        )
+
+    def _short_letters(self) -> dict[str, str]:
+        """The letters in one row each."""
+        circuit = self.about["circuit"].split(". ")[0]
+        circuit = re.sub(r" with distance (\d+): ", r", d = \1: ", circuit)
+        circuit = circuit.replace(", and all data qubits measured in ", ", basis ")
+        ends = {"lower": self.lower, "upper": self.upper}
+        gets = {k: end.statement.rpartition("(")[2].rstrip(")") for k, end in ends.items() if end}
+        got = " and ".join({*gets.values()})
+        if len({*gets.values()}) > 1:
+            got = " and ".join(f"{x} for the {k} end" for k, x in gets.items())
+        flips = (
+            self.about["L(T)"].partition(", and 0 if not")[0].replace("the errors flip", "T flips")
+        )
+        return {
+            "circuit": circuit,
+            "T": f"the errors: which fault of each noisy operation in circuit ∥ {self.about['noise']} happens",
+            "∂T, ∂C, ∂E": "the detectors that T flips, and so for sets of edges",
+            "L(T), L(C), L(E)": f"{flips}, and 0 if not, and so for sets of edges",
+            "s": f"what the decoder gets: {got}",
+            "C, E, F": f"sets of edges e of the matching graph for circuit ∥ {self.about['noise']}. An edge is what some faults flip",
+            "lightest": "no set of edges with the same ∂C weighs less. An edge weighs ln((1 − p)/p) in whole units, p its rate",
+            "p(e)": "a number that is at least the probability of the faults that flip e",
+        }
+
+    def view(self, lines: int = 12) -> View:
+        """Both derivations in at most so many lines: those nearest to the ends."""
+        return View(self.tree, lines)
+
+    def _letters(self) -> list[str]:
+        """All that Python says about the letters."""
+        return [row for k, v in self.about.items() for row in _put(f"  {k:9} ", v)]
+
     def derivation(self) -> str:
         """The derivations of both ends as text. What Python says about the letters stands above them."""
-
-        def put(label: str, text: str) -> list[str]:
-            return textwrap.wrap(
-                text, 110, initial_indent=label, subsequent_indent=" " * len(label)
-            )
-
         lines = ["The letters (written by ScaLERQEC, and not part of what Lean has checked):"]
-        for letter, says in self.about.items():
-            lines += put(f"  {letter:9} ", says)
+        lines += self._letters()
         for title, end in (("The lower end", self.lower), ("The upper end", self.upper)):
             if end:
                 lines += ["", f"{title}, as Lean has checked it:"]
                 for s in end.steps:
                     lines.append(f"  {s.rule:9} {s.formula}")
                     if s.because:
-                        lines += put(f"  {'':9}   because: ", s.because)
+                        lines += _put(f"  {'':9}   because: ", s.because)
         return "\n".join(lines)
+
+
+def _put(label: str, text: str) -> list[str]:
+    return textwrap.wrap(text, 110, initial_indent=label, subsequent_indent=" " * len(label))
 
 
 def digits(value: Fraction, sign: str) -> str:
@@ -278,11 +376,34 @@ def _rows(program: Program) -> tuple[Faults, ...]:
 # ------------------------------------------------------------------------------------- records
 
 
+PREMISES = {
+    "H-decoder": 0,
+    "H-sum": 0,
+    "H-twins": 0,
+    "H-weaken": 1,
+    "H-noise": 1,
+    BORN: 1,
+    "H-promise": 2,
+    "H-differ": 2,
+    "H-union": 2,
+    "H-minus": 2,
+    "H-both": 2,
+}
+"""How many lines before it a rule uses, in ``Derives.lean``. Lean writes these lines first, so they are the last ones that no other
+line has used."""
+SAME = {"H-differ": "H-promise", BORN: "Born's rule"}
+"""Names in Lean that have another one for people, in `scalerqec.language.hoare`."""
+
+
 @cache
 def _records() -> dict[str, Any]:
     if not RECORDS.exists():
         return {}
-    return json.loads(RECORDS.read_text(encoding="utf8")).get("circuits", {})
+    data = json.loads(RECORDS.read_text(encoding="utf8"))
+    for entry in data.get("circuits", {}).values():
+        for end in entry["ends"]:
+            end["lean"] = data.get("lean", "").lstrip("v")
+    return data.get("circuits", {})
 
 
 def _event(differs: str, sign: str) -> str:
@@ -295,7 +416,9 @@ def _end(
     differs: str, names: Mapping[str, str], sign: str, decoders: str, **more: Any
 ) -> tuple[str, End]:
     """An end with its sign. ``more`` are the value, the steps, the source and the seconds."""
-    event = _event(differs, sign)
+    event, last = _event(differs, sign), more["steps"][-1]
+    if last.rule == BORN:
+        event = last.formula.removeprefix("ℙ[").rpartition(f"] {sign} ")[0]
     program = {
         PROGRAM: "c ← matching(∂T)",
         GIVEN: f"c ← matching(∂T on {names['basis']})",
@@ -339,16 +462,20 @@ def text_of(circuit: stim.Circuit) -> str:
 
 
 def _about(
-    circuit: stim.Circuit, program: Program, differs: str, names: Mapping[str, str]
+    circuit: stim.Circuit, program: Program, differs: str, names: Mapping[str, str], compared: str
 ) -> dict[str, str]:
-    """What the letters in the derivations stand for."""
+    """What the letters in the derivations stand for. ``differs`` is "" if the derivations say what
+    ``c ≠ L(T)`` means for the results.
+    """
     noisy, n = sum(op[0] == "noise" for op in program.ops), len(program.detectors)
     out = {
         "circuit": f"{names['circuit']}. {len(program.ops)} operations, {noisy} of them noisy, {n} detectors",
         "input": names["input"] + (", as in Stim" if names["input"] == GENERAL["input"] else ""),
         "noise": names["noise"],
         "T": "the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip",
-        "L(T)": f"1 if the errors flip {names['operator']}, and 0 if not. So c ≠ L(T) means {differs}",
+        "L(T)": f"1 if the errors flip {names['operator']}, and 0 if not"
+        + (f". So c ≠ L(T) means {differs}" if differs else ""),
+        **({"x": f"the logical value. It {compared}"} if compared else {}),
         "s": "what the decoder gets of ∂T",
     }
     try:
@@ -404,6 +531,12 @@ def _recorded(
     if not found:
         return [], None, GENERAL
     same = text_of(circuit) == found["text"]
+
+    def steps(recorded: list[list[str]]) -> tuple[Step, ...]:
+        # Born's rule is about the gates and signs of one circuit, and the lines before it about its errors
+        kept = recorded if same or recorded[-1][0] != BORN else recorded[:-1]
+        return tuple(Step(*s) for s in kept)
+
     names = GENERAL | (found["about"] if same else {"circuit": SAME_ERRORS})
     graph = _graph_of(circuit, program) == found["graph"]
     ends = [
@@ -413,9 +546,11 @@ def _recorded(
             r["sign"],
             r["decoders"],
             value=Fraction(r["value"]),
-            steps=tuple(Step(*s) for s in r["steps"]),
+            steps=steps(r["steps"]),
             source="record",
             seconds=r.get("seconds"),
+            day=r.get("day", ""),
+            lean=r["lean"],
         )
         for r in found["ends"]
         if graph or r["decoders"] == EVERY
@@ -621,6 +756,14 @@ def error_rate(
             basis = BASIS in classes
             add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
         upper, lower, claim, why = answer()
+    born = [e for _, e in ends if e.steps[-1].rule == BORN]
+    all_born, compared = 0 < len(born) == len(ends), ""
+    if any("x ⊕ c" in e.event for e in born):
+        compared = (
+            f"is compared with a run without noise, because the circuit has {quantum.last_step(circuit).compared}. "
+            f"So x ⊕ c ≠ 0 means {differs}"
+        )
+        letters = f"x {compared}\n{letters}"
     return RateBounds(
         differs,
         letters,
@@ -629,11 +772,9 @@ def error_rate(
         claim,
         why,
         tuple(e for _, e in ends),
-        _about(circuit, program, differs, names),
-        (FRAMES,),
-        (
-            "the errors in the theorem, and what they flip, are those of the circuit that Stim reads",
-        ),
+        _about(circuit, program, "" if all_born else differs, names, compared),
+        (DEVICE,) if all_born else (FRAMES,),
+        (SOURCE, MATRICES) if all_born else (ERRORS,),
         measured,
         _rows(program),
     )

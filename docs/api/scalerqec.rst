@@ -433,6 +433,14 @@ scalerqec.thresholds
    :show-inheritance:
    :undoc-members:
 
+scalerqec.views
+---------------
+
+.. automodule:: scalerqec.views
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.windows
 -----------------
 

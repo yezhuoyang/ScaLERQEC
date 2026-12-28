@@ -24,20 +24,25 @@ from __future__ import annotations
 import re
 from abc import abstractmethod
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property, partial
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import numpy as np
 import stim
 
 from . import decoder_ir as ir
 from .corrects import Corrects
+from .decoder_tree import runs
 from .language.checked import WHERE, Checked, Unproved
 from .language.lean import Library
 from .language.shown import Shown, Text, listed, with_comment
+from .language.view import Tree
 from .promises import AFTER, FORMULAS, MOST_SETS, Promise, meant, specified
+
+if TYPE_CHECKING:
+    from .decoder_shown import Derivation
 
 FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
@@ -227,6 +232,11 @@ class Specified(Shown):
     def derived(self) -> Text:
         """A derivation with the rules of Hoare logic, line by line, or nothing."""
         return Text("")
+
+    @property
+    def derivations(self) -> list[Derivation]:
+        """The same, one by one."""
+        return []
 
     @property
     def logic(self) -> str:
@@ -448,8 +458,8 @@ class AboutDecoders(Checked):
         promise = {"text_right": FORMULAS["explains"], "errors_right": AFTER}.get(last)
         if promise:
             return (
-                f"the invariants do not prove `{promise}` for every graph: one of them is not true, or they "
-                "say too little, or a step is too hard for Lean's tactic. .proof.answer.text has the step"
+                f"the program and its invariants do not prove `{promise}` for every graph: this or an invariant is not "
+                "true, or they say too little, or a step is too hard for Lean's tactic. .proof.answer.text has the step"
             )
         return why
 
@@ -535,16 +545,34 @@ class DecoderProof(AboutDecoders):
             notes.append(f"⚠ ASSUMED: {listed(self.assumed)}")
         return Text(". ".join(["; ".join([first, *checked]), *notes]))
 
+    @cached_property
+    def tree(self) -> Tree:
+        """The lines of the derivation, for `view`."""
+        if not (found := self.of.derivations):
+            return super().tree
+        head, known = str(self.of._first), f"  {self.status}\n  {self._lines_by}"
+        about = {self.of.name: str(runs(self.of.tree))}  # type: ignore[attr-defined]  # it has a text
+        closed = {
+            "promises": ("what each one says, and how it is known", "\n".join(self._promised))
+        }
+        for k, more in enumerate(found[1:], 2):
+            closed[f"derivation {k}"] = (more.tree.lines[-1].text, more.text)
+        return replace(found[0].tree, head=head, closed=closed, known=known, about=about)
+
+    @property
+    def _promised(self) -> Iterator[str]:
+        """For each promise what it says, and how it is known, if the status does not say this."""
+        for p in self.of.promises:
+            yield from (f"  {self.of.said(p)}", f"      {_meaning(p)}")
+            if (way := self.way(p)) != self.known or not self.lean:  # the first line says the rest
+                yield f"      {way}"
+
     @property
     def text(self) -> str:
         """A line for each promise: what it says, and how it is known. Then the derivation, if there is one. The theorems that
         it uses are in `rules`.
         """
-        lines = [f"{self.of.name}   {self.status}", ""]
-        for p in self.of.promises:
-            lines += [f"  {self.of.said(p)}", f"      {_meaning(p)}"]
-            if (way := self.way(p)) != self.known or not self.lean:  # the first line says the rest
-                lines.append(f"      {way}")
+        lines = [f"{self.of.name}   {self.status}", "", *self._promised]
         if self.of.where:
             lines += [f"  {line}" for line in f"where {self.of.where}".split("\n")]
         if self.of.signs and not self.of.derived:  # there they are, too

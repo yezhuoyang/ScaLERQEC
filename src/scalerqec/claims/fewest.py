@@ -368,6 +368,8 @@ class FewestDerivation(Derivation):
     def unseen(self) -> Unseen:
         """The sets of errors that no check sees."""
         e = self.of
+        if e.tree.on:
+            raise NoRule(f"noise on some of the qubits has no rule for what {self.name} promises")
         if e.errors.errors != 1 or e.errors.parts != 1:
             raise NoRule("the rule is for one error at each place")
         if not _unequal(self.event):

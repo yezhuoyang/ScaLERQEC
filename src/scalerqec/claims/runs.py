@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
-from ..language.expressions import Expression, Index, Name, Range
+from ..language.expressions import Expression, Index, Name, Number, Range
 from ..language.shown import listed, many
 from ..language.source import LanguageError
 from ..logicalq import Program as Specified
@@ -44,11 +44,13 @@ class Once:
         commands: What it does.
         data: The qubits that go in. ``at round`` is on them, before the first command.
         noise: The noise, or None for ``nothing``.
+        on: The qubits with noise: those in the set of the text, or all that go in.
     """
 
     commands: tuple[Command, ...]
     data: tuple[int, ...]
     noise: Expression | None
+    on: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,22 @@ def _data(values: Sequence[Value]) -> tuple[int, ...]:
     return tuple(q for v in values if isinstance(v, Qubits) for q in v)
 
 
+def _on(run: Run, names: Mapping[str, Value]) -> tuple[int, ...]:
+    """The numbers of the qubits in the set with the noise, such as ``{q[0], q[1]}``."""
+    found = []
+    for e in run.on:
+        assert isinstance(e, Index) and isinstance(e.at, Number)
+        qubits, number = names[str(e.of)], int(e.at.value)
+        many = len(qubits) if isinstance(qubits, Qubits) else 0
+        if not isinstance(qubits, Qubits) or number >= many:
+            there = listed(f"{e.of}[{i}]" for i in range(many))
+            if many > 3:
+                there = f"{e.of}[0] to {e.of}[{many - 1}]"
+            raise LanguageError(f"{e} is no qubit of {e.of}, which has {there or 'none'}", e.place)
+        found.append(qubits[number])
+    return tuple(found)
+
+
 def _one(tree: Assertion, run: Run, program: Specified) -> Course:
     """One program. Its qubits keep the names that they have there."""
     made: Meaning = program.cases[0]
@@ -117,7 +135,8 @@ def _one(tree: Assertion, run: Run, program: Specified) -> Course:
     _types(tree, inputs)
     if made.known:
         raise NoRule(f"{program.title} does more than to measure operators")
-    once = Once(commands(made.own), _data([*made.inputs.values()]), run.noise)
+    data = _data([*made.inputs.values()])
+    once = Once(commands(made.own), data, run.noise, _on(run, inputs) or data)
     outputs = dict(zip(map(str, run.results), made.outputs.values()))
     return Course(tuple(made.qubits), inputs, outputs, (once,))
 
@@ -155,9 +174,10 @@ def _several(tree: Assertion, programs: Mapping[str, Specified]) -> Course:
     inputs = dict(names)
     every, first = list[Once](), 0
     for run in _unrolled(tree.runs, names):
-        data = [look(a, names) for a in run.program.arguments if isinstance(a, (Name, Index))]
+        goes_in = [look(a, names) for a in run.program.arguments if isinstance(a, (Name, Index))]
+        data, on = _data(goes_in), _on(run, names)
         rows = builder.body([Bind(run.results, run.program, place=run.place)], names, first, "")
-        once = Once(commands(rows), _data(data), run.noise)
+        once = Once(commands(rows), data, run.noise, on or data)
         for part in run.results:
             if isinstance(part, Index) and isinstance(look(part, names), Qubits):
                 raise LanguageError(f"{part} has qubits: only bits can have a number", part.place)

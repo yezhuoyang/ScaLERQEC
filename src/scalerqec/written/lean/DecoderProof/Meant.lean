@@ -569,6 +569,7 @@ def Value.number? (names : List (String × Nat)) : Value → Option Nat
   | .entry g' what i =>
     if g' = g ∧ (what = "weight" ∨ what = "chance") then (i.number? names).map B.weight
     else if g' = g ∧ what = "flips" then (i.number? names).map B.flips else none
+  | .item t' i => if t' = t then (i.number? names).map fun e => (x e).toNat else none
   | .size (.name t') => if t' = t then some (B.graph.count x) else none
   | .size (.entry g' what i) =>
     if g' = g ∧ what = "ends" then (i.number? names).map fun e => (B.ends e).length

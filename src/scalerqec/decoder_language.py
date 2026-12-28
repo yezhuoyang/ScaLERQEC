@@ -161,7 +161,7 @@ from .decoder_names import (
 from .decoder_proof import Proof, derive, mentions, number, surely, turns, without
 from .decoder_python import Read, part
 from .decoder_python_text import in_python, part_in_python
-from .decoder_shown import certainty, derivation, proved
+from .decoder_shown import Derivation, certainty, derivation, proved
 from .decoder_words import (
     Errors,
     Graph,
@@ -267,6 +267,8 @@ class _Translator:
         )
         self.noise = {T: self.fired(T, program) for T in self.happened}
         body, answer = self.whole(program)
+        if not self.speaks:  # the condition can speak of the errors, too, as in T[2] = 0
+            self.speaks = next((w.promise.errors for w in self.corrects if w.fixed), "")
         self.named = names.without_repetition((*body, *answer.before, Set(ANSWER, answer.exp)))
         self.program, self.plan = names.allocate(self.named, tuple(self.arrays))
 
@@ -1262,7 +1264,13 @@ class WrittenDecoder(Specified):
         text, see :mod:`scalerqec.decoder_shown`. There can be one for ``∃ C, …`` and one for ``∀ T, …``.
         Empty if there is none.
         """
-        found: list[Text] = []
+        found = self.derivations
+        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+
+    @property
+    def derivations(self) -> list[Derivation]:
+        """The same, one by one."""
+        found: list[Derivation] = []
         if self.by_hand is not None:
             lines = decoder_library.outline(self.named, self.correction)
             found.append(proved(self.tree, lines, self.by_hand.goal, self._edges))
@@ -1273,7 +1281,7 @@ class WrittenDecoder(Specified):
             found.append(
                 certainty(self.tree, self.right, which, self.noise[self.speaks], self.where)
             )
-        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+        return found
 
     @property
     def _edges(self) -> str:

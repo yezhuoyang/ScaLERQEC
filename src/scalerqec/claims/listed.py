@@ -56,7 +56,6 @@ class ListedDerivation(Derivation):
     flow, whole = "(.fewest (.fact .flow))", "(.fewest (.fact {}))"
     of_flow = "H_flow_fewest (S := listed.unseen) (V := V)"
     own = ("fewest", "answers")
-    of_both, of_below, every = "H_both_this", "H_below_this (e := assertion) (f := found)", False
     shown = "EverySet.text assertion found"
     meanings = ("c = ⊥ if the decoder has no answer, and then E happens",)
     size = 0
@@ -86,6 +85,8 @@ class ListedDerivation(Derivation):
             NoRule: If the decoder does not promise an answer for each of them.
         """
         e, most = self.of, answered(self.decoder)
+        if e.tree.on:
+            raise NoRule(f"noise on some of the qubits has no rule for what {self.name} promises")
         if e.errors.errors != 1 or e.errors.parts != 1:
             raise NoRule("the rule is for one error at each place")
         if not _unequal(self.event):
@@ -165,9 +166,11 @@ class ListedDerivation(Derivation):
             if b
         )
         every = self.size == n
+        few = "" if every else f" with |T| ≤ {self.size}"
+        sets = f"for these sets T: {some}, and no other{few}" if some else f"for no T{few}"
         table = self.add(
             f"(.table {low} {high})",
-            f"if c = L(C) for a smallest C with ∂C = ∂T, then E holds for these sets T: {some}, and no other{'' if every else f' with |T| ≤ {self.size}'}",
+            f"if c = L(C) for a smallest C with ∂C = ∂T, then E holds {sets}",
             "H_table (by decide +kernel) (by decide +kernel) (by decide +kernel)",
         )
         smallest = self.add(
@@ -205,7 +208,7 @@ class ListedDerivation(Derivation):
             f"(.many {r})",
             f"ℙ[ |T| > {t} ] ≤ C({n}, {t + 1})·{_power(p, t + 1)} = {rest}",
             f"H_sum_many fitting {self.small} (by\n      have c : Nat.choose {n} {t + 1} = {comb(n, t + 1)} := by decide +kernel\n"
-            f"      show ((Nat.choose {n} {t + 1} : ℕ) : ℝ) * found.rate V ^ {t + 1} = {r}.at V\n      rw [c, rate_is]; unfold {r}; values)",
+            f"      show ((Nat.choose {n} {t + 1} : ℕ) : ℝ) * found.rate V ^ {t + 1} = {r}.at V\n      rw [c, rate_is]; unfold {r}; values; try ring)",
         )
         last = self.rate(whole)
         line = self.add(

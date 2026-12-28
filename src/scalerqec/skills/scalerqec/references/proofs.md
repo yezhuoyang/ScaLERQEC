@@ -64,12 +64,15 @@ scalerqec lean
 ```
 
 * `print(x)` shows the text that Lean checks, `x.proof` the derivation, `x.review` what the promise says and what it leaves open.
+* The user asks what a proof says, or finds it too long: `x.proof.view()`, and the topic "views".
 * `x.proof.status` begins with ✓ (your Lean has checked it), ○ (Lean has checked this very text before, and the record came with the package), ✗ (NOT PROVED or REFUTED, with the reason) or
   ⚠ (it rests on an assumption). Only ✓ and ○ mean proved. Tell the user this line, and not only "verified".
 * A changed text has no record. Then Lean is needed: `scalerqec lean` says whether this computer has it, and how to get it.
 * A program without a proof does not run, unless you say `unproved=True`. The result says so.
 * If a proof stops, `x.proof.gap` names the first line that does not follow. Change the program or its specification, and say to the user which one. A weaker specification needs their yes.
 * Say an error rate with its block, logical operator, input and noise: "the sign of Z̄(q) is another one than the decoder says", not "it fails".
+* Noise on some of the qubits is `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. The decoder does not know it, and gets the graph for all qubits.
+  A decoder for such a case says so in its condition: `T[2] == 0` in `requires` is "no error at the edge 2".
 * `logical_error_rate(Rep3Memory, p=0.1)` counts the event in shots. This is a check beside the proof. So is a run of the decoder on every error: no part of a proof comes from it.
 
 ## Surface codes

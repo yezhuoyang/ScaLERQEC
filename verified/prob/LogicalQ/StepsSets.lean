@@ -153,15 +153,6 @@ theorem H_sum_many {q : Rate} (h : S.unseen.fits f = true) (h0 : 0 ≤ f.rate V)
 theorem H_union_many {q r t : Rate} (few : (SetFact.few q).Holds e f S V) (many : (SetFact.many r).Holds e f S V) (value : q.at V + r.at V = t.at V) :
     (SetFact.fewest (.fact (.bound false .le t))).Holds e f S V :=
   .upper (by simp) (fun r b => (Classical.em (r.errors.count ≤ S.size)).imp (⟨·, b⟩) id) (.union few many.2) (le_of_eq value)
-
-/-- **H-weaken** and **H-both**, if both ends are for this decoder -/
-theorem H_below_this {q r : Rate} (h : r.at V ≤ q.at V) (bound : (Fact.bound false .ge q).Holds e f V) : (Fact.bound false .ge r).Holds e f V :=
-  .lower (s := .ge) (by simp) (fun _ h => h) bound h
-theorem H_both_this {a b q : Rate} (ha : a.at V = q.at V) (hb : b.at V = q.at V) (above : (Fact.bound false .le a).Holds e f V)
-    (below : (Fact.bound false .ge b).Holds e f V) : (Fact.bound false .eq q).Holds e f V := by
-  simp only [Fact.Holds, Bound, ha] at above
-  simp only [Fact.Holds, Bound, hb] at below
-  exact .both above below
 end
 
 /-! ## The text of the lines -/
@@ -174,7 +165,8 @@ def text : SetFact → String
   | fewest a => a.text e f S.unseen
   | table low high =>
     let some' := (low.zip high).zipIdx.filterMap fun x => if x.1.2 = 0 then none else some (counted x.1.1 x.1.2 x.2)
-    s!"if c = L(C) for a smallest C with ∂C = ∂T, then E holds for these sets T: {comma some'}, and no other{if S.size = S.graph.length then "" else s!" with |T| ≤ {S.size}"}"
+    let few := if S.size = S.graph.length then "" else s!" with |T| ≤ {S.size}"
+    s!"if c = L(C) for a smallest C with ∂C = ∂T, then E holds {if some'.isEmpty then s!"for no T{few}" else s!"for these sets T: {comma some'}, and no other{few}"}"
   | smallest => s!"∀ T{if S.size = S.graph.length then "" else s!", |T| ≤ {S.size}"}: \{ s = ∂T } {e.decoded} \{ ∃ C, ∂C = ∂T ∧ c = L(C) ∧ ∀ S, ∂S = ∂T → |C| ≤ |S| }"
   | few q => s!"ℙ[ E ∧ |T| ≤ {S.size} ] ≤ {q.text}"
   | many q => s!"ℙ[ |T| > {S.size} ] ≤ C({S.graph.length}, {S.size + 1})·{FewestFact.power f (S.size + 1)} = {q.text}"

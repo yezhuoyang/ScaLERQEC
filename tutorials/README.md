@@ -4,7 +4,7 @@
 
 Two parts, all as Jupyter notebooks with their results stored, so you can read them here without running anything:
 
-* **[The basics](#the-basics):** seventeen short chapters, each about one part of the package, with drawings and small examples.
+* **[The basics](#the-basics):** eighteen short chapters, each about one part of the package, with drawings and small examples.
 * **[Reproduce published results](#reproduce-published-results):** each notebook takes a paper, explains its experiment, programs it, and compares the numbers with the published ones.
 
 Every notebook ends with exercises. Their answers are there, too: click on "Answer" to open one.
@@ -40,6 +40,7 @@ Most notebooks begin with a line like `SECONDS = 10`. It is the time for every r
 | 14. [Ask your own agent](basics/14_ask_your_agent.ipynb) | a conversation with an AI agent that programs this notebook, and how to check what it says | `%%ask` | 2 min |
 | 15. [Circuits that decide](basics/15_dynamic_circuits.ipynb) | `if` and `while` on results: trying again, flags, a decoder in the loop, and why such a program fails | `@dynamic` | 1 min |
 | 16. [Programs with proofs](basics/16_programs_with_proofs.ipynb) | circuits that say what they have to do, and a proof that they do it | `program`, `code` | 1 min |
+| 17. [Read a proof, and change it](basics/17_read_a_proof.ipynb) | open, explain and shorten a proof, and see what is left of it after a change | `view`, `say`, `fold`, `changes` | 1 min |
 
 **In a hurry?** Read chapter 2, then the one that names your problem.
 
