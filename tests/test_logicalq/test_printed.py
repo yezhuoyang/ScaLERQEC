@@ -157,6 +157,17 @@ def test_a_gap_is_shown_from_the_wrong_line_on(name):
     assert "∴" not in proof.text
 
 
+def test_a_short_specification_is_in_one_line():
+    first = "def Teleport (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ X(b), Z(a) ↦ Z(b) ≔"
+    steps = "b ← |0⟩ ; x ← M(X(a)·X(b)) ; z ← M(Z(a)) ; Z(b)^x ; X(b)^z ; return b"
+    short, long = (program(f"{first.replace('port', end)} {steps}") for end in ("port", "p" * 30))
+    assert str(short.definition).splitlines()[0] == first
+    assert short.review.splitlines()[0] == first.removeprefix("def ").removesuffix(" ≔")
+    assert str(long.definition).splitlines()[1].strip() == "⊨ X(a) ↦ X(b),"
+    # the records belong to the text for Lean, which has a line for every flow
+    assert "(b : 𝒬)\n         ⊨ X(a) ↦ X(b),\n" in short.proof.lean
+
+
 def test_the_rules_are_in_the_table():
     """Every rule that a printed proof names is a rule for programs, and all of these are used here."""
     seen = set()
@@ -262,6 +273,13 @@ def test_a_changed_proof_of_a_code_says_nothing_else(name, monkeypatch):
         else:
             assert promised(_code_text.read(text)) == promised(right)
     assert refused > 60
+
+
+def test_sentences_below_the_lines_of_a_code_have_no_keywords():
+    proof = code("code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩").proof
+    assert "on at least 1 qubit, since it is not the identity" in " ".join(proof.text.split())
+    colored = [t for kind, t in proof._pieces(proof.text) if kind == "keyword"]
+    assert "commutes with every check" in proof.text and set(colored) == {"by"}
 
 
 def test_a_family_is_shown_as_lean_has_it():

@@ -64,6 +64,8 @@ from ._noise_syntax import NoiseDef, NoiseReader
 
 WIDE = 100
 """A specification that is longer has a line for each of its parts."""
+ROW = 74
+"""The same for a program. With ``def`` and ``≔`` its first line has at most 80 signs."""
 
 # The tree
 
@@ -226,6 +228,12 @@ class Def(Node):
 
     @property
     def specification(self) -> str:
+        """In one line if it is short, and else with a line for every flow."""
+        return behind(self.name, self.signature, list(map(str, self.flows)), wide=ROW)
+
+    @property
+    def tall(self) -> str:
+        """The same, always with a line for every flow. The text for Lean has it, and the records belong to this text."""
         return behind(self.name, self.signature, list(map(str, self.flows)), wide=0)
 
     def __str__(self) -> str:

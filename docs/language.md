@@ -61,8 +61,7 @@ print(check.review)
 ```
 
 ```text
-Check (q : Rep3) : (q : Rep3, s : 𝔹)
-      ⊨ 1 ↦ (−1)^s
+Check (q : Rep3) : (q : Rep3, s : 𝔹) ⊨ 1 ↦ (−1)^s
 ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • q is at the beginning a state of the code: all its checks are 1.
@@ -664,8 +663,7 @@ print(correct.review)
 ```
 
 ```text
-Correct (q : Rep3[s], s : 𝔹^2) : (q : Rep3)
-        ⊨ X̄(q) ↦ X̄(q)
+Correct (q : Rep3[s], s : 𝔹^2) : (q : Rep3) ⊨ X̄(q) ↦ X̄(q)
 ○ proof checked by Lean 4.29.1 (recorded 2026-12-27), and every line checked again here by Python
 
 • The check S[i](q) is at the beginning (−1)^s[i].
@@ -1007,8 +1005,7 @@ print(flip.goal)
 
 ```text
 -- What has to be proved: Flip has this specification.
-Flip (a : 𝒬) : (b : 𝒬)
-     ⊨ X(a) ↦ Z(b)
+Flip (a : 𝒬) : (b : 𝒬) ⊨ X(a) ↦ Z(b)
 --
 -- For every state ψ with S·ψ = ψ for all checks S of the blocks that go in,
 -- and for every course of events, with the results t, in which the program does K to the state:

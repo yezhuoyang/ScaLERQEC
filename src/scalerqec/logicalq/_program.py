@@ -515,7 +515,7 @@ class Proof(Proved):
 
     @property
     def _title(self) -> str:
-        return f"{self.of.name}\n{self.of.spec}"
+        return f"{self.of.name}\n{self.of.definition.named().tall}"
 
     @cached_property
     def statement(self) -> str:
