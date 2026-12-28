@@ -342,7 +342,7 @@ class FewestDerivation(Derivation):
     imports = ("import LogicalQ.StepsFewest",)
     facts, about = "FewestFact", "assertion found unseen"
     flow, of_flow, whole = "(.fact .flow)", "H_flow_fewest", "(.fact {})"
-    own = ("fewest", "answers")
+    own = ("fewest", "lightest", "answers")
     checked = "Found.checked_of (by decide +kernel) (by decide +kernel) (by decide +kernel)"
 
     shown = "unseen.text assertion found"
@@ -461,7 +461,7 @@ class FewestDerivation(Derivation):
         answers = self.add(
             ".answers",
             f"∀ T, |T| ≤ {t}: {{ s = ∂T }} {name} {{ c ≠ ⊥ }}",
-            f"H_decoder_answers {name}.program_answers (fun _ h => h.trans (by decide))",
+            f"H_decoder_answers {name}.{has(self.decoder)} (fun _ h => h.trans (by decide))",
         )
         return fewest, answers
 
@@ -606,12 +606,27 @@ class FewestDerivation(Derivation):
         ]
 
 
+def finds(decoder: WrittenProgram) -> bool:
+    """Whether the decoder promises a set with the fewest errors, and an answer: for :func:`~scalerqec.decoders.blossom` if all
+    errors of its graph weigh the same.
+    """
+    promises = {p.name for p in decoder.written.promises}
+    return {"fewest", "answers"} <= promises or decoder.written.alike(decoder.graph) is not None
+
+
+def has(decoder: WrittenProgram) -> str:
+    """The name of the theorem in Lean that says when the decoder has an answer."""
+    return "program_few" if decoder.written.matched else "program_answers"
+
+
 def answered(decoder: WrittenProgram) -> int:
     """For how many errors the decoder promises an answer, whatever they are.
 
     Raises:
         NoRule: If there is no such number for its graph.
     """
+    if (alike := decoder.written.alike(decoder.graph)) is not None:
+        return alike[1]
     for promise in decoder.written.promises:
         if promise.name == "answers":
             found = Corrects(promise, decoder.written.graph_name).most(decoder.graph)
@@ -622,4 +637,4 @@ def answered(decoder: WrittenProgram) -> int:
     )
 
 
-__all__ = ["FewestDerivation", "Unseen", "answered"]
+__all__ = ["FewestDerivation", "Unseen", "answered", "finds", "has"]

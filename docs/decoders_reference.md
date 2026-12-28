@@ -215,7 +215,7 @@ theorem about every program. A program that was only run on all errors of a circ
 with the package. Otherwise it says `NOT PROVED`, and why, and [no function takes this decoder without a flag](decoders.md#without-a-proof).
 
 "Every graph" means every graph whose tables fit into 4 GB, with numbers below 2^32. A promise is about the decoder and its graph. It says
-nothing about the logical error rate of a circuit: that is measured, as for every other decoder. The limits of all loops together must allow fewer
+nothing about the logical error rate of a circuit: that is measured, or [proved in a theorem](claims_reference.md#theorems). The limits of all loops together must allow fewer
 than 2^64 turns. Otherwise the decoder refuses the graph, and the message names the loop with the largest limit.
 
 ### What the promise about `T` needs

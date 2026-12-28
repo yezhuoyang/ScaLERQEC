@@ -1370,6 +1370,15 @@ class WrittenDecoder(Specified):
         """
         return self._same(_shipped(_BLOSSOM))
 
+    def alike(self, g: Graph) -> tuple[int, int] | None:
+        """For the program of :func:`blossom` and a graph whose edges all weigh the same: this weight, and for how many errors an
+        answer is proved. A lightest set of edges has the fewest edges then.
+        """
+        weights = {w for _, _, w in g.edges}
+        if not self.matched or len(weights) != 1 or not self.enough(g) or not (w := min(weights)):
+            return None
+        return w, min(32, (2**23 - 1) // w, len(g.edges))
+
     def matches(self, promise: Promise) -> bool:
         """Whether this is the program of :func:`blossom`, and the promise one of its promises, or ``explains``."""
         if not self.matched or promise.assumed:

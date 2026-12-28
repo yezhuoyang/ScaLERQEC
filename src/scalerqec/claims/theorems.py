@@ -58,6 +58,8 @@ ROWS = 32
 SYNDROMES = 16
 """So many bits a decoder can get, so that it is run for all their values."""
 _BLOCK = r"^[ \t]{{0,{}}}(?=(?:code|def|noise|decoder|theorem)\b)"
+_INNER = re.compile(r"\s*def\s+\w+\s*\([^():]*\)\s*≔")
+"""A function of a decoder. Its variables have no types, and it is a part of the decoder after it."""
 _MARKS = (Fraction(1, 100), Fraction(1, 10), Fraction(1, 1000))
 
 
@@ -393,6 +395,8 @@ class Theorem(Shown):
             what += f"; not used: {', '.join(map(self.decoder.said, rest))}"
         if self.weighs:
             what += f"; {self.weighs}"
+            if "lightest" in own and self.decoder.matched:
+                what += " and the same for every edge, so a lightest set has the fewest errors"
         parts = (
             *(
                 (x.title, x.proof, "used: its lines, not its specification")
@@ -582,13 +586,18 @@ def theorem(text: str | Callable[..., Any], **names: Any) -> Theorem:
             )
         return quietly(_of_python, text)
     indent = min((len(x) - len(x.lstrip()) for x in text.splitlines() if x.strip()), default=0)
-    starts = [m.start() for m in re.finditer(_BLOCK.format(indent), text, re.MULTILINE)] or [0]
+    starts, inner = list[int](), False
+    for m in re.finditer(_BLOCK.format(indent), text, re.MULTILINE):
+        if not inner:
+            starts.append(m.start())
+        inner = bool(_INNER.match(text, m.start()))
     found: dict[str, Any] = dict(names)
     logical, tree = "", None
-    for a, b in zip(starts, [*starts[1:], len(text)]):
+    for a, b in pairwise([*(starts or [0]), len(text)]):
         part, lines = textwrap.dedent(text[a:b]), text.count("\n", 0, a)
         with _further(lines, indent):
-            kind, name = [*re.findall(r"\w+", part)[:2], "", ""][:2]
+            *_, last = 0, *(m.start() for m in re.finditer(_BLOCK.format(0), part, re.MULTILINE))
+            kind, name = [*re.findall(r"\w+", part[last:])[:2], "", ""][:2]
             if tree:
                 raise LanguageError("the theorem is the last part of the text", Place(1, 1))
             if kind == "decoder":

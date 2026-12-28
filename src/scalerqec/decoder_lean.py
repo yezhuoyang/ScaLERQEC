@@ -97,6 +97,7 @@ def _whole(text: str, claims: Claims) -> str:
         else ""
     )
     more += "import DecoderProof.Blossom\n" if "gives_lightest" in claims else ""
+    more += "import DecoderProof.Uniform\n" if "program_alike" in text else ""
     more += "import DecoderProof.Sized\n" if "Named.sized_of" in text else ""
     more += "import DecoderProof.TablesQuick\n" if "theorem nears_right" in text else ""
     more += "".join(
@@ -566,6 +567,22 @@ theorem program_corrects_half : (program : Tabled).promising.Right board.graph f
   have sized := program_sized
   rw [program_tables] at sized ⊢
   exact corrects_half program_pairs program_enough sized
+"""
+    if (alike := program.written.alike(g)) is not None:
+        w, k = alike
+        said = f"no other set of errors with this syndrome has fewer errors than the one behind an answer of {name}, since each of the {len(g.edges)} edges weighs {w}"
+        few = f"{name} has an answer for this circuit after at most {k} errors"
+        claims |= {"program_fewest": said, "program_few": few}
+        text += f"""
+theorem program_alike : board.graph.Uniform {w} := by decide +kernel
+
+/-- {said}. -/
+theorem program_fewest : (program : Tabled).promising.Fewest board.graph board.detectors :=
+  program_lightest.fewest program_alike (by decide)
+
+/-- {few}. -/
+theorem program_few : (program : Tabled).promising.Answered board.graph fun T => board.graph.count T ≤ {k} :=
+  program_answers.mono fun _ => Named.Blossom.few_of_count (by decide +kernel) program_alike (by decide) (by decide)
 """
     for p in shipped:
         x = program.written.theorem(p)
