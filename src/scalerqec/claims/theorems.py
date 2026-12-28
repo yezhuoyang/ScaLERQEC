@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
@@ -55,7 +56,7 @@ SYNDROMES = 16
 WIDTH = 78
 """The rule of a line stands beside it, if the line is not longer."""
 _BLOCK = r"^[ \t]{{0,{}}}(?=(?:code|def|noise|decoder|theorem)\b)"
-_MARKS = {Fraction(1, 1000), Fraction(1, 100), Fraction(1, 10)}
+_MARKS = (Fraction(1, 100), Fraction(1, 10), Fraction(1, 1000))
 
 
 def _wide(text: str) -> int:
@@ -396,12 +397,7 @@ class Theorem(Shown):
         if isinstance(cases, str):
             return ""
         name = self.experiment.parameter
-        (part, *_), most = self.tree.range or (None,), Fraction(1)
-        if isinstance(part, Binary):
-            last = polynomial(part.parts[-1], name)
-            most = last[0] if len(last) == 1 else most
-        grid = [most * Fraction(i, 20) for i in range(1, 21)] + [most / 10**i for i in range(2, 10)]
-        for p in sorted({*grid, *(x for x in _MARKS if x <= most)}, key=lambda x: x not in _MARKS):
+        for p in self._tried:
             here = at(cases.rate, p)
             for sign, of in self.tree.ends:
                 says = at(polynomial(of, name), p)
@@ -410,6 +406,34 @@ class Theorem(Shown):
                         "not  ", "not "
                     )
         return ""
+
+    @cached_property
+    def _tried(self) -> list[Fraction]:
+        """Values of the parameter for which the theorem says something: each condition of its range holds, and the errors at one place
+        have at most the probability 1 together. There are some between any two ends of its conditions.
+        """
+        e = self.experiment
+        chains = [
+            [polynomial(x, e.parameter) for x in part.parts]
+            for part in self.tree.range
+            if isinstance(part, Binary)
+        ]
+        most = min(Fraction(1), Fraction(e.errors.parts, e.errors.errors))
+        ends = {Fraction(0), most}
+        for chain in chains:
+            for a, b in pairwise(chain):
+                first, *rest = plus(b, a, -1)
+                if len(rest) == 1 and rest[0] and 0 <= (end := -first / rest[0]) <= most:
+                    ends.add(end)  # where a = b
+        grid = {x / 10**i for x in ends for i in range(10)}
+        for low, high in pairwise(sorted(ends)):
+            grid |= {low + (high - low) * Fraction(i, 20) for i in range(20)}
+        return [
+            p
+            for p in dict.fromkeys([*_MARKS, *sorted(grid - {0}), Fraction(0)])
+            if p <= most
+            and all(at(a, p) <= at(b, p) for chain in chains for a, b in pairwise(chain))
+        ]
 
     @property
     def table(self) -> Text:
