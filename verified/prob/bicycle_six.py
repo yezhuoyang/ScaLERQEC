@@ -57,7 +57,7 @@ Node = tuple[int, int, int, int, int]
 
 
 BOTH = "4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[ E ] ≤ 5040·p³ + 207900·p⁴ + 300000000·p⁵ + 7·10¹⁹·p⁹"
-"""Both ends. Their numbers are theorems (`lower_right`, `upper_right`); the derivation of the theorem in `text` is not written yet."""
+"""Both ends. Their numbers are theorems (`for_every_answer`, `for_fewest`); the derivation of the theorem in `text` is not written yet."""
 
 
 def text(ends: str = BOTH) -> str:
@@ -515,5 +515,5 @@ theorem how_many : flat.length = {sum(map(len, sets))} ∧ {" ∧ ".join(f"kinds
 if __name__ == "__main__":
     sys.setrecursionlimit(10_000)
     FOLDER.mkdir(exist_ok=True)
-    for name, text in modules(show=True).items():
-        (FOLDER / f"{name}.lean").write_text(text, encoding="utf-8", newline="\n")
+    for name, content in modules(show=True).items():
+        (FOLDER / f"{name}.lean").write_text(content, encoding="utf-8", newline="\n")

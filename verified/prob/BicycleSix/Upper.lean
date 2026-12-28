@@ -11,7 +11,7 @@ and with more than 8 errors, as one short polynomial:
 
     U = 5040·p³ + 207900·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹
 
-These are numbers for the derivation of the upper end.  The derivation itself, ℙ[E] ≤ U, is not here yet.
+`Fewest.lean` uses them.
 -/
 namespace LogicalQ.Layers.Bicycle
 open Finset
