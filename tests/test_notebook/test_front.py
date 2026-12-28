@@ -37,6 +37,10 @@ class Page:
     def close(self):
         self.heard.append({"do": "closed"})
 
+    def end(self):
+        """How the last question has ended. A status can still come after it, which the bar does not show."""
+        return next(x for x in reversed(self.heard) if x["do"] == "close")
+
     def tell(self, **data):
         self.got({"content": {"data": {"page": "tab-1", **data}}})
 
@@ -95,7 +99,7 @@ def ask(page, *steps, **options):
     page.closed.clear()
     page.tell(ask=json.dumps(steps), options=options)
     assert page.closed.wait(60)
-    return page.heard[-1]
+    return page.end()
 
 
 def test_a_question_from_the_bar(page, person, agent):
@@ -163,7 +167,7 @@ def test_stop_from_the_bar(page, person, agent):
     assert waits.wait(60)
     person.session.running = "a cell of the person"  # which is not interrupted
     page.tell(stop=True)
-    assert page.closed.wait(20) and page.heard[-1]["error"] == "stopped by you"
+    assert page.closed.wait(20) and page.end()["error"] == "stopped by you"
     assert [x for x in page.heard if x["do"] == "give_up"]
     page.tell(stop=True)  # twice does no harm
 
@@ -174,16 +178,16 @@ def test_a_question_in_a_cell_on_this_page(page, person, agent, monkeypatch):
     page.closed.clear()
     shown = person.ask(["add_cell", {"code": "3 * 4"}], ["answer", "It is {0}"])
     assert "with your rights" in shown and "3 * 4" not in shown  # it is a cell of its own
-    assert page.closed.wait(60) and "12" in page.heard[-1]["answer"]
+    assert page.closed.wait(60) and "12" in page.end()["answer"]
     assert [x["cell"] for x in page.heard if x["do"] == "begin"] == ["the-cell"]
 
     page.answers["begin"] = {"answered": True}
     page.closed.clear()
     person.ask(["answer", "never"])
-    assert page.closed.wait(60) and "--again" in page.heard[-1]["error"]
+    assert page.closed.wait(60) and "--again" in page.end()["error"]
     page.closed.clear()
     person.ask(["answer", "once more"], line="--again")
-    assert page.closed.wait(60) and "once more" in page.heard[-1]["answer"]
+    assert page.closed.wait(60) and "once more" in page.end()["answer"]
     # another page of the same notebook does not have the extension
     parent["header"]["session"] = "tab-2"
     assert "3 * 4" in person.ask(["add_cell", {"code": "3 * 4"}], ["answer", "done"])
