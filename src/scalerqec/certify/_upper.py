@@ -38,6 +38,8 @@ _CLAIM = """import Proof
 import LerProof.ShowDerivation
 open DecoderProof LerProof
 
+set_option maxRecDepth 100000 -- for many rounds, the mask is a long number
+
 theorem ready : Checker.ready run.graph {n} {long} = true := by decide +kernel
 
 /-- `T ← noise ; s := ∂T`: the circuit with its noise. -/

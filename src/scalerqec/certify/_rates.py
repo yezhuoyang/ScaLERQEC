@@ -23,6 +23,7 @@ rest of the event comes from the circuit, such as ``m[0] ⊕ m[3] ⊕ m[6] ⊕ c
 
 from __future__ import annotations
 
+import hashlib
 import json
 import textwrap
 from collections.abc import Callable, Iterable, Mapping
@@ -39,7 +40,15 @@ from ..inputs import _read
 from ..language.lean import builds
 from . import _lean as lean
 from ._lean import Step
-from ._model import Program, Unsupported, effects, error_model, matching_graph, read_circuit
+from ._model import (
+    Program,
+    Unsupported,
+    effects,
+    error_model,
+    matching_graph,
+    plain_model,
+    read_circuit,
+)
 from ._strip import find_strip
 
 RECORDS = Path(__file__).with_name("records.json")
@@ -60,7 +69,7 @@ Measured = tuple[float, float, float]
 
 
 class Contradiction(RuntimeError):
-    """Two theorems about one circuit, or a theorem and a measured rate, exclude each other."""
+    """Two ends of one circuit, or an end and the measured rate, do not fit together."""
 
 
 @dataclass(frozen=True)
@@ -69,13 +78,14 @@ class End:
 
     Attributes:
         value: The bound, as an exact fraction.
-        status: ``"proved"`` if Lean has checked it, or ``"search only"``.
+        status: Always ``"proved"``: Lean has checked it. Other numbers are no ends.
         decoders: The class of decoders for which it holds: ``"matching"``, ``"matching on one basis"``
             (the same program, which gets only the detectors that are connected with the logical
             value), ``"one basis"`` (every decoder that gets only these) or ``"every"``.
         event: What the value is the probability of, such as ``"m[0] ⊕ m[3] ⊕ m[6] ⊕ c ≠ 0"``, with ``c = ⊥
             ∨`` before it for a lower end, and ``c ≠ ⊥ ∧`` for an upper end.
         statement: The theorem as a formula: ``{input} ↦ {ℙ[event] ⋈ value} ≔ program ∥ noise ∥ decoder``.
+            Python writes it and the event for the circuit in hand. The theorem has ``c ≠ L(T)`` there.
         steps: The derivation, as Lean found it in the proof that it has checked. The last line is the
             bound. :attr:`RateBounds.about` says what its letters stand for.
         source: ``"record"`` if it comes with the package, or ``"checked now"``.
@@ -103,7 +113,9 @@ class RateBounds:
         names: What the letters in it mean, with the basis of the results.
         upper: The smallest upper end that holds for this decoder, or None.
         lower: The largest lower end that holds for this decoder, or None.
-        claim: ``"proved"``, ``"refuted"`` or ``"open"``. It is refuted only by a theorem.
+        claim: ``"proved"``, ``"refuted"`` or ``"open"``. It is refuted only by a theorem about the same
+            event, and the two ends of ``matching`` have different ones. So a claim about ``matching``
+            is proved or open.
         why: Why it is open, or "".
         ends: All ends that are known for this circuit, also those for other classes of decoders.
         about: What the letters in the derivations stand for, by letter: the circuit, its noise,
@@ -295,16 +307,35 @@ def _end(
     return sign, End(status="proved", decoders=decoders, event=event, statement=said, **more)
 
 
-def _named(circuit: Mapping[str, str]) -> dict[str, str]:
-    """The names that a record has for a circuit, or general ones."""
-    general = {
-        "circuit": "the given circuit",
-        "input": "⊤",
-        "noise": "its noise",
-        "operator": "the logical value",
-        "basis": "one basis",
-    }
-    return general | dict(circuit)
+GENERAL = {
+    "circuit": "the given circuit",
+    "input": "|0…0⟩",
+    "noise": "its noise",
+    "operator": "the logical value",
+    "basis": "one basis",
+}
+"""The names for a circuit that has no record. Stim starts with all qubits in |0⟩."""
+SAME_ERRORS = (
+    "the given circuit. Its errors move as those of a recorded one, and the theorem is about them"
+)
+"""The name of a circuit with the operations of a record, but other Pauli gates or signs, for example."""
+
+
+def text_of(circuit: stim.Circuit) -> str:
+    """The SHA-256 of all that a circuit does, with the names of its gates, Pauli gates, inverted results
+    and probabilities. The fingerprint of the operations leaves out what does not change how errors
+    move, such as an X that prepares |1̄⟩, so it cannot say what the names of a record say.
+    Coordinates, TICK, tags and the grouping of instructions change nothing here either.
+    """
+    lines = []
+    for ins in circuit.flattened():
+        if ins.name in ("TICK", "QUBIT_COORDS", "SHIFT_COORDS"):
+            continue
+        numbers = [] if ins.name == "DETECTOR" else [repr(x) for x in ins.gate_args_copy()]
+        whole = ins.name in ("DETECTOR", "OBSERVABLE_INCLUDE")
+        for group in [ins.targets_copy()] if whole else ins.target_groups():
+            lines.append(" ".join([ins.name, *numbers, "|", *map(str, group)]))
+    return hashlib.sha256("".join(x + "\n" for x in lines).encode()).hexdigest()
 
 
 def _about(
@@ -314,7 +345,7 @@ def _about(
     noisy, n = sum(op[0] == "noise" for op in program.ops), len(program.detectors)
     out = {
         "circuit": f"{names['circuit']}. {len(program.ops)} operations, {noisy} of them noisy, {n} detectors",
-        "input": names["input"],
+        "input": names["input"] + (", as in Stim" if names["input"] == GENERAL["input"] else ""),
         "noise": names["noise"],
         "T": "the errors: which fault of each noisy operation happens. ∂T are the detectors that they flip",
         "L(T)": f"1 if the errors flip {names['operator']}, and 0 if not. So c ≠ L(T) means {differs}",
@@ -354,14 +385,27 @@ def _listed(numbers: Iterable[int]) -> str:
     return ", ".join("-".join(map(str, p)) for p in parts)
 
 
+def _graph_of(circuit: stim.Circuit, program: Program) -> str | None:
+    """The fingerprint of the graph on which ``matching`` works for this circuit, if it has one."""
+    try:
+        return lean.fingerprints(program, matching_graph(error_model(circuit)[0]))["graph"]
+    except Unsupported:
+        return None
+
+
 def _recorded(
-    program: Program, differs: str
+    circuit: stim.Circuit, program: Program, differs: str
 ) -> tuple[list[tuple[str, End]], Measured | None, dict[str, str]]:
     """The recorded ends for a circuit, each with its sign, the measured rate, and the names for the
-    circuit, its input and its noise.
+    circuit, its input and its noise. A theorem is about the operations, and all but those for every
+    decoder also about the matching graph. The names are for one circuit, see :func:`text_of`.
     """
-    found = _records().get(lean.fingerprints(program)["circuit"], {})
-    names = _named(found.get("about", {}))
+    found = _records().get(lean.fingerprints(program)["circuit"])
+    if not found:
+        return [], None, GENERAL
+    same = text_of(circuit) == found["text"]
+    names = GENERAL | (found["about"] if same else {"circuit": SAME_ERRORS})
+    graph = _graph_of(circuit, program) == found["graph"]
     ends = [
         _end(
             differs,
@@ -373,9 +417,10 @@ def _recorded(
             source="record",
             seconds=r.get("seconds"),
         )
-        for r in found.get("ends", ())
+        for r in found["ends"]
+        if graph or r["decoders"] == EVERY
     ]
-    s = found.get("measured")
+    s = found.get("measured") if graph else None
     return ends, (s["value"], s["low"], s["high"]) if s else None, names
 
 
@@ -401,34 +446,27 @@ def _compare(ends: Iterable[tuple[str, Fraction]], measured: Measured | None) ->
             said.append(f"the upper end {digits(upper, '≤')} is below {interval}")
     if said:
         raise Contradiction(
-            "; ".join(said) + ". Both cannot hold for this circuit. Use none of these numbers, and "
-            "please report the circuit at https://github.com/yezhuoyang/ScaLERQEC/issues"
+            "; ".join(said)
+            + ". So there is an error, or `matching` often has no answer. Use none of "
+            "these numbers, and please report the circuit at https://github.com/yezhuoyang/ScaLERQEC/issues"
         )
 
 
 # --------------------------------------------------------------------------------- the decoder
 
 
-@dataclass(frozen=True)
-class _Known:
-    """What is known about a decoder: its name, the classes that it is in, and why it has no upper end."""
+def _classes(decoder: Any) -> tuple[str, ...]:
+    """The classes that a decoder is in. A name proves nothing: the package means its own program only
+    by two texts and by the object :func:`scalerqec.decoders.matching`. Everything else, such as
+    ``pymatching.Matching``, is some decoder.
+    """
+    from ..decoders import matching
 
-    name: str
-    classes: tuple[str, ...] = (EVERY,)
-    why: str = ""
-
-
-def _known(decoder: Any) -> _Known:
-    name = decoder if isinstance(decoder, str) else getattr(decoder, "name", "")
-    name = str(name or type(decoder).__name__).lower().replace(" ", "_")
-    if name in ("matching", "certified_matching"):
-        return _Known("matching", (PROGRAM, EVERY))
-    if name == "matching_on_one_basis":
-        return _Known(name.replace("_", " "), (GIVEN, BASIS, EVERY))
-    return _Known(
-        name,
-        why=f"no derivation starts from a proof about the program of {name}, so it has no upper end: `matching` has one",
-    )
+    if decoder is matching() or isinstance(decoder, str) and decoder == PROGRAM:
+        return PROGRAM, EVERY
+    if isinstance(decoder, str) and decoder == GIVEN:
+        return GIVEN, BASIS, EVERY
+    return (EVERY,)
 
 
 # ------------------------------------------------------------------------------------ the call
@@ -446,31 +484,46 @@ def _best(ends: list[tuple[str, End]], sign: str, classes: Iterable[str]) -> End
 
 
 def _verdict(
-    known: _Known,
+    ours: bool,
     upper: End | None,
     lower: End | None,
     at_most: Fraction | None,
     at_least: Fraction | None,
 ) -> tuple[str, str]:
-    """The claim, and why it is open."""
+    """The claim, and why it is open. A shot without an answer counts for ``at_least``. For ``at_most``
+    it counts only if the decoder is not ``ours``. So with ℙ[c = ⊥ ∨ E] = ℙ[c = ⊥] + ℙ[c ≠ ⊥ ∧ E], one end
+    of ours refutes no claim about the other event, but says how often c = ⊥ has to be.
+    """
     if at_most is None and at_least is None:
         return "open", "there is no claim"
-    if at_most is not None and lower and lower.value > at_most:
-        return "refuted", ""
-    if at_least is not None and upper and upper.value < at_least:
-        return "refuted", ""
+    only = "it can hold only if the decoder has no answer with probability"
     why = []
     if at_most is not None and (upper is None or upper.value > at_most):
-        if upper is None:
-            why.append(known.why or "there is no proved upper end for this circuit")
+        if lower and lower.value > at_most:
+            if not ours:
+                return "refuted", ""
+            why.append(f"{only} {digits(lower.value - at_most, '≥')} or more, by the lower end")
+        elif not ours:
+            why.append(
+                "only the program of `matching` has an upper end: no derivation starts from a proof "
+                "about the program of this decoder"
+            )
+        elif upper is None:
+            why.append("there is no proved upper end for this circuit")
         else:
             why.append(f"the best proved upper end is {digits(upper.value, '≤')}")
     if at_least is not None and (lower is None or lower.value < at_least):
-        if lower is None:
+        if upper and upper.value < at_least:
+            why.append(f"{only} {digits(at_least - upper.value, '≥')} or more, by the upper end")
+        elif lower is None:
             why.append("there is no proved lower end for this circuit and decoder")
         else:
             why.append(f"the best proved lower end is {digits(lower.value, '≥')}")
     return ("open", "; ".join(why)) if why else ("proved", "")
+
+
+def _between(lower: End | None, claim: Fraction, upper: End | None) -> bool:
+    return (not lower or lower.value < claim) and (not upper or claim < upper.value)
 
 
 def error_rate(
@@ -489,12 +542,13 @@ def error_rate(
     Args:
         circuit: A noisy Stim circuit with detectors and observables, or its file or text.
         decoder: ``"matching"``, or ``"matching on one basis"``, which has the closest ends: see
-            :attr:`End.decoders`. Another decoder that :func:`scalerqec.logical_error_rate` takes has only
-            a lower end, because no derivation starts from a proof about its program.
+            :attr:`End.decoders`. The object :func:`scalerqec.decoders.matching` is the first one. All
+            others have only a lower end, whatever their names are, because no derivation starts from
+            a proof about their programs.
         at_most: A claim, as an exact fraction: the rate is at most this. For ``matching`` this is
             the probability that it has an answer, and another one than the errors ask for: see
-            :attr:`End.event`.
-        at_least: A claim: the rate is at least this.
+            :attr:`End.event`. For another decoder, a shot without an answer counts, too.
+        at_least: A claim: the rate is at least this. A shot without an answer counts.
         observable: Which observable the question is about, if the circuit has several, such as the
             values of two blocks and the outcome of a lattice surgery. Each one has its own ends.
         check: Look for what the records do not have, and let Lean check it. This takes from a minute
@@ -505,10 +559,11 @@ def error_rate(
         tell: Gets messages about the progress.
 
     Raises:
-        Unsupported: if the circuit has instructions that the theorems do not cover.
+        Unsupported: if the circuit has instructions that the theorems do not cover, or if a
+            detector or an observable is random without errors.
         LeanError: with ``check``, if Lean is missing or refuses a proof.
-        Contradiction: if a lower end is above an upper end of the same circuit, or if an end
-            excludes the measured rate. With ``check`` the rate is measured for some seconds, and a
+        Contradiction: if a lower end is above an upper end of the same circuit, or if the measured
+            rate lies outside. With ``check`` the rate is measured for some seconds, and a
             lower end is compared before Lean starts.
     """
     circuit = circuit if isinstance(circuit, stim.Circuit) else _read(circuit)
@@ -516,15 +571,17 @@ def error_rate(
         circuit = one_observable(circuit, observable)
     many = circuit.num_observables
     most, least = (None if x is None else Fraction(x) for x in (at_most, at_least))
-    program, known = read_circuit(circuit), _known(decoder)
+    program, classes = read_circuit(circuit), _classes(decoder)
+    plain_model(circuit)  # without errors, the detectors and the logical value are fixed
     differs, letters = _differs(circuit)
-    ends, measured, names = _recorded(program, differs)
+    ends, measured, names = _recorded(circuit, program, differs)
     _compare(((s, e.value) for s, e in ends), measured)
     missing: list[str] = []
+    ours = classes != (EVERY,)
 
     def answer() -> tuple[End | None, End | None, str, str]:
-        upper, lower = _best(ends, "≤", known.classes), _best(ends, "≥", known.classes)
-        claim, why = _verdict(known, upper, lower, most, least)
+        upper, lower = _best(ends, "≤", classes), _best(ends, "≥", classes)
+        claim, why = _verdict(ours, upper, lower, most, least)
         if many > 1 and claim == "open":
             why = (
                 f"the theorems are about one observable: choose it with observable=0 to {many - 1}"
@@ -557,11 +614,11 @@ def error_rate(
                 ends.append(_end(differs, names, sign, kind, **more))
             _compare(((s, e.value) for s, e in ends), measured)
 
-        proved = PROGRAM in known.classes or GIVEN in known.classes
-        if proved and (both or most is not None and (upper is None or upper.value > most)):
+        # no search can help a claim on the other side of the end that is there
+        if ours and (both or most is not None and _between(lower, most, upper)):
             add("≤", lambda: _search().prove_upper(folder / "upper", circuit, tell=tell))
-        if both or (least is not None and (lower is None or lower.value < least)):
-            basis = BASIS in known.classes
+        if both or least is not None and _between(lower, least, upper):
+            basis = BASIS in classes
             add("≥", lambda: _check_lower(circuit, basis, folder, tell, compare))
         upper, lower, claim, why = answer()
     return RateBounds(
@@ -574,7 +631,9 @@ def error_rate(
         tuple(e for _, e in ends),
         _about(circuit, program, differs, names),
         (FRAMES,),
-        ("the circuit in the theorem is the one that Stim reads",),
+        (
+            "the errors in the theorem, and what they flip, are those of the circuit that Stim reads",
+        ),
         measured,
         _rows(program),
     )
@@ -632,8 +691,8 @@ def record(
     file: Path = RECORDS,
 ) -> None:
     """Add a theorem that Lean has just checked to the records of the package. ``about`` has the names
-    of the circuit, its input, its noise, the logical operator and the basis, for :func:`_named`. ``imports`` are the modules of the library that its files
-    use.
+    of the circuit, its input, its noise, the logical operator and the basis, as in ``GENERAL``.
+    ``imports`` are the modules of the library that its files use.
     """
     if decoders not in CLASSES or sign not in ("≤", "≥"):
         raise ValueError("a record needs a class of decoders and one of the signs ≤ and ≥")
@@ -642,7 +701,8 @@ def record(
     entry = data.setdefault("circuits", {}).setdefault(
         lean.fingerprints(read_circuit(circuit))["circuit"], {"name": name, "ends": []}
     )
-    entry["about"] = dict(about)
+    entry["about"], entry["text"] = dict(about), text_of(circuit)
+    entry["graph"] = _graph_of(circuit, read_circuit(circuit))
     entry["ends"] = [e for e in entry["ends"] if (e["sign"], e["decoders"]) != (sign, decoders)]
     entry["ends"].append(
         dict(
@@ -656,9 +716,6 @@ def record(
             steps=[[s.rule, s.formula, s.because] for s in found.steps],
         )
     )
-    if sign == "≤":
-        graph = matching_graph(error_model(circuit)[0])
-        entry["graph"] = lean.fingerprints(read_circuit(circuit), graph)["graph"]
     file.write_text(
         json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf8", newline="\n"
     )

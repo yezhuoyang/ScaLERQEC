@@ -75,7 +75,7 @@ A search finds the table of chains and the table of walks. Nothing is taken from
 | Field | |
 |---|---|
 | `differs`, `names` | the event, with nothing implicit: which results make the logical value, on which qubits and in which basis, and its value without errors |
-| `claim` | `"proved"`, `"refuted"` (by a theorem) or `"open"`; `why` says why it is open |
+| `claim` | `"proved"`, `"refuted"` or `"open"`; `why` says why it is open. The two ends of `matching` are about different events, so neither refutes a claim about the other: `why` then says how often c = ⊥ would have to be |
 | `upper`, `lower` | the best end that holds for this decoder: an exact fraction, its class of decoders, the theorem as one formula (`statement`), its derivation (`steps`), how long Lean needed |
 | `ends` | all known ends for this circuit, also those for other decoders |
 | `about` | what the letters in the derivations stand for |
@@ -94,6 +94,8 @@ rate = error_rate("my_circuit.stim", "matching", at_most="1/500", check=True)
 ```
 
 `python -m scalerqec.certify my_circuit.stim --at-most 1/500 --check --derivation` does the same in a shell.
+
+A theorem is about the errors of a circuit. If yours differs from a recorded one only in Pauli gates or inverted results, such as an X̄ that prepares \|1̄⟩, it has the same numbers, with the event for your circuit and without the names of the record.
 
 | | |
 |---|---|

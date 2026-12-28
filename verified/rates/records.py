@@ -10,7 +10,7 @@ A table is written between `<!-- rates: SD6 -->`, or another name, and `<!-- end
 all of its case, and `<!-- rates: all SD6 SI1000-d3 -->` takes only the cases whose names begin so. `<!-- rates: SD6 short -->`
 has only both ends. `<!-- rates: measured -->` compares the ends with rates that another method has found, with samples or, for small
 codes, with every pattern of the detectors: they are no bounds, so they have a table of their own. `--measure` finds what of
-this is missing.
+this is missing, and writes the hash of the text of each circuit, for which alone the names of a record are.
 
 Each end is the last line of a derivation, and its steps are recorded, too. This needs `scalerqec lean --build rates`, and up to 5 GB
 of memory. If it is stopped, it goes on where it was; the proofs are
@@ -221,6 +221,7 @@ def measure(name: str, circuit: stim.Circuit) -> None:
     for entry in data["circuits"].values():
         if entry["name"] != name:
             continue
+        entry["text"] = rates.text_of(circuit)
         if "measured" not in entry:
             found = logical_error_rate(
                 circuit, decoder="pymatching", seconds=240, rel_err=0.02, workers=4, seed=11

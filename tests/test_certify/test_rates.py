@@ -9,12 +9,14 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pymatching
 import pytest
 import stim
 
 import scalerqec
 from scalerqec import decoders
-from scalerqec.certify import Contradiction
+from scalerqec.certified import CertifiedMatching
+from scalerqec.certify import Contradiction, Unsupported
 from scalerqec.certify import _lean as lean
 from scalerqec.certify import _rates as rates
 from scalerqec.certify.__main__ import main
@@ -93,6 +95,80 @@ def test_a_record_is_for_one_circuit(records):
     assert rates.error_rate(text).upper == r.upper
 
 
+def with_change(circuit, change):
+    """The flattened circuit after ``change(name, targets)`` for each instruction: the new targets, and
+    what stands after it."""
+    out = stim.Circuit()
+    for ins in circuit.flattened():
+        name, targets, more = change(ins.name, ins.targets_copy())
+        out.append(name, targets, ins.gate_args_copy())
+        out += stim.Circuit(more)
+    return out
+
+
+def one_prepared(name, targets):
+    first = name == "R" and targets[0].value == 1 and len(targets) > 1
+    return name, targets, "X 1 8 15" if first else ""
+
+
+def one_result_inverted(name, targets):
+    if name == "M":
+        targets = [stim.target_inv(t.value) if t.value == 1 else t for t in targets]
+    return name, targets, ""
+
+
+@pytest.mark.parametrize(
+    ("change", "value"), [(one_prepared, 1), (one_result_inverted, 1), ("S_DAG", 0)]
+)
+def test_the_names_are_for_one_circuit(records, change, value):
+    """These errors move as in the recorded circuit, but it is another one."""
+    circuit = surface()
+    if change == "S_DAG":  # the record is for the circuit with S
+        data = "1 3 5 8 10 12 15 17 19"
+        circuit = with_change(circuit, lambda n, t: (n, t, f"S {data}" if n == "R" else ""))
+        for sign, value_, class_ in (("≤", "8/10000", "matching"), ("≥", "4/10000", "every")):
+            found_ = found(sign, value_)
+            rates.record(circuit, "S", sign, class_, found_, file=records, **MORE)
+        assert "|0̄⟩" in str(rates.error_rate(circuit).summary())
+        other = stim.Circuit(str(circuit).replace("S 1 ", "S_DAG 1\nS "))
+    else:
+        other = with_change(circuit, change)
+    assert other != circuit
+    r, recorded = (rates.error_rate(x, at_most="8/10000") for x in (other, circuit))
+    assert r.claim == recorded.claim == "proved" and r.upper.value == recorded.upper.value
+    assert r.lower.value == recorded.lower.value
+    assert r.differs.endswith(f" ⊕ c ≠ {value}") and recorded.differs.endswith("≠ 0")
+    said = f"{r}{r.summary()}{r.derivation()}"
+    assert all(name not in said for name in (NAMES["input"], NAMES["noise"], *NAMES.values()))
+    assert "{|0…0⟩}" in r.upper.statement and "Its errors move as those of" in r.about["circuit"]
+
+
+def test_the_names_do_not_depend_on_the_writing():
+    circuit = surface()
+    text = str(circuit.flattened()).replace("TICK\n", "").replace("H 2 ", "H 2\nH ")
+    assert rates.text_of(stim.Circuit(text)) == rates.text_of(circuit)
+    for old, new in (("H 2\n", "H 2\nZ 2\n"), ("rec[-1]", "rec[-2]"), ("(0.001)", "(0.002)")):
+        assert old in text
+        assert rates.text_of(stim.Circuit(text.replace(old, new, 1))) != rates.text_of(circuit)
+
+
+def test_a_theorem_about_another_graph_is_not_used(records):
+    """The program and the detectors of one basis come from the graph."""
+    data = json.loads(records.read_text(encoding="utf8"))
+    (entry,) = data["circuits"].values()
+    entry["graph"] = "another"
+    records.write_text(json.dumps(data), encoding="utf8")
+    rates._records.cache_clear()
+    r = rates.error_rate(surface(), "matching on one basis")
+    assert r.upper is None and [e.decoders for e in r.ends] == ["every"]
+
+
+@pytest.mark.parametrize("what", ["DETECTOR", "OBSERVABLE_INCLUDE(0)"])
+def test_a_random_value_has_no_rate(what):
+    with pytest.raises(Unsupported, match="non-deterministic"):
+        rates.error_rate(stim.Circuit(f"H 0\nM 0\n{what} rec[-1]"))
+
+
 @pytest.mark.parametrize(
     ("circuit", "event"),
     [
@@ -115,15 +191,19 @@ def test_the_event_is_written_out(circuit, event):
     assert ("result number" in names) == ("r[" in event)
 
 
+ONLY = "it can hold only if the decoder has no answer with probability"
+
+
 @pytest.mark.parametrize(
     ("claim", "answer", "why"),
     [
         (dict(at_most="8/10000"), "proved", ""),
         (dict(at_most="7/10000"), "open", "the best proved upper end is 8.000e-4"),
-        (dict(at_most="3/10000"), "refuted", ""),
+        # the lower end counts no answer, too, so it does not refute this
+        (dict(at_most="3/10000"), "open", f"{ONLY} 1.000e-4 or more, by the lower end"),
         (dict(at_least="4/10000"), "proved", ""),
         (dict(at_least="5/10000"), "open", "the best proved lower end is 4.000e-4"),
-        (dict(at_least="9/10000"), "refuted", ""),
+        (dict(at_least="9/10000"), "open", f"{ONLY} 1.000e-4 or more, by the upper end"),
         (dict(at_least="4/10000", at_most="9/10000"), "proved", ""),
         (
             dict(at_least="5/10000", at_most="9/10000"),
@@ -138,11 +218,32 @@ def test_claims(records, claim, answer, why):
     assert (r.claim, r.why) == (answer, why)
 
 
-@pytest.mark.parametrize("decoder", [decoders.union_find(), "bposd", "correlated", "pymatching"])
+MODEL = surface().detector_error_model(decompose_errors=True)
+
+
+@pytest.mark.parametrize(
+    "decoder",
+    [
+        decoders.union_find(),
+        "bposd",
+        "correlated",
+        "pymatching",
+        # a name proves nothing
+        "Matching",
+        "matching_on_one_basis",
+        "certified",
+        pymatching.Matching(MODEL),
+        CertifiedMatching(surface(p=0.01).detector_error_model(decompose_errors=True)),
+        SimpleNamespace(name="matching"),
+        type("Matching", (), {})(),
+        decoders.matching,
+    ],
+    ids=range(12),
+)
 def test_a_decoder_without_a_proof_has_no_upper_end(records, decoder):
     r = rates.error_rate(surface(), decoder, at_most="1/100")
     assert r.upper is None and r.claim == "open"
-    assert "no derivation starts from a proof about the program of" in r.why
+    assert "no derivation starts from a proof about the program of this decoder" in r.why
     # the lower end is about every decoder
     assert r.lower.decoders == "every"
     assert rates.error_rate(surface(), decoder, at_most="1/10000").claim == "refuted"
@@ -216,7 +317,7 @@ def test_a_search_is_compared_before_lean_starts(records, monkeypatch, tmp_path)
 
 def test_one_question_at_a_time(records):
     both = surface()
-    both.append("OBSERVABLE_INCLUDE", [stim.target_rec(-1)], 1)
+    both.append("OBSERVABLE_INCLUDE", [stim.target_rec(-i) for i in (1, 2, 3)], 1)
     r = rates.error_rate(both, at_most="1/1000")
     assert (r.claim, r.upper) == ("open", None) and "observable=0 to 1" in r.why
     assert rates.error_rate(both, at_most="1/1000", observable=0).claim == "proved"
@@ -290,7 +391,17 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
     kinds = {name.rsplit("-d", 1)[0] for name in circuits}
     assert kinds == set(script.CASES)
     for key, c in json.loads(rates.RECORDS.read_text(encoding="utf8"))["circuits"].items():
-        assert lean.fingerprints(read_circuit(circuits[c["name"]]))["circuit"] == key, c["name"]
+        circuit, name = circuits[c["name"]], c["name"]
+        program = read_circuit(circuit)
+        assert lean.fingerprints(program)["circuit"] == key, name
+        assert rates._graph_of(circuit, program) == c["graph"], name
+        # if only this fails, run verified/rates/records.py --measure
+        assert rates.text_of(circuit) == c["text"] and script.about(name) == c["about"], name
+        # the detectors that Python names are those in the theorem
+        mask = sum(1 << d for d in strip_of(circuit).detectors)
+        for e in c["ends"]:
+            one = e["decoders"] in ("matching on one basis", "one basis")
+            assert not one or str(mask) in " ".join(formula for _, formula, _ in e["steps"]), name
 
 
 def test_the_tables_come_from_the_records(script, tmp_path):
@@ -441,6 +552,8 @@ def test_the_command_line(records, tmp_path, capsys):
     said = capsys.readouterr().out
     assert "The claim is proved" in said and "The upper end, as Lean has checked it:" in said
     assert main([str(file), "--at-most", "1/10000"]) == 1
+    assert "The claim is open: it can hold only if" in capsys.readouterr().out
+    assert main([str(file), "--at-most", "1/10000", "--decoder", "pymatching"]) == 1
     assert "The claim is refuted" in capsys.readouterr().out
     assert main([str(tmp_path / "missing.stim")]) == 1
     assert "missing.stim" in capsys.readouterr().err

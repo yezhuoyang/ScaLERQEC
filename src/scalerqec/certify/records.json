@@ -195,7 +195,8 @@
     "operator": "Z̄(q)",
     "basis": "Z checks"
    },
-   "graph": "392e94a90d080f32e83f9398e38b01cac48ce7d3f7bc0c9af01bb9716f880dab"
+   "graph": "392e94a90d080f32e83f9398e38b01cac48ce7d3f7bc0c9af01bb9716f880dab",
+   "text": "0148243276626746ab55090e05d7efc36646e3a719e80fcda55bdbe4a51ce456"
   },
   "867c6eecbbf9f3b1009aede3f694525b030328cb8cacad0a9f03938b64fc9e85": {
    "name": "SD6-1e-4-d3",
@@ -391,7 +392,8 @@
     "operator": "Z̄(q)",
     "basis": "Z checks"
    },
-   "graph": "874d4f162fe65f5accc79b312cba54e6f6dcdbb1cf39239b75c452d1412e804e"
+   "graph": "874d4f162fe65f5accc79b312cba54e6f6dcdbb1cf39239b75c452d1412e804e",
+   "text": "43264c62cd1fe17b2c51814ac4ee72af5faef57c49dbdc3802cf67da7b16ae53"
   },
   "d0c64c010e3614a9a3e8be940aaad50eda3750d913f421684c8d8cd86e8d8284": {
    "name": "SD6-X-d3",
@@ -587,7 +589,8 @@
     "operator": "X̄(q)",
     "basis": "X checks"
    },
-   "graph": "95d026e97ba5c15831d090d1e00a18d041e6f3b08360697d2b0e909977025cfa"
+   "graph": "95d026e97ba5c15831d090d1e00a18d041e6f3b08360697d2b0e909977025cfa",
+   "text": "1556e8a96fee3c894c29c918804570b4a4c30229d9ff29a6edc822a94c2664f1"
   },
   "90c83dbd2f1065a677630ec936bea715cb393080a01e18c43fcf9397b872571f": {
    "name": "SI1000-d3",
@@ -783,7 +786,8 @@
     "operator": "Z̄(q)",
     "basis": "Z checks"
    },
-   "graph": "329fc48ecd36a2fc767c38e4b6e1932e17ceb4af0d86c300c94555f3857d6e3c"
+   "graph": "329fc48ecd36a2fc767c38e4b6e1932e17ceb4af0d86c300c94555f3857d6e3c",
+   "text": "b34ad8f1b28a4b0c9aaafccd49db19891ed91835d8ea354949798151046ce222"
   },
   "823f1725287f28d0de86f7aed4fdf10fb58f1b4761ca2eceaf68782beefb12aa": {
    "name": "stim-d3",
@@ -979,7 +983,8 @@
     "operator": "Z̄(q)",
     "basis": "Z checks"
    },
-   "graph": "a93929528b3c4a5597f150999b427ab82f86b07ecb73c253fc3fec4265edd28c"
+   "graph": "a93929528b3c4a5597f150999b427ab82f86b07ecb73c253fc3fec4265edd28c",
+   "text": "7b2acde0485e92ce5a69c7e465806f646fca68bf4a52c923e4c3c3a42c2cce5a"
   },
   "927d69386a1a6f2c311b048d8f51ab655401255e1a4e7dc91d10fd571dedbb80": {
    "name": "surgery-ZZ-d3",
@@ -1177,7 +1182,8 @@
     "operator": "Z̄(a) ⊗ Z̄(b)",
     "basis": "Z checks"
    },
-   "graph": "d9ecd50b63130c89d737f74b389794ee5c2e2c5915fc119ca82434c131555dbd"
+   "graph": "d9ecd50b63130c89d737f74b389794ee5c2e2c5915fc119ca82434c131555dbd",
+   "text": "447c78ea41d14b224fd509a514ea3145d72d6942dd292f4014faaf0e899958e6"
   },
   "5816ab080b2c723f71ffc94c740b56e1a3840e925b2102d8cee45f985af771aa": {
    "name": "surgery-a-d3",
@@ -1373,7 +1379,8 @@
     "operator": "Z̄(a)",
     "basis": "Z checks"
    },
-   "graph": "69048b8aaa9599d063f6c609571adc86b8b3431f56f3c374adfc4869829bf926"
+   "graph": "69048b8aaa9599d063f6c609571adc86b8b3431f56f3c374adfc4869829bf926",
+   "text": "890d6984f30790989518959b58a6c34881c5057f099735438d69deda380e4a41"
   },
   "fabb39353375b31c2cd1e254a76724857bc95ba49b093ada0307eb80c6cd48ad": {
    "name": "surgery-b-d3",
@@ -1571,7 +1578,8 @@
     "operator": "Z̄(b)",
     "basis": "Z checks"
    },
-   "graph": "e4a43a5bc666c631ed1056aa63bdf7beeb408ff8cb08fc3222b7aec3922e1c29"
+   "graph": "e4a43a5bc666c631ed1056aa63bdf7beeb408ff8cb08fc3222b7aec3922e1c29",
+   "text": "0fee40c2fa5be5e0e8fd671052416b6aaa76ec9ad67445645251b8c8fece6d62"
   }
  }
 }
