@@ -3,6 +3,7 @@
 import os
 import time
 from fractions import Fraction
+from types import SimpleNamespace
 
 import matplotlib
 import pytest
@@ -50,6 +51,37 @@ def pytest_pyfunc_call(pyfuncitem):
         if error.name == "ldpc" and pyfuncitem.path.name.startswith("test_reproduction"):
             pytest.skip("the script of this paper needs the package ldpc")
         raise
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """All clocks count work instead of time, 20 microseconds for every shot.
+
+    So a run is the same on every machine, however busy it is.
+    """
+    from scalerqec.leakage import LeakageExperiment
+    from scalerqec.rare import Experiment
+
+    clock = SimpleNamespace(now=0.0)
+
+    def counted(method, shots):
+        def counting(self, *given):
+            clock.now += 2e-5 * shots(*given)
+            return method(self, *given)
+
+        return counting
+
+    for kind in (Experiment, LeakageExperiment):
+        for name, shots in (
+            ("fails", lambda events, counts, seeds=None: len(counts)),
+            ("judge", lambda events, counts, seeds=None: len(counts)),
+            ("failures", lambda shots, *more: shots),
+            ("failures_at", lambda scale, shots, *seed: shots),
+        ):
+            if name in vars(kind):
+                monkeypatch.setattr(kind, name, counted(vars(kind)[name], shots))
+    monkeypatch.setattr(time, "perf_counter", lambda: clock.now)
+    return clock
 
 
 @pytest.fixture

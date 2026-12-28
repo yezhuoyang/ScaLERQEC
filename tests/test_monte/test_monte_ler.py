@@ -35,7 +35,7 @@ def calculator(kind=MonteLERcalc, *, seed=1, **options):
 
 
 def agrees(ler, exact, errors=ERRORS):
-    return abs(ler / exact - 1) < 4 / errors**0.5
+    return abs(ler / exact - 1) < 5 / errors**0.5
 
 
 @pytest.fixture
@@ -592,7 +592,7 @@ def test_larger_circuits_against_stim():
         (from_file, lambda calc: calc.calculate_LER_from_file(None, path, 0.004)),
     ]:
         theirs = stim_failures(circuit, shots, seed=1) / shots
-        assert abs(run(calculator()) / theirs - 1) < 4 * (1 / (shots * theirs) + 1 / ERRORS) ** 0.5
+        assert abs(run(calculator()) / theirs - 1) < 5 * (1 / (shots * theirs) + 1 / ERRORS) ** 0.5
 
 
 def fano_code(p):

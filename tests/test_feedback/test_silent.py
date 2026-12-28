@@ -6,6 +6,7 @@ from scalerqec import logical_error_rate
 from scalerqec.decoder_language import decoder
 from scalerqec.feedback import dynamic
 from scalerqec.language import Unproved
+from tests.fair import covers
 
 ONE = decoder("""
 decoder AtMostOne (g : Graph₂, s : Syndrome) ≔ {
@@ -48,7 +49,7 @@ def test_no_answer_at_the_end_counts_as_wrong(method):
         logical_error_rate(at_the_end, decoder=decoder(str(ONE.program)), method=method)
     found = logical_error_rate(at_the_end, decoder=ONE, method=method, seconds=5)
     assert str(found).count("AtMostOne is NOT PROVED. Lean has not checked") == 1
-    assert found.ler == pytest.approx(SILENT + WRONG, rel=1e-9 if method == "exact" else 0.1)
+    assert covers(found, SILENT + WRONG)
     assert any(
         "AtMostOne had no answer for" in w and "counted as logical errors" in w
         for w in found.warnings
@@ -61,7 +62,7 @@ def test_no_answer_at_the_end_counts_as_wrong(method):
 def test_no_answer_in_the_middle_is_told(method):
     """The program goes on with what it has measured, so it fails if the first qubit had an error."""
     found = logical_error_rate(in_the_middle, decoder=ONE, method=method, seconds=5)
-    assert found.ler == pytest.approx(P, rel=1e-9 if method == "exact" else 0.1)
+    assert covers(found, P)
     said = [w for w in found.warnings if "in the middle of the program" in w]
     assert len(said) == 1 and "went on as if nothing had flipped" in said[0]
     fine = logical_error_rate(in_the_middle, method=method, seconds=5)
