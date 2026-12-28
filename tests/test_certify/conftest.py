@@ -4,11 +4,19 @@ build.
 
 import os
 import shutil
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
 
 from scalerqec.certify import lean
+
+WITHOUT = {"test_model.py", "test_sampled.py", "test_without_numba.py"}
+"""These run without the extra "proofs". The others search for new proofs."""
+if find_spec("numba") is None:
+    collect_ignore = [
+        p.name for p in Path(__file__).parent.glob("test_*.py") if p.name not in WITHOUT
+    ]
 
 
 def _installed() -> bool:
