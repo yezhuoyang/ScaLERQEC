@@ -143,7 +143,7 @@ def test_every_cell_and_every_answer_runs(path, tmp_path, monkeypatch):
                     now = printed.getvalue()
                     old += [f"{source}\nprints\n{now}\nand not\n{text}"] if now != text else []
                 plt.close("all")
-    except URLError as error:  # one notebook reads circuits that the authors have published
+    except (URLError, TimeoutError) as error:  # one notebook reads circuits of the authors
         pytest.skip(f"needs the network: {error}")
     finally:
         plt.close("all")
