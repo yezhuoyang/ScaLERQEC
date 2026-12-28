@@ -152,3 +152,11 @@ scalerqec.language.view
    :members:
    :undoc-members:
    :show-inheritance:
+
+scalerqec.language.changes
+--------------------------
+
+.. automodule:: scalerqec.language.changes
+   :members:
+   :undoc-members:
+   :show-inheritance:

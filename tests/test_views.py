@@ -7,6 +7,7 @@ import html
 import math
 import re
 from collections import Counter
+from fractions import Fraction
 
 import pytest
 
@@ -232,7 +233,8 @@ def test_what_is_not_proved_stays_open(lines):
 
 def test_a_theorem_without_a_proof_has_no_lines():
     view = theorem(THREE.replace("3·p² − 2·p³", "2·p²")).proof.view()
-    assert "✗ REFUTED" in view.text and view.text == view.tree.head and not view.open_
+    assert "✗ REFUTED" in view.text and not view.open_
+    assert view.text == f"{view.tree.head}\n{view.tree.known}"
     noise = theorem(THREE).noise
     with pytest.raises(LanguageError, match="this proof has no lines to show"):
         noise.proof.view()
@@ -422,6 +424,16 @@ def test_the_ends_of_a_rate():
     )
     assert "382 operations" in " ".join(view.open("all letters").text.split())
     assert "s ≔ what the decoder gets: ∂T on Z checks" in letters
+
+
+def test_a_bound_has_a_decimal_that_is_true_too():
+    proof = rates()
+    text = proof.view().text
+    for end, sign in ((proof.lower, "≥"), (proof.upper, "≤")):
+        near = re.findall(rf"{sign} {end.value} \({sign} (\S+)\)", text)
+        assert len(near) == 2 and len({*near}) == 1  # in the theorem, and in the last line
+        gap = (end.value - Fraction(near[0])) / end.value
+        assert 0 <= (gap if sign == "≥" else -gap) < Fraction(1, 1000)
 
 
 def test_a_day_that_no_record_has_is_not_made_up(monkeypatch):

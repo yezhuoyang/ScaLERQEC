@@ -24,16 +24,17 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from hashlib import sha256
 from typing import Any, NoReturn
 
 from .claims.theorem_python import Reader
+from .language.changes import Changes
 from .language.lines import PAGE, Line
 from .language.python import Function, quietly
 from .language.shown import Text, listed
-from .language.view import Tree, View, has, wrapped
+from .language.view import Tree, View, has, tree_of, wrapped
 from .language.words import word
 
 _BEFORE, _AFTER = r"(^|[=≤≥≠∧∨,;:(\[{]\s?)", r"(?=$|\s?[=≤≥≠∧∨,;:)\]}])"
@@ -80,6 +81,7 @@ class Written(View):
     def __init__(self, function: Callable[..., Any], proof: Any, of: str, lines: int) -> None:
         self.source, self.proof, self.known = Function(function), proof, dict(_marks(of))
         self.name, self.marks, self.gone = self.source.name, dict[str, str](), list[str]()
+        self._short = dict[str, str]()
         self._whole = tree = proof.tree
         self._plain = View(tree, lines)
         self._there = self._plain.line | {x.number: x for x in tree.every}
@@ -104,17 +106,17 @@ class Written(View):
             elif called is say or called is example:
                 assert isinstance(call, ast.Call)
                 said += (self._said if called is say else self._run)(call)
-            else:
+            elif not isinstance(node, ast.Pass):
                 self.source.refuse(node)
         ours = [n for n in tree.letters if n not in proof.tree.letters] + ["“ ”"] * bool(said)
-        head = tree.head
+        head = tree.known
         if ours:
             are = "are" if said or len(ours) > 1 else "is"
             head += f"\n  view {self.name}: {listed(ours)} {are} not from the proof"
         if self.gone:
             left = listed(self.gone)
             head += f"\n  ⚠ the proof has changed: left out is what the view says about {left}"
-        tree = replace(tree, head=head)
+        tree = replace(tree, known=head)
         super().__init__(tree, lines, getattr(proof, "results", ()), shut=tuple(shut), said=said)
 
     # The parts of the function
@@ -194,32 +196,81 @@ class Written(View):
         if not isinstance(to, ast.Name):
             self.source.fail("write one name for an expression, as in u = 3 * p**2", to)
         name, text = to.id, str(Reader(self.source).read(value))
-
-        def put(x: str) -> str:
-            return re.sub(f"{_BEFORE}{re.escape(text)}{_AFTER}", lambda m: f"{m[1]}{name}", x)
-
-        lines = tuple(_with(line, put) for line in tree.lines)
+        lines = tuple(_with(line, _put(name, text)) for line in tree.lines)
         if any(has(x, name) for x in _texts(tree)):
             self._lost(name, f"{name} stands in this proof already: take another name", to)
         elif lines == tree.lines:
             self._lost(name, f"no line has {text} as a whole part", value)
         else:
-            self.marks[name] = _digest(text)
+            self.marks[name], self._short[name] = _digest(text), text
             return replace(tree, lines=lines, letters={name: text, **tree.letters})
         return tree
 
     @property
     def python(self) -> Text:
         """The function with a mark for each line that it speaks about."""
-        whole, tree = self.source.source, self.source.tree
-        marks = [f'of="{" ".join(f"{k}:{v}" for k, v in self.marks.items())}"'] * bool(self.marks)
-        above = f"# for @view(…): {''.join(marks)}"
-        for call in tree.decorator_list:
+        return self._written(self.source.source.split("\n"), self.marks)
+
+    def _written(self, rows: Sequence[str], marks: Mapping[str, str]) -> Text:
+        """The function with these rows and these marks."""
+        of = [f'of="{" ".join(f"{k}:{v}" for k, v in marks.items())}"'] * bool(marks)
+        above = f"# for @view(…): {''.join(of)}"
+        for call in self.source.tree.decorator_list:
             if isinstance(call, ast.Call):
                 given = [*call.args, *(k for k in call.keywords if k.arg != "of")]
-                texts = [ast.get_source_segment(whole, x) or "" for x in given]
-                above = f"@{ast.unparse(call.func)}({', '.join([*texts, *marks])})"
-        return Text("\n".join([above, *whole.split("\n")[tree.lineno - 1 :]]).rstrip())
+                texts = [ast.get_source_segment(self.source.source, x) or "" for x in given]
+                above = f"@{ast.unparse(call.func)}({', '.join([*texts, *of])})"
+        return Text("\n".join([above, *rows[self.source.tree.lineno - 1 :]]).rstrip())
+
+    @property
+    def _proof(self) -> Tree:
+        return self._whole
+
+    def changes(self, new: Any) -> Changes:
+        """What has changed from the proof of this view to another one. ``.python`` of it is this function for the new proof."""
+        found = super().changes(new)
+        lines, marks = {x.number: x for x in found.new.every}, dict[str, str]()
+        here = dict[str, str]()
+        rows, body = self.source.source.rstrip().split("\n"), len(self.source.body)
+
+        def moved(node: ast.expr) -> str:
+            """The number of the same line in the new proof, as it is written, or ""."""
+            text = ast.get_source_segment(self.source.source, node) or ""
+            to = found.same.get(text.strip("\"'"), "")
+            if to in lines:
+                here[to] = _mark(found.new, lines[to])
+            return to if re.fullmatch(r"(\d+(\.\d+)?)?", to) else f'"{to}"'
+
+        for node in reversed(self.source.body):  # the rows before it stay where they are
+            first, last = node.lineno - 1, node.end_lineno or node.lineno
+            here = {}
+            own, room = rows[first:last], " " * node.col_offset
+            again = [f"{room}# {'write again: ' * (not k)}{x.strip()}" for k, x in enumerate(own)]
+            if to := self.source.assigned(node):
+                name = ast.unparse(to[0])
+                put = _put(name, self._short.get(name, name))
+                if any(put(x.text) != x.text for x in lines.values()):
+                    here[name] = _digest(self._short[name])
+                    again = own
+            elif self.source.called(node.value) is fold:  # type: ignore[attr-defined]
+                each = {ast.unparse(x): moved(x) for x in node.value.args}  # type: ignore[attr-defined]
+                kept, gone = [x for x in each.values() if x], [k for k, x in each.items() if not x]
+                again = [f"{room}fold({', '.join(kept)})"] * bool(kept)
+                again += [f"{room}# write again: fold({', '.join(gone)})"] * bool(gone)
+            elif number := moved(x := node.value.args[0]):  # type: ignore[attr-defined]
+                own[0] = f"{own[0][: x.col_offset]}{number}{own[0][x.end_col_offset :]}"
+                again = own
+            body -= all(x.strip().startswith("#") for x in again)
+            rows[first:last], marks = again, here | marks
+        rows += ["    pass"] * (not body)
+        found.python = self._written(rows, marks)
+        return found
+
+
+def _put(name: str, text: str) -> Callable[[str], str]:
+    """Writes a name where the expression with this text is a whole part."""
+    part = f"{_BEFORE}{re.escape(text)}{_AFTER}"
+    return lambda x: re.sub(part, lambda m: f"{m[1]}{name}", x)
 
 
 def _texts(tree: Tree) -> list[str]:
@@ -239,10 +290,10 @@ def _with(line: Line, put: Callable[[str], str]) -> Line:
 
 
 def _mark(tree: Tree, line: Line) -> str:
-    """A short mark of what a line says, and of what its letters mean."""
+    """A short mark of what a line says, and of what it speaks about."""
     says = [part for row in line.rows for part in (row.text, row.by, row.why)]
-    letters = tree.meanings([line.text])
-    return _digest(*says, *letters, *letters.values())
+    about = tree.speaks(line)
+    return _digest(*says, *about, *about.values())
 
 
 def _digest(*texts: str) -> str:
@@ -270,12 +321,9 @@ def view(
         LanguageError: If there is a mistake in the function, with its place.
         ValueError: If there is no such proof, or no source of the function.
     """
-    found = getattr(proof, "proof", proof)
-    if not isinstance(getattr(found, "tree", None), Tree):
-        raise ValueError(
-            "a view needs a proof with lines, or something that has one, such as a theorem"
-        )
+    tree_of(proof)
     _marks(of)
+    found = getattr(proof, "proof", proof)
     return lambda function: quietly(Written, function, found, of, lines)
 
 

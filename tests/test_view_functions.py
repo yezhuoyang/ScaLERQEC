@@ -15,6 +15,12 @@ from .theorems import FIVE, THREE
 Three, Five = theorem(THREE), theorem(FIVE)
 
 
+@pytest.fixture(autouse=True)
+def no_lean(monkeypatch):
+    """Theorems that are changed here have no records, and nobody waits for Lean."""
+    monkeypatch.setenv("SCALERQEC_LEAN", "off")
+
+
 @view(Three)
 def short(p):
     """The proof on one screen."""
@@ -40,7 +46,8 @@ SHORT = """\
 
 def test_a_view_is_a_function():
     head, letters, lines, _ = short.text.split("\n\n")
-    assert head == f"{Three.proof.tree.head}\n  view short: u and “ ” are not from the proof"
+    tree = Three.proof.tree
+    assert head == f"{tree.head}\n{tree.known}\n  view short: u and “ ” are not from the proof"
     assert letters.startswith("  u ≔ 3·p²·(1 − p) + p³\n  E ≔ ")
     assert lines == SHORT
     # what people write is grey, and has no colors of a proof
@@ -340,7 +347,7 @@ def test_the_words_are_only_read(word, call):
 
 
 def test_what_has_no_view():
-    with pytest.raises(ValueError, match="a view needs a proof with lines"):
+    with pytest.raises(ValueError, match="this needs a proof with lines"):
         view(3)
     with pytest.raises(ValueError, match="this proof has no lines to show"):
         view(Three.noise)

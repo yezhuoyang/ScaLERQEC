@@ -299,6 +299,20 @@ def _names(e: Any) -> set[str]:
     return own.union(*map(_names, more))
 
 
+def runs(e: Any) -> Any:
+    """The same program without what only its proof reads: ghosts and invariants."""
+    if isinstance(e, tuple):
+        return tuple(runs(x) for x in e if not getattr(x, "ghost", False))
+    if isinstance(e, dict):
+        return {k: runs(x) for k, x in e.items()}
+    if not isinstance(e, Node):
+        return e
+    new: dict[str, Any] = {f.name: runs(getattr(e, f.name)) for f in fields(e) if f.name != "place"}
+    if "invariants" in new:
+        new["invariants"] = ()
+    return replace(e, **new)
+
+
 # ---------------------------------------------------------------- statements
 
 

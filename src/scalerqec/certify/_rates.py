@@ -178,8 +178,14 @@ class RateBounds:
     def tree(self) -> Tree:
         """The lines of the derivations of both ends, for `view`."""
         heads, hows, lines = list[str](), list[str](), list[Line]()
+        faults = hashlib.sha256(repr(self.rows).encode()).hexdigest()[:12]
+        about = {k: self.about[k] for k in ("circuit", "noise")} | {"faults": f"mark {faults}"}
         for end in filter(None, (self.lower, self.upper)):
-            said, open_ = end.statement.replace(" ≔ ", "\n    ≔ "), list[str]()
+            sign = "≥" if end is self.lower else "≤"
+            bound = f"{sign} {end.value}"
+            near = f"{bound} ({sign} {digits(end.value, sign)})"  # also rounded it is true
+            said = end.statement.replace(bound, near).replace(" ≔ ", "\n    ≔ ")
+            open_ = list[str]()
             day = f"Lean {end.lean or '?'}, {end.day or 'its day is not in the record'}"
             how = f"○ proof recorded ({day}), not checked here"
             how = how if end.source == "record" else "✓ proved, checked by Lean now"
@@ -189,17 +195,31 @@ class RateBounds:
                 n = PREMISES[s.rule]
                 uses, open_ = open_[len(open_) - n :], open_[: len(open_) - n]
                 kernel = f", {KERNEL}" * ("the kernel has checked" in s.because)
-                row = Row(s.formula, f"by {s.rule}{LINES}{kernel}", s.because)
+                text = (
+                    s.formula.replace(bound, near)
+                    if s.formula == end.steps[-1].formula
+                    else s.formula
+                )
+                row = Row(text, f"by {s.rule}{LINES}{kernel}", s.because)
                 lines.append(Line(str(len(lines) + 1), (row,), tuple(uses)))
                 open_.append(lines[-1].number)
         both = len({*hows}) == 1 < len(hows)
-        heads += [hows[0].replace("proof ", "both proofs ")] if both else hows
-        heads += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
-        heads += [f"  assumed: {x}" for x in self.assumed] + [f"  tested: {x}" for x in self.tested]
-        heads += ["  lines: printed by Lean when the proof was checked. Letters: written by Python"]
+        known = [hows[0].replace("proof ", "both proofs ")] if both else hows
+        known += [f"  c ≠ L(T) means {self.differs}: written by Python, not by Lean"]
+        known += [f"  assumed: {x}" for x in self.assumed] + [f"  tested: {x}" for x in self.tested]
+        known += [
+            "  lines: printed by Lean when the proof was checked. Letters and decimals: written by Python"
+        ]
         words = "\n".join(self._letters())
         closed = {"all letters": ("with the numbers of the circuit", words)}
-        return Tree("\n".join(heads), tuple(lines), self._short_letters(), closed=closed)
+        return Tree(
+            "\n".join(heads),
+            tuple(lines),
+            self._short_letters(),
+            closed=closed,
+            known="\n".join(known),
+            about=about,
+        )
 
     def _short_letters(self) -> dict[str, str]:
         """The letters in one row each."""
@@ -216,11 +236,11 @@ class RateBounds:
         )
         return {
             "circuit": circuit,
-            "T": "the errors: which fault of each noisy operation happens",
+            "T": f"the errors: which fault of each noisy operation in circuit ∥ {self.about['noise']} happens",
             "∂T, ∂C, ∂E": "the detectors that T flips, and so for sets of edges",
             "L(T), L(C), L(E)": f"{flips}, and 0 if not, and so for sets of edges",
             "s": f"what the decoder gets: {got}",
-            "C, E, F": "sets of edges e of the matching graph. An edge is one or two detectors that some faults flip",
+            "C, E, F": f"sets of edges e of the matching graph for circuit ∥ {self.about['noise']}. An edge is what some faults flip",
             "lightest": "no set of edges with the same ∂C weighs less. An edge weighs ln((1 − p)/p) in whole units, p its rate",
             "p(e)": "a number that is at least the probability of the faults that flip e",
         }

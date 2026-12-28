@@ -25,6 +25,7 @@ from itertools import pairwise
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
+from ..decoder_tree import runs
 from ..language.checked import Unproved
 from ..language.expressions import Apply, Binary, Expression, Name, Number
 from ..language.lines import KERNEL, LINES, WIDE, Line, Row, wide
@@ -174,9 +175,11 @@ class TheoremProof(Proved):
     @cached_property
     def tree(self) -> Tree:
         """The same lines, for `view`."""
-        head = f"{self.of.tree}\n  {self.status}"
+        head, status = str(self.of.tree), f"  {self.status}"
+        decoder = {self.of.decoder.name: str(runs(self.of.decoder.tree))}
+        about = {**self.of.circuit.texts, self.of.noise.name: str(self.of.noise.definition), **decoder}  # fmt: skip
         if self.gap:
-            return Tree(head, ())
+            return Tree(head, (), known=status, about=about)
         found, lines = read_back(self.lean), list[Line]()
         for i, line in enumerate(found.lines, 1):
             by = f"by {line.rule}{LINES}{f', {KERNEL}' * line.computed}"
@@ -190,7 +193,8 @@ class TheoremProof(Proved):
         parts = ", ".join(line.split()[0] for line in self.of.used)
         closed = {"used": (parts, "\n".join(self.of.used))}
         by = self._lines_by if self.missing else "lines: compared by Lean"
-        return Tree(f"{head}\n  {by}", tuple(lines), letters, closed=closed)
+        known = f"{status}\n  {by}"
+        return Tree(head, tuple(lines), letters, closed=closed, known=known, about=about)
 
     def example(self, line: Line, errors: Iterable[str]) -> list[str]:
         """The case with these errors, by running the decoder. If the line is about ``T·A`` or ``T'``, this case, too.

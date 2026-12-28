@@ -34,6 +34,7 @@ import stim
 
 from . import decoder_ir as ir
 from .corrects import Corrects
+from .decoder_tree import runs
 from .language.checked import WHERE, Checked, Unproved
 from .language.lean import Library
 from .language.shown import Shown, Text, listed, with_comment
@@ -538,13 +539,14 @@ class DecoderProof(AboutDecoders):
         """The lines of the derivation, for `view`."""
         if not (found := self.of.derivations):
             return super().tree
-        head = f"{self.of._first}\n  {self.status}\n  {self._lines_by}"
+        head, known = str(self.of._first), f"  {self.status}\n  {self._lines_by}"
+        about = {self.of.name: str(runs(self.of.tree))}  # type: ignore[attr-defined]  # it has a text
         closed = {
             "promises": ("what each one says, and how it is known", "\n".join(self._promised))
         }
         for k, more in enumerate(found[1:], 2):
             closed[f"derivation {k}"] = (more.tree.lines[-1].text, more.text)
-        return replace(found[0].tree, head=head, closed=closed)
+        return replace(found[0].tree, head=head, closed=closed, known=known, about=about)
 
     @property
     def _promised(self) -> Iterator[str]:

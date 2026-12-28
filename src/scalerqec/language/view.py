@@ -15,10 +15,13 @@ import textwrap
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .lines import LINES, PAGE, WIDE, Line, folded, sequence, wide
 from .shown import Shown, derived, listed, page, spans
+
+if TYPE_CHECKING:
+    from .changes import Changes
 
 _OPENS = (
     ".lq summary{list-style:none;cursor:pointer}.lq summary::-webkit-details-marker{display:none}"
@@ -33,12 +36,14 @@ class Tree:
     """A proof.
 
     Attributes:
-        head: The theorem with all its conditions, its status, and what is assumed or only tested. It is always shown.
+        head: The theorem with all its conditions. It is always shown, and so is what is `known`.
         lines: Its lines. Those that no other line uses are what is proved.
         letters: What the letters in the lines mean, by letter. Those that an open line uses are shown.
         names: Names for texts in the lines, such as ``S[0](q)`` for ``ZZI(q)``.
         notes: What holds for all lines.
         closed: What else belongs to it: for each word what stands behind it on its row, and what it opens.
+        known: The status, what is assumed or only tested, and who has written the lines.
+        about: The texts of all that the theorem speaks about, by name. They are only compared, see `View.changes`.
     """
 
     head: str
@@ -47,6 +52,8 @@ class Tree:
     names: Mapping[str, str] = field(default_factory=dict)
     notes: tuple[str, ...] = ()
     closed: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    known: str = ""
+    about: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """No line may get lost because another one has its number."""
@@ -69,6 +76,21 @@ class Tree:
                     found.add(name)
                     left.append(says)
         return {k: v for k, v in self.letters.items() if k in found}
+
+    def speaks(self, line: Line, deep: bool = True) -> dict[str, str]:
+        """What a line speaks about: its letters, and the texts of the parts that it names. If `deep`, also what the lines that it uses
+        speak about: ``ℙ[E]`` does not name the decoder, but it comes from a line that does.
+        """
+        own = {x.number: x for x in self.every}
+        found = [n for n in line.numbers if n in own]
+        for n in found if deep else ():  # it grows
+            found += [
+                m for m in (*own[n].uses, *(x.number for x in own[n].under)) if m not in found
+            ]
+        texts = [own[n].text for n in found]
+        letters = self.meanings(texts)
+        parts = (*texts, *letters.values())
+        return letters | {k: v for k, v in self.about.items() if any(has(x, k) for x in parts)}
 
 
 class View(Shown):
@@ -166,6 +188,21 @@ class View(Shown):
         """The proof with every line, and nothing put together."""
         return self._with(lines=math.inf, shut=())
 
+    def changes(self, new: Any) -> Changes:
+        """What has changed from this proof to another one, see :mod:`scalerqec.language.changes`.
+
+        Args:
+            new: The other proof, a view of it, or something that has one, such as a theorem.
+        """
+        from .changes import Changes
+
+        return Changes(self._proof, tree_of(new))
+
+    @property
+    def _proof(self) -> Tree:
+        """The proof without what a view has added."""
+        return self.tree
+
     @property
     def results(self) -> Iterable[str]:
         """The names of results of measurements in it."""
@@ -210,7 +247,7 @@ class View(Shown):
         closed = {"other letters": (", ".join(rest), _meant(rest))} if rest else {}
         notes = [("", f"  {note}", "") for note in self.tree.notes if shown]
         parts = [
-            [("", self.tree.head + "".join(gaps), "")],
+            [("", "\n".join(filter(None, (self.tree.head, self.tree.known))) + "".join(gaps), "")],
             [("", _meant(self.letters), "")] if self.letters else [],
             [*(self._laid(shown) if shown else ()), *notes],
             [
@@ -246,6 +283,10 @@ class View(Shown):
 
         parts = ("".join(row(*x) for x in part) for part in self.parts)
         return page(f'<style>{_OPENS}</style><div class="view">{"<br>".join(parts)}</div>')
+
+    def laid(self, lines: Sequence[Line]) -> list[str]:
+        """These lines of the proof, each with all that belongs to it."""
+        return [text for _, text, _ in self._laid(lines, inner=True)]
 
     def _laid(self, shown: Sequence[Line], inner: bool = False) -> Iterator[tuple[str, str, str]]:
         """The lines, each with its rule beside it, or below if this is too wide, and with what is behind its ``▸``.
@@ -307,6 +348,21 @@ class View(Shown):
         """The number of the open line in which this one can be read, or its own."""
         label = self.of[number]
         return label if label in self.open_ and not self.line[label].hides else number
+
+
+def tree_of(x: Any) -> Tree:
+    """The proof of something, or itself.
+
+    Raises:
+        ValueError: If it has none with lines.
+    """
+    found = x if isinstance(x, View) else getattr(x, "proof", x)
+    tree = found._proof if isinstance(found, View) else getattr(found, "tree", None)
+    if not isinstance(tree, Tree):
+        raise ValueError(
+            "this needs a proof with lines, or something that has one, such as a theorem"
+        )
+    return tree
 
 
 def _broken(text: str, most: int) -> Iterator[str]:
@@ -375,4 +431,4 @@ def _from(numbers: Sequence[str]) -> str:
     return f", line{'s' * (len(numbers) > 1 or '–' in text)} {text}"
 
 
-__all__ = ["Tree", "View", "has", "wrapped"]
+__all__ = ["Tree", "View", "has", "tree_of", "wrapped"]

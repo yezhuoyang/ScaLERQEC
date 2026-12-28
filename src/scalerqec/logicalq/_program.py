@@ -142,6 +142,17 @@ class Program(Builder, Numbered):
             self.given = found
         return found
 
+    @property
+    def texts(self) -> dict[str, str]:
+        """The texts of the program, and of the programs and codes that it uses, by name."""
+        found, left = dict[str, str](), list[Any]([self])
+        for x in left:  # it grows
+            if x.title not in found:
+                tree = x.definition
+                found[x.title] = str(tree if isinstance(tree, (Def, CodeDef)) else x.program)
+                left += [x.library[n] for n in sorted(used(tree)) if n in x.library]
+        return found
+
     def _with(self, numbers: dict[str, int]) -> Program:
         made = Program(self.definition, self.library, numbers)
         made.ended = self.ended
@@ -719,8 +730,8 @@ class Proof(Proved):
                 letters[re.sub(r"\(\w+\)$", "", name)] = text
         if checks:
             letters["S"] = f"the checks {', '.join(checks)}"
-        head = f"{self.of.spec}\n  {self.status}\n  {self._lines_by}"
-        return replace(found, head=head, letters=letters)
+        head, known = f"{self.of.spec}", f"  {self.status}\n  {self._lines_by}"
+        return replace(found, head=head, letters=letters, known=known, about=self.of.texts)
 
     @property
     def text(self) -> str:
