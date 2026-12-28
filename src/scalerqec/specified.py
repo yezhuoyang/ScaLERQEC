@@ -447,8 +447,8 @@ class AboutDecoders(Checked):
         promise = {"text_right": FORMULAS["explains"], "errors_right": AFTER}.get(last)
         if promise:
             return (
-                f"the invariants do not prove `{promise}` for every graph: one of them is not true, or they "
-                "say too little, or a step is too hard for Lean's tactic. .proof.answer.text has the step"
+                f"the program and its invariants do not prove `{promise}` for every graph: this or an invariant is not "
+                "true, or they say too little, or a step is too hard for Lean's tactic. .proof.answer.text has the step"
             )
         return why
 

@@ -261,6 +261,8 @@ class _Translator:
         )
         self.noise = {T: self.fired(T, program) for T in self.happened}
         body, answer = self.whole(program)
+        if not self.speaks:  # the condition can speak of the errors, too, as in T[2] = 0
+            self.speaks = next((w.promise.errors for w in self.corrects if w.fixed), "")
         self.named = names.without_repetition((*body, *answer.before, Set(ANSWER, answer.exp)))
         self.program, self.plan = names.allocate(self.named, tuple(self.arrays))
 

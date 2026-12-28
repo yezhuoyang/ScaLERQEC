@@ -33,6 +33,17 @@ theorem Rep3Memory (p : ℝ) (x : 𝔹)
   ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
 """
 
+# Qubit 2 has no noise, so T[2] = 0, and s[0] ⊕ s[1] = T[0] ⊕ T[2] = T[0].
+FIRST = """\
+decoder FirstOfTwo (g : Graph, s : Syndrome)
+    ⊨ total,
+      ∀ T, T[2] = 0 ∧ G(g): { s = ∂T } ↦ { c = L(T) }
+    where G(g) ≔ g.edges = 3
+               ∧ g.detectors = 2
+               ∧ (∀ d < g.detectors, g.near[d] = {d, d + 1})
+               ∧ ∀ e < g.edges, g.flips[e] = (e = 0) ≔ { return s[0] ⊕ s[1] }
+"""
+
 FIVE = """\
 code Five ⊨ ⟦5, 1, 3⟧, X̄ = XXXXX, Z̄ = ZZZZZ ≔ ⟨XZZXI, IXZZX, XIXZZ, ZXIXZ⟩
 

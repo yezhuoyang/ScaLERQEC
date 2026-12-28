@@ -210,8 +210,8 @@ nothing about the logical error rate of a circuit: that is measured, as for ever
 
 ### What the promise about `T` needs
 
-`{ s = ∂T } ↦ { c = L(T) }` is proved if the text has [invariants](#a-greedy-decoder-for-every-graph) that speak of `T`, as `Majority` and `Lookup` do, and
-for `union_find()`. Otherwise it is checked once for each graph.
+`{ s = ∂T } ↦ { c = L(T) }` is proved if the text has [invariants](#a-greedy-decoder-for-every-graph) that speak of `T`, as `Majority` and `Lookup` do, or a
+condition with `T[2] = 0`, and for `union_find()`. Otherwise it is checked once for each graph.
 
 *Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
 than `L(T)`, the error `PromiseBroken` names `T`. `decoder(model).proof` lets the kernel of Lean do the same, about 40,000 instructions in a second. This is no proof about the program, and it says so.
@@ -221,6 +221,7 @@ The condition `φ` has parts with `∧` between them, for example:
 | Part | What it is about |
 | --- | --- |
 | `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2` | the errors |
+| `T[2] = 0`, `T[2] = 1` | one edge: it is no error of `T`, or it is one |
 | `g.edges = g.detectors + 1`, `g.edges < 1000` | the size of the graph |
 | `∀ e < g.edges, \|g.ends[e]\| ≤ 2 ∧ g.weight[e] < 2³¹` | each edge |
 | `∀ d < g.detectors, g.near[d] = {d, d + 1}`, `g.ends[e] ≠ ∅` | lists of the graph, as sets |

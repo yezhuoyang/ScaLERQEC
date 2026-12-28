@@ -534,8 +534,9 @@ def _derivation(
     except _Long:
         return _derivation(Outline(program), p, given, goal, signs, always, notes)
     outer = [r.number for r in rows if not r.depth]
-    lines = f"line {outer[0]}" if len(outer) == 1 else f"lines {outer[0]} to {outer[-1]}"
-    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by H-seq, {lines}, and H-weaken"
+    lines = f"line{'s' * (len(outer) > 1)} {' to '.join(dict.fromkeys([*outer[:1], *outer[-1:]]))}"
+    rules = f"H-seq, {lines}, and H-weaken" if outer else "H-weaken"  # else there is only a return
+    end = f"∴  {{ {both([*start, *always])} }} {program.name} {{ {goal} }}   by {rules}"
     own = {c.name for c in outline._claims.values() if c.own and outline.whole}
     names = {**{k: v for k, v in outline.names.items() if k not in own}, **signs}
     wide = max(map(len, names))
