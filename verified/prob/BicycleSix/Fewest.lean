@@ -1,11 +1,10 @@
 import BicycleSix.Upper
-import BicycleSix.Lower
 import LogicalQ.SharpSum
 /-!
 # Six rounds of the bicycle code [[72,12,6]]: the upper end, for answers with the fewest errors
 
-`for_fewest` puts `sum_half` (all unseen sets), `fewest_sum_of` (the cases), `sharp_first` (the groups with three sets) and `upper_right` (the polynomial) together.  The promise in it
-is the one of the decoder `Fewest` for 8 errors, said about sets of the 648 places.
+`upper_end` puts `sum_half` (all unseen sets), `Upper.fewest` (the cases), `Upper.sharp` (the groups with three sets) and `upper_right` (the polynomial) together, in each logic that
+has the rules `Upper` of `SetRules.lean`.  The promise in it is the one of the decoder `Fewest` for 8 errors.  `for_fewest` is the sum over the sets of the 648 places.
 -/
 set_option maxRecDepth 1000000
 namespace LogicalQ.Layers.Bicycle
@@ -80,25 +79,32 @@ theorem triples_card : (#triples : ℝ) = 576 := by
       _ = _ := (sum_groups Bicycle.groups fun g => if g.length = 3 then (1 : ℝ) else 0).trans (by rw [count_threes, threes96]; norm_num)
   rw [triples, card_product, card_univ, Fintype.card_fin, Nat.cast_mul, this]; norm_num
 
-open Classical in
-/-- **For answers with the fewest errors**: the sets of errors and flipped results for which the answer is not what they change.  Nothing is promised about more than 8 errors. -/
-theorem for_fewest {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1 / 4) (answer : Bits ((6 + 1) * 36) → Option (Bits 12))
-    (promise : ∀ T : Finset (Fin (6 * (72 + 36))), #T ≤ 8 → ∃ C : Finset (Fin (6 * (72 + 36))), answer (checks6 (ofSet T)) = some (logical6 (ofSet C)) ∧
-      checks6 (ofSet C) = checks6 (ofSet T) ∧ ∀ T' : Finset (Fin (6 * (72 + 36))), checks6 (ofSet T') = checks6 (ofSet T) → #C ≤ #T') :
-    ∑ T ∈ univ.filter (fun T => answer (checks6 (ofSet T)) ≠ some (logical6 (ofSet T))), chance p univ T ≤ upper p := by
+/-- **The upper end, for answers with the fewest errors**: the answer is not what the errors and flipped results change.  Nothing is promised about more than 8 errors. -/
+theorem upper_end {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1 / 4) {most : (Finset (Fin (6 * (72 + 36))) → Option (Bits 12) → Prop) → ℝ → Prop} (U : Far.Upper p (Alike checks6) most)
+    (promise : most (fun T c => #T ≤ 8 ∧ ¬ Least checks6 logical6 T c) 0) : most (fun T c => c ≠ some (logical6 (ofSet T))) (upper p) := by
+  classical
   have p1 : p ≤ 1 := by linarith
   rcases upper_right h0 h1 with h | h
-  · refine le_trans ?_ h
-    rw [← chance_all p (univ : Finset (Fin (6 * (72 + 36)))), powerset_univ]
-    exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun T _ _ => chance_nonneg h0 p1 _ _
-  · have most := sharp_first (t := 8) (by norm_num) h0 p1 answer no_small (round.size (R := 6)) (G := triples)
+  · exact U.larger (A := fun _ _ => True) (fun _ _ _ => trivial) (U.sum (fun _ => True) univ fun T => by simp) (by rw [← powerset_univ, chance_all]; exact h)
+  · have most := U.sharp (t := 8) (by norm_num) h0 p1 no_small (round.size (R := 6)) (G := triples)
       (fun k hk => by rw [round.many]; exact (mem_filter.1 (mem_product.1 hk).2).2)
       (fun k _ k' _ a ha ha' => round.group_apart ha ha')
       (fun k _ a ha b hb => round.group_alike low ha hb)
     rw [triples_card] at most
-    have most := most.trans (add_le_add (sum_more h0 h1) le_rfl)
-    refine (fewest_sum_of h0 p1 answer promise most).trans (le_trans ?_ h)
+    refine U.larger (fun _ _ => id) (U.fewest h0 p1 promise (U.larger (fun _ _ => id) most (add_le_add (sum_more h0 h1) le_rfl))) (le_trans ?_ h)
     have s := sum_half h0 h1
     have s0 : 0 ≤ ∑ z ∈ univ.filter (fun z : Bits (6 * (72 + 36)) => Smallest₁ checks6 logical6 z ∧ wt z ≤ 2 * 8), half p (wt z) := sum_nonneg fun z _ => half_pos h0 _
     exact add_le_add (add_le_add (le_of_eq (by rw [first]; ring)) (pow_le_pow_left₀ (mul_nonneg (by norm_num) s0) (mul_le_mul_of_nonneg_left s (by norm_num)) 2)) le_rfl
+
+open Classical in
+/-- **For answers with the fewest errors**: the sets of errors and flipped results for which the answer is not what they change. -/
+theorem for_fewest {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1 / 4) (answer : Bits ((6 + 1) * 36) → Option (Bits 12))
+    (promise : ∀ T : Finset (Fin (6 * (72 + 36))), #T ≤ 8 → Least checks6 logical6 T (answer (checks6 (ofSet T)))) :
+    ∑ T ∈ univ.filter (fun T => answer (checks6 (ofSet T)) ≠ some (logical6 (ofSet T))), chance p univ T ≤ upper p := by
+  have p1 : p ≤ 1 := by linarith
+  refine le_trans (le_of_eq (sum_congr (by congr) fun _ _ => rfl))
+    (upper_end h0 h1 (.of_answer h0 p1 (answer := fun T => answer (checks6 (ofSet T))) fun _ _ e => congrArg answer e) (le_of_eq (sum_eq_zero fun T hT => ?_)))
+  simp only [mem_filter, mem_univ, true_and] at hT
+  obtain ⟨few, no⟩ := hT
+  exact absurd (promise T few) no
 end LogicalQ.Layers.Bicycle

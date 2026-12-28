@@ -1,10 +1,12 @@
 import BicycleSix.Groups
-import LogicalQ.FarEnds
+import LogicalQ.FewestSum
+import Mathlib.Tactic.IntervalCases
 /-!
 # Six rounds of the bicycle code [[72,12,6]]: the numbers for a lower end
 
 `lower_right`: the probability of all errors in groups is at least `4464·p³ − 110160·p⁴ − 1300000·p⁵`, where each group counts without its most likely set.  4464 = 6 · 744: in each
-of the six rounds 648 groups with 1392 sets of three errors.  `for_every_answer` puts it together with `Round.alike`: it holds for every way to answer the checks.
+of the six rounds 648 groups with 1392 sets of three errors.  `lower_end` puts it together with `Round.alike`, in each logic that has the rules `Lower` of `SetRules.lean`.
+It holds for every way to answer the checks: `for_every_answer` is the sum over the sets of the 648 places.
 -/
 set_option maxRecDepth 1000000
 set_option linter.dupNamespace false
@@ -13,6 +15,17 @@ open Finset Far
 
 /-- The lower end. -/
 noncomputable def lower (p : ℝ) : ℝ := 4464 * p ^ 3 - 110160 * p ^ 4 - 1300000 * p ^ 5
+
+/-- The sum over all groups, with three kinds. -/
+theorem sum_kinds (f : ℕ → ℝ) : ∀ {ks : List ℕ}, (∀ k ∈ ks, k < 3) → (ks.map f).sum = ks.count 0 * f 0 + ks.count 1 * f 1 + ks.count 2 * f 2 := fun {ks} => by
+  induction ks with
+  | nil => intro _; simp
+  | cons k ks ih =>
+    intro h
+    simp only [List.mem_cons, forall_eq_or_imp] at h
+    rw [List.map_cons, List.sum_cons, ih h.2]
+    obtain ⟨h, -⟩ := h
+    interval_cases k <;> simp only [List.count_cons, beq_iff_eq] <;> norm_num <;> ring
 
 theorem low : ∀ q < 72, col q < 2 ^ (12 + 36) := by decide +kernel
 
@@ -42,22 +55,24 @@ theorem lower_right {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1) :
   refine (shares h0).elim (fun h => h.trans ?_) fun h => h.trans (round.lower h0 h1 lengths look)
   exact sum_nonneg fun k _ => sum_nonneg fun F _ => mul_nonneg (Nat.cast_nonneg _) (mul_nonneg (by positivity) (chance_nonneg h0 h1 _ _))
 
-/-- The changes of the 7 · 36 checks, and the 12 logical operators, for a set of the 648 places. -/
-abbrev seenAll (T : Finset (Fin (6 * (72 + 36)))) : Bits ((6 + 1) * 36) := allChecks (6 * (72 + 36)) 36 6 (flipped 72 36 12 6 col) (ofSet T)
-abbrev changedAll (T : Finset (Fin (6 * (72 + 36)))) : Bits 12 := allLogical (6 * (72 + 36)) 36 12 6 (flipped 72 36 12 6 col) (ofSet T)
+/-- What the 252 changes of the checks say for errors at the 648 places, and which logical operators change. -/
+abbrev checks6 := allChecks (6 * (72 + 36)) 36 6 (flipped 72 36 12 6 col)
+abbrev logical6 := allLogical (6 * (72 + 36)) 36 12 6 (flipped 72 36 12 6 col)
+
+/-- **The lower end, for every answer**: the answer is not what the errors and flipped results change.  Nothing is known about the decoder. -/
+theorem lower_end {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1) {least : (Finset (Fin (6 * (72 + 36))) → Option (Bits 12) → Prop) → ℝ → Prop} (L : Far.Lower p (Alike checks6) least) :
+    least (fun T c => c ≠ some (logical6 (ofSet T))) (lower p) := by
+  classical
+  refine L.ends (round.size (R := 6)) (fun k F good a ha b hb => (round.alike low good ha hb).1) (fun k F good c a ha b hb na nb => ?_) fun X hX => ?_
+  · by_contra ne
+    rw [not_not] at na nb
+    exact (round.alike low good ha hb).2 ne (Option.some.inj (na.symm.trans nb))
+  · refine (lower_right h0 h1).trans (le_of_eq ?_)
+    rw [sum_finset_product X univ (fun k => univ.filter (Good (Far.groups (errorAt 72 36 6) Bicycle.groups) k)) fun x => by simp [hX]]
 
 open Classical in
 /-- **For every way to answer**: the sets of errors and flipped results for which the answer is not what they change. -/
 theorem for_every_answer {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1) (answer : Bits ((6 + 1) * 36) → Option (Bits 12)) :
-    lower p ≤ ∑ T ∈ univ.filter (fun T => answer (seenAll T) ≠ some (changedAll T)), chance p univ T := by
-  have one : ∀ k F, Good (Far.groups (errorAt 72 36 6) Bicycle.groups) k F → ∀ a ∈ Far.groups (errorAt 72 36 6) Bicycle.groups k, ∀ b ∈ Far.groups (errorAt 72 36 6) Bicycle.groups k,
-      ¬ answer (seenAll (a ∪ F)) ≠ some (changedAll (a ∪ F)) → ¬ answer (seenAll (b ∪ F)) ≠ some (changedAll (b ∪ F)) → a = b := fun k F good a ha b hb na nb => by
-    by_contra ne
-    have same := round.alike low good ha hb
-    rw [not_not] at na nb
-    refine same.2 ne ?_
-    have e : some (changedAll (a ∪ F)) = some (changedAll (b ∪ F)) := by rw [← na, ← nb]; exact congrArg answer same.1
-    exact Option.some.inj e
-  refine (lower_right h0 h1).trans ((Far.ends (E := fun T => answer (seenAll T) ≠ some (changedAll T)) h0 h1 (round.size (R := 6)) one).trans (le_of_eq ?_))
-  exact sum_congr (by congr) fun _ _ => rfl
+    lower p ≤ ∑ T ∈ univ.filter (fun T => answer (checks6 (ofSet T)) ≠ some (logical6 (ofSet T))), chance p univ T :=
+  (lower_end h0 h1 (.of_answer h0 h1 (answer := fun T => answer (checks6 (ofSet T))) fun _ _ e => congrArg answer e)).trans (le_of_eq (sum_congr (by congr) fun _ _ => rfl))
 end LogicalQ.Layers.Bicycle

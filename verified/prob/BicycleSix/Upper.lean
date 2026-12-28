@@ -2,6 +2,7 @@ import BicycleSix.Rounds
 import LogicalQ.RoundPlaces
 import LogicalQ.RoundCases
 import LogicalQ.HalfHit
+import BicycleSix.Lower
 import Mathlib.Tactic.Linarith
 /-!
 # Six rounds of the bicycle code: the numbers of the upper end
@@ -16,10 +17,6 @@ import Mathlib.Tactic.Linarith
 -/
 namespace LogicalQ.Layers.Bicycle
 open Finset
-
-/-- What the 252 changes of the checks say for errors at the 648 places, and which logical operators change. -/
-abbrev checks6 := allChecks (6 * (72 + 36)) 36 6 (flipped 72 36 12 6 col)
-abbrev logical6 := allLogical (6 * (72 + 36)) 36 12 6 (flipped 72 36 12 6 col)
 
 /-- The sum over the smallest unseen sets. -/
 noncomputable def one (p : ℝ) : ℝ := 5040 * p ^ 3 + 207900 * p ^ 4 + 205570008 * p ^ 5 + 73625195952 * p ^ 6 + 14688029543616 * p ^ 7 + 6214721423213160 * p ^ 8

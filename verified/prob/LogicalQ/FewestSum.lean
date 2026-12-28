@@ -1,11 +1,12 @@
 import LogicalQ.FarGroups
-import LogicalQ.HalfSum
+import LogicalQ.SetRules
 import LogicalQ.RoundCases
 /-!
-# The sum of the upper end, for answers with the fewest errors
+# The upper end, for answers with the fewest errors
 
-`fewest_sum`: if an answer belongs to a set with the fewest errors, for all sets `T` of at most `t` errors, then the sets for which the answer is not what `T` changes have together
-at most the probability `S + (2·S)² + (N choose t + 1)·p^(t + 1)`.  `S` is the sum of `half p |z|` over all smallest unseen sets `z` with at most `2·t` errors.
+`Upper.fewest`: if the answer belongs to a set with the fewest errors, for all sets `T` of at most `t` errors, then the answer is not what `T` changes with a probability of at most
+`q + (2·S)² + (N choose t + 1)·p^(t + 1)`.  `S` is the sum of `half p |z|` over all smallest unseen sets `z` with at most `2·t` errors, and `q` is an upper end for the first case: at
+least half of one such `z` happens, and the answer is that of the other half.  By `Upper.first`, `q` can be `S`.
 -/
 namespace LogicalQ.Layers.Far
 open Finset
@@ -34,26 +35,65 @@ theorem ofSet_symmDiff (T : Finset (Fin N)) (z : Bits N) : ofSet (symmDiff T (su
   · simp [ofSet, support, mem_symmDiff, h, g]
   · simp [ofSet, support, mem_symmDiff, h, g, bit _ g]
 
+theorem support_ofSet (s : Finset (Fin N)) : support (ofSet s) = s := by ext q; by_cases h : q ∈ s <;> simp [support, ofSet, h]
+
+section
+variable {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} {t : ℕ} {p : ℝ} {most : (Finset (Fin N) → Option (Bits K) → Prop) → ℝ → Prop}
+
+/-- `T` and `S` change the same checks. -/
+abbrev Alike (d : Bits N →+ Bits m) (T S : Finset (Fin N)) : Prop := d (ofSet T) = d (ofSet S)
+
+/-- The answer `c` belongs to a set with the fewest errors, among all that change the same checks as `T`. -/
+def Least (d : Bits N →+ Bits m) (l : Bits N →+ Bits K) (T : Finset (Fin N)) (c : Option (Bits K)) : Prop :=
+  ∃ C : Finset (Fin N), c = some (l (ofSet C)) ∧ d (ofSet C) = d (ofSet T) ∧ ∀ T' : Finset (Fin N), d (ofSet T') = d (ofSet T) → #C ≤ #T'
+
+/-- At least half of one of the sets `z` happens, and the answer is that of the other half. -/
+def Half (d : Bits N →+ Bits m) (l : Bits N →+ Bits K) (t : ℕ) (T : Finset (Fin N)) (c : Option (Bits K)) : Prop :=
+  ∃ z, (Smallest₁ d l z ∧ wt z ≤ 2 * t) ∧ #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)
+
+/-- Both halves change the same checks. -/
+theorem unseen_alike {z : Bits N} (h : Unseen d l z) (T : Finset (Fin N)) :
+    Alike d T (symmDiff T (support z)) ∧ Alike d (symmDiff T (support z)) T ∧ Alike d T T := by
+  have e : d (ofSet (symmDiff T (support z))) = d (ofSet T) := by rw [ofSet_symmDiff, map_add, h.closed, add_zero]
+  exact ⟨e.symm, e, rfl⟩
+
+/-- The answer is that of the other half for one of the two halves at most. -/
+theorem other_half {z : Bits N} (h : Unseen d l z) (T : Finset (Fin N)) (c : Option (Bits K)) (a : c = some (l (ofSet T) + l z)) :
+    ¬ c = some (l (ofSet (symmDiff T (support z))) + l z) := fun b => h.logical (by
+  rw [ofSet_symmDiff, map_add, a, add_assoc, twice, add_zero] at b
+  exact add_eq_left.1 (Option.some.inj b))
+
 open Classical in
-/-- The cases, where `U` bounds the first one: at least half of a smallest unseen set `z` happens, and the answer is that of the other half. -/
-theorem fewest_sum_of {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} {t : ℕ} {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1) (answer : Bits m → Option (Bits K))
-    (promise : ∀ T : Finset (Fin N), #T ≤ t → ∃ C : Finset (Fin N), answer (d (ofSet T)) = some (l (ofSet C)) ∧ d (ofSet C) = d (ofSet T) ∧
-      ∀ T' : Finset (Fin N), d (ofSet T') = d (ofSet T) → #C ≤ #T') {U : ℝ}
-    (first : ∑ T ∈ univ.filter (fun T : Finset (Fin N) => ∃ z, (Smallest₁ d l z ∧ wt z ≤ 2 * t) ∧ #(support z) ≤ 2 * #(T ∩ support z) ∧ answer (d (ofSet T)) = some (l (ofSet T) + l z)),
-      chance p univ T ≤ U) :
-    ∑ T ∈ univ.filter (fun T => answer (d (ofSet T)) ≠ some (l (ofSet T))), chance p univ T ≤
-      U + (2 * ∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), half p (wt z)) ^ 2 + N.choose (t + 1) * p ^ (t + 1) := by
+/-- The first case, each `z` for itself. -/
+theorem Upper.first (U : Upper p (Alike d) most) (h0 : 0 ≤ p) (h1 : p ≤ 1) : most (Half d l t) (∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), half p (wt z)) :=
+  U.larger (fun _ _ ⟨z, hz, h⟩ => ⟨z, mem_filter.2 ⟨mem_univ _, hz⟩, h⟩)
+    (U.any _ (B := fun z T c => #(support z) ≤ 2 * #(T ∩ support z) ∧ c = some (l (ofSet T) + l z)) fun z hz =>
+      U.tie h0 h1 (unseen_alike (mem_filter.1 hz).2.1.toUnseen) (other_half (mem_filter.1 hz).2.1.toUnseen)) le_rfl
+
+open Classical in
+/-- **Answers with the fewest errors**: the first case, or half of two sets happens, or more than `t` errors. -/
+theorem Upper.fewest (U : Upper p (Alike d) most) (h0 : 0 ≤ p) (h1 : p ≤ 1) (promise : most (fun T c => #T ≤ t ∧ ¬ Least d l T c) 0) {q : ℝ} (first : most (Half d l t) q) :
+    most (fun T c => c ≠ some (l (ofSet T)))
+      (q + (2 * ∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), half p (wt z)) ^ 2 + N.choose (t + 1) * p ^ (t + 1)) := by
   set S := univ.filter fun z : Bits N => Smallest₁ d l z ∧ wt z ≤ 2 * t with hS
-  have pos : ∀ T, 0 ≤ chance p (univ : Finset (Fin N)) T := chance_nonneg h0 h1 _
-  -- the three cases
-  have cover : univ.filter (fun T => answer (d (ofSet T)) ≠ some (l (ofSet T))) ⊆
-      (univ.filter fun T : Finset (Fin N) => ∃ z, (Smallest₁ d l z ∧ wt z ≤ 2 * t) ∧ #(support z) ≤ 2 * #(T ∩ support z) ∧ answer (d (ofSet T)) = some (l (ofSet T) + l z)) ∪
-        ((S ×ˢ S).filter fun x => Disjoint (support x.1) (support x.2)).biUnion
-          (fun x => univ.filter fun T => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2)) ∪
-        univ.filter fun T => t + 1 ≤ #(T ∩ univ) := fun T hT => by
-    have ne := (mem_filter.1 hT).2
-    by_cases few : #T ≤ t
-    · obtain ⟨C, c1, c2, c3⟩ := promise T few
+  have two : most (fun T _ => ∃ x ∈ (S ×ˢ S).filter fun x : Bits N × Bits N => Disjoint (support x.1) (support x.2), #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2))
+      ((2 * ∑ z ∈ S, half p (wt z)) ^ 2) := by
+    refine U.larger (fun _ _ => id) (U.any _ (B := fun (x : Bits N × Bits N) T _ => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2))
+      (f := fun x : Bits N × Bits N => 2 * half p (wt x.1) * (2 * half p (wt x.2))) fun x hx => ?_) ?_
+    · refine U.larger (fun _ _ => id) (U.sum (fun T => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2))
+        (univ.filter fun T => #(support x.1) ≤ 2 * #(T ∩ support x.1) ∧ #(support x.2) ≤ 2 * #(T ∩ support x.2)) fun T => ?_) (half_two h0 h1 (mem_filter.1 hx).2)
+      exact ⟨fun h => (mem_filter.1 h).2, fun h => mem_filter.2 ⟨mem_univ _, h⟩⟩
+    · calc _ ≤ ∑ x ∈ S ×ˢ S, 2 * half p (wt x.1) * (2 * half p (wt x.2)) := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun x _ _ =>
+          mul_nonneg (mul_nonneg (by norm_num) (half_pos h0 _)) (mul_nonneg (by norm_num) (half_pos h0 _))
+        _ = _ := by rw [sum_product, sq, mul_sum, sum_mul_sum]
+  have many : most (fun T _ => t + 1 ≤ #T) (N.choose (t + 1) * p ^ (t + 1)) := by
+    have := hit (ι := Fin N) (z := univ) (k := t + 1) h0 h1
+    rw [card_univ, Fintype.card_fin] at this
+    exact U.larger (fun _ _ => id) (U.sum (fun T => t + 1 ≤ #T) (univ.filter fun T => t + 1 ≤ #(T ∩ univ)) fun T => by simp) this
+  refine U.larger (fun T c ne => ?_) (U.either (U.either first two) (U.either many promise)) (le_of_eq (by ring))
+  by_cases few : #T ≤ t
+  · by_cases least : Least d l T c
+    · obtain ⟨C, c1, c2, c3⟩ := least
       obtain ⟨z, z1, z2, z3, z4⟩ := fewest_cases (d := d) (l := l) (T := ofSet T) (C := ofSet C) c2
         (fun T' h => by
           rw [← ofSet_support T'] at h ⊢
@@ -61,44 +101,14 @@ theorem fewest_sum_of {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} {t : ℕ
         (fun h => ne (by rw [c1, h]))
       rw [wt_ofSet] at z2
       rw [common_ofSet] at z3
-      refine mem_union_left _ (mem_union.2 ?_)
+      refine .inl ?_
       rcases z4 with z4 | ⟨z', y1, y2, y3, y4⟩
-      · exact .inl (mem_filter.2 ⟨mem_univ _, z, ⟨z1, by omega⟩, z3, by rw [c1, z4]⟩)
+      · exact .inl ⟨z, ⟨z1, by omega⟩, z3, by rw [c1, z4]⟩
       · rw [wt_ofSet] at y3
         rw [common_ofSet] at y4
-        refine .inr (mem_biUnion.2 ⟨(z, z'), mem_filter.2 ⟨mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, z1, by show wt z ≤ _; omega⟩, mem_filter.2 ⟨mem_univ _, y1, by show wt z' ≤ _; omega⟩⟩, ?_⟩, mem_filter.2 ⟨mem_univ _, z3, y4⟩⟩)
+        refine .inr ⟨(z, z'), mem_filter.2 ⟨mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, z1, by show wt z ≤ _; omega⟩, mem_filter.2 ⟨mem_univ _, y1, by show wt z' ≤ _; omega⟩⟩, ?_⟩, z3, y4⟩
         exact disjoint_left.2 fun q a b => (mem_filter.1 b).2 (y2 q (mem_filter.1 a).2)
-    · exact mem_union_right _ (mem_filter.2 ⟨mem_univ _, by rw [inter_univ]; omega⟩)
-  refine (sum_le_sum_of_subset_of_nonneg cover fun T _ _ => pos T).trans ((sum_union_le pos _ _).trans (add_le_add ((sum_union_le pos _ _).trans (add_le_add first ?_)) ?_))
-  · -- two sets
-    refine (sum_all_le pos _ _).trans ?_
-    calc _ ≤ ∑ x ∈ (S ×ˢ S).filter fun x => Disjoint (support x.1) (support x.2), 2 * half p (wt x.1) * (2 * half p (wt x.2)) := sum_le_sum fun x hx => half_two h0 h1 (mem_filter.1 hx).2
-      _ ≤ ∑ x ∈ S ×ˢ S, 2 * half p (wt x.1) * (2 * half p (wt x.2)) := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun x _ _ =>
-          mul_nonneg (mul_nonneg (by norm_num) (half_pos h0 _)) (mul_nonneg (by norm_num) (half_pos h0 _))
-      _ = _ := by rw [sum_product, sq, mul_sum, sum_mul_sum]
-  · -- more than `t` errors
-    have := hit (ι := Fin N) (z := univ) (k := t + 1) h0 h1
-    rwa [card_univ, Fintype.card_fin] at this
-
-/-- The answer is that of the other half for one of the two halves at most. -/
-theorem other_half {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} (answer : Bits m → Option (Bits K)) {z : Bits N} (small : Unseen d l z) (T : Finset (Fin N))
-    (a : answer (d (ofSet T)) = some (l (ofSet T) + l z)) : ¬ answer (d (ofSet (symmDiff T (support z)))) = some (l (ofSet (symmDiff T (support z))) + l z) := fun b => small.logical (by
-  rw [ofSet_symmDiff, map_add, map_add, small.closed, add_zero, a, add_assoc, twice, add_zero] at b
-  exact add_eq_left.1 (Option.some.inj b))
-
-open Classical in
-theorem fewest_sum {d : Bits N →+ Bits m} {l : Bits N →+ Bits K} {t : ℕ} {p : ℝ} (h0 : 0 ≤ p) (h1 : p ≤ 1) (answer : Bits m → Option (Bits K))
-    (promise : ∀ T : Finset (Fin N), #T ≤ t → ∃ C : Finset (Fin N), answer (d (ofSet T)) = some (l (ofSet C)) ∧ d (ofSet C) = d (ofSet T) ∧
-      ∀ T' : Finset (Fin N), d (ofSet T') = d (ofSet T) → #C ≤ #T') :
-    ∑ T ∈ univ.filter (fun T => answer (d (ofSet T)) ≠ some (l (ofSet T))), chance p univ T ≤
-      ∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), half p (wt z) +
-        (2 * ∑ z ∈ univ.filter (fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t), half p (wt z)) ^ 2 + N.choose (t + 1) * p ^ (t + 1) := by
-  have pos : ∀ T, 0 ≤ chance p (univ : Finset (Fin N)) T := chance_nonneg h0 h1 _
-  refine fewest_sum_of h0 h1 answer promise ?_
-  refine (sum_le_sum_of_subset_of_nonneg (t := (univ.filter fun z => Smallest₁ d l z ∧ wt z ≤ 2 * t).biUnion fun z => univ.filter fun T =>
-    #(support z) ≤ 2 * #(T ∩ support z) ∧ answer (d (ofSet T)) = some (l (ofSet T) + l z)) (fun T hT => ?_) fun T _ _ => pos T).trans ((sum_all_le pos _ _).trans (sum_le_sum fun z hz => ?_))
-  · obtain ⟨-, z, hz, h⟩ := mem_filter.1 hT
-    exact mem_biUnion.2 ⟨z, mem_filter.2 ⟨mem_univ _, hz⟩, mem_filter.2 ⟨mem_univ _, h⟩⟩
-  · exact le_trans (le_of_eq (sum_congr (by congr) fun _ _ => rfl)) (tie (z := support z) (Q := fun T => answer (d (ofSet T)) = some (l (ofSet T) + l z)) h0 h1
-      fun T a => other_half answer (mem_filter.1 hz).2.1.toUnseen T a)
+    · exact .inr (.inr ⟨few, least⟩)
+  · exact .inr (.inl (by omega))
+end
 end LogicalQ.Layers.Far

@@ -1,79 +1,24 @@
-import LogicalQ.HalfSum
+import LogicalQ.SetRules
 /-!
 # Sets with six errors, and groups of three halves
 
-`tie` counts each pair of halves of `z` once: ten pairs for a set `z` with six errors.  If three halves `a`, `b`, `c` have the same checks and different logical operators, then
+`Upper.tie` counts each pair of halves of `z` once: ten pairs for a set `z` with six errors.  If three halves `a`, `b`, `c` have the same checks and different logical operators, then
 `a ∪ b`, `a ∪ c` and `b ∪ c` are three sets, and each has one of its pairs here.  But an answer fits one of the three, so only two of them end in the event, and not three.
-`halves_sum` says what this saves: `p³` for each such group.  The price is `15·p⁴` for each `z` and `18·p⁴` for each group.
+`Upper.halves` says what this saves: `p³` for each such group.  The price is `15·p⁴` for each `z` and `18·p⁴` for each group.
 -/
 namespace LogicalQ.Layers.Far
 open Finset
-variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] {p : ℝ}
+variable {ι : Type} [Fintype ι] [DecidableEq ι] {κ C : Type*} {p : ℝ} {same : Finset ι → Finset ι → Prop} {most : (Finset ι → C → Prop) → ℝ → Prop}
 
-open Classical in
-/-- **The errors in `z` are `h`, or the other half**, and `Q`, which holds for one of the two at most. -/
-theorem both_halves (h0 : 0 ≤ p) (h1 : p ≤ 1) {z h : Finset ι} (sub : h ⊆ z) (half : 2 * #h = #z) {Q : Finset ι → Prop} (one : ∀ T, Q T → ¬ Q (symmDiff T z)) :
-    ∑ T ∈ univ.filter (fun T : Finset ι => T ∩ z = h ∧ Q T), chance p univ T + ∑ T ∈ univ.filter (fun T : Finset ι => T ∩ z = z \ h ∧ Q T), chance p univ T ≤ p ^ #h := by
-  have pos : ∀ T, 0 ≤ chance p (univ : Finset ι) T := chance_nonneg h0 h1 _
-  have other : #(z \ h) = #h := by have := card_sdiff_add_card_eq_card sub; omega
-  have size : ∀ T : Finset ι, T ∩ z = z \ h → #(symmDiff T z) = #T := fun T e => by
-    have a1 : #(symmDiff T z) = #(T \ z) + #(z \ T) := card_union_of_disjoint disjoint_sdiff_sdiff
-    have a2 := card_sdiff_add_card_inter T z
-    have a3 := card_sdiff_add_card_inter z T
-    rw [inter_comm z T] at a3
-    rw [e] at a2 a3
-    omega
-  have moved : ∑ T ∈ univ.filter (fun T : Finset ι => T ∩ z = z \ h ∧ Q T), chance p univ T = ∑ T ∈ (univ.filter fun T : Finset ι => T ∩ z = z \ h ∧ Q T).image (symmDiff · z), chance p univ T := by
-    rw [sum_image fun S _ T _ e => symmDiff_left_injective z e]
-    exact sum_congr rfl fun T hT => by rw [chance, chance, size T (mem_filter.1 hT).2.1]
-  have apart : Disjoint (univ.filter fun T : Finset ι => T ∩ z = h ∧ Q T) ((univ.filter fun T : Finset ι => T ∩ z = z \ h ∧ Q T).image (symmDiff · z)) := disjoint_left.2 fun T a b => by
-    obtain ⟨S, hS, rfl⟩ := mem_image.1 b
-    exact one S (mem_filter.1 hS).2.2 (mem_filter.1 a).2.2
-  rw [moved, ← sum_union apart, ← chance_above p (subset_univ h)]
-  refine sum_le_sum_of_subset_of_nonneg (fun T hT => ?_) fun T _ _ => pos T
-  refine mem_filter.2 ⟨mem_powerset.2 (subset_univ _), ?_⟩
-  rcases mem_union.1 hT with hT | hT
-  · rw [← (mem_filter.1 hT).2.1]; exact inter_subset_left
-  · obtain ⟨S, hS, rfl⟩ := mem_image.1 hT
-    have e := (mem_filter.1 hS).2.1
-    intro i hi
-    have : i ∉ S := fun iS => (mem_sdiff.1 (e ▸ mem_inter.2 ⟨iS, sub hi⟩)).2 hi
-    exact mem_symmDiff.2 (.inr ⟨sub hi, this⟩)
-
-open Classical in
-/-- **A group of three.**  For the errors `F` outside, the event is false for one of the three. -/
-theorem group_of_three (h0 : 0 ≤ p) (h1 : p ≤ 1) {Y : κ → Finset (Finset ι)} (size : ∀ k, ∀ h ∈ Y k, #h = 3) {k : κ} (three : #(Y k) = 3) {E : Finset ι → Finset ι → Prop}
-    (one : ∀ F, F ⊆ (places Y k)ᶜ → ∃ h ∈ Y k, ¬ E h F) :
-    ∑ T ∈ univ.filter (fun T : Finset ι => T ∩ places Y k ∈ Y k ∧ E (T ∩ places Y k) (T \ places Y k)), chance p univ T ≤ 2 * p ^ 3 := by
-  set W := places Y k with hW
-  have pos : ∀ T, 0 ≤ chance p (univ : Finset ι) T := chance_nonneg h0 h1 _
-  have q : 0 ≤ 1 - p := by linarith
-  have cover : univ.filter (fun T : Finset ι => T ∩ W ∈ Y k ∧ E (T ∩ W) (T \ W)) ⊆ Wᶜ.powerset.biUnion fun F => ((Y k).filter fun h => E h F).biUnion fun h => {h ∪ F} := fun T hT => by
-    obtain ⟨-, a, b⟩ := mem_filter.1 hT
-    exact mem_biUnion.2 ⟨T \ W, mem_powerset.2 fun i hi => mem_compl.2 (mem_sdiff.1 hi).2, mem_biUnion.2 ⟨T ∩ W, mem_filter.2 ⟨a, b⟩, mem_singleton.2 (by rw [union_comm]; exact (sdiff_union_inter T W).symm)⟩⟩
-  refine (sum_le_sum_of_subset_of_nonneg cover fun T _ _ => pos T).trans ((sum_all_le pos _ _).trans ?_)
-  calc _ ≤ ∑ F ∈ Wᶜ.powerset, 2 * p ^ 3 * chance p Wᶜ F := sum_le_sum fun F hF => ?_
-    _ = 2 * p ^ 3 := by rw [← mul_sum, chance_all, mul_one]
-  refine (sum_all_le pos _ _).trans ?_
-  rw [sum_congr rfl fun h hh => by rw [sum_singleton, chance_group p size (mem_filter.1 hh).1 (mem_powerset.1 hF)], sum_const, nsmul_eq_mul]
-  obtain ⟨h, hh, no⟩ := one F (mem_powerset.1 hF)
-  have two : #((Y k).filter fun h => E h F) ≤ 2 := by
-    have : (Y k).filter (fun h => E h F) ⊆ (Y k).erase h := fun h' h'' => mem_erase.2 ⟨fun e => no (e ▸ (mem_filter.1 h'').2), (mem_filter.1 h'').1⟩
-    have := card_le_card this
-    rw [card_erase_of_mem hh] at this; omega
-  have c0 : 0 ≤ chance p Wᶜ F := chance_nonneg h0 h1 _ _
-  have small : p ^ 3 * (1 - p) ^ (#W - 3) ≤ p ^ 3 := mul_le_of_le_one_right (by positivity) (pow_le_one₀ q (by linarith))
-  calc _ ≤ (2 : ℝ) * (p ^ 3 * chance p Wᶜ F) := mul_le_mul (by exact_mod_cast two) (mul_le_mul_of_nonneg_right small c0) (mul_nonneg (mul_nonneg (by positivity) (pow_nonneg q _)) c0) (by norm_num)
-    _ = _ := by ring
-
-open Classical in
-/-- **Sets with six errors**, with the groups `K` of three halves. -/
-theorem halves_sum (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : Finset (Finset ι)} (six : ∀ z ∈ S, #z = 6) {Y : κ → Finset (Finset ι)} (size : ∀ k, ∀ h ∈ Y k, #h = 3) {K : Finset κ}
-    (three : ∀ k ∈ K, #(Y k) = 3) (disjoint : ∀ k ∈ K, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → Disjoint h h') (whole : ∀ k ∈ K, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → h ∪ h' ∈ S)
-    (apart : ∀ k ∈ K, ∀ k' ∈ K, ∀ h ∈ Y k, h ∈ Y k' → k = k') {Q : Finset ι → Finset ι → Prop} (one : ∀ z ∈ S, ∀ T, Q z T → ¬ Q z (symmDiff T z))
-    (fits : ∀ k ∈ K, ∀ F, F ⊆ (places Y k)ᶜ → ∃ h ∈ Y k, ∀ h' ∈ Y k, h' ≠ h → ¬ Q (h ∪ h') (h ∪ F)) :
-    ∑ T ∈ univ.filter (fun T : Finset ι => ∃ z ∈ S, #z ≤ 2 * #(T ∩ z) ∧ Q z T), chance p univ T ≤ #S * (10 * p ^ 3 + 15 * p ^ 4) + #K * (18 * p ^ 4 - p ^ 3) := by
-  have pos : ∀ T, 0 ≤ chance p (univ : Finset ι) T := chance_nonneg h0 h1 _
+/-- **Sets with six errors**, with the groups `K` of three halves.  `Q z T c` says that the answer `c` is that of the errors `T` without `z`. -/
+theorem Upper.halves (U : Upper p same most) (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : Finset (Finset ι)} (six : ∀ z ∈ S, #z = 6) {Y : κ → Finset (Finset ι)} (size : ∀ k, ∀ h ∈ Y k, #h = 3)
+    {K : Finset κ} (three : ∀ k ∈ K, #(Y k) = 3) (disjoint : ∀ k ∈ K, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → Disjoint h h')
+    (whole : ∀ k ∈ K, ∀ h ∈ Y k, ∀ h' ∈ Y k, h ≠ h' → h ∪ h' ∈ S) (apart : ∀ k ∈ K, ∀ k' ∈ K, ∀ h ∈ Y k, h ∈ Y k' → k = k') {Q : Finset ι → Finset ι → C → Prop}
+    (closed : ∀ z ∈ S, ∀ T, same T (symmDiff T z) ∧ same (symmDiff T z) T ∧ same T T) (one : ∀ z ∈ S, ∀ T c, Q z T c → ¬ Q z (symmDiff T z) c)
+    (alike : ∀ k ∈ K, ∀ F, F ⊆ (places Y k)ᶜ → ∀ h ∈ Y k, ∀ h' ∈ Y k, same (h ∪ F) (h' ∪ F))
+    (fits : ∀ k ∈ K, ∀ F, F ⊆ (places Y k)ᶜ → ∀ c, ∃ h ∈ Y k, ∀ h' ∈ Y k, h' ≠ h → ¬ Q (h ∪ h') (h ∪ F) c) :
+    most (fun T c => ∃ z ∈ S, #z ≤ 2 * #(T ∩ z) ∧ Q z T c) (#S * (10 * p ^ 3 + 15 * p ^ 4) + #K * (18 * p ^ 4 - p ^ 3)) := by
+  classical
   -- all halves, and those in a group of three
   set O : Finset (Finset ι × Finset ι) := S.biUnion fun z => (z.powersetCard 3).image fun h => (z, h) with hO
   set I : Finset (Σ _ : κ, Finset ι × Finset ι) := K.sigma fun k => (Y k).offDiag with hI
@@ -130,56 +75,75 @@ theorem halves_sum (h0 : 0 ≤ p) (h1 : p ≤ 1) {S : Finset (Finset ι)} (six :
     subst this
     exact ⟨k, hk, hb, z \ h, ha, ne.symm, union_sdiff_of_subset sub⟩
   have back : ∀ x ∈ O \ G, x.1 \ (x.1 \ x.2) = x.2 := fun ⟨z, h⟩ hx => Finset.sdiff_sdiff_eq_self ((memO _ _).1 (mem_sdiff.1 hx).1).2.1
-  set f : Finset ι × Finset ι → ℝ := fun x => ∑ T ∈ univ.filter (fun T : Finset ι => T ∩ x.1 = x.2 ∧ Q x.1 T), chance p univ T with hf
-  have pairs : ∑ x ∈ O \ G, f x ≤ (10 * #S - 3 * #K) * p ^ 3 := by
-    have same : ∑ x ∈ O \ G, f x = ∑ x ∈ O \ G, f (x.1, x.1 \ x.2) :=
-      sum_nbij' (fun x => (x.1, x.1 \ x.2)) (fun x => (x.1, x.1 \ x.2)) turn turn (fun x hx => Prod.ext rfl (back x hx)) (fun x hx => Prod.ext rfl (back x hx)) fun x hx => by rw [back x hx]
-    have each : ∑ x ∈ O \ G, (f x + f (x.1, x.1 \ x.2)) ≤ ∑ x ∈ O \ G, p ^ 3 := sum_le_sum fun ⟨z, h⟩ hx => by
-      obtain ⟨hz, sub, c⟩ := (memO _ _).1 (mem_sdiff.1 hx).1
-      have := both_halves h0 h1 sub (by rw [c, six z hz]) (Q := Q z) (one z hz)
-      rwa [c] at this
-    rw [sum_add_distrib, ← same, sum_const, nsmul_eq_mul, card_sdiff_of_subset inside, Nat.cast_sub (card_le_card inside), cO, cG] at each
-    push_cast at each
+  -- one of the two halves of each pair: the one with the place `a z`
+  have some_place : ∀ z ∈ S, ∃ a : Finset ι, ∀ h ⊆ z, (a ⊆ z \ h ↔ ¬ a ⊆ h) := fun z hz => by
+    obtain ⟨i, hi⟩ := card_pos.1 (by rw [six z hz]; norm_num : 0 < #z)
+    exact ⟨{i}, fun h _ => by simp [hi]⟩
+  choose! a ha using some_place
+  set R := (O \ G).filter fun x => a x.1 ⊆ x.2 with hR
+  have cR : (#R : ℝ) = 10 * #S - 3 * #K := by
+    have half : #R = #((O \ G).filter fun x => ¬ a x.1 ⊆ x.2) := card_nbij' (fun x => (x.1, x.1 \ x.2)) (fun x => (x.1, x.1 \ x.2))
+      (fun x hx => by
+        obtain ⟨hx, y⟩ := mem_filter.1 hx
+        obtain ⟨hz, sub, -⟩ := (memO _ _).1 (mem_sdiff.1 hx).1
+        exact mem_filter.2 ⟨turn x hx, fun y' => (ha _ hz _ sub).1 y' y⟩)
+      (fun x hx => by
+        obtain ⟨hx, y⟩ := mem_filter.1 hx
+        obtain ⟨hz, sub, -⟩ := (memO _ _).1 (mem_sdiff.1 hx).1
+        exact mem_filter.2 ⟨turn x hx, (ha _ hz _ sub).2 y⟩)
+      (fun x hx => Prod.ext rfl (back x (mem_filter.1 hx).1)) fun x hx => Prod.ext rfl (back x (mem_filter.1 hx).1)
+    have both := card_filter_add_card_filter_not (s := O \ G) fun x => a x.1 ⊆ x.2
+    rw [← hR, ← half, card_sdiff_of_subset inside, cO, cG] at both
+    have le := card_le_card inside
+    rw [cO, cG] at le
+    have : #R + 3 * #K = 10 * #S := by omega
+    have := congrArg (Nat.cast (R := ℝ)) this
+    push_cast at this
     linarith
   -- the cases
-  have cover : univ.filter (fun T : Finset ι => ∃ z ∈ S, #z ≤ 2 * #(T ∩ z) ∧ Q z T) ⊆
-      ((S.biUnion fun z => univ.filter fun T : Finset ι => 4 ≤ #(T ∩ z)) ∪ (O \ G).biUnion fun x => univ.filter fun T : Finset ι => T ∩ x.1 = x.2 ∧ Q x.1 T) ∪
-        ((K.biUnion fun k => univ.filter fun T : Finset ι => T ∩ places Y k ∈ Y k ∧ ∃ h' ∈ Y k, h' ≠ T ∩ places Y k ∧ Q (T ∩ places Y k ∪ h') (T ∩ places Y k ∪ T \ places Y k)) ∪
-          K.biUnion fun k => (Y k).biUnion fun h => (places Y k \ h).biUnion fun w => univ.powerset.filter (insert w h ⊆ ·)) := fun T hT => by
-    obtain ⟨-, z, hz, c, hQ⟩ := mem_filter.1 hT
+  have c1 : most (fun T c => ∃ z ∈ S, 4 ≤ #(T ∩ z)) (∑ z ∈ S, 15 * p ^ 4) := U.any S fun z hz =>
+    U.larger (fun _ _ => id) (U.sum (fun T => 4 ≤ #(T ∩ z)) (univ.filter fun T => 4 ≤ #(T ∩ z)) fun T => by simp) (by
+      have := hit (z := z) (k := 4) h0 h1
+      rw [six z hz] at this
+      exact this.trans (le_of_eq (by norm_num [Nat.choose])))
+  have c2 : most (fun T c => ∃ x ∈ R, (T ∩ x.1 = x.2 ∨ T ∩ x.1 = x.1 \ x.2) ∧ Q x.1 T c) (∑ x ∈ R, p ^ 3) := U.any R fun x hx => by
+    obtain ⟨hz, sub, c⟩ := (memO _ _).1 (mem_sdiff.1 (mem_filter.1 hx).1).1
+    have := U.both_halves h0 h1 sub (by rw [c, six _ hz]) (closed _ hz) (one _ hz)
+    rwa [c] at this
+  have c3 : most (fun T c => ∃ k ∈ K, T ∩ places Y k ∈ Y k ∧ ∃ h' ∈ Y k, h' ≠ T ∩ places Y k ∧ Q (T ∩ places Y k ∪ h') (T ∩ places Y k ∪ T \ places Y k) c) (∑ k ∈ K, 2 * p ^ 3) := U.any K fun k hk =>
+    U.group_of_three h0 h1 size (three k hk) (alike k hk) (E := fun h F c => ∃ h' ∈ Y k, h' ≠ h ∧ Q (h ∪ h') (h ∪ F) c) fun F hF c => by
+      obtain ⟨h, hh, no⟩ := fits k hk F hF c
+      exact ⟨h, hh, fun ⟨h', a, b, c⟩ => no h' a b c⟩
+  have c4 : most (fun T c => ∃ k ∈ K, ∃ h ∈ Y k, ∃ w ∈ places Y k \ h, insert w h ⊆ T) (∑ k ∈ K, 18 * p ^ 4) := U.any K fun k hk => by
+    have nine : #(places Y k) ≤ 9 := (card_biUnion_le).trans (by show ∑ a ∈ Y k, #a ≤ 9; rw [sum_congr rfl fun a ha => size k a ha, sum_const, three k hk]; norm_num)
+    refine U.larger (fun _ _ => id) (U.any (Y k) (B := fun h T _ => ∃ w ∈ places Y k \ h, insert w h ⊆ T) (f := fun _ => 6 * p ^ 4) fun h hh => ?_)
+      (le_of_eq (by rw [sum_const, three k hk, nsmul_eq_mul]; push_cast; ring))
+    refine U.larger (fun _ _ => id) (U.any (places Y k \ h) (B := fun w T _ => insert w h ⊆ T) (f := fun _ => p ^ 4) fun w hw => ?_) ?_
+    · refine U.larger (fun _ _ => id) (U.sum (fun T => insert w h ⊆ T) ((univ : Finset ι).powerset.filter (insert w h ⊆ ·)) fun T => by simp) (le_of_eq ?_)
+      rw [chance_above p (subset_univ _), card_insert_of_notMem (mem_sdiff.1 hw).2, size k h hh]
+    · rw [sum_const, nsmul_eq_mul]
+      have := card_sdiff_add_card_eq_card (mem_places (Y := Y) hh)
+      rw [size k h hh] at this
+      exact mul_le_mul_of_nonneg_right (by exact_mod_cast (by omega : #(places Y k \ h) ≤ 6)) (by positivity)
+  refine U.larger (fun T c hT => ?_) (U.either (U.either c1 c2) (U.either c3 c4)) (le_of_eq ?_)
+  · obtain ⟨z, hz, c, hQ⟩ := hT
     rw [six z hz] at c
     by_cases four : 4 ≤ #(T ∩ z)
-    · exact mem_union_left _ (mem_union_left _ (mem_biUnion.2 ⟨z, hz, mem_filter.2 ⟨mem_univ _, four⟩⟩))
+    · exact .inl (.inl ⟨z, hz, four⟩)
     have hO' : (z, T ∩ z) ∈ O := (memO _ _).2 ⟨hz, inter_subset_right, by omega⟩
     by_cases g : (z, T ∩ z) ∈ G
-    · refine mem_union_right _ ?_
+    · refine .inr ?_
       obtain ⟨k, hk, ha, h', hb, ne, e⟩ := (memG _ _).1 g
       have sub : T ∩ z ⊆ T ∩ places Y k := fun i hi => mem_inter.2 ⟨(mem_inter.1 hi).1, mem_places ha hi⟩
       by_cases same : T ∩ places Y k = T ∩ z
-      · refine mem_union_left _ (mem_biUnion.2 ⟨k, hk, mem_filter.2 ⟨mem_univ _, by rw [same]; exact ha, h', hb, by rw [same]; exact ne.symm, ?_⟩⟩)
+      · refine .inl ⟨k, hk, by rw [same]; exact ha, h', hb, by rw [same]; exact ne.symm, ?_⟩
         rw [union_comm (T ∩ places Y k) (T \ places Y k), sdiff_union_inter, same, e]; exact hQ
       · obtain ⟨w, hw, no⟩ := exists_of_ssubset (ssubset_of_subset_of_ne sub (Ne.symm same))
-        refine mem_union_right _ (mem_biUnion.2 ⟨k, hk, mem_biUnion.2 ⟨_, ha, mem_biUnion.2 ⟨w, mem_sdiff.2 ⟨(mem_inter.1 hw).2, no⟩, mem_filter.2 ⟨by simp, ?_⟩⟩⟩⟩)
-        exact insert_subset (mem_inter.1 hw).1 inter_subset_left
-    · exact mem_union_left _ (mem_union_right _ (mem_biUnion.2 ⟨_, mem_sdiff.2 ⟨hO', g⟩, mem_filter.2 ⟨mem_univ _, rfl, hQ⟩⟩))
-  refine (sum_le_sum_of_subset_of_nonneg cover fun T _ _ => pos T).trans ((sum_union_le pos _ _).trans (add_le_add ((sum_union_le pos _ _).trans (add_le_add ((sum_all_le pos _ _).trans
-    (sum_le_sum (g := fun _ => 15 * p ^ 4) fun z hz => ?_)) ((sum_all_le pos _ _).trans pairs))) ((sum_union_le pos _ _).trans (add_le_add ((sum_all_le pos _ _).trans
-      (sum_le_sum (g := fun _ => 2 * p ^ 3) fun k hk => ?_)) ((sum_all_le pos _ _).trans (sum_le_sum (g := fun _ => 18 * p ^ 4) fun k hk => ?_))))) |>.trans (le_of_eq ?_))
-  · have := hit (z := z) (k := 4) h0 h1
-    rw [six z hz] at this
-    exact this.trans (le_of_eq (by norm_num [Nat.choose]))
-  · refine le_trans (le_of_eq (sum_congr (by congr) fun _ _ => rfl)) (group_of_three h0 h1 size (three k hk) (E := fun h F => ∃ h' ∈ Y k, h' ≠ h ∧ Q (h ∪ h') (h ∪ F)) fun F hF => ?_)
-    obtain ⟨h, hh, no⟩ := fits k hk F hF
-    exact ⟨h, hh, fun ⟨h', a, b, c⟩ => no h' a b c⟩
-  · have nine : #(places Y k) ≤ 9 := (card_biUnion_le).trans (by show ∑ a ∈ Y k, #a ≤ 9; rw [sum_congr rfl fun a ha => size k a ha, sum_const, three k hk]; norm_num)
-    have four : ∀ h ∈ Y k, ∀ w ∈ places Y k \ h, ∑ T ∈ (univ : Finset ι).powerset.filter (insert w h ⊆ ·), chance p univ T = p ^ 4 := fun h hh w hw => by
-      rw [chance_above p (subset_univ _), card_insert_of_notMem (mem_sdiff.1 hw).2, size k h hh]
-    calc _ ≤ ∑ h ∈ Y k, ∑ w ∈ places Y k \ h, p ^ 4 := (sum_all_le pos _ _).trans (sum_le_sum fun h hh => (sum_all_le pos _ _).trans (sum_le_sum fun w hw => (four h hh w hw).le))
-      _ ≤ ∑ h ∈ Y k, 6 * p ^ 4 := sum_le_sum fun h hh => by
-          rw [sum_const, nsmul_eq_mul]
-          have := card_sdiff_add_card_eq_card (mem_places (Y := Y) hh)
-          rw [size k h hh] at this
-          exact mul_le_mul_of_nonneg_right (by exact_mod_cast (by omega : #(places Y k \ h) ≤ 6)) (by positivity)
-      _ = _ := by rw [sum_const, three k hk, nsmul_eq_mul]; push_cast; ring
-  · simp only [sum_const, nsmul_eq_mul]; ring
+        exact .inr ⟨k, hk, _, ha, w, mem_sdiff.2 ⟨(mem_inter.1 hw).2, no⟩, insert_subset (mem_inter.1 hw).1 inter_subset_left⟩
+    · have x := mem_sdiff.2 ⟨hO', g⟩
+      refine .inl (.inr ?_)
+      by_cases y : a z ⊆ T ∩ z
+      · exact ⟨(z, T ∩ z), mem_filter.2 ⟨x, y⟩, .inl rfl, hQ⟩
+      · exact ⟨(z, z \ (T ∩ z)), mem_filter.2 ⟨turn _ x, (ha z hz _ inter_subset_right).2 y⟩, .inr (back _ x).symm, hQ⟩
+  · simp only [sum_const, nsmul_eq_mul, cR]; ring
 end LogicalQ.Layers.Far
