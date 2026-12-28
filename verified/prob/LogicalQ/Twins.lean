@@ -443,48 +443,82 @@ theorem alike_pos {L m α β : ℕ} {t : ℝ} (hL : 0 < L) (hβ : 0 < β) (small
     _ = m * α / (β * L) := by field_simp
     _ ≤ 1 := (div_le_one (by positivity)).2 (by exact_mod_cast small)
 
-/-- **Both ends.**  For every decoder with the promise `corrects(t)`: its logical error rate `r` is at most the probability of errors at more than `k` of the `n`
-places, and at least the probability of the less likely one of each pair of twins.  Nothing else about the decoder is used. -/
-theorem Model.SeesWith.between {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
-    {set : List (ℕ × List Op)} {T : List Fault} (sees : M.SeesWith data resting n given circuit set T) {D K : ℕ} {names : Terms}
-    {L m α β : ℕ} {U : List (List ℕ)} (is : alike given circuit set T D K names L m α β U = true)
-    {G : List Twins} (found : G.all (·.found D (everyCase U)) = true) (apart : (G.map (·.syndrome)).Nodup) {errors : List (ℕ × ℕ)}
-    (known : ∀ l ∈ U, ∀ v ∈ l, v = 0 ∨ (v % 2 ^ D, v / 2 ^ D) ∈ errors)
-    {decoder : ℕ → Option ℕ} {k : ℕ} (corrects : Corrects decoder errors k)
-    {V : Values} (hV : data.Fits V) {t : ℝ} (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β)
-    (less : ∀ g ∈ G, g.number * chance (t / L) (1 - m * (t / L)) U.length g.more ≤ chance (t / L) (1 - m * (t / L)) U.length g.few) :
-    ∃ r, M.ErrorRate resting n given circuit set D K decoder V r ∧
-      (G.map fun g => g.number * chance (t / L) (1 - m * (t / L)) U.length g.more).sum ≤ r ∧
-      r ≤ ∑ i ∈ Finset.Icc (k + 1) U.length, U.length.choose i * (m * (t / L)) ^ i * (1 - m * (t / L)) ^ (U.length - i) := by
-  have parts := is
-  simp only [alike, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true] at parts
-  obtain ⟨⟨⟨-, hL, hβ, i4⟩, -⟩, i6⟩ := parts
-  obtain ⟨hu, hq⟩ := alike_pos hL hβ i4 h0 h1
-  exact ⟨_, sees.rate_cases decoder is hV hn h0 h1, le_rate decoder found apart hu hq less, corrects.rate_le known (fun l hl => (i6 l hl).1) hu hq⟩
+/-- There is one logical error rate. -/
+theorem Model.ErrorRate.unique {M : Model} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {set : List (ℕ × List Op)} {D K : ℕ}
+    {decoder : ℕ → Option ℕ} {V : Values} {r r' : ℝ} (h : M.ErrorRate resting n given circuit set D K decoder V r)
+    (h' : M.ErrorRate resting n given circuit set D K decoder V r') : r = r' := by
+  obtain ⟨c, hc, -, -, o, ho, hr⟩ := h
+  obtain ⟨c', hc', -, -, o', ho', hr'⟩ := h'
+  obtain rfl : c = c' := Option.some.inj (hc.symm.trans hc')
+  have same : ∀ i : Fin (D + K), o i = o' i := by
+    have := (ho fun i => o i).symm.trans (ho' fun i => o i)
+    by_contra no
+    simp [no] at this
+  rw [← hr [], ← hr' []]
+  simp only [same]
 
-/-- **Exactly.**  Errors at all `2·k + 1` places flip a logical operator and no detector, each with the rate `t/L ≤ 1/2`.  Then the logical error rate of every
-decoder with the promise `corrects(k)` is the probability of errors at more than `k` places: the upper end by H-promise, the lower one by H-twins. -/
-theorem Model.SeesWith.exactly {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy}
-    {set : List (ℕ × List Op)} {T : List Fault} (sees : M.SeesWith data resting n given circuit set T) {D K : ℕ} {names : Terms}
-    {L α β : ℕ} {V : List ℕ} (is : alike given circuit set T D K names L 1 α β (single V) = true)
-    {o : ℕ} (logical : all V = 2 ^ D * o) (other : o ≠ 0) {errors : List (ℕ × ℕ)} (known : ∀ v ∈ V, v = 0 ∨ (v % 2 ^ D, v / 2 ^ D) ∈ errors)
-    {decoder : ℕ → Option ℕ} {k : ℕ} (corrects : Corrects decoder errors k) (odd : V.length = 2 * k + 1)
-    {v : Values} (hV : data.Fits v) {t : ℝ} (hn : names.Right (M.values v) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) (half : t / L ≤ 1 / 2) :
-    M.ErrorRate resting n given circuit set D K decoder v
-      (∑ i ∈ Finset.Icc (k + 1) V.length, V.length.choose i * (t / L) ^ i * (1 - t / L) ^ (V.length - i)) := by
-  have parts := is
-  simp only [alike, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true] at parts
-  obtain ⟨⟨⟨-, hL, hβ, i4⟩, -⟩, i6⟩ := parts
+section Ends
+variable {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {given : List (List Op)} {circuit : List Noisy} {set : List (ℕ × List Op)} {T : List Fault}
+  (sees : M.SeesWith data resting n given circuit set T) {D K : ℕ} {names : Terms} {L m α β : ℕ} {U : List (List ℕ)} {decoder : ℕ → Option ℕ} {V : Values}
+  (hV : data.Fits V) {t : ℝ} (hn : names.Right (M.values V) t) (h0 : 0 ≤ t) (h1 : t ≤ α / β) {r : ℝ}
+include sees hV hn h0 h1
+
+/-- **H-promise.**  The logical error rate of a decoder with the promise `corrects(k)` is at most the probability of errors at more than `k` of the `n`
+places. -/
+theorem Model.SeesWith.promise (is : alike given circuit set T D K names L m α β U = true) {errors : List (ℕ × ℕ)}
+    (known : ∀ l ∈ U, ∀ v ∈ l, v = 0 ∨ (v % 2 ^ D, v / 2 ^ D) ∈ errors) {k : ℕ} (corrects : Corrects decoder errors k)
+    (rate : M.ErrorRate resting n given circuit set D K decoder V r) :
+    r ≤ ∑ i ∈ Finset.Icc (k + 1) U.length, U.length.choose i * (m * (t / L)) ^ i * (1 - m * (t / L)) ^ (U.length - i) := by
+  rw [rate.unique (sees.rate_cases decoder is hV hn h0 h1)]
+  simp only [alike, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true] at is
+  obtain ⟨⟨⟨-, hL, hβ, i4⟩, -⟩, i6⟩ := is
   obtain ⟨hu, hq⟩ := alike_pos hL hβ i4 h0 h1
-  have rate := sees.rate_cases decoder is hV hn h0 h1
-  have len : (single V).length = V.length := by simp [single]
-  rw [Nat.cast_one, one_mul] at rate hq
-  convert rate using 1
-  apply le_antisymm
-  · have := half_le_rate decoder logical other hu (by linarith : t / L ≤ 1 - t / L)
-    rw [len, show V.length / 2 + 1 = k + 1 by omega] at *
-    exact this
-  · have := corrects.rate_le (D := D) (U := single V) (by simpa [single] using known) (m := 1) (fun l hl => (i6 l hl).1) hu hq
-    simpa only [len, Nat.cast_one, one_mul] using this
+  exact corrects.rate_le known (fun l hl => (i6 l hl).1) hu hq
+
+/-- **H-twins.**  The logical error rate of every decoder is at least the probability of the less likely ones among errors with the same syndrome. -/
+theorem Model.SeesWith.twins (is : alike given circuit set T D K names L m α β U = true) {G : List Twins}
+    (found : G.all (·.found D (everyCase U)) = true) (apart : (G.map (·.syndrome)).Nodup)
+    (less : ∀ g ∈ G, g.number * chance (t / L) (1 - m * (t / L)) U.length g.more ≤ chance (t / L) (1 - m * (t / L)) U.length g.few)
+    (rate : M.ErrorRate resting n given circuit set D K decoder V r) :
+    (G.map fun g => g.number * chance (t / L) (1 - m * (t / L)) U.length g.more).sum ≤ r := by
+  rw [rate.unique (sees.rate_cases decoder is hV hn h0 h1)]
+  simp only [alike, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true] at is
+  obtain ⟨⟨⟨-, hL, hβ, i4⟩, -⟩, i6⟩ := is
+  obtain ⟨hu, hq⟩ := alike_pos hL hβ i4 h0 h1
+  exact le_rate decoder found apart hu hq less
+
+/-- **H-twins, for a logical operator.**  Errors at all places flip it and no detector.  Then the logical error rate of every decoder is at least the
+probability of errors at more than half of the places. -/
+theorem Model.SeesWith.half {W : List ℕ} (is : alike given circuit set T D K names L 1 α β (single W) = true) {o : ℕ} (logical : all W = 2 ^ D * o)
+    (other : o ≠ 0) (less : t / L ≤ 1 / 2) (rate : M.ErrorRate resting n given circuit set D K decoder V r) :
+    ∑ i ∈ Finset.Icc (W.length / 2 + 1) W.length, W.length.choose i * (t / L) ^ i * (1 - t / L) ^ (W.length - i) ≤ r := by
+  rw [rate.unique (sees.rate_cases decoder is hV hn h0 h1)]
+  simp only [alike, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, List.all_eq_true] at is
+  obtain ⟨⟨⟨-, hL, hβ, i4⟩, -⟩, -⟩ := is
+  have := half_le_rate decoder logical other (alike_pos hL hβ i4 h0 h1).1 (by linarith : t / L ≤ 1 - t / L)
+  simpa only [single, List.length_map, Nat.cast_one, one_mul] using this
+end Ends
+
+/-- Errors at `j` or more of `n` places are at most as likely as errors at `j` of them, for each choice of `j` places. -/
+theorem more_le {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (h : a + b = 1) (n j : ℕ) :
+    ∑ i ∈ Finset.Icc j n, n.choose i * a ^ i * b ^ (n - i) ≤ n.choose j * a ^ j := by
+  by_cases hj : j ≤ n
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hj
+    have : ∑ i ∈ Finset.Icc j (j + k), ((j + k).choose i : ℝ) * a ^ i * b ^ (j + k - i) ≤
+        ∑ i ∈ Finset.range (k + 1), ((j + k).choose j : ℝ) * a ^ j * (a ^ i * b ^ (k - i) * k.choose i) := by
+      rw [← Finset.Ico_succ_right_eq_Icc, Order.succ_eq_add_one, Finset.sum_Ico_eq_sum_range, show j + k + 1 - j = k + 1 by omega]
+      refine Finset.sum_le_sum fun i hi => ?_
+      have hi : i ≤ k := Nat.lt_succ_iff.1 (Finset.mem_range.1 hi)
+      have c := Nat.choose_mul (n := j + k) (k := j + i) (s := j) (Nat.le_add_right j i)
+      rw [Nat.add_sub_cancel_left, Nat.add_sub_cancel_left] at c
+      have c' : (j + k).choose (j + i) ≤ (j + k).choose j * k.choose i := by
+        rw [← c]; exact Nat.le_mul_of_pos_right _ (Nat.choose_pos (Nat.le_add_right j i))
+      rw [show j + k - (j + i) = k - i by omega, pow_add]
+      have c'' : ((j + k).choose (j + i) : ℝ) ≤ (j + k).choose j * k.choose i := by exact_mod_cast c'
+      calc _ = ((j + k).choose (j + i) : ℝ) * (a ^ j * a ^ i * b ^ (k - i)) := by ring
+        _ ≤ (j + k).choose j * k.choose i * (a ^ j * a ^ i * b ^ (k - i)) := mul_le_mul_of_nonneg_right c'' (by positivity)
+        _ = _ := by ring
+    rwa [← Finset.mul_sum, ← add_pow, h, one_pow, mul_one] at this
+  · rw [Finset.Icc_eq_empty hj, Finset.sum_empty]; positivity
 
 end LogicalQ.Noise
