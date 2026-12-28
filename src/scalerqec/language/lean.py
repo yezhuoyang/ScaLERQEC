@@ -58,6 +58,8 @@ _TOO_MUCH = re.compile(
     "|`decide` failed for"  # if a statement is wrong, it says "`decide` proved that the proposition ... is false"
 )
 _SEVERAL = Path(__file__).with_name("Several.lean")
+_DECODERS = "src/scalerqec/written/lean"
+"""The logic of the decoders in the repository. In a package, a project has all files that it needs."""
 _AT_ONCE = 100
 """So many texts go through one run of Lean."""
 PATIENCE = 3.0
@@ -333,7 +335,12 @@ class Installation:
         """The text of a file of this repository."""
         if module not in self._sources:
             name = module.replace(".", "/") + ".lean"
-            files = [f / name for f in (self.project, self.project.parent / "core")]
+            places = (
+                self.project,
+                self.project.parent / "core",
+                self.project.parents[1] / _DECODERS,
+            )
+            files = [f / name for f in places]
             found = next((f for f in files if f.exists()), None)
             self._sources[module] = found.read_text(encoding="utf-8") if found else None
         return self._sources[module]

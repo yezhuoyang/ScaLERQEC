@@ -20,6 +20,7 @@ FILES = (
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
     *("NoiseEquations", "NoiseResults", "NoiseFast", "ErrorRate", "SameCircuit", "Twins"),
+    *("Risk", "Decoded", "Places", "FinalState", "Experiment", "Steps"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
 
@@ -41,11 +42,15 @@ def gather(verified: Path) -> dict[str, bytes]:
         verified: The folder ``verified`` of the repository.
     """
     prob = verified / "prob"
+    decoders = verified.parent / "src/scalerqec/written/lean"  # the logic of the decoders
     own = [f"LogicalQ.{f.replace('/', '.')}" for f in FILES]
     texts, new = dict[str, bytes](), [*own, "LogicalQ.Given"]
     while new:
         name = new.pop().replace(".", "/") + ".lean"
-        file = next((f for f in (prob / name, verified / "core" / name) if f.exists()), None)
+        file = next(
+            (f for f in (prob / name, verified / "core" / name, decoders / name) if f.exists()),
+            None,
+        )
         if file and name not in texts:  # the others are from mathlib or from Lean
             texts[name] = file.read_bytes().replace(b"\r\n", b"\n")
             new += _IMPORT.findall(texts[name].decode())

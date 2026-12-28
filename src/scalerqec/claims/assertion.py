@@ -2,16 +2,18 @@
 
     theorem Rep3Memory (p : ℝ) (x : 𝔹)
       ⊨ 0 ≤ p ≤ 1/2, { q : Rep3, Z̄(q) = (−1)^x } ↦ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 3·p² − 2·p³ }
-      ≔ Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
+      ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Majority(d)
 
-The names are those of the program: ``q`` goes in, and ``q`` and ``d`` come out. ``∥`` and ``|`` are the same sign. An event says which
-operator of which block is compared with what, and which bit of the answer belongs to it. Nothing about it is implicit.
+``q`` goes in, and ``q`` and ``d`` come out. ``∥`` and ``|`` are the same sign. An event says which operator of which block is compared with
+what, and which bit of the answer belongs to it. Nothing about it is implicit.
+
+`Reader` makes the tree of a text. Whatever else makes such a tree gives it to `finished`, which has the checks.
 """
 
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -47,7 +49,7 @@ class Assertion(Node):
         known: What is known at the beginning, such as ``Z̄(q) = (−1)^x``.
         event: The event in ``ℙ[ … ]``, about the final state.
         low, value, high: ``low ≤ ℙ[ … ] ≤ high``, or ``ℙ[ … ] = value``.
-        program, noise, answer, decoder: What stands after ``≔``: ``Wait(q)``, ``Flip(p)``, ``c`` and ``Majority(d)``.
+        results, program, noise, answer, decoder: What stands after ``≔``: ``q, d``, ``Wait(q)``, ``Flip(p)``, ``c`` and ``Majority(d)``.
     """
 
     name: str
@@ -55,11 +57,12 @@ class Assertion(Node):
     range: tuple[Expression, ...]
     lets: tuple[tuple[str, Expression], ...]
     inputs: tuple[Typed, ...]
-    known: tuple[Binary, ...]
+    known: tuple[Expression, ...]
     event: Expression
     low: Expression | None
     value: Expression | None
     high: Expression | None
+    results: tuple[str, ...]
     program: Apply
     noise: Expression
     answer: str
@@ -83,7 +86,12 @@ class Assertion(Node):
     @property
     def body(self) -> str:
         """The program, the noise and the decoder."""
-        return f"{self.program} ∥ {self.noise} ∥ {self.answer} ← {self.decoder}"
+        return f"{self.call} ∥ {self.noise} ∥ {self.answer} ← {self.decoder}"
+
+    @property
+    def call(self) -> str:
+        """The program: ``q, d ← Wait(q)``."""
+        return f"{', '.join(self.results)} ← {self.program}"
 
     def says(self, event: Expression | str) -> str:
         """The assertion for this event."""
@@ -145,7 +153,7 @@ class Reader(Expressions):
                 self.need("≔", "and the event")
                 lets.append((short, self.event()))
             else:
-                given.append(self.condition())
+                given.append(self.expression(4))
             self.need(",", "and what is at the beginning, such as { q : Five, Z̄(q) = (−1)^x }")
         inputs, known = self.beginning()
         self.need(
@@ -155,7 +163,8 @@ class Reader(Expressions):
         self.need("{", "and what is said about the final state")
         event, low, value, high = self.probability()
         self.need("}", "after what is said about the final state")
-        self.need("≔", "and the program, such as Wait(q)")
+        self.need("≔", "and the program, such as q, d ← Wait(q)")
+        results = self.names()
         program = self.call("the program with what goes in, such as Wait(q)")
         self.need("|", "and the noise, such as Flip(p)")
         noise = self.expression(5)
@@ -168,8 +177,8 @@ class Reader(Expressions):
         if self.now.text == "|":
             raise self.later("more than one decoder, or a condition")
         self.end("the theorem")
-        parts = (program, noise, answer, decoder)
-        found = Assertion(
+        parts = (results, program, noise, answer, decoder)
+        return Assertion(
             name,
             parameters,
             tuple(given),
@@ -183,26 +192,28 @@ class Reader(Expressions):
             *parts,
             place=place,
         )
-        check(found)
-        return found
 
-    def condition(self) -> Expression:
-        """``0 ≤ p ≤ 1/2``."""
-        found = self.expression(4)
-        if isinstance(found, Binary) and found.sign == "≥":
-            found = Binary("≤", tuple(reversed(found.parts)), place=found.place)
-        if not (isinstance(found, Binary) and found.sign == "≤"):
-            raise LanguageError(
-                f"{found} says not for which numbers the theorem is, as 0 ≤ p ≤ 1/2 does",
-                found.place,
-            )
-        return found
+    def names(self) -> tuple[str, ...]:
+        """``q, d ←``"""
+        found: list[str] = []
+        while True:
+            name = self.kind("word", "a name for each result of the program, as in q, d ← Wait(q)")
+            if self.now.text == "(":
+                raise LanguageError(
+                    f"write a name for each result of the program, as in q, d ← {name}(…)",
+                    self.now.place,
+                )
+            found.append(name)
+            if not self.take(","):
+                break
+        self.need("←", "and the program, such as q, d ← Wait(q)")
+        return tuple(found)
 
-    def beginning(self) -> tuple[tuple[Typed, ...], tuple[Binary, ...]]:
+    def beginning(self) -> tuple[tuple[Typed, ...], tuple[Expression, ...]]:
         """``{ q : Five, r : 𝒬, X̄(q) = X(r), Z̄(q) = Z(r) }``"""
         self.need("{", "and what is at the beginning, such as { q : Five, Z̄(q) = (−1)^x }")
         inputs: list[Typed] = []
-        known: list[Binary] = []
+        known: list[Expression] = []
 
         def one() -> None:
             at = self.at
@@ -213,12 +224,7 @@ class Reader(Expressions):
             if typed:
                 inputs.append(self.typed())
                 return
-            found = self.expression(4)
-            if not (isinstance(found, Binary) and found.sign == "=" and len(found.parts) == 2):
-                raise LanguageError(
-                    f"{found} says not what is at the beginning, as Z̄(q) = (−1)^x does", found.place
-                )
-            known.append(found)
+            known.append(self.expression(4))
 
         self.many(one)
         self.need("}", "after what is at the beginning")
@@ -264,8 +270,6 @@ class Reader(Expressions):
 
     def event(self) -> Expression:
         """``Z̄(q) ≠ (−1)^(x ⊕ c)``, and such comparisons with ∧, ∨ and ¬."""
-        if self.now.text in ("∃", "∀", "exists", "forall"):
-            raise self.later(f"{self.now.text} …")
         return self.expression()
 
     def call(self, what: str) -> Apply:
@@ -311,16 +315,29 @@ def used(of: Any) -> Iterator[Name]:
             yield from used(part)
 
 
-def check(of: Assertion) -> None:
-    """Looks for mistakes that the grammar does not see.
+def finished(of: Assertion) -> Assertion:
+    """The tree with ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it.
 
     Raises:
-        LanguageError: If there is one.
+        LanguageError: If there is a mistake that the grammar does not see.
     """
-    names = [n for typed in (*of.parameters, *of.inputs) for n in typed.names]
-    names += [name for name, _ in of.lets]
-    if twice := next((n for i, n in enumerate(names) if n in names[:i]), None):
-        raise LanguageError(f"two things have the name {twice}", of.place)
+    for part in of.range:
+        if not (isinstance(part, Binary) and part.sign in ("≤", "≥")):
+            raise LanguageError(
+                f"{part} says not for which numbers the theorem is, as 0 ≤ p ≤ 1/2 does", part.place
+            )
+    for part in of.known:
+        if not (isinstance(part, Binary) and part.sign == "=" and len(part.parts) == 2):
+            raise LanguageError(
+                f"{part} says not what is at the beginning, as Z̄(q) = (−1)^x does", part.place
+            )
+    start = [n for typed in (*of.parameters, *of.inputs) for n in typed.names]
+    start += [name for name, _ in of.lets]
+    into = {str(a) for a in of.program.arguments}
+    stay = [n for n in start if n not in into]
+    for names in (start, [*stay, *of.results, of.answer]):
+        if twice := next((n for i, n in enumerate(names) if n in names[:i]), None):
+            raise LanguageError(f"two things have the name {twice}", of.place)
     for typed in of.parameters:
         if str(typed.type) not in ("ℝ", "𝔹"):
             raise LanguageError(
@@ -342,19 +359,14 @@ def check(of: Assertion) -> None:
     for _ in comparisons(of.whole):
         pass
 
-
-def spelled(of: Assertion) -> Assertion:
-    """With ``0 ≤ p`` where only ``p ≤ 1/2`` was written: a rate is not negative, and the text says it."""
-    numbers = of.named("ℝ")
-
-    def one(part: Expression) -> Expression:
+    def spelled(part: Expression) -> Expression:
         assert isinstance(part, Binary)
-        first = part.parts[0]
-        if isinstance(first, Name) and first.text in numbers:
-            return replace(part, parts=(Number(0), *part.parts))
-        return part
+        parts = part.parts if part.sign == "≤" else tuple(reversed(part.parts))
+        if isinstance(parts[0], Name):
+            parts = (Number(0), *parts)
+        return Binary("≤", parts, place=part.place)
 
-    return replace(of, range=tuple(map(one, of.range)))
+    return replace(of, range=tuple(map(spelled, of.range)))
 
 
 def read(text: str) -> Assertion:
@@ -363,7 +375,7 @@ def read(text: str) -> Assertion:
     Raises:
         LanguageError: If there is a mistake in it. The message has the line and the column.
     """
-    return spelled(Reader(text).theorem())
+    return finished(Reader(text).theorem())
 
 
-__all__ = ["Assertion", "Mapping", "Reader", "comparisons", "read", "used"]
+__all__ = ["Assertion", "Reader", "comparisons", "finished", "read", "used"]

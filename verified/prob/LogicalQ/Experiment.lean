@@ -46,8 +46,10 @@ structure Experiment (n : ℕ) where
   event : Event
   /-- `ℙ[event] = q`, `≤ q`, `≥ q` -/
   ends : List (Sign × Rate)
-  /-- the name of the program -/
+  /-- the names in `q, d ← Wait(q)`: those on the left, `Wait`, and what goes in -/
+  returns : List String
   calls : String
+  takes : List String
   program : Program n
   noise : Model
   data : Data := ⟨[], []⟩
@@ -65,6 +67,8 @@ structure Experiment (n : ℕ) where
 
 /-- The same qubits, if there are `k` more. -/
 def Port.up (k : ℕ) (p : Port n) : Port (n + k) := { p with qubits := p.qubits.map (Fin.castAdd k) }
+/-- The same with the names that the assertion gives them. -/
+def called (names : List String) (ports : List (Port n)) : List (Port n) := names.zipWith (fun s p => { p with name := s }) ports
 
 namespace Experiment
 variable (e : Experiment n)
@@ -74,11 +78,16 @@ def size : ℕ := e.program.circuit.size
 def references : List (Port (n + e.apart.length)) := (List.finRange e.apart.length).map fun i => { name := e.apart.get i, qubits := [Fin.natAdd n i] }
 /-- The bits `x`.  Their numbers come after those of the results. -/
 def known (first : ℕ) : List (Port (n + e.apart.length)) := e.bits.zipIdx.map fun x => { name := x.1, bits := [.sum (2 ^ (first + x.2))] }
+def inputs : List (Port n) := called e.takes e.program.inputs
+def outputs : List (Port n) := called e.returns e.program.outputs
 /-- The names at the beginning. -/
-def before : List (Port (n + e.apart.length)) := e.program.inputs.map (·.up _) ++ e.references ++ e.known 0
+def before : List (Port (n + e.apart.length)) := e.inputs.map (·.up _) ++ e.references ++ e.known 0
 /-- The names at the end.  The bits of the answer have the last numbers. -/
-def after : List (Port (n + e.apart.length)) := e.program.outputs.map (·.up _) ++ e.references ++ e.known e.size ++
+def after : List (Port (n + e.apart.length)) := e.outputs.map (·.up _) ++ e.references ++ e.known e.size ++
   [{ name := e.answer.1, bits := (List.range e.answer.2).map fun i => .sum (2 ^ (e.size + e.bits.length + i)) }]
+/-- Each input and each output has a name, and no name is for two things at the same time. -/
+def named : Bool := e.takes.length = e.program.inputs.length && e.returns.length = e.program.outputs.length &&
+  decide (e.before.map (·.name)).Nodup && decide (e.after.map (·.name)).Nodup
 end Experiment
 
 /-! ## What a comparison is -/
@@ -177,10 +186,10 @@ def isMark : Line → Bool
   | .mark .. => true
   | _ => false
 /-- **The circuit with noise is one round of this program**: its operations are those of the program, and `at round` is at its beginning, on the qubits
-that go in.  `given` are the operators that the lines `MPP` measure. -/
+that go in.  Every name has one meaning.  `given` are the operators that the lines `MPP` measure. -/
 def same (given : List (List Op)) : Bool :=
   let c := Noise.clean (Noise.unroll e.circuit)
-  e.program.known = 0 && e.resting = List.range n &&
+  e.named && e.program.known = 0 && e.resting = List.range n &&
   (match c with
     | .mark "round" groups :: rest => groups = (e.program.inputs.flatMap (·.qubits)).map (fun q => [q.val]) && !rest.any isMark
     | _ => false) &&
@@ -224,14 +233,16 @@ def endsText : String := match e.ends with
   | [(.ge, q)] => s!"{e.asks} ≥ {q.text}"
   | [(.ge, a), (.le, b)] => s!"{a.text} ≤ {e.asks} ≤ {b.text}"
   | _ => "?"
+/-- `q, d ← Wait(q)` -/
+def call : String := s!"{comma e.returns} ← {e.calls}({comma e.takes})"
 /-- **The assertion that people read**: the name and the parameters, the range, the input, the event with its probability, the program, the noise and the decoder. -/
 def text : List String := [
   " ".intercalate (s!"theorem {e.name}" :: e.numbers.map (s!"({·} : ℝ)") ++ e.bits.map (s!"({·} : 𝔹)")),
   comma (e.range.map fun r => " ≤ ".intercalate (r.map (·.text))),
-  "{ " ++ comma (e.program.inputs.map kind ++ e.apart.map (s!"{·} : 𝒬") ++ e.input.map fun l => s!"{(l.1.text e.before).text} = {(l.2.text e.before).text}") ++ " }",
+  "{ " ++ comma (e.inputs.map kind ++ e.apart.map (s!"{·} : 𝒬") ++ e.input.map fun l => s!"{(l.1.text e.before).text} = {(l.2.text e.before).text}") ++ " }",
   "{ " ++ e.endsText ++ " }",
-  s!"{e.calls}({comma (e.program.inputs.map (·.name))})",
+  e.call,
   s!"{e.noise.name}{Noise.given (e.noise.parameters.flatMap (·.1))}",
-  s!"{e.answer.1} ← {e.decoded}({(port e.program.outputs e.reads).name})"]
+  s!"{e.answer.1} ← {e.decoded}({(port e.outputs e.reads).name})"]
 end Experiment
 end LogicalQ

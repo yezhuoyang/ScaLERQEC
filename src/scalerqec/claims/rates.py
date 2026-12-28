@@ -11,12 +11,11 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property, reduce
 from itertools import product
-from math import log
 
 import numpy as np
 import stim
 
-from ..language.expressions import Apply, Binary, Expression, Name, Unary
+from ..language.expressions import Apply, Binary, Expression, Unary
 from ..language.source import LanguageError
 from ..logicalq import Noise
 from ..logicalq import Program as Specified
@@ -118,12 +117,19 @@ class Experiment:
     def _names(self) -> None:
         tree, made = self.tree, self.made
         goes_in = {n: v for n, v in made.inputs.items() if isinstance(v, (Qubits, Bits))}
-        given = [str(a) for a in tree.program.arguments]
-        if given != [*goes_in]:
-            raise LanguageError(
-                f"{tree.program} takes {', '.join(goes_in)}: the names are those of the program",
-                tree.program.place,
-            )
+        head = str(tree.program.head)
+        named = [str(a) for a in tree.program.arguments]
+        for what, has, names in (
+            ("takes", [*goes_in], named),
+            ("returns", [*made.outputs], tree.results),
+        ):
+            if len(has) != len(names):
+                raise LanguageError(
+                    f"{head} {what} {len(has)} things, {', '.join(has)}, and here are {len(names)} names",
+                    tree.program.place,
+                )
+        goes_in = dict(zip(named, goes_in.values()))
+        self.outputs: dict[str, Value] = dict(zip(tree.results, made.outputs.values()))
         types = {n: typed for typed in tree.inputs for n in typed.names}
         for name, value in goes_in.items():
             if name not in types:
@@ -146,14 +152,10 @@ class Experiment:
         self.size = sum(c.size for c in commands(made.own))
         self.bits = tree.named("𝔹")
         self.reads = [str(a) for a in tree.decoder.arguments]
-        got = made.outputs.get(self.reads[0]) if len(self.reads) == 1 else None
+        got = self.outputs.get(self.reads[0]) if len(self.reads) == 1 else None
         if not isinstance(got, Bits):
-            has = [n for n, v in made.outputs.items() if isinstance(v, Bits)]
-            why = (
-                f"{tree.program.head} returns the bits {', '.join(has)}"
-                if has
-                else f"{tree.program.head} returns no bits"
-            )
+            has = [n for n, v in self.outputs.items() if isinstance(v, Bits)]
+            why = f"the bits of {head} are {', '.join(has)}" if has else f"{head} returns no bits"
             raise LanguageError(
                 f"{tree.decoder.head} gets the bits of one result: {why}", tree.decoder.place
             )
@@ -167,13 +169,11 @@ class Experiment:
         answer = Bits(Sum(1 << first + i) for i in range(self.answers))
         self.before: dict[str, Value] = {**goes_in, **rest, **known(0)}
         self.after: dict[str, Value] = {
-            **made.outputs,
+            **self.outputs,
             **rest,
             **known(self.size),
             tree.answer: answer,
         }
-        if any(name in made.outputs or name in self.before for name in [tree.answer]):
-            raise LanguageError(f"{tree.answer} is the name of something else", tree.place)
 
     def _circuit(self) -> None:
         made = self.made
@@ -316,6 +316,7 @@ class Experiment:
         if self.noisy.why:
             raise NoRule(self.noisy.why)
         found = _Flips(self.noise.on(stim.Circuit("\n".join(rows))))
+        self._faults = found.rows
         table = [[(v, rate.of, rate.parts) for v, rate in row.sets] for row in found.rows]
         made = places(table, self.parameter, len(self.asked), len(self.parts))
         if isinstance(made, str):
@@ -377,6 +378,15 @@ class Experiment:
         for choice in product(*(range(len(row)) for row in rows)):
             yield choice, reduce(lambda v, x: v ^ x[0][x[1]], zip(rows, choice), 0)
 
+    def names(self, choice: tuple[int, ...]) -> str:
+        """The errors of a case, such as ``X(q[0])·X(q[2])``."""
+        found = []
+        for i, row in zip(choice, self._faults, strict=True):
+            if i:
+                qubits = [self.made.qubits[int(q)] for q in row.place.split()[1:]]
+                found.append(f"{row.words[i - 1]}({', '.join(qubits)})")
+        return "·".join(found)
+
     def answered(self, decoder: object) -> list[int | None]:
         """The answers of a decoder for all syndromes."""
         many = len(self.asked)
@@ -390,13 +400,3 @@ class Experiment:
 def replace_sign(c: Compared) -> Compared:
     """A check of a code with its sign."""
     return Compared(c.word, c.sum, minus(c.word))
-
-
-def weight(p: Fraction) -> float:
-    """What a decoder calls the weight of an error."""
-    return log((1 - float(p)) / float(p))
-
-
-def name(of: Expression) -> str:
-    """The name of what is called."""
-    return str(of.head) if isinstance(of, Apply) else str(of) if isinstance(of, Name) else ""

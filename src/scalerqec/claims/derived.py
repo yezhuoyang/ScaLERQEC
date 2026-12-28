@@ -6,26 +6,26 @@ Python only searches here. The text for Lean has the assertion as a tree, which 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import reduce
-from itertools import product
+from itertools import count
 from math import comb
 
 from ..decoder_language import WrittenProgram
-from ..language.expressions import Apply, Binary, Expression, Name, Number, Unary
-from ..logicalq._algebra import Word, bits
+from ..language.expressions import Binary, Expression, Name, Number, Unary
+from ..logicalq._algebra import Word
 from ..logicalq._noise_lean import Writer, row
 from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED
-from .ends import Polynomial, at, nonnegative, plus, polynomial, power, times
+from .ends import Polynomial, nonnegative, plus, polynomial, power, times
 from .rates import Experiment, NoRule, letters
+from .syntax import filled
 
-ZERO, ONE = Number(0), Number(1)
+ONE = Number(1)
 SIGNS = {"=": "eq", "≤": "le", "≥": "ge"}
-CHECKED = "H-flow"
 MANY = 4096
 """So many cases are too many for the search for twins in Lean."""
 
@@ -157,7 +157,7 @@ class Derivation:
             assert isinstance(part, Binary)
             parts = [polynomial(x, e.parameter) for x in part.parts]
             where = [i for i, x in enumerate(part.parts) if x == Name(e.parameter)]
-            if len(parts) == 3 and where == [1] and parts[0] == (0,) and len(parts[2]) == 1:
+            if len(parts) == 3 and where == [1] and not any(parts[0]) and len(parts[2]) == 1:
                 found = parts[2][0]
             else:
                 raise NoRule(f"{part} is no range such as 0 ≤ {e.parameter} ≤ 1/2")
@@ -195,7 +195,7 @@ class Derivation:
             raise NoRule(
                 "the event also happens if the answer is just what the errors flip, and there is no rule for that"
             )
-        given = f"{{ {e.tree.input} }} {e.tree.program} with errors T"
+        given = f"{{ {e.tree.input} }} {e.tree.call} with errors T"
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
         self.add(".flow", f"{given} {{ {', '.join(ends)} }}", "H_flow checked")
         wanted = dict(e.tree.ends)
@@ -222,8 +222,6 @@ class Derivation:
         tree = self.of.tree
 
         def effect(of: Expression) -> Expression:
-            from .syntax import filled
-
             return filled(of, {tree.answer: Name("L(T)")})
 
         def parts(of: Expression) -> Iterator[Binary]:
@@ -276,11 +274,11 @@ class Derivation:
             )
         t = min(most, e.errors.count - 1)
         edges = len(self.decoder.graph.edges)
-        enough = f"(fun x h => by unfold {name}.Errors; have : {name}.board.graph.length = {edges} := (by decide); omega)"
+        enough = f"(fun x h => by have : {name}.board.graph.length = {edges} := (by decide); simp only [found] at h; unfold {name}.Errors; omega)"
         promised = self.add(
-            f"(.corrects {t})",
+            f"(.answers {t})",
             f"∀ T, |T| ≤ {t}: {{ s = ∂T }} {name} {{ c = L(T) }}",
-            f"H_corrects {name}.program_corrects {enough} (by decide) (by decide +kernel)",
+            f"H_decoder (f := found) {name}.program_corrects {enough} (by decide) (by decide +kernel)",
         )
         found = more(e, t)
         line = self._sum(">", t)
@@ -421,6 +419,68 @@ class Derivation:
         )
 
 
+# The text that Lean has accepted, read back
+
+
+@dataclass(frozen=True)
+class Step:
+    """A line of a derivation, as it stands in the text for Lean.
+
+    Attributes:
+        text: What Lean prints for it.
+        rule: The rule that proves it.
+        uses: The numbers of the lines that the rule uses.
+        computed: Whether the kernel has computed it, with the circuit and the table of errors.
+    """
+
+    text: str
+    rule: str
+    uses: tuple[int, ...]
+    computed: bool
+
+
+@dataclass(frozen=True)
+class Read:
+    """What Lean prints: the parts of the `assertion`, what E, T and g are, and the lines. `ends` are those that give the assertion."""
+
+    assertion: tuple[str, ...]
+    about: tuple[str, ...]
+    lines: tuple[Step, ...]
+    ends: tuple[int, ...]
+
+
+_RULES = {
+    "more": "sum",
+    "just": "sum",
+    "twins_groups": "twins",
+    "above": "weaken",
+    "below": "weaken",
+}
+"""Theorems of `Steps.lean` that are the same rule for people."""
+_COMPUTED = ("flow", "opposite", "groups")
+
+
+def read_back(text: str) -> Read:
+    """The derivation from the text for Lean. The strings are those that Lean compares with what it prints, and each rule is the theorem
+    that stands in the proof of its line.
+    """
+    prints = [
+        [re.sub(r"\\(.)", r"\1", x) for x in re.findall(r'"((?:[^"\\]|\\.)*)"', body)]
+        for body in re.findall(r"^#guard [^\n]* = \[\n(.*?)\]$", text, re.MULTILINE | re.DOTALL)
+    ]
+    assertion, about, says = prints[-3:]
+    proofs = re.findall(r"^theorem line\d+ .*? :=\n(.*?)\n\n", text, re.MULTILINE | re.DOTALL)
+    lines = []
+    for x, proof in zip(says, proofs, strict=True):
+        rule = re.match(r"\s*H_(\w+)", proof)
+        assert rule
+        uses = tuple(map(int, re.findall(r"\(line(\d+) V h0 h1\)", proof)))
+        lines.append(Step(x, f"H-{_RULES.get(rule[1], rule[1])}", uses, rule[1] in _COMPUTED))
+    last = text[text.rindex("  assertion.holds found") :]
+    ends = tuple(map(int, re.findall(r"line(\d+) V b", last)))
+    return Read(tuple(assertion), tuple(about), tuple(lines), ends)
+
+
 # The text for Lean
 
 
@@ -455,8 +515,6 @@ def _numbers(of: Sequence[int]) -> str:
 
 def _event(e: Expression, first: int = 0) -> str:
     """An event by the numbers of its comparisons."""
-    from itertools import count
-
     numbers = count(first)
 
     def of(e: Expression) -> str:
@@ -473,18 +531,21 @@ def _event(e: Expression, first: int = 0) -> str:
 
 
 def about(d: Derivation) -> list[str]:
-    """What E and T are."""
+    """What E, T and g are."""
     e = d.of.errors
     over = "" if e.parts == 1 else f"/{e.parts}"
     rate = f"probability {d.of.parameter}{over}"
     what = f"one with {rate}" if e.errors == 1 else f"at most one of {e.errors}, each with {rate}"
-    return [f"E ≔ {d.event}", f"T ≔ the errors: at each of {e.count} places {what}"]
+    return [
+        f"E ≔ {d.event}",
+        f"T ≔ the errors: at each of {e.count} places {what}",
+        f"g ≔ the graph of these errors: a vertex for each bit of {d.of.reads[0]}, an edge for each error that flips something",
+    ]
 
 
 def says(d: Derivation) -> list[str]:
     """The parts of the assertion, as Lean prints them."""
     e, tree = d.of, d.of.tree
-    noise = tree.noise
     head = " ".join(
         [
             f"theorem {tree.name}",
@@ -500,8 +561,8 @@ def says(d: Derivation) -> list[str]:
         ", ".join(map(str, tree.range)),
         f"{{ {', '.join([*inputs, *known])} }}",
         f"{{ {tree.says(d.event)} }}",
-        str(tree.program),
-        str(noise),
+        tree.call,
+        str(tree.noise),
         f"{tree.answer} ← {tree.decoder}",
     ]
 
@@ -526,7 +587,6 @@ def lean(d: Derivation) -> str:
         if isinstance(x, Binary)
     ]
     ends = [f"(.{SIGNS[sign]}, {write.rate(of)})" for sign, of in tree.ends]
-    outputs = [n for n in _registers(e.made.outputs)]
     ranges = [
         row([write.rate(x) for x in part.parts]) for part in tree.range if isinstance(part, Binary)
     ]
@@ -565,7 +625,9 @@ def lean(d: Derivation) -> str:
         f"  input := {row(pairs)}",
         f"  event := {after.event(d.event)}",
         f"  ends := {row(ends)}",
+        f"  returns := {row([*map(quoted, tree.results)])}",
         f"  calls := {quoted(str(tree.program.head))}",
+        f"  takes := {row([quoted(str(a)) for a in tree.program.arguments])}",
         "  program := LogicalQ.Checked.program",
         "  noise := Noise.Checked.model",
         "  data := Noise.Checked.data",
@@ -573,7 +635,7 @@ def lean(d: Derivation) -> str:
         "  circuit := Noise.Checked.circuit",
         f"  decoded := {quoted(name)}",
         f"  decoder := {name}.program",
-        f"  reads := {outputs.index(e.reads[0])}",
+        f"  reads := {[*_registers(e.outputs)].index(e.reads[0])}",
         f"  answer := ({quoted(tree.answer)}, {len(e.parts)})",
         "",
         "/-- What the proof uses. Lean computes it again (`checked`). -/",
@@ -586,6 +648,7 @@ def lean(d: Derivation) -> str:
         f"  parts := {e.errors.parts}",
         f"  parameter := {quoted(e.parameter)}",
         f"  most := ({d.most.numerator}, {d.most.denominator})",
+        f"  graph := {name}.board.graph",
         "",
     ]
     lines += [
@@ -619,7 +682,6 @@ def lean(d: Derivation) -> str:
             f"theorem line{i} (V : Values) {small} : fact{i}.Holds assertion found V :=\n    {proof}",
             "",
         ]
-    ends = [f"line{i} V b.1 b.2" for i in (d.low, d.high) if i]
     if d.low is None:
         last = [f"line{d.high} V b.1 b.2"]
     else:
@@ -653,10 +715,3 @@ def lean(d: Derivation) -> str:
         "",
     ]
     return "\n".join(lines)
-
-
-_AT = at
-_CASES = product
-_BITS = bits
-_APPLY = Apply
-_MAPPING = Mapping
