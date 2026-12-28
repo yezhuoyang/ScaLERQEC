@@ -318,8 +318,8 @@ def test_the_lines_in_lean_have_the_commands_of_the_text():
 
 
 def test_the_table_for_the_five_qubit_code():
-    """Each entry of the table in docs/decoders.md has its syndrome, and is the only set of at most two errors with it."""
-    page = (Path(__file__).parents[2] / "docs/decoders.md").read_text(encoding="utf-8")
+    """Each entry of the table in docs/decoders_reference.md has its syndrome, and is the only set of at most two errors with it."""
+    page = (Path(__file__).parents[2] / "docs/decoders_reference.md").read_text(encoding="utf-8")
     table = page.partition("**Five qubits.**")[2].partition("**A blossom.**")[0]
     rows = re.findall(r"^\| \*\*(\d\d)··\*\* \|(.*)\|$", table, re.MULTILINE)
     seen = {1: {4}, 2: {1}, 3: {1, 2}, 4: {2, 3}, 5: {3, 4}}  # the checks that see X on a qubit
