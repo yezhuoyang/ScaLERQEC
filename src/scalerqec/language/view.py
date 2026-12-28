@@ -15,9 +15,10 @@ import textwrap
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
-from .lines import LINES, PAGE, WIDE, Line, folded, sequence, wide
+from .lines import LINES, NUMBER, PAGE, WIDE, Line, folded, sequence, wide
 from .shown import Shown, derived, listed, page, spans
 
 if TYPE_CHECKING:
@@ -29,6 +30,9 @@ _OPENS = (
     ".lq .go i{display:inline-block;font-style:normal}.lq details[open]>summary i{transform:rotate(90deg)}"
 )
 """For a page: the ▸ of a line that can be opened turns, without a script."""
+
+_SIGN = re.compile(r" ([+−=≤≥]) |([,:]) |([({\[\])}])")
+"""What a sum has between its terms, and what ends one."""
 
 SENTENCE = ("= ", "ranges over ")
 """How the meaning of a letter begins if it goes on after the letter as a sentence."""
@@ -314,7 +318,7 @@ class View(Shown):
             behind = [] if whole else self.behind[x.number]
             uses = (self._seen(n) for n in (*x.uses, *(u.number for u in x.under)))
             by_lines = _from([*dict.fromkeys(uses)] if whole else self._needs(x))
-            rows, whys, commands = list[str](), list[str](), list[str]()
+            rows, whys, commands, long = list[str](), list[str](), list[str](), list[str]()
             for row in x.rows:
                 text = _indent(x) + row.text
                 every = [*_broken(text, room)]
@@ -322,6 +326,10 @@ class View(Shown):
                     commands += every
                     left = 1 + sum(r.count(" ; ") + r.endswith(" ;") for r in every[2:])
                     every[2:] = [f"{_blank(text)}… and {left} more commands"]
+                elif len(every) > 1 and not whole:
+                    text = _shorter(text, room)
+                    if len(short := [*_broken(text, room)]) < len(every):
+                        long, every = [*long, *every], short
                 rows += every
                 beside = wide(text) <= WIDE
                 space = (2 * WIDE if whole else room - 16 * bool(behind)) - beside * (column + 3)
@@ -332,7 +340,12 @@ class View(Shown):
                     whys += why
                 if row is x.rows[-1] and not whole:
                     count = f"{len(behind):,} line{'s' * (len(behind) != 1)}"
-                    there = {"why": whys, "commands": commands, count: behind}
+                    there = {
+                        "the whole line": long,
+                        "why": whys,
+                        "commands": commands,
+                        count: behind,
+                    }
                     closed = ", ".join(k for k, v in there.items() if v)
                     says += f"   ▸ {closed}" * bool(closed)
                 if says and beside:
@@ -344,7 +357,7 @@ class View(Shown):
                 if self.of[n] == x.number:
                     front_ = f"{_indent(x)}  " + f"{name}: " * (name != x.number)
                     rows += wrapped(front_, "\n".join(told), 2 * PAGE)
-            inside = [blank + row for row in (*whys, *commands)] * (not whole)
+            inside = [blank + row for row in (*long, *whys, *commands)] * (not whole)
             if behind:
                 laid = [text for _, text, _ in self._laid(behind, inner=True)]
                 new = {k: v for k, v in self.tree.meanings(laid).items() if k not in self.letters}
@@ -386,6 +399,42 @@ def _broken(text: str, most: int) -> Iterator[str]:
         yield text[:at]
         text = f"{room}{text[at + 1 :]}"
     yield text
+
+
+def _shorter(text: str, most: int) -> str:
+    """The row with … for the last terms of its sums and lists, as many of them as it needs to be no longer than `most`."""
+    while wide(text) > most and (less := _cut(text)) != text:
+        text = less
+    return text
+
+
+def _cut(text: str) -> str:
+    """The text with … for one more term of its longest sum, or of a list whose parts differ only in numbers. The first term stays, and
+    what stands in { } or [ ].
+    """
+    runs, commas = list[tuple[int, int, int]](), list[int]()
+    open_ = [("", 0, list[int]())]
+    for m in _SIGN.finditer(f"{text} = "):
+        bracket, first, signs = open_[-1]
+        if m[1] and m[1] in "+−":
+            signs.append(m.start())
+        elif m[3] and m[3] in "({[":
+            open_.append((m[3], m.end(), []))
+        else:
+            if len(signs) > 1 and all(b in ("", "(") for b, _, _ in open_):
+                least = 1 + text.startswith("…", signs[-1] + 3)
+                runs.append((m.start() - first, signs[-least], m.start()))
+            if m[2] == "," and len(open_) == 1:
+                commas.append(m.start())
+            open_[-1:] = [] if m[3] and len(open_) > 1 else [(bracket, m.end(), [])]
+    parts = [NUMBER.sub("#", text[a:b]) for a, b in pairwise([0, *commas, len(text)])]
+    last = len(parts) - 1 - text.endswith(", …")
+    if last > 0 and parts[last - 1].endswith(parts[last][2:]):
+        runs.append((len(text) - commas[0], commas[last - 1], len(text)))
+    if not runs:
+        return text
+    _, at, end = max(runs)
+    return f"{text[:at]}{_SIGN.match(text, at)[0]}…{text[end:]}"  # type: ignore[index]
 
 
 def wrapped(front: str, text: str, most: int = PAGE) -> Iterator[str]:
