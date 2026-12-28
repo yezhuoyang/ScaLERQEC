@@ -9,11 +9,11 @@ import stim
 from scalerqec import logical_error_rate
 from scalerqec.decoder_language import *
 
-def G(g):                                                    # which code this is:
+def G(g):                                                    # which code this is
     return (
         g.edges == g.detectors + 1
-        and all(g.near[d] == {d, d + 1} for d in range(g.detectors))  # detector d compares the qubits d and d + 1
-        and all(g.flips[e] == (e == 0) for e in range(g.edges))       # the logical operator is read on qubit 0
+        and all(g.near[d] == {d, d + 1} for d in range(g.detectors))  # compares qubits d, d + 1
+        and all(g.flips[e] == (e == 0) for e in range(g.edges))       # the readout is qubit 0
     )
 
 @decoder
@@ -24,10 +24,10 @@ def Majority(g: Graph, s: Syndrome, T: Errors):              # T[i] is 1 if qubi
     w = 0
     for d in range(g.detectors):
         invariant(x == T[0] ^ T[d])                          # whether qubit d differs from qubit 0
-        invariant(w == sum(T[0] ^ T[i] for i in range(1, d + 1)))     # how many of the qubits up to d do
+        invariant(w == sum(T[0] ^ T[i] for i in range(1, d + 1)))     # how many of 1 to d do
         x ^= s[d]
         w += x
-    return w > g.detectors - w                               # most of them do: then qubit 0 has flipped
+    return w > g.detectors - w                               # most do: qubit 0 has flipped
 
 three = stim.Circuit("""
 X_ERROR(0.1) 0 1 2
