@@ -240,6 +240,7 @@ print(logical_error_rate(circuit, noise=SI1000NoiseModel(1e-4)))
 
 ```text
 LER = 5.266e-07, 95 % interval [5.17e-07, 5.41e-07]
+  event: L ≠ c: the observable L0 is not what the decoder answers, c
   method: min_weight. Plain Monte Carlo would need about 2e+10 shots for this accuracy, 29 minutes here; min_weight took 0.9 s.
   check: Monte Carlo gives 2.07e-07 [2.5e-08, 7.5e-07] and min_weight 5.27e-07 (z = 1.4)
   check: the ladder gives 5.51e-07 [4.5e-07, 6.9e-07] and min_weight 5.27e-07 (z = -0.4)
