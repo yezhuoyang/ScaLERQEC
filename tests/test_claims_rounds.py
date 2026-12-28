@@ -1,0 +1,345 @@
+"""Theorems with several programs and with loops: what they say, their exact numbers on small codes, and what is refused."""
+
+import itertools
+import re
+from fractions import Fraction
+
+import pytest
+
+from scalerqec.claims import ends
+from scalerqec.claims.assertion import Loop, Run, finished, read
+from scalerqec.claims.runs import NoRule
+from scalerqec.claims.theorems import sum_of
+from scalerqec.decoders import fewest
+from scalerqec.language.source import LanguageError
+from scalerqec.logicalq import *
+
+TEXT = (
+    """\
+code Rep3 ⊨ ⟦3, 1, 1⟧, X̄ = XXX, Z̄ = ZII ≔ ⟨ZZI, IZZ⟩
+
+def Wait (q : Rep3) : (q : Rep3, a : 𝔹^2)
+     ⊨ X̄(q) ↦ X̄(q), Z̄(q) ↦ Z̄(q), S[i](q) ↦ (−1)^a[i] | i ∈ {0..1} ≔
+  for i ∈ {0..1} { a[i] ← M(S[i](q)) } ;
+  return q, a
+
+-- What has changed since the round before, and the checks once more
+def Checks (q : Rep3[?]) (a : 𝔹^(2 × 2)) : (q : Rep3[?], d : 𝔹^(3 × 2)) ⊨ Z̄(q) ↦ Z̄(q) ≔
+  for i ∈ {0..1} { b[i] ← M(S[i](q)) } ;
+  for i ∈ {0..1} { d[0, i] ← a[0, i] } ;
+  for t ∈ {1..1}, i ∈ {0..1} { d[t, i] ← a[t − 1, i] ⊕ a[t, i] } ;
+  for i ∈ {0..1} { d[2, i] ← a[1, i] ⊕ b[i] } ;
+  return q, d
+
+noise Flip (p : ℝ) ⊨ p ≤ 1/2, independent, local, Pauli, at round = p ≔
+  at round ↦ {X : p} ; joint ↦ nothing
+
+"""
+    f"{fewest()}\n"
+)
+EVENT = "ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ]"
+RATE = f"{EVENT} = 6·p² − 4·p³ − 18·p⁴ + 24·p⁵ − 8·p⁶"
+THEOREM = f"""
+theorem TwoRounds (p : ℝ) (x : 𝔹)
+  ⊨ 0 ≤ p ≤ 1/2, {{ q : Rep3, Z̄(q) = (−1)^x }} ↦ {{ {RATE} }}
+  ≔ for t ∈ {{0..1}} {{ (q, a[t] ← Wait(q)) ∥ Flip(p) }} ;
+    (q, d ← Checks(q, a)) ∥ nothing ;
+    c ← Fewest(d)"""
+TWO = theorem(TEXT + THEOREM)
+Rep3, Wait, Checks = TWO.circuit.library["Rep3"], TWO.programs["Wait"], TWO.programs["Checks"]
+Flip, Fewest = TWO.noise, TWO.decoder
+
+
+@theorem
+def TwoRounds(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(2, 2)
+    for t in range(2):
+        with Flip(p):
+            q, a[t] = Wait(q)
+    with nothing:
+        q, d = Checks(q, a)
+    c = Fewest(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) == 6 * p**2 - 4 * p**3 - 18 * p**4 + 24 * p**5 - 8 * p**6)
+
+
+def changed(*swaps, front=()):
+    """The theorem with these changes. Those of `front` are in the parts before it."""
+    first, last = TEXT, THEOREM
+    for old, new in front:
+        assert old in first, old
+        first = first.replace(old, new)
+    for old, new in swaps:
+        assert old in last, old
+        last = last.replace(old, new)
+    return first + last
+
+
+def test_the_text_is_read_again():
+    tree = TWO.tree
+    assert read(str(tree)) == tree and str(read(str(tree))) == str(tree)
+    assert read(str(tree).replace("∥", "|")) == tree and str(tree) in str(TWO)
+    loop, last = tree.runs
+    assert isinstance(loop, Loop) and isinstance(last, Run) and last.noise is None
+    assert tree.only is None and tree.results == ("q", "a", "d")
+    assert tree.every == [loop.body[0], last]
+
+
+def test_one_program_has_one_text():
+    """What is written with parentheses is printed in the shorter way."""
+    text = str(TWO.tree)
+    front = text[: text.index("  ≔")]
+    short = read(f"{front}  ≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Fewest(d)")
+    assert read(f"{front}  ≔ (q, d ← Wait(q)) ∥ Flip(p) ; c ← Fewest(d)") == short
+    assert str(short).endswith("≔ q, d ← Wait(q) ∥ Flip(p) ∥ c ← Fewest(d)")
+
+
+def test_a_loop_with_several_programs_has_lines():
+    text = str(TWO.tree).replace(
+        "{ (q, a[t] ← Wait(q)) ∥ Flip(p) }",
+        "{ (q, a[t] ← Wait(q)) ∥ Flip(p) ; for s ∈ {0..1}, r ∈ {2..3} { (q ← X(q)) ∥ nothing } }",
+    )
+    tree = read(text)
+    assert read(str(tree)) == tree
+    assert str(tree.runs[0]).split("\n") == [
+        "for t ∈ {0..1} {",
+        "  (q, a[t] ← Wait(q)) ∥ Flip(p) ;",
+        "  for s ∈ {0..1}, r ∈ {2..3} { (q ← X(q)) ∥ nothing }",
+        "}",
+    ]
+
+
+def test_a_function_is_the_same_theorem():
+    assert TwoRounds.tree == TWO.tree and str(TwoRounds) == str(TWO)
+    assert "    a = bits(2, 2)\n    for t in range(2):\n        with Flip(p):\n" in TWO.python
+    assert "    with nothing:\n        q, d = Checks(q, a)\n" in TWO.python
+
+
+# The numbers. Without a flipped result the decoder sees each round alone: a round changes the sign of Z̄ with the
+# probability u = 3p² − 2p³, as in the theorem with one round, and two rounds do it with 2u(1 − u).
+
+
+def test_two_rounds_by_hand():
+    u = (Fraction(0), Fraction(0), Fraction(3), Fraction(-2))
+    one, minus = (Fraction(1),), (Fraction(-1),)
+    by_hand = ends.times((Fraction(2),), ends.times(u, ends.plus(one, ends.times(minus, u))))
+    assert TWO.cases.rate == by_hand
+    assert str(sum_of(by_hand, "p")) == "6·p² − 4·p³ − 18·p⁴ + 24·p⁵ − 8·p⁶"
+    assert not TWO.proof.refuted
+    other = theorem(changed(("8·p⁶", "7·p⁶")))
+    assert other.proof.refuted and "REFUTED" in other.proof.status
+
+
+def between(p):
+    """The least and the greatest rate of a decoder that returns a smallest set for each syndrome, counted here without ScaLERQEC.
+
+    There are three qubits and two results in each of two rounds, and a result that is flipped changes d in two rounds. For some
+    syndromes there are two smallest sets that differ in Z̄.
+    """
+    kinds = []
+    for t in range(2):
+        for flips in ((0,), (0, 1), (1,)):  # the checks that see qubit 0, 1 and 2
+            kinds.append((sum(1 << 2 * t + i for i in flips), flips == (0,)))
+        kinds += [(1 << 2 * t + i | 1 << 2 * t + 2 + i, False) for i in range(2)]
+    of = {}
+    for some in itertools.product((0, 1), repeat=len(kinds)):
+        s = value = 0
+        for lit, flip in itertools.compress(kinds, some):
+            s, value = s ^ lit, value ^ flip
+        of.setdefault(s, []).append((sum(some), value))
+    least = most = 0
+    for sets in of.values():
+        smallest = {value for size, value in sets if size == min(sets)[0]}
+        chance = [0, 0]
+        for size, value in sets:
+            chance[value] += p**size * (1 - p) ** (len(kinds) - size)
+        missed = [chance[1 - answer] for answer in smallest]
+        least, most = least + min(missed), most + max(missed)
+    return least, most
+
+
+def test_two_rounds_with_flipped_results():
+    noisy = theorem(
+        changed(
+            (RATE, EVENT + " ≤ 12·p²"),
+            front=[("joint ↦ nothing", "joint ↦ wrong(p)")],
+        )
+    )
+    e = noisy.experiment
+    assert str(e.circuit).count("MPP[ideal]") == 1 and str(e.circuit).count("I_ERROR[round]") == 2
+    assert e.errors.count == 10  # six qubits and four results: Checks has no noise
+    for p in Fraction(1, 100), Fraction(1, 10), Fraction(1, 3):
+        least, most = between(p)
+        assert 0 < least <= ends.at(noisy.cases.rate, p) <= most
+    assert str(sum_of(noisy.cases.rate, "p")) == "12·p² − 39·p³ + 55·p⁴ − 40·p⁵ + 12·p⁶"
+    assert not noisy.proof.refuted
+
+
+@pytest.mark.parametrize("joint", ["nothing", "wrong(p)"])
+def test_the_same_event_measured(joint):
+    of = theorem(changed(front=[("joint ↦ nothing", f"joint ↦ {joint}")]))
+    exact = float(ends.at(of.cases.rate, Fraction(1, 10)))
+    found = of.measured(0.1, x=1, seed=3, rel_err=0.02)
+    assert abs(found.ler - exact) < 5 * found.std_err and found.shots > 10_000
+
+
+def test_the_number_in_the_documentation():
+    of = theorem(changed((RATE, EVENT + " ≤ 6·p²")))
+    assert not of.proof.refuted and "6 * p**2" in of.python
+
+
+def test_a_decoder_can_get_the_results_themselves():
+    """a[1] is one row, and a has all of them."""
+    for part, bits_ in ("a[1]", 2), ("a", 4), ("d[2]", 2):
+        of = theorem(changed(("Fewest(d)", f"Fewest({part})"), (RATE, EVENT + " ≤ 1")))
+        assert len(of.experiment.asked) == bits_
+
+
+def test_the_review_says_where_the_noise_is():
+    text = TWO.review
+    assert "for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) }" in text
+    assert "there are 2 rounds. The rule 'at round' acts at the beginning of each one" in text
+    assert "1 run has no noise at all. This is an assumption, too." in text
+    assert "about the end, after all runs (2 with noise, 1 without), when c is known" in text
+
+
+def test_there_is_no_proof_yet_and_the_status_says_so():
+    assert "✗ NOT PROVED: a theorem with several programs has no proof rules yet" in str(TWO)
+    assert not TWO.proof.lean and [line.split()[0] for line in TWO.used] == [
+        "Wait",
+        "Checks",
+        "Flip",
+        "Fewest",
+    ]
+
+
+# What is refused
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "says"),
+    [
+        ("∥ Flip(p) } ;", "∥ nothing } ;", "no program of this theorem has noise"),
+        ("∥ Flip(p) } ;", "} ;", r"expected '\|' and the noise, such as Flip\(p\), or nothing"),
+        ("{0..1} {", "{0..1} with t ≠ 0 {", "a loop with a condition"),
+        (" ;\n    c ←", "\n    c ←", "expected ';' and the next program, or the decoder"),
+        ("a[t] ← Wait", "x ← Wait", "two things have the name x"),
+        ("a[t] ← Wait", "q ← Wait", "two things have the name q"),
+        ("for t ∈", "for q ∈", "two things have the name q"),
+        (
+            "q, a[t] ← Wait(q)",
+            "Wait(q)",
+            r"a name for each result of the program, as in q, d ← Wait\(",
+        ),
+        ("(q, a[t] ← Wait(q))", "(q, a[t] ← 3)", "3 is not the program with what goes in"),
+    ],
+)
+def test_a_mistake_in_the_text(old, new, says):
+    with pytest.raises(LanguageError, match=says) as error:
+        theorem(changed((old, new)))
+    assert error.value.place.line > TEXT.count("\n")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "kind", "says"),
+    [
+        ("{0..1} {", "{0..2} {", LanguageError, r"a has to be of the type 𝔹\^\(2 × 2\)"),
+        ("Checks(q, a)", "Checks(q)", LanguageError, "Checks takes 2 things, not 1"),
+        ("Checks(q, a)", "Checks(q, b)", LanguageError, "there is no b here"),
+        ("a[t] ← Wait", "a[p] ← Wait", LanguageError, "there is no p here"),
+        ("q : Rep3,", "q : 𝒬^3,", LanguageError, "q has to be a block of the code Rep3"),
+        ("Fewest(d)", "Fewest(q)", LanguageError, "the bits of the programs are a, d"),
+        ("∥ nothing", "∥ Flip(p/2)", NoRule, r"Flip\(p\) and Flip\(p/2\) are two noise models"),
+        ("q : Rep3,", "q : Rep3[?],", NoRule, "the checks have other values than 1"),
+    ],
+)
+def test_a_mistake_in_the_names(old, new, kind, says):
+    with pytest.raises(kind, match=says):
+        theorem(changed((old, new))).experiment
+
+
+def test_a_block_with_unknown_checks_is_no_beginning():
+    """The programs are about blocks whose checks are 1."""
+    end = "for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;\n    (q, d ← Checks(q, a)) ∥ nothing ;\n    c ← Fewest(d)"
+    one = theorem(
+        changed((end, "q, d ← Wait(q) ∥ Flip(p) ∥ c ← Fewest(d)"), ("q : Rep3,", "q : Rep3[?],"))
+    )
+    with pytest.raises(LanguageError, match=r"q is Rep3 in the program, not Rep3\[\?\]"):
+        assert one.experiment
+
+
+# Mistakes in a function. The comment at the line says what the message says.
+
+
+def no_size(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    for t in range(2):
+        with Flip(p):
+            q, a[t] = Wait(q)  # say first what a is
+    with nothing:
+        q, d = Checks(q, a)
+    c = Fewest(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
+
+
+def another_size(p: ℝ, x: 𝔹, q: Rep3):  # a is bits(2, 2), not bits(3, 2)
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(3, 2)
+    for t in range(2):
+        with Flip(p):
+            q, a[t] = Wait(q)
+    with nothing:
+        q, d = Checks(q, a)
+    c = Fewest(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
+
+
+def no_parts(p: ℝ, x: 𝔹, q: Rep3):  # no program writes a part of a
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(2)
+    with Flip(p):
+        q, a = Wait(q)
+    c = Fewest(a)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
+
+
+def no_noise_named(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(2, 2)
+    for t in range(2):
+        q, a[t] = Wait(q)  # in a loop stand programs, each below its noise
+    with nothing:
+        q, d = Checks(q, a)
+    c = Fewest(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
+
+
+def no_range(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(2, 2)
+    for t in (0, 1):  # write for t in range(3)
+        with Flip(p):
+            q, a[t] = Wait(q)
+    with nothing:
+        q, d = Checks(q, a)
+    c = Fewest(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= p)
+
+
+@pytest.mark.parametrize(
+    "function",
+    [no_size, another_size, no_parts, no_noise_named, no_range],
+    ids=lambda f: f.__name__,
+)
+def test_a_mistake_has_its_line(function):
+    with pytest.raises(LanguageError) as error:
+        theorem(function)
+    with open(__file__, encoding="utf-8") as file:
+        line = file.read().splitlines()[error.value.place.line - 1]
+    assert line.split("  # ")[1].strip() in str(error.value)
+
+
+def test_the_tree_is_checked_by_itself():
+    """Whatever makes a tree gives it to `finished`."""
+    assert finished(TWO.tree) == TWO.tree
+    assert re.fullmatch(r"\(q, d ← Checks\(q, a\)\) ∥ nothing", str(TWO.tree.runs[1]))

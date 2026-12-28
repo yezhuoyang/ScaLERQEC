@@ -11,12 +11,23 @@
 ``Rep3``, ``Flip``, ``Wait`` and ``Majority`` are the objects with these names, wherever they come from. An assignment such as
 ``E = Z̄(q) != (-1) ** (x ^ c)`` is a short name for an event, and is ``let E ≔ …`` in the text. The tree is the same as the one of the text, so
 the theorem is the same, with the same proof. :mod:`scalerqec.language.python` says how such functions are read.
+
+Several programs stand one after the other, each below its noise or below ``with nothing:``. A loop runs them again, and ``bits`` says how
+many results it keeps::
+
+        a = bits(3, 2)
+        for t in range(3):
+            with Flip(p):
+                q, a[t] = Wait(q)
+        with nothing:
+            q, d = Checks(q, a)
+        c = Fewest(d)
 """
 
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from fractions import Fraction
 from typing import Any, ClassVar, NoReturn
 
@@ -29,6 +40,7 @@ from ..language.expressions import (
     Index,
     Name,
     Number,
+    Range,
     Type,
     Typed,
     Unary,
@@ -37,9 +49,9 @@ from ..language.python import Function
 from ..language.python import Reader as Expressions
 from ..language.python_back import Normal, compare
 from ..language.words import spelled
-from ..logicalq import Code, Letters, Noise, P
+from ..logicalq import Code, Letters, Noise, P, bits, nothing
 from ..logicalq import Program as Specified
-from .assertion import LATER, Assertion, finished
+from .assertion import LATER, NOTHING, Assertion, Loop, Run, Runs, finished
 
 NUMBERS = {"ℝ": ("float", "R"), "𝔹": ("bool", "B"), "𝒬": ("Q",)}
 
@@ -126,6 +138,7 @@ class Reader(Expressions[Expression]):
         """The tree, and what the names of its parts mean."""
         of = self.of
         self.names: dict[str, Any] = {}
+        self.tables: dict[str, tuple[int, ...]] = {}
         if of.result is not None:
             of.fail("a theorem returns nothing: ensures(...) is its last line", of.result)
         numbers: list[Typed] = []
@@ -141,19 +154,22 @@ class Reader(Expressions[Expression]):
             says = self._condition(condition)
             (ranges if says.sign in ("≤", "≥") else known).append(says)
         lets: list[tuple[str, Expression]] = []
-        run: tuple[tuple[str, ...], Apply, Expression] | None = None
+        runs: list[Runs] = []
         decoded: tuple[str, Apply] | None = None
         for node in of.body:
-            if isinstance(node, ast.With):
-                if run or decoded:
-                    of.fail(f"a second program: {LATER}", node)
-                run = self._run(node)
+            if isinstance(node, (ast.With, ast.For)):
+                if decoded:
+                    of.fail(f"a program after the decoder: {LATER}", node)
+                runs.append(self._runs(node))
                 continue
             if (found := of.assigned(node)) is None:
                 of.refuse(node)
             to, value = found
             called = of.called(value)
-            if run is None:
+            if called is bits and not runs:
+                self._table(to, value)
+                continue
+            if not runs:
                 break
             if decoded is None:
                 name = self._one_name(to, "the answer of the decoder")
@@ -162,7 +178,7 @@ class Reader(Expressions[Expression]):
                 of.fail(f"a second decoder: {LATER}", node)
             else:
                 lets.append((self._one_name(to, "an event"), self.read(value)))
-        if run is None:
+        if not runs:
             at = of.body[0] if of.body else of.tree
             of.fail(
                 "begin with the noise and the program: with Flip(p): and below it q, d = Wait(q)",
@@ -170,7 +186,6 @@ class Reader(Expressions[Expression]):
             )
         if decoded is None:
             of.fail("write the decoder with the bits that it gets, as in c = Majority(d)", of.tree)
-        results, program, noise = run
         return (
             Assertion(
                 of.name,
@@ -180,9 +195,7 @@ class Reader(Expressions[Expression]):
                 tuple(inputs),
                 tuple(known),
                 *self._ensured(),
-                results,
-                program,
-                noise,
+                tuple(runs),
                 *decoded,
                 place=of.place(of.tree),
             ),
@@ -231,7 +244,55 @@ class Reader(Expressions[Expression]):
             )
         return found
 
-    def _run(self, node: ast.With) -> tuple[tuple[str, ...], Apply, Expression]:
+    def _table(self, to: ast.expr, value: ast.expr) -> None:
+        """``a = bits(3, 2)``: the results of a program that runs three times and returns two bits."""
+        name, sizes = self._one_name(to, "the results of a loop"), []
+        assert isinstance(value, ast.Call)
+        for x in [] if value.keywords else value.args:
+            size = self.read(x)
+            if not (isinstance(size, Number) and isinstance(size.value, int)):
+                self.of.fail("write whole numbers, as in a = bits(3, 2)", x)
+            sizes.append(size.value)
+        if len(sizes) not in (1, 2) or name in self.tables:
+            self.of.fail(f"write {name} = bits(3, 2) once, for 3 turns with 2 bits each", value)
+        self.tables[name] = tuple(sizes)
+
+    def _runs(self, node: ast.stmt) -> Runs:
+        """``with Flip(p):`` with a program below it, or a loop with several of them."""
+        if isinstance(node, ast.With):
+            return self._run(node)
+        if not isinstance(node, ast.For):
+            self.of.fail(
+                "in a loop stand programs, each below its noise, as in with Flip(p):", node
+            )
+        over: list[Range] = []
+        place = self.of.place(node)
+        body: list[ast.stmt] = [node]
+        while len(body) == 1 and isinstance(node := body[0], ast.For):
+            if node.orelse:
+                self.of.fail("a loop has no else here", node)
+            if not isinstance(node.target, ast.Name):
+                self.of.fail("after for stands one name, and each has its own for", node.target)
+            over.append(self._range(node.target.id, node.iter))
+            body = node.body
+        return Loop(tuple(over), tuple(map(self._runs, body)), place=place)
+
+    def _range(self, name: str, node: ast.expr) -> Range:
+        """``t in range(3)`` is ``t ∈ {0..2}``."""
+        if self.of.called(node) is not range:
+            self.of.fail("write for t in range(3), or range(1, 3)", node)
+        assert isinstance(node, ast.Call)
+        ends = [*map(self.read, node.args)]
+        if len(ends) not in (1, 2) or any(
+            not (isinstance(x, Number) and isinstance(x.value, int)) for x in ends
+        ):
+            self.of.fail("write range(3) or range(1, 3), with whole numbers", node)
+        place, last = self.of.place(node), ends[-1]
+        assert isinstance(last, Number)
+        first = ends[0] if len(ends) == 2 else Number(0, place=place)
+        return Range(name, first, Number(last.value - 1, place=place), place=place)
+
+    def _run(self, node: ast.With) -> Run:
         """``with Flip(p):`` and ``q, d = Wait(q)``."""
         of = self.of
         if len(node.items) != 1 or node.items[0].optional_vars is not None:
@@ -239,17 +300,30 @@ class Reader(Expressions[Expression]):
         if len(node.body) != 1 or (found := of.assigned(node.body[0])) is None:
             of.fail("under with stands one program, as in q, d = Wait(q)", node.body[0])
         to, value = found
-        noise = node.items[0].context_expr
         names = to.elts if isinstance(to, (ast.Tuple, ast.List)) else [to]
-        return (
-            tuple(self._one_name(x, "a result of the program") for x in names),
-            self._called(value, Specified, "a program"),
-            self._called(noise, Noise, "a noise model")
-            if isinstance(noise, ast.Call)
-            else Name(
-                self._known(self._is(of.meaning(noise), Noise, "a noise model", noise), noise)
-            ),
-        )
+        results = tuple(map(self._result, names))
+        program = self._called(value, Specified, "a program")
+        return Run(results, program, self._noise(node.items[0].context_expr), place=of.place(node))
+
+    def _noise(self, node: ast.expr) -> Expression | None:
+        """``Flip(p)``, or None for ``nothing``."""
+        of = self.of
+        if isinstance(node, ast.Call):
+            return self._called(node, Noise, "a noise model")
+        if (value := of.meaning(node)) is nothing:
+            return None
+        return Name(self._known(self._is(value, Noise, "a noise model", node), node))
+
+    def _result(self, node: ast.expr) -> Name | Index:
+        """``q``, or ``a[t]`` in a loop."""
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
+            name = node.value.id
+            if name not in self.tables:
+                self.of.fail(f"say first what {name} is, as in {name} = bits(3, 2)", node)
+            found = self.other(node)
+            assert isinstance(found, Index)
+            return found
+        return Name(self._one_name(node, "a result of the program"), place=self.of.place(node))
 
     def _one_name(self, node: ast.expr | None, what: str) -> str:
         if not isinstance(node, ast.Name):
@@ -379,8 +453,34 @@ def _assign(names: Iterator[str] | tuple[str, ...], value: ast.expr) -> ast.stmt
     return ast.Assign([to[0] if len(to) == 1 else ast.Tuple([*to], ast.Store())], value)
 
 
-def as_python(tree: Assertion) -> str:
-    """The theorem as a function."""
+def _runs(runs: Sequence[Runs]) -> list[ast.stmt]:
+    """The programs, each below its noise."""
+    made: list[ast.stmt] = []
+    for one in runs:
+        if isinstance(one, Loop):
+            inside = _runs(one.body)
+            for r in reversed(one.over):
+                assert isinstance(r.last, Number)
+                ends = [r.first] * (r.first != Number(0)) + [Number(r.last.value + 1)]
+                over = text.call("range", *map(_node, ends))
+                inside = [ast.For(text.raw(r.name), over, inside, [])]
+            made += inside
+        else:
+            noise = _node(one.noise) if one.noise else text.raw(NOTHING)
+            results = [*map(_node, one.results)]
+            to = results[0] if len(results) == 1 else ast.Tuple(results, ast.Store())
+            body: list[ast.stmt] = [ast.Assign([to], _node(one.program))]
+            made.append(ast.With([ast.withitem(noise)], body))
+    return made
+
+
+def as_python(tree: Assertion, tables: Mapping[str, Sequence[int]] | None = None) -> str:
+    """The theorem as a function.
+
+    Args:
+        tree: The theorem.
+        tables: The results of a loop that have numbers, such as ``a[t]``: how many turns there are, and how many bits in each.
+    """
     of = text.call("ℙ", _node(tree.event))
     if tree.value is not None:
         says: ast.expr = ast.Compare(of, [ast.Eq()], [_node(tree.value)])
@@ -394,7 +494,11 @@ def as_python(tree: Assertion) -> str:
     before = [*map(_node, (*tree.range, *tree.known))]
     body: list[ast.stmt] = [ast.Expr(text.call("requires", *before))] if before else []
     body += [
-        ast.With([ast.withitem(_node(tree.noise))], [_assign(tree.results, _node(tree.program))]),
+        *(
+            _assign((name,), text.call("bits", *(text.raw(str(n)) for n in sizes)))
+            for name, sizes in (tables or {}).items()
+        ),
+        *_runs(tree.runs),
         _assign((tree.answer,), _node(tree.decoder)),
         *(_assign((name,), _node(event)) for name, event in tree.lets),
         ast.Expr(text.call("ensures", says)),
@@ -403,17 +507,20 @@ def as_python(tree: Assertion) -> str:
     return text.function("theorem", tree.name, given, body)
 
 
-def of_function(function: Callable[..., Any]) -> tuple[Assertion, dict[str, Any]]:
-    """The tree of a function, and what the names of its parts mean.
+def of_function(
+    function: Callable[..., Any],
+) -> tuple[Assertion, dict[str, Any], dict[str, tuple[int, ...]]]:
+    """The tree of a function, what the names of its parts mean, and the sizes that it gives.
 
     Raises:
         LanguageError: If there is a mistake. The message has the line in the file.
         ValueError: If there is no source.
     """
     of = Function(function)
-    tree, names = Reader(of).parts()
-    compare(of, as_python(tree), _Normal)
-    return finished(tree), names
+    reader = Reader(of)
+    tree, names = reader.parts()
+    compare(of, as_python(tree, reader.tables), _Normal)
+    return finished(tree), names, reader.tables
 
 
 __all__ = ["P", "as_python", "of_function"]

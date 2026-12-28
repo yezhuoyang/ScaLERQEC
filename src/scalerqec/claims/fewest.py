@@ -23,7 +23,8 @@ from ..language.expressions import Binary, Expression, Name, Number
 from ..logicalq._noise_lean import row
 from ..logicalq._noise_lean import text as quoted
 from .derived import ONE, Derivation, _power, _times
-from .rates import Experiment, NoRule
+from .rates import Experiment
+from .runs import NoRule
 
 NODES = 2500
 """One theorem is about so many nodes of the search, for the memory of the kernel."""

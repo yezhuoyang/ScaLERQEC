@@ -19,14 +19,14 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property, reduce
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ..decoder_language import WrittenDecoder, WrittenProgram, decoder
 from ..language.checked import Unproved
-from ..language.expressions import Apply, Binary, Expression, Name, Number
+from ..language.expressions import Apply, Binary, Expression, Index, Name, Number
 from ..language.python import quietly
 from ..language.shown import Shown, Text, listed, pieces
 from ..language.source import LanguageError, Place, PythonPlace
@@ -38,7 +38,8 @@ from .assertion import Assertion, read
 from .derived import Derivation, lean, read_back
 from .ends import Polynomial, at, plus, polynomial, power, times
 from .fewest import FewestDerivation, derivation
-from .rates import CASES, Experiment, NoRule
+from .rates import CASES, Experiment
+from .runs import NoRule, course
 from .theorem_python import as_python, of_function
 from .theorem_review import review
 
@@ -87,7 +88,11 @@ def sum_of(a: Polynomial, name: str) -> Expression:
             ratio = Binary("/", (ratio, Number(size.denominator)))
         variable: Expression = Name(name) if i == 1 else Binary("^", (Name(name), Number(i)))
         term = ratio if not i else variable if size == 1 else Binary("·", (ratio, variable))
-        found = Binary("+" if x > 0 else "−", (found, term)) if found else term
+        sign = "+" if x > 0 else "−"
+        if isinstance(found, Binary) and found.sign == sign:
+            found = replace(found, parts=(*found.parts, term))
+        else:
+            found = Binary(sign, (found, term)) if found else term
     return found or Number(0)
 
 
@@ -123,6 +128,8 @@ class TheoremProof(Proved):
     def _found(self) -> Derivation | str:
         """The derivation, or why there is none."""
         try:
+            if self.of.tree.only is None:
+                raise NoRule("a theorem with several programs has no proof rules yet")
             found = derivation(self.of.experiment, self.of.built)
             self._text = lean(found)
             return found
@@ -254,20 +261,29 @@ class Theorem(Shown):
 
     Attributes:
         tree: Its text as a tree.
-        circuit: The program, which has no noise.
+        programs: The programs by their names. They have no noise.
         noise: The noise model.
         decoder: The decoder, for every graph.
     """
 
     def __init__(
-        self, tree: Assertion, circuit: Specified, noise: Noise, decoder: WrittenDecoder
+        self,
+        tree: Assertion,
+        programs: Mapping[str, Specified],
+        noise: Noise,
+        decoder: WrittenDecoder,
     ) -> None:
-        self.tree, self.circuit, self.noise, self.decoder = tree, circuit, noise, decoder
+        self.tree, self.programs, self.noise, self.decoder = tree, programs, noise, decoder
 
     @property
     def name(self) -> str:
         """Its name."""
         return self.tree.name
+
+    @property
+    def circuit(self) -> Specified:
+        """The first program."""
+        return next(iter(self.programs.values()))
 
     @property
     def spec(self) -> Text:
@@ -276,13 +292,28 @@ class Theorem(Shown):
 
     @property
     def program(self) -> Text:
-        """What it is about: the program, the noise and the decoder."""
+        """What it is about: the programs, the noise and the decoder."""
         return Text(self.tree.body)
 
     @property
     def python(self) -> Text:
         """The same theorem as a Python function with ``@theorem``, written from its tree."""
-        return Text(as_python(self.tree))
+        return Text(as_python(self.tree, self._tables))
+
+    @cached_property
+    def _tables(self) -> dict[str, tuple[int, ...]]:
+        """How many bits ``a`` has, if ``a[t]`` is the result of a loop."""
+        if self.tree.only:
+            return {}
+        of = course(self.tree, self.programs)
+        parts = (x for run in self.tree.every for x in run.results if isinstance(x, Index))
+        names = dict.fromkeys(x.of for x in parts)
+        found = {name.text: of.read(name) for name in names}
+        return {
+            name: (len(x) // x.columns, x.columns) if x.columns else (len(x),)
+            for name, x in found.items()
+            if x is not None
+        }
 
     @property
     def text(self) -> str:
@@ -297,7 +328,7 @@ class Theorem(Shown):
     @cached_property
     def experiment(self) -> Experiment:
         """The numbers of the theorem: what the decoder gets, what the event compares, and what each error flips."""
-        return Experiment(self.tree, self.circuit, self.noise)
+        return Experiment(self.tree, self.programs, self.noise)
 
     @cached_property
     def built(self) -> WrittenProgram:
@@ -326,7 +357,10 @@ class Theorem(Shown):
         if rest:
             what += f"; not used: {', '.join(map(self.decoder.said, rest))}"
         parts = (
-            (self.circuit.title, self.circuit.proof, "used: its lines, not its specification"),
+            *(
+                (x.title, x.proof, "used: its lines, not its specification")
+                for x in self.programs.values()
+            ),
             (self.noise.title, self.noise.proof, "used: its places and rates"),
             (self.decoder.name, self.decoder.proof, what),
         )
@@ -498,14 +532,23 @@ def theorem(text: str | Callable[..., Any], **names: Any) -> Theorem:
 
 def _of_python(function: Callable[..., Any]) -> Theorem:
     """The theorem that a function describes."""
-    tree, names = of_function(function)
+    tree, names, tables = of_function(function)
     made = of_tree(tree, names)
-    for name, value in names.items():
-        if isinstance(value, Code) and made.circuit.library.get(name) != value:
+    for name, sizes in tables.items():
+        if (has := made._tables.get(name)) is None:
             raise LanguageError(
-                f"{made.circuit.title} is written for another code with the name {name}",
-                next(t.place for t in tree.inputs if t.type.name == name),
+                f"no program writes a part of {name}, such as {name}[t]", tree.place
             )
+        if has != sizes:
+            here, there = (f"bits({', '.join(map(str, x))})" for x in (has, sizes))
+            raise LanguageError(f"{name} is {here}, not {there}", tree.place)
+    for name, value in names.items():
+        for x in made.programs.values() if isinstance(value, Code) else ():
+            if x.library.get(name) != value:
+                raise LanguageError(
+                    f"{x.title} is written for another code with the name {name}",
+                    next(t.place for t in tree.inputs if t.type.name == name),
+                )
     return made
 
 
@@ -530,11 +573,12 @@ def of_tree(tree: Assertion, names: Mapping[str, Any]) -> Theorem:
     from .parts import known
 
     every = {**known(), **names}
-    model = tree.noise.head if isinstance(tree.noise, Apply) else tree.noise
+    programs = {str(run.program.head): run.program.head for run in tree.every}
+    models = [x.head if isinstance(x, Apply) else x for run in tree.every if (x := run.noise)]
     return Theorem(
         tree,
-        _part(every, tree.program.head, Specified, "a program"),
-        _part(every, model, Noise, "a noise model"),
+        {name: _part(every, x, Specified, "a program") for name, x in programs.items()},
+        next(_part(every, x, Noise, "a noise model") for x in models),
         _part(every, tree.decoder.head, WrittenDecoder, "a decoder with a text"),
     )
 

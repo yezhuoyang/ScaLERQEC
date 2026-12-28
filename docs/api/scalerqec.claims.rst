@@ -76,6 +76,14 @@ scalerqec.claims.run
    :show-inheritance:
    :undoc-members:
 
+scalerqec.claims.runs
+---------------------
+
+.. automodule:: scalerqec.claims.runs
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.claims.syntax
 -----------------------
 

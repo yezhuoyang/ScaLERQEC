@@ -11,6 +11,33 @@ and for the two ends. The proof is the derivation, and nothing in it comes from 
 gives it a short name. In this version the program only measures operators whose value the first part `{ … }` fixes, the noise is the same at every place, and
 the decoder promises something about |T|. For everything else the answer is that there are no proof rules yet.
 
+**Several rounds.** Programs can run one after the other. Each one stands with its own noise, or with `nothing`, so the text says where a round begins and what has no noise:
+
+```py
+@theorem
+def TwoRounds(p: ℝ, x: 𝔹, q: Rep3):
+    requires(p <= 1 / 2, Z̄(q) == (-1) ** x)
+    a = bits(2, 2)                # two rounds with two results each
+    for t in range(2):
+        with Flip(p):             # a round: Flip acts at its beginning
+            q, a[t] = Wait(q)
+    with nothing:                 # the checks once more, without noise
+        q, d = Checks(q, a)       # d: what has changed from round to round
+    c = Fewest(d)
+    ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 6 * p**2)
+```
+
+The same as a text:
+
+```
+  ≔ for t ∈ {0..1} { (q, a[t] ← Wait(q)) ∥ Flip(p) } ;
+    (q, d ← Checks(q, a)) ∥ nothing ;
+    c ← Fewest(d)
+```
+
+The event is about `q` at the end, after all runs. `.table`, `.review` and `logical_error_rate` work, and a number that is not true is refuted. **There is no proof yet:**
+the status is `✗ NOT PROVED`, because the rules for a loop are still to come.
+
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
 

@@ -21,7 +21,8 @@ from ..logicalq._noise_lean import text as quoted
 from ..logicalq._statement import _registers, _Tree, written
 from .assertion import COMPARED, comparisons
 from .ends import Polynomial, nonnegative, plus, polynomial, power, times
-from .rates import Experiment, NoRule, letters, short
+from .rates import Experiment, letters, short
+from .runs import NoRule
 from .syntax import filled
 
 ONE = Number(1)
@@ -202,7 +203,7 @@ class Derivation:
             raise NoRule(
                 "the event also happens if the answer is just what the errors flip, and there is no rule for that"
             )
-        given = f"{{ {e.tree.input} }} {e.tree.call} with errors T"
+        given = f"{{ {e.tree.input} }} {e.tree.one.call} with errors T"
         ends = [f"{e.tree.decoder.arguments[0]} = ∂T", *self._equations()]
         self.add(self.flow, f"{given} {{ {', '.join(ends)} }}", f"{self.of_flow} checked")
         wanted = dict(e.tree.ends)
@@ -636,14 +637,14 @@ def says(d: Derivation) -> list[str]:
         ]
     )
     types = {n: typed.type for typed in tree.inputs for n in typed.names}
-    inputs = [f"{n} : {types[n]}" for n in [*map(str, tree.program.arguments), *e.apart]]
+    inputs = [f"{n} : {types[n]}" for n in [*map(str, tree.one.program.arguments), *e.apart]]
     known = [str(written(x, e.before)) for x in tree.known]
     return [
         head,
         ", ".join(map(str, tree.range)),
         f"{{ {', '.join([*inputs, *known])} }}",
         f"{{ {tree.says(d.event)} }}",
-        tree.call,
+        tree.one.call,
         str(tree.noise),
         f"{tree.answer} ← {tree.decoder}",
     ]
@@ -720,8 +721,8 @@ def lean(d: Derivation) -> str:
         f"  event := {after.event(d.event)}",
         f"  ends := {row(ends)}",
         f"  returns := {row([*map(quoted, tree.results)])}",
-        f"  calls := {quoted(str(tree.program.head))}",
-        f"  takes := {row([quoted(str(a)) for a in tree.program.arguments])}",
+        f"  calls := {quoted(str(tree.one.program.head))}",
+        f"  takes := {row([quoted(str(a)) for a in tree.one.program.arguments])}",
         "  program := LogicalQ.Checked.program",
         "  noise := Noise.Checked.model",
         "  data := Noise.Checked.data",
