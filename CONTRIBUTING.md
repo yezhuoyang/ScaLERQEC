@@ -109,5 +109,5 @@ We support the Python versions that are named in `pyproject.toml`, on Linux, mac
 
 ## Release
 
-For maintainers: set the version in `pyproject.toml`, date the section in CHANGELOG.md, merge to `main` with all checks green, and publish a GitHub release with the tag `vX.Y.Z`.
+For maintainers: set the version in `pyproject.toml` and in `src/scalerqec/notebook/lab/package.json`, date the section in CHANGELOG.md, merge to `main` with all checks green, and publish a GitHub release with the tag `vX.Y.Z`.
 The workflow *Build wheels and publish to PyPI* tests the source again, builds and tests all wheels, and uploads them.
