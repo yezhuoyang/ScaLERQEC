@@ -70,7 +70,7 @@ def test_a_sweep_finds_the_rates_the_factor_and_the_size():
         and "Larger codes are better at all these strengths" in text
         and "1e-12 per shot" in text
     )
-    assert len(text.splitlines()) == 1 + 6 + len(found.findings)
+    assert len(text.splitlines()) == 2 + 6 + len(found.findings)
 
 
 AT_MOST_ONE = decoder("""

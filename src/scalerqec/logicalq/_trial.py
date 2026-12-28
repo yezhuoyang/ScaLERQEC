@@ -297,6 +297,21 @@ class Trial(Shown):
             return f". The input {some[0]} is 0, and it is set without noise"
         return f". The inputs {listed(some)} are 0, and they are set without noise" if some else ""
 
+    @property
+    def _some(self) -> Any:
+        """Which lines are observables, as `trial` takes it."""
+        if self.named:
+            return [bool(used(f.after) & self.named) for f in self.program.instances]
+        return self.observables
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        """The lines of the specification whose signs are the observables L0, L1, ... of the circuit."""
+        of = self.program
+        lines = [(before, after) for before, after in of.flows if isinstance(after, Is)]
+        logical, _ = _parted(of.found.cases[0], lines, self._some)
+        return tuple(str(of.instances[i]) for i in logical)
+
     def circuit(self, noise: Any = None) -> stim.Circuit:
         """The circuit. Its detectors and its observables are the lines of the specification.
 
@@ -330,16 +345,43 @@ class Trial(Shown):
         others = iter(derive_all(made, more))
         ends = [found.get(p) or next(others) for p, _ in wanted]
         trees = [d[0] for d in of.found.derivations]
-        some = self.observables
-        if self.named:
-            some = [bool(used(f.after) & self.named) for f in of.instances]
         once = self._open and not self._rounds
-        return trial(made, of.flows, trees, ends, noise, self.repeat, some, self.detectors, once)
+        return trial(
+            made, of.flows, trees, ends, noise, self.repeat, self._some, self.detectors, once
+        )
 
 
 def _about(letter: str, p: Word, side: Mapping[str, Value]) -> bool:
     """Whether an operator is a product of X̄, or of Z̄, and of checks."""
     return all(p.commutes(x if letter == "X" else z) for x, z in _logical(side))
+
+
+def _parted(
+    made: Meaning,
+    lines: Sequence[tuple[Word, Is]],
+    observables: Sequence[bool] | Sequence[int] | Sequence[str] | str | None,
+) -> tuple[list[int], list[int]]:
+    """The numbers of the lines that are observables, in their order, and of those about something that is known."""
+    known, given = (
+        Known(len(made.qubits), dict.fromkeys(checks(made.inputs), NONE)),
+        (1 << made.free) - 1,
+    )
+
+    def asked(i: int) -> bool:
+        """Whether the line can fail. If not, it is about something that is known."""
+        return lines[i][0] not in known or lines[i][1].sign & given != 0
+
+    every = range(len(lines))
+    if observables and isinstance(observables[0], bool):
+        logical = [i for i in every if observables[i]]
+        return logical, [i for i in every if not observables[i] and not asked(i)]
+    logical = [i for i in every if asked(i)]
+    certain = [i for i in every if not asked(i)]
+    if isinstance(observables, str):
+        logical = [i for i in logical if _about(observables, lines[i][0], made.inputs)]
+    elif observables is not None:
+        logical = [logical[int(i)] for i in observables]
+    return logical, certain
 
 
 def _latest(value: Records, equal: Mapping[int, Sequence[Records]]) -> Records:
@@ -445,21 +487,10 @@ def trial(
             return not check.qubits or plain(check) in numbers
         return detectors == "XZ" or not (check.z if detectors == "X" else check.x)
 
-    def asked(line: tuple[Word, Is, Word]) -> bool:
-        """Whether the line can fail. If not, it is about something that is known."""
-        return line[0] not in known or line[1].sign & given != 0
-
-    if observables and isinstance(observables[0], bool):
-        logical = [line for line, own in zip(lines, observables) if own]
-        lines = [line for line, own in zip(lines, observables) if not own]
-        observables = None
-    else:
-        logical = [line for line in lines if asked(line)]
-    if isinstance(observables, str):
-        logical = [line for line in logical if _about(observables, line[0], made.inputs)]
-    elif observables is not None:
-        logical = [logical[int(i)] for i in observables]
-    certain = [line for line in lines if not asked(line)]
+    logical, certain = (
+        [lines[i] for i in some]
+        for some in _parted(made, [(a, b) for a, b, _ in lines], observables)
+    )
     told = {plain(c.word) for c in commands(made.rows[: made.begin]) if isinstance(c, Measure)}
     have = {*promised(made.outputs)}
     # a check whose value goes in can have any value

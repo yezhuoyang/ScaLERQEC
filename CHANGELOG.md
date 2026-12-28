@@ -52,6 +52,8 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 
 ### Changed
 
+- Every result says in one line which event its rate is the probability of, such as `event: L ≠ c: at least one of the 12 observables L0 to L11 is not what the decoder answers, c`: `logical_error_rate`,
+  `diagnose`, `compare`, `sweep`, `threshold` and `Test`, as text, in the files (`event`) and on the pages. For a program of LogicalQ it names the lines of the specification.
 - The pages of `diagnose`, `compare`, `sweep` and `threshold` show the answer and the pictures first. Explanations are behind a question mark, and all other numbers are in "Details". The files keep their format,
   with the new keys `warnings` and `doubts`. [docs/diagnosis_reference.md](docs/diagnosis_reference.md)
 - A shot for which a decoder has no answer is counted as a logical error in every method, and every result and page says how many there were.

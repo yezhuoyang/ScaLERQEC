@@ -218,9 +218,7 @@ class _About:
 
     def failure(self) -> list[str]:
         """When a shot fails."""
-        n = self.of.model.num_observables
-        what = "the observable" if n == 1 else f"any of the {n} observables"
-        return [f"L ≠ c: {what} L at the end is not what the decoder answers, c", BY_HAND]
+        return [self.of.event, BY_HAND]
 
     def accept(self) -> list[str]:
         """Which shots count, with and without noise."""
@@ -305,12 +303,8 @@ class _Specified(_About):
 
     def failure(self) -> list[str]:
         """Which lines of the specification the event is about."""
-        some = self.trial.observables
-        lines = f"about {some}̄" if isinstance(some, str) else "about a logical operator"
-        if self.trial.named:
-            lines = f"about {listed(sorted(self.trial.named))}"
         return [
-            f"L ≠ c: a line of the specification {lines} does not hold at the end, after the correction with the answer c",
+            self.of.event,
             "This is what the program is for: the detectors and the observables are the lines of its specification",
         ]
 
@@ -366,7 +360,7 @@ class _Program(_About):
         ends = f"A loop gives up after {most} turns: then the shot {ENDS[then]}"
         ends = "Every WHILE says itself when it gives up" if most == UNLIMITED else ends
         return [
-            "the program itself says so, or L ≠ c: an observable L at the end is not what the decoder answers, c",
+            self.of.event,
             ends,
             BY_HAND,
         ]

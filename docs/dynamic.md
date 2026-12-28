@@ -43,6 +43,7 @@ answer.details["program"]["counts"]["attempts"]     # 1.014 on average
 
 ```text
 LER = 3.997e-05, 95 % interval [3.997e-05, 3.997e-05]
+  event: the program itself says so
   method: exact. The probabilities of all paths, results and faults were added up: there is no statistical error.
   noise: SD6NoiseModel, p = 0.001; decoder: none (the program corrects itself); 0.2 s
 ```

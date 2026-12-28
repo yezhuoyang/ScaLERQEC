@@ -280,6 +280,7 @@ def _told(answer: Answer, case: _Case) -> dict[str, Any]:
         "high": _short(answer.high),
         "rel_err": _short(answer.rel_err),
         "trust": _trust(answer),
+        "event": answer.event,
         **(
             {
                 "per_round": _short(_scaled(answer.ler, case, "round")),
