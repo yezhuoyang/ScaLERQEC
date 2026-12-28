@@ -191,6 +191,10 @@ do not have Lean.
 [`src/scalerqec/written/lean`](../src/scalerqec/written/lean). It needs nothing but Lean. `python verified/decoders/records.py` asks Lean about our decoders and keeps
 its answers, in the same way.
 
+[Logical error rates](../docs/certify.md) have proved lower and upper ends. Their library, `LerProof`, is in
+[`src/scalerqec/certify/lean`](../src/scalerqec/certify/lean) and needs nothing but Lean, too. `python verified/rates/records.py` asks Lean about the circuits in
+the guide. The [reference](../docs/certify_reference.md#the-theorems) says which definitions people have to read.
+
 ## Check the proofs
 
 Install [Lean](https://lean-lang.org/install); it fetches the right version by itself.
