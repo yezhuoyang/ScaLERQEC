@@ -1,4 +1,4 @@
-"""The words of codes, programs and noise models that are Python functions, see :mod:`scalerqec.logicalq._python`.
+"""The words of codes, programs, noise models and theorems that are Python functions, see :mod:`scalerqec.logicalq._python`.
 
 They are only read, and never called. ``from scalerqec.logicalq import *`` has all of them.
 """
@@ -273,6 +273,18 @@ def flip_result(p: Any, *, tag: str = "") -> Any:
     outside("flip_result(p)")
 
 
+# ---------------------------------------------------------------- theorems
+
+
+@word
+def P(event: Any) -> Any:
+    """``ℙ(E)`` in ``ensures``: the probability of an event about the final state. Python reads ``ℙ`` and ``P`` as the same name.
+
+    Example: ``ensures(ℙ(Z̄(q) != (-1) ** (x ^ c)) <= 3 * p**2)``
+    """
+    outside("ℙ(...)")
+
+
 # ---------------------------------------------------------------- names that are there already
 
 X̄, Ȳ, Z̄ = Xbar, Ybar, Zbar  # noqa: PLC2401
@@ -375,6 +387,7 @@ __all__ = [
     "L",
     "M",
     "N",
+    "P",
     "Pauli",
     "Q",
     "R",

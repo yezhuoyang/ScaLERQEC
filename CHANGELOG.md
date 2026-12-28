@@ -6,7 +6,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 
 ### New
 
-- **Codes, programs, noise models and decoders are Python functions** with `@code`, `@program`, `@noise` and `@decoder`, after `from scalerqec.logicalq import *`. A function is read, not called:
+- **Codes, programs, noise models, decoders and theorems are Python functions** with `@code`, `@program`, `@noise`, `@decoder` and `@theorem`, after `from scalerqec.logicalq import *`. A function is read, not called:
   `print` shows the text that Lean checks, `.python` the function, and an error names the line in your file. All of them can also be texts, as before.
   [Write it in Python](docs/language.md#write-it-in-python)
 - **LogicalQ**, a language for codes and logical operations. A program says what it does to Pauli operators, ScaLERQEC finds the proof, and Lean checks it. Without a proof it runs only with `unproved=True`,

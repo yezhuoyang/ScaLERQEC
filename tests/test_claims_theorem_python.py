@@ -7,10 +7,9 @@ from pathlib import Path
 import pytest
 
 from scalerqec import theorem
-from scalerqec.claims.theorem_python import P
 from scalerqec.language.source import LanguageError
 from scalerqec.language.words import ensures, requires
-from scalerqec.logicalq import X, Xbar, Z, Zbar, code
+from scalerqec.logicalq import P, X, Xbar, Z, Zbar, code
 
 PAGE = Path(__file__).parents[1] / "docs/claims.md"
 THREE, FIVE = (
