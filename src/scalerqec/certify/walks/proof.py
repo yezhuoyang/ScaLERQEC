@@ -152,12 +152,12 @@ def find_walks(
     strip = chain.find_strip(matching_graph(model))
     if shared and not every:
         raise ValueError("flips that other detectors see are of use only for every decoder")
-    part, places = strip, places_of(strip, spots(circuit))
-    asked, shift = circuit, list[int]()
-    if places is None:
-        shift = [d for d, other in zip(strip.detectors, strip.side, strict=True) if other]
+    asked, shift = circuit, [d for d, s in zip(strip.detectors, strip.side, strict=True) if s]
+    if shift:
         asked = shifted(circuit, shift)
         strip = chain.find_strip(matching_graph(error_model(asked)[0]))
+    part, places = strip, places_of(strip, spots(circuit))
+    if places is None:
         part, places = parts_of(strip, asked, chain.edge_prices(strip, read_circuit(asked)))
     if every:
         flips = independent(asked, part, every=True, shared=shared, most=most)

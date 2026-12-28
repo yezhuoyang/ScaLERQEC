@@ -327,6 +327,20 @@ def test_a_memory_counts_as_a_whole():
     assert walks.part is walks.strip and not walks.shift
 
 
+def test_the_logical_operator_may_be_anywhere():
+    """The product with checks is the same operator. It crosses other edges of the graph."""
+    circuit = surface(3, 2)
+    program, plain = read_circuit(circuit), find_walks(circuit)
+    # the last detectors compare a check with the data qubits
+    inner = [d for d in strip_of(circuit).detectors if d >= circuit.num_detectors - 4][:2]
+    moved = shifted(circuit, inner)
+    assert set(read_circuit(moved).observables[0]) > set(program.observables[0])
+    assert any(e.observables for e in strip_of(moved).edges if len(e.detectors) == 2)
+    walks = find_walks(moved)
+    assert walks.shift and walks.exact == plain.exact and not plain.shift
+    assert find_walks(moved, every=True).exact == find_walks(circuit, every=True).exact
+
+
 def test_flips_that_only_the_strip_sees():
     """The circuit for every decoder has no fault that a detector outside the strip sees. Where only
     some results of a measurement are kept noisy, it is written as several measurements."""
