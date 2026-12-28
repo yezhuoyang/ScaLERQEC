@@ -614,307 +614,465 @@ namespace Fewest
 open DecoderProof DecoderProof.IR DecoderProof.Load
 
 /-- The text of Fewest, node by node. -/
-def written : Named.Meant.Decoder := ⟨"Fewest", "g", "s", false, [⟨false, "total", none, none⟩, ⟨false, "fewest", none, none⟩, ⟨false, "answers", (some (.binary "∧" (.binary "∧" (.binary "≤" (.size (.name "T")) (.number 4)) (.binary "<" (.field "g" "edges") (.power (.number 2) 20))) (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "≤" (.size (.entry "g" "near" (.name "d"))) (.number 6))))), some "T"⟩], [],
-(.require (.binary "<" (.field "g" "edges") (.power (.number 2) 20))
-(.array false "bits" "there" (.number 1555)
-(.array false "bits" "x" (.binary "×" (.number 1555) (.field "g" "edges"))
+def written : Named.Meant.Decoder := ⟨"Fewest", "g", "s", false, [⟨false, "total", none, none⟩, ⟨false, "fewest", none, none⟩, ⟨false, "answers", (some (.binary "∧" (.binary "∧" (.binary "∧" (.binary "≤" (.size (.name "T")) (.number 4)) (.binary "<" (.field "g" "edges") (.power (.number 2) 20))) (.binary "<" (.field "g" "detectors") (.power (.number 2) 20))) (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "≤" (.size (.entry "g" "near" (.name "d"))) (.number 8))))), some "T"⟩], [],
+(.require (.binary "∧" (.binary "<" (.field "g" "edges") (.power (.number 2) 20)) (.binary "<" (.field "g" "detectors") (.power (.number 2) 20)))
+(.array false "bits" "x" (.field "g" "edges")
 (.array false "bits" "t" (.field "g" "detectors")
-(.assign false (.name "at") (.number 1555)
-(.assign false (.item "there" (.number 0)) (.number 1)
-(.count "m" (.number 0) (.number 1555) none [(.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "=" (.item "there" (.name "b")) (.number 1)) (.binary "<" (.name "b") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 1))))), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "=" (.item "there" (.name "b")) (.number 1)) (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))), (.binary "→" (.binary "=" (.name "at") (.number 1555)) (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "→" (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i"))) (.number 4)) (.big "∃" "b" (.number 0) (.number 1555) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "≤" (.name "m") (.name "b")) (.binary "=" (.item "there" (.name "b")) (.number 1))) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "b") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b"))))))))), (.binary "→" (.binary "≠" (.name "at") (.number 1555)) (.binary "∧" (.binary "∧" (.binary "<" (.name "at") (.number 1555)) (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.cell "x" (.name "at") (.name "i")))))) (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "at") (.name "i"))) (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i")))))))] (.choice (.binary "∧" (.item "there" (.name "m")) (.binary "=" (.name "at") (.number 1555))) (.count "d" (.number 0) (.field "g" "detectors") none [(.big "∀" "v" (.number 0) (.name "d") (.binary "=" (.item "t" (.name "v")) (.item "s" (.name "v"))))] (.assign false (.item "t" (.name "d")) (.item "s" (.name "d"))
+(.array false "array" "e" (.number 6)
+(.array false "array" "v" (.number 6)
+(.array false "array" "tried" (.number 6)
+(.array false "array" "ways" (.number 8)
+(.array true "array" "todo" (.number 6)
+(.assign false (.name "most") (.number 0)
+(.count "h" (.number 0) (.field "g" "edges") none [(.binary "∧" (.binary "≤" (.name "most") (.field "g" "detectors")) (.big "∀" "i" (.number 0) (.name "h") (.binary "≤" (.among "Σ" "d" (.entry "g" "ends" (.name "i")) (.number 1)) (.name "most")))), (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "=" (.item "x" (.name "i")) (.number 0)))] (.assign false (.name "n") (.number 0)
+(.each "_d" (.entry "g" "ends" (.name "h")) [(.binary "=" (.binary "+" (.name "n") (.among "Σ" "b" (.name "rest") (.number 1))) (.among "Σ" "b" (.entry "g" "ends" (.name "h")) (.number 1)))] (.assign false (.name "n") (.binary "+" (.name "n") (.number 1))
 .done)
-(.count "e" (.number 0) (.field "g" "edges") none [(.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "t" (.name "d")) (.binary "⊕" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.binary "·" (.binary "<" (.name "i") (.name "e")) (.cell "x" (.name "m") (.name "i")))))))] (.choice (.cell "x" (.name "m") (.name "e")) (.each "d" (.entry "g" "ends" (.name "e")) [(.binary "=" (.cell "x" (.name "m") (.name "e")) (.number 1)), (.big "∀" "r" (.number 0) (.field "g" "detectors") (.binary "=" (.item "t" (.name "r")) (.binary "⊕" (.binary "⊕" (.binary "⊕" (.item "s" (.name "r")) (.among "⊕" "i" (.entry "g" "near" (.name "r")) (.binary "·" (.binary "<" (.name "i") (.name "e")) (.cell "x" (.name "m") (.name "i"))))) (.among "⊕" "v" (.entry "g" "ends" (.name "e")) (.binary "=" (.name "v") (.name "r")))) (.among "⊕" "v" (.name "rest") (.binary "=" (.name "v") (.name "r"))))))] (.assign false (.item "t" (.name "d")) (.binary "⊕" (.item "t" (.name "d")) (.number 1))
+(.choice (.binary "<" (.name "most") (.name "n")) (.assign false (.name "most") (.name "n")
+.done) .done
+.done)))
+(.count "d" (.number 0) (.field "g" "detectors") none [(.big "∀" "u" (.number 0) (.name "d") (.binary "=" (.item "t" (.name "u")) (.item "s" (.name "u"))))] (.assign false (.item "t" (.name "d")) (.item "s" (.name "d"))
+.done)
+(.assign false (.name "found") (.number 0)
+(.assign false (.name "m") (.number 0)
+(.assign false (.name "j") (.number 0)
+(.assign false (.item "tried" (.number 0)) (.number 0)
+(.assign true (.item "todo" (.number 0)) (.number 8)
+(.assign false (.name "move") (.field "g" "edges")
+(.repeat (.binary "∧" (.no (.name "found")) (.binary "≤" (.name "m") (.number 4))) (.number 1334) [(.binary "∧" (.binary "≤" (.name "most") (.field "g" "detectors")) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "≤" (.among "Σ" "d" (.entry "g" "ends" (.name "i")) (.number 1)) (.name "most")))), (.binary "≤" (.name "rest") (.number 1334)), (.binary "∧" (.binary "<" (.name "m") (.number 6)) (.binary "≤" (.name "j") (.name "m"))), (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "t" (.name "d")) (.binary "⊕" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.binary "⊕" (.item "x" (.name "i")) (.binary "=" (.name "i") (.name "move"))))))), (.binary "=" (.binary "+" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "x" (.name "i"))) (.name "j")) (.name "m")), (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.item "x" (.name "i")) (.number 1)) (.big "∃" "a" (.number 0) (.number 6) (.binary "∧" (.binary "∧" (.binary "<" (.name "j") (.name "a")) (.binary "≤" (.name "a") (.name "m"))) (.binary "=" (.item "e" (.name "a")) (.name "i")))))), (.big "∀" "a" (.number 0) (.number 6) (.binary "→" (.binary "∧" (.binary "<" (.name "j") (.name "a")) (.binary "≤" (.name "a") (.name "m"))) (.binary "∧" (.binary "∧" (.binary "<" (.item "e" (.name "a")) (.field "g" "edges")) (.binary "=" (.item "x" (.item "e" (.name "a"))) (.number 1))) (.big "∀" "b" (.number 0) (.name "a") (.binary "→" (.binary "<" (.name "j") (.name "b")) (.binary "≠" (.item "e" (.name "b")) (.item "e" (.name "a")))))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "≤" (.name "m") (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i"))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "→" (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i"))) (.name "m")) (.binary "→" (.binary "=" (.name "found") (.number 0)) (.big "∃" "a" (.number 0) (.number 6) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "≤" (.name "j") (.name "a")) (.binary "≤" (.name "a") (.name "m"))) (.big "∀" "b" (.number 0) (.number 6) (.binary "→" (.binary "∧" (.binary "<" (.name "a") (.name "b")) (.binary "≤" (.name "b") (.name "m"))) (.binary "∧" (.binary "<" (.item "e" (.name "b")) (.field "g" "edges")) (.binary "=" (.item "T" (.item "e" (.name "b"))) (.number 1)))))) (.binary "∨" (.binary "=" (.item "tried" (.name "a")) (.number 0)) (.binary "∧" (.binary "<" (.item "v" (.name "a")) (.field "g" "detectors")) (.among "∃" "h" (.entry "g" "near" (.item "v" (.name "a"))) (.binary "∧" (.binary "∧" (.binary "≤" (.item "tried" (.name "a")) (.name "h")) (.binary "=" (.item "T" (.name "h")) (.number 1))) (.big "∀" "b" (.number 0) (.number 6) (.binary "→" (.binary "∧" (.binary "<" (.name "a") (.name "b")) (.binary "≤" (.name "b") (.name "m"))) (.binary "≠" (.item "e" (.name "b")) (.name "h"))))))))))))), (.binary "→" (.binary "∨" (.binary "≠" (.name "found") (.number 0)) (.binary "∧" (.binary "=" (.name "j") (.number 0)) (.binary "<" (.number 0) (.name "m")))) (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "x" (.name "i")))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "≤" (.among "Σ" "h" (.entry "g" "near" (.name "d")) (.number 1)) (.number 8))) (.big "∀" "a" (.number 0) (.number 6) (.binary "→" (.binary "∧" (.binary "≤" (.name "j") (.name "a")) (.binary "≤" (.name "a") (.name "m"))) (.binary "∧" (.binary "≤" (.item "todo" (.name "a")) (.number 8)) (.binary "∨" (.binary "∧" (.binary "=" (.item "tried" (.name "a")) (.number 0)) (.binary "=" (.item "todo" (.name "a")) (.number 8))) (.binary "∧" (.binary "∧" (.binary "<" (.number 0) (.item "tried" (.name "a"))) (.binary "<" (.item "v" (.name "a")) (.field "g" "detectors"))) (.binary "≤" (.among "Σ" "h" (.entry "g" "near" (.item "v" (.name "a"))) (.binary "<" (.item "tried" (.name "a")) (.binary "+" (.name "h") (.number 1)))) (.item "todo" (.name "a"))))))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "≤" (.among "Σ" "h" (.entry "g" "near" (.name "d")) (.number 1)) (.number 8))) (.binary "∨" (.binary "∨" (.binary "≠" (.name "found") (.number 0)) (.binary "∧" (.binary "∧" (.binary "=" (.name "j") (.number 0)) (.binary "<" (.number 0) (.name "m"))) (.binary "<" (.number 0) (.name "rest")))) (.binary "<" (.binary "+" (.big "Σ" "a" (.number 0) (.number 5) (.binary "·" (.binary "·" (.binary "<" (.name "j") (.binary "+" (.name "a") (.number 1))) (.binary "<" (.name "a") (.binary "+" (.name "m") (.number 1)))) (.binary "+" (.binary "·" (.item "todo" (.name "a")) (.big "Σ" "i" (.number 0) (.name "a") (.binary ">>" (.binary "<<" (.number 2) (.binary "·" (.number 3) (.name "i"))) (.number 3)))) (.number 1)))) (.big "Σ" "a" (.number 0) (.number 5) (.binary "·" (.binary "<" (.name "m") (.name "a")) (.binary "+" (.binary "·" (.number 8) (.big "Σ" "i" (.number 0) (.name "a") (.binary ">>" (.binary "<<" (.number 2) (.binary "·" (.number 3) (.name "i"))) (.number 3)))) (.number 1))))) (.name "rest"))))] (.choice (.binary "<" (.name "move") (.field "g" "edges")) (.each "d" (.entry "g" "ends" (.name "move")) [(.big "∀" "u" (.number 0) (.field "g" "detectors") (.binary "=" (.item "t" (.name "u")) (.binary "⊕" (.binary "⊕" (.item "s" (.name "u")) (.among "⊕" "i" (.entry "g" "near" (.name "u")) (.item "x" (.name "i")))) (.among "⊕" "b" (.name "rest") (.binary "=" (.name "b") (.name "u"))))))] (.assign false (.item "t" (.name "d")) (.binary "⊕" (.item "t" (.name "d")) (.number 1))
 .done)
 .done) .done
+(.assign false (.name "c") (.number 0)
+(.assign false (.name "lit") (.field "g" "detectors")
+(.count "d" (.number 0) (.field "g" "detectors") none [(.big "∀" "u" (.number 0) (.field "g" "detectors") (.binary "=" (.item "t" (.name "u")) (.binary "⊕" (.item "s" (.name "u")) (.among "⊕" "i" (.entry "g" "near" (.name "u")) (.item "x" (.name "i")))))), (.binary "=" (.name "c") (.big "Σ" "u" (.number 0) (.name "d") (.item "t" (.name "u")))), (.binary "∨" (.binary "=" (.name "c") (.number 0)) (.binary "∧" (.binary "<" (.name "lit") (.field "g" "detectors")) (.binary "=" (.item "t" (.name "lit")) (.number 1))))] (.choice (.item "t" (.name "d")) (.assign false (.name "c") (.binary "+" (.name "c") (.number 1))
+(.assign false (.name "lit") (.name "d")
+.done)) .done
 .done)
-(.assign false (.name "v") (.field "g" "detectors")
-(.count "d" (.number 0) (.field "g" "detectors") none [(.binary "∨" (.binary "∧" (.binary "=" (.name "v") (.field "g" "detectors")) (.big "∀" "u" (.number 0) (.name "d") (.binary "=" (.item "t" (.name "u")) (.number 0)))) (.binary "∧" (.binary "<" (.name "v") (.name "d")) (.binary "=" (.item "t" (.name "v")) (.number 1))))] (.choice (.item "t" (.name "d")) (.assign false (.name "v") (.name "d")
+(.choice (.binary "=" (.name "c") (.number 0)) (.assign false (.name "found") (.number 1)
+(.assign false (.name "move") (.field "g" "edges")
+.done)) (.assign false (.name "at") (.name "lit")
+(.choice (.binary ">" (.item "tried" (.name "j")) (.number 0)) (.assign false (.name "at") (.item "v" (.name "j"))
 .done) .done
-.done)
-(.choice (.binary "=" (.name "v") (.field "g" "detectors")) (.assign false (.name "at") (.name "m")
-.done) (.choice (.binary "<" (.name "m") (.number 259)) (.count "j" (.number 0) (.field "g" "edges") none [(.binary "<" (.name "v") (.field "g" "detectors")), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "∧" (.binary "<" (.binary "·" (.number 6) (.name "m")) (.name "b")) (.binary "<" (.name "b") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 7)))) (.big "∀" "u" (.number 0) (.name "j") (.binary "=" (.cell "x" (.name "b") (.name "u")) (.cell "x" (.name "m") (.name "u")))))), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "=" (.item "there" (.name "b")) (.number 1)) (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "→" (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i"))) (.number 4)) (.binary "∨" (.binary "∧" (.binary "∧" (.binary "∧" (.binary "=" (.item "there" (.name "m")) (.number 1)) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "m") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "m") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "m")) (.binary "<" (.number 6) (.name "m"))) (.binary "<" (.number 42) (.name "m"))) (.binary "<" (.number 258) (.name "m"))))) (.among "∃" "h" (.entry "g" "near" (.name "v")) (.binary "∧" (.binary "=" (.item "T" (.name "h")) (.number 1)) (.binary "=" (.cell "x" (.name "m") (.name "h")) (.number 0))))) (.big "∃" "b" (.number 0) (.number 1555) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "<" (.name "m") (.name "b")) (.binary "=" (.item "there" (.name "b")) (.number 1))) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "b") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))))))] (.count "r" (.number 0) (.number 6) none [(.binary "<" (.name "v") (.field "g" "detectors")), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "∧" (.binary "<" (.binary "·" (.number 6) (.name "m")) (.name "b")) (.binary "<" (.name "b") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 7)))) (.binary "∧" (.big "∀" "u" (.number 0) (.name "j") (.binary "=" (.cell "x" (.name "b") (.name "u")) (.cell "x" (.name "m") (.name "u")))) (.binary "→" (.binary "<" (.name "b") (.binary "+" (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 1)) (.name "r"))) (.binary "=" (.cell "x" (.name "b") (.name "j")) (.cell "x" (.name "m") (.name "j"))))))), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "=" (.item "there" (.name "b")) (.number 1)) (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "→" (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i"))) (.number 4)) (.binary "∨" (.binary "∧" (.binary "∧" (.binary "∧" (.binary "=" (.item "there" (.name "m")) (.number 1)) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "m") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "m") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "m")) (.binary "<" (.number 6) (.name "m"))) (.binary "<" (.number 42) (.name "m"))) (.binary "<" (.number 258) (.name "m"))))) (.among "∃" "h" (.entry "g" "near" (.name "v")) (.binary "∧" (.binary "=" (.item "T" (.name "h")) (.number 1)) (.binary "=" (.cell "x" (.name "m") (.name "h")) (.number 0))))) (.big "∃" "b" (.number 0) (.number 1555) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "<" (.name "m") (.name "b")) (.binary "=" (.item "there" (.name "b")) (.number 1))) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "b") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))))))] (.assign false (.cell "x" (.binary "+" (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 1)) (.name "r")) (.name "j")) (.cell "x" (.name "m") (.name "j"))
-.done)
-.done)
-(.assign false (.name "n") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 1))
-(.each "e" (.entry "g" "near" (.name "v")) [(.binary "∧" (.binary "∧" (.binary "<" (.binary "·" (.number 6) (.name "m")) (.name "n")) (.binary "<" (.name "n") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 8)))) (.binary "=" (.binary "+" (.name "n") (.among "Σ" "h" (.name "rest") (.number 1))) (.binary "+" (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 1)) (.among "Σ" "h" (.entry "g" "near" (.name "v")) (.number 1))))), (.among "∀" "h" (.name "rest") (.binary "<" (.name "h") (.field "g" "edges"))), (.binary "∧" (.binary "∧" (.binary "=" (.name "at") (.number 1555)) (.binary "=" (.item "there" (.name "m")) (.number 1))) (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "=" (.item "there" (.name "b")) (.number 1)) (.binary "<" (.name "b") (.name "n"))))), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "∧" (.binary "≤" (.name "n") (.name "b")) (.binary "<" (.name "b") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 7)))) (.big "∀" "u" (.number 0) (.field "g" "edges") (.binary "=" (.cell "x" (.name "b") (.name "u")) (.cell "x" (.name "m") (.name "u")))))), (.big "∀" "b" (.number 0) (.number 1555) (.binary "→" (.binary "=" (.item "there" (.name "b")) (.number 1)) (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))), (.binary "→" (.big "∀" "d" (.number 0) (.field "g" "detectors") (.binary "=" (.item "s" (.name "d")) (.among "⊕" "i" (.entry "g" "near" (.name "d")) (.item "T" (.name "i"))))) (.binary "→" (.binary "≤" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.item "T" (.name "i"))) (.number 4)) (.binary "∨" (.binary "∧" (.binary "∧" (.binary "∧" (.binary "=" (.item "there" (.name "m")) (.number 1)) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "m") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "m") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "m")) (.binary "<" (.number 6) (.name "m"))) (.binary "<" (.number 42) (.name "m"))) (.binary "<" (.number 258) (.name "m"))))) (.among "∃" "h" (.name "rest") (.binary "∧" (.binary "=" (.item "T" (.name "h")) (.number 1)) (.binary "=" (.cell "x" (.name "m") (.name "h")) (.number 0))))) (.big "∃" "b" (.number 0) (.number 1555) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "<" (.name "m") (.name "b")) (.binary "=" (.item "there" (.name "b")) (.number 1))) (.big "∀" "i" (.number 0) (.field "g" "edges") (.binary "→" (.binary "=" (.cell "x" (.name "b") (.name "i")) (.number 1)) (.binary "=" (.item "T" (.name "i")) (.number 1))))) (.binary "=" (.big "Σ" "i" (.number 0) (.field "g" "edges") (.cell "x" (.name "b") (.name "i"))) (.binary "+" (.binary "+" (.binary "+" (.binary "<" (.number 0) (.name "b")) (.binary "<" (.number 6) (.name "b"))) (.binary "<" (.number 42) (.name "b"))) (.binary "<" (.number 258) (.name "b")))))))))] (.require (.binary "<" (.name "n") (.binary "+" (.binary "·" (.number 6) (.name "m")) (.number 7)))
-(.assign false (.cell "x" (.name "n") (.name "e")) (.number 1)
-(.assign false (.item "there" (.name "n")) (.number 1)
+(.assign false (.name "n") (.number 0)
+(.each "h" (.entry "g" "near" (.name "at")) [(.binary "∧" (.binary "<" (.name "at") (.field "g" "detectors")) (.binary "∨" (.binary "∧" (.binary "=" (.item "tried" (.name "j")) (.number 0)) (.binary "=" (.item "t" (.name "at")) (.number 1))) (.binary "∧" (.binary "≠" (.item "tried" (.name "j")) (.number 0)) (.binary "=" (.name "at") (.item "v" (.name "j")))))), (.binary "≤" (.binary "+" (.name "n") (.among "Σ" "i" (.name "rest") (.number 1))) (.among "Σ" "i" (.entry "g" "near" (.name "at")) (.number 1))), (.among "∀" "i" (.name "rest") (.among "∃" "b" (.entry "g" "near" (.name "at")) (.binary "=" (.name "b") (.name "i")))), (.big "∀" "i" (.number 0) (.number 8) (.binary "→" (.binary "<" (.name "i") (.name "n")) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "<" (.item "ways" (.name "i")) (.field "g" "edges")) (.binary "≤" (.item "tried" (.name "j")) (.item "ways" (.name "i")))) (.binary "=" (.item "x" (.item "ways" (.name "i"))) (.number 0))) (.among "∃" "h" (.entry "g" "near" (.name "at")) (.binary "=" (.name "h") (.item "ways" (.name "i"))))))), (.among "∀" "h" (.entry "g" "near" (.name "at")) (.binary "→" (.binary "∧" (.binary "≤" (.item "tried" (.name "j")) (.name "h")) (.binary "=" (.item "x" (.name "h")) (.number 0))) (.binary "∨" (.big "∃" "i" (.number 0) (.number 8) (.binary "∧" (.binary "<" (.name "i") (.name "n")) (.binary "=" (.item "ways" (.name "i")) (.name "h")))) (.among "∃" "i" (.name "rest") (.binary "=" (.name "i") (.name "h"))))))] (.choice (.binary "∧" (.binary "≤" (.item "tried" (.name "j")) (.name "h")) (.no (.item "x" (.name "h")))) (.assign false (.item "ways" (.name "n")) (.name "h")
 (.assign false (.name "n") (.binary "+" (.name "n") (.number 1))
-.done))))
-.done))) .done
+.done)) .done
 .done)
+(.assign false (.name "move") (.field "g" "edges")
+(.count "i" (.number 0) (.number 8) none [(.among "∀" "h" (.entry "g" "near" (.name "at")) (.binary "→" (.binary "∧" (.binary "≤" (.item "tried" (.name "j")) (.name "h")) (.binary "=" (.item "x" (.name "h")) (.number 0))) (.big "∃" "b" (.number 0) (.number 8) (.binary "∧" (.binary "<" (.name "b") (.name "n")) (.binary "=" (.item "ways" (.name "b")) (.name "h")))))), (.binary "∨" (.binary "=" (.name "move") (.field "g" "edges")) (.binary "∧" (.binary "∧" (.binary "∧" (.binary "∧" (.binary "∧" (.among "∃" "h" (.entry "g" "near" (.name "at")) (.binary "=" (.name "h") (.name "move"))) (.binary "<" (.name "move") (.field "g" "edges"))) (.binary "≤" (.item "tried" (.name "j")) (.name "move"))) (.binary "=" (.item "x" (.name "move")) (.number 0))) (.binary "<" (.number 0) (.name "j"))) (.binary "≤" (.binary "+" (.binary "+" (.name "c") (.among "Σ" "u" (.entry "g" "ends" (.name "move")) (.number 1))) (.name "most")) (.binary "+" (.binary "·" (.name "most") (.name "j")) (.binary "·" (.number 2) (.among "Σ" "u" (.entry "g" "ends" (.name "move")) (.item "t" (.name "u")))))))), (.big "∀" "b" (.number 0) (.name "i") (.binary "→" (.binary "∧" (.binary "<" (.name "b") (.name "n")) (.binary "<" (.number 0) (.name "j"))) (.binary "∧" (.binary "<" (.item "ways" (.name "b")) (.field "g" "edges")) (.binary "→" (.binary "≤" (.binary "+" (.binary "+" (.name "c") (.among "Σ" "u" (.entry "g" "ends" (.item "ways" (.name "b"))) (.number 1))) (.name "most")) (.binary "+" (.binary "·" (.name "most") (.name "j")) (.binary "·" (.number 2) (.among "Σ" "u" (.entry "g" "ends" (.item "ways" (.name "b"))) (.item "t" (.name "u")))))) (.binary "≤" (.name "move") (.item "ways" (.name "b")))))))] (.choice (.binary "<" (.name "i") (.name "n")) (.assign false (.name "h") (.item "ways" (.name "i"))
+(.assign false (.name "on") (.number 0)
+(.assign false (.name "off") (.number 0)
+(.each "d" (.entry "g" "ends" (.name "h")) [(.binary "∧" (.binary "<" (.name "h") (.field "g" "edges")) (.binary "=" (.name "h") (.item "ways" (.name "i")))), (.binary "=" (.binary "+" (.name "on") (.among "Σ" "b" (.name "rest") (.item "t" (.name "b")))) (.among "Σ" "b" (.entry "g" "ends" (.name "h")) (.item "t" (.name "b")))), (.binary "=" (.binary "+" (.binary "+" (.name "on") (.name "off")) (.among "Σ" "b" (.name "rest") (.number 1))) (.among "Σ" "b" (.entry "g" "ends" (.name "h")) (.number 1)))] (.choice (.item "t" (.name "d")) (.assign false (.name "on") (.binary "+" (.name "on") (.number 1))
+.done) (.assign false (.name "off") (.binary "+" (.name "off") (.number 1))
+.done)
+.done)
+(.choice (.binary "∧" (.binary "∧" (.binary "<" (.name "h") (.name "move")) (.binary "<" (.number 0) (.name "j"))) (.binary "≤" (.binary "+" (.binary "+" (.name "c") (.name "off")) (.name "most")) (.binary "+" (.binary "·" (.name "most") (.name "j")) (.name "on")))) (.assign false (.name "move") (.name "h")
+.done) .done
 .done))))) .done
 .done)
-(.require (.binary "<" (.name "at") (.number 1555))
+(.choice (.binary "<" (.name "move") (.field "g" "edges")) (.assign false (.item "x" (.name "move")) (.number 1)
+(.assign false (.item "e" (.name "j")) (.name "move")
+(.assign false (.item "v" (.name "j")) (.name "at")
+(.assign false (.item "tried" (.name "j")) (.binary "+" (.name "move") (.number 1))
+(.assign true (.item "todo" (.name "j")) (.binary "−" (.item "todo" (.name "j")) (.number 1))
+(.assign false (.name "j") (.binary "−" (.name "j") (.number 1))
+(.assign false (.item "tried" (.name "j")) (.number 0)
+(.assign true (.item "todo" (.name "j")) (.number 8)
+.done)))))))) (.assign false (.name "j") (.binary "+" (.name "j") (.number 1))
+(.choice (.binary "≤" (.name "j") (.name "m")) (.assign false (.name "move") (.item "e" (.name "j"))
+(.assign false (.item "x" (.name "move")) (.number 0)
+.done)) (.assign false (.name "m") (.binary "+" (.name "m") (.number 1))
+(.assign false (.name "j") (.name "m")
+(.assign false (.item "tried" (.name "j")) (.number 0)
+(.assign true (.item "todo" (.name "j")) (.number 8)
+.done))))
+.done))
+.done)))))))
+.done)))))
+(.require (.name "found")
 (.assign false (.name "o") (.number 0)
-(.count "e" (.number 0) (.field "g" "edges") none [(.binary "∧" (.binary "<" (.name "at") (.number 1555)) (.binary "=" (.name "o") (.big "⊕" "i" (.number 0) (.name "e") (.binary "·" (.cell "x" (.name "at") (.name "i")) (.entry "g" "flips" (.name "i"))))))] (.choice (.cell "x" (.name "at") (.name "e")) (.assign false (.name "o") (.binary "⊕" (.name "o") (.entry "g" "flips" (.name "e")))
+(.count "h" (.number 0) (.field "g" "edges") none [(.binary "∧" (.binary "≠" (.name "found") (.number 0)) (.binary "=" (.name "o") (.big "⊕" "i" (.number 0) (.name "h") (.binary "·" (.item "x" (.name "i")) (.entry "g" "flips" (.name "i"))))))] (.choice (.item "x" (.name "h")) (.assign false (.name "o") (.binary "⊕" (.name "o") (.entry "g" "flips" (.name "h")))
 .done) .done
 .done)
-.done)))))))))),
+.done))))))))))))))))))))),
 (.name "o")⟩
 
 -- This is the text.
 #guard written.text = "decoder Fewest (g : Graph, s : Syndrome)
     ⊨ total,
       { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| },
-      ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 6: { s = ∂T } ↦ { c ≠ ⊥ } ≔ {
-  require g.edges < 2²⁰ ;
-  bits there[1555] ;
-  bits x[1555 × g.edges] ;
+      ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ g.detectors < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 8: { s = ∂T } ↦ { c ≠ ⊥ } ≔ {
+  require g.edges < 2²⁰ ∧ g.detectors < 2²⁰ ;
+  bits x[g.edges] ;
   bits t[g.detectors] ;
-  at ← 1555 ;
-  there[0] ← 1 ;
-  for m < 1555
-      invariant ∀ b < 1555, there[b] = 1 → b < (6·m) + 1
-      invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
-      invariant at = 1555 → (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → ∃ b < 1555, m ≤ b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b)
-      invariant at ≠ 1555 → at < 1555 ∧ (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], x[at, i]) ∧ ((∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, x[at, i]) ≤ Σ i < g.edges, T[i]) {
-    if there[m] ∧ at = 1555 {
-      for d < g.detectors invariant ∀ v < d, t[v] = s[v] { t[d] ← s[d] } ;
-      for e < g.edges
-          invariant ∀ d < g.detectors, t[d] = s[d] ⊕ (⊕ i ∈ g.near[d], (i < e)·x[m, i]) {
-        if x[m, e] {
-          for d ∈ g.ends[e]
-              invariant x[m, e] = 1
-              invariant ∀ r < g.detectors, t[r] = s[r] ⊕ (⊕ i ∈ g.near[r], (i < e)·x[m, i]) ⊕ (⊕ v ∈ g.ends[e], (v = r)) ⊕ (⊕ v ∈ rest, (v = r)) { t[d] ← t[d] ⊕ 1 }
+  array e[6] ;
+  array v[6] ;
+  array tried[6] ;
+  array ways[8] ;
+  ghost array todo[6] ;
+  most ← 0 ;
+  for h < g.edges
+      invariant most ≤ g.detectors ∧ ∀ i < h, (Σ d ∈ g.ends[i], 1) ≤ most
+      invariant ∀ i < g.edges, x[i] = 0 {
+    n ← 0 ;
+    for _d ∈ g.ends[h] invariant n + (Σ b ∈ rest, 1) = Σ b ∈ g.ends[h], 1 { n ← n + 1 } ;
+    if most < n { most ← n }
+  } ;
+  for d < g.detectors invariant ∀ u < d, t[u] = s[u] { t[d] ← s[d] } ;
+  found ← 0 ;
+  m ← 0 ;
+  j ← 0 ;
+  tried[0] ← 0 ;
+  ghost todo[0] ← 8 ;
+  move ← g.edges ;
+  while ¬ found ∧ m ≤ 4 max 1334
+      invariant most ≤ g.detectors ∧ ∀ i < g.edges, (Σ d ∈ g.ends[i], 1) ≤ most
+      invariant rest ≤ 1334
+      invariant m < 6 ∧ j ≤ m
+      invariant ∀ d < g.detectors, t[d] = s[d] ⊕ (⊕ i ∈ g.near[d], x[i] ⊕ (i = move))
+      invariant (Σ i < g.edges, x[i]) + j = m
+      invariant ∀ i < g.edges, x[i] = 1 → ∃ a < 6, j < a ∧ a ≤ m ∧ e[a] = i
+      invariant ∀ a < 6, j < a ∧ a ≤ m → e[a] < g.edges ∧ x[e[a]] = 1 ∧ ∀ b < a, j < b → e[b] ≠ e[a]
+      invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → m ≤ Σ i < g.edges, T[i]
+      invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ m → found = 0 → ∃ a < 6, j ≤ a ∧ a ≤ m ∧ (∀ b < 6, a < b ∧ b ≤ m → e[b] < g.edges ∧ T[e[b]] = 1) ∧ (tried[a] = 0 ∨ v[a] < g.detectors ∧ ∃ h ∈ g.near[v[a]], tried[a] ≤ h ∧ T[h] = 1 ∧ ∀ b < 6, a < b ∧ b ≤ m → e[b] ≠ h)
+      invariant found ≠ 0 ∨ j = 0 ∧ 0 < m → ∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], x[i]
+      invariant (∀ d < g.detectors, (Σ h ∈ g.near[d], 1) ≤ 8) → ∀ a < 6, j ≤ a ∧ a ≤ m → todo[a] ≤ 8 ∧ (tried[a] = 0 ∧ todo[a] = 8 ∨ 0 < tried[a] ∧ v[a] < g.detectors ∧ (Σ h ∈ g.near[v[a]], (tried[a] < h + 1)) ≤ todo[a])
+      invariant (∀ d < g.detectors, (Σ h ∈ g.near[d], 1) ≤ 8) → found ≠ 0 ∨ j = 0 ∧ 0 < m ∧ 0 < rest ∨ (Σ a < 5, (j < a + 1)·(a < m + 1)·((todo[a]·(Σ i < a, (2 << (3·i)) >> 3)) + 1)) + (Σ a < 5, (m < a)·((8·(Σ i < a, (2 << (3·i)) >> 3)) + 1)) < rest {
+    if move < g.edges {
+      for d ∈ g.ends[move]
+          invariant ∀ u < g.detectors, t[u] = s[u] ⊕ (⊕ i ∈ g.near[u], x[i]) ⊕ (⊕ b ∈ rest, (b = u)) { t[d] ← t[d] ⊕ 1 }
+    } ;
+    c ← 0 ;
+    lit ← g.detectors ;
+    for d < g.detectors
+        invariant ∀ u < g.detectors, t[u] = s[u] ⊕ (⊕ i ∈ g.near[u], x[i])
+        invariant c = Σ u < d, t[u]
+        invariant c = 0 ∨ lit < g.detectors ∧ t[lit] = 1 {
+      if t[d] {
+        c ← c + 1 ;
+        lit ← d
+      }
+    } ;
+    if c = 0 {
+      found ← 1 ;
+      move ← g.edges
+    } else {
+      at ← lit ;
+      if tried[j] > 0 { at ← v[j] } ;
+      n ← 0 ;
+      for h ∈ g.near[at]
+          invariant at < g.detectors ∧ (tried[j] = 0 ∧ t[at] = 1 ∨ tried[j] ≠ 0 ∧ at = v[j])
+          invariant n + (Σ i ∈ rest, 1) ≤ Σ i ∈ g.near[at], 1
+          invariant ∀ i ∈ rest, ∃ b ∈ g.near[at], b = i
+          invariant ∀ i < 8, i < n → ways[i] < g.edges ∧ tried[j] ≤ ways[i] ∧ x[ways[i]] = 0 ∧ ∃ h ∈ g.near[at], h = ways[i]
+          invariant ∀ h ∈ g.near[at], tried[j] ≤ h ∧ x[h] = 0 → (∃ i < 8, i < n ∧ ways[i] = h) ∨ ∃ i ∈ rest, i = h {
+        if tried[j] ≤ h ∧ ¬ x[h] {
+          ways[n] ← h ;
+          n ← n + 1
         }
       } ;
-      v ← g.detectors ;
-      for d < g.detectors
-          invariant v = g.detectors ∧ (∀ u < d, t[u] = 0) ∨ v < d ∧ t[v] = 1 { if t[d] { v ← d } } ;
-      if v = g.detectors { at ← m } else if m < 259 {
-        for j < g.edges
-            invariant v < g.detectors
-            invariant ∀ b < 1555, 6·m < b ∧ b < (6·m) + 7 → ∀ u < j, x[b, u] = x[m, u]
-            invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
-            invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → there[m] = 1 ∧ (∀ i < g.edges, x[m, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[m, i]) = (0 < m) + (6 < m) + (42 < m) + (258 < m) ∧ (∃ h ∈ g.near[v], T[h] = 1 ∧ x[m, h] = 0) ∨ ∃ b < 1555, m < b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b) {
-          for r < 6
-              invariant v < g.detectors
-              invariant ∀ b < 1555, 6·m < b ∧ b < (6·m) + 7 → (∀ u < j, x[b, u] = x[m, u]) ∧ (b < (6·m) + 1 + r → x[b, j] = x[m, j])
-              invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
-              invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → there[m] = 1 ∧ (∀ i < g.edges, x[m, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[m, i]) = (0 < m) + (6 < m) + (42 < m) + (258 < m) ∧ (∃ h ∈ g.near[v], T[h] = 1 ∧ x[m, h] = 0) ∨ ∃ b < 1555, m < b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b) { x[(6·m) + 1 + r, j] ← x[m, j] }
-        } ;
-        n ← (6·m) + 1 ;
-        for e ∈ g.near[v]
-            invariant 6·m < n ∧ n < (6·m) + 8 ∧ n + (Σ h ∈ rest, 1) = (6·m) + 1 + (Σ h ∈ g.near[v], 1)
-            invariant ∀ h ∈ rest, h < g.edges
-            invariant at = 1555 ∧ there[m] = 1 ∧ ∀ b < 1555, there[b] = 1 → b < n
-            invariant ∀ b < 1555, n ≤ b ∧ b < (6·m) + 7 → ∀ u < g.edges, x[b, u] = x[m, u]
-            invariant ∀ b < 1555, there[b] = 1 → (Σ i < g.edges, x[b, i]) ≤ (0 < b) + (6 < b) + (42 < b) + (258 < b)
-            invariant (∀ d < g.detectors, s[d] = ⊕ i ∈ g.near[d], T[i]) → (Σ i < g.edges, T[i]) ≤ 4 → there[m] = 1 ∧ (∀ i < g.edges, x[m, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[m, i]) = (0 < m) + (6 < m) + (42 < m) + (258 < m) ∧ (∃ h ∈ rest, T[h] = 1 ∧ x[m, h] = 0) ∨ ∃ b < 1555, m < b ∧ there[b] = 1 ∧ (∀ i < g.edges, x[b, i] = 1 → T[i] = 1) ∧ (Σ i < g.edges, x[b, i]) = (0 < b) + (6 < b) + (42 < b) + (258 < b) {
-          require n < (6·m) + 7 ;
-          x[n, e] ← 1 ;
-          there[n] ← 1 ;
-          n ← n + 1
+      move ← g.edges ;
+      for i < 8
+          invariant ∀ h ∈ g.near[at], tried[j] ≤ h ∧ x[h] = 0 → ∃ b < 8, b < n ∧ ways[b] = h
+          invariant move = g.edges ∨ (∃ h ∈ g.near[at], h = move) ∧ move < g.edges ∧ tried[j] ≤ move ∧ x[move] = 0 ∧ 0 < j ∧ c + (Σ u ∈ g.ends[move], 1) + most ≤ (most·j) + (2·(Σ u ∈ g.ends[move], t[u]))
+          invariant ∀ b < i, b < n ∧ 0 < j → ways[b] < g.edges ∧ (c + (Σ u ∈ g.ends[ways[b]], 1) + most ≤ (most·j) + (2·(Σ u ∈ g.ends[ways[b]], t[u])) → move ≤ ways[b]) {
+        if i < n {
+          h ← ways[i] ;
+          on ← 0 ;
+          off ← 0 ;
+          for d ∈ g.ends[h]
+              invariant h < g.edges ∧ h = ways[i]
+              invariant on + (Σ b ∈ rest, t[b]) = Σ b ∈ g.ends[h], t[b]
+              invariant on + off + (Σ b ∈ rest, 1) = Σ b ∈ g.ends[h], 1 { if t[d] { on ← on + 1 } else { off ← off + 1 } } ;
+          if h < move ∧ 0 < j ∧ c + off + most ≤ (most·j) + on { move ← h }
+        }
+      } ;
+      if move < g.edges {
+        x[move] ← 1 ;
+        e[j] ← move ;
+        v[j] ← at ;
+        tried[j] ← move + 1 ;
+        ghost todo[j] ← todo[j] − 1 ;
+        j ← j − 1 ;
+        tried[j] ← 0 ;
+        ghost todo[j] ← 8
+      } else {
+        j ← j + 1 ;
+        if j ≤ m {
+          move ← e[j] ;
+          x[move] ← 0
+        } else {
+          m ← m + 1 ;
+          j ← m ;
+          tried[j] ← 0 ;
+          ghost todo[j] ← 8
         }
       }
     }
   } ;
-  require at < 1555 ;
+  require found ;
   o ← 0 ;
-  for e < g.edges
-      invariant at < 1555 ∧ o = ⊕ i < e, x[at, i]·g.flips[i] { if x[at, e] { o ← o ⊕ g.flips[e] } } ;
+  for h < g.edges
+      invariant found ≠ 0 ∧ o = ⊕ i < h, x[i]·g.flips[i] { if x[h] { o ← o ⊕ g.flips[h] } } ;
   return o
 }"
 
 /-- The program Fewest with a number for each name, and with the invariants of its loops if something is proved with them. -/
 def text : Named.Cmd :=
-(.seq (.check (.op .ltu (.size .edges) (.num 1048576)))
-(.seq (.set 1 (.num 1555))
-(.seq (.bit 2 3 1 (.num 0) (.num 1))
-(.seq (.set 4 (.num 0))
-(.seq (.loop (.op .ltu (.var 4) (.num 1555)) (.seq (.ite (.op .«and» (.bit 1 (.var 4)) (.op .ltu (.op .«xor» (.var 1) (.num 1555)) (.num 1))) (.seq (.set 20 (.num 0))
-(.seq (.loop (.op .ltu (.var 20) (.size .detectors)) (.seq (.bit 22 23 3 (.var 20) (.bit 0 (.var 20)))
-(.set 20 (.op .add (.var 20) (.num 1)))))
-(.seq (.set 24 (.num 0))
-(.seq (.loop (.op .ltu (.var 24) (.size .edges)) (.seq (.set 27 (.op .add (.op .mul (.var 4) (.size .edges)) (.var 24)))
-(.seq (.check (.op .ltu (.var 27) (.size (.mul (.num 1555) .edges))))
-(.seq (.ite (.bit 2 (.var 27)) (.each 29 30 28 false (.var 24) (.bit 35 36 3 (.var 28) (.op .«xor» (.bit 3 (.var 28)) (.num 1)))) .skip)
-(.set 24 (.op .add (.var 24) (.num 1)))))))
-(.seq (.set 37 (.size .detectors))
-(.seq (.set 38 (.num 0))
-(.seq (.loop (.op .ltu (.var 38) (.size .detectors)) (.seq (.ite (.bit 3 (.var 38)) (.set 37 (.var 38)) .skip)
-(.set 38 (.op .add (.var 38) (.num 1)))))
-(.ite (.op .ltu (.op .«xor» (.var 37) (.size .detectors)) (.num 1)) (.set 1 (.var 4)) (.ite (.op .ltu (.var 4) (.num 259)) (.seq (.set 40 (.num 0))
-(.seq (.loop (.op .ltu (.var 40) (.size .edges)) (.seq (.set 54 (.num 0))
-(.seq (.loop (.op .ltu (.var 54) (.num 6)) (.seq (.set 68 (.op .add (.op .mul (.op .add (.op .add (.op .mul (.num 6) (.var 4)) (.num 1)) (.var 54)) (.size .edges)) (.var 40)))
-(.seq (.check (.op .ltu (.var 68) (.size (.mul (.num 1555) .edges))))
-(.seq (.set 69 (.op .add (.op .mul (.var 4) (.size .edges)) (.var 40)))
-(.seq (.check (.op .ltu (.var 69) (.size (.mul (.num 1555) .edges))))
-(.seq (.bit 70 71 2 (.var 68) (.bit 2 (.var 69)))
-(.set 54 (.op .add (.var 54) (.num 1)))))))))
-(.set 40 (.op .add (.var 40) (.num 1))))))
-(.seq (.set 72 (.op .add (.op .mul (.num 6) (.var 4)) (.num 1)))
-(.seq (.check (.op .ltu (.var 37) (.size .detectors)))
-(.each 74 75 73 true (.var 37) (.seq (.check (.op .ltu (.var 72) (.op .add (.op .mul (.num 6) (.var 4)) (.num 7))))
-(.seq (.set 93 (.op .add (.op .mul (.var 72) (.size .edges)) (.var 73)))
-(.seq (.check (.op .ltu (.var 93) (.size (.mul (.num 1555) .edges))))
-(.seq (.bit 94 95 2 (.var 93) (.num 1))
-(.seq (.check (.op .ltu (.var 72) (.num 1555)))
-(.seq (.bit 96 97 1 (.var 72) (.num 1))
-(.set 72 (.op .add (.var 72) (.num 1)))))))))))))) .skip))))))))) .skip)
-(.set 4 (.op .add (.var 4) (.num 1)))))
-(.seq (.check (.op .ltu (.var 1) (.num 1555)))
-(.seq (.set 98 (.num 0))
-(.seq (.set 99 (.num 0))
-(.seq (.loop (.op .ltu (.var 99) (.size .edges)) (.seq (.set 101 (.op .add (.op .mul (.var 1) (.size .edges)) (.var 99)))
-(.seq (.check (.op .ltu (.var 101) (.size (.mul (.num 1555) .edges))))
-(.seq (.ite (.bit 2 (.var 101)) (.set 98 (.op .«xor» (.var 98) (.flips (.var 99)))) .skip)
-(.set 99 (.op .add (.var 99) (.num 1)))))))
-(.set 0 (.var 98)))))))))))
+(.seq (.check (.op .«and» (.op .ltu (.size .edges) (.num 1048576)) (.op .ltu (.size .detectors) (.num 1048576))))
+(.seq (.set 1 (.num 0))
+(.seq (.set 2 (.num 0))
+(.seq (.loop (.op .ltu (.var 2) (.size .edges)) (.seq (.set 6 (.num 0))
+(.seq (.each 8 9 7 false (.var 2) (.set 6 (.op .add (.var 6) (.num 1))))
+(.seq (.ite (.op .ltu (.var 1) (.var 6)) (.set 1 (.var 6)) .skip)
+(.set 2 (.op .add (.var 2) (.num 1)))))))
+(.seq (.set 12 (.num 0))
+(.seq (.loop (.op .ltu (.var 12) (.size .detectors)) (.seq (.bit 14 15 2 (.var 12) (.bit 0 (.var 12)))
+(.set 12 (.op .add (.var 12) (.num 1)))))
+(.seq (.set 16 (.num 0))
+(.seq (.set 17 (.num 0))
+(.seq (.set 18 (.num 0))
+(.seq (.word 5 (.num 0) (.num 0))
+(.seq (.ghost (.word 7 (.num 0) (.num 8)))
+(.seq (.set 19 (.size .edges))
+(.seq (.set 102 (.num 1334))
+(.seq (.loop (.op .«and» (.op .ltu (.var 16) (.num 1)) (.op .«xor» (.op .ltu (.num 4) (.var 17)) (.num 1))) (.seq (.check (.var 102))
+(.seq (.set 102 (.op .sub (.var 102) (.num 1)))
+(.seq (.ite (.op .ltu (.var 19) (.size .edges)) (.seq (.known (.op .ltu (.var 19) (.size .edges)))
+(.each 52 53 51 false (.var 19) (.bit 57 58 2 (.var 51) (.op .«xor» (.bit 2 (.var 51)) (.num 1))))) .skip)
+(.seq (.set 59 (.num 0))
+(.seq (.set 60 (.size .detectors))
+(.seq (.set 61 (.num 0))
+(.seq (.loop (.op .ltu (.var 61) (.size .detectors)) (.seq (.ite (.bit 2 (.var 61)) (.seq (.set 59 (.op .add (.var 59) (.num 1)))
+(.set 60 (.var 61))) .skip)
+(.set 61 (.op .add (.var 61) (.num 1)))))
+(.ite (.op .ltu (.var 59) (.num 1)) (.seq (.set 16 (.num 1))
+(.set 19 (.size .edges))) (.seq (.set 65 (.var 60))
+(.seq (.check (.op .ltu (.var 18) (.num 6)))
+(.seq (.ite (.op .ltu (.num 0) (.word 5 (.var 18))) (.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.set 65 (.word 4 (.var 18)))) .skip)
+(.seq (.set 66 (.num 0))
+(.seq (.check (.op .ltu (.var 65) (.size .detectors)))
+(.seq (.each 68 69 67 true (.var 65) (.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.ite (.op .«and» (.op .«xor» (.op .ltu (.var 67) (.word 5 (.var 18))) (.num 1)) (.op .ltu (.bit 1 (.var 67)) (.num 1))) (.seq (.check (.op .ltu (.var 66) (.num 8)))
+(.seq (.word 6 (.var 66) (.var 67))
+(.set 66 (.op .add (.var 66) (.num 1))))) .skip)))
+(.seq (.set 19 (.size .edges))
+(.seq (.set 79 (.num 0))
+(.seq (.loop (.op .ltu (.var 79) (.num 8)) (.seq (.ite (.op .ltu (.var 79) (.var 66)) (.seq (.set 88 (.word 6 (.var 79)))
+(.seq (.set 89 (.num 0))
+(.seq (.set 90 (.num 0))
+(.seq (.check (.op .ltu (.var 88) (.size .edges)))
+(.seq (.each 92 93 91 false (.var 88) (.ite (.bit 2 (.var 91)) (.set 89 (.op .add (.var 89) (.num 1))) (.set 90 (.op .add (.var 90) (.num 1)))))
+(.ite (.op .«and» (.op .«and» (.op .ltu (.var 88) (.var 19)) (.op .ltu (.num 0) (.var 18))) (.op .«xor» (.op .ltu (.op .add (.op .mul (.var 1) (.var 18)) (.var 89)) (.op .add (.op .add (.var 59) (.var 90)) (.var 1))) (.num 1))) (.set 19 (.var 88)) .skip)))))) .skip)
+(.set 79 (.op .add (.var 79) (.num 1)))))
+(.ite (.op .ltu (.var 19) (.size .edges)) (.seq (.known (.op .ltu (.var 19) (.size .edges)))
+(.seq (.bit 98 99 1 (.var 19) (.num 1))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.seq (.word 3 (.var 18) (.var 19))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.seq (.word 4 (.var 18) (.var 65))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.seq (.word 5 (.var 18) (.op .add (.var 19) (.num 1)))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.seq (.ghost (.word 7 (.var 18) (.op .sub (.word 7 (.var 18)) (.num 1))))
+(.seq (.set 18 (.op .sub (.var 18) (.num 1)))
+(.seq (.check (.op .ltu (.var 18) (.num 6)))
+(.seq (.word 5 (.var 18) (.num 0))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.ghost (.word 7 (.var 18) (.num 8)))))))))))))))))) (.seq (.set 18 (.op .add (.var 18) (.num 1)))
+(.ite (.op .«xor» (.op .ltu (.var 17) (.var 18)) (.num 1)) (.seq (.check (.op .ltu (.var 18) (.num 6)))
+(.seq (.set 19 (.word 3 (.var 18)))
+(.seq (.check (.op .ltu (.var 19) (.size .edges)))
+(.bit 100 101 1 (.var 19) (.num 0))))) (.seq (.set 17 (.op .add (.var 17) (.num 1)))
+(.seq (.set 18 (.var 17))
+(.seq (.check (.op .ltu (.var 18) (.num 6)))
+(.seq (.word 5 (.var 18) (.num 0))
+(.seq (.known (.op .ltu (.var 18) (.num 6)))
+(.ghost (.word 7 (.var 18) (.num 8)))))))))))))))))))))))))))))
+(.seq (.check (.var 16))
+(.seq (.set 103 (.num 0))
+(.seq (.set 104 (.num 0))
+(.seq (.loop (.op .ltu (.var 104) (.size .edges)) (.seq (.ite (.bit 1 (.var 104)) (.set 103 (.op .«xor» (.var 103) (.flips (.var 104)))) .skip)
+(.set 104 (.op .add (.var 104) (.num 1)))))
+(.set 0 (.var 103))))))))))))))))))))
 
 /-- The places for its names: what the cells at the start of the memory are for, the arrays, and the variables. -/
-def plan : Named.Plan := ⟨[.turns, .total, .size .edges, .array 0, .size .detectors, .array 2, .syndrome, .size (.mul (.num 1555) .edges), .array 1, .list false, .list true, .flips],
-  [(true, .detectors), (true, (.num 1555)), (true, (.mul (.num 1555) .edges)), (true, .detectors)],
-  [.var 15, .var 0, .var 1, .var 2, .var 2, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 1, .var 0, .var 3, .var 4, .var 4, .var 0, .var 0, .var 3, .var 5, .var 3, .var 1, .var 0, .var 0, .var 0, .var 0, .var 6, .var 7, .var 7, .var 6, .var 0, .var 6, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 5, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 1, .var 3, .var 4, .var 8, .var 8, .var 3, .var 4, .var 7, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 3, .var 1, .var 5, .var 5, .var 1, .var 1, .var 5, .var 0, .var 7]⟩
+def plan : Named.Plan := ⟨[.turns, .total, .size .edges, .size .detectors, .list false, .array 1, .syndrome, .array 4, .array 3, .list true, .array 0, .array 5, .array 2, .flips],
+  [(true, .detectors), (true, .edges), (true, .detectors), (false, (.num 6)), (false, (.num 6)), (false, (.num 6)), (false, (.num 8))],
+  [.var 15, .var 0, .var 1, .var 0, .var 0, .var 0, .var 2, .var 5, .var 3, .var 4, .var 0, .var 0, .var 5, .var 0, .var 4, .var 3, .var 3, .var 4, .var 5, .var 2, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 8, .var 6, .var 7, .var 0, .var 0, .var 0, .var 9, .var 10, .var 10, .var 9, .var 8, .var 0, .var 0, .var 0, .var 8, .var 9, .var 11, .var 7, .var 6, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 11, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 0, .var 6, .var 7, .var 12, .var 16, .var 13, .var 14, .var 0, .var 0, .var 0, .var 0, .var 16, .var 14, .var 14, .var 16, .var 1, .var 16, .var 14]⟩
 
 /-- It is what the text means. -/
 theorem text_named : written.named = some (text.plain, plan.arrays) := by decide +kernel
 
 /-- The program Fewest in DecoderIR. -/
 def source : Stmt :=
-(.seq (.check (.op .ltu (.at (.num 2)) (.num 1048576)))
-(.seq (.set 0 (.num 1555))
-(.seq (.set 1 (.op .add (.at (.num 3)) (.op .srl (.num 0) (.num 5))))
-(.seq (.set 2 (.at (.var 1)))
-(.seq (.store (.var 1) (.op .«xor» (.var 2) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 2) (.num 0)) (.num 1)) (.num 1)) (.num 0))))
-(.seq (.set 2 (.num 0))
-(.seq (.loop (.op .ltu (.var 2) (.num 1555)) (.seq (.ite (.op .«and» (.op .«and» (.op .srl (.at (.op .add (.at (.num 3)) (.op .srl (.var 2) (.num 5)))) (.var 2)) (.num 1)) (.op .ltu (.op .«xor» (.var 0) (.num 1555)) (.num 1))) (.seq (.set 1 (.num 0))
-(.seq (.loop (.op .ltu (.var 1) (.at (.num 4))) (.seq (.set 3 (.op .add (.at (.num 5)) (.op .srl (.var 1) (.num 5))))
-(.seq (.set 4 (.at (.var 3)))
-(.seq (.store (.var 3) (.op .«xor» (.var 4) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 4) (.var 1)) (.op .«and» (.op .srl (.at (.op .add (.at (.num 6)) (.op .srl (.var 1) (.num 5)))) (.var 1)) (.num 1))) (.num 1)) (.var 1))))
-(.set 1 (.op .add (.var 1) (.num 1)))))))
-(.seq (.set 4 (.num 0))
-(.seq (.loop (.op .ltu (.var 4) (.at (.num 2))) (.seq (.set 3 (.op .add (.op .mul (.var 2) (.at (.num 2))) (.var 4)))
-(.seq (.check (.op .ltu (.var 3) (.at (.num 7))))
-(.seq (.ite (.op .«and» (.op .srl (.at (.op .add (.at (.num 8)) (.op .srl (.var 3) (.num 5)))) (.var 3)) (.num 1)) (.seq (.set 3 (.at (.op .add (.at (.num 9)) (.var 4))))
-(.seq (.set 1 (.at (.op .add (.op .add (.at (.num 9)) (.var 4)) (.num 1))))
-(.loop (.op .ltu (.var 3) (.var 1)) (.seq (.set 5 (.at (.var 3)))
-(.seq (.set 6 (.op .add (.at (.num 5)) (.op .srl (.var 5) (.num 5))))
-(.seq (.set 7 (.at (.var 6)))
-(.seq (.store (.var 6) (.op .«xor» (.var 7) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 7) (.var 5)) (.op .«xor» (.op .«and» (.op .srl (.at (.op .add (.at (.num 5)) (.op .srl (.var 5) (.num 5)))) (.var 5)) (.num 1)) (.num 1))) (.num 1)) (.var 5))))
-(.set 3 (.op .add (.var 3) (.num 1)))))))))) .skip)
-(.set 4 (.op .add (.var 4) (.num 1)))))))
-(.seq (.set 7 (.at (.num 4)))
-(.seq (.set 6 (.num 0))
-(.seq (.loop (.op .ltu (.var 6) (.at (.num 4))) (.seq (.ite (.op .«and» (.op .srl (.at (.op .add (.at (.num 5)) (.op .srl (.var 6) (.num 5)))) (.var 6)) (.num 1)) (.set 7 (.var 6)) .skip)
-(.set 6 (.op .add (.var 6) (.num 1)))))
-(.ite (.op .ltu (.op .«xor» (.var 7) (.at (.num 4))) (.num 1)) (.set 0 (.var 2)) (.ite (.op .ltu (.var 2) (.num 259)) (.seq (.set 6 (.num 0))
-(.seq (.loop (.op .ltu (.var 6) (.at (.num 2))) (.seq (.set 5 (.num 0))
-(.seq (.loop (.op .ltu (.var 5) (.num 6)) (.seq (.set 1 (.op .add (.op .mul (.op .add (.op .add (.op .mul (.num 6) (.var 2)) (.num 1)) (.var 5)) (.at (.num 2))) (.var 6)))
-(.seq (.check (.op .ltu (.var 1) (.at (.num 7))))
-(.seq (.set 3 (.op .add (.op .mul (.var 2) (.at (.num 2))) (.var 6)))
-(.seq (.check (.op .ltu (.var 3) (.at (.num 7))))
-(.seq (.set 4 (.op .add (.at (.num 8)) (.op .srl (.var 1) (.num 5))))
-(.seq (.set 8 (.at (.var 4)))
-(.seq (.store (.var 4) (.op .«xor» (.var 8) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 8) (.var 1)) (.op .«and» (.op .srl (.at (.op .add (.at (.num 8)) (.op .srl (.var 3) (.num 5)))) (.var 3)) (.num 1))) (.num 1)) (.var 1))))
-(.set 5 (.op .add (.var 5) (.num 1)))))))))))
-(.set 6 (.op .add (.var 6) (.num 1))))))
-(.seq (.set 8 (.op .add (.op .mul (.num 6) (.var 2)) (.num 1)))
-(.seq (.check (.op .ltu (.var 7) (.at (.num 4))))
-(.seq (.set 4 (.at (.op .add (.at (.num 10)) (.var 7))))
-(.seq (.set 7 (.at (.op .add (.op .add (.at (.num 10)) (.var 7)) (.num 1))))
-(.loop (.op .ltu (.var 4) (.var 7)) (.seq (.set 3 (.at (.var 4)))
-(.seq (.check (.op .ltu (.var 8) (.op .add (.op .mul (.num 6) (.var 2)) (.num 7))))
-(.seq (.set 3 (.op .add (.op .mul (.var 8) (.at (.num 2))) (.var 3)))
-(.seq (.check (.op .ltu (.var 3) (.at (.num 7))))
-(.seq (.set 1 (.op .add (.at (.num 8)) (.op .srl (.var 3) (.num 5))))
-(.seq (.set 5 (.at (.var 1)))
-(.seq (.store (.var 1) (.op .«xor» (.var 5) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 5) (.var 3)) (.num 1)) (.num 1)) (.var 3))))
-(.seq (.check (.op .ltu (.var 8) (.num 1555)))
-(.seq (.set 5 (.op .add (.at (.num 3)) (.op .srl (.var 8) (.num 5))))
-(.seq (.set 1 (.at (.var 5)))
-(.seq (.store (.var 5) (.op .«xor» (.var 1) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 1) (.var 8)) (.num 1)) (.num 1)) (.var 8))))
-(.seq (.set 8 (.op .add (.var 8) (.num 1)))
-(.set 4 (.op .add (.var 4) (.num 1)))))))))))))))))))))) .skip))))))))) .skip)
-(.set 2 (.op .add (.var 2) (.num 1)))))
-(.seq (.check (.op .ltu (.var 0) (.num 1555)))
+(.seq (.check (.op .«and» (.op .ltu (.at (.num 2)) (.num 1048576)) (.op .ltu (.at (.num 3)) (.num 1048576))))
+(.seq (.set 0 (.num 0))
 (.seq (.set 1 (.num 0))
+(.seq (.loop (.op .ltu (.var 1) (.at (.num 2))) (.seq (.set 2 (.num 0))
+(.seq (.set 3 (.at (.op .add (.at (.num 4)) (.var 1))))
+(.seq (.set 4 (.at (.op .add (.op .add (.at (.num 4)) (.var 1)) (.num 1))))
+(.seq (.loop (.op .ltu (.var 3) (.var 4)) (.seq (.set 5 (.at (.var 3)))
+(.seq (.set 2 (.op .add (.var 2) (.num 1)))
+(.set 3 (.op .add (.var 3) (.num 1))))))
+(.seq (.ite (.op .ltu (.var 0) (.var 2)) (.set 0 (.var 2)) .skip)
+(.set 1 (.op .add (.var 1) (.num 1)))))))))
 (.seq (.set 5 (.num 0))
-(.seq (.loop (.op .ltu (.var 5) (.at (.num 2))) (.seq (.set 7 (.op .add (.op .mul (.var 0) (.at (.num 2))) (.var 5)))
-(.seq (.check (.op .ltu (.var 7) (.at (.num 7))))
-(.seq (.ite (.op .«and» (.op .srl (.at (.op .add (.at (.num 8)) (.op .srl (.var 7) (.num 5)))) (.var 7)) (.num 1)) (.set 1 (.op .«xor» (.var 1) (.at (.op .add (.at (.num 11)) (.var 5))))) .skip)
+(.seq (.loop (.op .ltu (.var 5) (.at (.num 3))) (.seq (.set 4 (.op .add (.at (.num 5)) (.op .srl (.var 5) (.num 5))))
+(.seq (.set 3 (.at (.var 4)))
+(.seq (.store (.var 4) (.op .«xor» (.var 3) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 3) (.var 5)) (.op .«and» (.op .srl (.at (.op .add (.at (.num 6)) (.op .srl (.var 5) (.num 5)))) (.var 5)) (.num 1))) (.num 1)) (.var 5))))
 (.set 5 (.op .add (.var 5) (.num 1)))))))
-(.set 15 (.var 1)))))))))))))
+(.seq (.set 3 (.num 0))
+(.seq (.set 4 (.num 0))
+(.seq (.set 5 (.num 0))
+(.seq (.store (.op .add (.at (.num 7)) (.num 0)) (.num 0))
+(.seq (.set 2 (.at (.num 2)))
+(.seq (.set 1 (.num 1334))
+(.seq (.loop (.op .«and» (.op .ltu (.var 3) (.num 1)) (.op .«xor» (.op .ltu (.num 4) (.var 4)) (.num 1))) (.seq (.check (.var 1))
+(.seq (.set 1 (.op .sub (.var 1) (.num 1)))
+(.seq (.ite (.op .ltu (.var 2) (.at (.num 2))) (.seq (.set 6 (.at (.op .add (.at (.num 4)) (.var 2))))
+(.seq (.set 7 (.at (.op .add (.op .add (.at (.num 4)) (.var 2)) (.num 1))))
+(.loop (.op .ltu (.var 6) (.var 7)) (.seq (.set 8 (.at (.var 6)))
+(.seq (.set 9 (.op .add (.at (.num 5)) (.op .srl (.var 8) (.num 5))))
+(.seq (.set 10 (.at (.var 9)))
+(.seq (.store (.var 9) (.op .«xor» (.var 10) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 10) (.var 8)) (.op .«xor» (.op .«and» (.op .srl (.at (.op .add (.at (.num 5)) (.op .srl (.var 8) (.num 5)))) (.var 8)) (.num 1)) (.num 1))) (.num 1)) (.var 8))))
+(.set 6 (.op .add (.var 6) (.num 1)))))))))) .skip)
+(.seq (.set 10 (.num 0))
+(.seq (.set 9 (.at (.num 3)))
+(.seq (.set 8 (.num 0))
+(.seq (.loop (.op .ltu (.var 8) (.at (.num 3))) (.seq (.ite (.op .«and» (.op .srl (.at (.op .add (.at (.num 5)) (.op .srl (.var 8) (.num 5)))) (.var 8)) (.num 1)) (.seq (.set 10 (.op .add (.var 10) (.num 1)))
+(.set 9 (.var 8))) .skip)
+(.set 8 (.op .add (.var 8) (.num 1)))))
+(.ite (.op .ltu (.var 10) (.num 1)) (.seq (.set 3 (.num 1))
+(.set 2 (.at (.num 2)))) (.seq (.set 8 (.var 9))
+(.seq (.check (.op .ltu (.var 5) (.num 6)))
+(.seq (.ite (.op .ltu (.num 0) (.at (.op .add (.at (.num 7)) (.var 5)))) (.set 8 (.at (.op .add (.at (.num 8)) (.var 5)))) .skip)
+(.seq (.set 9 (.num 0))
+(.seq (.check (.op .ltu (.var 8) (.at (.num 3))))
+(.seq (.set 7 (.at (.op .add (.at (.num 9)) (.var 8))))
+(.seq (.set 6 (.at (.op .add (.op .add (.at (.num 9)) (.var 8)) (.num 1))))
+(.seq (.loop (.op .ltu (.var 7) (.var 6)) (.seq (.set 11 (.at (.var 7)))
+(.seq (.ite (.op .«and» (.op .«xor» (.op .ltu (.var 11) (.at (.op .add (.at (.num 7)) (.var 5)))) (.num 1)) (.op .ltu (.op .«and» (.op .srl (.at (.op .add (.at (.num 10)) (.op .srl (.var 11) (.num 5)))) (.var 11)) (.num 1)) (.num 1))) (.seq (.check (.op .ltu (.var 9) (.num 8)))
+(.seq (.store (.op .add (.at (.num 11)) (.var 9)) (.var 11))
+(.set 9 (.op .add (.var 9) (.num 1))))) .skip)
+(.set 7 (.op .add (.var 7) (.num 1))))))
+(.seq (.set 2 (.at (.num 2)))
+(.seq (.set 11 (.num 0))
+(.seq (.loop (.op .ltu (.var 11) (.num 8)) (.seq (.ite (.op .ltu (.var 11) (.var 9)) (.seq (.set 6 (.at (.op .add (.at (.num 11)) (.var 11))))
+(.seq (.set 7 (.num 0))
+(.seq (.set 12 (.num 0))
+(.seq (.check (.op .ltu (.var 6) (.at (.num 2))))
+(.seq (.set 13 (.at (.op .add (.at (.num 4)) (.var 6))))
+(.seq (.set 14 (.at (.op .add (.op .add (.at (.num 4)) (.var 6)) (.num 1))))
+(.seq (.loop (.op .ltu (.var 13) (.var 14)) (.seq (.set 16 (.at (.var 13)))
+(.seq (.ite (.op .«and» (.op .srl (.at (.op .add (.at (.num 5)) (.op .srl (.var 16) (.num 5)))) (.var 16)) (.num 1)) (.set 7 (.op .add (.var 7) (.num 1))) (.set 12 (.op .add (.var 12) (.num 1))))
+(.set 13 (.op .add (.var 13) (.num 1))))))
+(.ite (.op .«and» (.op .«and» (.op .ltu (.var 6) (.var 2)) (.op .ltu (.num 0) (.var 5))) (.op .«xor» (.op .ltu (.op .add (.op .mul (.var 0) (.var 5)) (.var 7)) (.op .add (.op .add (.var 10) (.var 12)) (.var 0))) (.num 1))) (.set 2 (.var 6)) .skip)))))))) .skip)
+(.set 11 (.op .add (.var 11) (.num 1)))))
+(.ite (.op .ltu (.var 2) (.at (.num 2))) (.seq (.set 16 (.op .add (.at (.num 10)) (.op .srl (.var 2) (.num 5))))
+(.seq (.set 14 (.at (.var 16)))
+(.seq (.store (.var 16) (.op .«xor» (.var 14) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 14) (.var 2)) (.num 1)) (.num 1)) (.var 2))))
+(.seq (.store (.op .add (.at (.num 12)) (.var 5)) (.var 2))
+(.seq (.store (.op .add (.at (.num 8)) (.var 5)) (.var 8))
+(.seq (.store (.op .add (.at (.num 7)) (.var 5)) (.op .add (.var 2) (.num 1)))
+(.seq (.set 5 (.op .sub (.var 5) (.num 1)))
+(.seq (.check (.op .ltu (.var 5) (.num 6)))
+(.store (.op .add (.at (.num 7)) (.var 5)) (.num 0)))))))))) (.seq (.set 5 (.op .add (.var 5) (.num 1)))
+(.ite (.op .«xor» (.op .ltu (.var 4) (.var 5)) (.num 1)) (.seq (.check (.op .ltu (.var 5) (.num 6)))
+(.seq (.set 2 (.at (.op .add (.at (.num 12)) (.var 5))))
+(.seq (.check (.op .ltu (.var 2) (.at (.num 2))))
+(.seq (.set 14 (.op .add (.at (.num 10)) (.op .srl (.var 2) (.num 5))))
+(.seq (.set 16 (.at (.var 14)))
+(.store (.var 14) (.op .«xor» (.var 16) (.op .sll (.op .«and» (.op .«xor» (.op .srl (.var 16) (.var 2)) (.num 0)) (.num 1)) (.var 2))))))))) (.seq (.set 4 (.op .add (.var 4) (.num 1)))
+(.seq (.set 5 (.var 4))
+(.seq (.check (.op .ltu (.var 5) (.num 6)))
+(.store (.op .add (.at (.num 7)) (.var 5)) (.num 0))))))))))))))))))))))))))))
+(.seq (.check (.var 3))
+(.seq (.set 16 (.num 0))
+(.seq (.set 14 (.num 0))
+(.seq (.loop (.op .ltu (.var 14) (.at (.num 2))) (.seq (.ite (.op .«and» (.op .srl (.at (.op .add (.at (.num 10)) (.op .srl (.var 14) (.num 5)))) (.var 14)) (.num 1)) (.set 16 (.op .«xor» (.var 16) (.at (.op .add (.at (.num 13)) (.var 14))))) .skip)
+(.set 14 (.op .add (.var 14) (.num 1)))))
+(.set 15 (.var 16)))))))))))))))))))
 
 /-- It is the program with names, with these places. -/
 theorem source_named : Named.Compiles plan text 0 source := by constructor <;> decide +kernel
 
 /-- The program with a memory. The first number in it says how many turns its loops may take together. -/
 def with_tables (tables : List Nat) (detectors : Nat) : Tabled :=
-  ⟨source, 12, 0, 1, tables, detectors⟩
+  ⟨source, 14, 0, 1, tables, detectors⟩
 
 theorem source_sound (tables : List Nat) (detectors : Nat) : (with_tables tables detectors).sound = true := by
   have h : (with_tables [] 0).sound = true := by decide +kernel
   exact h
 
 /-- How many instructions follow each one, up to the end or the next turn, and where turns are known to be left. -/
-def paces : Paces := 0x2000000040000000200000004000000060000000e00000010000000120000001400000016000000180000001a0000001c0000001e00000020000000220000002400000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e00000040000000420000004400000046000000480000004a0000000300000006000000080000000a0000000c0000000e0000001000000012000000140000001a0000001c0000001e0000002000000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e00000040000000420000004400000046000000480000004a0000004c0000004e00000050000000520000005400000056000000580000005a0000005c0000005e00000060000000620000006400000066000000680000006a0000006c0000006e00000070000000720000007400000076000000780000007a0000007c0000007e00000080000000820000008400000086000000880000008a0000008c0000000300000006000000220000002400000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e00000040000000420000004400000046000000480000004a0000004c0000004e0000005000000052000000540000005c0000005e0000006400000066000000680000006a0000006c0000006e00000070000000720000007400000076000000780000007a0000007c0000007e00000080000000820000008400000086000000880000008a0000008c0000008e00000090000000920000009400000096000000980000009a0000009c0000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000b6000000b8000000ba000000bc000000be0000002f00000030000000600000006200000064000000030000000600000056000000580000005a0000005c0000005e0000006000000020000000220000006200000064000000660000006800000070000000720000007400000076000000780000007a0000007c0000007e00000080000000820000008400000086000000880000008a0000008c0000008e0000009000000003000000060000006a0000006c0000006e00000070000000720000007a0000007c0000007e0000008400000086000000880000008a0000008c0000008e00000090000000920000009400000096000000980000009a0000009c0000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000b6000000b8000000ba000000bc000000be000000c0000000c2000000c4000000c6000000c8000000390000003a00000080000000820000008400000086000000880000008a0000008c0000008e00000090000000920000009400000096000000980000009a0000009c0000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000b6000000b8000000ba000000bc000000be000000c0000000c2000000c4000000c6000000c8000000ca000000cc0000003d0000003e0000007400000076000000780000007a000000820000008400000086000000880000008a0000008c0000008e00000090000000920000009400000096000000980000009a0000009c0000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000b6000000b8000000ba000000bc0000002d0000002e0000007c0000007e00000080000000820000008400000086000000880000008a0000008c0000008e00000090000000920000009400000096000000980000009a0000009c0000009e000000a0000000a2000000130000001400000016000000180000001a0000001c0000001e00000020000000220000002400000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e000000400000004200000044000000460000004800000000
+def paces : Paces := 0x2000000040000000200000004000000060000000e00000010000000120000001400000016000000180000001a0000001c0000001e00000020000000220000002400000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e0000000300000006000000080000000a0000000c0000000e000000100000001200000020000000220000002400000026000000280000002a0000002c0000002e0000003000000032000000340000003600000038000000220000002400000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e00000040000000420000004400000046000000480000004a0000004c0000004e00000050000000520000005400000056000000580000005a0000005c0000005e000000600000006200000064000000220000002400000026000000280000002a0000002c0000002e00000030000000320000003400000036000000380000003a0000003c0000003e00000040000000420000004400000046000000480000004a0000004c0000004e00000050000000520000005400000056000000580000005a0000005c0000005e00000060000000620000006400000066000000680000006a0000006c0000006e00000070000000720000007400000076000000780000007a0000007c0000007e00000080000000820000008400000086000000880000008a0000008c0000008e0000009000000096000000980000009a0000009c0000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000ba000000bc000000be000000be000000c0000000c2000000c4000000c6000000c8000000ca000000cc000000ce000000d0000000d2000000d4000000d6000000d8000000da000000dc000000de000000e0000000e20000000300000006000000b6000000b8000000ba000000bc000000be000000c0000000c2000000c4000000c6000000c8000000ca000000cc000000ce000000d0000000d2000000d4000000d6000000d8000000da000000dc000000de000000e0000000e2000000e4000000e6000000e8000000ea000000ec000000ee000000f0000000f2000000f4000000f6000000f8000000fa0000000300000006000000920000009400000096000000980000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000b6000000b8000000ba000000bc000000be000000c0000000c2000000c4000000c6000000c8000000ca000000cc000000ce000000d0000000d2000000d4000000d6000000d8000000da000000dc000000de000000e0000000e2000000e4000000e6000000e8000000ea000000ec000000ee000000f0000000f200000003000000060000009a0000009c0000009e000000a0000000a2000000a4000000a6000000a8000000aa000000ac000000ae000000b0000000b2000000b4000000b6000000b8000000ba000000bc000000be000000c0000000c2000000c4000000c6000000c8000000ca000000cc000000ce000000d0000000d2000000d4000000d6000000d8000000da000000dc000000de000000e0000000e2000000e4000000e6000000e8000000ea000000ec000000ee000000f0000000f2000000f4000000220000002400000026000000f6000000f800000100000001020000010400000106000001080000010a0000010c0000010e00000110000001120000011400000116000001180000011a0000011c0000011e00000120000001220000000300000006000000fa000000fc000000fe000001000000010200000104000001060000010c0000010e00000110000001120000011400000116000001180000011a0000011c0000011e00000120000001220000012400000126000001280000012a0000012c0000012e00000130000001320000013400000136000001380000013a0000013c0000013e00000140000001420000014400000146000001480000014a0000014c0000014e00000150000000290000002a000001080000010a0000010c0000010e00000110000001120000011400000116000001180000011a0000011c0000011e00000120000001220000012400000126000001280000012a0000012c0000012e000001300000013200000134000001360000013800000011000000120000001400000016000000180000001a0000001c0000001e00000020000000220000002400000026000000280000002a0000002c0000002e000000300000003200000034000000360000003800000040000000420000004400000046000000480000004a0000004c0000004e00000050000000520000005400000056000000580000005a0000005c0000005e00000060000000620000006400000066000000680000006a0000006c0000006e00000070000000720000007400000076000000780000007a00000003000000060000003a0000003c0000003e00000040000000480000004a0000004c0000004e0000005000000052000000580000005a0000005c0000005e00000060000000620000006400000003000000060000005400000056000000580000005a0000005c0000005e00000060000000620000006400000066000000680000006a0000006c0000006e00000070000000720000007400000076000000780000007a0000007c0000000300000006000000420000004400000046000000480000004a0000004c0000004e00000050000000520000005400000056000000580000005a0000005c0000005e0000006000000000
 
-theorem paces_right : paces.paced 73 ((with_tables [] 0).whole.instructions.drop 1) 1 = true := by
+theorem paces_right : paces.paced 149 ((with_tables [] 0).whole.instructions.drop 1) 1 = true := by
   decide +kernel
 
-/-- Fewest, compiled to RV32IM, stops for every graph and every syndrome, with the answer of the program or without one if it has none. The limit for the steps is 73 for each turn of its loops, and 37 others. -/
+/-- Fewest, compiled to RV32IM, stops for every graph and every syndrome, with the answer of the program or without one if it has none. The limit for the steps is 149 for each turn of its loops, and 49 others. -/
 theorem program_always (tables : List Nat) (detectors : Nat) (h : (with_tables tables detectors).sized = true) (s : Nat) :
-    ∃ c, Machine.run (with_tables tables detectors).whole.words ((with_tables tables detectors).image s).length (73 * tables.getD 0 0 + 37) (Machine.boot ((with_tables tables detectors).image s)) = some c ∧
+    ∃ c, Machine.run (with_tables tables detectors).whole.words ((with_tables tables detectors).image s).length (149 * tables.getD 0 0 + 49) (Machine.boot ((with_tables tables detectors).image s)) = some c ∧
       (c.reg 1 = 1 ∧ (with_tables tables detectors).decoder s = some (c.reg 24) ∨ c.reg 1 = 0 ∧ (with_tables tables detectors).decoder s = none) :=
-  Tabled.in_time (source_sound tables detectors) h paces 73 paces_right (by decide +kernel) rfl s
+  Tabled.in_time (source_sound tables detectors) h paces 149 paces_right (by decide +kernel) rfl s
 
 /-- `total`, and the limit for the steps, in the words of `Promises.lean`. -/
 theorem promises (tables : List Nat) (detectors : Nat) (h : (with_tables tables detectors).sized = true) :
-    (with_tables tables detectors).promising.Total detectors ∧ (with_tables tables detectors).Stops (73 * tables.getD 0 0 + 37) :=
+    (with_tables tables detectors).promising.Total detectors ∧ (with_tables tables detectors).Stops (149 * tables.getD 0 0 + 49) :=
   ⟨Tabled.always (source_sound tables detectors) h detectors, fun s => (program_always tables detectors h s).imp fun _ c => c.1⟩
 
 /-- This is its machine code. The compiler is proved. -/
-theorem machine : (with_tables [] 0).whole.words = [12035, 4206467, 8396931, 1048887, 65811, 2142387, 1577092195, 1630536851, 12591235, 5263635, 2131251, 32846003, 1543538787, 2429075, 42371, 32846003, 1543536739, 2429075, 381331, 1163667, 1175955, 102803, 3522867, 2138147, 1427, 1630908563, 1308657251, 1477380707, 4294905619, 12591235, 5624083, 2130099, 32551091, 1442877027, 12591235, 5624083, 2130099, 2134163, 41091, 11587763, 1110163, 1630847251, 1126675, 2158771, 1207996003, 1299, 16785667, 2437299, 134251107, 1376718435, 4294905619, 20979843, 5591315, 2131507, 32911539, 1375765091, 2494611, 42627, 25174147, 5591315, 2130099, 32551091, 1342211171, 32911539, 1342210147, 2494611, 10932659, 25174531, 5591699, 5374515, 2232851, 139779, 10637875, 1208851, 4309427, 1175955, 10588595, 3588403, 2138147, 1377555, 4154454127, 1683, 8397059, 2535603, 335578211, 1242498659, 4294905619, 8397059, 36012211, 13665843, 29368579, 2502835, 1207994467, 33562755, 5656851, 2130099, 32551091, 1174441571, 33562755, 5656851, 2130099, 2134163, 41091, 12636339, 1110163, 234915427, 37757059, 13664435, 32551091, 1140885091, 37757059, 13664435, 2134163, 42499, 37757059, 13664435, 1081491, 32551091, 1107330147, 37757059, 13664435, 1081491, 2134163, 42243, 10891443, 134253667, 1074725987, 4294905619, 32911539, 1040223843, 2494611, 42755, 20979843, 5722387, 2131891, 33009843, 1040220259, 2592915, 43011, 20979843, 5722387, 2130099, 32551091, 1006666339, 33009843, 973114979, 2592915, 15225267, 20980227, 5722771, 5374515, 2232851, 139779, 14832179, 1208851, 1196563, 4309427, 1175955, 14782899, 3686707, 2138147, 1443347, 4137676911, 4194415, 1476243, 3948933231, 16787459, 1939, 16785667, 2601139, 67143779, 873400931, 4294905619, 20979843, 5755155, 2130099, 32551091, 838897251, 20979843, 5755155, 2130099, 2134163, 41091, 15782067, 1110163, 34403, 518195, 4194415, 1542035, 4208980079, 16785667, 2638003, 1093779, 34403, 386227, 599785583, 271954067, 570460771, 1939, 8397059, 2601139, 234913891, 739183715, 4294905619, 1811, 6762643, 201359971, 739181155, 4294905619, 6291603, 45121715, 1081491, 14713011, 8397059, 35684531, 15762739, 29368579, 2437299, 671124579, 8397059, 36012211, 15762995, 29368579, 2502835, 671121507, 33562755, 5591315, 2131635, 32944307, 637568611, 2527379, 43139, 33562755, 5656851, 2130099, 32551091, 604014691, 32944307, 604013667, 2527379, 11063731, 33563139, 5657235, 5374515, 2232851, 139779, 12735027, 1208851, 4309427, 1175955, 10588595, 3719475, 2138147, 1509139, 4091539567, 1542035, 4057985135, 6291603, 45121715, 1083539, 16785667, 2633907, 503350371, 41951363, 16810163, 32551091, 469797987, 41951363, 16810163, 2134163, 42627, 41951363, 16810163, 1081491, 32551091, 436243043, 41951363, 16810163, 1081491, 2134163, 43011, 17215667, 201363043, 403638883, 4294905619, 32944307, 402687075, 2527379, 42499, 6291731, 45154611, 7405843, 2666675, 369133155, 8397059, 36208819, 12617267, 29368579, 2502835, 335579747, 33562755, 5656851, 2131251, 32846003, 335577187, 2429075, 42755, 32846003, 302024803, 2429075, 13062579, 1163667, 1175955, 12685747, 3621171, 2138147, 1631105171, 268469859, 12591235, 5820691, 2131763, 32977075, 234916963, 2560147, 42243, 32977075, 234914915, 2560147, 18174387, 1163667, 1175955, 17928627, 3490099, 2138147, 1607827, 1476243, 4066373743, 4194415, 4194415, 1410451, 2975854703, 1630843027, 167806051, 1299, 1811, 8397059, 2568371, 134251619, 135202915, 4294905619, 8397059, 35946675, 14714931, 29368579, 2633907, 100698723, 33562755, 5787923, 2130099, 32551091, 100696163, 33562755, 5787923, 2130099, 2134163, 41091, 16830643, 1110163, 33588835, 46145667, 14713011, 32551091, 33589347, 46145795, 14745907, 2167059, 73987, 2442547, 4194415, 1509139, 4150259823, 355379, 1048723, 1048691, 147, 1048691] := by decide +kernel
+theorem machine : (with_tables [] 0).whole.words = [12035, 4206467, 8396931, 1048887, 65811, 2142387, 12591363, 1049015, 98707, 3223859, 2158771, 2113963107, 1171, 1299, 8397059, 2437299, 134254179, 2081359971, 4294905619, 1427, 16785539, 10518707, 32551091, 2046856291, 16785539, 10518707, 2134163, 42499, 16785539, 10518707, 1081491, 32551091, 2013301347, 16785539, 10518707, 1081491, 2134163, 42627, 14037171, 33588323, 1980697187, 4294905619, 32911539, 1979745379, 2494611, 42755, 1410451, 1443347, 4255117423, 11841715, 34403, 386227, 4194415, 1377555, 4129288303, 1811, 12591363, 2568371, 134251107, 1913586787, 4294905619, 20979843, 5722387, 2131635, 32944307, 1879083107, 2527379, 42499, 25174147, 5722387, 2130099, 32551091, 1845529187, 32944307, 1845528163, 2527379, 15094195, 25174531, 5722771, 5374515, 2232851, 139779, 14832179, 1208851, 4309427, 1175955, 14782899, 3555635, 2138147, 1509139, 4154454127, 1555, 1683, 1811, 29368451, 32915, 32551091, 1744865379, 29368451, 32915, 2134163, 40995, 8398211, 1398801683, 1454227, 4194579, 13709619, 1130771, 2158771, 1543538787, 1678708323, 4294905619, 1678051939, 4294247699, 8397059, 2470067, 234915427, 16785539, 11567283, 32551091, 1644202595, 16785539, 11567283, 2134163, 42883, 16785539, 11567283, 1081491, 32551091, 1610647651, 16785539, 11567283, 1081491, 2134163, 43011, 17281203, 134253667, 1578043491, 4294905619, 33009843, 1577091683, 2592915, 43139, 20979843, 5820691, 2132275, 33108147, 1543537763, 2691219, 43395, 20979843, 5820691, 2130099, 32551091, 1509983843, 33108147, 1509982819, 2691219, 18469299, 20980227, 5821075, 5374515, 2232851, 139779, 17977907, 1208851, 1196563, 4309427, 1175955, 17928627, 3785011, 2138147, 1542035, 4137676911, 4194415, 2451, 12593411, 2195, 12591363, 2666675, 67144291, 1410269283, 4294905619, 20979843, 5820691, 2130099, 32551091, 1375765603, 20979843, 5820691, 2130099, 2134163, 41091, 17879219, 1110163, 34915, 1673619, 583987, 4194415, 1607827, 4204785775, 1683603, 34915, 1050131, 8398211, 1153433711, 616627, 6762643, 1275103843, 29368451, 14713011, 32551091, 1275101795, 29368579, 14745907, 2167059, 73987, 2109619, 33588323, 33562755, 14713011, 32551091, 1207996003, 33562755, 14713011, 2134163, 43139, 4194415, 2323, 12591363, 2666675, 1174441059, 37757059, 17858739, 32551091, 1174439011, 37757059, 17858739, 2134163, 43011, 37757059, 17858739, 1081491, 32551091, 1140884067, 37757059, 17858739, 1081491, 2134163, 42883, 16265395, 167808099, 1108279907, 4294905619, 33042611, 1073777763, 2625683, 43523, 29368451, 14713011, 32551091, 1073774691, 41951363, 5918995, 2130099, 32551091, 1040221795, 29368579, 14745907, 2167059, 73987, 2764979, 1097875, 41951491, 5919123, 3211571, 2167059, 73987, 21057843, 1143059, 1126675, 2158771, 33589859, 8990867, 973111907, 46145667, 18907315, 32551091, 939559523, 46145667, 18907315, 2134163, 21012515, 1640723, 4194415, 1574931, 4104122479, 8398211, 2579, 9056403, 302025827, 906952803, 4294905619, 19542195, 302022755, 46145667, 21004467, 32551091, 872448611, 46145667, 21004467, 2134163, 42883, 2067, 2707, 8397059, 2601139, 838893667, 16785539, 15761587, 32551091, 805341283, 16785539, 15761587, 2134163, 43779, 16785539, 15761587, 1081491, 32551091, 771786339, 16785539, 15761587, 1081491, 2134163, 43907, 24850611, 100696675, 739182179, 4294905619, 33239219, 738230371, 2822291, 44163, 20979843, 6082835, 2130099, 32551091, 704676451, 20979843, 6082835, 2130099, 2134163, 41091, 26267827, 1110163, 34403, 1574931, 8388719, 1739411, 1772307, 4192202863, 12038323, 14692659, 2158771, 48529715, 16843059, 22643123, 9535923, 3223859, 1130771, 2158771, 34403, 517555, 4194415, 4194415, 1706515, 3969904751, 8397059, 2470067, 201362531, 41951363, 5624083, 2133171, 33337523, 536905827, 2920595, 43907, 33337523, 536903779, 2920595, 12308915, 1163667, 1175955, 11637171, 3916083, 2138147, 50339971, 14713011, 32551091, 469797475, 50339971, 14713011, 2134163, 11575331, 33562755, 14713011, 32551091, 436243043, 33562755, 14713011, 2134163, 17866787, 29368451, 14713011, 32551091, 402688611, 29368451, 14713011, 2134163, 1409299, 2138147, 4294379283, 6762643, 369134179, 29368451, 14713011, 32551091, 369132131, 29368451, 14713011, 2134163, 40995, 197132399, 1509139, 15118515, 1097875, 100699747, 6762643, 302025827, 50339971, 14713011, 32551091, 302023779, 50339971, 14713011, 2134163, 42371, 8397059, 2470067, 268469859, 41951363, 5624083, 2132915, 33271987, 234916963, 2855059, 44163, 33271987, 234914915, 2855059, 12374451, 115091, 1175955, 11637171, 3981619, 2138147, 54526063, 1476243, 452403, 6762643, 167808099, 29368451, 14713011, 32551091, 167806051, 29368451, 14713011, 2134163, 40995, 2720002159, 134613091, 3219, 2963, 8397059, 2863283, 100698211, 101649507, 4294905619, 41951363, 6017299, 2130099, 32551091, 100696163, 41951363, 6017299, 2130099, 2134163, 41091, 24170675, 1110163, 33588835, 54534275, 24150195, 32551091, 33589347, 54534403, 24183091, 2167059, 73987, 2935987, 4194415, 1805203, 4175425647, 846899, 1048723, 1048691, 147, 1048691] := by decide +kernel
 
 /-- This is the program of `DecoderProof/Fewest.lean`: `source` is what becomes of it. There its derivation is, with the rules of Hoare logic. -/
-theorem same_source : Named.Compiles plan Named.Fewest.text.cmd 0 source := by constructor <;> decide +kernel
+theorem same_source : Named.Compiles plan (Named.Fewest.text 4 3).cmd 0 source := by constructor <;> decide +kernel
 
 /-- How many turns the limits of its loops allow together. -/
-def most : Named.Size := (Named.Fewest.text.cmd.turning).getD (.num 0)
+def most : Named.Size := ((Named.Fewest.text 4 3).cmd.turning).getD (.num 0)
 
-theorem same_turns : Named.Fewest.text.cmd.turning = some most := by decide +kernel
+theorem same_turns : (Named.Fewest.text 4 3).cmd.turning = some most := by decide +kernel
 
 /-- Fewest ⊨ { any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → |C| ≤ |T| }, for every graph. -/
 theorem proved_fewest {B : Named.Board} [B.Good] {turns : Nat} (h : (with_tables (Named.tables plan B turns) B.detectors).sized = true) :
     (with_tables (Named.tables plan B turns) B.detectors).promising.Fewest B.graph B.detectors :=
-  Named.Fewest.fewest same_source (by decide) (source_sound _ _) h
+  Named.Fewest.fewest same_source (by decide) (by decide) (by decide) (by decide +kernel) (by decide) (source_sound _ _) h
 
 /-- What the condition of this promise says about the errors, and what about the graph. -/
 def Errors_answers (B : Named.Board) (T : Choice) : Prop := B.graph.count T ≤ 4
-def Fits_answers (B : Named.Board) : Prop := B.graph.length < 2 ^ 20 ∧ (∀ x0 < B.detectors, (B.near x0).length ≤ 6)
+def Fits_answers (B : Named.Board) : Prop := B.graph.length < 2 ^ 20 ∧ B.detectors < 2 ^ 20 ∧ (∀ x0 < B.detectors, (B.near x0).length ≤ 8)
 instance {B : Named.Board} : Decidable (Fits_answers B) := by unfold Fits_answers; infer_instance
 
 /-- This is the condition in the text, node by node: see `Value.holds` in `Meant.lean`. -/
 theorem condition_answers {B : Named.Board} {T : Choice} : written.corrected 2 B T ↔ Errors_answers B T ∧ Fits_answers B := by
   conditions written Errors_answers Fits_answers
 
-/-- Fewest ⊨ ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 6: { s = ∂T } ↦ { c ≠ ⊥ }, for every graph, if its loops may take as many turns as they need. -/
+/-- Fewest ⊨ ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ g.detectors < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 8: { s = ∂T } ↦ { c ≠ ⊥ }, for every graph, if its loops may take as many turns as they need. -/
 theorem proved_answers {B : Named.Board} [B.Good] {turns : Nat} (enough : most.val B ≤ turns) (h : (with_tables (Named.tables plan B turns) B.detectors).sized = true) :
     (with_tables (Named.tables plan B turns) B.detectors).promising.Answered B.graph (written.corrected 2 B) := by
   intro T few
-  exact Named.Fewest.answered same_source (by decide) same_turns enough (source_sound _ _) h T (condition_answers.1 few)
+  exact Named.Fewest.answered same_source (by decide) (by decide) (by decide) (by decide +kernel) (by decide) same_turns enough (source_sound _ _) h T (condition_answers.1 few)
 
 /-- The program with the tables for this circuit. -/
-def program : Tabled := with_tables [1354477, 4178, 72, 12, 36, 61, 4176, 111960, 63, 3562, 3851, 4104, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3635, 3638, 3641, 3644, 3647, 3650, 3653, 3656, 3659, 3662, 3665, 3668, 3671, 3674, 3677, 3680, 3683, 3686, 3689, 3692, 3695, 3698, 3701, 3704, 3707, 3710, 3713, 3716, 3719, 3722, 3725, 3728, 3731, 3734, 3737, 3740, 3743, 3746, 3749, 3752, 3755, 3758, 3761, 3764, 3767, 3770, 3773, 3776, 3779, 3782, 3785, 3788, 3791, 3794, 3797, 3800, 3803, 3806, 3809, 3812, 3815, 3818, 3821, 3824, 3827, 3830, 3833, 3836, 3839, 3842, 3845, 3848, 3851, 0, 1, 23, 0, 5, 22, 0, 6, 33, 0, 9, 15, 0, 19, 20, 0, 27, 30, 1, 2, 18, 1, 7, 34, 1, 10, 16, 1, 20, 21, 1, 28, 31, 2, 3, 19, 2, 8, 35, 2, 11, 17, 2, 21, 22, 2, 29, 32, 3, 4, 20, 3, 6, 12, 3, 9, 30, 3, 22, 23, 3, 24, 33, 4, 5, 21, 4, 7, 13, 4, 10, 31, 4, 18, 23, 4, 25, 34, 5, 8, 14, 5, 11, 32, 5, 18, 19, 5, 26, 35, 6, 7, 29, 6, 11, 28, 6, 15, 21, 6, 25, 26, 7, 8, 24, 7, 16, 22, 7, 26, 27, 8, 9, 25, 8, 17, 23, 8, 27, 28, 9, 10, 26, 9, 12, 18, 9, 28, 29, 10, 11, 27, 10, 13, 19, 10, 24, 29, 11, 14, 20, 11, 24, 25, 12, 13, 35, 12, 17, 34, 12, 21, 27, 12, 31, 32, 13, 14, 30, 13, 22, 28, 13, 32, 33, 14, 15, 31, 14, 23, 29, 14, 33, 34, 15, 16, 32, 15, 18, 24, 15, 34, 35, 16, 17, 33, 16, 19, 25, 16, 30, 35, 17, 20, 26, 17, 30, 31, 18, 27, 33, 19, 28, 34, 20, 29, 35, 21, 24, 30, 22, 25, 31, 23, 26, 32, 3888, 3894, 3900, 3906, 3912, 3918, 3924, 3930, 3936, 3942, 3948, 3954, 3960, 3966, 3972, 3978, 3984, 3990, 3996, 4002, 4008, 4014, 4020, 4026, 4032, 4038, 4044, 4050, 4056, 4062, 4068, 4074, 4080, 4086, 4092, 4098, 4104, 0, 1, 2, 3, 4, 5, 0, 6, 7, 8, 9, 10, 6, 11, 12, 13, 14, 15, 11, 16, 17, 18, 19, 20, 16, 21, 22, 23, 24, 25, 1, 21, 26, 27, 28, 29, 2, 17, 30, 31, 32, 33, 7, 22, 30, 34, 35, 36, 12, 26, 34, 37, 38, 39, 3, 18, 37, 40, 41, 42, 8, 23, 40, 43, 44, 45, 13, 27, 31, 43, 46, 47, 17, 41, 48, 49, 50, 51, 22, 44, 48, 52, 53, 54, 26, 46, 52, 55, 56, 57, 3, 32, 55, 58, 59, 60, 8, 35, 58, 61, 62, 63, 13, 38, 49, 61, 64, 65, 6, 24, 28, 41, 59, 66, 4, 11, 28, 44, 62, 67, 4, 9, 16, 46, 64, 68, 9, 14, 21, 32, 50, 69, 1, 14, 19, 35, 53, 70, 0, 19, 24, 38, 56, 71, 20, 34, 45, 47, 59, 69, 25, 33, 37, 47, 62, 70, 29, 33, 36, 40, 64, 71, 5, 36, 39, 43, 50, 66, 10, 31, 39, 42, 53, 67, 15, 30, 42, 45, 56, 68, 5, 18, 52, 63, 65, 69, 10, 23, 51, 55, 65, 70, 15, 27, 51, 54, 58, 71, 2, 20, 54, 57, 61, 66, 7, 25, 49, 57, 60, 67, 12, 29, 48, 60, 63, 68, 0, 20, 0, 2712, 166, 0, 0, 0, 528, 2340, 0, 0, 3, 672, 904, 0, 0, 666, 491, 2544, 0, 20, 2202, 33, 3033, 930, 2728, 2632, 866, 2275, 0, 1024, 3584, 1366, 0, 1280, 3359, 0, 2112, 2506, 0, 1025, 2621, 1024, 1408, 3036, 768, 162, 2560, 1082, 65, 3644, 550, 0, 3676, 36, 0, 0, 2184, 0, 3, 1200, 256, 232, 64, 394, 0, 0, 0, 0, 0, 0] 36
+def program : Tabled := with_tables [104448, 661, 72, 36, 14, 303, 659, 305, 311, 317, 570, 573, 581, 587, 87, 90, 93, 96, 99, 102, 105, 108, 111, 114, 117, 120, 123, 126, 129, 132, 135, 138, 141, 144, 147, 150, 153, 156, 159, 162, 165, 168, 171, 174, 177, 180, 183, 186, 189, 192, 195, 198, 201, 204, 207, 210, 213, 216, 219, 222, 225, 228, 231, 234, 237, 240, 243, 246, 249, 252, 255, 258, 261, 264, 267, 270, 273, 276, 279, 282, 285, 288, 291, 294, 297, 300, 303, 0, 1, 23, 0, 5, 22, 0, 6, 33, 0, 9, 15, 0, 19, 20, 0, 27, 30, 1, 2, 18, 1, 7, 34, 1, 10, 16, 1, 20, 21, 1, 28, 31, 2, 3, 19, 2, 8, 35, 2, 11, 17, 2, 21, 22, 2, 29, 32, 3, 4, 20, 3, 6, 12, 3, 9, 30, 3, 22, 23, 3, 24, 33, 4, 5, 21, 4, 7, 13, 4, 10, 31, 4, 18, 23, 4, 25, 34, 5, 8, 14, 5, 11, 32, 5, 18, 19, 5, 26, 35, 6, 7, 29, 6, 11, 28, 6, 15, 21, 6, 25, 26, 7, 8, 24, 7, 16, 22, 7, 26, 27, 8, 9, 25, 8, 17, 23, 8, 27, 28, 9, 10, 26, 9, 12, 18, 9, 28, 29, 10, 11, 27, 10, 13, 19, 10, 24, 29, 11, 14, 20, 11, 24, 25, 12, 13, 35, 12, 17, 34, 12, 21, 27, 12, 31, 32, 13, 14, 30, 13, 22, 28, 13, 32, 33, 14, 15, 31, 14, 23, 29, 14, 33, 34, 15, 16, 32, 15, 18, 24, 15, 34, 35, 16, 17, 33, 16, 19, 25, 16, 30, 35, 17, 20, 26, 17, 30, 31, 18, 27, 33, 19, 28, 34, 20, 29, 35, 21, 24, 30, 22, 25, 31, 23, 26, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 354, 360, 366, 372, 378, 384, 390, 396, 402, 408, 414, 420, 426, 432, 438, 444, 450, 456, 462, 468, 474, 480, 486, 492, 498, 504, 510, 516, 522, 528, 534, 540, 546, 552, 558, 564, 570, 0, 1, 2, 3, 4, 5, 0, 6, 7, 8, 9, 10, 6, 11, 12, 13, 14, 15, 11, 16, 17, 18, 19, 20, 16, 21, 22, 23, 24, 25, 1, 21, 26, 27, 28, 29, 2, 17, 30, 31, 32, 33, 7, 22, 30, 34, 35, 36, 12, 26, 34, 37, 38, 39, 3, 18, 37, 40, 41, 42, 8, 23, 40, 43, 44, 45, 13, 27, 31, 43, 46, 47, 17, 41, 48, 49, 50, 51, 22, 44, 48, 52, 53, 54, 26, 46, 52, 55, 56, 57, 3, 32, 55, 58, 59, 60, 8, 35, 58, 61, 62, 63, 13, 38, 49, 61, 64, 65, 6, 24, 28, 41, 59, 66, 4, 11, 28, 44, 62, 67, 4, 9, 16, 46, 64, 68, 9, 14, 21, 32, 50, 69, 1, 14, 19, 35, 53, 70, 0, 19, 24, 38, 56, 71, 20, 34, 45, 47, 59, 69, 25, 33, 37, 47, 62, 70, 29, 33, 36, 40, 64, 71, 5, 36, 39, 43, 50, 66, 10, 31, 39, 42, 53, 67, 15, 30, 42, 45, 56, 68, 5, 18, 52, 63, 65, 69, 10, 23, 51, 55, 65, 70, 15, 27, 51, 54, 58, 71, 2, 20, 54, 57, 61, 66, 7, 25, 49, 57, 60, 67, 12, 29, 48, 60, 63, 68, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 2712, 166, 0, 0, 0, 528, 2340, 0, 0, 3, 672, 904, 0, 0, 666, 491, 2544, 0, 20, 2202, 33, 3033, 930, 2728, 2632, 866, 2275, 0, 1024, 3584, 1366, 0, 1280, 3359, 0, 2112, 2506, 0, 1025, 2621, 1024, 1408, 3036, 768, 162, 2560, 1082, 65, 3644, 550, 0, 3676, 36, 0, 0, 2184, 0, 3, 1200, 256, 232, 64, 394, 0, 0, 0, 0, 0, 0] 36
 
 theorem program_sound : program.sound = true := source_sound _ _
 
 theorem program_sized : program.sized = true := by decide +kernel
 
-/-- Fewest for this circuit stops after at most 98876858 instructions for every syndrome. -/
+/-- Fewest for this circuit stops after at most 15562801 instructions for every syndrome. -/
 theorem program_in_time (s : Nat) :
-    ∃ c, Machine.run program.whole.words (program.image s).length 98876858 (Machine.boot (program.image s)) = some c ∧
+    ∃ c, Machine.run program.whole.words (program.image s).length 15562801 (Machine.boot (program.image s)) = some c ∧
       (c.reg 1 = 1 ∧ program.decoder s = some (c.reg 24) ∨ c.reg 1 = 0 ∧ program.decoder s = none) :=
-  Tabled.in_time program_sound program_sized paces 73 paces_right (by decide +kernel) (by decide +kernel) s
+  Tabled.in_time program_sound program_sized paces 149 paces_right (by decide +kernel) (by decide +kernel) s
 
 /-- The graph: for each edge its weight, its detectors and its observables, and how many of them there are. -/
 def board : Named.Board := ⟨[⟨294, [0, 1, 23], []⟩, ⟨294, [0, 5, 22], [2, 4]⟩, ⟨294, [0, 6, 33], []⟩, ⟨294, [0, 9, 15], [3, 4, 7, 9, 11]⟩, ⟨294, [0, 19, 20], [1, 2, 5, 7]⟩, ⟨294, [0, 27, 30], []⟩, ⟨294, [1, 2, 18], []⟩, ⟨294, [1, 7, 34], []⟩, ⟨294, [1, 10, 16], [4, 9]⟩, ⟨294, [1, 20, 21], [2, 5, 8, 11]⟩, ⟨294, [1, 28, 31], []⟩, ⟨294, [2, 3, 19], []⟩, ⟨294, [2, 8, 35], [0, 1]⟩, ⟨294, [2, 11, 17], [5, 7, 9]⟩, ⟨294, [2, 21, 22], [3, 7, 8, 9]⟩, ⟨294, [2, 29, 32], []⟩, ⟨294, [3, 4, 20], []⟩, ⟨294, [3, 6, 12], [1, 3, 4, 7, 9]⟩, ⟨294, [3, 9, 30], [0, 1, 3, 5, 6, 7, 8]⟩, ⟨294, [3, 22, 23], [4, 5, 6, 7, 8, 11]⟩, ⟨294, [3, 24, 33], []⟩, ⟨294, [4, 5, 21], [2, 4]⟩, ⟨294, [4, 7, 13], [1, 3, 4, 7, 11]⟩, ⟨294, [4, 10, 31], [0, 5]⟩, ⟨294, [4, 18, 23], [0, 3, 4, 6, 7, 8, 9, 11]⟩, ⟨294, [4, 25, 34], [1, 5, 7, 8, 9]⟩, ⟨294, [5, 8, 14], [3, 5, 7, 9, 11]⟩, ⟨294, [5, 11, 32], [3, 6, 9, 11]⟩, ⟨294, [5, 18, 19], [1, 5, 6, 8, 9]⟩, ⟨294, [5, 26, 35], [0, 1, 5, 6, 7, 11]⟩, ⟨294, [6, 7, 29], []⟩, ⟨294, [6, 11, 28], [10]⟩, ⟨294, [6, 15, 21], [9, 10, 11]⟩, ⟨294, [6, 25, 26], [1, 2, 4, 6, 8, 10]⟩, ⟨294, [7, 8, 24], []⟩, ⟨294, [7, 16, 22], [8, 10]⟩, ⟨294, [7, 26, 27], [0, 1, 2, 3, 4, 8, 10, 11]⟩, ⟨294, [8, 9, 25], []⟩, ⟨294, [8, 17, 23], [6, 11]⟩, ⟨294, [8, 27, 28], [1, 3, 6, 7, 8, 11]⟩, ⟨294, [9, 10, 26], []⟩, ⟨294, [9, 12, 18], [0, 10]⟩, ⟨294, [9, 28, 29], [0, 2, 3, 4, 5, 9, 11]⟩, ⟨294, [10, 11, 27], [10]⟩, ⟨294, [10, 13, 19], [7, 8, 10]⟩, ⟨294, [10, 24, 29], [2, 3, 4, 6, 7, 8, 9, 11]⟩, ⟨294, [11, 14, 20], [8, 9]⟩, ⟨294, [11, 24, 25], [1, 5, 7]⟩, ⟨294, [12, 13, 35], [9, 11]⟩, ⟨294, [12, 17, 34], [1, 3, 4, 5, 10]⟩, ⟨294, [12, 21, 27], [0, 6]⟩, ⟨294, [12, 31, 32], [2, 3, 4, 5, 9, 10, 11]⟩, ⟨294, [13, 14, 30], [1, 2, 5, 9]⟩, ⟨294, [13, 22, 28], []⟩, ⟨294, [13, 32, 33], [2, 3, 4, 6, 9, 10, 11]⟩, ⟨294, [14, 15, 31], [2, 5]⟩, ⟨294, [14, 23, 29], []⟩, ⟨294, [14, 33, 34], []⟩, ⟨294, [15, 16, 32], [3, 7, 11]⟩, ⟨294, [15, 18, 24], []⟩, ⟨294, [15, 34, 35], [0, 1]⟩, ⟨294, [16, 17, 33], [4, 5, 7, 10]⟩, ⟨294, [16, 19, 25], [8]⟩, ⟨294, [16, 30, 35], [3, 5, 6, 7]⟩, ⟨294, [17, 20, 26], [6]⟩, ⟨294, [17, 30, 31], [1, 3, 7, 8]⟩, ⟨294, [18, 27, 33], []⟩, ⟨294, [19, 28, 34], []⟩, ⟨294, [20, 29, 35], []⟩, ⟨294, [21, 24, 30], []⟩, ⟨294, [22, 25, 31], []⟩, ⟨294, [23, 26, 32], []⟩], 36, 12⟩
 
 /-- the tables of Fewest are those of the graph with these 72 edges. -/
-theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board 1354477) board.detectors := by
-  have same : Named.tables plan board 1354477 = (program : Tabled).tables := by decide +kernel
+theorem program_tables : (program : Tabled) = with_tables (Named.tables plan board 104448) board.detectors := by
+  have same : Named.tables plan board 104448 = (program : Tabled).tables := by decide +kernel
   rw [same]; rfl
 
 instance : board.Good := ⟨by decide +kernel, by decide +kernel⟩
@@ -925,7 +1083,7 @@ theorem program_fewest : (program : Tabled).promising.Fewest board.graph board.d
   rw [program_tables] at sized ⊢
   exact proved_fewest sized
 
-/-- Fewest ⊨ ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 6: { s = ∂T } ↦ { c ≠ ⊥ }, for the 72 edges of this circuit. -/
+/-- Fewest ⊨ ∀ T, |T| ≤ 4 ∧ g.edges < 2²⁰ ∧ g.detectors < 2²⁰ ∧ ∀ d < g.detectors, |g.near[d]| ≤ 8: { s = ∂T } ↦ { c ≠ ⊥ }, for the 72 edges of this circuit. -/
 theorem program_answers : (program : Tabled).promising.Answered board.graph (Errors_answers board) := by
   have sized := program_sized
   rw [program_tables] at sized ⊢
