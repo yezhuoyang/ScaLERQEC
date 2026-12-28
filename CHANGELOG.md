@@ -58,6 +58,7 @@ Codes, logical operations, noise models and decoders are short texts that say wh
 - The circuits of arXiv:2403.18901 and arXiv:2406.18655 have the noise of the articles in every round now. 65 values are counted again, and both papers are reproduced as before.
 - Texts with `IF` and `WHILE`: `CX 1 a` would change the bit `a`, and has no meaning. After a decision, 1.4.0 to 1.4.2 ran it as `CX a 1`. It is refused now, and so are `CY`, `XCZ` and `YCZ` with a bit as the target.
   Programs that have a meaning always had the right results.
+- A `Table` in a program with decisions no longer raises `program changes …` when the program uses it before its first question.
 - An error with probability 0 in the error model no longer stops the correlated decoders.
 - Pictures of `diagnose` call a qubit "X check" or "Z check" by what it measures, also with CZ gates. A data qubit whose errors are reported is no longer shown as a check. If the qubits have no coordinates, no qubit
   hides another one.
