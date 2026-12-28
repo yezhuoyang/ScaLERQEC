@@ -48,9 +48,11 @@ def test_the_file_is_as_the_script_writes_it():
 
 
 def test_the_records_belong_to_these_rules(monkeypatch, records):
-    lean, needed = Installation(ROOT / "verified/prob", RULES), {}
+    lean, needed, given = Installation(ROOT / "verified/prob", RULES), {}, Library.ask
 
     def ask(self, text, theorems, again=False, name=""):
+        if self.name != RULES.name:  # the decoder of a theorem has a record of its own
+            return given(self, text, theorems, again=again, name=name)
         needed[fingerprint(text)] = lean.rules(text)
         return Answer(True)
 

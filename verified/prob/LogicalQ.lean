@@ -43,10 +43,12 @@ import LogicalQ.Text
 | `NoiseFits`, `NoiseLoops` | a checker for circuits with noise, which looks at every loop once |
 | `NoiseResults` | the detectors and observables of such a circuit, and how likely each outcome is for quantum mechanics. **To be read** |
 | `NoiseFast` | a check for the same that is fast in the kernel |
-| `ErrorRate` | the logical error rate of a program with noise and a decoder: what it is, by Born's rule, and how it is computed for every value of a parameter. **To be read** up to `Model.ErrorRate` |
-| `Twins` | the logical error rate from promises: an upper end for every decoder that corrects `t` errors, and a lower one for every decoder at all |
-| `SameCircuit` | whether a circuit is a program with a specification |
-| `Decoded` | the promise `corrects(t)` is a Hoare triple of the program of the decoder in DecoderIR. **To be read**: the hypothesis of `Corrects.of_triple` |
+| `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
+| `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
+| `SameCircuit` | whether the circuit with noise is this program. **To be read** |
+| `Risk` | a logic for such probabilities, H-sum, H-promise, H-twins, …: its rules are true, and complete for every decoder that always answers |
+| `Weights`, `Places` | the sums, and the rules for noise that is the same at every place |
+| `Steps` | each line of a printed derivation as a statement, and one theorem for each rule |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
 | `Audit` | the axioms of the theorems |
