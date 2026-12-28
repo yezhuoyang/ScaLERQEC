@@ -7,6 +7,10 @@
 -- pairs.  Here no tree and no blossom is stored.  Instead each outer node v has a whole matching of its own,
 -- row[v, ·], which leaves out v and no other node that is not free.  Nodes are in one blossom if they have a
 -- common height, high[v, w] > 0.
+--
+-- Limits: at most 64 detectors fired, and a path is shorter than 2²³. With the weights of this package,
+-- 64·ln((1 - p)/p), all edges of a surface code with distance 13 and 13 rounds weigh less than that together,
+-- for error rates from 10⁻⁴ on.
 def shortest(g, one, two, far, way, from) ≔ {
   for v < g.detectors + 1 { far[v] ← 2²³ } ;
   far[from] ← 0 ; way[from] ← 0 ;
