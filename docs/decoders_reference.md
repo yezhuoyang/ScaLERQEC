@@ -348,6 +348,14 @@ and together they weigh less than `g.distance`. So `L(C) = L(T)`.
 
 ```python
 blossom = decoders.blossom()
+three = stim.Circuit("""
+X_ERROR(0.1) 0 1 2
+MZZ 0 1 1 2
+DETECTOR rec[-2]
+DETECTOR rec[-1]
+M 0
+OBSERVABLE_INCLUDE(0) rec[-1]
+""")
 flips = stim.Circuit(str(five).replace("DEPOLARIZE1", "X_ERROR"))        # the five-qubit code with X errors only
 print(logical_error_rate(three, decoder=blossom))                        # 0.028, which is 3p² − 2p³
 print(logical_error_rate(flips, decoder=blossom))                        # 0.00856, which is 10p³(1 − p)² + 5p⁴(1 − p) + p⁵
