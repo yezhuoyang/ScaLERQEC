@@ -117,7 +117,12 @@ def test_a_proof_that_says_something_else():
     found = view(weaker, of=MARKS)(marked)
     assert found.gone == ["5", "7", "6"]
     assert "⚠ the proof has changed: left out is what the view says about 5, 7 and 6" in found.text
-    assert "“" not in found.text.split("⚠")[1] and "example" not in found.text
+    assert "“" not in found.text and "example" not in found.text
+    assert "\n  view marked: u is not from the proof\n" in found.text
+    # and nobody has checked the new proof yet
+    head = found.text.split("\n\n")[0]
+    assert "NOT PROVED" in head and "lines: written by Python from the proof for Lean" in head
+    assert "compared by Lean" not in head and "compared by Lean" in short.text
     assert {x.number for x in weaker.proof.tree.every} >= {*found.open_}
     # with one more word that the new proof does not have
     five = view(Five, of=MARKS)(marked)

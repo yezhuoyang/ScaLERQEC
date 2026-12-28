@@ -189,7 +189,8 @@ class TheoremProof(Proved):
         letters = dict(line.split(" ≔ ", 1) for line in found.about)
         parts = ", ".join(line.split()[0] for line in self.of.used)
         closed = {"used": (parts, "\n".join(self.of.used))}
-        return Tree(f"{head}\n  lines: compared by Lean", tuple(lines), letters, closed=closed)
+        by = self._lines_by if self.missing else "lines: compared by Lean"
+        return Tree(f"{head}\n  {by}", tuple(lines), letters, closed=closed)
 
     def example(self, line: Line, errors: Iterable[str]) -> list[str]:
         """The case with these errors, by running the decoder. If the line is about ``T·A`` or ``T'``, this case, too.

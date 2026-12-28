@@ -109,7 +109,8 @@ class Written(View):
         ours = [n for n in tree.letters if n not in proof.tree.letters] + ["“ ”"] * bool(said)
         head = tree.head
         if ours:
-            head += f"\n  view {self.name}: {listed(ours)} are not from the proof"
+            are = "are" if said or len(ours) > 1 else "is"
+            head += f"\n  view {self.name}: {listed(ours)} {are} not from the proof"
         if self.gone:
             left = listed(self.gone)
             head += f"\n  ⚠ the proof has changed: left out is what the view says about {left}"
