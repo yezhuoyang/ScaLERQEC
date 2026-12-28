@@ -7,6 +7,7 @@ question is a JSON list of steps:
     ["add_cell", {"code": "1 + 1"}]     any tool of the notebook
     ["say", "words on the way"]         ["print", "a line that is no JSON"]
     ["sleep", 1.5]                      ["die", 3, "why"]           the exit code and the last words
+    ["question", "why?"]                what a person would ask. It is for the readers of a test
     ["answer", "{0}"]                   {0} is the result of the first tool, {-1} that of the last
 
 If the variable FAKE_AGENT_LOG is set, all that it got is written there.
@@ -140,6 +141,8 @@ async def work(agent, steps, got):
     )
     async with Client(server) as client:
         for name, *rest in steps:
+            if name == "question":
+                continue
             if name == "say":
                 agent.says(rest[0])
             elif name == "print":

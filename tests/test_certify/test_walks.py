@@ -11,6 +11,7 @@ import stim
 
 from scalerqec import SD6NoiseModel, SI1000NoiseModel, codes
 from scalerqec.certify import _lean as lean
+from scalerqec.certify import _quantum as quantum
 from scalerqec.certify._model import (
     TooStrong,
     Unsupported,
@@ -517,13 +518,21 @@ def test_a_refused_part_ends_the_check(tmp_path, monkeypatch):
 
 
 def stated(folder, walks) -> bool:
-    """The end is about the circuit with its noise, and about each function of what the decoder gets."""
-    only = "" if walks.every else f".only {sum(1 << d for d in walks.keep)}"
+    """The end is about the circuit with its noise, and about each function of what the decoder gets: first
+    with the errors, and then with the results."""
+    mask = sum(1 << d for d in walks.keep)
+    only, gets = ("", "D") if walks.every else (f".only {mask}", f"(fun d => D (d &&& {mask}))")
     x, y = walks.bound.as_integer_ratio()
     text = (folder / "WalksProof.lean").read_text(encoding="utf8")
+    names = quantum.last_step(walks.circuit).flips
     return (
         f"abbrev noisy : Experiment := (run.circuit.withNoise proper){only}\n" in text
-        and f"theorem lower (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :="
+        and f"theorem lower_errors (D : Nat → Option Nat) : Derives D noisy noisy.noneOrOther .ge ({x} / {y}) :="
+        in text
+        and names != "x"  # each result has its name
+        and f"""theorem lower (D : Nat → Option Nat) :
+    run.source.Rate run.qubits {gets}
+      (fun r c => ∀ a, c = some a → {names} ^^^ a ≠ 0) .ge ({x} / {y}) :="""
         in text
     )
 

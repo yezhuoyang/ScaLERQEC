@@ -158,6 +158,21 @@ import LerProof.Twins
 import LerProof.Chains
 import LerProof.Ends
 import LerProof.ShowDerivation
+-- the probabilities are those of quantum mechanics
+import LerProof.Born
+import LerProof.Fixed
+import LerProof.LoadQuantum
+import LerProof.GateFrames
+import LerProof.ProductFrames
+import LerProof.Source
+import LerProof.SourceFrames
+import LerProof.SourceBorn
+import LerProof.SourceCheck
+import LerProof.SourceRead
+-- the last step of a derivation: the event about the results
+import LerProof.Values
+import LerProof.DerivesQuantum
+import LerProof.ShowBorn
 -- every distance: one bound for a graph, and for the circuits of the surface code
 import LerProof.EveryDistance
 import LerProof.EveryErrors

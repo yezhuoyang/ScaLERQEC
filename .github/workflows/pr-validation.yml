@@ -171,7 +171,28 @@ jobs:
       - name: Check theorems about error rates with Lean, and refuse changed ones
         env:
           SCALERQEC_LEAN: ${{ github.workspace }}/verified/prob
-        run: python -m pytest tests/test_claims_theorem.py -rs
+        run: python -m pytest tests/test_claims_theorem.py tests/test_claims_rounds.py -rs
+  bicycle:
+    name: Lean proofs for [[72,12,6]]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash  # with pipefail
+        working-directory: verified/prob
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean
+        working-directory: .
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Prove both ends of the logical error rate, with one round and with six
+        run: |
+          lake exe cache get
+          lake build Bicycle72 BicycleSix 2>&1 | tee build.log
+      - name: Refuse gaps and extra axioms
+        run: "! grep -E 'sorry|ofReduceBool|trustCompiler' build.log"
   package:
     name: Lean proofs from the package
     runs-on: ubuntu-latest

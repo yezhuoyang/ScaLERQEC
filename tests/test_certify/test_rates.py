@@ -54,13 +54,16 @@ NAMES = {
 MORE = dict(about=NAMES, imports=["LerProof.Spec"], day="2000-01-01")
 
 
-def found(sign, value):
-    """What nobody has proved, for this test only."""
-    steps = (
+def found(sign, value, results=""):
+    """What nobody has proved, for this test only. With ``results``, the last line is about them."""
+    steps = [
         lean.Step("program", "T ← noise ; s := ∂T"),
         lean.Step("H-weaken", f"ℙ[c ≠ L(T)] {sign} {value}", "the table"),
-    )
-    return lean.Proved(Fraction(value), steps, 1.0)
+    ]
+    if results:
+        event = {"≤": "c ≠ ⊥ ∧ ", "≥": "c = ⊥ ∨ "}[sign] + results
+        steps.append(lean.Step("H-born", f"ℙ[{event}] {sign} {value}", "Born's rule"))
+    return lean.Proved(Fraction(value), tuple(steps), 1.0)
 
 
 @pytest.fixture
@@ -142,6 +145,60 @@ def test_the_names_are_for_one_circuit(records, change, value):
     said = f"{r}{r.summary()}{r.derivation()}"
     assert all(name not in said for name in (NAMES["input"], NAMES["noise"], *NAMES.values()))
     assert "{|0…0⟩}" in r.upper.statement and "Its errors move as those of" in r.about["circuit"]
+
+
+RESULTS = "m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0"
+"""What the observable of ``surface()`` is made of."""
+
+
+def with_born(file, circuit, results, sign="≤", class_="matching"):
+    end = found(sign, "7/10000", results)
+    rates.record(circuit, "d3", sign, class_, end, file=file, **MORE)
+
+
+def test_borns_rule_is_the_last_line(monkeypatch, tmp_path):
+    """Then the event is the one in the theorem, and Pauli frames are no assumption."""
+    file = tmp_path / "records.json"
+    monkeypatch.setattr(rates, "RECORDS", file)
+    circuit = surface()
+    with_born(file, circuit, RESULTS)
+    with_born(file, circuit, RESULTS, "≥", "every")
+    r = rates.error_rate(circuit)
+    assert r.differs == RESULTS and r.upper.event == f"c ≠ ⊥ ∧ {RESULTS}"
+    assert f"ℙ[c ≠ ⊥ ∧ {RESULTS}] ≤ 7.000e-4" in str(r) and f"∨ {RESULTS}] ≥ 7.000e-4" in str(r)
+    assert r.derivation().endswith(
+        f"  H-born    ℙ[c ≠ ⊥ ∧ {RESULTS}] ≤ 7/10000\n              because: Born's rule"
+    )
+    assert r.about["L(T)"] == "1 if the errors flip Z̄(q), and 0 if not"
+    assert r.assumed == ("the noise model describes the device",)
+    assert "line by line" in r.tested[0] and "x" not in r.about
+    # one end without it is enough
+    with_born(file, circuit, "", "≥", "one basis")
+    r = rates.error_rate(circuit)
+    assert r.assumed == (rates.FRAMES,) and r.about["L(T)"].endswith(f"means {RESULTS}")
+    # another circuit with the same errors: the line is about the results of the recorded one
+    other = with_change(circuit, one_prepared)
+    r = rates.error_rate(other)
+    assert [s.rule for s in r.upper.steps] == ["program", "H-weaken"]
+    assert r.upper.value == Fraction(7, 10000) and r.upper.event.endswith("m[5] ⊕ c ≠ 1")
+    assert r.assumed == (rates.FRAMES,) and "H-born" not in r.derivation()
+    rates._records.cache_clear()
+
+
+def test_the_reason_why_the_results_have_no_names(monkeypatch, tmp_path):
+    file = tmp_path / "records.json"
+    monkeypatch.setattr(rates, "RECORDS", file)
+    circuit = with_change(surface(), one_prepared)
+    with_born(file, circuit, "x ⊕ c ≠ 0")
+    r = rates.error_rate(circuit)
+    says = "is compared with a run without noise, because the circuit has X. So x ⊕ c ≠ 0 means "
+    row = f"{says}{RESULTS.replace('≠ 0', '≠ 1')}"
+    assert str(r).splitlines()[:2] == [
+        "ℙ[c ≠ ⊥ ∧ x ⊕ c ≠ 0] ≤ 7.000e-4   proved, for matching",
+        f"x {row}",
+    ]
+    assert r.about["x"] == f"the logical value. It {row}" and r.assumed == (rates.DEVICE,)
+    rates._records.cache_clear()
 
 
 def test_the_names_do_not_depend_on_the_writing():
@@ -356,9 +413,11 @@ def test_the_records_of_the_package():
         assert e["rules"] == rules[tuple(e["imports"])]
         assert (e["sign"] == "≤") == (e["decoders"] in ("matching", "matching on one basis"))
         # an end is the last line of a derivation, and there is no end without one
-        rule, formula, _ = e["steps"][-1]
-        start, _, value = formula.rpartition(" ")
-        assert (rule, f"{start} ") == last[e["sign"]] and Fraction(value) == Fraction(e["value"])
+        *_, (rule, formula, _), (born, results, _) = e["steps"]
+        assert born == rates.BORN, "the pages say that each end is about the results"
+        value = results.rpartition(" ")[2]
+        assert (rule, formula) == (last[e["sign"]][0], last[e["sign"]][1] + value)
+        assert Fraction(value) == Fraction(e["value"])
 
 
 def test_the_cross_check_lies_between_the_ends():
@@ -401,7 +460,11 @@ def test_each_record_belongs_to_the_circuit_with_its_name(script):
         assert rates.text_of(circuit) == c["text"] and script.about(name) == c["about"], name
         # the detectors that Python names are those in the theorem
         mask = sum(1 << d for d in strip_of(circuit).detectors)
+        differs, _ = rates._differs(circuit)
         for e in c["ends"]:
+            rule, formula, _ = e["steps"][-1]
+            event = f"ℙ[{rates._event(differs, e['sign'])}] {e['sign']} "
+            assert rule != rates.BORN or formula.startswith(event), name
             one = e["decoders"] in ("matching on one basis", "one basis")
             assert not one or str(mask) in " ".join(formula for _, formula, _ in e["steps"]), name
 

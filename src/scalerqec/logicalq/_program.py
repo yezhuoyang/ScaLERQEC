@@ -20,6 +20,7 @@ from ..language.python import Function, quietly
 from ..language.python_back import compare as there_and_back
 from ..language.shown import Text, listed, many, page, pieces, spans, with_comment
 from ..language.source import NOWHERE, LanguageError, here
+from ..language.view import Tree
 from . import _algebra as algebra
 from . import _by_hand as by_hand
 from . import _proof as proof_
@@ -56,7 +57,7 @@ from ._repeat import Repeated
 from ._review import review
 from ._syntax import CodeDef, Def, Flow, Match, claims, parse
 from ._trial import Trial
-from ._view import Part, Section, alone, cells, compare, latex, proved, tried, written
+from ._view import Part, Section, alone, cells, compare, latex, proved, tree, tried, written
 from .library import LIBRARY
 
 MEANS = """
@@ -139,6 +140,17 @@ class Program(Builder, Numbered):
         found = Proof(self, text)
         if not found.missing:
             self.given = found
+        return found
+
+    @property
+    def texts(self) -> dict[str, str]:
+        """The texts of the program, and of the programs and codes that it uses, by name."""
+        found, left = dict[str, str](), list[Any]([self])
+        for x in left:  # it grows
+            if x.title not in found:
+                tree = x.definition
+                found[x.title] = str(tree if isinstance(tree, (Def, CodeDef)) else x.program)
+                left += [x.library[n] for n in sorted(used(tree)) if n in x.library]
         return found
 
     def _with(self, numbers: dict[str, int]) -> Program:
@@ -705,6 +717,21 @@ class Proof(Proved):
             else:
                 good.append(name)
         return *found, *([Section("A derivation was found", tuple(good))] * bool(good))
+
+    @cached_property
+    def tree(self) -> Tree:
+        """The lines of the derivation, for `view`."""
+        made = self.cases[0]
+        checks = {made.words(p): name for name, p in made.given}
+        found = tree([] if self.gap else self.sections, checks)
+        letters = {}
+        for text, name in found.names.items():
+            if text not in checks:
+                letters[re.sub(r"\(\w+\)$", "", name)] = text
+        if checks:
+            letters["S"] = f"the checks {', '.join(checks)}"
+        head, known = f"{self.of.spec}", f"  {self.status}\n  {self._lines_by}"
+        return replace(found, head=head, letters=letters, known=known, about=self.of.texts)
 
     @property
     def text(self) -> str:

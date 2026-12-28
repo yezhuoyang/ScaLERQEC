@@ -20,6 +20,9 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import bicycle72
+
+from scalerqec.claims.theorems import Theorem, theorem
 from scalerqec.language.lean import Answer, Library
 from scalerqec.language.python import run
 from scalerqec.logicalq import Program
@@ -30,6 +33,7 @@ PAGES = [ROOT / "docs/one_example.md", ROOT / "docs/language.md", ROOT / "docs/n
 NOTEBOOKS = [
     ROOT / "tutorials/basics/00_one_example.ipynb",
     ROOT / "tutorials/basics/16_programs_with_proofs.ipynb",
+    ROOT / "tutorials/basics/17_read_a_proof.ipynb",
 ]
 SIZES = {
     "Surface": range(1, 10),
@@ -104,9 +108,17 @@ def visit() -> None:
         print(c.proof.status)
         if isinstance(c, Program) and not c.repeated.gap:
             print(c.repeated.status)
+    for ends in (bicycle72.BOTH, bicycle72.SIMPLE):
+        look(theorem(bicycle72.text(ends)))
+    look(theorem(bicycle72.small()))
     for text in (*(p.read_text(encoding="utf-8") for p in PAGES), *map(code, NOTEBOOKS)):
         for _ in page(text):
             pass
+
+
+def look(of: Theorem) -> None:
+    """Look at the proof of a theorem and at those of its parts."""
+    print(of.proof.status, of.circuit.proof.status, of.noise.proof.status)
 
 
 def code(path: Path) -> str:

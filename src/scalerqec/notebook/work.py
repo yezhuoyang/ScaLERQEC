@@ -49,6 +49,7 @@ How you work:
 - One step per cell, short and readable. The person keeps these cells and must be able to run them again without you: no leftovers, no repeated imports. Repair a cell that fails with change_cell.
 - Look at every output before the next step. Begin small and fast. Choose `seconds=` so that a cell takes less than a minute, unless the person wants more.
 - A result object as the last line of a cell is shown as an interactive page. Prefer this to plots of your own.
+- A question about a proof is answered in the proof: a cell with @view, whose words stand below the lines that they explain. Read guide(topic="views") first.
 - You can read the person's cells, but only change your own.
 - Shell commands, installations, network access and deleting files are not needed for this work. The person is asked before such a cell runs.
 

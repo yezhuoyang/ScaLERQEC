@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Read a proof**: `proof.view()` shows at most 12 lines of it, and the others open with a click or with `open(6)`. The theorem, its conditions and its status are always there. Theorems, programs, decoders and proved
+  error rates have views. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
+- **Explain a proof inside the proof**: a function with `@view(Rep3Memory)` closes lines with `fold`, gives names to expressions, and puts your words or those of an agent below a line with `say`. They are grey, in “ ”, and the
+  page says that they are not from the proof. `changes` shows what is left of a proof after a part of it has changed. [Tutorial 17](tutorials/basics/17_read_a_proof.ipynb)
+- **[The rules](docs/rules.md)** that can stand behind a line, on one page.
+- **Noise on some of the qubits** in a theorem: `Flip(p) on {q[0], q[1]}`, in Python `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. [Noise on some of the qubits](docs/claims_reference.md#theorems)
+- **Six rounds of the bicycle code [[72,12,6]] with flipped results**: `4464·p³ − 110160·p⁴ − 1300000·p⁵ ≤ ℙ[E] ≤ 4464·p³ + 225828·p⁴ + 3·10⁸·p⁵ + 7·10¹⁹·p⁹` for 0 ≤ p ≤ 1/4, where E is that at least one of the
+  12 logical qubits has another sign than the decoder says. It is a derivation of 14 lines about the program, its noise and `fewest()`, and the lower end holds for every decoder.
+  [verified/prob/BicycleSix.lean](verified/prob/BicycleSix.lean)
+- **Several rounds in a theorem**: `for t ∈ {0..5} { (q, a[t] ← Wait(q)) ∥ Flip(p) }`, each program with its noise or with `nothing`. [Several rounds](docs/claims_reference.md#theorems)
+- `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`: ordered statistics decoding of order 0, BP+OSD with one turn, a search for the fewest errors with one proof for every number of them, and tables for the lightest set of errors and for the most likely answer. Each one is a
+  whole program with invariants, derived in Hoare logic for every graph. No decoder at all does better than `likeliest()` by more than `g.edges/2³⁰` for each syndrome.
+  [Five decoders with a proof on the whole program](docs/decoders_reference.md#five-decoders-with-a-proof-on-the-whole-program)
+- Lean checks the proofs of decoders for graphs with more than 300 errors, too: 40 seconds and 1.4 GB for 648 errors, such as six rounds of [[72,12,6]].
+- Promises can say `{ s = ∂T } ↦ { c ≠ ⊥ }`, that there is an answer, `fewest`, `lowest` and `likeliest(k)`, and conditions can have `weight(T) < n`, `|g.near[d]| ≤ n` and powers. [What a promise means](docs/decoders_reference.md#what-a-promise-means)
+
 ## 1.5.0
 
 Codes, logical operations, noise models and decoders are short texts that say what they promise. Lean proves it, and each text says what is only checked by running.

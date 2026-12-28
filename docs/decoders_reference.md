@@ -125,6 +125,7 @@ The `invariant` lines and the ghost `x` carry the proof:
   invariant speaks of `T`, Lean derives `{ s = ∂T } ↦ { c = L(T) }`, and so also that there is an answer. For this the program has only loops over `range(…)` with ends from the
   graph and over lists such as `g.ends[e]`, no `while`.
 - `old(x)` is the value at the start of the decoder. In the invariant of `for a in g.ends[pick]`, `rest` is what is left of the list.
+  In the invariant of a `while`, it is the number of turns that are left of `at_most(n)`.
 - Formulas are about natural numbers. They have `and`, `or`, `not`, `implies(p, q)`, `all(… for v in range(n))`, and `any`, `sum` and `xor` in the
   same way, also over `g.near[v]`. `a << b` is `a·2ᵇ`. There is no `-`. A function that is only a `return`, such as `G`, can stand in them.
 
@@ -138,7 +139,7 @@ a part changes nothing that matters.
   `{1, 2}`, … In `g : Graph₂` an edge has at most two detectors, as for matching: larger errors are split into such edges, and a circuit with
   an error that cannot be split is refused.
 - The graph `g` has `g.detectors`, `g.edges` and `g.observables`. For an edge `e` there are its detectors `g.ends[e]`, the observables that it
-  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`. `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
+  flips, `g.flips[e]`, with one bit for each, and `g.weight[e]`, or in its place `g.chance[e]`, its probability in units of 2⁻³². `g.near[d]` are the edges at a detector. The syndrome `s` has one bit for
   each detector.
 - All numbers are words of 32 bits without a sign, so `0 - 1` is `0xffffffff`. `signed(a) < signed(b)` compares them as numbers with a sign.
 - `array(g.detectors + 1)` has a word for each entry and `bits(g.edges)` a bit, all 0 at the start.
@@ -171,9 +172,13 @@ print(first.python)
 | `for d in range(n)`, `range(a, b)`, `g.ends[e]` | `for d < n`, `a ≤ d < b`, `d ∈ g.ends[e]` |
 | `while c:` with `at_most(n)` | `while c max n { … }` |
 | `a = array(n)`, `b = bits(n)`, `x = ghost(bits(n))` | `array a[n]`, `bits b[n]`, `ghost bits x[n]` |
+| `row = bits(n, m)` and `row[i, j]` | `bits row[n × m]` and `row[i, j]`: n rows with m bits. The same with `array` |
+| `2**g.detectors`, and in formulas `min(a, b)` | `2^g.detectors`, `min(a, b)` |
 | `all(p for i in r)`, `any`, `sum`, `xor`, `implies(p, q)` | `∀ i ∈ r, p`, `∃`, `Σ`, `⊕`, `p → q` |
 | `requires(s == boundary(T), φ)` and `ensures(answer == L(T))` | `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` |
 | `ensures(answer == L(T), when=s == boundary(T) and φ)` | the same, if there are several promises |
+| the same with `ensures(answer is not None)` | `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` |
+| `any(… for C in Errors)`, `ℙ(… for T in Errors)`, `all(… for o in ℕ)` | `∃ C, …`, `ℙ[…]`, `∀ o, …` |
 | `answer is None`, `size(T)`, `set()` | `c = ⊥`, `\|T\|`, `∅` |
 
 In the text every symbol has a second spelling in ASCII, such as `<-` for `←` and `|=` for `⊨`. The [reference](api/scalerqec.rst) has the whole
@@ -195,6 +200,10 @@ L(T) = ⊕ e < g.edges, T[e]·g.flips[e]      the logical operators that T flips
 | `∀ T, φ: { s = ∂T } ↦ { c = L(T) }` | `corrects T \| φ`, and `corrects(t)` if `φ` is `\|T\| ≤ t` | If just the errors `T` have happened, and `φ` is true for them, the program returns what they flip. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }` | `explains` | What the program returns is what some set `C` with this syndrome flips. |
 | `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → weight(C) ≤ weight(T) }` | `lightest`, and `within k` with `≤ weight(T) + k` | No other set with this syndrome weighs less, or it is lighter by at most `k`. `within k dB` is the same in dB. |
+| `∀ T, φ: { s = ∂T } ↦ { c ≠ ⊥ }` | `answers T \| φ` | If just the errors `T` have happened, and `φ` is true for them, the program returns something. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → \|C\| ≤ \|T\| }` | `fewest` | No other set with this syndrome has fewer errors. |
+| `{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) ∧ ∀ T, ∂T = s → ∀ e ∈ C, ∃ i ∈ T, g.weight[e] ≤ g.weight[i] }` | `lowest` | Every other set with this syndrome has an edge that weighs at least as much as the heaviest one of `C`. |
+| `{ any s } ↦ { c = ⊥ ∨ ∀ o, ℙ[∂T = s ∧ L(T) = o] ≤ ℙ[∂T = s ∧ L(T) = c] + k/2³⁰ }` | `likeliest(k)` | No other answer is more likely for this syndrome, by more than `k/2³⁰`. |
 | `total` | | For every syndrome the program ends, and it never leaves its memory. |
 | `steps ≤ n` | | It ends after at most `n` instructions. They are counted as `K · t + a`, with a number `t` in the memory that is chosen so that this is at most `n`. A program that would need more has no answer. |
 
@@ -210,8 +219,9 @@ nothing about the logical error rate of a circuit: that is measured, as for ever
 
 ### What the promise about `T` needs
 
-`{ s = ∂T } ↦ { c = L(T) }` is proved if the text has [invariants](#a-greedy-decoder-for-every-graph) that speak of `T`, as `Majority` and `Lookup` do, and
-for `union_find()`. Otherwise it is checked once for each graph.
+`{ s = ∂T } ↦ { c = L(T) }` is proved if the text has [invariants](#a-greedy-decoder-for-every-graph) that speak of `T`, as `Majority` and `Lookup` do, or a
+condition with `T[2] = 0`, and for `union_find()`, `lightest()` and `one_turn()`. Otherwise it is checked once for each graph. So is `c ≠ ⊥`, which is proved for `elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()`.
+Another program with `fewest`, `lowest` or `likeliest(k)` is `NOT PROVED`.
 
 *Checked once for each graph*: when the decoder is made for a circuit, it runs for all sets `T` with the condition `φ`. If it returns something else
 than `L(T)`, the error `PromiseBroken` names `T`. `decoder(model).proof` lets the kernel of Lean do the same, about 40,000 instructions in a second. This is no proof about the program, and it says so.
@@ -220,9 +230,11 @@ The condition `φ` has parts with `∧` between them, for example:
 
 | Part | What it is about |
 | --- | --- |
-| `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2` | the errors |
-| `g.edges = g.detectors + 1`, `g.edges < 1000` | the size of the graph |
+| `2·weight(T) < g.distance`, `2·\|T\| < g.edges`, `\|T\| ≤ 2`, `weight(T) < 1000` | the errors |
+| `T[2] = 0`, `T[2] = 1` | one edge: it is no error of `T`, or it is one |
+| `g.edges = g.detectors + 1`, `g.edges < 1000`, `g.detectors·g.edges < 2³⁰` | the size of the graph |
 | `∀ e < g.edges, \|g.ends[e]\| ≤ 2 ∧ g.weight[e] < 2³¹` | each edge |
+| `∀ d < g.detectors, \|g.near[d]\| ≤ 6` | each detector |
 | `∀ d < g.detectors, g.near[d] = {d, d + 1}`, `g.ends[e] ≠ ∅` | lists of the graph, as sets |
 
 The parts about the graph can stand behind the promises, as `where G(g) ≔ …`. For a graph for which one is false, nothing is promised, and
@@ -318,6 +330,41 @@ Delfosse and Nickerson [proved the theorem](https://arxiv.org/abs/1709.06218) fo
 [FTQCLean](https://github.com/LionSR/FTQCLean) has a machine-checked proof of their theorem for every graph, where the growth of the clusters is a
 mathematical function. What is new here is any weights, and that the theorem is about a program: with words of 32 bits, limits for its loops,
 and the instructions that run. We know of no earlier proof of this kind.
+
+## Five decoders with a proof on the whole program
+
+`elimination()`, `one_turn()`, `fewest()`, `lightest()` and `likeliest()` have their invariants in the text, and `.derived` shows the derivation line by line:
+
+```python
+ours = decoders.lightest()
+print(ours)               # the program with its invariants
+print(ours.derived)       # { before } command { after } by H-rule, for each line
+```
+
+- **`lightest()`** takes edges with any number of detectors, so the promise about half of the distance holds for color codes and for errors
+  that both kinds of checks see, too.
+- **`likeliest()`** is the measure for all others. No decoder at all fails less often than it by more than `g.edges/2³⁰` for each syndrome.
+- **`elimination()`** uses the weights as the order. BP+OSD takes the order from belief propagation, and this order depends on the syndrome.
+- **`one_turn()`** does so, too, with one turn: an edge comes earlier if more of its checks have fired. If just the error `e` has happened, an
+  edge that does not come later than `e` has all the checks of `e` and no others. So if no two errors flip the same detectors, it is `e`. This is
+  the whole reason, for the five-qubit code as for a bicycle code. `bp_osd()` has more turns.
+- **`fewest(8)`** searches for up to eight errors that explain the syndrome. It allows no error first, and then one more each time. At a check that is still lit it tries the
+  errors there, one after the other, and goes back if none fits. If more errors are needed, it has no answer, and says so. One proof holds for every number of errors.
+
+Measured for ⟦72, 12, 6⟧ with bit flips and perfect checks, the same 200,000 shots for each decoder: how often there was no answer, or one of the 12
+logical qubits had the other sign. In brackets: no answer.
+
+| bit flips | `fewest()` | `fewest(8)` | `one_turn()` | `bp_osd()` |
+| --- | --- | --- | --- | --- |
+| 2 % | 3,931 (3,017) | 1,814 (0) | 3,294 | 1,834 |
+| 1 % | 335 (175) | 208 (0) | 406 | 194 |
+
+The two decoders with a table have `(g.edges + 1)·2^g.detectors` and `(g.edges + 1)·2^(g.detectors + g.observables)` numbers. The derivations are in `Table.lean`,
+`Likeliest.lean`, `Elimination.lean`, `OneTurn.lean` and `Fewest.lean`.
+
+*Which decoders have no such promise.* For matching in two passes, belief-matching, BP+OSD and relay BP we know of no condition on `T` that gives
+`c = L(T)` for every graph, because the weights of the last step depend on the syndrome. For one code and one noise model this can be a theorem
+of its own.
 
 ## A program that checks each answer
 

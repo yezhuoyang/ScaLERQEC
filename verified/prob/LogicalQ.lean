@@ -4,6 +4,11 @@ import LogicalQ.NoiseEquations
 import LogicalQ.Text
 import DecoderProof.Corrected -- the text of a theorem about an error rate has the text of its decoder in it
 import DecoderProof.UnionFind
+import DecoderProof.Fewest
+import DecoderProof.OneTurn
+import DecoderProof.Likeliest
+import DecoderProof.TablesQuick
+import LogicalQ.StepsRounds
 /-!
 # LogicalQ: circuits with a specification
 
@@ -48,10 +53,22 @@ import DecoderProof.UnionFind
 | `Experiment` | an assertion about the final state of a program with noise and a decoder, such as a logical error rate: the text, what it means, and how it is printed. **To be read** |
 | `FinalState` | what the final state is, and the probability of an event by Born's rule. Its first part is **to be read**, the rest proves that this is a sum over the errors |
 | `SameCircuit` | whether the circuit with noise is this program. **To be read** |
-| `Risk` | a logic for such probabilities, H-sum, H-promise, H-twins, …: its rules are true, and complete for every decoder that always answers |
+| `SameNoise` | circuits with less noise than the text says, or with noise somewhere else: Lean refuses them |
+| `Risk` | a logic for such probabilities, H-sum, H-promise, H-twins, …: its rules are true, and complete for every decoder that always answers. **To be read** up to `Derives` |
 | `Weights`, `Places` | the sums, and the rules for noise that is the same at every place |
 | `Steps` | each line of a printed derivation as a statement, and one theorem for each rule |
 | `NoiseOutputs` | the same for the fault table that is sampled |
 | `NoiseExample` | right and wrong models |
+| `Ties` | the rule H-ties: of `T` and `T ⊕ z`, only one gets the same answer |
+| `Closed`, `Counts` | the search for all small sets of errors that no check sees, for the kernel, and why it finds all |
+| `Fewest` | a decoder that finds the fewest errors: an upper end from these sets |
+| `Leading` | the halves of the smallest sets in groups with one syndrome: the same first term for the upper end and for the lower one |
+| `StepsFast`, `StepsFewest` | the lines of a derivation for such a decoder |
+| `RoundFlow`, `EachRound`, `RoundFast` | a loop of rounds with noise: the kernel goes back through one round |
+| `PieceTree`, `PieceWays`, `PieceCount` | the search in the graph of one round, for the kernel, and what it counts |
+| `RoundSets`, `LayerCounts`, `RoundErrors` | from one round to all rounds, with flipped results |
+| `GraphCases`, `SetNoise`, `FewestNoise` | why such a decoder and any other one end in the event, for these sets |
+| `HalfSum`, `FewestSum`, `SharpSum`, `FarGroups`, `FarErrors` | the sums over these sets, for both ends |
+| `StepsRounds` | the lines of a derivation with a loop of rounds |
 | `Audit` | the axioms of the theorems |
 -/

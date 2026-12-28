@@ -19,6 +19,7 @@ import stim
 from ..certified import CertifiedMatching
 from . import _fewest as fewest
 from . import _lean as lean
+from . import _quantum as quantum
 from ._model import circuit_text, error_model, matching_graph, read_circuit
 from ._strip import edge_prices, find_strip
 
@@ -35,9 +36,12 @@ _COMMAND = 'circuit_certificate run "circuit.stim" "certificate.txt"'
 _STATEMENT = 'show_statement run "statement.txt"\n'
 
 _CLAIM = """import Proof
-import LerProof.ShowDerivation
+import LerProof.LoadQuantum
+import LerProof.ShowBorn
 open DecoderProof LerProof
 
+set_option Elab.async false
+set_option maxHeartbeats 0
 set_option maxRecDepth 100000 -- for many rounds, the mask is a long number
 
 theorem ready : Checker.ready run.graph {n} {long} = true := by decide +kernel
@@ -48,21 +52,22 @@ noncomputable abbrev noisy : Experiment := run.circuit.withNoise run.proper
 /-- `T ← noise ; s := ∂T & mask`: the same, for a decoder that gets only the detectors in the mask. -/
 noncomputable abbrev noisy_one_basis : Experiment := noisy.only {mask}
 
-/-- The upper end for `matching`. `propose` can be any program that suggests corrections, and the
-order of the edges does not matter. -/
-theorem upper {{G : Graph}} (order : G.Perm run.graph) (propose : Nat → List Nat) :
+/-- The upper end for `matching`, about the errors `T`. `propose` can be any program that suggests
+corrections, and the order of the edges does not matter. -/
+theorem upper_errors {{G : Graph}} (order : G.Perm run.graph) (propose : Nat → List Nat) :
     Derives (matching G {n} {long} propose) noisy noisy.otherAnswer .le ({top} / {ten}) :=
   upper_end run.chains (Circuit.shows_all run.proper) (fun _ => rfl) order ready rfl
 
-/-- The upper end for `matching`, if it gets only the detectors in the mask. -/
-theorem upper_one_basis {{G : Graph}} (order : G.Perm run.graph) (propose : Nat → List Nat) :
+/-- The same, if it gets only the detectors in the mask. -/
+theorem upper_errors_one_basis {{G : Graph}} (order : G.Perm run.graph) (propose : Nat → List Nat) :
     Derives (matching G {n} {long} propose) noisy_one_basis noisy_one_basis.otherAnswer .le ({top} / {ten}) :=
   upper_end run.chains (Circuit.shows_only run.proper _) (within_mask (by decide +kernel)) order ready rfl
 
+{last}
 #print axioms upper
 #print axioms upper_one_basis
-show_derivation upper "upper.txt"
-show_derivation upper_one_basis "upper_one_basis.txt"
+show_born upper "upper.txt"
+show_born upper_one_basis "upper_one_basis.txt"
 """
 
 PART_MEGABYTES = int(os.environ.get("SCALERQEC_LEAN_PART", "500"))
@@ -130,6 +135,37 @@ def _compile(folder: Path, megabytes: float) -> lean.Output:
     return lean.Output(result.messages, seconds + result.seconds)
 
 
+def _last(circuit: stim.Circuit, sizes: str, mask: int, bound: str) -> str:
+    """The theorems about the results, for all detectors and for those in the mask."""
+    step = quantum.last_step(circuit)
+    binders = "{G : Graph} (order : G.Perm run.graph) (propose : Nat → List Nat)"
+    matching = f"matching G {sizes} propose"
+    says = "The upper end for `matching`: the probability of the results by Born's rule."
+    return "\n".join(
+        [
+            step.head,
+            f"/-- {says} -/",
+            step.theorem(
+                "upper",
+                "upper_errors order propose",
+                binders,
+                f"({matching})",
+                "(Circuit.shows_all run.proper)",
+                bound,
+            ),
+            "/-- The same, if it gets only the detectors in the mask. -/",
+            step.theorem(
+                "upper_one_basis",
+                "upper_errors_one_basis order propose",
+                binders,
+                f"(fun d => {matching} (d &&& {mask}))",
+                "(Circuit.shows_only run.proper _)",
+                bound,
+            ),
+        ]
+    )
+
+
 def prove_upper(
     folder: Path,
     circuit: stim.Circuit,
@@ -176,8 +212,10 @@ def prove_upper(
     decoder = CertifiedMatching(model, edges=graph)
     mask = sum(1 << d for d in strip.detectors)
     names = {"n": decoder.num_detectors, "long": decoder.longest}
-    _write(folder, "Claim.lean", _CLAIM.format(**names, mask=mask, top=top, ten=ten))
+    last = _last(circuit, f"{names['n']} {names['long']}", mask, f".le ({top} / {ten})")
+    _write(folder, "Claim.lean", _CLAIM.format(**names, mask=mask, top=top, ten=ten, last=last))
     said = lean.compile_file(folder, "Claim")
+    quantum.compare(folder, circuit)
     seconds = result.seconds + said.seconds
     return {
         "matching": lean.proved(folder, "upper", said, seconds),

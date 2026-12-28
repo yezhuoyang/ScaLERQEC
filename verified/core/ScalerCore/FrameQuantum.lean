@@ -423,7 +423,7 @@ theorem act_shifted {n : Nat} (D : Nat) {op : Op} (h₀ : op.isFault = false) (h
   | pad v =>
     refine .one ⟨?_, rfl, hs⟩
     have := toggle_xor r₂ f.recs p.recs v false
-    simpa [only] using this
+    simpa [only, step] using this
   | feedback k P =>
     refine .one ⟨by simp [step], by simp [step], ?_⟩
     simp only [step]

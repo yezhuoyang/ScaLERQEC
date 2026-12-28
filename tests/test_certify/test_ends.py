@@ -9,8 +9,11 @@ import stim
 
 from scalerqec.certify import LeanError
 from scalerqec.certify import _lean as lean
+from scalerqec.certify import _quantum as quantum
 from scalerqec.certify._upper import prove_upper
 from scalerqec.certify._walks import best_walks, prove_walks
+
+from .circuits import surface
 
 HERE = Path(__file__).parent
 THREE = (HERE / "derives.lean").read_text(encoding="utf-8")
@@ -38,19 +41,38 @@ def ends(library, tmp_path_factory):
 
 def test_the_steps_are_those_of_the_proof(ends):
     _, upper, lower = ends
-    rules = {"program", "H-decoder", "H-sum", "H-weaken", "H-promise"}
+    rules = {"program", "H-decoder", "H-sum", "H-weaken", "H-promise", "H-born"}
+    results = "m[1] ⊕ m[3] ⊕ m[5] ⊕ c ≠ 0"
     for name, found in upper.items():
         assert {s.rule for s in found.steps} == rules
         assert ("&&&" in found.steps[0].formula) == (name == "matching on one basis")
         assert found.steps[0].formula.endswith("c ← matching(s)")
-        assert found.steps[-1].formula.startswith("ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ ")
+        assert found.steps[-2].formula.startswith("ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ ")
+        assert found.steps[-1].formula.startswith(f"ℙ[c ≠ ⊥ ∧ {results}] ≤ ")
         reasons = " ".join(s.because for s in found.steps)
         assert all(x in reasons for x in ("union bound", "the table", "contains a chain"))
         assert "with invariants for its loops" in found.steps[1].because
-    assert [s.rule for s in lower.steps] == ["program", "H-twins", "H-weaken", "H-noise"]
+    assert [s.rule for s in lower.steps] == ["program", "H-twins", "H-weaken", "H-noise", "H-born"]
+    assert lower.steps[-2].formula.startswith("ℙ[c = ⊥ ∨ c ≠ L(T)] ≥ ")
+    assert lower.steps[-1].formula.startswith(f"ℙ[c = ⊥ ∨ {results}] ≥ ")
     assert "for every function D" in lower.steps[0].formula
     assert "no E gives away more than ℙ[E]" in lower.steps[1].because
     assert 0 < lower.value < upper["matching on one basis"].value == upper["matching"].value
+
+
+def test_an_end_for_a_circuit_with_other_gates(library, tmp_path):
+    """The results have no names then: Born's rule compares the observable with a run without noise."""
+    circuit = surface(1)
+    last = max(i for i, ins in enumerate(circuit) if ins.name == "M")
+    circuit.insert(last, stim.Circuit("X 1\nS 1"))
+    assert quantum.last_step(circuit).compared == "S"
+    assert circuit.reference_sample()[-9:-6].sum() % 2 == 1  # the observable without noise
+    found = prove_upper(tmp_path, circuit, tell=lambda m: None)["matching"]
+    assert found.value == Fraction(31540, 10**8)
+    assert found.steps[-2].formula == "ℙ[c ≠ ⊥ ∧ c ≠ L(T)] ≤ 31540/100000000"
+    rule, formula, because = found.steps[-1].rule, found.steps[-1].formula, found.steps[-1].because
+    assert (rule, formula) == ("H-born", "ℙ[c ≠ ⊥ ∧ x ⊕ c ≠ 0] ≤ 31540/100000000")
+    assert because.endswith("x are compared with a run without noise")
 
 
 @pytest.mark.parametrize("which", ["upper", "lower"])

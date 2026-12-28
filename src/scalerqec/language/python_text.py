@@ -274,7 +274,9 @@ def _broken(of: ast.expr, used: int, space: int, open_: bool = False) -> list[st
     if isinstance(of, ast.BoolOp):
         sign, out = "and " if isinstance(of.op, ast.And) else "or ", []
         for p in of.values:
-            own = [_text(p, 5)] if isinstance(p, ast.BoolOp) else _broken(p, space + 8, space + 4)
+            signs = 2 * isinstance(p, ast.BoolOp)
+            own = _broken(p, space + 8 + signs, space + 4)
+            own = [_text(p, 5)] if len(own) == 1 else own
             out += [(sign if out else "") + own[0], *own[1:]]
         return out if open_ else ["(", *(f"    {x}" for x in out), ")"]
     if isinstance(of, ast.BinOp) and not isinstance(of.op, ast.Pow):

@@ -9,13 +9,16 @@ from pathlib import Path
 import pytest
 
 from scalerqec import theorem
+from scalerqec.certify._rates import PREMISES, SAME
 from scalerqec.claims.assertion import LATER, finished, read
 from scalerqec.claims.derived import Derivation, about, read_back, says
 from scalerqec.claims.ends import at
 from scalerqec.claims.theorems import about as number
 from scalerqec.claims.theorems import sum_of
+from scalerqec.language import hoare
 from scalerqec.language.lean import Library
 from scalerqec.language.source import LanguageError
+from scalerqec.logicalq._code_view import RULES as CODES
 from scalerqec.logicalq._lean import RULES, Proved
 
 from .theorems import FIVE, THREE
@@ -269,7 +272,7 @@ def test_the_derivation_is_read_from_the_text_for_lean(text):
     assert list(back.about) == about(found._found)
     for i, line in enumerate(back.lines, 1):
         assert all(j < i for j in line.uses)
-        assert line.rule in ("H-flow", "H-decoder", "H-opposite", "H-groups", "H-sum") or line.uses
+        assert line.rule in ("H-flow", "H-decoder", "", "H-sum") or line.uses
 
 
 def test_no_word_judges():
@@ -430,7 +433,7 @@ def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
             "graph := Majority.board.graph",
             "graph := Majority.board.graph.drop 1",
         ),
-        "a name for two things": ('returns := ["q", "d"]', 'returns := ["q", "q"]'),
+        "a name for two things": ('⟨"d", none⟩', '⟨"q", none⟩'),
         "other places": ("errors := 1", "errors := 2"),
     }
     weaker = [theorem(changed(THREE, (RATE, end))).proof.lean for end in ("] ≤ 3·p²", "] ≥ 0")]
@@ -443,3 +446,28 @@ def test_lean_accepts_the_theorem_and_refuses_changes(monkeypatch, tmp_path):
         assert answer.good, answer.text
     for name, answer in zip(changes, answers[3:], strict=True):
         assert answer.ran and not answer.good, name
+
+
+# The names of the rules
+
+
+def test_the_page_of_the_rules_has_every_name():
+    """What stands on docs/rules.md is what the tables say, and each rule that a proof can name is there."""
+    page = (PAGE.parent / "rules.md").read_text(encoding="utf-8")
+    rows = [re.split(r"(?<!\\)\|", x)[1:-1] for x in page.splitlines() if x.startswith("| ")]
+    says = {name.strip(): what.replace("\\|", "|").strip() for name, what, *_ in rows}
+    for rule in (*hoare.RULES, *CODES):
+        if rule.name != "H-weaken":  # it has two rows
+            assert says[rule.name] == ", ".join(f"`{x}`" for x in rule.conclusion.split(" " * 6))
+    likely = {n for n, r in hoare.TABLE.items() if "ℙ" in r.kinds}
+    large = (PAGE.parent.parent / "verified" / "prob").glob("Bicycle*.lean")
+    proofs = [theorem(text).proof.lean for text in (THREE, FIVE)]
+    for proof in (*proofs, *(x.read_text(encoding="utf-8") for x in large)):
+        assert {x.rule for x in read_back(proof).lines} - {""} <= likely
+    assert {SAME.get(n, n) for n in PREMISES} <= likely | {"Born's rule"} <= {*says}
+
+
+def test_a_fact_about_the_errors_has_no_rule():
+    lines = [" ".join(x.split()) for x in str(theorem(THREE).proof.derived).split("\n")]
+    assert "for every T: ∂(T·A) = ∂T, L(T·A) ≠ L(T), |T·A| = 3 − |T| by the kernel" in lines
+    assert "{ d = ∂T, Z̄(q) = (−1)^(x ⊕ L(T)) } by H-flow, computed by the kernel" in lines

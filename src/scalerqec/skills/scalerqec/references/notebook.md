@@ -162,6 +162,11 @@ print(protects(circuit, code))                        # do the detectors watch a
 
 Do this for every circuit that did not come from `memory` or `Program`.
 
+## What a proof says
+
+`x.proof.view()` shows the proof of a theorem, a program or a decoder in at most 12 lines. To explain a line, to shorten what is shown, or to update a proof after a change, read the topic "views" first:
+your words go into a cell with `@view`, and ScaLERQEC keeps them apart from what is proved.
+
 ## Reading and saying it
 
 * Say with every number: the 95 % interval, the noise model and p, the rounds, per shot or per round, the decoder if it was not chosen by itself, and what is kept after post-selection.

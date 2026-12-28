@@ -23,6 +23,7 @@ from tests.test_decoders.in_lean import Refused as NotAccepted
 from tests.test_decoders.in_lean import compiled
 from tests.test_decoders.small import surface
 from tests.test_decoders.test_proof import Run
+from tests.theorems import FIRST
 
 _SPEC = importlib.util.spec_from_file_location(
     "records", Path(__file__).parents[2] / "verified/decoders/records.py"
@@ -207,6 +208,26 @@ def test_what_the_program_may_say_about_the_errors(old, new, message):
     assert [made.way(p) for p in made.promises] == [EVERY_GRAPH, EACH_GRAPH, EVERY_GRAPH]
 
 
+def test_the_condition_can_speak_of_an_error():
+    """`T[2] = 0` says something about the errors. Then the promise has a derivation also without a loop."""
+    first = decoder(FIRST)
+    assert first.way(first.promises[1]) == EVERY_GRAPH
+    assert "def Errors (B : Named.Board) (T : Choice) : Prop := (T 2).toNat = 0\n" in first.lean
+    assert "{ s = ∂T ∧ T[2] = 0 ∧ G(g) } FirstOfTwo { c = L(T) }   by H-weaken" in first.derived
+    assert "return s[0] ^ s[1]" in first.python and "T[2] == 0" in first.python
+    without = decoder(FIRST.replace("T[2] = 0", "|T| ≤ 1"))  # another promise, and it is only tried
+    assert without.way(without.promises[1]) == EACH_GRAPH
+
+
+def test_the_promise_about_an_error_is_true_in_every_run():
+    chain = [((0,), 1, 5), ((0, 1), 0, 5), ((1,), 0, 5)]
+    ours = decoder(FIRST).compile(unproved=True)
+    runs(ours, Graph(2, 1, chain))  # it looks at each answer
+    assert len(Corrects(ours.certain).sets(Graph(2, 1, chain), 99)) == 4
+    with pytest.raises(AssertionError):
+        runs(ours, Graph(2, 1, chain[:2]))  # no edge 2, so nothing is promised
+
+
 def test_only_loops_that_are_known_to_end():
     loop = "for d < g.detectors\n"
     text = str(MAJORITY.program).replace(loop, "d ← 0 ; while d < g.detectors max g.detectors\n")
@@ -244,7 +265,7 @@ def test_what_is_wrong_is_not_proved(asked, ours, old, new):
     assert text.count(old) == 1
     status = decoder(text.replace(old, new)).proof.status
     assert status.startswith(
-        "✗ NOT PROVED: the invariants do not prove `{ c = L(T) }` for every graph"
+        "✗ NOT PROVED: the program and its invariants do not prove `{ c = L(T) }` for every graph"
     )
 
 
@@ -253,6 +274,15 @@ def test_other_texts_with_such_a_proof(asked):
     text = str(MAJORITY.program).replace("total,", "total, steps ≤ 100·(g.edges + 9),")
     text = text.replace("x ← 0 ;", "_y ← 0 ; for e < g.edges { _y ← _y + e } ; x ← 0 ;")
     assert decoder(text).check().startswith("✓ proved for every graph, checked by Lean")
+
+
+def test_a_condition_about_one_error(asked):
+    assert decoder(FIRST).check().startswith("✓ proved for every graph, checked by Lean")
+    for old, new in [("T[2] = 0", "T[1] = 0"), ("T[2] = 0", "T[2] = 1"), ("⊕ s[1]", "⊕ 1")]:
+        status = decoder(FIRST.replace(old, new)).proof.status
+        assert status.startswith(
+            "✗ NOT PROVED: the program and its invariants do not prove `{ c = L(T) }`"
+        )
 
 
 def test_the_condition_for_lean_is_the_one_in_the_text(library, tmp_path):

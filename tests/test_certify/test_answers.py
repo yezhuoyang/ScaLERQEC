@@ -53,12 +53,12 @@ def test_an_upper_end(tmp_path, stand_in):
     assert stand_in.asked() == ["Proof", "Claim"]
     assert set(found) == {"matching", "matching on one basis"}
     for name, end in found.items():
-        assert end.value == Fraction(31540, 10**8) and end.steps[-1].rule == "H-promise"
+        assert end.value == Fraction(31540, 10**8) and end.steps[-1].rule == "H-born"
         assert ("&&&" in end.steps[0].formula) == (name == "matching on one basis")
     assert matching_rate(CIRCUIT) < end.value
     (message,) = told
     assert float(re.findall(r"upper end of (\S+) was", message)[0]) == pytest.approx(3.154e-4)
-    modules = ["LerProof.LoadFewest", "LerProof.Show", "LerProof.ShowDerivation"]
+    modules = [f"LerProof.{m}" for m in ("LoadFewest", "LoadQuantum", "Show", "ShowBorn")]
     assert lean.imports_of(tmp_path) == modules
 
 
@@ -163,7 +163,7 @@ def test_a_lower_end(tmp_path, stand_in, every):
     stand_in.gives(case)
     found = prove_walks(tmp_path, CIRCUIT, walks)
     assert found.value == walks.bound
-    assert [s.rule for s in found.steps] == ["program", "H-twins", "H-weaken", "H-noise"]
+    assert [s.rule for s in found.steps] == ["program", "H-twins", "H-weaken", "H-noise", "H-born"]
     asked = stand_in.asked()
     assert (
         asked[:2] == ["WalksTables", "WalksRows0"]
@@ -278,7 +278,7 @@ def test_the_real_lean_says_the_same(case, tmp_path, library, stand_in, monkeypa
         "lower",
         "every",
     ):  # the other files say nothing, and have the numbers of the search
-        found = {"WalksProof": found["WalksProof"]}
+        found = {name: found[name] for name in ("WalksProof", "WalksResults")}
         del found["WalksProof"]["text"]
     if os.environ.get("SCALERQEC_RECORD"):
         file = Path(__file__).with_name("answers.json")
