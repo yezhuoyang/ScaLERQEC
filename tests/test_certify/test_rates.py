@@ -372,7 +372,7 @@ def test_ends_that_exclude_each_other_stop_the_program(records):
     rates.record(surface(), "d3", "≥", "one basis", found("≥", "9/10000"), file=records, **MORE)
     with pytest.raises(Contradiction, match="lower end 9.000e-4 is above the upper end 8.000e-4"):
         # the end is not for this decoder, but the theorem would be false all the same
-        rates.error_rate(surface(), "union_find")
+        rates.error_rate(surface(), "pymatching")
 
 
 def test_the_measured_rate_has_to_fit(records):
@@ -573,7 +573,7 @@ def test_the_derivation(records):
     assert "one block q" in letters and "16 of the 24 detectors" in " ".join(letters.split())
     assert "H-weaken  ℙ[c ≠ L(T)] ≤ 8/10000" in upper and "because: the table" in upper
     assert ".lean" not in text + str(r.summary())
-    assert "The upper end" not in rates.error_rate(surface(), "union_find").derivation()
+    assert "The upper end" not in rates.error_rate(surface(), "pymatching").derivation()
 
 
 def flipped_by(circuit, pauli):
