@@ -283,17 +283,24 @@ class Fact:
     name: str
     parts: tuple[int | bool | Size | Exp | Fact | None, ...] = ()
 
+    def put(self, old: Fact, new: Fact) -> Fact:
+        """The same with another term in the place of one."""
+        inside = tuple(p.put(old, new) if isinstance(p, Fact) else p for p in self.parts)
+        return new if self == old else Fact(self.name, inside)
+
 
 @dataclass(frozen=True)
 class Loop:
     """The body again and again, as long as the condition is not zero. The invariants hold before each
-    turn and at the end.
+    turn and at the end. ``left`` is the variable that counts the turns that are left, if an invariant
+    speaks of it.
     """
 
     condition: Exp
     body: Block
     invariants: tuple[Fact, ...] = ()
     where: Place = field(default=NOWHERE, compare=False)
+    left: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

@@ -11,11 +11,19 @@ import numpy as np
 import pytest
 import stim
 
-from scalerqec import decoder_language, decoder_proof, decoders
+from scalerqec import decoder_language, decoder_library, decoder_proof, decoder_shown, decoders
 from scalerqec import decoder_names as n
 from scalerqec.certified import Refused
 from scalerqec.decoder_ir import value
-from scalerqec.decoder_language import Graph, WrittenProgram, decoder, union_find
+from scalerqec.decoder_language import (
+    Graph,
+    WrittenProgram,
+    at_most,
+    decoder,
+    invariant,
+    rest,
+    union_find,
+)
 from scalerqec.decoder_tree import tree
 from scalerqec.language.lean import Answer
 from tests.test_decoders.in_lean import Refused as NotAccepted
@@ -126,6 +134,25 @@ class Run:
                     self.var[s.variable] = numbers[i]
                     self.block(s.body)
 
+    def proof(self, p: decoder_proof.Proof) -> None:
+        """Runs a derivation, and looks at all that it says before each turn: also what was known before the loop."""
+        for q in p:
+            if isinstance(q, decoder_proof.Branch):
+                self.proof(q.then if self.value(q.condition) else q.other)
+            elif not isinstance(q, decoder_proof.Turns):
+                self.block(q.of)
+            elif isinstance(q.loop, n.Loop):
+                while self.holds(q.invariant) and self.value(q.loop.condition):
+                    self.proof(q.body)
+            else:
+                numbers = self.g.lists(q.loop.table)[self.value(q.loop.at)]
+                for i in range(len(numbers) + 1):
+                    self.rest = numbers[i:]
+                    self.holds(q.invariant)
+                    if i < len(numbers):
+                        self.var[q.loop.variable] = numbers[i]
+                        self.proof(q.body)
+
     # -------- formulas
 
     def holds(self, facts: tuple[n.Fact, ...]) -> bool:
@@ -146,6 +173,8 @@ class Run:
 
     def fact(self, f: n.Fact, bound: dict[int, int], old: bool = False) -> int:
         name, parts = f.name, f.parts
+        if name == "given":
+            return self.value(parts[0]) != 0
         if name in ("all", "allIn"):
             return all(self.fact(of, b) for b, of in self.range(f, bound))
         if name in ("ex", "exIn"):
@@ -231,6 +260,52 @@ def test_the_invariants_are_true_in_every_run(text):
     assert answers > 250
 
 
+def test_the_invariant_of_a_while_knows_how_many_turns_are_left():
+    text = decoder(
+        "decoder Down (g : Graph, s : Syndrome) ⊨ total ≔ { n ← 0 ; while n < g.detectors max 2·g.detectors "
+        "invariant n + rest = 2·g.detectors { n ← n + 1 } ; return n & s[0] }"
+    )
+
+    @decoder
+    def Down(g, s):
+        n = 0
+        while n < g.detectors:
+            at_most(2 * g.detectors)
+            invariant(n + rest == 2 * g.detectors)
+            n += 1
+        return n & s[0]
+
+    assert Down.named == text.named
+    for seed in range(5):
+        g = graphs(seed)
+        run = Run(g, [1] * g.detectors)
+        run.block(text.named)
+        assert run.seen == g.detectors + 1
+
+
+def test_the_turns_that_are_left_in_a_loop_of_the_body():
+    """There one turn is counted already, so `rest + 1` stands in the place of `rest`."""
+    made = decoder("""decoder Down (g : Graph, s : Syndrome) ⊨ total ≔ {
+  a ← g.edges ; n ← 0 ;
+  while a > 0 max g.edges + 1 invariant a < rest invariant rest ≤ g.edges + 1 {
+    k ← 0 ;
+    for d < g.detectors invariant k ≤ d { if s[d] { k ← k + 1 } } ;
+    a ← a - 1 ; n ← n ⊕ k
+  } ;
+  return n
+}""")
+    proof = decoder_library.outline(made.named, None)
+    for seed in range(5):
+        g = graphs(seed)
+        run = Run(g, [1, 0, 1, 1][: g.detectors])
+        run.proof(proof)
+        assert run.seen > len(g.edges) * g.detectors * 5
+    shown = str(decoder_shown.proved(made.tree, proof, "c = 0", ""))
+    assert "{ a > 0 ∧ a < rest + 1 ∧ rest + 1 ≤ g.edges + 1 ∧ k ≤ 0 }" in shown
+    assert "{ a < g.edges + 1 ∧ g.edges + 1 ≤ g.edges + 1 }" in shown
+    assert "{ ¬ (a > 0) ∧ a < rest ∧ rest ≤ g.edges + 1 }" in shown
+
+
 # ---------------------------------------------------------------- ghosts
 
 
@@ -296,6 +371,7 @@ def test_a_definition_gets_a_ghost_and_has_no_ghosts_of_its_own_in_the_code():
         ("∀ v < g.detectors, s[v] = 0 ∧ d − 1 = 0", "formulas have no −"),
         ("∀ d < 3, d = 0", "'d' has a meaning here already"),
         ("(⊕ b ∈ rest, b) = 0", "only the invariant of 'for x ∈ g...' has a rest"),
+        ("rest = 0", "'rest' has no value here"),
         ("old(d) = 0", "d has no value at the start"),
         ("d <± 3", "numbers in a formula have no sign"),
         ("s = 0", "'s' is an array"),

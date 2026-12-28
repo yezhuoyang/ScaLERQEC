@@ -23,8 +23,9 @@ What binds first, from the outside to the inside:
 ==========================  ======================================================================
 
 ``→``, the quantifiers, ``Σ``, ``⊕ i < n, …`` and ``old(x)`` are only for formulas about a program, which stand
-after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are
-only for the condition ``φ`` in ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
+after ``invariant``. There ``rest`` is what is left of the list of a loop, and the number of turns that are left
+of a ``while``. ``|T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are only for the condition ``φ`` in
+``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
 """
 
 from __future__ import annotations

@@ -91,9 +91,9 @@ and ``print`` shows the formula. ``total`` and ``steps`` are proved in Lean for 
 
 An ``invariant`` is a formula that is true before a loop and after each turn. A ``ghost`` is an array
 or a variable that only ghosts and invariants can read. ``old(x)`` is the value at the start of the
-decoder, and ``rest`` is what is left of the list of a loop. ``print(d.derived)`` shows which rule of
-Hoare logic each part of the text takes, see :mod:`scalerqec.decoder_proof`, and ``d.check()`` lets
-Lean check it, for every graph.
+decoder, and ``rest`` is what is left of the list of a loop. In the invariants of ``while c max n`` it is the
+number of turns that are left. ``print(d.derived)`` shows which rule of Hoare logic each part of the text
+takes, see :mod:`scalerqec.decoder_proof`, and ``d.check()`` lets Lean check it, for every graph.
 
 **A proof of** ``c = L(T)`` has invariants that speak of ``T[e]``, which is 1 if the edge ``e`` is one of the errors
 that have happened::
@@ -250,6 +250,7 @@ class _Translator:
         # in a formula: what is below which number, the table of the loop, and whether this is in old(…)
         self.sure: list[tuple[Fact, Size]] = []
         self.listed, self.past = "", False
+        self.whiles = False  # in the invariants of a `while`: there `rest` is the number of turns that are left
         # the names of the sets of errors in the promises, and the one of which the invariants speak
         self.happened = {p.errors for p in program.promises if p.errors}
         self.speaks = ""
@@ -493,7 +494,7 @@ class _Translator:
         """Count the turns of a loop, and of the loops in its body."""
         self.turns[-1] = self.turns[-1].then("+", most.then("·", turns.then("+", ONE)))
 
-    def limit(self, most: Size) -> tuple[Stmt, list[Stmt]]:
+    def limit(self, most: Size) -> tuple[Set, list[Stmt]]:
         """What refuses after so many turns: before the loop, and in each turn."""
         left = self.fresh()
         return (
@@ -504,16 +505,20 @@ class _Translator:
     def repeat(self, s: t.Repeat) -> list[Stmt]:
         condition = self.value(s.condition)
         most, known = self.size(s.most, "a number of turns"), len(self.sure)
+        self.whiles = True
         facts = self.facts(s)
+        self.whiles = False
         body, turns = self.block(s.body)
         del self.sure[known:]
         self.loop(most, turns)
         first, each = self.limit(most)
+        counted = tuple(f.put(_LEFT, Fact("var", (first.variable,))) for f in facts)
+        left = None if counted == facts else first.variable
         if not condition.before:
-            return [first, Loop(condition.exp, (*each, *body), facts, s.place)]
+            return [first, Loop(condition.exp, (*each, *body), counted, s.place, left)]
         again = self.fresh()
         ask = [*condition.before, Set(again.number, condition.exp)]
-        return [first, *ask, Loop(again, (*each, *body, *ask), facts, s.place)]
+        return [first, *ask, Loop(again, (*each, *body, *ask), counted, s.place, left)]
 
     def each(self, s: t.Count, of: t.Field) -> list[Stmt]:
         """``for d ∈ g.ends[e]``"""
@@ -849,9 +854,13 @@ class _Translator:
         now = Fact("var", (variable,))
         self.sure = [(_NOTHING if p == now else p, most) for p, most in self.sure]
 
+    def is_rest(self, e: t.Value) -> bool:
+        """Whether this is the number of turns that are left."""
+        return e == t.Name("rest") and self.whiles and self.find("rest") is None
+
     def most(self, e: t.Value) -> Size | None:
         """A number that depends only on the graph and that is never smaller."""
-        if isinstance(e, t.Name):
+        if isinstance(e, t.Name) and not self.is_rest(e):
             name = self.known(e.text, e.place)
             if name.fixed:
                 return name.size  # also after the last turn
@@ -930,6 +939,8 @@ class _Translator:
         """A number in a formula."""
         if isinstance(e, t.Number):
             return Fact("num", (e.value,))
+        if self.is_rest(e):
+            return _LEFT
         if isinstance(e, t.Name):
             name = self.known(e.text, e.place)
             if name.kind != "variable":
@@ -982,6 +993,8 @@ class _Translator:
 
 
 _NOTHING = Fact("num", (0,))
+_LEFT = Fact("var", (-1,))
+"""The variable that counts the turns of a `while`. It gets its number after the body, as in ``Meant.lean``."""
 _RELATIONS = {"=": ("eq", False), "≠": ("eq", False), "<": ("lt", False), "≤": ("le", False)}
 _RELATIONS |= {">": ("lt", True), "≥": ("le", True)}
 """The name in Lean, and whether the two sides change their places."""

@@ -125,6 +125,7 @@ The `invariant` lines and the ghost `x` carry the proof:
   invariant speaks of `T`, Lean derives `{ s = ∂T } ↦ { c = L(T) }`, and so also that there is an answer. For this the program has only loops over `range(…)` with ends from the
   graph and over lists such as `g.ends[e]`, no `while`.
 - `old(x)` is the value at the start of the decoder. In the invariant of `for a in g.ends[pick]`, `rest` is what is left of the list.
+  In the invariant of a `while`, it is the number of turns that are left of `at_most(n)`.
 - Formulas are about natural numbers. They have `and`, `or`, `not`, `implies(p, q)`, `all(… for v in range(n))`, and `any`, `sum` and `xor` in the
   same way, also over `g.near[v]`. `a << b` is `a·2ᵇ`. There is no `-`. A function that is only a `return`, such as `G`, can stand in them.
 

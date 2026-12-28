@@ -172,6 +172,7 @@ def derive(
     wanted: frozenset[Name],
     facts: tuple[Fact, ...] = (),
     always: tuple[Fact, ...] = (),
+    left: int | None = None,
 ) -> Proof:
     """The derivation of a program with names.
 
@@ -181,6 +182,8 @@ def derive(
         facts: What is known before it.
         always: What is true before every statement, because the program does not write these names.
             It stands in the invariants of the loops that need it.
+        left: The variable that counts the turns of the loop whose body this is, if an invariant speaks of it.
+            The body begins with ``left ← left − 1``, and what was known about ``left`` is true for ``left + 1`` after it.
 
     Raises:
         LanguageError: if a loop needs an invariant and has none.
@@ -205,7 +208,8 @@ def derive(
             names = frozenset().union(*map(reads, every))
             more = tuple(f for f in always if reads(f) & _needed(s.body, names))
             turn = (Fact("given", (s.condition,)),) if isinstance(s, n.Loop) else ()
-            body = derive(s.body, names.union(*map(reads, more)), every + more + turn, always)
+            its = s.left if isinstance(s, n.Loop) else None
+            body = derive(s.body, names.union(*map(reads, more)), every + more + turn, always, its)
             out.append(Turns(s, own, facts + more, body))
             end = tuple(Fact("not", (f,)) for f in turn)
             facts = tuple(f for f in every if not _rest(f)) + end
@@ -223,10 +227,20 @@ def derive(
                 out[-1] = kind(out[-1].of + (s,))
             else:
                 out.append(kind((s,)))
+        if left is not None and at < 2 and changed == {("var", left)}:
+            keep = [f for f in facts if not (mentions(f, "given") and reads(f) & changed)]
+            facts = tuple(one_more(f, left) for f in keep)
+            continue
         facts = tuple(f for f in facts if not reads(f) & changed)
         if isinstance(s, n.Check) and not s.known:
             facts = (*facts, Fact("given", (s.condition,)))
     return tuple(out)
+
+
+def one_more(f: Fact, variable: int) -> Fact:
+    """The formula for a variable that is one more."""
+    was = Fact("var", (variable,))
+    return f.put(was, Fact("add", (was, _ONE)))
 
 
 # ---------------------------------------------------------------- `c = L(T)`: the program also ends
