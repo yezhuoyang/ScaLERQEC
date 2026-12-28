@@ -139,7 +139,7 @@ def test_belief_propagation_alone_counts_its_silence_as_wrong():
     )
     assert ours.ler == engine.ler > 0
     for answer in (ours, engine):
-        (said,) = (w for w in answer.warnings if "count as wrong" in w)
+        (said,) = (w for w in answer.warnings if "counted as logical errors" in w)
         assert said.startswith("BP alone had no answer for ") and "nothing comes after it" in said
     dem = circuit.detector_error_model()
     names = [BpOsd(dem, order=9, osd=osd).name for osd in KINDS]

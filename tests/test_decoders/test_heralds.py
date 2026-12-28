@@ -151,9 +151,12 @@ def test_what_it_does_not_take():
     with pytest.raises(ValueError, match=r"\(1, 2, 3\) cannot be split into edges"):
         decoders.with_heralds(decoders.union_find(), [0])(model)
     model = erasures(0.1).detector_error_model(**SPLIT)
-    text = "decoder Nothing (g : Graph, s : Syndrome) ≔ { return s[0] & 0 }"
+    text = "decoder Nothing (g : Graph₂, s : Syndrome) ≔ { return s[0] & 0 }"
     with pytest.raises(ValueError, match="Nothing does not read g.weight, and heralds change noth"):
         decoders.with_heralds(tried(text))(model)
+    whole = "decoder Whole (g : Graph, s : Syndrome) ≔ { return s[0] & g.weight[0] }"
+    with pytest.raises(ValueError, match=r"\(g : Graph₂, ...\) for this"):
+        decoders.with_heralds(tried(whole))(model)
     program = WITH(model)
     with pytest.raises(ValueError, match="weights of its own"):
         _ = program.proof

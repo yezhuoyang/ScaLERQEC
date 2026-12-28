@@ -137,6 +137,14 @@ scalerqec.decoder\_proof
    :show-inheritance:
    :undoc-members:
 
+scalerqec.decoder\_shown
+------------------------
+
+.. automodule:: scalerqec.decoder_shown
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 scalerqec.decoder\_text
 -----------------------
 

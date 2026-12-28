@@ -454,7 +454,8 @@ class Decoder:
         if isinstance(self._decoder, WrittenProgram):
             return Checks(promises, self._decoder.graph)
         model = self._its_model()
-        return Checks(promises, Graph.of(model), model)
+        whole = self.specified is not None and not self.specified.pairs
+        return Checks(promises, self._graph, None if whole else model)
 
     def _its_model(self) -> stim.DetectorErrorModel:
         """The error model of the decoder, also of one that was built somewhere else."""
@@ -470,7 +471,7 @@ class Decoder:
         return model
 
     def _try_few(self) -> dict[Promise, str]:
-        """Tries ``corrects`` for this circuit.
+        """Tries the promises ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }`` for this circuit.
 
         Returns:
             The promises that say nothing here, and those that were not tried, each with the reason.
@@ -484,12 +485,17 @@ class Decoder:
             return {p: why for d in self._decoder._decoders for p, why in d._untried.items()}
         left = {}
         for p in self.specified.promises:
-            tried = self.specified.way(p) == EACH_GRAPH
+            tried = self.specified.way(p) == EACH_GRAPH or bool(self.specified.doubt)
             if p.name != "corrects" or not (tried or self.specified.way(p) == EVERY_GRAPH):
                 continue
             which, g = Corrects(p, self.specified.graph_name), self._graph
             if no := which.false(g):
                 left[p] = f"It says nothing for this circuit, because '{no}' is not true."
+                continue
+            if p == getattr(self.specified, "certain", None) and not self.specified.enough(g):  # type: ignore[attr-defined]
+                left[p] = (
+                    "It is not known for this circuit: with the promised number of steps, the loops cannot take all their turns."
+                )
                 continue
             if not tried:
                 continue
@@ -504,16 +510,17 @@ class Decoder:
                 )
                 continue
             run: Run = lambda det: (self._run(det), self._marked("silent", det))
-            try_sets(self.name, str(p), g, sets, run)
+            try_sets(self.name, which.shown, g, sets, run)
             self._tried[p] = which.tried(len(sets))
         return left
 
     @property
     def _graph(self) -> Graph:
-        """The graph that `corrects` is about: that of the program, or the one of the errors."""
+        """The graph that the promises are about: that of the program, or the one of the errors."""
         if isinstance(self._decoder, WrittenProgram):
             return self._decoder.graph
-        return Graph.of(self._its_model())
+        whole = self.specified is not None and not self.specified.pairs
+        return (Graph.whole if whole else Graph.of)(self._its_model())
 
     @property
     def _far(self) -> str:
@@ -539,7 +546,7 @@ class Decoder:
         """
         if self.specified is None:
             return Text("")
-        lines = [f"{p}: {said}" for p, said in self._tried.items()]
+        lines = [f"{self.specified.said(p)}: {said}" for p, said in self._tried.items()]
         lines += [self._far] if self._far else []
         lines += self._checks.review if self._checks else ()
         if self._checks and (shots := self.counts["shots"]):
@@ -864,7 +871,11 @@ class Decoder:
     def warnings(self) -> tuple[str, ...]:
         """What the user of this decoder should know about this circuit."""
         said = [self.doubt, getattr(self._decoder, "warning", None)]
-        said += [f"{self.name} promises {p}. {why}" for p, why in self._untried.items()]
+        if self.specified:
+            said += [
+                f"{self.name} promises {self.specified.said(p)}. {why}"
+                for p, why in self._untried.items()
+            ]
         if self.specified and (some := [p.of for p in self.specified.promises if p.assumed]):
             said.append(f"it is ASSUMED, and not proved, that {self.name} keeps {listed(some)}")
         said += self._checks.empty.values() if self._checks else ()
@@ -973,7 +984,7 @@ class Decoder:
 
     def silent(self, det: np.ndarray) -> np.ndarray:
         """Which of these syndromes have no answer, of those that have been decoded. The predictions
-        for them mean nothing, and these shots count as wrong. Only decoders from a text (see
+        for them mean nothing, and these shots are counted as logical errors. Only decoders from a text (see
         `scalerqec.decoder_language`) and belief propagation alone have such syndromes.
         """
         return self._marked("silent", self._shown(det))

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 from abc import abstractmethod
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache, cached_property, partial
 from pathlib import Path
@@ -33,16 +33,17 @@ import numpy as np
 import stim
 
 from . import decoder_ir as ir
-from .language.checked import Checked, Unproved, brief
+from .corrects import Corrects
+from .language.checked import WHERE, Checked, Unproved
 from .language.lean import Library
 from .language.shown import Shown, Text, listed, with_comment
-from .promises import MOST_SETS, Promise
+from .promises import AFTER, FORMULAS, MOST_SETS, Promise, meant, specified
 
 FOLDER = Path(__file__).with_name("written")
 """The texts of our decoders, and the records of their proofs."""
 RULES = Library(
     "DecoderProof",
-    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind"),
+    files=("Settled", "Meant", "Written", "LoadQuick", "UnionFind", "Corrected"),
     records=FOLDER / "proofs.json",
     project="src/scalerqec/written/lean",
     sources=FOLDER / "lean",
@@ -51,9 +52,12 @@ RULES = Library(
 """The logic of DecoderIR, its compiler, and what our decoders promise, in Lean."""
 
 EVERY_GRAPH = "proved for every graph"
+LOGIC = "Hoare logic on the program: each loop has an invariant"
 EACH_GRAPH = "checked once for each graph"
 EACH_SHOT = "checked in every shot"
 ASSUMED = "ASSUMED"
+_WIDE = 105
+"""No line with definitions is longer, if there is more than one in it."""
 
 
 @dataclass(frozen=True)
@@ -138,12 +142,11 @@ def _shown(i: ir.Ins) -> str:
 
 def _meaning(p: Promise) -> str:
     """What a promise says, in words."""
-    n = p.number
-    if p.errors:
-        said = (
-            f"if {p.errors} is a set of edges that satisfies the condition, and just these edges have happened, there "
-            "is an answer, and it is right"
-        )
+    n, T = p.number, p.errors
+    if T:
+        if str(n) == f"|{T}| ≤ 0":
+            return "if there are no errors, the decoder returns 0"
+        said = f"if just the errors of a set {T} with this condition have happened, the decoder returns what {T} flips"
         if ".distance" not in str(n):
             return said
         return (
@@ -151,16 +154,17 @@ def _meaning(p: Promise) -> str:
             "If there is none, every number is below it. If all weights are equal, less than half of it is the usual "
             "rule about the number of errors"
         )
-    if p.name == "corrects" and str(n) == "0":
-        return "if nothing has fired, the answer is that nothing has happened"
+    some = "what the decoder returns is what some set C of errors with this syndrome flips"
     return {
-        "total": "for every syndrome the program stops, with an answer or without one",
-        "steps": f"it stops after at most {n} instructions",
-        "explains": "every answer belongs to a correction that flips the detectors that fired",
-        "lightest": "no other correction of these detectors weighs less than this one",
-        "within": f"no other correction of these detectors is lighter by more than {n}",
-        "two_passes": "it is a lightest one for weights that another lightest correction has lowered",
-        "corrects": f"if at most {n} edges have happened, there is an answer, and it is right",
+        "total": "for every syndrome the program ends, and it returns something or nothing",
+        "steps": f"it ends after at most {n} instructions",
+        "explains": some,
+        "lightest": f"{some}, and no other set with this syndrome weighs less",
+        "within": f"{some}, and no other set with this syndrome is lighter by more than {n}",
+        "two_passes": (
+            "C₁ is a lightest set of errors with this syndrome, C₂ is one for the weights that C₁ has lowered, and the "
+            "decoder returns what C₂ flips"
+        ),
     }[p.name]
 
 
@@ -176,11 +180,14 @@ class Specified(Shown):
         promises: What stands after ⊨.
         given: What makes the decoder for a circuit, if the program alone does not.
         graph_name: The name of the graph in it.
+        pairs: Whether it takes a ``Graph₂``, where each edge has at most two detectors. In a ``Graph`` each error of
+            the circuit is one edge.
     """
 
     name: str
     graph_name: str = "g"
-    inputs: str = "(g : Graph, s : Syndrome)"
+    pairs: bool = True
+    inputs: str = "(g : Graph₂, s : Syndrome)"
     promises: tuple[Promise, ...] = ()
     given: Any = None
     doubt: str = ""
@@ -211,6 +218,11 @@ class Specified(Shown):
         return Text("")
 
     @property
+    def logic(self) -> str:
+        """What was proved with the rules of Hoare logic on the program, in one line, or ""."""
+        return ""
+
+    @property
     def rules(self) -> tuple[Rule, ...]:
         """The theorems that the proof uses."""
         return ()
@@ -232,13 +244,39 @@ class Specified(Shown):
 
     @property
     def spec(self) -> Text:
-        """The specification. This is what people review."""
+        """The specification, and in a comment what its signs mean. This is what people review."""
+        return Text(with_comment(self._first, self.signs) if self.signs else self._first)
+
+    @property
+    def _first(self) -> str:
+        """The first line, with the promises."""
         head = f"decoder {self.name} {self.inputs}"
-        promises = [str(p) for p in self.promises]
-        line = f"{head} ⊨ {', '.join(promises)}" if promises else head
-        if len(line) > 100:
-            line = f"{head}\n        ⊨ " + ",\n          ".join(promises)
-        return Text(line)
+        return specified(head, map(self.said, self.promises), self.where)
+
+    @property
+    def where(self) -> str:
+        """``G(g) ≔ …``: what the promises say about the graph. It is empty if this is short, or if they say different things."""
+        found = {Corrects(p, self.graph_name).where for p in self.promises if p.errors} - {""}
+        return found.pop() if len(found) == 1 else ""
+
+    def said(self, promise: Promise) -> str:
+        """A promise as people read it, with the name of what stands in `where`."""
+        return (
+            Corrects(promise, self.graph_name).shown
+            if promise.errors and self.where
+            else str(promise)
+        )
+
+    @property
+    def signs(self) -> str:
+        """What the signs in the promises mean, in as few lines as possible."""
+        lines: list[str] = []
+        for says in meant(", ".join(map(self.said, self.promises)), self.graph_name):
+            if lines and len(lines[-1]) + len(says) + 2 <= _WIDE:
+                lines[-1] += f"; {says}"
+            else:
+                lines.append(says)
+        return "\n".join(lines)
 
     @property
     def review(self) -> Text:
@@ -248,16 +286,16 @@ class Specified(Shown):
     def reviewed(self, unknown: Mapping[Promise, str]) -> Text:
         """`review` for one circuit, for which some promises are not known, each with the reason."""
         ways = {p: unknown.get(p) or _sentence(self.proof.way(p)) for p in self.promises}
-        lines = [f"• {p}: {_meaning(p)}. {ways[p]}" for p in self.promises]
+        lines = [f"• {self.said(p)}: {_meaning(p)}. {ways[p]}" for p in self.promises]
         if self.lean:
             code = "the machine code that runs is this program"
             lines.append(f"• the program: {code}. {_sentence(self.proof.known)}")
         opens = [*self.opens]
-        corrects = [p for p in self.promises if p.name == "corrects" and str(p.number) != "0"]
+        corrects = [p for p in self.promises if p.errors and str(p.number) != f"|{p.errors}| ≤ 0"]
         if any(self.way(p) == EACH_GRAPH for p in corrects):
             opens.append(
-                f"for `corrects`, graphs with more than {MOST_SETS:,} sets of edges. They are not tried, and a "
-                "warning says so. For one circuit, decoder(model).proof can prove corrects(t) if Lean can try them all"
+                f"graphs with more than {MOST_SETS:,} sets T with the condition. They are not tried, and a "
+                "warning says so. For one circuit, Lean's kernel can run the program on all of them, if they are few: see decoder(model).proof"
             )
         if any(".distance" in str(p) for p in corrects):
             opens.append(
@@ -318,7 +356,7 @@ class Specified(Shown):
         """What is not proved, and why."""
         if not self.lean:
             return why
-        promises = f", nor that it keeps its promises ({listed(map(str, self.promises))})"
+        promises = ", nor any of its promises"
         return (
             "Lean has not checked that the machine code is this program"
             f"{promises if self.promises else ''}: {why}"
@@ -326,11 +364,19 @@ class Specified(Shown):
 
     @property
     def text(self) -> str:
-        """The whole program, and in a comment its options and how its promises are known."""
+        """The whole program, and in a comment its options, how its promises are known, and what their signs mean."""
         options = [f"{k} = {v}" for k, v in _built(self.given)[1].items()]
-        return with_comment(self.program.rstrip(), "\n".join([*options, self.proof.status.text]))
+        more = [*options, self.proof.status.text]
+        if self.where and "where" not in self._signs:
+            more.append(f"where {self.where}")
+        more += filter(None, [self.signs])
+        return with_comment(self.program.rstrip(), "\n".join(more))
 
-    brief = property(brief)
+    @property
+    def brief(self) -> str:
+        """The promises, how they are known, what their signs mean, and where the rest is."""
+        more = [*filter(None, [self.signs]), WHERE]
+        return with_comment(f"{self._first}\n{self.proof.status}", "\n".join(more))
 
     @cached_property
     def _signs(self) -> tuple[str, ...]:
@@ -369,6 +415,11 @@ class AboutDecoders(Checked):
 
     library = RULES
 
+    def _pieces(self, text: str) -> Iterator[tuple[str, str]]:
+        from .decoder_shown import colored
+
+        return colored(text)
+
     @property
     def _refused(self) -> str:
         """Why Lean has not accepted the text, or ""."""
@@ -377,10 +428,12 @@ class AboutDecoders(Checked):
             return why
         at = re.search(r"^Proof\.lean:(\d+):\d+: error", answer.text, re.MULTILINE)
         before = "\n".join(self.lean.split("\n")[: int(at[1])]) if at else ""
-        if re.findall(r"^theorem (\w+)", before, re.MULTILINE)[-1:] == ["text_right"]:
+        last = "".join(re.findall(r"^theorem (\w+)", before, re.MULTILINE)[-1:])
+        promise = {"text_right": FORMULAS["explains"], "errors_right": AFTER}.get(last)
+        if promise:
             return (
-                "the invariants do not prove 'explains' for every graph: one of them is not true, or they "
-                f"say too little, or a step is too hard for the tactic 'settle'. {why}"
+                f"the invariants do not prove `{promise}` for every graph: one of them is not true, or they "
+                "say too little, or a step is too hard for Lean's tactic. .proof.answer.text has the step"
             )
         return why
 
@@ -414,7 +467,7 @@ class DecoderProof(AboutDecoders):
     @property
     def gap(self) -> str:
         """The promises that are not proved, or ""."""
-        found = [str(p) for p in self.of.promises if "NOT PROVED" in self.of.way(p)]
+        found = [self.of.said(p) for p in self.of.promises if "NOT PROVED" in self.of.way(p)]
         return f"{listed(found)}, see .proof" if found else ""
 
     @property
@@ -445,7 +498,7 @@ class DecoderProof(AboutDecoders):
         """`status` for one circuit, for which some promises are not known."""
         ways = {p: self.of.way(p) for p in self.of.promises if p not in unknown}
         checked = [
-            f"{way}: {listed(p for p in ways if ways[p] == way)}"
+            f"{way}: {listed(self.of.said(p) for p in ways if ways[p] == way)}"
             for way in (EACH_GRAPH, EACH_SHOT)
             if way in ways.values()
         ]
@@ -457,23 +510,31 @@ class DecoderProof(AboutDecoders):
             first = f"○ {checked.pop(0)}"
         else:
             first = "✗ nothing is known" if self.of.promises else "✗ it promises nothing"
-        notes = [f"⚠ NOT KNOWN for this circuit: {listed(unknown)}"] if unknown else []
+        notes = (
+            [f"⚠ NOT KNOWN for this circuit: {listed(map(self.of.said, unknown))}"]
+            if unknown
+            else []
+        )
         if self.assumed and "ASSUMED" not in first:
             notes.append(f"⚠ ASSUMED: {listed(self.assumed)}")
         return Text(". ".join(["; ".join([first, *checked]), *notes]))
 
     @property
     def text(self) -> str:
-        """A line for each promise: what it says, and how it is known. Then the derivation, if there is one."""
-        width = max((len(str(p)) for p in self.of.promises), default=0)
+        """A line for each promise: what it says, and how it is known. Then the derivation, if there is one. The theorems that
+        it uses are in `rules`.
+        """
         lines = [f"{self.of.name}   {self.status}", ""]
         for p in self.of.promises:
-            lines += [f"  {p!s:<{width}}   {_meaning(p)}", f"  {'':<{width}}     {self.way(p)}"]
+            lines += [f"  {self.of.said(p)}", f"      {_meaning(p)}"]
+            if (way := self.way(p)) != self.known or not self.lean:  # the first line says the rest
+                lines.append(f"      {way}")
+        if self.of.where:
+            lines += [f"  {line}" for line in f"where {self.of.where}".split("\n")]
+        if self.of.signs and not self.of.derived:  # there they are, too
+            lines += ["", *(f"  {line}" for line in self.of.signs.split("\n"))]
+        if self.of.logic:
+            lines += ["", self.of.logic]
         if self.of.derived:
             lines += ["", str.__str__(self.of.derived)]
-        if self.rules:
-            lines += [
-                "",
-                f"by {listed(r.name for r in self.rules)}: see .rules, and .lean for the text",
-            ]
         return "\n".join(lines)

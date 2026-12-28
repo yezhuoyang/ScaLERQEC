@@ -4,7 +4,7 @@
 C++ engine executes::
 
     greedy = decoder('''
-    decoder Greedy (g : Graph, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
+    decoder Greedy (g : Graph₂, s : Syndrome) ⊨ total, steps ≤ 100·g.edges² ≔ {
       out ← 0 ; left ← 0 ;
       for d < g.detectors { left ← left + s[d] } ;
       while left > 0 max g.detectors {              -- one edge in each turn
@@ -37,7 +37,10 @@ must not be negative.
 **The graph** ``g`` has ``g.detectors``, ``g.edges`` and ``g.observables``, which are numbers. The
 edge ``e`` is an error of the circuit: ``g.ends[e]`` are the detectors that it flips, ``g.flips[e]``
 are the observables that it flips, as bits, and ``g.weight[e]`` is larger the less likely it is.
-``g.near[d]`` are the edges at the detector ``d``. One program serves all graphs.
+``g.near[d]`` are the edges at the detector ``d``. One program serves all graphs. The first line says
+which graph the decoder gets for a circuit: ``g : Graph`` has each error as one edge, with any number of
+detectors. In ``g : Graph₂`` (or ``Graph2``) each edge has at most two detectors, as for matching: larger
+errors are split as Stim splits them, and an error that it cannot split is refused.
 
 **Loops** are ``for i < n { ... }``, ``for a ≤ i < b { ... }`` and, for a list of the graph, ``for d ∈
 g.ends[e] { ... }``. If the ends are not known from the graph, ``max n`` says how many turns there can
@@ -48,7 +51,7 @@ observable.
 
 **No answer**: ``require`` ends the program without an answer if its condition is zero. The same
 happens if ``max`` is reached, or if a place in an array does not exist. A shot without an answer
-counts as wrong, and every method warns if there are any.
+counts as a logical error, and every method warns if there are any.
 
 **Operations** are ``+ - * & | ⊕ << >>``, the comparisons ``< ≤ > ≥ = ≠``, and ``∧ ∨ ¬``, which
 compute their right side only if it matters. ``>>±``, ``<±``, ``≤±``, ``>±`` and ``≥±`` read words
@@ -61,23 +64,22 @@ parentheses. :mod:`scalerqec.decoder_tree` has the tree of a program and all rul
 A call stands alone: ``x ← least(y, z)``. In ``t[i] ← least(y, z)`` the place ``i`` is read before
 the call.
 
-After ``⊨`` there are **promises**, which are what a person should read:
+After ``⊨`` there are **promises**, which are what a person should read. ``c`` is what the program returns, ``∂T`` is the
+syndrome of a set ``T`` of edges, and ``L(T)`` are the observables that it flips:
 
-* ``total``: the program stops for every graph and every syndrome. This holds for all programs.
-* ``steps ≤ n``: it stops after at most ``n`` instructions, and ``n`` can depend on the graph. This
-  is made true: a program that would need more has no answer.
-* ``corrects(t)``: its answer is right whenever at most ``t`` edges of the graph have happened, and
-  ``corrects T | …`` says the same for every set of edges with some condition. Nothing makes this
-  true, so all these sets are tried when the decoder is made for a circuit. For ``union_find()``
-  there is a proof in Lean.
-* ``explains``, ``lightest`` and ``within k`` are about the correction behind an answer. They are
-  checked in every shot, unless the text has a proof of ``explains``.
+* ``total``: the program ends for every graph and every syndrome. This holds for all programs.
+* ``steps ≤ n``: it ends after at most ``n`` instructions, and ``n`` can depend on the graph. This
+  is made true: a program that would need more returns nothing.
+* ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``, for a condition ``φ`` such as ``|T| ≤ 1``: if just the edges in ``T`` have happened, the
+  program returns what they flip. This is proved if the text has invariants that speak of ``T``, and for ``union_find()``.
+  Otherwise all these sets are tried when the decoder is made for a circuit, which is no proof.
+* ``{ any s } ↦ { c = ⊥ ∨ ∃ C, ∂C = s ∧ c = L(C) }``, perhaps with ``∧ ∀ T, ∂T = s → weight(C) ≤ weight(T)``: there is a set
+  ``C`` behind each answer. This is checked in every shot, unless the text has a proof of it.
 
-:mod:`scalerqec.promises` has the whole list, and what each one means. ``total`` and ``steps`` are
-proved in Lean for every graph, and ``greedy(model).proof.check()`` proves ``corrects(t)`` for one
-circuit.
+:mod:`scalerqec.promises` has all of them, and a short word for each: a text can say ``corrects(1)`` or ``explains``,
+and ``print`` shows the formula. ``total`` and ``steps`` are proved in Lean for every graph.
 
-**A proof of explains** needs two more words, which add nothing to the machine code::
+**A proof of** ``∃ C, ∂C = s ∧ c = L(C)`` needs two more words, which add nothing to the machine code::
 
     ghost bits x[g.edges] ;                                    -- the correction
     for d < g.detectors
@@ -92,6 +94,20 @@ or a variable that only ghosts and invariants can read. ``old(x)`` is the value 
 decoder, and ``rest`` is what is left of the list of a loop. ``print(d.derived)`` shows which rule of
 Hoare logic each part of the text takes, see :mod:`scalerqec.decoder_proof`, and ``d.check()`` lets
 Lean check it, for every graph.
+
+**A proof of** ``c = L(T)`` has invariants that speak of ``T[e]``, which is 1 if the edge ``e`` is one of the errors
+that have happened::
+
+    decoder Majority (g : Graph, s : Syndrome) ⊨ total, ∀ T, 2·|T| < g.edges ∧ …: { s = ∂T } ↦ { c = L(T) } ≔ {
+      x ← 0 ; w ← 0 ;
+      for d < g.detectors
+          invariant x = T[0] ⊕ T[d]
+          invariant w = Σ 1 ≤ i < d + 1, (T[0] ⊕ T[i]) {
+      ...
+
+What is known at the start is what the errors do to the syndrome, ``s[v] = ⊕ e ∈ g.near[v], T[e]``, and the
+condition of the promise. The loops of such a program are ``for`` loops whose ends follow from the graph, so
+Lean can also prove that they end. The whole example is in docs/decoders.md.
 """
 
 from __future__ import annotations
@@ -141,11 +157,12 @@ from .decoder_names import (
     parts_of,
     weight_of,
 )
-from .decoder_proof import Proof, derive, shown
-from .language.shown import Text, many
+from .decoder_proof import Proof, derive, mentions, number, surely, turns, without
+from .decoder_shown import certainty, derivation
+from .language.shown import Text, listed, many
 from .language.source import NOWHERE, LanguageError, Place
-from .promises import Promise
-from .specified import EVERY_GRAPH, Compiled, Rule, Specified, rule
+from .promises import Promise, written_out
+from .specified import EVERY_GRAPH, LOGIC, Compiled, Rule, Specified, rule
 
 if TYPE_CHECKING:
     from .decoder_lean import CircuitProof
@@ -200,6 +217,9 @@ class _Translator:
         # in a formula: what is below which number, the table of the loop, and whether this is in old(…)
         self.sure: list[tuple[Fact, Size]] = []
         self.listed, self.past = "", False
+        # the names of the sets of errors in the promises, and the one of which the invariants speak
+        self.happened = {p.errors for p in program.promises if p.errors}
+        self.speaks = ""
         for part in program.parts:
             self.new(part.name, part.place)
             self.definitions[part.name] = part
@@ -213,9 +233,26 @@ class _Translator:
             for p in self.promises
             if p.name == "corrects" and not p.assumed
         )
+        self.noise = {T: self.fired(T, program) for T in self.happened}
         body, answer = self.whole(program)
         self.named = names.without_repetition((*body, *answer.before, Set(ANSWER, answer.exp)))
         self.program, self.plan = names.allocate(self.named, tuple(self.arrays))
+
+    def fired(self, errors: str, program: t.Program) -> tuple[str, Fact]:
+        """What the errors do to the syndrome: a detector fires if an odd number of them is at it."""
+        s, variables = self.scopes[0][program.syndrome], self.variables
+        self.variables = itertools.count(1 << 32)  # `Meant.lean` counts only the names of the text
+        g, used = program.graph, s.used
+        v, e = (
+            next(x for x in names if x not in self.happened | {g, program.syndrome})
+            for names in ("vwab", "eijk")
+        )
+        text = (
+            f"∀ {v} < {g}.detectors, {program.syndrome}[{v}] = ⊕ {e} ∈ {g}.near[{v}], {errors}[{e}]"
+        )
+        found = self.formula(t.formula(text))
+        s.used, self.variables, self.speaks = used, variables, ""
+        return text, found
 
     def promise(self, p: Promise) -> Promise:
         """A promise whose number can be computed for a graph."""
@@ -228,7 +265,11 @@ class _Translator:
 
     def new(self, name: str, place: Place) -> None:
         """An error if a name has a meaning already."""
-        if any(name in scope for scope in self.scopes) or name in self.definitions:
+        if (
+            name in self.happened
+            or any(name in scope for scope in self.scopes)
+            or name in self.definitions
+        ):
             raise LanguageError(f"{name!r} has a meaning here already", place)
 
     def declare(self, name: str, meaning: _Name) -> _Name:
@@ -490,7 +531,11 @@ class _Translator:
         self.scopes.append({s.over.name: name})
         listed = isinstance(s.over, t.Among)
         facts = () if listed else tuple(map(self.formula, s.invariants))
+        known = len(self.sure)
+        if below is not None:  # the invariants in the body can use it
+            self.sure.append((Fact("var", (variable,)), below))
         body, turns = self.block(s.body)
+        del self.sure[known:]
         self.close()
         self.loop(most, turns)
         return body, facts
@@ -764,6 +809,11 @@ class _Translator:
                 raise LanguageError(f"{e} has no value at the start, only the arrays have", e.place)
             name.used = True
             return Fact("var", (name.number,))
+        if isinstance(e, t.Item) and e.of in self.happened:
+            if self.speaks not in ("", e.of):
+                raise LanguageError(f"the invariants speak of {self.speaks} already", e.place)
+            self.speaks = e.of
+            return Fact("did", (self.term(e.at),))
         if isinstance(e, t.Item):
             array = self.array(e)
             array.used = True
@@ -803,7 +853,7 @@ _RELATIONS |= {">": ("lt", True), "≥": ("le", True)}
 """The name in Lean, and whether the two sides change their places."""
 _JOINED = {"∧": "and", "∨": "or", "→": "imp"}
 _TERMS = {"+": ("add", False), "·": ("mul", False), "⊕": ("xor", False), "&": ("and", False)}
-_TERMS |= {"=": ("same", False), "<": ("less", False), ">": ("less", True)}
+_TERMS |= {"<<": ("shl", False), "=": ("same", False), "<": ("less", False), ">": ("less", True)}
 _BIG = {
     "∀": ("all", "allIn"),
     "∃": ("ex", "exIn"),
@@ -832,15 +882,16 @@ class WrittenDecoder(Specified):
         name: Its name.
         promises: What it promises.
         tree: The tree of its text, see :mod:`scalerqec.decoder_tree`.
+        pairs: Whether the text says ``Graph₂``: then each edge has at most two detectors.
         named: The program with names, before its variables get registers and its arrays addresses.
         plan: The registers and addresses, see :mod:`scalerqec.decoder_names`.
         correction: The number of the ghost with one bit for each edge, if it has one. A proof of
-            ``explains`` is about these edges.
+            ``∃ C, ∂C = s ∧ c = L(C)`` is about these edges.
         ir: The program in DecoderIR.
         sandbox: The same program with the checks that make it stop always. This is what runs.
         code: Its machine code.
         pace: How long it takes at most.
-        corrects: Which sets of edges it promises to correct.
+        corrects: The sets ``T`` of edges for which it promises ``c = L(T)``.
         turning: How many turns the limits of its loops allow together, for a graph.
         promised: How many steps it promises at most, for a graph, if it does.
         addresses: How many words the numbers and addresses at the start of its memory take.
@@ -854,10 +905,15 @@ class WrittenDecoder(Specified):
         Raises:
             ValueError: if there is an error in the text. The message has the line and the column.
         """
-        self.tree = t.tree(text)
+        read = t.Trees(text)
+        self.tree = read.program()
         made = _Translator(self.tree)
-        self._text, self.name, self.promises = text, self.tree.name, made.promises
-        self.graph_name = self.tree.graph
+        self.name, self.promises = self.tree.name, made.promises
+        self.graph_name, self.inputs, self.pairs = (
+            self.tree.graph,
+            self.tree.inputs,
+            self.tree.pairs,
+        )
         self.ir: ir.Block = made.program
         self.named, self.plan, self.correction = made.named, made.plan, made.correction
         self.sandbox = ir.sandbox(self.ir, len(self.plan.keys), _TURNS, _TOTAL)
@@ -865,6 +921,8 @@ class WrittenDecoder(Specified):
         self.pace = ir.pace(self.sandbox)
         self.corrects, self.addresses = made.corrects, len(self.plan.keys)
         self.promised, self.turning = made.steps, made.turns[0]
+        self.speaks, self.noise = made.speaks, made.noise
+        self._text = written_out(text, read, map(self.said, self.promises), self.where)
 
     def __reduce__(self) -> tuple:
         return type(self), (self._text,), {"doubt": self.doubt}
@@ -888,7 +946,7 @@ class WrittenDecoder(Specified):
 
     @cached_property
     def derivation(self) -> Proof | None:
-        """The derivation of ``explains``, if the text has a ghost for the correction and the invariants
+        """The derivation of ``∃ C, ∂C = s ∧ c = L(C)``, if the text has a ghost for the correction and the invariants
         that this needs.
 
         Raises:
@@ -897,23 +955,73 @@ class WrittenDecoder(Specified):
         explains = any(p.name == "explains" and not p.assumed for p in self.promises)
         if self.correction is None or not explains:
             return None
-        return derive(self.named, frozenset([("var", ANSWER)]))
+        named = without(self.named, lambda f: mentions(f, "did"))
+        return derive(named, frozenset([("var", ANSWER)]))
+
+    @cached_property
+    def right(self) -> Proof | None:
+        """The derivation of ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``, if the invariants speak of the errors ``T``.
+
+        Raises:
+            LanguageError: if it is not known how many turns a loop takes.
+        """
+        if self.certain is None:
+            return None
+        return surely(self.named, (self.noise[self.speaks][1],))
+
+    @property
+    def certain(self) -> Promise | None:
+        """The promise about ``T`` that `right` is about: the first one with this name."""
+        found = (p for p in self.promises if p.errors and p.errors == self.speaks)
+        return next((p for p in found if not p.assumed), None)
+
+    def enough(self, g: Graph) -> bool:
+        """Whether the loops may take as many turns as they need, for the promise that is `certain`. Only a promise about
+        the steps can forbid this.
+        """
+        needed = None if self.right is None else turns(self.named)
+        return needed is None or number(needed, g) <= self.turns(g)
 
     @property
     def derived(self) -> Text:
-        """The derivation as people read it: each part of the text with the rule of Hoare logic for it. Empty
-        if there is none.
+        """The derivation as people read it: ``{ before } command { after } by H-rule`` for each part of the
+        text, see :mod:`scalerqec.decoder_shown`. There can be one for ``∃ C, …`` and one for ``∀ T, …``.
+        Empty if there is none.
         """
-        return Text("" if self.derivation is None else "\n".join(shown(self.tree, self.derivation)))
+        found: list[Text] = []
+        if self.derivation is not None:
+            ghosts = [
+                s for s in self.tree.body if isinstance(s, t.Array) and s.ghost and s.kind == "bits"
+            ]
+            edges = [s.name for s in ghosts if str(s.size) == f"{self.graph_name}.edges"]
+            found.append(derivation(self.tree, self.derivation, edges[-1]))
+        if self.right is not None:
+            which = next(w for w in self.corrects if w.promise == self.certain)
+            found.append(
+                certainty(self.tree, self.right, which, self.noise[self.speaks], self.where)
+            )
+        return found[0] if len(found) == 1 else Text("\n\n".join(map(str.__str__, found)))
+
+    @property
+    def logic(self) -> str:
+        """Whether something was proved about the answers."""
+        if self.right is not None or self.half is not None:
+            return LOGIC
+        if self.derivation is not None:
+            return (
+                "Hoare logic on the program: each loop that can change the answer has an invariant"
+            )
+        return "Nothing is proved about its answers"
 
     def way(self, promise: Promise) -> str:
-        """``total`` and ``steps`` hold for every program, because its loops have limits. ``explains`` has
-        a proof if there is a `derivation`, and ``corrects T | …`` if there is a `theorem` about it.
+        """``total`` and ``steps`` hold for every program, because its loops have limits. ``∃ C, …`` has
+        a proof if there is a `derivation`, and ``∀ T, …`` if there is one that is `right`, or `half`.
         """
         proved = (
             promise.name in ("total", "steps")
             or (promise.name == "explains" and self.derivation is not None)
             or promise == self.half
+            or (promise == self.certain and self.right is not None)
         )
         return EVERY_GRAPH if proved and not promise.assumed else super().way(promise)
 
@@ -924,7 +1032,7 @@ class WrittenDecoder(Specified):
         """
         theirs = t.tree(_UNION_FIND.read_text(encoding="utf-8"))
         same = all(getattr(self.tree, x) == getattr(theirs, x) for x in ("parts", "body", "answer"))
-        if not same or not {*theirs.promises} <= {*self.tree.promises}:
+        if not (same and self.pairs) or not {*theirs.promises} <= {*self.tree.promises}:
             return None
         return next(p for p in theirs.promises if p.errors)
 
@@ -934,7 +1042,11 @@ class WrittenDecoder(Specified):
         found = [rule("Written", "Tabled.always"), rule("Tabled", "Tabled.in_time")]
         found += [rule("Meant", "wlp_plain"), rule("Simulated", "simulate")]
         if self.derivation is not None:
-            found += [rule("Derived", "Proof.right"), rule("Settled", "explains")]
+            found += [rule("Settled", "explains")]
+        if self.right is not None:
+            found += [rule("Corrected", "corrected")]
+        if self.derivation is not None or self.right is not None:
+            found += [rule("Derived", "Proof.right")]
         if self.half is not None:
             found += [
                 rule("Grown", "right"),
@@ -955,10 +1067,10 @@ class WrittenDecoder(Specified):
         """What the specification leaves open."""
         names = {p.name for p in self.promises}
         if not names & {"explains", "lightest", "within"}:
-            yield "whether its answers explain the detectors that fired, and how likely they are"
+            yield "whether c = L(C) for some set C of errors with ∂C = s, and how likely C is"
         yield (
-            "how often it has no answer: after `require`, at the limit of a loop, or at a wrong place "
-            "in an array. These shots count as wrong, and every method says how many there are"
+            "how often c = ⊥: after `require`, at the limit of a loop, or at a place that an array does not "
+            "have. These shots count as logical errors, and every method says how many there are"
         )
         if "steps" in names:
             yield (
@@ -1030,9 +1142,27 @@ class WrittenDecoder(Specified):
             raise ValueError(f"{self.name} needs numbers with more than 32 bits for this graph")
         return memory
 
+    def graph(self, model: stim.DetectorErrorModel) -> Graph:
+        """The graph that the text asks for. ``Graph`` has each error of the model as one edge, also if Stim
+        has decomposed it. For ``Graph₂`` its parts are the edges.
+
+        Raises:
+            ValueError: if the text says ``Graph₂``, and an edge has more than two detectors.
+        """
+        if not self.pairs:
+            return Graph.whole(model)
+        g = Graph.of(model)
+        if large := next((ends for ends, _, _ in g.edges if len(ends) > 2), None):
+            raise ValueError(
+                f"{self.name} takes a Graph₂, where each edge has at most two detectors, but an error of this model "
+                f"flips the detectors {listed(large)}. Write circuit.detector_error_model(decompose_errors=True), or, "
+                "if Stim cannot split this error, take a decoder for a Graph"
+            )
+        return g
+
     def __call__(self, model: stim.DetectorErrorModel) -> WrittenProgram:
         """The decoder for a circuit, with the methods of ``pymatching.Matching``."""
-        return WrittenProgram(self, Graph.of(model))
+        return WrittenProgram(self, self.graph(model))
 
 
 _HALF = 0.5 - 1e-9  # the most that the probability of an error counts
@@ -1133,6 +1263,11 @@ class HeraldedProgram(WrittenProgram):
             ValueError: if there are none, if an error cannot be split into edges, or if the decoder
                 does not read the weights.
         """
+        if not written.pairs:
+            raise ValueError(
+                f"with heralds, errors are split into edges with at most two detectors: {written.name} needs "
+                f"({written.graph_name} : Graph₂, ...) for this"
+            )
         if ("table", "weight") not in written.plan.keys:
             raise ValueError(
                 f"{written.name} does not read g.weight, and heralds change nothing but the weights"
@@ -1247,8 +1382,8 @@ def decoder(text: str) -> WrittenDecoder:
 
 
 def union_find() -> WrittenDecoder:
-    """The union-find decoder with weights: ``written/union_find.decoder``. It is proved that it corrects all
-    errors that weigh less than half of the distance (:mod:`scalerqec.corrects`). It is far slower than
+    """The union-find decoder with weights: ``written/union_find.decoder``. It is proved that it returns ``L(T)`` for all
+    errors ``T`` that weigh less than half of the distance (:mod:`scalerqec.corrects`). It is far slower than
     :class:`scalerqec.certified.CertifiedMatching`.
     """
     return WrittenDecoder(_UNION_FIND.read_text(encoding="utf-8"))

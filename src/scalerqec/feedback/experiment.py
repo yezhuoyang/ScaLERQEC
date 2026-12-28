@@ -285,7 +285,7 @@ class ProgramExperiment(Experiment):
         return (how == WRONG) | (how == FAILED), how != DISCARDED
 
     def _judge_all(self, rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """A shot that is discarded counts as wrong, because nobody knows how it would go on."""
+        """A shot that is discarded is counted as a logical error, because nobody knows how it would go on."""
         failed, kept = self._verdicts(rows)
         return failed | ~kept, (~kept).astype(np.int64)
 

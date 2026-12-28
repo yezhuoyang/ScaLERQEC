@@ -39,8 +39,8 @@ from typing import Any
 
 from . import decoder_ir as ir
 from .decoder_ir import SYMBOLS, At, Block, Check, Exp, If, Loop, Num, Op, Set, Stmt, Store, Var
-from .decoder_tree import CHAINS, Number, braces
-from .promises import Heading, Promise
+from .decoder_tree import CHAINS, Number, braces, promise_in_lean
+from .promises import Heading, Promise, specified
 
 COMPARISONS = ("≤", "≥", "=", "≠", ">", "≤±", "≥±", ">±")
 
@@ -427,11 +427,12 @@ class MemoryProgram(Heading):
         for name, part in self.parts.items():
             inputs = f"({', '.join(part.parameters)})" * bool(part.parameters)
             out.append(f"def {name}{inputs} ≔ {_text(part.body)}")
-        promises = f" ⊨ {', '.join(map(str, self.promises))}" * bool(self.promises)
-        body = braces([*map(_text, self.steps), f"return {_text(self.answer)}"])
-        out.append(
-            f"decoder {self.name} (g : Graph, s : Syndrome, mem : Memory){promises} ≔ {body}"
+        spec = specified(
+            f"decoder {self.name} (g : Graph{'₂' * self.pairs}, s : Syndrome, mem : Memory)",
+            map(str, self.promises),
         )
+        body = braces([*map(_text, self.steps), f"return {_text(self.answer)}"])
+        out.append(f"{spec} ≔ {body}")
         return "\n\n".join(out)
 
     def lean(self) -> str:
@@ -443,10 +444,6 @@ class MemoryProgram(Heading):
         def word(x: str) -> str:
             return f'"{x}"'
 
-        def promise(x: Promise) -> str:
-            number = "none" if x.number is None else f"(some (.number {x.number}))"
-            return f"⟨{str(x.assumed).lower()}, {word(x.name)}, {number}, none⟩"
-
         tables = row(
             f"({word(kind)}, {row(f'({word(x)}, {n})' for x, n in names)})"
             for kind, names in self._tables()
@@ -456,9 +453,9 @@ class MemoryProgram(Heading):
             for name, p in self.parts.items()
         )
         box = f"(some ({', '.join(map(str, self.box))}))" if self.box else "none"
-        promises = row(map(promise, self.promises))
+        promises = row(map(promise_in_lean, self.promises))
         return (
-            f"⟨{word(self.name)}, {tables}, {box},\n{parts},\n{promises},\n"
+            f"⟨{word(self.name)}, {str(self.pairs).lower()}, {tables}, {box},\n{parts},\n{promises},\n"
             f"{_in_lean(self.steps)},\n{_in_lean(self.answer)}⟩"
         )
 

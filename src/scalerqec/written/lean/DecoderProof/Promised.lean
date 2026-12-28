@@ -77,7 +77,7 @@ theorem answers {M : Plan} {P : Cmd} {out : Nat} {p : Stmt} (c : Compiles M P ou
       rw [← c.code]; exact c.runs fine v (fun _ => same.trans (turns_first c.counted)) h
   exact ⟨_, (Tabled.answers_iff sound sized).2 e, q⟩
 
-/-- **`corrects T | A T`** for every graph, if `wlp` says so for every set of edges with `A`. -/
+/-- **`∀ T, A T: { s = ∂T } ↦ { c = L(T) }`** for every graph, if `wlp` says so for every set of edges with `A`. -/
 theorem corrects {M : Plan} {P : Cmd} {out : Nat} {p : Stmt} (c : Compiles M P out p) {B : Board} {turns : Nat} {A : Choice → Prop}
     (ends : ∀ g ∈ B.graph, ∀ d ∈ g.D, d < B.detectors) (sound : (tabled M B turns p).sound = true) (sized : (tabled M B turns p).sized = true)
     (h : ∀ x, A x → wlp B true P (fun σ => σ.var out = B.graph.observables x) (start (B.graph.syndrome x) turns)) :

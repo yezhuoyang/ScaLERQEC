@@ -23,19 +23,20 @@ What binds first, from the outside to the inside:
 ==========================  ======================================================================
 
 ``→``, the quantifiers, ``Σ``, ``⊕ i < n, …`` and ``old(x)`` are only for formulas about a program, which stand
-after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|`` and ``weight(T)`` are only for
-the condition of ``corrects T | …``.
+after ``invariant``. There ``rest`` is what is left of the list of a loop. ``|T|``, ``weight(T)``, ``{a, b}`` and ``∅`` are
+only for the condition ``φ`` in ``∀ T, φ: { s = ∂T } ↦ { c = L(T) }``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from typing import TypeAlias
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, fields, replace
+from functools import reduce
+from typing import Any, TypeAlias
 
 from .language.reader import RAISED
 from .language.source import LanguageError, Node, Place
-from .promises import PROMISES, Heading, Promise
+from .promises import PROMISES, Heading, Promise, specified
 
 COMPARISONS = ("<", "≤", ">", "≥", "=", "≠", "<±", "≤±", ">±", "≥±")
 ARITHMETIC = ("+", "−", "·", "&", "|", "⊕", "<<", ">>", ">>±")
@@ -50,6 +51,7 @@ SIZES = ("edges", "detectors", "observables")
 _LEVEL = {"→": 1, "∨": 2, "∧": 3, "¬": 4}
 _LEVEL |= dict.fromkeys(COMPARISONS, 5) | dict.fromkeys(ARITHMETIC, 6)
 _ATOM = 9
+_ABOUT = "what stands after 'where' is about the graph, and not about a set of edges"
 _FORM = "a loop is 'for i < n', 'for a ≤ i < b' or 'for d ∈ g.ends[e]'"
 
 
@@ -201,9 +203,19 @@ class Weight(Node):
         return f"weight({self.of})"
 
 
+@dataclass(frozen=True)
+class Braces(Node):
+    """``{a, b}``, or ``∅``: the numbers of a list, in the condition of a promise."""
+
+    of: tuple[Value, ...] = ()
+
+    def __str__(self) -> str:
+        return f"{{{', '.join(map(str, self.of))}}}" if self.of else "∅"
+
+
 Range: TypeAlias = "Below | Among"
 Value: TypeAlias = (
-    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight"
+    "Number | Name | Item | Field | Power | Not | Binary | Old | Big | Length | Weight | Braces"
 )
 
 
@@ -225,6 +237,65 @@ def _text(e: Value, level: int, last: bool) -> str:
     else:
         return str(e)
     return text if own >= level else f"({text})"
+
+
+def parts(e: Value) -> Iterator[Value]:
+    """The parts with ``∧`` between them."""
+    if isinstance(e, Binary) and e.sign == "∧":
+        yield from parts(e.left)
+        yield from parts(e.right)
+    else:
+        yield e
+
+
+def texts(all_of: Iterable[Value]) -> list[str]:
+    """The texts of parts that ``∧`` joins. Only the last one can be a big operator without parentheses."""
+    each = [*all_of]
+    return [_text(e, _LEVEL["∧"] + 1, k == len(each)) for k, e in enumerate(each, 1)]
+
+
+def put(e: Value, name: str, value: Value) -> Value:
+    """A formula with a value in the place of a name. Sums of numbers are computed: ``d + 1 + 1`` is ``d + 2``, and a sum
+    over no number is 0.
+
+    Raises:
+        ValueError: if a name in the value has another meaning in the formula.
+    """
+    if isinstance(e, Name):
+        return value if e.text == name else e
+    if isinstance(e, Big) and e.over.name in {name, *_names(value)}:
+        raise ValueError(f"{e.over.name} has another meaning in {e}")
+    e = _each(e, lambda x: put(x, name, value))
+    if isinstance(e, Binary) and e.sign == "+" and isinstance(e.right, Number):
+        if isinstance(e.left, Number):
+            return Number(e.left.value + e.right.value)
+        if isinstance(e.left, Binary) and e.left.sign == "+" and isinstance(e.left.right, Number):
+            return Binary("+", e.left.left, Number(e.left.right.value + e.right.value))
+    if isinstance(e, Big) and e.sign in "Σ⊕" and isinstance(e.over, Below):
+        first, end = e.over.first, e.over.end
+        if isinstance(first, Number) and isinstance(end, Number) and first.value >= end.value:
+            return Number(0)
+    return e
+
+
+def _each(e: Any, change: Callable[[Any], Any]) -> Any:
+    """The same node with changed parts."""
+    new = {}
+    for f in fields(e):
+        old = None if f.name == "place" else getattr(e, f.name)
+        if isinstance(old, Node):
+            new[f.name] = _each(old, change) if isinstance(old, (Below, Among)) else change(old)
+        elif isinstance(old, tuple):
+            new[f.name] = tuple(map(change, old))
+    return replace(e, **new)
+
+
+def _names(e: Any) -> set[str]:
+    """All names in a value."""
+    inside = [getattr(e, f.name) for f in fields(e) if f.name != "place"]
+    more = [x for y in inside for x in (y if isinstance(y, tuple) else [y]) if isinstance(x, Node)]
+    own = {x for k in ("text", "name", "of") if isinstance(x := getattr(e, k, None), str)}
+    return own.union(*map(_names, more))
 
 
 # ---------------------------------------------------------------- statements
@@ -369,15 +440,18 @@ class Program(Node):
     parts: tuple[Part, ...]
     body: Steps
     answer: Value
+    pairs: bool = False
+
+    @property
+    def inputs(self) -> str:
+        """What it gets. ``pairs`` is true for ``Graph₂``: there each edge has at most two detectors."""
+        return f"({self.graph} : Graph{'₂' * self.pairs}, {self.syndrome} : Syndrome)"
 
     @property
     def spec(self) -> str:
         """The first line."""
-        head = f"decoder {self.name} ({self.graph} : Graph, {self.syndrome} : Syndrome)"
-        promises = ", ".join(map(str, self.promises))
-        if not promises:
-            return head
-        return f"{head} ⊨ {promises}" if len(head + promises) < 95 else f"{head}\n    ⊨ {promises}"
+        head = f"decoder {self.name} {self.inputs}"
+        return specified(head, map(str, self.promises))
 
     def __str__(self) -> str:
         program = f"{self.spec} ≔ {_braces((*self.body,), self.answer)}"
@@ -397,8 +471,12 @@ class Trees(Heading):
     allowed = tuple(p for p in PROMISES if p != "two_passes")
     formula = False
     """Whether a formula is read, which can have more than the values of a program."""
-    errors = ""
-    """In the condition of ``corrects T | …`` the name ``T``."""
+    errors: str | None = None
+    """In the condition of ``∀ T, φ: …`` the name ``T``, and "" in what stands after ``where``."""
+    where: Value | None = None
+    """What ``G(g)`` means in a condition."""
+    used = False
+    """Whether a condition speaks of ``G(g)``."""
 
     def program(self) -> Program:
         """The whole text."""
@@ -414,7 +492,8 @@ class Trees(Heading):
         body, answer = self.whole()
         self.end("the text")
         graph, syndrome = self._names
-        return Program(name, graph, syndrome, promises, tuple(parts), body, answer, place=place)
+        inside = (tuple(parts), body, answer, self.pairs)
+        return Program(name, graph, syndrome, promises, *inside, place=place)
 
     def input(self, kind: str) -> str:
         """``g : Graph``."""
@@ -428,12 +507,38 @@ class Trees(Heading):
         return self.sum()
 
     def condition(self, errors: str) -> Value:
-        """What stands after ``corrects T |``."""
+        """What a set of edges has to satisfy, in ``corrects T | φ`` or in ``∀ T, φ: …``. If ``G(g)`` is in it, the result
+        is what the text would give with the meaning of ``G(g)`` in this place.
+        """
         if errors in self._names:
             self.fail(f"{errors!r} has a meaning here already", self.all[self.at - 2])
         self.formula, self.errors = True, errors
         found = self.value()
-        self.formula, self.errors = type(self).formula, ""
+        self.formula, self.errors = type(self).formula, None
+        if self.where is not None:
+            found = reduce(lambda a, b: Binary("∧", a, b, place=a.place), parts(found))
+        return found
+
+    def read_promises(self) -> tuple[Promise, ...]:
+        """What stands after ⊨. ``where G(g) ≔ φ`` behind it is read first, since the promises speak of it."""
+        start = self.at
+        after = range(start, len(self.all))
+        at = next((i for i in after if self.all[i].text in ("where", "≔")), None)
+        if at is None or self.all[at].text != "where":
+            return super().read_promises()
+        self.at = at + 1
+        for sign in ("G", "(", self._names[0], ")", "≔"):
+            self.need(sign, f"as in 'where G({self._names[0]}) ≔ {self._names[0]}.edges < 100'")
+        self.where = self.condition("")
+        end, self.at = self.at, start
+        found = super().read_promises()
+        if self.at != at:
+            raise self.expected("',' and the next promise, or 'where'")
+        if not self.used:
+            self.fail(f"no promise speaks of G({self._names[0]})")
+        self.at = end
+        assert self.between is not None
+        self.between = self.between[0], self.now.place
         return found
 
     def new_name(self, look: bool = False) -> str:
@@ -664,10 +769,22 @@ class Trees(Heading):
             inner = self.value()
             self.need(")", "after the value")
             return Old(inner, place=place)
-        if self.errors and self.take("|"):
+        if self.errors and self.now.text == "G" and self.is_call():
+            return self.told()
+        if self.errors is not None and self.take("|"):
             inner = self.named("a set of edges, or a list")
+            if isinstance(inner, Name) and not self.errors:
+                self.fail(_ABOUT)
             self.need("|", "after it")
             return Length(inner, place=place)
+        if self.errors is not None and self.take("∅"):
+            return Braces(place=place)
+        if self.errors is not None and self.take("{"):
+            inside = () if self.now.text == "}" else self.many(self.value)
+            self.need("}", "after the numbers")
+            return Braces(inside, place=place)
+        if self.errors == "" and self.is_call() and self.now.text == "weight":
+            self.fail(_ABOUT)
         if self.errors and self.is_call() and self.take("weight"):
             self.need("(", "and a set of edges")
             inner = self.named("a set of edges")
@@ -676,6 +793,19 @@ class Trees(Heading):
         if self.is_call():
             self.fail(f"a call stands alone: x ← {self.now.text}(...)")
         return self.named("a value")
+
+    def told(self) -> Value:
+        """``G(g)`` in a condition: what stands after ``where``."""
+        graph, first = self._names[0], self.now
+        self.at += 2
+        self.need(graph, "since this is the name of the graph")
+        self.need(")", "after the graph")
+        if self.where is None:
+            self.fail(
+                f"write 'where G({graph}) ≔ …' behind the promises to say what this is", first
+            )
+        self.used = True
+        return self.where
 
     def named(self, what: str) -> Name | Item | Field:
         """``x``, ``a[i]``, ``g.edges`` or ``g.weight[e]``."""
@@ -721,86 +851,95 @@ def formula(text: str) -> Value:
 # ---------------------------------------------------------------- for Lean
 
 
+def _word(x: str) -> str:
+    return f'"{x}"'
+
+
+def _row(items: Iterable[str]) -> str:
+    return f"[{', '.join(items)}]"
+
+
+def _yes(x: object) -> str:
+    return str(bool(x)).lower()
+
+
+def _value(e: Value) -> str:
+    if isinstance(e, Number):
+        return f"(.number {e.value})"
+    if isinstance(e, Name):
+        return f"(.name {_word(e.text)})"
+    if isinstance(e, Item):
+        return f"(.item {_word(e.of)} {_value(e.at)})"
+    if isinstance(e, Field):
+        names = f"{_word(e.graph)} {_word(e.what)}"
+        return f"(.field {names})" if e.at is None else f"(.entry {names} {_value(e.at)})"
+    if isinstance(e, Power):
+        return f"(.power {_value(e.of)} {e.to})"
+    if isinstance(e, (Not, Old)):
+        return f"(.{'no' if isinstance(e, Not) else 'old'} {_value(e.of)})"
+    if isinstance(e, Binary):
+        return f"(.binary {_word(e.sign)} {_value(e.left)} {_value(e.right)})"
+    if isinstance(e, Braces):
+        return "".join(f"(.with {_value(x)} " for x in e.of) + ".nothing" + ")" * len(e.of)
+    if isinstance(e, (Length, Weight)):
+        return f"(.{'size' if isinstance(e, Length) else 'weight'} {_value(e.of)})"
+    names = f"{_word(e.sign)} {_word(e.over.name)}"
+    if isinstance(e.over, Among):
+        return f"(.among {names} {_value(e.over.of)} {_value(e.of)})"
+    return f"(.big {names} {_value(e.over.first)} {_value(e.over.end)} {_value(e.of)})"
+
+
+def _maybe(e: Value | None) -> str:
+    return "none" if e is None else f"(some {_value(e)})"
+
+
+def promise_in_lean(x: Promise) -> str:
+    """A promise as a term of the type ``Named.Meant.Promise``."""
+    n = x.number
+    number = Number(n) if isinstance(n, int) else Name(n) if isinstance(n, str) else n
+    errors = f"some {_word(x.errors)}" if x.errors else "none"
+    return f"⟨{_yes(x.assumed)}, {_word(x.name)}, {_maybe(number)}, {errors}⟩"
+
+
 def lean(p: Program) -> str:
     """The tree as a term of the type ``Named.Meant.Decoder``. Every node is the one of the text: ``Meant.lean`` prints the
     text again, and says what it means.
     """
 
-    def word(x: str) -> str:
-        return f'"{x}"'
-
-    def row(items: Iterable[str]) -> str:
-        return f"[{', '.join(items)}]"
-
-    def yes(x: object) -> str:
-        return str(bool(x)).lower()
-
-    def value(e: Value) -> str:
-        if isinstance(e, Number):
-            return f"(.number {e.value})"
-        if isinstance(e, Name):
-            return f"(.name {word(e.text)})"
-        if isinstance(e, Item):
-            return f"(.item {word(e.of)} {value(e.at)})"
-        if isinstance(e, Field):
-            names = f"{word(e.graph)} {word(e.what)}"
-            return f"(.field {names})" if e.at is None else f"(.entry {names} {value(e.at)})"
-        if isinstance(e, Power):
-            return f"(.power {value(e.of)} {e.to})"
-        if isinstance(e, (Not, Old)):
-            return f"(.{'no' if isinstance(e, Not) else 'old'} {value(e.of)})"
-        if isinstance(e, Binary):
-            return f"(.binary {word(e.sign)} {value(e.left)} {value(e.right)})"
-        if isinstance(e, (Length, Weight)):
-            return f"(.{'size' if isinstance(e, Length) else 'weight'} {value(e.of)})"
-        names = f"{word(e.sign)} {word(e.over.name)}"
-        if isinstance(e.over, Among):
-            return f"(.among {names} {value(e.over.of)} {value(e.of)})"
-        return f"(.big {names} {value(e.over.first)} {value(e.over.end)} {value(e.of)})"
-
-    def maybe(e: Value | None) -> str:
-        return "none" if e is None else f"(some {value(e)})"
-
     def one(s: Step) -> str:
         """A statement, without what follows it."""
         if isinstance(s, Array):
-            return f"array {yes(s.ghost)} {word(s.kind)} {word(s.name)} {value(s.size)}"
+            return f"array {_yes(s.ghost)} {_word(s.kind)} {_word(s.name)} {_value(s.size)}"
         if isinstance(s, Assign) and not isinstance(s.value, Call):
-            return f"assign {yes(s.ghost)} {value(s.to)} {value(s.value)}"
+            return f"assign {_yes(s.ghost)} {_value(s.to)} {_value(s.value)}"
         if isinstance(s, (Assign, Call)):
-            to, call = ("none", s) if isinstance(s, Call) else (maybe(s.to), s.value)
+            to, call = ("none", s) if isinstance(s, Call) else (_maybe(s.to), s.value)
             assert isinstance(call, Call)
-            return f"call {to} {word(call.name)} {row(map(value, call.given))}"
+            return f"call {to} {_word(call.name)} {_row(map(_value, call.given))}"
         if isinstance(s, Require):
-            return f"require {value(s.condition)}"
+            return f"require {_value(s.condition)}"
         if isinstance(s, Choice):
-            return f"choice {value(s.condition)} {steps(s.then)} {steps(s.other)}"
-        facts = row(map(value, s.invariants))
+            return f"choice {_value(s.condition)} {steps(s.then)} {steps(s.other)}"
+        facts = _row(map(_value, s.invariants))
         if isinstance(s, Repeat):
-            return f"repeat {value(s.condition)} {value(s.most)} {facts} {steps(s.body)}"
-        name = word(s.over.name)
+            return f"repeat {_value(s.condition)} {_value(s.most)} {facts} {steps(s.body)}"
+        name = _word(s.over.name)
         if isinstance(s.over, Among):
-            return f"each {name} {value(s.over.of)} {facts} {steps(s.body)}"
-        ends = f"{value(s.over.first)} {value(s.over.end)}"
-        return f"count {name} {ends} {maybe(s.most)} {facts} {steps(s.body)}"
+            return f"each {name} {_value(s.over.of)} {facts} {steps(s.body)}"
+        ends = f"{_value(s.over.first)} {_value(s.over.end)}"
+        return f"count {name} {ends} {_maybe(s.most)} {facts} {steps(s.body)}"
 
     def steps(p: Steps) -> str:
         return "".join(f"(.{one(s)}\n" for s in p) + ".done" + ")" * len(p)
 
-    def promise(x: Promise) -> str:
-        n = x.number
-        number = Number(n) if isinstance(n, int) else Name(n) if isinstance(n, str) else n
-        errors = f"some {word(x.errors)}" if x.errors else "none"
-        return f"⟨{yes(x.assumed)}, {word(x.name)}, {maybe(number)}, {errors}⟩"
-
     def part(x: Part) -> str:
-        return (
-            f"⟨{word(x.name)}, {row(map(word, x.parameters))}, {steps(x.body)}, {value(x.answer)}⟩"
-        )
+        return f"⟨{_word(x.name)}, {_row(map(_word, x.parameters))}, {steps(x.body)}, {_value(x.answer)}⟩"
 
-    names = f"{word(p.name)}, {word(p.graph)}, {word(p.syndrome)}"
-    before = f"{row(map(promise, p.promises))}, {row(map(part, p.parts))}"
-    return f"⟨{names}, {before},\n{steps(p.body)},\n{value(p.answer)}⟩"
+    names = f"{_word(p.name)}, {_word(p.graph)}, {_word(p.syndrome)}"
+    before = (
+        f"{_yes(p.pairs)}, {_row(map(promise_in_lean, p.promises))}, {_row(map(part, p.parts))}"
+    )
+    return f"⟨{names}, {before},\n{steps(p.body)},\n{_value(p.answer)}⟩"
 
 
 __all__ = [
@@ -810,6 +949,7 @@ __all__ = [
     "Below",
     "Big",
     "Binary",
+    "Braces",
     "Call",
     "Choice",
     "Count",
