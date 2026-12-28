@@ -15,7 +15,7 @@ from scalerqec.language.source import LanguageError
 from scalerqec.logicalq import *
 from scalerqec.logicalq._lean import RULES, Proved
 
-from .theorems import FIVE, THREE
+from .theorems import FIRST, FIVE, THREE
 
 RATE = "= 3·p² − 2·p³ }"
 
@@ -31,6 +31,12 @@ def two(on="{q[0], q[1]}", ends="≤ p²", text=THREE):
     """The theorem Rep3Memory with noise on some of the qubits."""
     text = text.replace("∥ Flip(p) ∥", f"∥ Flip(p) on {on} ∥").replace(RATE, f"{ends} }}")
     return text.replace("Rep3Memory", "TwoOfThree")
+
+
+def first(on="{q[0], q[1]}", ends="= 0"):
+    """The theorem with the decoder that is only for errors on two qubits."""
+    text = two(on, ends).replace("TwoOfThree", "FirstMemory").replace("← Majority", "← FirstOfTwo")
+    return text.replace("theorem First", FIRST + "\ntheorem First")
 
 
 TWO = theorem(two())
@@ -104,14 +110,91 @@ def test_the_print_says_what_the_graph_is():
     assert says not in whole and "happen only" not in whole
 
 
-def test_the_finder_does_not_claim_a_lower_end():
-    """Two flips have no twin among the errors that can happen, so H-twins says nothing here."""
-    exact = theorem(two(ends="= p²"))
-    with pytest.raises(NoRule, match="H-twins found no lower end"):
-        Derivation(exact.experiment, exact.built)
-    assert "NOT PROVED" in str(exact) and "REFUTED" not in str(exact)
-    lines = [x.text for x in Derivation(TWO.experiment, TWO.built).lines]
-    assert lines[-2:] == ["ℙ[ |T| > 1 ] = p²", "ℙ[E] ≤ ℙ[ |T| > 1 ] = p²"]
+def lines_of(text):
+    """The numbered lines of a derivation, each with its rule."""
+    rows = str(theorem(text).proof.derived).partition("\n\n")[2]
+    return [" ".join(x.split()) for x in re.split(r"\n  (?=[\d∴])", "\n" + rows)[1:]]
+
+
+def test_the_lower_end_is_the_promise_of_the_decoder():
+    """Two flips have no twin among the errors that can happen, so H-twins says nothing here. But their syndrome is that of a flip of
+    q[2], and Majority promises an answer for this flip.
+    """
+    assert lines_of(two(ends="= p²"))[1:] == [
+        "2 ∀ T ⊆ g, |T| ≤ 1: { s = ∂T } Majority { c = L(T) } by H-decoder, the proof of Majority",
+        "3 ℙ[ |T| > 1 ] = p² by H-sum",
+        "4 ℙ[E] ≤ ℙ[ |T| > 1 ] = p² by H-promise, lines 1, 2 and 3",
+        "5 ∀ T, |T| > 1: ∃ T' ⊆ g, |T'| ≤ 1, ∂T' = ∂T, L(T') ≠ L(T) by H-others, computed by the kernel",
+        "6 ℙ[E] ≥ ℙ[ |T| > 1 ] = p² by H-differ, lines 1, 2, 3 and 5: c = L(T')",
+        "7 ℙ[E] = p² by H-both, lines 4 and 6",
+        "∴ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = p² } by Born's rule, line 7",
+    ]
+    assert lines_of(two(ends="≥ p²/2"))[4:6] == [
+        "5 ℙ[E] ≥ ℙ[ |T| > 1 ] = p² by H-differ, lines 1 to 4: c = L(T')",
+        "6 ℙ[E] ≥ p²/2 by H-weaken, line 5",
+    ]
+
+
+def test_a_decoder_for_this_case():
+    """Its specification is about the errors that can happen, and then the event never happens."""
+    assert lines_of(first())[1:] == [
+        "2 ∀ T ⊆ g, T[2] = 0: { s = ∂T } FirstOfTwo { c = L(T) } by H-decoder, the proof of FirstOfTwo",
+        "3 ∀ T: T[2] = 0 by H-places, computed by the kernel: no error that can happen is such an edge",
+        "4 ℙ[E] = 0 by H-promise, lines 1, 2 and 3",
+        "∴ { ℙ[ Z̄(q) ≠ (−1)^(x ⊕ c) ] = 0 } by Born's rule, line 4",
+    ]
+    assert "\n  T[2] ≔ 1 if X(q[2]) is in T, otherwise 0\n" in str(theorem(first()).proof)
+    assert lines_of(first(ends="≤ p²"))[-3:-1] == [
+        "4 ℙ[E] ≤ 0 by H-promise, lines 1, 2 and 3",
+        "5 ℙ[E] ≤ p² by H-weaken, line 4",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        (
+            first("{q[1], q[2]}", "≤ p"),
+            "FirstOfTwo promises something only if T[2] = 0, and X(q[2]) can happen",
+        ),
+        (
+            first(ends="≤ p").replace(" on {q[0], q[1]}", ""),
+            "FirstOfTwo promises something only if T[2] = 0, and X(q[2]) can happen",
+        ),
+        (
+            first(ends="≤ p²").replace("T[2] = 0", "T[2] = 1"),
+            "FirstOfTwo promises something only if T[2] = 1, and X(q[2]) does not always happen",
+        ),
+        (
+            first("{q[0]}", "≥ p²").replace("T[2] = 0", "T[2] = 1"),
+            "FirstOfTwo promises something only if T[2] = 1, and X(q[2]) does not always happen",
+        ),
+    ],
+)
+def test_a_promise_about_other_errors(text, why):
+    found = theorem(text)
+    with pytest.raises(NoRule, match=re.escape(why)):
+        Derivation(found.experiment, found.built)
+
+
+def test_one_qubit_with_noise():
+    """One error is never too many for Majority, so there is no line about ℙ[ |T| > 1 ]."""
+    assert lines_of(two("{q[2]}", "= 0"))[-2] == "3 ℙ[E] = 0 by H-promise, lines 1 and 2"
+    five = FIVE.replace("∥ Depolarize(p) ∥", "∥ Depolarize(p) on {q[3]} ∥")
+    five = five.replace("10·p²·(1 − p)³ ≤ ℙ", "ℙ").replace("≤ 10·p² }", "= 0 }")
+    assert "3 ℙ[E] = 0 by H-promise, lines 1 and 2" in lines_of(five)
+
+
+def test_two_qubits_of_the_five():
+    """The four bits have one syndrome for each error on one qubit, so two errors look like one error, and this holds for each letter."""
+    five = FIVE.replace("∥ Depolarize(p) ∥", "∥ Depolarize(p) on {q[0], q[3]} ∥")
+    five = five.replace("10·p²·(1 − p)³ ≤ ℙ", "ℙ").replace("≤ 10·p² }", "= p² }")
+    assert lines_of(five)[-2] == "7 ℙ[E] = p² by H-both, lines 4 and 6"
+
+
+def test_the_noise_on_all_qubits_has_the_lines_of_before():
+    for text in (THREE, FIVE):
+        assert "⊆" not in str(theorem(text)) and " on :=" not in theorem(text).proof.lean
 
 
 @pytest.mark.parametrize("ends", ["= 2·p²", RATE[:-2], "≤ p³"])
@@ -165,6 +248,10 @@ def test_only_noise_at_round_has_places():
 def test_an_example_is_one_of_the_errors_that_can_happen():
     promise = TWO.proof.tree.lines[3]
     assert "|T| = 2" in TWO.proof.example(promise, ["X[0]", "X[1]"])[0]
+    others = theorem(two(ends="= p²")).proof
+    (line,) = (x for x in others.tree.lines if "∃ T' ⊆ g" in x.rows[0].text)
+    found = others.example(line, ["X[0]", "X[1]"])
+    assert "T' = X(q[2]): |T'| = 1, d = (0, 1), L(T') = 0, c = 0, so E does not happen" in found[1]
     with pytest.raises(
         ValueError, match=re.escape("X[2] is no error of this noise. There are X(q[0]), X(q[1])")
     ):

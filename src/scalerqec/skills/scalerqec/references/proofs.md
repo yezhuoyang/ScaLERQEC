@@ -72,6 +72,7 @@ scalerqec lean
 * If a proof stops, `x.proof.gap` names the first line that does not follow. Change the program or its specification, and say to the user which one. A weaker specification needs their yes.
 * Say an error rate with its block, logical operator, input and noise: "the sign of Z̄(q) is another one than the decoder says", not "it fails".
 * Noise on some of the qubits is `with Flip(p).on(q[0], q[1]):`. The set stands in the theorem, always. The decoder does not know it, and gets the graph for all qubits.
+  A decoder for such a case says so in its condition: `T[2] == 0` in `requires` is "no error at the edge 2".
 * `logical_error_rate(Rep3Memory, p=0.1)` counts the event in shots. This is a check beside the proof. So is a run of the decoder on every error: no part of a proof comes from it.
 
 ## Surface codes

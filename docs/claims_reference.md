@@ -14,6 +14,19 @@ the decoder promises something about |T|. For everything else the answer is that
 **Noise on some of the qubits.** `Flip(p) on {q[0], q[1]}` in a text, and `with Flip(p).on(q[0], q[1]):` in Python: nothing happens to the other qubits. The decoder does not
 know the set. Its graph is the one of `Flip(p)` on all qubits, and the proof says so in the row of `g`.
 
+**A decoder for one case.** Its condition can name an edge of the graph. This one promises something only if nothing has happened to `q[2]`:
+
+```py
+@decoder
+def FirstOfTwo(g: Graph, s: Syndrome, T: Errors):
+    requires(s == boundary(T), T[2] == 0, G(g))
+    ensures(total, answer == L(T))
+    return s[0] ^ s[1]
+```
+
+The proof then has the line `∀ T: T[2] = 0`, which comes from the noise. With `Flip(p) on {q[0], q[1]}` the event never happens, `ℙ[E] = 0`. For `Majority` it is `p²`.
+With noise on `q[2]`, too, there is no proof.
+
 **The status.** `✓ proved`: your Lean has checked it. `○ proof … recorded`: Lean has checked this very text before, and the record came with the package.
 `✗ NOT PROVED` gives the reason. `✗ REFUTED` gives a p for which the exact sum over all cases is another number.
 

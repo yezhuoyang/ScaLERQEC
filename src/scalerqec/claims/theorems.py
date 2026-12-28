@@ -18,7 +18,7 @@ import textwrap
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property, reduce
 from itertools import pairwise
@@ -209,16 +209,18 @@ class TheoremProof(Proved):
         (gets, differ), many, wide = e.differ(0), len(e.asked), len(e.parts)
         T = e.choice(errors)
         flips = e.flipped(T)
-        shown = {"T": T}
+        shown = {"T": (e, T)}
         if "T·A" in says:  # A is the only error at each place
-            shown["T·A"] = tuple(1 - i for i in T)
-        if "T'" in says and isinstance(cases := self.of.cases, Cases):
+            shown["T·A"] = e, tuple(1 - i for i in T)
+        # A set T' ⊆ g is one of the noise on all qubits
+        of = self.of.on_all if "T' ⊆ g" in says else self.of
+        if "T'" in says and isinstance(cases := of.cases, Cases):
             same = (x for x in cases.rows if x[2] == flips % (1 << many) ^ gets)
             other = [x for x in same if e.one(x[3] ^ differ, flips >> many ^ differ)]
             if other:
-                shown["T'"] = min(other, key=lambda x: x[1])[0]
+                shown["T'"] = of.experiment, min(other, key=lambda x: x[1])[0]
         found = list[str]()
-        for name, choice in shown.items():
+        for name, (e, choice) in shown.items():
             v = e.flipped(choice)
             s, own = v % (1 << many) ^ gets, v >> many
             (c,) = e.answered(self.of.built, [s])
@@ -310,6 +312,11 @@ class Theorem(Shown):
     def experiment(self) -> Experiment:
         """The numbers of the theorem: what the decoder gets, what the event compares, and what each error flips."""
         return Experiment(self.tree, self.circuit, self.noise)
+
+    @cached_property
+    def on_all(self) -> Theorem:
+        """The same text with the noise on all qubits, as in the graph of the decoder."""
+        return Theorem(replace(self.tree, on=()), self.circuit, self.noise, self.decoder)
 
     @cached_property
     def built(self) -> WrittenProgram:

@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from functools import reduce
+from functools import cached_property, reduce
 from itertools import count, islice
 from math import comb
 
@@ -206,11 +206,17 @@ class Derivation:
         high = wanted.get("≤", wanted.get("="))
         low = wanted.get("≥", wanted.get("="))
         self.high = self._above(high, "=" in wanted) if high is not None else None
+        if self._never and "=" in wanted:  # ℙ[E] = 0 is one line
+            self.low = None
+            return
         self.low = self._under(low, "=" in wanted) if low is not None else None
         if (value := wanted.get("=")) is not None and self.high and self.low:
             a, b = (self.rates[i] for i in self._both)
-            proof = "H_both " + " ".join(
-                f"(by unfold {self.rate(x)} {self.rate(value)}; values; ring)" for x in (a, b)
+            proof = f"H_both{'' if self._every(self.low) else '_own'} " + " ".join(
+                "rfl"
+                if x == value
+                else f"(by unfold {self.rate(x)} {self.rate(value)}; values; ring)"
+                for x in (a, b)
             )
             self.high = self.add(
                 f"(.bound false .eq {self.rate(value)})",
@@ -220,6 +226,10 @@ class Derivation:
             self.low = None
 
     _both: tuple[int, int] = (0, 0)
+    _never = False
+    """Whether the event never happens."""
+    named: Sequence[int] = ()
+    """The edges of g that the lines name, as in ``T[2] = 0``."""
 
     def _equations(self) -> Iterator[str]:
         """What the operators and bits in the event are, if the errors T happen: L(T) stands for the answer."""
@@ -249,9 +259,13 @@ class Derivation:
 
     def apart(self, twin: str) -> str:
         """What T and its twin differ in."""
+        return f"L({twin}) ≠ L(T)" if self._full else f"for each c, E with T or with {twin}"
+
+    @property
+    def _full(self) -> bool:
+        """Whether the event is that one of the comparisons is another one than the answer says."""
         e, every = self.of, range(1 << len(self.of.parts))
-        full = all(e.happens(a, c) == (a != c) for a in every for c in every)
-        return f"L({twin}) ≠ L(T)" if full else f"for each c, E with T or with {twin}"
+        return all(e.happens(a, c) == (a != c) for a in every for c in every)
 
     def _over(
         self, every: bool, sign: str, line: int, many: str, found: Expression, proof: str
@@ -283,6 +297,8 @@ class Derivation:
     def _above(self, wanted: Expression, both: bool) -> int:
         """``ℙ[E] ≤ …``"""
         e, name = self.of, self.name
+        if self._sets is not None:
+            return self._among(wanted, both)
         most = self.decoder.proof.most
         if most is None:
             promise, graph = self.decoder.written.certain, self.decoder.graph
@@ -312,6 +328,78 @@ class Derivation:
         got = self._over(False, "≤", line, f"> {t}", found, proof)
         return self._weaker(found, wanted, got, both, 1)
 
+    @cached_property
+    def _sets(self) -> Corrects | None:
+        """For which sets of edges of its graph the decoder promises something, if the noise is on some of the qubits, or if the
+        promise names an edge. The errors that happen have to be some of these sets.
+        """
+        promise, claims = self.decoder.written.certain, self.decoder.proof.claims
+        if promise is None or "program_corrects" not in claims:
+            return None
+        which = Corrects(promise, self.decoder.written.graph_name)
+        return which if (self.of.tree.on or which.fixed) and not which.times else None
+
+    def _promised(self, which: Corrects) -> tuple[int, str, int | None]:
+        """The line with the promise, a proof that the errors are among its sets, and the largest number of errors of these."""
+        e, name, graph, places = self.of, self.name, self.decoder.graph, self.of.errors
+        t, self.named = which.limit(graph), [*which.fixed]
+        for i, value in which.fixed.items():
+            can = e.edge(self._flipped(i))
+            if value or any(self._flipped(i) in row for row in places.flips):
+                raise NoRule(
+                    f"{name} promises something only if T[{i}] = {value}, and {' or '.join(can)} {'can happen' if not value else 'does not always happen'}"
+                )
+        says = [f"|T| ≤ {t}"] * (t is not None) + [f"T[{i}] = 0" for i in self.named]
+        zeros = _numbers(self.named)
+        known = [f"z{i}" for i in self.named]
+        enough = "".join(f"have {z} := z {z[1:]} (by decide); " for z in known)
+        if t is not None:
+            enough += f"have h := h _ rfl; have : {name}.board.graph.length = {len(graph.edges)} := (by decide); simp only [found] at h; "
+        enough += f"unfold {name}.Errors; "
+        if known:
+            enough += f"simp only [{', '.join(known)}, Bool.toNat_false, true_and, and_true]"
+        enough += " <;> " * bool(known and t is not None) + "omega" * (t is not None)
+        given = self.add(
+            f"(.given {'none' if t is None else f'(some {t})'} {zeros})",
+            f"∀ T ⊆ g{', ' * bool(says)}{' ∧ '.join(says)}: {{ s = ∂T }} {name} {{ c = L(T) }}",
+            f"H_given (f := found) {name}.program_corrects (fun x h z => by {enough})",
+        )
+        noise = "H_places (by decide) (by decide +kernel)"
+        if self.named:
+            text = " ∧ ".join(f"T[{i}] = 0" for i in self.named)
+            noise = f"line{self.add(f'(.absent {zeros})', f'∀ T: {text}', noise)}"
+        else:
+            noise = f"({noise})"
+        return given, noise, t
+
+    def _among(self, wanted: Expression, both: bool) -> int:
+        """``ℙ[E] ≤ …`` for noise on some of the qubits."""
+        assert self._sets is not None
+        given, noise, t = self._promised(self._sets)
+        if t is None or t >= self.of.errors.count:
+            self._never, zero = True, Number(0)
+            proof = f"H_promise_always (by decide) (by decide) (by intro k hk; cases hk <;> decide) line1 line{given} {noise}"
+            got = self.add(
+                f"(.bound false .{'eq' if both else 'le'} {self.rate(zero)})",
+                f"ℙ[E] {'=' if both else '≤'} 0",
+                f"{proof} (by unfold {self.rate(zero)}; values)",
+            )
+            return self._weaker(zero, wanted, got, both, 1)
+        line, found = self._sum(">", t), more(self.of, t)
+        proof = f"H_promise_on (by decide) line1 line{given} {noise} line{line}"
+        return self._weaker(
+            found, wanted, self._over(False, "≤", line, f"> {t}", found, proof), both, 1
+        )
+
+    def _every(self, line: int) -> bool:
+        """Whether the line is about every decoder."""
+        return " true " in self.lines[line - 1].fact
+
+    def _flipped(self, edge: int) -> int:
+        """What an edge of g flips: bits that the decoder gets, and then comparisons of the event."""
+        ends, flips, _ = self.decoder.graph.edges[edge]
+        return sum(1 << d for d in ends) | flips << self.of.errors.detectors
+
     def _weaker(
         self, found: Expression, wanted: Expression, line: int, both: bool, sign: int
     ) -> int:
@@ -336,24 +424,22 @@ class Derivation:
             raise NoRule(
                 f"the rules give ℙ[E] {how} {found}, and this does not prove {how} {wanted}"
             )
-        rule, every = (
-            ("H_above", "false") if sign == 1 else ("H_below (e := assertion) (f := found)", "true")
-        )
-        front = "" if sign == 1 else "for every decoder: "
+        own = "" if (every := self._every(line)) else "_own"
+        rule = "H_above" if sign == 1 else f"H_below{own} (e := assertion) (f := found)"
         return self.add(
-            f"(.bound {every} .{SIGNS[how]} {self.rate(wanted)})",
-            f"{front}ℙ[E] {how} {wanted}",
+            f"(.bound {str(every).lower()} .{SIGNS[how]} {self.rate(wanted)})",
+            f"{'for every decoder: ' * every}ℙ[E] {how} {wanted}",
             f"{rule} ({proof}) {self.used(line)}",
         )
 
     def _under(self, wanted: Expression, both: bool) -> int:
-        """``ℙ[E] ≥ …``, for every decoder."""
+        """``ℙ[E] ≥ …``, for every decoder, or with the promise of this one."""
         e = self.of
         why = NoRule(
             f"H-twins found no lower end for {e.parameter} ≤ {self.most}: it needs errors with the same ∂T and another L(T), of which those with "
             "fewer places are more likely"
         )
-        for search in (self._halves, self._groups):
+        for search in (self._halves, self._groups, self._others):
             before = len(self.lines)
             for line, of in search():
                 try:
@@ -435,6 +521,32 @@ class Derivation:
         )
         yield self._over(True, "≥", line, f"= {of.more}", found, proof), found
 
+    def _others(self) -> Iterator[tuple[int, Expression]]:
+        """For each case with more errors there are few edges of g with the same syndrome. The decoder promises what they flip."""
+        e = self.of
+        if self._sets is None or (e.errors.errors + 1) ** e.errors.count > MANY:
+            return
+        given, _, t = self._promised(self._sets)
+        if t is None or self.named:
+            return
+        bits, edges = e.errors.detectors, range(len(self.decoder.graph.edges))
+        few = {0}
+        for _ in range(t):
+            few |= {v ^ self._flipped(i) for v in few for i in edges}
+        for choice, v in e.cases():
+            same = {x >> bits for x in few if (x ^ v) % (1 << bits) == 0}
+            if sum(map(bool, choice)) > t and not any(e.happens(v >> bits, a) for a in same):
+                return
+        what = f"L({TWIN}) ≠ L(T)" if self._full else f"E for T with c = L({TWIN})"
+        others = self.add(
+            f"(.others {t})",
+            f"∀ T, |T| > {t}: ∃ {TWIN} ⊆ g, |{TWIN}| ≤ {t}, ∂{TWIN} = ∂T, {what}",
+            "H_others (by decide) (by decide +kernel)",
+        )
+        line, found = self._sum(">", t), more(e, t)
+        proof = f"H_differ line1 line{given} line{others} line{line}"
+        yield self._over(False, "≥", line, f"> {t}", found, proof), found
+
 
 # The text that Lean has accepted, read back
 
@@ -474,12 +586,19 @@ _RULES = {
     "twins_groups": "twins",
     "above": "weaken",
     "below": "weaken",
+    "below_own": "weaken",
+    "both_own": "both",
+    "given": "decoder",
+    "promise_on": "promise",
+    "promise_always": "promise",
 }
 """Theorems of `Steps.lean` that are the same rule for people."""
-_COMPUTED = ("flow", "opposite", "groups")
+_COMPUTED = ("flow", "opposite", "groups", "places", "others")
 _WHY = {
     "twins": "the smaller one of ℙ[T] and ℙ[T·A]",
     "twins_groups": "for each ∂T, together at most ℙ[T']",
+    "places": "no error that can happen is such an edge",
+    "differ": "c = L(T')",
 }
 
 
@@ -576,6 +695,13 @@ def _changes(d: Derivation) -> list[str]:
     return found
 
 
+def _in(names: Sequence[str]) -> str:
+    """When an edge is in T. If two of its errors happen, they flip nothing together."""
+    if len(names) == 1:
+        return f"1 if {names[0]} is in T"
+    return f"1 if an odd number of {', '.join(names)} is in T"
+
+
 def about(d: Derivation) -> list[str]:
     """What ``E``, ``T``, ``|T|``, ``∂T``, ``L(T)`` and ``g`` are."""
     e, bits, changes = d.of.errors, d.of.reads[0], _changes(d)
@@ -603,6 +729,7 @@ def about(d: Derivation) -> list[str]:
             for i, x in enumerate(changes)
         ),
         f"g ≔ the graph of {graph}: a vertex for each bit of {bits}, an edge for each error that flips something{only}",
+        *(f"T[{i}] ≔ {_in(d.of.edge(d._flipped(i)))}, otherwise 0" for i in d.named),
     ]
 
 
@@ -631,6 +758,7 @@ def says(d: Derivation) -> list[str]:
 
 
 _NAMES = re.compile(r"^set_option .*\n|^import .*\n", re.MULTILINE)
+_CIRCUIT = re.compile(r"^def circuit : List Part := (\[\n.*?\])\n\n", re.MULTILINE | re.DOTALL)
 
 
 def _last(d: Derivation, line: int) -> str:
@@ -707,6 +835,7 @@ def lean(d: Derivation) -> str:
         "  noise := Noise.Checked.model",
         "  data := Noise.Checked.data",
         "  resting := Noise.Checked.resting",
+        *([f"  on := {_numbers(e.places)}"] if tree.on else []),
         "  circuit := Noise.Checked.circuit",
         f"  decoded := {quoted(name)}",
         f"  decoder := {name}.program",
@@ -724,8 +853,12 @@ def lean(d: Derivation) -> str:
         f"  parameter := {quoted(e.parameter)}",
         f"  most := ({d.most.numerator}, {d.most.denominator})",
         f"  graph := {name}.board.graph",
-        "",
     ]
+    if tree.on:
+        whole = _CIRCUIT.search(e.noise.on(e.everywhere).proof.lean)
+        assert whole
+        lines += [f"  whole := {whole[1]}", f"  named := {_numbers(d.named)}"]
+    lines += [""]
     lines += [
         f"def rate{i} : Rate := {write.rate(of)}   -- {of}" for i, of in enumerate(d.rates, 1)
     ]
@@ -757,7 +890,7 @@ def lean(d: Derivation) -> str:
             f"theorem line{i} (V : Values) {small} : fact{i}.Holds assertion found V :=\n    {proof}",
             "",
         ]
-    last = [f"H_every {_last(d, d.low)}"] if d.low else []
+    last = ["H_every " * d._every(d.low) + _last(d, d.low)] if d.low else []
     last += [_last(d, d.high)] if d.high else []
     members = (
         "".join(f"List.forall_mem_cons.2 ⟨{x}, " for x in last)

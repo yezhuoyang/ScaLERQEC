@@ -440,9 +440,24 @@ class Experiment:
         return made
 
     @cached_property
+    def everywhere(self) -> stim.Circuit:
+        """The program with the place for the noise on all qubits."""
+        return self._with_noise_on(self.data)
+
+    @cached_property
+    def _all(self) -> tuple[Places, Sequence[Fault]]:
+        return self._errors_in(self.everywhere)
+
+    @property
     def drawn(self) -> Places:
         """The same for the graph of the decoder, which does not know that only some of the qubits have noise."""
-        return self._errors_in(self._with_noise_on(self.data))[0] if self.tree.on else self.errors
+        return self._all[0] if self.tree.on else self.errors
+
+    def edge(self, v: int) -> list[str]:
+        """The errors of the noise on all qubits that flip `v`, such as ``X(q[2])``. They are one edge of the graph."""
+        places, rows = self._all
+        table = zip(places.flips, rows, strict=True)
+        return [self._error(row, i) for flips, row in table for i, x in enumerate(flips) if x == v]
 
     def _errors_in(self, circuit: stim.Circuit) -> tuple[Places, Sequence[Fault]]:
         """What each error flips, and the errors."""
