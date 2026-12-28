@@ -2,6 +2,8 @@ import LogicalQ.Audit
 import LogicalQ.NoiseText
 import LogicalQ.NoiseEquations
 import LogicalQ.Text
+import DecoderProof.Corrected -- the text of a theorem about an error rate has the text of its decoder in it
+import DecoderProof.UnionFind
 /-!
 # LogicalQ: circuits with a specification
 

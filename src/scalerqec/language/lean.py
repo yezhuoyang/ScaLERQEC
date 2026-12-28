@@ -110,6 +110,7 @@ class Library:
             same run is read again alone.
         more: Further files of records, such as one for the texts of an example. A script that has
             such a file adds it with ``dataclasses.replace(library, more=(file,))``.
+        others: The files of other folders that a text can import, each with its folder.
     """
 
     name: str
@@ -119,6 +120,7 @@ class Library:
     sources: Path | Callable[[], dict[str, bytes]] | None = None
     memory: int = 3500
     more: tuple[Path, ...] = ()
+    others: tuple[str, ...] = ()
 
     def look(self) -> Installation | str:
         """Lean with these rules, or why it cannot be used."""
@@ -131,7 +133,7 @@ class Library:
         elif self.sources:
             places.append(self.place)
         found = {p: self._missing(p) for p in places}
-        if named and places == [Path(named)] and len(found[places[0]]) == len(self.files):
+        if named and places == [Path(named)] and len(found[places[0]]) == len(self._all):
             raise FileNotFoundError(
                 f"SCALERQEC_LEAN is {named}, but the rules of {self.name} are not compiled there. "
                 f"Run 'lake build {self.name}' in {self.project}, and give the path of this folder"
@@ -142,17 +144,22 @@ class Library:
             if not missing:
                 return Installation(place, self)
         for place, missing in found.items():
-            if len(missing) < len(self.files):
+            if len(missing) < len(self._all):
                 how = f"'lake build {self.name}' in {self.project} goes on"
                 if place != places[0]:
                     how = "'scalerqec lean' says how to go on"
                 return f"the rules are compiled only in part, so Lean cannot check it: {how}"
         return f"{ABSENT} ({_ELSEWHERE})"
 
+    @property
+    def _all(self) -> list[str]:
+        """All files that a text can import, each with its folder."""
+        return [*(f"{self.name}/{f}" for f in self.files), *self.others]
+
     def _missing(self, project: Path) -> list[str]:
         """The files that are not compiled there."""
-        built = project / ".lake/build/lib/lean" / self.name
-        return [f for f in self.files if not (built / f"{f}.olean").exists()]
+        built = project / ".lake/build/lib/lean"
+        return [f for f in self._all if not (built / f"{f}.olean").exists()]
 
     @cached_property
     def texts(self) -> dict[str, bytes]:

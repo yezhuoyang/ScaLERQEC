@@ -16,13 +16,17 @@ FILES = (
     *("Code", "Numbers", "Certificate", "Block", "Many", "Branch", "Tables", "TableProof"),
     *("library/Parts", "library/Surface", "library/Iceberg", "library/Product"),
     *("library/Hypergraph", "library/Toric", "library/Planar"),
-    *("library/ParityY", "library/Concatenated"),
+    *("library/ParityY", "library/Concatenated", "library/Qubits"),
     *("Noise", "NoiseLaw", "NoiseRules", "NoiseCases", "NoiseTable", "NoiseShort"),
     *("NoiseWrong", "NoiseProof", "NoiseStim", "NoiseText", "NoiseFits", "NoiseLoops"),
     *("NoiseEquations", "NoiseResults", "NoiseFast", "Weights", "SameCircuit"),
     *("Risk", "Places", "FinalState", "Experiment", "Steps"),
 )
 """What a text can import, in the folder ``LogicalQ``."""
+DECODERS = tuple(
+    f"DecoderProof/{f}" for f in ("Settled", "Meant", "LoadQuick", "UnionFind", "Corrected")
+)
+"""What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""
 
 _IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([\w.]+)", re.MULTILINE)
 _PROJECT = """\
@@ -43,7 +47,7 @@ def gather(verified: Path) -> dict[str, bytes]:
     """
     prob = verified / "prob"
     decoders = verified.parent / "src/scalerqec/written/lean"  # the logic of the decoders
-    own = [f"LogicalQ.{f.replace('/', '.')}" for f in FILES]
+    own = [f.replace("/", ".") for f in (*(f"LogicalQ/{f}" for f in FILES), *DECODERS)]
     texts, new = dict[str, bytes](), [*own, "LogicalQ.Given"]
     while new:
         name = new.pop().replace(".", "/") + ".lean"
