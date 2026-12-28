@@ -569,12 +569,17 @@ def test_random_functions_have_the_same_answers(tmp_path, seed):
     d = random_function(tmp_path, seed)
     assert decoder_tree.tree(str(d.program)) == d.tree
     assert loaded(tmp_path, d.python).test == d
-    r, answers = np.random.default_rng(seed), 0
+    answers(d, seed)
+
+
+def answers(d, seed):
+    """For how many of 24 syndromes a random function has an answer. It is the same in Python and compiled."""
+    r, found = np.random.default_rng(seed), 0
     for n, m in (2, 1), (3, 4), (6, 9):
         ends = [tuple(sorted({*map(int, r.integers(0, n, 2))})) for _ in range(m)]
         g = Graph(n, 32, [(e, int(r.integers(2**32)), int(r.integers(1, 2**32))) for e in ends])
-        answers += both(d, g, r.integers(0, 2, (8, n), np.uint8))
-    COUNT.append(answers)
+        found += both(d, g, r.integers(0, 2, (8, n), np.uint8))
+    return found
 
 
 def test_lean_gives_random_functions_the_same_meaning(library, tmp_path):
@@ -587,11 +592,10 @@ def test_lean_gives_random_functions_the_same_meaning(library, tmp_path):
     compiled(library, tmp_path, "Random", head)
 
 
-COUNT: list[int] = []
-
-
-def test_most_have_an_answer():
-    assert sum(COUNT) > 12 * len(COUNT)
+def test_most_have_an_answer(tmp_path):
+    """If hardly one of them had an answer, the test before would say little."""
+    seeds = range(12)
+    assert sum(answers(random_function(tmp_path, seed), seed) for seed in seeds) > 12 * len(seeds)
 
 
 # ---------------------------------------------------------------- what the language does not have
