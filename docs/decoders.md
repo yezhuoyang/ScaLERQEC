@@ -7,7 +7,7 @@ that runs. You write all of it as one Python function:
 ```python
 import stim
 from scalerqec import logical_error_rate
-from scalerqec.decoder_language import *
+from scalerqec.logicalq import *
 
 def G(g):                                                    # which code this is
     return (
