@@ -615,6 +615,46 @@ def Asked.table (A : Asked) (n : ℕ) (start : Start) (given : List (List Op)) (
       some (rowsOf (lookTo A.bits.length tail c (after first)) 0 (sources circuit) 0)
     else none
 
+/-- What the errors `E` flip: first the bits that the decoder gets, then the parts of the event. -/
+def Asked.flips (A : Asked) (n : ℕ) (start : Start) (c : List Step) (Ps : List Product) (E : Errors) : ℕ :=
+  let first := start.map fun x => (.pad x.2 : Op)
+  Nat.ofBits fun i : Fin (A.bits.length + A.parts.length) =>
+    decide (effect n E 0 (lookTo A.bits.length (A.tail Ps (after (first ++ allOps c)).recs) c (after first)) i = 1)
+
+/-- **The final state with the errors `E`**: the bits and the values are those that `E` flips.  So the event happens with the probability 1 or 0,
+whatever the decoder is. -/
+theorem Asked.flipped {n : ℕ} {start : Start} {given : List (List Op)} {circuit : List Noisy} {Ps : List Product} {A : Asked} {T : List Fault}
+    (table : A.table n start given circuit Ps = some T) {c : List Step} (hc : steps given (clean circuit) = some c) (quiet : A.Quiet n start c Ps)
+    (decoder : ℕ → Option ℕ) {ψ : Clifford.State} (hψ : start.Of n ψ) (E : Errors) :
+    born n Ps (A.holds decoder) (finalState n start c E ψ) = if A.of decoder (A.flips n start c Ps E) = true then 1 else 0 := by
+  classical
+  unfold Asked.table at table
+  rw [hc, Option.bind_some] at table
+  simp only at table
+  split_ifs at table with h1
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h1
+  have hp : ∀ op ∈ allOps c ++ A.tail Ps (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs, op.physical n := fun op hop => (h1 op hop).2
+  have hi : IsIdeal (allOps c ++ A.tail Ps (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs) := fun op hop => (h1 op hop).1
+  have hi' : IsIdeal (allOps c) := fun o ho => hi o (by simp [ho])
+  have hw : Paired (allOps c ++ A.tail Ps (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs) := fun g a b hop => (hp _ hop).2.2.1
+  have hPs : ∀ P ∈ Ps, ∀ a ∈ P, a.qubit < n := fun P hP => (hp (.measure false P) (by
+    rw [Asked.tail]; simp only [List.mem_append, List.mem_map]; exact .inr (.inl ⟨P, hP, rfl⟩))).2
+  have hD : (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c ++ A.tail Ps (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs)).dets =
+      A.bits.length := by
+    have simple : ∀ op ∈ (start.map fun x => (.pad x.2 : Op)) ++ allOps c, plain op = true := fun op hop => by
+      rcases List.mem_append.1 hop with hop | hop
+      · obtain ⟨x, -, rfl⟩ := List.mem_map.1 hop; rfl
+      · exact h2 op hop
+    have obs : ∀ (M : List (List ℕ × ℕ)) p, after (M.map fun x => (.observable x.2 x.1 [] : Op)) p = p := fun M => by
+      induction M with
+      | nil => exact fun _ => rfl
+      | cons x M ih => exact fun p => ih _
+    rw [after_append, Asked.tail, after_append, asking, after_append, after_measures, (detectors_branches 0 _ _ ⟨fun _ => false, fun _ => false, ψ⟩).2, obs]
+    simp [(plain_branches 0 simple {} ⟨fun _ => false, fun _ => false, ψ⟩).2.2]
+  rw [born_mean decoder E (base := (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs) ?_ h3 (withErrors_plain h2 E 0) hPs h4 ψ, Asked.flips]
+  · convert mean_whole hi hw hp hψ.1 hD (quiet ψ hψ) E (A.bits.length + A.parts.length) fun w => A.of decoder w = true
+  · rw [after_append, ← after_ideal (withErrors n E 0 c), ideal_withErrors hi', ← after_append]
+
 /-- **The probability of an event about the final state** is the sum over all outputs `v` that the errors can flip and for which it happens. -/
 theorem Model.ends_sum {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} {start : Start} {given : List (List Op)} {circuit : List Noisy}
     {Ps : List Product} {A : Asked} {T : List Fault} (hM : M.IsNoiseOf data resting circuit) (table : A.table n start given circuit Ps = some T)
@@ -624,6 +664,7 @@ theorem Model.ends_sum {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} 
       if A.of decoder v then weight (T.map (Fault.row (M.values V))) v else 0) q) :
     M.Ends resting n start given circuit V Ps (A.holds decoder) s q := by
   classical
+  have table' := table
   unfold Asked.table at table
   obtain ⟨c, hc, h⟩ := Option.bind_eq_some_iff.1 table
   simp only at h
@@ -632,36 +673,14 @@ theorem Model.ends_sum {M : Model} {data : Data} {resting : List ℕ} {n : ℕ} 
   simp only [Option.some.injEq] at h
   have none : reports circuit = [] := List.isEmpty_iff.1 h6
   refine ⟨c, hc, h5, fun ψ hψ results => ?_⟩
-  set first := start.map fun x => (.pad x.2 : Op) with hf
-  set base := (after (first ++ allOps c)).recs with hbase
-  set tail := A.tail Ps base with htail
   set N := A.bits.length + A.parts.length with hN
-  set l := lookTo A.bits.length tail c (after first) with hl
-  have hi : IsIdeal (allOps c ++ tail) := fun op hop => (h1 op hop).1
-  have hp : ∀ op ∈ allOps c ++ tail, op.physical n := fun op hop => (h1 op hop).2
-  have hw : Paired (allOps c ++ tail) := fun g a b hop => (hp _ hop).2.2.1
-  have hi' : IsIdeal (allOps c) := fun o ho => hi o (by simp [ho])
-  have hPs : ∀ P ∈ Ps, ∀ a ∈ P, a.qubit < n := fun P hP => (hp (.measure false P) (by
-    rw [htail, Asked.tail]; simp only [List.mem_append, List.mem_map]; exact .inr (.inl ⟨P, hP, rfl⟩))).2
-  have hD : (after (first ++ allOps c ++ tail)).dets = A.bits.length := by
-    have simple : ∀ op ∈ first ++ allOps c, plain op = true := fun op hop => by
-      rcases List.mem_append.1 hop with hop | hop
-      · obtain ⟨x, -, rfl⟩ := List.mem_map.1 hop; rfl
-      · exact h2 op hop
-    have obs : ∀ (M : List (List ℕ × ℕ)) p, after (M.map fun x => (.observable x.2 x.1 [] : Op)) p = p := fun M => by
-      induction M with
-      | nil => exact fun _ => rfl
-      | cons x M ih => exact fun p => ih _
-    rw [after_append, htail, Asked.tail, after_append, asking, after_append, after_measures, (detectors_branches 0 _ _ ⟨fun _ => false, fun _ => false, ψ⟩).2, obs]
-    simp [(plain_branches 0 simple {} ⟨fun _ => false, fun _ => false, ψ⟩).2.2]
+  set l := lookTo A.bits.length (A.tail Ps (after ((start.map fun x => (.pad x.2 : Op)) ++ allOps c)).recs) c (after (start.map fun x => (.pad x.2 : Op))) with hl
   -- with the errors `E`
   have one : ∀ E : Errors, born n Ps (A.holds decoder) (finalState n start c E ψ) =
       if A.of decoder (Nat.ofBits (odd (noted n l (reports circuit) N E))) = true then 1 else 0 := fun E => by
     have e : odd (noted n l (reports circuit) N E) = fun i : Fin N => decide (effect n E 0 l i = 1) := by
       funext i; rw [odd, noted_apply, dif_neg (by simp [none])]; simp only [none]; rfl
-    rw [born_mean decoder E (base := base) ?_ h3 (withErrors_plain h2 E 0) hPs h4 ψ, e]
-    · convert mean_whole hi hw hp hψ.1 hD (quiet c hc ψ hψ) E N fun w => A.of decoder w = true
-    · rw [after_append, ← after_ideal (withErrors n E 0 c), ideal_withErrors hi', ← after_append]
+    rw [Asked.flipped table' hc (quiet c hc) decoder hψ E, e]; rfl
   have law := flipped_law (M.values V) l N (circuit := circuit) (by rw [none]; exact List.nodup_nil) fun s hs => List.all_eq_true.1 h7 s hs
   simp only at law ⊢
   rw [← (hM.2 V hV).2 results]
