@@ -33,6 +33,8 @@ _OPENS = (
 
 _SIGN = re.compile(r" ([+−=≤≥]) |([,:]) |([({\[\])}])")
 """What a sum has between its terms, and what ends one."""
+_SPACE = re.compile(r"(?<![=≤≥≠<+−∧∨]) (?![=≤≥≠<])")
+"""Where a row can be broken: not beside the sign of a relation."""
 
 SENTENCE = ("= ", "ranges over ")
 """How the meaning of a letter begins if it goes on after the letter as a sentence."""
@@ -394,7 +396,9 @@ def _broken(text: str, most: int) -> Iterator[str]:
     room = _blank(text)
     while wide(text) > most:
         at = text.rfind(" ; ", 0, most) + 2
-        if at < 2 and (at := text.rfind(" ", len(room) + 1, most)) < 0:
+        if at < 2:
+            at = max((m.start() for m in _SPACE.finditer(text, len(room) + 1, most)), default=-1)
+        if at < 0:
             break
         yield text[:at]
         text = f"{room}{text[at + 1 :]}"
