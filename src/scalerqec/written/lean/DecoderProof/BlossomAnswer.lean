@@ -43,6 +43,7 @@ theorem answer_right {sure : Bool} {M : Map k} {node : Nat → Nat} (hk : k ≤ 
     refine ⟨x, fun v hv => ?_, ?_, o.trans none.symm⟩
     · rw [s v hv]; simp
     · have := total_nonneg (φ := fun v : Fin k => if v.val < 0 ∨ (M v).val < 0 then (prices k (σ.word 6) v (M v) : Int) else 0) fun v => by
+        try dsimp only
         split
         · exact Int.natCast_nonneg _
         · exact Int.le_refl _

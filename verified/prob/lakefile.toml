@@ -1,6 +1,6 @@
 name = "scaler-prob"
 version = "0.1.0"
-defaultTargets = ["ScalerProb", "LogicalQ"]
+defaultTargets = ["ScalerProb", "LogicalQ", "DecoderProof"]
 
 [leanOptions]
 autoImplicit = false
@@ -28,7 +28,7 @@ name = "Bicycle72"
 [[lean_lib]]
 name = "BicycleSix"
 
-# The decoders. This package has Lean 4.33.1 of its own. What LogicalQ imports of it compiles with this Lean, too; the blossom files do not yet.
+# The decoders. Their own package has Lean 4.33.1, and they have to compile with this Lean, too: a theorem about an error rate has its decoder in it.
 [[lean_lib]]
 name = "DecoderProof"
 srcDir = "../../src/scalerqec/written/lean"

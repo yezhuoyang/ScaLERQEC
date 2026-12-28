@@ -30,7 +30,7 @@ DECODERS = tuple(
     f"DecoderProof/{f}"
     for f in (
         *("Settled", "Meant", "LoadQuick", "TablesQuick", "Sized", "UnionFind", "Corrected"),
-        *("Fewest", "OneTurn", "Likeliest"),
+        *("Fewest", "OneTurn", "Likeliest", "Elimination", "Blossom"),
     )
 )
 """What the text of a decoder can import. The text of a theorem about an error rate has its decoder in it."""

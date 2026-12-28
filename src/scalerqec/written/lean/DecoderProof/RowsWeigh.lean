@@ -64,7 +64,9 @@ theorem total_one (a : Fin k) (φ : Fin k → Int) : total φ = φ a + total fun
 /-- If no term is negative and the sum is 0, each term is 0. -/
 theorem eq_zero_of_total {φ : Fin k → Int} (h : ∀ x, 0 ≤ φ x) (z : total φ ≤ 0) (a : Fin k) : φ a = 0 := by
   have := total_one a φ
-  have := total_nonneg (φ := fun x => if x = a then 0 else φ x) fun x => by split; exact Int.le_refl _; exact h x
+  have := total_nonneg (φ := fun x => if x = a then 0 else φ x) fun x => by
+    try dsimp only
+    split; exact Int.le_refl _; exact h x
   have := h a; omega
 
 /-- If a function is at most 0 but at four nodes, its sum is at most the sum over these. -/
@@ -73,6 +75,7 @@ theorem total_four {φ : Fin k → Int} {a b c d : Fin k} (ab : a ≠ b) (ac : a
   rw [total_one a, total_one b, total_one c, total_one d]
   have := total_le (φ := fun x => if x = d then 0 else if x = c then 0 else if x = b then 0 else if x = a then 0 else φ x) (ψ := fun _ => 0) fun x => by
     have := h x
+    try dsimp only
     split; exact Int.le_refl _
     split; exact Int.le_refl _
     split; exact Int.le_refl _
@@ -87,6 +90,7 @@ theorem total_two {φ : Fin k → Int} {a b : Fin k} (ab : a ≠ b) (h : ∀ x, 
   rw [total_one a, total_one b]
   have := total_le (φ := fun x => if x = b then 0 else if x = a then 0 else φ x) (ψ := fun _ => 0) fun x => by
     have := h x
+    try dsimp only
     split; exact Int.le_refl _
     split; exact Int.le_refl _
     exact this ‹_› ‹_›
@@ -100,6 +104,7 @@ theorem total_three {φ : Fin k → Int} {a b c : Fin k} (ab : a ≠ b) (ac : a 
   rw [total_one a, total_one b, total_one c]
   have := total_le (φ := fun x => if x = c then 0 else if x = b then 0 else if x = a then 0 else φ x) (ψ := fun _ => 0) fun x => by
     have := h x
+    try dsimp only
     split; exact Int.le_refl _
     split; exact Int.le_refl _
     split; exact Int.le_refl _
@@ -108,10 +113,21 @@ theorem total_three {φ : Fin k → Int} {a b c : Fin k} (ab : a ≠ b) (ac : a 
   simp only [Ne.symm ab, Ne.symm ac, Ne.symm bc, if_false] at this ⊢
   omega
 
+/-- Two lists without repeats that have the same elements. -/
+private theorem perm_of_nodup : ∀ {l l' : List (Fin k)}, l.Nodup → l'.Nodup → (∀ a, a ∈ l ↔ a ∈ l') → l.Perm l'
+  | [], l', _, _, same => by
+    have : l' = [] := List.eq_nil_iff_forall_not_mem.2 fun a i => List.not_mem_nil ((same a).2 i)
+    rw [this]
+  | a :: l, l', nd, nd', same => by
+    have ⟨new, nd⟩ := List.nodup_cons.1 nd
+    refine (List.Perm.cons a (perm_of_nodup nd (nd'.erase a) fun b => ?_)).trans (List.perm_cons_erase ((same a).1 (List.mem_cons_self ..))).symm
+    rw [nd'.mem_erase_iff, ← same b, List.mem_cons]
+    exact ⟨fun i => ⟨fun e => new (e ▸ i), .inr i⟩, fun ⟨ne, i⟩ => i.resolve_left ne⟩
+
 /-- A sum over all nodes does not change if each term goes to the partner. -/
 theorem total_comp {f : Map k} (ff : ∀ v, f (f v) = v) (φ : Fin k → Int) : total (fun x => φ (f x)) = total φ := by
   have perm : ((List.finRange k).map f).Perm (List.finRange k) := by
-    refine (List.perm_ext_iff_of_nodup ?_ (nodup_finRange k)).2 fun a => ⟨fun _ => List.mem_finRange a, fun _ => ?_⟩
+    refine perm_of_nodup ?_ (nodup_finRange k) fun a => ⟨fun _ => List.mem_finRange a, fun _ => ?_⟩
     · exact List.Pairwise.map (R := (· ≠ ·)) f (fun a b ne e => ne (by rw [← ff a, e, ff])) (nodup_finRange k)
     · exact List.mem_map.2 ⟨f a, List.mem_finRange _, ff a⟩
   have sum {l l' : List (Fin k)} (p : l.Perm l') : (l.map φ).sum = (l'.map φ).sum := by
@@ -223,20 +239,24 @@ theorem held_drop {f : Map k} (ff : ∀ v, f (f v) = v) {a x : Fin k} (ax : a �
     by_cases aa : f a = a
     · by_cases xx : f x = x
       · have := total_two ax (φ := fun z => (held h f z : Int) - held (without h a x) f' z) fun z za zx => none z za zx (by grind) (by grind)
+        try dsimp only at this
         have := le a; have := le x; omega
       · have := total_two (a := x) (b := f x) (fun s => xx s.symm) (φ := fun z => (held h f z : Int) - held (without h a x) f' z) fun z za zx => by
           by_cases s : z = a
-          · subst s; rw [held_own aa]; omega
+          · subst s; (try dsimp only); rw [held_own aa]; omega
           · exact none z s za (by grind) (by grind)
+        try dsimp only at this
         have := le x; have := le (f x); omega
     · by_cases xx : f x = x
       · have := total_two (a := a) (b := f a) (fun s => aa s.symm) (φ := fun z => (held h f z : Int) - held (without h a x) f' z) fun z za zx => by
           by_cases s : z = x
-          · subst s; rw [held_own xx]; omega
+          · subst s; (try dsimp only); rw [held_own xx]; omega
           · exact none z za s (by grind) (by grind)
+        try dsimp only at this
         have := le a; have := le (f a); omega
       · by_cases s : f a = x
         · have := total_two ax (φ := fun z => (held h f z : Int) - held (without h a x) f' z) fun z za zx => none z za zx (by grind) (by grind)
+          try dsimp only at this
           have := le a; have := le x; omega
         · have bx : f a ≠ x := s
           have yb : f a ≠ f x := fun e => ax (by rw [← fa, e, fx])
@@ -294,7 +314,7 @@ theorem held_most {g : Map k} (gg : ∀ v, g (g v) = v) (once : ∀ v w, v ≠ w
         unfold held without; rw [val]; grind
       have sum : total (fun z => (held h g z : Int)) = 2 * h a (g a) + total fun z => (held (without h a (g a)) g' z : Int) := by
         rw [total_one a, total_one (g a), total_congr (φ := fun z => (held (without h a (g a)) g' z : Int))
-          (ψ := fun x => if x = g a then 0 else if x = a then 0 else (held h g x : Int)) fun z => by rw [at_]; grind]
+          (ψ := fun x => if x = g a then 0 else if x = a then 0 else (held h g x : Int)) fun z => by (try dsimp only); rw [at_]; grind]
         have := held_partner H gg a
         simp only [Ne.symm ax, if_false, this, ha]; omega
       have pos : 0 < h a (g a) := by omega
@@ -423,7 +443,7 @@ theorem Row.rises {d c h c' h' : Table k} {Y Y' : Fin k → Int} (H : Heights h)
   have change {f : Map k} {u : Fin k} (R : Row c h f fun v => v = u ∨ F v) :
       2 * (total (fun v => (held h' f v : Int)) - total fun v => (held h f v : Int)) =
         total (fun v => (c' v (f v) : Int)) + 2 * (total (fun v => Y' v - Y v) - (Y' u - Y u)) := by
-    rw [← row_sum (Y := fun v => Y' v - Y v) R.left fun v q => by have := still v q; omega, ← total_sub, ← total_mul]
+    rw [← row_sum (Y := fun v => Y' v - Y v) R.left fun v q => by have := still v q; (try dsimp only); omega, ← total_sub, ← total_mul]
     have : total (fun v => 2 * ((held h' f v : Int) - held h f v)) = total (fun v => (c' v (f v) : Int) +
         ((if f v = v then 0 else Y' v - Y v) + (fun v => if f v = v then 0 else Y' v - Y v) (f v))) := total_congr fun v => by
       by_cases q : f v = v
